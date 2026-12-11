@@ -7400,7 +7400,8 @@ Consider a state of a chain from the genesis state of deposits.
 `versionAt_of_genesis_chainSteps` (`Consensus/Proofs/Transition/ForkVersions.lean`) shows that it reads, at each epoch, the version of its fork or that of the consensus fork before it.
 `Run.versionAt_of_genesis` (`DirectSafety/Signatures.lean`) states the same for each state of a run from a genesis of deposits.
 So when the version of a signature is neither of those two, the state reads it at no epoch (`versionAt_ne_of_genesis_chainSteps`, for a chain).
-Then the hypothesis that the state reads the version of that signature at the target epoch of its data holds at no target epoch.
+`processAttesterSlashing_single_eq_slashValidator_run` assumes that its state reads the version of each signature at the target epoch of its data.
+When the runs start at a genesis of deposits, no target epoch meets that hypothesis for such a version.
 These theorems compare versions, not forks, and none assumes that two forks of the config have different versions.
 The case of any attester slashing, with any number of validators, is in `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean` too.
 `processAttesterSlashing_slashable_of_ok` shows that any accepted attester slashing names a validator in both attestations.
