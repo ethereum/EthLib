@@ -289,9 +289,7 @@ private theorem framePotential_processCreateMessageWith {f : RunEvent fork Meter
 
 A message starts with `L` of its message, state, substate and meter; its first frame has `G`.
 
-Each message that a frame with `G` sends starts with `L`, and ends by `E`.
-
-The message has gas `n`, the measure of the induction. -/
+Each message that a frame with `G` sends starts with `L`, and ends by `E`. -/
 theorem process_inv_of_frames
     (L : Message fork → TransactionState → Substate → Meter → Prop) (G : Evm fork Meter → Prop)
     (E : Evm fork Meter → Message fork → Evm fork Meter → Prop) (inv : σ → Prop)
@@ -328,9 +326,8 @@ theorem process_inv_of_frames
       processCreateMessageWith (M := StateT σ (Except EvmError)) fork
         (fun event => modify (f event)) message caller.state caller.substate.child
         (GasMeter.start message.gas message.reservoir) held s = .ok r →
-      E caller message r.1.val)
-    (n : Nat) :
-    ∀ message : Message fork, message.gas = n →
+      E caller message r.1.val) :
+    ∀ message : Message fork,
       (∀ state substate (meter : Meter) held s r, L message state substate meter → inv s →
         processMessageWith (M := StateT σ (Except EvmError)) fork
           (fun event => modify (f event)) message state substate meter held s =
@@ -341,6 +338,20 @@ theorem process_inv_of_frames
         processCreateMessageWith (M := StateT σ (Except EvmError)) fork
           (fun event => modify (f event)) message state substate meter held s =
             .ok r → inv r.2) := by
+  -- The induction runs on the gas of the message, which each child message lowers.
+  suffices ∀ n, ∀ message : Message fork, message.gas = n →
+      (∀ state substate (meter : Meter) held s r, L message state substate meter → inv s →
+        processMessageWith (M := StateT σ (Except EvmError)) fork
+          (fun event => modify (f event)) message state substate meter held s =
+            .ok r → inv r.2) ∧
+      (∀ state substate (meter : Meter) held s r,
+        (∀ prepared, prepareCreation fork state message.currentTarget = .ok prepared →
+          L message prepared substate meter) → inv s →
+        processCreateMessageWith (M := StateT σ (Except EvmError)) fork
+          (fun event => modify (f event)) message state substate meter held s =
+            .ok r → inv r.2) from
+    fun message => this _ message rfl
+  intro n
   induction n using Nat.strongRecOn with
   | _ n ih =>
   intro message gas
@@ -415,9 +426,7 @@ theorem process_inv_of_frames
 
 Each frame on the way has a message with `Q` and aligned memory.
 
-It holds at most the gas of its message, with the price of its memory.
-
-The message has gas `n`, the measure of the induction. -/
+It holds at most the gas of its message, with the price of its memory. -/
 private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
     (f : RunEvent fork Meter → σ → σ)
     (keeps : ∀ evm result s, Q evm.message → framePotential evm ≤ evm.message.gas →
@@ -425,8 +434,8 @@ private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
     (closed : ∀ (evm caller : Evm fork Meter) message resume, Q evm.message →
       framePotential evm ≤ evm.message.gas →
-      step fork evm = .ok (.child caller message resume) → Q message) (n : Nat) :
-    ∀ message : Message fork, message.gas = n → Q message →
+      step fork evm = .ok (.child caller message resume) → Q message) :
+    ∀ message : Message fork, Q message →
       (∀ state substate (meter : Meter) held s r, inv s →
         processMessageWith (M := StateT σ (Except EvmError)) fork
           (fun event => modify (f event)) message state substate meter held s =
@@ -435,7 +444,7 @@ private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
         processCreateMessageWith (M := StateT σ (Except EvmError)) fork
           (fun event => modify (f event)) message state substate meter held s =
             .ok r → inv r.2) := by
-  intro message gas holds
+  intro message holds
   have both := process_inv_of_frames
     (L := fun message _ _ meter => Q message ∧ GasMeter.gasHeld meter ≤ message.gas)
     (G := fun evm => Q evm.message ∧ evm.memory.size % 32 = 0 ∧
@@ -460,7 +469,7 @@ private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
     (fun g _ hs _ _ => ⟨closed _ _ _ _ g.1 g.2.2 hs,
       Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)⟩)
     (fun _ h => framePotential_processMessageWith h)
-    (fun _ h => framePotential_processCreateMessageWith h) n message gas
+    (fun _ h => framePotential_processCreateMessageWith h) message
   exact ⟨fun state substate meter held s r => both.1 state substate meter held s r ⟨holds, held⟩,
     fun state substate meter held s r => both.2 state substate meter held s r
       fun _ _ => ⟨holds, held⟩⟩
@@ -486,7 +495,7 @@ theorem processMessageWith_inv_of_depth_le (inv : σ → Prop)
     inv r.2 :=
   (process_inv (fun message => message.depth ≤ STACK_DEPTH_LIMIT) inv f
     (fun evm result s depth _ start => keeps evm result s depth start) ends
-    (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) _ message rfl within).1
+    (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) message within).1
     state substate meter held s r start run
 
 /-- From a creation within the depth limit, a run that succeeds keeps an invariant of its record.
@@ -508,7 +517,7 @@ theorem processCreateMessageWith_inv_of_depth_le (inv : σ → Prop)
     inv r.2 :=
   (process_inv (fun message => message.depth ≤ STACK_DEPTH_LIMIT) inv f
     (fun evm result s depth _ start => keeps evm result s depth start) ends
-    (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) _ message rfl within).2
+    (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) message within).2
     state substate meter held s r start run
 
 /-- From a message with a property `Q`, a run that succeeds keeps an invariant of its record.
@@ -535,7 +544,7 @@ theorem processMessageWith_inv_of (Q : Message fork → Prop) (inv : σ → Prop
     (run : processMessageWith (M := StateT σ (Except EvmError)) fork
       (fun event => modify (f event)) message state substate meter held s = .ok r) :
     inv r.2 :=
-  (process_inv Q inv f keeps ends closed _ message rfl holds).1 state substate meter held s r start
+  (process_inv Q inv f keeps ends closed message holds).1 state substate meter held s r start
     run
 
 /-- From a creation with a property `Q`, a run that succeeds keeps an invariant of its record.
@@ -556,7 +565,7 @@ theorem processCreateMessageWith_inv_of (Q : Message fork → Prop) (inv : σ �
     (run : processCreateMessageWith (M := StateT σ (Except EvmError)) fork
       (fun event => modify (f event)) message state substate meter held s = .ok r) :
     inv r.2 :=
-  (process_inv Q inv f keeps ends closed _ message rfl holds).2 state substate meter held s r start
+  (process_inv Q inv f keeps ends closed message holds).2 state substate meter held s r start
     run
 
 end EthLib.Execution.Evm

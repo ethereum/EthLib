@@ -9,6 +9,8 @@ public import EthLib.Execution.Proofs.Evm.Call.Depth
 In a run that succeeds, each frame that a call or a creation steps is reached from its start.
 
 So a fact of every reached frame holds of every frame that the interpreter steps.
+
+This is a fact of the run of this interpreter, not a protocol rule.
 -/
 
 @[expose] public section
@@ -58,8 +60,8 @@ private theorem process_inv_of_reaches (top : BurnStart fork Meter) (inv : σ �
     (f : RunEvent fork Meter → σ → σ)
     (keeps : ∀ evm result s, RunReaches fork Meter top evm → inv s →
       inv (f (.step evm result) s))
-    (ends : ∀ child s, inv s → inv (f (.ended child) s)) (n : Nat) :
-    ∀ message : Message fork, message.gas = n →
+    (ends : ∀ child s, inv s → inv (f (.ended child) s)) :
+    ∀ message : Message fork,
       (∀ state substate (meter : Meter) held s r,
         (∀ x, RunReaches fork Meter (.call message state substate meter) x →
           RunReaches fork Meter top x) → inv s →
@@ -98,7 +100,7 @@ private theorem process_inv_of_reaches (top : BurnStart fork Meter) (inv : σ �
       unfold BurnStart.child
       rw [target]
       exact .create preparation child)
-    runBurns_of_processMessageWith runBurns_of_processCreateMessageWith n
+    runBurns_of_processMessageWith runBurns_of_processCreateMessageWith
 
 /-- In a call that succeeds, every frame that the observed run steps is reached from the call.
 
@@ -113,7 +115,7 @@ theorem processMessageWith_inv_of_reaches (inv : σ → Prop) (f : RunEvent fork
     (run : processMessageWith (M := StateT σ (Except EvmError)) fork
       (fun event => modify (f event)) message state substate meter held s = .ok r) :
     inv r.2 :=
-  (process_inv_of_reaches _ inv f keeps ends _ message rfl).1 state substate meter held s r
+  (process_inv_of_reaches _ inv f keeps ends message).1 state substate meter held s r
     (fun _ reached => reached) start run
 
 /-- In a creation that succeeds, every frame that the observed run steps is reached from it.
@@ -130,7 +132,7 @@ theorem processCreateMessageWith_inv_of_reaches (inv : σ → Prop)
     (run : processCreateMessageWith (M := StateT σ (Except EvmError)) fork
       (fun event => modify (f event)) message state substate meter held s = .ok r) :
     inv r.2 :=
-  (process_inv_of_reaches _ inv f keeps ends _ message rfl).2 state substate meter held s r
+  (process_inv_of_reaches _ inv f keeps ends message).2 state substate meter held s r
     (fun _ preparation _ reached => .create preparation reached) start run
 
 end EthLib.Execution.Evm

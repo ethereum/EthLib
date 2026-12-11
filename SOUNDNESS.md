@@ -2746,7 +2746,7 @@ So in a run of the first frame of a transaction that succeeds, the access list i
 Before Berlin no access is cold, so this holds at every fork.
 The theorems start from the first frame of the transaction, after its authorizations; no theorem states them for `processTransactionWith` itself.
 They say nothing of a run that fails, whose frames the observer may still have seen.
-`RunReaches.runStack` (`Execution/Proofs/Transactions/RefundStack.lean`) turns a reached frame into one reached with its callers, so the frames of `RunStack` are covered the same way.
+`RunReaches.runStack` (`Execution/Proofs/Transactions/RefundStack.lean`) turns a reached frame into one reached with its callers; no theorem states the `RunStack` form.
 
 ### Nonces within 64 bits
 
