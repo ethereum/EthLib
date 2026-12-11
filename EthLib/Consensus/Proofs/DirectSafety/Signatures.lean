@@ -1295,9 +1295,7 @@ theorem syncAggregateCalls_complete {g a : ForkedBeaconState preset}
 
 It is the signing root of the parent root that the block names, in a sync committee domain.
 
-It assumes that the first state of the run records the root of its latest block header.
-
-A run from genesis meets this. -/
+It assumes a condition on the first state of the run, which a run from genesis meets. -/
 theorem CheckSite.syncAggregateCall_message {g a : ForkedBeaconState preset}
     {run : Run config checks g a} (c : CheckSite run)
     -- Assume that the first state records the root of its latest header at the slot before.
@@ -1360,8 +1358,6 @@ theorem CheckSite.syncAggregateCall_message {g a : ForkedBeaconState preset}
 
 The signing root is in a sync committee domain.
 
-What "signed" means is the relation that the assumption on the aggregate check names.
-
 It assumes that the aggregate check accepts no forged sync aggregate call of the run.
 
 It also assumes a run from a genesis of deposits under the BLS checks. -/
@@ -1375,6 +1371,8 @@ theorem CheckSite.syncAggregateCall_signedIn {g a : ForkedBeaconState preset}
         .ok g.state)
     {run : Run config checks g a} (c : CheckSite run) {signed : BLSPubkey → ByteArray → Prop}
     -- Assume that the aggregate check accepts no forged sync aggregate call of the run.
+    --
+    -- "Signed" in the conclusion means this relation, and nothing more.
     (sound : checks.AggregateSoundOn (· ∈ syncAggregateCalls run) signed)
     (block : BlockRun config checks c.engine c.before c.signed.message) {altair : .altair ≤ c.fork}
     {call : Array BLSPubkey × ByteArray × BLSSignature}
