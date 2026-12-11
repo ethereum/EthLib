@@ -278,7 +278,6 @@ The budget of effective balances is `2^57` Gwei, and the chain has 6500 epochs.
 
 It assumes the signers and the draws of the general theorem. -/
 theorem Run.Honest.advanceSlotAcross_exists_ok_mainnet
-    [∀ fork, Serialization.Ssz.LawfulSszType (BeaconState Preset.mainnet fork)]
     {startEpoch blocks : Nat} {first last : ForkedBeaconState Preset.mainnet}
     {run : Run Config.mainnet checks first last}
     (honestRun : run.Honest Config.mainnet honest payloadVote key)

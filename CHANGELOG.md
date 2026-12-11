@@ -13,7 +13,7 @@ Not yet released.
   An honest run is a run whose blocks are the honest block of the liveness model, `HonestBlock`, which carries no slashing and no request.
   `Run.Honest.advanceSlotAcross_exists_ok` takes the hypotheses of `advanceSlotAcross_exists_ok_of_run` without the limits on the blocks, the allowance and the epoch limit before Altair.
   `Run.Honest.advanceSlotAcross_exists_ok_mainnet` (new, same file) states it on mainnet, where `chainConditions_mainnet` and `blockStep_covers_mainnet` give the conditions of the chain and the cover.
-  The mainnet form assumes the facts of a chain at a first state from Fulu, the room for a block there, the signers, the draws and the sized state from Gloas.
+  The mainnet form assumes a first epoch of the chain at most `2^40`, the facts of a chain at a first state from Fulu, the room for a block there, the signers, the draws, the sized state from Gloas, and the next slot within the 6500 epochs of the chain.
   No theorem gives the facts of a chain at a state from Fulu.
   `HonestBlock.blockBounded` (new, same file) shows that an honest block body is within limits that bound the Gwei of its deposits and allow `MAX_DEPOSITS` deposits and a load of twice that.
   The bound on the Gwei of the deposits is an assumption before Fulu.
@@ -26,8 +26,9 @@ Not yet released.
   `Run.Honest.blocksBounded_of_fusaka` and `Run.Honest.spent_eq_zero_of_fusaka` (new, same file) give `Run.BlocksBounded` for any limits and `Run.spent` equal to zero, for an honest run that starts at a fork from Fulu on.
   `Step.Honest.blockBounded_of_fusaka` and `Step.Honest.spent_eq_zero_of_fusaka` (new, same file) state the two facts for one step of an honest continuation from Fulu.
   `Run.fork_le_of_contains` (new, `Consensus/Proofs/Transition/Trace.lean`) shows that each step of a run starts at the fork of the first state of the run or a later one.
+  It replaces a private copy, and the proofs of the private `crossing_charges_split` and of `departure_charges_le_window_from_cap` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) now read it.
   `Run.spent_eq_zero` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) shows that a run whose steps spend nothing spends nothing.
-  `ExecutionRequests.isEmpty_iff` (new, `Consensus/Proofs/Transition/ParentPayload.lean`) states that the requests of a payload are empty when each of the five lists is empty.
+  `ExecutionRequests.isEmpty_iff` (new, `Consensus/Proofs/Transition/ParentPayload.lean`) states that the requests of a payload are empty exactly when each of the five lists is empty.
   The proofs of the private `processParentExecutionPayload_honest` (`Consensus/Proofs/HonestBlockInput.lean`) and `processParentExecutionPayload_fields` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) now read `ExecutionRequests.isEmpty_iff`.
   `blockDepositCount_le` (new, `Consensus/Proofs/Transition/Totality/RegistryLoadBlock.lean`) bounds the deposits of the deposit contract that a block applies by `MAX_DEPOSITS`, and the proof of `blockLimits_mainnet_of_body` reads `blockDepositCount_le`.
   No existing statement changes.

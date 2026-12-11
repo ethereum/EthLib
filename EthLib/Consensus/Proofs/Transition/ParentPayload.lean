@@ -21,7 +21,7 @@ open Base
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
   {state after : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
 
-/-- From Gloas, the requests of a payload hold no request when each of the five lists is empty. -/
+/-- From Gloas, a payload holds no request exactly when each of its five lists is empty. -/
 theorem ExecutionRequests.isEmpty_iff {requests : ExecutionRequests preset fork} :
     requests.isEmpty gloas = true ↔
       requests.deposits.data = #[] ∧ requests.withdrawals.data = #[] ∧
