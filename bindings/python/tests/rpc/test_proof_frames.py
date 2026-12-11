@@ -9,14 +9,23 @@ from typing import Final, NamedTuple
 import pytest
 
 import yaml_values
-from ethlib.cryptography import keccak, leansphincs, secp256k1
+from ethlib.cryptography import leansphincs, secp256k1
 from ethlib.errors import BlockError, RpcError
 from ethlib.execution import blocks, fees, rpc, transactions
 from ethlib.serialization import rlp
 from ethlib.serialization.rlp import Item
+from frame_transactions import (
+    APPROVE_EXECUTION_AND_PAYMENT,
+    LEANSPHINCS_VERIFIER,
+    SECP256K1_VERIFIER,
+    Mode,
+    frame,
+    int_bytes,
+    signature_hash,
+)
 from json_values import as_object, as_str
 from raising import raises
-from rlp_items import as_bytes, as_int, as_list
+from rlp_items import as_int, as_list
 
 # The signature of the transaction's signature hash, by leanVM's signer.
 # `tests/sources.toml` and `SHA256SUMS` pin it, and `format.md` beside it says how it was made.
@@ -32,12 +41,6 @@ CHAIN_ID: Final = 1337
 SENDER_KEY: Final = bytes(31) + b"\x01"
 SENDER: Final = secp256k1.address(SENDER_KEY)
 
-# EIP-8141: the modes of the frames, the approval of execution and payment, and two verifiers.
-VERIFY: Final = 1
-PROOF: Final = 3
-APPROVE_EXECUTION_AND_PAYMENT: Final = 3
-SECP256K1_VERIFIER: Final = (0x81A1).to_bytes(20, "big")
-LEANSPHINCS_VERIFIER: Final = (0x81A3).to_bytes(20, "big")
 
 # The request contracts of Hegotá: EIP-7002, EIP-7251, and two each of EIP-8282 and EIP-8483.
 # A block whose request contract has no code is invalid, so each holds STOP and returns no request.
@@ -90,11 +93,6 @@ CONFIG: Final = {
 }
 
 
-def _int(value: int) -> bytes:
-    """The minimal big-endian bytes of an integer, as RLP takes it."""
-    return value.to_bytes((value.bit_length() + 7) // 8, "big")
-
-
 class Case(NamedTuple):
     """The pinned leanSPHINCS signature: its public key, its message and its bytes."""
 
@@ -121,7 +119,7 @@ def _case() -> Case:
 
 def _state() -> bytes:
     """The state of the genesis block: the funded sender, and the request contracts."""
-    sender = [SENDER, b"", _int(10**18), b"", []]
+    sender = [SENDER, b"", int_bytes(10**18), b"", []]
     contracts = [[bytes.fromhex(a), b"", b"", b"\x00", []] for a in REQUEST_CONTRACTS]
     return rlp.encode([sender, *contracts])
 
@@ -148,7 +146,7 @@ def _header(block: bytes) -> list[Item]:
 
 def _proof_frame(verifier: bytes, key: bytes, proof: bytes, gas: int) -> list[Item]:
     """A proof frame whose zero message stands for the signature hash of its transaction."""
-    return [_int(PROOF), b"", verifier, [_int(gas), b""], b"", key + bytes(32) + proof]
+    return frame(Mode.PROOF, execution=gas, target=verifier, data=key + bytes(32) + proof)
 
 
 def _transaction(leansphincs_proof: bytes, secp256k1_proof: bytes) -> list[Item]:
@@ -158,27 +156,15 @@ def _transaction(leansphincs_proof: bytes, secp256k1_proof: bytes) -> list[Item]
         _proof_frame(LEANSPHINCS_VERIFIER, public_key, leansphincs_proof, 20_000),
         _proof_frame(SECP256K1_VERIFIER, bytes(12) + SENDER, secp256k1_proof, 10_000),
         # The default code approves when the transaction proves the sender's secp256k1 claim.
-        [_int(VERIFY), _int(APPROVE_EXECUTION_AND_PAYMENT), b"", [_int(50_000), b""], b"", b""],
+        frame(Mode.VERIFY, execution=50_000, flags=APPROVE_EXECUTION_AND_PAYMENT),
     ]
-    return [_int(CHAIN_ID), [], b"", SENDER, frames, [_int(10**16), _int(1)], []]
-
-
-def _signature_hash(fields: list[Item]) -> bytes:
-    """EIP-8141, Signature Hash: the proof of each proof frame gives way to its length."""
-    frames: list[Item] = []
-    for frame in as_list(fields[4]):
-        frame = list(as_list(frame))
-        if frame[0] == _int(PROOF):
-            data = as_bytes(frame[5])
-            frame[5] = [data[:64], _int(len(data) - 64)]
-        frames.append(frame)
-    return keccak.keccak256(b"\x06" + rlp.encode([*fields[:4], frames, *fields[5:]]))
+    return [int_bytes(CHAIN_ID), [], b"", SENDER, frames, [int_bytes(10**16), int_bytes(1)], []]
 
 
 def _signed(leansphincs_proof: bytes) -> bytes:
     """The frame transaction with this leanSPHINCS proof, and the sender's secp256k1 proof."""
     # The signature hash holds the length of each proof, not its bytes.
-    message = _signature_hash(_transaction(leansphincs_proof, bytes(65)))
+    message = signature_hash(_transaction(leansphincs_proof, bytes(65)))
     signature = secp256k1.sign(SENDER_KEY, message)
     # The secp256k1 verifier takes `v || r || s`, and the signer gives `r || s || v`.
     return b"\x06" + rlp.encode(_transaction(leansphincs_proof, signature[64:] + signature[:64]))
@@ -194,13 +180,15 @@ def _block(tx: bytes) -> bytes:
     parent = _header(_genesis())
     header = list(parent)
     header[PARENT_HASH] = blocks.header_hash(FORK, rlp.encode(parent))
-    header[NUMBER] = _int(1)
-    header[TIMESTAMP] = _int(12)
-    header[SLOT_NUMBER] = _int(1)
+    header[NUMBER] = int_bytes(1)
+    header[TIMESTAMP] = int_bytes(12)
+    header[SLOT_NUMBER] = int_bytes(1)
     header[PARENT_BEACON_BLOCK_ROOT] = b"\x01" * 32
     base_fee = as_int(parent[BASE_FEE])
-    header[BASE_FEE] = _int(fees.calculate_base_fee_per_gas(as_int(parent[GAS_LIMIT]), 0, base_fee))
-    header[EXCESS_BLOB_GAS] = _int(fees.calc_excess_blob_gas(FORK, 0, 0, base_fee))
+    header[BASE_FEE] = int_bytes(
+        fees.calculate_base_fee_per_gas(as_int(parent[GAS_LIMIT]), 0, base_fee)
+    )
+    header[EXCESS_BLOB_GAS] = int_bytes(fees.calc_excess_blob_gas(FORK, 0, 0, base_fee))
     # Each run reports the first field of the header that disagrees with it.
     for _ in range(len(OUTPUT_FIELDS) + 1):
         block = rlp.encode([header, [tx], [], []])
@@ -211,7 +199,7 @@ def _block(tx: bytes) -> bytes:
             if match is None or match[1] not in OUTPUT_FIELDS:
                 raise
             value = match[2]
-            computed = bytes.fromhex(value[2:]) if value.startswith("0x") else _int(int(value))
+            computed = bytes.fromhex(value[2:]) if value.startswith("0x") else int_bytes(int(value))
             header[OUTPUT_FIELDS[match[1]]] = computed
         else:
             return block
@@ -245,7 +233,7 @@ def _request(method: str, params: list[object]) -> str:
 def test_case_signs_the_signature_hash() -> None:
     public_key, message, signature = _case()
     # The proofs leave the signature hash, so a placeholder of the right length gives it.
-    assert _signature_hash(_transaction(bytes(len(signature)), bytes(65))) == message
+    assert signature_hash(_transaction(bytes(len(signature)), bytes(65))) == message
     assert leansphincs.verify(public_key, message, signature)
 
 
