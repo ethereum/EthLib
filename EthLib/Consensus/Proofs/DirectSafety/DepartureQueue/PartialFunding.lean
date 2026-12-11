@@ -841,9 +841,9 @@ private theorem run_partial_queue_due {x y : ForkedBeaconState preset}
 private theorem run_indexable_of_early {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (early : y.fork < .glamsterdam) :
     ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), tail.Contains step →
-      u.state.RegistryIndexable := fun {u _} _ contained =>
-  let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-  BeaconState.RegistryWithinLimit.indexable (u.state.validators.size_le uEarly)
+      u.state.RegistryIndexable :=
+  tail.steps_indexable
+    (BeaconState.RegistryWithinLimit.indexable (y.state.validators.size_le early))
 private theorem partials_entries_due_sum (calls : List (IndexedDepartureCall preset config))
     (cutoff : Nat) :
     (((calls.filterMap (·.entry)).filter

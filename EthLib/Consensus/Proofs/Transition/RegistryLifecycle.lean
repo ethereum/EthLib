@@ -1505,14 +1505,14 @@ theorem processOperations_new_validator_epochs_unassigned {body : BeaconBlockBod
       v.activationEpoch = FAR_FUTURE_EPOCH ∧ v.exitEpoch = FAR_FUTURE_EPOCH :=
   newUnassigned_processOperations ok
 
-/-- Before Gloas, a block appends validators with no assigned epoch, in its operations only. -/
+/-- A block appends validators with no assigned epoch, in its operations only. -/
 private theorem newUnassigned_processBlock {block : BeaconBlock preset fork}
-    {engine : ExecutionEngine preset fork} (early : fork < .glamsterdam)
+    {engine : ExecutionEngine preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     UnassignedFrom state.validators.data.size after := by
   obtain ⟨run, rfl⟩ := processBlock_ok computed
   have kept : UnassignedFrom state.validators.data.size run.operated := by
-    rw [← congrArg (·.data.size) ((OperationsInput.of_run run.input).validators_eq early)]
+    rw [← (OperationsInput.of_run run.input).validators_size_eq]
     exact processOperations_new_validator_epochs_unassigned run.operatedOk
   -- From Altair the sync aggregate follows, and it keeps the registry.
   exact run.syncedStep_of
@@ -1538,11 +1538,13 @@ theorem advanceSlotAcross_new_validators_unassigned {m n : ForkedBeaconState pre
     (fun held next => UnassignedKept.upgradeNext next _ held)
     (newUnassigned_advanceSlot slotOk) upgrades
 
-/-- At every fork before Gloas, a step leaves the validators it appends with no assigned epoch.
+/-- At every fork, a step leaves the validators it appends with no assigned epoch.
 
-A block appends them in its operations, and a slot in the pending deposits of its epoch step. -/
+A block appends them in its operations, and a slot in the pending deposits of its epoch step.
+
+From Gloas the payload of the parent, applied before the operations, keeps the registry size. -/
 theorem Step.new_validators_unassigned {m n : ForkedBeaconState preset}
-    (step : Step config checks m n) (early : n.fork < .glamsterdam) :
+    (step : Step config checks m n) :
     ∀ (i : Nat) (w : Validator), m.state.validators.data.size ≤ i →
       n.state.validators.data[i]? = some w →
       w.activationEpoch = FAR_FUTURE_EPOCH ∧ w.exitEpoch = FAR_FUTURE_EPOCH := by
@@ -1550,7 +1552,7 @@ theorem Step.new_validators_unassigned {m n : ForkedBeaconState preset}
   | slot ok => exact advanceSlotAcross_new_validators_unassigned ok
   | block engine signed due ok =>
     obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
-    exact newUnassigned_processBlock early run.processedOk
+    exact newUnassigned_processBlock run.processedOk
 
 /-- Once the exit of a validator is set, its withdrawable epoch only rises.
 

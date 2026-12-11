@@ -6651,10 +6651,20 @@ The chain from that state to the last state keeps the activity of both epochs, s
 Given a run from a state `x` from Electra to the state of the weight, `stake_sdiff_activeSetAt_le_of_run` (same file) bounds the slack by the four parts of `stake_sdiff_getActiveValidatorIndices_le_of_run` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) at the next epoch.
 Those are the validators that already exit at that epoch at `x`, the cap `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` of the exit churn and one straddling call or the exit churn left there, the same for the consolidation queue with its churn at most `cap`, and the rise of the effective balances charged at that epoch; `Run.departureAllowance` (same file) names the last three.
 No churn bounds the first part: with `x` the state of the weight it holds the whole slack, so the bound says something only for an `x` from before those exits were queued.
-The theorems take the state of the weight before Gloas, at least two slots per epoch, a seed lookahead of at least one epoch, the cap `cap` on the consolidation churn at each site of the run and the bound `big` on each charge.
+The `_of_run` theorems and `slack_le_of_mem_justifyingBalances` take the state of the weight before Gloas, at least two slots per epoch, a seed lookahead of at least one epoch, the cap `cap` on the consolidation churn at each site of the run and the bound `big` on each charge.
 The caller supplies the run from `x`: the weights come from any chain of steps, whose blocks need not be validated, while a run takes validated blocks with no upgrade due.
 No theorem gives a run to the state of a weight, even when the chain comes from a run, since `Run.chainSteps` goes only one way; a caller with only the chain cannot yet discharge this premise.
 `stake_sdiff_getActiveValidatorIndices_le_of_run` gives that bound for any epoch and the next one, when the next one is not the far future; `churnTerm_le` follows from it.
+`slack_le_of_mem_justifyingBalances_of_rates`, `stake_sdiff_activeSetAt_le_of_rates` and `stake_sdiff_getActiveValidatorIndices_le_of_rates` (same files) give the same bounds for a run from Electra that ends at any fork, Gloas included, with a cap `exitCap` on the exit churn in place of `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`; `Run.departureAllowance` takes that cap.
+They take that the exit churn at the start of each step of the run is at most `exitCap`.
+They also take that the end of the run has 64-bit registry positions, in place of the state before Gloas.
+Before Gloas `Run.exitChurn_le_of_lt_glamsterdam` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) gives the exit cap with `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`, and the type of the registry gives its positions; the theorems before Gloas follow so.
+From Gloas the exit churn of EIP-8061 has no cap of its own and grows with the total active balance.
+`exitChurnLimitAtFork_le_of_total` (`Consensus/Proofs/Churn.lean`) gives `exitCap` from a ceiling `wide` on the total active balance at each step: the exit churn of EIP-8061 at `wide`, rounded down to an increment.
+It is at most the envelope of `exitChurnLimitAtFork_le_gloasExitChurn` (`Consensus/Proofs/DirectSafety/GloasChurn.lean`), which rounds before the least churn; either serves a caller whose run stays in Gloas.
+The theorems above do not supply that ceiling; a caller brings it for each step of the run.
+A run that crosses into Gloas needs one cap for both forks: `exitChurnLimitAtFork_le_exitChurnFor`, `exitChurnFor_le_exitCapFor` and `exitCapFor_mono` (`Consensus/Proofs/DirectSafety/GloasChurn.lean`) give `exitCapFor` at `wide` at every fork.
+From Gloas the type of the registry has no limit; `Run.invariant` (`Consensus/Proofs/Transition/ChainRoots.lean`) gives the 64-bit positions to a run from a state with the invariant, such as genesis.
 The churn would not bound the rest of the change term alone: the inactivity leak, penalties and slashings lower effective balances outside any churn, so a bound over a window also needs a budget for those losses, which the drift below gives.
 
 `change_le_forkDrift_of_mem_justifyingBalances` (`Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) bounds the change term of `accountable_safety_of_change_slack` under each weight of a checkpoint along a chain, at every fork, by the drift of direct safety and two terms for slashed validators.
@@ -6803,6 +6813,7 @@ The rise stays a term of the statement; `Run.departureRise_le`, in the weak subj
 With no rise, no exits at the epoch at `x`, and both queues at `x` before the epoch, the stake is at most the two churns and two straddling calls.
 Each straddling call counts at most a bound `big` that the caller supplies on every charge; `Run.departureCharge_amount_le` gives `MAX_EFFECTIVE_BALANCE_ELECTRA` when `x` is reached from genesis and the preset orders its caps.
 `departure_charges_at_epoch_le` (same file) gives the bound of the charges, and `Run.exitingStake_le` adds the other two parts.
+`stake_sdiff_getActiveValidatorIndices_le_of_rates` (same file) gives the same bound at every fork, with a cap `exitCap` on the exit churn that the caller supplies, as the slack paragraph above describes; `churnTerm_le` stays before Gloas.
 So one step gives the stake condition of a supermajority link of the model, up to that term.
 The beacon chain leaves slashed attesters out, and the model counts them, so the converse does not hold.
 The ancestry of the blocks of the link is not shown yet.
