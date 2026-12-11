@@ -2027,8 +2027,8 @@ Each returned column at a sampled index must also be valid (`columnsValid`), and
 The fork choice vectors give each block the columns that the node samples, so their replay (`Consensus/Exports/ForkChoice.lean`) samples exactly the columns that a step gives, by the construction of its sources; no theorem states that construction.
 `sampledColumnsAvailable_of_indices`, `isDataAvailable_of_indices` and `validatePayloadData_of_indices` show that, when the list is the indices of the returned columns, the checks check every returned column, so the replay gives the outcomes of checking each column.
 No vector reaches the error on a missing sampled column; only the theorems cover it.
-`custodyColumns_available_of_sampled` shows that a node whose sampling of a block with blobs passes gets every column that it custodies, each valid, when the list is the sampling columns of the node.
-`onBlock_custody` and `onExecutionPayloadEnvelope_custody` state the same for a new block or payload with blobs that the handler accepts, when the list of the sources is the sampling columns of the node.
+`custodyColumns_available_of_sampled` shows that a node whose sampling of a block with blobs passes gets every column that it custodies, each valid, when the list includes the sampling columns of the node.
+`onBlock_custody` and `onExecutionPayloadEnvelope_custody` state the same for a new block with blobs, or a payload whose bid has blobs, that the handler accepts, when the list of the sources includes the sampling columns of the node.
 
 `getDataColumnSidecars_spec` (`Consensus/Proofs/DataAvailability/Column.lean`) shows that a build of the sidecars of a block that succeeds gives one sidecar per column, or none when there is no row.
 EthLib builds none for a block with no blob, as consensus-specs does from its release `v1.7.0-beta.5`.

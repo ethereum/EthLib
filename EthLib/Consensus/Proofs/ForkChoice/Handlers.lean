@@ -1135,17 +1135,18 @@ theorem sampledColumnsAvailable_of_indices {sources : BlockSources preset fork} 
 
 /-- A node whose sampling of a block with blobs passes gets every column that it custodies.
 
-Each of those columns is valid.
+Its sampled list must include its sampling columns, and each custody column is valid.
 
 The searches of the custody groups and of the sampled groups may run with different fuel. -/
 theorem custodyColumns_available_of_sampled {sources : BlockSources preset fork} {root : Root}
     {commitments : BlobKZGCommitments preset fork}
     {nodeId : DataAvailability.NodeID} {custodyGroupCount : UInt64} {fuel fuel' : Nat}
-    {custody sampled : List DataAvailability.ColumnIndex}
+    {custody sampling sampled : List DataAvailability.ColumnIndex}
     (custodied : DataAvailability.getCustodyColumns config preset nodeId custodyGroupCount fuel =
       .ok custody)
-    (sampling : DataAvailability.getSamplingColumns config preset nodeId custodyGroupCount fuel' =
-      .ok sampled)
+    (computed : DataAvailability.getSamplingColumns config preset nodeId custodyGroupCount fuel' =
+      .ok sampling)
+    (covers : ∀ column ∈ sampling, column ∈ sampled)
     (blobs : commitments.data.size ≠ 0)
     (available :
       sampledColumnsAvailable config sources root commitments sampled = .ok true) :
@@ -1155,8 +1156,8 @@ theorem custodyColumns_available_of_sampled {sources : BlockSources preset fork}
         verifyDataColumnSidecar preset config sidecar (fun _ => commitments) = true ∧
           verifyDataColumnSidecarKzgProofs sources.setup sidecar (fun _ => commitments) = true := by
   obtain ⟨sidecars, found, all⟩ := sampledColumnsAvailable_sampled blobs available
-  exact ⟨sidecars, found, fun column member => all column
-    (DataAvailability.custodyColumns_subset_samplingColumns custodied sampling column member)⟩
+  exact ⟨sidecars, found, fun column member => all column (covers column
+    (DataAvailability.custodyColumns_subset_samplingColumns custodied computed column member))⟩
 
 /-- At Fulu, the sampled check of a block reads the commitments of its body. -/
 theorem isSampledDataAvailable_eq {sources : BlockSources preset fork}
@@ -1564,14 +1565,14 @@ theorem onBlock_of_missing {checks : SignatureChecks} {sources : BlockSources pr
   obtain ⟨sidecar, mem, same, -⟩ := all column sampledColumn
   exact missing sidecar mem same
 
-/-- At Fulu, a node that samples its sampling columns gets each column that it custodies.
+/-- At Fulu, a node that samples at least its sampling columns gets each column that it custodies.
 
 This holds for a new block with blobs that the handler accepts, and each of those columns is valid.
 -/
 theorem onBlock_custody {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {after : Store preset fork}
     {nodeId : DataAvailability.NodeID} {custodyGroupCount : UInt64} {fuel fuel' : Nat}
-    {custody : List DataAvailability.ColumnIndex}
+    {custody sampling : List DataAvailability.ColumnIndex}
     (fulu : .fusaka ≤ fork) (before : fork < .glamsterdam)
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
@@ -1579,8 +1580,9 @@ theorem onBlock_custody {checks : SignatureChecks} {sources : BlockSources prese
       ⟨Nat.le_trans (by decide) fulu, before⟩).data.size ≠ 0)
     (custodied : DataAvailability.getCustodyColumns config preset nodeId custodyGroupCount fuel =
       .ok custody)
-    (sampling : DataAvailability.getSamplingColumns config preset nodeId custodyGroupCount fuel' =
-      .ok (sources.sampled blockRoot))
+    (computed : DataAvailability.getSamplingColumns config preset nodeId custodyGroupCount fuel' =
+      .ok sampling)
+    (covers : ∀ column ∈ sampling, column ∈ sources.sampled blockRoot)
     (added : store.onBlock config checks sources signed = .ok after) :
     ∃ sidecars, sources.columns blockRoot = some sidecars ∧
       ∀ column ∈ custody, ∃ sidecar ∈ sidecars, sidecar.index = column ∧
@@ -1592,8 +1594,8 @@ theorem onBlock_custody {checks : SignatureChecks} {sources : BlockSources prese
             (fun _ => signed.message.body.blobKzgCommitments
               ⟨Nat.le_trans (by decide) fulu, before⟩) = true := by
   obtain ⟨sidecars, found, all⟩ := onBlock_sampled fulu before root new blobs added
-  exact ⟨sidecars, found, fun column member => all column
-    (DataAvailability.custodyColumns_subset_samplingColumns custodied sampling column member)⟩
+  exact ⟨sidecars, found, fun column member => all column (covers column
+    (DataAvailability.custodyColumns_subset_samplingColumns custodied computed column member))⟩
 
 /-- A block keeps each of its two checkpoints, or moves it to one at a greater epoch. -/
 theorem onBlock_checkpointsAdvance {checks : SignatureChecks} {sources : BlockSources preset fork}
@@ -2151,7 +2153,9 @@ theorem onExecutionPayloadEnvelope_of_data_error {checks : SignatureChecks}
   simp [onExecutionPayloadEnvelope, not_known_of_fresh fresh, blockState_ok_iff.mpr found, data,
     bind, Except.bind]
 
-/-- From Gloas, an accepted envelope for a new payload whose bid has blobs has every sampled column.
+/-- From Gloas, an accepted envelope whose bid has blobs has every sampled column.
+
+From Heze the payload must be new.
 
 Each of them is among the columns that the source returns, each valid against the bid. -/
 theorem onExecutionPayloadEnvelope_sampled {checks : SignatureChecks}
@@ -2199,15 +2203,16 @@ theorem onExecutionPayloadEnvelope_of_missing {checks : SignatureChecks}
   onExecutionPayloadEnvelope_of_data_error fresh found
     (validatePayloadData_of_missing blobs returned sampledColumn missing)
 
-/-- From Gloas, a node that samples its sampling columns gets each column that it custodies.
+/-- From Gloas, a node that samples at least its sampling columns gets each column it custodies.
 
-This holds for an accepted envelope of a new payload whose bid has blobs, each column valid. -/
+This holds for an accepted envelope whose bid has blobs (from Heze, of a new payload), each valid.
+-/
 theorem onExecutionPayloadEnvelope_custody {checks : SignatureChecks}
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} {state : BeaconState preset fork}
     {after : Store preset fork}
     {nodeId : DataAvailability.NodeID} {custodyGroupCount : UInt64} {fuel fuel' : Nat}
-    {custody : List DataAvailability.ColumnIndex}
+    {custody sampling : List DataAvailability.ColumnIndex}
     -- From Heze, the store holds no payload for this block yet.
     (fresh : .hegota ≤ fork →
       store.isPayloadVerified gloas signed.message.beaconBlockRoot = false)
@@ -2215,8 +2220,9 @@ theorem onExecutionPayloadEnvelope_custody {checks : SignatureChecks}
     (blobs : (state.latestExecutionPayloadBid gloas).blobKzgCommitments.data.size ≠ 0)
     (custodied : DataAvailability.getCustodyColumns config preset nodeId custodyGroupCount fuel =
       .ok custody)
-    (sampling : DataAvailability.getSamplingColumns config preset nodeId custodyGroupCount fuel' =
-      .ok (sources.sampled signed.message.beaconBlockRoot))
+    (computed : DataAvailability.getSamplingColumns config preset nodeId custodyGroupCount fuel' =
+      .ok sampling)
+    (covers : ∀ column ∈ sampling, column ∈ sources.sampled signed.message.beaconBlockRoot)
     (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after) :
     ∃ sidecars, sources.columns signed.message.beaconBlockRoot = some sidecars ∧
       ∀ column ∈ custody, ∃ sidecar ∈ sidecars, sidecar.index = column ∧
@@ -2227,8 +2233,8 @@ theorem onExecutionPayloadEnvelope_custody {checks : SignatureChecks}
             (fun _ => (state.latestExecutionPayloadBid gloas).blobKzgCommitments) = true := by
   obtain ⟨sidecars, columnsFound, all⟩ :=
     onExecutionPayloadEnvelope_sampled fresh found blobs accepted
-  exact ⟨sidecars, columnsFound, fun column member => all column
-    (DataAvailability.custodyColumns_subset_samplingColumns custodied sampling column member)⟩
+  exact ⟨sidecars, columnsFound, fun column member => all column (covers column
+    (DataAvailability.custodyColumns_subset_samplingColumns custodied computed column member))⟩
 
 /-- For a new payload with the state and the data, an envelope that fails is a transition error. -/
 theorem onExecutionPayloadEnvelope_of_invalid {checks : SignatureChecks}

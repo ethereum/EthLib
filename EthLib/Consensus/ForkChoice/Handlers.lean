@@ -77,7 +77,7 @@ structure BlockSources (preset : Preset) (fork : Fork) where
 
   They should include the columns of the groups that it custodies.
 
-  EthLib does not check this list. -/
+  EthLib does not check that this list is the sampling columns of the node. -/
   sampled : Root → List DataAvailability.ColumnIndex
   /-- The trusted setup of KZG, with which the node checks the blobs and the columns. -/
   setup : TrustedSetup
