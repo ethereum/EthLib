@@ -79,26 +79,21 @@ def _root_.EthLib.Consensus.Step.aggregateCallList {x y : ForkedBeaconState pres
 def _root_.EthLib.Consensus.Run.aggregateCallList {first : ForkedBeaconState preset} :
     {last : ForkedBeaconState preset} → Run config checks first last →
       List (Array BLSPubkey × ByteArray × BLSSignature)
-  | _, .nil => []
-  | _, .snoc pre step => pre.aggregateCallList ++ step.aggregateCallList
+  | _, run => run.stepList Step.aggregateCallList
 
 /-- The calls of two runs in sequence are the calls of each, in order. -/
 theorem _root_.EthLib.Consensus.Run.aggregateCallList_append {a b c : ForkedBeaconState preset}
     (pre : Run config checks a b) (tail : Run config checks b c) :
-    (pre.append tail).aggregateCallList = pre.aggregateCallList ++ tail.aggregateCallList := by
-  induction tail with
-  | nil => simp [Run.append, Run.aggregateCallList]
-  | snoc tail step ih => simp [Run.append, Run.aggregateCallList, ih]
+    (pre.append tail).aggregateCallList = pre.aggregateCallList ++ tail.aggregateCallList :=
+  Run.stepList_append _ pre tail
 
 /-- The calls of a step that a run contains are calls of the run. -/
 theorem _root_.EthLib.Consensus.Run.mem_aggregateCallList_of_contains
     {first last before after : ForkedBeaconState preset} {run : Run config checks first last}
     {step : Step config checks before after} (member : run.Contains step)
     {call : Array BLSPubkey × ByteArray × BLSSignature} (inStep : call ∈ step.aggregateCallList) :
-    call ∈ run.aggregateCallList := by
-  induction member with
-  | last pre step => exact List.mem_append_right _ inStep
-  | earlier member next ih => exact List.mem_append_left _ (ih inStep)
+    call ∈ run.aggregateCallList :=
+  Run.mem_stepList_of_contains _ member inStep
 
 /-- A check of an indexed attestation by the operations of a block is a call of the block. -/
 theorem mem_blockAggregateCalls_of_site {fork : Fork} {engine : ExecutionEngine preset fork}
@@ -249,30 +244,21 @@ theorem _root_.EthLib.Consensus.Run.keys_size_le_of_mem_aggregateCallList
     ∀ {last : ForkedBeaconState preset} {run : Run config checks first last}
       {call : Array BLSPubkey × ByteArray × BLSSignature},
       call ∈ run.aggregateCallList → call.1.size ≤ preset.largestAttesters
-  | _, .nil, _, member => by simp [Run.aggregateCallList] at member
-  | _, .snoc pre step, _, member => by
-    rcases List.mem_append.mp member with earlier | last
-    · exact Run.keys_size_le_of_mem_aggregateCallList earlier
-    · cases step with
-      | slot _ => simp [Step.aggregateCallList] at last
-      | block engine signed _ _ => exact keys_size_le_of_mem_blockAggregateCalls last
+  | _, _, _, member => by
+    obtain ⟨_, _, step, inStep⟩ := Run.exists_of_mem_stepList _ member
+    cases step with
+    | slot _ => simp [Step.aggregateCallList] at inStep
+    | block engine signed _ _ => exact keys_size_le_of_mem_blockAggregateCalls inStep
 
 /-- A run gives at most the bound on the calls of a block, for each of its blocks. -/
 theorem _root_.EthLib.Consensus.Run.length_aggregateCallList_le
     {first : ForkedBeaconState preset} :
     ∀ {last : ForkedBeaconState preset} (run : Run config checks first last),
       run.aggregateCallList.length ≤ run.blockCount * preset.largestAggregateCallsPerBlock
-  | _, .nil => by simp [Run.aggregateCallList]
-  | _, .snoc pre step => by
-    have earlier := Run.length_aggregateCallList_le pre
-    cases step with
-    | slot _ => simpa [Run.aggregateCallList, Step.aggregateCallList, Run.blockCount] using earlier
-    | @block _ before _ engine signed _ _ =>
-      have this := length_blockAggregateCalls_le (config := config) (checks := checks) engine
-        before signed.message
-      simp only [Run.aggregateCallList, Step.aggregateCallList, Run.blockCount,
-        List.length_append, Nat.succ_mul]
-      omega
+  | _, run => Run.length_stepList_le _ _ (fun _ => rfl) (fun step => by
+      cases step with
+      | slot _ => simp [Step.aggregateCallList]
+      | block engine signed _ _ => exact length_blockAggregateCalls_le engine _ signed.message) run
 
 /-- The calls of a run list at most the bound on the validators of an attestation, per call.
 

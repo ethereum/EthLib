@@ -11192,7 +11192,14 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The theorem takes, for each pair of runs the forger can output, a list of at most `H` calls that holds every header call, because those calls form a set.
   Without that premise a failing call outside the list is never hashed, and the forger can miss it.
   A caller discharges it with the two signed headers of each proposer slashing in the blocks of the runs.
-  Those are the headers that phase0 `process_proposer_slashing` checks with `bls.Verify`, and no definition in EthLib builds that list yet.
+  Those are the headers that phase0 `process_proposer_slashing` checks with `bls.Verify`.
+  `Run.headerCallList` (`Consensus/Proofs/DirectSafety/HeaderCalls.lean`) builds that list by replaying each block of a run up to its operations.
+  It lists the two header calls of each proposer slashing whose reads succeed, under the key of the proposer in the state the check reads.
+  `Run.mem_headerCallList` (same file) shows that each header call of the run is in that list, and `Run.verifyCalls_finite` (same file) that the header calls of a run are finite.
+  `Run.length_headerCallList_le` (same file) bounds the list by `2 * MAX_PROPOSER_SLASHINGS` calls for each block of the run, 32 on the mainnet preset.
+  `DirectSafety.twoRunsFailProbability_le_coCdhAdvantage_of_blockCount_le` (`Consensus/Proofs/DirectSafety/SignedForgeryStep.lean`) applies the bound with that list, at `H = B * (2 * MAX_PROPOSER_SLASHINGS)`.
+  It assumes that the shared, left and right runs of each output of the forger have at most `B` blocks in all.
+  As for the aggregate calls, `Run.blocks_le_slots` makes the premise hold at `B = 3 * 2^64`, and a useful bound needs a much smaller `B`, which no theorem gives.
   The bound covers no other single check of the runs: not the block signature (`verifyBlockSignature`), the RANDAO reveal (`processRandao`), voluntary exits (`processVoluntaryExit`), BLS-to-execution changes (`processBlsToExecutionChange`) or deposit signatures (`isValidDepositMessageSignature`), nor from Gloas the bid and envelope signatures (`verifyExecutionPayloadBidSignature`, `verifyExecutionPayloadEnvelopeSignature`).
   No theorem proves the converse: that every win of `withCalls` is a failure of the assumption.
   Each bound loses `log2 n` bits plus `log2` of its hash-call count against the co-Diffie-Hellman solver: `q` for a forger that names its call, `q + H + 1` for one that outputs only runs.

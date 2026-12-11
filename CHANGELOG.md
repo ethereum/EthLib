@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Run.headerCallList` (new, `Consensus/Proofs/DirectSafety/HeaderCalls.lean`) lists the header calls of a run by replaying each of its blocks up to its operations (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Run.mem_headerCallList` (new, same file) shows that each header call of the run is in the list, and `Run.verifyCalls_finite` (new, same file) that the header calls of a run are finite.
+  `Run.length_headerCallList_le` (new, same file) bounds the list by `2 * MAX_PROPOSER_SLASHINGS` calls for each block of the run.
+  `Run.stepList` (new, `Consensus/Proofs/Transition/Trace.lean`) lists the values that a function of the steps gives at each step of a run.
+  Its lemmas cover two runs in sequence, membership and length.
+  `Run.headerCallList` and `Run.aggregateCallList` are both instances of it, and the lemmas of each follow from those of `Run.stepList`.
+  `DirectSafety.twoRunsFailProbability_le_coCdhAdvantage_of_blockCount_le` (new, `Consensus/Proofs/DirectSafety/SignedForgeryStep.lean`) discharges the list premise of the header-call bound with that list.
+  It assumes a bound `B` on the blocks of the shared, left and right runs of the forger's output, each block counted once.
+
 - In Lean, `sharedSecret_p256_agree` (new, `Networking/Proofs/Quic/Tls/Crypto.lean`) proves P-256 ECDHE agreement for the key share and shared secret functions that the QUIC TLS handshake calls: when both key shares succeed, both peers accept one shared secret, the x-coordinate of `(d e) G`, for the scalars `d` and `e` of the two private keys and the generator `G` (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It derives from `sharedSecret_p256_eq_ok_iff` (new, same file), which gives the shared secret as SEC 1 v2 §3.3.1 computes it, and `keyShare_p256_eq_ok_iff` (new, same file), which gives the key share as the uncompressed encoding of `d G`.
   `Ecdsa.Curve.Laws.mul_mul` (new, `Cryptography/Proofs/Ecdsa/Curve.lean`) states `d (e P) = (d e) P` for a point on a curve that satisfies the shared laws, and `Secp256r1.Point.mul_mul` (new, `Cryptography/Proofs/Secp256r1/Ecdsa.lean`) is its P-256 instance.
