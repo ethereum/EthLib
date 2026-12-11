@@ -5,15 +5,9 @@ public import EthLib.Base.Uint64
 /-!
 # `Base.GasLimit`
 
-The gas limit that a block takes when it moves from its parent's toward a target.
+How far a block's gas limit may move from its parent's, for both consensus and Engine.
 
-Consensus checks a builder's bid with it, and Engine builds a payload with it.
-
-So it sits below both.
-
-It also gives the highest limit after a parent's, which bounds the transactions of an envelope.
-
-Section 4.4.4 of the Yellow Paper, Shanghai version, bounds the change: [`Paper.tex`][yp].
+Section 4.4.4 of the Yellow Paper, Shanghai version, states the bound: [`Paper.tex`][yp].
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 -/
