@@ -31,7 +31,7 @@ open Base Uint64 Models
 
 variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork}
 
-/-- The active stake is at most the voters' stake plus the absent validators times a threshold.
+/-- The active stake is at most the voters' stake plus the absent count times a threshold.
 
 Each absent validator must have an effective balance at most the threshold. -/
 theorem activeStake_le_of_effectiveBalance_le {voters : List ValidatorIndex}
