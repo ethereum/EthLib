@@ -10493,6 +10493,7 @@ At or below its target the base fee does not rise.
 These read only the header check and the inclusion checks, so they hold at every fork from London at which a block passes the transition.
 Along a run of blocks that pass the transition, every base fee from London is below `2^256` when the chain gives the first block of the run a base fee below `2^256` (`ChainRun.baseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeChain.lean`).
 A genesis can set any base fee, so that premise stays, and so does the hypothesis on the base fee of BASEFEE in a single block.
+No theorem reads `ChainRun.baseFee_lt_two_pow_256` yet: the BASEFEE rule (`basefee_ruleG`, `Proofs/Evm/Logic/Environment.lean`), the words of a block environment (`BlockEnvironment.WordsFit`, `Proofs/Evm/Call/StateAborts.lean`) and the hash of a header (`hash_exists_ok`, `Proofs/Blocks/Header.lean`) still take the bound per block.
 The bound is one way: no theorem shows that a base fee can come near `2^256`.
 With a mainnet supply near `2^87` wei, `S / (t + 1)` is below `2^63` from a target of about 13 million gas, below the mainnet target.
 From Glamsterdam, the burn counts the gas of the fees rather than the gas used of the header, and no such bound is stated yet.
