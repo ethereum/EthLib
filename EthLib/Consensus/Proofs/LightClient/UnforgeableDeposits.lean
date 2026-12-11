@@ -110,6 +110,7 @@ def DepositAdversary.toAggregate (adversary : DepositAdversary preset fork n D) 
 
 /-! ## The bound -/
 
+omit [DecidableEq D] in
 /-- The keys of the deposit triples are the signers, when each signer has a deposit. -/
 theorem DepositForgery.map_fst_depositTriples {f : DepositForgery preset fork D}
     (hlen : f.deposits.length = f.toForgery.signers.length) :
@@ -117,6 +118,7 @@ theorem DepositForgery.map_fst_depositTriples {f : DepositForgery preset fork D}
   rw [DepositForgery.depositTriples, List.map_map]
   exact List.map_fst_zip hlen.ge
 
+omit [DecidableEq D] in
 /-- A winning forgery is a winning forgery of aggregates registered by deposits. -/
 theorem multiByteWins_of_depositWins {pks : Fin n → G1Sub} {signed : List (Fin n × ByteArray)}
     {f : DepositForgery preset fork D} {h : G2Sub} {hs : List G2Sub}
@@ -137,7 +139,7 @@ theorem multiByteWins_of_depositWins {pks : Fin n → G1Sub} {signed : List (Fin
     rw [Forgery.signers, ← Array.toList_map, Array.toArray_toList]
     rfl
   simp only [Deposit.multiByteWins, DepositForgery.toAggregate, hkeys, hz', hlen',
-    Bool.and_eq_true, decide_eq_true_eq, decide_true, and_true]
+    Bool.and_eq_true, decide_true, and_true]
   rw [hsig]
   exact ⟨⟨hpk, hall⟩, hfa⟩
 
