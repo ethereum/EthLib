@@ -256,6 +256,31 @@ theorem branchWins_sha256_iff {depth : Nat} {claim : BranchClaim} :
     · rw [List.take_of_length_le secondCount.le]
       exact secondClimbed
 
+/-- The claim of two normalized branches at a generalized index.
+
+Each branch keeps its last nodes, one per level below the index, as the normalized check reads. -/
+def normalizedClaim (gindex : Nat) (firstLeaf : Vector UInt8 32)
+    (firstBranch : List (Vector UInt8 32)) (secondLeaf : Vector UInt8 32)
+    (secondBranch : List (Vector UInt8 32)) : BranchClaim :=
+  ⟨gindex % 2 ^ Nat.log2 gindex, firstLeaf,
+    firstBranch.drop (firstBranch.length - Nat.log2 gindex), secondLeaf,
+    secondBranch.drop (secondBranch.length - Nat.log2 gindex)⟩
+
+/-- Two different leaves whose normalized branches pass at one index and one root win.
+
+The depth of the claim is that of the index, and its roots are computed with SHA-256. -/
+theorem branchWins_of_isValidNormalizedMerkleBranch {gindex : Nat} (named : 2 ≤ gindex)
+    {firstLeaf secondLeaf root : Vector UInt8 32}
+    {firstBranch secondBranch : List (Vector UInt8 32)} (differ : firstLeaf ≠ secondLeaf)
+    (first : isValidNormalizedMerkleBranch firstLeaf firstBranch gindex root = .ok true)
+    (second : isValidNormalizedMerkleBranch secondLeaf secondBranch gindex root = .ok true) :
+    BranchWins (Nat.log2 gindex) (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
+      (Nat.log2 gindex)
+      (normalizedClaim gindex firstLeaf firstBranch secondLeaf secondBranch)).run :=
+  branchWins_sha256_iff.mpr ⟨differ, root,
+    isValidMerkleBranch_of_isValidNormalizedMerkleBranch named first,
+    isValidMerkleBranch_of_isValidNormalizedMerkleBranch named second⟩
+
 /-- The 48 bytes of a vector and 16 zero bytes form its two packed nodes. -/
 private theorem packBytes_bytes48 (bytes : Vector UInt8 48) :
     padded zeroChunk (Serialization.Ssz.packBytes ⟨bytes.toArray⟩) 0 ++

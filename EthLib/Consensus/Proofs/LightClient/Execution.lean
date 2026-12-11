@@ -830,6 +830,28 @@ theorem BeaconBlockBody.nodeRoot_parentBlockHash (gloas : .glamsterdam ≤ fork)
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
   [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat] in
+/-- The generalized index at which a header from Gloas proves its block hash, for its slot.
+
+It is that of Gloas from Gloas, else that of Deneb from Deneb, else that of Capella. -/
+def blockHashGindexAt (config : Config) (slot : Slot) : Nat :=
+  if config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset slot then
+    EXECUTION_BLOCK_HASH_GINDEX_GLOAS
+  else if config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset slot then
+    EXECUTION_BLOCK_HASH_GINDEX_DENEB
+  else EXECUTION_BLOCK_HASH_GINDEX
+
+omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat] in
+/-- Each block hash index names a node below the root. -/
+theorem two_le_blockHashGindexAt (config : Config) (slot : Slot) :
+    2 ≤ blockHashGindexAt (preset := preset) config slot := by
+  unfold blockHashGindexAt
+  split_ifs <;> decide
+
+omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat] in
 /-- From Gloas, a valid header proves its block hash by the index of the fork of its slot.
 
 The index is that of Gloas from Gloas, else that of Deneb from Deneb, else that of Capella.

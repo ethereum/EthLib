@@ -279,4 +279,43 @@ theorem executionWins_of_isValidLightClientHeader [NeZero preset.BYTES_PER_LOGS_
   exact executionWins_sha256_iff.mpr ⟨differ, _, _, firstRooted, secondRooted, firstClimbs,
     secondClimbs⟩
 
+/-- From Gloas, two valid headers with one body root and different block hashes win, with SHA-256.
+
+Each slot is from Capella, and both slots give one block hash index.
+
+The claim is the two block hashes and their normalized branches, at the depth of that index. -/
+theorem branchWins_of_isValidLightClientHeader {config : Config} (gloas : .glamsterdam ≤ fork)
+    {first second : LightClientHeader preset fork}
+    (firstValid : isValidLightClientHeader config first = .ok true)
+    (secondValid : isValidLightClientHeader config second = .ok true)
+    -- Assume each slot is from Capella.
+    (firstStarted : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset first.beacon.slot)
+    (secondStarted : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset second.beacon.slot)
+    -- Assume both slots give one block hash index.
+    (sameIndex : blockHashGindexAt (preset := preset) config first.beacon.slot =
+      blockHashGindexAt (preset := preset) config second.beacon.slot)
+    -- Assume the two headers have one body root and different block hashes.
+    (sameRoot : first.beacon.bodyRoot = second.beacon.bodyRoot)
+    (differ : first.executionBlockHash gloas ≠ second.executionBlockHash gloas) :
+    BranchWins (Nat.log2 (blockHashGindexAt (preset := preset) config first.beacon.slot))
+      (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
+        (Nat.log2 (blockHashGindexAt (preset := preset) config first.beacon.slot))
+        (normalizedClaim (blockHashGindexAt (preset := preset) config first.beacon.slot)
+          (first.executionBlockHash gloas)
+          (first.executionBranch (Nat.le_trans (by decide) gloas)).toList
+          (second.executionBlockHash gloas)
+          (second.executionBranch (Nat.le_trans (by decide) gloas)).toList)).run := by
+  -- Each header passes the normalized check at the index of its slot.
+  have firstClimbs := isValidLightClientHeader_blockHashBranch gloas firstValid
+    (.inr (.inr firstStarted))
+  have secondClimbs := isValidLightClientHeader_blockHashBranch gloas secondValid
+    (.inr (.inr secondStarted))
+  change isValidNormalizedMerkleBranch _ _ (blockHashGindexAt config first.beacon.slot) _ =
+    .ok true at firstClimbs
+  change isValidNormalizedMerkleBranch _ _ (blockHashGindexAt config second.beacon.slot) _ =
+    .ok true at secondClimbs
+  rw [← sameIndex, ← sameRoot] at secondClimbs
+  exact branchWins_of_isValidNormalizedMerkleBranch (two_le_blockHashGindexAt config _) differ
+    firstClimbs secondClimbs
+
 end EthLib.Consensus

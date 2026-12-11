@@ -262,6 +262,20 @@ theorem isValidNormalizedMerkleBranch_of_isValidMerkleBranch {leaf root : Vector
   exact (isValidMerkleBranch_iff_verifyMerkleProof (log2_pos named)
     (Nat.mod_lt _ (Nat.two_pow_pos _))).mp valid
 
+/-- A normalized branch that passes its check has a rest of the exact depth that verifies.
+
+The rest is the branch without its front nodes, at the index among the nodes of that depth. -/
+theorem isValidMerkleBranch_of_isValidNormalizedMerkleBranch {leaf root : Vector UInt8 32}
+    {branch : List (Vector UInt8 32)} {gindex : Nat} (named : 2 ≤ gindex)
+    (valid : isValidNormalizedMerkleBranch leaf branch gindex root = .ok true) :
+    isValidMerkleBranch leaf (branch.drop (branch.length - Nat.log2 gindex)) (Nat.log2 gindex)
+      (gindex % 2 ^ Nat.log2 gindex) root = true := by
+  refine (isValidMerkleBranch_iff_verifyMerkleProof (log2_pos named)
+    (Nat.mod_lt _ (Nat.two_pow_pos _))).mpr ?_
+  -- The leading bit and the index of the level give back the generalized index.
+  rw [two_pow_log2_add_mod (by omega : 1 ≤ gindex)]
+  exact ((isValidNormalizedMerkleBranch_iff named).mp valid).2
+
 /-- Two normalized branches that verify at one index and one root open one leaf.
 
 Otherwise the search over the two climbs names two different 64-byte messages with one hash. -/

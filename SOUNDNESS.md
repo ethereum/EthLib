@@ -416,8 +416,17 @@ With SHA-256 as the answer table, `executionWins_sha256_iff` shows that a win is
 `executionWins_of_isValidLightClientHeader` gives such a win for two valid headers with one body root and different execution headers.
 It needs both slots from Capella, and from Deneb when the fork is Deneb or later, so that the execution root of each header is the root of its execution header.
 A header from Deneb to Fulu at a slot before Deneb climbs from the root of its header cut to the fields of Capella, and no theorem bounds that case.
-Carrying the bound over to SHA-256 is the idealisation of A4, not a theorem.
-From Gloas the header carries the parent block hash instead, which climbs by a normalized branch, and no theorem composes that check with the branch bound.
+From Gloas the header carries the parent block hash instead, which climbs by a normalized branch to the body root.
+Its slot picks the generalized index: 2856 from Gloas, else 812 from Deneb, else 412 from Capella.
+`branchWins_of_isValidNormalizedMerkleBranch` (`Serialization/Proofs/Ssz/BranchRandomOracle.lean`) takes two different leaves whose normalized branches pass at one index and one root.
+It reads them as a win of the branch experiment at the depth of that index, with SHA-256 as the node hash.
+`branchWins_of_isValidLightClientHeader` (`Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) gives such a win for two valid headers from Gloas with one body root and different block hashes.
+It assumes that each slot is from Capella and that both slots pick one index.
+The depths of the three indices are 11, 9 and 8, so `prEvent_branchWins_le_of_adversary` bounds a win by `(q + 22)^2 / 2^256`, `(q + 18)^2 / 2^256` or `(q + 16)^2 / 2^256` for an adversary of at most `q` queries.
+The leaf is the block hash itself, so no extraction of whole values runs, and no call count is left open.
+No theorem bounds two headers whose slots pick different indices.
+Before Capella the check asks the block hash and each node of the branch to be zero, and no theorem covers that case.
+Carrying either bound over to SHA-256 is the idealisation of A4, not a theorem.
 
 ### RLP
 
