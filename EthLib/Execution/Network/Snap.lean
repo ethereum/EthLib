@@ -90,14 +90,10 @@ An account crosses the wire in this form. -/
 def slimAccount (account : State.Account) (storageRoot : Hash32) : Item :=
   -- Data format: the fields of the account in their order, the nonce and the balance first.
   .list [Codec.toItem account.nonce, Codec.toItem account.balance,
-    -- The section Data format writes the empty root and the empty code hash as the empty string.
-    --
-    -- Its RLP encoding is `0x80`.
-    --
-    -- Data format: the root of the empty trie becomes empty, here the empty string.
+    -- Data format: the root of the empty trie becomes the empty string, `0x80` in RLP.
     if storageRoot = Trie.emptyTrieRoot Cryptography.Hash.Keccak.keccak256 then .bytes .empty
     else Codec.toItem storageRoot,
-    -- Data format: the hash of empty code becomes empty, here the empty string as well.
+    -- Data format: the hash of empty code becomes the empty string as well.
     if account.codeHash = State.EMPTY_CODE_HASH then .bytes .empty
     else Codec.toItem account.codeHash]
 

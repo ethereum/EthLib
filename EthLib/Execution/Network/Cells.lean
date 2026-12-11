@@ -10,7 +10,7 @@ The cell exchange of eth/72, GetCells (0x14) and Cells (0x15), which [EIP-8070][
 
 EIP-8070 is in Last Call.
 
-Source: [`execution/eth.md`][eth], three sections.
+The source is three sections of [`execution/eth.md`][eth].
 
 They are Blob Transaction and Cell Exchange, GetCells and Cells.
 

@@ -148,7 +148,7 @@ def decode (flag : UInt8) (bytes : List UInt8) : Except PacketError Authdata :=
     | none => .error (.authdata flag bytes.length)
   -- Flag 1: `authdata = id-nonce || enr-seq`, with `authdata-size = 24`.
   --
-  -- `id-nonce` is a `uint128`, and `enr-seq` a `uint64`, which EthLib reads big-endian.
+  -- `id-nonce` is a `uint128`, and `enr-seq` a `uint64`, which Notation writes big-endian.
   else if flag = 1 then
     match vectorOf 16 (bytes.take 16) with
     | some idNonce =>

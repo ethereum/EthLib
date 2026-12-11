@@ -208,7 +208,7 @@ def receiveFrame (length : Capability → Nat) (ours : Hello) (phase : Phase)
     --
     -- Open point: EthLib never rejects a Hello for its version.
     --
-    -- `nodeKey`, which EthLib calls `nodeId`, is the secp256k1 public key of the node.
+    -- `nodeKey` is the secp256k1 public key corresponding to the node's private key.
     --
     -- It must equal the static key that the RLPx handshake authenticated.
     --
