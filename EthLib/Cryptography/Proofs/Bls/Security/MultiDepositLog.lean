@@ -3,7 +3,6 @@ module
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiDepositBytes
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiKeyLog
 import EthLib.Base.Proofs.MapM
-import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
 
 /-!
 # Proofs: the logged queries of a byte forger in the deposit game
@@ -40,14 +39,8 @@ theorem run_multiImpl_liftM (a : Fin n → Scalar) {α : Type} (p : ProbComp α)
     (st : Deposit.MultiState n Scalar G1Sub D ByteArray) :
     (simulateQ (Deposit.multiImpl g2 a fun j => a j • g1)
         (liftM p : OracleComp (Deposit.MultiGroupSpec n D) α)).run st =
-      (·, st) <$> p := by
-  rw [← OracleComp.liftComp_eq_liftM]
-  refine QueryImpl.Stateful.simulateQ_liftComp_run_of_query _ (fun t s => ?_) p st
-  rw [liftComp_query]
-  change (simulateQ (Deposit.multiImpl g2 a fun j => a j • g1)
-    (liftM ((Deposit.MultiGroupSpec n D).query (.inl t)))).run s = _
-  rw [simulateQ_spec_query]
-  rfl
+      (·, st) <$> p :=
+  Security.run_simulateQ_liftM_of_coins _ (fun _ _ => rfl) p st
 
 omit [DecidableEq D] in
 /-- A step on the message part of the game keeps the deposit part of the state. -/
