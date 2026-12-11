@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1418 | 15 |
-| altair | 1434 | 15 |
-| bellatrix | 1445 | 15 |
-| shapella | 1455 | 15 |
-| dencun | 1469 | 15 |
-| pectra | 1495 | 15 |
-| fusaka | 1502 | 15 |
-| glamsterdam | 1614 | 17 |
-| hegota | 1601 | 17 |
+| phase0 | 1422 | 18 |
+| altair | 1438 | 18 |
+| bellatrix | 1449 | 18 |
+| shapella | 1459 | 18 |
+| dencun | 1473 | 18 |
+| pectra | 1499 | 18 |
+| fusaka | 1506 | 18 |
+| glamsterdam | 1618 | 20 |
+| hegota | 1605 | 20 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -9844,22 +9844,34 @@ So `syncCommitteeRewardsResponse_of_syncCommitteeRewards` shows that, from Altai
 
 The block rewards are in the same module, read from the state at the slot of the block, before it.
 `blockRewards` runs the steps of the block before its operations, then the proposer slashings, the attester slashings and the attestations, as the block does.
-Each of these three parts is the rise of the proposer's balance over its step; from Altair the sync aggregate part is the share of the proposer that the sync aggregate step computes, times the number of signatures.
+The attestation part is the rise of the proposer's balance over the attestations.
+From Altair the sync aggregate part is the share of the proposer that the sync aggregate step computes, times the number of signatures.
+Each slashing part is what the slashings of its kind pay the proposer, which is the whistleblower of the slashings of its block.
+For each validator that they slash, that is the whole whistleblower reward, read in the state before its slashing.
+The reward is the effective balance of the validator over the whistleblower reward quotient of the fork.
+`proposerSlashingReward_eq_ok_iff` shows that a proposer slashing adds that reward for the validator that it slashes, also when that validator is the proposer.
+`attesterSlashingReward_eq_ok_iff` and `attesterSlashingIndexReward_eq_ok_iff` show that an attester slashing adds it for each validator in both attestations that the state before the slashing can slash.
+A validator that an earlier slashing of the block slashed cannot be slashed again, so it adds nothing.
+`blockRewards_slashings` shows that the two slashing parts are these sums over the slashings of the block, and `blockRewards_proposerSlashings_of_single` gives the part of a block with one proposer slashing.
 `processBlock` itself runs these steps through `stateBeforeOperations`; `processBlock_stateBeforeOperations` shows that it then runs its operations and its sync aggregate on that state.
 `stateBeforeOperations_ok_iff` shows that this state is the input that `processBlock` gives its operations, and `blockRewardsResponse_ok` that an answer is the JSON of `blockRewards`.
 `blockRewards_total` shows that the total is the sum of the four parts and that the answer names the proposer of the block, as the source says.
 `blockRewards_syncAggregate` shows that from Altair the sync part is the share of the step times the number of signatures, and `blockRewards_of_lt_altair` that before Altair the sync and attestation parts are zero.
 `blockRewards_balance` shows that the operations and the sync aggregate raise the proposer's balance by exactly the total.
+Its proof reads each slashing exactly: by `balance_slashValidator_proposer` (`Consensus/Proofs/Transition/BalanceNotRaisedBlock.lean`), a slashing of another validator pays the proposer of the slot the whole whistleblower reward.
 It assumes that the proposer has a balance, and that the block does not slash it, holds no deposit to its key before Electra and, from Electra to Fulu, no consolidation request from its key; the last three change the balance by other amounts.
 It also assumes that the proposer holds no seat in the sync committee, whose reward or penalty its balance would add, and that the mixes span more than the seed lookahead plus two epochs, so that every step reads the same proposer.
 `blockRewards_error_of_processBlock` shows that, on a state where the block applies, the block rewards fail only with the overflow error.
-The steps that they rerun succeed there, so their code 500 comes only from the product of the sync part or a sum of the total past 64 bits, which needs amounts that add up to `2^64` Gwei, about `1.8 * 10^10` ether.
+The steps that they rerun succeed there, so their code 500 comes only from a sum of a slashing part, the product of the sync part or a sum of the total past 64 bits, which needs amounts that add up to `2^64` Gwei, about `1.8 * 10^10` ether.
 No theorem bounds the balances of the states that a reachable store holds, so that case stays without a theorem.
 `blockRewards_error_of_fromParents` applies it to each block that a store took, other than the anchor, from the state of its parent advanced to the slot of the block.
 It holds with the checks and the execution engine of the transition that gave the state of the block, which it names; `blockRewards_error_of_reachable` and `blockRewards_error_of_forwardReachableWith` are its forms for a reachable store and for a store built with one setting of the checks.
 The export checks no signature and accepts every payload, and no theorem carries the result to that setting.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_block_rewards.py`) runs the blocks of the pinned random, finality and sanity vectors.
 It checks the total, the sync part against a share computed from the active balance, and, up to Fulu, the change of the proposer's balance less its withdrawals under the hypotheses above.
+At each fork it also adds slashings to a pinned block, and checks each slashing part.
+The slashings slash the proposer itself, by a proposer slashing and by an attester slashing, and name again a validator that an earlier slashing of the block slashed.
+Each slashing part must be the sum of the whistleblower rewards of the validators slashed, each counted once.
 
 The consensus value of a produced block is in `Consensus/BeaconApi/Produce.lean`: the total of its block rewards, at 10^9 Wei per Gwei, as the source describes the value "in Wei paid to the proposer".
 `consensusBlockValue_ok_iff` (`Consensus/Proofs/BeaconApi/Produce.lean`) shows that it is that total, and `consensusBlockValue_balance` that, under the hypotheses of `blockRewards_balance`, it is the rise of the proposer's balance over the operations and the sync aggregate, in Wei.
@@ -10198,7 +10210,8 @@ Points that remain open:
 - The source declares the topics of a subscription unique; EthLib accepts a repeated topic, and sends each event once.
 - The source does not say which state answers a query for the block rewards; EthLib takes the state at the slot of the block, before it, and does not check the signatures of the block, which was imported.
 - The source does not say what the attestations of a block before Altair pay; their proposer earns its share at the end of the epoch, so EthLib reports zero for them.
-- A slashing part is the rise of the proposer's balance; for a block that slashes its own proposer that rise can be less than the whistleblower reward, or zero.
+- The source calls a slashing part the reward component due to the slashings that the block includes; EthLib reads it as what those slashings pay the proposer.
+  The penalty of a slashing of the proposer itself is then no part, so the proposer's balance rises by less than the total, or falls.
 - The proposer is the whistleblower of the slashings of its block, so a slashing part holds the whole whistleblower reward, not only the share that the transition calls the proposer reward.
 - The source lists codes 400, 404 and 500 for the block rewards; EthLib answers a block that fails its steps with code 500, since the block was imported, and `blockRewards_error_of_fromParents` shows that such a block fails only by an overflow, under the checks of its import.
 - The block rewards run the block only up to its attestations, and from Altair its other operations; they do not run the sync aggregate step, so an aggregate that the step would refuse still gets a sync part.

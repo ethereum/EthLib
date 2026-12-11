@@ -3468,6 +3468,21 @@ Not yet released.
 
 ### Changes that break callers
 
+- The block rewards of the Beacon API report what the slashings of a block pay its proposer: the whole whistleblower reward of each validator that they slash.
+  The schema of beacon-APIs names each slashing part the reward component due to the slashings that the block includes.
+  Each part was the rise of the proposer's balance over the slashings of its kind, which the penalty of a slashing of the proposer itself lowers.
+  A block that slashes its own proposer reported zero for that slashing at every fork, since the penalty is at least the reward.
+  The penalty also cancelled rewards for other validators slashed in the same part.
+  `blockRewards` (`Consensus/BeaconApi/Rewards.lean`) now sums `slashingReward` (new, same file) for each validator that a slashing slashes: its effective balance over the whistleblower reward quotient of the fork, read in the state before that slashing.
+  `proposerSlashingReward`, `attesterSlashingReward` and `attesterSlashingIndexReward` (new, same file) are the steps of these sums.
+  An attester slashing adds the reward only for a validator that the state before it can slash, so no validator counts twice.
+  In Python, `api_block_rewards` and `api_consensus_block_value` change only for a block that slashes its own proposer.
+  In Lean, `proposerSlashingReward_eq_ok_iff`, `attesterSlashingReward_eq_ok_iff`, `attesterSlashingIndexReward_eq_ok_iff`, `blockRewards_slashings` and `blockRewards_proposerSlashings_of_single` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) state the sums.
+  `slashValidator_slot_proposer` and `balance_slashValidator_proposer` (new, `Consensus/Proofs/Transition/BalanceNotRaisedBlock.lean`) show that a slashing keeps the slot and its proposer, and that a slashing of another validator pays that proposer the whole whistleblower reward.
+  The statements of `blockRewards_total`, `blockRewards_syncAggregate`, `blockRewards_of_lt_altair`, `blockRewards_balance` and `blockRewards_error_of_processBlock` do not change.
+
+  Migration: a caller that read a slashing part as a change of the proposer's balance subtracts the penalty of a slashing of the proposer itself.
+
 - In Lean and Python, a full node builds a light client update whose finalized block is of Phase 0 ([#6088](https://github.com/ethereum/EthLib/pull/6088)).
   The finalized checkpoint of an Altair state names such a block until the chain finalizes a checkpoint whose block is of Altair.
   The full node rules of the light client in consensus-specs build the header of a block with no fork check.
