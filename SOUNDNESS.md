@@ -11791,7 +11791,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The same two assumptions apply, and the Ethereum domain types they name include `DOMAIN_SYNC_COMMITTEE`, under which the members of a sync committee sign a block root.
   The same classical win test and the same classical deposit choice apply, and no theorem proves the converse.
   At `B = 3 * 2^64` on the mainnet preset its `H` is still about `2^73`, since a block adds one call to the 168 counted above.
-  At that `B`, `K` is about `2^90`, so the premise on `K` holds for every `qD` up to about `2^253`, the scalar field order being about `2^255`.
+  At that `B`, `K` is about `2^90`, so `2 * (qD + 2 * K) + 1 <= r` holds for every `qD` up to about `2^253`, the scalar field order `r` being about `2^255`.
   It covers no single check other than those of slashed headers.
 - ECDSA: the bijection in the middle of the conversion `x_R mod n` is a uniform permutation, which the adversary evaluates in both directions.
   In ECDSA that bijection is the identity on integers below `2^256`, so the model idealises the conversion, as §4 of [Fersch, Kiltz and Poettering](https://doi.org/10.1145/2976749.2978413) does.
