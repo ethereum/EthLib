@@ -975,7 +975,10 @@ theorem payloadStore_of_forkchoiceUpdatedBuildStep {builder : Builder} {status :
   · rename_i hNot
     exact absurd hStep (hNot _ _ _)
 
-/-- The nodes that the steps reach from a node, by any sequence of calls. -/
+/-- The nodes that the steps reach from a node, by any sequence of calls.
+
+Between two steps, a node may also adopt any custody set, so the nodes are more than calls reach.
+-/
 inductive Reachable (start : Node) : Node → Prop where
   /-- The node itself. -/
   | refl : Reachable start start
@@ -992,7 +995,9 @@ inductive Reachable (start : Node) : Node → Prop where
   /-- The node after a step of `engine_getPayload`. -/
   | getPayload {node : Node} (setup : TrustedSetup) (version : Nat) (id : PayloadId) :
     Reachable start node → Reachable start (node.getPayloadStep setup version id).2
-  /-- The node after it adopts any custody columns, as the step of an update from version 4 ends. -/
+  /-- The node after it adopts any custody columns, which the step of an update from version 4 does.
+
+  The columns need not come from a request. -/
   | adoptCustody {node : Node} (columns : Option (Vector UInt8 16)) :
     Reachable start node → Reachable start (node.adoptCustody columns)
 

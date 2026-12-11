@@ -464,7 +464,9 @@ def custodyColumnsOfJson : Json → Decode (Option (Vector UInt8 16))
 
 The result is the state, the attributes when they are an object, and the custody columns.
 
-Before version 4 a third value is `-32602`, and `null` or no third value gives no columns. -/
+Before version 4 any third value, even `null`, is `-32602`.
+
+From version 4 a `null` or absent third value gives no columns. -/
 def forkchoiceUpdatedParamsWithCustody (version : Nat) (params : Json) :
     Decode (ForkchoiceState × Option Json × Option (Vector UInt8 16)) := do
   let params ← paramsArray params

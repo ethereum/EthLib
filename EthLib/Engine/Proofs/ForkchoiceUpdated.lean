@@ -700,7 +700,7 @@ theorem forkchoiceUpdatedCustody_of_decoded {version : Nat} (four : 4 ≤ versio
   unfold forkchoiceUpdatedCustody
   rw [hp]
 
-/-- From version 4, a request gives custody columns exactly when its parameters decode.
+/-- A request gives custody columns exactly when, from version 4, it has three values that decode.
 
 Its third value must then be the 16 bytes of the columns, and not `null`. -/
 theorem forkchoiceUpdatedCustody_eq_some_iff {version : Nat} {params : Lean.Json}
