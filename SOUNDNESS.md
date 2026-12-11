@@ -4609,7 +4609,21 @@ The conclusion is informative only when that second term is small beside the act
 That each justified set is such an active set is the caller's premise; the theorem does not take the sets from the stores or from the blocks of the runs.
 The finality premises are weighed at the effective balances of `x`, and the chain's own finality does not give them, since the chain weighs each justification at the balances of its own state.
 Weight changes after `x` are not covered: top-ups, consolidations and the balance of a validator that joins the registry after `x` weigh as at `x`, so a new deposit weighs zero.
-No theorem yet derives the weak subjectivity period from this bound.
+`accountable_safety_of_activeSetRuns_of_period` (`Consensus/Proofs/DirectSafety/ActiveSetPeriod.lean`) keeps the margin of the period under this bound, less an excess, from Electra and before Gloas, for `x` reached from genesis under the a priori guard of the window through `E + 1`.
+It takes the period at `x` and a window that fits in the period less the withdrawal delay.
+`departureCharges_le_departureBudgetAt_of_guard` (same file) bounds the charges by `E` of every run from `x` that ends before Gloas by `departureBudgetAt` read at `x`, so the theorem takes no bound on the charges.
+It then gives `100 U <= 300 s + 2 SAFETY_DECAY T + 200 X`, with `T` the total active balance at `x`, which is `U` unless `U` is below one increment.
+The excess `X` is `activeSetPeriodExcess` (same file): `preActiveStake x`, the drop, and the exits scheduled at `x` plus that budget above the churn of the period at `x`.
+The budget holds the carry of the queues at `x`, two epochs past the window for each queue that starts by the epoch of `x`, and twice `MAX_EFFECTIVE_BALANCE_ELECTRA`.
+Its rates are those of the last stake ceiling of the guard, which grows with the window, so the excess can grow with the window at any stake.
+Its exit rate is also the cap `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`, so when the balance churn at `x` is below it, as for a total active balance at `x` below `256 * 65536` ether with mainnet constants, every epoch of the window adds the difference.
+With `SAFETY_DECAY` at 10 and no excess, the margin is about 26.7%, where `source_safety_of_weakSubjectivityPeriod_of_guard` gives about 23.3%.
+The excess does not vanish in general, and the fixed parts of the budget, such as twice `MAX_EFFECTIVE_BALANCE_ELECTRA`, can exceed the margin of a small stake.
+The two margins are not directly comparable.
+The envelope route charges exits two rates per epoch and lets deposits and the consolidation charge share a third, as the paragraph on the envelope rates says.
+This route charges exits and consolidations alike as departures, four times each over the window, and charges no deposits, so it keeps the validators waiting at `x` in its excess, and the theorem bounds them by no churn.
+The drop also stays in the excess, since the inactivity leak and penalties lower effective balances outside any churn.
+The theorem keeps the premise that each justified set is an active set of a run from `x`, so it does not take the sets from the chain.
 
 `departure_charges_le_funded_window` (`Consensus/Proofs/DirectSafety/IntervalBounds.lean`) derives `consolidationCap` instead of assuming it.
 It applies `departure_charges_le_window_from` with a cap computed from the funded window, a bound on the active balance.

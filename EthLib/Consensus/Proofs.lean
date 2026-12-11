@@ -55,6 +55,7 @@ public import EthLib.Consensus.Proofs.Builders
 public import EthLib.Consensus.Proofs.Churn
 public import EthLib.Consensus.Proofs.ChurnReservations
 public import EthLib.Consensus.Proofs.DirectSafety.ActiveSetChange
+public import EthLib.Consensus.Proofs.DirectSafety.ActiveSetPeriod
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori.BoundMono
 public import EthLib.Consensus.Proofs.DirectSafety.AprioriFork

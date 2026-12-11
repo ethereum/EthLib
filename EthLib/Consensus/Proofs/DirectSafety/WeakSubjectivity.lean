@@ -219,17 +219,11 @@ theorem source_safety_of_weakSubjectivityPeriod {g x a b : ForkedBeaconState pre
   -- Before Gloas, the period at `x` is the Electra rule with the balance churn.
   have notGloas : ¬ Base.Fork.glamsterdam ≤ x.fork :=
     Nat.not_le_of_lt (Nat.lt_of_le_of_lt (fork_le_of_chainSteps left.chainSteps) earlyA)
-  obtain ⟨total', totalOk', periodOk'⟩ := balanceChurnPeriod_of_computeWeakSubjectivityPeriod_eq_ok
-    electra periodOk (by simp only [notGloas, ↓reduceIte]; exact churnOk)
-  rw [totalOk, Except.ok.injEq] at totalOk'
-  subst totalOk'
-  -- The period spends `SAFETY_DECAY` percent of the total on its epochs of churn.
-  have spent := churn_le_of_balanceChurnPeriod_eq_ok periodOk'
+  -- The window spends at most `SAFETY_DECAY` percent of half the total.
+  have spent := churn_le_of_computeWeakSubjectivityPeriod_eq_ok electra periodOk totalOk
+    (by simp only [notGloas, ↓reduceIte]; exact churnOk) within
   have decay : SAFETY_DECAY.toNat = 10 := rfl
   rw [decay] at spent ⊢
-  have fits : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat * churn.toNat ≤
-      (period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * churn.toNat :=
-    Nat.mul_le_mul_right _ within
   have envelopeA := sourceDrift_le_envelope (config := config) electra
     b.state.finalizedCheckpoint.epoch.toNat
     (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) churn.toNat eventsA
@@ -448,18 +442,11 @@ theorem source_safety_of_weakSubjectivityPeriod_gloas {g x a b : ForkedBeaconSta
   swap
   · exact .inr hashes
   refine .inl ?_
-  -- The period at `x` is the balance churn period of its churn.
-  obtain ⟨total', totalOk', periodOk'⟩ :=
-    balanceChurnPeriod_of_computeWeakSubjectivityPeriod_eq_ok electra periodOk churnOk
-  rw [totalOk, Except.ok.injEq] at totalOk'
-  subst totalOk'
-  -- The period spends `SAFETY_DECAY` percent of the total on its epochs of churn.
-  have spent := churn_le_of_balanceChurnPeriod_eq_ok periodOk'
+  -- The window spends at most `SAFETY_DECAY` percent of half the total.
+  have spent := churn_le_of_computeWeakSubjectivityPeriod_eq_ok electra periodOk totalOk churnOk
+    within
   have decay : SAFETY_DECAY.toNat = 10 := rfl
   rw [decay] at spent ⊢
-  have fits : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat * churn.toNat ≤
-      (period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * churn.toNat :=
-    Nat.mul_le_mul_right _ within
   unfold aprioriExcess
   omega
 
@@ -659,18 +646,11 @@ theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope {g x a b : ForkedB
   swap
   · exact .inr hashes
   refine .inl ?_
-  -- From Gloas, the period at `x` is the balance churn period of the weighted churn.
-  obtain ⟨total', totalOk', periodOk'⟩ := balanceChurnPeriod_of_computeWeakSubjectivityPeriod_eq_ok
-    electra periodOk (by simp only [gloas, ↓reduceIte]; exact churnOk)
-  rw [totalOk, Except.ok.injEq] at totalOk'
-  subst totalOk'
-  -- The period spends `SAFETY_DECAY` percent of the total on its epochs of churn.
-  have spent := churn_le_of_balanceChurnPeriod_eq_ok periodOk'
+  -- From Gloas, the window spends at most `SAFETY_DECAY` percent of half the total.
+  have spent := churn_le_of_computeWeakSubjectivityPeriod_eq_ok electra periodOk totalOk
+    (by simp only [gloas, ↓reduceIte]; exact churnOk) within
   have decay : SAFETY_DECAY.toNat = 10 := rfl
   rw [decay] at spent ⊢
-  have fits : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat * churn.toNat ≤
-      (period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * churn.toNat :=
-    Nat.mul_le_mul_right _ within
   have envelopeA := sourceDriftWith_le_gloasEnvelope (config := config) electra
     b.state.finalizedCheckpoint.epoch.toNat
     (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) churn.toNat eventsA
