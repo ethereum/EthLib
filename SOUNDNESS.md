@@ -1074,7 +1074,8 @@ It gives the tag too: the Poly1305 tag of the MAC input of RFC 8439 §2.8, writt
 `getElem_serializeState` gives each byte of the serialized state, the least significant byte of each word first.
 `stateOfBytes_serializeState` and `serializeState_stateOfBytes` prove that reading 64 bytes as a state undoes the serialization.
 The code equals a model of RFC 8439 §§2.1 to 2.6 and 2.8 (`Proofs/Models/Rfc8439.lean`).
-The model imports nothing from the code, and it reads and writes numbers with its own little-endian functions.
+The model imports nothing from the code.
+It reads and writes numbers with little-endian functions that it shares with the model of RFC 7914, and that also import nothing from the code (`Proofs/Models/Octets.lean`).
 Its words are natural numbers, and its state is a function of the index of a word.
 Its Poly1305 works over natural numbers modulo `2^130 - 5`, one 16-byte chunk at a time, as the pseudocode of §2.5.1 does.
 `block_eq_spec` (`Proofs/ChaCha20Poly1305/Rfc8439.lean`) proves that the block of the code is the model's block, for every key, counter and nonce, through the quarter round (`quarterRound_eq_spec`) and the inner block of §2.3.1.
@@ -1644,8 +1645,23 @@ Step 3 is one iteration of PBKDF2-HMAC-SHA256 on the password, with the mixed bl
 It states the steps through the PBKDF2 and the ROMix of the code, so it inherits the limits below.
 Steps 1 and 3 restate the definition of scrypt, and only step 2 adds content.
 It goes one way: no theorem states that buffers meeting the three steps under the parameter conditions are a derivation.
-These theorems state ROMix in terms of BlockMix as the code computes BlockMix; no theorem states the values of Salsa20/8 or BlockMix.
-No theorem relates Salsa20/8, BlockMix or the derivation to an independent model of RFC 7914.
+These theorems state ROMix in terms of BlockMix as the code computes BlockMix.
+The theorems below state the values of Salsa20/8 and BlockMix, and the converse for the derivation, against a model.
+`Proofs/Models/Rfc7914.lean` models RFC 7914 §§3 to 6 from its text: Salsa20/8 Core as the 32 lines of the C code of §3, scryptBlockMix with the even blocks `Y[0], Y[2], ...` before the odd ones, scryptROMix and scrypt.
+It imports nothing from the code; its words are natural numbers, read from octets least significant first with the functions it shares with the model of RFC 8439.
+The RFC gives the C code without that octet order and cites §8 of the Salsa20 specification for it, so the model takes the order from there.
+Its scrypt runs PBKDF2 of RFC 8018 §5.2 with one iteration, and takes HMAC-SHA-256 as a parameter, its one piece of code from outside.
+`hmacSha256List` (`Proofs/Hash/Scrypt/Rfc7914.lean`) supplies `Hmac.hmacSha256` of the code on octet lists, so the theorems inherit whatever that HMAC computes.
+`salsa208_eq_ok_iff_spec` and `blockMix_eq_ok_iff_spec` (same file) prove that Salsa20/8 and BlockMix of the code accept exactly 64 octets, and `128 * r` octets for a positive `r`, and then return the model's octets.
+`romix_eq_ok_iff_spec` and `scrypt_eq_ok_iff_spec` prove that ROMix and the derivation accept exactly within the bounds of §2 and the input lengths that SHA-256 admits, and then return what the model returns.
+`pbkdf2Sha256_one_eq_ok_iff_spec` does the same for PBKDF2-HMAC-SHA256 with one iteration.
+`scrypt_eq_ok_iff_spec` states the bounds on `p` and `dkLen`, and `pbkdf2Sha256_one_eq_ok_iff_spec` the bound on `dkLen`, with the value of §2, `(2^32 - 1) * 32`; the bound on `p` reads `p * 128 * r ≤ (2^32 - 1) * 32`, which for a positive `r` is §2's `p ≤ ((2^32-1) * 32) / (128 * r)`.
+The cost bound `N < 2^(16 * r)` of §2 already forces a positive `r`, so the conjunct `0 < r` of both statements adds no condition.
+`MAX_LENGTH_eq_spec` (same file) shows that the code's `Pbkdf2.MAX_LENGTH` is that value.
+The model itself has no bound on `N`, `r`, `p` or `dkLen`, and none on the octets that SHA-256 admits; the theorems carry the bounds of the code, `password.size < 2^61` and `64 + salt.size + 4 < 2^61` among them.
+The theorems follow the published text, which bounds `N` below `2^(128 * r / 8)`; reported errata 5971 to 5973 would drop that bound, and reported erratum 6452 rereads Integerify, but none of them is verified.
+It leaves out the ASN.1 syntax of §7 and the test vectors of §§8 to 13.
+Like the theorems above, these state what the definitions compute, not the memory-hardness of ROMix, the security of scrypt or its timing.
 The Python tests (`bindings/python/tests/hmac_kdf/test_password_kdf.py`) check the Salsa20/8, BlockMix, ROMix, PBKDF2-HMAC-SHA256 and scrypt vectors of RFC 7914 §§8 to 12.
 
 ### RIPEMD-160

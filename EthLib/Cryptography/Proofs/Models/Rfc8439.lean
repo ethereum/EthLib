@@ -1,11 +1,17 @@
 module
 
+public import EthLib.Cryptography.Proofs.Models.Octets
+
 /-!
 # ChaCha20 and Poly1305 as RFC 8439 writes them
 
 The model follows [RFC 8439][rfc] §§2.1 to 2.6 and 2.8, with no limit on the counter or the lengths.
 
-It imports nothing from the implementation, and it reads and writes numbers itself.
+It imports nothing from the implementation.
+
+It reads and writes numbers with the octets of the models, least significant byte first.
+
+They are `le_bytes_to_num` and `num_to_16_le_bytes` of §2.5.1, and the `+` of words of §2.1.
 
 [rfc]: https://www.rfc-editor.org/rfc/rfc8439#section-2
 -/
@@ -13,20 +19,6 @@ It imports nothing from the implementation, and it reads and writes numbers itse
 @[expose] public section
 
 namespace EthLib.Cryptography.Models.Rfc8439
-
-/-- The number that a byte string encodes, least significant byte first, RFC 8439 §2.5.1. -/
-def leNum : List UInt8 → Nat
-  | [] => 0
-  | b :: bs => b.toNat + 256 * leNum bs
-
-/-- The `n` low bytes of a number, least significant first, RFC 8439 §2.5.1. -/
-def leBytes : Nat → Nat → List UInt8
-  | 0, _ => []
-  | n + 1, x => (x % 256).toUInt8 :: leBytes n (x / 256)
-
-/-- Addition of two words modulo `2^32`, the `+` of RFC 8439 §2.1. -/
-def add (a b : Nat) : Nat :=
-  (a + b) % 2 ^ 32
 
 /-- The `n`-bit left roll of a word, the `<<<` of RFC 8439 §2.1.
 
@@ -160,41 +152,5 @@ def aeadDecrypt (aad key nonce ciphertext tag : List UInt8) : Option (List UInt8
   let otk := poly1305KeyGen key nonce
   if poly1305Mac (macData aad ciphertext) otk = tag then some (encrypt key 1 nonce ciphertext)
   else none
-
-/-! ## Bytes and numbers -/
-
-/-- The encoding of a number has `n` bytes. -/
-theorem length_leBytes : ∀ (n x : Nat), (leBytes n x).length = n
-  | 0, _ => rfl
-  | n + 1, x => by simp [leBytes, length_leBytes n]
-
-/-- Byte `k` below `n` of the encoding is the quotient by `256 ^ k`, cut to a byte. -/
-theorem getElem?_leBytes : ∀ (n x k : Nat),
-    (leBytes n x)[k]? = if k < n then some (UInt8.ofNat (x / 256 ^ k)) else none
-  | 0, _, k => by simp [leBytes]
-  | n + 1, x, 0 => by
-    simp only [leBytes, List.getElem?_cons_zero, Nat.pow_zero, Nat.div_one, Nat.toUInt8]
-    rw [ite_eq_left (by omega), ← UInt8.ofNat_mod_size (x := x)]
-  | n + 1, x, k + 1 => by
-    simp only [leBytes, List.getElem?_cons_succ, getElem?_leBytes n (x / 256) k,
-      Nat.div_div_eq_div_mul, Nat.pow_succ, Nat.mul_comm 256]
-    split <;> split <;> first | rfl | omega
-
-/-- A byte string reads as a fold from its last byte down. -/
-theorem leNum_eq_foldr (l : List UInt8) :
-    leNum l = l.foldr (fun byte acc => byte.toNat + 256 * acc) 0 := by
-  induction l with
-  | nil => rfl
-  | cons b l ih => simp [leNum, ih]
-
-/-- A byte appended after `l` adds its value times `256` to the power of the length of `l`. -/
-theorem leNum_append_singleton (l : List UInt8) (b : UInt8) :
-    leNum (l ++ [b]) = leNum l + 256 ^ l.length * b.toNat := by
-  induction l with
-  | nil => simp [leNum]
-  | cons c l ih =>
-    simp only [List.cons_append, leNum, ih, List.length_cons, Nat.pow_succ]
-    rw [Nat.mul_add, ← Nat.mul_assoc, Nat.mul_comm 256 (256 ^ l.length)]
-    omega
 
 end EthLib.Cryptography.Models.Rfc8439
