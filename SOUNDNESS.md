@@ -1537,6 +1537,15 @@ Under that condition, the number reader reads the characters of the number rule 
 Each character that may follow a value in the model meets it: whitespace, a comma, or a closing bracket or brace.
 The proof of `Base.Json.exists_read_eq_some_of_jsonText` supplies one, or the end of the text, at each place where the model puts a value.
 
+### The JSON printer against RFC 8259
+
+`Base.Json.jsonText_toText` (`Base/Proofs/Json/Document.lean`) proves that the model of RFC 8259 §§2 to 7 derives the printed text of every document.
+It derives that text with the value of the document, `Base.Json.toValue`.
+No premise asks that the names of an object be distinct.
+`Base.Json.read_toText` then proves that the value reader, `Base.Json.read`, reads the printed text of every document as that value, a repeated name included.
+The document reader `Base.Json.ofText` refuses a repeated name.
+The section on the Keymanager API says what `Base.Json.ofText_toText` proves of the document read back.
+
 ### ERC-2335 keystores
 
 The keystore proofs show that a short intermediate key, a mismatched checksum, or a key derivation beyond the caller's limits prevents decryption (`Proofs/Keystore.lean`).
