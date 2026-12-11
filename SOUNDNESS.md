@@ -948,12 +948,13 @@ So the model shares no table and no GF(2^8) arithmetic with the code.
 `sbox_eq_spec` proves that each entry of the S-box table equals the S-box of the model.
 `getElem_keyExpansion_of_lt` proves that the first `Nk` words of the key schedule are the words of the key.
 `getElem_keyExpansion_of_le` proves that each later word follows the recurrence of Algorithm 2, for a key of at least one word.
-EthLib has no AES-192, so no theorem covers it.
 `ciphInv_eq_spec` proves that the inverse cipher of AES-128 and AES-256 equals a model of Algorithm 3 of FIPS 197 §5.3, for every key and every block.
 That model applies INVSHIFTROWS, INVSUBBYTES and INVMIXCOLUMNS of §5.3.1 to §5.3.3 with the same key schedule.
-Its inverse S-box is the inverse of the affine map of §5.3.2 followed by `b^254`, so it copies no table.
+Its inverse S-box is the inverse of the affine map (5.3) of §5.1.1 followed by `b^254`, so it copies no table.
+`Spec.invSbox_sbox` proves that this inverse S-box undoes the S-box of the model, which is how §5.3.2 defines INVSBOX.
 `invSbox_eq_spec` proves that each entry of the inverse S-box table equals the inverse S-box of the model.
 `ciphInv_spec_ciph` proves that the inverse cipher undoes the cipher of the model.
+EthLib has no AES-192, so no theorem covers it, for the cipher or the inverse cipher.
 `ctr_ctr` (`Proofs/Aes/Ctr.lean`) proves that CTR decryption of SP 800-38A returns the plaintext, for every forward cipher and initial counter.
 `repeat_inc_injOn` proves that, for `m <= 128`, the first `2^m` counters that the standard increment gives from one block are distinct.
 The CTR keystream applies one increment per block, so these are the counters of the first `2^m` blocks of a message, as Appendix B.1 states.

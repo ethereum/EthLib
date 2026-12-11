@@ -563,7 +563,9 @@ def ciph : (k : KeySize) → Key k → Block → Block
   | .aes128, key, input => cipher 10 (keyExpansion 4 (by decide) key) input
   | .aes256, key, input => cipher 14 (keyExpansion 8 (by decide) key) input
 
-/-- The inverse of the affine transformation of FIPS 197 §5.3.2, with `d = {05}` and indices mod 8.
+/-- The inverse of the affine transformation (5.3) of FIPS 197 §5.1.1, with indices mod 8.
+
+The standard gives no formula for this map; `d = {05}` is the constant that inverts `c = {63}`.
 
 Bit `i` of the result is the XOR of bits `i + 2`, `i + 5` and `i + 7` of `b` and bit `i` of `d`. -/
 def invAffine (b : UInt8) : UInt8 :=
@@ -573,7 +575,9 @@ def invAffine (b : UInt8) : UInt8 :=
     if bit (i + 2) ^^ bit (i + 5) ^^ bit (i + 7) ^^ d.testBit i then acc + 2 ^ i
     else acc) 0).toUInt8
 
-/-- INVSBOX of FIPS 197 §5.3.2: the inverse of the affine transformation, then the inverse `b^-1`.
+/-- The inverse S-box of the model: the inverse of the affine transformation, then `b^254`.
+
+FIPS 197 §5.3.2 defines INVSBOX only as Table 6, the S-box with inputs and outputs switched.
 
 The inverse of `{00}` is `{00}`, as in the S-box. -/
 def invSbox (b : UInt8) : UInt8 :=
@@ -985,6 +989,10 @@ theorem invSbox_eq_spec (b : UInt8) : invSbox b = Spec.invSbox b := by
   have h := forall_of_zipIdx (v := INV_SBOX) (p := fun x b => x == Spec.invSbox b)
     (by decide +kernel) b
   simpa [invSbox] using h
+
+/-- The model's inverse S-box undoes its S-box, as FIPS 197 §5.3.2 defines INVSBOX. -/
+theorem Spec.invSbox_sbox (b : UInt8) : Spec.invSbox (Spec.sbox b) = b := by
+  rw [← sbox_eq_spec, ← invSbox_eq_spec, Aes.invSbox_sbox]
 
 theorem toState_invSubBytes (s : Block) :
     toState (invSubBytes s) = Spec.invSubBytes (toState s) := by
