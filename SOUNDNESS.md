@@ -88,20 +88,21 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1524 | 15 |
-| altair | 1542 | 15 |
-| bellatrix | 1553 | 15 |
-| shapella | 1563 | 15 |
-| dencun | 1577 | 15 |
-| pectra | 1604 | 15 |
-| fusaka | 1609 | 15 |
-| glamsterdam | 1723 | 17 |
-| hegota | 1717 | 17 |
+| phase0 | 1527 | 19 |
+| altair | 1545 | 19 |
+| bellatrix | 1556 | 19 |
+| shapella | 1566 | 19 |
+| dencun | 1580 | 19 |
+| pectra | 1607 | 19 |
+| fusaka | 1612 | 19 |
+| glamsterdam | 1727 | 22 |
+| hegota | 1721 | 22 |
+| pq | 1711 | 22 |
 <!-- end generated -->
 
-The table has no column for PQ.
-EthLib holds only some of its rules, and a rule it lacks reads PQ as Heze.
-So a theorem that holds from Heze on also holds at PQ, but it says nothing yet about the rules of PQ.
+EthLib holds only some rules of PQ, and a rule it lacks reads PQ as Heze.
+So a rule is touched at PQ by any theorem that holds from Heze on, even one that says nothing about what PQ changes.
+A rule with no fork in its type, such as the VRF root of a deposit, counts at every fork, even before PQ.
 
 The registry encodes each validator in the layout of its fork, and a layout omits some fields of a validator.
 Before PQ the layout omits the leanXMSS key and the VRF root; from PQ it omits the 48-byte key field.
@@ -2090,11 +2091,12 @@ It needs the output to hold at most 24576 bytes (EIP-170), and from London not t
 `Logic.depositCode_of_outOfGas` proves that an output too long or too dear fails the same way, out of gas.
 These rules hold beyond one deposit, at each fork where they apply.
 A call or a creation writes only code that meets the code-size cap of its fork and, from London, the `0xEF` rule (`keepsCodeRules_processMessage`, `Proofs/Evm/Call/CodeRules.lean`).
-From Hegotá it may also write an indicator of EIP-7851 of a nonzero delegate, which SETSELFDELEGATE stores under its hash (`MessageCodeRules`); for the zero address it writes nothing.
+From Hegotá it may also write an indicator of EIP-7851 of a nonzero delegate, which SETSELFDELEGATE stores under its hash (`MessageCodeRules`); for the zero address it halts.
 A transaction whose type exists at its fork writes only such code, or from Pectra a delegation indicator (`codeRules_processTransaction`, `Proofs/Transactions/CodeRules.lean`).
-That indicator is one of EIP-7702, or from Hegotá one of EIP-7851, and never delegates to the zero address, since an authorization to it clears the code and SETSELFDELEGATE to it writes nothing (`TxCodeRules`).
+That indicator is one of EIP-7702, or from Hegotá one of EIP-7851, and never delegates to the zero address, since an authorization to it clears the code and SETSELFDELEGATE to it halts (`TxCodeRules`).
 So each account whose code a valid block changes gets code that meets these rules, or from Pectra a delegation indicator (`stateTransition_codeRules`, `Proofs/Blocks/CodeRules.lean`).
-That covers the frame transactions of EIP-8141, whose frames write code only through their calls.
+That covers the frame transactions of EIP-8141, whose frames write code through their calls.
+From Hegotá, the set-delegate operation of their default code also writes code: an indicator of EIP-7851 of a nonzero delegate, at the sender (`setDelegateOperation_eq_written`, `Proofs/Transactions/SetDelegate.lean`).
 From Hegotá, SETSELFDELEGATE of EIP-7851 stores an indicator under its hash and records that hash as pending, and the end of the top-level frame gives it to the account.
 So every code hash that an account takes is written, empty or its own from before (`HashFrom`, `Proofs/Evm/Call/CodeOrigin.lean`), and the statement over blocks keeps its form at every fork.
 `Proofs/Transactions/EcdsaDisabledKept.lean` proves that the steps that could give a disabled ECDSA key its authority back keep the account at an indicator of EIP-7851.
@@ -2106,6 +2108,7 @@ So an account that holds an indicator of EIP-7851 before a block has its key dis
 Disabled means that the key signs no transaction and no authorization (`Proofs/Transactions/EcdsaDisabled.lean`).
 For a frame transaction, that holds because the default code runs only at an account with no code.
 A frame at such an account succeeds only when its call to the account starts and ends with no error, never by the default code (`executeFrame_call_of_ecdsaDisabled`).
+The set-delegate operation never runs at such an account (`runsSetDelegate_eq_false_of_ecdsaDisabled`), and it leaves the key of the sender disabled (`ecdsaDisabled_of_setDelegateOperation`).
 From Hegotá, ECRECOVER returns the address of a signer whose code is neither empty nor an indicator of EIP-7702 only when the signer vouches for the call in its own transient storage, by EIP-8151 (`output_checkSignerCode_of_not_isEmpty_of_not_isValidDelegation`).
 An indicator of EIP-7851 is such code, so the same holds for such an account (`output_checkSignerCode_of_isEcdsaDisabledDelegation`).
 With a vouch and the gas for the check, it returns the address that it recovered, whatever the code of the signer (`output_checkSignerCode_of_vouched`).
@@ -2581,7 +2584,9 @@ A code that a run stores is the output of a frame of a creation, or the delegati
 `NoCollision` says that no frame that the run reaches outputs a code other than that code with its hash (`Collides`).
 From Hegotá the theorems also assume that no indicator of EIP-7851 collides with that code (`IndicatorsApartFrom`), since SETSELFDELEGATE stores such an indicator under its hash.
 It does not depend on the run, so it is a hypothesis of its own, beside `NoCollision`, which reads the output of each frame (`FrameApart`).
-SETSELFDELEGATE also records a pending code hash, which a top-level frame that succeeds writes when it ends: the frame of a transaction, each frame of a frame transaction of EIP-8141, and, by a choice of the model, a system call.
+SETSELFDELEGATE also records a pending code hash, which a top-level frame that succeeds writes when it ends: the frame of a transaction, each frame of a frame transaction of EIP-8141, and a system call, as EIP-7851 states.
+
+SETSELFDELEGATE charges its write when the new indicator differs from the pending one, which the state keeps by its Keccak-256 hash (`selfDelegateChanges`); it compares hashes there, so it departs from the text of EIP-7851 only if two of its indicators collide.
 It records one only for an account whose raw code is a delegation indicator, and the code of the account is no delegation indicator (`CodeHyp`).
 So given `NoCollision`, `IndicatorsApartFrom` and `CodeHyp`, every call, and every creation at another address, keeps the account at its code with no pending code hash, even a frame that runs there (`NoPendingAt`, `Execution/Proofs/Evm/Call/NoPendingAt.lean`).
 The theorems over messages and frame transactions take no pending code hash at the account where they start, which every transaction and system call meets.
@@ -10377,9 +10382,11 @@ At the fork to Gloas, a pending deposit with builder credentials and a valid sig
 EthLib follows the later rule of the consensus layer, which keeps the two registries apart, as [EIP-8282](https://eips.ethereum.org/EIPS/eip-8282#motivation) describes.
 [EIPs#12627](https://github.com/ethereum/EIPs/pull/12627), still open, brings that rule to EIP-7732.
 
-From Heze, only a validator whose withdrawal credentials have the prefix `0x02` can register PQ data (`processValidatorPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
-The `pq` branch of consensus-specs at [`901d0903e`](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/heze/beacon-chain.md#new-process_validator_pq_registration_request) and [EIP-8483 at `430e1563`](https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#validators-without-compounding-withdrawal-credentials) both require it, and EthLib on its `pq` branch follows them.
-The master branch of consensus-specs also accepts the prefix `0x01` since [consensus-specs#5975](https://github.com/ethereum/consensus-specs/pull/5975).
+From Heze, a validator whose withdrawal credentials have the prefix `0x01` can register PQ data (`processValidatorPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
+[EIP-8483 at `430e1563`](https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#validators-without-compounding-withdrawal-credentials) still accepts only the prefix `0x02`, and so does its later version [`03b1c726`](https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#validators-without-compounding-withdrawal-credentials).
+EthLib follows the later rule of the consensus layer, which accepts both prefixes.
+The master branch of consensus-specs takes it at [`bfc0d92d6`](https://github.com/ethereum/consensus-specs/blob/bfc0d92d6f4e025a8c0e46269cee16bdf3ddd977/specs/heze/beacon-chain.md#new-process_validator_pq_registration_request), and the `pq` branch has the same rule since its merge [`d0578e6`](https://github.com/ethereum/consensus-specs/blob/d0578e66214538aeae1aca25fd0590afa8e88b36/specs/heze/beacon-chain.md#new-process_validator_pq_registration_request), so the two branches agree.
+A later switch to compounding credentials leaves the registrations as they are (`switchToCompoundingValidator`, `Consensus/Mutators.lean`).
 
 From PQ, a legacy deposit names the leanXMSS key derived from its BLS key, and no signature is checked.
 [EIP-8530 at `94433ac7`](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests) states only what a legacy deposit to a new key does; a legacy deposit to a known key keeps the earlier top-up rule, which sets no condition on its withdrawal credentials.
@@ -10389,6 +10396,24 @@ The derived key is public once the BLS key is, so anyone can deposit to it first
 A legacy deposit sent after that tops up the validator or builder that the first deposit made, and the amount goes to the withdrawal credentials of that first deposit, or for a builder to its execution address.
 A preregistration of the derived key with other credentials instead makes the legacy deposit change nothing, and its amount is credited to no validator or builder (`usePreregistration`, `useBuilderPreregistration`, `Consensus/Transition/Preregistrations.lean` and `Consensus/Transition/BuilderRequests.lean`).
 [EIPs#12817](https://github.com/ethereum/EIPs/pull/12817), still open, proposes to credit a legacy top-up only when the credentials match, or for a builder the execution address.
+
+A Heze deposit whose key field starts with the zero prefix of a leanXMSS key, and whose withdrawal credentials are not BLS credentials, is processed in two ways, by the side of the upgrade to PQ where it is applied.
+At Heze its key is no valid BLS key, since a compressed key sets the top bit of its first byte, so the [signature check](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/heze/beacon-chain.md#modified-apply_pending_deposit) rejects it and the deposit changes nothing.
+If it is still pending at the upgrade, [`compute_pending_deposits`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/fork.md#new-compute_pending_deposits) keeps it unchanged, since no validator has its key.
+At PQ [`is_legacy_pubkey`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#new-is_legacy_pubkey) reads it as a leanXMSS deposit, and [`apply_pending_deposit`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#modified-apply_pending_deposit) adds a validator with no signature check, which takes the first bytes of its signature field as its VRF root.
+[EIP-8530 at `94433ac7`](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#pending-deposit-migration) states instead that a pending deposit for a new validator keeps its BLS key and is processed as a legacy deposit, and the note above [`compute_pending_deposits`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/fork.md#new-compute_pending_deposits) says the same, so the specification disagrees with itself.
+The `pq` branch of consensus-specs at `ba67f6b` keeps the rule above, and so does EthLib: `pendingDeposit_requestPubkey_diverges` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) proves each step.
+The outcome of one deposit thus depends on when it is applied.
+The key after the prefix may be another person's leanXMSS key, if that key is known before the fork.
+Such a pending deposit never meets the preregistration check, which runs only on requests, so it fixes the credentials of that key's validator, as a PQ deposit request does for a key with no preregistration.
+The prefix is 16 zero bytes and the root 32 bytes in EthLib's tree, and 12 and 36 bytes at `ba67f6b`; the case is the same.
+
+From PQ, a legacy deposit request meets the preregistration of the leanXMSS key derived from its BLS key.
+[`process_deposit_request`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#modified-process_deposit_request) compares its withdrawal credentials and the leading bytes of its signature field with the record, and uses the record up when both match.
+Yet [`compute_deposit_vrf_root`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#new-compute_deposit_vrf_root) gives the validator of a legacy deposit the root derived from its BLS key, whatever its signature field holds.
+So such a validator takes the preregistered root only when that root equals the derived one, and the check compares bytes that the validator never uses as its root.
+The validator of a legacy deposit to a new key exits at once and never proposes, so the root it holds is not read.
+The `pq` branch of consensus-specs at `ba67f6b` has this rule, and so does EthLib: `legacyDeposit_preregistration_diverges` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) states it for every request that the record lets through.
 
 A creation at an address that holds storage but no code and nonce 0 has two readings.
 [EIP-7610](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-7610.md#specification), in Last Call, makes it fail at every fork, but no fork activates it: Glamsterdam declined it ([EIP-7773 at `f9976e6`](https://github.com/ethereum/EIPs/blob/f9976e6848a26919b98369d5ed21dc2d5fd7aca1/EIPS/eip-7773.md#declined-for-inclusion)).
@@ -10408,10 +10433,16 @@ The touch rule of [EIP-161](https://eips.ethereum.org/EIPS/eip-161#specification
 No theorem of EthLib assumes that the state before a block holds no empty account, so on such a state the theorems describe EthLib's reading.
 
 The payload of a frame transaction has two readings for the nonce keys.
-[EIP-8141 at `8f987970`](https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#reserved-nonce-keys) reserves them as the second field, required to be empty, so that a transaction keeps its encoding and its signature hash when keys are allowed.
+[EIP-8141 at `4ac9c0fd`](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#reserved-nonce-keys) reserves them as the second field, required to be empty, so that a transaction keeps its encoding and its signature hash when keys are allowed.
 [EIP-8250 at `d44d2fd4`](https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8250.md#transaction-payload), whose text is that of `6eb8de50`, still says that it replaces the nonce field by two fields, and that frame transactions from before its fork become invalid at that fork.
 Its layout of seven fields is the same as the reserved one, so only the claim of a changed payload differs.
 EthLib follows EIP-8141: one seven-field payload at every fork, keys empty before the provisional fork (`validateFrameTransaction`, `Execution/Transactions/FrameValidity.lean`), so a transaction valid at Hegotá stays valid in form after EIP-8250.
+
+The call data floor of a frame transaction has no single reading at the provisional fork.
+[EIP-8141 at `4ac9c0fd`](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#gas-accounting) prices the encoded frames at 64 gas per byte, and no longer names the floor tokens.
+[EIP-8250 at `75fa26cc`](https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-payload) still adds its nonce bytes to those floor tokens, and the access price of its keys to the floor.
+EthLib prices each nonce byte at 64 gas, as every other floor byte, and adds the access price of the keys (`frameIntrinsicGas`, `Execution/Transactions/FrameGas.lean`).
+Hegotá has no nonce key, so only the provisional fork reads this choice.
 
 ### A2. Hypotheses inside theorems
 

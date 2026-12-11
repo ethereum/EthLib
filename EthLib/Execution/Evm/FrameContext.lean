@@ -16,7 +16,7 @@ At the provisional fork, [EIP-8250][eip-8250] adds four `TXPARAM` indices, `0x0C
 
 Each read gives none where the instruction halts exceptionally.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#txparam-instruction-0xb0
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#txparam-instruction-0xb0
 [eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-introspection
 -/
 

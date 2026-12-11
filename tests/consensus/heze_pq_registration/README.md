@@ -13,15 +13,16 @@ The request is valid, and the registration takes the new data.
 `process_validator_pq_registration_request__first_part_already_registered` pins the other side.
 There the first 32 bytes are registered by another validator, and the request changes nothing.
 
-The case `process_validator_pq_registration_request__eth1_withdrawal_credentials` pins the credential check.
-A validator whose credentials have the prefix `0x01` cannot register, and the request changes nothing.
+The case `process_validator_pq_registration_request__eth1_withdrawal_credentials` pins [pull request 5975](https://github.com/ethereum/consensus-specs/pull/5975).
+A validator with credentials of prefix `0x01` registers, and the registration holds its data.
 
 `bindings/python/tests/consensus/test_heze_pq_registration.py` runs each case.
 
 ## How the cases were produced
 
-The cases come from the reference tests of `ethereum/consensus-specs`, branch `master`, at commit `5b3e787519c0e1a6a09219bd3c4d47bd75874547`, the merge of pull request 5956.
-At that commit, `process_validator_pq_registration_request` is the same as on the branch `pq` at `901d0903e`, the one EthLib follows.
+The cases come from the reference tests of `ethereum/consensus-specs`, branch `master`, at commit `bfc0d92d6f4e025a8c0e46269cee16bdf3ddd977`, the merge of pull request 5975.
+The `pq` branch, which EthLib follows, has the same credential rule since it merged master after this commit.
+It also has 72 bytes of PQ data, which come with the 144-bit leanXMSS that EthLib has not taken yet, so its cases do not decode here.
 
 In a checkout of that commit, with `$OUT` an empty directory:
 

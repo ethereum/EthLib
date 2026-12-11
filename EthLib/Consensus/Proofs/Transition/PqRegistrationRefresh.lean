@@ -27,7 +27,7 @@ variable {preset : Preset} {fork : Base.Fork}
 
 The validator at `index` holds the key of the request and has not started to exit.
 
-Its compounding credentials name the source address.
+Its execution credentials name the source address.
 
 The first registration of `index` is at `position`.
 
@@ -39,7 +39,7 @@ def ValidatorPqRefreshReady (state : BeaconState preset fork)
     findValidatorByPubkey state request.validatorPubkey = some p ∧
       ofNatChecked p.val = .ok index ∧
       state.validators.data[p].exitEpoch = FAR_FUTURE_EPOCH ∧
-      hasCompoundingWithdrawalCredential state.validators.data[p] = true ∧
+      hasExecutionWithdrawalCredential state.validators.data[p] = true ∧
       credentialAddress state.validators.data[p].withdrawalCredentials =
         request.sourceAddress) ∧
     (state.validatorPqRegistrations heze).data.findIdx? (·.validatorIndex == index) =
@@ -68,8 +68,8 @@ private theorem refreshReplace_of_ready {s : BeaconState preset fork}
     (h : refreshReady s forkRange item) :
     processValidatorPqRegistrationRequest s forkRange item.2.2 =
       .ok (refreshReplace s forkRange item) := by
-  obtain ⟨⟨p, found, cast, live, compCred, owner⟩, selected, fresh⟩ := h
-  simp only [Fin.getElem_fin] at live compCred owner
+  obtain ⟨⟨p, found, cast, live, execCred, owner⟩, selected, fresh⟩ := h
+  simp only [Fin.getElem_fin] at live execCred owner
   rw [Array.findIdx?_eq_map_findFinIdx?_val, Option.map_eq_some_iff] at selected
   obtain ⟨position, hit, index⟩ := selected
   have unused : ((s.validatorPqRegistrations forkRange).data.any fun registration =>
@@ -82,7 +82,7 @@ private theorem refreshReplace_of_ready {s : BeaconState preset fork}
   have bound : item.1 < (s.validatorPqRegistrations forkRange).data.size :=
     index ▸ position.isLt
   unfold processValidatorPqRegistrationRequest
-  simp [found, cast, liftAccessor, liftArith, Except.mapError, live, compCred, owner, unused, hit,
+  simp [found, cast, liftAccessor, liftArith, Except.mapError, live, execCred, owner, unused, hit,
     refreshReplace, index, Array.setIfInBounds, bound, bind, Except.bind, pure]
   rfl
 
@@ -256,20 +256,20 @@ private theorem processValidatorPqRegistrationRequest_of_held {s : BeaconState p
       findValidatorByPubkey s request.validatorPubkey = some p ∧
         ofNatChecked p.val = .ok index ∧
         s.validators.data[p].exitEpoch = FAR_FUTURE_EPOCH ∧
-        hasCompoundingWithdrawalCredential s.validators.data[p] = true ∧
+        hasExecutionWithdrawalCredential s.validators.data[p] = true ∧
         credentialAddress s.validators.data[p].withdrawalCredentials = request.sourceAddress)
     {entry : ValidatorPQRegistration} (member : entry ∈ (s.validatorPqRegistrations heze).data)
     (other : entry.validatorIndex ≠ index) (same : pqKey entry.pqData = pqKey request.pqData) :
     processValidatorPqRegistrationRequest s heze request = .ok s := by
-  obtain ⟨p, found, cast, live, compCred, owner⟩ := authorized
-  simp only [Fin.getElem_fin] at live compCred owner
+  obtain ⟨p, found, cast, live, execCred, owner⟩ := authorized
+  simp only [Fin.getElem_fin] at live execCred owner
   have used : ((s.validatorPqRegistrations heze).data.any fun registration =>
       registration.validatorIndex != index &&
         pqKey registration.pqData == pqKey request.pqData) = true := by
     rw [← Array.any_toList]
     exact List.any_eq_true.mpr ⟨entry, by simpa using member, by simp [other, same]⟩
   unfold processValidatorPqRegistrationRequest
-  simp [found, cast, liftAccessor, liftArith, Except.mapError, live, compCred, owner, used, bind,
+  simp [found, cast, liftAccessor, liftArith, Except.mapError, live, execCred, owner, used, bind,
     Except.bind, pure, Except.pure]
 
 /-- A validator `b` takes the key that a validator `a` gives up by refreshing its registration.
@@ -289,7 +289,7 @@ theorem processValidatorPqRegistrationRequest_handoff {s : BeaconState preset fo
       findValidatorByPubkey s acquire.validatorPubkey = some p ∧
         ofNatChecked p.val = .ok b ∧
         s.validators.data[p].exitEpoch = FAR_FUTURE_EPOCH ∧
-        hasCompoundingWithdrawalCredential s.validators.data[p] = true ∧
+        hasExecutionWithdrawalCredential s.validators.data[p] = true ∧
         credentialAddress s.validators.data[p].withdrawalCredentials = acquire.sourceAddress)
     (slotted : (s.validatorPqRegistrations heze).data.findIdx? (·.validatorIndex == b) =
       some slotB)

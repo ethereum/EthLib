@@ -144,7 +144,7 @@ It can give an account with nonce 0 the hash of its indicator.
 
 An authorization would then store its own indicator under that hash, if the two hashes collide.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
 -/
 def IndicatorsApart (auths : List Authorization) (tx : TransactionState) : Prop :=
   ∀ auth ∈ auths, ∀ code, tx.getCode (keccak256 (delegationCode auth)) = .ok code →

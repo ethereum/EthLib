@@ -14,7 +14,7 @@ So both read the same values from two states that agree on sets which hold those
 
 [EIP-8141][eip-8141] and [EIP-8250][eip-8250] define APPROVE, and [EIP-7906][eip-7906] TXTRACE.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#approve-instruction-0xaa
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#approve-instruction-0xaa
 [eip-8250]: https://github.com/ethereum/EIPs/blob/247fb3ff622b0f7b652bdfcb8d58d20170b51e89/EIPS/eip-8250.md#nonce-consumption
 [eip-7906]: https://github.com/ethereum/EIPs/blob/25ac2920ea3a958911e380498bb7c8fbca201542/EIPS/eip-7906.md#state-difference-semantics
 -/

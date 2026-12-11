@@ -20,7 +20,7 @@ From Hegotá, it may also be such an indicator.
 [eip170]: https://eips.ethereum.org/EIPS/eip-170#specification
 [eip3541]: https://eips.ethereum.org/EIPS/eip-3541#specification
 [eip7954]: https://eips.ethereum.org/EIPS/eip-7954#specification
-[eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
 -/
 
 @[expose] public section
@@ -48,7 +48,7 @@ def CodeRules (fork : Fork) (code : ByteArray) : Prop :=
 
 It meets the rules of a deployed code, or from Hegotá it is an indicator of EIP-7851.
 
-Its delegate is not the zero address, for which SETSELFDELEGATE writes nothing. -/
+Its delegate is not the zero address, for which SETSELFDELEGATE halts. -/
 def MessageCodeRules (fork : Fork) (code : ByteArray) : Prop :=
   CodeRules fork code ∨ (.hegota ≤ fork ∧
     ∃ delegate, delegate ≠ NULL_ADDRESS ∧ code = ecdsaDisabledIndicator delegate)

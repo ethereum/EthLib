@@ -236,7 +236,7 @@ theorem selfdestructStep_fails {evm : Evm fork Meter} {e : EvmError}
 
 /-- SETSELFDELEGATE fails by its tables. -/
 theorem setselfdelegateStep_fails {evm : Evm fork Meter} {e : EvmError}
-    (h : setselfdelegateStep fork evm = .error e) : FailsByTables 1 1 evm e := by
+    (h : setselfdelegateStep fork evm = .error e) : FailsByTables 1 0 evm e := by
   unfold setselfdelegateStep at h
   -- A static frame halts before the pop.
   by_cases hs : evm.message.isStatic = true
@@ -253,18 +253,18 @@ theorem setselfdelegateStep_fails {evm : Evm fork Meter} {e : EvmError}
   have m := (popWord_moves h1).trans (chargeGas_moves h2)
   rcases Base.bind_eq_error h with h | ⟨code, -, h⟩
   · exact .of_aborts m (by omega) (aborts_of_accountCode h)
-  -- Code that is no indicator halts the frame.
+  -- Code that is no indicator halts the frame, and so does the zero delegate.
   split at h
   · cases h
     exact .of_halts nofun nofun rfl
-  -- The record of the indicator keeps the stack, the gas, the code and the destinations.
   split at h
-  · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-    · exact .push m h
-    · cases h
-  · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-    · refine .push (m.trans (Moves.of_eq ?_ ?_ ?_ ?_)) h <;> rfl
-    · cases h
+  · cases h
+    exact .of_halts nofun nofun rfl
+  -- The write may run out of gas, and the end of the frame does not fail.
+  rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+  · rw [chargeGas_eq_error h]
+    exact .outOfGas
+  · cases h
 
 /-! ## Every instruction that gives the next frame -/
 

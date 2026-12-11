@@ -260,6 +260,20 @@ theorem keepsNonceOrCode_setCode_of_not_hasNonceOrCode {tx tx' : TransactionStat
   · exact (HasNonceOrCode.congr (by unfold TransactionState.getAccount; rw [hother other hne])).mpr
       hnc
 
+/-- New code whose hash is not that of the empty code keeps each nonce or code.
+
+The account of the write then has code, and every other account stays. -/
+theorem keepsNonceOrCode_setCode_of_ne_empty {tx tx' : TransactionState} {address : Address}
+    {code : ByteArray} (hne : Cryptography.Hash.Keccak.keccak256 code ≠ EMPTY_CODE_HASH)
+    (h : tx.setCode fork address code = .ok tx') : KeepsNonceOrCode tx tx' := by
+  obtain ⟨hself, hother⟩ := TransactionState.getAccount_setCode h
+  refine ⟨nonceLe_setCode h, fun other hnc => ?_⟩
+  by_cases heq : other = address
+  · subst heq
+    exact .inr (by rw [hself]; exact hne)
+  · exact (HasNonceOrCode.congr (by unfold TransactionState.getAccount; rw [hother other heq])).mpr
+      hnc
+
 /-! ## The writes of a message -/
 
 /-- The start of a creation keeps each nonce or code. -/

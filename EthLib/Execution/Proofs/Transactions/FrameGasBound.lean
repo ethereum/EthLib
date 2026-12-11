@@ -15,7 +15,7 @@ The gas that the payer pays for is at most the inclusion anchor of the transacti
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#gas-accounting
 -/
 
 @[expose] public section
@@ -205,8 +205,18 @@ private theorem executeFrame_receipt {blockEnv : BlockEnvironment fork} {env : F
       exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
   · obtain ⟨⟨evm, used⟩, -, h⟩ := bind_ok_iff.mp h
     split at h
-    · cases h
-      exact ⟨rfl, Nat.sub_le _ _, Nat.sub_le _ _⟩
+    · split at h
+      -- The set-delegate operation rolls back, or charges both pools from what is left.
+      · split at h
+        · cases h
+          exact ⟨rfl, Nat.sub_le _ _, Nat.zero_le _⟩
+        · cases h
+          exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
+        · cases h
+        · cases h
+          exact ⟨rfl, Nat.sub_le _ _, Nat.sub_le _ _⟩
+      · cases h
+        exact ⟨rfl, Nat.sub_le _ _, Nat.sub_le _ _⟩
     · cases h
       exact ⟨rfl, Nat.sub_le _ _, Nat.zero_le _⟩
 

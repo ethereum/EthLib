@@ -333,13 +333,13 @@ It only records an indicator, which changes no account and no slot. -/
 private theorem paysSlots_setselfdelegateStep {evm after : Evm fork StateGasMeter}
     (running : evm.running = true) (h : setselfdelegateStep fork evm = .ok after) :
     PaysSlots evm after := by
-  obtain ⟨-, word, popped, charged, code, h1, h2, -, -, h⟩ := setselfdelegateStep_eq_ok h
-  have kept : ∀ e : Evm fork StateGasMeter, SurplusKept e (advance e) := fun _ => ⟨rfl, le_rfl⟩
-  have pre := (surplusKept_popWord h1).trans (surplusKept_chargeGas h2)
-  rcases h with ⟨-, pushed, h3, rfl⟩ | ⟨-, pushed, h3, rfl⟩
-  · exact paysSlots_of_surplusKept running ((pre.trans (surplusKept_pushWord h3)).trans (kept _))
-  · exact paysSlots_of_surplusKept running (((pre.trans (surplusKept_selfDelegate _ _)).trans
-      (surplusKept_pushWord h3)).trans (kept _))
+  obtain ⟨-, word, popped, charged, code, paid, h1, h2, -, -, -, h3, rfl⟩ :=
+    setselfdelegateStep_eq_ok h
+  have pre := ((surplusKept_popWord h1).trans (surplusKept_chargeGas h2)).trans
+    (surplusKept_chargeGas h3)
+  -- The end of the frame keeps the error, the gas, the state and the message.
+  exact paysSlots_of_surplusKept running ((pre.trans (surplusKept_selfDelegate _ _)).trans
+    ⟨rfl, le_rfl⟩)
 
 /-! ## APPROVE -/
 

@@ -22,7 +22,7 @@ From Hegotá, no indicator of EIP-7851 may collide with it either.
 
 The instruction follows [EIP-7851][eip7851].
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
 -/
 
 @[expose] public section

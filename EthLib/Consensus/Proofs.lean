@@ -1,6 +1,11 @@
 module
 
 public import EthLib.Consensus.Proofs.Accessors
+public import EthLib.Consensus.Proofs.ForkChoice.PqHandlers
+public import EthLib.Consensus.Proofs.Transition.DepositExtras
+public import EthLib.Consensus.Proofs.Transition.ParentRequestsOrder
+public import EthLib.Consensus.Proofs.Transition.PqDepositDivergences
+public import EthLib.Consensus.Proofs.Transition.UpgradePq.BuilderKeys
 public import EthLib.Consensus.Proofs.Types
 public import EthLib.Consensus.Proofs.Accessors.Draw
 public import EthLib.Consensus.Proofs.Accessors.DrawBounds
@@ -171,6 +176,7 @@ public import EthLib.Consensus.Proofs.DepositPubkey
 public import EthLib.Consensus.Proofs.DepositRandomOracle
 public import EthLib.Consensus.Proofs.DepositRandomOracleAccepted
 public import EthLib.Consensus.Proofs.DepositTree
+public import EthLib.Consensus.Proofs.DepositVrfRoot
 public import EthLib.Consensus.Proofs.ForkChoice.AncestorRoots
 public import EthLib.Consensus.Proofs.ForkChoice.AttestationScores
 public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
@@ -490,6 +496,7 @@ public import EthLib.Consensus.Proofs.Transition.UpgradeHysteresis
 public import EthLib.Consensus.Proofs.Transition.UpgradePq
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.BuilderPayments
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.Builders
+public import EthLib.Consensus.Proofs.Transition.UpgradePq.DepositKeys
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.PendingDeposits
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.Validators
 public import EthLib.Consensus.Proofs.Transition.ValidatorCaps

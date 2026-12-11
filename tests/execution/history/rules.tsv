@@ -242,7 +242,6 @@ Execution.Evm.GasCosts.OPCODE_RETURNDATASIZE	-	2
 Execution.Evm.GasCosts.OPCODE_SAR	-	3
 Execution.Evm.GasCosts.OPCODE_SDIV	-	5
 Execution.Evm.GasCosts.OPCODE_SELFBALANCE	-	5
-Execution.Evm.GasCosts.OPCODE_SETSELFDELEGATE	-	9500
 Execution.Evm.GasCosts.OPCODE_SGT	-	3
 Execution.Evm.GasCosts.OPCODE_SHL	-	3
 Execution.Evm.GasCosts.OPCODE_SHR	-	3
@@ -260,6 +259,8 @@ Execution.Evm.GasCosts.OPCODE_TXPARAM	-	2
 Execution.Evm.GasCosts.OPCODE_TXTRACE	-	100
 Execution.Evm.GasCosts.OPCODE_XOR	-	3
 Execution.Evm.GasCosts.REFUND_AUTH_PER_EXISTING_ACCOUNT	-	12500
+Execution.Evm.GasCosts.SETSELFDELEGATE_ACCESS_GAS	-	100
+Execution.Evm.GasCosts.SETSELFDELEGATE_WRITE_GAS	-	9000
 Execution.Evm.GasCosts.STATE_BYTES_PER_AUTH_BASE	-	23
 Execution.Evm.GasCosts.STATE_BYTES_PER_NEW_ACCOUNT	-	120
 Execution.Evm.GasCosts.STATE_BYTES_PER_STORAGE_SET	-	64
@@ -1766,6 +1767,7 @@ Execution.FrameTransactions.MAX_FRAMES	-	64
 Execution.FrameTransactions.MAX_NONCE_KEYS	-	16
 Execution.FrameTransactions.MAX_NONCE_SEQ	-	18446744073709551615
 Execution.FrameTransactions.PROOF_CLAIM_LENGTH	-	64
+Execution.FrameTransactions.SET_DELEGATE_DATA_LENGTH	-	24
 Execution.History.E2HS_BLOCKS	-	8192
 Execution.History.MAX_ERA1_BLOCKS	-	8192
 Execution.History.MAX_HEADER_LENGTH	-	2048

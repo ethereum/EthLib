@@ -25,7 +25,7 @@ The constants include the recent root contract of EIP-8272, which a frame of the
 
 The EVM and the transaction rules both read these types, so they sit below both.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#frame-transaction
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#frame-transaction
 [eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-payload
 [eip-7906]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-7906.md#the-assert-frame-mode
 -/
@@ -86,6 +86,20 @@ def LEANSPHINCS_VERIFIER : Address := toAddressMasked (BitVec.ofNat 256 0x81a3)
 
 /-- The bytes of the claim that leads the data of a proof frame: the key, then the message. -/
 def PROOF_CLAIM_LENGTH : Nat := 64
+
+/-- The selector of a set-delegate frame: `SET_DELEGATE_SELECTOR` of [EIP-8141][eip-8141].
+
+It leads the data of the frame.
+
+It is the first four bytes of `keccak256("setDelegate(address)")`.
+
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#constants -/
+def SET_DELEGATE_SELECTOR : ByteArray := ⟨#[0xca, 0x5e, 0xb5, 0xe1]⟩
+
+/-- The length of the data of a set-delegate frame: `SET_DELEGATE_DATA_LENGTH` of EIP-8141.
+
+It is the selector, then a delegate of 20 bytes. -/
+def SET_DELEGATE_DATA_LENGTH : Nat := 24
 
 /-! ## Modes and flags -/
 

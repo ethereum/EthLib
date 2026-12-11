@@ -10,11 +10,15 @@ public import EthLib.Base.Proofs.MapM
 
 This file proves what SETSELFDELEGATE does.
 
-It halts in a static frame, and when the raw code of the current account is no indicator.
+It halts in a static frame.
 
-Otherwise it pays 9500 gas, and keeps memory and every account.
+After it pays its access, it halts when the account holds no indicator, and for the zero delegate.
 
-A nonzero delegate becomes a pending indicator of EIP-7851 for the current account.
+Otherwise it pays its write, when the indicator changes.
+
+It keeps memory and every account, and ends the frame.
+
+The delegate becomes a pending indicator of EIP-7851 for the current account.
 
 A revert puts back the pending indicators of the snapshot.
 
@@ -22,7 +26,7 @@ The write of the pending indicators gives each account its indicator, and clears
 
 [EIP-7851][eip7851] adds the instruction at Hegotá.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
 -/
 
 @[expose] public section
@@ -35,6 +39,20 @@ open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
+/-- With no pending indicator, the indicator changes when it differs from the code. -/
+theorem selfDelegateChanges_of_none {state : TransactionState} {authority : Address}
+    (h : state.pendingCode[authority]? = none) (code indicator : ByteArray) :
+    selfDelegateChanges state authority code indicator = (code != indicator) := by
+  simp only [selfDelegateChanges, h]
+
+/-- With a pending indicator, the indicator changes when its hash differs from the pending one. -/
+theorem selfDelegateChanges_of_pending {state : TransactionState} {authority : Address}
+    {codeHash : EthLib.Base.Hash32} (h : state.pendingCode[authority]? = some codeHash)
+    (code indicator : ByteArray) :
+    selfDelegateChanges state authority code indicator =
+      (codeHash != Cryptography.Hash.Keccak.keccak256 indicator) := by
+  simp only [selfDelegateChanges, h]
+
 /-- SETSELFDELEGATE in a static frame halts before it pops its word. -/
 theorem setselfdelegateStep_of_isStatic {evm : Evm fork Meter}
     (h : evm.message.isStatic = true) :
@@ -43,30 +61,26 @@ theorem setselfdelegateStep_of_isStatic {evm : Evm fork Meter}
   rw [ite_eq_left_of_eq_true _ _ (eq_true h)]
   rfl
 
-/-- The state that SETSELFDELEGATE leaves once it records `delegate` for the current account. -/
-def selfDelegateState (state : TransactionState) (authority delegate : Address) :
-    TransactionState :=
-  (state.storeCode (ecdsaDisabledIndicator delegate)).setPendingCode authority
-    (Cryptography.Hash.Keccak.keccak256 (ecdsaDisabledIndicator delegate))
+/-- A SETSELFDELEGATE that does not halt pops a word, pays its access and finds an indicator.
 
-/-- A SETSELFDELEGATE that does not halt pops a word, pays 9500 gas and finds an indicator.
+The delegate is not the zero address.
 
-It then pushes 0 for the zero address, with the state of the charge.
+It then pays the write, when the indicator changes.
 
-It pushes 1 for any other address, with the indicator of that address recorded as pending. -/
+It ends the frame with no output, and with the indicator of the delegate recorded as pending. -/
 theorem setselfdelegateStep_eq_ok {evm after : Evm fork Meter}
     (h : setselfdelegateStep fork evm = .ok after) :
     evm.message.isStatic = false ∧
-      ∃ word popped charged code, popWord evm = .ok (word, popped) ∧
-        chargeGas popped OPCODE_SETSELFDELEGATE = .ok charged ∧
+      ∃ word popped charged code paid, popWord evm = .ok (word, popped) ∧
+        chargeGas popped SETSELFDELEGATE_ACCESS_GAS = .ok charged ∧
         accountCode charged charged.message.currentTarget = .ok code ∧
-        isDelegation fork code = true ∧
-        ((toAddressMasked word = NULL_ADDRESS ∧
-            ∃ pushed, pushWord charged 0 = .ok pushed ∧ after = advance pushed) ∨
-         (toAddressMasked word ≠ NULL_ADDRESS ∧
-            ∃ pushed, pushWord { charged with state := (selfDelegateState charged.state
-              charged.message.currentTarget (toAddressMasked word)) } 1 = .ok pushed ∧
-              after = advance pushed)) := by
+        isDelegation fork code = true ∧ toAddressMasked word ≠ NULL_ADDRESS ∧
+        chargeGas charged (selfDelegateWriteGas charged.state charged.message.currentTarget code
+          (ecdsaDisabledIndicator (toAddressMasked word))) = .ok paid ∧
+        after = { paid with
+          state := selfDelegateState paid.state paid.message.currentTarget (toAddressMasked word)
+          output := .empty
+          running := false } := by
   unfold setselfdelegateStep at h
   by_cases hs : evm.message.isStatic = true
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
@@ -76,20 +90,16 @@ theorem setselfdelegateStep_eq_ok {evm after : Evm fork Meter}
   obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨code, hc, h⟩ := Base.bind_ok_iff.mp h
-  refine ⟨word, e1, e2, code, h1, h2, hc, ?_⟩
   split at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
   next hd =>
-    refine ⟨by simpa using hd, ?_⟩
     split at h
-    · next hz =>
-        obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-        cases h
-        exact .inl ⟨hz, e3, h3, rfl⟩
-    · next hz =>
-        obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-        cases h
-        exact .inr ⟨hz, e3, h3, rfl⟩
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    next hz =>
+      obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact ⟨word, e1, e2, code, e3, h1, h2, hc, by simpa using hd, hz, h3,
+        by rw [(chargeGas_sameContext h3).message]⟩
 
 /-- SETSELFDELEGATE keeps memory. -/
 theorem memory_setselfdelegateOpStep {op : Op}
@@ -98,11 +108,8 @@ theorem memory_setselfdelegateOpStep {op : Op}
     (h : step evm = .ok after) : after.memory = evm.memory := by
   cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hstep
   subst hstep
-  obtain ⟨-, word, e1, e2, code, h1, h2, -, -, h⟩ := setselfdelegateStep_eq_ok h
-  have m2 : e2.memory = evm.memory := (memory_chargeGas h2).trans (popWord_eq_ok h1).2.1
-  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨-, e3, h3, rfl⟩
-  · exact (memory_pushWord h3).trans m2
-  · exact (memory_pushWord h3).trans m2
+  obtain ⟨-, word, e1, e2, code, e3, h1, h2, -, -, -, h3, rfl⟩ := setselfdelegateStep_eq_ok h
+  exact ((memory_chargeGas h3).trans (memory_chargeGas h2)).trans (popWord_eq_ok h1).2.1
 
 /-! ## The deferred write -/
 
@@ -145,24 +152,10 @@ theorem pendingCode_selfDelegateState (state : TransactionState)
 theorem getAccountOptional_setselfdelegateStep {evm after : Evm fork Meter}
     (h : setselfdelegateStep fork evm = .ok after) (address : Address) :
     after.state.getAccountOptional address = evm.state.getAccountOptional address := by
-  obtain ⟨-, word, e1, e2, code, h1, h2, -, -, h⟩ := setselfdelegateStep_eq_ok h
-  have s1 : e1.state = evm.state := by
-    obtain ⟨⟨y, st⟩, -, h⟩ := Base.bind_ok_iff.mp h1
-    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨-, rfl⟩ := h
-    rfl
-  have s2 : e2.state = evm.state := by
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h2
-    cases h
-    exact s1
-  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨-, e3, h3, rfl⟩
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h3
-    cases h
-    simp only [advance, s2]
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h3
-    cases h
-    simp only [advance]
-    rw [getAccountOptional_selfDelegateState, s2]
+  obtain ⟨-, word, e1, e2, code, e3, h1, h2, -, -, -, h3, rfl⟩ := setselfdelegateStep_eq_ok h
+  have s3 : e3.state = evm.state := ((popWord_sameContext h1).trans
+    ((chargeGas_sameContext h2).trans (chargeGas_sameContext h3))).state
+  rw [getAccountOptional_selfDelegateState, s3]
 
 /-- A revert puts back the pending indicators of the snapshot, so it drops those recorded since. -/
 theorem pendingCode_restoreTxState (tx snapshot : TransactionState) :

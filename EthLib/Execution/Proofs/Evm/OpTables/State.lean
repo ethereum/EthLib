@@ -234,19 +234,17 @@ theorem selfdestructStep_follows {evm after : Evm fork Meter}
 
 /-! ## SETSELFDELEGATE -/
 
-/-- SETSELFDELEGATE takes a word, leaves one and pays its price. -/
+/-- SETSELFDELEGATE takes a word, leaves none and pays its access. -/
 theorem setselfdelegateStep_follows {evm after : Evm fork Meter}
     (h : setselfdelegateStep fork evm = .ok after) :
-    FollowsTables 1 1 OPCODE_SETSELFDELEGATE evm after := by
-  obtain ⟨-, word, e1, e2, code, h1, h2, -, -, h⟩ := setselfdelegateStep_eq_ok h
-  have m := (popWord_moves h1).trans (chargeGas_moves h2)
-  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨-, e3, h3, rfl⟩
-  · exact (((m.trans (pushWord_moves h3)).trans (advance_moves _ _)).weaken
-      (hp := by omega)).toFollows
-  · -- The record of the indicator keeps the stack, the gas and the code.
-    have m' : Moves 0 0 0 e2 { e2 with state := (selfDelegateState e2.state
-        e2.message.currentTarget (Base.toAddressMasked word)) } := .of_eq rfl rfl rfl rfl
-    exact ((((m.trans m').trans (pushWord_moves h3)).trans (advance_moves _ _)).weaken
-      (hp := by omega)).toFollows
+    FollowsTables 1 0 SETSELFDELEGATE_ACCESS_GAS evm after := by
+  obtain ⟨-, word, e1, e2, code, e3, h1, h2, -, -, -, h3, rfl⟩ := setselfdelegateStep_eq_ok h
+  have m := ((popWord_moves h1).trans (chargeGas_moves h2)).trans (chargeGas_moves h3)
+  -- The record of the indicator and the end of the frame keep the stack, the gas and the code.
+  have m' : Moves 0 0 0 e3 { e3 with
+      state := selfDelegateState e3.state e3.message.currentTarget (Base.toAddressMasked word)
+      output := .empty
+      running := false } := .of_eq rfl rfl rfl rfl
+  exact ((m.trans m').weaken (hp := by omega)).toFollows
 
 end EthLib.Execution.Evm

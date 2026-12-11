@@ -36,7 +36,7 @@ theorem setselfdelegateStep_swapsCode :
   rcases hp : evm.stack.pop with e | ⟨w, st⟩
   · simp only [Padding.error_bind_eq, Padding.map_error_eq]
   simp only [EthLib.Base.ok_bind]
-  rcases hg : GasMeter.charge evm.gas GasCosts.OPCODE_SETSELFDELEGATE with e | g
+  rcases hg : GasMeter.charge evm.gas GasCosts.SETSELFDELEGATE_ACCESS_GAS with e | g
   · simp only [Padding.error_bind_eq, Padding.map_error_eq]
   simp only [EthLib.Base.ok_bind]
   -- Only the state is read, so the two reads of the account code are the same.
@@ -53,13 +53,13 @@ theorem setselfdelegateStep_swapsCode :
   simp only [hd, Bool.false_eq_true, ite_false]
   by_cases hz : Base.toAddressMasked w = NULL_ADDRESS
   · simp only [hz, ite_true]
-    rcases hq : st.push 0 with e | x
-    · simp only [Padding.error_bind_eq, Padding.map_error_eq]
-    · simp only [EthLib.Base.ok_bind, EthLib.Base.map_ok]
-  · simp only [hz, ite_false]
-    rcases hq : st.push 1 with e | x
-    · simp only [Padding.error_bind_eq, Padding.map_error_eq]
-    · simp only [EthLib.Base.ok_bind, EthLib.Base.map_ok]
+    rfl
+  simp only [hz, ite_false]
+  -- The write reads only the state, so both frames pay the same.
+  rcases hw : GasMeter.charge g (selfDelegateWriteGas evm.state evm.message.currentTarget c
+      (ecdsaDisabledIndicator (Base.toAddressMasked w))) with e | g'
+  · simp only [Padding.error_bind_eq, Padding.map_error_eq]
+  · simp only [EthLib.Base.ok_bind, EthLib.Base.map_ok]
 
 /-- Each instruction that gives the next frame runs the same on the same bytes.
 

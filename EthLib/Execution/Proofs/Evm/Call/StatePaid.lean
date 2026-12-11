@@ -15,7 +15,7 @@ A message that fails rolls its pool back to its baseline, and its caller drops i
 
 Source: [EIP-8141][eip-8141], the frame gas pools, and [EIP-8037][eip-8037], the state gas prices.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#frame-gas-pools
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#frame-gas-pools
 [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#parameter-changes
 -/
 

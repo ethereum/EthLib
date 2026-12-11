@@ -17,7 +17,7 @@ Keyed nonces write storage of the nonce manager, and change no nonce.
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -79,6 +79,18 @@ theorem frameSteps_noncesFit (parent : BlockState) {blockEnv : BlockEnvironment 
     ⟨TransactionState.writePendingCode_induction (P := TransactionState.NoncesFit) fork valid.1
       (fun t a c _ ht => NoncesFit.of_nonceLe (nonceLe_adoptCode_rev t a c) ht) (fun t ht => ht),
       (TransactionState.parent_writePendingCode fork _).trans valid.2⟩
+  setDelegate _ _ valid h :=
+    -- A write of code raises no nonce.
+    ⟨NoncesFit.of_nonceLe (fun other => by
+      obtain ⟨hself, hother⟩ := TransactionState.getAccount_setCode h
+      by_cases hne : other = env.tx.sender
+      · subst hne
+        rw [hself]
+        exact Nat.le_refl _
+      · unfold TransactionState.getAccount
+        rw [hother other hne]
+        exact Nat.le_refl _) valid.1,
+      (TransactionState.parent_setCode h).trans valid.2⟩
   restore vrun vpoint _ := by
     -- The rollback reads every account of the earlier state.
     have hp : _ := vrun.2.trans vpoint.2.symm

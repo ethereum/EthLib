@@ -18,7 +18,7 @@ At the end, the payer gets back what the fee leaves of the escrow, and the coinb
 
 So the supply goes down by the fee at the base fees, by [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -114,11 +114,30 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
     split at h
     -- A frame that succeeds takes the approval context of its call.
     · rename_i hnone
+      have h1 := hok (Option.isNone_iff_eq_none.mp hnone)
+      simp only at hpar
+      have hp : evm.state.parent = s2.parent := hpar.trans hrel.2
+      split at h
+      -- The set-delegate operation rolls back to `s2`, or writes code, which keeps the supply.
+      · split at h
+        · cases h
+          exact ⟨by rw [TransactionState.supply_restoreTxState hp, v2.1], hp.trans v2.2⟩
+        · cases h
+          exact ⟨by rw [TransactionState.supply_restoreTxState hp, v2.1], hp.trans v2.2⟩
+        · cases h
+        · rename_i hw
+          cases h
+          obtain ⟨_, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
+          refine ⟨?_, by
+            rw [TransactionState.parent_setCode hset, TransactionState.parent_writePendingCode,
+              hp, v2.2]⟩
+          dsimp only at h1 hst ⊢
+          rw [TransactionState.supply_setCode hset, TransactionState.supply_writePendingCode, h1,
+            hrel.1, hst, v2.1]
       cases h
       refine ⟨?_, by
-        simp only at hpar ⊢
-        rw [TransactionState.parent_writePendingCode, hpar, hrel.2, v2.2]⟩
-      have h1 := hok (Option.isNone_iff_eq_none.mp hnone)
+        simp only
+        rw [TransactionState.parent_writePendingCode, hp, v2.2]⟩
       dsimp only at h1 hst ⊢
       rw [TransactionState.supply_writePendingCode, h1, hrel.1, hst, v2.1]
     -- A frame that fails keeps the approval context of the loop.

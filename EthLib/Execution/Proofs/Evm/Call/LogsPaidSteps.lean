@@ -351,12 +351,9 @@ theorem logs_frameStep {op : Op} {step : Evm fork Meter → Except EvmError (Evm
 /-- SETSELFDELEGATE keeps the logs: it writes only the state. -/
 theorem logs_setselfdelegateStep {evm after : Evm fork Meter}
     (h : setselfdelegateStep fork evm = .ok after) : after.substate.logs = evm.substate.logs := by
-  obtain ⟨-, word, e1, e2, code, h1, h2, -, -, h⟩ := setselfdelegateStep_eq_ok h
-  have l2 : e2.substate.logs = evm.substate.logs :=
-    (chargeGas_sameContext h2).logs.trans (popWord_sameContext h1).logs
-  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨-, e3, h3, rfl⟩
-  · exact (pushWord_sameContext h3).logs.trans l2
-  · exact (pushWord_sameContext h3).logs.trans l2
+  obtain ⟨-, word, e1, e2, code, e3, h1, h2, -, -, -, h3, rfl⟩ := setselfdelegateStep_eq_ok h
+  exact (chargeGas_sameContext h3).logs.trans
+    ((chargeGas_sameContext h2).logs.trans (popWord_sameContext h1).logs)
 
 /-- Each instruction that gives the next frame raises no potential of a running frame. -/
 theorem logsPotential_instruction [LawfulGasMeter Meter] {op : Op}

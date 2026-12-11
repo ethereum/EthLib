@@ -91,7 +91,9 @@ def computeValidators (config : Config) (pre : BeaconState preset .hegota) :
 
 A deposit for a validator names its leanXMSS key, after 16 zero bytes, so it still names it.
 
-A deposit for a new key keeps its BLS key, and is a legacy deposit. -/
+A deposit for a new key keeps its key field.
+
+It is a legacy deposit unless that field starts with the zero prefix of a leanXMSS key. -/
 def computePendingDeposits (pre : BeaconState preset .hegota) (validators : Array Validator) :
     PendingDeposits preset .pq :=
   -- Each validator of the state, with its PQ keys; the first one with the key of a deposit counts.

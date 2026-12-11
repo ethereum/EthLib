@@ -20,7 +20,7 @@ This holds when the nonce manager holds a nonce or code before it.
 
 Sources: [EIP-8141][eip-8141], [EIP-8250][eip-8250].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
 [eip-8250]: https://github.com/ethereum/EIPs/blob/247fb3ff622b0f7b652bdfcb8d58d20170b51e89/EIPS/eip-8250.md#nonce-state
 -/
 
@@ -115,6 +115,10 @@ theorem frameSteps_hasNonceOrCode (hfork : .spuriousDragon ≤ fork) (K : Prop)
         (fun t a c hm ht => (keepsNonceOrCode_adoptCode
           (valid.1.ne_empty (nonempty (Nat.le_of_not_lt hlt)) hm)).2 address ht)
         (fun t ht => ht)
+  -- The indicator of EIP-7851 is code, so the account of the write keeps a nonce or code.
+  setDelegate hf _ valid h :=
+    ⟨pendingCodesValid_setCode h valid.1, (TransactionState.parent_setCode h).trans valid.2.1,
+      valid.2.2.imp_right ((keepsNonceOrCode_setCode_of_ne_empty (nonempty hf _) h).2 address)⟩
   restore vrun vpoint _ := by
     -- The rollback reads every account of the earlier state.
     have hp : _ := vrun.2.1.trans vpoint.2.1.symm
@@ -166,6 +170,8 @@ theorem frameSteps_hasNonceOrCode_fresh (hfork : .spuriousDragon ≤ fork) (pare
     writePending valid hprep hrun hnone vrun :=
       ⟨N.writePending valid.1 hprep hrun hnone vrun.1, fun hm => vrun.2 (by
         rwa [(TransactionState.writePendingCode_fields fork _).2.2.2.1] at hm)⟩
+    setDelegate hf hz valid h := ⟨N.setDelegate hf hz valid.1 h, fun hm =>
+      valid.2 (by rwa [TransactionState.createdAccounts_setCode h] at hm)⟩
     restore vrun vpoint g := ⟨N.restore vrun.1 vpoint.1 g, vrun.2⟩ }
 
 /-- A frame transaction that passes its checks keeps a nonce or code.

@@ -274,17 +274,14 @@ private theorem errKept_setselfdelegate {op : Op}
     (h : f evm = .ok after) : ErrKept evm after := by
   cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
   subst hf
-  obtain ⟨-, word, e1, e2, code, h1, h2, -, -, h⟩ := setselfdelegateStep_eq_ok h
-  -- The pop, the charge and the push keep the error.
-  have e2e : e2.error = evm.error := by
-    obtain ⟨_, -, h2⟩ := Base.bind_ok_iff.mp h2
-    cases h2
-    exact error_popWord h1
+  obtain ⟨-, word, e1, e2, code, e3, h1, h2, -, -, -, h3, rfl⟩ := setselfdelegateStep_eq_ok h
+  -- The pop, the charges and the end of the frame keep the error.
   left
-  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨-, e3, h3, rfl⟩ <;>
-  · obtain ⟨_, -, h3⟩ := Base.bind_ok_iff.mp h3
-    cases h3
-    exact e2e
+  obtain ⟨_, -, h3⟩ := Base.bind_ok_iff.mp h3
+  cases h3
+  obtain ⟨_, -, h2⟩ := Base.bind_ok_iff.mp h2
+  cases h2
+  exact error_popWord h1
 
 /-- Each instruction that gives the next frame keeps the error, or halts without abort. -/
 private theorem errKept_instruction {op : Op}
