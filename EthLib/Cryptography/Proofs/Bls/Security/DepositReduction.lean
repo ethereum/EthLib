@@ -2,7 +2,6 @@ module
 
 public import EthLib.Cryptography.Proofs.Bls.Security.DepositGame
 public import EthLib.Cryptography.Proofs.Bls.Security.PopWins
-import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
 
 /-!
 # Proofs: self-randomization reduction from deposit signatures to proofs of possession

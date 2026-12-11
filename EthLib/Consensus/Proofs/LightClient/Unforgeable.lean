@@ -1,7 +1,6 @@
 module
 
 public import EthLib.Consensus.Proofs.LightClient.Authenticate
-public import EthLib.Cryptography.Proofs.Bls.Security.PopByteGame
 public import EthLib.Cryptography.Proofs.Bls.Security.PopMultiBytes
 
 /-!
@@ -18,6 +17,8 @@ Each member whose bit is set must carry a valid proof of possession, §3.3.3 of 
 <https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3>
 
 Ethereum registers keys with deposit signatures instead, so the bound does not cover its keys.
+
+A second bound covers every honest key of the committee at once, at a factor of their number.
 -/
 
 @[expose] public section
@@ -232,9 +233,9 @@ theorem forgeAdvantage_le (adversary : Adversary preset fork) {q qK : ℕ} (hq0 
 
 /-! ## Every honest member -/
 
-/-- A forger against a committee with `n` honest members.
+/-- A forger against a committee with `n` honest keys.
 
-It receives the encoded keys and proofs of the honest members, and can ask any of them to sign.
+It receives the encoded honest keys and their proofs, and can ask any of those keys to sign.
 
 It chooses everything else, the other members of the committee included. -/
 structure MultiAdversary (preset : Preset) (fork : Fork) (n : ℕ) where
@@ -277,9 +278,14 @@ def MultiAdversary.toAggregate (adversary : MultiAdversary preset fork n) :
 
 This holds in the random oracle model, when every signer carries a proof of possession.
 
-The advantage is at most `n` times the bound for one member, for the guessing forger. -/
+The advantage is at most `n` times the bound for one member, for the guessing forger.
+
+Ethereum keys carry deposit signatures, not these proofs, so this does not cover them. -/
 theorem multiForgeAdvantage_le [NeZero n] (adversary : MultiAdversary preset fork n) {q qK : ℕ}
     (hq0 : 0 < q) (hchar : qK ≤ Fr.modulus) (hq : MultiHashCallBound adversary q qK) :
+    -- The bound is small when co-CDH is hard, if the solver runs in about the forger's time.
+    --
+    -- That running time is not proved.
     multiForgeAdvantage adversary ≤
       n * (q * coCdhAdvantage Scalar g1 g2
           (Pop.reduction (F := Scalar) g2 (adversary.toAggregate.toGroup.guess Scalar g1) q) +

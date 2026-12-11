@@ -10,6 +10,8 @@ This carries the bound of the aggregate game against `n` honest keys to the byte
 
 The forger wins against an honest key on the condition of the byte game for one key.
 
+The keys follow the proof-of-possession scheme of the BLS draft, §3.3.
+
 <https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3>
 -/
 
@@ -49,8 +51,7 @@ noncomputable def multiEncodingImpl (n : ℕ) :
         OracleComp (MultiGroupSpec n) G2Sub))
       (liftM ($ᵗ Scalar : ProbComp Scalar)) x
 
-/-- Run a forger with any output on the encoded honest keys and proofs, through encoded oracles.
--/
+/-- Run a forger on the encoded honest keys and proofs, through encoded oracles. -/
 noncomputable def multiEncodedMain {α : Type}
     (main : (Fin n → ByteArray) → (Fin n → ByteArray) →
       OracleComp (MultiSpec n ByteArray ByteArray ByteArray) α)
@@ -118,12 +119,9 @@ private theorem multiRunAt_toGroup (adversary : MultiByteAdversary n) (a : Fin n
 theorem multiByteForgeAdvantage_le (adversary : MultiByteAdversary n) :
     multiByteForgeAdvantage adversary ≤
       multiForgeAdvantage Scalar blsScheme adversary.toGroup := by
-  let : MeasurableSpace (Fin n → Scalar) := ⊤
   unfold multiByteForgeAdvantage multiForgeAdvantage
-  rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
-  refine MeasureTheory.lintegral_mono fun a => ?_
-  rw [multiRunAt_toGroup, Functor.map_map]
-  exact prEvent_mono _ _ _ fun z ⟨j, hj⟩ => ⟨j, wins_of_byteWins hj⟩
+  exact prEvent_bind_le_of_map_eq _ (fun a => (multiRunAt_toGroup adversary a).symm)
+    fun _ _ ⟨j, hj⟩ => ⟨j, wins_of_byteWins hj⟩
 
 /-- A byte forger has a hash-call bound exactly when its decoded forger has the same bound. -/
 theorem multiByteHashCallBound_iff (adversary : MultiByteAdversary n) (q qK : ℕ) :
@@ -162,7 +160,7 @@ theorem prEvent_multiByteRunAt_le
   unfold multiByteForgeAdvantage
   exact prEvent_bind_le_of_map_eq _ (map_multiByteRunAt_read main read) fun _ _ hw => hW hw
 
-/-- The runs of the forger that reads its output end in the states of the runs of `main`. -/
+/-- The forger that reads its output keeps a hash-call bound exactly when `main` keeps it. -/
 theorem multiByteHashCallBound_read_iff (q qK : ℕ) :
     MultiByteHashCallBound ⟨fun pks proofs => read <$> main pks proofs⟩ q qK ↔
       ∀ a, ∀ z ∈ support (multiByteRunAt main read a), z.2.msg.calls ≤ q ∧ z.2.key.calls ≤ qK := by

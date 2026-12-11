@@ -383,7 +383,7 @@ theorem prEvent_multi_le_mul_guess {Y Z : Type}
   simpa only [Function.update_self] using hy
 
 omit [DecidableEq M] [CommRing F] in
-/-- The same bound, when each one-key run has the law of the guess rather than its term. -/
+/-- The same bound, when each one-key run only has the same law as the guess. -/
 theorem prEvent_multi_le_mul_guess_of_evalDistEq {Y Z : Type}
     (multiRunAt : (Fin n → F) → ProbComp Y) (oneRunAt : F → ProbComp Z)
     (proj : Fin n → Y → Z)

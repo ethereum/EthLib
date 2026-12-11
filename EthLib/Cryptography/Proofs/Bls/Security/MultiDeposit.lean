@@ -2,7 +2,6 @@ module
 
 public import EthLib.Cryptography.Proofs.Bls.Security.DepositBound
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiKey
-import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
 
 /-!
 # Proofs: BLS aggregates registered by deposits against several honest keys
@@ -251,7 +250,7 @@ private theorem run_guess (g₁ : G₁) (adversary : MultiAdversary n G₁ G₂ 
             (multiRun adversary (Function.update (fun j => b j • g₁) i pk)) := by
   simp only [run, MultiAdversary.guess, multiRun, bind_assoc, simulateQ_bind]
   refine bind_congr fun i => bind_congr fun b => bind_congr fun out => ?_
-  rw [depQueries, simulateQ_mapM]
+  rw [depQueries, simulateQ_list_mapM]
   simp [guessImpl, simulateQ_pure]
 
 /-- Running the guess under secret `a` runs the `n`-key game and projects its state to `i`. -/

@@ -643,12 +643,6 @@ It must pass EthLib's proof verification for every key and EthLib's fast aggrega
 The key hash of bytes that decode to a multiple of `g1` is the group oracle on the decoded element; other bytes get independent uniform answers.
 The key-call count leaves those other bytes out, since verification never hashes them.
 `LightClientForgery.forgeAdvantage_le` (`Consensus/Proofs/LightClient/Unforgeable.lean`) applies the bound to the light client.
-`Pop.multiForgeAdvantage_le_coCdhAdvantage` (`Proofs/Bls/Security/PopMulti.lean`) extends the group bound to `n` honest keys, each with its proof, at a factor `n`.
-The forger wins when some honest key is among its keys and never signed the message.
-The reduction guesses that key, draws the other secret keys itself, and makes their proofs and signatures from the hash (`Pop.multiForgeAdvantage_le`).
-The game hashes the honest keys for their proofs in index order, and the one-key game hashes its key first.
-The order does not change the law of what the bound reads: the output, the signed messages and the counts of hash calls.
-`Pop.multiByteForgeAdvantage_le_coCdhAdvantage` (`Proofs/Bls/Security/PopMultiBytes.lean`) carries it to EthLib's bytes.
 One sync committee member is honest; the forger chooses the configuration, the store, the update and the clock, and gives a proof of possession for each signer.
 It wins if `validateLightClientUpdate` accepts the update with the honest member's bit set, with the oracle's hash of the signing root, and the honest member never signed that root.
 Its advantage is at most the byte bound above.
@@ -659,6 +653,13 @@ The game requires a proof of possession that passes PopVerify, §3.3.3, under th
 Ethereum registers a validator key with a deposit signature instead, a signature on a message that holds the key, under the message tag and the deposit domain.
 The bound does not cover that form of proof.
 The deposit game below models it, under a stronger idealisation of the hash.
+`Pop.multiForgeAdvantage_le_coCdhAdvantage` (`Proofs/Bls/Security/PopMulti.lean`) extends the group bound of `Pop.forgeAdvantage_le` to `n` honest keys, each with its proof, at a factor `n`.
+The forger wins when some honest key is among its keys and never signed the message.
+The reduction guesses that key, draws the other secret keys itself, and makes their proofs and signatures from the hash (`Pop.multiForgeAdvantage_le`).
+The game hashes the honest keys for their proofs in index order, and the one-key game hashes its key first.
+The order does not change the law of what the bound reads: the output, the signed messages and the counts of hash calls.
+`Pop.multiByteForgeAdvantage_le_coCdhAdvantage` (`Proofs/Bls/Security/PopMultiBytes.lean`) carries it to EthLib's bytes.
+`LightClientForgery.multiForgeAdvantage_le` applies it to the light client, against `n` honest keys of the committee.
 
 `Security.byteForgeAdvantage_le` (`Proofs/Bls/Security/Refinement.lean`) turns a forger on byte encodings into a named group-element forger with at least the same advantage.
 The byte forger receives a compressed key and compressed hash and signing answers, and returns arbitrary message and signature bytes.
@@ -6496,6 +6497,8 @@ Its forger gets the honest keys with their proofs and may ask any of them to sig
 It wins when the light client accepts an update with some honest member's bit set, on a root that member never signed.
 The bound is `n` times the bound for one member, for the forger that guesses the member.
 Here `n` counts honest keys, not seats: a key that holds several seats counts once.
+The forger chooses the store, and so the committee, so `n` counts every honest key that it may place there.
+For a client that follows several sync committee periods, that is every honest key that can join one of their committees, not the keys of one committee.
 The guess draws the member uniformly, which needs `NeZero n`.
 With no honest member no forgery wins, so that premise only lets the bound name the guess.
 The key count `qK` includes the `n` hashes of the honest proofs and one hash per signer at verification.
@@ -6503,12 +6506,15 @@ No theorem shows that the factor `n` is needed.
 The `n` honest keys are fixed from the start, and the game has no corruption oracle, so a member cannot become corrupted during the run.
 No theorem covers a member corrupted during the run.
 The bound is small if co-CDH is hard and the solver built from the guessing forger is efficient, which no theorem bounds, as for one member.
-The guess adds a uniform index, `n` uniform scalars and `n` key hashes for the other honest proofs, all efficient.
+The guess draws a uniform index and `n` uniform scalars, and hashes the `n - 1` other honest keys for their proofs.
+It answers each signing request to another honest key with one message hash and one scalar multiplication.
+No theorem bounds that cost either.
 The one-member premises carry over: at most `q >= 1` message and `qK` key hash calls with `qK` at most `r`.
 The premise that every signer carries a proof of possession asks for the proof of the BLS draft, §3.3.2.
 That proof is the secret key times the hash of the key under a key tag of its own.
 The specification's deposit check, which it calls a proof of possession, gives something else.
 For a new key, `apply_deposit` of Phase 0 accepts a signature under the message hash on the signing root of the deposit message, which holds the key.
+From Electra the same check runs when the pending deposit is applied.
 So every registered key passed that check, but none carries the draft's proof, and neither theorem takes the deposit check in its place.
 Updates signed by corrupted members alone are still accepted, so the safety of headers also needs an honest supermajority of the committee.
 The reduction loses a factor `q`, the number of all message hash calls, and no theorem bounds its running time.
@@ -10980,10 +10986,11 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   That is the draft's scheme, whose proofs of possession hash the key under the key tag.
   Ethereum registers keys with deposit signatures under the message tag instead, which that game does not model.
   `LightClientForgery.forgeAdvantage_le` bounds the probability that the light client accepts a forged signature of one designated honest member, when every signer carries a proof of possession that passes PopVerify, §3.3.3.
+  `LightClientForgery.multiForgeAdvantage_le` bounds a forged signature of any of `n` honest keys, at a factor `n`.
   The relation of real signatures relates a key held by the adversary to every message, and an honest member to the roots it signed.
   For it, the assumption says that no honest member whose bit is set was forged on the accepted call of the update.
   Given an accepted update, this is close to the conclusion; the theorems add that the client's check is that call, and the bound on participants.
-  The bound gives the probability of a forgery for one member; reading it as the absence of forgery on one update is left informal.
+  The bounds give the probability of a forgery for one member or for any of `n` honest keys; reading either as the absence of forgery on one update is left informal.
   The form over every input would hold, with the BLS checks, only for a relation that relates every valid key to every message (`verify_sign`, `fastAggregateVerify_sign`), so the theorems take the form on one call.
 - Direct accountable safety, signed form: the accepted aggregate checks that blocks of the two runs made accept only if every key of the call signed its message (`SignatureChecks.AggregateSoundOn`, `Consensus/Proofs/SignatureChecks.lean`).
   The accepted header checks of their proposer slashings accept only if the key signed the header (`SignatureChecks.VerifySoundOn`).

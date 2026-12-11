@@ -62,7 +62,9 @@ noncomputable def encodedKeyHash {ι : Type} {S : OracleSpec ι}
 
 Coins, message hashes and signing pass through, and their answers are encoded.
 
-Keys are hashed by `encodedKeyHash`. -/
+A key that decodes is hashed as its group element.
+
+Other key bytes get a uniform multiple of `g2`, drawn on the first call and kept in a cache. -/
 noncomputable def encodingImpl :
     QueryImpl (Spec ByteArray ByteArray ByteArray)
       (StateT (List (ByteArray × Scalar)) (OracleComp GroupSpec))

@@ -17,6 +17,8 @@ So a forger that wins with probability `ε` gives a solver that wins with at lea
 The source's theorem has the factor `e * (qS + 1)` instead, for `qS` signing requests.
 
 The module also describes one hash call, or a list of them, on any part of a larger state.
+
+It relates runs through a map of their outputs, and reads a hash table as a map.
 -/
 
 @[expose] public section
@@ -489,14 +491,6 @@ theorem prEvent_reduction (g₂ : G₂) (adversary : Adversary G₁ G₂ M) (n :
 
 /-! ## Runs of oracle computations -/
 
-/-- Simulating the computations of a list in turn simulates each of them in turn. -/
-theorem simulateQ_mapM {ι : Type} {spec : OracleSpec ι} {r : Type → Type} [Monad r]
-    [LawfulMonad r] (so : QueryImpl spec r) {α β : Type} (f : α → OracleComp spec β)
-    (l : List α) : simulateQ so (l.mapM f) = l.mapM fun x => simulateQ so (f x) := by
-  induction l with
-  | nil => simp [simulateQ_pure]
-  | cons x rest ih => simp [List.mapM_cons, simulateQ_bind, ih]
-
 /-- Coins lifted into a game whose oracles pass coins through leave the state alone. -/
 theorem run_simulateQ_liftM_of_coins {ι σ α : Type} {spec : OracleSpec ι}
     (so : QueryImpl (unifSpec + spec) (StateT σ ProbComp))
@@ -520,7 +514,7 @@ theorem run_simulateQ_bind_evalDistEq {ι σ α β : Type} {spec : OracleSpec ι
   rw [simulateQ_bind, simulateQ_bind, StateT.run_bind, StateT.run_bind]
   exact EvalDistEq.bind_right _ fun p => h p.1 p.2
 
-/-- Runs related by a map of outputs: an event that implies another on the mapped output is rarer.
+/-- Runs related by a map of outputs: an event that implies one on the mapped output is no likelier.
 
 The runs `A k` and `B k` follow a common draw `k`, and `f` maps each output of `A k` to `B k`. -/
 theorem prEvent_bind_le_of_map_eq {K X Y : Type} (draw : ProbComp K) {A : K → ProbComp X}

@@ -3,7 +3,6 @@ module
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiDepositBytes
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiKeyLog
 import EthLib.Base.Proofs.MapM
-import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
 
 /-!
 # Proofs: the logged queries of a byte forger in the deposit game

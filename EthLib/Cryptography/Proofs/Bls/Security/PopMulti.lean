@@ -7,7 +7,9 @@ import EthLib.Base.Proofs.MapM
 /-!
 # Proofs: BLS aggregates with proofs of possession against several honest keys
 
-Against `n` honest keys with proofs, a forger wins at most `n` times as often as against one key.
+Against `n` honest keys with proofs, a forger wins at most `n` times as often as its guess.
+
+The guess is a forger against one key, built from it.
 
 Each key is that of the proof-of-possession scheme of the BLS draft, §3.3.
 
@@ -24,8 +26,7 @@ open OracleComp OracleSpec ENNReal
 
 variable {F G₁ G₂ M : Type} {n : ℕ}
 
-/-- The oracles against `n` keys: coins, the message hash, signing by a chosen key, the key hash.
--/
+/-- The oracles against `n` keys: coins, the message hash, signing by a key, the key hash. -/
 abbrev MultiSpec (n : ℕ) (M G₁ G₂ : Type) :=
   unifSpec + (((M →ₒ G₂) + ((Fin n × M) →ₒ G₂)) + (G₁ →ₒ G₂))
 
@@ -57,7 +58,7 @@ def multiKeyHash (g₂ : G₂) (x : G₁) : StateT (MultiState n F G₁ M) ProbC
   (fun z => (z.1, { st with key := z.2 })) <$> hash g₂ x st.key
 
 /-- Run one oracle of the message part on the message part of the state. -/
-def onMultiMsg {α : Type} (step : StateT (Security.MultiState n F M) ProbComp α) :
+def multiOnMsg {α : Type} (step : StateT (Security.MultiState n F M) ProbComp α) :
     StateT (MultiState n F G₁ M) ProbComp α := fun st =>
   (fun z => (z.1, { st with msg := z.2 })) <$> step st.msg
 
@@ -67,9 +68,9 @@ def multiImpl (g₂ : G₂) (a : Fin n → F) :
   -- Coins pass through, and the state is unchanged by them.
   | .inl k => fun st => (·, st) <$> (query (spec := unifSpec) k : ProbComp (Fin (k + 1)))
   | .inr (.inl (.inl m)) =>
-    (onMultiMsg (multiHash g₂ m) : StateT (MultiState n F G₁ M) ProbComp G₂)
+    (multiOnMsg (multiHash g₂ m) : StateT (MultiState n F G₁ M) ProbComp G₂)
   | .inr (.inl (.inr request)) =>
-    (onMultiMsg (multiSign g₂ a request) : StateT (MultiState n F G₁ M) ProbComp G₂)
+    (multiOnMsg (multiSign g₂ a request) : StateT (MultiState n F G₁ M) ProbComp G₂)
   | .inr (.inr x) => (multiKeyHash g₂ x : StateT (MultiState n F G₁ M) ProbComp G₂)
 
 /-- The adversary's run, then the hash calls that verification makes.
@@ -134,7 +135,7 @@ def guessImpl (i : Fin n) (b : Fin n → F) :
   | .inl k => query (spec := Spec M G₁ G₂) (.inl k)
   | .inr (.inl (.inl m)) => query (spec := Spec M G₁ G₂) (.inr (.inl (.inl m)))
   | .inr (.inl (.inr (j, m))) =>
-    -- Key `i` asks the signing oracle; another key `j` signs as `b j • H(m)`, from one hash call.
+    -- A request to key `i` goes to its signing oracle; key `j` signs as `b j • H(m)` from a hash.
     if j = i then query (spec := Spec M G₁ G₂) (.inr (.inl (.inr m)))
     else (b j • · : G₂ → G₂) <$> query (spec := Spec M G₁ G₂) (.inr (.inl (.inl m)))
   | .inr (.inr x) => query (spec := Spec M G₁ G₂) (.inr (.inr x))
@@ -167,12 +168,12 @@ variable {F}
 omit [DecidableEq M] [DecidableEq G₁] [CommRing F] [SampleableType F] [AddCommGroup G₁]
   [Module F G₁] [NeZero n] in
 /-- An oracle of the message part against `n` keys, read for key `i`, keeps the key part. -/
-private theorem map_toState_onMultiMsg {α : Type} (i : Fin n)
+private theorem map_toState_multiOnMsg {α : Type} (i : Fin n)
     (step : StateT (Security.MultiState n F M) ProbComp α) (st : MultiState n F G₁ M) :
-    Prod.map id (MultiState.toState i) <$> onMultiMsg step st =
+    Prod.map id (MultiState.toState i) <$> multiOnMsg step st =
       (fun z => (z.1, { st.toState i with msg := z.2 })) <$>
         (Prod.map id (Security.MultiState.toState i) <$> step st.msg) := by
-  simp only [onMultiMsg, Functor.map_map]
+  simp only [multiOnMsg, Functor.map_map]
   rfl
 
 omit [NeZero n] [AddCommGroup G₁] [Module F G₁] in
@@ -190,22 +191,22 @@ private theorem map_toState_multiImpl (g₂ : G₂) (a : F) (i : Fin n) (b : Fin
     rw [Functor.map_map]
     rfl
   · simp only [guessImpl, simulateQ_HasQuery_query]
-    change Prod.map id (MultiState.toState i) <$> onMultiMsg (multiHash g₂ m) st = _
-    rw [map_toState_onMultiMsg, Security.map_toState_multiHash]
+    change Prod.map id (MultiState.toState i) <$> multiOnMsg (multiHash g₂ m) st = _
+    rw [map_toState_multiOnMsg, Security.map_toState_multiHash]
     rfl
   · by_cases hj : j = i
     · subst hj
       simp only [guessImpl, ↓reduceIte, simulateQ_HasQuery_query]
       change Prod.map id (MultiState.toState j) <$>
-          onMultiMsg (multiSign g₂ (Function.update b j a) (j, m)) st = _
-      rw [map_toState_onMultiMsg, Security.map_toState_multiSign_self, Function.update_self]
+          multiOnMsg (multiSign g₂ (Function.update b j a) (j, m)) st = _
+      rw [map_toState_multiOnMsg, Security.map_toState_multiSign_self, Function.update_self]
       rfl
     · simp only [guessImpl, hj, ↓reduceIte, simulateQ_map, simulateQ_HasQuery_query, StateT.run_map]
       change Prod.map id (MultiState.toState i) <$>
-          onMultiMsg (multiSign g₂ (Function.update b i a) (j, m)) st =
+          multiOnMsg (multiSign g₂ (Function.update b i a) (j, m)) st =
         (fun p => (b j • p.1, p.2)) <$>
           ((fun z => (z.1, { st.toState i with msg := z.2 })) <$> hash g₂ m (st.msg.toState i))
-      rw [map_toState_onMultiMsg, Security.map_toState_multiSign_of_ne _ _ hj,
+      rw [map_toState_multiOnMsg, Security.map_toState_multiSign_of_ne _ _ hj,
         Function.update_of_ne hj]
       simp only [Functor.map_map]
   · -- The key hash runs on the key part, which the reading for key `i` keeps.
@@ -239,7 +240,7 @@ private theorem run_guess (g₁ : G₁) (adversary : MultiAdversary n G₁ G₂ 
   simp only [run, MultiAdversary.guess, multiRun, bind_assoc, simulateQ_bind]
   refine bind_congr fun i => bind_congr fun b => bind_congr fun proofs =>
     bind_congr fun out => ?_
-  rw [simulateQ_mapM]
+  rw [simulateQ_list_mapM]
   simp [guessImpl, simulateQ_pure]
 
 /-- Running the guess after the game's key hash runs the game against `n` keys, read for `i`.
