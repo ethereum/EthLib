@@ -193,6 +193,25 @@ theorem balanceChurnPeriod_of_computeWeakSubjectivityPeriod_eq_ok {config : Conf
     rw [churnOk, Except.ok.injEq] at churnOk'
     exact ⟨total, totalOk, churnOk' ▸ periodOk⟩
 
+/-- From Electra: a window within the period less the delay spends little of the total balance.
+
+That many epochs, at the churn of the period each, total at most `SAFETY_DECAY / 200` of it. -/
+theorem churn_le_of_computeWeakSubjectivityPeriod_eq_ok {config : Config}
+    {state : BeaconState preset fork} (electra : .pectra ≤ fork) {period total churn : UInt64}
+    (periodOk : computeWeakSubjectivityPeriod config state = .ok period)
+    (totalOk : getTotalActiveBalance state = .ok total)
+    (churnOk : if .glamsterdam ≤ fork then gloasWeightedChurn config state = .ok churn
+      else getBalanceChurnLimit config state = .ok churn)
+    {window : Nat}
+    (within : window ≤ period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    200 * (window * churn.toNat) ≤ SAFETY_DECAY.toNat * total.toNat := by
+  obtain ⟨total', totalOk', periodOk'⟩ :=
+    balanceChurnPeriod_of_computeWeakSubjectivityPeriod_eq_ok electra periodOk churnOk
+  rw [totalOk, Except.ok.injEq] at totalOk'
+  subst totalOk'
+  exact Nat.le_trans (Nat.mul_le_mul_left 200 (Nat.mul_le_mul_right churn.toNat within))
+    (churn_le_of_balanceChurnPeriod_eq_ok periodOk')
+
 /-- Phase 0: computed epochs are one of the two expressions of the rule, on natural numbers.
 
 With large average balances, they are the churn bound.

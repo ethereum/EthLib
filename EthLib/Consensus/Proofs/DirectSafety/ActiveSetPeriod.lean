@@ -1,16 +1,14 @@
 module
 
 public import EthLib.Consensus.Proofs.DirectSafety.ActiveSetChange
-public import EthLib.Consensus.Proofs.DirectSafety.Apriori.Contracts.Ledger
-public import EthLib.Consensus.Proofs.DirectSafety.Apriori.Branch
-public import EthLib.Consensus.Proofs.DirectSafety.Apriori.Penalties
-public import EthLib.Consensus.Proofs.DirectSafety.Apriori.Whistleblower
-public import EthLib.Consensus.Proofs.WeakSubjectivity
+public import EthLib.Consensus.WeakSubjectivity
+import EthLib.Consensus.Proofs.DirectSafety.Apriori.Penalties
+import EthLib.Consensus.Proofs.WeakSubjectivity
 
 /-!
 # Proofs: the margin of the weak subjectivity period under active-set change
 
-From Electra, the departures of every run from `x` fit a budget read at `x`, under the guard.
+From Electra and before Gloas, the departures of every run from `x` fit a budget read at `x`.
 
 So the accountable safety bound on active sets keeps the margin of the period, less an excess.
 
@@ -29,18 +27,15 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- From Electra and before Gloas, under the guard, the departures of a run fit a budget at `x`.
 
-The charges are those of exit epochs up to `high`.
-
-The run may end at any epoch. -/
-theorem departureCharges_le_budget_of_guard {g x y : ForkedBeaconState preset}
+The charges are those of exit epochs up to `high`, and the run may end at any epoch. -/
+theorem departureCharges_le_departureBudgetAt_of_guard {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (parameters : Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (electra : .pectra ≤ x.fork) (tail : Run config checks x y) (early : y.fork < .glamsterdam)
     {high : Nat} (guard : aprioriGuardAt config x high) :
     ((tail.departureCharges.filter fun c => c.epoch ≤ high).map (·.amount)).sum ≤
-      departureBudgetAt (config := config) x high +
-        duePartialWithdrawals x (driftHorizon x high) := by
+      departureBudgetAt (config := config) x high := by
   -- The steps after epoch `high` charge only later exits.
   obtain ⟨m, cut, rest, rfl, inside, -, later, -⟩ := window_cut tail early high
   have cutEarly : m.fork < .glamsterdam :=
@@ -55,65 +50,70 @@ theorem departureCharges_le_budget_of_guard {g x y : ForkedBeaconState preset}
   cases cut with
   | nil => simp [Run.departureCharges]
   | @snoc u _ pre step =>
-  -- The cut ends by epoch `high + 1`, the end of the window of the budget.
-  have endpoint : (getCurrentEpoch m.state).toNat ≤ high + 1 :=
-    (step.chainStep.epoch_le_succ).trans (by have := inside step (.last pre step); omega)
-  obtain ⟨events, replayed⟩ := (pre.snoc step).balanceEvents_ok cutEarly high
-  have joint := run_joint_departures_budget_of_ceiling shared genesis (pre.snoc step) electra
-    false (fun _ => cutEarly) high endpoint guard aligned
-    (ceiling_unit_of_guard shared genesis aligned electra guard)
-    (fun head headFlag within _ ok => otherCredit_le_allowanceWith_electra shared genesis head
-      caps aligned electra false headFlag twoSlots high within guard ok)
-    (fun head _ headFlag before total read => floor_all_runs_electra shared genesis parameters
-      caps aligned guard electra twoSlots head (headFlag rfl) (by omega) total read)
-    replayed
-  -- The charges by epoch `high` are among those by epoch `high + 1`.
-  have fewer : (((pre.snoc step).departureCharges.filter fun c => c.epoch ≤ high).map
-      (·.amount)).sum ≤
-      (((pre.snoc step).departureCharges.filter fun c => c.epoch ≤ high + 1).map
-        (·.amount)).sum :=
-    ((List.monotone_filter_right _ fun c le => by
-      simp only [decide_eq_true_eq] at le ⊢; omega).map _).sum_le_sum fun _ _ => Nat.zero_le _
-  exact fewer.trans ((Nat.le_add_right _ _).trans joint)
+    -- The cut ends by epoch `high + 1`, the end of the window of the budget.
+    have endpoint : (getCurrentEpoch m.state).toNat ≤ high + 1 :=
+      (step.chainStep.epoch_le_succ).trans (by have := inside step (.last pre step); omega)
+    have unit := ceiling_unit_of_guard shared genesis aligned electra guard
+    have budget := departures_le_budget shared (pre.snoc step) genesis caps cutEarly high guard
+      -- From Electra no step of the cut is before Electra.
+      (fun s member _ before => by
+        obtain ⟨front, -, -⟩ := (pre.snoc step).contains_split s member
+        exact absurd (Nat.le_trans electra (fork_le_of_chainSteps front.chainSteps))
+          (Nat.not_le_of_lt before))
+      -- The consolidation churn of each step is at most that of the last stake ceiling.
+      (fun s member _ _ rate computed => by
+        obtain ⟨total, read⟩ := consolidationChurnLimit_total_any_fork computed
+        have ceiling := stepTotal_le_ceiling shared genesis (pre.snoc step) electra false
+          (fun _ => cutEarly) high endpoint guard aligned unit
+          (fun head headFlag within _ ok => otherCredit_le_allowanceWith_electra shared genesis
+            head caps aligned electra false headFlag twoSlots high within guard ok)
+          (fun head headFlag before total read => floor_all_runs_electra shared genesis
+            parameters caps aligned guard electra twoSlots head (headFlag rfl) (by omega) total
+            read)
+          s member read
+        have flag : false = false → _ := fun _ => Nat.lt_of_le_of_lt
+          (by obtain ⟨-, post, -⟩ := (pre.snoc step).contains_split s member
+              exact Nat.le_trans s.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps))
+          cutEarly
+        refine (consolidationChurnLimit_le_consolidationChurnFor flag read computed).trans ?_
+        have mono := consolidationChurnFor_mono (preset := preset) (config := config) false
+          (ceiling.trans (ceilingAtWith_mono electra false high
+            (show _ ≤ driftHorizon x high + 1 by
+              have := inside s member; unfold driftHorizon; omega)))
+        simpa only [consolidationChurnFor_false, stakeCeilingAtWith, stakeCeiling] using mono)
+    -- The charges by epoch `high` are among those by epoch `high + 1`.
+    have fewer : (((pre.snoc step).departureCharges.filter fun c => c.epoch ≤ high).map
+        (·.amount)).sum ≤
+        (((pre.snoc step).departureCharges.filter fun c => c.epoch ≤ high + 1).map
+          (·.amount)).sum :=
+      ((List.monotone_filter_right _ fun c le => by
+        simp only [decide_eq_true_eq] at le ⊢; omega).map _).sum_le_sum fun _ _ => Nat.zero_le _
+    exact fewer.trans budget
 
 /-- The excess of the period margin under active-set change, read at `x` for sets up to `high`.
 
-It holds the stake of the validators waiting for activation at `x`, which no churn bounds.
-
-It holds twice the exits scheduled at `x` by `high`, the drop and the budget above `churn`.
-
-That budget part holds the carry of the queues at `x` and two largest effective balances.
-
-It also holds two epochs past the window when a queue is open at `x`, and the partials due.
-
-It also holds the rates of the last stake ceiling above `churn` in each epoch.
-
-The exit rate there is the cap on the activation and exit churn.
-
-So the excess grows with the window when the balance churn at `x` is below that cap. -/
+It is the stake waiting at `x`, plus twice the drop and the departures above `churn` per epoch. -/
 noncomputable def activeSetPeriodExcess (x : ForkedBeaconState preset) (high drop churn : Nat) :
     Nat :=
+  -- The validators waiting for activation at `x`, which the theorem bounds by no churn.
   preActiveStake x +
-    2 * (scheduledExitStake x (high - (getCurrentEpoch x.state).toNat - 1) + drop +
-      (departureBudgetAt (config := config) x high + duePartialWithdrawals x (driftHorizon x high) -
+    -- The drop of effective balances, which no churn bounds either.
+    2 * (drop +
+      -- The exits scheduled at `x` and the departure budget, above the churn of the window.
+      --
+      -- The budget holds the carry of the queues at `x` and two largest effective balances.
+      --
+      -- Its rates are those of the last stake ceiling, and its exit rate is the churn cap.
+      --
+      -- So this part grows with the window when those rates exceed `churn`.
+      (scheduledExitStake x (high - (getCurrentEpoch x.state).toNat - 1) +
+          departureBudgetAt (config := config) x high -
         driftHorizon x high * churn))
 
 open scoped Classical in
-/-- From Electra, the change of active sets keeps the margin of the period, less an excess.
+/-- From Electra and before Gloas, the change of active sets keeps the margin of the period.
 
-Take two conflicting finalized checkpoints, weighed at `x`, and a window that fits in the period.
-
-Let `s` be the stake of the slashable validators of two justified sets between them.
-
-Then `100 U ≤ 300 s + 2 SAFETY_DECAY T + 200 X`, with `U` the active stake and `T` the total at `x`.
-
-The excess `X` holds the validators waiting at `x`, the exits set there and the drop.
-
-It also holds the budget above the churn of the period.
-
-It assumes each justified set is an active set of a run from `x`.
-
-It does not take the sets from the chain. -/
+It gives `100 U ≤ 300 s + 2 SAFETY_DECAY T + 200 X`, all at `x`, for the excess `X` above. -/
 theorem accountable_safety_of_activeSetRuns_of_period {β : Type*} [Preorder β]
     {g x : ForkedBeaconState preset} {V : Models.Ffg.Checkpoint β → Finset ValidatorIndex}
     {genesisBlock : β} {votes : Set (Vote ValidatorIndex β)} {c₁ c₂ : Models.Ffg.Checkpoint β}
@@ -133,7 +133,7 @@ theorem accountable_safety_of_activeSetRuns_of_period {β : Type*} [Preorder β]
     {E : Epoch} (notFar : E < FAR_FUTURE_EPOCH)
     -- Assume the guard of the window through `E + 1` holds at `x`.
     (guard : aprioriGuardAt config x E.toNat)
-    -- Take the period, the total active balance and the balance churn at `x`.
+    -- Take the period, the total active balance `T` and the balance churn at `x`.
     {period total churn : UInt64}
     (periodOk : computeWeakSubjectivityPeriod config x.state = .ok period)
     (totalOk : getTotalActiveBalance x.state = .ok total)
@@ -154,6 +154,9 @@ theorem accountable_safety_of_activeSetRuns_of_period {β : Type*} [Preorder β]
         y.fork < .glamsterdam ∧ getCurrentEpoch x.state ≤ e ∧ e ≤ E ∧
         V c = (getActiveValidatorIndices y.state e).toFinset ∧
         tail.departureDrop (· ≤ e.toNat) ≤ drop) :
+    -- Two justified checkpoints between them have slashable validators of stake `s`.
+    --
+    -- The active stake `U` of `x` is at most three times `s`, plus the decay and the excess.
     ∃ l r : Models.Ffg.Checkpoint β,
       min c₁.epoch c₂.epoch ≤ l.epoch ∧ l.epoch ≤ max c₁.epoch c₂.epoch ∧
       min c₁.epoch c₂.epoch ≤ r.epoch ∧ r.epoch ≤ max c₁.epoch c₂.epoch ∧
@@ -170,29 +173,22 @@ theorem accountable_safety_of_activeSetRuns_of_period {β : Type*} [Preorder β]
     obtain ⟨y, tail, -, early, -⟩ := runs c₁ (min_le_left _ _) (le_max_left _ _) h₁.justifiedBy
     exact Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   obtain ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, bound⟩ := accountable_safety_of_activeSetRuns h₁ h₂ hc
-    notFar (charges := departureBudgetAt (config := config) x E.toNat +
-      duePartialWithdrawals x (driftHorizon x E.toNat)) (drop := drop)
+    notFar (charges := departureBudgetAt (config := config) x E.toNat) (drop := drop)
     fun c low high justified => by
       obtain ⟨y, tail, e, early, after, atMost, setEq, dropLe⟩ := runs c low high justified
       refine ⟨y, tail, e, early, after, atMost, setEq, ?_, dropLe⟩
       -- The charges by `e` are among those by `E`, which fit the budget.
       have byE : e.toNat ≤ E.toNat := UInt64.le_iff_toNat_le.mp atMost
-      refine le_trans ?_ (departureCharges_le_budget_of_guard shared genesis parameters caps
-        aligned twoSlots electra tail early guard)
+      refine le_trans ?_ (departureCharges_le_departureBudgetAt_of_guard shared genesis
+        parameters caps aligned twoSlots electra tail early guard)
       exact ((List.monotone_filter_right _ fun c le => by
         simp only [decide_eq_true_eq] at le ⊢; omega).map _).sum_le_sum fun _ _ => Nat.zero_le _
   refine ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, ?_⟩
-  -- Before Gloas, the period at `x` is the Electra rule with the balance churn.
+  -- Before Gloas, the period at `x` counts the balance churn.
   have before : ¬ Base.Fork.glamsterdam ≤ x.fork := Nat.not_le_of_lt notGloas
-  obtain ⟨total', totalOk', periodOk'⟩ := balanceChurnPeriod_of_computeWeakSubjectivityPeriod_eq_ok
-    electra periodOk (by simp only [before, ↓reduceIte]; exact churnOk)
-  rw [totalOk, Except.ok.injEq] at totalOk'
-  subst totalOk'
-  -- The period spends `SAFETY_DECAY` percent of the total on its epochs of churn.
-  have spent := churn_le_of_balanceChurnPeriod_eq_ok periodOk'
-  have fits : driftHorizon x E.toNat * churn.toNat ≤
-      (period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * churn.toNat :=
-    Nat.mul_le_mul_right _ within
+  -- The window spends at most `SAFETY_DECAY` percent of half the total.
+  have spent := churn_le_of_computeWeakSubjectivityPeriod_eq_ok electra periodOk totalOk
+    (by simp only [before, ↓reduceIte]; exact churnOk) within
   have twice := Nat.mul_assoc 2 SAFETY_DECAY.toNat total.toNat
   unfold activeSetPeriodExcess
   -- Four charges of the churn of each epoch are at most twice `SAFETY_DECAY` percent of the total.

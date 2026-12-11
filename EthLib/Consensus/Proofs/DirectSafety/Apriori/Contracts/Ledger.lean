@@ -819,13 +819,7 @@ private theorem run_joint_departures_high_budget (x : ForkedBeaconState preset) 
   simp only [stakeCeilingAtWith] at bound exitTerm consolidationTerm ⊢
   simp only [zero] at bound exitTerm consolidationTerm
   omega
-
-/-- From Electra, the departure charges and partial withdrawals of a branch fit their budgets.
-
-The charges count those by the last epoch of the window, `high + 1`.
-
-The flag must be set if the branch reaches Gloas. -/
-theorem run_joint_departures_budget_of_ceiling {g x y : ForkedBeaconState preset}
+private theorem run_joint_departures_budget_of_ceiling {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
