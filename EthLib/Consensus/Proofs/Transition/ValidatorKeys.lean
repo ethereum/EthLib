@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.Containers.Attestation
 public import EthLib.Consensus.Proofs.Transition.Chain
 public import EthLib.Consensus.Proofs.Transition.Genesis
 
@@ -14,9 +15,7 @@ So the public keys before a step are a prefix of the keys after it.
 
 Keys that are distinct before a step are distinct after it.
 
-An indexed attestation valid in one state is valid in another with the same signer keys and domain.
-
-The other state may be at another fork whose bound fits the signers, with the attestation carried.
+An indexed attestation stays valid in a state of any fork with the same signer keys and domain.
 -/
 
 @[expose] public section
@@ -43,19 +42,9 @@ theorem validators_getElem?_of_validatorKeys_prefix {post : Fork}
   have same := kept.getElem small
   simpa [validatorKeys, oldEq] using same.symm
 
-/-- An indexed attestation in the form of another fork, with the same indices, data and signature.
-
-Its signers must fit the bound on the indices of the other fork. -/
-def IndexedAttestation.atFork {post : Fork} (indexed : IndexedAttestation preset fork)
-    (fits : indexed.attestingIndices.data.size ≤ maxAttesters preset post) :
-    IndexedAttestation preset post where
-  attestingIndices := ⟨indexed.attestingIndices.data, withinBound_forkLimit_same fits⟩
-  data := indexed.data
-  signature := indexed.signature
-
 /-- An indexed attestation valid in one state is valid, carried, in a state of another fork.
 
-Its signers must fit the bound of that fork, and each must name there the key it names in the first.
+Its indices must fit the bound of that fork, and its signers must keep their keys there.
 
 The other state must read the fork version of the first at the target epoch of the data.
 
@@ -63,6 +52,7 @@ It must also have the genesis validators root of the first. -/
 theorem isValidIndexedAttestation_atFork_of_signerKeys {post : Fork}
     {one : BeaconState preset fork} {other : BeaconState preset post}
     {indexed : IndexedAttestation preset fork}
+    -- The indices fit the bound of the fork of the other state.
     (fits : indexed.attestingIndices.data.size ≤ maxAttesters preset post)
     (valid : isValidIndexedAttestation config checks one indexed = .ok true)
     -- Each signer names in the other state the key that it names in the first.
