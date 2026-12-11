@@ -2033,14 +2033,6 @@ theorem blockRewards_balance {config : Config} {checks : SignatureChecks}
     simp only [UInt64.toNat_zero]
     omega
 
-/-- A checked sum or product fails only when it overflows. -/
-private theorem error_of_checked {a b : UInt64} {fault : ArithError}
-    (failed : Uint64.addChecked a b = .error fault ∨ Uint64.mulChecked a b = .error fault) :
-    fault = .overflow := by
-  rcases failed with failed | failed
-  · exact (Uint64.addChecked_error_iff.mp failed).1
-  · exact (Uint64.mulChecked_error_iff.mp failed).1
-
 /-- The three sums of the total fail only when one overflows. -/
 private theorem sums_error {a b c d : UInt64} {fault : ArithError}
     (failed : (do
@@ -2048,10 +2040,10 @@ private theorem sums_error {a b c d : UInt64} {fault : ArithError}
       let second ← Uint64.addChecked first c
       Uint64.addChecked second d) = .error fault) : fault = .overflow := by
   rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
-  · exact error_of_checked (.inl failed)
+  · exact (Uint64.addChecked_error_iff.mp failed).1
   rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
-  · exact error_of_checked (.inl failed)
-  · exact error_of_checked (.inl failed)
+  · exact (Uint64.addChecked_error_iff.mp failed).1
+  · exact (Uint64.addChecked_error_iff.mp failed).1
 
 /-- An arithmetic step that fails only by an overflow fails, lifted, with that overflow. -/
 private theorem lift_error {α : Type} {step : Except ArithError α} {error : TransitionError}
@@ -2089,7 +2081,7 @@ theorem blockRewards_error_of_processBlock {config : Config} {checks : Signature
     obtain ⟨run, -⟩ := processSyncAggregate_ok synced
     rw [operatedOk, ok_bind, run.rewardOk, ok_bind, run.proposerRewardOk, ok_bind] at failed
     rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
-    · exact lift_error (fun _ product => error_of_checked (.inr product)) failed
+    · exact lift_error (fun _ product => (Uint64.mulChecked_error_iff.mp product).1) failed
     rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
     · exact lift_error (fun _ sums => sums_error sums) failed
     · cases failed

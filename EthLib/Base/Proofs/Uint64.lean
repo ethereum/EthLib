@@ -34,7 +34,9 @@ theorem addChecked_ok_iff {a b c : UInt64} :
     simp only [reduceCtorEq, false_iff, not_and]
     omega
 
-/-- A checked sum returns overflow exactly when the sum on `Nat` is at least `2^64`. -/
+/-- A checked sum fails exactly when the sum on `Nat` is at least `2^64`.
+
+Its only error is overflow. -/
 theorem addChecked_error_iff {a b : UInt64} {fault : ArithError} :
     addChecked a b = .error fault ↔ fault = .overflow ∧ 2 ^ 64 ≤ a.toNat + b.toNat := by
   unfold addChecked
@@ -194,7 +196,9 @@ theorem mulChecked_ok_iff {a b c : UInt64} :
     simp only [reduceCtorEq, false_iff, not_and]
     omega
 
-/-- A checked product returns overflow exactly when the product on `Nat` is at least `2^64`. -/
+/-- A checked product fails exactly when the product on `Nat` is at least `2^64`.
+
+Its only error is overflow. -/
 theorem mulChecked_error_iff {a b : UInt64} {fault : ArithError} :
     mulChecked a b = .error fault ↔ fault = .overflow ∧ 2 ^ 64 ≤ a.toNat * b.toNat := by
   unfold mulChecked
