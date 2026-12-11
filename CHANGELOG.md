@@ -21,6 +21,29 @@ Not yet released.
   `Run.blockCount_add_le` (`Consensus/Proofs/Transition/Trace.lean`) bounds the blocks of a run by the slots that it crosses, counting the slot of a state after its latest block header as free at both ends; it was the private `Run.blockCount_le`, which counted a free slot at the last state only, and the proof of `Run.blocks_le_slots` reads it.
   No existing statement changes.
 
+- In Lean, `Evm.incorporateChild_eq` (new, `Execution/Evm/Call/Child.lean`) states the caller after its child as one record (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  The two sides of the error differ only in the substate, so it is the one conditional field.
+  Eighteen places unfolded the definition and split on the error where the record form needs no split.
+  Eleven unfolded it with a fact about the error that picks one side.
+  These 29 places in 13 files read the lemma now.
+  No statement changes.
+
+- In Lean, `matchBlocks_checkEmptySlots_of_text` and `decodeEra_emptyOffset` (new, `Consensus/Proofs/History/Era.lean`) show that EthLib's reading of empty slots in era files agrees with the SlotIndex text wherever the text reads a block, and reads no block that is not there (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `IsEmptyOffsetText` and `textIndexedSlots` (new, same file) model the reading of the text, in which only an offset of 0 marks an empty slot.
+  `textIndexedSlots` is `indexedSlots` with the Version record taken at the index itself, and `textIndexedSlots_eq` (new, same file) shows that it gives a block to each entry whose offset is not 0.
+  `isEmptyOffset_iff_text` and `indexedSlots_eq_textIndexedSlots` (new, same file) show that the two readings agree unless an offset other than 0 points at the Version record of its group.
+  `checkEmptySlots_eq_text` (new, same file) shows that, under the same premise, EthLib checks the empty slots as the text reads them.
+  `apart_of_matchBlocks_text` (new, same file) shows that no such offset survives where the text matches the slots with block records after the Version record.
+  `matchBlocks_of_text` (new, same file) then shows that EthLib matches the same records to the same slots.
+  Both assume that every block record starts after the Version record of its group.
+  `lt_of_mem_groupsOf` (new, same file) shows that each record of a group of a decoded file, accepted or not, starts after the Version record of the group.
+  It reads `lt_of_recordStarts_zip` (new, `Serialization/Proofs/E2store.lean`): each record of an e2store file starts after the start of every record before it.
+  `matchBlocks_checkEmptySlots_of_text` joins these: in a decoded file, where the text matches an index with records of a group, EthLib matches the same records to the same slots and checks the empty slots as the text reads them.
+  `decodeEra_emptyOffset` shows that, in an accepted file, an entry that marks an empty slot points at a position where a header reads, with the type of a SlotIndex record or of a Version record.
+  `decodeEra_blockIndexAt` (new, same file) shows that, in an accepted file, a SlotIndex record sits at the position of the index of blocks of each group that has one, and that its data reads as that index.
+  `decodeEra_block` keeps its statement, and its proof now reads `decodeEra_blockIndexAt`.
+  No existing statement changes.
+
 - In Lean, `Base.Json.jsonText_of_read` (new, `Base/Proofs/Json/Rfc8259.lean`) shows that, when the JSON reader returns a value for a text, a model of the grammar of RFC 8259 §§2 to 7 derives the text with that value (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   So the reader returns a value for no text outside that grammar; no theorem shows that it returns one for every text of the model.
   `Base.Models.Rfc8259.JsonText` (new, `Base/Proofs/Models/Rfc8259.lean`) is that model, with its rules for whitespace, values, numbers and strings in the same file: it imports nothing from the reader, and it has no lone surrogate escape, which the grammar of §7 admits.
@@ -3259,6 +3282,58 @@ Not yet released.
   `forkchoiceUpdatedParams_eq_map`, `forkchoiceUpdatedParamsWithCustody_eq_ok_iff`, `forkchoiceUpdatedCustody_eq_some_iff`, `forkchoiceUpdatedCustody_of_decoded`, `forkchoiceUpdatedCustody_of_lt_four` and `forkchoiceUpdatedCustody_of_error` (new, `Engine/Proofs/ForkchoiceUpdated.lean`) state the decoder.
   `forkchoiceUpdatedParams_eq_ok_iff` (same file) now follows from `forkchoiceUpdatedParamsWithCustody_eq_ok_iff`, with its statement unchanged.
   In Python, each object that `engine.run_node` returns gains the key `custodyColumns`: the 16 bytes that the node holds after the request, as a `0x` hex string, or `None`.
+
+- In Lean, the data checks of the fork choice now require every column that the node samples (`Consensus/ForkChoice/Handlers.lean`).
+  `BlockSources` has a new field, `sampled`, which gives the indices of the columns that the node samples for a block.
+  At Fulu `isDataAvailable` runs `isSampledDataAvailable` with that list, and from Gloas `validatePayloadData` runs `isSampledPayloadDataAvailable` with it.
+  For a block or a bid with blobs, a sampled column that the source does not return now gives `columnsUnavailable`, as a source that cannot answer does.
+  So `sampledColumnsAvailable` throws that error in place of returning `false`, and `sampledColumnsAvailable_of_missing` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states it.
+  `sampledColumnsAvailable` now validates only the returned columns at sampled indices, as consensus-specs checks only the columns to sample.
+  `columnsAvailable` is replaced by `columnsValid` (new), which checks given columns and reads no source, and `columnsAvailable_ok_iff` by `columnsValid_iff` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`).
+  `sampledColumnsAvailable_ok_iff`, `validateDataAvailability_ok_of_fulu` and `validatePayloadData_ok_iff` (same file) add the condition on the sampled columns, and require only the columns at sampled indices to be valid.
+  `validateDataAvailability_ok_of_fulu` also passes the commitments of the body to the column checks; these read them only from Gloas, so that argument adds no condition at Fulu.
+  `sampledColumnsAvailable_of_no_blobs` (same file) now characterizes a pass, in place of an equation with the check without the list.
+  `sampledColumnsAvailable_sampled`, `sampledColumnsAvailable_of_indices`, `isDataAvailable_of_indices`, `validateDataAvailability_of_missing`, `validatePayloadData_of_indices`, `validatePayloadData_of_missing`, `onBlock_sampled`, `onBlock_of_missing`, `onExecutionPayloadEnvelope_sampled` and `onExecutionPayloadEnvelope_of_missing` (new, same file) state the new checks.
+  `onBlock_custody` and `onExecutionPayloadEnvelope_custody` (new, same file) show that a node whose list includes its sampling columns gets each column that it custodies, each valid, when the handler accepts a new block with blobs or a payload whose bid has blobs.
+  `custodyColumns_available_of_sampled` (same file) now takes a sampled list that includes the sampling columns, in place of a list equal to them: a caller passes the sampling columns, the list, and the proof of inclusion.
+  The replay of the fork choice vectors (`Consensus/Exports/ForkChoice.lean`) samples the indices of the columns of each step, so its outcomes do not change.
+  `emptySources` (`Consensus/Exports/BeaconApiPost.lean`) samples no column.
+
+  Migration: give `sampled` wherever a `BlockSources` is built, such as `sampled := fun _ => []` for a node that samples no column.
+
+- In Lean and Python, from Gloas the choice of a bid in block production drops each external bid that does not fit the proposer.
+  The honest validator guide of consensus-specs asks this of every external bid from its release `v1.7.0-beta.6`, after the `v1.7.0-beta.5` that the tests pin.
+  A bid fits when it pays the proposer's fee recipient, and its gas limit is the step from the gas limit of its parent payload toward the proposer's target (`bidEligible`, new, `Consensus/BeaconApi/Produce.lean`).
+  When the parent's limit plus one step passes 2^64 - 1, the check fails and the bid does not fit.
+  `selectPayload` takes the proposer's fee recipient and target gas limit as its first two arguments, and so does `consensus.api_select_payload`.
+  `CandidateBid` gains `feeRecipient`, `gasLimit` and `parentGasLimit`, with the Python keys `fee_recipient`, `gas_limit` and `parent_gas_limit`.
+  `CandidateBid.ofBid` takes the gas limit of the parent payload as its last argument, and does not check it.
+  `selectPayload_accepted`, `selectPayload_max`, `selectPayload_beats_local`, `selectPayload_eq_none_iff`, `selectPayload_map` and `selectPayload_cap` (`Consensus/Proofs/BeaconApi/Produce.lean`) take the two new arguments.
+  `selectPayload_accepted` also concludes that the chosen bid fits.
+  `selectPayload_max` and `selectPayload_eq_none_iff` range only over the bids that fit, and `selectPayload_map` asks that the change keep whether each bid fits.
+  `bidEligible_eq_true_iff`, `selectPayload_eligible`, `selectPayload_ne_of_bidEligible_eq_false`, `selectPayload_filter_bidEligible`, `selectPayload_eq_none_of_forall_bidEligible_eq_false` and `bidEligible_ofBid_of_validateBid` are new, in the same file.
+  They state what fitting means, that a bid that does not fit is never chosen, and that a bid that passes the proposer's checks of a fetched bid fits the preferences that those checks read.
+
+  Migration: pass the proposer's fee recipient and target gas limit for the slot, which are those of its preferences when it sent them.
+  Give each candidate, in Lean and in each Python bid dictionary, the fee recipient and gas limit of its bid and the gas limit of the payload of its parent hash.
+  The dictionaries that `consensus.api_capped_bid_value` and `consensus.api_bid_accepted` read need the three new keys too.
+  Read the result of `selectPayload_accepted` as a triple, and pass the fit of the other bid to `selectPayload_max` and the kept fit to `selectPayload_map`.
+
+- `POST /eth/v1/keystores` of the Keymanager API gives the status `duplicate` to a keystore whose key a remote signer holds, as `POST /eth/v1/remotekeys` already does for a local key.
+  `DELETE /eth/v1/keystores` gives such a key the status `error`, with the message "the key is held by a remote signer", and returns no data for it, even when the record names it.
+  The source returns data only for a key whose status is `deleted` or `not_active`, and only once the key can sign no more; EthLib's reading is that this call cannot stop a remote signer.
+  In Lean, `KeyState.isKnown` moves from `Consensus/KeymanagerApi/RemoteKeys.lean` to `Consensus/KeymanagerApi/Client.lean`, next to `KeyState.isRemote` (new), and `importKeystore` refuses a key that `isKnown` reads as known.
+  `KeyState.isManaged` (`Consensus/KeymanagerApi/Settings.lean`) is now `KeyState.isKnown`, so a proof that unfolds it also unfolds `KeyState.isKnown` and `KeyState.isRemote`.
+  `importKeystore_eq_imported_iff`, `importKeystore_eq_duplicate_iff`, `importKeystore_of_sameChain_eq_false`, `duplicate_iff_importKeystorePairs` and `duplicate_iff_of_importKeystores` (`Consensus/Proofs/KeymanagerApi/LocalKeys.lean`) read `isKnown` in place of `isActive`.
+  The hypothesis `inactive` of `importKeystore_of_sameChain_eq_false` is now `unknown`.
+  `error_iff_of_deleteKeys` (`Consensus/Proofs/KeymanagerApi/DeleteKeys.lean`) gains the case `state.isRemote pubkey = true`, and `isActive_deleteLocalKey_self` takes `notRemote : state.isRemote pubkey = false`.
+  `isReadonly_of_isActive_deleteKeys` is now `isReadonly_or_isRemote_of_isActive_deleteKeys`, with the conclusion `state.isReadonly pubkey = true ∨ state.isRemote pubkey = true`.
+  `data_deleteKeys_singleton`, `checkBlock_of_move`, `checkAttestation_of_move` and `isActive_of_move` (`Consensus/Proofs/KeymanagerApi/Move.lean`) take `notRemote : old.isRemote pubkey = false`.
+  `KeyState.Disjoint` says that no key is both a local and a remote key, and `disjoint_handleRequest` and `disjoint_of_run` show that every call and every run keep it (new, `Consensus/Proofs/KeymanagerApi/Disjoint.lean`).
+  The other new theorems of that file are `KeyState.Disjoint.mono`, `disjoint_importKeystore`, `disjoint_importKeystorePairs`, `disjoint_importKeystores`, `disjoint_postKeystores`, `disjoint_deleteKeys`, `disjoint_importRemoteKey`, `disjoint_importRemoteKeys` and `disjoint_deleteRemoteKeys`.
+  `KeyState.of_handleRequest` (new, `Consensus/Proofs/KeymanagerApi/Run.lean`) shows that a property of the keys that the four calls on keys keep holds after every call; `keyed_handleRequest`, `remoteDistinct_handleRequest` and `disjoint_handleRequest` use it.
+  The new theorems of `Consensus/Proofs/KeymanagerApi/DeleteKeys.lean` are `isRemote_eq_false_of_mem_slashingProtection_deleteKeys`, `getElem?_data_deleteKeys_of_isRemote`, `isRemote_of_deleteKeys`, `isRemote_deleteLocalKey` and `isRemote_deleteLocalKeys`.
+  The new theorems of `Consensus/Proofs/KeymanagerApi/LocalKeys.lean` are `remoteKeys_importKeystore`, `isRemote_importKeystore` and `isKnown_importKeystore`, and `importKeystores_eq_ok` is no longer private.
 
 - In Lean, the reading of bytes as bits of FIPS 180-4 §3.1 moves from `Sha256.Spec` (`Cryptography/Proofs/Hash/Sha256.lean`) to `Padding` (`Cryptography/Proofs/Hash/Padding.lean`), so that the SHA-512 proofs share it (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `byteBits`, `messageBits`, `byteBits_zero`, `byteBits_length`, `byteBits_getElem`, `messageBits_eq`, `flatMap_byteBits_length`, `flatMap_byteBits_getElem`, `messageBits_append`, `messageBits_push`, `messageBits_length`, `messageBits_getElem`, `messageBits_replicate_zero` and `byteBits_delimiter` keep their statements in the new namespace.

@@ -219,7 +219,7 @@ theorem effects_rollbackOnError {change : Change} {caller stopped : Evm fork Nat
   cases herr : stopped.error with
   | none =>
     rw [rollbackOnError_of_error_eq_none herr]
-    simp only [incorporateChild, herr, Option.isNone_none, ite_true]
+    simp only [incorporateChild_eq, herr, Option.isNone_none, ite_true]
     exact ⟨hagree, fun _ => hholds herr, fun _ => hfunds herr, fun _ => haccounts herr,
       by simp [hrefund herr]⟩
   -- On a failure the rollback gives back the state of the caller, so nothing is touched.
@@ -231,7 +231,7 @@ theorem effects_rollbackOnError {change : Change} {caller stopped : Evm fork Nat
             else stopped.gas } := by
       simp [rollbackOnError, herr]
     rw [hrb]
-    simp only [incorporateChild, herr, Option.isNone_some, Bool.false_eq_true, ite_false]
+    simp only [incorporateChild_eq, herr, Option.isNone_some, Bool.false_eq_true, ite_false]
     have hparent : stopped.state.parent = caller.state.parent := hagree.parent
     refine ⟨⟨fun address key _ => TransactionState.getStorage_restoreTxState hparent address key,
       fun _ _ _ => .rfl, hagree.original,

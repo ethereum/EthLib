@@ -199,6 +199,7 @@ def emptySources {preset : Preset} {fork : Fork} (setup : Cryptography.Kzg.Trust
   powBlock _ := none
   blobsAndProofs _ := some (#[], #[])
   columns _ := some #[]
+  sampled _ := []
   setup
   inclusionListSatisfied _ _ := true
 

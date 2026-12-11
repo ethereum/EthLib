@@ -5,6 +5,7 @@
 # The report fails on a claim whose rule or theorem does not exist, or whose statement does not
 # mention the rule.
 
+EthLib.Consensus.BeaconApi.bidEligible EthLib.Consensus.BeaconApi.bidEligible_eq_true_iff
 EthLib.Consensus.checkAttestationSigning EthLib.Consensus.checkAttestationSigning_eq_ok_iff
 EthLib.Consensus.checkBlockSigning EthLib.Consensus.checkBlockSigning_eq_ok_iff
 EthLib.Consensus.checkBlockSlot EthLib.Consensus.checkBlockSlot_eq_ok_iff

@@ -672,6 +672,32 @@ def test_remote_key_held_locally():
     assert responses[1] == (200, {"data": [{"status": "duplicate"}]})
 
 
+def test_local_import_of_a_remote_key():
+    """A key that the client signs with remotely is known, so its local import is a duplicate."""
+    remote = _pubkeys()[0]
+    responses, state = _calls(_remote(remote), _import([_keystore(SECRETS[0], "pass")], ["pass"]))
+    assert responses[1] == (200, {"data": [{"status": "duplicate"}]})
+    assert state["local_keys"] == []
+
+
+def test_local_delete_of_a_remote_key():
+    """A local delete of a remote key gets an error, and no data, even when the record names it."""
+    a = _pubkeys()[0]
+    delete = ("DELETE", "/eth/v1/keystores", {"pubkeys": [a]})
+    responses, _ = _calls(
+        _import([_keystore(SECRETS[0], "pass")], ["pass"], _interchange([_entry(a, 100, 9, 10)])),
+        delete,
+        _remote(a),
+        delete,
+    )
+    assert _statuses(responses[1]) == ["deleted"]
+    assert responses[2] == (200, {"data": [{"status": "imported"}]})
+    code, body = responses[3]
+    assert code == 200
+    assert body["data"] == [{"status": "error", "message": "the key is held by a remote signer"}]
+    assert json.loads(body["slashing_protection"])["data"] == []
+
+
 def test_remote_bad_request():
     """A remote call whose body does not read gets HTTP 400."""
     responses, _ = _calls(

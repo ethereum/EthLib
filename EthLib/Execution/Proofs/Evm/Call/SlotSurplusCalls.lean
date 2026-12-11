@@ -58,14 +58,12 @@ private theorem slotSurplus_incorporateChild {message : Message fork} {substate 
   rw [min_stateGasUsed_start] at hle
   have hgas : (incorporateChild fork caller child).gas =
       StateGasMeter.absorb caller.gas child.gas child.error.isNone := by
-    unfold incorporateChild
-    split <;> rfl
+    rw [incorporateChild_eq]
+    rfl
   have hstate : (incorporateChild fork caller child).state = child.state := by
-    unfold incorporateChild
-    split <;> rfl
+    rw [incorporateChild_eq]
   have herr : (incorporateChild fork caller child).error = caller.error := by
-    unfold incorporateChild
-    split <;> rfl
+    rw [incorporateChild_eq]
   refine ⟨herr, ?_⟩
   -- Taking the child back adds its net state gas.
   --

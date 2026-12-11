@@ -8,7 +8,9 @@ public import EthLib.Consensus.Proofs.SlashingProtection
 
 A delete gives one status for each key of the request, in order, and keeps the record.
 
-Afterwards the client holds no key of the request, unless it holds that key read-only.
+Afterwards the client holds no key of the request, unless it holds that key read-only or remotely.
+
+The data returned names no remote key.
 -/
 
 @[expose] public section
@@ -32,7 +34,9 @@ theorem slashingProtection_deleteLocalKey (state : KeyState) (pubkey : BLSPubkey
   unfold deleteLocalKey
   split
   · rfl
-  · split <;> rfl
+  · split
+    · rfl
+    · split <;> rfl
 
 /-- Deleting one local key leaves the remote keys as they were. -/
 theorem remoteKeys_deleteLocalKey (state : KeyState) (pubkey : BLSPubkey) :
@@ -40,7 +44,9 @@ theorem remoteKeys_deleteLocalKey (state : KeyState) (pubkey : BLSPubkey) :
   unfold deleteLocalKey
   split
   · rfl
-  · split <;> rfl
+  · split
+    · rfl
+    · split <;> rfl
 
 /-- Deleting one key keeps each key held read-only, and adds none. -/
 theorem isReadonly_deleteLocalKey (state : KeyState) (pubkey other : BLSPubkey) :
@@ -49,6 +55,8 @@ theorem isReadonly_deleteLocalKey (state : KeyState) (pubkey other : BLSPubkey) 
   split
   · rfl
   · rename_i notReadonly
+    split
+    · rfl
     split
     · apply Bool.eq_iff_iff.mpr
       simp only [KeyState.isReadonly, List.any_eq_true, List.mem_filter, Bool.and_eq_true,
@@ -70,20 +78,27 @@ theorem isActive_of_isActive_deleteLocalKey {state : KeyState} {pubkey other : B
   split at active
   · exact active
   · split at active
+    · exact active
+    split at active
     · simp only [KeyState.isActive, List.any_eq_true, List.mem_filter] at active ⊢
       obtain ⟨key, ⟨member, -⟩, same⟩ := active
       exact ⟨key, member, same⟩
     · exact active
 
-/-- A key that the client does not hold read-only is not active after its delete. -/
+/-- A key that the client holds neither read-only nor remotely is not active after its delete. -/
 theorem isActive_deleteLocalKey_self {state : KeyState} {pubkey : BLSPubkey}
-    (notReadonly : state.isReadonly pubkey = false) :
+    (notReadonly : state.isReadonly pubkey = false) (notRemote : state.isRemote pubkey = false) :
     (deleteLocalKey state pubkey).2.isActive pubkey = false := by
   unfold deleteLocalKey
-  simp only [notReadonly, Bool.false_eq_true, ↓reduceIte]
+  simp only [notReadonly, notRemote, Bool.false_eq_true, ↓reduceIte]
   split
   · simp [KeyState.isActive, List.any_filter]
   · exact Bool.eq_false_iff.mpr ‹_›
+
+/-- Deleting one local key keeps the remote keys, so each key is remote as before. -/
+theorem isRemote_deleteLocalKey (state : KeyState) (pubkey other : BLSPubkey) :
+    (deleteLocalKey state pubkey).2.isRemote other = state.isRemote other := by
+  simp [KeyState.isRemote, remoteKeys_deleteLocalKey]
 
 /-! ## Keys one after another -/
 
@@ -115,6 +130,14 @@ theorem isReadonly_deleteLocalKeys (state : KeyState) (pubkeys : List BLSPubkey)
   induction pubkeys generalizing state with
   | nil => rfl
   | cons pubkey rest ih => simp [deleteLocalKeys, ih, isReadonly_deleteLocalKey]
+
+/-- Deleting local keys keeps the remote keys, so each key is remote as before. -/
+theorem isRemote_deleteLocalKeys (state : KeyState) (pubkeys : List BLSPubkey)
+    (other : BLSPubkey) :
+    (deleteLocalKeys state pubkeys).2.isRemote other = state.isRemote other := by
+  induction pubkeys generalizing state with
+  | nil => rfl
+  | cons pubkey rest ih => simp [deleteLocalKeys, ih, isRemote_deleteLocalKey]
 
 /-- A key is active after keys are deleted only if it was active before. -/
 theorem isActive_of_isActive_deleteLocalKeys {state : KeyState} {pubkeys : List BLSPubkey}
@@ -180,10 +203,18 @@ theorem isReadonly_of_deleteKeys (call : deleteKeys state request = (response, n
   obtain ⟨-, rfl⟩ := call
   exact isReadonly_deleteLocalKeys _ _ _
 
-/-- After a delete, the client holds no key of the request, unless it holds that key read-only. -/
-theorem isReadonly_of_isActive_deleteKeys {pubkey : BLSPubkey}
+/-- A delete keeps the remote keys, so each key is remote as before. -/
+theorem isRemote_of_deleteKeys (call : deleteKeys state request = (response, new))
+    (pubkey : BLSPubkey) : new.isRemote pubkey = state.isRemote pubkey := by
+  simp only [deleteKeys, Prod.mk.injEq] at call
+  obtain ⟨-, rfl⟩ := call
+  exact isRemote_deleteLocalKeys _ _ _
+
+/-- After a delete, no key of the request is held locally, unless it is read-only or remote. -/
+theorem isReadonly_or_isRemote_of_isActive_deleteKeys {pubkey : BLSPubkey}
     (call : deleteKeys state request = (response, new)) (requested : pubkey ∈ request.pubkeys)
-    (active : new.isActive pubkey = true) : state.isReadonly pubkey = true := by
+    (active : new.isActive pubkey = true) :
+    state.isReadonly pubkey = true ∨ state.isRemote pubkey = true := by
   simp only [deleteKeys, Prod.mk.injEq] at call
   obtain ⟨-, rfl⟩ := call
   obtain ⟨front, back, split⟩ := List.append_of_mem requested
@@ -192,23 +223,45 @@ theorem isReadonly_of_isActive_deleteKeys {pubkey : BLSPubkey}
     (state := (deleteLocalKeys (deleteLocalKeys state front).2
     [pubkey]).2) (by simpa [deleteLocalKeys, snd_deleteLocalKeys_append] using active)
   cases readonly : state.isReadonly pubkey
-  · have notReadonly : (deleteLocalKeys state front).2.isReadonly pubkey = false := by
-      rw [isReadonly_deleteLocalKeys, readonly]
-    simp [deleteLocalKeys, isActive_deleteLocalKey_self notReadonly] at afterKey
-  · rfl
+  · cases remote : state.isRemote pubkey
+    · have notReadonly : (deleteLocalKeys state front).2.isReadonly pubkey = false := by
+        rw [isReadonly_deleteLocalKeys, readonly]
+      have notRemote : (deleteLocalKeys state front).2.isRemote pubkey = false := by
+        rw [isRemote_deleteLocalKeys, remote]
+      simp [deleteLocalKeys, isActive_deleteLocalKey_self notReadonly notRemote] at afterKey
+    · exact Or.inr rfl
+  · exact Or.inl rfl
 
-/-- The status of a key is an error exactly when the client holds that key read-only. -/
+/-- A key gets an error status exactly when the client holds it read-only or remotely. -/
 theorem error_iff_of_deleteKeys {i : Nat} {pubkey : BLSPubkey}
     (call : deleteKeys state request = (response, new))
     (atPubkey : request.pubkeys[i]? = some pubkey) :
-    (∃ message, response.data[i]? = some (.error message)) ↔ state.isReadonly pubkey = true := by
+    (∃ message, response.data[i]? = some (.error message)) ↔
+      state.isReadonly pubkey = true ∨ state.isRemote pubkey = true := by
   rw [getElem?_data_deleteKeys call, atPubkey]
-  rw [← isReadonly_deleteLocalKeys state (request.pubkeys.take i) pubkey]
+  rw [← isReadonly_deleteLocalKeys state (request.pubkeys.take i) pubkey,
+    ← isRemote_deleteLocalKeys state (request.pubkeys.take i) pubkey]
   generalize (deleteLocalKeys state (request.pubkeys.take i)).2 = before
   simp only [Option.map_some, Option.some.injEq]
   unfold deleteLocalKey
-  cases readonly : before.isReadonly pubkey <;> cases active : before.isActive pubkey <;>
-    simp [finalStatus] <;> split <;> simp
+  cases readonly : before.isReadonly pubkey <;> cases remote : before.isRemote pubkey <;>
+    cases active : before.isActive pubkey <;> simp [finalStatus] <;> split <;> simp
+
+/-- A key that the client signs with through a remote signer, and not read-only, gets an error.
+
+That signer still signs with it, so the status carries no data. -/
+theorem getElem?_data_deleteKeys_of_isRemote {i : Nat} {pubkey : BLSPubkey}
+    (call : deleteKeys state request = (response, new))
+    (atPubkey : request.pubkeys[i]? = some pubkey)
+    (notReadonly : state.isReadonly pubkey = false) (remote : state.isRemote pubkey = true) :
+    response.data[i]? = some (.error "the key is held by a remote signer") := by
+  rw [getElem?_data_deleteKeys call, atPubkey]
+  have notReadonlyThen :
+      (deleteLocalKeys state (request.pubkeys.take i)).2.isReadonly pubkey = false := by
+    rw [isReadonly_deleteLocalKeys, notReadonly]
+  have remoteThen : (deleteLocalKeys state (request.pubkeys.take i)).2.isRemote pubkey = true := by
+    rw [isRemote_deleteLocalKeys, remote]
+  simp [deleteLocalKey, notReadonlyThen, remoteThen, finalStatus]
 
 /-- A key named twice in a request is not deleted the second time. -/
 theorem ne_deleted_of_deleteKeys {i j : Nat} {pubkey : BLSPubkey}
@@ -228,6 +281,8 @@ theorem ne_deleted_of_deleteKeys {i j : Nat} {pubkey : BLSPubkey}
   generalize hstart : (deleteLocalKeys state (request.pubkeys.take i ++ [pubkey])).2 = start
   have readonlyStart : start.isReadonly pubkey = state.isReadonly pubkey := by
     rw [← hstart, isReadonly_deleteLocalKeys]
+  have remoteStart : start.isRemote pubkey = state.isRemote pubkey := by
+    rw [← hstart, isRemote_deleteLocalKeys]
   intro deleted
   simp only [Option.map_some, Option.some.injEq] at deleted
   unfold deleteLocalKey at deleted
@@ -235,14 +290,21 @@ theorem ne_deleted_of_deleteKeys {i j : Nat} {pubkey : BLSPubkey}
   · simp [finalStatus] at deleted
   · rename_i notReadonlyThen
     split at deleted
+    · simp [finalStatus] at deleted
+    rename_i notRemoteThen
+    split at deleted
     · rename_i activeThen
       have activeStart := isActive_of_isActive_deleteLocalKeys activeThen
       have notReadonly :
           (deleteLocalKeys state (request.pubkeys.take i)).2.isReadonly pubkey = false := by
         rw [isReadonly_deleteLocalKeys, ← readonlyStart, ← isReadonly_deleteLocalKeys start rest]
         simpa using notReadonlyThen
+      have notRemote :
+          (deleteLocalKeys state (request.pubkeys.take i)).2.isRemote pubkey = false := by
+        rw [isRemote_deleteLocalKeys, ← remoteStart, ← isRemote_deleteLocalKeys start rest]
+        simpa using notRemoteThen
       rw [← hstart, snd_deleteLocalKeys_append] at activeStart
-      simp [deleteLocalKeys, isActive_deleteLocalKey_self notReadonly] at activeStart
+      simp [deleteLocalKeys, isActive_deleteLocalKey_self notReadonly notRemote] at activeStart
     · simp only [finalStatus] at deleted
       split at deleted <;> simp at deleted
 
@@ -278,6 +340,21 @@ theorem exists_of_mem_slashingProtection_deleteKeys {entry : InterchangeEntry}
   simp only [Interchange.entriesOf, List.mem_filter, decide_eq_true_eq] at member
   exact mem_exportedKeys.mp member.2
 
+/-- The data returned names no key that the client signs with through a remote signer. -/
+theorem isRemote_eq_false_of_mem_slashingProtection_deleteKeys {entry : InterchangeEntry}
+    (call : deleteKeys state request = (response, new))
+    (member : entry ∈ response.slashingProtection.data) :
+    state.isRemote entry.pubkey = false := by
+  obtain ⟨i, status, at_i, status_i, exports⟩ :=
+    exists_of_mem_slashingProtection_deleteKeys call member
+  -- A remote key gets an error, which carries no data.
+  cases remote : state.isRemote entry.pubkey
+  · rfl
+  · obtain ⟨message, isError⟩ := (error_iff_of_deleteKeys call at_i).mpr (Or.inr remote)
+    rw [status_i, Option.some.injEq] at isError
+    subst isError
+    simp [DeleteStatus.carriesData] at exports
+
 /-- For a key whose status is deleted or not active, the data returned holds all its blocks. -/
 theorem blocksOf_slashingProtection_deleteKeys {i : Nat} {pubkey : BLSPubkey}
     {status : DeleteStatus} (call : deleteKeys state request = (response, new))
@@ -299,23 +376,28 @@ theorem attestationsOf_slashingProtection_deleteKeys {i : Nat} {pubkey : BLSPubk
   obtain ⟨rfl, -⟩ := call
   exact attestationsOf_entriesOf (mem_exportedKeys.mpr ⟨i, status, atPubkey, atStatus, exports⟩)
 
-/-- A key that the record names is exported exactly when the request names it, if not read-only. -/
+/-- A key that the record names is exported exactly when the request names it.
+
+It must not be read-only or remote. -/
 private theorem mem_exportedKeys_deleteKeys {pubkey : BLSPubkey}
     (call : deleteKeys state request = (response, new))
     (named : Interchange.namesKey state.slashingProtection pubkey = true) :
     pubkey ∈ exportedKeys request.pubkeys response.data ↔
-      pubkey ∈ request.pubkeys ∧ state.isReadonly pubkey = false := by
+      pubkey ∈ request.pubkeys ∧ state.isReadonly pubkey = false ∧
+        state.isRemote pubkey = false := by
   rw [mem_exportedKeys]
   constructor
   · rintro ⟨i, status, at_i, status_i, exports⟩
     refine ⟨List.mem_of_getElem? at_i, ?_⟩
-    cases readonly : state.isReadonly pubkey
-    · rfl
-    · obtain ⟨message, isError⟩ := (error_iff_of_deleteKeys call at_i).mpr readonly
+    -- A key held read-only or remotely gets an error, which carries no data.
+    cases owned : (state.isReadonly pubkey || state.isRemote pubkey)
+    · simpa using owned
+    · obtain ⟨message, isError⟩ :=
+        (error_iff_of_deleteKeys call at_i).mpr (by simpa using owned)
       rw [status_i, Option.some.injEq] at isError
       subst isError
       simp [DeleteStatus.carriesData] at exports
-  · rintro ⟨requested, notReadonly⟩
+  · rintro ⟨requested, notReadonly, notRemote⟩
     obtain ⟨i, at_i⟩ := List.mem_iff_getElem?.mp requested
     have status_i := getElem?_data_deleteKeys call i
     rw [at_i] at status_i
@@ -324,9 +406,12 @@ private theorem mem_exportedKeys_deleteKeys {pubkey : BLSPubkey}
       ?_⟩
     have before : (deleteLocalKeys state (request.pubkeys.take i)).2.isReadonly pubkey = false := by
       rw [isReadonly_deleteLocalKeys, notReadonly]
-    generalize (deleteLocalKeys state (request.pubkeys.take i)).2 = start at before
+    have beforeRemote :
+        (deleteLocalKeys state (request.pubkeys.take i)).2.isRemote pubkey = false := by
+      rw [isRemote_deleteLocalKeys, notRemote]
+    generalize (deleteLocalKeys state (request.pubkeys.take i)).2 = start at before beforeRemote
     unfold deleteLocalKey
-    simp only [before, Bool.false_eq_true, ↓reduceIte]
+    simp only [before, beforeRemote, Bool.false_eq_true, ↓reduceIte]
     split <;> simp [finalStatus, named, DeleteStatus.carriesData]
 
 /-- A delete sent again to the state that it leaves returns the same data, as the source asks. -/
@@ -354,7 +439,8 @@ theorem slashingProtection_deleteKeys_again (call : deleteKeys state request = (
     rw [kept]
     exact named
   rw [decide_eq_decide, mem_exportedKeys_deleteKeys again namedAgain,
-    mem_exportedKeys_deleteKeys call named, isReadonly_of_deleteKeys call]
+    mem_exportedKeys_deleteKeys call named, isReadonly_of_deleteKeys call,
+    isRemote_of_deleteKeys call]
 
 /-- The call that deletes keystores leaves the remote keys as they were. -/
 theorem remoteKeys_deleteKeystores (text : JsonText) (state : KeyState) (body : Json) :

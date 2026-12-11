@@ -497,21 +497,21 @@ theorem resumeCall_lifts {start caller : Evm fork Nat} {meter : StateGasMeter}
   have covers : (incorporateChild fork caller child).gas ≤
       (StateGasMeter.absorb meter m child.error.isNone).gasLeft := by
     have := gasLeft_absorb meter m child.error.isNone
-    unfold incorporateChild
-    split <;> simp only [GasMeter.absorb] at * <;> omega
+    rw [incorporateChild_eq]
+    simp only [GasMeter.absorb] at *
+    omega
   have merged : Tracks start (StateGasMeter.start 0 0) (incorporateChild fork caller child)
       (withStateGas (incorporateChild fork caller child)
         (StateGasMeter.absorb meter m child.error.isNone)) := by
     refine ⟨⟨_, covers, rfl⟩, ?_, ?_, ?_, ?_, ?_⟩
     · simp only [Keeps, gas_withStateGas, StateGasMeter.start]
       omega
-    all_goals unfold incorporateChild; split <;> simp only [hc, hf, hp, he]
+    all_goals simp only [incorporateChild_eq, hc, hf, hp, he]
   have same : incorporateChild fork (withStateGas caller meter) (withStateGas child m) =
       withStateGas (incorporateChild fork caller child)
         (StateGasMeter.absorb meter m child.error.isNone) := by
-    unfold incorporateChild
-    simp only [error_withStateGas]
-    by_cases e : child.error.isNone = true <;> simp only [e, ↓reduceIte, Bool.false_eq_true] <;> rfl
+    rw [incorporateChild_eq, incorporateChild_eq]
+    rfl
   unfold resumeCall
   simp only [same, error_withStateGas, output_withStateGas]
   have refilled : Tracks start (StateGasMeter.start 0 0)

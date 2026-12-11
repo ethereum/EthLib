@@ -5,15 +5,9 @@ public import EthLib.Base.Uint64
 /-!
 # `Base.GasLimit`
 
-The gas limit that a block takes when it moves from its parent's toward a target.
+How far a block's gas limit may move from its parent's, for both consensus and Engine.
 
-Consensus checks a builder's bid with it, and Engine builds a payload with it.
-
-So it sits below both.
-
-It also gives the highest limit after a parent's, which bounds the transactions of an envelope.
-
-Section 4.4.4 of the Yellow Paper, Shanghai version, bounds the change: [`Paper.tex`][yp].
+Section 4.4.4 of the Yellow Paper, Shanghai version, states the bound: [`Paper.tex`][yp].
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 -/
@@ -43,11 +37,15 @@ def gasLimitToward (parentGasLimit target : Nat) : Nat :=
   -- Any other target, within one step, is the gas limit itself.
   else target
 
-/-- The highest gas limit that a block may take after a parent's limit.
+/-- The highest gas limit within one step of a parent's limit.
 
 A limit past `2^64 - 1` is an error. -/
 def maxGasLimitAfter (parentGasLimit : UInt64) : Except ArithError UInt64 :=
-  -- `p + max(floor(p / 1024) - 1, 0)`, for the parent's limit `p`.
+  -- Section 4.4.4 of the Yellow Paper: `H_l < p + floor(p / 1024)`, for the parent's limit `p`.
+  --
+  -- So the highest under this bound is `p + floor(p / 1024) - 1` for a `p` of at least 1024.
+  --
+  -- Below 1024 the two bounds of Section 4.4.4 allow no limit, and the result is `p`.
   addChecked parentGasLimit (saturatingSub (parentGasLimit / 1024) 1)
 
 end EthLib.Base

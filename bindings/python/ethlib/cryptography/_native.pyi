@@ -839,7 +839,7 @@ def consensus_api_bid_accepted(bid: dict[str, Any], /) -> bool:
     """Whether the terms of a bid accept it."""
     ...
 
-def consensus_api_select_payload(local_value: int, bids: list[dict[str, Any]] | tuple[dict[str, Any], ...], /) -> dict[str, Any] | None:
+def consensus_api_select_payload(fee_recipient: bytes, target_gas_limit: int, local_value: int, bids: list[dict[str, Any]] | tuple[dict[str, Any], ...], /) -> dict[str, Any] | None:
     """From Gloas: the bid that the node commits to, or none for its local payload."""
     ...
 

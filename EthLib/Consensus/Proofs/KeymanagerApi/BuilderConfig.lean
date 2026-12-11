@@ -217,7 +217,8 @@ theorem builderConfigCalls_get_of_delete {config : ClientConfig} {state : KeySta
   have deleted := Setting.delete_of_isManaged (setting := builderConfigSetting) managed
   have stillManaged : (builderConfigSetting.withMappings state
       ((builderConfigSetting.mappings state).filter (·.1 != pubkey))).isManaged pubkey = true := by
-    simpa [builderConfigSetting, KeyState.isManaged, KeyState.isActive] using managed
+    simpa [builderConfigSetting, KeyState.isManaged, KeyState.isKnown, KeyState.isActive,
+      KeyState.isRemote] using managed
   refine ⟨by simp [SettingCalls.handle, builderConfigCalls, managed, deleted], ?_⟩
   simp [SettingCalls.handle, builderConfigCalls, managed, deleted, stillManaged,
     Setting.get_of_delete builderConfigSetting_lawful deleted]
