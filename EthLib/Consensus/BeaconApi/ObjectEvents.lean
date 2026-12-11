@@ -268,7 +268,11 @@ def submittedEvents (context : SubmitContext preset fork) (seen : Seen) :
 
 /-- The block event of a block, when the store before it does not hold it.
 
-The optimistic store tells which payloads are not yet verified, after the import of the block.
+The optimistic store tells which payloads are not yet verified.
+
+From Gloas the flag reads the payload that the bid of the block builds on.
+
+So the optimistic store need not hold the block.
 
 It fails when the root of the block cannot be computed. -/
 def blockEvent? (store : Store preset fork) (optimistic : OptimisticStore preset fork)
@@ -278,9 +282,9 @@ def blockEvent? (store : Store preset fork) (optimistic : OptimisticStore preset
   if store.blocks.contains root then return none
   -- The slot, the root and the optimistic flag of the block, and from Gloas the fields of its bid.
   --
-  -- The source: a block resolves to its pending node.
-  return some
-    ⟨signed.message.slot, root, isExecutionOptimistic optimistic root, blockBid signed.message⟩
+  -- The source: a request for a block resolves to its pending node.
+  return some ⟨signed.message.slot, root, optimistic.isPendingOptimistic root signed.message,
+    blockBid signed.message⟩
 
 /-- The store after a block, and the block event when the block is new to the store. -/
 def eventsOfBlockImport (config : Config) (checks : SignatureChecks)
@@ -296,14 +300,15 @@ def eventsOfBlockImport (config : Config) (checks : SignatureChecks)
 /-- From Gloas: the payload event of an envelope, when its payload is new to the store.
 
 The optimistic store tells which payloads are not yet verified, after the import of the envelope.
--/
+
+The flag reads the payload of the block of the envelope, so the store must hold that block. -/
 def envelopeEvent? (store : Store preset fork) (optimistic : OptimisticStore preset fork)
     (gloas : .glamsterdam ≤ fork) (envelope : ExecutionPayloadEnvelope preset fork) :
     Option (ObjectEvent preset fork) :=
   let root := envelope.beaconBlockRoot
   -- EthLib's reading: a payload that the store already holds gives no payload event.
   if (store.payloads gloas).contains root then none
-  -- The source: an envelope resolves to the full node of its block.
+  -- The source: a request for an envelope resolves to the full node of its block.
   else some (.executionPayload gloas (payloadEvent gloas envelope)
     (isNodeExecutionOptimistic optimistic ⟨root, .full⟩))
 

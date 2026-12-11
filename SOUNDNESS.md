@@ -8993,7 +8993,7 @@ A state root names the state after the block whose `state_root` field it is.
 That rests on the store, which checks the field of each block that it imports and of its anchor.
 `stateRoot_blockStates` and `stateRoot_resolveStateId_root` state it for a store that the handlers reach.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_identifiers.py`) checks the resolvers against a Capella fork choice vector of the minimal preset, not by a proof.
-The `execution_optimistic` flag reads the optimistic store at the pending node of a block, the node that the source names from Gloas; nothing exports it, and the finalized checkpoint event reads it.
+The `execution_optimistic` flag reads the optimistic store at the pending node of a block, the node that the source names from Gloas; the finalized checkpoint event reads it.
 From Gloas the check with code 503 reads the node of the fork choice that a request resolves to, a choice of EthLib, since the Beacon APIs name that node only for the flag.
 The attestation data reads the head node, and the sync committee contribution reads the pending node of its block.
 The aggregate reads the node that its data votes for: the full node for an index of 1 from Gloas, else the pending node, which reads the same payload as the empty node.
@@ -9776,7 +9776,8 @@ The source leaves these points open, decided here:
 
 The optimistic flag of each event reads an optimistic store, an input, since it depends on what the node has verified.
 From Gloas the source says that a head event reads `get_head`, the head node with its payload status.
-The source names the node of a block and of a response derived from the head, and no other event, so EthLib applies those two rules.
+The source names the node that a request resolves to: the pending node for a block, the full node for an envelope, and the head for a response derived from the head, such as a head event.
+EthLib applies these rules to the other events.
 The reorganization reads the new head node, as a response derived from the head.
 The finalized event reads the pending node of the checkpoint block, as a block does.
 `chainEvents_head_optimistic`, `chainEvents_reorg_optimistic` and `chainEvents_finalized_optimistic` state the three flags.
@@ -9831,8 +9832,9 @@ The source leaves these points open, decided here:
 - The bid, payload vote and proposer preferences events name the consensus version of the fork, as their examples do. The source names no version for Heze, so from Heze these events carry none.
 
 The flags of the block and payload events read an optimistic store, an input, as for the events of the fork choice.
-The block event reads the pending node of its block, and the payload event the full node of its block, the nodes that the source names from Gloas (`eventsOfBlockImport_ok` and `envelopeEvent?_eq_some`).
-The store must hold the block, since from Gloas the node of a block that it does not know reads only whether its root is optimistic.
+EthLib applies to them the nodes that the source names for a request for a block and for an envelope (`eventsOfBlockImport_ok` and `envelopeEvent?_eq_some`).
+The block event reads the pending node of its block: from Gloas, the payload that its bid builds on, so the optimistic store need not hold the block.
+The payload event reads the full node of its block, which needs the block in the optimistic store; a block that it does not know reads whether its root is optimistic, the same payload.
 The pool and publish export gives the events of each request, and another export gives the event of one object that gossip accepts.
 The Python tests check that each example of an object that an event carries whole is the event of that object.
 They check the block, payload and column events against the gossip vectors, with block roots that the SSZ export computes where the object holds none.
