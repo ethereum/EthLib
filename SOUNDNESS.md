@@ -4637,11 +4637,17 @@ Here `removed` bounds the voters' stake in any set of `bound` validators, and ea
 Plausible liveness needs `bound` at least one more than the active count divided by the slots of an epoch, so `removed` must cover the `bound` largest voters.
 A cap on every balance gives `bound` times the cap as `removed`.
 With one compounding validator that cap is 2048 ETH, and then three times the product exceeds the voters' stake when most validators hold 32 ETH.
-The leak does not supply the other premises of plausible liveness, with the voters as the honest set.
+The premise on `removed` can hold with compounding voters.
+With 1,000,000 validators at 32 ETH and 2,000 at 2048 ETH, `removed` is 5,034,016 ETH.
+Three times it fits in the 36,096,000 ETH of stake when the absent stake is below about 7 million ETH, less a third of the margin.
+It also assumes the other premises of plausible liveness at the end of the run, with the voters as the honest set, and the leak does not supply them.
 The preset premises hold for the mainnet and minimal presets.
 The voters can be active and unslashed at the end, with earlier votes that are not slashable together, but no theorem derives this from the run.
-Each earlier vote of a voter must have a source at most the justified epoch at the end, and that can fail in a reachable run.
-A voter whose head lags on a branch that justifies a later epoch, as the voters regain two thirds, votes with a later source.
+It assumes that each earlier vote of a voter has a source at most the justified epoch at the end, and a target at most the epoch at the end.
+The source half can fail in a reachable run.
+Say the run ends at epoch 100 on a chain whose justified epoch is 97.
+A voter that voted in epoch 99 from the head of another branch, whose state had already justified epoch 98, has a vote with source 98.
+The run ends on a chain that has not justified epoch 98, so the assumption fails at the end.
 The proposer premise asks an honest proposer at the last slot of each of the next two epochs, whatever the gap.
 The continuation conditions are an assumption on the honest run after the leak, and no theorem about the leak could derive them.
 `InactivityLeakVoterRun.lean` bounds the effective balance of a voter at the end from below by values read at the start of the run, from Altair (`effectiveBalance_ge_of_voterRun`).
