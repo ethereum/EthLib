@@ -829,6 +829,26 @@ def _self_built_envelope() -> EnvelopeRun:
     )
 
 
+def _self_built_envelope_of_proposer_3() -> EnvelopeRun:
+    """The payload of the block of slot 1 of a case whose proposer there is validator 3."""
+    case = _case("minimal/fork_choice/get_head/get_head_full_payload_tiebreak")
+    root = "0x8b6e9a78e03faae74543c040091917d301c4919d97ba94239a973365ed8bbfd5"
+    signed = _read(case / f"block_{root}.ssz_snappy")
+    # A signed block starts with the offset of its message, which starts with its slot and proposer.
+    message = signed[int.from_bytes(signed[:4], "little") :]
+    assert int.from_bytes(message[:8], "little") == 1
+    assert int.from_bytes(message[8:16], "little") == 3
+    envelope = "0x6c3ea385ce13a2971c90d32665f1c85352dc3b650dddbb53b6d0d2724667108d"
+    return EnvelopeRun(
+        _read(case / "anchor_state.ssz_snappy"),
+        _read(case / "anchor_block.ssz_snappy"),
+        [("tick", 6), ("block", signed)],
+        _read(case / f"execution_payload_envelope_{envelope}.ssz_snappy"),
+        2**64 - 1,
+        root,
+    )
+
+
 def _builder_envelope() -> EnvelopeRun:
     """The payload of the anchor block of a gossip case, which builder 0 builds."""
     case = _case(
@@ -855,10 +875,14 @@ def _builder_envelope() -> EnvelopeRun:
 
 @pytest.mark.parametrize("at", XMSS_FIELD_BYTES.values(), ids=XMSS_FIELD_BYTES)
 @pytest.mark.parametrize(
-    "envelope", [_self_built_envelope, _builder_envelope], ids=["self_build", "builder"]
+    "envelope",
+    [_self_built_envelope, _self_built_envelope_of_proposer_3, _builder_envelope],
+    ids=["self_build", "self_build_by_proposer_3", "builder"],
 )
 def test_envelope_signatures_are_checked(envelope: Callable[[], EnvelopeRun], at: int) -> None:
     # A self-built envelope is signed with the leanXMSS key of the proposer of its block.
+    # That proposer is validator 0 in one case and validator 3 in the other.
+    # So the key is not always that of validator 0.
     # Any other envelope is signed with the leanXMSS key of its builder.
     # Both are checked: a flipped byte in any field of the signature drops the envelope.
     run = envelope()
