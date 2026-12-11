@@ -469,18 +469,6 @@ private theorem getAccount_ofBlock {r : BlockRecord} {a : Address} :
   simp [TransactionState.getAccount, TransactionState.getAccountOptional,
     TransactionState.ofBlock, BlockRecord.account]
 
-/-- The message of a transaction comes from the sender at depth 0, to the recipient.
-
-It carries the value of the transaction, and the data of a call to a recipient. -/
-private theorem transactionMessage_ok {fork : Fork} {env : BlockEnvironment fork}
-    {txEnv : TransactionEnvironment fork} {sender target : Address} {gas : Nat}
-    {t : Transaction} {m : Message fork}
-    (h : transactionMessage env txEnv sender target gas t = .ok m) :
-    m.caller = sender ∧ m.target = t.to ∧ m.depth = 0 ∧ m.value = t.value ∧
-      (t.to.isSome → m.data = t.data) := by
-  cases transactionMessage_eq.symm.trans h
-  simp_all
-
 /-- The first message of a transaction comes from the sender at depth 0, to the recipient.
 
 It carries the value of the transaction, and the data of a call to a recipient. -/
@@ -491,12 +479,9 @@ private theorem transactionStart_ok {fork : Fork} {env : BlockEnvironment fork}
     ms.1.caller = sender ∧ ms.1.target = t.to ∧ ms.1.depth = 0 ∧ ms.1.value = t.value ∧
       (t.to.isSome → ms.1.data = t.data) := by
   unfold transactionStart at h
-  simp only [bind, Except.bind] at h
-  split at h
-  · cases h
-  · cases h
-    obtain ⟨h1, h2, h3, h4, h5⟩ := transactionMessage_ok ‹_›
-    exact ⟨h1, h2, h3, h4, h5⟩
+  simp only [transactionMessage_eq] at h
+  cases h
+  exact ⟨rfl, rfl, rfl, rfl, fun call => by simp [call]⟩
 
 /-- A transaction runs the message that `transactionStart` builds, once it has bought its gas.
 
