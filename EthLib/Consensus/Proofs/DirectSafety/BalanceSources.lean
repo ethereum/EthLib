@@ -364,8 +364,7 @@ theorem attestation_proposer_bound {fork : Fork} (s t : BeaconState preset fork)
     · have bounds := credits_increase run.raisedOk
       have kept : (setEpochParticipation s
           (att.data.target.epoch == getCurrentEpoch s) run.updated).balances = s.balances := by
-        unfold setEpochParticipation
-        split <;> rfl
+        rw [setEpochParticipation_eq]
       simpa only [balanceCredits, balanceDebits, actualBalanceAt, kept, same]
         using And.intro bounds.2 bounds.1.le
   · obtain ⟨_, _, _, _, _, recorded, _⟩ :=

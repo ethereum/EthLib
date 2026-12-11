@@ -423,8 +423,8 @@ private theorem BuilderDebtCovered.recordPaymentWeight (positive : preset.Paymen
 private theorem builderFrame_setEpochParticipation {current : Bool}
     {participation : EpochParticipation preset fork} :
     BuilderFrame state (setEpochParticipation state current participation) := by
-  unfold setEpochParticipation
-  split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  rw [setEpochParticipation_eq]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- From Gloas, an attestation keeps the builder fields, then weighs a payment. -/
 private theorem processAttestation_eq_recordPaymentWeight {gloas : .glamsterdam ≤ fork}

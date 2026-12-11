@@ -1222,8 +1222,8 @@ private theorem PartialsAt.attestation {f : Fork} {reached : Prop}
     have flags (participation : EpochParticipation preset f) :
         PartialsAt reached (setEpochParticipation s
           (attestation.data.target.epoch == getCurrentEpoch s) participation) := by
-      unfold setEpochParticipation
-      split <;> exact held
+      rw [setEpochParticipation_eq]
+      exact held
     have paid := (flags _).increase run.raisedOk
     rw [run.result_writes]
     exact paid

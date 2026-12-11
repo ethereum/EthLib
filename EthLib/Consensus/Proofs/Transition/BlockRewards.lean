@@ -557,8 +557,8 @@ theorem processAttestationAltair_balance {config : Config} {checks : SignatureCh
   have written : (setEpochParticipation state
       (attestation.data.target.epoch == getCurrentEpoch state) run.updated).balances.data[j]? =
       some balance := by
-    unfold setEpochParticipation
-    split <;> exact found
+    rw [setEpochParticipation_eq]
+    exact found
   obtain ⟨final, finalFound, finalValue⟩ := balance_increaseBalance run.raisedOk written
   refine ⟨final, balances ▸ finalFound, ?_⟩
   rw [finalValue, UInt64.toNat_div, sum]

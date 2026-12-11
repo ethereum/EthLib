@@ -918,8 +918,8 @@ theorem processAttestation_registry {parentSlot : Slot} {attestation : Attestati
     obtain ⟨_, set⟩ := increaseBalance_ok run.raisedOk
     obtain ⟨_, raised⟩ := setBalance_ok set
     rw [run.result_writes, raised]
-    unfold setEpochParticipation
-    split <;> exact ⟨rfl, rfl⟩
+    simp only [setEpochParticipation_eq]
+    exact ⟨rfl, rfl⟩
   · obtain ⟨_, -, -, -, -, recorded, -⟩ :=
       processAttestation_records (Nat.lt_of_not_le altair) computed
     have kept := recordPendingAttestation_ok recorded

@@ -1906,8 +1906,8 @@ theorem indexKept_processAttestation {attestation : Attestation preset fork}
     have flags : ∀ (current : Bool) (participation : EpochParticipation preset fork),
         IndexKept s (setEpochParticipation s current participation) := by
       intro current participation
-      unfold setEpochParticipation
-      split <;> rfl
+      rw [setEpochParticipation_eq]
+      rfl
     exact (flags _ _).trans ((indexKept_increaseBalance run.raisedOk).trans last)
   obtain ⟨_, _, _, _, _, recorded, _⟩ :=
     processAttestation_records (Nat.lt_of_not_le altair) computed

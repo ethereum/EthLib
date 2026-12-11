@@ -506,8 +506,8 @@ theorem registryLifecycle_processAttestation {attestation : Attestation preset f
     have flagged : ∀ (current : Bool) (participation : EpochParticipation preset fork),
         RegistryLifecycle state (setEpochParticipation state current participation) := by
       intro current participation
-      unfold setEpochParticipation
-      split <;> exact .of_data rfl
+      rw [setEpochParticipation_eq]
+      exact .of_data rfl
     exact (flagged _ _).trans ((RegistryLifecycle.increaseBalance run.raisedOk).trans last)
   obtain ⟨_, _, _, _, _, recorded, _⟩ :=
     processAttestation_records (Nat.lt_of_not_le altair) computed

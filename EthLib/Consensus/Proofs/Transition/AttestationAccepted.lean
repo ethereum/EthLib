@@ -841,8 +841,7 @@ theorem processAttestation_exists_ok {budget scoreBound : Nat}
   -- Writing the flags keeps the balances, and the proposer's balance has room for the reward.
   have kept : (setEpochParticipation state (data.target.epoch == getCurrentEpoch state)
       updated).balances = state.balances := by
-    unfold setEpochParticipation
-    split <;> rfl
+    rw [setEpochParticipation_eq]
   have matched : state.balances.data.size = state.validators.data.size := holds.matched
   have balanceLe := holds.balance_le _ (Array.getElem_mem (xs := state.balances.data)
     (i := proposerIndex.toNat) (by omega))

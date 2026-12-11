@@ -1162,8 +1162,8 @@ theorem attestation_potential {s t : BeaconState preset fork} {parentSlot : Slot
           run.updated).slashings = s.slashings ∧
         (setEpochParticipation s (attestation.data.target.epoch == getCurrentEpoch s)
           run.updated).pendingDeposits = s.pendingDeposits := by
-      unfold setEpochParticipation
-      split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+      rw [setEpochParticipation_eq]
+      exact ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨validators, slashings, pending, bound⟩ := increaseBalance_potential run.raisedOk epoch
     have summed := balanceSum_increaseBalance run.raisedOk
     have start := supplyPotential_congr flags.1 flags.2.1 flags.2.2.1 flags.2.2.2 epoch

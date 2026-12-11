@@ -496,8 +496,8 @@ private theorem kept_attestation {attestation : Attestation preset fork} {parent
     obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
     have flagged : BlockKept s (setEpochParticipation s
         (attestation.data.target.epoch == getCurrentEpoch s) run.updated) := by
-      unfold setEpochParticipation
-      split <;> exact BlockKept.of_eq
+      rw [setEpochParticipation_eq]
+      exact BlockKept.of_eq
     have raised := flagged.trans (Kept.increase run.raisedOk).kept
     rw [run.result_writes]
     exact raised.trans BlockKept.of_eq
