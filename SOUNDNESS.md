@@ -1546,6 +1546,7 @@ ERC-2335 calls the UUID "randomly generated" without naming a version of RFC 412
 It requires the public key "if the secret being stored within the keystore is a private key", which the reader cannot know before decryption.
 So the field stays optional when read, and a separate check compares it with the public key of the decrypted secret.
 `checkPubkey_encrypt` shows that a keystore written with the public key of its secret passes that check, and `checkPubkey_of_pubkey_eq_none` that a keystore without the field fails it.
+The import of the Keymanager API runs that check after decryption.
 The Python suite writes both ERC-2335 vectors from their inputs and compares them field by field.
 
 ### BIP-39 mnemonics and seeds
@@ -10610,6 +10611,9 @@ A request with no keystore succeeds with no status, whatever its data (`importKe
 A call that succeeds gives one status for each keystore, in order (`length_of_importKeystores`).
 A keystore with the status `imported` holds a key that the client holds afterwards (`mem_localKeys_of_importKeystores`), and no key held before is removed (`localKeys_prefix_of_importKeystores`).
 A keystore is a `duplicate` exactly when its key was held before the call, or a keystore before it in the request imported it (`duplicate_iff_of_importKeystores`).
+A keystore that decodes holds the public key of its key in its `pubkey` field (`pubkey_eq_of_decodeKeystore`), so a keystore whose field is missing or holds another key is refused.
+When such a keystore reads, decrypts and holds a BLS secret key, its error says that it does not hold the public key of its secret (`decodeKeystore_eq_error_of_pubkey_ne`).
+A keystore written with the public key of its secret key, under limits that admit its key derivation, decodes to that secret key (`decodeKeystore_of_encrypt`).
 After a call, the record refuses every block and every vote that it refused before (`checkBlock_of_importKeystores`, `checkAttestation_of_importKeystores`).
 For a key imported with slashing protection data, a block or vote that the record accepts meets the conditions of EIP-3076 against the entries of that key (`checkBlockSigning_of_importKeystores`, `checkAttestationSigning_of_importKeystores`).
 The record imports those entries by the minimal strategy of EIP-3076.
@@ -10630,7 +10634,11 @@ The source leaves six points about the import open, and EthLib takes these readi
 - What `duplicate` compares against: "already known to the keymanager", or "not currently active".
   EthLib compares against the local keys only, so a remote key of the same public key does not make a keystore a duplicate.
 - Which public key identifies a keystore.
-  ERC-2335 makes the `pubkey` field optional, so EthLib derives the key from the decrypted secret, and checks only the form of the field.
+  The schema of ERC-2335 does not list the `pubkey` field as required, but its section PubKey requires the field "if the secret being stored within the keystore is a private key".
+  The import accepts only a secret that is a BLS secret key, so EthLib requires the field.
+  Neither source says what an import does with a keystore whose field is missing or holds another key.
+  EthLib reads the verify of step 4 of the import flow as checking the field, and gives such a keystore the status `error`.
+  The key that enters the client is derived from the secret, and so it is the key that the field holds.
   The keystore example of the source writes that field without a `0x` marker, as the vectors of ERC-2335 do, so the reader takes it.
   The password example of the source does not unlock it, so the suite checks only that the checksum fails.
 - Whether a key imported through the API is read-only: EthLib imports it as one that can be deleted.

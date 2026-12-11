@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Final
 
 import pytest
+from py_ecc.bls import G2ProofOfPossession as RefBls
 from ruamel.yaml import YAML
 
 from ethlib import consensus
@@ -291,28 +292,38 @@ DEFAULTS = (bytes.fromhex(DEFAULT_FEE_RECIPIENT[2:]), DEFAULT_GAS_LIMIT, DEFAULT
 SECRETS = [bytes(31) + bytes([n]) for n in (1, 2, 3)]
 
 
-def _keystore(secret: bytes, password: str) -> str:
+def _pubkey(secret: bytes) -> str:
+    """The public key of a secret key, from the reference BLS implementation, as bare hex."""
+    return RefBls.SkToPk(int.from_bytes(secret, "big")).hex()
+
+
+def _keystore_document(secret: bytes, password: str) -> dict[str, Any]:
     """An ERC-2335 keystore of a secret key under a password, with PBKDF2 and AES-128-CTR."""
     key = hashlib.pbkdf2_hmac("sha256", keystore.password_bytes(password), SALT, ROUNDS, 32)
     message = aes.ctr(key[:16], IV, secret)
     checksum = hashlib.sha256(key[16:32] + message).digest()
     kdf = {"dklen": 32, "c": ROUNDS, "prf": "hmac-sha256", "salt": SALT.hex()}
-    return json.dumps(
-        {
-            "version": 4,
-            "uuid": "00000000-0000-4000-8000-000000000000",
-            "path": PATH,
-            "crypto": {
-                "kdf": {"function": "pbkdf2", "params": kdf, "message": ""},
-                "checksum": {"function": "sha256", "params": {}, "message": checksum.hex()},
-                "cipher": {
-                    "function": "aes-128-ctr",
-                    "params": {"iv": IV.hex()},
-                    "message": message.hex(),
-                },
+    return {
+        "version": 4,
+        "uuid": "00000000-0000-4000-8000-000000000000",
+        "path": PATH,
+        # ERC-2335 requires the public key of a private key; its vectors write it without 0x.
+        "pubkey": _pubkey(secret),
+        "crypto": {
+            "kdf": {"function": "pbkdf2", "params": kdf, "message": ""},
+            "checksum": {"function": "sha256", "params": {}, "message": checksum.hex()},
+            "cipher": {
+                "function": "aes-128-ctr",
+                "params": {"iv": IV.hex()},
+                "message": message.hex(),
             },
-        }
-    )
+        },
+    }
+
+
+def _keystore(secret: bytes, password: str) -> str:
+    """The text of an ERC-2335 keystore of a secret key under a password."""
+    return json.dumps(_keystore_document(secret, password))
 
 
 def _interchange(entries: list[dict[str, Any]], root: str = GENESIS) -> str:
@@ -489,6 +500,24 @@ def test_failure_does_not_stop_the_others():
     }
     assert body["data"][1] == {"status": "imported"}
     assert ["0x" + key.hex() for key in pubkeys] == [_pubkeys()[1]]
+
+
+@pytest.mark.parametrize("declared", [None, SECRETS[1]], ids=["missing", "another key"])
+def test_public_key_of_the_keystore(declared: bytes | None):
+    """A keystore without the public key of its secret gets an error, and the next one imports."""
+    document = _keystore_document(SECRETS[0], "pass")
+    if declared is None:
+        del document["pubkey"]
+    else:
+        document["pubkey"] = _pubkey(declared)
+    keystores = [json.dumps(document), _keystore(SECRETS[2], "pass")]
+    responses, _, pubkeys = _run([_import(keystores, ["pass", "pass"])])
+    error = {
+        "status": "error",
+        "message": "the keystore does not hold the public key of its secret",
+    }
+    assert responses == [(200, {"data": [error, {"status": "imported"}]})]
+    assert ["0x" + key.hex() for key in pubkeys] == [_pubkeys()[2]]
 
 
 def test_example_keystore_of_the_source():

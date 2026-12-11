@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a keystore that the Keymanager API decodes holds the public key of its secret in its `pubkey` field.
+  `steps_of_decodeKeystore` (new, `Consensus/Proofs/KeymanagerApi/LocalKeys.lean`) gives the steps of a decoding that succeeds.
+  `pubkey_eq_of_decodeKeystore` and `decodeKeystore_eq_error_of_pubkey_ne` (new, same file) give the field that a decoding reads, and the error of a field that is missing or holds another key.
+  `decodeKeystore_of_encrypt` (new, same file) shows that a keystore written with the public key of its secret key decodes to that secret key.
+  `checkPubkey_eq_true_iff` (new, `Cryptography/Proofs/Keystore.lean`) states the check for a secret that is a BLS secret key.
+  `pubkey_of_decodeKeystore` (`Consensus/Proofs/KeymanagerApi/Keyed.lean`) keeps its statement, with a proof from the steps.
+
 - In Lean, `Evm.startState_cases` (new, `Execution/Proofs/Evm/Call/MessageCall.lean`) states the state that a message starts its frame from, on each side of Paris (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   Before Paris, it is the state with the target of the message touched.
   From Paris, it is the state that the message is sent from.
@@ -3183,6 +3190,13 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- `POST /eth/v1/keystores` of the Keymanager API refuses a keystore whose `pubkey` field is missing, or is not the public key of its secret.
+  Such a keystore gets the status `error`, with the message "the keystore does not hold the public key of its secret", and its key is not imported.
+  ERC-2335 requires the field when the secret is a private key, though its JSON schema leaves it optional, and neither source says what an import does without it.
+  EthLib reads the verify of step 4 of the import flow as checking the field, so the import runs `Keystore.checkPubkey` (`Cryptography/Keystore.lean`) after decryption.
+  In Lean, `decodeKeystore` (`Consensus/KeymanagerApi/LocalKeys.lean`) reads the keystore with `Keystore.readStore` and decrypts it with `Keystore.decryptStore`; a failure there keeps the message and code that `Keystore.decrypt` gave.
+  A caller that imports such keystores adds the public key of the secret to each one.
 
 - In Lean, the block and payload events read an optimistic store in place of a flag per block root, so each flag reads the node that beacon-APIs#674 names from Gloas for a request for a block or an envelope.
   `blockEvent?`, `eventsOfBlockImport`, `envelopeEvent?`, `eventsOfEnvelopeImport`, `publishBlockEvents` and `publishEnvelopeEvents` (`Consensus/BeaconApi/ObjectEvents.lean`) take `optimistic : OptimisticStore preset fork` in place of `optimistic : Root → Bool`.

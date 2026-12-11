@@ -61,11 +61,13 @@ def readImportKeystoresRequest (text : JsonText) (document : Json) :
 
 /-- The status of one keystore of a request. -/
 inductive ImportStatus where
-  /-- The keystore decrypted to a key that was not active, and the key is now active. -/
+  /-- The keystore decoded to a key that was not active, and the key is now active. -/
   | imported
-  /-- The keystore decrypted to a key that was already active. -/
+  /-- The keystore decoded to a key that was already active. -/
   | duplicate
-  /-- The keystore was not imported: it did not decrypt, or its data failed to load. -/
+  /-- The keystore was not imported: it did not decode to a key, or its data failed to load.
+
+  A keystore decodes when it decrypts to a BLS secret key whose public key it holds. -/
   | error (message : String)
   deriving DecidableEq, Repr
 
@@ -79,20 +81,30 @@ inductive ImportKeystoresError where
 
 /-- The key that a keystore holds, decrypted with its password.
 
-The public key is derived from the secret key.
-
-Decryption checks only the form of the `pubkey` field of the keystore. -/
+The public key is derived from the secret key, and the `pubkey` field of the keystore must hold it.
+-/
 def decodeKeystore (text : JsonText) (limits : Keystore.KdfLimits) (keystore password : String) :
     Except String LocalKey := do
   -- The schema: a keystore is the JSON of an ERC-2335 keystore, serialized in a string.
   let .ok document := readKeystore text "" (.str keystore) | throw "the keystore is not JSON"
   -- Flow, step 4: decode and verify the keystore and password combination, else status error.
-  let secret ← (Keystore.decrypt limits document password).mapError fun e =>
+  --
+  -- The keystore is read once, and its metadata is kept for the check of its public key below.
+  let undecrypted (e : Keystore.KeystoreError) :=
     s!"the keystore did not decrypt, with code {e.code}"
+  let store ← (Keystore.readStore document).mapError undecrypted
+  let secret ← (Keystore.decryptStore limits store password).mapError undecrypted
   -- EthLib reads the verify of step 4 as: the secret is a BLS secret key, else status error.
   let secretKey ← (Signatures.SecretKey.fromBytes secret).mapError fun _ =>
     "the secret is not a BLS secret key"
-  -- Decryption has checked that the path is a string: an ERC-2334 path, or empty.
+  -- ERC-2335, PubKey: the field is required when the secret is a private key.
+  --
+  -- EthLib reads the verify of step 4 as checking it too: the field holds the key of the secret.
+  --
+  -- A field that is missing, or that holds another key, gives status error.
+  unless Keystore.checkPubkey secret store.metadata do
+    throw "the keystore does not hold the public key of its secret"
+  -- The read of the keystore has checked that the path is a string: an ERC-2334 path, or empty.
   let derivationPath := ((document.getObjVal? "path").bind Json.getStr?).toOption.getD ""
   -- The public key comes from the secret key; EthLib's choice: an imported key is not read-only.
   return { pubkey := Signatures.skToPk secretKey, secretKey, derivationPath, readonly := false }
@@ -120,7 +132,7 @@ def loadProtection (file : Option Interchange) (pubkey : BLSPubkey) (held : Inte
 def importKeystore (text : JsonText) (limits : Keystore.KdfLimits) (file : Option Interchange)
     (state : KeyState) (keystore password : String) : ImportStatus × KeyState :=
   match decodeKeystore text limits keystore password with
-  -- Flow, step 4: a keystore that does not decrypt to a key gets status error.
+  -- Flow, step 4: a keystore that does not decode to a key gets status error.
   | .error message => (.error message, state)
   | .ok key =>
     -- Flow, step 4: verify that the key is not active, else status duplicate.
