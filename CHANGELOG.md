@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, scrypt equals a model of RFC 7914 §§3 to 6, within the bounds of §2, for a positive `r` and the input lengths that SHA-256 admits (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Cryptography/Proofs/Models/Rfc7914.lean` (new) holds the model, which imports nothing from the code and takes HMAC-SHA-256 as a parameter; it reads the Salsa20/8 words little-endian, by §8 of the Salsa20 specification that RFC 7914 §3 cites.
+  `salsa208_eq_ok_iff_spec`, `blockMix_eq_ok_iff_spec`, `romix_eq_ok_iff_spec` and `scrypt_eq_ok_iff_spec` (new, `Cryptography/Proofs/Hash/Scrypt/Rfc7914.lean`) give each step on bytes: what it accepts, exactly, and its value.
+  `salsa208Core_eq_spec`, `blockMixCore_eq_spec` and `romixCore_eq_spec` (new, same file) state the values on the code's states and blocks.
+  `pbkdf2Sha256_one_eq_ok_iff_spec` (new, same file) gives the acceptance and the value of PBKDF2-HMAC-SHA256 with one iteration, and `hmacSha256List` (new, same file) is `Hmac.hmacSha256` on octet lists, the function that the theorems pass to the model.
+  `scrypt_eq_ok_iff_spec` writes the bounds on `p` and `dkLen`, and `pbkdf2Sha256_one_eq_ok_iff_spec` the bound on `dkLen`, with the value of §2, `(2^32 - 1) * 32`, and `MAX_LENGTH_eq_spec` (new, same file) shows that the code's `Pbkdf2.MAX_LENGTH` is that value.
+  The ASN.1 syntax of §7 and the test vectors of §§8 to 13 stay out.
+  No existing statement changes.
+
 - In Lean, `Evm.rollbackOnError_cases` (new, `Execution/Proofs/Evm/Call/MessageCall.lean`) states the two ends of a message, each with the fact about its error (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   A frame that failed gets back the writes of the snapshot, and after a revert its state gas is rolled back.
   A frame with no error is kept as it is.

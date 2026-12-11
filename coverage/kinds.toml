@@ -15,8 +15,8 @@ models = [
   # Casper FFG, LMD-GHOST, the payload tree of Gloas, the network and the stake.
   "EthLib.Consensus.Proofs.Models",
   "EthLib.Consensus.Proofs.ForkChoiceNetworkModel",
-  # Keccak-f[1600] over bit vectors, ChaCha20-Poly1305 as RFC 8439 writes it, and the simplified
-  # SWU map of RFC 9380.
+  # Keccak-f[1600] over bit vectors, ChaCha20-Poly1305 as RFC 8439 writes it, the simplified SWU
+  # map of RFC 9380, and scrypt as RFC 7914 writes it.
   "EthLib.Cryptography.Proofs.Models",
 ]
 
@@ -63,4 +63,6 @@ refinement = [
   "EthLib.Cryptography.Proofs.ChaCha20Poly1305.Rfc8439",
   # The simplified SWU map of the hash to G2 against the model of RFC 9380.
   "EthLib.Cryptography.Proofs.Bls.SimpleSwuModel",
+  # scrypt of the specification against the model of RFC 7914.
+  "EthLib.Cryptography.Proofs.Hash.Scrypt.Rfc7914",
 ]
