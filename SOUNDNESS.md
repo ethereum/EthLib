@@ -10986,7 +10986,20 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   When more than half but not all sign, it reads one point, that aggregate key less the sum of the keys of the members that did not sign.
   Tying either point to the members' keys needs the aggregate key of each sync committee of the run to be the sum of its members' keys.
   `getNextSyncCommittee_eq_ok_iff` (`Consensus/Proofs/SyncCommittee.lean`) gives that sum for each committee that a draw returns.
-  No theorem carries it along a run, so for those two cases the step stays open.
+  [`get_next_sync_committee`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/altair/beacon-chain.md#get_next_sync_committee) computes the aggregate key that way, by `eth_aggregate_pubkeys` of the drawn keys.
+  `Run.syncCommittee_aggregate` (`Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) carries it to every state `x` of a run from genesis with `altair : .altair ≤ x.fork`: `aggregatePubkeys` of the keys of the current and of the next committee of `x` returns its aggregate key.
+  The upgrade to Altair draws both committees, each rotation draws the next one, and every other step keeps both; `Run.syncCommittees_of_draw` carries any such property of a draw along the run.
+  So each key of the committee passes key validation, and their sum compresses to the aggregate key.
+  `DirectSafety.syncAggregateChecks_keyScalar_sum` (`Consensus/Proofs/DirectSafety/Signatures.lean`) then ties all three cases to the members that signed, for each accepted sync check of a run from a Phase 0 genesis built from deposits.
+  It states that the scalars of the keys that the check reads sum to the scalars of the members whose bit is set.
+  The scalar of a key is the multiple of the generator that it encodes when it passes key validation, and 0 otherwise (`Signatures.keyScalar`).
+  Each member key passes key validation, so the scalar of each member is the one that its key encodes.
+  In the first two cases the check reads the encoding of a point that represents the sum of the signers' scalars, and `Signatures.keyScalar_pointToPubkey` gives that sum as the scalar of the key.
+  When that sum is 0, the point is the point at infinity: its encoding fails key validation, and its scalar is 0 as well.
+  So the theorem holds for every accepted check, under any signature checks, and also when no bit is set, where both sums are 0.
+  `DirectSafety.syncAggregateChecks_represents` (same file) states the same of points: when the keys that the check reads have a key sum, that point represents the sum of the signers' scalars.
+  The key sum has no value when no bit is set, or when the check reads the encoding of the point at infinity.
+  `syncParticipantPubkeys_keyScalar_sum` and `syncParticipantPubkeys_represents` (`Consensus/Proofs/Transition/SyncAggregateKeys.lean`) are the same facts for one committee whose aggregate key is the aggregate of its keys, with no run.
   The aggregate game itself is proved only in a stronger model than Ethereum's hash.
   A reduction on that hash must embed the challenge in the point of every adversarial deposit and not in any point the honest key signs.
   A signing root hides both its domain and its key, so a guess per point loses a factor exponential in the number of adversarial keys of the forgery.
