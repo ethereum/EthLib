@@ -51,6 +51,12 @@ Not yet released.
   `requestPartialWithdrawal_cases` (new) states that a partial withdrawal leaves the state or appends one entry.
   The entry withdraws the lesser of the excess balance and the amount requested.
   `canRequestWithdrawal_eq_ok_true_iff`, `withdrawalRequest_cases_owed` and `pendingPartialWithdrawals_initiateValidatorExit` are new; `isActiveValidator_of_canRequestWithdrawal` and `withdrawalRequest_cases` now follow from the first two.
+
+- In Lean, from Electra, the registry updates give each validator one of five outcomes (`Consensus/Proofs/Transition/RegistryOutcomes.lean`, port of [#6076](https://github.com/ethereum/EthLib/pull/6076) from the PQ branch).
+  `processRegistryUpdates_cases_of_electra` (new): the tests read the record, the epoch and the finalized checkpoint before the updates.
+  `ElectraRegistry.Outcome` (new) lists them in the order of the checks: the validator joins the activation queue, is ejected with an exit already started, is ejected and starts to exit, is activated, or stays the same.
+  A new exit is no earlier than the activation epoch of the pass, and its withdrawable epoch adds the withdrawal delay.
+  Only that bound holds, since the exit queue may already reach past it, from exits before or during the pass.
   No existing statement changes.
 
 - In Lean, the slots of the blocks along a run strictly increase (`block_slot_lt_of_chainSteps`, `Consensus/Proofs/Transition/RootLinks.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
