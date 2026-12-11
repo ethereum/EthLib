@@ -104,7 +104,7 @@ theorem publish_receiveGossip {context : SubmitContext preset fork} {seen : Seen
 /-! ## Imports -/
 
 variable {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
-  {store after : Store preset fork} {optimistic : Root → Bool}
+  {store after : Store preset fork} {optimistic : OptimisticStore preset fork}
 
 /-- An imported block has a root, and the store after it is the one that the block handler gives.
 
@@ -116,7 +116,8 @@ theorem eventsOfBlockImport_ok {signed : SignedBeaconBlock preset fork}
     ∃ root, SszType.hashTreeRoot signed.message = .ok root ∧
       store.onBlock config checks sources signed = .ok after ∧
       events = if store.blocks.contains root then [] else
-        [.block ⟨signed.message.slot, root, optimistic root, blockBid signed.message⟩] := by
+        [.block ⟨signed.message.slot, root, isExecutionOptimistic optimistic root,
+          blockBid signed.message⟩] := by
   unfold eventsOfBlockImport blockEvent? at imported
   rcases rooted : SszType.hashTreeRoot signed.message with error | root
   · simp [rooted, bind, Except.bind, Except.mapError] at imported
@@ -151,7 +152,8 @@ theorem eventsOfBlockImport_new {signed : SignedBeaconBlock preset fork} {root :
     (handled : store.onBlock config checks sources signed = .ok after) :
     eventsOfBlockImport config checks sources store optimistic signed =
       .ok (after,
-        [.block ⟨signed.message.slot, root, optimistic root, blockBid signed.message⟩]) := by
+        [.block ⟨signed.message.slot, root, isExecutionOptimistic optimistic root,
+          blockBid signed.message⟩]) := by
   simp [eventsOfBlockImport, blockEvent?, rooted, handled, new, bind, Except.bind, Except.mapError,
     pure, Except.pure]
 
@@ -208,13 +210,14 @@ theorem eventsOfEnvelopeImport_of_accepted {gloas : .glamsterdam ≤ fork}
 
 /-- From Gloas, an envelope gives a payload event exactly when its payload is new to the store.
 
-The event names the payload of the envelope and the optimistic flag of its block. -/
+The event names the payload of the envelope and the optimistic flag of the full node of its block.
+-/
 theorem envelopeEvent?_eq_some {gloas : .glamsterdam ≤ fork}
     {envelope : ExecutionPayloadEnvelope preset fork} {event : ObjectEvent preset fork} :
     envelopeEvent? store optimistic gloas envelope = some event ↔
       (store.payloads gloas).contains envelope.beaconBlockRoot = false ∧
         event = .executionPayload gloas (payloadEvent gloas envelope)
-          (optimistic envelope.beaconBlockRoot) := by
+          (isNodeExecutionOptimistic optimistic ⟨envelope.beaconBlockRoot, .full⟩) := by
   unfold envelopeEvent?
   cases h : (store.payloads gloas).contains envelope.beaconBlockRoot
   · simp only [h, Bool.false_eq_true, ↓reduceIte, Option.some.injEq, true_and]

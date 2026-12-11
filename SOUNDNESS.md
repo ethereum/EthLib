@@ -8993,8 +8993,8 @@ A state root names the state after the block whose `state_root` field it is.
 That rests on the store, which checks the field of each block that it imports and of its anchor.
 `stateRoot_blockStates` and `stateRoot_resolveStateId_root` state it for a store that the handlers reach.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_identifiers.py`) checks the resolvers against a Capella fork choice vector of the minimal preset, not by a proof.
-The `execution_optimistic` flag reads the optimistic store; nothing exports or tests it.
-From Gloas the check with code 503 reads the node of the fork choice that a request resolves to, a choice of EthLib, since the Beacon APIs do not yet say which node that is.
+The `execution_optimistic` flag reads the optimistic store at the pending node of a block, the node that the source names from Gloas; nothing exports it, and the finalized checkpoint event reads it.
+From Gloas the check with code 503 reads the node of the fork choice that a request resolves to, a choice of EthLib, since the Beacon APIs name that node only for the flag.
 The attestation data reads the head node, and the sync committee contribution reads the pending node of its block.
 The aggregate reads the node that its data votes for: the full node for an index of 1 from Gloas, else the pending node, which reads the same payload as the empty node.
 A payload that no known block names counts as verified, as the debug endpoint reads it, and a node of a block that the store does not know reads its root.
@@ -9776,9 +9776,9 @@ The source leaves these points open, decided here:
 
 The optimistic flag of each event reads an optimistic store, an input, since it depends on what the node has verified.
 From Gloas the source says that a head event reads `get_head`, the head node with its payload status.
-It does not yet say which node the other events resolve to, so EthLib chooses.
-The reorganization reads the head node too.
-The finalized event reads the pending node of the checkpoint block.
+The source names the node of a block and of a response derived from the head, and no other event, so EthLib applies those two rules.
+The reorganization reads the new head node, as a response derived from the head.
+The finalized event reads the pending node of the checkpoint block, as a block does.
 `chainEvents_head_optimistic`, `chainEvents_reorg_optimistic` and `chainEvents_finalized_optimistic` state the three flags.
 The event of the payload attributes is in `Engine/BeaconApiEvents.lean`, since it needs the types of the Engine API.
 `payloadAttributesEvent_fields` (`Engine/Proofs/BeaconApiEvents.lean`) shows that the Engine API and the event write the fields of the attributes from one list.
@@ -9830,7 +9830,9 @@ The source leaves these points open, decided here:
 - The slot of a payload event is the slot number of its payload, which gossip and the envelope handler check to equal the slot of its block.
 - The bid, payload vote and proposer preferences events name the consensus version of the fork, as their examples do. The source names no version for Heze, so from Heze these events carry none.
 
-The optimistic flag of a block is an input, as for the events of the fork choice.
+The flags of the block and payload events read an optimistic store, an input, as for the events of the fork choice.
+The block event reads the pending node of its block, and the payload event the full node of its block, the nodes that the source names from Gloas (`eventsOfBlockImport_ok` and `envelopeEvent?_eq_some`).
+The store must hold the block, since from Gloas the node of a block that it does not know reads only whether its root is optimistic.
 The pool and publish export gives the events of each request, and another export gives the event of one object that gossip accepts.
 The Python tests check that each example of an object that an event carries whole is the event of that object.
 They check the block, payload and column events against the gossip vectors, with block roots that the SSZ export computes where the object holds none.

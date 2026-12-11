@@ -19,6 +19,8 @@ The attester, proposer and PTC answers also give the root of the block their dut
 
 The flag `execution_optimistic` comes from the store, not from the state.
 
+From Gloas the source reads it at the head of the fork choice, so the caller reads it there.
+
 SOUNDNESS.md records the points that the source leaves open.
 
 [duties endpoints]: https://github.com/ethereum/beacon-APIs/tree/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/validator/duties

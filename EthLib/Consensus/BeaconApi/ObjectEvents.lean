@@ -37,7 +37,9 @@ structure BlockEvent where
   slot : Slot
   /-- The root of the block. -/
   block : Root
-  /-- Whether the payload of the block is not yet verified. -/
+  /-- Whether the pending node of the block is optimistic.
+
+  From Gloas that node reads the payload that the block builds on, not its own payload. -/
   executionOptimistic : Bool
   /-- From Gloas: the builder and the block hash that the bid of the block names. -/
   bid : Option (BuilderIndex × Hash32)
@@ -79,8 +81,9 @@ inductive ObjectEvent (preset : Preset) (fork : Fork) where
   -/
   | dataColumnSidecar (fulu : .fusaka ≤ fork) (blockRoot : Root)
     (index : DataAvailability.ColumnIndex) (slot : Slot)
-  /-- From Gloas: an envelope that the fork choice imported, and whether its block is optimistic.
-  -/
+  /-- From Gloas: an envelope that the fork choice imported, and whether its payload is optimistic.
+
+  The flag reads the full node of the block, whose payload the envelope carries. -/
   | executionPayload (gloas : .glamsterdam ≤ fork) (event : PayloadEvent)
     (executionOptimistic : Bool)
   /-- From Gloas: an envelope that passed gossip. -/
@@ -265,21 +268,24 @@ def submittedEvents (context : SubmitContext preset fork) (seen : Seen) :
 
 /-- The block event of a block, when the store before it does not hold it.
 
-The optimistic flag of a block tells whether its payload is not yet verified.
+The optimistic store tells which payloads are not yet verified, after the import of the block.
 
 It fails when the root of the block cannot be computed. -/
-def blockEvent? (store : Store preset fork) (optimistic : Root → Bool)
+def blockEvent? (store : Store preset fork) (optimistic : OptimisticStore preset fork)
     (signed : SignedBeaconBlock preset fork) : Except Err (Option BlockEvent) := do
   let root ← SszType.hashTreeRoot signed.message
   -- EthLib's reading: a block that the store already holds gives no block event.
   if store.blocks.contains root then return none
   -- The slot, the root and the optimistic flag of the block, and from Gloas the fields of its bid.
-  return some ⟨signed.message.slot, root, optimistic root, blockBid signed.message⟩
+  --
+  -- The source: a block resolves to its pending node.
+  return some
+    ⟨signed.message.slot, root, isExecutionOptimistic optimistic root, blockBid signed.message⟩
 
 /-- The store after a block, and the block event when the block is new to the store. -/
 def eventsOfBlockImport (config : Config) (checks : SignatureChecks)
-    (sources : BlockSources preset fork) (store : Store preset fork) (optimistic : Root → Bool)
-    (signed : SignedBeaconBlock preset fork) :
+    (sources : BlockSources preset fork) (store : Store preset fork)
+    (optimistic : OptimisticStore preset fork) (signed : SignedBeaconBlock preset fork) :
     Except ForkChoiceError (Store preset fork × List (ObjectEvent preset fork)) := do
   -- The event reads the store before the block.
   let event ← (blockEvent? store optimistic signed).mapError .ssz
@@ -287,19 +293,25 @@ def eventsOfBlockImport (config : Config) (checks : SignatureChecks)
   let after ← store.onBlock config checks sources signed
   return (after, (event.map .block).toList)
 
-/-- From Gloas: the payload event of an envelope, when its payload is new to the store. -/
-def envelopeEvent? (store : Store preset fork) (optimistic : Root → Bool)
+/-- From Gloas: the payload event of an envelope, when its payload is new to the store.
+
+The optimistic store tells which payloads are not yet verified, after the import of the envelope.
+-/
+def envelopeEvent? (store : Store preset fork) (optimistic : OptimisticStore preset fork)
     (gloas : .glamsterdam ≤ fork) (envelope : ExecutionPayloadEnvelope preset fork) :
     Option (ObjectEvent preset fork) :=
   let root := envelope.beaconBlockRoot
   -- EthLib's reading: a payload that the store already holds gives no payload event.
   if (store.payloads gloas).contains root then none
-  else some (.executionPayload gloas (payloadEvent gloas envelope) (optimistic root))
+  -- The source: an envelope resolves to the full node of its block.
+  else some (.executionPayload gloas (payloadEvent gloas envelope)
+    (isNodeExecutionOptimistic optimistic ⟨root, .full⟩))
 
 /-- From Gloas: the store after an envelope, and the payload event when its payload is new. -/
 def eventsOfEnvelopeImport (config : Config) (checks : SignatureChecks)
-    (sources : BlockSources preset fork) (store : Store preset fork) (optimistic : Root → Bool)
-    (gloas : .glamsterdam ≤ fork) (signed : SignedExecutionPayloadEnvelope preset fork) :
+    (sources : BlockSources preset fork) (store : Store preset fork)
+    (optimistic : OptimisticStore preset fork) (gloas : .glamsterdam ≤ fork)
+    (signed : SignedExecutionPayloadEnvelope preset fork) :
     Except ForkChoiceError (Store preset fork × List (ObjectEvent preset fork)) := do
   -- The source: the event comes when the fork choice imports the envelope.
   let after ← store.onExecutionPayloadEnvelope config checks sources gloas signed
@@ -310,7 +322,7 @@ def eventsOfEnvelopeImport (config : Config) (checks : SignatureChecks)
 
 /-- The events of a block that a client publishes, given the answer of the node. -/
 def publishBlockEvents (context : SubmitContext preset fork) (seen : Seen)
-    (optimistic : Root → Bool) (signed : SignedBeaconBlock preset fork)
+    (optimistic : OptimisticStore preset fork) (signed : SignedBeaconBlock preset fork)
     (outcome : PublishOutcome) : Except Err (List (ObjectEvent preset fork)) := do
   -- A block that passes gossip gives its gossip event, even when a later check refuses it.
   let gossip ← itemEvents context seen [.beaconBlock signed]
@@ -322,7 +334,7 @@ def publishBlockEvents (context : SubmitContext preset fork) (seen : Seen)
 
 /-- From Gloas: the events of an envelope that a client publishes, given the answer of the node. -/
 def publishEnvelopeEvents (context : SubmitContext preset fork) (seen : Seen)
-    (optimistic : Root → Bool) (gloas : .glamsterdam ≤ fork)
+    (optimistic : OptimisticStore preset fork) (gloas : .glamsterdam ≤ fork)
     (signed : SignedExecutionPayloadEnvelope preset fork) (outcome : PublishOutcome) :
     Except Err (List (ObjectEvent preset fork)) := do
   -- An envelope that passes gossip gives its gossip event, even when a later check refuses it.
