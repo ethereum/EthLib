@@ -3932,6 +3932,7 @@ For this form, EthLib takes two readings:
 `followsIn_eq_ok_iff` states that one header follows another exactly when it has the next number of the request and, when the request skips no block, the later block names the earlier one by its hash.
 `headerParent_of_checkHeaders` draws the consequence for a whole answer to a request that skips no block.
 `headerNumber_eq_add_of_checkHeaders` and `headerNumber_eq_sub_of_checkHeaders` give the number of each header of an answer from the number of the first.
+`mul_le_headerNumber_of_checkHeaders` shows that the subtraction of the falling form is exact, and `headerNumber_getElem_zero_of_checkHeaders` gives the first number of a request by number.
 Block numbers start at 0, so a falling answer ends at a header numbered below `skip + 1` (`HeaderRequest.nextNumber_eq_none_iff`).
 A header after it fails with `pastGenesis`, which carries the two numbers and no expected one (`followsIn_eq_error_pastGenesis`).
 No theorem checks a header against the chain or its validity rules.

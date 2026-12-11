@@ -280,6 +280,8 @@ private theorem headerNumber_falling_of_checkHeaders {r : HeaderRequest} {header
 
 The header at index `i` is `i * (skip + 1)` blocks before the first.
 
+The subtraction is exact by the lower bound below.
+
 The check reads the first number for a request by number, or for two headers or more. -/
 theorem headerNumber_eq_sub_of_checkHeaders {r : HeaderRequest} {headers : List Encoded}
     (h : checkHeaders r headers = .ok ()) (hr : r.reverse = true) (i : Nat)
@@ -289,7 +291,7 @@ theorem headerNumber_eq_sub_of_checkHeaders {r : HeaderRequest} {headers : List 
 
 /-- In a falling answer that passes the check, the first number is at least `i * (skip + 1)`.
 
-So no header of the answer lies below block 0. -/
+So the subtraction of the falling form is exact: it never stops at block 0. -/
 theorem mul_le_headerNumber_of_checkHeaders {r : HeaderRequest} {headers : List Encoded}
     (h : checkHeaders r headers = .ok ()) (hr : r.reverse = true) (i : Nat)
     (hi : i < headers.length) {n₀ : Nat} (hfirst : headerNumber headers[0].item = .ok n₀) :
