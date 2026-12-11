@@ -643,9 +643,9 @@ private theorem clientFinished_extends {config : Config} {expected : ByteArray} 
   exact ⟨first.trans (second.trans (third.trans (fourth.trans fifth))) |>.trans
     ⟨rfl, .empty, by simp⟩, rfl⟩
 
-/-- A reachable state that waits for the peer's CertificateVerify has just received its Certificate.
+/-- A reachable state that waits for the peer's CertificateVerify ends with a Certificate message.
 
-Its transcript ends with that Certificate message, and the saved chain is the data of its entries.
+The saved chain is the data of the entries of that message.
 
 So the signed content of the next message hashes a transcript through the peer's Certificate. -/
 theorem Reachable.certificate_received {config : Config} {expected : Option ByteArray}
@@ -653,9 +653,9 @@ theorem Reachable.certificate_received {config : Config} {expected : Option Byte
     -- The state waits for the peer's CertificateVerify.
     (waiting : state.phase =
       (if expected.isSome then .serverCertificateVerify else .clientCertificateVerify)) :
-    ∃ (signed : ByteArray) (message : FlightMessage) (certificate : CertificateMessage),
+    ∃ (head : ByteArray) (message : FlightMessage) (certificate : CertificateMessage),
       readMessage .handshake message = .ok (.certificate certificate) ∧
-      state.transcript.bytes = signed ++ message.data ∧
+      state.transcript.bytes = head ++ message.data ∧
       state.peerChain = certificate.entries.map (·.data) := by
   induction reached with
   | clientStart started =>
@@ -750,9 +750,9 @@ theorem Reachable.certificate_received {config : Config} {expected : Option Byte
 
 It verified on the content of the peer's role, under the key of its authenticated certificate.
 
-That content hashes the transcript of the earlier reachable state that waited for the message.
+That content hashes the transcript of a reachable state that waited for the message.
 
-The transcript of the state extends that one, then the message. -/
+The transcript of the state extends that transcript, then the message. -/
 theorem Reachable.certificateVerify_verified {config : Config} {expected : Option ByteArray}
     {state : State} (reached : Reachable config expected state)
     -- The state waits for the peer's Finished, or is complete.
@@ -767,6 +767,7 @@ theorem Reachable.certificateVerify_verified {config : Config} {expected : Optio
       before.peerChain = state.peerChain ∧
       -- The message reads as a CertificateVerify, and follows the transcript of `before`.
       readMessage .handshake message = .ok (.certificateVerify algorithm signature) ∧
+      algorithm.val = 0x0403 ∧ algorithm ∈ config.policy.signatureSchemes ∧
       (∃ rest, state.transcript.bytes = before.transcript.bytes ++ message.data ++ rest) ∧
       authenticate config expected state.peerChain = .ok peer ∧
       Libp2p.Tls.verifyP256 peer.certificate.spki
@@ -814,19 +815,19 @@ theorem Reachable.certificateVerify_verified {config : Config} {expected : Optio
       rename_i algorithm signature
       simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
       obtain ⟨_, _, offered, _, _, checked, received, appended, rfl⟩ := accepted
-      obtain ⟨_, _, _, peer, authenticated, verified⟩ :=
+      obtain ⟨_, policy, scheme, peer, authenticated, verified⟩ :=
         (checkCertificateVerify_eq_ok_iff _ _ _ _ _ _ _).mp checked
       rw [appendReceived_eq_of_read read rfl appended]
-      exact ⟨state, input, algorithm, signature, peer, prior, phase, rfl, read,
+      exact ⟨state, input, algorithm, signature, peer, prior, phase, rfl, read, scheme, policy,
         ⟨.empty, by simp⟩, authenticated, verified⟩
     case serverFinished =>
       obtain ⟨message, read, accepted⟩ := bind_ok_iff.mp accepted
       cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
       obtain ⟨⟨chain, rest, bytes⟩, -⟩ := clientFinished_extends read accepted
-      obtain ⟨before, message, algorithm, signature, peer, earlier, waited, same, carried,
-        ⟨rest', bytes'⟩, authenticated, verified⟩ := ih (.inl phase)
+      obtain ⟨before, message, algorithm, signature, peer, earlier, waited, same,
+        carried, scheme, policy, ⟨rest', bytes'⟩, authenticated, verified⟩ := ih (.inl phase)
       exact ⟨before, message, algorithm, signature, peer, earlier, waited, same.trans chain.symm,
-        carried, ⟨rest' ++ rest, by rw [bytes, bytes', ByteArray.append_assoc]⟩,
+        carried, scheme, policy, ⟨rest' ++ rest, by rw [bytes, bytes', ByteArray.append_assoc]⟩,
         by rw [chain]; exact authenticated, verified⟩
     case complete =>
       simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
@@ -856,10 +857,10 @@ theorem Reachable.certificateVerify_verified {config : Config} {expected : Optio
       rename_i algorithm signature
       simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
       obtain ⟨_, _, offered, _, _, checked, received, appended, rfl⟩ := accepted
-      obtain ⟨_, _, _, peer, authenticated, verified⟩ :=
+      obtain ⟨_, policy, scheme, peer, authenticated, verified⟩ :=
         (checkCertificateVerify_eq_ok_iff _ _ _ _ _ _ _).mp checked
       rw [appendReceived_eq_of_read read rfl appended]
-      exact ⟨state, input, algorithm, signature, peer, prior, phase, rfl, read,
+      exact ⟨state, input, algorithm, signature, peer, prior, phase, rfl, read, scheme, policy,
         ⟨.empty, by simp⟩, authenticated, verified⟩
     case clientFinished =>
       obtain ⟨message, read, accepted⟩ := bind_ok_iff.mp accepted
@@ -869,17 +870,18 @@ theorem Reachable.certificateVerify_verified {config : Config} {expected : Optio
       simp only [complete, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at done
       obtain ⟨_, _, _, _, _, _, rfl⟩ := done
       rw [appendReceived_eq_of_read read rfl appended] at *
-      obtain ⟨before, message, algorithm, signature, peer, earlier, waited, same, carried,
-        ⟨rest, bytes⟩, authenticated, verified⟩ := ih (.inl phase)
-      exact ⟨before, message, algorithm, signature, peer, earlier, waited, same, carried,
+      obtain ⟨before, message, algorithm, signature, peer, earlier, waited, same,
+        carried, scheme, policy, ⟨rest, bytes⟩, authenticated, verified⟩ := ih (.inl phase)
+      exact ⟨before, message, algorithm, signature, peer, earlier, waited, same,
+        carried, scheme, policy,
         ⟨rest ++ input.data, by simp [bytes, ByteArray.append_assoc]⟩, authenticated, verified⟩
     all_goals simp [throw, throwThe, MonadExceptOf.throw, bind_ok_iff] at accepted
 
-/-- A reachable dialer's completion reports the peer ID of the key that signed CertificateVerify.
+/-- On a reachable dialer, CertificateVerify verified under the reported peer's certificate.
 
 The signature verified under the key of the completed chain, on the server's content.
 
-That content hashes the transcript of the reachable state that waited for the message. -/
+That content hashes the transcript of a reachable state that waited for the message. -/
 theorem clientStep_completion_certificateVerify {config : Config} {expected : ByteArray}
     {state : State} {input : FlightMessage} {step : Step} {result : Completion}
     (reached : Reachable config (some expected) state)
@@ -890,6 +892,7 @@ theorem clientStep_completion_certificateVerify {config : Config} {expected : By
       Reachable config (some expected) before ∧ before.phase = .serverCertificateVerify ∧
       before.peerChain = result.peerChain ∧
       readMessage .handshake message = .ok (.certificateVerify algorithm signature) ∧
+      algorithm.val = 0x0403 ∧ algorithm ∈ config.policy.signatureSchemes ∧
       (∃ rest, step.state.transcript.bytes = before.transcript.bytes ++ message.data ++ rest) ∧
       authenticate config (some expected) result.peerChain = .ok peer ∧
       result.peerId = peer.peerId ∧
@@ -904,20 +907,20 @@ theorem clientStep_completion_certificateVerify {config : Config} {expected : By
   obtain ⟨_, _, _, _, _, _, rfl⟩ := boundary
   simp only [Option.some.injEq] at completed
   subst completed
-  obtain ⟨before, message, algorithm, signature, peer, earlier, waited, same, carried, bytes,
-    authenticated, verified⟩ :=
+  obtain ⟨before, message, algorithm, signature, peer, earlier, waited, same,
+    carried, scheme, policy, bytes, authenticated, verified⟩ :=
     (Reachable.clientStep reached accepted).certificateVerify_verified (.inr rfl)
   -- Authentication is a function, so the peer of the signature is the one reported.
   rw [authenticated, Except.ok.injEq] at checked
   subst checked
-  exact ⟨before, message, algorithm, signature, peer, earlier, waited, same, carried, bytes,
-    authenticated, identity, verified⟩
+  exact ⟨before, message, algorithm, signature, peer, earlier, waited, same,
+    carried, scheme, policy, bytes, authenticated, identity, verified⟩
 
-/-- A reachable listener's completion reports the peer ID of the key that signed CertificateVerify.
+/-- On a reachable listener, CertificateVerify verified under the reported peer's certificate.
 
 The signature verified under the key of the completed chain, on the client's content.
 
-That content hashes the transcript of the reachable state that waited for the message. -/
+That content hashes the transcript of a reachable state that waited for the message. -/
 theorem serverStep_completion_certificateVerify {config : Config} {state : State}
     {input : FlightMessage} {step : Step} {result : Completion}
     (reached : Reachable config none state)
@@ -928,6 +931,7 @@ theorem serverStep_completion_certificateVerify {config : Config} {state : State
       Reachable config none before ∧ before.phase = .clientCertificateVerify ∧
       before.peerChain = result.peerChain ∧
       readMessage .handshake message = .ok (.certificateVerify algorithm signature) ∧
+      algorithm.val = 0x0403 ∧ algorithm ∈ config.policy.signatureSchemes ∧
       (∃ rest, step.state.transcript.bytes = before.transcript.bytes ++ message.data ++ rest) ∧
       authenticate config none result.peerChain = .ok peer ∧
       result.peerId = peer.peerId ∧
@@ -941,13 +945,13 @@ theorem serverStep_completion_certificateVerify {config : Config} {state : State
   obtain ⟨_, _, _, _, _, _, rfl⟩ := boundary
   simp only [Option.some.injEq] at completed
   subst completed
-  obtain ⟨before, message, algorithm, signature, peer, earlier, waited, same, carried, bytes,
-    authenticated, verified⟩ :=
+  obtain ⟨before, message, algorithm, signature, peer, earlier, waited, same,
+    carried, scheme, policy, bytes, authenticated, verified⟩ :=
     (Reachable.serverStep reached accepted).certificateVerify_verified (.inr rfl)
   rw [authenticated, Except.ok.injEq] at checked
   subst checked
-  exact ⟨before, message, algorithm, signature, peer, earlier, waited, same, carried, bytes,
-    authenticated, identity, verified⟩
+  exact ⟨before, message, algorithm, signature, peer, earlier, waited, same,
+    carried, scheme, policy, bytes, authenticated, identity, verified⟩
 
 /-- A dialer completes only at server Finished, on a Finished that passes its check.
 

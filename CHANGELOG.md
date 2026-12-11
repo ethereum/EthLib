@@ -11,12 +11,12 @@ Not yet released.
 
 - In Lean, a completion of the libp2p QUIC TLS handshake on a state reached from a start comes after a verified CertificateVerify and a checked Finished of the peer (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Reachable` (new, `Networking/Proofs/Quic/Tls/Handshake.lean`) names the states that a start, then accepted steps of one endpoint, produce.
-  `Reachable.certificateVerify_verified` (new, same file) shows that on such a state past the peer's CertificateVerify, the P-256 signature of that message verified under the key of the peer's authenticated certificate.
-  The signed content is that of the peer's role, and hashes the transcript of the earlier reachable state that waited for the message.
+  `Reachable.certificateVerify_verified` (new, same file) shows that on such a state that waits for the peer's Finished or is complete, the P-256 signature of the peer's CertificateVerify verified under the key of the peer's authenticated certificate.
+  The signed content is that of the peer's role, and hashes the transcript of a reachable state that waited for the message.
   `Reachable.certificate_received` (new, same file) shows that this transcript ends with the peer's Certificate message, whose entries carry the chain.
-  `clientStep_completion_certificateVerify` and `serverStep_completion_certificateVerify` (new, same file) give that signature for each completion that a step returns on a reachable state, under the key whose peer ID the completion reports.
+  `clientStep_completion_certificateVerify` and `serverStep_completion_certificateVerify` (new, same file) give that signature for each completion that a step returns on a reachable state, under the key of the certificate whose peer ID the completion reports.
   `clientStep_completion_finished` and `serverStep_completion_finished` (new, same file) show, for every state, that a step completes only in the phase that waits for the peer's Finished, on a Finished that passes its check.
-  Reading this as possession of the key assumes that P-256 signatures cannot be forged and that SHA-256 is collision resistant.
+  Reading this as possession of the key assumes that P-256 signatures cannot be forged, that SHA-256 is collision resistant, and that the verifier's random is fresh.
   Handshake unforgeability and secrecy stay open.
   No public statement changes.
 
