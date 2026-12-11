@@ -862,6 +862,86 @@ theorem validateAggregateInCommittee_eq_accept
   simp
   grind
 
+/-- The checks of the attestation step that an aggregate passes in a committee at a state.
+
+Gossip reads them at the state of the voted block, advanced to the epoch of the target. -/
+structure AggregateChecksPass (config : Config) (checks : SignatureChecks)
+    (state : BeaconState preset fork) (aggregate : Attestation preset fork)
+    (index : CommitteeIndex) : Prop where
+  /-- The target is the epoch of the slot. -/
+  slotEpoch : aggregate.data.target.epoch = computeEpochAtSlot preset aggregate.data.slot
+  /-- The committee index is below the count of committees in each slot of the target epoch. -/
+  inRange : index < getCommitteeCountPerSlot state aggregate.data.target.epoch
+  /-- The committee has a value, and the bits have one bit per member. -/
+  sized : ∃ committee, getBeaconCommittee state aggregate.data.slot index = .ok committee ∧
+    aggregate.aggregationBits.bits.size = committee.size
+  /-- The aggregate has an attester. -/
+  attested : ∃ participants, getAttestingIndices state aggregate = .ok participants ∧
+    participants ≠ []
+  /-- The indexed form passes the indexed check. -/
+  valid : ∃ indexed, getIndexedAttestation state aggregate = .ok indexed ∧
+    isValidIndexedAttestation config checks state indexed = .ok true
+
+/-- An aggregate that gossip accepts in a committee passes those checks there.
+
+The state is the one that gossip reads for the vote. -/
+theorem AggregateChecksPass.of_accept
+    (accepted : validateAggregateInCommittee config checks seen store statuses signed index
+      currentTimeMs = .ok .accept) :
+    ∃ state, store.blockStateAtEpoch config checks signed.message.aggregate.data.beaconBlockRoot
+        signed.message.aggregate.data.target.epoch = .ok state ∧
+      AggregateChecksPass config checks state signed.message.aggregate index := by
+  rw [validateAggregateInCommittee_eq_accessors] at accepted
+  -- Each check of the chain accepts, and each value that it reads is computed.
+  obtain ⟨_, -, accepted⟩ := bind_ok_iff.mp accepted
+  obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  obtain ⟨_, -, accepted⟩ := bind_ok_iff.mp accepted
+  obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  obtain ⟨epochOk, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  obtain ⟨state, stateOk, accepted⟩ := bind_ok_iff.mp accepted
+  obtain ⟨inRange, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  obtain ⟨committee, committeeOk, accepted⟩ := bind_ok_iff.mp accepted
+  obtain ⟨sizedOk, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  obtain ⟨participants, participantsOk, accepted⟩ := bind_ok_iff.mp accepted
+  obtain ⟨nonempty, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  obtain ⟨_, -, accepted⟩ := bind_ok_iff.mp accepted
+  obtain ⟨_, -, accepted⟩ := bind_ok_iff.mp accepted
+  obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  obtain ⟨_, -, accepted⟩ := bind_ok_iff.mp accepted
+  obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  obtain ⟨indexed, indexedOk, accepted⟩ := bind_ok_iff.mp accepted
+  obtain ⟨valid, validOk, accepted⟩ := bind_ok_iff.mp accepted
+  obtain ⟨validTrue, -⟩ := andThenM_eq_ok_accept.mp accepted
+  simp only [rejectUnless_eq_accept, decide_eq_true_eq, beq_iff_eq, Bool.not_eq_true',
+    List.isEmpty_eq_false_iff] at epochOk inRange sizedOk nonempty validTrue
+  refine ⟨state, stateOk, epochOk, inRange, ⟨committee, mapError_ok_iff.mp committeeOk, sizedOk⟩,
+    ⟨participants, mapError_ok_iff.mp participantsOk, nonempty⟩,
+    ⟨indexed, mapError_ok_iff.mp indexedOk, ?_⟩⟩
+  rw [← validTrue]
+  exact mapError_ok_iff.mp validOk
+
+/-- From Electra, an aggregate that gossip accepts names one committee and is accepted in it.
+
+Its data index is allowed for the fork. -/
+theorem validateAggregateAndProof_eq_accept_of_electra (electra : .pectra ≤ fork)
+    (accepted : validateAggregateAndProof config checks seen store statuses signed currentTimeMs =
+      .ok .accept) :
+    isValidDataIndex fork signed.message.aggregate.data.index = true ∧
+      ∃ index, getCommitteeIndices (signed.message.aggregate.committeeBits electra) = [index] ∧
+        validateAggregateInCommittee config checks seen store statuses signed index
+          currentTimeMs = .ok .accept := by
+  simp only [validateAggregateAndProof, electra, dite_true] at accepted
+  obtain ⟨validIndex, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  simp only [dataIndexOutcome, rejectUnless_eq_accept] at validIndex
+  refine ⟨validIndex, ?_⟩
+  split at accepted
+  · exact ⟨_, ‹_›, accepted⟩
+  · simp [pure, Except.pure] at accepted
+
 /-- Once its inputs are computed, an aggregate in its committee is ignored in five cases.
 
 A valid aggregate covers its bits, or its aggregator has a valid one for its target epoch.
