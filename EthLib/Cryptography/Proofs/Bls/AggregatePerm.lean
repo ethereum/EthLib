@@ -70,9 +70,9 @@ private theorem fastAggregateVerify_iff {keys : List BLSPubkey} {message : ByteA
       simp only [ne_eq, nonempty, not_false_eq_true, zero, true_and]
       exact ⟨fun verified => ⟨valid, verified⟩, And.right⟩
 
-/-- Fast aggregate verification that accepts some keys accepts any valid keys of the same sum.
+/-- Fast aggregate verification that accepts some keys accepts other keys of the same scalar sum.
 
-Each of the other keys must pass key validation, and the scalars of both lists have one sum. -/
+Each of the other keys must pass key validation. -/
 theorem fastAggregateVerify_of_keyScalar_sum_eq {keys keys' : List BLSPubkey}
     {message : ByteArray} {signature : BLSSignature}
     (valid : ∀ key ∈ keys', ∃ P, G1.keyValidatePoint key.bytes = .ok P)

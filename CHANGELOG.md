@@ -17,7 +17,7 @@ Not yet released.
   `DirectSafety.syncAggregateCalls_syncAggregateVerify` (new, same file) shows that the sync check of BLS accepts each of these calls, in a run from a Phase 0 genesis of deposits under the BLS checks.
   It holds when the check of the block read the aggregate key or that key less the absent keys, and when no bit is set.
   `DirectSafety.syncAggregateCalls_fastAggregateVerify` (new, same file) gives the BLS fast aggregate check for each such call that lists a key.
-  `DirectSafety.syncAggregateCalls_deposited` (new, same file) gives each key of a call its accepted deposit.
+  `DirectSafety.syncAggregateCalls_deposited` (new, same file) gives each key of a call its accepted deposit, in a run from a Phase 0 genesis of deposits.
   It reads `DirectSafety.exists_mem_syncAggregateChecks_of_mem_syncAggregateCalls` (new, same file), which ties the keys and the signature of a call to an accepted sync check of the run.
   `Signatures.fastAggregateVerify_of_keyScalar_sum_eq` (new, `Cryptography/Proofs/Bls/AggregatePerm.lean`) is the fact of BLS: fast aggregate verification that accepts some keys accepts any keys that each pass key validation and whose scalars have the same sum.
   `fastAggregateVerify_signers_of_syncParticipantPubkeys` and `syncAggregateVerify_bls_signers` (both new, `Consensus/Proofs/Transition/SyncAggregateKeys.lean`) apply it to a committee whose aggregate key is the aggregate of its keys.
