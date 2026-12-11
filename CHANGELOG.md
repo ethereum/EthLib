@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, two builder PQ registration requests in a row cannot swap the different PQ data of any two builder registrations (`Consensus/Proofs/Transition/PqRegistrations.lean`).
+  `processBuilderPqRegistrationRequest_exists_getElem?_eq`: one request changes the registration at one position at most, to PQ data that no registration held before.
+  `processBuilderPqRegistrationRequest_twice_not_swap` derives the result from it.
+  `processBuilderPqRegistrationRequest_thrice_swap`: three requests can swap the data of two builders through a third value, so the bound is sharp.
+
 - In Lean on the PQ branch, the withdrawal step gets the exact conditions of its outcomes, and the sum of the balances after the expected withdrawals.
   `Consensus/Proofs/Transition/Withdrawals.lean`: `processWithdrawals_eq_ok_iff_of_lt` and `processWithdrawals_eq_error_iff_of_lt` state, before Gloas, when the step passes and which check fails first, with the first difference of a wrong payload.
   `processWithdrawals_eq_ok_iff_of_le` and `processWithdrawals_eq_error_iff_of_le` state, from Gloas, that a parent without its payload keeps the state, and that otherwise the step passes or fails as the expected withdrawals do.

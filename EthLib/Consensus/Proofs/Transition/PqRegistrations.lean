@@ -4,7 +4,6 @@ public import EthLib.Consensus.Transition.ParentPayload
 import EthLib.Base.Proofs.MapM
 import EthLib.Base.Proofs.Uint64
 import EthLib.Consensus.Proofs.Mutators
-import Mathlib.Data.List.Nodup
 
 /-!
 # Proofs: the PQ registration requests
@@ -99,7 +98,20 @@ private theorem nodup_map_set {α β : Type} [BEq β] [LawfulBEq β] {keys : α 
     (fresh : ¬(list.any fun x => keys x == keys item) = true) :
     ((list.set index item inside).toList.map keys).Nodup := by
   rw [Array.toList_set, List.map_set]
-  exact distinct.set (key_not_mem fresh)
+  have freshKey := key_not_mem fresh
+  generalize list.toList.map keys = values at distinct freshKey
+  clear inside fresh
+  induction values generalizing index with
+  | nil => simp
+  | cons head tail ih =>
+    rw [List.nodup_cons] at distinct
+    cases index with
+    | zero => exact List.nodup_cons.mpr ⟨fun h => freshKey (by simp [h]), distinct.2⟩
+    | succ n =>
+      refine List.nodup_cons.mpr ⟨fun h => ?_, ih distinct.2 (fun h => freshKey (by simp [h]))⟩
+      rcases List.mem_or_eq_of_mem_set h with h | h
+      · exact distinct.1 h
+      · exact freshKey (by simp [h])
 
 /-- Appending an entry with a fresh key keeps the keys distinct. -/
 private theorem nodup_map_push {α β : Type} [BEq β] [LawfulBEq β] {keys : α → β}
@@ -158,8 +170,7 @@ private theorem keys_nodup_set_found {list : Array ValidatorPQRegistration}
   have same : pqKey list[j].pqData = pqKey item.pqData := by simpa using same.2
   by_cases other : list[j].validatorIndex = item.validatorIndex
   -- Two positions with one owner are one position, since the owners are distinct.
-  · have equal : j = found.val := (List.Nodup.getElem_inj_iff owners
-      (i := j) (j := found.val) (hi := by simpa using inside) (hj := by simp)).mp
+  · have equal : j = found.val := owners.eq_of_getElem_eq (by simpa using inside) (by simp)
       (by simpa using other.trans own.symm)
     subst equal
     exact kept same
@@ -789,5 +800,168 @@ theorem pqKey_append_pqVrfRoot (pqData : Vector UInt8 64) :
   · rfl
   · congr 1
     omega
+
+/-- A builder PQ registration request changes the registration at one position at most.
+
+The registration it writes there holds PQ data that no registration held before. -/
+theorem processBuilderPqRegistrationRequest_exists_getElem?_eq {heze : .hegota ≤ fork ∧ fork < .pq}
+    {request : BuilderPQRegistrationRequest}
+    (step : processBuilderPqRegistrationRequest state heze request = .ok after) :
+    ∃ k : Nat, (∀ n, n ≠ k → (after.builderPqRegistrations heze).data[n]? =
+        (state.builderPqRegistrations heze).data[n]?) ∧
+      ((after.builderPqRegistrations heze).data[k]? =
+          (state.builderPqRegistrations heze).data[k]? ∨
+        ∃ e : BuilderPQRegistration, (after.builderPqRegistrations heze).data[k]? = some e ∧
+          ∀ x ∈ (state.builderPqRegistrations heze).data, x.pqData ≠ e.pqData) := by
+  rcases processBuilderPqRegistrationRequest_cases step with rfl | ⟨absent, rfl | ⟨f, -, rfl⟩⟩
+  · exact ⟨0, fun _ _ => rfl, .inl rfl⟩
+  -- The data of the request is new, since no registration has it.
+  all_goals
+    have fresh : ∀ x ∈ (state.builderPqRegistrations heze).data, x.pqData ≠ request.pqData :=
+      fun x mem same => by
+        rw [Array.any_eq_false] at absent
+        obtain ⟨n, inside, rfl⟩ := Array.mem_iff_getElem.mp mem
+        exact absent n inside (by simp [same])
+  · refine ⟨(state.builderPqRegistrations heze).data.size, fun n other => ?_,
+      .inr ⟨⟨request.builderPubkey, request.pqData⟩, by simp, fresh⟩⟩
+    simp [Array.getElem?_push, other]
+  · refine ⟨f, fun n other => ?_, .inr ⟨⟨request.builderPubkey, request.pqData⟩, by simp, fresh⟩⟩
+    simp [Ne.symm other]
+
+/-- Two builder PQ registration requests cannot exchange the different PQ data of two registrations.
+
+The first writes at one position at most, and only PQ data that no registration held before.
+
+So it cannot give one of the two positions the PQ data of the other.
+
+The second changes at most one of them, so the other keeps what the first left there. -/
+theorem processBuilderPqRegistrationRequest_twice_not_swap {mid : BeaconState preset fork}
+    {heze : .hegota ≤ fork ∧ fork < .pq} {first second : BuilderPQRegistrationRequest}
+    {i j : Nat} {a b : BuilderPQRegistration}
+    (atI : (state.builderPqRegistrations heze).data[i]? = some a)
+    (atJ : (state.builderPqRegistrations heze).data[j]? = some b)
+    (apart : a.pqData ≠ b.pqData)
+    (step₁ : processBuilderPqRegistrationRequest state heze first = .ok mid)
+    (step₂ : processBuilderPqRegistrationRequest mid heze second = .ok after) :
+    ¬((after.builderPqRegistrations heze).data[i]?.map (·.pqData) = some b.pqData ∧
+      (after.builderPqRegistrations heze).data[j]?.map (·.pqData) = some a.pqData) := by
+  rintro ⟨endI, endJ⟩
+  obtain ⟨eI, hI, dI⟩ := Option.map_eq_some_iff.mp endI
+  obtain ⟨eJ, hJ, dJ⟩ := Option.map_eq_some_iff.mp endJ
+  obtain ⟨k₁, kept₁, fresh₁⟩ := processBuilderPqRegistrationRequest_exists_getElem?_eq step₁
+  obtain ⟨k₂, kept₂, -⟩ := processBuilderPqRegistrationRequest_exists_getElem?_eq step₂
+  -- After the first request, a position holds its old registration or new data.
+  have moved : ∀ (n : Nat) (e : BuilderPQRegistration),
+      (mid.builderPqRegistrations heze).data[n]? = some e →
+      (state.builderPqRegistrations heze).data[n]? = some e ∨
+        ∀ x ∈ (state.builderPqRegistrations heze).data, x.pqData ≠ e.pqData := by
+    intro n e h
+    by_cases here : n = k₁
+    · subst here
+      rcases fresh₁ with same | ⟨e', written, fresh⟩
+      · exact .inl (same ▸ h)
+      · rw [written, Option.some.injEq] at h
+        exact .inr (h ▸ fresh)
+    · exact .inl (kept₁ n here ▸ h)
+  by_cases changed : i = k₂
+  -- The second request may change position `i`, so position `j` holds what the first left there.
+  · have other : j ≠ k₂ := by
+      rintro rfl
+      rw [changed, atJ, Option.some.injEq] at atI
+      exact apart (by rw [atI])
+    rw [kept₂ j other] at hJ
+    rcases moved j eJ hJ with same | fresh
+    · exact apart (by rw [atJ, Option.some.injEq] at same; rw [← dJ, ← same])
+    · exact fresh a (Array.mem_of_getElem? atI) dJ.symm
+  -- Otherwise position `i` holds what the first request left there.
+  · rw [kept₂ i changed] at hI
+    rcases moved i eI hI with same | fresh
+    · exact apart (by rw [atI, Option.some.injEq] at same; rw [← dI, ← same])
+    · exact fresh b (Array.mem_of_getElem? atJ) dI.symm
+
+/-- A builder PQ registration request that counts writes over the registration of its key.
+
+It counts when its builder has not started to exit, its address sent it, and its data is new. -/
+private theorem processBuilderPqRegistrationRequest_of_counts {heze : .hegota ≤ fork ∧ fork < .pq}
+    {request : BuilderPQRegistrationRequest}
+    {position : Fin (state.builders (Nat.le_trans (by decide) heze.1)).data.size} {slot : Nat}
+    (found : findBuilderByPubkey state (Nat.le_trans (by decide) heze.1) request.builderPubkey =
+      some position)
+    (fits : position.val < 2 ^ 64)
+    (active : (state.builders (Nat.le_trans (by decide) heze.1)).data[position].withdrawableEpoch =
+      FAR_FUTURE_EPOCH)
+    (sent : (state.builders (Nat.le_trans (by decide) heze.1)).data[position].executionAddress =
+      request.sourceAddress)
+    (fresh : (state.builderPqRegistrations heze).data.any (·.pqData == request.pqData) = false)
+    (owner : (state.builderPqRegistrations heze).data.findIdx?
+      (·.builderPubkey == request.builderPubkey) = some slot) :
+    processBuilderPqRegistrationRequest state heze request = .ok { state with
+      builderPqRegistrations := fun _ => ⟨(state.builderPqRegistrations heze).data.setIfInBounds
+        slot ⟨request.builderPubkey, request.pqData⟩⟩ } := by
+  unfold processBuilderPqRegistrationRequest
+  simp only [found, Uint64.ofNatChecked_of_lt fits, liftAccessor, liftArith, Except.mapError,
+    bind, Except.bind, pure, Except.pure, active, sent, beq_self_eq_true, fresh, ite_true,
+    Bool.false_eq_true, ite_false]
+  -- The registration of the key is at the position that the search returns.
+  split
+  next found' located =>
+    have same : found'.val = slot := by
+      simpa [Array.findIdx?_eq_map_findFinIdx?_val, located] using owner
+    simp [Array.setIfInBounds, ← same, found'.isLt]
+  next missing =>
+    simp [Array.findIdx?_eq_map_findFinIdx?_val, missing] at owner
+
+/-- Three builder PQ registration requests can exchange the PQ data of two builders.
+
+Builder `A` first takes data `c` that no registration holds.
+
+Builder `B` then takes the data `a` that `A` held at first, and `A` takes the data `b` of `B`.
+
+So the bound of two requests above is sharp. -/
+theorem processBuilderPqRegistrationRequest_thrice_swap {heze : .hegota ≤ fork ∧ fork < .pq}
+    {pA pB : Cryptography.Bls.BLSPubkey} {a b c : Bytes32} {addrA addrB : ExecutionAddress}
+    {iA iB : Fin (state.builders (Nat.le_trans (by decide) heze.1)).data.size}
+    (foundA : findBuilderByPubkey state (Nat.le_trans (by decide) heze.1) pA = some iA)
+    (foundB : findBuilderByPubkey state (Nat.le_trans (by decide) heze.1) pB = some iB)
+    (fitsA : iA.val < 2 ^ 64) (fitsB : iB.val < 2 ^ 64)
+    (activeA : (state.builders (Nat.le_trans (by decide) heze.1)).data[iA].withdrawableEpoch =
+      FAR_FUTURE_EPOCH)
+    (activeB : (state.builders (Nat.le_trans (by decide) heze.1)).data[iB].withdrawableEpoch =
+      FAR_FUTURE_EPOCH)
+    (sentA : (state.builders (Nat.le_trans (by decide) heze.1)).data[iA].executionAddress = addrA)
+    (sentB : (state.builders (Nat.le_trans (by decide) heze.1)).data[iB].executionAddress = addrB)
+    (keys : pA ≠ pB) (apart : a ≠ b) (newA : c ≠ a) (newB : c ≠ b)
+    (registered : (state.builderPqRegistrations heze).data = #[⟨pA, a⟩, ⟨pB, b⟩]) :
+    ∃ first second third : BeaconState preset fork,
+      processBuilderPqRegistrationRequest state heze ⟨addrA, pA, c⟩ = .ok first ∧
+      processBuilderPqRegistrationRequest first heze ⟨addrB, pB, a⟩ = .ok second ∧
+      processBuilderPqRegistrationRequest second heze ⟨addrA, pA, b⟩ = .ok third ∧
+      (third.builderPqRegistrations heze).data = #[⟨pA, b⟩, ⟨pB, a⟩] := by
+  -- The registration of `A` is first and that of `B` second, whatever their data.
+  have ownA : ∀ x y : Bytes32, (#[⟨pA, x⟩, ⟨pB, y⟩] : Array BuilderPQRegistration).findIdx?
+      (·.builderPubkey == pA) = some 0 := fun _ _ => by simp [List.findIdx?_cons]
+  have ownB : ∀ x y : Bytes32, (#[⟨pA, x⟩, ⟨pB, y⟩] : Array BuilderPQRegistration).findIdx?
+      (·.builderPubkey == pB) = some 1 := fun _ _ => by simp [List.findIdx?_cons, keys]
+  -- Each request writes over the registration of its builder.
+  have write : ∀ x y z : Bytes32,
+      (#[⟨pA, x⟩, ⟨pB, y⟩] : Array BuilderPQRegistration).setIfInBounds 0 ⟨pA, z⟩ =
+          #[⟨pA, z⟩, ⟨pB, y⟩] ∧
+        (#[⟨pA, x⟩, ⟨pB, y⟩] : Array BuilderPQRegistration).setIfInBounds 1 ⟨pB, z⟩ =
+          #[⟨pA, x⟩, ⟨pB, z⟩] := fun _ _ _ => ⟨rfl, rfl⟩
+  have step₁ := processBuilderPqRegistrationRequest_of_counts (request := ⟨addrA, pA, c⟩)
+    foundA fitsA activeA sentA (by simp [registered, Ne.symm newA, Ne.symm newB])
+    (by rw [registered]; exact ownA a b)
+  rw [registered, (write a b c).1] at step₁
+  have step₂ := processBuilderPqRegistrationRequest_of_counts (heze := heze)
+    (request := ⟨addrB, pB, a⟩)
+    (state := { state with builderPqRegistrations := fun _ => ⟨#[⟨pA, c⟩, ⟨pB, b⟩]⟩ })
+    foundB fitsB activeB sentB (by simp [newA, Ne.symm apart]) (ownB c b)
+  rw [(write c b a).2] at step₂
+  have step₃ := processBuilderPqRegistrationRequest_of_counts (heze := heze)
+    (request := ⟨addrA, pA, b⟩)
+    (state := { state with builderPqRegistrations := fun _ => ⟨#[⟨pA, c⟩, ⟨pB, a⟩]⟩ })
+    foundA fitsA activeA sentA (by simp [newB, apart]) (ownA c a)
+  rw [(write c a b).1] at step₃
+  exact ⟨_, _, _, step₁, step₂, step₃, rfl⟩
 
 end EthLib.Consensus
