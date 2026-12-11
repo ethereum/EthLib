@@ -334,7 +334,7 @@ theorem output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_o
       entry.getTransientStorage signer (Precompiles.Ecrecover.vouchSlot message.data) = 0 :=
     (getTransientStorage_entered entered signer
       (Precompiles.Ecrecover.vouchSlot message.data)).trans
-      ((getTransientStorage_step_child hstep signer
+      ((getTransientStorage_step_child hstep (away _ reach)
         (Precompiles.Ecrecover.vouchSlot message.data)).trans
         ((reach.getTransientStorage_eq_of_away away
           (Precompiles.Ecrecover.vouchSlot message.data)).trans unvouched))

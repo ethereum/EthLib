@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a run that reaches no frame at an account keeps the transient storage of that account, so from Hegotá ECRECOVER returns nothing for a signer that has not vouched before the run, by EIP-8151 (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `RunReaches.getTransientStorage_eq_of_away`, `RunBurns.getTransientStorage_eq_of_away`, `getTransientStorage_processMessage_of_away` and `getTransientStorage_processCreateMessage_of_away` (`Execution/Proofs/Evm/Call/TransientStorageAway.lean`, new) state it at every reached frame and at the end of a call or a creation.
+  `output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_of_unvouched`, `output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_of_runsAway` and `output_runPrecompile_ecrecover_of_isEcdsaDisabledDelegation_of_runsAway` (`Execution/Proofs/Transactions/EcdsaDisabled.lean`) give the empty output of a call to ECRECOVER sent from a reached frame, for a signer whose code is neither empty nor an indicator of EIP-7702.
+
 - In Lean on the PQ branch, after the upgrade to PQ the payload timeliness committee of a slot is the one before, cut to its first members (`Consensus/Proofs/Transition/UpgradePq.lean`).
   `upgradeToPq_getPtc` (new) states it, with `upgradeToPq_ptcFits` (new) for the size bound; a lookup that fails before fails after, with the same error.
   `getPtc_of_cutPtcWindow` (new, `Consensus/Proofs/PayloadTimeliness.lean`) gives it for any state that keeps the slot and holds a cut window, and `ptcAttesters_cutPtc` (new) splits the attesters of a committee into those of its cut and those on the dropped seats.
@@ -3062,6 +3066,9 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, the rule `FrameStepRules.tstore` (`Execution/Proofs/Evm/Call/StepRules.lean`) asks only for a write at the account of the frame, the only one that TSTORE makes; an instance drops the address argument.
+  `RunsAway` moves from `Execution/Proofs/Evm/Call/StorageAway.lean` to `Execution/Proofs/Evm/Call/BurnRun.lean`, in the same namespace.
 
 - In Lean on the PQ branch, on a state at PQ the signature check of a backfilled envelope skips the envelopes of the blocks before the PQ fork, as the `pq` branch of consensus-specs does at ba67f6b (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   An envelope of the PQ fork is checked with the leanXMSS key that the state holds (`verifyBackfilledEnvelopeSignature`, `Consensus/ReqResp/EnvelopeBackfill.lean`); `verifyBackfilledEnvelopeSignature_of_before_pq` (new) states the skip.

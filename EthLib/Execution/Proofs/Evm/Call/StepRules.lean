@@ -57,9 +57,12 @@ structure FrameStepRules (fork : Fork) (R : Evm fork Meter → Evm fork Meter �
       state, substate := { evm.substate with refundCounter := (evm.substate.refundCounter +
         sstoreRefund fork (evm.state.getStorageOriginal evm.message.currentTarget key)
           (evm.state.getStorage evm.message.currentTarget key) value) } })
-  /-- A write of transient storage keeps the relation. -/
-  tstore : ∀ (evm : Evm fork Meter) (address : Address) (key : Bytes32) (value : U256),
-    R evm (advance { evm with state := evm.state.setTransientStorage address key value })
+  /-- A write of transient storage keeps the relation.
+
+  TSTORE writes only the transient storage of the account of the frame. -/
+  tstore : ∀ (evm : Evm fork Meter) (key : Bytes32) (value : U256),
+    R evm (advance { evm with
+      state := evm.state.setTransientStorage evm.message.currentTarget key value })
   /-- A step that appends a log keeps the relation.
 
   It must keep the message, the code and the state. -/
@@ -134,7 +137,7 @@ theorem stepRules_messageCode :
   trans hab hbc := ⟨hbc.1.trans hab.1, hbc.2.trans hab.2⟩
   static h := ⟨h.message, h.code⟩
   sstore _ _ _ _ _ _ := ⟨rfl, rfl⟩
-  tstore _ _ _ _ := ⟨rfl, rfl⟩
+  tstore _ _ _ := ⟨rfl, rfl⟩
   log _ _ _ hm hc := ⟨hm, hc⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, code_finishSelfdestruct h⟩
   incrementNonce _ _ _ _ := ⟨rfl, rfl⟩
@@ -218,7 +221,7 @@ theorem tstoreStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
   · simp [throw, throwThe, MonadExceptOf.throw] at h
   · cases h
     exact rules.trans (rules.sameContext ((popWord_sameContext h1).trans
-      ((popWord_sameContext h2).trans (chargeGas_sameContext h3)))) (rules.tstore _ _ _ _)
+      ((popWord_sameContext h2).trans (chargeGas_sameContext h3)))) (rules.tstore _ _ _)
 
 /-- A successful SETSELFDELEGATE, which exists from Hegotá, keeps the relation. -/
 theorem setselfdelegateStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
@@ -659,7 +662,7 @@ theorem and {S : Evm fork Meter → Evm fork Meter → Prop} (r : StepRules fork
   static h := ⟨r.static h, s.static h⟩
   sstore evm key value state h hr :=
     ⟨r.sstore evm key value state h hr, s.sstore evm key value state h hr⟩
-  tstore evm address key value := ⟨r.tstore evm address key value, s.tstore evm address key value⟩
+  tstore evm key value := ⟨r.tstore evm key value, s.tstore evm key value⟩
   log log hs hsub hm hc := ⟨r.log log hs hsub hm hc, s.log log hs hsub hm hc⟩
   selfdestruct beneficiary refund h :=
     ⟨r.selfdestruct beneficiary refund h, s.selfdestruct beneficiary refund h⟩

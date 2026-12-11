@@ -96,7 +96,7 @@ private theorem stepRules_indicatorsStored :
   trans hab hbc s := hbc (hab s)
   static h := indicatorsStored_of_getCode h.tracker.getCode
   sstore _ _ _ _ h _ := indicatorsStored_of_getCode (TransactionState.getCode_setStorage h)
-  tstore _ _ _ _ := id
+  tstore _ _ _ := id
   log _ hs _ _ _ := by rw [hs]; exact id
   selfdestruct _ _ h := by
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h

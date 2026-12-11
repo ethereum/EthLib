@@ -78,9 +78,9 @@ private theorem stepRules_createdRel : StepRules fork (CreatedRel (fork := fork)
     ⟨stepRules_readsLe.sstore evm key value state h hr,
       CreatedRead.of_readsLe (stepRules_readsLe.sstore evm key value state h hr)
         (TransactionState.createdAccounts_setStorage h)⟩
-  tstore evm address key value :=
-    ⟨stepRules_readsLe.tstore evm address key value,
-      CreatedRead.of_readsLe (stepRules_readsLe.tstore evm address key value) rfl⟩
+  tstore evm key value :=
+    ⟨stepRules_readsLe.tstore evm key value,
+      CreatedRead.of_readsLe (stepRules_readsLe.tstore evm key value) rfl⟩
   log _ hs _ _ _ := by
     unfold CreatedRel
     rw [hs]

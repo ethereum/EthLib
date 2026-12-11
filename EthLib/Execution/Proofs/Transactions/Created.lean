@@ -27,7 +27,7 @@ theorem stepRules_createdLe :
   trans hab hbc address mem := hbc address (hab address mem)
   static h := (DeletesCreated.of_staticStep h).1
   sstore _ _ _ _ h _ := fun _ mem => (State.TransactionState.createdAccounts_setStorage h) ▸ mem
-  tstore _ _ _ _ := fun _ mem => mem
+  tstore _ _ _ := fun _ mem => mem
   log _ hs _ _ _ := fun _ mem => hs ▸ mem
   selfdestruct _ _ h := fun _ mem => (createdAccounts_finishSelfdestruct h) ▸ mem
   incrementNonce _ _ _ h := fun _ mem =>

@@ -31,7 +31,7 @@ theorem stepRules_accessesLe :
   trans hab hbc := hab.trans hbc
   static h := h.accesses
   sstore _ _ _ _ _ _ := ⟨fun _ h => h, fun _ _ h => h⟩
-  tstore _ _ _ _ := .refl _
+  tstore _ _ _ := .refl _
   log _ _ hsub _ _ := by
     rw [hsub]
     exact ⟨fun _ h => h, fun _ _ h => h⟩
