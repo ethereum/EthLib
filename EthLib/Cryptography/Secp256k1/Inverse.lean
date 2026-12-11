@@ -23,9 +23,9 @@ namespace Inverse
 
 open Secp256k1.Montgomery in
 /-- Read a 256-bit result of the inversion loop as a canonical residue. -/
-@[inline] private def finishWords (w : Words64) : Montgomery :=
+@[inline] private def finishWords (w : Acc4) : Montgomery :=
   -- The low four words, with a zero top word.
-  let t : Words64 := ⟨w.w0, w.w1, w.w2, w.w3, 0⟩
+  let t : Acc4 := ⟨w.w0, w.w1, w.w2, w.w3, 0⟩
   -- Any four words are below `2^256 < 2 p`, which is what the final reduction needs.
   finish t (by
     have h0 := w.w0.toNat_lt
@@ -42,7 +42,7 @@ With `R = 2^256 = 2^32 + 977 mod p`, it is `(2^32 + 977)^3`, which is below `p`.
 private def montgomeryCube : Montgomery := ⟨⟨0x2bb1e33795f671, 0x100000b73, 0, 0⟩, by decide⟩
 
 /-- The candidate when its product with `a` is one, or else the Euclidean inverse. -/
-@[inline] def checkMontgomery (c : Option Montgomery) (a : Montgomery) : Montgomery :=
+@[inline] def checkedInverse (c : Option Montgomery) (a : Montgomery) : Montgomery :=
   -- The extended Euclidean algorithm on the plain residue, returned in Montgomery form.
   let fallback := fun () => Montgomery.ofFin (Fin.inverse a.toFin)
   match c with
@@ -73,7 +73,7 @@ A Montgomery product by `R^3` turns that into `a^(-1) R`, the stored form of the
   let c := SafeGcd.Signed.inverse (fun w => Inverse.montgomeryCube * Inverse.finishWords w) p
     Montgomery.inverseComplement 13 w.words
   -- The Euclidean inverse replaces a candidate that fails the check.
-  Inverse.checkMontgomery c a
+  Inverse.checkedInverse c a
 
 /-- The inverse of `a`, which sends `0` to `0`.
 

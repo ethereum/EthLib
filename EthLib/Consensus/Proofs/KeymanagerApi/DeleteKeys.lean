@@ -27,8 +27,8 @@ theorem map_validatingPubkey_listKeys (state : KeyState) :
 /-! ## One key -/
 
 /-- Deleting one key leaves the record as it was. -/
-theorem protection_deleteLocalKey (state : KeyState) (pubkey : BLSPubkey) :
-    (deleteLocalKey state pubkey).2.protection = state.protection := by
+theorem slashingProtection_deleteLocalKey (state : KeyState) (pubkey : BLSPubkey) :
+    (deleteLocalKey state pubkey).2.slashingProtection = state.slashingProtection := by
   unfold deleteLocalKey
   split
   · rfl
@@ -88,11 +88,11 @@ theorem isActive_deleteLocalKey_self {state : KeyState} {pubkey : BLSPubkey}
 /-! ## Keys one after another -/
 
 /-- Deleting keys leaves the record as it was. -/
-theorem protection_deleteLocalKeys (state : KeyState) (pubkeys : List BLSPubkey) :
-    (deleteLocalKeys state pubkeys).2.protection = state.protection := by
+theorem slashingProtection_deleteLocalKeys (state : KeyState) (pubkeys : List BLSPubkey) :
+    (deleteLocalKeys state pubkeys).2.slashingProtection = state.slashingProtection := by
   induction pubkeys generalizing state with
   | nil => rfl
-  | cons pubkey rest ih => simp [deleteLocalKeys, ih, protection_deleteLocalKey]
+  | cons pubkey rest ih => simp [deleteLocalKeys, ih, slashingProtection_deleteLocalKey]
 
 /-- Deleting local keys leaves the remote keys as they were. -/
 theorem remoteKeys_deleteLocalKeys (state : KeyState) (pubkeys : List BLSPubkey) :
@@ -152,7 +152,7 @@ variable {state new : KeyState} {request : DeleteKeysRequest} {response : Delete
 /-- The final status of a key is that of its delete after the keys before it, read in the record. -/
 theorem getElem?_data_deleteKeys (call : deleteKeys state request = (response, new)) (i : Nat) :
     response.data[i]? = request.pubkeys[i]?.map fun pubkey =>
-      finalStatus state.protection pubkey
+      finalStatus state.slashingProtection pubkey
         (deleteLocalKey (deleteLocalKeys state (request.pubkeys.take i)).2 pubkey).1 := by
   simp only [deleteKeys, Prod.mk.injEq] at call
   obtain ⟨rfl, -⟩ := call
@@ -167,11 +167,11 @@ theorem length_data_deleteKeys (call : deleteKeys state request = (response, new
   simp [length_deleteLocalKeys]
 
 /-- A delete keeps the record of the client, as the source requires. -/
-theorem protection_of_deleteKeys (call : deleteKeys state request = (response, new)) :
-    new.protection = state.protection := by
+theorem slashingProtection_of_deleteKeys (call : deleteKeys state request = (response, new)) :
+    new.slashingProtection = state.slashingProtection := by
   simp only [deleteKeys, Prod.mk.injEq] at call
   obtain ⟨-, rfl⟩ := call
-  exact protection_deleteLocalKeys _ _
+  exact slashingProtection_deleteLocalKeys _ _
 
 /-- A delete keeps each key held read-only, and makes none read-only. -/
 theorem isReadonly_of_deleteKeys (call : deleteKeys state request = (response, new))
@@ -283,7 +283,7 @@ theorem blocksOf_slashingProtection_deleteKeys {i : Nat} {pubkey : BLSPubkey}
     {status : DeleteStatus} (call : deleteKeys state request = (response, new))
     (atPubkey : request.pubkeys[i]? = some pubkey) (atStatus : response.data[i]? = some status)
     (exports : status.carriesData = true) :
-    response.slashingProtection.blocksOf pubkey = state.protection.blocksOf pubkey := by
+    response.slashingProtection.blocksOf pubkey = state.slashingProtection.blocksOf pubkey := by
   simp only [deleteKeys, Prod.mk.injEq] at call
   obtain ⟨rfl, -⟩ := call
   exact blocksOf_entriesOf (mem_exportedKeys.mpr ⟨i, status, atPubkey, atStatus, exports⟩)
@@ -293,7 +293,8 @@ theorem attestationsOf_slashingProtection_deleteKeys {i : Nat} {pubkey : BLSPubk
     {status : DeleteStatus} (call : deleteKeys state request = (response, new))
     (atPubkey : request.pubkeys[i]? = some pubkey) (atStatus : response.data[i]? = some status)
     (exports : status.carriesData = true) :
-    response.slashingProtection.attestationsOf pubkey = state.protection.attestationsOf pubkey := by
+    response.slashingProtection.attestationsOf pubkey =
+      state.slashingProtection.attestationsOf pubkey := by
   simp only [deleteKeys, Prod.mk.injEq] at call
   obtain ⟨rfl, -⟩ := call
   exact attestationsOf_entriesOf (mem_exportedKeys.mpr ⟨i, status, atPubkey, atStatus, exports⟩)
@@ -301,7 +302,7 @@ theorem attestationsOf_slashingProtection_deleteKeys {i : Nat} {pubkey : BLSPubk
 /-- A key that the record names is exported exactly when the request names it, if not read-only. -/
 private theorem mem_exportedKeys_deleteKeys {pubkey : BLSPubkey}
     (call : deleteKeys state request = (response, new))
-    (named : Interchange.namesKey state.protection pubkey = true) :
+    (named : Interchange.namesKey state.slashingProtection pubkey = true) :
     pubkey ∈ exportedKeys request.pubkeys response.data ↔
       pubkey ∈ request.pubkeys ∧ state.isReadonly pubkey = false := by
   rw [mem_exportedKeys]
@@ -318,7 +319,7 @@ private theorem mem_exportedKeys_deleteKeys {pubkey : BLSPubkey}
     obtain ⟨i, at_i⟩ := List.mem_iff_getElem?.mp requested
     have status_i := getElem?_data_deleteKeys call i
     rw [at_i] at status_i
-    refine ⟨i, finalStatus state.protection pubkey
+    refine ⟨i, finalStatus state.slashingProtection pubkey
       (deleteLocalKey (deleteLocalKeys state (request.pubkeys.take i)).2 pubkey).1, at_i, status_i,
       ?_⟩
     have before : (deleteLocalKeys state (request.pubkeys.take i)).2.isReadonly pubkey = false := by
@@ -331,24 +332,25 @@ private theorem mem_exportedKeys_deleteKeys {pubkey : BLSPubkey}
 /-- A delete sent again to the state that it leaves returns the same data, as the source asks. -/
 theorem slashingProtection_deleteKeys_again (call : deleteKeys state request = (response, new)) :
     (deleteKeys new request).1.slashingProtection = response.slashingProtection := by
-  have kept := protection_of_deleteKeys call
+  have kept := slashingProtection_of_deleteKeys call
   have again : deleteKeys new request = ((deleteKeys new request).1, (deleteKeys new request).2) :=
     rfl
   have first : response.slashingProtection =
-      state.protection.entriesOf (exportedKeys request.pubkeys response.data) := by
+      state.slashingProtection.entriesOf (exportedKeys request.pubkeys response.data) := by
     simp only [deleteKeys, Prod.mk.injEq] at call
     obtain ⟨rfl, -⟩ := call
     rfl
   have second : (deleteKeys new request).1.slashingProtection =
-      new.protection.entriesOf (exportedKeys request.pubkeys (deleteKeys new request).1.data) :=
+      new.slashingProtection.entriesOf
+          (exportedKeys request.pubkeys (deleteKeys new request).1.data) :=
     rfl
   rw [first, second, kept]
   simp only [Interchange.entriesOf, Interchange.mk.injEq, true_and]
   apply List.filter_congr
   intro entry member
-  have named : Interchange.namesKey state.protection entry.pubkey = true :=
+  have named : Interchange.namesKey state.slashingProtection entry.pubkey = true :=
     List.any_eq_true.mpr ⟨entry, member, by simp⟩
-  have namedAgain : Interchange.namesKey new.protection entry.pubkey = true := by
+  have namedAgain : Interchange.namesKey new.slashingProtection entry.pubkey = true := by
     rw [kept]
     exact named
   rw [decide_eq_decide, mem_exportedKeys_deleteKeys again namedAgain,

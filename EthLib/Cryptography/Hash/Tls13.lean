@@ -51,7 +51,7 @@ def Error.code : Error → UInt32
 The input keying material is secret, and this function makes no constant-time claim. -/
 def extract (salt ikm : ByteArray) : Secret :=
   -- `PRK = HMAC-Hash(salt, IKM)`, with SHA-256.
-  Hmac.hmac32 salt ikm
+  Hmac.hmacSha256 salt ikm
 
 /-- Serialize `HkdfLabel` after checking the field bounds of RFC 9846 §7.1.
 

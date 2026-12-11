@@ -209,7 +209,7 @@ def HeadersError.code : HeadersError → UInt32
 /-- The number that follows `n` in an answer: `skip + 1` blocks later, or earlier if reversed.
 
 A falling answer stops at block 0, so a number below the step has no next number. -/
-def HeaderRequest.next (r : HeaderRequest) (n : Nat) : Option Nat :=
+def HeaderRequest.nextNumber (r : HeaderRequest) (n : Nat) : Option Nat :=
   -- `skip` blocks apart, read as `skip` blocks between: a step of `skip + 1`.
   --
   -- Falling when `reverse` is 1, down to block 0.
@@ -224,7 +224,7 @@ def followsIn (r : HeaderRequest) (a b : Encoded) : Except HeadersError Unit := 
   let na ← (headerNumber a.item).mapError .rlp
   let nb ← (headerNumber b.item).mapError .rlp
   -- GetBlockHeaders: the next number is the one `skip + 1` blocks on, in the order of `reverse`.
-  match r.next na with
+  match r.nextNumber na with
   -- Block numbers start at 0, so a falling answer ends at a header numbered below `skip + 1`.
   | none => throw (.pastGenesis na nb)
   | some expected => if expected ≠ nb then throw (.wrongNumber expected nb)

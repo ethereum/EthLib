@@ -102,7 +102,7 @@ def poolPayloadAttestationsResponse (pool : List (PayloadAttestation preset))
   -- The source names only the version gloas, and no error for an earlier fork.
   --
   -- EthLib's choice: code 400.
-  else .error (beforeFork "payload attestations" .glamsterdam)
+  else .error (beforeForkError "payload attestations" .glamsterdam)
 
 /-! ## Slashings, exits and credential changes -/
 

@@ -81,12 +81,12 @@ def burnedWei (env : BlockEnvironment fork) (output : BodyOutput fork) : Nat :=
 /-! ## The steps on the block state -/
 
 /-- A step that runs on a block state as a transaction leaves the supply of its end state. -/
-theorem supply_onBlock {block block' : BlockState}
+theorem supply_runAsTransaction {block block' : BlockState}
     {step : TransactionState → Except State.StateError TransactionState}
-    (h : onBlock block step = .ok block') :
+    (h : runAsTransaction block step = .ok block') :
     ∃ tx, step (.ofBlock block) = .ok tx ∧
       (TransactionState.ofBlock block').supply = tx.supply := by
-  obtain ⟨tx, htx, rfl⟩ := onBlock_eq_ok h
+  obtain ⟨tx, htx, rfl⟩ := runAsTransaction_eq_ok h
   exact ⟨tx, htx, TransactionState.supply_incorporateTxIntoBlock tx⟩
 
 /-- A call that joins the body leaves the supply of its end state. -/
@@ -110,7 +110,7 @@ theorem supply_daoTransfer {config : ChainConfig} {number : Nat} {start state : 
     (TransactionState.ofBlock state).supply = (TransactionState.ofBlock start).supply := by
   unfold daoTransfer at h
   split at h
-  · obtain ⟨tx, htx, hsupply⟩ := supply_onBlock h
+  · obtain ⟨tx, htx, hsupply⟩ := supply_runAsTransaction h
     rw [hsupply, supply_applyDaoFork htx]
   · cases h
     rfl
@@ -516,7 +516,7 @@ def BodyBurns (config : ChainConfig) (env : BlockEnvironment fork)
       (txs.body.beginIndex (block.transactions.length + 1)).join tx = .ok withdrawn
     else withdrawn = txs.body.beginIndex (block.transactions.length + 1)) ∧
     BlockRequestsBurns env withdrawn requested losses.requests ∧
-    onBlock requested.block (fun tx => payRewards fork tx block.header.coinbase
+    runAsTransaction requested.block (fun tx => payRewards fork tx block.header.coinbase
       block.header.number (block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number))) =
       .ok output.block ∧
     output.gas = txs.gas ∧ output.cumulativeGasUsed = txs.cumulativeGasUsed
@@ -557,7 +557,7 @@ theorem BodyBurns.supply_eq {config : ChainConfig} {env : BlockEnvironment fork}
     (fun hs => by simpa only [hs, ↓reduceDIte, BodyOutput.block] using hwithdrawn)
     (fun hs => by simpa only [hs, ↓reduceDIte] using hwithdrawn)
   have requestSupply := hrequests.supply_eq
-  obtain ⟨rewarded, hpay, rewardSupply⟩ := supply_onBlock hrewarded
+  obtain ⟨rewarded, hpay, rewardSupply⟩ := supply_runAsTransaction hrewarded
   rw [supply_payRewards (by simpa using hom) hpay] at rewardSupply
   have fees : burnedWei env output.toBodyOutput = burnedWei env txs := by
     simp only [burnedWei, hgas, hcumulative]

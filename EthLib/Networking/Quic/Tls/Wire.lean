@@ -135,14 +135,14 @@ def encodeEntries (encoder : α → Except Error (List UInt8)) :
     return (← encoder value) ++ (← encodeEntries encoder rest)
 
 /-- Read a length-prefixed vector of entries, with no trailing partial entry (§3.4). -/
-def items (width minimum maximum : Nat) (reader : Reader α) : Reader (List α) := do
+def prefixedEntries (width minimum maximum : Nat) (reader : Reader α) : Reader (List α) := do
   -- §3.4: the length declares the number of bytes, not the number of elements.
   let data ← blob width minimum maximum
   -- Those bytes hold whole entries only: a 17-byte vector of `uint16` is illegal (§3.4).
   StateT.lift (entries reader data)
 
 /-- Encode entries and prefix their byte length (§3.4). -/
-def encodeItems (width minimum maximum : Nat) (encoder : α → Except Error (List UInt8))
+def encodePrefixedEntries (width minimum maximum : Nat) (encoder : α → Except Error (List UInt8))
     (values : List α) : Except Error (List UInt8) := do
   -- §3.4: the byte length of the entries, within the bounds, then the entries in order.
   encodeBlob width minimum maximum (← encodeEntries encoder values)

@@ -233,7 +233,7 @@ def TargetCountBounds [DecidablePred (· ∈ J)] (margin : ℕ) (u : ValidatorIn
 
 It stands in for Assumption 2 on the slots still to come.
 
-Those validators are not shown to be in the committees of those slots.
+Another bound places them in the committees of those slots, under conditions not taken here.
 
 The Byzantine, the slashed and the total's excess over the active stake count as not honest. -/
 theorem TargetCountBounds.of_remaining [DecidablePred (· ∈ J)] {margin : ℕ} {u : ValidatorIndex}

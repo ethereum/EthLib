@@ -105,8 +105,7 @@ noncomputable def multiRunAt {α : Type}
   let pks := fun j => a j • g1
   (simulateQ (multiImpl g2 a pks) (do
     let out ← multiEncodedMain main pks
-    let hs ← (decodeDepositKeys (read out).1).mapM fun (k : G1Sub × D × G2Sub) =>
-      query (spec := MultiGroupSpec n D) (.inr (.inl (.inr (k.1, k.2.1))))
+    let hs ← depQueries (decodeDepositKeys (read out).1)
     let h ← query (spec := MultiGroupSpec n D) (.inr (.inl (.inl (read out).2.1)))
     return (out, h, hs))).run MultiState.init
 
@@ -194,8 +193,7 @@ private theorem multiRun_toGroup (adversary : MultiByteAdversary n D) (pks : Fin
         z.2.1, z.2.2)) <$>
         (do
           let out ← multiByteMain adversary pks
-          let hs ← (decodeDepositKeys out.1).mapM fun (k : G1Sub × D × G2Sub) =>
-            query (spec := MultiGroupSpec n D) (.inr (.inl (.inr (k.1, k.2.1))))
+          let hs ← depQueries (decodeDepositKeys out.1)
           let h ← query (spec := MultiGroupSpec n D) (.inr (.inl (.inl out.2.1)))
           return (out, h, hs)) := by
   simp only [multiRun, MultiByteAdversary.toGroup, map_bind, bind_map_left, map_pure]

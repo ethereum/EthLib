@@ -30,10 +30,10 @@ theorem KeyState.of_withPubkey {holds : KeyState → Prop} {state : KeyState} (s
 Each state of the run is the one that a call leaves from the state before it. -/
 theorem KeyState.of_run {holds : KeyState → Prop}
     (step : ∀ state, holds state → ∀ text client chain method path body,
-      holds (handle text client chain state method path body).2)
+      holds (handleRequest text client chain state method path body).2)
     {states : Nat → KeyState} {k : Nat} (start : holds (states 0))
     (run : ∀ i < k, ∃ text client chain method path body,
-      states (i + 1) = (handle text client chain (states i) method path body).2) :
+      states (i + 1) = (handleRequest text client chain (states i) method path body).2) :
     holds (states k) := by
   induction k with
   | zero => exact start

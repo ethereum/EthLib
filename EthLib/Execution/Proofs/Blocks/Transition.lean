@@ -150,12 +150,12 @@ theorem checkBlock_paris {config : ChainConfig} {checkSeal : Bool}
   · rename_i parent hparent
     by_cases hF : parent.fork ≤ fork
     · simp only [hF, ↓reduceDIte] at h
-      have hhead : checkHeader hF parent.header block.header
+      have hhead : checkHeaderWithoutSeal hF parent.header block.header
           (Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
             block.header.timestamp.toNat) = .ok () := by
         cases hs : checkSeal
         · simp only [hs, Bool.false_eq_true, ↓reduceIte] at h
-          cases hc : checkHeader hF parent.header block.header
+          cases hc : checkHeaderWithoutSeal hF parent.header block.header
               (Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
                 block.header.timestamp.toNat) with
           | ok u => rfl
@@ -164,9 +164,9 @@ theorem checkBlock_paris {config : ChainConfig} {checkSeal : Bool}
           cases hc : validateHeader hF parent.header block.header
               (Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
                 block.header.timestamp.toNat) with
-          | ok u => exact checkHeader_of_validateHeader hc
+          | ok u => exact checkHeaderWithoutSeal_of_validateHeader hc
           | error e => simp [hc, bind, Except.bind] at h
-      obtain ⟨-, -, -, -, -, -, -, -, -, -, hpar, -⟩ := checkHeader_eq_ok_iff.mp hhead
+      obtain ⟨-, -, -, -, -, -, -, -, -, -, hpar, -⟩ := checkHeaderWithoutSeal_eq_ok_iff.mp hhead
       refine ⟨?_, (hpar hp).2.2⟩
       refine Classical.byContradiction fun hne => ?_
       have hne' : ¬ block.ommers.isEmpty = true := fun he => hne (List.isEmpty_iff.mp he)
@@ -356,7 +356,7 @@ theorem daoTransfer_of_daoForkBlock_ne {config : ChainConfig} {number : Nat} {st
 /-- Before Paris, at the DAO Fork block of the configuration, the DAO ether moves. -/
 theorem daoTransfer_of_lt_paris {config : ChainConfig} {number : Nat} {start : BlockState}
     (h : fork < .paris) (hBlock : daoForkBlock config = some number) :
-    daoTransfer config fork number start = onBlock start (applyDaoFork fork) := by
+    daoTransfer config fork number start = runAsTransaction start (applyDaoFork fork) := by
   simp only [daoTransfer, h, hBlock, and_self, ↓reduceIte]
 
 /-! ## The transactions -/
@@ -634,11 +634,11 @@ theorem applyTransactions_receipts {fork : Fork} {env : Evm.BlockEnvironment for
 /-! ## The body -/
 
 /-- A step that runs on a block state succeeds on it, and its writes give the block state after. -/
-theorem onBlock_eq_ok {block block' : BlockState}
+theorem runAsTransaction_eq_ok {block block' : BlockState}
     {step : State.TransactionState → Except State.StateError State.TransactionState}
-    (h : onBlock block step = .ok block') :
+    (h : runAsTransaction block step = .ok block') :
     ∃ tx, step (.ofBlock block) = .ok tx ∧ block' = tx.incorporateTxIntoBlock.parent := by
-  unfold onBlock at h
+  unfold runAsTransaction at h
   obtain ⟨tx, htx, h⟩ := bind_ok_iff.mp h
   cases h
   exact ⟨tx, mapError_ok_iff.mp htx, rfl⟩
@@ -685,7 +685,7 @@ structure ApplyBodyRun (config : ChainConfig) (env : BlockEnvironment fork)
   /-- The block state after the rewards of the beneficiary and the ommers, paid before Paris. -/
   rewarded : BlockState
   /-- The rewards succeed from the block state after the requests. -/
-  rewardedOk : onBlock requested.block (fun tx => payRewards fork tx block.header.coinbase
+  rewardedOk : runAsTransaction requested.block (fun tx => payRewards fork tx block.header.coinbase
     block.header.number (block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number))) =
     .ok rewarded
   /-- The hash of the block access list, from Glamsterdam, and none before. -/
@@ -695,7 +695,8 @@ structure ApplyBodyRun (config : ChainConfig) (env : BlockEnvironment fork)
     -- From Glamsterdam, the list of EIP-7928 fits the gas limit, unless the overrides lift it.
     --
     -- Its hash is then the hash that the run holds, and before Glamsterdam there is none.
-    accessListHashOf fork requested block.header.gasLimit overrides.itemCap = .ok accessListHash
+    accessListHashOf fork requested block.header.gasLimit overrides.enforceItemCap =
+      .ok accessListHash
 
 /-- The output of a run: that of its transactions, with the steps after them. -/
 abbrev ApplyBodyRun.result {config : ChainConfig} {env : BlockEnvironment fork}
@@ -789,7 +790,7 @@ theorem applyBody_eq_ok {config : ChainConfig} {env : BlockEnvironment fork}
       blockRequests config.depositContractAddress env withdrawn txs.logs =
         .ok (requested, output.requests) ∧
       -- The rewards run last, and give the block state of the output.
-      onBlock requested.block (fun tx => payRewards fork tx block.header.coinbase
+      runAsTransaction requested.block (fun tx => payRewards fork tx block.header.coinbase
         block.header.number (block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number))) =
         .ok output.block ∧
       -- The builder after the requests is the builder of the output.
@@ -971,11 +972,11 @@ theorem stateTransition_of_runBody {chain : BlockChain} {block : Block fork Tran
 /-- A block that passes its checks has a header that passes the checks against its parent.
 
 The parent is the last recent block. -/
-theorem checkBlock_checkHeader {config : ChainConfig} {checkSeal : Bool}
+theorem checkBlock_checkHeaderWithoutSeal {config : ChainConfig} {checkSeal : Bool}
     {recent : List RecentBlock} {block : Block fork Transaction}
     (h : checkBlock config checkSeal recent block = .ok ()) :
     ∃ parent, recent.getLast? = some parent ∧ ∃ hFork : parent.fork ≤ fork,
-      checkHeader hFork parent.header block.header
+      checkHeaderWithoutSeal hFork parent.header block.header
         (Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
           block.header.timestamp.toNat) = .ok () := by
   unfold checkBlock at h
@@ -988,7 +989,7 @@ theorem checkBlock_checkHeader {config : ChainConfig} {checkSeal : Bool}
       refine ⟨parent, hparent, hF, ?_⟩
       cases hs : checkSeal
       · simp only [hs, Bool.false_eq_true, ↓reduceIte] at h
-        cases hc : checkHeader hF parent.header block.header
+        cases hc : checkHeaderWithoutSeal hF parent.header block.header
             (Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
               block.header.timestamp.toNat) with
         | ok u => rfl
@@ -997,7 +998,7 @@ theorem checkBlock_checkHeader {config : ChainConfig} {checkSeal : Bool}
         cases hc : validateHeader hF parent.header block.header
             (Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
               block.header.timestamp.toNat) with
-        | ok u => exact checkHeader_of_validateHeader hc
+        | ok u => exact checkHeaderWithoutSeal_of_validateHeader hc
         | error e => simp [hc, bind, Except.bind] at h
     · simp [hF, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
@@ -1008,7 +1009,7 @@ The fork of the parent is at most the fork of the block. -/
 theorem checkBlock_parent {config : ChainConfig} {checkSeal : Bool} {recent : List RecentBlock}
     {block : Block fork Transaction} (h : checkBlock config checkSeal recent block = .ok ()) :
     ∃ parent, recent.getLast? = some parent ∧ parent.fork ≤ fork :=
-  let ⟨parent, hp, hF, _⟩ := checkBlock_checkHeader h
+  let ⟨parent, hp, hF, _⟩ := checkBlock_checkHeaderWithoutSeal h
   ⟨parent, hp, hF⟩
 
 /-- The chain after a block has the state after it. -/
@@ -1039,8 +1040,8 @@ theorem checkBlock_link {config : ChainConfig} {checkSeal : Bool} {recent : List
     ∃ parent, recent.getLast? = some parent ∧
       block.header.number = parent.header.number + 1 ∧
       parent.header.hash = .ok block.header.parentHash := by
-  obtain ⟨parent, hlast, hFork, hhead⟩ := checkBlock_checkHeader h
-  obtain ⟨-, -, -, -, -, -, -, hnumber, -, -, -, hhash⟩ := checkHeader_eq_ok_iff.mp hhead
+  obtain ⟨parent, hlast, hFork, hhead⟩ := checkBlock_checkHeaderWithoutSeal h
+  obtain ⟨-, -, -, -, -, -, -, hnumber, -, -, -, hhash⟩ := checkHeaderWithoutSeal_eq_ok_iff.mp hhead
   exact ⟨parent, hlast, hnumber, hhash⟩
 
 /-- A block that passes its transition has a parent, the last recent block of its chain.

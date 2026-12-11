@@ -40,21 +40,21 @@ structure Endpoint where
 instance : Ord Endpoint :=
   ⟨compareLex (compareOn fun e : Endpoint => e.ip.data.toList) (compareOn Endpoint.port)⟩
 
-/-- The key of the session cache: the node ID of the peer and its endpoint.
+/-- The key of the session and challenge caches: the node ID of the peer and its endpoint.
 
 The keys of a session are tied to the node ID and to the IP address and UDP port of the peer.
 
 So keys from one endpoint never open a packet from another, and the peer must handshake again. -/
-structure SessionKey where
+structure SessionCacheKey where
   /-- The node ID of the peer. -/
-  id : NodeId
+  nodeId : NodeId
   /-- The endpoint that the packets of the peer come from. -/
   endpoint : Endpoint
   deriving DecidableEq
 
-/-- The order of session keys that keys the session cache: by node ID, then by endpoint. -/
-instance : Ord SessionKey :=
-  ⟨compareLex (compareOn SessionKey.id) (compareOn SessionKey.endpoint)⟩
+/-- The order of the cache keys: by node ID, then by endpoint. -/
+instance : Ord SessionCacheKey :=
+  ⟨compareLex (compareOn SessionCacheKey.nodeId) (compareOn SessionCacheKey.endpoint)⟩
 
 /-- An established session: its keys, which side this node took, and its outgoing counter. -/
 structure Session where
@@ -101,9 +101,9 @@ structure Request where
 A packet that cannot be read, or a step that fails, leaves the state as it is and sends nothing. -/
 structure NodeState where
   /-- The session cache: each session with the time it was last used, in milliseconds. -/
-  sessions : Std.TreeMap SessionKey (Session × Nat)
+  sessions : Std.TreeMap SessionCacheKey (Session × Nat)
   /-- The WHOAREYOU challenges that this node sent, by the node ID and endpoint of the peer. -/
-  challenges : Std.TreeMap SessionKey SentChallenge
+  challenges : Std.TreeMap SessionCacheKey SentChallenge
   /-- The requests that this node sent, one per endpoint. -/
   requests : Std.TreeMap Endpoint Request
 
@@ -132,11 +132,11 @@ def SentChallenge.live (now : Nat) (c : SentChallenge) : Bool :=
   now < c.sentAt + HANDSHAKE_TIMEOUT
 
 /-- The session of a peer at an endpoint, if the cache holds one. -/
-def NodeState.session? (state : NodeState) (key : SessionKey) : Option Session :=
+def NodeState.session? (state : NodeState) (key : SessionCacheKey) : Option Session :=
   state.sessions[key]?.map (·.1)
 
 /-- The challenge pending for a peer at an endpoint at a time, if one is. -/
-def NodeState.challenge? (state : NodeState) (now : Nat) (key : SessionKey) :
+def NodeState.challenge? (state : NodeState) (now : Nat) (key : SessionCacheKey) :
     Option SentChallenge :=
   match state.challenges[key]? with
   -- A challenge counts only until it expires.
@@ -158,8 +158,9 @@ def oldest {κ α : Type} [Ord κ] (map : Std.TreeMap κ α) (time : α → Nat)
 /-- The cache with a session stored under a key, used at a time.
 
 A new key in a full cache first evicts the least recently used session. -/
-def putSession (sessions : Std.TreeMap SessionKey (Session × Nat)) (now : Nat) (key : SessionKey)
-    (session : Session) : Std.TreeMap SessionKey (Session × Nat) :=
+def putSession (sessions : Std.TreeMap SessionCacheKey (Session × Nat)) (now : Nat)
+    (key : SessionCacheKey)
+    (session : Session) : Std.TreeMap SessionCacheKey (Session × Nat) :=
   -- Session Cache: a limited number of sessions in an in-memory LRU cache.
   if key ∈ sessions ∨ sessions.size < MAX_SESSIONS then sessions.insert key (session, now)
   else
@@ -170,8 +171,8 @@ def putSession (sessions : Std.TreeMap SessionKey (Session × Nat)) (now : Nat) 
 /-- The challenges with a new one stored for a peer at an endpoint, sent at a time.
 
 A new key in a full store first evicts the oldest challenge. -/
-def putChallenge (challenges : Std.TreeMap SessionKey SentChallenge) (key : SessionKey)
-    (challenge : SentChallenge) : Std.TreeMap SessionKey SentChallenge :=
+def putChallenge (challenges : Std.TreeMap SessionCacheKey SentChallenge) (key : SessionCacheKey)
+    (challenge : SentChallenge) : Std.TreeMap SessionCacheKey SentChallenge :=
   -- Session Cache: the handshake is tied to the node ID and the IP address and port.
   --
   -- So a packet with a forged node ID neither replaces nor blocks the challenge of another peer.
@@ -240,14 +241,14 @@ def sealInSession (node : Local) (rand : Randoms) (peer : NodeId) (session : Ses
 /-- The answer to a plaintext in a session, sealed, and the state with the raised counter.
 
 Nothing is sent when the node does not answer, or when sealing fails. -/
-def answerIn (node : Local) (rand : Randoms) (now : Nat) (state : NodeState) (key : SessionKey)
+def answerIn (node : Local) (rand : Randoms) (now : Nat) (state : NodeState) (key : SessionCacheKey)
     (session : Session) (plaintext : ByteArray) : NodeState × List ByteArray :=
   match node.answer plaintext with
   -- A message that the node does not answer sends nothing.
   | none => (state, [])
   | some reply =>
     -- The response, sealed in the session; the session keeps its raised counter.
-    match sealInSession node rand key.id session reply with
+    match sealInSession node rand key.nodeId session reply with
     | .ok (bytes, session) =>
       ({ state with sessions := putSession state.sessions now key session }, [bytes])
     -- A response that cannot be sealed, such as one over 1280 bytes, is not sent.
@@ -255,7 +256,8 @@ def answerIn (node : Local) (rand : Randoms) (now : Nat) (state : NodeState) (ke
 
 /-- The step for an ordinary message packet from a peer. -/
 def receiveMessage (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
-    (key : SessionKey) (nonce : Vector UInt8 12) (packet : Packet) : NodeState × List ByteArray :=
+    (key : SessionCacheKey) (nonce : Vector UInt8 12) (packet : Packet) :
+    NodeState × List ByteArray :=
   -- Step 2: with session keys for the source node ID, node B tries to decrypt the message.
   --
   -- Session Cache: the keys are those of that node ID at that IP address and port.
@@ -270,7 +272,7 @@ def receiveMessage (node : Local) (rand : Randoms) (now : Nat) (state : NodeStat
     --
     -- Not in the source: any message that opens from that peer settles it, not only the response.
     let settled := match state.requests[key.endpoint]? with
-      | some request => decide (request.id = key.id)
+      | some request => decide (request.id = key.nodeId)
       | none => false
     let requests := if settled then state.requests.erase key.endpoint else state.requests
     -- The session was used now, which the LRU order of the cache records.
@@ -290,7 +292,8 @@ def receiveMessage (node : Local) (rand : Randoms) (now : Nat) (state : NodeStat
       -- Its `enr-seq` is that of the record of A that node B has, or zero without one.
       --
       -- Its `nonce` is that of the message packet that caused it.
-      match makeWhoareyou key.id rand.maskingIv nonce rand.idNonce (node.knownSeq key.id) with
+      match makeWhoareyou key.nodeId rand.maskingIv nonce rand.idNonce
+        (node.knownSeq key.nodeId) with
       -- Step 2: node B stores the challenge for step 4, for a short duration.
       --
       -- The record of A stays among what the node knows of its peers, not in the challenge.
@@ -331,7 +334,7 @@ def receiveWhoareyou (node : Local) (rand : Randoms) (now : Nat) (state : NodeSt
           -- The handshake message took nonce count 0, so the counter is 1.
           --
           -- The request keeps the new nonce, which the next WHOAREYOU would mirror.
-          let key : SessionKey := ⟨request.id, endpoint⟩
+          let key : SessionCacheKey := ⟨request.id, endpoint⟩
           ({ state with
               sessions := putSession state.sessions now key ⟨keys, true, 1⟩
               requests := state.requests.insert endpoint { request with nonce := nonce } },
@@ -360,7 +363,7 @@ def recordKey (srcId : NodeId) (record : ByteArray) : Option Point :=
 
 /-- The step for a handshake packet from an endpoint, which answers a pending challenge. -/
 def receiveHandshake (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
-    (key : SessionKey) (record bytes : ByteArray) : NodeState × List ByteArray :=
+    (key : SessionCacheKey) (record bytes : ByteArray) : NodeState × List ByteArray :=
   -- Step 4: node B loads the WHOAREYOU challenge that it stored, and the record of node A.
   --
   -- An expired challenge answers no handshake.
@@ -370,7 +373,7 @@ def receiveHandshake (node : Local) (rand : Randoms) (now : Nat) (state : NodeSt
   -- With one, EthLib takes the public key from it, and does not check the record in the packet.
   --
   -- That departs from step 4: the key that B already holds decides the handshake.
-  match state.challenge? now key, node.publicKeyOf key.id <|> recordKey key.id record with
+  match state.challenge? now key, node.publicKeyOf key.nodeId <|> recordKey key.nodeId record with
   | some challenge, some srcKey =>
     -- Step 4: verify `id-signature`, derive the session keys, then decrypt the message.
     match openHandshake node.staticKey challenge.challengeData node.nodeId srcKey bytes with
@@ -391,7 +394,8 @@ def receiveHandshake (node : Local) (rand : Randoms) (now : Nat) (state : NodeSt
 /-- The state of a node after a packet from an endpoint at a time, and the packets it sends back.
 
 The time is in milliseconds. -/
-def step (node : Local) (rand : Randoms) (now : Nat) (state : NodeState) (endpoint : Endpoint)
+def receivePacket (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
+    (endpoint : Endpoint)
     (bytes : ByteArray) : NodeState × List ByteArray :=
   -- Protocol Header: the node unmasks the header under `dest-id[:16]`, with its own ID.
   match Packet.decode node.nodeId bytes with
@@ -413,12 +417,12 @@ def step (node : Local) (rand : Randoms) (now : Nat) (state : NodeState) (endpoi
 
 Without a session, the request is sealed under a key that the peer does not have. -/
 def sendRequest (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
-    (key : SessionKey) (unknownKey : Aes.Key .aes128) (plaintext : ByteArray) :
+    (key : SessionCacheKey) (unknownKey : Aes.Key .aes128) (plaintext : ByteArray) :
     NodeState × List ByteArray :=
   match state.session? key with
   -- Step 1: with session keys for node B, node A encrypts its request with those keys.
   | some session =>
-    match sealInSession node rand key.id session plaintext with
+    match sealInSession node rand key.nodeId session plaintext with
     | .ok (bytes, next) =>
       -- Handshake Implementation Considerations: the node keeps a reference to the sent request.
       --
@@ -426,7 +430,7 @@ def sendRequest (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
       ({ state with
           sessions := putSession state.sessions now key next
           requests := state.requests.insert key.endpoint
-            ⟨key.id, counterNonce session.counter rand.nonceTail, plaintext⟩ }, [bytes])
+            ⟨key.nodeId, counterNonce session.counter rand.nonceTail, plaintext⟩ }, [bytes])
     | .error _ => (state, [])
   -- Step 1: without keys, node A sends an ordinary message packet with random message content.
   --
@@ -435,10 +439,10 @@ def sendRequest (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
   -- Node B cannot open it, and answers with a WHOAREYOU that starts the handshake.
   | none =>
     let nonce := counterNonce 0 rand.nonceTail
-    match sealMessage unknownKey node.nodeId key.id rand.maskingIv nonce plaintext with
+    match sealMessage unknownKey node.nodeId key.nodeId rand.maskingIv nonce plaintext with
     -- The request is kept, for the WHOAREYOU that mirrors its nonce.
     | .ok bytes =>
-      ({ state with requests := state.requests.insert key.endpoint ⟨key.id, nonce, plaintext⟩ },
+      ({ state with requests := state.requests.insert key.endpoint ⟨key.nodeId, nonce, plaintext⟩ },
         [bytes])
     | .error _ => (state, [])
 

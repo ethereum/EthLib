@@ -142,19 +142,19 @@ def store (node : Node) : PayloadStore :=
 
 /-- The state after a known valid block. -/
 def validState (node : Node) (hash : Hash32) : Option Execution.State.State :=
-  match node.blocks.lookup hash with
+  match node.blocks[hash]? with
   | some ⟨_, _, .valid post⟩ => some post
   | _ => none
 
 /-- The total difficulty of a known block of proof of work, and 0 for any other block. -/
 def totalDifficulty (node : Node) (hash : Hash32) : Nat :=
-  ((node.blocks.lookup hash).bind (·.powTotalDifficulty)).elim 0 (·.1)
+  ((node.blocks[hash]?).bind (·.powTotalDifficulty)).elim 0 (·.1)
 
 /-- The known blocks of the chain that ends at a block, oldest first, at most 255 of them.
 
 The block hashes that a block reads need only the last 255 blocks before it. -/
 def recentTo (node : Node) (hash : Hash32) : List RecentBlock :=
-  ((ancestors node.tree 255 hash).filterMap fun h => (node.blocks.lookup h).map (·.block)).reverse
+  ((ancestors node.tree 255 hash).filterMap fun h => (node.blocks[h]?).map (·.block)).reverse
 
 /-- The chain that ends at a block, with a state after it. -/
 def chainAt (node : Node) (hash : Hash32) (post : Execution.State.State) : BlockChain :=
@@ -200,7 +200,7 @@ def onParent (node : Node) (hash : Hash32) (block : (fork : Fork) × Block fork 
   let accept : Except EngineError (PayloadStatus × Option PayloadError) × Node :=
     (.ok (⟨.accepted, none⟩, none), node.record hash ⟨block, none, .accepted version params⟩)
   let parent := block.2.header.parentHash
-  match node.blocks.lookup parent with
+  match node.blocks[parent]? with
   -- Step 4: a payload whose parent is the valid head runs on the chain of that parent.
   --
   -- A payload on another valid parent is accepted.
@@ -238,7 +238,7 @@ def newPayloadStep (node : Node) (version : Nat) (params : Json) :
     match header.hash with
     | .error _ => (.ok (⟨.syncing, none⟩, none), node)
     | .ok hash =>
-      match node.blocks.lookup hash with
+      match node.blocks[hash]? with
       -- Payload validation, step 4: a payload that the node already knows gets that status again.
       --
       -- A known valid payload is valid, with its own hash as the latest valid hash.
@@ -253,11 +253,11 @@ def validateChain (node : Node) : Nat → Hash32 → Node
   -- The fuel bounds the number of blocks, and the update gives the number of known blocks.
   | 0, _ => node
   | fuel + 1, hash =>
-    match node.blocks.lookup hash with
+    match node.blocks[hash]? with
     | some ⟨block, _, .accepted version params⟩ =>
       -- The blocks run oldest first: the chain up to the parent is validated before the block.
       let node := node.validateChain fuel block.2.header.parentHash
-      match node.blocks.lookup block.2.header.parentHash with
+      match node.blocks[block.2.header.parentHash]? with
       -- Payload validation, step 1: a block runs on its parent once that parent is valid.
       --
       -- A block whose run aborts stays accepted.
@@ -278,7 +278,7 @@ def validateHead (node : Node) (version : Nat) (params : Json) : Node :=
 /-- Whether an update names a head that the node knows as accepted, which it could not validate. -/
 def headAccepted (node : Node) (version : Nat) (params : Json) : Bool :=
   match forkchoiceUpdatedParams version params with
-  | .ok (state, _) => (node.blocks.lookup state.headBlockHash).any (·.validity.isAccepted)
+  | .ok (state, _) => (node.blocks[state.headBlockHash]?).any (·.validity.isAccepted)
   | .error _ => false
 
 /-- The node after an update applies a forkchoice state. -/

@@ -37,7 +37,7 @@ theorem exists_digit_subnetTopicName (base : String) (subnet : SubnetID) :
   simp [subnetTopicName, member]
 
 /-- No name of a topic with no subnet holds a decimal digit. -/
-theorem no_digit_global : ∀ topic ∈ GossipTopic.global, ∀ c ∈ topic.name.toList,
+theorem no_digit_globalTopics : ∀ topic ∈ GossipTopic.globalTopics, ∀ c ∈ topic.name.toList,
     c.isDigit = false :=
   -- Instance search would decide the inner bound by checking every character, not the list.
   @of_decide_eq_true _ (@List.decidableBAll _ _ (fun _ => List.decidableBAll _ _) _) rfl
@@ -45,12 +45,12 @@ theorem no_digit_global : ∀ topic ∈ GossipTopic.global, ∀ c ∈ topic.name
 /-- The name of a subnet topic is not the name of a topic with no subnet. -/
 theorem find?_global_subnetTopicName {t : GossipTopic} {base : String} {subnet : SubnetID}
     (named : t.name = subnetTopicName base subnet) :
-    GossipTopic.global.find? (·.name == t.name) = none := by
+    GossipTopic.globalTopics.find? (·.name == t.name) = none := by
   rw [List.find?_eq_none]
   intro topic member same
   obtain ⟨c, inside, digit⟩ := exists_digit_subnetTopicName base subnet
   rw [← named, ← (beq_iff_eq.mp same)] at inside
-  simp [no_digit_global topic member c inside] at digit
+  simp [no_digit_globalTopics topic member c inside] at digit
 
 /--
 A base name reads no subnet in the names of another base name.
@@ -119,12 +119,12 @@ theorem gossipTopics_beaconAttestation {config : Config} {fork : Fork} {subnet :
   rcases member with (((((⟨a, lt, same⟩ | other) | other) | other) | other) | other) | other
   · cases same
     exact Base.Uint64.toUInt64_lt_of_lt lt
-  all_goals simp [GossipTopic.gloas] at other
+  all_goals simp [GossipTopic.gloasTopics] at other
 
 /-- The topics of Gloas are those of Fulu, then the four topics that Gloas adds. -/
 theorem gossipTopics_gloas {config : Config} {fork : Fork} (gloas : .glamsterdam ≤ fork)
     (beforeHeze : fork < .hegota) :
-    config.gossipTopics fork = config.gossipTopics .fusaka ++ GossipTopic.gloas := by
+    config.gossipTopics fork = config.gossipTopics .fusaka ++ GossipTopic.gloasTopics := by
   have notHeze : ¬ (.hegota ≤ fork) := Nat.not_le_of_lt beforeHeze
   have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) gloas
   have shapella : Fork.shapella ≤ fork := Nat.le_trans (by decide) gloas

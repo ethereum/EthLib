@@ -69,7 +69,7 @@ inductive RegistrationError where
   /-- The signature does not verify against the validator key that the error gives. -/
   | badSignature (pubkey : BLSPubkey)
   /-- The signing root cannot be computed. -/
-  | root (fault : Err)
+  | rootFailed (fault : Err)
   deriving DecidableEq, Repr
 
 /-- The signed registrations that a builder keeps, one for each key.
@@ -124,7 +124,7 @@ def processRegistration (config : Config) (checks : SignatureChecks)
       throw (.olderThanPrevious registration.timestamp previous.message.timestamp)
   -- The signature of the registration verifies.
   match verifyRegistrationSignature config checks signed with
-  | .error fault => throw (.root fault)
+  | .error fault => throw (.rootFailed fault)
   | .ok false => throw (.badSignature registration.pubkey)
   | .ok true => pure ()
 

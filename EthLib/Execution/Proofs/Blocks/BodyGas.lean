@@ -232,22 +232,22 @@ theorem applyTransactions_txGas_le_of_fusaka {env : BlockEnvironment fork} {body
   exact validateTransaction_gas_le_of_fusaka hFork (checkInclusion_validateTransaction hIncluded)
 
 /-- Each transaction of a body that runs has a type that exists at the fork of its block. -/
-theorem applyTransactions_fork_le {env : BlockEnvironment fork} {body : BodyState}
+theorem applyTransactions_typeAddedAt_le {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {output : BodyOutput fork}
     (h : applyTransactions env body transactions = .ok output) :
-    ∀ tx ∈ transactions, tx.fork ≤ fork := by
+    ∀ tx ∈ transactions, tx.typeAddedAt ≤ fork := by
   intro tx htx
   obtain ⟨_, _, included, hIncluded⟩ := applyTransactions_checkInclusion h tx htx
-  exact checkInclusion_fork_le hIncluded
+  exact checkInclusion_typeAddedAt_le hIncluded
 
 /-- Each transaction of a block that passes its transition has a type that exists at its fork. -/
-theorem stateTransition_fork_le {chain : BlockChain} {block : Block fork Transaction}
+theorem stateTransition_typeAddedAt_le {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
-    ∀ tx ∈ block.transactions, tx.fork ≤ fork := by
+    ∀ tx ∈ block.transactions, tx.typeAddedAt ≤ fork := by
   obtain ⟨run, -⟩ := stateTransition_steps h
   obtain ⟨_, -, hApply, -⟩ := runBody_eq_ok.mp run.bodyOk
   obtain ⟨state, body, txs, -, -, hTxs, -⟩ := applyBody_receipts hApply
-  exact applyTransactions_fork_le hTxs
+  exact applyTransactions_typeAddedAt_le hTxs
 
 /-- Each transaction of a block that passes its transition has gas limit at most the block's. -/
 theorem stateTransition_txGas_le {chain : BlockChain} {block : Block fork Transaction}
@@ -324,8 +324,8 @@ theorem stateTransition_checkGasLimitAcross {chain : BlockChain} {block : Block 
       Fees.GasLimit.checkGasLimitAcross parent.fork fork block.header.gasLimit
         parent.header.gasLimit = true := by
   obtain ⟨run, -⟩ := stateTransition_steps h
-  obtain ⟨parent, hLast, hFork, hHead⟩ := checkBlock_checkHeader run.checksOk
-  obtain ⟨-, -, -, -, hLimit, -⟩ := checkHeader_eq_ok_iff.mp hHead
+  obtain ⟨parent, hLast, hFork, hHead⟩ := checkBlock_checkHeaderWithoutSeal run.checksOk
+  obtain ⟨-, -, -, -, hLimit, -⟩ := checkHeaderWithoutSeal_eq_ok_iff.mp hHead
   exact ⟨parent, hLast, hFork, hLimit⟩
 
 /-- A block that passes its transition has a parent, the last recent block.

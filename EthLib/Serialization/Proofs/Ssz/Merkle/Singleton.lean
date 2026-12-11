@@ -98,9 +98,9 @@ theorem calculateMultiMerkleRootUnchecked_singleton {leaf root : Bytes} {proof :
   rw [calculateMultiMerkleRootUnchecked_eq built rfl proofCount,
     multiproofNodes_eq built rfl]
   -- The Merkle multiproof of one node climbs its path.
-  have rebuilt := verify_singleton sszNodeHash inside leaf proof
+  have rebuilt := multiproofRoot_singleton sszNodeHash inside leaf proof
     (by simp [gindexPosition, count, height])
-  simp only [verify] at rebuilt
+  simp only [multiproofRoot] at rebuilt
   simp only [height, List.map_cons, List.map_nil, List.zip_cons_cons, List.zip_nil_right,
     List.singleton_append] at rebuilt ⊢
   rw [rebuilt, ← climbed]

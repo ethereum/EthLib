@@ -151,13 +151,13 @@ theorem calculateMultiMerkleRootUnchecked_complete {leaves proof : List Bytes}
   obtain ⟨accepted, shape⟩ := getHelperIndices_ok built
   -- The Merkle rebuild of a nonempty request in the tree always succeeds.
   obtain ⟨root, rebuilt⟩ := Option.isSome_iff_exists.mp
-    (verify_isSome sszNodeHash (by simpa using rejectRelated_nonempty accepted)
+    (multiproofRoot_isSome sszNodeHash (by simpa using rejectRelated_nonempty accepted)
       (rejectRelated_inTree accepted) (by simpa using leafCount)
       (by simpa [shape] using proofCount))
   refine ⟨root, ?_⟩
   rw [calculateMultiMerkleRootUnchecked_eq built leafCount proofCount,
     multiproofNodes_eq built leafCount]
-  simp only [verify] at rebuilt
+  simp only [multiproofRoot] at rebuilt
   simp [rebuilt]
 
 /-- A successful reconstruction agrees with the finite tree supplying its nodes. -/

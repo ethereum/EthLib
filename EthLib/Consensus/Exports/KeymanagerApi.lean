@@ -76,7 +76,7 @@ def keymanagerJsonExport (args : PyValue) : Result PyValue := pyExport keymanage
 /-- The state of a client as the export gives it: its record as JSON text and its keys. -/
 def keyStateJson (state : KeyState) : Json :=
   Json.mkObj [
-    ("slashing_protection", slashingProtectionJson jsonText state.protection),
+    ("slashing_protection", slashingProtectionJson jsonText state.slashingProtection),
     ("local_keys", .arr (state.localKeys.map fun key =>
       Interchange.bytesJson key.pubkey.bytes).toArray)]
 
@@ -100,14 +100,15 @@ def keymanagerRunOf (args : Nat × Nat × ExecutionAddress × UInt64 × String �
     | some chain => some <$> chainViewOf chain
     | none => pure none
   let config : ClientConfig :=
-    { limits := { memory, work }, defaultFeeRecipient := feeRecipient,
-      defaultGasLimit := gasLimit, defaultGraffiti := graffiti, builder }
+    { kdfLimits := { memory, work }, defaultFeeRecipient := feeRecipient,
+      defaultGasLimit := gasLimit, defaultGraffiti := graffiti,
+      defaultBuilderConfig := builder }
   let record ← toResult none
     (readSlashingProtection jsonText "" (.str protection))
-  let start : KeyState := { localKeys := [], remoteKeys := [], protection := record }
+  let start : KeyState := { localKeys := [], remoteKeys := [], slashingProtection := record }
   let (responses, state) := calls.foldl (init := ([], start)) fun (responses, state) call =>
     let (method, path, body) := call
-    let (response, state) := handle jsonText config chain state method path body.toJson
+    let (response, state) := handleRequest jsonText config chain state method path body.toJson
     ((response.status, PyValue.ofJson response.body) :: responses, state)
   return (responses.reverse, PyValue.ofJson (keyStateJson state))
 

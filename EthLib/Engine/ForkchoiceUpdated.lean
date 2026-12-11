@@ -2,7 +2,7 @@ module
 
 public import EthLib.Base.ByHash
 public import EthLib.Base.ByteOrder
-public import EthLib.Base.ChainConfig
+public import EthLib.Base.ChainConfig.Basic
 public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Engine.Json
 public import EthLib.Engine.TransitionConfiguration
@@ -93,7 +93,7 @@ def ancestors (tree : PayloadTree) : Nat → Hash32 → List Hash32
   -- The fuel bounds the walk, so a tree whose parents form a cycle still ends.
   | 0, _ => []
   | fuel + 1, hash =>
-    match tree.lookup hash with
+    match tree[hash]? with
     -- A held block, then the ancestors of its parent.
     | some p => hash :: ancestors tree fuel p.parentHash
     -- The chain stops at the first block that the tree does not hold.
@@ -111,7 +111,7 @@ def findOnChain {β : Type} (tree : PayloadTree) (test : Hash32 → KnownPayload
     Nat → Hash32 → Option β
   | 0, _ => none
   | fuel + 1, hash =>
-    match tree.lookup hash with
+    match tree[hash]? with
     | some p =>
       match test hash p with
       | some answer => some answer
@@ -143,7 +143,7 @@ def latestValidHash (tree : PayloadTree) (hash : Hash32) : Option Hash32 :=
   -- It is `0x00..00` when that ancestor is a PoW block.
   --
   -- It is `null` when no such ancestor is known.
-  (latestValid tree hash).map fun v => if (tree.lookup v).any (·.isPow) then ZERO_HASH else v
+  (latestValid tree hash).map fun v => if (tree[v]?).any (·.isPow) then ZERO_HASH else v
 
 /-- The totals of the most recent block of proof of work on the chain of a block, if any. -/
 def latestPow (tree : PayloadTree) (hash : Hash32) : Option (Nat × Nat) :=
@@ -175,7 +175,7 @@ def chainPassesTerminalCheck (transition : TransitionConfiguration) (tree : Payl
 
 The finalized hash of the request does not count. -/
 def transitionFinalized (tree : PayloadTree) (finalized : Option Hash32) : Bool :=
-  match finalized.bind (tree.lookup ·) with
+  match finalized.bind (tree[·]?) with
   -- EIP-3675: `TRANSITION_BLOCK` is the earliest PoS block of the canonical chain.
   --
   -- A finalized PoS block is that block or a descendant of it, so that block is finalized too.
@@ -216,7 +216,7 @@ def forkchoiceUpdated (transition : TransitionConfiguration) (tree : PayloadTree
   -- The execution layer knows the blocks of the tree, and the finalized block of an earlier update.
   --
   -- Its configuration of the transition gives the terminal total difficulty.
-  match tree.lookup state.headBlockHash with
+  match tree[state.headBlockHash]? with
   -- Steps 1 and 9: an unknown head is `SYNCING`, with a `null` latest valid hash.
   --
   -- Step 1 lets the client start a sync, which EthLib leaves out.
@@ -630,7 +630,7 @@ def forkchoiceUpdatedCall (config : ChainConfig) (transition : TransitionConfigu
     -- EthLib holds no state, so the error carries no head.
     let decoded ← payloadAttributesOfVersion version j
     -- The update applies only a head that the tree holds, so this branch never runs.
-    let some known := tree.lookup h | return (status, head, none)
+    let some known := tree[h]? | return (status, head, none)
     -- Step 8.2: attributes that pass every check begin a build on the head.
     --
     -- EthLib returns them, as those of the fork of their timestamp, and the response gives the ID.

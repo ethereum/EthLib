@@ -102,8 +102,8 @@ RFC 8018 §5.2 bounds the parameters, and SHA-256 bounds the inputs.
 
 The key is then the first `dkLen` bytes of the blocks.
 -/
-theorem pbkdf2_eq_ok_iff {password salt key : ByteArray} {iterations length : Nat} :
-    pbkdf2 password salt iterations length = .ok key ↔
+theorem pbkdf2Sha256_eq_ok_iff {password salt key : ByteArray} {iterations length : Nat} :
+    pbkdf2Sha256 password salt iterations length = .ok key ↔
       (0 < iterations ∧ 0 < length ∧ length ≤ MAX_LENGTH ∧ password.size < 2 ^ 61 ∧
         64 + salt.size + 4 < 2 ^ 61) ∧
       key = (blocks Hmac.SHA256 password salt iterations ((length + HASH_LEN - 1) / HASH_LEN) 1
@@ -111,20 +111,20 @@ theorem pbkdf2_eq_ok_iff {password salt key : ByteArray} {iterations length : Na
   derive_eq_ok_iff
 
 /-- PBKDF2-HMAC-SHA-256 succeeds exactly when the parameters and the input sizes are in bounds. -/
-theorem pbkdf2_ok_iff {password salt : ByteArray} {iterations length : Nat} :
-    (∃ key, pbkdf2 password salt iterations length = .ok key) ↔
+theorem pbkdf2Sha256_ok_iff {password salt : ByteArray} {iterations length : Nat} :
+    (∃ key, pbkdf2Sha256 password salt iterations length = .ok key) ↔
       0 < iterations ∧ 0 < length ∧ length ≤ MAX_LENGTH ∧ password.size < 2 ^ 61 ∧
         64 + salt.size + 4 < 2 ^ 61 :=
   derive_ok_iff
 
 /-- A successful PBKDF2-HMAC-SHA-256 derivation has exactly the requested number of bytes. -/
-theorem pbkdf2_size {password salt key : ByteArray} {iterations length : Nat}
-    (h : pbkdf2 password salt iterations length = .ok key) : key.size = length :=
+theorem pbkdf2Sha256_size {password salt key : ByteArray} {iterations length : Nat}
+    (h : pbkdf2Sha256 password salt iterations length = .ok key) : key.size = length :=
   derive_size h
 
 /-- Zero iterations are rejected for every password, salt and requested length. -/
-theorem pbkdf2_zero_iterations (password salt : ByteArray) (length : Nat) :
-    pbkdf2 password salt 0 length = .error .zeroIterations :=
+theorem pbkdf2Sha256_zero_iterations (password salt : ByteArray) (length : Nat) :
+    pbkdf2Sha256 password salt 0 length = .error .zeroIterations :=
   derive_zero_iterations _ _ _ _
 
 /-! ## PBKDF2-HMAC-SHA-512 -/

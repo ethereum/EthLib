@@ -143,14 +143,15 @@ theorem capabilityLength_ne_zero_iff {c : Networking.Devp2p.Capability} :
 namespace SnapMessage
 
 /-- Each access list of a message keeps the bytes of its own encoding. -/
-def Kept (m : SnapMessage) : Prop :=
-  ∀ e ∈ m.kept, Serialization.Rlp.encode e.item = .ok e.bytes
+def EncodedItemsAgree (m : SnapMessage) : Prop :=
+  ∀ e ∈ m.encodedItems, Serialization.Rlp.encode e.item = .ok e.bytes
 
 /-- A message whose ID the version uses reads back from its ID and its item.
 
 Its access lists must keep their own encodings, and `data` must encode its item. -/
 theorem ofItem_toItem {version : SnapVersion} {m : SnapMessage} {data : ByteArray}
-    (hm : usesId version m.id) (hk : m.Kept) (hd : Serialization.Rlp.encode m.toItem = .ok data) :
+    (hm : usesId version m.id) (hk : m.EncodedItemsAgree)
+    (hd : Serialization.Rlp.encode m.toItem = .ok data) :
     ofItem version m.id m.toItem data = .ok m := by
   cases m
   case blockAccessLists i ls =>
@@ -172,7 +173,7 @@ When `data` encodes the item, each access list keeps its own encoding. -/
 theorem ofItem_eq_ok_iff {version : SnapVersion} {id : Nat} {item : Item} {data : ByteArray}
     {m : SnapMessage} (hd : Serialization.Rlp.encode item = .ok data) :
     ofItem version id item data = .ok m ↔
-      id = m.id ∧ usesId version m.id ∧ item = m.toItem ∧ m.Kept := by
+      id = m.id ∧ usesId version m.id ∧ item = m.toItem ∧ m.EncodedItemsAgree := by
   constructor
   · intro h
     unfold ofItem at h
@@ -200,7 +201,7 @@ theorem ofItem_eq_ok_iff {version : SnapVersion} {id : Nat} {item : Item} {data 
           rw [Item.field_bind_eq_ok] at h
           obtain ⟨_, rfl, h⟩ := h
         cases h
-        all_goals exact ⟨rfl, hu, rfl, by simp [Kept, kept]⟩
+        all_goals exact ⟨rfl, hu, rfl, by simp [EncodedItemsAgree, encodedItems]⟩
     · simp [hu, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   · rintro ⟨rfl, hm, rfl, hk⟩
     exact ofItem_toItem hm hk hd
@@ -221,8 +222,9 @@ theorem encode_of_decode {version : SnapVersion} {id : Nat} {data : ByteArray} {
 /-- Each access list that the decoder reads from `data` keeps the bytes of its encoding.
 
 So its hash reads those bytes, and no caller has to encode it again. -/
-theorem kept_of_decode {version : SnapVersion} {id : Nat} {data : ByteArray} {m : SnapMessage}
-    (h : decode version id data = .ok m) : m.Kept := by
+theorem encodedItemsAgree_of_decode {version : SnapVersion} {id : Nat} {data : ByteArray}
+    {m : SnapMessage}
+    (h : decode version id data = .ok m) : m.EncodedItemsAgree := by
   unfold decode at h
   cases hd : Serialization.Rlp.decode data with
   | error e => simp [hd, Except.mapError, bind, Except.bind] at h
@@ -235,7 +237,7 @@ theorem kept_of_decode {version : SnapVersion} {id : Nat} {data : ByteArray} {m 
 
 Its access lists must keep the bytes of their own encodings. -/
 theorem decode_encode {version : SnapVersion} {m : SnapMessage} {data : ByteArray}
-    (hm : usesId version m.id) (hk : m.Kept) (h : m.encode = .ok data) :
+    (hm : usesId version m.id) (hk : m.EncodedItemsAgree) (h : m.encode = .ok data) :
     decode version m.id data = .ok m := by
   -- The encoder writes the RLP item of the message, so the RLP decoder reads that item back.
   have hd : Serialization.Rlp.encode m.toItem = .ok data := by
@@ -248,8 +250,8 @@ theorem decode_encode {version : SnapVersion} {m : SnapMessage} {data : ByteArra
 
 The access lists of each must keep the bytes of their own encodings. -/
 theorem eq_of_encode_eq {version : SnapVersion} {m₁ m₂ : SnapMessage} {data : ByteArray}
-    (hm₁ : usesId version m₁.id) (hk₁ : m₁.Kept) (h₁ : m₁.encode = .ok data)
-    (hk₂ : m₂.Kept) (h₂ : m₂.encode = .ok data) (hid : m₁.id = m₂.id) : m₁ = m₂ := by
+    (hm₁ : usesId version m₁.id) (hk₁ : m₁.EncodedItemsAgree) (h₁ : m₁.encode = .ok data)
+    (hk₂ : m₂.EncodedItemsAgree) (h₂ : m₂.encode = .ok data) (hid : m₁.id = m₂.id) : m₁ = m₂ := by
   -- Both decode from the same ID and the same bytes, and decoding is a function.
   have e₂ := decode_encode (hid ▸ hm₁) hk₂ h₂
   rw [← hid, decode_encode hm₁ hk₁ h₁] at e₂
@@ -280,7 +282,7 @@ theorem messageCount_le_iff_unknownId {version : SnapVersion} {n : Nat} :
     simp [ofItem, hu, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
   · intro h
     refine Nat.not_lt.mp fun hlt => ?_
-    have last (m : SnapMessage) (hm : usesId version m.id) (hk : m.Kept)
+    have last (m : SnapMessage) (hm : usesId version m.id) (hk : m.EncodedItemsAgree)
         (hm' : ∃ data, Serialization.Rlp.encode m.toItem = .ok data)
         (hid : m.id = version.messageCount - 1) : False := by
       obtain ⟨data, hd⟩ : ∃ data, Serialization.Rlp.encode m.toItem = .ok data := hm'
@@ -288,8 +290,10 @@ theorem messageCount_le_iff_unknownId {version : SnapVersion} {n : Nat} :
       rw [ofItem_toItem hm hk hd] at this
       cases this
     cases version
-    · exact last (.trieNodes 0 []) (by decide) (by simp [Kept, kept]) ⟨_, rfl⟩ rfl
-    · exact last (.blockAccessLists 0 []) (by decide) (by simp [Kept, kept]) ⟨_, rfl⟩ rfl
+    · exact last (.trieNodes 0 []) (by decide) (by simp [EncodedItemsAgree, encodedItems])
+        ⟨_, rfl⟩ rfl
+    · exact last (.blockAccessLists 0 []) (by decide)
+        (by simp [EncodedItemsAgree, encodedItems]) ⟨_, rfl⟩ rfl
 
 /-- A response that answers a request repeats its request ID. -/
 theorem requestId_of_answers {request response : SnapMessage}

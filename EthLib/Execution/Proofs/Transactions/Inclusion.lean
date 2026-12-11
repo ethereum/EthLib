@@ -331,10 +331,10 @@ theorem checkInclusion_validateTransaction {fork : Fork} {chainId : UInt64}
   exact run.intrinsicGasOk
 
 /-- A transaction that may enter its block has a type that exists at the fork of the block. -/
-theorem checkInclusion_fork_le {fork : Fork} {chainId : UInt64} {env : BlockEnvironment fork}
+theorem checkInclusion_typeAddedAt_le {fork : Fork} {chainId : UInt64} {env : BlockEnvironment fork}
     {used : BlockGas} {state : TransactionState} {tx : Transaction} {inc : Included}
-    (h : checkInclusion chainId env used state tx = .ok inc) : tx.fork ≤ fork :=
-  validateTransaction_fork_le (checkInclusion_validateTransaction h)
+    (h : checkInclusion chainId env used state tx = .ok inc) : tx.typeAddedAt ≤ fork :=
+  validateTransaction_typeAddedAt_le (checkInclusion_validateTransaction h)
 
 /-! ## What a passing transaction pays -/
 

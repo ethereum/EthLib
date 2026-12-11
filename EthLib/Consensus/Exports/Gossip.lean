@@ -96,8 +96,8 @@ def gossipTopicBoundExport (name fork topic : ByteArray) : Result UInt64 := do
   let some topic := GossipTopic.ofName? topicName
     | rejectArgument none s!"{topicName} names no topic"
   -- Only a topic that the fork lists has a bound.
-  let some bound := topicBound preset config fork topic
-    | throw (BoundsError.topicNotAtFork topicName fork).fault
+  let some bound := topicPayloadBound preset config fork topic
+    | throw (BoundsError.topicNotAtFork topicName fork).codeAndMessage
   return bound
 
 /-- The code and the message of an error of a gossip message.

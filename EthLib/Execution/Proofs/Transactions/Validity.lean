@@ -126,37 +126,39 @@ theorem dataCost_le_append (fork : Fork) (a b : ByteArray) :
 /-- From Istanbul, call data costs the standard price of a token for each of its tokens.
 
 [EIP-7623](https://eips.ethereum.org/EIPS/eip-7623#specification) writes the price so. -/
-theorem dataCost_eq_tokens {fork : Fork} (h : fork ≥ .istanbul) (data : ByteArray) :
-    dataCost fork data = TX_DATA_TOKEN_STANDARD * tokens data := by
+theorem dataCost_eq_calldataTokens {fork : Fork} (h : fork ≥ .istanbul) (data : ByteArray) :
+    dataCost fork data = TX_DATA_TOKEN_STANDARD * calldataTokens data := by
   -- From Istanbul a zero byte costs 4 and a nonzero byte 16, one and four tokens of 4 gas.
-  simp only [dataCost_eq, tokens, gasSchedule, h, ite_true, TX_DATA_PER_ZERO,
+  simp only [dataCost_eq, calldataTokens, gasSchedule, h, ite_true, TX_DATA_PER_ZERO,
     TX_DATA_TOKEN_STANDARD]
   omega
 
 /-- The tokens of call data add up over concatenation. -/
-theorem tokens_append (a b : ByteArray) : tokens (a ++ b) = tokens a + tokens b := by
+theorem calldataTokens_append (a b : ByteArray) :
+    calldataTokens (a ++ b) = calldataTokens a + calldataTokens b := by
   have ha := zeroBytes_le_size a
   have hb := zeroBytes_le_size b
-  simp only [tokens, zeroBytes_append, ByteArray.size_append]
+  simp only [calldataTokens, zeroBytes_append, ByteArray.size_append]
   omega
 
 /-- Call data has at least one token per byte. -/
-theorem size_le_tokens (data : ByteArray) : data.size ≤ tokens data := by
+theorem size_le_calldataTokens (data : ByteArray) : data.size ≤ calldataTokens data := by
   have h := zeroBytes_le_size data
-  simp only [tokens]
+  simp only [calldataTokens]
   omega
 
 /-- Call data has at most four tokens per byte. -/
-theorem tokens_le_four_mul_size (data : ByteArray) : tokens data ≤ 4 * data.size := by
+theorem calldataTokens_le_four_mul_size (data : ByteArray) :
+    calldataTokens data ≤ 4 * data.size := by
   have h := zeroBytes_le_size data
-  simp only [tokens]
+  simp only [calldataTokens]
   omega
 
 /-- The floor tokens of call data add up over concatenation, at every fork. -/
 theorem floorTokens_append (fork : Fork) (a b : ByteArray) :
     floorTokens fork (a ++ b) = floorTokens fork a + floorTokens fork b := by
   unfold floorTokens
-  split <;> simp [tokens_append, ByteArray.size_append, Nat.mul_add]
+  split <;> simp [calldataTokens_append, ByteArray.size_append, Nat.mul_add]
 
 /-- The creation term beyond the base combines deployment and init code prices. -/
 theorem createCost_eq (fork : Fork) (size : Nat) :
@@ -263,7 +265,7 @@ theorem validateTransaction_eq_ok_iff {fork : Fork} {sender : Address} {tx : Tra
         -- Its priority fee per gas is at most its maximum fee per gas.
         --
         -- Its type exists at the fork.
-        validateTransaction.feesInverted tx = false ∧ tx.fork ≤ fork := by
+        validateTransaction.feesInverted tx = false ∧ tx.typeAddedAt ≤ fork := by
   unfold validateTransaction
   by_cases hg : fork ≥ .glamsterdam
   · have hlt : ¬ fork < .glamsterdam := Nat.not_lt.mpr hg
@@ -314,8 +316,8 @@ theorem validateTransaction_ok {fork : Fork} {sender : Address} {tx : Transactio
   exact ⟨hGas, hMin, hNonce, hInit, hCap, fun hg => ⟨(hAfter hg).1, (hAfter hg).2.1⟩⟩
 
 /-- A transaction that passes the type, gas, nonce and fee rules has a type that the fork has. -/
-theorem validateTransaction_fork_le {fork : Fork} {sender : Address} {tx : Transaction}
-    {gas : Nat} (h : validateTransaction fork sender tx = .ok gas) : tx.fork ≤ fork := by
+theorem validateTransaction_typeAddedAt_le {fork : Fork} {sender : Address} {tx : Transaction}
+    {gas : Nat} (h : validateTransaction fork sender tx = .ok gas) : tx.typeAddedAt ≤ fork := by
   obtain ⟨-, -, -, -, -, -, -, hType⟩ := validateTransaction_eq_ok_iff.mp h
   exact hType
 

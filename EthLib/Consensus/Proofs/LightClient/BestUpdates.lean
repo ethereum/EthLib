@@ -27,12 +27,13 @@ variable {preset : Preset}
 /-! ## An upgrade keeps the rank -/
 
 /-- A branch with zero nodes in front is all zero exactly when the branch is. -/
-theorem normalizeBranch_eq_replicate_iff {depth gindex : Nat} {branch : Vector Bytes32 depth}
+theorem normalizeMerkleBranchVector_eq_replicate_iff {depth gindex : Nat}
+    {branch : Vector Bytes32 depth}
     (deeper : depth ≤ Nat.log2 gindex) :
-    normalizeBranch branch gindex deeper = Vector.replicate _ ZERO_HASH ↔
+    normalizeMerkleBranchVector branch gindex deeper = Vector.replicate _ ZERO_HASH ↔
       branch = Vector.replicate _ ZERO_HASH := by
   rw [← Vector.toList_inj, ← Vector.toList_inj]
-  simp only [normalizeBranch, normalizeMerkleBranch, Vector.toList_mk,
+  simp only [normalizeMerkleBranchVector, normalizeMerkleBranch, Vector.toList_mk,
     Vector.toList_replicate, List.append_eq_replicate_iff, List.length_replicate,
     Vector.length_toList]
   constructor
@@ -42,12 +43,13 @@ theorem normalizeBranch_eq_replicate_iff {depth gindex : Nat} {branch : Vector B
     exact ⟨by omega, by simp, rest⟩
 
 /-- The test that a branch is all zero gives the same answer with zero nodes in front. -/
-theorem normalizeBranch_beq_replicate {depth gindex : Nat} {branch : Vector Bytes32 depth}
+theorem normalizeMerkleBranchVector_beq_replicate {depth gindex : Nat}
+    {branch : Vector Bytes32 depth}
     (deeper : depth ≤ Nat.log2 gindex) :
-    (normalizeBranch branch gindex deeper == Vector.replicate _ ZERO_HASH) =
+    (normalizeMerkleBranchVector branch gindex deeper == Vector.replicate _ ZERO_HASH) =
       (branch == Vector.replicate _ ZERO_HASH) := by
   rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
-  exact normalizeBranch_eq_replicate_iff deeper
+  exact normalizeMerkleBranchVector_eq_replicate_iff deeper
 
 /-- An upgraded update keeps its rank. -/
 theorem LightClientUpdate.updateRank_upgrade {config : Config} {pre post : Fork}
@@ -63,7 +65,7 @@ theorem LightClientUpdate.updateRank_upgrade {config : Config} {pre post : Fork}
   have finalizedBeacon := LightClientHeader.upgrade_beacon finalizedOk
   simp only [updateRank, LightClientUpdate.isSyncCommitteeUpdate,
     LightClientUpdate.isFinalityUpdate, attestedBeacon, finalizedBeacon, bne,
-    normalizeBranch_beq_replicate]
+    normalizeMerkleBranchVector_beq_replicate]
 
 /-- The ranking of two updates of any forks is the order of their ranks. -/
 theorem isBetterAnyUpdate_eq {config : Config} {newUpdate oldUpdate : AnyLightClientUpdate preset}

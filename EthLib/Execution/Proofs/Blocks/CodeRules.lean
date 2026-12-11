@@ -252,7 +252,7 @@ private theorem keepsCodeOrigin_runTransaction {Meter : Type} [GasMeter Meter]
 The type of the transaction must exist at the fork. -/
 private theorem keeps_processTransaction {env : BlockEnvironment fork} {block : BlockState}
     {included : Transactions.Included} {tx : Transaction}
-    {output : Transactions.TransactionOutput} (hfork : tx.fork ≤ fork)
+    {output : Transactions.TransactionOutput} (hfork : tx.typeAddedAt ≤ fork)
     (h : Transactions.processTransaction env block included tx = .ok output) :
     Keeps fork (TransactionState.ofBlock block) output.state := by
   refine ⟨?_, fun codeHash code hc =>
@@ -356,12 +356,12 @@ private theorem Carried.join {pre : State} {body body' : BodyState} {tx : Transa
   exact carried.incorporate keeps
 
 /-- A step that keeps the origin and the rules on a block state carries the codes. -/
-private theorem Carried.onBlock {pre : State} {block block' : BlockState}
+private theorem Carried.runAsTransaction {pre : State} {block block' : BlockState}
     {step : TransactionState → Except State.StateError TransactionState}
     (carried : Carried pre fork block)
     (keeps : ∀ tx, step (.ofBlock block) = .ok tx → Keeps fork (.ofBlock block) tx)
-    (h : onBlock block step = .ok block') : Carried pre fork block' := by
-  obtain ⟨tx, htx, rfl⟩ := onBlock_eq_ok h
+    (h : runAsTransaction block step = .ok block') : Carried pre fork block' := by
+  obtain ⟨tx, htx, rfl⟩ := runAsTransaction_eq_ok h
   exact carried.incorporate (keeps tx htx)
 
 /-- A system call that joins the body carries the codes. -/
@@ -386,7 +386,7 @@ private theorem Carried.daoTransfer {pre : State} {config : ChainConfig} {number
     (h : daoTransfer config fork number start = .ok state) : Carried pre fork state := by
   unfold Blocks.daoTransfer at h
   split at h
-  · refine carried.onBlock (fun tx hdao => ?_) h
+  · refine carried.runAsTransaction (fun tx hdao => ?_) h
     exact Base.foldlM_ok_rel (Keeps fork) Keeps.refl Keeps.trans
       (fun _ _ _ step => keeps_moveEther step) hdao
   · cases h
@@ -416,7 +416,8 @@ private theorem Carried.applyTransaction {pre : State} {env : BlockEnvironment f
     (h : applyTransaction env index before tx = .ok after) : Carried pre fork after.block := by
   obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
   exact Carried.join (body := before.body.beginIndex (index + 1)) carried
-    (keeps_processTransaction (Transactions.checkInclusion_fork_le txRun.includedOk) txRun.outOk)
+    (keeps_processTransaction (Transactions.checkInclusion_typeAddedAt_le txRun.includedOk)
+      txRun.outOk)
     txRun.bodyOk
 
 /-- The transactions of a block carry the codes. -/
@@ -477,7 +478,8 @@ private theorem Carried.applyBody {pre : State} {config : ChainConfig}
         (keeps_foldlM_createEther htx) hj
     · rw [run.withdrawnBefore hShapella]
       exact afterTxs
-  exact (afterWithdrawn.blockRequests (result := (run.requested, _)) run.requestedOk).onBlock
+  exact
+    (afterWithdrawn.blockRequests (result := (run.requested, _)) run.requestedOk).runAsTransaction
     (fun _ hp => keeps_payRewards hp) run.rewardedOk
 
 /-! ## The block -/

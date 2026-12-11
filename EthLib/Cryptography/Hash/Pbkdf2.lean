@@ -121,7 +121,8 @@ def derive (H : HashFunction) (password salt : ByteArray) (iterations length : N
 Its time grows with the iteration count times the 32-byte blocks of the output.
 
 The output can reach 128 GiB, so a caller must bound both first (SOUNDNESS.md D1). -/
-def pbkdf2 (password salt : ByteArray) (iterations length : Nat) : Except Pbkdf2Error ByteArray :=
+def pbkdf2Sha256 (password salt : ByteArray) (iterations length : Nat) :
+    Except Pbkdf2Error ByteArray :=
   derive Hmac.SHA256 password salt iterations length
 
 /-- PBKDF2-HMAC-SHA-512, RFC 8018 §5.2, with the output length in bytes.

@@ -41,7 +41,7 @@ structure KeyState where
   /-- The keys that the client signs with through a remote signer. -/
   remoteKeys : List SignerDefinition
   /-- The record of what the keys signed, by EIP-3076. -/
-  protection : Interchange
+  slashingProtection : Interchange
   /-- The fee recipient set for each key, latest first. -/
   feeRecipients : List (BLSPubkey × ExecutionAddress) := []
   /-- The gas limit set for each key, latest first. -/
@@ -63,7 +63,7 @@ def KeyState.isReadonly (state : KeyState) (pubkey : BLSPubkey) : Bool :=
 /-- The settings that a validator client fixes at its start, which the source leaves to it. -/
 structure ClientConfig where
   /-- The bounds on the key derivation of a keystore, which the source does not set. -/
-  limits : Keystore.KdfLimits
+  kdfLimits : Keystore.KdfLimits
   /-- The fee recipient of a key with none set. -/
   defaultFeeRecipient : ExecutionAddress
   /-- The gas limit of a key with none set. -/
@@ -71,6 +71,6 @@ structure ClientConfig where
   /-- The graffiti of a key with none set. -/
   defaultGraffiti : String
   /-- The builder configuration that a key without its own follows. -/
-  builder : ClientBuilderConfig
+  defaultBuilderConfig : ClientBuilderConfig
 
 end EthLib.Consensus.KeymanagerApi

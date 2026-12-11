@@ -340,13 +340,14 @@ theorem responseDesc_eq_messageDesc_phase0
 /-- A chunk with the type and the size limit of a gossip topic has the bound of the topic.
 
 Its largest length is that bound, at a fork that lists the topic. -/
-theorem responseBounds_snd_eq_topicBound {topic : GossipTopic}
+theorem responseBounds_snd_eq_topicPayloadBound {topic : GossipTopic}
     (h : responseDesc preset config chunkFork id = some (topic.messageDesc preset chunkFork))
     (same : id.protocol.sizeLimit preset config chunkFork = topic.sizeLimit preset config chunkFork)
     (listed : topic ∈ config.gossipTopics chunkFork) :
     (responseBounds preset config chunkFork id).map Prod.snd =
-      topicBound preset config chunkFork topic := by
-  simp only [responseBounds, topicBound, topicDesc, listed, h, same, ↓reduceIte, Option.map_some]
+      topicPayloadBound preset config chunkFork topic := by
+  simp only [responseBounds, topicPayloadBound, topicMessageDesc, listed, h, same, ↓reduceIte,
+      Option.map_some]
   cases topic.sizeLimit preset config chunkFork <;> rfl
 
 end EthLib.Consensus.Proofs.ReqResp.ResponseBounds

@@ -1229,7 +1229,7 @@ theorem attestationRewardsResponse_ok {config : Config} {epoch : Epoch}
       ∃ rewarded ideal entries, stateBeforeRewards config state = .ok rewarded ∧
         idealAttestationRewards rewarded = .ok ideal ∧
         attestationRewards config rewarded ids = .ok entries ∧
-        ideal.all (·.fits) = true ∧ entries.all (·.fits) = true ∧
+        ideal.all (·.fitsInt64) = true ∧ entries.all (·.fitsInt64) = true ∧
         envelope = { data := .mkObj [("ideal_rewards", .arr (ideal.map (·.toJson)).toArray),
           ("total_rewards", .arr (entries.map (·.toJson)).toArray)] } := by
   unfold attestationRewardsResponse at answered
@@ -1260,7 +1260,7 @@ theorem attestationRewardsResponse_eq_rewardOutOfRange_iff {config : Config} {ep
         ∃ rewarded ideal entries, stateBeforeRewards config state = .ok rewarded ∧
           idealAttestationRewards rewarded = .ok ideal ∧
           attestationRewards config rewarded ids = .ok entries ∧
-          (ideal.all (·.fits) = false ∨ entries.all (·.fits) = false) := by
+          (ideal.all (·.fitsInt64) = false ∨ entries.all (·.fitsInt64) = false) := by
   unfold attestationRewardsResponse
   by_cases unknown : getCurrentEpoch state = GENESIS_EPOCH ∨ getPreviousEpoch state ≠ epoch ∨
       (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat ≠ 0
@@ -1296,7 +1296,8 @@ theorem attestationRewardsResponse_eq_rewardOutOfRange_iff {config : Config} {ep
     -- Both lists compute, so the answer is the check of the range, or the JSON after it.
     simp only [idealOk, entriesOk, Except.mapError, bind, Except.bind, Except.ok.injEq,
       exists_and_left, exists_eq_left']
-    cases ideal.all (·.fits) <;> cases entries.all (·.fits) <;> simp [ensure, pure, Except.pure]
+    cases ideal.all (·.fitsInt64) <;> cases entries.all (·.fitsInt64) <;>
+        simp [ensure, pure, Except.pure]
 
 /-- For a state from Altair, each computed part of a vote lies strictly between `-2^58` and `2^58`.
 
@@ -1410,14 +1411,14 @@ theorem attestationRewardsResponse_ne_rewardOutOfRange_of_altair (altair : .alta
           (by decide)
       omega
   -- Each amount of both lists fits, so the check of the range passes.
-  have idealFit : ideal.all (·.fits) = true := List.all_eq_true.mpr fun rates member => by
+  have idealFit : ideal.all (·.fitsInt64) = true := List.all_eq_true.mpr fun rates member => by
     have := idealAttestationRewards_lt_of_altair altair idealed member
-    simp only [IdealAttestationRewards.fits, int64Fits, Bool.and_eq_true, decide_eq_true_eq]
+    simp only [IdealAttestationRewards.fitsInt64, int64Fits, Bool.and_eq_true, decide_eq_true_eq]
     omega
-  have totalFit : entries.all (·.fits) = true := List.all_eq_true.mpr fun entry member => by
+  have totalFit : entries.all (·.fitsInt64) = true := List.all_eq_true.mpr fun entry member => by
     have := attestationRewards_flags_lt_of_altair altair answered member
     have := attestationRewards_inactivity_le_of_altair altair answered member
-    simp only [AttestationRewards.fits, int64Fits, Bool.and_eq_true, decide_eq_true_eq]
+    simp only [AttestationRewards.fitsInt64, int64Fits, Bool.and_eq_true, decide_eq_true_eq]
     omega
   rw [idealFit, totalFit] at unfit
   simp at unfit
@@ -1657,7 +1658,7 @@ theorem syncCommitteeRewardsResponse_ok {aggregate : SyncAggregate preset}
     (answered : syncCommitteeRewardsResponse state aggregate ids = .ok envelope) :
     ∃ (altair : .altair ≤ fork) (entries : List SyncCommitteeReward),
       syncCommitteeRewards state altair aggregate ids = .ok entries ∧
-        entries.all (·.fits) = true ∧
+        entries.all (·.fitsInt64) = true ∧
         envelope = { data := .arr (entries.map (·.toJson)).toArray } := by
   unfold syncCommitteeRewardsResponse at answered
   by_cases altair : .altair ≤ fork
@@ -1734,9 +1735,9 @@ theorem syncCommitteeRewardsResponse_of_syncCommitteeRewards {altair : .altair �
     syncCommitteeRewardsResponse state aggregate ids =
       .ok { data := .arr (entries.map (·.toJson)).toArray } := by
   -- Each reward fits 64 bits, so the check of the range passes.
-  have fit : entries.all (·.fits) = true := List.all_eq_true.mpr fun entry member => by
+  have fit : entries.all (·.fitsInt64) = true := List.all_eq_true.mpr fun entry member => by
     have := syncCommitteeRewards_reward_lt computed member
-    simp only [SyncCommitteeReward.fits, int64Fits, decide_eq_true_eq]
+    simp only [SyncCommitteeReward.fitsInt64, int64Fits, decide_eq_true_eq]
     omega
   simp [syncCommitteeRewardsResponse, altair, computed, Except.mapError, bind, Except.bind,
     ensure, fit, pure, Except.pure]

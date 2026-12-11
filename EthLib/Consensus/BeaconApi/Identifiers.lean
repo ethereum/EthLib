@@ -185,7 +185,7 @@ def blockOfStateRoot (store : Store preset fork) (stateRoot : Root) : Option Roo
   (store.blocks.toList.find? fun (_, block) => block.stateRoot = stateRoot).map (·.1)
 
 /-- The root of a block and the state after it, when the store holds that state. -/
-def stateAfter (store : Store preset fork) (root : Root) :
+def stateAfterBlock (store : Store preset fork) (root : Root) :
     Option (Root × BeaconState preset fork) :=
   store.blockStates[root]?.map (root, ·)
 
@@ -193,18 +193,18 @@ def stateAfter (store : Store preset fork) (root : Root) :
 def resolveStateId (config : Config) (store : Store preset fork) :
     StateId → Option (Root × BeaconState preset fork)
   -- A word names the state after the block that the same block identifier names.
-  | .head => (resolveBlockId config store .head).bind (stateAfter store)
-  | .genesis => (resolveBlockId config store .genesis).bind (stateAfter store)
+  | .head => (resolveBlockId config store .head).bind (stateAfterBlock store)
+  | .genesis => (resolveBlockId config store .genesis).bind (stateAfterBlock store)
   -- EthLib's choice: the state after the checkpoint block, not the checkpoint state.
-  | .finalized => (resolveBlockId config store .finalized).bind (stateAfter store)
+  | .finalized => (resolveBlockId config store .finalized).bind (stateAfterBlock store)
   -- EthLib's choice: the state after the block of the justified checkpoint, as for finalized.
-  | .justified => stateAfter store store.justifiedCheckpoint.root
+  | .justified => stateAfterBlock store store.justifiedCheckpoint.root
   -- EthLib's choice: the state after the block at the slot, so a slot with no block names none.
-  | .slot slot => (resolveBlockId config store (.slot slot)).bind (stateAfter store)
+  | .slot slot => (resolveBlockId config store (.slot slot)).bind (stateAfterBlock store)
   -- EthLib's choice: the state after the first block whose state root field is the root.
   --
   -- So the root of a state after empty slots names none.
-  | .root root => (blockOfStateRoot store root).bind (stateAfter store)
+  | .root root => (blockOfStateRoot store root).bind (stateAfterBlock store)
 
 /-- The index of the validator that an identifier names in a state, or none. -/
 def resolveValidatorId (state : BeaconState preset fork) : ValidatorId → Option ValidatorIndex

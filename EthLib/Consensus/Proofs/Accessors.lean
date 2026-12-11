@@ -1544,6 +1544,32 @@ theorem mem_of_committeeAttesters {bits : Array Bool} {offset : Nat}
   obtain ⟨member, position, found, -, rfl⟩ := mem
   exact Array.mem_toList_iff.mp (List.mem_of_getElem? found)
 
+/-- The attesters of a committee whose bits sit as a block inside longer bits, from its offset.
+
+The block has one bit per member, and the attesters are those of the block alone. -/
+theorem committeeAttesters_block {bits block : Array Bool} {before after : List Bool}
+    {committee : Array ValidatorIndex} (split : bits.toList = before ++ block.toList ++ after)
+    (sized : block.size = committee.size) :
+    committeeAttesters bits before.length committee = committeeAttesters block 0 committee := by
+  have lengths := congrArg List.length split
+  simp only [Array.length_toList, List.length_append] at lengths
+  -- Each bit of the block is the bit at its place in the longer bits.
+  have read : ∀ seat < block.size,
+      bits.getD (before.length + seat) false = block.getD seat false := by
+    intro seat inside
+    rw [Array.getD_eq_getD_getElem?, Array.getD_eq_getD_getElem?, ← Array.getElem?_toList,
+      ← Array.getElem?_toList, split, List.append_assoc,
+      List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
+      List.getElem?_append_left (by simpa using inside)]
+  unfold committeeAttesters
+  rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+  congr 1
+  refine Base.filterMap_congr fun ⟨member, seat⟩ inside => ?_
+  have below : seat < committee.size := by
+    have := (List.mem_zipIdx inside).2.1
+    simpa using this
+  simp only [Nat.zero_add, read seat (sized ▸ below)]
+
 /-- From Electra: with a shuffle that has a value, each committee of a list is read from the state.
 
 The shuffle is that of the epoch of the slot, with its count of committees per slot.

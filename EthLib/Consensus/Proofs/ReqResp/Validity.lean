@@ -392,12 +392,12 @@ The indices of the sidecars of one block are 0, 1, 2 and so on. -/
 theorem isValidBlobSidecarsByRangeResponse_iff (config : Config) (fork : Base.Fork)
     (request : BlobSidecarsByRangeRequest) (sidecars : List ResponseSidecar) :
     isValidBlobSidecarsByRangeResponse config fork request sidecars = true ↔
-      sidecars.length ≤ request.count.toNat * (blobSidecarLimit config fork).toNat ∧
+      sidecars.length ≤ request.count.toNat * (maxBlobSidecarsPerBlock config fork).toNat ∧
       sidecars.length ≤
-        config.MAX_REQUEST_BLOCKS_DENEB.toNat * (blobSidecarLimit config fork).toNat ∧
+        config.MAX_REQUEST_BLOCKS_DENEB.toNat * (maxBlobSidecarsPerBlock config fork).toNat ∧
       (∀ sidecar ∈ sidecars, (request.startSlot.toNat ≤ sidecar.slot.toNat ∧
         sidecar.slot.toNat < request.startSlot.toNat + request.count.toNat) ∧
-        sidecar.index.toNat < (blobSidecarLimit config fork).toNat) ∧
+        sidecar.index.toNat < (maxBlobSidecarsPerBlock config fork).toNat) ∧
       (∀ h : 0 < sidecars.length, sidecars[0].index = 0) ∧
       (∀ i (h : i + 1 < sidecars.length),
         (sidecars[i].slot = sidecars[i + 1].slot ∧

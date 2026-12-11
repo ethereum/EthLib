@@ -145,22 +145,23 @@ def withFutureNonce (state : TransactionState) (sender : Address) (tx : Transact
 namespace ChainView
 
 /-- The blob schedule of the next block, one second after the head. -/
-def nextBlobSchedule (v : ChainView) : Since .dencun (v.head.nextFork v.config) BlobSchedule :=
+def nextBlobSchedule (v : ChainView) :
+    Since .dencun (v.head.submissionFork v.config) BlobSchedule :=
   let header := v.head.block.header
-  chainBlobSchedule v.config (v.head.nextFork v.config) (header.number + 1)
+  chainBlobSchedule v.config (v.head.submissionFork v.config) (header.number + 1)
     (header.timestamp.toNat + 1)
 
 /-- The excess blob gas of the next block, by EIP-4844 and EIP-7918, or 0 before Dencun. -/
 def nextExcessBlobGas (v : ChainView) : Nat :=
   let header := v.head.block.header
-  childExcessBlobGas v.config (v.head.nextFork v.config) header (header.number + 1)
+  childExcessBlobGas v.config (v.head.submissionFork v.config) header (header.number + 1)
     (header.timestamp.toNat + 1)
 
 /-- The environment of the next block, in which a submitted transaction is checked.
 
 Its excess blob gas must fit 64 bits. -/
 def nextEnvironment (v : ChainView) (fits : v.nextExcessBlobGas < 2 ^ 64) :
-    BlockEnvironment (v.head.nextFork v.config) :=
+    BlockEnvironment (v.head.submissionFork v.config) :=
   let head := v.head
   let header := head.block.header
   -- EthLib's choice: the block after the head, one second later, with the head's gas limit.
@@ -197,7 +198,7 @@ def sendRawTransaction (v : ChainView) (bytes : ByteArray) : Except RpcError Has
   -- The next block is EthLib's choice: one second after the head.
   --
   -- So in the last slot before a fork by time, a transaction is decoded at the fork before it.
-  let fork := v.head.nextFork v.config
+  let fork := v.head.submissionFork v.config
   let invalid := fun (e : NetworkError) =>
     invalidInput.toRpcError (some (networkErrorText e))
   -- The raw form decodes at that fork, else code -32000, EthLib's choice.
@@ -216,7 +217,7 @@ def sendRawTransaction (v : ChainView) (bytes : ByteArray) : Except RpcError Has
   --
   -- The proofs verify against the trusted setup of the view, else code -32000, EthLib's choice.
   if let .network w := raw then
-    (validateNetwork v.setup fork w).mapError invalid
+    (validateNetwork v.kzgSetup fork w).mapError invalid
   -- The state of the head, with no transaction before this one.
   let head := TransactionState.ofBlock ⟨v.head.state, ∅, ∅, ∅, ∅⟩
   -- Which transactions a pool keeps is the choice of the node, and the source does not fix it.

@@ -37,12 +37,12 @@ variable {preset : Preset} {fork : Fork}
 /-! ## Errors -/
 
 /-- The error of a block whose payload is not yet verified, with code 503. -/
-def optimisticBlock (root : Root) : ErrorMessage :=
+def optimisticBlockError (root : Root) : ErrorMessage :=
   -- The source names code 503 for an optimistic block; the message is EthLib's.
   { code := 503, message := s!"Block {toHex ⟨root.toArray⟩} is optimistic" }
 
 /-- The error of a request that no collected message answers, with code 404. -/
-def noMatch (what : String) : ErrorMessage :=
+def noMatchError (what : String) : ErrorMessage :=
   -- The message is EthLib's.
   { code := 404, message := s!"No {what} matches the request" }
 
@@ -63,7 +63,8 @@ def constructionError : ValidatorDutyError → ErrorMessage
 def checkNodeVerified (optimistic : OptimisticStore preset fork) (node : ForkChoiceNode) :
     Except ErrorMessage Unit :=
   -- The source: code 503 for a block not yet fully verified by an execution engine.
-  if isNodeExecutionOptimistic optimistic node then .error (optimisticBlock node.root) else .ok ()
+  if isNodeExecutionOptimistic optimistic node then .error (optimisticBlockError node.root)
+  else .ok ()
 
 /-- The node of the fork choice that the data of an attestation resolves to, a choice of EthLib.
 
@@ -79,7 +80,7 @@ def attestationNode (fork : Fork) (data : AttestationData) : ForkChoiceNode :=
 /-- Nothing when a block is verified, or the error with code 503.
 
 A request for a block resolves to its pending node, as for the other requests. -/
-def checkVerified (optimistic : OptimisticStore preset fork) (root : Root) :
+def checkBlockVerified (optimistic : OptimisticStore preset fork) (root : Root) :
     Except ErrorMessage Unit :=
   checkNodeVerified optimistic ⟨root, .pending⟩
 
@@ -135,7 +136,7 @@ def producePayloadAttestationData (config : Config) (store : Store preset fork) 
     (payloadPresent blobDataAvailable : Bool) :
     Except ErrorMessage (Option PayloadAttestationData) := do
   -- Before Gloas: code 400.
-  unless .glamsterdam ≤ fork do throw (beforeFork "payload attestation data" .glamsterdam)
+  unless .glamsterdam ≤ fork do throw (beforeForkError "payload attestation data" .glamsterdam)
   let some head := headRoot config store | .error (internalError "no head")
   -- The block of that slot on the chain of the head.
   --
@@ -178,16 +179,16 @@ def aggregateAttestation (state : BeaconState preset fork)
   if before : fork < .pectra then do
     -- The first match; the source: no attestation for the data root gives code 404.
     let some first := attestations.find? (matchesRequest · dataRoot slot committeeIndex)
-      | .error (noMatch "attestation")
+      | .error (noMatchError "attestation")
     -- The source: code 503 when the block of the data is optimistic.
-    checkVerified optimistic first.data.beaconBlockRoot
+    checkBlockVerified optimistic first.data.beaconBlockRoot
     -- The source: the aggregate of all the attestations with the data of that match.
     (constructAggregate state before first.data attestations).mapError constructionError
   -- From Electra: the single attestations.
   else do
     -- As above: the first match, else code 404; then code 503 when its node is optimistic.
     let some first := singles.find? (singleMatchesRequest · dataRoot slot committeeIndex)
-      | .error (noMatch "attestation")
+      | .error (noMatchError "attestation")
     -- From Gloas the check reads the node that the data votes for, full for an index of 1.
     checkNodeVerified optimistic (attestationNode fork first.data)
     -- The aggregate of the single attestations with that data and of the requested committee.
@@ -216,7 +217,7 @@ def produceSyncCommitteeContribution (state : BeaconState preset fork) (altair :
   unless subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT do
     throw (constructionError (.indexOutOfRange subcommitteeIndex SYNC_COMMITTEE_SUBNET_COUNT))
   -- The source: code 503 when the block of the root is optimistic.
-  checkVerified optimistic root
+  checkBlockVerified optimistic root
   -- The sync committee that signs in the slot.
   let some committee := syncCommitteeAtSlot state altair slot
     | throw (internalError "no sync committee")
@@ -229,7 +230,7 @@ def produceSyncCommitteeContribution (state : BeaconState preset fork) (altair :
   match constructSyncCommitteeContribution state committee root subcommitteeIndex members with
   | .ok contribution => return contribution
   -- The source: no contribution for the block root gives code 404.
-  | .error (.noMessages ..) => throw (noMatch "sync committee message")
+  | .error (.noMessages ..) => throw (noMatchError "sync committee message")
   | .error fault => throw (constructionError fault)
 
 /-! ## Responses -/
@@ -269,6 +270,6 @@ def syncCommitteeContributionResponse (state : BeaconState preset fork)
     return { data := ← apiJsonOr500 (← produceSyncCommitteeContribution state altair optimistic
       messages slot subcommitteeIndex root) }
   -- Before Altair there is no sync committee: code 400.
-  else .error (beforeFork "sync committee contribution" .altair)
+  else .error (beforeForkError "sync committee contribution" .altair)
 
 end EthLib.Consensus.BeaconApi

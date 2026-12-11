@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Base.ChainConfig
+public import EthLib.Base.ChainConfig.Basic
 
 /-!
 # `Fees.BlobBaseFee`

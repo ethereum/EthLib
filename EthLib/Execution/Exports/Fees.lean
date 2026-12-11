@@ -27,7 +27,7 @@ open EthLib.Execution.Fees.BaseFee (calculateBaseFeePerGas)
 open EthLib.Execution.Fees.BlobBaseFee
 
 /-- The blob schedule of a named fork, from Dencun on. -/
-def scheduleOfName (name : String) : Result (Fork × BlobSchedule) := do
+def blobScheduleOfName (name : String) : Result (Fork × BlobSchedule) := do
   -- An unknown fork fails with code 0.
   --
   -- So does Hegotá, whose blob schedule is not yet specified.
@@ -55,7 +55,7 @@ def fakeExponentialExport (args : PyValue) : Result PyValue :=
 /-- The base fee per blob gas at an excess, under the blob schedule of a fork. -/
 def baseFeePerBlobGasOf (args : String × Nat) : Result Nat := do
   let (fork, excess) := args
-  let (_, schedule) ← scheduleOfName fork
+  let (_, schedule) ← blobScheduleOfName fork
   pure (getBaseFeePerBlobGas schedule excess)
 
 /-- The base fee per blob gas at an excess, under the blob schedule of a fork.
@@ -68,7 +68,7 @@ def baseFeePerBlobGasExport (args : PyValue) : Result PyValue :=
 /-- The excess blob gas of a block at a fork, from its parent's excess, blob gas and base fee. -/
 def excessBlobGasOf (args : String × Nat × Nat × Nat) : Result Nat := do
   let (fork, excess, used, baseFee) := args
-  let (fork, schedule) ← scheduleOfName fork
+  let (fork, schedule) ← blobScheduleOfName fork
   pure (calcExcessBlobGas fork schedule excess used baseFee)
 
 /-- The excess blob gas of a block at a fork, from its parent's excess, blob gas and base fee.
@@ -81,7 +81,7 @@ def excessBlobGasExport (args : PyValue) : Result PyValue :=
 /-- The fee of the blobs of a transaction, decoded at a fork, at an excess blob gas. -/
 def blobDataFeeOf (args : String × Nat × ByteArray) : Result Nat := do
   let (fork, excess, tx) := args
-  let (fork, schedule) ← scheduleOfName fork
+  let (fork, schedule) ← blobScheduleOfName fork
   -- A transaction that does not decode at the fork fails with code 0.
   let tx ← toResult none ((Transactions.decodeTransaction fork tx).mapError
     fun e => UnreadArgument.mk s!"transaction rejected: {reprStr e}")

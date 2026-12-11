@@ -571,7 +571,7 @@ The errors are `invalidInputLength`, `outOfGas`, `versionedHashMismatch`, `inval
 The proofs are in `EthLib/Execution/Proofs/Evm/Precompiles/PointEvaluation.lean`.
 A call succeeds exactly when the call data has 192 bytes, the gas covers 50000, the versioned hash
 names the commitment and the proof verifies (`pointEvaluation_eq_ok_iff`).
-Every successful call returns the same 64 bytes (`output_eq`).
+Every successful call returns the same 64 bytes (`successOutput_eq`).
 
 ### Test vectors
 

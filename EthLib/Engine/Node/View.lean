@@ -27,7 +27,7 @@ namespace Node
 
 There is no record for a block that the node does not know as valid, or whose body fails. -/
 def validRecord (node : Node) (hash : Hash32) : Option BlockRecord :=
-  match node.blocks.lookup hash with
+  match node.blocks[hash]? with
   | some ⟨⟨fork, block⟩, _, .valid post⟩ =>
     let parent := block.header.parentHash
     match node.validState parent with
@@ -73,7 +73,7 @@ def view (node : Node) (networkId : Nat) (setup : TrustedSetup) : Option ChainVi
       networkId
       -- The fork ID context comes only from a first canonical block of number zero.
       genesis := (canonical.head h).genesis
-      setup }
+      kzgSetup := setup }
 
 end Node
 

@@ -76,7 +76,7 @@ theorem stateRoot_resolveStateId_root
     {root blockRoot : Root} {state : BeaconState preset fork}
     (resolved : resolveStateId config store (.root root) = some (blockRoot, state)) :
     stateRoot state = .ok root := by
-  simp only [resolveStateId, blockOfStateRoot, stateAfter, Option.bind_eq_some_iff,
+  simp only [resolveStateId, blockOfStateRoot, stateAfterBlock, Option.bind_eq_some_iff,
     Option.map_eq_some_iff] at resolved
   obtain ⟨found, ⟨⟨key, block⟩, hfind, rfl⟩, stateFound, eq⟩ := resolved
   have mem := List.mem_of_find?_eq_some hfind
@@ -274,7 +274,7 @@ theorem finalityCheckpoints_of_genesis_chainSteps {eth1BlockHash : Hash32}
 /-- A field that a fork adds is the error with code 400 exactly when the state is before it. -/
 theorem sinceFork_error_iff {α : Type} {query : String} {first : Fork}
     (field : Since first fork α) :
-    sinceFork query first field = .error (beforeFork query first) ↔ ¬first ≤ fork := by
+    sinceFork query first field = .error (beforeForkError query first) ↔ ¬first ≤ fork := by
   unfold sinceFork
   by_cases since : first ≤ fork <;> simp [since]
 
@@ -285,39 +285,40 @@ theorem sinceFork_ok {α : Type} {query : String} {first : Fork} (field : Since 
 
 /-- The pending deposits are the error with code 400 exactly when the state is before Electra. -/
 theorem pendingDeposits_error_iff (state : BeaconState preset fork) :
-    pendingDeposits state = .error (beforeFork "pending_deposits" .pectra) ↔
+    pendingDeposits state = .error (beforeForkError "pending_deposits" .pectra) ↔
       ¬.pectra ≤ fork :=
   sinceFork_error_iff _
 
 /-- The pending partial withdrawals are the error with code 400 exactly before Electra. -/
 theorem pendingPartialWithdrawals_error_iff (state : BeaconState preset fork) :
     pendingPartialWithdrawals state =
-        .error (beforeFork "pending_partial_withdrawals" .pectra) ↔
+        .error (beforeForkError "pending_partial_withdrawals" .pectra) ↔
       ¬.pectra ≤ fork :=
   sinceFork_error_iff _
 
 /-- The pending consolidations are the error with code 400 exactly before Electra. -/
 theorem pendingConsolidations_error_iff (state : BeaconState preset fork) :
-    pendingConsolidations state = .error (beforeFork "pending_consolidations" .pectra) ↔
+    pendingConsolidations state = .error (beforeForkError "pending_consolidations" .pectra) ↔
       ¬.pectra ≤ fork :=
   sinceFork_error_iff _
 
 /-- The proposer lookahead is the error with code 400 exactly when the state is before Fulu. -/
 theorem proposerLookahead_error_iff (state : BeaconState preset fork) :
-    proposerLookahead state = .error (beforeFork "proposer_lookahead" .fusaka) ↔
+    proposerLookahead state = .error (beforeForkError "proposer_lookahead" .fusaka) ↔
       ¬.fusaka ≤ fork :=
   sinceFork_error_iff _
 
 /-- The pending payments of builders are the error with code 400 exactly before Gloas. -/
 theorem builderPendingPayments_error_iff (state : BeaconState preset fork) :
-    builderPendingPayments state = .error (beforeFork "builder_pending_payments" .glamsterdam) ↔
+    builderPendingPayments state = .error
+        (beforeForkError "builder_pending_payments" .glamsterdam) ↔
       ¬.glamsterdam ≤ fork :=
   sinceFork_error_iff _
 
 /-- The pending withdrawals of builders are the error with code 400 exactly before Gloas. -/
 theorem builderPendingWithdrawals_error_iff (state : BeaconState preset fork) :
     builderPendingWithdrawals state =
-        .error (beforeFork "builder_pending_withdrawals" .glamsterdam) ↔
+        .error (beforeForkError "builder_pending_withdrawals" .glamsterdam) ↔
       ¬.glamsterdam ≤ fork :=
   sinceFork_error_iff _
 

@@ -33,7 +33,7 @@ private theorem keeps_of_blocks_eq {later : Node} (hb : later.blocks = node.bloc
 
 /-- Recording a block over a new or accepted hash keeps the blocks. -/
 private theorem keeps_record {hash : Hash32} {b : KnownBlock}
-    (hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true) :
+    (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true) :
     Keeps node (node.record hash b) := by
   refine ⟨fun {x c} hc hca => ?_, lookup_eq_none_of_grows (grows_insert _ _ _), rfl⟩
   have hne : x ≠ hash := by
@@ -47,7 +47,7 @@ private theorem keeps_record {hash : Hash32} {b : KnownBlock}
 private theorem keeps_executeOn {hash : Hash32}
     {block : (fork : Fork) × Block fork Transaction} {post : Execution.State.State}
     {version : Nat} {params : Lean.Json}
-    (hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true) :
+    (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true) :
     Keeps node (node.executeOn hash block post version params).2 := by
   simp only [Node.executeOn]
   split
@@ -70,7 +70,7 @@ private theorem keeps_validateChain (fuel : Nat) (hash : Hash32) :
 /-- Every known valid block of a node sits on a known valid parent, or on a root hash. -/
 structure ValidParents (node : Node) (root : Hash32) : Prop where
   /-- The parent of a known valid block is a known valid block, or the root hash. -/
-  parent : ∀ hash b post, node.blocks.lookup hash = some b → b.validity = .valid post →
+  parent : ∀ (hash : Hash32) b post, node.blocks[hash]? = some b → b.validity = .valid post →
     (∃ s, node.validState b.block.header.parentHash = some s) ∨
       b.block.header.parentHash = root
 
@@ -89,7 +89,7 @@ private theorem ValidParents.of_blocks_eq {node' : Node} {root : Hash32}
 
 /-- Recording a block over a new or accepted hash keeps each valid block valid. -/
 private theorem validState_record {hash x : Hash32} {b : KnownBlock} {s : Execution.State.State}
-    (hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true)
+    (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
     (h : node.validState x = some s) : (node.record hash b).validState x = some s := by
   obtain ⟨c, hc, hv⟩ := validState_eq_some_iff.mp h
   have hne : x ≠ hash := by
@@ -103,7 +103,7 @@ private theorem validState_record {hash x : Hash32} {b : KnownBlock} {s : Execut
 A valid recorded block needs a known valid parent, or the root hash as its parent. -/
 private theorem ValidParents.record {root hash : Hash32} {b : KnownBlock}
     (hv : node.ValidParents root)
-    (hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true)
+    (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
     (hValid : ∀ post, b.validity = .valid post →
       (∃ s, node.validState b.block.header.parentHash = some s) ∨
         b.block.header.parentHash = root) :
@@ -111,7 +111,7 @@ private theorem ValidParents.record {root hash : Hash32} {b : KnownBlock}
   refine ⟨fun x c post hc hval => ?_⟩
   by_cases hx : x = hash
   · subst hx
-    simp only [Node.record, ByHash.lookup_insert_self, Option.some.injEq] at hc
+    simp only [Node.record, Std.TreeMap.getElem?_insert_self, Option.some.injEq] at hc
     subst hc
     rcases hValid post hval with ⟨s, hs⟩ | h
     · exact .inl ⟨s, validState_record hFresh hs⟩
@@ -125,7 +125,7 @@ private theorem ValidParents.record {root hash : Hash32} {b : KnownBlock}
 private theorem ValidParents.executeOn {root hash : Hash32}
     {block : (fork : Fork) × Block fork Transaction} {post : Execution.State.State}
     {version : Nat} {params : Lean.Json} (hv : node.ValidParents root)
-    (hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true)
+    (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
     (hp : node.validState block.2.header.parentHash = some post) :
     (node.executeOn hash block post version params).2.ValidParents root := by
   simp only [Node.executeOn]
@@ -142,7 +142,7 @@ private theorem ValidParents.executeOn {root hash : Hash32}
 private theorem ValidParents.onParent {root hash : Hash32}
     {block : (fork : Fork) × Block fork Transaction} {version : Nat} {params : Lean.Json}
     (hv : node.ValidParents root)
-    (hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true) :
+    (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true) :
     (node.onParent hash block version params).2.ValidParents root := by
   simp only [Node.onParent]
   split
@@ -187,9 +187,9 @@ private theorem ValidParents.validateChain {root : Hash32} (hv : node.ValidParen
     · rename_i block pow v p hb
       have hv' := ih hv block.2.header.parentHash
       -- The block is still accepted after the validation of the chain of its parent.
-      have hk : (node.validateChain fuel block.2.header.parentHash).blocks.lookup hash =
+      have hk : (node.validateChain fuel block.2.header.parentHash).blocks[hash]? =
           some _ := validateChain_lookup_accepted hb rfl fuel
-      have hFresh : ∀ c, (node.validateChain fuel block.2.header.parentHash).blocks.lookup hash =
+      have hFresh : ∀ c, (node.validateChain fuel block.2.header.parentHash).blocks[hash]? =
           some c → c.validity.isAccepted = true := by
         intro c hc
         rw [hk] at hc
@@ -254,7 +254,7 @@ theorem validParents_of_start {config : ChainConfig} {transition : TransitionCon
   -- The node knows the anchor alone, and its parent is the root hash.
   refine ⟨fun other b s hc _ => .inr ?_⟩
   rw [hb] at hc
-  cases ByHash.eq_of_lookup_insert_empty hc
+  cases ByHash.eq_of_getElem?_insert_empty hc
   rfl
 
 /-- Every node that the steps reach from a node with valid parents has them too. -/
@@ -271,7 +271,7 @@ theorem Reachable.validParents {start : Node} {root : Hash32} (hv : start.ValidP
 /-! ## The chain that ends at a valid block -/
 
 /-- The walk from a hash that a node does not know is empty. -/
-private theorem ancestors_of_lookup_none {hash : Hash32} (h : node.blocks.lookup hash = none)
+private theorem ancestors_of_lookup_none {hash : Hash32} (h : node.blocks[hash]? = none)
     (n : Nat) : ancestors node.tree n hash = [] := by
   cases n with
   | zero => rfl
@@ -281,7 +281,7 @@ private theorem ancestors_of_lookup_none {hash : Hash32} (h : node.blocks.lookup
 
 The node has valid parents under a root hash that it does not know. -/
 theorem ValidParents.ancestors_valid {root hash x : Hash32} {s : Execution.State.State}
-    (hv : node.ValidParents root) (hRoot : node.blocks.lookup root = none) (n : Nat)
+    (hv : node.ValidParents root) (hRoot : node.blocks[root]? = none) (n : Nat)
     (hs : node.validState hash = some s) (hx : x ∈ ancestors node.tree n hash) :
     ∃ s', node.validState x = some s' := by
   induction n generalizing hash s with
@@ -302,7 +302,7 @@ theorem ValidParents.ancestors_valid {root hash x : Hash32} {s : Execution.State
 The node has valid parents under a root hash, which the later node does not know. -/
 theorem Keeps.ancestors_eq {later : Node} {root hash : Hash32} {s : Execution.State.State}
     (hv : node.ValidParents root) (hk : Keeps node later)
-    (hRoot : later.blocks.lookup root = none) (n : Nat) (hs : node.validState hash = some s) :
+    (hRoot : later.blocks[root]? = none) (n : Nat) (hs : node.validState hash = some s) :
     ancestors later.tree n hash = ancestors node.tree n hash := by
   have hRootN := hk.lookup_eq_none hRoot
   induction n generalizing hash s with
@@ -322,7 +322,7 @@ theorem Keeps.ancestors_eq {later : Node} {root hash : Hash32} {s : Execution.St
 The node has valid parents under a root hash, which the later node does not know. -/
 theorem Keeps.recentTo_eq {later : Node} {root hash : Hash32} {s : Execution.State.State}
     (hv : node.ValidParents root) (hk : Keeps node later)
-    (hRoot : later.blocks.lookup root = none) (hs : node.validState hash = some s) :
+    (hRoot : later.blocks[root]? = none) (hs : node.validState hash = some s) :
     later.recentTo hash = node.recentTo hash := by
   have hRootN := hk.lookup_eq_none hRoot
   unfold recentTo
@@ -339,7 +339,7 @@ theorem Keeps.recentTo_eq {later : Node} {root hash : Hash32} {s : Execution.Sta
 The node has valid parents under a root hash, which the later node does not know. -/
 theorem Keeps.chainAt_eq {later : Node} {root hash : Hash32} {s : Execution.State.State}
     (hv : node.ValidParents root) (hk : Keeps node later)
-    (hRoot : later.blocks.lookup root = none) (hs : node.validState hash = some s)
+    (hRoot : later.blocks[root]? = none) (hs : node.validState hash = some s)
     (after : Execution.State.State) : later.chainAt hash after = node.chainAt hash after := by
   simp only [chainAt, hk.config, hk.recentTo_eq hv hRoot hs]
 
@@ -355,7 +355,7 @@ theorem Reachable.chainAt_eq {config : ChainConfig} {transition : TransitionConf
     {hash : Hash32} {state : Execution.State.State}
     (hStart : Node.start config transition anchor post total = some start)
     (hr : Reachable start node) (hLater : Reachable node later)
-    (hRoot : later.blocks.lookup anchor.header.parentHash = none)
+    (hRoot : later.blocks[anchor.header.parentHash]? = none)
     (hValid : node.validState hash = some state) (after : Execution.State.State) :
     later.chainAt hash after = node.chainAt hash after := by
   exact hLater.keeps.chainAt_eq (hr.validParents (validParents_of_start hStart)) hRoot hValid

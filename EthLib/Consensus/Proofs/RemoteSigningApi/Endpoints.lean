@@ -186,12 +186,13 @@ theorem eip3076Policy_keeps {record next : Interchange} {pubkey : BLSPubkey}
        exact ⟨fun _ member => member, fun _ member => member⟩)
 
 /-- The last step leaves the keys, and leaves the record or stores the one the rule gave. -/
-theorem protectAndSign_protection_eq (pubkey : BLSPubkey) (key : Signatures.SecretKey)
+theorem protectAndSign_slashingProtection_eq (pubkey : BLSPubkey) (key : Signatures.SecretKey)
     (request : SigningRequest preset) (root : Root) :
     (protectAndSign protect state pubkey key request root).2.keys = state.keys ∧
-      ((protectAndSign protect state pubkey key request root).2.protection = state.protection ∨
-        protect state.protection pubkey request root =
-          .ok (protectAndSign protect state pubkey key request root).2.protection) := by
+      ((protectAndSign protect state pubkey key request root).2.slashingProtection =
+          state.slashingProtection ∨
+        protect state.slashingProtection pubkey request root =
+          .ok (protectAndSign protect state pubkey key request root).2.slashingProtection) := by
   -- Rewrite the signing call before the split: the kernel replay of a split on it fills memory.
   obtain ⟨signature, signs, -⟩ := Signatures.verify_sign key (packBytes root)
   unfold protectAndSign
@@ -205,8 +206,8 @@ theorem protectAndSign_protection_eq (pubkey : BLSPubkey) (key : Signatures.Secr
 theorem protectAndSign_recorded {pubkey : BLSPubkey} {key : Signatures.SecretKey}
     {request : SigningRequest preset} {root : Root} {signature : BLSSignature}
     (signed : (protectAndSign protect state pubkey key request root).1 = .signed signature) :
-    protect state.protection pubkey request root =
-      .ok (protectAndSign protect state pubkey key request root).2.protection := by
+    protect state.slashingProtection pubkey request root =
+      .ok (protectAndSign protect state pubkey key request root).2.slashingProtection := by
   -- Rewrite the signing call before the split: the kernel replay of a split on it fills memory.
   obtain ⟨signature', signs, -⟩ := Signatures.verify_sign key (packBytes root)
   unfold protectAndSign at signed ⊢
@@ -221,28 +222,30 @@ theorem protectAndSign_recorded {pubkey : BLSPubkey} {key : Signatures.SecretKey
 The call leaves the keys as they were.
 
 It leaves the record as it was, or the rule passed and gave the new record. -/
-theorem sign_protection_eq (identifier : String) (document : Json) :
+theorem sign_slashingProtection_eq (identifier : String) (document : Json) :
     (sign preset config eip3076Policy state identifier document).2.keys = state.keys ∧
-      ((sign preset config eip3076Policy state identifier document).2.protection =
-          state.protection ∨
+      ((sign preset config eip3076Policy state identifier document).2.slashingProtection =
+          state.slashingProtection ∨
         ∃ (pubkey : BLSPubkey) (request : SigningRequest preset) (root : Root),
-          eip3076Policy state.protection pubkey request root =
-            .ok (sign preset config eip3076Policy state identifier document).2.protection) := by
+          eip3076Policy state.slashingProtection pubkey request root =
+            .ok (sign preset config eip3076Policy state
+              identifier document).2.slashingProtection) := by
   unfold sign
   repeat' split
   all_goals first
     | exact ⟨rfl, Or.inl rfl⟩
-    | exact (protectAndSign_protection_eq _ _ _ _).imp_right
+    | exact (protectAndSign_slashingProtection_eq _ _ _ _).imp_right
         (Or.imp_right fun passed => ⟨_, _, _, passed⟩)
 
 /-- A call of the sign endpoint with the rule of EIP-3076 removes no record of any key. -/
 theorem sign_keeps (identifier : String) (document : Json) (other : BLSPubkey) :
     let next := (sign preset config eip3076Policy state identifier document).2
-    (∀ block ∈ state.protection.blocksOf other, block ∈ next.protection.blocksOf other) ∧
-      ∀ vote ∈ state.protection.attestationsOf other,
-        vote ∈ next.protection.attestationsOf other := by
+    (∀ block ∈ state.slashingProtection.blocksOf other,
+        block ∈ next.slashingProtection.blocksOf other) ∧
+      ∀ vote ∈ state.slashingProtection.attestationsOf other,
+        vote ∈ next.slashingProtection.attestationsOf other := by
   intro next
-  rcases (sign_protection_eq (config := config) (state := state) identifier document).2 with
+  rcases (sign_slashingProtection_eq (config := config) (state := state) identifier document).2 with
     same | ⟨_, _, _, passed⟩
   · simp only [next]
     rw [same]
@@ -256,8 +259,8 @@ theorem sign_recorded {signature : BLSSignature}
     (signed : (sign preset config eip3076Policy state identifier document).1 = .signed signature) :
     ∃ request pubkey root, SigningRequest.ofJson preset document = .ok request ∧
       readIdentifier identifier = some pubkey ∧ requestSigningRoot config request = .ok root ∧
-      eip3076Policy state.protection pubkey request root =
-        .ok (sign preset config eip3076Policy state identifier document).2.protection := by
+      eip3076Policy state.slashingProtection pubkey request root =
+        .ok (sign preset config eip3076Policy state identifier document).2.slashingProtection := by
   unfold sign at signed ⊢
   split at signed
   · simp at signed
@@ -278,14 +281,15 @@ theorem sign_recorded {signature : BLSSignature}
 theorem sign_block {signature : BLSSignature} {pubkey : BLSPubkey} {slot : Slot} {root : Root}
     (signed : (sign preset config eip3076Policy state identifier document).1 = .signed signature)
     (named : blockOfCall? preset config identifier document = some (pubkey, slot, root)) :
-    state.protection.checkBlock pubkey slot root = .ok () ∧
+    state.slashingProtection.checkBlock pubkey slot root = .ok () ∧
       ⟨slot, some root⟩ ∈
-        (sign preset config eip3076Policy state identifier document).2.protection.blocksOf
+        (sign preset config eip3076Policy state identifier document).2.slashingProtection.blocksOf
           pubkey := by
   obtain ⟨request, pubkey', root', hr, hi, hroot, passed⟩ := sign_recorded signed
   simp only [blockOfCall?, hr, hi, hroot, Except.toOption, Option.bind_eq_bind, Option.bind_some,
     Option.pure_def] at named
-  generalize (sign preset config eip3076Policy state identifier document).2.protection = next
+  generalize
+      (sign preset config eip3076Policy state identifier document).2.slashingProtection = next
     at passed ⊢
   cases request <;> simp [SigningRequest.blockSlot?] at named
   all_goals
@@ -300,14 +304,16 @@ theorem sign_vote {signature : BLSSignature} {pubkey : BLSPubkey} {data : Attest
     {root : Root}
     (signed : (sign preset config eip3076Policy state identifier document).1 = .signed signature)
     (named : voteOfCall? preset config identifier document = some (pubkey, data, root)) :
-    state.protection.checkAttestation pubkey data.source.epoch data.target.epoch root = .ok () ∧
+    state.slashingProtection.checkAttestation pubkey data.source.epoch data.target.epoch root =
+        .ok () ∧
       ⟨data.source.epoch, data.target.epoch, some root⟩ ∈
-        (sign preset config eip3076Policy state identifier document).2.protection.attestationsOf
-          pubkey := by
+        (sign preset config eip3076Policy state
+          identifier document).2.slashingProtection.attestationsOf pubkey := by
   obtain ⟨request, pubkey', root', hr, hi, hroot, passed⟩ := sign_recorded signed
   simp only [voteOfCall?, hr, hi, hroot, Except.toOption, Option.bind_eq_bind, Option.bind_some,
     Option.pure_def] at named
-  generalize (sign preset config eip3076Policy state identifier document).2.protection = next
+  generalize
+      (sign preset config eip3076Policy state identifier document).2.slashingProtection = next
     at passed ⊢
   cases request <;> simp [SigningRequest.attestationData?] at named
   obtain ⟨rfl, rfl, rfl⟩ := named
@@ -323,7 +329,7 @@ theorem sign_vote {signature : BLSSignature} {pubkey : BLSPubkey} {data : Attest
 Every such recorded block has the root of the signed block. -/
 theorem signedBlocks_fresh (calls : List (String × Json)) (state : SignerState) :
     ∀ signed ∈ signedBlocks preset config state calls,
-      ∀ block ∈ state.protection.blocksOf signed.1, block.slot = signed.2.1 →
+      ∀ block ∈ state.slashingProtection.blocksOf signed.1, block.slot = signed.2.1 →
         block.signingRoot = some signed.2.2 := by
   induction calls generalizing state with
   | nil => simp [signedBlocks]
@@ -364,7 +370,7 @@ theorem signingRoot_eq_of_signedBlocks {calls : List (String × Json)} {state : 
         | .signed _ => (blockOfCall? preset config identifier document).toList
         | _ => []) →
         ⟨entry.2.1, some entry.2.2⟩ ∈
-          (sign preset config eip3076Policy state identifier document).2.protection.blocksOf
+          (sign preset config eip3076Policy state identifier document).2.slashingProtection.blocksOf
             entry.1 := by
       intro entry now
       split at now
@@ -399,7 +405,7 @@ theorem signingRoot_eq_of_signedBlocks {calls : List (String × Json)} {state : 
 /-- Each vote that a run signs is not slashable with a vote of the record it started with. -/
 theorem signedVotes_fresh (calls : List (String × Json)) (state : SignerState) :
     ∀ signed ∈ signedVotes preset config state calls,
-      ∀ vote ∈ state.protection.attestationsOf signed.1,
+      ∀ vote ∈ state.slashingProtection.attestationsOf signed.1,
         vote.isSlashableWith signed.2.1.source.epoch signed.2.1.target.epoch signed.2.2 =
           false := by
   induction calls generalizing state with
@@ -439,8 +445,8 @@ theorem signingRoot_eq_of_signedVotes {calls : List (String × Json)} {state : S
         | .signed _ => (voteOfCall? preset config identifier document).toList
         | _ => []) →
         ⟨entry.2.1.source.epoch, entry.2.1.target.epoch, some entry.2.2⟩ ∈
-          (sign preset config eip3076Policy state identifier document).2.protection.attestationsOf
-            entry.1 := by
+          (sign preset config eip3076Policy state
+            identifier document).2.slashingProtection.attestationsOf entry.1 := by
       intro entry now
       split at now
       · rename_i signature result

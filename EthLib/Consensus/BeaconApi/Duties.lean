@@ -125,7 +125,7 @@ def invalidIndex (index : ValidatorIndex) : ErrorMessage :=
   { code := 400, message := s!"Invalid validator index: {index.toNat}" }
 
 /-- The error of a request that names no validator, with code 400. -/
-def emptyIndices : ErrorMessage :=
+def emptyIndicesError : ErrorMessage :=
   -- The source asks for at least one index; the message is EthLib's.
   { code := 400, message := "Empty validator index list" }
 
@@ -181,7 +181,7 @@ def attesterDuty (state : BeaconState preset fork) (epoch : Epoch) (index : Vali
 def attesterDuties (state : BeaconState preset fork) (epoch : Epoch)
     (indices : List ValidatorIndex) : Except ErrorMessage (List AttesterDuty) := do
   -- The source: at least one index, else code 400.
-  if indices.isEmpty then throw emptyIndices
+  if indices.isEmpty then throw emptyIndicesError
   -- An epoch that the state cannot answer for: code 400.
   checkDutyEpoch state epoch
   -- The duty of each requested validator in turn; the first index that fails ends the answer.
@@ -252,7 +252,7 @@ def syncDuty (state : BeaconState preset fork) (committee : SyncCommittee preset
 def syncDuties (state : BeaconState preset fork) (altair : .altair ≤ fork) (epoch : Epoch)
     (indices : List ValidatorIndex) : Except ErrorMessage (List SyncDuty) := do
   -- The source: at least one index, else code 400.
-  if indices.isEmpty then throw emptyIndices
+  if indices.isEmpty then throw emptyIndicesError
   -- The source: p(epoch) <= p(current) + 1, with p the sync committee period of an epoch.
   --
   -- EthLib's choice: an earlier period also gives code 400, since the state holds no other.
@@ -280,7 +280,7 @@ def ptcDuty (config : Config) (state : BeaconState preset fork) (gloas : .glamst
 def ptcDuties (config : Config) (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
     (epoch : Epoch) (indices : List ValidatorIndex) : Except ErrorMessage (List PtcDuty) := do
   -- The source: at least one index, else code 400.
-  if indices.isEmpty then throw emptyIndices
+  if indices.isEmpty then throw emptyIndicesError
   -- The source: not after the next epoch; EthLib also asks that the mixes hold the seed.
   checkDutyEpoch state epoch
   -- The window of the state holds the committees from the previous epoch on, from Gloas.
@@ -389,7 +389,7 @@ def dutiesResponse (config : Config) (state : BeaconState preset fork) (kind : D
       -- The source: the array of the duties, with no dependent root.
       return { data := .arr (duties.map SyncDuty.toJson).toArray }
     -- Before Altair there is no sync committee: code 400.
-    else .error (beforeFork "sync duties" .altair)
+    else .error (beforeForkError "sync duties" .altair)
   | .ptc =>
     if gloas : .glamsterdam ≤ fork then do
       let duties ← ptcDuties config state gloas epoch indices
@@ -402,6 +402,6 @@ def dutiesResponse (config : Config) (state : BeaconState preset fork) (kind : D
       return { dependentRoot := some (← dependentRoot state lag epoch genesisRoot),
                data := .arr (duties.map PtcDuty.toJson).toArray }
     -- Before Gloas there is no PTC: code 400.
-    else .error (beforeFork "PTC duties" .glamsterdam)
+    else .error (beforeForkError "PTC duties" .glamsterdam)
 
 end EthLib.Consensus.BeaconApi

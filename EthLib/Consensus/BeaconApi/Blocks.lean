@@ -292,7 +292,7 @@ def IsColumnsAnswer (sidecars : List (DataColumnSidecar preset fork))
   answer.Perm (selectColumns sidecars indices)
 
 /-- The error of a block before Fulu, which has no data column sidecars, with code 400. -/
-def columnsBeforeFulu : ErrorMessage :=
+def columnsBeforeFuluError : ErrorMessage :=
   -- The source has the versions fulu and gloas only, and names no error for an earlier block.
   --
   -- EthLib's choice: code 400, with its own message.
@@ -307,14 +307,14 @@ def columnsResponse (sidecars : List (DataColumnSidecar preset fork))
     -- The source: the consensus version of the fork, and the array of the sidecars as data.
     return { version := fork.consensusVersion?, data := .arr kept.toArray }
   -- Before Fulu: code 400.
-  else .error columnsBeforeFulu
+  else .error columnsBeforeFuluError
 
 /-- From Fulu: the SSZ body of the columns answer, a list bounded by the number of columns. -/
 def columnsSsz (sidecars : List (DataColumnSidecar preset fork))
     (indices : Option (List DataAvailability.ColumnIndex)) : Except ErrorMessage ByteArray :=
   let kept := (selectColumns sidecars indices).toArray
   -- Before Fulu: code 400, as in JSON.
-  if ¬ .fusaka ≤ fork then .error columnsBeforeFulu
+  if ¬ .fusaka ≤ fork then .error columnsBeforeFuluError
   -- The source: the SSZ bytes of `List[DataColumnSidecar, NUMBER_OF_COLUMNS]`.
   else if bound : kept.size ≤ preset.NUMBER_OF_COLUMNS.toNat then
     apiSszOr500 (SszList.mk kept bound)

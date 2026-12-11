@@ -294,7 +294,7 @@ def viewOf (inputs : ViewInputs) : Result ChainView := do
       networkId := networkId
       genesis := genesis
       mergeForkBlock := mergeForkBlock
-      setup := setup }
+      kzgSetup := setup }
     return view
 
 /-- The responses of the chain view that its inputs build, to the texts of requests, as text. -/

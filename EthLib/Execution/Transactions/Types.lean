@@ -281,7 +281,7 @@ def type : Transaction → UInt8
 /-- The fork that adds the kind of a transaction.
 
 A legacy transaction exists from Frontier. -/
-def fork (t : Transaction) : Fork :=
+def typeAddedAt (t : Transaction) : Fork :=
   -- No EIP adds a typed transaction 0, the type of a legacy transaction, so its fork is Frontier.
   (typeFork t.type).getD .frontier
 

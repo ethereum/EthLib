@@ -77,14 +77,14 @@ HMAC-SHA-256 of a message under a secret key, as its 32 bytes.
 
 The key is secret, and this function makes no constant-time claim.
 -/
-def hmac32 (key message : ByteArray) : Vector UInt8 32 := mac SHA256 key message
+def hmacSha256 (key message : ByteArray) : Vector UInt8 32 := mac SHA256 key message
 
 /--
 HMAC-SHA-256 of a message under a secret key: `H(K XOR opad, H(K XOR ipad, text))`.
 
 The key is secret, and this function makes no constant-time claim.
 -/
-def hmac (key message : ByteArray) : ByteArray := ⟨(hmac32 key message).toArray⟩
+def hmacSha256Bytes (key message : ByteArray) : ByteArray := ⟨(hmacSha256 key message).toArray⟩
 
 /--
 HMAC-SHA-512 of a message under a secret key, as its 64 bytes.

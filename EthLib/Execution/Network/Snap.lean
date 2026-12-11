@@ -324,7 +324,7 @@ def encode (m : SnapMessage) : Except SnapError ByteArray :=
 /-- The access lists of a message, each with the bytes it was read from.
 
 Every other message has none. -/
-def kept : SnapMessage → List Encoded
+def encodedItems : SnapMessage → List Encoded
   | blockAccessLists _ ls => ls
   | _ => []
 

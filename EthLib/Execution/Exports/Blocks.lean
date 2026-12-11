@@ -195,7 +195,7 @@ def checkHeaderOf (args : HeaderCheckArgs) : Result Unit := do
   let ⟨parentFork, fork, parent, header, schedule⟩ ← headerCheckInputs args
   if hFork : parentFork ≤ fork then
     -- A failed header check has a code from 201.
-    toResult none (checkHeader hFork parent header schedule)
+    toResult none (checkHeaderWithoutSeal hFork parent header schedule)
   else rejectArgument none "the parent's fork is after the fork"
 
 /-- Check a header against its parent at two named forks, every check but the proof of work.

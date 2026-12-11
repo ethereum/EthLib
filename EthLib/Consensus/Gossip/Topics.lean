@@ -100,14 +100,14 @@ def GossipTopic.name : GossipTopic → String
   | .inclusionList => "inclusion_list"
 
 /-- The topics with no subnet, each with its name. -/
-def GossipTopic.global : List GossipTopic :=
+def GossipTopic.globalTopics : List GossipTopic :=
   [.beaconBlock, .beaconAggregateAndProof, .voluntaryExit, .proposerSlashing, .attesterSlashing,
     .syncCommitteeContributionAndProof, .lightClientFinalityUpdate,
     .lightClientOptimisticUpdate, .blsToExecutionChange, .executionPayloadBid, .executionPayload,
     .payloadAttestationMessage, .proposerPreferences, .inclusionList]
 
 /-- The topics that Gloas adds, as EIP-7732 lists them in its section "P2P changes". -/
-def GossipTopic.gloas : List GossipTopic :=
+def GossipTopic.gloasTopics : List GossipTopic :=
   [.executionPayloadBid, .executionPayload, .payloadAttestationMessage, .proposerPreferences]
 
 /-- The topics with a subnet, each with its base name. -/
@@ -118,7 +118,7 @@ def GossipTopic.subnetBases : List (String × (SubnetID → GossipTopic)) :=
 /-- The topic with a name, if one has it. -/
 def GossipTopic.ofName? (name : String) : Option GossipTopic :=
   -- A topic with no subnet has the name itself.
-  match GossipTopic.global.find? (·.name == name) with
+  match GossipTopic.globalTopics.find? (·.name == name) with
   | some topic => some topic
   -- A subnet topic has a base name, an underscore, and a subnet ID in decimal below `2^64`.
   --
@@ -173,7 +173,7 @@ def Config.gossipTopics (config : Config) (fork : Fork) : List GossipTopic :=
     subnetTopics config.DATA_COLUMN_SIDECAR_SUBNET_COUNT .dataColumnSidecar
   else []) ++
   -- Gloas adds the bid, payload, payload attestation and preference topics, as EIP-7732 specifies.
-  (if .glamsterdam ≤ fork then GossipTopic.gloas else []) ++
+  (if .glamsterdam ≤ fork then GossipTopic.gloasTopics else []) ++
   -- Heze adds the topic of inclusion lists, as EIP-7805 specifies.
   (if .hegota ≤ fork then [.inclusionList] else [])
 

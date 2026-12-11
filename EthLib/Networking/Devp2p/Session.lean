@@ -119,7 +119,7 @@ def Phase.opened (length : Capability → Nat) (ours theirs : Hello) : Phase :=
   --
   -- Both peers know the capabilities they share, and form the same message ID space from them.
   .active ours theirs (snappyEnabled ours.protocolVersion theirs.protocolVersion)
-    (negotiate length ours.capabilities theirs.capabilities)
+    (sharedMessageOffsets length ours.capabilities theirs.capabilities)
 
 /-- The shared capability that holds a message ID, with the ID relative to its first one.
 
@@ -181,7 +181,8 @@ def SessionError.code : SessionError → UInt32
   | .message e => 10 + e.code
 
 /-- The session after one frame, with what the frame carries and what to send back. -/
-def receive (length : Capability → Nat) (ours : Hello) (phase : Phase) (frameData : ByteArray) :
+def receiveFrame (length : Capability → Nat) (ours : Hello) (phase : Phase)
+    (frameData : ByteArray) :
     Except SessionError (Phase × Option Event × List Action) := do
   match phase with
   -- If a Disconnect is received, a peer should disconnect immediately.

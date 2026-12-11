@@ -81,12 +81,15 @@ def multiImpl (g₂ : G₂) (a : Fin n → F) (pks : Fin n → G₁) :
   | .inr (.inr (j, .inr d)) =>
       (multiDepSign g₂ a pks j d : StateT (MultiState n F G₁ D M) ProbComp G₂)
 
+/-- The deposit hash calls of verification, one for the pair of each listed key. -/
+def depQueries (l : List (G₁ × D × G₂)) : OracleComp (MultiSpec n M G₁ D G₂) (List G₂) :=
+  l.mapM fun k => query (spec := MultiSpec n M G₁ D G₂) (.inr (.inl (.inr (k.1, k.2.1))))
+
 /-- The adversary's run, then the deposit and message hash calls of verification. -/
 def multiRun (adversary : MultiAdversary n G₁ G₂ M D) (pks : Fin n → G₁) :
     OracleComp (MultiSpec n M G₁ D G₂) ((List (G₁ × D × G₂) × M × G₂) × G₂ × List G₂) := do
   let out ← adversary.main pks
-  let hs ← out.1.mapM fun k =>
-    query (spec := MultiSpec n M G₁ D G₂) (.inr (.inl (.inr (k.1, k.2.1))))
+  let hs ← depQueries out.1
   let h ← query (spec := MultiSpec n M G₁ D G₂) (.inr (.inl (.inl out.2.1)))
   return (out, h, hs)
 
@@ -264,14 +267,12 @@ omit [DecidableEq M] [DecidableEq G₁] [DecidableEq D] [SampleableType F] [NeZe
 /-- Pushing the guess oracles through the verification deposit hashes keeps the same queries. -/
 private theorem simulateQ_guessImpl_mapM_dep (g₁ : G₁) (i : Fin n) (b : Fin n → F)
     (l : List (G₁ × D × G₂)) :
-    simulateQ (guessImpl (M := M) (D := D) (G₂ := G₂) g₁ i b)
-        (l.mapM fun k =>
-          query (spec := MultiSpec n M G₁ D G₂) (.inr (.inl (.inr (k.1, k.2.1))))) =
+    simulateQ (guessImpl (M := M) (D := D) (G₂ := G₂) g₁ i b) (depQueries (n := n) l) =
       l.mapM fun k => query (spec := Spec M G₁ D G₂) (.inr (.inl (.inr (k.1, k.2.1)))) := by
   induction l with
-  | nil => simp [simulateQ_pure]
+  | nil => simp [depQueries, simulateQ_pure]
   | cons k rest ih =>
-    simp [List.mapM_cons, simulateQ_bind, guessImpl]
+    simp [depQueries, List.mapM_cons, simulateQ_bind, guessImpl]
 
 omit [DecidableEq M] [DecidableEq G₁] [DecidableEq D] in
 /-- The run of the guess draws `i` and `b`, then the run against `n` keys under the guess oracles.

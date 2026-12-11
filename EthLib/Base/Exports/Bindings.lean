@@ -596,7 +596,7 @@ def gossipOutRecord : PythonRecord := ⟨gossipTypesModule, "OutValue",
   [("forward", "list[tuple[bytes, MessageValue]]"), ("answers", "list[tuple[bytes, MessageValue]]"),
     ("control", "list[tuple[bytes, ControlValue]]"), ("delivered", "list[MessageValue]"),
     ("events", "list[tuple[bytes, ScoreEvent]]")],
-  some `EthLib.Networking.Gossip.Out⟩
+  some `EthLib.Networking.Gossip.RouterOutput⟩
 
 /-- Every Python type that the generator writes, in the order of definition. -/
 def pythonTypes : List PythonType := [.alias noiseCipherAlias, .alias noiseStateAlias,
@@ -879,7 +879,7 @@ def bindings : List Binding := [
   ⟨"aes_gcm_decrypt", `EthLib.Cryptography.Aes.Exports.gcmDecrypt,
     "(key: bytes, iv: bytes, ciphertext: bytes, aad: bytes, tag: bytes, tag_length: int) -> bytes",
     [`EthLib.Cryptography.Aes.Gcm.Error], some "AesError"⟩,
-  ⟨"hmac_sha256", `EthLib.Cryptography.Hash.Hmac.hmac,
+  ⟨"hmac_sha256", `EthLib.Cryptography.Hash.Hmac.hmacSha256Bytes,
     "(key: bytes, message: bytes) -> bytes",
     [], none⟩,
   ⟨"hmac_sha512", `EthLib.Cryptography.Hash.Exports.hmacSha512,
@@ -897,7 +897,7 @@ def bindings : List Binding := [
   ⟨"concat_kdf_sha256", `EthLib.Cryptography.Hash.ConcatKdf.concatKdf,
     "(z: bytes, fixed_info: bytes, length: int) -> bytes",
     [`EthLib.Cryptography.Hash.ConcatKdf.ConcatKdfError], some "ConcatKdfError"⟩,
-  ⟨"pbkdf2_sha256", `EthLib.Cryptography.Hash.Pbkdf2.pbkdf2,
+  ⟨"pbkdf2_sha256", `EthLib.Cryptography.Hash.Pbkdf2.pbkdf2Sha256,
     "(password: bytes, salt: bytes, iterations: int, length: int) -> bytes",
     [`EthLib.Cryptography.Hash.Pbkdf2.Pbkdf2Error], some "Pbkdf2Error"⟩,
   ⟨"pbkdf2_sha512", `EthLib.Cryptography.Hash.Pbkdf2.pbkdf2Sha512,
@@ -2166,7 +2166,7 @@ def bindings : List Binding := [
   ⟨"mainnet_fork_id", `EthLib.Networking.Devp2p.Exports.mainnetForkIdExport,
     "(number: int, timestamp: int) -> tuple[bytes, int]",
     [], some "ForkIdError"⟩,
-  ⟨"fork_id_validate", `EthLib.Networking.Devp2p.Schedule.validate,
+  ⟨"fork_id_validate", `EthLib.Networking.Devp2p.Schedule.validatePeerForkId,
     "(schedule: bytes, number: int, timestamp: int, remote: bytes) -> bool",
     [`EthLib.Networking.Devp2p.ForkIdError], some "ForkIdError"⟩,
   ⟨"eth_message_decode", `EthLib.Execution.Network.Exports.decodeExport,
@@ -2263,7 +2263,7 @@ def bindings : List Binding := [
     "(stream: bytes) -> bytes",
     [`EthLib.Networking.Snappy.SnappyError, `EthLib.Networking.Snappy.FrameError],
     some "SnappyError"⟩,
-  ⟨"snappy_encode_frames_literal", `EthLib.Networking.Snappy.encodeFramesLiteral,
+  ⟨"snappy_encode_frames_literal", `EthLib.Networking.Snappy.encodeFramesUncompressed,
     "(data: bytes) -> bytes",
     [], none⟩,
   ⟨"snappy_encode_frames", `EthLib.Networking.Snappy.encodeFrames,
@@ -2307,7 +2307,7 @@ def bindings : List Binding := [
     `EthLib.Networking.Quic.Tls.Handshake.Exports.serverStepExport,
     "(config: TlsConfig, state: TlsState, message: TlsFlightMessage) -> TlsStep",
     [`EthLib.Networking.Quic.Tls.Handshake.Error], some "TlsStepError"⟩,
-  ⟨"quic_tls_key_schedule", `EthLib.Networking.Quic.Exports.scheduleExport,
+  ⟨"quic_tls_key_schedule", `EthLib.Networking.Quic.Exports.keyScheduleExport,
     "(shared_secret: bytes, hello_transcript: bytes, server_transcript: bytes) -> " ++
       "tuple[bytes, bytes, bytes, bytes, bytes, bytes, bytes]",
     [`EthLib.Cryptography.Hash.Tls13.Error], some "Tls13Error"⟩,
@@ -2609,7 +2609,7 @@ def bindings : List Binding := [
   ⟨"execution_blob_schedule", `EthLib.Base.ChainConfig.Exports.executionBlobScheduleExport,
     "(base: dict[str, Any], config: dict[str, Any], number: int, timestamp: int) -> " ++
       "tuple[int, int, int] | None",
-    [`EthLib.Base.ExecutionConfig.ConfigError], some "ChainError"⟩,
+    [`EthLib.Base.ChainConfig.File.Error], some "ChainError"⟩,
   ⟨"write_execution_config", `EthLib.Base.ChainConfig.Exports.writeExecutionConfigExport,
     "(config: dict[str, Any]) -> dict[str, Any]",
     [], some "ChainError"⟩,

@@ -377,7 +377,7 @@ Both layers read the same fork, so they cannot disagree on which fork is active.
 
 The type holds only the order.
 When a fork activates, by block number, timestamp or epoch, on mainnet or on a testnet, is chain configuration.
-`EthLib/Base/ChainConfig.lean` gives the activations on an execution chain, in the order of the timeline.
+`EthLib/Base/ChainConfig/` gives the activations on an execution chain, in the order of the timeline, and reads and writes the configuration file of a client.
 A fork activates there by block number up to Paris, and by timestamp from Shapella on.
 On the consensus layer, a fork activates at an epoch, and `EthLib/Consensus/ForkSchedule.lean` gives the fork of each epoch.
 At each point of a chain, the active fork is the latest fork whose activation is at or before that point.

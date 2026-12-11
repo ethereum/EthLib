@@ -57,7 +57,7 @@ inductive SpecValue where
   /-- A list of values. -/
   | list (items : List SpecValue)
   /-- An entry of a schedule: an integer under each of its names. -/
-  | entry (fields : List (String × Nat))
+  | scheduleEntry (fields : List (String × Nat))
   deriving Inhabited
 
 /-- How a type of the configuration or of a preset gives its value in the spec map. -/
@@ -74,11 +74,11 @@ instance : ToSpecValue String := ⟨.text⟩
 instance {α : Type} [ToSpecValue α] : ToSpecValue (List α) := ⟨fun items => .list (items.map spec)⟩
 
 instance : ToSpecValue BlobScheduleEntry :=
-  ⟨fun entry => .entry [("EPOCH", entry.EPOCH.toNat),
+  ⟨fun entry => .scheduleEntry [("EPOCH", entry.EPOCH.toNat),
     ("MAX_BLOBS_PER_BLOCK", entry.MAX_BLOBS_PER_BLOCK.toNat)]⟩
 
 instance : ToSpecValue GasLimitScheduleEntry :=
-  ⟨fun entry => .entry [("EPOCH", entry.EPOCH.toNat), ("GAS_LIMIT", entry.GAS_LIMIT.toNat)]⟩
+  ⟨fun entry => .scheduleEntry [("EPOCH", entry.EPOCH.toNat), ("GAS_LIMIT", entry.GAS_LIMIT.toNat)]⟩
 
 /-- The JSON of a value in the spec map. -/
 def specValueJson : SpecValue → Json
@@ -97,7 +97,8 @@ def specValueJson : SpecValue → Json
   -- The example of the source writes an entry of the blob schedule as an object of quoted integers.
   --
   -- EthLib writes every entry of a schedule so, that of the gas limit too.
-  | .entry fields => Json.mkObj (fields.map fun (name, value) => (name, .str (toString value)))
+  | .scheduleEntry fields => Json.mkObj
+      (fields.map fun (name, value) => (name, .str (toString value)))
 
 /-- Each value of a preset under its name, with the four values that it derives from the others. -/
 def presetEntries (preset : Preset) : List (String × SpecValue) := [
@@ -301,7 +302,7 @@ def nextForkEntry (config : Config) (fork : Fork) : Option ForkVersions :=
       epoch }
 
 /-- The consensus forks before Heze, in order: those that have a next fork. -/
-def forksBeforeHeze : List Fork :=
+def forksWithNextFork : List Fork :=
   [.phase0, .altair, .bellatrix, .shapella, .dencun, .pectra, .fusaka, .glamsterdam]
 
 /-- The fork schedule of a configuration, Phase 0 first. -/
@@ -315,7 +316,7 @@ def forkSchedule (config : Config) : List ForkVersions :=
   -- A fork at the farthest epoch, which is not yet scheduled, is listed too.
   { previousVersion := config.GENESIS_FORK_VERSION
     currentVersion := config.GENESIS_FORK_VERSION
-    epoch := 0 } :: forksBeforeHeze.filterMap (nextForkEntry config)
+    epoch := 0 } :: forksWithNextFork.filterMap (nextForkEntry config)
 
 /-! ## The deposit contract and the genesis -/
 

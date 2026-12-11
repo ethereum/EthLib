@@ -479,7 +479,7 @@ theorem issuedAt_eq_error_of_algorithm_ne {header claims name : String}
 theorem authenticate_eq_error_of_tag_ne {secret : ByteArray} {token : String} {p : Parts}
     (hs : secret.size = 32) (hp : parts token = some p)
     (ht : Base64.decode p.signature ≠
-      .ok (Cryptography.Hash.Hmac.hmac secret (signingInput p.header p.claims))) :
+      .ok (Cryptography.Hash.Hmac.hmacSha256Bytes secret (signingInput p.header p.claims))) :
     authenticate secret token = .error .signature := by
   unfold authenticate
   simp only [hs, ne_eq, not_true_eq_false, ↓reduceIte, hp]
@@ -552,7 +552,7 @@ theorem exists_parts_of_authenticate {secret : ByteArray} {token : String} {time
 theorem tag_of_authenticate {secret : ByteArray} {token : String} {time : Json.Number}
     {p : Parts} (hp : parts token = some p) (h : authenticate secret token = .ok time) :
     Base64.decode p.signature =
-      .ok (Cryptography.Hash.Hmac.hmac secret (signingInput p.header p.claims)) := by
+      .ok (Cryptography.Hash.Hmac.hmacSha256Bytes secret (signingInput p.header p.claims)) := by
   by_contra ht
   rw [authenticate_eq_error_of_tag_ne (size_eq_of_authenticate h) hp ht] at h
   cases h

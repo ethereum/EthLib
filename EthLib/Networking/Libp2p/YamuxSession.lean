@@ -104,7 +104,7 @@ def Session.find? (session : Session) (id : UInt32) : Option Stream :=
   session.streams[id]?
 
 /-- The most streams that the peer may have opened and this side not yet answered. -/
-def ackBacklog : Nat := 256
+def maxAckBacklog : Nat := 256
 
 /-- Whether the peer opened the stream, and this side has answered it with neither ACK nor RST.
 
@@ -120,7 +120,7 @@ def Stream.finished (s : Stream) : Bool :=
 
 A frame that also resets the stream opens nothing that waits for an answer. -/
 def Session.refuses (session : Session) (frame : Frame) : Bool :=
-  frame.hasFlag syn && !frame.hasFlag rst && ackBacklog ≤ session.backlog
+  frame.hasFlag syn && !frame.hasFlag rst && maxAckBacklog ≤ session.backlog
 
 /-- The session with a stream of an ID after a frame, `old` being the stream before it.
 
@@ -145,7 +145,7 @@ def Session.mark (session : Session) (id : UInt32) : UInt32 :=
   if session.ownsId id then session.localMax else session.remoteMax
 
 /-- Whether an ID is out of the table and at most the mark of its opener, so it can never open. -/
-def Session.closed (session : Session) (id : UInt32) : Bool :=
+def Session.isClosedId (session : Session) (id : UInt32) : Bool :=
   id != 0 && !session.streams.contains id && id ≤ session.mark id
 
 /-- Why a side refuses a frame. -/

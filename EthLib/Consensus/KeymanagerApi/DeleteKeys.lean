@@ -141,11 +141,12 @@ def deleteKeys (state : KeyState) (request : DeleteKeysRequest) :
   -- Flow, step 3: the final statuses, read from the record of the client.
   --
   -- The record is a pure value, so its export cannot fail, unlike in the flow.
-  let statuses := List.zipWith (finalStatus state.protection) request.pubkeys provisional
+  let statuses := List.zipWith (finalStatus state.slashingProtection) request.pubkeys provisional
   -- Flow, step 4: the statuses in the order of the request, and the data of step 3.
   ({ data := statuses
      -- The source: never data of keys outside the request, and only for deleted or not active.
-     slashingProtection := state.protection.entriesOf (exportedKeys request.pubkeys statuses) },
+     slashingProtection := state.slashingProtection.entriesOf
+         (exportedKeys request.pubkeys statuses) },
    -- The flow: the keymanager must never delete the slashing protection data of a key.
    after)
 

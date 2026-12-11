@@ -172,7 +172,7 @@ theorem toBlock_of_buildPayload (h : buildPayload chain attributes choices trans
     buildPayload_spec h
   obtain ⟨-, -, -, hRoots⟩ := runBody_eq_ok.mp hR
   refine ExecutionPayload.toBlock_ofBlock hParis _ _ _ hp ?_ ?_ ?_ ?_
-    (stateTransition_fork_le (stateTransition_of_buildPayload h)) ?_ ?_
+    (stateTransition_typeAddedAt_le (stateTransition_of_buildPayload h)) ?_ ?_
     (requestsHash_of_buildPayload h) ?_ (fun _ => rfl)
   -- The ommers and the fields that EIP-3675 fixes come from the header before the body ran.
   · rw [hBlock]

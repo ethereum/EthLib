@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.Transition.DepositKeys
 public import EthLib.Consensus.Proofs.Transition.Operations
 public import EthLib.Consensus.Proofs.Transition.Trace
 import EthLib.Consensus.Proofs.Transition.EpochUpdates
@@ -7,7 +8,6 @@ import EthLib.Consensus.Proofs.Transition.Genesis
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 import EthLib.Consensus.Proofs.Transition.Requests
 import EthLib.Consensus.Proofs.Transition.Totality.RegistryLoadBlock
-import EthLib.Cryptography.Proofs.Bls.SignaturesUnique
 
 /-!
 # Proofs: every validator key comes from a deposit that the chain took in
@@ -722,19 +722,6 @@ theorem Run.depositsWitnessed {g last : ForkedBeaconState preset} {eth1BlockHash
   (Kept.run run fun _ => .inr).2 ((depositsWitnessed_genesis initialized).mono fun _ => .inl)
 
 /-! ## Valid keys -/
-
-/-- With the BLS checks, the key of a deposit that the deposit check accepts passes validation. -/
-theorem keyValidatePoint_of_isValidDepositSignature {pubkey : BLSPubkey}
-    {withdrawalCredentials : Bytes32} {amount : Gwei} {signature : BLSSignature}
-    (accepted : isValidDepositSignature config .bls pubkey withdrawalCredentials amount signature =
-      .ok true) :
-    ∃ point, G1.keyValidatePoint pubkey.bytes = .ok point := by
-  -- The check accepts only when a signature verifies under the key.
-  unfold isValidDepositSignature isValidDepositMessageSignature at accepted
-  simp only [bind_ok_iff] at accepted
-  obtain ⟨_, -, _, -, verified⟩ := accepted
-  simp only [pure, Except.pure, Except.ok.injEq] at verified
-  exact Signatures.keyValidatePoint_of_verify verified
 
 /-- With the BLS checks, each key of a state whose keys are witnessed passes validation. -/
 theorem DepositsWitnessed.keysValid {state : BeaconState preset fork}

@@ -41,12 +41,13 @@ theorem checkNodeVerified_bind_error_iff {α : Type} {optimistic : OptimisticSto
           ∃ error, rest () = .error error ∧ error.code = code := by
   unfold checkNodeVerified
   cases isNodeExecutionOptimistic optimistic node <;>
-    simp [optimisticBlock, bind, Except.bind, eq_comm]
+    simp [optimisticBlockError, bind, Except.bind, eq_comm]
 
 /-- The check of a block reads whether the block is optimistic. -/
-theorem checkVerified_eq {optimistic : OptimisticStore preset fork} {root : Root} :
-    checkVerified optimistic root =
-      if isExecutionOptimistic optimistic root then .error (optimisticBlock root) else .ok () :=
+theorem checkBlockVerified_eq {optimistic : OptimisticStore preset fork} {root : Root} :
+    checkBlockVerified optimistic root =
+      if isExecutionOptimistic optimistic root then .error (optimisticBlockError root)
+      else .ok () :=
   rfl
 
 /-- After the check of a block, an answer refuses with a code in two cases only.
@@ -54,9 +55,9 @@ theorem checkVerified_eq {optimistic : OptimisticStore preset fork} {root : Root
 It refuses an optimistic block with code 503.
 
 For a verified block, it refuses with a code exactly when the rest of the answer does. -/
-theorem checkVerified_bind_error_iff {α : Type} {optimistic : OptimisticStore preset fork}
+theorem checkBlockVerified_bind_error_iff {α : Type} {optimistic : OptimisticStore preset fork}
     {root : Root} {rest : Unit → Except ErrorMessage α} {code : Nat} :
-    (∃ error, (checkVerified optimistic root >>= rest) = .error error ∧ error.code = code) ↔
+    (∃ error, (checkBlockVerified optimistic root >>= rest) = .error error ∧ error.code = code) ↔
       isExecutionOptimistic optimistic root = true ∧ code = 503 ∨
         isExecutionOptimistic optimistic root = false ∧
           ∃ error, rest () = .error error ∧ error.code = code :=
@@ -311,7 +312,7 @@ theorem produceAttestationData_internal_iff {config : Config} {store : Store pre
         simp only [reduceCtorEq, false_or, Option.some.injEq, exists_and_left, exists_eq_left']
         unfold checkNodeVerified
         cases isNodeExecutionOptimistic optimistic head with
-        | true => simp [optimisticBlock]
+        | true => simp [optimisticBlockError]
         | false =>
           simp only [Bool.false_eq_true, ite_false, true_and]
           cases store.getCurrentSlot config with
@@ -355,7 +356,7 @@ theorem producePayloadAttestationData_internal_iff {config : Config}
   unfold producePayloadAttestationData headRoot
   by_cases gloas : .glamsterdam ≤ fork
   swap
-  · simp [gloas, beforeFork, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+  · simp [gloas, beforeForkError, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
   cases store.getHead config with
   | error fault => simp [gloas, internalError, Except.toOption]
   | ok head => simp [gloas, Except.toOption, pure, Except.pure]
@@ -379,7 +380,7 @@ private theorem aggregateAttestation_lt {state : BeaconState preset fork}
   | none => simp [found] at built
   | some first =>
     rw [found] at built
-    simp only [bind_ok_iff, checkVerified_eq] at built
+    simp only [bind_ok_iff, checkBlockVerified_eq] at built
     obtain ⟨_, checked, built⟩ := built
     refine ⟨first, rfl, ?_, mapError_ok_iff.mp built⟩
     cases h : isExecutionOptimistic optimistic first.data.beaconBlockRoot <;>
@@ -648,9 +649,9 @@ theorem aggregateAttestation_error_iff_of_lt_electra {state : BeaconState preset
     simp [List.find?_eq_none, matchesRequest]
   rw [unmatched]
   cases attestations.find? (matchesRequest · dataRoot slot committeeIndex) with
-  | none => simp [noMatch, @eq_comm _ 404 code]
+  | none => simp [noMatchError, @eq_comm _ 404 code]
   | some first =>
-    simp only [checkVerified_bind_error_iff, mapError_constructionError_iff notInternal,
+    simp only [checkBlockVerified_bind_error_iff, mapError_constructionError_iff notInternal,
       constructAggregate_ne_indexOutOfRange]
     simp
 
@@ -688,7 +689,7 @@ theorem aggregateAttestation_error_iff_of_electra {state : BeaconState preset fo
     simp [List.find?_eq_none, singleMatchesRequest]
   rw [unmatched]
   cases singles.find? (singleMatchesRequest · dataRoot slot committeeIndex) with
-  | none => simp [noMatch, @eq_comm _ 404 code]
+  | none => simp [noMatchError, @eq_comm _ 404 code]
   | some first =>
     simp only [checkNodeVerified_bind_error_iff, mapError_constructionError_iff notInternal,
       constructAggregateOfSingleAttestations_indexOutOfRange_iff]
@@ -711,14 +712,14 @@ theorem aggregateAttestation_internal_iff_of_lt_electra {state : BeaconState pre
   unfold aggregateAttestation
   simp only [before, ↓reduceDIte]
   cases attestations.find? (matchesRequest · dataRoot slot committeeIndex) with
-  | none => simp [noMatch]
+  | none => simp [noMatchError]
   | some first =>
     have anyFault : (∃ fault, constructAggregate state before first.data attestations =
         .error fault ∧ ∀ index limit, fault ≠ .indexOutOfRange index limit) ↔
         ∃ fault, constructAggregate state before first.data attestations = .error fault :=
       ⟨fun ⟨fault, failed, _⟩ => ⟨fault, failed⟩, fun ⟨fault, failed⟩ => ⟨fault, failed,
         fun _ _ same => constructAggregate_ne_indexOutOfRange (same ▸ failed)⟩⟩
-    simp only [checkVerified_bind_error_iff, mapError_constructionError_internal_iff, anyFault]
+    simp only [checkBlockVerified_bind_error_iff, mapError_constructionError_internal_iff, anyFault]
     simp
 
 /-- From Electra, the aggregate answer refuses with code 500 exactly when its construction fails.
@@ -742,7 +743,7 @@ theorem aggregateAttestation_internal_iff_of_electra {state : BeaconState preset
   have notBefore : ¬ fork < .pectra := fun h => Nat.not_le_of_lt h electra
   simp only [notBefore, ↓reduceDIte]
   cases singles.find? (singleMatchesRequest · dataRoot slot committeeIndex) with
-  | none => simp [noMatch]
+  | none => simp [noMatchError]
   | some first =>
     have outside := constructAggregateOfSingleAttestations_indexOutOfRange_iff (state := state)
       (data := first.data) (committeeIndex := committeeIndex) (singles := singles)
@@ -903,7 +904,7 @@ theorem produceSyncCommitteeContribution_bits {state : BeaconState preset fork}
   by_cases inRange : subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT
   swap
   · simp [inRange, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at produced
-  simp only [inRange, ite_true, bind_ok_iff, checkVerified_eq] at produced
+  simp only [inRange, ite_true, bind_ok_iff, checkBlockVerified_eq] at produced
   obtain ⟨_, checked, produced⟩ := produced
   cases got : syncCommitteeAtSlot state altair state.slot with
   | none => simp [got, throw, throwThe, MonadExceptOf.throw] at produced
@@ -1088,7 +1089,7 @@ theorem produceSyncCommitteeContribution_error_iff {state : BeaconState preset f
   have notAbove := UInt64.not_le.mpr inRange
   simp only [inRange, notAbove, ↓reduceIte, ne_eq, not_true_eq_false, or_self, and_false,
     false_or, true_and]
-  rw [checkVerified_bind_error_iff]
+  rw [checkBlockVerified_bind_error_iff]
   cases isExecutionOptimistic optimistic root
   swap
   · simp
@@ -1133,7 +1134,7 @@ theorem produceSyncCommitteeContribution_error_iff {state : BeaconState preset f
       case indexOutOfRange index limit => exact absurd built (noIndex index limit)
       case noMessages slot blockRoot =>
         obtain ⟨rfl, rfl⟩ := sameFields slot blockRoot built
-        simp [throw, throwThe, MonadExceptOf.throw, noMatch, @eq_comm _ 404 code]
+        simp [throw, throwThe, MonadExceptOf.throw, noMatchError, @eq_comm _ 404 code]
       all_goals simp [throw, throwThe, MonadExceptOf.throw, constructionError,
         internalError, notInternal, @eq_comm _ 500 code]
 
@@ -1174,7 +1175,7 @@ theorem produceSyncCommitteeContribution_internal_iff {state : BeaconState prese
   swap
   · simp [inRange, constructionError, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
   simp only [inRange, ↓reduceIte, true_and]
-  rw [checkVerified_bind_error_iff]
+  rw [checkBlockVerified_bind_error_iff]
   cases isExecutionOptimistic optimistic root
   swap
   · simp
@@ -1190,7 +1191,7 @@ theorem produceSyncCommitteeContribution_internal_iff {state : BeaconState prese
     | error fault =>
       rcases constructSyncCommitteeContribution_members_error inRange built with
         rfl | ⟨error, rfl⟩ | rfl
-      · simp [throw, throwThe, MonadExceptOf.throw, noMatch]
+      · simp [throw, throwThe, MonadExceptOf.throw, noMatchError]
       · simp [throw, throwThe, MonadExceptOf.throw, constructionError, internalError]
       · simp [throw, throwThe, MonadExceptOf.throw, constructionError, internalError]
 
@@ -1231,7 +1232,7 @@ theorem syncCommitteeContributionResponse_of_lt_altair {state : BeaconState pres
     {optimistic : OptimisticStore preset fork} {messages : List SyncCommitteeMessage}
     {slot : Slot} {subcommitteeIndex : UInt64} {root : Root} (early : fork < .altair) :
     syncCommitteeContributionResponse state optimistic messages slot subcommitteeIndex root =
-      .error (beforeFork "sync committee contribution" .altair) := by
+      .error (beforeForkError "sync committee contribution" .altair) := by
   have notAltair : ¬ .altair ≤ fork := Nat.not_le.2 early
   simp [syncCommitteeContributionResponse, notAltair]
 
