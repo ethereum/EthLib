@@ -71,20 +71,11 @@ theorem logGA {n : Fin 5} {byte : UInt8} {start size : U256} {words rest : List 
     (fun _ => rfl) (runMono_log n.val) (noAbort_log n.val)
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   subst hm hg hs hss hmem
-  have hl := evm.stack.property
-  rw [hst] at hl
-  have hlr : (words ++ rest).length ≤ STACK_LIMIT := by simp at hl ⊢; omega
-  have hs : evm.stack = ⟨start :: size :: (words ++ rest), hst ▸ evm.stack.property⟩ :=
-    Subtype.ext hst
-  have htop := popTopics_append (evm := { evm with stack := ⟨words ++ rest, hlr⟩ })
-    (words := words) (rest := rest) rfl
-  rw [hlen] at htop
-  simp only [logStep, popWord, Stack.pop, hs, bind, Except.bind, pure, Except.pure]
-  rw [htop]
-  simp only [chargeGasAndMemory, chargeGas, GasMeter.charge, logCost] at hgas ⊢
-  simp only [Nat.not_lt.mpr hgas, ite_false, bind, Except.bind, pure, Except.pure, hstatic,
-    Bool.false_eq_true]
-  exact ⟨_, rfl, hcode, hj, rfl, by simp [advance, hpc], rfl, rfl, rfl, hrun, herr, hout, rfl,
+  rw [← hlen] at hgas ⊢
+  rw [logStep_cons hst]
+  simp only [GasMeter.charge, Nat.not_lt.mpr hgas, ite_false, bind, Except.bind, pure,
+    Except.pure, hstatic, Bool.false_eq_true]
+  exact ⟨_, rfl, hcode, hj, rfl, by simp [hpc], rfl, rfl, rfl, hrun, herr, hout, rfl,
     rfl, hrd⟩
 
 /-- LOGn appends a log of the current address, with the `n` words below the range as its topics.

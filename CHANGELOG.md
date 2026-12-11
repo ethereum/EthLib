@@ -13,8 +13,8 @@ Not yet released.
   `logStep_cons`: with the offset, the size and the topic words on the stack, LOGn pays for the log and the growth of memory.
   Then it fails in a static frame, and otherwise pops them and appends one log.
   `logStep_of_charge_eq_error`: a charge that fails makes LOGn fail with its error, even in a static frame.
-  `logStep_of_gas_lt`: with one counter of gas, LOGn fails out of gas below its price.
-  That price is 375, 375 for each topic, 8 for each byte of data, and the growth of memory.
+  `logStep_of_gas_lt` and `logStep_of_gasLeft_lt`: with one counter of gas, and with the meter of Glamsterdam, LOGn fails out of gas below its price.
+  That price is 375, 8 for each byte of data, 375 for each topic, and the growth of memory.
   `logStep_of_isStatic`: once paid, LOGn in a static frame fails as a write in a static context.
   `logStep_of_length_lt`: LOGn on a stack of fewer than `n + 2` words fails with a stack underflow.
 

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Evm.Instructions.LogData
+public import EthLib.Execution.Proofs.Evm.Gas.StateGas
 public import EthLib.Execution.Proofs.Evm.Machine.Memory
 public import EthLib.Execution.Proofs.Evm.Step
 
@@ -236,11 +237,13 @@ theorem logStep_of_length_lt {n : Nat} {evm : Evm fork Meter}
     simp only
     rw [popTopics_of_length_lt (show rest.length < n from short')]
 
-/-- With its operands on the stack, LOGn pays for the log and the growth of memory first.
+/-- With its operands on the stack, LOGn pays, then fails in a static frame.
 
-Once paid, it fails in a static frame, and otherwise consumes its operands and appends its log.
+It pays for the log and the growth of memory.
 
-The topics are the words below the range, the top word first. -/
+Otherwise it consumes its operands and appends its log.
+
+The topics are the words below the range, top first; the data is read after memory grows. -/
 theorem logStep_cons {evm : Evm fork Meter} {start size : U256}
     {words rest : List U256} (stack : evm.stack.val = start :: size :: (words ++ rest)) :
     logStep words.length evm = (do
@@ -287,7 +290,7 @@ theorem logStep_of_charge_eq_error {evm : Evm fork Meter} {start size : U256}
 
 /-- With one counter of gas, LOGn fails out of gas when the frame holds less than its price.
 
-The price is 375, 375 for each topic, 8 for each byte of data, and the growth of memory.
+The price is 375, 8 for each byte of data, 375 for each topic, and the growth of memory.
 
 That holds in any frame, static or not. -/
 theorem logStep_of_gas_lt {evm : Evm fork Nat} {start size : U256} {words rest : List U256}
@@ -297,12 +300,24 @@ theorem logStep_of_gas_lt {evm : Evm fork Nat} {start size : U256} {words rest :
     logStep words.length evm = .error .outOfGas :=
   logStep_of_charge_eq_error stack (by simp [GasMeter.charge, short])
 
+/-- With the meter of Glamsterdam, LOGn fails out of gas when its execution gas left is short.
+
+The price is the same as with one counter of gas, and the state gas does not pay it.
+
+That holds in any frame, static or not. -/
+theorem logStep_of_gasLeft_lt {evm : Evm fork StateGasMeter} {start size : U256}
+    {words rest : List U256} (stack : evm.stack.val = start :: size :: (words ++ rest))
+    (short : evm.gas.gasLeft <
+      logCost words.length size + (extendMemory evm.memory.size [(start, size)]).cost) :
+    logStep words.length evm = .error .outOfGas :=
+  logStep_of_charge_eq_error stack (StateGasMeter.charge_eq_error_iff.mpr ⟨short, rfl⟩)
+
 /-- Once LOGn with its operands on the stack is paid, it fails as a write in a static frame. -/
 theorem logStep_of_isStatic {evm : Evm fork Meter} {start size : U256}
-    {words rest : List U256} {gas : Meter}
+    {words rest : List U256} {after : Meter}
     (stack : evm.stack.val = start :: size :: (words ++ rest))
     (paid : GasMeter.charge evm.gas (logCost words.length size +
-      (extendMemory evm.memory.size [(start, size)]).cost) = .ok gas)
+      (extendMemory evm.memory.size [(start, size)]).cost) = .ok after)
     (static : evm.message.isStatic = true) :
     logStep words.length evm = .error .writeInStaticContext := by
   rw [logStep_cons stack]
