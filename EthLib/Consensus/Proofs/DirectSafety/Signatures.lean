@@ -1295,7 +1295,7 @@ theorem syncAggregateCalls_complete {g a : ForkedBeaconState preset}
 
 It is the signing root of the parent root that the block names, in a sync committee domain.
 
-The run is from a genesis of deposits. -/
+It assumes a run from a genesis of deposits. -/
 theorem CheckSite.syncAggregateCall_message {g a : ForkedBeaconState preset}
     {run : Run config checks g a} (c : CheckSite run) (genesis : Genesis config checks g)
     (block : BlockRun config checks c.engine c.before c.signed.message) {altair : .altair ≤ c.fork}
@@ -1306,6 +1306,10 @@ theorem CheckSite.syncAggregateCall_message {g a : ForkedBeaconState preset}
       -- The domain is that of the genesis validators root of the run.
       --
       -- The state before the block reads its version, at the epoch of the slot before the block.
+      --
+      -- The block is after the slot of a block header, so its slot is at least 1.
+      --
+      -- So `slot - 1` does not wrap.
       computeDomain config DOMAIN_SYNC_COMMITTEE
         (c.before.forkVersions.versionAt (computeEpochAtSlot preset (c.signed.message.slot - 1)))
         g.state.genesisValidatorsRoot = .ok domain ∧
@@ -1354,7 +1358,7 @@ The key signed the signing root of the parent root that the block names.
 
 It assumes that the aggregate check accepts no forged sync aggregate call of the run.
 
-The run is from genesis under the BLS checks. -/
+It also assumes a run from a genesis of deposits under the BLS checks. -/
 theorem CheckSite.syncAggregateCall_signedIn {g a : ForkedBeaconState preset}
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
     {phase0 : g.fork = .phase0}
@@ -1366,8 +1370,7 @@ theorem CheckSite.syncAggregateCall_signedIn {g a : ForkedBeaconState preset}
     {run : Run config checks g a} (c : CheckSite run) {signed : BLSPubkey → ByteArray → Prop}
     -- Assume that the aggregate check accepts no forged sync aggregate call of the run.
     (sound : checks.AggregateSoundOn (· ∈ syncAggregateCalls run) signed)
-    (block : BlockRun config checks c.engine c.before c.signed.message)
-    (result : block.result = c.after) {altair : .altair ≤ c.fork}
+    (block : BlockRun config checks c.engine c.before c.signed.message) {altair : .altair ≤ c.fork}
     {call : Array BLSPubkey × ByteArray × BLSSignature}
     (called : syncAggregateCall config block.operated altair
       (c.signed.message.body.syncAggregate altair) = some call)
@@ -1375,11 +1378,18 @@ theorem CheckSite.syncAggregateCall_signedIn {g a : ForkedBeaconState preset}
     -- The domain is a sync committee domain, of the genesis validators root of the run.
     --
     -- The state before the block reads its version, at the epoch of the slot before the block.
+    --
+    -- The block is after the slot of a block header, so `slot - 1` does not wrap.
     ∃ root, SignedIn config g.state.genesisValidatorsRoot signed key DOMAIN_SYNC_COMMITTEE
       (c.before.forkVersions.versionAt (computeEpochAtSlot preset (c.signed.message.slot - 1)))
       c.signed.message.parentRoot root := by
-  obtain ⟨domain, root, domainOk, rootOk, message⟩ :=
-    c.syncAggregateCall_message ⟨_, _, _, _, initialized⟩ block called
+  obtain ⟨domain, root, domainOk, rootOk, message⟩ := c.syncAggregateCall_message
+    ⟨eth1BlockHash, eth1Timestamp, deposits, phase0, initialized⟩ block called
+  -- The block gives one state, so the steps end at the state after the block step of the run.
+  obtain ⟨blockRun, after⟩ := applySignedBlock_steps c.applied
+  have result : block.result = c.after :=
+    (Except.ok.inj ((processBlock_eq_result block).symm.trans blockRun.processedOk)).trans
+      after.symm
   -- The key signed the message of the call, which is that signing root as bytes.
   exact ⟨root, domain, domainOk, rootOk, message ▸ syncAggregateCalls_signed bls initialized sound
     ⟨c, block, result, altair, called⟩ hkey⟩

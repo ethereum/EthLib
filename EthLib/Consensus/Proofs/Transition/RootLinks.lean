@@ -212,6 +212,8 @@ theorem advanceSlotAcross_cases {forked after : ForkedBeaconState preset}
 
 It records the root at the slot before its own.
 
+Its slot is after that of a header, so it is at least 1 and the slot before does not wrap.
+
 It assumes the same of the first state. -/
 theorem latestBlockHeader_recorded_of_chainSteps {first last : ForkedBeaconState preset}
     (steps : Relation.ReflTransGen (ChainStep config checks) first last)
