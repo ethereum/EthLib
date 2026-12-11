@@ -2,7 +2,8 @@ module
 
 public import EthLib.Base.Proofs.Models.Rfc8259
 public import EthLib.Base.Proofs.Json.Escape
-import EthLib.Base.Proofs.List
+public import EthLib.Base.Proofs.Json.Number
+import Mathlib.Data.List.TakeWhile
 
 /-!
 # Proofs: the JSON reader returns values of the grammar of RFC 8259
@@ -58,87 +59,27 @@ end
 /-! ## Whitespace -/
 
 /-- A list is whitespace of the model exactly when the reader calls each character whitespace. -/
-theorem ws_iff {cs : List Char} : Rfc8259.Ws cs ↔ ∀ c ∈ cs, whitespace c = true := by
+theorem ws_iff_forall_whitespace {cs : List Char} :
+    Rfc8259.Ws cs ↔ ∀ c ∈ cs, whitespace c = true := by
   simp [Rfc8259.Ws, whitespace, or_assoc]
 
 /-- The whitespace that starts a list is whitespace of the model. -/
-theorem ws_takeWhile (cs : List Char) : Rfc8259.Ws (cs.takeWhile whitespace) :=
-  ws_iff.mpr fun _ mem => List.of_mem_takeWhile mem
+theorem ws_takeWhile_whitespace (cs : List Char) : Rfc8259.Ws (cs.takeWhile whitespace) :=
+  ws_iff_forall_whitespace.mpr fun _ mem => List.mem_takeWhile_imp mem
 
 /-- Whitespace of the model, then whitespace of the model, is whitespace of the model. -/
 private theorem ws_append {a b : List Char} (first : Rfc8259.Ws a) (second : Rfc8259.Ws b) :
     Rfc8259.Ws (a ++ b) :=
   fun c mem => (List.mem_append.mp mem).elim (first c) (second c)
 
-/-- No character is whitespace of the model. -/
+/-- The empty list is whitespace of the model. -/
 private theorem ws_nil : Rfc8259.Ws [] := fun _ mem => nomatch mem
 
 /-- The whitespace skipped at a position is whitespace of the model, before what is left. -/
 private theorem exists_ws_skipWhitespace (p : text.Pos) :
     ∃ ws, Rfc8259.Ws ws ∧ after p = ws ++ after (skipWhitespace p) :=
-  ⟨(after p).takeWhile whitespace, ws_takeWhile _,
+  ⟨(after p).takeWhile whitespace, ws_takeWhile_whitespace _,
     by rw [after_skipWhitespace, List.takeWhile_append_dropWhile]⟩
-
-/-! ## Strings -/
-
-/-- A character is a hex digit of the reader exactly when it is one of the model. -/
-private theorem hex_iff {c : Char} {n : Nat} :
-    (∃ v : UInt8, hexValue? c = some v ∧ v.toNat = n) ↔ Rfc8259.Hex c n := by
-  have e0 : ('0' : Char).val.toNat = 48 := rfl
-  have e9 : ('9' : Char).val.toNat = 57 := rfl
-  have ea : ('a' : Char).val.toNat = 97 := rfl
-  have ef : ('f' : Char).val.toNat = 102 := rfl
-  have eA : ('A' : Char).val.toNat = 65 := rfl
-  have eF : ('F' : Char).val.toNat = 70 := rfl
-  unfold hexValue? Rfc8259.Hex
-  simp only [Char.le_def, Char.toNat, UInt32.le_iff_toNat_le, e0, e9, ea, ef, eA, eF, true_and]
-  split
-  · simp only [Option.some.injEq, exists_eq_left', Nat.toUInt8_eq, UInt8.toNat_ofNat']
-    omega
-  · split
-    · simp only [Option.some.injEq, exists_eq_left', Nat.toUInt8_eq, UInt8.toNat_ofNat']
-      omega
-    · split
-      · simp only [Option.some.injEq, exists_eq_left', Nat.toUInt8_eq, UInt8.toNat_ofNat']
-        omega
-      · simp only [reduceCtorEq, false_and, exists_false, false_iff]
-        omega
-
-/-- Four characters are hex digits of the reader exactly when they are hex digits of the model. -/
-private theorem hexDigits_iff {a b c d : Char} {n : Nat} :
-    HexDigits a b c d n ↔ Rfc8259.Hex4 a b c d n := by
-  constructor
-  · rintro ⟨va, vb, vc, vd, ha, hb, hc, hd, rfl⟩
-    exact ⟨_, _, _, _, hex_iff.mp ⟨va, ha, rfl⟩, hex_iff.mp ⟨vb, hb, rfl⟩,
-      hex_iff.mp ⟨vc, hc, rfl⟩, hex_iff.mp ⟨vd, hd, rfl⟩, rfl⟩
-  · rintro ⟨_, _, _, _, ma, mb, mc, md, rfl⟩
-    obtain ⟨va, ha, rfl⟩ := hex_iff.mpr ma
-    obtain ⟨vb, hb, rfl⟩ := hex_iff.mpr mb
-    obtain ⟨vc, hc, rfl⟩ := hex_iff.mpr mc
-    obtain ⟨vd, hd, rfl⟩ := hex_iff.mpr md
-    exact ⟨va, vb, vc, vd, ha, hb, hc, hd, rfl⟩
-
-/-- The characters of a string stand for the same characters in the reader's proofs and the model.
-
-Both leave out a lone surrogate escape. -/
-theorem unescapes_iff_chars {cs ds : List Char} : Unescapes cs ds ↔ Rfc8259.Chars cs ds := by
-  constructor
-  · intro un
-    induction un with
-    | nil => exact .nil
-    | unescaped low quote backslash _ ih => exact .unescaped low quote backslash ih
-    | short mem _ ih => exact .short mem ih
-    | unicode digits scalar _ ih => exact .unicode (hexDigits_iff.mp digits) scalar ih
-    | pair high low h1 h2 h3 h4 _ ih =>
-      exact .pair (hexDigits_iff.mp high) (hexDigits_iff.mp low) h1 h2 h3 h4 ih
-  · intro chars
-    induction chars with
-    | nil => exact .nil
-    | unescaped low quote backslash _ ih => exact .unescaped low quote backslash ih
-    | short mem _ ih => exact .short mem ih
-    | unicode digits scalar _ ih => exact .unicode (hexDigits_iff.mpr digits) scalar ih
-    | pair high low h1 h2 h3 h4 _ ih =>
-      exact .pair (hexDigits_iff.mpr high) (hexDigits_iff.mpr low) h1 h2 h3 h4 ih
 
 /-! ## Numbers -/
 
@@ -146,203 +87,129 @@ theorem unescapes_iff_chars {cs ds : List Char} : Unescapes cs ds ↔ Rfc8259.Ch
 private theorem digit_iff {c : Char} : digit c = true ↔ Rfc8259.Digit c := by
   simp [digit, Rfc8259.Digit]
 
-/-- The reader gives digits the value that the model gives them. -/
-private theorem foldl_digitStep {ds : List Char} (digits : ∀ c ∈ ds, digit c = true)
-    (value : Nat) :
-    ds.foldl digitStep value = ds.foldl (fun value c => 10 * value + (c.toNat - 0x30)) value := by
-  induction ds generalizing value with
-  | nil => rfl
-  | cons c ds ih =>
-    have low := digits c (by simp)
-    simp only [digit, Bool.and_eq_true, decide_eq_true_eq] at low
-    have low : '0'.toNat ≤ c.toNat := low.1
-    rw [List.foldl_cons, List.foldl_cons, digitStep, Nat.add_sub_assoc low]
-    exact ih (fun d mem => digits d (List.mem_cons_of_mem _ mem)) _
-
-/-- The minus sign that may start a number, and the position after it. -/
-private def minusSign (p : text.Pos) : Bool × text.Pos :=
-  match expect p '-' with
-  | some q => (true, q)
-  | none => (false, p)
-
-/-- The position after the letter of an exponent, if one comes next. -/
-private def marker (p : text.Pos) : Option text.Pos :=
-  match expect p 'e' with
-  | some q => some q
-  | none => expect p 'E'
-
-/-- The sign that may start the digits of an exponent, and the position after it. -/
-private def exponentSign (q : text.Pos) : Bool × text.Pos :=
-  match expect q '-' with
-  | some r => (true, r)
-  | none => match expect q '+' with
-    | some r => (false, r)
-    | none => (false, q)
-
-/-- What the number reader does from the exponent on. -/
-private def exponentStage (negative : Bool) (mantissa fractionCount : Nat) (p : text.Pos) :
-    Option (Number × text.Pos) := do
-  let marker := marker p
-  let (exponent, p) ← match marker with
-    | some q =>
-      let (minus, q) := exponentSign q
-      let (value, count, q) := digits q 0 0
-      if count = 0 then none else some ((if minus then -(value : Int) else value), q)
-    | none => some (0, p)
-  return (⟨if negative then -(mantissa : Int) else mantissa, exponent - fractionCount⟩, p)
-
-/-- What the number reader does from the fraction on. -/
-private def fractionStage (negative : Bool) (whole : Nat) (p : text.Pos) :
-    Option (Number × text.Pos) := do
-  let (mantissa, fractionCount, p) ← match expect p '.' with
-    | some q =>
-      let (value, count, q) := digits q whole 0
-      if count = 0 then none else some (value, count, q)
-    | none => some (whole, 0, p)
-  exponentStage negative mantissa fractionCount p
-
-/-- The number reader reads a sign and the integer part, then goes on from the fraction. -/
-private theorem number_eq (p : text.Pos) : number p =
-    (let (negative, p) := minusSign p
-    let zero := (expect p '0').isSome
-    let (whole, wholeCount, p) := digits p 0 0
-    if wholeCount = 0 || (zero && wholeCount > 1) then none
-    else fractionStage negative whole p) := by
-  rfl
-
-/-- A minus sign is read, or none comes next. -/
-private theorem minusSign_cases (p : text.Pos) :
-    (∃ q, minusSign p = (true, q) ∧ after p = '-' :: after q) ∨
-      (minusSign p = (false, p) ∧ (after p).head? ≠ some '-') := by
-  unfold minusSign
-  rcases expect_cases p '-' with ⟨q, read, eq⟩ | ⟨read, head⟩
-  · exact .inl ⟨q, by rw [read], eq⟩
-  · exact .inr ⟨by rw [read], head⟩
+/-- A character that may come next is read, or the position stays where it is. -/
+private theorem after_getD_expect (p : text.Pos) (c : Char) :
+    after p = (if (expect p c).isSome then [c] else []) ++ after ((expect p c).getD p) := by
+  rcases expect_cases p c with ⟨q, read, eq⟩ | ⟨read, -⟩
+  · simp [read, eq]
+  · simp [read]
 
 /-- The letter of an exponent is read, in either case, or none comes next. -/
 private theorem marker_cases (p : text.Pos) :
-    (∃ letter q, (letter = 'e' ∨ letter = 'E') ∧ marker p = some q ∧
+    (∃ letter q, (letter = 'e' ∨ letter = 'E') ∧ (expect p 'e' <|> expect p 'E') = some q ∧
         after p = letter :: after q) ∨
-      (marker p = none ∧ (after p).head? ≠ some 'e' ∧ (after p).head? ≠ some 'E') := by
-  unfold marker
-  rcases expect_cases p 'e' with ⟨q, read, eq⟩ | ⟨read, head⟩
-  · exact .inl ⟨'e', q, .inl rfl, by rw [read], eq⟩
-  · rcases expect_cases p 'E' with ⟨q, upper, eq⟩ | ⟨upper, headUpper⟩
-    · exact .inl ⟨'E', q, .inr rfl, by rw [read, upper], eq⟩
-    · exact .inr ⟨by rw [read, upper], head, headUpper⟩
+      (expect p 'e' <|> expect p 'E') = none := by
+  rcases expect_cases p 'e' with ⟨q, read, eq⟩ | ⟨read, -⟩
+  · exact .inl ⟨'e', q, .inl rfl, by simp [read], eq⟩
+  · rcases expect_cases p 'E' with ⟨q, upper, eq⟩ | ⟨upper, -⟩
+    · exact .inl ⟨'E', q, .inr rfl, by simp [read, upper], eq⟩
+    · exact .inr (by simp [read, upper])
 
-/-- A minus sign or a plus sign is read, or neither comes next. -/
-private theorem exponentSign_cases (p : text.Pos) :
-    (∃ q, exponentSign p = (true, q) ∧ after p = '-' :: after q) ∨
-      (∃ q, exponentSign p = (false, q) ∧ after p = '+' :: after q) ∨
-      (exponentSign p = (false, p) ∧ (after p).head? ≠ some '-' ∧ (after p).head? ≠ some '+') := by
-  unfold exponentSign
-  rcases expect_cases p '-' with ⟨q, read, eq⟩ | ⟨read, head⟩
-  · exact .inl ⟨q, by rw [read], eq⟩
-  · rcases expect_cases p '+' with ⟨q, plus, eq⟩ | ⟨plus, headPlus⟩
-    · exact .inr (.inl ⟨q, by rw [read, plus], eq⟩)
-    · exact .inr (.inr ⟨by rw [read, plus], head, headPlus⟩)
+/-- The sign of an exponent is a minus sign, a plus sign or none, and the digits follow it. -/
+private theorem exponentSign_cases {letter : Char} (isLetter : letter = 'e' ∨ letter = 'E')
+    (q : text.Pos) :
+    ∃ sign, after q = sign ++ after ((expect q '-').getD ((expect q '+').getD q)) ∧
+      ∀ ds, Rfc8259.Digits ds → Rfc8259.Exp (letter :: sign ++ ds)
+        (if (expect q '-').isSome then -(Rfc8259.decimal ds : Int) else Rfc8259.decimal ds) := by
+  rcases expect_cases q '-' with ⟨r, minus, eq⟩ | ⟨minus, -⟩
+  · exact ⟨['-'], by simpa [minus] using eq, fun _ ds => by simpa [minus] using .minus isLetter ds⟩
+  · rcases expect_cases q '+' with ⟨r, plus, eq⟩ | ⟨plus, -⟩
+    · exact ⟨['+'], by simpa [minus, plus] using eq,
+        fun _ ds => by simpa [minus] using .plus isLetter ds⟩
+    · exact ⟨[], by simp [minus, plus], fun _ ds => by simpa [minus] using .unsigned isLetter ds⟩
 
 /-- The run of digits at a position is one digit or more of the model when it is not empty. -/
 private theorem digits_takeWhile {cs : List Char} (some : (cs.takeWhile digit).length ≠ 0) :
     Rfc8259.Digits (cs.takeWhile digit) :=
-  ⟨fun empty => some (by rw [empty]; rfl), fun _ mem => digit_iff.mp (List.of_mem_takeWhile mem)⟩
+  ⟨fun empty => some (by rw [empty]; rfl), fun _ mem => digit_iff.mp (List.mem_takeWhile_imp mem)⟩
+
+/-- The model reads decimal digits in base 10, as the core library does. -/
+private theorem decimal_eq (ds : List Char) : Rfc8259.decimal ds = Nat.ofDigitChars 10 ds 0 := by
+  rw [Nat.ofDigitChars_eq_foldl]
+  rfl
 
 /-- The value that the reader gives a run of digits is its value in the model. -/
 private theorem foldl_digitStep_takeWhile (cs : List Char) :
-    (cs.takeWhile digit).foldl digitStep 0 = Rfc8259.decimal (cs.takeWhile digit) :=
-  foldl_digitStep (fun _ mem => List.of_mem_takeWhile mem) 0
+    (cs.takeWhile digit).foldl digitStep 0 = Rfc8259.decimal (cs.takeWhile digit) := by
+  rw [decimal_eq]
+  exact foldl_digitStep_eq_ofDigitChars (fun _ mem => List.mem_takeWhile_imp mem) 0
 
-/-- What the reader returns from the exponent on is an exponent of the model. -/
-private theorem exponentStage_eq_some {negative : Bool} {mantissa fractionCount : Nat}
-    {p q : text.Pos} {n : Number}
-    (h : exponentStage negative mantissa fractionCount p = some (n, q)) :
-    ∃ e x, Rfc8259.Exp e x ∧ after p = e ++ after q ∧
-      n = ⟨if negative then -(mantissa : Int) else mantissa, x - fractionCount⟩ := by
-  unfold exponentStage at h
-  rcases marker_cases p with ⟨letter, q1, isLetter, marked, eq1⟩ | ⟨marked, -, -⟩
-  · obtain ⟨minus, q2, sign, signed⟩ : ∃ minus q2, exponentSign q1 = (minus, q2) ∧
-        ((minus = true ∧ after q1 = '-' :: after q2) ∨
-          (minus = false ∧ after q1 = '+' :: after q2) ∨ (minus = false ∧ q2 = q1)) := by
-      rcases exponentSign_cases q1 with ⟨q2, sign, eq⟩ | ⟨q2, sign, eq⟩ | ⟨sign, -, -⟩
-      · exact ⟨true, q2, sign, .inl ⟨rfl, eq⟩⟩
-      · exact ⟨false, q2, sign, .inr (.inl ⟨rfl, eq⟩)⟩
-      · exact ⟨false, q1, sign, .inr (.inr ⟨rfl, rfl⟩)⟩
-    obtain ⟨q3, read, eq3⟩ := digits_eq q2 0 0
-    simp only [marked, sign, read, Nat.zero_add] at h
+/-- An exponent that the reader returns is an exponent of the model. -/
+private theorem exponentPart_eq_some {p q : text.Pos} {x : Int}
+    (h : exponentPart p = some (x, q)) : ∃ e, Rfc8259.Exp e x ∧ after p = e ++ after q := by
+  unfold exponentPart at h
+  rcases marker_cases p with ⟨letter, q1, isLetter, marked, eq1⟩ | marked
+  · obtain ⟨sign, eq2, exp⟩ := exponentSign_cases isLetter q1
+    obtain ⟨q3, read, eq3⟩ := digits_eq ((expect q1 '-').getD ((expect q1 '+').getD q1)) 0 0
+    simp only [marked, read, Nat.zero_add] at h
     split at h
     · cases h
     · rename_i some
-      simp only [bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at h
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      have run := List.takeWhile_append_dropWhile (p := digit) (l := after q2)
+      have run := List.takeWhile_append_dropWhile (p := digit)
+        (l := after ((expect q1 '-').getD ((expect q1 '+').getD q1)))
       rw [← eq3] at run
       rw [foldl_digitStep_takeWhile]
-      rcases signed with ⟨rfl, eq2⟩ | ⟨rfl, eq2⟩ | ⟨rfl, rfl⟩
-      · exact ⟨_, _, .minus isLetter (digits_takeWhile some),
-          by simp [eq1, eq2, run], by simp⟩
-      · exact ⟨_, _, .plus isLetter (digits_takeWhile some),
-          by simp [eq1, eq2, run], by simp⟩
-      · exact ⟨_, _, .unsigned isLetter (digits_takeWhile some),
-          by simp [eq1, run], by simp⟩
-  · simp only [marked, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at h
+      exact ⟨_, exp _ (digits_takeWhile some), by simp [eq1, eq2, run]⟩
+  · simp only [marked, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    exact ⟨[], 0, .none, by simp, by simp⟩
+    exact ⟨[], .none, by simp⟩
 
-/-- What the reader returns from the fraction on is a fraction and an exponent of the model. -/
-private theorem fractionStage_eq_some {negative : Bool} {whole : Nat} {p q : text.Pos}
-    {n : Number} (h : fractionStage negative whole p = some (n, q)) :
-    ∃ f fd e x, Rfc8259.Frac f fd ∧ Rfc8259.Exp e x ∧ after p = f ++ e ++ after q ∧
-      (∀ c ∈ fd, digit c = true) ∧
-      n = ⟨if negative then -((fd.foldl digitStep whole : Nat) : Int)
-        else (fd.foldl digitStep whole : Nat), x - fd.length⟩ := by
-  unfold fractionStage at h
+/-- A fraction that the reader returns is a fraction of the model, with the value of its digits. -/
+private theorem fractionPart_eq_some {p q : text.Pos} {whole mantissa count : Nat}
+    (h : fractionPart p whole = some (mantissa, count, q)) :
+    ∃ f fd, Rfc8259.Frac f fd ∧ after p = f ++ after q ∧ (∀ c ∈ fd, digit c = true) ∧
+      mantissa = fd.foldl digitStep whole ∧ count = fd.length := by
+  unfold fractionPart at h
   rcases expect_cases p '.' with ⟨q1, read, eq1⟩ | ⟨read, -⟩
   · obtain ⟨q2, readDigits, eq2⟩ := digits_eq q1 whole 0
     simp only [read, readDigits, Nat.zero_add] at h
     split at h
     · cases h
     · rename_i some
-      simp only [bind, Option.bind] at h
-      obtain ⟨e, x, exp, eq3, rfl⟩ := exponentStage_eq_some h
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
       have run := List.takeWhile_append_dropWhile (p := digit) (l := after q1)
-      rw [← eq2, eq3] at run
-      exact ⟨_, _, e, x, .some (digits_takeWhile some), exp, by simp [eq1, run],
-        fun _ mem => List.of_mem_takeWhile mem, rfl⟩
-  · simp only [read, bind, Option.bind] at h
-    obtain ⟨e, x, exp, eq3, rfl⟩ := exponentStage_eq_some h
-    exact ⟨[], [], e, x, .none, exp, by simpa using eq3, by simp, by simp⟩
+      rw [← eq2] at run
+      exact ⟨_, _, .some (digits_takeWhile some), by simp [eq1, run],
+        fun _ mem => List.mem_takeWhile_imp mem, rfl, rfl⟩
+  · simp only [read, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    exact ⟨[], [], .none, by simp, by simp, rfl, rfl⟩
 
 /-- The mantissa that the reader builds is the value of the digits in the model. -/
 private theorem foldl_digitStep_append {whole fd : List Char}
     (wholeDigits : ∀ c ∈ whole, digit c = true) (fdDigits : ∀ c ∈ fd, digit c = true) :
     fd.foldl digitStep (whole.foldl digitStep 0) = Rfc8259.decimal (whole ++ fd) := by
-  rw [foldl_digitStep fdDigits, foldl_digitStep wholeDigits, Rfc8259.decimal, List.foldl_append]
+  rw [foldl_digitStep_eq_ofDigitChars fdDigits, foldl_digitStep_eq_ofDigitChars wholeDigits,
+    ← Nat.ofDigitChars_append, decimal_eq]
 
-/-- The characters that the reader reads for a number are a number of the model.
+/-- The characters that the reader reads for a number match the number rule of the model.
 
 The model gives that number the mantissa and the exponent that the reader returns. -/
 theorem exists_number_of_number_eq_some {p q : text.Pos} {n : Number}
     (h : number p = some (n, q)) :
     ∃ cs, after p = cs ++ after q ∧ Rfc8259.Number cs n.mantissa n.exponent := by
-  rw [number_eq] at h
-  obtain ⟨negative, p1, sign, eq1⟩ : ∃ negative p1, minusSign p = (negative, p1) ∧
-      after p = (if negative then ['-'] else []) ++ after p1 := by
-    rcases minusSign_cases p with ⟨q, sign, eq⟩ | ⟨sign, -⟩
-    · exact ⟨true, q, sign, by simpa using eq⟩
-    · exact ⟨false, p, sign, by simp⟩
-  obtain ⟨p2, read, eq2⟩ := digits_eq p1 0 0
-  simp only [sign, read, Nat.zero_add] at h
+  unfold number at h
+  have eq1 := after_getD_expect p '-'
+  obtain ⟨p2, read, eq2⟩ := digits_eq ((expect p '-').getD p) 0 0
+  simp only [read, Nat.zero_add] at h
   split at h
   · cases h
   · rename_i ok
-    obtain ⟨f, fd, e, x, frac, exp, eq3, fdDigits, rfl⟩ := fractionStage_eq_some h
-    have run := List.takeWhile_append_dropWhile (p := digit) (l := after p1)
-    rw [← eq2, eq3, List.append_assoc] at run
+    obtain ⟨⟨mantissa, count, p3⟩, readFraction, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨⟨x, p4⟩, readExponent, h⟩ := Option.bind_eq_some_iff.mp h
+    simp only [pure, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨f, fd, frac, eq3, fdDigits, rfl, rfl⟩ := fractionPart_eq_some readFraction
+    obtain ⟨e, exp, eq4⟩ := exponentPart_eq_some readExponent
+    have run := List.takeWhile_append_dropWhile (p := digit) (l := after ((expect p '-').getD p))
+    rw [← eq2, eq3, eq4, ← List.append_assoc] at run
     simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, not_or, not_and] at ok
     -- The digits read are an integer part: a leading zero is the number zero alone.
-    have int : Rfc8259.IntPart ((after p1).takeWhile digit) := by
-      by_cases zero : ((after p1).takeWhile digit).head? = some '0'
+    have int : Rfc8259.IntPart ((after ((expect p '-').getD p)).takeWhile digit) := by
+      by_cases zero : ((after ((expect p '-').getD p)).takeWhile digit).head? = some '0'
       · left
         obtain ⟨rest, eq⟩ := List.head?_eq_some_iff.mp zero
         obtain ⟨_, found, -⟩ := expect_of_after (c := '0') (by rw [← run, eq]; rfl)
@@ -351,15 +218,20 @@ theorem exists_number_of_number_eq_some {p q : text.Pos} {n : Number}
         simp only [List.length_cons] at short
         rw [List.length_eq_zero_iff.mp (by omega : rest.length = 0)]
       · exact .inr ⟨digits_takeWhile ok.1, zero⟩
-    have value := foldl_digitStep_append (whole := (after p1).takeWhile digit)
-      (fun _ mem => List.of_mem_takeWhile mem) fdDigits
-    cases negative
-    · refine ⟨(after p1).takeWhile digit ++ f ++ e, by simp [eq1, run], ?_⟩
-      simp only [Bool.false_eq_true, ↓reduceIte, value]
-      exact .positive int frac exp
-    · refine ⟨'-' :: (after p1).takeWhile digit ++ f ++ e, by simp [eq1, run], ?_⟩
-      simp only [↓reduceIte, value]
-      exact .negative int frac exp
+    have value := foldl_digitStep_append
+      (whole := (after ((expect p '-').getD p)).takeWhile digit)
+      (fun _ mem => List.mem_takeWhile_imp mem) fdDigits
+    cases negative : (expect p '-').isSome
+    · refine ⟨(after ((expect p '-').getD p)).takeWhile digit ++ f ++ e, ?_, ?_⟩
+      · rw [eq1, negative]
+        simpa using run.symm
+      · simp only [Bool.false_eq_true, ↓reduceIte, value]
+        exact .positive int frac exp
+    · refine ⟨'-' :: (after ((expect p '-').getD p)).takeWhile digit ++ f ++ e, ?_, ?_⟩
+      · rw [eq1, negative]
+        simpa using run.symm
+      · simp only [↓reduceIte, value]
+        exact .negative int frac exp
 
 /-! ## The reader returns values of the model -/
 
@@ -370,7 +242,9 @@ private def ValueSound (text : String) (fuel : Nat) : Prop :=
 
 /-- The items that the reader returns for the rest of an array are values of the model.
 
-They come after whitespace and before the closing bracket, and there is none only in `[]`. -/
+They come after whitespace and before the closing bracket.
+
+There are none only in an array without a value. -/
 private def ArraySound (text : String) (fuel : Nat) : Prop :=
   ∀ {p q : text.Pos} {acc items : List Value} {empty : Bool},
     array fuel p acc empty = some (items, q) →
@@ -380,7 +254,9 @@ private def ArraySound (text : String) (fuel : Nat) : Prop :=
 
 /-- The members that the reader returns for the rest of an object are members of the model.
 
-They come before the closing brace, and there is none only in `{}`. -/
+They come before the closing brace.
+
+There are none only in an object without a member. -/
 private def ObjectSound (text : String) (fuel : Nat) : Prop :=
   ∀ {p q : text.Pos} {acc members : List (String × Value)} {empty : Bool},
     object fuel p acc empty = some (members, q) →
@@ -463,14 +339,14 @@ private theorem objectSound_succ {n : Nat} (values : ValueSound text n)
         rename_i quote
         obtain ⟨⟨key, q1⟩, readKey, h⟩ := Option.bind_eq_some_iff.mp h
         dsimp only at h
-        obtain ⟨ks, name, eq1, chars, rfl⟩ := exists_unescapes_of_string_eq_some n readKey
+        obtain ⟨ks, name, eq1, chars, rfl⟩ := exists_chars_of_string_eq_some n readKey
         obtain ⟨w1, space1, eq2⟩ := exists_ws_skipWhitespace q1
-        obtain ⟨q2, eq3, h⟩ := expect_bind h
+        obtain ⟨q2, eq3, h⟩ := exists_of_expect_bind_eq_some h
         obtain ⟨⟨item, q3⟩, readValue, h⟩ := Option.bind_eq_some_iff.mp h
         dsimp only at h
         obtain ⟨w2, cs1, space2, eq4, first⟩ := values readValue
         obtain ⟨w3, space3, eq5⟩ := exists_ws_skipWhitespace q3
-        have member := unescapes_iff_chars.mp chars
+        have member := chars
         have colon : Rfc8259.Structural ':' (w1 ++ ':' :: w2) := ⟨w1, w2, space1, space2, rfl⟩
         split at h
         · cases h
@@ -525,9 +401,9 @@ private theorem valueSound_succ {n : Nat} (arrays : ArraySound text n)
       obtain ⟨⟨content, q1⟩, readString, h⟩ := Option.bind_eq_some_iff.mp h
       simp only [pure, Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      obtain ⟨ks, chars, eq2, un, rfl⟩ := exists_unescapes_of_string_eq_some n readString
+      obtain ⟨ks, chars, eq2, un, rfl⟩ := exists_chars_of_string_eq_some n readString
       refine ⟨w0, '"' :: ks ++ ['"'], space0, by rw [eq0, start, quote, eq2]; simp, ?_⟩
-      simpa [Value.toModel] using Rfc8259.Value.string (unescapes_iff_chars.mp un)
+      simpa [Value.toModel] using Rfc8259.Value.string (un)
     · split at h
       · -- An object.
         rename_i brace
@@ -561,26 +437,26 @@ private theorem valueSound_succ {n : Nat} (arrays : ArraySound text n)
         · split at h
           · -- The literal name of true.
             rename_i letter
-            obtain ⟨q1, e1, h⟩ := expect_bind h
-            obtain ⟨q2, e2, h⟩ := expect_bind h
-            obtain ⟨q3, e3, h⟩ := expect_bind h
+            obtain ⟨q1, e1, h⟩ := exists_of_expect_bind_eq_some h
+            obtain ⟨q2, e2, h⟩ := exists_of_expect_bind_eq_some h
+            obtain ⟨q3, e3, h⟩ := exists_of_expect_bind_eq_some h
             obtain ⟨rfl, rfl⟩ : Value.bool true = v ∧ q3 = q := by simpa using h
             exact ⟨w0, _, space0, by rw [eq0, start, letter, e1, e2, e3]; simp, .trueName⟩
           · split at h
             · -- The literal name of false.
               rename_i letter
-              obtain ⟨q1, e1, h⟩ := expect_bind h
-              obtain ⟨q2, e2, h⟩ := expect_bind h
-              obtain ⟨q3, e3, h⟩ := expect_bind h
-              obtain ⟨q4, e4, h⟩ := expect_bind h
+              obtain ⟨q1, e1, h⟩ := exists_of_expect_bind_eq_some h
+              obtain ⟨q2, e2, h⟩ := exists_of_expect_bind_eq_some h
+              obtain ⟨q3, e3, h⟩ := exists_of_expect_bind_eq_some h
+              obtain ⟨q4, e4, h⟩ := exists_of_expect_bind_eq_some h
               obtain ⟨rfl, rfl⟩ : Value.bool false = v ∧ q4 = q := by simpa using h
               exact ⟨w0, _, space0, by rw [eq0, start, letter, e1, e2, e3, e4]; simp, .falseName⟩
             · split at h
               · -- The literal name of null.
                 rename_i letter
-                obtain ⟨q1, e1, h⟩ := expect_bind h
-                obtain ⟨q2, e2, h⟩ := expect_bind h
-                obtain ⟨q3, e3, h⟩ := expect_bind h
+                obtain ⟨q1, e1, h⟩ := exists_of_expect_bind_eq_some h
+                obtain ⟨q2, e2, h⟩ := exists_of_expect_bind_eq_some h
+                obtain ⟨q3, e3, h⟩ := exists_of_expect_bind_eq_some h
                 obtain ⟨rfl, rfl⟩ : Value.null = v ∧ q3 = q := by simpa using h
                 exact ⟨w0, _, space0, by rw [eq0, start, letter, e1, e2, e3]; simp, .nullName⟩
               · -- Otherwise a number.

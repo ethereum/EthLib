@@ -24,21 +24,22 @@ theorem digit_of_mem_toDigits {c : Char} {n : Nat} (h : c ∈ Nat.toDigits 10 n)
   simp only [Char.isDigit, digit, Bool.and_eq_true, decide_eq_true_eq] at this ⊢
   exact this
 
+/-- The reader gives decimal digits their value in base 10, after any value read before them. -/
+theorem foldl_digitStep_eq_ofDigitChars {l : List Char} (h : ∀ c ∈ l, digit c = true)
+    (init : Nat) : l.foldl digitStep init = Nat.ofDigitChars 10 l init := by
+  induction l generalizing init with
+  | nil => simp
+  | cons c l ih =>
+    have hc := h c (by simp)
+    simp only [digit, Bool.and_eq_true, decide_eq_true_eq] at hc
+    have : '0'.toNat ≤ c.toNat := hc.1
+    rw [List.foldl_cons, Nat.ofDigitChars_cons, digitStep, Nat.add_sub_assoc this]
+    exact ih (fun d hd => h d (by simp [hd])) _
+
 /-- The decimal digits of a natural number have that number as their value. -/
 theorem foldl_digitStep_toDigits (n : Nat) : (Nat.toDigits 10 n).foldl digitStep 0 = n := by
-  have key : ∀ (l : List Char), (∀ c ∈ l, digit c = true) → ∀ init,
-      l.foldl digitStep init = Nat.ofDigitChars 10 l init := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons c l ih =>
-      intro h init
-      have hc := h c (by simp)
-      simp only [digit, Bool.and_eq_true, decide_eq_true_eq] at hc
-      have : '0'.toNat ≤ c.toNat := hc.1
-      rw [List.foldl_cons, Nat.ofDigitChars_cons, digitStep, Nat.add_sub_assoc this]
-      exact ih (fun d hd => h d (by simp [hd])) _
-  rw [key _ (fun c h => digit_of_mem_toDigits h), Nat.ofDigitChars_ten_toDigits]
+  rw [foldl_digitStep_eq_ofDigitChars (fun c h => digit_of_mem_toDigits h),
+    Nat.ofDigitChars_ten_toDigits]
 
 /-- The decimal digits of a natural number are the run of digits that a non-digit ends. -/
 theorem takeWhile_toDigits (n : Nat) (X : List Char) (hX : ∀ c ∈ X.head?, digit c = false) :

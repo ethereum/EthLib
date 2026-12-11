@@ -11,7 +11,7 @@ It imports nothing from the reader.
 
 Left out: a lone surrogate escape, which the grammar of §7 admits.
 
-A text is a list of Unicode scalar values, so no surrogate stands unescaped, and §8 is outside.
+A text is a list of Unicode scalar values, so no surrogate stands unescaped and §8 is outside.
 
 [rfc]: https://www.rfc-editor.org/rfc/rfc8259#section-2
 -/
@@ -131,7 +131,7 @@ def escapes : List (Char × Char) :=
 
 /-- The characters of a string between its quotation marks, `*char`, and what they stand for.
 
-Left out: a lone surrogate escape, which the grammar admits (§8.2); no case here takes one. -/
+Left out: a lone surrogate escape, which the grammar of §7 admits (§8.2); no case takes one. -/
 inductive Chars : List Char → List Char → Prop
   /-- No characters stand for no characters. -/
   | nil : Chars [] []
@@ -213,7 +213,7 @@ inductive Members : List Char → List (List Char × Json) → Prop
 
 end
 
-/-- A JSON text, `JSON-text = ws value ws`, §2, and the value it writes. -/
+/-- A JSON text, `JSON-text = ws value ws`, §2, and a value it writes. -/
 def JsonText (cs : List Char) (value : Json) : Prop :=
   ∃ before body after, Ws before ∧ Value body value ∧ Ws after ∧ cs = before ++ body ++ after
 
