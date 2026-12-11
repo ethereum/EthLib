@@ -407,7 +407,7 @@ theorem change_le_forkDrift_of_mem_justifyingBalances {β : Type*} {block : Root
           2 * stake (fun i => balanceAt x.state i.toNat)
             (slashedIn forked.state (unslashedSetAt x.state)) +
           stake weights (slashedIn forked.state (activeSetAt last.state c.epoch)) := by
-  obtain ⟨forked, after, toForked, step, toLast, rfl, epoch, recent, epochEq⟩ :=
+  obtain ⟨forked, after, toForked, step, toLast, -, rfl, epoch, recent, epochEq⟩ :=
     exists_state_of_mem_justifyingBalances member
   refine ⟨forked, toForked, rfl, epoch, recent, epochEq, ?_⟩
   intro g x shared tail genesis parameters caps aligned twoSlots room high window guard later

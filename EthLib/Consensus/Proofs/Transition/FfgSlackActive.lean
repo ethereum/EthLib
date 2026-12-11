@@ -92,6 +92,8 @@ omit [Preorder β] in
 
 A step of the chain follows that state toward the last one.
 
+Its slot is the last of an epoch.
+
 The epoch of the checkpoint is the current or the previous epoch of that state. -/
 theorem exists_state_of_mem_justifyingBalances {block : Root → β}
     {first last : ForkedBeaconState preset} {c : Models.Ffg.Checkpoint β}
@@ -100,11 +102,12 @@ theorem exists_state_of_mem_justifyingBalances {block : Root → β}
     ∃ forked after, Relation.ReflTransGen (ChainStep config checks) first forked ∧
       ChainStep config checks forked after ∧
       Relation.ReflTransGen (ChainStep config checks) after last ∧
+      (forked.state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 ∧
       weights = (fun i => balanceAt forked.state i.toNat) ∧ ∃ epoch : Epoch,
         (epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state) ∧
         c.epoch = epoch.toNat := by
-  obtain ⟨forked, after, toForked, step, -, -, toLast, current, root, -, rfl, rfl⟩ := member
-  exact ⟨forked, after, toForked, step, toLast, rfl,
+  obtain ⟨forked, after, toForked, step, -, ends, toLast, current, root, -, rfl, rfl⟩ := member
+  exact ⟨forked, after, toForked, step, toLast, ends, rfl,
     if current then getCurrentEpoch forked.state else getPreviousEpoch forked.state,
     by cases current <;> simp, rfl⟩
 
