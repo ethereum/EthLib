@@ -9,9 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `finality_after_leakRun` (new, `Consensus/Proofs/PlausibleLivenessLeak.lean`) shows that finality can resume after an inactivity leak, from Altair (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `finality_after_leakRun` (new, `Consensus/Proofs/PlausibleLivenessLeak.lean`) shows that finality can resume after an inactivity leak, from Altair, when the voters meet the other premises of plausible liveness (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  No theorem shows that they meet those premises after the leak.
   Either some epoch of the leak run does not leak or raises the finalized epoch, or an honest run from its end finalizes the next epoch and no voter becomes slashable.
-  It assumes that the voters' stake at the end covers twice the absent bound, the margin of plausible liveness and three removals, and the other premises of plausible liveness for the voters.
+  It assumes that the voters' stake at the end covers twice the absent bound, the margin of plausible liveness and three removals.
   `twoThirdsMargin_of_leakRun` and `absentLow_of_leakRun` (new, `Consensus/Proofs/Transition/InactivityLeakRun.lean`) give the margin after the leak.
   `activeStake_le_of_effectiveBalance_le`, `twoThirdsMargin_of_effectiveBalance_le` and `twoThirdsMargin_sdiff` (new, `InactivityLeakStake.lean`) bound the active stake and keep the margin under removals.
 
