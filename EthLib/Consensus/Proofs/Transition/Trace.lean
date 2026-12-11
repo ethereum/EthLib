@@ -270,6 +270,16 @@ theorem Run.contains_split {g a x y : ForkedBeaconState preset}
     obtain ⟨pre, post, same⟩ := ih
     exact ⟨pre, post.snoc next, congrArg (fun run => run.snoc next) same⟩
 
+/-- Each step of a run starts with 64-bit registry positions when the run ends with them.
+
+The registry only grows along a run. -/
+theorem Run.steps_indexable {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (indexable : y.state.RegistryIndexable) :
+    ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), tail.Contains step →
+      u.state.RegistryIndexable := fun step member =>
+  let ⟨_, post, _⟩ := tail.contains_split step member
+  Nat.le_trans (registryGrows_of_chainSteps (.head step.chainStep post.chainSteps)) indexable
+
 namespace DirectSafety.Apriori.Internal
 
 /-- A segment of a run that starts in an epoch either stays in it or ends it with one slot.

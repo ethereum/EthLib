@@ -4837,7 +4837,7 @@ theorem _root_.EthLib.Consensus.Run.unassigned_assignment_resources
       ((s.state.validators.data[i]?).map fun v =>
         max v.effectiveBalance.toNat
           (min ((s.state.balances.data[i]?.map UInt64.toNat).getD 0)
-            (withdrawalMaxEffectiveBalance preset s.fork v).toNat)).getD 0
+            (maxEffectiveBalanceAtFork preset s.fork v).toNat)).getD 0
     preset.MAX_EFFECTIVE_BALANCE.toNat *
         ((Finset.range u.state.validators.data.size).filter fun i =>
           candidate i ∧ assigned i).card +

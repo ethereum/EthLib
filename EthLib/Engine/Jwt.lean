@@ -188,13 +188,13 @@ def authenticate (secret : ByteArray) (token : String) : Except JwtError Json.Nu
   -- Steps 2 to 6, then the algorithm and the claims, for a token whose tag matches.
   else issuedAt p.header p.claims
 
-/-- Accept an authenticated Engine token only within 60 seconds of its issued-at claim. -/
-def check (secret : ByteArray) (token : String) (clock : Nat) : Bool :=
+/-- Whether an authenticated Engine token is within 60 seconds of its issued-at claim. -/
+def acceptsToken (secret : ByteArray) (token : String) (clock : Nat) : Bool :=
   match authenticate secret token with
   -- Engine authentication, JWT claims: `iat` within +-60 seconds of the current time.
   --
   -- The source says SHOULD, and EthLib always enforces it.
-  | .ok time => Json.within time clock
+  | .ok time => Json.issuedAtWithinWindow time clock
   | .error _ => false
 
 /-- The encoded header of a built token: HS256 and the type JWT. -/

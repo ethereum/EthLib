@@ -356,11 +356,11 @@ theorem expire_times (cache : SeenCache) {t now ttlMs : Nat} (id : MessageId)
 
 /-- The bytes of a message ID read back as that ID. -/
 theorem ofBytes?_toBytes (id : MessageId) : MessageId.ofBytes? id.toBytes = some id :=
-  Base.exactBytes?_packBytes id
+  Base.exactBytes?_bytesOfVector id
 
 /-- Bytes that read as a message ID are the bytes of that ID. -/
 theorem toBytes_of_ofBytes? {bytes : ByteArray} {id : MessageId}
     (h : MessageId.ofBytes? bytes = some id) : id.toBytes = bytes :=
-  Base.packBytes_of_exactBytes? h
+  Base.bytesOfVector_of_exactBytes? h
 
 end EthLib.Networking.Proofs.Gossip.Cache

@@ -689,7 +689,7 @@ def complete (config : Config) (expected : Option ByteArray) (state : State)
     (output : List FlightMessage) : Except Error Step := do
   let negotiated ← saved state.negotiated
   -- RFC 9846 §7.1: the key schedule, from the shared secret and the two saved transcripts.
-  let secrets ← (keySchedule (packBytes negotiated.sharedSecret) negotiated.helloTranscript
+  let secrets ← (keySchedule (bytesOfVector negotiated.sharedSecret) negotiated.helloTranscript
     negotiated.serverTranscript).mapError fun _ => Error.configuration
   -- EthLib's check: the saved chain is authenticated again, so the result carries its identity.
   let peer ← authenticate config expected state.peerChain
@@ -704,7 +704,8 @@ def negotiate (state : State) (suite group : CodePoint) (shared : Vector UInt8 3
   -- RFC 9846 §7.1: the handshake traffic secrets take the transcript ClientHello...ServerHello.
   let hello := state.transcript.bytes
   -- The application secrets wait for server Finished, so their transcript is empty here.
-  let secrets ← (keySchedule (packBytes shared) hello .empty).mapError fun _ => Error.configuration
+  let secrets ← (keySchedule (bytesOfVector shared) hello .empty).mapError fun _ =>
+      Error.configuration
   return { state with negotiated := some ⟨suite, group, shared, hello, .empty, secrets⟩ }
 
 /-- Retain the transcript through server Finished before deriving application traffic secrets. -/
@@ -712,7 +713,7 @@ def serverBoundary (state : State) : Except Error State := do
   let negotiated ← saved state.negotiated
   -- RFC 9846 §7.1: the application traffic secrets take ClientHello...server Finished.
   let server := state.transcript.bytes
-  let secrets ← (keySchedule (packBytes negotiated.sharedSecret)
+  let secrets ← (keySchedule (bytesOfVector negotiated.sharedSecret)
     negotiated.helloTranscript server).mapError fun _ => Error.configuration
   return { state with negotiated := some { negotiated with serverTranscript := server, secrets } }
 
@@ -753,7 +754,7 @@ def sendFinished (server : Bool) (state : State) : Except Error (State × Flight
   -- §4.5.3: the verify data is the HMAC, under that key, of the transcript hash so far.
   let value ← (finishedVerifyData secret state.transcript.bytes).mapError
     fun _ => Error.configuration
-  emit state .handshake (.finished (packBytes value))
+  emit state .handshake (.finished (bytesOfVector value))
 
 /-- Verify the peer's CertificateVerify before appending it to the transcript, RFC 9846 §4.5.2. -/
 def checkCertificateVerify (config : Config) (expected : Option ByteArray) (server : Bool)
@@ -781,7 +782,7 @@ def checkFinished (server : Bool) (state : State) (value : ByteArray) : Except E
   let expected ← (finishedVerifyData secret state.transcript.bytes).mapError
     fun _ => Error.configuration
   -- §4.5.3: incorrect contents MUST terminate the connection with decrypt_error.
-  ensure (value = packBytes expected) .decryptError
+  ensure (value = bytesOfVector expected) .decryptError
 
 /-- Validate a certificate message and save its exact chain for later signature checks. -/
 def receiveCertificate (config : Config) (expected : Option ByteArray) (offered : List Extension)

@@ -79,7 +79,7 @@ structure BlsToExecutionChangeRun (config : Config) (checks : SignatureChecks)
   /-- The signing root is computed. -/
   signingRootOk : computeSigningRoot signed.message domain = .ok signingRoot
   /-- The signature check accepts the signature of the change under its key on that root. -/
-  verified : checks.verify signed.message.fromBlsPubkey (packBytes signingRoot)
+  verified : checks.verify signed.message.fromBlsPubkey (bytesOfVector signingRoot)
     signed.signature = true
   /-- The validator gets the credentials that name the address of the change. -/
   nextOk : state.setValidator signed.message.validatorIndex

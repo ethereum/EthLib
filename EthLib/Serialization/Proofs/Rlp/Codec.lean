@@ -79,9 +79,9 @@ end Codec
 /-! ## The helpers -/
 
 /-- Reading the bytes of an item succeeds exactly on a byte string. -/
-theorem Item.toBytes_eq_ok {item : Item} {data : ByteArray} :
-    item.toBytes = .ok data ↔ item = .bytes data := by
-  cases item <;> simp [Item.toBytes]
+theorem Item.toByteString_eq_ok {item : Item} {data : ByteArray} :
+    item.toByteString = .ok data ↔ item = .bytes data := by
+  cases item <;> simp [Item.toByteString]
 
 /-- Reading the items of an item succeeds exactly on a list. -/
 theorem Item.toItems_eq_ok {item : Item} {items : List Item} :
@@ -253,21 +253,21 @@ instance : LawfulCodec Bool where
 
 instance : LawfulCodec ByteArray where
   ofItem_toItem _ := rfl
-  toItem_of_ofItem h := (Item.toBytes_eq_ok.mp h).symm
+  toItem_of_ofItem h := (Item.toByteString_eq_ok.mp h).symm
 
 instance {n : Nat} : LawfulCodec (Vector UInt8 n) where
   ofItem_toItem v := by
-    simp [Codec.ofItem, Codec.toItem, Item.toBytes, bind, Except.bind]
+    simp [Codec.ofItem, Codec.toItem, Item.toByteString, bind, Except.bind]
   toItem_of_ofItem {item v} h := by
     simp only [Codec.ofItem, bind, Except.bind] at h
-    cases hb : item.toBytes with
+    cases hb : item.toByteString with
     | error e => simp [hb] at h
     | ok data =>
       simp only [hb] at h
       by_cases hs : data.size = n
       · rw [exactBytes_of_size_eq _ hs] at h
         cases h
-        rw [Item.toBytes_eq_ok.mp hb]
+        rw [Item.toByteString_eq_ok.mp hb]
         rfl
       · rw [exactBytes_of_size_ne _ hs] at h
         cases h

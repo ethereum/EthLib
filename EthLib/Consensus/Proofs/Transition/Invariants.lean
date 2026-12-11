@@ -729,7 +729,7 @@ private theorem getValidatorFromDeposit_aligned (maxAligned : MaxEffectiveBalanc
     (pubkey : BLSPubkey) (withdrawalCredentials : Bytes32) (amount : Gwei) :
     (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount).effectiveBalance %
       preset.EFFECTIVE_BALANCE_INCREMENT = 0 := by
-  exact min_sub_mod_mod_self _ (withdrawalMaxEffectiveBalance_aligned maxAligned _)
+  exact min_sub_mod_mod_self _ (maxEffectiveBalanceAtFork_aligned maxAligned _)
 
 /-- Adding a validator with a key that no validator has forms a mutator frame.
 
@@ -2630,7 +2630,7 @@ theorem updateEffectiveBalance {index : Nat}
   obtain ⟨validator, found, _, _, _, updated, set⟩ := computed
   refine laws.setValidatorAt set found rfl rfl
     (fun ordered => ordered validator (mem_of_getValidatorAt found)) fun maxAligned holds => ?_
-  exact updatedEffectiveBalance_aligned (withdrawalMaxEffectiveBalance_aligned maxAligned validator)
+  exact updatedEffectiveBalance_aligned (maxEffectiveBalanceAtFork_aligned maxAligned validator)
     (holds validator (mem_of_getValidatorAt found)) updated
 
 theorem processEffectiveBalanceUpdates

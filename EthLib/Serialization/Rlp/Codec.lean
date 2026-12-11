@@ -56,7 +56,7 @@ def decode (input : ByteArray) : Except RlpError α := do
 end Codec
 
 /-- The bytes of a byte string, or an error for a list. -/
-def Item.toBytes : Item → Except RlpError ByteArray
+def Item.toByteString : Item → Except RlpError ByteArray
   | .bytes data => .ok data
   | .list _ => .error .listAsBytes
 
@@ -161,7 +161,7 @@ instance : Codec Bool where
 /-- A byte string of any length is itself. -/
 instance : Codec ByteArray where
   toItem := .bytes
-  ofItem := Item.toBytes
+  ofItem := Item.toByteString
 
 /-- A byte string of `n` bytes, such as an address or a 32-byte hash.
 
@@ -169,7 +169,7 @@ Any other length is an error. -/
 instance {n : Nat} : Codec (Vector UInt8 n) where
   toItem v := .bytes ⟨v.toArray⟩
   ofItem item := do
-    exactBytes n (← item.toBytes) (.wrongLength n)
+    exactBytes n (← item.toByteString) (.wrongLength n)
 
 /-- The item of a structure around one value: the item of that value.
 

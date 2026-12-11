@@ -55,7 +55,7 @@ theorem complete_keySchedule (config : Config) (expected : Option ByteArray) (st
     (output : List FlightMessage) (step : Step) (result : Completion)
     (accepted : complete config expected state output = .ok step)
     (completed : step.completion = some result) :
-    keySchedule (packBytes result.negotiated.sharedSecret) result.negotiated.helloTranscript
+    keySchedule (bytesOfVector result.negotiated.sharedSecret) result.negotiated.helloTranscript
       result.negotiated.serverTranscript = .ok result.negotiated.secrets := by
   simp only [complete, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
   obtain ⟨negotiated, _, secrets, schedule, peer, _, rfl⟩ := accepted
@@ -116,7 +116,7 @@ theorem checkFinished_eq_ok_iff (server : Bool) (state : State) (value : ByteArr
       ∃ negotiated verifyData, state.negotiated = some negotiated ∧
         finishedVerifyData (if server then negotiated.secrets.serverHandshake
           else negotiated.secrets.clientHandshake) state.transcript.bytes =
-            .ok verifyData ∧ value = packBytes verifyData := by
+            .ok verifyData ∧ value = bytesOfVector verifyData := by
   simp only [checkFinished, bind_ok_iff, ensure_ok_iff, saved_eq_ok_iff, mapError_ok_iff]
   aesop
 
@@ -191,7 +191,7 @@ theorem clientStep_finished_eq (config : Config) (expected : ByteArray) (state :
     (accepted : clientStep config expected state input = .ok step) :
     ∃ negotiated verifyData, state.negotiated = some negotiated ∧
       finishedVerifyData negotiated.secrets.serverHandshake state.transcript.bytes =
-        .ok verifyData ∧ value = packBytes verifyData := by
+        .ok verifyData ∧ value = bytesOfVector verifyData := by
   have final : clientFinished config expected state value input = .ok step := by
     simpa only [clientStep, phase, message, bind, Except.bind] using accepted
   simp only [clientFinished, bind_ok_iff] at final
@@ -206,7 +206,7 @@ theorem serverStep_finished_eq (config : Config) (state : State) (input : Flight
     (accepted : serverStep config state input = .ok step) :
     ∃ negotiated verifyData, state.negotiated = some negotiated ∧
       finishedVerifyData negotiated.secrets.clientHandshake state.transcript.bytes =
-        .ok verifyData ∧ value = packBytes verifyData := by
+        .ok verifyData ∧ value = bytesOfVector verifyData := by
   simp only [serverStep, phase, bind_ok_iff, message, Except.ok.injEq] at accepted
   obtain ⟨_, rfl, accepted⟩ := accepted
   simp only [bind_ok_iff] at accepted
@@ -220,7 +220,7 @@ theorem checkFinished_rejects (server : Bool) (state : State) (negotiated : Nego
     (stored : state.negotiated = some negotiated)
     (computed : finishedVerifyData (if server then negotiated.secrets.serverHandshake
         else negotiated.secrets.clientHandshake) state.transcript.bytes = .ok verifyData)
-    (different : value ≠ packBytes verifyData) :
+    (different : value ≠ bytesOfVector verifyData) :
     checkFinished server state value = .error .decryptError := by
   simp [checkFinished, stored, saved, computed, Except.mapError,
     ensure, different, bind, Except.bind]

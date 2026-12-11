@@ -58,6 +58,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.ActiveSetChange
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori.BoundMono
 public import EthLib.Consensus.Proofs.DirectSafety.AprioriFork
+public import EthLib.Consensus.Proofs.DirectSafety.AttestationCalls
 public import EthLib.Consensus.Proofs.DirectSafety.BalanceSources
 public import EthLib.Consensus.Proofs.DirectSafety.CeilingFloor
 public import EthLib.Consensus.Proofs.DirectSafety.ChurnBounds
@@ -67,6 +68,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.ConsolidationPool
 public import EthLib.Consensus.Proofs.DirectSafety.CountPath
 public import EthLib.Consensus.Proofs.DirectSafety.DepartureQueue
 public import EthLib.Consensus.Proofs.DirectSafety.ExitCarry
+public import EthLib.Consensus.Proofs.DirectSafety.FfgWeightChange
 public import EthLib.Consensus.Proofs.DirectSafety.FundingBlock
 public import EthLib.Consensus.Proofs.DirectSafety.FundingEpoch
 public import EthLib.Consensus.Proofs.DirectSafety.FundingSlot
@@ -233,6 +235,7 @@ public import EthLib.Consensus.Proofs.LightClient.FullNode
 public import EthLib.Consensus.Proofs.LightClient.Sync
 public import EthLib.Consensus.Proofs.LightClient.SyncCommitteeRandomOracle
 public import EthLib.Consensus.Proofs.LightClient.Unforgeable
+public import EthLib.Consensus.Proofs.LightClient.UnforgeableDeposits
 public import EthLib.Consensus.Proofs.LightClient.Upgrade
 public import EthLib.Consensus.Proofs.LivenessBlock
 public import EthLib.Consensus.Proofs.LivenessContinuation
@@ -312,6 +315,7 @@ public import EthLib.Consensus.Proofs.Transition.FfgRoots
 public import EthLib.Consensus.Proofs.Transition.FfgSlack
 public import EthLib.Consensus.Proofs.Transition.FfgSlackActive
 public import EthLib.Consensus.Proofs.Transition.FfgSlackChain
+public import EthLib.Consensus.Proofs.Transition.FfgSlackChurn
 public import EthLib.Consensus.Proofs.Transition.FfgSlotSteps
 public import EthLib.Consensus.Proofs.Transition.FfgStake
 public import EthLib.Consensus.Proofs.Transition.FfgTwoEpochs
@@ -370,6 +374,7 @@ public import EthLib.Consensus.Proofs.Transition.SlashingsHistory
 public import EthLib.Consensus.Proofs.Transition.Slot
 public import EthLib.Consensus.Proofs.Transition.StateTransition
 public import EthLib.Consensus.Proofs.Transition.SyncAggregate
+public import EthLib.Consensus.Proofs.Transition.SyncAggregateKeys
 public import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 public import EthLib.Consensus.Proofs.Transition.TargetFlags
 public import EthLib.Consensus.Proofs.Transition.TargetPending

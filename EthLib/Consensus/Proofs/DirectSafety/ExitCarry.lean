@@ -152,14 +152,14 @@ private theorem DepartureQueueTrace.cut_le {earliest epoch : Epoch} {available l
 
 Every exit assigned at `w` falls at or before that epoch. -/
 private theorem scheduled_charge {w x : ForkedBeaconState preset}
-    (suffix : Run config checks w x) (early : x.fork < .glamsterdam)
+    (suffix : Run config checks w x)
     (settled : ∀ (i : Nat) (v : Validator), w.state.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch.toNat ≤ (getCurrentEpoch x.state).toNat)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH)
     (late : (getCurrentEpoch x.state).toNat < v.exitEpoch.toNat) :
     ∃ c ∈ suffix.departureCharges, c.index = i ∧ c.epoch = v.exitEpoch.toNat := by
-  rcases suffix.departure_origin_of_lt_glamsterdam early i v found assigned with
+  rcases suffix.exit_inherited_or_charged i v found assigned with
     ⟨old, initial, same⟩ | charged
   · -- An exit assigned at `w` is kept, so it falls at or before the epoch of `x`.
     have bound := settled i old initial (by rw [same]; exact assigned)
@@ -180,7 +180,7 @@ def chargedRise {w x : ForkedBeaconState preset} (suffix : Run config checks w x
 
 Every exit assigned at `w` falls at or before the epoch of `x`. -/
 private theorem scheduled_le_charges {w x : ForkedBeaconState preset}
-    (suffix : Run config checks w x) (early : x.fork < .glamsterdam)
+    (suffix : Run config checks w x)
     (settled : ∀ (i : Nat) (v : Validator), w.state.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch.toNat ≤ (getCurrentEpoch x.state).toNat)
     (high : Nat) :
@@ -225,7 +225,7 @@ private theorem scheduled_le_charges {w x : ForkedBeaconState preset}
         obtain ⟨⟨⟨_, late⟩, assigned⟩, bounded⟩ := chosen
         have late := UInt64.lt_iff_toNat_lt.mp late
         obtain ⟨c, member, index, epoch⟩ :=
-          scheduled_charge suffix early settled i v found assigned late
+          scheduled_charge suffix settled i v found assigned late
         have inside : i ∈ indices := by
           refine List.mem_toFinset.mpr (List.mem_map.mpr ⟨c, ?_, index⟩)
           refine List.mem_filter.mpr ⟨member, ?_⟩
@@ -307,9 +307,8 @@ theorem exitCarryExcess_le_of_settled {g w x : ForkedBeaconState preset}
   obtain ⟨exits, consolidations, -, matched, exitTrace, consolidationTrace, exitCalls,
     consolidationCalls, -⟩ :=
     run_indexedTrace_sites_cap suffix electra xElectra consolidationCap exitCap
-      (fun {u _} _ contained =>
-        let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-        BeaconState.RegistryWithinLimit.indexable (u.state.validators.size_le uEarly))
+      (suffix.steps_indexable
+        (BeaconState.RegistryWithinLimit.indexable (x.state.validators.size_le early)))
       (fun step contained => exitRates step contained) siteRates
   let e := (getCurrentEpoch x.state).toNat
   let most := preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
@@ -361,7 +360,7 @@ theorem exitCarryExcess_le_of_settled {g w x : ForkedBeaconState preset}
       intro called _ chosen
       simp only [Bool.and_eq_true, decide_eq_true_eq] at chosen ⊢
       omega)
-  have scheduled := scheduled_le_charges suffix early settled high
+  have scheduled := scheduled_le_charges suffix settled high
   -- The queues left at `x`, from Electra.
   have carry : queueCarry x high =
       (if (x.state.earliestExitEpoch xElectra).toNat ≤ high + 1 then

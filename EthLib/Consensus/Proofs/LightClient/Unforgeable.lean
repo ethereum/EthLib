@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.LightClient.Authenticate
-public import EthLib.Cryptography.Proofs.Bls.Security.PopByteGame
+public import EthLib.Cryptography.Proofs.Bls.Security.PopMultiBytes
 
 /-!
 # Proofs: a light client rarely accepts a forged signature, when every signer proves possession
@@ -17,6 +17,8 @@ Each member whose bit is set must carry a valid proof of possession, §3.3.3 of 
 <https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3>
 
 Ethereum registers keys with deposit signatures instead, so the bound does not cover its keys.
+
+A second bound covers `n` honest keys at once, which the forger may place anywhere, at a factor `n`.
 -/
 
 @[expose] public section
@@ -63,20 +65,20 @@ structure Adversary (preset : Preset) (fork : Fork) where
 /-- The keys of the members whose bit is set, as bytes. -/
 def Forgery.signers (f : Forgery preset fork) : List ByteArray :=
   ((f.store.signatureCommittee f.update).participantKeys f.update.syncAggregate).toList.map
-    (packBytes ·.bytes)
+    (bytesOfVector ·.bytes)
 
 /-- The message that the signers sign: the signing root of the update, as bytes.
 
 If the root cannot be computed, the light client rejects the update, and it is empty. -/
 def Forgery.message (f : Forgery preset fork) : ByteArray :=
   match syncCommitteeSigningRoot f.config f.update f.genesisValidatorsRoot with
-  | .ok root => packBytes root
+  | .ok root => bytesOfVector root
   | .error _ => .empty
 
 /-- The forgery read as an aggregate forgery: signers with proofs, the message, the signature. -/
 def Forgery.toAggregate (f : Forgery preset fork) :
     List (ByteArray × ByteArray) × ByteArray × ByteArray :=
-  (f.signers.zip f.proofs, f.message, packBytes f.update.syncAggregate.syncCommitteeSignature)
+  (f.signers.zip f.proofs, f.message, bytesOfVector f.update.syncAggregate.syncCommitteeSignature)
 
 /-- The checks of the light client, with the oracle's hash `h` of the message `msg`.
 
@@ -86,7 +88,8 @@ The light client never checks a single signature, so that check rejects. -/
 noncomputable def oracleChecks (msg : ByteArray) (h : G2Sub) : SignatureChecks where
   verify _ _ _ := false
   fastAggregateVerify keys m sig :=
-    decide (m = msg) && byteFastAggregateVerify (keys.map (packBytes ·.bytes)) (packBytes sig) h
+    decide (m = msg) && byteFastAggregateVerify (keys.map (bytesOfVector ·.bytes))
+        (bytesOfVector sig) h
 
 /-- With the hash to `G2` of the message, the aggregate check is the light client's. -/
 theorem oracleChecks_hashPoint (msg : ByteArray) (keys : Array BLSPubkey) (sig : BLSSignature) :
@@ -102,7 +105,8 @@ theorem validateLightClientUpdate_oracleChecks {config : Config}
     {store : LightClientStore preset fork} {update : LightClientUpdate preset fork}
     {currentSlot : Slot} {genesisValidatorsRoot : Root} {root : Root}
     (rooted : syncCommitteeSigningRoot config update genesisValidatorsRoot = .ok root) :
-    validateLightClientUpdate config (oracleChecks (packBytes root) (hashPoint (packBytes root)))
+    validateLightClientUpdate config
+        (oracleChecks (bytesOfVector root) (hashPoint (bytesOfVector root)))
         store update currentSlot genesisValidatorsRoot =
       validateLightClientUpdate config SignatureChecks.bls store update currentSlot
         genesisValidatorsRoot := by
@@ -162,26 +166,31 @@ def Adversary.toAggregate (adversary : Adversary preset fork) : Pop.ByteAdversar
 
 /-! ## The bound -/
 
+/-- When the light client accepts the update, the signers' aggregate passes on the hash `h`. -/
+theorem Forgery.byteFastAggregateVerify_of_accepted {f : Forgery preset fork} {h : G2Sub}
+    (hv : validateLightClientUpdate f.config (oracleChecks f.message h) f.store f.update
+      f.currentSlot f.genesisValidatorsRoot = .ok ()) :
+    byteFastAggregateVerify f.signers.toArray
+      (bytesOfVector f.update.syncAggregate.syncCommitteeSignature) h = true := by
+  obtain ⟨_, _, _, _, r, hr, hfa⟩ := validateLightClientUpdate_proves hv
+  have hmsg : f.message = bytesOfVector r := by simp only [Forgery.message, hr]
+  rw [← hmsg] at hfa
+  simp only [oracleChecks, decide_true, Bool.true_and] at hfa
+  rw [Forgery.signers, ← Array.toList_map, Array.toArray_toList]
+  exact hfa
+
 /-- A winning forgery is a winning aggregate forgery, on the same hashes. -/
 theorem byteWins_of_wins {pk : G1Sub} {signed : List ByteArray} {f : Forgery preset fork}
     {h : G2Sub} {hs : List G2Sub} (hw : wins pk signed f h hs = true) :
     Pop.byteWins pk signed f.toAggregate h hs = true := by
   simp only [wins, Bool.and_eq_true, decide_eq_true_eq] at hw
   obtain ⟨⟨⟨⟨⟨hv, hpk⟩, hm⟩, hlen⟩, hlen'⟩, hall⟩ := hw
-  obtain ⟨_, _, _, _, r, hr, hfa⟩ := validateLightClientUpdate_proves hv
-  have hmsg : f.message = packBytes r := by simp only [Forgery.message, hr]
-  rw [← hmsg] at hfa
-  simp only [oracleChecks, decide_true, Bool.true_and] at hfa
   have hz : (f.signers.zip f.proofs).map Prod.fst = f.signers := List.map_fst_zip hlen.ge
   have hz' : (f.signers.zip f.proofs).length = f.signers.length := by
     simp only [List.length_zip, hlen, Nat.min_self]
-  simp only [Pop.byteWins, Forgery.toAggregate, hz, Bool.and_eq_true, decide_eq_true_eq]
-  have hsig : f.signers.toArray = Array.map (packBytes ·.bytes)
-      ((f.store.signatureCommittee f.update).participantKeys f.update.syncAggregate) := by
-    rw [Forgery.signers, ← Array.toList_map, Array.toArray_toList]
-  rw [hsig]
-  simp only [hz', decide_eq_true_eq]
-  exact ⟨⟨⟨⟨hpk, decide_eq_true hm⟩, hlen'⟩, hall⟩, hfa⟩
+  simp only [Pop.byteWins, Forgery.toAggregate, hz, hz', Bool.and_eq_true, decide_eq_true_eq]
+  exact ⟨⟨⟨⟨hpk, decide_eq_true hm⟩, hlen'⟩, hall⟩,
+    Forgery.byteFastAggregateVerify_of_accepted hv⟩
 
 /-- A forger wins at most as often as its reading as a forger of aggregates. -/
 theorem forgeAdvantage_le_byteForgeAdvantage (adversary : Adversary preset fork) :
@@ -226,5 +235,71 @@ theorem forgeAdvantage_le (adversary : Adversary preset fork) {q qK : ℕ} (hq0 
   (forgeAdvantage_le_byteForgeAdvantage adversary).trans
     (Pop.byteForgeAdvantage_le_coCdhAdvantage adversary.toAggregate hq0 hchar
       ((hashCallBound_iff adversary q qK).mp hq))
+
+/-! ## Every honest member -/
+
+/-- A forger against `n` honest keys, which it may place in the committee it chooses.
+
+It receives the encoded honest keys and their proofs, and can ask any of those keys to sign.
+
+It chooses everything else, the other members of the committee included. -/
+structure MultiAdversary (preset : Preset) (fork : Fork) (n : ℕ) where
+  /-- The forger's run. -/
+  main : (Fin n → ByteArray) → (Fin n → ByteArray) →
+    OracleComp (Pop.MultiSpec n ByteArray ByteArray ByteArray) (Forgery preset fork)
+
+variable {n : ℕ}
+
+/-- Whether a forgery wins against some honest member `j`, given the hashes of verification.
+
+The light client accepts the update, and the encoding of `j`'s key is among the signers.
+
+The member `j` never signed the signing root, and the proof of every signer passes. -/
+def multiWins (a : Fin n → Scalar) (st : Pop.MultiState n Scalar G1Sub ByteArray)
+    (f : Forgery preset fork) (h : G2Sub) (hs : List G2Sub) : Prop :=
+  ∃ j, wins (a j • g1) (st.signedBy j) f h hs = true
+
+/-- The probability that the light client accepts a forged signature of some honest member.
+
+The game draws the `n` honest secret scalars uniformly and independently. -/
+noncomputable def multiForgeAdvantage (adversary : MultiAdversary preset fork n) : ℝ≥0∞ :=
+  Pr{let a ← $ᵗ (Fin n → Scalar)
+     let z ← Pop.multiByteRunAt adversary.main Forgery.toAggregate a}[
+    multiWins a z.2 z.1.1 z.1.2.1 z.1.2.2]
+
+/-- Every run makes at most `q` message hash calls and `qK` key hash calls.
+
+The key count includes the hashes of the honest proofs.
+
+It also includes at most one hash per signer at verification. -/
+def MultiHashCallBound (adversary : MultiAdversary preset fork n) (q qK : ℕ) : Prop :=
+  ∀ a, ∀ z ∈ support (Pop.multiByteRunAt adversary.main Forgery.toAggregate a),
+    z.2.msg.calls ≤ q ∧ z.2.key.calls ≤ qK
+
+/-- The forger read as a forger of aggregates against `n` keys. -/
+def MultiAdversary.toAggregate (adversary : MultiAdversary preset fork n) :
+    Pop.MultiByteAdversary n where
+  main pks proofs := Forgery.toAggregate <$> adversary.main pks proofs
+
+/-- **A light client rarely accepts a forged signature of any of `n` honest members.**
+
+This holds in the random oracle model, when every signer carries a proof of possession.
+
+The advantage is at most `n` times the bound for one member, for the guessing forger.
+
+Ethereum keys carry deposit signatures, not these proofs, so this does not cover them. -/
+theorem multiForgeAdvantage_le [NeZero n] (adversary : MultiAdversary preset fork n) {q qK : ℕ}
+    (hq0 : 0 < q) (hchar : qK ≤ Fr.modulus) (hq : MultiHashCallBound adversary q qK) :
+    -- The bound is small when co-CDH is hard, if the solver runs in about the forger's time.
+    --
+    -- That running time is not proved.
+    multiForgeAdvantage adversary ≤
+      n * (q * coCdhAdvantage Scalar g1 g2
+          (Pop.reduction (F := Scalar) g2 (adversary.toAggregate.toGroup.guess Scalar g1) q) +
+        ((q + qK - 1 : ℕ) : ℝ≥0∞) * (Fr.modulus : ℝ≥0∞)⁻¹) :=
+  (Pop.prEvent_multiByteRunAt_le adversary.main Forgery.toAggregate multiWins
+      fun ⟨j, hj⟩ => ⟨j, byteWins_of_wins hj⟩).trans
+    (Pop.multiByteForgeAdvantage_le_coCdhAdvantage adversary.toAggregate hq0 hchar
+      ((Pop.multiByteHashCallBound_read_iff adversary.main Forgery.toAggregate q qK).mpr hq))
 
 end EthLib.Consensus.LightClientForgery

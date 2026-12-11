@@ -90,6 +90,31 @@ theorem keyHash_run_init (g₂ : G₂) (pk : G₁) :
   simp [StateT.run, keyHash, hash, State.init, State.withKey, Security.State.init, lookup,
     Functor.map_map]
 
+variable [AddCommGroup G₁] [Module F G₁] in
+/-- The forger's advantage averages a win over the secret `a` and the honest key scalar `t`.
+
+The run starts after the honest key hash, which draws `t`. -/
+theorem forgeAdvantage_eq_lintegral (scheme : Scheme G₁ G₂) (adversary : Adversary G₁ G₂ M) :
+    letI : MeasurableSpace F := ⊤
+    forgeAdvantage F scheme adversary = ∫⁻ a, ∫⁻ t,
+      Pr{let p ← (simulateQ (impl scheme.g₂ a)
+        (run adversary (a • scheme.g₁) (a • (t • scheme.g₂)))).run
+          (State.withKey (a • scheme.g₁) t)}[
+        wins scheme (a • scheme.g₁) p.2.msg.signed p.1 = true] ∂𝒟[$ᵗ F] ∂𝒟[$ᵗ F] := by
+  let : MeasurableSpace F := ⊤
+  unfold forgeAdvantage experiment
+  rw [prEvent_bind_eq_lintegral_of_discrete]
+  refine MeasureTheory.lintegral_congr fun a => ?_
+  dsimp only
+  rw [StateT.run_bind, keyHash_run_init, bind_map_left, bind_assoc,
+    prEvent_bind_eq_lintegral_of_discrete]
+  refine MeasureTheory.lintegral_congr fun t => ?_
+  change Pr{let z ← ((simulateQ (impl scheme.g₂ a)
+        (run adversary (a • scheme.g₁) (a • (t • scheme.g₂)))).run
+          (State.withKey (a • scheme.g₁) t) >>= fun x =>
+            pure (wins scheme (a • scheme.g₁) x.2.msg.signed x.1, x.2))}[z.1 = true] = _
+  rw [bind_pure_comp, prEvent_map]
+
 /-- A query other than the hash of a new key keeps the key table, and does not lower the calls. -/
 theorem keyTable_eq_of_mem_support_impl {g₂ : G₂} {a : F} {t : (Spec M G₁ G₂).Domain}
     {st : State F G₁ M} {z : (Spec M G₁ G₂).Range t × State F G₁ M}

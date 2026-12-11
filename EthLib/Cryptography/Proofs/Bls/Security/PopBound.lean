@@ -48,30 +48,6 @@ theorem honestCount_ne_zero {scheme : Scheme G₁ G₂} {adversary : Adversary G
   rw [CharP.cast_eq_zero_iff F (ringChar F)] at h
   exact hpos.ne' (Nat.eq_zero_of_dvd_of_lt h hlt)
 
-/-- The forger's advantage averages a win over the secret `a` and the honest key scalar `t`.
-
-The run starts after the honest key hash, which draws `t`. -/
-theorem forgeAdvantage_eq_lintegral (scheme : Scheme G₁ G₂) (adversary : Adversary G₁ G₂ M) :
-    letI : MeasurableSpace F := ⊤
-    forgeAdvantage F scheme adversary = ∫⁻ a, ∫⁻ t,
-      Pr{let p ← (simulateQ (impl scheme.g₂ a)
-        (run adversary (a • scheme.g₁) (a • (t • scheme.g₂)))).run
-          (State.withKey (a • scheme.g₁) t)}[
-        wins scheme (a • scheme.g₁) p.2.msg.signed p.1 = true] ∂𝒟[$ᵗ F] ∂𝒟[$ᵗ F] := by
-  let : MeasurableSpace F := ⊤
-  unfold forgeAdvantage experiment
-  rw [prEvent_bind_eq_lintegral_of_discrete]
-  refine lintegral_congr fun a => ?_
-  dsimp only
-  rw [StateT.run_bind, keyHash_run_init, bind_map_left, bind_assoc,
-    prEvent_bind_eq_lintegral_of_discrete]
-  refine lintegral_congr fun t => ?_
-  change Pr{let z ← ((simulateQ (impl scheme.g₂ a)
-        (run adversary (a • scheme.g₁) (a • (t • scheme.g₂)))).run
-          (State.withKey (a • scheme.g₁) t) >>= fun x =>
-            pure (wins scheme (a • scheme.g₁) x.2.msg.signed x.1, x.2))}[z.1 = true] = _
-  rw [bind_pure_comp, prEvent_map]
-
 /-- A winning run has a key other than the honest one with the scalar 0, or a position `j < q`.
 
 The position is that of its message, and the honest count is then not zero in the scalars.

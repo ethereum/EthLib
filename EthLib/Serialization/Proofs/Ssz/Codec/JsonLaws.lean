@@ -70,8 +70,8 @@ theorem readNat_str_eq_ok_iff {text : String} {n : Nat} :
 @[simp] theorem readNat_str (n : Nat) : readNat (.str (toString n)) = .ok n :=
   readNat_str_eq_ok_iff.mpr rfl
 
-@[simp, inherit_doc readNat_str] theorem readNat_decimal (n : Nat) :
-    readNat (decimal n) = .ok n := readNat_str n
+@[simp, inherit_doc readNat_str] theorem readNat_decimalJson (n : Nat) :
+    readNat (decimalJson n) = .ok n := readNat_str n
 
 /-- A boolean document reads back as the boolean it was written from. -/
 theorem valueOf_jsonOf_bool {spelling : Spelling} {b : Bool} {document : Json}
@@ -106,7 +106,7 @@ theorem valueOf_jsonOf_uint {spelling : Spelling} {width n : Nat} {document : Js
   · rw [ite_eq_right fits, ite_eq_right (by simpa using alias?), Except.ok.injEq] at written
     subst written
     -- The digits have to be a constructor before the reader's own match can reduce.
-    simp only [decimal]
+    simp only [decimalJson]
     rw [valueOf, ite_eq_right alias?, readNat_str]
     simp [fits, Bind.bind, Except.bind, pure, Except.pure]
 
@@ -122,11 +122,11 @@ theorem valueOf_jsonOf_byteVector {spelling : Spelling} {length : Nat} {data : B
 
 /-- Reading decimal strings appends the bytes that they hold to the bytes so far. -/
 theorem byteDigitsFrom_map : ∀ (bytes : List UInt8) (out : Bytes),
-    byteDigitsFrom (bytes.map fun byte => decimal byte.toNat) out = .ok (out ++ ⟨bytes.toArray⟩)
+    byteDigitsFrom (bytes.map fun byte => decimalJson byte.toNat) out = .ok (out ++ ⟨bytes.toArray⟩)
   | [], out => by simp [byteDigitsFrom]
   | byte :: rest, out => by
     have small : ¬ byte.toNat ≥ 256 := by have := byte.toNat_lt; omega
-    simp only [List.map_cons, byteDigitsFrom, readNat_decimal, Bind.bind, Except.bind, small,
+    simp only [List.map_cons, byteDigitsFrom, readNat_decimalJson, Bind.bind, Except.bind, small,
       ite_false, UInt8.ofNat_toNat, byteDigitsFrom_map rest]
     -- Both sides hold the same array: the bytes so far, this byte, then the rest.
     simp [ByteArray.ext_iff, ByteArray.data_push, ByteArray.data_append]
@@ -275,7 +275,7 @@ theorem valueOf_not_canonical :
         ∧ valueOf shape spelling right = .ok value := by
   have lower : ofHex "0x0a" = .ok ⟨#[10]⟩ := by rfl
   have upper : ofHex "0x0A" = .ok ⟨#[10]⟩ := by rfl
-  refine ⟨.byteVector 1, .opaque, .str "0x0a", .str "0x0A", .bytes ⟨#[10]⟩, by simp, ?_, ?_⟩ <;>
+  refine ⟨.byteVector 1, .unmarked, .str "0x0a", .str "0x0A", .bytes ⟨#[10]⟩, by simp, ?_, ?_⟩ <;>
     simp [valueOf, collectionHex, lower, upper, Bind.bind, Except.bind, pure, Except.pure]
 
 

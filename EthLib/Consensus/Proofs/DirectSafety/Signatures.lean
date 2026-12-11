@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.Safety
 public import EthLib.Consensus.Proofs.Transition.ForkVersions
 public import EthLib.Consensus.Proofs.Transition.RegisteredDeposits
 public import EthLib.Consensus.Proofs.SignatureChecks
+public import EthLib.Consensus.Proofs.Transition.SyncAggregateKeys
 import EthLib.Consensus.Proofs.Containers.Misc
 import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 
@@ -17,6 +18,10 @@ Each accountable key signed the signing roots of two conflicting objects.
 This holds under two assumptions on the signature checks that blocks of the runs made.
 
 They say that none of those checks accepted a forgery.
+
+Under the same assumptions, a key that one run newly slashes signed two conflicting objects.
+
+Otherwise SHA-256 collides in the signing roots of that run.
 
 This module does not show that a block of either run could include a slashing of those keys.
 
@@ -79,18 +84,44 @@ theorem CheckSite.genesisValidatorsRoot {g a : ForkedBeaconState preset}
   obtain ⟨pre, -, -⟩ := run.contains_split _ site.member
   exact pre.genesisValidatorsRoot
 
+/-- The call of a check of an indexed attestation on a state, when each of its reads succeeds.
+
+It holds the keys that the check reads, the signing root as bytes, and the signature. -/
+def indexedCall {fork : Fork} (config : Config) (state : BeaconState preset fork)
+    (indexed : IndexedAttestation preset fork) :
+    Option (Array BLSPubkey × ByteArray × BLSSignature) := do
+  let keys ← (indexed.attestingIndices.data.toList.toArray.mapM fun index => do
+    return (← liftAccessor (getValidator state index)).pubkey).toOption
+  let domain ← (getDomain config state DOMAIN_BEACON_ATTESTER
+    (some indexed.data.target.epoch)).toOption
+  let root ← (computeSigningRoot indexed.data domain).toOption
+  return (keys, bytesOfVector root, indexed.signature)
+
+/-- The call of a check is some call exactly when each of its reads succeeds with that call. -/
+theorem indexedCall_eq_some_iff {fork : Fork} {state : BeaconState preset fork}
+    {indexed : IndexedAttestation preset fork} {call : Array BLSPubkey × ByteArray × BLSSignature} :
+    indexedCall config state indexed = some call ↔ ∃ domain root,
+      (indexed.attestingIndices.data.toList.toArray.mapM fun index => do
+          return (← liftAccessor (getValidator state index)).pubkey) = .ok call.1 ∧
+        getDomain config state DOMAIN_BEACON_ATTESTER (some indexed.data.target.epoch) =
+          .ok domain ∧
+        computeSigningRoot indexed.data domain = .ok root ∧
+        call.2 = (bytesOfVector root, indexed.signature) := by
+  obtain ⟨keys, bytes, signature⟩ := call
+  simp only [indexedCall, Option.bind_eq_some_iff, bind, pure, Option.some.injEq,
+    toOption_eq_some_iff, Prod.mk.injEq]
+  constructor
+  · rintro ⟨_, keysOk, domain, domainOk, root, rootOk, rfl, rfl, rfl⟩
+    exact ⟨domain, root, keysOk, domainOk, rootOk, rfl, rfl⟩
+  · rintro ⟨domain, root, keysOk, domainOk, rootOk, rfl, rfl⟩
+    exact ⟨_, keysOk, domain, domainOk, root, rootOk, rfl, rfl, rfl⟩
+
 /-- The aggregate calls of the accepted checks of indexed attestations that blocks of the run made.
 
 Each call holds the keys that the check read, its signing root as bytes, and the signature. -/
 def aggregateCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
     Set (Array BLSPubkey × ByteArray × BLSSignature) :=
-  {call | ∃ key, ∃ c : AttestationCheck run key, ∃ domain root,
-    (c.indexed.attestingIndices.data.toList.toArray.mapM fun index => do
-        return (← liftAccessor (getValidator c.checked index)).pubkey) = .ok call.1 ∧
-      getDomain config c.checked DOMAIN_BEACON_ATTESTER (some c.indexed.data.target.epoch) =
-        .ok domain ∧
-      computeSigningRoot c.indexed.data domain = .ok root ∧
-      call.2 = (packBytes root, c.indexed.signature)}
+  {call | ∃ key, ∃ c : AttestationCheck run key, indexedCall config c.checked c.indexed = some call}
 
 /-- The calls of the accepted checks of slashed headers that blocks of the run made.
 
@@ -104,7 +135,7 @@ def verifyCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
       getDomain config c.checked DOMAIN_BEACON_PROPOSER
           (some (computeEpochAtSlot preset header.message.slot)) = .ok domain ∧
         computeSigningRoot header.message domain = .ok root ∧
-        call = (key, packBytes root, header.signature)}
+        call = (key, bytesOfVector root, header.signature)}
 
 /-- From Gloas, a check of a payload attestation that a block of the run executed and accepted.
 
@@ -138,7 +169,7 @@ def payloadAttestationCalls {g a : ForkedBeaconState preset} (run : Run config c
       getDomain config c.checked DOMAIN_PTC_ATTESTER
           (some (computeEpochAtSlot preset c.indexed.data.slot)) = .ok domain ∧
       computeSigningRoot c.indexed.data domain = .ok root ∧
-      call.2 = (packBytes root, c.indexed.signature)}
+      call.2 = (bytesOfVector root, c.indexed.signature)}
 
 /-- From Altair, the sync committees and the sync aggregates of the accepted sync checks of the run.
 
@@ -157,7 +188,7 @@ def SignedIn (config : Config) (genesisRoot : Root) (signed : BLSPubkey → Byte
     (key : BLSPubkey) (domainType : DomainType) (version : Version) {α : Type} [SszType α]
     (object : α) (root : Root) : Prop :=
   ∃ domain, computeDomain config domainType version genesisRoot = .ok domain ∧
-    computeSigningRoot object domain = .ok root ∧ signed key (packBytes root)
+    computeSigningRoot object domain = .ok root ∧ signed key (bytesOfVector root)
 
 /-- The attestation data of the accepted checks of indexed attestations of the run.
 
@@ -237,8 +268,8 @@ theorem AttestationCheck.signedIn {g a : ForkedBeaconState preset} {run : Run co
   obtain ⟨pubkeys, domain, root, keysOk, domainOk, rootOk, verified⟩ :=
     isValidIndexedAttestation_signature c.valid
   -- The call is one of the aggregate calls of the run.
-  have call : (pubkeys, packBytes root, c.indexed.signature) ∈ aggregateCalls run :=
-    ⟨key, c, domain, root, keysOk, domainOk, rootOk, rfl⟩
+  have call : (pubkeys, bytesOfVector root, c.indexed.signature) ∈ aggregateCalls run :=
+    ⟨key, c, indexedCall_eq_some_iff.mpr ⟨domain, root, keysOk, domainOk, rootOk, rfl⟩⟩
   -- The data and its domain are one of the attestation signings of the run.
   have signing : (c.indexed.data, domain) ∈ attestationSignings run := ⟨key, c, rfl, domainOk⟩
   obtain ⟨i, member, v, found, rfl⟩ := c.signer
@@ -303,7 +334,7 @@ theorem HeaderCheck.signedIn {g a : ForkedBeaconState preset} {run : Run config 
     · exact c.second
   obtain ⟨domain, root, domainOk, rootOk, verified⟩ := checkHeaderSignature_ok checked
   -- The call is one of the header calls of the run.
-  have call : (key, packBytes root, header.signature) ∈ verifyCalls run :=
+  have call : (key, bytesOfVector root, header.signature) ∈ verifyCalls run :=
     ⟨key, c, header, member, domain, root, domainOk, rootOk, rfl⟩
   -- The header and its domain are one of the header signings of the run.
   have signing : (header.message, domain) ∈ headerSignings run :=
@@ -405,6 +436,88 @@ private theorem headerRoots_ne_or_evidence {g a b : ForkedBeaconState preset}
   · exact .inl differ
   · exact .inr (.inr ⟨_, first, _, second, m, mMember, n, nMember, collision⟩)
 
+/-- A slashing that a tail of a run applied gives the key two signed conflicting objects.
+
+Otherwise SHA-256 collides in the signing roots of two runs `left` and `right` from the genesis. -/
+theorem signedConflict_of_slashingEvidence {g x z a b : ForkedBeaconState preset}
+    -- The run reaches `x` from a genesis built from deposits.
+    (shared : Run config checks g x) (genesis : Genesis config checks g)
+    -- The key is that of a validator at `x`.
+    {signed : BLSPubkey → ByteArray → Prop} {key : BLSPubkey} {i : Nat} {v : Validator}
+    (found : x.state.validators.data[i]? = some v) (keyEq : v.pubkey = key)
+    -- A tail from `x` applied a slashing that names the key.
+    (tail : Run config checks x z) (evidence : tail.SlashingEvidence key)
+    -- The accepted aggregate and header checks of the run from genesis are sound for `signed`.
+    (votes : checks.AggregateSoundOn (· ∈ aggregateCalls (shared.append tail)) signed)
+    (headers : checks.VerifySoundOn (· ∈ verifyCalls (shared.append tail)) signed)
+    -- The signings of the tail lie among those of the two runs.
+    {left : Run config checks g a} {right : Run config checks g b}
+    (votesIn : attestationSignings (shared.append tail) ⊆
+      attestationSignings left ∪ attestationSignings right)
+    (headersIn : headerSignings (shared.append tail) ⊆ headerSignings left ∪ headerSignings right) :
+    SignedConflict config g.state.genesisValidatorsRoot x signed key ∨
+      SigningEvidence left right := by
+  rcases checked_of_slashingEvidence evidence with ⟨one, two, conflict⟩ | ⟨c, conflict⟩
+  · obtain ⟨f₁, read₁⟩ := (one.lift shared).versionAt genesis one.indexed.data.target.epoch
+    obtain ⟨f₂, read₂⟩ := (two.lift shared).versionAt genesis two.indexed.data.target.epoch
+    obtain ⟨domain₁, r₁, signing₁, rooted₁, first⟩ := (one.lift shared).signedIn votes
+    obtain ⟨domain₂, r₂, signing₂, rooted₂, second⟩ := (two.lift shared).signedIn votes
+    simp only [AttestationCheck.lift, CheckSite.lift] at first second read₁ read₂
+    simp only [AttestationCheck.lift, CheckSite.lift] at signing₁ signing₂ rooted₁ rooted₂
+    rw [read₁] at first
+    rw [read₂] at second
+    -- Equal roots of the two data would show evidence in the signings of the runs.
+    rcases attestationRoots_ne_or_evidence conflict (votesIn signing₁) (votesIn signing₂)
+      rooted₁ rooted₂ with differ | collides
+    · exact .inl (.inl ⟨_, _, f₁, f₂, r₁, r₂, conflict, differ, first, second⟩)
+    · exact .inr collides
+  · -- The two headers share a slot, so the state reads one version for both.
+    obtain ⟨f, read⟩ := (c.lift shared).versionAt genesis
+      (computeEpochAtSlot preset c.slashing.signedHeader1.message.slot)
+    obtain ⟨domain₁, r₁, signing₁, rooted₁, first⟩ :=
+      (c.lift shared).signedIn headers c.slashing.signedHeader1 (by simp [HeaderCheck.lift])
+    obtain ⟨domain₂, r₂, signing₂, rooted₂, second⟩ :=
+      (c.lift shared).signedIn headers c.slashing.signedHeader2 (by simp [HeaderCheck.lift])
+    simp only [HeaderCheck.lift, CheckSite.lift] at first second read
+    rw [read] at first
+    rw [← conflict.1, read] at second
+    -- Equal roots of the two headers would show evidence in the signings of the runs.
+    rcases headerRoots_ne_or_evidence conflict.2.2 (headersIn signing₁) (headersIn signing₂)
+      rooted₁ rooted₂ with differ | collides
+    · refine .inl (.inr ⟨_, _, f, r₁, r₂, conflict.1, conflict.2.1, conflict.2.2, differ,
+        ⟨v, ?_, keyEq⟩, first, second⟩)
+      rw [c.proposerIndex_eq shared genesis found keyEq]
+      exact found
+    · exact .inr collides
+
+/-- **A run slashes a validator only if its key signed two conflicting objects.**
+
+They are two slashable attestation data, or two different headers of one slot and one proposer.
+
+Otherwise SHA-256 collides in the signing roots that the checks of the run from genesis compute. -/
+theorem signedConflict_of_slashed {g x a : ForkedBeaconState preset}
+    -- A run reaches `x` from a genesis built from deposits, and a tail goes on from `x`.
+    (shared : Run config checks g x) (tail : Run config checks x a)
+    (genesis : Genesis config checks g) {signed : BLSPubkey → ByteArray → Prop}
+    -- The accepted aggregate and header checks of the run from genesis are sound for `signed`.
+    --
+    -- An accepted check that names the key then carries only objects that the key signed.
+    (votes : checks.AggregateSoundOn (· ∈ aggregateCalls (shared.append tail)) signed)
+    (headers : checks.VerifySoundOn (· ∈ verifyCalls (shared.append tail)) signed)
+    -- A validator at `x` has a key that no slashed validator holds at `x`.
+    --
+    -- A slashed validator holds that key at the end of the tail.
+    {i : Nat} {v : Validator} (found : x.state.validators.data[i]? = some v)
+    (unslashed : ¬ SlashedAt x.state v.pubkey) (slashed : SlashedAt a.state v.pubkey) :
+    SignedConflict config g.state.genesisValidatorsRoot x signed v.pubkey ∨
+      SigningEvidence (shared.append tail) (shared.append tail) := by
+  obtain ⟨w, member, key, flag⟩ := slashed
+  rcases tail.slashed_evidence w member flag with before | evidence
+  · exact absurd (key ▸ before) unslashed
+  · rw [key] at evidence
+    exact signedConflict_of_slashingEvidence shared genesis found rfl tail evidence votes headers
+      Set.subset_union_left Set.subset_union_left
+
 /-- Every accountable key signed two different signing roots of two conflicting objects.
 
 Otherwise SHA-256 collides in the signing roots that the checks of the runs compute. -/
@@ -449,49 +562,6 @@ theorem signedConflict_of_accountable {g x a b : ForkedBeaconState preset}
       List.mem_filterMap, Option.map_eq_some_iff] at unslashed
     obtain ⟨⟨_, -, v, found, keyEq⟩, -⟩ := unslashed
     exact ⟨_, v, found, keyEq⟩
-  -- A slashing in a tail gives two checks of its own, read as checks of the run it ends.
-  have fromTail {z : ForkedBeaconState preset} (tail : Run config checks x z)
-      (evidence : tail.SlashingEvidence key)
-      (votes : checks.AggregateSoundOn (· ∈ aggregateCalls (shared.append tail)) signed)
-      (headers : checks.VerifySoundOn (· ∈ verifyCalls (shared.append tail)) signed)
-      (votesIn : attestationSignings (shared.append tail) ⊆
-        attestationSignings (shared.append left) ∪ attestationSignings (shared.append right))
-      (headersIn : headerSignings (shared.append tail) ⊆
-        headerSignings (shared.append left) ∪ headerSignings (shared.append right)) :
-      SignedConflict config g.state.genesisValidatorsRoot x signed key ∨
-        SigningEvidence (shared.append left) (shared.append right) := by
-    rcases checked_of_slashingEvidence evidence with ⟨one, two, conflict⟩ | ⟨c, conflict⟩
-    · obtain ⟨f₁, read₁⟩ := (one.lift shared).versionAt genesis one.indexed.data.target.epoch
-      obtain ⟨f₂, read₂⟩ := (two.lift shared).versionAt genesis two.indexed.data.target.epoch
-      obtain ⟨domain₁, r₁, signing₁, rooted₁, first⟩ := (one.lift shared).signedIn votes
-      obtain ⟨domain₂, r₂, signing₂, rooted₂, second⟩ := (two.lift shared).signedIn votes
-      simp only [AttestationCheck.lift, CheckSite.lift] at first second read₁ read₂
-      simp only [AttestationCheck.lift, CheckSite.lift] at signing₁ signing₂ rooted₁ rooted₂
-      rw [read₁] at first
-      rw [read₂] at second
-      -- Equal roots of the two data would show evidence in the signings of the runs.
-      rcases attestationRoots_ne_or_evidence conflict (votesIn signing₁) (votesIn signing₂)
-        rooted₁ rooted₂ with differ | collides
-      · exact .inl (.inl ⟨_, _, f₁, f₂, r₁, r₂, conflict, differ, first, second⟩)
-      · exact .inr collides
-    · -- The two headers share a slot, so the state reads one version for both.
-      obtain ⟨f, read⟩ := (c.lift shared).versionAt genesis
-        (computeEpochAtSlot preset c.slashing.signedHeader1.message.slot)
-      obtain ⟨domain₁, r₁, signing₁, rooted₁, first⟩ :=
-        (c.lift shared).signedIn headers c.slashing.signedHeader1 (by simp [HeaderCheck.lift])
-      obtain ⟨domain₂, r₂, signing₂, rooted₂, second⟩ :=
-        (c.lift shared).signedIn headers c.slashing.signedHeader2 (by simp [HeaderCheck.lift])
-      simp only [HeaderCheck.lift, CheckSite.lift] at first second read
-      rw [read] at first
-      rw [← conflict.1, read] at second
-      -- Equal roots of the two headers would show evidence in the signings of the runs.
-      rcases headerRoots_ne_or_evidence conflict.2.2 (headersIn signing₁) (headersIn signing₂)
-        rooted₁ rooted₂ with differ | collides
-      · refine .inl (.inr ⟨_, _, f, r₁, r₂, conflict.1, conflict.2.1, conflict.2.2, differ,
-          ⟨v, ?_, keyEq⟩, first, second⟩)
-        rw [c.proposerIndex_eq shared genesis found keyEq]
-        exact found
-      · exact .inr collides
   rcases accountable with ⟨d₁, d₂, first, second, conflict⟩ | evidence | evidence
   · -- Each accepted vote comes with an accepted aggregate check, so the key signed its data.
     have vote {data : AttestationData}
@@ -520,10 +590,12 @@ theorem signedConflict_of_accountable {g x a b : ForkedBeaconState preset}
       differ | collides
     · exact .inl (.inl ⟨d₁, d₂, f₁, f₂, r₁, r₂, conflict, differ, one, two⟩)
     · exact .inr collides
-  · exact fromTail left evidence (fun _ _ _ call => aggregate _ _ _ (.inl call))
+  · exact signedConflict_of_slashingEvidence shared genesis found keyEq left evidence
+      (fun _ _ _ call => aggregate _ _ _ (.inl call))
       (fun _ _ _ call => single _ _ _ (.inl call)) Set.subset_union_left
       Set.subset_union_left
-  · exact fromTail right evidence (fun _ _ _ call => aggregate _ _ _ (.inr call))
+  · exact signedConflict_of_slashingEvidence shared genesis found keyEq right evidence
+      (fun _ _ _ call => aggregate _ _ _ (.inr call))
       (fun _ _ _ call => single _ _ _ (.inr call)) Set.subset_union_right
       Set.subset_union_right
 
@@ -749,7 +821,8 @@ theorem aggregateCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash
       data.pubkey = key ∧
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
-  obtain ⟨_, c, _, _, keysOk, _, _, _⟩ := hcall
+  obtain ⟨_, c, called⟩ := hcall
+  obtain ⟨_, _, keysOk, -, -, -⟩ := indexedCall_eq_some_iff.mp called
   -- The key is read from the registry of the state that the check reads.
   have member := mem_validatorKeys_of_mapM_getValidator keysOk hkey
   -- The steps from the state before the block to that state keep the keys.
@@ -836,6 +909,23 @@ theorem payloadAttestationCalls_deposited {g a : ForkedBeaconState preset}
   exact block.frame_syncAggregate.pubkeysPrefix.subset
     (by rw [operated, ← checkedEq]; exact member)
 
+/-- The committee of an accepted sync check is the current one of a state that the run reaches.
+
+That state is the one before the block of the check. -/
+private theorem syncAggregateChecks_currentSyncCommittee {g a : ForkedBeaconState preset}
+    {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
+    (hpair : pair ∈ syncAggregateChecks run) :
+    ∃ (c : CheckSite run) (altair : .altair ≤ c.fork),
+      Nonempty (Run config checks g ⟨c.fork, c.before⟩) ∧
+        pair.1 = (c.before.currentSyncCommittee altair).value := by
+  obtain ⟨c, block, -, altair, rfl⟩ := hpair
+  -- The steps before the sync aggregate keep the committee of the state before the block.
+  have same : block.operated.currentSyncCommittee altair = c.before.currentSyncCommittee altair :=
+    (processOperations_currentSyncCommittee altair block.operatedOk).trans
+      (OperationsInput.currentSyncCommittee_eq altair (.of_run block.input))
+  obtain ⟨pre, -, -⟩ := run.contains_split _ c.member
+  exact ⟨c, altair, ⟨pre⟩, by rw [same]⟩
+
 /-- From Altair, take an accepted sync check in a run from genesis.
 
 Each key of the sync committee that it reads is the key of a deposit of the run.
@@ -856,14 +946,9 @@ theorem syncAggregateChecks_deposited {g a : ForkedBeaconState preset}
       data.pubkey = key ∧
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
-  obtain ⟨c, block, -, altair, rfl⟩ := hpair
-  -- The steps before the sync aggregate keep the committee of the state before the block.
-  have same : block.operated.currentSyncCommittee altair = c.before.currentSyncCommittee altair :=
-    (processOperations_currentSyncCommittee altair block.operatedOk).trans
-      (OperationsInput.currentSyncCommittee_eq altair (.of_run block.input))
+  obtain ⟨c, altair, ⟨pre⟩, same⟩ := syncAggregateChecks_currentSyncCommittee hpair
   rw [same] at hkey
   -- On a run from genesis, each key of the current sync committee is in the registry.
-  obtain ⟨pre, -, -⟩ := run.contains_split _ c.member
   have member := (pre.syncCommittee_keys
     ⟨eth1BlockHash, eth1Timestamp, deposits, phase0, initialized⟩ altair).1 key hkey
   exact c.deposited initialized member
@@ -896,6 +981,52 @@ theorem syncAggregateChecks_deposited_of_le_half [NeZero preset.SYNC_COMMITTEE_S
   syncAggregateChecks_deposited initialized hpair
     (syncParticipantPubkeys_mem_of_le_half read half hkey)
 
+/-- From Altair, take an accepted sync check in a run from genesis.
+
+The scalars of the keys that it reads sum to the scalars of the members whose bit is set.
+
+When those sum to 0, the check may read the encoding of the point at infinity, of scalar 0. -/
+theorem syncAggregateChecks_keyScalar_sum {g a : ForkedBeaconState preset}
+    {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
+    (hpair : pair ∈ syncAggregateChecks run) {keys : Array BLSPubkey}
+    (ok : syncParticipantPubkeys pair.1 pair.2.syncCommitteeBits = .ok keys) :
+    (keys.toList.map Signatures.keyScalar).sum =
+      ((((pair.1.pubkeys.toArray.zip pair.2.syncCommitteeBits.bits.toArray).filter
+        (·.2)).map (·.1)).toList.map Signatures.keyScalar).sum := by
+  obtain ⟨c, altair, ⟨pre⟩, same⟩ := syncAggregateChecks_currentSyncCommittee hpair
+  rw [same] at ok ⊢
+  -- On a run from genesis, the aggregate key of the current committee is that of its keys.
+  exact syncParticipantPubkeys_keyScalar_sum (pre.syncCommittee_aggregate
+    ⟨eth1BlockHash, eth1Timestamp, deposits, phase0, initialized⟩ altair).1 ok
+
+/-- From Altair, take an accepted sync check in a run from genesis.
+
+The sum of the keys that it reads, when it has a value, represents the members whose bit is set.
+
+It is a point that represents the sum of their scalars. -/
+theorem syncAggregateChecks_represents {g a : ForkedBeaconState preset}
+    {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
+    (hpair : pair ∈ syncAggregateChecks run) {keys : Array BLSPubkey}
+    (ok : syncParticipantPubkeys pair.1 pair.2.syncCommitteeBits = .ok keys)
+    {P : G1} (summed : Signatures.aggregatePubkeyPoint keys = .ok P) :
+    G1.Represents P ((((pair.1.pubkeys.toArray.zip pair.2.syncCommitteeBits.bits.toArray).filter
+      (·.2)).map (·.1)).toList.map Signatures.keyScalar).sum := by
+  obtain ⟨c, altair, ⟨pre⟩, same⟩ := syncAggregateChecks_currentSyncCommittee hpair
+  rw [same] at ok ⊢
+  -- On a run from genesis, the aggregate key of the current committee is that of its keys.
+  exact syncParticipantPubkeys_represents (pre.syncCommittee_aggregate
+    ⟨eth1BlockHash, eth1Timestamp, deposits, phase0, initialized⟩ altair).1 ok summed
+
 /-- From Gloas, each payload attestation of a block of the run has its accepted check and its call.
 
 The check is the one that the operations of the block run on the attestation.
@@ -914,7 +1045,7 @@ theorem payloadAttestationCalls_complete {g a : ForkedBeaconState preset}
               (some (computeEpochAtSlot preset check.indexed.data.slot)) = .ok domain ∧
           computeSigningRoot check.indexed.data domain = .ok root ∧
           -- Its call is among the payload attestation calls of the run.
-          (keys, packBytes root, check.indexed.signature) ∈ payloadAttestationCalls run := by
+          (keys, bytesOfVector root, check.indexed.signature) ∈ payloadAttestationCalls run := by
   -- The block runs its operations from the state at which they start.
   obtain ⟨blockRun, -⟩ := applySignedBlock_steps c.applied
   obtain ⟨block, -⟩ := processBlock_ok blockRun.processedOk

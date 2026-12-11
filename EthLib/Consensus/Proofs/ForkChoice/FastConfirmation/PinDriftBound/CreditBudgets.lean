@@ -58,7 +58,7 @@ private theorem existing_low_le_charge (h : Setting config checks g split fin pu
         ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) *
           ((pinTerms config pulled anc fin).leakAt
             (min (actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) v.toNat)
-              (withdrawalMaxEffectiveBalance preset fork val).toNat +
+              (maxEffectiveBalanceAtFork preset fork val).toNat +
               preset.EFFECTIVE_BALANCE_INCREMENT.toNat) v.toNat + 1) +
         preset.downwardBand + preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
     rw [Internal.drop_of_found config pulled anc fin initial, Internal.base0_of_found config pulled
@@ -518,7 +518,7 @@ theorem budget_queueRise (h : Setting config checks g split fin pulled anc count
         charged same
       have far : (getCurrentEpoch split).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
         DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
-          (Internal.Run.steps_indexable tailC h.countedIndexable) c charged
+          (Run.steps_indexable tailC h.countedIndexable) c charged
       omega
     rw [Finset.sum_eq_zero none]
     simp
@@ -2249,7 +2249,7 @@ theorem cons_due_bound (genesis : Genesis config checks g)
     (replayed : tail.balanceEvents high = .ok events) (T : Finset ValidatorIndex) :
     ∑ v ∈ T, Internal.consAmt (eventsF ++ events) v.toNat ≤
       ((Internal.dueList fin high T).map fun v =>
-        (withdrawalMaxEffectiveBalance preset fork v).toNat).sum := by
+        (maxEffectiveBalanceAtFork preset fork v).toNat).sum := by
   classical
   have whole := Apriori.Internal.balanceEvents_append fromFin tail high replayedF replayed
   by_cases electra : .pectra ≤ fork
@@ -2330,7 +2330,7 @@ theorem consolidationsX_eq (h : Setting config checks g split fin pulled anc cou
         fin.validators.data[c.sourceIndex.toNat]?).filter fun v =>
           !v.slashed &&
             decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch pulled).toNat + 1)).map
-            fun v => (withdrawalMaxEffectiveBalance preset fork v).toNat)).sum := by
+            fun v => (maxEffectiveBalanceAtFork preset fork v).toNat)).sum := by
   have shallow := h.shallow
   unfold pinTerms
   dsimp only
@@ -2356,7 +2356,7 @@ theorem consolidationsX_aligned
   apply Nat.mod_eq_zero_of_dvd
   refine List.dvd_sum fun x hx => ?_
   obtain ⟨v, -, rfl⟩ := List.mem_map.mp hx
-  have := congrArg UInt64.toNat (withdrawalMaxEffectiveBalance_aligned (fork := fork) h.aligned v)
+  have := congrArg UInt64.toNat (maxEffectiveBalanceAtFork_aligned (fork := fork) h.aligned v)
   exact Nat.dvd_of_mod_eq_zero (by simpa [UInt64.toNat_mod] using this)
 
 /-- The caps of the due entries of any targets, read at the call, fit the consolidation budget.
@@ -2365,11 +2365,11 @@ Before Electra there are no due entries. -/
 theorem dueList_caps_le (h : Setting config checks g split fin pulled anc counted V)
     (T : Finset ValidatorIndex) :
     ((Internal.dueList fin (getCurrentEpoch pulled).toNat T).map fun v =>
-        (withdrawalMaxEffectiveBalance preset fork v).toNat).sum ≤
+        (maxEffectiveBalanceAtFork preset fork v).toNat).sum ≤
       (pinTerms config pulled anc fin).consolidationsX := by
   by_cases electra : .pectra ≤ fork
   · exact (Internal.dueList_sum_le_all fin electra (getCurrentEpoch pulled).toNat T fun v =>
-      (withdrawalMaxEffectiveBalance preset fork v).toNat).trans
+      (maxEffectiveBalanceAtFork preset fork v).toNat).trans
         (Internal.consolidationsX_eq h electra).symm.le
   · simp [Internal.dueList, electra]
 
@@ -2414,9 +2414,9 @@ theorem consAmt_zero (h : Setting config checks g split fin pulled anc counted V
 theorem cap_floor_sum (h : Setting config checks g split fin pulled anc counted V)
     (l : List Validator) :
     preset.MAX_EFFECTIVE_BALANCE.toNat * l.length ≤
-      (l.map fun v => (withdrawalMaxEffectiveBalance preset fork v).toNat).sum := by
+      (l.map fun v => (maxEffectiveBalanceAtFork preset fork v).toNat).sum := by
   have := List.length_nsmul_le_sum
-    (l.map fun v => (withdrawalMaxEffectiveBalance preset fork v).toNat)
+    (l.map fun v => (maxEffectiveBalanceAtFork preset fork v).toNat)
     preset.MAX_EFFECTIVE_BALANCE.toNat (by
       simp only [List.mem_map]
       rintro _ ⟨v, -, rfl⟩
@@ -2543,14 +2543,14 @@ theorem budget_consolidations_base
   have amountC : (∑ v ∈ Kall, Internal.consAmt eventsC v.toNat) + (∑ v ∈ S', Internal.consAmt
     eventsFin v.toNat) ≤
       ((Internal.dueList fin highC Kall).map fun v =>
-        (withdrawalMaxEffectiveBalance preset fork v).toNat).sum := by
+        (maxEffectiveBalanceAtFork preset fork v).toNat).sum := by
     rw [sum_eq_costKeys subS, ← Finset.sum_add_distrib]
     refine le_trans (Finset.sum_le_sum fun i _ => ?_) boundC
     simp only [Internal.consAmt, List.filter_append, List.map_append, List.sum_append]
     split_ifs <;> omega
   have amountR : (∑ v ∈ V, Internal.consAmt events v.toNat) ≤
       ((Internal.dueList fin high V).map fun v =>
-        (withdrawalMaxEffectiveBalance preset fork v).toNat).sum := by
+        (maxEffectiveBalanceAtFork preset fork v).toNat).sum := by
     refine le_trans (Finset.sum_le_sum fun i _ => ?_) boundR
     simp only [Internal.consAmt, List.filter_append, List.map_append, List.sum_append]
     exact Nat.le_add_left _ _
@@ -2598,18 +2598,18 @@ theorem budget_consolidations_base
   have floorR := Internal.cap_floor_sum h (Internal.dueList fin high V)
   -- Both runs charge entries of X's queue, at most those that `consolidationsX` counts.
   have total : ((Internal.dueList fin (getCurrentEpoch pulled).toNat Kall).map fun v =>
-        (withdrawalMaxEffectiveBalance preset fork v).toNat).sum +
+        (maxEffectiveBalanceAtFork preset fork v).toNat).sum +
       ((Internal.dueList fin high V).map fun v =>
-        (withdrawalMaxEffectiveBalance preset fork v).toNat).sum ≤
+        (maxEffectiveBalanceAtFork preset fork v).toNat).sum ≤
       (pinTerms config pulled anc fin).consolidationsX := by
     have laterR := Internal.dueList_sum_mono fin highLeR V
-      (fun v => (withdrawalMaxEffectiveBalance preset fork v).toNat)
+      (fun v => (maxEffectiveBalanceAtFork preset fork v).toNat)
     have union := dueList_sum_union fin (getCurrentEpoch pulled).toNat dKV
-      (fun v => (withdrawalMaxEffectiveBalance preset fork v).toNat)
+      (fun v => (maxEffectiveBalanceAtFork preset fork v).toNat)
     have all := Internal.dueList_caps_le h (Kall ∪ V)
     omega
   have laterC := Internal.dueList_sum_mono fin highLe Kall
-    (fun v => (withdrawalMaxEffectiveBalance preset fork v).toNat)
+    (fun v => (maxEffectiveBalanceAtFork preset fork v).toNat)
   -- Whole, the due caps of C's keys fit `consolidationsX`, so the weighted amounts fit three of it.
   have whole : (∑ v ∈ (stayingKeys pulled counted V), Internal.consAmt eventsC v.toNat) +
       (∑ v ∈ (joinedKeys pulled counted), Internal.consAmt eventsC v.toNat) +
@@ -2664,11 +2664,11 @@ theorem budget_consolidations_base
   generalize (Internal.dueList fin (getCurrentEpoch pulled).toNat Kall).length = dK at *
   generalize (Internal.dueList fin high V).length = dV at *
   generalize ((Internal.dueList fin highC Kall).map fun v =>
-    (withdrawalMaxEffectiveBalance preset fork v).toNat).sum = PK' at *
+    (maxEffectiveBalanceAtFork preset fork v).toNat).sum = PK' at *
   generalize ((Internal.dueList fin (getCurrentEpoch pulled).toNat Kall).map fun v =>
-    (withdrawalMaxEffectiveBalance preset fork v).toNat).sum = PK at *
+    (maxEffectiveBalanceAtFork preset fork v).toNat).sum = PK at *
   generalize ((Internal.dueList fin high V).map fun v =>
-    (withdrawalMaxEffectiveBalance preset fork v).toNat).sum = PV at *
+    (maxEffectiveBalanceAtFork preset fork v).toNat).sum = PV at *
   generalize (pinTerms config pulled anc fin).consolidationsX = cX at *
   have bandsK : preset.upwardBand * dS' + preset.upwardBand * dC' +
       preset.upwardBand * (d4 + d6 + 3 * d5 + 3 * dV) + preset.upwardBand * dF ≤
@@ -3053,7 +3053,7 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
       (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps pre.chainSteps))⟩
   -- the cap of the voter at the state is the cap that the floor reads
   have atZ : PinTerms.capAt (⟨fork, zs⟩ : ForkedBeaconState preset) v.toNat =
-      (withdrawalMaxEffectiveBalance preset fork val).toNat := by
+      (maxEffectiveBalanceAtFork preset fork val).toNat := by
     simp [PinTerms.capAt, foundZ]
   have topDiv : PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat /
       (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ≤
@@ -3097,7 +3097,7 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
         exact slashed_beyond_horizon h v toC inside clean (runA.append before) u foundU
           (same ▸ flagW'))
     have capEq : PinTerms.capAt (⟨fork, a⟩ : ForkedBeaconState preset) v.toNat =
-        (withdrawalMaxEffectiveBalance preset fork ua).toNat := by
+        (maxEffectiveBalanceAtFork preset fork ua).toNat := by
       simp [PinTerms.capAt, foundA]
     rw [ite_eq_left flagA] at floor
     omega
@@ -3284,7 +3284,7 @@ theorem voter_floorAt (h : Setting config checks g split fin pulled anc counted 
       (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps pre.chainSteps))⟩
   -- the cap of the voter at the state is the cap that the floor reads
   have atZ : PinTerms.capAt (⟨fork, zs⟩ : ForkedBeaconState preset) v.toNat =
-      (withdrawalMaxEffectiveBalance preset fork val).toNat := by
+      (maxEffectiveBalanceAtFork preset fork val).toNat := by
     simp [PinTerms.capAt, foundZ]
   by_cases slashedP : wP.slashed = true
   · -- slashed on R after the split: the pin counts it, and `slashW` holds its slack
@@ -3365,7 +3365,7 @@ theorem slash_floor_from_slashed
   have kept := r2.slashed_withdrawable_eq h.caps
     v.toNat val wP foundZ foundP slashedZ assigned
   have capEq : PinTerms.capAt (⟨fork, zs⟩ : ForkedBeaconState preset) v.toNat =
-      (withdrawalMaxEffectiveBalance preset fork val).toNat := by
+      (maxEffectiveBalanceAtFork preset fork val).toNat := by
     simp [PinTerms.capAt, foundZ]
   have floor := Internal.slashed_floor h r1 (e := pulled) (Nat.le_succ _) r2
     (getCurrentEpoch pulled).toNat (Nat.le_succ _) ev v val foundZ

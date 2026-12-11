@@ -716,8 +716,8 @@ theorem Run.balanceCorrections_of_same_epoch {x y : ForkedBeaconState preset}
       -- A converted balance ends within the activation balance above its later credits.
       (∀ v validator later, x.state.validators.data[v.toNat]? = some validator →
         y.state.validators.data[v.toNat]? = some later →
-        withdrawalMaxEffectiveBalance preset y.fork later ≠
-          withdrawalMaxEffectiveBalance preset x.fork validator →
+        maxEffectiveBalanceAtFork preset y.fork later ≠
+          maxEffectiveBalanceAtFork preset x.fork validator →
         actualBalanceAt y v.toNat ≤ preset.MIN_ACTIVATION_BALANCE.toNat +
           blocks * sync v.toNat + pc v + deposit v) ∧
       -- The credited validators are the proposers and the deposit recipients.
@@ -730,8 +730,8 @@ theorem Run.balanceCorrections_of_same_epoch {x y : ForkedBeaconState preset}
       -- Off the debited validators, the largest effective balance stays.
       (∀ v validator, v ∉ debitedKeys → x.state.validators.data[v.toNat]? = some validator →
         ∃ later, y.state.validators.data[v.toNat]? = some later ∧
-          withdrawalMaxEffectiveBalance preset y.fork later =
-            withdrawalMaxEffectiveBalance preset x.fork validator) ∧
+          maxEffectiveBalanceAtFork preset y.fork later =
+            maxEffectiveBalanceAtFork preset x.fork validator) ∧
       -- Effective balances stay.
       x.fork = y.fork ∧ EffectiveKept x.state y.state := by
   obtain ⟨F, a⟩ := x
@@ -957,13 +957,13 @@ theorem Run.balanceCorrections_of_same_epoch {x y : ForkedBeaconState preset}
       have : some later' = some later := found'.symm.trans foundB
       cases this
       apply differ
-      simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance, same]
+      simp only [maxEffectiveBalanceAtFork, getMaxEffectiveBalance, same]
     have := tally.converted v member
     rw [syncEq v] at this
     exact this
   · intro v validator notIn found
     obtain ⟨later, foundB, same⟩ := tally.kept v validator (fun h => notIn (tally.convSub h)) found
     exact ⟨later, foundB,
-      by simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance, same]⟩
+      by simp only [maxEffectiveBalanceAtFork, getMaxEffectiveBalance, same]⟩
 
 end EthLib.Consensus

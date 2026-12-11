@@ -165,7 +165,7 @@ def verifyBuilderApiSignature {α : Type} [SszType α] (config : Config) (checks
   -- Signing: the signing root of the object, under the domain of its type.
   let signingRoot ← computeSigningRoot object (← builderDomain config domainType)
   -- The check of the signature on that root, under the key.
-  return checks.verify pubkey (packBytes signingRoot) signature
+  return checks.verify pubkey (bytesOfVector signingRoot) signature
 
 /-- From Gloas: whether a proposer key signed the authentication of a request.
 
@@ -228,7 +228,7 @@ def verifyBlindedBlockSignature (config : Config) (checks : SignatureChecks)
   -- The signing root of the blinded block, under that domain.
   let signingRoot ← liftSsz (computeSigningRoot signed.message domain)
   -- The check of the signature on that root, under the key of the proposer.
-  return checks.verify proposer.pubkey (packBytes signingRoot)
+  return checks.verify proposer.pubkey (bytesOfVector signingRoot)
     signed.signature
 
 end EthLib.Consensus

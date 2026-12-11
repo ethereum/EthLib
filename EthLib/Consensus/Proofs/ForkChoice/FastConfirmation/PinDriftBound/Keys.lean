@@ -318,7 +318,7 @@ private theorem effective_update_at {f : Fork} {s t : BeaconState preset f}
     ∃ (v : Validator) (balance new : Gwei), s.validators.data[i]? = some v ∧
       s.balances.data[i]? = some balance ∧
       t.validators.data[i]? = some { v with effectiveBalance := new } ∧
-      updatedEffectiveBalance preset (withdrawalMaxEffectiveBalance preset f v) balance
+      updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset f v) balance
         v.effectiveBalance = .ok new := by
   have found : ∃ v, s.validators.data[i]? = some v :=
     ⟨_, Array.getElem?_eq_getElem inside⟩
@@ -343,11 +343,11 @@ private theorem effective_floor_update {f : Fork} {s t : BeaconState preset f}
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (previous : low ≤ effectiveAt ⟨f, s⟩ i)
     (cap : ∀ v, t.validators.data[i]? = some v →
-      capLow ≤ (withdrawalMaxEffectiveBalance preset f v).toNat) :
+      capLow ≤ (maxEffectiveBalanceAtFork preset f v).toNat) :
     low ≤ effectiveAt ⟨f, t⟩ i := by
   obtain ⟨v, balance, new, found, owned, read, updated⟩ := effective_update_at ok inside
   have capped := cap _ read
-  change capLow ≤ (withdrawalMaxEffectiveBalance preset f v).toNat at capped
+  change capLow ≤ (maxEffectiveBalanceAtFork preset f v).toNat at capped
   simp only [actualBalanceAt, owned, Option.map_some, Option.getD_some] at reach
   simp only [effectiveAt, found, Option.map_some, Option.getD_some] at reach previous
   simp only [effectiveAt, read, Option.map_some, Option.getD_some]
@@ -368,7 +368,7 @@ private theorem effective_floor_slot {f : Fork} {s t : BeaconState preset f}
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (previous : low ≤ effectiveAt ⟨f, s⟩ i)
     (cap : ∀ v, t.validators.data[i]? = some v →
-      capLow ≤ (withdrawalMaxEffectiveBalance preset f v).toNat) :
+      capLow ≤ (maxEffectiveBalanceAtFork preset f v).toNat) :
     low ≤ effectiveAt ⟨f, t⟩ i := by
   have life := (registryLifecycle_advanceSlot ok).size_le
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
@@ -407,7 +407,7 @@ private theorem effective_ceiling_update {f : Fork} {s t : BeaconState preset f}
     (funded : min (actualBalanceAt ⟨f, s⟩ i) capHigh ≤ ceil)
     -- The cap must be at most `capHigh`.
     (cap : ∀ v, t.validators.data[i]? = some v →
-      (withdrawalMaxEffectiveBalance preset f v).toNat ≤ capHigh) :
+      (maxEffectiveBalanceAtFork preset f v).toNat ≤ capHigh) :
     -- The new value is at most `ceil` plus the downward band.
     effectiveAt ⟨f, t⟩ i ≤ ceil + preset.downwardBand ∧
     -- It is also at most the old one, or the balance rounded down to an increment, at most the cap.
@@ -415,7 +415,7 @@ private theorem effective_ceiling_update {f : Fork} {s t : BeaconState preset f}
       (min (ceil - ceil % preset.EFFECTIVE_BALANCE_INCREMENT.toNat) capHigh) := by
   obtain ⟨v, balance, new, found, owned, read, updated⟩ := effective_update_at ok inside
   have capped := cap _ read
-  change (withdrawalMaxEffectiveBalance preset f v).toNat ≤ capHigh at capped
+  change (maxEffectiveBalanceAtFork preset f v).toNat ≤ capHigh at capped
   simp only [actualBalanceAt, owned, Option.map_some, Option.getD_some] at funded
   simp only [effectiveAt, found, Option.map_some, Option.getD_some] at old
   simp only [effectiveAt, read, found, Option.map_some, Option.getD_some]
@@ -455,7 +455,7 @@ private theorem effective_ceiling_slot {f : Fork} {s t : BeaconState preset f}
     (old : effectiveAt ⟨f, s⟩ i ≤ capHigh)
     (funded : min (actualBalanceAt ⟨f, t⟩ i) capHigh ≤ ceil)
     (cap : ∀ v, t.validators.data[i]? = some v →
-      (withdrawalMaxEffectiveBalance preset f v).toNat ≤ capHigh) :
+      (maxEffectiveBalanceAtFork preset f v).toNat ≤ capHigh) :
     effectiveAt ⟨f, t⟩ i ≤ max (effectiveAt ⟨f, s⟩ i)
       (min (ceil - ceil % preset.EFFECTIVE_BALANCE_INCREMENT.toNat) capHigh) ∧
     ((effectiveAt ⟨f, t⟩ i = effectiveAt ⟨f, s⟩ i ∧
@@ -2142,7 +2142,7 @@ private def capBound (x : ForkedBeaconState preset) (high : ℕ) (c : PendingCon
   match x.state.validators.data[c.sourceIndex.toNat]? with
   | some v =>
     if v.slashed = false ∧ v.withdrawableEpoch.toNat ≤ high + 1 then
-      (withdrawalMaxEffectiveBalance preset x.fork v).toNat
+      (maxEffectiveBalanceAtFork preset x.fork v).toNat
     else 0
   | none => 0
 
@@ -2151,8 +2151,8 @@ private theorem withdrawalMax_le {f g : Fork} (hf : .pectra ≤ f) (hg : .pectra
     (caps : CapOrder preset) {v w : Validator}
     (frozen : hasCompoundingWithdrawalCredential w = true →
       hasCompoundingWithdrawalCredential v = true) :
-    withdrawalMaxEffectiveBalance preset f w ≤ withdrawalMaxEffectiveBalance preset g v := by
-  simp only [withdrawalMaxEffectiveBalance, hf, hg, ↓reduceIte, getMaxEffectiveBalance]
+    maxEffectiveBalanceAtFork preset f w ≤ maxEffectiveBalanceAtFork preset g v := by
+  simp only [maxEffectiveBalanceAtFork, hf, hg, ↓reduceIte, getMaxEffectiveBalance]
   by_cases hw : hasCompoundingWithdrawalCredential w = true
   · simp [hw, frozen hw]
   · by_cases hv : hasCompoundingWithdrawalCredential v = true
@@ -2175,7 +2175,7 @@ private structure PassFacts (x : ForkedBeaconState preset) (high : ℕ) {f : For
   orderedX : PendingConsolidationsOrdered config (getCurrentEpoch x.state).toNat x.state
   invariantP : PendingConsolidationInvariant config p
   cappedX : ∀ v ∈ x.state.validators.data,
-    v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset x.fork v
+    v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset x.fork v
   next : (getCurrentEpoch p).toNat + 1 ≤ high + 1
   nextNat : (getCurrentEpoch p + 1).toNat = (getCurrentEpoch p).toNat + 1
 
@@ -2210,7 +2210,7 @@ private theorem old_entry_bound {x : ForkedBeaconState preset} {high : ℕ} {f :
     have dueX : v.slashed = false ∧ v.withdrawableEpoch.toNat ≤ high + 1 :=
       ⟨slashedX, by have := facts.next; omega⟩
     simp only [dueX, and_self, ↓reduceIte]
-    have capped : w.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset f w :=
+    have capped : w.effectiveBalance ≤ maxEffectiveBalanceAtFork preset f w :=
       facts.cap.capped facts.cappedX w (Array.mem_of_getElem? foundP)
     have bounded := withdrawalMax_le facts.electraP facts.electraX facts.caps
       ((facts.cap.frozen _ v w foundX foundP assignedX).2)
@@ -2587,7 +2587,7 @@ private theorem capBound_sum (x : ForkedBeaconState preset) (high : ℕ)
     (queue.map (capBound x high)).sum =
       ((((queue.filterMap fun c => x.state.validators.data[c.sourceIndex.toNat]?).filter
         fun v => !v.slashed && decide (v.withdrawableEpoch.toNat ≤ high + 1)).map
-          fun v => (withdrawalMaxEffectiveBalance preset x.fork v).toNat).sum) := by
+          fun v => (maxEffectiveBalanceAtFork preset x.fork v).toNat).sum) := by
   induction queue with
   | nil => simp
   | cons c rest ih =>
@@ -2804,7 +2804,7 @@ theorem Run.consolidation_credits_le_X_targets {g x y : ForkedBeaconState preset
           c.targetIndex.toNat ∈ T).filterMap fun c =>
         x.state.validators.data[c.sourceIndex.toNat]?).filter fun v =>
           !v.slashed && decide (v.withdrawableEpoch.toNat ≤ high + 1)).map fun v =>
-            (withdrawalMaxEffectiveBalance preset x.fork v).toNat).sum) := by
+            (maxEffectiveBalanceAtFork preset x.fork v).toNat).sum) := by
   obtain ⟨n, -, bound⟩ := run_credits_targets shared genesis caps delay electra high withinDelay
     tail route endEpoch replayed
   rw [← capBound_sum]
@@ -2833,7 +2833,7 @@ theorem Run.charge_of_exit {x y : ForkedBeaconState preset}
       (Array.getElem?_eq_some_iff.mp found).1
     have read := Array.getElem?_eq_getElem arrived
     have pending :=
-      (step.new_validators_unassigned_any_fork i _ (Nat.le_of_not_lt absent) read).2
+      (step.new_validators_unassigned i _ (Nat.le_of_not_lt absent) read).2
     obtain ⟨c, member, index, epoch⟩ :=
       post.departure_charge_of_assigned i _ v read found pending assigned
     exact ⟨c, by rw [Run.departureCharges_append]; exact List.mem_append_right _ member, index,
@@ -3476,8 +3476,8 @@ private theorem Ctx.step_facts {g x m : ForkedBeaconState preset} {high : ℕ}
     {i : ℕ} {val : Validator} (found : m.state.validators.data[i]? = some val) :
     0 < (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
       preset.MAX_EFFECTIVE_BALANCE.toNat ≤
-        (withdrawalMaxEffectiveBalance preset m.fork val).toNat ∧
-      effectiveAt m i ≤ (withdrawalMaxEffectiveBalance preset m.fork val).toNat ∧
+        (maxEffectiveBalanceAtFork preset m.fork val).toNat ∧
+      effectiveAt m i ≤ (maxEffectiveBalanceAtFork preset m.fork val).toNat ∧
       preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand ≤
         (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat *
           ((preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand +
@@ -3566,7 +3566,7 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
       rw [step] at later
       simp only [UInt64.toNat_div, UInt64.reduceToNat]
       omega)
-    (withdrawalMaxEffectiveBalance preset m.fork val).toNat (Nat.min_le_right _ _) replayed
+    (maxEffectiveBalanceAtFork preset m.fork val).toNat (Nat.min_le_right _ _) replayed
   have zForkLe : z'.fork ≤ n.fork := fork_le_of_chainSteps post'.chainSteps
   have z'Below : z'.fork ≤ c.top := Nat.le_trans zForkLe below
   have z'x : Run config checks x z' := hm.append pre'
@@ -3655,7 +3655,7 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
   have hband' : 2 * pinFloor config x high t ≤ 3 * pinFloor config x high (t + 1) := by
     omega
   have bound := step_arith_slash (actualBalanceAt m i) (actualBalanceAt n i)
-    (withdrawalMaxEffectiveBalance preset m.fork val).toNat K band
+    (maxEffectiveBalanceAtFork preset m.fork val).toNat K band
     (if getCurrentEpoch m.state < getCurrentEpoch n.state ∧
         ∃ total, getTotalActiveBalance z'.state = .ok total then PinDrift.Internal.passPenaltyRate
           config z' i else 0)
@@ -3722,7 +3722,7 @@ private theorem Ctx.inside {g x m n : ForkedBeaconState preset} {high : ℕ}
       have later := slashedCond slashed
       rw [same] at later
       simpa only [UInt64.toNat_div, UInt64.reduceToNat] using later)
-    (withdrawalMaxEffectiveBalance preset m.fork val).toNat (Nat.min_le_right _ _) replayed
+    (maxEffectiveBalanceAtFork preset m.fork val).toNat (Nat.min_le_right _ _) replayed
   rw [c.quotient_eq hm mBelow] at ineq
   have noPass : ¬ (getCurrentEpoch m.state < getCurrentEpoch n.state ∧
       ∃ total, getTotalActiveBalance z'.state = .ok total) := by
@@ -3736,7 +3736,7 @@ private theorem Ctx.inside {g x m n : ForkedBeaconState preset} {high : ℕ}
   set band := preset.downwardBand with hband
   set Bq := (K + band + Q - 1) / Q with hBq
   have bound := same_arith (actualBalanceAt m i) (actualBalanceAt n i)
-    (withdrawalMaxEffectiveBalance preset m.fork val).toNat K band
+    (maxEffectiveBalanceAtFork preset m.fork val).toNat K band
     ((events.map (PinDrift.Internal.syncDebit i)).sum + (events.map (floorPartialDebit
       i.toUInt64)).sum)
     (if val.slashed = false ∧ ∃ w, n.state.validators.data[i]? = some w ∧ w.slashed = true
@@ -3995,7 +3995,7 @@ private theorem Ctx.inv_step {g x z y q p' m : ForkedBeaconState preset} {high :
   obtain ⟨vr, br⟩ := mid_data (s := ⟨q.fork, next⟩) (.inl eQ) upgraded
   have eN : .pectra ≤ p'.fork := Nat.le_trans eQ (Step.slot ok).chainStep.fork_le
   exact (hysteresis_of_advanceSlot c.bands advanced first).of_data vr br (fun v => by
-    simp only [withdrawalMaxEffectiveBalance, eN, eQ, ite_true])
+    simp only [maxEffectiveBalanceAtFork, eN, eQ, ite_true])
 
 /-- The potential claim holds at the start of the epoch of every state of the climb.
 

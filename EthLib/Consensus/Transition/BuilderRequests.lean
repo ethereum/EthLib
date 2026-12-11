@@ -50,7 +50,7 @@ def isValidDepositMessageSignature (config : Config) (checks : SignatureChecks)
   -- The domain at the genesis fork version, with a zero validators root.
   let domain ← liftSsz (computeDomain config domainType)
   let signingRoot ← liftSsz (computeSigningRoot message domain)
-  return checks.verify pubkey (packBytes signingRoot) signature
+  return checks.verify pubkey (bytesOfVector signingRoot) signature
 
 /-- Whether a validator deposit carries the signature of its key, under the deposit domain. -/
 def isValidDepositSignature (config : Config) (checks : SignatureChecks) (pubkey : BLSPubkey)

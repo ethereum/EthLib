@@ -89,16 +89,17 @@ theorem gindexBit_children (index level : Nat) :
   simp [gindexBit, Nat.testBit_add_one, left, right]
 
 /-- Removing a branch turn decreases the depth by one until the root is reached. -/
-theorem levelOf_shift {index : Nat} (named : 1 ≤ index) :
-    ∀ step, step ≤ Nat.log2 index → levelOf (index >>> step) + step = Nat.log2 index := by
+theorem gindexDepthOf_shift {index : Nat} (named : 1 ≤ index) :
+    ∀ step, step ≤ Nat.log2 index → gindexDepthOf (index >>> step) + step = Nat.log2 index := by
   -- Every intermediate ancestor is below the root until the final shift.
   intro step
   induction step with
-  | zero => simp [levelOf]
+  | zero => simp [gindexDepthOf]
   | succ step ih =>
     intro bounded
     have previous := ih (by omega)
-    have parent := levelOf_parent (path_shift_positive named (by omega : step < Nat.log2 index))
+    have parent := gindexDepthOf_parent
+        (path_shift_positive named (by omega : step < Nat.log2 index))
     rw [shiftRight_succ]
     omega
 
@@ -108,7 +109,7 @@ theorem gindexBit_shift_top {index step : Nat} (named : 1 ≤ index)
     gindexBit (index >>> step) (Nat.log2 (index >>> step) - 1) =
       gindexBit index (Nat.log2 index - 1) := by
   -- Shifting drops lower turns, so the top turn moves down by the same number of places.
-  have depth := levelOf_shift named step (by omega)
+  have depth := gindexDepthOf_shift named step (by omega)
   change Nat.log2 (index >>> step) + step = Nat.log2 index at depth
   have position : step + (Nat.log2 (index >>> step) - 1) = Nat.log2 index - 1 := by omega
   simp [gindexBit, Nat.testBit_shiftRight, position]

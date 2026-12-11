@@ -123,7 +123,7 @@ theorem effectiveBalance_le_of_leakRun (altair : .altair ≤ fork)
     --
     -- Otherwise its effective balance is at least its cap at the start.
     (startAbove : balance.toNat ≤ validator.effectiveBalance.toNat + preset.upwardBand ∨
-      withdrawalMaxEffectiveBalance preset fork validator ≤ validator.effectiveBalance)
+      maxEffectiveBalanceAtFork preset fork validator ≤ validator.effectiveBalance)
     -- With an increment, the threshold exceeds the downward band.
     (wide : preset.downwardBand < threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- The run lasts at least the number of epochs of the trace bound, from the starting balance.
@@ -203,7 +203,7 @@ theorem effectiveBalance_le_of_leakRun (altair : .altair ≤ fork)
         (effectiveAt t).toNat * (scoreAt t + config.INACTIVITY_SCORE_BIAS.toNat) /
           (config.INACTIVITY_SCORE_BIAS.toNat *
             (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)) ∧
-      updatedEffectiveBalance preset (withdrawalMaxEffectiveBalance preset fork validator)
+      updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork validator)
         (settledAt t) (effectiveAt t) = .ok (effectiveAt (t + 1)) ∧
       (balanceAt (t + 1)).toNat ≤ (settledAt t).toNat := by
     intro t during
@@ -244,24 +244,24 @@ theorem effectiveBalance_le_of_leakRun (altair : .altair ≤ fork)
         rw [atCurrent, Option.some.injEq] at atSwitched
         subst atSwitched
         rcases changed with same | ⟨plain, low⟩
-        · rw [← withdrawalMaxEffectiveBalance_of_compounding same]
+        · rw [← maxEffectiveBalanceAtFork_of_compounding same]
           exact effectiveOk
         · rw [← effectiveOk]
           simp only [actualBalanceAt, atBalance, Option.map_some, Option.getD_some] at low
           have settledLow : settled ≤ preset.MIN_ACTIVATION_BALANCE :=
             UInt64.le_iff_toNat_le.mpr (Nat.le_trans (UInt64.le_iff_toNat_le.mp lower) low)
           apply updatedEffectiveBalance_of_le
-          · simpa only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance, electra, plain,
+          · simpa only [maxEffectiveBalanceAtFork, getMaxEffectiveBalance, electra, plain,
               Bool.false_eq_true, ↓reduceIte] using settledLow
-          · unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance
+          · unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance
             simp only [electra, ↓reduceIte]
             split
             · exact UInt64.le_trans settledLow compounding
             · exact settledLow
       · -- Before Electra every validator has the same cap.
-        have same : withdrawalMaxEffectiveBalance preset fork current =
-            withdrawalMaxEffectiveBalance preset fork validator := by
-          simp only [withdrawalMaxEffectiveBalance, electra, ↓reduceIte]
+        have same : maxEffectiveBalanceAtFork preset fork current =
+            maxEffectiveBalanceAtFork preset fork validator := by
+          simp only [maxEffectiveBalanceAtFork, electra, ↓reduceIte]
         rw [← same]
         exact effectiveOk
     · obtain ⟨next, atNext⟩ : ∃ next, (states (t + 1)).balances.data[index]? = some next :=
@@ -277,9 +277,9 @@ theorem effectiveBalance_le_of_leakRun (altair : .altair ≤ fork)
     simp only [effectiveAt, found, Option.map_some, Option.getD_some]
   have bound := effectiveBalance_le_of_leakEpochs (balance := balanceAt) (settled := settledAt)
     (effective := effectiveAt) (score := scoreAt)
-    (largest := withdrawalMaxEffectiveBalance preset fork validator) biasPos
+    (largest := maxEffectiveBalanceAtFork preset fork validator) biasPos
     (Nat.mul_pos biasPos quotientPos) wide bands (startEffective ▸ startAligned)
-    (withdrawalMaxEffectiveBalance_aligned aligned validator)
+    (maxEffectiveBalanceAtFork_aligned aligned validator)
     thresholdAligned (startBalance ▸ startEffective ▸ startAbove)
     (fun t during => (facts t during).1)
     (fun t during => (facts t during).2.1) (fun t during => (facts t during).2.2.1)
@@ -364,7 +364,7 @@ theorem twoThirds_of_leakRun (altair : .altair ≤ fork)
       (states 0).balances.data[j]? = some balance ∧
       validator.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0 ∧
       (balance.toNat ≤ validator.effectiveBalance.toNat + preset.upwardBand ∨
-        withdrawalMaxEffectiveBalance preset fork validator ≤ validator.effectiveBalance) ∧
+        maxEffectiveBalanceAtFork preset fork validator ≤ validator.effectiveBalance) ∧
       balance.toNat ≤ start)
     -- The threshold is a whole number of increments.
     --

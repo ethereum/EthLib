@@ -40,7 +40,7 @@ class SszFields (β : Type) where
 
   The reader takes the bodies of the fields behind offsets, in order.
   -/
-  decodeSlots : List Slot → Except Err (List ByteArray → Except Err β)
+  decodeSlots : List FixedPartSlot → Except Err (List ByteArray → Except Err β)
 
 open SszType
 

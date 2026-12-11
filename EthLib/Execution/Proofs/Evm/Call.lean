@@ -23,6 +23,7 @@ public import EthLib.Execution.Proofs.Evm.Call.LogWeight
 public import EthLib.Execution.Proofs.Evm.Call.LogsPaid
 public import EthLib.Execution.Proofs.Evm.Call.LogsPaidSteps
 public import EthLib.Execution.Proofs.Evm.Call.Marks
+public import EthLib.Execution.Proofs.Evm.Call.MemoryPaid
 public import EthLib.Execution.Proofs.Evm.Call.MessageCall
 public import EthLib.Execution.Proofs.Evm.Call.MeterRules
 public import EthLib.Execution.Proofs.Evm.Call.MeterSteps
@@ -37,12 +38,14 @@ public import EthLib.Execution.Proofs.Evm.Call.NonceOrCodeWrites
 public import EthLib.Execution.Proofs.Evm.Call.NoncesFit
 public import EthLib.Execution.Proofs.Evm.Call.Depth
 public import EthLib.Execution.Proofs.Evm.Call.Observe
+public import EthLib.Execution.Proofs.Evm.Call.ObserveFrames
 public import EthLib.Execution.Proofs.Evm.Call.ObserveMap
 public import EthLib.Execution.Proofs.Evm.Call.Overflow
 public import EthLib.Execution.Proofs.Evm.Call.Parent
 public import EthLib.Execution.Proofs.Evm.Call.Reads
 public import EthLib.Execution.Proofs.Evm.Call.Refund
 public import EthLib.Execution.Proofs.Evm.Call.ReadsGrow
+public import EthLib.Execution.Proofs.Evm.Call.ReachedRun
 public import EthLib.Execution.Proofs.Evm.Call.Rebuild
 public import EthLib.Execution.Proofs.Evm.Call.Run
 public import EthLib.Execution.Proofs.Evm.Call.Settled

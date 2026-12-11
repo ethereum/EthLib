@@ -210,7 +210,7 @@ private theorem Shaped.le_largest (shaped : Shaped state) :
     ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance := fun validator member =>
   (UInt64.le_iff_toNat_le.mp (shaped.capped validator member)).trans
-    (withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset fork validator)
+    (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork validator)
 
 /-- Before Electra, each effective balance of a shaped state is at most the cap of the draw. -/
 private theorem Shaped.le_drawCap_of_lt_electra (shaped : Shaped state) (before : fork < .pectra) :
@@ -219,7 +219,7 @@ private theorem Shaped.le_drawCap_of_lt_electra (shaped : Shaped state) (before 
   intro validator member
   have := UInt64.le_iff_toNat_le.mp (shaped.capped validator member)
   have electra : ¬ Fork.pectra ≤ fork := Nat.not_le_of_lt before
-  simpa only [withdrawalMaxEffectiveBalance, drawCap, electra, ↓reduceIte] using this
+  simpa only [maxEffectiveBalanceAtFork, drawCap, electra, ↓reduceIte] using this
 
 /-- Before Electra, each effective balance in increments, times their sum, fits in 64 bits. -/
 private theorem RunBounded.product (holds : RunBounded config start budget elapsed state)
@@ -298,7 +298,7 @@ private theorem Shaped.le_drawCap_of_electra (shaped : Shaped state) (electra : 
   intro validator member
   have := UInt64.le_iff_toNat_le.mp (shaped.capped validator member)
   have ordered := UInt64.le_iff_toNat_le.mp compounding
-  simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance, electra, ↓reduceIte] at this
+  simp only [maxEffectiveBalanceAtFork, getMaxEffectiveBalance, electra, ↓reduceIte] at this
   simp only [drawCap, electra, ↓reduceIte]
   split at this <;> omega
 

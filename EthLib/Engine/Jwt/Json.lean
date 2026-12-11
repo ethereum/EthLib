@@ -39,8 +39,8 @@ def fields (text : String) : Option (List (String × Value)) := do
   let .obj members ← Base.Json.read text | none
   return members.reverse.map fun (name, item) => (name, scalar item)
 
-/-- Compare a NumericDate with an integral clock, exactly and without expanding a huge exponent. -/
-def within (time : Number) (clock : Nat) : Bool :=
+/-- Whether a NumericDate is within 60 seconds of a clock, exactly, whatever its exponent. -/
+def issuedAtWithinWindow (time : Number) (clock : Nat) : Bool :=
   -- Engine authentication, JWT claims: `iat` within +-60 seconds of the current time.
   --
   -- RFC 7519 §2: a NumericDate counts seconds and may be non-integer.

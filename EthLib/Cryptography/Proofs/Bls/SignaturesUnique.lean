@@ -34,17 +34,17 @@ open EthLib.Base
 
 /-- A signature that passes the core verification has 96 bytes. -/
 private theorem signature_of_coreVerify {pk msg sig dst : ByteArray}
-    (h : coreVerify pk msg sig dst = true) : ∃ w : Vector UInt8 96, packBytes w = sig := by
+    (h : coreVerify pk msg sig dst = true) : ∃ w : Vector UInt8 96, bytesOfVector w = sig := by
   unfold coreVerify at h
   cases hw : exactBytes? 96 sig with
   | none => rw [hw] at h; cases h
-  | some w => exact ⟨w, packBytes_of_exactBytes? hw⟩
+  | some w => exact ⟨w, bytesOfVector_of_exactBytes? hw⟩
 
 /-- A key that passes the verification of a signature passes key validation (§2.7, §3.3). -/
 theorem keyValidatePoint_of_verify {pk : BLSPubkey} {msg : ByteArray} {sig : BLSSignature}
     (h : verify pk msg sig = true) : ∃ P, G1.keyValidatePoint pk.bytes = .ok P := by
   obtain ⟨v, packed, P, valid⟩ := keyValidatePoint_of_coreVerify h
-  obtain rfl := packBytes_injective packed
+  obtain rfl := bytesOfVector_injective packed
   exact ⟨P, valid⟩
 
 /-- A key and a message have at most one signature that verifies, byte for byte. -/
@@ -69,12 +69,12 @@ theorem coreVerify_unique {pk msg sig sig' dst : ByteArray}
   obtain ⟨R, hR, hRrep⟩ := (coreVerify_iff hP ha hQ hb).mp h
   obtain ⟨R', hR', hR'rep⟩ := (coreVerify_iff hP ha hQ hb).mp h'
   rw [← G2.compress_uncompress hR, ← G2.compress_uncompress hR']
-  exact congrArg packBytes (G2.compress_congr hRrep.1 hR'rep.1 (hRrep.2.trans hR'rep.2.symm))
+  exact congrArg bytesOfVector (G2.compress_congr hRrep.1 hR'rep.1 (hRrep.2.trans hR'rep.2.symm))
 
 /-- A key and a message have at most one signature that verifies, byte for byte. -/
 theorem verify_unique {pk : BLSPubkey} {msg : ByteArray} {sig sig' : BLSSignature}
     (h : verify pk msg sig = true) (h' : verify pk msg sig' = true) : sig = sig' :=
-  packBytes_injective (coreVerify_unique h h')
+  bytesOfVector_injective (coreVerify_unique h h')
 
 /-- The rogue key cancels the victim's key in the key sum. -/
 private theorem rogue_sum (a c : Fr) : [a, c + -a].sum = c := by

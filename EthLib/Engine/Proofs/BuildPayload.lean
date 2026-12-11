@@ -128,7 +128,7 @@ theorem buildPayload_fields
         built.block.header.number = parent.header.number + 1 ∧
         built.block.header.gasLimit = gasLimitToward
           (Execution.Fees.GasLimit.parentGasLimitForCheck parent.fork fork parent.header.gasLimit)
-          (gasTarget attributes choices) := by
+          (targetGasLimitOf attributes choices) := by
   obtain ⟨-, parent, parentHash, _, hP, -, hHash, -, -, -, hBlock, -, -⟩ := buildPayload_spec h
   rw [hBlock]
   exact ⟨toNat_ofNat_timestamp attributes.timestamp, rfl, rfl, rfl, rfl, rfl, rfl, rfl, parent,

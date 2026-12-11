@@ -128,7 +128,7 @@ def backfillBlock {blockFork : Base.Fork} (config : Config) (checks : SignatureC
   let domain ← (computeDomain config DOMAIN_BEACON_PROPOSER version
     anchorState.genesisValidatorsRoot).mapError .ssz
   let signingRoot ← (computeSigningRoot signed.message domain).mapError .ssz
-  unless checks.verify proposer.pubkey (packBytes signingRoot) signed.signature do
+  unless checks.verify proposer.pubkey (bytesOfVector signingRoot) signed.signature do
     throw (.invalidSignature block.root)
   return block
 

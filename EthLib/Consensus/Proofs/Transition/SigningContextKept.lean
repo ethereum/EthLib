@@ -119,9 +119,10 @@ Each run keeps the committees and what a signature check reads.
 
 Take an attestation that passes the committee check and the indexed check after one run.
 
-It passes both after the other run too.
+It passes both after the other run too, when the committees of the epoch of its slot agree.
 
-The epoch of its slot is within the bounds of `RunKept.committees_agree`. -/
+They agree when that epoch is in the lookahead of the common state and each run ends in time.
+-/
 theorem RunKept.attestationChecks (electra : .pectra ≤ fork)
     {common one other : BeaconState preset fork}
     {attestation : Attestation preset fork}

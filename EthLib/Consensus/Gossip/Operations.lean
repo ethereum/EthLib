@@ -46,7 +46,7 @@ def isValidHeaderSignature (config : Config) (checks : SignatureChecks)
     (some (computeEpochAtSlot preset signed.message.slot))).mapError .accessor
   -- The key signed the signing root of the header under that domain.
   let signingRoot ← (computeSigningRoot signed.message domain).mapError .ssz
-  return checks.verify pubkey (packBytes signingRoot) signed.signature
+  return checks.verify pubkey (bytesOfVector signingRoot) signed.signature
 
 /-- Whether the validator key signed a voluntary exit, under the domain of exits. -/
 def isValidVoluntaryExitSignature (config : Config) (checks : SignatureChecks)
@@ -58,7 +58,7 @@ def isValidVoluntaryExitSignature (config : Config) (checks : SignatureChecks)
   let domain ← (voluntaryExitDomain config state signed.message.epoch).mapError .transition
   -- The key signed the signing root of the exit under that domain.
   let signingRoot ← (computeSigningRoot signed.message domain).mapError .ssz
-  return checks.verify pubkey (packBytes signingRoot) signed.signature
+  return checks.verify pubkey (bytesOfVector signingRoot) signed.signature
 
 /-- Whether the BLS key in a change of credentials signed it, on the chain of the state.
 
@@ -73,7 +73,7 @@ def isValidBlsToExecutionChangeSignature (config : Config) (checks : SignatureCh
     (genesisValidatorsRoot := state.genesisValidatorsRoot)).mapError .ssz
   -- The BLS key of the change signed the signing root of the change under that domain.
   let signingRoot ← (computeSigningRoot signed.message domain).mapError .ssz
-  return checks.verify signed.message.fromBlsPubkey (packBytes signingRoot)
+  return checks.verify signed.message.fromBlsPubkey (bytesOfVector signingRoot)
     signed.signature
 
 /-! ## Attester slashings -/

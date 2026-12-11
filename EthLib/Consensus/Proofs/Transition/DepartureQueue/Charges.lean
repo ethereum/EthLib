@@ -278,22 +278,18 @@ theorem _root_.EthLib.Consensus.Run.departure_baseline
     · obtain ⟨charge, member, index, _⟩ := charged
       exact False.elim ((List.find?_eq_none.mp selected charge member) (by simp [index]))
 
-/-- Before Gloas, every assigned exit at the end of a run was assigned at its start or charged.
+/-- At every fork, every assigned exit at the end of a run was assigned at its start or charged.
 
 The charge has the position of the validator and its exit epoch. -/
-theorem _root_.EthLib.Consensus.Run.departure_origin_of_lt_glamsterdam
-    {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (early : y.fork < .glamsterdam) (i : Nat) (v : Validator)
+theorem _root_.EthLib.Consensus.Run.exit_inherited_or_charged
+    {x y : ForkedBeaconState preset} (tail : Run config checks x y) (i : Nat) (v : Validator)
     (found : y.state.validators.data[i]? = some v)
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
     (∃ old, x.state.validators.data[i]? = some old ∧ old.exitEpoch = v.exitEpoch) ∨
       ∃ charge ∈ tail.departureCharges, charge.index = i ∧ charge.epoch = v.exitEpoch.toNat :=
-  -- Before Gloas a step gives each validator that it appends no exit.
-  tail.departure_origin_of_fresh i (fun step member w large read => by
-    obtain ⟨-, post, -⟩ := tail.contains_split step member
-    exact (step.new_validators_unassigned
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early) i w large read).2)
-    v found assigned
+  -- A step gives each validator that it appends no exit.
+  tail.departure_origin_of_fresh i
+    (fun step _ w large read => (step.new_validators_unassigned i w large read).2) v found assigned
 
 /-- Queueing deposits keeps the queue fields and the effective balances of activated validators. -/
 private structure ElectraQueuesKept (a b : BeaconState preset .pectra) : Prop where

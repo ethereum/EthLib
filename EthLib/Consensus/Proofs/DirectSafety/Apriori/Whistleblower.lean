@@ -308,10 +308,10 @@ private theorem slashing_credits_le_newly_slashed {config : Config} {checks : Si
     | some v =>
       have bounded := (shared.append pre).effectiveBalance_capped genesis caps
         v (Array.mem_of_getElem? found)
-      have largest : withdrawalMaxEffectiveBalance preset a.fork v ≤
+      have largest : maxEffectiveBalanceAtFork preset a.fork v ≤
           (if .pectra ≤ x.fork then preset.MAX_EFFECTIVE_BALANCE_ELECTRA
             else preset.MAX_EFFECTIVE_BALANCE) := by
-        unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance
+        unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance
         by_cases electra : .pectra ≤ x.fork
         · simp only [sameRegime.mpr electra, electra, ↓reduceIte]
           split
@@ -1417,7 +1417,7 @@ private theorem scheduled_reserve_le_pre {g x : ForkedBeaconState preset}
     simpa only [selected, ↓reduceIte, inactive, Bool.not_false, live, decide_true,
       Bool.true_and, effectiveAt, actualBalanceAt, found, Option.map_some, Option.getD_some] using
       reserve.trans (Nat.le_max_left v.effectiveBalance.toNat
-        (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat))
+        (min (actualBalanceAt x i) (maxEffectiveBalanceAtFork preset x.fork v).toNat))
   · simp [selected]
 
 private theorem key_gain_envelope {α : Type} [DecidableEq α]

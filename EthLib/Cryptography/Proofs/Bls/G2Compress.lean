@@ -29,8 +29,8 @@ Section C.1 encodes a point, and Section C.2 decodes it.
 
 @[expose] public section
 
-open EthLib.Base (packBytes size_packBytes
-  packBytes_injective getElem_eq_get!_packBytes packBytes_set packBytes_mk_data
+open EthLib.Base (bytesOfVector size_bytesOfVector
+  bytesOfVector_injective getElem_eq_get!_bytesOfVector bytesOfVector_set bytesOfVector_mk_data
   byteArray_get!_set!_self byteArray_get!_set!_ne byteArray_ext_get! byteArray_set!_set!
   byteArray_set!_get!_self)
 
@@ -122,14 +122,15 @@ theorem compress_inf {p : G2} (h : p.isInfinity = true) :
 
 private theorem compress_noninf {p : G2} (hinf : ¬ p.isInfinity = true)
     {xa ya : Fp2} (hpa : p.toAffine = (xa, ya)) :
-    packBytes (G2.compress p) =
+    bytesOfVector (G2.compress p) =
       (let base := (G2.fp2ToBytes xa).set! 0 ((G2.fp2ToBytes xa).get! 0 ||| 0x80)
        if Fp2.signBit ya then base.set! 0 (base.get! 0 ||| 0x20) else base) := by
   -- Unfold Id.run past the infinity guard and substitute p.toAffine = (xa, ya).
   unfold G2.compress
   simp only [Id.run, hinf, hpa, Bool.false_eq_true, ↓reduceIte]
   -- Each byte read and write of the vector is the same read and write of its bytes.
-  split <;> simp only [pure, packBytes_set, getElem_eq_get!_packBytes, packBytes_mk_data]
+  split <;> simp only
+      [pure, bytesOfVector_set, getElem_eq_get!_bytesOfVector, bytesOfVector_mk_data]
 
 /-- The infinity encoding starts with the byte `0xc0`. -/
 private theorem infinityBytes_head : infinityBytes[0] = 0xc0 := by decide
@@ -137,13 +138,13 @@ private theorem infinityBytes_head : infinityBytes[0] = 0xc0 := by decide
 /-- The 96-byte infinity encoding decodes to the zero point. -/
 theorem uncompress_infinityBytes : G2.uncompress G2.infinityBytes = .ok G2.zero := by
   have hhead := infinityBytes_head
-  have htail : tailAllZero (packBytes infinityBytes) 1 = true := by decide +kernel
+  have htail : tailAllZero (bytesOfVector infinityBytes) 1 = true := by decide +kernel
   rw [uncompress]
   -- Select the infinity branch from its header, without reducing field arithmetic.
   have hC : ¬ (!decide (infinityBytes[0] &&& 0x80 ≠ 0)) = true := by rw [hhead]; decide
   have hI : infinityBytes[0] &&& 0x40 ≠ 0 := by rw [hhead]; decide
   have hflags : ¬ (decide (infinityBytes[0] &&& 0x20 ≠ 0) || decide (infinityBytes[0] ≠ 0xc0) ||
-      !tailAllZero (packBytes infinityBytes) 1) = true := by
+      !tailAllZero (bytesOfVector infinityBytes) 1) = true := by
     rw [hhead, htail]; decide
   rw [ite_eq_right hC, ite_eq_left hI, ite_eq_right hflags]
 
@@ -183,11 +184,11 @@ theorem uncompress_infinity_nonzero_tail {bytes : Vector UInt8 96}
   -- Extract the compression and infinity flags from the top two bits of byte 0.
   obtain ⟨hc, hinf⟩ := head_c0_flags bytes[0] hc0
   -- A nonzero byte at index i forces the tail scan to return false.
-  have htail : tailAllZero (packBytes bytes) 1 = false := by
+  have htail : tailAllZero (bytesOfVector bytes) 1 = false := by
     rw [Bool.eq_false_iff]
     intro hok
-    rw [getElem_eq_get!_packBytes bytes i hi96] at hne
-    exact hne (tailAllZero_ok _ hok i hi1 (by rw [size_packBytes]; exact hi96))
+    rw [getElem_eq_get!_bytesOfVector bytes i hi96] at hne
+    exact hne (tailAllZero_ok _ hok i hi1 (by rw [size_bytesOfVector]; exact hi96))
   rw [uncompress]
   have hC : ¬ (!decide (bytes[0] &&& 0x80 ≠ 0)) = true := by simp [hc]
   rw [ite_eq_right hC, ite_eq_left hinf, htail]
@@ -199,7 +200,7 @@ theorem uncompress_noncanonical_c1 {bytes : Vector UInt8 96} {e : BlsError}
     (hc : (bytes[0] &&& 0x80) ≠ 0)
     (hi : (bytes[0] &&& 0x40) = 0)
     (herr :
-      Fp.fromBytesBE ((packBytes (bytes.set 0 (bytes[0] &&& 0x1f))).extract 0 48) = .error e) :
+      Fp.fromBytesBE ((bytesOfVector (bytes.set 0 (bytes[0] &&& 0x1f))).extract 0 48) = .error e) :
     G2.uncompress bytes = .error .invalidG2Point := by
   rw [uncompress]
   have hC : ¬ (!decide (bytes[0] &&& 0x80 ≠ 0)) = true := by simp [hc]
@@ -217,7 +218,7 @@ theorem uncompress_noncanonical_c0 {bytes : Vector UInt8 96} {e : BlsError}
     (hc : (bytes[0] &&& 0x80) ≠ 0)
     (hi : (bytes[0] &&& 0x40) = 0)
     (herr :
-      Fp.fromBytesBE ((packBytes (bytes.set 0 (bytes[0] &&& 0x1f))).extract 48 96) = .error e) :
+      Fp.fromBytesBE ((bytesOfVector (bytes.set 0 (bytes[0] &&& 0x1f))).extract 48 96) = .error e) :
     G2.uncompress bytes = .error .invalidG2Point := by
   rw [uncompress]
   have hC : ¬ (!decide (bytes[0] &&& 0x80 ≠ 0)) = true := by simp [hc]
@@ -252,10 +253,10 @@ The sign flag picks `y` as that root or its negation.
 -/
 private theorem uncompress_ok_cases {b : Vector UInt8 96} {q : G2} (h : uncompress b = .ok q) :
     (b[0] &&& 0x80) ≠ 0 ∧
-      ((b[0] = 0xc0 ∧ tailAllZero (packBytes b) 1 = true ∧ q = G2.zero) ∨
+      ((b[0] = 0xc0 ∧ tailAllZero (bytesOfVector b) 1 = true ∧ q = G2.zero) ∨
         ((b[0] &&& 0x40) = 0 ∧ ∃ (c1 c0 : Fp) (yPos : Fp2),
-          Fp.fromBytesBE ((packBytes (b.set 0 (b[0] &&& 0x1f))).extract 0 48) = .ok c1 ∧
-          Fp.fromBytesBE ((packBytes (b.set 0 (b[0] &&& 0x1f))).extract 48 96) = .ok c0 ∧
+          Fp.fromBytesBE ((bytesOfVector (b.set 0 (b[0] &&& 0x1f))).extract 0 48) = .ok c1 ∧
+          Fp.fromBytesBE ((bytesOfVector (b.set 0 (b[0] &&& 0x1f))).extract 48 96) = .ok c0 ∧
           Fp2.sqrt ((⟨c0, c1⟩ : Fp2) * ⟨c0, c1⟩ * ⟨c0, c1⟩ + bTwist) = some yPos ∧
           q = ⟨⟨c0, c1⟩,
             if (Fp2.signBit yPos = true) = ((b[0] &&& 0x20) ≠ 0) then yPos else -yPos,
@@ -417,7 +418,7 @@ theorem compress_eq_infinityBytes_iff (p : G2) :
     exact fp2ToBytes_head_lt xa
   have hsz96 : (fp2ToBytes xa).size = 96 := size_fp2ToBytes xa
   -- In the finite branch, bit 0x40 of byte 0 is always 0.
-  have hbit : ((packBytes (G2.compress p)).get! 0) &&& 0x40 = 0 := by
+  have hbit : ((bytesOfVector (G2.compress p)).get! 0) &&& 0x40 = 0 := by
     rw [hcp]
     dsimp only
     by_cases hs : Fp2.signBit ya = true
@@ -426,7 +427,7 @@ theorem compress_eq_infinityBytes_iff (p : G2) :
       exact b0_pos_i B0 hb0
     · rw [ite_eq_right hs, byteArray_get!_set!_self _ _ (by rw [hsz96]; decide)]
       exact b0_neg_i B0 hb0
-  have hinf_bit : ((packBytes G2.infinityBytes).get! 0) &&& 0x40 ≠ 0 := by decide
+  have hinf_bit : ((bytesOfVector G2.infinityBytes).get! 0) &&& 0x40 ≠ 0 := by decide
   rw [h] at hbit
   exact hinf_bit hbit
 
@@ -513,22 +514,22 @@ private theorem sign_recovery_fp2' {ya yPos : Fp2} {P : Prop} [Decidable P]
 -- The decoder's matchers are named on purpose: their equations select branches without evaluation.
 set_option linter.auxLemma false in
 private theorem uncompress_of_facts {xa ya yPos : Fp2} {cb : Vector UInt8 96}
-    (hc : ((packBytes cb).get! 0 &&& 0x80) ≠ 0)
-    (hi : ((packBytes cb).get! 0 &&& 0x40) = 0)
-    (hsg : ((packBytes cb).get! 0 &&& 0x20 ≠ 0) ↔ (Fp2.signBit ya = true))
-    (hmaskeq : (packBytes cb).set! 0 ((packBytes cb).get! 0 &&& 0x1f) = fp2ToBytes xa)
+    (hc : ((bytesOfVector cb).get! 0 &&& 0x80) ≠ 0)
+    (hi : ((bytesOfVector cb).get! 0 &&& 0x40) = 0)
+    (hsg : ((bytesOfVector cb).get! 0 &&& 0x20 ≠ 0) ↔ (Fp2.signBit ya = true))
+    (hmaskeq : (bytesOfVector cb).set! 0 ((bytesOfVector cb).get! 0 &&& 0x1f) = fp2ToBytes xa)
     (hsqrt : Fp2.sqrt (xa * xa * xa + bTwist) = some yPos)
     (hysq : yPos * yPos = ya * ya) :
     G2.uncompress cb = .ok ⟨xa, ya, Fp2.one⟩ := by
   rw [uncompress]
   -- The header byte of the vector is the first byte of its bytes.
-  have hhead : cb[0] = (packBytes cb).get! 0 := getElem_eq_get!_packBytes cb 0 (by decide)
+  have hhead : cb[0] = (bytesOfVector cb).get! 0 := getElem_eq_get!_bytesOfVector cb 0 (by decide)
   have hC : ¬ (!decide (cb[0] &&& 0x80 ≠ 0)) = true := by simp [hhead, hc]
   have hI : ¬ (cb[0] &&& 0x40 ≠ 0) := by simp [hhead, hi]
   rw [ite_eq_right hC, ite_eq_right hI]
   extract_lets cleared c1Bytes c0Bytes
   have hcl : cleared = fp2ToBytes xa := by
-    simpa only [cleared, packBytes_set, hhead] using hmaskeq
+    simpa only [cleared, bytesOfVector_set, hhead] using hmaskeq
   have h1 : Fp.fromBytesBE c1Bytes = .ok xa.c1 := by
     rw [show c1Bytes = cleared.extract 0 48 from rfl, hcl, fromBytesBE_fp2ToBytes_c1]
   have h0 : Fp.fromBytesBE c0Bytes = .ok xa.c0 := by
@@ -557,16 +558,16 @@ theorem uncompress_compress_noninf {p : G2} (h : G2.isOnTwist p = true)
   have hysq : yPos * yPos = ya * ya := by rw [Fp2.sqrt_mul_self hsqrt, ← hsqw]
   have hsz96 : (fp2ToBytes xa).size = 96 := size_fp2ToBytes xa
   have hcp := compress_noninf hinf hpa
-  have hother : ∀ i, i ≠ 0 → (packBytes (G2.compress p)).get! i = (fp2ToBytes xa).get! i := by
+  have hother : ∀ i, i ≠ 0 → (bytesOfVector (G2.compress p)).get! i = (fp2ToBytes xa).get! i := by
     intro i hi0
     rw [hcp]; dsimp only
     by_cases hs : Fp2.signBit ya
     · rw [ite_eq_left hs, byteArray_get!_set!_ne _ _ hi0, byteArray_get!_set!_ne _ _ hi0]
     · rw [ite_eq_right hs, byteArray_get!_set!_ne _ _ hi0]
-  have hsize : (packBytes (G2.compress p)).size = 96 := size_packBytes _
+  have hsize : (bytesOfVector (G2.compress p)).size = 96 := size_bytesOfVector _
   by_cases hs : Fp2.signBit ya
   -- Sign bit set: header byte carries 0x80 | 0x20 above the five top bits of xa.c1.
-  · have hhead : (packBytes (G2.compress p)).get! 0 = B0 ||| 0x80 ||| 0x20 := by
+  · have hhead : (bytesOfVector (G2.compress p)).get! 0 = B0 ||| 0x80 ||| 0x20 := by
       rw [hcp]; dsimp only
       rw [ite_eq_left hs, byteArray_get!_set!_self _ _ (by rw [ByteArray.size_set!, hsz96]; decide),
         byteArray_get!_set!_self _ _ (by rw [hsz96]; decide)]
@@ -582,7 +583,7 @@ theorem uncompress_compress_noninf {p : G2} (h : G2.isOnTwist p = true)
         exact b0_pos_m B0 hb0
       · rw [byteArray_get!_set!_ne _ _ hi0, hother i hi0]
   -- Sign bit clear: header byte carries only 0x80 above the five top bits of xa.c1.
-  · have hhead : (packBytes (G2.compress p)).get! 0 = B0 ||| 0x80 := by
+  · have hhead : (bytesOfVector (G2.compress p)).get! 0 = B0 ||| 0x80 := by
       rw [hcp]; dsimp only
       rw [ite_eq_right hs, byteArray_get!_set!_self _ _ (by rw [hsz96]; decide)]
     refine uncompress_of_facts (by rw [hhead]; exact b0_neg_c B0)
@@ -689,7 +690,7 @@ theorem compress_uncompress {b : Vector UInt8 96} {q : G2}
     uncompress_ok_cases h
   -- Infinity: the header is 0xc0 and bytes 1..95 are zero.
   · rw [compress_inf isInfinity_zero]
-    have htail0 := tailAllZero_ok (packBytes b) htail
+    have htail0 := tailAllZero_ok (bytesOfVector b) htail
     -- Compare with the infinity encoding byte by byte.
     apply Vector.ext
     intro i hi96
@@ -698,14 +699,14 @@ theorem compress_uncompress {b : Vector UInt8 96} {q : G2}
       rw [hhead0]
       exact infinityBytes_head
     · have hi1 : 1 ≤ i := Nat.pos_of_ne_zero hi0
-      rw [infinityBytes_getElem_pos ⟨i, hi96⟩ hi1, getElem_eq_get!_packBytes b i hi96,
-        htail0 i hi1 (by rw [size_packBytes]; exact hi96)]
+      rw [infinityBytes_getElem_pos ⟨i, hi96⟩ hi1, getElem_eq_get!_bytesOfVector b i hi96,
+        htail0 i hi1 (by rw [size_bytesOfVector]; exact hi96)]
   -- Finite: work on the bytes of the input, where reads and writes need no bounds.
-  apply packBytes_injective
-  have hb0 : b[0] = (packBytes b).get! 0 := getElem_eq_get!_packBytes b 0 (by decide)
-  rw [packBytes_set, hb0] at hc1 hc0
+  apply bytesOfVector_injective
+  have hb0 : b[0] = (bytesOfVector b).get! 0 := getElem_eq_get!_bytesOfVector b 0 (by decide)
+  rw [bytesOfVector_set, hb0] at hc1 hc0
   rw [hb0] at hc hi ⊢
-  set B := packBytes b with hB
+  set B := bytesOfVector b with hB
   -- The header bit 0x40 is clear, c1 and c0 are canonical, and yPos != 0.
   set x : Fp2 := ⟨c0, c1⟩
   set y : Fp2 :=
@@ -722,7 +723,7 @@ theorem compress_uncompress {b : Vector UInt8 96} {q : G2}
     unfold fp2ToBytes
     dsimp only [x]
     rw [Fp.toBytesBE_fromBytesBE hc1, Fp.toBytesBE_fromBytesBE hc0]
-    exact ba_extract_append_extract (by rw [ByteArray.size_set!, hB, size_packBytes])
+    exact ba_extract_append_extract (by rw [ByteArray.size_set!, hB, size_bytesOfVector])
   -- Because x^3 + bTwist != 0, the square root yPos cannot be zero.
   have hypos : yPos ≠ 0 := by
     intro hy0
@@ -731,7 +732,7 @@ theorem compress_uncompress {b : Vector UInt8 96} {q : G2}
     exact cube_add_bTwist_ne_zero x hsq.symm
   have hsign : Fp2.signBit y = decide ((B.get! 0 &&& 0x20) ≠ 0) :=
     signBit_select_fp2 hypos
-  have h0lt : 0 < B.size := by rw [hB, size_packBytes]; decide
+  have h0lt : 0 < B.size := by rw [hB, size_bytesOfVector]; decide
   have hbase :
       (fp2ToBytes x).set! 0 ((fp2ToBytes x).get! 0 ||| 0x80) =
         B.set! 0 ((B.get! 0 &&& 0x1f) ||| 0x80) := by

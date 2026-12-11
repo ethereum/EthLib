@@ -136,7 +136,7 @@ private theorem activeSetChange_le_exitingBy {x y : ForkedBeaconState preset}
       if !isActiveValidator v (getCurrentEpoch x.state) &&
           decide (getCurrentEpoch x.state < v.exitEpoch) then
         max (effectiveAt x i)
-          (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+          (min (actualBalanceAt x i) (maxEffectiveBalanceAtFork preset x.fork v).toNat)
       else 0, Array.length_toList]
     refine stake_le_registry_sum x _ _ fun i member vx foundX => ?_
     obtain ⟨inA, notV⟩ := Finset.mem_sdiff.mp member
@@ -168,7 +168,7 @@ private theorem activeSetChange_le_exitingBy {x y : ForkedBeaconState preset}
   have chargedStake : stake (fun i => balanceAt x.state i.toNat) Ch ≤
       ((tail.departureCharges.filter fun c => c.epoch ≤ e.toNat).map (·.amount)).sum +
         tail.departureDrop (· ≤ e.toNat) := by
-    refine tail.chargedExitStake_le early (· ≤ e.toNat) (balanceAt x.state) Ch
+    refine tail.chargedExitStake_le (· ≤ e.toNat) (balanceAt x.state) Ch
       fun i member => ?_
     obtain ⟨inLeft, notInh⟩ := Finset.mem_filter.mp member
     obtain ⟨inV, notA⟩ := Finset.mem_sdiff.mp inLeft

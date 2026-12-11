@@ -158,23 +158,25 @@ def payloadBlock (config : ChainConfig) (p : Consensus.ExecutionPayload preset f
   -- Versions 1 and 2 take the forks that the check of the method gives them.
   --
   -- Otherwise the method answers `-38005`, unsupported fork, so there is no block.
-  if acceptsFork (newPayloadVersion fork) executionFork then
+  if acceptsNewPayloadFork (newPayloadVersion fork) executionFork then
     -- Version 3, step 1: the payload has exactly the fields of the structure of that fork.
     let payload ← (any.atFork executionFork).toOption
     -- Step 1 again: `parentBeaconBlockRoot` exactly from Cancun, here Dencun.
-    let beacon ← (Json.since (f := .dencun) "parentBeaconBlockRoot"
+    let beacon ← (Json.sinceOfOption (f := .dencun) "parentBeaconBlockRoot"
       (sinceValue parentBeaconBlockRoot)).toOption
     -- Version 4, parameter 4: `executionRequests` exactly from Prague, here Pectra.
     --
     -- Version 4, step 3: a `null` value is `-32602`.
-    let lists ← (Json.since (f := .pectra) "executionRequests" (sinceValue requests)).toOption
+    let lists ← (Json.sinceOfOption (f := .pectra) "executionRequests"
+        (sinceValue requests)).toOption
     -- Version 5, step 2: a missing `blockAccessList` is `-32602`, from Amsterdam, here Glamsterdam.
     --
     -- By version 3, step 1, so is one present before Amsterdam.
-    let accessList ← (Json.since (f := .glamsterdam) "blockAccessList"
+    let accessList ← (Json.sinceOfOption (f := .glamsterdam) "blockAccessList"
       ((sinceValue p.blockAccessList).map fun list => ⟨list.data⟩)).toOption
     -- `slotNumber` exactly from Amsterdam, by the strict match of version 3, step 1.
-    let slot ← (Json.since (f := .glamsterdam) "slotNumber" (sinceValue p.slotNumber)).toOption
+    let slot ← (Json.sinceOfOption (f := .glamsterdam) "slotNumber"
+        (sinceValue p.slotNumber)).toOption
     -- Version 1, step 1: each transaction has at least one byte.
     --
     -- Step 6: an invalid entry is `INVALID` too, so each transaction decodes.

@@ -79,7 +79,7 @@ def expandLabel (secret : Secret) (label context : ByteArray) (length : Nat) :
     Except Error (Vector UInt8 length) := do
   -- `HKDF-Expand-Label(Secret, Label, Context, Length) = HKDF-Expand(Secret, HkdfLabel, Length)`.
   let info ← hkdfLabel label context length
-  match h : Hkdf.expand (packBytes secret) info length with
+  match h : Hkdf.expand (bytesOfVector secret) info length with
   | .error e => throw (.hkdf e)
   | .ok output => return ⟨output.data, Hkdf.expand_size h⟩
 

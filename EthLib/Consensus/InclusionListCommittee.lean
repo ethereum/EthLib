@@ -91,7 +91,7 @@ def isValidInclusionListSignature (config : Config) (state : BeaconState preset 
   -- The signature verifies under the key of the member that the list names.
   let validator ← getValidator state signed.message.validatorIndex
   let root ← (inclusionListSigningRoot config state signed.message).mapError .ssz
-  return Signatures.verify validator.pubkey (packBytes root)
+  return Signatures.verify validator.pubkey (bytesOfVector root)
     signed.signature
 
 /-- An error of a member that signs an inclusion list. -/
@@ -107,6 +107,6 @@ def getInclusionListSignature (config : Config) (state : BeaconState preset fork
     Except InclusionListSigningError BLSSignature := do
   -- The BLS signature of the signing root of the list.
   let root ← (inclusionListSigningRoot config state list).mapError .root
-  (Signatures.sign key (packBytes root)).mapError .bls
+  (Signatures.sign key (bytesOfVector root)).mapError .bls
 
 end EthLib.Consensus

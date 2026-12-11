@@ -342,6 +342,36 @@ theorem memory_chargeStateGas {evm after : Evm fork Meter} {amount : Nat}
 
 /-! ## A charge for gas and memory -/
 
+/-- A charge for gas and memory charges the price and the growth, then grows memory. -/
+theorem chargeGasAndMemory_eq_ok_iff {evm after : Evm fork Meter} {cost : Nat}
+    {ranges : List (U256 × U256)} :
+    chargeGasAndMemory evm cost ranges = .ok after ↔
+      ∃ gas, GasMeter.charge evm.gas (cost + (extendMemory evm.memory.size ranges).cost) =
+          .ok gas ∧
+        after = { evm with
+          gas := gas
+          memory := memoryExtend evm.memory (extendMemory evm.memory.size ranges).expandBy } := by
+  constructor
+  · intro h
+    obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨gas, hg, rfl⟩ := chargeGas_eq_ok_iff_charge.mp hc
+    cases h
+    exact ⟨gas, hg, rfl⟩
+  · rintro ⟨gas, hg, rfl⟩
+    simp only [chargeGasAndMemory, chargeGas_eq_ok_iff_charge.mpr ⟨gas, hg, rfl⟩]
+    rfl
+
+/-- A charge of the price and the growth, followed by that growth, is a charge for gas and memory.
+
+The growth is the one from the size of memory before the charge. -/
+theorem chargeGasAndMemory_of_chargeGas {evm after : Evm fork Meter} {cost : Nat}
+    {ranges : List (U256 × U256)}
+    (h : chargeGas evm (cost + (extendMemory evm.memory.size ranges).cost) = .ok after) :
+    chargeGasAndMemory evm cost ranges = .ok { after with
+      memory := memoryExtend after.memory (extendMemory evm.memory.size ranges).expandBy } := by
+  simp only [chargeGasAndMemory, h]
+  rfl
+
 /-- A charge for gas and memory grows memory by the growth for its ranges. -/
 theorem memory_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat}
     {ranges : List (U256 × U256)} (h : chargeGasAndMemory evm cost ranges = .ok after) :
@@ -351,30 +381,53 @@ theorem memory_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat}
   cases h
   rfl
 
-/-- After a charge for gas and memory, memory holds every range that is not empty.
-
-Memory must start at a size that is a multiple of 32, as every frame keeps it. -/
-theorem le_size_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat}
-    {ranges : List (U256 × U256)} (hmod : evm.memory.size % 32 = 0)
-    (h : chargeGasAndMemory evm cost ranges = .ok after) :
-    ∀ r ∈ ranges, r.2 ≠ 0 → r.1.toNat + r.2.toNat ≤ after.memory.size := by
-  intro r hr hnz
-  rw [memory_chargeGasAndMemory h, size_memoryExtend]
-  have := le_ceil32_add_expandBy evm.memory.size ranges r hr hnz
-  rwa [ceil32_of_mod hmod] at this
-
-/-- A charge for gas and memory keeps every byte of memory. -/
-theorem byteAtOrZero_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat}
-    {ranges : List (U256 × U256)} (h : chargeGasAndMemory evm cost ranges = .ok after) (i : Nat) :
-    byteAtOrZero after.memory i = byteAtOrZero evm.memory i := by
-  rw [memory_chargeGasAndMemory h, byteAtOrZero_memoryExtend]
-
 /-- A charge for gas and memory keeps the size of memory a multiple of 32. -/
 theorem size_chargeGasAndMemory_mod {evm after : Evm fork Meter} {cost : Nat}
     {ranges : List (U256 × U256)} (hmod : evm.memory.size % 32 = 0)
     (h : chargeGasAndMemory evm cost ranges = .ok after) : after.memory.size % 32 = 0 := by
   rw [memory_chargeGasAndMemory h]
   exact size_memoryExtend_mod hmod ranges
+
+/-- After a charge for gas and memory, memory holds every range that is not empty.
+
+The charge must leave the size of memory a multiple of 32. -/
+theorem le_size_chargeGasAndMemory_of_mod {evm after : Evm fork Meter} {cost : Nat}
+    {ranges : List (U256 × U256)} (hmod : after.memory.size % 32 = 0)
+    (h : chargeGasAndMemory evm cost ranges = .ok after) :
+    ∀ r ∈ ranges, r.2 ≠ 0 → r.1.toNat + r.2.toNat ≤ after.memory.size := by
+  intro r hr hnz
+  rw [memory_chargeGasAndMemory h, size_memoryExtend] at hmod ⊢
+  have cover := le_ceil32_add_expandBy evm.memory.size ranges r hr hnz
+  have aligned := ceil32_add_expandBy_mod evm.memory.size ranges
+  have above := le_ceil32 evm.memory.size
+  have below : ceil32 evm.memory.size < evm.memory.size + 32 := by
+    unfold ceil32 WORD_BYTES
+    split <;> omega
+  -- Both sums are multiples of 32 less than 32 apart, so the size was already rounded.
+  omega
+
+/-- After a charge for gas and memory, memory holds every range that is not empty.
+
+Memory must start at a size that is a multiple of 32, as every frame keeps it. -/
+theorem le_size_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat}
+    {ranges : List (U256 × U256)} (hmod : evm.memory.size % 32 = 0)
+    (h : chargeGasAndMemory evm cost ranges = .ok after) :
+    ∀ r ∈ ranges, r.2 ≠ 0 → r.1.toNat + r.2.toNat ≤ after.memory.size :=
+  le_size_chargeGasAndMemory_of_mod (size_chargeGasAndMemory_mod hmod h) h
+
+/-- A write of the range that a charge for gas and memory covers keeps the size of memory.
+
+The charge must leave the size a multiple of 32.
+
+The value must have as many bytes as the range has. -/
+theorem size_memoryWrite_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat}
+    {start size : U256} {value : ByteArray} (hmod : after.memory.size % 32 = 0)
+    (h : chargeGasAndMemory evm cost [(start, size)] = .ok after)
+    (hsize : value.size = size.toNat) :
+    (memoryWrite after.memory start.toNat value).size = after.memory.size :=
+  size_memoryWrite_of_fit fun hz =>
+    hsize ▸ le_size_chargeGasAndMemory_of_mod hmod h (start, size) (by simp)
+      (fun e => hz (by simp only at e; rw [hsize, e]; rfl))
 
 /-- A write of the range that a charge for gas and memory covers keeps the size a multiple of 32.
 
@@ -384,10 +437,15 @@ theorem size_memoryWrite_chargeGasAndMemory_mod {evm after : Evm fork Meter} {co
     (h : chargeGasAndMemory evm cost [(start, size)] = .ok after)
     (hsize : value.size = size.toNat) :
     (memoryWrite after.memory start.toNat value).size % 32 = 0 := by
-  rw [size_memoryWrite_of_fit fun hz =>
-    hsize ▸ le_size_chargeGasAndMemory hmod h (start, size) (by simp)
-      (fun e => hz (by simp only at e; rw [hsize, e]; rfl))]
-  exact size_chargeGasAndMemory_mod hmod h
+  have aligned := size_chargeGasAndMemory_mod hmod h
+  rw [size_memoryWrite_chargeGasAndMemory aligned h hsize]
+  exact aligned
+
+/-- A charge for gas and memory keeps every byte of memory. -/
+theorem byteAtOrZero_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat}
+    {ranges : List (U256 × U256)} (h : chargeGasAndMemory evm cost ranges = .ok after) (i : Nat) :
+    byteAtOrZero after.memory i = byteAtOrZero evm.memory i := by
+  rw [memory_chargeGasAndMemory h, byteAtOrZero_memoryExtend]
 
 /-! ## The size of memory after a step -/
 

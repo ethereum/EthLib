@@ -66,11 +66,11 @@ theorem maxEffectiveBalancesAligned_minimal : MaxEffectiveBalancesAligned Preset
   decide
 
 /-- With aligned largest values in the preset, the largest of each validator is aligned. -/
-theorem withdrawalMaxEffectiveBalance_aligned (maxAligned : MaxEffectiveBalancesAligned preset)
+theorem maxEffectiveBalanceAtFork_aligned (maxAligned : MaxEffectiveBalancesAligned preset)
     (validator : Validator) :
-    withdrawalMaxEffectiveBalance preset fork validator % preset.EFFECTIVE_BALANCE_INCREMENT =
+    maxEffectiveBalanceAtFork preset fork validator % preset.EFFECTIVE_BALANCE_INCREMENT =
       0 := by
-  unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance
+  unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance
   split
   · split
     · exact maxAligned.2.2
@@ -78,19 +78,19 @@ theorem withdrawalMaxEffectiveBalance_aligned (maxAligned : MaxEffectiveBalances
   · exact maxAligned.1
 
 /-- The largest effective balance of a validator depends only on whether it compounds. -/
-theorem withdrawalMaxEffectiveBalance_of_compounding {old new : Validator}
+theorem maxEffectiveBalanceAtFork_of_compounding {old new : Validator}
     (same : hasCompoundingWithdrawalCredential new = hasCompoundingWithdrawalCredential old) :
-    withdrawalMaxEffectiveBalance preset fork new =
-      withdrawalMaxEffectiveBalance preset fork old := by
-  unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance
+    maxEffectiveBalanceAtFork preset fork new =
+      maxEffectiveBalanceAtFork preset fork old := by
+  unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance
   rw [same]
 
 /-- The largest effective balance of a validator depends only on its credentials. -/
-theorem withdrawalMaxEffectiveBalance_of_credentials {old new : Validator}
+theorem maxEffectiveBalanceAtFork_of_credentials {old new : Validator}
     (same : new.withdrawalCredentials = old.withdrawalCredentials) :
-    withdrawalMaxEffectiveBalance preset fork new =
-      withdrawalMaxEffectiveBalance preset fork old :=
-  withdrawalMaxEffectiveBalance_of_compounding (by
+    maxEffectiveBalanceAtFork preset fork new =
+      maxEffectiveBalanceAtFork preset fork old :=
+  maxEffectiveBalanceAtFork_of_compounding (by
     unfold hasCompoundingWithdrawalCredential
     rw [same])
 
@@ -637,6 +637,11 @@ theorem getPreviousEpoch_toNat (state : BeaconState preset fork) :
     simp only [UInt64.toNat_zero]
     omega
 
+/-- In the genesis epoch, the previous epoch is the current one. -/
+theorem getPreviousEpoch_eq_of_genesis {state : BeaconState preset fork}
+    (first : (getCurrentEpoch state).toNat = 0) : getPreviousEpoch state = getCurrentEpoch state :=
+  UInt64.toNat_inj.mp (by have := getPreviousEpoch_toNat state; omega)
+
 /-- The current epoch on natural numbers is the slot divided by the length of an epoch. -/
 theorem getCurrentEpoch_toNat (state : BeaconState preset fork) :
     (getCurrentEpoch state).toNat = state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
@@ -689,8 +694,7 @@ theorem active_current_or_before_of_active_previous (state : BeaconState preset 
       isActiveValidator v (getCurrentEpoch state - 1) = true := by
   have previous := getPreviousEpoch_toNat state
   by_cases zero : (getCurrentEpoch state).toNat = 0
-  · have same : getPreviousEpoch state = getCurrentEpoch state := UInt64.toNat_inj.mp (by omega)
-    exact Or.inl (same ▸ active)
+  · exact Or.inl (getPreviousEpoch_eq_of_genesis zero ▸ active)
   · have one : (1 : UInt64) ≤ getCurrentEpoch state :=
       UInt64.le_iff_toNat_le.mpr (by simp; omega)
     have same : getPreviousEpoch state = getCurrentEpoch state - 1 := UInt64.toNat_inj.mp (by
@@ -956,6 +960,22 @@ theorem getCommitteeCountPerSlotChecked_of_attesterShuffle {state : BeaconState 
   -- The checked conversion keeps the count of the active validators.
   obtain ⟨-, value⟩ := ofNatChecked_ok_iff.mp (mapError_ok_iff.mp countOk)
   rw [← value, Nat.toUInt64_eq, UInt64.ofNat_toNat]
+
+/-- A successful shuffle of an epoch has at most `2^40` active validators. -/
+theorem length_getActiveValidatorIndices_le_of_attesterShuffle
+    {state : BeaconState preset fork} {epoch : Epoch} {active : Array ValidatorIndex}
+    {shuffled : Array UInt64} (computed : attesterShuffle state epoch = .ok (active, shuffled)) :
+    (getActiveValidatorIndices state epoch).length ≤ 2 ^ 40 := by
+  have checked := getActiveValidatorIndicesChecked_of_attesterShuffle computed
+  obtain ⟨_, -, permuted, -⟩ := attesterShuffle_ok computed
+  simp only [attesterShuffle, bind_ok_iff] at computed
+  obtain ⟨_, _, indices, indicesOk, count, countOk, -⟩ := computed
+  rw [checked, Except.ok.injEq] at indicesOk
+  subst indicesOk
+  -- The count fits 64 bits, so the shuffle bounds the count itself.
+  obtain ⟨fits, -⟩ := ofNatChecked_ok_iff.mp (mapError_ok_iff.mp countOk)
+  have bounded := (computeShuffledPermutation_ok permuted).1
+  rwa [UInt64.toNat_ofNat_of_lt' fits, List.size_toArray] at bounded
 
 /-- A beacon committee that has a value is one committee cut from the active indices.
 

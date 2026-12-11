@@ -420,7 +420,7 @@ private theorem active_stake_le_window_of_prefix {g x a y : ForkedBeaconState pr
       have activation := UInt64.le_iff_toNat_le.mp caps.activation
       have compounding := UInt64.le_iff_toNat_le.mp caps.compounding
       rw [UInt64.le_iff_toNat_le] at bound
-      unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance at bound
+      unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance at bound
       split at bound
       · split at bound <;> omega
       · omega
@@ -1049,7 +1049,7 @@ def Escapes (x : ForkedBeaconState preset) (i : Nat) (events : List (BalanceEven
       -- Before Gloas, a `.excess` event is a consolidation request.
       (e.source = .withdrawals ∨ e.source = .excess) →
       ∀ w, e.before.state.validators.data[i]? = some w →
-        effectiveAt x i < (withdrawalMaxEffectiveBalance preset e.before.fork w).toNat
+        effectiveAt x i < (maxEffectiveBalanceAtFork preset e.before.fork w).toNat
 
 /-- An escape over some events stays an escape when more events follow. -/
 private theorem Escapes.append {x : ForkedBeaconState preset} {i : Nat}
@@ -1215,7 +1215,7 @@ private def intervalLoss_KeepStep {fork : Fork} (a b : BeaconState preset fork) 
   EffectiveKept a b ∧ (preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA →
     ∀ (i : Nat) (v : Validator), a.validators.data[i]? = some v →
       ∃ w, b.validators.data[i]? = some w ∧
-        withdrawalMaxEffectiveBalance preset fork v ≤ withdrawalMaxEffectiveBalance preset fork w)
+        maxEffectiveBalanceAtFork preset fork v ≤ maxEffectiveBalanceAtFork preset fork w)
 
 private theorem intervalLoss_KeepStep.of_data {fork : Fork} {a b : BeaconState preset fork}
     (same : b.validators.data = a.validators.data) : intervalLoss_KeepStep a b :=
@@ -3502,7 +3502,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites_any_fork
         (actualBalanceAt e.after i =
             min (actualBalanceAt e.before i) preset.MIN_ACTIVATION_BALANCE.toNat ∧
           ∀ v, x.state.validators.data[i]? = some v →
-            withdrawalMaxEffectiveBalance preset x.fork v ≤ preset.MIN_ACTIVATION_BALANCE)) ∧
+            maxEffectiveBalanceAtFork preset x.fork v ≤ preset.MIN_ACTIVATION_BALANCE)) ∧
       -- Rewards and deposits lower no balance of the registry at the start of the step.
       (e.source = .rewards ∨ e.source = .deposits → ∀ i, i < x.state.validators.data.size →
         actualBalanceAt e.before i ≤ actualBalanceAt e.after i) ∧
@@ -3648,7 +3648,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites_any_fork
           simp only [hasEth1WithdrawalCredential, beq_iff_eq] at eth1
           simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, eth1,
             ETH1_ADDRESS_WITHDRAWAL_PREFIX, COMPOUNDING_WITHDRAWAL_PREFIX]
-        simpa [withdrawalMaxEffectiveBalance, electra, getMaxEffectiveBalance, plain] using mono
+        simpa [maxEffectiveBalanceAtFork, electra, getMaxEffectiveBalance, plain] using mono
     · exact absurd source epoch.2.1
 
 /-- The balance events of a step, read per key, before Gloas. -/
@@ -3684,7 +3684,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites {x y : ForkedBeaconStat
         (actualBalanceAt e.after i =
             min (actualBalanceAt e.before i) preset.MIN_ACTIVATION_BALANCE.toNat ∧
           ∀ v, x.state.validators.data[i]? = some v →
-            withdrawalMaxEffectiveBalance preset x.fork v ≤ preset.MIN_ACTIVATION_BALANCE)) ∧
+            maxEffectiveBalanceAtFork preset x.fork v ≤ preset.MIN_ACTIVATION_BALANCE)) ∧
       -- Rewards and deposits lower no balance of the registry at the start of the step.
       (e.source = .rewards ∨ e.source = .deposits → ∀ i, i < x.state.validators.data.size →
         actualBalanceAt e.before i ≤ actualBalanceAt e.after i) ∧
@@ -3756,7 +3756,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_excess_cap {x y : ForkedBeaco
       (actualBalanceAt e.after i =
           min (actualBalanceAt e.before i) preset.MIN_ACTIVATION_BALANCE.toNat ∧
         ∀ v, e.before.state.validators.data[i]? = some v →
-          withdrawalMaxEffectiveBalance preset e.before.fork v ≤
+          maxEffectiveBalanceAtFork preset e.before.fork v ≤
             preset.MIN_ACTIVATION_BALANCE) := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, kind, -⟩ :=
     (intervalLoss_step_sites step holds replayed).1 e member
@@ -3774,7 +3774,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_excess_cap {x y : ForkedBeaco
         simp only [hasEth1WithdrawalCredential, beq_iff_eq] at eth1
         simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, eth1,
           ETH1_ADDRESS_WITHDRAWAL_PREFIX, COMPOUNDING_WITHDRAWAL_PREFIX]
-      simp [withdrawalMaxEffectiveBalance, electra, getMaxEffectiveBalance, plain]
+      simp [maxEffectiveBalanceAtFork, electra, getMaxEffectiveBalance, plain]
   · exact absurd source epoch.2.1
 
 /-- At a pending-consolidation event, a key keeps its withdrawable epoch or has it set late. -/
@@ -3970,8 +3970,8 @@ private def intervalLoss_CapsAfter (i : Nat) (p : ForkedBeaconState preset)
   ∀ e ∈ events, (e.source = .withdrawals ∨ e.source = .excess) →
     ∀ u, p.state.validators.data[i]? = some u →
       ∃ w, e.before.state.validators.data[i]? = some w ∧
-        withdrawalMaxEffectiveBalance preset p.fork u ≤
-          withdrawalMaxEffectiveBalance preset e.before.fork w
+        maxEffectiveBalanceAtFork preset p.fork u ≤
+          maxEffectiveBalanceAtFork preset e.before.fork w
 
 private theorem intervalLoss_CapsAfter.nil (i : Nat) (p : ForkedBeaconState preset) :
     intervalLoss_CapsAfter i p [] := fun _ member => by cases member
@@ -4217,7 +4217,7 @@ private theorem intervalLoss_effective_loss {g x y : ForkedBeaconState preset}
       obtain ⟨band, calm⟩ := inside
       have alignedX : effectiveAt x i % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
         simpa [effectiveAt, found] using first
-      have capX : effectiveAt x i ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat := by
+      have capX : effectiveAt x i ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat := by
         have capped := shared.effectiveBalance_capped genesis caps v (Array.mem_of_getElem? found)
         simpa [effectiveAt, found] using UInt64.le_iff_toNat_le.mp capped
       suffices kept : effectiveAt x i ≤ effectiveAt y i by omega
@@ -4794,18 +4794,8 @@ Each position of the registry must fit 64 bits. -/
 theorem activeKey_iff_of_indexable {fork : Fork} (s : BeaconState preset fork)
     (indexable : s.RegistryIndexable) (unique : PubkeysDistinct s)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
-    v.pubkey ∈ activeKeys s ↔ isActiveValidator v (getCurrentEpoch s) = true := by
-  rw [activeKeys, mem_keysAt_epoch_of_indexable indexable]
-  constructor
-  · rintro ⟨j, w, read, sameKey, active⟩
-    obtain ⟨hi, vi⟩ := Array.getElem?_eq_some_iff.mp found
-    obtain ⟨hj, wj⟩ := Array.getElem?_eq_some_iff.mp read
-    have same : j = i := unique.eq_of_getElem_eq
-      (by simpa [validatorKeys] using hj) (by simpa [validatorKeys] using hi)
-      (by simpa [validatorKeys, vi, wj] using sameKey)
-    have equal : w = v := Option.some.inj ((same ▸ read).symm.trans found)
-    simpa [equal] using active
-  · exact fun active => ⟨i, v, found, rfl, active⟩
+    v.pubkey ∈ activeKeys s ↔ isActiveValidator v (getCurrentEpoch s) = true :=
+  mem_keysAt_epoch_iff indexable unique found _
 
 /-- With distinct keys, a registered key is active exactly when its validator is active. -/
 theorem intervalGain_active_key {fork : Fork} (s : BeaconState preset fork)
@@ -5790,7 +5780,7 @@ private theorem intervalGain_active_path {g x y : ForkedBeaconState preset}
   have cap : effectiveAt y i.toNat ≤ preset.MAX_EFFECTIVE_BALANCE.toNat := by
     have bound := capped w (Array.mem_of_getElem? after)
     have notElectra : ¬ Fork.pectra ≤ y.fork := Nat.not_le_of_lt early
-    simp only [withdrawalMaxEffectiveBalance, notElectra, ↓reduceIte] at bound
+    simp only [maxEffectiveBalanceAtFork, notElectra, ↓reduceIte] at bound
     simpa only [effectiveAt, after, Option.map_some, Option.getD_some] using
       UInt64.le_iff_toNat_le.mp bound
   simp only [before, Option.map_some, Option.getD_some]

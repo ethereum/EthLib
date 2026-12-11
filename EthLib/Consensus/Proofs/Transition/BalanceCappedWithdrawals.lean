@@ -139,7 +139,7 @@ private theorem getValidatorsSweepWithdrawals_loop_floor {state : BeaconState pr
     (found : state.validators.data[index.toNat]? = some validator)
     (held : state.balances.data[index.toNat]? = some balance)
     (unwithdrawable : epoch < validator.withdrawableEpoch)
-    (capped : floor ≤ (withdrawalMaxEffectiveBalance preset fork validator).toNat) :
+    (capped : floor ≤ (maxEffectiveBalanceAtFork preset fork validator).toNat) :
     ∀ (visits : Nat) (withdrawals : Array Withdrawal) (next : WithdrawalIndex)
       (target : ValidatorIndex) (processed : Nat)
       {result : Array Withdrawal × WithdrawalIndex × Nat},
@@ -220,12 +220,12 @@ theorem getValidatorsSweepWithdrawals_loop_capped {state : BeaconState preset fo
       (target : ValidatorIndex) (processed : Nat)
       {result : Array Withdrawal × WithdrawalIndex × Nat},
     withdrawnFrom (prior ++ withdrawals) index +
-        min balance.toNat (withdrawalMaxEffectiveBalance preset fork validator).toNat ≤
+        min balance.toNat (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
       balance.toNat →
     getValidatorsSweepWithdrawals.loop state prior (getCurrentEpoch state) count limit visits
       withdrawals next target processed = .ok result →
     withdrawnFrom (prior ++ result.1) index +
-        min balance.toNat (withdrawalMaxEffectiveBalance preset fork validator).toNat ≤
+        min balance.toNat (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
       balance.toNat :=
   getValidatorsSweepWithdrawals_loop_floor found held unwithdrawable (Nat.min_le_right _ _)
 
@@ -244,7 +244,7 @@ theorem getExpectedWithdrawals_sweep_floor {state : BeaconState preset fork}
       else .ok (#[], state.nextWithdrawalIndex capella, 0)) =
         .ok (partials, next, expected.processedPartialWithdrawalsCount.toNat) ∧
       min (balance.toNat - withdrawnFrom partials index)
-          (withdrawalMaxEffectiveBalance preset fork validator).toNat ≤
+          (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
         balance.toNat - withdrawnFrom expected.withdrawals index := by
   have total := getExpectedWithdrawals_withdrawnFrom (.inl before) computed held
   simp only [getExpectedWithdrawals, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
@@ -283,7 +283,7 @@ theorem getExpectedWithdrawals_capped {state : BeaconState preset fork}
       ∀ pending ∈ (state.pendingPartialWithdrawals electra).data,
         pending.validatorIndex ≠ index) :
     withdrawnFrom expected.withdrawals index +
-        min balance.toNat (withdrawalMaxEffectiveBalance preset fork validator).toNat ≤
+        min balance.toNat (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
       balance.toNat := by
   unfold getExpectedWithdrawals at computed
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
@@ -313,7 +313,7 @@ theorem getExpectedWithdrawals_capped {state : BeaconState preset fork}
       (sweepOk : getValidatorsSweepWithdrawals state capella index3 first =
         .ok (sweep, index4, ‹_›)) :
       withdrawnFrom (first ++ sweep) index +
-          min balance.toNat (withdrawalMaxEffectiveBalance preset fork validator).toNat ≤
+          min balance.toNat (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
         balance.toNat := by
     unfold getValidatorsSweepWithdrawals at sweepOk
     simp only [bind_ok_iff, ensure_ok_iff] at sweepOk
@@ -381,17 +381,17 @@ theorem processWithdrawals_capped {state after : BeaconState preset fork}
         pending.validatorIndex.toNat ≠ index) :
     ∀ earlier, state.balances.data[index]? = some earlier →
       ∃ later, after.balances.data[index]? = some later ∧
-        min earlier (withdrawalMaxEffectiveBalance preset fork validator) ≤
-          min later (withdrawalMaxEffectiveBalance preset fork validator) := by
+        min earlier (maxEffectiveBalanceAtFork preset fork validator) ≤
+          min later (maxEffectiveBalanceAtFork preset fork validator) := by
   intro earlier atEarlier
   -- A balance that the withdrawals lower to no less than its capped value keeps it.
   have kept : ∀ applied : BeaconState preset fork, after.balances = applied.balances →
       ∀ later, applied.balances.data[index]? = some later →
-      min earlier.toNat (withdrawalMaxEffectiveBalance preset fork validator).toNat ≤
+      min earlier.toNat (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
         later.toNat →
       ∃ later, after.balances.data[index]? = some later ∧
-        min earlier (withdrawalMaxEffectiveBalance preset fork validator) ≤
-          min later (withdrawalMaxEffectiveBalance preset fork validator) := by
+        min earlier (maxEffectiveBalanceAtFork preset fork validator) ≤
+          min later (maxEffectiveBalanceAtFork preset fork validator) := by
     intro applied balances later atLater low
     refine ⟨later, by rw [balances]; exact atLater, ?_⟩
     rw [UInt64.le_iff_toNat_le, UInt64.toNat_min, UInt64.toNat_min]
@@ -400,8 +400,8 @@ theorem processWithdrawals_capped {state after : BeaconState preset fork}
   have applies : ∀ expected, getExpectedWithdrawals state capella = .ok expected →
       applyExpectedWithdrawals state capella expected = .ok after →
       ∃ later, after.balances.data[index]? = some later ∧
-        min earlier (withdrawalMaxEffectiveBalance preset fork validator) ≤
-          min later (withdrawalMaxEffectiveBalance preset fork validator) := by
+        min earlier (maxEffectiveBalanceAtFork preset fork validator) ≤
+          min later (maxEffectiveBalanceAtFork preset fork validator) := by
     intro expected expectedOk appliedOk
     obtain ⟨applied, appliedOk, balances, -⟩ := applyExpectedWithdrawals_balances appliedOk
     unfold applyWithdrawals at appliedOk
@@ -440,8 +440,8 @@ theorem processWithdrawals_capped {state after : BeaconState preset fork}
       exact kept applied balances earlier (unchanged.trans atEarlier) (Nat.min_le_left _ _)
   exact processWithdrawals_of
     (fun _ t => ∃ later, t.balances.data[index]? = some later ∧
-      min earlier (withdrawalMaxEffectiveBalance preset fork validator) ≤
-        min later (withdrawalMaxEffectiveBalance preset fork validator))
+      min earlier (maxEffectiveBalanceAtFork preset fork validator) ≤
+        min later (maxEffectiveBalanceAtFork preset fork validator))
     ⟨earlier, atEarlier, UInt64.le_refl _⟩ (applies _) computed
 
 /-- The balance left depends only on what the withdrawals take from the index. -/
@@ -634,7 +634,7 @@ theorem getExpectedWithdrawals_sweep_floor_gloas {state : BeaconState preset for
       getPendingPartialWithdrawals state (Nat.le_trans (by decide) gloas)
           (state.nextWithdrawalIndex capella) #[] = .ok (partials, next, count) ∧
       min (balance.toNat - withdrawnFrom partials index)
-          (withdrawalMaxEffectiveBalance preset fork validator).toNat ≤
+          (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
         balance.toNat - withdrawnFrom expected.withdrawals index := by
   have notBuilder : isBuilderIndex index = false := isBuilderIndex_eq_false_of_lt (by
     have := (Array.getElem?_eq_some_iff.mp found).1
@@ -708,7 +708,7 @@ theorem getExpectedWithdrawals_sweep_floor_builders {state : BeaconState preset 
       getPendingPartialWithdrawals state (Nat.le_trans (by decide) gloas) next builders =
         .ok (partials, next', count') ∧
       min (balance.toNat - withdrawnFrom partials index)
-          (withdrawalMaxEffectiveBalance preset fork validator).toNat ≤
+          (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
         balance.toNat - withdrawnFrom expected.withdrawals index := by
   have notBuilder : isBuilderIndex index = false := isBuilderIndex_eq_false_of_lt (by
     have := (Array.getElem?_eq_some_iff.mp found).1

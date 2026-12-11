@@ -70,7 +70,7 @@ def isFullyWithdrawableValidator (fork : Base.Fork) (validator : Validator) (bal
 The excess is the part above its largest effective balance. -/
 def isPartiallyWithdrawableValidator (preset : Preset) (fork : Base.Fork) (validator : Validator)
     (balance : Gwei) : Bool :=
-  let largest := withdrawalMaxEffectiveBalance preset fork validator
+  let largest := maxEffectiveBalanceAtFork preset fork validator
   -- Its credentials name an address and its effective balance is the largest one, `m`.
   --
   -- Its balance exceeds `m`.
@@ -288,7 +288,7 @@ def getValidatorsSweepWithdrawals (state : BeaconState preset fork) (capella : .
           -- A partially withdrawable one withdraws `b - m`, for its largest effective balance `m`.
           else if isPartiallyWithdrawableValidator preset fork validator balance then
             liftAccessor (appendWithdrawal withdrawals withdrawalIndex index address
-              (balance - withdrawalMaxEffectiveBalance preset fork validator))
+              (balance - maxEffectiveBalanceAtFork preset fork validator))
           else pure (withdrawals, withdrawalIndex)
         -- The current validator is `i`, and the next is `(i + 1) mod n`, for `n` validators.
         let next ← liftAccessor (liftArith (addChecked index 1))
@@ -529,7 +529,7 @@ def processBlsToExecutionChange (config : Config) (checks : SignatureChecks)
   let domain ← liftSsz (computeDomain config DOMAIN_BLS_TO_EXECUTION_CHANGE
     (genesisValidatorsRoot := state.genesisValidatorsRoot))
   let signingRoot ← liftSsz (computeSigningRoot change domain)
-  ensure (checks.verify change.fromBlsPubkey (packBytes signingRoot) signed.signature = true)
+  ensure (checks.verify change.fromBlsPubkey (bytesOfVector signingRoot) signed.signature = true)
     (.invalidBlsChangeSignature index signingRoot)
   -- The validator gets the credentials that name the address of the change.
   liftAccessor (state.setValidator index

@@ -84,7 +84,7 @@ private theorem getAttestationSignature_eq (config : Config) (state : BeaconStat
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain ∧
       computeSigningRoot data domain = .ok root ∧
       ∀ key, getAttestationSignature config state data key =
-        (Signatures.sign key (packBytes root)).mapError .bls := by
+        (Signatures.sign key (bytesOfVector root)).mapError .bls := by
   obtain ⟨domain, domained⟩ :=
     getDomain_total config state DOMAIN_BEACON_ATTESTER (some data.target.epoch)
   obtain ⟨root, rooted⟩ :=
@@ -178,13 +178,13 @@ theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
     (apart : ∀ domain root,
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain →
       computeSigningRoot data domain = .ok root →
-        Signatures.Apart ((honestSigners honest committee).map key) (packBytes root)) :
+        Signatures.Apart ((honestSigners honest committee).map key) (bytesOfVector root)) :
     ∃ attestation,
       honestAttestation config state honest key data committeeIndex = .ok attestation := by
   obtain ⟨domain, root, domained, rooted, signs⟩ := getAttestationSignature_eq config state data
   have apart := apart domain root domained rooted
   -- The message that every key signs.
-  generalize packBytes root = message at signs apart
+  generalize bytesOfVector root = message at signs apart
   have nonempty : (honestSigners honest committee).map key ≠ [] := by
     simpa using someSigner
   -- Each key signs the data, since the message has a signature by any key.

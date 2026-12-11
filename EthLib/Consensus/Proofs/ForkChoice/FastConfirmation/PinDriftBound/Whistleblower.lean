@@ -943,7 +943,7 @@ private theorem slashedC_retained (h : Setting config checks g split fin pulled 
           cases found
           exact unset) wC foundC slashC.1
       have start := DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
-        (Internal.Run.steps_indexable tailC h.countedIndexable) c mem
+        (Run.steps_indexable tailC h.countedIndexable) c mem
       simp only at start
       omega
     · obtain ⟨wL, foundL, kept⟩ := tailC.registryLifecycle.validators i.toNat vS foundS
@@ -2250,7 +2250,7 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
   obtain ⟨c, inRun, index, -⟩ := Internal.Run.charge_of_exit tailC i
     (fun v found => absurd (Array.getElem?_eq_some_iff.mp found).1 created) wc foundC assignedC
   have late := DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
-    (Internal.Run.steps_indexable tailC h.countedIndexable) c inRun
+    (Run.steps_indexable tailC h.countedIndexable) c inRun
   simp only at late
   obtain ⟨a, b, pre, step, post, site, u, w, foundA, foundB, unset, set, -, epochW⟩ :=
     tailC.departure_charge_site c inRun
@@ -2634,7 +2634,7 @@ private theorem charge_due (h : Setting config checks g split fin pulled anc cou
   have toCounted := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps stop.post.chainSteps)
   simp only at toCounted
   have stepLow := DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable
-    (Run.nil.snoc step) (Internal.Run.steps_indexable (Run.nil.snoc step)
+    (Run.nil.snoc step) (Run.steps_indexable (Run.nil.snoc step)
       ((registryGrows_of_chainSteps remaining.chainSteps).trans h.countedIndexable)) c
     (by simpa [Run.departureCharges] using inStep)
   obtain ⟨last, located, kept⟩ := stop.post.registryLifecycle.validators i v atStop
@@ -2657,7 +2657,7 @@ private theorem charge_due (h : Setting config checks g split fin pulled anc cou
     · exact absurd (UInt64.le_iff_toNat_le.mpr (by rw [sameActivation]; omega)) late
     · exact Nat.le_of_not_lt fun lt => exited (UInt64.lt_iff_toNat_lt.mpr lt)
   refine ⟨DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
-    (Internal.Run.steps_indexable tailC h.countedIndexable) c member, due,
+    (Run.steps_indexable tailC h.countedIndexable) c member, due,
     fun wC' found => ?_⟩
   obtain rfl : wC' = last := Option.some.inj (found.symm.trans located)
   have near := h.near
@@ -4223,10 +4223,10 @@ private theorem cons_slack_le (h : Setting config checks g split fin pulled anc 
     replayedFin replayedC T
   have caps : ∀ H, H ≤ (getCurrentEpoch pulled).toNat →
       ((Internal.dueList fin H T).map fun v =>
-        (withdrawalMaxEffectiveBalance preset fork v).toNat).sum ≤
+        (maxEffectiveBalanceAtFork preset fork v).toNat).sum ≤
           (pinTerms config pulled anc fin).consolidationsX := fun H later =>
     (Internal.dueList_sum_mono fin later T fun v =>
-      (withdrawalMaxEffectiveBalance preset fork v).toNat).trans (Internal.dueList_caps_le h T)
+      (maxEffectiveBalanceAtFork preset fork v).toNat).trans (Internal.dueList_caps_le h T)
   have bands : ∀ H, H ≤ (getCurrentEpoch pulled).toNat →
       10 * ∑ v ∈ T, Internal.bandX fin H v.toNat ≤ (pinTerms config pulled anc fin).consolidationsX
         :=

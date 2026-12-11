@@ -2,7 +2,6 @@ module
 
 public import EthLib.Cryptography.Proofs.Bls.Security.DepositGame
 public import EthLib.Cryptography.Proofs.Bls.Security.PopWins
-import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
 
 /-!
 # Proofs: self-randomization reduction from deposit signatures to proofs of possession
@@ -202,13 +201,8 @@ omit [AddCommGroup G₁] [Module F G₁] in
 theorem pop_simulateQ_liftM (g₂ : G₂) (a : F) {α : Type} (p : ProbComp α)
     (ps : Pop.State F G₁ M) :
     (simulateQ (Pop.impl g₂ a) (liftM p : OracleComp (Pop.Spec M G₁ G₂) α)).run ps =
-      (·, ps) <$> p := by
-  rw [← OracleComp.liftComp_eq_liftM]
-  refine QueryImpl.Stateful.simulateQ_liftComp_run_of_query _ (fun t s => ?_) p ps
-  rw [liftComp_query]
-  change (simulateQ (Pop.impl g₂ a) (liftM ((Pop.Spec M G₁ G₂).query (.inl t)))).run s = _
-  rw [simulateQ_spec_query]
-  rfl
+      (·, ps) <$> p :=
+  run_simulateQ_liftM_of_coins _ (fun _ _ => rfl) p ps
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- Coin queries pass through the combined deposit simulator without changing state. -/

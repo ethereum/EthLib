@@ -1113,7 +1113,7 @@ theorem effectiveWeight_le_cap {g x : ForkedBeaconState preset}
     have member := List.mem_of_find?_eq_some found
     have bound := capped v (by simpa using member)
     have noElectra : ¬ Fork.pectra ≤ x.fork := Nat.not_le_of_lt early
-    simpa [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance, noElectra] using
+    simpa [maxEffectiveBalanceAtFork, getMaxEffectiveBalance, noElectra] using
       (UInt64.le_iff_toNat_le.mp bound)
 
 private theorem count_epoch_window (vs : List Validator) (field : Validator → Epoch)

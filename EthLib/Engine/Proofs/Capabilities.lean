@@ -293,7 +293,7 @@ theorem clientVersionOfJson_json (v : ClientVersion) (h : IsClientCode v.code) :
       (List.mem_cons_self ..))))
   have hc : decide (IsClientCode v.code) = true := decide_eq_true h
   unfold clientVersionOfJson clientVersionJson
-  simp only [hfs, hex, r1, r2, r3, r4, hc, string, fixed_dataJson, Json.liftM_ok, bind,
+  simp only [hfs, hex, r1, r2, r3, r4, hc, string, fixedBytes_dataJson, Json.liftM_ok, bind,
     Except.bind, pure, Except.pure, ite_true]
 
 /-- A JSON value reads as a version object exactly when it is an object of the form below.
@@ -329,7 +329,7 @@ theorem clientVersionOfJson_eq_ok_iff {j : Lean.Json} {v : ClientVersion} :
     · rintro ⟨_, hc, code, rfl, h⟩
       by_cases hcc : IsClientCode code
       · simp only [decide_eq_true hcc, ↓reduceIte, bind_ok_iff, Json.liftM_eq_ok_iff,
-          field_eq_ok_iff, string_eq_ok_iff, fixed_false_eq_ok_iff, pure, Except.pure,
+          field_eq_ok_iff, string_eq_ok_iff, fixedBytes_false_eq_ok_iff, pure, Except.pure,
           Except.ok.injEq] at h
         obtain ⟨_, hn, name, rfl, _, hv, version, rfl, _, hm, commit, rfl, he⟩ := h
         cases he
@@ -340,7 +340,7 @@ theorem clientVersionOfJson_eq_ok_iff {j : Lean.Json} {v : ClientVersion} :
       refine ⟨_, hc, code, rfl, ?_⟩
       simp only [decide_eq_true hcc, ↓reduceIte,
         bind_ok_iff, Json.liftM_eq_ok_iff, field_eq_ok_iff, string_eq_ok_iff,
-        fixed_false_eq_ok_iff, pure, Except.pure, Except.ok.injEq]
+        fixedBytes_false_eq_ok_iff, pure, Except.pure, Except.ok.injEq]
       exact ⟨_, hn, name, rfl, _, hv, version, rfl, _, hm, commit, rfl, rfl⟩
   -- Any other set of members fails with an invalid parameter, never with a version object.
   · simp only [hex, Bool.false_eq_true, ↓reduceIte]

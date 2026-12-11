@@ -54,7 +54,7 @@ instance (config : ChainConfig) : Decidable config.Ordered :=
 /-- Whether no fork by timestamp precedes a fork by block, as [EIP-6122][eip-6122] requires.
 
 [eip-6122]: https://eips.ethereum.org/EIPS/eip-6122#additional-rules -/
-def activationsOrdered (activations : List (Fork × Activation)) : Bool :=
+def blockForksPrecedeTimeForks (activations : List (Fork × Activation)) : Bool :=
   -- Check each fork by block, and let each fork by timestamp pass.
   activations.all fun (g, b) => !(b matches .block _) ||
     -- Every fork earlier than it in the timeline must be by block too.

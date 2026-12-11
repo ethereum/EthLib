@@ -653,6 +653,13 @@ The game requires a proof of possession that passes PopVerify, §3.3.3, under th
 Ethereum registers a validator key with a deposit signature instead, a signature on a message that holds the key, under the message tag and the deposit domain.
 The bound does not cover that form of proof.
 The deposit game below models it, under a stronger idealisation of the hash.
+`Pop.multiForgeAdvantage_le_coCdhAdvantage` (`Proofs/Bls/Security/PopMulti.lean`) extends the group bound of `Pop.forgeAdvantage_le` to `n` honest keys, each with its proof, at a factor `n`.
+The forger wins when some honest key is among its keys and never signed the message.
+The reduction guesses that key, draws the other secret keys itself, and makes their proofs and signatures from the hash (`Pop.multiForgeAdvantage_le`).
+The game hashes the honest keys for their proofs in index order, and the one-key game hashes its key first.
+The order does not change the law of what the bound reads: the output, the signed messages and the counts of hash calls.
+`Pop.multiByteForgeAdvantage_le_coCdhAdvantage` (`Proofs/Bls/Security/PopMultiBytes.lean`) carries it to EthLib's bytes.
+`LightClientForgery.multiForgeAdvantage_le` applies it to the light client, against `n` honest keys of the committee.
 
 `Security.byteForgeAdvantage_le` (`Proofs/Bls/Security/Refinement.lean`) turns a forger on byte encodings into a named group-element forger with at least the same advantage.
 The byte forger receives a compressed key and compressed hash and signing answers, and returns arbitrary message and signature bytes.
@@ -697,6 +704,7 @@ Its random oracle is on the key and the extra data, not on the signing root that
 `Deposit.forgeAdvantage_le` (`Proofs/Bls/Security/DepositBound.lean`) bounds that game by co-CDH.
 `Deposit.multiByteForgeAdvantage_le_coCdhAdvantage` (`Proofs/Bls/Security/MultiDepositBytes.lean`) carries the bound to `n` honest keys and to EthLib's byte checks.
 `DirectSafety.twoRunsAggregateForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`) applies it to the aggregate calls of two runs from a Phase 0 deposit genesis.
+`LightClientForgery.depositForgeAdvantage_le` (`Consensus/Proofs/LightClient/UnforgeableDeposits.lean`) applies it to the light client, with a deposit for each signer in place of a proof.
 
 ### SEC 1 point encoding
 
@@ -993,7 +1001,19 @@ After the pending swap, the ladder ends with projective u-coordinates of `[k] P`
 `x25519_eq_encodeUCoordinate_zero_of_decodeUCoordinate_eq_zero` covers the input u-coordinate `0`, which `ladder_represents` excludes.
 X25519 of every encoding of `0` is 32 zero bytes, for every key, and `x25519_encodeUCoordinate_zero` states it for the canonical encoding.
 With `u = 0`, each step sets the second coordinate of both pairs to `0`, so the final division gives `0` for every key.
-No theorem states the all-zero output for the other inputs of small order, though RFC 7748 §6.1 says that they produce it.
+`x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero` (`Proofs/X25519/SmallOrder.lean`) gives the all-zero output of RFC 7748 §6.1 for every input of small order on the curve.
+For a point `P` of the curve with `8 • P = 0`, X25519 of every input that decodes to the u-coordinate of `P` is 32 zero bytes, for every key.
+A clamped scalar is a multiple of 8, so it sends `P` to the point at infinity, whose u-coordinate is `0`.
+Bernstein's [notes on Curve25519](https://cr.yp.to/ecdh.html) list 12 inputs to reject, with `p = 2 ^ 255 - 19`: `0`, `1`, two u-coordinates of order 8, `p - 1`, and seven values that differ from these by `p` or `2 p`.
+With bit 255 masked, as RFC 7748 §5 requires, five of the seven decode to values that do not have small order.
+The inputs of small order are then the 32-byte strings whose low 255 bits, read in little-endian order, are `0`, `1`, the two of order 8, `p - 1`, `p` or `p + 1`.
+With bit 255 clear or set, that makes 14 strings.
+For each of `1` and the two u-coordinates of order 8, `u ^ 3 + 486662 u ^ 2 + u` is a square modulo `p`, so a point of the curve has it.
+`Z` becomes `0` after two doublings of the ladder for `1`, of order 4, and after three for each value of order 8.
+No theorem in the tree checks these values, so the theorem applies to them only through a caller's proof that `8 • P = 0`.
+The same notes count `8 ℓ` points on the curve and 4 times a prime on its quadratic twist.
+With `A = 486662`, `p - 1` lies on the twist, since `A - 2 = 486660` is not a square modulo `p`; no theorem shows either.
+So the theorem cannot apply to `p - 1`.
 No theorem covers a u-coordinate on the quadratic twist of the curve, though X25519 accepts it.
 No theorem assumes or bounds the hardness of the Diffie-Hellman problem on the curve.
 
@@ -1373,16 +1393,16 @@ They must discard handshake state after an error.
 
 ### Engine API authentication
 
-`Jwt.check_build_of_size` (`Engine/Proofs/Jwt.lean`) proves that a token built with a 32-byte secret passes with that secret at clocks within 60 seconds of its issued-at time.
-`Jwt.within_eq_true_iff_of_nonneg` and `Jwt.within_eq_true_iff_of_neg` give the clock comparison of the issued-at time in full, one for each sign of the exponent of the date.
+`Jwt.acceptsToken_build_of_size` (`Engine/Proofs/Jwt.lean`) proves that a token built with a 32-byte secret passes with that secret at clocks within 60 seconds of its issued-at time.
+`Jwt.issuedAtWithinWindow_eq_true_iff_of_nonneg` and `Jwt.issuedAtWithinWindow_eq_true_iff_of_neg` give the clock comparison of the issued-at time in full, one for each sign of the exponent of the date.
 For a negative exponent the statement scales the bounds instead of dividing the date, so it is the exact comparison.
 They prove correct the two shortcuts that avoid expanding a huge exponent, where a test can run the shortcut but cannot compute the value it replaces.
 The builder validates the JSON it generates, and `Jwt.build_eq_ok` proves that this validation never fails.
 `Jwt.authenticate_eq_error_of_tag_ne` proves that a token whose tag differs from the HS256 tag of its parts is refused before any JSON is read.
-`Jwt.compact_signature_of_check` proves that an accepted token is the compact form of its parts with their HS256 tag under the secret.
+`Jwt.compact_signature_of_acceptsToken` proves that an accepted token is the compact form of its parts with their HS256 tag under the secret.
 So the clock check accepts no other tag part for those parts.
 Keeping a party without the secret away from the reader also assumes HMAC unforgeability, and a captured token can be replayed within its 60 seconds.
-`Jwt.check_eq_false_of_algorithm_ne` proves rejection when the decoded algorithm differs from HS256.
+`Jwt.acceptsToken_eq_false_of_algorithm_ne` proves rejection when the decoded algorithm differs from HS256.
 The JSON reader of the tokens is the one in Base, and the Unicode escape of [RFC 8259 §7](https://www.rfc-editor.org/rfc/rfc8259#section-7) has its own theorems (`Base/Proofs/Json/Escape.lean`).
 `Base.Json.hex4_eq_some_iff` proves that four hex digits, in either letter case, name the number they write in base 16.
 `Base.Json.hex4_eq_none_of_length_lt` proves that fewer than four characters are no escape.
@@ -2732,7 +2752,13 @@ That holds at any depth of nested calls, and after any call that failed.
 Both rest on `RunReaches.accessesLe` (`Execution/Proofs/Evm/Call/AccessesRun.lean`): every reached frame holds the accesses of the start of the run.
 A call that fails drops only the accesses that it added, as EIP-2929 asks of a reverted scope.
 A reached frame is one that the step relation of `Execution/Proofs/Evm/Call/BurnRun.lean` reaches.
-No theorem yet shows that every frame the interpreter runs is such a frame.
+In a run that succeeds, every frame that the observed run of a call or a creation steps is reached from its start (`processMessageWith_inv_of_reaches` and `processCreateMessageWith_inv_of_reaches`, `Execution/Proofs/Evm/Call/ReachedRun.lean`).
+A caller that resumes after a message is reached through the certificate of that message, which `processMessage_runBurns` gives.
+So in a run of the first frame of a transaction that succeeds, the access list is warm in every frame that the run steps (`processMessageWith_inv_of_accessListWarm` and `processCreateMessageWith_inv_of_accessListWarm`).
+Before Berlin no access is cold, so this holds at every fork.
+The two access-list theorems start from the first frame of the transaction, after its authorizations; no theorem states them for `processTransactionWith` itself.
+They say nothing of a run that the interpreter aborts with an error; a call that reverts or halts is a run that succeeds.
+`RunReaches.runStack` (`Execution/Proofs/Transactions/RefundStack.lean`) turns a reached frame into one reached with its callers; no theorem states the `RunStack` form.
 
 ### Nonces within 64 bits
 
@@ -3931,7 +3957,9 @@ For this form, EthLib takes two readings:
 `checkHeaders_eq_ok_iff` (`Execution/Proofs/Network/Blocks.lean`) states the conditions under which an answer passes: it holds at most as many headers as asked, its first header is the start block, and each header follows the one before it.
 `followsIn_eq_ok_iff` states that one header follows another exactly when it has the next number of the request and, when the request skips no block, the later block names the earlier one by its hash.
 `headerParent_of_checkHeaders` draws the consequence for a whole answer to a request that skips no block.
-Block numbers start at 0, so a falling answer ends at a header numbered below `skip + 1` (`HeaderRequest.next_eq_none_iff`).
+`headerNumber_eq_add_of_checkHeaders` and `headerNumber_eq_sub_of_checkHeaders` give the number of each header of an answer from the number of the first.
+`mul_le_headerNumber_of_checkHeaders` shows that the subtraction of the falling form is exact, and `headerNumber_getElem_zero_of_checkHeaders` gives the first number of a request by number.
+Block numbers start at 0, so a falling answer ends at a header numbered below `skip + 1` (`HeaderRequest.nextNumber_eq_none_iff`).
 A header after it fails with `pastGenesis`, which carries the two numbers and no expected one (`followsIn_eq_error_pastGenesis`).
 No theorem checks a header against the chain or its validity rules.
 
@@ -4657,13 +4685,17 @@ It reads the committees from the head state, and the range and those slots must 
 Only a last slot at the end of that epoch gives the slots still to come; a later one adds committees of the next epoch.
 Each validator active in the source of balances must also be active in the head state in that epoch.
 Each active validator outside the committees so far is then in one of those committees, since the committees of the epoch hold all its active validators (`Store.mem_getCommitteesBetweenSlots_of_not_mem`, `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`).
-This is an inclusion: no theorem yet shows that the committees still to come hold no member of those so far.
+No validator is in both the committees so far and those still to come, when the head state gives both, its registry stays within its limit, and its validators times a bound on the committees of an epoch fit in 64 bits (`Store.not_mem_getCommitteesBetweenSlots_of_mem`, same file).
 For the target of the current epoch the rule reads the balances from the pulled-up state of the head.
 That is the head state unless the head state is from an earlier epoch than the store.
 In a forward-reachable store no block state is after the current slot (`Store.ForwardReachable.slot_le_of_blockState_of_getCurrentSlot`, `Consensus/Proofs/ForkChoice/BlockStates.lean`).
 So when the pulled-up state is the head state, the head state is in the epoch of the store, and the hypothesis on the active validators holds outright.
-Otherwise the pulled-up state is the head state advanced to the current epoch, and no theorem yet shows that its active validators are active in the head state in that epoch.
-No theorem yet shows that the read of the committees still to come succeeds, and no theorem on the target uses the bound yet.
+Otherwise the pulled-up state is the head state advanced to the current epoch.
+Its active validators are then active in the head state in that epoch when the store's epoch is at most `MAX_SEED_LOOKAHEAD` epochs after the head state's (`Store.mem_getActiveValidatorIndices_of_getPulledUpHeadState`, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`).
+The slots in between keep the activity of each epoch up to that bound (`runKept_processSlots`).
+No theorem relates the two when the head state is further behind.
+The read of the committees still to come succeeds from a held head state when the parameter bounds hold, for a window that ends by the end of the current epoch and before the last 64-bit slot (`Store.getCommitteesBetweenSlots_exists_of_epoch_le`, `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`).
+`TargetCountBounds.of_committees_to_come` reads the bound, below.
 Each member of the committees must also be in the source of balances, or the rule fails; no theorem bounds the epochs between that source and the range.
 
 `Execution.equivocatingIndices_honest` (`Consensus/Proofs/ForkChoice/HonestEquivocators.lean`) proves, for the store of each honest validator in an execution of the network model, that no known equivocator is honest.
@@ -4982,10 +5014,26 @@ They hold a third of the margin on top of it.
 It asks that the honest unslashed validators outside the committees so far hold the honest share of the active stake outside them, with a third of the margin on top.
 Three parts of that stake count as not honest: the Byzantine validators, the slashed honest validators, and the excess of the total over the active stake.
 The rule rounds the weight still to vote down to a whole percent, which only lowers its count, so the rounding adds no term.
-A theorem places the active validators outside the committees so far in the committees of the slots still to come, under the conditions of the weight bound of the honest support above.
-The theorem described here does not use it.
+`TargetCountBounds.of_committees_to_come` (same file) derives the same second assumption from Assumption 2 on the committees still to come, read from the head.
+It asks that the honest unslashed members of those committees hold the honest share of the active stake in them, plus the excess of the total, with a third of the margin on top.
+It reads the weight bound by the slots still to come of the honest support above, with the pulled-up state as the source of balances.
+It also asks that the store's epoch be at most `MAX_SEED_LOOKAHEAD` epochs after the head state's.
+That premise fails when the head's block is further behind, for instance when no block lands on its chain for that long.
+Limitation: it says nothing when the head state is more than `MAX_SEED_LOOKAHEAD` epochs behind the store.
+A run keeps the committees of an epoch only up to `MIN_SEED_LOOKAHEAD` epochs after its start (`Consensus/Proofs/Transition/RunKept.lean`).
+When the head state is further behind, no theorem shows that its committees still to come are those of the pulled-up state.
+Limitation: the premise then bounds the committees of the head state, and no theorem derives it from Assumption 2 on the committees that attest.
+It also asks that the latest slot of a 64-bit time in milliseconds, plus one epoch, fit in 64 bits, so that the read of the committees still to come can name the slot after its last.
+The mainnet and minimal configurations meet that by arithmetic, with slots of 12000 and 6000 ms; no theorem states it.
+No theorem compares its premise with that of `TargetCountBounds.of_remaining`.
+Three facts relate them where both apply, `near` and two lemmas of `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`.
+`Store.mem_getCommitteesBetweenSlots_of_not_mem` places the active validators outside the committees so far in the committees still to come, when `near` lets the pulled-up state's active validators be read in the head state.
+`Store.not_mem_getCommitteesBetweenSlots_of_mem` shows that the committees still to come hold no member of the committees so far.
+Together they give that, where both apply, an active validator is outside the committees so far exactly when it is in those still to come.
+The two premises are then equivalent, by this argument; no theorem states the equivalence.
+`of_remaining` also applies when the head state is further behind.
 The rule checks none of these; they are assumptions on the run.
-The theorem takes an anchored store from an anchor state with `Invariant` and a positive slot duration, at every fork.
+`Execution.honestTargetVotes_of_byzantineStakeAtMost` takes an anchored store from an anchor state with `Invariant` and a positive slot duration, at every fork.
 It takes two seed lookaheads of at least one epoch, and a ring of mixes longer than the minimum lookahead plus one.
 It takes an increment that is a whole number of 100 Gwei, and `MaxEffectiveBalancesAligned`.
 From the second it derives the aligned balances of the head's pulled-up state.
@@ -5870,12 +5918,14 @@ It also shows that the contributions name distinct subcommittees below the numbe
 Every check reads that one state: the shuffle of the epoch of the slot, the committees at the slot, the keys of the registry and the domain of the target epoch.
 The network aggregates share one data, and each names exactly one committee of its slot, with one aggregation bit per member of it.
 `validateAggregateAndProof` checks each aggregate alone: it rejects an aggregate that names other than one committee or has other than one bit per member of it.
-It reads that committee in the state of the vote's target: the state of the voted block, advanced to the target epoch (`Store.blockStateAtEpoch`).
+It reads that committee in the state of the voted block, advanced to the start of the target epoch when the block is earlier (`Store.blockStateAtEpoch`).
+consensus-specs reads it in the head state instead; EthLib reads the voted block's state, so that the committee is the vote's own on its branch.
 From Electra, `onChainAggregate_checks_of_gossip` (`Consensus/Proofs/OnChainAggregate.lean`) takes that state as the state of the theorem.
-Network aggregates of one data that gossip accepts read one such state, since they share the voted block and the target.
+Gossip may accept each network aggregate at its own time, against its own store, and the theorem asks that each of those stores give that state for the vote.
 `AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) reads from the acceptance of each the checks that it passes there: the target is the epoch of the slot, the committee index is below the count, the bits have one bit per member, the aggregate has an attester, and its indexed form passes `isValidIndexedAttestation`.
 When their committees differ, the on-chain aggregate of them then passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at that state.
-The theorem also takes the bounds of `nodup_flatten_of_distinct_committees` at that state, which gossip does not check: the registry is within its limit, and the active validators of the epoch times its committees fit 64 bits.
+From Gloas, the theorem also takes the registry bound of `nodup_flatten_of_distinct_committees` at that state, which gossip does not check; before Gloas the type of the state gives it.
+It takes the 64-bit bound of that theorem from the shuffle that gossip runs, which has at most `2^40` active validators, when the preset allows fewer than `2^24` committees in an epoch, as the mainnet and minimal presets do.
 From Electra and within one fork, `onChainAggregate_checks_of_gossip_of_runKept` carries both checks to the state of a block, when that state and the vote state follow one common state by runs.
 Each run is a `RunKept`, which keeps the committees of nearby epochs, and a `SigningContextKept` (`Consensus/Proofs/Transition/SigningContextKept.lean`), which keeps the registry keys as a prefix, the fork versions and the genesis validators root.
 The epoch of the slot must be at most the current epoch of the common state plus `MIN_SEED_LOOKAHEAD`, within its fixed activity, and each run must end before the mix that the seed of that epoch reads is written again, as `RunKept.committees_agree` asks.
@@ -6215,7 +6265,7 @@ An optimistic root then leaves the optimistic set exactly when `Store.removeDesc
 It rests on `mem_chain_iff_isAncestor`, which holds at every fork.
 It states that a root is in the chain of another exactly when, by `isAncestor`, that other root descends from it.
 The premise of the same blocks holds only up to the first removal.
-The optimistic store keeps the blocks that the fork choice drops, so no theorem covers a later invalid payload.
+The optimistic store keeps the blocks that the fork choice drops, so before Gloas no theorem covers a later invalid payload.
 It takes both removals as successful.
 `Reachable.removeDescendants_ok` shows that the removal in the fork choice succeeds on a reachable store with two conditions.
 Its anchor block sits at or before the slot of its state, and its parent root names no known block.
@@ -6232,9 +6282,21 @@ No function of EthLib adds an optimistic root, since the import of a block is le
 The first fails for real inputs when the caller lists the root of a block that it did not keep.
 From Gloas `removeFullDescendants` drops the payload of the first invalid block and every block that descends from its full node, but keeps the block itself.
 The optimistic set follows payload chains instead, which carry the expected block hash past a block built on its parent without the payload.
-`onInvalidatedPayload_removeFullDescendants` relates the two removals: an optimistic root leaves the set exactly when it is the first invalid block or the fork choice drops its block.
-Both stores must hold the same blocks and start from the same first invalid block, and both removals must succeed.
-It also takes linked bids (`Store.LinkedBids`, `ForkChoice/Reachable.lean`).
+From Gloas, `onInvalidatedPayload_removeFullDescendants` relates the two removals: an optimistic root leaves the set exactly when it is the first invalid block or the fork choice drops its block.
+Both removals start from the same first invalid block and must succeed.
+The fork choice store must be ancestor closed in the optimistic store (`OptimisticStore.AncestorClosed`).
+Each of its blocks is a block of the optimistic store, unchanged, and keeps each parent that the optimistic store knows.
+It must also know the optimistic root in question.
+When both stores hold the same blocks, `AncestorClosed.of_eq` gives the first premise, and `contains_of_onInvalidatedPayload` gives the second from the invalidation itself.
+Each premise is needed, as two shapes show.
+Without the known root, take an empty fork choice store, which is ancestor closed in every optimistic store.
+Its removal keeps no block, while an optimistic root whose payload chain avoids the first invalid block stays.
+Without the parents, take a fork choice store that knows an optimistic root but not its parent, which the optimistic store knows at a lower slot.
+Let the root's bid build on the parent's payload, and let that parent be the first invalid block.
+The root leaves the optimistic set, since its payload chain holds the parent.
+The fork choice does not know that block, so its removal keeps every block, and the root stays there.
+No theorem in the tree checks these two shapes.
+The relation also takes linked bids (`Store.LinkedBids`, `ForkChoice/Reachable.lean`).
 Each known block with a known parent has a bid whose parent block hash is the block hash of the parent's bid, or that bid's parent block hash.
 Without linked bids the payload chain and the edges that the fork choice walks can disagree in both directions.
 Take three blocks, the first invalid block, a middle block on it and a top block on the middle one.
@@ -6243,7 +6305,25 @@ If the middle block builds on the first's payload while the top block names a ha
 In both shapes the top block's parent hash is neither hash of the middle block's bid, so the bids are not linked.
 No theorem in the tree checks these shapes or runs either removal on them.
 `Reachable.linkedBids` discharges the premise for a store that the handlers build, before any removal.
-No theorem yet shows that a removal keeps linked bids, so a second invalidation after a first one is not covered.
+Every removal keeps linked bids, with no other premise (`Store.LinkedBids.onInvalidPayload`, `ForkChoice/Optimistic.lean`).
+Linked bids constrain only blocks from Gloas, so before Gloas every store has them.
+A removal changes no block that it keeps, and linked bids read only known blocks and their known parents.
+So right after a first invalidation that succeeds, the fork choice store still meets this premise.
+`Reachable` has no step for a removal, so no theorem gives linked bids to a store that takes blocks after one.
+Equal maps of blocks would fail once the first removal has dropped a block, since the optimistic store keeps every block (`onInvalidatedPayload_spec`).
+Ancestor closure needs no such equality.
+From Gloas, both removals of one invalid payload keep the premises of the relation (`AncestorClosed.onInvalidatedPayload_removeFullDescendants`).
+It combines `AncestorClosed.removeFullDescendants`, `contains_of_removeFullDescendants` and the lemmas for linked bids and parents.
+The stores stay ancestor closed, the bids stay linked, and the fork choice store knows each optimistic root that stays.
+Each known parent in the fork choice store also stays below its child (`Store.ParentsBelow`).
+So from Gloas, a second invalidation is covered when it runs on the two stores that the first one returns.
+Once either store takes new blocks, ancestor closure and the known roots are the caller's: no theorem gives them after an import.
+The preservation theorem takes `Store.ParentsBelow` before the removals, which `Reachable.parentsBelow` gives for a store that the handlers build.
+It does when the anchor block sits at or before the slot of the anchor state and the parent root of the anchor names no known block.
+It also takes that the fork choice store knows each optimistic root, which `contains_of_onInvalidatedPayload` gives before the first invalidation when both stores hold the same blocks.
+No theorem states the iterated form.
+A caller applies the relation and then the preservation theorem, once per invalid payload.
+No theorem covers a second invalidation before Gloas.
 Each block checks the parent hash of its bid against the latest block hash of the state that it runs on, and `Reachable.statesKeepBidHashes` names that hash.
 It takes a condition on the anchor state and one on the final store, which are the caller's.
 The parent root of the anchor names no known block, so no later block becomes its parent.
@@ -6486,12 +6566,61 @@ Under it, `validateLightClientUpdate_signed` shows that every member whose bit i
 `LightClientForgery.forgeAdvantage_le` bounds how often a forger makes the light client accept an aggregate with one designated honest member's bit set, on a root that member never signed.
 It assumes the random oracle model, a proof of possession for every signer, and at most `q` and `qK` hash calls; the bound is small if co-CDH is hard and the solver built from the forger is efficient, which no theorem bounds.
 It is not a proof of the assumption, and Ethereum's keys carry deposit signatures, not those proofs.
-The bound protects that member's bit only.
-Covering every honest member of a committee needs a guess among them, losing up to a factor of the number of honest seats; that step is not proved.
+That bound protects one member's bit only.
+`LightClientForgery.multiForgeAdvantage_le` covers `n` honest members at once.
+Its forger gets the honest keys with their proofs and may ask any of them to sign.
+It wins when the light client accepts an update with some honest member's bit set, on a root that member never signed.
+The bound is `n` times the bound for one member, for the forger that guesses the member.
+Here `n` counts honest keys, not seats: a key that holds several seats counts once.
+The forger chooses the store, and so the committee, so `n` counts every honest key that it may place there.
+For a client that follows several sync committee periods, that is every honest key that can join one of their committees, not the keys of one committee.
+The guess draws the member uniformly, which needs `NeZero n`.
+With no honest member no forgery wins, so that premise only lets the bound name the guess.
+The key count `qK` includes the `n` hashes of the honest proofs and at most one hash per signer at verification.
+No theorem shows that the factor `n` is needed.
+The `n` honest keys are fixed from the start, and the game has no corruption oracle, so a member cannot become corrupted during the run.
+No theorem covers a member corrupted during the run.
+The bound is small if co-CDH is hard and the solver built from the guessing forger is efficient, which no theorem bounds, as for one member.
+The guess draws a uniform index and `n` uniform scalars, and hashes the `n - 1` other honest keys for their proofs.
+It answers each signing request to another honest key with one message hash and one scalar multiplication.
+No theorem bounds that cost either.
+The one-member premises carry over: at most `q >= 1` message and `qK` key hash calls with `qK` at most `r`.
+The premise that every signer carries a proof of possession asks for the proof of the BLS draft, §3.3.2.
+That proof is the secret key times the hash of the key under a key tag of its own.
+The specification's deposit check, which it calls a proof of possession, gives something else.
+For a new key, `apply_deposit` of Phase 0 accepts a signature under the message hash on the signing root of the deposit message, which holds the key.
+From Electra the same check runs when the pending deposit is applied.
+So every registered key passed that check, but none carries the draft's proof.
+Neither `LightClientForgery.forgeAdvantage_le` nor `LightClientForgery.multiForgeAdvantage_le` takes the deposit check in its place.
 Updates signed by corrupted members alone are still accepted, so the safety of headers also needs an honest supermajority of the committee.
 The reduction loses a factor `q`, the number of all message hash calls, and no theorem bounds its running time.
 A deposit signature cannot simply count as a proof of possession here: it is a signature under the message hash, and Ristenpart and Yilek ([ePrint 2007/264](https://eprint.iacr.org/2007/264)) show that such proofs fail when the honest key signs chosen messages.
-With the signing oracle of this game, the honest key's signature on the deposit message of a rogue key `x g1 - pk` gives that key a valid deposit signature.
+With the signing oracle of the proof-of-possession game, the honest key's signature on the deposit message of a rogue key `x g1 - pk` gives that key a valid deposit signature.
+`LightClientForgery.depositForgeAdvantage_le` takes a deposit for each signer instead.
+Its forger gets the encoded honest keys, may ask any of them to sign messages and deposits, and gives each signer extra data and a deposit signature.
+It wins when the light client accepts the update, some honest key is among the signers and never signed the root, and every signer's deposit passes the byte deposit check.
+The bound is `n` times the bound of the deposit game for one key, for the forger that guesses the key: `n * (q * coCdh + (q + 4 * qD + 1) / r)`.
+Against the co-CDH solver it loses a factor `n * q`, that is `log2 n + log2 q` bits.
+It holds in the model of the deposit game, whose one random oracle hashes the pair of a key and its extra data.
+That oracle does not hash the signing root of a deposit message, as the specification's check does.
+It hashes messages and deposit pairs under separate tags, so a signature on a message is not a deposit signature in the model, and the rogue-key attack above does not apply in it.
+On the chain both are signatures under the message hash, kept apart only by the deposit domain inside the signing root.
+So applying the theorem to Ethereum relies on the two assumptions of the deposit game listed in the deposit bullet of direct accountable safety in A4.
+An honest key signs a deposit message only for its own key and signs nothing but signing roots of Ethereum domain types, and the hash to `G2` of a deposit signing root is treated as the oracle on its tagged pair, which no theorem justifies.
+The honest scalars of the game include zero, which EthLib's secret keys exclude.
+The forger chooses the store, so nothing ties the committee or its deposits to a run of the chain.
+Here `n` counts honest keys, not seats: a key that holds several seats counts once.
+Since the forger chooses the committee, `n` counts every honest key that it may place there, across periods for a client that follows several.
+No theorem shows that the factor `n` is needed.
+The `n` honest keys are fixed from the start, and the game has no corruption oracle.
+With no honest key no forgery wins, so `NeZero n` only lets the bound name the guess.
+The premise `0 < q` excludes `q = 0`; the game's verification always hashes the message, but no theorem states that a run needs that call.
+It also assumes `2 * qD + 1 <= r`, as the deposit game does.
+The guess draws a uniform index and `n` uniform scalars, and computes the other `n - 1` public keys.
+It answers each signing request to another honest key with one hash and one scalar multiplication, and each deposit request with one hash and two, since it recomputes the key.
+The deposit game hashes no key for a proof, so the guess makes no key hash of its own.
+The step to proofs of possession then makes one key hash and draws one scalar per new deposit pair, and multiplies each deposit answer and each output deposit by a scalar.
+No theorem bounds that cost or the running time of its solver.
 The header slots of the store never move back.
 `applyLightClientUpdate_finalizedSlot_le`, `processLightClientUpdate_finalizedSlot_le` and `processLightClientStoreForceUpdate_finalizedSlot_le` show that the finalized slot never decreases.
 `applyLightClientUpdate_optimisticSlot_le`, `processLightClientUpdate_optimisticSlot_le` and `processLightClientStoreForceUpdate_optimisticSlot_le` show the same for the optimistic slot.
@@ -6559,8 +6688,61 @@ Nothing excludes other weights from a set, and the zero weights make every order
 `accountable_safety_dynamic_slack`, `accountable_safety_reference_slack` and `accountable_safety_of_change_slack` (`AccountableSafety.lean`) take slack links, with a validator set and a set of weights for each checkpoint.
 They measure every stake under reference weights, and lose the slack of the two links that they find and the change from the reference weights to the weights under which those links hold.
 In that change a gain of weight counts once, like an activation, and a loss twice, like an exit.
-Nothing ties the second sets to the validator sets, so these bounds say something only when the slack is bounded, as the exit churn would bound it; no theorem states that bound yet.
-The churn would not bound the change of weights alone: the inactivity leak, penalties and slashings lower effective balances outside any churn, so a bound over a window also needs a budget for those losses.
+Nothing in the model ties the second sets to the validator sets, so these bounds say something only when the slack is bounded.
+Along a chain, the refinement of `slackJustifiedCheckpoints_activeSetAt_of_chainSteps` takes the active set of the next epoch, in the last state, as the second set of a checkpoint.
+`slack_le_of_mem_justifyingBalances` (`Consensus/Proofs/Transition/FfgSlackChurn.lean`) bounds the slack of a checkpoint under each of its weights by the departure queues, before Gloas.
+Each weight is the effective balances of a state whose epoch step may justify the checkpoint, of its current or previous epoch.
+The slack under it is the stake, in Gwei of those effective balances, of the validators active in the epoch of the checkpoint and not in the next epoch.
+The chain from that state to the last state keeps the activity of both epochs, since a step sets an activation or an exit only after the current epoch plus `MAX_SEED_LOOKAHEAD` (`activeSetAt_eq_of_chainSteps`); the theorem takes that lookahead to be at least one epoch.
+Given a run from a state `x` from Electra to the state of the weight, `stake_sdiff_activeSetAt_le_of_run` (same file) bounds the slack by the four parts of `stake_sdiff_getActiveValidatorIndices_le_of_run` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) at the next epoch.
+Those are the validators that already exit at that epoch at `x`, the cap `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` of the exit churn and one straddling call or the exit churn left there, the same for the consolidation queue with its churn at most `cap`, and the rise of the effective balances charged at that epoch; `Run.departureAllowance` (same file) names the last three.
+No churn bounds the first part: with `x` the state of the weight it holds the whole slack, so the bound says something only for an `x` from before those exits were queued.
+The `_of_run` theorems and `slack_le_of_mem_justifyingBalances` take the state of the weight before Gloas, at least two slots per epoch, a seed lookahead of at least one epoch, the cap `cap` on the consolidation churn at each site of the run and the bound `big` on each charge.
+The caller supplies the run from `x`: the weights come from any chain of steps, whose blocks need not be validated, while a run takes validated blocks with no upgrade due.
+No theorem gives a run to the state of a weight, even when the chain comes from a run, since `Run.chainSteps` goes only one way; a caller with only the chain cannot yet discharge this premise.
+`stake_sdiff_getActiveValidatorIndices_le_of_run` gives that bound for any epoch and the next one, when the next one is not the far future; `churnTerm_le` follows from it.
+`slack_le_of_mem_justifyingBalances_of_rates`, `stake_sdiff_activeSetAt_le_of_rates` and `stake_sdiff_getActiveValidatorIndices_le_of_rates` (same files) give the same bounds for a run from Electra that ends at any fork, Gloas included, with a cap `exitCap` on the exit churn in place of `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`; `Run.departureAllowance` takes that cap.
+They take that the exit churn at the start of each step of the run is at most `exitCap`.
+They also take that the end of the run has 64-bit registry positions, in place of the state before Gloas.
+Before Gloas `Run.exitChurn_le_of_lt_glamsterdam` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) gives the exit cap with `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`, and the type of the registry gives its positions; the theorems before Gloas follow so.
+From Gloas the exit churn of EIP-8061 has no cap of its own and grows with the total active balance.
+`exitChurnLimitAtFork_le_of_total` (`Consensus/Proofs/Churn.lean`) gives `exitCap` from a ceiling `wide` on the total active balance at each step: the exit churn of EIP-8061 at `wide`, rounded down to an increment.
+It is at most the envelope of `exitChurnLimitAtFork_le_gloasExitChurn` (`Consensus/Proofs/DirectSafety/GloasChurn.lean`), which rounds before the least churn; either serves a caller whose run stays in Gloas.
+The theorems above do not supply that ceiling; a caller brings it for each step of the run.
+A run that crosses into Gloas needs one cap for both forks: `exitChurnLimitAtFork_le_exitChurnFor`, `exitChurnFor_le_exitCapFor` and `exitCapFor_mono` (`Consensus/Proofs/DirectSafety/GloasChurn.lean`) give `exitCapFor` at `wide` at every fork.
+From Gloas the type of the registry has no limit; `Run.invariant` (`Consensus/Proofs/Transition/ChainRoots.lean`) gives the 64-bit positions to a run from a state with the invariant, such as genesis.
+The churn would not bound the rest of the change term alone: the inactivity leak, penalties and slashings lower effective balances outside any churn, so a bound over a window also needs a budget for those losses, which the drift below gives.
+
+`change_le_forkDrift_of_mem_justifyingBalances` (`Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) bounds the change term of `accountable_safety_of_change_slack` under each weight of a checkpoint along a chain, at every fork, by the drift of direct safety and two terms for slashed validators.
+The change term is the joins, twice the leaves and the change of weights; the slack, the fourth summand of that hypothesis, is the subject of the slack bound above.
+Its reference set is the unslashed validators active at the current epoch of a state `x`, and its reference weights are their effective balances at `x`, and zero outside that set.
+The validator set of the checkpoint is the active set of its epoch, as in the refinement above.
+The theorem takes a run from a genesis state to `x` and a run from `x` to the state of the weight, as `stateDrift_le_forkDrift` does.
+It takes the premises of that theorem on the preset: its parameters, its cap order, aligned largest effective balances and at least two slots per epoch.
+It also takes them on the window: at most `2^40` keys from Gloas on, the state of the weight by epoch `high + 1` and the guard `forkGuardAt` of the window at `x`.
+Last, it requires the epoch of the checkpoint to be at least the current epoch of `x`.
+It also returns that epoch as the current or the previous epoch of the state of the weight, so a caller can meet the window premise from the epochs of the checkpoints.
+The run to the state of the weight is a premise for the same reason as above: no theorem gives it from the chain.
+`change_le_stateDrift` (same file) is the step: the joins, twice the leaves and the change of weights, in Gwei of effective balances, are at most `stateDrift` from `x` to the state of the weight, plus the two terms.
+The reference weights are zero outside the reference set, so the joins weigh zero, and the weight of a validator that joins counts as a gain.
+`stateDrift` charges, by public key, each loss of weight of an unslashed reference validator twice, each gain or join once, and twice the boundary stake, the unslashed validators active at the previous epoch of the state of the weight and not at its current one.
+`stateDrift_le_forkDrift` bounds it by `forkDrift`, the a priori drift of the window, which reads only `x` and the epoch `high`.
+The theorem leaves two terms unbounded.
+The first is twice the stake at `x` of the reference validators that the state of the weight records as slashed.
+The second is the stake, under the weight, of the validators of the set of the checkpoint that the state of the weight records as slashed, among them those already slashed at `x` that are still active.
+The drift charges neither term, since it reads only keys unslashed at the state of the weight: `referenceLoss` skips a key slashed there, and `recentKeys` holds only unslashed keys.
+Direct safety charges such keys through `accountableKeys` instead, when a block of either tail applies a slashing that names them, but an on-chain slashing need not be an offence of the model.
+The second term covers every validator of the set slashed at the state of the weight, not only those slashed at `x`: a validator slashed after `x` is out of the key sets of the drift, and before Electra its effective balance can still rise, for example by a top-up deposit.
+For example, a reference validator that proposes two blocks at one slot is slashed by a proposer slashing, which schedules its exit; it cast no attestation, so no two of its votes conflict.
+Once it has left the active set, the change charges twice its stake at `x`, and the drift charges nothing for its key.
+Likewise, a validator slashed before `x` and still active in the epoch of the checkpoint joins the set from a reference weight of zero, and the drift does not charge it.
+Both terms charge the whole stake of a slashed validator, not its change: a slashed reference validator still in the set costs twice its stake at `x` plus its weight.
+So an FFG offence that a block of the window includes as an attester slashing puts each offender in the first term when it is in the reference set, and in the second when it is in the set of the checkpoint.
+The bound of `accountable_safety_of_change_slack` then charges its stake as change, in addition to or instead of accountable stake.
+No theorem bounds the two terms.
+A slashed validator leaves through the exit churn, which the departure queues bound from Electra to before Gloas, as above; what is missing is a bound on the weight of slashed validators that are still active, which the drift does not read.
+No theorem outside its module uses the bound yet: none combines it with the slack bound above into `accountable_safety_of_change_slack`.
+For a checkpoint of the previous epoch of the state of the weight, its slack holds the boundary stake, which the drift already charges twice, so such a combination would count that stake twice more.
 
 `accountable_safety_dynamic` (`AccountableSafety.lean`) is Gasper Theorem 8.3.
 It takes two finalized checkpoints whose blocks conflict.
@@ -6660,7 +6842,6 @@ For the current epoch the term is zero.
 For the previous epoch, `exists_exitEpoch_eq_of_mem_sdiff_active` shows that it counts only validators that exit at the current epoch, when the registry stays within the limit of the preset.
 The theorem reads the unchecked active indices, and the bound makes each index equal to its registry position.
 `churnTerm_le` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds that stake, before Gloas, at the end of a run from a state `x` from Electra.
-The justification step of the next slot reads the same validators, through `processSlot`; no theorem states that link yet.
 The state `x` need not be reached from genesis.
 The stake weighs the effective balances at the end of the run, as the link does.
 The theorem also takes at least two slots per epoch, so that the current epoch is not the far future; before Gloas the registry stays within the preset's limit.
@@ -6678,9 +6859,16 @@ The rise stays a term of the statement; `Run.departureRise_le`, in the weak subj
 With no rise, no exits at the epoch at `x`, and both queues at `x` before the epoch, the stake is at most the two churns and two straddling calls.
 Each straddling call counts at most a bound `big` that the caller supplies on every charge; `Run.departureCharge_amount_le` gives `MAX_EFFECTIVE_BALANCE_ELECTRA` when `x` is reached from genesis and the preset orders its caps.
 `departure_charges_at_epoch_le` (same file) gives the bound of the charges, and `Run.exitingStake_le` adds the other two parts.
+`stake_sdiff_getActiveValidatorIndices_le_of_rates` (same file) gives the same bound at every fork, with a cap `exitCap` on the exit churn that the caller supplies, as the slack paragraph above describes; `churnTerm_le` stays before Gloas.
 So one step gives the stake condition of a supermajority link of the model, up to that term.
 The beacon chain leaves slashed attesters out, and the model counts them, so the converse does not hold.
 The ancestry of the blocks of the link is not shown yet.
+The justification step of the next slot reads the state that caches the roots of the last slot of the run of `churnTerm_le`.
+Caching keeps the registry, the effective balances and the slot, so that state has the same stake outside the current active set (`stake_sdiff_getActiveValidatorIndices_processSlot`, `Consensus/Proofs/Transition/FfgSlackChurn.lean`).
+`stake_sdiff_processSlot_le_of_run` (same file) bounds the stake behind the churn term at that state, for the current or the previous epoch, by the bound of `churnTerm_le` at the end of the run, read from `x`; for the current epoch that stake is zero.
+`LinkWithChurn.le_of_run` (same file) states the link for a link of the current or the previous epoch at that state, the form that `processJustificationAndFinalization_linkWithChurn` gives, with its churn term at most twice that bound.
+It takes the premises of `churnTerm_le`: `x` from Electra, the end `y` before Gloas, at least two slots per epoch, the cap `cap` on the consolidation churn at each site of the run and the bound `big` on each charge.
+It also takes the link itself; it does not show that the step justifies a link.
 
 `processJustificationAndFinalization_finalizesTwoEpochs` (`Consensus/Proofs/Transition/FfgTwoEpochs.lean`) is the converse step that plausible liveness needs.
 It takes two steps of justification at the ends of two consecutive epochs.
@@ -7104,12 +7292,26 @@ The other state reads the fork version of the first at the target epoch of the d
 `processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys` (`DirectSafety/Includable.lean`) applies it to the two attestations of a slashing, each valid in its own state, as the state of an accepted check of a run is (`AttestationCheck.valid`).
 The slashing then fails at its last check exactly when no validator in both is slashable at the slashing state.
 `processAttesterSlashing_slashed_of_slashable` (`Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) shows that an accepted slashing slashes every validator in both that was slashable before it.
-No theorem proves the converse: that each validator that an accepted slashing leaves slashed was slashable before it, or slashed already.
 The condition on the keys is the caller's.
 It fails when the slashing state holds another key at a signer's position, as a branch that registered another validator there does, or when the position is past its registry.
 On one chain the registry keeps its keys as a prefix, so the condition holds for each signer inside the registry of the later state (`isValidIndexedAttestation_of_keys`).
 The three states must be at one fork, so a check at an earlier fork than the slashing state is not covered.
 For states of runs from one genesis, `Run.genesisValidatorsRoot` gives the root, and the fork windows of the single slashing above give the fork versions at the target epochs.
+
+`processAttesterSlashing_slashed_or_slashable` (`Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) proves the converse of `processAttesterSlashing_slashed_of_slashable`.
+A validator that an accepted slashing leaves slashed was slashed already, or it is in both attestations.
+In the second case it was slashable at the epoch of the state before the slashing.
+`processProposerSlashing_slashed_or_slashable` (`Consensus/Proofs/Transition/Block.lean`) gives the same for a proposer slashing, with the proposer of the two headers.
+
+Along a run, `Run.slashed_evidence` (`DirectSafety/Evidence.lean`) names the block whose slashing names a newly slashed key.
+`signedConflict_of_slashed` (`DirectSafety/Signatures.lean`) reads that slashing as signatures, as `signedConflict_of_accountable` does for accountable keys.
+Take a run from a genesis built from deposits to a state `x`, and a tail from `x`.
+Take a validator at `x` whose key no slashed validator holds at `x`, but a slashed validator holds at the end of the tail.
+Its key then signed two different roots of conflicting objects, or SHA-256 collides in the signing roots of the checks of the run.
+This holds only under the two assumptions of A4, on the accepted checks of the run from genesis through the tail.
+They say that every key of an accepted aggregate or header check of that run signed the message of the check.
+The theorem says nothing about a run whose checks accepted a forgery.
+
 Slashing can fail on checked arithmetic (exit queue, withdrawable epoch, slashings sum, balances) or on the proposer lookup.
 `slashValidator_total_of_room` (`Consensus/Proofs/Transition/Totality/SlashValidator.lean`) shows that it succeeds on a state with room for each of those steps (`SlashRoom`), with the proposer as whistleblower; the room is sufficient, not necessary.
 `slashValidator_total_of_block` (`Consensus/Proofs/Transition/Totality/ChainBlock.lean`) derives that room inside a block and returns the success of slashing.
@@ -7422,12 +7624,12 @@ A payload and its block determine each other.
 `toBlock_shape` gives that shape: no ommers, a difficulty and a nonce of zero, and the RANDAO mix in place of the mix digest.
 
 The checks of `engine_newPayload` answer by the version of the method and the fork of the payload.
-`exists_acceptsFork_iff` (`Proofs/NewPayload.lean`) shows that some version takes a fork exactly when the fork is from Paris on.
-`acceptsFork_eq_true_iff` gives the forks of each version.
+`exists_acceptsNewPayloadFork_iff` (`Proofs/NewPayload.lean`) shows that some version takes a fork exactly when the fork is from Paris on.
+`acceptsNewPayloadFork_eq_true_iff` gives the forks of each version.
 From version 3, a version takes the forks from the one that adds its last parameter, and none from the one that adds the next.
 Those parameters are the blob hashes and the beacon root of Dencun, and the requests of Pectra.
 Then come the payload of Glamsterdam with its access list and slot, and the inclusion list of Hegotá.
-So version 6 takes Hegotá alone (`acceptsFork_six_iff`), and version 5 takes Glamsterdam alone (`acceptsFork_five_iff`), as the Bogota update of version 5 asks.
+So version 6 takes Hegotá alone (`acceptsNewPayloadFork_six_iff`), and version 5 takes Glamsterdam alone (`acceptsNewPayloadFork_five_iff`), as the Bogota update of version 5 asks.
 Version 2 takes Paris and Shapella, and version 1 Paris alone.
 `acceptsGetPayloadFork_eq_true_iff` (`Proofs/GetPayload.lean`) states the same rule for the payloads that `engine_getPayload` returns.
 Its fields are the bundle of Dencun, the requests of Pectra, the cell proofs of Fusaka, and the access list and the slot of Glamsterdam.
@@ -7479,7 +7681,7 @@ Its data is the value under `data`, `null` included, and none when the member is
 A withdrawal, and a list of withdrawals, decode back from their encodings (`withdrawal_withdrawalJson`, `array_withdrawal_listJson`, `Execution/Proofs/Rpc/Json.lean`).
 An input that a shared reader rejects is an invalid parameter of the Engine API, for the same reason (`liftM_error`, `liftM_eq_ok_iff`, `Engine/Proofs/Json.lean`).
 A payload of version 4 decodes exactly when it holds the fields of version 4 and each part decodes (`payloadV4_eq_ok_iff`).
-A field that appears at a fork decodes exactly when it is present from that fork on and absent before (`exists_since_iff`, `Proofs/ExecutionEngine.lean`).
+A field that appears at a fork decodes exactly when it is present from that fork on and absent before (`exists_sinceOfOption_iff`, `Proofs/ExecutionEngine.lean`).
 So a decoded payload takes a fork exactly when its version is that of the fork (`exists_atFork_iff_of_anyPayload`).
 Version 1 takes the forks before Shapella, version 2 takes Shapella and version 3 takes the forks from Dencun.
 
@@ -7601,9 +7803,9 @@ The theorems about `engine_forkchoiceUpdated` are in `Proofs/ForkchoiceUpdated.l
 `forkchoiceUpdated_valid` shows that a valid answer selects a valid head that the execution layer holds, with its safe and finalized blocks on its chain.
 The chain of that head also passes the terminal block check, and its safe and finalized hashes are not zero after the transition.
 The exception is step 2 of the method, which `forkchoiceUpdated_of_belowFinalized` covers.
-`onChain_of_forkchoiceUpdated` shows that an applied head is the head that the state names, and `mem_chainOf_of_onChain` that a nonzero safe or finalized hash then names a block of its chain.
+`zeroOrOnChainOf_of_forkchoiceUpdated` shows that an applied head is the head that the state names, and `mem_chainOf_of_zeroOrOnChainOf` that a nonzero safe or finalized hash then names a block of its chain.
 A valid head below the finalized block that the execution layer knows, whose chain passes the terminal block check, is `VALID` there, and the head does not change.
-`forkchoiceUpdated_of_invalid` gives the answer for an invalid head, and `latestValid_eq_some_iff` with `getElem?_succ_chainOf` shows that its latest valid block is the valid ancestor nearest the head.
+`forkchoiceUpdated_of_invalid` gives the answer for an invalid head, and `latestValidOnChain_eq_some_iff` with `getElem?_succ_chainOf` shows that its latest valid block is the valid ancestor nearest the head.
 That block gives the latest valid hash, which is zero when the block is of proof of work, as step 3 of payload validation requires (`latestValidHash_eq_some_iff`, `latestValidHash_spec`).
 
 The tree that the execution layer knows may hold blocks of proof of work, each with its total difficulty and that of its parent.
@@ -7696,22 +7898,22 @@ Such a parent is valid elsewhere, or accepted itself.
 A payload sent again while accepted gets the answer of its parent again, so it runs once its parent is the head (`newPayloadStep_of_fresh`).
 A payload whose parent is unknown is `SYNCING` (`newPayloadStep_syncing_of_unknown_parent`), and a payload that fails the checks before execution gets their answer and changes nothing (`newPayloadStep_of_checkNewPayload_invalid`).
 Those checks also read the other parameters of the request, so the node does not record such a payload.
-`validState_of_newPayloadStep` shows that a `VALID` payload is then known as valid under its own hash.
+`validPostState_of_newPayloadStep` shows that a `VALID` payload is then known as valid under its own hash.
 `forkchoiceUpdatedStep_ne_syncing_of_newPayloadStep` shows that the next update, with that payload as the head, is not `SYNCING`.
 An update first runs the accepted blocks of the chain of its head, oldest first, each with its own request on the chain of its parent, as step 4 of `engine_forkchoiceUpdatedV1` asks.
 A block whose parent is then invalid is recorded as invalid too, by step 1 of payload validation.
-That validation keeps every valid block valid and the forkchoice state as it was (`validateHead_validState`, `validateHead_forkchoice`).
+That validation keeps every valid block valid and the forkchoice state as it was (`validateHead_validPostState`, `validateHead_forkchoice`).
 A head that stays accepted, because its run or that of an ancestor aborted, is `SYNCING` (`forkchoiceUpdatedStep_of_headAccepted`).
 An aborted run is `SYNCING` in `engine_newPayload` too.
 Otherwise `forkchoiceUpdatedStep_answer` gives the response of the update on the tree of the validated node, and `getPayloadStep_eq` the answer of a request for a payload on its builds.
-After that validation, an update applies its forkchoice state when it applies its head, even when its payload attributes then fail, as step 8 of the method asks (`forkchoiceUpdatedStep_of_applied`, `updateStep_of_applied`).
-Otherwise the validated node does not change (`updateStep_of_not_applied`).
+After that validation, an update applies its forkchoice state when it applies its head, even when its payload attributes then fail, as step 8 of the method asks (`forkchoiceUpdatedStep_of_applied`, `forkchoiceUpdatedOnValidatedHead_of_applied`).
+Otherwise the validated node does not change (`forkchoiceUpdatedOnValidatedHead_of_not_applied`).
 `forkchoiceUpdatedStep_head_valid` shows that an update keeps the forkchoice state, or makes a block that the node knows as valid its head.
 The function of `engine_getPayload` takes a snapshot of builds; the node fills its builds with the update that builds (`forkchoiceUpdatedBuildStep`).
 The source leaves the transactions and the choices of a build to the node, so a builder of the node gives them.
 An update that answers a payload ID, with no build under it, builds with the attributes of its request on the chain of the head that it applied, and stores the result under that ID.
-`store_of_forkchoiceUpdatedBuildStep` shows that the stored build is that build, so the theorems on a build on a chain, such as `buildPayload_fields` and `newPayloadOnChain_of_buildPayload`, hold for the payload of that ID.
-A stored build stays, so a second update with the same payload ID keeps it, as step 6 of payload building asks (`forkchoiceUpdatedBuildStep_store_of_some`).
+`payloadStore_of_forkchoiceUpdatedBuildStep` shows that the stored build is that build, so the theorems on a build on a chain, such as `buildPayload_fields` and `newPayloadOnChain_of_buildPayload`, hold for the payload of that ID.
+A stored build stays, so a second update with the same payload ID keeps it, as step 6 of payload building asks (`forkchoiceUpdatedBuildStep_payloadStore_of_some`).
 A build that fails stores nothing, so a request for its ID answers `-38001`, although the update answered the ID; the model decides so, and step 2 of payload building recommends an empty build first, which the builder can choose.
 From Glamsterdam, a build also gives its block access list: the RLP form of the list that the run of its body records.
 `blockAccessList_of_buildPayload` (`Proofs/BuildPayload.lean`) shows that the header of the built block commits to that list.
@@ -7720,7 +7922,7 @@ The stored build has no blobs, so a request from version 3 fails for a build wit
 `newPayloadStep_of_getPayloadStep` (`Proofs/Node/Proposal.lean`) composes the update, the request for its payload ID and `engine_newPayload` into one `VALID` answer, with the payload's own hash.
 The payload sits on the head of the update, and carries the timestamp, the RANDAO mix, the withdrawals, the parent beacon block root and the slot of its attributes.
 The theorem asks that the node be consistent, with each known block under its own hash and sound totals of proof of work.
-`Reachable.consistent` shows that every node the steps reach from a consistent node is consistent, and `consistent_of_start` that a starting node is.
+`Reachable.consistent` shows that every node the steps reach from a consistent node is consistent, and `consistent_of_ofAnchor` that a starting node is.
 It also assumes that the node not know the block of the build as invalid.
 The parameters of `engine_newPayload` are the payload of the response, with the versioned hashes of its bundle, the parent beacon block root and the requests.
 From Glamsterdam, the access list and the slot of the build come with the payload.
@@ -7735,7 +7937,7 @@ It takes a chain that passes the terminal block check; otherwise the update answ
 On a node reached from a starting block, the latest valid block of the chain of a known invalid block that fails that check is of proof of work, so its latest valid hash is that zero hash too.
 An invalid head of such a node descends through invalid blocks to its latest valid block, and the update answers the latest valid hash of the head (`forkchoiceUpdatedStep_of_invalid_head_of_grounded`, `Proofs/Node/LatestValid.lean`).
 On a node reached from a starting block, `forkchoiceUpdatedStep_of_newPayloadStep_invalid` shows that every later update to a payload that passed the checks before execution and was answered `INVALID` answers `INVALID` with the same latest valid hash and leaves the node as it was.
-It rests on an invariant that every node reached from a starting block keeps (`Grounded`, `Proofs/Node/Grounded.lean`, `grounded_of_start`, `Reachable.grounded`).
+It rests on an invariant that every node reached from a starting block keeps (`Grounded`, `Proofs/Node/Grounded.lean`, `grounded_of_ofAnchor`, `Reachable.grounded`).
 An invalid block descends through invalid blocks, without repeat, to a valid block.
 A valid block from Paris on sits on a valid parent, which is terminal if it is of proof of work, unless the node knows no block of proof of work.
 The latest valid hash of a known invalid block therefore never changes (`Reachable.latestValidHash`).
@@ -7751,16 +7953,16 @@ The RPC export runs a body with the same function (`BlockRecord.ofRun`).
 `mem_view_iff` (`Proofs/Node/View.lean`) shows that the view holds exactly the valid blocks of the node.
 `lookup_of_mem_view` shows that each is the kept block, with the kept state after it.
 `canonical_hashes_of_view` shows that its canonical chain is the chain of the head, so the theorems on the tags of the last forkchoice update apply to it.
-There is no view when a body fails to run again; `view_of_start` shows that a node that starts from a block has a view, for a block whose header hash is not its own parent hash.
+There is no view when a body fails to run again; `view_of_ofAnchor` shows that a node that starts from a block has a view, for a block whose header hash is not its own parent hash.
 A body that ran once runs again on a node reached from a starting block (`validRecord_isSome`, `Proofs/Node/Replay.lean`).
 The chain that ends at a valid block stays the same in every later node (`Reachable.chainAt_eq`, `Proofs/Node/Ancestry.lean`), so the record of a valid block, with its receipts and logs, is the same in every later node (`Reachable.validRecord_eq`).
 Such a node has a view under any network ID and trusted setup (`view_isSome`).
 These theorems assume that the last node they read knows no block under the parent hash of its starting block.
 The node records a block only when it knows its parent, so a block under that hash would close a cycle of block hashes, which EthLib cannot rule out without an assumption on Keccak.
-The assumption also excludes a starting block whose header hash is its own parent hash, as `view_of_start` does.
+The assumption also excludes a starting block whose header hash is its own parent hash, as `view_of_ofAnchor` does.
 Step 4 of payload validation asks that validation be idempotent: a payload answered `VALID` never becomes `INVALID`, nor the reverse.
 Each step keeps every block that the node knows as valid or invalid, and the configuration (`newPayloadStep_lookup`, `forkchoiceUpdatedStep_lookup`, `newPayloadStep_config`).
-So every node that the steps reach from a node keeps them too (`Reachable.lookup`, `Reachable.validState`, `Reachable.invalid`, `Reachable.config`).
+So every node that the steps reach from a node keeps them too (`Reachable.lookup`, `Reachable.validPostState`, `Reachable.invalid`, `Reachable.config`).
 A request whose checks before execution pass, once answered `VALID`, is `VALID` again with its own hash in every node reached after (`newPayloadStep_valid_again`).
 Once answered `INVALID`, it is `INVALID` again, with the latest valid hash of its chain (`newPayloadStep_invalid_again`, `newPayloadStep_invalid_known`).
 The checks before execution read the whole request, such as the expected blob hashes, so the same block sent with other parameters can still fail them, and that answer is not recorded.
@@ -10467,10 +10669,21 @@ So from London to before Glamsterdam, the base fee that a block passes on is at 
 Here `S` is the supply before the block plus the ether it creates, and `t` is its target, its gas limit over 2.
 It stays below `2^64` while `S / (t + 1)` stays below `2^63` (`stateTransition_expectedBaseFee_lt_two_pow_64`).
 The supply is a sum of balances with no bound of its own, so these bounds alone do not keep the base fee below `2^64`.
-A rise needs a block above its target, whose senders pay the base fee from balances below `2^256`, but that bound below `2^256` is not proved here.
-A genesis can also set any base fee, so the hypothesis on the base fee of BASEFEE stays.
 With a mainnet supply near `2^87` wei, `S / (t + 1)` is below `2^63` from a target of about 13 million gas, below the mainnet target.
-From Glamsterdam, the burn counts the gas of the fees rather than the gas used of the header, and no such bound is stated yet.
+From Glamsterdam, the burn counts the gas of the fees rather than the gas used of the header, and no bound below `2^64` is stated yet.
+A rise needs a block above its target, whose senders pay the base fee from balances below `2^256`.
+From London, a block that passes the transition with a base fee below `2^256` passes on a base fee below `2^256` (`stateTransition_expectedBaseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeBound.lean`).
+A block above its target holds a transaction, since a block with no transaction uses no gas (`stateTransition_gasUsed_of_nil`, `Proofs/Blocks/BodyGas.lean`).
+That transaction passed the inclusion checks, so its gas limit is at least 12000 (`stateTransition_txGas_ge`, same file).
+Its sender holds that gas limit at a price of at least the base fee in a balance below `2^256` (`stateTransition_baseFee_mul_txGas_lt`).
+So twice the base fee is below `2^256`, and the rule raises it by at most itself plus 1, for every gas limit, a target of 0 included (`calculateBaseFeePerGas_lt_two_pow_256`, `Proofs/Fees/BaseFee.lean`).
+At or below its target the base fee does not rise.
+These read the header check, the inclusion checks and the gas that the body counts, so they hold at every fork from London at which a block passes the transition.
+Along a run of blocks that pass the transition, every base fee from London is below `2^256` when the chain gives the first block of the run a base fee below `2^256` (`ChainRun.baseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeChain.lean`).
+A genesis can set any base fee, so that premise stays, and so does the hypothesis on the base fee of BASEFEE in a single block.
+No theorem reads `ChainRun.baseFee_lt_two_pow_256` yet.
+The BASEFEE rule (`basefee_ruleG`, `Proofs/Evm/Logic/Environment.lean`), the words of a block environment (`BlockEnvironment.WordsFit`, `Proofs/Evm/Call/StateAborts.lean`) and the hash of a header (`hash_exists_ok`, `Proofs/Blocks/Header.lean`) still take the bound per block.
+The bound is one way: no theorem shows that a base fee can come near `2^256`.
 The number of a block grows by one per block.
 GAS needs no such rule here: the gas limit of a transaction is a word, so the gas left of a frame stays below `2^256`.
 
@@ -10499,9 +10712,16 @@ A chain configuration or a test can still start from any excess.
 Fast implementations keep gas, memory offsets and the call depth in machine integers, and their shortcuts hold only under bounds on the gas of a frame.
 From Fusaka, a valid transaction gives its message at most `2^24` execution gas, unless a simulation without validation lifts it (`allocateGas_execution_le_txMax`, `Proofs/Transactions/Depth.lean`).
 From Berlin, a call or a creation pays at least 100 gas and passes on at most all but one 64th of the rest (`gas_le_of_step_eq_child`, `Proofs/Evm/Call/ChildGas.lean`).
-So from Fusaka every frame of a transaction that runs code holds at most `2^24` execution gas and is at depth 501 or less, so the depth check of a call or a creation never fires (`processTransactionWith_inv_of_fusaka`).
+So from Fusaka every frame of a transaction that runs code holds at most `2^24` execution gas with the price of its memory.
+It is then at depth 501 or less, so the depth check of a call or a creation never fires (`processTransactionWith_inv_of_fusaka`).
 A range of memory that is not empty halts its frame out of gas past 2,941,344 bytes, when the frame holds at most `2^24` gas with the price of its memory (`chargeGasAndMemory_eq_error_of_txMax`, `Proofs/Evm/Gas/MemoryBound.lean`).
-That the gas a frame holds plus the price of its memory stays within the gas of its message is not yet proved, so the two bounds are not joined.
+In a run that succeeds, a frame holds at most the gas of its message before each step, with the price of its memory (`processMessageWith_inv_of` and `processCreateMessageWith_inv_of`, `Proofs/Evm/Call/Depth.lean`).
+They rest on `potentialKept_step` and `processMessage_framePotential` (`Proofs/Evm/Call/MemoryPaid.lean`), and hold at every fork and for every lawful meter.
+That proof needs the size of memory to be a multiple of 32, which every frame keeps from its empty start.
+So from Fusaka, in a run that succeeds, a frame of such a transaction has at most 2,941,344 bytes of memory before each step (`processTransactionWith_inv_of_fusaka_memory`, `Proofs/Transactions/MemoryBound.lean`).
+There, a charge of gas and memory for a range past that halts the frame out of gas.
+The bound is one way: no theorem shows that a frame can reach 2,941,344 bytes.
+A simulation that lifts the cap of `2^24` loses the bound in bytes, but each frame still holds at most the gas of its message with the price of its memory.
 From Berlin, the same frame bound holds with the gas of the transaction in place of `2^24` (`processTransactionWith_inv_of_gasAtDepth`), so the depth bound grows with that gas.
 Before Fusaka no rule caps the gas of a transaction, only the gas limit of its block, which EthLib accepts up to any value.
 Before Berlin no theorem bounds the gas or the depth of a frame beyond the limit of 1024.
@@ -10922,15 +11142,20 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   That is the draft's scheme, whose proofs of possession hash the key under the key tag.
   Ethereum registers keys with deposit signatures under the message tag instead, which that game does not model.
   `LightClientForgery.forgeAdvantage_le` bounds the probability that the light client accepts a forged signature of one designated honest member, when every signer carries a proof of possession that passes PopVerify, §3.3.3.
+  `LightClientForgery.multiForgeAdvantage_le` bounds a forged signature of any of `n` honest keys, at a factor `n`.
+  `LightClientForgery.depositForgeAdvantage_le` bounds the same event when every signer carries a deposit signature that passes the byte deposit check, in the deposit game's model.
+  That game hashes deposit pairs `(key, extra)` under a tag of their own, not signing roots under the message tag.
+  So applying it to Ethereum's keys relies on the two assumptions stated for the deposit game under direct accountable safety, below.
   The relation of real signatures relates a key held by the adversary to every message, and an honest member to the roots it signed.
   For it, the assumption says that no honest member whose bit is set was forged on the accepted call of the update.
   Given an accepted update, this is close to the conclusion; the theorems add that the client's check is that call, and the bound on participants.
-  The bound gives the probability of a forgery for one member; reading it as the absence of forgery on one update is left informal.
+  The bounds give the probability of a forgery for one member or for any of `n` honest keys; reading either as the absence of forgery on one update is left informal.
   The form over every input would hold, with the BLS checks, only for a relation that relates every valid key to every message (`verify_sign`, `fastAggregateVerify_sign`), so the theorems take the form on one call.
 - Direct accountable safety, signed form: the accepted aggregate checks that blocks of the two runs made accept only if every key of the call signed its message (`SignatureChecks.AggregateSoundOn`, `Consensus/Proofs/SignatureChecks.lean`).
   The accepted header checks of their proposer slashings accept only if the key signed the header (`SignatureChecks.VerifySoundOn`).
   For the relation of real signatures, these say that none of those calls accepted a forgery.
   That relation relates a key held by the adversary to every message the adversary chose to sign with it.
+  `signedConflict_of_slashed` (`Consensus/Proofs/DirectSafety/Signatures.lean`) takes the same two assumptions on the checks of one run from genesis, in place of two runs.
   `Security.byteForgeAdvantage_le_coCdhAdvantage_of_byteHashCallBound` (`Cryptography/Proofs/Bls/Security/Refinement.lean`) bounds a forger of one signature of one honest key on EthLib's bytes, under chosen messages, in the random oracle model.
   Its bound is `q` times the advantage of a named co-Diffie-Hellman solver, where `q` counts hash calls.
   `DirectSafety.twoRunsForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedForgery.lean`) extends it to `n` honest keys and to the header calls of two runs.
@@ -10959,6 +11184,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   `Security.multiByteForgeAdvantage_le_coCdhAdvantage` (`Cryptography/Proofs/Bls/Security/MultiKeyBytes.lean`) carries it to EthLib's bytes.
   The tighter reduction that spreads one challenge key over all `n` keys does not apply: honest keys sign the same attestation data, so a forgery for one key can fall on a message the challenge key already signed for another.
   For aggregates, the notion is that of the proof-of-possession scheme of [draft-irtf-cfrg-bls-signature-04, §3.3](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3), whose proofs hash the key alone under a tag of their own (§3.3.1); `Pop.byteForgeAdvantage_le_coCdhAdvantage` bounds it on EthLib's bytes.
+  `Pop.multiByteForgeAdvantage_le_coCdhAdvantage` (`Cryptography/Proofs/Bls/Security/PopMultiBytes.lean`) extends it to `n` honest keys at a factor `n`, as the deposit game does.
   Ethereum's deposit signature differs from that proof in two ways, which that game does not model.
   It signs the signing root of a deposit message, which holds the key, the withdrawal credentials and the amount, so one key can have many proofs.
   It hashes under the message tag in the deposit domain, so it shares the oracle of the other signatures.
@@ -10983,7 +11209,20 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   When more than half but not all sign, it reads one point, that aggregate key less the sum of the keys of the members that did not sign.
   Tying either point to the members' keys needs the aggregate key of each sync committee of the run to be the sum of its members' keys.
   `getNextSyncCommittee_eq_ok_iff` (`Consensus/Proofs/SyncCommittee.lean`) gives that sum for each committee that a draw returns.
-  No theorem carries it along a run, so for those two cases the step stays open.
+  [`get_next_sync_committee`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/altair/beacon-chain.md#get_next_sync_committee) computes the aggregate key that way, by `eth_aggregate_pubkeys` of the drawn keys.
+  `Run.syncCommittee_aggregate` (`Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) carries it to every state `x` of a run from genesis with `altair : .altair ≤ x.fork`: `aggregatePubkeys` of the keys of the current and of the next committee of `x` returns its aggregate key.
+  The upgrade to Altair draws both committees, each rotation draws the next one, and every other step keeps both; `Run.syncCommittees_of_draw` carries any such property of a draw along the run.
+  So each key of the committee passes key validation, and their sum compresses to the aggregate key.
+  `DirectSafety.syncAggregateChecks_keyScalar_sum` (`Consensus/Proofs/DirectSafety/Signatures.lean`) then ties all three cases to the members that signed, for each accepted sync check of a run from a Phase 0 genesis built from deposits.
+  It states that the scalars of the keys that the check reads sum to the scalars of the members whose bit is set.
+  The scalar of a key is the multiple of the generator that it encodes when it passes key validation, and 0 otherwise (`Signatures.keyScalar`).
+  Each member key passes key validation, so the scalar of each member is the one that its key encodes.
+  In the first two cases the check reads the encoding of a point that represents the sum of the signers' scalars, and `Signatures.keyScalar_pointToPubkey` gives that sum as the scalar of the key.
+  When that sum is 0, the point is the point at infinity: its encoding fails key validation, and its scalar is 0 as well.
+  So the theorem holds for every accepted check, under any signature checks, and also when no bit is set, where both sums are 0.
+  `DirectSafety.syncAggregateChecks_represents` (same file) states the same of points: when the keys that the check reads have a key sum, that point represents the sum of the signers' scalars.
+  The key sum has no value when no bit is set, or when the check reads the encoding of the point at infinity.
+  `syncParticipantPubkeys_keyScalar_sum` and `syncParticipantPubkeys_represents` (`Consensus/Proofs/Transition/SyncAggregateKeys.lean`) are the same facts for one committee whose aggregate key is the aggregate of its keys, with no run.
   The aggregate game itself is proved only in a stronger model than Ethereum's hash.
   A reduction on that hash must embed the challenge in the point of every adversarial deposit and not in any point the honest key signs.
   A signing root hides both its domain and its key, so a guess per point loses a factor exponential in the number of adversarial keys of the forgery.
@@ -11014,13 +11253,29 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The forger must hash each call, and a set of calls cannot be enumerated in its run.
   `DirectSafety.TwoRunsAggregateForgery.winsAtTable_of_wins` (same file) is the bridge: under that premise a winning aggregate call is a listed call that wins.
   Without the premise a call outside the list reads the zero scalar's hash, the identity, for its message and deposits, so that event would read junk hashes.
-  No theorem yet shows that the premise can be met: no definition in EthLib builds the list, and no theorem shows that the aggregate calls of a run are finite.
-  Such a list holds, for each attestation and each side of each attester slashing in the blocks of the runs, the keys that its check reads, the signing root and the signature.
-  Building it means replaying the operations of each block up to the check, since the check reads the registry of the state at that point.
+  `DirectSafety.TwoRunsAggregateForgery.aggregateCallList` (same file) meets the premise with a list that a replay of the shared, left and right runs computes, the shared run listed once.
+  `Run.aggregateCallList` (`Consensus/Proofs/DirectSafety/AttestationCalls.lean`) replays each block of a run up to its operations, since a check reads the registry of the state at that point.
+  It then walks the proposer slashings, the attester slashings and the attestations of the block in operation order.
+  It lists a call for each side of each attester slashing and for each attestation whose check reads succeed; before Altair the attestation step must also succeed.
+  It stops after the first operation that fails, with that operation's calls kept.
+  Each call holds the keys that the check reads, the signing root and the signature.
+  `Run.mem_aggregateCallList` (same file) shows that each aggregate call of the run is in that list, and `Run.aggregateCalls_finite` (same file) that the aggregate calls of a run are finite.
+  `Run.length_aggregateCallList_le` (same file) bounds the list by `largestAggregateCallsPerBlock` calls for each block of the run.
+  That count is two for each attester slashing and one for each attestation, at the larger of the block limits before and from Electra.
+  `Run.keyCount_aggregateCallList_le` (same file) bounds the keys of the calls by `largestAttesters` for each call, counting each key every time a call lists it.
+  `largestAttesters` is the larger of the limits on the indices of an indexed attestation before and from Electra.
+  On the mainnet preset these are 132 calls for each block and 131072 keys for each call.
+  Before Electra an indexed attestation lists at most 2048 keys, so the key bound is loose there.
+  From Electra a block gives at most 10 calls, so the product of the two bounds is about 13 times the most keys that the block limits allow from Electra.
+  `DirectSafety.twoRunsAggregateAnyFailProbability_le_coCdhAdvantage_of_blockCount_le` (`Consensus/Proofs/DirectSafety/SignedAggregateForgeryStep.lean`) applies the bound with that list, at `H = B * largestAggregateCallsPerBlock` and `K = H * largestAttesters`.
+  It assumes that the shared, left and right runs of each output of the forger have at most `B` blocks in all.
+  `Run.blocks_le_slots` (`Consensus/Proofs/Transition/Trace.lean`) gives a run at most one block for each of its 64-bit slots, so the premise always holds at `B = 3 * 2^64`.
+  A useful bound needs a much smaller `B`, which no theorem gives, so `B` stays a premise.
   The solver of the bound is not an algorithm as stated.
   Its forger decides the win classically: whether a call is among the runs' aggregate calls, a set, and whether each key has an accepted deposit in the runs.
   It also reads each key's deposit through a classical choice among the accepted deposits, both to hash the deposit pairs and to verify them.
-  So reading the bound as the advantage of an efficient co-CDH solver needs those tests, that choice and the list to be efficient, which no theorem shows.
+  The list of calls is a computable replay of the runs, but the win test still asks whether a call is in the set, not in that list.
+  So reading the bound as the advantage of an efficient co-CDH solver needs those tests and that choice to be efficient, and the replay to be fast, which no theorem shows.
   The bound covers no single check of the runs and no aggregate of sync committees or payload attestations.
   The signed form of direct safety reads none of those aggregates, and of the single checks only those of slashed headers.
   The header calls have their own bound, `DirectSafety.twoRunsFailProbability_le_coCdhAdvantage`, in a game without a deposit oracle.

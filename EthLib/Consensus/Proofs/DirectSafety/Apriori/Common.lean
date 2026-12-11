@@ -730,7 +730,7 @@ private theorem scheduled_effective_le_cap {g x y : ForkedBeaconState preset}
     {gloas : Bool} (supported : SupportedWith gloas shared tail high)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
-    effectiveAt y i ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat := by
+    effectiveAt y i ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat := by
   obtain ⟨genesis, _, caps, _, _, endEpoch, guard, _⟩ := supported
   obtain ⟨w, read, credentials⟩ := tail.compounding_of_exit_assigned caps i v found assigned
   have cap := (shared.append tail).effectiveBalance_capped genesis caps w
@@ -740,12 +740,12 @@ private theorem scheduled_effective_le_cap {g x y : ForkedBeaconState preset}
   --
   -- From Electra, the credentials of the key never become compounding.
   have regime := (guarded_fork_regime (shared.append tail) genesis high endEpoch guard).2
-  have kept : withdrawalMaxEffectiveBalance preset y.fork w ≤
-      withdrawalMaxEffectiveBalance preset x.fork v := by
+  have kept : maxEffectiveBalanceAtFork preset y.fork w ≤
+      maxEffectiveBalanceAtFork preset x.fork v := by
     rcases regime with electra | before
     · have later : Fork.pectra ≤ y.fork :=
         Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)
-      simp only [withdrawalMaxEffectiveBalance, later, electra, ↓reduceIte,
+      simp only [maxEffectiveBalanceAtFork, later, electra, ↓reduceIte,
         getMaxEffectiveBalance]
       by_cases compound : hasCompoundingWithdrawalCredential w = true
       · simp only [compound, credentials compound, ↓reduceIte]
@@ -757,7 +757,7 @@ private theorem scheduled_effective_le_cap {g x y : ForkedBeaconState preset}
     · have xBefore := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) before
       have yNot : ¬ Fork.pectra ≤ y.fork := Nat.not_le_of_gt before
       have xNot : ¬ Fork.pectra ≤ x.fork := Nat.not_le_of_gt xBefore
-      simp only [withdrawalMaxEffectiveBalance, yNot, xNot, ↓reduceIte]
+      simp only [maxEffectiveBalanceAtFork, yNot, xNot, ↓reduceIte]
       exact UInt64.le_refl _
   rw [atEnd]
   exact (UInt64.le_iff_toNat_le.mp cap).trans (UInt64.le_iff_toNat_le.mp kept)
@@ -769,7 +769,7 @@ private theorem cohort_le_Rhat (x : ForkedBeaconState preset) (high j : Nat)
       if isActiveValidator v (getCurrentEpoch x.state) && !v.slashed &&
           decide (v.exitEpoch.toNat = j) then
         -- Each cap and effective balance is read at `x`.
-        (withdrawalMaxEffectiveBalance preset x.fork v).toNat - 2 * v.effectiveBalance.toNat
+        (maxEffectiveBalanceAtFork preset x.fork v).toNat - 2 * v.effectiveBalance.toNat
       else 0).sum ≤ exitCohortGrowth x high := by
   unfold exitCohortGrowth
   apply Serialization.Ssz.member_le_foldl_max
@@ -785,7 +785,7 @@ theorem scheduledBoundaryProducerWith {g x y : ForkedBeaconState preset} (gloas 
       decide (v.exitEpoch.toNat = j)
   let F : Validator → Nat := fun v =>
     if P v then
-      (withdrawalMaxEffectiveBalance preset x.fork v).toNat - 2 * v.effectiveBalance.toNat
+      (maxEffectiveBalanceAtFork preset x.fork v).toNat - 2 * v.effectiveBalance.toNat
     else 0
   have termwise : ∀ i ∈ Finset.range x.state.validators.data.size,
       (if (x.state.validators.data[i]?).any P then effectiveAt y i - 2 * effectiveAt x i
@@ -904,9 +904,9 @@ private theorem reserveCut_queueConsolidation {x : ForkedBeaconState preset} {hi
     · subst same
       simp only [effectiveAt, atSource, found, Option.map_some, Option.getD_some]
     · simp only [effectiveAt, others k same]
-  have capSame : withdrawalMaxEffectiveBalance preset fork
+  have capSame : maxEffectiveBalanceAtFork preset fork
       { source with exitEpoch := exitEpoch, withdrawableEpoch := withdrawableEpoch } =
-      withdrawalMaxEffectiveBalance preset fork source := rfl
+      maxEffectiveBalanceAtFork preset fork source := rfl
   -- An entry of the longer queue at another index is an entry of the old queue.
   have queued : ∀ k, k ≠ sourceIndex.toNat →
       (∃ c ∈ suffix ++ [⟨sourceIndex, targetIndex⟩], c.sourceIndex.toNat = k) →

@@ -409,7 +409,7 @@ private theorem honestAttestations_spec (electra : .pectra ≤ fork)
       Array.ofFn fun seat : Fin pair.2.size => decide (pair.2[seat] ∈ honest)) ∧
     List.Forall₂ (fun keys joint => ∃ signatures,
         List.Forall₂ (fun secret signature =>
-          Signatures.sign secret (Base.packBytes root) = .ok signature) keys signatures ∧
+          Signatures.sign secret (Base.bytesOfVector root) = .ok signature) keys signatures ∧
         Signatures.aggregate signatures.toArray = .ok joint)
       (selected.map fun pair => (honestSigners honest pair.2).map key)
       (aggregates.map (·.signature)) := by
@@ -420,7 +420,7 @@ private theorem honestAttestations_spec (electra : .pectra ≤ fork)
       aggregate.aggregationBits.bits =
         Array.ofFn (fun seat : Fin pair.2.size => decide (pair.2[seat] ∈ honest)) ∧
       ∃ signatures, List.Forall₂ (fun secret signature =>
-          Signatures.sign secret (Base.packBytes root) = .ok signature)
+          Signatures.sign secret (Base.bytesOfVector root) = .ok signature)
         ((honestSigners honest pair.2).map key) signatures ∧
         Signatures.aggregate signatures.toArray = .ok aggregate.signature)
       selected aggregates := by
@@ -569,12 +569,12 @@ theorem honestSlotAggregate_exists_ok (electra : .pectra ≤ fork)
       ∀ domain root,
         getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain →
         computeSigningRoot data domain = .ok root →
-          Signatures.Apart ((honestSigners honest committee).map key) (Base.packBytes root))
+          Signatures.Apart ((honestSigners honest committee).map key) (Base.bytesOfVector root))
     (slotApart : ∀ domain root,
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain →
       computeSigningRoot data domain = .ok root →
         Signatures.Apart ((committees.flatMap (honestSigners honest)).map key)
-          (Base.packBytes root)) :
+          (Base.bytesOfVector root)) :
     ∃ attestation,
       honestSlotAggregate electra config state honest key data = .ok attestation := by
   -- The count of committees of a slot is at most the largest number, which is positive.
@@ -682,7 +682,7 @@ theorem honestSlotAggregate_spec (electra : .pectra ≤ fork)
         computeSigningRoot data domain = .ok root →
         ∃ joints, List.Forall₂ (fun keys joint => ∃ signatures,
             List.Forall₂ (fun secret signature =>
-              Signatures.sign secret (Base.packBytes root) = .ok signature) keys signatures ∧
+              Signatures.sign secret (Base.bytesOfVector root) = .ok signature) keys signatures ∧
             Signatures.aggregate signatures.toArray = .ok joint)
           (selected.map fun pair => (honestSigners honest pair.2).map key) joints ∧
           Signatures.aggregate joints.toArray = .ok attestation.signature := by
