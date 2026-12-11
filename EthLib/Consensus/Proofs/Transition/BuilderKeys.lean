@@ -351,20 +351,21 @@ theorem BuilderKeyLaw.keysPassValidation : BuilderKeyLaw config .bls KeysPassVal
 
 /-- Every key of the builder registry passes key validation; a state before Gloas has none. -/
 def BuilderKeysValid (state : BeaconState preset fork) : Prop :=
-  ∀ gloas : .glamsterdam ≤ fork, ∀ builder ∈ (state.builders gloas).data,
-    ∃ point, G1.keyValidatePoint builder.pubkey.bytes = .ok point
+  BuilderKeysHold KeysPassValidation state
 
 namespace BuilderKeysValid
 
-/-- Valid builder keys are the keys of the registry meeting the law of valid keys. -/
-theorem iff_hold {state : BeaconState preset fork} :
-    BuilderKeysValid state ↔ BuilderKeysHold KeysPassValidation state := by
+/-- The keys are valid exactly when the key of each builder of the registry passes validation. -/
+theorem iff_forall_mem {state : BeaconState preset fork} :
+    BuilderKeysValid state ↔
+      ∀ gloas : .glamsterdam ≤ fork, ∀ builder ∈ (state.builders gloas).data,
+        ∃ point, G1.keyValidatePoint builder.pubkey.bytes = .ok point := by
   simp [BuilderKeysValid, BuilderKeysHold, builderKeys, KeysPassValidation]
 
 /-- A state before Gloas has valid builder keys. -/
 theorem of_lt (state : BeaconState preset fork) (early : fork < .glamsterdam) :
     BuilderKeysValid state :=
-  iff_hold.mpr (BuilderKeysHold.of_lt state early)
+  BuilderKeysHold.of_lt state early
 
 /-- A state with the same key at each position of the registry keeps the validity. -/
 theorem of_keys {state after : BeaconState preset fork} (held : BuilderKeysValid state)
@@ -372,18 +373,19 @@ theorem of_keys {state after : BeaconState preset fork} (held : BuilderKeysValid
       ((after.builders gloas).data[i]?).map (·.pubkey) =
         ((state.builders gloas).data[i]?).map (·.pubkey)) :
     BuilderKeysValid after :=
-  iff_hold.mpr ((iff_hold.mp held).of_keys keys)
+  BuilderKeysHold.of_keys held keys
 
 /-- A state with the same builders keeps their validity. -/
 theorem of_eq {state after : BeaconState preset fork} (held : BuilderKeysValid state)
     (builders : after.builders = state.builders) : BuilderKeysValid after :=
-  iff_hold.mpr ((iff_hold.mp held).of_eq builders)
+  BuilderKeysHold.of_eq held builders
 
 /-- Writing a builder with a valid key at a position keeps the validity. -/
 theorem putBuilder {state : BeaconState preset fork} (held : BuilderKeysValid state)
     {gloas : .glamsterdam ≤ fork} {index : Nat} (inside : index < (state.builders gloas).data.size)
     {builder : Builder} (valid : ∃ point, G1.keyValidatePoint builder.pubkey.bytes = .ok point) :
     BuilderKeysValid (state.putBuilder gloas index inside builder) := by
+  rw [iff_forall_mem] at held ⊢
   intro gloas' member found
   rcases Array.mem_or_eq_of_mem_set (w := inside) found with old | rfl
   · exact held gloas' _ old
@@ -394,7 +396,7 @@ theorem putBuilder_same {state : BeaconState preset fork} (held : BuilderKeysVal
     {gloas : .glamsterdam ≤ fork} {index : Nat} (inside : index < (state.builders gloas).data.size)
     {builder : Builder} (same : builder.pubkey = ((state.builders gloas).data[index]).pubkey) :
     BuilderKeysValid (state.putBuilder gloas index inside builder) :=
-  iff_hold.mpr ((iff_hold.mp held).putBuilder_same inside same)
+  BuilderKeysHold.putBuilder_same held inside same
 
 /-- Adding a builder with a valid key keeps the validity. -/
 theorem addBuilderToRegistry {state after : BeaconState preset fork} (held : BuilderKeysValid state)
@@ -411,6 +413,7 @@ theorem addBuilderToRegistry {state after : BeaconState preset fork} (held : Bui
   · cases computed
     exact held.putBuilder _ valid
   · cases computed
+    rw [iff_forall_mem] at held ⊢
     intro gloas' builder member
     rcases Array.mem_push.mp member with old | rfl
     · exact held gloas' builder old
@@ -421,15 +424,14 @@ theorem processBuilderDepositRequest {state after : BeaconState preset fork}
     (held : BuilderKeysValid state) {gloas : .glamsterdam ≤ fork} {request : BuilderDepositRequest}
     (computed : processBuilderDepositRequest config .bls state gloas request = .ok after) :
     BuilderKeysValid after :=
-  iff_hold.mpr
-    ((iff_hold.mp held).processBuilderDepositRequest BuilderKeyLaw.keysPassValidation computed)
+  BuilderKeysHold.processBuilderDepositRequest BuilderKeyLaw.keysPassValidation held computed
 
 /-- A builder exit request keeps the validity. -/
 theorem processBuilderExitRequest {state after : BeaconState preset fork}
     (held : BuilderKeysValid state) {gloas : .glamsterdam ≤ fork} {request : BuilderExitRequest}
     (computed : processBuilderExitRequest config state gloas request = .ok after) :
     BuilderKeysValid after :=
-  iff_hold.mpr ((iff_hold.mp held).processBuilderExitRequest computed)
+  BuilderKeysHold.processBuilderExitRequest held computed
 
 /-- With the BLS checks, the payload of the parent keeps the validity. -/
 theorem processParentExecutionPayload {state after : BeaconState preset fork}
@@ -437,15 +439,14 @@ theorem processParentExecutionPayload {state after : BeaconState preset fork}
     {body : BeaconBlockBody preset fork}
     (computed : processParentExecutionPayload config .bls state gloas body = .ok after) :
     BuilderKeysValid after :=
-  iff_hold.mpr
-    ((iff_hold.mp held).processParentExecutionPayload BuilderKeyLaw.keysPassValidation computed)
+  BuilderKeysHold.processParentExecutionPayload BuilderKeyLaw.keysPassValidation held computed
 
 /-- With the BLS checks, a block keeps the validity. -/
 theorem processBlock {state after : BeaconState preset fork} (held : BuilderKeysValid state)
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     (computed : Consensus.processBlock config .bls engine state block = .ok after) :
     BuilderKeysValid after :=
-  iff_hold.mpr ((iff_hold.mp held).processBlock BuilderKeyLaw.keysPassValidation computed)
+  BuilderKeysHold.processBlock BuilderKeyLaw.keysPassValidation held computed
 
 /-- With the BLS checks, onboarding one pending deposit keeps the validity. -/
 theorem onboardDeposit {validatorKeys : List BLSPubkey}
@@ -453,24 +454,24 @@ theorem onboardDeposit {validatorKeys : List BLSPubkey}
     (held : BuilderKeysValid pair.1)
     (computed : onboardDeposit config .bls validatorKeys pair deposit = .ok after) :
     BuilderKeysValid after.1 :=
-  iff_hold.mpr ((iff_hold.mp held).onboardDeposit BuilderKeyLaw.keysPassValidation computed)
+  BuilderKeysHold.onboardDeposit BuilderKeyLaw.keysPassValidation held computed
 
 /-- With the BLS checks, the upgrade to Gloas makes every builder key valid. -/
 theorem upgradeToGloas {pre : BeaconState preset .fusaka} {after : BeaconState preset .glamsterdam}
     (computed : upgradeToGloas config .bls pre = .ok after) : BuilderKeysValid after :=
-  iff_hold.mpr (BuilderKeysHold.upgradeToGloas BuilderKeyLaw.keysPassValidation computed)
+  BuilderKeysHold.upgradeToGloas BuilderKeyLaw.keysPassValidation computed
 
 /-- With the BLS checks, an upgrade keeps the validity. -/
 theorem upgradeNext {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (held : BuilderKeysValid pre.state) (computed : upgradeNext config .bls pre = .ok post) :
     BuilderKeysValid post.val.state :=
-  iff_hold.mpr ((iff_hold.mp held).upgradeNext BuilderKeyLaw.keysPassValidation computed)
+  BuilderKeysHold.upgradeNext BuilderKeyLaw.keysPassValidation held computed
 
 /-- With the BLS checks, a step keeps the validity. -/
 theorem step {x y : ForkedBeaconState preset} (step : Step config .bls x y)
     (held : BuilderKeysValid x.state) : BuilderKeysValid y.state :=
-  iff_hold.mpr (BuilderKeysHold.step BuilderKeyLaw.keysPassValidation step (iff_hold.mp held))
+  BuilderKeysHold.step BuilderKeyLaw.keysPassValidation step held
 
 end BuilderKeysValid
 
@@ -479,8 +480,7 @@ end BuilderKeysValid
 Its start must have valid builder keys, as every state before Gloas has. -/
 theorem Run.builderKeysValid {x y : ForkedBeaconState preset} (run : Run config .bls x y)
     (start : BuilderKeysValid x.state) : BuilderKeysValid y.state :=
-  BuilderKeysValid.iff_hold.mpr (run.builderKeysHold BuilderKeyLaw.keysPassValidation
-    (BuilderKeysValid.iff_hold.mp start))
+  run.builderKeysHold BuilderKeyLaw.keysPassValidation start
 
 /-- A new key keeps the keys distinct, since the list lacks it. -/
 theorem BuilderKeyLaw.nodup : BuilderKeyLaw config checks List.Nodup where
@@ -494,7 +494,9 @@ theorem BuilderKeyLaw.nodup : BuilderKeyLaw config checks List.Nodup where
 
 /-- No two builders of the registry share a key; a state before Gloas has no builders.
 
-A builder may still share its key with a validator, since the two registries are apart. -/
+A builder may still share its key with a validator.
+
+The two registries are keyed independently. -/
 def BuilderKeysDistinct (state : BeaconState preset fork) : Prop :=
   BuilderKeysHold List.Nodup state
 
