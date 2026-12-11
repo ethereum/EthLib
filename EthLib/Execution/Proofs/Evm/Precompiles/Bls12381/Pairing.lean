@@ -71,9 +71,10 @@ theorem bls12Pairing_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArray) 
       rw [ite_eq_right_of_eq_false _ _ (eq_false hsize)]
       dsimp only
       rw [ite_eq_right_of_eq_false _ _ (eq_false hgas)]
-      -- Each step of the `do` block must succeed, so the output follows from both of its results.
+      -- Each step of the `do` block must succeed, and the output is built from the last result.
       simp only [hsize, not_false_eq_true, Nat.not_lt.mp hgas, true_and, bind_ok_iff, pure,
         Except.pure, Except.ok.injEq]
+      -- Move both witnesses to the front and turn the output equation around.
       exact ⟨fun ⟨rawPairs, hm, pairs, hq, h⟩ => ⟨rawPairs, pairs, hm, hq, h.symm⟩,
         fun ⟨rawPairs, pairs, hm, hq, h⟩ => ⟨rawPairs, hm, pairs, hq, h.symm⟩⟩
 
