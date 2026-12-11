@@ -125,7 +125,7 @@ Not yet released.
   `fastAggregateVerify_signers_of_syncParticipantPubkeys` and `syncAggregateVerify_signers_of_syncParticipantPubkeys` (both new, `Consensus/Proofs/Transition/SyncAggregateKeys.lean`) apply it to a committee whose aggregate key is the aggregate of its keys.
   Each of the BLS fast aggregate check and the sync check of BLS, when it accepts the keys that a sync check reads, accepts the keys of the members whose bit is set.
   `syncAggregateVerify_of_ne_empty` and `SyncCommittee.participantKeys_eq_empty_of_syncParticipantPubkeys` (both new, `Consensus/Proofs/Transition/SyncAggregate.lean`) and `SyncCommittee.mem_pubkeys_of_mem_participantKeys` (new, `Consensus/Proofs/Containers/SyncCommittee.lean`) are their helpers.
-  With a key the sync check is the configured fast aggregate check, the key of a member whose bit is set is a key of the committee, and a sync check that reads no key has no bit set.
+  With a key the sync check is the configured fast aggregate check, a sync check that reads no key has no bit set, and the key of a member whose bit is set is a key of the committee.
   The proof of `syncParticipantPubkeys_mem_of_le_half` now reads the third helper, and its statement is unchanged.
   `DirectSafety.syncAggregateChecks_aggregatePubkeys` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) states once that the committee of an accepted sync check of a run from genesis has the aggregate of its keys as its aggregate key.
   The proofs of `DirectSafety.syncAggregateChecks_keyScalar_sum` and `DirectSafety.syncAggregateChecks_represents` now read it, and their statements are unchanged.
@@ -3378,17 +3378,19 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean, `SyncCommittee.participantKeys` now takes the bits of a sync aggregate, not the aggregate, and is defined in `Consensus/Containers/SyncCommittee.lean` (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  It returns the keys of the members whose bit is set, in committee order, as before; no value changes.
+  It returns the keys of the members whose bit is set, in committee order, as before.
+  `SyncCommittee.participantKeys_eq_filterMap_zip` (new, `Consensus/Proofs/Containers/SyncCommittee.lean`) proves that its value is the list of the old body, the bits zipped with the keys and kept on the bit.
   To migrate, pass `aggregate.syncCommitteeBits` where the aggregate was passed.
-  Its body is now the keys zipped with the bits, filtered on the bit, so a proof that unfolded the old body goes through the new one or through the lemmas below.
+  Its body is now the keys zipped with the bits, filtered on the bit, so a proof that unfolded the old body rewrites with that lemma or goes through the lemmas below.
   The third case of `syncParticipantPubkeys` (`Consensus/Transition/SyncAggregate.lean`) and `validateLightClientUpdate` (`Consensus/LightClient/Sync.lean`) both read the definition, where the first wrote the expression out.
-  `SyncCommittee.size_participantKeys` (now in `Consensus/Proofs/Containers/SyncCommittee.lean`) takes the bits and states the size as the count of set bits, which `SyncAggregate.participants` unfolds to.
+  `SyncCommittee.size_participantKeys` (now in the same file) takes the bits and states the size as the count of set bits, which `SyncAggregate.participants` unfolds to.
   `SyncCommittee.mem_participantKeys` (new in 0.4.0, now in the same file) takes the bits.
   `SyncCommittee.participantKeys_sublist` (new, same file) shows that the keys are a sublist of the keys of the committee.
   `length_filterMap_zip_bits` and `filterMap_zip_bits_sublist` (`Consensus/Proofs/LightClient/Authenticate.lean`) are removed: they stated the size and the sublist for the old body.
-  The statements that name the keys of the signers read the definition in place of the expression, with the same meaning.
-  For the light client they are `updateSignatureCall`, `validateLightClientUpdate_proves`, `validateLightClientUpdate_signed`, `validateLightClientUpdate_signed_outside`, `validateLightClientUpdate_eq_ok_iff` and `Forgery.signers`.
-  For the sync aggregate they are new in 0.4.0: `syncParticipantPubkeys_eq_of_le_half`, `syncParticipantPubkeys_keyScalar_sum`, `syncParticipantPubkeys_represents`, `fastAggregateVerify_signers_of_syncParticipantPubkeys`, `syncAggregateVerify_signers_of_syncParticipantPubkeys`, `DirectSafety.syncAggregateCall`, `DirectSafety.syncAggregateCall_eq_some_iff`, `DirectSafety.syncAggregateChecks_keyScalar_sum` and `DirectSafety.syncAggregateChecks_represents`.
+  The statements of the light client that name the definition now pass `update.syncAggregate.syncCommitteeBits` where they passed the aggregate, with the same meaning.
+  They are `validateLightClientUpdate_proves`, `validateLightClientUpdate_signed` and `validateLightClientUpdate_signed_outside`, and, new in 0.4.0, `updateSignatureCall`, `validateLightClientUpdate_eq_ok_iff` and `Forgery.signers`.
+  The statements of the sync aggregate that wrote the expression out read the definition in place of it, with the same meaning.
+  They are new in 0.4.0: `syncParticipantPubkeys_eq_of_le_half`, `syncParticipantPubkeys_keyScalar_sum`, `syncParticipantPubkeys_represents`, `fastAggregateVerify_signers_of_syncParticipantPubkeys`, `syncAggregateVerify_signers_of_syncParticipantPubkeys`, `DirectSafety.syncAggregateCall`, `DirectSafety.syncAggregateCall_eq_some_iff`, `DirectSafety.syncAggregateChecks_keyScalar_sum` and `DirectSafety.syncAggregateChecks_represents`.
 
 - In Lean, six public theorems of the KZG proofs are removed ([#6080](https://github.com/ethereum/EthLib/pull/6080), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   Each one restated an existing theorem under a second name.
