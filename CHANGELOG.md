@@ -44,6 +44,17 @@ Not yet released.
   `logStep_of_isStatic`: once paid, LOGn in a static frame fails as a write in a static context.
   `logStep_of_length_lt`: LOGn on a stack of fewer than `n + 2` words fails with a stack underflow.
 
+- In Lean, the two counts of the gas of a block, by EIP-7778 and EIP-8037, get exact forms ([#6048](https://github.com/ethereum/EthLib/pull/6048)).
+  `Execution/Proofs/Transactions/Settlement.lean`: `transactionBlockGas_refundCounter_eq` (new) states that, from Glamsterdam, the refund counter changes none of the block counts of a transaction.
+  `transactionBlockGas_execution_add_state` (new): from Glamsterdam, the execution gas and the state gas of a transaction add up to the larger of the gas used before the refund and the call data floor plus the state gas.
+  `BlockGas.gasUsed_sum_eq_max` (new): for any parts, the gas used in the header is the larger of their summed execution gas and summed state gas.
+  `BlockGas.gasUsed_sum` now follows from it.
+  `BlockGas.gasUsed_sum_le_sum_gasUsed` (new): that gas is at most the sum of the larger count of each part.
+  That count of a part is not the gas used in its receipt, which comes after the refund.
+  `BlockGas.sum_gasUsed_eq_gasUsed_sum_add` (new): the excess is the smaller of two totals, one count above the other in each part.
+  `BlockGas.sum_gasUsed_eq_gasUsed_sum_iff` (new): there is no excess exactly when one count leads in every part.
+  `BlockGas.gasUsed_eq_execution_add` and `BlockGas.gasUsed_eq_state_add` (new) split the larger count of one part.
+
 - In Lean, `DirectSafety.CheckSite.syncAggregateCall_message` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) shows that the message of the sync aggregate call of a block of a run is the signing root of the parent root that the block names, as bytes ([#6099](https://github.com/ethereum/EthLib/pull/6099), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The domain of that signing root has the type `DOMAIN_SYNC_COMMITTEE`, the genesis validators root of the run and the fork version that the state before the block reads at the epoch of the slot before the block.
   It assumes that the first state of the run, if it is after the slot of its latest block header, records the root of that header at the slot before its own.
