@@ -478,8 +478,7 @@ theorem checkAttestationCommittees_of_computeOnChainAggregate {electra : .pectra
     exact (each first firstMember).1
   · simpa [List.map_map, Function.comp_def, committeesEq, attestationData] using walked
 
-/-- From Electra, an aggregate that names one committee and passes its checks there passes the
-committee check.
+/-- From Electra, an aggregate that passes its checks in one committee passes the committee check.
 
 Its data index is allowed for the fork. -/
 theorem AggregateChecksPass.checkAttestationCommittees (electra : .pectra ≤ fork)
@@ -520,8 +519,9 @@ theorem AggregateChecksPass.checkAttestationCommittees (electra : .pectra ≤ fo
       attestersOk, someAttester, attestationCommitteesSize_nil, ne_eq, not_false_eq_true,
       Nat.zero_add, sized]
 
-/-- From Electra, network aggregates that gossip accepts join into an attestation that passes two
-checks at the state that gossip reads for their vote.
+/-- From Electra, aggregates that gossip accepts join into an attestation that passes two checks.
+
+Both hold at the state that gossip reads for their vote.
 
 The checks are `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks.
 
