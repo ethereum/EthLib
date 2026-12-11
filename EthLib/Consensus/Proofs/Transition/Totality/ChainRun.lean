@@ -18,7 +18,7 @@ So the state at the end of the chain keeps them.
 
 A run of slot steps and block steps keeps them too, and its next slot step succeeds.
 
-From that state, every slot advance within the epochs of the chain succeeds.
+From the state at the end of the chain, every slot advance within its epochs succeeds.
 
 At the end of each epoch on the way, the signers must hold at most the active balance.
 
@@ -65,6 +65,19 @@ inductive ChainReaches (config : Config) (checks : SignatureChecks) (limits : Bl
       ChainReaches config checks limits forked (count + 1) (spent + blockSpend signed.message.body)
         ⟨fork, after⟩
 
+/-- The first of two amounts spent is within what their sum is within. -/
+private theorem ChainSpend.le_of_add_le {first second whole : ChainSpend}
+    (spent : first + second ≤ whole) : first ≤ whole :=
+  ⟨Nat.le_of_add_right_le spent.1, Nat.le_of_add_right_le spent.2⟩
+
+/-- The second of two amounts within the allowance is within what the first leaves of it. -/
+private theorem BlockStep.le_spend_allowance {step : BlockStep} {first second : ChainSpend}
+    (spent : first + second ≤ step.allowance) : second ≤ (step.spend first).allowance := by
+  obtain ⟨depositsLe, loadLe⟩ := spent
+  simp only [ChainSpend.add_deposits, ChainSpend.add_load] at depositsLe loadLe
+  simp only [BlockStep.spend, ChainSpend.le_def, ChainSpend.sub_deposits, ChainSpend.sub_load]
+  omega
+
 /-- A chain of blocks keeps the facts of a chain, with its blocks counted.
 
 What its blocks spend is within the allowance, and moves from the allowance into the start.
@@ -100,13 +113,10 @@ theorem ChainHolds.of_chainReaches {start : RunStart} {step : BlockStep} {limits
         signed.message.slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs := by
       rw [← afterSlot]
       exact within
-    obtain ⟨depositsLe, loadLe⟩ := spentLe
-    simp only [ChainSpend.add_deposits, ChainSpend.add_load] at depositsLe loadLe
-    have priorLe : prior ≤ step.allowance := ⟨by omega, by omega⟩
+    have priorLe : prior ≤ step.allowance := ChainSpend.le_of_add_le spentLe
     -- The block spends at most what the blocks before it left of the allowance.
-    have blockLe : blockSpend signed.message.body ≤ (step.spend prior).allowance := by
-      simp only [BlockStep.spend, ChainSpend.le_def, ChainSpend.sub_deposits, ChainSpend.sub_load]
-      omega
+    have blockLe : blockSpend signed.message.body ≤ (step.spend prior).allowance :=
+      BlockStep.le_spend_allowance spentLe
     have next := ChainHolds.of_stateTransitionAcross (conditions.spend priorLe) fits
       (covers.spend priorLe) inclusion withdrawable activationIncrement
       (priorHolds priorLe ((Nat.div_le_div_right later.le).trans blockWithin))
@@ -162,6 +172,8 @@ def Run.SignersAtEnds {first last : ForkedBeaconState preset}
 
 Each block of the run stays within the limits, and what the blocks spend is within the allowance.
 
+What the blocks spend moves from the allowance into the start.
+
 At each slot step that ends an epoch, the signers hold at most the active balance.
 
 If the first state is after its latest block header, one more block fits the count there. -/
@@ -199,9 +211,7 @@ theorem ChainHolds.of_run {start : RunStart} {step : BlockStep}
       Nat.add_zero]
     exact holds
   | @snoc middle last pre next ih =>
-    obtain ⟨depositsLe, loadLe⟩ := spentLe
-    simp only [Run.spent, ChainSpend.add_deposits, ChainSpend.add_load] at depositsLe loadLe
-    have priorLe : pre.spent ≤ step.allowance := ⟨by omega, by omega⟩
+    have priorLe : pre.spent ≤ step.allowance := ChainSpend.le_of_add_le spentLe
     cases next with
     | slot ok =>
       have moved := (advanceSlotAcross_cases ok).1
@@ -222,11 +232,8 @@ theorem ChainHolds.of_run {start : RunStart} {step : BlockStep}
         (fun other member => signers other (.earlier member _))
         (by rw [← afterSlot]; exact within)
       -- The block spends at most what the blocks before it left of the allowance.
-      have blockLe : blockSpend signed.message.body ≤ (step.spend pre.spent).allowance := by
-        simp only [Step.spent] at depositsLe loadLe
-        simp only [BlockStep.spend, ChainSpend.le_def, ChainSpend.sub_deposits,
-          ChainSpend.sub_load]
-        omega
+      have blockLe : blockSpend signed.message.body ≤ (step.spend pre.spent).allowance :=
+        BlockStep.le_spend_allowance spentLe
       -- The header check puts the block after the latest block header, at a slot with no block.
       --
       -- The blocks of the run so far left that slot free, so one more block fits the count.
@@ -239,10 +246,7 @@ theorem ChainHolds.of_run {start : RunStart} {step : BlockStep}
         have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
           have := conditions.run.slots
           omega
-        have startSlot : startEpoch * preset.SLOTS_PER_EPOCH.toNat ≤ first.state.slot.toNat := by
-          have epochLe := holds.started
-          rw [getCurrentEpoch_toNat] at epochLe
-          exact (Nat.le_div_iff_mul_le positive).mp epochLe
+        have startSlot := startSlot_le_of_started positive holds.started
         split at slots
         · rename_i firstFree
           have := room firstFree
@@ -258,11 +262,13 @@ theorem ChainHolds.of_run {start : RunStart} {step : BlockStep}
 
 /-- The slot step from the last state of a run with blocks succeeds, with the upgrades due.
 
-The run starts from a state that keeps the facts of a chain, and meets the conditions on a run.
+The run starts from a state that keeps the facts of a chain.
+
+Its steps meet the hypotheses of the chain.
 
 The epoch of the next slot is within the epochs of the chain.
 
-At the end of an epoch, the signers hold at most the active balance and the draws end. -/
+If the next slot ends an epoch, the signers hold at most the active balance and the draws end. -/
 theorem advanceSlotAcross_exists_ok_of_run
     [∀ fork, Serialization.Ssz.LawfulSszType (BeaconState preset fork)]
     [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]

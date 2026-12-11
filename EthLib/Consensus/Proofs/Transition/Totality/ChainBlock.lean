@@ -620,26 +620,25 @@ private theorem le_chainBlocks_of_counted {epochs startEpoch blocks slot : Nat}
   rw [Nat.succ_eq_add_one, split] at below
   omega
 
-/-- One more block after the slots that lead to it fits the count of a chain.
+/-- A state at or after the first epoch of a chain is at or after its first slot. -/
+theorem startSlot_le_of_started {fork : Fork} {startEpoch : Nat} {state : BeaconState preset fork}
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    (started : startEpoch ≤ (getCurrentEpoch state).toNat) :
+    startEpoch * preset.SLOTS_PER_EPOCH.toNat ≤ state.slot.toNat := by
+  rw [getCurrentEpoch_toNat] at started
+  exact (Nat.le_div_iff_mul_le positive).mp started
 
-It also fits within the most blocks of the chain's epochs. -/
-private theorem raised_of_slots {fork : Fork} {epochs startEpoch blocks slot : Nat}
+/-- One more block after the slots that lead to it fits the count of a chain. -/
+private theorem counted_of_slots {fork : Fork} {startEpoch blocks : Nat}
     {forked : ForkedBeaconState preset} {advanced : BeaconState preset fork}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (countedBefore :
       blocks ≤ forked.state.slot.toNat + 1 - startEpoch * preset.SLOTS_PER_EPOCH.toNat)
     (started : startEpoch ≤ (getCurrentEpoch advanced).toNat)
-    (advancedSlot : advanced.slot.toNat = slot) (later : forked.state.slot.toNat < slot)
-    (within : slot / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs) :
-    blocks + 1 ≤ slot + 1 - startEpoch * preset.SLOTS_PER_EPOCH.toNat ∧
-      blocks + 1 ≤ preset.chainBlocks epochs := by
-  have startSlot : startEpoch * preset.SLOTS_PER_EPOCH.toNat ≤ slot := by
-    have epochLe := started
-    rw [getCurrentEpoch_toNat, advancedSlot] at epochLe
-    exact (Nat.le_div_iff_mul_le positive).mp epochLe
-  have counted : blocks + 1 ≤ slot + 1 - startEpoch * preset.SLOTS_PER_EPOCH.toNat := by
-    omega
-  exact ⟨counted, le_chainBlocks_of_counted positive counted within⟩
+    (later : forked.state.slot.toNat < advanced.slot.toNat) :
+    blocks + 1 ≤ advanced.slot.toNat + 1 - startEpoch * preset.SLOTS_PER_EPOCH.toNat := by
+  have := startSlot_le_of_started positive started
+  omega
 
 /-! ## One block -/
 
@@ -864,11 +863,11 @@ theorem ChainHolds.of_stateTransitionAcross {fork : Fork} {engine : ExecutionEng
     have := conditions.run.slots
     omega
   -- The block lands in a later slot than the state before the slots, so it fits the count.
-  obtain ⟨counted, -⟩ :=
-    raised_of_slots positive holds.counted advancedHolds.started advancedSlot later within
+  have counted := counted_of_slots positive holds.counted advancedHolds.started
+    (by rw [advancedSlot]; exact later)
   exact ChainHolds.of_processBlock conditions fits covers inclusion withdrawable
     activationIncrement advancedHolds bounded spentLe (by rw [advancedSlot]; exact within)
-    (by rw [advancedSlot]; exact counted) blockOk
+    counted blockOk
 
 /-! ## One slashing in a block -/
 
@@ -1232,8 +1231,9 @@ theorem slashValidator_total_of_block [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
   have slotsPositive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
     have := conditions.run.slots
     omega
-  obtain ⟨-, raised⟩ := raised_of_slots slotsPositive holds.counted advancedHolds.started
-    advancedSlot later within
+  have raised := le_chainBlocks_of_counted slotsPositive
+    (counted_of_slots slotsPositive holds.counted advancedHolds.started (by omega))
+    (by rw [advancedSlot]; exact within)
   have advancedEpoch : (getCurrentEpoch advanced).toNat ≤ startEpoch + epochs := by
     rw [getCurrentEpoch_toNat, advancedSlot]
     exact within

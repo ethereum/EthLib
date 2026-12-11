@@ -18,13 +18,17 @@ Not yet released.
   `ChainHolds.of_run` takes `Run.BlocksBounded`, `Run.spent` within the allowance, `Run.SignersAtEnds`, and the last slot of the run within the epochs of the chain.
   `Step.BlockBounded`, `Step.spent` and `Step.SignersAtEnd` (new, same file) state those three definitions for one step.
   `advanceSlotAcross_exists_ok_of_run` (new, same file) gives the slot step from the last state of such a run, under the hypotheses of `ChainHolds.advanceSlotAcross_exists_ok` at that state.
-  `ChainHolds.of_processBlock` (new, `Consensus/Proofs/Transition/Totality/ChainBlock.lean`) keeps the facts across a block within the limits, on a state at the slot of the block, when one more block fits the slots since the first epoch and the block spends within the allowance, under the conditions that `ChainHolds.of_stateTransitionAcross` takes of the chain, with the slot of the state within its epochs.
+  `ChainHolds.of_processBlock` (new, `Consensus/Proofs/Transition/Totality/ChainBlock.lean`) keeps the facts across a block within the limits, on a state at the slot of the block.
+  It takes the conditions of the chain that `ChainHolds.of_stateTransitionAcross` takes, with the slot of the state within its epochs.
+  It also takes that one more block fits the slots since the first epoch, and that the block spends within the allowance.
   `ChainHolds.of_stateTransitionAcross` keeps its statement, and its proof now reads `ChainHolds.of_processBlock` after the slots that lead to the block.
+  `startSlot_le_of_started` (new, same file) puts a state at or after the first epoch of a chain at or after the first slot of that epoch.
   `processBlock_pending` (new, `Consensus/Proofs/Transition/Totality/PendingBlock.lean`) keeps the facts on the pending attestations across such a block, under the hypotheses of `stateTransitionAcross_pending`, whose proof now reads it.
   `Run.blockCount_add_le` (`Consensus/Proofs/Transition/Trace.lean`) bounds the blocks of a run by the slots that it crosses, counting the slot of a state after its latest block header as free at both ends.
-  It was the private `Run.blockCount_le`, which counted a free slot at the last state only.
+  It was the private `Run.blockCount_le`, which allowed one more slot at the first state even when that slot was not free.
+  The new bound adds that slot only when it is free.
   The proof of `Run.blocks_le_slots` reads `Run.blockCount_add_le`.
-  No existing statement changes.
+  No public statement changes.
 
 - In Lean, `transactionMessage_eq` (new, `Execution/Proofs/Transactions/Unfold.lean`) states the first message of a transaction as one record (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   Only the data and the code are conditional: the target and the code address are the recipient on both sides.
