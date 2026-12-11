@@ -9,9 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `sharedSecret_p256_agree` (new, `Networking/Proofs/Quic/Tls/Crypto.lean`) proves P-256 ECDHE agreement in the QUIC TLS handshake: when both key shares succeed, both peers accept one shared secret, the x-coordinate of `(d e) G`, for the scalars `d` and `e` of the two private keys and the generator `G` (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `sharedSecret_p256_agree` (new, `Networking/Proofs/Quic/Tls/Crypto.lean`) proves P-256 ECDHE agreement for the key share and shared secret functions that the QUIC TLS handshake calls: when both key shares succeed, both peers accept one shared secret, the x-coordinate of `(d e) G`, for the scalars `d` and `e` of the two private keys and the generator `G` (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It derives from `sharedSecret_p256_eq_ok_iff` (new, same file), which gives the shared secret as SEC 1 v2 §3.3.1 computes it, and `keyShare_p256_eq_ok_iff` (new, same file), which gives the key share as the uncompressed encoding of `d G`.
-  `Point.mul_mul` (new, `Cryptography/Proofs/Secp256r1/Order.lean`) states `d (e P) = (d e) P` for a point on the curve.
+  `Ecdsa.Curve.Laws.mul_mul` (new, `Cryptography/Proofs/Ecdsa/Curve.lean`) states `d (e P) = (d e) P` for a point on a curve that satisfies the shared laws, and `Secp256r1.Point.mul_mul` (new, `Cryptography/Proofs/Secp256r1/Ecdsa.lean`) is its P-256 instance.
+  `Secp256k1.mul_mul_generator_comm` now follows from it; its statement is unchanged.
+  `sharedSecret_p256_eq_ok_of_valid` (new, `Networking/Proofs/Quic/Tls/Crypto.lean`) shows that the P-256 shared secret succeeds for every private key in `[1, n - 1]` and every share that decodes.
+  It reads `Ecdsa.Curve.Laws.mul_ne_infinity` (new, `Cryptography/Proofs/Ecdsa/Curve.lean`), whose P-256 instance is `Secp256r1.Point.mul_ne_infinity` (new, `Cryptography/Proofs/Secp256r1/Ecdsa.lean`); `Secp256k1.mul_ne_infinity` now follows from it, and its statement is unchanged.
+  `Secp256r1.Point.decodeUncompressed_encodeUncompressed` (new, `Cryptography/Proofs/Secp256r1/Encoding.lean`) decodes the uncompressed encoding of a point of the curve other than `O` back to that point.
   Handshake unforgeability stays open.
   No existing statement changes.
 
