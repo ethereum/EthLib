@@ -1001,7 +1001,19 @@ After the pending swap, the ladder ends with projective u-coordinates of `[k] P`
 `x25519_eq_encodeUCoordinate_zero_of_decodeUCoordinate_eq_zero` covers the input u-coordinate `0`, which `ladder_represents` excludes.
 X25519 of every encoding of `0` is 32 zero bytes, for every key, and `x25519_encodeUCoordinate_zero` states it for the canonical encoding.
 With `u = 0`, each step sets the second coordinate of both pairs to `0`, so the final division gives `0` for every key.
-No theorem states the all-zero output for the other inputs of small order, though RFC 7748 §6.1 says that they produce it.
+`x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero` (`Proofs/X25519/SmallOrder.lean`) gives the all-zero output of RFC 7748 §6.1 for every input of small order on the curve.
+For a point `P` of the curve with `8 • P = 0`, X25519 of every input that decodes to the u-coordinate of `P` is 32 zero bytes, for every key.
+A clamped scalar is a multiple of 8, so it sends `P` to the point at infinity, whose u-coordinate is `0`.
+Bernstein's [notes on Curve25519](https://cr.yp.to/ecdh.html) list 12 inputs to reject, with `p = 2 ^ 255 - 19`: `0`, `1`, two u-coordinates of order 8, `p - 1`, and seven values that differ from these by `p` or `2 p`.
+With bit 255 masked, as RFC 7748 §5 requires, five of the seven decode to values that do not have small order.
+The inputs of small order are then the 32-byte strings whose low 255 bits, read in little-endian order, are `0`, `1`, the two of order 8, `p - 1`, `p` or `p + 1`.
+With bit 255 clear or set, that makes 14 strings.
+For each of `1` and the two u-coordinates of order 8, `u ^ 3 + 486662 u ^ 2 + u` is a square modulo `p`, so a point of the curve has it.
+`Z` becomes `0` after two doublings of the ladder for `1`, of order 4, and after three for each value of order 8.
+No theorem in the tree checks these values, so the theorem applies to them only through a caller's proof that `8 • P = 0`.
+The same notes count `8 ℓ` points on the curve and 4 times a prime on its quadratic twist.
+With `A = 486662`, `p - 1` lies on the twist, since `A - 2 = 486660` is not a square modulo `p`; no theorem shows either.
+So the theorem cannot apply to `p - 1`.
 No theorem covers a u-coordinate on the quadratic twist of the curve, though X25519 accepts it.
 No theorem assumes or bounds the hardness of the Diffie-Hellman problem on the curve.
 

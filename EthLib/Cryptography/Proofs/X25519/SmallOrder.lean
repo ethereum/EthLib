@@ -1,0 +1,43 @@
+module
+
+public import EthLib.Cryptography.Proofs.X25519.Ladder
+
+/-!
+# Proofs: X25519 of an input of small order
+
+[RFC 7748 §6.1][rfc6] says that X25519 of an input of small order is the all-zero value.
+
+This module proves it for every key and every point of Curve25519 of order dividing 8.
+
+It does not cover the input `p - 1`, with `p = 2^255 - 19`, of order 4 on the quadratic twist.
+
+This is a derived fact about the ladder, not a rule of the RFC.
+
+[rfc6]: https://www.rfc-editor.org/rfc/rfc7748#section-6.1
+-/
+
+@[expose] public section
+
+namespace EthLib.Cryptography.X25519
+
+open MontgomeryCurve
+
+/-- X25519 of the u-coordinate of a point whose order divides 8 is 32 zero bytes, for every key.
+
+The input may be any encoding that decodes to the u-coordinate of the point. -/
+theorem x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero (key u : Key)
+    (P : curve25519.Point) (hu : toZMod (decodeUCoordinate u) = uCoord P) (h8 : 8 • P = 0) :
+    x25519 key u = encodeUCoordinate 0 := by
+  by_cases hP : uCoord P = 0
+  · -- The input decodes to `0`, and the ladder from `0` ends in `0` for every key.
+    exact x25519_eq_encodeUCoordinate_zero_of_decodeUCoordinate_eq_zero key u
+      ((map_eq_zero_iff _ toZMod.injective).mp (hu.trans hP))
+  · -- A clamped scalar is a multiple of 8, so it sends the point to the point at infinity.
+    have hk : decodeScalar key • P = 0 := by
+      obtain ⟨m, hm⟩ := Nat.dvd_of_mod_eq_zero (decodeScalar_mod_eight key)
+      rw [hm, mul_comm, mul_smul, h8, nsmul_zero]
+    rw [← x25519_encodeUCoordinate_decodeUCoordinate,
+      ← toZMod.symm_apply_apply (decodeUCoordinate u), hu, x25519_encodeUCoordinate key P hP, hk]
+    rfl
+
+end EthLib.Cryptography.X25519

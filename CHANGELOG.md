@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero` (new, `Cryptography/Proofs/X25519/SmallOrder.lean`) proves the all-zero output of RFC 7748 §6.1 for inputs of small order on the curve: X25519 of every input that decodes to the u-coordinate of a point `P` of Curve25519 with `8 • P = 0` is 32 zero bytes, for every key (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  The theorem does not cover the input `p - 1`, which lies on the quadratic twist of the curve.
+  No existing statement changes.
+
 - In Lean, `Run.aggregateCallList` (new, `Consensus/Proofs/DirectSafety/AttestationCalls.lean`) lists the aggregate calls of a run by replaying each of its blocks up to its operations (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Run.mem_aggregateCallList` (new, same file) shows that each aggregate call of the run is in the list, and `Run.aggregateCalls_finite` (new, same file) that the aggregate calls of a run are finite.
   `Preset.largestAggregateCallsPerBlock` and `Preset.largestAttesters` (new, same file) bound the aggregate calls of a block and the indices of an indexed attestation, at any fork.
