@@ -155,7 +155,7 @@ Those are the keys of the members whose bit is set, in committee order.
 The aggregate key of the committee must be the aggregate of its keys.
 
 With no bit set, both lists are empty, and the check passes for the point at infinity alone. -/
-theorem syncAggregateVerify_bls_signers {committee : SyncCommittee preset}
+theorem syncAggregateVerify_signers_of_syncParticipantPubkeys {committee : SyncCommittee preset}
     {bits : Bitvector preset.SYNC_COMMITTEE_SIZE.toNat}
     (aggregated : aggregatePubkeys committee.pubkeys.toArray = .ok committee.aggregatePubkey)
     {keys : Array BLSPubkey} (ok : syncParticipantPubkeys committee bits = .ok keys)

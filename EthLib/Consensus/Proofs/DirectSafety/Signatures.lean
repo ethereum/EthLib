@@ -1173,19 +1173,6 @@ theorem syncAggregateChecks_represents {g a : ForkedBeaconState preset}
   syncParticipantPubkeys_represents (syncAggregateChecks_aggregatePubkeys initialized hpair) ok
     summed
 
-/-- The keys and the signature of a sync aggregate call are those of an accepted sync check.
-
-The keys are those of the members of its committee whose bit is set, in committee order. -/
-theorem exists_mem_syncAggregateChecks_of_mem_syncAggregateCalls {g a : ForkedBeaconState preset}
-    {run : Run config checks g a} {call : Array BLSPubkey × ByteArray × BLSSignature}
-    (hcall : call ∈ syncAggregateCalls run) :
-    ∃ pair ∈ syncAggregateChecks run,
-      call.1 = ((pair.1.pubkeys.toArray.zip pair.2.syncCommitteeBits.bits.toArray).filter
-        (·.2)).map (·.1) ∧ call.2.2 = pair.2.syncCommitteeSignature := by
-  obtain ⟨c, block, after, altair, called⟩ := hcall
-  obtain ⟨_, _, _, -, -, -, rfl⟩ := syncAggregateCall_eq_some_iff.mp called
-  exact ⟨_, ⟨c, block, after, altair, rfl⟩, rfl, rfl⟩
-
 /-- From Altair, take a sync aggregate call of a run from genesis.
 
 Each of its keys is the key of a deposit of the run.
@@ -1205,10 +1192,11 @@ theorem syncAggregateCalls_deposited {g a : ForkedBeaconState preset}
       data.pubkey = key ∧
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
-  obtain ⟨pair, hpair, keys, -⟩ := exists_mem_syncAggregateChecks_of_mem_syncAggregateCalls hcall
-  -- The key is that of a member of the committee of the check.
-  exact syncAggregateChecks_deposited initialized hpair
-    (mem_pubkeys_of_mem_map_filter_zip (keys ▸ hkey))
+  obtain ⟨c, block, after, altair, called⟩ := hcall
+  obtain ⟨_, _, _, -, -, -, rfl⟩ := syncAggregateCall_eq_some_iff.mp called
+  -- The key is that of a member of the committee of the accepted sync check of the block.
+  exact syncAggregateChecks_deposited initialized ⟨c, block, after, altair, rfl⟩
+    (mem_pubkeys_of_mem_map_filter_zip hkey)
 
 /-- From Altair, take a sync aggregate call of a run from genesis under the BLS checks.
 
@@ -1237,7 +1225,7 @@ theorem syncAggregateCalls_syncAggregateVerify {g a : ForkedBeaconState preset}
   obtain rfl : sync.signingRoot = signingRoot :=
     Except.ok.inj (sync.signingRootOk.symm.trans signingRootOk)
   -- Those keys and the keys of the signers have one sum, so the check accepts the signers too.
-  exact syncAggregateVerify_bls_signers
+  exact syncAggregateVerify_signers_of_syncParticipantPubkeys
     (syncAggregateChecks_aggregatePubkeys initialized ⟨c, block, after, altair, rfl⟩)
     sync.pubkeysOk sync.verified
 

@@ -11738,7 +11738,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   `Signatures.fastAggregateVerify_of_keyScalar_sum_eq` (`Cryptography/Proofs/Bls/AggregatePerm.lean`) shows that fast aggregate verification that accepts some keys accepts any keys that each pass key validation and whose scalars have the same sum.
   The scalars of the keys read and of the signers' keys have one sum by `syncParticipantPubkeys_keyScalar_sum`.
   Each member key passes key validation because the aggregate of the committee has a value.
-  `fastAggregateVerify_signers_of_syncParticipantPubkeys` and `syncAggregateVerify_bls_signers` (`Consensus/Proofs/Transition/SyncAggregateKeys.lean`) state that step for one committee whose aggregate key is the aggregate of its keys, with no run.
+  `fastAggregateVerify_signers_of_syncParticipantPubkeys` and `syncAggregateVerify_signers_of_syncParticipantPubkeys` (`Consensus/Proofs/Transition/SyncAggregateKeys.lean`) state that step for one committee whose aggregate key is the aggregate of its keys, with no run.
   When the check reads no key, no bit is set (`map_filter_zip_eq_empty_of_syncParticipantPubkeys`, `Consensus/Proofs/Transition/SyncAggregate.lean`), so the call lists no key either.
   The sync check of BLS then accepts only the signature of the point at infinity (`syncAggregateVerify_empty` with `bls_fastAggregateVerify_empty`, same file).
   A win of the deposit game names an honest key of its call (`DirectSafety.TwoRunsAggregateForgery.WinsOn`, `Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`), so a call that lists no key is never a win.
@@ -11746,7 +11746,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The step is a fact of BLS, which reads keys only through key validation and the sum of their scalars.
   `SignatureChecks` allows any two functions, and the step fails for checks that accept each list of one key and no other list: when all of at least 2 members sign, they accept the aggregate key and refuse the signers' keys.
   `DirectSafety.syncAggregateCalls_deposited` (same file) gives each key of a sync aggregate call its accepted deposit, in a run from a Phase 0 genesis built from deposits.
-  It reads `DirectSafety.syncAggregateChecks_deposited` through `DirectSafety.exists_mem_syncAggregateChecks_of_mem_syncAggregateCalls` (same file), which ties the keys and the signature of each call to an accepted sync check of the run.
+  It reads `DirectSafety.syncAggregateChecks_deposited`: each key of the call is a key of the committee of the accepted sync check of its block.
   `Run.syncAggregateCallList` (`Consensus/Proofs/DirectSafety/SyncAggregateCalls.lean`) replays each block from Altair through the steps before its operations and through its operations.
   It lists the call on the state after them when that replay and the reads of the call succeed.
   `Run.mem_syncAggregateCallList` (same file) shows that each sync aggregate call of the run is in that list, and `Run.syncAggregateCalls_finite` (same file) that the sync aggregate calls of a run are finite.
