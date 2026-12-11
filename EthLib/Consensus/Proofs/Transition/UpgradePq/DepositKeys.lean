@@ -38,9 +38,11 @@ theorem computePendingDeposits_size (pre : BeaconState preset .hegota)
 
 /-- The pending deposit at a position at PQ, from the deposit at that position at Heze.
 
-The first validator with its key gives the request form of its leanXMSS key, from its PQ form.
+The validators of Heze are paired with the given PQ forms, position by position.
 
-A deposit for the key of no validator stays as it is.
+The first pair whose Heze validator has its key gives the request form of that leanXMSS key.
+
+A deposit that matches no pair stays as it is.
 
 Every other field stays. -/
 theorem computePendingDeposits_getElem (pre : BeaconState preset .hegota)

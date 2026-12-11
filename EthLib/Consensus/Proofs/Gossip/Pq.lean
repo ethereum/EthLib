@@ -230,7 +230,7 @@ theorem validateAggregateInCommittee_eq_accept_iff_of_pq (pq : .pq ≤ fork)
 - the statements of the aggregate are computed, and its proof verifies for them;
 - and the checks that follow accept it.
 
-No value needs to be computed beforehand. -/
+No hypothesis gives a computed value; each one appears in the statement. -/
 theorem aggregateSignaturesOutcome_eq_accept_iff_exists_of_pq (pq : .pq ≤ fork)
     {state : BeaconState preset fork} {signed : SignedAggregateAndProof preset fork}
     {index : CommitteeIndex} {committee : Array ValidatorIndex}
@@ -281,15 +281,17 @@ theorem aggregateSignaturesOutcome_eq_accept_iff_exists_of_pq (pq : .pq ≤ fork
 - the root of its data is computed;
 - no valid aggregate of the same data and committee sets every bit that it sets;
 - no valid aggregate of its aggregator for its target epoch was seen;
-- the block voted for is known and passed validation, and the clock allows its slot;
+- the block voted for is known and passed validation;
+- the clock allows its slot, and its epoch is the current or the previous one;
 - its target epoch is the epoch of its slot;
 - the state of the vote is computed, and its committee index is below the count;
 - the shuffle of the epoch of its slot and its committee are computed, with one bit per member;
 - its participants are computed, and there is one at least;
-- its aggregator and its proof pass their checks, as the theorem before states;
+- its aggregator is in the aggregation committee and signed with leanXMSS;
+- its proof verifies for its statements;
 - and the checks of the target, of the finalized checkpoint and of the payload accept it.
 
-No value needs to be computed beforehand. -/
+No hypothesis gives a computed value; each one appears in the statement. -/
 theorem validateAggregateInCommittee_eq_accept_iff_exists_of_pq (pq : .pq ≤ fork)
     {seen : Seen} {store : Store preset} {statuses : PayloadStatuses}
     {signed : SignedAggregateAndProof preset fork} {index : CommitteeIndex}
@@ -369,7 +371,7 @@ theorem validateAggregateInCommittee_eq_accept_iff_exists_of_pq (pq : .pq ≤ fo
 
 - the index in its data is 0 or 1;
 - its committee bits name exactly one committee;
-- and it is accepted in that committee, as the theorem before states. -/
+- and it is accepted in that committee. -/
 theorem validateAggregateAndProof_eq_accept_iff_of_pq (pq : .pq ≤ fork)
     {seen : Seen} {store : Store preset} {statuses : PayloadStatuses}
     {signed : SignedAggregateAndProof preset fork} {currentTimeMs : UInt64} :

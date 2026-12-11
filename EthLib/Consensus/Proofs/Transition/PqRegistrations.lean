@@ -780,9 +780,7 @@ theorem pqVrfRoot_append (key : Bytes32) (root : Root) : pqVrfRoot (key ++ root)
   simp only [pqVrfRoot, Vector.getElem_ofFn, Nat.add_comm 32 i]
   exact (Vector.getElem_append_right' key inside).symm
 
-/-- The PQ data of a validator is its PQ key, then its VRF root.
-
-So the two halves name the data, and each pair of a key and a root is the data of one value. -/
+/-- Any 64 bytes of PQ data are its PQ key, then its VRF root. -/
 theorem pqKey_append_pqVrfRoot (pqData : Vector UInt8 64) :
     pqKey pqData ++ pqVrfRoot pqData = pqData := by
   ext i inside
