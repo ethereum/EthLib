@@ -478,12 +478,8 @@ private theorem transactionMessage_ok {fork : Fork} {env : BlockEnvironment fork
     (h : transactionMessage env txEnv sender target gas t = .ok m) :
     m.caller = sender ∧ m.target = t.to ∧ m.depth = 0 ∧ m.value = t.value ∧
       (t.to.isSome → m.data = t.data) := by
-  unfold transactionMessage at h
-  split at h
-  · cases h
-    simp_all
-  · cases h
-    simp_all
+  cases transactionMessage_eq.symm.trans h
+  simp_all
 
 /-- The first message of a transaction comes from the sender at depth 0, to the recipient.
 

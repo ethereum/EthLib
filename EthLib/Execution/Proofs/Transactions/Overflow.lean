@@ -123,8 +123,8 @@ private theorem runTransaction_ne_balanceOverflow [LawfulGasMeter Meter]
   have hbought := Base.mapError_ok_iff.mp hbought
   have hbuy := (supply_buyGas hbought).1
   rcases Base.bind_eq_error h with h | ⟨message, -, h⟩
-  · unfold transactionMessage at h
-    split at h <;> cases h
+  · rw [transactionMessage_eq] at h
+    cases h
   rcases Base.bind_eq_error h with h | ⟨output, houtput, h⟩
   -- So the first message starts with at most the supply before the transaction.
   · exact processMessageCall_ne_balanceOverflow (room.mono (by omega)) address h
