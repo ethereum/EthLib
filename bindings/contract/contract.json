@@ -400,6 +400,16 @@
    "name": "Entry",
    "module": "ethlib.networking.dnsdisc._types",
    "doc": "An entry in a DNS node list."},
+  {"source": "EthLib.Networking.Libp2p.Mplex.Frame",
+   "name": "MplexFrameValue",
+   "module": "ethlib.networking.libp2p._types",
+   "fields":
+   [{"type": "int", "key": "stream_id"},
+    {"type":
+     "Literal['new_stream', 'message_receiver', 'message_initiator', 'close_receiver', 'close_initiator', 'reset_receiver', 'reset_initiator']",
+     "key": "flag"},
+    {"type": "bytes", "key": "data"}],
+   "doc": "An mplex frame with its stream ID, flag and data."},
   {"type": "tuple[bool, int]",
    "name": "SignedCode",
    "module": "ethlib.execution.rpc._types",
@@ -16195,7 +16205,7 @@
    "docstring":
    "The security protocol and the multiplexer of a TCP connection between consensus nodes.\n\nEach node says whether it supports yamux, the dialer first.\n\nTwo such nodes always agree, so the upgrade never fails."},
   {"summary": "The bytes of a valid mplex frame.",
-   "signature": "(frame: dict[str, Any]) -> bytes",
+   "signature": "(frame: MplexFrameValue) -> bytes",
    "sequence_reader": null,
    "operation": "EthLib.Networking.Libp2p.Exports.mplexEncodeExport",
    "method": "mplex_encode",
@@ -16204,7 +16214,7 @@
    "docstring": "The bytes of a valid mplex frame."},
   {"summary":
    "The mplex frame at the start of the bytes, and the bytes after it.",
-   "signature": "(data: bytes) -> tuple[dict[str, Any], bytes]",
+   "signature": "(data: bytes) -> tuple[MplexFrameValue, bytes]",
    "sequence_reader": null,
    "operation": "EthLib.Networking.Libp2p.Exports.mplexDecodeExport",
    "method": "mplex_decode",

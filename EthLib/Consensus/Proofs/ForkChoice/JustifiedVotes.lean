@@ -354,8 +354,8 @@ private theorem Store.Reachable.processSlots_history_ancestor {store : Store pre
     (read : getBlockRootAtSlot advanced query = .ok readRoot)
     (later : anchorState.slot ≤ query) :
     (·.root) <$> store.getAncestor ⟨root, .pending⟩ query = .ok readRoot := by
-  have lookahead : lookaheadState config checks state slot = .ok advanced := by
-    simp [lookaheadState, (processSlots_slot computed).1, computed, Except.mapError]
+  have lookahead : lookaheadState config checks state slot = .ok advanced :=
+    lookaheadState_eq_ok_iff.mpr (.inl ⟨(processSlots_slot computed).1, computed⟩)
   by_cases old : query < state.slot
   -- An earlier slot was already in the held state's history.
   · have run := computed
@@ -501,14 +501,13 @@ private theorem Store.ForwardReachableWith.target_run {store : Store preset fork
     simp only [Functor.map, Except.map, Except.ok.injEq] at walk
     rw [← walk, parentHeld, Option.some.injEq] at baseFound
     subst baseFound
-    unfold lookaheadState
-    split
+    by_cases belowStart : parent.slot < start
     · -- The slots to the start are the first part of the slots to the block.
-      rename_i belowStart
       obtain ⟨mid, midOk, restOk⟩ := processSlots_split belowStart before slotsOk
-      refine ⟨mid, by simp [midOk, Except.mapError], runKept_processSlots restOk,
-        signingContextKept_processSlots restOk⟩
-    · exact ⟨parent, rfl, toAdvanced⟩
+      exact ⟨mid, lookaheadState_eq_ok_iff.mpr (.inl ⟨belowStart, midOk⟩),
+        runKept_processSlots restOk, signingContextKept_processSlots restOk⟩
+    · exact ⟨parent, lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.not_lt.mp belowStart, rfl⟩),
+        toAdvanced⟩
 
 /-- The least inclusion delay of an attestation is at least one slot.
 
@@ -618,12 +617,9 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset fork}
     found parentHeld slotsOk firstOk before blockWalk baseFound
   -- The target state reads the same attesters, as the run keeps the committees of the epoch.
   have boundaryLe : first ≤ boundary.slot := by
-    unfold lookaheadState at boundaryOk
-    split at boundaryOk
-    · exact UInt64.le_of_eq (processSlots_slot (mapError_ok_iff.mp boundaryOk)).2.symm
-    · simp only [pure, Except.pure, Except.ok.injEq] at boundaryOk
-      subst boundaryOk
-      exact UInt64.not_lt.mp ‹_›
+    rcases lookaheadState_eq_ok_iff.mp boundaryOk with ⟨-, boundaryOk⟩ | ⟨late, rfl⟩
+    · exact UInt64.le_of_eq (processSlots_slot boundaryOk).2.symm
+    · exact late
   have epochNat : (computeEpochAtSlot preset attestation.data.slot).toNat ≤
       (getCurrentEpoch boundary).toNat := by
     rw [← epochEq, getCurrentEpoch_toNat]

@@ -338,9 +338,8 @@ theorem Execution.checkpointStates_fixedChecks {anchor : Store preset fork}
   obtain ⟨base, slot, stored, boundary, cases⟩ := forward.checkpointStatesFromBlocks found
   refine ⟨base, slot, stored, boundary, ?_⟩
   rcases cases with ⟨le, rfl⟩ | ⟨lt, used, rfl, computed⟩
-  · simp [lookaheadState, UInt64.not_lt.mpr le, pure, Except.pure]
-  · simp only [lookaheadState, lt, ↓reduceIte]
-    exact mapError_ok_iff.mpr computed
+  · exact lookaheadState_eq_ok_iff.mpr (.inr ⟨le, rfl⟩)
+  · exact lookaheadState_eq_ok_iff.mpr (.inl ⟨lt, computed⟩)
 
 /-- Newly cached target states have the same fixed-check origin as existing entries. -/
 theorem Execution.targetState_fixedChecks {anchor : Store preset fork}

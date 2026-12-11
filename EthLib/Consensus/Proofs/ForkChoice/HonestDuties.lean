@@ -556,7 +556,7 @@ theorem exists_votes_execution {anchorState : BeaconState preset fork}
       target := ⟨getCurrentEpoch anchorState, anchorRoot⟩ }
   have honestData : HonestVoteData config .acceptAll ticked 0 0 data := by
     refine ⟨_, anchorBlock, anchorState, anchorState, head, by simp [ticked, blocks], ?_,
-      by simp [lookaheadState, stateZero, pure, Except.pure], ?_⟩
+      lookaheadState_eq_ok_iff.mpr (.inr ⟨by simp [stateZero], rfl⟩), ?_⟩
     · simp [Store.blockState, ticked, states, pure, Except.pure]
     · have notElectra : ¬ .pectra ≤ fork := Nat.not_le_of_lt before
       have notGloas' : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt notGloas

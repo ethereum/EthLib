@@ -156,10 +156,7 @@ theorem computeActivationExitEpoch_ok_iff {epoch result : Epoch} :
   unfold computeActivationExitEpoch
   cases next : addChecked epoch 1 with
   | error fault =>
-    have : ¬ epoch.toNat + 1 < 2 ^ 64 := by
-      intro fits
-      unfold addChecked at next
-      simp [fits] at next
+    have : ¬ epoch.toNat + 1 < 2 ^ 64 := Nat.not_lt.mpr (addChecked_error_iff.mp next).2
     simp only [bind, Except.bind, reduceCtorEq, false_iff, not_and]
     omega
   | ok after =>
@@ -391,10 +388,8 @@ theorem getSlotComponentDurationMs_ok_iff {basisPoints duration : UInt64} :
   have half : (BASIS_POINTS / 2).toNat = 5000 := rfl
   cases product : mulChecked basisPoints config.SLOT_DURATION_MS with
   | error fault =>
-    have : ¬ basisPoints.toNat * config.SLOT_DURATION_MS.toNat < 2 ^ 64 := by
-      intro fits
-      unfold mulChecked at product
-      simp [fits] at product
+    have : ¬ basisPoints.toNat * config.SLOT_DURATION_MS.toNat < 2 ^ 64 :=
+      Nat.not_lt.mpr (mulChecked_error_iff.mp product).2
     simp only [bind, Except.bind, reduceCtorEq, false_iff, not_and]
     omega
   | ok value =>
