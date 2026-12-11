@@ -10,7 +10,9 @@ A successful sync aggregate step, and the step of a member that signed, each giv
 
 A successful sync aggregate step means that the wrapper of the configured check accepted the keys.
 
-The step keeps the sizes of the registry and the balances; a reward keeps the slot's proposer.
+The step keeps the sizes of the registry and the balances.
+
+A reward changes only balances, so it keeps the proposer of the slot.
 
 With the proposer read before it, each reward step equals the step that reads it after the reward.
 
@@ -306,7 +308,9 @@ theorem processSyncAggregate_eq {altair : .altair ≤ fork ∧ fork < .pq}
 
 /-! ## The step run again on its result -/
 
-/-- The reward of a member divides by the committee size, so the committee of a run is not empty. -/
+/-- The members of a run, each paired with its bit, are not empty.
+
+The reward of a member divides by the committee size, so that size is not zero. -/
 theorem SyncAggregateRun.members_ne_nil {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset}
     (run : SyncAggregateRun config checks state altair aggregate) :
@@ -329,7 +333,7 @@ theorem SyncAggregateRun.members_ne_nil {altair : .altair ≤ fork ∧ fork < .p
   simp [members] at sizes
   omega
 
-/-- The step run again on its result repeats the reward fold of the run on that result.
+/-- Run again on the result of a run, the step is the reward fold of that run, from that result.
 
 The fold keeps the reward, the share, the members and the proposer of the first run. -/
 theorem processSyncAggregate_replay {altair : .altair ≤ fork ∧ fork < .pq}
