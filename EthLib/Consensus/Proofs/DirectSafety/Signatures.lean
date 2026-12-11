@@ -1248,6 +1248,31 @@ theorem syncAggregateCalls_fastAggregateVerify {g a : ForkedBeaconState preset}
   (syncAggregateVerify_of_ne_empty listed _ _).symm.trans
     (syncAggregateCalls_syncAggregateVerify bls initialized hcall)
 
+/-- From Altair, each key of a sync aggregate call of a run signed the message of the call.
+
+It assumes that the aggregate check accepts no forged sync aggregate call of the run.
+
+The run is from genesis under the BLS checks.
+
+So the key of each member whose bit is set signed, whichever keys the check of the block read. -/
+theorem syncAggregateCalls_signed {g a : ForkedBeaconState preset}
+    {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    {phase0 : g.fork = .phase0}
+    -- Assume that the run checks signatures with BLS.
+    (bls : checks = .bls)
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    {run : Run config checks g a} {signed : BLSPubkey → ByteArray → Prop}
+    -- Assume that the aggregate check accepts no forged sync aggregate call of the run.
+    (sound : checks.AggregateSoundOn (· ∈ syncAggregateCalls run) signed)
+    {call : Array BLSPubkey × ByteArray × BLSSignature}
+    (hcall : call ∈ syncAggregateCalls run) {key : BLSPubkey} (hkey : key ∈ call.1) :
+    signed key call.2.1 :=
+  -- The call lists a key, so the BLS fast aggregate check accepts it.
+  sound _ _ _ hcall (bls ▸ syncAggregateCalls_fastAggregateVerify bls initialized hcall
+    (Array.ne_empty_of_mem hkey)) key hkey
+
 /-- From Altair, each block of the run has its sync aggregate call: each read of the call succeeds.
 
 The call reads the state after the operations of the block, as the sync check does. -/

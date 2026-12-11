@@ -11754,7 +11754,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The header calls have their own bound, `DirectSafety.twoRunsFailProbability_le_coCdhAdvantage`, in a game without a deposit oracle.
   The signed-call bound below also covers them, with the aggregate calls, in the deposit game.
   A second bound below adds the payload attestation calls from Gloas.
-  No bound covers the sync aggregates: their calls are stated below, but no game lists them.
+  A third bound below adds the sync aggregate calls from Altair.
   No theorem proves the converse: that every win of `withCalls` is a winning aggregate call of the runs.
   The bound with a named call loses `log2 n + log2 q` bits against the co-Diffie-Hellman solver, and the runs-only bound loses `log2 n + log2 (q + H + 1)`.
   Applying that game to Ethereum still relies on two things outside the theorem.
@@ -11826,7 +11826,20 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   `Run.mem_syncAggregateCallList` (same file) shows that each sync aggregate call of the run is in that list, and `Run.syncAggregateCalls_finite` (same file) that the sync aggregate calls of a run are finite.
   `Run.length_syncAggregateCallList_le` (same file) bounds the list by one call for each block of the run.
   `Run.keys_size_le_of_mem_syncAggregateCallList` (same file) bounds each call by `SYNC_COMMITTEE_SIZE` keys.
-  No theorem bounds the probability that a sync aggregate call wins: no game lists these calls yet.
+  From Altair the sync aggregate calls go into the same game.
+  `DirectSafety.twoRunsAggregateAnyFailProbabilityOn_signedSyncCalls_le_coCdhAdvantage_of_blockCount_le` (`Consensus/Proofs/DirectSafety/SignedCallsForgeryStep.lean`) bounds the aggregate, header, payload attestation and sync aggregate calls of two runs in one deposit game, for one forger.
+  Its list adds the replay above, so `H` also adds `B`, one call for each block.
+  `K` adds `B` times `SYNC_COMMITTEE_SIZE`, the most keys of a sync aggregate call.
+  `DirectSafety.exists_winsOn_signedSyncCalls_of_not_bls` (same file) turns a failure of the aggregate check on the aggregate, payload attestation or sync aggregate calls, or of the header check on the header calls, into a winning call at concrete hashes.
+  A failure on a sync aggregate call is a failure on the signers' keys, not on the keys that the check of the block read.
+  `DirectSafety.syncAggregateCalls_signed` (`Consensus/Proofs/DirectSafety/Signatures.lean`) states what the aggregate assumption on the sync aggregate calls of a run gives: each key of a sync aggregate call signed the message of the call.
+  It holds in a run from a Phase 0 genesis built from deposits under the BLS checks, whichever keys the check of the block read.
+  The same two assumptions apply, and the Ethereum domain types they name include `DOMAIN_SYNC_COMMITTEE`, under which the members of a sync committee sign a block root.
+  The same classical win test and the same classical deposit choice apply, and no theorem proves the converse.
+  At `B = 3 * 2^64` on the mainnet preset its `H` is still about `2^73`, since a block adds one call to the 168 counted above.
+  So this bound also loses about `log2 n + 73` bits.
+  At that `B`, `K` is about `2^90`, so `2 * (qD + 2 * K) + 1 <= r` holds for every `qD` below `2^253`, the scalar field order `r` being about `2^254.86`.
+  It covers no single check other than those of slashed headers.
 - ECDSA: the bijection in the middle of the conversion `x_R mod n` is a uniform permutation, which the adversary evaluates in both directions.
   In ECDSA that bijection is the identity on integers below `2^256`, so the model idealises the conversion, as §4 of [Fersch, Kiltz and Poettering](https://doi.org/10.1145/2976749.2978413) does.
   The model draws the deterministic nonces of RFC 6979 as a random function of the message, so each message has one signature.
