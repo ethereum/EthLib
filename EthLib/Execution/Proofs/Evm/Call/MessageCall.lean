@@ -8,7 +8,7 @@ public import EthLib.Execution.Proofs.State.Tracker
 /-!
 # Proofs: `Evm.Call.MessageCall`
 
-The theorems below state how a message and a creation end.
+The theorems below state how a creation starts, and how a message and a creation end.
 
 They cover the writes, the logs, the refunds, the touches, the gas and the errors.
 
@@ -290,9 +290,11 @@ theorem touchedOnError_of_outside {caller child : Evm fork Meter}
 
 /-! ## The start of a creation -/
 
-/-- The start of a creation wipes the storage of its address and records the address as created.
+/-- A successful start of a creation wipes the storage of its address and records it as created.
 
-From Spurious Dragon it then raises the nonce of the address, and before, it gives that state. -/
+From Spurious Dragon, it then raises the nonce of the address.
+
+Before Spurious Dragon, it stops after the record. -/
 theorem prepareCreation_eq_ok {state prepared : TransactionState} {address : Address}
     (h : prepareCreation fork state address = .ok prepared) :
     (.spuriousDragon ≤ fork ∧
@@ -335,6 +337,8 @@ theorem prepareCreation_ne_error {state : TransactionState} {address : Address}
     rw [h]
     nofun
   · nofun
+
+/-! ## Errors that abort the run -/
 
 /-- An error of the state aborts the run. -/
 private theorem aborts_of_mapError_state {α : Type} {x : Except State.StateError α}
