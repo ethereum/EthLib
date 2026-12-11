@@ -1055,7 +1055,7 @@ The model shares no definition with the code: its words are natural numbers belo
 Its Poly1305 works over natural numbers modulo `2^130 - 5`, one 16-byte chunk at a time, as the pseudocode of §2.5.1 does.
 `block_eq_spec` proves that the block of the code is the model's block, for every key, counter and nonce, through the quarter round (`quarterRound_eq_spec`) and the inner block of §2.3.1.
 `poly1305_eq_spec` and `poly1305Key_eq_spec` prove the same for Poly1305, for every key and message, and for the one-time key of §2.6.
-`crypt_eq_ok_iff_spec` proves that the cipher accepts exactly when the counter does not pass `2^32 - 1`, and then gives the model's ciphertext of §2.4.1.
+`crypt_eq_ok_iff_spec` proves that the cipher accepts exactly when `counter + ⌈len/64⌉ ≤ 2^32`, so no block's counter passes `2^32 - 1` (§2.3), and then gives the model's ciphertext of §2.4.1.
 `encrypt_eq_ok_iff_spec` and `decrypt_eq_ok_iff_spec` prove that the AEAD accepts exactly within the limits of §2.8, and then gives the model's ciphertext and tag, or the model's plaintext.
 The model has no limits of its own, so the theorems carry them.
 The theorems hold for every input, with no evaluation of test vectors in the kernel.

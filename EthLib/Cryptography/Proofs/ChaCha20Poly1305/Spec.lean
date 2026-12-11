@@ -136,7 +136,7 @@ def poly1305Mac (msg key : List UInt8) : List UInt8 :=
     let n := leNum ((msg.drop (16 * i)).take 16 ++ [0x01])
     -- `a += n; a = (r * a) % p`.
     (r * (a + n)) % p) 0
-  -- `a += s; return num_to_16_le_bytes(a)`.
+  -- `a += s`, and the tag is `num_to_16_le_bytes(a)`, the 16 low bytes of `a`.
   leBytes 16 (a + s)
 
 /-- `poly1305_key_gen(key, nonce)` of RFC 8439 §2.6.1: the first 32 bytes of block 0. -/
@@ -319,7 +319,7 @@ theorem toNat_uint32OfBytes (b0 b1 b2 b3 : UInt8) :
   omega
 
 /-- Four bytes from position `n` of a list are its entries `n` to `n + 3`. -/
-theorem take_four_drop {α : Type} (l : List α) (n : Nat) (h : n + 4 ≤ l.length) :
+private theorem take_four_drop {α : Type} (l : List α) (n : Nat) (h : n + 4 ≤ l.length) :
     (l.drop n).take 4 = [l[n], l[n + 1], l[n + 2], l[n + 3]] := by
   apply List.ext_getElem?
   intro k
