@@ -234,6 +234,29 @@ theorem sendEth_announced (session : EthSession) {txs : List Encoded} {tx : Enco
     exact absurd hann
       ((sendEth_transactions session next txs h).2.2 _ (List.mem_map_of_mem hmem)).2.2
 
+/-- Once both Status messages have passed, this node sends a Transactions message of new hashes.
+
+Its hashes then count as sent, and nothing else changes. -/
+theorem sendEth_transactions_of_fresh (session : EthSession) (txs : List Encoded)
+    (sent : session.statusSent = true) (active : session.remoteStatus.isSome = true)
+    (hne : txs ≠ []) (hnd : (txs.map wireHash).Nodup)
+    (hfresh : ∀ x ∈ txs.map wireHash,
+      x ∉ session.sentTxs ∧ x ∉ session.receivedTxs ∧ x ∉ session.announcedTxs)
+    (hblob : ∀ tx ∈ txs, mayBroadcastWire tx = true) :
+    sendEth session (.transactions txs) =
+      some { session with sentTxs := session.sentTxs ++ txs.map wireHash } := by
+  -- No hash is in the search tree of the known hashes.
+  have hall : (txs.map wireHash).all (fun x => !session.knownTxs.contains x) = true := by
+    rw [List.all_eq_true]
+    intro x hx
+    obtain ⟨a, b, c⟩ := hfresh x hx
+    simp [EthSession.knownTxs, Std.TreeSet.contains_ofList, a, b, c]
+  have hb : txs.all mayBroadcastWire = true := List.all_eq_true.mpr hblob
+  simp [sendEth, sent, active, Message.transactionHashes, hne, hnd, hb] at hall ⊢
+  intro x hx
+  have := hall x hx
+  rw [← Std.TreeSet.contains_iff_mem]; simp [this]
+
 /-- Once both Status messages have passed, this node sends any answer of PooledTransactions.
 
 It does so whatever the peer knows.

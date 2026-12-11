@@ -24,7 +24,7 @@ The source leaves some reactions open, and the session decides none of them:
 
 The session also turns a should of Transaction Exchange into a rule.
 
-No Transactions message holds a transaction that the peer announced.
+No Transactions message holds a transaction that the peer announced before it.
 -/
 
 @[expose] public section
@@ -67,7 +67,7 @@ structure EthSession where
 
   A node should never send a transaction back to a peer that it can determine already knows of it.
 
-  The section Transaction Exchange states this rule, and an announcement shows that knowledge.
+  The section Transaction Exchange recommends this, and an announcement shows that knowledge.
 
   The session keeps every announced hash; the source says a node usually remembers recent ones.
   -/
@@ -77,9 +77,9 @@ structure EthSession where
 def EthSession.init (version : EthVersion) : EthSession :=
   ⟨version, none, false, [], [], [], []⟩
 
-/-- The hashes of the transactions that the peer knows, as far as the session can tell.
+/-- The hashes that this node sent, and that the peer sent or announced.
 
-This node sent them, or the peer sent or announced them.
+The hashes that this node announced are not among them.
 
 They sit in a search tree, so each test costs a logarithm. -/
 def EthSession.knownTxs (session : EthSession) : Std.TreeSet Hash32 :=

@@ -3313,7 +3313,7 @@ On the proof-of-stake networks that the session assumes, NewBlockHashes and NewB
 `snapAllowed` says whether the shared capabilities meet the requirement of snap, since [Relation to eth](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#relation-to-eth) makes snap "a dependent satellite of eth".
 
 `receiveEth_beforeStatus`, `receiveEth_status_iff`, `receiveEth_response`, `receiveEth_unsolicited`, `receiveEth_discard`, `receiveEth_secondStatus`, `receiveEth_sentTxs`, `receiveEth_receivedTxs` and `receiveEth_announcedTxs` (`Execution/Proofs/Network/Session.lean`) state the receiving steps.
-`sendEth_beforeStatus`, `sendEth_beforeOwnStatus`, `sendEth_pending`, `sendEth_blob`, `sendEth_announced`, `sendEth_pooledTransactions` and `sendEth_newPooledTransactionHashes` state the sending steps.
+`sendEth_beforeStatus`, `sendEth_beforeOwnStatus`, `sendEth_pending`, `sendEth_blob`, `sendEth_announced`, `sendEth_transactions_of_fresh`, `sendEth_pooledTransactions` and `sendEth_newPooledTransactionHashes` state the sending steps.
 `run_sentTxs`, `run_announcedTxs` and `run_no_resend` state that along any run of a session, a Transactions message sends no transaction that went out before, and none that the peer sent or announced before it.
 `run_no_blob` states that along any run, a Transactions message holds no blob transaction.
 `mayBroadcastWire_of_encodeTransaction` (`Execution/Proofs/Network/Pool.lean`) states that the check on the wire agrees with `mayBroadcastWhole` on a decoded transaction.

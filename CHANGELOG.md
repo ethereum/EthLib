@@ -3357,11 +3357,12 @@ Not yet released.
   `EthSession.knownTxs` (new, same file) gives the hashes that the peer knows, as far as the session can tell.
   Once both Status messages have passed, a NewPooledTransactionHashes or PooledTransactions message that this node sends is still never refused.
   `Message.announcedHashes` and `EthEvent.announcedHashes` (new, same file) give the hashes that a message or an event announces.
-  `run_no_resend` (`Execution/Proofs/Network/Session.lean`) also states that a Transactions message holds no hash that the peer announced before it, with two more conditions at its end.
-  `receiveEth_announcedTxs`, `run_announcedTxs`, `sendEth_announced`, `sendEth_pooledTransactions` and `sendEth_newPooledTransactionHashes` are new, in the same file.
+  `run_no_resend` (`Execution/Proofs/Network/Session.lean`) also states that a Transactions message holds no hash that the peer announced before it: its conclusion has two more conjuncts at its end.
+  `receiveEth_announcedTxs`, `run_announcedTxs`, `sendEth_announced`, `sendEth_transactions_of_fresh`, `sendEth_pooledTransactions` and `sendEth_newPooledTransactionHashes` are new, in the same file.
+  `sendEth_transactions_of_fresh` shows that a Transactions message of new transactions, none twice and none a blob transaction, is sent once both Status messages have passed.
   In Python, `session` of `ethlib.execution.network` refuses such a Transactions message.
 
-  Migration: give `announcedTxs` wherever an `EthSession` is built, such as `[]` for a new session, and read the two new conditions at the end of `run_no_resend`.
+  Migration: give `announcedTxs` wherever an `EthSession` is built, such as `[]` for a new session, and take six components instead of four from each hash in the conclusion of `run_no_resend`.
 
 - In Lean, the string theorems of the JSON reader state their characters with `Base.Models.Rfc8259.Chars` (new, `Base/Proofs/Models/Rfc8259.lean`), the string rule of the model of RFC 8259, so the grammar of §7 is written once (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Base.Json.string_eq_some_iff` (`Base/Proofs/Json/Escape.lean`) reads it in place of `Base.Json.Unescapes`, which is removed and had the same cases.
