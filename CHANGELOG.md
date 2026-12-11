@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, twenty-one more consensus rules get their contract, and three more get a theorem, in seven new leaf files (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `Consensus/Proofs/ForkChoice/VoteGroups.lean`: the sums and the failure of the grouped votes of the fork choice, and the slots left before a tick.
+  `Consensus/Proofs/Transition/HelperReads.lean`: a list carried across an upgrade, the search of the deposit queue for a pending validator, the first difference of two arrays, and the hysteresis band of an effective balance.
+  `Consensus/Proofs/Gossip/ClockReads.lean`: the gossip tests of a range of slots and of an epoch, the signing root at an epoch, the subnet parameters before and from PQ, and the names of the subnet topics.
+  `Consensus/Proofs/Gossip/PayloadGasLimits.lean`: each step of the walk that bounds the gas limit of a payload, the gas limit kept for a payload hash or held by a block before Gloas, and whether a block is pending optimistic.
+  `Consensus/Proofs/ProposerSlots.lean`: the proposers of an epoch with the seed of each slot, the start of the Eth1 voting period, and the test of an Eth1 candidate block.
+  `Consensus/Proofs/Transition/PayloadCounts.lean`: the count of PQ registrations of a payload, and the blob limit of a block at each fork.
+  `Consensus/Proofs/SyncDeadlines.lean`: the deadlines of a sync committee message and contribution, and whole seconds of a time.
+
 - In Lean on the PQ branch, nineteen more consensus rules get their contract, in four new leaf files (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Consensus/Proofs/ForkChoice/StoreReads.lean`: the check of an attester slashing in the fork choice, the votes of the payload committee and the timeliness of a block as the store records them, the payload status of a parent, and whether the proposer shuffling of a slot is fixed.
   `Consensus/Proofs/EpochAccounting.lean`: the churn that activations and exits share, the activation queue test before and from Electra, the byte of a participation flag, the reward of a newly set flag, the attesting balance, the shift of the justification bits, and justification and finalization at every fork.
