@@ -17,19 +17,9 @@ import Mathlib.Data.List.Nodup
 /-!
 # Proofs: every builder key passes key validation, and no two builders share a key
 
-A key joins the builder registry only through a deposit whose signature verifies under that key.
+A run keeps each law of the builder keys that a new key keeps.
 
-It joins only when no builder of the registry has it.
-
-Every other step keeps the key at each position of the registry.
-
-So a run keeps each law of the keys that a new key of that kind keeps.
-
-With the BLS checks, it keeps every key valid.
-
-With any checks, it keeps the keys distinct.
-
-A builder may share its key with a validator, since the two registries are apart.
+With the BLS checks, it keeps every key valid; with any checks, it keeps the keys distinct.
 -/
 
 @[expose] public section
@@ -320,6 +310,10 @@ end BuilderKeysHold
 
 /-- A run keeps a law of new keys.
 
+A key joins the registry only through a deposit whose signature verifies under that key.
+
+It joins only when no builder has it, and every other step keeps the key at each position.
+
 Its start must meet the law, as every state before Gloas does. -/
 theorem Run.builderKeysHold {law : List BLSPubkey → Prop}
     (lawful : BuilderKeyLaw config checks law)
@@ -490,7 +484,9 @@ theorem BuilderKeyLaw.nodup : BuilderKeyLaw config checks List.Nodup where
     rw [List.mem_singleton.mp single] at same
     exact fresh (same ▸ member)
 
-/-- No two builders of the registry share a key; a state before Gloas has no builders. -/
+/-- No two builders of the registry share a key; a state before Gloas has no builders.
+
+A builder may still share its key with a validator, since the two registries are apart. -/
 def BuilderKeysDistinct (state : BeaconState preset fork) : Prop :=
   ∀ gloas : .glamsterdam ≤ fork, ((state.builders gloas).data.toList.map (·.pubkey)).Nodup
 
