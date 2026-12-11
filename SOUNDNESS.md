@@ -5876,7 +5876,13 @@ Network aggregates of one data that gossip accepts read one such state, since th
 `AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) reads from the acceptance of each the checks that it passes there: the target is the epoch of the slot, the committee index is below the count, the bits have one bit per member, the aggregate has an attester, and its indexed form passes `isValidIndexedAttestation`.
 When their committees differ, the on-chain aggregate of them then passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at that state.
 The theorem also takes the bounds of `nodup_flatten_of_distinct_committees` at that state, which gossip does not check: the registry is within its limit, and the active validators of the epoch times its committees fit 64 bits.
-No theorem relates that state to the state of the block that includes the aggregate.
+From Electra and within one fork, `onChainAggregate_checks_of_gossip_of_runKept` carries both checks to the state of a block, when that state and the vote state follow one common state by runs.
+Each run is a `RunKept`, which keeps the committees of nearby epochs, and a `SigningContextKept` (`Consensus/Proofs/Transition/SigningContextKept.lean`), which keeps the registry keys as a prefix, the fork versions and the genesis validators root.
+The epoch of the slot must be at most the current epoch of the common state plus `MIN_SEED_LOOKAHEAD`, within its fixed activity, and each run must end before the mix that the seed of that epoch reads is written again, as `RunKept.committees_agree` asks.
+`RunKept.attestationChecks` (same file) states this transfer for any attestation that passes both checks after one of the runs.
+Each signer is active at the epoch of the slot in the common state, so it is in that registry and has one key in both states.
+No theorem derives the common state from the store: a caller supplies the two runs, for example from the chain steps that reach the voted block and the block that includes the aggregate.
+Runs stay within one fork, so the theorem says nothing of an aggregate whose vote and inclusion fall on two sides of an upgrade.
 Nothing in gossip makes aggregates share one data; the proposer, not gossip, groups the aggregates by their data.
 Their committees differ, and no validator attests in two of them.
 A proposer that joins two aggregates of one committee breaks the condition that the committees differ, and the theorem then says nothing.
