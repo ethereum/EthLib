@@ -33,7 +33,7 @@ theorem touchedAccounts_finishSelfdestruct (hfork : .paris ≤ fork) {beneficiar
     {refund : Nat} {evm after : Evm fork Meter}
     (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     after.substate.touchedAccounts = evm.substate.touchedAccounts := by
-  obtain ⟨-, st, -, rfl⟩ := finishSelfdestruct_eq_ok h
+  obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
   dsimp only
   split
   · rename_i hc

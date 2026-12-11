@@ -3464,7 +3464,40 @@ Not yet released.
   The private `setOrAppendList_exists_ok` had no reader left and is removed.
   No other existing statement changes.
 
+- In Lean, `FinishSelfdestructRun` (`Execution/Proofs/Evm/Instructions/SelfDestruct.lean`) names the steps of a successful end of SELFDESTRUCT ([#6092](https://github.com/ethereum/EthLib/issues/6092)).
+  It holds the fact that the frame is not static, `dynamicOk`, and the state after the transfer of the balance, `state`, with the fact of the transfer, `stateOk`.
+  `FinishSelfdestructRun.result` is the frame halted with that state, and with the accounts to delete, the logs, the simulated logs, the refund counter and the touched accounts updated.
+  `finishSelfdestruct_steps` gives a run, and `finishSelfdestruct_eq_result` takes a given run and states that the end of SELFDESTRUCT succeeds and returns `run.result`.
+  29 proofs in 27 files outside `Execution/Proofs/Evm/Instructions/SelfDestruct.lean` read `finishSelfdestruct_eq_ok` by position, at 29 call sites.
+  28 took it apart into its four parts, and `staticStep_selfdestructStep_of_isStatic` (`Execution/Proofs/Evm/Instructions/Static.lean`) projected its first fact.
+  2 more unfolded the end of SELFDESTRUCT and read its success: `selfdestructOpStep_keeps` (`Execution/Proofs/Evm/Call/MeterSteps.lean`) and `selfdestructStep_follows` (`Execution/Proofs/Evm/OpTables/State.lean`).
+  These 31 proofs now cite `finishSelfdestruct_steps`, at 31 call sites in 29 files.
+  At 21 of them they read `run.stateOk`, at 9 only the result, and at 1 `run.dynamicOk`.
+  The 7 proofs of `Execution/Proofs/Evm/Instructions/SelfDestruct.lean` that read `finishSelfdestruct_eq_ok` keep their statements and now read the run.
+  `finishSelfdestruct_eq_ok` then has no reader left, so it is removed (see below).
+  No proof cites `finishSelfdestruct_eq_result`.
+  In an experiment on commit `4a3ead91`, a fork adds a Hegotá check before the transfer, as its own function that can fail and writes nothing.
+  The old statement gained the fact of the check after the fact that the frame is not static, and the run gained it as a field.
+  The check then breaks 6 proofs outside `Execution/Proofs/Evm/Instructions/SelfDestruct.lean`, against 36 before.
+  Those 6 unfold the end of SELFDESTRUCT, so they break on both sides.
+  One of them is `selfdestructOpStep_measure_lt`, in the library file `Execution/Evm/Instructions/SelfDestruct.lean`, which cannot import the proofs.
+  In another experiment on that commit, a Hegotá step comes after the transfer, as its own function.
+  It sets the balance of the current account to 0, which can fail, and returns a new state.
+  The deletion and the touched beneficiary then read that new state.
+  The old statement gained the new state and its fact after the fact of the transfer.
+  The run gained them as two fields, and its result takes the new state.
+  The step then breaks 26 proofs outside `Execution/Proofs/Evm/Instructions/SelfDestruct.lean`, against 35 before.
+  The 21 proofs that read `run.stateOk` break, since the state of the result is no longer the state of the transfer.
+  5 of the 6 proofs that unfold the step break too.
+  No statement that stays changes.
+
 ### Changes that break callers
+
+- In Lean, `finishSelfdestruct_eq_ok` (`Execution/Proofs/Evm/Instructions/SelfDestruct.lean`) is removed ([#6092](https://github.com/ethereum/EthLib/issues/6092)).
+  It restated by position the fact that the frame is not static, the fact of the transfer and the frame that the step returns.
+  No proof read it.
+  Migration: take the run with `obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h`, then read `run.dynamicOk` and `run.stateOk` by name.
+  The frame after the step is then `run.result`, whose state is `run.state`, and `dsimp only [FinishSelfdestructRun.result]` unfolds its substate.
 
 - The block rewards of the Beacon API report what the slashings of a block pay its proposer: the whole whistleblower reward of each validator that they slash ([#6089](https://github.com/ethereum/EthLib/pull/6089)).
   The schema of beacon-APIs names each slashing part the reward component due to the slashings that the block includes.

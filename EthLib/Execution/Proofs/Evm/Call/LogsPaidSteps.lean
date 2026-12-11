@@ -283,7 +283,7 @@ theorem logsPotential_selfdestructStep [LawfulGasMeter Meter] {evm after : Evm f
     have g := paid.gasHeld
     have l4 : e4.substate.logs = evm.substate.logs :=
       (chargeStateGas_sameContext h4).logs.trans ((chargeGas_sameContext h3).logs.trans l2)
-    obtain ⟨-, _, -, rfl⟩ := finishSelfdestruct_eq_ok h
+    obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
     -- From Glamsterdam, SELFDESTRUCT may add a transfer log.
     have hw := logsWeight_pushTransferLog (fork := fork) e4.substate.logs
       e4.message.currentTarget (toAddressMasked w)

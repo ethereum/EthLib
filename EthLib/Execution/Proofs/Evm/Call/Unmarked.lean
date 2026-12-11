@@ -65,7 +65,7 @@ theorem stepRules_unmarked (address : Address) :
   -- SELFDESTRUCT marks for deletion at most the account that runs it.
   selfdestruct _ _ h := by
     refine ⟨fun hne => message_finishSelfdestruct h ▸ hne, fun hne hx => ?_⟩
-    obtain ⟨-, st, -, rfl⟩ := finishSelfdestruct_eq_ok h
+    obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
     dsimp only
     split
     · rw [Std.ExtTreeSet.mem_insert]

@@ -119,8 +119,8 @@ theorem supply_selfdestructStep {evm after : Evm fork Meter}
     after.state.supply + (selfdestructStepLog evm after).total = evm.state.supply := by
   obtain ⟨word, rest, paid, stack, hpaid, -, -, ⟨refund, finished⟩ | halted⟩ :=
     selfdestructStep_eq_ok h
-  · obtain ⟨-, state, transfer, rfl⟩ := finishSelfdestruct_eq_ok finished
-    have hsum := supply_selfdestructTransfer transfer
+  · obtain ⟨run, rfl⟩ := finishSelfdestruct_steps finished
+    have hsum := supply_selfdestructTransfer run.stateOk
     rw [selfdestructBurn_of_staticStep hpaid] at hsum
     have prior := TransactionState.supply_eq_of_sameOutside hpaid.state
     simp only [selfdestructStepLog, stack]
@@ -128,7 +128,7 @@ theorem supply_selfdestructStep {evm after : Evm fork Meter}
         (toAddressMasked word) = 0
     · simp only [selfdestructLog, zero, ↓reduceIte]
       split <;> simp only [BurnLog.total] <;> omega
-    · have cleared := balanceOf_selfdestructTransfer_eq_zero transfer
+    · have cleared := balanceOf_selfdestructTransfer_eq_zero run.stateOk
           (fun hzero => zero ((selfdestructBurn_of_staticStep hpaid _).symm.trans hzero))
       rw [hpaid.message] at cleared
       simp only [cleared, ↓reduceIte, total_selfdestructLog]

@@ -98,8 +98,8 @@ omit [GasMeter Meter] in
 private theorem noNewCode_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     NoNewCode evm.state after.state := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  exact noNewCode_selfdestructTransfer hst
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact noNewCode_selfdestructTransfer run.stateOk
 
 /-- Each write of a step keeps the created accounts of its transaction.
 

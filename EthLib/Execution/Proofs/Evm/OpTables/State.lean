@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Evm.OpTables.Parts
 public import EthLib.Execution.Proofs.Evm.Gas.Prices
 public import EthLib.Execution.Proofs.Evm.Call.Reads
+import EthLib.Execution.Proofs.Evm.Instructions.SelfDestruct
 
 /-!
 # Proofs: the instructions that read accounts, use storage, log and self-destruct follow the tables
@@ -219,14 +220,11 @@ theorem selfdestructStep_follows {evm after : Evm fork Meter}
   rcases keepReads_eq_ok_halt h with h | ⟨e, -, he, rfl⟩
   · obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    unfold finishSelfdestruct at h
-    split at h
-    · cases h
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact ((((m.trans (chargeGas_moves h2)).trans (chargeStateGas_moves h3)).weaken (t' := 1)
-        (l' := 0) (p' := (gasSchedule fork).OPCODE_SELFDESTRUCT_BASE)
-        (hp := by simp only [selfdestructCost]; omega)).follows rfl rfl rfl rfl)
+    -- The end of SELFDESTRUCT returns a run, whose result keeps the stack, gas, code and jumps.
+    obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
+    exact ((((m.trans (chargeGas_moves h2)).trans (chargeStateGas_moves h3)).weaken (t' := 1)
+      (l' := 0) (p' := (gasSchedule fork).OPCODE_SELFDESTRUCT_BASE)
+      (hp := by simp only [selfdestructCost]; omega)).follows rfl rfl rfl rfl)
   · exact .halt m (Nat.le_refl _) he
 
 end EthLib.Execution.Evm
