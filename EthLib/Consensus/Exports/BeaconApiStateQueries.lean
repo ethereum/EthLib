@@ -54,7 +54,7 @@ instance : ExportError BeaconApi.ErrorMessage where
 def apiStateQueryOf (args : String × String × ByteArray × String × Option UInt64) :
     Result PyValue := do
   let (name, fork, state, query, epoch) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let state ← decodeInput (BeaconState preset fork) state
   let envelope ← toResult none (BeaconApi.stateQuery state (← stateQueryOf query epoch))
   return PyValue.ofJson envelope.toJson
@@ -72,7 +72,7 @@ def apiStateQueryExport (args : PyValue) : Result PyValue := pyExport apiStateQu
 /-- The SSZ body of the response to a query on a state. -/
 def apiStateQuerySszOf (args : String × String × ByteArray × String) : Result ByteArray := do
   let (name, fork, state, query) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let state ← decodeInput (BeaconState preset fork) state
   let some body := BeaconApi.stateQuerySsz state (← stateQueryOf query none)
     | rejectArgument none s!"the query {query} has no SSZ body"

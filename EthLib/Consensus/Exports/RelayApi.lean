@@ -40,7 +40,7 @@ def relaySubmissionBidOf (args : String × String × ByteArray × Cryptography.B
     Result ByteArray := do
   let (name, fork, data, pubkey) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   if range : HasBuilderApi fork then
     let request ← toResult "input rejected"
       (SszType.deserialize (SubmitBlockRequest preset fork) data)
@@ -59,7 +59,7 @@ def relayVerifyBidValueOf (args : String × String × ByteArray × ExecutionAddr
     Result Bool := do
   let (name, fork, data, feeRecipient, bidValue, balanceDifference) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   if deneb : .dencun ≤ fork ∧ fork < .glamsterdam then
     let payload ← toResult "input rejected"
       (SszType.deserialize (ExecutionPayload preset fork) data)
@@ -80,7 +80,7 @@ def relayValidatorsOf (args : String × String × ByteArray × List ByteArray) :
     Result PyValue := do
   let (name, fork, state, kept) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   if fulu : .fusaka ≤ fork ∧ fork < .glamsterdam then
     let state ← toResult "state rejected" (SszType.deserialize (BeaconState preset fork) state)
     let entries ← kept.mapM fun bytes =>

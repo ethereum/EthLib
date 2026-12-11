@@ -37,6 +37,16 @@ For a signature check, an unknown name, an unsigned container or a fork out of r
 Bytes that do not decode, or a root that fails, keep the code of their SSZ error.
 
 A failed step of the transition keeps its code, and its printed form on one line.
+
+From PQ a validator has a leanXMSS key and no BLS key.
+
+The Builder API gives the requests that a proposer signs no PQ form.
+
+EthLib's choice: from PQ an export of such a request fails with code 0.
+
+The check of a fetched bid and the submission of a full block take their checks of signatures.
+
+Their C exports sit in the root of the exports that import leanVM, which check leanXMSS from PQ.
 -/
 
 public section
@@ -51,7 +61,7 @@ def isValidBuilderSignatureOf (args : String × String × Option PyValue × Stri
     Result Bool := do
   let (name, fork, replacements, type, data) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   unless HasBuilderApi fork do
     rejectArgument none s!"no Builder API messages at {fork.name}"
   let config ← configWithValue name replacements
@@ -85,7 +95,7 @@ def unblindOf (args : String × String × ByteArray × ByteArray) :
     Result (Option (Root × ByteArray)) := do
   let (name, fork, blinded, revealed) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   if range : HasBuilderApi fork then
     let signed ← toResult "input rejected"
       (SszType.deserialize (SignedBlindedBeaconBlock preset fork) blinded)
@@ -121,7 +131,7 @@ def submitBlindedBlockStatusOf
     (args : String × String × ByteArray × ByteArray × ByteArray × String) : Result Nat := do
   let (name, fork, pre, blinded, payload, version) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   let config ← configWithValue name none
   let version ← match version with
     | "v1" => pure BuilderApi.SubmitVersion.v1
@@ -150,27 +160,23 @@ def submitBlindedBlockStatusExport (args : PyValue) : Result PyValue :=
 
 The builder holds the state of the proposal.
 
-The signatures are checked with BLS, as the source asks.
+The given checks verify the signatures.
+
+The export passes BLS checks before PQ, as the source asks, and leanXMSS ones from PQ.
 
 The execution layer accepts every payload. -/
-def submitSignedBlockStatusOf (args : String × String × ByteArray × ByteArray) : Result Nat := do
+def submitSignedBlockStatusOf (checks : SignatureChecks)
+    (args : String × String × ByteArray × ByteArray) : Result Nat := do
   let (name, fork, pre, signed) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   let config ← configWithValue name none
   if .glamsterdam ≤ fork then
     let state ← toResult "state rejected" (SszType.deserialize (BeaconState preset fork) pre)
     let signed ← toResult "input rejected"
       (SszType.deserialize (SignedBeaconBlock preset fork) signed)
-    return BuilderApi.submitSignedBlockStatus config .bls (.constant true) state signed
+    return BuilderApi.submitSignedBlockStatus config checks (.constant true) state signed
   else rejectArgument none s!"no full block submission before Gloas, at {fork.name}"
-
-/-- The status of a request that submits a full signed beacon block: 202 when valid, else 400.
-
-The arguments are the name of the preset, the fork, the state and the signed block. -/
-@[export eth_consensus_submit_signed_block_status]
-def submitSignedBlockStatusExport (args : PyValue) : Result PyValue :=
-  pyExport submitSignedBlockStatusOf args
 
 /-- The name of the rule that refuses a registration. -/
 def RegistrationError.reason : BuilderApi.RegistrationError → String
@@ -188,7 +194,7 @@ def processRegistrationOf
     Result (Option String) := do
   let (name, fork, replacements, state, kept, data, now) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   unless HasBuilderApi fork do
     rejectArgument none s!"no Builder API messages at {fork.name}"
   let config ← configWithValue name replacements
@@ -223,7 +229,7 @@ def isEligibleForBidOf
       Cryptography.Bls.BLSPubkey) : Result Bool := do
   let (name, fork, state, kept, slot, parentHash, pubkey) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   if range : HasBuilderApi fork then
     let state ← decodeRejected (BeaconState preset fork) "state" state
     let entries ← kept.mapM (decodeRejected SignedValidatorRegistrationV1 "registry")
@@ -257,7 +263,7 @@ def processBidOf
     Result (Option String) := do
   let (name, fork, replacements, state, data, feeRecipient) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   if range : HasBuilderApi fork then
     let config ← configWithValue name replacements
     let state ← toResult "state rejected" (SszType.deserialize (BeaconState preset fork) state)
@@ -285,15 +291,27 @@ def preferencesByKey (known : List ProposerPreferences) (key : Slot × Root) :
     Option ProposerPreferences :=
   known.find? fun preferences => (preferences.proposalSlot, preferences.dependentRoot) == key
 
-/-- From Gloas: whether a builder serves a request for a bid, on its store and on its state. -/
+/-- From PQ a validator has a leanXMSS key and no BLS key, which signs a request to a builder.
+
+The Builder API gives those requests no PQ form.
+
+EthLib's choice: from PQ an export of one fails with code 0. -/
+def rejectBlsRequests (fork : Fork) : Result Unit := do
+  if .pq ≤ fork then
+    rejectArgument none s!"{fork.name} removes the BLS keys that sign builder requests"
+
+/-- From Gloas to Heze: whether a builder serves a request for a bid, on its store and state. -/
 def isEligibleForBidGloasOf
     (args : StoreCaseArgs (ByteArray × List ByteArray × UInt64 × Hash32 × Root ×
       Cryptography.Bls.BLSPubkey)) : Result Bool := do
   let (name, fork, anchorState, anchorBlock, steps, verify, state, received, slot, parentHash,
     parentRoot, pubkey) := args
-  let fork' ← forkOf fork.toUTF8
+  let fork' ← forkOf fork.toUTF8 .pq
   unless .glamsterdam ≤ fork' do rejectArgument none s!"no Gloas bids at {fork'.name}"
-  let ⟨preset, fork, _, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
+  -- The request names the BLS key of its proposer.
+  rejectBlsRequests fork'
+  let ⟨preset, fork, _, store⟩ ← storeOfCase .bls (name, fork, anchorState, anchorBlock, steps,
+    verify)
   if gloas : .glamsterdam ≤ fork then
     let state ← decodeRejected (BeaconState preset fork) "state" state
     let received ← received.mapM (decodeRejected ProposerPreferences "preferences")
@@ -301,7 +319,7 @@ def isEligibleForBidGloasOf
       slot parentHash parentRoot pubkey)
   else rejectArgument none s!"no Gloas bids at {fork.name}"
 
-/-- From Gloas: whether a builder serves a request for a bid.
+/-- From Gloas to Heze: whether a builder serves a request for a bid.
 
 The arguments start with a fork choice case, whose steps build the builder's store.
 
@@ -333,55 +351,43 @@ def ValidateBidError.reason : BuilderApi.ValidateBidError → String
   | .fault _ => "fault"
 
 /-- From Gloas: None when a proposer accepts a fetched bid, or the rule that refuses it. -/
-def validateBidOf
+def validateBidOf (checks : SignatureChecks)
     (args : StoreCaseArgs (Option PyValue × ByteArray × Hash32 × List ByteArray × UInt64 ×
       ByteArray × ByteArray)) : Result (Option String) := do
   let (name, fork, anchorState, anchorBlock, steps, verify, replacements, state, parentHash,
     received, parentGasLimit, parentRequests, data) := args
-  let fork' ← forkOf fork.toUTF8
+  let fork' ← forkOf fork.toUTF8 .pq
   unless .glamsterdam ≤ fork' do rejectArgument none s!"no Gloas bids at {fork'.name}"
   let ⟨preset, fork, config, store⟩ ←
-    storeOfCaseWith (name, fork, anchorState, anchorBlock, steps, verify) replacements
+    storeOfCaseWith checks (name, fork, anchorState, anchorBlock, steps, verify) replacements
   if gloas : .glamsterdam ≤ fork then
     let state ← decodeRejected (BeaconState preset fork) "state" state
     let received ← received.mapM (decodeRejected ProposerPreferences "preferences")
     let parentRequests ← decodeRejected (ExecutionRequests preset fork) "requests" parentRequests
     let signed ← decodeRejected (SignedExecutionPayloadBid preset fork) "bid" data
-    match BuilderApi.validateBid config .bls store state gloas parentHash
+    match BuilderApi.validateBid config checks store state gloas parentHash
         (preferencesByKey received) parentGasLimit parentRequests signed with
     | .ok () => return none
     | .error (.fault e) => toResult none (.error e)
     | .error e => return some (ValidateBidError.reason e)
   else rejectArgument none s!"no Gloas bids at {fork.name}"
 
-/-- From Gloas: None when a proposer accepts a fetched bid, or the name of the rule that refuses it.
-
-The arguments start with a fork choice case, whose steps build the proposer's store.
-
-Then come replacements of the configuration of the preset, the state and the requested parent hash.
-
-Then come the preferences that the proposer knows, and the gas limit and requests of the parent.
-
-The signed bid comes last.
-
-Bytes that do not decode have code 0, and a value that cannot be read keeps its own code. -/
-@[export eth_consensus_validate_bid]
-def validateBidExport (args : PyValue) : Result PyValue :=
-  pyExport validateBidOf args
-
 /-- Whether a proposer key signed a Gloas request authentication. -/
 def verifyBuilderRequestAuthSignatureOf
     (args : String × String × Option PyValue × Cryptography.Bls.BLSPubkey × ByteArray) :
     Result Bool := do
   let (name, fork, replacements, pubkey, data) := args
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   unless .glamsterdam ≤ fork do
     rejectArgument none s!"no builder request authentication at {fork.name}"
+  rejectBlsRequests fork
   let config ← configWithValue name replacements
   let signed ← toResult "input rejected" (SszType.deserialize SignedBuilderRequestAuth data)
   toResult "root rejected" (verifyBuilderRequestAuthSignature config .bls signed pubkey)
 
-/-- Whether a proposer key signed a Gloas request authentication given in SSZ. -/
+/-- From Gloas to Heze: whether a proposer key signed a request authentication given in SSZ.
+
+PQ fails with code 0. -/
 @[export eth_consensus_verify_builder_request_auth_signature]
 def verifyBuilderRequestAuthSignatureExport (args : PyValue) : Result PyValue :=
   pyExport verifyBuilderRequestAuthSignatureOf args
@@ -401,16 +407,17 @@ def builderRequestAuthFailuresOf
     (args : String × String × Option PyValue × ByteArray × UInt64 × Cryptography.Bls.BLSPubkey ×
       Option String × ByteArray) : Result (List String) := do
   let (name, fork, replacements, agreed, pathSlot, pubkey, header, data) := args
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   unless .glamsterdam ≤ fork do
     rejectArgument none s!"no builder request authentication at {fork.name}"
+  rejectBlsRequests fork
   let config ← configWithValue name replacements
   let signed ← toResult "input rejected" (SszType.deserialize SignedBuilderRequestAuth data)
   let failures ← toResult "root rejected"
     (BuilderApi.authFailures config .bls agreed pathSlot pubkey header signed)
   return failures.map AuthFailure.reason
 
-/-- From Gloas: the failed checks of a request for a bid, by name, in order.
+/-- From Gloas to Heze: the failed checks of a request for a bid, by name, in order.
 
 The arguments are the name of the preset and of the configuration, the fork and replacements.
 
@@ -427,7 +434,8 @@ def builderPreferencesFailuresOf
       Cryptography.Bls.BLSPubkey × Option String × ByteArray) : Result (List String) := do
   let (name, fork, replacements, agreed, currentSlot, state, pubkey, header, data) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
+  rejectBlsRequests fork
   if gloas : .glamsterdam ≤ fork then
     let config ← configWithValue name replacements
     let state ← state.mapM fun bytes =>
@@ -440,7 +448,7 @@ def builderPreferencesFailuresOf
     return failures.map AuthFailure.reason
   else rejectArgument none s!"no builder request authentication at {fork.name}"
 
-/-- From Gloas: the failed checks of a request that submits preferences, by name, in order.
+/-- From Gloas to Heze: the failed checks of a request that submits preferences, in order.
 
 The arguments are the preset and configuration name, the fork, replacements and the agreed data.
 
@@ -499,7 +507,7 @@ def versionedBodyOf (fork : Fork) (type : String) : Result ConsensusVersion := d
 def builderApiJsonOf (args : String × String × String × ByteArray) : Result PyValue := do
   let (name, fork, type, data) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   let version ← versionedBodyOf fork type
   let some container := containerOf preset fork type
     | rejectArgument none s!"no container {type} at {fork.name}"
@@ -536,7 +544,7 @@ instance : ExportError BeaconApi.EnvelopeError where
 def builderApiSszOf (args : String × String × String × PyValue) : Result ByteArray := do
   let (name, fork, type, document) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   let version ← versionedBodyOf fork type
   let some container := containerOf preset fork type
     | rejectArgument none s!"no container {type} at {fork.name}"

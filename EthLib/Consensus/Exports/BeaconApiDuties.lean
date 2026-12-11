@@ -15,6 +15,8 @@ The JSON answer is the response without the flag that comes from the store.
 An error response of the API has its own code: 400 or 500.
 
 An unknown name, kind or fork, or an input that does not decode, has code 0.
+
+From PQ, which removes the sync committees, the sync duties fail with code 0.
 -/
 
 @[expose] public section
@@ -38,7 +40,9 @@ def dutyKindOf (kind : String) : Result BeaconApi.DutyKind :=
 def apiDutiesOf (args : String × String × ByteArray × Option PyValue × String × UInt64 ×
     List UInt64 × Root) : Result PyValue := do
   let (name, fork, state, replacements, kind, epoch, indices, genesisRoot) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
+  -- PQ removes the sync committees, and their duties with them.
+  if kind == "sync" then rejectRemovedAtPq fork "the sync duties"
   let config ← configWithValue name replacements
   let state ← decodeInput (BeaconState preset fork) state
   let kind ← dutyKindOf kind

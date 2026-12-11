@@ -17,6 +17,8 @@ The document travels as a Python value: objects, arrays, strings and booleans.
 Bytes also read as hex, and an int as a bare number, which the reader accepts too.
 
 A name with no container at the fork, or none specified there yet, has code 0.
+
+So does a container that PQ drops, and the message says so.
 -/
 
 public section
@@ -30,9 +32,9 @@ open EthLib.Exports (Result PyValue pyExport rejectArgument toResult)
 def apiJsonOf (args : String × String × String × ByteArray) : Result PyValue := do
   let (name, fork, type, data) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   let some container := containerOf preset fork type
-    | rejectArgument none s!"no container {type} at {fork.name}"
+    | noContainer preset fork type
   if !specifiedAt fork type then
     rejectArgument none s!"{type} not yet specified at {fork.name}"
   let value ← toResult "input rejected" (SszType.deserialize container.type data)
@@ -48,9 +50,9 @@ def apiJsonExport (args : PyValue) : Result PyValue := pyExport apiJsonOf args
 def apiSszOf (args : String × String × String × PyValue) : Result ByteArray := do
   let (name, fork, type, document) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   let some container := containerOf preset fork type
-    | rejectArgument none s!"no container {type} at {fork.name}"
+    | noContainer preset fork type
   if !specifiedAt fork type then
     rejectArgument none s!"{type} not yet specified at {fork.name}"
   let value ← toResult "document rejected" (BeaconApi.ofApiJson container.type document.toJson)

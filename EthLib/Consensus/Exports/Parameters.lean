@@ -180,6 +180,10 @@ def forkOf (name : ByteArray) (last : Fork := .hegota) : Result Fork := do
   if .phase0 ≤ fork then return fork.consensus
   else rejectArgument none s!"{fork.name} is not a fork of the beacon chain"
 
+/-- Fails with code 0 from PQ, which removes what the message names. -/
+def rejectRemovedAtPq (fork : Fork) (what : String) : Result Unit := do
+  if .pq ≤ fork then rejectArgument none s!"{fork.name} removes {what}"
+
 /-- The configuration of a name, as JSON. -/
 def configJson (config : Config) : Json := entriesJson (BeaconApi.configEntries config)
 
@@ -207,7 +211,7 @@ def configExport (args : PyValue) : Result PyValue := pyExport configValue args
 def parametersValue (args : String × String) : Result PyValue := do
   let (name, fork) := args
   let preset ← presetOf name
-  return PyValue.ofJson (toJson (parameters preset (← forkOf fork.toUTF8)))
+  return PyValue.ofJson (toJson (parameters preset (← forkOf fork.toUTF8 .pq)))
 
 /-- The parameters of a preset at a fork, as a `dict`.
 

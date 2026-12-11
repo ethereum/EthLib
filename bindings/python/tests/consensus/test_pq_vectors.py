@@ -504,9 +504,7 @@ def _operation(case: Path, *, run: OperationRun) -> bytes:
 
 @pytest.mark.parametrize("case", _params("operations"))
 def test_operation(case: Path) -> None:
-    run: OperationRun = _run_of(
-        case, pyspec_stark.process_operation, consensus.process_operation
-    )
+    run: OperationRun = _run_of(case, pyspec_stark.process_operation, consensus.process_operation)
     _check(lambda: _operation(case, run=run), case)
 
 
@@ -634,7 +632,7 @@ DROPPED_AT_PQ = (
 def test_no_container_dropped_at_pq(container: str) -> None:
     # No static SSZ case names the container at PQ.
     assert not any(_handler(case) == container for case in _case_dirs("ssz_static"))
-    with raises(SszError, f"no container {container} at pq"):
+    with raises(SszError, f"pq removes the container {container}"):
         consensus.ssz_static("minimal", "pq", container, b"")
 
 
@@ -657,9 +655,7 @@ def test_gossip(case: Path) -> None:
 @pytest.mark.parametrize("case", [*_params("fork_choice"), *_params("fast_confirmation")])
 def test_fork_choice(case: Path) -> None:
     # The steps of a case run on one store, which holds the blocks of every fork it meets.
-    run: fork_choice.ForkChoiceRun = _run_of(
-        case, pyspec_stark.fork_choice, consensus.fork_choice
-    )
+    run: fork_choice.ForkChoiceRun = _run_of(case, pyspec_stark.fork_choice, consensus.fork_choice)
     fork_choice.run_case(_preset(case), "pq", case, run=run)
 
 

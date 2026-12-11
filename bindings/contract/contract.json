@@ -4133,7 +4133,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The JSON response of the header endpoint for a signed block, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThe last argument is the SSZ bytes of the signed block."},
+   "The JSON response of the header endpoint for a signed block, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThe last argument is the SSZ bytes of the signed block.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary": "The JSON response of the headers endpoint, as a `dict`.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, headers: list[bytes] | tuple[bytes, ...], slot: int | None, parent_root: bytes | None) -> dict[str, Any]",
@@ -4192,7 +4192,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The JSON response of the headers endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the SSZ bytes of the signed headers that the node holds, the slot and the parent root."},
+   "The JSON response of the headers endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the SSZ bytes of the signed headers that the node holds, the slot and the parent root.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary": "The JSON response of a GET pool endpoint, as a `dict`.",
    "signature":
    "(name: str, fork: str, endpoint: str, items: list[bytes] | tuple[bytes, ...], slot: int | None, committee_index: int | None) -> dict[str, Any]",
@@ -4281,7 +4281,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The JSON response of the envelope endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the root of the block and the SSZ bytes of the signed envelope."},
+   "The JSON response of the envelope endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the root of the block and the SSZ bytes of the signed envelope.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary": "The SSZ body of the envelope answer, as `bytes`.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, root: bytes, envelope: bytes) -> bytes",
@@ -4340,7 +4340,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The SSZ body of the envelope answer, as `bytes`.\n\nThe arguments are those of the JSON answer."},
+   "The SSZ body of the envelope answer, as `bytes`.\n\nThe arguments are those of the JSON answer.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary":
    "The JSON response of the endpoint that gives a proposer its envelope, as a `dict`.",
    "signature":
@@ -4643,7 +4643,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The JSON response of the attestation data endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, the slot and the committee index."},
+   "The JSON response of the attestation data endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, the slot and the committee index.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary":
    "The JSON response of the payload attestation data endpoint, as a `dict`, or None for 204.",
    "signature":
@@ -4703,7 +4703,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The JSON response of the payload attestation data endpoint, as a `dict`, or None for 204.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the slot, and whether the payload and its blob data were seen."},
+   "The JSON response of the payload attestation data endpoint, as a `dict`, or None for 204.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the slot, and whether the payload and its blob data were seen.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary": "The JSON response of the fork choice endpoint, as a `dict`.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, optimistic_roots: list[bytes] | tuple[bytes, ...], config: dict[str, Any] | None) -> dict[str, Any]",
@@ -4762,7 +4762,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The JSON response of the fork choice endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, and replacements of the configuration or None."},
+   "The JSON response of the fork choice endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, and replacements of the configuration or None.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary": "The JSON response of the heads endpoint, as a `dict`.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, optimistic_roots: list[bytes] | tuple[bytes, ...], config: dict[str, Any] | None) -> dict[str, Any]",
@@ -4821,7 +4821,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The JSON response of the heads endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, and replacements of the configuration or None."},
+   "The JSON response of the heads endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, and replacements of the configuration or None.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary": "The JSON response of the syncing endpoint, as a `dict`.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, optimistic_roots: list[bytes] | tuple[bytes, ...], is_syncing: bool, el_offline: bool, config: dict[str, Any] | None) -> dict[str, Any]",
@@ -4880,7 +4880,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The JSON response of the syncing endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, the syncing flag and the offline flag.\n\nLast come replacements of the configuration, or None."},
+   "The JSON response of the syncing endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, the syncing flag and the offline flag.\n\nLast come replacements of the configuration, or None.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary": "The events of the fork choice between two stores of a case.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, first: int, genesis_root: bytes, optimistic_roots: list[bytes] | tuple[bytes, ...], config: dict[str, Any] | None) -> list[tuple[str, str]]",
@@ -4939,7 +4939,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The events of the fork choice between two stores of a case.\n\nThe first arguments build the store as a fork choice case does.\n\nNext comes the number of first steps that the earlier store takes.\n\nThen come the genesis root, and the roots of the blocks whose payload is not yet verified.\n\nLast come replacements of the configuration, or None."},
+   "The events of the fork choice between two stores of a case.\n\nThe first arguments build the store as a fork choice case does.\n\nNext comes the number of first steps that the earlier store takes.\n\nThen come the genesis root, and the roots of the blocks whose payload is not yet verified.\n\nLast come replacements of the configuration, or None.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary":
    "The event of the last run of the fast confirmation rule in a case that passed.",
    "signature":
@@ -4999,7 +4999,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The event of the last run of the fast confirmation rule in a case that passed.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come replacements of the configuration, or None.\n\nThe slot of the clock is that of the store at the run.\n\nA case with no run that passed gives code 0."},
+   "The event of the last run of the fast confirmation rule in a case that passed.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come replacements of the configuration, or None.\n\nThe slot of the clock is that of the store at the run.\n\nA case with no run that passed gives code 0.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary": "The JSON response of the aggregate endpoint, as a `dict`.",
    "signature":
    "(name: str, fork: str, state: bytes, attestations: list[bytes] | tuple[bytes, ...], singles: list[bytes] | tuple[bytes, ...], optimistic_roots: list[bytes] | tuple[bytes, ...], data_root: bytes, slot: int, committee_index: int) -> dict[str, Any]",
@@ -5399,7 +5399,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The answer to each query, against the store after the steps of a fork choice case.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block in SSZ, and the steps.\n\nThen come whether the signature checks run, and the queries."},
+   "The answer to each query, against the store after the steps of a fork choice case.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block in SSZ, and the steps.\n\nThen come whether the signature checks run, and the queries.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary":
    "The JSON body of a response of the Builder API: the version of the fork and the data.",
    "signature": "(name: str, fork: str, type: str, data: bytes) -> Any",
@@ -5950,7 +5950,8 @@
    "error_class": "SszError",
    "docstring":
    "None when a proposer accepts a signed bid, or the name of the rule that refuses it.\n\nThe arguments are the name of the preset and of the configuration, the fork and replacements.\n\nThen come the state of the proposal, the signed bid and the fee recipient that was registered."},
-  {"summary": "From Gloas: whether a builder serves a request for a bid.",
+  {"summary":
+   "From Gloas to Heze: whether a builder serves a request for a bid.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, state: bytes, preferences: list[bytes] | tuple[bytes, ...], slot: int, parent_hash: bytes, parent_root: bytes, pubkey: bytes) -> bool",
    "sequence_reader": "list_or_tuple",
@@ -6008,7 +6009,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "From Gloas: whether a builder serves a request for a bid.\n\nThe arguments start with a fork choice case, whose steps build the builder's store.\n\nThen come the state, the preferences that the builder knows, and the slot of the request.\n\nThen come the parent hash, the parent root and the key of the request.\n\nBytes that do not decode have code 0, and a value that cannot be read keeps its own code."},
+   "From Gloas to Heze: whether a builder serves a request for a bid.\n\nThe arguments start with a fork choice case, whose steps build the builder's store.\n\nThen come the state, the preferences that the builder knows, and the slot of the request.\n\nThen come the parent hash, the parent root and the key of the request.\n\nBytes that do not decode have code 0, and a value that cannot be read keeps its own code."},
   {"summary":
    "From Gloas: None when a proposer accepts a fetched bid, or the name of the rule that refuses it.",
    "signature":
@@ -6068,7 +6069,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "From Gloas: None when a proposer accepts a fetched bid, or the name of the rule that refuses it.\n\nThe arguments start with a fork choice case, whose steps build the proposer's store.\n\nThen come replacements of the configuration of the preset, the state and the requested parent hash.\n\nThen come the preferences that the proposer knows, and the gas limit and requests of the parent.\n\nThe signed bid comes last.\n\nBytes that do not decode have code 0, and a value that cannot be read keeps its own code."},
+   "From Gloas: None when a proposer accepts a fetched bid, or the name of the rule that refuses it.\n\nThe arguments start with a fork choice case, whose steps build the proposer's store.\n\nThen come replacements of the configuration of the preset, the state and the requested parent hash.\n\nThen come the preferences that the proposer knows, and the gas limit and requests of the parent.\n\nThe signed bid comes last.\n\nBytes that do not decode have code 0, and a value that cannot be read keeps its own code.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary":
    "The root and the bytes of the signed block that a signed blinded block and a payload give.",
    "signature":
@@ -6340,9 +6341,9 @@
       {"constructor": "activeFieldsWordWidth", "code": 78}]}],
    "error_class": "SszError",
    "docstring":
-   "The status of a request that submits a full signed beacon block: 202 when valid, else 400.\n\nThe arguments are the name of the preset, the fork, the state and the signed block."},
+   "The status of a request that submits a full signed beacon block: 202 when valid, else 400.\n\nThe arguments are the name of the preset, the fork, the state and the signed block.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary":
-   "Whether a proposer key signed a Gloas request authentication given in SSZ.",
+   "From Gloas to Heze: whether a proposer key signed a request authentication given in SSZ.",
    "signature":
    "(name: str, fork: str, config: dict[str, Any] | None, pubkey: bytes, data: bytes) -> bool",
    "sequence_reader": null,
@@ -6432,9 +6433,9 @@
       {"constructor": "activeFieldsWordWidth", "code": 78}]}],
    "error_class": "SszError",
    "docstring":
-   "Whether a proposer key signed a Gloas request authentication given in SSZ."},
+   "From Gloas to Heze: whether a proposer key signed a request authentication given in SSZ.\n\nPQ fails with code 0."},
   {"summary":
-   "From Gloas: the failed checks of a request for a bid, by name, in order.",
+   "From Gloas to Heze: the failed checks of a request for a bid, by name, in order.",
    "signature":
    "(name: str, fork: str, config: dict[str, Any] | None, agreed: bytes, path_slot: int, pubkey: bytes, version_header: str | None, data: bytes) -> list[str]",
    "sequence_reader": null,
@@ -6523,9 +6524,9 @@
       {"constructor": "activeFieldsWordWidth", "code": 78}]}],
    "error_class": "SszError",
    "docstring":
-   "From Gloas: the failed checks of a request for a bid, by name, in order.\n\nThe arguments are the name of the preset and of the configuration, the fork and replacements.\n\nThen come the agreed data, the slot of the path, the key of the path and the version header.\n\nThen come the SSZ bytes of the signed authentication."},
+   "From Gloas to Heze: the failed checks of a request for a bid, by name, in order.\n\nThe arguments are the name of the preset and of the configuration, the fork and replacements.\n\nThen come the agreed data, the slot of the path, the key of the path and the version header.\n\nThen come the SSZ bytes of the signed authentication."},
   {"summary":
-   "From Gloas: the failed checks of a request that submits preferences, by name, in order.",
+   "From Gloas to Heze: the failed checks of a request that submits preferences, in order.",
    "signature":
    "(name: str, fork: str, config: dict[str, Any] | None, agreed: bytes, current_slot: int, state: bytes | None, pubkey: bytes, version_header: str | None, data: bytes) -> list[str]",
    "sequence_reader": null,
@@ -6614,7 +6615,7 @@
       {"constructor": "activeFieldsWordWidth", "code": 78}]}],
    "error_class": "SszError",
    "docstring":
-   "From Gloas: the failed checks of a request that submits preferences, by name, in order.\n\nThe arguments are the preset and configuration name, the fork, replacements and the agreed data.\n\nThen come the builder's current slot and state, the key of the path, the header and the request."},
+   "From Gloas to Heze: the failed checks of a request that submits preferences, in order.\n\nThe arguments are the preset and configuration name, the fork, replacements and the agreed data.\n\nThen come the builder's current slot and state, the key of the path, the header and the request."},
   {"summary":
    "The default data that a proposer and a builder agree, from the builder's URL.",
    "signature": "(url: str) -> bytes",

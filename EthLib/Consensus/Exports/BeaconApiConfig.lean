@@ -73,7 +73,7 @@ def apiDepositContractExport (args : PyValue) : Result PyValue :=
 /-- The genesis that a genesis state and a configuration give, as a `dict`. -/
 def apiGenesisOf (args : String × String × ByteArray × Option PyValue) : Result PyValue := do
   let (name, fork, state, replacements) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let state ← decodeInput (BeaconState preset fork) state
   let document ← toResult "value rejected"

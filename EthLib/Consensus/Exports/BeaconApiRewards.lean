@@ -15,6 +15,8 @@ The JSON answer is the response without the two flags that come from the store.
 An error response of the API has its own code: 400, 404 or 500.
 
 An unknown name or fork, or an input that does not decode, has code 0.
+
+From PQ, which removes the sync committees, their rewards fail with code 0.
 -/
 
 @[expose] public section
@@ -28,7 +30,7 @@ open EthLib.Exports (Result PyValue pyExport toResult)
 def apiAttestationRewardsOf (args : String × String × ByteArray × Option PyValue × UInt64 ×
     List String) : Result PyValue := do
   let (name, fork, state, replacements, epoch, ids) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let state ← decodeInput (BeaconState preset fork) state
   let ids ← toResult none (BeaconApi.readValidatorIds fork false ids)
@@ -48,7 +50,9 @@ def apiAttestationRewardsExport (args : PyValue) : Result PyValue :=
 def apiSyncCommitteeRewardsOf (args : String × String × ByteArray × ByteArray × List String) :
     Result PyValue := do
   let (name, fork, state, aggregate, ids) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
+  -- PQ removes the sync committees, and the sync aggregate of a block with them.
+  rejectRemovedAtPq fork "the sync committee rewards"
   let state ← decodeInput (BeaconState preset fork) state
   let aggregate ← decodeInput (SyncAggregate preset) aggregate
   let ids ← toResult none (BeaconApi.readValidatorIds fork false ids)
@@ -70,7 +74,7 @@ def apiSyncCommitteeRewardsExport (args : PyValue) : Result PyValue :=
 def apiBlockRewardsOf (args : String × String × ByteArray × ByteArray × Option PyValue) :
     Result PyValue := do
   let (name, fork, state, block, replacements) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let state ← decodeInput (BeaconState preset fork) state
   let signed ← decodeInput (SignedBeaconBlock preset fork) block

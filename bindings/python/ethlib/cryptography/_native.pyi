@@ -906,7 +906,7 @@ def consensus_process_bid(name: str, fork: str, config: dict[str, Any] | None, s
     ...
 
 def consensus_is_eligible_for_bid_gloas(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, state: bytes, preferences: list[bytes] | tuple[bytes, ...], slot: int, parent_hash: bytes, parent_root: bytes, pubkey: bytes, /) -> bool:
-    """From Gloas: whether a builder serves a request for a bid."""
+    """From Gloas to Heze: whether a builder serves a request for a bid."""
     ...
 
 def consensus_validate_bid(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, config: dict[str, Any] | None, state: bytes, parent_hash: bytes, preferences: list[bytes] | tuple[bytes, ...], parent_gas_limit: int, parent_requests: bytes, signed: bytes, /) -> str | None:
@@ -926,15 +926,15 @@ def consensus_submit_signed_block_status(name: str, fork: str, state: bytes, sig
     ...
 
 def consensus_verify_builder_request_auth_signature(name: str, fork: str, config: dict[str, Any] | None, pubkey: bytes, data: bytes, /) -> bool:
-    """Whether a proposer key signed a Gloas request authentication given in SSZ."""
+    """From Gloas to Heze: whether a proposer key signed a request authentication given in SSZ."""
     ...
 
 def consensus_builder_request_auth_failures(name: str, fork: str, config: dict[str, Any] | None, agreed: bytes, path_slot: int, pubkey: bytes, version_header: str | None, data: bytes, /) -> list[str]:
-    """From Gloas: the failed checks of a request for a bid, by name, in order."""
+    """From Gloas to Heze: the failed checks of a request for a bid, by name, in order."""
     ...
 
 def consensus_builder_preferences_failures(name: str, fork: str, config: dict[str, Any] | None, agreed: bytes, current_slot: int, state: bytes | None, pubkey: bytes, version_header: str | None, data: bytes, /) -> list[str]:
-    """From Gloas: the failed checks of a request that submits preferences, by name, in order."""
+    """From Gloas to Heze: the failed checks of a request that submits preferences, in order."""
     ...
 
 def consensus_default_auth_data(url: str, /) -> bytes:

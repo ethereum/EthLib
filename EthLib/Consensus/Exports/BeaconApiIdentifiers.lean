@@ -19,6 +19,10 @@ A text that is no identifier gives its error body as the answer, with code 400.
 An answer is tagged, so an error body never reads as a found value.
 
 An identifier that names nothing in the store gives none.
+
+The answers that read a store take the checks of signatures as their first argument.
+
+Their C exports sit in the root of the exports that import leanVM, which check leanXMSS from PQ.
 -/
 
 public section
@@ -110,37 +114,33 @@ abbrev StoreCaseArgs (α : Type) :=
 
 The configuration of the preset takes the given replacements, if any.
 
-A case with its own configuration passes it that way. -/
-def storeOfCaseWith (case : StoreCase) (replacements : Option PyValue) :
+A case with its own configuration passes it that way.
+
+The given checks of signatures run when the flag of the case asks for them. -/
+def storeOfCaseWith (checks : SignatureChecks) (case : StoreCase) (replacements : Option PyValue) :
     Result ((preset : Preset) × Fork × Config × Store preset) := do
   let (name, fork, anchorState, anchorBlock, steps, verify) := case
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   let config ← configWithValue name replacements
-  let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
+  let checks := if verify then checks else SignatureChecks.acceptAll
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
   let (store, _) ← replayForkChoice config checks anchorState anchorBlock steps
   return ⟨preset, fork, config, store⟩
 
-/-- The configuration and the store after the steps of a fork choice case. -/
-def storeOfCase (case : StoreCase) :
+/-- The configuration and the store after the steps of a fork choice case, with given checks. -/
+def storeOfCase (checks : SignatureChecks) (case : StoreCase) :
     Result ((preset : Preset) × Fork × Config × Store preset) :=
-  storeOfCaseWith case none
+  storeOfCaseWith checks case none
 
 /-- The answer to each query, against the store after the steps of a fork choice case. -/
-def apiResolve (args : String × String × ByteArray × ByteArray × List ForkChoiceStep × Bool ×
+def apiResolve (checks : SignatureChecks)
+    (args : String × String × ByteArray × ByteArray × List ForkChoiceStep × Bool ×
     List ApiQuery) : Result (List ApiAnswer) := do
   let (name, fork, anchorState, anchorBlock, steps, verify, queries) := args
-  let ⟨_, fork, config, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
+  let ⟨_, fork, config, store⟩ ←
+    storeOfCase checks (name, fork, anchorState, anchorBlock, steps, verify)
   return queries.map (answerQuery fork config store)
-
-/-- The answer to each query, against the store after the steps of a fork choice case.
-
-The arguments are the preset, the fork, the anchor state and the anchor block in SSZ, and the steps.
-
-Then come whether the signature checks run, and the queries. -/
-@[export eth_consensus_api_resolve]
-def apiResolveExport (args : PyValue) : Result PyValue := pyExport apiResolve args
 
 end EthLib.Consensus.Exports

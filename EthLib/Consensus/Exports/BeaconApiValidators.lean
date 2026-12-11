@@ -44,7 +44,7 @@ def apiValidatorStatusExport (args : PyValue) : Result PyValue :=
 /-- The status of the builder at an index of a state. -/
 def apiBuilderStatusOf (args : String × String × ByteArray × UInt64) : Result String := do
   let (name, fork, state, index) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let state ← decodeInput (BeaconState preset fork) state
   if gloas : .glamsterdam ≤ fork then
     match BeaconApi.builderStatus state gloas index with

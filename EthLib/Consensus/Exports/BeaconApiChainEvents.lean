@@ -17,6 +17,10 @@ A store that cannot be read gives the code of the fork choice error.
 A dependent root that cannot be read gives code 0.
 
 An unknown name or fork, an input that does not decode or a bad configuration has code 0.
+
+The answers that read a store take the checks of signatures as their first argument.
+
+Their C exports sit in the root of the exports that import leanVM, which check leanXMSS from PQ.
 -/
 
 @[expose] public section
@@ -48,14 +52,15 @@ After the arguments of the case comes the number of first steps.
 Then come the genesis root, and the roots of the blocks whose payload is not yet verified.
 
 Last come replacements of the configuration. -/
-def apiChainEventsOf (args : StoreCaseArgs (Nat × ByteArray × List Root × Option PyValue)) :
+def apiChainEventsOf (checks : SignatureChecks)
+    (args : StoreCaseArgs (Nat × ByteArray × List Root × Option PyValue)) :
     Result (List (String × String)) := do
   let (name, fork, anchorState, anchorBlock, steps, verify, first, genesisRoot, roots,
     replacements) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   let config ← configWithValue name replacements
-  let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
+  let checks := if verify then checks else SignatureChecks.acceptAll
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
   let genesisRoot ← decodeInput Root genesisRoot
@@ -66,30 +71,18 @@ def apiChainEventsOf (args : StoreCaseArgs (Nat × ByteArray × List Root × Opt
       before after)
   return events.map fun e => eventRecord e.toApiEvent
 
-/-- The events of the fork choice between two stores of a case.
-
-The first arguments build the store as a fork choice case does.
-
-Next comes the number of first steps that the earlier store takes.
-
-Then come the genesis root, and the roots of the blocks whose payload is not yet verified.
-
-Last come replacements of the configuration, or None. -/
-@[export eth_consensus_api_chain_events]
-def apiChainEventsExport (args : PyValue) : Result PyValue := pyExport apiChainEventsOf args
-
 /-- The event of the last run of the fast confirmation rule in a case that passed.
 
 The slot of the clock is that of the store at that run.
 
 A case with no such run gives code 0. -/
-def apiFastConfirmationEventOf (args : StoreCaseArgs (Option PyValue)) :
+def apiFastConfirmationEventOf (checks : SignatureChecks) (args : StoreCaseArgs (Option PyValue)) :
     Result (String × String) := do
   let (name, fork, anchorState, anchorBlock, steps, verify, replacements) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   let config ← configWithValue name replacements
-  let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
+  let checks := if verify then checks else SignatureChecks.acceptAll
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
   let (_, lastRun, _) ← replayForkChoiceConfirming config checks anchorState anchorBlock steps
@@ -98,18 +91,5 @@ def apiFastConfirmationEventOf (args : StoreCaseArgs (Option PyValue)) :
   let currentSlot ← toResult "fork choice" (store.getCurrentSlot config)
   let event ← toResult "fork choice" (BeaconApi.fastConfirmationEvent store fcr currentSlot)
   return eventRecord (BeaconApi.ChainEvent.fastConfirmation event).toApiEvent
-
-/-- The event of the last run of the fast confirmation rule in a case that passed.
-
-The first arguments build the store as a fork choice case does.
-
-Then come replacements of the configuration, or None.
-
-The slot of the clock is that of the store at the run.
-
-A case with no run that passed gives code 0. -/
-@[export eth_consensus_api_fast_confirmation_event]
-def apiFastConfirmationEventExport (args : PyValue) : Result PyValue :=
-  pyExport apiFastConfirmationEventOf args
 
 end EthLib.Consensus.Exports

@@ -19,6 +19,10 @@ Before Gloas, the payload attestations endpoint gives the error with code 400.
 An unknown name, fork or endpoint has code 0.
 
 So do a filter that the endpoint does not take, and an input that does not decode.
+
+From PQ, the pools of exits, changes of credentials and payload attestations fail with code 0.
+
+PQ removes those objects.
 -/
 
 @[expose] public section
@@ -67,7 +71,10 @@ def poolResponseOf {preset : Preset} {fork : Fork} (endpoint : String) (items : 
 def apiPoolOf (args : String × String × String × List ByteArray × Option UInt64 ×
     Option UInt64) : Result PyValue := do
   let (name, fork, endpoint, items, slot, committeeIndex) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
+  -- PQ removes signed exits, changes of BLS credentials and aggregates of payload votes.
+  if ["voluntary_exits", "bls_to_execution_changes", "payload_attestations"].contains endpoint then
+    rejectRemovedAtPq fork s!"the endpoint {endpoint}"
   let envelope ← poolResponseOf (preset := preset) (fork := fork) endpoint items slot
     committeeIndex
   return PyValue.ofJson envelope.toJson

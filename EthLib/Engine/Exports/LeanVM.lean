@@ -2,7 +2,13 @@ module
 
 public import EthLib.Cryptography.Exports.LeanXmss
 public import EthLib.Execution.Exports.LeanSphincs
+public import EthLib.Consensus.Exports.BeaconApiBlocks
+public import EthLib.Consensus.Exports.BeaconApiChainEvents
+public import EthLib.Consensus.Exports.BeaconApiDebug
 public import EthLib.Consensus.Exports.BeaconApiPost
+public import EthLib.Consensus.Exports.BeaconApiSyncing
+public import EthLib.Consensus.Exports.BeaconApiValidatorData
+public import EthLib.Consensus.Exports.BuilderApi
 public import EthLib.Consensus.Exports.ForkChoice
 public import EthLib.Consensus.Exports.HonestProposer
 public import EthLib.Consensus.Exports.OptimisticSync
@@ -13,6 +19,10 @@ public import EthLib.Engine.ExecutionEngine
 # `Exports.LeanVM`
 
 The root of the C exports that import leanVM, and the consensus exports that check signatures.
+
+Those include the answers of the Beacon API that read the store of a fork choice case.
+
+They also include the check of a fetched bid and the submission of a full block to a builder.
 
 Those exports check BLS signatures before PQ, and from PQ leanXMSS signatures with leanVM.
 
@@ -180,6 +190,174 @@ The execution layer accepts every payload, as in the vectors. -/
 @[export eth_consensus_compute_new_state_root]
 def computeNewStateRootExport (args : PyValue) : Result PyValue :=
   pyExport (computeNewStateRootOf .leanVM) args
+
+/-! ## The Beacon API and Builder API exports that read a store or check signatures -/
+
+/-- The answer to each query, against the store after the steps of a fork choice case.
+
+The arguments are the preset, the fork, the anchor state and the anchor block in SSZ, and the steps.
+
+Then come whether the signature checks run, and the queries.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof. -/
+@[export eth_consensus_api_resolve]
+def apiResolveExport (args : PyValue) : Result PyValue :=
+  pyExport (apiResolve .leanVM) args
+
+/-- The JSON response of the header endpoint for a signed block, as a `dict`.
+
+The first arguments build the store as a fork choice case does.
+
+The last argument is the SSZ bytes of the signed block.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof. -/
+@[export eth_consensus_api_header]
+def apiHeaderExport (args : PyValue) : Result PyValue :=
+  pyExport (apiHeaderOf .leanVM) args
+
+/-- The JSON response of the headers endpoint, as a `dict`.
+
+The first arguments build the store as a fork choice case does.
+
+Then come the SSZ bytes of the signed headers that the node holds, the slot and the parent root.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof. -/
+@[export eth_consensus_api_headers]
+def apiHeadersExport (args : PyValue) : Result PyValue :=
+  pyExport (apiHeadersOf .leanVM) args
+
+/-- The JSON response of the envelope endpoint, as a `dict`.
+
+The first arguments build the store as a fork choice case does.
+
+Then come the root of the block and the SSZ bytes of the signed envelope.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof. -/
+@[export eth_consensus_api_payload_envelope]
+def apiPayloadEnvelopeExport (args : PyValue) : Result PyValue :=
+  pyExport (apiPayloadEnvelopeOf .leanVM) args
+
+/-- The SSZ body of the envelope answer, as `bytes`.
+
+The arguments are those of the JSON answer.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof. -/
+@[export eth_consensus_api_payload_envelope_ssz]
+def apiPayloadEnvelopeSszExport (args : PyValue) : Result PyValue :=
+  pyExport (apiPayloadEnvelopeSszOf .leanVM) args
+
+/-- The JSON response of the attestation data endpoint, as a `dict`.
+
+The first arguments build the store as a fork choice case does.
+
+Then come the roots not yet verified, the slot and the committee index.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof. -/
+@[export eth_consensus_api_attestation_data]
+def apiAttestationDataExport (args : PyValue) : Result PyValue :=
+  pyExport (apiAttestationDataOf .leanVM) args
+
+/-- The JSON response of the payload attestation data endpoint, as a `dict`, or None for 204.
+
+The first arguments build the store as a fork choice case does.
+
+Then come the slot, and whether the payload and its blob data were seen.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof. -/
+@[export eth_consensus_api_payload_attestation_data]
+def apiPayloadAttestationDataExport (args : PyValue) : Result PyValue :=
+  pyExport (apiPayloadAttestationDataOf .leanVM) args
+
+/-- The JSON response of the syncing endpoint, as a `dict`.
+
+The first arguments build the store as a fork choice case does.
+
+Then come the roots not yet verified, the syncing flag and the offline flag.
+
+Last come replacements of the configuration, or None.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof. -/
+@[export eth_consensus_api_syncing]
+def apiSyncingExport (args : PyValue) : Result PyValue :=
+  pyExport (apiSyncingOf .leanVM) args
+
+/-- The JSON response of the fork choice endpoint, as a `dict`.
+
+The first arguments build the store as a fork choice case does.
+
+Then come the roots not yet verified, and replacements of the configuration or None.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof. -/
+@[export eth_consensus_api_fork_choice]
+def apiForkChoiceExport (args : PyValue) : Result PyValue :=
+  pyExport (apiForkChoiceOf .leanVM) args
+
+/-- The JSON response of the heads endpoint, as a `dict`.
+
+The first arguments build the store as a fork choice case does.
+
+Then come the roots not yet verified, and replacements of the configuration or None.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof. -/
+@[export eth_consensus_api_chain_heads]
+def apiChainHeadsExport (args : PyValue) : Result PyValue :=
+  pyExport (apiChainHeadsOf .leanVM) args
+
+/-- The events of the fork choice between two stores of a case.
+
+The first arguments build the store as a fork choice case does.
+
+Next comes the number of first steps that the earlier store takes.
+
+Then come the genesis root, and the roots of the blocks whose payload is not yet verified.
+
+Last come replacements of the configuration, or None.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof. -/
+@[export eth_consensus_api_chain_events]
+def apiChainEventsExport (args : PyValue) : Result PyValue :=
+  pyExport (apiChainEventsOf .leanVM) args
+
+/-- The event of the last run of the fast confirmation rule in a case that passed.
+
+The first arguments build the store as a fork choice case does.
+
+Then come replacements of the configuration, or None.
+
+The slot of the clock is that of the store at the run.
+
+A case with no run that passed gives code 0.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof. -/
+@[export eth_consensus_api_fast_confirmation_event]
+def apiFastConfirmationEventExport (args : PyValue) : Result PyValue :=
+  pyExport (apiFastConfirmationEventOf .leanVM) args
+
+/-- The status of a request that submits a full signed beacon block: 202 when valid, else 400.
+
+The arguments are the name of the preset, the fork, the state and the signed block.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof. -/
+@[export eth_consensus_submit_signed_block_status]
+def submitSignedBlockStatusExport (args : PyValue) : Result PyValue :=
+  pyExport (submitSignedBlockStatusOf .leanVM) args
+
+/-- From Gloas: None when a proposer accepts a fetched bid, or the name of the rule that refuses it.
+
+The arguments start with a fork choice case, whose steps build the proposer's store.
+
+Then come replacements of the configuration of the preset, the state and the requested parent hash.
+
+Then come the preferences that the proposer knows, and the gas limit and requests of the parent.
+
+The signed bid comes last.
+
+Bytes that do not decode have code 0, and a value that cannot be read keeps its own code.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof. -/
+@[export eth_consensus_validate_bid]
+def validateBidExport (args : PyValue) : Result PyValue :=
+  pyExport (validateBidOf .leanVM) args
 
 end EthLib.Consensus.Exports
 

@@ -639,7 +639,7 @@
   "None when a proposer accepts a signed bid, or the name of the rule that refuses it."
 
 #define DOC_consensus_is_eligible_for_bid_gloas \
-  "From Gloas: whether a builder serves a request for a bid."
+  "From Gloas to Heze: whether a builder serves a request for a bid."
 
 #define DOC_consensus_validate_bid \
   "From Gloas: None when a proposer accepts a fetched bid, or the name of the rule that refuses it."
@@ -654,13 +654,13 @@
   "The status of a request that submits a full signed beacon block: 202 when valid, else 400."
 
 #define DOC_consensus_verify_builder_request_auth_signature \
-  "Whether a proposer key signed a Gloas request authentication given in SSZ."
+  "From Gloas to Heze: whether a proposer key signed a request authentication given in SSZ."
 
 #define DOC_consensus_builder_request_auth_failures \
-  "From Gloas: the failed checks of a request for a bid, by name, in order."
+  "From Gloas to Heze: the failed checks of a request for a bid, by name, in order."
 
 #define DOC_consensus_builder_preferences_failures \
-  "From Gloas: the failed checks of a request that submits preferences, by name, in order."
+  "From Gloas to Heze: the failed checks of a request that submits preferences, in order."
 
 #define DOC_consensus_default_auth_data \
   "The default data that a proposer and a builder agree, from the builder's URL."

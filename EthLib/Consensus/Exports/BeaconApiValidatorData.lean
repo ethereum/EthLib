@@ -16,6 +16,12 @@ The roots of the blocks whose payload is not yet verified are given as a list.
 An error response of the API has its own code: 400, 404, 500 or 503.
 
 An unknown name or fork, or an input that does not decode, has code 0.
+
+The answers that read a store take the checks of signatures as their first argument.
+
+Their C exports sit in the root of the exports that import leanVM, which check leanXMSS from PQ.
+
+From PQ, which removes the sync committees, their contributions fail with code 0.
 -/
 
 @[expose] public section
@@ -34,47 +40,33 @@ def optimisticOf {preset : Preset} {fork : Fork} (roots : List Root)
     blocks := blocks.filterMap fun _ (block : ForkedBeaconBlock preset) => block.get? fork }
 
 /-- The JSON response of the attestation data endpoint. -/
-def apiAttestationDataOf (args : StoreCaseArgs (List Root × UInt64 × UInt64)) :
+def apiAttestationDataOf (checks : SignatureChecks)
+    (args : StoreCaseArgs (List Root × UInt64 × UInt64)) :
     Result PyValue := do
   let (name, fork, anchorState, anchorBlock, steps, verify, roots, slot, committeeIndex) := args
-  let ⟨_, fork, config, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
+  let ⟨_, fork, config, store⟩ ←
+    storeOfCase checks (name, fork, anchorState, anchorBlock, steps, verify)
   let envelope ← toResult none (BeaconApi.attestationDataResponse config store
     (optimisticOf (fork := fork) roots store.blocks) slot committeeIndex)
   return PyValue.ofJson envelope.toJson
 
-/-- The JSON response of the attestation data endpoint, as a `dict`.
-
-The first arguments build the store as a fork choice case does.
-
-Then come the roots not yet verified, the slot and the committee index. -/
-@[export eth_consensus_api_attestation_data]
-def apiAttestationDataExport (args : PyValue) : Result PyValue :=
-  pyExport apiAttestationDataOf args
-
 /-- The JSON response of the payload attestation data endpoint, or none for code 204. -/
-def apiPayloadAttestationDataOf (args : StoreCaseArgs (UInt64 × Bool × Bool)) :
+def apiPayloadAttestationDataOf (checks : SignatureChecks)
+    (args : StoreCaseArgs (UInt64 × Bool × Bool)) :
     Result PyValue := do
   let (name, fork, anchorState, anchorBlock, steps, verify, slot, present, available) := args
-  let ⟨_, fork, config, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
+  let ⟨_, fork, config, store⟩ ←
+    storeOfCase checks (name, fork, anchorState, anchorBlock, steps, verify)
   match ← toResult none
       (BeaconApi.payloadAttestationDataResponse config fork store slot present available) with
   | none => return .none
   | some envelope => return PyValue.ofJson envelope.toJson
 
-/-- The JSON response of the payload attestation data endpoint, as a `dict`, or None for 204.
-
-The first arguments build the store as a fork choice case does.
-
-Then come the slot, and whether the payload and its blob data were seen. -/
-@[export eth_consensus_api_payload_attestation_data]
-def apiPayloadAttestationDataExport (args : PyValue) : Result PyValue :=
-  pyExport apiPayloadAttestationDataOf args
-
 /-- The JSON response of the aggregate endpoint. -/
 def apiAggregateAttestationOf (args : String × String × ByteArray × List ByteArray ×
     List ByteArray × List Root × Root × UInt64 × UInt64) : Result PyValue := do
   let (name, fork, state, attestations, singles, roots, dataRoot, slot, committeeIndex) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let state ← decodeInput (BeaconState preset fork) state
   let attestations ← attestations.mapM (decodeInput (Attestation preset fork))
   let singles ← singles.mapM (decodeInput (SingleAttestation fork))
@@ -98,7 +90,9 @@ def apiAggregateAttestationExport (args : PyValue) : Result PyValue :=
 def apiSyncCommitteeContributionOf (args : String × String × ByteArray × List ByteArray ×
     List Root × UInt64 × UInt64 × Root) : Result PyValue := do
   let (name, fork, state, messages, roots, slot, subcommitteeIndex, root) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
+  -- PQ removes the sync committees, and their messages and contributions with them.
+  rejectRemovedAtPq fork "the sync committee contributions"
   let state ← decodeInput (BeaconState preset fork) state
   let messages ← messages.mapM (decodeInput SyncCommitteeMessage)
   let envelope ← toResult none

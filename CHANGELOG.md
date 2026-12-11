@@ -3070,6 +3070,17 @@ Not yet released.
   The light client exports reject PQ with `pq has no light client`, code 0, where they said that PQ was not yet specified.
   `eth_consensus_gossip_topics` gives the topics of PQ.
   At PQ these exports verify leanXMSS signatures with leanVM, and accept every STARK proof.
+- In Lean and Python on the PQ branch, the preset parameters, the JSON of the containers, the Beacon API and the Gloas Builder API exports accept PQ (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `eth_consensus_parameters`, `eth_consensus_api_json`, `eth_consensus_api_ssz` and the answers of the Beacon API on a state, a block or a store stopped at Heze, and so did the Builder API and Relay API exports.
+  At PQ the parameters give `MAX_ATTESTATIONS_PQ`.
+  A container of Heze that PQ drops gives `pq removes the container <name>`, code 0, in `ssz_static`, `api_json` and `api_ssz`; `ssz_static` said `no container <name> at pq`.
+  At PQ the endpoints of the sync duties, the sync committees, the sync committee rewards and the sync committee contributions fail with code 0 and `pq removes the sync duties`, `pq removes the sync committees`, `pq removes the sync committee rewards` and `pq removes the sync committee contributions`.
+  The pool endpoints of exits, of changes of credentials and of payload attestations fail with code 0 and `pq removes the endpoint <endpoint>`.
+  The Gloas Builder API requests that the BLS key of a proposer signs give `pq removes the BLS keys that sign builder requests`, code 0: from PQ a validator has a leanXMSS key and no BLS key.
+  The light client bootstrap rejects a case at PQ with `pq has no light client`.
+  The exports that read the store of a fork choice case, the check of a fetched bid and the submission of a full block take their checks of signatures, and their C exports move to `EthLib/Engine/Exports/LeanVM.lean`: `api_resolve`, `api_header`, `api_headers`, `api_payload_envelope`, `api_payload_envelope_ssz`, `api_attestation_data`, `api_payload_attestation_data`, `api_syncing`, `api_fork_choice`, `api_chain_heads`, `api_chain_events`, `api_fast_confirmation_event`, `validate_bid` and `submit_signed_block_status`.
+  At PQ they verify leanXMSS signatures with leanVM, and accept every STARK proof; before PQ they check BLS signatures as before.
+  The Lean functions `storeOfCase` and `storeOfCaseWith` take those checks first.
 - In Lean and Python on the PQ branch, `EthLib/Engine/Exports/PyspecStark.lean` (new), a second root of `LeanVMExports`, holds four exports for the tests of the PQ vectors.
   They run `process_operation`, `state_transitions`, `fork_choice` and `gossip_validation` with the stand-in for STARK proofs of the vectors' source in place of the check of proofs (`pyspecStarkStandIn`, `pyspecStarkChecks`).
   The stand-in is no STARK; no function of the `ethlib` package calls these exports, and `bindings/python/tests/consensus/pyspec_stark.py` wraps them for the tests.

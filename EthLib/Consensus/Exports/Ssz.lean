@@ -295,6 +295,13 @@ def specifiedFromGlamsterdam : List String := [
 def specifiedAt (fork : Fork) (type : String) : Bool :=
   fork < .glamsterdam || type ∈ specifiedFromGlamsterdam
 
+/-- The failure of a name with no container at a fork, with code 0.
+
+From PQ, the message of a container of Heze that PQ drops says that PQ removes it. -/
+def noContainer {α : Type} (preset : Preset) (fork : Fork) (type : String) : Result α := do
+  if (containerOf preset .hegota type).isSome then rejectRemovedAtPq fork s!"the container {type}"
+  rejectArgument none s!"no container {type} at {fork.name}"
+
 /-- The preset and the fork that UTF-8 names name, at a fork up to Fulu. -/
 def presetAndFork (name fork : ByteArray) : Result (Preset × Fork) := do
   let preset ← presetOf (← nameOf name)
@@ -309,8 +316,10 @@ def sszStaticOf (args : String × String × String × ByteArray) : Result (Root 
   -- The containers of PQ are read too.
   let fork ← forkOf fork.toUTF8 .pq
   -- A name with no container at the fork comes back as code 0, since no error type covers it.
+  --
+  -- From PQ, the message of a container that PQ drops says so.
   let some container := containerOf preset fork type
-    | rejectArgument none s!"no container {type} at {fork.name}"
+    | noContainer preset fork type
   -- From Glamsterdam on, a container whose form EthLib does not hold yet fails with code 0 too.
   if !specifiedAt fork type then
     rejectArgument none s!"{type} not yet specified at {fork.name}"

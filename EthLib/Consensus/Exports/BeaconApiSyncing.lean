@@ -17,6 +17,10 @@ The caller gives the two flags that the node knows on its own: syncing and execu
 A store without a head, its block or a clock gives the error with code 500.
 
 An unknown name or fork, or an input that does not decode, has code 0.
+
+The answers that read a store take the checks of signatures as their first argument.
+
+Their C exports sit in the root of the exports that import leanVM, which check leanXMSS from PQ.
 -/
 
 @[expose] public section
@@ -27,25 +31,16 @@ open Lean Base
 open EthLib.Exports (Result PyValue pyExport toResult)
 
 /-- The JSON response of the syncing endpoint. -/
-def apiSyncingOf (args : StoreCaseArgs (List Root × Bool × Bool × Option PyValue)) :
+def apiSyncingOf (checks : SignatureChecks)
+    (args : StoreCaseArgs (List Root × Bool × Bool × Option PyValue)) :
     Result PyValue := do
   let (name, fork, anchorState, anchorBlock, steps, verify, roots, isSyncing, elOffline,
     replacements) := args
   let ⟨_, fork, config, store⟩ ←
-    storeOfCaseWith (name, fork, anchorState, anchorBlock, steps, verify) replacements
+    storeOfCaseWith checks (name, fork, anchorState, anchorBlock, steps, verify) replacements
   let envelope ← toResult none
     (BeaconApi.syncingResponse config store (optimisticWithBlocks (fork := fork) store roots)
       isSyncing elOffline)
   return PyValue.ofJson envelope.toJson
-
-/-- The JSON response of the syncing endpoint, as a `dict`.
-
-The first arguments build the store as a fork choice case does.
-
-Then come the roots not yet verified, the syncing flag and the offline flag.
-
-Last come replacements of the configuration, or None. -/
-@[export eth_consensus_api_syncing]
-def apiSyncingExport (args : PyValue) : Result PyValue := pyExport apiSyncingOf args
 
 end EthLib.Consensus.Exports

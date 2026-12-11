@@ -34,7 +34,7 @@ open EthLib.Exports (Result PyValue pyExport toResult)
 def apiConsensusBlockValueOf (args : String × String × ByteArray × ByteArray × Option PyValue) :
     Result Nat := do
   let (name, fork, state, block, replacements) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let state ← decodeInput (BeaconState preset fork) state
   let signed ← decodeInput (SignedBeaconBlock preset fork) block

@@ -1,6 +1,7 @@
 """Exports reject a fork whose rules EthLib does not hold yet."""
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -87,6 +88,28 @@ EXPORTS = {
         "minimal", f, b"", b"", "beacon_block", []
     ),
     "api_post": lambda f: consensus.api_post("minimal", f, b"", b"", []),
+    "api_state_query": lambda f: consensus.api_state_query("minimal", f, b"", "root"),
+    "api_committees": lambda f: consensus.api_committees("minimal", f, b""),
+    "api_duties": lambda f: consensus.api_duties("minimal", f, b"", "attester", 0, bytes(32)),
+    "api_pool": lambda f: consensus.api_pool("minimal", f, "attestations", []),
+    "api_attestation_rewards": lambda f: consensus.api_attestation_rewards("minimal", f, b"", 0),
+    "api_block_rewards": lambda f: consensus.api_block_rewards("minimal", f, b"", b""),
+    "api_genesis": lambda f: consensus.api_genesis("minimal", f, b""),
+    "api_block_query": lambda f: consensus.api_block_query("minimal", f, b"", "attestations"),
+    "api_resolve": lambda f: consensus.api_resolve("minimal", f, b"", b"", [], []),
+    "api_fork_choice": lambda f: consensus.api_fork_choice("minimal", f, b"", b"", []),
+    "api_chain_events": lambda f: consensus.api_chain_events(
+        "minimal", f, b"", b"", [], first=0, genesis_root=bytes(32)
+    ),
+    "api_attestation_data": lambda f: consensus.api_attestation_data(
+        "minimal", f, b"", b"", [], 0, 0
+    ),
+    "validate_bid": lambda f: consensus.validate_bid(
+        "minimal", f, b"", b"", [], b"", bytes(32), [], 0, b"", b""
+    ),
+    "submit_signed_block_status": lambda f: consensus.submit_signed_block_status(
+        "minimal", f, b"", b""
+    ),
 }
 
 # The consensus exports of the fork choice, of gossip and of the publish endpoints.
@@ -97,6 +120,31 @@ FORK_CHOICE = {
     "compute_new_state_root",
     "gossip_validation",
     "api_post",
+}
+
+# Exports of the Beacon API and of the Gloas Builder API.
+# Their rules hold at Glamsterdam, Hegotá and PQ:
+# - the preset parameters and the JSON of the containers
+# - the answers on a state, on a block and on the store of a fork choice case
+# - the check of a fetched bid, and the submission of a full block
+API = {
+    "consensus_parameters",
+    "api_json",
+    "api_ssz",
+    "api_state_query",
+    "api_committees",
+    "api_duties",
+    "api_pool",
+    "api_attestation_rewards",
+    "api_block_rewards",
+    "api_genesis",
+    "api_block_query",
+    "api_resolve",
+    "api_fork_choice",
+    "api_chain_events",
+    "api_attestation_data",
+    "validate_bid",
+    "submit_signed_block_status",
 }
 
 # The exports whose rules hold at Glamsterdam:
@@ -130,18 +178,16 @@ AT_GLAMSTERDAM = {
     "check_proof_of_work",
     "precompile_run",
     "precompile_price",
-    "consensus_parameters",
     "check_header",
     "state_rewards_root",
     "validate_ommers",
     "intrinsic_gas",
     "check",
     "ssz_static",
-    "api_json",
-    "api_ssz",
     "check_body",
     "network_check",
     *FORK_CHOICE,
+    *API,
 }
 
 # The exports whose rules hold at Hegotá:
@@ -179,12 +225,10 @@ AT_HEGOTA = {
     "excess_blob_gas",
     "precompile_run",
     "precompile_price",
-    "consensus_parameters",
     "ssz_static",
-    "api_json",
-    "api_ssz",
     "network_check",
     *FORK_CHOICE,
+    *API,
 }
 
 
@@ -197,7 +241,8 @@ def _rejects(export: str, fork: str) -> None:
 # The exports whose rules hold at PQ:
 # - the containers that PQ keeps, such as a checkpoint
 # - the fork choice, gossip and the publish endpoints
-AT_PQ = {"ssz_static", *FORK_CHOICE}
+# - the Beacon API, and the Builder API from Gloas, but for what PQ removes
+AT_PQ = {"ssz_static", *FORK_CHOICE, *API}
 
 
 @pytest.mark.parametrize("export", sorted(set(EXPORTS) - AT_PQ))
@@ -271,6 +316,107 @@ def test_pq_removes_gossip_topics(topic: str) -> None:
     assert error.value.code == 0
 
 
+# A sample of the containers of Heze that PQ drops; test_pq_vectors checks every one of them.
+# An exit becomes an execution request, and PQ has no sync committee and no light client.
+# A block holds no change of credentials, and no aggregate of payload votes.
+DROPPED_SAMPLE = (
+    "VoluntaryExit",
+    "SyncAggregate",
+    "BLSToExecutionChange",
+    "PayloadAttestation",
+    "LightClientHeader",
+)
+
+# The exports of the JSON of a container, each called at PQ with the name of a container.
+BY_CONTAINER: dict[str, Callable[[str], object]] = {
+    "api_json": lambda t: consensus.api_json("minimal", "pq", t, b""),
+    "api_ssz": lambda t: consensus.api_ssz("minimal", "pq", t, {}),
+}
+
+
+@pytest.mark.parametrize("container", DROPPED_SAMPLE)
+@pytest.mark.parametrize("export", sorted(BY_CONTAINER))
+def test_pq_removes_containers(export: str, container: str) -> None:
+    with raises(EthLibError, f"pq removes the container {container}") as error:
+        BY_CONTAINER[export](container)
+    assert error.value.code == 0
+
+
+@pytest.mark.parametrize("export", sorted(BY_CONTAINER))
+def test_pq_names_no_removal_of_an_unknown_container(export: str) -> None:
+    # Heze has no container of that name either, so PQ removes nothing.
+    with raises(EthLibError, "no container Nothing at pq") as error:
+        BY_CONTAINER[export]("Nothing")
+    assert error.value.code == 0
+
+
+# The endpoints that PQ removes with the objects that they serve, each called at PQ.
+# Each comes with what the message names.
+REMOVED_ENDPOINTS = {
+    "sync duties": (
+        lambda: consensus.api_duties("minimal", "pq", b"", "sync", 0, bytes(32), indices=[0]),
+        "the sync duties",
+    ),
+    "sync committees": (
+        lambda: consensus.api_sync_committees("minimal", "pq", b""),
+        "the sync committees",
+    ),
+    "sync committee rewards": (
+        lambda: consensus.api_sync_committee_rewards("minimal", "pq", b"", b""),
+        "the sync committee rewards",
+    ),
+    "sync committee contribution": (
+        lambda: consensus.api_sync_committee_contribution("minimal", "pq", b"", 0, 0, bytes(32)),
+        "the sync committee contributions",
+    ),
+    "voluntary exits pool": (
+        lambda: consensus.api_pool("minimal", "pq", "voluntary_exits", []),
+        "the endpoint voluntary_exits",
+    ),
+    "credential changes pool": (
+        lambda: consensus.api_pool("minimal", "pq", "bls_to_execution_changes", []),
+        "the endpoint bls_to_execution_changes",
+    ),
+    "payload attestations pool": (
+        lambda: consensus.api_pool("minimal", "pq", "payload_attestations", []),
+        "the endpoint payload_attestations",
+    ),
+}
+
+
+@pytest.mark.parametrize("endpoint", sorted(REMOVED_ENDPOINTS))
+def test_pq_removes_endpoints(endpoint: str) -> None:
+    call, what = REMOVED_ENDPOINTS[endpoint]
+    with raises(EthLibError, f"pq removes {what}") as error:
+        call()
+    assert error.value.code == 0
+
+
+# The requests of the Gloas Builder API that the BLS key of a proposer signs, each called at PQ.
+BLS_REQUESTS = {
+    "verify_builder_request_auth_signature": lambda: (
+        consensus.verify_builder_request_auth_signature("minimal", "pq", bytes(48), b"")
+    ),
+    "builder_request_auth_failures": lambda: consensus.builder_request_auth_failures(
+        "minimal", "pq", b"", 0, bytes(48), None, b""
+    ),
+    "builder_preferences_failures": lambda: consensus.builder_preferences_failures(
+        "minimal", "pq", b"", 0, bytes(48), None, b""
+    ),
+    "is_eligible_for_bid_gloas": lambda: consensus.is_eligible_for_bid_gloas(
+        "minimal", "pq", b"", b"", [], b"", [], 0, bytes(32), bytes(32), bytes(48)
+    ),
+}
+
+
+@pytest.mark.parametrize("export", sorted(BLS_REQUESTS))
+def test_pq_removes_bls_requests_to_builders(export: str) -> None:
+    # From PQ a validator has a leanXMSS key and no BLS key, which signs these requests.
+    with raises(EthLibError, "pq removes the BLS keys that sign builder requests") as error:
+        BLS_REQUESTS[export]()
+    assert error.value.code == 0
+
+
 @pytest.mark.parametrize("export", sorted(set(EXPORTS) - AT_HEGOTA))
 def test_hegota_is_not_yet_specified(export: str) -> None:
     _rejects(export, "hegota")
@@ -287,9 +433,7 @@ def test_hegota_passes_the_fork_check(export: str) -> None:
 
 # The exports of the execution layer among them, which hold at the provisional fork too.
 # The consensus layer has no rule of its own there, and its exports reject it.
-AT_PROVISIONAL = (
-    AT_HEGOTA - {"consensus_parameters", "ssz_static", "api_json", "api_ssz"} - FORK_CHOICE
-)
+AT_PROVISIONAL = AT_HEGOTA - {"ssz_static"} - FORK_CHOICE - API
 
 
 @pytest.mark.parametrize("export", sorted(set(EXPORTS) - AT_PROVISIONAL))

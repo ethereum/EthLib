@@ -46,7 +46,9 @@ instance : ExportError BeaconApi.ChunkError where
 def apiLightClientBootstrapOf (args : StoreCaseArgs (Option PyValue × Root)) :
     Result PyValue := do
   let (name, fork, anchorState, anchorBlock, steps, verify, replacements, root) := args
-  let ⟨_, _, _, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
+  -- PQ removes the light client, so a case at PQ has no bootstrap.
+  let _ ← lightClientForkOf fork.toUTF8
+  let ⟨_, _, _, store⟩ ← storeOfCase .bls (name, fork, anchorState, anchorBlock, steps, verify)
   let config ← configWithValue name replacements
   -- The answer is versioned by the fork of the block, not by the fork of the case.
   let envelope ← toResult none (BeaconApi.bootstrapAnswer config store root)
@@ -67,7 +69,9 @@ def apiLightClientBootstrapExport (args : PyValue) : Result PyValue :=
 def apiLightClientBootstrapSszOf (args : StoreCaseArgs (Option PyValue × Root)) :
     Result ByteArray := do
   let (name, fork, anchorState, anchorBlock, steps, verify, replacements, root) := args
-  let ⟨_, _, _, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
+  -- PQ removes the light client, so a case at PQ has no bootstrap.
+  let _ ← lightClientForkOf fork.toUTF8
+  let ⟨_, _, _, store⟩ ← storeOfCase .bls (name, fork, anchorState, anchorBlock, steps, verify)
   let config ← configWithValue name replacements
   -- The bootstrap is at the fork of the block, not at the fork of the case.
   toResult none do
