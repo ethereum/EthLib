@@ -36,24 +36,6 @@ extern lean_object* eth_tls13_hkdf_label(lean_object* args);
 
 extern lean_object* eth_tls13_expand_label(lean_object* args);
 
-/* ---- Helpers ---------------------------------------------------------- */
-
-/* Copy a `bytes` argument into a Lean ByteArray, or raise `TypeError` and return 1. */
-static int
-parse_bytes(
-  PyObject* obj,
-  const char* name,
-  lean_object** out
-) {
-  if (!PyBytes_Check(obj)) {
-    PyErr_Format(PyExc_TypeError, "%s must be bytes", name);
-    return 1;
-  }
-  *out = mk_bytearray(
-    (const uint8_t*) PyBytes_AS_STRING(obj), (size_t) PyBytes_GET_SIZE(obj));
-  return 0;
-}
-
 /* ---- Wrappers --------------------------------------------------------- */
 
 PyObject*

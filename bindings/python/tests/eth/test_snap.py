@@ -237,3 +237,11 @@ def test_trie_nodes_bad_message() -> None:
     with raises(SnapError, "message data is not RLP of the expected shape") as info:
         trie_nodes_answer(_trie_nodes_request(TRIE_PATHS), b"\x80")
     assert info.value.code == 2
+
+
+def test_rejects_non_bytes() -> None:
+    with raises(TypeError, "slim must be bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
+        full_account("slim")  # ty: ignore[invalid-argument-type]
+    with raises(TypeError, "response must be bytes"):
+        trie_nodes_answer(b"", "response")  # ty: ignore[invalid-argument-type]

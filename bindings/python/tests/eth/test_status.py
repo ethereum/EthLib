@@ -163,3 +163,9 @@ def test_status_refused(version: int, data: bytes, code: int, message: str) -> N
     with raises(EthWireError, message) as info:
         check_status(version, SCHEDULE, HEAD, 0, data)
     assert info.value.code == code
+
+
+def test_decode_rejects_non_bytes() -> None:
+    with raises(TypeError, "data must be bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
+        decode_message(69, STATUS, "data")  # ty: ignore[invalid-argument-type]

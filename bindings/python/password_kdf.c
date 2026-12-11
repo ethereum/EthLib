@@ -15,17 +15,6 @@ extern lean_object* eth_scrypt_romix(lean_object* block, uint64_t n, uint64_t r)
 extern lean_object* eth_scrypt(
   lean_object* password, lean_object* salt, uint64_t n, uint64_t r, uint64_t p, uint64_t length);
 
-static int
-parse_bytes(PyObject* obj, const char* name, lean_object** out) {
-  if (!PyBytes_Check(obj)) {
-    PyErr_Format(PyExc_TypeError, "%s must be bytes", name);
-    return 1;
-  }
-  *out = mk_bytearray(
-    (const uint8_t*) PyBytes_AS_STRING(obj), (size_t) PyBytes_GET_SIZE(obj));
-  return 0;
-}
-
 PyObject*
 py_pbkdf2_sha256(
   PyObject* self,
