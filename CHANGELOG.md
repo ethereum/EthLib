@@ -26,7 +26,7 @@ Not yet released.
   No premise asks that the names of an object be distinct.
   `Base.Json.exists_jsonText_toText` names no value that the model derives the printed text with.
   The proof of `Base.Json.ofText_toText`, that a printed document reads back, now reads `Base.Json.read_eq_some_iff` on that text of the model.
-  That replaces the proofs of `Base/Proofs/Json/Document.lean` on the readers of a value, an array, an object and a string, and its step through `Base.Json.exists_number_eq_some_of_number`, which is new in this version.
+  The proofs of `Base/Proofs/Json/Document.lean` on the readers of a value, an array, an object, a string and a number go away.
   `Base.Json.ws_nil` (`Base/Proofs/Json/Rfc8259.lean`) is public.
   It was private, and its statement is unchanged.
   `Base/Proofs/Json/Document.lean` no longer imports `Base/Proofs/Json/Escape.lean`, and now imports the model, `Base/Proofs/Models/Rfc8259.lean`.
@@ -129,8 +129,6 @@ Not yet released.
   `Base.Json.exists_number_eq_some_of_number` (new, same file) shows that the number reader, which is greedy, reads the characters of the number rule of the model and stops after them, when the text ends there or no digit, decimal point or exponent letter comes next.
   `Base.Json.EndsNumber` (new, same file) states that condition.
   `Base.Json.Value.toModel_injective` (new, same file) shows that two values of the reader that are one value of the model are equal, with `Base.Json.toModelItems_injective` and `Base.Json.toModelMembers_injective` (new, same file) for lists of items and of members.
-  The proof that a printed document reads back (`Base/Proofs/Json/Document.lean`) now reads its numbers through `Base.Json.exists_number_eq_some_of_number`, in place of a second proof on the number reader.
-  Its statements are unchanged.
   `Base.Json.exists_string_eq_some_of_chars` (`Base/Proofs/Json/Escape.lean`) is public.
   It was the private `string_of_chars`, and its statement is unchanged.
   `Base.Json.decimal_eq_ofDigitChars` (`Base/Proofs/Json/Rfc8259.lean`) is public.

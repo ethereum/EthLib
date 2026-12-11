@@ -1536,10 +1536,13 @@ So `Base.Json.exists_number_eq_some_of_number` asks for a condition on what foll
 Under that condition, the number reader reads the characters of the number rule of the model and stops after them.
 Each character that may follow a value in the model meets it: whitespace, a comma, or a closing bracket or brace.
 The proof of `Base.Json.exists_read_eq_some_of_jsonText` supplies one, or the end of the text, at each place where the model puts a value.
-`Base.Json.exists_jsonText_toText` (`Base/Proofs/Json/Document.lean`) proves that the printed text of a document is a text of the model, for every document.
+
+### The JSON printer against RFC 8259
+
+`Base.Json.exists_jsonText_toText` (`Base/Proofs/Json/Document.lean`) proves that the printed text of a document is a text of the model of the grammar of RFC 8259 §§2 to 7, for every document.
 No premise asks that the names of an object be distinct.
 `Base.Json.exists_jsonText_toText` names no value that the model derives the printed text with.
-`Base.Json.ofText_toText` states the round trip, for a document whose objects repeat no name.
+`Base.Json.ofText_toText` proves that this text reads back as the rebuilt document, for a document whose objects repeat no name.
 
 ### ERC-2335 keystores
 
