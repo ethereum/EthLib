@@ -28,7 +28,7 @@ open Uint64 (addChecked saturatingSub)
 def gasLimitToward (parentGasLimit target : Nat) : Nat :=
   -- A block may change the gas limit by less than a 1024th of the parent's.
   --
-  -- Section 4.4.4: `H_l < P(H)_H_l' + floor(P(H)_H_l' / 1024)`, and the bound below.
+  -- Section 4.4.4: `p - floor(p / 1024) < H_l < p + floor(p / 1024)`, for the parent's limit `p`.
   --
   -- So the step is a 1024th of the parent's limit, minus one, and 0 for a limit below 2048.
   let step := parentGasLimit / 1024 - 1
