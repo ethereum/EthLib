@@ -9,15 +9,16 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, the gas that a block counts by EIP-7778 and EIP-8037 gets exact forms.
-  `Execution/Proofs/Transactions/Settlement.lean`: `transactionBlockGas_refundCounter_eq` states that, from Glamsterdam, the refund counter does not change the gas that a block counts for a transaction.
-  `transactionBlockGas_execution_add_state`: from Glamsterdam, the execution gas and the state gas of a transaction add up to a maximum.
+- In Lean on the PQ branch, the two counts of the gas of a block, by EIP-7778 and EIP-8037, get exact forms.
+  `Execution/Proofs/Transactions/Settlement.lean`: `transactionBlockGas_refundCounter_eq` (new) states that, from Glamsterdam, the refund counter changes none of the block counts of a transaction.
+  `transactionBlockGas_execution_add_state` (new): from Glamsterdam, the execution gas and the state gas of a transaction add up to a maximum.
   It is the larger of the gas used before the refund, and the call data floor plus the state gas.
-  `transactionBlockGas_execution_le_gas_iff`: from Glamsterdam, the execution gas of a transaction is within its gas limit exactly when its call data floor is.
-  `BlockGas.gasUsed_sum_eq_max`: at every fork, the gas used in the header is the larger of the sum of the execution gas and the sum of the state gas.
-  `BlockGas.sum_gasUsed_sub_gasUsed_sum`: adding the larger count of each part overcounts the block by the smaller of two totals, one count above the other in each part.
-  `BlockGas.sum_gasUsed_eq_gasUsed_sum_iff`: that sum is exact when one count leads in every part, and only then.
-  `BlockGas.gasUsed_eq_execution_add` and `BlockGas.gasUsed_eq_state_add` split the larger count of one part.
+  `BlockGas.gasUsed_sum_eq_max` (new): for any parts, the gas used in the header is the larger of their summed execution gas and summed state gas.
+  `BlockGas.gasUsed_sum` now follows from it.
+  `BlockGas.gasUsed_sum_le_sum_gasUsed` (new): that gas is at most the sum of the larger count of each part, which is not the gas used in its receipt.
+  `BlockGas.sum_gasUsed_eq_gasUsed_sum_add` (new): the excess is the smaller of two totals, one count above the other in each part.
+  `BlockGas.sum_gasUsed_eq_gasUsed_sum_iff` (new): there is no excess exactly when one count leads in every part.
+  `BlockGas.gasUsed_eq_execution_add` and `BlockGas.gasUsed_eq_state_add` (new) split the larger count of one part.
 
 - In Lean on the PQ branch, the expiry of the preregistrations before a validator deposit changes its outcome exactly when an expired record would reject it (`Consensus/Proofs/Transition/PreregistrationContracts.lean`).
   The comparison needs at most one record per key.
