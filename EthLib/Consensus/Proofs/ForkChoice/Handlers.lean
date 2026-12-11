@@ -27,20 +27,20 @@ open Base Uint64 Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork}
 
-/-- A lookahead state is the state with slots processed to the start, when it is before the start.
+/-- A lookahead from a state before the start ends at a state exactly when processing slots to
+the start does.
 
-From the start on, it is the state itself. -/
+From a state at or after the start, it ends at that state. -/
 theorem lookaheadState_eq_ok_iff {config : Config} {checks : SignatureChecks}
     {base state : BeaconState preset fork} {start : Slot} :
     lookaheadState config checks base start = .ok state ↔
       (base.slot < start ∧ processSlots config checks base start = .ok state) ∨
         (start ≤ base.slot ∧ state = base) := by
-  unfold lookaheadState
-  split
-  · rename_i below
-    simp [below, mapError_ok_iff, UInt64.not_le.mpr below]
-  · rename_i notBelow
-    simp [notBelow, UInt64.not_lt.mp notBelow, pure, Except.pure, eq_comm]
+  by_cases below : base.slot < start
+  · simp only [lookaheadState, below, ↓reduceIte, mapError_ok_iff, true_and,
+      UInt64.not_le.mpr below, false_and, or_false]
+  · simp only [lookaheadState, below, ↓reduceIte, false_and, false_or, UInt64.not_lt.mp below,
+      true_and, pure, Except.pure, Except.ok.injEq, eq_comm]
 
 /-- A lookahead state from a state at or before a slot is at that slot. -/
 theorem lookaheadState_slot {config : Config} {checks : SignatureChecks}

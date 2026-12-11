@@ -110,9 +110,10 @@ private theorem relation_of_checkpoint_lookahead {config : Config} {checks : Sig
     exact UInt64.le_iff_toNat_le.mpr (by omega)
   by_cases before : base.slot < start
   · have advancing : base.slot < target := UInt64.lt_of_lt_of_le before targetBound
-    have slotsOk : processSlots config checks base target = .ok after :=
-      (lookaheadState_eq_ok_iff.mp advanced).resolve_right
-        (fun late => absurd advancing (UInt64.not_lt.mpr late.1)) |>.2
+    have slotsOk : processSlots config checks base target = .ok after := by
+      rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, slotsOk⟩ | ⟨late, -⟩
+      · exact slotsOk
+      · exact absurd advancing (UInt64.not_lt.mpr late)
     rcases UInt64.lt_or_eq_of_le targetBound with strict | rfl
     · obtain ⟨boundary, boundaryOk, rest⟩ := processSlots_split before strict slotsOk
       exact ⟨boundary, lookaheadState_eq_ok_iff.mpr (.inl ⟨before, boundaryOk⟩), slots rest⟩

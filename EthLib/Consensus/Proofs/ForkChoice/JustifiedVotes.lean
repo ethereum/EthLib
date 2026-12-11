@@ -354,8 +354,8 @@ private theorem Store.Reachable.processSlots_history_ancestor {store : Store pre
     (read : getBlockRootAtSlot advanced query = .ok readRoot)
     (later : anchorState.slot ≤ query) :
     (·.root) <$> store.getAncestor ⟨root, .pending⟩ query = .ok readRoot := by
-  have lookahead : lookaheadState config checks state slot = .ok advanced := by
-    exact lookaheadState_eq_ok_iff.mpr (.inl ⟨(processSlots_slot computed).1, computed⟩)
+  have lookahead : lookaheadState config checks state slot = .ok advanced :=
+    lookaheadState_eq_ok_iff.mpr (.inl ⟨(processSlots_slot computed).1, computed⟩)
   by_cases old : query < state.slot
   -- An earlier slot was already in the held state's history.
   · have run := computed

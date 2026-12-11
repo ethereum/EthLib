@@ -352,9 +352,10 @@ private theorem boundary_of_lookahead {g : ForkedBeaconState preset}
           middle.pendingPartialWithdrawals electra = base.pendingPartialWithdrawals electra := by
   rcases UInt64.lt_or_eq_of_le baseLe with below | same
   · -- Slots reach the start, and the last of them runs the epoch transition.
-    have processed : processSlots config checks base start = .ok middle :=
-      (lookaheadState_eq_ok_iff.mp lookOk).resolve_right
-        (fun late => absurd below (UInt64.not_lt.mpr late.1)) |>.2
+    have processed : processSlots config checks base start = .ok middle := by
+      rcases lookaheadState_eq_ok_iff.mp lookOk with ⟨-, processed⟩ | ⟨late, -⟩
+      · exact processed
+      · exact absurd below (UInt64.not_lt.mpr late)
     have atSlot := (processSlots_slot processed).2
     obtain ⟨slotRun⟩ := run_of_processSlots processed startBefore
     exact ⟨atSlot, middle, atSlot, hysteresis_of_processSlots bands processed atStart,
@@ -362,8 +363,8 @@ private theorem boundary_of_lookahead {g : ForkedBeaconState preset}
       fun electra => processSlots_pendingPartialWithdrawals (Nat.le_trans (by decide) electra)
         processed electra⟩
   · -- The held state is at the start, after its own block; the boundary state is before it.
-    obtain ⟨-, kept⟩ := (lookaheadState_eq_ok_iff.mp lookOk).resolve_left
-      fun early => UInt64.lt_irrefl _ (same ▸ early.1)
+    rcases lookaheadState_eq_ok_iff.mp lookOk with ⟨early, -⟩ | ⟨-, kept⟩
+    · exact absurd (same ▸ early) (UInt64.lt_irrefl _)
     subst middle
     obtain ⟨boundary, atSlot, banded, first, ⟨edge⟩⟩ :=
       run_boundaryState genesis bands caps activation (history.append baseRun)
