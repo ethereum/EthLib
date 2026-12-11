@@ -74,8 +74,8 @@ theorem parse?_toString (protocol : ReqRespProtocol) {version : Nat} (positive :
   have digits : parseSubnetId (Nat.toDigits 10 version) = some version.toUInt64 := by
     have := parseSubnetId_toDigits version.toUInt64
     rwa [back] at this
-  rw [ProtocolId.parse?, toList_toString, dropPrefix?_append]
-  simp only [Option.bind_eq_bind, Option.bind_some, dropSuffix?_append, find?_name, drop, digits,
+  rw [ProtocolId.parse?, toList_toString, isPrefixOf?_append]
+  simp only [Option.bind_eq_bind, Option.bind_some, isSuffixOf?_append, find?_name, drop, digits,
     nonzero, ite_false, back]
 
 /-- Every protocol ID of a fork parses back to itself. -/

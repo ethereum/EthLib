@@ -3310,6 +3310,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the specification reads list prefixes and suffixes with the core functions `List.isPrefixOf?` and `List.isSuffixOf?`, so each reader has one implementation ([#6071](https://github.com/ethereum/EthLib/pull/6071)).
+  The core functions take the prefix or the suffix first, as the removed readers did, and test elements with `BEq`.
+  Each element type at the call sites is `Char`, whose `BEq` is its decidable equality, so every parser returns the same results.
+  All the names below are new since 0.3.0.
+  - `Base.dropPrefix?` and `Base.dropSuffix?` are removed: write `List.isPrefixOf?` and `List.isSuffixOf?`.
+  - `Base.dropPrefix?_append`, `Base.dropSuffix?_append` and `Base.dropPrefix?_eq` become `Base.isPrefixOf?_append`, `Base.isSuffixOf?_append` and `Base.isPrefixOf?_eq_ite` (`Base/Proofs/List.lean`).
+    They state the core functions: the first for a reflexive `BEq`, the second for any `BEq`, and the third for a lawful `BEq`.
+  - `Base.eq_append_of_dropPrefix?` and `Base.eq_append_of_dropSuffix?` are removed, since Batteries proves them.
+    Write `(List.append_eq_of_isPrefixOf?_eq_some h).symm` and `(List.append_eq_of_isSuffixOf?_eq_some h).symm`.
+  - `DnsDisc.dropPrefix_root_branch`, `dropPrefix_root_url`, `dropPrefix_branch_url`, `dropPrefix_root_enr`, `dropPrefix_branch_enr`, `dropPrefix_url_enr` and `Root.dropPrefix_toText` become `DnsDisc.isPrefixOf?_root_branch`, `isPrefixOf?_root_url`, `isPrefixOf?_branch_url`, `isPrefixOf?_root_enr`, `isPrefixOf?_branch_enr`, `isPrefixOf?_url_enr` and `Root.isPrefixOf?_toText`, and state `List.isPrefixOf?`.
+  - `Base.replaceKey`, `Base.lookup_replaceKey_self` and `Base.lookup_replaceKey_of_ne` are removed: no specification function used them.
+
 - In Lean, the string theorems of the JSON reader state their characters with `Base.Models.Rfc8259.Chars` (new, `Base/Proofs/Models/Rfc8259.lean`), the string rule of the model of RFC 8259, so the grammar of §7 is written once (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Base.Json.string_eq_some_iff` (`Base/Proofs/Json/Escape.lean`) reads it in place of `Base.Json.Unescapes`, which is removed and had the same cases.
   `Base.Json.exists_unescapes_of_string_eq_some` becomes `Base.Json.exists_chars_of_string_eq_some` (same file), with the same change.

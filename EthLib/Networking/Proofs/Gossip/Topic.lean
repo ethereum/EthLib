@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.Hex
 public import EthLib.Base.Proofs.List
 public import EthLib.Base.Proofs.Digits
 public import EthLib.Networking.Gossip.Topic
+import Batteries.Data.List.Lemmas
 
 /-!
 # `Networking.Proofs.Gossip.Topic`
@@ -21,8 +22,8 @@ The parser of topic strings inverts the printer.
 namespace EthLib.Networking.Proofs.Gossip.Topic
 
 open EthLib.Networking.Gossip
-open EthLib.Base (dropPrefix?_append eq_append_of_dropPrefix? dropSuffix?_append
-  eq_append_of_dropSuffix?)
+open EthLib.Base (isPrefixOf?_append isSuffixOf?_append)
+open List (append_eq_of_isPrefixOf?_eq_some append_eq_of_isSuffixOf?_eq_some)
 
 /-! ## The fork digest -/
 
@@ -126,9 +127,9 @@ theorem parseTopic_topicString (digest : Vector UInt8 4) {name : String}
     (h : '/' ∉ name.toList) : parseTopic (topicString digest name) = .ok (digest, name) := by
   have length := forkDigestChars_length digest
   unfold parseTopic
-  rw [toList_topicString, dropPrefix?_append]
+  rw [toList_topicString, isPrefixOf?_append]
   simp only [List.take_left' length, List.drop_left' length, parseForkDigest_forkDigestChars,
-    dropPrefix?_append, dropSuffix?_append]
+    isPrefixOf?_append, isSuffixOf?_append]
   simp [h]
   rfl
 
@@ -150,9 +151,9 @@ theorem parseTopic_eq_ok_iff (topic : String) (digest : Vector UInt8 4) (name : 
   -- Put the parsed pieces back in the order in which the printer writes them.
   have hr : rest = forkDigestChars digest ++ (['/'] ++ (chars ++ "/ssz_snappy".toList)) := by
     rw [← List.take_append_drop 8 rest, forkDigestChars_of_parseForkDigest hd,
-      eq_append_of_dropPrefix? hbody, eq_append_of_dropSuffix? hchars]
+      ← append_eq_of_isPrefixOf?_eq_some hbody, ← append_eq_of_isSuffixOf?_eq_some hchars]
   apply String.toList_injective
-  rw [toList_topicString, String.toList_ofList, eq_append_of_dropPrefix? hrest, hr]
+  rw [toList_topicString, String.toList_ofList, ← append_eq_of_isPrefixOf?_eq_some hrest, hr]
   simp
 
 /-- A string that parses is the topic string of its fork digest and its name. -/
@@ -189,7 +190,7 @@ theorem parseSubnetTopicName_subnetTopicName (base : String) (subnetId : SubnetI
   have : (subnetTopicName base subnetId).toList =
       (base ++ "_").toList ++ Nat.toDigits 10 subnetId.toNat := by
     simp [subnetTopicName]
-  rw [parseSubnetTopicName, this, dropPrefix?_append, Option.bind_some, parseSubnetId_toDigits]
+  rw [parseSubnetTopicName, this, isPrefixOf?_append, Option.bind_some, parseSubnetId_toDigits]
 
 /-- A name that parses is the name of the subnet topic of what it parses to. -/
 theorem subnetTopicName_of_parseSubnetTopicName {base name : String} {subnetId : SubnetID}
@@ -198,7 +199,7 @@ theorem subnetTopicName_of_parseSubnetTopicName {base name : String} {subnetId :
   simp only [parseSubnetTopicName, Option.bind_eq_some_iff] at h
   obtain ⟨digits, hd, hs⟩ := h
   apply String.toList_injective
-  rw [eq_append_of_dropPrefix? hd, ← toDigits_of_parseSubnetId hs]
+  rw [← append_eq_of_isPrefixOf?_eq_some hd, ← toDigits_of_parseSubnetId hs]
   simp [subnetTopicName]
 
 /-- The name of a subnet topic contains `/` only if its base name does. -/

@@ -9,6 +9,7 @@ public import EthLib.Networking.Proofs.Enr.Record
 public import EthLib.Networking.Proofs.Rlpx.Handshake
 public import Std.Data.String.ToNat
 import EthLib.Base.Proofs.CodeInjective
+import Batteries.Data.List.Lemmas
 
 /-!
 # Proofs: the entries of a node list
@@ -25,6 +26,7 @@ namespace EthLib.Networking.DnsDisc
 open EthLib.Base
 open EthLib.Networking.Encoding
 open EthLib.Cryptography.Secp256k1
+open List (append_eq_of_isPrefixOf?_eq_some)
 
 /-- The entries for which the text round trip holds.
 
@@ -53,34 +55,34 @@ theorem URL_PREFIX_eq : URL_PREFIX = ['e', 'n', 'r', 't', 'r', 'e', 'e', ':', '/
   decide
 
 /-- A branch does not start with the prefix of a root. -/
-theorem dropPrefix_root_branch (cs : List Char) :
-    dropPrefix? ROOT_PREFIX (BRANCH_PREFIX ++ cs) = none := by
-  simp [ROOT_PREFIX_eq, BRANCH_PREFIX_eq, dropPrefix?]
+theorem isPrefixOf?_root_branch (cs : List Char) :
+    List.isPrefixOf? ROOT_PREFIX (BRANCH_PREFIX ++ cs) = none := by
+  simp [ROOT_PREFIX_eq, BRANCH_PREFIX_eq, List.isPrefixOf?]
 
 /-- A link does not start with the prefix of a root. -/
-theorem dropPrefix_root_url (cs : List Char) :
-    dropPrefix? ROOT_PREFIX (URL_PREFIX ++ cs) = none := by
-  simp [ROOT_PREFIX_eq, URL_PREFIX_eq, dropPrefix?]
+theorem isPrefixOf?_root_url (cs : List Char) :
+    List.isPrefixOf? ROOT_PREFIX (URL_PREFIX ++ cs) = none := by
+  simp [ROOT_PREFIX_eq, URL_PREFIX_eq, List.isPrefixOf?]
 
 /-- A link does not start with the prefix of a branch. -/
-theorem dropPrefix_branch_url (cs : List Char) :
-    dropPrefix? BRANCH_PREFIX (URL_PREFIX ++ cs) = none := by
-  simp [BRANCH_PREFIX_eq, URL_PREFIX_eq, dropPrefix?]
+theorem isPrefixOf?_branch_url (cs : List Char) :
+    List.isPrefixOf? BRANCH_PREFIX (URL_PREFIX ++ cs) = none := by
+  simp [BRANCH_PREFIX_eq, URL_PREFIX_eq, List.isPrefixOf?]
 
 /-- A record does not start with the prefix of a root. -/
-theorem dropPrefix_root_enr (cs : List Char) :
-    dropPrefix? ROOT_PREFIX (Enr.TEXT_PREFIX ++ cs) = none := by
-  simp [ROOT_PREFIX_eq, Enr.TEXT_PREFIX, dropPrefix?]
+theorem isPrefixOf?_root_enr (cs : List Char) :
+    List.isPrefixOf? ROOT_PREFIX (Enr.TEXT_PREFIX ++ cs) = none := by
+  simp [ROOT_PREFIX_eq, Enr.TEXT_PREFIX, List.isPrefixOf?]
 
 /-- A record does not start with the prefix of a branch. -/
-theorem dropPrefix_branch_enr (cs : List Char) :
-    dropPrefix? BRANCH_PREFIX (Enr.TEXT_PREFIX ++ cs) = none := by
-  simp [BRANCH_PREFIX_eq, Enr.TEXT_PREFIX, dropPrefix?]
+theorem isPrefixOf?_branch_enr (cs : List Char) :
+    List.isPrefixOf? BRANCH_PREFIX (Enr.TEXT_PREFIX ++ cs) = none := by
+  simp [BRANCH_PREFIX_eq, Enr.TEXT_PREFIX, List.isPrefixOf?]
 
 /-- A record does not start with the prefix of a link. -/
-theorem dropPrefix_url_enr (cs : List Char) :
-    dropPrefix? URL_PREFIX (Enr.TEXT_PREFIX ++ cs) = none := by
-  simp [URL_PREFIX_eq, Enr.TEXT_PREFIX, dropPrefix?]
+theorem isPrefixOf?_url_enr (cs : List Char) :
+    List.isPrefixOf? URL_PREFIX (Enr.TEXT_PREFIX ++ cs) = none := by
+  simp [URL_PREFIX_eq, Enr.TEXT_PREFIX, List.isPrefixOf?]
 
 /-! ## Fields -/
 
@@ -150,11 +152,11 @@ theorem repr_of_parseSeq {cs : List Char} {n : Nat} (h : parseSeq cs = .ok n) :
 /-! ## Roots -/
 
 /-- The text of a root after its prefix. -/
-theorem Root.dropPrefix_toText (r : Root) :
-    dropPrefix? ROOT_PREFIX r.toText = some (r.enrRoot.toText ++ " l=".toList ++
+theorem Root.isPrefixOf?_toText (r : Root) :
+    List.isPrefixOf? ROOT_PREFIX r.toText = some (r.enrRoot.toText ++ " l=".toList ++
       r.linkRoot.toText ++ " seq=".toList ++ (Nat.repr r.seq).toList ++ " sig=".toList ++
       Base64.encodeList r.signature.toList) := by
-  simp only [Root.toText, signedText, List.append_assoc, dropPrefix?_append]
+  simp only [Root.toText, signedText, List.append_assoc, isPrefixOf?_append]
 
 /-- A root reads back from its text after its prefix. -/
 theorem Root.parseFields_toText (r : Root) :
@@ -172,7 +174,7 @@ theorem Root.parseFields_toText (r : Root) :
     have : " sig=".toList.length = 5 := by decide
     omega
   simp only [Root.parseFields, List.append_assoc, List.take_left' he, List.drop_left' he,
-    Hash.ofText_toText, dropPrefix?_append, List.take_left' hl, List.drop_left' hl, bind,
+    Hash.ofText_toText, isPrefixOf?_append, List.take_left' hl, List.drop_left' hl, bind,
     Except.bind, hlen, List.take_left', List.drop_left', parseSeq_repr, parseSignature_encodeList]
   rfl
 
@@ -198,10 +200,10 @@ theorem Root.toText_of_parseFields {rest : List Char} {r : Root}
   cases h
   -- Each field is the text that it reads from, and the separators are between them.
   rw [← List.take_append_drop HASH_TEXT_SIZE rest, ← Hash.toText_of_ofText he,
-    eq_append_of_dropPrefix? h2, ← List.take_append_drop HASH_TEXT_SIZE rest2,
-    ← Hash.toText_of_ofText hl, eq_append_of_dropPrefix? h3,
-    ← List.take_append_drop tail rest3, ← repr_of_parseSeq hs, eq_append_of_dropPrefix? h4,
-    ← encodeList_of_parseSignature hg]
+    ← append_eq_of_isPrefixOf?_eq_some h2, ← List.take_append_drop HASH_TEXT_SIZE rest2,
+    ← Hash.toText_of_ofText hl, ← append_eq_of_isPrefixOf?_eq_some h3,
+    ← List.take_append_drop tail rest3, ← repr_of_parseSeq hs,
+    ← append_eq_of_isPrefixOf?_eq_some h4, ← encodeList_of_parseSignature hg]
   simp only [Root.toText, signedText, List.append_assoc]
 
 /-! ## URLs -/
@@ -354,20 +356,21 @@ theorem Entry.parse_toText {e : Entry} {text : String} (h : e.toText = .ok text)
   | root r =>
     simp only [Entry.toText, pure, Except.pure, Except.ok.injEq] at h
     subst h
-    simp only [Entry.parse, String.toList_ofList, Root.dropPrefix_toText,
+    simp only [Entry.parse, String.toList_ofList, Root.isPrefixOf?_toText,
       Root.parseFields_toText]
     rfl
   | branch hashes =>
     simp only [Entry.toText, pure, Except.pure, Except.ok.injEq] at h
     subst h
-    simp only [Entry.parse, String.toList_ofList, dropPrefix_root_branch, dropPrefix?_append,
+    simp only [Entry.parse, String.toList_ofList, isPrefixOf?_root_branch, isPrefixOf?_append,
       parseBranch_hashesText]
     rfl
   | link url =>
     simp only [Entry.toText, pure, Except.pure, Except.ok.injEq] at h
     subst h
     simp only [Entry.parse, String.toList_ofList, Url.toText, List.append_assoc,
-      dropPrefix_root_url, dropPrefix_branch_url, dropPrefix?_append, Url.parseFields_toText valid]
+      isPrefixOf?_root_url, isPrefixOf?_branch_url, isPrefixOf?_append,
+      Url.parseFields_toText valid]
     rfl
   | enr record =>
     simp only [Entry.toText] at h
@@ -385,8 +388,8 @@ theorem Entry.parse_toText {e : Entry} {text : String} (h : e.toText = .ok text)
     have back := Enr.fromText_toText record t bytes hb ht size sorted id
     have chars : t.toList = Enr.TEXT_PREFIX ++ (Base64.encode bytes).toList := by
       rw [← hs, String.toList_append, String.toList_ofList]
-    simp only [Entry.parse, chars, dropPrefix_root_enr, dropPrefix_branch_enr,
-      dropPrefix_url_enr, dropPrefix?_append, back]
+    simp only [Entry.parse, chars, isPrefixOf?_root_enr, isPrefixOf?_branch_enr,
+      isPrefixOf?_url_enr, isPrefixOf?_append, back]
     rfl
 
 /-- The text of an entry is the only text that reads as that entry.
@@ -402,7 +405,7 @@ theorem Entry.toText_of_parse {text : String} {e : Entry} (h : Entry.parse text 
     | ok r =>
       simp only [hp, Functor.map, Except.map, Except.ok.injEq] at h
       subst h
-      simp only [Entry.toText, Root.toText_of_parseFields hp, ← eq_append_of_dropPrefix? hd,
+      simp only [Entry.toText, Root.toText_of_parseFields hp, append_eq_of_isPrefixOf?_eq_some hd,
         String.ofList_toList]
       rfl
   split at h
@@ -412,7 +415,7 @@ theorem Entry.toText_of_parse {text : String} {e : Entry} (h : Entry.parse text 
     | ok hashes =>
       simp only [hp, Functor.map, Except.map, Except.ok.injEq] at h
       subst h
-      simp only [Entry.toText, hashesText_of_parseBranch hp, ← eq_append_of_dropPrefix? hd,
+      simp only [Entry.toText, hashesText_of_parseBranch hp, append_eq_of_isPrefixOf?_eq_some hd,
         String.ofList_toList]
       rfl
   split at h
@@ -422,7 +425,7 @@ theorem Entry.toText_of_parse {text : String} {e : Entry} (h : Entry.parse text 
     | ok url =>
       simp only [hp, Functor.map, Except.map, Except.ok.injEq] at h
       subst h
-      simp only [Entry.toText, Url.toText_of_parseFields hp, ← eq_append_of_dropPrefix? hd,
+      simp only [Entry.toText, Url.toText_of_parseFields hp, append_eq_of_isPrefixOf?_eq_some hd,
         String.ofList_toList]
       rfl
   split at h
@@ -437,7 +440,7 @@ theorem Entry.toText_of_parse {text : String} {e : Entry} (h : Entry.parse text 
 /-- A URL reads back from its text, when its key is a point of the curve. -/
 theorem Url.parse_toText {url : Url} (valid : (Point.decode ⟨url.key.toArray⟩).toBool = true) :
     Url.parse (String.ofList url.toText) = .ok url := by
-  simp only [Url.parse, String.toList_ofList, Url.toText, List.append_assoc, dropPrefix?_append]
+  simp only [Url.parse, String.toList_ofList, Url.toText, List.append_assoc, isPrefixOf?_append]
   exact Url.parseFields_toText valid
 
 /-- The text of a URL is the only text that reads as that URL. -/
@@ -446,7 +449,7 @@ theorem Url.toText_of_parse {text : String} {url : Url} (h : Url.parse text = .o
   unfold Url.parse at h
   split at h
   · rename_i rest hd
-    rw [Url.toText_of_parseFields h, ← eq_append_of_dropPrefix? hd, String.ofList_toList]
+    rw [Url.toText_of_parseFields h, append_eq_of_isPrefixOf?_eq_some hd, String.ofList_toList]
   · cases h
 
 /-- A root signed with a private key verifies under the compressed public key of that key. -/
