@@ -75,6 +75,23 @@ theorem mem_keysAt_epoch_of_indexable {fork : Fork} {state : BeaconState preset 
       ⟨v, by simpa [numeric] using found, active⟩, ?_⟩
     simp [numeric, found, same]
 
+/-- With distinct keys, a validator's key is a key of an epoch exactly when it is active then.
+
+Each position of the registry must fit 64 bits. -/
+theorem mem_keysAt_epoch_iff {fork : Fork} {state : BeaconState preset fork}
+    (indexable : state.RegistryIndexable) (unique : PubkeysDistinct state) {i : Nat}
+    {v : Validator} (found : state.validators.data[i]? = some v) (epoch : Epoch) :
+    v.pubkey ∈ keysAt state (getActiveValidatorIndices state epoch) ↔
+      isActiveValidator v epoch = true := by
+  rw [mem_keysAt_epoch_of_indexable indexable]
+  constructor
+  · rintro ⟨j, u, other, key, active⟩
+    have same := unique.index_eq other found key
+    subst same
+    rw [other] at found
+    exact Option.some.inj found ▸ active
+  · exact fun active => ⟨i, v, found, rfl, active⟩
+
 /-- A key of an epoch is the key of a validator active at that epoch. -/
 theorem mem_keysAt_epoch {fork : Fork} {state : BeaconState preset fork}
     (early : fork < .glamsterdam) (epoch : Epoch) (key : Cryptography.Bls.BLSPubkey) :
