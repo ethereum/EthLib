@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, sixteen more consensus rules get their contract, in four new leaf files (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `Consensus/Proofs/ForkChoice/VoteOrder.lean`: the grouped votes and the tally of the fork choice in full, with the order of the grouped nodes and the first failure, and the test of a terminal block of proof of work.
+  `Consensus/Proofs/ForkChoice/FastConfirmation/TargetScore.lean`: a sum of balances of the fast confirmation rule, and the estimate of the votes for the current target.
+  `Consensus/Proofs/DataAvailability/ColumnReads.lean`: the limit of a request for column sidecars, the row of a blob in the matrix, the build of the column sidecars of a block and from one of its sidecars, and the versioned hash of a commitment.
+  `Consensus/Proofs/ReqResp/ResponseReads.lean`: what a response check reads from a block, a blob or column sidecar and a payload envelope, the ancestry of the blocks of a response by head, and the fork of each status version.
+
 - In Lean on the PQ branch, twenty-one more consensus rules get their contract, and three more get a theorem, in seven new leaf files (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Consensus/Proofs/ForkChoice/VoteGroups.lean`: the sums and the failure of the grouped votes of the fork choice, and the slots left before a tick.
   `Consensus/Proofs/Transition/HelperReads.lean`: a list carried across an upgrade, the search of the deposit queue for a pending validator, the first difference of two arrays, and the hysteresis band of an effective balance.
