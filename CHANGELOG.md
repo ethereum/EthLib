@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, nineteen more consensus rules get their contract, in four new leaf files (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `Consensus/Proofs/ForkChoice/StoreReads.lean`: the check of an attester slashing in the fork choice, the votes of the payload committee and the timeliness of a block as the store records them, the payload status of a parent, and whether the proposer shuffling of a slot is fixed.
+  `Consensus/Proofs/EpochAccounting.lean`: the churn that activations and exits share, the activation queue test before and from Electra, the byte of a participation flag, the reward of a newly set flag, the attesting balance, the shift of the justification bits, and justification and finalization at every fork.
+  `Consensus/Proofs/CommitteeReads.lean`: the count of committees in a slot under the rules before and from PQ, the members of a slot, and the indexed form of an attestation; `drawAggregators_succ_eq_ok_iff` also states one step of the draw of an aggregation committee, with its seed.
+  `Consensus/Proofs/Credentials.lean`: the largest effective balance of a validator; `isCompoundingWithdrawalCredential_iff` moves there from `Consensus/Proofs/Transition/PqDepositLifecycle.lean`.
+  `aggregateSignaturesOutcome_eq_accept_iff_of_pq` and `validateAggregateInCommittee_eq_accept_iff_of_pq` (`Consensus/Proofs/Gossip/Pq.lean`) now follow from the forms with no value assumed computed.
+
 - In Lean on the PQ branch, an aggregate is characterized on its topic at PQ, with no value assumed computed (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `aggregateSignaturesOutcome_eq_accept_iff_exists_of_pq` and `validateAggregateInCommittee_eq_accept_iff_exists_of_pq` (`Consensus/Proofs/Gossip/Pq.lean`): an accept holds exactly when every value that the checks compute is computed and passes.
   `validateAggregateAndProof_eq_accept_iff_of_electra` (`Consensus/Proofs/Gossip/Attestation.lean`) and `validateAggregateAndProof_eq_accept_iff_of_pq`: the index in the data is allowed, the committee bits name one committee, and the aggregate passes in it.
