@@ -128,7 +128,10 @@ eth_bls_pop_verify(
 
 /* Read `bytes` of any length into a Lean `ByteArray`.
  *
- * Lean checks the length, so a wrong length gets the answer of the specification. */
+ * Lean checks the length, so a wrong length gets the answer of the specification.
+ *
+ * The TypeError says "%s: expected bytes", the message that callers of the BLS wrappers see,
+ * so this parser does not use the shared one, whose message is "%s must be bytes". */
 static int
 parse_bls_bytes(
   PyObject* obj,

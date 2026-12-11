@@ -389,6 +389,8 @@ parse_uint64(
   return 0;
 }
 
+/* Copy the Python `bytes` object `obj` into a Lean `ByteArray`.
+ * Returns 0, or 1 with a TypeError that names `name`. */
 int
 parse_bytes(
   PyObject* obj,
