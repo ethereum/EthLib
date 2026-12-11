@@ -392,8 +392,11 @@ def dnsdiscEnrRecord : PythonRecord := ⟨dnsdiscTypesModule, "EnrEntry",
 def dnsdiscEntryAlias : PythonAlias := ⟨dnsdiscTypesModule, "Entry",
   "An entry in a DNS node list.", "RootEntry | BranchEntry | LinkEntry | EnrEntry"⟩
 
-/-- The Python type of an mplex frame at the libp2p exports. -/
-def mplexFrameRecord : PythonRecord := ⟨"ethlib.networking.libp2p._types", "MplexFrameValue",
+/-- The module of the libp2p records. -/
+def libp2pTypesModule : String := "ethlib.networking.libp2p._types"
+
+/-- The Python type of an mplex frame. -/
+def mplexFrameRecord : PythonRecord := ⟨libp2pTypesModule, "MplexFrameValue",
   "An mplex frame with its stream ID, flag and data.",
   [("stream_id", "int"),
     ("flag", "Literal['new_stream', 'message_receiver', 'message_initiator', 'close_receiver', " ++
