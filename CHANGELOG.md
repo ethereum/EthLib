@@ -3118,6 +3118,9 @@ Not yet released.
   A case at Heze whose configuration schedules PQ thus dropped each PQ block whose signature it checked.
   The Lean functions `preparePayloadOnStore` and `finalizedExecutionBlockHashOf` take their checks of signatures first, and their C exports move to `EthLib/Engine/Exports/LeanVM.lean`.
   At PQ they verify leanXMSS signatures with leanVM, and accept every STARK proof; before PQ they check BLS signatures as before.
+- In Lean on the PQ branch, the payload attributes event of a proposer on a store checks signatures as the other exports on a store do (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  The Lean function `payloadAttributesEventGloasOf` takes its checks of signatures first, and the C export `eth_engine_payload_attributes_event_gloas` moves to `EthLib/Engine/Exports/LeanVM.lean`, where it passes the checks of the bindings.
+  The event still covers Gloas only, so it still checks BLS signatures; its Python API is unchanged.
 - In Lean and Python on the PQ branch, `EthLib/Engine/Exports/PyspecStark.lean` (new), a second root of `LeanVMExports`, holds four exports for the tests of the PQ vectors.
   They run `process_operation`, `state_transitions`, `fork_choice` and `gossip_validation` with the stand-in for STARK proofs of the vectors' source in place of the check of proofs (`pyspecStarkStandIn`, `pyspecStarkChecks`).
   The stand-in is no STARK; no function of the `ethlib` package calls these exports, and `bindings/python/tests/consensus/pyspec_stark.py` wraps them for the tests.

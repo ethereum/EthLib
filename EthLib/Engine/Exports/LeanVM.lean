@@ -14,6 +14,7 @@ public import EthLib.Consensus.Exports.HonestProposer
 public import EthLib.Consensus.Exports.OptimisticSync
 public import EthLib.Consensus.Exports.Transition
 public import EthLib.Engine.ExecutionEngine
+public import EthLib.Engine.Exports.BeaconApiEvents
 public import EthLib.Engine.Exports.PreparePayload
 
 /-!
@@ -27,13 +28,15 @@ They also include the check of a fetched bid and the submission of a full block 
 
 They also include the forkchoice update of a proposer and the finalized block hash of a store.
 
+They also include the event of the payload attributes of a proposer at Gloas, on a store.
+
 Those exports check BLS signatures before PQ, and from PQ leanXMSS signatures with leanVM.
 
 leanVM gives no check of the bytes of a STARK proof, so they accept every proof.
 
 The aggregate is then an abstract relation: the bytes of a proof that is not empty go unchecked.
 
-Every export here accepts PQ.
+Every export here accepts PQ, except that event, which the Beacon API gives only before Heze.
 
 At PQ the upgrade checks no signature, and the other exports run the leanXMSS check.
 
@@ -428,5 +431,20 @@ From PQ the checks verify leanXMSS signatures with leanVM, and accept every STAR
 @[export eth_engine_finalized_execution_block_hash]
 def finalizedExecutionBlockHashExport (args : PyValue) : Result PyValue :=
   pyExport (finalizedExecutionBlockHashOf .leanVM) args
+
+/-- Gloas: the event of the payload attributes of a proposer.
+
+The arguments are the preset, the fork, the anchor state and the anchor block, and the steps.
+
+Then come the head root and status, the state, the safe hash, the fee recipient and the gas target.
+
+Last come whether the signature checks run, and replacements of the configuration.
+
+The finalized hash is that of the store.
+
+The checks are those of the other exports on a store, which check BLS signatures before PQ. -/
+@[export eth_engine_payload_attributes_event_gloas]
+def payloadAttributesEventGloasExport (args : PyValue) : Result PyValue :=
+  pyExport (payloadAttributesEventGloasOf .leanVM) args
 
 end EthLib.Engine.Exports

@@ -18009,7 +18009,7 @@
       {"constructor": "proofTooLarge", "code": 17}]}],
    "error_class": "ProposerError",
    "docstring":
-   "Gloas: the event of the payload attributes of a proposer.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block, and the steps.\n\nThen come the head root and status, the state, the safe hash, the fee recipient and the gas target.\n\nLast come whether the signature checks run, and replacements of the configuration.\n\nThe finalized hash is that of the store."},
+   "Gloas: the event of the payload attributes of a proposer.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block, and the steps.\n\nThen come the head root and status, the state, the safe hash, the fee recipient and the gas target.\n\nLast come whether the signature checks run, and replacements of the configuration.\n\nThe finalized hash is that of the store.\n\nThe checks are those of the other exports on a store, which check BLS signatures before PQ."},
   {"summary":
    "From Bellatrix to PQ: the 32 bytes of the finalized block hash of a store.",
    "signature":

@@ -18,6 +18,10 @@ Each first computes the forkchoice update of the proposer, as the exports of tha
 The event is the name of its topic and the text of its JSON data.
 
 A step of the proposer that fails gives the code of its error.
+
+The Lean function of the Gloas event takes the checks of signatures first.
+
+Its C export sits in the root of the exports that import leanVM, as the other exports on a store.
 -/
 
 public section
@@ -65,8 +69,10 @@ def payloadAttributesEventExport (args : PyValue) : Result PyValue :=
 
 /-- Gloas: the event of the payload attributes of a proposer, on the store of a case.
 
-The event reads the state on which the proposer builds its payload. -/
-def payloadAttributesEventGloasOf
+The event reads the state on which the proposer builds its payload.
+
+The given checks of signatures run when the flag of the case asks for them. -/
+def payloadAttributesEventGloasOf (checks : SignatureChecks)
     (args : String × String × ByteArray × ByteArray × List ForkChoiceStep × ByteArray × UInt64 ×
       ByteArray × ByteArray × ByteArray × UInt64 × Bool × Option PyValue) :
     Result (String × String) := do
@@ -76,7 +82,8 @@ def payloadAttributesEventGloasOf
   let config ← configWithValue name replacements
   let ⟨forks⟩ ← holds (.glamsterdam ≤ fork ∧ fork < .hegota)
     s!"no payload attributes event on a store at {fork.name}"
-  let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
+  -- The given checks of signatures run when the flag of the case asks for them.
+  let checks := if verify then checks else SignatureChecks.acceptAll
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
   let (store, _) ← replayForkChoice config checks anchorState anchorBlock steps
@@ -91,18 +98,5 @@ def payloadAttributesEventGloasOf
   let event ← toResult none (proposerPayloadAttributesEventGloas config checks store head state
     forks safe finalized feeRecipient targetGasLimit)
   return eventRecord event.toApiEvent
-
-/-- Gloas: the event of the payload attributes of a proposer.
-
-The arguments are the preset, the fork, the anchor state and the anchor block, and the steps.
-
-Then come the head root and status, the state, the safe hash, the fee recipient and the gas target.
-
-Last come whether the signature checks run, and replacements of the configuration.
-
-The finalized hash is that of the store. -/
-@[export eth_engine_payload_attributes_event_gloas]
-def payloadAttributesEventGloasExport (args : PyValue) : Result PyValue :=
-  pyExport payloadAttributesEventGloasOf args
 
 end EthLib.Engine.Exports
