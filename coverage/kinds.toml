@@ -61,7 +61,6 @@ refinement = [
   "EthLib.Cryptography.Proofs.Exports.Keccak",
   # ChaCha20-Poly1305 of the specification against the model of RFC 8439.
   "EthLib.Cryptography.Proofs.ChaCha20Poly1305.Rfc8439",
-  # The simplified SWU map of the hash to G2 against the model of RFC 9380, whose sign step it reads.
-  "EthLib.Cryptography.Proofs.Bls.HashToCurve",
+  # The simplified SWU map of the hash to G2 against the model of RFC 9380.
   "EthLib.Cryptography.Proofs.Bls.SimpleSwuModel",
 ]

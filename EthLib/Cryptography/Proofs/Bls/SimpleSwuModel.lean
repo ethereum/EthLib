@@ -3,7 +3,6 @@ module
 public import EthLib.Cryptography.Proofs.Bls.HashToCurve
 public import EthLib.Cryptography.Proofs.Bls.TwistFrobenius
 public import EthLib.Cryptography.Proofs.Models.Rfc9380Sswu
-public import EthLib.Cryptography.Proofs.PowMod
 
 /-!
 # Proofs: the map of the hash to G2 is the simplified SWU map of RFC 9380
@@ -26,23 +25,27 @@ namespace EthLib.Cryptography.Bls.HashToCurve
 open EthLib.Cryptography.Bls
 open EthLib.Cryptography.Models
 
-local notation "I" => (Fp2.i : Fp2)
-
 /-! ## The side conditions of §6.6.2 for `E'` -/
 
-/-- `Z = -(2 + i)` is not a square in `Fp2`, as RFC 9380 §8.8.2 requires.
+/-- The `Z = -(2 + i)` of RFC 9380 §8.8.2 is not a square in `Fp2`, as §6.6.2 requires.
 
-Its norm is 5, and 5 is not a square modulo `p`. -/
+A root `r` of `Z` makes `N(Z)` the square of `N(r)`, and `-N(Z)` is a square in `Fp`.
+Then `-1` is a square in `Fp`, which `p ≡ 3 (mod 4)` rules out. -/
 theorem Z_not_isSquare : ¬IsSquare (Z : Fp2) := by
   rintro ⟨r, hr⟩
-  have hn := congrArg Fp2.norm hr
-  rw [Fp2.norm_mul, show Fp2.norm (Z : Fp2) = Fp.ofNat 5 by
-    decide_eq_at_model [Z, Fp2.norm]] at hn
-  have hz := congrArg Fp.toZMod hn
-  push_toZMod at hz
-  -- The kernel computes `5^((p - 1) / 2) ≠ 1`, Euler's criterion for a non-square.
-  exact PowMod.pow_ne_natCast 2 5 (by decide) (by decide) (by decide +kernel)
-    (Fp.toZMod (Fp2.norm r)) (by rw [pow_two, Nat.cast_ofNat, ← hz])
+  -- `N(Z)` is `N(r)^2`, and it is not 0, since `Z` is not.
+  have hn : Fp2.norm (Z : Fp2) = Fp2.norm r * Fp2.norm r := by rw [hr, Fp2.norm_mul]
+  have hZ : Fp2.norm (Z : Fp2) ≠ 0 := fun h =>
+    absurd ((Fp2.norm_eq_zero_iff _).mp h) (by decide_eq_at_model [Z])
+  have hr0 : Fp.toZMod (Fp2.norm r) ≠ 0 := fun h0 =>
+    hZ (by rw [hn, Fp.toZMod.injective (h0.trans Fp.toZMod_zero.symm), mul_zero])
+  -- The constant squares to `-N(Z)`, so its quotient by `N(r)` squares to `-1`.
+  have hs := congrArg Fp.toZMod (sqrtNegNormZ_sq.trans (by rw [hn]))
+  push_toZMod at hs
+  apply Cryptography.Fp2.zmod_mul_self_ne_neg_one (by decide)
+    (Fp.toZMod sqrtNegNormZ / Fp.toZMod (Fp2.norm r))
+  field_simp
+  linear_combination hs
 
 /-- `g(B' / (Z A'))` is a square in `Fp2`, the other side condition of RFC 9380 §6.6.2. -/
 theorem isSquare_g_exceptional :
@@ -56,11 +59,11 @@ theorem isSquare_g_exceptional :
 /-! ## The map as written is the model -/
 
 /-- A square root of `Fp2` that the model can use: the library's, and 0 off the squares. -/
-noncomputable def sqrtOrZero (a : Fp2) : Fp2 :=
+private noncomputable def sqrtOrZero (a : Fp2) : Fp2 :=
   (Fp2.sqrt a).getD 0
 
 /-- On a square, the root squares back. -/
-theorem sqrtOrZero_mul_self {a : Fp2} (h : IsSquare a) : sqrtOrZero a * sqrtOrZero a = a := by
+private theorem sqrtOrZero_mul_self {a : Fp2} (h : IsSquare a) : sqrtOrZero a * sqrtOrZero a = a := by
   obtain ⟨b, hb⟩ := h
   obtain ⟨c, hc⟩ := Fp2.sqrt_complete hb.symm
   simp only [sqrtOrZero, hc, Option.getD_some]
@@ -93,7 +96,7 @@ theorem swuG_eq (x : Fp2) : swuG x = Rfc9380Sswu.g (Aprime : Fp2) Bprime x := by
 /-- The map of §6.6.2 as written gives the point of the model, with the library's square root.
 
 The model's point does not depend on the root, so any other choice gives the same point. -/
-theorem Affine.simpleSwu_eq_map (u : Fp2) :
+private theorem Affine.simpleSwu_eq_map (u : Fp2) :
     Affine.simpleSwu u = .ok (Rfc9380Sswu.map sqrtOrZero Fp2.sgn0 Aprime Bprime Z u) := by
   simp only [Rfc9380Sswu.map, Rfc9380Sswu.x]
   cases h1 : Fp2.sqrt (swuG (swuX1 u)) with
@@ -124,7 +127,7 @@ theorem Affine.simpleSwu_eq_map_of_sqrt {sqrt : Fp2 → Fp2}
     (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a) (u : Fp2) :
     Affine.simpleSwu u = .ok (Rfc9380Sswu.map sqrt Fp2.sgn0 Aprime Bprime Z u) := by
   rw [Affine.simpleSwu_eq_map, Rfc9380Sswu.map_eq_of_sqrt (fun _ h => sqrtOrZero_mul_self h) hsqrt
-    Fp2.sgn0 (fun _ hy => sgn0_neg_ne hy) aprime_ne_zero Z_not_isSquare isSquare_g_exceptional]
+    Fp2.sgn0 (fun _ hy => sgn0_neg_ne hy) Z_not_isSquare isSquare_g_exceptional]
 
 /-- `sgn0` of the library is `sgn0` of RFC 9380 §4.1 for `m = 2`, on the coordinates in `ZMod p`. -/
 theorem sgn0_eq_spec (y : Fp2) :

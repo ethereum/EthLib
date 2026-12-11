@@ -613,11 +613,12 @@ It assumes a message shorter than 2^61 - 323 bytes and a DST shorter than 2^61 -
 `hashToG2_toAffine_eq_affine` and `mapToG2_toAffine_eq_affine` give the same affine coordinates, so the same encodings.
 Those references (`HashToCurve.Affine`, `MapToCurve.Affine`) are transcriptions of the RFC in the proof modules.
 The map onto `E'` equals a model of RFC 9380 §6.6.2 (`Proofs/Models/Rfc9380Sswu.lean`), which imports nothing from the implementation and works over any Mathlib field.
-Over a finite field, the model always finds a point of `y^2 = x^3 + A x + B` when `A` is nonzero, `Z` is not a square and `g(B / (Z A))` is a square.
-Its point does not depend on the square root chosen, when `sgn0` tells each nonzero root from its negation, as §4.1's `sgn0` does in odd characteristic.
-The RFC also asks that `B` be nonzero, that `Z` differ from `-1` and that `g(x) - Z` be irreducible; Appendix H.2 asks for the last two for its own reasons, not for these theorems.
-The proofs need none of these three, and no odd characteristic: the only step on squares is that two non-squares multiply to a square, which holds in every finite field.
-For `E'` with `Z = -(2 + i)`, `Z` is not a square, since its norm 5 is not a square modulo `p`, and `g(B' / (Z A'))` is, by its norm.
+Over a finite field, the model always finds a point of `y^2 = x^3 + A x + B` when `Z` is not a square and `g(B / (Z A))` is a square.
+Its point does not depend on the square root chosen, when `sgn0` tells each nonzero root from its negation, as the library's `sgn0` does on `Fp2`.
+The RFC also asks that `A` and `B` be nonzero, that `Z` differ from `-1` and that `g(x) - Z` be irreducible; §6.6.2 lists the last two among the criteria for `Z` and gives no reason.
+The proofs need none of these four, and no odd characteristic: the only step on squares is that two non-squares multiply to a square, which holds in every finite field.
+At `A = 0` the model divides by zero as Lean does, so it is no longer the RFC's map.
+For `E'` with `Z = -(2 + i)`, `Z` is not a square, since `-1` is not a square in `Fp`, and `g(B' / (Z A'))` is, by its norm.
 `Affine.simpleSwu_eq_map_of_sqrt` (`Proofs/Bls/SimpleSwuModel.lean`) then states that the map as written gives the model's point for every choice of square root.
 The model also has `sgn0` of §4.1 for `m = 2` on pairs of `ZMod p`, and the library's `sgn0` equals it through the map to `ZMod p` (`sgn0_eq_spec`), so `Affine.simpleSwu_eq_map_rfc` states the map with the RFC's `sgn0`.
 The model does not cover the straight-line form of Appendix F.2, which the existing theorems above tie to the map as written.

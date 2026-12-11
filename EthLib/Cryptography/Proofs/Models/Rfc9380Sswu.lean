@@ -11,6 +11,8 @@ It covers §6.6.2, and `sgn0` of §4.1 for `m = 2`, and imports nothing from the
 
 Over a finite field, when `Z` is not a square and `g(B / (Z A))` is, it always finds a point.
 
+The RFC also asks that `A` be nonzero; at `A = 0` the model divides by zero as Lean does.
+
 [sswu]: https://www.rfc-editor.org/rfc/rfc9380#section-6.6.2
 -/
 
@@ -90,9 +92,14 @@ theorem isSquare_mul_of_not [Fintype F] {a b : F} (ha : ¬IsSquare a)
 So the map succeeds.
 
 The conditions are that `Z` is not a square and that `g(B / (Z A))` is a square. -/
-theorem isSquare_g_x1_or_x2 [Fintype F] {A B Z : F} (hA : A ≠ 0)
+theorem isSquare_g_x1_or_x2 [Fintype F] {A B Z : F}
     (hZ : ¬IsSquare Z) (hgZ : IsSquare (g A B (B / (Z * A)))) (u : F) :
     IsSquare (g A B (x1 A B Z u)) ∨ IsSquare (g A B (x2 A B Z u)) := by
+  by_cases hA : A = 0
+  · -- Lean divides by zero to 0, so `x1` is 0, and `g(x1)` is `B`, which is `g(B / (Z A))`.
+    subst hA
+    left
+    simpa [x1, g] using hgZ
   by_cases hden : Z ^ 2 * u ^ 4 + Z * u ^ 2 = 0
   · -- The exceptional case of step 3: `x1 = B / (Z A)`.
     left
@@ -116,7 +123,7 @@ theorem isSquare_g_x1_or_x2 [Fintype F] {A B Z : F} (hA : A ≠ 0)
 
 It holds for any choice of square root, and any `sgn0`. -/
 theorem map_mul_self [Fintype F] {sqrt : F → F} (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a)
-    (sgn0 : F → Bool) {A B Z : F} (hA : A ≠ 0) (hZ : ¬IsSquare Z)
+    (sgn0 : F → Bool) {A B Z : F} (hZ : ¬IsSquare Z)
     (hgZ : IsSquare (g A B (B / (Z * A)))) (u : F) :
     (map sqrt sgn0 A B Z u).2 * (map sqrt sgn0 A B Z u).2 = g A B (map sqrt sgn0 A B Z u).1 := by
   -- The abscissa that the map takes has a square `g`, so `y^2 = g(x)` up to the sign of `y`.
@@ -124,7 +131,7 @@ theorem map_mul_self [Fintype F] {sqrt : F → F} (hsqrt : ∀ a, IsSquare a →
     unfold x
     split
     · assumption
-    · exact (isSquare_g_x1_or_x2 hA hZ hgZ u).resolve_left ‹_›
+    · exact (isSquare_g_x1_or_x2 hZ hgZ u).resolve_left ‹_›
   have hy := hsqrt _ square
   -- Step 9 only chooses the sign of `y`, which `y^2` does not see.
   have sign : (map sqrt sgn0 A B Z u).2 * (map sqrt sgn0 A B Z u).2 =
@@ -136,9 +143,7 @@ theorem map_mul_self [Fintype F] {sqrt : F → F} (hsqrt : ∀ a, IsSquare a →
 
 /-! ## `sgn0` fixes the root -/
 
-/-- Step 9 gives one value for both square roots `y` and `-y`, when `sgn0` tells them apart.
-
-`sgn0` of RFC 9380 §4.1 tells `y` from `-y` for every `y ≠ 0` in odd characteristic. -/
+/-- Step 9 gives one value for both square roots `y` and `-y`, when `sgn0` tells them apart. -/
 theorem signed_neg (sgn0 : F → Bool) (hsgn : ∀ y : F, y ≠ 0 → sgn0 (-y) ≠ sgn0 y) (u y : F) :
     (if sgn0 u = sgn0 (-y) then -y else - -y) = if sgn0 u = sgn0 y then y else -y := by
   by_cases hy : y = 0
@@ -161,14 +166,14 @@ So the point of RFC 9380 §6.6.2 is unique, though its `sqrt` may return either 
 theorem map_eq_of_sqrt [Fintype F] {sqrt sqrt' : F → F}
     (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a)
     (hsqrt' : ∀ a, IsSquare a → sqrt' a * sqrt' a = a)
-    (sgn0 : F → Bool) (hsgn : ∀ y : F, y ≠ 0 → sgn0 (-y) ≠ sgn0 y) {A B Z : F} (hA : A ≠ 0)
+    (sgn0 : F → Bool) (hsgn : ∀ y : F, y ≠ 0 → sgn0 (-y) ≠ sgn0 y) {A B Z : F}
     (hZ : ¬IsSquare Z) (hgZ : IsSquare (g A B (B / (Z * A)))) (u : F) :
     map sqrt' sgn0 A B Z u = map sqrt sgn0 A B Z u := by
   have square : IsSquare (g A B (x A B Z u)) := by
     unfold x
     split
     · assumption
-    · exact (isSquare_g_x1_or_x2 hA hZ hgZ u).resolve_left ‹_›
+    · exact (isSquare_g_x1_or_x2 hZ hgZ u).resolve_left ‹_›
   -- Both choices square to `g(x)`, so they are equal or opposite.
   have roots := (hsqrt' _ square).trans (hsqrt _ square).symm
   simp only [map]
