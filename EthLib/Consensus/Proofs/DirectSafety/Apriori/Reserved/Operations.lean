@@ -190,7 +190,7 @@ private theorem initialOwnership_card {x : ForkedBeaconState preset} (high : Nat
       if !isActiveValidator v (getCurrentEpoch x.state) &&
           decide (getCurrentEpoch x.state < v.exitEpoch) then
         max (effectiveAt x i)
-          (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+          (min (actualBalanceAt x i) (maxEffectiveBalanceAtFork preset x.fork v).toNat)
       else 0, Array.length_toList]
     refine Finset.sum_le_sum fun i _ => ?_
     cases found : x.state.validators.data[i]? with
@@ -296,13 +296,13 @@ private theorem initialOwnership_potential {x : ForkedBeaconState preset} {high 
     (quiet : isActiveValidator v (getCurrentEpoch x.state) = false)
     (notExited : getCurrentEpoch x.state < v.exitEpoch) :
     max v.effectiveBalance.toNat
-        (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat) ≤
+        (min (actualBalanceAt x i) (maxEffectiveBalanceAtFork preset x.fork v).toNat) ≤
       (held (initialOwnership x high) i ∩ (initialOwnership x high).endpoint).card := by
   have inside := (Array.getElem?_eq_some_iff.mp found).1
   obtain ⟨oneHeld, front, oneSize⟩ := initialOwnership_block (x := x) (high := high) (p := 1)
     (idx := i) (by omega) (by simpa using inside)
   have value : initialPot x high 1 i = (i, max v.effectiveBalance.toNat
-      (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)) := by
+      (min (actualBalanceAt x i) (maxEffectiveBalanceAtFork preset x.fork v).toNat)) := by
     simp [initialPot, found, quiet, notExited, potential]
   have owner : (initialPot x high 1 i).1 = i := by rw [value]
   have units := congrArg Prod.snd value
@@ -361,7 +361,7 @@ theorem initialOwnership_exists {g x : ForkedBeaconState preset}
       x.state.validators.data[c.sourceIndex.toNat]? = some v →
       v.withdrawableEpoch.toNat ≤ horizonEnd x high →
       min (actualBalanceAt x c.sourceIndex.toNat)
-        (withdrawalMaxEffectiveBalance preset x.fork v).toNat ≤
+        (maxEffectiveBalanceAtFork preset x.fork v).toNat ≤
         (held (initialOwnership x high) c.sourceIndex.toNat).card := by
     intro j c v entry found due
     have queued : j < (pendingQueue x).length := (List.getElem?_eq_some_iff.mp entry).1
@@ -384,7 +384,7 @@ theorem initialOwnership_exists {g x : ForkedBeaconState preset}
         simp [initialPot, found, active]
       have capped : potential x c.sourceIndex.toNat = max v.effectiveBalance.toNat
           (min (actualBalanceAt x c.sourceIndex.toNat)
-            (withdrawalMaxEffectiveBalance preset x.fork v).toNat) := by
+            (maxEffectiveBalanceAtFork preset x.fork v).toNat) := by
         simp only [potential, found, Option.map_some, Option.getD_some]
       have zeroOwner : (initialPot x high 0 c.sourceIndex.toNat).1 =
           c.sourceIndex.toNat := by rw [zeroValue]
@@ -398,7 +398,7 @@ theorem initialOwnership_exists {g x : ForkedBeaconState preset}
         (p := 3) (idx := j) (by omega) (by simpa using queued)
       have threeValue : initialPot x high 3 j = (c.sourceIndex.toNat,
           min (actualBalanceAt x c.sourceIndex.toNat)
-            (withdrawalMaxEffectiveBalance preset x.fork v).toNat - v.effectiveBalance.toNat) := by
+            (maxEffectiveBalanceAtFork preset x.fork v).toNat - v.effectiveBalance.toNat) := by
         simp [initialPot, entry, found, due, active]
       have threeOwner : (initialPot x high 3 j).1 =
           c.sourceIndex.toNat := by rw [threeValue]
@@ -899,7 +899,7 @@ private theorem reserveCut_balance_hidden_append {x u v : ForkedBeaconState pres
     (appendedHeld : ∀ j w, u.state.validators.data.size ≤ j →
       v.state.validators.data[j]? = some w →
       max (effectiveAt v j)
-        (min (actualBalanceAt v j) (withdrawalMaxEffectiveBalance preset v.fork w).toNat) ≤
+        (min (actualBalanceAt v j) (maxEffectiveBalanceAtFork preset v.fork w).toNat) ≤
         (held after j).card)
     (appendedEndpoint : ∀ j w, u.state.validators.data.size ≤ j →
       v.state.validators.data[j]? = some w → SupportedAt epoch w → w.pubkey ∉ previousOnly x →
@@ -932,8 +932,8 @@ private theorem reserveCut_balance_hidden_append {x u v : ForkedBeaconState pres
     intro i w outside found reference
     simp [NewReference, appendedFresh i w (Nat.le_of_not_lt outside) found] at reference
   have capped : ∀ i validator, actualBalanceAt v i ≤ actualBalanceAt u i + growth i →
-      min (actualBalanceAt v i) (withdrawalMaxEffectiveBalance preset v.fork validator).toNat ≤
-      min (actualBalanceAt u i) (withdrawalMaxEffectiveBalance preset u.fork validator).toNat +
+      min (actualBalanceAt v i) (maxEffectiveBalanceAtFork preset v.fork validator).toNat ≤
+      min (actualBalanceAt u i) (maxEffectiveBalanceAtFork preset u.fork validator).toNat +
         growth i := by
     intro i validator increase
     rw [fork]
@@ -1056,7 +1056,7 @@ theorem reserveCut_balance_append {x u v : ForkedBeaconState preset} {high : Nat
     (appendedHeld : ∀ j w, u.state.validators.data.size ≤ j →
       v.state.validators.data[j]? = some w →
       max (effectiveAt v j)
-        (min (actualBalanceAt v j) (withdrawalMaxEffectiveBalance preset v.fork w).toNat) ≤
+        (min (actualBalanceAt v j) (maxEffectiveBalanceAtFork preset v.fork w).toNat) ≤
         (held after j).card)
     (appendedEndpoint : ∀ j w, u.state.validators.data.size ≤ j →
       v.state.validators.data[j]? = some w → SupportedAt epoch w → w.pubkey ∉ previousOnly x →
@@ -1190,7 +1190,7 @@ private theorem reserveCut_credit_hidden_append {x : ForkedBeaconState preset}
       e.after.state.validators.data[j]? = some w →
       max (effectiveAt e.after j)
         (min (actualBalanceAt e.after j)
-          (withdrawalMaxEffectiveBalance preset e.after.fork w).toNat) ≤
+          (maxEffectiveBalanceAtFork preset e.after.fork w).toNat) ≤
         (held (creditOwnership position e before) j).card)
     (appendedEndpoint : ∀ j w, e.before.state.validators.data.size ≤ j →
       e.after.state.validators.data[j]? = some w →
@@ -1823,7 +1823,7 @@ private theorem appended_credit_obligations {x : ForkedBeaconState preset}
       e.after.state.validators.data[j]? = some w →
       max (effectiveAt e.after j)
         (min (actualBalanceAt e.after j)
-          (withdrawalMaxEffectiveBalance preset e.after.fork w).toNat) ≤
+          (maxEffectiveBalanceAtFork preset e.after.fork w).toNat) ≤
         (held (creditOwnership position e before) j).card) ∧
     (∀ j w, e.before.state.validators.data.size ≤ j →
       e.after.state.validators.data[j]? = some w →
@@ -1853,7 +1853,7 @@ private theorem appended_credit_obligations {x : ForkedBeaconState preset}
   have covered := (classified j w outside found).2.2.2
   rw [units, effective]
   have := Nat.min_le_left (actualBalanceAt e.after j)
-    (withdrawalMaxEffectiveBalance preset e.after.fork w).toNat
+    (maxEffectiveBalanceAtFork preset e.after.fork w).toNat
   omega
 
 private theorem pending_source_not_withdrawn {fork : Fork} {s : BeaconState preset fork}
@@ -2033,7 +2033,7 @@ It reads no demand epoch, so a validator that activates later is already covered
 def EndpointCoverAll (x u : ForkedBeaconState preset) (o : Ownership) : Prop :=
   ∀ (i : Nat) (v : Validator), u.state.validators.data[i]? = some v → v.slashed = false →
     getCurrentEpoch x.state < v.exitEpoch → getCurrentEpoch u.state ≤ v.exitEpoch →
-    min (actualBalanceAt u i) (withdrawalMaxEffectiveBalance preset u.fork v).toNat ≤
+    min (actualBalanceAt u i) (maxEffectiveBalanceAtFork preset u.fork v).toNat ≤
       Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey +
         (held o i ∩ o.endpoint).card
 
@@ -2057,7 +2057,7 @@ theorem initialOwnership_endpointCover {g x : ForkedBeaconState preset}
   · have potential := initialOwnership_potential (high := high) found
       (Bool.eq_false_iff.mpr now) notExited
     have := Nat.le_max_right v.effectiveBalance.toNat
-      (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+      (min (actualBalanceAt x i) (maxEffectiveBalanceAtFork preset x.fork v).toNat)
     omega
 
 /-- Take an unslashed validator that is not yet active and whose exit is after the window start.
@@ -2092,7 +2092,7 @@ theorem initialOwnership_futureCover (x : ForkedBeaconState preset) (high : Nat)
   have potential := initialOwnership_potential (high := high) found quiet notExited
   have effective : effectiveAt x i = v.effectiveBalance.toNat := by simp [effectiveAt, found]
   have := Nat.le_max_left v.effectiveBalance.toNat
-    (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+    (min (actualBalanceAt x i) (maxEffectiveBalanceAtFork preset x.fork v).toNat)
   omega
 
 /-- A step keeps the future cover when two conditions hold.
@@ -2195,7 +2195,7 @@ private theorem endpointCover_credit {x : ForkedBeaconState preset} {e : Balance
   have inside : i < e.after.state.validators.data.size := (Array.getElem?_eq_some_iff.mp found).1
   have tokens := creditOwnership_endpoint fresh credit inside
   have capped := Nat.min_le_left (actualBalanceAt e.after i)
-    (withdrawalMaxEffectiveBalance preset e.after.fork w).toNat
+    (maxEffectiveBalanceAtFork preset e.after.fork w).toNat
   by_cases old : i < e.before.state.validators.data.size
   · have foundBefore : e.before.state.validators.data[i]? = some w := by
       rw [← Array.getElem?_append_left (ys := added) old, ← registry]
@@ -2212,7 +2212,7 @@ private theorem endpointCover_credit {x : ForkedBeaconState preset} {e : Balance
         exact absurd currentBefore (UInt64.not_le.mpr exited)
       · omega
     have capBefore := Nat.min_le_left (actualBalanceAt e.before i)
-      (withdrawalMaxEffectiveBalance preset e.before.fork w).toNat
+      (maxEffectiveBalanceAtFork preset e.before.fork w).toNat
     rw [fork]
     rw [fork] at capped
     omega
@@ -2327,7 +2327,7 @@ private theorem endpointCover_transfer {x u v : ForkedBeaconState preset} {posit
   have was := cover i w foundU clean notExited currentU
   rw [fork]
   have capU := Nat.min_le_left (actualBalanceAt u i)
-    (withdrawalMaxEffectiveBalance preset u.fork w).toNat
+    (maxEffectiveBalanceAtFork preset u.fork w).toNat
   by_cases source : i = p.source
   · subst source
     exact (sourceGone w foundU clean notExited currentU).elim
@@ -2338,7 +2338,7 @@ private theorem endpointCover_transfer {x u v : ForkedBeaconState preset} {posit
   rw [ownedTransfer_endpoint_other transfer apart source target]
   have balance := others i source target
   have capV := Nat.min_le_left (actualBalanceAt v i)
-    (withdrawalMaxEffectiveBalance preset u.fork w).toNat
+    (maxEffectiveBalanceAtFork preset u.fork w).toNat
   omega
 
 /-- A step keeps the cover when two conditions hold.
@@ -2353,8 +2353,8 @@ theorem endpointCover_mono {x u v : ForkedBeaconState preset} {before after : Ow
         u.state.validators.data[i]? = some w₀ ∧ w₀.slashed = false ∧
         getCurrentEpoch x.state < w₀.exitEpoch ∧ getCurrentEpoch u.state ≤ w₀.exitEpoch ∧
         w₀.pubkey = w.pubkey ∧
-        min (actualBalanceAt v i) (withdrawalMaxEffectiveBalance preset v.fork w).toNat ≤
-          min (actualBalanceAt u i) (withdrawalMaxEffectiveBalance preset u.fork w₀).toNat)
+        min (actualBalanceAt v i) (maxEffectiveBalanceAtFork preset v.fork w).toNat ≤
+          min (actualBalanceAt u i) (maxEffectiveBalanceAtFork preset u.fork w₀).toNat)
     -- An ownership frame alone does not give this hypothesis.
     --
     -- It may erase an owner or drop an endpoint token.
@@ -3459,9 +3459,9 @@ theorem switchToCompoundingValidator_lookup {fork : Fork}
         u.validators.data[i]? = some w₀ ∧ w = { w₀ with withdrawalCredentials := credentials } ∧
         actualBalanceAt (⟨fork, v⟩ : ForkedBeaconState preset) i ≤ actualBalanceAt ⟨fork, u⟩ i ∧
         min (actualBalanceAt (⟨fork, v⟩ : ForkedBeaconState preset) i)
-            (withdrawalMaxEffectiveBalance preset fork w).toNat ≤
+            (maxEffectiveBalanceAtFork preset fork w).toNat ≤
           min (actualBalanceAt ⟨fork, u⟩ i)
-            (withdrawalMaxEffectiveBalance preset fork w₀).toNat := by
+            (maxEffectiveBalanceAtFork preset fork w₀).toNat := by
   -- The switch may raise the cap.
   --
   -- But in the same step, its balance above the activation balance leaves for the pending deposits.
@@ -3496,8 +3496,8 @@ theorem switchToCompoundingValidator_lookup {fork : Fork}
     simp [balances, apart]
   -- The cap before is at least the activation balance.
   have floor : preset.MIN_ACTIVATION_BALANCE.toNat ≤
-      (withdrawalMaxEffectiveBalance preset fork run.validator).toNat := by
-    simp only [withdrawalMaxEffectiveBalance, electra, ↓reduceIte, getMaxEffectiveBalance]
+      (maxEffectiveBalanceAtFork preset fork run.validator).toNat := by
+    simp only [maxEffectiveBalanceAtFork, electra, ↓reduceIte, getMaxEffectiveBalance]
     split
     · exact UInt64.le_iff_toNat_le.mp compounding
     · exact Nat.le_refl _
@@ -3525,7 +3525,7 @@ theorem switchToCompoundingValidator_lookup {fork : Fork}
     refine ⟨run.validator, _, foundU, rfl, ?_, ?_⟩
     · rw [below, was]
       omega
-    · show min _ _ ≤ min _ (withdrawalMaxEffectiveBalance preset fork run.validator).toNat
+    · show min _ _ ≤ min _ (maxEffectiveBalanceAtFork preset fork run.validator).toNat
       rw [below, was]
       omega
   · rw [Array.getElem?_set_ne _ same] at foundV
@@ -3599,7 +3599,7 @@ private theorem registryKept_of_lookup {fork : Fork} {u v : BeaconState preset f
   intro i w found
   obtain ⟨w₀, foundU, ⟨key, effective, credentials, slashed⟩, life⟩ := lookup i w found
   refine ⟨w₀, foundU, key, effective, ?_, fun clean => slashed.symm.trans clean, life⟩
-  unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance hasCompoundingWithdrawalCredential
+  unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance hasCompoundingWithdrawalCredential
   rw [credentials]
 
 /-- A step that keeps the registry, the balances and the current epoch keeps the endpoint cover.
@@ -3729,8 +3729,8 @@ theorem reserveCut_of_kept {x : ForkedBeaconState preset} {high : Nat} {fork : F
   have lookup : ∀ (i : Nat) (w : Validator), v.validators.data[i]? = some w →
       ∃ w₀, u.validators.data[i]? = some w₀ ∧ w.pubkey = w₀.pubkey ∧
         w.effectiveBalance = w₀.effectiveBalance ∧
-        withdrawalMaxEffectiveBalance preset fork w =
-          withdrawalMaxEffectiveBalance preset fork w₀ ∧
+        maxEffectiveBalanceAtFork preset fork w =
+          maxEffectiveBalanceAtFork preset fork w₀ ∧
         (w.slashed = false → w₀.slashed = false) ∧ ValidatorLifecycle w₀ w ∧
         (w.withdrawableEpoch = w₀.withdrawableEpoch ∨
           (getCurrentEpoch u < w₀.withdrawableEpoch ∧
@@ -3819,14 +3819,14 @@ theorem reserveCut_of_kept {x : ForkedBeaconState preset} {high : Nat} {fork : F
     have old := scheduled i initial w₀ found active clean finite foundU
       ⟨e, later, supportLater w₀ w activated life slashed e supported⟩
     rw [effectiveEq i w w₀ located foundU effective, balanceEq]
-    show max _ (min _ (withdrawalMaxEffectiveBalance preset fork w).toNat) ≤ _
+    show max _ (min _ (maxEffectiveBalanceAtFork preset fork w).toNat) ≤ _
     rw [credentials]
     exact old
   · intro i initial notRetired support w found
     obtain ⟨w₀, foundU, _, _, credentials, _, _, _⟩ := lookup i w found
     have old := pending i initial notRetired (relevant i support) w₀ foundU
     rw [balanceEq]
-    show min _ (withdrawalMaxEffectiveBalance preset fork w).toNat ≤ _
+    show min _ (maxEffectiveBalanceAtFork preset fork w).toNat ≤ _
     rw [credentials]
     exact old
   · intro entry member w found ready notRef
@@ -3837,7 +3837,7 @@ theorem reserveCut_of_kept {x : ForkedBeaconState preset} {high : Nat} {fork : F
       · exact absurd ready (UInt64.not_le.mpr late)
     have old := due entry member w₀ foundU ready₀ notRef
     rw [balanceEq]
-    show min _ (withdrawalMaxEffectiveBalance preset fork w).toNat ≤ _
+    show min _ (maxEffectiveBalanceAtFork preset fork w).toNat ≤ _
     rw [credentials]
     exact old
   · intro i w found notRef notPending quiet support
@@ -3861,7 +3861,7 @@ theorem reserveCut_of_kept {x : ForkedBeaconState preset} {high : Nat} {fork : F
       · exact .inr (.inr queued)
     have old := idle i w₀ foundU notRef notPending quiet support₀
     rw [effectiveEq i w w₀ found foundU effective, balanceEq]
-    show max _ (min _ (withdrawalMaxEffectiveBalance preset fork w).toNat) ≤ _
+    show max _ (min _ (maxEffectiveBalanceAtFork preset fork w).toNat) ≤ _
     rw [credentials]
     exact old
   · intro i initial w old located found active notRetired support
@@ -3869,7 +3869,7 @@ theorem reserveCut_of_kept {x : ForkedBeaconState preset} {high : Nat} {fork : F
     obtain ⟨capped, bounded⟩ := activePending i initial w₀ old foundU found active notRetired
       (relevant i support)
     rw [effectiveEq i w w₀ located foundU effective, balanceEq]
-    show min _ (withdrawalMaxEffectiveBalance preset fork w).toNat ≤ _ ∧ _
+    show min _ (maxEffectiveBalanceAtFork preset fork w).toNat ≤ _ ∧ _
     rw [credentials]
     exact ⟨capped, bounded⟩
   · intro i w found support notPrevious
@@ -4492,8 +4492,8 @@ private theorem reserveCut_transfer {x u v : ForkedBeaconState preset} {high pos
     rw [lookup, found] at located
     exact (Option.some.inj located).symm
   have capped : ∀ i validator, i ≠ p.source →
-      min (actualBalanceAt v i) (withdrawalMaxEffectiveBalance preset v.fork validator).toNat ≤
-      min (actualBalanceAt u i) (withdrawalMaxEffectiveBalance preset u.fork validator).toNat +
+      min (actualBalanceAt v i) (maxEffectiveBalanceAtFork preset v.fork validator).toNat ≤
+      min (actualBalanceAt u i) (maxEffectiveBalanceAtFork preset u.fork validator).toNat +
         growth i := by
     intro i validator source
     have increase := balances i source
@@ -4623,7 +4623,7 @@ private theorem reserveCut_payment_funded {x : ForkedBeaconState preset} {fork :
     (found : getValidator s c.sourceIndex = .ok w)
     (balance : getBalance s c.sourceIndex = .ok b)
     (due : w.withdrawableEpoch ≤ next)
-    (cap : w.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork w) :
+    (cap : w.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork w) :
     c.sourceIndex.toNat ∉ before.retired ∧
       (min b w.effectiveBalance).toNat ≤
         before.original c.sourceIndex.toNat + (held before c.sourceIndex.toNat).card := by
@@ -4647,12 +4647,12 @@ private theorem reserveCut_payment_funded {x : ForkedBeaconState preset} {fork :
     exact (Nat.min_le_right _ _).trans ((Nat.le_max_left _ _).trans funded)
   · have funded := reserve.2.2.2.2.2.2.1 c List.mem_cons_self w read due fresh
     rw [actual] at funded
-    change min b.toNat (withdrawalMaxEffectiveBalance preset fork w).toNat ≤
+    change min b.toNat (maxEffectiveBalanceAtFork preset fork w).toNat ≤
       (held before c.sourceIndex.toNat).card at funded
     have bounded := UInt64.le_iff_toNat_le.mp cap
     rw [amount]
     have limited : min b.toNat w.effectiveBalance.toNat ≤
-        min b.toNat (withdrawalMaxEffectiveBalance preset fork w).toNat :=
+        min b.toNat (maxEffectiveBalanceAtFork preset fork w).toNat :=
       le_min (Nat.min_le_left _ _) ((Nat.min_le_right _ _).trans bounded)
     exact limited.trans (funded.trans (Nat.le_add_left _ _))
 
@@ -4664,7 +4664,7 @@ theorem payment_ownedTransfer_exists {x : ForkedBeaconState preset} {fork : Fork
     (found : getValidator s c.sourceIndex = .ok w)
     (balance : getBalance s c.sourceIndex = .ok b)
     (due : w.withdrawableEpoch ≤ next)
-    (cap : w.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork w)
+    (cap : w.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork w)
     (fresh : ∀ unit, TokenOrigin.released position unit ∉ before.issued) :
     ∃ allocation : OwnedRelease, ∃ after : Ownership,
       allocation.sourceRound = sourceRound ∧

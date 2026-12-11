@@ -285,7 +285,7 @@ theorem updateEffectiveBalance_aligned {index : Nat}
   simp only [updateEffectiveBalance, bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨validator, found, _, _, effectiveBalance, updated, set⟩ := computed
   refine effectiveBalancesAligned_setValidatorAt holds ?_ set
-  apply updatedEffectiveBalance_aligned (withdrawalMaxEffectiveBalance_aligned maxAligned validator)
+  apply updatedEffectiveBalance_aligned (maxEffectiveBalanceAtFork_aligned maxAligned validator)
     _ updated
   exact holds _ (mem_of_getValidatorAt found)
 
@@ -1703,7 +1703,7 @@ structure Hysteresis (state : BeaconState preset fork) : Prop where
   up : ∀ (position : Nat) (validator : Validator) (balance : Gwei),
     state.validators.data[position]? = some validator →
     state.balances.data[position]? = some balance →
-    validator.effectiveBalance < withdrawalMaxEffectiveBalance preset fork validator →
+    validator.effectiveBalance < maxEffectiveBalanceAtFork preset fork validator →
     balance.toNat ≤ validator.effectiveBalance.toNat + preset.upwardBand
   down : ∀ (position : Nat) (validator : Validator) (balance : Gwei),
     state.validators.data[position]? = some validator →
@@ -1716,8 +1716,8 @@ The largest effective balance of each validator must be the same at both forks. 
 theorem Hysteresis.of_data {other : Fork} {next : BeaconState preset other}
     (holds : Hysteresis state) (validators : next.validators.data = state.validators.data)
     (balances : next.balances.data = state.balances.data)
-    (largest : ∀ validator, withdrawalMaxEffectiveBalance preset other validator =
-      withdrawalMaxEffectiveBalance preset fork validator) :
+    (largest : ∀ validator, maxEffectiveBalanceAtFork preset other validator =
+      maxEffectiveBalanceAtFork preset fork validator) :
     Hysteresis next where
   up position validator balance found read below := by
     rw [validators] at found
@@ -1734,7 +1734,7 @@ private def HysteresisAt (state : BeaconState preset fork) (position : Nat) : Pr
   ∀ (validator : Validator) (balance : Gwei),
     state.validators.data[position]? = some validator →
     state.balances.data[position]? = some balance →
-    (validator.effectiveBalance < withdrawalMaxEffectiveBalance preset fork validator →
+    (validator.effectiveBalance < maxEffectiveBalanceAtFork preset fork validator →
       balance.toNat ≤ validator.effectiveBalance.toNat + preset.upwardBand) ∧
     validator.effectiveBalance.toNat ≤ balance.toNat + preset.downwardBand
 

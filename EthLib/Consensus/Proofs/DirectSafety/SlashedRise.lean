@@ -59,10 +59,10 @@ private theorem effectiveAt_le_drawCap {g x y : ForkedBeaconState preset}
     have bounded := (shared.append tail).effectiveBalance_capped genesis caps w
       (Array.mem_of_getElem? found)
     have forkLe := fork_le_of_chainSteps tail.chainSteps
-    have largest : withdrawalMaxEffectiveBalance preset y.fork w ≤
+    have largest : maxEffectiveBalanceAtFork preset y.fork w ≤
         (if .pectra ≤ x.fork then preset.MAX_EFFECTIVE_BALANCE_ELECTRA
           else preset.MAX_EFFECTIVE_BALANCE) := by
-      unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance
+      unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance
       by_cases electra : .pectra ≤ x.fork
       · have yElectra : .pectra ≤ y.fork := Nat.le_trans electra forkLe
         simp only [yElectra, electra, ↓reduceIte]

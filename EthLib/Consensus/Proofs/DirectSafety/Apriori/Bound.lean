@@ -401,7 +401,7 @@ def preActiveStake (x : ForkedBeaconState preset) : Nat :=
     if !isActiveValidator v (getCurrentEpoch x.state) &&
         decide (getCurrentEpoch x.state < v.exitEpoch) then
       max (effectiveAt x i)
-        (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+        (min (actualBalanceAt x i) (maxEffectiveBalanceAtFork preset x.fork v).toNat)
     else 0).sum
 
 /-- `PreU`: Pre restricted to validators whose activation epoch is not assigned at `x`. -/
@@ -411,7 +411,7 @@ def unassignedPreStake (x : ForkedBeaconState preset) : Nat :=
         decide (getCurrentEpoch x.state < v.exitEpoch) &&
         v.activationEpoch == FAR_FUTURE_EPOCH then
       max (effectiveAt x i)
-        (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+        (min (actualBalanceAt x i) (maxEffectiveBalanceAtFork preset x.fork v).toNat)
     else 0).sum
 
 /-- `Sch`: the effective balance of active validators whose exit epoch is within the window. -/
@@ -634,7 +634,7 @@ def pendingSourceExcess (x : ForkedBeaconState preset) (high : Nat) : Nat :=
         if !isActiveValidator v (getCurrentEpoch x.state) &&
             decide (v.withdrawableEpoch.toNat ≤ horizonEnd x high) then
           min (actualBalanceAt x c.sourceIndex.toNat)
-            (withdrawalMaxEffectiveBalance preset x.fork v).toNat - v.effectiveBalance.toNat
+            (maxEffectiveBalanceAtFork preset x.fork v).toNat - v.effectiveBalance.toNat
         else 0).sum
   else 0
 
@@ -645,7 +645,7 @@ namespace Internal
 It is zero at an index with no key. -/
 def potential (x : ForkedBeaconState preset) (i : Nat) :=
   (x.state.validators.data[i]?.map fun v => max v.effectiveBalance.toNat
-    (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)).getD 0
+    (min (actualBalanceAt x i) (maxEffectiveBalanceAtFork preset x.fork v).toNat)).getD 0
 
 end Internal
 
@@ -666,7 +666,7 @@ def exitCohortGrowth (x : ForkedBeaconState preset) (high : Nat) : Nat :=
     (x.state.validators.data.toList.map fun v =>
       if isActiveValidator v (getCurrentEpoch x.state) && !v.slashed &&
           decide (v.exitEpoch.toNat = epoch) then
-        (withdrawalMaxEffectiveBalance preset x.fork v).toNat - 2 * v.effectiveBalance.toNat
+        (maxEffectiveBalanceAtFork preset x.fork v).toNat - 2 * v.effectiveBalance.toNat
       else 0).sum).foldl max 0
 
 /-- The departures that the queues admit in the window, read at `x`.

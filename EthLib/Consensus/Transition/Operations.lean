@@ -387,7 +387,7 @@ def getValidatorFromDeposit (preset : Preset) (fork : Base.Fork) (pubkey : BLSPu
   -- Here `a` is the amount and `M` the largest effective balance.
   { validator with
     effectiveBalance := min (amount - amount % preset.EFFECTIVE_BALANCE_INCREMENT)
-      (withdrawalMaxEffectiveBalance preset fork validator) }
+      (maxEffectiveBalanceAtFork preset fork validator) }
 
 /-- From Altair: the state with a new validator at the index for a new validator.
 

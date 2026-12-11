@@ -54,10 +54,10 @@ private theorem QuietStep.blsChange {fork : Fork} {electra : .pectra ≤ fork}
     decide
   -- An opaque name for the new credentials keeps unification from computing them.
   generalize eth1WithdrawalCredentials signed.message.toExecutionAddress = credentials at set new
-  have cap : withdrawalMaxEffectiveBalance preset fork
+  have cap : maxEffectiveBalanceAtFork preset fork
         { run.validator with withdrawalCredentials := credentials } =
-      withdrawalMaxEffectiveBalance preset fork run.validator := by
-    simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance,
+      maxEffectiveBalanceAtFork preset fork run.validator := by
+    simp only [maxEffectiveBalanceAtFork, getMaxEffectiveBalance,
       hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, old, new]
   have registry := RegistryStep.set read set rfl rfl cap id ⟨fun _ => rfl, fun _ => rfl⟩
     (.inl rfl) (fun _ _ => rfl) (ordered run.validator (Array.mem_of_getElem? read)) ordered
@@ -277,7 +277,7 @@ private theorem epochInput_facts {g x u : ForkedBeaconState preset}
             v.withdrawableEpoch.toNat) ∧
       (∀ v ∈ s.validators.data, v.activationEpoch ≤ v.exitEpoch) ∧
       (∀ v ∈ s.validators.data,
-        v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset u.fork v) ∧
+        v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset u.fork v) ∧
       (∀ electra : .pectra ≤ u.fork, ∀ c ∈ (s.pendingConsolidations electra).data.toList,
         c.sourceIndex ≠ c.targetIndex) ∧
       RegistryLifecycle x.state s ∧ getCurrentEpoch x.state ≤ getCurrentEpoch s ∧

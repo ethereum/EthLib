@@ -2741,6 +2741,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `withdrawalMaxEffectiveBalance` (`Consensus/Credentials.lean`) becomes `maxEffectiveBalanceAtFork`, with the lemmas whose names contain it.
+  It is the cap on the effective balance of a validator at a fork, which deposits and effective-balance updates read as well as withdrawals.
+  No body and no statement changes.
+
+  Migration: use the new name, and rename the lemmas the same way, such as `withdrawalMaxEffectiveBalance_aligned` to `maxEffectiveBalanceAtFork_aligned`.
+
 - In Lean, `Base.packBytes` (`Base/Bytes.lean`) is renamed `Base.bytesOfVector`: it turns a `Vector UInt8 n` into a `ByteArray` and packs nothing, while `Ssz.packBytes` is the SSZ packing into 32-byte chunks.
   Its body is unchanged, and the Python names stay the same.
   Each lemma whose name holds `packBytes` and that is about the Base function takes the new name, such as `size_packBytes`, which becomes `size_bytesOfVector`, and `Sha256.packBytes_hash32`, which becomes `Sha256.bytesOfVector_hash32`.

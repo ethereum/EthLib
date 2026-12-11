@@ -119,7 +119,7 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
       (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < val.withdrawableEpoch.toNat)
     -- The lesser of the starting balance and `C` is at most the key's largest effective balance.
     (C : ℕ) (hC : min (actualBalanceAt m i) C ≤
-       (withdrawalMaxEffectiveBalance preset m.fork val).toNat)
+       (maxEffectiveBalanceAtFork preset m.fork val).toNat)
     -- The run replays successfully from its starting epoch.
     {events : List (BalanceEvent preset)}
     (replayed : r.balanceEvents (getCurrentEpoch m.state).toNat = .ok events) :

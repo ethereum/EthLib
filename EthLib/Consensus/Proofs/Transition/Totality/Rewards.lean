@@ -29,11 +29,11 @@ def Preset.largestEffectiveBalance (preset : Preset) : Nat :=
     (max preset.MIN_ACTIVATION_BALANCE.toNat preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat)
 
 /-- The cap on the effective balance of a validator is at most the largest cap. -/
-theorem withdrawalMaxEffectiveBalance_le_largestEffectiveBalance (preset : Preset)
+theorem maxEffectiveBalanceAtFork_le_largestEffectiveBalance (preset : Preset)
     (fork : Base.Fork) (validator : Validator) :
-    (withdrawalMaxEffectiveBalance preset fork validator).toNat ≤
+    (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
       preset.largestEffectiveBalance := by
-  unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance Preset.largestEffectiveBalance
+  unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance Preset.largestEffectiveBalance
   split
   · split <;> omega
   · omega

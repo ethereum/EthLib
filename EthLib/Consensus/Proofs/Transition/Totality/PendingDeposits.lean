@@ -387,9 +387,9 @@ Its largest one reads only its credentials, which it shares with the record it s
 private theorem getValidatorFromDeposit_capped (pubkey : Cryptography.Bls.BLSPubkey)
     (credentials : Bytes32) (amount : Gwei) :
     (getValidatorFromDeposit preset fork pubkey credentials amount).effectiveBalance ≤
-      withdrawalMaxEffectiveBalance preset fork
+      maxEffectiveBalanceAtFork preset fork
         (getValidatorFromDeposit preset fork pubkey credentials amount) := by
-  simp only [getValidatorFromDeposit, withdrawalMaxEffectiveBalance, getMaxEffectiveBalance,
+  simp only [getValidatorFromDeposit, maxEffectiveBalanceAtFork, getMaxEffectiveBalance,
     hasCompoundingWithdrawalCredential]
   exact Std.min_le_right
 
@@ -405,9 +405,9 @@ private theorem applyPendingDeposit_capped {config : Config} {checks : Signature
     {state after : BeaconState preset fork} {deposit : PendingDeposit}
     (computed : applyPendingDeposit config checks state deposit = .ok after)
     (capped : ∀ validator ∈ state.validators.data,
-      validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork validator) :
+      validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator) :
     ∀ validator ∈ after.validators.data,
-      validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork validator := by
+      validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator := by
   rcases applyPendingDeposit_cases computed with rfl | ⟨_, raised⟩ | ⟨_, added⟩
   · exact capped
   · rw [increaseBalance_validators raised]
@@ -439,7 +439,7 @@ theorem processPendingDeposits_total (config : Config) (checks : SignatureChecks
     (scored : InactivityScoresMatch state)
     -- Each effective balance is within its cap.
     (capped : ∀ validator ∈ state.validators.data,
-      validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork validator)
+      validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator)
     -- The sum of the balances plus the amounts in the queue must be below `2^64`.
     (funded : balanceSum state + pendingDepositSum state < 2 ^ 64)
     -- So must the sum of the effective balances, which the churn reads.
@@ -465,7 +465,7 @@ theorem processPendingDeposits_total (config : Config) (checks : SignatureChecks
         (state.depositBalanceToConsume electra).toNat + depositChurnCap config fork ∧
       -- Each effective balance stays at most the largest one of its validator.
       ∀ validator ∈ after.validators.data,
-        validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork validator := by
+        validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator := by
   have limit := preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
   have load := loaded
   unfold registryLoad at load
@@ -536,7 +536,7 @@ theorem processPendingDeposits_total (config : Config) (checks : SignatureChecks
   -- Each effective balance is within its cap before, and each deposit keeps it so.
   have bounded := foldlM_ok_invariant
     (fun s : BeaconState preset fork => ∀ validator ∈ s.validators.data,
-      validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork validator)
+      validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator)
     (fun _ _ _ before step => applyPendingDeposit_capped step before) capped run.applies
   refine ⟨after, computed, (processPendingDeposits_registryLoad_le computed).trans loaded,
     balancesMatch_processPendingDeposits computed matched, ?_, frame.registryGrows, ?_, ?_,
@@ -571,7 +571,7 @@ theorem processPendingBalances_total (config : Config) (checks : SignatureChecks
     (matched : BalancesMatch state) (sized : ParticipationMatches state)
     (scored : InactivityScoresMatch state)
     (capped : ∀ validator ∈ state.validators.data,
-      validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork validator)
+      validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator)
     (funded : balanceSum state + pendingDepositSum state < 2 ^ 64)
     (summed : effectiveBalanceSum state < 2 ^ 64)
     (churned : ∀ electra : .pectra ≤ fork,
@@ -594,7 +594,7 @@ theorem processPendingBalances_total (config : Config) (checks : SignatureChecks
         (state.depositBalanceToConsume electra).toNat + depositChurnCap config fork) ∧
       -- Each effective balance stays at most the largest one of its validator.
       ∀ validator ∈ after.validators.data,
-        validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork validator := by
+        validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator := by
   unfold processPendingBalances
   split
   · rename_i electra

@@ -279,7 +279,7 @@ def updateEffectiveBalance (state : BeaconState preset fork) (index : Nat) :
   let balance ← liftAccessor (getBalanceAt state index)
   -- The largest effective balance is that of the fork and, from Electra, of the credentials.
   let effectiveBalance ← updatedEffectiveBalance preset
-    (withdrawalMaxEffectiveBalance preset fork validator) balance validator.effectiveBalance
+    (maxEffectiveBalanceAtFork preset fork validator) balance validator.effectiveBalance
   liftAccessor (state.setValidatorAt index { validator with effectiveBalance })
 
 /-- The state after the update of the effective balances.

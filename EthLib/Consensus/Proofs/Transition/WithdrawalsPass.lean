@@ -318,7 +318,7 @@ private theorem getValidatorsSweepWithdrawals_loop_ok {prior : Array Withdrawal}
       simp only [isPartiallyWithdrawableValidator, Bool.and_eq_true, decide_eq_true_eq] at excess
       have appended := appendWithdrawal_eq (withdrawals := withdrawals) (next := next)
         (index := index) (address := credentialAddress validator.withdrawalCredentials)
-        (amount := left - withdrawalMaxEffectiveBalance preset fork validator) (by omega)
+        (amount := left - maxEffectiveBalanceAtFork preset fork validator) (by omega)
       rw [liftAccessor_ok.mpr appended, ok_bind, addChecked_one_ok (by omega), ok_bind]
       exact getValidatorsSweepWithdrawals_loop_ok balancesMatch validatorsFit visits _ _ _ _
         (.inr wrapped) (by simp; omega) (fun other balance otherFound =>

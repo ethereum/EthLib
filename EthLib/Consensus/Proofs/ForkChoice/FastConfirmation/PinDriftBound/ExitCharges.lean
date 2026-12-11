@@ -304,7 +304,7 @@ theorem key_floorR_from (h : Setting config checks g split fin pulled anc counte
         ∀ u, m.state.validators.data[i.toNat]? = some u → high + 1 < u.withdrawableEpoch.toNat) :
     -- The floor starts from the smaller of the key's balance at `zs` and its cap.
     min (actualBalanceAt ⟨fork, zs⟩ i.toNat)
-        (withdrawalMaxEffectiveBalance preset fork val).toNat ≤
+        (maxEffectiveBalanceAtFork preset fork val).toNat ≤
       actualBalanceAt ⟨fork, pulled⟩ i.toNat +
         (events.map (DirectSafety.Apriori.Internal.penaltyDebit i.toNat)).sum +
         (events.map (Internal.syncDebit i.toNat)).sum +
@@ -391,7 +391,7 @@ theorem slashed_floor (h : Setting config checks g split fin pulled anc counted 
         ∀ u, m.state.validators.data[i.toNat]? = some u → high + 1 < u.withdrawableEpoch.toNat) :
     -- The floor starts from the smaller of the key's balance at `zs` and its largest balance.
     min (actualBalanceAt ⟨fork, zs⟩ i.toNat)
-        (withdrawalMaxEffectiveBalance preset fork val).toNat ≤
+        (maxEffectiveBalanceAtFork preset fork val).toNat ≤
       actualBalanceAt ⟨fork, e⟩ i.toNat +
         (events.map (DirectSafety.Apriori.Internal.penaltyDebit i.toNat)).sum +
         (events.map (Internal.syncDebit i.toNat)).sum +
@@ -424,7 +424,7 @@ theorem slashed_floor (h : Setting config checks g split fin pulled anc counted 
       (Setting.small h (toZ.append tail) (fun _ => Nat.le_refl _) near) high endEpoch i val initial
       (.inr (Nat.le_refl _))
       (min (actualBalanceAt ⟨fork, zs⟩ i.toNat)
-        (withdrawalMaxEffectiveBalance preset fork val).toNat) top _
+        (maxEffectiveBalanceAtFork preset fork val).toNat) top _
       (Nat.min_le_right _ _) positive
       (fun pre step post cut w found =>
         ⟨retained pre step post cut w found,
@@ -564,7 +564,7 @@ theorem segment_potential (h : Setting config checks g split fin pulled anc coun
           (segEvents.map (floorPartialDebit i)).sum ∧
       (ρd - ρn * ((getCurrentEpoch pS).toNat - (getCurrentEpoch wS).toNat)) *
           (min (actualBalanceAt (⟨fork, wS⟩ : ForkedBeaconState preset) i.toNat)
-              (withdrawalMaxEffectiveBalance preset fork valW).toNat +
+              (maxEffectiveBalanceAtFork preset fork valW).toNat +
             preset.downwardBand) ≤
         ρd * (actualBalanceAt (⟨fork, pS⟩ : ForkedBeaconState preset) i.toNat + D +
           preset.downwardBand) + ρn * slack := by
@@ -621,7 +621,7 @@ private theorem segment_potential_slash (h : Setting config checks g split fin p
       ((EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat - 1) *
           ((ρd - ρn * ((getCurrentEpoch pS).toNat - (getCurrentEpoch wS).toNat + 1)) *
             (min (actualBalanceAt (⟨fork, wS⟩ : ForkedBeaconState preset) i.toNat)
-                (withdrawalMaxEffectiveBalance preset fork valW).toNat +
+                (maxEffectiveBalanceAtFork preset fork valW).toNat +
               preset.downwardBand)) ≤
         (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat *
           (ρd * (actualBalanceAt (⟨fork, pS⟩ : ForkedBeaconState preset) i.toNat + D +
@@ -689,7 +689,7 @@ theorem cfloor_balance (h : Setting config checks g split fin pulled anc counted
       k ≤ (getCurrentEpoch e).toNat - (getCurrentEpoch fin).toNat →
       D ≤ (events.map (Internal.syncDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum →
       (ρd - ρn * k) * (min (actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat)
-          (withdrawalMaxEffectiveBalance preset fork val).toNat +
+          (maxEffectiveBalanceAtFork preset fork val).toNat +
         preset.downwardBand) ≤ ρd * (a + D + preset.downwardBand) + ρn * slack →
       floor ≤ a) :
     ∀ {p : ForkedBeaconState preset} (r1 : Run config checks ⟨fork, fin⟩ p)
@@ -754,7 +754,7 @@ private theorem cfloor_balance_slash (h : Setting config checks g split fin pull
       ((EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat - 1) *
         ((ρd - ρn * (k + 1)) *
           (min (actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat)
-            (withdrawalMaxEffectiveBalance preset fork val).toNat + preset.downwardBand)) ≤
+            (maxEffectiveBalanceAtFork preset fork val).toNat + preset.downwardBand)) ≤
         (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat *
           (ρd * (a + D + preset.downwardBand) + ρn * slack) +
           ρd * (preset.downwardBand + slack) →
@@ -804,7 +804,7 @@ private theorem cfloor_endpoint_of (h : Setting config checks g split fin pulled
     {z : ForkedBeaconState preset} (rp : Run config checks ⟨fork, fin⟩ z)
     (rest : Run config checks z ⟨fork, e⟩) (cut : rp.append rest = wholeRun) :
     min (effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat)
-        (min (withdrawalMaxEffectiveBalance preset fork val).toNat
+        (min (maxEffectiveBalanceAtFork preset fork val).toNat
           (floor - floor % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
       effectiveAt z i.toNat := by
   have endIndexable : e.RegistryIndexable := by
@@ -820,7 +820,7 @@ private theorem cfloor_endpoint_of (h : Setting config checks g split fin pulled
     ((registryGrows_of_chainSteps rest.chainSteps).trans endIndexable)
     (.inr ⟨h.altair, (fork_le_of_chainSteps rest.chainSteps : z.fork ≤ fork)⟩) i.toNat
     inside floor
-    (withdrawalMaxEffectiveBalance preset fork val).toNat ?_ ?_
+    (maxEffectiveBalanceAtFork preset fork val).toNat ?_ ?_
   · intro p member
     obtain ⟨r1, r2, whole⟩ := pathEndpoint member
     exact endpointFloor r1 r2 whole
@@ -859,7 +859,7 @@ theorem cfloor_endpoint (h : Setting config checks g split fin pulled anc counte
       k ≤ (getCurrentEpoch e).toNat - (getCurrentEpoch fin).toNat →
       D ≤ (events.map (Internal.syncDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum →
       (ρd - ρn * k) * (min (actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat)
-          (withdrawalMaxEffectiveBalance preset fork val).toNat +
+          (maxEffectiveBalanceAtFork preset fork val).toNat +
         preset.downwardBand) ≤ ρd * (a + D + preset.downwardBand) + ρn * slack →
       floor ≤ a)
     {z : ForkedBeaconState preset} (rp : Run config checks ⟨fork, fin⟩ z)
@@ -872,7 +872,7 @@ theorem cfloor_endpoint (h : Setting config checks g split fin pulled anc counte
     --
     -- The third is `floor` rounded down to an increment.
     min (effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat)
-        (min (withdrawalMaxEffectiveBalance preset fork val).toNat
+        (min (maxEffectiveBalanceAtFork preset fork val).toNat
           (floor - floor % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
       effectiveAt z i.toNat := by
   -- The key's actual balance stays at least `floor` at every prefix end.
@@ -917,7 +917,7 @@ theorem cfloor_endpoint_slash (h : Setting config checks g split fin pulled anc 
       ((EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat - 1) *
         ((ρd - ρn * (k + 1)) *
           (min (actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat)
-            (withdrawalMaxEffectiveBalance preset fork val).toNat + preset.downwardBand)) ≤
+            (maxEffectiveBalanceAtFork preset fork val).toNat + preset.downwardBand)) ≤
         (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat *
           (ρd * (a + D + preset.downwardBand) + ρn * slack) +
           ρd * (preset.downwardBand + slack) →
@@ -925,7 +925,7 @@ theorem cfloor_endpoint_slash (h : Setting config checks g split fin pulled anc 
     {z : ForkedBeaconState preset} (rp : Run config checks ⟨fork, fin⟩ z)
     (rest : Run config checks z ⟨fork, e⟩) (cut : rp.append rest = wholeRun) :
     min (effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat)
-        (min (withdrawalMaxEffectiveBalance preset fork val).toNat
+        (min (maxEffectiveBalanceAtFork preset fork val).toNat
           ((floor - loss) - (floor - loss) % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
       effectiveAt z i.toNat := by
   refine cfloor_endpoint_of h e wholeRun i val initial (floor - loss)
@@ -958,7 +958,7 @@ theorem floorC_at (h : Setting config checks g split fin pulled anc counted V)
     (base0 X low finEB floorC : ℕ)
     -- The floor starts from the smaller of the key's balance and its cap at the finalized block.
     (hbase0 : base0 = min (actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat)
-      (withdrawalMaxEffectiveBalance preset fork val).toNat)
+      (maxEffectiveBalanceAtFork preset fork val).toNat)
     (hlow : low = base0 - X)
     (hfin : finEB = effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat)
     (hfloorC : floorC = if max finEB base0 ≤ low + preset.downwardBand then finEB
@@ -979,7 +979,7 @@ theorem floorC_at (h : Setting config checks g split fin pulled anc counted V)
       ∀ a D k : ℕ, k ≤ (getCurrentEpoch counted).toNat - (getCurrentEpoch fin).toNat →
         D ≤ (events.map (Internal.syncDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum →
         (ρd - ρn * k) * (min (actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat)
-            (withdrawalMaxEffectiveBalance preset fork val).toNat +
+            (maxEffectiveBalanceAtFork preset fork val).toNat +
           preset.downwardBand) ≤ ρd * (a + D + preset.downwardBand) + ρn * slack →
         low - (events.map (Internal.syncDebit i.toNat)).sum ≤ a)
     -- This hypothesis keeps the effective balance at its finalized value if the test holds.
@@ -997,9 +997,9 @@ theorem floorC_at (h : Setting config checks g split fin pulled anc counted V)
     (low - (events.map (Internal.syncDebit i.toNat)).sum) start pass arith rp rest cut
   have incPos := h.bands.1
   have bandEq := Internal.bandR_eq events i.toNat
-  have lowLe : low ≤ (withdrawalMaxEffectiveBalance preset fork val).toNat := by
+  have lowLe : low ≤ (maxEffectiveBalanceAtFork preset fork val).toNat := by
     have := Nat.min_le_right (actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat)
-      (withdrawalMaxEffectiveBalance preset fork val).toNat
+      (maxEffectiveBalanceAtFork preset fork val).toNat
     omega
   rw [hfloorC]
   rw [← hfin] at eff
@@ -1486,7 +1486,7 @@ private theorem compounding_of_cap {z : ForkedBeaconState preset} {i : ℕ}
     refine ⟨v, rfl, ?_⟩
     by_contra not
     have plain : hasCompoundingWithdrawalCredential v = false := by simpa using not
-    simp [found, withdrawalMaxEffectiveBalance, electra, getMaxEffectiveBalance, plain] at large
+    simp [found, maxEffectiveBalanceAtFork, electra, getMaxEffectiveBalance, plain] at large
 
 /-- The cap of a validator is the largest effective balance if it compounds.
 
@@ -1498,14 +1498,14 @@ theorem capAt_of_found {z : ForkedBeaconState preset} {i : ℕ} {v : Validator}
   unfold PinTerms.capAt
   rw [found]
   by_cases compounds : hasCompoundingWithdrawalCredential v = true <;>
-    simp [withdrawalMaxEffectiveBalance, electra, getMaxEffectiveBalance, compounds]
+    simp [maxEffectiveBalanceAtFork, electra, getMaxEffectiveBalance, compounds]
 
 /-- Before Electra, the cap of a key in the registry is `MAX_EFFECTIVE_BALANCE`. -/
 theorem capAt_of_found_pre {z : ForkedBeaconState preset} {i : ℕ} {v : Validator}
     (before : z.fork < .pectra) (found : z.state.validators.data[i]? = some v) :
     PinTerms.capAt z i = preset.MAX_EFFECTIVE_BALANCE.toNat := by
   have notElectra : ¬ Fork.pectra ≤ z.fork := Nat.not_le_of_lt before
-  simp [PinTerms.capAt, found, withdrawalMaxEffectiveBalance, notElectra]
+  simp [PinTerms.capAt, found, maxEffectiveBalanceAtFork, notElectra]
 
 /-- The activation balance and the largest balance are whole numbers of increments. -/
 theorem cap_values_aligned (aligned : MaxEffectiveBalancesAligned preset) :
@@ -1523,7 +1523,7 @@ theorem capAt_aligned (aligned : MaxEffectiveBalancesAligned preset)
   | none => simp
   | some w =>
     simpa [UInt64.toNat_mod] using
-      congrArg UInt64.toNat (withdrawalMaxEffectiveBalance_aligned (fork := z.fork) aligned w)
+      congrArg UInt64.toNat (maxEffectiveBalanceAtFork_aligned (fork := z.fork) aligned w)
 
 /-- From Electra, a slot keeps whether each validator of its first state compounds.
 
@@ -3871,7 +3871,7 @@ theorem effectiveAt_le_cap_pre {g0 x : ForkedBeaconState preset} (shared : Run c
   | some v =>
     have capped := DirectSafety.Apriori.Internal.effectiveAt_le_withdrawalMax shared genesis caps
       found
-    simpa [withdrawalMaxEffectiveBalance, before] using capped
+    simpa [maxEffectiveBalanceAtFork, before] using capped
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- A key that a step slashes with its exit unset is charged its effective balance before the step.

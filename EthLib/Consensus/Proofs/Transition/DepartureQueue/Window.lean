@@ -1241,7 +1241,7 @@ theorem _root_.EthLib.Consensus.Run.departureCharge_amount_le {g w x : ForkedBea
           -- The charge is an effective balance of a state reached from genesis.
           have capped := UInt64.le_iff_toNat_le.mp ((shared.append pre).effectiveBalance_capped
             genesis caps old (Array.mem_of_getElem? found))
-          have largest := withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset
+          have largest := maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset
             middle.fork old
           have activation := UInt64.le_iff_toNat_le.mp caps.activation
           have compounding := UInt64.le_iff_toNat_le.mp caps.compounding
@@ -1304,7 +1304,7 @@ theorem _root_.EthLib.Consensus.Run.departureRise_le {g x y : ForkedBeaconState 
     [DecidablePred keep] :
     tail.departureRise keep ≤ ((tail.departureCharges.filter fun c => keep c.epoch).map fun c =>
       min ((((y.state.validators.data[c.index]?).map fun v =>
-          (withdrawalMaxEffectiveBalance preset y.fork v).toNat).getD 0) - c.amount)
+          (maxEffectiveBalanceAtFork preset y.fork v).toNat).getD 0) - c.amount)
         ((actualBalanceAt x c.index - c.amount) + pathCredits c.index tail.balancePath)).sum := by
   refine List.sum_le_sum fun c member => le_min ?_
     (departureRise_charge_le tail c (List.mem_filter.mp member).1)

@@ -50,7 +50,7 @@ structure FirstUpdate {x y : ForkedBeaconState preset}
   foundBefore : middle.validators.data[i]? = some beforeValidator
   foundAfter : updated.validators.data[i]? = some afterValidator
   actualUpdate : updatedEffectiveBalance preset
-    (withdrawalMaxEffectiveBalance preset outer.fork beforeValidator)
+    (maxEffectiveBalanceAtFork preset outer.fork beforeValidator)
     ((middle.balances.data[i]?).getD 0) beforeValidator.effectiveBalance =
       .ok afterValidator.effectiveBalance
   decreases : afterValidator.effectiveBalance < beforeValidator.effectiveBalance
@@ -105,7 +105,7 @@ theorem firstUpdate_of_slot_replay_any_fork
     (unmarked : account.slashedHigh = none)
     (debt : account.debt = (prefixEvents.map (floorPenaltyDebit i.toNat)).sum +
       (prefixEvents.map (floorPartialDebit i)).sum)
-    (capped : max low account.high ≤ (withdrawalMaxEffectiveBalance preset outer.fork u).toNat)
+    (capped : max low account.high ≤ (maxEffectiveBalanceAtFork preset outer.fork u).toNat)
     (covered : effectiveAt outer i.toNat ≤ account.high) :
     Nonempty (FirstUpdate tail replayHigh i.toNat) := by
   obtain ⟨next, cached, epoched, checked, last, cachedOk, epochOk, _finalSlot⟩ :=
@@ -178,7 +178,7 @@ theorem firstUpdate_of_slot_replay
     (unmarked : account.slashedHigh = none)
     (debt : account.debt = (prefixEvents.map (floorPenaltyDebit i.toNat)).sum +
       (prefixEvents.map (floorPartialDebit i)).sum)
-    (capped : max low account.high ≤ (withdrawalMaxEffectiveBalance preset outer.fork u).toNat)
+    (capped : max low account.high ≤ (maxEffectiveBalanceAtFork preset outer.fork u).toNat)
     (covered : effectiveAt outer i.toNat ≤ account.high) :
     Nonempty (FirstUpdate tail replayHigh i.toNat) :=
   firstUpdate_of_slot_replay_any_fork shared pre post ok split genesis caps aligned

@@ -71,7 +71,7 @@ theorem leakEpoch_processEpoch (altair : .altair ≤ fork)
       -- Its new effective balance is the update of the old one from that balance.
       --
       -- The update uses the largest effective balance of the validator before the epoch.
-      updatedEffectiveBalance preset (withdrawalMaxEffectiveBalance preset fork validator) settled
+      updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork validator) settled
         validator.effectiveBalance = .ok effective ∧
       after.validators.data[index]? = some now ∧ now.effectiveBalance = effective ∧
       -- It keeps its key and its withdrawal credentials.
@@ -155,7 +155,7 @@ theorem leakEpoch_processEpoch (altair : .altair ≤ fork)
   obtain ⟨balance, atBalance, earlierLower⟩ := rewardsLower
   obtain ⟨effective, atUpdated, effectiveOk⟩ :=
     processEffectiveBalanceUpdates_effectiveBalance_eq updatedOk atKept owned
-  rw [keptEffective, withdrawalMaxEffectiveBalance_of_credentials keptCredentials]
+  rw [keptEffective, maxEffectiveBalanceAtFork_of_credentials keptCredentials]
     at effectiveOk
   -- The key of the validator stays at its position through the epoch.
   obtain ⟨justified'', justifiedOk'', frame⟩ := processEpoch_frame computed
@@ -241,7 +241,7 @@ theorem leakEpoch_advanceSlot (altair : .altair ≤ fork)
     ∃ balance settled effective now,
       state.balances.data[index]? = some balance ∧
       after.balances.data[index]? = some settled ∧ settled ≤ balance ∧
-      updatedEffectiveBalance preset (withdrawalMaxEffectiveBalance preset fork validator) settled
+      updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork validator) settled
         validator.effectiveBalance = .ok effective ∧
       after.validators.data[index]? = some now ∧ now.effectiveBalance = effective ∧
       now.pubkey = validator.pubkey ∧

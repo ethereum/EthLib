@@ -386,7 +386,7 @@ private def SweepPays (state : BeaconState preset fork) (epoch : Epoch) (before 
     ((isFullyWithdrawableValidator fork validator left epoch = true ∧ withdrawal.amount = left) ∨
       (isFullyWithdrawableValidator fork validator left epoch = false ∧
         isPartiallyWithdrawableValidator preset fork validator left = true ∧
-        withdrawal.amount = left - withdrawalMaxEffectiveBalance preset fork validator))
+        withdrawal.amount = left - maxEffectiveBalanceAtFork preset fork validator))
 
 /-- Two positions of a sweep that wraps around a registry name different validators.
 
@@ -450,7 +450,7 @@ private theorem getValidatorsSweepWithdrawals_loop_pays {prior : Array Withdrawa
         (isFullyWithdrawableValidator fork validator left epoch = true ∧ amount = left) ∨
           (isFullyWithdrawableValidator fork validator left epoch = false ∧
             isPartiallyWithdrawableValidator preset fork validator left = true ∧
-            amount = left - withdrawalMaxEffectiveBalance preset fork validator) →
+            amount = left - maxEffectiveBalanceAtFork preset fork validator) →
         (∀ k (inside : k < appended.size),
           SweepPays state epoch (prior ++ appended.extract 0 k) appended[k]) ∧
         (∀ k (inside : k < appended.size), ∃ t < processed + 1,
@@ -575,7 +575,7 @@ theorem getValidatorsSweepWithdrawals_pays {capella : .shapella ≤ fork}
           -- That part is what lies above its largest effective balance.
           (isFullyWithdrawableValidator fork validator left (getCurrentEpoch state) = false ∧
             isPartiallyWithdrawableValidator preset fork validator left = true ∧
-            sweep[k].amount = left - withdrawalMaxEffectiveBalance preset fork validator))) ∧
+            sweep[k].amount = left - maxEffectiveBalanceAtFork preset fork validator))) ∧
     -- The sweep names each validator at most once.
     (sweep.toList.map (·.validatorIndex.toNat)).Nodup :=
   getValidatorsSweepWithdrawals_sweepPays within computed
@@ -631,8 +631,8 @@ private theorem withdrawnFrom_of_sweepPays {epoch : Epoch} {prior sweep : Array 
         (isFullyWithdrawableValidator fork validator left epoch = false ∧
           isPartiallyWithdrawableValidator preset fork validator left = true ∧
           withdrawnFrom (prior ++ sweep) sweep[k].validatorIndex = balance.toNat -
-            (withdrawalMaxEffectiveBalance preset fork validator).toNat ∧
-          (withdrawalMaxEffectiveBalance preset fork validator).toNat < balance.toNat)) := by
+            (maxEffectiveBalanceAtFork preset fork validator).toNat ∧
+          (maxEffectiveBalanceAtFork preset fork validator).toNat < balance.toNat)) := by
   obtain ⟨validator, left, validatorOk, leftOk, kind⟩ := pays k inside
   obtain ⟨balance, found, sum⟩ := getBalanceAfterWithdrawals_ok leftOk
   -- The sweep pays no later withdrawal to this validator.
@@ -686,7 +686,7 @@ theorem processWithdrawals_sweep {capella : .shapella ≤ fork}
         -- One that it pays partially ends at exactly its largest effective balance.
         (isFullyWithdrawableValidator fork validator left (getCurrentEpoch state) = false ∧
           isPartiallyWithdrawableValidator preset fork validator left = true ∧
-          final = withdrawalMaxEffectiveBalance preset fork validator)) := by
+          final = maxEffectiveBalanceAtFork preset fork validator)) := by
   intro k inside
   obtain ⟨pays, distinct⟩ := getValidatorsSweepWithdrawals_sweepPays within sweepOk
   obtain ⟨validator, balance, left, validatorOk, found, leftOk, kind⟩ :=

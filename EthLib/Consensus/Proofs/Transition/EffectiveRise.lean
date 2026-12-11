@@ -407,7 +407,7 @@ private theorem updateEffectiveBalance_read {f : Fork} {s t : BeaconState preset
     (ok : updateEffectiveBalance s j = .ok t) :
     t.balances = s.balances ∧ ∃ validator balance next,
       s.validators.data[j]? = some validator ∧ s.balances.data[j]? = some balance ∧
-      updatedEffectiveBalance preset (withdrawalMaxEffectiveBalance preset f validator) balance
+      updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset f validator) balance
         validator.effectiveBalance = .ok next ∧
       ∀ i, t.validators.data[i]? =
         if i = j then some { validator with effectiveBalance := next }
@@ -449,7 +449,7 @@ private theorem rise_update {f : Fork} {s t : BeaconState preset f}
     effectiveAt ⟨f, t⟩ i ≤ v.effectiveBalance.toNat ∨
       (v.effectiveBalance.toNat + preset.upwardBand < actualBalanceAt ⟨f, s⟩ i ∧
         effectiveAt ⟨f, t⟩ i ≤ actualBalanceAt ⟨f, s⟩ i ∧
-        effectiveAt ⟨f, t⟩ i ≤ (withdrawalMaxEffectiveBalance preset f v).toNat) := by
+        effectiveAt ⟨f, t⟩ i ≤ (maxEffectiveBalanceAtFork preset f v).toNat) := by
   obtain ⟨balance, balanceRead⟩ := processEffectiveBalanceUpdates_owned ok found
   obtain ⟨next, read, updated⟩ :=
     processEffectiveBalanceUpdates_effectiveBalance_eq ok found balanceRead
@@ -461,14 +461,14 @@ private theorem rise_update {f : Fork} {s t : BeaconState preset f}
   rcases updatedEffectiveBalance_split updated with ⟨rfl, -, -⟩ | ⟨rfl, crossed⟩
   · exact .inl (Nat.le_refl _)
   · have value : (min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT)
-        (withdrawalMaxEffectiveBalance preset f v)).toNat =
+        (maxEffectiveBalanceAtFork preset f v)).toNat =
         min (balance.toNat - balance.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
-          (withdrawalMaxEffectiveBalance preset f v).toNat := by
+          (maxEffectiveBalanceAtFork preset f v).toNat := by
       rw [UInt64.toNat_min, Base.Uint64.toNat_sub_mod]
     rw [value]
     have := Nat.mod_le balance.toNat preset.EFFECTIVE_BALANCE_INCREMENT.toNat
     have low := Nat.min_le_left (balance.toNat - balance.toNat %
-      preset.EFFECTIVE_BALANCE_INCREMENT.toNat) (withdrawalMaxEffectiveBalance preset f v).toNat
+      preset.EFFECTIVE_BALANCE_INCREMENT.toNat) (maxEffectiveBalanceAtFork preset f v).toNat
     rcases crossed with down | up
     · exact .inl (by omega)
     · exact .inr ⟨up, by omega, Nat.min_le_right _ _⟩
@@ -744,7 +744,7 @@ private theorem rise_edge {z z' : ForkedBeaconState preset}
         effectiveAt z' i ≤ v.effectiveBalance.toNat ∨
           (v.effectiveBalance.toNat + preset.upwardBand < actualBalanceAt ⟨z.fork, before⟩ i ∧
             effectiveAt z' i ≤ actualBalanceAt ⟨z.fork, before⟩ i ∧
-            effectiveAt z' i ≤ (withdrawalMaxEffectiveBalance preset z.fork v).toNat) := by
+            effectiveAt z' i ≤ (maxEffectiveBalanceAtFork preset z.fork v).toNat) := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
   obtain ⟨run, rfl⟩ := advanceSlot_steps advancedOk
   have slotAfter : z'.state.slot = run.next := processUpgrades_slot upgraded
@@ -784,9 +784,9 @@ private theorem rise_edge {z z' : ForkedBeaconState preset}
   have endSame : effectiveAt ⟨z.fork, run.result⟩ i =
       effectiveAt ⟨z.fork, after⟩ i := by
     simp only [effectiveAt, validators]
-  have capSame : withdrawalMaxEffectiveBalance preset z.fork w =
-      withdrawalMaxEffectiveBalance preset z.fork v := by
-    unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance hasCompoundingWithdrawalCredential
+  have capSame : maxEffectiveBalanceAtFork preset z.fork w =
+      maxEffectiveBalanceAtFork preset z.fork v := by
+    unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance hasCompoundingWithdrawalCredential
     rw [sameKeys]
   rw [← effective, ← capSame]
   rcases rise_update updated readPaid with low | ⟨crossed, belowBalance, belowCap⟩
@@ -966,7 +966,7 @@ theorem effectiveRise_le
     let effective (i : ℕ) := balanceAt state i
     let actual (i : ℕ) := ((state.balances.data[i]?).map (·.toNat)).getD 0
     let cap (i : ℕ) :=
-      ((validator i).map fun v => (withdrawalMaxEffectiveBalance preset P.fork v).toNat).getD 0
+      ((validator i).map fun v => (maxEffectiveBalanceAtFork preset P.fork v).toNat).getD 0
     let capMax := if .pectra ≤ P.fork then preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
       else preset.MAX_EFFECTIVE_BALANCE.toNat
     let current (i : ℕ) := isActiveAt state epoch i
@@ -1057,8 +1057,8 @@ theorem effectiveRise_le
     -- Off that set, the largest effective balance stays.
     (∀ v validator, v ∉ debitedKeys → R.state.validators.data[v.toNat]? = some validator →
       ∃ later, P.state.validators.data[v.toNat]? = some later ∧
-        withdrawalMaxEffectiveBalance preset P.fork later =
-          withdrawalMaxEffectiveBalance preset R.fork validator) →
+        maxEffectiveBalanceAtFork preset P.fork later =
+          maxEffectiveBalanceAtFork preset R.fork validator) →
     ∑ i ∈ positions with upcoming i, (effectiveAt y i - effective i) ≤
       min headroom (crossing + (recipients + debited) * preset.upwardBand +
         debited * creditMax + transfers + depositGain)
@@ -1697,15 +1697,15 @@ theorem effectiveRise_le
     simpa only [epochZ, ← he, Nat.add_sub_cancel_left, Nat.one_mul] using
       toZ.blockCount_le_epochs slotsPos
   -- The largest effective balances are at most the largest of the fork.
-  have capLe : ∀ v : Validator, (withdrawalMaxEffectiveBalance preset F v).toNat ≤ capMax := by
+  have capLe : ∀ v : Validator, (maxEffectiveBalanceAtFork preset F v).toNat ≤ capMax := by
     intro v
     by_cases electra : .pectra ≤ F
-    · simp only [capMax, electra, ↓reduceIte, withdrawalMaxEffectiveBalance,
+    · simp only [capMax, electra, ↓reduceIte, maxEffectiveBalanceAtFork,
         getMaxEffectiveBalance]
       split
       · exact Nat.le_refl _
       · exact UInt64.le_iff_toNat_le.mp caps.compounding
-    · simp only [capMax, electra, ↓reduceIte, withdrawalMaxEffectiveBalance, Nat.le_refl]
+    · simp only [capMax, electra, ↓reduceIte, maxEffectiveBalanceAtFork, Nat.le_refl]
   have cappedR := history.effectiveBalance_capped genesis caps
   -- The crossing of each validator.
   obtain ⟨cross, crossEq⟩ : ∃ f : ℕ → ℕ, ∀ i, f i = (if effective i < cap i then
@@ -1751,8 +1751,8 @@ theorem effectiveRise_le
     have upI := upS (UInt64.ofNat i)
     rw [idx, syncZeq i inside] at upI
     have blocksI : blocksZ * sync i ≤ slots * sync i := Nat.mul_le_mul_right _ blocksLe
-    have convI : (withdrawalMaxEffectiveBalance preset F vZ).toNat ≠
-        (withdrawalMaxEffectiveBalance preset F vR).toNat →
+    have convI : (maxEffectiveBalanceAtFork preset F vZ).toNat ≠
+        (maxEffectiveBalanceAtFork preset F vR).toNat →
         actualBalanceAt ⟨F, zs⟩ i ≤ preset.MIN_ACTIVATION_BALANCE.toNat + blocksZ * sync i +
           pc (UInt64.ofNat i) + dep (UInt64.ofNat i) := by
       intro differ
@@ -1760,19 +1760,19 @@ theorem effectiveRise_le
         (fun same => differ (by rw [same]))
       rw [idx, syncZeq i inside] at this
       exact this
-    have actI : (withdrawalMaxEffectiveBalance preset F vR).toNat ≤ effective i →
-        (withdrawalMaxEffectiveBalance preset F vZ).toNat ≠
-          (withdrawalMaxEffectiveBalance preset F vR).toNat →
+    have actI : (maxEffectiveBalanceAtFork preset F vR).toNat ≤ effective i →
+        (maxEffectiveBalanceAtFork preset F vZ).toNat ≠
+          (maxEffectiveBalanceAtFork preset F vR).toNat →
         preset.MIN_ACTIVATION_BALANCE.toNat ≤ effective i := by
       intro le differ
       -- Before Electra the largest effective balance is the same for every validator.
       by_cases electra : .pectra ≤ F
       swap
-      · simp only [withdrawalMaxEffectiveBalance, electra, ↓reduceIte, ne_eq,
+      · simp only [maxEffectiveBalanceAtFork, electra, ↓reduceIte, ne_eq,
           not_true_eq_false] at differ
       have low : preset.MIN_ACTIVATION_BALANCE.toNat ≤
-          (withdrawalMaxEffectiveBalance preset F vR).toNat := by
-        simp only [withdrawalMaxEffectiveBalance, electra, ↓reduceIte, getMaxEffectiveBalance]
+          (maxEffectiveBalanceAtFork preset F vR).toNat := by
+        simp only [maxEffectiveBalanceAtFork, electra, ↓reduceIte, getMaxEffectiveBalance]
         split
         · exact UInt64.le_iff_toNat_le.mp caps.compounding
         · exact Nat.le_refl _
@@ -1783,10 +1783,10 @@ theorem effectiveRise_le
       (flag := flagP i) (extra := 0 + pd i + cs i) (blocksSync := blocksZ * sync i)
       (slotsSync := slots * sync i) (pc := pc (UInt64.ofNat i)) (dep := dep (UInt64.ofNat i))
       (slashBack := slashBack i) (nSync := syncP i)
-      (capR := (withdrawalMaxEffectiveBalance preset F vR).toNat)
-      (capZ := (withdrawalMaxEffectiveBalance preset F vZ).toNat) (capP := cap i)
+      (capR := (maxEffectiveBalanceAtFork preset F vR).toNat)
+      (capZ := (maxEffectiveBalanceAtFork preset F vZ).toNat) (capP := cap i)
       (minAct := preset.MIN_ACTIVATION_BALANCE.toNat) upd balChain upI blocksI convI actI
-    have capRle : vR.effectiveBalance.toNat ≤ (withdrawalMaxEffectiveBalance preset F vR).toNat :=
+    have capRle : vR.effectiveBalance.toNat ≤ (maxEffectiveBalanceAtFork preset F vR).toNat :=
       UInt64.le_iff_toNat_le.mp (cappedR vR (Array.mem_of_getElem? readR))
     refine ⟨?_, ?_, ?_⟩
     · have := capLe vZ
@@ -1802,7 +1802,7 @@ theorem effectiveRise_le
       obtain ⟨later, readP, sameCap⟩ :=
         capsKept (UInt64.ofNat i) vR absent (by rw [idx]; exact readR)
       rw [idx] at readP
-      have capEq : (withdrawalMaxEffectiveBalance preset F vR).toNat = cap i := by
+      have capEq : (maxEffectiveBalanceAtFork preset F vR).toNat = cap i := by
         simp only [cap, validator, state, readP, Option.map_some, Option.getD_some]
         rw [sameCap]
       have bound := one.1 nondebited capEq
@@ -1811,7 +1811,7 @@ theorem effectiveRise_le
       exact bound
     · intro noDep present
       rw [noDep] at one
-      have debitedI : effective i < (withdrawalMaxEffectiveBalance preset F vR).toNat →
+      have debitedI : effective i < (maxEffectiveBalanceAtFork preset F vR).toNat →
           actualBalanceAt ⟨F, r⟩ i ≤ effective i + preset.upwardBand := by
         intro below
         obtain ⟨balance, readBal⟩ : ∃ b, r.balances.data[i]? = some b :=
