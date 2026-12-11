@@ -5021,7 +5021,7 @@ It also asks that the store's epoch be at most `MAX_SEED_LOOKAHEAD` epochs after
 That premise fails when no block lands for more than `MAX_SEED_LOOKAHEAD` epochs.
 Limitation: it says nothing when the head state is more than `MAX_SEED_LOOKAHEAD` epochs behind the store.
 It also asks that the latest slot of a 64-bit time in milliseconds, plus one epoch, fit in 64 bits, so that the read of the committees still to come can name the slot after its last.
-The mainnet and minimal presets meet that, with slots of 12000 and 6000 ms.
+The mainnet and minimal configurations meet that, with slots of 12000 and 6000 ms.
 No theorem states that its premise gives that of `TargetCountBounds.of_remaining`.
 Three facts give it where both apply, `near` and two lemmas of `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`.
 `Store.mem_getCommitteesBetweenSlots_of_not_mem` places the active validators outside the committees so far in the committees still to come, when `near` lets the pulled-up state's active validators be read in the head state.
