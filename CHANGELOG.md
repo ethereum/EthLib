@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, ChaCha20-Poly1305 equals a model of RFC 8439 §§2.1 to 2.6 and 2.8, within its limits (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Cryptography/Proofs/Models/Rfc8439.lean` (new) holds the model, which imports nothing from the code.
+  `block_eq_spec`, `poly1305_eq_spec` and `poly1305Key_eq_spec` (new, `Cryptography/Proofs/ChaCha20Poly1305/Rfc8439.lean`) tie the block, Poly1305 and the one-time key to it, with helper lemmas in the same file.
+  `crypt_eq_ok_iff_spec`, `encrypt_eq_ok_iff_spec` and `decrypt_eq_ok_iff_spec` (new, same file) tie the cipher and the AEAD to it, within the limits of §§2.3 and 2.8.
+  `toNat_rotl32` and `toNat_uint32OfBytes` (new, `Base/Proofs/Word32.lean`) give the value of a rolled word and of a word read from four bytes.
+  `byteAtOrZero_of_lt` (new, `Base/Proofs/Bytes.lean`) reads a byte within a buffer.
+  No existing statement changes.
+
 - In Lean, `Run.headerCallList` (new, `Consensus/Proofs/DirectSafety/HeaderCalls.lean`) lists the header calls of a run by replaying each of its blocks up to its operations (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Run.mem_headerCallList` (new, same file) shows that each header call of the run is in the list.
   `Run.verifyCalls_finite` (new, same file) shows that the header calls of a run are finite.
