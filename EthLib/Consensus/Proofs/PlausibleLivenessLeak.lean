@@ -33,7 +33,7 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
 /-- **Finality can resume after a leak.**
 
-Assume a long enough leak run from Altair in which the voters keep voting.
+Assume a long enough leak run, from Altair to Fulu, in which the voters keep voting.
 
 Assume its voters, as the honest set, meet the other assumptions of plausible liveness.
 

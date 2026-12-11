@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `finality_after_leakRun` (new, `Consensus/Proofs/PlausibleLivenessLeak.lean`) shows that finality can resume after an inactivity leak, from Altair, when the voters meet the other premises of plausible liveness (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `finality_after_leakRun` (new, `Consensus/Proofs/PlausibleLivenessLeak.lean`) shows that finality can resume after an inactivity leak, from Altair to Fulu, when the voters meet the other premises of plausible liveness (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The leak does not supply those premises, and two of them can fail.
   Each earlier vote of a voter needs a source at most the justified epoch at the end, and the last slot of each of the next two epochs needs an honest proposer.
   Either some epoch of the leak run does not leak or raises the finalized epoch, or an honest run from its end finalizes the next epoch and no voter becomes slashable.

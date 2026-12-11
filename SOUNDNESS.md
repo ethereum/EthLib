@@ -4629,7 +4629,8 @@ A switch from a balance at most the activation balance queues nothing.
 Either some epoch of the run does not leak or raises the finalized epoch, or the voters hold two thirds of the active stake at the end.
 The first case is the expected one on mainnet when the voters vote: they should reach two thirds before the bound, and finality should resume.
 It reads the balance of the voters in the final state.
-`PlausibleLivenessLeak.lean` shows that finality can then resume (`finality_after_leakRun`).
+`PlausibleLivenessLeak.lean` shows that finality can then resume, from Altair to Fulu (`finality_after_leakRun`).
+From Gloas the theorem says nothing: its continuation premise asks for states before Gloas, as plausible liveness does.
 Either some epoch of the run does not leak or raises the finalized epoch, or an honest run from its end finalizes the next epoch.
 No voter becomes slashable in that honest run.
 It assumes that the voters' stake at the end covers twice the absent bound, the margin of plausible liveness and three times `removed`.
@@ -4641,7 +4642,7 @@ The premise on `removed` can hold with compounding voters.
 With 1,000,000 validators at 32 ETH and 2,000 at 2048 ETH, `removed` is 5,034,016 ETH.
 Three times it fits in the 36,096,000 ETH of stake when the absent stake is below about 7 million ETH, less a third of the margin.
 It also assumes the other premises of plausible liveness at the end of the run, with the voters as the honest set, and the leak does not supply them.
-The preset premises hold for the mainnet and minimal presets.
+The preset premises are those of plausible liveness, listed with `plausible_liveness_beacon` below.
 The voters can be active and unslashed at the end, with earlier votes that are not slashable together, but no theorem derives this from the run.
 It assumes that each earlier vote of a voter has a source at most the justified epoch at the end, and a target at most the epoch at the end.
 The source half can fail in a reachable run.
