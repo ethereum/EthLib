@@ -27,8 +27,7 @@ open Base Uint64 Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork}
 
-/-- A lookahead from a state before the start ends at a state exactly when processing slots to
-the start does.
+/-- From a state before the start, a lookahead ends where processing slots to the start ends.
 
 From a state at or after the start, it ends at that state. -/
 theorem lookaheadState_eq_ok_iff {config : Config} {checks : SignatureChecks}
