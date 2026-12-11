@@ -1,6 +1,5 @@
 module
 
-public import EthLib.Base.List
 public import Std.Data.TreeMap
 public import EthLib.Networking.Libp2p.Yamux
 

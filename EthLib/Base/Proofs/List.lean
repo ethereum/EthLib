@@ -2,6 +2,7 @@ module
 
 public import Batteries.Data.List.Basic
 public import EthLib.Base.List
+import Batteries.Data.List.Lemmas
 import Std.Data.TreeMap.Lemmas
 import Std.Data.TreeSet.Lemmas
 
@@ -16,117 +17,36 @@ They also read a list joined from pieces of one length.
 
 They also split a list at the first element that fails a test, and join the two parts back.
 
-They also invert the readers of a prefix and of a suffix.
+They also read a prefix or a suffix off a list that starts or ends with it.
 
 The prefix reader is also a test of the prefix, then a drop of its length.
-
-A table with a key set reads that value at the key, and the old values at the other keys.
 -/
 
 @[expose] public section
 
 namespace EthLib.Base
 
-/-- A table with a key set reads the value it was set to at that key. -/
-theorem lookup_replaceKey_self {κ α : Type} [BEq κ] [LawfulBEq κ] (pairs : List (κ × α))
-    (key : κ) (value : α) : (replaceKey pairs key value).lookup key = some value := by
-  unfold replaceKey
-  by_cases h : pairs.any (·.1 == key) = true
-  · simp only [h, ↓reduceIte]
-    induction pairs with
-    | nil => simp at h
-    | cons e t ih =>
-      by_cases he : e.1 = key
-      · simp [he]
-      · have hb : (e.1 == key) = false := by simpa using he
-        simp only [List.any_cons, hb, Bool.false_or] at h
-        have he' : (key == e.1) = false := by simpa using Ne.symm he
-        simp [List.lookup, he, he', ih h]
-  · simp only [h, Bool.false_eq_true, ↓reduceIte]
-    induction pairs with
-    | nil => simp
-    | cons e t ih =>
-      by_cases he : e.1 = key
-      · simp [he] at h
-      · have hb : (e.1 == key) = false := by simpa using he
-        simp only [List.any_cons, hb, Bool.false_or] at h
-        have he' : (key == e.1) = false := by simpa using Ne.symm he
-        simp [List.lookup, he', ih h]
-
-/-- A table with a key set reads as before at every other key. -/
-theorem lookup_replaceKey_of_ne {κ α : Type} [BEq κ] [LawfulBEq κ] (pairs : List (κ × α))
-    {key other : κ} (value : α) (ne : other ≠ key) :
-    (replaceKey pairs key value).lookup other = pairs.lookup other := by
-  unfold replaceKey
-  have hk : (other == key) = false := by simpa using ne
-  by_cases hc : pairs.any (·.1 == key) = true
-  · simp only [hc, ↓reduceIte]
-    clear hc
-    induction pairs with
-    | nil => simp
-    | cons e t ih =>
-      by_cases he : e.1 = key
-      · simp [List.lookup, he, hk, ih]
-      · by_cases ho : other = e.1
-        · simp [List.lookup, he, ho]
-        · have ho' : (other == e.1) = false := by simpa using ho
-          simp [List.lookup, he, ho', ih]
-  · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-    clear hc
-    induction pairs with
-    | nil => simp [List.lookup, hk]
-    | cons e t ih =>
-      by_cases ho : other = e.1
-      · simp [List.lookup, ho]
-      · have ho' : (other == e.1) = false := by simpa using ho
-        simp [List.lookup, ho', ih]
-
 /-- A list that starts with a prefix leaves what follows the prefix. -/
-theorem dropPrefix?_append {α : Type} [DecidableEq α] :
-    (pre rest : List α) → dropPrefix? pre (pre ++ rest) = some rest
+theorem isPrefixOf?_append {α : Type} [BEq α] [ReflBEq α] :
+    (pre rest : List α) → pre.isPrefixOf? (pre ++ rest) = some rest
   | [], _ => rfl
-  | c :: pre, rest => by simp [dropPrefix?, dropPrefix?_append pre rest]
-
-/-- A list from which a prefix leaves a rest is that prefix, then the rest. -/
-theorem eq_append_of_dropPrefix? {α : Type} [DecidableEq α] :
-    {pre cs rest : List α} → dropPrefix? pre cs = some rest → cs = pre ++ rest
-  | [], cs, rest, h => by
-    simp only [dropPrefix?, Option.some.injEq] at h
-    simp [h]
-  | c :: pre, d :: cs, rest, h => by
-    simp only [dropPrefix?] at h
-    split at h
-    · rename_i same
-      simp [same, eq_append_of_dropPrefix? h]
-    · cases h
-  | _ :: _, [], _, h => by simp [dropPrefix?] at h
+  | c :: pre, rest => by simp [List.isPrefixOf?, isPrefixOf?_append pre rest]
 
 /-- The rest after a prefix, read as a test of the prefix, then a drop of its length. -/
-theorem dropPrefix?_eq {α : Type} [DecidableEq α] :
-    (pre cs : List α) → dropPrefix? pre cs =
+theorem isPrefixOf?_eq_ite {α : Type} [BEq α] :
+    (pre cs : List α) → pre.isPrefixOf? cs =
       if pre.isPrefixOf cs then some (cs.drop pre.length) else none
-  | [], cs => by simp [dropPrefix?]
-  | _ :: _, [] => by simp [dropPrefix?]
+  | [], cs => by simp [List.isPrefixOf?]
+  | _ :: _, [] => by simp [List.isPrefixOf?]
   | p :: pre, c :: cs => by
-    by_cases h : p = c
-    · subst h
-      simp [dropPrefix?, dropPrefix?_eq pre cs]
-    · simp [dropPrefix?, h]
+    by_cases h : (p == c) = true
+    · simp [List.isPrefixOf?, List.isPrefixOf, h, isPrefixOf?_eq_ite pre cs]
+    · simp [List.isPrefixOf?, List.isPrefixOf, h]
 
 /-- A list that ends with a suffix gives back the start. -/
-theorem dropSuffix?_append {α : Type} [DecidableEq α] (start suf : List α) :
-    dropSuffix? suf (start ++ suf) = some start := by
-  simp [dropSuffix?]
-
-/-- A list that gives back a start is the start followed by the suffix. -/
-theorem eq_append_of_dropSuffix? {α : Type} [DecidableEq α] {suf cs start : List α}
-    (h : dropSuffix? suf cs = some start) : cs = start ++ suf := by
-  unfold dropSuffix? at h
-  split at h
-  · rename_i hs
-    cases h
-    exact (List.suffix_iff_eq_append.mp (List.isSuffixOf_iff_suffix.mp hs)).symm
-  · cases h
+theorem isSuffixOf?_append {α : Type} [BEq α] [LawfulBEq α] (start suf : List α) :
+    suf.isSuffixOf? (start ++ suf) = some start :=
+  List.isSuffixOf?_eq_some_iff_append_eq.mpr rfl
 
 /-- Removing the duplicates of a list leaves a list in which each element comes once. -/
 theorem nodup_eraseDups {α : Type} [BEq α] [LawfulBEq α] (l : List α) : l.eraseDups.Nodup := by
