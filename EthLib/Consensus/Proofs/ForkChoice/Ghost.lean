@@ -110,6 +110,14 @@ def ParentsBelow : Prop :=
   ∀ (root : Root) (block parent : BeaconBlock preset fork), store.blocks[root]? = some block →
     store.blocks[block.parentRoot]? = some parent → parent.slot < block.slot
 
+variable {store} in
+/-- A store whose blocks all appear, unchanged, in a store with parents below has parents below. -/
+theorem ParentsBelow.mono {after : Store preset fork} (below : store.ParentsBelow)
+    (kept : ∀ (root : Root) (block : BeaconBlock preset fork), after.blocks[root]? = some block →
+      store.blocks[root]? = some block) : after.ParentsBelow :=
+  fun root block parent found parentFound =>
+    below root block parent (kept _ _ found) (kept _ _ parentFound)
+
 /-- The height of a root in the tree of the store.
 
 A known block sits at its slot plus 2, an unknown root at 1, and the common root at 0. -/

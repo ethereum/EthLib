@@ -6212,7 +6212,7 @@ An optimistic root then leaves the optimistic set exactly when `Store.removeDesc
 It rests on `mem_chain_iff_isAncestor`, which holds at every fork.
 It states that a root is in the chain of another exactly when, by `isAncestor`, that other root descends from it.
 The premise of the same blocks holds only up to the first removal.
-The optimistic store keeps the blocks that the fork choice drops, so no theorem covers a later invalid payload.
+The optimistic store keeps the blocks that the fork choice drops, so before Gloas no theorem covers a later invalid payload.
 It takes both removals as successful.
 `Reachable.removeDescendants_ok` shows that the removal in the fork choice succeeds on a reachable store with two conditions.
 Its anchor block sits at or before the slot of its state, and its parent root names no known block.
@@ -6229,9 +6229,21 @@ No function of EthLib adds an optimistic root, since the import of a block is le
 The first fails for real inputs when the caller lists the root of a block that it did not keep.
 From Gloas `removeFullDescendants` drops the payload of the first invalid block and every block that descends from its full node, but keeps the block itself.
 The optimistic set follows payload chains instead, which carry the expected block hash past a block built on its parent without the payload.
-`onInvalidatedPayload_removeFullDescendants` relates the two removals: an optimistic root leaves the set exactly when it is the first invalid block or the fork choice drops its block.
-Both stores must hold the same blocks and start from the same first invalid block, and both removals must succeed.
-It also takes linked bids (`Store.LinkedBids`, `ForkChoice/Reachable.lean`).
+From Gloas, `onInvalidatedPayload_removeFullDescendants` relates the two removals: an optimistic root leaves the set exactly when it is the first invalid block or the fork choice drops its block.
+Both removals start from the same first invalid block and must succeed.
+The fork choice store must be ancestor closed in the optimistic store (`OptimisticStore.AncestorClosed`).
+Each of its blocks is a block of the optimistic store, unchanged, and keeps each parent that the optimistic store knows.
+It must also know the optimistic root in question.
+When both stores hold the same blocks, `AncestorClosed.of_eq` gives the first premise, and `contains_of_onInvalidatedPayload` gives the second from the invalidation itself.
+Each premise is needed, as two shapes show.
+Without the known root, take an empty fork choice store, which is ancestor closed in every optimistic store.
+Its removal keeps no block, while an optimistic root whose payload chain avoids the first invalid block stays.
+Without the parents, take a fork choice store that knows an optimistic root but not its parent, which the optimistic store knows at a lower slot.
+Let the root's bid build on the parent's payload, and let that parent be the first invalid block.
+The root leaves the optimistic set, since its payload chain holds the parent.
+The fork choice does not know that block, so its removal keeps every block, and the root stays there.
+No theorem in the tree checks these two shapes.
+The relation also takes linked bids (`Store.LinkedBids`, `ForkChoice/Reachable.lean`).
 Each known block with a known parent has a bid whose parent block hash is the block hash of the parent's bid, or that bid's parent block hash.
 Without linked bids the payload chain and the edges that the fork choice walks can disagree in both directions.
 Take three blocks, the first invalid block, a middle block on it and a top block on the middle one.
@@ -6245,10 +6257,20 @@ Linked bids constrain only blocks from Gloas, so before Gloas every store has th
 A removal changes no block that it keeps, and linked bids read only known blocks and their known parents.
 So right after a first invalidation that succeeds, the fork choice store still meets this premise.
 `Reachable` has no step for a removal, so no theorem gives linked bids to a store that takes blocks after one.
-The premise that both stores hold the same blocks fails once the first removal has dropped a block, since the optimistic store keeps every block (`onInvalidatedPayload_spec`).
-A removal on a known root filters the map of blocks, even when it drops no block.
-No theorem shows that the filtered map equals the old one.
-So no theorem covers a second invalidation of the optimistic store that the first one returned, after a first removal that ran a filter.
+Equal maps of blocks would fail once the first removal has dropped a block, since the optimistic store keeps every block (`onInvalidatedPayload_spec`).
+Ancestor closure needs no such equality.
+From Gloas, both removals of one invalid payload keep the premises of the relation (`AncestorClosed.onInvalidatedPayload_removeFullDescendants`).
+It combines `AncestorClosed.removeFullDescendants`, `contains_of_removeFullDescendants` and the lemmas for linked bids and parents.
+The stores stay ancestor closed, the bids stay linked, and the fork choice store knows each optimistic root that stays.
+Each known parent in the fork choice store also stays below its child (`Store.ParentsBelow`).
+So from Gloas, a second invalidation is covered when it runs on the two stores that the first one returns.
+Once either store takes new blocks, ancestor closure and the known roots are the caller's: no theorem gives them after an import.
+The preservation theorem takes `Store.ParentsBelow` before the removals, which `Reachable.parentsBelow` gives for a store that the handlers build.
+It does when the anchor block sits at or before the slot of the anchor state and the parent root of the anchor names no known block.
+It also takes that the fork choice store knows each optimistic root, which `contains_of_onInvalidatedPayload` gives before the first invalidation when both stores hold the same blocks.
+No theorem states the iterated form.
+A caller applies the relation and then the preservation theorem, once per invalid payload.
+No theorem covers a second invalidation before Gloas.
 Each block checks the parent hash of its bid against the latest block hash of the state that it runs on, and `Reachable.statesKeepBidHashes` names that hash.
 It takes a condition on the anchor state and one on the final store, which are the caller's.
 The parent root of the anchor names no known block, so no later block becomes its parent.
