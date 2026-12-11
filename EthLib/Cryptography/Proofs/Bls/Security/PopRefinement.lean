@@ -100,12 +100,7 @@ theorem byteFastAggregateVerify_singleton (pk sigBytes : ByteArray) (h : G2Sub) 
     | ok P =>
       simp only [Functor.map, Except.map, G1.Law.zero_add Fp.embedding, valid]
       -- The validated key compresses back to the bytes it was read from.
-      have decoded : G1.uncompress k = .ok P := by
-        unfold G1.keyValidatePoint at valid
-        cases decoding : G1.uncompress k <;> simp_all [bind, Except.bind]
-        split at valid
-        · simp_all [throw, throwThe, MonadExceptOf.throw]
-        · split at valid <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+      have decoded : G1.uncompress k = .ok P := (G1.keyValidatePoint_eq_ok_iff.mp valid).1
       rw [G1.compress_uncompress decoded, bytesOfVector_of_exactBytes? bytes]
 
 /-- The sum on bytes succeeds exactly when the key sum succeeds, and with the same point. -/

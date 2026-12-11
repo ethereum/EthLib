@@ -334,7 +334,7 @@ theorem multiByteWins_of_wins {pks : Fin n → G1Sub} {signed : List (Fin n × B
     Deposit.multiByteWins pks signed f.toDepositAggregate h hs = true :=
   multiByteWins_of_winsOn hw
 
-/-- A forger among calls `S` wins at most as often as its deposit byte-forger reading. -/
+/-- A forger that wins among calls `S` wins at most as often as its deposit byte-forger reading. -/
 theorem twoRunsAggregateForgeAdvantageOn_le
     (S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature))
     (adversary : TwoRunsAggregateAdversary preset n) :

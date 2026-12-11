@@ -42,7 +42,7 @@ def TwoRunsAggregateForgery.signedCallList (f : TwoRunsAggregateForgery preset) 
 /-! ## A failed check is a winning signed call -/
 
 /-- The key of a header call of either run from genesis has an accepted deposit in the runs. -/
-theorem TwoRunsAggregateForgery.exists_hasDeposit_of_headerCalls
+theorem TwoRunsAggregateForgery.exists_hasDeposit_of_mem_headerCalls
     (f : TwoRunsAggregateForgery preset) {call : BLSPubkey × ByteArray × BLSSignature}
     (hcall : call ∈ f.toTwoRuns.headerCalls) : ∃ data, f.HasDeposit call.1 data := by
   rcases hcall with hleft | hright
@@ -69,7 +69,7 @@ theorem exists_winsOn_signedCalls_of_not_bls_verifySoundOn (f : TwoRunsAggregate
   have deposit : byteVerify (f'.depositOf c.1).1 (f'.depositOf c.1).2.2
       (depositHashPoint f.config c.1 (f'.depositOf c.1).2.1.2.1
         (f'.depositOf c.1).2.1.2.2) = true :=
-    f'.byteVerify_depositOf hbls (f'.exists_hasDeposit_of_headerCalls hmem)
+    f'.byteVerify_depositOf hbls (f'.exists_hasDeposit_of_mem_headerCalls hmem)
   refine ⟨headerAggregateCall c, Or.inr ⟨c, hmem, rfl⟩,
     ⟨c.1, by simp [headerAggregateCall], ⟨j, hj⟩, hfresh⟩,
     by simp [TwoRunsAggregateForgery.depositHashPoints, headerAggregateCall], ?_, ?_⟩
@@ -99,12 +99,15 @@ theorem exists_winsOn_signedCalls_of_not_bls (f : TwoRunsAggregateForgery preset
 
 /-- **A signed call of two runs with at most `B` blocks rarely wins at the oracle's hashes.**
 
-The list has at most two calls for each slashing and one for each attestation that a block holds.
+The bound is the deposit game's at `q + H + 1` message and `qD + 2 * K` deposit hash calls.
 
-Applying it to Ethereum assumes an honest key signs only its own deposits and only signing roots.
+The replay of the runs lists two calls for each slashing and one for each attestation of a block.
+
+For Ethereum, it assumes an honest key signs only its own deposits and Ethereum signing roots.
 
 It also treats the hash to `G2` of a deposit signing root as the oracle on its tagged pair. -/
-theorem twoRunsSignedAnyFailProbability_le_coCdhAdvantage_of_blockCount_le [NeZero n]
+theorem twoRunsAggregateAnyFailProbabilityOn_signedCalls_le_coCdhAdvantage_of_blockCount_le
+    [NeZero n]
     -- The game draws honest scalars uniformly, zero included.
     --
     -- Its honest signer signs deposit pairs only for its own key.
@@ -117,9 +120,9 @@ theorem twoRunsSignedAnyFailProbability_le_coCdhAdvantage_of_blockCount_le [NeZe
       z.1.shared.blockCount + z.1.left.blockCount + z.1.right.blockCount ≤ B)
     -- Assume `2 * (qD + 2 * K) + 1 ≤ r`, where `K` counts each key every time a call lists it.
     --
-    -- The aggregate calls have at most `B * largestAggregateCallsPerBlock * largestAttesters`.
+    -- The aggregate calls list at most the validators of an attestation each.
     --
-    -- The header calls have one key each, so at most `B * (2 * MAX_PROPOSER_SLASHINGS)`.
+    -- The header calls list one key each, two for each proposer slashing of a block.
     (hchar : 2 * (qD + 2 * (B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
       B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat))) + 1 ≤ Fr.modulus) :
     twoRunsAggregateAnyFailProbabilityOn TwoRuns.signedCalls adversary (·.signedCallList) ≤

@@ -6,9 +6,11 @@ public import EthLib.Cryptography.Proofs.Bls.Security.MultiDepositLog
 import EthLib.Base.Proofs.ListFind
 
 /-!
-# Proofs: a listed aggregate call of two runs that wins at the oracle's hashes gives a forger
+# Proofs: a listed call of two runs that wins at the oracle's hashes gives a forger
 
-Unless co-CDH is easy, a listed aggregate call of two runs rarely wins at the oracle's hashes.
+Unless co-CDH is easy, a listed call of two runs rarely wins at the oracle's hashes.
+
+The bound holds for any set of calls of the runs, and the aggregate calls are one such set.
 
 So does any aggregate call of the runs, when the list holds each of them.
 
@@ -378,7 +380,7 @@ private theorem mem_support_logged_of_cache (adversary : TwoRunsAggregateOnlyAdv
 
 /-- When a listed call wins with the table's hashes, the forger's pick is a listed call that wins.
 -/
-private theorem TwoRunsAggregateOnlyAdversary.pickCall_wins
+private theorem TwoRunsAggregateOnlyAdversary.pickCallOn_wins
     {S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature)}
     {pks : Fin n → ByteArray}
     {calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature)}
@@ -410,7 +412,7 @@ private theorem TwoRunsAggregateOnlyAdversary.pickCall_wins
   exact ⟨he, hwin⟩
 
 /-- The pick is a listed call, or the default call, which has no keys. -/
-private theorem TwoRunsAggregateOnlyAdversary.pickCall_call_mem
+private theorem TwoRunsAggregateOnlyAdversary.pickCallOn_call_mem
     (S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature))
     (pks : Fin n → ByteArray)
     (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature))
@@ -437,7 +439,7 @@ private theorem length_depositPairs_pick_le
       K := by
   refine (Deposit.length_decodeDepositKeys_le _).trans ?_
   simp only [TwoRunsAggregateForgery.toDepositAggregate, List.length_map, Array.length_toList]
-  rcases TwoRunsAggregateOnlyAdversary.pickCall_call_mem S pks calls x with h | h
+  rcases TwoRunsAggregateOnlyAdversary.pickCallOn_call_mem S pks calls x with h | h
   · exact (List.le_sum_of_mem (List.mem_map_of_mem h)).trans hK
   · rw [h]
     exact Nat.zero_le _
@@ -503,7 +505,7 @@ theorem twoRunsAggregateFailProbabilityOn_le_coCdhAdvantage [NeZero n]
         (G2Sub.encode (y.2.msg.tableHash g2 c.2.1),
           (depTableHashes y.2 (y.1.1.1.1.depositPairs c)).map G2Sub.encode)) :=
       Prod.ext rfl hhash
-    obtain ⟨hpmem, hpwin⟩ := TwoRunsAggregateOnlyAdversary.pickCall_wins
+    obtain ⟨hpmem, hpwin⟩ := TwoRunsAggregateOnlyAdversary.pickCallOn_wins
       (pks := fun j => G1Sub.encode (a j • g1))
       (calls := calls) hsig.symm hmem hw
     rw [← hx] at hpmem hpwin
@@ -645,7 +647,6 @@ theorem twoRunsAggregateAnyFailProbabilityOn_le_coCdhAdvantage [NeZero n]
         ((q + H + 1 + 4 * (qD + 2 * K) + 1 : ℕ) : ℝ≥0∞) * (Fr.modulus : ℝ≥0∞)⁻¹) :=
   (twoRunsAggregateAnyFailProbabilityOn_le S adversary calls hcalls).trans
     (twoRunsAggregateFailProbabilityOn_le_coCdhAdvantage S adversary calls hq hH hchar)
-
 
 /-! ## The forms at the aggregate calls of the runs -/
 
@@ -804,7 +805,7 @@ theorem TwoRunsAggregateForgery.mem_aggregateCallList (f : TwoRunsAggregateForge
     call ∈ f.aggregateCallList :=
   f.mem_stepList _ (member.imp Run.mem_aggregateCallList Run.mem_aggregateCallList)
 
-/-- The calls of a forger's output list at most the bound on an attestation's validators, per call.
+/-- Each aggregate call of a forger's output lists at most the bound on an attestation's validators.
 
 The count takes each key every time a call lists it. -/
 theorem TwoRunsAggregateForgery.keyCount_aggregateCallList_le
