@@ -11829,7 +11829,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   Its message is the signing root of the block root at the slot before the state's, under `DOMAIN_SYNC_COMMITTEE`.
   It reads the state after the operations of its block, as the sync check does.
   The signers' keys are `SyncCommittee.participantKeys` (`Consensus/Containers/SyncCommittee.lean`).
-  The signature check of a light client update reads the same definition, and the sync check of a block reads it when at most half of the committee signs.
+  The signature check of a light client update reads the same definition, and the sync check of a block reads it when at most half of a nonempty committee signs.
   `DirectSafety.syncAggregateCalls_complete` (`Consensus/Proofs/DirectSafety/Signatures.lean`) shows that the reads of the call succeed for each block of a run at a fork from Altair on, so each such block has its call.
   A key can hold several seats of a sync committee.
   The call lists it once for each of its seats whose bit is set, and each count below takes every listing.

@@ -12,6 +12,8 @@ A sync committee is a set of validators that sign the head block in each slot of
 
 A block carries the aggregate of their signatures.
 
+The signers of an aggregate are the members whose bit is set, listed in committee order.
+
 The members gossip in subnets, and an aggregator of each subnet combines their messages.
 -/
 
