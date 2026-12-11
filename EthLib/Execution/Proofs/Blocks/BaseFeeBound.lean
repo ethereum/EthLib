@@ -12,9 +12,9 @@ A block burns its base fee for each unit of gas it uses, out of the supply befor
 
 The base fee rises only after a block above its target, so it is at most what that supply pays.
 
-So it stays below `2^64` when the block's own does and the supply over the target is below `2^63`.
+Before Glamsterdam, it stays below `2^64` when its own does and the supply is small for the target.
 
-It stays below `2^256` when the block's own does, since a sender of the block pays it from a word.
+It stays below `2^256` when its own does: before a rise, a sender pays it from a balance in a word.
 
 Source: [EIP-1559][eip1559], the base fee and its burn.
 
@@ -71,7 +71,9 @@ theorem stateTransition_baseFee_eq {chain : BlockChain} {fork : Fork}
   cases hLast.symm.trans hLast'
   exact fee hLondon
 
-/-- From London, each transaction of a block that passes its transition pays the base fee in a word.
+/-- From London, the base fee times the gas limit of a transaction is below `2^256`.
+
+The transaction is in a block that passes its transition.
 
 Its sender holds its gas limit at a price of at least the base fee, in a balance below `2^256`. -/
 theorem stateTransition_baseFee_mul_txGas_lt {chain : BlockChain} {fork : Fork}
