@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the withdrawal step gets the exact conditions of its outcomes, and the sum of the balances after the expected withdrawals.
+  `Consensus/Proofs/Transition/Withdrawals.lean`: `processWithdrawals_eq_ok_iff_of_lt` and `processWithdrawals_eq_error_iff_of_lt` state, before Gloas, when the step passes and which check fails first, with the first difference of a wrong payload.
+  `processWithdrawals_eq_ok_iff_of_le` and `processWithdrawals_eq_error_iff_of_le` state, from Gloas, that a parent without its payload keeps the state, and that otherwise the step passes or fails as the expected withdrawals do.
+  `Consensus/Proofs/Transition/Operations.lean`: `balanceSum_applyExpectedWithdrawals` shows that the expected withdrawals lower the sum of the balances by their amounts.
+  From Gloas a withdrawal of a builder counts zero there, since it lowers the balance of its builder.
+  `Consensus/Proofs/Transition/HelperReads.lean`: `getElem?_firstDifference_ne` shows that, under a lawful equality, two different arrays differ at their first difference, where an entry may be missing.
+
 - In Lean on the PQ branch, the transient storage instructions of EIP-1153 get their step behavior, in `Execution/Proofs/Evm/Instructions/TransientStorage.lean`.
   `tstoreStep_cons`: TSTORE with a key and a value pays, then fails in a static frame, else writes.
   `tloadStep_of_charge_eq_error` and `tstoreStep_of_charge_eq_error`: for any meter, a charge that fails makes the step fail with its error, TSTORE even in a static frame.

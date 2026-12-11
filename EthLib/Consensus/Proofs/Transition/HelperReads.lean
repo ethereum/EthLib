@@ -109,6 +109,20 @@ theorem firstDifference_eq_iff {α : Type} [BEq α] {a b : Array α} {n : Nat} :
     rw [differ inA inB] at this
     contradiction
 
+/-- Under a lawful equality, two different arrays differ at their first difference.
+
+One of the two entries there may be missing. -/
+theorem getElem?_firstDifference_ne {α : Type} [BEq α] [LawfulBEq α] {a b : Array α}
+    (ne : a ≠ b) : a[firstDifference a b]? ≠ b[firstDifference a b]? := by
+  obtain ⟨le, agree, differ⟩ := (firstDifference_eq_iff (a := a) (b := b)).mp rfl
+  by_cases inA : firstDifference a b < a.size <;> by_cases inB : firstDifference a b < b.size
+  · simpa [inA, inB] using differ inA inB
+  · simp [inA, inB]
+  · simp [inA, inB]
+  · -- Past both ends, the arrays have one size and agree below it, so they are equal.
+    refine absurd (Array.ext (by omega) fun i inA' inB' => ?_) ne
+    simpa using agree i inA' inB' (by omega)
+
 /-- The test of the band, for a balance `B`, an effective balance `E` and thresholds `D` and `U`.
 
 It needs `B + D` to fit in 64 bits.
