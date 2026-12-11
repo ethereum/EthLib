@@ -87,6 +87,30 @@ theorem unslashedAmong_nodup {signers : List (List ValidatorIndex)}
   exact List.pairwise_map.mpr (((sortedSet_sorted _).sublist
     (sublist_of_filterM_ok computed)).imp fun lt => Nat.ne_of_lt (UInt64.lt_iff_toNat_lt.mp lt))
 
+/-- Each unslashed attester of some pending attestations signs one of them and is not slashed. -/
+theorem mem_getUnslashedAttestingIndices {attestations : Array (PendingAttestation preset)}
+    {attesters : List ValidatorIndex}
+    (listed : getUnslashedAttestingIndices state attestations = .ok attesters)
+    {index : ValidatorIndex} (member : index ∈ attesters) :
+    (∃ attestation ∈ attestations, ∃ signers,
+      getPendingAttestingIndices state attestation = .ok signers ∧ index ∈ signers) ∧
+      ∃ validator, getValidator state index = .ok validator ∧ validator.slashed = false := by
+  unfold getUnslashedAttestingIndices at listed
+  obtain ⟨lists, listsOk, among⟩ := bind_ok_iff.mp listed
+  unfold unslashedAmong at among
+  constructor
+  -- The filter keeps only indices of the union of the signers.
+  · have inSet := mem_of_filterM_ok among member
+    rw [mem_sortedSet] at inSet
+    obtain ⟨signers, held, signed⟩ := List.mem_flatten.mp inSet
+    obtain ⟨attestation, pending, signersOk⟩ := mapM_ok_mem listsOk signers held
+    exact ⟨attestation, Array.mem_toList_iff.mp pending, signers, signersOk, signed⟩
+  -- The filter keeps an index only when its validator is not slashed.
+  · have passes := passes_of_mem_filterM_ok among member
+    obtain ⟨validator, found, kept⟩ := bind_ok_iff.mp passes
+    refine ⟨validator, found, ?_⟩
+    simpa [pure, Except.pure] using kept
+
 /-! ## One entry of a fold over distinct indices -/
 
 /-- A fold over indices that name each position at most once, read at one position.

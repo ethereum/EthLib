@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.Totality.Justification
 public import EthLib.Consensus.Proofs.Transition.Totality.SupplyBeforeAltair
+import EthLib.Consensus.Proofs.Transition.FfgStake
 
 /-!
 # Proofs: the supply after one epoch, at every fork
@@ -13,6 +14,8 @@ The bound before Altair is at least the bound from Altair, so it covers every fo
 It holds when the signers of the previous epoch hold at most the total active balance.
 
 That condition holds when no pending attestation is left and no participation flag is set.
+
+It also holds when each unslashed signer of the previous epoch is active in the current epoch.
 -/
 
 @[expose] public section
@@ -63,6 +66,105 @@ theorem SignersWithinActive.of_quiet
       listed weighed active
   · exact participatingBalance_le_of_unset altair (unset altair).1 (unset altair).2 listed
       weighed active
+
+/-- From Altair, the signers hold at most the total active balance when each is still active.
+
+It assumes that each unslashed validator with a flag of the previous epoch is active now. -/
+theorem SignersWithinActive.of_signersActive (altair : .altair ≤ fork)
+    (stay : ∀ (flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length) (indices : List ValidatorIndex),
+      getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
+          (getPreviousEpoch state) = .ok indices →
+      ∀ index ∈ indices, index ∈ getActiveValidatorIndices state (getCurrentEpoch state)) :
+    SignersWithinActive state := by
+  intro total active
+  refine ⟨fun before => absurd altair (Nat.not_le_of_lt before),
+    fun _ flagIndex indices _ listed weighed => ?_⟩
+  -- The signers are among the active validators, so they weigh at most as much.
+  exact getTotalBalance_le_of_subset (getTotalActiveBalance_ok active)
+    (stay flagIndex indices listed) weighed
+
+/-- Before Altair, the signers hold at most the total active balance when each is still active.
+
+It assumes that each unslashed signer of a pending attestation of the previous epoch is active now.
+-/
+theorem SignersWithinActive.of_attestersActive (before : fork < .altair)
+    (stay : ∀ (attestations : Array (PendingAttestation preset)) (attesters : List ValidatorIndex),
+      getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations →
+      getUnslashedAttestingIndices state attestations = .ok attesters →
+      ∀ index ∈ attesters, index ∈ getActiveValidatorIndices state (getCurrentEpoch state)) :
+    SignersWithinActive state := by
+  intro total active
+  refine ⟨fun _ attestations attesters _ matching listed weighed => ?_,
+    fun altair => absurd altair (Nat.not_le_of_lt before)⟩
+  -- The signers are among the active validators, so they weigh at most as much.
+  exact getTotalBalance_le_of_subset (getTotalActiveBalance_ok active)
+    (stay attestations attesters matching listed) weighed
+
+/-- No unslashed validator that is active in the previous epoch exits at the current epoch.
+
+A validator that exits then may sign in the previous epoch, yet it is not active in the current one.
+
+It reads each such validator, signer or not, so that it reads only the registry and the slot.
+
+A real chain has exits set, so the condition fails in the exit epoch of such a validator. -/
+def NoExitAtBoundary (state : BeaconState preset fork) : Prop :=
+  ∀ validator ∈ state.validators.data, validator.slashed = false →
+    isActiveValidator validator (getPreviousEpoch state) = true →
+      validator.exitEpoch ≠ getCurrentEpoch state
+
+/-- Each unslashed validator active in the previous epoch is active in the current epoch.
+
+It assumes that none of them exits at the current epoch. -/
+theorem NoExitAtBoundary.isActiveValidator_currentEpoch (noExit : NoExitAtBoundary state)
+    {validator : Validator} (member : validator ∈ state.validators.data)
+    (unslashed : validator.slashed = false)
+    (wasActive : isActiveValidator validator (getPreviousEpoch state) = true) :
+    isActiveValidator validator (getCurrentEpoch state) = true := by
+  have stays := noExit validator member unslashed wasActive
+  -- The current epoch is the previous one or the next, and the exit is after the previous one.
+  have previous := getPreviousEpoch_toNat state
+  simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
+    UInt64.lt_iff_toNat_lt] at wasActive ⊢
+  have differ : validator.exitEpoch.toNat ≠ (getCurrentEpoch state).toNat :=
+    fun same => stays (UInt64.toNat_inj.mp same)
+  omega
+
+/-- An unslashed index active in the previous epoch is active in the current epoch.
+
+It assumes that no unslashed validator active in the previous epoch exits at the current epoch. -/
+theorem NoExitAtBoundary.mem_getActiveValidatorIndices (noExit : NoExitAtBoundary state)
+    {index : ValidatorIndex} {validator : Validator}
+    (found : getValidator state index = .ok validator)
+    (unslashed : validator.slashed = false)
+    (wasActive : isActiveAt state (getPreviousEpoch state) index.toNat = true) :
+    index ∈ getActiveValidatorIndices state (getCurrentEpoch state) := by
+  obtain ⟨other, read, wasActive⟩ := isActiveAt_eq_true_iff.mp wasActive
+  have present := getValidator_eq_ok_iff.mp found
+  obtain rfl : other = validator := Option.some.inj (read.symm.trans present)
+  exact mem_getActiveValidatorIndices_of_isActiveAt (isActiveAt_eq_true_iff.mpr ⟨other, present,
+    noExit.isActiveValidator_currentEpoch (Array.mem_of_getElem? present) unslashed wasActive⟩)
+
+/-- From Altair, the signers hold at most the total active balance under a condition on the exits.
+
+It assumes that no unslashed validator active in the previous epoch exits at the current epoch. -/
+theorem NoExitAtBoundary.signersWithinActive (altair : .altair ≤ fork)
+    (noExit : NoExitAtBoundary state) : SignersWithinActive state := by
+  refine .of_signersActive altair fun flagIndex indices listed index member => ?_
+  -- A signer is active in the previous epoch and not slashed.
+  obtain ⟨activeBefore, ⟨validator, found, unslashed⟩, -⟩ :=
+    mem_getUnslashedParticipatingIndices listed index member
+  have wasActive := isActiveAt_eq_true_iff.mpr ((mem_iff_of_getActiveValidatorIndicesChecked_ok
+    (getActiveValidatorIndicesChecked_of_getUnslashedParticipatingIndices listed)).mp activeBefore)
+  exact noExit.mem_getActiveValidatorIndices found unslashed wasActive
+
+/-- At the genesis epoch no validator exits at the boundary.
+
+The previous epoch is then the current one, and an active validator has its exit after it. -/
+theorem NoExitAtBoundary.of_genesis (first : (getCurrentEpoch state).toNat = 0) :
+    NoExitAtBoundary state := by
+  intro validator _ _ active same
+  rw [getPreviousEpoch_eq_of_genesis first, ← same] at active
+  simp [isActiveValidator] at active
 
 /-- The first three steps of the epoch raise a measure by at most the issuance of a budget.
 

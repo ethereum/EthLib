@@ -148,6 +148,20 @@ theorem getTotalBalance_exists_of_subset {state : BeaconState preset fork}
     ⟨fun v member => inside v (subset v member), small, ?_⟩⟩
   exact UInt64.toNat_ofNat_of_lt' fits
 
+/-- The total balance of a subset is at most the total balance of the whole list. -/
+theorem getTotalBalance_le_of_subset {state : BeaconState preset fork}
+    {indices all : List ValidatorIndex} {total part : Gwei}
+    (read : getTotalBalance state all = .ok total)
+    (subset : ∀ v ∈ indices, v ∈ all)
+    (partRead : getTotalBalance state indices = .ok part) : part ≤ total := by
+  obtain ⟨-, -, partEq⟩ := getTotalBalance_ok_iff_stake.mp partRead
+  obtain ⟨-, -, totalEq⟩ := getTotalBalance_ok_iff_stake.mp read
+  have mono := stake_mono (w := fun index : ValidatorIndex => balanceAt state index.toNat)
+    (S := indices.toFinset) (T := all.toFinset)
+    (fun v member => List.mem_toFinset.mpr (subset v (List.mem_toFinset.mp member)))
+  rw [UInt64.le_iff_toNat_le, partEq, totalEq]
+  omega
+
 /-- Three times a part reaches twice a total, each raised to a floor.
 
 That holds exactly when it holds without the floor.
