@@ -13,7 +13,6 @@ Not yet released.
   The theorem does not cover the input `p - 1`, which lies on the quadratic twist of the curve.
   No existing statement changes.
 
-
 - In Lean, `Run.aggregateCallList` (new, `Consensus/Proofs/DirectSafety/AttestationCalls.lean`) lists the aggregate calls of a run by replaying each of its blocks up to its operations (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Run.mem_aggregateCallList` (new, same file) shows that each aggregate call of the run is in the list, and `Run.aggregateCalls_finite` (new, same file) that the aggregate calls of a run are finite.
   `Preset.largestAggregateCallsPerBlock` and `Preset.largestAttesters` (new, same file) bound the aggregate calls of a block and the indices of an indexed attestation, at any fork.
