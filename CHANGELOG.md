@@ -19,7 +19,7 @@ Not yet released.
   `Step.BlockBounded`, `Step.spent` and `Step.SignersAtEnd` (new, same file) state those three definitions for one step.
   `advanceSlotAcross_exists_ok_of_run` (new, same file) gives the slot step from the last state of such a run, under the hypotheses of `ChainHolds.advanceSlotAcross_exists_ok` at that state.
   `ChainHolds.of_processBlock` (new, `Consensus/Proofs/Transition/Totality/ChainBlock.lean`) keeps the facts across a block within the limits, on a state at the slot of the block, when one more block fits the slots since the first epoch and the block spends within the allowance, under the conditions that `ChainHolds.of_stateTransitionAcross` takes of the chain, with the slot of the state within its epochs.
-  `ChainHolds.of_stateTransitionAcross` keeps its statement, and its proof now reads that lemma after the slots that lead to the block.
+  `ChainHolds.of_stateTransitionAcross` keeps its statement, and its proof now reads `ChainHolds.of_processBlock` after the slots that lead to the block.
   `processBlock_pending` (new, `Consensus/Proofs/Transition/Totality/PendingBlock.lean`) keeps the facts on the pending attestations across such a block, under the hypotheses of `stateTransitionAcross_pending`, whose proof now reads it.
   `Run.blockCount_add_le` (`Consensus/Proofs/Transition/Trace.lean`) bounds the blocks of a run by the slots that it crosses, counting the slot of a state after its latest block header as free at both ends.
   It was the private `Run.blockCount_le`, which counted a free slot at the last state only.
