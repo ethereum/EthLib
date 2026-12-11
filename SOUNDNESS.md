@@ -4087,7 +4087,8 @@ The list reads as receipts whose bytes are those of the block's receipts, or a s
 Only reading those bytes back as the same receipts needs the bound on the types.
 The first two statements do not cover eth/68.
 `receiveHeldParts_receiveReceiptsPart_iff_of_stateTransitionWith` takes, from eth/70, those wire forms in parts cut short, each asked from the index after the held receipts, then a last part with the flag clear.
-It states that they complete exactly when there is no part before the last, or the list held before the last part has fewer receipts than gas limits and passes the checks of EIP-7975.
+It states that they complete exactly when there is no part before the last, or the list held before the last part passes.
+That list passes when it has fewer receipts than gas limits and passes the checks of EIP-7975.
 The statement takes the sizes and the gas limits as inputs, and does not tie them to the block.
 
 `servesReceipts` (`Execution/Network/Receipts.lean`) states the other side: the rule that a node follows when it answers GetReceipts.
