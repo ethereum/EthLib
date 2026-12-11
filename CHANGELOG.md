@@ -26,7 +26,7 @@ Not yet released.
   `Consensus/Proofs/DataAvailability/Sampling.lean`: `exists_getSamplingColumns_eq_ok_iff` and `getSamplingColumns_eq_error_iff` (new) state the same for sampling, at the sampling size.
 
 - In Lean on the PQ branch, KECCAK256 of the range that CALLDATACOPY or CODECOPY just wrote hashes the zero-padded window of the source (`Execution/Proofs/Evm/Instructions/MemoryData.lean`).
-  `keccak256Step_of_copyToMemory` (new): the hash keeps memory, pays only its price and pushes the hash of that window.
+  `keccak256Step_of_copyToMemory` (new): the hash keeps memory, pays only its price, pushes the hash of that window and moves to the next byte.
   `memoryReadBytes_copyToMemory` (new): after the copy, its range reads as the window of the source, with zeros past its end.
   `extendMemory_copyToMemory` (new): after the copy, a read of the same range grows nothing.
   Each needs a size of memory that is a multiple of 32 before the copy.

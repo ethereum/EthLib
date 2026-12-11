@@ -815,7 +815,7 @@ theorem memoryReadBytes_copyToMemory {base : Nat} {data : ByteArray}
       (by rw [size_bufferBytes]; exact fit empty)
     rwa [size_bufferBytes, ← written] at read
 
-/-- After a copy to memory, memory holds its range, so a later read of it grows nothing.
+/-- After a copy to memory, memory holds its range, so a read of it right then grows nothing.
 
 Memory must start at a size that is a multiple of 32. -/
 theorem extendMemory_copyToMemory {base : Nat} {data : ByteArray}
@@ -833,23 +833,24 @@ theorem extendMemory_copyToMemory {base : Nat} {data : ByteArray}
 
 /-- KECCAK256 of the range that a copy just wrote hashes the zero-padded window of the source.
 
-The hash keeps memory as the copy left it and pays only its price, with no growth of memory.
-
-Memory must start at a size that is a multiple of 32, and the stack of the hash may differ.
+The hash keeps memory as the copy left it, pays only its price and moves to the next byte.
 
 Use the message data for CALLDATACOPY and the executing code for CODECOPY. -/
 theorem keccak256Step_of_copyToMemory {base : Nat} {data : ByteArray}
     {evm copied hashInput hashed : Evm fork Meter} {start offset size : U256}
     {copyRest hashRest : List U256}
-    (hmod : evm.memory.size % 32 = 0)
     (copyStack : evm.stack.val = start :: offset :: size :: copyRest)
+    -- Memory must start at a size that is a multiple of 32.
+    (hmod : evm.memory.size % 32 = 0)
     (copiedOk : copyToMemory base data evm = .ok copied)
+    -- The words below the start and the size may differ from those below the copy.
     (hashStack : hashInput.stack.val = start :: size :: hashRest)
     (sameMemory : hashInput.memory = copied.memory)
     (hashedOk : keccak256Step hashInput = .ok hashed) :
     hashed.stack.val = keccak (bufferBytes data offset.toNat size.toNat) :: hashRest ∧
     hashed.memory = copied.memory ∧
-    GasMeter.charge hashInput.gas (keccak256Cost size) = .ok hashed.gas := by
+    GasMeter.charge hashInput.gas (keccak256Cost size) = .ok hashed.gas ∧
+    hashed.pc = hashInput.pc + 1 := by
   have noGrowth := extendMemory_copyToMemory copyStack hmod copiedOk
   rw [← sameMemory] at noGrowth
   rw [keccak256Step_of_extendMemory_eq_zero hashStack noGrowth] at hashedOk
@@ -858,7 +859,7 @@ theorem keccak256Step_of_copyToMemory {base : Nat} {data : ByteArray}
   | ok gas =>
     simp only [charged, Except.map, Except.ok.injEq] at hashedOk
     subst hashed
-    refine ⟨?_, sameMemory, rfl⟩
+    refine ⟨?_, sameMemory, rfl, rfl⟩
     rw [sameMemory, memoryReadBytes_copyToMemory copyStack hmod copiedOk]
 
 end EthLib.Execution.Evm
