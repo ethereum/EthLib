@@ -136,6 +136,14 @@ theorem signed_neg (sgn0 : F → Bool) (hsgn : ∀ y : F, y ≠ 0 → sgn0 (-y) 
   -- `sgn0 u` equals exactly one of `sgn0 y` and `sgn0 (-y)`, which differ.
   cases hu : sgn0 u <;> cases hn : sgn0 (-y) <;> cases hp : sgn0 y <;> simp_all
 
+/-- Two roots of one square give the same value at step 9, when `sgn0` tells `y` from `-y`. -/
+theorem signed_eq_of_mul_self_eq (sgn0 : F → Bool) (hsgn : ∀ y : F, y ≠ 0 → sgn0 (-y) ≠ sgn0 y)
+    {u y y' : F} (h : y * y = y' * y') :
+    (if sgn0 u = sgn0 y then y else -y) = if sgn0 u = sgn0 y' then y' else -y' := by
+  rcases mul_self_eq_mul_self_iff.mp h with rfl | rfl
+  · rfl
+  · exact signed_neg sgn0 hsgn u y'
+
 /-- The map does not depend on the choice of square root, when `sgn0` tells `y` from `-y`.
 
 So the point of RFC 9380 §6.6.2 is unique, though its `sqrt` may return either root. -/
@@ -153,8 +161,6 @@ theorem map_eq_of_sqrt [Fintype F] {sqrt sqrt' : F → F}
   -- Both choices square to `g(x)`, so they are equal or opposite.
   have roots := (hsqrt' _ square).trans (hsqrt _ square).symm
   simp only [map]
-  rcases mul_self_eq_mul_self_iff.mp roots with same | opposite
-  · rw [same]
-  · rw [opposite, signed_neg sgn0 hsgn]
+  rw [signed_eq_of_mul_self_eq sgn0 hsgn roots]
 
 end EthLib.Cryptography.Models.Rfc9380Sswu

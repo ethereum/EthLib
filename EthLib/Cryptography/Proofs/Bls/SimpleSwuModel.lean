@@ -64,11 +64,6 @@ theorem sqrtOrZero_mul_self {a : Fp2} (h : IsSquare a) : sqrtOrZero a * sqrtOrZe
   simp only [sqrtOrZero, hc, Option.getD_some]
   exact Fp2.sqrt_mul_self hc
 
-/-- `sgn0` of RFC 9380 §4.1 tells a nonzero `y` from `-y`. -/
-theorem sgn0_neg_ne {y : Fp2} (hy : y ≠ 0) : Fp2.sgn0 (-y) ≠ Fp2.sgn0 y := by
-  rw [fp2_sgn0_neg hy]
-  cases Fp2.sgn0 y <;> decide
-
 /-- The first abscissa of the map as written is the model's `x1`, RFC 9380 §6.6.2 steps 1 to 3. -/
 theorem swuX1_eq (u : Fp2) : swuX1 u = Rfc9380Sswu.x1 (Aprime : Fp2) Bprime Z u := by
   unfold swuX1
