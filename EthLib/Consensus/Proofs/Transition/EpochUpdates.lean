@@ -5,22 +5,14 @@ public import EthLib.Consensus.Proofs.Transition.EpochRewards
 public import EthLib.Consensus.Transition.EpochParticipation
 public import EthLib.Consensus.Transition.EpochUpdates
 import Batteries.Data.UInt
+import EthLib.Consensus.Proofs.Time
 
 /-!
 # Proofs: the other steps of the epoch transition
 
-An updated effective balance is the old one, or the balance rounded down to an increment and capped.
+These proofs cover validator registry updates, effective balances and slashing penalties.
 
-Each other step changes one part of the state:
-
-- The slashings change only the balances, by the penalty of each validator when it is due.
-- The update of the effective balances changes only the registry.
-- The slashings reset clears the slashed balance of the next epoch.
-- The RANDAO reset copies the mix of the current epoch to the next.
-- Before Heze, the reset of the deposit votes changes only those votes.
-- From Altair, the update of the inactivity scores changes only those scores.
-- Before Altair, the rotation moves the pending attestations of the current epoch to the previous.
-- At the start of a span, a successful update adds a historical root, or from Capella a summary.
+They also give the effects of epoch resets, participation updates and historical summaries.
 -/
 
 @[expose] public section
@@ -735,6 +727,231 @@ theorem sameSizes_applySlashingPenaltyElectra {perIncrement : Gwei} {index : Nat
       exact computed ▸ SameSizes.refl _
   · simp only [pure, Except.pure, Except.ok.injEq] at computed
     exact computed ▸ SameSizes.refl _
+
+/-! ## Outcomes of the Electra registry pass -/
+
+namespace ElectraRegistry
+
+variable {config : Config} {s t : BeaconState preset fork}
+
+/-- The five possible changes to a validator during an Electra registry update.
+
+The tests use the validator before the step and follow the order of the registry checks. -/
+def Outcome (config : Config) (s : BeaconState preset fork) (A : Epoch) (v w : Validator) : Prop :=
+  (isEligibleForActivationQueue preset fork v = true ∧
+    ∃ e1, addChecked (getCurrentEpoch s) 1 = .ok e1 ∧
+      w = { v with activationEligibilityEpoch := e1 }) ∨
+  (isEligibleForActivationQueue preset fork v = false ∧
+    isActiveValidator v (getCurrentEpoch s) = true ∧
+    v.effectiveBalance ≤ config.EJECTION_BALANCE ∧
+    v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧ w = v) ∨
+  (isEligibleForActivationQueue preset fork v = false ∧
+    isActiveValidator v (getCurrentEpoch s) = true ∧
+    v.effectiveBalance ≤ config.EJECTION_BALANCE ∧
+    v.exitEpoch = FAR_FUTURE_EPOCH ∧
+    ∃ x y, w = { v with exitEpoch := x, withdrawableEpoch := y } ∧
+      addChecked x config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .ok y ∧
+      (getCurrentEpoch s).toNat + preset.MAX_SEED_LOOKAHEAD.toNat < x.toNat) ∨
+  (isEligibleForActivationQueue preset fork v = false ∧
+    ¬(isActiveValidator v (getCurrentEpoch s) = true ∧
+      v.effectiveBalance ≤ config.EJECTION_BALANCE) ∧
+    isEligibleForActivation s v = true ∧
+    w = { v with activationEpoch := A }) ∨
+  (isEligibleForActivationQueue preset fork v = false ∧
+    ¬(isActiveValidator v (getCurrentEpoch s) = true ∧
+      v.effectiveBalance ≤ config.EJECTION_BALANCE) ∧
+    isEligibleForActivation s v = false ∧ w = v)
+
+/-- Registry updates keep the slot, finalized checkpoint, balances and registry size. -/
+def Frame (s t : BeaconState preset fork) : Prop :=
+  t.slot = s.slot ∧ t.finalizedCheckpoint = s.finalizedCheckpoint ∧
+    t.balances = s.balances ∧ t.validators.data.size = s.validators.data.size
+
+private theorem frame_refl (s : BeaconState preset fork) : Frame s s := ⟨rfl, rfl, rfl, rfl⟩
+
+private theorem frame_trans {a b c : BeaconState preset fork} (h1 : Frame a b) (h2 : Frame b c) :
+    Frame a c :=
+  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1, h2.2.2.2.trans h1.2.2.2⟩
+
+/-- Transport of records across a write at one position. -/
+private theorem setAt_transport {i : Nat} {w : Validator}
+    (set : s.setValidatorAt i w = .ok t) :
+    Frame s t ∧ t.validators.data[i]? = some w ∧
+      ∀ j, j ≠ i → ∀ u, s.validators.data[j]? = some u →
+        t.validators.data[j]? = some u := by
+  obtain ⟨_, rfl⟩ := setValidatorAt_ok set
+  refine ⟨⟨rfl, rfl, rfl, ?_⟩, ?_, ?_⟩
+  · simp [BeaconState.putValidator, RootedForkList.data_set]
+  · simp [BeaconState.putValidator, RootedForkList.data_set]
+  · intro j distinct u read
+    simpa [BeaconState.putValidator, RootedForkList.data_set,
+      Array.getElem?_set_ne _ (Ne.symm distinct)] using read
+
+/-- Records and frame across `initiateValidatorExit`. -/
+private theorem exit_transport (electra : .pectra ≤ fork) {idx : ValidatorIndex}
+    (ok : initiateValidatorExit config s idx = .ok t) :
+    Frame s t ∧ ∃ v, s.validators.data[idx.toNat]? = some v ∧
+      ((v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧ t = s) ∨
+        (v.exitEpoch = FAR_FUTURE_EPOCH ∧ ∃ x y,
+          t.validators.data[idx.toNat]? =
+            some { v with exitEpoch := x, withdrawableEpoch := y } ∧
+          addChecked x config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .ok y ∧
+          (getCurrentEpoch s).toNat + preset.MAX_SEED_LOOKAHEAD.toNat < x.toNat)) ∧
+      ∀ j, j ≠ idx.toNat → ∀ u, s.validators.data[j]? = some u →
+        t.validators.data[j]? = some u := by
+  obtain ⟨v, found, exits⟩ := initiateValidatorExit_ok ok
+  have read : s.validators.data[idx.toNat]? = some v :=
+    getValidatorAt_eq_ok_iff.mp (by rwa [← getValidator_eq_getValidatorAt])
+  rcases exits with ⟨started, rfl⟩ | ⟨far, queued, x, y, queue, summed, written⟩
+  · exact ⟨frame_refl t, v, read, .inl ⟨started, rfl⟩, fun _ _ _ h => h⟩
+  · have validators := (exitQueue_validators_removed queue).1
+    have late : (getCurrentEpoch s).toNat + preset.MAX_SEED_LOOKAHEAD.toNat < x.toNat := by
+      have placed := queue
+      simp only [exitQueue, electra, ↓reduceDIte] at placed
+      have first := (computeExitEpochAndUpdateChurn_first placed).1
+      change (getCurrentEpoch s).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ x.toNat at first
+      omega
+    rw [setValidator_eq_setValidatorAt] at written
+    obtain ⟨frameQ, atIdx, frameRec⟩ := setAt_transport written
+    have frameS : Frame s queued := by
+      obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+      exact ⟨rfl, rfl, rfl, rfl⟩
+    refine ⟨frame_trans frameS frameQ, v, read, .inr ⟨far, x, y, atIdx, summed, late⟩, ?_⟩
+    intro j distinct u readU
+    apply frameRec j distinct
+    rw [validators]
+    exact readU
+
+/-- One Electra registry entry update: frame and the five outcomes. -/
+private theorem step_cases (electra : .pectra ≤ fork) {A : Epoch} {i : Nat}
+    (ok : updateRegistryEntryElectra config A s i = .ok t) :
+    Frame s t ∧
+      (∀ j, j ≠ i → ∀ u, s.validators.data[j]? = some u →
+        t.validators.data[j]? = some u) ∧
+      ∀ v, s.validators.data[i]? = some v →
+      ∃ w, t.validators.data[i]? = some w ∧ Outcome config s A v w := by
+  simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
+  obtain ⟨v, found, ok⟩ := ok
+  have read : s.validators.data[i]? = some v := getValidatorAt_eq_ok_iff.mp found
+  have unique : ∀ u, s.validators.data[i]? = some u → u = v :=
+    fun u h => Option.some.inj (h.symm.trans read)
+  split at ok
+  · rename_i queued
+    simp only [bind_ok_iff, liftAccessor_ok] at ok
+    obtain ⟨e1, summed, set⟩ := ok
+    obtain ⟨frame, atIdx, recFrame⟩ := setAt_transport set
+    refine ⟨frame, recFrame, fun u hu => ?_⟩
+    rw [unique u hu]
+    exact ⟨{ v with activationEligibilityEpoch := e1 }, atIdx,
+      .inl ⟨queued, e1, mapError_ok_iff.mp summed, rfl⟩⟩
+  split at ok
+  · rename_i notQueued eject
+    simp only [bind_ok_iff, liftAccessor_ok] at ok
+    obtain ⟨idx, converted, exited⟩ := ok
+    have idxEq : idx.toNat = i :=
+      (ofNatChecked_ok_iff.mp (mapError_ok_iff.mp converted)).2
+    obtain ⟨frame, v', read', exits, recFrame⟩ := exit_transport electra exited
+    have vEq : v' = v := by
+      have h : s.validators.data[i]? = some v' := idxEq ▸ read'
+      exact Option.some.inj (h.symm.trans read)
+    rw [vEq] at exits
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at eject
+    have notQ : isEligibleForActivationQueue preset fork v = false :=
+      Bool.eq_false_iff.mpr notQueued
+    refine ⟨frame, fun j hj u hu => recFrame j (by rw [idxEq]; exact hj) u hu, fun u hu => ?_⟩
+    rw [unique u hu]
+    rcases exits with ⟨started, rfl⟩ | ⟨far, x, y, atIdx, summed, late⟩
+    · exact ⟨v, read, .inr (.inl ⟨notQ, eject.1, eject.2, started, rfl⟩)⟩
+    · exact ⟨{ v with exitEpoch := x, withdrawableEpoch := y }, idxEq ▸ atIdx,
+        .inr (.inr (.inl ⟨notQ, eject.1, eject.2, far, x, y, rfl, summed, late⟩))⟩
+  split at ok
+  · rename_i notQueued notEject eligible
+    obtain ⟨frame, atIdx, recFrame⟩ := setAt_transport (liftAccessor_ok.mp ok)
+    refine ⟨frame, recFrame, fun u hu => ?_⟩
+    rw [unique u hu]
+    exact ⟨{ v with activationEpoch := A }, atIdx, .inr (.inr (.inr (.inl
+      ⟨Bool.eq_false_iff.mpr notQueued, fun h => notEject (by simp [h.1, h.2]),
+        eligible, rfl⟩)))⟩
+  · rename_i notQueued notEject notEligible
+    simp only [pure, Except.pure, Except.ok.injEq] at ok
+    subst ok
+    refine ⟨frame_refl s, fun _ _ _ h => h, fun u hu => ?_⟩
+    rw [unique u hu]
+    exact ⟨v, read, .inr (.inr (.inr (.inr
+      ⟨Bool.eq_false_iff.mpr notQueued, fun h => notEject (by simp [h.1, h.2]),
+        Bool.eq_false_iff.mpr notEligible, rfl⟩)))⟩
+
+/-- Transport of an outcome across a frame (same epoch and finalized checkpoint). -/
+private theorem outcome_transport {m : BeaconState preset fork} (frame : Frame s m)
+    {A : Epoch} {v w : Validator} (h : Outcome config m A v w) :
+    Outcome config s A v w := by
+  have epoch : getCurrentEpoch m = getCurrentEpoch s := by
+    simp only [getCurrentEpoch, frame.1]
+  have elig : isEligibleForActivation m v = isEligibleForActivation s v := by
+    simp only [isEligibleForActivation, frame.2.1]
+  rcases h with ⟨hq, e1, summed, rfl⟩ | ⟨hq, ha, hl, hx, rfl⟩ |
+    ⟨hq, ha, hl, hx, x, y, rfl, summed, late⟩ | ⟨hq, hne, ha, rfl⟩ | ⟨hq, hne, ha, rfl⟩
+  · exact .inl ⟨hq, e1, epoch ▸ summed, rfl⟩
+  · exact .inr (.inl ⟨hq, epoch ▸ ha, hl, hx, rfl⟩)
+  · exact .inr (.inr (.inl ⟨hq, epoch ▸ ha, hl, hx, x, y, rfl, summed, epoch ▸ late⟩))
+  · exact .inr (.inr (.inr (.inl
+      ⟨hq, fun h => hne ⟨epoch ▸ h.1, h.2⟩, elig ▸ ha, rfl⟩)))
+  · exact .inr (.inr (.inr (.inr
+      ⟨hq, fun h => hne ⟨epoch ▸ h.1, h.2⟩, elig ▸ ha, rfl⟩)))
+
+private theorem fold_cases (electra : .pectra ≤ fork) {A : Epoch} :
+    ∀ (k : Nat) {u : BeaconState preset fork},
+    (List.range k).foldlM (updateRegistryEntryElectra config A) s = .ok u →
+    Frame s u ∧
+      (∀ j, j < k → ∀ v, s.validators.data[j]? = some v →
+        ∃ w, u.validators.data[j]? = some w ∧ Outcome config s A v w) ∧
+      (∀ j, k ≤ j → ∀ v, s.validators.data[j]? = some v → u.validators.data[j]? = some v)
+  | 0, _, folded => by
+    simp only [List.range_zero, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at folded
+    subst folded
+    exact ⟨frame_refl s, fun j hj => absurd hj (Nat.not_lt_zero j), fun _ _ _ h => h⟩
+  | k + 1, _, folded => by
+    rw [List.range_succ, List.foldlM_append, bind_ok_iff] at folded
+    obtain ⟨m, fm, step⟩ := folded
+    simp only [List.foldlM_cons, List.foldlM_nil, bind_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at step
+    obtain ⟨a, stepOk, rfl⟩ := step
+    obtain ⟨frameM, processed, unprocessed⟩ := fold_cases electra k fm
+    obtain ⟨frameU, recFrame, atK⟩ := step_cases electra stepOk
+    refine ⟨frame_trans frameM frameU, ?_, ?_⟩
+    · intro j hj v hv
+      by_cases hjk : j = k
+      · subst hjk
+        have hm : m.validators.data[j]? = some v := unprocessed j (Nat.le_refl j) v hv
+        obtain ⟨w, hw, outcome⟩ := atK v hm
+        exact ⟨w, hw, outcome_transport frameM outcome⟩
+      · obtain ⟨w, hw, outcome⟩ := processed j (by omega) v hv
+        exact ⟨w, recFrame j hjk w hw, outcome⟩
+    · intro j hj v hv
+      exact recFrame j (by omega) v (unprocessed j (by omega) v hv)
+
+/-- A successful Electra registry pass gives one of the five outcomes at every validator.
+
+The tests use the original registry, epoch and finalized checkpoint.
+
+The pass computes the activation epoch once for all entries. -/
+theorem _root_.EthLib.Consensus.processRegistryUpdates_cases_of_electra (electra : .pectra ≤ fork)
+    (ok : processRegistryUpdates config s = .ok t) :
+    ∃ A, computeActivationExitEpoch preset (getCurrentEpoch s) = .ok A ∧
+      A.toNat = (getCurrentEpoch s).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ∧
+      Frame s t ∧ ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v →
+        ∃ w, t.validators.data[i]? = some w ∧ Outcome config s A v w := by
+  obtain ⟨A, Aok, folded⟩ := processRegistryUpdates_ok_of_electra electra ok
+  obtain ⟨frame, processed, _⟩ := fold_cases electra s.validators.data.size folded
+  refine ⟨A, Aok, (computeActivationExitEpoch_ok_iff.mp Aok).2, frame, ?_⟩
+  intro i v hv
+  have hi : i < s.validators.data.size :=
+    Nat.lt_of_not_le (fun h => by
+      rw [Array.getElem?_eq_none_iff.mpr h] at hv
+      cases hv)
+  exact processed i hi v hv
+
+end ElectraRegistry
 
 /-- The slashings keep the sizes. -/
 theorem sameSizes_processSlashings (computed : processSlashings state = .ok after) :
@@ -1576,8 +1793,6 @@ theorem processHistoricalRootsUpdate_eq_error_iff (before : fork < .shapella)
 The next epoch fits in 64 bits.
 
 When it starts a span of slots, one summary joins the list.
-
-It holds the root of the block roots, then the root of the state roots.
 
 Otherwise the state is unchanged. -/
 theorem processHistoricalSummariesUpdate_eq {capella : .shapella ≤ fork}
