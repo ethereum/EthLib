@@ -16,6 +16,8 @@ They also give the gas that its run uses and the gas that it adds to its block.
 
 They also say which state errors the first frame and the deletions at the end can give.
 
+They lift an invariant of each run of the first frame to the whole transaction.
+
 Sources:
 
 - [EIP-3529][e3529]: the cap of a fifth on the refund, from London.
