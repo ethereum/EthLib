@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Fees.GasLimit.le_pow_mul_of_checkGasLimit` (new, `Execution/Proofs/Fees/GasLimit.lean`) shows that over `k` blocks that each pass the gas limit rule, the gas limit falls by `(1023 / 1024)^k` at most: `1023^k` times the first limit is at most `1024^k` times the last.
+  `Fees.GasLimit.le_pow_mul_of_lt_mul` and `Fees.GasLimit.lt_pow_succ_mul_of_lt_mul` (new, same file) are the induction on any sequence of numbers and its one step, as for the upper bound.
+  The rule here reads the parent's gas limit as it is.
+  So the theorem says nothing across the first London block, where the rule reads it doubled.
+  No existing statement changes.
+
+
 - In Lean, each accepted sync check of a run has a call under the keys of the members that signed, a first step towards the sync aggregates in the deposit game (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `DirectSafety.syncAggregateCalls` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) holds, from Altair, the call that `DirectSafety.syncAggregateCall` (new, same file) gives on the state after the operations of each block of a run.
   The call holds the keys of the members whose bit is set, in committee order, the signing root of the block root at the slot before under `DOMAIN_SYNC_COMMITTEE`, and the signature of the aggregate.
