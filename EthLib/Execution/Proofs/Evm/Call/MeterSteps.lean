@@ -225,8 +225,8 @@ theorem instruction_keeps (rules : MeterRules Q) {op : Op}
 /-- A caller that takes in the frame of any child keeps the relation. -/
 theorem incorporateChild_keeps (rules : MeterRules Q) (caller child : Evm fork Meter) :
     Q caller.gas (incorporateChild fork caller child).gas := by
-  unfold incorporateChild
-  split <;> exact rules.absorb _ _ _
+  rw [incorporateChild_eq]
+  exact rules.absorb _ _ _
 
 /-- A call that runs no message keeps the relation. -/
 theorem skipCall_keeps (rules : MeterRules Q) {evm after : Evm fork Meter} {gas reservoir : Nat}

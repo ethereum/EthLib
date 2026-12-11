@@ -272,7 +272,7 @@ theorem resumeCreate_gas_of_error {caller child after : Evm fork Meter} {newAcco
   cases h1
   have hn : child.error.isNone = false := by
     cases e : child.error <;> simp_all
-  simp only [advance, hn, Bool.false_eq_true, ite_false, refillStateGas, incorporateChild]
+  simp only [advance, hn, Bool.false_eq_true, ite_false, refillStateGas, incorporateChild_eq]
 
 /-- A creation whose init code succeeds gives the caller back its gas, and no state gas. -/
 theorem resumeCreate_gas_of_success {caller child after : Evm fork Meter} {newAccount : Nat}
@@ -283,7 +283,7 @@ theorem resumeCreate_gas_of_success {caller child after : Evm fork Meter} {newAc
   cases h
   obtain ⟨_, -, h1⟩ := Base.bind_ok_iff.mp h1
   cases h1
-  simp only [advance, ok, Option.isNone_none, ite_true, incorporateChild]
+  simp only [advance, ok, Option.isNone_none, ite_true, incorporateChild_eq]
 
 /-! ## The code -/
 
@@ -331,8 +331,7 @@ theorem memory_resumeCreate {caller child after : Evm fork Meter} {newAccount : 
   obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
   cases h
   have hc : (incorporateChild fork caller child).memory = caller.memory := by
-    unfold incorporateChild
-    split <;> rfl
+    rw [incorporateChild_eq]
   simp only [advance, memory_pushWord h1]
   split <;> exact hc
 

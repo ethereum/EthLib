@@ -279,8 +279,7 @@ private theorem resume_ne_error {evm caller : Evm fork Meter} {message : Message
   have hne : caller.stack.val.length ≠ STACK_LIMIT :=
     Nat.ne_of_lt (Nat.lt_of_lt_of_le (shortCaller_step h) evm.stack.property)
   have hinc : (incorporateChild fork caller child).stack = caller.stack := by
-    unfold incorporateChild
-    split <;> rfl
+    rw [incorporateChild_eq]
   intro hres
   rcases step_eq_child_resume h with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
   · unfold resumeCall at hres
