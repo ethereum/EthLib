@@ -11,7 +11,9 @@ from ethlib.consensus import (
     enr_record,
     next_fork_digest,
 )
+from ethlib.errors import SszError
 from ethlib.networking import enr
+from raising import raises
 
 from .test_fork_digest import (
     FAR_FUTURE_EPOCH,
@@ -133,3 +135,30 @@ def test_record_before_fulu_carries_cgc_and_nfd() -> None:
 def test_phase0_record_has_no_syncnets() -> None:
     record = enr_record("mainnet", ROOT, 0, SECRET_KEY, 1, ATTNETS, SYNCNETS, 0)
     assert enr.consensus_entries("altair", record).syncnets is None
+
+
+# A configuration with 10 attestation subnets, so its subnets fill 2 bytes and 6 padding bits.
+TEN_SUBNETS = {"ATTESTATION_SUBNET_COUNT": 10}
+
+
+def test_record_with_the_subnet_count_of_its_configuration() -> None:
+    record = enr_record("mainnet", ROOT, 0, SECRET_KEY, 1, bytes([1, 2]), SYNCNETS, 0, TEN_SUBNETS)
+    assert enr.verify_v4(record)
+
+
+@pytest.mark.parametrize(
+    ("config", "attnets", "error"),
+    [
+        # Bitvector[8] on mainnet, which has 64 subnets.
+        (None, bytes(1), "scope 8 1"),
+        # Bitvector[64] with 10 subnets.
+        (TEN_SUBNETS, ATTNETS, "scope 2 8"),
+        # A padding bit set above the 10 subnets.
+        (TEN_SUBNETS, bytes([1, 6]), "paddingBits 6"),
+    ],
+)
+def test_record_rejects_subnets_of_another_count(
+    config: dict[str, Any] | None, attnets: bytes, error: str
+) -> None:
+    with raises(SszError, f"attnets rejected: EthLib.Serialization.Ssz.Err.{error}"):
+        enr_record("mainnet", ROOT, 0, SECRET_KEY, 1, attnets, SYNCNETS, 0, config)
