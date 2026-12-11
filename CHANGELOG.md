@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `versionAt_of_genesis_chainSteps` (new, `Consensus/Proofs/Transition/ForkVersions.lean`) shows that a state of a chain from the genesis state of deposits reads, at each epoch, the version of its fork or that of the consensus fork before it (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Run.versionAt_of_genesis` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) states the same for each state of a run from a genesis of deposits.
+  `versionAt_ne_of_genesis_chainSteps` (new, `ForkVersions.lean`) states the consequence: such a state reads no third version at any epoch.
+  `ForkVersions.versionAt_eq_or_eq` (new, same file) shows that the fork version of an epoch is one of the two stored versions, for any fork versions.
+  The theorems compare versions, and none assumes that two forks of the config have different versions.
+  `forkVersions_ofConfig_of_genesis_chainSteps` now follows from the induction that these theorems use, instead of one of its own.
+  No existing statement changes.
+
 - In Lean, `accountable_safety_slack_of_runs` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives Casper FFG accountable safety along one chain, for a state `x` from Electra, Gloas included (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Two conflicting finalized checkpoints of the slack refinement have slashable validators, unslashed at `x`, of at least a third of the unslashed active stake of `x`, less two thirds of a bound, under the effective balances of `x`.
   The bound is the a priori drift of the window plus `slashed`, plus twice the queue terms at `x`, `inherited` and `rise`.

@@ -7396,7 +7396,13 @@ When each of their signers keeps its key at the slashing state, the aggregates t
 The validator is slashable at the epoch of the state, and the preset allows at least one attester; mainnet allows at least 2048.
 Then `processAttesterSlashing` returns what slashing the validator returns, so it accepts the slashing exactly when the state can slash the validator (`processAttesterSlashing_eq_slashValidator_of_single`, `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`).
 This is about the operation; it does not show that a whole block with it is valid.
-The fork windows cannot hold when a state of the chain reads neither version at that epoch, for example when the two versions are more than one fork apart; no theorem states this.
+Consider a state of a chain from the genesis state of deposits.
+`versionAt_of_genesis_chainSteps` (`Consensus/Proofs/Transition/ForkVersions.lean`) shows that it reads, at each epoch, the version of its fork or that of the consensus fork before it.
+`Run.versionAt_of_genesis` (`DirectSafety/Signatures.lean`) states the same for each state of a run from a genesis of deposits.
+So when the version of a signature is neither of those two, the state reads it at no epoch (`versionAt_ne_of_genesis_chainSteps`, for a chain).
+`processAttesterSlashing_single_eq_slashValidator_run` assumes that its state reads the version of each signature at the target epoch of its data.
+When the runs start at a genesis of deposits, no target epoch meets that hypothesis for such a version.
+These theorems compare versions, not forks, and none assumes that two forks of the config have different versions.
 The case of any attester slashing, with any number of validators, is in `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean` too.
 `processAttesterSlashing_slashable_of_ok` shows that any accepted attester slashing names a validator in both attestations.
 That validator was slashable at the epoch of the state before the slashing.
