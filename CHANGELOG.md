@@ -12,6 +12,7 @@ Not yet released.
 - In Lean, `slack_le_of_mem_justifyingBalances_of_rates` (new, `Consensus/Proofs/Transition/FfgSlackChurn.lean`) bounds the slack of a checkpoint along a chain under each of its weights by the departure queues at every fork, with a cap `exitCap` on the exit churn that the caller supplies (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `stake_sdiff_activeSetAt_le_of_rates` (new, same file) and `exitTerm_le_of_rates` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) are its steps, and the theorems before Gloas now follow from them with `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` as the cap.
   `Run.exitChurn_le_of_lt_glamsterdam` (new, same file) gives that cap before Gloas.
+  `exitChurnLimitAtFork_le_of_total` (new, `Consensus/Proofs/Churn.lean`) gives the cap from Gloas, from a ceiling on the total active balance; it was private in `ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`.
 
 - In Lean, `change_le_forkDrift_of_mem_justifyingBalances` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) bounds the change term of `accountable_safety_of_change_slack` under each weight of a checkpoint along a chain by the a priori drift of the window, at every fork (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The reference is the unslashed active set of a state `x`, with its effective balances.

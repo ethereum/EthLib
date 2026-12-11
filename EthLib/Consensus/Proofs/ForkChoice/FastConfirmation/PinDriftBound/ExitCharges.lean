@@ -2853,28 +2853,6 @@ private theorem queueWindow_unfold_gloas (gloas : .glamsterdam ≤ fork) (electr
   unfold pinTerms
   simp only [gloas, electra, ↓reduceIte, ↓reduceDIte]
 
-/-- Rounding down to an increment keeps the order of two amounts. -/
-private theorem roundDown_mono {a b : ℕ} (le : a ≤ b) :
-    a - a % preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
-      b - b % preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
-  have split := Nat.div_add_mod a preset.EFFECTIVE_BALANCE_INCREMENT.toNat
-  have other := Nat.div_add_mod b preset.EFFECTIVE_BALANCE_INCREMENT.toNat
-  have quotients := Nat.mul_le_mul_left preset.EFFECTIVE_BALANCE_INCREMENT.toNat
-    (Nat.div_le_div_right (c := preset.EFFECTIVE_BALANCE_INCREMENT.toNat) le)
-  omega
-
-/-- From Gloas, a state with a total of at most `wide` has an exit churn of at most the pin's. -/
-private theorem gloasExitRate_le {fork' : Fork} {s : BeaconState preset fork'}
-    (gloas : .glamsterdam ≤ fork') {rate : Gwei} (wide : ℕ)
-    (band : ∀ t : Gwei, getTotalActiveBalance s = .ok t → t.toNat ≤ wide)
-    (computed : exitChurnLimitAtFork config s = .ok rate) :
-    rate.toNat ≤ PinTerms.exitChurnGloas preset config wide := by
-  simp only [exitChurnLimitAtFork, gloas, ↓reduceIte] at computed
-  obtain ⟨total, read, -, rfl⟩ := getExitChurnLimit_ok_iff.mp computed
-  rw [toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div]
-  unfold PinTerms.exitChurnGloas
-  exact roundDown_mono (max_le_max_left _ (Nat.div_le_div_right (band total read)))
-
 /-- From Gloas, the consolidation churn of a state is at most the pin's.
 
 The state's total is at most `wide`. -/
@@ -3212,7 +3190,7 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
           ∀ rate : Gwei, exitChurnLimitAtFork config u.state = .ok rate →
             rate.toNat ≤ PinTerms.exitChurnGloas preset config (PinTerms.wide pulled) :=
         fun pre back up uIn _ computed =>
-          gloasExitRate_le (Nat.le_trans gloas up) _ (band _ pre back uIn) computed
+          exitChurnLimitAtFork_le_of_total (Nat.le_trans gloas up) _ (band _ pre back uIn) computed
       have rateC : ∀ {u : ForkedBeaconState preset}, Run config checks ⟨fork, fin⟩ u →
           u.fork ≤ fork → fork ≤ u.fork →
           (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch pulled).toNat + 1 →
