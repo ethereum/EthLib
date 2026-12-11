@@ -277,9 +277,7 @@ theorem getCommitteeAssignment_eq_error_of_overflow {state : BeaconState preset 
   cases next : addChecked (getCurrentEpoch state) 1 with
   | error e =>
     -- The next epoch overflows too, with the same error.
-    have : e = .overflow := by
-      unfold addChecked at next
-      split at next <;> simp_all
+    have : e = .overflow := (addChecked_error_iff.mp next).1
     subst this
     simp [Except.mapError, bind, Except.bind]
   | ok nextEpoch =>
