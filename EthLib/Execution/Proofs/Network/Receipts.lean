@@ -18,6 +18,8 @@ The size of each receipt is that of its encoding, read from its slice of the lis
 
 From eth/70, a node keeps a run of parts cut short exactly when the last list it holds passes.
 
+With at least one part, that list needs fewer receipts than gas limits and the EIP-7975 checks.
+
 From eth/70, the answer of a node is a prefix of its complete answer, but for a cut last list.
 -/
 
@@ -350,6 +352,7 @@ theorem checkPartialReceipts_eq_ok_iff {gasLimits : List Nat} {blockGasLimit : N
 -- https://github.com/MuncleUscles/pq-evm-blueprints/pull/711
 --
 -- SPDX-SnippetBegin
+--
 -- SPDX-License-Identifier: CC0-1.0 OR MIT OR Apache-2.0
 --
 -- EthLib uses the CC0-1.0 option for this passage.
@@ -370,6 +373,7 @@ theorem checkPartialReceipts_of_prefix {gasLimits sizes full : List Nat} {blockG
   simpa only [List.getElem_append_left inside] using each i extended gasIndex
 
 -- SPDX-SnippetEnd
+--
 -- End adapted material from Blueprints #711.
 
 /-- Sizes read from encodings related to the items are the sizes of the encodings of the items. -/
@@ -522,6 +526,7 @@ theorem receiveReceiptsPart_rest {version : EthVersion} (hv : .eth70 ≤ version
 -- https://github.com/MuncleUscles/pq-evm-blueprints/pull/711
 --
 -- SPDX-SnippetBegin
+--
 -- SPDX-License-Identifier: CC0-1.0 OR MIT OR Apache-2.0
 --
 -- EthLib uses the CC0-1.0 option for this passage.
@@ -535,7 +540,9 @@ def ReceiptsProgress.held? : ReceiptsProgress → Option (List (Item × Nat))
 
 Each part is asked for from the index after the held receipts, as from eth/70.
 
-It is none once a part leaves nothing held. -/
+It is none once a part leaves nothing held.
+
+With no part, it is the held receipts, unchecked. -/
 def receiveHeldParts (version : EthVersion) (fork : Fork) (root : Hash32) (gasLimits : List Nat)
     (blockGasLimit : Nat) (held : List (Item × Nat)) (parts : List (List (Item × Nat))) :
     Option (List (Item × Nat)) :=
@@ -547,15 +554,13 @@ def receiveHeldParts (version : EthVersion) (fork : Fork) (root : Hash32) (gasLi
 
 That list is the held receipts followed by every part.
 
-With at least one part, it has fewer receipts than the block has transactions and passes the
-checks of EIP-7975, which then hold for every earlier list too.
-
-With no part, the held receipts are kept unchecked. -/
+With at least one part, it needs fewer receipts than gas limits and the checks of EIP-7975. -/
 theorem receiveHeldParts_eq_some_iff {version : EthVersion} (hv : .eth70 ≤ version) {fork : Fork}
     {root : Hash32} {gasLimits : List Nat} {blockGasLimit : Nat}
     {held retained : List (Item × Nat)} {parts : List (List (Item × Nat))} :
     receiveHeldParts version fork root gasLimits blockGasLimit held parts = some retained ↔
       retained = held ++ parts.flatten ∧
+        -- With no part, the held receipts are kept unchecked.
         (parts = [] ∨ retained.length < gasLimits.length ∧
           checkPartialReceipts gasLimits blockGasLimit (retained.map (·.2)) = .ok ()) := by
   -- One part is kept exactly when the held list grows by it and still passes.
@@ -590,6 +595,7 @@ theorem receiveHeldParts_eq_some_iff {version : EthVersion} (hv : .eth70 ≤ ver
         simpa only [List.append_assoc, List.map_append] using checked
 
 -- SPDX-SnippetEnd
+--
 -- End adapted material from Blueprints #711.
 
 /-! ## The answer of a node -/

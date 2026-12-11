@@ -11,7 +11,9 @@ A block that passes its transition gives receipts with wire forms that complete 
 
 A completed list has their bytes, and is those items for types below `0xc0`, or names a collision.
 
-From eth/70, a run of parts completes them exactly when the last list cut short passes, if any.
+From eth/70, parts that carry those wire forms complete them exactly when the last list held passes.
+
+With parts before the last, it needs fewer receipts than gas limits and the EIP-7975 checks.
 
 [EIP-7642][eth69], [EIP-8141][eip-8141] and [EIP-7975][eth70] give the wire forms and partial lists.
 
@@ -88,40 +90,41 @@ theorem receiveReceiptsPart_of_stateTransitionWith {chain : BlockChain}
 -- https://github.com/MuncleUscles/pq-evm-blueprints/pull/711
 --
 -- SPDX-SnippetBegin
+--
 -- SPDX-License-Identifier: CC0-1.0 OR MIT OR Apache-2.0
 --
 -- EthLib uses the CC0-1.0 option for this passage.
 
 /-- From eth/70, when a run of receipt parts completes for a block that passes its transition.
 
-The node keeps each part cut short, then reads a last part with the flag clear.
+It completes with the wire forms exactly when the list held before the last part passes.
 
-Each part is asked for from the index after the held receipts.
+With no part before the last, that list passes unchecked.
 
-The items of the held receipts, the parts and the last part must be the wire forms, in order.
-
-The sizes and the gas limits are inputs, which the statement does not tie to the block.
-
-The run completes, with those wire forms, exactly when one of two conditions holds:
-
-- No part is cut short, and the held receipts are not checked.
-- The list held before the last part has fewer receipts than gas limits, and passes the checks
-  of EIP-7975. -/
+Otherwise it needs fewer receipts than gas limits and the checks of EIP-7975. -/
 theorem receiveHeldParts_receiveReceiptsPart_iff_of_stateTransitionWith {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {verifiers : ProofVerifiers}
     {result : BodyResult fork} {version : EthVersion} (hv : .eth70 ≤ version)
     (checked : stateTransitionWith .none chain block checkSeal (verifiers := verifiers) =
       .ok result)
+    -- The sizes and the gas limits of the transactions and of the block are inputs.
+    --
+    -- The statement does not tie them to the block.
     {gasLimits : List Nat} {blockGasLimit : Nat} {held finalPart retained : List (Item × Nat)}
     {parts : List (List (Item × Nat))} {items : List Item}
+    -- The items of the held receipts, the parts and the last part are the wire forms, in order.
     (assembled : ((held ++ parts.flatten) ++ finalPart).map Prod.fst =
       (result.output.receipts.filterMap WireReceipt.ofConsensus).map Codec.toItem) :
+    -- The node keeps each part cut short, each asked from the index after the held receipts.
+    --
+    -- It then reads the last part with the flag clear.
     (receiveHeldParts version fork block.header.receiptRoot gasLimits blockGasLimit held parts =
         some retained ∧
       receiveReceiptsPart version fork block.header.receiptRoot gasLimits blockGasLimit retained
         retained.length finalPart false = .complete items) ↔
       retained = held ++ parts.flatten ∧
         items = (result.output.receipts.filterMap WireReceipt.ofConsensus).map Codec.toItem ∧
+        -- With no part before the last, the held receipts are not checked.
         (parts = [] ∨ retained.length < gasLimits.length ∧
           checkPartialReceipts gasLimits blockGasLimit (retained.map Prod.snd) = .ok ()) := by
   have versionOk : version ≠ .eth68 := by
@@ -141,6 +144,7 @@ theorem receiveHeldParts_receiveReceiptsPart_iff_of_stateTransitionWith {chain :
     exact ⟨⟨rfl, last⟩, complete⟩
 
 -- SPDX-SnippetEnd
+--
 -- End adapted material from Blueprints #711.
 
 /-- A list that completes against a block that passes its transition is bound to its bytes.

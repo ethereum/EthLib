@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, from eth/70, whether a node keeps receipts that arrive in several parts cut short depends only on the last list it holds.
+- In Lean on the PQ branch, from eth/70, a node keeps receipts that arrive in several parts cut short exactly when there is no part, or the last list it holds passes.
   `Execution/Proofs/Network/Receipts.lean`: `checkPartialReceipts_of_prefix` (new) states that the checks of EIP-7975 pass for every prefix of a list that passes them.
   `receiveHeldParts` (new) runs the receiver over parts cut short, each asked from the index after the held receipts, and `ReceiptsProgress.held?` (new) reads what a step holds.
   `receiveHeldParts_eq_some_iff` (new): the node keeps every part exactly when there is no part, or the last list it holds has fewer receipts than gas limits and passes the checks.

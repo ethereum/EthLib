@@ -4087,7 +4087,7 @@ The list reads as receipts whose bytes are those of the block's receipts, or a s
 Only reading those bytes back as the same receipts needs the bound on the types.
 The first two statements do not cover eth/68.
 `receiveHeldParts_receiveReceiptsPart_iff_of_stateTransitionWith` takes, from eth/70, those wire forms in parts cut short, each asked from the index after the held receipts, then a last part with the flag clear.
-It states that they complete exactly when no part is cut short, or the list held before the last part has fewer receipts than gas limits and passes the checks of EIP-7975.
+It states that they complete exactly when there is no part before the last, or the list held before the last part has fewer receipts than gas limits and passes the checks of EIP-7975.
 The statement takes the sizes and the gas limits as inputs, and does not tie them to the block.
 
 `servesReceipts` (`Execution/Network/Receipts.lean`) states the other side: the rule that a node follows when it answers GetReceipts.
@@ -4137,7 +4137,7 @@ So a peer can keep a list unfinished forever, and limiting that is up to the nod
 `receiveReceiptsPart_rest` states that, from eth/70, a held first part and the rest of a matching list, asked from the next index, complete that list.
 `checkPartialReceipts_of_prefix` states that the checks of EIP-7975 pass for every prefix of a list that passes them.
 `receiveHeldParts` runs the receiver over parts cut short, each asked from the index after the held receipts.
-`receiveHeldParts_eq_some_iff` states that, from eth/70, the node keeps every part exactly when the last list it holds passes, or there is no part.
+`receiveHeldParts_eq_some_iff` states that, from eth/70, the node keeps every part exactly when there is no part, or the last list it holds has fewer receipts than gas limits and passes the checks.
 With no part, the held receipts are not checked.
 No theorem yet states that a part cut short by an honest server passes the checks of EIP-7975.
 
