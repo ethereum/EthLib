@@ -4443,8 +4443,9 @@ The premise fails exactly on the published form, an offset other than 0 that poi
 So a reader that follows the text does not match the blocks of such a file.
 `matchBlocks_of_text` shows that, wherever the text matches the slots of an index with such block records, EthLib matches the same records to the same slots.
 Its premise holds for the records of every group of a decoded file, accepted or not: each starts after the Version record of its group (`lt_of_mem_groupsOf`).
-`matchBlocks_checkEmptySlots_of_text` joins these for the records of a group of a decoded file: where the text matches them to an index, EthLib matches the same records to the same slots and checks the empty slots as the text reads them.
-Apart from the slots it matches and the empty slots it checks, `readGroup` does not read the test, so the choice rejects no file that the text accepts.
+`matchBlocks_checkEmptySlots_of_text` joins these for the records of a group of a decoded file.
+Where the text matches them to an index, EthLib matches the same records to the same slots and checks the empty slots as the text reads them.
+Apart from the slots it matches and the empty slots it checks, `readGroup` does not read whether an offset marks an empty slot, so the choice rejects no file that the text accepts.
 No theorem states that for a whole file, since that needs a second reader that follows the text.
 `decodeEra_emptyOffset` shows that, in an accepted file, an entry that marks an empty slot points at a position where a header reads, with the type of a SlotIndex record or of a Version record.
 An offset of 0 points at the position of the index of blocks, where a SlotIndex record sits (`decodeEra_blockIndexAt`).
