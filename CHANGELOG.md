@@ -37,6 +37,22 @@ Not yet released.
   No theorem shows that `p - 1` is the u-coordinate of a point of the twist of order 4, and no theorem counts the points of either curve.
   No other public statement changes.
 
+- In Lean, `NoExitAtBoundary.signersWithinActive_of_pendingWellFormed` (new, `Consensus/Proofs/Transition/Totality/SignersBeforeAltair.lean`) shows that the signers of the previous epoch hold at most the active balance (`SignersWithinActive`) when each unslashed validator active in the previous epoch is still active (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It assumes `NoExitAtBoundary` (new, `Consensus/Proofs/Transition/Totality/Signers.lean`): no unslashed validator that is active in the previous epoch has its exit epoch equal to the current epoch.
+  It also assumes well formed pending attestations (`PendingWellFormed`), which every state from Altair has.
+  `NoExitAtBoundary.signersWithinActive` (new, `Consensus/Proofs/Transition/Totality/Signers.lean`) is the form from Altair, which assumes `NoExitAtBoundary` only.
+  `NoExitAtBoundary.isActiveValidator_currentEpoch` (new, same file) shows that, under `NoExitAtBoundary`, an unslashed validator active in the previous epoch is active in the current epoch.
+  `SignersWithinActive.of_signersActive` and `SignersWithinActive.of_attestersActive` (new, same file) are the general forms from Altair and before Altair, which assume that each unslashed signer of the previous epoch is active in the current epoch.
+  These conditions are sufficient and not necessary, and a state of a real chain fails `NoExitAtBoundary` in the exit epoch of an unslashed validator that was active in the epoch before.
+  `NoExitAtBoundary.of_genesis` (new, same file) shows that the condition holds at the genesis epoch.
+  `Run.signersAtEnds_of_noExitAtBoundary` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) gives `Run.SignersAtEnds` for a run, when `NoExitAtBoundary` holds before each slot step that ends an epoch.
+  It also assumes well formed pending attestations at the first state, and before Altair a positive inclusion delay.
+  No theorem shows `NoExitAtBoundary` along a run.
+  `getActiveValidatorIndicesChecked_of_getUnslashedParticipatingIndices` (new, `Consensus/Proofs/Participation.lean`) shows that the checked read of the active indices succeeds when a list of participants exists.
+  `mem_getUnslashedAttestingIndices` (new, `Consensus/Proofs/Transition/RewardDeltas.lean`) shows that each unslashed attester of some pending attestations signs one of them and is not slashed, and the proof of the private `active_of_getUnslashedAttestingIndices` (`Consensus/Proofs/Transition/RiseBeforeAltair.lean`) now reads it.
+  `getTotalBalance_le_of_subset` (`Consensus/Proofs/Transition/FfgStake.lean`) replaces a private lemma of the same name in `Consensus/Proofs/Transition/Totality/SupplyBeforeAltair.lean`, with its hypotheses in the order of `getTotalBalance_exists_of_subset`, and the proof of the private `four_mul_componentReward_le_of_subset` there now reads it.
+  No public statement changes.
+
 - In Lean, `Run.Honest.advanceSlotAcross_exists_ok` (new, `Consensus/Proofs/HonestRunSlotSteps.lean`) gives the slot step from the last state of an honest run that starts at a fork from Fulu on (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   An honest run is a run whose blocks are the honest block of the liveness model, `HonestBlock`, which carries no slashing and no request.
   A proposer cannot always build such a block: from Electra a payload carries the requests that wait on the execution layer, as SOUNDNESS.md says.
