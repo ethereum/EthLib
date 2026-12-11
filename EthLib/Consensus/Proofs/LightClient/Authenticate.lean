@@ -205,7 +205,8 @@ theorem validateLightClientUpdate_proves {config : Config} {checks : SignatureCh
         --
         -- It accepts them on the signing root of the attested header.
         checks.fastAggregateVerify
-          ((store.signatureCommittee update).participantKeys update.syncAggregate)
+          ((store.signatureCommittee update).participantKeys
+            update.syncAggregate.syncCommitteeBits)
           (bytesOfVector signingRoot) update.syncAggregate.syncCommitteeSignature =
           true := by
   obtain ⟨-, participants, -, -, -, -, -, -, finality, empty, branch, signed⟩ :=
@@ -450,39 +451,6 @@ theorem initializeLightClientStore_currentSyncCommittee {config : Config}
       rooted (BeaconState.nodeRoot_currentSyncCommittee altair state
         (fun _ => SszType.sized_of_hashTreeRoot rooted) nodeRooted)⟩
 
-/-- Keys whose bit is set number as many as the set bits, when there is a key for each bit. -/
-theorem length_filterMap_zip_bits {β : Type} :
-    ∀ (bits : List Bool) (keys : List β), bits.length ≤ keys.length →
-      ((bits.zip keys).filterMap fun (bit, key) => if bit then some key else none).length =
-        bits.count true
-  | [], _, _ => rfl
-  | _ :: _, [], short => absurd short (by simp)
-  | bit :: bits, key :: keys, enough => by
-    have rest := length_filterMap_zip_bits bits keys (by simpa using enough)
-    cases bit
-    · simp [rest]
-    · simp [rest]
-
-/-- Keys whose bit is set keep their order, so they form a sublist of the keys. -/
-theorem filterMap_zip_bits_sublist {β : Type} :
-    ∀ (bits : List Bool) (keys : List β),
-      ((bits.zip keys).filterMap fun (bit, key) => if bit then some key else none).Sublist keys
-  | [], keys => by simp
-  | _ :: _, [] => by simp
-  | bit :: bits, key :: keys => by
-    have rest := filterMap_zip_bits_sublist bits keys
-    cases bit
-    · simpa [List.filterMap_cons] using rest.cons key
-    · simpa [List.filterMap_cons] using rest.cons_cons key
-
-/-- The keys of a committee whose bit is set number as many as the members that signed. -/
-theorem SyncCommittee.size_participantKeys (committee : SyncCommittee preset)
-    (aggregate : SyncAggregate preset) :
-    (committee.participantKeys aggregate).size = aggregate.participants := by
-  unfold participantKeys SyncAggregate.participants
-  simp only [List.size_toArray]
-  exact length_filterMap_zip_bits _ _ (by simp)
-
 /-- The one aggregate call that the client checks on an update, as a set of calls.
 
 The call holds the keys of the members whose bit is set, for the committee of the store.
@@ -496,7 +464,8 @@ def updateSignatureCall (config : Config) (store : LightClientStore preset fork)
     Array Cryptography.Bls.BLSPubkey × ByteArray × Cryptography.Bls.BLSSignature → Prop :=
   fun call => ∃ signingRoot,
     syncCommitteeSigningRoot config update genesisValidatorsRoot = .ok signingRoot ∧
-      call = ((store.signatureCommittee update).participantKeys update.syncAggregate,
+      call = ((store.signatureCommittee update).participantKeys
+          update.syncAggregate.syncCommitteeBits,
         bytesOfVector signingRoot, update.syncAggregate.syncCommitteeSignature)
 
 /-- What the signature of an accepted update authenticates, under the assumption on it.
@@ -517,9 +486,11 @@ theorem validateLightClientUpdate_signed {config : Config} {checks : SignatureCh
     ∃ signingRoot, syncCommitteeSigningRoot config update genesisValidatorsRoot =
         .ok signingRoot ∧
       preset.MIN_SYNC_COMMITTEE_PARTICIPANTS.toNat ≤
-        ((store.signatureCommittee update).participantKeys update.syncAggregate).size ∧
+        ((store.signatureCommittee update).participantKeys
+          update.syncAggregate.syncCommitteeBits).size ∧
       -- Every member whose bit is set signed the signing root of the attested header.
-      ∀ key ∈ (store.signatureCommittee update).participantKeys update.syncAggregate,
+      ∀ key ∈ (store.signatureCommittee update).participantKeys
+          update.syncAggregate.syncCommitteeBits,
         signed key (bytesOfVector signingRoot) := by
   obtain ⟨participants, -, -, -, signingRoot, rooted, verified⟩ :=
     validateLightClientUpdate_proves accepted
@@ -546,27 +517,27 @@ theorem validateLightClientUpdate_signed_outside {config : Config} {checks : Sig
     -- The signed root is the signing root of the attested header.
     ∃ signingRoot, syncCommitteeSigningRoot config update genesisValidatorsRoot =
         .ok signingRoot ∧
-      ∃ key ∈ (store.signatureCommittee update).participantKeys update.syncAggregate,
+      ∃ key ∈ (store.signatureCommittee update).participantKeys
+          update.syncAggregate.syncCommitteeBits,
         excluded key = false ∧ signed key (bytesOfVector signingRoot) := by
   obtain ⟨signingRoot, rooted, -, all⟩ := validateLightClientUpdate_signed accepted sound
   refine ⟨signingRoot, rooted, ?_⟩
   -- The signers are seats of the committee, so the set holds fewer of them than there are.
-  have seats := (filterMap_zip_bits_sublist update.syncAggregate.syncCommitteeBits.bits.toList
-    (store.signatureCommittee update).pubkeys.toList).countP_le (p := excluded)
+  have seats := ((store.signatureCommittee update).participantKeys_sublist
+    update.syncAggregate.syncCommitteeBits).countP_le (p := excluded)
   have count := SyncCommittee.size_participantKeys (store.signatureCommittee update)
-    update.syncAggregate
-  unfold SyncCommittee.participantKeys at count all ⊢
-  simp only [List.size_toArray, List.mem_toArray] at count all ⊢
-  generalize ((update.syncAggregate.syncCommitteeBits.bits.toList.zip
-    (store.signatureCommittee update).pubkeys.toList).filterMap
-      fun (bit, key) => if bit then some key else none) = signers at seats count all ⊢
+    update.syncAggregate.syncCommitteeBits
+  generalize (store.signatureCommittee update).participantKeys
+    update.syncAggregate.syncCommitteeBits = signers at seats count all ⊢
   -- If every signer were in the set, the set would hold every signer.
   refine Classical.byContradiction fun none => absurd few (Nat.not_lt.mpr ?_)
-  have inside : ∀ key ∈ signers, excluded key = true := fun key member => by
+  have inside : ∀ key ∈ signers.toList, excluded key = true := fun key member => by
     cases outside : excluded key
-    · exact absurd ⟨key, member, outside, all key member⟩ none
+    · exact absurd ⟨key, Array.mem_toList_iff.mp member, outside,
+        all key (Array.mem_toList_iff.mp member)⟩ none
     · rfl
-  rw [← count, ← List.countP_eq_length.mpr inside]
+  rw [SyncAggregate.participants, ← count, ← Array.length_toList,
+    ← List.countP_eq_length.mpr inside]
   exact seats
 
 end EthLib.Consensus

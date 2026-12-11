@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.Containers.SyncCommittee
 public import EthLib.Consensus.Proofs.Transition.Block
 public import EthLib.Consensus.Transition.SyncAggregate
 
@@ -315,7 +316,7 @@ theorem syncParticipantPubkeys_eq_of_le_half [NeZero preset.SYNC_COMMITTEE_SIZE.
     {bits : Serialization.Ssz.Bitvector preset.SYNC_COMMITTEE_SIZE.toNat} {keys : Array BLSPubkey}
     (computed : syncParticipantPubkeys committee bits = .ok keys)
     (half : bits.bits.toArray.countP id ≤ preset.SYNC_COMMITTEE_SIZE.toNat / 2) :
-    keys = ((committee.pubkeys.toArray.zip bits.bits.toArray).filter (·.2)).map (·.1) := by
+    keys = committee.participantKeys bits := by
   have size := NeZero.ne preset.SYNC_COMMITTEE_SIZE.toNat
   -- Neither the case where all sign nor the case where more than half sign applies.
   have notAll : bits.bits.toArray.countP id ≠ preset.SYNC_COMMITTEE_SIZE.toNat := by omega
@@ -323,16 +324,6 @@ theorem syncParticipantPubkeys_eq_of_le_half [NeZero preset.SYNC_COMMITTEE_SIZE.
   unfold syncParticipantPubkeys at computed
   simp only [notAll, notMore, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at computed
   exact computed.symm
-
-/-- The key of a member whose bit is set is a key of the committee. -/
-theorem mem_pubkeys_of_mem_map_filter_zip {committee : SyncCommittee preset}
-    {bits : Serialization.Ssz.Bitvector preset.SYNC_COMMITTEE_SIZE.toNat} {key : BLSPubkey}
-    (member : key ∈ ((committee.pubkeys.toArray.zip bits.bits.toArray).filter (·.2)).map (·.1)) :
-    key ∈ committee.pubkeys.toList := by
-  -- The key is the first part of a pair of a member's key and its bit.
-  obtain ⟨pair, kept, rfl⟩ := Array.mem_map.mp member
-  have paired := (Array.of_mem_zip (Array.mem_filter.mp kept).1).1
-  simpa using paired
 
 /-- When at most half of a nonempty committee signs, the check reads only keys of members. -/
 theorem syncParticipantPubkeys_mem_of_le_half [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
@@ -342,13 +333,14 @@ theorem syncParticipantPubkeys_mem_of_le_half [NeZero preset.SYNC_COMMITTEE_SIZE
     (half : bits.bits.toArray.countP id ≤ preset.SYNC_COMMITTEE_SIZE.toNat / 2)
     {key : BLSPubkey} (member : key ∈ keys) : key ∈ committee.pubkeys.toList := by
   rw [syncParticipantPubkeys_eq_of_le_half computed half] at member
-  exact mem_pubkeys_of_mem_map_filter_zip member
+  exact SyncCommittee.mem_pubkeys_of_mem_participantKeys member
 
 /-- A sync check that reads no key has no signer: no bit of the committee is set. -/
-theorem map_filter_zip_eq_empty_of_syncParticipantPubkeys {committee : SyncCommittee preset}
+theorem SyncCommittee.participantKeys_eq_empty_of_syncParticipantPubkeys
+    {committee : SyncCommittee preset}
     {bits : Serialization.Ssz.Bitvector preset.SYNC_COMMITTEE_SIZE.toNat}
     (computed : syncParticipantPubkeys committee bits = .ok #[]) :
-    ((committee.pubkeys.toArray.zip bits.bits.toArray).filter (·.2)).map (·.1) = #[] := by
+    committee.participantKeys bits = #[] := by
   unfold syncParticipantPubkeys at computed
   dsimp only at computed
   -- The first two cases read one key, and the third reads the keys of the signers.

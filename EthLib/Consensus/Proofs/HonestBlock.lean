@@ -178,7 +178,8 @@ private theorem syncParticipantPubkeys_none [NeZero preset.SYNC_COMMITTEE_SIZE.t
     refine Array.filter_eq_empty_iff.mpr fun pair member => ?_
     have := none pair.2 (by simpa using (Array.of_mem_zip member).2)
     simp [this]
-  simp only [counted, empty, Ne.symm size, Nat.not_lt_zero, ↓reduceIte, Array.map_empty]
+  simp only [counted, SyncCommittee.participantKeys, empty, Ne.symm size, Nat.not_lt_zero,
+    ↓reduceIte, Array.map_empty]
   rfl
 
 /-- Each member that did not sign loses the participant reward.

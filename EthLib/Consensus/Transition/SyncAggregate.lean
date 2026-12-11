@@ -69,7 +69,7 @@ def syncParticipantPubkeys (committee : SyncCommittee preset)
     return #[Signatures.pointToPubkey (G1.add total (G1.neg absentPoint))]
   -- Otherwise: the keys of the members that signed, in committee order.
   else
-    return (pairs.filter (·.2)).map (·.1)
+    return committee.participantKeys bits
 
 /-- From Altair: the check of the signature of a sync aggregate, as the Ethereum wrapper does it.
 -/

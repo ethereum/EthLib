@@ -51,6 +51,14 @@ instance {preset : Preset} : SszType (SyncAggregate preset) :=
     (fun (syncCommitteeBits, syncCommitteeSignature) =>
       ⟨syncCommitteeBits, syncCommitteeSignature⟩)
 
+/-- The keys of the members of a committee whose bit is set, in committee order.
+
+A key that holds several seats is listed once for each of its seats whose bit is set. -/
+def SyncCommittee.participantKeys {preset : Preset} (committee : SyncCommittee preset)
+    (bits : Bitvector preset.SYNC_COMMITTEE_SIZE.toNat) : Array BLSPubkey :=
+  -- Each key with the bit of its seat, then the keys whose bit is set.
+  ((committee.pubkeys.toArray.zip bits.bits.toArray).filter (·.2)).map (·.1)
+
 /-- The signature of one member of the sync committee on a block root. -/
 structure SyncCommitteeMessage where
   /-- The slot of the message. -/

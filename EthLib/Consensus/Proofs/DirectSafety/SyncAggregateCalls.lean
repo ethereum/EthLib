@@ -75,10 +75,9 @@ theorem keys_size_le_of_syncAggregateCall {fork : Fork} {state : BeaconState pre
     (called : syncAggregateCall config state altair aggregate = some call) :
     call.1.size ≤ preset.SYNC_COMMITTEE_SIZE.toNat := by
   obtain ⟨_, _, _, -, -, -, rfl⟩ := syncAggregateCall_eq_some_iff.mp called
-  -- The keys are some of the pairs of a member key and its bit, one pair for each seat.
-  simpa using Array.size_filter_le (p := fun pair : BLSPubkey × Bool => pair.2)
-    (xs := (state.currentSyncCommittee altair).value.pubkeys.toArray.zip
-      aggregate.syncCommitteeBits.bits.toArray)
+  -- The keys are a sublist of the keys of the committee, which holds one key for each seat.
+  simpa using ((state.currentSyncCommittee altair).value.participantKeys_sublist
+    aggregate.syncCommitteeBits).length_le
 
 /-- Each sync aggregate call of a block lists at most one key for each seat of the committee. -/
 theorem keys_size_le_of_mem_blockSyncAggregateCalls {fork : Fork}
