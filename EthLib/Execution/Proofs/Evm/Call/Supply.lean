@@ -223,8 +223,8 @@ omit [GasMeter Meter] in
 theorem supplyLe_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     SupplyLe fork evm.state after.state := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  exact supplyLe_selfdestructTransfer hst
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact supplyLe_selfdestructTransfer run.stateOk
 
 /-- A successful preparation of a creation keeps the supply exactly. -/
 theorem supply_prepareCreation {tx tx' : TransactionState} {address : Address}

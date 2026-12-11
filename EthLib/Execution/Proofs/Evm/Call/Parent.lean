@@ -42,8 +42,8 @@ omit [GasMeter Meter] in
 theorem parent_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     after.state.parent = evm.state.parent := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  exact parent_selfdestructTransfer hst
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact parent_selfdestructTransfer run.stateOk
 
 /-! ## A step -/
 

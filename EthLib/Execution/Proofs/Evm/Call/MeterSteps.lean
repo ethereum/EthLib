@@ -185,13 +185,10 @@ theorem selfdestructOpStep_keeps (rules : MeterRules Q) {op : Op}
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    unfold finishSelfdestruct at h
-    split at h
-    · cases h
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact (rules.trans pre (rules.trans (rules.chargeGas_keeps h2 :)
-        (rules.chargeStateGas_keeps h3)) :)
+    -- The end of SELFDESTRUCT returns a run, whose result keeps the meter of the frame before it.
+    obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
+    exact (rules.trans pre (rules.trans (rules.chargeGas_keeps h2 :)
+      (rules.chargeStateGas_keeps h3)) :)
   · exact (rules.trans pre (rules.exhaust _) :)
 
 /-- Each instruction that gives the next frame keeps the relation. -/

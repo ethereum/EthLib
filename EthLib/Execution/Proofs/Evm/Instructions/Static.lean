@@ -493,7 +493,8 @@ theorem staticStep_selfdestructStep_of_isStatic {evm after : Evm fork Meter}
     StaticStep evm after := by
   obtain ⟨word, rest, paid, stack, hpaid, -, -, ⟨refund, finished⟩ | halted⟩ :=
     selfdestructStep_eq_ok h
-  · have dynamic := (finishSelfdestruct_eq_ok finished).1
+  · obtain ⟨run, -⟩ := finishSelfdestruct_steps finished
+    have dynamic := run.dynamicOk
     simp [hpaid.message, static] at dynamic
   · obtain ⟨error, rfl⟩ := halted
     exact hpaid.trans (staticStep_exceptionalHalt _ _)

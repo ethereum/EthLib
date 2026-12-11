@@ -85,8 +85,8 @@ omit [GasMeter Meter] in
 theorem createdAccounts_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     after.state.createdAccounts = evm.state.createdAccounts := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  exact createdAccounts_selfdestructTransfer hst
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact createdAccounts_selfdestructTransfer run.stateOk
 
 /-! ## The frames that keep the relation -/
 
@@ -111,8 +111,8 @@ theorem deletesCreated_finishSelfdestruct (hfork : .dencun ≤ fork) {beneficiar
     {refund : Nat} {evm after : Evm fork Meter}
     (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     DeletesCreated evm after := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  have hc := createdAccounts_selfdestructTransfer hst
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  have hc := createdAccounts_selfdestructTransfer run.stateOk
   refine ⟨fun x hx => hc ▸ hx, fun x hx => ?_⟩
   dsimp only at hx ⊢
   split at hx

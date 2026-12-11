@@ -199,8 +199,8 @@ omit [GasMeter Meter] in
 theorem settledLe_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     SettledLe fork evm.state after.state := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  exact settledLe_selfdestructTransfer hst
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact settledLe_selfdestructTransfer run.stateOk
 
 /-! ## A step -/
 

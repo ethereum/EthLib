@@ -57,9 +57,9 @@ private theorem hasCodes_finishSelfdestruct {beneficiary : Address} {refund : Na
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     (HasCodes evm.state → HasCodes after.state) ∧
       (HasPreCodes evm.state → HasPreCodes after.state) := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  exact ⟨hasCodes_selfdestructTransfer hst,
-    hasPreCodes_selfdestructTransfer hst⟩
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact ⟨hasCodes_selfdestructTransfer run.stateOk,
+    hasPreCodes_selfdestructTransfer run.stateOk⟩
 
 /-! ## A step -/
 

@@ -133,9 +133,9 @@ private theorem paysSlots_selfdestructStep {evm after : Evm fork StateGasMeter}
     obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
     -- The frame may pay state gas for a new account.
     have paid := (pre.trans (surplusKept_chargeGas h2)).trans (surplusKept_chargeStateGas h3)
-    obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+    obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
     -- The move of the balance keeps the counted slots, and the frame stops.
-    have hslots := nonceOrCodeFreshSlots_selfdestructTransfer hst
+    have hslots := nonceOrCodeFreshSlots_selfdestructTransfer run.stateOk
     refine PaysSlots.of_le running paid.1 (paid.2.trans (le_of_eq ?_))
     simp only [slotSurplus, hslots]
   · exact paysSlots_exceptionalHalt _ _ _

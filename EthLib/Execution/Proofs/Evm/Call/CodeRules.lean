@@ -109,8 +109,8 @@ theorem stepRules_keepsCodeRules (P : ByteArray → Prop) :
   tstore _ _ _ _ := .of_codeWrites rfl
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := by
-    obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-    exact .of_codeWrites (codeWrites_selfdestructTransfer hst)
+    obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+    exact .of_codeWrites (codeWrites_selfdestructTransfer run.stateOk)
   incrementNonce _ _ _ h := .of_codeWrites (codeWrites_modifyState h)
   incorporate h := by rw [state_incorporateChild]; exact h
 

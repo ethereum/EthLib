@@ -112,8 +112,8 @@ omit [GasMeter Meter] in
 private theorem readsLe_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     evm.state.ReadsLe after.state := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  exact readsLe_selfdestructTransfer hst
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact readsLe_selfdestructTransfer run.stateOk
 
 /-- Each write of a step keeps every read of the state. -/
 theorem stepRules_readsLe :

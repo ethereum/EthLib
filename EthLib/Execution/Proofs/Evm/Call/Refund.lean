@@ -138,9 +138,9 @@ theorem refundKept_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     RefundKept evm after := by
   refine .of_keepsPlain (stepRules_keepsPlain.selfdestruct beneficiary refund h) fun _ => ?_
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
   unfold refundSurplus clearedRefund nonceOrCodeClearedSlots
-  rw [nonceOrCodeSlots_selfdestructTransfer slotsOf_clearedSlots hst]
+  rw [nonceOrCodeSlots_selfdestructTransfer slotsOf_clearedSlots run.stateOk]
   dsimp only
   omega
 
@@ -553,7 +553,7 @@ theorem counterLe_step (hfork : fork < .istanbul) {evm : Evm fork Meter}
     · exact Int.le_refl _
   rcases T.step inc h with ⟨-, after, rfl, hsd⟩ | ⟨-, keeps⟩
   · refine T.selfdestructStep (fun _ refund h => ?_) hsd
-    obtain ⟨-, st, -, rfl⟩ := finishSelfdestruct_eq_ok h
+    obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
     exact Int.le_add_of_nonneg_right (Int.natCast_nonneg refund)
   · exact keeps
 
