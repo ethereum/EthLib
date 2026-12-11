@@ -9,11 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `slack_le_of_mem_justifyingBalances_of_rates` (new, `Consensus/Proofs/Transition/FfgSlackChurn.lean`) bounds the slack of a checkpoint along a chain under each of its weights by the departure queues at every fork, with a cap `exitCap` on the exit churn that the caller supplies (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  `stake_sdiff_activeSetAt_le_of_rates` (new, same file) and `stake_sdiff_getActiveValidatorIndices_le_of_rates` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) are its steps, and the theorems before Gloas now follow from them with `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` as the cap.
+- In Lean, `slack_le_of_mem_justifyingBalances_of_rates` (new, `Consensus/Proofs/Transition/FfgSlackChurn.lean`) bounds the slack of a checkpoint along a chain under each of its weights by the departure queues, for a run from Electra that ends at any fork, Gloas included, with a cap `exitCap` on the exit churn that the caller supplies (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `stake_sdiff_activeSetAt_le_of_rates` (new, same file) and `stake_sdiff_getActiveValidatorIndices_le_of_rates` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) are its steps.
+  `stake_sdiff_getActiveValidatorIndices_le_of_run`, `stake_sdiff_activeSetAt_le_of_run` and `slack_le_of_mem_justifyingBalances` now follow from them, with `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` as the cap.
   `Run.departureAllowance` takes the cap `exitCap` as an argument, before `cap`; the theorems before Gloas pass `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
-  `Run.exitChurn_le_of_lt_glamsterdam` (new, same file) gives that cap before Gloas.
+  `Run.exitChurn_le_of_lt_glamsterdam` (new, `DepartureQueue/Window.lean`) gives that cap before Gloas.
   `exitChurnLimitAtFork_le_of_total` (new, `Consensus/Proofs/Churn.lean`) gives the cap from Gloas, from a ceiling on the total active balance; it was private in `ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`.
+  For a run that crosses into Gloas, `exitCapFor` (`DirectSafety/GloasChurn.lean`) gives one cap at every fork.
 
 - In Lean, `change_le_forkDrift_of_mem_justifyingBalances` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) bounds the joins, twice the leaves and the change of weights in the change hypothesis of `accountable_safety_of_change_slack`, under each weight of a checkpoint along a chain, by the a priori drift of the window, at every fork (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The reference is the unslashed active set of a state `x`, with its effective balances.
@@ -228,9 +230,9 @@ Not yet released.
 - In Lean, `PinDrift.Internal.indexable_of_early` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) gives 64-bit registry positions before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
 
 - In Lean, a step leaves the validators it appends with no assigned epoch at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
-  `Step.new_validators_unassigned` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) states it: the steps of a block before its operations keep the size of the registry, also from Gloas.
+  `Step.new_validators_unassigned` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) states it.
+  It holds from Gloas too, since the steps of a block before its operations keep the size of the registry.
   `advanceSlotAcross_new_validators_unassigned` (new, `Consensus/Proofs/Transition/RegistryLifecycle.lean`) states the slot case, which holds at every fork.
-  The pin of the fast confirmation rule reads it where it read the before-Gloas form.
 
 - In Lean, the proof that the departure charges of the counting branch of the fast confirmation rule's pin fit the reserve's queue window no longer reads the setting's premise that it is before Gloas; its Gloas case reads the exit and consolidation churns of EIP-8061 (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinTerms.exitChurnGloas` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/QuorumReserve.lean`) names the Gloas exit churn that `pinTerms` reads, with the same value; `pinTerms` reads the Gloas consolidation churn through `DirectSafety.Apriori.gloasConsolidationChurn`, also with the same value.
@@ -1518,7 +1520,7 @@ Not yet released.
   A key that has begun to exit before the step must be activated, as a hypothesis, and a block never appends a slashed key.
   The pin's closure of the created keys reads it.
 
-- `Step.new_validators_unassigned` says that a step from Electra and before Gloas leaves every validator it appends with no activation or exit epoch; the pin's `created_first_state` reads it.
+- `Step.new_validators_unassigned` says that a step leaves every validator it appends with no activation or exit epoch; the pin's `created_first_state` reads it.
 
 - A signing root in one domain type is never one in another, unless SHA-256 collides on the signing data ([#3433](https://github.com/ethereum/EthLib/issues/3433)).
   `computeSigningRoot_ne_or_collision_of_domain_ne` states it for two different domains, and `computeSigningRoot_ne_or_collision_of_domainType_ne` for two domain types at any fork versions and chains.
@@ -2814,12 +2816,14 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the departure lemmas below change so that they hold at every fork; migrate each call as listed (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, the departure lemmas below change, move or go away, so that the slack bound holds at every fork; migrate each call as listed (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   - `Step.new_validators_unassigned` drops `early`.
   - `Run.chargedExitStake_le` drops `early`.
   - `Run.exitingStake_le` drops `early`.
   - `Run.exit_inherited_or_charged` was `Run.departure_origin_of_lt_glamsterdam`, and drops `early`.
   - `Step.new_validators_unassigned_any_fork` is removed; use `Step.new_validators_unassigned`.
+  - `Run.departureAllowance` takes the exit cap `exitCap` before `cap`; before Gloas, pass `config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat`.
+    The conclusions of `stake_sdiff_getActiveValidatorIndices_le_of_run`, `churnTerm_le`, `stake_sdiff_activeSetAt_le_of_run`, `slack_le_of_mem_justifyingBalances`, `stake_sdiff_processSlot_le_of_run` and `LinkWithChurn.le_of_run` pass that argument; no hypothesis changes.
   - `Run.steps_indexable` was `PinDrift.Internal.Run.steps_indexable` (`ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) and moves to `Transition/Trace.lean`.
 
 - In Lean, the relation of the two Gloas removals of an invalid payload now holds past a first removal (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

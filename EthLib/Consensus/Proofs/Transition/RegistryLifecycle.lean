@@ -1540,7 +1540,9 @@ theorem advanceSlotAcross_new_validators_unassigned {m n : ForkedBeaconState pre
 
 /-- At every fork, a step leaves the validators it appends with no assigned epoch.
 
-A block appends them in its operations, and a slot in the pending deposits of its epoch step. -/
+A block appends them in its operations, and a slot in the pending deposits of its epoch step.
+
+From Gloas the payload of the parent, applied before the operations, keeps the registry size. -/
 theorem Step.new_validators_unassigned {m n : ForkedBeaconState preset}
     (step : Step config checks m n) :
     ∀ (i : Nat) (w : Validator), m.state.validators.data.size ≤ i →
