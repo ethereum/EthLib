@@ -6852,7 +6852,8 @@ The caller supplies three bounds, each for every such state of the window.
 The theorem takes the two checkpoints from the current epoch of `x` to `high`, and the premises of both bounds for the state of each weight.
 It assumes a run from `x` to each state of the chain at the last slot of an epoch from the lower checkpoint epoch to one past the higher one.
 No theorem gives that run from the chain, even for a chain that comes from a run, since `Run.chainSteps` goes one way.
-A caller can meet it only when no such state comes before `x` on the chain, for example when `x` is the state at the last slot of the epoch before the lower one.
+No run from `x` can reach such a state that comes before `x` on the chain, since slots never fall and a slot takes at most one block, though no theorem states it.
+The assumption can hold when `x` is the state at the last slot of the epoch before the lower one, since every such state then comes after `x`.
 For a checkpoint of the previous epoch of the state of the weight, its slack holds the boundary stake, which the drift already charges twice, so the bound counts that stake twice more.
 
 `accountable_safety_dynamic` (`AccountableSafety.lean`) is Gasper Theorem 8.3.
