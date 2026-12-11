@@ -81,7 +81,7 @@ theorem signingContextKept_stateTransition {signed : SignedBeaconBlock preset fo
 
 /-- A state at which a block runs an attestation follows the state before the block by a run.
 
-It follows the steps before the operations, the slashings and some attestations of the block.
+It follows the steps before the operations, the slashings, then any attestations.
 
 It keeps the committees of nearby epochs and what a signature check reads. -/
 theorem runKept_attestationsPrefix {block : BeaconBlock preset fork}
@@ -92,7 +92,7 @@ theorem runKept_attestationsPrefix {block : BeaconBlock preset fork}
     (slashings : block.body.attesterSlashings.data.toList.foldlM
       (processAttesterSlashing config checks) proposersDone = .ok first)
     {parentSlot : Slot} {earlier : List (Attestation preset fork)}
-    -- The attestations that run before it.
+    -- Any attestations, such as those of the block that run before it.
     (attested : earlier.foldlM (processAttestation config checks · parentSlot ·) first = .ok mid) :
     RunKept state mid ∧ SigningContextKept state mid :=
   let ⟨frame, active, mixes⟩ := kept_attestationsPrefix started proposers slashings attested

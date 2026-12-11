@@ -1307,7 +1307,7 @@ theorem processBlock_attestationSplit
 
 /-- A state at which a block runs an attestation is a frame of the state before the block.
 
-It follows the steps before the operations, the slashings and some attestations of the block.
+It follows the steps before the operations, the slashings, then any attestations.
 
 It keeps activity up to the fixed epoch and writes at most the mix of the current epoch. -/
 theorem kept_attestationsPrefix {engine : ExecutionEngine preset fork}
@@ -1319,7 +1319,7 @@ theorem kept_attestationsPrefix {engine : ExecutionEngine preset fork}
     (slashings : block.body.attesterSlashings.data.toList.foldlM
       (processAttesterSlashing config checks) proposersDone = .ok first)
     {parentSlot : Slot} {earlier : List (Attestation preset fork)}
-    -- The attestations that run before it.
+    -- Any attestations, such as those of the block that run before it.
     (attested : earlier.foldlM (processAttestation config checks · parentSlot ·) first = .ok mid) :
     Frame state mid ∧ ActiveKept (activityFixedEpoch state) state mid ∧
       MixesKeptBut (getCurrentEpoch state) state mid := by
