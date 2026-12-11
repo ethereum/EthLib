@@ -8,6 +8,8 @@ public import EthLib.Serialization.Proofs.Rlp.Item
 # `Serialization.Proofs.Rlp.Encode`
 
 The bound on a length in the RLP encoding.
+
+What a successful encoding is made of.
 -/
 
 @[expose] public section
@@ -66,5 +68,52 @@ theorem encode_list_too_long (items : List Item) (payload : ByteArray)
   show (fun prefixBytes => prefixBytes ++ payload) <$> lengthPrefix .list payload.size = _
   rw [lengthPrefix_too_long .list payload.size h]
   rfl
+
+/-! ## The shapes of a successful encoding -/
+
+/-- What a successful encoding of a byte string is made of. -/
+theorem encodeBytes_ok (data e : ByteArray) (h : encodeBytes data = .ok e) :
+    (isSingleLowByte data = true ∧ e = data) ∨
+      (isSingleLowByte data = false ∧
+        ∃ pre, lengthPrefix .bytes data.size = .ok pre ∧ e = pre ++ data) := by
+  unfold encodeBytes at h
+  cases hSingle : isSingleLowByte data
+  · cases hPre : lengthPrefix .bytes data.size with
+    | error err => simp [hSingle, hPre, bind, Except.bind] at h
+    | ok pre =>
+      simp [hSingle, hPre, bind, Except.bind, pure, Except.pure] at h
+      exact .inr ⟨rfl, pre, by simp, h.symm⟩
+  · simp [hSingle] at h
+    exact .inl ⟨rfl, h.symm⟩
+
+/-- What a successful join of the encodings of a nonempty list of items is made of.
+
+The encoding of the first item comes first, then the joined encodings of the rest. -/
+theorem joinEncodings_cons_ok (item : Item) (rest : List Item) (e : ByteArray)
+    (h : joinEncodings (item :: rest) = .ok e) :
+    ∃ head tail, encode item = .ok head ∧ joinEncodings rest = .ok tail ∧ e = head ++ tail := by
+  rw [joinEncodings_cons] at h
+  cases hHead : encode item with
+  | error err => simp [hHead, bind, Except.bind] at h
+  | ok head =>
+    cases hTail : joinEncodings rest with
+    | error err => simp [hHead, hTail, bind, Except.bind] at h
+    | ok tail =>
+      simp [hHead, hTail, bind, Except.bind, pure, Except.pure] at h
+      exact ⟨head, tail, by simp, by simp, h.symm⟩
+
+/-- What a successful encoding of a list is made of. -/
+theorem encode_list_ok (items : List Item) (e : ByteArray) (h : encode (.list items) = .ok e) :
+    ∃ payload pre, joinEncodings items = .ok payload ∧ lengthPrefix .list payload.size = .ok pre ∧
+      e = pre ++ payload := by
+  rw [encode] at h
+  cases hJoin : joinEncodings items with
+  | error err => simp [hJoin, bind, Except.bind] at h
+  | ok payload =>
+    cases hPre : lengthPrefix .list payload.size with
+    | error err => simp [hJoin, hPre, bind, Except.bind] at h
+    | ok pre =>
+      simp [hJoin, hPre, bind, Except.bind, pure, Except.pure] at h
+      exact ⟨payload, pre, by simp, hPre, h.symm⟩
 
 end EthLib.Serialization.Rlp

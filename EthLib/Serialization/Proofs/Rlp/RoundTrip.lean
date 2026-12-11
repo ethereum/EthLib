@@ -2,6 +2,7 @@ module
 
 import EthLib.Base.Proofs.Bytes
 public import EthLib.Serialization.Proofs.Rlp.Bytes
+public import EthLib.Serialization.Proofs.Rlp.Encode
 public import EthLib.Serialization.Proofs.Rlp.Loops
 public import EthLib.Serialization.Rlp.Decode
 public import EthLib.Serialization.Proofs.Rlp.Item
@@ -245,20 +246,6 @@ theorem readItem_single {input : ByteArray} {pos stop : Nat} (data : ByteArray) 
       rfl
   · cases h
 
-/-- What a successful encoding of a list is made of. -/
-theorem encode_list_ok (items : List Item) (e : ByteArray) (h : encode (.list items) = .ok e) :
-    ∃ payload pre, joinEncodings items = .ok payload ∧ lengthPrefix .list payload.size = .ok pre ∧
-      e = pre ++ payload := by
-  rw [encode] at h
-  cases hJoin : joinEncodings items with
-  | error err => simp [hJoin, bind, Except.bind] at h
-  | ok payload =>
-    cases hPre : lengthPrefix .list payload.size with
-    | error err => simp [hJoin, hPre, bind, Except.bind] at h
-    | ok pre =>
-      simp [hJoin, hPre, bind, Except.bind, pure, Except.pure] at h
-      exact ⟨payload, pre, by simp, hPre, h.symm⟩
-
 /-- The encoding of a list starts with a byte of at least `0xc0`.
 
 So it never starts like a byte string, whose first byte is below `0xc0`. -/
@@ -276,34 +263,6 @@ theorem encode_list_head (items : List Item) (e : ByteArray) (h : encode (.list 
   simp only [UInt8.not_le] at hLow
   repeat' split at hList
   all_goals (try simp only at hList) <;> (repeat' split at hList) <;> simp at hList
-
-/-- What a successful encoding of a byte string is made of. -/
-theorem encodeBytes_ok (data e : ByteArray) (h : encodeBytes data = .ok e) :
-    (isSingleLowByte data = true ∧ e = data) ∨
-      (isSingleLowByte data = false ∧ ∃ pre, lengthPrefix .bytes data.size = .ok pre ∧ e = pre ++ data) := by
-  unfold encodeBytes at h
-  cases hSingle : isSingleLowByte data
-  · cases hPre : lengthPrefix .bytes data.size with
-    | error err => simp [hSingle, hPre, bind, Except.bind] at h
-    | ok pre =>
-      simp [hSingle, hPre, bind, Except.bind, pure, Except.pure] at h
-      exact .inr ⟨rfl, pre, by simp, h.symm⟩
-  · simp [hSingle] at h
-    exact .inl ⟨rfl, h.symm⟩
-
-/-- What a successful encoding of a nonempty list of items is made of. -/
-theorem joinEncodings_cons_ok (item : Item) (rest : List Item) (e : ByteArray)
-    (h : joinEncodings (item :: rest) = .ok e) :
-    ∃ head tail, encode item = .ok head ∧ joinEncodings rest = .ok tail ∧ e = head ++ tail := by
-  rw [joinEncodings_cons] at h
-  cases hHead : encode item with
-  | error err => simp [hHead, bind, Except.bind] at h
-  | ok head =>
-    cases hTail : joinEncodings rest with
-    | error err => simp [hHead, hTail, bind, Except.bind] at h
-    | ok tail =>
-      simp [hHead, hTail, bind, Except.bind, pure, Except.pure] at h
-      exact ⟨head, tail, by simp, by simp, h.symm⟩
 
 mutual
 
