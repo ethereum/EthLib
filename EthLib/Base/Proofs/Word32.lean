@@ -72,10 +72,16 @@ theorem toNat_uint32OfBytes (b0 b1 b2 b3 : UInt8) :
     or_mul_two_pow (a := b0.toNat + b1.toNat * 2 ^ 8 + b2.toNat * 2 ^ 16) _ 24 (by omega)]
   omega
 
-/-- A word rolled left by `s` from 1 to 31: its low `32 - s` bits move up, its top `s` bits down. -/
-theorem toNat_rotl32 (x s : UInt32) (h0 : 0 < s.toNat) (h32 : s.toNat < 32) :
+/-- A word rolled left by `s` below 32: its low `32 - s` bits move up, its top `s` bits down. -/
+theorem toNat_rotl32 (x s : UInt32) (h32 : s.toNat < 32) :
     (rotl32 x s).toNat = x.toNat * 2 ^ s.toNat % 2 ^ 32 + x.toNat / 2 ^ (32 - s.toNat) := by
   have hx := x.toNat_lt
+  -- A roll by 0 shifts by 0 both ways, since `32 - 0` wraps to 0.
+  by_cases h0 : s.toNat = 0
+  · have : s = 0 := UInt32.toNat_inj.mp (by simpa using h0)
+    subst this
+    simp [rotl32]
+    omega
   have hs : (32 - s).toNat = 32 - s.toNat := by
     rw [UInt32.toNat_sub_of_le _ _ (UInt32.le_iff_toNat_le.mpr (by simp; omega))]
     rfl

@@ -40,9 +40,9 @@ theorem quarterRound_eq_spec (a b c d : UInt32) :
         (quarterRound a b c d).2.2.1.toNat, (quarterRound a b c d).2.2.2.toNat) =
       Rfc8439.quarterRound a.toNat b.toNat c.toNat d.toNat := by
   simp only [quarterRound, Rfc8439.quarterRound, Rfc8439.add, Rfc8439.roll, UInt32.toNat_add,
-    UInt32.toNat_xor, Base.toNat_rotl32 _ 16 (by decide) (by decide),
-    Base.toNat_rotl32 _ 12 (by decide) (by decide), Base.toNat_rotl32 _ 8 (by decide) (by decide),
-    Base.toNat_rotl32 _ 7 (by decide) (by decide)]
+    UInt32.toNat_xor, Base.toNat_rotl32 _ 16 (by decide),
+    Base.toNat_rotl32 _ 12 (by decide), Base.toNat_rotl32 _ 8 (by decide),
+    Base.toNat_rotl32 _ 7 (by decide)]
   rfl
 
 /-! ## The state and the block -/
