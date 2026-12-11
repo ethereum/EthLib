@@ -15,7 +15,7 @@ It holds when the signers of the previous epoch hold at most the total active ba
 
 That condition holds when no pending attestation is left and no participation flag is set.
 
-From Altair it also holds when each signer of the previous epoch is active in the current epoch.
+It also holds when each signer of the previous epoch is active in the current epoch.
 -/
 
 @[expose] public section
@@ -140,8 +140,8 @@ theorem NoExitAtBoundary.signersWithinActive (altair : .altair ≤ fork)
     (getActiveValidatorIndicesChecked_of_getUnslashedParticipatingIndices listed)).mp activeBefore
   have present := getValidator_eq_ok_iff.mp found
   obtain rfl : other = validator := Option.some.inj (read.symm.trans present)
-  exact mem_getActiveValidatorIndices_of_isActiveAt (isActiveAt_eq_true_iff.mpr
-    ⟨other, present, noExit.isActiveValidator_currentEpoch (Array.mem_of_getElem? present) unslashed wasActive⟩)
+  exact mem_getActiveValidatorIndices_of_isActiveAt (isActiveAt_eq_true_iff.mpr ⟨other, present,
+    noExit.isActiveValidator_currentEpoch (Array.mem_of_getElem? present) unslashed wasActive⟩)
 
 /-- At the genesis epoch no validator exits at the boundary.
 
@@ -151,13 +151,6 @@ theorem NoExitAtBoundary.of_genesis (first : (getCurrentEpoch state).toNat = 0) 
   intro validator _ _ active same
   rw [getPreviousEpoch_eq_of_genesis first, ← same] at active
   simp [isActiveValidator] at active
-
-/-- The caching of a slot keeps the condition on the exits: it keeps the registry and the slot. -/
-theorem NoExitAtBoundary.of_processSlot {cached : BeaconState preset fork}
-    (noExit : NoExitAtBoundary state) (cachedOk : processSlot state = .ok cached) :
-    NoExitAtBoundary cached := by
-  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  exact noExit
 
 /-- The first three steps of the epoch raise a measure by at most the issuance of a budget.
 
