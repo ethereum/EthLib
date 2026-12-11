@@ -11197,7 +11197,7 @@
       {"constructor": "finalizedNotOfState", "code": 21}]}],
    "error_class": "LightClientError",
    "docstring":
-   "The update that a full node serves for a block, from the blocks and their post states.\n\nThe type names the update, the finality update or the optimistic update that it gives.\n\nThe first fork is that of the block, the second that of its parent, which the update takes.\n\nThe third is the fork of the finalized block, at or before the second.\n\n`None` for the finalized block stands for a finalized block that the node does not know."},
+   "The update that a full node serves for a block, from the blocks and their post states.\n\nThe type names the update, the finality update or the optimistic update that it gives.\n\nThe first fork is that of the block, the second that of its parent, which the update takes.\n\nThe third is the fork of the finalized block, at or before the second, and can be Phase 0.\n\n`None` for the finalized block stands for a finalized block that the node does not know."},
   {"summary":
    "The SSZ bytes of a light client update, or of its finality or optimistic update.",
    "signature":

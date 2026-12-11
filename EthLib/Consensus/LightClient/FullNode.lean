@@ -42,11 +42,11 @@ open LightClientError (liftRoot specifiedFork)
 
 variable {preset : Preset} {fork : Fork}
 
-/-- The light client header of a block. -/
+/-- The light client header of a block.
+
+A block of Phase 0 has one too, since the finalized block of an update can be of Phase 0. -/
 def blockToLightClientHeader (config : Config) (block : SignedBeaconBlock preset fork) :
     Except LightClientError (LightClientHeader preset fork) := do
-  -- The fork is from Altair, the first with a light client.
-  let _ ← specifiedFork fork
   let message := block.message
   -- Let `e` be the epoch of the slot of the block.
   let epoch := computeEpochAtSlot preset message.slot
@@ -122,7 +122,8 @@ def createLightClientBootstrap (config : Config) (state : BeaconState preset for
 /-- The update that a block gives, from the block, its parent and their post states.
 
 The update is of the fork of the attested block, which the block may follow across a fork epoch.
--/
+
+The finalized block may be of an earlier fork, which can be Phase 0 before Altair starts. -/
 def createLightClientUpdate (config : Config) {signatureFork finalizedFork : Fork}
     (state : BeaconState preset signatureFork) (block : SignedBeaconBlock preset signatureFork)
     (attestedState : BeaconState preset fork) (attestedBlock : SignedBeaconBlock preset fork)

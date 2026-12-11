@@ -58,12 +58,12 @@ theorem hashTreeRoot_rooted {α : Type} [SszType α] (rooted : Rooted α) :
 
 /-- The header of a block is valid for the fork of its slot, when the schedule gives that fork.
 
-The schedule must put the forks from Capella to Heze in order. -/
+The fork must be from Altair, and the schedule must put the forks from Capella to Heze in order. -/
 theorem blockToLightClientHeader_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.PTC_SIZE.toNat] [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat]
     {config : Config} {block : SignedBeaconBlock preset fork}
-    {header : LightClientHeader preset fork}
+    {header : LightClientHeader preset fork} (altair : .altair ≤ fork)
     (made : blockToLightClientHeader config block = .ok header)
     (scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset block.message.slot) = fork)
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
@@ -75,8 +75,7 @@ theorem blockToLightClientHeader_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat
   obtain ⟨gloasStarted, denebStarted, capellaStarted⟩ := consensusForkAtEpoch_started
     scheduled ordered
   unfold blockToLightClientHeader at made
-  obtain ⟨⟨altair⟩, -, rest⟩ := bind_ok_iff.mp made
-  obtain ⟨bodyRoot, bodyRooted, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨bodyRoot, bodyRooted, rest⟩ := bind_ok_iff.mp made
   replace bodyRooted := LightClientError.liftRoot_ok.mp bodyRooted
   clear made
   by_cases gloas : Fork.glamsterdam ≤ fork
@@ -173,8 +172,7 @@ theorem blockToLightClientHeader_beacon {config : Config} {block : SignedBeaconB
       header.beacon = ⟨block.message.slot, block.message.proposerIndex, block.message.parentRoot,
         block.message.stateRoot, bodyRoot⟩ := by
   unfold blockToLightClientHeader at made
-  obtain ⟨_, -, rest⟩ := bind_ok_iff.mp made
-  obtain ⟨bodyRoot, bodyRooted, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨bodyRoot, bodyRooted, rest⟩ := bind_ok_iff.mp made
   refine ⟨bodyRoot, LightClientError.liftRoot_ok.mp bodyRooted, ?_⟩
   clear made
   -- Every branch keeps the beacon header that it built first.
@@ -185,7 +183,7 @@ theorem blockToLightClientHeader_beacon {config : Config} {block : SignedBeaconB
     | (obtain ⟨_, -, _, -, rfl⟩ := rest; rfl)
     | (obtain ⟨_, -, _, -, _, -, rfl⟩ := rest; rfl)
 
-/-- A block of a fork from Altair has a light client header, under any schedule.
+/-- A block of any fork has a light client header, under any schedule.
 
 It needs the sizes of the preset in the block to be nonzero.
 
@@ -193,7 +191,7 @@ From Gloas the body must be sized, so that it has a root. -/
 theorem blockToLightClientHeader_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.PTC_SIZE.toNat] [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat]
-    {config : Config} (altair : .altair ≤ fork) (block : SignedBeaconBlock preset fork)
+    {config : Config} (block : SignedBeaconBlock preset fork)
     (sized : .glamsterdam ≤ fork → SszType.Sized block.message.body) :
     ∃ header, blockToLightClientHeader config block = .ok header := by
   -- Before Gloas the preset bounds every count of the body.
@@ -209,7 +207,7 @@ theorem blockToLightClientHeader_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.toNa
     have long : proof.length = Nat.log2 (executionBranchGindex fork) := by
       rw [computeMerkleProof_length block.message.body (by decide) proved]
       simp [executionBranchGindex, gloas]
-    simp [LightClientError.specifiedFork, altair, gloas, bodyRooted, proved, branchVector,
+    simp [gloas, bodyRooted, proved, branchVector,
       Base.exactArray, Base.exactArray?, long, LightClientError.liftRoot, Except.mapError, bind,
       Except.bind, pure, Except.pure]
   · by_cases capella : Fork.shapella ≤ fork
@@ -228,11 +226,11 @@ theorem blockToLightClientHeader_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.toNa
       have long : proof.length = Nat.log2 (executionBranchGindex fork) := by
         rw [computeMerkleProof_length block.message.body (by decide) proved]
         simp [executionBranchGindex, gloas]
-      simp [LightClientError.specifiedFork, altair, gloas, capella, bodyRooted, made, proved,
+      simp [gloas, capella, bodyRooted, made, proved,
         branchVector, Base.exactArray, Base.exactArray?, long, LightClientError.liftRoot,
         Except.mapError, bind, Except.bind, pure, Except.pure]
       split <;> simp
-    · simp [LightClientError.specifiedFork, altair, gloas, capella, bodyRooted,
+    · simp [gloas, capella, bodyRooted,
         LightClientError.liftRoot, Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- A state gives the bootstrap of a block when it passes the checks of the bootstrap on that block.
@@ -261,7 +259,7 @@ theorem createLightClientBootstrap_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.to
   have blockRooted : SszType.hashTreeRoot block.message = .ok blockRoot :=
     ofBlock.symm.trans headerRooted
   obtain ⟨lightHeader, madeHeader⟩ :=
-    blockToLightClientHeader_exists (config := config) altair block
+    blockToLightClientHeader_exists (config := config) block
       (fun _ => BeaconBlock.sized_body (SszType.sized_of_hashTreeRoot blockRooted))
   -- A committee is a fixed number of keys, so it has a root.
   obtain ⟨node, nodeRooted⟩ := SszType.hashTreeRoot_total
@@ -340,7 +338,7 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
   cases built
   replace proved := LightClientError.liftRoot_ok.mp proved
   -- The header is valid and has the root of the block.
-  have valid := blockToLightClientHeader_valid madeHeader scheduled ordered
+  have valid := blockToLightClientHeader_valid altair madeHeader scheduled ordered
   obtain ⟨bodyRoot, bodyRooted, beacon⟩ := blockToLightClientHeader_beacon madeHeader
   have trusted : SszType.hashTreeRoot header.beacon = .ok root := by
     rw [beacon]

@@ -286,7 +286,8 @@ def createLightClientUpdateOf
     attestedBlock, finalizedBlock) := args
   let (preset, fork) ← lightClientPresetAndFork name.toUTF8 fork.toUTF8
   let (_, attestedFork) ← lightClientPresetAndFork name.toUTF8 attestedFork.toUTF8
-  let (_, finalizedFork) ← lightClientPresetAndFork name.toUTF8 finalizedFork.toUTF8
+  -- The finalized block can be of Phase 0, before the fork of the light client.
+  let finalizedFork ← forkOf finalizedFork.toUTF8
   let config ← configWithValue name replacements
   if earlier : finalizedFork ≤ attestedFork then
     let finalized ← finalizedBlock.mapM (decodeAs (SignedBeaconBlock preset finalizedFork))
@@ -304,7 +305,7 @@ The type names the update, the finality update or the optimistic update that it 
 
 The first fork is that of the block, the second that of its parent, which the update takes.
 
-The third is the fork of the finalized block, at or before the second.
+The third is the fork of the finalized block, at or before the second, and can be Phase 0.
 
 `None` for the finalized block stands for a finalized block that the node does not know. -/
 @[export eth_consensus_create_light_client_update]
