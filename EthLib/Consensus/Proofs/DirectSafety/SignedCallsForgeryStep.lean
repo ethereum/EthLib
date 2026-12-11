@@ -340,4 +340,30 @@ theorem twoRunsAggregateAnyFailProbabilityOn_signedPayloadCalls_le_coCdhAdvantag
     (fun _ z _ _ member => z.1.mem_signedPayloadCallList member) hq
     (fun a z hz => z.1.signedPayloadCallList_bounds (hB a z hz)) hchar
 
+/-- On the mainnet preset a block lists at most 168 signed and payload calls and 17303584 keys.
+
+These are the shares of a block in `H` and `K` of the bound above. -/
+theorem signedPayloadCalls_perBlock_mainnet :
+    (Preset.mainnet.largestAggregateCallsPerBlock +
+        2 * Preset.mainnet.MAX_PROPOSER_SLASHINGS.toNat +
+        Preset.mainnet.MAX_PAYLOAD_ATTESTATIONS.toNat,
+      Preset.mainnet.largestAggregateCallsPerBlock * Preset.mainnet.largestAttesters +
+        2 * Preset.mainnet.MAX_PROPOSER_SLASHINGS.toNat +
+        Preset.mainnet.MAX_PAYLOAD_ATTESTATIONS.toNat * Preset.mainnet.PTC_SIZE.toNat) =
+      (168, 17303584) := by
+  decide
+
+/-- On the minimal preset a block lists at most 168 signed and payload calls and 1081440 keys.
+
+These are the shares of a block in `H` and `K` of the bound above. -/
+theorem signedPayloadCalls_perBlock_minimal :
+    (Preset.minimal.largestAggregateCallsPerBlock +
+        2 * Preset.minimal.MAX_PROPOSER_SLASHINGS.toNat +
+        Preset.minimal.MAX_PAYLOAD_ATTESTATIONS.toNat,
+      Preset.minimal.largestAggregateCallsPerBlock * Preset.minimal.largestAttesters +
+        2 * Preset.minimal.MAX_PROPOSER_SLASHINGS.toNat +
+        Preset.minimal.MAX_PAYLOAD_ATTESTATIONS.toNat * Preset.minimal.PTC_SIZE.toNat) =
+      (168, 1081440) := by
+  decide
+
 end EthLib.Consensus.DirectSafety
