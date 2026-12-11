@@ -1295,7 +1295,7 @@ The corresponding client and server step lemmas establish these conditions when 
 Completion checks the saved chain again, so these identity theorems hold even for caller-constructed states.
 That is certificate validation only: a caller-built state in a Finished phase can complete without any CertificateVerify check.
 `Reachable` (`Networking/Proofs/Quic/Tls/Handshake.lean`) names the states that a start, then accepted steps of one endpoint, produce.
-`Reachable.certificateVerify_verified` (same file) proves that on such a state past the peer's CertificateVerify, the signature of that message verified under the key of the peer's authenticated certificate.
+`Reachable.certificateVerify_verified` (same file) proves that on such a state that waits for the peer's Finished or is complete, the signature of the peer's CertificateVerify verified under the key of the peer's authenticated certificate.
 Its content is that of the peer's role, RFC 9846 §4.5.2, and hashes the transcript before that message, which the transcript of the state extends.
 No theorem shows that this transcript ends with the Certificate message that carried the chain.
 `clientStep_completion_certificateVerify` and `serverStep_completion_certificateVerify` give that signature for the chain of each completion that a step returns on a reachable state.
