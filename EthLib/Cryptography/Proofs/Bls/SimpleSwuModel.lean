@@ -175,7 +175,9 @@ It is the isogeny of Appendix E.3 at the point of the map of §6.6.2, as §6.6.3
 
 The equation holds for every choice of square root.
 
-Both points are valid, since the isogeny sends every point of `E'` to a valid point. -/
+It compares the points that two triples stand for, and an invalid triple stands for `0`.
+
+Both points are valid, by separate theorems on the isogeny. -/
 theorem toPoint_isoMapG2_simpleSwu_eq_spec {sqrt : Fp2 → Fp2}
     (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a) (u : Fp2) :
     G2.toPoint (isoMapG2 (simpleSwu u)) =

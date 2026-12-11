@@ -228,7 +228,7 @@ theorem yDen_eq (hI : I * I = -1) (x : F) : yDen I x = (x + 6 - 6 * I) ^ 3 := by
   rw [yDen, k42_eq, k41_eq, k40_eq]
   linear_combination (-108 * x - 648 + 216 * I) * hI
 
-/-- Nine times `x_num` is a polynomial with small coefficients. -/
+/-- In characteristic `p`, nine times `x_num` is a polynomial with small coefficients. -/
 theorem nine_mul_xNum (x : F) :
     9 * xNum I x = x ^ 3 + (12 - 12 * I) * x ^ 2 - 24 * I * x + (304 + 304 * I) := by
   rw [xNum]
@@ -236,7 +236,7 @@ theorem nine_mul_xNum (x : F) :
     x ^ 2 * nine_mul_k12 (F := F) (I := I) + x * nine_mul_k11 (F := F) (I := I) +
     nine_mul_k10 (F := F) (I := I)
 
-/-- Twenty-seven times `y_num` is a polynomial with small coefficients. -/
+/-- In characteristic `p`, twenty-seven times `y_num` is a polynomial with small coefficients. -/
 theorem twentySeven_mul_yNum (x : F) :
     27 * yNum I x = -x ^ 3 + (-18 + 18 * I) * x ^ 2 + 264 * I * x + (752 + 752 * I) := by
   rw [yNum]
