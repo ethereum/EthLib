@@ -6603,14 +6603,17 @@ No theorem gives a run to the state of a weight, even when the chain comes from 
 The churn would not bound the change of weights alone: the inactivity leak, penalties and slashings lower effective balances outside any churn, so a bound over a window also needs a budget for those losses.
 
 `change_le_forkDrift_of_mem_justifyingBalances` (`Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) bounds the change term of `accountable_safety_of_change_slack` under each weight of a checkpoint along a chain, at every fork, by the drift of direct safety and two terms for slashed validators.
+The change term is the joins, twice the leaves and the change of weights; the slack, the fourth summand of that hypothesis, is the subject of the slack bound above.
 Its reference set is the unslashed validators active at the current epoch of a state `x`, and its reference weights are their effective balances at `x`, and zero outside that set.
 The validator set of the checkpoint is the active set of its epoch, as in the refinement above.
 The theorem takes a run from a genesis state to `x` and a run from `x` to the state of the weight, as `stateDrift_le_forkDrift` does.
 It takes the premises of that theorem on the preset: its parameters, its cap order, aligned largest effective balances and at least two slots per epoch.
 It also takes them on the window: at most `2^40` keys from Gloas on, the state of the weight by epoch `high + 1` and the guard `forkGuardAt` of the window at `x`.
-Last, it takes the epoch of the checkpoint at least the current epoch of `x`.
+Last, it requires the epoch of the checkpoint to be at least the current epoch of `x`.
+It also returns that epoch as the current or the previous epoch of the state of the weight, so a caller can meet the window premise from the epochs of the checkpoints.
 The run to the state of the weight is a premise for the same reason as above: no theorem gives it from the chain.
 `change_le_stateDrift` (same file) is the step: the joins, twice the leaves and the change of weights, in Gwei of effective balances, are at most `stateDrift` from `x` to the state of the weight, plus the two terms.
+The reference weights are zero outside the reference set, so the joins weigh zero, and the weight of a validator that joins counts as a gain.
 `stateDrift` charges, by public key, each loss of weight of an unslashed reference validator twice, each gain or join once, and twice the boundary stake, the unslashed validators active at the previous epoch of the state of the weight and not at its current one.
 `stateDrift_le_forkDrift` bounds it by `forkDrift`, the a priori drift of the window, which reads only `x` and the epoch `high`.
 The theorem leaves two terms unbounded.
@@ -6618,12 +6621,16 @@ The first is twice the stake at `x` of the reference validators that the state o
 The second is the stake, under the weight, of the validators of the set of the checkpoint that the state of the weight records as slashed, among them those already slashed at `x` that are still active.
 The drift charges neither term, since it reads only keys unslashed at the state of the weight: `referenceLoss` skips a key slashed there, and `recentKeys` holds only unslashed keys.
 Direct safety charges such keys through `accountableKeys` instead, when a block of either tail applies a slashing that names them, but an on-chain slashing need not be an offence of the model.
-The second term covers every validator of the set slashed at the state of the weight, not only those slashed at `x`: a validator slashed after `x` is out of the key sets of the drift, and its effective balance can still rise, for example by a top-up deposit.
+The second term covers every validator of the set slashed at the state of the weight, not only those slashed at `x`: a validator slashed after `x` is out of the key sets of the drift, and before Electra its effective balance can still rise, for example by a top-up deposit.
 For example, a reference validator that proposes two blocks at one slot is slashed by a proposer slashing, which schedules its exit; it cast no attestation, so no two of its votes conflict.
 Once it has left the active set, the change charges twice its stake at `x`, and the drift charges nothing for its key.
 Likewise, a validator slashed before `x` and still active in the epoch of the checkpoint joins the set from a reference weight of zero, and the drift does not charge it.
-No theorem bounds the stake that the slashings of a window remove or keep; such a bound would need the number of slashings that the blocks of the window can carry, or another budget.
+Both terms charge the whole stake of a slashed validator, not its change: a slashed reference validator still in the set costs twice its stake at `x` plus its weight.
+So an FFG offence that a block of the window includes as an attester slashing puts its offenders in both terms, and the bound of `accountable_safety_of_change_slack` then charges them as change rather than as accountable stake.
+No theorem bounds the two terms.
+A slashed validator leaves through the exit churn, which the departure queues bound from Electra to before Gloas, as above; what is missing is a bound on the weight of slashed validators that are still active, which the drift does not read.
 No theorem outside its module uses the bound yet: none combines it with the slack bound above into `accountable_safety_of_change_slack`.
+For a checkpoint of the previous epoch of the state of the weight, its slack holds the boundary stake, which the drift already charges twice, so such a combination would count that stake twice more.
 
 `accountable_safety_dynamic` (`AccountableSafety.lean`) is Gasper Theorem 8.3.
 It takes two finalized checkpoints whose blocks conflict.
