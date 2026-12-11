@@ -66,9 +66,9 @@ def KeyState.isRemote (state : KeyState) (pubkey : BLSPubkey) : Bool :=
 
 /-- Whether a key is known to the client: held locally, or a remote key. -/
 def KeyState.isKnown (state : KeyState) (pubkey : BLSPubkey) : Bool :=
-  -- The sources: a key already known to the client is a duplicate, for either import.
+  -- The schemas: a key already known is a duplicate; the import flow says a key currently active.
   --
-  -- EthLib reads a key of either kind as known.
+  -- EthLib's reading: a key of either kind is known, for either import.
   state.isActive pubkey || state.isRemote pubkey
 
 /-- The settings that a validator client fixes at its start, which the source leaves to it. -/

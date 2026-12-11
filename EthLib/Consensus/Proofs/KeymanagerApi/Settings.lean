@@ -134,7 +134,8 @@ theorem handle_get_of_handle_set {α : Type} {calls : SettingCalls α} {config :
   have stillManaged : (calls.setting.set state pubkey value).isManaged pubkey = true := by
     obtain ⟨-, locals, remotes⟩ := lawful state
       ((pubkey, value) :: (calls.setting.mappings state).filter (·.1 != pubkey))
-    simpa [Setting.set, KeyState.isManaged, KeyState.isActive, locals, remotes] using managed
+    simpa [Setting.set, KeyState.isManaged, KeyState.isKnown, KeyState.isActive, KeyState.isRemote,
+      locals, remotes] using managed
   simp [SettingCalls.handle, managed, read, allowed, stillManaged, Setting.get_set lawful]
 
 /-- A call through the API on a lawful setting keeps the local and the remote keys. -/

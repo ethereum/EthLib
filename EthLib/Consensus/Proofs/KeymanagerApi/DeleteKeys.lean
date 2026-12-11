@@ -135,7 +135,9 @@ theorem isReadonly_deleteLocalKeys (state : KeyState) (pubkeys : List BLSPubkey)
 theorem isRemote_deleteLocalKeys (state : KeyState) (pubkeys : List BLSPubkey)
     (other : BLSPubkey) :
     (deleteLocalKeys state pubkeys).2.isRemote other = state.isRemote other := by
-  simp [KeyState.isRemote, remoteKeys_deleteLocalKeys]
+  induction pubkeys generalizing state with
+  | nil => rfl
+  | cons pubkey rest ih => simp [deleteLocalKeys, ih, isRemote_deleteLocalKey]
 
 /-- A key is active after keys are deleted only if it was active before. -/
 theorem isActive_of_isActive_deleteLocalKeys {state : KeyState} {pubkeys : List BLSPubkey}

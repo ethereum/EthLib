@@ -139,11 +139,13 @@ def importKeystore (text : JsonText) (limits : Keystore.KdfLimits) (file : Optio
     --
     -- The schema: duplicate means a key already known to the keymanager.
     --
-    -- EthLib reads a remote key as known, as the remote import does, so no key is held both ways.
+    -- EthLib reads a remote key as known, as the remote import does.
+    --
+    -- So an import never makes a key held both ways.
     --
     -- A key imported earlier in the request is active, so it is a duplicate, as the use cases say.
     --
-    -- The data of a duplicate is not loaded: step 4 loads it only for a key that is not known.
+    -- The data of a duplicate is not loaded: step 4 loads it only for a key that passes this check.
     if state.isKnown key.pubkey then (.duplicate, state)
     -- Flow, step 4: data that fails to load gives status error, and the key is not imported.
     --

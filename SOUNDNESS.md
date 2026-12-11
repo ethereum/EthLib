@@ -10749,9 +10749,10 @@ The source leaves three points about the delete open, and EthLib takes these rea
   EthLib keeps the key and gives it the status `error`, the only one that fits (`error_iff_of_deleteKeys`).
   So it returns no data for that key, as the source asks for a key with an `error` status.
   No call of the API makes a key read-only, so the Python suite cannot reach this case.
-- A key that the client signs with through a remote signer, which this call does not delete.
-  The source requires that a deleted key can "not produce any more signature", and "only then" that its data is serialized.
-  This call cannot stop the remote signer, and the schema describes `error` as a key that was found but that the client "couldn't stop using".
+- A key that the client signs with through a remote signer, which the source does not mention for this call.
+  Read literally, flow steps 2.1 and 3 find no local key, so they give `not_active` and return the data of the key while the remote signer can still sign with it.
+  The source also requires that a deleted key can "not produce any more signature", and "only then" that its data is serialized.
+  EthLib's choice is that this call does not stop the remote signer, and the schema describes `error` as a key that was found but that the client "couldn't stop using".
   EthLib keeps the key and gives it the status `error` (`getElem?_data_deleteKeys_of_isRemote`), so it returns no data for that key, even when the record names it.
   The Python suite runs a key that is imported, deleted, then imported as a remote key, and deleted again.
 - The flow sets every status to `error` when the export of the data fails.
@@ -10834,8 +10835,9 @@ The source leaves three points about the exit open, and EthLib takes these readi
 - How the client learns the current epoch and the registry: from the state that it is given.
 
 A key moved between two clients keeps its slashing protection, by the use case "Move a key" of the source (`Consensus/Proofs/KeymanagerApi/Move.lean`).
-The old client holds the key, and every key that it holds under that public key can be deleted.
-With a read-only copy, or with the key held by a remote signer too, the delete refuses the key and returns no data for it, so the statement needs this.
+The old client holds the key as a local key that can be deleted, and no remote signer holds it.
+With a read-only copy, or with a remote signer that holds the key, the delete refuses the key and returns no data for it, so the statement needs both.
+A client that every run of calls reaches from one that holds no key both ways meets the second condition for each local key (`disjoint_of_run`).
 A delete of that key alone gives data, and an import of its keystore with that data into a new client whose record has the same genesis validators root imports it.
 Then the new client accepts a block or a vote of the key only if the old client accepted it (`checkBlock_of_move`, `checkAttestation_of_move`), and the old client no longer holds the key as a local key (`isActive_of_move`).
 The scope is one key and one move.
@@ -10855,7 +10857,7 @@ An import adds only a key that the client does not know, and a delete only remov
 The other calls leave the remote keys as they were.
 So every call keeps the public keys of the remote keys distinct (`remoteDistinct_handleRequest`).
 After any run of calls from a client whose remote keys have distinct public keys, they still do (`remoteDistinct_of_run`).
-Each import also adds only a key that the client knows in neither way, so no call makes a key both a local key and a remote key (`disjoint_handleRequest`).
+Each import also adds only a key that the client knows in neither way, so no call makes a key both a local key and a remote key (`disjoint_handleRequest`, `Consensus/Proofs/KeymanagerApi/Disjoint.lean`).
 After any run of calls from a client that holds no key both ways, none is held both ways (`disjoint_of_run`).
 The Python suite runs the example of issue #2139: an import of `a, b, b` onto `a`, then a delete of `b, c`.
 
@@ -10865,6 +10867,7 @@ The source leaves five points about remote keys open, and EthLib takes these rea
   EthLib reads it as known, so its remote import is a `duplicate`.
   The local import reads a remote key as known in the same way, so a key is never imported both ways.
   A local delete of a remote key returns no data, so no data leaves while the remote signer can still sign with the key.
+  A remote delete of a local key gives `not_found`, since that call deletes only remote keys and returns no data, so the two deletes give different statuses to a key of the other kind.
   The implementers should say whether the local import must refuse such a key, as EthLib does.
 - The source lists no HTTP 400 for the remote calls; EthLib answers a body that does not read with HTTP 400, as for the local calls.
 - What a missing `url` means is left to the client; EthLib keeps the key without one.

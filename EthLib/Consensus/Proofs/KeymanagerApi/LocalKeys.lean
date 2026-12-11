@@ -150,6 +150,23 @@ theorem localKeys_prefix_importKeystorePairs (state : KeyState) (pairs : List (S
     obtain ⟨keystore, password⟩ := pair
     exact (localKeys_prefix_importKeystore state keystore password).trans (ih _)
 
+/-- An import of one keystore leaves the remote keys as they were. -/
+theorem remoteKeys_importKeystore (state : KeyState) (keystore password : String) :
+    (importKeystore text limits file state keystore password).2.remoteKeys = state.remoteKeys := by
+  unfold importKeystore
+  split
+  · rfl
+  · split
+    · rfl
+    · split <;> rfl
+
+/-- An import of one keystore keeps the remote keys, so each key is remote as before. -/
+theorem isRemote_importKeystore (state : KeyState) (keystore password : String)
+    (pubkey : BLSPubkey) :
+    (importKeystore text limits file state keystore password).2.isRemote pubkey =
+      state.isRemote pubkey := by
+  simp [KeyState.isRemote, remoteKeys_importKeystore]
+
 /-- An import of keystores leaves the remote keys as they were. -/
 theorem remoteKeys_importKeystorePairs (state : KeyState) (pairs : List (String × String)) :
     (importKeystorePairs text limits file state pairs).2.remoteKeys = state.remoteKeys := by
@@ -158,13 +175,7 @@ theorem remoteKeys_importKeystorePairs (state : KeyState) (pairs : List (String 
   | cons head rest ih =>
     obtain ⟨keystore, password⟩ := head
     simp only [importKeystorePairs]
-    rw [ih]
-    unfold importKeystore
-    split
-    · rfl
-    · split
-      · rfl
-      · split <;> rfl
+    rw [ih, remoteKeys_importKeystore]
 
 /-- The status of one keystore is imported exactly when it decrypts to a key not known.
 
@@ -269,13 +280,6 @@ theorem isActive_importKeystore {state : KeyState} {keystore password : String}
     · split
       · simp_all
       · simp_all [KeyState.isActive, List.any_append]
-
-/-- An import of one keystore leaves the remote keys as they were. -/
-theorem remoteKeys_importKeystore (state : KeyState) (keystore password : String) :
-    (importKeystore text limits file state keystore password).2.remoteKeys = state.remoteKeys := by
-  simpa [importKeystorePairs] using
-    remoteKeys_importKeystorePairs (text := text) (limits := limits) (file := file) state
-      [(keystore, password)]
 
 /-- A key is known after one keystore exactly when it was before, or that keystore imported it. -/
 theorem isKnown_importKeystore {state : KeyState} {keystore password : String}
@@ -627,7 +631,7 @@ theorem importKeystores_eq_error_of_length_ne
 /-- A call that succeeds had lists of equal length, and processed each keystore in order.
 
 The data that it loads is the slashing protection data of the request, when a keystore is sent. -/
-private theorem importKeystores_eq_ok
+theorem importKeystores_eq_ok
     (call : importKeystores text limits state request = .ok (statuses, new)) :
     request.keystores.length = request.passwords.length ∧
       ∃ file, (statuses, new) =
@@ -907,60 +911,5 @@ theorem remoteKeys_postKeystores (state : KeyState) (body : Json) :
       obtain ⟨-, file, eq, -⟩ := importKeystores_eq_ok call
       rw [show _ = _ from congrArg Prod.snd eq]
       exact remoteKeys_importKeystorePairs state _
-
-/-! ## Keys held one way -/
-
-/-- No key of the client is both a local key and a remote key. -/
-def KeyState.Disjoint (state : KeyState) : Prop :=
-  ∀ pubkey, state.isActive pubkey = true → state.isRemote pubkey = false
-
-/-- Importing one keystore keeps the local and the remote keys disjoint. -/
-theorem disjoint_importKeystore {state : KeyState} (disjoint : state.Disjoint)
-    (keystore password : String) :
-    (importKeystore text limits file state keystore password).2.Disjoint := by
-  intro pubkey active
-  -- The remote keys stay.
-  have remote : (importKeystore text limits file state keystore password).2.isRemote pubkey =
-      state.isRemote pubkey := by
-    simp [KeyState.isRemote, remoteKeys_importKeystore]
-  rw [remote]
-  rcases isActive_importKeystore.mp active with held | ⟨imported, key, decoded, rfl⟩
-  · exact disjoint _ held
-  · -- An imported key was not known, so it is no remote key.
-    obtain ⟨other, decodedOther, unknown, -⟩ := importKeystore_eq_imported_iff.mp imported
-    rw [decoded, Except.ok.injEq] at decodedOther
-    subst decodedOther
-    simp only [KeyState.isKnown, Bool.or_eq_false_iff] at unknown
-    exact unknown.2
-
-/-- Importing keystores one after another keeps the local and the remote keys disjoint. -/
-theorem disjoint_importKeystorePairs {state : KeyState} (disjoint : state.Disjoint)
-    (pairs : List (String × String)) :
-    (importKeystorePairs text limits file state pairs).2.Disjoint := by
-  induction pairs generalizing state with
-  | nil => exact disjoint
-  | cons head rest ih =>
-    obtain ⟨keystore, password⟩ := head
-    exact ih (disjoint_importKeystore disjoint keystore password)
-
-/-- A request to import keystores keeps the local and the remote keys disjoint.
-
-This is the import of a move between two clients. -/
-theorem disjoint_importKeystores {state : KeyState} (disjoint : state.Disjoint)
-    (call : importKeystores text limits state request = .ok (statuses, new)) : new.Disjoint := by
-  obtain ⟨-, file, eq, -⟩ := importKeystores_eq_ok call
-  rw [show new = _ from congrArg Prod.snd eq]
-  exact disjoint_importKeystorePairs disjoint _
-
-/-- The call that imports keystores keeps the local and the remote keys disjoint. -/
-theorem disjoint_postKeystores {state : KeyState} (disjoint : state.Disjoint) (body : Json) :
-    (postKeystores text limits state body).2.Disjoint := by
-  unfold postKeystores
-  split
-  · exact disjoint
-  · split
-    · exact disjoint
-    · exact disjoint
-    · exact disjoint_importKeystores disjoint (by assumption)
 
 end EthLib.Consensus.KeymanagerApi

@@ -121,15 +121,6 @@ private theorem localKeys_deleteRemoteKeys (state : KeyState) (pubkeys : List BL
     · rfl
     · split <;> rfl
 
-/-- A call on a lawful setting keeps a client keyed. -/
-private theorem keyed_settingCalls {α : Type} {calls : SettingCalls α}
-    (lawful : calls.setting.Lawful) {config : ClientConfig} {state : KeyState}
-    (keyed : state.Keyed) (method : String) (pubkey : BLSPubkey) (body : Json) :
-    (calls.handle config state method pubkey body).2.Keyed := by
-  intro k mem
-  rw [SettingCalls.localKeys_handle lawful config state method pubkey body] at mem
-  exact keyed k mem
-
 /-- A request to import keystores keeps a client keyed.
 
 This is the import of a move between two clients. -/
@@ -190,26 +181,13 @@ private theorem keyed_deleteRemoteKeysCall {state : KeyState} (keyed : state.Key
 /-- Every call of the Keymanager API keeps a client keyed, whatever its method, path and body. -/
 theorem keyed_handleRequest {state : KeyState} (keyed : state.Keyed) (text : JsonText)
     (config : ClientConfig) (chain : Option ChainView) (method path : String) (body : Json) :
-    (handleRequest text config chain state method path body).2.Keyed := by
-  unfold handleRequest
-  dsimp only
-  split
-  · exact keyed
-  · exact keyed_postKeystores keyed text config.kdfLimits body
-  · exact keyed_deleteKeystores keyed text body
-  · exact keyed
-  · exact keyed_postRemoteKeys keyed body
-  · exact keyed_deleteRemoteKeysCall keyed body
-  · exact KeyState.of_withPubkey keyed fun _ =>
-      keyed_settingCalls feeRecipientSetting_lawful keyed _ _ body
-  · exact KeyState.of_withPubkey keyed fun _ =>
-      keyed_settingCalls gasLimitSetting_lawful keyed _ _ body
-  · exact KeyState.of_withPubkey keyed fun _ =>
-      keyed_settingCalls graffitiSetting_lawful keyed _ _ body
-  · exact KeyState.of_withPubkey keyed fun _ =>
-      keyed_settingCalls builderConfigSetting_lawful keyed _ _ body
-  · exact KeyState.of_withPubkey keyed fun _ => keyed
-  · exact keyed
+    (handleRequest text config chain state method path body).2.Keyed :=
+  -- A call that keeps the local keys keeps the client keyed.
+  KeyState.of_handleRequest keyed (fun _ locals _ k mem => keyed k (locals ▸ mem))
+    (fun text limits body => keyed_postKeystores keyed text limits body)
+    (fun text body => keyed_deleteKeystores keyed text body)
+    (fun body => keyed_postRemoteKeys keyed body)
+    (fun body => keyed_deleteRemoteKeysCall keyed body) text config chain method path body
 
 /-- A run of calls from a keyed client leaves it keyed.
 

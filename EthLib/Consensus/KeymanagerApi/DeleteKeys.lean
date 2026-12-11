@@ -13,9 +13,7 @@ A delete follows the steps of the [flow].
 
 It returns the data of the deleted and the not active keys, so that another client can import them.
 
-The source says that a read-only key cannot be deleted from the API, and gives it no status.
-
-Such a key here stays, with the status error, the only status that fits; `SOUNDNESS.md` notes it.
+A read-only key and a key of a remote signer stay, with the status error; `SOUNDNESS.md` notes both.
 
 [`local_keystores.yaml`]: https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/apis/local_keystores.yaml
 [flow]: https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/flows/README.md#delete
@@ -99,11 +97,11 @@ structure DeleteKeysResponse where
 def deleteLocalKey (state : KeyState) (pubkey : BLSPubkey) : DeleteStatus × KeyState :=
   -- The source gives a read-only key no status; EthLib's choice is error, and the key stays.
   if state.isReadonly pubkey then (.error "the key is read-only", state)
-  -- The source: a delete guarantees that a key signs no more, and only then returns its data.
+  -- The source: a delete first guarantees that a key signs no more, and only then exports data.
   --
-  -- This call cannot stop a remote signer, so a remote key stays, with status error.
+  -- EthLib's choice: this call does not stop a remote signer, so a remote key stays.
   --
-  -- The schema: error is a key that was found but could not stop signing.
+  -- The schema: error is a key that was found, but that the client could not stop using.
   --
   -- So its data is not returned, even when the record names it.
   else if state.isRemote pubkey then (.error "the key is held by a remote signer", state)

@@ -85,7 +85,7 @@ def deleteRemoteKey (state : KeyState) (pubkey : BLSPubkey) : DeleteStatus × Ke
   if state.remoteKeys.any (fun key => key.pubkey == pubkey && key.readonly == some true) then
     (.error "the key is read-only", state)
   -- The source: a remote key known to the client is removed, with status deleted.
-  else if state.remoteKeys.any (·.pubkey == pubkey) then
+  else if state.isRemote pubkey then
     (.deleted, { state with remoteKeys := state.remoteKeys.filter (·.pubkey != pubkey) })
   -- The source: any other key gets status not found.
   --

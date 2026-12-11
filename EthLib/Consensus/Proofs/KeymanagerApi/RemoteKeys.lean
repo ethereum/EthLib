@@ -54,7 +54,7 @@ theorem fst_deleteRemoteKey (state : KeyState) (pubkey : BLSPubkey) :
     (deleteRemoteKey state pubkey).1 =
       if state.remoteKeys.any (fun key => key.pubkey == pubkey && key.readonly == some true) then
         .error "the key is read-only"
-      else if state.remoteKeys.any (·.pubkey == pubkey) then .deleted else .notFound := by
+      else if state.isRemote pubkey then .deleted else .notFound := by
   unfold deleteRemoteKey
   split
   · rfl
@@ -202,7 +202,7 @@ theorem fst_deleteRemoteKeys_importRemoteKeys (state : KeyState)
     simp only [List.any_eq_false, Bool.and_eq_true, beq_iff_eq, not_and]
     exact fun key member same => absurd same (absent key member)
   simp [importRemoteKeys, importRemoteKey, unknown, deleteRemoteKeys, deleteRemoteKey,
-    List.any_append, notReadonly]
+    KeyState.isRemote, List.any_append, notReadonly]
 
 /-- Importing one key that the client does not know, then deleting it, restores the remote keys. -/
 theorem remoteKeys_deleteRemoteKeys_importRemoteKeys (state : KeyState)
@@ -216,7 +216,7 @@ theorem remoteKeys_deleteRemoteKeys_importRemoteKeys (state : KeyState)
       beq_iff_eq] at unknown
     exact unknown.2 key member same
   simp only [importRemoteKeys, importRemoteKey, unknown, Bool.false_eq_true, ↓reduceIte,
-    deleteRemoteKeys, deleteRemoteKey]
+    deleteRemoteKeys, deleteRemoteKey, KeyState.isRemote]
   simp only [List.any_append, List.any_cons, List.any_nil, beq_self_eq_true, Bool.true_and,
     Bool.or_false]
   have notReadonly : (state.remoteKeys.any fun key =>
@@ -269,18 +269,10 @@ theorem remoteDistinct_handleRequest {state : KeyState} (distinct : state.Remote
   -- A call that keeps the remote keys keeps them distinct.
   have kept : ∀ after : KeyState, after.remoteKeys = state.remoteKeys → after.RemoteDistinct :=
     fun after same => by rw [KeyState.RemoteDistinct, same]; exact distinct
-  -- The calls on the settings of a key change only their own mappings.
-  have setting : ∀ {α : Type} (calls : SettingCalls α), calls.setting.Lawful →
-      ∀ method pubkey body, (calls.handle config state method pubkey body).2.RemoteDistinct :=
-    fun _ lawful method pubkey body =>
-      kept _ (SettingCalls.remoteKeys_handle lawful config state method pubkey body)
-  unfold handleRequest
-  dsimp only
-  split
-  · exact distinct
-  · exact kept _ (remoteKeys_postKeystores state body)
-  · exact kept _ (remoteKeys_deleteKeystores text state body)
-  · exact distinct
+  refine KeyState.of_handleRequest distinct (fun after _ same => kept after same)
+    (fun _ _ body => kept _ (remoteKeys_postKeystores state body))
+    (fun text body => kept _ (remoteKeys_deleteKeystores text state body))
+    (fun body => ?_) (fun body => ?_) text config chain method path body
   · unfold postRemoteKeys
     split
     · exact distinct
@@ -289,12 +281,6 @@ theorem remoteDistinct_handleRequest {state : KeyState} (distinct : state.Remote
     split
     · exact distinct
     · exact remoteDistinct_deleteRemoteKeys distinct _
-  · exact KeyState.of_withPubkey distinct fun _ => setting _ feeRecipientSetting_lawful _ _ body
-  · exact KeyState.of_withPubkey distinct fun _ => setting _ gasLimitSetting_lawful _ _ body
-  · exact KeyState.of_withPubkey distinct fun _ => setting _ graffitiSetting_lawful _ _ body
-  · exact KeyState.of_withPubkey distinct fun _ => setting _ builderConfigSetting_lawful _ _ body
-  · exact KeyState.of_withPubkey distinct fun _ => distinct
-  · exact distinct
 
 /-- After a run of calls, the remote keys of a client still have distinct public keys.
 
@@ -305,133 +291,5 @@ theorem remoteDistinct_of_run {states : Nat → KeyState} {k : Nat}
       states (i + 1) = (handleRequest text client chain (states i) method path body).2) :
     (states k).RemoteDistinct :=
   KeyState.of_run (fun _ distinct => remoteDistinct_handleRequest distinct) start run
-
-/-! ## Keys held one way -/
-
-/-- A state with only local keys and only remote keys of a disjoint state is disjoint. -/
-theorem KeyState.Disjoint.of_le {state after : KeyState} (disjoint : state.Disjoint)
-    (locals : ∀ pubkey, after.isActive pubkey = true → state.isActive pubkey = true)
-    (remotes : ∀ pubkey, after.isRemote pubkey = true → state.isRemote pubkey = true) :
-    after.Disjoint := by
-  intro pubkey active
-  cases remote : after.isRemote pubkey
-  · rfl
-  · have := disjoint pubkey (locals pubkey active)
-    rw [remotes pubkey remote] at this
-    cases this
-
-/-- An import of one remote key keeps the local and the remote keys disjoint. -/
-theorem disjoint_importRemoteKey {state : KeyState} (disjoint : state.Disjoint)
-    (definition : ImportRemoteSignerDefinition) :
-    (importRemoteKey state definition).2.Disjoint := by
-  unfold importRemoteKey
-  split
-  · exact disjoint
-  · rename_i known
-    -- A key that the client does not know is no local key.
-    have notActive : state.isActive definition.pubkey = false := by
-      simp only [KeyState.isKnown, Bool.or_eq_true, not_or, Bool.not_eq_true] at known
-      exact known.1
-    intro pubkey active
-    have held : state.isActive pubkey = true := active
-    simp only [KeyState.isRemote, List.any_append, List.any_cons, List.any_nil, Bool.or_false,
-      Bool.or_eq_false_iff]
-    refine ⟨disjoint pubkey held, ?_⟩
-    cases same : (definition.pubkey == pubkey)
-    · rfl
-    · rw [beq_iff_eq] at same
-      subst same
-      rw [notActive] at held
-      cases held
-
-/-- An import of remote keys keeps the local and the remote keys disjoint. -/
-theorem disjoint_importRemoteKeys {state : KeyState} (disjoint : state.Disjoint)
-    (definitions : List ImportRemoteSignerDefinition) :
-    (importRemoteKeys state definitions).2.Disjoint := by
-  induction definitions generalizing state with
-  | nil => exact disjoint
-  | cons definition rest ih => exact ih (disjoint_importRemoteKey disjoint definition)
-
-/-- A delete of one remote key keeps the local keys, and removes remote keys only. -/
-private theorem disjoint_deleteRemoteKey {state : KeyState} (disjoint : state.Disjoint)
-    (pubkey : BLSPubkey) : (deleteRemoteKey state pubkey).2.Disjoint := by
-  unfold deleteRemoteKey
-  split
-  · exact disjoint
-  · split
-    · refine disjoint.of_le (fun _ active => active) fun other remote => ?_
-      simp only [KeyState.isRemote, List.any_eq_true, List.mem_filter] at remote ⊢
-      obtain ⟨key, ⟨member, -⟩, same⟩ := remote
-      exact ⟨key, member, same⟩
-    · exact disjoint
-
-/-- A delete of remote keys keeps the local and the remote keys disjoint. -/
-theorem disjoint_deleteRemoteKeys {state : KeyState} (disjoint : state.Disjoint)
-    (pubkeys : List BLSPubkey) : (deleteRemoteKeys state pubkeys).2.Disjoint := by
-  induction pubkeys generalizing state with
-  | nil => exact disjoint
-  | cons pubkey rest ih => exact ih (disjoint_deleteRemoteKey disjoint pubkey)
-
-/-- A delete of local keys keeps the local and the remote keys disjoint.
-
-This is the delete of a move between two clients. -/
-theorem disjoint_deleteKeys {state : KeyState} (disjoint : state.Disjoint)
-    (request : DeleteKeysRequest) : (deleteKeys state request).2.Disjoint := by
-  have same : (deleteKeys state request).2 = (deleteLocalKeys state request.pubkeys).2 := by
-    simp [deleteKeys]
-  rw [same]
-  refine disjoint.of_le (fun _ active => isActive_of_isActive_deleteLocalKeys active)
-    fun other remote => ?_
-  rwa [isRemote_deleteLocalKeys] at remote
-
-/-- Every call of the Keymanager API keeps the local and the remote keys disjoint. -/
-theorem disjoint_handleRequest {state : KeyState} (disjoint : state.Disjoint)
-    (text : JsonText) (config : ClientConfig) (chain : Option ChainView) (method path : String)
-    (body : Json) : (handleRequest text config chain state method path body).2.Disjoint := by
-  -- A call that keeps both kinds of keys keeps them disjoint.
-  have kept : ∀ after : KeyState, after.localKeys = state.localKeys →
-      after.remoteKeys = state.remoteKeys → after.Disjoint :=
-    fun after locals remotes =>
-      disjoint.of_le (fun _ active => by simpa only [KeyState.isActive, locals] using active)
-        fun _ remote => by simpa only [KeyState.isRemote, remotes] using remote
-  -- The calls on the settings of a key change only their own mappings.
-  have setting : ∀ {α : Type} (calls : SettingCalls α), calls.setting.Lawful →
-      ∀ method pubkey body, (calls.handle config state method pubkey body).2.Disjoint :=
-    fun _ lawful method pubkey body =>
-      kept _ (SettingCalls.localKeys_handle lawful config state method pubkey body)
-        (SettingCalls.remoteKeys_handle lawful config state method pubkey body)
-  unfold handleRequest
-  dsimp only
-  split
-  · exact disjoint
-  · exact disjoint_postKeystores disjoint body
-  · unfold deleteKeystores
-    split
-    · exact disjoint
-    · exact disjoint_deleteKeys disjoint _
-  · exact disjoint
-  · unfold postRemoteKeys
-    split
-    · exact disjoint
-    · exact disjoint_importRemoteKeys disjoint _
-  · unfold deleteRemoteKeysCall
-    split
-    · exact disjoint
-    · exact disjoint_deleteRemoteKeys disjoint _
-  · exact KeyState.of_withPubkey disjoint fun _ => setting _ feeRecipientSetting_lawful _ _ body
-  · exact KeyState.of_withPubkey disjoint fun _ => setting _ gasLimitSetting_lawful _ _ body
-  · exact KeyState.of_withPubkey disjoint fun _ => setting _ graffitiSetting_lawful _ _ body
-  · exact KeyState.of_withPubkey disjoint fun _ => setting _ builderConfigSetting_lawful _ _ body
-  · exact KeyState.of_withPubkey disjoint fun _ => disjoint
-  · exact disjoint
-
-/-- After a run of calls, no key of the client is both a local key and a remote key.
-
-The client starts with disjoint keys, and each state of the run is the one that a call leaves. -/
-theorem disjoint_of_run {states : Nat → KeyState} {k : Nat} (start : (states 0).Disjoint)
-    (run : ∀ i < k, ∃ text client chain method path body,
-      states (i + 1) = (handleRequest text client chain (states i) method path body).2) :
-    (states k).Disjoint :=
-  KeyState.of_run (fun _ disjoint => disjoint_handleRequest disjoint) start run
 
 end EthLib.Consensus.KeymanagerApi
