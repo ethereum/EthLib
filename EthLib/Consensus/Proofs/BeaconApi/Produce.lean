@@ -364,9 +364,9 @@ theorem selectPayload_map {feeRecipient : ExecutionAddress} {targetGasLimit : UI
 
 /-- A bid that passes the proposer's checks gives a candidate that fits the preferences they read.
 
-They are the preferences for the slot of the bid and the dependent root on the chain of its parent.
+Those preferences, for the slot of the bid and its dependent root, exist once the checks pass.
 
-The candidate takes the parent gas limit that the validation read. -/
+The candidate takes the parent gas limit that the checks read. -/
 theorem bidEligible_ofBid_of_validateBid {config : Config} {checks : SignatureChecks}
     {store : Store preset fork} {gloas : .glamsterdam ≤ fork} {parentHash : Hash32}
     {preferences : Slot × Root → Option ProposerPreferences} {parentGasLimit : UInt64}

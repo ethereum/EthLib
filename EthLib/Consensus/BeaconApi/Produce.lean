@@ -89,6 +89,7 @@ def CandidateBid.ofBid (state : BeaconState preset fork) (gloas : .glamsterdam â
   -- The builder that the bid names, from the registry of the state.
   let builder â† getBuilder state gloas signed.message.builderIndex
   -- Its key is the signer of the bid.
+  --
   -- The caller gives the gas limit of the payload whose block hash is the parent hash of the bid.
   --
   -- Nothing here checks it against that payload.
