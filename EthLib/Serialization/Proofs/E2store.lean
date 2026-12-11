@@ -252,7 +252,7 @@ private theorem le_of_mem_recordStarts_zip {pos : Nat} {records : List Record}
     · have := ih later
       omega
 
-/-- Each record starts after every record before it. -/
+/-- Each record starts after the start of every record before it. -/
 theorem lt_of_recordStarts_zip {pos : Nat} {records : List Record}
     {pre rest : List (Nat × Record)} {start : Nat} {record : Record}
     (split : (recordStarts pos records).zip records = pre ++ (start, record) :: rest)

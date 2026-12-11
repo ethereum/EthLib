@@ -9,21 +9,21 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `matchBlocks_of_text` and `decodeEra_emptyOffset` (new, `Consensus/Proofs/History/Era.lean`) show that EthLib's reading of empty slots in era files agrees with the SlotIndex text wherever the text reads a block, and reads no block that is not there (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `matchBlocks_checkEmptySlots_of_text` and `decodeEra_emptyOffset` (new, `Consensus/Proofs/History/Era.lean`) show that EthLib's reading of empty slots in era files agrees with the SlotIndex text wherever the text reads a block, and reads no block that is not there (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `IsEmptyOffsetText` and `textIndexedSlots` (new, same file) model the reading of the text, in which only an offset of 0 marks an empty slot.
   `textIndexedSlots` is `indexedSlots` with the Version record taken at the index itself, and `textIndexedSlots_eq` (new, same file) shows that it gives a block to each entry whose offset is not 0.
   `isEmptyOffset_iff_text` and `indexedSlots_eq_textIndexedSlots` (new, same file) show that the two readings agree unless an offset other than 0 points at the Version record of its group.
+  `checkEmptySlots_eq_text` (new, same file) shows that, under the same premise, EthLib checks the empty slots as the text reads them.
   `apart_of_matchBlocks_text` (new, same file) shows that no such offset survives where the text matches the slots with block records after the Version record.
+  `matchBlocks_of_text` (new, same file) then shows that EthLib matches the same records to the same slots.
+  Both assume that every block record starts after the Version record of its group.
+  `lt_of_mem_groupsOf` (new, same file) shows that each record of a group of a decoded file, accepted or not, starts after the Version record of the group.
+  It reads `lt_of_recordStarts_zip` (new, `Serialization/Proofs/E2store.lean`): each record of an e2store file starts after the start of every record before it.
+  `matchBlocks_checkEmptySlots_of_text` joins these: in a decoded file, where the text matches an index with records of a group, EthLib matches the same records to the same slots and checks the empty slots as the text reads them.
   `decodeEra_emptyOffset` shows that, in an accepted file, an entry that marks an empty slot points at a position where a header reads, with the type of a SlotIndex record or of a Version record.
-  `decodeEra_blockIndexAt` (new, same file) shows that a SlotIndex record sits at the position of the index of blocks of each group that has one, and that its data reads as that index.
-  The proof of `decodeEra_block` now reads it, with the same statement.
-  `matchBlocks_of_text` assumes that every block record starts after the Version record of its group.
-  `lt_of_mem_groupsOf` (new, same file) shows that for each record of a group of a decoded file.
-  It reads `lt_of_recordStarts_zip` (new, `Serialization/Proofs/E2store.lean`): each record of an e2store file starts after every record before it.
-  The proof coverage baseline counts `indexedSlots` and `matchBlocks` as touched at every fork, and the generated table in SOUNDNESS.md moves by two rules per fork.
-
-
-  `lt_of_recordStarts_zip` (new, `Serialization/Proofs/E2store.lean`) shows that each record of an e2store file starts after every record before it.
+  `decodeEra_blockIndexAt` (new, same file) shows that, in an accepted file, a SlotIndex record sits at the position of the index of blocks of each group that has one, and that its data reads as that index.
+  `decodeEra_block` keeps its statement, and its proof now reads `decodeEra_blockIndexAt`.
+  No existing statement changes.
 
 - In Lean, `Base.Json.jsonText_of_read` (new, `Base/Proofs/Json/Rfc8259.lean`) shows that, when the JSON reader returns a value for a text, a model of the grammar of RFC 8259 §§2 to 7 derives the text with that value (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   So the reader returns a value for no text outside that grammar; no theorem shows that it returns one for every text of the model.

@@ -4061,6 +4061,15 @@ touched pectra EthLib.Consensus.History.SLOT_INDEX
 touched fusaka EthLib.Consensus.History.SLOT_INDEX
 touched glamsterdam EthLib.Consensus.History.SLOT_INDEX
 touched hegota EthLib.Consensus.History.SLOT_INDEX
+touched phase0 EthLib.Consensus.History.checkEmptySlots
+touched altair EthLib.Consensus.History.checkEmptySlots
+touched bellatrix EthLib.Consensus.History.checkEmptySlots
+touched shapella EthLib.Consensus.History.checkEmptySlots
+touched dencun EthLib.Consensus.History.checkEmptySlots
+touched pectra EthLib.Consensus.History.checkEmptySlots
+touched fusaka EthLib.Consensus.History.checkEmptySlots
+touched glamsterdam EthLib.Consensus.History.checkEmptySlots
+touched hegota EthLib.Consensus.History.checkEmptySlots
 touched phase0 EthLib.Consensus.History.decodeEra
 touched altair EthLib.Consensus.History.decodeEra
 touched bellatrix EthLib.Consensus.History.decodeEra
