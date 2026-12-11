@@ -86,8 +86,8 @@ def writesFuluEntries (config : Config) (epoch : Epoch) : Bool :=
 The node gives its attestation subnets, its sync committee subnets and its custody group count.
 
 The subnets are written even when no bit is set, which the sources allow. -/
-def consensusPairs {count : UInt64} (config : Config) (genesisValidatorsRoot : Root)
-    (epoch : Epoch) (attnets : Attnets count) (syncnets : Syncnets) (cgc : UInt64) :
+def consensusPairs (config : Config) (genesisValidatorsRoot : Root) (epoch : Epoch)
+    (attnets : Attnets config.ATTESTATION_SUBNET_COUNT) (syncnets : Syncnets) (cgc : UInt64) :
     Except Err (List (ByteArray × Serialization.Rlp.Item)) := do
   -- The fork `F` at the epoch `e`.
   let fork := config.consensusForkAtEpoch epoch
@@ -95,6 +95,10 @@ def consensusPairs {count : UInt64} (config : Config) (genesisValidatorsRoot : R
   -- The `eth2` value is the SSZ encoding of the fork ID at `e`.
   let eth2 ← SszType.serialize (← enrForkId config genesisValidatorsRoot epoch)
   -- The subnets are their SSZ encodings, as bit vectors.
+  --
+  -- The attestation subnets have `ATTESTATION_SUBNET_COUNT` bits, the count of the configuration.
+  --
+  -- A reader on the same network reads a bit vector of that length.
   let attnets ← SszType.serialize attnets
   let syncnets ← SszType.serialize syncnets
   -- A fork digest is four bytes, which are its SSZ encoding.
