@@ -2030,6 +2030,10 @@ private theorem minimal_toBE {n i : Nat} (hn : n < 2 ^ 256) (low : 256 ^ i ≤ n
   have h256 : n < 256 ^ 32 := by simpa using hn
   rw [Nat.mod_eq_of_lt h256, ByteOrder.byteLength_eq_of_bounds low high]
 
+/-- `128 * 256 ^ k` is `2 ^ (8 * (k + 1) - 1)`, the bound of an INTEGER of `k + 1` octets. -/
+private theorem signedBound_eq (k : Nat) : 128 * 256 ^ k = 2 ^ (8 * (k + 1) - 1) := by
+  rw [show 8 * (k + 1) - 1 = 7 + 8 * k by omega, Nat.pow_add, Nat.pow_mul]
+
 /-- The DER INTEGER of a number below `2 ^ 256`, as BIP 62 spells out strict DER.
 
 Its content is the number on `k` big-endian bytes, for the `k` that meets two bounds.
@@ -2043,8 +2047,8 @@ theorem ecdsaInteger_eq {n k : Nat} (hn : n < 2 ^ 256) (high : n < 2 ^ (8 * k - 
   obtain _ | j := k
   · simp at high low; omega
   have hhigh : n < 128 * 256 ^ j := by
-    rw [show 8 * (j + 1) - 1 = 7 + 8 * j by omega, Nat.pow_add, Nat.pow_mul] at high
-    simpa using high
+    rw [signedBound_eq]
+    exact high
   have h256 : n < 256 ^ 32 := by simpa using hn
   -- With the two bounds, the first content byte is below `0x80`.
   by_cases hj : 256 ^ j ≤ n
@@ -2067,7 +2071,7 @@ theorem ecdsaInteger_eq {n k : Nat} (hn : n < 2 ^ 256) (high : n < 2 ^ (8 * k - 
     · have hlow : 128 * 256 ^ i ≤ n := by
         rcases low with h | h
         · omega
-        · rw [show 8 * (i + 1 + 1 - 1) - 1 = 7 + 8 * i by omega, Nat.pow_add, Nat.pow_mul] at h
+        · rw [signedBound_eq]
           simpa using h
       have hdrop := minimal_toBE (n := n) (i := i) hn (by omega) (by omega)
       have hdiv : 128 ≤ n / 256 ^ i :=
@@ -2257,10 +2261,6 @@ theorem IsEcdsaSignature.unique {r s r' s' : Nat} {signature : ByteArray}
   exact ⟨rfl, rfl⟩
 
 /-! ## The ECDSA signature and the general reader -/
-
-/-- `128 * 256 ^ k` is `2 ^ (8 * (k + 1) - 1)`, the bound of an INTEGER of `k + 1` octets. -/
-private theorem signedBound_eq (k : Nat) : 128 * 256 ^ k = 2 ^ (8 * (k + 1) - 1) := by
-  rw [show 8 * (k + 1) - 1 = 7 + 8 * k by omega, Nat.pow_add, Nat.pow_mul]
 
 /-- For a scalar in range, the reader of nonnegative INTEGERs reads exactly its minimal content. -/
 private theorem natural_ok_iff_isScalarContent {value : Value} {n : Nat} (pos : 0 < n)
