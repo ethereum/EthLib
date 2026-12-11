@@ -171,13 +171,9 @@ theorem simpleSwu_eq_map_rfc {sqrt : Fp2 → Fp2} (hsqrt : ∀ a, IsSquare a →
 
 /-- The specification's map before cofactor clearing gives the point of the models of RFC 9380.
 
-It is the isogeny of Appendix E.3 at the point of the map of §6.6.2, as §6.6.3 composes them.
+It is the isogeny of Appendix E.3 at the point of §6.6.2, for every choice of square root.
 
-The equation holds for every choice of square root.
-
-It compares the points that two triples stand for, and an invalid triple stands for `0`.
-
-Both points are valid, by separate theorems on the isogeny. -/
+An invalid triple stands for `0`, and separate theorems show that both points are valid. -/
 theorem toPoint_isoMapG2_simpleSwu_eq_spec {sqrt : Fp2 → Fp2}
     (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a) (u : Fp2) :
     G2.toPoint (isoMapG2 (simpleSwu u)) =
