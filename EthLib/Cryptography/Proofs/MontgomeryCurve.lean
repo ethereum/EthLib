@@ -209,6 +209,35 @@ private theorem twistRepresents_diffAdd {W : WeierstrassCurve.Affine F} (hW : W 
     · simp only [MontgomeryCurve.diffAdd]
       linear_combination (-4 * s2 ^ 2 * s3 ^ 2 * u * B ^ 2) * h2'
 
+/-- A point of a twist whose u-coordinate is `0` has a double that is zero.
+
+The curve is given up to an equality, so that the curve itself is a case. -/
+private theorem two_nsmul_eq_zero_of_eq_twist {W : WeierstrassCurve.Affine F} (hW : W = twist A B)
+    (hB : B ≠ 0) {Q : W.Point} (h : twistUCoord B Q = 0) : 2 • Q = 0 := by
+  subst hW
+  cases Q with
+  | zero => exact nsmul_zero 2
+  | some x y hxy =>
+    -- The point is `(0, 0)`, which is its own negation.
+    obtain rfl : x = 0 := by simpa [twistUCoord, hB] using h
+    obtain rfl : y = 0 := by simpa [Affine.equation_iff, twist] using hxy.1
+    rw [two_smul]
+    exact Point.add_self_of_Y_eq (by simp [negY, twist])
+
+/-- A point of a twist whose u-coordinate is `0` has a double that is zero, when `B ≠ 0`.
+
+It is the point at infinity or the point `(0, 0)`. -/
+theorem two_nsmul_eq_zero_of_twistUCoord_eq_zero (hB : B ≠ 0) {Q : (twist A B).Point}
+    (h : twistUCoord B Q = 0) : 2 • Q = 0 :=
+  two_nsmul_eq_zero_of_eq_twist rfl hB h
+
+/-- A point of the curve whose u-coordinate is `0` has a double that is zero.
+
+It is the point at infinity or the point `(0, 0)`. -/
+theorem two_nsmul_eq_zero_of_uCoord_eq_zero {Q : (curve A).Point} (h : uCoord Q = 0) :
+    2 • Q = 0 :=
+  two_nsmul_eq_zero_of_eq_twist (curve_eq_twist A) one_ne_zero ((twistUCoord_one Q).trans h)
+
 /-- The doubling of a pair of a point `Q` of a twist is a pair of `Q + Q`. -/
 theorem TwistRepresents.double {a24 X Z : F} {Q : (twist A B).Point}
     (ha24 : 4 * a24 = A - 2) (h : TwistRepresents B X Z Q) :
@@ -217,9 +246,7 @@ theorem TwistRepresents.double {a24 X Z : F} {Q : (twist A B).Point}
 
 /-- The differential addition of pairs of points `Q` and `R` of a twist is a pair of `Q + R`.
 
-It needs the u-coordinate `u` of `R - Q`, with `u ≠ 0`, and a field in which `2 ≠ 0`.
-
-It also needs `B ≠ 0`. -/
+It needs the u-coordinate `u` of `R - Q`, with `u ≠ 0`, a field in which `2 ≠ 0`, and `B ≠ 0`. -/
 theorem TwistRepresents.diffAdd {u X2 Z2 X3 Z3 : F} {Q R : (twist A B).Point} (h2 : (2 : F) ≠ 0)
     (hB : B ≠ 0) (hQ : TwistRepresents B X2 Z2 Q) (hR : TwistRepresents B X3 Z3 R)
     (hd : twistUCoord B (R - Q) = u) (hu : u ≠ 0) :

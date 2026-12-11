@@ -1,16 +1,18 @@
 module
 
 public import EthLib.Cryptography.Proofs.X25519.SmallOrder
-public import Mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity
+import Mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity
 
 /-!
 # Proofs: X25519 on the quadratic twist of Curve25519
 
-X25519 accepts every u-coordinate, and only some are u-coordinates of points of Curve25519.
+A value `u` is the u-coordinate of a point of Curve25519 when `u^3 + 486662 u^2 + u` is a square.
 
-Each of the others is the u-coordinate of a point of the quadratic twist of the curve.
+When it is not, `u` is the u-coordinate of a point of the quadratic twist of the curve.
 
-On the twist too, X25519 returns the u-coordinate of the multiple by the clamped scalar.
+So X25519 of every input is the u-coordinate of a multiple of a point of one of the two curves.
+
+No theorem shows that `p - 1` is a u-coordinate of the twist, or counts the points of a curve.
 
 [RFC 7748 §7][rfc7] says that the ladder accepts a point on the twist.
 
@@ -28,6 +30,10 @@ open MontgomeryCurve WeierstrassCurve.Affine
 It is a twist because `2` is not a square modulo `p = 2^255 - 19`. -/
 abbrev curve25519Twist : WeierstrassCurve.Affine (ZMod modulus) :=
   twist (486662 : ZMod modulus) 2
+
+/-- `2` is not zero modulo `p`. -/
+private theorem two_ne_zero' : (2 : ZMod modulus) ≠ 0 := by
+  decide
 
 /-- `2` is not a square modulo `p`, since `p` is 5 modulo 8. -/
 theorem not_isSquare_two : ¬IsSquare (2 : ZMod modulus) := by
@@ -72,38 +78,13 @@ theorem x25519_eq_curve_or_twist (key u : Key) :
       ∃ Q : curve25519Twist.Point, twistUCoord 2 Q = toZMod (decodeUCoordinate u) ∧
         x25519 key u =
           encodeUCoordinate (toZMod.symm (twistUCoord 2 (decodeScalar key • Q))) := by
-  by_cases zero : toZMod (decodeUCoordinate u) = 0
-  · -- The point at infinity has the u-coordinate `0`, and so has each of its multiples.
-    refine .inl ⟨0, zero.symm, ?_⟩
-    rw [nsmul_zero]
-    exact x25519_eq_encodeUCoordinate_zero_of_decodeUCoordinate_eq_zero key u
-      ((map_eq_zero_iff _ toZMod.injective).mp zero)
-  · by_cases square : IsSquare (toZMod (decodeUCoordinate u) * toZMod (decodeUCoordinate u) *
-        toZMod (decodeUCoordinate u) + 486662 * toZMod (decodeUCoordinate u) *
-        toZMod (decodeUCoordinate u) + toZMod (decodeUCoordinate u))
-    · obtain ⟨P, eq⟩ := exists_uCoord_eq_of_isSquare square
-      refine .inl ⟨P, eq, ?_⟩
-      rw [← x25519_encodeUCoordinate key P (eq ▸ zero), eq, toZMod.symm_apply_apply,
-        x25519_encodeUCoordinate_decodeUCoordinate]
-    · obtain ⟨Q, eq⟩ := exists_twistUCoord_eq_of_not_isSquare square
-      refine .inr ⟨Q, eq, ?_⟩
-      rw [← x25519_encodeUCoordinate_twist two_ne_zero' key Q (eq ▸ zero), eq,
-        toZMod.symm_apply_apply, x25519_encodeUCoordinate_decodeUCoordinate]
-
-/-- X25519 of the u-coordinate of a point of the twist whose order divides 8 is 32 zero bytes.
-
-This holds for every key, and for any encoding that decodes to the u-coordinate of the point. -/
-theorem x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero_twist (key u : Key)
-    (Q : curve25519Twist.Point) (hu : toZMod (decodeUCoordinate u) = twistUCoord 2 Q)
-    (h8 : 8 • Q = 0) : x25519 key u = encodeUCoordinate 0 := by
-  by_cases hQ : twistUCoord 2 Q = 0
-  · -- The input decodes to `0`, and the ladder from `0` ends in `0` for every key.
-    exact x25519_eq_encodeUCoordinate_zero_of_decodeUCoordinate_eq_zero key u
-      ((map_eq_zero_iff _ toZMod.injective).mp (hu.trans hQ))
-  · -- A clamped scalar is a multiple of 8, so it sends the point to the point at infinity.
-    rw [← x25519_encodeUCoordinate_decodeUCoordinate,
-      ← toZMod.symm_apply_apply (decodeUCoordinate u), hu,
-      x25519_encodeUCoordinate_twist two_ne_zero' key Q hQ, decodeScalar_nsmul_eq_zero key h8]
-    rfl
+  by_cases square : IsSquare (toZMod (decodeUCoordinate u) * toZMod (decodeUCoordinate u) *
+      toZMod (decodeUCoordinate u) + 486662 * toZMod (decodeUCoordinate u) *
+      toZMod (decodeUCoordinate u) + toZMod (decodeUCoordinate u))
+  · obtain ⟨P, eq⟩ := exists_uCoord_eq_of_isSquare square
+    exact .inl ⟨P, eq, x25519_eq_encodeUCoordinate_of_decodeUCoordinate key u P eq.symm⟩
+  · obtain ⟨Q, eq⟩ := exists_twistUCoord_eq_of_not_isSquare square
+    exact .inr ⟨Q, eq,
+      x25519_eq_encodeUCoordinate_of_decodeUCoordinate_twist two_ne_zero' key u Q eq.symm⟩
 
 end EthLib.Cryptography.X25519

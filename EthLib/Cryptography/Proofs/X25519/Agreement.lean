@@ -332,8 +332,7 @@ theorem addOrderOf_basePoint : addOrderOf basePoint = order := by
 theorem publicKey_eq (key : Key) :
     publicKey key = encodeUCoordinate (toZMod.symm (uCoord (decodeScalar key • basePoint))) := by
   -- The public key is X25519 on the u-coordinate `9` of `B`, which is not `0`.
-  rw [← x25519_encodeUCoordinate key basePoint uCoord_basePoint_ne_zero,
-    toZMod_symm_uCoord_basePoint]
+  rw [← x25519_encodeUCoordinate key basePoint, toZMod_symm_uCoord_basePoint]
   rfl
 
 /-- `ℓ` is odd. -/
@@ -353,19 +352,7 @@ theorem uCoord_decodeScalar_smul_ne_zero (key : Key) :
   -- A point with u-coordinate `0` is the point at infinity or `(0, 0)`, of order 2.
   have h2 : (2 * decodeScalar key) • basePoint = 0 := by
     rw [mul_smul]
-    generalize decodeScalar key • basePoint = Q at h0
-    cases Q with
-    | zero => exact nsmul_zero 2
-    | some u v hv =>
-      simp only [uCoord] at h0
-      subst h0
-      have hv0 : v = 0 := by
-        have := (equation_iff _ _ _).mp hv.1
-        simpa using this
-      subst hv0
-      rw [two_smul]
-      exact WeierstrassCurve.Affine.Point.add_self_of_Y_eq
-        (by simp [WeierstrassCurve.Affine.negY, curve])
+    exact two_nsmul_eq_zero_of_uCoord_eq_zero h0
   -- So the prime order `ℓ` of `B` divides `2 k`.
   have hdvd := addOrderOf_dvd_of_nsmul_eq_zero h2
   rw [addOrderOf_basePoint] at hdvd
@@ -390,7 +377,7 @@ theorem x25519_publicKey (a b : Key) :
     x25519 a (publicKey b) =
       encodeUCoordinate (toZMod.symm (uCoord ((decodeScalar a * decodeScalar b) • basePoint))) := by
   -- The ladder theorem needs an input whose u-coordinate is not `0`: here `[b] B`.
-  rw [publicKey_eq, x25519_encodeUCoordinate a _ (uCoord_decodeScalar_smul_ne_zero b), mul_smul]
+  rw [publicKey_eq, x25519_encodeUCoordinate a _, mul_smul]
 
 /-- X25519 key agreement: both parties derive the same shared secret, RFC 7748 §6.1. -/
 theorem x25519_agree (a b : Key) : x25519 a (publicKey b) = x25519 b (publicKey a) := by

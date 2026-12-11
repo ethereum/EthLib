@@ -12,21 +12,26 @@ Not yet released.
 - In Lean, `X25519.x25519_eq_curve_or_twist` (new, `Cryptography/Proofs/X25519/Twist.lean`) shows what X25519 returns for every key and every input of 32 bytes (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   X25519 returns the encoded u-coordinate of `[k] P`, for the clamped scalar `k` and a point `P` of Curve25519 or of its quadratic twist whose u-coordinate is the decoded input.
   Before, the X25519 theorems covered the points of Curve25519 alone.
+  `X25519.x25519_encodeUCoordinate` (`Cryptography/Proofs/X25519/Ladder.lean`) drops its premise that the u-coordinate of the point is not `0`, so a caller omits that argument.
+  A point whose u-coordinate is `0` has a double that is zero, and X25519 of `0` is `0`.
   `MontgomeryCurve.twist` (new, `Cryptography/Proofs/MontgomeryCurve.lean`) is the curve `B v^2 = u^3 + A u^2 + u` as a Weierstrass curve, and `MontgomeryCurve.curve_eq_twist` (new, same file) shows that the curve is the case `B = 1`.
   `MontgomeryCurve.twist_equation_iff` and `MontgomeryCurve.twist_discriminant_eq` (new, same file) give the equation and the discriminant of `MontgomeryCurve.twist`.
   `MontgomeryCurve.twistUCoord` and `MontgomeryCurve.TwistRepresents` (new, same file) are the u-coordinate and the projective pairs in the coordinates of `MontgomeryCurve.twist`.
   `MontgomeryCurve.twistUCoord_one` and `MontgomeryCurve.twistRepresents_one_iff` (new, same file) show that they are `MontgomeryCurve.uCoord` and `MontgomeryCurve.Represents` when `B = 1`.
-  `MontgomeryCurve.TwistRepresents.double` and `MontgomeryCurve.TwistRepresents.diffAdd` (new, same file) prove the two formulas of the ladder on `MontgomeryCurve.twist`, and `MontgomeryCurve.TwistRepresents.twistUCoord_eq` (new, same file) reads the u-coordinate from a pair.
+  `MontgomeryCurve.TwistRepresents.double` and `MontgomeryCurve.TwistRepresents.diffAdd` (new, same file) prove the two formulas of the ladder on `MontgomeryCurve.twist`.
+  `MontgomeryCurve.TwistRepresents.twistUCoord_eq` (new, same file) reads the u-coordinate from a pair.
   `MontgomeryCurve.Represents.double` and `MontgomeryCurve.Represents.diffAdd` keep their statements, and their proofs now read the case `B = 1`.
-  `X25519.ladder_twistRepresents` and `X25519.x25519_encodeUCoordinate_twist` (new, `Cryptography/Proofs/X25519/Ladder.lean`) show that, for each `B` other than `0`, X25519 of the encoded u-coordinate of a point `Q` of `MontgomeryCurve.twist 486662 B` encodes the u-coordinate of `[k] Q`, when the u-coordinate of `Q` is not `0`.
+  `MontgomeryCurve.two_nsmul_eq_zero_of_twistUCoord_eq_zero` and `MontgomeryCurve.two_nsmul_eq_zero_of_uCoord_eq_zero` (new, same file) show that a point whose u-coordinate is `0` has a double that is zero, on `MontgomeryCurve.twist` with `B` other than `0` and on the curve.
+  `X25519.ladder_twistRepresents` (new, `Cryptography/Proofs/X25519/Ladder.lean`) shows that, for each `B` other than `0`, each scalar `k` below `2^255` and each point `Q` of `MontgomeryCurve.twist 486662 B` whose u-coordinate is not `0`, the ladder ends with projective u-coordinates of `[k] Q` and `[k + 1] Q`.
+  `X25519.x25519_eq_encodeUCoordinate_of_decodeUCoordinate` (new, same file) shows that X25519 of any 32 bytes that decode to the u-coordinate of a point `P` of Curve25519 encodes the u-coordinate of `[k] P`, for the clamped scalar `k`.
+  `X25519.x25519_eq_encodeUCoordinate_of_decodeUCoordinate_twist` (new, same file) shows the same for a point of `MontgomeryCurve.twist 486662 B`, for each `B` other than `0`.
+  `X25519.x25519_encodeUCoordinate_twist` (new, same file) states it for the encoded u-coordinate of that point.
+  `X25519.decodeScalar_nsmul_eq_zero` (new, same file) shows that a clamped scalar sends an element whose order divides 8 to zero.
   `X25519.curve25519Twist` (new, `Cryptography/Proofs/X25519/Twist.lean`) is the quadratic twist, with `B = 2`, and `X25519.not_isSquare_two` (new, same file) shows that `2` is not a square modulo `2^255 - 19`.
   `X25519.exists_uCoord_eq_of_isSquare` and `X25519.exists_twistUCoord_eq_of_not_isSquare` (new, same file) show that `u` is the u-coordinate of a point of the curve when `u^3 + 486662 u^2 + u` is a square, and of a point of the twist when it is not.
-  `X25519.x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero_twist` (new, same file) shows that X25519 of the u-coordinate of a point of the twist whose order divides 8 is 32 zero bytes, for every key.
-  `X25519.decodeScalar_nsmul_eq_zero` (new, `Cryptography/Proofs/X25519/SmallOrder.lean`) shows that a clamped scalar sends an element whose order divides 8 to zero.
-  `X25519.two_ne_zero'` (`Cryptography/Proofs/X25519/Ladder.lean`) is public.
-  It was private, and its statement is unchanged.
+  `X25519.x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero_twist` (new, `Cryptography/Proofs/X25519/SmallOrder.lean`) shows that X25519 of the u-coordinate of a point of `MontgomeryCurve.twist 486662 B` whose order divides 8 is 32 zero bytes, for every key and each `B` other than `0`.
   No theorem shows that `p - 1` is the u-coordinate of a point of the twist of order 4, and no theorem counts the points of either curve.
-  No existing statement changes.
+  No other public statement changes.
 
 - In Lean, `Run.Honest.advanceSlotAcross_exists_ok` (new, `Consensus/Proofs/HonestRunSlotSteps.lean`) gives the slot step from the last state of an honest run that starts at a fork from Fulu on (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   An honest run is a run whose blocks are the honest block of the liveness model, `HonestBlock`, which carries no slashing and no request.
