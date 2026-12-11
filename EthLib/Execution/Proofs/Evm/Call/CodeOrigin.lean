@@ -539,7 +539,7 @@ theorem stepRules_keepsCodeOrigin :
   trans := KeepsCodeOrigin.trans
   static h := .of_readsMore h.tracker
   sstore _ _ _ _ h _ := .setStorage h
-  tstore _ _ _ _ :=
+  tstore _ _ _ :=
     ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl)),
       .of_sub fun _ _ h => h⟩
   log _ hs _ _ _ := by rw [hs]; exact .refl _

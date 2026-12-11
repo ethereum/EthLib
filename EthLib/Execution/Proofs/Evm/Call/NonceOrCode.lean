@@ -39,7 +39,7 @@ theorem stepRules_keepsNonceOrCode :
     (h.state address List.not_mem_nil).1
   sstore _ _ _ _ h _ := keepsNonceOrCode_of_getAccountOptional fun _ =>
     TransactionState.getAccountOptional_setStorage h
-  tstore _ _ _ _ := keepsNonceOrCode_of_getAccountOptional fun _ => rfl
+  tstore _ _ _ := keepsNonceOrCode_of_getAccountOptional fun _ => rfl
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := by
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h

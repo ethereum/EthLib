@@ -210,6 +210,12 @@ inductive RunReaches (fork : Fork) (Meter : Type) [GasMeter Meter] :
 def ReachesAll (P : Evm fork Meter → Prop) (start : BurnStart fork Meter) : Prop :=
   ∀ reached, RunReaches fork Meter start reached → P reached
 
+/-- No frame that a run from `start` reaches runs at `address`.
+
+A precompile runs no frame. -/
+def RunsAway (address : Address) (start : BurnStart fork Meter) : Prop :=
+  ReachesAll (fun reached => reached.message.currentTarget ≠ address) start
+
 /-- A certified run of a frame that ends with no error ends in a frame that it reaches. -/
 theorem RunBurns.reaches_of_frame {start : BurnStart fork Meter} {ended : Evm fork Meter}
     {log : BurnLog} (h : RunBurns fork Meter start ended log) :

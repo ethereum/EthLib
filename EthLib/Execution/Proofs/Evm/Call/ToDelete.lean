@@ -153,7 +153,7 @@ theorem stepRules_deletesCreated (hfork : .dencun ≤ fork) :
   trans := DeletesCreated.trans
   static := .of_staticStep
   sstore _ _ _ _ h _ := .of_eq (TransactionState.createdAccounts_setStorage h) rfl
-  tstore _ _ _ _ := .of_eq rfl rfl
+  tstore _ _ _ := .of_eq rfl rfl
   log _ hs hsub _ _ := .of_eq (by rw [hs]) (by rw [hsub])
   selfdestruct _ _ h := deletesCreated_finishSelfdestruct hfork h
   incrementNonce _ _ _ h := .of_eq (TransactionState.createdAccounts_modifyState h) rfl
@@ -357,7 +357,7 @@ theorem stepRules_noNewMarks (hfork : .provisional ≤ fork) :
   trans hab hbc x hx := hab x (hbc x hx)
   static h x hx := h.toDelete ▸ hx
   sstore _ _ _ _ _ _ x hx := hx
-  tstore _ _ _ _ x hx := hx
+  tstore _ _ _ x hx := hx
   log _ _ hsub _ _ x hx := by rw [hsub] at hx; exact hx
   selfdestruct _ _ h x hx := (finishSelfdestruct_keeps_of_provisional hfork h) ▸ hx
   incrementNonce _ _ _ _ x hx := hx

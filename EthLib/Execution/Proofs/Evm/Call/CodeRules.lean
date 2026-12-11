@@ -154,7 +154,7 @@ theorem stepRules_keepsCodeRules (P : ByteArray → Prop)
     rw [h.tracker.rest]
     rfl
   sstore _ _ _ _ h _ := .of_codeWrites (codeWrites_setStorage h)
-  tstore _ _ _ _ := .of_codeWrites rfl
+  tstore _ _ _ := .of_codeWrites rfl
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := by
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h

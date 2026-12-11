@@ -543,7 +543,7 @@ private theorem stepRules_apartKept :
     ((congrArg TransactionState.pendingCode h.tracker.rest).trans rfl) h.tracker.getCode
   sstore _ _ _ _ h _ := apartKept_of_same (TransactionState.parent_setStorage h)
     (TransactionState.pendingCode_setStorage h) (TransactionState.getCode_setStorage h)
-  tstore _ _ _ _ := ⟨rfl, fun _ v => v⟩
+  tstore _ _ _ := ⟨rfl, fun _ v => v⟩
   log _ hs _ _ _ := by
     rw [hs]
     exact ⟨rfl, fun _ v => v⟩

@@ -207,7 +207,7 @@ theorem stepRules_nonceLe :
   trans := NonceLe.trans
   static h := h.nonceLe
   sstore _ _ _ _ h _ := nonceLe_setStorage h
-  tstore _ _ _ _ := NonceLe.of_getAccountOptional fun _ => rfl
+  tstore _ _ _ := NonceLe.of_getAccountOptional fun _ => rfl
   log _ hs _ _ _ := by rw [hs]; exact NonceLe.refl _
   selfdestruct _ _ h := nonceLe_finishSelfdestruct h
   -- A creation raises the nonce of the creator.
