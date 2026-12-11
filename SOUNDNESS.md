@@ -4076,6 +4076,13 @@ From eth/69 on, the reader does not check the type of a receipt against the fork
 
 The caller gives the receipts root, the fork of the block and the eth version, and the check trusts them.
 
+`receiveReceiptsPart_of_stateTransitionWith` (`Execution/Proofs/Network/ReceiptBinding.lean`) takes that root from a block that passes its transition, with no observer and any protocol verifiers.
+From eth/69, the wire forms of the receipts that the block executes complete against the root of its header, when they arrive in parts that continue what the node holds.
+`receiveReceiptsPart_binding_of_stateTransitionWith` states the converse: a list that completes is those wire forms and reads as those receipts, or a search over the bytes finds a Keccak-256 collision.
+It asks that each type the list reads be below `0xc0`, as `receiptsRoot_binding` does.
+The reader from eth/69 takes any byte as a type, so a list with a larger type is outside the statement.
+Neither statement covers eth/68.
+
 `servesReceipts` (`Execution/Network/Receipts.lean`) states the other side: the rule that a node follows when it answers GetReceipts.
 It reads the receipt lists that the node holds, by block hash, in the form that the version sends.
 Before eth/70, [Receipts (0x10)](https://github.com/ethereum/devp2p/blob/b0c213de97978053a0f62c3ea4d23c0a3d8784bc/caps/eth.md#receipts-0x10) asks that each list correspond to a requested block and hold its complete list of receipts.
