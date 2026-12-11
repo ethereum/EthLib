@@ -6,9 +6,9 @@ public import EthLib.Execution.Transactions.Process
 /-!
 # Proofs: what a first frame that starts is made of
 
-A creation and a call each have a run.
+A creation and a call each have a run of the preparation of their first frame.
 
-A run holds the value of each step of its preparation with its fact.
+A run holds the value of each step of that preparation with its fact.
 
 Proofs about the first frame start from them instead of the steps of the preparation.
 -/
@@ -54,7 +54,7 @@ private theorem ite_mapError_bind_of_ok {c : Prop} [Decidable c] {α β ε ε' :
     simp only [hc, ↓reduceIte, h]
     rfl
 
-/-- The fact that the message is a creation, then each value that prepares its frame with its fact.
+/-- The fact that the message is a creation and the check of EIP-684, then the meter with its fact.
 
 It takes every input of the step, even those that a creation never reads. -/
 structure FirstFrameCreateRun (chainId : Nat) (message : Message fork) (state : TransactionState)
@@ -93,7 +93,8 @@ abbrev FirstFrameCreateRun.result {chainId : Nat} {message : Message fork}
 theorem prepareFirstFrame_create_steps (htarget : message.target = none)
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
-    ∃ run : FirstFrameCreateRun chainId message state substate auths paid, first = run.result := by
+    ∃ run : FirstFrameCreateRun chainId message state substate auths paid,
+      first = run.result := by
   unfold prepareFirstFrame at h
   rw [htarget] at h
   -- The local definitions of the preparation unfold, so the check of EIP-684 is the first step.

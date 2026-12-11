@@ -3523,7 +3523,7 @@ Not yet released.
   The frame after the step is then `run.result`, whose state is `run.state`, and `dsimp only [FinishSelfdestructRun.result]` unfolds its substate.
 
 - In Lean, `prepareFirstFrame_create_eq_ok` (`Execution/Proofs/Transactions/FirstFrame.lean`) is removed ([#6092](https://github.com/ethereum/EthLib/issues/6092)).
-  It restated by position the check of EIP-684, the meter after the state gas and the frame of a creation, and no proof read it.
+  It restated by position the check of EIP-684, the meter after the state gas and the frame of a creation, and after the change above no proof reads it.
   Migration: take the run with `obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h`, then read `run.deployable` and `run.meterOk` by name.
   The meter of the old statement is `run.meter`, and the frame is `run.result`.
 
