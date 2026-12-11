@@ -3352,6 +3352,21 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, six public theorems of the KZG proofs are removed ([#6080](https://github.com/ethereum/EthLib/pull/6080), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  Each one restated an existing theorem under a second name.
+  The existing theorem takes the same explicit arguments and proves the same equation.
+  A caller of a removed name calls its replacement.
+  For the fourth and the fifth names below, the replacement declares the implicit argument `index` before the size hypotheses.
+  The removed theorem declared it after them and before `found`.
+  A caller that passes one of those two replacements as `@name` with positional arguments must put `index` before the size hypotheses.
+  A caller that passes only the explicit arguments is unaffected.
+  - `Kzg.computeVerifyCellKzgProofBatchChallenge_mismatch_cellIndices` (`Cryptography/Proofs/Kzg/Cells.lean`) becomes `Kzg.verifyCellKzgProofBatchImpl_cellIndices_mismatch`.
+  - `Kzg.computeVerifyCellKzgProofBatchChallenge_mismatch_cosetsEvals` (`Cryptography/Proofs/Kzg/Cells.lean`) becomes `Kzg.verifyCellKzgProofBatchImpl_cosetsEvals_mismatch`.
+  - `Kzg.computeVerifyCellKzgProofBatchChallenge_mismatch_proofs` (`Cryptography/Proofs/Kzg/Cells.lean`) becomes `Kzg.verifyCellKzgProofBatchImpl_proofs_mismatch`.
+  - `Kzg.computeVerifyCellKzgProofBatchChallenge_commitmentIndex_oob` (`Cryptography/Proofs/Kzg/Cells.lean`) becomes `Kzg.verifyCellKzgProofBatchImpl_commitmentIndexOutOfBounds`.
+  - `Kzg.computeVerifyCellKzgProofBatchChallenge_cellIndex_oob` (`Cryptography/Proofs/Kzg/Cells.lean`) becomes `Kzg.verifyCellKzgProofBatch_cellIndexOutOfBounds`.
+  - `Kzg.evalPoly_addPolynomialcoeff` (`Cryptography/Proofs/Kzg/Polynomials.lean`) becomes `Kzg.evalCoeffPoly_addPolynomialcoeff`.
+
 - A response for payload envelopes by range holds at most `MAX_REQUEST_PAYLOADS` envelopes, the limit of its list, as well as at most the count and the request limit of blocks ([#6072](https://github.com/ethereum/EthLib/pull/6072)).
   From Deneb both limits are 128 in the mainnet and minimal configurations, so the binding answers as before unless its configuration lowers `MAX_REQUEST_PAYLOADS` below the other limits.
   In Lean, the check also takes a fork before Deneb, where the mainnet request limit is 1024, and there it now rejects a response longer than `MAX_REQUEST_PAYLOADS`.
