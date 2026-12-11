@@ -9,7 +9,6 @@ public import EthLib.Execution.Proofs.Blocks.Validate
 public import EthLib.Execution.Proofs.State.Tracker
 public import EthLib.Execution.Proofs.Blocks.Unfold
 public import EthLib.Execution.Proofs.Transactions.FrameInclusion
-import EthLib.Base.Proofs.Except
 
 /-!
 # Proofs: the state transition of a block
@@ -838,6 +837,49 @@ theorem applyTransactions_receipts_not_frame {env : BlockEnvironment fork} {body
       · cases List.mem_singleton.mp hp
         rfl) (by simp) h
 
+/-- The transactions of a body that runs give receipts whose types are below `0xc0`. -/
+theorem applyTransactions_receipts_type_lt {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {overrides : BodyOverrides} {output : BodyOutput fork}
+    (h : applyTransactions env body transactions overrides = .ok output) :
+    ∀ p ∈ output.receipts, p.1 < 0xc0 :=
+  applyTransactions_invariant (fun b : BodyOutput fork => ∀ p ∈ b.receipts, p.1 < 0xc0)
+    (fun {_ _ _ tx} _ hb hstep => by
+      obtain ⟨_, hr, -⟩ := applyBodyTransaction_receipts hstep
+      intro p hp
+      rw [hr] at hp
+      rcases List.mem_append.mp hp with hp | hp
+      · exact hb p hp
+      · cases List.mem_singleton.mp hp
+        -- The type of a transaction is at most 6.
+        exact UInt8.lt_of_le_of_lt (Transaction.type_le tx) (by decide)) (by simp) h
+
+/-- The transactions of a body that runs give a frame receipt exactly for the type of a frame
+transaction. -/
+theorem applyTransactions_receipts_isFrame {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {output : BodyOutput fork}
+    (h : applyTransactions env body transactions = .ok output) :
+    ∀ p ∈ output.receipts, p.2.isFrame = (p.1 == FrameTransactions.FRAME_TX_TYPE) :=
+  applyTransactions_invariant
+    (fun b : BodyOutput fork =>
+      ∀ p ∈ b.receipts, p.2.isFrame = (p.1 == FrameTransactions.FRAME_TX_TYPE))
+    (fun {_ before after tx} _ hb hstep => by
+      obtain ⟨receipt, hr, hform⟩ : ∃ receipt : Receipt fork,
+          after.receipts = before.receipts ++ [(tx.type, receipt)] ∧
+            receipt.isFrame = (tx.type == FrameTransactions.FRAME_TX_TYPE) := by
+        rcases applyBodyTransaction_cases hstep with ⟨notFrame, regular⟩ | ⟨_, rfl, _, framed⟩
+        -- A transaction with one call has a receipt of one call, and a type other than 6.
+        · obtain ⟨_, _, hr⟩ := applyTransaction_receipts regular
+          exact ⟨_, hr, by cases tx <;> first | rfl | cases notFrame⟩
+        -- A frame transaction has a frame receipt, of type 6.
+        · obtain ⟨_, _, _, _, _, _, _, hr, _, _⟩ := applyFrameTransaction_eq_ok framed
+          exact ⟨_, hr, rfl⟩
+      intro p hp
+      rw [hr] at hp
+      rcases List.mem_append.mp hp with hp | hp
+      · exact hb p hp
+      · cases List.mem_singleton.mp hp
+        exact hform) (by simp) h
+
 /-- A transaction that enters the body joins its state to the body, at position `index + 1`. -/
 theorem applyBodyTransaction_join {env : BlockEnvironment fork} {index : Nat}
     {before after : BodyOutput fork} {tx : Transaction}
@@ -1139,15 +1181,23 @@ theorem runBody_eq_ok {chain : BlockChain} {block : Block fork Transaction}
   · rintro ⟨hashes, hHashes, hOutput, hRoots⟩
     simp only [runBody_unfold, hHashes, hOutput, hRoots, bind, Except.bind, pure, Except.pure]
 
+/-- A body whose output passes the checks of its header has the receipts root of that header. -/
+theorem receiptsRoot_of_runBody {chain : BlockChain} {block : Block fork Transaction}
+    {result : BodyResult fork} (body : runBody chain block = .ok result)
+    (checks : firstFailure (outputChecks block.header result.output result.roots) = .ok ()) :
+    receiptsRoot result.output.receipts = .ok block.header.receiptRoot := by
+  obtain ⟨_, -, -, roots⟩ := runBody_eq_ok.mp body
+  rw [outputRoots_receipts roots, outputChecks_receipts checks]
+
 /-- With no observer, a block returns its body result exactly when each transition check passes.
 
-The body uses the supplied protocol verifiers and the state root of the whole state. -/
+The body runs on a chain whose protocol verifiers are the supplied ones. -/
 theorem stateTransitionWith_eq_ok {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {verifiers : ProofVerifiers} {result : BodyResult fork} :
     stateTransitionWith .none chain block checkSeal (verifiers := verifiers) = .ok result ↔
       chain.config.activeFork block.header.number block.header.timestamp.toNat = some fork ∧
       checkBlock chain.config checkSeal chain.recent block = .ok () ∧
-      runBodyWith .none chain block (verifiers := verifiers) = .ok result ∧
+      runBody { chain with verifiers := verifiers } block = .ok result ∧
       firstFailure (outputChecks block.header result.output result.roots) = .ok () := by
   rw [stateTransitionWith]
   simp only [liftExcept_except]
@@ -1162,6 +1212,8 @@ theorem stateTransitionWith_eq_ok {chain : BlockChain} {block : Block fork Trans
       exact ⟨activeOk, checksOk, bodyOk, outputChecksOk⟩
     · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   · rintro ⟨activeOk, checksOk, bodyOk, outputChecksOk⟩
+    -- With no observer, the body runs as on a chain with the supplied verifiers.
+    have bodyOk : runBodyWith .none chain block (verifiers := verifiers) = .ok result := bodyOk
     simp only [activeOk, ↓reduceIte, checksOk, bodyOk, outputChecksOk, bind, Except.bind, pure,
       Except.pure]
 

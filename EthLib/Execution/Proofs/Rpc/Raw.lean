@@ -157,9 +157,8 @@ theorem Valid.rawReceipts_root {v : ChainView} {checkSeal : Bool} (hv : v.Valid 
   obtain ⟨run, -⟩ := stateTransition_steps hst
   -- The transition and the record ran the same body.
   obtain rfl : run.body = result := Except.ok.inj (run.bodyOk.symm.trans hbody)
-  obtain ⟨-, -, -, hroots⟩ := runBody_eq_ok.mp hbody
-  have hroot := outputRoots_receipts hroots
-  rw [outputChecks_receipts run.outputChecksOk, hreceipts] at hroot
+  have hroot := receiptsRoot_of_runBody hbody run.outputChecksOk
+  rw [hreceipts] at hroot
   obtain ⟨raws, hraws, hindexed⟩ := receiptsRoot_eq_ok_iff.mp hroot
   refine ⟨raws, ?_, hindexed⟩
   unfold BlockRecord.rawReceipts
