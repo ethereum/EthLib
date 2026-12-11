@@ -38,7 +38,7 @@ Not yet released.
   `Bls.HashToCurve.k10_eq_spec` to `Bls.HashToCurve.k42_eq_spec` (new, `Cryptography/Proofs/Bls/Isogeny.lean`) show that the 13 constants of the implementation are those of the model.
   `Bls.HashToCurve.Affine.isoMapG2_eq_spec` (new, same file) shows that the isogeny as written is the model's map over `Fp2`, through `Bls.HashToCurve.Affine.pointOfModel` (new, same file), which reads the model's missing point as the point at infinity.
   `Bls.HashToCurve.modulus_eq_spec` and `Bls.HashToCurve.charP_fp2` (new, same file) show that the prime of the implementation is the `p` of §8.8.2, and that `Fp2` has that characteristic.
-  `Bls.HashToCurve.Z_eq_spec`, `Bls.HashToCurve.Aprime_eq_spec` and `Bls.HashToCurve.Bprime_eq_spec` are now in `Cryptography/Proofs/Bls/HashToCurve.lean`, where `Cryptography/Proofs/Bls/Isogeny.lean` reads them.
+  `Bls.HashToCurve.Z_eq_spec`, `Bls.HashToCurve.Aprime_eq_spec` and `Bls.HashToCurve.Bprime_eq_spec` are now in `Cryptography/Proofs/Bls/HashToCurve.lean`, where `Cryptography/Proofs/Bls/Isogeny.lean` reads the last two.
   They were in `Cryptography/Proofs/Bls/SimpleSwuModel.lean`, in this unreleased version, and their statements are unchanged.
   The proof of `Bls.HashToCurve.Affine.isoMapG2_curve_eq` now reads `Models.Rfc9380Iso.isoMap_curve`, in place of its own proof of the same identity of polynomials.
   `Bls.HashToCurve.toPoint_isoMapG2_simpleSwu_eq_spec` (new, `Cryptography/Proofs/Bls/SimpleSwuModel.lean`) joins the two models: the specification's map before cofactor clearing gives the point of the model's isogeny at the point of the model's SWU map, for every choice of square root.
