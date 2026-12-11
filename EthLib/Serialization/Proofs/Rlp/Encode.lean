@@ -86,7 +86,9 @@ theorem encodeBytes_ok (data e : ByteArray) (h : encodeBytes data = .ok e) :
   · simp [hSingle] at h
     exact .inl ⟨rfl, h.symm⟩
 
-/-- What a successful encoding of a nonempty list of items is made of. -/
+/-- What a successful join of the encodings of a nonempty list of items is made of.
+
+The encoding of the first item comes first, then the joined encodings of the rest. -/
 theorem joinEncodings_cons_ok (item : Item) (rest : List Item) (e : ByteArray)
     (h : joinEncodings (item :: rest) = .ok e) :
     ∃ head tail, encode item = .ok head ∧ joinEncodings rest = .ok tail ∧ e = head ++ tail := by
