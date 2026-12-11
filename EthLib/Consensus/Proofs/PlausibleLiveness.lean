@@ -1,10 +1,9 @@
 module
 
-public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.Basic
+public import EthLib.Consensus.Proofs.Accessors
 public import EthLib.Consensus.Proofs.LivenessBlock
 public import EthLib.Consensus.Proofs.LivenessVotes
 public import EthLib.Consensus.Proofs.SlotCommitteeStake
-import EthLib.Consensus.Proofs.Accessors
 import EthLib.Consensus.Proofs.Containers.State
 import EthLib.Consensus.Proofs.PlausibleLivenessSteps
 import EthLib.Consensus.Proofs.Transition.ActiveKept

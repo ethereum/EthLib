@@ -789,6 +789,23 @@ theorem getCommitteeCountPerSlot_le (state : BeaconState preset fork) (epoch : E
   all_goals simp_all [UInt64.le_iff_toNat_le]
   all_goals omega
 
+/-- The parameter bounds that let every committee of a state with at most `2^40` keys read.
+
+They bound the epoch of the latest slot, and the keys by `2^40`, not by the registry limit. -/
+structure Preset.ContinuationCommitteesFit (preset : Preset) : Prop where
+  /-- An epoch has a slot. -/
+  positive : 0 < preset.SLOTS_PER_EPOCH.toNat
+  /-- The shortest seed lookahead is shorter than the history of mixes. -/
+  lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat
+  /-- The epoch of the latest slot, plus the history of mixes, fits in 64 bits. -/
+  seeds : (2 ^ 64 - 1) / preset.SLOTS_PER_EPOCH.toNat +
+    preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64
+  /-- `2^40` keys times a bound on the committees of an epoch fit in 64 bits. -/
+  committeeRoom :
+    2 ^ 40 * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64
+  /-- The registry limit is at most `2^40`. -/
+  registry : preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40
+
 /-- The committees of an epoch fit in 64 bits, and so do the active validators times them.
 
 It needs the number of validators times a bound on the committees of an epoch to be below `2^64`.
