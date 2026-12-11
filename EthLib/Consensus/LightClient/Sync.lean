@@ -325,7 +325,7 @@ def getLcExecutionRoot (config : Config) (header : LightClientHeader preset fork
 
 /-- Whether a light client header is valid for the fork of its slot.
 
-A header of a fork before Capella is always valid. -/
+A header of Altair or Bellatrix is always valid, and a header of an earlier fork gives an error. -/
 def isValidLightClientHeader (config : Config) (header : LightClientHeader preset fork) :
     Except LightClientError Bool := do
   -- The fork is Altair or later, the first with a light client; an earlier fork fails.

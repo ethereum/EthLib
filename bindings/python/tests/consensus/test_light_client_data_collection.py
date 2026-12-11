@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TypedDict
+from typing import Any, TypedDict
 
 import pytest
 
@@ -15,6 +15,7 @@ from raising import raises
 from .containers import FORKS
 from .ssz_bytes import uint
 from .test_light_client_sync import FILES, SPECIFIED, case_config, fork_digests
+from .test_transition import FILES as TRANSITION_FILES
 
 # The size of a beacon block header, the first field of a light client header.
 BEACON = 112
@@ -528,3 +529,119 @@ def test_head_checks_with_a_field_of_another_type_are_rejected() -> None:
     checks: JsonValue = {"latest_finalized_checkpoint": {"epoch": "0", "root": "0x00"}}
     with raises(TypeError, "expected a JSON integer, got '0'"):
         head_checks(checks)
+
+
+# A Phase 0 block at slot 8, the first slot of epoch 1, which a checkpoint of epoch 1 can name.
+PHASE0_CASE = "minimal/phase0/finality/finality/pyspec_tests/finality_no_updates_at_genesis"
+PHASE0_BLOCK = "blocks_7"
+# A chain whose Altair fork comes at epoch 2, with blocks at slots 16 and 24.
+ALTAIR_CASE = "minimal/altair/transition/core/pyspec_tests/simple_transition"
+
+
+def _encode(fork: str, kind: str, document: dict[str, Any]) -> tuple[bytes, str]:
+    """The SSZ bytes of a value given as its Beacon API document, and its root in hex."""
+    data = consensus.api_ssz("minimal", FORKS[fork], kind, document)
+    return data, "0x" + consensus.ssz_static("minimal", FORKS[fork], kind, data)[0].hex()
+
+
+def _update_with_finalized(finalized: bytes, checkpoint: dict[str, str]) -> bytes:
+    """The update of an Altair block whose attested state has the given finalized checkpoint."""
+    # The attested state is the post state of the second Altair block, at slot 24.
+    # The two vectors are of different chains, and the full node links them only by roots.
+    # The checkpoint replaces that of the state, so the attested block takes the new state root.
+    attested_state = consensus.api_json(
+        "minimal", FORKS["altair"], "BeaconState", _read(TRANSITION_FILES / ALTAIR_CASE, "post")
+    )
+    attested_state["finalized_checkpoint"] = checkpoint
+    attested_state_data, attested_state_root = _encode("altair", "BeaconState", attested_state)
+    attested = consensus.api_json(
+        "minimal",
+        FORKS["altair"],
+        "SignedBeaconBlock",
+        _read(TRANSITION_FILES / ALTAIR_CASE, "blocks_1"),
+    )
+    attested["message"]["state_root"] = attested_state_root
+    attested_data, _ = _encode("altair", "SignedBeaconBlock", attested)
+    _, attested_root = _encode("altair", "BeaconBlock", attested["message"])
+    # The block of the next slot sets the bit of every member of the sync committee.
+    # The full node counts the participants and does not check their signature.
+    body = attested["message"]["body"]
+    size = consensus.preset("minimal")["SYNC_COMMITTEE_SIZE"]
+    body["sync_aggregate"]["sync_committee_bits"] = "0x" + "ff" * (size // 8)
+    _, body_root = _encode("altair", "BeaconBlockBody", body)
+    slot = str(int(attested["message"]["slot"]) + 1)
+    proposer = attested["message"]["proposer_index"]
+    # Its post state is the attested state at that slot, with the header of that block.
+    state = dict(attested_state)
+    state["slot"] = slot
+    state["latest_block_header"] = {
+        "slot": slot,
+        "proposer_index": proposer,
+        "parent_root": attested_root,
+        "state_root": "0x" + "00" * 32,
+        "body_root": body_root,
+    }
+    state_data, state_root = _encode("altair", "BeaconState", state)
+    block = {
+        "message": {
+            "slot": slot,
+            "proposer_index": proposer,
+            "parent_root": attested_root,
+            "state_root": state_root,
+            "body": body,
+        },
+        "signature": attested["signature"],
+    }
+    block_data, _ = _encode("altair", "SignedBeaconBlock", block)
+    return consensus.create_light_client_update(
+        "minimal",
+        FORKS["altair"],
+        "LightClientUpdate",
+        state_data,
+        block_data,
+        attested_state_data,
+        attested_data,
+        finalized,
+        config={"ALTAIR_FORK_EPOCH": 2},
+        attested_fork=FORKS["altair"],
+        finalized_fork=FORKS["phase0"],
+    )
+
+
+def test_update_with_a_finalized_block_of_phase0() -> None:
+    # Until a checkpoint whose block is of Altair is finalized, the finalized block is of Phase 0.
+    # A full node then builds the finalized header of an update from a Phase 0 block.
+    finalized = _read(TRANSITION_FILES / PHASE0_CASE, PHASE0_BLOCK)
+    message = consensus.api_json("minimal", FORKS["phase0"], "SignedBeaconBlock", finalized)
+    message = message["message"]
+    _, finalized_root = _encode("phase0", "BeaconBlock", message)
+    epoch = int(message["slot"]) // consensus.preset("minimal")["SLOTS_PER_EPOCH"]
+    data = _update_with_finalized(finalized, {"epoch": str(epoch), "root": finalized_root})
+    # The finalized header is the beacon header of the Phase 0 block, and the proofs verify.
+    update = consensus.api_json("minimal", FORKS["altair"], "LightClientUpdate", data)
+    beacon = update["finalized_header"]["beacon"]
+    for field in ("slot", "proposer_index", "parent_root", "state_root"):
+        assert beacon[field] == message[field]
+    assert _encode("altair", "BeaconBlockHeader", beacon)[1] == finalized_root
+    assert consensus.light_client_update_proofs(
+        "minimal", FORKS["altair"], "LightClientUpdate", data, {"ALTAIR_FORK_EPOCH": 2}
+    )
+
+
+def test_update_with_a_zero_finalized_root_and_a_phase0_block() -> None:
+    # Before any finalization, the checkpoint has a zero root, which names the genesis block.
+    # The full node then takes a Phase 0 block at the genesis slot, and the header stays empty.
+    signed = consensus.api_json(
+        "minimal",
+        FORKS["phase0"],
+        "SignedBeaconBlock",
+        _read(TRANSITION_FILES / PHASE0_CASE, PHASE0_BLOCK),
+    )
+    signed["message"]["slot"] = "0"
+    genesis, _ = _encode("phase0", "SignedBeaconBlock", signed)
+    data = _update_with_finalized(genesis, {"epoch": "0", "root": "0x" + "00" * 32})
+    update = consensus.api_json("minimal", FORKS["altair"], "LightClientUpdate", data)
+    assert set(update["finalized_header"]["beacon"].values()) <= {"0", "0x" + "00" * 32}
+    assert consensus.light_client_update_proofs(
+        "minimal", FORKS["altair"], "LightClientUpdate", data, {"ALTAIR_FORK_EPOCH": 2}
+    )
