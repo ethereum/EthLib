@@ -38,6 +38,7 @@ public import EthLib.Execution.Proofs.Evm.Call.NonceOrCodeWrites
 public import EthLib.Execution.Proofs.Evm.Call.NoncesFit
 public import EthLib.Execution.Proofs.Evm.Call.Depth
 public import EthLib.Execution.Proofs.Evm.Call.Observe
+public import EthLib.Execution.Proofs.Evm.Call.ObserveFrames
 public import EthLib.Execution.Proofs.Evm.Call.ObserveMap
 public import EthLib.Execution.Proofs.Evm.Call.Overflow
 public import EthLib.Execution.Proofs.Evm.Call.Parent

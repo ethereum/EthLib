@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Call.BurnRun
-public import EthLib.Execution.Proofs.Evm.Call.Depth
+public import EthLib.Execution.Proofs.Evm.Call.ObserveFrames
 
 /-!
 # Proofs: every frame that a run of a message steps is a frame that the run reaches
@@ -33,9 +33,7 @@ private theorem runBurns_of_processMessageWith {f : RunEvent fork Meter → σ �
   have e := processMessageWith_modify f message caller.state caller.substate.child
     (GasMeter.start message.gas message.reservoir) held s
   rw [h] at e
-  obtain ⟨_, some⟩ := Option.ne_none_iff_exists'.mp target
-  unfold BurnStart.child
-  rw [some]
+  rw [BurnStart.child_eq_call target]
   exact (processMessage_runBurns _).1 _ _ _ _ _ rfl _ e.symm
 
 /-- A creation that succeeds has a certificate of its run from the start of the child. -/
@@ -49,8 +47,7 @@ private theorem runBurns_of_processCreateMessageWith {f : RunEvent fork Meter �
   have e := processCreateMessageWith_modify f message caller.state caller.substate.child
     (GasMeter.start message.gas message.reservoir) held s
   rw [h] at e
-  unfold BurnStart.child
-  rw [target]
+  rw [BurnStart.child_eq_create target]
   exact (processMessage_runBurns _).2 _ _ _ _ _ rfl _ e.symm
 
 /-- In a run that succeeds, every frame that the observed run of a message steps is reached.
@@ -89,17 +86,12 @@ private theorem process_inv_of_reaches (top : BurnStart fork Meter) (inv : σ �
     (fun reached running hs ⟨_, run⟩ resumed =>
       reached.trans (.childTail running hs run resumed (.here _)))
     -- A message that a reached frame sends reaches only frames that the run reaches.
-    (fun {_ caller message _} reached running hs target x child => by
-      refine reached.trans (.childRun running hs ?_)
-      obtain ⟨_, some⟩ := Option.ne_none_iff_exists'.mp target
-      unfold BurnStart.child
-      rw [some]
-      exact child)
-    (fun {_ caller message _ _} reached running hs target preparation x child => by
-      refine reached.trans (.childRun running hs ?_)
-      unfold BurnStart.child
-      rw [target]
-      exact .create preparation child)
+    (fun reached running hs target _ child => reached.trans (.childRun running hs (by
+      rw [BurnStart.child_eq_call target]
+      exact child)))
+    (fun reached running hs target preparation _ child => reached.trans (.childRun running hs (by
+      rw [BurnStart.child_eq_create target]
+      exact .create preparation child)))
     runBurns_of_processMessageWith runBurns_of_processCreateMessageWith
 
 /-- In a call that succeeds, every frame that the observed run steps is reached from the call.

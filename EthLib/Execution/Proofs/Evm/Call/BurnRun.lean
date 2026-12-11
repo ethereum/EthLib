@@ -49,6 +49,23 @@ def BurnStart.child (caller : Evm fork Meter) (message : Message fork) : BurnSta
   | none => .create message caller.state caller.substate.child
       (GasMeter.start message.gas message.reservoir)
 
+/-- A message with a target starts as a call. -/
+theorem BurnStart.child_eq_call {caller : Evm fork Meter} {message : Message fork}
+    (target : message.target ≠ none) :
+    BurnStart.child caller message = .call message caller.state caller.substate.child
+      (GasMeter.start message.gas message.reservoir) := by
+  obtain ⟨_, ht⟩ := Option.ne_none_iff_exists'.mp target
+  unfold BurnStart.child
+  rw [ht]
+
+/-- A message with no target starts as a creation. -/
+theorem BurnStart.child_eq_create {caller : Evm fork Meter} {message : Message fork}
+    (target : message.target = none) :
+    BurnStart.child caller message = .create message caller.state caller.substate.child
+      (GasMeter.start message.gas message.reservoir) := by
+  unfold BurnStart.child
+  rw [target]
+
 /-- A message starts with the state of the caller that sends it. -/
 theorem BurnStart.state_child (caller : Evm fork Meter) (message : Message fork) :
     (BurnStart.child caller message).state = caller.state := by
