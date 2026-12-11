@@ -177,7 +177,7 @@ private theorem floor_slot_before_update {g x m y : ForkedBeaconState preset}
     (balance : b.balance = actualBalanceAt m i.toNat)
     (budget : (if b.slashedHigh.isSome then 1 else 0) +
       events.countP (floorSlash i.toNat) ≤ 1)
-    (capped : max low b.high ≤ (withdrawalMaxEffectiveBalance preset m.fork u).toNat) :
+    (capped : max low b.high ≤ (maxEffectiveBalanceAtFork preset m.fork u).toNat) :
     ∃ before advanced, FloorTrace low base quotient a before ∧
       advanceSlot config checks m.state = .ok advanced ∧
       before.balance = actualBalanceAt ⟨m.fork, advanced⟩ i.toNat ∧
@@ -258,7 +258,7 @@ theorem slot_update_deficit_resources {g x m y : ForkedBeaconState preset}
     (unmarked : account.slashedHigh = none)
     (debt : account.debt = (prefixEvents.map (floorPenaltyDebit i.toNat)).sum +
       (prefixEvents.map (floorPartialDebit i)).sum)
-    (capped : max low account.high ≤ (withdrawalMaxEffectiveBalance preset m.fork u).toNat)
+    (capped : max low account.high ≤ (maxEffectiveBalanceAtFork preset m.fork u).toNat)
     (covered : effectiveAt m i.toNat ≤ account.high)
     {advanced middle : BeaconState preset m.fork}
     (advanceOk : advanceSlot config checks m.state = .ok advanced)
@@ -396,7 +396,7 @@ theorem effectiveAt_le_withdrawalMax (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     {i : Nat} {v : Validator}
     (initial : x.state.validators.data[i]? = some v) :
-    effectiveAt x i ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat := by
+    effectiveAt x i ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat := by
   have cap := shared.effectiveBalance_capped genesis caps v
     (Array.mem_of_getElem? initial)
   simpa [effectiveAt, initial] using UInt64.le_iff_toNat_le.mp cap
@@ -737,7 +737,7 @@ private def PotentialFloor {x y : ForkedBeaconState preset} (tail : Run config c
         --
         -- It vanishes if that loss reaches one.
         (ρd - ρn * ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat)) *
-            (min (actualBalanceAt x i.toNat) (withdrawalMaxEffectiveBalance preset x.fork v).toNat +
+            (min (actualBalanceAt x i.toNat) (maxEffectiveBalanceAtFork preset x.fork v).toNat +
               preset.downwardBand) ≤
           ρd * (actualBalanceAt y i.toNat + nonPassDebt i events + preset.downwardBand) +
             if (getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat = 0 then 0
@@ -748,7 +748,7 @@ private def PotentialFloor {x y : ForkedBeaconState preset} (tail : Run config c
       (w.slashed = true → 2 ≤ M →
         SlashedPotential ρn ρd slack M
           ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat)
-          (min (actualBalanceAt x i.toNat) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+          (min (actualBalanceAt x i.toNat) (maxEffectiveBalanceAtFork preset x.fork v).toNat)
           preset.downwardBand (actualBalanceAt y i.toNat + nonPassDebt i events)
           (effectiveAt y i.toNat))
 
@@ -779,7 +779,7 @@ private theorem hysteresis_of_crossing_slot_from_fulu {m n : ForkedBeaconState p
     obtain ⟨validators, balances, -⟩ :=
       processUpgrades_retained_data (s := ⟨m.fork, next⟩) electra upgraded target
     exact banded.of_data validators balances fun _ => by
-      simp only [withdrawalMaxEffectiveBalance, target, electra, ↓reduceIte]
+      simp only [maxEffectiveBalanceAtFork, target, electra, ↓reduceIte]
 
 /-- The trace accounts for the branch debits and bounds its high-water and slash marks.
 
@@ -796,7 +796,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
     (initial : x.state.validators.data[i.toNat]? = some v)
     (route : (v.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ x.fork) ∨
       y.fork ≤ x.fork)
-    (low base quotient : Nat) (low_le : low ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+    (low base quotient : Nat) (low_le : low ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat)
     (positive : 0 < quotient)
     (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n y),
@@ -818,7 +818,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
         (events.map (floorPartialDebit i)).sum ∧
       effectiveAt y i.toNat ≤ last.high ∧
       ∃ w, y.state.validators.data[i.toNat]? = some w ∧
-        max low last.high ≤ (withdrawalMaxEffectiveBalance preset y.fork w).toNat ∧
+        max low last.high ≤ (maxEffectiveBalanceAtFork preset y.fork w).toNat ∧
         (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
         (∀ p ∈ tail.balancePath, ∃ c, FloorTrace low base quotient
             ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ c ∧
@@ -843,7 +843,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
     have cap := shared.effectiveBalance_capped genesis caps
       v (Array.mem_of_getElem? initial)
     have capped : max low (effectiveAt x i.toNat) ≤
-        (withdrawalMaxEffectiveBalance preset x.fork v).toNat := by
+        (maxEffectiveBalanceAtFork preset x.fork v).toNat := by
       have atStart : effectiveAt x i.toNat = v.effectiveBalance.toNat := by
         simp [effectiveAt, initial]
       have numeric := UInt64.le_iff_toNat_le.mp cap
@@ -963,10 +963,10 @@ private theorem FloorTrace.run_of_le_cap_with_potential
           (fun fixed => .inl (Nat.le_trans fixed (fork_le_of_chainSteps pre.chainSteps)))
       have room : i.toNat < m.state.validators.data.size :=
         Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp initial).1 pre.registryLifecycle.size_le
-      have ebCap : effectiveAt m i.toNat ≤ (withdrawalMaxEffectiveBalance preset m.fork u).toNat :=
+      have ebCap : effectiveAt m i.toNat ≤ (maxEffectiveBalanceAtFork preset m.fork u).toNat :=
         effectiveAt_le_withdrawalMax (shared.append pre) genesis caps middle
-      have capMono : (withdrawalMaxEffectiveBalance preset x.fork v).toNat ≤
-          (withdrawalMaxEffectiveBalance preset m.fork u).toNat := by
+      have capMono : (maxEffectiveBalanceAtFork preset x.fork v).toNat ≤
+          (maxEffectiveBalanceAtFork preset m.fork u).toNat := by
         obtain ⟨z, located', mono⟩ := pre.validatorCap_mono caps
           i.toNat v initial
         obtain rfl := Option.some.inj (located'.symm.trans middle)
@@ -982,12 +982,12 @@ private theorem FloorTrace.run_of_le_cap_with_potential
             · exact .inr ⟨rfl, window.2 flag⟩)
           high endEpoch (retained.imp_right (· u middle)) (noCrossing added addedOk)
           (low := min (actualBalanceAt m i.toNat)
-            (withdrawalMaxEffectiveBalance preset m.fork u).toNat)
+            (maxEffectiveBalanceAtFork preset m.fork u).toNat)
           (base := effectiveAt m i.toNat) (quotient := quotient) (a := fresh) (b := fresh) .nil rfl
           (by simp [fresh]) (max_le (Nat.min_le_right _ _) ebCap) le_rfl positive quotient_le
       -- A key that was unslashed and is slashed loses at most its stale balance over the quotient.
       have stepFloor : min (actualBalanceAt m i.toNat)
-            (withdrawalMaxEffectiveBalance preset m.fork u).toNat ≤
+            (maxEffectiveBalanceAtFork preset m.fork u).toNat ≤
           actualBalanceAt n i.toNat + ((added.map (floorPenaltyDebit i.toNat)).sum +
             (added.map (floorPartialDebit i)).sum) +
             if u.slashed = false ∧ w.slashed = true then
@@ -1025,11 +1025,11 @@ private theorem FloorTrace.run_of_le_cap_with_potential
         · simp [hu, wClean] at persists
       -- The slash step: the stale effective balance and the potential before it give the form.
       have slash : u.slashed = false → ∀ P, min (actualBalanceAt m i.toNat + nonPassDebt i prior)
-          (withdrawalMaxEffectiveBalance preset m.fork u).toNat ≤
+          (maxEffectiveBalanceAtFork preset m.fork u).toNat ≤
             P + effectiveAt m i.toNat / quotient →
           SlashedPotential ρn ρd slack quotient
             ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat)
-            (min (actualBalanceAt x i.toNat) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+            (min (actualBalanceAt x i.toNat) (maxEffectiveBalanceAtFork preset x.fork v).toNat)
             preset.downwardBand P (effectiveAt m i.toNat) := fun hu P floor => by
         obtain ⟨ebPre, closedPre⟩ := priorBoth.1 hu
         obtain ⟨first, second⟩ := potential_slash ρn ρd quotient _
@@ -1041,7 +1041,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
         exact .inl ⟨first.trans
           (Nat.add_le_add_left (Nat.mul_le_mul_left _ (by split <;> omega)) _), second⟩
       have gcap := Nat.le_trans (Nat.min_le_right (actualBalanceAt x i.toNat)
-        (withdrawalMaxEffectiveBalance preset x.fork v).toNat) capMono
+        (maxEffectiveBalanceAtFork preset x.fork v).toNat) capMono
       by_cases sameEpoch : (getCurrentEpoch n.state).toNat ≤ (getCurrentEpoch m.state).toNat
       · have eq : getCurrentEpoch n.state = getCurrentEpoch m.state :=
           UInt64.le_antisymm (UInt64.le_iff_toNat_le.mpr sameEpoch)
@@ -1062,8 +1062,8 @@ private theorem FloorTrace.run_of_le_cap_with_potential
           obtain ⟨stayClosed, stayEB⟩ := potential_stay ρn ρd
             ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat)
             preset.downwardBand slack 0
-            (min (actualBalanceAt x i.toNat) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
-            (withdrawalMaxEffectiveBalance preset m.fork u).toNat (effectiveAt m i.toNat)
+            (min (actualBalanceAt x i.toNat) (maxEffectiveBalanceAtFork preset x.fork v).toNat)
+            (maxEffectiveBalanceAtFork preset m.fork u).toNat (effectiveAt m i.toNat)
             (actualBalanceAt m i.toNat + nonPassDebt i prior)
             (actualBalanceAt n i.toNat + nonPassDebt i events)
             (Nat.le_trans (Nat.min_le_right _ _) capMono) ebCap (by omega) closedPre (by omega)
@@ -1073,8 +1073,8 @@ private theorem FloorTrace.run_of_le_cap_with_potential
           obtain ⟨stayClosed, stayEB⟩ := potential_stay ρn ρd
             ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat)
             preset.downwardBand 0 (ρn * slack)
-            (min (actualBalanceAt x i.toNat) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
-            (withdrawalMaxEffectiveBalance preset m.fork u).toNat (effectiveAt m i.toNat)
+            (min (actualBalanceAt x i.toNat) (maxEffectiveBalanceAtFork preset x.fork v).toNat)
+            (maxEffectiveBalanceAtFork preset m.fork u).toNat (effectiveAt m i.toNat)
             (actualBalanceAt m i.toNat + nonPassDebt i prior)
             (actualBalanceAt n i.toNat + nonPassDebt i events)
             (Nat.le_trans (Nat.min_le_right _ _) capMono) ebCap (by omega) closedPre (by omega)
@@ -1119,8 +1119,8 @@ private theorem FloorTrace.run_of_le_cap_with_potential
           exact potential_cross ρn ρd
             ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat)
             preset.downwardBand slack 0 (ρn * slack)
-            (min (actualBalanceAt x i.toNat) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
-            (withdrawalMaxEffectiveBalance preset m.fork u).toNat (effectiveAt m i.toNat)
+            (min (actualBalanceAt x i.toNat) (maxEffectiveBalanceAtFork preset x.fork v).toNat)
+            (maxEffectiveBalanceAtFork preset m.fork u).toNat (effectiveAt m i.toNat)
             (actualBalanceAt m i.toNat + nonPassDebt i prior)
             (actualBalanceAt n i.toNat + nonPassDebt i events)
             ((added.map (penaltyDebit i.toNat)).sum)
@@ -1130,8 +1130,8 @@ private theorem FloorTrace.run_of_le_cap_with_potential
           exact potential_cross ρn ρd
             ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat)
             preset.downwardBand 0 (ρn * slack) (ρn * slack)
-            (min (actualBalanceAt x i.toNat) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
-            (withdrawalMaxEffectiveBalance preset m.fork u).toNat (effectiveAt m i.toNat)
+            (min (actualBalanceAt x i.toNat) (maxEffectiveBalanceAtFork preset x.fork v).toNat)
+            (maxEffectiveBalanceAtFork preset m.fork u).toNat (effectiveAt m i.toNat)
             (actualBalanceAt m i.toNat + nonPassDebt i prior)
             (actualBalanceAt n i.toNat + nonPassDebt i events)
             ((added.map (penaltyDebit i.toNat)).sum)
@@ -1166,7 +1166,7 @@ theorem FloorTrace.run_of_le_cap_general_any_fork
     (route : (v.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ x.fork) ∨
       y.fork ≤ x.fork)
     -- The floor is at most the key's largest effective balance at the start.
-    (low base quotient : Nat) (low_le : low ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+    (low base quotient : Nat) (low_le : low ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat)
     (positive : 0 < quotient)
     (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n y),
@@ -1194,7 +1194,7 @@ theorem FloorTrace.run_of_le_cap_general_any_fork
         (events.map (floorPartialDebit i)).sum ∧
       effectiveAt y i.toNat ≤ last.high ∧
       ∃ w, y.state.validators.data[i.toNat]? = some w ∧
-        max low last.high ≤ (withdrawalMaxEffectiveBalance preset y.fork w).toNat ∧
+        max low last.high ≤ (maxEffectiveBalanceAtFork preset y.fork w).toNat ∧
         -- The trace is marked slashed only if the key ends the branch slashed.
         (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
         (∀ p ∈ tail.balancePath, ∃ c, FloorTrace low base quotient
@@ -1236,7 +1236,7 @@ theorem FloorTrace.run_of_le_cap_general
     (route : (v.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ x.fork) ∨
       y.fork ≤ x.fork)
     -- The floor is at most the key's largest effective balance at the start.
-    (low base quotient : Nat) (low_le : low ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+    (low base quotient : Nat) (low_le : low ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat)
     (positive : 0 < quotient)
     (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n y),
@@ -1264,7 +1264,7 @@ theorem FloorTrace.run_of_le_cap_general
         (events.map (floorPartialDebit i)).sum ∧
       effectiveAt y i.toNat ≤ last.high ∧
       ∃ w, y.state.validators.data[i.toNat]? = some w ∧
-        max low last.high ≤ (withdrawalMaxEffectiveBalance preset y.fork w).toNat ∧
+        max low last.high ≤ (maxEffectiveBalanceAtFork preset y.fork w).toNat ∧
         -- The trace is marked slashed only if the key ends the branch slashed.
         (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
         (∀ p ∈ tail.balancePath, ∃ c, FloorTrace low base quotient
@@ -1301,7 +1301,7 @@ theorem FloorTrace.run_of_le_cap_of_route_any_fork
     (unslashed : v.slashed = false)
     (route : (v.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ x.fork) ∨
       y.fork ≤ x.fork)
-    (low base quotient : Nat) (low_le : low ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+    (low base quotient : Nat) (low_le : low ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat)
     (positive : 0 < quotient)
     (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n y),
@@ -1321,7 +1321,7 @@ theorem FloorTrace.run_of_le_cap_of_route_any_fork
         (events.map (floorPartialDebit i)).sum ∧
       effectiveAt y i.toNat ≤ last.high ∧
       ∃ w, y.state.validators.data[i.toNat]? = some w ∧
-        max low last.high ≤ (withdrawalMaxEffectiveBalance preset y.fork w).toNat ∧
+        max low last.high ≤ (maxEffectiveBalanceAtFork preset y.fork w).toNat ∧
         (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
         ∀ p ∈ tail.balancePath, ∃ c, FloorTrace low base quotient
             ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ c ∧
@@ -1352,7 +1352,7 @@ theorem FloorTrace.run_of_le_cap_of_route
     (unslashed : v.slashed = false)
     (route : (v.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ x.fork) ∨
       y.fork ≤ x.fork)
-    (low base quotient : Nat) (low_le : low ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+    (low base quotient : Nat) (low_le : low ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat)
     (positive : 0 < quotient)
     (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n y),
@@ -1372,7 +1372,7 @@ theorem FloorTrace.run_of_le_cap_of_route
         (events.map (floorPartialDebit i)).sum ∧
       effectiveAt y i.toNat ≤ last.high ∧
       ∃ w, y.state.validators.data[i.toNat]? = some w ∧
-        max low last.high ≤ (withdrawalMaxEffectiveBalance preset y.fork w).toNat ∧
+        max low last.high ≤ (maxEffectiveBalanceAtFork preset y.fork w).toNat ∧
         (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
         ∀ p ∈ tail.balancePath, ∃ c, FloorTrace low base quotient
             ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ c ∧
@@ -1427,7 +1427,7 @@ theorem FloorTrace.run_potential_floor_once_any_fork
     ∃ D, D + (events.map (penaltyDebit i.toNat)).sum =
           (events.map (floorPenaltyDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum ∧
       (ρd - ρn * ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat)) *
-          (min (actualBalanceAt x i.toNat) (withdrawalMaxEffectiveBalance preset x.fork v).toNat +
+          (min (actualBalanceAt x i.toNat) (maxEffectiveBalanceAtFork preset x.fork v).toNat +
             preset.downwardBand) ≤
         ρd * (actualBalanceAt y i.toNat + D + preset.downwardBand) + ρn * slack := by
   have unslashed : v.slashed = false := by
@@ -1497,7 +1497,7 @@ theorem FloorTrace.run_potential_floor_once
     ∃ D, D + (events.map (penaltyDebit i.toNat)).sum =
           (events.map (floorPenaltyDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum ∧
       (ρd - ρn * ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat)) *
-          (min (actualBalanceAt x i.toNat) (withdrawalMaxEffectiveBalance preset x.fork v).toNat +
+          (min (actualBalanceAt x i.toNat) (maxEffectiveBalanceAtFork preset x.fork v).toNat +
             preset.downwardBand) ≤
         ρd * (actualBalanceAt y i.toNat + D + preset.downwardBand) + ρn * slack :=
   FloorTrace.run_potential_floor_once_any_fork shared tail genesis caps delay
@@ -1549,7 +1549,7 @@ theorem FloorTrace.run_potential_floor_slash_any_fork
           (events.map (floorPenaltyDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum ∧
       (quotient - 1) * ((ρd - ρn * ((getCurrentEpoch y.state).toNat -
             (getCurrentEpoch x.state).toNat + 1)) *
-          (min (actualBalanceAt x i.toNat) (withdrawalMaxEffectiveBalance preset x.fork v).toNat +
+          (min (actualBalanceAt x i.toNat) (maxEffectiveBalanceAtFork preset x.fork v).toNat +
             preset.downwardBand)) ≤
         quotient * (ρd * (actualBalanceAt y i.toNat + D + preset.downwardBand) + ρn * slack) +
           ρd * (preset.downwardBand + slack) := by
@@ -1627,7 +1627,7 @@ theorem FloorTrace.run_potential_floor_slash
           (events.map (floorPenaltyDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum ∧
       (quotient - 1) * ((ρd - ρn * ((getCurrentEpoch y.state).toNat -
             (getCurrentEpoch x.state).toNat + 1)) *
-          (min (actualBalanceAt x i.toNat) (withdrawalMaxEffectiveBalance preset x.fork v).toNat +
+          (min (actualBalanceAt x i.toNat) (maxEffectiveBalanceAtFork preset x.fork v).toNat +
             preset.downwardBand)) ≤
         quotient * (ρd * (actualBalanceAt y i.toNat + D + preset.downwardBand) + ρn * slack) +
           ρd * (preset.downwardBand + slack) :=
@@ -1646,7 +1646,7 @@ private theorem FloorTrace.run_of_le_cap
     (initial : x.state.validators.data[i.toNat]? = some v)
     (unslashed : v.slashed = false) (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
     -- The floor is at most the key's largest effective balance at the start.
-    (low base quotient : Nat) (low_le : low ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+    (low base quotient : Nat) (low_le : low ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat)
     (positive : 0 < quotient)
     (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n y),
@@ -1665,7 +1665,7 @@ private theorem FloorTrace.run_of_le_cap
         (events.map (floorPartialDebit i)).sum ∧
       effectiveAt y i.toNat ≤ last.high ∧
       ∃ w, y.state.validators.data[i.toNat]? = some w ∧
-        max low last.high ≤ (withdrawalMaxEffectiveBalance preset y.fork w).toNat ∧
+        max low last.high ≤ (maxEffectiveBalanceAtFork preset y.fork w).toNat ∧
         -- The trace is marked slashed only if the key ends the branch slashed.
         (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
         ∀ p ∈ tail.balancePath, ∃ c, FloorTrace low base quotient
@@ -1716,7 +1716,7 @@ theorem FloorTrace.run
         (events.map (floorPartialDebit i)).sum ∧
       effectiveAt y i.toNat ≤ last.high ∧
       ∃ w, y.state.validators.data[i.toNat]? = some w ∧
-        max low last.high ≤ (withdrawalMaxEffectiveBalance preset y.fork w).toNat ∧
+        max low last.high ≤ (maxEffectiveBalanceAtFork preset y.fork w).toNat ∧
         (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
         ∀ p ∈ tail.balancePath, ∃ c, FloorTrace low base quotient
             ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ c ∧
@@ -1755,7 +1755,7 @@ theorem unslashed_floor_run
         (events.map (floorPartialDebit i)).sum ∧
       effectiveAt y i.toNat ≤ last.high ∧ last.slashedHigh = none ∧
       (∃ w, y.state.validators.data[i.toNat]? = some w ∧
-        max low last.high ≤ (withdrawalMaxEffectiveBalance preset y.fork w).toNat) ∧
+        max low last.high ≤ (maxEffectiveBalanceAtFork preset y.fork w).toNat) ∧
       ∀ p ∈ tail.balancePath, ∃ c, FloorTrace low base quotient
           ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ c ∧
         c.balance = actualBalanceAt p i.toNat ∧ c.debt ≤ last.debt ∧ c.slashedHigh = none := by
@@ -2006,9 +2006,9 @@ private theorem capped_epoch_replay_middle
     (replayed : epochBalanceReplay (config := config) (checks := checks) s =
       .ok (middle, events))
     (capped : ∀ v ∈ s.validators.data,
-      v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork v) :
+      v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork v) :
     ∀ v ∈ middle.validators.data,
-      v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork v := by
+      v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork v := by
   obtain ⟨actual, updated, recorded, replay, _update, _validators, _balances, processed⟩ :=
     epochBalanceReplay_result_before s t ok
   have same := Except.ok.inj (replay.symm.trans replayed)
@@ -2041,7 +2041,7 @@ private theorem reachable_replay_middle_bounds
     (inside : i < outer.state.validators.data.size)
     (found : middle.validators.data[i]? = some v) :
     v.effectiveBalance.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 ∧
-      v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset outer.fork v := by
+      v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset outer.fork v := by
   have same : cached.validators = outer.state.validators := by
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
     rfl
@@ -2093,7 +2093,7 @@ private theorem effective_update_decrease_at
     (decreases : effectiveAt ⟨fork, updated⟩ i < effectiveAt ⟨fork, s⟩ i) :
     ∃ effective,
       updated.validators.data[i]? = some { v with effectiveBalance := effective } ∧
-      updatedEffectiveBalance preset (withdrawalMaxEffectiveBalance preset fork v)
+      updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork v)
         amount v.effectiveBalance = .ok effective ∧
       effective < v.effectiveBalance ∧ v.effectiveBalance.toNat = effectiveAt ⟨fork, s⟩ i := by
   obtain ⟨effective, after, computed⟩ :=
@@ -2113,7 +2113,7 @@ private theorem effective_update_decrease_witness
       middle.validators.data[i]? = some v ∧
       middle.balances.data[i]? = some amount ∧
       updated.validators.data[i]? = some { v with effectiveBalance := effective } ∧
-      updatedEffectiveBalance preset (withdrawalMaxEffectiveBalance preset fork v)
+      updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork v)
         amount v.effectiveBalance = .ok effective ∧
       effective < v.effectiveBalance ∧ v.effectiveBalance.toNat = effectiveAt ⟨fork, s⟩ i := by
   obtain ⟨v, amount, found, balance⟩ :=
@@ -2167,7 +2167,7 @@ theorem reachable_update_decrease_gap
       middle.validators.data[i]? = some v ∧
       middle.balances.data[i]? = some amount ∧
       updated.validators.data[i]? = some { v with effectiveBalance := effective } ∧
-      updatedEffectiveBalance preset (withdrawalMaxEffectiveBalance preset outer.fork v)
+      updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset outer.fork v)
         amount v.effectiveBalance = .ok effective ∧
       effective < v.effectiveBalance ∧ v.effectiveBalance.toNat = effectiveAt outer i ∧
       preset.downwardBand < v.effectiveBalance.toNat - amount.toNat := by

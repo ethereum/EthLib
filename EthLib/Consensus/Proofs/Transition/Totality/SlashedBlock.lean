@@ -591,7 +591,7 @@ private theorem Bounded.of_capped {state : BeaconState preset fork}
     simp only [Option.map_some, Option.getD_some]
     have within := capped validator (Array.mem_of_getElem? read)
     exact (UInt64.le_iff_toNat_le.mp within).trans
-      (withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset fork validator)
+      (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork validator)
 
 /-- A step that keeps the earlier effective balances and adds no validator keeps the bound. -/
 private theorem Bounded.of_kept {a b : BeaconState preset fork} (bounded : Bounded a)

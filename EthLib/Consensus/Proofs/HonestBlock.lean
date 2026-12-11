@@ -112,7 +112,7 @@ private theorem syncParticipantReward_exists {budget scoreBound : Nat}
     simpa [effectiveBalanceSum] using Base.sum_map_le (xs := state.validators.data.toList)
       (f := (·.effectiveBalance.toNat)) fun validator inside =>
         (UInt64.le_iff_toNat_le.mp (holds.capped validator (by simpa using inside))).trans
-          (withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset fork validator)
+          (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork validator)
   -- The whole increments of the total are at most two for each validator and cap ratio.
   have incrementsLe : total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
       2 * (state.validators.data.size *

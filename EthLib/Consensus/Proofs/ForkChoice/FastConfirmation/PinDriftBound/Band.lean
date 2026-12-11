@@ -351,7 +351,7 @@ theorem Run.balanceFloor_events_of_route {g x y : ForkedBeaconState preset}
     (stays : ∀ w, y.state.validators.data[v.toNat]? = some w → w.slashed = false)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     -- The balance starts from the smaller of its value and the largest effective balance.
-    min (actualBalanceAt x v.toNat) (withdrawalMaxEffectiveBalance preset x.fork val).toNat ≤
+    min (actualBalanceAt x v.toNat) (maxEffectiveBalanceAtFork preset x.fork val).toNat ≤
       -- The debits are the penalties, the sync penalties and the partial withdrawals of its events.
       actualBalanceAt y v.toNat + (events.map (penaltyDebit v.toNat)).sum +
         (events.map (PinDrift.Internal.syncDebit v.toNat)).sum + (events.map (floorPartialDebit
@@ -367,7 +367,7 @@ theorem Run.balanceFloor_events_of_route {g x y : ForkedBeaconState preset}
       initial
       unslashed
       route (min (actualBalanceAt x v.toNat)
-        (withdrawalMaxEffectiveBalance preset x.fork val).toNat) 0 quotient
+        (maxEffectiveBalanceAtFork preset x.fork val).toNat) 0 quotient
       (Nat.min_le_right _ _) positive guards replayed
   have clean : last.slashedHigh = none := by
     cases flag : last.slashedHigh with

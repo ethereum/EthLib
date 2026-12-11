@@ -136,7 +136,7 @@ private theorem activeSetChange_le_exitingBy {x y : ForkedBeaconState preset}
       if !isActiveValidator v (getCurrentEpoch x.state) &&
           decide (getCurrentEpoch x.state < v.exitEpoch) then
         max (effectiveAt x i)
-          (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+          (min (actualBalanceAt x i) (maxEffectiveBalanceAtFork preset x.fork v).toNat)
       else 0, Array.length_toList]
     refine stake_le_registry_sum x _ _ fun i member vx foundX => ?_
     obtain ⟨inA, notV⟩ := Finset.mem_sdiff.mp member

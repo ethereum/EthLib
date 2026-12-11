@@ -128,7 +128,7 @@ theorem base0_of_found (config : Config) (pulled anc fin : BeaconState preset fo
     {i : ℕ} {val : Validator} (initial : fin.validators.data[i]? = some val) :
     (pinTerms config pulled anc fin).base0 i =
       min (actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) i)
-        (withdrawalMaxEffectiveBalance preset fork val).toNat := by
+        (maxEffectiveBalanceAtFork preset fork val).toNat := by
   simp only [pinTerms, PinTerms.capAt, initial, Option.map_some, Option.getD_some]
   rfl
 

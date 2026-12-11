@@ -63,7 +63,7 @@ def getMaxEffectiveBalance (preset : Preset) (validator : Validator) : Gwei :=
 /-- The largest effective balance of a validator at a fork.
 
 Before Electra it is the same for every validator. -/
-def withdrawalMaxEffectiveBalance (preset : Preset) (fork : Base.Fork) (validator : Validator) :
+def maxEffectiveBalanceAtFork (preset : Preset) (fork : Base.Fork) (validator : Validator) :
     Gwei :=
   -- From Electra by the credentials, and before it `MAX_EFFECTIVE_BALANCE` for every validator.
   if .pectra ≤ fork then getMaxEffectiveBalance preset validator else preset.MAX_EFFECTIVE_BALANCE

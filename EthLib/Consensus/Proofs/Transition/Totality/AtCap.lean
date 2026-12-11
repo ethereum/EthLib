@@ -484,7 +484,7 @@ private theorem effective_atCap (before : fork < .pectra)
   have notElectra : ¬ Fork.pectra ≤ fork := Nat.not_le_of_lt before
   obtain ⟨effectiveBalance, updated, scalar⟩ :=
     processEffectiveBalanceUpdates_effectiveBalance_eq computed found held
-  simp only [withdrawalMaxEffectiveBalance, notElectra, ↓reduceIte, updatedEffectiveBalance,
+  simp only [maxEffectiveBalanceAtFork, notElectra, ↓reduceIte, updatedEffectiveBalance,
     bind_ok_iff, pure, Except.pure, Except.ok.injEq] at scalar
   obtain ⟨_, _, _, _, leaves, _, rfl⟩ := scalar
   rw [updated]
