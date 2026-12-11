@@ -168,7 +168,7 @@ theorem TwoRunsAggregateForgery.mem_signedCallList (f : TwoRunsAggregateForgery 
   · exact List.mem_append_left _ (f.mem_aggregateCallList aggregate)
   · exact List.mem_append_right _ (List.mem_map_of_mem (f.toTwoRuns.mem_headerCallList header))
 
-/-- The signed-call list of `B` blocks has at most `B` times a block's calls.
+/-- The signed-call list of runs of at most `B` blocks has at most `B` times a block's calls.
 
 The same holds for their keys, counted each time a call lists them. -/
 theorem TwoRunsAggregateForgery.signedCallList_bounds (f : TwoRunsAggregateForgery preset)
@@ -216,7 +216,7 @@ theorem TwoRunsAggregateForgery.mem_signedPayloadCallList (f : TwoRunsAggregateF
   · exact List.mem_append_left _ (f.mem_signedCallList signed)
   · exact List.mem_append_right _ (f.toTwoRuns.mem_payloadAttestationCallList payload)
 
-/-- The signed and payload call list of `B` blocks has at most `B` times a block's calls.
+/-- The signed and payload call list of at most `B` blocks has at most `B` times a block's calls.
 
 The same holds for their keys, counted each time a call lists them. -/
 theorem TwoRunsAggregateForgery.signedPayloadCallList_bounds (f : TwoRunsAggregateForgery preset)
