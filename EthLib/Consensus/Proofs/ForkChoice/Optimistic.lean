@@ -10,7 +10,7 @@ When the execution layer finds a payload invalid, the store drops some blocks.
 
 The latest valid hash decides where the removal starts.
 
-Every removal keeps linked bids, since it only drops blocks.
+Every removal keeps linked bids, since it changes no block that it keeps.
 -/
 
 @[expose] public section
@@ -723,17 +723,16 @@ theorem LinkedBids.removeFullDescendants {gloas : .glamsterdam ≤ fork} {first 
   -- The dropped votes and payloads play no part in the links.
   · exact linked.removeBlocks
 
-/-- An invalid payload keeps linked bids, at every fork. -/
+/-- The store after an invalid payload keeps linked bids. -/
 theorem LinkedBids.onInvalidPayload {block : BeaconBlock preset fork}
     {latestValidHash : Option Hash32} {after : Store preset fork} (linked : store.LinkedBids)
     (invalidated : store.onInvalidPayload block latestValidHash = .ok after) :
-    after.LinkedBids := by
-  rcases onInvalidPayload_eq invalidated with rfl | ⟨-, first, removed⟩ | ⟨gloas, first, removed⟩
-  · exact linked
-  · rcases removeDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, rfl⟩
-    · exact linked
-    · exact linked.removeBlocks
-  · exact linked.removeFullDescendants removed
+    after.LinkedBids :=
+  -- Each root keeps its block or loses it.
+  linked.mono fun root _ found => by
+    rcases onInvalidPayload_blocks_blockStates invalidated root with ⟨same, -⟩ | ⟨gone, -⟩
+    · exact same ▸ found
+    · simp [gone] at found
 
 /-- Before Gloas and without a boost, an invalid payload leaves the head of LMD-GHOST.
 
