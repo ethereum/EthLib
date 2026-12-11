@@ -17,6 +17,8 @@ Its bitmap, its cells and its proofs must each number at most the largest blob l
 The blob limit of any epoch is at most the largest one, so it bounds them too.
 
 Some sidecar that covers the largest blob limit has exactly that size.
+
+So the largest size is the greatest serialized size of a sidecar within the largest limit.
 -/
 
 @[expose] public section
@@ -270,3 +272,32 @@ theorem exists_serialize_size_eq_computeMaxPartialDataColumnSidecarSize {preset 
   have max : 2 ^ 32 ≤ UINT64_MAX.toNat := by decide
   rw [toNat_computeMaxPartialDataColumnSidecarSize, minSize_partialDataColumnSidecar, Nat.mul_add]
   omega
+
+/-- From Gloas, the largest size of a partial sidecar is the largest serialized size of one.
+
+Each sidecar whose bitmap, cells and proofs number at most the largest blob limit is no longer.
+
+When the lists hold that limit and that size stays under `2^32` bytes, one of them reaches it. -/
+theorem computeMaxPartialDataColumnSidecarSize_greatest {preset : Preset} {config : Config}
+    {fork : Fork} (gloas : .glamsterdam ≤ fork)
+    (fits : config.largestBlobLimit.toNat ≤ preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat)
+    (room : 13 + config.largestBlobLimit.toNat / 8 +
+      config.largestBlobLimit.toNat * (BYTES_PER_CELL + BYTES_PER_PROOF) < 2 ^ 32) :
+    (∀ (sidecar : PartialDataColumnSidecar preset fork) (data : ByteArray),
+      sidecar.cellsPresentBitmap.bits.size ≤ config.largestBlobLimit.toNat →
+      sidecar.partialColumn.data.size ≤ config.largestBlobLimit.toNat →
+      sidecar.kzgProofs.data.size ≤ config.largestBlobLimit.toNat →
+      SszType.serialize sidecar = .ok data →
+      data.size ≤ (computeMaxPartialDataColumnSidecarSize preset config).toNat) ∧
+    ∃ (sidecar : PartialDataColumnSidecar preset fork) (data : ByteArray),
+      sidecar.cellsPresentBitmap.bits.size ≤ config.largestBlobLimit.toNat ∧
+        sidecar.partialColumn.data.size ≤ config.largestBlobLimit.toNat ∧
+        sidecar.kzgProofs.data.size ≤ config.largestBlobLimit.toNat ∧
+        SszType.serialize sidecar = .ok data ∧
+        data.size = (computeMaxPartialDataColumnSidecarSize preset config).toNat := by
+  refine ⟨fun _ _ bits cells proofs wrote =>
+    serialize_size_le_computeMaxPartialDataColumnSidecarSize_of_largest gloas bits cells proofs
+      wrote, ?_⟩
+  obtain ⟨sidecar, data, bits, cells, proofs, wrote, size⟩ :=
+    exists_serialize_size_eq_computeMaxPartialDataColumnSidecarSize gloas fits room
+  exact ⟨sidecar, data, bits.le, cells.le, proofs.le, wrote, size⟩

@@ -18,6 +18,8 @@ The draws stop at `AGGREGATORS_PER_COMMITTEE` members, or once every member is p
 
 The aggregation committees of a slot are those of its beacon committees, in committee order.
 
+The seed of a committee and the seed of each draw hash fixed bytes with SHA-256.
+
 [EIP-8530] adds the aggregation committees.
 
 [EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#aggregation-committees
@@ -319,5 +321,27 @@ theorem aggregationCommitteeAt_eq_error_iff {committees : AggregationCommittees}
       exact ⟨past, rfl⟩
     · rintro ⟨-, rfl⟩
       rfl
+
+/-- The seed of an aggregation committee hashes 48 bytes with SHA-256.
+
+They are the seed of the epoch, then the slot and the index, in 8 little-endian bytes each. -/
+theorem aggregationCommitteeSeed_eq (epochSeed : Bytes32) (slot : Slot) (index : CommitteeIndex) :
+    aggregationCommitteeSeed epochSeed slot index = Cryptography.Hash.Sha256.hash32
+      ⟨epochSeed.toArray ++
+        (Array.ofFn fun k : Fin 8 => (slot >>> (8 * k.val).toUInt64).toUInt8) ++
+        Array.ofFn fun k : Fin 8 => (index >>> (8 * k.val).toUInt64).toUInt8⟩ := by
+  unfold aggregationCommitteeSeed
+  congr 1
+
+/-- The seed of the draw of aggregator `k` hashes 40 bytes with SHA-256.
+
+They are the seed of the aggregation committee, then `k` in 8 little-endian bytes.
+
+Only the low 64 bits of `k` count. -/
+theorem aggregatorSeed_eq (seed : Bytes32) (k : Nat) :
+    aggregatorSeed seed k = Cryptography.Hash.Sha256.hash32 ⟨seed.toArray ++
+      Array.ofFn fun i : Fin 8 => UInt8.ofNat (k >>> (8 * i.val))⟩ := by
+  unfold aggregatorSeed
+  congr 1
 
 end EthLib.Consensus

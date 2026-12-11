@@ -537,6 +537,7 @@ public import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
 public import EthLib.Consensus.Proofs.Transition.Withdrawals
 public import EthLib.Consensus.Proofs.Transition.WithdrawalsPass
 public import EthLib.Consensus.Proofs.Transition.WithoutPq
+public import EthLib.Consensus.Proofs.ValidatorClientContracts
 public import EthLib.Consensus.Proofs.WeakSubjectivity
 public import EthLib.Consensus.Proofs.WeakSubjectivitySync
 public import EthLib.Consensus.Proofs.XmssLeaves
