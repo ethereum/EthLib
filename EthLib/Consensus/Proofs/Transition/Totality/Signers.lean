@@ -15,7 +15,7 @@ It holds when the signers of the previous epoch hold at most the total active ba
 
 That condition holds when no pending attestation is left and no participation flag is set.
 
-It also holds when each signer of the previous epoch is active in the current epoch.
+It also holds when each unslashed signer of the previous epoch is active in the current epoch.
 -/
 
 @[expose] public section
