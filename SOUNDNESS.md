@@ -4629,6 +4629,38 @@ A switch from a balance at most the activation balance queues nothing.
 Either some epoch of the run does not leak or raises the finalized epoch, or the voters hold two thirds of the active stake at the end.
 The first case is the expected one on mainnet when the voters vote: they should reach two thirds before the bound, and finality should resume; no theorem shows this.
 It reads the balance of the voters in the final state.
+`PlausibleLivenessLeak.lean` covers the second case, from Altair (`finality_after_leakRun`).
+Either some epoch of the run does not leak or raises the finalized epoch, or an honest run of the voters from its end finalizes the next epoch.
+No voter becomes slashable in that honest run.
+This is plausible liveness: some honest run finalizes, not every run.
+It applies `plausible_liveness_beacon_fork`, so it holds at every fork from Altair, Gloas included, for a leak run that stays within one fork.
+It assumes that the voters' stake at the end covers twice the number of absent validators times the threshold, the margin of plausible liveness and three times `removed`.
+Here `removed` bounds the voters' stake in any set of `bound` validators.
+Each removal of plausible liveness takes at most `bound` validators.
+Plausible liveness needs `bound` at least one more than the active count divided by the slots of an epoch.
+So `removed` must cover the `bound` largest voters.
+A cap on every balance gives `bound` times the cap as `removed`.
+With one compounding validator that cap is 2048 ETH, and then three times the product exceeds the voters' stake when most validators hold 32 ETH.
+The premise on `removed` can hold with compounding voters.
+Take 1,000,000 validators at 32 ETH and 2,000 at 2048 ETH, so 36,096,000 ETH, and a threshold of 16 ETH.
+Then `bound` is 31,313, and `removed` is 5,034,016 ETH if the voters include the 2,000.
+Let the absent validators be among those at 32 ETH, and let the voters keep their effective balances.
+The premise holds with up to 328,030 absent validators, about 29% of the stake, less one for each 64 ETH of margin.
+With a threshold of 8 ETH it holds with up to 437,374, about 39% of the stake, less one for each 48 ETH of margin.
+That threshold needs a longer run.
+So in this registry one third offline needs a threshold below 16 ETH.
+It also assumes the other premises of plausible liveness at the end of the run, with the voters as the honest set.
+The leak run does not supply them.
+The preset premises are those of plausible liveness, listed with `plausible_liveness_beacon` below.
+When the window reaches Gloas, the block roots must also reach back two epochs.
+The voters can be active and unslashed at the end, with earlier votes that are not slashable together, but no theorem derives this from the run.
+It assumes that each earlier vote of a voter has a source at most the justified epoch at the end, and a target at most the epoch at the end.
+The source half can fail, for example as follows.
+Say the run ends at epoch 100 on a chain whose justified epoch is 97.
+A voter that voted in epoch 99 from the head of another branch, whose state had already justified epoch 98, has a vote with source 98.
+The run ends on a chain that has not justified epoch 98, so the assumption fails at the end.
+With two slots or more in an epoch, the proposer premise asks an honest proposer at the last slot of each of the next two epochs, whatever the gap.
+The continuation conditions constrain the states of the honest run after the leak, which the leak run does not supply.
 `InactivityLeakVoterRun.lean` bounds the effective balance of a voter at the end from below by values read at the start of the run, from Altair (`effectiveBalance_ge_of_voterRun`).
 It assumes that every epoch of the run leaks, that the finalized epoch does not rise, and that the registry stays within its limit.
 The voter stays unslashed and is the source of no pending consolidation.

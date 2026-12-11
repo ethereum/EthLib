@@ -9,6 +9,20 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `finality_after_leakRun` (new, `Consensus/Proofs/PlausibleLivenessLeak.lean`) shows that finality can resume after an inactivity leak that stays within one fork, at every fork from Altair (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  Either some epoch of the leak run does not leak or raises the finalized epoch, or an honest run of the voters from its end finalizes the next epoch.
+  No voter becomes slashable in that run.
+  It assumes that the voters' stake at the end covers twice the number of absent validators times the threshold, the margin of plausible liveness and three times `removed`.
+  Here `removed` bounds the voters' stake in any removal of `bound` validators.
+  It also assumes that the voters meet the other premises of plausible liveness at the end.
+  The leak does not supply them, and two of them can fail.
+  Each earlier vote of a voter needs a source at most the justified epoch and a target at most the epoch at the end.
+  With two slots or more in an epoch, the last slot of each of the next two epochs needs an honest proposer.
+  `AbsentLeakRun` (new, `Consensus/Proofs/Transition/InactivityLeakRun.lean`) bundles the premises of a leak run on its absent validators.
+  `absents_effectiveBalance_le_of_leakRun` (new, same file) bounds the effective balance of each absent validator by the threshold, unless the leak stops or finality rises, and `twoThirdsMargin_of_leakRun` (new, same file) gives the margin after the leak.
+  `activeStake_le_of_effectiveBalance_le` (new, `Consensus/Proofs/Transition/InactivityLeakStake.lean`) bounds the active stake, and `Models.two_mul_stake_add_le_three_mul_stake_sdiff` (new, `Consensus/Proofs/Models/Stake.lean`) keeps the margin under a removal.
+  `twoThirds_of_leakRun` keeps its statement.
+
 - In Lean, `onChainAggregate_checks_of_gossip_of_runKept` (new, `Consensus/Proofs/OnChainAggregate.lean`) carries, from Electra and within one fork, the two checks of `onChainAggregate_checks_of_gossip` from the vote state to a later state, when both follow one common state by runs (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It asks that the epoch of the slot be at most the current epoch of the common state plus `MIN_SEED_LOOKAHEAD`, and that each run end before the mix for that epoch is written again, with a preset whose `MIN_SEED_LOOKAHEAD` is at most its `MAX_SEED_LOOKAHEAD`, as mainnet and minimal have.
   `runKept_attestationsPrefix` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) gives such a run from the state before a block to the state after the steps before its operations, its slashings and any attestations, which is where the block runs both checks of its next attestation; it reads `kept_attestationsPrefix` (new, `Consensus/Proofs/Transition/ActiveKept.lean`).
