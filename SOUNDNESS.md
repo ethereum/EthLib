@@ -11192,7 +11192,21 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The theorem takes, for each pair of runs the forger can output, a list of at most `H` calls that holds every header call, because those calls form a set.
   Without that premise a failing call outside the list is never hashed, and the forger can miss it.
   A caller discharges it with the two signed headers of each proposer slashing in the blocks of the runs.
-  Those are the headers that phase0 `process_proposer_slashing` checks with `bls.Verify`, and no definition in EthLib builds that list yet.
+  Those are the headers that phase0 `process_proposer_slashing` checks with `bls.Verify`.
+  `Run.headerCallList` (`Consensus/Proofs/DirectSafety/HeaderCalls.lean`) builds that list by replaying each block of a run up to its operations.
+  It lists the call of each header of a proposer slashing whose domain and signing root compute, under the key of the proposer in the state the check reads.
+  `Run.mem_headerCallList` (same file) shows that each header call of the run is in that list.
+  `Run.verifyCalls_finite` (same file) shows that the header calls of a run are finite.
+  `Run.length_headerCallList_le` (same file) bounds the list by `2 * MAX_PROPOSER_SLASHINGS` calls for each block of the run, 32 on the mainnet preset.
+  `DirectSafety.twoRunsFailProbability_le_coCdhAdvantage_of_blockCount_le` (`Consensus/Proofs/DirectSafety/SignedForgeryStep.lean`) applies the bound with that list, at `H = B * (2 * MAX_PROPOSER_SLASHINGS)`.
+  It assumes that the shared, left and right runs of each output of the forger have at most `B` blocks in all.
+  `Run.blocks_le_slots` (`Consensus/Proofs/Transition/Trace.lean`) gives a run at most one block for each of its 64-bit slots, so the premise holds at `B = 3 * 2^64`.
+  A useful bound needs a much smaller `B`, which no theorem gives.
+  The solver of the bound is not an algorithm as stated.
+  Its forger decides the win classically: whether a call is among the header calls of the runs, a set.
+  It also names the honest key of a call through a classical choice among the indices that hold the call's key bytes.
+  The list replays the runs, but the win test still asks whether a call is in the set, not in that list.
+  So reading the bound as the advantage of an efficient co-CDH solver needs that test and that choice to be efficient, and the replay to be fast, which no theorem shows.
   The bound covers no other single check of the runs: not the block signature (`verifyBlockSignature`), the RANDAO reveal (`processRandao`), voluntary exits (`processVoluntaryExit`), BLS-to-execution changes (`processBlsToExecutionChange`) or deposit signatures (`isValidDepositMessageSignature`), nor from Gloas the bid and envelope signatures (`verifyExecutionPayloadBidSignature`, `verifyExecutionPayloadEnvelopeSignature`).
   No theorem proves the converse: that every win of `withCalls` is a failure of the assumption.
   Each bound loses `log2 n` bits plus `log2` of its hash-call count against the co-Diffie-Hellman solver: `q` for a forger that names its call, `q + H + 1` for one that outputs only runs.

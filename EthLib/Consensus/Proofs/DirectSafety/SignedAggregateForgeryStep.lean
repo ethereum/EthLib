@@ -631,20 +631,15 @@ theorem twoRunsAggregateAnyFailProbability_le_coCdhAdvantage [NeZero n]
 The calls of the shared run are listed once, not once for each of the two runs. -/
 def TwoRunsAggregateForgery.aggregateCallList (f : TwoRunsAggregateForgery preset) :
     List (Array BLSPubkey × ByteArray × BLSSignature) :=
-  f.shared.aggregateCallList ++ f.left.aggregateCallList ++ f.right.aggregateCallList
+  f.stepList Step.aggregateCallList
 
 /-- Each aggregate call of the two runs of a forger's output is in their list. -/
 theorem TwoRunsAggregateForgery.mem_aggregateCallList (f : TwoRunsAggregateForgery preset)
     {call : Array BLSPubkey × ByteArray × BLSSignature}
     (member : call ∈ aggregateCalls (f.shared.append f.left) ∪
       aggregateCalls (f.shared.append f.right)) :
-    call ∈ f.aggregateCallList := by
-  unfold TwoRunsAggregateForgery.aggregateCallList
-  rcases member with inRun | inRun <;>
-  · have listed := Run.mem_aggregateCallList inRun
-    rw [Run.aggregateCallList_append] at listed
-    simp only [List.mem_append] at listed ⊢
-    tauto
+    call ∈ f.aggregateCallList :=
+  f.mem_stepList _ (member.imp Run.mem_aggregateCallList Run.mem_aggregateCallList)
 
 /-- **An aggregate call of the forger's runs rarely wins, when they hold at most `B` blocks.**
 
@@ -674,20 +669,13 @@ theorem twoRunsAggregateAnyFailProbability_le_coCdhAdvantage_of_blockCount_le [N
     (fun _ z _ _ member => z.1.mem_aggregateCallList member) hq (fun a z hz => ?_) hchar
   -- The replay lists at most `H` calls, with at most `K` keys counted each time a call lists them.
   have blocks := hB a z hz
-  have sharedCalls := z.1.shared.length_aggregateCallList_le
-  have leftCalls := z.1.left.length_aggregateCallList_le
-  have rightCalls := z.1.right.length_aggregateCallList_le
-  have calls : z.1.aggregateCallList.length ≤ B * preset.largestAggregateCallsPerBlock := by
-    unfold TwoRunsAggregateForgery.aggregateCallList
-    simp only [List.length_append]
-    refine Nat.le_trans (Nat.add_le_add (Nat.add_le_add sharedCalls leftCalls) rightCalls) ?_
-    rw [← Nat.add_mul, ← Nat.add_mul]
-    exact Nat.mul_le_mul_right _ blocks
+  have calls : z.1.aggregateCallList.length ≤ B * preset.largestAggregateCallsPerBlock :=
+    z.1.length_stepList_le _ Run.length_aggregateCallList_le blocks
   refine ⟨calls, ?_⟩
   have sharedKeys := z.1.shared.keyCount_aggregateCallList_le
   have leftKeys := z.1.left.keyCount_aggregateCallList_le
   have rightKeys := z.1.right.keyCount_aggregateCallList_le
-  unfold TwoRunsAggregateForgery.aggregateCallList at calls ⊢
+  unfold TwoRunsAggregateForgery.aggregateCallList TwoRuns.stepList at calls ⊢
   simp only [List.map_append, List.sum_append]
   simp only [List.length_append] at calls
   refine Nat.le_trans (Nat.add_le_add (Nat.add_le_add sharedKeys leftKeys) rightKeys) ?_
