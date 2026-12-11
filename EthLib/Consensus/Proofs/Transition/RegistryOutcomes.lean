@@ -9,6 +9,8 @@ From Electra, the registry updates are one pass over the validators, as [EIP-725
 
 Each validator joins the activation queue, starts to exit, is activated, or stays the same.
 
+It stays the same when no check passes, or when its exit had started before its ejection.
+
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 -/
 
@@ -28,7 +30,9 @@ variable {s t : BeaconState preset fork}
 
 The tests read the record, the epoch and the finalized checkpoint before the updates.
 
-Two outcomes leave the record unchanged. -/
+Two outcomes leave the record unchanged.
+
+The checks are those of Electra, so the outcomes describe no earlier fork. -/
 def Outcome (config : Config) (s : BeaconState preset fork) (A : Epoch) (v w : Validator) : Prop :=
   -- It joins the activation queue at the next epoch.
   (isEligibleForActivationQueue preset fork v = true ∧
@@ -43,7 +47,7 @@ def Outcome (config : Config) (s : BeaconState preset fork) (A : Epoch) (v w : V
   --
   -- Its exit epoch is no earlier than the given activation epoch, and it withdraws a delay later.
   --
-  -- The exit queue spends churn left by earlier exits of the pass, so only that bound holds.
+  -- The exit queue may already reach past it, from exits before or during the pass.
   (isEligibleForActivationQueue preset fork v = false ∧
     isActiveValidator v (getCurrentEpoch s) = true ∧
     v.effectiveBalance ≤ config.EJECTION_BALANCE ∧
@@ -51,6 +55,8 @@ def Outcome (config : Config) (s : BeaconState preset fork) (A : Epoch) (v w : V
     ∃ x y, w = { v with exitEpoch := x, withdrawableEpoch := y } ∧
       addChecked x config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .ok y ∧ A ≤ x) ∨
   -- It is eligible for activation and is activated at the given epoch.
+  --
+  -- The ejection test fails, as in the order of the checks, though eligibility implies it.
   (isEligibleForActivationQueue preset fork v = false ∧
     ¬(isActiveValidator v (getCurrentEpoch s) = true ∧
       v.effectiveBalance ≤ config.EJECTION_BALANCE) ∧
@@ -226,7 +232,7 @@ end ElectraRegistry
 
 The tests read the record, the epoch and the finalized checkpoint before the updates.
 
-The activation epoch is the first epoch an activation may take. -/
+Every activation of the pass takes the current epoch plus one plus the seed lookahead. -/
 theorem processRegistryUpdates_cases_of_electra (electra : .pectra ≤ fork)
     {s t : BeaconState preset fork} (ok : processRegistryUpdates config s = .ok t) :
     ∃ A, computeActivationExitEpoch preset (getCurrentEpoch s) = .ok A ∧
