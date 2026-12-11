@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `transport_writeMessage_readMessage_writeMessage` and `transport_readMessage_writeMessage_readMessage` (new, `Networking/Proofs/Noise/Handshake.lean`) show that each peer's Noise XX transport succeeds after message 3 (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  Their keys are the two HKDF outputs of the chaining key that mixes `ee`, `es` and `se`.
+  The remote ephemeral key in them is the first 32 bytes of message 2 for the initiator and of message 1 for the responder.
+  The remote static key in them is the one that the final state stores.
+  Their proofs use `remoteEphemeral_readMessage` and `transport_eq_ok_iff` (new, `Networking/Proofs/Noise.lean`).
+  `chainingKey_initializeSymmetric` (new, same file) states that the first chaining key is the 32-byte protocol name.
+  `chainingKey_mixKey` and `mixKey_cipher` move from private lemmas of `Noise/Handshake.lean` to public ones in `Networking/Proofs/Noise.lean`, with their statements unchanged.
+  Each received message may be any bytes that reading accepts, so the theorems hold whatever the other peer sent.
+  Secrecy and the libp2p suite stay open.
+  No existing statement changes.
+
 - In Lean, `finality_after_leakRun` (new, `Consensus/Proofs/PlausibleLivenessLeak.lean`) shows that finality can resume after an inactivity leak that stays within one fork, at every fork from Altair (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Either some epoch of the leak run does not leak or raises the finalized epoch, or an honest run of the voters from its end finalizes the next epoch.
   No voter becomes slashable in that run.

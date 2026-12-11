@@ -13,6 +13,8 @@ The XX pattern of [Noise revision 34, §7.5][noise] sends three messages.
 - `<- e, ee, s, es`
 - `-> s, se`
 
+Each peer's transport keys come from the protocol name and the three X25519 values.
+
 [noise]: https://noiseprotocol.org/noise_rev34.pdf
 -/
 
@@ -56,10 +58,6 @@ private theorem encryptAndHash_of_key_some {s : SymmetricState} {p : ByteArray}
   · unfold encryptAndHash
     rw [encryptWithAd_eq_ok_of_encrypt hk (by omega) hn he]
     rfl
-
-/-- Mixing a key installs the second HKDF output as the cipher key, with nonce 0. -/
-private theorem mixKey_cipher (s : SymmetricState) (input : Key) :
-    (mixKey s input).cipher = ⟨some (hkdf2 s.chainingKey (bytesOfVector input)).2, 0⟩ := rfl
 
 /-- Nonce 0 is not the reserved greatest nonce. -/
 private theorem zero_ne_max : ¬(0 : UInt64) = 2 ^ 64 - 1 := by decide +kernel
@@ -226,10 +224,6 @@ They give the local key of each token, and the field of the state that holds its
 
 A token that used another local key or remote field would make the theorem of its message false.
 -/
-
-/-- Mixing a key sets the chaining key to the first HKDF output of the chaining key and that key. -/
-private theorem chainingKey_mixKey (s : SymmetricState) (input : Key) :
-    (mixKey s input).chainingKey = ⟨(hkdf2 s.chainingKey (bytesOfVector input)).1⟩ := rfl
 
 /-- Encrypting and hashing keeps the chaining key. -/
 private theorem chainingKey_of_encryptAndHash {s next : SymmetricState} {p c : ByteArray}
@@ -460,6 +454,73 @@ theorem chainingKey_readMessage_writeMessage_readMessage {sr er : Key}
   obtain ⟨he₃, rs, hrs, c₃⟩ := chainingKey_readMessage_of_step_eq_two h₃ (by rw [s₂, s₁]; rfl)
   refine ⟨re, rs, by rw [he₃, k₂.2.2, hre], hrs, ?_⟩
   rw [c₃, c₂, c₁, k₂.2.1, k₁.1, k₁.2]
+  rfl
+
+/-- After message 3, the initiator's transport succeeds with the HKDF outputs of its chaining key.
+
+That chaining key mixes `ee`, `es` and `se`, and `re` is the first 32 bytes of message 2.
+
+`rs` is the remote static key that the state stores, not tied here to the bytes of message 2.
+
+The initiator sends with the first output and receives with the second, Noise revision 34, §5. -/
+theorem transport_writeMessage_readMessage_writeMessage {si ei : Key}
+    {prologue p₁ p₂ p₃ m₁ m₂ m₃ : ByteArray} {i₁ i₂ i₃ : HandshakeState}
+    (h₁ : writeMessage (initializeHandshake true si ei prologue) p₁ = .ok (i₁, m₁))
+    (h₂ : readMessage i₁ m₂ = .ok (i₂, p₂)) (h₃ : writeMessage i₂ p₃ = .ok (i₃, m₃)) :
+    ∃ re rs, (∃ hm : 32 ≤ m₂.size, re = readBytes m₂ 0 32 hm) ∧ i₃.remoteStatic = some rs ∧
+      transport i₃ = .ok
+        (⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+          (bytesOfVector (X25519.x25519 ei re))).1⟩ (bytesOfVector (X25519.x25519 ei rs))).1⟩
+          (bytesOfVector (X25519.x25519 si re))).1⟩ .empty).1, 0⟩,
+        ⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+          (bytesOfVector (X25519.x25519 ei re))).1⟩ (bytesOfVector (X25519.x25519 ei rs))).1⟩
+          (bytesOfVector (X25519.x25519 si re))).1⟩ .empty).2, 0⟩) := by
+  obtain ⟨re, rs, hre, hrs, ck⟩ := chainingKey_writeMessage_readMessage_writeMessage h₁ h₂ h₃
+  -- The stored remote ephemeral key is the one that message 2 carried.
+  obtain ⟨hm, read⟩ := remoteEphemeral_readMessage h₂ (.inr (writeMessage_ok h₁).2.1)
+  rw [(keys_of_writeMessage h₃).2.2, read] at hre
+  obtain rfl := Option.some.inj hre
+  have initiator : i₃.initiator = true := by
+    rw [(writeMessage_ok h₃).1, (readMessage_ok h₂).1, (writeMessage_ok h₁).1, initializeHandshake]
+  have step : i₃.step = 3 := by
+    rw [(writeMessage_ok h₃).2.1, (readMessage_ok h₂).2.1, (writeMessage_ok h₁).2.1,
+      initializeHandshake]
+  refine ⟨_, rs, ⟨hm, rfl⟩, hrs, transport_eq_ok_iff.mpr ⟨step, ?_⟩⟩
+  rw [initiator, ck]
+  rfl
+
+/-- After message 3, the responder's transport succeeds with the HKDF outputs of its chaining key.
+
+That chaining key mixes `ee`, `es` and `se`, and `re` is the first 32 bytes of message 1.
+
+`rs` is the remote static key that the state stores, not tied here to the bytes of message 3.
+
+The responder sends with the second output and receives with the first, Noise revision 34, §5. -/
+theorem transport_readMessage_writeMessage_readMessage {sr er : Key}
+    {prologue p₁ p₂ p₃ m₁ m₂ m₃ : ByteArray} {r₁ r₂ r₃ : HandshakeState}
+    (h₁ : readMessage (initializeHandshake false sr er prologue) m₁ = .ok (r₁, p₁))
+    (h₂ : writeMessage r₁ p₂ = .ok (r₂, m₂)) (h₃ : readMessage r₂ m₃ = .ok (r₃, p₃)) :
+    ∃ re rs, (∃ hm : 32 ≤ m₁.size, re = readBytes m₁ 0 32 hm) ∧ r₃.remoteStatic = some rs ∧
+      transport r₃ = .ok
+        (⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+          (bytesOfVector (X25519.x25519 er re))).1⟩ (bytesOfVector (X25519.x25519 sr re))).1⟩
+          (bytesOfVector (X25519.x25519 er rs))).1⟩ .empty).2, 0⟩,
+        ⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+          (bytesOfVector (X25519.x25519 er re))).1⟩ (bytesOfVector (X25519.x25519 sr re))).1⟩
+          (bytesOfVector (X25519.x25519 er rs))).1⟩ .empty).1, 0⟩) := by
+  obtain ⟨re, rs, hre, hrs, ck⟩ := chainingKey_readMessage_writeMessage_readMessage h₁ h₂ h₃
+  -- The stored remote ephemeral key is the one that message 1 carried.
+  obtain ⟨hm, read⟩ := remoteEphemeral_readMessage h₁ (.inl rfl)
+  have s₂ : r₂.step = 2 := by
+    rw [(writeMessage_ok h₂).2.1, (readMessage_ok h₁).2.1, initializeHandshake]
+  rw [(chainingKey_readMessage_of_step_eq_two h₃ s₂).1, (keys_of_writeMessage h₂).2.2, read]
+    at hre
+  obtain rfl := Option.some.inj hre
+  have responder : r₃.initiator = false := by
+    rw [(readMessage_ok h₃).1, (writeMessage_ok h₂).1, (readMessage_ok h₁).1, initializeHandshake]
+  refine ⟨_, rs, ⟨hm, rfl⟩, hrs,
+    transport_eq_ok_iff.mpr ⟨by rw [(readMessage_ok h₃).2.1, s₂], ?_⟩⟩
+  rw [responder, ck]
   rfl
 
 end EthLib.Networking.Noise

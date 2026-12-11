@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.ByteOrder
 public import EthLib.Cryptography.Proofs.Hash.Hkdf
 public import EthLib.Networking.Noise
 public import EthLib.Cryptography.Proofs.ChaCha20Poly1305
+import EthLib.Base.Except
 import EthLib.Base.Proofs.CodeInjective
 
 /-!
@@ -11,9 +12,9 @@ import EthLib.Base.Proofs.CodeInjective
 
 These theorems are about the XX handshake of [Noise revision 34, §7.5][noise].
 
-They cover HKDF, the handshake errors and messages, the cipher state and the transcript.
+They cover HKDF, the handshake errors and messages, the cipher state and the key schedule.
 
-They also cover the frame of a transport message.
+They also cover the transcript and the frame of a transport message.
 
 [noise]: https://noiseprotocol.org/noise_rev34.pdf
 -/
@@ -136,6 +137,35 @@ theorem keys_of_readMessage {s next : HandshakeState} {message payload : ByteArr
   rename_i w hw
   cases h
   split at hv <;> (repeat' split at hv) <;> cases hv <;> exact ⟨rfl, rfl⟩
+
+/-- Reading message 1 or 2 stores its first 32 bytes as the remote ephemeral key.
+
+This is the token `e` of Noise revision 34, §5.3.
+
+The responder reads message 1 at step 0, and the initiator reads message 2 at step 1. -/
+theorem remoteEphemeral_readMessage {s next : HandshakeState}
+    {message payload : ByteArray} (h : readMessage s message = .ok (next, payload))
+    (hs : s.step = 0 ∨ s.step = 1) :
+    ∃ hm : 32 ≤ message.size, next.remoteEphemeral = some (readBytes message 0 32 hm) := by
+  rcases hs with hs | hs <;> simp only [readMessage, hs] at h <;>
+    split at h <;> try contradiction
+  -- Both the token pass and the payload operation succeeded.
+  all_goals
+    obtain ⟨⟨_, _⟩, tokens, rest⟩ := bind_ok_iff.mp h
+    obtain ⟨⟨_, _⟩, -, result⟩ := bind_ok_iff.mp rest
+    -- The other role throws, and so does a failed length check.
+    split at tokens <;> try contradiction
+    split at tokens <;> try contradiction
+    cases result
+  -- Message 1: the token `e` is the whole token pass.
+  · rename_i hm
+    cases tokens
+    exact ⟨hm, rfl⟩
+  -- Message 2: the token `e` comes before the static key and its decryption.
+  · obtain ⟨⟨_, _⟩, -, tokens⟩ := bind_ok_iff.mp tokens
+    obtain ⟨_, -, tokens⟩ := bind_ok_iff.mp tokens
+    cases tokens
+    exact ⟨by omega, rfl⟩
 
 private theorem size_append_tag (c : ByteArray) (t : ChaCha20Poly1305.Tag) :
     (c ++ bytesOfVector t).size = c.size + 16 := by
@@ -322,6 +352,52 @@ theorem decryptAndHash_encryptAndHash {s next : SymmetricState} {plaintext messa
     cases h
     rw [decryptWithAd_encryptWithAd hc]
     rfl
+
+/-! ## The key schedule
+
+The chaining key starts as the protocol name, and each key mix of Noise revision 34, §5.2 is HKDF.
+
+At step 3, the transport ciphers are the two HKDF outputs of the chaining key.
+-/
+
+/-- The first chaining key is the protocol name itself, Noise revision 34, §5.2.
+
+That name has exactly 32 bytes, so it is neither padded nor hashed. -/
+theorem chainingKey_initializeSymmetric :
+    bytesOfVector initializeSymmetric.chainingKey.bytes = protocolName := by
+  decide
+
+/-- Mixing a key sets the chaining key to the first HKDF output of the chaining key and that key.
+
+This is `MixKey` of Noise revision 34, §5.2. -/
+theorem chainingKey_mixKey (s : SymmetricState) (input : Key) :
+    (mixKey s input).chainingKey = ⟨(hkdf2 s.chainingKey (bytesOfVector input)).1⟩ := rfl
+
+/-- Mixing a key installs the second HKDF output as the cipher key, with nonce 0.
+
+This is `MixKey` of Noise revision 34, §5.2. -/
+theorem mixKey_cipher (s : SymmetricState) (input : Key) :
+    (mixKey s input).cipher = ⟨some (hkdf2 s.chainingKey (bytesOfVector input)).2, 0⟩ := rfl
+
+/-- The transport succeeds exactly at step 3, with the two HKDF outputs at nonce 0.
+
+They are the outputs of the chaining key and empty input, by `Split` of §5.2.
+
+By §5, the initiator sends with the first and receives with the second.
+
+The responder does the reverse. -/
+theorem transport_eq_ok_iff {s : HandshakeState} {send receive : CipherState} :
+    transport s = .ok (send, receive) ↔ s.step = 3 ∧
+      (send, receive) = (if s.initiator then
+        (⟨some (hkdf2 s.symmetric.chainingKey .empty).1, 0⟩,
+          ⟨some (hkdf2 s.symmetric.chainingKey .empty).2, 0⟩)
+      else (⟨some (hkdf2 s.symmetric.chainingKey .empty).2, 0⟩,
+          ⟨some (hkdf2 s.symmetric.chainingKey .empty).1, 0⟩)) := by
+  unfold transport split
+  by_cases hs : s.step = 3
+  · simp only [hs, ↓reduceIte, Except.ok.injEq, true_and]
+    cases s.initiator <;> exact eq_comm
+  · simp [hs]
 
 /-! ## The transcript of the handshake
 
