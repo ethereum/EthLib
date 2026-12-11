@@ -9712,7 +9712,7 @@ It checks the total, the sync part against a share computed from the active bala
 
 The consensus value of a produced block is in `Consensus/BeaconApi/Produce.lean`: the total of its block rewards, at 10^9 Wei per Gwei, as the source describes the value "in Wei paid to the proposer".
 `consensusBlockValue_ok_iff` (`Consensus/Proofs/BeaconApi/Produce.lean`) shows that it is that total, and `consensusBlockValue_balance` that, under the hypotheses of `blockRewards_balance`, it is the rise of the proposer's balance over the operations and the sync aggregate, in Wei.
-One Gwei is 10^9 Wei through one constant that the execution layer shares, in `Base/Denominations.lean`.
+One Gwei is 10^9 Wei through one constant that the execution layer shares, in `Base/Ether.lean`.
 Its export is tested against the block rewards of the pinned random, finality and sanity blocks.
 
 The choice between the local payload and a builder's payload is in the same module.
