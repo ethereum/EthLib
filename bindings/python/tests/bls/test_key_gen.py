@@ -165,3 +165,12 @@ def test_rejects_wrong_types() -> None:
         bls.derive_path(bytes(32), b"m/12381/3600/0/0")  # ty: ignore[invalid-argument-type]
     with raises(bls.BlsError, "expected an int"):
         bls.derive_child_sk(parent, True)
+
+
+def test_rejects_non_bytes() -> None:
+    # The BLS wrappers keep their own message, unlike the other wrappers.
+    with raises(TypeError, "input keying material: expected bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
+        bls.key_gen("ikm")  # ty: ignore[invalid-argument-type]
+    with raises(TypeError, "key info: expected bytes"):
+        bls.key_gen(bytes(32), "info")  # ty: ignore[invalid-argument-type]
