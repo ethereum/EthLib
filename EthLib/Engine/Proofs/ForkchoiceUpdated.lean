@@ -621,7 +621,8 @@ theorem forkchoiceUpdatedParams_eq_ok_iff {version : Nat} {params : Lean.Json}
     {r : ForkchoiceState × Option Lean.Json} :
     forkchoiceUpdatedParams version params = .ok r ↔
       ∃ stateJson attributes custody s,
-        ((params = .arr #[stateJson, attributes] ∨ params = .arr #[stateJson] ∧ attributes = .null) ∧
+        ((params = .arr #[stateJson, attributes] ∨
+            params = .arr #[stateJson] ∧ attributes = .null) ∧
             custody = .null ∨
           4 ≤ version ∧ params = .arr #[stateJson, attributes, custody]) ∧
         forkchoiceStateOfJson stateJson = .ok s ∧
@@ -699,7 +700,7 @@ theorem forkchoiceUpdatedCustody_of_decoded {version : Nat} (four : 4 ≤ versio
   unfold forkchoiceUpdatedCustody
   rw [hp]
 
-/-- A request gives custody columns exactly when its parameters decode from version 4.
+/-- From version 4, a request gives custody columns exactly when its parameters decode.
 
 Its third value must then be the 16 bytes of the columns, and not `null`. -/
 theorem forkchoiceUpdatedCustody_eq_some_iff {version : Nat} {params : Lean.Json}

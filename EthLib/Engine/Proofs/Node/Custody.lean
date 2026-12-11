@@ -116,8 +116,9 @@ theorem validateChain_with_custody (node : Node) (custody : Option (Vector UInt8
           | invalid => rfl
           | accepted _ _ => rfl
 
-/-- The validation of an update of a node with another custody set changes only the same blocks.
--/
+/-- Validating the head of an update on a node with another custody set gives the same node.
+
+Only the custody set differs. -/
 theorem validateHead_with_custody (node : Node) (custody : Option (Vector UInt8 16))
     (version : Nat) (params : Lean.Json) :
     ({ node with custody } : Node).validateHead version params =
@@ -298,7 +299,7 @@ theorem forkchoiceUpdatedCustodyStep_of_error {node : Node} {builder : Builder} 
       node.forkchoiceUpdatedBuildStep builder version params :=
   forkchoiceUpdatedCustodyStep_of_none (forkchoiceUpdatedCustody_of_error h)
 
-/-- The node after the step with the custody set is reachable from every node before it.
+/-- The step with the custody set keeps a node reachable from each start that reaches it.
 
 So each invariant of the reachable nodes holds for the node that the export runs. -/
 theorem Reachable.forkchoiceUpdatedCustody {start node : Node} (builder : Builder)

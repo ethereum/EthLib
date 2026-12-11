@@ -8243,14 +8243,15 @@ The Python tests run scripts of payloads, updates and reorganizations of empty b
 
 From version 4, an update may carry custody columns: 16 bytes, with one bit for each column, which [EIP-8070](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#engine-api-extensions) adds.
 At the pinned text of the EIP its status is Last Call.
-Steps 3.2 and 3.4 of `engine_forkchoiceUpdatedV4` ask the node to adopt that set as a sampler of blob transactions, apart from the forkchoice update.
+Steps 3.2 and 3.4 of [`engine_forkchoiceUpdatedV4`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#engine_forkchoiceupdatedv4) ask the node to adopt that set as a sampler of blob transactions, apart from the forkchoice update.
 Version 5 follows the same specification ([`engine_forkchoiceUpdatedV5`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_forkchoiceupdatedv5)), and the node adopts its columns too.
 The node holds the set that it adopted last (`Node.custody`), and `forkchoiceUpdatedCustodyStep` runs the update that builds, then adopts the columns of the request (`forkchoiceUpdatedCustody`).
 `forkchoiceUpdatedCustodyStep_eq` (`Proofs/Node/Custody.lean`) shows that its answer and its node are those of the update that builds, with the custody set of the request, or the set before when the request gives none.
 So the custody set never changes the answer (`forkchoiceUpdatedCustodyStep_answer_with_custody`).
 The node adopts the columns whatever the answer: valid, syncing, invalid or an error such as `-38002`, `-38003` or `-38005` (`forkchoiceUpdatedCustodyStep_custody_of_some`).
 That is EthLib's reading of step 3.4, which says only that the custody update never changes the answer, not that an error of the update cancels the adoption.
-`null`, a request before version 4, and the set that the node holds already leave the node as the update that builds leaves it, as step 4 of EIP-8070 asks (`forkchoiceUpdatedCustodyStep_of_none`, `forkchoiceUpdatedCustodyStep_of_custody_eq`).
+`null` and the set that the node holds already leave the node as the update that builds leaves it, as step 4 of EIP-8070 asks (`forkchoiceUpdatedCustodyStep_of_none`, `forkchoiceUpdatedCustodyStep_of_custody_eq`).
+A request before version 4 gives no columns (`forkchoiceUpdatedCustody_of_lt_four`), and leaves the node in the same way.
 `forkchoiceUpdatedCustody_eq_some_iff` (`Proofs/ForkchoiceUpdated.lean`) states when a request gives columns: from version 4, when its parameters decode and its third value is 16 bytes.
 Neither source says what a request whose parameters give `-32602` does to the custody set.
 EthLib's choice is that the node keeps its set (`forkchoiceUpdatedCustodyStep_of_error`).
@@ -8264,7 +8265,7 @@ The two sources also differ on what the model holds.
 Step 3.4, the independence of the custody update from the forkchoice update, is in the method only.
 For `null`, the method says that the consensus layer provides no custody services, and its step 3 applies only to other values.
 EIP-8070 says that `null` means no update, and its step 4 makes `null` a no-op, which the model follows.
-The export reports the custody set of the node after each request, and the Python tests run an adoption, `null`, a replacement, version 5, columns of the wrong length and each kind of answer through it.
+The export reports the custody set of the node after each request, and the Python tests run an adoption, `null`, a replacement, version 5, columns of the wrong length, and the answers valid, syncing, invalid, `-38002` and `-38003` through it.
 
 ### Client configuration files
 

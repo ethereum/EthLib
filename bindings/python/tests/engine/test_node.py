@@ -408,7 +408,7 @@ def test_unknown_payload_id() -> None:
     }
 
 
-# Custody columns of version 4 are 16 bytes, one bit for each column, as EIP-8070 writes them.
+# Custody columns of version 4 are 16 bytes, one bit for each column, as EIP-8070 defines them.
 # The node holds the bytes that it adopts, so any 16 bytes serve here.
 COLUMNS = bytes([0x01] + [0x00] * 14 + [0x80])
 OTHER_COLUMNS = bytes([0xFF] * 16)
@@ -423,10 +423,7 @@ def _update_v4(head: bytes, custody: bytes | None, version: int = 4) -> dict[str
 
 
 def test_update_adopts_custody_columns() -> None:
-    """An update of version 4 with custody columns leaves the node with them.
-
-    It answers as before.
-    """
+    """An update of version 4 adopts custody columns and answers as before."""
     before, update = _run(_update(G), _update_v4(G, COLUMNS))
     assert before["custodyColumns"] is None
     assert update == {
@@ -484,10 +481,7 @@ def test_update_v5_adopts_custody_columns() -> None:
 
 @pytest.mark.parametrize("custody", [_hex(bytes(15)), _hex(bytes(17)), "0x"])
 def test_custody_columns_of_a_wrong_length(custody: str) -> None:
-    """Custody columns that are not 16 bytes are an invalid parameter.
-
-    The node keeps its set.
-    """
+    """Custody columns that are not 16 bytes are `-32602`, and the node keeps its set."""
     request = _update_v4(G, None)
     request["params"][2] = custody
     _, rejected = _run(_update_v4(G, COLUMNS), request)

@@ -105,8 +105,6 @@ structure Node where
   --
   -- The 16 bytes are a bitarray of the 128 columns, whose bit order no source fixes.
   --
-  -- EthLib reads column `i` as bit `i mod 8` of byte `i / 8`, the order of an SSZ bitvector.
-  --
   -- The node keeps the bytes as they come and never reads a bit.
   /-- The custody columns that the node adopted last, or none if it has adopted none. -/
   custody : Option (Vector UInt8 16)
@@ -410,8 +408,9 @@ def adoptCustody (node : Node) (columns : Option (Vector UInt8 16)) : Node :=
   --
   -- Step 3 applies only to columns that are not `null`.
   --
-  -- The method reads `null` as a consensus layer without custody services, and EIP-8070 as no
-  -- update.
+  -- The method reads `null` as a consensus layer without custody services.
+  --
+  -- EIP-8070 reads it as no update.
   --
   -- EthLib follows EIP-8070, step 4: `null` changes nothing.
   { node with custody := columns.or node.custody }
@@ -431,8 +430,9 @@ def forkchoiceUpdatedCustodyStep (node : Node) (builder : Builder) (version : Na
   let (answer, next) := node.forkchoiceUpdatedBuildStep builder version params
   -- Step 3.2: the node adopts the custody columns of the request.
   --
-  -- Step 3.4 says only that the adoption never changes the answer, not that an answer of
-  -- `-38002`, `-38003` or `-38005` cancels it.
+  -- Step 3.4 says only that the adoption never changes the answer.
+  --
+  -- It does not say that an answer of `-38002`, `-38003` or `-38005` cancels the adoption.
   --
   -- EthLib's choice: the node adopts the columns whatever the answer.
   --
