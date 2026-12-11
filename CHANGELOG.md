@@ -11,7 +11,8 @@ Not yet released.
 
 - In Lean on the PQ branch, the transient storage instructions of EIP-1153 get their step behavior, in `Execution/Proofs/Evm/Instructions/TransientStorage.lean`.
   `tstoreStep_cons`: TSTORE with a key and a value pays, then fails in a static frame, else writes.
-  `tloadStep_of_charge_eq_error` and `tstoreStep_of_charge_eq_error`, for any meter, and `tloadStep_of_gas_lt` and `tstoreStep_of_gas_lt`, for one counter of gas: without enough gas both fail for lack of gas, TSTORE even in a static frame.
+  `tloadStep_of_charge_eq_error` and `tstoreStep_of_charge_eq_error`: for any meter, a charge that fails makes the step fail with its error, TSTORE even in a static frame.
+  `tloadStep_of_gas_lt` and `tstoreStep_of_gas_lt`: with one counter of gas, both fail out of gas below 100 gas.
   `tstoreStep_of_isStatic`: once paid, TSTORE in a static frame fails as a write in a static context.
   `tloadStep_stack` and `tstoreStep_state`: the stack after TLOAD, and the state after TSTORE.
   `tloadStep_stack_of_tstoreStep`: a TLOAD of the same key by the same account, on the state TSTORE left, reads the stored word.

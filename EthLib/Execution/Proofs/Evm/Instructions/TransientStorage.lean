@@ -51,7 +51,7 @@ theorem tloadStep_of_charge_eq_error {evm : Evm fork Meter} {key : U256} {rest :
   rw [tloadStep_cons stack]
   simp [short, Except.map]
 
-/-- With one counter of gas, TLOAD of a key fails out of gas when it has less than 100 gas. -/
+/-- With one counter of gas, TLOAD of a key fails out of gas when the frame has under 100 gas. -/
 theorem tloadStep_of_gas_lt {evm : Evm fork Nat} {key : U256} {rest : List U256}
     (stack : evm.stack.val = key :: rest) (short : evm.gas < OPCODE_TLOAD) :
     tloadStep evm = .error .outOfGas :=
