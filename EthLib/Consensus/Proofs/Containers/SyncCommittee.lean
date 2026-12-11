@@ -57,7 +57,7 @@ private theorem map_filter_zip_eq_filterMap_zip {β : Type} : ∀ (keys : List �
   | key :: keys, bit :: bits => by
     cases bit <;> simp [map_filter_zip_eq_filterMap_zip keys bits]
 
-/-- The keys of the members whose bit is set, in the form that zips each bit with its key.
+/-- The keys of the members whose bit is set are the bits zipped with the keys, kept on the bit.
 
 The rule of the light client writes the list in this form, and the definition is equal to it. -/
 theorem SyncCommittee.participantKeys_eq_filterMap_zip (committee : SyncCommittee preset)

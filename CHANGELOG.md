@@ -3383,7 +3383,7 @@ Not yet released.
   To migrate, pass `aggregate.syncCommitteeBits` where the aggregate was passed.
   Its body is now the keys zipped with the bits, filtered on the bit, so a proof that unfolded the old body rewrites with that lemma or goes through the lemmas below.
   The third case of `syncParticipantPubkeys` (`Consensus/Transition/SyncAggregate.lean`) and `validateLightClientUpdate` (`Consensus/LightClient/Sync.lean`) both read the definition, where the first wrote the expression out.
-  `SyncCommittee.size_participantKeys` (now in the same file) takes the bits and states the size as the count of set bits, which `SyncAggregate.participants` unfolds to.
+  `SyncCommittee.size_participantKeys` (now in `Consensus/Proofs/Containers/SyncCommittee.lean`) takes the bits and states the size as the count of set bits, which `SyncAggregate.participants` unfolds to.
   `SyncCommittee.mem_participantKeys` (new in 0.4.0, now in the same file) takes the bits.
   `SyncCommittee.participantKeys_sublist` (new, same file) shows that the keys are a sublist of the keys of the committee.
   `length_filterMap_zip_bits` and `filterMap_zip_bits_sublist` (`Consensus/Proofs/LightClient/Authenticate.lean`) are removed: they stated the size and the sublist for the old body.
