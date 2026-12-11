@@ -11,7 +11,7 @@ Once the gas used is at most the maximum gas, the burn, the tip and the refund a
 
 So the split of the escrow never pays out more than the payer escrowed.
 
-The tips at one unit of gas and at a covered gas cap give the tip at each gas use up to that cap.
+The tips at one unit of gas and at a gas cap that the escrow covers give every tip up to the cap.
 -/
 
 @[expose] public section
@@ -143,13 +143,13 @@ private theorem priorityFee_endpoints (bid available base g cap : Nat)
     rw [Nat.min_eq_right hg, Nat.min_eq_right hhc, ← fuel]
     exact (Nat.min_eq_right (by omega : available - base * g ≤ (available - base) * g)).symm
 
-/-- When the escrow covers the fee at the base fees for a gas cap, two tips give every tip up to it.
+/-- The tips at one unit of gas and at a gas cap the escrow covers give every tip up to the cap.
 
-One is the tip at one unit of gas, times the gas used.
+One term is the tip at one unit of gas, times the gas used.
 
-The other is the tip at the cap, plus the base fee on the gas below the cap.
+The other is the tip at the cap, plus the base fee on the gas between the gas used and the cap.
 
-The tip at each gas use up to the cap is the smaller of the two. -/
+The tip is the smaller of the two. -/
 theorem frameDisbursement_priorityFee_eq_min_endpoints (tx : FrameTransaction)
     (escrow cap gasUsed baseFee blobBaseFee : Nat) (within : gasUsed ≤ cap)
     (funded : requiredMaxFee tx cap baseFee blobBaseFee ≤ escrow) :
