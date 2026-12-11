@@ -10,6 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, `accountable_safety_of_activeSetRuns_of_period` (new, `Consensus/Proofs/DirectSafety/ActiveSetPeriod.lean`) keeps the margin of the weak subjectivity period under the accountable safety bound on active sets, less an excess, from Electra and before Gloas, under the a priori guard (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It takes `x` reached from genesis and a window that fits in the period less the withdrawal delay.
   It gives `100 U <= 300 s + 2 SAFETY_DECAY T + 200 X`: a margin of about 26.7% when the excess `X` is zero, against about 23.3% for the envelope route.
   `X`, `activeSetPeriodExcess` (new, same file), holds the validators waiting for activation at `x`, which no churn bounds, and grows with the window when the balance churn at `x` is below the activation and exit churn cap.
   It still assumes that each justified set is an active set of a run from `x`.
