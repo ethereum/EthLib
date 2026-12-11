@@ -233,6 +233,28 @@ theorem type_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UInt64}
     t.type = tx.kind :=
   (toTransaction_fields h).1
 
+/-- A call's inferred type is active exactly when the supplied fields that determine it are.
+
+The conversion must succeed with the requested type cleared.
+
+A supplied field counts even when it is zero or an empty list. -/
+theorem typeAddedAt_le_iff_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UInt64}
+    {nonce gas maxFee : Nat} {t : Transaction} {fork : Fork}
+    (h : ({ tx with type := none }).toTransaction chainId nonce gas maxFee = .ok t) :
+    t.typeAddedAt ≤ fork ↔
+      (tx.accessList.isSome → Fork.berlin ≤ fork) ∧
+      ((tx.maxFeePerGas.isSome || tx.maxPriorityFeePerGas.isSome) → Fork.london ≤ fork) ∧
+      ((tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome) → Fork.dencun ≤ fork) ∧
+      (tx.authorizationList.isSome → Fork.pectra ≤ fork) := by
+  have earlier {a b : Fork} (hab : a ≤ b) : b ≤ fork → a ≤ fork := Nat.le_trans hab
+  have hBerlin := earlier (by decide : Fork.berlin ≤ .london)
+  have hLondon := earlier (by decide : Fork.london ≤ .dencun)
+  have hDencun := earlier (by decide : Fork.dencun ≤ .pectra)
+  -- The latest supplied field sets the kind, and its fork bound implies the earlier bounds.
+  simp only [Transaction.typeAddedAt, type_of_toTransaction_eq_ok h, GenericTransaction.kind]
+  repeat' split
+  all_goals simp [typeFork, Fork.frontier_le, *] <;> grind only
+
 /-- The transaction of a request has the nonce that the call gives. -/
 theorem nonce_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UInt64}
     {nonce gas maxFee : Nat} {t : Transaction}
