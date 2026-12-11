@@ -49,7 +49,7 @@ theorem stake_union_le [DecidableEq ν] (S T : Finset ν) :
 
 /-- The honest stake left after a removal keeps two thirds of the active stake and a margin.
 
-Assume `removed` bounds the honest stake removed, and three times it fits beside the margin. -/
+Assume `removed` bounds the honest stake removed, and the bound holds with three times it added. -/
 theorem two_mul_stake_add_le_three_mul_stake_sdiff [DecidableEq ν]
     {honest active excluded : Finset ν} {margin removed : ℕ}
     (removedLe : stake w (honest ∩ excluded) ≤ removed)

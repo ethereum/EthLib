@@ -6,7 +6,7 @@ public import EthLib.Consensus.Proofs.Transition.InactivityLeakRun
 /-!
 # Proofs: finality can resume after an inactivity leak
 
-A long leak lowers the absent validators, so the voters hold two thirds of the stake and a margin.
+A long leak lowers the absent validators, so the voters can hold two thirds and a margin.
 
 Plausible liveness then gives an honest run that finalizes the next epoch, from Altair.
 
@@ -27,7 +27,7 @@ Either some state of a long enough leak run does not leak, or finality rises dur
 
 Or an honest run of the voters from its end finalizes the next epoch, and no voter is slashable.
 
-This assumes that the voters meet the other premises of plausible liveness at the end. -/
+This assumes the stake premise below and the other premises of plausible liveness at the end. -/
 theorem finality_after_leakRun
     [∀ f, LawfulSszType (BeaconState preset f)]
     [∀ f, LawfulSszType (BeaconBlockBody preset f)]
@@ -102,7 +102,7 @@ theorem finality_after_leakRun
         data.target.epoch ≤ getCurrentEpoch (states epochs))
     -- Assume every slot of the next two epochs but the last of each has a later proposal.
     --
-    -- The last slot of each of them must then have an honest proposer.
+    -- With two slots or more in an epoch, the last slot of each then needs an honest proposer.
     {proposals : Set Slot} {gap : Nat}
     (proposed : ∀ slot : Slot,
       (getCurrentEpoch (states epochs)).toNat < (computeEpochAtSlot preset slot).toNat →
