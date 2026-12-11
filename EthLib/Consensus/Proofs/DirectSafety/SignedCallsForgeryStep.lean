@@ -101,9 +101,7 @@ theorem exists_winsOn_signedCalls_of_not_bls (f : TwoRunsAggregateForgery preset
 
 The bound is the deposit game's at `q + H + 1` message and `qD + 2 * K` deposit hash calls.
 
-The replay of the runs lists two calls for each slashing and one for each attestation of a block.
-
-For Ethereum, it assumes an honest key signs only its own deposits and Ethereum signing roots.
+Applying it to Ethereum assumes honest keys sign only their own deposits and Ethereum signing roots.
 
 It also treats the hash to `G2` of a deposit signing root as the oracle on its tagged pair. -/
 theorem twoRunsAggregateAnyFailProbabilityOn_signedCalls_le_coCdhAdvantage_of_blockCount_le
@@ -116,13 +114,17 @@ theorem twoRunsAggregateAnyFailProbabilityOn_signedCalls_le_coCdhAdvantage_of_bl
     (adversary : TwoRunsAggregateOnlyAdversary preset n)
     {q qD B : ℕ} (hq : TwoRunsAggregateOnlyHashCallBound adversary q qD)
     -- Assume that the shared, left and right runs of each forger output have at most `B` blocks.
+    --
+    -- The replay of a block lists at most `c` aggregate calls of at most `v` keys each.
+    --
+    -- It also lists two header calls of one key for each of at most `p` proposer slashings.
+    --
+    -- So the list has at most `H = B * (c + 2 * p)` calls.
     (hB : ∀ a, ∀ z ∈ support (adversary.runAt a),
       z.1.shared.blockCount + z.1.left.blockCount + z.1.right.blockCount ≤ B)
-    -- Assume `2 * (qD + 2 * K) + 1 ≤ r`, where `K` counts each key every time a call lists it.
+    -- Assume `2 * (qD + 2 * K) + 1 ≤ r`, with `r` the scalar field order.
     --
-    -- The aggregate calls list at most the validators of an attestation each.
-    --
-    -- The header calls list one key each, two for each proposer slashing of a block.
+    -- Here `K = B * c * v + B * (2 * p)` counts each key every time a call lists it.
     (hchar : 2 * (qD + 2 * (B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
       B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat))) + 1 ≤ Fr.modulus) :
     twoRunsAggregateAnyFailProbabilityOn TwoRuns.signedCalls adversary (·.signedCallList) ≤

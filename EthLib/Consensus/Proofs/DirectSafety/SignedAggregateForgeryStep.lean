@@ -8,11 +8,9 @@ import EthLib.Base.Proofs.ListFind
 /-!
 # Proofs: a listed call of two runs that wins at the oracle's hashes gives a forger
 
-Unless co-CDH is easy, a listed call of two runs rarely wins at the oracle's hashes.
+Unless co-CDH is easy, a listed call among calls `S` of two runs rarely wins at the oracle's hashes.
 
-The bound holds for any set of calls of the runs, and the aggregate calls are one such set.
-
-So does any aggregate call of the runs, when the list holds each of them.
+So does any call in `S`, such as an aggregate call of the runs, when the list holds each of them.
 
 A replay of the blocks of the runs lists their aggregate calls, so a bound on the blocks suffices.
 
@@ -805,7 +803,7 @@ theorem TwoRunsAggregateForgery.mem_aggregateCallList (f : TwoRunsAggregateForge
     call ∈ f.aggregateCallList :=
   f.mem_stepList _ (member.imp Run.mem_aggregateCallList Run.mem_aggregateCallList)
 
-/-- Each aggregate call of a forger's output lists at most the bound on an attestation's validators.
+/-- The aggregate calls of a forger's output list at most an attestation's validators per call.
 
 The count takes each key every time a call lists it. -/
 theorem TwoRunsAggregateForgery.keyCount_aggregateCallList_le

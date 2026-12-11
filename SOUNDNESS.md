@@ -11355,7 +11355,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   An honest key signs a deposit message only for its own key, and signs nothing but signing roots of Ethereum domain types.
   Those types include the proposer domain under which a header is signed.
   The hash to `G2` of a deposit signing root is treated as the oracle on its tagged pair.
-  Its solver is the aggregate bound's solver for the list of these calls.
+  Its solver is that of the bound for any set of calls, at the signed calls and their list.
   Its forger makes at most `H` more message and `K` more deposit hash calls than the given forger.
   The game's verification adds at most one message and `K` deposit hash calls.
   Its win test and deposit choice are classical, as above, so it is not an algorithm and has no running time to bound.
