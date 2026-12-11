@@ -63,6 +63,22 @@ theorem mem_getUnslashedParticipatingIndices {state : BeaconState preset fork}
     · cases step
   · cases computed
 
+/-- A list of participants of a recent epoch exists only when the active indices of that epoch do.
+
+The checked read of the active indices then succeeds, so each active index names its validator. -/
+theorem getActiveValidatorIndicesChecked_of_getUnslashedParticipatingIndices
+    {state : BeaconState preset fork} {altair : .altair ≤ fork} {flagIndex : UInt64}
+    {epoch : Epoch} {result : List ValidatorIndex}
+    (computed : getUnslashedParticipatingIndices state altair flagIndex epoch = .ok result) :
+    getActiveValidatorIndicesChecked state epoch = .ok (getActiveValidatorIndices state epoch) := by
+  unfold getUnslashedParticipatingIndices at computed
+  dsimp only at computed
+  split at computed
+  · simp only [bind_ok_iff] at computed
+    obtain ⟨activeIndices, checked, -⟩ := computed
+    rw [checked, getActiveValidatorIndicesChecked_ok checked]
+  · cases computed
+
 /-- An attestation earns flags only when its source is the justified checkpoint it should vote for.
 
 It is the current one for a target in the current epoch, and the previous one otherwise.

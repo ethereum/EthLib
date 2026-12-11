@@ -60,6 +60,17 @@ Not yet released.
   `ExecutionRequests.isEmpty_iff` (new, `Consensus/Proofs/Transition/ParentPayload.lean`) states that the requests of a payload are empty exactly when each of the five lists is empty.
   The proofs of the private `processParentExecutionPayload_honest` (`Consensus/Proofs/HonestBlockInput.lean`) and `processParentExecutionPayload_fields` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) now read `ExecutionRequests.isEmpty_iff`.
   `blockDepositCount_le` (new, `Consensus/Proofs/Transition/Totality/RegistryLoadBlock.lean`) bounds the deposits of the deposit contract that a block applies by `MAX_DEPOSITS`, and the proof of `blockLimits_mainnet_of_body` reads `blockDepositCount_le`.
+
+- In Lean, `NoExitAtBoundary.signersWithinActive` (new, `Consensus/Proofs/Transition/Totality/Signers.lean`) shows that, from Altair, the signers of the previous epoch hold at most the active balance (`SignersWithinActive`) when no signer exits at the epoch boundary (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `NoExitAtBoundary` (new, same file) says that no unslashed validator that is active in the previous epoch has its exit epoch equal to the current epoch.
+  `SignersWithinActive.of_signersActive` (new, same file) is the general form, which assumes that each unslashed validator that set a flag in the previous epoch is active in the current epoch.
+  Both conditions are sufficient and not necessary, and a state of a real chain with exits set can fail them.
+  Before Altair the condition on the signers stays an assumption.
+  `NoExitAtBoundary.of_genesis` (new, same file) shows that the condition holds at the genesis epoch, and `NoExitAtBoundary.of_processSlot` and `NoExitAtBoundary.signersWithinActive_of_processSlot` (new, same file) carry it across the caching of a slot.
+  `Run.signersAtEnds_of_noExitAtBoundary` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) gives `Run.SignersAtEnds` for a run that starts from Altair, when `NoExitAtBoundary` holds before each slot step that ends an epoch.
+  No theorem shows `NoExitAtBoundary` along a run.
+  `getActiveValidatorIndicesChecked_of_getUnslashedParticipatingIndices` (new, `Consensus/Proofs/Participation.lean`) shows that the checked read of the active indices succeeds when a list of participants exists.
+  `getTotalBalance_le_of_subset` (`Consensus/Proofs/Accessors.lean`) was a private lemma of `Consensus/Proofs/Transition/Totality/SupplyBeforeAltair.lean`, with the same statement, and the proof of the private `four_mul_componentReward_le_of_subset` there still reads it.
   No public statement changes.
 
 - In Lean, `DirectSafety.twoRunsAggregateAnyFailProbabilityOn_signedSyncCalls_le_coCdhAdvantage_of_blockCount_le` (new, `Consensus/Proofs/DirectSafety/SignedCallsForgeryStep.lean`) bounds the probability that an aggregate, header, payload attestation or sync aggregate call of two runs wins at the oracle's hashes, in one deposit game, for one forger (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

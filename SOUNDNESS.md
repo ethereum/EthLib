@@ -11496,6 +11496,20 @@ The signers then hold at most the active balance at the end of every epoch, not 
 The theorem also assumes a positive inclusion delay, a positive withdrawal delay, and an increment at most the activation balance; mainnet meets all three.
 `processSlotsAcross_exists_ok_of_chain_altairWitnessState` instantiates the mainnet corollary at the Altair witness, so its hypotheses can hold together.
 
+From Altair, one condition on the exits gives the hypothesis on the signers at an epoch end (`SignersWithinActive`, `Proofs/Transition/Totality/Signers.lean`).
+`NoExitAtBoundary` (same file) says that no unslashed validator that is active in the previous epoch has its exit epoch equal to the current epoch.
+That validator is the one of the failing case above: it may sign in the previous epoch, and it is not active in the current one.
+`NoExitAtBoundary.signersWithinActive` shows that a state from Altair that meets `NoExitAtBoundary` meets `SignersWithinActive`.
+`SignersWithinActive.of_signersActive` (same file) is the general form: for each participation flag, each unslashed validator that set it in the previous epoch is active in the current epoch.
+The proof compares two total balances by `getTotalBalance_le_of_subset` (`Proofs/Accessors.lean`).
+Both conditions are sufficient and not necessary: the signers of a flag can hold at most the active balance though one of them exits, and no theorem states that case.
+A state of a real chain has exits set, and `NoExitAtBoundary` fails at each state whose current epoch is the exit epoch of an unslashed validator that is active in the epoch before.
+At the genesis epoch the previous epoch is the current one, so `NoExitAtBoundary` holds (`NoExitAtBoundary.of_genesis`).
+`Run.signersAtEnds_of_noExitAtBoundary` (`Proofs/Transition/Totality/ChainRun.lean`) gives `Run.SignersAtEnds` for a `Run` that starts from Altair, when `NoExitAtBoundary` holds at the state before each slot step that ends an epoch.
+It reads the condition before the roots are cached, since `processSlot` keeps the registry and the slot (`NoExitAtBoundary.of_processSlot`).
+Before Altair the condition on the signers stays an assumption: the signers come from the pending attestations, and no theorem relates them to the validators active in the current epoch.
+No theorem shows `NoExitAtBoundary` along a `Run`, honest or not: the epoch transition can eject a validator, and the first state can hold exits.
+
 `ChainHolds.of_run` (`Proofs/Transition/Totality/ChainRun.lean`) carries the facts of a chain along a `Run` (`Proofs/Transition/Trace.lean`), a sequence of slot steps and block steps, which the liveness theorems read.
 A `Run` is not the run of empty slots of `RunHolds` above.
 A block step of a `Run` applies its block to a state already at the slot of the block, and a `Run` may start with one, so `ChainReaches` does not describe it.

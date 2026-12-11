@@ -180,6 +180,24 @@ def Run.SignersAtEnds {first last : ForkedBeaconState preset}
   ∀ {before after : ForkedBeaconState preset} (step : Step config checks before after),
     run.Contains step → step.SignersAtEnd
 
+/-- From Altair, the signers of a run hold at most the active balance at each epoch end.
+
+It assumes that no validator exits at the boundary before each slot step that ends an epoch. -/
+theorem Run.signersAtEnds_of_noExitAtBoundary {first last : ForkedBeaconState preset}
+    (run : Run config checks first last) (altair : .altair ≤ first.fork)
+    (noExit : ∀ {before after : ForkedBeaconState preset}
+      (ok : advanceSlotAcross config checks before = .ok after), run.Contains (.slot ok) →
+      (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
+        NoExitAtBoundary before.state) : run.SignersAtEnds := by
+  intro before _ step member
+  cases step with
+  | slot ok =>
+    -- A run never lowers the fork, so the state before the step is from Altair too.
+    obtain ⟨pre, -, -⟩ := run.contains_split _ member
+    exact fun ends cached cachedOk => (noExit ok member ends).signersWithinActive_of_processSlot
+      (Nat.le_trans altair (fork_le_of_chainSteps pre.chainSteps)) cachedOk
+  | block engine signed due ok => trivial
+
 /-- A run keeps the facts of a chain, with its blocks counted.
 
 Each block of the run stays within the limits, and what the blocks spend is within the allowance.

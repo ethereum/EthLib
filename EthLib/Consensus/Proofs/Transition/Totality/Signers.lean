@@ -13,6 +13,8 @@ The bound before Altair is at least the bound from Altair, so it covers every fo
 It holds when the signers of the previous epoch hold at most the total active balance.
 
 That condition holds when no pending attestation is left and no participation flag is set.
+
+From Altair it also holds when no signer of the previous epoch exits at the epoch boundary.
 -/
 
 @[expose] public section
@@ -63,6 +65,80 @@ theorem SignersWithinActive.of_quiet
       listed weighed active
   · exact participatingBalance_le_of_unset altair (unset altair).1 (unset altair).2 listed
       weighed active
+
+/-- From Altair, the signers hold at most the total active balance when each is still active.
+
+It assumes that each unslashed validator with a flag of the previous epoch is active now. -/
+theorem SignersWithinActive.of_signersActive (altair : .altair ≤ fork)
+    (stay : ∀ (flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length) (indices : List ValidatorIndex),
+      getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
+          (getPreviousEpoch state) = .ok indices →
+      ∀ index ∈ indices, index ∈ getActiveValidatorIndices state (getCurrentEpoch state)) :
+    SignersWithinActive state := by
+  intro total active
+  refine ⟨fun before => absurd altair (Nat.not_le_of_lt before),
+    fun _ flagIndex indices _ listed weighed => ?_⟩
+  -- The signers are among the active validators, so they weigh at most as much.
+  exact getTotalBalance_le_of_subset (stay flagIndex indices listed) weighed
+    (getTotalActiveBalance_ok active)
+
+/-- No unslashed validator that is active in the previous epoch exits at the current epoch.
+
+Such a validator may sign in the previous epoch and is not active in the current one.
+
+A real chain has exits set, so the condition fails in the exit epoch of such a validator. -/
+def NoExitAtBoundary (state : BeaconState preset fork) : Prop :=
+  ∀ validator ∈ state.validators.data, validator.slashed = false →
+    isActiveValidator validator (getPreviousEpoch state) = true →
+      validator.exitEpoch ≠ getCurrentEpoch state
+
+/-- From Altair, the signers hold at most the total active balance when none exits at the boundary.
+
+At the genesis epoch the previous epoch is the current one, and the condition always holds. -/
+theorem NoExitAtBoundary.signersWithinActive (altair : .altair ≤ fork)
+    (noExit : NoExitAtBoundary state) : SignersWithinActive state := by
+  refine .of_signersActive altair fun flagIndex indices listed index member => ?_
+  -- A signer is active in the previous epoch and not slashed.
+  obtain ⟨activeBefore, ⟨validator, found, unslashed⟩, -⟩ :=
+    mem_getUnslashedParticipatingIndices listed index member
+  obtain ⟨other, read, wasActive⟩ := (mem_iff_of_getActiveValidatorIndicesChecked_ok
+    (getActiveValidatorIndicesChecked_of_getUnslashedParticipatingIndices listed)).mp activeBefore
+  have present := getValidator_eq_ok_iff.mp found
+  obtain rfl : other = validator := Option.some.inj (read.symm.trans present)
+  have stays := noExit other (Array.mem_of_getElem? present) unslashed wasActive
+  refine mem_getActiveValidatorIndices_of_isActiveAt
+    (isActiveAt_eq_true_iff.mpr ⟨other, present, ?_⟩)
+  -- The current epoch is the previous one or the next, and the exit is after the previous one.
+  have previous := getPreviousEpoch_toNat state
+  simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
+    UInt64.lt_iff_toNat_lt] at wasActive ⊢
+  have differ : other.exitEpoch.toNat ≠ (getCurrentEpoch state).toNat :=
+    fun same => stays (UInt64.toNat_inj.mp same)
+  omega
+
+/-- At the genesis epoch no validator exits at the boundary.
+
+The previous epoch is then the current one, and an active validator has its exit after it. -/
+theorem NoExitAtBoundary.of_genesis (first : (getCurrentEpoch state).toNat = 0) :
+    NoExitAtBoundary state := by
+  intro validator _ _ active same
+  rw [getPreviousEpoch_eq_of_genesis first, ← same] at active
+  simp [isActiveValidator] at active
+
+/-- The caching of a slot keeps the condition on the exits: it keeps the registry and the slot. -/
+theorem NoExitAtBoundary.of_processSlot {cached : BeaconState preset fork}
+    (noExit : NoExitAtBoundary state) (cachedOk : processSlot state = .ok cached) :
+    NoExitAtBoundary cached := by
+  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  exact noExit
+
+/-- From Altair, after the caching of a slot the signers hold at most the total active balance.
+
+It assumes that no validator exits at the boundary in the state before the caching. -/
+theorem NoExitAtBoundary.signersWithinActive_of_processSlot {cached : BeaconState preset fork}
+    (altair : .altair ≤ fork) (noExit : NoExitAtBoundary state)
+    (cachedOk : processSlot state = .ok cached) : SignersWithinActive cached :=
+  (noExit.of_processSlot cachedOk).signersWithinActive altair
 
 /-- The first three steps of the epoch raise a measure by at most the issuance of a budget.
 

@@ -486,6 +486,33 @@ theorem getTotalBalance_congr {state : BeaconState preset fork}
   exact ⟨fun ⟨inside, rest⟩ => ⟨fun i m => inside i ((same i).mpr m), rest⟩,
     fun ⟨inside, rest⟩ => ⟨fun i m => inside i ((same i).mp m), rest⟩⟩
 
+/-- The total balance of some validators is at most that of validators that include them. -/
+theorem getTotalBalance_le_of_subset {state : BeaconState preset fork}
+    {few many : List ValidatorIndex}
+    (sub : ∀ index ∈ few, index ∈ many) {small large : Gwei}
+    (smallOk : getTotalBalance state few = .ok small)
+    (largeOk : getTotalBalance state many = .ok large) : small ≤ large := by
+  obtain ⟨-, smallFits, rfl⟩ := getTotalBalance_ok_iff.mp smallOk
+  obtain ⟨-, largeFits, rfl⟩ := getTotalBalance_ok_iff.mp largeOk
+  have marked : sumMarked state.validators.data (markIndices state.validators.data.size few) ≤
+      sumMarked state.validators.data (markIndices state.validators.data.size many) := by
+    rw [sumMarked_eq_sum, sumMarked_eq_sum]
+    refine sum_map_le_sum_map fun j _ => ?_
+    simp only [getElem?_markIndices]
+    split
+    · by_cases listed : few.any (·.toNat == j) = true
+      · have also : many.any (·.toNat == j) = true := by
+          rw [List.any_eq_true] at listed ⊢
+          obtain ⟨index, member, named⟩ := listed
+          exact ⟨index, sub index member, named⟩
+        simp [listed, also]
+      · simp [listed]
+    · simp
+  rw [UInt64.le_iff_toNat_le, UInt64.toNat_max, UInt64.toNat_max, Nat.toUInt64_eq, Nat.toUInt64_eq,
+    UInt64.toNat_ofNat', UInt64.toNat_ofNat', Nat.mod_eq_of_lt smallFits,
+    Nat.mod_eq_of_lt largeFits]
+  omega
+
 /-- A successful active-balance read is the total balance of the checked active indices. -/
 theorem getTotalActiveBalance_ok {state : BeaconState preset fork} {total : Gwei}
     (computed : getTotalActiveBalance state = .ok total) :
