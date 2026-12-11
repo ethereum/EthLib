@@ -2451,6 +2451,25 @@ theorem onExecutionPayloadEnvelope_frame {checks : SignatureChecks}
   obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
   exact ⟨CheckpointsAdvance.refl _, rfl, rfl⟩
 
+/-- After an accepted envelope, a child of its block at the same fork passes the parent check.
+
+The store must hold that block.
+
+The child passes even when it builds on the full payload of its parent. -/
+theorem validateParentPayload_of_onExecutionPayloadEnvelope {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
+    {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset}
+    {parent : ForkedBeaconBlock preset} {child : BeaconBlock preset fork}
+    (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after)
+    (held : store.blocks[signed.message.beaconBlockRoot]? = some parent)
+    (named : child.parentRoot = signed.message.beaconBlockRoot) :
+    after.validateParentPayload child = .ok () := by
+  apply (validateParentPayload_ok_iff gloas).mpr
+  refine ⟨parent, ?_, fun _ => ?_⟩
+  · rw [(onExecutionPayloadEnvelope_frame accepted).2.1, named]
+    exact held
+  · simpa only [named] using onExecutionPayloadEnvelope_verified accepted
+
 /-- From Gloas, an accepted envelope keeps the clock. -/
 theorem onExecutionPayloadEnvelope_sameClock {checks : SignatureChecks}
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
