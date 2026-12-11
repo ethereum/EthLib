@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from Altair to Heze, the sync aggregate step run again on its own result repeats its reward fold.
+  `Consensus/Proofs/Transition/SyncAggregate.lean`: `processSyncAggregate_replay` (new) states that the second run is the reward fold of the first, with its reward, share, members and proposer, on the result.
+  `SyncAggregateRun.members_ne_nil` (new): the members of a successful step, each paired with its bit, are not empty, since the reward divides by its size.
+  `Consensus/Proofs/Transition/BlockRewards.lean`: `processSyncAggregate_replay_ne` (new) shows that, with a positive reward and every member signed, the second run does not return its input.
+
 - In Lean on the PQ branch, the reveal handler admits the payload envelope of an honest builder for a fresh block exactly when five checks pass (`Consensus/Proofs/ForkChoice/HonestPayloadEnvelope.lean`).
   `Store.onExecutionPayloadEnvelope_ok_iff_of_honest_pq` (new): the bid and the envelope come from one payload, and the envelope is signed with leanXMSS from the state stored after the block.
   The reveal may reach any store that holds that state.
