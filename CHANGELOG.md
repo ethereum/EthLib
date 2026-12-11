@@ -3676,7 +3676,6 @@ Not yet released.
   `RunConditions.toChain`, `RunHolds.advanceSlotAcross_exists_ok`, `RunHolds.of_advanceSlotAcross`, `advanceSlotsAcross_exists_ok_of_run` and `processSlotsAcross_exists_ok_of_run` (`Run.lean`) take `beforePq : lastEpoch < config.PQ_FORK_EPOCH.toNat`.
   Migration: move `beforePq` from `RunConditions` to `ChainConditions` or to the argument of those theorems; give `RunConditions` the two new fields; pass `paid` to `UpgradeReady.of_run` (`.of_lt_pq` when the upgrade is due before PQ).
 
-
 - In Lean on the PQ branch, the epoch transition of a bounded run succeeds and keeps the bounds of the run at PQ too ([#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processEpoch_exists_ok_of_run` (`Consensus/Proofs/Transition/Totality/RunStep.lean`), `RunBounded.of_processEpoch_of_run`, `RunBounded.of_processEpoch` (`RunBounds.lean`) and `processEpoch_exits_of_electra` (`EpochExits.lean`) drop `fork < .pq`.
   From PQ a legacy deposit adds a validator that exits at the current epoch, which the exit ceiling of the run already covers.
