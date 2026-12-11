@@ -9,6 +9,21 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `DirectSafety.twoRunsAggregateAnyFailProbabilityOn_signedSyncCalls_le_coCdhAdvantage_of_blockCount_le` (new, `Consensus/Proofs/DirectSafety/SignedCallsForgeryStep.lean`) bounds the probability that an aggregate, header, payload attestation or sync aggregate call of two runs wins at the oracle's hashes, in one deposit game, for one forger (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It reads the calls among `DirectSafety.TwoRuns.signedSyncCalls` (new, same file), the signed and payload attestation calls with the sync aggregate calls from Altair.
+  A sync aggregate call lists the keys of the members whose bit is set, and each count takes a key every time a call lists it.
+  It assumes a bound `B` on the blocks of the shared, left and right runs of the forger's output.
+  It also assumes that `2 * (qD + 2 * K) + 1` is at most the scalar field order, and its forger decides the win and reads each deposit classically, as SOUNDNESS.md says.
+  Applying it to Ethereum relies on the deposit game's two assumptions in SOUNDNESS.md, A4.
+  `DirectSafety.exists_winsOn_signedSyncCalls_of_not_bls` (new, same file) shows that a forgery that EthLib's checks accept on any of these calls is a winning call at concrete hashes.
+  `DirectSafety.TwoRuns.syncAggregateCalls`, `DirectSafety.TwoRuns.syncAggregateCallList` and `DirectSafety.TwoRunsAggregateForgery.signedSyncCallList` (new, same file) are the set and the lists that it reads.
+  `DirectSafety.TwoRuns.mem_syncAggregateCallList` and `DirectSafety.TwoRunsAggregateForgery.mem_signedSyncCallList` (new, same file) show that the lists hold the calls.
+  `DirectSafety.TwoRuns.keyCount_syncAggregateCallList_le` and `DirectSafety.TwoRunsAggregateForgery.signedSyncCallList_bounds` (new, same file) bound the calls and their keys: one more call for each block, of at most `SYNC_COMMITTEE_SIZE` keys.
+  `DirectSafety.TwoRunsAggregateForgery.exists_hasDeposit_of_mem_syncAggregateCalls` (new, same file) gives each key of a sync aggregate call of either run its accepted deposit.
+  `DirectSafety.syncAggregateCalls_signed` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) states what the aggregate assumption on the sync aggregate calls of a run gives: each key of a call signed the message of the call.
+  It assumes a run from a Phase 0 genesis of deposits under the BLS checks.
+  No existing statement changes.
+
 - In Lean, `transactionMessage_eq` (new, `Execution/Proofs/Transactions/Unfold.lean`) states the first message of a transaction as one record (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   Only the data and the code are conditional: the target and the code address are the recipient on both sides.
   Fifteen places in 8 files unfolded the message and split on the recipient.
