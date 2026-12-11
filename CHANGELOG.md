@@ -18,7 +18,7 @@ Not yet released.
   `size_le_of_getBeaconCommittee` (new, same file) bounds a committee from the committees of its epoch.
   `length_getActiveValidatorIndices_le_committeeCount_mul` (new, same file) bounds the active validators by the committees of the epoch times a bound, from the count bound with that bound, for a nonzero target size at most half the bound and fewer than `2^64` active validators.
   `toNat_getCommitteeCountPerSlot` (new, same file) gives the committee count of a slot as a natural number, for fewer than `2^64` active validators.
-  `size_of_getBeaconCommittee` and `size_beaconCommitteeOf` move from private lemmas of `Consensus/Proofs/SlotCommitteeStake.lean` and `Consensus/Proofs/Transition/Totality/PtcWindow.lean` to public ones in `Consensus/Proofs/Accessors.lean`, with their statements unchanged.
+  `size_of_getBeaconCommittee` and `size_of_beaconCommitteeOf` move from private lemmas of `Consensus/Proofs/SlotCommitteeStake.lean` and `Consensus/Proofs/Transition/Totality/PtcWindow.lean` to public ones in `Consensus/Proofs/Accessors.lean`, with their statements unchanged; the second was the private `size_beaconCommitteeOf`.
   No existing statement changes.
 
 - In Lean, `accountable_safety_of_activeSetRuns_of_period` (new, `Consensus/Proofs/DirectSafety/ActiveSetPeriod.lean`) keeps the margin of the weak subjectivity period under the accountable safety bound on active sets, less an excess, from Electra and before Gloas, under the a priori guard (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

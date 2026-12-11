@@ -1668,7 +1668,7 @@ theorem attesterShuffle_ok_of_getBeaconCommittee {state : BeaconState preset for
   | ok pair => exact ⟨pair.1, pair.2, rfl⟩
 
 /-- A beacon committee that is cut has the size of its range of positions in the epoch. -/
-theorem size_beaconCommitteeOf {slot : Slot} {index : CommitteeIndex} {perSlot : UInt64}
+theorem size_of_beaconCommitteeOf {slot : Slot} {index : CommitteeIndex} {perSlot : UInt64}
     {active : Array ValidatorIndex} {shuffled : Array UInt64} {committee : Array ValidatorIndex}
     (cut : beaconCommitteeOf preset slot index perSlot active shuffled = .ok committee) :
     committee.size = active.size * ((slot % preset.SLOTS_PER_EPOCH).toNat * perSlot.toNat +
@@ -1704,7 +1704,7 @@ theorem size_of_getBeaconCommittee {state : BeaconState preset fork}
   rw [getBeaconCommittee_eq, bind_ok_iff] at computed
   obtain ⟨⟨active, shuffled⟩, shuffleOk, cut⟩ := computed
   obtain ⟨-, -, -, rfl⟩ := attesterShuffle_ok shuffleOk
-  rw [size_beaconCommitteeOf cut, List.size_toArray]
+  rw [size_of_beaconCommitteeOf cut, List.size_toArray]
 
 /-- A beacon committee that has a value has at most `bound` members, for few active validators.
 

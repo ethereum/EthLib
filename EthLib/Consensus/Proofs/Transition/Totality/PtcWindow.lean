@@ -116,7 +116,7 @@ private theorem size_foldlM_committees {slot : Slot} {perSlot : UInt64}
     have mNat : (m.toUInt64).toNat = m := by
       rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' lt]
     have firstSize := ih (Nat.le_of_succ_le le) beforeOk
-    have cutSize := size_beaconCommitteeOf cutOk
+    have cutSize := size_of_beaconCommitteeOf cutOk
     rw [mNat] at cutSize
     rw [Array.size_append, firstSize, cutSize, ← Nat.add_assoc]
     have mono1 : active.size * ((slot % preset.SLOTS_PER_EPOCH).toNat * perSlot.toNat) /

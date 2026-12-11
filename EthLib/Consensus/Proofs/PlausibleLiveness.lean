@@ -169,7 +169,7 @@ theorem committees_of_size_le {fork : Base.Fork} (state : BeaconState preset for
 The parameters of accountable safety give neither. -/
 structure Preset.CommitteeSizesFit (preset : Preset) : Prop where
   /-- The target size of a committee is not zero. -/
-  target : preset.TARGET_COMMITTEE_SIZE ≠ 0
+  target : 0 < preset.TARGET_COMMITTEE_SIZE.toNat
   /-- Twice the target size of a committee is at most the largest size. -/
   twice : 2 * preset.TARGET_COMMITTEE_SIZE.toNat ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat
 
@@ -198,8 +198,7 @@ theorem committeeSizes_of_length_le {fork : Base.Fork} (state : BeaconState pres
         committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat :=
   fun _ _ _ epochEq _ computed =>
     size_le_of_getBeaconCommittee_of_length_le
-      (Nat.pos_of_ne_zero fun zero => fit.target (UInt64.toNat_inj.mp (by simpa using zero)))
-      fit.twice (epochEq ▸ few) computed
+      fit.target fit.twice (epochEq ▸ few) computed
 
 /-- The conditions on a state of the continuation other than its committees, before Gloas. -/
 structure ContinuationSteps (config : Config) (honest : Finset ValidatorIndex)
