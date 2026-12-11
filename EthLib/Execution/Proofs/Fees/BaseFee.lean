@@ -318,4 +318,17 @@ theorem calculateBaseFeePerGas_lt_two_pow_64
   unfold BASE_FEE_MAX_CHANGE_DENOMINATOR at rise
   omega
 
+/-- The next base fee stays below `2^256` when twice the fee of the parent is below it.
+
+The parent must use at most its gas limit, so the fee rises by at most itself plus 1. -/
+theorem calculateBaseFeePerGas_lt_two_pow_256
+    {parentGasLimit parentGasUsed parentBaseFeePerGas : Nat}
+    (used : parentGasUsed ≤ parentGasLimit) (fee : 2 * parentBaseFeePerGas < 2 ^ 256) :
+    calculateBaseFeePerGas parentGasLimit parentGasUsed parentBaseFeePerGas < 2 ^ 256 := by
+  have rise := calculateBaseFeePerGas_le_of_le_gasLimit parentBaseFeePerGas used
+  generalize parentGasLimit / ELASTICITY_MULTIPLIER = t at rise
+  have hdiv : parentBaseFeePerGas / t ≤ parentBaseFeePerGas := Nat.div_le_self _ t
+  unfold BASE_FEE_MAX_CHANGE_DENOMINATOR at rise
+  omega
+
 end EthLib.Execution.Fees.BaseFee
