@@ -482,7 +482,7 @@ theorem exists_chars_of_string_eq_some : ∀ (fuel : Nat) {p q : text.Pos} {acc 
           simp
 
 /-- Characters that stand for others are read as what they stand for, given more fuel than them. -/
-private theorem string_of_chars {cs ds : List Char} (un : Rfc8259.Chars cs ds) :
+theorem exists_string_eq_some_of_chars {cs ds : List Char} (un : Rfc8259.Chars cs ds) :
     ∀ {fuel : Nat} {p : text.Pos} {acc : String} {X : List Char}, cs.length < fuel →
       after p = cs ++ '"' :: X →
         ∃ q, after q = X ∧ string fuel p acc = some (acc ++ String.ofList ds, q) := by
@@ -567,7 +567,7 @@ theorem string_eq_some_iff {fuel : Nat} {p q : text.Pos} {acc s : String}
   refine ⟨exists_chars_of_string_eq_some fuel, ?_⟩
   rintro ⟨cs, ds, h, un, rfl⟩
   -- The characters before the quotation mark are fewer than the characters after the position.
-  obtain ⟨r, hr, hs⟩ := string_of_chars un (fuel := fuel) (acc := acc)
+  obtain ⟨r, hr, hs⟩ := exists_string_eq_some_of_chars un (fuel := fuel) (acc := acc)
     (by have := congrArg List.length h; simp at this; omega) h
   rw [hs, eq_of_after_eq hr]
 

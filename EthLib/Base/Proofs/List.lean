@@ -436,6 +436,28 @@ theorem _root_.List.takeWhile_eq_take {α : Type} (p : α → Bool) :
     · simp only [List.takeWhile_cons, h, ↓reduceIte, List.length_cons, List.take_succ_cons]
       exact congrArg _ (List.takeWhile_eq_take p l)
 
+/-- A run that a predicate keeps, then an element that it does not keep: the kept prefix is the run.
+
+The same holds when nothing follows the run. -/
+theorem _root_.List.takeWhile_append_of_head? {α : Type} {p : α → Bool} {run tail : List α}
+    (all : ∀ a ∈ run, p a = true) (stop : ∀ a ∈ tail.head?, p a = false) :
+    (run ++ tail).takeWhile p = run := by
+  rw [List.takeWhile_append_of_pos all]
+  rcases tail with _ | ⟨a, tail⟩
+  · simp
+  · simp [List.takeWhile_cons_of_neg (by simpa using stop a rfl : ¬p a = true)]
+
+/-- A run that a predicate keeps, then an element that it does not keep: dropping leaves the rest.
+
+The same holds when nothing follows the run. -/
+theorem _root_.List.dropWhile_append_of_head? {α : Type} {p : α → Bool} {run tail : List α}
+    (all : ∀ a ∈ run, p a = true) (stop : ∀ a ∈ tail.head?, p a = false) :
+    (run ++ tail).dropWhile p = tail := by
+  rw [List.dropWhile_append_of_pos all]
+  rcases tail with _ | ⟨a, tail⟩
+  · simp
+  · simp [List.dropWhile_cons_of_neg (by simpa using stop a rfl : ¬p a = true)]
+
 /-- The loop of a split adds the elements that pass, then stops at the first that fails. -/
 private theorem span_loop_append_cons {α : Type} {p : α → Bool} {c : α} {r : List α}
     (hc : p c = false) : ∀ (l acc : List α), (∀ a ∈ l, p a = true) →
