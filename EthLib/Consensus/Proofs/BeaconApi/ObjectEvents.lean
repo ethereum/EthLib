@@ -157,6 +157,40 @@ theorem eventsOfBlockImport_new {signed : SignedBeaconBlock preset fork} {root :
   simp [eventsOfBlockImport, blockEvent?, rooted, handled, new, bind, Except.bind, Except.mapError,
     pure, Except.pure]
 
+/-- From Bellatrix, the flag of a block event is the flag of its pending node in other answers.
+
+That holds when the optimistic store knows the block.
+
+From Gloas both read a payload that no known block names as verified. -/
+theorem isPendingOptimistic_eq_isExecutionOptimistic {root : Root}
+    {block : BeaconBlock preset fork} (bellatrix : .bellatrix ≤ fork)
+    (known : optimistic.blocks[root]? = some block) :
+    optimistic.isPendingOptimistic root block = isExecutionOptimistic optimistic root := by
+  unfold OptimisticStore.isPendingOptimistic isExecutionOptimistic isNodeExecutionOptimistic
+  by_cases gloas : .glamsterdam ≤ fork
+  · simp only [gloas, ↓reduceDIte, OptimisticStore.isNodeOptimistic, known]
+    cases knows : optimistic.knowsPayload gloas
+        (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash
+    · -- No known block names the payload, so no optimistic root does either.
+      have none : optimistic.isOptimisticPayload gloas
+          (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = false := by
+        rw [Bool.eq_false_iff]
+        intro optimisticPayload
+        simp only [OptimisticStore.isOptimisticPayload, List.any_eq_true] at optimisticPayload
+        obtain ⟨other, -, names⟩ := optimisticPayload
+        have : optimistic.knowsPayload gloas
+            (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = true := by
+          simp only [OptimisticStore.knowsPayload, List.any_eq_true]
+          refine ⟨other, ?_, names⟩
+          simp only [OptimisticStore.namesBlockHash, Option.any_eq_true] at names
+          obtain ⟨_, found, -⟩ := names
+          exact Std.TreeMap.mem_keys.mpr (Std.TreeMap.mem_iff_isSome_getElem?.mpr (by simp [found]))
+        simp [this] at knows
+      simp [none, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+    · simp
+      rfl
+  · simp [gloas, bellatrix]
+
 /-- From Gloas, a block event names the builder and the block hash of the bid of its block.
 
 Before Gloas it names neither. -/

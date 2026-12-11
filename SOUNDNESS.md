@@ -9779,7 +9779,7 @@ From Gloas the source says that a head event reads `get_head`, the head node wit
 The source names the node that a request resolves to: the pending node for a block, the full node for an envelope, and the head for a response derived from the head, such as a head event.
 EthLib applies these rules to the other events.
 The reorganization reads the new head node, as a response derived from the head.
-The finalized event reads the pending node of the checkpoint block, as a block does.
+The finalized event reads the pending node of the checkpoint block, as the block event does from Bellatrix when the optimistic store knows the block (`isPendingOptimistic_eq_isExecutionOptimistic`).
 `chainEvents_head_optimistic`, `chainEvents_reorg_optimistic` and `chainEvents_finalized_optimistic` state the three flags.
 The event of the payload attributes is in `Engine/BeaconApiEvents.lean`, since it needs the types of the Engine API.
 `payloadAttributesEvent_fields` (`Engine/Proofs/BeaconApiEvents.lean`) shows that the Engine API and the event write the fields of the attributes from one list.
@@ -9833,8 +9833,16 @@ The source leaves these points open, decided here:
 
 The flags of the block and payload events read an optimistic store, an input, as for the events of the fork choice.
 EthLib applies to them the nodes that the source names for a request for a block and for an envelope (`eventsOfBlockImport_ok` and `envelopeEvent?_eq_some`).
-The block event reads the pending node of its block: from Gloas, the payload that its bid builds on, so the optimistic store need not hold the block.
-The payload event reads the full node of its block, which needs the block in the optimistic store; a block that it does not know reads whether its root is optimistic, the same payload.
+The block event reads the pending node of its block.
+Before Bellatrix it reads false.
+From Bellatrix to Fulu it reads whether the root of the block is optimistic, so the optimistic store must be the one after the import.
+From Gloas it reads the payload that the bid of the block builds on, so the optimistic store need not know the block.
+A payload that no block of the optimistic store names reads as verified, as in the head event, the syncing answer and the debug endpoint.
+That covers the payload before an empty anchor, which optimistic sync may take as valid.
+It also covers the payload of Fulu that the first block of Gloas builds on, which a store of one fork never holds, even when that payload is not verified.
+The fork choice fails there instead, as above; the API answers read the payload as verified, so that the 503 checks do not refuse the first slot of Gloas.
+The payload event reads the full node of its block: the payload that the bid of the block names, or whether the root of the block is optimistic when the optimistic store does not know the block.
+The two readings differ only when two blocks of the optimistic store carry one bid (`isOptimisticPayload_eq_isOptimistic`).
 The pool and publish export gives the events of each request, and another export gives the event of one object that gossip accepts.
 The Python tests check that each example of an object that an event carries whole is the event of that object.
 They check the block, payload and column events against the gossip vectors, with block roots that the SSZ export computes where the object holds none.

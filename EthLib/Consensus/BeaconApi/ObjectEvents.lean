@@ -270,9 +270,17 @@ def submittedEvents (context : SubmitContext preset fork) (seen : Seen) :
 
 The optimistic store tells which payloads are not yet verified.
 
-From Gloas the flag reads the payload that the bid of the block builds on.
+From Bellatrix to Fulu the flag reads the root of the block.
 
-So the optimistic store need not hold the block.
+So the optimistic store must be the one after the import of the block.
+
+From Gloas it reads the payload that the bid of the block builds on.
+
+So the optimistic store need not know the block.
+
+A payload that no block of the optimistic store names reads as verified, as in the head event.
+
+That includes the payload of Fulu that the first block of Gloas builds on, verified or not.
 
 It fails when the root of the block cannot be computed. -/
 def blockEvent? (store : Store preset fork) (optimistic : OptimisticStore preset fork)
@@ -301,7 +309,10 @@ def eventsOfBlockImport (config : Config) (checks : SignatureChecks)
 
 The optimistic store tells which payloads are not yet verified, after the import of the envelope.
 
-The flag reads the payload of the block of the envelope, so the store must hold that block. -/
+The flag reads the payload of the block of the envelope, by its bid.
+
+An optimistic store that does not know the block reads whether the root of the block is optimistic.
+-/
 def envelopeEvent? (store : Store preset fork) (optimistic : OptimisticStore preset fork)
     (gloas : .glamsterdam ≤ fork) (envelope : ExecutionPayloadEnvelope preset fork) :
     Option (ObjectEvent preset fork) :=
