@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `shuffleRoom_of_size_le` and `committees_of_size_le` (new, `Consensus/Proofs/PlausibleLiveness.lean`) show that, under bounds on the preset, a state with at most `2^40` keys meets the two committee conditions of the plausible liveness continuation (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  The active validators times the committees of its epoch fit in 64 bits, and every committee of each slot of that epoch has a value.
+  `getBeaconCommittees_exists` (new, `Consensus/Proofs/Accessors.lean`) gives the committees of one slot, from the bounds of a single committee.
+  `Preset.ContinuationCommitteesFit` (new, same file as the first) names the bounds on the preset beyond `DirectSafety.Parameters`; `Preset.continuationCommitteesFit_mainnet` and `Preset.continuationCommitteesFit_minimal` (new, same file) prove them for mainnet and minimal.
+  `ContinuationSteps` and `ForkContinuationSteps` (new, same file) are the conditions of the continuation without the two committee conditions, and their `toConditions` (new) add them back.
+  `plausible_liveness_beacon_of_steps` and `plausible_liveness_beacon_fork_of_steps` (new, same file) restate the two plausible liveness theorems with those conditions and the bounds on the preset.
+  No existing statement changes.
+
 - In Lean, `DirectSafety.twoRunsAggregateAnyFailProbabilityOn_signedCalls_le_coCdhAdvantage_of_blockCount_le` (new, `Consensus/Proofs/DirectSafety/SignedCallsForgeryStep.lean`) bounds the probability that a header or aggregate call of two runs wins at the oracle's hashes, in one deposit game, for one forger (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It reads each header call as the aggregate call of its one key, among `DirectSafety.TwoRuns.signedCalls` (new, same file).
   It assumes a bound `B` on the blocks of the shared, left and right runs of the forger's output.

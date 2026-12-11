@@ -7124,7 +7124,13 @@ The last one implies that the secret keys of those members do not sum to zero.
 It also needs the hash of the signing root of each vote to differ from the point at infinity, a fact about one hash for each vote.
 The stake hypothesis is on `x` alone, as the decision on #3571 asks; the margin pays for the movement of the stake in the window and for the committees of the last slot of each tested epoch.
 The conditions on the continuation quantify over the runs that it may take, since it is not known at `x`; before Fulu the proposers of `e + 2` depend on effective balances that the run moves, so the slots of proposals must suit every such run.
-They are not derived from bounds at `x`: no theorem yet gives the slot steps from the totality lemmas of `Transition/Totality/` along an honest run, and the proposal conditions are expected to hold on bounded states.
+Two of them follow from bounds on the preset, on every state with at most `2^40` keys (`shuffleRoom_of_size_le` and `committees_of_size_le`, `Consensus/Proofs/PlausibleLiveness.lean`): the active validators times the committees of the epoch fit in 64 bits, and every committee of each slot of the epoch has a value.
+Before Gloas the type of the registry bounds its keys by the registry limit, which the preset bounds by `2^40`, so no bound on the deposits that the run adds is needed.
+From Gloas the conditions at every fork assume the bound of `2^40` keys at each state of the continuation; Gloas builders join a registry of their own.
+The bounds on the preset are those of `DirectSafety.Parameters` (`Consensus/Proofs/DirectSafety/Execution.lean`) and of `Preset.ContinuationCommitteesFit` (`Consensus/Proofs/PlausibleLiveness.lean`), which adds three: the epoch of the latest slot plus the history of mixes, and `2^40` keys times a bound on the committees of an epoch, fit in 64 bits, and the registry limit is at most `2^40`.
+`Preset.continuationCommitteesFit_mainnet` and `Preset.continuationCommitteesFit_minimal` (same file) show that the mainnet and minimal presets meet them.
+`plausible_liveness_beacon_of_steps` and `plausible_liveness_beacon_fork_of_steps` (same file) take the conditions without those two, as `ContinuationSteps` and `ForkContinuationSteps`.
+The other conditions are not derived from bounds at `x`: no theorem yet gives the slot steps from the totality lemmas of `Transition/Totality/` along an honest run, and the proposal conditions are expected to hold on bounded states.
 With two slots or more in an epoch, the last slot of each tested epoch must have an honest proposer.
 Satisfiability was checked by argument, not by a Lean witness, since a concrete beacon state would be a kernel known-answer computation.
 At a genesis state itself the theorem does not apply, since its epoch is not past the first: the specification skips the justification test at the end of epoch 1.
