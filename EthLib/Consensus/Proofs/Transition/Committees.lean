@@ -813,7 +813,7 @@ theorem activeStep_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}
     simp [isActiveValidator_getValidatorFromDeposit]
   · rfl
 
-/-- A new validator is never active, so adding it keeps activity. -/
+/-- A new validator is never active, so adding it keeps activity, mixes, attestations and slot. -/
 private theorem keeps_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :

@@ -3439,7 +3439,7 @@ Not yet released.
   `addValidatorToRegistry_exists_ok` (`Consensus/Proofs/Transition/Totality/PendingDeposits.lean`) now builds the run that pushes the new entry onto the end of each list, and cites `addValidatorToRegistry_eq_result`.
   In `Consensus/Proofs/Transition/Operations.lean`, `balancesMatch_addValidatorToRegistry`, `balanceSum_addValidatorToRegistry_le` and `applyDeposit_new_valid` unfolded the step, and now read the run.
   `addValidatorToRegistryAltair_eth1` and `balancesMatch_addValidatorToRegistryAltair` unfolded the step from Altair.
-  From Altair the new-validator step runs the Altair step, so they now read the run.
+  Since from Altair the new-validator step is the step from Altair, they now read the run of the new-validator step.
   `balancesMatch_addValidatorToRegistryAltair` now follows from `balancesMatch_addValidatorToRegistry`.
   `AddValidatorRun.balances_eq_push` states that with the position at the size of the balances, the balances after the deposit are those before with the amount pushed.
   `addValidatorToRegistry_push`, `balancesMatch_addValidatorToRegistry`, `balanceSum_addValidatorToRegistry_le` and `applyDeposit_new_valid` cite it.
@@ -3452,12 +3452,13 @@ Not yet released.
   The run gains the list and its fact as two fields.
   It then breaks 3 proofs outside `Consensus/Proofs/Transition/Operations.lean`, against 4 on master.
   In that file it breaks 2, against 5.
-  `addValidatorToRegistry_matches` no longer breaks.
+  The 3 outside are `addValidatorToRegistry_exists_ok`, the lawful encoding of the state (`Consensus/Proofs/Containers/State.lean`) and `writesRegistry_addValidatorToRegistry` (`Consensus/Proofs/Transition/RegistryWrites.lean`).
+  `addValidatorToRegistry_matches`, the fourth on master, no longer breaks.
   In the second, a Heze check comes before the writes, as its own function that can fail and writes nothing.
   The run gains its fact as a field.
   It then breaks 1 proof outside `Consensus/Proofs/Transition/Operations.lean`, against 2 on master.
   In that file it breaks 2, against 5.
-  The 2 in that file are `addValidatorToRegistry_ok` and `addValidatorToRegistry_eq_result`.
+  The 1 outside is `addValidatorToRegistry_exists_ok`, and the 2 in that file are `addValidatorToRegistry_ok` and `addValidatorToRegistry_eq_result`.
   `addValidatorToRegistry_exists_ok` still breaks in both, since a run of the changed step has a new field, which the proof must fill.
   The private `keeps_addValidatorToRegistry` drops its hypothesis that the fork is before Altair, which the run does not need.
   The private `setOrAppendList_exists_ok` had no reader left and is removed.
