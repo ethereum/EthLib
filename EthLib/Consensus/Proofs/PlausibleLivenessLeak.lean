@@ -10,7 +10,9 @@ A leak lowers the effective balances of the validators that do not vote.
 
 Once it has lasted long enough, the voters hold two thirds of the active stake and a margin.
 
-From there the honest voters can finalize a later epoch, as plausible liveness shows.
+From there the honest voters can finalize the next epoch, as plausible liveness shows.
+
+Otherwise some epoch of the run stops leaking or raises the finalized epoch.
 
 No theorem shows that the voters meet the other premises of plausible liveness after the leak.
 -/
