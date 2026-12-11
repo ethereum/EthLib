@@ -7,6 +7,7 @@ from typing import Any
 # That module lives in the `cryptography` package.
 from ethlib._types import JsonValue
 from ethlib.cryptography import _native
+from ethlib.errors import SszError
 
 
 def serialize(ssz_type: str | dict[str, Any], value: dict[str, Any]) -> bytes:
@@ -71,6 +72,7 @@ def json_of_value(ssz_type: str | dict[str, Any], value: dict[str, Any]) -> Json
 
 
 __all__ = [
+    "SszError",
     "compute_merkle_multiproof",
     "compute_merkle_proof",
     "deserialize",
