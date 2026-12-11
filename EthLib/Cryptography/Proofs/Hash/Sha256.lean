@@ -498,7 +498,7 @@ The padding of a message `M` of `ℓ` bits, FIPS 180-4 §5.1.1.
 
 It appends the bit 1, then `k` zero bits, then the low 64 bits of `ℓ`, most significant first.
 
-FIPS 180-4 §5.1.1 admits only `ℓ < 2^64`, where these 64 bits are `ℓ` itself.
+FIPS 180-4 §6.2 admits only `ℓ < 2^64`, where these 64 bits are `ℓ` itself.
 
 The number `k` is the smallest non-negative solution of `ℓ + 1 + k ≡ 448 (mod 512)`.
 -/
