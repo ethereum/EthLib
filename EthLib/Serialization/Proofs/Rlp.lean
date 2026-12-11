@@ -21,6 +21,7 @@ This module gathers the machine-checked properties of RLP.
 - `Proofs/Rlp/Bytes` sees the bytes that the decoder reads between two positions as a list.
 - `Proofs/Rlp/Loops` restates the loops of the encoder and the decoder as plain recursions.
 - `Proofs/Rlp/Encode` proves that the encoder refuses a payload of `2^64` bytes or more.
+  It also takes a successful encoding apart into its pieces.
 - `Proofs/Rlp/Bound` proves that the encoder fails exactly on a payload of `2^64` bytes or more.
 - `Proofs/Rlp/Strict` proves that the decoder rejects each of the five non-canonical forms.
   It rejects them whatever bytes follow.

@@ -197,7 +197,7 @@ private theorem encode_of_mem_list {items : List Serialization.Rlp.Item} {e : By
     (h : Serialization.Rlp.encode (.list items) = .ok e) :
     ∀ x ∈ items, ∃ e', Serialization.Rlp.encode x = .ok e' := by
   intro x hx
-  -- Each item of a list that encodes has its own encoding, shorter than the list's.
+  -- The size bound that comes with each item is not needed here.
   obtain ⟨bytes, hencode, -⟩ := (Serialization.Rlp.encode_list_size_gt items e h).2 x hx
   exact ⟨bytes, hencode⟩
 

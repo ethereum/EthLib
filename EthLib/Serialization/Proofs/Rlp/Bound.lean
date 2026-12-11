@@ -1,6 +1,5 @@
 module
 
-import EthLib.Serialization.Proofs.Rlp.RoundTrip
 public import EthLib.Serialization.Proofs.Rlp.Encode
 
 /-!
