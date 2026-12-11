@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.ByteOrder
 public import EthLib.Cryptography.Proofs.Hash.Hkdf
 public import EthLib.Networking.Noise
 public import EthLib.Cryptography.Proofs.ChaCha20Poly1305
+import EthLib.Base.Except
 import EthLib.Base.Proofs.CodeInjective
 
 /-!
@@ -136,6 +137,80 @@ theorem keys_of_readMessage {s next : HandshakeState} {message payload : ByteArr
   rename_i w hw
   cases h
   split at hv <;> (repeat' split at hv) <;> cases hv <;> exact ⟨rfl, rfl⟩
+
+/-- Reading message 1 stores its first 32 bytes as the remote ephemeral key.
+
+This is the token `e` of Noise revision 34, §5.3.
+
+The responder reads it at step 0. -/
+theorem remoteEphemeral_readMessage_of_step_eq_zero {s next : HandshakeState}
+    {message payload : ByteArray} (h : readMessage s message = .ok (next, payload))
+    (hs : s.step = 0) :
+    ∃ hm : 32 ≤ message.size, next.remoteEphemeral = some (readBytes message 0 32 hm) := by
+  simp only [readMessage, hs] at h
+  split at h <;> try contradiction
+  obtain ⟨⟨_, _⟩, tokens, rest⟩ := bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, -, result⟩ := bind_ok_iff.mp rest
+  split at tokens <;> try contradiction
+  split at tokens
+  · rename_i hm
+    cases tokens
+    cases result
+    exact ⟨hm, rfl⟩
+  · cases tokens
+
+/-- Reading message 2 stores its first 32 bytes as the remote ephemeral key.
+
+This is the token `e` of Noise revision 34, §5.3.
+
+The initiator reads it at step 1. -/
+theorem remoteEphemeral_readMessage_of_step_eq_one {s next : HandshakeState}
+    {message payload : ByteArray} (h : readMessage s message = .ok (next, payload))
+    (hs : s.step = 1) :
+    ∃ hm : 32 ≤ message.size, next.remoteEphemeral = some (readBytes message 0 32 hm) := by
+  simp only [readMessage, hs] at h
+  split at h <;> try contradiction
+  obtain ⟨⟨_, _⟩, tokens, rest⟩ := bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, -, result⟩ := bind_ok_iff.mp rest
+  split at tokens <;> try contradiction
+  split at tokens
+  · rename_i hm
+    obtain ⟨⟨_, _⟩, -, tokens⟩ := bind_ok_iff.mp tokens
+    obtain ⟨_, -, tokens⟩ := bind_ok_iff.mp tokens
+    cases tokens
+    cases result
+    exact ⟨by omega, rfl⟩
+  · cases tokens
+
+/-- Mixing a key sets the chaining key to the first HKDF output of the chaining key and that key.
+
+This is `MixKey` of Noise revision 34, §5.2. -/
+theorem chainingKey_mixKey (s : SymmetricState) (input : Key) :
+    (mixKey s input).chainingKey = ⟨(hkdf2 s.chainingKey (bytesOfVector input)).1⟩ := rfl
+
+/-- Mixing a key installs the second HKDF output as the cipher key, with nonce 0.
+
+This is `MixKey` of Noise revision 34, §5.2. -/
+theorem mixKey_cipher (s : SymmetricState) (input : Key) :
+    (mixKey s input).cipher = ⟨some (hkdf2 s.chainingKey (bytesOfVector input)).2, 0⟩ := rfl
+
+/-- After message 3, the transport ciphers hold the two HKDF outputs of the final chaining key.
+
+The input key material is empty, by `Split` of Noise revision 34, §5.2.
+
+The initiator sends with the first and receives with the second, and the responder the reverse. -/
+theorem transport_eq_ok_iff {s : HandshakeState} {send receive : CipherState} :
+    transport s = .ok (send, receive) ↔ s.step = 3 ∧
+      (send, receive) = (if s.initiator then
+        (⟨some (hkdf2 s.symmetric.chainingKey .empty).1, 0⟩,
+          ⟨some (hkdf2 s.symmetric.chainingKey .empty).2, 0⟩)
+      else (⟨some (hkdf2 s.symmetric.chainingKey .empty).2, 0⟩,
+          ⟨some (hkdf2 s.symmetric.chainingKey .empty).1, 0⟩)) := by
+  unfold transport split
+  by_cases hs : s.step = 3
+  · simp only [hs, ↓reduceIte, Except.ok.injEq, true_and]
+    cases s.initiator <;> simp [initializeKey, eq_comm]
+  · simp [hs]
 
 private theorem size_append_tag (c : ByteArray) (t : ChaCha20Poly1305.Tag) :
     (c ++ bytesOfVector t).size = c.size + 16 := by
