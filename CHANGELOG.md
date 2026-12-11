@@ -15,6 +15,16 @@ Not yet released.
   A new exit is no earlier than the activation epoch of the pass, and its withdrawable epoch adds the withdrawal delay.
   Only that bound holds, since the exit queue may already reach past it, from exits before or during the pass.
 
+- In Lean, from Fulu, the custody search for distinct groups returns what a full scan of its fuel finds.
+
+- In Lean on the PQ branch, from Fulu, the custody search for distinct groups returns the first groups of a full scan of its fuel.
+  `Consensus/Proofs/DataAvailability/Custody.lean`: `custodyScan` (new) keeps each group of the IDs `id + i`, for `i < fuel`, at its first occurrence, with wraparound at `2^256`.
+  `collectGroups_eq_custodyScan` (new) states the whole result of the search.
+  It succeeds exactly when the scan finds at least `count` groups, and its error gives the number found.
+  `getCustodyGroups_eq_custodyScan` (new) gives the sorted groups for a count below the number of groups, and `exists_getCustodyGroups_eq_ok_iff` (new) states when the choice of the groups succeeds.
+  `exists_getCustodyColumns_eq_ok_iff` and `getCustodyColumns_eq_error_iff` (new): the custody columns succeed or fail exactly as the choice of the groups does.
+  `Consensus/Proofs/DataAvailability/Sampling.lean`: `exists_getSamplingColumns_eq_ok_iff` and `getSamplingColumns_eq_error_iff` (new) state the same for sampling, at the sampling size.
+
 - In Lean on the PQ branch, from Altair to Heze, the sync aggregate step run again on its own result repeats its reward fold.
   `Consensus/Proofs/Transition/SyncAggregate.lean`: `processSyncAggregate_replay` (new) states that the second run is the reward fold of the first, with its reward, share, members and proposer, on the result.
   `SyncAggregateRun.members_ne_nil` (new): the members of a successful step, each paired with its bit, are not empty, since the reward divides by its size.
