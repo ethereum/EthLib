@@ -137,6 +137,11 @@ directories = [
   "bindings/python/tests/state/dao",
 ]
 
+# The EIP texts of the Hegotá execution rules that bindings/python/tests/transactions checks.
+# The commit holds EIP-7851, EIP-8141 and EIP-8151 as the Lean specification cites them.
+[repositories."ethereum/EIPs, Hegota rules"]
+commit = "4ac9c0fd0002975c199cfdecc49f9c025d036bd6"
+
 [repositories."ethereum/ERCs"]
 commit = "d2a890e9f118f2faf784d842fb9b8cc0c9645836"
 directories = ["tests/cryptography/keystore"]
