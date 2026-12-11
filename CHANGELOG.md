@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the tips of an EIP-8141 frame transaction at one unit of gas and at a gas cap give every tip up to the cap.
+  The escrow must cover the fee at the base fees for that cap.
+  The tip is the smaller of the tip at one unit of gas times the gas used, and the tip at the cap plus the base fee on the unused gas.
+  `frameDisbursement_priorityFee_eq_min_endpoints` (`Execution/Proofs/Transactions/FrameFees.lean`) is new.
+
 - In Lean on the PQ branch, the balance mutators get composition laws, in `Consensus/Proofs/Mutators.lean`.
   `decreaseBalance_of_increaseBalance`: a successful raise of a balance, then a lowering by the same amount, restores the state.
   `increaseBalance_of_decreaseBalance`: after a lowering, a raise by the same amount always succeeds, and the balance becomes the larger of the original balance and the amount.
