@@ -905,4 +905,72 @@ theorem consolidationRequest_cases {fork : Fork} {s t : BeaconState preset fork}
       getElem?_toNat_of_ofNatChecked checked, valid⟩, liftAccessor_ok.mp ok⟩)
   · exact (eq_or_queueConsolidation_of_processConsolidationRequest same ok).imp_right .inr
 
+/-- Queueing a consolidation returns the first error from its four checked steps.
+
+Each later error requires the earlier steps to have succeeded. -/
+theorem queueConsolidation_eq_error_iff {electra : .pectra ≤ fork}
+    {sourceIndex targetIndex : ValidatorIndex} {source : Validator} {error : TransitionError} :
+    queueConsolidation config state electra sourceIndex source targetIndex = .error error ↔
+      (∃ err, computeConsolidationEpochAndUpdateChurn config state electra
+        source.effectiveBalance = .error err ∧ error = .accessor err) ∨
+      (∃ churned exitEpoch err, computeConsolidationEpochAndUpdateChurn config state electra
+        source.effectiveBalance = .ok (churned, exitEpoch) ∧
+        addChecked exitEpoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .error err ∧
+        error = .accessor (.arith err)) ∨
+      (∃ churned exitEpoch withdrawableEpoch err,
+        computeConsolidationEpochAndUpdateChurn config state electra
+          source.effectiveBalance = .ok (churned, exitEpoch) ∧
+        addChecked exitEpoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .ok withdrawableEpoch ∧
+        churned.setValidator sourceIndex { source with exitEpoch, withdrawableEpoch } =
+          .error err ∧ error = .accessor err) ∨
+      (∃ churned exitEpoch withdrawableEpoch written err,
+        computeConsolidationEpochAndUpdateChurn config state electra
+          source.effectiveBalance = .ok (churned, exitEpoch) ∧
+        addChecked exitEpoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .ok withdrawableEpoch ∧
+        churned.setValidator sourceIndex { source with exitEpoch, withdrawableEpoch } =
+          .ok written ∧
+        appendWithinLimit (written.pendingConsolidations electra) ⟨sourceIndex, targetIndex⟩ =
+          .error err ∧ error = .accessor err) := by
+  simp only [queueConsolidation, bind, Except.bind, liftAccessor, liftArith, Except.mapError,
+    pure, Except.pure]
+  constructor
+  · intro failed
+    cases churn : computeConsolidationEpochAndUpdateChurn config state electra
+        source.effectiveBalance with
+    | error err =>
+      simp only [churn, Except.error.injEq] at failed
+      exact .inl ⟨err, rfl, failed.symm⟩
+    | ok run =>
+      obtain ⟨churned, exitEpoch⟩ := run
+      cases epoch : addChecked exitEpoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY with
+      | error err =>
+        simp only [churn, epoch, Except.error.injEq] at failed
+        exact .inr (.inl ⟨churned, exitEpoch, err, rfl, epoch, failed.symm⟩)
+      | ok withdrawableEpoch =>
+        cases write : churned.setValidator sourceIndex
+            { source with exitEpoch, withdrawableEpoch } with
+        | error err =>
+          simp only [churn, epoch, write, Except.error.injEq] at failed
+          exact .inr (.inr (.inl ⟨churned, exitEpoch, withdrawableEpoch, err, rfl, epoch,
+            write, failed.symm⟩))
+        | ok written =>
+          cases append : appendWithinLimit (written.pendingConsolidations electra)
+              ⟨sourceIndex, targetIndex⟩ with
+          | error err =>
+            simp only [churn, epoch, write, append, Except.error.injEq] at failed
+            exact .inr (.inr (.inr ⟨churned, exitEpoch, withdrawableEpoch, written, err, rfl,
+              epoch, write, append, failed.symm⟩))
+          | ok _ =>
+            simp only [churn, epoch, write, append, reduceCtorEq] at failed
+  · rintro (⟨err, churn, rfl⟩ | ⟨churned, exitEpoch, err, churn, epoch, rfl⟩ |
+      ⟨churned, exitEpoch, withdrawableEpoch, err, churn, epoch, write, rfl⟩ |
+      ⟨churned, exitEpoch, withdrawableEpoch, written, err, churn, epoch, write, append, rfl⟩)
+    · rw [churn]
+    · rw [churn]
+      simp only [epoch]
+    · rw [churn]
+      simp only [epoch, write]
+    · rw [churn]
+      simp only [epoch, write, append]
+
 end EthLib.Consensus
