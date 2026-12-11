@@ -70,7 +70,6 @@ refinement = [
   "EthLib.Cryptography.Proofs.Bls.SimpleSwuModel",
   # scrypt of the specification against the model of RFC 7914.
   "EthLib.Cryptography.Proofs.Hash.Scrypt.Rfc7914",
-  # The JSON reader of the specification against the model of RFC 8259.
   # The JSON reader of the specification, and its strings, against the model of RFC 8259.
   "EthLib.Base.Proofs.Json.Escape",
   "EthLib.Base.Proofs.Json.Rfc8259",
