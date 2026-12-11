@@ -9,13 +9,17 @@ public import EthLib.Engine.PreparePayload
 
 The C exports of the forkchoice update that an honest proposer sends.
 
-Two cover the update, one from Bellatrix to Fulu and one from Gloas.
+Two cover the update, one from Bellatrix to Fulu and one from Gloas to PQ.
 
-A third gives the finalized block hash of a store, from Bellatrix.
+A third gives the finalized block hash of a store, from Bellatrix to PQ.
 
 Their arguments and their results are typed Python values.
 
 An input that does not decode, an unknown name or a fork that the export does not cover has code 0.
+
+The Lean functions of the two that read the store of a case take the checks of signatures first.
+
+Their C exports sit in the root of the exports that import leanVM, which check leanXMSS from PQ.
 -/
 
 public section
@@ -98,18 +102,20 @@ def payloadStatusOfCode : UInt64 → Result Consensus.PayloadStatus
   -- A payload status above 2 has code 0.
   | _ => rejectArgument none "a payload status is 0, 1 or 2"
 
-/-- From Gloas: the forkchoice update of a proposer, as the value of its JSON. -/
-def preparePayloadOnStore
+/-- From Gloas to PQ: the forkchoice update of a proposer, as the value of its JSON.
+
+The given checks of signatures run when the flag of the case asks for them. -/
+def preparePayloadOnStore (checks : SignatureChecks)
     (args : String × String × ByteArray × ByteArray × List ForkChoiceStep × ByteArray × UInt64 ×
       ByteArray × ByteArray × ByteArray × UInt64 × Option ByteArray × Bool × Option PyValue) :
     Result PyValue := do
   let (name, fork, anchorState, anchorBlock, steps, headRoot, headStatus, state, safe,
     feeRecipient, targetGasLimit, custodyColumns, verify, replacements) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let ⟨gloas⟩ ← holds (.glamsterdam ≤ fork) s!"no payload preparation on a store at {fork.name}"
-  -- The signature checks run unless the flag is false.
-  let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
+  -- The given checks of signatures run when the flag of the case asks for them.
+  let checks := if verify then checks else SignatureChecks.acceptAll
   -- The store comes from an anchor state, an anchor block and steps.
   --
   -- Those steps take the form of the fork choice export.
@@ -139,45 +145,22 @@ def preparePayloadOnStore
     store head state gloas safe finalized feeRecipient targetGasLimit)
   return .ofJson (updateJson update attributes [("custodyColumns", custody)])
 
-/-- From Gloas: the forkchoice update of a proposer, as the value of its JSON.
+/-- From Bellatrix to PQ: the finalized block hash of a store, after the steps of a case.
 
-The arguments are the preset, the fork, the anchor state and the anchor block, and the steps.
-
-Then come the head root and status, the state, the safe hash and the fee recipient.
-
-Then come the target gas limit and the custody columns in SSZ, or `None`.
-
-Last come whether the signature checks run, and configuration replacements.
-
-The finalized hash is that of the store. -/
-@[export eth_engine_prepare_execution_payload_gloas]
-def prepareExecutionPayloadGloasExport (args : PyValue) : Result PyValue :=
-  pyExport preparePayloadOnStore args
-
-/-- From Bellatrix: the finalized block hash of a store, after the steps of a fork choice case.
-
-The signature checks run unless the flag is false. -/
-def finalizedExecutionBlockHashOf (args : String × String × ByteArray × ByteArray ×
-    List ForkChoiceStep × Bool × Option PyValue) : Result ByteArray := do
+The given checks of signatures run when the flag of the case asks for them. -/
+def finalizedExecutionBlockHashOf (checks : SignatureChecks)
+    (args : String × String × ByteArray × ByteArray × List ForkChoiceStep × Bool ×
+      Option PyValue) : Result ByteArray := do
   let (name, fork, anchorState, anchorBlock, steps, verify, replacements) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let ⟨bellatrix⟩ ← holds (.bellatrix ≤ fork) s!"no execution block hash at {fork.name}"
-  let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
+  let checks := if verify then checks else SignatureChecks.acceptAll
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
   let (store, _) ← replayForkChoice config checks anchorState anchorBlock steps
   let hash ← toResult "fork choice" (store.getFinalizedExecutionBlockHash bellatrix)
   return ⟨hash.toArray⟩
-
-/-- From Bellatrix: the 32 bytes of the finalized block hash of a store.
-
-The arguments are the preset, the fork, the anchor state and the anchor block, and the steps.
-
-Then come whether the signature checks run, and replacements of values of the configuration. -/
-@[export eth_engine_finalized_execution_block_hash]
-def finalizedExecutionBlockHashExport (args : PyValue) : Result PyValue :=
-  pyExport finalizedExecutionBlockHashOf args
 
 end EthLib.Engine.Exports

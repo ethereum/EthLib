@@ -12,7 +12,10 @@ from raising import raises
 
 PROPOSER_ERROR = engine.ProposerError
 
-FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork_choice" / "minimal"
+_CONSENSUS = Path(__file__).resolve().parents[4] / "tests" / "consensus"
+
+# The minimal cases of each fork: Gloas from a release, PQ from the vectors of its branch.
+FILES = {"gloas": _CONSENSUS / "fork_choice" / "minimal", "pq": _CONSENSUS / "pq" / "minimal"}
 
 # The case holds a block of slot 1 and its payload, both valid.
 CASE = "fork_choice/on_execution_payload_envelope/pyspec_tests/on_execution_payload_envelope_valid"
@@ -27,17 +30,17 @@ GAS_LIMIT = 60_000_000
 EMPTY, FULL, PENDING = 0, 1, 2
 
 # The name of each fork in EthLib, by its name in the cases.
-NAMES = {"gloas": "glamsterdam"}
+NAMES = {"gloas": "glamsterdam", "pq": "pq"}
 
 
 def _read(fork: str, name: str) -> bytes:
     """The bytes of an SSZ file of the case, without the Snappy framing."""
-    return snappy.decompress((FILES / fork / CASE / f"{name}.ssz_snappy").read_bytes())
+    return snappy.decompress((FILES[fork] / fork / CASE / f"{name}.ssz_snappy").read_bytes())
 
 
 def _file(fork: str, kind: str) -> str:
     """The name of the one file of a kind in the case, which ends with the root of its content."""
-    (path,) = (FILES / fork / CASE).glob(f"{kind}_0x*.ssz_snappy")
+    (path,) = (FILES[fork] / fork / CASE).glob(f"{kind}_0x*.ssz_snappy")
     return path.name.removesuffix(".ssz_snappy")
 
 
@@ -93,6 +96,8 @@ def prepare(
     taken: list[ForkChoiceStep] | None = None,
     root: bytes | None = None,
     custody_columns: bytes | None = None,
+    *,
+    verify: bool = True,
 ) -> dict[str, Any]:
     """The update of a proposer on the store of the case, with the defaults of the case."""
     return engine.prepare_execution_payload_gloas(
@@ -108,6 +113,7 @@ def prepare(
         FEE_RECIPIENT,
         GAS_LIMIT,
         custody_columns,
+        verify,
     )
 
 
@@ -145,7 +151,7 @@ def check_update(fork: str, update: dict[str, Any], head: bytes) -> None:
     assert update["custodyColumns"] is None
 
 
-@pytest.mark.parametrize("fork", ["gloas"])
+@pytest.mark.parametrize("fork", sorted(FILES))
 def test_full_parent(fork: str) -> None:
     # The payload of the block of the previous slot is verified.
     # No member of the payload timeliness committee voted against it.
@@ -153,10 +159,29 @@ def test_full_parent(fork: str) -> None:
     check_update(fork, prepare(fork, FULL), block_hash)
 
 
-@pytest.mark.parametrize("fork", ["gloas"])
+@pytest.mark.parametrize("fork", sorted(FILES))
 def test_empty_parent(fork: str) -> None:
     parent_hash, _ = payload_hashes(fork)
     check_update(fork, prepare(fork, EMPTY), parent_hash)
+
+
+def test_pq_checks_verify_leanxmss() -> None:
+    # The checks verify the leanXMSS signature of the PQ block, so a changed byte drops the block.
+    # Without the checks the store keeps it.
+    signed = bytearray(_read("pq", _file("pq", "block")))
+    # The signature has a fixed size, so it starts right after the 4-byte offset of the block.
+    signed[4] ^= 1
+    taken: list[ForkChoiceStep] = [
+        ("tick", SECONDS_PER_SLOT),
+        ("block", bytes(signed)),
+        ("tick", 2 * SECONDS_PER_SLOT),
+    ]
+    message = f"fork choice: no known block has root {block_root('pq')}"
+    with raises(PROPOSER_ERROR, message) as info:
+        prepare("pq", EMPTY, taken=taken)
+    assert info.value.code == 15
+    parent_hash, _ = payload_hashes("pq")
+    check_update("pq", prepare("pq", EMPTY, taken=taken, verify=False), parent_hash)
 
 
 def test_custody_columns() -> None:

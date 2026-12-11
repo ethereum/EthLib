@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from ethlib import consensus
+from ethlib import consensus, engine
 from ethlib.errors import EthLibError
 from ethlib.execution import blocks, fees, pow as proof_of_work, transactions
 from ethlib.execution.network import check_body
@@ -110,6 +110,12 @@ EXPORTS = {
     "submit_signed_block_status": lambda f: consensus.submit_signed_block_status(
         "minimal", f, b"", b""
     ),
+    "prepare_execution_payload_gloas": lambda f: engine.prepare_execution_payload_gloas(
+        "minimal", f, b"", b"", [], bytes(32), 0, b"", bytes(32), bytes(20), 0
+    ),
+    "finalized_execution_block_hash": lambda f: engine.finalized_execution_block_hash(
+        "minimal", f, b"", b"", []
+    ),
 }
 
 # The consensus exports of the fork choice, of gossip and of the publish endpoints.
@@ -147,6 +153,12 @@ API = {
     "submit_signed_block_status",
 }
 
+# The exports of a proposer on the store of a fork choice case.
+# Their rules hold at Glamsterdam, Hegotá and PQ:
+# - the forkchoice update of a proposer
+# - the finalized block hash of the store
+PROPOSER = {"prepare_execution_payload_gloas", "finalized_execution_block_hash"}
+
 # The exports whose rules hold at Glamsterdam:
 # - the forms of transactions, blocks and receipts
 # - the checks of a header and of a transaction
@@ -158,6 +170,7 @@ API = {
 # - the preset parameters of Gloas
 # - the containers that Gloas keeps, such as a checkpoint
 # - the fork choice, gossip and the publish endpoints
+# - the forkchoice update of a proposer and the finalized block hash of a store
 AT_GLAMSTERDAM = {
     "tx_type",
     "tx_hash",
@@ -188,6 +201,7 @@ AT_GLAMSTERDAM = {
     "network_check",
     *FORK_CHOICE,
     *API,
+    *PROPOSER,
 }
 
 # The exports whose rules hold at Hegotá:
@@ -200,6 +214,7 @@ AT_GLAMSTERDAM = {
 # - the preset parameters of Heze
 # - the containers that Heze keeps, such as a checkpoint
 # - the fork choice, gossip and the publish endpoints
+# - the forkchoice update of a proposer and the finalized block hash of a store
 #
 # Proof of work stays rejected at Hegotá.
 AT_HEGOTA = {
@@ -229,6 +244,7 @@ AT_HEGOTA = {
     "network_check",
     *FORK_CHOICE,
     *API,
+    *PROPOSER,
 }
 
 
@@ -242,7 +258,8 @@ def _rejects(export: str, fork: str) -> None:
 # - the containers that PQ keeps, such as a checkpoint
 # - the fork choice, gossip and the publish endpoints
 # - the Beacon API, and the Builder API from Gloas, but for what PQ removes
-AT_PQ = {"ssz_static", *FORK_CHOICE, *API}
+# - the forkchoice update of a proposer and the finalized block hash of a store
+AT_PQ = {"ssz_static", *FORK_CHOICE, *API, *PROPOSER}
 
 
 @pytest.mark.parametrize("export", sorted(set(EXPORTS) - AT_PQ))
@@ -433,7 +450,7 @@ def test_hegota_passes_the_fork_check(export: str) -> None:
 
 # The exports of the execution layer among them, which hold at the provisional fork too.
 # The consensus layer has no rule of its own there, and its exports reject it.
-AT_PROVISIONAL = AT_HEGOTA - {"ssz_static"} - FORK_CHOICE - API
+AT_PROVISIONAL = AT_HEGOTA - {"ssz_static"} - FORK_CHOICE - API - PROPOSER
 
 
 @pytest.mark.parametrize("export", sorted(set(EXPORTS) - AT_PROVISIONAL))

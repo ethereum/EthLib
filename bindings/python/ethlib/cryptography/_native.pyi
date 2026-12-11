@@ -2318,7 +2318,7 @@ def engine_prepare_execution_payload(name: str, fork: str, state: bytes, config:
     ...
 
 def engine_prepare_execution_payload_gloas(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], head_root: bytes, head_status: int, state: bytes, safe_block_hash: bytes, suggested_fee_recipient: bytes, target_gas_limit: int, custody_columns: bytes | None, verify: bool, config: dict[str, Any] | None, /) -> dict[str, Any]:
-    """From Gloas: the forkchoice update of a proposer, as the value of its JSON."""
+    """From Gloas to PQ: the forkchoice update of a proposer, as the value of its JSON."""
     ...
 
 def engine_payload_attributes_event(name: str, fork: str, state: bytes, config: dict[str, Any] | None, safe_block_hash: bytes, finalized_block_hash: bytes, suggested_fee_recipient: bytes, pow_chain: list[bytes] | tuple[bytes, ...], terminal_number: int, /) -> tuple[str, str] | None:
@@ -2330,7 +2330,7 @@ def engine_payload_attributes_event_gloas(name: str, fork: str, anchor_state: by
     ...
 
 def engine_finalized_execution_block_hash(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, config: dict[str, Any] | None, /) -> bytes:
-    """From Bellatrix: the 32 bytes of the finalized block hash of a store."""
+    """From Bellatrix to PQ: the 32 bytes of the finalized block hash of a store."""
     ...
 
 def rpc_read_param(schema: str, value: object, /) -> int | bytes | BlockParam:

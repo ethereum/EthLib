@@ -1698,7 +1698,7 @@
   "From Bellatrix to Fulu: the forkchoice update of a proposer, as the value of its JSON."
 
 #define DOC_engine_prepare_execution_payload_gloas \
-  "From Gloas: the forkchoice update of a proposer, as the value of its JSON."
+  "From Gloas to PQ: the forkchoice update of a proposer, as the value of its JSON."
 
 #define DOC_engine_payload_attributes_event \
   "From Bellatrix to Fulu: the event of the payload attributes of a proposer."
@@ -1707,7 +1707,7 @@
   "Gloas: the event of the payload attributes of a proposer."
 
 #define DOC_engine_finalized_execution_block_hash \
-  "From Bellatrix: the 32 bytes of the finalized block hash of a store."
+  "From Bellatrix to PQ: the 32 bytes of the finalized block hash of a store."
 
 #define DOC_rpc_read_param \
   "Read a parameter of the execution JSON-RPC API under the schema of the given name."

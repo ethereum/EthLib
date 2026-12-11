@@ -17922,7 +17922,7 @@
    "docstring":
    "From Bellatrix to Fulu: the forkchoice update of a proposer, as the value of its JSON.\n\nThe arguments are the preset, the fork, the state in SSZ, and replacements of the configuration.\n\nThen come the safe and finalized block hashes, the fee recipient and the PoW blocks in SSZ.\n\nIt is `None` when the proposer asks for nothing, before the merge."},
   {"summary":
-   "From Gloas: the forkchoice update of a proposer, as the value of its JSON.",
+   "From Gloas to PQ: the forkchoice update of a proposer, as the value of its JSON.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], head_root: bytes, head_status: int, state: bytes, safe_block_hash: bytes, suggested_fee_recipient: bytes, target_gas_limit: int, custody_columns: bytes | None, verify: bool, config: dict[str, Any] | None) -> dict[str, Any]",
    "sequence_reader": "list_or_tuple",
@@ -17950,7 +17950,7 @@
       {"constructor": "proofTooLarge", "code": 17}]}],
    "error_class": "ProposerError",
    "docstring":
-   "From Gloas: the forkchoice update of a proposer, as the value of its JSON.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block, and the steps.\n\nThen come the head root and status, the state, the safe hash and the fee recipient.\n\nThen come the target gas limit and the custody columns in SSZ, or `None`.\n\nLast come whether the signature checks run, and configuration replacements.\n\nThe finalized hash is that of the store."},
+   "From Gloas to PQ: the forkchoice update of a proposer, as the value of its JSON.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block, and the steps.\n\nThen come the head root and status, the state, the safe hash and the fee recipient.\n\nThen come the target gas limit and the custody columns in SSZ, or `None`.\n\nLast come whether the signature checks run, and configuration replacements.\n\nThe finalized hash is that of the store.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary":
    "From Bellatrix to Fulu: the event of the payload attributes of a proposer.",
    "signature":
@@ -18011,7 +18011,7 @@
    "docstring":
    "Gloas: the event of the payload attributes of a proposer.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block, and the steps.\n\nThen come the head root and status, the state, the safe hash, the fee recipient and the gas target.\n\nLast come whether the signature checks run, and replacements of the configuration.\n\nThe finalized hash is that of the store."},
   {"summary":
-   "From Bellatrix: the 32 bytes of the finalized block hash of a store.",
+   "From Bellatrix to PQ: the 32 bytes of the finalized block hash of a store.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, config: dict[str, Any] | None) -> bytes",
    "sequence_reader": "list_or_tuple",
@@ -18069,7 +18069,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "From Bellatrix: the 32 bytes of the finalized block hash of a store.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block, and the steps.\n\nThen come whether the signature checks run, and replacements of values of the configuration."},
+   "From Bellatrix to PQ: the 32 bytes of the finalized block hash of a store.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block, and the steps.\n\nThen come whether the signature checks run, and replacements of values of the configuration.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary":
    "Read a parameter of the execution JSON-RPC API under the schema of the given name.",
    "signature": "(schema: str, value: object) -> int | bytes | BlockParam",

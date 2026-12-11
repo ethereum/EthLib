@@ -3097,6 +3097,11 @@ Not yet released.
   The exports that read the store of a fork choice case, the check of a fetched bid and the submission of a full block take their checks of signatures, and their C exports move to `EthLib/Engine/Exports/LeanVM.lean`: `api_resolve`, `api_header`, `api_headers`, `api_payload_envelope`, `api_payload_envelope_ssz`, `api_attestation_data`, `api_payload_attestation_data`, `api_syncing`, `api_fork_choice`, `api_chain_heads`, `api_chain_events`, `api_fast_confirmation_event`, `validate_bid` and `submit_signed_block_status`.
   At PQ they verify leanXMSS signatures with leanVM, and accept every STARK proof; before PQ they check BLS signatures as before.
   The Lean functions `storeOfCase` and `storeOfCaseWith` take those checks first.
+- In Lean and Python on the PQ branch, the forkchoice update of a proposer on a store and the finalized block hash of a store accept PQ (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `eth_engine_prepare_execution_payload_gloas` and `eth_engine_finalized_execution_block_hash` stopped at Heze, and replayed the steps of their case with the BLS checks, which reject every leanXMSS signature.
+  A case at Heze whose configuration schedules PQ thus dropped each PQ block whose signature it checked.
+  The Lean functions `preparePayloadOnStore` and `finalizedExecutionBlockHashOf` take their checks of signatures first, and their C exports move to `EthLib/Engine/Exports/LeanVM.lean`.
+  At PQ they verify leanXMSS signatures with leanVM, and accept every STARK proof; before PQ they check BLS signatures as before.
 - In Lean and Python on the PQ branch, `EthLib/Engine/Exports/PyspecStark.lean` (new), a second root of `LeanVMExports`, holds four exports for the tests of the PQ vectors.
   They run `process_operation`, `state_transitions`, `fork_choice` and `gossip_validation` with the stand-in for STARK proofs of the vectors' source in place of the check of proofs (`pyspecStarkStandIn`, `pyspecStarkChecks`).
   The stand-in is no STARK; no function of the `ethlib` package calls these exports, and `bindings/python/tests/consensus/pyspec_stark.py` wraps them for the tests.

@@ -14,6 +14,7 @@ public import EthLib.Consensus.Exports.HonestProposer
 public import EthLib.Consensus.Exports.OptimisticSync
 public import EthLib.Consensus.Exports.Transition
 public import EthLib.Engine.ExecutionEngine
+public import EthLib.Engine.Exports.PreparePayload
 
 /-!
 # `Exports.LeanVM`
@@ -23,6 +24,8 @@ The root of the C exports that import leanVM, and the consensus exports that che
 Those include the answers of the Beacon API that read the store of a fork choice case.
 
 They also include the check of a fetched bid and the submission of a full block to a builder.
+
+They also include the forkchoice update of a proposer and the finalized block hash of a store.
 
 Those exports check BLS signatures before PQ, and from PQ leanXMSS signatures with leanVM.
 
@@ -397,5 +400,33 @@ From PQ the checks verify leanXMSS signatures with leanVM, and accept every STAR
 @[export eth_consensus_api_post]
 def apiPostExport (args : PyValue) : Result PyValue :=
   pyExport (apiPostOf .leanVM envelopeBlockHash) args
+
+/-- From Gloas to PQ: the forkchoice update of a proposer, as the value of its JSON.
+
+The arguments are the preset, the fork, the anchor state and the anchor block, and the steps.
+
+Then come the head root and status, the state, the safe hash and the fee recipient.
+
+Then come the target gas limit and the custody columns in SSZ, or `None`.
+
+Last come whether the signature checks run, and configuration replacements.
+
+The finalized hash is that of the store.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof. -/
+@[export eth_engine_prepare_execution_payload_gloas]
+def prepareExecutionPayloadGloasExport (args : PyValue) : Result PyValue :=
+  pyExport (preparePayloadOnStore .leanVM) args
+
+/-- From Bellatrix to PQ: the 32 bytes of the finalized block hash of a store.
+
+The arguments are the preset, the fork, the anchor state and the anchor block, and the steps.
+
+Then come whether the signature checks run, and replacements of values of the configuration.
+
+From PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof. -/
+@[export eth_engine_finalized_execution_block_hash]
+def finalizedExecutionBlockHashExport (args : PyValue) : Result PyValue :=
+  pyExport (finalizedExecutionBlockHashOf .leanVM) args
 
 end EthLib.Engine.Exports

@@ -10,7 +10,7 @@ from ethlib.consensus import ForkChoiceStep
 from ethlib.networking import snappy
 from raising import raises
 
-FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork_choice" / "minimal"
+_CONSENSUS = Path(__file__).resolve().parents[4] / "tests" / "consensus"
 
 # Each case finalizes a later block than its anchor, whose hash differs from that of the anchor.
 # Before Gloas every block of this case names its own payload.
@@ -23,12 +23,19 @@ DEPOSIT = (
 )
 CASES = {"bellatrix": WITHHOLDING, "capella": WITHHOLDING, "deneb": WITHHOLDING, "gloas": DEPOSIT}
 
+# The directory of the case of each fork, with PQ from the vectors of its branch.
+DIRS = {
+    **{fork: _CONSENSUS / "fork_choice" / "minimal" / fork / case for fork, case in CASES.items()},
+    "pq": _CONSENSUS / "pq" / "minimal" / "pq" / WITHHOLDING,
+}
+
 # The name of each fork in EthLib, by its name in the cases.
 NAMES = {
     "bellatrix": "bellatrix",
     "capella": "shapella",
     "deneb": "dencun",
     "gloas": "glamsterdam",
+    "pq": "pq",
 }
 
 _YAML = YAML(typ="safe")
@@ -36,7 +43,7 @@ _YAML = YAML(typ="safe")
 
 def _read(fork: str, name: str) -> bytes:
     """The bytes of an SSZ file of the case, without the Snappy framing."""
-    return snappy.decompress((FILES / fork / CASES[fork] / f"{name}.ssz_snappy").read_bytes())
+    return snappy.decompress((DIRS[fork] / f"{name}.ssz_snappy").read_bytes())
 
 
 def _offset(data: bytes, at: int) -> int:
@@ -47,7 +54,7 @@ def _steps(fork: str) -> tuple[list[ForkChoiceStep], bytes]:
     """The ticks, blocks and attestations of the case, and its last finalized root."""
     steps: list[ForkChoiceStep] = []
     finalized = b""
-    for step in _YAML.load((FILES / fork / CASES[fork] / "steps.yaml").read_text()):
+    for step in _YAML.load((DIRS[fork] / "steps.yaml").read_text()):
         if "tick" in step:
             steps.append(("tick", step["tick"]))
         elif "checks" in step:
@@ -100,6 +107,20 @@ def test_finalized_block(fork: str) -> None:
     # The anchor names another hash, so the store must read the finalized block itself.
     assert want != _hash_in_block(fork, _read(fork, "anchor_block"), 0)
     assert finalized_hash(fork, steps) == want
+
+
+def test_finalized_block_at_pq() -> None:
+    # The case delivers no payload, so every bid, that of the anchor too, names one parent hash.
+    # A store that drops every block gives the same hash.
+    # So this checks only that the export answers at PQ, with the hash of the bid of the block.
+    # The leanXMSS check is tested through the forkchoice update of a proposer.
+    # No PQ case yet delivers a payload before it finalizes, which a sharper test would need.
+    steps, root = _steps("pq")
+    signed = _read("pq", f"block_0x{root.hex()}")
+    # The offsets of the PQ body differ from those of Gloas, so the bid is read from its JSON.
+    block = consensus.api_json("minimal", "pq", "SignedBeaconBlock", signed)
+    bid = block["message"]["body"]["signed_execution_payload_bid"]["message"]
+    assert finalized_hash("pq", steps) == bytes.fromhex(bid["parent_block_hash"].removeprefix("0x"))
 
 
 def test_anchor_before_any_block() -> None:
