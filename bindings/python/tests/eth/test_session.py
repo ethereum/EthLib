@@ -82,7 +82,7 @@ def _transactions(*txs: tuple[bytes, bytes]) -> bytes:
 
 
 def _announcement(*txs: tuple[bytes, bytes]) -> bytes:
-    # The legacy type, the size and the hash of each transaction, as eth/68 and later announce them.
+    # The legacy type, the size and the hash of each transaction, as eth/68 to eth/71 announce them.
     encoded = [rlp.encode(list(tx)) for tx in txs]
     sizes = [_p(len(tx)) for tx in encoded]
     return rlp.encode([bytes(len(txs)), sizes, [wire_hash(tx) for tx in encoded]])

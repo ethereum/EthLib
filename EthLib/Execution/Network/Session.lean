@@ -22,11 +22,9 @@ The source leaves some reactions open, and the session decides none of them:
 - a peer that sends a transaction twice, or back to this node, is accepted;
 - a peer that sends a blob transaction in Transactions, against that ban, is accepted.
 
-The session makes one rule of the source stronger.
+The session also turns a should of Transaction Exchange into a rule.
 
-Transaction Exchange says that a node should never send a transaction to a peer that knows of it.
-
-The session refuses a Transactions message that holds a transaction that the peer announced.
+No Transactions message holds a transaction that the peer announced.
 -/
 
 @[expose] public section
@@ -67,11 +65,11 @@ structure EthSession where
   receivedTxs : List Hash32
   /-- The hashes of the transactions the peer announced in NewPooledTransactionHashes.
 
-  A node should never send a transaction to a peer that it can determine already knows of it.
+  A node should never send a transaction back to a peer that it can determine already knows of it.
 
   The section Transaction Exchange states this rule, and an announcement shows that knowledge.
 
-  The session keeps every announced hash, though the source only asks to remember recent ones.
+  The session keeps every announced hash; the source says a node usually remembers recent ones.
   -/
   announcedTxs : List Hash32
 
@@ -236,7 +234,7 @@ def sendEth (session : EthSession) (m : Message) : Option EthSession :=
   | _, false => none
   -- Transactions (0x02): at least one new transaction, no resend, no relay back and no blob.
   --
-  -- Transaction Exchange: none that the peer announced either, a should that the session enforces.
+  -- Transaction Exchange: none that the peer announced either; the source says should here.
   --
   -- A hash twice in one message counts as a resend; the hashes then count as sent.
   | .transactions txs, true =>
@@ -293,7 +291,7 @@ def EthEvent.receivedHashes : EthEvent → List Hash32
   | .sent _ => []
   | .received m => m.transactionHashes
 
-/-- The hashes that an event announces from the peer. -/
+/-- The hashes that the peer announces in an event; a sent event announces none. -/
 def EthEvent.announcedHashes : EthEvent → List Hash32
   | .sent _ => []
   | .received m => m.announcedHashes

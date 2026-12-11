@@ -16,7 +16,7 @@ After the peer's Status, a response must answer a pending request.
 
 Along any run of a session, a Transactions message sends no transaction that went out before.
 
-Nor does it send one back to the peer it came from, or that the peer announced.
+Nor does it send one that came from the peer, or one that the peer announced.
 -/
 
 @[expose] public section
@@ -234,7 +234,9 @@ theorem sendEth_announced (session : EthSession) {txs : List Encoded} {tx : Enco
     exact absurd hann
       ((sendEth_transactions session next txs h).2.2 _ (List.mem_map_of_mem hmem)).2.2
 
-/-- In an active session, this node sends an answer of PooledTransactions whatever the peer knows.
+/-- Once both Status messages have passed, this node sends any answer of PooledTransactions.
+
+It does so whatever the peer knows.
 
 Its hashes then count as sent, and nothing else changes. -/
 theorem sendEth_pooledTransactions (session : EthSession) (requestId : UInt64)
@@ -244,9 +246,9 @@ theorem sendEth_pooledTransactions (session : EthSession) (requestId : UInt64)
       some { session with sentTxs := session.sentTxs ++ txs.map wireHash } := by
   simp [sendEth, sent, active, Message.transactionHashes]
 
-/-- In an active session, this node sends any NewPooledTransactionHashes, and nothing changes.
+/-- Once both Status messages have passed, this node sends any NewPooledTransactionHashes.
 
-It is never refused, even when the peer knows a hash that it announces. -/
+It does so even when the peer knows a hash that it announces, and nothing changes. -/
 theorem sendEth_newPooledTransactionHashes (session : EthSession) (a : Announcement)
     (sent : session.statusSent = true) (active : session.remoteStatus.isSome = true) :
     sendEth session (.newPooledTransactionHashes a) = some session := by
@@ -370,7 +372,7 @@ theorem run_announcedTxs (s : Schedule) (number timestamp : Nat) (session next :
 
 None of its transactions went to the peer before, in the run or before the run.
 
-None came from the peer before, in the run or before the run, and the peer announced none. -/
+None came from the peer or was announced by it before, in the run or before the run. -/
 theorem run_no_resend (s : Schedule) (number timestamp : Nat) (session next : EthSession)
     (events before after : List EthEvent) (txs : List Encoded)
     (h : session.run s number timestamp events = some next)
