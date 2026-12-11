@@ -11936,18 +11936,19 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   A failure on a sync aggregate call is a failure on the signers' keys, not on the keys that the check of the block read.
   `DirectSafety.syncAggregateCalls_signed` (`Consensus/Proofs/DirectSafety/Signatures.lean`) states what the aggregate assumption on the sync aggregate calls of a run gives: each key of a sync aggregate call signed the message of the call.
   It holds in a run from a Phase 0 genesis built from deposits under the BLS checks, whichever keys the check of the block read.
-  `DirectSafety.CheckSite.syncAggregateCall_message` (same file) shows what that message is for the sync aggregate call of a block, in a run from a Phase 0 genesis built from deposits.
-  It is the signing root of the parent root that the block names, as bytes.
-  The domain of that signing root has the type `DOMAIN_SYNC_COMMITTEE`, the genesis validators root of the run and the fork version that the state before the block reads at the epoch of the slot before the block.
-  It rests on `latestBlockHeader_recorded_of_chainSteps` (`Consensus/Proofs/Transition/RootLinks.lean`): along a chain, a state after the slot of its latest block header records the root of that header at the slot before its own, when the first state does.
-  `DirectSafety.CheckSite.syncAggregateCall_signedIn` (`Consensus/Proofs/DirectSafety/Signatures.lean`) joins the two results, under the same aggregate assumption, in a run from a Phase 0 genesis built from deposits under the BLS checks.
-  Each key of the sync aggregate call of a block signed the signing root of the parent root that the block names, in that domain.
   The same two assumptions apply, and the Ethereum domain types they name include `DOMAIN_SYNC_COMMITTEE`, under which the members of a sync committee sign a block root.
   The same classical win test and the same classical deposit choice apply, and no theorem proves the converse.
   At `B = 3 * 2^64` on the mainnet preset its `H` is still about `2^73`, since a block adds one call to the 168 counted above.
   So this bound also loses about `log2 n + 73` bits.
   At that `B`, `K` is about `2^90`, so `2 * (qD + 2 * K) + 1 <= r` holds for every `qD` below `2^253`, the scalar field order `r` being about `2^254.86`.
   It covers no single check other than those of slashed headers.
+  `DirectSafety.CheckSite.syncAggregateCall_message` (`Consensus/Proofs/DirectSafety/Signatures.lean`) shows what the message of the sync aggregate call of a block is, in a run from a Phase 0 genesis built from deposits.
+  The message is the signing root of the parent root that the block names, as bytes.
+  The domain of that signing root has the type `DOMAIN_SYNC_COMMITTEE`, the genesis validators root of the run and the fork version that the state before the block reads at the epoch of the slot before the block.
+  The theorem rests on `latestBlockHeader_recorded_of_chainSteps` (`Consensus/Proofs/Transition/RootLinks.lean`).
+  Along a chain, a state after the slot of its latest block header records the root of that header at the slot before its own, when the first state does.
+  `DirectSafety.CheckSite.syncAggregateCall_signedIn` (`Consensus/Proofs/DirectSafety/Signatures.lean`) joins `DirectSafety.CheckSite.syncAggregateCall_message` with `DirectSafety.syncAggregateCalls_signed`, under the aggregate assumption on the sync aggregate calls of the run.
+  In a run from a Phase 0 genesis built from deposits under the BLS checks, each key of the sync aggregate call of a block signed the signing root of the parent root that the block names, in that domain.
 - ECDSA: the bijection in the middle of the conversion `x_R mod n` is a uniform permutation, which the adversary evaluates in both directions.
   In ECDSA that bijection is the identity on integers below `2^256`, so the model idealises the conversion, as §4 of [Fersch, Kiltz and Poettering](https://doi.org/10.1145/2976749.2978413) does.
   The model draws the deterministic nonces of RFC 6979 as a random function of the message, so each message has one signature.
