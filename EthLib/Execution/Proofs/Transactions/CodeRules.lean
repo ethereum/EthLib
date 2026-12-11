@@ -267,7 +267,7 @@ The type of the transaction must exist at that fork, as the block checks. -/
 theorem codeRules_processTransaction {fork : Fork} {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction}
     {precompiles : Address → Option Address} {lifted : LiftedRules}
-    {output : TransactionOutput} (hfork : tx.fork ≤ fork)
+    {output : TransactionOutput} (hfork : tx.typeAddedAt ≤ fork)
     (h : processTransaction env block included tx precompiles lifted = .ok output) :
     ∀ (codeHash : Hash32) (code : ByteArray), output.state.codeWrites[codeHash]? = some code →
       TxCodeRules fork code := by

@@ -60,7 +60,7 @@ def withdrawalJson (w : Withdrawal) : Json :=
 The version byte is not checked here. -/
 def versionedHash (what : String) (j : Json) : Read VersionedHash :=
   -- `hash32`: `0x`, then 64 lowercase hex digits, as `^0x[0-9a-f]{64}$` asks.
-  VersionedHash.mk <$> fixed what 32 j
+  VersionedHash.mk <$> fixedBytes what 32 j
 
 /-- A versioned hash as JSON: `0x`, then its 32 bytes in lowercase hex. -/
 def versionedHashJson (h : VersionedHash) : Json := dataJson h.bytes.toList

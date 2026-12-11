@@ -348,11 +348,11 @@ theorem readFrames_streamIdentifier_encodeChunks {chunk : List UInt8 → List UI
     simp only [List.length_nil, Nat.sub_zero, h0, ↓reduceIte, hread]
     rfl
 
-/-- The reader reads a stream of the literal encoder whole. -/
-theorem readFrames_encodeFramesLiteral (d : ByteArray) :
-    readFrames d.size (encodeFramesLiteral d).data.toList = .ok (d, []) := by
+/-- The reader reads a stream of the uncompressed encoder whole. -/
+theorem readFrames_encodeFramesUncompressed (d : ByteArray) :
+    readFrames d.size (encodeFramesUncompressed d).data.toList = .ok (d, []) := by
   have hs : d.size = d.data.toList.length := Array.length_toList.symm
-  simp only [encodeFramesLiteral, List.toList_toArray]
+  simp only [encodeFramesUncompressed, List.toList_toArray]
   rw [hs]
   exact readFrames_streamIdentifier_encodeChunks (fun _ h => uncompressedChunk_spec h) _
     (Nat.le_of_eq hs.symm)

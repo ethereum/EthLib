@@ -198,8 +198,8 @@ theorem size_data_toBytesBE (a : Fr) : a.toBytesBE.data.size = 32 :=
 theorem fromBytesBE_toBytesBE (a : Fr) :
     fromBytesBE ⟨a.toBytesBE.data, size_data_toBytesBE a⟩ = .ok a := by
   unfold fromBytesBE
-  simp only [Base.size_packBytes, ne_eq, not_true_eq_false, ↓reduceIte]
-  rw [Base.packBytes_mk_data a.toBytesBE (size_data_toBytesBE a),
+  simp only [Base.size_bytesOfVector, ne_eq, not_true_eq_false, ↓reduceIte]
+  rw [Base.bytesOfVector_mk_data a.toBytesBE (size_data_toBytesBE a),
     show a.toBytesBE = Montgomery.toBytesBE a from rfl, Montgomery.ofBytesBE_toBytesBE]
 
 /-- A successful decoding of 32 bytes implies two facts.
@@ -209,13 +209,13 @@ theorem fromBytesBE_ok {b : Vector UInt8 32} {f : Fr}
     (h : fromBytesBE b = .ok f) :
     f.val = Base.ByteOrder.ofBE b.toList ∧ f.val < modulus := by
   unfold fromBytesBE at h
-  simp only [Base.size_packBytes, ne_eq, not_true_eq_false, ↓reduceIte] at h
+  simp only [Base.size_bytesOfVector, ne_eq, not_true_eq_false, ↓reduceIte] at h
   -- The 32 bytes that the limbs read, one by one, are the bytes of the vector.
-  have hl : (List.ofFn (n := 32) fun k => (Base.packBytes b)[0 + k.val]!) = b.toList := by
+  have hl : (List.ofFn (n := 32) fun k => (Base.bytesOfVector b)[0 + k.val]!) = b.toList := by
     apply List.ext_getElem (by simp)
     intro i h1 h2
     simp only [List.getElem_ofFn, Nat.zero_add]
-    rw [getElem!_pos (Base.packBytes b) i (by rw [Base.size_packBytes]; simpa using h1)]
+    rw [getElem!_pos (Base.bytesOfVector b) i (by rw [Base.size_bytesOfVector]; simpa using h1)]
     rfl
   rw [Montgomery.ofBytesBE_eq, hl] at h
   by_cases hlt : Base.ByteOrder.ofBE b.toList < params.p

@@ -198,13 +198,13 @@ structure RandaoRun (config : Config) (checks : SignatureChecks) (state : Beacon
   /-- The signing root is computed. -/
   signingRootOk : computeSigningRoot (getCurrentEpoch state) domain = .ok signingRoot
   /-- The reveal is the proposer's signature of that root. -/
-  verified : checks.verify proposer.pubkey (packBytes signingRoot) body.randaoReveal = true
+  verified : checks.verify proposer.pubkey (bytesOfVector signingRoot) body.randaoReveal = true
   /-- The mix of the current epoch is read. -/
   mixOk : getRandaoMix state (getCurrentEpoch state) = .ok mix
   /-- The hash of the reveal is mixed into it, and the result is written back. -/
   randaoMixesOk : writeCircularRooted state.randaoMixes (getCurrentEpoch state)
     (Vector.zipWith (· ^^^ ·) mix
-      (Cryptography.Hash.Sha256.hash32 (packBytes body.randaoReveal))) = .ok randaoMixes
+      (Cryptography.Hash.Sha256.hash32 (bytesOfVector body.randaoReveal))) = .ok randaoMixes
 
 /-- The result of a successful RANDAO step: the state with the new mixes. -/
 abbrev RandaoRun.result {config : Config} {checks : SignatureChecks}
@@ -372,7 +372,8 @@ theorem isValidIndexedAttestation_signature {config : Config} {checks : Signatur
       getDomain config state DOMAIN_BEACON_ATTESTER (some attestation.data.target.epoch) =
         .ok domain ∧
       computeSigningRoot attestation.data domain = .ok signingRoot ∧
-      checks.fastAggregateVerify pubkeys (packBytes signingRoot) attestation.signature = true := by
+      checks.fastAggregateVerify pubkeys (bytesOfVector signingRoot)
+          attestation.signature = true := by
   simp only [isValidIndexedAttestation] at valid
   split at valid
   · simp [pure, Except.pure] at valid
@@ -412,7 +413,7 @@ theorem checkHeaderSignature_ok {config : Config} {checks : SignatureChecks}
       getDomain config state DOMAIN_BEACON_PROPOSER
           (some (computeEpochAtSlot preset signed.message.slot)) = .ok domain ∧
       computeSigningRoot signed.message domain = .ok signingRoot ∧
-      checks.verify pubkey (packBytes signingRoot) signed.signature = true := by
+      checks.verify pubkey (bytesOfVector signingRoot) signed.signature = true := by
   simp only [checkHeaderSignature, bind_ok_iff, ensure_ok_iff, liftAccessor_ok,
     liftSsz_ok] at computed
   obtain ⟨domain, domainOk, signingRoot, rootOk, verified⟩ := computed

@@ -23,7 +23,7 @@ So the radix and the continuation bit are restated as 128.
 -/
 
 /-- The radix is 128. -/
-theorem groupSize_eq : groupSize = 128 := rfl
+theorem radix_eq : radix = 128 := rfl
 
 /-- The continuation bit is worth 128, the same number as the radix. -/
 theorem continuation_eq : continuation = 128 := rfl
@@ -37,19 +37,19 @@ So the byte does not wrap, and the group survives.
 
 /-- A continued byte reads back as its group plus 128. -/
 theorem toNat_continued_byte (n : Nat) :
-    (UInt8.ofNat (n % groupSize + continuation)).toNat = n % groupSize + continuation := by
+    (UInt8.ofNat (n % radix + continuation)).toNat = n % radix + continuation := by
   -- The group is below 128, so the byte value is below 256.
-  have h : n % groupSize < groupSize := Nat.mod_lt _ (by decide)
+  have h : n % radix < radix := Nat.mod_lt _ (by decide)
   rw [UInt8.toNat_ofNat']
-  rw [groupSize_eq, continuation_eq] at *
+  rw [radix_eq, continuation_eq] at *
   omega
 
 /-- A last byte reads back as itself. -/
-theorem toNat_terminator_byte {n : Nat} (h : n < groupSize) :
+theorem toNat_terminator_byte {n : Nat} (h : n < radix) :
     (UInt8.ofNat n).toNat = n := by
   -- The value is below 128, so it fits in a byte unchanged.
   rw [UInt8.toNat_ofNat']
-  rw [groupSize_eq] at *
+  rw [radix_eq] at *
   omega
 
 /-! ## Length -/
@@ -64,18 +64,18 @@ theorem length_encodeAux_le (n fuel : Nat) : (encodeAux n fuel).length ≤ fuel 
       -- A last byte: one byte.
       · simp
       -- A continued byte, then at most the remaining budget.
-      · simpa using ih (n / groupSize)
+      · simpa using ih (n / radix)
 
 /-- A value below `128^(k+1)` encodes in at most `k+1` bytes, whatever the recursion bound. -/
 theorem length_encodeAux_le_of_lt {k : Nat} :
-    ∀ {n fuel : Nat}, n < groupSize ^ (k + 1) → (encodeAux n fuel).length ≤ k + 1 := by
+    ∀ {n fuel : Nat}, n < radix ^ (k + 1) → (encodeAux n fuel).length ≤ k + 1 := by
   induction k with
   | zero =>
       intro n fuel h
       cases fuel with
       | zero => simp [encodeAux]
       | succ fuel =>
-          have h' : n < groupSize := by simpa using h
+          have h' : n < radix := by simpa using h
           simp [encodeAux, h']
   | succ k ih =>
       intro n fuel h
@@ -85,10 +85,10 @@ theorem length_encodeAux_le_of_lt {k : Nat} :
           rw [encodeAux]
           split
           · simp
-          · have hn : n / groupSize < groupSize ^ (k + 1) := by
+          · have hn : n / radix < radix ^ (k + 1) := by
               rw [Nat.pow_succ] at h
               exact Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-            have := ih (n := n / groupSize) (fuel := fuel) hn
+            have := ih (n := n / radix) (fuel := fuel) hn
             simp only [List.length_cons]
             omega
 
@@ -111,7 +111,7 @@ theorem encodeAux_ne_nil {n fuel : Nat} (hf : 0 < fuel) : encodeAux n fuel ≠ [
 
 A budget of k bytes holds values below 128^k.
 -/
-theorem valueOf_encodeAux {n fuel : Nat} (h : n < groupSize ^ fuel) :
+theorem valueOf_encodeAux {n fuel : Nat} (h : n < radix ^ fuel) :
     valueOf (encodeAux n fuel) = n := by
   induction fuel generalizing n with
   -- No budget: only n = 0 fits, and it denotes the empty list.
@@ -122,24 +122,24 @@ theorem valueOf_encodeAux {n fuel : Nat} (h : n < groupSize ^ fuel) :
       -- A last byte holds n itself.
       · rename_i hlt
         rw [valueOf, valueOf, toNat_terminator_byte hlt]
-        have : n % groupSize = n := Nat.mod_eq_of_lt hlt
+        have : n % radix = n := Nat.mod_eq_of_lt hlt
         omega
       -- A continued byte holds n mod 128, and the rest holds n / 128.
       --
       --     n = (n mod 128) + 128 * (n / 128)
       · rename_i hge
         -- The quotient fits in one byte less of budget.
-        have hdiv : n / groupSize < groupSize ^ fuel := by
+        have hdiv : n / radix < radix ^ fuel := by
           rw [Nat.pow_succ, Nat.mul_comm] at h
           exact Nat.div_lt_of_lt_mul h
         rw [valueOf, toNat_continued_byte, ih hdiv]
-        rw [groupSize_eq, continuation_eq]
+        rw [radix_eq, continuation_eq]
         omega
 
 /-! ## Shape -/
 
 /-- An encoding passes the shape check unchanged, read with the same budget it was written with. -/
-theorem groups_encodeAux {n fuel : Nat} (hfuel : 0 < fuel) (hf : n < groupSize ^ fuel) :
+theorem groups_encodeAux {n fuel : Nat} (hfuel : 0 < fuel) (hf : n < radix ^ fuel) :
     groups fuel (encodeAux n fuel) = .ok (encodeAux n fuel) := by
   induction fuel generalizing n with
   | zero => omega
@@ -150,11 +150,11 @@ theorem groups_encodeAux {n fuel : Nat} (hfuel : 0 < fuel) (hf : n < groupSize ^
       · rename_i hlt
         rw [groups, ite_eq_left]
         rw [toNat_terminator_byte hlt, continuation_eq]
-        rw [groupSize_eq] at hlt
+        rw [radix_eq] at hlt
         omega
       · rename_i hge
         -- The quotient fits in one byte less of budget.
-        have hdiv : n / groupSize < groupSize ^ fuel := by
+        have hdiv : n / radix < radix ^ fuel := by
           rw [Nat.pow_succ, Nat.mul_comm] at hf
           exact Nat.div_lt_of_lt_mul hf
         -- n is at least 128, so it needs a second byte, and the budget has one.
@@ -163,7 +163,7 @@ theorem groups_encodeAux {n fuel : Nat} (hfuel : 0 < fuel) (hf : n < groupSize ^
           · subst h; rw [Nat.pow_one] at hf; omega
           · exact h
         -- The first byte carries the continuation bit.
-        have hbit : ¬ (UInt8.ofNat (n % groupSize + continuation)).toNat < continuation := by
+        have hbit : ¬ (UInt8.ofNat (n % radix + continuation)).toNat < continuation := by
           rw [toNat_continued_byte, continuation_eq]; omega
         -- So it is kept, and the rest passes by induction.
         simp only [groups, ite_eq_right hbit, ih hfuel' hdiv]
@@ -181,7 +181,7 @@ So what remains is at least 1.
 -/
 
 /-- The encoding of a positive value does not end in a zero group. -/
-theorem getLast?_encodeAux_ne_zero {n fuel : Nat} (hn : 0 < n) (hf : n < groupSize ^ fuel) :
+theorem getLast?_encodeAux_ne_zero {n fuel : Nat} (hn : 0 < n) (hf : n < radix ^ fuel) :
     (encodeAux n fuel).getLast? ≠ some 0 := by
   induction fuel generalizing n with
   | zero => rw [Nat.pow_zero] at hf; omega
@@ -198,16 +198,16 @@ theorem getLast?_encodeAux_ne_zero {n fuel : Nat} (hn : 0 < n) (hf : n < groupSi
         omega
       -- A continued byte: the last byte is the last byte of the rest.
       · rename_i hge
-        have hdiv : n / groupSize < groupSize ^ fuel := by
+        have hdiv : n / radix < radix ^ fuel := by
           rw [Nat.pow_succ, Nat.mul_comm] at hf
           exact Nat.div_lt_of_lt_mul hf
         -- n is at least 128, so n / 128 is at least 1.
-        have hpos : 0 < n / groupSize := Nat.div_pos (Nat.le_of_not_lt hge) (by decide)
+        have hpos : 0 < n / radix := Nat.div_pos (Nat.le_of_not_lt hge) (by decide)
         have hfuel' : 0 < fuel := by
           rcases Nat.eq_zero_or_pos fuel with h | h
           · subst h; rw [Nat.pow_one] at hf; omega
           · exact h
-        cases hcons : encodeAux (n / groupSize) fuel with
+        cases hcons : encodeAux (n / radix) fuel with
         | nil => exact absurd hcons (encodeAux_ne_nil hfuel')
         | cons c cs =>
             rw [List.getLast?_cons_cons, ← hcons]
@@ -220,9 +220,9 @@ theorem nonMinimal_encode (v : UInt64) : nonMinimal (encode v) = false := by
   · rw [encode, h]
     rfl
   -- A positive value: its encoding does not end in a zero group.
-  · have hlt : v.toNat < groupSize ^ maxLength := by
+  · have hlt : v.toNat < radix ^ maxLength := by
       have := v.toNat_lt_size
-      simp only [UInt64.size, groupSize, payloadBits, maxLength] at *
+      simp only [UInt64.size, radix, payloadBits, maxLength] at *
       omega
     simp only [nonMinimal, Bool.and_eq_false_iff]
     exact Or.inr (by
@@ -234,9 +234,9 @@ theorem nonMinimal_encode (v : UInt64) : nonMinimal (encode v) = false := by
 /-- Decoding an encoded value returns it, for every 64-bit value. -/
 theorem decode_encode (v : UInt64) : decode (encode v) = .ok v := by
   -- Every 64-bit value is below 2^64 < 128^10, so it fits in the ten-byte budget.
-  have hlt : v.toNat < groupSize ^ maxLength := by
+  have hlt : v.toNat < radix ^ maxLength := by
     have := v.toNat_lt_size
-    simp only [UInt64.size, groupSize, payloadBits, maxLength] at *
+    simp only [UInt64.size, radix, payloadBits, maxLength] at *
     omega
   -- The shape check accepts the encoding.
   have hg : groups maxLength (encode v) = .ok (encode v) :=
@@ -297,7 +297,7 @@ private theorem encodeAux_valueOf_of_groups_eq_ok {fuel : Nat} {bs gs : List UIn
       | cons b bs =>
           rcases of_groups_cons_eq_ok h with ⟨hb, rfl, -⟩ | ⟨hb, rs, hr, -⟩
           · -- A byte below 128 is its own value, and it encodes as itself.
-            have hlt : b.toNat < groupSize := hb
+            have hlt : b.toNat < radix := hb
             have hv : valueOf [b] = b.toNat := by simp [valueOf, Nat.mod_eq_of_lt hlt]
             rw [hv, encodeAux, ite_eq_left hlt, UInt8.ofNat_toNat]
           · cases bs with
@@ -314,20 +314,20 @@ private theorem encodeAux_valueOf_of_groups_eq_ok {fuel : Nat} {bs gs : List UIn
                   cases fuel with
                   | zero => simp [groups] at hr
                   | succ fuel =>
-                      rw [h0, encodeAux, ite_eq_left (by decide : 0 < groupSize)] at hrec
+                      rw [h0, encodeAux, ite_eq_left (by decide : 0 < radix)] at hrec
                       rw [← hrec]
                       rfl
                 -- So the value is at least 128, and dividing it by 128 gives the rest back.
                 have hv : valueOf (b :: c :: cs) = b.toNat % 128 + 128 * valueOf (c :: cs) := rfl
-                have hge : ¬ valueOf (b :: c :: cs) < groupSize := by rw [groupSize_eq]; omega
-                have hq : valueOf (b :: c :: cs) / groupSize = valueOf (c :: cs) := by
-                  rw [groupSize_eq]; omega
+                have hge : ¬ valueOf (b :: c :: cs) < radix := by rw [radix_eq]; omega
+                have hq : valueOf (b :: c :: cs) / radix = valueOf (c :: cs) := by
+                  rw [radix_eq]; omega
                 -- The low group with the continuation bit is the byte itself.
                 have hbyte :
-                    UInt8.ofNat (valueOf (b :: c :: cs) % groupSize + continuation) = b := by
+                    UInt8.ofNat (valueOf (b :: c :: cs) % radix + continuation) = b := by
                   apply UInt8.toNat_inj.mp
                   have hsize := UInt8.toNat_lt b
-                  rw [toNat_continued_byte, groupSize_eq, continuation_eq]
+                  rw [toNat_continued_byte, radix_eq, continuation_eq]
                   rw [continuation_eq] at hb
                   omega
                 rw [encodeAux, ite_eq_right hge, hq, hbyte, hrec]
@@ -407,7 +407,7 @@ theorem decode_eq_tooLong_iff {bs : List UInt8} :
 
 /-- The split finds the last byte of an encoding, whatever follows it. -/
 theorem findIdx_encodeAux {n fuel m : Nat} (rest : List UInt8) (hf : 0 < fuel)
-    (hn : n < groupSize ^ fuel) (hm : (encodeAux n fuel).length ≤ m) :
+    (hn : n < radix ^ fuel) (hm : (encodeAux n fuel).length ≤ m) :
     ((encodeAux n fuel ++ rest).take m).findIdx (·.toNat < continuation) + 1 =
       (encodeAux n fuel).length := by
   induction fuel generalizing n m with
@@ -416,23 +416,23 @@ theorem findIdx_encodeAux {n fuel m : Nat} (rest : List UInt8) (hf : 0 < fuel)
     obtain ⟨m, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by
       have := encodeAux_ne_nil (n := n) hf
       cases h : encodeAux n (fuel + 1) <;> simp_all; omega⟩
-    by_cases hlt : n < groupSize
+    by_cases hlt : n < radix
     · -- One byte, below 128.
       simp [encodeAux, hlt, toNat_terminator_byte hlt, List.findIdx_cons]
-      rw [groupSize_eq, continuation_eq] at *
+      rw [radix_eq, continuation_eq] at *
       omega
     · -- A continued byte, then the encoding of the rest.
       have hf' : 0 < fuel := by
         rcases fuel with _ | _
         · simp at hn; omega
         · omega
-      have hn' : n / groupSize < groupSize ^ fuel := by
+      have hn' : n / radix < radix ^ fuel := by
         rw [Nat.pow_succ] at hn
         exact Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
       simp only [encodeAux, hlt, ite_false, List.cons_append, List.take_succ_cons,
         List.length_cons] at hm ⊢
       rw [List.findIdx_cons]
-      have hc : ¬ (UInt8.ofNat (n % groupSize + continuation)).toNat < continuation := by
+      have hc : ¬ (UInt8.ofNat (n % radix + continuation)).toNat < continuation := by
         rw [toNat_continued_byte]; omega
       have := ih hf' hn' (m := m) (by omega)
       simp only [hc, decide_false, Bool.false_eq_true, ite_false]
@@ -441,9 +441,9 @@ theorem findIdx_encodeAux {n fuel m : Nat} (rest : List UInt8) (hf : 0 < fuel)
 /-- The split of an encoding followed by any bytes returns the encoding and those bytes. -/
 theorem split_encode (v : UInt64) (rest : List UInt8) :
     split (encode v ++ rest) = (encode v, rest) := by
-  have hlt : v.toNat < groupSize ^ maxLength := by
+  have hlt : v.toNat < radix ^ maxLength := by
     have := v.toNat_lt_size
-    simp only [UInt64.size, groupSize, payloadBits, maxLength] at *
+    simp only [UInt64.size, radix, payloadBits, maxLength] at *
     omega
   have h := findIdx_encodeAux rest (by decide) hlt (encode_length_le v)
   simp only [split]

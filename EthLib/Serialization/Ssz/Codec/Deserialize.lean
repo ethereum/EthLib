@@ -25,14 +25,14 @@ The core rules are stated in EthLib's own terms, one step per comment.
 namespace EthLib.Serialization.Ssz
 
 /-- What one slot of a struct's fixed part holds. -/
-inductive Slot where
+inductive FixedPartSlot where
   /-- The field itself, written in place. -/
   | inline (bytes : Bytes)
   /-- Where the field's body begins, the body following the fixed part. -/
   | body (start : Nat)
 
 /-- The bytes a slot holds in place, a body having none of its own here. -/
-def Slot.held : Slot → Bytes
+def FixedPartSlot.held : FixedPartSlot → Bytes
   | .inline bytes => bytes
   | .body _ => .empty
 
@@ -103,7 +103,7 @@ def offsetSpans (offsets : List Nat) (scope : Nat) : Except Err (List Nat) :=
   offsetSpansFrom offsets scope []
 
 /-- Where each field's bytes sit inside a struct's encoding. -/
-def readSlots : List Desc → Bytes → Nat → Except Err (List Slot × Nat)
+def readSlots : List Desc → Bytes → Nat → Except Err (List FixedPartSlot × Nat)
   | [], _, position => .ok ([], position)
   | field :: fields, data, position =>
     match field.fixedSize with
@@ -120,7 +120,7 @@ def readSlots : List Desc → Bytes → Nat → Except Err (List Slot × Nat)
       return (.body (readUint data position bytesPerOffset) :: rest, ending)
 
 /-- Where each body begins, in the order the table names them. -/
-def bodyStarts : List Slot → List Nat
+def bodyStarts : List FixedPartSlot → List Nat
   | [] => []
   -- Inline fields have no body reference, so only variable-field offsets enter the span table.
   | .inline _ :: rest => bodyStarts rest
@@ -131,7 +131,7 @@ The bytes of each field of a struct, in order.
 
 A slot written in place gives its own bytes, and a slot behind an offset takes the next body.
 -/
-def fillSlots : List Slot → List Bytes → List Bytes
+def fillSlots : List FixedPartSlot → List Bytes → List Bytes
   | [], _ => []
   | .inline bytes :: slots, bodies => bytes :: fillSlots slots bodies
   | .body _ :: slots, body :: bodies => body :: fillSlots slots bodies
@@ -157,7 +157,7 @@ The slots of a struct's fixed part, and where that part ends.
 
 The budget is settled first, so no slot is read past the input.
 -/
-def structSlots (fields : List Desc) (data : Bytes) : Except Err (List Slot × Nat) := do
+def structSlots (fields : List Desc) (data : Bytes) : Except Err (List FixedPartSlot × Nat) := do
   -- The reference refuses an input of `2^32` bytes or more.
   --
   -- Serialization never writes one, since four-byte offsets could not address it.
@@ -166,7 +166,8 @@ def structSlots (fields : List Desc) (data : Bytes) : Except Err (List Slot × N
   readSlots fields data 0
 
 /-- The body of each field behind an offset, once the offsets are checked against the input. -/
-def offsetBodies (data : Bytes) (slots : List Slot) (leading : Nat) : Except Err (List Bytes) := do
+def offsetBodies (data : Bytes) (slots : List FixedPartSlot) (leading : Nat) : Except Err
+    (List Bytes) := do
   let offsets := bodyStarts slots
   -- With no bodies, the slots just read are the whole encoding, and no unused byte follows.
   if offsets.isEmpty then
@@ -180,7 +181,8 @@ def offsetBodies (data : Bytes) (slots : List Slot) (leading : Nat) : Except Err
   return List.zipWith (fun start span => data.extract start (start + span)) offsets spans
 
 /-- Each field's own bytes, once the offsets in the fixed part are checked against the input. -/
-def structBodies (data : Bytes) (slots : List Slot) (leading : Nat) : Except Err (List Bytes) :=
+def structBodies (data : Bytes) (slots : List FixedPartSlot) (leading : Nat) : Except Err
+    (List Bytes) :=
   -- The fields written in place keep their bytes, and the others take the bodies in order.
   fillSlots slots <$> offsetBodies data slots leading
 
@@ -381,7 +383,7 @@ def deserializeStruct (fields : List Desc) (data : Bytes) : Except Err (List Val
 termination_by (sizeOf fields, 1)
 
 /-- Each field written in place decoded on its own, a field behind an offset skipped. -/
-def checkInline : List Desc → List Slot → Except Err Unit
+def checkInline : List Desc → List FixedPartSlot → Except Err Unit
   | [], _ | _ :: _, [] => .ok ()
   | field :: fields, .inline bytes :: slots => do
     let _ ← deserialize field bytes

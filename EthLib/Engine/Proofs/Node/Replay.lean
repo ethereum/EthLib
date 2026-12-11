@@ -40,13 +40,13 @@ Such a block would close a cycle of block hashes. -/
 theorem validRecord_isSome {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat} {start : Node}
     {hash : Hash32} {state : Execution.State.State}
-    (hStart : Node.start config transition anchor post total = some start)
+    (hStart : Node.ofAnchor config transition anchor post total = some start)
     (hr : Reachable start node)
-    (hRoot : node.blocks.lookup anchor.header.parentHash = none)
-    (hValid : node.validState hash = some state) :
+    (hRoot : node.blocks[anchor.header.parentHash]? = none)
+    (hValid : node.validPostState hash = some state) :
     (node.validRecord hash).isSome := by
   have hR := Reachable.runs hStart hr hRoot
-  obtain ⟨b, hb, hval⟩ := validState_eq_some_iff.mp hValid
+  obtain ⟨b, hb, hval⟩ := validPostState_eq_some_iff.mp hValid
   obtain ⟨⟨fork, block⟩, pow, v⟩ := b
   cases hval
   unfold validRecord
@@ -57,8 +57,8 @@ theorem validRecord_isSome {config : ChainConfig} {transition : TransitionConfig
     simp only [hs, Execution.Rpc.BlockRecord.ofRun, hrun, bind, Except.bind, pure, Except.pure,
       Except.toOption, Option.isSome_some]
   · -- The first block sits on the root hash, which the node does not know, and has no transaction.
-    have hNone : node.validState anchor.header.parentHash = none := by
-      unfold Node.validState
+    have hNone : node.validPostState anchor.header.parentHash = none := by
+      unfold Node.validPostState
       rw [hRoot]
     simp only at hP hT
     simp [hP, hNone, hT]
@@ -70,13 +70,13 @@ It assumes that the node knows no block under the parent hash of the starting bl
 Such a block would close a cycle of block hashes. -/
 theorem view_isSome {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat} {start : Node}
-    (hStart : Node.start config transition anchor post total = some start)
+    (hStart : Node.ofAnchor config transition anchor post total = some start)
     (hr : Reachable start node)
-    (hRoot : node.blocks.lookup anchor.header.parentHash = none)
+    (hRoot : node.blocks[anchor.header.parentHash]? = none)
     (networkId : Nat) (setup : TrustedSetup) :
     (node.view networkId setup).isSome := by
-  have hv := hr.validParents (validParents_of_start hStart)
-  have hRec : ∀ x s, node.validState x = some s → (node.validRecord x).isSome :=
+  have hv := hr.validParents (validParents_of_ofAnchor hStart)
+  have hRec : ∀ x s, node.validPostState x = some s → (node.validRecord x).isSome :=
     fun _ _ h => validRecord_isSome hStart hr hRoot h
   -- The head is valid, so each block of its chain is valid and has a record.
   obtain ⟨s, hs⟩ := hr.head_valid hStart
@@ -96,8 +96,8 @@ theorem view_isSome {config : ChainConfig} {transition : TransitionConfiguration
   obtain ⟨side, hd⟩ := Option.isSome_iff_exists.mp (isSome_mapM_iff.mpr hSide)
   -- The head is on its own chain, so the canonical records are not empty.
   have hHead : node.forkchoice.headBlockHash ∈ node.canonicalHashes := by
-    obtain ⟨b, hb, -⟩ := validState_eq_some_iff.mp hs
-    have h := chainOf_head (tree := node.tree) (by rw [tree_lookup, hb]; rfl)
+    obtain ⟨b, hb, -⟩ := validPostState_eq_some_iff.mp hs
+    have h := chainOf_head (tree := node.payloadTree) (by rw [payloadTree_lookup, hb]; rfl)
     simp only [canonicalHashes, List.mem_reverse]
     exact List.mem_of_mem_head? h
   have hne : canonical ≠ [] := by
@@ -117,14 +117,14 @@ Such a block would close a cycle of block hashes. -/
 theorem Reachable.validRecord_eq {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat} {start later : Node}
     {hash : Hash32} {state : Execution.State.State}
-    (hStart : Node.start config transition anchor post total = some start)
+    (hStart : Node.ofAnchor config transition anchor post total = some start)
     (hr : Reachable start node) (hLater : Reachable node later)
-    (hRoot : later.blocks.lookup anchor.header.parentHash = none)
-    (hValid : node.validState hash = some state) :
+    (hRoot : later.blocks[anchor.header.parentHash]? = none)
+    (hValid : node.validPostState hash = some state) :
     later.validRecord hash = node.validRecord hash := by
-  have hv := hr.validParents (validParents_of_start hStart)
+  have hv := hr.validParents (validParents_of_ofAnchor hStart)
   have hRootN := hLater.lookup_eq_none hRoot
-  obtain ⟨b, hb, hval⟩ := validState_eq_some_iff.mp hValid
+  obtain ⟨b, hb, hval⟩ := validPostState_eq_some_iff.mp hValid
   have hbL := hLater.lookup hb (by simp [hval, Validity.isAccepted])
   rcases hv.parent hash b state hb hval with ⟨s, hs⟩ | hP
   · obtain ⟨⟨fork, block⟩, pow, v⟩ := b
@@ -132,17 +132,17 @@ theorem Reachable.validRecord_eq {config : ChainConfig} {transition : Transition
     -- The parent stays valid, and its chain stays the same.
     unfold validRecord
     simp only [hb, hbL]
-    change node.validState block.header.parentHash = some s at hs
-    simp only [hLater.validState hs, hs]
+    change node.validPostState block.header.parentHash = some s at hs
+    simp only [hLater.validPostState hs, hs]
     rw [Reachable.chainAt_eq hStart hr hLater hRoot hs]
   · obtain ⟨⟨fork, block⟩, pow, v⟩ := b
     cases hval
     -- The parent is the root hash, which neither node knows.
     change block.header.parentHash = anchor.header.parentHash at hP
-    have hNone : ∀ n : Node, n.blocks.lookup anchor.header.parentHash = none →
-        n.validState block.header.parentHash = none := by
+    have hNone : ∀ n : Node, n.blocks[anchor.header.parentHash]? = none →
+        n.validPostState block.header.parentHash = none := by
       intro n hn
-      unfold Node.validState
+      unfold Node.validPostState
       rw [hP, hn]
     unfold validRecord
     simp only [hb, hbL, hNone later hRoot, hNone node hRootN]

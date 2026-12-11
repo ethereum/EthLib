@@ -102,7 +102,7 @@ def signature (secret : ByteArray) (header claims : String) : String :=
   -- RFC 7518 §3.2: the HMAC of RFC 2104, with SHA-256 as `H` and the signing input as `text`.
   --
   -- RFC 7515 §5.1, step 6: the encoded signature is `BASE64URL(JWS Signature)`.
-  Base64.encode (Cryptography.Hash.Hmac.hmac secret (signingInput header claims))
+  Base64.encode (Cryptography.Hash.Hmac.hmacSha256Bytes secret (signingInput header claims))
 
 /-- Decode a base64url part to the fields of its UTF-8 JSON object. -/
 def objectFields (segment : String) : Option (List (String × Json.Value)) := do
@@ -183,18 +183,18 @@ def authenticate (secret : ByteArray) (token : String) : Except JwtError Json.Nu
   -- §5.2 lets the order change where no step needs the output of another.
   --
   -- Step 8 needs `alg` only to pick the MAC, and this profile fixes it to HS256.
-  if mac ≠ Cryptography.Hash.Hmac.hmac secret (signingInput p.header p.claims) then
+  if mac ≠ Cryptography.Hash.Hmac.hmacSha256Bytes secret (signingInput p.header p.claims) then
     throw .signature
   -- Steps 2 to 6, then the algorithm and the claims, for a token whose tag matches.
   else issuedAt p.header p.claims
 
-/-- Accept an authenticated Engine token only within 60 seconds of its issued-at claim. -/
-def check (secret : ByteArray) (token : String) (clock : Nat) : Bool :=
+/-- Whether an authenticated Engine token is within 60 seconds of its issued-at claim. -/
+def acceptsToken (secret : ByteArray) (token : String) (clock : Nat) : Bool :=
   match authenticate secret token with
   -- Engine authentication, JWT claims: `iat` within +-60 seconds of the current time.
   --
   -- The source says SHOULD, and EthLib always enforces it.
-  | .ok time => Json.within time clock
+  | .ok time => Json.issuedAtWithinWindow time clock
   | .error _ => false
 
 /-- The encoded header of a built token: HS256 and the type JWT. -/

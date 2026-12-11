@@ -115,7 +115,7 @@ def runNodeOf (args : PyValue × ByteArray × (String × ByteArray × List ByteA
   -- Its header must also commit to its ommers.
   --
   -- An empty body is no transaction and, from Shapella, no withdrawal.
-  let some node := Node.start chain.config transition block chain.state totalDifficulty
+  let some node := Node.ofAnchor chain.config transition block chain.state totalDifficulty
     | rejectArgument none
         "anchor: no hash, a body that is not empty, or a total below the difficulty"
   let .arr requests := requests.toJson | rejectArgument none "requests: not an array"

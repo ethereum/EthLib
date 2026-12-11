@@ -166,7 +166,7 @@ def Root.toText (r : Root) : List Char :=
 /-- The sequence number of a decimal text with no leading zero and no separator.
 
 Any other text, such as one with a sign, a space or a letter, is rejected. -/
-def seqOf (cs : List Char) : Except DnsError Nat :=
+def parseSeq (cs : List Char) : Except DnsError Nat :=
   -- `sequence-number` is a decimal integer.
   --
   -- Not in the source: EthLib reads only the text that writes the value back, with no leading zero.
@@ -174,7 +174,7 @@ def seqOf (cs : List Char) : Except DnsError Nat :=
   if (Nat.repr n).toList = cs then return n else throw .seq
 
 /-- The signature of a base64 text of 65 bytes. -/
-def signatureOf (cs : List Char) : Except DnsError (Vector UInt8 65) := do
+def parseSignature (cs : List Char) : Except DnsError (Vector UInt8 65) := do
   -- `signature` is a 65-byte secp256k1 signature, in the URL-safe base64 of RFC 4648 §5.
   let bytes ← (Base64.decodeList 0 cs).mapError fun _ => .encoding
   exactBytes 65 ⟨bytes.toArray⟩ fun _ => .encoding
@@ -193,7 +193,7 @@ def Root.parseFields (rest : List Char) : Except DnsError Root := do
   let tail := rest.length - (5 + SIGNATURE_TEXT_SIZE)
   let some sig := dropPrefix? " sig=".toList (rest.drop tail) | throw .rootFields
   -- `seq=<sequence-number>` is what lies between.
-  return ⟨enrRoot, linkRoot, ← seqOf (rest.take tail), ← signatureOf sig⟩
+  return ⟨enrRoot, linkRoot, ← parseSeq (rest.take tail), ← parseSignature sig⟩
 
 /-- The Keccak-256 hash that a root signs. -/
 def signingHash (enrRoot linkRoot : Hash) (seq : Nat) : Vector UInt8 32 :=
@@ -265,7 +265,7 @@ def hashesText : List Hash → List Char
   | h :: rest => h.toText ++ ',' :: hashesText rest
 
 /-- The hashes of a non-empty text, each 26 characters, separated by commas. -/
-def hashesOf (cs : List Char) : Except DnsError (List Hash) := do
+def parseHashes (cs : List Char) : Except DnsError (List Hash) := do
   -- Each `<h_i>` is a hash name of 26 characters.
   let h ← Hash.ofText (cs.take HASH_TEXT_SIZE)
   match hrest : cs.drop HASH_TEXT_SIZE with
@@ -275,14 +275,14 @@ def hashesOf (cs : List Char) : Except DnsError (List Hash) := do
       have := congrArg List.length hrest
       simp only [List.length_drop, List.length_cons] at this
       omega
-    return h :: (← hashesOf rest)
+    return h :: (← parseHashes rest)
   | _ => throw .branchHashes
 termination_by cs.length
 
 /-- The hashes of a branch, in the text after its prefix; an empty text has none. -/
-def branchOf (rest : List Char) : Except DnsError (List Hash) :=
+def parseBranch (rest : List Char) : Except DnsError (List Hash) :=
   -- Not in the source: a branch with no hash is read, as one with no entry below it.
-  if rest = [] then return [] else hashesOf rest
+  if rest = [] then return [] else parseHashes rest
 
 /-! ## Entries -/
 
@@ -317,7 +317,7 @@ def Entry.parse (text : String) : Except DnsError Entry :=
   | none =>
     -- An intermediate tree entry: `enrtree-branch:<h_1>,<h_2>,...,<h_n>`.
     match dropPrefix? BRANCH_PREFIX text.toList with
-    | some rest => .branch <$> branchOf rest
+    | some rest => .branch <$> parseBranch rest
     | none =>
       -- A leaf pointing to a different list: `enrtree://<key>@<fqdn>`.
       match dropPrefix? URL_PREFIX text.toList with

@@ -16,14 +16,50 @@ Not yet released.
   `stake_add_weightChange_supported` (new, `Consensus/Proofs/Models/Stake.lean`) writes the change from weights supported on a reference as a gain over the set and twice a loss over the reference.
   `mem_keysAt_epoch_iff` (new, `Consensus/Proofs/DirectSafety/ChurnBounds.lean`) reads the activity of a key at any epoch, in a registry with distinct keys, and `activeKey_iff_of_indexable` now follows from it.
 
-- In Lean, `LinkWithChurn.le_of_run` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the churn term of a link that the justification step after a run justifies, by the bound of `churnTerm_le` at the end of the run (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  `churnTerm_processSlot` (new, same file) shows that caching the roots of a slot keeps that churn term.
-  `Transition/DepartureQueue/Window.lean` now imports `Transition/FfgJustification.lean` publicly, since its statement reads `LinkWithChurn`.
-  `exitTerm_le` (new, same file) bounds the stake that leaves the active set at any epoch by the departure queues, and `churnTerm_le` now follows from it.
-  `stake_sdiff_activeSetAt_le_of_run` and `slack_le_of_mem_justifyingBalances` (new, `Transition/FfgSlackChurn.lean`) bound the slack of a checkpoint along a chain, under each of its weights, by those queues.
-  `exists_exitEpoch_eq_of_mem_sdiff_active_next` (new, `Transition/FfgJustification.lean`) gives the exit of a validator active in one epoch and not the next, and the lemma for the previous and the current epoch follows from it.
+- In Lean, `LinkWithChurn.le_of_run` (new, `Consensus/Proofs/Transition/FfgSlackChurn.lean`) bounds the churn term of a link of the current or the previous epoch, at the state that caches the roots of the last slot of a run, by twice the bound of `churnTerm_le` at the end of the run (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It takes the link as a premise, and follows from `stake_sdiff_processSlot_le_of_run` (new, same file), which bounds that churn term with no link.
+  `stake_sdiff_getActiveValidatorIndices_processSlot` (new, same file) shows that caching the roots of a slot keeps the stake of the validators active in one epoch and not in another.
+  `stake_sdiff_getActiveValidatorIndices_le_of_run` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the stake that leaves the active set at an epoch other than the far future by the departure queues, and `churnTerm_le` follows from it.
+  `Run.departureAllowance` (new, same file) names the three parts of that bound other than the exits already set at the start of the run: the exit queue, the consolidation queue and the rise of the charged effective balances.
+  `churnTerm_le` now states those three parts as `Run.departureAllowance`, which unfolds to the same terms.
+  `stake_sdiff_activeSetAt_le_of_run` and `slack_le_of_mem_justifyingBalances` (new, `Consensus/Proofs/Transition/FfgSlackChurn.lean`) bound the slack of a checkpoint along a chain, under each of its weights, by those queues, given a run from Electra to the state of the weight, which the caller supplies.
+  The exits already set at the start of that run are a term of the bound, which holds the whole slack when the run is empty.
+  `exists_exitEpoch_eq_of_mem_sdiff_active_next` (new, `Consensus/Proofs/Transition/FfgJustification.lean`) gives the exit of a validator active in one epoch and not the next, and the lemma for the previous and the current epoch follows from it.
   `getPreviousEpoch_eq_of_genesis` (new, `Consensus/Proofs/Accessors.lean`) gives the previous epoch as the current one at epoch zero.
-  `le_activityFixedEpoch` moves from `ForkChoice/CommitteeAgreement.lean` to `Transition/Committees.lean`, with the same name.
+  `le_activityFixedEpoch` moves from `Consensus/Proofs/ForkChoice/CommitteeAgreement.lean` to `Consensus/Proofs/Transition/Committees.lean`, with the same name.
+
+- In Lean, `Run.syncCommittee_aggregate` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) shows that in every state `x` of a run from genesis with `altair : .altair ≤ x.fork`, the aggregate key of the current and of the next sync committee is the aggregate of its keys (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Run.syncCommittees_of_draw` (new, same file) proves it: a property that every successful draw of a committee gives holds of both committees of each such state.
+  `DirectSafety.syncAggregateChecks_keyScalar_sum` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) uses it: for each accepted sync check of a run from genesis, the scalars of the keys that the check reads sum to the scalars of the members whose bit is set.
+  `DirectSafety.syncAggregateChecks_represents` (new, same file) states it of points: a key sum of the keys that the check reads, when it has a value, is a point that represents the sum of the scalars of the members whose bit is set.
+  `syncParticipantPubkeys_keyScalar_sum` and `syncParticipantPubkeys_represents` (new, `Consensus/Proofs/Transition/SyncAggregateKeys.lean`) are the same facts for one committee, in the three cases of `syncParticipantPubkeys`.
+  `G1.uncompress_compress_of_represents` (new, `Cryptography/Proofs/Bls/KeyValidate.lean`) and `Signatures.keyScalar_pointToPubkey` (new, `Cryptography/Proofs/Bls/SignaturesCorrect.lean`) give the decoded point and the scalar of a compressed representative, the point at infinity included; `G1.keyValidatePoint_compress_of_represents` now derives from the first.
+  `Signatures.ethAggregatePubkeys_represents` (new, same file) shows that a successful Ethereum key aggregation is the key of a point that represents the sum of the scalars.
+  `Run.syncCommittee_activation_bounded` now derives from the same induction; no existing theorem statement changes.
+
+- In Lean, every removal of an invalid payload from the fork choice store that succeeds keeps linked bids, with no other premise (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Store.LinkedBids.removeBlocks`, `Store.LinkedBids.removeDescendants`, `Store.LinkedBids.removeFullDescendants` (from Gloas) and `Store.LinkedBids.onInvalidPayload` (all new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) state it for each removal.
+  Linked bids constrain only blocks from Gloas, so before Gloas every store has them.
+  `Store.LinkedBids.mono` (new, `Consensus/Proofs/ForkChoice/Reachable.lean`) is the step they share: a store whose known blocks all appear, unchanged, in a store with linked bids has them too.
+  No existing statement changes.
+
+- In Lean, `Store.sub_computeCommitteeWeightBetweenSlots_le_remaining` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Indicators.lean`) bounds the weight still to vote of the fast confirmation rule by the stake of the active validators in the committees of the slots still to come, plus the excess of the total over the active stake (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It reads the committees from the head state, and asks that each validator active in the source of balances be active in the head state in the epoch that the range and those slots hold.
+  It also asks that the read of the committees still to come succeed, a read that the rule does not make.
+  `Store.mem_getCommitteesBetweenSlots_of_not_mem` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`) places each active validator outside the committees of a range in the committees of the slots after it, when together they hold an epoch.
+  No existing statement changes.
+
+- In Lean, `getLcExecutionRoot_payloadHeaderRoot` (new, `Consensus/Proofs/LightClient/Execution.lean`) binds the execution root that a Gloas light client rebuilds for a slot before Gloas to the payload of a body (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  Take a valid header from Gloas at a slot from Capella and before Gloas, other than the empty header, and a body from Capella to Fulu whose root is the body root of the header.
+  The rebuilt root is then the root of the header of the payload of that body, or a search over the last four nodes of the two branches names a SHA-256 collision.
+  `verifyMerkleProof_of_append` (new, `Serialization/Proofs/Ssz/Merkle/Branch.lean`) splits a branch that passes the check at a joined index: its back part passes the check from the middle node at the outer index.
+  `gindexConcat_payloadHeaderBlockHash_deneb` and `gindexConcat_payloadHeaderBlockHash_capella` (new, `Consensus/Proofs/LightClient/Containers.lean`) give the joined block hash index of each fork, in place of a private lemma of `Consensus/Proofs/LightClient/Upgrade.lean`.
+  No existing theorem statement changes.
+- In Lean, `Run.builderKeysValid` (new, `Consensus/Proofs/Transition/BuilderKeys.lean`) proves that a run with the BLS signature checks keeps every key of the builder registry valid, from a start whose builder keys are valid (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `BuilderKeysValid` (new, same file) states that every builder key passes key validation, and `BuilderKeysValid.of_lt` gives it for every state before Gloas.
+  `keyValidatePoint_of_isValidDepositMessageSignature` (new, `Consensus/Proofs/Transition/DepositKeys.lean`) gives, with the BLS checks, a valid key from a deposit message signature that the check accepts under any domain.
+  `keyValidatePoint_of_isValidDepositSignature` moves to that file from `Consensus/Proofs/Transition/RegisteredDeposits.lean`, and now derives from it, with its statement unchanged.
+  `processWithdrawals_builderKeys` (new, `Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean`) shows that the withdrawals of a block keep the key at each position of the builder registry.
 
 - In Lean, `Run.departureDrop_le_keyLoss` (new, `Consensus/Proofs/DirectSafety/IntervalBounds.lean`) bounds the drop of the effective balances that a run charges (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   On a run from genesis, each charge of a key active at the start falls below that key's effective balance there by at most the loss that `effectiveFall_le_keyLoss` charges to it (`keyLoss`).
@@ -47,6 +83,14 @@ Not yet released.
   `blockHash_ne_parentBlockHash_processBlock` (new, same file) shows that from Gloas the latest bid after a block has a block hash other than its parent hash.
   `latestBlockHash_of_parentEmpty_processBlock` (new, same file) shows that from Gloas a block on an empty parent builds its bid on the latest block hash before it.
   No existing theorem statement changes.
+
+- In Lean, `DirectSafety.twoRunsAggregateFailProbability_le_coCdhAdvantage` (new, `Consensus/Proofs/DirectSafety/SignedAggregateForgeryStep.lean`) bounds how often a listed aggregate call of two runs from a Phase 0 deposit genesis passes the checks at the oracle's hashes for an honest key that never signed (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  The bound is the deposit game's at `q + H + 1` message and `qD + 2 * K` deposit hash calls, for a forger `TwoRunsAggregateOnlyAdversary` (new) that outputs only the runs, and the event `TwoRunsAggregateForgery.WinsAtTable` (new).
+  `twoRunsAggregateAnyFailProbability_le_coCdhAdvantage` (new, same file) gives the same bound for any aggregate call of the runs, when the list holds every one, through `TwoRunsAggregateForgery.winsAtTable_of_wins` (new).
+  `Cryptography/Proofs/Bls/Security/MultiDepositLog.lean` (new) holds the facts of the deposit game that the step reads, and `Deposit.depQueries` (new, `MultiDeposit.lean`) names the deposit hash calls of verification.
+  `list_of_mem_support_run_withQueryLog` (new, `Cryptography/Proofs/Bls/Security/MultiKeyLog.lean`) and `Base.find?_zip_map_of_mem` (new, `Base/Proofs/ListFind.lean`) state once the induction over a logged run and the pick that both forger steps share.
+  Their helper definitions and lemmas are new in the same files.
+  No existing statement changes.
 
 - In Lean, for an attester slashing built from two aggregates that runs accepted, its failure at a slashing state is characterized, and an accepted one slashes every slashable validator in both (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `isValidIndexedAttestation_of_signerKeys` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`) carries the validity of an indexed attestation to a state where each signer keeps its key.
@@ -2731,6 +2775,144 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `withdrawalMaxEffectiveBalance` (`Consensus/Credentials.lean`) becomes `maxEffectiveBalanceAtFork`, with the lemmas whose names contain it.
+  It is the cap on the effective balance of a validator at a fork, which deposits and effective-balance updates read as well as withdrawals.
+  No body and no statement changes.
+
+  Migration: use the new name, and rename the lemmas the same way, such as `withdrawalMaxEffectiveBalance_aligned` to `maxEffectiveBalanceAtFork_aligned`.
+
+- In Lean, `Base.packBytes` (`Base/Bytes.lean`) is renamed `Base.bytesOfVector`: it turns a `Vector UInt8 n` into a `ByteArray` and packs nothing, while `Ssz.packBytes` is the SSZ packing into 32-byte chunks.
+  Its body is unchanged, and the Python names stay the same.
+  Each lemma whose name holds `packBytes` and that is about the Base function takes the new name, such as `size_packBytes`, which becomes `size_bytesOfVector`, and `Sha256.packBytes_hash32`, which becomes `Sha256.bytesOfVector_hash32`.
+  The lemmas of `Ssz.packBytes` keep their names.
+
+- In Lean, a run that succeeds bounds the gas each frame holds plus the price of its memory by the gas of its message, before each step (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  That sum is `framePotential` (new, `Execution/Proofs/Evm/Call/MemoryPaid.lean`).
+  `potentialKept_step` (new, same file) shows that no step of a running frame raises it from memory whose size is a multiple of 32, when each message that the step sends ends within its own gas.
+  `processMessage_framePotential` and `processCreateMessage_framePotential` (new, same file) bound it at the end of a message by the gas of its meter.
+  `processTransactionWith_inv_of_fusaka_memory` (new, `Execution/Proofs/Transactions/MemoryBound.lean`) joins the bound with `chargeGasAndMemory_eq_error_of_txMax`.
+  From Fusaka, in a run that succeeds of a transaction that gives its message at most `2^24` execution gas, as each valid one does, a frame has at most 2,941,344 bytes of memory before each step.
+  There, a charge of gas and memory for a range past that, not empty, halts the frame out of gas.
+  `memoryGasCost_add_expandBy` (new, `Execution/Proofs/Evm/Machine/Memory.lean`) states that the growth of memory pays the rise in its price, and `chargeGasAndMemory_eq_ok_iff` (new, `Execution/Proofs/Evm/Step.lean`) splits a charge of gas and memory.
+  These changes break callers:
+  - `ChargeRules` (`Execution/Proofs/Evm/Call/ChargeSteps.lean`) has a new field `chargeMemory`, for a charge of gas and memory together.
+    Its field `static` and the lemma `ChargeRules.post` take a fact that the step keeps the size of memory when that size is a multiple of 32.
+  - `processMessageWith_inv_of` and `processCreateMessageWith_inv_of` (`Execution/Proofs/Evm/Call/Depth.lean`) give `keeps` and `closed` the bound `framePotential evm ≤ evm.message.gas` in place of `GasMeter.gasHeld evm.gas ≤ evm.message.gas`.
+  - `processTransactionWith_inv_of_gasAtDepth` and `processTransactionWith_inv_of_fusaka` (`Execution/Proofs/Transactions/Depth.lean`) give `keeps` a lawful meter and the bound of `framePotential evm` in place of `GasMeter.gasHeld evm.gas`.
+
+  Migration: a `ChargeRules` instance proves `chargeMemory`, and its `static` takes one more argument.
+  A `keeps` that used the old bound derives it with `gasHeld_le_framePotential` (new, `Execution/Proofs/Evm/Call/MemoryPaid.lean`).
+
+- In Lean, declarations of Base, Serialization and Engine whose names did not say what they hold are renamed.
+  Their bodies and the statements of their lemmas are unchanged, and the Python names stay the same.
+  - `ChainConfig.File.readTime` and `ChainConfig.File.timeOf` (`Base/ChainConfig/File.lean`) become `readForkTime` and `forkTimeOf`, since a configuration file holds both fork times and blob schedules.
+  - `ChainConfig.activationsOrdered` (`Base/ChainConfig/Basic.lean`) becomes `ChainConfig.blockForksPrecedeTimeForks`: it checks only that no fork by timestamp precedes a fork by block, while `ChainConfig.Ordered` orders all activations and blob schedules.
+  - `Engine.gasTarget` (`Engine/BuildPayload.lean`) becomes `Engine.targetGasLimitOf`, since it is a target gas limit and not the gas target of EIP-1559.
+  - In `Engine/Node.lean`, `KnownBlock.block` becomes `KnownBlock.toRecentBlock`, and `Node.start`, `Node.tree`, `Node.store`, `Node.validState`, `Node.onParent`, `Node.appliedState` and `Node.updateStep` become `Node.ofAnchor`, `Node.payloadTree`, `Node.payloadStore`, `Node.validPostState`, `Node.newPayloadOnParent`, `Node.appliedForkchoiceState` and `Node.forkchoiceUpdatedOnValidatedHead`.
+  - In `Engine/ForkchoiceUpdated.lean`, `onChain` becomes `zeroOrOnChainOf`, since it also passes the zero hash, unlike `onChainOf`; `latestValid` becomes `latestValidOnChain`, beside `latestValidHash`; and `attributesFork` becomes `attributesForkOfVersion`.
+  - In `Engine/NewPayload.lean`, `acceptsFork`, `paramCount` and `acceptsStructure` become `acceptsNewPayloadFork`, `newPayloadParamCount` and `acceptsNewPayloadStructure`, like `acceptsGetPayloadFork` and `getBlobsParamCount`.
+  - `requestsOfFork` (`Engine/GetPayload.lean`) becomes `requestsFitFork`, since it is a check and not a getter.
+  - In `Engine/GetBlobs.lean`, `PooledBlob.holdsCell` becomes `PooledBlob.holdsAnyCell`, and `PooledBlob.toV4` becomes `PooledBlob.toCellsAndProofsV1`, after the structure it builds, like `toV1` and `toV2`.
+  - `Jwt.check` (`Engine/Jwt.lean`) becomes `Jwt.acceptsToken`, and `Jwt.Json.within` (`Engine/Jwt/Json.lean`) becomes `Jwt.Json.issuedAtWithinWindow`.
+  - `Engine.Json.since` (`Engine/Json.lean`) becomes `Engine.Json.sinceOfOption`, apart from the type `Since`.
+  - `Ssz.Slot` (`Serialization/Ssz/Codec/Deserialize.lean`) becomes `Ssz.FixedPartSlot`, apart from the consensus `Slot`.
+  - `Ssz.levelOf` (`Serialization/Ssz/Merkle/Gindex.lean`) becomes `Ssz.gindexDepthOf`, since it counts levels below the root, while a level of `Merkle.Position` counts from the leaves.
+  - `Rlp.Item.toBytes` (`Serialization/Rlp/Codec.lean`) becomes `Rlp.Item.toByteString`, since it returns the payload of a byte string and not the encoding of the item.
+  - `Der.primitive` (`Serialization/Der.lean`) becomes `Der.validatePrimitive`.
+  - In `Serialization/Ssz/Codec/Json.lean`, `Ssz.decimal` becomes `Ssz.decimalJson`, and `Ssz.Spelling.opaque` becomes `Ssz.Spelling.unmarked`, like `ApiSpelling.unmarked`.
+  - In `Serialization/JsonRpc.lean`, `JsonRpc.fixed` becomes `JsonRpc.fixedBytes`, and `JsonRpc.hexValue` becomes `JsonRpc.asciiHexValue`, apart from `Base.hexValue?`, which reads a `Char`.
+
+  Each lemma whose name holds an old name takes the new name, such as `acceptsFork_eq_true_iff`, which becomes `acceptsNewPayloadFork_eq_true_iff`, and `validState_record`, which becomes `validPostState_record`.
+
+- In Lean, names of the consensus APIs that did not say what they hold are renamed, with the same definitions.
+  The lemmas whose names embed them follow.
+  The Python bindings keep their names and their error kinds.
+  - `maxBlobSidecarsPerBlock` was `blobSidecarLimit` (`Consensus/DataAvailability/Blob.lean`), the most blob sidecars of one block.
+  - In `Consensus/BeaconApi/`, `consensusOnlyEngine` was `consensusEngine`, an execution engine that keeps the hash checks and treats the execution of every payload as valid.
+  - `columnsBeforeFuluError`, `optimisticBlockError`, `emptyIndicesError`, `beforeForkError` and `noMatchError` were `columnsBeforeFulu`, `optimisticBlock`, `emptyIndices`, `beforeFork` and `noMatch`, error messages of the Beacon API.
+  - `checkBlockVerified` was `checkVerified`, `stateAfterBlock` was `stateAfter`, and `forksWithNextFork` was `forksBeforeHeze`.
+  - `SpecValue.scheduleEntry` was `SpecValue.entry`, a row of a schedule in the spec map.
+  - `fitsInt64` was `fits` for `AttestationRewards`, `IdealAttestationRewards` and `SyncCommitteeReward`.
+  - `GossipTopic.globalTopics` was `GossipTopic.global`, and `GossipTopic.gloasTopics` was `GossipTopic.gloas`.
+  - `topicMessageDesc` was `topicDesc`, `topicPayloadBound` was `topicBound`, and `GossipMessage.recordSeen` was `GossipMessage.record`.
+  - `statusForkOfVersion` was `statusFork`, `metadataForkOfVersion` was `metadataFork`, and `BoundsError.codeAndMessage` was `BoundsError.fault`.
+  - The constructor `rootFailed` was `root` in `BuilderApi.BidError` and `BuilderApi.RegistrationError`.
+  - In `KeymanagerApi`, the fields `ClientConfig.kdfLimits` and `ClientConfig.defaultBuilderConfig` were `limits` and `builder`, `handleRequest` was `handle`, `importKeystorePairs` was `importAll`, and `liftProtectionError` was `ofProtection`.
+  - The field `slashingProtection` was `protection` in `KeymanagerApi.KeyState` and `RemoteSigningApi.SignerState`.
+  - In `RemoteSigningApi`, `readRequiredField` was `field`, `readRequestType` was `readType`, and `upperCaseVersionName` was `versionName`.
+  - `normalizeMerkleBranchVector` was `normalizeBranch` (`Consensus/LightClient/Upgrade.lean`), and `matrixRowOfCells` was `matrixRow` (`Consensus/DataAvailability/Column.lean`).
+
+- In Lean, `ByHash.lookup` is removed: read a map by hash with `m[hash]?`, as for any `Std.TreeMap`.
+  `ByHash` stays the name of the map type.
+  The Engine definitions and theorems that used `lookup` now use `m[hash]?`, which is equal to it by definition.
+  In `Base/Proofs/ByHash.lean`, `lookup_eq_getElem?` is removed, and the Std lemmas replace three others: `Std.TreeMap.getElem?_emptyc` for `lookup_empty`, `Std.TreeMap.getElem?_insert_self` for `lookup_insert_self` and `Std.TreeMap.getElem?_map` for `lookup_map`.
+  `mem_keys_iff` is removed; `Std.TreeMap.mem_keys` gives `hash ∈ m.keys ↔ hash ∈ m`.
+  `Std.TreeMap.mem_iff_isSome_getElem?` then gives `hash ∈ m ↔ m[hash]?.isSome`.
+  `lookup_insert_of_ne`, `lookup_insert` and `eq_of_lookup_insert_empty` become `getElem?_insert_of_ne`, `getElem?_insert` and `eq_of_getElem?_insert_empty`, with the same statements in `m[hash]?`.
+  `length_le_size` now takes `hash ∈ m` for each hash of the list, in place of `(m.lookup hash).isSome`.
+  Some Engine statements give the type `Hash32` to a bound hash, which `lookup` used to fix.
+
+- In Lean, names of `Networking` that could mean several things now say which one they mean.
+  Each definition keeps its body, and each theorem keeps its statement; only the names change.
+  The C exports and the Python names are unchanged.
+  - `Discv5.SessionKey` becomes `Discv5.SessionCacheKey`, the key of the session and challenge caches, and its field `id` becomes `nodeId`.
+  - `Discv5.step` becomes `Discv5.receivePacket`, and its lemmas `step_*` become `receivePacket_*`.
+  - The fields `Discv4.Peer.lastPing` and `Discv4.Peer.lastPong` become `lastPingHash` and `lastPongTime`, and `lastPong_receive` becomes `lastPongTime_receive`.
+  - `Devp2p.Schedule.validate` becomes `Devp2p.Schedule.validatePeerForkId`, and its lemmas `validate_*` become `validatePeerForkId_*`.
+  - `Devp2p.Schedule.blocks` and `Devp2p.Schedule.times` become `forkBlocks` and `forkTimes`, with their lemmas `mem_forkBlocks` and `mem_forkTimes`.
+  - `Devp2p.receive` becomes `Devp2p.receiveFrame`, and `Devp2p.negotiate` becomes `Devp2p.sharedMessageOffsets`, with their lemmas.
+  - `Devp2p.Exports.scheduleOf` becomes `Devp2p.Exports.encodeSchedule`, and `Quic.Exports.scheduleExport` becomes `Quic.Exports.keyScheduleExport`.
+  - `DnsDisc.seqOf`, `signatureOf`, `hashesOf` and `branchOf` become `parseSeq`, `parseSignature`, `parseHashes` and `parseBranch`, with their lemmas.
+  - `Enr.readEntries` becomes `Enr.readConsensusEntries`, with its lemmas.
+  - `Encoding.Varint.groupSize` becomes `Encoding.Varint.radix`, and `groupSize_eq` becomes `radix_eq`.
+  - `Gossip.Out` becomes `Gossip.RouterOutput`.
+  - `Gossip.ScoreState.counters` becomes `countersWithColocation`, with its lemmas, and `Gossip.ScoreState.onIp` becomes `peersOnIp`.
+  - `Gossip.TopicScoreParams.value` becomes `scoreBeforeTopicWeight`, and `Gossip.ScoreParams.window` becomes `meshDeliveriesWindow`.
+  - The field `Gossip.ScoredRouter.score` becomes `scoreState`, and the field `Gossip.ScoringChoices.params` becomes `scoreParams`.
+  - `Libp2p.Tls.der` becomes `Libp2p.Tls.liftDerError`, and `der_ok_iff` becomes `liftDerError_ok_iff`.
+  - `Libp2p.Yamux.Session.closed` becomes `Session.isClosedId`, with its lemmas, and `Libp2p.Yamux.ackBacklog` becomes `maxAckBacklog`.
+  - `Quic.Tls.finished` becomes `Quic.Tls.finishedVerifyData`, and `finished_ok` becomes `finishedVerifyData_ok`.
+  - In `Quic.Tls.Handshake`, `selectedVersion` becomes `checkSelectedVersion`, `signatures` becomes `offeredSignatureSchemes`, `receive` becomes `appendReceived`, `wire` becomes `liftWireError`, and `libp2p` becomes `libp2pAlpn`.
+  - `Quic.Tls.Wire.items` and `encodeItems` become `prefixedEntries` and `encodePrefixedEntries`, with their lemmas.
+  - The reader `Quic.Frame.ack` becomes `Quic.Frame.ackFields`, apart from the constructor `Frame.ack`.
+  - `Snappy.encodeFramesLiteral`, `ReqResp.encodePayloadLiteral` and `ReqResp.encodeResponseChunkLiteral` become `encodeFramesUncompressed`, `encodePayloadUncompressed` and `encodeResponseChunkUncompressed`, with their lemmas and the export `Snappy.Exports.encodeFramesUncompressedExport`.
+
+- In Lean, the chain configuration moves to a folder, one module per part, and `Base/ExecutionConfig.lean` becomes `Base/ChainConfig/File.lean`.
+  `Base/ChainConfig.lean` imports `ChainConfig/BlobSchedule`, `ChainConfig/Activation`, `ChainConfig/Basic`, `ChainConfig/Networks` and `ChainConfig/File`, so its importers see every declaration they saw before.
+  The proofs follow under `Base/Proofs/ChainConfig/`, and `Base/Proofs/ChainConfig.lean` imports them all.
+  The namespace `EthLib.Base.ExecutionConfig` becomes `EthLib.Base.ChainConfig.File`: `readExecutionConfig` becomes `File.read`, `writeExecutionConfig` becomes `File.write`, and `ConfigError` becomes `File.Error`.
+  The theorems `readExecutionConfig_write`, `readExecutionConfig_ordered` and `ConfigError.code_injective` become `File.read_write`, `File.read_ordered` and `File.Error.code_injective`.
+  The Python messages of the file reader and `bindings/contract/contract.json` name the error `EthLib.Base.ChainConfig.File.Error`; its codes stay 1 to 7.
+  No other declaration changes its name or statement; in the reader, a local variable is renamed.
+  Seven importers now import only the module they need, such as `ChainConfig/Basic` or `ChainConfig/Networks`.
+
+- In Lean, declarations of the execution layer whose names did not say what they hold are renamed.
+  No definition body and no theorem statement changes, other than the names.
+  The lemmas whose names hold an old name are renamed the same way.
+  - `BlockRecord.nextFork` (`Execution/Rpc/Fees.lean`) becomes `BlockRecord.submissionFork`, the fork at which the node checks a submitted transaction.
+  - `BlockRecord.historyFork` (same file) becomes `BlockRecord.feeHistoryFork`, the fork that the fee history gives the next block.
+  - `Blocks.onBlock` (`Execution/Blocks/Transition.lean`) becomes `Blocks.runAsTransaction`.
+  - `Blocks.checkHeader` (`Execution/Blocks/Validate.lean`) becomes `Blocks.checkHeaderWithoutSeal`, every header check but the proof of work.
+  - `Transaction.fork` (`Execution/Transactions/Types.lean`) becomes `Transaction.typeAddedAt`, the fork that adds the type of the transaction.
+  - `ChainView.schedule?` (`Execution/Rpc/Config.lean`) becomes `ChainView.forkIdSchedule?`.
+  - `Fees.Exports.scheduleOfName` (`Execution/Exports/Fees.lean`) becomes `Fees.Exports.blobScheduleOfName`.
+  - The field `Tracer.authorized` (`Execution/Rpc/Trace.lean`) becomes `Tracer.authorizationRefund`.
+    The callback parameter `authorized` of `processMessageCallWith`, `runTransactionWith`, `processTransactionWith` and `CallSetup.runWith` becomes `onAuthorizationRefund`.
+  - `Message.kept` and `SnapMessage.kept` (`Execution/Network/Message.lean`, `Execution/Network/Snap.lean`) become `encodedItems`.
+    Their predicates `Message.Kept` and `SnapMessage.Kept` (`Execution/Proofs/Network/`) become `EncodedItemsAgree`.
+  - The field `BodyOverrides.itemCap` (`Execution/Blocks/Transition.lean`) and the parameter `itemCap` of `accessListHashOf` become `enforceItemCap`.
+  - The field `ChainView.setup` (`Execution/Rpc/View.lean`) becomes `ChainView.kzgSetup`.
+  - `SimulateCode.intrinsicGas` and `SimulateCode.blockGasLimit` (`Execution/Rpc/Simulate/Blocks.lean`) become `SimulateCode.intrinsicGasTooLow` and `SimulateCode.blockGasLimitExceeded`.
+  - The field `OpenFrame.base` (`Execution/Rpc/CallTracer.lean`) and the parameters that carry it become `firstLogIndex`.
+  - `Transactions.tokens` (`Execution/Transactions/Validity.lean`) becomes `Transactions.calldataTokens`.
+  - `ChainView.unknown` (`Execution/Rpc/Raw.lean`) becomes `ChainView.unknownResourceError`.
+  - `HeaderRequest.next` (`Execution/Network/Blocks.lean`) becomes `HeaderRequest.nextNumber`.
+  - `PointEvaluation.output` (`Execution/Evm/Precompiles/PointEvaluation.lean`) becomes `PointEvaluation.successOutput`.
+  - `ChainView.call` (`Execution/Rpc/Methods.lean`) becomes `ChainView.dispatchMethod`.
+
+- In Lean, `ExecutionConfig.readSchedule` and `ExecutionConfig.scheduleJson` (`Base/ExecutionConfig.lean`) are renamed `readBlobSchedule` and `blobScheduleJson`, since each reads or writes one blob schedule.
+  No body and no statement changes.
+
 - In Lean, consensus definitions whose names did not say what they compute are renamed, with the lemmas whose names contain them.
   No body and no statement changes.
   - `forkOfDigest` (`Consensus/ForkDigest.lean`) becomes `firstEpochOfDigest`, since it returns an epoch, not a fork.
@@ -2747,6 +2929,25 @@ Not yet released.
   - `upgradeFields` and `upgradeBid` (`Consensus/Transition/Upgrade.lean`) become `upgradeGloasFields` and `upgradeBidToGloas`, like their Heze siblings.
 
   Migration: use the new names, and rename the lemmas the same way, such as `exitQueue_eq` to `exitEpochAndUpdateChurnAtFork_eq`.
+
+- In Lean, seventeen names of `EthLib/Cryptography` now say what they compute, with their bodies unchanged.
+  The lemmas named after them follow, such as `Merkle.multiproofRoot_binding` and `Keystore.readString_str`.
+  - `Merkle.verify` becomes `Merkle.multiproofRoot`: it returns the rebuilt root, and checks nothing.
+  - `Montgomery.reduce` becomes `Montgomery.finalSubtract`, the conditional subtraction of `p`, which is not a Montgomery reduction.
+  - `Hash.Hmac.hmac32` becomes `Hash.Hmac.hmacSha256`, beside `Hash.Hmac.hmacSha512`, and `Hash.Hmac.hmac` becomes `Hash.Hmac.hmacSha256Bytes`.
+  - `Hash.Pbkdf2.pbkdf2` becomes `Hash.Pbkdf2.pbkdf2Sha256`, beside `Hash.Pbkdf2.pbkdf2Sha512`.
+  - `Bls.G1.mulModulus` becomes `Bls.G1.mulGroupOrder`: it multiplies by the group order `r`, not by the modulus of the base field.
+  - `SafeGcd.check` becomes `SafeGcd.checkedInverse`, `SafeGcd.candidate` becomes `SafeGcd.inverseCandidate`, and `Secp256k1.Inverse.checkMontgomery` becomes `Secp256k1.Inverse.checkedInverse`.
+  - `Secp256k1.MulAdd.zeroElement` becomes `Secp256k1.MulAdd.isZeroElement`, a test.
+  - The JSON readers of `Keystore` take the prefix of their siblings `readPath` and `readUuid`: `field`, `string`, `number`, `bytes`, `fixed` and `optionalField` become `readField`, `readString`, `readNat`, `readHexBytes`, `readFixedBytes` and `readOptionalField`, and `object` becomes `requireObject`.
+
+  The Python functions `hmac_sha256` and `pbkdf2_sha256` keep their names.
+
+- In Lean, three definitions of `Cryptography/Word64.lean` and their two lemmas now say what they hold or compute, with their bodies unchanged.
+  - `Word64.Words64` becomes `Word64.Acc4`, four words and the carry or borrow word above them, beside `Word64.Acc6` and its six words.
+  - `Word64.plus` becomes `Word64.addWithCarry`, and `Word64.minus` becomes `Word64.subWithBorrow`; their lemmas `plus_spec` and `minus_spec` become `addWithCarry_spec` and `subWithBorrow_spec`.
+
+  The `export` in `Secp256k1.Montgomery` carries the new short names.
 
 - In Lean, `ConsolidationQueueRise.Appends` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) states more: each new source was active at the current epoch, had no exit at the start of the block if it was in the registry there, and the new sources are distinct (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   A caller that builds an `Appends` must prove these facts, and a caller that destructures it gets two more components and a fourth fact for each new entry.

@@ -27,10 +27,10 @@ namespace Node
 
 There is no record for a block that the node does not know as valid, or whose body fails. -/
 def validRecord (node : Node) (hash : Hash32) : Option BlockRecord :=
-  match node.blocks.lookup hash with
+  match node.blocks[hash]? with
   | some ⟨⟨fork, block⟩, _, .valid post⟩ =>
     let parent := block.header.parentHash
-    match node.validState parent with
+    match node.validPostState parent with
     -- The receipts and the logs come from running the body again on the chain of the parent.
     | some before => (BlockRecord.ofRun (node.chainAt parent before) block hash post).toOption
     -- A block whose parent the node does not hold as valid, such as the first block, has none.
@@ -42,12 +42,12 @@ def validRecord (node : Node) (hash : Hash32) : Option BlockRecord :=
 
 /-- The hashes of the valid blocks that the node knows, each once. -/
 def validHashes (node : Node) : List Hash32 :=
-  node.blocks.keys.filter fun hash => (node.validState hash).isSome
+  node.blocks.keys.filter fun hash => (node.validPostState hash).isSome
 
 /-- The hashes of the blocks of the chain of the head, oldest first. -/
 def canonicalHashes (node : Node) : List Hash32 :=
   -- The canonical chain is the chain of the head, back to the lowest block that the node knows.
-  (chainOf node.tree node.forkchoice.headBlockHash).reverse
+  (chainOf node.payloadTree node.forkchoice.headBlockHash).reverse
 
 /-- The chain view of the node, under a network ID and a KZG trusted setup. -/
 def view (node : Node) (networkId : Nat) (setup : TrustedSetup) : Option ChainView := do
@@ -73,7 +73,7 @@ def view (node : Node) (networkId : Nat) (setup : TrustedSetup) : Option ChainVi
       networkId
       -- The fork ID context comes only from a first canonical block of number zero.
       genesis := (canonical.head h).genesis
-      setup }
+      kzgSetup := setup }
 
 end Node
 

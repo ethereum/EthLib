@@ -75,7 +75,7 @@ structure SyncAggregateRun (config : Config) (checks : SignatureChecks)
   /-- The signing root is computed. -/
   signingRootOk : computeSigningRoot root domain = .ok signingRoot
   /-- The wrapper of the configured check accepts the keys, the signing root and the signature. -/
-  verified : syncAggregateVerify checks pubkeys (packBytes signingRoot)
+  verified : syncAggregateVerify checks pubkeys (bytesOfVector signingRoot)
     aggregate.syncCommitteeSignature = true
   /-- The reward is computed. -/
   rewardOk : syncParticipantReward state = .ok reward
@@ -138,7 +138,7 @@ theorem processSyncAggregate_signed {altair : .altair ≤ fork} {aggregate : Syn
       getBlockRootAtSlot state (saturatingSub state.slot 1) = .ok root ∧
       computeSigningRoot root domain = .ok signingRoot ∧
       -- The wrapper of the configured check accepted the computed key list and that root.
-      syncAggregateVerify checks pubkeys (packBytes signingRoot)
+      syncAggregateVerify checks pubkeys (bytesOfVector signingRoot)
         aggregate.syncCommitteeSignature = true := by
   obtain ⟨run, -⟩ := processSyncAggregate_ok computed
   exact ⟨run.pubkeys, run.domain, run.root, run.signingRoot, run.pubkeysOk, run.domainOk,
@@ -299,5 +299,35 @@ theorem processSyncAggregate_eq {altair : .altair ≤ fork}
     rw [SignedSyncRewardRun.result, increaseBalance_frame step.paidOk,
       increaseBalance_frame step.raisedOk]
     exact ⟨_, rfl⟩
+
+/-- When at most half of a nonempty committee signs, the check reads the keys of the signers.
+
+They are the keys of the members whose bit is set, in committee order. -/
+theorem syncParticipantPubkeys_eq_of_le_half [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    {committee : SyncCommittee preset}
+    {bits : Serialization.Ssz.Bitvector preset.SYNC_COMMITTEE_SIZE.toNat} {keys : Array BLSPubkey}
+    (computed : syncParticipantPubkeys committee bits = .ok keys)
+    (half : bits.bits.toArray.countP id ≤ preset.SYNC_COMMITTEE_SIZE.toNat / 2) :
+    keys = ((committee.pubkeys.toArray.zip bits.bits.toArray).filter (·.2)).map (·.1) := by
+  have size := NeZero.ne preset.SYNC_COMMITTEE_SIZE.toNat
+  -- Neither the case where all sign nor the case where more than half sign applies.
+  have notAll : bits.bits.toArray.countP id ≠ preset.SYNC_COMMITTEE_SIZE.toNat := by omega
+  have notMore : ¬preset.SYNC_COMMITTEE_SIZE.toNat / 2 < bits.bits.toArray.countP id := by omega
+  unfold syncParticipantPubkeys at computed
+  simp only [notAll, notMore, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at computed
+  exact computed.symm
+
+/-- When at most half of a nonempty committee signs, the check reads only keys of members. -/
+theorem syncParticipantPubkeys_mem_of_le_half [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    {committee : SyncCommittee preset}
+    {bits : Serialization.Ssz.Bitvector preset.SYNC_COMMITTEE_SIZE.toNat} {keys : Array BLSPubkey}
+    (computed : syncParticipantPubkeys committee bits = .ok keys)
+    (half : bits.bits.toArray.countP id ≤ preset.SYNC_COMMITTEE_SIZE.toNat / 2)
+    {key : BLSPubkey} (member : key ∈ keys) : key ∈ committee.pubkeys.toList := by
+  rw [syncParticipantPubkeys_eq_of_le_half computed half] at member
+  -- The key is the first part of a pair of a member's key and its bit.
+  obtain ⟨pair, kept, rfl⟩ := Array.mem_map.mp member
+  have paired := (Array.of_mem_zip (Array.mem_filter.mp kept).1).1
+  simpa using paired
 
 end EthLib.Consensus

@@ -4,7 +4,9 @@ public import EthLib.Consensus.Proofs.DirectSafety.Safety
 public import EthLib.Consensus.Proofs.Transition.ForkVersions
 public import EthLib.Consensus.Proofs.Transition.RegisteredDeposits
 public import EthLib.Consensus.Proofs.SignatureChecks
+public import EthLib.Consensus.Proofs.Transition.SyncAggregateKeys
 import EthLib.Consensus.Proofs.Containers.Misc
+import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 
 /-!
 # Signatures of the accountable keys of direct safety
@@ -89,7 +91,7 @@ def aggregateCalls {g a : ForkedBeaconState preset} (run : Run config checks g a
       getDomain config c.checked DOMAIN_BEACON_ATTESTER (some c.indexed.data.target.epoch) =
         .ok domain ∧
       computeSigningRoot c.indexed.data domain = .ok root ∧
-      call.2 = (packBytes root, c.indexed.signature)}
+      call.2 = (bytesOfVector root, c.indexed.signature)}
 
 /-- The calls of the accepted checks of slashed headers that blocks of the run made.
 
@@ -103,7 +105,51 @@ def verifyCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
       getDomain config c.checked DOMAIN_BEACON_PROPOSER
           (some (computeEpochAtSlot preset header.message.slot)) = .ok domain ∧
         computeSigningRoot header.message domain = .ok root ∧
-        call = (key, packBytes root, header.signature)}
+        call = (key, bytesOfVector root, header.signature)}
+
+/-- From Gloas, a check of a payload attestation that a block of the run executed and accepted.
+
+The check ran where the operations of the block put it, in the fold of the payload attestations.
+
+That fold starts from the state after the changes of credentials, and each check keeps the state. -/
+structure PayloadAttestationCheck {g a : ForkedBeaconState preset} (run : Run config checks g a)
+    extends CheckSite run where
+  gloas : .glamsterdam ≤ fork
+  /-- The operations of the block, from the state at which they start. -/
+  operations : OperationsGloasRun config checks input signed.message.body gloas
+    before.latestBlockHeader.slot
+  attestation : PayloadAttestation preset
+  /-- The state that the check reads. -/
+  checked : BeaconState preset fork
+  /-- The fold of the payload attestations reaches that state just before the attestation. -/
+  visits : FoldVisits (processPayloadAttestation config checks · gloas ·) operations.changed
+    (signed.message.body.payloadAttestations gloas).data.toList checked attestation
+  indexed : IndexedPayloadAttestation preset
+  indexedOk : getIndexedPayloadAttestation config checked gloas attestation = .ok indexed
+  valid : isValidIndexedPayloadAttestation config checks checked indexed = .ok true
+
+/-- From Gloas, the calls of the accepted payload attestation checks that blocks of the run made.
+
+Each call holds the keys that the check read, its signing root as bytes, and the signature. -/
+def payloadAttestationCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
+    Set (Array BLSPubkey × ByteArray × BLSSignature) :=
+  {call | ∃ c : PayloadAttestationCheck run, ∃ domain root,
+    (c.indexed.attestingIndices.data.toList.toArray.mapM fun index => do
+        return (← liftAccessor (getValidator c.checked index)).pubkey) = .ok call.1 ∧
+      getDomain config c.checked DOMAIN_PTC_ATTESTER
+          (some (computeEpochAtSlot preset c.indexed.data.slot)) = .ok domain ∧
+      computeSigningRoot c.indexed.data domain = .ok root ∧
+      call.2 = (bytesOfVector root, c.indexed.signature)}
+
+/-- From Altair, the sync committees and the sync aggregates of the accepted sync checks of the run.
+
+Each check reads the current sync committee of the state after the operations of its block. -/
+def syncAggregateChecks {g a : ForkedBeaconState preset} (run : Run config checks g a) :
+    Set (SyncCommittee preset × SyncAggregate preset) :=
+  {pair | ∃ c : CheckSite run, ∃ block : BlockRun config checks c.engine c.before c.signed.message,
+    block.result = c.after ∧ ∃ altair : .altair ≤ c.fork,
+      pair = ((block.operated.currentSyncCommittee altair).value,
+        c.signed.message.body.syncAggregate altair)}
 
 /-- `key` signed `root`, the signing root of `object` in a domain of the given type and version.
 
@@ -112,7 +158,7 @@ def SignedIn (config : Config) (genesisRoot : Root) (signed : BLSPubkey → Byte
     (key : BLSPubkey) (domainType : DomainType) (version : Version) {α : Type} [SszType α]
     (object : α) (root : Root) : Prop :=
   ∃ domain, computeDomain config domainType version genesisRoot = .ok domain ∧
-    computeSigningRoot object domain = .ok root ∧ signed key (packBytes root)
+    computeSigningRoot object domain = .ok root ∧ signed key (bytesOfVector root)
 
 /-- The attestation data of the accepted checks of indexed attestations of the run.
 
@@ -192,7 +238,7 @@ theorem AttestationCheck.signedIn {g a : ForkedBeaconState preset} {run : Run co
   obtain ⟨pubkeys, domain, root, keysOk, domainOk, rootOk, verified⟩ :=
     isValidIndexedAttestation_signature c.valid
   -- The call is one of the aggregate calls of the run.
-  have call : (pubkeys, packBytes root, c.indexed.signature) ∈ aggregateCalls run :=
+  have call : (pubkeys, bytesOfVector root, c.indexed.signature) ∈ aggregateCalls run :=
     ⟨key, c, domain, root, keysOk, domainOk, rootOk, rfl⟩
   -- The data and its domain are one of the attestation signings of the run.
   have signing : (c.indexed.data, domain) ∈ attestationSignings run := ⟨key, c, rfl, domainOk⟩
@@ -258,7 +304,7 @@ theorem HeaderCheck.signedIn {g a : ForkedBeaconState preset} {run : Run config 
     · exact c.second
   obtain ⟨domain, root, domainOk, rootOk, verified⟩ := checkHeaderSignature_ok checked
   -- The call is one of the header calls of the run.
-  have call : (key, packBytes root, header.signature) ∈ verifyCalls run :=
+  have call : (key, bytesOfVector root, header.signature) ∈ verifyCalls run :=
     ⟨key, c, header, member, domain, root, domainOk, rootOk, rfl⟩
   -- The header and its domain are one of the header signings of the run.
   have signing : (header.message, domain) ∈ headerSignings run :=
@@ -617,6 +663,32 @@ theorem accountable_safety_signed_third {g x a b : ForkedBeaconState preset}
 
 /-! ## The deposits of the keys of accepted calls -/
 
+/-- A key of the registry after a block of a run from genesis is the key of a deposit of the run.
+
+The deposit is one of the genesis or one that a block of the run carries.
+
+The deposit check accepts it. -/
+private theorem CheckSite.deposited_after {g a : ForkedBeaconState preset}
+    {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    {run : Run config checks g a} (site : CheckSite run) {key : BLSPubkey}
+    (member : key ∈ validatorKeys site.after) :
+    ∃ data : DepositData, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+      data.pubkey = key ∧
+      isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
+        data.signature = .ok true := by
+  -- The run up to the block reaches the state after it.
+  obtain ⟨pre, post, same⟩ := run.contains_split _ site.member
+  obtain ⟨data, input, key, accepted⟩ :=
+    ((pre.snoc (.block site.engine site.signed site.due site.applied)).depositsWitnessed
+      initialized).keys _ member
+  refine ⟨data, input.imp_right fun earlier => ?_, key, accepted⟩
+  rw [same, Run.deposit_append]
+  exact .inl earlier
+
 /-- A key of the registry before a block of a run from genesis is the key of a deposit of the run.
 
 The deposit is one of the genesis or one that a block of the run carries.
@@ -633,11 +705,32 @@ private theorem CheckSite.deposited {g a : ForkedBeaconState preset} {eth1BlockH
       data.pubkey = key ∧
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
-  obtain ⟨pre, post, same⟩ := run.contains_split _ site.member
-  obtain ⟨data, input, key, accepted⟩ := (pre.depositsWitnessed initialized).keys _ member
-  refine ⟨data, input.imp_right fun earlier => ?_, key, accepted⟩
-  rw [same, Run.deposit_append]
-  exact .inl (by simp only [Run.Deposit]; exact .inl earlier)
+  -- The block keeps the keys of the registry before it.
+  obtain ⟨blockRun, same⟩ := applySignedBlock_steps site.applied
+  have kept := (frame_processBlock blockRun.processedOk).pubkeysPrefix
+  refine site.deposited_after initialized ?_
+  rw [same]
+  exact kept.subset member
+
+/-- A key that a read of the keys of some indices returns is a key of the registry. -/
+private theorem mem_validatorKeys_of_mapM_getValidator {fork : Fork}
+    {state : BeaconState preset fork} {indices : List ValidatorIndex} {keys : Array BLSPubkey}
+    (read : (indices.toArray.mapM fun index => do
+        return (← liftAccessor (getValidator state index)).pubkey) = .ok keys)
+    {key : BLSPubkey} (member : key ∈ keys) : key ∈ validatorKeys state := by
+  rw [Array.mapM_eq_mapM_toList, List.toList_toArray] at read
+  cases listed : indices.mapM (fun index =>
+      liftAccessor (getValidator state index) >>= fun validator => pure validator.pubkey) with
+  | error => rw [listed] at read; cases read
+  | ok list =>
+    rw [listed] at read
+    cases read
+    -- The keys are those of the validators that the indices name.
+    obtain ⟨-, rfl⟩ := mapM_getValidator_pubkey_eq_ok_iff.mp listed
+    obtain ⟨index, -, found⟩ := List.mem_filterMap.mp (List.mem_toArray.mp member)
+    simp only [Option.map_eq_some_iff] at found
+    obtain ⟨validator, found, rfl⟩ := found
+    exact List.mem_map.mpr ⟨validator, Array.mem_toList_iff.mpr (Array.mem_of_getElem? found), rfl⟩
 
 /-- Take an accepted aggregate check of an indexed attestation in a run from genesis.
 
@@ -659,11 +752,7 @@ theorem aggregateCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash
         data.signature = .ok true := by
   obtain ⟨_, c, _, _, keysOk, _, _, _⟩ := hcall
   -- The key is read from the registry of the state that the check reads.
-  obtain ⟨index, -, read⟩ := Base.array_mapM_ok_mem keysOk key hkey
-  simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at read
-  obtain ⟨validator, found, rfl⟩ := read
-  have member : validator.pubkey ∈ validatorKeys c.checked :=
-    List.mem_map.mpr ⟨validator, Array.mem_toList_iff.mpr (mem_of_getValidator found), rfl⟩
+  have member := mem_validatorKeys_of_mapM_getValidator keysOk hkey
   -- The steps from the state before the block to that state keep the keys.
   have keys : validatorKeys c.checked = validatorKeys c.before :=
     (validatorKeys_eq_of_prefix_size c.site.frame.pubkeysPrefix c.site.sameSizes.1).trans
@@ -703,5 +792,214 @@ theorem verifyCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash : 
       (validatorKeys_eq_of_prefix_size (frame_operationsInput c.started).pubkeysPrefix
         c.started.validators_size_eq)
   exact c.toCheckSite.deposited initialized (keys ▸ member)
+
+/-- From Gloas, take an accepted check of a payload attestation in a run from genesis.
+
+Each of its keys is the key of a deposit of the run.
+
+The deposit is one of the genesis or one that a block of the run carries.
+
+The deposit check accepts it. -/
+theorem payloadAttestationCalls_deposited {g a : ForkedBeaconState preset}
+    {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    {run : Run config checks g a} {call : Array BLSPubkey × ByteArray × BLSSignature}
+    (hcall : call ∈ payloadAttestationCalls run) {key : BLSPubkey} (hkey : key ∈ call.1) :
+    ∃ data : DepositData, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+      data.pubkey = key ∧
+      isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
+        data.signature = .ok true := by
+  obtain ⟨c, _, _, keysOk, _⟩ := hcall
+  -- The key is read from the registry of the state that the check reads.
+  have member := mem_validatorKeys_of_mapM_getValidator keysOk hkey
+  -- The payload attestations keep the state, so that state is the one after the operations.
+  obtain ⟨_, _, -, earlier⟩ := c.visits
+  have checkedEq : c.checked = c.operations.result :=
+    (foldlM_ok_rel (fun a b : BeaconState preset c.fork => b = a) (fun _ => rfl)
+      (fun one two => two.trans one) (fun _ _ _ ok => processPayloadAttestation_eq ok)
+      earlier).trans c.operations.result_eq_changed.symm
+  -- Those are the operations of the block, and the sync aggregate keeps the keys after them.
+  obtain ⟨blockRun, after⟩ := applySignedBlock_steps c.applied
+  obtain ⟨block, processed⟩ := processBlock_ok blockRun.processedOk
+  have operated : block.operated = c.operations.result := by
+    have computed := block.operatedOk
+    rw [← OperationsInput.unique c.started (.of_run block.input)] at computed
+    simp only [processOperations, c.gloas, ↓reduceDIte,
+      processOperationsGloas_eq_result c.operations, Except.ok.injEq] at computed
+    exact computed.symm
+  refine c.deposited_after initialized ?_
+  rw [after]
+  show key ∈ validatorKeys blockRun.processed
+  rw [processed]
+  exact block.frame_syncAggregate.pubkeysPrefix.subset
+    (by rw [operated, ← checkedEq]; exact member)
+
+/-- The committee of an accepted sync check is the current one of a state that the run reaches.
+
+That state is the one before the block of the check. -/
+private theorem syncAggregateChecks_currentSyncCommittee {g a : ForkedBeaconState preset}
+    {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
+    (hpair : pair ∈ syncAggregateChecks run) :
+    ∃ (c : CheckSite run) (altair : .altair ≤ c.fork),
+      Nonempty (Run config checks g ⟨c.fork, c.before⟩) ∧
+        pair.1 = (c.before.currentSyncCommittee altair).value := by
+  obtain ⟨c, block, -, altair, rfl⟩ := hpair
+  -- The steps before the sync aggregate keep the committee of the state before the block.
+  have same : block.operated.currentSyncCommittee altair = c.before.currentSyncCommittee altair :=
+    (processOperations_currentSyncCommittee altair block.operatedOk).trans
+      (OperationsInput.currentSyncCommittee_eq altair (.of_run block.input))
+  obtain ⟨pre, -, -⟩ := run.contains_split _ c.member
+  exact ⟨c, altair, ⟨pre⟩, by rw [same]⟩
+
+/-- From Altair, take an accepted sync check in a run from genesis.
+
+Each key of the sync committee that it reads is the key of a deposit of the run.
+
+The deposit is one of the genesis or one that a block of the run carries.
+
+The deposit check accepts it. -/
+theorem syncAggregateChecks_deposited {g a : ForkedBeaconState preset}
+    {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
+    (hpair : pair ∈ syncAggregateChecks run) {key : BLSPubkey}
+    (hkey : key ∈ pair.1.pubkeys.toList) :
+    ∃ data : DepositData, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+      data.pubkey = key ∧
+      isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
+        data.signature = .ok true := by
+  obtain ⟨c, altair, ⟨pre⟩, same⟩ := syncAggregateChecks_currentSyncCommittee hpair
+  rw [same] at hkey
+  -- On a run from genesis, each key of the current sync committee is in the registry.
+  have member := (pre.syncCommittee_keys
+    ⟨eth1BlockHash, eth1Timestamp, deposits, phase0, initialized⟩ altair).1 key hkey
+  exact c.deposited initialized member
+
+/-- From Altair, take an accepted sync check in a run from genesis, with at most half signing.
+
+Each key that the check reads is the key of a deposit of the run.
+
+The deposit is one of the genesis or one that a block of the run carries.
+
+The deposit check accepts it. -/
+theorem syncAggregateChecks_deposited_of_le_half [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    {g a : ForkedBeaconState preset}
+    {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
+    (hpair : pair ∈ syncAggregateChecks run) {keys : Array BLSPubkey}
+    (read : syncParticipantPubkeys pair.1 pair.2.syncCommitteeBits = .ok keys)
+    (half : pair.2.syncCommitteeBits.bits.toArray.countP id ≤
+      preset.SYNC_COMMITTEE_SIZE.toNat / 2)
+    {key : BLSPubkey} (hkey : key ∈ keys) :
+    ∃ data : DepositData, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+      data.pubkey = key ∧
+      isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
+        data.signature = .ok true :=
+  -- Those keys are keys of the committee.
+  syncAggregateChecks_deposited initialized hpair
+    (syncParticipantPubkeys_mem_of_le_half read half hkey)
+
+/-- From Altair, take an accepted sync check in a run from genesis.
+
+The scalars of the keys that it reads sum to the scalars of the members whose bit is set.
+
+When those sum to 0, the check may read the encoding of the point at infinity, of scalar 0. -/
+theorem syncAggregateChecks_keyScalar_sum {g a : ForkedBeaconState preset}
+    {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
+    (hpair : pair ∈ syncAggregateChecks run) {keys : Array BLSPubkey}
+    (ok : syncParticipantPubkeys pair.1 pair.2.syncCommitteeBits = .ok keys) :
+    (keys.toList.map Signatures.keyScalar).sum =
+      ((((pair.1.pubkeys.toArray.zip pair.2.syncCommitteeBits.bits.toArray).filter
+        (·.2)).map (·.1)).toList.map Signatures.keyScalar).sum := by
+  obtain ⟨c, altair, ⟨pre⟩, same⟩ := syncAggregateChecks_currentSyncCommittee hpair
+  rw [same] at ok ⊢
+  -- On a run from genesis, the aggregate key of the current committee is that of its keys.
+  exact syncParticipantPubkeys_keyScalar_sum (pre.syncCommittee_aggregate
+    ⟨eth1BlockHash, eth1Timestamp, deposits, phase0, initialized⟩ altair).1 ok
+
+/-- From Altair, take an accepted sync check in a run from genesis.
+
+The sum of the keys that it reads, when it has a value, represents the members whose bit is set.
+
+It is a point that represents the sum of their scalars. -/
+theorem syncAggregateChecks_represents {g a : ForkedBeaconState preset}
+    {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
+    (hpair : pair ∈ syncAggregateChecks run) {keys : Array BLSPubkey}
+    (ok : syncParticipantPubkeys pair.1 pair.2.syncCommitteeBits = .ok keys)
+    {P : G1} (summed : Signatures.aggregatePubkeyPoint keys = .ok P) :
+    G1.Represents P ((((pair.1.pubkeys.toArray.zip pair.2.syncCommitteeBits.bits.toArray).filter
+      (·.2)).map (·.1)).toList.map Signatures.keyScalar).sum := by
+  obtain ⟨c, altair, ⟨pre⟩, same⟩ := syncAggregateChecks_currentSyncCommittee hpair
+  rw [same] at ok ⊢
+  -- On a run from genesis, the aggregate key of the current committee is that of its keys.
+  exact syncParticipantPubkeys_represents (pre.syncCommittee_aggregate
+    ⟨eth1BlockHash, eth1Timestamp, deposits, phase0, initialized⟩ altair).1 ok summed
+
+/-- From Gloas, each payload attestation of a block of the run has its accepted check and its call.
+
+The check is the one that the operations of the block run on the attestation.
+
+Its call is among the payload attestation calls of the run. -/
+theorem payloadAttestationCalls_complete {g a : ForkedBeaconState preset}
+    {run : Run config checks g a} (c : CheckSite run) (gloas : .glamsterdam ≤ c.fork)
+    {attestation : PayloadAttestation preset}
+    (member : attestation ∈ (c.signed.message.body.payloadAttestations gloas).data.toList) :
+    ∃ check : PayloadAttestationCheck run, check.toCheckSite = c ∧
+      check.attestation = attestation ∧ ∃ keys domain root,
+        -- The keys that the check reads, its domain and its signing root.
+        (check.indexed.attestingIndices.data.toList.toArray.mapM fun index => do
+            return (← liftAccessor (getValidator check.checked index)).pubkey) = .ok keys ∧
+          getDomain config check.checked DOMAIN_PTC_ATTESTER
+              (some (computeEpochAtSlot preset check.indexed.data.slot)) = .ok domain ∧
+          computeSigningRoot check.indexed.data domain = .ok root ∧
+          -- Its call is among the payload attestation calls of the run.
+          (keys, bytesOfVector root, check.indexed.signature) ∈ payloadAttestationCalls run := by
+  -- The block runs its operations from the state at which they start.
+  obtain ⟨blockRun, -⟩ := applySignedBlock_steps c.applied
+  obtain ⟨block, -⟩ := processBlock_ok blockRun.processedOk
+  have computed := block.operatedOk
+  rw [← OperationsInput.unique c.started (.of_run block.input)] at computed
+  obtain ⟨operations, -⟩ := processOperations_steps_of_gloas gloas computed
+  -- The fold of the payload attestations runs the check of this one.
+  obtain ⟨pre, post, checked, next, split, earlier, checkedOk⟩ :=
+    foldlM_ok_of_mem member operations.payloadAttestedOk
+  simp only [processPayloadAttestation, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at checkedOk
+  obtain ⟨-, -, -, -, indexed, indexedOk, valid, validOk, -, accept, -⟩ := checkedOk
+  subst accept
+  let check : PayloadAttestationCheck run :=
+    { c with
+      gloas := gloas
+      operations := operations
+      attestation := attestation
+      checked := checked
+      visits := ⟨pre, post, split, earlier⟩
+      indexed := indexed
+      indexedOk := indexedOk
+      valid := validOk }
+  -- The check computed its keys, its domain and its signing root.
+  obtain ⟨keys, domain, root, keysOk, domainOk, rootOk, -⟩ :=
+    isValidIndexedPayloadAttestation_call validOk
+  exact ⟨check, rfl, rfl, keys, domain, root, keysOk, domainOk, rootOk,
+    check, domain, root, keysOk, domainOk, rootOk, rfl⟩
 
 end EthLib.Consensus.DirectSafety

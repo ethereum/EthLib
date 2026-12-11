@@ -79,7 +79,7 @@ def KeymanagerError.code : KeymanagerError → UInt32
   | .slashingProtection _ => 3
 
 /-- A step of the shared readers of EthLib, with a malformed field kept as such. -/
-def ofProtection {α : Type} : Except SlashingProtectionError α → Except KeymanagerError α
+def liftProtectionError {α : Type} : Except SlashingProtectionError α → Except KeymanagerError α
   | .ok value => .ok value
   | .error (.field path) => .error (.field path)
   | .error error => .error (.slashingProtection error)
@@ -92,7 +92,7 @@ def ofProtection {α : Type} : Except SlashingProtectionError α → Except Keym
 -/
 def readString (path : String) (document : Json) : Except KeymanagerError String :=
   -- The schema: the type is string, with no pattern.
-  ofProtection (Interchange.readString path document)
+  liftProtectionError (Interchange.readString path document)
 
 /-- A 64-bit integer, `Uint64` of [`uint.yaml`], below 2^64.
 
@@ -104,7 +104,7 @@ def readUint64 (path : String) (document : Json) : Except KeymanagerError UInt64
   -- So decimal digits, with no sign and no leading zero.
   --
   -- The pattern admits 20 digits; EthLib refuses a value of 2^64 or more.
-  ofProtection (Interchange.readUInt64 path document)
+  liftProtectionError (Interchange.readUInt64 path document)
 
 /-- A BLS public key of 48 bytes, from [`public_key.yaml`].
 
@@ -112,7 +112,7 @@ def readUint64 (path : String) (document : Json) : Except KeymanagerError UInt64
 -/
 def readPubkey (path : String) (document : Json) : Except KeymanagerError BLSPubkey :=
   -- The schema: the pattern ^0x[a-fA-F0-9]{96}$, so 48 bytes.
-  ofProtection (BLSPubkey.mk <$> Interchange.readBytes path 48 document)
+  liftProtectionError (BLSPubkey.mk <$> Interchange.readBytes path 48 document)
 
 /-- An execution address of 20 bytes, from [`eth_address.yaml`].
 
@@ -122,7 +122,7 @@ The source states no checksum rule for the letter case, so none is checked.
 -/
 def readEthAddress (path : String) (document : Json) : Except KeymanagerError ExecutionAddress :=
   -- The schema: the pattern ^0x[a-fA-F0-9]{40}$, so 20 bytes.
-  ofProtection (Interchange.readBytes path 20 document)
+  liftProtectionError (Interchange.readBytes path 20 document)
 
 /-- A BLS signature of 96 bytes, from [`signature.yaml`].
 
@@ -130,7 +130,7 @@ def readEthAddress (path : String) (document : Json) : Except KeymanagerError Ex
 -/
 def readSignature (path : String) (document : Json) : Except KeymanagerError BLSSignature :=
   -- The schema: the pattern ^0x[a-fA-F0-9]{192}$, so 96 bytes.
-  ofProtection (Interchange.readBytes path 96 document)
+  liftProtectionError (Interchange.readBytes path 96 document)
 
 /-- A boolean. -/
 def readBool (path : String) (document : Json) : Except KeymanagerError Bool :=
@@ -204,7 +204,7 @@ def slashingProtectionJson (text : JsonText) (interchange : Interchange) : Json 
 def requiredField {α : Type} (path name : String) (read : String → Json → Except KeymanagerError α)
     (document : Json) : Except KeymanagerError α := do
   -- The schema: a required property is present.
-  read s!"{path}.{name}" (← ofProtection (Interchange.field path name document))
+  read s!"{path}.{name}" (← liftProtectionError (Interchange.field path name document))
 
 /-- A field of an object, which may be absent, read by a reader of its value. -/
 def optionalField {α : Type} (path name : String) (read : String → Json → Except KeymanagerError α)
@@ -368,7 +368,7 @@ structure DeleteKeysRequest where
 /-- An array of public keys, each read in turn. -/
 def readPubkeys (path : String) (document : Json) : Except KeymanagerError (List BLSPubkey) :=
   -- The schema: an array whose items are public keys.
-  ofProtection (Interchange.readArray path
+  liftProtectionError (Interchange.readArray path
     (fun path item => BLSPubkey.mk <$> Interchange.readBytes path 48 item) document)
 
 /-- A request to delete keys, from its object. -/

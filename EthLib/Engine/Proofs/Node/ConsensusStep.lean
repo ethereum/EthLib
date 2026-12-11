@@ -26,13 +26,13 @@ variable {preset : Consensus.Preset} {fork : Fork} {node : Node}
 /-- The last block of the chain of a known valid block passes the terminal check if that block does.
 -/
 private theorem terminal_of_chainAt {parent : Hash32} {post : Execution.State.State}
-    (hParent : node.validState parent = some post)
+    (hParent : node.validPostState parent = some post)
     -- Every parent from Paris on passes it, so only the first payload after the merge needs it.
-    (hTerminal : ∀ b, node.blocks.lookup parent = some b →
-      passesTerminalCheck node.transition (node.totalDifficulty parent) b.block = true) :
+    (hTerminal : ∀ b, node.blocks[parent]? = some b →
+      passesTerminalCheck node.transition (node.totalDifficulty parent) b.toRecentBlock = true) :
     ∀ last, (node.chainAt parent post).recent.getLast? = some last →
       passesTerminalCheck node.transition (node.totalDifficulty parent) last = true := by
-  obtain ⟨b, hb, -⟩ := validState_eq_some_iff.mp hParent
+  obtain ⟨b, hb, -⟩ := validPostState_eq_some_iff.mp hParent
   intro last hLast
   rw [(chainAt_last post hb).1, Option.some.injEq] at hLast
   rw [← hLast]
@@ -48,13 +48,13 @@ The JSON of the request then exists, and the node answers valid, with the payloa
 theorem newPayloadStep_valid_of_accepts {r : Consensus.NewPayloadRequest preset fork}
     {post : Execution.State.State}
     (hFork : .bellatrix ≤ fork ∧ fork < .hegota)
-    (hParent : node.validState r.executionPayload.parentHash = some post)
+    (hParent : node.validPostState r.executionPayload.parentHash = some post)
     (hHead : r.executionPayload.parentHash = node.forkchoice.headBlockHash)
     -- Every parent from Paris on passes it, so only the first payload after the merge needs it.
-    (hTerminal : ∀ b, node.blocks.lookup r.executionPayload.parentHash = some b →
+    (hTerminal : ∀ b, node.blocks[r.executionPayload.parentHash]? = some b →
       passesTerminalCheck node.transition (node.totalDifficulty r.executionPayload.parentHash)
-        b.block = true)
-    (hKnown : ∀ b, node.blocks.lookup r.executionPayload.blockHash = some b →
+        b.toRecentBlock = true)
+    (hKnown : ∀ b, node.blocks[r.executionPayload.blockHash]? = some b →
       b.validity ≠ .invalid)
     (hAccept : Consensus.ExecutionEngine.verifyAndNotifyNewPayload
       (executionEngine (node.chainAt r.executionPayload.parentHash post)) r = .ok true) :
@@ -91,13 +91,13 @@ That parent passes the terminal check, and the node knows the payload at most as
 theorem newPayloadStep_valid_iff_accepts {r : Consensus.NewPayloadRequest preset fork}
     {post : Execution.State.State}
     (hFork : .bellatrix ≤ fork ∧ fork < .hegota)
-    (hParent : node.validState r.executionPayload.parentHash = some post)
+    (hParent : node.validPostState r.executionPayload.parentHash = some post)
     (hHead : r.executionPayload.parentHash = node.forkchoice.headBlockHash)
     -- Every parent from Paris on passes it, so only the first payload after the merge needs it.
-    (hTerminal : ∀ b, node.blocks.lookup r.executionPayload.parentHash = some b →
+    (hTerminal : ∀ b, node.blocks[r.executionPayload.parentHash]? = some b →
       passesTerminalCheck node.transition (node.totalDifficulty r.executionPayload.parentHash)
-        b.block = true)
-    (hNew : ∀ b, node.blocks.lookup r.executionPayload.blockHash = some b →
+        b.toRecentBlock = true)
+    (hNew : ∀ b, node.blocks[r.executionPayload.blockHash]? = some b →
       b.validity.isAccepted = true) :
     (∃ params answer,
         newPayloadRequestJson r (fun h => absurd h (Nat.not_le.mpr hFork.2)) = some params ∧
@@ -136,7 +136,7 @@ theorem newPayloadStep_valid_iff_accepts {r : Consensus.NewPayloadRequest preset
             (terminal_of_chainAt hParent hTerminal)).mp ⟨params, a, hJson, hOn, hValid⟩
   · intro hAccept
     -- A payload that the node keeps at most as accepted is not known as invalid.
-    have hKnown : ∀ b, node.blocks.lookup r.executionPayload.blockHash = some b →
+    have hKnown : ∀ b, node.blocks[r.executionPayload.blockHash]? = some b →
         b.validity ≠ .invalid := fun b e hInvalid => by
       have accepted := hNew b e
       rw [hInvalid] at accepted
@@ -156,13 +156,13 @@ theorem newPayloadStep_valid_of_processExecutionPayload {config : Consensus.Conf
     {state after : Consensus.BeaconState preset fork}
     {body : Consensus.BeaconBlockBody preset fork}
     {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam} {post : Execution.State.State}
-    (hParent : node.validState (body.executionPayload bellatrix).parentHash = some post)
+    (hParent : node.validPostState (body.executionPayload bellatrix).parentHash = some post)
     (hHead : (body.executionPayload bellatrix).parentHash = node.forkchoice.headBlockHash)
     -- Every parent from Paris on passes it, so only the first payload after the merge needs it.
-    (hTerminal : ∀ b, node.blocks.lookup (body.executionPayload bellatrix).parentHash = some b →
+    (hTerminal : ∀ b, node.blocks[(body.executionPayload bellatrix).parentHash]? = some b →
       passesTerminalCheck node.transition
-        (node.totalDifficulty (body.executionPayload bellatrix).parentHash) b.block = true)
-    (hKnown : ∀ b, node.blocks.lookup (body.executionPayload bellatrix).blockHash = some b →
+        (node.totalDifficulty (body.executionPayload bellatrix).parentHash) b.toRecentBlock = true)
+    (hKnown : ∀ b, node.blocks[(body.executionPayload bellatrix).blockHash]? = some b →
       b.validity ≠ .invalid)
     (computed : Consensus.processExecutionPayload config
       (executionEngine (node.chainAt (body.executionPayload bellatrix).parentHash post))

@@ -60,7 +60,7 @@ def PublishOutcome.status : PublishOutcome → Nat
 
 It answers from the checks below, even for a layer that answers a payload request in its own way.
 -/
-def consensusEngine (engine : ExecutionEngine preset fork) :
+def consensusOnlyEngine (engine : ExecutionEngine preset fork) :
     ExecutionEngine preset fork where
   -- The check of the block hash of the payload is kept.
   isValidBlockHash := engine.isValidBlockHash
@@ -136,7 +136,7 @@ def blockConsensus (context : SubmitContext preset fork) (sources : BlockSources
   -- The transition checks the signatures, the fields and the state root of the block.
   --
   -- Its execution layer gives no verdict on the payload, whose transactions the source leaves out.
-  discard <| (stateTransition context.config context.checks (consensusEngine sources.engine)
+  discard <| (stateTransition context.config context.checks (consensusOnlyEngine sources.engine)
     state signed true).mapError .transition
 
 /-- Whether the store holds a rival of a block, which then fails the highest level. -/

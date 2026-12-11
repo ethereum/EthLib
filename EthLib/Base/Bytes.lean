@@ -30,10 +30,10 @@ abbrev Bytes256 := Vector UInt8 256
 /-- The bytes of a fixed-size object, in order.
 
 Examples:
-* `(packBytes #v[10, 20]).data = #[10, 20]`
-* `(packBytes #v[10, 20]).size = 2`
+* `(bytesOfVector #v[10, 20]).data = #[10, 20]`
+* `(bytesOfVector #v[10, 20]).size = 2`
 -/
-def packBytes {n : Nat} (v : Vector UInt8 n) : ByteArray :=
+def bytesOfVector {n : Nat} (v : Vector UInt8 n) : ByteArray :=
   -- The length invariant is discarded, not checked: every object has one.
   ⟨v.toArray⟩
 

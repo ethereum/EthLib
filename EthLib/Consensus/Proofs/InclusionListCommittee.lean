@@ -88,7 +88,7 @@ theorem isValidInclusionListSignature_of_sign {config : Config}
   have rootOk : inclusionListSigningRoot config state signed.message = .ok root := by
     cases h : inclusionListSigningRoot config state signed.message <;>
       simp_all [Except.mapError]
-  obtain ⟨signature, signs, verifies⟩ := Signatures.verify_sign key (packBytes root)
+  obtain ⟨signature, signs, verifies⟩ := Signatures.verify_sign key (bytesOfVector root)
   have same : signature = signed.signature := by
     rw [signs] at signedBy
     simpa [Except.mapError] using signedBy

@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Base.ChainConfig
+public import EthLib.Base.ChainConfig.Basic
 public import EthLib.Engine.Block
 public import EthLib.Engine.Json
 public import EthLib.Engine.TransitionConfiguration
@@ -44,7 +44,7 @@ open EthLib.Execution.Rpc (withdrawal versionedHash versionedHashJson)
 open EthLib.Cryptography.Kzg (VersionedHash)
 
 /-- Whether a version of the method takes payloads of a fork. -/
-def acceptsFork (version : Nat) (fork : Fork) : Bool :=
+def acceptsNewPayloadFork (version : Nat) (fork : Fork) : Bool :=
   -- A step names the version of the method, as in version 3, step 2.
   --
   -- The Engine API calls the execution side of Glamsterdam by the name Amsterdam.
@@ -79,7 +79,7 @@ def acceptsFork (version : Nat) (fork : Fork) : Bool :=
   | _ => false
 
 /-- The number of parameters of a version of the method. -/
-def paramCount (version : Nat) : Nat :=
+def newPayloadParamCount (version : Nat) : Nat :=
   -- Version 6 takes five parameters, versions 4 and 5 four, and version 3 three.
   --
   -- Versions 1 and 2 take one, the payload.
@@ -88,7 +88,7 @@ def paramCount (version : Nat) : Nat :=
 /-- Whether a version of the method takes a version of the payload structure.
 
 Version 5 reads its structure, version 4, with its own decoder. -/
-def acceptsStructure (version layout : Nat) : Bool :=
+def acceptsNewPayloadStructure (version layout : Nat) : Bool :=
   match version with
   -- Version 1 takes `ExecutionPayloadV1`.
   | 1 => layout == 1
@@ -115,7 +115,7 @@ def payloadParam (version : Nat) (j : Json) :
     -- Another structure than the version takes is an invalid parameter, `-32602`.
     --
     -- Version 2 and step 1 of version 3 state that code, and EthLib gives it for version 1 too.
-    unless acceptsStructure version any.version do
+    unless acceptsNewPayloadStructure version any.version do
       invalid s!"payload: version {any.version} of the structure"
     return (any, none)
 
@@ -131,8 +131,8 @@ def newPayloadParams (version : Nat) (params : Json) :
   let params ← match params with
     | .arr items => pure items.toList
     | _ => invalid "params: not an array"
-  unless params.length == paramCount version ∧ params.all (!·.isNull) do
-    invalid s!"params: not {paramCount version} values"
+  unless params.length == newPayloadParamCount version ∧ params.all (!·.isNull) do
+    invalid s!"params: not {newPayloadParamCount version} values"
   let param (i : Nat) : Except EngineError Json :=
     match params[i]? with
     | some j => pure j
@@ -145,7 +145,7 @@ def newPayloadParams (version : Nat) (params : Json) :
     else pure none
   -- Parameter 3, from version 3: `parentBeaconBlockRoot`, 32 bytes of data.
   let beaconRoot ← if version ≥ 3 then
-    some <$> fixed "parentBeaconBlockRoot" 32 (← param 2) else pure none
+    some <$> fixedBytes "parentBeaconBlockRoot" 32 (← param 2) else pure none
   -- Parameter 4, from version 4: `executionRequests`, an array of data.
   let requests ← if version ≥ 4 then
     some <$> array "executionRequests" (bytes "request") (← param 3) else pure none
@@ -223,7 +223,7 @@ structure CheckedBlock (version : Nat) where
   /-- The fork of the payload. -/
   fork : Fork
   /-- The version takes payloads of the fork. -/
-  accepted : acceptsFork version fork = true
+  accepted : acceptsNewPayloadFork version fork = true
   /-- The block of the payload. -/
   block : Block fork Transaction
 
@@ -249,7 +249,7 @@ def checkNewPayload (config : ChainConfig) (version : Nat) (params : Json) :
   -- A payload before every fork is an unsupported fork too.
   let some fork := config.activeFork number timestamp | throw (.unsupportedFork none)
   -- The version takes the fork of the payload, or `-38005`.
-  if hAccepted : acceptsFork version fork = true then
+  if hAccepted : acceptsNewPayloadFork version fork = true then
     -- The structure of the fork, or `-32602`.
     --
     -- Version 2: `ExecutionPayloadV1` before Shanghai, and `ExecutionPayloadV2` from it.
@@ -259,10 +259,10 @@ def checkNewPayload (config : ChainConfig) (version : Nat) (params : Json) :
     -- The access list and the slot are given exactly from Glamsterdam.
     --
     -- These hold once the version takes the fork.
-    let beacon ← since (f := .dencun) "parentBeaconBlockRoot" beaconRoot
-    let requests ← since (f := .pectra) "executionRequests" requests
-    let accessList ← since (f := .glamsterdam) "blockAccessList" (amsterdam.map (·.1))
-    let slot ← since (f := .glamsterdam) "slotNumber" (amsterdam.map (·.2))
+    let beacon ← sinceOfOption (f := .dencun) "parentBeaconBlockRoot" beaconRoot
+    let requests ← sinceOfOption (f := .pectra) "executionRequests" requests
+    let accessList ← sinceOfOption (f := .glamsterdam) "blockAccessList" (amsterdam.map (·.1))
+    let slot ← sinceOfOption (f := .glamsterdam) "slotNumber" (amsterdam.map (·.2))
     -- Version 1 defines the statuses.
     --
     -- Version 1, step 6: a failed check of the payload alone is `INVALID`, with a null hash.

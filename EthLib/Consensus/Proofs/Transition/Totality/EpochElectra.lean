@@ -82,11 +82,11 @@ private theorem processPendingDeposits_effectiveBalance_lt {config : Config}
 /-- From Electra, the largest effective balance of a validator is at most the cap of the draws.
 
 The least balance to activate must be at most the cap of a compounding validator. -/
-private theorem withdrawalMaxEffectiveBalance_le_drawCap (electra : .pectra ≤ fork)
+private theorem maxEffectiveBalanceAtFork_le_drawCap (electra : .pectra ≤ fork)
     (activationCap : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     (validator : Validator) :
-    (withdrawalMaxEffectiveBalance preset fork validator).toNat ≤ drawCap preset fork := by
-  simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance, drawCap, electra, ↓reduceIte]
+    (maxEffectiveBalanceAtFork preset fork validator).toNat ≤ drawCap preset fork := by
+  simp only [maxEffectiveBalanceAtFork, getMaxEffectiveBalance, drawCap, electra, ↓reduceIte]
   split
   · exact Nat.le_refl _
   · exact UInt64.le_iff_toNat_le.mp activationCap
@@ -127,7 +127,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     (sized : ParticipationMatches state) (scoresMatch : InactivityScoresMatch state)
     -- Each effective balance is at most the largest one its credentials allow.
     (capped : ∀ validator ∈ state.validators.data,
-      validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork validator)
+      validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator)
     -- The sum of the effective balances is at most the budget.
     (summed : effectiveBalanceSum state ≤ budget)
     -- That sum plus one increment, times three, fits in 64 bits.
@@ -259,7 +259,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
   have largest : ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance := fun validator member =>
     Nat.le_trans (UInt64.le_iff_toNat_le.mp (capped validator member))
-      (withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset fork validator)
+      (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork validator)
   -- Justification and finalization change only the checkpoints and their bits.
   obtain ⟨justified, justifiedOk⟩ := processJustificationAndFinalization_total roots last room
     within ordered settled tripled sized (fun early => absurd altair (Nat.not_le_of_lt early))
@@ -437,7 +437,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
         kept4.exists_of_mem (Nat.le_of_eq load4.1) member
       rw [validators3] at oldMember
       have := capped old oldMember
-      unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance
+      unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance
         hasCompoundingWithdrawalCredential at this ⊢
       rw [same, credentials]
       exact this)
@@ -532,7 +532,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
       (Array.getElem?_eq_getElem (by rw [matched9]; exact insidePaid))
     rw [Array.getElem?_eq_getElem inside, Option.some.injEq] at read
     rw [read]
-    have cap := withdrawalMaxEffectiveBalance_le_drawCap electra activationCap
+    have cap := maxEffectiveBalanceAtFork_le_drawCap electra activationCap
       paid.validators.data[i]
     rcases choice with same | ⟨-, le⟩
     · have old := capped7 paid.validators.data[i] (by

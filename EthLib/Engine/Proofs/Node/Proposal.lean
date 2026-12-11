@@ -45,17 +45,17 @@ An older block is not accepted, and its total difficulty is at least its difficu
 
 The total that it records for its parent is then its own total minus its difficulty. -/
 def Consistent (node : Node) : Prop :=
-  ∀ hash b, node.blocks.lookup hash = some b →
-    b.block.header.hash = .ok hash ∧
-      (.paris ≤ b.block.fork ∨ b.validity.isAccepted = false ∧
-        ∃ total, b.powTotalDifficulty = some (total, total - b.block.header.difficulty) ∧
-          b.block.header.difficulty ≤ total)
+  ∀ (hash : Hash32) b, node.blocks[hash]? = some b →
+    b.toRecentBlock.header.hash = .ok hash ∧
+      (.paris ≤ b.toRecentBlock.fork ∨ b.validity.isAccepted = false ∧
+        ∃ total, b.powTotalDifficulty = some (total, total - b.toRecentBlock.header.difficulty) ∧
+          b.toRecentBlock.header.difficulty ≤ total)
 
 /-- A node that starts from a block is consistent. -/
-theorem consistent_of_start {config : ChainConfig} {transition : TransitionConfiguration}
+theorem consistent_of_ofAnchor {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : Execution.Blocks.RecentBlock} {post : Execution.State.State} {total : Nat}
-    (h : Node.start config transition anchor post total = some node) : node.Consistent := by
-  unfold start at h
+    (h : Node.ofAnchor config transition anchor post total = some node) : node.Consistent := by
+  unfold ofAnchor at h
   cases hh : anchor.header.hash with
   | error e => simp [hh, Except.toOption] at h
   | ok hash =>
@@ -72,10 +72,10 @@ theorem consistent_of_start {config : ChainConfig} {transition : TransitionConfi
       intro pow hp other b hb
       by_cases hne : other = hash
       · subst hne
-        simp only [ByHash.lookup_insert_self, Option.some.injEq] at hb
+        simp only [Std.TreeMap.getElem?_insert_self, Option.some.injEq] at hb
         subst hb
         exact ⟨hh, hp.imp_right fun h => ⟨rfl, h⟩⟩
-      · simp [ByHash.lookup_insert_of_ne _ _ hne] at hb
+      · simp [ByHash.getElem?_insert_of_ne _ _ hne] at hb
     by_cases hp : anchor.fork < .paris
     · by_cases hd : anchor.header.difficulty ≤ total
       · simp only [hp, hd, ↓reduceIte, Option.bind_eq_bind, Option.bind_some,
@@ -97,12 +97,12 @@ private theorem Consistent.of_blocks {node' : Node} (hc : node.Consistent)
 
 /-- Recording a block from Paris on, under its own hash, keeps a node consistent. -/
 private theorem Consistent.record {hash : Hash32} {b : KnownBlock} (hc : node.Consistent)
-    (hHash : b.block.header.hash = .ok hash) (hFork : .paris ≤ b.block.fork) :
+    (hHash : b.toRecentBlock.header.hash = .ok hash) (hFork : .paris ≤ b.toRecentBlock.fork) :
     (node.record hash b).Consistent := by
   intro other c hl
   by_cases hne : other = hash
   · subst hne
-    simp only [Node.record, ByHash.lookup_insert_self, Option.some.injEq] at hl
+    simp only [Node.record, Std.TreeMap.getElem?_insert_self, Option.some.injEq] at hl
     subst hl
     exact ⟨hHash, .inl hFork⟩
   · rw [record_lookup_of_ne _ _ hne] at hl
@@ -134,12 +134,12 @@ private theorem Consistent.executeOn {hash : Hash32}
   · exact Consistent.recordExecution hc hHash hFork
 
 /-- The answer by the parent of a block from Paris on, under its own hash, keeps consistency. -/
-private theorem Consistent.onParent {hash : Hash32}
+private theorem Consistent.newPayloadOnParent {hash : Hash32}
     {block : (fork : Fork) × Block fork Transaction}
     (hc : node.Consistent)
     (hHash : block.2.header.hash = .ok hash) (hFork : .paris ≤ block.1) :
-    (node.onParent hash block version params).2.Consistent := by
-  simp only [Node.onParent]
+    (node.newPayloadOnParent hash block version params).2.Consistent := by
+  simp only [Node.newPayloadOnParent]
   split
   · split
     · exact Consistent.executeOn hc hHash hFork
@@ -194,8 +194,8 @@ theorem Consistent.newPayloadStep (hc : node.Consistent) :
       · exact hc
       · exact hc
       -- A checked payload is from Paris on, since some version takes its fork.
-      · exact Consistent.onParent hc hHash
-          ((exists_acceptsFork_iff checked.fork).mp ⟨_, checked.accepted⟩)
+      · exact Consistent.newPayloadOnParent hc hHash
+          ((exists_acceptsNewPayloadFork_iff checked.fork).mp ⟨_, checked.accepted⟩)
 
 /-- A step of `engine_forkchoiceUpdated` keeps a node consistent. -/
 theorem Consistent.forkchoiceUpdatedStep (hc : node.Consistent) :
@@ -204,7 +204,7 @@ theorem Consistent.forkchoiceUpdatedStep (hc : node.Consistent) :
   simp only [Node.forkchoiceUpdatedStep]
   split
   · exact hv
-  · simp only [Node.updateStep]
+  · simp only [Node.forkchoiceUpdatedOnValidatedHead]
     split
     · exact Consistent.of_blocks hv rfl
     · exact hv
@@ -235,7 +235,7 @@ private theorem forkchoiceUpdatedStep_of_payloadId {status : PayloadStatus} {pid
     (h : (node.forkchoiceUpdatedStep version params).1 = .ok (status, some pid)) :
     ∃ state attributes st, forkchoiceUpdatedParams version params = .ok (state, attributes) ∧
       Engine.forkchoiceUpdated (node.validateHead version params).transition
-        (node.validateHead version params).tree (node.validateHead version params).finalized
+        (node.validateHead version params).payloadTree (node.validateHead version params).finalized
         state = .ok (st, some state.headBlockHash) ∧
       (node.forkchoiceUpdatedStep version params).2 =
         (node.validateHead version params).applyForkchoice state := by
@@ -243,7 +243,7 @@ private theorem forkchoiceUpdatedStep_of_payloadId {status : PayloadStatus} {pid
   · rw [forkchoiceUpdatedStep_answer _ _ _ hA] at h
     cases hCall : forkchoiceUpdatedCall (node.validateHead version params).config
       (node.validateHead version params).transition version
-      (node.validateHead version params).tree (node.validateHead version params).finalized
+      (node.validateHead version params).payloadTree (node.validateHead version params).finalized
       params with
     | error e => simp [hCall, Functor.map, Except.map] at h
     | ok r =>
@@ -270,15 +270,15 @@ theorem build_of_forkchoiceUpdatedBuildStep {builder : Builder} {status : Payloa
     {pid : PayloadId} {next : Node} {stored : StoredPayload}
     (hStep : node.forkchoiceUpdatedBuildStep builder version params =
       (.ok (status, some pid), next))
-    (hNone : node.builds.lookup pid = none) (hStored : next.store pid = some stored) :
+    (hNone : node.builds.lookup pid = none) (hStored : next.payloadStore pid = some stored) :
     ∃ state j decoded post b, forkchoiceUpdatedParams version params = .ok (state, some j) ∧
       payloadAttributesOfVersion version j = .ok decoded ∧
       next.forkchoice.headBlockHash = state.headBlockHash ∧
-      next.blocks.lookup state.headBlockHash = some b ∧ b.validity = .valid post ∧
+      next.blocks[state.headBlockHash]? = some b ∧ b.validity = .valid post ∧
       buildPayloadOnChain (next.chainAt state.headBlockHash post) version decoded
         (builder decoded).1 (builder decoded).2 = .ok ⟨stored.fork, stored.built⟩ := by
   obtain ⟨state, j, decoded, post, b, hp, hd, hb, hv, -, hbuild⟩ :=
-    store_of_forkchoiceUpdatedBuildStep hStep hNone hStored
+    payloadStore_of_forkchoiceUpdatedBuildStep hStep hNone hStored
   have hAns : (node.forkchoiceUpdatedStep version params).1 = .ok (status, some pid) := by
     rw [← forkchoiceUpdatedBuildStep_answer _ builder, hStep]
   obtain ⟨state', attributes, st, hp', -, hMid⟩ := forkchoiceUpdatedStep_of_payloadId hAns
@@ -289,7 +289,7 @@ theorem build_of_forkchoiceUpdatedBuildStep {builder : Builder} {status : Payloa
   simp only [hStep] at hBlocks hConfig hFc
   have hChain : next.chainAt state.headBlockHash post =
       (node.forkchoiceUpdatedStep version params).2.chainAt state.headBlockHash post := by
-    simp only [chainAt, recentTo, tree, hBlocks, hConfig]
+    simp only [chainAt, recentTo, payloadTree, hBlocks, hConfig]
   refine ⟨state, j, decoded, post, b, hp, hd, ?_, ?_, hv, ?_⟩
   · rw [hFc, hMid]
     rfl
@@ -347,8 +347,8 @@ theorem newPayloadStep_of_getPayloadStep {builder : Builder} {status : PayloadSt
       (.ok (status, some pid), next))
     (hNone : node.builds.lookup pid = none)
     (hGet : (next.getPayloadStep setup version' pid).1 = .ok r)
-    (accepts : acceptsFork version'' r.stored.fork = true)
-    (hKnown : ∀ b, next.blocks.lookup r.payload.blockHash = some b → b.validity ≠ .invalid) :
+    (accepts : acceptsNewPayloadFork version'' r.stored.fork = true)
+    (hKnown : ∀ b, next.blocks[r.payload.blockHash]? = some b → b.validity ≠ .invalid) :
     ∃ state j decoded attributes, forkchoiceUpdatedParams version params = .ok (state, some j) ∧
       payloadAttributesOfVersion version j = .ok decoded ∧
       PayloadAttributes.atFork decoded r.stored.fork = some attributes ∧
@@ -365,7 +365,7 @@ theorem newPayloadStep_of_getPayloadStep {builder : Builder} {status : PayloadSt
         (r.stored.bundle.commitments.map kzgCommitmentToVersionedHash)
         ((sinceValue r.stored.built.block.header.parentBeaconBlockRoot).getD 0)
         r.stored.built.requests)).1 = .ok (⟨.valid, some r.payload.blockHash⟩, none) := by
-  have hGet' : getPayload next.config setup next.store version' pid = .ok r := by
+  have hGet' : getPayload next.config setup next.payloadStore version' pid = .ok r := by
     rw [getPayloadStep_eq] at hGet
     exact hGet
   obtain ⟨hStored, -, hServes, -, -, hPay, -, -⟩ := of_getPayload_eq_ok hGet'
@@ -397,7 +397,8 @@ theorem newPayloadStep_of_getPayloadStep {builder : Builder} {status : PayloadSt
     rfl
   -- So the chain of the head passes the terminal block check in the tree of the next node.
   have hT := chainPassesTerminalCheck_of_forkchoiceUpdated hf
-  rw [show (node.validateHead version params).tree = next.tree by simp only [tree, hBlocks],
+  rw [show (node.validateHead version params).payloadTree = next.payloadTree by simp only
+      [payloadTree, hBlocks],
     ← hTr] at hT
   -- The next node is consistent, so the head is a block under its own hash.
   have hcn : next.Consistent := by
@@ -405,7 +406,7 @@ theorem newPayloadStep_of_getPayloadStep {builder : Builder} {status : PayloadSt
       builder
     rwa [hStep] at this
   obtain ⟨hHeadHash, hHeadFork⟩ := hcn _ _ hb
-  have hRecent : (next.chainAt state.headBlockHash post).recent.getLast? = some b.block :=
+  have hRecent : (next.chainAt state.headBlockHash post).recent.getLast? = some b.toRecentBlock :=
     recentTo_getLast? hb
   obtain ⟨parent, attributes, transactions, hLast, hAttr, -, hBuilt⟩ :=
     buildPayload_of_buildPayloadOnChain hbuild
@@ -440,14 +441,14 @@ theorem newPayloadStep_of_getPayloadStep {builder : Builder} {status : PayloadSt
     · simp [passesTerminalCheck, hP]
     · have htd : next.totalDifficulty state.headBlockHash = total := by
         simp [totalDifficulty, hb, hPow]
-      have hTree : next.tree.lookup state.headBlockHash = some b.toKnownPayload := by
-        rw [tree_lookup, hb]
+      have hTree : next.payloadTree[state.headBlockHash]? = some b.toKnownPayload := by
+        rw [payloadTree_lookup, hb]
         rfl
       rw [chainPassesTerminalCheck_of_lookup hTree hPow] at hT
       simp [passesTerminalCheck, htd, hD, hT]
   -- The node runs the payload on the head, its valid parent, or knows it as valid.
   exact newPayloadStep_valid_of_newPayloadOnChain hCheck hHash
-    (by rw [hPar]; exact validState_eq_some_iff.mpr ⟨b, hb, hv⟩) (by rw [hPar, hFc]) hKnown
+    (by rw [hPar]; exact validPostState_eq_some_iff.mpr ⟨b, hb, hv⟩) (by rw [hPar, hFc]) hKnown
     (by rw [hPar]; exact newPayloadOnChain_of_buildPayload hCheck hBuilt rfl hTerm)
 
 end Node

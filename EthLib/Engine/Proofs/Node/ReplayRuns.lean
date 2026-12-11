@@ -40,7 +40,7 @@ private theorem runBody_of_stateTransition {chain : BlockChain} {fork : Fork}
 
 /-- Each accepted block of a node is the block that the node decodes from its kept request. -/
 private def Decodes (node : Node) : Prop :=
-  ∀ hash b version params, node.blocks.lookup hash = some b →
+  ∀ (hash : Hash32) b version params, node.blocks[hash]? = some b →
     b.validity = .accepted version params → ∃ checked : CheckedBlock version,
       checkNewPayload node.config version params = .ok (.ok checked) ∧
         b.full = ⟨checked.fork, checked.block⟩
@@ -55,7 +55,7 @@ private theorem Decodes.record {hash : Hash32} {b : KnownBlock} (hd : node.Decod
   intro x c version params hc hval
   by_cases hx : x = hash
   · subst hx
-    simp only [Node.record, ByHash.lookup_insert_self, Option.some.injEq] at hc
+    simp only [Node.record, Std.TreeMap.getElem?_insert_self, Option.some.injEq] at hc
     subst hc
     exact hb version params hval
   · rw [record_lookup_of_ne _ _ hx] at hc
@@ -77,11 +77,11 @@ private theorem Decodes.executeOn {hash : Hash32}
       · exact hd
 
 /-- The answer by the parent to the block of a request keeps the property. -/
-private theorem Decodes.onParent {hash : Hash32} {version : Nat} {params : Lean.Json}
+private theorem Decodes.newPayloadOnParent {hash : Hash32} {version : Nat} {params : Lean.Json}
     {checked : CheckedBlock version} (hd : node.Decodes)
     (hC : checkNewPayload node.config version params = .ok (.ok checked)) :
-    (node.onParent hash ⟨checked.fork, checked.block⟩ version params).2.Decodes := by
-  simp only [Node.onParent]
+    (node.newPayloadOnParent hash ⟨checked.fork, checked.block⟩ version params).2.Decodes := by
+  simp only [Node.newPayloadOnParent]
   split
   · split
     · exact hd.executeOn
@@ -104,7 +104,7 @@ private theorem Decodes.newPayloadStep {version : Nat} {params : Lean.Json} (hd 
     · split
       · exact hd
       · exact hd
-      · exact hd.onParent hC
+      · exact hd.newPayloadOnParent hC
 
 /-- Validation keeps the property. -/
 private theorem Decodes.validateChain (hd : node.Decodes) (fuel : Nat) (hash : Hash32) :
@@ -133,7 +133,7 @@ private theorem Decodes.forkchoiceUpdatedStep {version : Nat} {params : Lean.Jso
   simp only [Node.forkchoiceUpdatedStep]
   split
   · exact hh
-  · simp only [updateStep]
+  · simp only [forkchoiceUpdatedOnValidatedHead]
     split
     · exact hh
     · exact hh
@@ -142,28 +142,29 @@ private theorem Decodes.forkchoiceUpdatedStep {version : Nat} {params : Lean.Jso
 
 /-- A block runs on the chain of its valid parent, or sits on the root hash with no transaction. -/
 private def RunsAt (node : Node) (root : Hash32) (b : KnownBlock) : Prop :=
-  (∃ before, node.validState b.full.2.header.parentHash = some before ∧
+  (∃ before, node.validPostState b.full.2.header.parentHash = some before ∧
     ∃ r, runBody (node.chainAt b.full.2.header.parentHash before) b.full.2 = .ok r) ∨
   (b.full.2.header.parentHash = root ∧ b.full.2.transactions = [])
 
 /-- Each known valid block of a node runs on the chain of its parent, or has no transaction. -/
 private def Runs (node : Node) (root : Hash32) : Prop :=
-  ∀ hash b post, node.blocks.lookup hash = some b → b.validity = .valid post → node.RunsAt root b
+  ∀ (hash : Hash32) b post, node.blocks[hash]? = some b → b.validity = .valid post →
+    node.RunsAt root b
 
 /-- A block that runs in a node runs the same in a later node that does not know the root. -/
 private theorem RunsAt.keeps {later : Node} {root : Hash32} {b : KnownBlock}
     (hv : node.ValidParents root) (hk : Keeps node later)
-    (hRoot : later.blocks.lookup root = none) (h : node.RunsAt root b) : later.RunsAt root b := by
+    (hRoot : later.blocks[root]? = none) (h : node.RunsAt root b) : later.RunsAt root b := by
   rcases h with ⟨before, hs, r, hr⟩ | h
-  · exact .inl ⟨before, hk.validState hs, r, by rw [hk.chainAt_eq hv hRoot hs]; exact hr⟩
+  · exact .inl ⟨before, hk.validPostState hs, r, by rw [hk.chainAt_eq hv hRoot hs]; exact hr⟩
   · exact .inr h
 
 /-- A later node whose valid blocks are known as such before keeps the property. -/
 private theorem Runs.mono {later : Node} {root : Hash32} (hR : node.Runs root)
     (hv : node.ValidParents root) (hk : Keeps node later)
-    (hRoot : later.blocks.lookup root = none)
-    (hNew : ∀ hash b post, later.blocks.lookup hash = some b → b.validity = .valid post →
-      node.blocks.lookup hash = some b) : later.Runs root :=
+    (hRoot : later.blocks[root]? = none)
+    (hNew : ∀ (hash : Hash32) b post, later.blocks[hash]? = some b → b.validity = .valid post →
+      node.blocks[hash]? = some b) : later.Runs root :=
   fun hash b post hb hval => (hR hash b post (hNew hash b post hb hval) hval).keeps hv hk hRoot
 
 /-- Recording a block over a new or accepted hash keeps the property.
@@ -171,15 +172,15 @@ private theorem Runs.mono {later : Node} {root : Hash32} (hR : node.Runs root)
 A valid recorded block must run on the chain of its parent, or have no transaction. -/
 private theorem Runs.record {root hash : Hash32} {b : KnownBlock} (hR : node.Runs root)
     (hv : node.ValidParents root)
-    (hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true)
-    (hRoot : (node.record hash b).blocks.lookup root = none)
+    (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
+    (hRoot : (node.record hash b).blocks[root]? = none)
     (hb : ∀ post, b.validity = .valid post → node.RunsAt root b) :
     (node.record hash b).Runs root := by
   intro x c post hc hval
   refine RunsAt.keeps hv (keeps_record hFresh) hRoot ?_
   by_cases hx : x = hash
   · subst hx
-    simp only [Node.record, ByHash.lookup_insert_self, Option.some.injEq] at hc
+    simp only [Node.record, Std.TreeMap.getElem?_insert_self, Option.some.injEq] at hc
     subst hc
     exact hb post hval
   · rw [record_lookup_of_ne _ _ hx] at hc
@@ -191,10 +192,10 @@ The block that runs is the block that the node records. -/
 private theorem Runs.executeOn {root hash : Hash32} {version : Nat} {params : Lean.Json}
     {checked : CheckedBlock version} {post : Execution.State.State} (hR : node.Runs root)
     (hv : node.ValidParents root)
-    (hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true)
+    (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
     (hC : checkNewPayload node.config version params = .ok (.ok checked))
-    (hp : node.validState checked.block.header.parentHash = some post) :
-    (node.executeOn hash ⟨checked.fork, checked.block⟩ post version params).2.blocks.lookup root =
+    (hp : node.validPostState checked.block.header.parentHash = some post) :
+    (node.executeOn hash ⟨checked.fork, checked.block⟩ post version params).2.blocks[root]? =
       none →
       (node.executeOn hash ⟨checked.fork, checked.block⟩ post version params).2.Runs root := by
   simp only [Node.executeOn]
@@ -221,17 +222,18 @@ private theorem Runs.executeOn {root hash : Hash32} {version : Nat} {params : Le
       exact hR.record hv hFresh hRoot fun _ _ => .inl ⟨post, hp, runBody_of_stateTransition hST⟩
 
 /-- The answer by the parent to the block of a request, over a new or accepted hash, keeps it. -/
-private theorem Runs.onParent {root hash : Hash32} {version : Nat} {params : Lean.Json}
+private theorem Runs.newPayloadOnParent {root hash : Hash32} {version : Nat} {params : Lean.Json}
     {checked : CheckedBlock version} (hR : node.Runs root) (hv : node.ValidParents root)
-    (hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true)
+    (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
     (hC : checkNewPayload node.config version params = .ok (.ok checked)) :
-    (node.onParent hash ⟨checked.fork, checked.block⟩ version params).2.blocks.lookup root =
-      none → (node.onParent hash ⟨checked.fork, checked.block⟩ version params).2.Runs root := by
-  simp only [Node.onParent]
+    (node.newPayloadOnParent hash ⟨checked.fork, checked.block⟩ version params).2.blocks[root]? =
+      none → (node.newPayloadOnParent hash ⟨checked.fork, checked.block⟩ version
+          params).2.Runs root := by
+  simp only [Node.newPayloadOnParent]
   split
   · rename_i blk pow post hp
     split
-    · exact hR.executeOn hv hFresh hC (validState_eq_some_iff.mpr ⟨_, hp, rfl⟩)
+    · exact hR.executeOn hv hFresh hC (validPostState_eq_some_iff.mpr ⟨_, hp, rfl⟩)
     · exact fun hRoot => hR.record hv hFresh hRoot fun _ h => by cases h
   · exact fun hRoot => hR.record hv hFresh hRoot fun _ h => by cases h
   · exact fun hRoot => hR.record hv hFresh hRoot fun _ h => by cases h
@@ -240,7 +242,7 @@ private theorem Runs.onParent {root hash : Hash32} {version : Nat} {params : Lea
 /-- A step of `engine_newPayload` keeps the property. -/
 private theorem Runs.newPayloadStep {root : Hash32} {version : Nat} {params : Lean.Json}
     (hR : node.Runs root) (hv : node.ValidParents root) :
-    (node.newPayloadStep version params).2.blocks.lookup root = none →
+    (node.newPayloadStep version params).2.blocks[root]? = none →
       (node.newPayloadStep version params).2.Runs root := by
   unfold Node.newPayloadStep
   split
@@ -255,7 +257,7 @@ private theorem Runs.newPayloadStep {root : Hash32} {version : Nat} {params : Le
       · exact fun _ => hR
       · rename_i hNotValid hNotInvalid
         -- The payload is neither valid nor invalid, so it is new or accepted.
-        refine hR.onParent hv (fun ⟨blk, pow, v⟩ hk => ?_) hC
+        refine hR.newPayloadOnParent hv (fun ⟨blk, pow, v⟩ hk => ?_) hC
         cases v with
         | valid post => exact absurd hk (hNotValid blk pow post)
         | invalid => exact absurd hk (hNotInvalid blk pow)
@@ -264,7 +266,7 @@ private theorem Runs.newPayloadStep {root : Hash32} {version : Nat} {params : Le
 /-- Validation keeps the property. -/
 private theorem Runs.validateChain {root : Hash32} (hR : node.Runs root)
     (hv : node.ValidParents root) (hd : node.Decodes) (fuel : Nat) (hash : Hash32) :
-    (node.validateChain fuel hash).blocks.lookup root = none →
+    (node.validateChain fuel hash).blocks[root]? = none →
       (node.validateChain fuel hash).Runs root := by
   induction fuel generalizing node hash with
   | zero => exact fun _ => hR
@@ -278,10 +280,11 @@ private theorem Runs.validateChain {root : Hash32} (hR : node.Runs root)
       subst hfull
       have hv' := hv.validateChain fuel checked.block.header.parentHash
       -- The block is still accepted after the validation of the chain of its parent.
-      have hk : (node.validateChain fuel checked.block.header.parentHash).blocks.lookup hash =
+      have hk : (node.validateChain fuel checked.block.header.parentHash).blocks[hash]? =
           some _ := validateChain_lookup_accepted hb rfl fuel
-      have hFresh : ∀ c, (node.validateChain fuel checked.block.header.parentHash).blocks.lookup
-          hash = some c → c.validity.isAccepted = true := by
+      have hFresh : ∀ c,
+          (node.validateChain fuel checked.block.header.parentHash).blocks[hash]? = some c →
+            c.validity.isAccepted = true := by
         intro c hc
         rw [hk] at hc
         cases hc
@@ -295,7 +298,7 @@ private theorem Runs.validateChain {root : Hash32} (hR : node.Runs root)
         intro hRoot
         have hRootM := (keeps_executeOn hFresh).lookup_eq_none hRoot
         exact (ih hR hv hd checked.block.header.parentHash hRootM).executeOn hv' hFresh hC'
-          (validState_eq_some_iff.mpr ⟨_, hp, rfl⟩) hRoot
+          (validPostState_eq_some_iff.mpr ⟨_, hp, rfl⟩) hRoot
       · intro hRoot
         have hRootM := (keeps_record hFresh).lookup_eq_none hRoot
         exact (ih hR hv hd checked.block.header.parentHash hRootM).record hv' hFresh hRoot
@@ -306,9 +309,9 @@ private theorem Runs.validateChain {root : Hash32} (hR : node.Runs root)
 /-- A step of `engine_forkchoiceUpdated` keeps the property. -/
 private theorem Runs.forkchoiceUpdatedStep {root : Hash32} {version : Nat} {params : Lean.Json}
     (hR : node.Runs root) (hv : node.ValidParents root) (hd : node.Decodes) :
-    (node.forkchoiceUpdatedStep version params).2.blocks.lookup root = none →
+    (node.forkchoiceUpdatedStep version params).2.blocks[root]? = none →
       (node.forkchoiceUpdatedStep version params).2.Runs root := by
-  have hh : (node.validateHead version params).blocks.lookup root = none →
+  have hh : (node.validateHead version params).blocks[root]? = none →
       (node.validateHead version params).Runs root := by
     simp only [Node.validateHead]
     split
@@ -317,7 +320,7 @@ private theorem Runs.forkchoiceUpdatedStep {root : Hash32} {version : Nat} {para
   simp only [Node.forkchoiceUpdatedStep]
   split
   · exact hh
-  · simp only [updateStep]
+  · simp only [forkchoiceUpdatedOnValidatedHead]
     split
     · exact hh
     · exact hh
@@ -330,59 +333,60 @@ private theorem newPayloadStep_forkchoice (node : Node) (version : Nat) (params 
   (congrArg Node.forkchoice (newPayloadStep_with_blocks node version params) :)
 
 /-- A known block that is valid has a state after it. -/
-private theorem validState_of_isValid {hash : Hash32} {b : KnownBlock}
-    (hb : node.blocks.lookup hash = some b) (hv : b.validity.isValid = true) :
-    ∃ s, node.validState hash = some s := by
+private theorem validPostState_of_isValid {hash : Hash32} {b : KnownBlock}
+    (hb : node.blocks[hash]? = some b) (hv : b.validity.isValid = true) :
+    ∃ s, node.validPostState hash = some s := by
   obtain ⟨full, pow, v⟩ := b
   cases v with
-  | valid p => exact ⟨p, validState_eq_some_iff.mpr ⟨_, hb, rfl⟩⟩
+  | valid p => exact ⟨p, validPostState_eq_some_iff.mpr ⟨_, hb, rfl⟩⟩
   | invalid => simp [Validity.isValid] at hv
   | accepted _ _ => simp [Validity.isValid] at hv
 
 /-- Every node that the steps reach from a node that starts from a block has a valid head. -/
 private theorem Reachable.head_valid {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat} {start : Node}
-    (hStart : Node.start config transition anchor post total = some start)
-    (hr : Reachable start node) : ∃ s, node.validState node.forkchoice.headBlockHash = some s := by
+    (hStart : Node.ofAnchor config transition anchor post total = some start)
+    (hr : Reachable start node) : ∃ s, node.validPostState
+        node.forkchoice.headBlockHash = some s := by
   induction hr with
   | refl =>
-    obtain ⟨hash, pow, hb, hh⟩ := blocks_of_start hStart
+    obtain ⟨hash, pow, hb, hh⟩ := blocks_of_ofAnchor hStart
     rw [hh]
     refine ⟨post, ?_⟩
-    unfold Node.validState
+    unfold Node.validPostState
     rw [hb]
     simp
   | newPayload version params _ ih =>
     obtain ⟨s, hs⟩ := ih
     rw [newPayloadStep_forkchoice]
-    exact ⟨s, (Reachable.newPayload version params .refl).validState hs⟩
+    exact ⟨s, (Reachable.newPayload version params .refl).validPostState hs⟩
   | @forkchoiceUpdated n version params _ ih =>
     obtain ⟨s, hs⟩ := ih
     rcases forkchoiceUpdatedStep_head_valid n version params with h | ⟨b, hb, hv⟩
     · rw [h]
-      exact ⟨s, (Reachable.forkchoiceUpdated version params .refl).validState hs⟩
-    · exact validState_of_isValid hb hv
+      exact ⟨s, (Reachable.forkchoiceUpdated version params .refl).validPostState hs⟩
+    · exact validPostState_of_isValid hb hv
   | @forkchoiceUpdatedBuild n builder version params _ ih =>
     obtain ⟨s, hs⟩ := ih
-    rw [(forkchoiceUpdatedBuildStep_keeps _ _ _ _).2.2, validState_of_blocks_eq
+    rw [(forkchoiceUpdatedBuildStep_keeps _ _ _ _).2.2, validPostState_of_blocks_eq
       (forkchoiceUpdatedBuildStep_keeps _ _ _ _).1]
     rcases forkchoiceUpdatedStep_head_valid n version params with h | ⟨b, hb, hv⟩
     · rw [h]
-      exact ⟨s, (Reachable.forkchoiceUpdated version params .refl).validState hs⟩
-    · exact validState_of_isValid hb hv
+      exact ⟨s, (Reachable.forkchoiceUpdated version params .refl).validPostState hs⟩
+    · exact validPostState_of_isValid hb hv
   | getPayload setup version id _ ih => exact ih
 
 /-- In every node reached from a starting block, each accepted block is the block of its request. -/
 private theorem Reachable.decodes {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat} {start : Node}
-    (hStart : Node.start config transition anchor post total = some start)
+    (hStart : Node.ofAnchor config transition anchor post total = some start)
     (hr : Reachable start node) : node.Decodes := by
   induction hr with
   | refl =>
-    obtain ⟨hash, pow, hb, -⟩ := blocks_of_start hStart
+    obtain ⟨hash, pow, hb, -⟩ := blocks_of_ofAnchor hStart
     intro x c v p hc hval
     rw [hb] at hc
-    cases ByHash.eq_of_lookup_insert_empty hc
+    cases ByHash.eq_of_getElem?_insert_empty hc
     cases hval
   | newPayload version params _ ih => exact ih.newPayloadStep
   | forkchoiceUpdated version params _ ih => exact ih.forkchoiceUpdatedStep
@@ -400,16 +404,16 @@ The starting block may instead have no transaction.
 It assumes that the node knows no block under the parent hash of the starting block. -/
 private theorem Reachable.runs {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat} {start : Node}
-    (hStart : Node.start config transition anchor post total = some start)
-    (hr : Reachable start node) (hRoot : node.blocks.lookup anchor.header.parentHash = none) :
+    (hStart : Node.ofAnchor config transition anchor post total = some start)
+    (hr : Reachable start node) (hRoot : node.blocks[anchor.header.parentHash]? = none) :
     node.Runs anchor.header.parentHash := by
-  have hv₀ := validParents_of_start hStart
+  have hv₀ := validParents_of_ofAnchor hStart
   induction hr with
   | refl =>
-    obtain ⟨hash, pow, hb, -⟩ := blocks_of_start hStart
+    obtain ⟨hash, pow, hb, -⟩ := blocks_of_ofAnchor hStart
     intro x c v hc hval
     rw [hb] at hc
-    cases ByHash.eq_of_lookup_insert_empty hc
+    cases ByHash.eq_of_getElem?_insert_empty hc
     exact .inr ⟨rfl, rfl⟩
   | newPayload version params hr' ih =>
     have hPrev := (Reachable.newPayload version params .refl).lookup_eq_none hRoot
@@ -421,8 +425,8 @@ private theorem Reachable.runs {config : ChainConfig} {transition : TransitionCo
     have hPrev := (Reachable.forkchoiceUpdatedBuild builder version params .refl).lookup_eq_none
       hRoot
     obtain ⟨hb, hc, -⟩ := forkchoiceUpdatedBuildStep_keeps n builder version params
-    have hRootF : (n.forkchoiceUpdatedStep version params).2.blocks.lookup
-        anchor.header.parentHash = none := by
+    have hRootF :
+        (n.forkchoiceUpdatedStep version params).2.blocks[anchor.header.parentHash]? = none := by
       rw [← hb]
       exact hRoot
     have hF := (ih hPrev).forkchoiceUpdatedStep (hr'.validParents hv₀) (hr'.decodes hStart)

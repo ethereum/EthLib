@@ -96,20 +96,20 @@ theorem effectiveBalance_ge_of_voterRun (altair : .altair ≤ fork)
       --
       -- The cap there is its largest effective balance at the start.
       min validator.effectiveBalance.toNat
-        (cappedFloor preset (withdrawalMaxEffectiveBalance preset fork validator) balance) ≤
+        (cappedFloor preset (maxEffectiveBalanceAtFork preset fork validator) balance) ≤
         now.effectiveBalance.toNat := by
   -- The stake of a voter is its effective balance, so it changes only at the epoch transitions.
   --
   -- Along the run the voter keeps its key and cap, its capped balance does not fall.
   have kept : ∀ t ≤ epochs, ∃ current later,
       (states t).validators.data[index]? = some current ∧ current.pubkey = key ∧
-      withdrawalMaxEffectiveBalance preset fork current =
-        withdrawalMaxEffectiveBalance preset fork validator ∧
+      maxEffectiveBalanceAtFork preset fork current =
+        maxEffectiveBalanceAtFork preset fork validator ∧
       (states t).balances.data[index]? = some later ∧
-      (min balance (withdrawalMaxEffectiveBalance preset fork validator)).toNat ≤
-        (min later (withdrawalMaxEffectiveBalance preset fork validator)).toNat ∧
+      (min balance (maxEffectiveBalanceAtFork preset fork validator)).toNat ≤
+        (min later (maxEffectiveBalanceAtFork preset fork validator)).toNat ∧
       min validator.effectiveBalance.toNat
-        (cappedFloor preset (withdrawalMaxEffectiveBalance preset fork validator) balance) ≤
+        (cappedFloor preset (maxEffectiveBalanceAtFork preset fork validator) balance) ≤
         current.effectiveBalance.toNat := by
     intro t
     induction t with
@@ -130,7 +130,7 @@ theorem effectiveBalance_ge_of_voterRun (altair : .altair ≤ fork)
       -- Between epoch transitions, the steps of a voter do not lower its capped balance.
       obtain ⟨final, atFinal, finalKey, finalEffective, finalCap, capped⟩ :=
         voterSteps_kept (steps t during) atNow (nowKey.trans currentKey)
-      have nowCap := (withdrawalMaxEffectiveBalance_of_credentials (preset := preset)
+      have nowCap := (maxEffectiveBalanceAtFork_of_credentials (preset := preset)
         (fork := fork) nowCredentials).trans currentCap
       rw [nowCap] at capped finalCap
       rw [currentCap] at effectiveOk
@@ -139,7 +139,7 @@ theorem effectiveBalance_ge_of_voterRun (altair : .altair ≤ fork)
       have raisedNat := UInt64.le_iff_toNat_le.mp raised
       rw [UInt64.toNat_min, UInt64.toNat_min] at settledNat capLow
       have floorLow := cappedFloor_mono (preset := preset)
-        (cap := withdrawalMaxEffectiveBalance preset fork validator) (low := balance)
+        (cap := maxEffectiveBalanceAtFork preset fork validator) (low := balance)
         (high := settled) (UInt64.le_iff_toNat_le.mpr (by
           rw [UInt64.toNat_min, UInt64.toNat_min]; omega))
       have updatedLow := min_le_updatedEffectiveBalance effectiveOk
@@ -192,7 +192,7 @@ theorem twoThirds_of_leakRun_start (altair : .altair ≤ fork)
       (states 0).balances.data[j]? = some balance ∧
       validator.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0 ∧
       (balance.toNat ≤ validator.effectiveBalance.toNat + preset.upwardBand ∨
-        withdrawalMaxEffectiveBalance preset fork validator ≤ validator.effectiveBalance) ∧
+        maxEffectiveBalanceAtFork preset fork validator ≤ validator.effectiveBalance) ∧
       balance.toNat ≤ start)
     (thresholdAligned : threshold % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
     (wide : preset.downwardBand < threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
@@ -227,7 +227,7 @@ theorem twoThirds_of_leakRun_start (altair : .altair ≤ fork)
       (states 0).validators.data[v.toNat]? = some validator ∧ validator.pubkey = voterKeys v ∧
       (states 0).balances.data[v.toNat]? = some balance ∧
       stake v ≤ min validator.effectiveBalance.toNat
-        (cappedFloor preset (withdrawalMaxEffectiveBalance preset fork validator) balance))
+        (cappedFloor preset (maxEffectiveBalanceAtFork preset fork validator) balance))
     -- The starting stake of the voters is at least twice the threshold per absent validator.
     (strong : 2 * absents.length * threshold ≤ (voters.map stake).sum)
     -- In the final state, these two only name the totals.

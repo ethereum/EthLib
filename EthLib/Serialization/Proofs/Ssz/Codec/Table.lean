@@ -70,7 +70,7 @@ def slotsOf (fields : List Desc) (parts : List Bytes) : List (Bool × Bytes) :=
   (fields.map Desc.isFixed).zip parts
 
 /-- What reading the fixed part is meant to answer with. -/
-def expectedSlots (bodyStart : Nat) : List Desc → List Bytes → List Slot
+def expectedSlots (bodyStart : Nat) : List Desc → List Bytes → List FixedPartSlot
   | [], _ => []
   | _ :: _, [] => []
   | field :: fields, part :: parts =>
@@ -284,10 +284,10 @@ theorem map_expectedSlots_of_no_offsets :
     ∀ (fields : List Desc) (parts : List Bytes) (bodyStart : Nat),
       fields.length = parts.length →
       bodyOffsets bodyStart fields parts = [] →
-      (expectedSlots bodyStart fields parts).map Slot.held = parts := by
+      (expectedSlots bodyStart fields parts).map FixedPartSlot.held = parts := by
   -- Every surviving slot must hold its field bytes directly.
   intro fields parts bodyStart paired named
-  fun_induction expectedSlots bodyStart fields parts <;> simp_all [bodyOffsets, Slot.held]
+  fun_induction expectedSlots bodyStart fields parts <;> simp_all [bodyOffsets, FixedPartSlot.held]
   exact List.eq_nil_of_length_eq_zero paired.symm
 
 /-- A struct whose fields all have a width is that wide, and opens no body. -/

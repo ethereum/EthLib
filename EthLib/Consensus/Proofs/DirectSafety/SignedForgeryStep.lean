@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.DirectSafety.SignedForgery
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiKeyLog
+import EthLib.Base.Proofs.ListFind
 
 /-!
 # Proofs: a failed header check of two runs gives a forger, with the calls' hashes counted
@@ -175,50 +176,17 @@ private theorem TwoRunsOnlyAdversary.pickCall_wins {pks : Fin n → ByteArray}
         G2Sub.encode (st.tableHash g2 c.2.1))).Wins pks st.signed (st.tableHash g2
           (pickCall pks calls ((r, log), (calls r).map fun c =>
             G2Sub.encode (st.tableHash g2 c.2.1))).call.2.1) := by
-  set f := fun c : BLSPubkey × ByteArray × BLSSignature => G2Sub.encode (st.tableHash g2 c.2.1)
-  -- An entry of the listed calls zipped with their hashes is a listed call and its hash.
-  have key : ∀ (l : List (BLSPubkey × ByteArray × BLSSignature)) e, e ∈ l.zip (l.map f) →
-      e.2 = f e.1 ∧ e.1 ∈ l := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons c l ih =>
-      intro e he
-      simp only [List.map_cons, List.zip_cons_cons, List.mem_cons] at he
-      rcases he with rfl | he
-      · simp
-      · exact ⟨(ih e he).1, List.mem_cons_of_mem _ (ih e he).2⟩
-  have entry : ∀ (l : List (BLSPubkey × ByteArray × BLSSignature)) c, c ∈ l →
-      (c, f c) ∈ l.zip (l.map f) := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons c' l ih =>
-      intro c hc
-      simp only [List.map_cons, List.zip_cons_cons, List.mem_cons] at hc ⊢
-      rcases hc with rfl | hc
-      · exact Or.inl rfl
-      · exact Or.inr (ih c hc)
-  -- An entry wins exactly when its call wins with the table's hash.
-  have hentry : ∀ e ∈ (calls r).zip ((calls r).map f),
-      entryWins pks (MultiSpec.signRequests log) r e = true ↔
-      ({ r with call := e.1 } : TwoRunsForgery preset).Wins pks st.signed
-        (st.tableHash g2 e.1.2.1) := by
-    classical
-    intro e he
-    unfold entryWins
-    rw [decide_eq_true_iff, (key _ e he).1, decodeSignature_encode, hsig]
-    rfl
-  cases hf : ((calls r).zip ((calls r).map f)).find?
-      (entryWins pks (MultiSpec.signRequests log) r) with
-  | none =>
-    rw [List.find?_eq_none] at hf
-    exact absurd ((hentry _ (entry _ call hmem)).2 hw) (hf _ (entry _ call hmem))
-  | some e =>
-    have he := List.mem_of_find?_eq_some hf
-    have hwin := (hentry e he).1 (List.find?_some hf)
-    simp only [pickCall, hf, Option.map_some, Option.getD_some]
-    exact ⟨(key _ e he).2, hwin⟩
+  classical
+  obtain ⟨e, hf, he, hwin⟩ := Base.find?_zip_map_of_mem (calls r)
+    (fun c => G2Sub.encode (st.tableHash g2 c.2.1)) (entryWins pks (MultiSpec.signRequests log) r)
+    (fun c => ({ r with call := c } : TwoRunsForgery preset).Wins pks st.signed
+      (st.tableHash g2 c.2.1))
+    (fun c _ => by
+      unfold entryWins
+      rw [decide_eq_true_iff, decodeSignature_encode, hsig]
+      rfl) hmem hw
+  simp only [pickCall, hf, Option.map_some, Option.getD_some]
+  exact ⟨he, hwin⟩
 
 /-! ## The bound -/
 

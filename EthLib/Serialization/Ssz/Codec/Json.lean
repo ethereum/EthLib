@@ -62,12 +62,12 @@ inductive Spelling where
   deriving Inhabited
 
 /-- The spelling to use where none was recorded, which marks no alias anywhere. -/
-def Spelling.opaque : Spelling := .plain []
+def Spelling.unmarked : Spelling := .plain []
 
 /-- The spelling recorded for the declaration at one position. -/
 def Spelling.part : Spelling → Nat → Spelling
-  | .plain parts, position => parts.getD position .opaque
-  | .byte, _ | .digits, _ | .text, _ => .opaque
+  | .plain parts, position => parts.getD position .unmarked
+  | .byte, _ | .digits, _ | .text, _ => .unmarked
 
 /-- Whether a one-byte integer here is the byte alias. -/
 def Spelling.isByte : Spelling → Bool
@@ -150,11 +150,11 @@ def byteElements (data : Bytes) : List Value :=
   data.data.toList.map fun byte => .uint byte.toNat
 
 /-- Digits in a string, which is how the mapping writes an integer. -/
-def decimal (n : Nat) : Json := .str (toString n)
+def decimalJson (n : Nat) : Json := .str (toString n)
 
 /-- One decimal string per byte. -/
 def byteDigitsJson (data : Bytes) : Json :=
-  .arr (data.data.map fun byte => decimal byte.toNat)
+  .arr (data.data.map fun byte => decimalJson byte.toNat)
 
 /-- The document of a byte list: one hex string, its text, or one decimal string per byte. -/
 def byteListJson (spelling : Spelling) (data : Bytes) : Json :=
@@ -271,7 +271,7 @@ def jsonOf (shape : Desc) (spelling : Spelling) (value : Value) : Except Err Jso
     --
     -- The alias is a one-byte integer, so no wider integer is written as hex.
     else if spelling.isByte && width == 1 then .ok (.str (toHex ⟨#[UInt8.ofNat n]⟩))
-    else .ok (decimal n)
+    else .ok (decimalJson n)
   -- Vector[byte, N]: the hex string of its `N` bytes.
   | .byteVector length, .bytes data =>
     if data.size == length then .ok (.str (toHex data)) else .error (.scope length data.size)
@@ -307,7 +307,7 @@ def jsonOf (shape : Desc) (spelling : Spelling) (value : Value) : Except Err Jso
   | .compatibleUnion selectors options, .union selector data => do
     let option ← lookupOption selectors options selector
     let position := (selectors.findIdx? (· == selector)).getD 0
-    return .mkObj [("selector", decimal selector),
+    return .mkObj [("selector", decimalJson selector),
       ("data", ← jsonOf option (spelling.part position) data)]
   | _, _ => .error .typeMismatch
 termination_by (sizeOf value, 2)

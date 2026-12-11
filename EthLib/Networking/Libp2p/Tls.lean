@@ -106,7 +106,7 @@ def TlsCertError.code : TlsCertError → UInt32
   | .peerId => 13
 
 /-- Lift a DER reader's error to the certificate boundary. -/
-def der {α : Type} (value : Except Der.Error α) : Except TlsCertError α :=
+def liftDerError {α : Type} (value : Except Der.Error α) : Except TlsCertError α :=
   value.mapError .der
 
 /-- Children of a value with the expected tag. -/
@@ -114,18 +114,18 @@ def fields (tag : UInt8) (value : Der.Value) : Except TlsCertError (List Der.Val
   -- X.690 §8.1.2: the identifier octet encodes the tag that the place in the structure gives.
   ensure (value.tag = tag) .certificate
   -- X.690 §§8.9.2, 8.10.2 and 8.12.2: the contents are complete encodings of the components.
-  der (Der.children value.content)
+  liftDerError (Der.children value.content)
 
 /-- An AlgorithmIdentifier with at most one parameter (RFC 5280 §4.1.1.2). -/
 def readAlgorithm (value : Der.Value) : Except TlsCertError (Oid × ByteArray) := do
   -- `AlgorithmIdentifier ::= SEQUENCE { algorithm OBJECT IDENTIFIER, parameters ANY ... }`.
   match ← fields 0x30 value with
   -- The parameters are OPTIONAL: absent, they are returned empty.
-  | [oid] => return (← der (Der.oid oid), .empty)
+  | [oid] => return (← liftDerError (Der.oid oid), .empty)
   -- Present, they are one DER value, kept in its encoding for the algorithm to read.
   | [oid, parameter] =>
-    let _ ← der (Der.validate parameter)
-    return (← der (Der.oid oid), parameter.encoded)
+    let _ ← liftDerError (Der.validate parameter)
+    return (← liftDerError (Der.oid oid), parameter.encoded)
   | _ => throw .certificate
 
 /-- Decimal ASCII digits, used by the certificate time formats. -/
@@ -210,7 +210,7 @@ def readName (value : Der.Value) : Except TlsCertError Unit := do
   rdns.forM fun rdn => do
     -- `RelativeDistinguishedName ::= SET SIZE (1..MAX) OF AttributeTypeAndValue`.
     ensure (rdn.tag = 0x31) .certificate
-    let found ← der (Der.headers rdn.content 0 rdn.content.size)
+    let found ← liftDerError (Der.headers rdn.content 0 rdn.content.size)
     ensure (found ≠ []) .certificate
     -- X.690 §11.6: the encodings of a set-of value appear in ascending order.
     --
@@ -225,8 +225,8 @@ def readName (value : Der.Value) : Except TlsCertError Unit := do
       -- The type is an OBJECT IDENTIFIER, and the value any valid DER value.
       match ← fields 0x30 item with
       | [oid, value] =>
-        let _ ← der (Der.oid oid)
-        let _ ← der (Der.validate value)
+        let _ ← liftDerError (Der.oid oid)
+        let _ ← liftDerError (Der.validate value)
         pure ()
       | _ => throw .certificate
 
@@ -238,13 +238,13 @@ def readExtension (value : Der.Value) : Except TlsCertError Extension := do
   | [oid, data] =>
     -- `extnValue OCTET STRING`, tag 4.
     ensure (data.tag = 4) .certificate
-    return ⟨← der (Der.oid oid), false, data.content⟩
+    return ⟨← liftDerError (Der.oid oid), false, data.content⟩
   | [oid, critical, data] =>
     ensure (data.tag = 4) .certificate
-    let flag ← der (Der.boolean critical)
+    let flag ← liftDerError (Der.boolean critical)
     -- X.690 §11.5: DER never encodes a component equal to its default, so it is TRUE.
     ensure (flag = true) .certificate
-    return ⟨← der (Der.oid oid), flag, data.content⟩
+    return ⟨← liftDerError (Der.oid oid), flag, data.content⟩
   | _ => throw .certificate
 
 /-- Read optional unique identifiers, then extensions, in their ASN.1 order. -/
@@ -256,7 +256,7 @@ def readTail (version : Nat) (tail : List Der.Value) :
       if value.tag = 0x81 then
         -- §4.1.2.8: if present, the version MUST be v2 or v3.
         ensure (1 ≤ version) .certificate
-        let _ ← der (Der.validBits value.content)
+        let _ ← liftDerError (Der.validBits value.content)
         pure (true, rest)
       else pure (false, tail)
     | [] => pure (false, [])
@@ -266,7 +266,7 @@ def readTail (version : Nat) (tail : List Der.Value) :
       if value.tag = 0x82 then
         -- §4.1.2.8: if present, the version MUST be v2 or v3.
         ensure (1 ≤ version) .certificate
-        let _ ← der (Der.validBits value.content)
+        let _ ← liftDerError (Der.validBits value.content)
         pure (true, rest)
       else pure (false, tail)
     | [] => pure (false, [])
@@ -277,7 +277,7 @@ def readTail (version : Nat) (tail : List Der.Value) :
       -- §4.1.2.9: if present, the version MUST be v3, whose value is 2.
       ensure (version = 2 ∧ wrapper.tag = 0xa3) .certificate
       -- X.690 §8.14.3: the explicit tag holds the complete encoding of one SEQUENCE.
-      let sequence ← der (Der.exact 0x30 wrapper.content)
+      let sequence ← liftDerError (Der.exact 0x30 wrapper.content)
       -- `Extensions ::= SEQUENCE SIZE (1..MAX) OF Extension`.
       let values ← fields 0x30 sequence
       ensure (values ≠ []) .certificate
@@ -300,14 +300,14 @@ Only low-tag-number DER is read.
 Certificate signature and key algorithms are checked separately by authentication. -/
 def readCertificate (input : ByteArray) : Except TlsCertError Certificate := do
   -- One DER value, with no byte after it.
-  let outer ← der (Der.exact 0x30 input)
+  let outer ← liftDerError (Der.exact 0x30 input)
   -- `Certificate ::= SEQUENCE { tbsCertificate, signatureAlgorithm, signatureValue }`.
   match ← fields 0x30 outer with
   | [tbs, algorithm, signature] =>
     -- §4.1.1.2: `signatureAlgorithm AlgorithmIdentifier`.
     let (signatureAlgorithm, signatureParameters) ← readAlgorithm algorithm
     -- §4.1.1.3: `signatureValue BIT STRING`.
-    let signature ← der (Der.bitString signature)
+    let signature ← liftDerError (Der.bitString signature)
     -- `TBSCertificate ::= SEQUENCE { ... }`, its fields in order.
     let values ← fields 0x30 tbs
     -- `version [0] EXPLICIT Version DEFAULT v1`.
@@ -316,8 +316,8 @@ def readCertificate (input : ByteArray) : Except TlsCertError Certificate := do
     let (version, values) ← match values with
       | first :: rest =>
         if first.tag = 0xa0 then
-          let integer ← der (Der.exact 2 first.content)
-          let version ← der (Der.natural integer)
+          let integer ← liftDerError (Der.exact 2 first.content)
+          let version ← liftDerError (Der.natural integer)
           -- X.690 §11.5: DER omits the default v1, so a present version is v2 or v3.
           ensure (version = 1 ∨ version = 2) .certificate
           pure (version, rest)
@@ -328,7 +328,7 @@ def readCertificate (input : ByteArray) : Except TlsCertError Certificate := do
     match values with
     | serial :: innerAlgorithm :: issuer :: validity :: subject :: spki :: tail =>
       -- §4.1.2.2: users SHOULD handle negative or zero serial numbers, so any INTEGER is read.
-      let _ ← der (Der.integer serial)
+      let _ ← liftDerError (Der.integer serial)
       let _ ← readAlgorithm innerAlgorithm
       -- §4.1.2.3: the same algorithm identifier as the signatureAlgorithm field.
       --
@@ -344,7 +344,7 @@ def readCertificate (input : ByteArray) : Except TlsCertError Certificate := do
       match spkiFields with
       | [keyAlgorithm, key] =>
         let _ ← readAlgorithm keyAlgorithm
-        let _ ← der (Der.bitString key)
+        let _ ← liftDerError (Der.bitString key)
       | _ => throw .certificate
       -- Then the optional unique identifiers and extensions.
       let (issuerUniqueId, subjectUniqueId, extensions) ← readTail version tail
@@ -381,7 +381,7 @@ def p256Oid : Oid :=
 /-- Decode an uncompressed P-256 SubjectPublicKeyInfo (RFC 5480 §§2.1.1, 2.1.1.1, 2.2). -/
 def readP256 (spki : ByteArray) : Except TlsCertError EthLib.Cryptography.Secp256r1.Point := do
   -- One SubjectPublicKeyInfo, with no byte after it.
-  let sequence ← der (Der.exact 0x30 spki)
+  let sequence ← liftDerError (Der.exact 0x30 spki)
   -- §4.1: `SubjectPublicKeyInfo ::= SEQUENCE { algorithm AlgorithmIdentifier, ... }`.
   match ← fields 0x30 sequence with
   | [algorithm, key] =>
@@ -389,11 +389,11 @@ def readP256 (spki : ByteArray) : Except TlsCertError EthLib.Cryptography.Secp25
     -- §2.1.1: the parameters are ECParameters, which MUST be present.
     --
     -- Only namedCurve, an OBJECT IDENTIFIER, is read: §2.1.1 forbids the other two in PKIX.
-    let curve ← der (Der.exact 6 parameter)
+    let curve ← liftDerError (Der.exact 6 parameter)
     -- §2.1.1: the algorithm is id-ecPublicKey, and §2.1.1.1: the curve is secp256r1.
-    ensure (oid = ecPublicKeyOid ∧ (← der (Der.oid curve)) = p256Oid) .algorithm
+    ensure (oid = ecPublicKeyOid ∧ (← liftDerError (Der.oid curve)) = p256Oid) .algorithm
     -- §2.2: the ECPoint, an OCTET STRING, is the bits of subjectPublicKey.
-    let bytes ← der (Der.bitString key)
+    let bytes ← liftDerError (Der.bitString key)
     -- §2.2: the uncompressed form, 0x04, then the point on the curve, by SEC 1 v2 §2.3.4.
     --
     -- §2.2 lets an implementation support the compressed form; EthLib rejects it.
@@ -435,7 +435,7 @@ structure Policy where
 /-- Decode SignedKey's two octet strings, libp2p TLS "libp2p Public Key Extension". -/
 def readSignedKey (bytes : ByteArray) : Except TlsCertError (ByteArray × ByteArray) := do
   -- The extension value is one DER value, with no byte after it.
-  let sequence ← der (Der.exact 0x30 bytes)
+  let sequence ← liftDerError (Der.exact 0x30 bytes)
   -- `SignedKey ::= SEQUENCE { publicKey OCTET STRING, signature OCTET STRING }`.
   match ← fields 0x30 sequence with
   | [key, signature] =>

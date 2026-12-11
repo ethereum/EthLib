@@ -52,11 +52,11 @@ def responseDesc (preset : Preset) (config : Config) (chunkFork : Fork) (id : Pr
     Option Desc :=
   match id.protocol with
   -- Status: the status of the fork of its version, and no type for an unknown version.
-  | .status => (statusFork id.version).map fun f => SszType.desc (Status f)
+  | .status => (statusForkOfVersion id.version).map fun f => SszType.desc (Status f)
   -- Goodbye and ping: a 64-bit integer.
   | .goodbye | .ping => some (SszType.desc UInt64)
   -- Metadata: the metadata of the fork of its version, and no type for an unknown version.
-  | .metadata => (metadataFork id.version).map fun f => SszType.desc (MetaData config f)
+  | .metadata => (metadataForkOfVersion id.version).map fun f => SszType.desc (MetaData config f)
   -- Blocks by range and by root: a Phase 0 block at version 1, and a block of the chunk fork later.
   | .beaconBlocksByRange | .beaconBlocksByRoot =>
     some (SszType.desc (SignedBeaconBlock preset (if id.version = 1 then .phase0 else chunkFork)))

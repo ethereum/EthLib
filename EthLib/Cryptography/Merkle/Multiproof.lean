@@ -108,7 +108,8 @@ def rebuild (nodes : List (Position × α)) (h : Nat) : m (Option α) :=
 /-- The root rebuilt from the opened nodes and the helper nodes, in the order of the helpers.
 
 The result is missing when the nodes given do not determine the root. -/
-def verify (h : Nat) (opened : List Position) (values helperValues : List α) : m (Option α) :=
+def multiproofRoot (h : Nat) (opened : List Position) (values helperValues : List α) :
+    m (Option α) :=
   rebuild hash (opened.zip values ++ (helpers h opened).zip helperValues) h
 
 end EthLib.Cryptography.Merkle

@@ -128,8 +128,8 @@ theorem Genesis.hysteresis {g : ForkedBeaconState preset} (genesis : Genesis con
     exact kept position (activateAtGenesis_roundedAt step).1 validator balance found read
   -- At Phase 0, the largest effective balance is the same for every validator.
   have largest (validator : Validator) :
-      withdrawalMaxEffectiveBalance preset g.fork validator = preset.MAX_EFFECTIVE_BALANCE := by
-    simp only [withdrawalMaxEffectiveBalance, phase0]
+      maxEffectiveBalanceAtFork preset g.fork validator = preset.MAX_EFFECTIVE_BALANCE := by
+    simp only [maxEffectiveBalanceAtFork, phase0]
     rfl
   rw [stateEq]
   exact ⟨fun position validator balance found read below =>

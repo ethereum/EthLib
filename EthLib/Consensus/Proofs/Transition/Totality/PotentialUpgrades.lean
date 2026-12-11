@@ -374,7 +374,7 @@ private theorem upgradeToElectra_supplyPotential_le {pre : BeaconState preset .d
     intro validator member
     have cap := UInt64.le_iff_toNat_le.mp (capped validator member)
     have order := UInt64.le_iff_toNat_le.mp caps.activation
-    simp only [withdrawalMaxEffectiveBalance, show ¬Fork.pectra ≤ Fork.dencun by decide,
+    simp only [maxEffectiveBalanceAtFork, show ¬Fork.pectra ≤ Fork.dencun by decide,
       ↓reduceIte] at cap
     omega
   have first := queuePreActivations_le epoch queued least

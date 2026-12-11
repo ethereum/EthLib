@@ -206,7 +206,7 @@ theorem validateLightClientUpdate_proves {config : Config} {checks : SignatureCh
         -- It accepts them on the signing root of the attested header.
         checks.fastAggregateVerify
           ((store.signatureCommittee update).participantKeys update.syncAggregate)
-          (packBytes signingRoot) update.syncAggregate.syncCommitteeSignature =
+          (bytesOfVector signingRoot) update.syncAggregate.syncCommitteeSignature =
           true := by
   obtain ⟨-, participants, -, -, -, -, -, -, finality, empty, branch, signed⟩ :=
     validateLightClientUpdate_eq_ok_iff.mp accepted
@@ -497,7 +497,7 @@ def updateSignatureCall (config : Config) (store : LightClientStore preset fork)
   fun call => ∃ signingRoot,
     syncCommitteeSigningRoot config update genesisValidatorsRoot = .ok signingRoot ∧
       call = ((store.signatureCommittee update).participantKeys update.syncAggregate,
-        packBytes signingRoot, update.syncAggregate.syncCommitteeSignature)
+        bytesOfVector signingRoot, update.syncAggregate.syncCommitteeSignature)
 
 /-- What the signature of an accepted update authenticates, under the assumption on it.
 
@@ -520,7 +520,7 @@ theorem validateLightClientUpdate_signed {config : Config} {checks : SignatureCh
         ((store.signatureCommittee update).participantKeys update.syncAggregate).size ∧
       -- Every member whose bit is set signed the signing root of the attested header.
       ∀ key ∈ (store.signatureCommittee update).participantKeys update.syncAggregate,
-        signed key (packBytes signingRoot) := by
+        signed key (bytesOfVector signingRoot) := by
   obtain ⟨participants, -, -, -, signingRoot, rooted, verified⟩ :=
     validateLightClientUpdate_proves accepted
   refine ⟨signingRoot, rooted, by rw [SyncCommittee.size_participantKeys]; exact participants,
@@ -547,7 +547,7 @@ theorem validateLightClientUpdate_signed_outside {config : Config} {checks : Sig
     ∃ signingRoot, syncCommitteeSigningRoot config update genesisValidatorsRoot =
         .ok signingRoot ∧
       ∃ key ∈ (store.signatureCommittee update).participantKeys update.syncAggregate,
-        excluded key = false ∧ signed key (packBytes signingRoot) := by
+        excluded key = false ∧ signed key (bytesOfVector signingRoot) := by
   obtain ⟨signingRoot, rooted, -, all⟩ := validateLightClientUpdate_signed accepted sound
   refine ⟨signingRoot, rooted, ?_⟩
   -- The signers are seats of the committee, so the set holds fewer of them than there are.

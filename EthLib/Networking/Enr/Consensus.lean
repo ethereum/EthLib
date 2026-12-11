@@ -130,7 +130,7 @@ def EntryError.code : EntryError → UInt32
 /-- The value of a key in a record, if the record has the key. -/
 def lookup (r : Enr) (key : ConsensusKey) : Option Rlp.Item :=
   -- Each key is an ASCII name, whose UTF-8 bytes are its ASCII bytes.
-  (r.pairs.find? (·.1 = key.name.toUTF8)).map (·.2)
+  r.get key.name.toUTF8
 
 /-- The bytes of a key in a record, if the record has the key. -/
 def lookupBytes (r : Enr) (key : ConsensusKey) : Except EntryError (Option ByteArray) :=
@@ -192,7 +192,7 @@ def readRequiredAt {α : Type} (fork : Fork) (key : ConsensusKey)
   else return none
 
 /-- The consensus entries of a record at a fork, with `count` attestation subnets. -/
-def readEntries (count : UInt64) (fork : Fork) (r : Enr) :
+def readConsensusEntries (count : UInt64) (fork : Fork) (r : Enr) :
     Except EntryError (ConsensusEntries count) := do
   -- Every record carries `eth2` at every fork, the SSZ encoding of its three fields.
   let some eth2 ← readSsz EnrForkId r .eth2 | throw (.missing .eth2)

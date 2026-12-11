@@ -83,6 +83,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.RiseBudget
 public import EthLib.Consensus.Proofs.DirectSafety.SlashedRise
 public import EthLib.Consensus.Proofs.DirectSafety.Safety
 public import EthLib.Consensus.Proofs.DirectSafety.SignedAggregateForgery
+public import EthLib.Consensus.Proofs.DirectSafety.SignedAggregateForgeryStep
 public import EthLib.Consensus.Proofs.DirectSafety.SignedForgery
 public import EthLib.Consensus.Proofs.DirectSafety.SignedForgeryStep
 public import EthLib.Consensus.Proofs.DirectSafety.Signatures
@@ -160,6 +161,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.HonestEquivocators
 public import EthLib.Consensus.Proofs.ForkChoice.HonestProposal
 public import EthLib.Consensus.Proofs.ForkChoice.HonestProposalHead
 public import EthLib.Consensus.Proofs.ForkChoice.HonestSigner
+public import EthLib.Consensus.Proofs.ForkChoice.HonestVoteAllowed
 public import EthLib.Consensus.Proofs.ForkChoice.JustifiedVotes
 public import EthLib.Consensus.Proofs.ForkChoice.Network
 public import EthLib.Consensus.Proofs.ForkChoice.Optimistic
@@ -284,6 +286,7 @@ public import EthLib.Consensus.Proofs.Transition.BuilderDebtEpoch
 public import EthLib.Consensus.Proofs.Transition.BuilderDebtOperations
 public import EthLib.Consensus.Proofs.Transition.BuilderDebtSlots
 public import EthLib.Consensus.Proofs.Transition.BuilderDebtWithdrawals
+public import EthLib.Consensus.Proofs.Transition.BuilderKeys
 public import EthLib.Consensus.Proofs.Transition.BuilderPayments
 public import EthLib.Consensus.Proofs.Transition.BuilderRequests
 public import EthLib.Consensus.Proofs.Transition.Chain
@@ -291,6 +294,7 @@ public import EthLib.Consensus.Proofs.Transition.ChainRoots
 public import EthLib.Consensus.Proofs.Transition.Committees
 public import EthLib.Consensus.Proofs.Transition.ConsolidationWindow
 public import EthLib.Consensus.Proofs.Transition.DepositCarry
+public import EthLib.Consensus.Proofs.Transition.DepositKeys
 public import EthLib.Consensus.Proofs.Transition.EffectiveFall
 public import EthLib.Consensus.Proofs.Transition.EffectiveRise
 public import EthLib.Consensus.Proofs.Transition.EpochJustification
@@ -367,6 +371,7 @@ public import EthLib.Consensus.Proofs.Transition.SlashingsHistory
 public import EthLib.Consensus.Proofs.Transition.Slot
 public import EthLib.Consensus.Proofs.Transition.StateTransition
 public import EthLib.Consensus.Proofs.Transition.SyncAggregate
+public import EthLib.Consensus.Proofs.Transition.SyncAggregateKeys
 public import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 public import EthLib.Consensus.Proofs.Transition.TargetFlags
 public import EthLib.Consensus.Proofs.Transition.TargetPending

@@ -143,7 +143,7 @@ theorem validateLightClientUpdate_signed_seat {config : Config} {checks : Signat
     (rooted : syncCommitteeSigningRoot config update genesisValidatorsRoot = .ok signingRoot)
     (seat : Fin preset.SYNC_COMMITTEE_SIZE.toNat)
     (set : update.syncAggregate.syncCommitteeBits.bits[seat] = true) :
-    signed (store.signatureCommittee update).pubkeys[seat] (packBytes signingRoot) := by
+    signed (store.signatureCommittee update).pubkeys[seat] (bytesOfVector signingRoot) := by
   obtain ⟨root, computedRoot, -, all⟩ := validateLightClientUpdate_signed accepted sound
   obtain rfl : root = signingRoot := Except.ok.inj (computedRoot.symm.trans rooted)
   exact all _ (SyncCommittee.mem_participantKeys _ _ seat set)
@@ -175,8 +175,8 @@ theorem validateLightClientUpdate_overlap_signed {config : Config} {checks : Sig
     (seat : Fin preset.SYNC_COMMITTEE_SIZE.toNat)
     (set₁ : update₁.syncAggregate.syncCommitteeBits.bits[seat] = true)
     (set₂ : update₂.syncAggregate.syncCommitteeBits.bits[seat] = true) :
-    signed (store₁.signatureCommittee update₁).pubkeys[seat] (packBytes signingRoot₁) ∧
-      signed (store₁.signatureCommittee update₁).pubkeys[seat] (packBytes signingRoot₂) := by
+    signed (store₁.signatureCommittee update₁).pubkeys[seat] (bytesOfVector signingRoot₁) ∧
+      signed (store₁.signatureCommittee update₁).pubkeys[seat] (bytesOfVector signingRoot₂) := by
   refine ⟨validateLightClientUpdate_signed_seat accepted₁ sound₁ rooted₁ seat set₁, ?_⟩
   rw [committee]
   exact validateLightClientUpdate_signed_seat accepted₂ sound₂ rooted₂ seat set₂

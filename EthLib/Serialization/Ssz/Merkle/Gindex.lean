@@ -159,13 +159,13 @@ def rejectRelated (indices : List Nat) : Except Err Unit := do
   rejectClaimPaths indices indices
 
 /-- Levels a node sits below the root, which its index carries in its leading bit. -/
-def levelOf (index : Nat) : Nat :=
+def gindexDepthOf (index : Nat) : Nat :=
   -- `floor(log2 k)`.
   Nat.log2 index
 
 /-- Levels the deepest of several indices sits below the root: the height of their tree. -/
 def gindexHeight (indices : List Nat) : Nat :=
-  (indices.map levelOf).foldl max 0
+  (indices.map gindexDepthOf).foldl max 0
 
 /-- The position of the node at an index, in a tree of the given height. -/
 def gindexPosition (height index : Nat) : Cryptography.Merkle.Position :=

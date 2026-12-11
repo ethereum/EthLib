@@ -617,7 +617,7 @@
    "module": "ethlib.networking.gossip._types",
    "doc":
    "A score event: a mesh arrival or departure, a first or repeated delivery, or an early GRAFT."},
-  {"source": "EthLib.Networking.Gossip.Out",
+  {"source": "EthLib.Networking.Gossip.RouterOutput",
    "name": "OutValue",
    "module": "ethlib.networking.gossip._types",
    "fields":
@@ -2085,7 +2085,7 @@
    "HMAC-SHA-256 of a message under a secret key: `H(K XOR opad, H(K XOR ipad, text))`.",
    "signature": "(key: bytes, message: bytes) -> bytes",
    "sequence_reader": null,
-   "operation": "EthLib.Cryptography.Hash.Hmac.hmac",
+   "operation": "EthLib.Cryptography.Hash.Hmac.hmacSha256Bytes",
    "method": "hmac_sha256",
    "errors": [],
    "error_class": null,
@@ -2167,7 +2167,7 @@
    "signature":
    "(password: bytes, salt: bytes, iterations: int, length: int) -> bytes",
    "sequence_reader": null,
-   "operation": "EthLib.Cryptography.Hash.Pbkdf2.pbkdf2",
+   "operation": "EthLib.Cryptography.Hash.Pbkdf2.pbkdf2Sha256",
    "method": "pbkdf2_sha256",
    "errors":
    [{"type": "EthLib.Cryptography.Hash.Pbkdf2.Pbkdf2Error",
@@ -14947,7 +14947,7 @@
    "signature":
    "(schedule: bytes, number: int, timestamp: int, remote: bytes) -> bool",
    "sequence_reader": null,
-   "operation": "EthLib.Networking.Devp2p.Schedule.validate",
+   "operation": "EthLib.Networking.Devp2p.Schedule.validatePeerForkId",
    "method": "fork_id_validate",
    "errors":
    [{"type": "EthLib.Networking.Devp2p.ForkIdError",
@@ -15527,7 +15527,7 @@
    "A framed stream that decodes to `data`: the stream identifier, then uncompressed chunks.",
    "signature": "(data: bytes) -> bytes",
    "sequence_reader": null,
-   "operation": "EthLib.Networking.Snappy.encodeFramesLiteral",
+   "operation": "EthLib.Networking.Snappy.encodeFramesUncompressed",
    "method": "snappy_encode_frames_literal",
    "errors": [],
    "error_class": null,
@@ -15747,7 +15747,7 @@
    "signature":
    "(shared_secret: bytes, hello_transcript: bytes, server_transcript: bytes) -> tuple[bytes, bytes, bytes, bytes, bytes, bytes, bytes]",
    "sequence_reader": null,
-   "operation": "EthLib.Networking.Quic.Exports.scheduleExport",
+   "operation": "EthLib.Networking.Quic.Exports.keyScheduleExport",
    "method": "quic_tls_key_schedule",
    "errors":
    [{"type": "EthLib.Cryptography.Hash.Tls13.Error",
@@ -17552,7 +17552,7 @@
    "operation": "EthLib.Base.ChainConfig.Exports.executionBlobScheduleExport",
    "method": "execution_blob_schedule",
    "errors":
-   [{"type": "EthLib.Base.ExecutionConfig.ConfigError",
+   [{"type": "EthLib.Base.ChainConfig.File.Error",
      "codes":
      [{"constructor": "configNotObject", "code": 1},
       {"constructor": "blobScheduleNotObject", "code": 2},

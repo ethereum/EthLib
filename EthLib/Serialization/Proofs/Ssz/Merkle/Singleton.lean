@@ -46,7 +46,7 @@ theorem getHelperIndices_singleton (index : Nat) :
       rw [← Nat.shiftRight_add, same, half] at shrinks
       omega
     -- The checks pass, and the Merkle helpers of one node are the siblings of its path.
-    have height : gindexHeight [index] = Nat.log2 index := by simp [gindexHeight, levelOf]
+    have height : gindexHeight [index] = Nat.log2 index := by simp [gindexHeight, gindexDepthOf]
     have inside := gindexPosition_inTree named (Nat.le_of_eq height.symm)
     simp only [rejectRelated, rejectClaimPaths, measured, EthLib.Base.firstRepeated_cons,
       EthLib.Base.firstRepeated_nil, List.not_mem_nil, Option.isSome_none,
@@ -92,15 +92,15 @@ theorem calculateMultiMerkleRootUnchecked_singleton {leaf root : Bytes} {proof :
     simp [getBranchIndices, getPathIndices, gindexLength, gindexDepth, show ¬index < 1 by omega,
       depth, Bind.bind, Except.bind, Pure.pure, Except.pure, List.map_map, Function.comp_def,
       branch]
-  have height : gindexHeight [index] = Nat.log2 index := by simp [gindexHeight, levelOf]
+  have height : gindexHeight [index] = Nat.log2 index := by simp [gindexHeight, gindexDepthOf]
   have inside := gindexPosition_inTree named (Nat.le_of_eq height.symm)
   have proofCount : proof.length = branch.length := by simp [branch, count]
   rw [calculateMultiMerkleRootUnchecked_eq built rfl proofCount,
     multiproofNodes_eq built rfl]
   -- The Merkle multiproof of one node climbs its path.
-  have rebuilt := verify_singleton sszNodeHash inside leaf proof
+  have rebuilt := multiproofRoot_singleton sszNodeHash inside leaf proof
     (by simp [gindexPosition, count, height])
-  simp only [verify] at rebuilt
+  simp only [multiproofRoot] at rebuilt
   simp only [height, List.map_cons, List.map_nil, List.zip_cons_cons, List.zip_nil_right,
     List.singleton_append] at rebuilt ⊢
   rw [rebuilt, ← climbed]

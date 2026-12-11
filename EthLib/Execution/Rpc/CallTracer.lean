@@ -143,18 +143,18 @@ structure OpenFrame where
   /-- The frame so far: its logs and its frames are newest first. -/
   frame : CallFrame
   /-- The index in the block of the first log of the substate of the frame. -/
-  base : Nat
+  firstLogIndex : Nat
 
 /-- The state of the call tracer during a run. -/
 structure CallTracer where
   /-- The frames that run, innermost first: the frame of the transaction comes last. -/
   stack : List OpenFrame
 
-/-- The call tracer at the start of a transaction whose first log has index `base`.
+/-- The call tracer at the start of a transaction whose first log has index `firstLogIndex`.
 
 The frame of the transaction gets its header once the run ends. -/
-def CallTracer.start (base : Nat) : CallTracer :=
-  { stack := [⟨⟨.call, 0, none, none, 0, 0, .empty, .empty, none, [], []⟩, base⟩] }
+def CallTracer.start (firstLogIndex : Nat) : CallTracer :=
+  { stack := [⟨⟨.call, 0, none, none, 0, 0, .empty, .empty, none, [], []⟩, firstLogIndex⟩] }
 
 /-- The tracer once the innermost frame has a new frame or a new log. -/
 def CallTracer.update (f : OpenFrame → OpenFrame) (t : CallTracer) : CallTracer :=
@@ -252,7 +252,7 @@ def stepFrame {fork : Fork} {Meter : Type} [GasMeter Meter] (evm after : Evm for
 
 /-- The frame that the step of `evm` opens for its message `message`, sent from `caller`. -/
 def openedFrame {fork : Fork} {Meter : Type} [GasMeter Meter] (kind : FrameKind)
-    (evm caller : Evm fork Meter) (message : Message fork) (base : Nat) : OpenFrame :=
+    (evm caller : Evm fork Meter) (message : Message fork) (firstLogIndex : Nat) : OpenFrame :=
   let creates := kind = .create ∨ kind = .create2
   -- The account called is `mu_s[1] mod 2^160`, which DELEGATECALL and CALLCODE run the code of.
   let to := if creates then none else evm.stack.val[1]?.map toAddressMasked
@@ -263,7 +263,7 @@ def openedFrame {fork : Fork} {Meter : Type} [GasMeter Meter] (kind : FrameKind)
         input := if creates then message.code else message.data
         output := .empty, error := none, logs := [], calls := [] }
     -- The logs of the message follow those that its caller holds when the message starts.
-    base := base + caller.substate.logs.size }
+    firstLogIndex := firstLogIndex + caller.substate.logs.size }
 
 /-- The output of a frame that ended with `error`: none after a halt other than a revert.
 
@@ -300,7 +300,7 @@ def CallTracer.record (config : CallTracerConfig) {fork : Fork} {Meter : Type} [
     match FrameKind.ofOp (stepOp evm), t.stack with
     | some kind, top :: _ =>
       if config.onlyTopCall then t
-      else { stack := openedFrame kind evm caller message top.base :: t.stack }
+      else { stack := openedFrame kind evm caller message top.firstLogIndex :: t.stack }
     | _, _ => t
   | .step evm (.ok (.next after)), t =>
     -- A step that halts its frame makes no frame and writes no log.
@@ -317,7 +317,7 @@ def CallTracer.record (config : CallTracerConfig) {fork : Fork} {Meter : Type} [
               { address := log.address, topics := log.topics, data := log.data
                 position := o.frame.calls.length
                 -- Its index in the block, after the logs that its substate held before it.
-                index := o.base + evm.substate.logs.size } :: o.frame.logs } }
+                index := o.firstLogIndex + evm.substate.logs.size } :: o.frame.logs } }
           | none => t
       -- A call or a creation that starts no message, or SELFDESTRUCT, makes a frame at once.
       | _ =>
@@ -358,15 +358,15 @@ def CallTracer.ofTransaction (t : CallTracer) (sender target : Address) (tx : Tr
 
 /-- Run a transaction on the block state `block` at `fork`, with the call tracer.
 
-Its first log has index `base` in its block.
+Its first log has index `firstLogIndex` in its block.
 
 It gives what the run gives, and the tracer at its end. -/
-def callTraceRun {fork : Fork} (config : CallTracerConfig) (base : Nat)
+def callTraceRun {fork : Fork} (config : CallTracerConfig) (firstLogIndex : Nat)
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction) :
     Except EvmError (TransactionOutput × CallTracer) :=
   (processTransactionWith (M := StateT CallTracer (Except EvmError))
     (fun event => modify (CallTracer.record config event)) env block included tx).run
-    (CallTracer.start base)
+    (CallTracer.start firstLogIndex)
 
 /-- The call trace of `tx`, the `index`-th transaction of its block, after the body so far.
 

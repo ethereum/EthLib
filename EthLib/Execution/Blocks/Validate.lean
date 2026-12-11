@@ -562,7 +562,7 @@ def headerChecks {parentFork fork : Fork} (_hFork : parentFork ≤ fork)
 The parent can be at an earlier fork, when the header is the first of a fork.
 
 The blob schedule is the header's, by default the schedule of the fork. -/
-def checkHeader {parentFork fork : Fork} (hFork : parentFork ≤ fork)
+def checkHeaderWithoutSeal {parentFork fork : Fork} (hFork : parentFork ≤ fork)
     (parent : Header parentFork) (header : Header fork)
     (schedule : Since .dencun fork BlobSchedule := BlobBaseFee.blobSchedule fork) :
     Except BlockError Unit :=
@@ -578,7 +578,7 @@ def validateHeader {parentFork fork : Fork} (hFork : parentFork ≤ fork)
     (parent : Header parentFork) (header : Header fork)
     (schedule : Since .dencun fork BlobSchedule := BlobBaseFee.blobSchedule fork) :
     Except BlockError Unit := do
-  checkHeader hFork parent header schedule
+  checkHeaderWithoutSeal hFork parent header schedule
   -- Before Paris, last, the proof of work: `n <= 2^256 / H_d` and `m = H_m`.
   if fork < .paris then (checkProofOfWork header).mapError .proofOfWork
 

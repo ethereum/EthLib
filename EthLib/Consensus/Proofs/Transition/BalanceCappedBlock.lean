@@ -98,8 +98,8 @@ private def Rise (index : Nat) (state after : BeaconState preset fork) : Prop :=
     ∃ later, after.balances.data[index]? = some later ∧ earlier ≤ later) ∧
   ∀ validator, state.validators.data[index]? = some validator →
     ∃ now, after.validators.data[index]? = some now ∧ now.pubkey = validator.pubkey ∧
-      withdrawalMaxEffectiveBalance preset fork now =
-        withdrawalMaxEffectiveBalance preset fork validator
+      maxEffectiveBalanceAtFork preset fork now =
+        maxEffectiveBalanceAtFork preset fork validator
 
 /-- A state keeps its own balances and validators. -/
 private theorem Rise.refl (index : Nat) (state : BeaconState preset fork) :
@@ -196,8 +196,8 @@ At the position it must keep the key and the largest effective balance. -/
 private theorem rise_setValidator {position : ValidatorIndex} {validator : Validator}
     (set : state.setValidator position validator = .ok after) {index : Nat}
     (same : position.toNat = index → ∀ old, state.validators.data[index]? = some old →
-      validator.pubkey = old.pubkey ∧ withdrawalMaxEffectiveBalance preset fork validator =
-        withdrawalMaxEffectiveBalance preset fork old) :
+      validator.pubkey = old.pubkey ∧ maxEffectiveBalanceAtFork preset fork validator =
+        maxEffectiveBalanceAtFork preset fork old) :
     Rise index state after := by
   obtain ⟨inside, rfl⟩ := setValidator_ok set
   refine ⟨fun earlier found => ⟨earlier, found, UInt64.le_refl _⟩, fun old found => ?_⟩
@@ -220,7 +220,7 @@ private theorem rise_setValidator_of_get {position : ValidatorIndex} {validator 
   rw [here, atCurrent, Option.some.injEq] at read
   subst read
   refine ⟨key, ?_⟩
-  unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance hasCompoundingWithdrawalCredential
+  unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance hasCompoundingWithdrawalCredential
   rw [credentials]
 
 /-- An exit keeps a balance from falling.
@@ -357,7 +357,7 @@ private theorem rise_processBlsToExecutionChange {signed : SignedBLSToExecutionC
   rw [here, atCurrent, Option.some.injEq] at read
   subst read
   refine ⟨rfl, ?_⟩
-  simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance,
+  simp only [maxEffectiveBalanceAtFork, getMaxEffectiveBalance,
     hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential,
     eth1WithdrawalCredentials_prefix, bls, bls_ne_compounding, eth1_ne_compounding]
 
@@ -619,15 +619,15 @@ private theorem capped_processBlockExecution {body : BeaconBlockBody preset fork
     (unqueued : ∀ electra : .pectra ≤ fork,
       ∀ pending ∈ (state.pendingPartialWithdrawals electra).data,
         pending.validatorIndex.toNat ≠ index) :
-    CappedNotLowered index (withdrawalMaxEffectiveBalance preset fork validator) state after := by
+    CappedNotLowered index (maxEffectiveBalanceAtFork preset fork validator) state after := by
   have withdrawals {t : BeaconState preset fork} {capella : .shapella ≤ fork}
       {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
       (ok : processWithdrawals state capella payload = .ok t) :
-      CappedNotLowered index (withdrawalMaxEffectiveBalance preset fork validator) state t :=
+      CappedNotLowered index (maxEffectiveBalanceAtFork preset fork validator) state t :=
     -- The sweep takes only the part of a balance above the largest effective balance.
     processWithdrawals_capped ok found unwithdrawable unqueued
   exact processBlockExecution_of_writes
-    (CappedNotLowered index (withdrawalMaxEffectiveBalance preset fork validator))
+    (CappedNotLowered index (maxEffectiveBalanceAtFork preset fork validator))
     (CappedNotLowered.refl _ _ _) (fun one two => one.trans two) withdrawals
     (fun _ _ => CappedNotLowered.of_balances rfl _ _) computed
 
@@ -801,11 +801,11 @@ theorem cappedNotLowered_processBlock {block : BeaconBlock preset fork}
     (unqueued : ∀ electra : .pectra ≤ fork,
       ∀ pending ∈ (state.pendingPartialWithdrawals electra).data,
         pending.validatorIndex.toNat ≠ index) :
-    CappedNotLowered index (withdrawalMaxEffectiveBalance preset fork validator) state after ∧
+    CappedNotLowered index (maxEffectiveBalanceAtFork preset fork validator) state after ∧
       ∃ now, after.validators.data[index]? = some now ∧ now.pubkey = validator.pubkey ∧
         now.effectiveBalance = validator.effectiveBalance ∧
-        withdrawalMaxEffectiveBalance preset fork now =
-          withdrawalMaxEffectiveBalance preset fork validator := by
+        maxEffectiveBalanceAtFork preset fork now =
+          maxEffectiveBalanceAtFork preset fork validator := by
   obtain ⟨run, processed⟩ := processBlock_ok computed
   -- From Gloas the payload of the parent runs first, and keeps the validator and its balance.
   have paid : Still index state run.input.parented ∧ BlockFixed state run.input.parented := by
@@ -827,7 +827,7 @@ theorem cappedNotLowered_processBlock {block : BeaconBlock preset fork}
   have epoch : getCurrentEpoch run.input.headed = getCurrentEpoch state := by
     simp only [getCurrentEpoch, header.2.1, paid.2.1]
   -- From Bellatrix the execution part runs, with the withdrawals from Capella.
-  have execution : CappedNotLowered index (withdrawalMaxEffectiveBalance preset fork validator)
+  have execution : CappedNotLowered index (maxEffectiveBalanceAtFork preset fork validator)
       run.input.headed run.input.executed ∧
       run.input.executed.validators = run.input.headed.validators ∧
       run.input.executed.currentSyncCommittee = run.input.headed.currentSyncCommittee := by
@@ -988,9 +988,9 @@ theorem voterSteps_kept {index : Nat} {key : Cryptography.Bls.BLSPubkey}
     (keyed : validator.pubkey = key) :
     ∃ now, after.validators.data[index]? = some now ∧ now.pubkey = key ∧
       now.effectiveBalance = validator.effectiveBalance ∧
-      withdrawalMaxEffectiveBalance preset fork now =
-        withdrawalMaxEffectiveBalance preset fork validator ∧
-      CappedNotLowered index (withdrawalMaxEffectiveBalance preset fork validator) state after := by
+      maxEffectiveBalanceAtFork preset fork now =
+        maxEffectiveBalanceAtFork preset fork validator ∧
+      CappedNotLowered index (maxEffectiveBalanceAtFork preset fork validator) state after := by
   induction steps with
   | refl => exact ⟨validator, found, keyed, rfl, rfl, .refl _ _ _⟩
   | tail _ step kept => ?_

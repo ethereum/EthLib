@@ -190,7 +190,7 @@ def consensusEntriesOf (args : String × UInt64 × ByteArray) : Result EntriesVa
   -- So Glamsterdam and the forks after it fail with code 0.
   let fork ← forkUpTo .bpo5 fork.toUTF8
   let r ← toResult none (decode record)
-  let e ← toResult none (readEntries count fork r)
+  let e ← toResult none (readConsensusEntries count fork r)
   return ((e.eth2.forkDigest, e.eth2.nextForkVersion, e.eth2.nextForkEpoch),
     ← optionBytes e.attnets, ← optionBytes e.syncnets, e.cgc, e.nfd)
 

@@ -48,13 +48,13 @@ def nonceSeed (q x : Nat) (hash : Vector UInt8 32) : NonceState :=
   -- Step c: `K = 0x00 0x00 ... 0x00`, 32 bytes.
   let k : ByteArray := ⟨Array.replicate 32 0x00⟩
   -- Step d: `K = HMAC_K(V || 0x00 || int2octets(x) || bits2octets(h1))`.
-  let k := hmac k (v ++ ⟨#[0x00]⟩ ++ material)
+  let k := hmacSha256Bytes k (v ++ ⟨#[0x00]⟩ ++ material)
   -- Step e: `V = HMAC_K(V)`.
-  let v := hmac k v
+  let v := hmacSha256Bytes k v
   -- Step f: `K = HMAC_K(V || 0x01 || int2octets(x) || bits2octets(h1))`.
-  let k := hmac k (v ++ ⟨#[0x01]⟩ ++ material)
+  let k := hmacSha256Bytes k (v ++ ⟨#[0x01]⟩ ++ material)
   -- Step g: `V = HMAC_K(V)`.
-  let v := hmac k v
+  let v := hmacSha256Bytes k v
   ⟨k, v⟩
 
 /--
@@ -64,16 +64,16 @@ The candidate is `bits2int(T)`, and the state keeps the new `V`.
 -/
 def nonceNext (state : NonceState) : Nat × NonceState :=
   -- Step h.2: `V = HMAC_K(V)`, and `T = V`, since one output already has `qlen` bits.
-  let v := hmac state.key state.value
+  let v := hmacSha256Bytes state.key state.value
   -- Step h.3: `k = bits2int(T)`, the big-endian integer of the 32 bytes.
   (Base.ByteOrder.ofBE v.data.toList, ⟨state.key, v⟩)
 
 /-- Step h.3 of RFC 6979 §3.2 on a rejected candidate: `K = HMAC_K(V | 00)`, `V = HMAC_K(V)`. -/
 def nonceReject (state : NonceState) : NonceState :=
   -- `K = HMAC_K(V || 0x00)`.
-  let k := hmac state.key (state.value ++ ⟨#[0x00]⟩)
+  let k := hmacSha256Bytes state.key (state.value ++ ⟨#[0x00]⟩)
   -- `V = HMAC_K(V)`, with the new `K`.
-  ⟨k, hmac k state.value⟩
+  ⟨k, hmacSha256Bytes k state.value⟩
 
 /-- EthLib's bound on the candidates that signing tries; RFC 6979 §3.2 step h has none.
 

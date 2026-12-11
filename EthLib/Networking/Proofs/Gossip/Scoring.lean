@@ -224,7 +224,7 @@ theorem foldl_graftInBackoff (params : ScoreParams) (now : Nat)
   exact add_le_add_left (foldl_behaviourPenalty_le params now l1 st q) 1
 
 /-- The promises of a step change no counter. -/
-theorem promise_entry (c : ScoringChoices) (pick : PromisePick) (now : Nat) (out : Out)
+theorem promise_entry (c : ScoringChoices) (pick : PromisePick) (now : Nat) (out : RouterOutput)
     (st : ScoreState) (q : PeerId) : (st.promise c pick now out).entry q = st.entry q := rfl
 
 /-- `P₇`: the score of an RPC with an early GRAFT adds at least one to the sender's penalty.
@@ -243,7 +243,7 @@ theorem afterStep_receiveRpc_graft_penalty (c : ScoringChoices) (pick : PromiseP
           s).2).entry src).counters.behaviourPenalty := by
   unfold ScoreState.afterStep
   rw [promise_entry]
-  exact foldl_graftInBackoff c.params now (Router.receiveRpc_graft_penalty p cc backoffMs
+  exact foldl_graftInBackoff c.scoreParams now (Router.receiveRpc_graft_penalty p cc backoffMs
     pruneBackoffMs standing msgId validate now src rpc s hg hl hx ht hb) st
 
 /-- A broken promise never lowers the behaviour penalty of any peer. -/
@@ -329,7 +329,7 @@ theorem breakPromises_count (now : Nat) (st : ScoreState) (q : PeerId) :
 
 This needs a lawful choice, and an IWANT that asks for some ID of 20 bytes. -/
 theorem promise_mem (c : ScoringChoices) {pick : PromisePick} (hp : pick.Lawful) (now : Nat)
-    (out : Out) (st : ScoreState) {q : PeerId} {ctl : Control} {w : IWant}
+    (out : RouterOutput) (st : ScoreState) {q : PeerId} {ctl : Control} {w : IWant}
     (hc : (q, ctl) ∈ out.control) (hw : w ∈ ctl.iwant)
     (hne : w.messageIds.filterMap MessageId.ofBytes? ≠ []) :
     ∃ id ∈ w.messageIds.filterMap MessageId.ofBytes?,
@@ -348,15 +348,16 @@ theorem apply_first_promises (params : ScoreParams) (now : Nat) (st : ScoreState
     exact fun h => by simp_all
 
 /-- `P₆`: the peers on the IP address of a peer are the connected peers of the table there. -/
-theorem counters_ipColocated (st : ScoreState) (q : PeerId) {ip : ByteArray}
+theorem countersWithColocation_ipColocated (st : ScoreState) (q : PeerId) {ip : ByteArray}
     (h : (st.entry q).ip = some ip) :
-    (st.counters q).ipColocated =
+    (st.countersWithColocation q).ipColocated =
       (st.peers.filter fun e => e.2.expires.isNone && e.2.ip == some ip).length := by
-  simp [ScoreState.counters, h, ScoreState.onIp]
+  simp [ScoreState.countersWithColocation, h, ScoreState.peersOnIp]
 
 /-- The counters of a peer are its stored ones, with the peers on its IP address from the table. -/
-theorem counters_eq (st : ScoreState) (q : PeerId) :
-    st.counters q = { (st.entry q).counters with ipColocated := (st.counters q).ipColocated } :=
+theorem countersWithColocation_eq (st : ScoreState) (q : PeerId) :
+    st.countersWithColocation q =
+      { (st.entry q).counters with ipColocated := (st.countersWithColocation q).ipColocated } :=
   rfl
 
 /-- A disconnection keeps the counters of the peer, until `RetainScore` from now. -/
@@ -425,12 +426,12 @@ theorem decay_default (params : ScoreParams) : params.decay ({} : PeerCounters) 
 theorem decay_entry (c : ScoringChoices) (now : Nat) (st : ScoreState) {q : PeerId}
     (h : (st.entry q).expires.all (now < ·) = true) :
     (st.decay c now).entry q =
-      { st.entry q with counters := c.params.decay (st.entry q).counters } := by
+      { st.entry q with counters := c.scoreParams.decay (st.entry q).counters } := by
   unfold ScoreState.entry at h ⊢
   cases hl : st.peers.lookup q with
   | none =>
     have : ∀ (keep : PeerId × PeerEntry → Bool), ((st.peers.filter keep).map fun e =>
-        (e.1, { e.2 with counters := c.params.decay e.2.counters })).lookup q = none := by
+        (e.1, { e.2 with counters := c.scoreParams.decay e.2.counters })).lookup q = none := by
       intro keep
       rw [List.lookup_eq_none_iff]
       intro x hx
@@ -439,12 +440,12 @@ theorem decay_entry (c : ScoringChoices) (now : Nat) (st : ScoreState) {q : Peer
       rw [List.lookup_eq_none_iff] at hl
       exact hl y hy
     simp only [ScoreState.decay, ScoreState.entry, this, Option.getD_none]
-    exact congrArg (fun pc => ({ counters := pc } : PeerEntry)) (decay_default c.params).symm
+    exact congrArg (fun pc => ({ counters := pc } : PeerEntry)) (decay_default c.scoreParams).symm
   | some b =>
     simp only [hl, Option.getD_some] at h ⊢
     simp only [ScoreState.decay, ScoreState.entry]
     rw [lookup_filter_map st.peers _
-      (fun e => { e with counters := c.params.decay e.counters }) q b hl (by simp [hl, h])]
+      (fun e => { e with counters := c.scoreParams.decay e.counters }) q b hl (by simp [hl, h])]
     rfl
 
 /-- A decay forgets a peer disconnected for `RetainScore` or longer, and its promises. -/
@@ -454,7 +455,7 @@ theorem decay_expired (c : ScoringChoices) (now : Nat) (st : ScoreState) {q : Pe
   have hk : ((st.entry q).expires.all (now < ·)) = false := by simp [he, h]
   refine ⟨?_, fun e he' hq => ?_⟩
   · have : ((st.peers.filter fun e => (st.entry e.1).expires.all (now < ·)).map fun e =>
-        (e.1, { e.2 with counters := c.params.decay e.2.counters })).lookup q = none := by
+        (e.1, { e.2 with counters := c.scoreParams.decay e.2.counters })).lookup q = none := by
       rw [List.lookup_eq_none_iff]
       intro x hx
       simp only [List.mem_map, List.mem_filter] at hx
@@ -477,16 +478,16 @@ theorem scored_receiveRpc_graft_penalty (p : GossipsubParameters) (cc : ClientCh
     (c : ScoringChoices) (pick : PromisePick) (backoffMs pruneBackoffMs : Nat)
     (msgId : Message → MessageId) (validate : Message → ValidationResult) (now : Nat)
     (src : PeerId) (rpc : Rpc) (r : ScoredRouter) {g : Graft} (hg : g ∈ rpc.control.graft)
-    (hl : c.thresholds.graylist ≤ c.scoreOf now r.score src) (hx : src ∉ r.router.explicit)
+    (hl : c.thresholds.graylist ≤ c.scoreOf now r.scoreState src) (hx : src ∉ r.router.explicit)
     (ht : g.topicId ∈ r.router.topics)
     (hb : now < backoffEnd r.router.backoff g.topicId src) :
-    (r.score.entry src).counters.behaviourPenalty + 1 ≤
+    (r.scoreState.entry src).counters.behaviourPenalty + 1 ≤
       ((r.receiveRpc p cc c pick backoffMs pruneBackoffMs msgId validate now src
-        rpc).1.score.entry src).counters.behaviourPenalty := by
-  have hs : (c.standing now r.score src).belowGraylist = false := by
+        rpc).1.scoreState.entry src).counters.behaviourPenalty := by
+  have hs : (c.standing now r.scoreState src).belowGraylist = false := by
     simp [ScoringChoices.standing, ScoreThresholds.standing, hl]
   exact afterStep_receiveRpc_graft_penalty c pick p cc backoffMs pruneBackoffMs _ msgId validate
-    now src rpc r.router r.score hg hs hx ht hb
+    now src rpc r.router r.scoreState hg hs hx ht hb
 
 /-- The scored heartbeat runs the heartbeat with the order and standing of the score.
 
@@ -494,20 +495,23 @@ It then applies the events, and breaks the promises past their deadline. -/
 theorem scored_heartbeat_eq (p : GossipsubParameters) (cc : ClientChoices) (c : ScoringChoices)
     (pick : PromisePick) (sel : Select) (now : Nat) (r : ScoredRouter) :
     r.heartbeat p cc c pick sel now =
-      ({ router := (heartbeat p cc sel (c.rank now r.score) (c.standing now r.score) now
+      ({ router := (heartbeat p cc sel (c.rank now r.scoreState) (c.standing now r.scoreState) now
             r.router).1
-         score := (r.score.afterStep c pick now (heartbeat p cc sel (c.rank now r.score)
-            (c.standing now r.score) now r.router).2).breakPromises now },
-        (heartbeat p cc sel (c.rank now r.score) (c.standing now r.score) now r.router).2) :=
+         scoreState := (r.scoreState.afterStep c pick now
+           (heartbeat p cc sel (c.rank now r.scoreState)
+            (c.standing now r.scoreState) now r.router).2).breakPromises now },
+        (heartbeat p cc sel (c.rank now r.scoreState)
+          (c.standing now r.scoreState) now r.router).2) :=
   rfl
 
 /-- The scored join and publish run the router with the standing of the score. -/
 theorem scored_join_publish_eq (p : GossipsubParameters) (cc : ClientChoices)
     (c : ScoringChoices) (pick : PromisePick) (sel : Select) (msgId : Message → MessageId)
     (now : Nat) (topic : String) (m : Message) (r : ScoredRouter) :
-    (r.join p c pick sel now topic).2 = (join p sel (c.standing now r.score) now topic r.router).2 ∧
+    (r.join p c pick sel now topic).2 =
+        (join p sel (c.standing now r.scoreState) now topic r.router).2 ∧
       (r.publish p cc c sel msgId now m).2 =
-        (publish p cc sel (c.standing now r.score) msgId now m r.router).2 :=
+        (publish p cc sel (c.standing now r.scoreState) msgId now m r.router).2 :=
   ⟨rfl, rfl⟩
 
 /-- The scored router reads, for each peer, the standing of its score. -/
@@ -516,10 +520,12 @@ theorem scored_receiveRpc_eq (p : GossipsubParameters) (cc : ClientChoices)
     (msgId : Message → MessageId) (validate : Message → ValidationResult) (now : Nat)
     (src : PeerId) (rpc : Rpc) (r : ScoredRouter) :
     (r.receiveRpc p cc c pick backoffMs pruneBackoffMs msgId validate now src rpc).1.router =
-        (receiveRpc p cc backoffMs pruneBackoffMs (c.standing now r.score) msgId validate now src
+        (receiveRpc p cc backoffMs pruneBackoffMs
+          (c.standing now r.scoreState) msgId validate now src
           rpc r.router).1 ∧
       (r.receiveRpc p cc c pick backoffMs pruneBackoffMs msgId validate now src rpc).2 =
-        (receiveRpc p cc backoffMs pruneBackoffMs (c.standing now r.score) msgId validate now src
+        (receiveRpc p cc backoffMs pruneBackoffMs
+          (c.standing now r.scoreState) msgId validate now src
           rpc r.router).2 :=
   ⟨rfl, rfl⟩
 

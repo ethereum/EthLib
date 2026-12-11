@@ -60,7 +60,7 @@ BLOB_ENTRY_OUT_OF_BOUNDS = 5
 BLOB_ENTRY_WITHOUT_TIME = 6
 FORKS_NOT_ORDERED = 7
 
-PREFIX = "execution config: EthLib.Base.ExecutionConfig.ConfigError."
+PREFIX = "execution config: EthLib.Base.ChainConfig.File.Error."
 
 # The prefix of the bound that a blob schedule breaks.
 SCHEDULE_ERROR = "EthLib.Base.BlobScheduleError."

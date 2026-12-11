@@ -128,7 +128,7 @@ theorem buildPayload_fields
         built.block.header.number = parent.header.number + 1 ∧
         built.block.header.gasLimit = gasLimitToward
           (Execution.Fees.GasLimit.parentGasLimitForCheck parent.fork fork parent.header.gasLimit)
-          (gasTarget attributes choices) := by
+          (targetGasLimitOf attributes choices) := by
   obtain ⟨-, parent, parentHash, _, hP, -, hHash, -, -, -, hBlock, -, -⟩ := buildPayload_spec h
   rw [hBlock]
   exact ⟨toNat_ofNat_timestamp attributes.timestamp, rfl, rfl, rfl, rfl, rfl, rfl, rfl, parent,
@@ -172,7 +172,7 @@ theorem toBlock_of_buildPayload (h : buildPayload chain attributes choices trans
     buildPayload_spec h
   obtain ⟨-, -, -, hRoots⟩ := runBody_eq_ok.mp hR
   refine ExecutionPayload.toBlock_ofBlock hParis _ _ _ hp ?_ ?_ ?_ ?_
-    (stateTransition_fork_le (stateTransition_of_buildPayload h)) ?_ ?_
+    (stateTransition_typeAddedAt_le (stateTransition_of_buildPayload h)) ?_ ?_
     (requestsHash_of_buildPayload h) ?_ (fun _ => rfl)
   -- The ommers and the fields that EIP-3675 fixes come from the header before the body ran.
   · rw [hBlock]

@@ -125,25 +125,26 @@ theorem Internal.step_spec {p : Nat → UInt64} {pinv : UInt64} (hp : Fits n p 0
     omega
 
 /-- `x - p` when `x ≥ p`, else `x`, for `x < 2 p` given as words and the word above them. -/
-@[inline] def reduce (p : Nat → UInt64) (t : Words.W n) (top : UInt64) {β : Type}
+@[inline] def finalSubtract (p : Nat → UInt64) (t : Words.W n) (top : UInt64) {β : Type}
     (out : Words.W n → β) : β :=
   -- Step 3 of the paper: the result is `u - n` when `u >= n`, and `u` otherwise.
   let d := Words.subb t p 0 0
   -- The borrow exceeds the top word exactly when `x < p`.
   if top < d.2 then out t else out d.1
 
-/-- The final reduction hands its result to its continuation. -/
-theorem Internal.reduce_out (p : Nat → UInt64) (t : Words.W n) (top : UInt64) {β : Type}
-    (out : Words.W n → β) : reduce p t top out = out (reduce p t top id) := by
-  unfold reduce
+/-- The final subtraction hands its result to its continuation. -/
+theorem Internal.finalSubtract_out (p : Nat → UInt64) (t : Words.W n) (top : UInt64) {β : Type}
+    (out : Words.W n → β) : finalSubtract p t top out = out (finalSubtract p t top id) := by
+  unfold finalSubtract
   dsimp only
   split <;> rfl
 
-/-- The final reduction gives the integer mod `p`. -/
-theorem Internal.reduce_spec {p : Nat → UInt64} (hp : Fits n p 0) {t : Words.W n} {top : UInt64}
+/-- The final subtraction gives the integer mod `p`. -/
+theorem Internal.finalSubtract_spec {p : Nat → UInt64} (hp : Fits n p 0) {t : Words.W n}
+    {top : UInt64}
     (ht : Fits n (Words.word t) 0) (hv : value (t, top) < 2 * num n p 0) :
-    Fits n (Words.word (reduce p t top id)) 0 ∧
-      num n (Words.word (reduce p t top id)) 0 = value (t, top) % num n p 0 := by
+    Fits n (Words.word (finalSubtract p t top id)) 0 ∧
+      num n (Words.word (finalSubtract p t top id)) 0 = value (t, top) % num n p 0 := by
   have z : (0 : UInt64).toNat ≤ 1 := by decide
   obtain ⟨fd, bd, ed⟩ := Words.subb_spec t p 0 0 ht hp z
   have hR := num_lt hp
@@ -155,7 +156,7 @@ theorem Internal.reduce_spec {p : Nat → UInt64} (hp : Fits n p 0) {t : Words.W
       rw [Nat.mul_comm _ 2]
       omega
     exact Nat.lt_of_mul_lt_mul_left this
-  unfold reduce
+  unfold finalSubtract
   simp only [value, id]
   generalize Words.subb t p 0 0 = d at *
   generalize 2 ^ (32 * n) = R at *
@@ -179,12 +180,12 @@ theorem Internal.reduce_spec {p : Nat → UInt64} (hp : Fits n p 0) {t : Words.W
   -- CIOS: one step for each `i` from `0` to `s - 1`, with the array `t` set to `0` first.
   let st := Words.fold (n := n) (step p pinv a b) 0 (Words.zero, 0)
   -- The result is the first `s + 1` words of `t`, below `2 p`, then one subtraction.
-  reduce p st.1 st.2 out
+  finalSubtract p st.1 st.2 out
 
 /-- The product hands its result to its continuation. -/
 theorem Internal.mulWords_out (p : Nat → UInt64) (pinv : UInt64) (a b : Nat → UInt64) {β : Type}
     (out : Words.W n → β) : mulWords p pinv a b out = out (mulWords p pinv a b id) :=
-  reduce_out _ _ _ _
+  finalSubtract_out _ _ _ _
 
 /-- The CIOS product is `a b R⁻¹` mod `p`, below `p`, with `R = 2 ^ (32 n)`. -/
 theorem Internal.mulWords_spec {p : Nat → UInt64} {pinv : UInt64} (hp : Fits n p 0)
@@ -218,7 +219,7 @@ theorem Internal.mulWords_spec {p : Nat → UInt64} {pinv : UInt64} (hp : Fits n
   unfold mulWords
   rw [Words.fold_eq]
   generalize loop n (step p pinv a b) 0 ((Words.zero : Words.W n), 0) = st at *
-  obtain ⟨fr, er⟩ := reduce_spec hp hf hv
+  obtain ⟨fr, er⟩ := finalSubtract_spec hp hf hv
   refine ⟨fr, ?_, ?_⟩
   · rw [er]
     exact Nat.mod_lt _ hP

@@ -28,7 +28,7 @@ namespace EthLib.Cryptography.Keystore
 /-- Comparing 32-byte checksums gives the same mismatch result as comparing their bytes. -/
 theorem passwordChecksum_bne_eq (key message : ByteArray) (checksum : Vector UInt8 32) :
     (passwordChecksum key message != checksum) =
-      (Hash.Sha256.hash (key.extract 16 32 ++ message) != Base.packBytes checksum) := by
+      (Hash.Sha256.hash (key.extract 16 32 ++ message) != Base.bytesOfVector checksum) := by
   change (!(passwordChecksum key message == checksum)) =
     !((passwordChecksum key message).toArray == checksum.toArray)
   rw [Vector.toArray_beq_toArray]
@@ -163,7 +163,7 @@ theorem le_size_of_deriveKey {password key : ByteArray} {kdf : Kdf}
   split at h <;> split at h
   · nomatch h
   · rw [Base.mapError_ok_iff] at h
-    rw [Hash.Pbkdf2.pbkdf2_size h]
+    rw [Hash.Pbkdf2.pbkdf2Sha256_size h]
     omega
   · nomatch h
   · rw [Base.mapError_ok_iff] at h
@@ -261,43 +261,43 @@ theorem readKdf_eq_error_of_unsupported {value : Lean.Json} {name : String}
 
 ERC-2335 fixes the version at 4 under "Version". -/
 theorem readStore_eq_error_of_version_ne {value json : Lean.Json} {version : Nat}
-    (hf : field "keystore" value "version" = .ok json)
-    (hn : number "version" json = .ok version) (hv : version ≠ 4) :
+    (hf : readField "keystore" value "version" = .ok json)
+    (hn : readNat "version" json = .ok version) (hv : version ≠ 4) :
     readStore value = .error (.unsupportedVersion version) := by
   simp [readStore, hf, hn, hv, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
 /-! ## Writing a keystore -/
 
 /-- A string reads as its own text. -/
-theorem string_str (what text : String) : string what (.str text) = .ok text := by
-  rw [string, Base.Toolchain.Json.getStr?_eq]
+theorem readString_str (what text : String) : readString what (.str text) = .ok text := by
+  rw [readString, Base.Toolchain.Json.getStr?_eq]
   rfl
 
 /-- Bytes written as hex digits read back as themselves. -/
-theorem bytes_hexText (what : String) (data : List UInt8) :
-    bytes what (.str (hexText data)) = .ok ⟨data.toArray⟩ := by
+theorem readHexBytes_hexText (what : String) (data : List UInt8) :
+    readHexBytes what (.str (hexText data)) = .ok ⟨data.toArray⟩ := by
   -- Two digits per byte, so the number of digits is even.
   have even := Base.length_flatMap_byteHexDigits data
-  simp only [bytes, string_str, hexText, bind, Except.bind, String.toList_ofList, even,
+  simp only [readHexBytes, readString_str, hexText, bind, Except.bind, String.toList_ofList, even,
     Nat.mul_mod_right, Base.hexBytes?_flatMap]
   rfl
 
 /-- Bytes of a fixed size written as hex digits read back as themselves. -/
-theorem fixed_hexText (what : String) {n : Nat} (data : Vector UInt8 n) :
-    fixed what n (.str (hexText data.toList)) = .ok data := by
-  simp only [fixed, bytes_hexText, bind, Except.bind, Base.exactBytes, Vector.toArray_toList,
-    Base.exactArray_toArray]
+theorem readFixedBytes_hexText (what : String) {n : Nat} (data : Vector UInt8 n) :
+    readFixedBytes what n (.str (hexText data.toList)) = .ok data := by
+  simp only [readFixedBytes, readHexBytes_hexText, bind, Except.bind, Base.exactBytes,
+    Vector.toArray_toList, Base.exactArray_toArray]
 
 /-- A natural number written as JSON reads back as itself. -/
-theorem number_toJson (what : String) (n : Nat) : number what (Lean.toJson n) = .ok n := by
-  rw [number, Base.Toolchain.Json.getNat?_eq]
+theorem readNat_toJson (what : String) (n : Nat) : readNat what (Lean.toJson n) = .ok n := by
+  rw [readNat, Base.Toolchain.Json.getNat?_eq]
   rfl
 
 /-- A field written once into an object reads back as its value. -/
-theorem field_mkObj {what name : String} {pairs : List (String × Lean.Json)} {value : Lean.Json}
+theorem readField_mkObj {what name : String} {pairs : List (String × Lean.Json)} {value : Lean.Json}
     (distinct : pairs.Pairwise fun a b => a.1 ≠ b.1) (member : (name, value) ∈ pairs) :
-    field what (Lean.Json.mkObj pairs) name = .ok value := by
-  rw [field, Base.Json.getObjVal?_mkObj distinct member]
+    readField what (Lean.Json.mkObj pairs) name = .ok value := by
+  rw [readField, Base.Json.getObjVal?_mkObj distinct member]
   rfl
 
 /-- A module reads back as its function, its parameters and its message. -/
@@ -305,7 +305,7 @@ theorem moduleFields_moduleJson (what function : String) (params : List (String 
     (message : String) :
     moduleFields what (moduleJson function params message) =
       .ok (function, Lean.Json.mkObj params, .str message) := by
-  simp [moduleFields, moduleJson, field_mkObj, string_str, object, bind, Except.bind]
+  simp [moduleFields, moduleJson, readField_mkObj, readString_str, requireObject, bind, Except.bind]
   rw [Base.Toolchain.Json.mkObj_eq, Base.Toolchain.Json.getObj?_eq]
   rfl
 
@@ -317,12 +317,13 @@ theorem readKdf_toJson {kdf : Kdf} {password key : ByteArray}
   cases kdf with
   | pbkdf2 iterations length salt =>
     have long : ¬ length < 32 := fun short => by simp [deriveKey, short] at derived
-    simp [readKdf, Kdf.toJson, moduleFields_moduleJson, field_mkObj, number_toJson, string_str,
-      bytes_hexText, long, bind, Except.bind, pure, Except.pure, Base.toList_eq_data_toList]
+    simp [readKdf, Kdf.toJson, moduleFields_moduleJson, readField_mkObj, readNat_toJson,
+      readString_str, readHexBytes_hexText, long, bind, Except.bind, pure, Except.pure,
+      Base.toList_eq_data_toList]
   | scrypt n r p length salt =>
     have long : ¬ length < 32 := fun short => by simp [deriveKey, short] at derived
-    simp [readKdf, Kdf.toJson, moduleFields_moduleJson, field_mkObj, number_toJson, bytes_hexText,
-      long, bind, Except.bind, pure, Except.pure, Base.toList_eq_data_toList]
+    simp [readKdf, Kdf.toJson, moduleFields_moduleJson, readField_mkObj, readNat_toJson,
+      readHexBytes_hexText, long, bind, Except.bind, pure, Except.pure, Base.toList_eq_data_toList]
 
 /-- A UUID written in its text form reads back as itself. -/
 theorem readUuid_uuidText (uuid : Vector UInt8 16) :
@@ -339,19 +340,19 @@ theorem readUuid_uuidText (uuid : Vector UInt8 16) :
     rw [← bytes, Base.hexBytes?_flatMap]
     rfl
   simp [List.ofFn_succ, digits] at read
-  simp [readUuid, uuidText, hexText, bytes, List.ofFn_succ, string_str, bind, Except.bind,
+  simp [readUuid, uuidText, hexText, bytes, List.ofFn_succ, readString_str, bind, Except.bind,
     digits, uuidHyphens, read, Base.exactBytes]
 
 /-- A written path reads back as itself, and the empty string as no path. -/
 theorem readPath_elim (path : Option Bls.KeyPath.Path) :
     readPath (.str (path.elim "" Bls.KeyPath.Path.toString)) = .ok path := by
   cases path with
-  | none => simp [readPath, string_str, bind, Except.bind, pure, Except.pure]
+  | none => simp [readPath, readString_str, bind, Except.bind, pure, Except.pure]
   | some path =>
     -- A written path starts with `m/`, so it is never the empty string.
     have written : path.toString ≠ "" := by
       simp [Bls.KeyPath.Path.toString]
-    simp [readPath, string_str, written, Bls.KeyPath.parsePath_toString, bind, Except.bind,
+    simp [readPath, readString_str, written, Bls.KeyPath.parsePath_toString, bind, Except.bind,
       pure, Except.pure]
 
 /-- The metadata fields, beside the cryptographic modules, read back as the metadata. -/
@@ -360,9 +361,10 @@ theorem readMetadata_mkObj (crypto : Lean.Json) (metadata : Metadata) :
   -- Each optional field is present or absent, which fixes the names that the object holds.
   obtain ⟨path, uuid, pubkey, description⟩ := metadata
   cases pubkey <;> cases description <;>
-    simp [readMetadata, Metadata.fields, field_mkObj, readPath_elim, readUuid_uuidText,
-      optionalField, Base.Json.getObjVal?_mkObj, Base.Json.getObjVal?_mkObj_of_not_mem,
-      string_str, fixed_hexText, bind, Except.bind, pure, Except.pure, Functor.map, Except.map]
+    simp [readMetadata, Metadata.fields, readField_mkObj, readPath_elim, readUuid_uuidText,
+      readOptionalField, Base.Json.getObjVal?_mkObj, Base.Json.getObjVal?_mkObj_of_not_mem,
+      readString_str, readFixedBytes_hexText, bind, Except.bind, pure, Except.pure, Functor.map,
+      Except.map]
 
 /-- The document that encryption builds reads back as the store it describes. -/
 theorem readStore_mkObj {kdf : Kdf} {password key : ByteArray}
@@ -383,8 +385,8 @@ theorem readStore_mkObj {kdf : Kdf} {password key : ByteArray}
   -- Each optional field is present or absent, which fixes the names that the object holds.
   cases pubkey <;> cases description <;>
     simp [Metadata.fields, Base.toList_eq_data_toList] at read <;>
-    simp [readStore, Metadata.fields, field_mkObj, number_toJson, read,
-      readKdf_toJson derived, moduleFields_moduleJson, fixed_hexText, bytes_hexText,
+    simp [readStore, Metadata.fields, readField_mkObj, readNat_toJson, read,
+      readKdf_toJson derived, moduleFields_moduleJson, readFixedBytes_hexText, readHexBytes_hexText,
       Base.toList_eq_data_toList, bind, Except.bind, pure, Except.pure]
 
 /-- What encryption writes, read back: the derived key and the store with its ciphertext. -/

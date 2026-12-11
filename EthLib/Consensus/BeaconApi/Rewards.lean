@@ -97,12 +97,12 @@ def int64Fits (n : Int) : Bool :=
   decide (-2 ^ 63 ≤ n ∧ n < 2 ^ 63)
 
 /-- Whether each signed amount of the rewards of one validator fits 64 bits. -/
-def AttestationRewards.fits (rewards : AttestationRewards) : Bool :=
+def AttestationRewards.fitsInt64 (rewards : AttestationRewards) : Bool :=
   int64Fits rewards.head && int64Fits rewards.target && int64Fits rewards.source &&
     int64Fits rewards.inactivity
 
 /-- Whether each signed amount of the ideal rewards of one balance fits 64 bits. -/
-def IdealAttestationRewards.fits (rewards : IdealAttestationRewards) : Bool :=
+def IdealAttestationRewards.fitsInt64 (rewards : IdealAttestationRewards) : Bool :=
   int64Fits rewards.head && int64Fits rewards.target && int64Fits rewards.source &&
     int64Fits rewards.inactivity
 
@@ -341,7 +341,7 @@ def attestationRewardsResponse (config : Config) (state : BeaconState preset for
   -- The response types give each signed amount 64 bits.
   --
   -- An answer with a larger one fails with code 500.
-  ensure (ideal.all (·.fits) && total.all (·.fits)) rewardOutOfRange
+  ensure (ideal.all (·.fitsInt64) && total.all (·.fitsInt64)) rewardOutOfRange
   -- The types: the ideal rewards, then the total rewards.
   return { data := .mkObj [("ideal_rewards", .arr (ideal.map (·.toJson)).toArray),
     ("total_rewards", .arr (total.map (·.toJson)).toArray)] }
@@ -361,7 +361,7 @@ structure SyncCommitteeReward where
   deriving DecidableEq, Repr
 
 /-- Whether the reward of one member fits 64 bits. -/
-def SyncCommitteeReward.fits (entry : SyncCommitteeReward) : Bool :=
+def SyncCommitteeReward.fitsInt64 (entry : SyncCommitteeReward) : Bool :=
   int64Fits entry.reward
 
 /-- The JSON of the reward of one member, as the API writes it. -/
@@ -431,7 +431,7 @@ def syncCommitteeRewardsResponse (state : BeaconState preset fork)
     -- The response types give each reward 64 bits.
     --
     -- No reward leaves that range, so this check never fails.
-    ensure (entries.all (·.fits)) rewardOutOfRange
+    ensure (entries.all (·.fitsInt64)) rewardOutOfRange
     return { data := .arr (entries.map (·.toJson)).toArray }
   -- A state before Altair, whose block has no sync aggregate: code 400 with the source's example.
   --

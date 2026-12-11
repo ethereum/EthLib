@@ -19,7 +19,7 @@ def NodesAgree (tree : Nat → Bytes) (nodes : List (Nat × Bytes)) : Prop :=
 /-- Parent equations needed within a finite tree, with no conditions below its leaves. -/
 def ParentsAgree (tree : Nat → Bytes) (height : Nat) : Prop :=
   -- Only even children inside the finite height range need parent equations.
-  ∀ index, 2 ≤ index → levelOf index ≤ height → index % 2 = 0 →
+  ∀ index, 2 ≤ index → gindexDepthOf index ≤ height → index % 2 = 0 →
     combine (tree index) (tree (index + 1)) = tree (gindexParent index)
 
 /-- Parent equations up to some height hold up to any lower height. -/
@@ -151,13 +151,13 @@ theorem calculateMultiMerkleRootUnchecked_complete {leaves proof : List Bytes}
   obtain ⟨accepted, shape⟩ := getHelperIndices_ok built
   -- The Merkle rebuild of a nonempty request in the tree always succeeds.
   obtain ⟨root, rebuilt⟩ := Option.isSome_iff_exists.mp
-    (verify_isSome sszNodeHash (by simpa using rejectRelated_nonempty accepted)
+    (multiproofRoot_isSome sszNodeHash (by simpa using rejectRelated_nonempty accepted)
       (rejectRelated_inTree accepted) (by simpa using leafCount)
       (by simpa [shape] using proofCount))
   refine ⟨root, ?_⟩
   rw [calculateMultiMerkleRootUnchecked_eq built leafCount proofCount,
     multiproofNodes_eq built leafCount]
-  simp only [verify] at rebuilt
+  simp only [multiproofRoot] at rebuilt
   simp [rebuilt]
 
 /-- A successful reconstruction agrees with the finite tree supplying its nodes. -/
@@ -167,7 +167,8 @@ theorem calculateMultiMerkleRootUnchecked_agrees {tree : Nat → Bytes}
     (leafValues : NodesAgree tree (indices.zip leaves))
     (proofValues : NodesAgree tree (helpers.zip proof))
     (parents : ParentsAgree tree
-      (((indices.zip leaves ++ helpers.zip proof).map fun pair => levelOf pair.1).foldl max 0))
+      (((indices.zip leaves ++ helpers.zip proof).map fun pair => gindexDepthOf
+          pair.1).foldl max 0))
     {root : Bytes} (built : calculateMultiMerkleRootUnchecked leaves proof indices = .ok root) :
     root = tree 1 := by
   -- The counts were checked before the rebuild.
@@ -178,14 +179,15 @@ theorem calculateMultiMerkleRootUnchecked_agrees {tree : Nat → Bytes}
   let H := gindexHeight indices
   have valid := getHelperIndices_valid helperIndices
   -- The tree is consistent up to the depth of the deepest claim.
-  have tall : H ≤ ((indices.zip leaves ++ helpers.zip proof).map fun pair => levelOf pair.1).foldl
+  have tall : H ≤ ((indices.zip leaves ++ helpers.zip proof).map fun pair =>
+      gindexDepthOf pair.1).foldl
       max 0 := by
     apply Nat.le_trans (Nat.le_refl _)
     simp only [H, gindexHeight]
     have keys : (indices.zip leaves ++ helpers.zip proof).map Prod.fst = indices ++ helpers := by
       simp [List.map_fst_zip, leafCount, proofCount]
-    have levels : ((indices.zip leaves ++ helpers.zip proof).map fun pair => levelOf pair.1) =
-        (indices ++ helpers).map levelOf := by
+    have levels : ((indices.zip leaves ++ helpers.zip proof).map fun pair => gindexDepthOf pair.1) =
+        (indices ++ helpers).map gindexDepthOf := by
       rw [← keys, List.map_map]
       rfl
     rw [levels, List.map_append, List.foldl_append]
@@ -198,7 +200,7 @@ theorem calculateMultiMerkleRootUnchecked_agrees {tree : Nat → Bytes}
     -- The parent equation at the even child gives the hash of the two children.
     have parent := (parents.mono tall) (2 * positionGindex H p) (by omega)
       (by rw [← positionGindex_left low top]; have := (positionGindex_bounds left).2; simp only
-        [levelOf]; omega) (by omega)
+        [gindexDepthOf]; omega) (by omega)
     show tree (positionGindex H p) =
       combine (tree (positionGindex H p.left)) (tree (positionGindex H p.right))
     rw [positionGindex_left low top, positionGindex_right low top]
@@ -225,7 +227,8 @@ theorem verifyMerkleMultiproof_agrees {tree : Nat → Bytes}
     (leafValues : NodesAgree tree (indices.zip leaves))
     (proofValues : NodesAgree tree (helpers.zip proof))
     (parents : ParentsAgree tree
-      (((indices.zip leaves ++ helpers.zip proof).map fun pair => levelOf pair.1).foldl max 0))
+      (((indices.zip leaves ++ helpers.zip proof).map fun pair => gindexDepthOf
+          pair.1).foldl max 0))
     {root : Bytes} (accepted : verifyMerkleMultiproof leaves proof indices root = .ok true) :
     root = tree 1 := by
   -- Width checks can reject a proof, but only reconstruction can accept its root.
@@ -243,7 +246,7 @@ theorem multiproof_rebuilds_root {tree : Nat → Bytes} {indices helpers : List 
     (built : getHelperIndices indices = .ok helpers)
     (parents : ParentsAgree tree
       ((((indices.zip (indices.map tree)) ++ helpers.zip (helpers.map tree)).map
-        fun pair => levelOf pair.1).foldl max 0)) :
+        fun pair => gindexDepthOf pair.1).foldl max 0)) :
     calculateMultiMerkleRootUnchecked (indices.map tree) (helpers.map tree) indices =
       .ok (tree 1) := by
   -- Reconstruction succeeds, and what it returns agrees with the tree.
@@ -268,7 +271,7 @@ theorem multiproof_verifies {tree : Nat → Bytes} {indices helpers : List Nat}
     (built : getHelperIndices indices = .ok helpers)
     (parents : ParentsAgree tree
       ((((indices.zip (indices.map tree)) ++ helpers.zip (helpers.map tree)).map
-        fun pair => levelOf pair.1).foldl max 0))
+        fun pair => gindexDepthOf pair.1).foldl max 0))
     (widths : ∀ index ∈ indices ++ helpers, (tree index).size = bytesPerChunk) :
     verifyMerkleMultiproof (indices.map tree) (helpers.map tree) indices (tree 1) = .ok true := by
   -- Width checks admit the nodes, and full reconstruction produces the expected root.
@@ -283,7 +286,8 @@ theorem calculateMultiMerkleRootUnchecked_two_children (left right : Bytes) :
   have helpers : getHelperIndices [2, 3] = .ok [] := by
     simp [getHelperIndices, claimPositions, rejectRelated, rejectClaimPaths, rejectAncestors,
       getPathIndices,
-      gindexLength, gindexDepth, gindexHeight, levelOf, gindexPosition, Cryptography.Merkle.helpers,
+      gindexLength, gindexDepth, gindexHeight, gindexDepthOf, gindexPosition,
+          Cryptography.Merkle.helpers,
       Cryptography.Merkle.helpers.go, Position.covers, Bind.bind, Except.bind, Pure.pure,
       Except.pure, List.range_succ, EthLib.Base.firstRepeated_cons]
   -- The tree holding the two children below the root.
@@ -293,7 +297,7 @@ theorem calculateMultiMerkleRootUnchecked_two_children (left right : Bytes) :
     intro index two level even
     have : index = 2 := by
       have := Nat.lt_log2_self (n := index)
-      simp only [levelOf] at level
+      simp only [gindexDepthOf] at level
       have := Nat.pow_le_pow_right (n := 2) (by decide) (Nat.succ_le_succ level)
       omega
     subst this

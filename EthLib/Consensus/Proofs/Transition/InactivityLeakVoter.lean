@@ -308,7 +308,7 @@ theorem voterEpoch_processEpoch (altair : .altair ≤ fork)
       -- Its new effective balance is the update of the old one from that balance.
       --
       -- The update uses the largest effective balance of the validator before the epoch.
-      updatedEffectiveBalance preset (withdrawalMaxEffectiveBalance preset fork validator) settled
+      updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork validator) settled
         validator.effectiveBalance = .ok effective ∧
       after.validators.data[index]? = some now ∧ now.effectiveBalance = effective ∧
       -- It keeps its key and its withdrawal credentials.
@@ -542,7 +542,7 @@ theorem voterEpoch_processEpoch (altair : .altair ≤ fork)
   obtain ⟨kept, atKept, sameKept⟩ := keptAll index validator foundRewarded
   obtain ⟨effective, atUpdated, effectiveOk⟩ :=
     processEffectiveBalanceUpdates_effectiveBalance_eq updatedEq atKept owned
-  rw [sameKept.2.1, withdrawalMaxEffectiveBalance_of_credentials sameKept.2.2.1] at effectiveOk
+  rw [sameKept.2.1, maxEffectiveBalanceAtFork_of_credentials sameKept.2.2.1] at effectiveOk
   -- The steps after the effective balances keep the balances.
   have tail := sameBalancesRegistryScores_tail altair trace
   refine ⟨balance, settledBalance, effective, { kept with effectiveBalance := effective },
@@ -574,7 +574,7 @@ theorem voterEpoch_advanceSlot (altair : .altair ≤ fork)
     ∃ balance settled effective now,
       state.balances.data[index]? = some balance ∧
       after.balances.data[index]? = some settled ∧ balance ≤ settled ∧
-      updatedEffectiveBalance preset (withdrawalMaxEffectiveBalance preset fork validator) settled
+      updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork validator) settled
         validator.effectiveBalance = .ok effective ∧
       after.validators.data[index]? = some now ∧ now.effectiveBalance = effective ∧
       now.pubkey = validator.pubkey ∧

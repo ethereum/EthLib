@@ -168,7 +168,7 @@ def checkStatus (version : EthVersion) (s : Schedule) (number timestamp : Nat)
   -- https://eips.ethereum.org/EIPS/eip-2364#specification
   --
   -- EIP-2364: the fork identifier passes the rules of EIP-2124, else the peer is incompatible.
-  (s.validate number timestamp status.forkId).mapError .forkId
+  (s.validatePeerForkId number timestamp status.forkId).mapError .forkId
   match status with
   -- eth/68 announces no range.
   | .eth68 .. => pure ()

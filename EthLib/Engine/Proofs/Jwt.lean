@@ -327,12 +327,12 @@ private theorem lt_ten_pow_of_length_lt {n k : Nat} (h : n.repr.length < k) : n 
 /-- A date with a nonnegative exponent passes exactly when it is within 60 seconds of the clock.
 
 Its value is the mantissa times that power of ten. -/
-theorem within_eq_true_iff_of_nonneg {time : Json.Number} (he : 0 ≤ time.exponent)
+theorem issuedAtWithinWindow_eq_true_iff_of_nonneg {time : Json.Number} (he : 0 ≤ time.exponent)
     (clock : Nat) :
-    Json.within time clock = true ↔
+    Json.issuedAtWithinWindow time clock = true ↔
       (clock : Int) - 60 ≤ time.mantissa * (10 ^ time.exponent.toNat : Nat) ∧
         time.mantissa * (10 ^ time.exponent.toNat : Nat) ≤ (clock : Int) + 60 := by
-  unfold Json.within
+  unfold Json.issuedAtWithinWindow
   dsimp only
   rw [ite_eq_left he]
   split
@@ -367,11 +367,12 @@ theorem within_eq_true_iff_of_nonneg {time : Json.Number} (he : 0 ≤ time.expon
 /-- A date with a negative exponent passes exactly when the scaled bounds enclose its mantissa.
 
 That is the exact comparison of its value with the clock, with no division. -/
-theorem within_eq_true_iff_of_neg {time : Json.Number} (he : time.exponent < 0) (clock : Nat) :
-    Json.within time clock = true ↔
+theorem issuedAtWithinWindow_eq_true_iff_of_neg {time : Json.Number} (he : time.exponent < 0)
+    (clock : Nat) :
+    Json.issuedAtWithinWindow time clock = true ↔
       ((clock : Int) - 60) * ((10 ^ (-time.exponent).toNat : Nat) : Int) ≤ time.mantissa ∧
         time.mantissa ≤ ((clock : Int) + 60) * ((10 ^ (-time.exponent).toNat : Nat) : Int) := by
-  unfold Json.within
+  unfold Json.issuedAtWithinWindow
   dsimp only
   rw [ite_eq_right (by omega : ¬ time.exponent ≥ 0)]
   have hS : (0 : Int) < ((10 ^ (-time.exponent).toNat : Nat) : Int) := by positivity
@@ -446,27 +447,27 @@ theorem within_eq_true_iff_of_neg {time : Json.Number} (he : time.exponent < 0) 
         omega
 
 /-- Integral NumericDates pass exactly within 60 seconds of the integral clock. -/
-theorem within_nat_iff (time clock : Nat) :
-    Json.within ⟨time, 0⟩ clock = true ↔ clock ≤ time + 60 ∧ time ≤ clock + 60 := by
-  rw [within_eq_true_iff_of_nonneg (time := ⟨time, 0⟩) (Int.le_refl 0)]
+theorem issuedAtWithinWindow_nat_iff (time clock : Nat) :
+    Json.issuedAtWithinWindow ⟨time, 0⟩ clock = true ↔ clock ≤ time + 60 ∧ time ≤ clock + 60 := by
+  rw [issuedAtWithinWindow_eq_true_iff_of_nonneg (time := ⟨time, 0⟩) (Int.le_refl 0)]
   simp only [Int.toNat_zero, pow_zero, Int.ofNat_one, mul_one]
   omega
 
 /-- A successfully built token passes with the same secret at every clock within 60 seconds. -/
-theorem check_build {secret : ByteArray} {time clock : Nat} {token : String}
+theorem acceptsToken_build {secret : ByteArray} {time clock : Nat} {token : String}
     (hb : build secret time = .ok token)
-    (hclock : clock ≤ time + 60 ∧ time ≤ clock + 60) : check secret token clock = true := by
-  rw [check, authenticate_build hb]
-  exact (within_nat_iff time clock).2 hclock
+    (hclock : clock ≤ time + 60 ∧ time ≤ clock + 60) : acceptsToken secret token clock = true := by
+  rw [acceptsToken, authenticate_build hb]
+  exact (issuedAtWithinWindow_nat_iff time clock).2 hclock
 
 /-- A token built with a 32-byte secret passes with it at every clock within 60 seconds.
 
 Both endpoints of that window are included. -/
-theorem check_build_of_size {secret : ByteArray} {time clock : Nat} (hs : secret.size = 32)
+theorem acceptsToken_build_of_size {secret : ByteArray} {time clock : Nat} (hs : secret.size = 32)
     (hclock : clock ≤ time + 60 ∧ time ≤ clock + 60) :
-    check secret (compact headerPart (claimsPart time)
+    acceptsToken secret (compact headerPart (claimsPart time)
       (signature secret headerPart (claimsPart time))) clock = true :=
-  check_build (build_eq_ok hs time) hclock
+  acceptsToken_build (build_eq_ok hs time) hclock
 
 /-- An algorithm other than HS256 cannot produce an issued-at time for this profile. -/
 theorem issuedAt_eq_error_of_algorithm_ne {header claims name : String}
@@ -479,7 +480,7 @@ theorem issuedAt_eq_error_of_algorithm_ne {header claims name : String}
 theorem authenticate_eq_error_of_tag_ne {secret : ByteArray} {token : String} {p : Parts}
     (hs : secret.size = 32) (hp : parts token = some p)
     (ht : Base64.decode p.signature ≠
-      .ok (Cryptography.Hash.Hmac.hmac secret (signingInput p.header p.claims))) :
+      .ok (Cryptography.Hash.Hmac.hmacSha256Bytes secret (signingInput p.header p.claims))) :
     authenticate secret token = .error .signature := by
   unfold authenticate
   simp only [hs, ne_eq, not_true_eq_false, ↓reduceIte, hp]
@@ -504,11 +505,11 @@ theorem issuedAt_of_authenticate {secret : ByteArray} {token : String} {time : J
   · cases h
 
 /-- A compact token whose decoded algorithm differs from HS256 is refused. -/
-theorem check_eq_false_of_algorithm_ne {secret : ByteArray} {token : String} {clock : Nat}
+theorem acceptsToken_eq_false_of_algorithm_ne {secret : ByteArray} {token : String} {clock : Nat}
     {p : Parts} {name : String} (hp : parts token = some p)
     (ha : algorithm p.header = .ok name) (hn : name ≠ "HS256") :
-    check secret token clock = false := by
-  unfold check
+    acceptsToken secret token clock = false := by
+  unfold acceptsToken
   split
   · rename_i time h
     have hi := issuedAt_of_authenticate hp h
@@ -552,7 +553,7 @@ theorem exists_parts_of_authenticate {secret : ByteArray} {token : String} {time
 theorem tag_of_authenticate {secret : ByteArray} {token : String} {time : Json.Number}
     {p : Parts} (hp : parts token = some p) (h : authenticate secret token = .ok time) :
     Base64.decode p.signature =
-      .ok (Cryptography.Hash.Hmac.hmac secret (signingInput p.header p.claims)) := by
+      .ok (Cryptography.Hash.Hmac.hmacSha256Bytes secret (signingInput p.header p.claims)) := by
   by_contra ht
   rw [authenticate_eq_error_of_tag_ne (size_eq_of_authenticate h) hp ht] at h
   cases h
@@ -607,20 +608,20 @@ theorem crit_eq_none_of_authenticate {secret : ByteArray} {token : String} {time
 /-- A token that the clock check accepts authenticates.
 
 Its issued-at time is within 60 seconds of the clock. -/
-theorem exists_authenticate_of_check {secret : ByteArray} {token : String} {clock : Nat}
-    (h : check secret token clock = true) :
-    ∃ time, authenticate secret token = .ok time ∧ Json.within time clock = true := by
-  unfold check at h
+theorem exists_authenticate_of_acceptsToken {secret : ByteArray} {token : String} {clock : Nat}
+    (h : acceptsToken secret token clock = true) :
+    ∃ time, authenticate secret token = .ok time ∧ Json.issuedAtWithinWindow time clock = true := by
+  unfold acceptsToken at h
   split at h
   · rename_i time ht
     exact ⟨time, ht, h⟩
   · cases h
 
 /-- The clock check accepts only the compact form of the token's parts signed with the secret. -/
-theorem compact_signature_of_check {secret : ByteArray} {token : String} {clock : Nat}
-    {p : Parts} (hp : parts token = some p) (h : check secret token clock = true) :
+theorem compact_signature_of_acceptsToken {secret : ByteArray} {token : String} {clock : Nat}
+    {p : Parts} (hp : parts token = some p) (h : acceptsToken secret token clock = true) :
     token = compact p.header p.claims (signature secret p.header p.claims) := by
-  obtain ⟨time, ha, -⟩ := exists_authenticate_of_check h
+  obtain ⟨time, ha, -⟩ := exists_authenticate_of_acceptsToken h
   exact compact_signature_of_authenticate hp ha
 
 end EthLib.Engine.Jwt

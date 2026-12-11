@@ -152,7 +152,7 @@ def encryptWithAd (s : CipherState) (aad plaintext : ByteArray) :
     let (ciphertext, tag) ← (ChaCha20Poly1305.encrypt key (cipherNonce s.nonce)
       aad plaintext).mapError NoiseError.cipher
     -- The ciphertext with its 16-byte tag appended, and `n` incremented.
-    return (⟨s.key, s.nonce + 1⟩, ciphertext ++ packBytes tag)
+    return (⟨s.key, s.nonce + 1⟩, ciphertext ++ bytesOfVector tag)
 
 /-- Authenticate before advancing the nonce or returning plaintext, Noise §5.1. -/
 def decryptWithAd (s : CipherState) (aad ciphertext : ByteArray) :
@@ -181,13 +181,13 @@ def decryptWithAd (s : CipherState) (aad ciphertext : ByteArray) :
 def hkdf2 (chainingKey : ChainingKey) (input : ByteArray) :
     Vector UInt8 32 × Vector UInt8 32 :=
   -- Sets the temporary key to `HMAC-HASH(ck, input key material)`, SHA-256 by §12.5.
-  let tempKey := Hash.Hmac.hmac (packBytes chainingKey.bytes) input
+  let tempKey := Hash.Hmac.hmacSha256Bytes (bytesOfVector chainingKey.bytes) input
   -- Sets `output1` to `HMAC-HASH(temporary key, byte(0x01))`.
-  let first := Hash.Hmac.hmac32 tempKey ⟨#[0x01]⟩
+  let first := Hash.Hmac.hmacSha256 tempKey ⟨#[0x01]⟩
   -- Sets `output2` to `HMAC-HASH(temporary key, output1 || byte(0x02))`.
   --
   -- With two outputs, HKDF returns the pair `(output1, output2)`.
-  (first, Hash.Hmac.hmac32 tempKey (packBytes first ++ ⟨#[0x02]⟩))
+  (first, Hash.Hmac.hmacSha256 tempKey (bytesOfVector first ++ ⟨#[0x02]⟩))
 
 /-- The chaining key, transcript hash and handshake cipher, Noise §5.2. -/
 structure SymmetricState where
@@ -210,14 +210,14 @@ def initializeSymmetric : SymmetricState :=
 /-- Hash the old transcript hash and the supplied bytes, Noise §5.2. -/
 def mixHash (s : SymmetricState) (bytes : ByteArray) : SymmetricState :=
   -- `MixHash(data)`: `h = HASH(h || data)`.
-  { s with hash := ⟨Hash.Sha256.hash32 (packBytes s.hash.bytes ++ bytes)⟩ }
+  { s with hash := ⟨Hash.Sha256.hash32 (bytesOfVector s.hash.bytes ++ bytes)⟩ }
 
 /-- Derive a new chaining key and cipher key, resetting the nonce, Noise §5.2. -/
 def mixKey (s : SymmetricState) (input : Key) : SymmetricState :=
   -- MixKey, step 1: `ck` and the key `temp_k` are the two outputs of HKDF of `ck` and the input.
   --
   -- Step 2 truncates only for a `HASHLEN` of 64, so SHA-256 skips it.
-  let (chainingKey, key) := hkdf2 s.chainingKey (packBytes input)
+  let (chainingKey, key) := hkdf2 s.chainingKey (bytesOfVector input)
   -- Step 3: `InitializeKey(temp_k)`.
   ⟨⟨chainingKey⟩, s.hash, initializeKey (some key)⟩
 
@@ -225,7 +225,7 @@ def mixKey (s : SymmetricState) (input : Key) : SymmetricState :=
 def encryptAndHash (s : SymmetricState) (plaintext : ByteArray) :
     Except NoiseError (SymmetricState × ByteArray) := do
   -- `ciphertext = EncryptWithAd(h, plaintext)`.
-  let (cipher, ciphertext) ← encryptWithAd s.cipher (packBytes s.hash.bytes) plaintext
+  let (cipher, ciphertext) ← encryptWithAd s.cipher (bytesOfVector s.hash.bytes) plaintext
   -- `MixHash(ciphertext)`, then return the ciphertext.
   return (mixHash { s with cipher := cipher } ciphertext, ciphertext)
 
@@ -233,7 +233,7 @@ def encryptAndHash (s : SymmetricState) (plaintext : ByteArray) :
 def decryptAndHash (s : SymmetricState) (ciphertext : ByteArray) :
     Except NoiseError (SymmetricState × ByteArray) := do
   -- `plaintext = DecryptWithAd(h, ciphertext)`.
-  let (cipher, plaintext) ← decryptWithAd s.cipher (packBytes s.hash.bytes) ciphertext
+  let (cipher, plaintext) ← decryptWithAd s.cipher (bytesOfVector s.hash.bytes) ciphertext
   -- `MixHash(ciphertext)`, then return the plaintext.
   return (mixHash { s with cipher := cipher } ciphertext, plaintext)
 
@@ -297,7 +297,7 @@ def writeMessage (s : HandshakeState) (payload : ByteArray) :
       -- Token `e`: append the public key of `e`, then call MixHash on it.
       --
       -- The key pair `e` comes from initialization, not from `GENERATE_KEYPAIR()` here.
-      let ephemeral := packBytes (X25519.publicKey s.ephemeralKey)
+      let ephemeral := bytesOfVector (X25519.publicKey s.ephemeralKey)
       return (mixHash s.symmetric ephemeral, ephemeral)
     -- Message 2, `<- e, ee, s, es`, written by the responder.
     | false, 1 => do
@@ -305,11 +305,12 @@ def writeMessage (s : HandshakeState) (payload : ByteArray) :
       if payload.size + 96 > 65535 then throw (.messageTooLong (payload.size + 96))
       let remote ← requireKey s.remoteEphemeral
       -- Token `e`: append the public key of `e`, then call MixHash on it.
-      let ephemeral := packBytes (X25519.publicKey s.ephemeralKey)
+      let ephemeral := bytesOfVector (X25519.publicKey s.ephemeralKey)
       -- Token `ee`: `MixKey(DH(e, re))`.
       let symmetric := mixKey (mixHash s.symmetric ephemeral) (X25519.x25519 s.ephemeralKey remote)
       -- Token `s`: append EncryptAndHash of the public key of `s`.
-      let (symmetric, static) ← encryptAndHash symmetric (packBytes (X25519.publicKey s.staticKey))
+      let (symmetric, static) ← encryptAndHash symmetric
+          (bytesOfVector (X25519.publicKey s.staticKey))
       -- Token `es`, for the responder: `MixKey(DH(s, re))`.
       return (mixKey symmetric (X25519.x25519 s.staticKey remote), ephemeral ++ static)
     -- Message 3, `-> s, se`, written by the initiator.
@@ -319,7 +320,7 @@ def writeMessage (s : HandshakeState) (payload : ByteArray) :
       let remote ← requireKey s.remoteEphemeral
       -- Token `s`: append EncryptAndHash of the public key of `s`.
       let (symmetric, static) ← encryptAndHash s.symmetric
-        (packBytes (X25519.publicKey s.staticKey))
+        (bytesOfVector (X25519.publicKey s.staticKey))
       -- Token `se`, for the initiator: `MixKey(DH(s, re))`.
       return (mixKey symmetric (X25519.x25519 s.staticKey remote), static)
     -- No message pattern is left, or the next one is the other party's to write.
@@ -345,7 +346,8 @@ def readMessage (s : HandshakeState) (message : ByteArray) :
         let remote := readBytes message 0 32 h
         return ({ s with
           remoteEphemeral := some remote
-          symmetric := mixHash s.symmetric (packBytes remote) }, message.extract 32 message.size)
+          symmetric := mixHash s.symmetric (bytesOfVector remote) },
+          message.extract 32 message.size)
       else throw (.truncated 32 message.size)
     -- Message 2, `<- e, ee, s, es`, read by the initiator.
     | true, 1 => do
@@ -356,7 +358,7 @@ def readMessage (s : HandshakeState) (message : ByteArray) :
         -- Token `e`: `re` is the next `DHLEN` bytes, then `MixHash(re)`.
         let remote := readBytes message 0 32 (by omega)
         -- Token `ee`: `MixKey(DH(e, re))`.
-        let symmetric := mixKey (mixHash s.symmetric (packBytes remote))
+        let symmetric := mixKey (mixHash s.symmetric (bytesOfVector remote))
           (X25519.x25519 s.ephemeralKey remote)
         -- Token `s`: `HasKey()` holds, so `temp` is the next `DHLEN + 16` bytes.
         --

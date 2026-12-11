@@ -166,7 +166,7 @@ def getValidatorSignatureOf
       toResult none (getProposerPreferencesSignature config state
         (← decodeInput ProposerPreferences object) key)
     | other => rejectArgument none s!"unknown duty {other}"
-  return packBytes signature
+  return bytesOfVector signature
 
 /-- The signature of the object of a duty, by a secret key of 32 big-endian bytes.
 

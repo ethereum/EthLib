@@ -729,7 +729,7 @@ private theorem getValidatorFromDeposit_aligned (maxAligned : MaxEffectiveBalanc
     (pubkey : BLSPubkey) (withdrawalCredentials : Bytes32) (amount : Gwei) :
     (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount).effectiveBalance %
       preset.EFFECTIVE_BALANCE_INCREMENT = 0 := by
-  exact min_sub_mod_mod_self _ (withdrawalMaxEffectiveBalance_aligned maxAligned _)
+  exact min_sub_mod_mod_self _ (maxEffectiveBalanceAtFork_aligned maxAligned _)
 
 /-- Adding a validator with a key that no validator has forms a mutator frame.
 
@@ -2119,6 +2119,17 @@ theorem OperationsInput.exists_run {engine : ExecutionEngine preset fork}
   simp only [stateBeforeOperations, bind_ok_iff]
   exact ⟨parented, paidOk, headed, headerOk, executed, executionOk, revealed, randaoOk, eth1Ok⟩
 
+/-- The steps before the operations of a block reach one state. -/
+theorem OperationsInput.unique {engine : ExecutionEngine preset fork}
+    {state one two : BeaconState preset fork} {block : BeaconBlock preset fork}
+    (first : OperationsInput config checks engine state block one)
+    (second : OperationsInput config checks engine state block two) : one = two := by
+  obtain ⟨oneRun, rfl⟩ := first.exists_run
+  obtain ⟨twoRun, rfl⟩ := second.exists_run
+  -- The steps are a function of the state and the block, so both runs give one result.
+  exact Except.ok.inj ((stateBeforeOperations_eq_result oneRun).symm.trans
+    (stateBeforeOperations_eq_result twoRun))
+
 /-- Given a run, its result is a state at which the block starts its operations. -/
 theorem OperationsInput.of_run {engine : ExecutionEngine preset fork}
     {state : BeaconState preset fork} {block : BeaconBlock preset fork}
@@ -2359,8 +2370,7 @@ theorem processBlock_ne_ok_of_processAttesterSlashing {config : Config}
   -- The steps before the operations are those of the run, so the operations start there too.
   obtain ⟨inputRun, rfl⟩ := started.exists_run
   have sameInput : inputRun.result = run.input.result :=
-    Except.ok.inj ((stateBeforeOperations_eq_result inputRun).symm.trans
-      (stateBeforeOperations_eq_result run.input))
+    OperationsInput.unique (.of_run inputRun) (.of_run run.input)
   obtain ⟨proposed', slashed, -, proposedOk', slashedOk, -⟩ :=
     processOperations_folds_of (fun _ _ => True) (fun _ => trivial) (fun _ _ => trivial)
       (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) run.operatedOk
@@ -2620,7 +2630,7 @@ theorem updateEffectiveBalance {index : Nat}
   obtain ⟨validator, found, _, _, _, updated, set⟩ := computed
   refine laws.setValidatorAt set found rfl rfl
     (fun ordered => ordered validator (mem_of_getValidatorAt found)) fun maxAligned holds => ?_
-  exact updatedEffectiveBalance_aligned (withdrawalMaxEffectiveBalance_aligned maxAligned validator)
+  exact updatedEffectiveBalance_aligned (maxEffectiveBalanceAtFork_aligned maxAligned validator)
     (holds validator (mem_of_getValidatorAt found)) updated
 
 theorem processEffectiveBalanceUpdates

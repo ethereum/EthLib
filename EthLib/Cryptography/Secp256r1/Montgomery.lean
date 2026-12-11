@@ -31,7 +31,7 @@ private theorem raw_val (t : Raw) :
     t.val = t.w0.toNat + 2^64 * t.w1.toNat + 2^128 * t.w2.toNat + 2^192 * t.w3.toNat := by
   simp only [Raw.val, Raw.words, lowValue, wordRadix]
 
-private theorem words_value (t : Words64) :
+private theorem words_value (t : Acc4) :
     value t = t.w0.toNat + 2^64 * t.w1.toNat + 2^128 * t.w2.toNat + 2^192 * t.w3.toNat +
       2^256 * t.top.toNat := by
   simp only [value, lowValue, wordRadix]
@@ -48,14 +48,14 @@ They are `2^64 - 1`, `2^32 - 1`, `0` and `2^64 - 2^32 + 1`. -/
 private theorem modulusWords_low : lowValue modulusWords.words = Fp.modulus := by decide
 
 /-- `t mod p`, for `t < 2 p`: `t` itself, or `t - p`. -/
-@[inline] def reduceOnce (t : Words64) : Raw :=
+@[inline] def reduceOnce (t : Acc4) : Raw :=
   -- The final subtraction of CIOS: `t - p`, kept when `t >= p`.
   let d := sub4 t modulusWords.words
   -- `t < p` exactly when no carry sits above bit 255 and the subtraction borrows.
   if t.top < d.top then Raw.fromWords t else Raw.fromWords d
 
 /-- The correction gives the remainder mod `p`. -/
-theorem reduceOnce_val (t : Words64) (h : value t < 2 * Fp.modulus) :
+theorem reduceOnce_val (t : Acc4) (h : value t < 2 * Fp.modulus) :
     (reduceOnce t).val = value t % Fp.modulus := by
   have hs := sub4_spec t modulusWords.words
   rw [modulusWords_low] at hs
@@ -132,7 +132,7 @@ That is why this form sits beside the Montgomery field on 32-bit limbs that othe
 /-- One row of a product: add `a x`, then add the multiple of `p` that clears the low word.
 
 The low word is then dropped, which divides by `2^64`. -/
-@[inline] def row (a : Raw) (x : UInt64) (t : Words64) : Words64 :=
+@[inline] def row (a : Raw) (x : UInt64) (t : Acc4) : Acc4 :=
   -- CIOS, the multiplication loop over `j` from `0` to `s - 1`, with `C := 0` first.
   --
   -- `(C,S) := t[j] + a[j]*b[i] + C`, `t[j] := S`; the paper's modulus `n` is `p` here.
@@ -141,7 +141,7 @@ The low word is then dropped, which divides by `2^64`. -/
   let u2 := mac a.w2 x t.w2 u1.hi
   let u3 := mac a.w3 x t.w3 u2.hi
   -- `(C,S) := t[s] + C`, `t[s] := S`, `t[s+1] := C`.
-  let u4 := plus t.top u3.hi 0
+  let u4 := addWithCarry t.top u3.hi 0
   -- The multiple is `m p`, with `m` the low word, since `-p^(-1) = 1 mod 2^64`.
   --
   -- The low word of `p` is `2^64 - 1`, so the low word plus `m (2^64 - 1)` is `m 2^64`.
@@ -159,22 +159,22 @@ The low word is then dropped, which divides by `2^64`. -/
   -- So `m*n[1] + C = m 2^32`, split into `lo` and `hi` at bit 64.
   let lo := m <<< 32
   let hi := m >>> 32
-  let v1 := plus u1.lo lo 0
+  let v1 := addWithCarry u1.lo lo 0
   -- j=2: `(C,S) := t[2] + m*n[2] + C`, `t[1] := S`, with `n[2] = 0`.
-  let v2 := plus u2.lo hi v1.hi
+  let v2 := addWithCarry u2.lo hi v1.hi
   -- j=3: `(C,S) := t[3] + m*n[3] + C`, `t[2] := S`, with `n[3] = 2^64 - 2^32 + 1`.
   --
   -- The top word of `p` is `2^64 - 2^32 + 1`, and `m` times it is `2^64 (m - hi) + m - lo`.
   --
   -- When `m < lo`, the low part borrows one from the high part.
-  let d := minus m lo 0
-  let v3 := plus u3.lo d.lo v2.hi
+  let d := subWithBorrow m lo 0
+  let v3 := addWithCarry u3.lo d.lo v2.hi
   -- `(C,S) := t[s] + C`, `t[s-1] := S`, `t[s] := t[s+1] + C`.
-  let v4 := plus u4.lo (m - hi - d.hi) v3.hi
+  let v4 := addWithCarry u4.lo (m - hi - d.hi) v3.hi
   ⟨v1.lo, v2.lo, v3.lo, v4.lo, u4.hi + v4.hi⟩
 
 /-- A row adds `a x` and a multiple of `p`, then divides by `2^64`, and stays below `2 p`. -/
-theorem row_spec (a : Raw) (x : UInt64) (t : Words64) (ha : a.val < Fp.modulus)
+theorem row_spec (a : Raw) (x : UInt64) (t : Acc4) (ha : a.val < Fp.modulus)
     (ht : value t < 2 * Fp.modulus) :
     value (row a x t) < 2 * Fp.modulus ∧
       ∃ m : Nat, 2^64 * value (row a x t) = value t + a.val * x.toNat + m * Fp.modulus := by
@@ -187,8 +187,8 @@ theorem row_spec (a : Raw) (x : UInt64) (t : Words64) (ha : a.val < Fp.modulus)
   generalize mac a.w1 x t.w1 u0.hi = u1 at *
   generalize mac a.w2 x t.w2 u1.hi = u2 at *
   generalize mac a.w3 x t.w3 u2.hi = u3 at *
-  have e4 := plus_spec t.top u3.hi 0 (by decide)
-  generalize plus t.top u3.hi 0 = u4 at *
+  have e4 := addWithCarry_spec t.top u3.hi 0 (by decide)
+  generalize addWithCarry t.top u3.hi 0 = u4 at *
   have hm := u0.lo.toNat_lt
   have hlo : (u0.lo <<< 32).toNat = u0.lo.toNat * 2^32 % 2^64 := by
     rw [UInt64.toNat_shiftLeft, Nat.shiftLeft_eq]
@@ -206,14 +206,14 @@ theorem row_spec (a : Raw) (x : UInt64) (t : Words64) (ha : a.val < Fp.modulus)
   clear hlo hhi
   generalize u0.lo <<< 32 = lo at *
   generalize u0.lo >>> 32 = hi at *
-  have f1 := plus_spec u1.lo lo 0 (by decide)
-  generalize plus u1.lo lo 0 = v1 at *
-  have f2 := plus_spec u2.lo hi v1.hi f1.2
-  generalize plus u2.lo hi v1.hi = v2 at *
-  have fd := minus_spec u0.lo lo 0 (by decide)
-  generalize minus u0.lo lo 0 = d at *
-  have f3 := plus_spec u3.lo d.lo v2.hi f2.2
-  generalize plus u3.lo d.lo v2.hi = v3 at *
+  have f1 := addWithCarry_spec u1.lo lo 0 (by decide)
+  generalize addWithCarry u1.lo lo 0 = v1 at *
+  have f2 := addWithCarry_spec u2.lo hi v1.hi f1.2
+  generalize addWithCarry u2.lo hi v1.hi = v2 at *
+  have fd := subWithBorrow_spec u0.lo lo 0 (by decide)
+  generalize subWithBorrow u0.lo lo 0 = d at *
+  have f3 := addWithCarry_spec u3.lo d.lo v2.hi f2.2
+  generalize addWithCarry u3.lo d.lo v2.hi = v3 at *
   -- The high part of `m` times the top word of `p` does not wrap.
   have hdl := d.lo.toNat_lt
   have hll := lo.toNat_lt
@@ -223,14 +223,14 @@ theorem row_spec (a : Raw) (x : UInt64) (t : Words64) (ha : a.val < Fp.modulus)
     rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _
       (UInt64.le_iff_toNat_le.mpr hhm)]; omega), UInt64.toNat_sub_of_le _ _
       (UInt64.le_iff_toNat_le.mpr hhm)]
-  have f4 := plus_spec u4.lo (u0.lo - hi - d.hi) v3.hi f3.2
-  generalize plus u4.lo (u0.lo - hi - d.hi) v3.hi = v4 at *
+  have f4 := addWithCarry_spec u4.lo (u0.lo - hi - d.hi) v3.hi f3.2
+  generalize addWithCarry u4.lo (u0.lo - hi - d.hi) v3.hi = v4 at *
   have htop : (u4.hi + v4.hi).toNat = u4.hi.toNat + v4.hi.toNat := by
     rw [UInt64.toNat_add]
     exact Nat.mod_eq_of_lt (by omega)
   have hx := x.toNat_lt
   -- The row as an equation of integers, with `m` the low word.
-  have key : 2^64 * value (Words64.mk v1.lo v2.lo v3.lo v4.lo (u4.hi + v4.hi)) =
+  have key : 2^64 * value (Acc4.mk v1.lo v2.lo v3.lo v4.lo (u4.hi + v4.hi)) =
       value t + a.val * x.toNat + u0.lo.toNat * Fp.modulus := by
     have hax : a.val * x.toNat = a.w0.toNat * x.toNat + 2^64 * (a.w1.toNat * x.toNat) +
         2^128 * (a.w2.toNat * x.toNat) + 2^192 * (a.w3.toNat * x.toNat) := by
@@ -248,7 +248,7 @@ theorem row_spec (a : Raw) (x : UInt64) (t : Words64) (ha : a.val < Fp.modulus)
   omega
 
 /-- The rows of `a b`, before the last correction: one row for each word of `b`. -/
-@[inline] def mulAcc (a b : Raw) : Words64 :=
+@[inline] def mulAcc (a b : Raw) : Acc4 :=
   -- CIOS: one row for each `i` from `0` to `s - 1`, with `s = 4` and `t = 0` first.
   row a b.w3 (row a b.w2 (row a b.w1 (row a b.w0 ⟨0, 0, 0, 0, 0⟩)))
 
@@ -256,13 +256,13 @@ theorem row_spec (a : Raw) (x : UInt64) (t : Words64) (ha : a.val < Fp.modulus)
 theorem mulAcc_spec (a b : Raw) (ha : a.val < Fp.modulus) :
     value (mulAcc a b) < 2 * Fp.modulus ∧
       ∃ m : Nat, 2^256 * value (mulAcc a b) = a.val * b.val + m * Fp.modulus := by
-  have h0 : value (Words64.mk 0 0 0 0 0) < 2 * Fp.modulus := by decide
+  have h0 : value (Acc4.mk 0 0 0 0 0) < 2 * Fp.modulus := by decide
   obtain ⟨b1, m0, e0⟩ := row_spec a b.w0 _ ha h0
   obtain ⟨b2, m1, e1⟩ := row_spec a b.w1 _ ha b1
   obtain ⟨b3, m2, e2⟩ := row_spec a b.w2 _ ha b2
   obtain ⟨b4, m3, e3⟩ := row_spec a b.w3 _ ha b3
   refine ⟨b4, m0 + 2^64 * m1 + 2^128 * m2 + 2^192 * m3, ?_⟩
-  have hz : value (Words64.mk 0 0 0 0 0) = 0 := by decide
+  have hz : value (Acc4.mk 0 0 0 0 0) = 0 := by decide
   have hb : a.val * b.val = a.val * b.w0.toNat + 2^64 * (a.val * b.w1.toNat) +
       2^128 * (a.val * b.w2.toNat) + 2^192 * (a.val * b.w3.toNat) := by
     rw [show b.val = b.w0.toNat + 2^64 * b.w1.toNat + 2^128 * b.w2.toNat +

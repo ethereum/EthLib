@@ -115,7 +115,7 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
     index < getCommitteeCountPerSlot state (getCurrentEpoch state) →
     getBeaconCommittee state slot index = .ok committee → honestSigners honest committee ≠ [] →
     ∀ root, IsVoteRoot config payloadVote state slot index root →
-      Signatures.Apart ((honestSigners honest committee).map key) (packBytes root)
+      Signatures.Apart ((honestSigners honest committee).map key) (bytesOfVector root)
   /-- From Electra, the honest signatures of the vote of a slot of the gap do not cancel.
 
   This is an assumption. -/
@@ -126,7 +126,7 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
       (fun position => getBeaconCommittee state slot position.toUInt64) = .ok committees →
     committees.flatMap (honestSigners honest) ≠ [] →
     ∀ root, IsVoteRoot config payloadVote state slot 0 root →
-      Signatures.Apart ((committees.flatMap (honestSigners honest)).map key) (packBytes root)
+      Signatures.Apart ((committees.flatMap (honestSigners honest)).map key) (bytesOfVector root)
   /-- Any list of attestations that fits in a block completes to an honest block of the proposer.
 
   That is an assumption, on the execution layer and on the deposit data.

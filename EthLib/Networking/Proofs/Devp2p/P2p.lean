@@ -28,7 +28,7 @@ open EthLib.Serialization.Rlp
 
 /-- A capability reads back from its RLP item. -/
 theorem Capability.ofItem_toItem (c : Capability) : Codec.ofItem (Codec.toItem c) = .ok c := by
-  simp [Codec.toItem, Codec.ofItem, Item.fields, Item.toItems, Item.toBytes, toScalar_scalar,
+  simp [Codec.toItem, Codec.ofItem, Item.fields, Item.toItems, Item.toByteString, toScalar_scalar,
     bind, Except.bind, pure, Except.pure]
 
 /-- A list of capabilities reads back from its RLP items. -/
@@ -370,14 +370,15 @@ theorem pairwise_messageOffsets (length : Capability → Nat) :
       pairwise_messageOffsets length cs _⟩
 
 /-- No shared capability takes a message ID of the "p2p" capability, below `0x10`. -/
-theorem base_le_of_mem_negotiate {length : Capability → Nat} {ours theirs : List Capability}
-    {p : Capability × Nat} (h : p ∈ negotiate length ours theirs) :
+theorem base_le_of_mem_sharedMessageOffsets {length : Capability → Nat}
+    {ours theirs : List Capability}
+    {p : Capability × Nat} (h : p ∈ sharedMessageOffsets length ours theirs) :
     BASE_PROTOCOL_LENGTH ≤ p.2 :=
   le_of_mem_messageOffsets length _ _ p h
 
 /-- The ID blocks of the negotiated capabilities do not overlap. -/
-theorem pairwise_negotiate (length : Capability → Nat) (ours theirs : List Capability) :
-    (negotiate length ours theirs).Pairwise fun p q => p.2 + length p.1 ≤ q.2 :=
+theorem pairwise_sharedMessageOffsets (length : Capability → Nat) (ours theirs : List Capability) :
+    (sharedMessageOffsets length ours theirs).Pairwise fun p q => p.2 + length p.1 ≤ q.2 :=
   pairwise_messageOffsets length _ _
 
 /--
@@ -411,16 +412,16 @@ The shared capabilities take the message IDs from `0x10` on, in the order of the
 
 Each one's first ID is `0x10` plus the number of IDs of the shared capabilities before it.
 -/
-theorem negotiate_eq (length : Capability → Nat) (ours theirs : List Capability) :
-    negotiate length ours theirs =
+theorem sharedMessageOffsets_eq (length : Capability → Nat) (ours theirs : List Capability) :
+    sharedMessageOffsets length ours theirs =
       (sharedCapabilities ours theirs).mapIdx fun i c =>
         (c, 0x10 + (((sharedCapabilities ours theirs).take i).map length).sum) :=
   messageOffsets_eq length _ _
 
 /-- The negotiated capabilities are the shared ones, in the order of their list. -/
-theorem map_fst_negotiate (length : Capability → Nat) (ours theirs : List Capability) :
-    (negotiate length ours theirs).map Prod.fst = sharedCapabilities ours theirs := by
-  rw [negotiate_eq]
+theorem map_fst_sharedMessageOffsets (length : Capability → Nat) (ours theirs : List Capability) :
+    (sharedMessageOffsets length ours theirs).map Prod.fst = sharedCapabilities ours theirs := by
+  rw [sharedMessageOffsets_eq]
   exact List.ext_getElem (by simp) fun _ _ _ => by simp
 
 /--
@@ -430,9 +431,10 @@ Their total is the number of IDs that they need in all.
 
 So no ID in that range is left unused.
 -/
-theorem exists_mem_negotiate_iff (length : Capability → Nat) (ours theirs : List Capability)
+theorem exists_mem_sharedMessageOffsets_iff (length : Capability → Nat)
+    (ours theirs : List Capability)
     (n : Nat) :
-    (∃ p ∈ negotiate length ours theirs, p.2 ≤ n ∧ n < p.2 + length p.1) ↔
+    (∃ p ∈ sharedMessageOffsets length ours theirs, p.2 ≤ n ∧ n < p.2 + length p.1) ↔
       0x10 ≤ n ∧ n < 0x10 + ((sharedCapabilities ours theirs).map length).sum :=
   exists_mem_messageOffsets_iff length n _ _
 
@@ -494,9 +496,9 @@ theorem sharedCapabilities_comm (ours theirs : List Capability) :
     fun ⟨h₁, h₂, h₃⟩ => ⟨h₂, h₁, fun d hd hd' => h₃ d hd' hd⟩⟩
 
 /-- Both peers give each shared capability the same message IDs, whichever of them asks. -/
-theorem negotiate_comm (length : Capability → Nat) (ours theirs : List Capability) :
-    negotiate length ours theirs = negotiate length theirs ours := by
-  rw [negotiate, negotiate, sharedCapabilities_comm]
+theorem sharedMessageOffsets_comm (length : Capability → Nat) (ours theirs : List Capability) :
+    sharedMessageOffsets length ours theirs = sharedMessageOffsets length theirs ours := by
+  rw [sharedMessageOffsets, sharedMessageOffsets, sharedCapabilities_comm]
 
 /-! ## Error codes -/
 

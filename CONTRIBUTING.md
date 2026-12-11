@@ -401,7 +401,7 @@ The comment above each line gives the size and the order of the field that the l
 /-- Encode one layer's signature: 1156 bytes on a lower layer, 1188 on the top one. -/
 def encodeLayerSignature {layer : Layer} (sig : LayerSignature layer) : ByteArray :=
   -- The counter `BE_32(c)`, a big-endian 32-bit word: 4 bytes.
-  packBytes (toByte COUNTER_LEN sig.counter.toNat)
+  bytesOfVector (toByte COUNTER_LEN sig.counter.toNat)
     -- The 64 chain values, in chain order: 1024 bytes.
     ++ packDigests sig.chainValues
     -- The `h` siblings, from the leaf up to the root: `16 h` bytes.

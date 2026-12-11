@@ -37,7 +37,7 @@ instance : ExportError ConcatKdf.ConcatKdfError where
 /-- The 32-byte HMAC-SHA-256 tag of a message under a key, RFC 2104 §2. -/
 @[export eth_hmac_sha256]
 def hmacSha256 (key message : ByteArray) : ByteArray :=
-  EthLib.Cryptography.Hash.Hmac.hmac key message
+  EthLib.Cryptography.Hash.Hmac.hmacSha256Bytes key message
 
 /-- The 64-byte HMAC-SHA-512 tag of a message under a key, RFC 2104 §2. -/
 @[export eth_hmac_sha512]

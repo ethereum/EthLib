@@ -55,7 +55,7 @@ def nonceTooHigh : ErrorCode := ⟨-38011, "Transactions nonce is too high"⟩
 def baseFeeTooLow : ErrorCode := ⟨-38012, "Transactions baseFeePerGas is too low"⟩
 
 /-- The code of a gas limit below the intrinsic gas. -/
-def intrinsicGas : ErrorCode :=
+def intrinsicGasTooLow : ErrorCode :=
   ⟨-38013, "Not enough gas provided to pay for intrinsic gas for a transaction"⟩
 
 /-- The code of a sender that cannot pay the fees and the value. -/
@@ -63,7 +63,8 @@ def insufficientFunds : ErrorCode :=
   ⟨-38014, "Insufficient funds to pay for gas fees and value for a transaction"⟩
 
 /-- The code of a call that does not fit in what its block has left. -/
-def blockGasLimit : ErrorCode := ⟨-38015, "Block gas limit exceeded by the block's transactions"⟩
+def blockGasLimitExceeded : ErrorCode :=
+  ⟨-38015, "Block gas limit exceeded by the block's transactions"⟩
 
 /-- The code of init code above the limit. -/
 def initCodeTooLarge : ErrorCode := ⟨-38025, "Max init code size exceeded"⟩
@@ -77,10 +78,10 @@ def simulateInclusionError (e : InclusionError) : RpcError :=
   | .nonceTooLow .. => SimulateCode.nonceTooLow.toRpcError detail
   | .nonceTooHigh .. => SimulateCode.nonceTooHigh.toRpcError detail
   | .insufficientMaxFeePerGas .. => SimulateCode.baseFeeTooLow.toRpcError detail
-  | .transaction (.insufficientGas ..) => SimulateCode.intrinsicGas.toRpcError detail
+  | .transaction (.insufficientGas ..) => SimulateCode.intrinsicGasTooLow.toRpcError detail
   | .insufficientBalance .. => SimulateCode.insufficientFunds.toRpcError detail
   | .gasAllowanceExceeded .. | .blobGasLimitExceeded .. =>
-    SimulateCode.blockGasLimit.toRpcError detail
+    SimulateCode.blockGasLimitExceeded.toRpcError detail
   | .transaction (.initCodeTooLarge _) => SimulateCode.initCodeTooLarge.toRpcError detail
   -- A nonce at the limit of EIP-2681 gives an internal error, as the fixtures show.
   --
@@ -356,7 +357,7 @@ def simulateBlock (chain : BlockChain) (base : RecentBlock) (fork : Fork) (numbe
   -- Without validation, the block access list need not fit the gas limit, as a fixture shows.
   let overrides : BodyOverrides :=
     { senders := (senders[·]?), precompiles, lifted := simulateLifted validation
-      itemCap := validation }
+      enforceItemCap := validation }
   let block : Block fork Transaction :=
     ⟨header, filled.map (·.1), [], fun _ => o.withdrawals.getD []⟩
   let result ← (runBody chain block overrides blobGasPrice).mapError simulateBlockError

@@ -248,7 +248,7 @@ private theorem exitCostFrom_le {fork : Fork} {state : BeaconState preset fork}
       have registered := Array.mem_toList_iff.mp (List.mem_of_mem_drop inside)
       exact Nat.add_le_add_right (Nat.div_le_div_right
         ((UInt64.le_iff_toNat_le.mp (capped validator registered)).trans
-          (withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset fork validator))) 1
+          (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork validator))) 1
   simpa only [List.length_drop, Array.length_toList] using bound
 
 /-- A bound that a block or a prefix of it reaches, plus a cost, is at most the next exit ceiling.
@@ -929,7 +929,7 @@ private theorem slashingTurn_balanceRoom {start : RunStart} {step : BlockStep}
   have capLe : validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance :=
     effectiveSame.trans_le ((UInt64.le_iff_toNat_le.mp (advancedHolds.shaped.capped _
       (Array.getElem_mem insideAdvanced))).trans
-        (withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset fork _))
+        (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork _))
   have sumTurn : effectiveBalanceSum turn = effectiveBalanceSum advanced :=
     effectiveBalanceSum_eq_of_effectiveKept sizeTurn effectiveTurn
   have effectiveLe := runBounded.effective_le baseRun le

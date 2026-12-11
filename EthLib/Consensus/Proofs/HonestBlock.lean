@@ -112,7 +112,7 @@ private theorem syncParticipantReward_exists {budget scoreBound : Nat}
     simpa [effectiveBalanceSum] using Base.sum_map_le (xs := state.validators.data.toList)
       (f := (·.effectiveBalance.toNat)) fun validator inside =>
         (UInt64.le_iff_toNat_le.mp (holds.capped validator (by simpa using inside))).trans
-          (withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset fork validator)
+          (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork validator)
   -- The whole increments of the total are at most two for each validator and cap ratio.
   have incrementsLe : total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
       2 * (state.validators.data.size *
@@ -1144,7 +1144,7 @@ theorem applySignedBlock_of_processBlock [LawfulSszType (BeaconState preset fork
     rw [← BeaconBlock.hashTreeRoot_header (block := { block with stateRoot := root }) bodied,
       headerRooted]
     exact signingRooted
-  obtain ⟨signature, made⟩ := Signatures.sign_ok key (packBytes signingRoot)
+  obtain ⟨signature, made⟩ := Signatures.sign_ok key (bytesOfVector signingRoot)
   have signatureOk : getBlockSignature config state { block with stateRoot := root } key =
       .ok signature := by
     rw [getBlockSignature, signAtEpoch, domained, mapError_ok_bind, signingOk, mapError_ok_bind,

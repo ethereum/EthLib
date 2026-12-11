@@ -97,7 +97,7 @@ private theorem updateEffectiveBalance_ok {index : Nat}
     after.balances = state.balances ∧ ∃ validator balance effectiveBalance,
       state.validators.data[index]? = some validator ∧
         state.balances.data[index]? = some balance ∧
-        updatedEffectiveBalance preset (withdrawalMaxEffectiveBalance preset fork validator)
+        updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork validator)
           balance validator.effectiveBalance = .ok effectiveBalance ∧
         ∀ j, after.validators.data[j]? = if index = j
           then some { validator with effectiveBalance } else state.validators.data[j]? := by
@@ -126,7 +126,7 @@ private theorem updateEffectiveBalance_exists_ok {index : Nat} (bands : preset.H
   have read : getBalanceAt state index = .ok state.balances.data[index] := by
     rw [getBalanceAt_eq_ok_iff, Array.getElem?_eq_getElem balanceLt]
   obtain ⟨effectiveBalance, updated⟩ := updatedEffectiveBalance_exists_ok
-    (largest := withdrawalMaxEffectiveBalance preset fork state.validators.data[index]) bands
+    (largest := maxEffectiveBalanceAtFork preset fork state.validators.data[index]) bands
     (balances _ (Array.getElem_mem balanceLt)) (effective _ (Array.getElem_mem lt))
   have set : state.setValidatorAt index
       { state.validators.data[index] with effectiveBalance } =
@@ -201,7 +201,7 @@ theorem processEffectiveBalanceUpdates_effectiveBalance_eq
     {balance : Gwei} (owned : state.balances.data[index]? = some balance) :
     ∃ effectiveBalance : Gwei,
       after.validators.data[index]? = some { validator with effectiveBalance } ∧
-        updatedEffectiveBalance preset (withdrawalMaxEffectiveBalance preset fork validator)
+        updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork validator)
           balance validator.effectiveBalance = .ok effectiveBalance := by
   unfold processEffectiveBalanceUpdates at computed
   have inside := (Array.getElem?_eq_some_iff.mp found).1
@@ -237,7 +237,7 @@ theorem processEffectiveBalanceUpdates_effectiveBalance_eq
   subst amount
   -- Distinct indices keep this result from being overwritten by a later step.
   let H : Nat → Option Validator → Option Validator := fun _ current => current.map fun old =>
-    match updatedEffectiveBalance preset (withdrawalMaxEffectiveBalance preset fork old) balance
+    match updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork old) balance
         old.effectiveBalance with
     | .ok effectiveBalance => { old with effectiveBalance }
     | .error _ => old
@@ -277,7 +277,7 @@ theorem processEffectiveBalanceUpdates_effectiveBalance
       after.validators.data[index]? = some { validator with effectiveBalance } ∧
         (effectiveBalance = validator.effectiveBalance ∨
           effectiveBalance ≤ balance ∧
-            effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork validator) := by
+            effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator) := by
   obtain ⟨effectiveBalance, updated, computed⟩ :=
     processEffectiveBalanceUpdates_effectiveBalance_eq computed found owned
   exact ⟨effectiveBalance, updated, updatedEffectiveBalance_eq_or_le computed⟩

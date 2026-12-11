@@ -1469,10 +1469,10 @@ private theorem upgrades_reserved_facts {x u v : ForkedBeaconState preset} {high
   dsimp only at electra target registry balances pending slot ⊢
   have epoch : getCurrentEpoch t = getCurrentEpoch s := by
     simp only [getCurrentEpoch, slot]
-  have cap : ∀ w : Validator, withdrawalMaxEffectiveBalance preset g w =
-      withdrawalMaxEffectiveBalance preset f w := by
+  have cap : ∀ w : Validator, maxEffectiveBalanceAtFork preset g w =
+      maxEffectiveBalanceAtFork preset f w := by
     intro w
-    simp only [withdrawalMaxEffectiveBalance, electra, target, ↓reduceIte]
+    simp only [maxEffectiveBalanceAtFork, electra, target, ↓reduceIte]
   have queueSame : pendingQueue (⟨g, t⟩ : ForkedBeaconState preset) = pendingQueue ⟨f, s⟩ := by
     simp only [pendingQueue, fundingSources, electra, target, ↓reduceDIte, pending]
   refine ⟨epoch, ?_, queueSame ▸ erasure, ?_, ?_, ?_⟩
@@ -2039,8 +2039,8 @@ theorem RegistryStep.set {fork : Fork} {s t : BeaconState preset fork}
     (read : s.validators.data[index.toNat]? = some v)
     (set : s.setValidator index w = .ok t)
     (key : w.pubkey = v.pubkey) (effective : w.effectiveBalance = v.effectiveBalance)
-    (credentials : withdrawalMaxEffectiveBalance preset fork w =
-      withdrawalMaxEffectiveBalance preset fork v)
+    (credentials : maxEffectiveBalanceAtFork preset fork w =
+      maxEffectiveBalanceAtFork preset fork v)
     (clean : w.slashed = false → v.slashed = false) (life : ValidatorLifecycle v w)
     (withdrawable : w.withdrawableEpoch = v.withdrawableEpoch ∨
       (getCurrentEpoch s < v.withdrawableEpoch ∧ getCurrentEpoch s < w.withdrawableEpoch))

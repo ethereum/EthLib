@@ -1,7 +1,6 @@
 module
 
 public import EthLib.Base.ChainConfig
-public import EthLib.Base.ExecutionConfig
 public import EthLib.Base.Hex
 public import EthLib.Base.Uint64
 public import EthLib.Base.Exports.PyValue
@@ -140,7 +139,7 @@ def configOfJson (j : Json) : Result ChainConfig := do
     | rejectArgument none "config: no activations"
   let activations ← activations.toList.mapM activationOfJson
   -- EIP-6122 puts forks by time after forks by block, so none comes before a fork by block.
-  unless activationsOrdered activations do
+  unless blockForksPrecedeTimeForks activations do
     rejectArgument none "config: a fork by block comes after a fork by time"
   let schedules ← match j.getObjValD "blobSchedules" with
     | .arr entries => entries.toList.mapM blobScheduleOfJson
@@ -202,8 +201,8 @@ The arguments are the configuration as a `dict`, the block number and the timest
 def activeForkExport (args : PyValue) : Result PyValue := pyExport activeForkOf args
 
 /-- A refused configuration file reaches Python with its code and its printed error. -/
-instance : ExportError ExecutionConfig.ConfigError where
-  code := ExecutionConfig.ConfigError.code
+instance : ExportError File.Error where
+  code := File.Error.code
   -- One line, however long: the default width would break the error with its arguments.
   message e := (repr e).pretty 1000
 
@@ -215,7 +214,7 @@ def executionConfigOf (base file : PyValue) : Result ChainConfig := do
   -- A client configuration file crosses as the `dict` of its JSON.
   --
   -- EIP-7840 and EIP-7892 shape that JSON.
-  toResult "execution config" (ExecutionConfig.readExecutionConfig base file.toJson)
+  toResult "execution config" (File.read base file.toJson)
 
 /-- The blob schedule of a chain at a block, from a base configuration and a configuration file.
 
@@ -241,10 +240,10 @@ A configuration that a file cannot hold whole is refused, so the export loses no
 The check reads the file back onto the forks by block number, and compares. -/
 def writeExecutionConfigOf (config : PyValue) : Result PyValue := do
   let config ← configOfJson config.toJson
-  let file := ExecutionConfig.writeExecutionConfig config
+  let file := File.write config
   let blocks := { config with
     activations := config.activations.filter (·.2 matches .block _), blobSchedules := [] }
-  unless (ExecutionConfig.readExecutionConfig blocks file).toOption == some config do
+  unless (File.read blocks file).toOption == some config do
     rejectArgument none "config: a configuration file cannot hold it whole"
   return .ofJson file
 

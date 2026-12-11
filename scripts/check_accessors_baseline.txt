@@ -25,7 +25,7 @@ Array.getD EthLib.Consensus.BeaconApi.idealFlagReward 1
 Array.getD EthLib.Consensus.BeaconApi.idealInactivityPenalty 1
 Array.getD EthLib.Consensus.BeaconApi.netDelta 2
 Option.getD EthLib.Consensus.DepositMerkleTree.zeroNode 1
-List.headD EthLib.Consensus.KeymanagerApi.handle 2
+List.headD EthLib.Consensus.KeymanagerApi.handleRequest 2
 Array.getD EthLib.Consensus.Shuffle.round 1
 Array.getD EthLib.Consensus.Shuffle.shuffledIndexBy 1
 Array.getD EthLib.Consensus.addFlagDelta 1

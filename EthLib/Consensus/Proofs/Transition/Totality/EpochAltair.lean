@@ -33,7 +33,7 @@ private theorem processEffectiveBalanceUpdates_mem {after : BeaconState preset f
     (member : validator ∈ after.validators.data) :
     ∃ old ∈ state.validators.data, validator.pubkey = old.pubkey ∧
       (validator.effectiveBalance = old.effectiveBalance ∨
-        validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork old) := by
+        validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork old) := by
   obtain ⟨i, inside, rfl⟩ := Array.getElem_of_mem member
   have insideOld : i < state.validators.data.size :=
     (sameSizes_processEffectiveBalanceUpdates computed).1 ▸ inside
@@ -369,7 +369,7 @@ theorem processEpoch_total_of_altair_of_lt_electra {config : Config} {checks : S
         exact drawCapped first firstMember
       · rw [cap]
         have := UInt64.le_iff_toNat_le.mp le
-        simpa only [withdrawalMaxEffectiveBalance, notElectra, ↓reduceIte] using this
+        simpa only [maxEffectiveBalanceAtFork, notElectra, ↓reduceIte] using this
     have fewFlagged : flagged.validators.data.size ≤ 2 ^ 40 := by
       rw [size]
       exact few boundary

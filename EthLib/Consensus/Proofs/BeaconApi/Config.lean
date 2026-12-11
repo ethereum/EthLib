@@ -46,7 +46,7 @@ theorem specMap_keys_nodup (config : Config) (preset : Preset) :
 theorem nextForkEntry_mem_forkSchedule {entry : ForkVersions}
     (found : nextForkEntry config fork = some entry) : entry ∈ forkSchedule config := by
   refine List.mem_cons_of_mem _ (List.mem_filterMap.mpr ⟨fork, ?_, found⟩)
-  cases fork <;> simp_all [forksBeforeHeze, nextForkEntry, Config.nextConsensusFork]
+  cases fork <;> simp_all [forksWithNextFork, nextForkEntry, Config.nextConsensusFork]
 
 /--
 Consider an upgrade that is due at the slot of a state.
@@ -85,7 +85,7 @@ theorem forkSchedule_lastStarted (epoch : Epoch) :
     ((forkSchedule config).reverse.find? (·.epoch ≤ epoch)).map (·.currentVersion) =
       some (config.computeForkVersion epoch) := by
   simp only
-    [forkSchedule, forksBeforeHeze, nextForkEntry, Config.nextConsensusFork, List.filterMap_cons,
+    [forkSchedule, forksWithNextFork, nextForkEntry, Config.nextConsensusFork, List.filterMap_cons,
     Option.map_some, List.filterMap_nil, List.reverse_cons, List.reverse_nil, List.nil_append,
     List.cons_append, List.find?_cons, List.find?_nil, Config.computeForkVersion,
     Config.consensusForkAtEpoch]

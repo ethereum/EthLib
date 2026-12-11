@@ -70,7 +70,7 @@ theorem feeHistory_baseFeePerGas {v : ChainView} {count : Nat} {newest : BlockPa
     (hok : v.feeHistory count newest ps = .ok h) (hlast : v.resolve newest = .ok (some last)) :
     h.baseFeePerGas = (v.feeHistoryBlocks count last).map
         (fun r => if hl : .london ≤ r.fork then r.block.header.baseFeePerGas hl else 0) ++
-      [if .london ≤ last.historyFork v.config then expectedBaseFeeAcross last.block.header
+      [if .london ≤ last.feeHistoryFork v.config then expectedBaseFeeAcross last.block.header
         else 0] := by
   obtain ⟨-, last', hr, rfl⟩ := feeHistory_eq_ok.mp hok
   rw [hlast] at hr
@@ -98,16 +98,16 @@ Let the next block and the fork that the history gives it both be from London on
 
 The header rule gives the next block the base fee in the header of that next block. -/
 theorem Valid.nextBaseFee {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal) {i : Nat}
-    (hi : i + 1 < v.canonical.length) (hNext : .london ≤ v.canonical[i].historyFork v.config)
+    (hi : i + 1 < v.canonical.length) (hNext : .london ≤ v.canonical[i].feeHistoryFork v.config)
     (hl1 : .london ≤ v.canonical[i + 1].fork) :
     -- This holds for the first London block too, which takes the initial base fee.
     v.canonical[i].nextBaseFee v.config = v.canonical[i + 1].baseFee := by
   obtain ⟨hst, -⟩ := hv.follows i hi
   obtain ⟨run, -⟩ := stateTransition_steps hst
-  obtain ⟨parent, hlast, _hFork, hch⟩ := checkBlock_checkHeader run.checksOk
+  obtain ⟨parent, hlast, _hFork, hch⟩ := checkBlock_checkHeaderWithoutSeal run.checksOk
   rw [chainAt_getLast] at hlast
   cases hlast
-  have hbf := (checkHeader_eq_ok_iff.mp hch).2.2.2.2.2.1 hl1
+  have hbf := (checkHeaderWithoutSeal_eq_ok_iff.mp hch).2.2.2.2.2.1 hl1
   simp only [BlockRecord.nextBaseFee, BlockRecord.baseFee, hNext, hl1, ↓reduceIte, ↓reduceDIte,
     hbf]
   rfl
@@ -117,10 +117,10 @@ theorem Valid.nextBaseFee {v : ChainView} {checkSeal : Bool} (hv : v.Valid check
 So is the fork that the history gives it. -/
 theorem Valid.london_le_next {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal) {i : Nat}
     (hi : i + 1 < v.canonical.length) (hLondon : .london ≤ v.canonical[i].fork) :
-    .london ≤ v.canonical[i].historyFork v.config ∧ .london ≤ v.canonical[i + 1].fork := by
+    .london ≤ v.canonical[i].feeHistoryFork v.config ∧ .london ≤ v.canonical[i + 1].fork := by
   obtain ⟨hst, -⟩ := hv.follows i hi
   obtain ⟨run, -⟩ := stateTransition_steps hst
-  obtain ⟨parent, hlast, hFork, -⟩ := checkBlock_checkHeader run.checksOk
+  obtain ⟨parent, hlast, hFork, -⟩ := checkBlock_checkHeaderWithoutSeal run.checksOk
   rw [chainAt_getLast] at hlast
   cases hlast
   exact ⟨Nat.le_trans hLondon (forkAfter_ge _ _ _), Nat.le_trans hLondon hFork⟩
@@ -134,7 +134,7 @@ Let the blob schedule that the chain sets at the next number be the same at both
 The last blob base fee of the history is then the blob base fee of that next block. -/
 theorem Valid.nextBlobBaseFee {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
     {i : Nat} (hi : i + 1 < v.canonical.length)
-    (hFork : v.canonical[i].historyFork v.config = v.canonical[i + 1].fork)
+    (hFork : v.canonical[i].feeHistoryFork v.config = v.canonical[i + 1].fork)
     (hSched : v.config.blobScheduleAt v.canonical[i + 1].block.header.number
         v.canonical[i].block.header.timestamp.toNat =
       v.config.blobScheduleAt v.canonical[i + 1].block.header.number
@@ -147,17 +147,17 @@ theorem Valid.nextBlobBaseFee {v : ChainView} {checkSeal : Bool} (hv : v.Valid c
       Transactions.blobGasPriceOf]
   obtain ⟨hst, -⟩ := hv.follows i hi
   obtain ⟨run, -⟩ := stateTransition_steps hst
-  obtain ⟨parent, hlast, _hFork, hch⟩ := checkBlock_checkHeader run.checksOk
+  obtain ⟨parent, hlast, _hFork, hch⟩ := checkBlock_checkHeaderWithoutSeal run.checksOk
   rw [chainAt_getLast] at hlast
   cases hlast
-  have hcheck := checkHeader_eq_ok_iff.mp hch
+  have hcheck := checkHeaderWithoutSeal_eq_ok_iff.mp hch
   have hParis : .paris ≤ v.canonical[i + 1].fork := Nat.le_trans (by decide) hd
   have hLondon : .london ≤ v.canonical[i].fork := hcheck.1 hParis
   have hex := hcheck.2.2.1 hd hLondon
   have hNum : v.canonical[i + 1].block.header.number = v.canonical[i].block.header.number + 1 :=
     hcheck.2.2.2.2.2.2.2.1
   unfold BlockRecord.nextBlobBaseFee BlockRecord.blobGasPrice
-  generalize v.canonical[i].historyFork v.config = f at hFork ⊢
+  generalize v.canonical[i].feeHistoryFork v.config = f at hFork ⊢
   subst hFork
   have hschedEq :
       Fees.BlobBaseFee.chainBlobSchedule v.config v.canonical[i + 1].fork

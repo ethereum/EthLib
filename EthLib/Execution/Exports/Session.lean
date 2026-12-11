@@ -48,7 +48,7 @@ def routeOf (args : List (ByteArray × Nat) × List (ByteArray × Nat) × Nat) :
     Result (Option (ByteArray × Nat × Nat)) := do
   let (ours, theirs, id) := args
   -- An eth or snap capability takes the IDs its version needs, and any other capability takes none.
-  let offsets := negotiate capabilityLength (capabilitiesOf ours) (capabilitiesOf theirs)
+  let offsets := sharedMessageOffsets capabilityLength (capabilitiesOf ours) (capabilitiesOf theirs)
   return (route capabilityLength offsets id).map fun (capability, relativeId) =>
     (capability.name, capability.version, relativeId)
 
@@ -106,7 +106,7 @@ def sessionOf (args : ByteArray × ByteArray × List ByteArray) :
   let mut outcomes := #[]
   for (frame, index) in frames.zipIdx do
     let (next, event, actions) ←
-      toResult s!"frame {index}" (receive capabilityLength ours phase frame)
+      toResult s!"frame {index}" (receiveFrame capabilityLength ours phase frame)
     phase := next
     outcomes := outcomes.push (← outcomeOf next event actions)
   return outcomes.toList

@@ -117,7 +117,8 @@ def receiveOf (args : ReceiveArgs) :
   -- Last come the node's record sequence number, its record and the nodes it gives for any target.
   --
   -- The record and the list of nodes are RLP bytes.
-  let (now, key, ip, port, lastPing, lastPong, packet, expiration, enrSeq, record, nodes) := args
+  let (now, key, ip, port, lastPingHash, lastPongTime, packet, expiration, enrSeq, record,
+    nodes) := args
   let received ← toResult none (decode packet)
   let some record := (Serialization.Rlp.decode record).toOption
     | rejectArgument none "record is not one RLP item"
@@ -127,9 +128,9 @@ def receiveOf (args : ReceiveArgs) :
     | rejectArgument none "nodes are not a list of [ip, udp-port, tcp-port, node-id]"
   let node : Local := ⟨expiration, enrSeq, fun _ => nodes, record⟩
   let remote : Remote := (← readKey key, ip)
-  let known := PeerState.empty.set remote ⟨lastPing, lastPong⟩
+  let known := PeerState.empty.set remote ⟨lastPingHash, lastPongTime⟩
   let (state, replies) := receive node now known ⟨ip, port⟩ received
-  return (((state remote).lastPing, (state remote).lastPong), ← replies.mapM content)
+  return (((state remote).lastPingHash, (state remote).lastPongTime), ← replies.mapM content)
 
 /-- What a node knows of a key at the sender's address after a packet, and what it sends back.
 

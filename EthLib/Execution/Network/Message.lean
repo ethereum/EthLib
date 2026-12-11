@@ -191,7 +191,7 @@ def readWithPart {α β : Type} [Codec α] [Codec β] (version : EthVersion) (it
 /-- The transactions, headers or access lists of a message, each with the bytes it was read from.
 
 Every other message has none. -/
-def kept : Message → List Encoded
+def encodedItems : Message → List Encoded
   | transactions txs | blockHeaders _ txs | pooledTransactions _ txs => txs
   | blockAccessLists _ ls => ls
   | _ => []

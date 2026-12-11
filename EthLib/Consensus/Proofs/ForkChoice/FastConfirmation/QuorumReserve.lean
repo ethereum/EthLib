@@ -59,7 +59,7 @@ def quorumReserve (config : Config) (state ancestor : BeaconState preset fork) :
   let effective (i : ℕ) := balanceAt state i
   let actual (i : ℕ) := ((state.balances.data[i]?).map (·.toNat)).getD 0
   let cap (i : ℕ) :=
-    ((validator i).map fun v => (withdrawalMaxEffectiveBalance preset fork v).toNat).getD 0
+    ((validator i).map fun v => (maxEffectiveBalanceAtFork preset fork v).toNat).getD 0
   let capMax := if .pectra ≤ fork then preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
     else preset.MAX_EFFECTIVE_BALANCE.toNat
   let current (i : ℕ) := isActiveAt state epoch i
@@ -173,7 +173,7 @@ def quorumReserve (config : Config) (state ancestor : BeaconState preset fork) :
 /-- A key's cap at a state, `0` past the registry. -/
 def PinTerms.capAt (z : ForkedBeaconState preset) (i : ℕ) : ℕ :=
   ((z.state.validators.data[i]?).map fun v =>
-    (withdrawalMaxEffectiveBalance preset z.fork v).toNat).getD 0
+    (maxEffectiveBalanceAtFork preset z.fork v).toNat).getD 0
 
 /-- The amounts of the queued partial withdrawals of a key that are due by a cutoff epoch.
 
@@ -641,7 +641,7 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
   let consolidationsX := if depthFin ≤ partialDelay then
       (if electra : .pectra ≤ fork then
         ((consolidationSourcesX electra).map fun v =>
-          (withdrawalMaxEffectiveBalance preset fork v).toNat).sum
+          (maxEffectiveBalanceAtFork preset fork v).toNat).sum
       else 0)
     else 0
   -- Each entry of `consolidationsX` can raise its target by one more increment.

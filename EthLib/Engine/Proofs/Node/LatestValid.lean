@@ -32,7 +32,7 @@ variable {node : Node} {version : Nat} {params : Lean.Json}
 /-- Each block of a path of invalid blocks is known as invalid. -/
 private theorem InvalidDescent.mem_invalid {l : List Hash32} {v : Hash32}
     (h : node.InvalidDescent l v) :
-    ∀ x ∈ l, ∃ c, node.blocks.lookup x = some c ∧ c.validity = .invalid := by
+    ∀ x ∈ l, ∃ c, node.blocks[x]? = some c ∧ c.validity = .invalid := by
   induction l with
   | nil => simp
   | cons y rest ih =>
@@ -44,7 +44,7 @@ private theorem InvalidDescent.mem_invalid {l : List Hash32} {v : Hash32}
 
 /-- The end of a path of invalid blocks is known as valid. -/
 private theorem InvalidDescent.end_valid {l : List Hash32} {v : Hash32}
-    (h : node.InvalidDescent l v) : ∃ post, node.validState v = some post := by
+    (h : node.InvalidDescent l v) : ∃ post, node.validPostState v = some post := by
   induction l with
   | nil => exact h
   | cons y rest ih =>
@@ -55,16 +55,16 @@ private theorem InvalidDescent.end_valid {l : List Hash32} {v : Hash32}
 private theorem InvalidDescent.ancestors {l : List Hash32} {v : Hash32}
     (h : node.InvalidDescent l v) :
     ∀ n, l.length ≤ n →
-      Engine.ancestors node.tree n (l.headD v) =
-        l ++ Engine.ancestors node.tree (n - l.length) v := by
+      Engine.ancestors node.payloadTree n (l.headD v) =
+        l ++ Engine.ancestors node.payloadTree (n - l.length) v := by
   induction l with
   | nil => intro n _; simp
   | cons y rest ih =>
     obtain ⟨b, hb, -, hp, hr⟩ := h
     intro n hn
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
-    have ht : node.tree.lookup y = some b.toKnownPayload := by
-      rw [tree_lookup, hb]
+    have ht : node.payloadTree[y]? = some b.toKnownPayload := by
+      rw [payloadTree_lookup, hb]
       rfl
     have hpar : b.toKnownPayload.parentHash = rest.headD v := hp
     simp only [List.headD_cons, Engine.ancestors, ht, hpar, List.length_cons, List.cons_append]
@@ -74,44 +74,45 @@ private theorem InvalidDescent.ancestors {l : List Hash32} {v : Hash32}
 
 /-- A path of invalid blocks with no repeat, with its end, fits within the length of the tree. -/
 private theorem InvalidDescent.length_le {l : List Hash32} {v : Hash32}
-    (h : node.InvalidDescent l v) (hn : (l ++ [v]).Nodup) : l.length + 1 ≤ node.tree.size := by
-  have := ByHash.length_le_size (m := node.tree) hn fun x hx => by
+    (h : node.InvalidDescent l v) (hn : (l ++ [v]).Nodup) : l.length + 1 ≤
+        node.payloadTree.size := by
+  have := ByHash.length_le_size (m := node.payloadTree) hn fun x hx => by
     obtain ⟨c, hc, -⟩ := InvalidDescent.not_accepted h x hx
-    simp [tree_lookup, hc]
+    exact Std.TreeMap.mem_iff_isSome_getElem?.mpr (by simp [payloadTree_lookup, hc])
   simpa using this
 
 /-- A path of invalid blocks with no repeat has its end as the latest valid block of its start. -/
-private theorem InvalidDescent.latestValid {l : List Hash32} {v : Hash32}
+private theorem InvalidDescent.latestValidOnChain {l : List Hash32} {v : Hash32}
     (h : node.InvalidDescent l v) (hn : (l ++ [v]).Nodup) :
-    Engine.latestValid node.tree (l.headD v) = some v := by
+    Engine.latestValidOnChain node.payloadTree (l.headD v) = some v := by
   have hlen := h.length_le hn
-  obtain ⟨m, hm⟩ : ∃ m, node.tree.size - l.length = m + 1 :=
-    ⟨node.tree.size - l.length - 1, by omega⟩
+  obtain ⟨m, hm⟩ : ∃ m, node.payloadTree.size - l.length = m + 1 :=
+    ⟨node.payloadTree.size - l.length - 1, by omega⟩
   obtain ⟨c, hc, -⟩ := InvalidDescent.not_accepted h v (by simp)
   obtain ⟨post, hpost⟩ := h.end_valid
-  obtain ⟨c', hc', hv⟩ := validState_eq_some_iff.mp hpost
+  obtain ⟨c', hc', hv⟩ := validPostState_eq_some_iff.mp hpost
   rw [hc] at hc'
   cases hc'
-  have ht : node.tree.lookup v = some c.toKnownPayload := by
-    rw [tree_lookup, hc]
+  have ht : node.payloadTree[v]? = some c.toKnownPayload := by
+    rw [payloadTree_lookup, hc]
     rfl
   -- The blocks of the path are not valid, and the end is.
-  have hNone : l.find? (fun x => (node.tree.lookup x).any (·.valid)) = none := by
+  have hNone : l.find? (fun x => (node.payloadTree[x]?).any (·.valid)) = none := by
     rw [List.find?_eq_none]
     intro x hx
     obtain ⟨d, hd, hi⟩ := h.mem_invalid x hx
-    simp [tree_lookup, hd, KnownBlock.toKnownPayload, hi, Validity.isValid]
-  rw [Engine.latestValid_eq]
+    simp [payloadTree_lookup, hd, KnownBlock.toKnownPayload, hi, Validity.isValid]
+  rw [Engine.latestValidOnChain_eq]
   unfold chainOf
-  rw [h.ancestors node.tree.size (by omega), hm, List.find?_append, hNone, Option.none_or,
+  rw [h.ancestors node.payloadTree.size (by omega), hm, List.find?_append, hNone, Option.none_or,
     Engine.ancestors, ht]
   simp [ht, KnownBlock.toKnownPayload, hv, Validity.isValid]
 
 /-- On a grounded node, the first totals on the walk from a valid block with none are terminal. -/
 private theorem Grounded.findSome?_ancestors (hg : node.Grounded) :
-    ∀ m x c, node.blocks.lookup x = some c → c.validity.isValid = true →
-      c.powTotalDifficulty = none → ∀ t pt, (Engine.ancestors node.tree m x).findSome?
-        (fun h => (node.tree.lookup h).bind (·.powTotalDifficulty)) = some (t, pt) →
+    ∀ m (x : Hash32) c, node.blocks[x]? = some c → c.validity.isValid = true →
+      c.powTotalDifficulty = none → ∀ t pt, (Engine.ancestors node.payloadTree m x).findSome?
+        (fun h => (node.payloadTree[h]?).bind (·.powTotalDifficulty)) = some (t, pt) →
         isTerminalPowBlock node.transition t pt = true := by
   intro m
   induction m with
@@ -120,8 +121,8 @@ private theorem Grounded.findSome?_ancestors (hg : node.Grounded) :
     simp [Engine.ancestors] at h
   | succ m ih =>
     intro x c hc hv hp t pt h
-    have ht : node.tree.lookup x = some c.toKnownPayload := by
-      rw [tree_lookup, hc]
+    have ht : node.payloadTree[x]? = some c.toKnownPayload := by
+      rw [payloadTree_lookup, hc]
       rfl
     have hx : c.toKnownPayload.powTotalDifficulty = none := hp
     simp only [Engine.ancestors, ht, List.findSome?_cons, Option.bind_some, hx] at h
@@ -133,17 +134,18 @@ private theorem Grounded.findSome?_ancestors (hg : node.Grounded) :
         cases m with
         | zero => simp [Engine.ancestors] at h
         | succ m =>
-          have htp : node.tree.lookup c.block.header.parentHash = some p.toKnownPayload := by
-            rw [tree_lookup, hpl]
+          have htp : node.payloadTree[c.toRecentBlock.header.parentHash]? = some
+              p.toKnownPayload := by
+            rw [payloadTree_lookup, hpl]
             rfl
           simp [KnownBlock.toKnownPayload, Engine.ancestors, htp, hpp] at h
           subst h
           exact hterm _ _ hpp
     · -- No block has totals, so the walk finds none.
-      have hAll : ∀ y, (node.tree.lookup y).bind (·.powTotalDifficulty) = none := by
+      have hAll : ∀ y : Hash32, (node.payloadTree[y]?).bind (·.powTotalDifficulty) = none := by
         intro y
-        rw [tree_lookup]
-        cases hy : node.blocks.lookup y with
+        rw [payloadTree_lookup]
+        cases hy : node.blocks[y]? with
         | none => rfl
         | some d => simp [KnownBlock.toKnownPayload, hNone y d hy]
       simp only [hAll] at h
@@ -154,20 +156,20 @@ private theorem Grounded.findSome?_ancestors (hg : node.Grounded) :
 
 Otherwise its latest valid hash is zero. -/
 private theorem Grounded.terminal_or_zero {hash : Hash32} {b : KnownBlock} (hg : node.Grounded)
-    (hb : node.blocks.lookup hash = some b) (hInvalid : b.validity = .invalid) :
-    chainPassesTerminalCheck node.transition node.tree hash = true ∨
-      latestValidHash node.tree hash = some ZERO_HASH := by
+    (hb : node.blocks[hash]? = some b) (hInvalid : b.validity = .invalid) :
+    chainPassesTerminalCheck node.transition node.payloadTree hash = true ∨
+      latestValidHash node.payloadTree hash = some ZERO_HASH := by
   obtain ⟨rest, v, hd, hn⟩ := hg.descent hash b hb hInvalid
   obtain ⟨c, hc, -⟩ := InvalidDescent.not_accepted hd v (by simp)
   obtain ⟨post, hpost⟩ := hd.end_valid
-  obtain ⟨c', hc', hv⟩ := validState_eq_some_iff.mp hpost
+  obtain ⟨c', hc', hv⟩ := validPostState_eq_some_iff.mp hpost
   rw [hc] at hc'
   cases hc'
   have hcv : c.validity.isValid = true := by simp [hv, Validity.isValid]
-  have ht : node.tree.lookup v = some c.toKnownPayload := by
-    rw [tree_lookup, hc]
+  have ht : node.payloadTree[v]? = some c.toKnownPayload := by
+    rw [payloadTree_lookup, hc]
     rfl
-  have hlv : latestValid node.tree hash = some v := hd.latestValid hn
+  have hlv : latestValidOnChain node.payloadTree hash = some v := hd.latestValidOnChain hn
   cases hpow : c.powTotalDifficulty with
   | some tot =>
     -- The latest valid block is of proof of work, so the hash is zero.
@@ -177,7 +179,7 @@ private theorem Grounded.terminal_or_zero {hash : Hash32} {b : KnownBlock} (hg :
     -- The blocks of the path have no totals, so the walk reads those from the end on.
     have hlen := hd.length_le hn
     have hNone : (hash :: rest).findSome?
-        (fun h => (node.tree.lookup h).bind (·.powTotalDifficulty)) = none := by
+        (fun h => (node.payloadTree[h]?).bind (·.powTotalDifficulty)) = none := by
       rw [List.findSome?_eq_none_iff]
       intro x hx
       obtain ⟨d, hd', hi⟩ := hd.mem_invalid x hx
@@ -187,12 +189,12 @@ private theorem Grounded.terminal_or_zero {hash : Hash32} {b : KnownBlock} (hg :
         | some _ =>
           have := hg.valid_of_pow x d hd' (by simp [hq])
           simp [hi, Validity.isValid] at this
-      simp [tree_lookup, hd', KnownBlock.toKnownPayload, hdp]
+      simp [payloadTree_lookup, hd', KnownBlock.toKnownPayload, hdp]
     left
     unfold chainPassesTerminalCheck
     rw [latestPow_eq]
     unfold chainOf
-    rw [show hash = (hash :: rest).headD v from rfl, hd.ancestors node.tree.size (by omega),
+    rw [show hash = (hash :: rest).headD v from rfl, hd.ancestors node.payloadTree.size (by omega),
       List.findSome?_append, hNone, Option.none_or]
     split
     · rename_i t pt heq
@@ -203,7 +205,7 @@ private theorem Grounded.terminal_or_zero {hash : Hash32} {b : KnownBlock} (hg :
 private theorem validateHead_of_invalid_head {state : ForkchoiceState}
     {attributes : Option Lean.Json} {b : KnownBlock}
     (hParams : forkchoiceUpdatedParams version params = .ok (state, attributes))
-    (hb : node.blocks.lookup state.headBlockHash = some b) (hInvalid : b.validity = .invalid) :
+    (hb : node.blocks[state.headBlockHash]? = some b) (hInvalid : b.validity = .invalid) :
     node.validateHead version params = node := by
   obtain ⟨blk, pow, v⟩ := b
   simp only at hInvalid
@@ -247,56 +249,57 @@ The hash is zero when the parent is from before Paris. -/
 private theorem Grounded.latestValidHash_record_valid {hash : Hash32}
     {blk : (fork : Fork) × Block fork Transaction} {p : KnownBlock}
     {post : Execution.State.State} (hg : node.Grounded)
-    (hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true)
-    (hp : node.blocks.lookup blk.2.header.parentHash = some p) (hpv : p.validity = .valid post) :
-    latestValidHash (node.record hash ⟨blk, none, .invalid⟩).tree hash =
-      some (if p.block.fork < .paris then 0 else blk.2.header.parentHash) := by
+    (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
+    (hp : node.blocks[blk.2.header.parentHash]? = some p) (hpv : p.validity = .valid post) :
+    latestValidHash (node.record hash ⟨blk, none, .invalid⟩).payloadTree hash =
+      some (if p.toRecentBlock.fork < .paris then 0 else blk.2.header.parentHash) := by
   -- The parent is valid, so it is not the new block.
   have hne : blk.2.header.parentHash ≠ hash := by
     intro h
     rw [h] at hp
     have := hFresh p hp
     simp [hpv, Validity.isAccepted] at this
-  have hp' : (node.record hash ⟨blk, none, .invalid⟩).blocks.lookup blk.2.header.parentHash =
+  have hp' : (node.record hash ⟨blk, none, .invalid⟩).blocks[blk.2.header.parentHash]? =
       some p := by
     rw [record_lookup_of_ne _ _ hne]
     exact hp
   have hd : (node.record hash ⟨blk, none, .invalid⟩).InvalidDescent [hash]
       blk.2.header.parentHash :=
     ⟨⟨blk, none, .invalid⟩, by simp [Node.record], rfl, rfl, post,
-      validState_eq_some_iff.mpr ⟨p, hp', hpv⟩⟩
+      validPostState_eq_some_iff.mpr ⟨p, hp', hpv⟩⟩
   have hn : ([hash] ++ [blk.2.header.parentHash]).Nodup := by
     simp [Ne.symm hne]
-  have hl : latestValid (node.record hash ⟨blk, none, .invalid⟩).tree hash =
-      some blk.2.header.parentHash := hd.latestValid hn
+  have hl : latestValidOnChain (node.record hash ⟨blk, none, .invalid⟩).payloadTree hash =
+      some blk.2.header.parentHash := hd.latestValidOnChain hn
   have hpow := hg.pow_iff _ p hp
   unfold Engine.latestValidHash
   rw [hl]
-  by_cases hlt : p.block.fork < .paris
-  · simp [tree_lookup, hp', KnownPayload.isPow, KnownBlock.toKnownPayload, hpow.mpr hlt, hlt]
+  by_cases hlt : p.toRecentBlock.fork < .paris
+  · simp [payloadTree_lookup, hp', KnownPayload.isPow, KnownBlock.toKnownPayload, hpow.mpr hlt, hlt]
     ext i h
     simp [ZERO_HASH]
   · have hNone : p.powTotalDifficulty.isSome = false := by
       cases hq : p.powTotalDifficulty.isSome
       · rfl
       · exact absurd (hpow.mp hq) hlt
-    simp [tree_lookup, hp', KnownPayload.isPow, KnownBlock.toKnownPayload, hNone, hlt]
+    simp [payloadTree_lookup, hp', KnownPayload.isPow, KnownBlock.toKnownPayload, hNone, hlt]
 
 /-- A new invalid block on a known invalid parent has the latest valid hash of that parent. -/
 private theorem Grounded.latestValidHash_record_invalid {hash : Hash32}
     {blk : (fork : Fork) × Block fork Transaction} {p : KnownBlock} (hg : node.Grounded)
-    (hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true)
-    (hp : node.blocks.lookup blk.2.header.parentHash = some p) (hpi : p.validity = .invalid) :
-    latestValidHash (node.record hash ⟨blk, none, .invalid⟩).tree hash =
-      latestValidHash node.tree blk.2.header.parentHash := by
+    (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
+    (hp : node.blocks[blk.2.header.parentHash]? = some p) (hpi : p.validity = .invalid) :
+    latestValidHash (node.record hash ⟨blk, none, .invalid⟩).payloadTree hash =
+      latestValidHash node.payloadTree blk.2.header.parentHash := by
   obtain ⟨rest, v, hd, hn⟩ := hg.descent _ p hp hpi
   -- A block that is not accepted is not the new block, so it keeps its entry.
-  have hne : ∀ x c, node.blocks.lookup x = some c → c.validity.isAccepted = false → x ≠ hash := by
+  have hne : ∀ (x : Hash32) c, node.blocks[x]? = some c → c.validity.isAccepted = false →
+      x ≠ hash := by
     rintro x c hc ha rfl
     rw [hFresh c hc] at ha
     cases ha
-  have hk : ∀ x c, node.blocks.lookup x = some c → c.validity.isAccepted = false →
-      (node.record hash ⟨blk, none, .invalid⟩).blocks.lookup x = some c := fun x c hc ha => by
+  have hk : ∀ (x : Hash32) c, node.blocks[x]? = some c → c.validity.isAccepted = false →
+      (node.record hash ⟨blk, none, .invalid⟩).blocks[x]? = some c := fun x c hc ha => by
     rw [record_lookup_of_ne _ _ (hne x c hc ha)]
     exact hc
   have hd' : (node.record hash ⟨blk, none, .invalid⟩).InvalidDescent
@@ -306,28 +309,30 @@ private theorem Grounded.latestValidHash_record_invalid {hash : Hash32}
     refine List.nodup_cons.mpr ⟨fun hm => ?_, hn⟩
     obtain ⟨d, hd'', hda⟩ := InvalidDescent.not_accepted hd _ hm
     exact hne _ _ hd'' hda rfl
-  have h1 : latestValid (node.record hash ⟨blk, none, .invalid⟩).tree hash = some v :=
-    hd'.latestValid hn'
-  have h2 : latestValid node.tree blk.2.header.parentHash = some v := hd.latestValid hn
+  have h1 : latestValidOnChain (node.record hash ⟨blk, none, .invalid⟩).payloadTree hash = some v :=
+    hd'.latestValidOnChain hn'
+  have h2 : latestValidOnChain node.payloadTree blk.2.header.parentHash = some v :=
+      hd.latestValidOnChain hn
   obtain ⟨c, hc, ha⟩ := InvalidDescent.not_accepted hd v (by simp)
   unfold Engine.latestValidHash
   rw [h1, h2]
-  simp [tree_lookup, hc, hk v c hc ha]
+  simp [payloadTree_lookup, hc, hk v c hc ha]
 
 /-- On a grounded node, the latest valid hash of a known invalid block stays in later nodes. -/
 theorem Reachable.latestValidHash {later : Node} {hash : Hash32} {b : KnownBlock}
-    (hg : node.Grounded) (hb : node.blocks.lookup hash = some b) (hInvalid : b.validity = .invalid)
+    (hg : node.Grounded) (hb : node.blocks[hash]? = some b) (hInvalid : b.validity = .invalid)
     (hr : Reachable node later) :
-    latestValidHash later.tree hash = latestValidHash node.tree hash := by
+    latestValidHash later.payloadTree hash = latestValidHash node.payloadTree hash := by
   obtain ⟨rest, v, hd, hn⟩ := hg.descent hash b hb hInvalid
-  have hk : ∀ x c, node.blocks.lookup x = some c → c.validity.isAccepted = false →
-      later.blocks.lookup x = some c := fun x c hc ha => hr.lookup hc ha
+  have hk : ∀ (x : Hash32) c, node.blocks[x]? = some c → c.validity.isAccepted = false →
+      later.blocks[x]? = some c := fun x c hc ha => hr.lookup hc ha
   have hd' : later.InvalidDescent (hash :: rest) v := InvalidDescent.mono hk hd
   -- The end of the path is the latest valid block in both nodes, with the same entry.
   obtain ⟨c, hc, ha⟩ := InvalidDescent.not_accepted hd v (by simp)
   unfold Engine.latestValidHash
-  rw [show hash = (hash :: rest).headD v from rfl, hd.latestValid hn, hd'.latestValid hn]
-  simp [tree_lookup, hc, hk v c hc ha]
+  rw [show hash = (hash :: rest).headD v from rfl, hd.latestValidOnChain hn,
+      hd'.latestValidOnChain hn]
+  simp [payloadTree_lookup, hc, hk v c hc ha]
 
 /-- An update to a known invalid head is invalid, with the latest valid hash of the head.
 
@@ -339,26 +344,27 @@ The update leaves the node as it was. -/
 theorem forkchoiceUpdatedStep_of_invalid_head_of_grounded {state : ForkchoiceState}
     {attributes : Option Lean.Json} {b : KnownBlock} (hg : node.Grounded)
     (hParams : forkchoiceUpdatedParams version params = .ok (state, attributes))
-    (hb : node.blocks.lookup state.headBlockHash = some b) (hInvalid : b.validity = .invalid) :
+    (hb : node.blocks[state.headBlockHash]? = some b) (hInvalid : b.validity = .invalid) :
     node.forkchoiceUpdatedStep version params =
-      (.ok (⟨.invalid, latestValidHash node.tree state.headBlockHash⟩, none), node) := by
+      (.ok (⟨.invalid, latestValidHash node.payloadTree state.headBlockHash⟩, none), node) := by
   have hV := validateHead_of_invalid_head hParams hb hInvalid
   have hNot : node.headAccepted version params = false := by
     simp [headAccepted, hParams, hb, hInvalid, Validity.isAccepted]
-  have hTree : node.tree.lookup state.headBlockHash = some b.toKnownPayload := by
-    rw [tree_lookup, hb]
+  have hTree : node.payloadTree[state.headBlockHash]? = some b.toKnownPayload := by
+    rw [payloadTree_lookup, hb]
     rfl
-  cases hT : chainPassesTerminalCheck node.transition node.tree state.headBlockHash with
+  cases hT : chainPassesTerminalCheck node.transition node.payloadTree state.headBlockHash with
   | false =>
     -- The check fails, and then the latest valid hash is zero too.
-    have hZ : latestValidHash node.tree state.headBlockHash = some ZERO_HASH := by
+    have hZ : latestValidHash node.payloadTree state.headBlockHash = some ZERO_HASH := by
       rcases hg.terminal_or_zero hb hInvalid with h | h
       · rw [hT] at h
         cases h
       · exact h
     have hf := forkchoiceUpdated_of_not_terminal (finalized := node.finalized) hTree hT
     rw [hZ]
-    simp [forkchoiceUpdatedStep, hV, hNot, updateStep, appliedState, forkchoiceUpdatedCall,
+    simp [forkchoiceUpdatedStep, hV, hNot, forkchoiceUpdatedOnValidatedHead, appliedForkchoiceState,
+        forkchoiceUpdatedCall,
       hParams, hf, bind, Except.bind, pure, Except.pure, forkchoiceUpdatedResponse, Functor.map,
       Except.map]
   | true =>
@@ -375,10 +381,10 @@ theorem newPayloadStep_latestValidHash {checked : CheckedBlock version} {hash : 
     (hCheck : checkNewPayload node.config version params = .ok (.ok checked))
     (hHash : checked.block.header.hash = .ok hash)
     (h : node.newPayloadStep version params = (.ok (⟨.invalid, latest⟩, reason), next)) :
-    latest = latestValidHash next.tree hash := by
-  by_cases hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true
+    latest = latestValidHash next.payloadTree hash := by
+  by_cases hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true
   · rw [newPayloadStep_of_fresh hCheck hHash hFresh] at h
-    simp only [onParent] at h
+    simp only [newPayloadOnParent] at h
     split at h
     · rename_i blk pow post hp
       split at h
@@ -439,7 +445,7 @@ theorem forkchoiceUpdatedStep_of_newPayloadStep_invalid {config : ChainConfig}
     {total : Nat} {start next later : Node} {checked : CheckedBlock version} {hash : Hash32}
     {latest : Option Hash32} {reason : Option PayloadError} {version' : Nat}
     {params' : Lean.Json} {state : ForkchoiceState} {attributes : Option Lean.Json}
-    (hStart : Node.start config transition anchor post total = some start)
+    (hStart : Node.ofAnchor config transition anchor post total = some start)
     (hr : Reachable start node)
     (hCheck : checkNewPayload node.config version params = .ok (.ok checked))
     (hHash : checked.block.header.hash = .ok hash)
@@ -448,8 +454,8 @@ theorem forkchoiceUpdatedStep_of_newPayloadStep_invalid {config : ChainConfig}
     (hParams : forkchoiceUpdatedParams version' params' = .ok (state, attributes))
     (hHead : state.headBlockHash = hash) :
     later.forkchoiceUpdatedStep version' params' = (.ok (⟨.invalid, latest⟩, none), later) := by
-  have hg0 := grounded_of_start hStart
-  have hc0 := consistent_of_start hStart
+  have hg0 := grounded_of_ofAnchor hStart
+  have hc0 := consistent_of_ofAnchor hStart
   -- The answer names the latest valid hash of the payload in the next node.
   have hE := newPayloadStep_latestValidHash (hr.grounded hg0 hc0) hCheck hHash h
   have hNext : Reachable start next := by

@@ -42,7 +42,7 @@ def scryptBlockSize (_ : Unit) : UInt64 := Scrypt.BLOCK_SIZE.toUInt64
 @[export eth_pbkdf2_sha256]
 def pbkdf2Sha256 (password salt : ByteArray) (iterations length : UInt64) :
     Result ByteArray :=
-  toResult none (Pbkdf2.pbkdf2 password salt iterations.toNat length.toNat)
+  toResult none (Pbkdf2.pbkdf2Sha256 password salt iterations.toNat length.toNat)
 
 /-- PBKDF2-HMAC-SHA-512 of RFC 8018 §5.2, with the output length in bytes. -/
 @[export eth_pbkdf2_sha512]

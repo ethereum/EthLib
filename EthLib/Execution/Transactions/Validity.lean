@@ -311,7 +311,7 @@ def intrinsicGas (fork : Fork) (sender : Address) (tx : Transaction) : Nat :=
   (intrinsicGasBreakdown fork sender tx).total
 
 /-- The tokens of call data: 1 per zero byte and 4 per nonzero byte. -/
-def tokens (data : ByteArray) : Nat :=
+def calldataTokens (data : ByteArray) : Nat :=
   -- EIP-7623: the tokens are the zero bytes plus 4 times the nonzero bytes.
   zeroBytes data + 4 * (data.size - zeroBytes data)
 
@@ -328,7 +328,7 @@ def floorTokens (fork : Fork) (data : ByteArray) : Nat :=
   -- The 4 per byte reuses the gas price of a token, which is also 4.
   --
   -- Before, the floor counts the tokens of EIP-7623.
-  if fork ≥ .glamsterdam then TX_DATA_TOKEN_STANDARD * data.size else tokens data
+  if fork ≥ .glamsterdam then TX_DATA_TOKEN_STANDARD * data.size else calldataTokens data
 
 /-- The call data floor of a transaction from `sender`, at `fork`.
 
@@ -473,7 +473,7 @@ def validateTransaction (fork : Fork) (sender : Address) (tx : Transaction)
   -- First at every fork: the type exists at the fork.
   --
   -- Decoding rejects an unknown type too.
-  ensure (tx.fork ≤ fork) (.unsupportedType tx.type)
+  ensure (tx.typeAddedAt ≤ fork) (.unsupportedType tx.type)
   if fork ≥ .glamsterdam then
     -- From Glamsterdam: the nonce, the init code, then the gas limit is at most `2^32 - 1`.
     nonceFits

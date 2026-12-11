@@ -19,8 +19,8 @@ It ends with facts about byte arrays that Lean core lacks, such as loops over th
 namespace EthLib.Base
 
 /-- A fixed-size object serializes to exactly its own length. -/
-@[simp] theorem size_packBytes {n : Nat} (v : Vector UInt8 n) :
-    (packBytes v).size = n := v.size_toArray
+@[simp] theorem size_bytesOfVector {n : Nat} (v : Vector UInt8 n) :
+    (bytesOfVector v).size = n := v.size_toArray
 
 /-- A read of a buffer gives the entries of its array of bytes, from the offset on.
 
@@ -31,22 +31,22 @@ theorem readBytes_eq_ofFn_data (b : ByteArray) (offset n : Nat) (h : offset + n 
   rfl
 
 /-- Reading the bytes of an object returns that object. -/
-@[simp] theorem readBytes_packBytes {n : Nat} (v : Vector UInt8 n) (h) :
-    readBytes (packBytes v) 0 n h = v := by
+@[simp] theorem readBytes_bytesOfVector {n : Nat} (v : Vector UInt8 n) (h) :
+    readBytes (bytesOfVector v) 0 n h = v := by
   apply Vector.ext
   intro i hi
-  simp [readBytes_eq_ofFn_data, packBytes]
+  simp [readBytes_eq_ofFn_data, bytesOfVector]
 
 /-- Two objects with the same bytes are the same object. -/
-theorem packBytes_injective {n : Nat} :
-    Function.Injective (packBytes (n := n)) := by
+theorem bytesOfVector_injective {n : Nat} :
+    Function.Injective (bytesOfVector (n := n)) := by
   -- The bytes are the object's array, and the array determines the vector.
   intro v w h
   exact Vector.toArray_inj.mp (congrArg ByteArray.data h)
 
 /-- A buffer read as an object of its own size has the same bytes. -/
-@[simp] theorem packBytes_mk_data {n : Nat} (b : ByteArray) (h : b.data.size = n) :
-    packBytes (⟨b.data, h⟩ : Vector UInt8 n) = b := rfl
+@[simp] theorem bytesOfVector_mk_data {n : Nat} (b : ByteArray) (h : b.data.size = n) :
+    bytesOfVector (⟨b.data, h⟩ : Vector UInt8 n) = b := rfl
 
 /-- An array of the wanted length reads as its own elements. -/
 theorem exactArray?_of_size_eq {α : Type} {n : Nat} {a : Array α} (h : a.size = n) :
@@ -106,8 +106,8 @@ theorem toArray_of_exactArray? {α : Type} {n : Nat} {a : Array α} {v : Vector 
   · cases h
 
 /-- The bytes of an object, read back at its size, give the object. -/
-@[simp] theorem exactBytes?_packBytes {n : Nat} (v : Vector UInt8 n) :
-    exactBytes? n (packBytes v) = some v :=
+@[simp] theorem exactBytes?_bytesOfVector {n : Nat} (v : Vector UInt8 n) :
+    exactBytes? n (bytesOfVector v) = some v :=
   exactArray?_toArray v
 
 /-- A buffer of the wanted length reads as its own bytes. -/
@@ -135,9 +135,9 @@ theorem exactBytes_of_size_ne {ε : Type} {n : Nat} {b : ByteArray} (bad : Nat �
     exactBytes n ⟨v.toArray⟩ bad = .ok v :=
   exactBytes_of_size_eq (b := ⟨v.toArray⟩) bad v.size_toArray
 
-/-- The packed bytes of an object, read back at its size, give the object. -/
-@[simp] theorem exactBytes_packBytes {ε : Type} {n : Nat} (v : Vector UInt8 n) (bad : Nat → ε) :
-    exactBytes n (packBytes v) bad = .ok v :=
+/-- The bytes of a vector, read back at its size, give the vector. -/
+@[simp] theorem exactBytes_bytesOfVector {ε : Type} {n : Nat} (v : Vector UInt8 n) (bad : Nat → ε) :
+    exactBytes n (bytesOfVector v) bad = .ok v :=
   exactArray_toArray v bad
 
 /-- A buffer reads as an object exactly when the object has the bytes of the buffer. -/
@@ -164,19 +164,19 @@ theorem exactBytes_eq_error_iff {ε : Type} {n : Nat} {b : ByteArray} {bad : Nat
       rfl
 
 /-- An object read from a buffer has the bytes of that buffer. -/
-theorem packBytes_of_exactBytes? {n : Nat} {b : ByteArray} {v : Vector UInt8 n}
-    (h : exactBytes? n b = some v) : packBytes v = b := by
-  rw [packBytes, toArray_of_exactArray? h]
+theorem bytesOfVector_of_exactBytes? {n : Nat} {b : ByteArray} {v : Vector UInt8 n}
+    (h : exactBytes? n b = some v) : bytesOfVector v = b := by
+  rw [bytesOfVector, toArray_of_exactArray? h]
 
 /-- A byte of an object is the byte at the same index of its bytes. -/
-theorem getElem_eq_get!_packBytes {n : Nat} (v : Vector UInt8 n) (i : Nat) (h : i < n) :
-    v[i] = (packBytes v).get! i := by
+theorem getElem_eq_get!_bytesOfVector {n : Nat} (v : Vector UInt8 n) (i : Nat) (h : i < n) :
+    v[i] = (bytesOfVector v).get! i := by
   change v.toArray[i]'(by simpa using h) = v.toArray[i]!
   exact (getElem!_pos v.toArray i (by simpa using h)).symm
 
 /-- Writing a byte of an object writes the same byte of its bytes. -/
-theorem packBytes_set {n : Nat} (v : Vector UInt8 n) (i : Nat) (x : UInt8) (h : i < n) :
-    packBytes (v.set i x h) = (packBytes v).set! i x := by
+theorem bytesOfVector_set {n : Nat} (v : Vector UInt8 n) (i : Nat) (x : UInt8) (h : i < n) :
+    bytesOfVector (v.set i x h) = (bytesOfVector v).set! i x := by
   change ByteArray.mk (v.toArray.set i x (by simpa using h)) =
     ByteArray.mk (v.toArray.setIfInBounds i x)
   rw [Array.setIfInBounds_def, dite_eq_left (by simpa using h)]
@@ -212,9 +212,9 @@ theorem byteAtOrZero_mk (l : List UInt8) (i : Nat) : byteAtOrZero ⟨l.toArray�
   simp [byteAtOrZero_eq_getD, Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD]
 
 /-- Byte `i < n` of the buffer that holds `n` bytes is byte `i` of them. -/
-theorem byteAtOrZero_packBytes {n : Nat} (v : Vector UInt8 n) {i : Nat} (h : i < n) :
-    byteAtOrZero (packBytes v) i = v[i] := by
-  simp [byteAtOrZero_eq_getD, packBytes, Array.getD_eq_getD_getElem?, h]
+theorem byteAtOrZero_bytesOfVector {n : Nat} (v : Vector UInt8 n) {i : Nat} (h : i < n) :
+    byteAtOrZero (bytesOfVector v) i = v[i] := by
+  simp [byteAtOrZero_eq_getD, bytesOfVector, Array.getD_eq_getD_getElem?, h]
 
 /-- Past the end of the buffer every byte reads as zero. -/
 theorem byteAtOrZero_of_size_le {data : ByteArray} {i : Nat} (h : data.size ≤ i) :

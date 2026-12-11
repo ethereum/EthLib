@@ -164,7 +164,7 @@ structure BodyOverrides where
   /-- The rules of a transaction that the simulation lifts. -/
   lifted : LiftedRules := {}
   /-- Whether the block access list must fit the gas limit, as EIP-7928 asks. -/
-  itemCap : Bool := true
+  enforceItemCap : Bool := true
 
 /-- Run the transaction `tx`, the `index`-th of its block, after the transactions before it.
 
@@ -230,7 +230,7 @@ def applyTransactions {fork : Fork} (env : BlockEnvironment fork) (body : BodySt
   applyTransactionsWith .none env body transactions overrides
 
 /-- Run a writing step on a block state, as a transaction of its own. -/
-def onBlock (block : BlockState)
+def runAsTransaction (block : BlockState)
     (step : TransactionState → Except State.StateError TransactionState) :
     Except BlockError BlockState := do
   let tx ← (step (.ofBlock block)).mapError .state
@@ -254,7 +254,8 @@ def daoTransfer (config : ChainConfig) (fork : Fork) (number : Nat) (start : Blo
   -- That gate keeps every later block from running the transfer.
   --
   -- The extra data rule of the fork has the same gate.
-  if fork < .paris ∧ daoForkBlock config = some number then onBlock start (applyDaoFork fork)
+  if fork < .paris ∧ daoForkBlock config = some number then
+    runAsTransaction start (applyDaoFork fork)
   else pure start
 
 /-- The requests of a block at `fork`, after its transactions and withdrawals.
@@ -295,18 +296,19 @@ structure BlockOutput (fork : Fork) extends BodyOutput fork where
 
 /-- The hash of the block access list of a body at `fork`, or none before Glamsterdam.
 
-With `itemCap`, the list must fit the gas limit `gasLimit` of the block, as EIP-7928 asks.
+With `enforceItemCap`, the list must fit the gas limit `gasLimit` of the block, as EIP-7928 asks.
 
 Without it, as in a simulation without validation, the list is not checked.
 
 A built list always passes the other checks of a list alone: its order and its uniqueness. -/
-def accessListHashOf (fork : Fork) (body : BodyState) (gasLimit : Nat) (itemCap : Bool := true) :
+def accessListHashOf (fork : Fork) (body : BodyState) (gasLimit : Nat)
+    (enforceItemCap : Bool := true) :
     Except BlockError (Option Hash32) := do
   if fork ≥ .glamsterdam then
     -- The block access list, from the reads and writes of the body.
     let bal := body.builder.build
     -- The list must fit the gas limit of the block, unless the simulation lifts the cap.
-    if itemCap then (BlockAccessList.check bal gasLimit).mapError .blockAccessList
+    if enforceItemCap then (BlockAccessList.check bal gasLimit).mapError .blockAccessList
     -- The hash of the list.
     --
     -- The body gives the hash, which the header check reads.
@@ -354,11 +356,11 @@ def applyBodyWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf E
   --
   -- The beneficiary and the ommers get their rewards here.
   let ommers := block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number)
-  let state ← liftExcept (onBlock body.block fun tx =>
+  let state ← liftExcept (runAsTransaction body.block fun tx =>
     payRewards fork tx block.header.coinbase block.header.number ommers)
   -- From Glamsterdam: the block access list, its gas limit check, then its hash.
   let accessListHash ←
-    liftExcept (accessListHashOf fork body block.header.gasLimit overrides.itemCap)
+    liftExcept (accessListHashOf fork body block.header.gasLimit overrides.enforceItemCap)
   return { output with body := { body with block := state }, requests, accessListHash }
 
 /-- Run the body of the block `block` on the block state `start`, at `fork`.
@@ -398,7 +400,7 @@ def checkBlock {fork : Fork} (config : ChainConfig) (checkSeal : Bool)
       Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
         block.header.timestamp.toNat
     if checkSeal then validateHeader hFork parent.header block.header schedule
-    else checkHeader hFork parent.header block.header schedule
+    else checkHeaderWithoutSeal hFork parent.header block.header schedule
   else throw (.wrongParentHash parent.header.hash.toOption block.header.parentHash)
   -- EIP-779: the blocks 1920000 to 1920009 must have `dao-hard-fork` as their extra data.
   --

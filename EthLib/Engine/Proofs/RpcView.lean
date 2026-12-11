@@ -34,9 +34,9 @@ variable {transition : TransitionConfiguration} {tree : PayloadTree} {finalized 
 /-- A nonzero hash on the chain of the head names a canonical block of a view of that chain. -/
 private theorem exists_canonical {hash : Hash32}
     (hcanon : (v.canonical.map (·.hash)).reverse = chainOf tree state.headBlockHash)
-    (h : onChain tree state.headBlockHash hash = true) (nonzero : hash ≠ ZERO_HASH) :
+    (h : zeroOrOnChainOf tree state.headBlockHash hash = true) (nonzero : hash ≠ ZERO_HASH) :
     ∃ r, v.canonicalByHash hash = some r := by
-  have hc := mem_chainOf_of_onChain h nonzero
+  have hc := mem_chainOf_of_zeroOrOnChainOf h nonzero
   rw [← hcanon] at hc
   obtain ⟨r, hr, hrh⟩ := List.mem_map.mp (List.mem_reverse.mp hc)
   cases hf : v.canonicalByHash hash with
@@ -68,7 +68,7 @@ theorem resolve_safe_of_forkchoiceUpdated
     (hcanon : (v.canonical.map (·.hash)).reverse = chainOf tree state.headBlockHash)
     (hsafe : v.safe = some state.safeBlockHash) (nonzero : state.safeBlockHash ≠ ZERO_HASH) :
     ∃ r, v.resolve (.tag .safe) = .ok (some r) ∧ r.hash = state.safeBlockHash := by
-  obtain ⟨-, hs, -⟩ := onChain_of_forkchoiceUpdated fcu
+  obtain ⟨-, hs, -⟩ := zeroOrOnChainOf_of_forkchoiceUpdated fcu
   obtain ⟨r, hr⟩ := exists_canonical hcanon hs nonzero
   refine ⟨r, ?_, ?_⟩
   · simp [ChainView.resolve, ChainView.byTag, hsafe, hr]
@@ -84,7 +84,7 @@ theorem resolve_finalized_of_forkchoiceUpdated
     (hfinalized : v.finalized = some state.finalizedBlockHash)
     (nonzero : state.finalizedBlockHash ≠ ZERO_HASH) :
     ∃ r, v.resolve (.tag .finalized) = .ok (some r) ∧ r.hash = state.finalizedBlockHash := by
-  obtain ⟨-, -, hf⟩ := onChain_of_forkchoiceUpdated fcu
+  obtain ⟨-, -, hf⟩ := zeroOrOnChainOf_of_forkchoiceUpdated fcu
   obtain ⟨r, hr⟩ := exists_canonical hcanon hf nonzero
   refine ⟨r, ?_, ?_⟩
   · simp [ChainView.resolve, ChainView.byTag, hfinalized, hr]

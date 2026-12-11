@@ -66,7 +66,7 @@ From version 5 that fork is Dencun.
 Version 5 comes from Gloas, version 4 from Electra, and version 3 from Deneb. -/
 private theorem version_facts (hFork : .bellatrix ≤ fork ∧ fork < .hegota) :
     (1 ≤ newPayloadVersion fork ∧ newPayloadVersion fork ≤ 5) ∧
-    (newPayloadVersion fork < 5 → acceptsStructure (newPayloadVersion fork)
+    (newPayloadVersion fork < 5 → acceptsNewPayloadStructure (newPayloadVersion fork)
       (if Fork.dencun ≤ (if Fork.dencun ≤ fork then Fork.dencun
           else if Fork.shapella ≤ fork then Fork.shapella else Fork.paris) then 3
         else if Fork.shapella ≤ (if Fork.dencun ≤ fork then Fork.dencun
@@ -142,10 +142,10 @@ private theorem of_checkNewPayload_ok {config : ChainConfig} {version : Nat}
         (accessList : Since .glamsterdam checked.fork ByteArray)
         (slot : Since .glamsterdam checked.fork UInt64),
         any.atFork checked.fork = .ok payload ∧
-        Json.since "parentBeaconBlockRoot" beaconRoot = .ok beacon ∧
-        Json.since "executionRequests" requests = .ok lists ∧
-        Json.since "blockAccessList" (amsterdam.map (·.1)) = .ok accessList ∧
-        Json.since "slotNumber" (amsterdam.map (·.2)) = .ok slot ∧
+        Json.sinceOfOption "parentBeaconBlockRoot" beaconRoot = .ok beacon ∧
+        Json.sinceOfOption "executionRequests" requests = .ok lists ∧
+        Json.sinceOfOption "blockAccessList" (amsterdam.map (·.1)) = .ok accessList ∧
+        Json.sinceOfOption "slotNumber" (amsterdam.map (·.2)) = .ok slot ∧
         payload.toBlock beacon lists accessList slot = .ok checked.block ∧
         ∀ hs, hashes = some hs →
           checked.block.blobVersionedHashes = hs := by
@@ -307,8 +307,8 @@ private theorem json_route {r : Consensus.NewPayloadRequest preset fork}
     obtain ⟨run, -⟩ := Execution.Blocks.stateTransition_steps hST
     have hCheck := run.checksOk
     obtain ⟨parent, hLast, -, hHash⟩ := Execution.Blocks.checkBlock_link hCheck
-    obtain ⟨_, -, _, hHeader⟩ := Execution.Blocks.checkBlock_checkHeader hCheck
-    have extraB := (Execution.Blocks.checkHeader_eq_ok_iff.mp hHeader).2.2.2.2.2.2.2.2.1
+    obtain ⟨_, -, _, hHeader⟩ := Execution.Blocks.checkBlock_checkHeaderWithoutSeal hCheck
+    have extraB := (Execution.Blocks.checkHeaderWithoutSeal_eq_ok_iff.mp hHeader).2.2.2.2.2.2.2.2.1
     have extra : payload.extraData.size ≤ Execution.Blocks.MAX_EXTRA_DATA_BYTES := by
       rw [hPayCommon.2.2, ← (Json.AnyPayload.atFork_common hPl).2.2,
         ← toBlock_extraData hBlock]

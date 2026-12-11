@@ -70,7 +70,7 @@ theorem decodeRawTransaction_eq_ok_iff (fork : Fork) (bytes : ByteArray) (raw : 
       refine ⟨fun h => ⟨h, fun h3 => hc ⟨(head h).mp h3, ?_⟩⟩, fun h => h.1⟩
       -- A blob transaction decodes only from Dencun, so the guard would have held.
       have hFork := (encodeTransaction_of_decodeTransaction h).2
-      have : tx.fork = .dencun := by simp [Transaction.fork, h3, typeFork]
+      have : tx.typeAddedAt = .dencun := by simp [Transaction.typeAddedAt, h3, typeFork]
       exact this ▸ hFork
     | network w =>
       simp only [map_ok_iff, reduceCtorEq, and_false, exists_false, false_iff]
@@ -81,11 +81,11 @@ theorem decodeRawTransaction_eq_ok_iff (fork : Fork) (bytes : ByteArray) (raw : 
 That transaction leaves out the blobs, the commitments and the proofs of a network form. -/
 theorem ChainView.sendRawTransaction_hash {v : ChainView} {bytes : ByteArray} {h : Hash32}
     (hok : v.sendRawTransaction bytes = .ok h) :
-    ∃ raw, decodeRawTransaction (v.head.nextFork v.config) bytes = .ok raw ∧
+    ∃ raw, decodeRawTransaction (v.head.submissionFork v.config) bytes = .ok raw ∧
       transactionHash raw.tx = .ok h := by
   unfold ChainView.sendRawTransaction at hok
   simp only [Except.mapError, bind, Except.bind] at hok
-  rcases hd : decodeRawTransaction (v.head.nextFork v.config) bytes with e | raw
+  rcases hd : decodeRawTransaction (v.head.submissionFork v.config) bytes with e | raw
   · rw [hd] at hok
     simp at hok
   · refine ⟨raw, rfl, ?_⟩
@@ -93,7 +93,7 @@ theorem ChainView.sendRawTransaction_hash {v : ChainView} {bytes : ByteArray} {h
     rcases raw with tx | w <;> dsimp only [RawTransaction.tx] at hok ⊢
     · repeat' (split at hok)
       all_goals first | (cases hok; done) | (cases hok; assumption)
-    · rcases hv : validateNetwork v.setup (v.head.nextFork v.config) w with e | u <;>
+    · rcases hv : validateNetwork v.kzgSetup (v.head.submissionFork v.config) w with e | u <;>
         rw [hv] at hok
       · cases hok
       · dsimp only at hok
@@ -103,11 +103,11 @@ theorem ChainView.sendRawTransaction_hash {v : ChainView} {bytes : ByteArray} {h
 /-- A network form is accepted only when its counts, its versioned hashes and its proofs pass. -/
 theorem ChainView.validateNetwork_of_sendRawTransaction {v : ChainView} {bytes : ByteArray}
     {h : Hash32} {w : NetworkBlobTransaction} (hok : v.sendRawTransaction bytes = .ok h)
-    (hd : decodeRawTransaction (v.head.nextFork v.config) bytes = .ok (.network w)) :
-    validateNetwork v.setup (v.head.nextFork v.config) w = .ok () := by
+    (hd : decodeRawTransaction (v.head.submissionFork v.config) bytes = .ok (.network w)) :
+    validateNetwork v.kzgSetup (v.head.submissionFork v.config) w = .ok () := by
   unfold ChainView.sendRawTransaction at hok
   simp only [Except.mapError, bind, Except.bind, hd] at hok
-  rcases hv : validateNetwork v.setup (v.head.nextFork v.config) w with e | u
+  rcases hv : validateNetwork v.kzgSetup (v.head.submissionFork v.config) w with e | u
   · rw [hv] at hok
     cases hok
   · rfl
@@ -115,8 +115,8 @@ theorem ChainView.validateNetwork_of_sendRawTransaction {v : ChainView} {bytes :
 /-- A network form is accepted only when its KZG proofs verify. -/
 theorem ChainView.proofsVerify_of_sendRawTransaction {v : ChainView} {bytes : ByteArray}
     {h : Hash32} {w : NetworkBlobTransaction} (hok : v.sendRawTransaction bytes = .ok h)
-    (hd : decodeRawTransaction (v.head.nextFork v.config) bytes = .ok (.network w)) :
-    proofsVerify v.setup (v.head.nextFork v.config) w = .ok true :=
+    (hd : decodeRawTransaction (v.head.submissionFork v.config) bytes = .ok (.network w)) :
+    proofsVerify v.kzgSetup (v.head.submissionFork v.config) w = .ok true :=
   ((validateNetwork_eq_ok_iff _ _ _).mp (validateNetwork_of_sendRawTransaction hok hd)).2.2
 
 /-- An accepted submission whose first byte is not 3 has the Keccak-256 hash of its bytes.
@@ -128,7 +128,7 @@ theorem ChainView.sendRawTransaction_keccak {v : ChainView} {bytes : ByteArray} 
   obtain ⟨raw, hd, hh⟩ := ChainView.sendRawTransaction_hash hok
   unfold decodeRawTransaction at hd
   simp only [hType, false_and, ite_false] at hd
-  rcases hdt : decodeTransaction (v.head.nextFork v.config) bytes with e | t
+  rcases hdt : decodeTransaction (v.head.submissionFork v.config) bytes with e | t
   · rw [hdt] at hd
     cases hd
   · rw [hdt] at hd
@@ -139,8 +139,8 @@ theorem ChainView.sendRawTransaction_keccak {v : ChainView} {bytes : ByteArray} 
     rfl
 
 /-- The method answers `eth_sendRawTransaction` with the hash of the bytes that it reads. -/
-theorem ChainView.call_sendRawTransaction (v : ChainView) (j : Lean.Json) :
-    v.call "eth_sendRawTransaction" [j] =
+theorem ChainView.dispatchMethod_sendRawTransaction (v : ChainView) (j : Lean.Json) :
+    v.dispatchMethod "eth_sendRawTransaction" [j] =
       (ChainView.readParam (Serialization.JsonRpc.bytes "transaction") j >>= fun b =>
         hash32Json <$> v.sendRawTransaction b) := rfl
 
@@ -150,7 +150,8 @@ That holds from London, and the base fee is 0 before. -/
 theorem ChainView.baseFeeOf_nextEnvironment (v : ChainView)
     (fits : v.nextExcessBlobGas < 2 ^ 64) :
     baseFeeOf (v.nextEnvironment fits) =
-      if .london ≤ v.head.nextFork v.config then Blocks.expectedBaseFeeAcross v.head.block.header
+      if .london ≤ v.head.submissionFork v.config then
+        Blocks.expectedBaseFeeAcross v.head.block.header
       else 0 := by
   unfold baseFeeOf
   split <;> simp_all [ChainView.nextEnvironment]
@@ -158,10 +159,10 @@ theorem ChainView.baseFeeOf_nextEnvironment (v : ChainView)
 /-- When both agree on London, the next block has the base fee that `eth_baseFee` returns. -/
 theorem ChainView.baseFeeOf_nextEnvironment_eq_baseFee (v : ChainView)
     (fits : v.nextExcessBlobGas < 2 ^ 64)
-    (agree : .london ≤ v.head.nextFork v.config ↔ .london ≤ v.head.historyFork v.config) :
+    (agree : .london ≤ v.head.submissionFork v.config ↔ .london ≤ v.head.feeHistoryFork v.config) :
     baseFeeOf (v.nextEnvironment fits) = v.baseFee := by
   rw [ChainView.baseFeeOf_nextEnvironment]
-  by_cases h : .london ≤ v.head.nextFork v.config
+  by_cases h : .london ≤ v.head.submissionFork v.config
   · simp [h, ChainView.baseFee, BlockRecord.nextBaseFee, agree.mp h]
   · simp [h, ChainView.baseFee, BlockRecord.nextBaseFee, mt agree.mpr h]
 

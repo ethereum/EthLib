@@ -657,7 +657,7 @@ theorem checkBody_complete {chain : BlockChain} {block : Block fork Transaction}
     · -- Each transaction has a type of the fork and a gas limit at most the block's.
       refine checkGasLimits_eq_ok_iff.mpr ⟨items, rfl, fun item hmem => ?_⟩
       obtain ⟨tx, htxmem, hitem⟩ := mapM_ok_mem hitems item hmem
-      exact ⟨tx, decodeBodyTransaction_bodyItem hitem (stateTransition_fork_le h tx htxmem),
+      exact ⟨tx, decodeBodyTransaction_bodyItem hitem (stateTransition_typeAddedAt_le h tx htxmem),
         stateTransition_txGas_le h tx htxmem⟩
   have hom : ∀ obytes, encode (ommersItem block.ommers) = .ok obytes →
       checkOmmers block.header ⟨ommersItem block.ommers, obytes⟩ = .ok () := by
