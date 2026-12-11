@@ -26,6 +26,15 @@ Not yet released.
 - In Lean, a failed queueing of a consolidation is characterized, from Electra ([#6023](https://github.com/ethereum/EthLib/pull/6023)).
   `queueConsolidation_eq_error_iff` (`Consensus/Proofs/Transition/Requests.lean`) gives the first of its four checked steps to fail, with the results of the steps before it.
 
+- In Lean, the transient storage instructions of EIP-1153 get their step behavior, in `Execution/Proofs/Evm/Instructions/TransientStorage.lean` ([#6028](https://github.com/ethereum/EthLib/pull/6028)).
+  `tstoreStep_cons`: TSTORE with a key and a value pays, then fails in a static frame, else writes.
+  `tloadStep_of_charge_eq_error` and `tstoreStep_of_charge_eq_error`: for any meter, a charge that fails makes the step fail with its error, TSTORE even in a static frame.
+  `tloadStep_of_gas_lt` and `tstoreStep_of_gas_lt`: with one counter of gas, both fail out of gas below 100 gas.
+  `tstoreStep_of_isStatic`: once paid, TSTORE in a static frame fails as a write in a static context.
+  `tloadStep_stack` and `tstoreStep_state`: the stack after TLOAD, and the state after TSTORE.
+  `tloadStep_stack_of_tstoreStep`: a TLOAD of the same key by the same account, on the state TSTORE left, reads the stored word.
+  `tstoreStep_reads` and `tstoreStep_getTransientStorage_of_ne`: TSTORE keeps the account and storage read sets, and every other transient word.
+
 - In Lean, `DirectSafety.CheckSite.syncAggregateCall_message` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) shows that the message of the sync aggregate call of a block of a run is the signing root of the parent root that the block names, as bytes ([#6099](https://github.com/ethereum/EthLib/pull/6099), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The domain of that signing root has the type `DOMAIN_SYNC_COMMITTEE`, the genesis validators root of the run and the fork version that the state before the block reads at the epoch of the slot before the block.
   It assumes that the first state of the run, if it is after the slot of its latest block header, records the root of that header at the slot before its own.
