@@ -41,8 +41,8 @@ theorem syncParticipantPubkeys_keyScalar_sum {committee : SyncCommittee preset}
     (aggregated : aggregatePubkeys committee.pubkeys.toArray = .ok committee.aggregatePubkey)
     {keys : Array BLSPubkey} (ok : syncParticipantPubkeys committee bits = .ok keys) :
     (keys.toList.map Signatures.keyScalar).sum =
-      ((((committee.pubkeys.toArray.zip bits.bits.toArray).filter (·.2)).map
-        (·.1)).toList.map Signatures.keyScalar).sum := by
+      ((committee.participantKeys bits).toList.map Signatures.keyScalar).sum := by
+  unfold SyncCommittee.participantKeys
   -- The aggregate key is the key of a point that represents the scalar sum of the members.
   obtain ⟨Q, -, aggregateEq, all⟩ :=
     Signatures.ethAggregatePubkeys_represents (mapError_ok_iff.mp aggregated)
@@ -117,8 +117,7 @@ theorem syncParticipantPubkeys_represents {committee : SyncCommittee preset}
     (aggregated : aggregatePubkeys committee.pubkeys.toArray = .ok committee.aggregatePubkey)
     {keys : Array BLSPubkey} (ok : syncParticipantPubkeys committee bits = .ok keys)
     {P : G1} (summed : Signatures.aggregatePubkeyPoint keys = .ok P) :
-    G1.Represents P ((((committee.pubkeys.toArray.zip bits.bits.toArray).filter (·.2)).map
-      (·.1)).toList.map Signatures.keyScalar).sum := by
+    G1.Represents P ((committee.participantKeys bits).toList.map Signatures.keyScalar).sum := by
   rw [← syncParticipantPubkeys_keyScalar_sum aggregated ok]
   exact Signatures.represents_of_aggregatePubkeyPoint (by simpa using summed)
 
@@ -133,19 +132,18 @@ theorem fastAggregateVerify_signers_of_syncParticipantPubkeys {committee : SyncC
     {keys : Array BLSPubkey} (ok : syncParticipantPubkeys committee bits = .ok keys)
     {message : ByteArray} {signature : BLSSignature}
     (accepted : Signatures.fastAggregateVerify keys message signature = true) :
-    Signatures.fastAggregateVerify
-      (((committee.pubkeys.toArray.zip bits.bits.toArray).filter (·.2)).map (·.1))
-      message signature = true := by
+    Signatures.fastAggregateVerify (committee.participantKeys bits) message signature = true := by
   -- The aggregate of the committee has a value, so each member key passes key validation.
   obtain ⟨Q, summed, -, -⟩ :=
     Signatures.ethAggregatePubkeys_represents (mapError_ok_iff.mp aggregated)
   obtain ⟨-, valid⟩ := Signatures.aggregatePubkeyPoint_iff.mp ⟨Q, by simpa using summed⟩
   -- The check reads keys only through their sum, which is that of the signers.
   rw [← Array.toArray_toList (xs := keys)] at accepted
-  rw [← Array.toArray_toList (xs := Array.map _ _)]
+  rw [← Array.toArray_toList (xs := committee.participantKeys bits)]
   exact Signatures.fastAggregateVerify_of_keyScalar_sum_eq
     (fun key member =>
-      valid key (mem_pubkeys_of_mem_map_filter_zip (Array.mem_toList_iff.mp member)))
+      valid key
+        (SyncCommittee.mem_pubkeys_of_mem_participantKeys (Array.mem_toList_iff.mp member)))
     (syncParticipantPubkeys_keyScalar_sum aggregated ok).symm accepted
 
 /-- The sync check of BLS that accepts the keys it reads accepts its signers' keys.
@@ -161,15 +159,13 @@ theorem syncAggregateVerify_signers_of_syncParticipantPubkeys {committee : SyncC
     {keys : Array BLSPubkey} (ok : syncParticipantPubkeys committee bits = .ok keys)
     {message : ByteArray} {signature : BLSSignature}
     (accepted : syncAggregateVerify .bls keys message signature = true) :
-    syncAggregateVerify .bls
-      (((committee.pubkeys.toArray.zip bits.bits.toArray).filter (·.2)).map (·.1))
-      message signature = true := by
+    syncAggregateVerify .bls (committee.participantKeys bits) message signature = true := by
   unfold syncAggregateVerify at accepted ⊢
   rw [Bool.or_eq_true] at accepted ⊢
   rcases accepted with empty | verified
   · -- The check reads no key, so no bit is set.
     obtain rfl : keys = #[] := Array.isEmpty_iff.mp (Bool.and_eq_true_iff.mp empty).1
-    rw [map_filter_zip_eq_empty_of_syncParticipantPubkeys ok]
+    rw [SyncCommittee.participantKeys_eq_empty_of_syncParticipantPubkeys ok]
     exact .inl empty
   · exact .inr (fastAggregateVerify_signers_of_syncParticipantPubkeys aggregated ok verified)
 

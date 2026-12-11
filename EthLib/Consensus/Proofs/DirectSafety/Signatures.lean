@@ -280,8 +280,7 @@ def syncAggregateCall {fork : Fork} (config : Config) (state : BeaconState prese
   -- The root of the block at the slot before, `max(s, 1) - 1` for the slot `s` of the state.
   let root ← (getBlockRootAtSlot state (Uint64.saturatingSub state.slot 1)).toOption
   keyedCall config state
-    ((((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
-      aggregate.syncCommitteeBits.bits.toArray).filter (·.2)).map (·.1))
+    ((state.currentSyncCommittee altair).value.participantKeys aggregate.syncCommitteeBits)
     DOMAIN_SYNC_COMMITTEE (computeEpochAtSlot preset (Uint64.saturatingSub state.slot 1)) root
     aggregate.syncCommitteeSignature
 
@@ -294,8 +293,8 @@ theorem syncAggregateCall_eq_some_iff {fork : Fork} {state : BeaconState preset 
         getDomain config state DOMAIN_SYNC_COMMITTEE
           (some (computeEpochAtSlot preset (Uint64.saturatingSub state.slot 1))) = .ok domain ∧
         computeSigningRoot root domain = .ok signingRoot ∧
-        call = ((((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
-            aggregate.syncCommitteeBits.bits.toArray).filter (·.2)).map (·.1),
+        call = ((state.currentSyncCommittee altair).value.participantKeys
+            aggregate.syncCommitteeBits,
           bytesOfVector signingRoot, aggregate.syncCommitteeSignature) := by
   simp only [syncAggregateCall, Option.bind_eq_some_iff, bind, toOption_eq_some_iff,
     keyedCall_eq_some_iff]
@@ -1151,8 +1150,7 @@ theorem syncAggregateChecks_keyScalar_sum {g a : ForkedBeaconState preset}
     (hpair : pair ∈ syncAggregateChecks run) {keys : Array BLSPubkey}
     (ok : syncParticipantPubkeys pair.1 pair.2.syncCommitteeBits = .ok keys) :
     (keys.toList.map Signatures.keyScalar).sum =
-      ((((pair.1.pubkeys.toArray.zip pair.2.syncCommitteeBits.bits.toArray).filter
-        (·.2)).map (·.1)).toList.map Signatures.keyScalar).sum :=
+      ((pair.1.participantKeys pair.2.syncCommitteeBits).toList.map Signatures.keyScalar).sum :=
   syncParticipantPubkeys_keyScalar_sum (syncAggregateChecks_aggregatePubkeys initialized hpair) ok
 
 /-- From Altair, take an accepted sync check in a run from genesis.
@@ -1170,8 +1168,8 @@ theorem syncAggregateChecks_represents {g a : ForkedBeaconState preset}
     (hpair : pair ∈ syncAggregateChecks run) {keys : Array BLSPubkey}
     (ok : syncParticipantPubkeys pair.1 pair.2.syncCommitteeBits = .ok keys)
     {P : G1} (summed : Signatures.aggregatePubkeyPoint keys = .ok P) :
-    G1.Represents P ((((pair.1.pubkeys.toArray.zip pair.2.syncCommitteeBits.bits.toArray).filter
-      (·.2)).map (·.1)).toList.map Signatures.keyScalar).sum :=
+    G1.Represents P
+      ((pair.1.participantKeys pair.2.syncCommitteeBits).toList.map Signatures.keyScalar).sum :=
   syncParticipantPubkeys_represents (syncAggregateChecks_aggregatePubkeys initialized hpair) ok
     summed
 
@@ -1198,7 +1196,7 @@ theorem syncAggregateCalls_deposited {g a : ForkedBeaconState preset}
   obtain ⟨_, _, _, -, -, -, rfl⟩ := syncAggregateCall_eq_some_iff.mp called
   -- The key is that of a member of the committee of the accepted sync check of the block.
   exact syncAggregateChecks_deposited initialized ⟨c, block, after, altair, rfl⟩
-    (mem_pubkeys_of_mem_map_filter_zip hkey)
+    (SyncCommittee.mem_pubkeys_of_mem_participantKeys hkey)
 
 /-- From Altair, take a sync aggregate call of a run from genesis under the BLS checks.
 

@@ -64,8 +64,8 @@ structure Adversary (preset : Preset) (fork : Fork) where
 
 /-- The keys of the members whose bit is set, as bytes. -/
 def Forgery.signers (f : Forgery preset fork) : List ByteArray :=
-  ((f.store.signatureCommittee f.update).participantKeys f.update.syncAggregate).toList.map
-    (bytesOfVector ·.bytes)
+  ((f.store.signatureCommittee f.update).participantKeys
+    f.update.syncAggregate.syncCommitteeBits).toList.map (bytesOfVector ·.bytes)
 
 /-- The message that the signers sign: the signing root of the update, as bytes.
 

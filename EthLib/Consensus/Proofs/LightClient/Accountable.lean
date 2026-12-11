@@ -115,17 +115,6 @@ theorem processLightClientUpdate_overlap {config : Config} {checks : SignatureCh
   simp only [Vector.length_toList] at shared
   omega
 
-/-- The key of a seat whose bit is set is among the keys of the members that signed. -/
-theorem SyncCommittee.mem_participantKeys (committee : SyncCommittee preset)
-    (aggregate : SyncAggregate preset) (seat : Fin preset.SYNC_COMMITTEE_SIZE.toNat)
-    (set : aggregate.syncCommitteeBits.bits[seat] = true) :
-    committee.pubkeys[seat] ∈ committee.participantKeys aggregate := by
-  unfold participantKeys
-  rw [List.mem_toArray, List.mem_filterMap]
-  refine ⟨(aggregate.syncCommitteeBits.bits[seat], committee.pubkeys[seat]), ?_, by simp [set]⟩
-  rw [List.mem_iff_getElem]
-  exact ⟨seat, by simp, by simp⟩
-
 /-- Under the signature assumption, the key of each seat whose bit is set signed the update.
 
 The seat is a seat of the committee that the store reads for the update.
