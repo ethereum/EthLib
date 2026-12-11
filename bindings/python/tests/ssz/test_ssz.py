@@ -89,10 +89,16 @@ def test_illegal_type_rejected(ssz_type, fault: str) -> None:
         ssz.deserialize(ssz_type, b"")
 
 
-def test_unknown_type_rejected() -> None:
+def test_error_class_is_reexported() -> None:
+    # The SSZ module exports the class that the extension raises, not a parent of it.
+    # The export check reads __all__, which the shared export tests skip for a plain import.
+    assert "SszError" in ssz.__all__
     assert ssz.SszError is SszError
+
+
+def test_unknown_type_rejected() -> None:
     # A type that names no SSZ type has code 0, which no SSZ error has.
-    with raises(ssz.SszError, "type: unknown SSZ type float") as caught:
+    with raises(SszError, "type: unknown SSZ type float") as caught:
         ssz.serialize({"float": 4}, {"uint": 1})
     assert caught.value.code == 0
 
