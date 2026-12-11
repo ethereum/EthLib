@@ -54,7 +54,7 @@ noncomputable def map (sqrt : F → F) (sgn0 : F → Bool) (A B Z u : F) : F × 
 
 Each coordinate's sign is the parity of its representative below `p`. -/
 def sgn0Fp2 {p : ℕ} (x0 x1 : ZMod p) : Bool :=
-  -- Steps 1 to 3: `sign_0 = x_0 mod 2`, `zero_0 = x_0 == 0` and `sign_1 = x_1 mod 2`.
+  -- Steps 1 to 3: the signs `sign_0` and `sign_1` of the coordinates, and whether `x_0` is 0.
   let sign0 := x0.val % 2 == 1
   let zero0 := x0 == 0
   let sign1 := x1.val % 2 == 1
