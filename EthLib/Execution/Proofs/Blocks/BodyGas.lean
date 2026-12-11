@@ -14,8 +14,6 @@ So at every fork, each gas count of the body is within its bound.
 
 A block that passes its transition records its gas in 64 bits.
 
-A block with no transaction uses no gas.
-
 Before Fusaka the proof assumes a bound on the gas limit of the parent, and from Fusaka none.
 
 [EIP-4844][e4844] asks for the bound on the blob gas.
@@ -263,11 +261,25 @@ theorem stateTransition_gasUsed_of_nil {chain : BlockChain} {block : Block fork 
   obtain ⟨bodyRun, hOutput⟩ := applyBody_steps hApply
   have hTxs := bodyRun.txsOk
   -- With no transaction, the body's gas counts are those it starts with, which are zero.
-  rw [empty, applyTransactions, applyTransactionsWith, List.zipIdx_nil, List.foldlM_nil] at hTxs
+  rw [empty, applyTransactions_unfold, List.zipIdx_nil, List.foldlM_nil] at hTxs
   rw [← (of_outputChecks hChecks).1, hOutput]
   show bodyRun.txs.gas.gasUsed = 0
   rw [← Except.ok.inj hTxs]
   rfl
+
+/-- Each transaction of a block that passes its transition has a gas limit of at least 12000.
+
+That is a bound on the intrinsic gas at every fork: 21000 before Glamsterdam, 12000 from it. -/
+theorem stateTransition_txGas_ge {chain : BlockChain} {block : Block fork Transaction}
+    {checkSeal : Bool} {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
+    ∀ tx ∈ block.transactions, Evm.GasCosts.TX_BASE_COST ≤ tx.gas.toNat := by
+  intro tx htx
+  obtain ⟨run, -⟩ := stateTransition_steps h
+  obtain ⟨_, -, hApply, -⟩ := runBody_eq_ok.mp run.bodyOk
+  obtain ⟨_, _, _, -, -, hTxs, -⟩ := applyBody_receipts hApply
+  obtain ⟨_, _, _, hIncluded⟩ := applyTransactions_checkInclusion hTxs tx htx
+  exact Transactions.validateTransaction_gas_ge
+    (Transactions.checkInclusion_validateTransaction hIncluded)
 
 /-- Each transaction of a block that passes its transition has gas limit at most the block's. -/
 theorem stateTransition_txGas_le {chain : BlockChain} {block : Block fork Transaction}
