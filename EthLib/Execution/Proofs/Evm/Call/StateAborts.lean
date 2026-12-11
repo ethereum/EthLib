@@ -481,8 +481,7 @@ theorem mapError_state_eq_error {α : Type} {x : Except State.StateError α}
 /-- The state that a message starts its frame from keeps every nonce within the bound. -/
 private theorem noncesFit_startState {message : Message fork} {state : TransactionState}
     (hfit : state.NoncesFit) : (startState fork message state).NoncesFit := by
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · intro other
     by_cases hne : other = message.currentTarget
     · subst hne

@@ -61,8 +61,7 @@ theorem keptOrWiped_entered {address : Address} {message : Message fork}
     (h : Entered fork message state substate entry entrySubstate) :
     KeptOrWiped address state entry := by
   have start : KeptOrWiped address state (startState fork message state) := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · exact keptOrWiped_touchAccount _
     · exact .refl _ _
   rcases h with ⟨-, rfl, -⟩ | ⟨-, moved, -⟩

@@ -242,8 +242,7 @@ private def CallSettled (message : Message fork) (state : TransactionState) (sub
 /-- The state that a message starts its frame from keeps every settled account. -/
 theorem settledLe_startState (message : Message fork) (state : TransactionState) :
     SettledLe fork state (startState fork message state) := by
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · exact settledLe_touchAccount _ _
   · exact SettledLe.refl _
 

@@ -257,8 +257,7 @@ theorem keepsNonceOrCode_depositCode {snapshot : TransactionState} {evm after : 
 /-- The start state of a message keeps each nonce or code. -/
 theorem keepsNonceOrCode_startState (message : Message fork) (state : TransactionState) :
     KeepsNonceOrCode state (startState fork message state) := by
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · -- The start state touches at most the target.
     exact keepsNonceOrCode_touchAccount state message.currentTarget
   · exact .refl _

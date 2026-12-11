@@ -242,10 +242,8 @@ theorem supplyLe_prepareCreation {tx tx' : TransactionState} {address : Address}
 /-- The state that a message starts its frame from has the supply of the state it is sent from. -/
 theorem supply_startState (message : Message fork) (state : TransactionState) :
     (startState fork message state).supply = state.supply := by
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · exact TransactionState.supply_touchAccount _ _
-  · rfl
 
 /-- The state that a message enters has the supply of the state it is sent from.
 

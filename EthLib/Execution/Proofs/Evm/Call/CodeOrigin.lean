@@ -264,8 +264,7 @@ theorem keepsCodeOrigin_entered {message : Message fork}
     (hentry : Entered fork message state substate entry entrySubstate) :
     KeepsCodeOrigin state entry := by
   have hstart : KeepsCodeOrigin state (startState fork message state) := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · exact .touchAccount state message.currentTarget
     · exact .refl state
   rcases hentry with ⟨-, rfl, -⟩ | ⟨-, hm, -⟩

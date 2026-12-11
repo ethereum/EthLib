@@ -163,10 +163,8 @@ theorem touchesOnly_startState (message : Message fork) (state : TransactionStat
     ∃ touched, TouchesOnly touched state (startState fork message state) ∧
       (startState fork message state).parent = state.parent ∧
       ∀ address ∈ touched, fork < .paris ∧ address = message.currentTarget := by
-  unfold startState
-  split
-  · rename_i hlt
-    -- Before Paris, a call touches its target, which gives an absent target the empty account.
+  rcases startState_cases message state with ⟨hlt, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
+  · -- Before Paris, a call touches its target, which gives an absent target the empty account.
     refine ⟨_, touchesOnly_touchAccount state message.currentTarget,
       TransactionState.parent_touchAccount state message.currentTarget, ?_⟩
     intro address hmem

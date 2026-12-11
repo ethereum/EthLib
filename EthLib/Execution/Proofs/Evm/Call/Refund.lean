@@ -311,10 +311,8 @@ theorem refund_entered {message : Message fork} {state entry : TransactionState}
       entrySubstate.refundCounter = substate.refundCounter := by
   have hstart : nonceOrCodeClearedSlots (startState fork message state) =
       nonceOrCodeClearedSlots state := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · exact nonceOrCodeSlots_touchAccount slotsOf_clearedSlots _ _
-    · rfl
   rcases h with ⟨-, rfl, rfl⟩ | ⟨-, hm, rfl⟩
   · exact ⟨hstart, rfl⟩
   · exact ⟨(nonceOrCodeSlots_moveEther slotsOf_clearedSlots hm).trans hstart, rfl⟩

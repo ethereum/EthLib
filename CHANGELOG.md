@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Evm.startState_cases` (new, `Execution/Proofs/Evm/Call/MessageCall.lean`) states the state that a message starts its frame from, on each side of Paris (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  Before Paris, it is the state with the target of the message touched.
+  From Paris, it is the state that the message is sent from.
+  Twenty-four of the places in `Execution/Proofs/Evm/Call/` that unfolded the start and split on the fork, in 23 proofs over 23 files, take the lemma apart instead.
+  A proof about a system call, in `Execution/Proofs/Blocks/SystemCall/Contract.lean`, reads the Paris side from the lemma instead of simplifying the start.
+  No statement changes.
+
 - In Lean, `processTransactionWith_inv_of_accessListWarm` (new, `Execution/Proofs/Transactions/AccessListWarm.lean`) shows that, when a transaction runs without an error, its access list is warm in every frame that its run steps, at both gas meters (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   A call that reverts or halts is such a run, and from Hegotá the transaction fails, so the theorem says nothing there.
   `accessListWarm_caller_of_runStack` (new, same file) shows that the access list is warm in each caller that waits for a message too, through `RunStack.accessesLe_caller` (new, `Execution/Proofs/Transactions/RefundStack.lean`).

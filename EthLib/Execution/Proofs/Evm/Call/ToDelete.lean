@@ -162,10 +162,8 @@ theorem createdLe_prepareCreation {tx tx' : TransactionState} {address : Address
 /-- The state that a message starts its frame from has the created accounts of the state before. -/
 theorem createdAccounts_startState (message : Message fork) (state : TransactionState) :
     (startState fork message state).createdAccounts = state.createdAccounts := by
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · exact TransactionState.createdAccounts_touchAccount _ _
-  · rfl
 
 /-- The state that a message enters has the created accounts of the state it is sent from. -/
 theorem createdAccounts_entered {message : Message fork} {state entry : TransactionState}

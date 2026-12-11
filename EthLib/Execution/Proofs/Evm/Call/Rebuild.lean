@@ -668,8 +668,7 @@ theorem RebuildState.startState {block : BlockState} {tx : TransactionState}
     RebuildState block (startState fork message tx) ∧
       KeepsNonceOrCode tx (startState fork message tx) := by
   refine ⟨?_, keepsNonceOrCode_startState message tx⟩
-  unfold Evm.startState
-  split
+  rcases startState_cases message tx with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · exact (valid.touchAccount message.currentTarget).1
   · exact valid
 

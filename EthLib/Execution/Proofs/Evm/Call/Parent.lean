@@ -110,10 +110,8 @@ theorem parent_depositCode {snapshot : TransactionState} {evm after : Evm fork M
 /-- The state that a message starts its frame from has the block of the state it is sent from. -/
 theorem parent_startState (message : Message fork) (state : TransactionState) :
     (startState fork message state).parent = state.parent := by
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · exact TransactionState.parent_touchAccount _ _
-  · rfl
 
 /-- The state that a message enters has the block of the state it is sent from. -/
 theorem parent_entered {message : Message fork} {state entry : TransactionState}

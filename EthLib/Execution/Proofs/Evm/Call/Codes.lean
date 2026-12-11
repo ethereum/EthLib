@@ -100,8 +100,7 @@ private theorem hasCodes_entered {message : Message fork} {state entry : Transac
     (HasCodes state → HasCodes entry) ∧ (HasPreCodes state → HasPreCodes entry) := by
   have start : (HasCodes state → HasCodes (startState fork message state)) ∧
       (HasPreCodes state → HasPreCodes (startState fork message state)) := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · exact ⟨hasCodes_touchAccount _, hasPreCodes_touchAccount _⟩
     · exact ⟨fun h => h, fun h => h⟩
   rcases h with ⟨-, rfl, -⟩ | ⟨-, moved, -⟩

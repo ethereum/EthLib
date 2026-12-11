@@ -122,10 +122,8 @@ private theorem codeWrites_entered {message : Message fork}
     (hentry : Entered fork message state substate entry entrySubstate) :
     entry.codeWrites = state.codeWrites := by
   have hstart : (startState fork message state).codeWrites = state.codeWrites := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · exact codeWrites_touchAccount state message.currentTarget
-    · rfl
   rcases hentry with ⟨-, rfl, -⟩ | ⟨-, hm, -⟩
   · exact hstart
   · exact (codeWrites_moveEther hm).trans hstart

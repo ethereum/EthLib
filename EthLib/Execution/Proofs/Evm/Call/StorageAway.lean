@@ -99,16 +99,13 @@ theorem keptOrWipedEmpty_entered {message : Message fork} {state entry : Transac
     (funded : SenderHasNonce address message state) : KeptOrWipedEmpty address state entry := by
   -- Before Paris, the message gives its target the empty account, which reads as no account.
   have hacc : (startState fork message state).getAccount address = state.getAccount address := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · by_cases ht : address = message.currentTarget
       · rw [ht]
         exact getAccount_touchAccount_self state _
       · exact getAccount_touchAccount ht
-    · rfl
   have start : KeptOrWipedEmpty address state (startState fork message state) := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · exact keptOrWipedEmpty_touchAccount _
     · exact .refl _ _
   rcases h with ⟨-, rfl, -⟩ | ⟨⟨ht, hv⟩, moved, -⟩

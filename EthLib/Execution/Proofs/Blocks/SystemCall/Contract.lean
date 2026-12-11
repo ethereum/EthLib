@@ -258,9 +258,9 @@ private theorem processSystemMessage_of_run (Meter : Type) [GasMeter Meter]
     (state := .ofBlock block) (substate := systemSubstate env target) (paid := ∅) rfl rfl
     (EthLib.Base.mapError_ok_iff.mp hcode) (fun _ => hdelegate)
   generalize hF : Transactions.FirstFrame.ofMeter (Meter := Meter) _ _ _ _ _ = first at hfirst
-  have hstart : startState fork first.message first.state = first.state := by
-    have hnot : ¬fork < .paris := Nat.not_lt.mpr hparis
-    simp only [startState, hnot, ↓reduceIte]
+  have hstart : startState fork first.message first.state = first.state :=
+    ((startState_cases first.message first.state).resolve_left
+      fun h => absurd hparis (Nat.not_le.mpr h.1)).2
   have hpre' : precompileAddress fork first.message = none := by
     subst hF
     simp [Transactions.FirstFrame.ofMeter, precompileAddress, systemMessage,

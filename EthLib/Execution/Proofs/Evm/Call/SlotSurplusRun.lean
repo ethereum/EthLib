@@ -191,10 +191,8 @@ private theorem nonceOrCodeFreshSlots_entered {message : Message fork}
     nonceOrCodeFreshSlots entry = nonceOrCodeFreshSlots state := by
   have hstart : nonceOrCodeFreshSlots (startState fork message state) =
       nonceOrCodeFreshSlots state := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · exact nonceOrCodeFreshSlots_touchAccount _ _
-    · rfl
   rcases h with ⟨-, rfl, -⟩ | ⟨-, hm, -⟩
   · exact hstart
   · exact (nonceOrCodeFreshSlots_moveEther hm).trans hstart
