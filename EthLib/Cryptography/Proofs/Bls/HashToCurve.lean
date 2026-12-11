@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Bls.HashToCurve
 public import EthLib.Cryptography.Proofs.Bls.SqrtRatio
+public import EthLib.Cryptography.Proofs.SignedRoot
 
 /-!
 # Proofs: the SSWU map of the hash to G2
@@ -82,7 +83,8 @@ def swuX1 {F : Type} [BaseField F] (u : Fp2 F) : Fp2 F :=
 def swuX2 {F : Type} [BaseField F] (u : Fp2 F) : Fp2 F :=
   Z * (u * u) * swuX1 u
 
-private theorem aprime_ne_zero : Aprime ≠ (0 : Fp2) := by
+/-- `A' = 240 * I` is not zero, as §6.6.2 asks of `A`. -/
+theorem aprime_ne_zero : Aprime ≠ (0 : Fp2) := by
   decide_eq_at_model [Aprime]
 
 private theorem swuG_x2_aux (t A B invA invD : Fp2)
@@ -168,6 +170,12 @@ private def sqrtNormGx1Zero : Fp :=
 private theorem sqrtNormGx1Zero_sq :
     sqrtNormGx1Zero * sqrtNormGx1Zero = Fp2.norm (swuG (Bprime * zaInv)) := by
   decide_eq_at_model [sqrtNormGx1Zero, swuG, Aprime, Bprime, zaInv]
+
+/-- In the exceptional case of §6.6.2, `g(B' / (Z A'))` has a square root in `Fp2`. -/
+theorem exists_sqrt_swuG_exceptional :
+    ∃ c, Fp2.sqrt (swuG (Bprime * ((Z : Fp2) * Aprime).inverse)) = some c := by
+  rw [za_inverse_eq]
+  exact sqrt_of_norm_sq sqrtNormGx1Zero_sq
 
 private theorem norm_gx2_sq_zmod {nz nu ng sz sg : ZMod Fp.modulus}
     (hsz : sz * sz = -nz) (hsg : sg * sg = -ng) :
@@ -302,7 +310,7 @@ private theorem simpleSwu_cases {F : Type} [BaseField F] (u : Fp2 F)
   h _ _ _ _ _ _ rfl rfl rfl rfl rfl rfl
 
 /-- When `g(x1)` has a root, the map of §6.6.2 returns `x1` and that root, up to sign. -/
-private theorem affine_of_sqrt_x1 {F : Type} [BaseField F] (u y : Fp2 F)
+theorem affine_of_sqrt_x1 {F : Type} [BaseField F] (u y : Fp2 F)
     (h : Fp2.sqrt (swuG (swuX1 u)) = some y) :
     Affine.simpleSwu u = .ok (swuX1 u, if Fp2.sgn0 u = Fp2.sgn0 y then y else -y) := by
   unfold swuG swuX1 at h
@@ -312,7 +320,7 @@ private theorem affine_of_sqrt_x1 {F : Type} [BaseField F] (u y : Fp2 F)
   rfl
 
 /-- When only `g(x2)` has a root, the map of §6.6.2 returns `x2` and that root, up to sign. -/
-private theorem affine_of_sqrt_x2 {F : Type} [BaseField F] (u y : Fp2 F)
+theorem affine_of_sqrt_x2 {F : Type} [BaseField F] (u y : Fp2 F)
     (h1 : Fp2.sqrt (swuG (swuX1 u)) = none) (h : Fp2.sqrt (swuG (swuX2 u)) = some y) :
     Affine.simpleSwu u = .ok (swuX2 u, if Fp2.sgn0 u = Fp2.sgn0 y then y else -y) := by
   unfold swuG swuX1 at h1
@@ -358,20 +366,16 @@ private theorem fp2_sgn0_neg {y : Fp2} (hy : y ≠ 0) : Fp2.sgn0 (-y) = !Fp2.sgn
     simp only [hn, hp, fp_sgn0_neg hc0]
     simp
 
+/-- The library's `sgn0` tells a nonzero `y` from `-y`. -/
+theorem sgn0_neg_ne {y : Fp2} (hy : y ≠ 0) : Fp2.sgn0 (-y) ≠ Fp2.sgn0 y := by
+  rw [fp2_sgn0_neg hy]
+  cases Fp2.sgn0 y <;> decide
+
 /-- Two roots of the same square give the same root once their sign is set by `sgn0(u)`. -/
 private theorem sgn0_select_eq {u y y' : Fp2} (h : y * y = y' * y') :
     (if Fp2.sgn0 u = Fp2.sgn0 y then y else -y) =
-      (if Fp2.sgn0 u = Fp2.sgn0 y' then y' else -y') := by
-  have hf : (y - y') * (y + y') = 0 := by linear_combination h
-  rcases mul_eq_zero.mp hf with h1 | h1
-  · rw [sub_eq_zero.mp h1]
-  · have hy : y = -y' := eq_neg_of_add_eq_zero_left h1
-    subst hy
-    by_cases h0 : y' = 0
-    · subst h0
-      simp
-    · rw [fp2_sgn0_neg h0]
-      cases Fp2.sgn0 u <;> cases Fp2.sgn0 y' <;> simp
+      (if Fp2.sgn0 u = Fp2.sgn0 y' then y' else -y') :=
+  SignedRoot.signed_eq_of_mul_self_eq Fp2.sgn0 (fun _ hy => sgn0_neg_ne hy) h
 
 private theorem swuZ_ne_zero : Z ≠ (0 : Fp2) := by
   decide_eq_at_model [Z]
