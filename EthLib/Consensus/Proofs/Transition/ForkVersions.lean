@@ -17,6 +17,8 @@ So a property of the fork and of the fork versions holds along a chain when each
 The genesis state that deposits build holds the genesis version twice, the version of Phase 0.
 
 So along a chain from it, a state reads the version of its fork or of the consensus fork before.
+
+Each step of a chain also keeps the genesis validators root.
 -/
 
 @[expose] public section
