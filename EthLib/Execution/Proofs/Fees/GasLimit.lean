@@ -93,6 +93,32 @@ theorem pow_mul_le_of_checkGasLimit (limit : Nat → Nat) :
       1024 ^ k * limit k ≤ 1025 ^ k * limit 0 :=
   fun k h => pow_mul_le_of_mul_lt limit k fun i hi => mul_lt_of_checkGasLimit (h i hi)
 
+/-- One more step above `1023 / 1024` keeps `b` strictly above `(1023 / 1024)^(k + 1)` times `c`.
+
+Before the step, `a` is at least `(1023 / 1024)^k` times `c`. -/
+theorem lt_pow_succ_mul_of_lt_mul {a b c k : Nat} (hLe : 1023 ^ k * c ≤ 1024 ^ k * a)
+    (hStep : 1023 * a < 1024 * b) : 1023 ^ (k + 1) * c < 1024 ^ (k + 1) * b :=
+  -- Scale the bound on `a` by 1023, then the step by `1024^k`.
+  calc 1023 ^ (k + 1) * c
+      = 1023 * (1023 ^ k * c) := by rw [Nat.pow_succ, Nat.mul_comm _ 1023, Nat.mul_assoc]
+    _ ≤ 1023 * (1024 ^ k * a) := Nat.mul_le_mul_left _ hLe
+    _ = 1024 ^ k * (1023 * a) := by rw [Nat.mul_left_comm]
+    _ < 1024 ^ k * (1024 * b) := Nat.mul_lt_mul_of_pos_left hStep (Nat.pow_pos (by decide))
+    _ = 1024 ^ (k + 1) * b := by rw [Nat.pow_succ, Nat.mul_assoc]
+
+/-- After `k` steps each above `1023 / 1024`, `x` is at least that power times its start. -/
+theorem le_pow_mul_of_lt_mul (x : Nat → Nat) :
+    ∀ k : Nat, (∀ i < k, 1023 * x i < 1024 * x (i + 1)) → 1023 ^ k * x 0 ≤ 1024 ^ k * x k
+  | 0, _ => by simp
+  | k + 1, h => Nat.le_of_lt <| lt_pow_succ_mul_of_lt_mul
+      (le_pow_mul_of_lt_mul x k fun i hi => h i (by omega)) (h k (by omega))
+
+/-- After `k` blocks under the rule, the gas limit is at least `(1023 / 1024)^k` of the first. -/
+theorem le_pow_mul_of_checkGasLimit (limit : Nat → Nat) :
+    ∀ k : Nat, (∀ i < k, checkGasLimit (limit (i + 1)) (limit i) = true) →
+      1023 ^ k * limit 0 ≤ 1024 ^ k * limit k :=
+  fun k h => le_pow_mul_of_lt_mul limit k fun i hi => lt_mul_of_checkGasLimit (h i hi)
+
 /-! ## The first London block
 
 The first London block may double a parent's gas limit of at least 2500.

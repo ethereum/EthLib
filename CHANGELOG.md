@@ -26,6 +26,19 @@ Not yet released.
   The proof of `Run.blocks_le_slots` reads `Run.blockCount_add_le`.
   No existing statement changes.
 
+- In Lean, `transactionMessage_eq` (new, `Execution/Proofs/Transactions/Unfold.lean`) states the first message of a transaction as one record (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  Only the data and the code are conditional: the target and the code address are the recipient on both sides.
+  Fifteen places in 8 files unfolded the message and split on the recipient.
+  Nine read fields of the message and five showed that it never fails; they read the lemma.
+  The fifteenth was a private helper of the call RPC proofs, which is gone: its one caller reads the lemma.
+  No statement of a public theorem changes.
+
+- In Lean, `Fees.GasLimit.le_pow_mul_of_checkGasLimit` (new, `Execution/Proofs/Fees/GasLimit.lean`) shows that over `k` blocks that each pass the gas limit rule, the gas limit stays at least `(1023 / 1024)^k` times the first: `1023^k` times the first limit is at most `1024^k` times the last.
+  `Fees.GasLimit.le_pow_mul_of_lt_mul` and `Fees.GasLimit.lt_pow_succ_mul_of_lt_mul` (new, same file) are the induction on any sequence of numbers and its one step, as `Fees.GasLimit.pow_mul_le_of_mul_lt` and `Fees.GasLimit.pow_succ_mul_lt_of_mul_lt` are for the upper bound.
+  The rule here reads the parent's gas limit as it is.
+  At the first London block the rule reads it doubled, which only raises the floor, but no theorem states the bound across that block.
+  No existing statement changes.
+
 - In Lean, each accepted sync check of a run has a call under the keys of the members that signed, a first step towards the sync aggregates in the deposit game (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `DirectSafety.syncAggregateCalls` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) holds, from Altair, the call that `DirectSafety.syncAggregateCall` (new, same file) gives on the state after the operations of each block of a run.
   The call holds the keys of the members whose bit is set, in committee order, the signing root of the block root at the slot before under `DOMAIN_SYNC_COMMITTEE`, and the signature of the aggregate.
@@ -84,8 +97,24 @@ Not yet released.
   `decodeEra_block` keeps its statement, and its proof now reads `decodeEra_blockIndexAt`.
   No existing statement changes.
 
+- In Lean, `Base.Json.read_eq_some_iff` (new, `Base/Proofs/Json/Rfc8259.lean`) shows that the JSON reader returns a value for a text exactly when the model of the grammar of RFC 8259 §§2 to 7 derives the text with that value (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Base.Json.exists_read_eq_some_of_jsonText` (new, same file) shows that the reader returns a value for each text of the model, whatever value the model derives it with, and that its fuel of twice the number of characters of the text, plus one, is enough.
+  `Base.Json.jsonText_unique` (new, same file) shows that the model derives a text with at most one value.
+  `Base.Json.exists_number_eq_some_of_number` (new, same file) shows that the number reader, which is greedy, reads the characters of the number rule of the model and stops after them, when the text ends there or no digit, decimal point or exponent letter comes next.
+  `Base.Json.EndsNumber` (new, same file) states that condition.
+  `Base.Json.Value.toModel_injective` (new, same file) shows that two values of the reader that are one value of the model are equal, with `Base.Json.toModelItems_injective` and `Base.Json.toModelMembers_injective` (new, same file) for lists of items and of members.
+  The proof that a printed document reads back (`Base/Proofs/Json/Document.lean`) now reads its numbers through `Base.Json.exists_number_eq_some_of_number`, in place of a second proof on the number reader.
+  Its statements are unchanged.
+  `Base.Json.exists_string_eq_some_of_chars` (`Base/Proofs/Json/Escape.lean`) is public.
+  It was the private `string_of_chars`, and its statement is unchanged.
+  `Base.Json.decimal_eq_ofDigitChars` (`Base/Proofs/Json/Rfc8259.lean`) is public.
+  It was the private `decimal_eq`, and its statement is unchanged.
+  `List.takeWhile_append_of_head?` and `List.dropWhile_append_of_head?` (new, `Base/Proofs/List.lean`) split a run that a predicate keeps from what follows it, when the predicate rejects the element after the run or nothing follows.
+  `Base.Json.takeWhile_toDigits` and `Base.Json.dropWhile_toDigits` (`Base/Proofs/Json/Number.lean`) now read them, with their statements unchanged.
+  No existing statement changes.
+
 - In Lean, `Base.Json.jsonText_of_read` (new, `Base/Proofs/Json/Rfc8259.lean`) shows that, when the JSON reader returns a value for a text, a model of the grammar of RFC 8259 §§2 to 7 derives the text with that value (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  So the reader returns a value for no text outside that grammar; no theorem shows that it returns one for every text of the model.
+  So the reader returns a value for no text outside that grammar.
   `Base.Models.Rfc8259.JsonText` (new, `Base/Proofs/Models/Rfc8259.lean`) is that model, with its rules for whitespace, values, numbers and strings in the same file: it imports nothing from the reader, and it has no lone surrogate escape, which the grammar of §7 admits.
   `Base.Json.Value.toModel` (new, `Base/Proofs/Json/Rfc8259.lean`) reads a value of the reader as a value of the model, with `Base.Json.toModelItems` and `Base.Json.toModelMembers` (new, same file) for the items of an array and the members of an object.
   `Base.Json.exists_number_of_number_eq_some` (new, `Base/Proofs/Json/Rfc8259.lean`) shows that the characters that the number reader reads match the number rule of the model, with the mantissa and the exponent that the reader returns.

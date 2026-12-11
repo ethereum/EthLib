@@ -180,16 +180,12 @@ private theorem runTransaction_ne_insufficientBalance [LawfulGasMeter Meter]
   rw [hBought] at h
   dsimp only [Except.mapError, bind, Except.bind] at h
   rcases Base.bind_eq_error h with h | ⟨message, hmsg, h⟩
-  · unfold transactionMessage at h
-    split at h <;> cases h
+  · rw [transactionMessage_eq] at h
+    cases h
   have key : message.caller = included.sender ∧ message.value = tx.value ∧
       message.shouldTransferValue = true := by
-    unfold transactionMessage at hmsg
-    split at hmsg
-    · cases hmsg
-      exact ⟨rfl, rfl, rfl⟩
-    · cases hmsg
-      exact ⟨rfl, rfl, rfl⟩
+    cases transactionMessage_eq.symm.trans hmsg
+    exact ⟨rfl, rfl, rfl⟩
   have funded : Funded { message with reservoir := (allocateGas fork tx
       included.intrinsicGas).reservoir } bought := fun _ => by
     show message.value ≤ (bought.getAccount message.caller).balance

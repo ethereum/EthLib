@@ -410,24 +410,16 @@ theorem depth_transactionMessage {env : BlockEnvironment fork}
     {tx : Transaction} {message : Message fork}
     (h : transactionMessage env txEnv sender target gas tx = .ok message) :
     message.depth = 0 := by
-  unfold transactionMessage at h
-  split at h
-  · cases h
-    rfl
-  · cases h
-    rfl
+  cases transactionMessage_eq.symm.trans h
+  rfl
 
 /-- The message of a transaction holds the gas it is given. -/
 theorem gas_transactionMessage {env : BlockEnvironment fork} {txEnv : TransactionEnvironment fork}
     {sender target : Address} {gas : Nat} {tx : Transaction} {message : Message fork}
     (h : transactionMessage env txEnv sender target gas tx = .ok message) :
     message.gas = gas := by
-  unfold transactionMessage at h
-  split at h
-  · cases h
-    rfl
-  · cases h
-    rfl
+  cases transactionMessage_eq.symm.trans h
+  rfl
 
 /-- The message of a transaction keeps its recipient, and runs at the address it is given. -/
 theorem target_transactionMessage {env : BlockEnvironment fork}
@@ -435,12 +427,8 @@ theorem target_transactionMessage {env : BlockEnvironment fork}
     {tx : Transaction} {message : Message fork}
     (h : transactionMessage env txEnv sender target gas tx = .ok message) :
     message.target = tx.to ∧ message.currentTarget = target := by
-  unfold transactionMessage at h
-  split at h
-  · cases h
-    exact ⟨rfl, rfl⟩
-  · cases h
-    exact ⟨rfl, rfl⟩
+  cases transactionMessage_eq.symm.trans h
+  exact ⟨rfl, rfl⟩
 
 /-- The message of a transaction comes from its sender. -/
 theorem caller_transactionMessage {env : BlockEnvironment fork}
@@ -448,12 +436,8 @@ theorem caller_transactionMessage {env : BlockEnvironment fork}
     {tx : Transaction} {message : Message fork}
     (h : transactionMessage env txEnv sender target gas tx = .ok message) :
     message.caller = sender := by
-  unfold transactionMessage at h
-  split at h
-  · cases h
-    rfl
-  · cases h
-    rfl
+  cases transactionMessage_eq.symm.trans h
+  rfl
 
 /-- The message of a transaction that creates runs the code of no account. -/
 theorem codeAddress_transactionMessage {env : BlockEnvironment fork}
@@ -461,12 +445,8 @@ theorem codeAddress_transactionMessage {env : BlockEnvironment fork}
     {tx : Transaction} {message : Message fork}
     (h : transactionMessage env txEnv sender target gas tx = .ok message)
     (create : message.target = none) : message.codeAddress = none := by
-  unfold transactionMessage at h
-  split at h
-  · cases h
-    simp_all
-  · cases h
-    rfl
+  cases transactionMessage_eq.symm.trans h
+  exact create
 
 /-- With one counter of gas, a message given no reservoir hands back none. -/
 private theorem processMessageCall_reservoir {chainId : Nat} {message : Message fork}

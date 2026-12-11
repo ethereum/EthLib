@@ -4,6 +4,7 @@ public import EthLib.Base.Json.Document
 public import EthLib.Base.Proofs.Json.Object
 public import EthLib.Base.Proofs.Json.Escape
 public import EthLib.Base.Proofs.Json.Number
+import EthLib.Base.Proofs.Json.Rfc8259
 public import Std.Data.TreeMap.Raw.Lemmas
 public import Std.Data.TreeMap.Raw.WF
 
@@ -465,110 +466,64 @@ private theorem string_esc {s : String} : ∀ (fuel : Nat) (cs X : List Char) (p
 /-- What may follow the text of a document inside the text of another. -/
 private def Good (rest : List Char) : Prop := ∀ c ∈ rest.head?, c = ',' ∨ c = ']' ∨ c = '}'
 
-private theorem good_digit {rest : List Char} (hr : Good rest) :
-    ∀ c ∈ rest.head?, digit c = false ∧ c ≠ '.' ∧ c ≠ 'e' ∧ c ≠ 'E' := by
+/-- What may follow the text of a document continues no number. -/
+private theorem good_digit {rest : List Char} (hr : Good rest) : EndsNumber rest := by
   intro c hc
   rcases hr c hc with rfl | rfl | rfl <;> decide
 
-/-- The digits of a number, with or without a minus sign, then an exponent or none. -/
-private theorem number_digits {s : String} (neg : Bool) (a : Nat) (hpos : neg = true → 0 < a)
+/-- The digits of a number, with or without a minus sign, then an exponent or none.
+
+The reader reads them as the number rule of the RFC 8259 model does. -/
+private theorem number_digits {s : String} (neg : Bool) (a : Nat)
     (X rest : List Char) (expo : Int) (hr : Good rest)
     (hX : (X = rest ∧ expo = 0) ∨
-      ∃ b, 0 < b ∧ X = 'e' :: '-' :: (Nat.toDigits 10 b ++ rest) ∧ expo = -(b : Int))
+      ∃ b, X = 'e' :: '-' :: (Nat.toDigits 10 b ++ rest) ∧ expo = -(b : Int))
     (p : s.Pos) (hp : after p = (if neg then ['-'] else []) ++ Nat.toDigits 10 a ++ X) :
     ∃ q, number p = some (⟨if neg then -(a : Int) else a, expo⟩, q) ∧ after q = rest := by
-  have hg := good_digit hr
-  have hXh : ∀ c ∈ X.head?, digit c = false ∧ c ≠ '.' := by
-    rcases hX with ⟨rfl, -⟩ | ⟨b, -, rfl, -⟩
-    · exact fun c hc => ⟨(hg c hc).1, (hg c hc).2.1⟩
-    · intro c hc
-      simp only [List.head?_cons, Option.mem_def, Option.some.injEq] at hc
-      subst hc
-      decide
-  obtain ⟨d, ds, hd⟩ : ∃ d ds, Nat.toDigits 10 a = d :: ds :=
-    List.exists_cons_of_ne_nil Nat.toDigits_ne_nil
-  have hdig := digit_of_mem_toDigits (c := d) (n := a) (by simp [hd])
-  have hminus : d ≠ '-' := by rintro rfl; revert hdig; decide
-  -- The sign is read first, which leaves the digits.
-  obtain ⟨p₁, hp₁, hsign⟩ : ∃ p₁ : s.Pos, after p₁ = Nat.toDigits 10 a ++ X ∧
-      expect p '-' = (if neg then some p₁ else none) ∧ (neg = false → p₁ = p) := by
+  -- The digits of a natural number are digits of the model, with that number as their value.
+  have digits : ∀ n, Models.Rfc8259.Digits (Nat.toDigits 10 n) := fun n =>
+    ⟨Nat.toDigits_ne_nil, fun c mem => by
+      simpa [digit, Models.Rfc8259.Digit] using digit_of_mem_toDigits mem⟩
+  have value : ∀ n, Models.Rfc8259.decimal (Nat.toDigits 10 n) = n := fun n => by
+    rw [decimal_eq_ofDigitChars, Nat.ofDigitChars_ten_toDigits]
+  -- They are an integer part: a positive number has no leading zero.
+  have int : Models.Rfc8259.IntPart (Nat.toDigits 10 a) := by
+    rcases Nat.eq_zero_or_pos a with rfl | positive
+    · exact .inl (Nat.toDigits_zero 10)
+    · exact .inr ⟨digits a, head?_toDigits_ne_zero a positive⟩
+  -- The exponent, when there is one, is a minus sign and the digits of a number.
+  obtain ⟨e, exp, rfl⟩ : ∃ e, Models.Rfc8259.Exp e expo ∧ X = e ++ rest := by
+    rcases hX with ⟨rfl, rfl⟩ | ⟨b, rfl, rfl⟩
+    · exact ⟨[], .none, rfl⟩
+    · exact ⟨'e' :: '-' :: Nat.toDigits 10 b,
+        by simpa [value] using Models.Rfc8259.Exp.minus (.inl rfl) (digits b), by simp⟩
+  have isNumber : Models.Rfc8259.Number ((if neg then ['-'] else []) ++ Nat.toDigits 10 a ++ e)
+      (if neg then -(a : Int) else a) expo := by
     cases neg
-    · exact ⟨p, by simpa using hp, expect_eq_none (by simp [hp, hd, hminus]), fun _ => rfl⟩
-    · obtain ⟨q, e, hq⟩ := expect_of_after (by simpa using hp)
-      exact ⟨q, hq, e, by simp⟩
-  -- The digits of the integer part give its value, and a non-digit ends them.
-  obtain ⟨p₂, hdigits, hp₂⟩ := digits_eq p₁ 0 0
-  rw [hp₁, takeWhile_toDigits a X (fun c hc => (hXh c hc).1), foldl_digitStep_toDigits]
-    at hdigits
-  rw [hp₁, dropWhile_toDigits a X (fun c hc => (hXh c hc).1)] at hp₂
-  -- A leading zero comes only in the number zero.
-  have hlead : ((expect p₁ '0').isSome && decide ((Nat.toDigits 10 a).length > 1)) = false := by
-    rcases Nat.eq_zero_or_pos a with rfl | ha
-    · simp
-    · rw [expect_eq_none]
-      · simp
-      · rw [hp₁, hd]
-        have := head?_toDigits_ne_zero a ha
-        rw [hd] at this
-        simpa using this
-  have hdot : expect p₂ '.' = none := expect_eq_none (by
-    intro e
-    obtain ⟨c, hc⟩ : ∃ c, X.head? = some c := by
-      cases X with
-      | nil => simp [hp₂] at e
-      | cons c _ => exact ⟨c, rfl⟩
-    rw [hp₂, hc] at e
-    exact (hXh c hc).2 (Option.some.inj e))
-  rw [Nat.zero_add] at hdigits
-  have hlen : decide ((Nat.toDigits 10 a).length = 0) = false := by simp [hd]
-  cases neg
-  all_goals first | obtain rfl := hsign.2 rfl | skip
-  all_goals
-    simp only [number, fractionPart, exponentPart, hsign.1, Bool.false_eq_true, ite_false,
-      ite_true, Option.getD_none, Option.getD_some, Option.isSome_none, Option.isSome_some]
-    simp only [hdigits, hlead, hlen, hdot, Bool.or_false, Bool.false_eq_true, ite_false, bind,
-      Option.bind]
-    rcases hX with ⟨rfl, rfl⟩ | ⟨b, hb, rfl, rfl⟩
-    · -- No exponent follows.
-      have he : expect p₂ 'e' = none := expect_eq_none fun e => by
-        cases X with
-        | nil => simp [hp₂] at e
-        | cons c _ => exact (hg c (by simp)).2.2.1 (by simpa [hp₂] using e)
-      have hE : expect p₂ 'E' = none := expect_eq_none fun e => by
-        cases X with
-        | nil => simp [hp₂] at e
-        | cons c _ => exact (hg c (by simp)).2.2.2 (by simpa [hp₂] using e)
-      exact ⟨p₂, by simp [he, hE], hp₂⟩
-    · -- An exponent `e-` and its digits follow.
-      obtain ⟨p₃, e₃, h₃⟩ := expect_of_after hp₂
-      obtain ⟨p₄, e₄, h₄⟩ := expect_of_after h₃
-      obtain ⟨p₅, e₅, h₅⟩ := digits_eq p₄ 0 0
-      rw [h₄, takeWhile_toDigits b rest (fun c hc => (hg c hc).1), foldl_digitStep_toDigits,
-        Nat.zero_add] at e₅
-      rw [h₄, dropWhile_toDigits b rest (fun c hc => (hg c hc).1)] at h₅
-      have hlb : (Nat.toDigits 10 b).length ≠ 0 := by
-        simp [List.length_eq_zero_iff, Nat.toDigits_ne_nil]
-      exact ⟨p₅, by simp [e₃, e₄, e₅, hlb], h₅⟩
+    · simpa [value] using Models.Rfc8259.Number.positive int .none exp
+    · simpa [value] using Models.Rfc8259.Number.negative int .none exp
+  exact exists_number_eq_some_of_number isNumber (by simpa using hp) (good_digit hr)
+
 private theorem number_numText {s : String} (n : JsonNumber) (rest : List Char) (hr : Good rest)
     (p : s.Pos) (hp : after p = numText n ++ rest) :
     ∃ q, number p = some (⟨n.mantissa, -(n.exponent : Int)⟩, q) ∧ after q = rest := by
   obtain ⟨m, e⟩ := n
   have hX : (((if e = 0 then [] else 'e' :: '-' :: Nat.toDigits 10 e) ++ rest) = rest ∧
-      -(e : Int) = 0) ∨ ∃ b, 0 < b ∧
+      -(e : Int) = 0) ∨ ∃ b,
         ((if e = 0 then [] else 'e' :: '-' :: Nat.toDigits 10 e) ++ rest) =
           'e' :: '-' :: (Nat.toDigits 10 b ++ rest) ∧ -(e : Int) = -(b : Int) := by
     by_cases he : e = 0
     · left; simp [he]
-    · right; exact ⟨e, by omega, by simp [he], rfl⟩
+    · right; exact ⟨e, by simp [he], rfl⟩
   simp only [numText, List.append_assoc, Nat.toList_repr] at hp
   rw [Int.repr_eq_ite] at hp
   by_cases hm : 0 ≤ m
-  · obtain ⟨q, eq, hq⟩ := number_digits false m.toNat (by simp) _ rest _ hr hX p
+  · obtain ⟨q, eq, hq⟩ := number_digits false m.toNat _ rest _ hr hX p
       (by simpa [hm, Nat.toList_repr] using hp)
     refine ⟨q, ?_, hq⟩
     rw [eq]
     simp [Int.toNat_of_nonneg hm]
-  · obtain ⟨q, eq, hq⟩ := number_digits true (-m).toNat (fun _ => by omega) _ rest _ hr hX p
+  · obtain ⟨q, eq, hq⟩ := number_digits true (-m).toNat _ rest _ hr hX p
       (by simpa [hm, Nat.toList_repr] using hp)
     refine ⟨q, ?_, hq⟩
     rw [eq]

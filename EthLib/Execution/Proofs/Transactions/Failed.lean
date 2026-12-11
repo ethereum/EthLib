@@ -753,16 +753,8 @@ theorem runTransaction_values_of_error {Meter : Type} [GasMeter Meter] [LawfulGa
       ({ message with reservoir :=
         (allocateGas fork tx included.intrinsicGas).reservoir }).gas =
         (allocateGas fork tx included.intrinsicGas).execution := by
-    unfold transactionMessage at hmessage
-    cases hto : tx.to with
-    | none =>
-      rw [hto] at hmessage
-      cases hmessage
-      exact ⟨rfl, rfl⟩
-    | some to =>
-      rw [hto] at hmessage
-      cases hmessage
-      exact ⟨rfl, rfl⟩
+    cases transactionMessage_eq.symm.trans hmessage
+    exact ⟨rfl, rfl⟩
   refine ⟨target, bought, message, output, output.state, output.gasLeft + output.reservoir,
     output.refund, htarget, hbought', hmessage, houtput, rfl, rfl, rfl, hlogs,
     (settleGas_accounts hsettle' included.sender).1, fun address => ?_,

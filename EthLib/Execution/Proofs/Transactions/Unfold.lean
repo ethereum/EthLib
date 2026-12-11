@@ -11,7 +11,7 @@ With no observer, in the monad of errors, each one unfolds to a body with no lif
 
 Proofs that read that body rewrite with these equations.
 
-It also reads the fields of the output of a frame.
+It also states the first message of a transaction, and reads the fields of the output of a frame.
 -/
 
 @[expose] public section
@@ -105,6 +105,24 @@ theorem processTransaction_unfold {fork : Fork} (env : BlockEnvironment fork)
         runTransaction StateGasMeter env block included tx precompiles lifted
       else runTransaction Nat env block included tx precompiles lifted := by
   rfl
+
+/-! ## The first message of a transaction
+
+The first message of a transaction splits on whether the transaction has a recipient.
+
+Only the data and the code are conditional: the target and the code address are the recipient. -/
+
+/-- The first message of a transaction is one record, for a call and a creation alike. -/
+theorem transactionMessage_eq {fork : Fork} {env : BlockEnvironment fork}
+    {txEnv : TransactionEnvironment fork} {sender target : Address} {gas : Nat}
+    {tx : Transaction} :
+    transactionMessage env txEnv sender target gas tx =
+      .ok { blockEnv := env, txEnv, caller := sender, target := tx.to, currentTarget := target,
+            gas, value := tx.value, data := if tx.to.isSome then tx.data else .empty,
+            codeAddress := tx.to, code := if tx.to.isSome then .empty else tx.data, depth := 0,
+            shouldTransferValue := true, isStatic := false, disablePrecompiles := false } := by
+  unfold transactionMessage
+  cases tx.to <;> rfl
 
 /-! ## The output of a frame
 

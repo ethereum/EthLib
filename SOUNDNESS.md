@@ -1518,17 +1518,24 @@ These theorems do not establish HMAC unforgeability.
 
 ### The JSON reader against RFC 8259
 
-`Base.Json.jsonText_of_read` (`Base/Proofs/Json/Rfc8259.lean`) proves that, when the JSON reader returns a value for a text, a model of the grammar of RFC 8259 §§2 to 7 derives the text with that value.
-So the reader returns a value for no text outside that grammar.
+`Base.Json.read_eq_some_iff` (`Base/Proofs/Json/Rfc8259.lean`) proves that the JSON reader returns a value for a text exactly when a model of the grammar of RFC 8259 §§2 to 7 derives the text with that value.
+`Base.Json.jsonText_of_read` is one direction: the reader returns a value for no text outside that grammar.
+`Base.Json.exists_read_eq_some_of_jsonText` is the other: the reader returns a value for each text of the model, whatever value the model derives it with.
+The reader takes a fuel of twice the number of characters of the text, plus one, and the same theorem shows that this is enough for each text of the model.
 The model (`Base/Proofs/Models/Rfc8259.lean`) imports nothing from the reader, and it writes whitespace on both sides of each of the six structural characters, as §2 does.
 RFC 8259 fixes no representation of a value, so the value is a choice of the model.
 A number has the mantissa and the exponent that its digits write, an array keeps its values in order, and an object keeps every member in order, a repeated name included.
-No theorem shows that the model gives a text only one value.
+`Base.Json.jsonText_unique` proves that the model derives a text with at most one value.
 The model has no lone surrogate escape, which the grammar of §7 admits.
+The reader refuses a lone surrogate escape (`Base.Json.unicodeEscape_eq_none_of_surrogate`), so `Base.Json.read_eq_some_iff` holds against a model without one.
 A text of the model is a list of Unicode scalar values, so no surrogate code point stands unescaped in it.
 The range of `unescaped` holds those code points, and the encoding of §8 is outside the model.
 `Base.Json.exists_number_of_number_eq_some` proves that the characters that the number reader reads match the number rule of the model.
-No theorem shows that the reader returns a value for every text of the model.
+The reader of a number is greedy: it reads the digits, a fraction and an exponent as far as they go.
+So `Base.Json.exists_number_eq_some_of_number` asks for a condition on what follows the number (`Base.Json.EndsNumber`): no digit, no decimal point and no exponent letter comes next, or the text ends.
+Under that condition, the number reader reads the characters of the number rule of the model and stops after them.
+Each character that may follow a value in the model meets it: whitespace, a comma, or a closing bracket or brace.
+The proof of `Base.Json.exists_read_eq_some_of_jsonText` supplies one, or the end of the text, at each place where the model puts a value.
 
 ### ERC-2335 keystores
 
