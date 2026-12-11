@@ -953,6 +953,15 @@ theorem isAssignedToSyncCommittee_ok_iff {state : BeaconState preset fork}
       refine bind_ok_iff.mpr ⟨validator, (mapError_ok_iff).mpr found, ?_⟩
       simpa [ne, pure, Except.pure] using h
 
+/-- From PQ no validator serves on a sync committee, at any epoch.
+
+PQ removes the sync committees, so the answer needs neither the period nor the validator. -/
+theorem isAssignedToSyncCommittee_of_pq {state : BeaconState preset fork}
+    {altair : .altair ≤ fork} (pq : .pq ≤ fork) (epoch : Epoch) (validatorIndex : ValidatorIndex) :
+    isAssignedToSyncCommittee state altair epoch validatorIndex = .ok false := by
+  have notBefore : ¬ fork < .pq := Nat.not_lt_of_le pq
+  simp [isAssignedToSyncCommittee, notBefore, pure, Except.pure]
+
 /-- A period other than the current one and the next is out of range.
 
 The next period must not overflow, and the fork is before PQ. -/

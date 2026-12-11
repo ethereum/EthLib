@@ -110,6 +110,24 @@ private theorem period_succ_of_starts {slot : Slot} (fits : slot.toNat + 1 < 2 ^
   · simp [zero] at starts
   · simp [Nat.succ_div, Nat.dvd_of_mod_eq_zero starts]
 
+/-- Before PQ a state holds the committee of the period of its epoch, and of the next period.
+
+It holds no other committee. -/
+theorem syncCommitteeOfPeriod_eq_some_iff (before : fork < .pq) {period : UInt64}
+    {committee : SyncCommittee preset} :
+    syncCommitteeOfPeriod state altair period = some committee ↔
+      (period = computeSyncCommitteePeriod preset (getCurrentEpoch state) ∧
+          committee = (state.currentSyncCommittee ⟨altair, before⟩).value) ∨
+        (period.toNat = (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat + 1 ∧
+          committee = (state.nextSyncCommittee ⟨altair, before⟩).value) := by
+  simp only [syncCommitteeOfPeriod, before, ↓reduceDIte]
+  by_cases same : period = computeSyncCommitteePeriod preset (getCurrentEpoch state)
+  · simp [same, eq_comm]
+  · by_cases next :
+        period.toNat = (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat + 1
+    · simp [same, next, eq_comm]
+    · simp [same, next]
+
 /-- The sync committee that signs in a slot of the period of the state.
 
 It is the next committee of the state when the slot after it starts a period.

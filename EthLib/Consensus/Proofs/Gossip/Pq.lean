@@ -18,7 +18,7 @@ An aggregate at PQ needs an aggregator in the aggregation committee of its commi
 
 Its aggregator signs the message with leanXMSS, and its proof must verify for its statements.
 
-From PQ a state holds no sync committee; before PQ it holds the current and the next one.
+From PQ a state holds no sync committee.
 
 [EIP-8530][eip-8530] specifies the aggregates at PQ.
 
@@ -76,24 +76,6 @@ theorem syncCommitteeOfPeriod_of_pq (pq : .pq ≤ fork) (state : BeaconState pre
     syncCommitteeOfPeriod state altair period = none := by
   have notBefore : ¬ fork < .pq := Nat.not_lt_of_le pq
   simp [syncCommitteeOfPeriod, notBefore]
-
-/-- Before PQ a state holds the committee of the period of its epoch, and of the next period.
-
-It holds no other committee. -/
-theorem syncCommitteeOfPeriod_eq_some_iff (before : fork < .pq) {state : BeaconState preset fork}
-    {altair : .altair ≤ fork} {period : UInt64} {committee : SyncCommittee preset} :
-    syncCommitteeOfPeriod state altair period = some committee ↔
-      (period = computeSyncCommitteePeriod preset (getCurrentEpoch state) ∧
-          committee = (state.currentSyncCommittee ⟨altair, before⟩).value) ∨
-        (period.toNat = (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat + 1 ∧
-          committee = (state.nextSyncCommittee ⟨altair, before⟩).value) := by
-  simp only [syncCommitteeOfPeriod, before, ↓reduceDIte]
-  by_cases same : period = computeSyncCommitteePeriod preset (getCurrentEpoch state)
-  · simp [same, eq_comm]
-  · by_cases next :
-        period.toNat = (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat + 1
-    · simp [same, next, eq_comm]
-    · simp [same, next]
 
 /-! ## Aggregates -/
 

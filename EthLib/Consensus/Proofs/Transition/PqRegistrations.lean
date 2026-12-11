@@ -766,4 +766,30 @@ theorem processParentPqRegistrations_provenance {requests : ExecutionRequests pr
     fun e he => (bfresh e he).imp id fun ⟨r, hr, w⟩ => ⟨r, Array.mem_toList_iff.mp hr, w⟩,
     fun e he => (bold e he).imp id fun ⟨r, hr, w⟩ => ⟨r, Array.mem_toList_iff.mp hr, w⟩⟩
 
+/-! ## The two halves of the PQ data -/
+
+/-- The PQ key of a key followed by a root is that key. -/
+theorem pqKey_append (key : Bytes32) (root : Root) : pqKey (key ++ root) = key := by
+  ext i inside
+  simp only [pqKey, Vector.getElem_ofFn]
+  exact (Vector.getElem_append_left' inside root).symm
+
+/-- The VRF root of a key followed by a root is that root. -/
+theorem pqVrfRoot_append (key : Bytes32) (root : Root) : pqVrfRoot (key ++ root) = root := by
+  ext i inside
+  simp only [pqVrfRoot, Vector.getElem_ofFn, Nat.add_comm 32 i]
+  exact (Vector.getElem_append_right' key inside).symm
+
+/-- The PQ data of a validator is its PQ key, then its VRF root.
+
+So the two halves name the data, and each pair of a key and a root is the data of one value. -/
+theorem pqKey_append_pqVrfRoot (pqData : Vector UInt8 64) :
+    pqKey pqData ++ pqVrfRoot pqData = pqData := by
+  ext i inside
+  simp only [pqKey, pqVrfRoot, Vector.getElem_append, Vector.getElem_ofFn]
+  split
+  · rfl
+  · congr 1
+    omega
+
 end EthLib.Consensus
