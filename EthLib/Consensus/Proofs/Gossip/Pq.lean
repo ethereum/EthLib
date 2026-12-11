@@ -115,116 +115,6 @@ theorem aggregateSignaturesOutcome_of_pq (pq : .pq ≤ fork) {state : BeaconStat
 
 /-- From PQ an aggregate passes the checks of its aggregator and of its proof exactly when:
 
-- its aggregator is in the aggregation committee of its committee;
-- the aggregator signed the message with its leanXMSS key, under the aggregate and proof domain;
-- the proof verifies, under the checks given, for the statements of the aggregate;
-- and the checks that follow accept it.
-
-The committee and the selection proof play no part.
-
-The theorem needs every value that the checks compute, even those that a failed check skips. -/
-theorem aggregateSignaturesOutcome_eq_accept_iff_of_pq (pq : .pq ≤ fork)
-    {state : BeaconState preset fork} {signed : SignedAggregateAndProof preset fork}
-    {index : CommitteeIndex} {committee : Array ValidatorIndex}
-    {participants : List ValidatorIndex} {perSlot : UInt64} {active : Array ValidatorIndex}
-    {shuffled : Array UInt64} {next : Unit → Except ForkChoiceError ValidationResult}
-    {members : AggregationCommittee} {aggregator : Validator} {byAggregator : Bool}
-    {statements : Array XMSSAggregateStatement}
-    (membersOf : getAggregationCommittee state pq signed.message.aggregate.data.slot index =
-      .ok members)
-    (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
-    (signedOf : isValidForkSignatureAtEpoch config checks state DOMAIN_AGGREGATE_AND_PROOF
-      signed.message.aggregate.data.target.epoch signed.message aggregator.pubkey
-      aggregator.xmssPubkey signed.signature signed.xmssSignature = .ok byAggregator)
-    (statementsOf : attestationStatementsOf config state pq signed.message.aggregate perSlot
-      active shuffled = .ok statements) :
-    aggregateSignaturesOutcome config checks state signed index committee participants perSlot
-        active shuffled next = .ok accept ↔
-      signed.message.aggregatorIndex ∈ members.data ∧ byAggregator = true ∧
-        checks.xmss.verifyAggregates statements ⟨(signed.message.proof pq).data⟩ = true ∧
-        next () = .ok accept := by
-  rw [aggregateSignaturesOutcome_of_pq pq membersOf found signedOf statementsOf]
-  split_ifs <;> simp_all
-
-/-- From PQ an aggregate in a committee is accepted on its topic exactly when:
-
-- no valid aggregate of the same data and committee sets every bit that it sets;
-- no valid aggregate of its aggregator for its target epoch was seen;
-- the block voted for is known and passed validation, and the clock allows its slot;
-- its target epoch is the epoch of its slot, and its committee index is below the count;
-- it has one bit per member of its committee, and one participant at least;
-- its aggregator is in the aggregation committee, and signed the message with leanXMSS;
-- its proof verifies for its statements;
-- and the checks of the target, of the finalized checkpoint and of the payload accept it.
-
-Each value that the checks compute is given, as the shuffle that they share.
-
-The theorem needs every one, even those that a failed check skips. -/
-theorem validateAggregateInCommittee_eq_accept_iff_of_pq (pq : .pq ≤ fork)
-    {seen : Seen} {store : Store preset} {statuses : PayloadStatuses}
-    {signed : SignedAggregateAndProof preset fork} {index : CommitteeIndex} {currentTimeMs : UInt64}
-    {root : Root} {state : BeaconState preset fork} {time ancestry : ValidationResult}
-    {active : Array ValidatorIndex} {shuffled : Array UInt64}
-    {committee : Array ValidatorIndex} {participants : List ValidatorIndex}
-    {members : AggregationCommittee} {aggregator : Validator} {byAggregator : Bool}
-    {statements : Array XMSSAggregateStatement}
-    (rootOf : Serialization.Ssz.SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
-    (head : store.voteState config fork checks signed.message.aggregate.data.beaconBlockRoot
-      signed.message.aggregate.data.target.epoch = .ok state)
-    (clock : voteTimeOutcome config fork store signed.message.aggregate.data.slot currentTimeMs
-      "aggregate slot is from a future slot"
-      "aggregate epoch is not current or previous epoch" = .ok time)
-    (shuffleOf : attesterShuffle state
-      (computeEpochAtSlot preset signed.message.aggregate.data.slot) = .ok (active, shuffled))
-    (committeeOf : beaconCommitteeOf preset signed.message.aggregate.data.slot index
-      (getCommitteeCountPerSlot config state
-        (computeEpochAtSlot preset signed.message.aggregate.data.slot)) active shuffled =
-      .ok committee)
-    (participantsOf : attestingIndicesOf signed.message.aggregate
-      (getCommitteeCountPerSlot config state
-        (computeEpochAtSlot preset signed.message.aggregate.data.slot)) active shuffled =
-      .ok participants)
-    (membersOf : getAggregationCommittee state pq signed.message.aggregate.data.slot index =
-      .ok members)
-    (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
-    (signedOf : isValidForkSignatureAtEpoch config checks state DOMAIN_AGGREGATE_AND_PROOF
-      signed.message.aggregate.data.target.epoch signed.message aggregator.pubkey
-      aggregator.xmssPubkey signed.signature signed.xmssSignature = .ok byAggregator)
-    (statementsOf : attestationStatementsOf config state pq signed.message.aggregate
-      (getCommitteeCountPerSlot config state
-        (computeEpochAtSlot preset signed.message.aggregate.data.slot)) active shuffled =
-      .ok statements)
-    (ancestryOf : voteOutcome fork store statuses signed.message.aggregate.data = .ok ancestry) :
-    validateAggregateInCommittee config checks seen store statuses signed index currentTimeMs =
-        .ok accept ↔
-      isNonStrictSuperset (seen.aggregateBitsFor (aggregateKey fork root index))
-          signed.message.aggregate.aggregationBits.bits.toList = false ∧
-        (signed.message.aggregate.data.target.epoch, signed.message.aggregatorIndex) ∉
-          seen.aggregatorEpochs ∧
-        signed.message.aggregate.data.beaconBlockRoot ∈ store.blocks ∧
-        signed.message.aggregate.data.beaconBlockRoot ∈ store.blockStates ∧
-        time = accept ∧
-        signed.message.aggregate.data.target.epoch =
-          computeEpochAtSlot preset signed.message.aggregate.data.slot ∧
-        index < getCommitteeCountPerSlot config state signed.message.aggregate.data.target.epoch ∧
-        signed.message.aggregate.aggregationBits.bits.size = committee.size ∧
-        participants ≠ [] ∧
-        signed.message.aggregatorIndex ∈ members.data ∧ byAggregator = true ∧
-        checks.xmss.verifyAggregates statements ⟨(signed.message.proof pq).data⟩ = true ∧
-        ancestry = accept := by
-  simp only [validateAggregateInCommittee, rootOf, head, clock, shuffleOf, committeeOf,
-    participantsOf, aggregateSignaturesOutcome_of_pq pq membersOf found signedOf statementsOf,
-    ancestryOf, bind, Except.bind, Except.mapError, pure, Except.pure, ignoreUnless_andThenM,
-    rejectUnless_andThenM]
-  have voted := votedBlockOutcome_eq_accept (store := store)
-    (root := signed.message.aggregate.data.beaconBlockRoot)
-  revert voted
-  cases votedBlockOutcome store signed.message.aggregate.data.beaconBlockRoot <;> cases time <;>
-    intro voted <;> simp [ValidationResult.andThenM, pure, Except.pure] <;>
-    split_ifs <;> simp_all
-
-/-- From PQ an aggregate passes the checks of its aggregator and of its proof exactly when:
-
 - the aggregation committee of its committee is computed, and holds its aggregator;
 - its aggregator is in the registry, and signed the message with leanXMSS;
 - the statements of the aggregate are computed, and its proof verifies for them;
@@ -366,6 +256,109 @@ theorem validateAggregateInCommittee_eq_accept_iff_exists_of_pq (pq : .pq ≤ fo
       accept, clock, rfl, by simpa using inEpoch, state, head, by simpa using inRange,
       (active, shuffled), shuffleOf, committee, committeeOf, by simpa using size, participants,
       participantsOf, by simpa using nonempty, rest⟩
+
+/-- From PQ an aggregate passes the checks of its aggregator and of its proof exactly when:
+
+- its aggregator is in the aggregation committee of its committee;
+- the aggregator signed the message with its leanXMSS key, under the aggregate and proof domain;
+- the proof verifies, under the checks given, for the statements of the aggregate;
+- and the checks that follow accept it.
+
+The committee and the selection proof play no part.
+
+The theorem needs every value that the checks compute, even those that a failed check skips. -/
+theorem aggregateSignaturesOutcome_eq_accept_iff_of_pq (pq : .pq ≤ fork)
+    {state : BeaconState preset fork} {signed : SignedAggregateAndProof preset fork}
+    {index : CommitteeIndex} {committee : Array ValidatorIndex}
+    {participants : List ValidatorIndex} {perSlot : UInt64} {active : Array ValidatorIndex}
+    {shuffled : Array UInt64} {next : Unit → Except ForkChoiceError ValidationResult}
+    {members : AggregationCommittee} {aggregator : Validator} {byAggregator : Bool}
+    {statements : Array XMSSAggregateStatement}
+    (membersOf : getAggregationCommittee state pq signed.message.aggregate.data.slot index =
+      .ok members)
+    (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
+    (signedOf : isValidForkSignatureAtEpoch config checks state DOMAIN_AGGREGATE_AND_PROOF
+      signed.message.aggregate.data.target.epoch signed.message aggregator.pubkey
+      aggregator.xmssPubkey signed.signature signed.xmssSignature = .ok byAggregator)
+    (statementsOf : attestationStatementsOf config state pq signed.message.aggregate perSlot
+      active shuffled = .ok statements) :
+    aggregateSignaturesOutcome config checks state signed index committee participants perSlot
+        active shuffled next = .ok accept ↔
+      signed.message.aggregatorIndex ∈ members.data ∧ byAggregator = true ∧
+        checks.xmss.verifyAggregates statements ⟨(signed.message.proof pq).data⟩ = true ∧
+        next () = .ok accept := by
+  rw [aggregateSignaturesOutcome_eq_accept_iff_exists_of_pq pq]
+  simp [membersOf, found, signedOf, statementsOf]
+
+/-- From PQ an aggregate in a committee is accepted on its topic exactly when:
+
+- no valid aggregate of the same data and committee sets every bit that it sets;
+- no valid aggregate of its aggregator for its target epoch was seen;
+- the block voted for is known and passed validation, and the clock allows its slot;
+- its target epoch is the epoch of its slot, and its committee index is below the count;
+- it has one bit per member of its committee, and one participant at least;
+- its aggregator is in the aggregation committee, and signed the message with leanXMSS;
+- its proof verifies for its statements;
+- and the checks of the target, of the finalized checkpoint and of the payload accept it.
+
+Each value that the checks compute is given, as the shuffle that they share.
+
+The theorem needs every one, even those that a failed check skips. -/
+theorem validateAggregateInCommittee_eq_accept_iff_of_pq (pq : .pq ≤ fork)
+    {seen : Seen} {store : Store preset} {statuses : PayloadStatuses}
+    {signed : SignedAggregateAndProof preset fork} {index : CommitteeIndex} {currentTimeMs : UInt64}
+    {root : Root} {state : BeaconState preset fork} {time ancestry : ValidationResult}
+    {active : Array ValidatorIndex} {shuffled : Array UInt64}
+    {committee : Array ValidatorIndex} {participants : List ValidatorIndex}
+    {members : AggregationCommittee} {aggregator : Validator} {byAggregator : Bool}
+    {statements : Array XMSSAggregateStatement}
+    (rootOf : Serialization.Ssz.SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
+    (head : store.voteState config fork checks signed.message.aggregate.data.beaconBlockRoot
+      signed.message.aggregate.data.target.epoch = .ok state)
+    (clock : voteTimeOutcome config fork store signed.message.aggregate.data.slot currentTimeMs
+      "aggregate slot is from a future slot"
+      "aggregate epoch is not current or previous epoch" = .ok time)
+    (shuffleOf : attesterShuffle state
+      (computeEpochAtSlot preset signed.message.aggregate.data.slot) = .ok (active, shuffled))
+    (committeeOf : beaconCommitteeOf preset signed.message.aggregate.data.slot index
+      (getCommitteeCountPerSlot config state
+        (computeEpochAtSlot preset signed.message.aggregate.data.slot)) active shuffled =
+      .ok committee)
+    (participantsOf : attestingIndicesOf signed.message.aggregate
+      (getCommitteeCountPerSlot config state
+        (computeEpochAtSlot preset signed.message.aggregate.data.slot)) active shuffled =
+      .ok participants)
+    (membersOf : getAggregationCommittee state pq signed.message.aggregate.data.slot index =
+      .ok members)
+    (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
+    (signedOf : isValidForkSignatureAtEpoch config checks state DOMAIN_AGGREGATE_AND_PROOF
+      signed.message.aggregate.data.target.epoch signed.message aggregator.pubkey
+      aggregator.xmssPubkey signed.signature signed.xmssSignature = .ok byAggregator)
+    (statementsOf : attestationStatementsOf config state pq signed.message.aggregate
+      (getCommitteeCountPerSlot config state
+        (computeEpochAtSlot preset signed.message.aggregate.data.slot)) active shuffled =
+      .ok statements)
+    (ancestryOf : voteOutcome fork store statuses signed.message.aggregate.data = .ok ancestry) :
+    validateAggregateInCommittee config checks seen store statuses signed index currentTimeMs =
+        .ok accept ↔
+      isNonStrictSuperset (seen.aggregateBitsFor (aggregateKey fork root index))
+          signed.message.aggregate.aggregationBits.bits.toList = false ∧
+        (signed.message.aggregate.data.target.epoch, signed.message.aggregatorIndex) ∉
+          seen.aggregatorEpochs ∧
+        signed.message.aggregate.data.beaconBlockRoot ∈ store.blocks ∧
+        signed.message.aggregate.data.beaconBlockRoot ∈ store.blockStates ∧
+        time = accept ∧
+        signed.message.aggregate.data.target.epoch =
+          computeEpochAtSlot preset signed.message.aggregate.data.slot ∧
+        index < getCommitteeCountPerSlot config state signed.message.aggregate.data.target.epoch ∧
+        signed.message.aggregate.aggregationBits.bits.size = committee.size ∧
+        participants ≠ [] ∧
+        signed.message.aggregatorIndex ∈ members.data ∧ byAggregator = true ∧
+        checks.xmss.verifyAggregates statements ⟨(signed.message.proof pq).data⟩ = true ∧
+        ancestry = accept := by
+  rw [validateAggregateInCommittee_eq_accept_iff_exists_of_pq pq]
+  simp [rootOf, head, clock, shuffleOf, committeeOf, participantsOf, membersOf, found, signedOf,
+    statementsOf, ancestryOf]
 
 /-- From PQ an aggregate is accepted on its topic exactly when:
 
