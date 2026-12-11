@@ -197,7 +197,7 @@ structure State where
 
 On a state reached from initialization, the peer's CertificateVerify and Finished were checked.
 
-A theorem proves that for every reachable state. -/
+Theorems prove the CertificateVerify check on reachable states, and the Finished check on all. -/
 structure Completion where
   peerId : ByteArray
   peerChain : List ByteArray
