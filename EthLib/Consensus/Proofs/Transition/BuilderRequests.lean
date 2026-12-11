@@ -33,6 +33,16 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 def builderBalanceSum (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) : Nat :=
   ((state.builders gloas).data.toList.map (·.balance.toNat)).sum
 
+/-- The keys of the builders, in the order of the registry. -/
+def builderKeys (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) :
+    List BLSPubkey :=
+  (state.builders gloas).data.toList.map (·.pubkey)
+
+/-- The search for a key finds no builder exactly when no builder of the registry has the key. -/
+theorem findBuilderByPubkey_eq_none_iff {pubkey : BLSPubkey} :
+    findBuilderByPubkey state gloas pubkey = none ↔ pubkey ∉ builderKeys state gloas := by
+  simp [findBuilderByPubkey, builderKeys, Array.findFinIdx?_eq_none_iff]
+
 /-- A deposit without the builder prefix changes nothing. -/
 theorem processBuilderDepositRequest_of_not_builder {request : BuilderDepositRequest}
     (other : isBuilderWithdrawalCredential request.withdrawalCredentials = false) :

@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Run.builderKeysDistinct` (new, `Consensus/Proofs/Transition/BuilderKeys.lean`) proves that a run with any signature checks keeps the keys of the builder registry distinct, from a start whose builder keys are distinct (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `BuilderKeysDistinct` (new, same file) states that no two builders share a key, and `BuilderKeysDistinct.of_lt` gives it for every state before Gloas.
+  A builder key may still equal a validator key.
+  `Run.builderKeysHold` (new, same file) keeps any law of the builder keys that the empty list meets and a new key with an accepted deposit signature keeps (`BuilderKeyLaw`, new).
+  `BuilderKeysHold` (new, same file) states that the keys of the builder registry meet a law, with one lemma for each step of a run.
+  `BuilderKeyLaw.keysPassValidation` and `BuilderKeyLaw.nodup` (new, same file) give the two laws, with `KeysPassValidation` (new) for the first.
+  `BuilderKeysValid`, new in this version, is now `BuilderKeysHold KeysPassValidation`, and `BuilderKeysValid.iff_forall_mem` (new, same file) gives its former form.
+  `Run.builderKeysValid` and the `BuilderKeysValid` theorems keep their statements, and all but `putBuilder` and `addBuilderToRegistry` now read the `BuilderKeysHold` lemmas.
+  `builderKeys` (new, `Consensus/Proofs/Transition/BuilderRequests.lean`) names the keys of the builder registry in order.
+  `findBuilderByPubkey_eq_none_iff` (new, `Consensus/Proofs/Transition/BuilderRequests.lean`) shows that the lookup of a key finds no builder exactly when no builder has the key.
+
 - In Lean, `versionAt_of_genesis_chainSteps` (new, `Consensus/Proofs/Transition/ForkVersions.lean`) shows that a state of a chain from the genesis state of deposits reads, at each epoch, the version of its fork or that of the consensus fork before it (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Run.versionAt_of_genesis` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) states the same for each state of a run from a genesis of deposits.
   `versionAt_ne_of_genesis_chainSteps` (new, `ForkVersions.lean`) states the consequence: such a state reads no third version at any epoch.
