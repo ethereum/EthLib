@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.Json.Text
 public import EthLib.Base.Proofs.Digits
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: the decimal digits of a JSON number
@@ -43,18 +44,12 @@ theorem foldl_digitStep_toDigits (n : Nat) : (Nat.toDigits 10 n).foldl digitStep
 
 /-- The decimal digits of a natural number are the run of digits that a non-digit ends. -/
 theorem takeWhile_toDigits (n : Nat) (X : List Char) (hX : ∀ c ∈ X.head?, digit c = false) :
-    (Nat.toDigits 10 n ++ X).takeWhile digit = Nat.toDigits 10 n := by
-  rw [List.takeWhile_append_of_pos (fun c h => digit_of_mem_toDigits h)]
-  rcases X with _ | ⟨c, X⟩
-  · simp
-  · simp [List.takeWhile_cons_of_neg (by simpa using hX c rfl)]
+    (Nat.toDigits 10 n ++ X).takeWhile digit = Nat.toDigits 10 n :=
+  List.takeWhile_append_of_head? (fun _ h => digit_of_mem_toDigits h) hX
 
 /-- The characters left after the decimal digits of a natural number start at the non-digit. -/
 theorem dropWhile_toDigits (n : Nat) (X : List Char) (hX : ∀ c ∈ X.head?, digit c = false) :
-    (Nat.toDigits 10 n ++ X).dropWhile digit = X := by
-  rw [List.dropWhile_append_of_pos (fun c h => digit_of_mem_toDigits h)]
-  rcases X with _ | ⟨c, X⟩
-  · simp
-  · simp [List.dropWhile_cons_of_neg (by simpa using hX c rfl)]
+    (Nat.toDigits 10 n ++ X).dropWhile digit = X :=
+  List.dropWhile_append_of_head? (fun _ h => digit_of_mem_toDigits h) hX
 
 end EthLib.Base.Json
