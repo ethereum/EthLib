@@ -9,8 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `accountable_safety_of_activeSetRuns_of_period` (new, `Consensus/Proofs/DirectSafety/ActiveSetPeriod.lean`) derives the weak subjectivity period from the accountable safety bound on active sets, from Electra and before Gloas, under the a priori guard (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  It gives `100 U <= 300 s + 2 SAFETY_DECAY T + 200 X`: a margin of about 26.7% with no excess, against about 23.3% for the envelope route, though the excess `X` here holds the validators waiting for activation at `x`, which no churn bounds.
+- In Lean, `accountable_safety_of_activeSetRuns_of_period` (new, `Consensus/Proofs/DirectSafety/ActiveSetPeriod.lean`) keeps the margin of the weak subjectivity period under the accountable safety bound on active sets, less an excess, from Electra and before Gloas, under the a priori guard (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It gives `100 U <= 300 s + 2 SAFETY_DECAY T + 200 X`: a margin of about 26.7% when the excess `X` is zero, against about 23.3% for the envelope route.
+  `X`, `activeSetPeriodExcess` (new, same file), holds the validators waiting for activation at `x`, which no churn bounds, and grows with the window when the balance churn at `x` is below the activation and exit churn cap.
   It still assumes that each justified set is an active set of a run from `x`.
   `departureCharges_le_budget_of_guard` (new, same file) bounds the departure charges of every run from `x` by the departure budget read at `x`, and `run_joint_departures_budget_of_ceiling` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`) is now public.
 
