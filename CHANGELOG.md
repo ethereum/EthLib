@@ -10,10 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean, `Evm.incorporateChild_eq` (new, `Execution/Evm/Call/Child.lean`) states the caller after its child as one record (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
-  Only the substate depends on the error of the child, so it is the one conditional field.
-  Eighteen places split on the error to read a field that both sides set alike.
-  Ten passed the definition to `simp` with a fact that picks one side.
-  These 28 places in 12 files read the lemma now.
+  The two sides of the error differ only in the substate, so it is the one conditional field.
+  Eighteen places unfolded the definition and split on the error where the record form needs no split.
+  Eleven unfolded it with a fact about the error that picks one side.
+  These 29 places in 13 files read the lemma now.
   No statement changes.
 
 - In Lean, `matchBlocks_checkEmptySlots_of_text` and `decodeEra_emptyOffset` (new, `Consensus/Proofs/History/Era.lean`) show that EthLib's reading of empty slots in era files agrees with the SlotIndex text wherever the text reads a block, and reads no block that is not there (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
