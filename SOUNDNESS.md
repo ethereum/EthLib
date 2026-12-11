@@ -4434,6 +4434,8 @@ Measured from the group, the reading still holds when published files are joined
 Neither form can point at a block.
 An offset of 0 points at the index itself, and the other form at a Version record.
 `IsEmptyOffsetText` and `textIndexedSlots` (`Consensus/Proofs/History/Era.lean`) model the reading of the text, in which only an offset of 0 marks an empty slot.
+They transcribe the prose of the [SlotIndex text](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/0x6932.md), which defines no function of its own.
+`textIndexedSlots` is `indexedSlots` with the test of the text in place of `IsEmptyOffset`.
 `isEmptyOffset_iff_text` shows that the two readings agree on an offset that is 0 or that points elsewhere than the Version record of its group.
 `indexedSlots_eq_textIndexedSlots` shows that, when every offset of an index meets that premise, EthLib gives its slots the blocks and positions that the text gives them.
 `checkEmptySlots` reads the same test on each entry, and under that premise the test agrees with the text's on each entry by `isEmptyOffset_iff_text`.

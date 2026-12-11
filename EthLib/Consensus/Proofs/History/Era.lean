@@ -801,7 +801,9 @@ theorem matchBlocks_of_text {versionAt indexAt : Nat} {index : E2store.Index}
 
 /-- In an accepted file, an entry of an index of blocks that marks an empty slot points at a header.
 
-It is the header of the index record, or that of the Version record of its group. -/
+Its target is a position in the file, and a header reads there.
+
+That header has the type of a SlotIndex record or of a Version record. -/
 theorem decodeEra_emptyOffset {preset : Preset} {config : Config} {bytes : ByteArray}
     {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
     {group : EraGroup preset} (hg : group ∈ groups) {indexAt : Nat} {index : E2store.Index}
