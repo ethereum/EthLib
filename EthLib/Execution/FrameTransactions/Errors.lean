@@ -11,7 +11,7 @@ Why a frame transaction fails: at decoding, the static rules, the nonce check or
 [EIP-8141][eip-8141] gives the rules, with the nonce rules of [EIP-8250][eip-8250].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#constraints
-[eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#stateful-validity
+[eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#stateful-validity
 -/
 
 @[expose] public section

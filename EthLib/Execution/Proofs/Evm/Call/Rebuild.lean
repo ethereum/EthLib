@@ -206,7 +206,7 @@ Keyed nonces write its slots outside its code, on an approval of EIP-8141.
 
 An account there with only a balance would then hold storage with nonce 0 and no code.
 
-[eip-8250]: https://github.com/ethereum/EIPs/blob/247fb3ff622b0f7b652bdfcb8d58d20170b51e89/EIPS/eip-8250.md#nonce-state -/
+[eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#nonce-state -/
 def NonceManagerReady (block : BlockState) : Prop :=
   HasNonceOrCode (TransactionState.ofBlock block) FrameTransactions.NONCE_MANAGER
 

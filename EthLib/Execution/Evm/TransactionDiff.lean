@@ -14,7 +14,7 @@ An entry compares the value before the transaction with the value now.
 
 A value put back is no entry.
 
-[eip-7906]: https://github.com/ethereum/EIPs/blob/25ac2920ea3a958911e380498bb7c8fbca201542/EIPS/eip-7906.md#state-difference-semantics
+[eip-7906]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-7906.md#state-difference-semantics
 -/
 
 @[expose] public section

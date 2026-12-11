@@ -13,7 +13,7 @@ Every balance, slot, code and nonce entry of the diff records a change.
 
 Source: [EIP-7906][eip-7906].
 
-[eip-7906]: https://github.com/ethereum/EIPs/blob/25ac2920ea3a958911e380498bb7c8fbca201542/EIPS/eip-7906.md#transaction-trace-opcode
+[eip-7906]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-7906.md#transaction-trace-opcode
 -/
 
 @[expose] public section
