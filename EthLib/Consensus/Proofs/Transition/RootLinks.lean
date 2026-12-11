@@ -208,6 +208,27 @@ theorem advanceSlotAcross_cases {forked after : ForkedBeaconState preset}
   · obtain ⟨root, hashed, filled⟩ := advanceSlot_latestBlockHeader advancedOk
     exact ⟨root, hashed, by rw [header]; exact filled⟩
 
+/-- A step of a chain leaves the latest block header at the slot of the state, or its root recorded.
+
+A block leaves its own header, at the slot of the state.
+
+A slot records the root of the header that it leaves, at the slot before the new one. -/
+theorem ChainStep.latestBlockHeader_recorded {before last : ForkedBeaconState preset}
+    (step : ChainStep config checks before last) :
+    last.state.latestBlockHeader.slot = last.state.slot ∨ ∃ root,
+      readCircular last.state.blockRoots.elements (last.state.slot - 1) = .ok root ∧
+        hashTreeRoot last.state.latestBlockHeader = .ok root := by
+  cases step with
+  | slot computed =>
+    obtain ⟨root, hashed, read⟩ := (advanceSlotAcross_cases computed).2.1
+    exact .inr ⟨root, read, hashed⟩
+  | @block fork pre post engine signed validateResult applied =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+    obtain ⟨atSlot, -, -⟩ := processBlock_parentRoot blockRun.processedOk
+    obtain ⟨_, -, header⟩ := latestBlockHeader_processBlock blockRun.processedOk
+    have slot := processBlock_slot blockRun.processedOk
+    exact .inl (by simp only [header, slot, atSlot])
+
 /-- Along a chain, a state after the slot of its latest block header records that header's root.
 
 It records the root at the slot before its own.
@@ -225,18 +246,11 @@ theorem latestBlockHeader_recorded_of_chainSteps {first last : ForkedBeaconState
       readCircular last.state.blockRoots.elements (last.state.slot - 1) = .ok root := by
   obtain rfl | ⟨before, -, step⟩ := steps.cases_tail
   · exact recorded newer
-  · cases step with
-    | slot computed =>
-      -- A slot writes the root of the header that it leaves at the slot before the new one.
-      exact (advanceSlotAcross_cases computed).2.1
-    | @block fork pre post engine signed validateResult applied =>
-      -- A block leaves its own header, at the slot of the state, so the state is not after it.
-      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
-      obtain ⟨atSlot, -, -⟩ := processBlock_parentRoot blockRun.processedOk
-      obtain ⟨_, -, header⟩ := latestBlockHeader_processBlock blockRun.processedOk
-      have slot := processBlock_slot blockRun.processedOk
-      simp only [header, slot, atSlot] at newer
+  -- The last step is not a block, which leaves its header at the slot of the state.
+  · rcases step.latestBlockHeader_recorded with same | ⟨root, read, hashed⟩
+    · rw [same] at newer
       exact absurd newer (UInt64.lt_irrefl _)
+    · exact ⟨root, hashed, read⟩
 
 /-- A state of a run that hashes to the zero root. -/
 private def ZeroPreimage (config : Config) (checks : SignatureChecks)

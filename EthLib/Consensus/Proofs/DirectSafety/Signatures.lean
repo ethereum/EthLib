@@ -1291,7 +1291,7 @@ theorem syncAggregateCalls_complete {g a : ForkedBeaconState preset}
       sync.domainOk, sync.signingRootOk, rfl⟩
   exact ⟨block, result, _, ⟨c, block, result, altair, called⟩, called⟩
 
-/-- From Altair, the message of the sync aggregate call of a block of a run is over its parent root.
+/-- From Altair, the message of the sync aggregate call of a block is over the block's parent root.
 
 It is the signing root of the parent root that the block names, in a sync committee domain.
 
@@ -1352,7 +1352,7 @@ theorem CheckSite.syncAggregateCall_message {g a : ForkedBeaconState preset}
       c.genesisValidatorsRoot] at domainOk
   exact ⟨domain, root, domainOk, signingRootOk, rfl⟩
 
-/-- From Altair, each key of the sync aggregate call of a block of a run signed its parent root.
+/-- From Altair, each key of the sync aggregate call of a block signed the block's parent root.
 
 The key signed the signing root of the parent root that the block names.
 

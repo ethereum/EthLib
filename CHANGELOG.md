@@ -16,6 +16,9 @@ Not yet released.
   It assumes that the aggregate check accepts no forged sync aggregate call of the run, and a run from a Phase 0 genesis of deposits under the BLS checks.
   `latestBlockHeader_recorded_of_chainSteps` (new, `Consensus/Proofs/Transition/RootLinks.lean`) shows that, along a chain, a state after the slot of its latest block header records the root of that header at the slot before its own.
   It assumes the same of the first state of the chain.
+  `ChainStep.latestBlockHeader_recorded` (new, same file) shows that a step of a chain leaves the latest block header at the slot of the state, or records its root at the slot before: a block does the first and a slot the second.
+  A state of either kind meets the condition that `rootLinks_cases_of_chainSteps` and `zeroPreimage_or_rootLinks_le_of_chainSteps` (same file) ask of the first state of a chain.
+  Neither new theorem on the call says that the parent root is the root of a block of the run.
   No existing statement changes.
 
 - In Lean, `NoExitAtBoundary.signersWithinActive_of_pendingWellFormed` (new, `Consensus/Proofs/Transition/Totality/SignersBeforeAltair.lean`) shows that the signers of the previous epoch hold at most the active balance (`SignersWithinActive`) when each unslashed validator active in the previous epoch is still active ([#6090](https://github.com/ethereum/EthLib/pull/6090), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
