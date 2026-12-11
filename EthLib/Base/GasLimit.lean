@@ -20,9 +20,7 @@ namespace EthLib.Base
 
 open Uint64 (addChecked saturatingSub)
 
-/-- The gas limit that moves from a parent's limit toward a target, by at most one step.
-
-The payload build of this library follows this step, and a bid of Gloas must follow it. -/
+/-- The allowed gas limit closest to a target, one block after a parent's limit. -/
 def gasLimitToward (parentGasLimit target : Nat) : Nat :=
   -- A block may change the gas limit by less than a 1024th of the parent's.
   --
