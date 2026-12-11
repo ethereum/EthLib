@@ -2879,7 +2879,8 @@ So in a run of the first frame of a transaction that succeeds, the access list i
 Before Berlin no access is cold, so this holds at every fork.
 `processTransactionWith_inv_of_accessListWarm` (`Execution/Proofs/Transactions/AccessListWarm.lean`) carries the two theorems to `processTransactionWith` itself, at both gas meters.
 From Hegotá `processTransactionWith` fails, so that theorem says nothing there.
-These theorems say nothing of a run that the interpreter aborts with an error; a call that reverts or halts is a run that succeeds.
+`processTransactionWith_inv_of_firstFrameRuns` (`Execution/Proofs/Transactions/Process.lean`) is the lift that it reads: an invariant that each run of the first frame keeps, and that the record of the refund of the authorizations keeps, holds for the transaction.
+These theorems say nothing of a run that fails with an error; a call that reverts or halts is a run that succeeds.
 They state that the access list is warm, not the rest of the starting accesses: the sender, the target, the precompiles, the authorities and, from Shapella, the coinbase.
 `RunReaches.runStack` (`Execution/Proofs/Transactions/RefundStack.lean`) turns a reached frame into one reached with its callers.
 The reached frame has a warm access list by `accessListWarm_of_runReaches` through `RunStack.runReaches`, and `accessListWarm_caller_of_runStack` (`AccessListWarm.lean`) shows that each caller that waits for a message in that run has one too.

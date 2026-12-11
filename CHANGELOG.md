@@ -9,14 +9,14 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `processTransactionWith_inv_of_accessListWarm` (new, `Execution/Proofs/Transactions/AccessListWarm.lean`) shows that, when a transaction runs without an interpreter error, its access list is warm in every frame that its run steps, at both gas meters (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `processTransactionWith_inv_of_accessListWarm` (new, `Execution/Proofs/Transactions/AccessListWarm.lean`) shows that, when a transaction runs without an error, its access list is warm in every frame that its run steps, at both gas meters (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   A call that reverts or halts is such a run, and from Hegotá the transaction fails, so the theorem says nothing there.
   `accessListWarm_caller_of_runStack` (new, same file) shows that the access list is warm in each caller that waits for a message too, through `RunStack.accessesLe_caller` (new, `Execution/Proofs/Transactions/RefundStack.lean`).
   `FirstFrameRuns` (new, `Execution/Proofs/Transactions/Process.lean`) states that the observed run of the first frame, as a call or as a creation, ends with a given result.
   `processMessageCallWith_inv_of_firstFrameRuns`, `runTransactionWith_inv_of_firstFrameRuns` and `processTransactionWith_inv_of_firstFrameRuns` (new, same file) lift an invariant of each such run to the message and to the transaction.
   `processTransactionWith_inv_of_runTransactionWith` (new, same file) lifts an invariant of the run at each gas meter to the transaction.
   The depth bounds of `Execution/Proofs/Transactions/Depth.lean` now read these lifts, with their statements unchanged.
-  `depth_transactionMessage` moves from `Depth.lean`, where it was private, to `Process.lean`, beside `gas_transactionMessage`, with its statement unchanged.
+  `depth_transactionMessage` moves from `Depth.lean`, where it was private, to `Process.lean`, beside `gas_transactionMessage`, and is now public, with its statement unchanged.
   The proofs of `accessAddress_fst_of_mem_accesses` and `accessStorageKey_fst_of_mem_accesses` (`AccessListWarm.lean`) change, with their statements unchanged.
   Each reads a new private lemma: a listed address, or a listed storage key, is warm in a frame that holds the starting accesses.
   `accessListWarm_caller_of_runStack` reads the same two lemmas.
