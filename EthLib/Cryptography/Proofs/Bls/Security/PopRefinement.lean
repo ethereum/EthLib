@@ -72,6 +72,42 @@ noncomputable def byteFastAggregateVerify
     | .error _ => false
     | .ok agg => byteVerify (bytesOfVector (G1.compress agg)) sigBytes h
 
+/-- Fast aggregate verification of one key is verification under that key. -/
+theorem byteFastAggregateVerify_singleton (pk sigBytes : ByteArray) (h : G2Sub) :
+    byteFastAggregateVerify #[pk] sigBytes h = byteVerify pk sigBytes h := by
+  have one : (#[pk].foldlM byteAddKey G1.zero : Except BlsError G1) = byteAddKey G1.zero pk := by
+    simp
+  unfold byteFastAggregateVerify
+  rw [ite_eq_right_of_eq_false _ _ (by simp), one]
+  unfold byteAddKey
+  cases bytes : exactBytes? 48 pk with
+  | none =>
+    unfold byteVerify
+    cases exactBytes? 96 sigBytes with
+    | none => rfl
+    | some s =>
+      simp only [bytes]
+      split <;> simp
+  | some k =>
+    cases valid : G1.keyValidatePoint k with
+    | error e =>
+      unfold byteVerify
+      cases exactBytes? 96 sigBytes with
+      | none => simp [valid, Functor.map, Except.map]
+      | some s =>
+        simp only [bytes, valid, Functor.map, Except.map]
+        split <;> simp
+    | ok P =>
+      simp only [Functor.map, Except.map, G1.Law.zero_add Fp.embedding, valid]
+      -- The validated key compresses back to the bytes it was read from.
+      have decoded : G1.uncompress k = .ok P := by
+        unfold G1.keyValidatePoint at valid
+        cases decoding : G1.uncompress k <;> simp_all [bind, Except.bind]
+        split at valid
+        · simp_all [throw, throwThe, MonadExceptOf.throw]
+        · split at valid <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+      rw [G1.compress_uncompress decoded, bytesOfVector_of_exactBytes? bytes]
+
 /-- The sum on bytes succeeds exactly when the key sum succeeds, and with the same point. -/
 private theorem foldlM_byteAddKey (l : List BLSPubkey) (idx : Nat) (acc R : G1) :
     (l.map (bytesOfVector ·.bytes)).foldlM byteAddKey acc = .ok R ↔

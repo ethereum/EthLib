@@ -71,37 +71,41 @@ noncomputable def depTableHashes (st : Deposit.MultiState n Scalar G1Sub Deposit
     (pairs : List (G1Sub × DepositPayload × G2Sub)) : List G2Sub :=
   pairs.map fun k => scalarLookup (k.1, k.2.1) st.dep.table • g2
 
-/-- Whether some listed call wins at the hashes in the tables of a state.
+/-- Whether some listed call wins among calls `S` at the hashes in the tables of a state.
 
-The call is an aggregate call of the runs and names an honest key that never signed its message.
+The call is in `S` of the runs and names an honest key that never signed its message.
 
 Its deposits pass the byte check, and its aggregate passes the byte fast aggregate check. -/
-def TwoRunsAggregateForgery.WinsAtTable (f : TwoRunsAggregateForgery preset)
+def TwoRunsAggregateForgery.WinsAtTableOn
+    (S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature))
+    (f : TwoRunsAggregateForgery preset)
     (calls : List (Array BLSPubkey × ByteArray × BLSSignature)) (pks : Fin n → ByteArray)
     (st : Deposit.MultiState n Scalar G1Sub DepositPayload ByteArray) : Prop :=
-  ∃ call ∈ calls, ({ f with call := call } : TwoRunsAggregateForgery preset).Wins pks
+  ∃ call ∈ calls, ({ f with call := call } : TwoRunsAggregateForgery preset).WinsOn S pks
     st.msg.signed (st.msg.tableHash g2 call.2.1) (depTableHashes st (f.depositPairs call))
 
-/-- Whether some aggregate call of the runs wins at the hashes in the tables of a state.
+/-- Whether some call in `S` of the runs wins at the hashes in the tables of a state.
 
 A message or deposit pair left out of the tables reads the zero scalar's hash, the identity. -/
-def TwoRunsAggregateForgery.AnyWinsAtTable (f : TwoRunsAggregateForgery preset)
+def TwoRunsAggregateForgery.AnyWinsAtTableOn
+    (S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature))
+    (f : TwoRunsAggregateForgery preset)
     (pks : Fin n → ByteArray)
     (st : Deposit.MultiState n Scalar G1Sub DepositPayload ByteArray) : Prop :=
-  ∃ call, ({ f with call := call } : TwoRunsAggregateForgery preset).Wins pks st.msg.signed
+  ∃ call, ({ f with call := call } : TwoRunsAggregateForgery preset).WinsOn S pks st.msg.signed
     (st.msg.tableHash g2 call.2.1) (depTableHashes st (f.depositPairs call))
 
-/-- A winning aggregate call of the runs is a listed call that wins, if the list holds every one.
--/
-theorem TwoRunsAggregateForgery.winsAtTable_of_wins {f : TwoRunsAggregateForgery preset}
+/-- A winning call in `S` of the runs is a listed call that wins, if the list holds every one. -/
+theorem TwoRunsAggregateForgery.winsAtTableOn_of_winsOn
+    {S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature)}
+    {f : TwoRunsAggregateForgery preset}
     {calls : List (Array BLSPubkey × ByteArray × BLSSignature)} {pks : Fin n → ByteArray}
     {st : Deposit.MultiState n Scalar G1Sub DepositPayload ByteArray}
-    (hcalls : ∀ call, call ∈ aggregateCalls (f.shared.append f.left) ∪
-      aggregateCalls (f.shared.append f.right) → call ∈ calls)
+    (hcalls : ∀ call ∈ S f.toTwoRuns, call ∈ calls)
     {call : Array BLSPubkey × ByteArray × BLSSignature}
-    (hw : ({ f with call := call } : TwoRunsAggregateForgery preset).Wins pks st.msg.signed
+    (hw : ({ f with call := call } : TwoRunsAggregateForgery preset).WinsOn S pks st.msg.signed
       (st.msg.tableHash g2 call.2.1) (depTableHashes st (f.depositPairs call))) :
-    f.WinsAtTable calls pks st :=
+    f.WinsAtTableOn S calls pks st :=
   ⟨call, hcalls call hw.1, hw⟩
 
 /-- The game for the secret scalars `a`: the forger's runs, then the hashes of each listed call.
@@ -131,24 +135,26 @@ noncomputable def twoRunsAggregateFailExperiment
   let a ← $ᵗ (Fin n → Scalar)
   twoRunsAggregateFailExperimentAt adversary calls event a
 
-/-- The probability that some listed call wins at the oracle's hashes. -/
-noncomputable def twoRunsAggregateFailProbability
+/-- The probability that some listed call wins among calls `S` at the oracle's hashes. -/
+noncomputable def twoRunsAggregateFailProbabilityOn
+    (S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature))
     (adversary : TwoRunsAggregateOnlyAdversary preset n)
     (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature)) :
     ℝ≥0∞ :=
   Pr{let z ← twoRunsAggregateFailExperiment adversary calls
-        (fun f => f.WinsAtTable (calls f))}[z.1 = true]
+        (fun f => f.WinsAtTableOn S (calls f))}[z.1 = true]
 
-/-- The probability that some aggregate call of the runs wins at the oracle's hashes.
+/-- The probability that some call in `S` of the runs wins at the oracle's hashes.
 
 The game hashes the listed calls, and a call left out of the list reads the zero scalar's hashes.
 -/
-noncomputable def twoRunsAggregateAnyFailProbability
+noncomputable def twoRunsAggregateAnyFailProbabilityOn
+    (S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature))
     (adversary : TwoRunsAggregateOnlyAdversary preset n)
     (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature)) :
     ℝ≥0∞ :=
   Pr{let z ← twoRunsAggregateFailExperiment adversary calls
-        TwoRunsAggregateForgery.AnyWinsAtTable}[z.1 = true]
+        (TwoRunsAggregateForgery.AnyWinsAtTableOn S)}[z.1 = true]
 
 /-! ## The forger that finds the winning call -/
 
@@ -164,33 +170,38 @@ noncomputable def TwoRunsAggregateOnlyAdversary.logged
   let hashes ← (calls p.1).mapM p.1.hashCall
   return (p, hashes)
 
-/-- Whether a listed call wins with its decoded hashes and the logged requests. -/
-noncomputable def TwoRunsAggregateOnlyAdversary.entryWins (pks : Fin n → ByteArray)
+/-- Whether a listed call wins among calls `S` with its decoded hashes and the logged requests. -/
+noncomputable def TwoRunsAggregateOnlyAdversary.entryWinsOn
+    (S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature))
+    (pks : Fin n → ByteArray)
     (signed : List (Fin n × ByteArray))
     (f : TwoRunsAggregateForgery preset)
     (entry : (Array BLSPubkey × ByteArray × BLSSignature) × ByteArray × List ByteArray) : Bool :=
-  decide (({ f with call := entry.1 } : TwoRunsAggregateForgery preset).Wins pks signed
+  decide (({ f with call := entry.1 } : TwoRunsAggregateForgery preset).WinsOn S pks signed
     ((decodeSignature entry.2.1).getD 0) (entry.2.2.map fun h => (decodeSignature h).getD 0))
 
 /-- The forger's runs with the first listed call that wins, or the default call if none does.
 -/
-noncomputable def TwoRunsAggregateOnlyAdversary.pickCall (pks : Fin n → ByteArray)
+noncomputable def TwoRunsAggregateOnlyAdversary.pickCallOn
+    (S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature))
+    (pks : Fin n → ByteArray)
     (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature))
     (x : (TwoRunsAggregateForgery preset × QueryLog (Deposit.MultiByteSpec n DepositPayload)) ×
       List (ByteArray × List ByteArray)) : TwoRunsAggregateForgery preset :=
   { x.1.1 with
     call := ((((calls x.1.1).zip x.2).find?
-      (TwoRunsAggregateOnlyAdversary.entryWins pks
+      (TwoRunsAggregateOnlyAdversary.entryWinsOn S pks
         (Deposit.MultiByteSpec.signRequests x.1.2) x.1.1)).map
         Prod.fst).getD default }
 
 /-- The forger that hashes each listed call and its deposit pairs, then outputs the first winner.
 -/
-noncomputable def TwoRunsAggregateOnlyAdversary.withCalls
+noncomputable def TwoRunsAggregateOnlyAdversary.withCallsOn
+    (S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature))
     (adversary : TwoRunsAggregateOnlyAdversary preset n)
     (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature)) :
     TwoRunsAggregateAdversary preset n where
-  main pks := TwoRunsAggregateOnlyAdversary.pickCall pks calls <$> adversary.logged calls pks
+  main pks := TwoRunsAggregateOnlyAdversary.pickCallOn S pks calls <$> adversary.logged calls pks
 
 /-! ## What the game records -/
 
@@ -367,68 +378,77 @@ private theorem mem_support_logged_of_cache (adversary : TwoRunsAggregateOnlyAdv
 
 /-- When a listed call wins with the table's hashes, the forger's pick is a listed call that wins.
 -/
-private theorem TwoRunsAggregateOnlyAdversary.pickCall_wins {pks : Fin n → ByteArray}
+private theorem TwoRunsAggregateOnlyAdversary.pickCall_wins
+    {S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature)}
+    {pks : Fin n → ByteArray}
     {calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature)}
     {f : TwoRunsAggregateForgery preset} {log : QueryLog (Deposit.MultiByteSpec n DepositPayload)}
     {st : Deposit.MultiState n Scalar G1Sub DepositPayload ByteArray}
     (hsig : Deposit.MultiByteSpec.signRequests log = st.msg.signed)
     {call : Array BLSPubkey × ByteArray × BLSSignature} (hmem : call ∈ calls f)
-    (hw : ({ f with call := call } : TwoRunsAggregateForgery preset).Wins pks st.msg.signed
+    (hw : ({ f with call := call } : TwoRunsAggregateForgery preset).WinsOn S pks st.msg.signed
       (st.msg.tableHash g2 call.2.1) (depTableHashes st (f.depositPairs call))) :
-    let pick := TwoRunsAggregateOnlyAdversary.pickCall pks calls ((f, log), (calls f).map fun c =>
+    let pick := TwoRunsAggregateOnlyAdversary.pickCallOn S pks calls
+      ((f, log), (calls f).map fun c =>
       (G2Sub.encode (st.msg.tableHash g2 c.2.1),
         (depTableHashes st (f.depositPairs c)).map G2Sub.encode))
-    pick.call ∈ calls f ∧ pick.Wins pks st.msg.signed (st.msg.tableHash g2 pick.call.2.1)
+    pick.call ∈ calls f ∧ pick.WinsOn S pks st.msg.signed (st.msg.tableHash g2 pick.call.2.1)
       (depTableHashes st (f.depositPairs pick.call)) := by
   intro pick
   obtain ⟨e, hf, he, hwin⟩ := Base.find?_zip_map_of_mem (calls f)
     (fun c => (G2Sub.encode (st.msg.tableHash g2 c.2.1),
       (depTableHashes st (f.depositPairs c)).map G2Sub.encode))
-    (TwoRunsAggregateOnlyAdversary.entryWins pks (Deposit.MultiByteSpec.signRequests log) f)
-    (fun c => ({ f with call := c } : TwoRunsAggregateForgery preset).Wins pks st.msg.signed
+    (TwoRunsAggregateOnlyAdversary.entryWinsOn S pks (Deposit.MultiByteSpec.signRequests log) f)
+    (fun c => ({ f with call := c } : TwoRunsAggregateForgery preset).WinsOn S pks st.msg.signed
       (st.msg.tableHash g2 c.2.1) (depTableHashes st (f.depositPairs c)))
     (fun c _ => by
-      unfold TwoRunsAggregateOnlyAdversary.entryWins
+      unfold TwoRunsAggregateOnlyAdversary.entryWinsOn
       rw [decide_eq_true_iff, hsig]
       simp only [decodeSignature_encode, Option.getD_some, List.map_map, Function.comp_def]
       simp) hmem hw
-  simp only [pick, TwoRunsAggregateOnlyAdversary.pickCall, hf, Option.map_some, Option.getD_some]
+  simp only [pick, TwoRunsAggregateOnlyAdversary.pickCallOn, hf, Option.map_some, Option.getD_some]
   exact ⟨he, hwin⟩
 
 /-- The pick is a listed call, or the default call, which has no keys. -/
-private theorem TwoRunsAggregateOnlyAdversary.pickCall_call_mem (pks : Fin n → ByteArray)
+private theorem TwoRunsAggregateOnlyAdversary.pickCall_call_mem
+    (S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature))
+    (pks : Fin n → ByteArray)
     (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature))
     (x : (TwoRunsAggregateForgery preset × QueryLog (Deposit.MultiByteSpec n DepositPayload)) ×
       List (ByteArray × List ByteArray)) :
-    (TwoRunsAggregateOnlyAdversary.pickCall pks calls x).call ∈ calls x.1.1 ∨
-      (TwoRunsAggregateOnlyAdversary.pickCall pks calls x).call = default := by
-  unfold TwoRunsAggregateOnlyAdversary.pickCall
+    (TwoRunsAggregateOnlyAdversary.pickCallOn S pks calls x).call ∈ calls x.1.1 ∨
+      (TwoRunsAggregateOnlyAdversary.pickCallOn S pks calls x).call = default := by
+  unfold TwoRunsAggregateOnlyAdversary.pickCallOn
   cases hf : ((calls x.1.1).zip x.2).find?
-      (TwoRunsAggregateOnlyAdversary.entryWins pks
+      (TwoRunsAggregateOnlyAdversary.entryWinsOn S pks
         (Deposit.MultiByteSpec.signRequests x.1.2) x.1.1) with
   | none => exact .inr rfl
   | some e => exact .inl (List.of_mem_zip (List.mem_of_find?_eq_some hf)).1
 
 /-- The deposit pairs of a call that the pick reads number at most `K` when the listed keys do. -/
-private theorem length_depositPairs_pick_le {pks : Fin n → ByteArray}
+private theorem length_depositPairs_pick_le
+    {S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature)}
+    {pks : Fin n → ByteArray}
     {calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature)}
     (x : (TwoRunsAggregateForgery preset × QueryLog (Deposit.MultiByteSpec n DepositPayload)) ×
       List (ByteArray × List ByteArray)) {K : ℕ}
     (hK : ((calls x.1.1).map fun call => call.1.size).sum ≤ K) :
-    (x.1.1.depositPairs (TwoRunsAggregateOnlyAdversary.pickCall pks calls x).call).length ≤ K := by
+    (x.1.1.depositPairs (TwoRunsAggregateOnlyAdversary.pickCallOn S pks calls x).call).length ≤
+      K := by
   refine (Deposit.length_decodeDepositKeys_le _).trans ?_
   simp only [TwoRunsAggregateForgery.toDepositAggregate, List.length_map, Array.length_toList]
-  rcases TwoRunsAggregateOnlyAdversary.pickCall_call_mem pks calls x with h | h
+  rcases TwoRunsAggregateOnlyAdversary.pickCall_call_mem S pks calls x with h | h
   · exact (List.le_sum_of_mem (List.mem_map_of_mem h)).trans hK
   · rw [h]
     exact Nat.zero_le _
 
 /-! ## The bound -/
 
-/-- **A listed aggregate call of two runs rarely wins at the oracle's hashes.**
+/-- **A listed call among calls `S` of two runs rarely wins at the oracle's hashes.**
 
 The bound is the deposit game's at `q + H + 1` message and `qD + 2 * K` deposit hash calls. -/
-theorem twoRunsAggregateFailProbability_le_coCdhAdvantage [NeZero n]
+theorem twoRunsAggregateFailProbabilityOn_le_coCdhAdvantage [NeZero n]
+    (S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature))
     -- The game draws honest scalars uniformly, zero included.
     --
     -- Its honest signer signs deposit pairs only for its own key.
@@ -445,16 +465,17 @@ theorem twoRunsAggregateFailProbability_le_coCdhAdvantage [NeZero n]
     (hH : ∀ a, ∀ z ∈ support (adversary.runAt a), (calls z.1).length ≤ H ∧
       ((calls z.1).map fun call => call.1.size).sum ≤ K)
     (hchar : 2 * (qD + 2 * K) + 1 ≤ Fr.modulus) :
-    twoRunsAggregateFailProbability adversary calls ≤
+    twoRunsAggregateFailProbabilityOn S adversary calls ≤
       n * ((q + H + 1 : ℕ) * coCdhAdvantage Scalar g1 g2
         (Pop.reduction (F := Scalar) g2
-          (((adversary.withCalls calls).toMultiDeposit.toGroup.guess Scalar g1).toPop Scalar)
+          (((adversary.withCallsOn S calls).toMultiDeposit.toGroup.guess Scalar g1).toPop Scalar)
           (q + H + 1)) +
         ((q + H + 1 + 4 * (qD + 2 * K) + 1 : ℕ) : ℝ≥0∞) * (Fr.modulus : ℝ≥0∞)⁻¹) := by
-  refine le_trans ?_ (twoRunsAggregateForgeAdvantage_le_coCdhAdvantage (adversary.withCalls calls)
+  refine le_trans ?_ (twoRunsAggregateForgeAdvantageOn_le_coCdhAdvantage S
+    (adversary.withCallsOn S calls)
     (q := q + H + 1) (qD := qD + 2 * K) (by omega) hchar ?_)
-  · unfold twoRunsAggregateFailProbability twoRunsAggregateForgeAdvantage
-      twoRunsAggregateFailExperiment twoRunsAggregateExperiment
+  · unfold twoRunsAggregateFailProbabilityOn twoRunsAggregateForgeAdvantageOn
+      twoRunsAggregateFailExperiment twoRunsAggregateExperimentOn
     rw [prEvent_bind_eq_lintegral_of_discrete, prEvent_bind_eq_lintegral_of_discrete]
     apply MeasureTheory.lintegral_mono
     intro a
@@ -463,8 +484,8 @@ theorem twoRunsAggregateFailProbability_le_coCdhAdvantage [NeZero n]
         let _ ← (calls f).mapM f.hashCall
         return f) = fun pks => (fun x => x.1.1) <$> adversary.logged calls pks :=
       funext fun pks => (map_logged adversary calls pks).symm
-    unfold twoRunsAggregateFailExperimentAt twoRunsAggregateExperimentAt Deposit.multiRunAt
-      TwoRunsAggregateOnlyAdversary.withCalls
+    unfold twoRunsAggregateFailExperimentAt twoRunsAggregateExperimentAtOn Deposit.multiRunAt
+      TwoRunsAggregateOnlyAdversary.withCallsOn
     rw [hmain]
     simp only [Deposit.multiEncodedMain, simulateQ_map, StateT.run'_eq, StateT.run_map,
       Functor.map_map, simulateQ_bind, StateT.run_bind, map_bind, bind_map_left]
@@ -473,7 +494,8 @@ theorem twoRunsAggregateFailProbability_le_coCdhAdvantage [NeZero n]
     rintro y hy
     obtain ⟨-, -, hsig, hhash, hlook, -, -⟩ := mem_support_logged adversary calls a
       (mem_support_logged_of_cache adversary calls a hy)
-    by_cases hwin : y.1.1.1.1.WinsAtTable (calls y.1.1.1.1) (fun j => G1Sub.encode (a j • g1)) y.2
+    by_cases hwin :
+      y.1.1.1.1.WinsAtTableOn S (calls y.1.1.1.1) (fun j => G1Sub.encode (a j • g1)) y.2
     swap
     · simp [hwin]
     obtain ⟨call, hmem, hw⟩ := hwin
@@ -486,7 +508,7 @@ theorem twoRunsAggregateFailProbability_le_coCdhAdvantage [NeZero n]
       (calls := calls) hsig.symm hmem hw
     rw [← hx] at hpmem hpwin
     set pick :=
-      TwoRunsAggregateOnlyAdversary.pickCall (fun j => G1Sub.encode (a j • g1)) calls y.1.1
+      TwoRunsAggregateOnlyAdversary.pickCallOn S (fun j => G1Sub.encode (a j • g1)) calls y.1.1
     obtain ⟨⟨i, s, hmsg⟩, hdeps⟩ := hlook pick.call hpmem
     refine le_trans (prEvent_le_one _) (ge_of_eq ?_)
     simp only [simulateQ_pure, StateT.run_pure]
@@ -516,12 +538,12 @@ theorem twoRunsAggregateFailProbability_le_coCdhAdvantage [NeZero n]
         exact lookup_append_of_some r1 h'
       rw [scalarLookup, scalarLookup, h', h'']
     have hsg : w2.2.msg.signed = y.2.msg.signed := by rw [hs2, hm1]
-    show decide (pick.Wins _ w2.2.msg.signed w2.1 w1.1) = true
+    show decide (pick.WinsOn S _ w2.2.msg.signed w2.1 w1.1) = true
     rw [hsg, hh, hhs]
     exact decide_eq_true hpwin
   · intro z hz
-    unfold twoRunsAggregateExperiment twoRunsAggregateExperimentAt Deposit.multiRunAt
-      TwoRunsAggregateOnlyAdversary.withCalls at hz
+    unfold twoRunsAggregateExperiment twoRunsAggregateExperimentOn twoRunsAggregateExperimentAtOn
+      Deposit.multiRunAt TwoRunsAggregateOnlyAdversary.withCallsOn at hz
     simp only [Deposit.multiEncodedMain, simulateQ_map, StateT.run'_eq, StateT.run_map,
       Functor.map_map, simulateQ_bind, StateT.run_bind, map_bind, bind_map_left, simulateQ_pure,
       StateT.run_pure, support_bind, support_map, support_pure, Set.mem_iUnion, Set.mem_image,
@@ -536,10 +558,11 @@ theorem twoRunsAggregateFailProbability_le_coCdhAdvantage [NeZero n]
       refine le_trans (List.sum_le_sum fun c _ => ?_) hK1
       refine (Deposit.length_decodeDepositKeys_le _).trans ?_
       simp [TwoRunsAggregateForgery.toDepositAggregate]
-    have hpick := length_depositPairs_pick_le (pks := fun j => G1Sub.encode (a j • g1))
+    have hpick := length_depositPairs_pick_le (S := S) (pks := fun j => G1Sub.encode (a j • g1))
       (calls := calls) y.1.1 hK1
     obtain ⟨-, -, -, hm1, hc1⟩ := Deposit.mem_support_depQueries a
-      (y.1.1.1.1.depositPairs (TwoRunsAggregateOnlyAdversary.pickCall _ calls y.1.1).call) y.2 hw1
+      (y.1.1.1.1.depositPairs (TwoRunsAggregateOnlyAdversary.pickCallOn S _ calls y.1.1).call) y.2
+      hw1
     obtain ⟨-, -, -, hc2, hd2⟩ := Deposit.mem_support_msgQuery a _ w1.2 hw2
     dsimp only at hc hd hq1 hqD hH1 hK1
     constructor
@@ -577,6 +600,155 @@ private theorem exists_mem_support_runAt (adversary : TwoRunsAggregateOnlyAdvers
     (mem_support_logged_of_cache adversary calls a hx)
   exact ⟨st, hrun⟩
 
+/-- When the list holds every call in `S`, a winning call in `S` is a listed call that wins. -/
+theorem twoRunsAggregateAnyFailProbabilityOn_le
+    (S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature))
+    (adversary : TwoRunsAggregateOnlyAdversary preset n)
+    (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature))
+    -- Assume that the list of each output of the forger's run holds every call in `S` of its runs.
+    (hcalls : ∀ a, ∀ z ∈ support (adversary.runAt a), ∀ call ∈ S z.1.toTwoRuns, call ∈ calls z.1) :
+    twoRunsAggregateAnyFailProbabilityOn S adversary calls ≤
+      twoRunsAggregateFailProbabilityOn S adversary calls := by
+  unfold twoRunsAggregateAnyFailProbabilityOn twoRunsAggregateFailProbabilityOn
+    twoRunsAggregateFailExperiment
+  rw [prEvent_bind_eq_lintegral_of_discrete, prEvent_bind_eq_lintegral_of_discrete]
+  refine MeasureTheory.lintegral_mono fun a => ?_
+  unfold twoRunsAggregateFailExperimentAt
+  rw [prEvent_map, prEvent_map]
+  refine prEvent_mono_of_support _ _ _ fun y hy hwin => ?_
+  obtain ⟨st, hrun⟩ := exists_mem_support_runAt adversary calls a hy
+  obtain ⟨call, hw⟩ := of_decide_eq_true hwin
+  exact decide_eq_true
+    (TwoRunsAggregateForgery.winsAtTableOn_of_winsOn (hcalls a (y.1, st) hrun) hw)
+
+/-- **A call in `S` of two runs rarely wins at the oracle's hashes, when a list holds them.**
+
+The bound is the deposit game's at `q + H + 1` message and `qD + 2 * K` deposit hash calls. -/
+theorem twoRunsAggregateAnyFailProbabilityOn_le_coCdhAdvantage [NeZero n]
+    (S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature))
+    (adversary : TwoRunsAggregateOnlyAdversary preset n)
+    (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature))
+    -- Assume that the list of each output of the forger's run holds every call in `S` of its runs.
+    (hcalls : ∀ a, ∀ z ∈ support (adversary.runAt a), ∀ call ∈ S z.1.toTwoRuns, call ∈ calls z.1)
+    {q qD H K : ℕ} (hq : TwoRunsAggregateOnlyHashCallBound adversary q qD)
+    -- For each output of the forger, the list has at most `H` calls.
+    --
+    -- Its calls have at most `K` keys in all, counting each key every time a call lists it.
+    (hH : ∀ a, ∀ z ∈ support (adversary.runAt a), (calls z.1).length ≤ H ∧
+      ((calls z.1).map fun call => call.1.size).sum ≤ K)
+    (hchar : 2 * (qD + 2 * K) + 1 ≤ Fr.modulus) :
+    twoRunsAggregateAnyFailProbabilityOn S adversary calls ≤
+      n * ((q + H + 1 : ℕ) * coCdhAdvantage Scalar g1 g2
+        (Pop.reduction (F := Scalar) g2
+          (((adversary.withCallsOn S calls).toMultiDeposit.toGroup.guess Scalar g1).toPop Scalar)
+          (q + H + 1)) +
+        ((q + H + 1 + 4 * (qD + 2 * K) + 1 : ℕ) : ℝ≥0∞) * (Fr.modulus : ℝ≥0∞)⁻¹) :=
+  (twoRunsAggregateAnyFailProbabilityOn_le S adversary calls hcalls).trans
+    (twoRunsAggregateFailProbabilityOn_le_coCdhAdvantage S adversary calls hq hH hchar)
+
+
+/-! ## The forms at the aggregate calls of the runs -/
+
+/-- Whether some listed call wins at the hashes in the tables of a state.
+
+The call is an aggregate call of the runs and names an honest key that never signed its message.
+
+Its deposits pass the byte check, and its aggregate passes the byte fast aggregate check. -/
+def TwoRunsAggregateForgery.WinsAtTable (f : TwoRunsAggregateForgery preset)
+    (calls : List (Array BLSPubkey × ByteArray × BLSSignature)) (pks : Fin n → ByteArray)
+    (st : Deposit.MultiState n Scalar G1Sub DepositPayload ByteArray) : Prop :=
+  f.WinsAtTableOn TwoRuns.aggregateCalls calls pks st
+
+/-- Whether some aggregate call of the runs wins at the hashes in the tables of a state.
+
+A message or deposit pair left out of the tables reads the zero scalar's hash, the identity. -/
+def TwoRunsAggregateForgery.AnyWinsAtTable (f : TwoRunsAggregateForgery preset)
+    (pks : Fin n → ByteArray)
+    (st : Deposit.MultiState n Scalar G1Sub DepositPayload ByteArray) : Prop :=
+  f.AnyWinsAtTableOn TwoRuns.aggregateCalls pks st
+
+/-- A winning aggregate call of the runs is a listed call that wins, if the list holds every one.
+-/
+theorem TwoRunsAggregateForgery.winsAtTable_of_wins {f : TwoRunsAggregateForgery preset}
+    {calls : List (Array BLSPubkey × ByteArray × BLSSignature)} {pks : Fin n → ByteArray}
+    {st : Deposit.MultiState n Scalar G1Sub DepositPayload ByteArray}
+    (hcalls : ∀ call, call ∈ aggregateCalls (f.shared.append f.left) ∪
+      aggregateCalls (f.shared.append f.right) → call ∈ calls)
+    {call : Array BLSPubkey × ByteArray × BLSSignature}
+    (hw : ({ f with call := call } : TwoRunsAggregateForgery preset).Wins pks st.msg.signed
+      (st.msg.tableHash g2 call.2.1) (depTableHashes st (f.depositPairs call))) :
+    f.WinsAtTable calls pks st :=
+  TwoRunsAggregateForgery.winsAtTableOn_of_winsOn hcalls hw
+
+/-- The probability that some listed call wins at the oracle's hashes. -/
+noncomputable def twoRunsAggregateFailProbability
+    (adversary : TwoRunsAggregateOnlyAdversary preset n)
+    (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature)) :
+    ℝ≥0∞ :=
+  twoRunsAggregateFailProbabilityOn TwoRuns.aggregateCalls adversary calls
+
+/-- The probability that some aggregate call of the runs wins at the oracle's hashes.
+
+The game hashes the listed calls, and a call left out of the list reads the zero scalar's hashes.
+-/
+noncomputable def twoRunsAggregateAnyFailProbability
+    (adversary : TwoRunsAggregateOnlyAdversary preset n)
+    (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature)) :
+    ℝ≥0∞ :=
+  twoRunsAggregateAnyFailProbabilityOn TwoRuns.aggregateCalls adversary calls
+
+/-- Whether a listed call wins with its decoded hashes and the logged requests. -/
+noncomputable def TwoRunsAggregateOnlyAdversary.entryWins (pks : Fin n → ByteArray)
+    (signed : List (Fin n × ByteArray))
+    (f : TwoRunsAggregateForgery preset)
+    (entry : (Array BLSPubkey × ByteArray × BLSSignature) × ByteArray × List ByteArray) : Bool :=
+  TwoRunsAggregateOnlyAdversary.entryWinsOn TwoRuns.aggregateCalls pks signed f entry
+
+/-- The forger's runs with the first listed call that wins, or the default call if none does.
+-/
+noncomputable def TwoRunsAggregateOnlyAdversary.pickCall (pks : Fin n → ByteArray)
+    (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature))
+    (x : (TwoRunsAggregateForgery preset × QueryLog (Deposit.MultiByteSpec n DepositPayload)) ×
+      List (ByteArray × List ByteArray)) : TwoRunsAggregateForgery preset :=
+  TwoRunsAggregateOnlyAdversary.pickCallOn TwoRuns.aggregateCalls pks calls x
+
+/-- The forger that hashes each listed call and its deposit pairs, then outputs the first winner.
+-/
+noncomputable def TwoRunsAggregateOnlyAdversary.withCalls
+    (adversary : TwoRunsAggregateOnlyAdversary preset n)
+    (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature)) :
+    TwoRunsAggregateAdversary preset n :=
+  adversary.withCallsOn TwoRuns.aggregateCalls calls
+
+/-- **A listed aggregate call of two runs rarely wins at the oracle's hashes.**
+
+The bound is the deposit game's at `q + H + 1` message and `qD + 2 * K` deposit hash calls. -/
+theorem twoRunsAggregateFailProbability_le_coCdhAdvantage [NeZero n]
+    -- The game draws honest scalars uniformly, zero included.
+    --
+    -- Its honest signer signs deposit pairs only for its own key.
+    --
+    -- Its deposit oracle hashes tagged pairs of key bytes and extra data, not signing roots.
+    --
+    -- The runs' checks are not tied to the oracle, so the run conditions only restrict the win.
+    (adversary : TwoRunsAggregateOnlyAdversary preset n)
+    (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature))
+    {q qD H K : ℕ} (hq : TwoRunsAggregateOnlyHashCallBound adversary q qD)
+    -- For each output of the forger, the list has at most `H` calls.
+    --
+    -- Its calls have at most `K` keys in all, counting each key every time a call lists it.
+    (hH : ∀ a, ∀ z ∈ support (adversary.runAt a), (calls z.1).length ≤ H ∧
+      ((calls z.1).map fun call => call.1.size).sum ≤ K)
+    (hchar : 2 * (qD + 2 * K) + 1 ≤ Fr.modulus) :
+    twoRunsAggregateFailProbability adversary calls ≤
+      n * ((q + H + 1 : ℕ) * coCdhAdvantage Scalar g1 g2
+        (Pop.reduction (F := Scalar) g2
+          (((adversary.withCalls calls).toMultiDeposit.toGroup.guess Scalar g1).toPop Scalar)
+          (q + H + 1)) +
+        ((q + H + 1 + 4 * (qD + 2 * K) + 1 : ℕ) : ℝ≥0∞) * (Fr.modulus : ℝ≥0∞)⁻¹) :=
+  twoRunsAggregateFailProbabilityOn_le_coCdhAdvantage TwoRuns.aggregateCalls adversary calls hq hH
+    hchar
+
 /-- When the list holds every aggregate call, a winning aggregate call is a listed call that wins.
 -/
 theorem twoRunsAggregateAnyFailProbability_le (adversary : TwoRunsAggregateOnlyAdversary preset n)
@@ -586,17 +758,8 @@ theorem twoRunsAggregateAnyFailProbability_le (adversary : TwoRunsAggregateOnlyA
       call ∈ aggregateCalls (z.1.shared.append z.1.left) ∪
         aggregateCalls (z.1.shared.append z.1.right) → call ∈ calls z.1) :
     twoRunsAggregateAnyFailProbability adversary calls ≤
-      twoRunsAggregateFailProbability adversary calls := by
-  unfold twoRunsAggregateAnyFailProbability twoRunsAggregateFailProbability
-    twoRunsAggregateFailExperiment
-  rw [prEvent_bind_eq_lintegral_of_discrete, prEvent_bind_eq_lintegral_of_discrete]
-  refine MeasureTheory.lintegral_mono fun a => ?_
-  unfold twoRunsAggregateFailExperimentAt
-  rw [prEvent_map, prEvent_map]
-  refine prEvent_mono_of_support _ _ _ fun y hy hwin => ?_
-  obtain ⟨st, hrun⟩ := exists_mem_support_runAt adversary calls a hy
-  obtain ⟨call, hw⟩ := of_decide_eq_true hwin
-  exact decide_eq_true (TwoRunsAggregateForgery.winsAtTable_of_wins (hcalls a (y.1, st) hrun) hw)
+      twoRunsAggregateFailProbability adversary calls :=
+  twoRunsAggregateAnyFailProbabilityOn_le TwoRuns.aggregateCalls adversary calls hcalls
 
 /-- **An aggregate call of two runs rarely wins at the oracle's hashes, when a list holds them.**
 
@@ -623,8 +786,8 @@ theorem twoRunsAggregateAnyFailProbability_le_coCdhAdvantage [NeZero n]
           (((adversary.withCalls calls).toMultiDeposit.toGroup.guess Scalar g1).toPop Scalar)
           (q + H + 1)) +
         ((q + H + 1 + 4 * (qD + 2 * K) + 1 : ℕ) : ℝ≥0∞) * (Fr.modulus : ℝ≥0∞)⁻¹) :=
-  (twoRunsAggregateAnyFailProbability_le adversary calls hcalls).trans
-    (twoRunsAggregateFailProbability_le_coCdhAdvantage adversary calls hq hH hchar)
+  twoRunsAggregateAnyFailProbabilityOn_le_coCdhAdvantage TwoRuns.aggregateCalls adversary calls
+    hcalls hq hH hchar
 
 /-- The aggregate calls of the shared, left and right runs of a forger's output.
 
@@ -640,6 +803,19 @@ theorem TwoRunsAggregateForgery.mem_aggregateCallList (f : TwoRunsAggregateForge
       aggregateCalls (f.shared.append f.right)) :
     call ∈ f.aggregateCallList :=
   f.mem_stepList _ (member.imp Run.mem_aggregateCallList Run.mem_aggregateCallList)
+
+/-- The calls of a forger's output list at most the bound on an attestation's validators, per call.
+
+The count takes each key every time a call lists it. -/
+theorem TwoRunsAggregateForgery.keyCount_aggregateCallList_le
+    (f : TwoRunsAggregateForgery preset) :
+    (f.aggregateCallList.map fun call => call.1.size).sum ≤
+      f.aggregateCallList.length * preset.largestAttesters :=
+  sum_map_le fun _ member => by
+    simp only [TwoRunsAggregateForgery.aggregateCallList, TwoRuns.stepList, List.mem_append]
+      at member
+    rcases member with (listed | listed) | listed <;>
+      exact Run.keys_size_le_of_mem_aggregateCallList listed
 
 /-- **An aggregate call of the forger's runs rarely wins, when they hold at most `B` blocks.**
 
@@ -668,18 +844,8 @@ theorem twoRunsAggregateAnyFailProbability_le_coCdhAdvantage_of_blockCount_le [N
   refine twoRunsAggregateAnyFailProbability_le_coCdhAdvantage adversary _
     (fun _ z _ _ member => z.1.mem_aggregateCallList member) hq (fun a z hz => ?_) hchar
   -- The replay lists at most `H` calls, with at most `K` keys counted each time a call lists them.
-  have blocks := hB a z hz
   have calls : z.1.aggregateCallList.length ≤ B * preset.largestAggregateCallsPerBlock :=
-    z.1.length_stepList_le _ Run.length_aggregateCallList_le blocks
-  refine ⟨calls, ?_⟩
-  have sharedKeys := z.1.shared.keyCount_aggregateCallList_le
-  have leftKeys := z.1.left.keyCount_aggregateCallList_le
-  have rightKeys := z.1.right.keyCount_aggregateCallList_le
-  unfold TwoRunsAggregateForgery.aggregateCallList TwoRuns.stepList at calls ⊢
-  simp only [List.map_append, List.sum_append]
-  simp only [List.length_append] at calls
-  refine Nat.le_trans (Nat.add_le_add (Nat.add_le_add sharedKeys leftKeys) rightKeys) ?_
-  rw [← Nat.add_mul, ← Nat.add_mul]
-  exact Nat.mul_le_mul_right _ calls
+    z.1.length_stepList_le _ Run.length_aggregateCallList_le (hB a z hz)
+  exact ⟨calls, z.1.keyCount_aggregateCallList_le.trans (Nat.mul_le_mul_right _ calls)⟩
 
 end EthLib.Consensus.DirectSafety
