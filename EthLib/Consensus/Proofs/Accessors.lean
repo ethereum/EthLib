@@ -637,6 +637,11 @@ theorem getPreviousEpoch_toNat (state : BeaconState preset fork) :
     simp only [UInt64.toNat_zero]
     omega
 
+/-- In the genesis epoch, the previous epoch is the current one. -/
+theorem getPreviousEpoch_eq_of_genesis {state : BeaconState preset fork}
+    (first : (getCurrentEpoch state).toNat = 0) : getPreviousEpoch state = getCurrentEpoch state :=
+  UInt64.toNat_inj.mp (by have := getPreviousEpoch_toNat state; omega)
+
 /-- The current epoch on natural numbers is the slot divided by the length of an epoch. -/
 theorem getCurrentEpoch_toNat (state : BeaconState preset fork) :
     (getCurrentEpoch state).toNat = state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
@@ -689,8 +694,7 @@ theorem active_current_or_before_of_active_previous (state : BeaconState preset 
       isActiveValidator v (getCurrentEpoch state - 1) = true := by
   have previous := getPreviousEpoch_toNat state
   by_cases zero : (getCurrentEpoch state).toNat = 0
-  · have same : getPreviousEpoch state = getCurrentEpoch state := UInt64.toNat_inj.mp (by omega)
-    exact Or.inl (same ▸ active)
+  · exact Or.inl (getPreviousEpoch_eq_of_genesis zero ▸ active)
   · have one : (1 : UInt64) ≤ getCurrentEpoch state :=
       UInt64.le_iff_toNat_le.mpr (by simp; omega)
     have same : getPreviousEpoch state = getCurrentEpoch state - 1 := UInt64.toNat_inj.mp (by
