@@ -195,7 +195,7 @@ def isValidSignatureAtEpoch {α : Type} [Serialization.Ssz.SszType α] (config :
   let domain ← (getDomain config state domainType (some epoch)).mapError .accessor
   -- The key signed the signing root of the object under that domain.
   let signingRoot ← (computeSigningRoot object domain).mapError .ssz
-  return checks.verify pubkey (packBytes signingRoot) signature
+  return checks.verify pubkey (bytesOfVector signingRoot) signature
 
 /-- Whether a key signed an object under a domain type, at the epoch of a slot. -/
 def isValidSignatureAtSlot {α : Type} [Serialization.Ssz.SszType α] (config : Config)

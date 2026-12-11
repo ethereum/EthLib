@@ -39,7 +39,7 @@ theorem handshakeSecret_ok (sharedSecret : ByteArray) :
     ∃ output, handshakeSecret sharedSecret = .ok output := by
   obtain ⟨derived, hd⟩ := deriveSecret_ok earlySecret "derived".toUTF8 .empty
     (by simp; decide)
-  refine ⟨Tls13.extract (packBytes derived) sharedSecret, ?_⟩
+  refine ⟨Tls13.extract (bytesOfVector derived) sharedSecret, ?_⟩
   simp only [handshakeSecret, hd, bind, Except.bind, pure, Except.pure]
 
 /-- Deriving the Main Secret always succeeds. -/
@@ -47,7 +47,7 @@ theorem mainSecret_ok (handshake : Secret) :
     ∃ output, mainSecret handshake = .ok output := by
   obtain ⟨derived, hd⟩ := deriveSecret_ok handshake "derived".toUTF8 .empty
     (by simp; decide)
-  refine ⟨Tls13.extract (packBytes derived) (packBytes zeros), ?_⟩
+  refine ⟨Tls13.extract (bytesOfVector derived) (bytesOfVector zeros), ?_⟩
   simp only [mainSecret, hd, bind, Except.bind, pure, Except.pure]
 
 /-- The no-PSK schedule computes every secret for every shared secret and transcript pair. -/
@@ -103,7 +103,7 @@ theorem finishedVerifyData_ok (secret : Secret) (transcript : ByteArray) :
     ∃ output, finishedVerifyData secret transcript = .ok output := by
   obtain ⟨key, hk⟩ := Tls13.expandLabel_ok secret "finished".toUTF8 .empty 32
     (by simp; decide) (by decide) (by decide)
-  refine ⟨Hmac.hmacSha256 (packBytes key) (packBytes (Sha256.hash32 transcript)), ?_⟩
+  refine ⟨Hmac.hmacSha256 (bytesOfVector key) (bytesOfVector (Sha256.hash32 transcript)), ?_⟩
   simp only [finishedVerifyData, hk, bind, Except.bind, pure, Except.pure]
 
 end EthLib.Networking.Quic.Tls

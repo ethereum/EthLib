@@ -89,7 +89,7 @@ def idSign (sk : Fn) (challengeData ephemeralPubkey : ByteArray) (nodeIdB : Node
   -- The source fixes neither the nonce nor `s`: EthLib takes RFC 6979 nonces and `s ≤ n / 2`.
   let (r, s, _) ← Ecdsa.sign sk (idSignatureHash challengeData ephemeralPubkey nodeIdB)
   -- The signature is encoded as the 64-byte array `r || s`.
-  return Base.packBytes (Cryptography.Ecdsa.toBytes r.val s.val)
+  return Base.bytesOfVector (Cryptography.Ecdsa.toBytes r.val s.val)
 
 /-- Whether an ID signature of 64 bytes `r || s` verifies under the public key of node A. -/
 def idVerify (pk : Point) (challengeData ephemeralPubkey : ByteArray) (nodeIdB : NodeId)

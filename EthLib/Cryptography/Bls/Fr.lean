@@ -266,9 +266,9 @@ def fromBytesBE (b : Vector UInt8 32) : Except BlsError Fr :=
   -- A vector always has 32 bytes, so this branch is never taken.
   --
   -- The test keeps the kernel from unfolding the limb decoder on bytes it does not know.
-  if (Base.packBytes b).size ≠ 32 then .error .nonCanonicalFieldElement
+  if (Base.bytesOfVector b).size ≠ 32 then .error .nonCanonicalFieldElement
   else
-    match Montgomery.ofBytesBE (Base.packBytes b) 0 with
+    match Montgomery.ofBytesBE (Base.bytesOfVector b) 0 with
     | some a => .ok a
     | none => .error .nonCanonicalFieldElement
 

@@ -529,7 +529,7 @@ def processBlsToExecutionChange (config : Config) (checks : SignatureChecks)
   let domain ← liftSsz (computeDomain config DOMAIN_BLS_TO_EXECUTION_CHANGE
     (genesisValidatorsRoot := state.genesisValidatorsRoot))
   let signingRoot ← liftSsz (computeSigningRoot change domain)
-  ensure (checks.verify change.fromBlsPubkey (packBytes signingRoot) signed.signature = true)
+  ensure (checks.verify change.fromBlsPubkey (bytesOfVector signingRoot) signed.signature = true)
     (.invalidBlsChangeSignature index signingRoot)
   -- The validator gets the credentials that name the address of the change.
   liftAccessor (state.setValidator index

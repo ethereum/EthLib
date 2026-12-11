@@ -60,30 +60,30 @@ theorem messageId_of_declared_gt (fork : Base.Fork) (maxPayloadSize : UInt64) (t
 /-! ## The ID as a byte string -/
 
 /-- The first 20 bytes of a SHA-256 digest are the same in its fixed-size and byte-string forms. -/
-theorem packBytes_hash32_take (input : ByteArray) :
-    Base.packBytes ((hash32 input).take 20) = (sha256 input).extract 0 20 := by
+theorem bytesOfVector_hash32_take (input : ByteArray) :
+    Base.bytesOfVector ((hash32 input).take 20) = (sha256 input).extract 0 20 := by
   apply ByteArray.ext
-  simp [Base.packBytes, hash32, sha256]
+  simp [Base.bytesOfVector, hash32, sha256]
 
 /-- As a byte string, the ID of data that decompresses within the cap.
 
 It is the first 20 bytes of a SHA-256 digest, whose input holds the payload under the valid domain.
 -/
-theorem packBytes_messageId_of_ok (fork : Base.Fork) (maxPayloadSize : UInt64)
+theorem bytesOfVector_messageId_of_ok (fork : Base.Fork) (maxPayloadSize : UInt64)
     (topic : ByteArray) {data payload : ByteArray} (h : decompress data = .ok payload)
     (hb : payload.size ≤ maxPayloadSize.toNat) :
-    Base.packBytes (messageId fork maxPayloadSize topic data) =
+    Base.bytesOfVector (messageId fork maxPayloadSize topic data) =
       (sha256 (hashInput fork MESSAGE_DOMAIN_VALID_SNAPPY topic payload)).extract 0 20 := by
-  rw [messageId_of_ok fork maxPayloadSize topic h hb, packBytes_hash32_take]
+  rw [messageId_of_ok fork maxPayloadSize topic h hb, bytesOfVector_hash32_take]
 
 /-- As a byte string, the ID of other data is the first 20 bytes of a SHA-256 digest.
 
 The hash input holds the data as it is, under the invalid domain. -/
-theorem packBytes_messageId_of_error (fork : Base.Fork) (maxPayloadSize : UInt64)
+theorem bytesOfVector_messageId_of_error (fork : Base.Fork) (maxPayloadSize : UInt64)
     (topic : ByteArray) {data : ByteArray} {e : SnappyError} (h : decompress data = .error e) :
-    Base.packBytes (messageId fork maxPayloadSize topic data) =
+    Base.bytesOfVector (messageId fork maxPayloadSize topic data) =
       (sha256 (hashInput fork MESSAGE_DOMAIN_INVALID_SNAPPY topic data)).extract 0 20 := by
-  rw [messageId_of_error fork maxPayloadSize topic h, packBytes_hash32_take]
+  rw [messageId_of_error fork maxPayloadSize topic h, bytesOfVector_hash32_take]
 
 /--
 Two byte strings that decompress to one payload within the cap get one ID on one topic.

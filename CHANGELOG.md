@@ -2741,6 +2741,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Base.packBytes` (`Base/Bytes.lean`) is renamed `Base.bytesOfVector`: it turns a `Vector UInt8 n` into a `ByteArray` and packs nothing, while `Ssz.packBytes` is the SSZ packing into 32-byte chunks.
+  Its body is unchanged, and the Python names stay the same.
+  Each lemma whose name holds `packBytes` and that is about the Base function takes the new name, such as `size_packBytes`, which becomes `size_bytesOfVector`, and `Sha256.packBytes_hash32`, which becomes `Sha256.bytesOfVector_hash32`.
+  The lemmas of `Ssz.packBytes` keep their names.
+
 - In Lean, a run that succeeds bounds the gas each frame holds plus the price of its memory by the gas of its message, before each step (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   That sum is `framePotential` (new, `Execution/Proofs/Evm/Call/MemoryPaid.lean`).
   `potentialKept_step` (new, same file) shows that no step of a running frame raises it from memory whose size is a multiple of 32, when each message that the step sends ends within its own gas.

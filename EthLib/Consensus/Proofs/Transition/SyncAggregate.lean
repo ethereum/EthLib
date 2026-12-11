@@ -75,7 +75,7 @@ structure SyncAggregateRun (config : Config) (checks : SignatureChecks)
   /-- The signing root is computed. -/
   signingRootOk : computeSigningRoot root domain = .ok signingRoot
   /-- The wrapper of the configured check accepts the keys, the signing root and the signature. -/
-  verified : syncAggregateVerify checks pubkeys (packBytes signingRoot)
+  verified : syncAggregateVerify checks pubkeys (bytesOfVector signingRoot)
     aggregate.syncCommitteeSignature = true
   /-- The reward is computed. -/
   rewardOk : syncParticipantReward state = .ok reward
@@ -138,7 +138,7 @@ theorem processSyncAggregate_signed {altair : .altair ≤ fork} {aggregate : Syn
       getBlockRootAtSlot state (saturatingSub state.slot 1) = .ok root ∧
       computeSigningRoot root domain = .ok signingRoot ∧
       -- The wrapper of the configured check accepted the computed key list and that root.
-      syncAggregateVerify checks pubkeys (packBytes signingRoot)
+      syncAggregateVerify checks pubkeys (bytesOfVector signingRoot)
         aggregate.syncCommitteeSignature = true := by
   obtain ⟨run, -⟩ := processSyncAggregate_ok computed
   exact ⟨run.pubkeys, run.domain, run.root, run.signingRoot, run.pubkeysOk, run.domainOk,

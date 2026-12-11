@@ -27,8 +27,8 @@ namespace EthLib.Cryptography.Kzg
 open EthLib.Cryptography.Bls (G1 G2)
 open EthLib.Cryptography.Kzg.Constants
 open EthLib.Cryptography.Kzg.BitReversal
-open EthLib.Base (array_mapM_ok array_mapM_ok_mem packBytes exactBytes? packBytes_injective
-  size_packBytes)
+open EthLib.Base (array_mapM_ok array_mapM_ok_mem bytesOfVector exactBytes? bytesOfVector_injective
+  size_bytesOfVector)
 
 /-- Each point of the setup is a point of its curve. -/
 structure TrustedSetup.Valid (s : TrustedSetup) : Prop where
@@ -38,7 +38,7 @@ structure TrustedSetup.Valid (s : TrustedSetup) : Prop where
 
 /-- A setup string decodes to a `G1` point exactly when it is a compressed point of 48 bytes. -/
 theorem TrustedSetup.decodeG1_eq_ok {b : ByteArray} {p : G1} :
-    TrustedSetup.decodeG1 b = .ok p ↔ ∃ v, packBytes v = b ∧ G1.uncompress v = .ok p := by
+    TrustedSetup.decodeG1 b = .ok p ↔ ∃ v, bytesOfVector v = b ∧ G1.uncompress v = .ok p := by
   unfold TrustedSetup.decodeG1
   by_cases hsz : b.size = 48
   · rw [Base.exactBytes?_of_size_eq hsz]
@@ -46,11 +46,11 @@ theorem TrustedSetup.decodeG1_eq_ok {b : ByteArray} {p : G1} :
     rw [Base.mapError_ok_iff]
     refine ⟨fun h => ⟨_, rfl, h⟩, fun ⟨v, hv, h⟩ => ?_⟩
     -- The vector with the bytes of `b` is `v`, since their bytes agree.
-    rwa [show (⟨b.data, hsz⟩ : Vector UInt8 48) = v from packBytes_injective hv.symm]
+    rwa [show (⟨b.data, hsz⟩ : Vector UInt8 48) = v from bytesOfVector_injective hv.symm]
   · rw [Base.exactBytes?_of_size_ne hsz]
     dsimp only
     refine ⟨fun h => (by cases h), fun ⟨v, hv, _⟩ => absurd ?_ hsz⟩
-    rw [← hv, size_packBytes]
+    rw [← hv, size_bytesOfVector]
 
 /-- A point that decodes to a G1 point of the setup is valid. -/
 private theorem valid_of_toG1 {b : ByteArray} {p : G1} (h : TrustedSetup.decodeG1 b = .ok p) :
@@ -60,7 +60,7 @@ private theorem valid_of_toG1 {b : ByteArray} {p : G1} (h : TrustedSetup.decodeG
 
 /-- A setup string decodes to a `G2` point exactly when it is a compressed point of 96 bytes. -/
 theorem TrustedSetup.decodeG2_eq_ok {b : ByteArray} {p : G2} :
-    TrustedSetup.decodeG2 b = .ok p ↔ ∃ v, packBytes v = b ∧ G2.uncompress v = .ok p := by
+    TrustedSetup.decodeG2 b = .ok p ↔ ∃ v, bytesOfVector v = b ∧ G2.uncompress v = .ok p := by
   unfold TrustedSetup.decodeG2
   by_cases hsz : b.size = 96
   · rw [Base.exactBytes?_of_size_eq hsz]
@@ -68,11 +68,11 @@ theorem TrustedSetup.decodeG2_eq_ok {b : ByteArray} {p : G2} :
     rw [Base.mapError_ok_iff]
     refine ⟨fun h => ⟨_, rfl, h⟩, fun ⟨v, hv, h⟩ => ?_⟩
     -- The vector with the bytes of `b` is `v`, since their bytes agree.
-    rwa [show (⟨b.data, hsz⟩ : Vector UInt8 96) = v from packBytes_injective hv.symm]
+    rwa [show (⟨b.data, hsz⟩ : Vector UInt8 96) = v from bytesOfVector_injective hv.symm]
   · rw [Base.exactBytes?_of_size_ne hsz]
     dsimp only
     refine ⟨fun h => (by cases h), fun ⟨v, hv, _⟩ => absurd ?_ hsz⟩
-    rw [← hv, size_packBytes]
+    rw [← hv, size_bytesOfVector]
 
 /-- A point that decodes to a G2 point of the setup is valid. -/
 private theorem valid_of_toG2 {b : ByteArray} {p : G2} (h : TrustedSetup.decodeG2 b = .ok p) :

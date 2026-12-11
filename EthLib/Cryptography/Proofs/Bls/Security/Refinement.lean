@@ -319,10 +319,10 @@ The format is Zcash's "BLS12-381 serialization", including its three flag bits.
 
 <https://docs.rs/bls12_381/0.8.0/bls12_381/notes/serialization/index.html>
 -/
-noncomputable def G1Sub.encode (P : G1Sub) : ByteArray := packBytes (G1.compress (G1Sub.rep P))
+noncomputable def G1Sub.encode (P : G1Sub) : ByteArray := bytesOfVector (G1.compress (G1Sub.rep P))
 
 /-- The canonical bytes of a subgroup element of `G2`, in the same Zcash format. -/
-noncomputable def G2Sub.encode (Q : G2Sub) : ByteArray := packBytes (G2.compress (G2Sub.rep Q))
+noncomputable def G2Sub.encode (Q : G2Sub) : ByteArray := bytesOfVector (G2.compress (G2Sub.rep Q))
 
 /-- Decode a signature, rejecting malformed bytes and points outside the subgroup.
 
@@ -360,16 +360,16 @@ theorem G1Sub.toPoint_rep (x : G1Sub) : G1.toPoint (G1Sub.rep x) = x := by
 So the encoded key is computable from a point, without its discrete logarithm.
 -/
 theorem G1Sub.encode_eq_compress {P : G1} {x : G1Sub} (hP : G1.Valid P)
-    (hx : G1.toPoint P = x) : G1Sub.encode x = packBytes (G1.compress P) :=
-  congrArg packBytes
+    (hx : G1.toPoint P = x) : G1Sub.encode x = bytesOfVector (G1.compress P) :=
+  congrArg bytesOfVector
     (G1.compress_congr (G1Sub.represents_rep x).1 hP ((G1Sub.toPoint_rep x).trans hx.symm))
 
 /-- The encoded signing answer is the compressed point that EthLib signs with. -/
 theorem encode_signature (sk : SecretKey) (msg : ByteArray) :
     G2Sub.encode (Scalar.ofFr sk.val • hashPoint msg) =
-      packBytes (G2.compress (G2.mul (hashRep msg) sk.val)) := by
+      bytesOfVector (G2.compress (G2.mul (hashRep msg) sk.val)) := by
   have hp := (sign_eq sk msg).2
-  refine congrArg packBytes ?_
+  refine congrArg bytesOfVector ?_
   exact G2.compress_congr (G2Sub.represents_rep (Scalar.ofFr sk.val • hashPoint msg)).1
     (G2.valid_mul (hashRep_spec msg).2.1 sk.val)
     ((G2Sub.toPoint_rep (Scalar.ofFr sk.val • hashPoint msg)).trans hp.symm)
@@ -377,9 +377,9 @@ theorem encode_signature (sk : SecretKey) (msg : ByteArray) :
 /-- Successful decompression and a subgroup check give the decoded group element. -/
 theorem decodeSignature_of_uncompress {sig : Vector UInt8 96} {R : G2}
     (hu : G2.uncompress sig = .ok R) (hs : G2.inSubgroup R = true)
-    (Q : G2Sub) (hp : G2.toPoint R = Q) : decodeSignature (packBytes sig) = some Q := by
+    (Q : G2Sub) (hp : G2.toPoint R = Q) : decodeSignature (bytesOfVector sig) = some Q := by
   unfold decodeSignature
-  rw [exactBytes?_packBytes]
+  rw [exactBytes?_bytesOfVector]
   dsimp only
   split
   · rename_i he'
@@ -413,14 +413,14 @@ theorem encode_eq_of_decodeSignature {sig : ByteArray} {Q : G2Sub}
   · cases hd
   rename_i v hv
   -- The bytes are the 96 bytes that the signature decodes from.
-  rw [← packBytes_of_exactBytes? hv]
+  rw [← bytesOfVector_of_exactBytes? hv]
   split at hd
   · cases hd
   · rename_i R hu
     split at hd
     · have hp : G2.toPoint R = Q := congrArg Subtype.val (Option.some.inj hd)
-      change packBytes (G2.compress (G2Sub.rep Q)) = packBytes v
-      apply congrArg packBytes
+      change bytesOfVector (G2.compress (G2Sub.rep Q)) = bytesOfVector v
+      apply congrArg bytesOfVector
       apply Eq.trans _ (G2.compress_uncompress hu)
       apply G2.compress_congr (G2Sub.represents_rep Q).1 (G2.valid_of_uncompress hu)
       exact (G2Sub.toPoint_rep Q).trans hp.symm
@@ -443,9 +443,9 @@ noncomputable def decodeKey (pk : ByteArray) : Option G1Sub :=
 /-- Successful decompression and a subgroup check give the decoded group element. -/
 private theorem decodeKey_of_uncompress {pk : Vector UInt8 48} {P : G1}
     (hu : G1.uncompress pk = .ok P) (hs : G1.inSubgroup P = true)
-    (x : G1Sub) (hp : G1.toPoint P = x) : decodeKey (packBytes pk) = some x := by
+    (x : G1Sub) (hp : G1.toPoint P = x) : decodeKey (bytesOfVector pk) = some x := by
   unfold decodeKey
-  rw [exactBytes?_packBytes]
+  rw [exactBytes?_bytesOfVector]
   dsimp only
   split
   · rename_i he'
@@ -476,14 +476,14 @@ theorem encode_eq_of_decodeKey {pk : ByteArray} {x : G1Sub} (hd : decodeKey pk =
   · cases hd
   rename_i v hv
   -- The bytes are the 48 bytes that the key decodes from.
-  rw [← packBytes_of_exactBytes? hv]
+  rw [← bytesOfVector_of_exactBytes? hv]
   split at hd
   · cases hd
   · rename_i R hu
     split at hd
     · have hp : G1.toPoint R = x := congrArg Subtype.val (Option.some.inj hd)
-      change packBytes (G1.compress (G1Sub.rep x)) = packBytes v
-      apply congrArg packBytes
+      change bytesOfVector (G1.compress (G1Sub.rep x)) = bytesOfVector v
+      apply congrArg bytesOfVector
       apply Eq.trans _ (G1.compress_uncompress hu)
       apply G1.compress_congr (G1Sub.represents_rep x).1 (G1.uncompress_valid hu)
       exact (G1Sub.toPoint_rep x).trans hp.symm
@@ -492,7 +492,7 @@ theorem encode_eq_of_decodeKey {pk : ByteArray} {x : G1Sub} (hd : decodeKey pk =
 /-- A decoded point in the subgroup is a group element that its bytes decode to. -/
 theorem exists_decodeKey_of_uncompress {pk : Vector UInt8 48} {P : G1}
     (hu : G1.uncompress pk = .ok P) (hs : G1.inSubgroup P = true) :
-    ∃ x, decodeKey (packBytes pk) = some x ∧ G1.toPoint P = x :=
+    ∃ x, decodeKey (bytesOfVector pk) = some x ∧ G1.toPoint P = x :=
   ⟨⟨G1.toPoint P, G1Sub.toPoint_mem_of_inSubgroup (G1.uncompress_valid hu) hs⟩,
     decodeKey_of_uncompress hu hs _ rfl, rfl⟩
 
@@ -593,8 +593,8 @@ theorem byteVerify_hashPointWith (dst : ByteArray) (hdst : dst.size ≠ 0) (pk m
 
 /-- Replacing the random oracle with EthLib's hash gives EthLib's verification. -/
 theorem byteVerify_hashPoint (pk : BLSPubkey) (msg : ByteArray) (sig : BLSSignature) :
-    byteVerify (packBytes pk.bytes) (packBytes sig) (hashPoint msg) = verify pk msg sig :=
-  byteVerify_hashPointWith DST DST_size_ne_zero (packBytes pk.bytes) msg (packBytes sig)
+    byteVerify (bytesOfVector pk.bytes) (bytesOfVector sig) (hashPoint msg) = verify pk msg sig :=
+  byteVerify_hashPointWith DST DST_size_ne_zero (bytesOfVector pk.bytes) msg (bytesOfVector sig)
 
 /-- The byte game for the secret scalar `a`.
 
@@ -630,9 +630,9 @@ private theorem isDh_of_check {sig : Vector UInt8 96} {R : G2} {P : G1} {x : G1S
     (hu : G2.uncompress sig = .ok R) (hs : G2.inSubgroup R = true) (hPv : G1.Valid P)
     (hx : G1.toPoint P = x)
     (hv : pairingCheck #[(G1.generator, R), (G1.neg P, G2Sub.rep h)] = true) :
-    blsScheme.isDh x h ((decodeSignature (packBytes sig)).getD 0) = true := by
+    blsScheme.isDh x h ((decodeSignature (bytesOfVector sig)).getD 0) = true := by
   have hRv := G2.valid_of_uncompress hu
-  have hd : ((decodeSignature (packBytes sig)).getD 0).val = G2.toPoint R := by
+  have hd : ((decodeSignature (bytesOfVector sig)).getD 0).val = G2.toPoint R := by
     rw [decodeSignature_of_uncompress hu hs
       ⟨G2.toPoint R, G2Sub.toPoint_mem_of_inSubgroup hRv hs⟩ rfl]
     simp only [Option.getD_some]
@@ -654,7 +654,7 @@ theorem exists_decodeKey_isDh_of_byteVerify {pk sig : ByteArray} {h : G2Sub}
   cases hw : exactBytes? 96 sig with
   | none => simp [byteVerify, hw] at hv
   | some w =>
-  obtain rfl := packBytes_of_exactBytes? hw
+  obtain rfl := bytesOfVector_of_exactBytes? hw
   cases hu : G2.uncompress w with
   | error e => simp [byteVerify, hw, hu] at hv
   | ok R =>
@@ -664,7 +664,7 @@ theorem exists_decodeKey_isDh_of_byteVerify {pk sig : ByteArray} {h : G2Sub}
     cases hx : exactBytes? 48 pk with
     | none => simp [byteVerify, hw, hu, hx] at hv
     | some v =>
-    obtain rfl := packBytes_of_exactBytes? hx
+    obtain rfl := bytesOfVector_of_exactBytes? hx
     cases hp : G1.keyValidatePoint v with
     | error e => simp [byteVerify, hw, hu, hx, hp] at hv
     | ok P =>
@@ -785,7 +785,7 @@ noncomputable def nonzeroByteForgeAdvantage (adversary : ByteAdversary) : ℝ≥
   Pr{let z ← nonzeroByteExperiment adversary}[z.1 = true]
 
 /-- The encoding of a subgroup element is the bytes of its compressed representative. -/
-theorem G1Sub.encode_def (P : G1Sub) : G1Sub.encode P = packBytes (G1.compress (G1Sub.rep P)) :=
+theorem G1Sub.encode_def (P : G1Sub) : G1Sub.encode P = bytesOfVector (G1.compress (G1Sub.rep P)) :=
   rfl
 
 /-- A key that decompresses to the zero point fails the byte check of every signature.
@@ -793,7 +793,7 @@ theorem G1Sub.encode_def (P : G1Sub) : G1Sub.encode P = packBytes (G1.compress (
 Key validation rejects the point at infinity. -/
 private theorem byteVerify_of_uncompress_zero {k : Vector UInt8 48} {P' : G1}
     (hp' : G1.uncompress k = .ok P') (hz : G1.toPoint P' = 0) (sig : ByteArray) (h : G2Sub) :
-    byteVerify (packBytes k) sig h = false := by
+    byteVerify (bytesOfVector k) sig h = false := by
   by_contra hne
   have hv := Bool.eq_true_of_not_eq_false hne
   cases hw : exactBytes? 96 sig with
@@ -804,7 +804,7 @@ private theorem byteVerify_of_uncompress_zero {k : Vector UInt8 48} {P' : G1}
   | ok R =>
     cases hp : G1.keyValidatePoint k with
     | error e =>
-      simp only [byteVerify, hw, hu, exactBytes?_packBytes, hp, Bool.and_false] at hv
+      simp only [byteVerify, hw, hu, exactBytes?_bytesOfVector, hp, Bool.and_false] at hv
       cases hv
     | ok P =>
       obtain ⟨hPu, -, hne0, -⟩ := G1.keyValidatePoint_eq_ok_iff.mp hp

@@ -234,7 +234,7 @@ theorem verify_of_signVoluntaryExit_of_run {preset : Preset} {fork : Fork}
     ∃ validator domain root, getValidator state signed.message.validatorIndex = .ok validator ∧
       voluntaryExitDomain config state signed.message.epoch = .ok domain ∧
       computeSigningRoot signed.message domain = .ok root ∧
-      Signatures.verify validator.pubkey (packBytes root) signed.signature = true :=
+      Signatures.verify validator.pubkey (bytesOfVector root) signed.signature = true :=
   verify_of_signVoluntaryExit (keyed_of_run start run) call
 
 end EthLib.Consensus.KeymanagerApi

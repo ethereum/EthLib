@@ -1144,7 +1144,7 @@ theorem applySignedBlock_of_processBlock [LawfulSszType (BeaconState preset fork
     rw [← BeaconBlock.hashTreeRoot_header (block := { block with stateRoot := root }) bodied,
       headerRooted]
     exact signingRooted
-  obtain ⟨signature, made⟩ := Signatures.sign_ok key (packBytes signingRoot)
+  obtain ⟨signature, made⟩ := Signatures.sign_ok key (bytesOfVector signingRoot)
   have signatureOk : getBlockSignature config state { block with stateRoot := root } key =
       .ok signature := by
     rw [getBlockSignature, signAtEpoch, domained, mapError_ok_bind, signingOk, mapError_ok_bind,

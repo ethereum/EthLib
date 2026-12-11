@@ -50,21 +50,21 @@ theorem _root_.EthLib.Consensus.DataAvailability.CustodyError.code_ne_subnet {ε
 namespace Shuffle
 
 /-- The 32 bytes of the bits of a bucket are the SHA-256 digest of its input. -/
-theorem packBytes_bucketBits (seed : Bytes32) (round bucket : Nat) :
-    packBytes (bucketBits seed round bucket) =
+theorem bytesOfVector_bucketBits (seed : Bytes32) (round bucket : Nat) :
+    bytesOfVector (bucketBits seed round bucket) =
       Cryptography.Hash.Sha256.hash (bucketInput seed round bucket) := rfl
 
 /-- A bit reads the same from 32 bytes as from their byte array, for every position. -/
 theorem bitAt_eq_byteRead (bits : Bytes32) (position : Nat) :
     bitAt bits position =
-      (((packBytes bits)[position % 256 / 8]?.getD 0) >>>
+      (((bytesOfVector bits)[position % 256 / 8]?.getD 0) >>>
         (position % 8).toUInt8 &&& 1 == 1) := by
   have h : position % 256 / 8 < 32 := by
     have := Nat.mod_lt position (by decide : 0 < 256)
     omega
-  have hb : position % 256 / 8 < (packBytes bits).size := by
-    simpa [packBytes, ByteArray.size] using h
-  rw [getElem?_pos (packBytes bits) (position % 256 / 8) hb]
+  have hb : position % 256 / 8 < (bytesOfVector bits).size := by
+    simpa [bytesOfVector, ByteArray.size] using h
+  rw [getElem?_pos (bytesOfVector bits) (position % 256 / 8) hb]
   rfl
 
 /-- An all-zero bucket has no set bit, for every position. -/
@@ -92,7 +92,7 @@ theorem round_eq_byteArray (seed : Bytes32) (count roundNumber : Nat) (indices :
   by_cases h : max index ((pivot seed roundNumber count + count - index) % count) / 256 <
       count / 256 + 1
   · simp [Array.getD_eq_getD_getElem?, h, bitAt_eq_byteRead,
-      packBytes_bucketBits]
+      bytesOfVector_bucketBits]
   · simp [Array.getD_eq_getD_getElem?, h, bitAt_replicate_zero]
 
 /-- A round on one index reads each bit from the SHA-256 digest of the input of its bucket. -/
@@ -103,7 +103,7 @@ theorem indexRound_eq_byteArray (seed : Bytes32) (count roundNumber index : Nat)
           (Cryptography.Hash.Sha256.hash
             (bucketInput seed roundNumber (position / 256)))[position % 256 / 8]?.getD 0 >>>
               (position % 8).toUInt8 &&& 1 == 1) index := by
-  simp [indexRound, bitAt_eq_byteRead, packBytes_bucketBits]
+  simp [indexRound, bitAt_eq_byteRead, bytesOfVector_bucketBits]
 
 /-- Swap-or-not keeps an index below the count. -/
 theorem swapOrNot_lt {count pivot index : Nat} {bit : Nat → Bool} (lt : index < count) :

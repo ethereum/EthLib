@@ -36,13 +36,15 @@ Its note calls this function HKDF of [RFC 5869][hkdf].
 [hkdf]: https://www.rfc-editor.org/rfc/rfc5869#section-2
 -/
 theorem hkdf_eq_hkdf2 (chainingKey : ChainingKey) (input : ByteArray) :
-    Hkdf.hkdf (packBytes chainingKey.bytes) input .empty 64 =
-      .ok (packBytes (hkdf2 chainingKey input).1 ++ packBytes (hkdf2 chainingKey input).2) := by
-  have hprk : Hkdf.HASH_LEN ≤ (Hkdf.extract (packBytes chainingKey.bytes) input).size := by
+    Hkdf.hkdf (bytesOfVector chainingKey.bytes) input .empty 64 =
+      .ok (bytesOfVector (hkdf2 chainingKey input).1 ++
+          bytesOfVector (hkdf2 chainingKey input).2) := by
+  have hprk : Hkdf.HASH_LEN ≤ (Hkdf.extract (bytesOfVector chainingKey.bytes) input).size := by
     simp [Hkdf.extract, Hkdf.HASH_LEN, Hash.Sha256.DIGEST_SIZE_BYTES]
   rw [Hkdf.hkdf, Hkdf.expand_eq hprk (by decide)]
   simp only [show (64 + Hkdf.HASH_LEN - 1) / Hkdf.HASH_LEN = 2 from rfl]
-  rw [show 64 = (Hkdf.blocks (Hkdf.extract (packBytes chainingKey.bytes) input) .empty 2).size by
+  rw [show 64 = (Hkdf.blocks (Hkdf.extract (bytesOfVector chainingKey.bytes) input)
+      .empty 2).size by
     rw [Hkdf.blocks_size]; rfl, ByteArray.extract_zero_size]
   -- The two blocks of RFC 5869 are the two outputs, with the empty info dropped.
   congr 1
@@ -136,21 +138,21 @@ theorem keys_of_readMessage {s next : HandshakeState} {message payload : ByteArr
   split at hv <;> (repeat' split at hv) <;> cases hv <;> exact ⟨rfl, rfl⟩
 
 private theorem size_append_tag (c : ByteArray) (t : ChaCha20Poly1305.Tag) :
-    (c ++ packBytes t).size = c.size + 16 := by
-  rw [ByteArray.size_append, size_packBytes]
+    (c ++ bytesOfVector t).size = c.size + 16 := by
+  rw [ByteArray.size_append, size_bytesOfVector]
 
 private theorem extract_append_tag (c : ByteArray) (t : ChaCha20Poly1305.Tag) :
-    (c ++ packBytes t).extract 0 c.size = c :=
+    (c ++ bytesOfVector t).extract 0 c.size = c :=
   ByteArray.extract_append_eq_left rfl
 
 private theorem readBytes_append_tag (c : ByteArray) (t : ChaCha20Poly1305.Tag)
-    (h : c.size + 16 ≤ (c ++ packBytes t).size) :
-    readBytes (c ++ packBytes t) c.size 16 h = t := by
+    (h : c.size + 16 ≤ (c ++ bytesOfVector t).size) :
+    readBytes (c ++ bytesOfVector t) c.size 16 h = t := by
   apply Vector.ext
   intro i hi
   simp only [readBytes_eq_ofFn_data, Vector.getElem_ofFn, ByteArray.data_append]
   rw [Array.getElem_append_right (by simp)]
-  simp [packBytes]
+  simp [bytesOfVector]
 
 /-! ## The cipher state
 
@@ -207,7 +209,7 @@ theorem encryptWithAd_eq_ok_of_encrypt {s : CipherState} {aad plaintext cipherte
     (he : ChaCha20Poly1305.encrypt key (cipherNonce s.nonce) aad plaintext =
       .ok (ciphertext, tag)) :
     encryptWithAd s aad plaintext =
-      .ok (⟨some key, s.nonce + 1⟩, ciphertext ++ packBytes tag) := by
+      .ok (⟨some key, s.nonce + 1⟩, ciphertext ++ bytesOfVector tag) := by
   simp [encryptWithAd, hk, hs, hn, he, Except.mapError, Functor.map, Except.map]
 
 /-- A ciphertext above 65535 bytes is refused, with or without a key. -/
@@ -239,12 +241,12 @@ theorem decryptWithAd_eq_error_of_lt {s : CipherState} {aad ciphertext : ByteArr
 /-- An accepted ciphertext and tag decrypt to the plaintext, and the nonce advances by one. -/
 theorem decryptWithAd_eq_ok_of_decrypt {s : CipherState} {aad ciphertext plaintext : ByteArray}
     {key : ChaCha20Poly1305.Key} {tag : ChaCha20Poly1305.Tag} (hk : s.key = some key)
-    (hs : ¬(ciphertext ++ packBytes tag).size > 65535) (hn : ¬s.nonce = 2 ^ 64 - 1)
+    (hs : ¬(ciphertext ++ bytesOfVector tag).size > 65535) (hn : ¬s.nonce = 2 ^ 64 - 1)
     (hd : ChaCha20Poly1305.decrypt key (cipherNonce s.nonce) aad ciphertext tag = .ok plaintext) :
-    decryptWithAd s aad (ciphertext ++ packBytes tag) =
+    decryptWithAd s aad (ciphertext ++ bytesOfVector tag) =
       .ok (⟨some key, s.nonce + 1⟩, plaintext) := by
-  have h16 : 16 ≤ (ciphertext ++ packBytes tag).size := by rw [size_append_tag]; omega
-  have hcut : (ciphertext ++ packBytes tag).size - 16 = ciphertext.size := by
+  have h16 : 16 ≤ (ciphertext ++ bytesOfVector tag).size := by rw [size_append_tag]; omega
+  have hcut : (ciphertext ++ bytesOfVector tag).size - 16 = ciphertext.size := by
     rw [size_append_tag]; omega
   simp only [decryptWithAd, hs, ↓reduceIte, hk, hn, h16, hcut, readBytes_append_tag,
     extract_append_tag, hd, Except.mapError, bind, Except.bind,
@@ -257,11 +259,11 @@ The refusal returns no cipher state, so the nonce of the caller does not advance
 theorem decryptWithAd_eq_error_of_decrypt {s : CipherState} {aad ciphertext : ByteArray}
     {key : ChaCha20Poly1305.Key} {tag : ChaCha20Poly1305.Tag}
     {error : ChaCha20Poly1305.ChaCha20Poly1305Error} (hk : s.key = some key)
-    (hs : ¬(ciphertext ++ packBytes tag).size > 65535) (hn : ¬s.nonce = 2 ^ 64 - 1)
+    (hs : ¬(ciphertext ++ bytesOfVector tag).size > 65535) (hn : ¬s.nonce = 2 ^ 64 - 1)
     (hd : ChaCha20Poly1305.decrypt key (cipherNonce s.nonce) aad ciphertext tag = .error error) :
-    decryptWithAd s aad (ciphertext ++ packBytes tag) = .error (.cipher error) := by
-  have h16 : 16 ≤ (ciphertext ++ packBytes tag).size := by rw [size_append_tag]; omega
-  have hcut : (ciphertext ++ packBytes tag).size - 16 = ciphertext.size := by
+    decryptWithAd s aad (ciphertext ++ bytesOfVector tag) = .error (.cipher error) := by
+  have h16 : 16 ≤ (ciphertext ++ bytesOfVector tag).size := by rw [size_append_tag]; omega
+  have hcut : (ciphertext ++ bytesOfVector tag).size - 16 = ciphertext.size := by
     rw [size_append_tag]; omega
   simp only [decryptWithAd, hs, ↓reduceIte, hk, hn, h16, hcut, readBytes_append_tag,
     extract_append_tag, hd, Except.mapError, bind, Except.bind,
@@ -312,7 +314,7 @@ theorem decryptAndHash_encryptAndHash {s next : SymmetricState} {plaintext messa
     decryptAndHash s message = .ok (next, plaintext) := by
   unfold encryptAndHash at h
   unfold decryptAndHash
-  cases hc : encryptWithAd s.cipher (packBytes s.hash.bytes) plaintext with
+  cases hc : encryptWithAd s.cipher (bytesOfVector s.hash.bytes) plaintext with
   | error e => simp [hc, bind, Except.bind] at h
   | ok r =>
     obtain ⟨cipher, ciphertext⟩ := r
@@ -350,14 +352,14 @@ Otherwise the two inputs to SHA-256, each an old hash and the bytes mixed, colli
 theorem eq_or_collision_of_hash_mixHash_eq {s t : SymmetricState} {a b : ByteArray}
     (h : (mixHash s a).hash = (mixHash t b).hash) :
     (s.hash = t.hash ∧ a = b) ∨
-      (packBytes s.hash.bytes ++ a ≠ packBytes t.hash.bytes ++ b ∧
-        Hash.Sha256.hash32 (packBytes s.hash.bytes ++ a)
-          = Hash.Sha256.hash32 (packBytes t.hash.bytes ++ b)) := by
-  by_cases he : packBytes s.hash.bytes ++ a = packBytes t.hash.bytes ++ b
+      (bytesOfVector s.hash.bytes ++ a ≠ bytesOfVector t.hash.bytes ++ b ∧
+        Hash.Sha256.hash32 (bytesOfVector s.hash.bytes ++ a)
+          = Hash.Sha256.hash32 (bytesOfVector t.hash.bytes ++ b)) := by
+  by_cases he : bytesOfVector s.hash.bytes ++ a = bytesOfVector t.hash.bytes ++ b
   · -- Both transcripts are 32 bytes, so equal inputs split into equal parts.
     have hp := ByteArray.append_inj_left he (by simp)
     rw [hp, ByteArray.append_right_inj] at he
-    exact .inl ⟨congrArg HandshakeHash.mk (packBytes_injective hp), he⟩
+    exact .inl ⟨congrArg HandshakeHash.mk (bytesOfVector_injective hp), he⟩
   · exact .inr ⟨he, congrArg HandshakeHash.bytes h⟩
 
 /-! ## The frame of a transport message

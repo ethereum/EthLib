@@ -85,19 +85,19 @@ noncomputable def TwoRunsAggregateForgery.depositOf (f : TwoRunsAggregateForgery
   if h : ∃ data, f.HasDeposit key data then
     -- Among several accepted deposits, a fixed choice counts; this only narrows the win.
     let data := Classical.choose h
-    (packBytes key.bytes,
+    (bytesOfVector key.bytes,
       (f.config.GENESIS_FORK_VERSION, data.withdrawalCredentials, data.amount),
-      packBytes data.signature)
+      bytesOfVector data.signature)
   else
     -- Without an accepted deposit, the triple has zero credentials and amount, and no signature.
-    (packBytes key.bytes,
+    (bytesOfVector key.bytes,
       (f.config.GENESIS_FORK_VERSION, Vector.replicate 32 0, 0),
       .empty)
 
-/-- The first component of a deposit triple is always the packed bytes of the key. -/
+/-- The first component of a deposit triple is always the bytes of the key. -/
 theorem TwoRunsAggregateForgery.depositOf_fst (f : TwoRunsAggregateForgery preset)
     (key : BLSPubkey) :
-    (f.depositOf key).1 = packBytes key.bytes := by
+    (f.depositOf key).1 = bytesOfVector key.bytes := by
   unfold depositOf
   split <;> rfl
 
@@ -105,7 +105,7 @@ theorem TwoRunsAggregateForgery.depositOf_fst (f : TwoRunsAggregateForgery prese
 noncomputable def TwoRunsAggregateForgery.toDepositAggregate
     (f : TwoRunsAggregateForgery preset) :
     List (ByteArray × DepositPayload × ByteArray) × ByteArray × ByteArray :=
-  (f.call.1.toList.map f.depositOf, f.call.2.1, packBytes f.call.2.2)
+  (f.call.1.toList.map f.depositOf, f.call.2.1, bytesOfVector f.call.2.2)
 
 /-- Whether a two-run aggregate forgery wins against `pks`, given the oracle hashes `h` and `hs`.
 
@@ -117,11 +117,11 @@ def TwoRunsAggregateForgery.Wins (f : TwoRunsAggregateForgery preset) (pks : Fin
     (signed : List (Fin n × ByteArray)) (h : G2Sub) (hs : List G2Sub) : Prop :=
   f.call ∈ aggregateCalls (f.shared.append f.left) ∪ aggregateCalls (f.shared.append f.right) ∧
   (∃ key ∈ f.call.1,
-    (∃ j, pks j = packBytes key.bytes) ∧
-    (∀ j, pks j = packBytes key.bytes → (j, f.call.2.1) ∉ signed)) ∧
+    (∃ j, pks j = bytesOfVector key.bytes) ∧
+    (∀ j, pks j = bytesOfVector key.bytes → (j, f.call.2.1) ∉ signed)) ∧
   hs.length = f.call.1.size ∧
   ((f.call.1.toList.map f.depositOf).zip hs).all (fun (k, h') => byteVerify k.1 k.2.2 h') = true ∧
-  byteFastAggregateVerify (f.call.1.map (packBytes ·.bytes)) (packBytes f.call.2.2) h = true
+  byteFastAggregateVerify (f.call.1.map (bytesOfVector ·.bytes)) (bytesOfVector f.call.2.2) h = true
 
 /-- The game for secret scalars `a`, running through the multi-key deposit byte game. -/
 noncomputable def twoRunsAggregateExperimentAt (adversary : TwoRunsAggregateAdversary preset n)
@@ -163,7 +163,7 @@ noncomputable def depositHashPoint (config : Config) (key : BLSPubkey) (wc : Byt
   match do
       let domain ← computeDomain config DOMAIN_DEPOSIT
       computeSigningRoot (⟨key, wc, amount⟩ : DepositMessage) domain with
-  | .ok root => hashPoint (packBytes root)
+  | .ok root => hashPoint (bytesOfVector root)
   | .error _ => 0
 
 /-- The concrete deposit hash point of each key of the call, from its extracted deposit. -/
@@ -177,7 +177,7 @@ noncomputable def TwoRunsAggregateForgery.depositHashPoints (f : TwoRunsAggregat
 private theorem byteVerify_depositHashPoint_of_isValid {config : Config} {key : BLSPubkey}
     {wc : Bytes32} {amount : Gwei} {sig : BLSSignature}
     (hval : isValidDepositSignature config SignatureChecks.bls key wc amount sig = .ok true) :
-    byteVerify (packBytes key.bytes) (packBytes sig)
+    byteVerify (bytesOfVector key.bytes) (bytesOfVector sig)
       (depositHashPoint config key wc amount) = true := by
   unfold isValidDepositSignature isValidDepositMessageSignature at hval
   cases hd : computeDomain config DOMAIN_DEPOSIT with
@@ -243,10 +243,10 @@ theorem exists_wins_of_not_bls_aggregateSoundOn (f : TwoRunsAggregateForgery pre
               (Classical.choose hex).amount (Classical.choose hex).signature)
             hbls).symm.trans h
         have hdep : f'.depositOf k =
-            (packBytes k.bytes,
+            (bytesOfVector k.bytes,
               (f.config.GENESIS_FORK_VERSION, (Classical.choose hex).withdrawalCredentials,
                 (Classical.choose hex).amount),
-              packBytes (Classical.choose hex).signature) := by
+              bytesOfVector (Classical.choose hex).signature) := by
           unfold TwoRunsAggregateForgery.depositOf
           rw [dite_eq_left hex]
         rw [hdep]
@@ -263,14 +263,14 @@ theorem multiByteWins_of_wins {pks : Fin n → G1Sub} {signed : List (Fin n × B
     (hw : decide (f.Wins (fun j => G1Sub.encode (pks j)) signed h hs) = true) :
     Deposit.multiByteWins pks signed f.toDepositAggregate h hs = true := by
   obtain ⟨-, ⟨key, hkey, ⟨j, hj⟩, hfresh⟩, hlen, hdeps, hagg⟩ := of_decide_eq_true hw
-  -- Every extracted deposit triple starts with the packed bytes of its key.
+  -- Every extracted deposit triple starts with the bytes of its key.
   have hmap_fst : (f.call.1.toList.map f.depositOf).map (·.1) =
-      f.call.1.toList.map (packBytes ·.bytes) := by
+      f.call.1.toList.map (bytesOfVector ·.bytes) := by
     rw [List.map_map]
     refine List.map_congr_left fun k _ => ?_
     exact f.depositOf_fst k
   have hkeys_arr : ((f.call.1.toList.map f.depositOf).map (·.1)).toArray =
-      f.call.1.map (packBytes ·.bytes) := by
+      f.call.1.map (bytesOfVector ·.bytes) := by
     rw [hmap_fst, ← Array.toList_map, Array.toArray_toList]
   simp only [Deposit.multiByteWins, TwoRunsAggregateForgery.toDepositAggregate, hkeys_arr,
     List.length_map, Bool.and_eq_true, List.any_eq_true, List.mem_finRange, true_and]

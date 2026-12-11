@@ -75,9 +75,9 @@ theorem processAttesterSlashing_single_eq_slashValidator {config : Config}
     -- The two signatures are by the key alone, and each verifies on its signing root.
     (firstSignature secondSignature : BLSSignature)
     (firstVerified :
-      checks.fastAggregateVerify #[key] (packBytes firstRoot) firstSignature = true)
+      checks.fastAggregateVerify #[key] (bytesOfVector firstRoot) firstSignature = true)
     (secondVerified :
-      checks.fastAggregateVerify #[key] (packBytes secondRoot) secondSignature = true)
+      checks.fastAggregateVerify #[key] (bytesOfVector secondRoot) secondSignature = true)
     -- The state has the genesis validators root of the signatures.
     (rooted : state.genesisValidatorsRoot = genesisRoot)
     -- The state reads the fork version of each signature at the target epoch of its data.
@@ -122,9 +122,9 @@ theorem processAttesterSlashing_single_eq_slashValidator_run {config : Config}
     (secondRooted : computeSigningRoot second secondDomain = .ok secondRoot)
     (firstSignature secondSignature : BLSSignature)
     (firstVerified :
-      checks.fastAggregateVerify #[key] (packBytes firstRoot) firstSignature = true)
+      checks.fastAggregateVerify #[key] (bytesOfVector firstRoot) firstSignature = true)
     (secondVerified :
-      checks.fastAggregateVerify #[key] (packBytes secondRoot) secondSignature = true)
+      checks.fastAggregateVerify #[key] (bytesOfVector secondRoot) secondSignature = true)
     (windowFirst :
       y.state.forkVersions.versionAt first.target.epoch = config.forkVersion firstFork)
     (windowSecond :
@@ -487,8 +487,8 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
     (sameFork1 : z1.fork = x.fork) (sameFork2 : z2.fork = x.fork)
     -- A pair of votes has a signature on each signing root that verifies for its key alone.
     (s1 s2 : BLSSignature)
-    (verified1 : checks.fastAggregateVerify #[validator.pubkey] (packBytes r1) s1 = true)
-    (verified2 : checks.fastAggregateVerify #[validator.pubkey] (packBytes r2) s2 = true)
+    (verified1 : checks.fastAggregateVerify #[validator.pubkey] (bytesOfVector r1) s1 = true)
+    (verified2 : checks.fastAggregateVerify #[validator.pubkey] (bytesOfVector r2) s2 = true)
     (attesters : 1 ≤ maxAttesters preset x.fork)
     -- The block is applied at `x` at a later slot, at the fork of `x`.
     {engine : ExecutionEngine preset x.fork} {block : BeaconBlock preset x.fork}
@@ -739,8 +739,8 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
     (sameFork1 : z1.fork = x.fork) (sameFork2 : z2.fork = x.fork)
     -- A pair of votes has a signature on each signing root that verifies for that key alone.
     (s1 s2 : BLSSignature)
-    (verified1 : checks.fastAggregateVerify #[key] (packBytes r1) s1 = true)
-    (verified2 : checks.fastAggregateVerify #[key] (packBytes r2) s2 = true)
+    (verified1 : checks.fastAggregateVerify #[key] (bytesOfVector r1) s1 = true)
+    (verified2 : checks.fastAggregateVerify #[key] (bytesOfVector r2) s2 = true)
     -- An attester slashing of one validator fits at the fork of `x`.
     (attesters : 1 ≤ maxAttesters preset x.fork) :
     -- The validator is chosen before the block.

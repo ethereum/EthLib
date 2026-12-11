@@ -24,7 +24,7 @@ The step comments of the encodings follow Appendix C of the pairing-friendly cur
 
 namespace EthLib.Cryptography.Bls
 
-open EthLib.Base (packBytes)
+open EthLib.Base (bytesOfVector)
 
 /-! ## Sign convention -/
 
@@ -95,7 +95,7 @@ def uncompress (bytes : Vector UInt8 48) : Except BlsError G1 :=
   if !isCompressed then .error .invalidG1Point
   else if isInfinity then
     -- Steps 1, 3 and 4: `m_byte = 0xE0` is INVALID, and the other bits must all be zero.
-    if ySign || head ≠ 0xc0 || !tailAllZero (packBytes bytes) 1 then .error .invalidG1Point
+    if ySign || head ≠ 0xc0 || !tailAllZero (bytesOfVector bytes) 1 then .error .invalidG1Point
     else .ok G1.zero
   else
     -- Step 3: `s_string[0] = s_string[0] AND 0x1F`.
@@ -105,7 +105,7 @@ def uncompress (bytes : Vector UInt8 48) : Except BlsError G1 :=
     -- Not in Appendix C: `x >= p` is INVALID, since step 3 of C.1 never writes it.
     --
     -- The BLS draft, §2.2, rejects any string that serialization does not output.
-    match Fp.fromBytesBE (packBytes xBytes) with
+    match Fp.fromBytesBE (bytesOfVector xBytes) with
     | .error _ => .error .invalidG1Point
     | .ok x =>
       -- Step 7: `y2 = x^3 + 4`; INVALID if `y2` is not a square, else `y = sqrt(y2)`.
@@ -204,11 +204,11 @@ def uncompress (bytes : Vector UInt8 96) : Except BlsError G2 :=
   if !isCompressed then .error .invalidG2Point
   else if isInfinity then
     -- Steps 1, 3 and 4: `m_byte = 0xE0` is INVALID, and the other bits must all be zero.
-    if ySign || head ≠ 0xc0 || !tailAllZero (packBytes bytes) 1 then .error .invalidG2Point
+    if ySign || head ≠ 0xc0 || !tailAllZero (bytesOfVector bytes) 1 then .error .invalidG2Point
     else .ok G2.zero
   else
     -- Step 3: `s_string[0] = s_string[0] AND 0x1F`.
-    let cleared := packBytes (bytes.set 0 (head &&& 0x1f))
+    let cleared := bytesOfVector (bytes.set 0 (head &&& 0x1f))
     -- Step 6: `x = x_0 + x_1 u`, from the halves that step 3 of C.1 writes, `x_1` first.
     --
     -- Not in Appendix C: `x_0 ≥ p` or `x_1 ≥ p` is INVALID, since step 3 of C.1 never writes it.

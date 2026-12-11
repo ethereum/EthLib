@@ -90,7 +90,7 @@ def aggregateCalls {g a : ForkedBeaconState preset} (run : Run config checks g a
       getDomain config c.checked DOMAIN_BEACON_ATTESTER (some c.indexed.data.target.epoch) =
         .ok domain ∧
       computeSigningRoot c.indexed.data domain = .ok root ∧
-      call.2 = (packBytes root, c.indexed.signature)}
+      call.2 = (bytesOfVector root, c.indexed.signature)}
 
 /-- The calls of the accepted checks of slashed headers that blocks of the run made.
 
@@ -104,7 +104,7 @@ def verifyCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
       getDomain config c.checked DOMAIN_BEACON_PROPOSER
           (some (computeEpochAtSlot preset header.message.slot)) = .ok domain ∧
         computeSigningRoot header.message domain = .ok root ∧
-        call = (key, packBytes root, header.signature)}
+        call = (key, bytesOfVector root, header.signature)}
 
 /-- From Gloas, a check of a payload attestation that a block of the run executed and accepted.
 
@@ -138,7 +138,7 @@ def payloadAttestationCalls {g a : ForkedBeaconState preset} (run : Run config c
       getDomain config c.checked DOMAIN_PTC_ATTESTER
           (some (computeEpochAtSlot preset c.indexed.data.slot)) = .ok domain ∧
       computeSigningRoot c.indexed.data domain = .ok root ∧
-      call.2 = (packBytes root, c.indexed.signature)}
+      call.2 = (bytesOfVector root, c.indexed.signature)}
 
 /-- From Altair, the sync committees and the sync aggregates of the accepted sync checks of the run.
 
@@ -157,7 +157,7 @@ def SignedIn (config : Config) (genesisRoot : Root) (signed : BLSPubkey → Byte
     (key : BLSPubkey) (domainType : DomainType) (version : Version) {α : Type} [SszType α]
     (object : α) (root : Root) : Prop :=
   ∃ domain, computeDomain config domainType version genesisRoot = .ok domain ∧
-    computeSigningRoot object domain = .ok root ∧ signed key (packBytes root)
+    computeSigningRoot object domain = .ok root ∧ signed key (bytesOfVector root)
 
 /-- The attestation data of the accepted checks of indexed attestations of the run.
 
@@ -237,7 +237,7 @@ theorem AttestationCheck.signedIn {g a : ForkedBeaconState preset} {run : Run co
   obtain ⟨pubkeys, domain, root, keysOk, domainOk, rootOk, verified⟩ :=
     isValidIndexedAttestation_signature c.valid
   -- The call is one of the aggregate calls of the run.
-  have call : (pubkeys, packBytes root, c.indexed.signature) ∈ aggregateCalls run :=
+  have call : (pubkeys, bytesOfVector root, c.indexed.signature) ∈ aggregateCalls run :=
     ⟨key, c, domain, root, keysOk, domainOk, rootOk, rfl⟩
   -- The data and its domain are one of the attestation signings of the run.
   have signing : (c.indexed.data, domain) ∈ attestationSignings run := ⟨key, c, rfl, domainOk⟩
@@ -303,7 +303,7 @@ theorem HeaderCheck.signedIn {g a : ForkedBeaconState preset} {run : Run config 
     · exact c.second
   obtain ⟨domain, root, domainOk, rootOk, verified⟩ := checkHeaderSignature_ok checked
   -- The call is one of the header calls of the run.
-  have call : (key, packBytes root, header.signature) ∈ verifyCalls run :=
+  have call : (key, bytesOfVector root, header.signature) ∈ verifyCalls run :=
     ⟨key, c, header, member, domain, root, domainOk, rootOk, rfl⟩
   -- The header and its domain are one of the header signings of the run.
   have signing : (header.message, domain) ∈ headerSignings run :=
@@ -914,7 +914,7 @@ theorem payloadAttestationCalls_complete {g a : ForkedBeaconState preset}
               (some (computeEpochAtSlot preset check.indexed.data.slot)) = .ok domain ∧
           computeSigningRoot check.indexed.data domain = .ok root ∧
           -- Its call is among the payload attestation calls of the run.
-          (keys, packBytes root, check.indexed.signature) ∈ payloadAttestationCalls run := by
+          (keys, bytesOfVector root, check.indexed.signature) ∈ payloadAttestationCalls run := by
   -- The block runs its operations from the state at which they start.
   obtain ⟨blockRun, -⟩ := applySignedBlock_steps c.applied
   obtain ⟨block, -⟩ := processBlock_ok blockRun.processedOk

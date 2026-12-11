@@ -67,15 +67,15 @@ theorem toBytes_inj {r s r' s' : Nat} (hr : r < 2 ^ 256) (hs : s < 2 ^ 256)
   exact hn
 
 /-- The bytes of a signature, as a buffer, read as its two integers. -/
-@[simp] theorem read?_packBytes (sig : Vector UInt8 SIGNATURE_LEN) :
-    read? (Base.packBytes sig) = some (toNats sig) := by
+@[simp] theorem read?_bytesOfVector (sig : Vector UInt8 SIGNATURE_LEN) :
+    read? (Base.bytesOfVector sig) = some (toNats sig) := by
   simp [read?]
 
 /-- The bytes of two integers below `2^256`, as a buffer, read as those integers. -/
-theorem read?_packBytes_toBytes {r s : Nat} (hr : r < 2 ^ 256) (hs : s < 2 ^ 256) :
-    read? (Base.packBytes (toBytes r s)) = some (r, s) := by
+theorem read?_bytesOfVector_toBytes {r s : Nat} (hr : r < 2 ^ 256) (hs : s < 2 ^ 256) :
+    read? (Base.bytesOfVector (toBytes r s)) = some (r, s) := by
   have e : (256 : Nat) ^ 32 = 2 ^ 256 := by decide
-  rw [read?_packBytes, toNats_toBytes, e, Nat.mod_eq_of_lt hr, Nat.mod_eq_of_lt hs]
+  rw [read?_bytesOfVector, toNats_toBytes, e, Nat.mod_eq_of_lt hr, Nat.mod_eq_of_lt hs]
 
 /-- The bytes before the recovery id are the bytes of the signature. -/
 @[simp] theorem take_toRecoverableBytes (r s : Nat) (odd : Bool) :
