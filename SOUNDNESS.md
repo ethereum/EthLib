@@ -7341,7 +7341,10 @@ From Gloas the conditions at every fork assume the bound of `2^40` keys at each 
 The bounds on the preset are those of `DirectSafety.Parameters` (`Consensus/Proofs/DirectSafety/Execution.lean`) and of `Preset.ContinuationCommitteesFit` (`Consensus/Proofs/PlausibleLiveness.lean`), which adds three: the epoch of the latest slot plus the history of mixes, and `2^40` keys times a bound on the committees of an epoch, fit in 64 bits, and the registry limit is at most `2^40`.
 `Preset.continuationCommitteesFit_mainnet` and `Preset.continuationCommitteesFit_minimal` (same file) show that the mainnet and minimal presets meet them.
 `plausible_liveness_beacon_of_steps` and `plausible_liveness_beacon_fork_of_steps` (same file) take the conditions without those two, as `ContinuationSteps` and `ForkContinuationSteps`.
-The other conditions are not derived from bounds at `x`: no theorem yet gives the slot steps from the totality lemmas of `Transition/Totality/` along an honest run, and the proposal conditions are expected to hold on bounded states.
+The other conditions are not derived from bounds at `x`.
+The slot step of each state stays an assumption.
+`advanceSlotAcross_exists_ok_of_run` (`Consensus/Proofs/Transition/Totality/ChainRun.lean`) reduces it, for any run, to the hypotheses of the totality lemmas on that run, which the paragraph on `ChainHolds.of_run` lists; no theorem shows those hypotheses along an honest run, and no theorem of plausible liveness reads the reduction.
+The proposal conditions are expected to hold on bounded states.
 With two slots or more in an epoch, the last slot of each tested epoch must have an honest proposer.
 Satisfiability was checked by argument, not by a Lean witness, since a concrete beacon state would be a kernel known-answer computation.
 At a genesis state itself the theorem does not apply, since its epoch is not past the first: the specification skips the justification test at the end of epoch 1.
@@ -11367,6 +11370,17 @@ Blocks carry attestations, so the chain takes `SignersAtEnds` in place of `Signe
 The signers then hold at most the active balance at the end of every epoch, not only the first two.
 The theorem also assumes a positive inclusion delay, a positive withdrawal delay, and an increment at most the activation balance; mainnet meets all three.
 `processSlotsAcross_exists_ok_of_chain_altairWitnessState` instantiates the mainnet corollary at the Altair witness, so its hypotheses can hold together.
+
+`ChainHolds.of_run` (`Proofs/Transition/Totality/ChainRun.lean`) carries the facts of a chain along a run, the sequence of slot steps and block steps that the theorems on runs read.
+A block step of a run applies its block to a state already at the slot of the block, and a run may start with one, so `ChainReaches` does not describe it.
+`ChainHolds.of_processBlock` (`Proofs/Transition/Totality/ChainBlock.lean`) keeps the facts across such a block, and `ChainHolds.of_stateTransitionAcross` reads it after the slots that lead to the block.
+The run takes the hypotheses of the chain, read on its steps, and each stays an assumption: every block within the limits (`Run.Bounded`), what the blocks spend within the allowance (`Run.spent`), and the signers within the active balance at each slot step that ends an epoch (`Run.SignersAtEnds`).
+It also takes the conditions of the chain (`ChainConditions`), a step that covers the limits, a positive inclusion delay, a positive withdrawal delay, an increment at most the activation balance, and the last slot of the run within the epochs of the chain.
+The count of blocks needs one more hypothesis: if the first state is after its latest block header, one more block than those counted so far fits the slots since the first epoch of the chain.
+The header check of a block then gives each later block a slot of its own.
+`advanceSlotAcross_exists_ok_of_run` (same file) gives the slot step from the last state of such a run, with the upgrades due.
+It adds the hypotheses of one slot step at that state: the epoch of the next slot within the epochs of the chain, the signers and the draws of the epoch transition if that slot ends an epoch, the draws of the upgrades due, a sized state from Gloas, and the epoch limit before Altair.
+No theorem shows these hypotheses for the runs of plausible liveness, and no mainnet corollary instantiates the run form.
 
 The root of a voluntary exit request (`voluntaryExitDomain_of_requestSigningRoot`) holds for the fork info of the state under one hypothesis (`exitForkVersion_ofState`).
 The fork epoch of the state must be at least `DENEB_FORK_EPOCH` exactly when the state is from Deneb on, since the signer can tell a fork info from Deneb only by that epoch.

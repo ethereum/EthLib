@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `ChainHolds.of_run` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) shows that a run of slot steps and block steps keeps the facts of a chain, with its blocks counted and what they spend moved from the allowance into the start (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It takes the conditions of the chain, a step that covers the limits, a positive inclusion delay, a positive withdrawal delay and an increment at most the activation balance.
+  It takes the facts at the first state and, if that state is after its latest block header, that one more block than those counted fits the slots since the first epoch of the chain.
+  On the run it takes `Run.Bounded` (new, same file), each block within the limits; `Run.spent` (new, same file) within the allowance; `Run.SignersAtEnds` (new, same file), the signers within the active balance at each slot step that ends an epoch; and the last slot within the epochs of the chain.
+  `Step.spent`, `Step.Bounded` and `Step.SignersAtEnd` (new, same file) state the three for one step.
+  `advanceSlotAcross_exists_ok_of_run` (new, same file) gives the slot step from the last state of such a run, under the hypotheses of `ChainHolds.advanceSlotAcross_exists_ok` at that state.
+  `ChainHolds.of_processBlock` (new, `Consensus/Proofs/Transition/Totality/ChainBlock.lean`) keeps the facts across a block within the limits, on a state at the slot of the block, when one more block fits the slots since the first epoch and the block spends within the allowance.
+  `ChainHolds.of_stateTransitionAcross` keeps its statement, and its proof now reads that lemma after the slots that lead to the block.
+  `processBlock_pending` (new, `Consensus/Proofs/Transition/Totality/PendingBlock.lean`) keeps the facts on the pending attestations across such a block, and the proof of `stateTransitionAcross_pending` now reads it.
+  `headerSlot_of_processBlock` (new, `Consensus/Proofs/Transition/PayloadInputs.lean`) states that a block leaves the latest block header at the slot of the state it reaches.
+  No existing statement changes.
+
 - In Lean, `Base.Json.jsonText_of_read` (new, `Base/Proofs/Json/Rfc8259.lean`) shows that, when the JSON reader returns a value for a text, a model of the grammar of RFC 8259 §§2 to 7 derives the text with that value (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   So the reader returns a value for no text outside that grammar; no theorem shows that it returns one for every text of the model.
   `Base.Models.Rfc8259.JsonText` (new, `Base/Proofs/Models/Rfc8259.lean`) is that model, with its rules for whitespace, values, numbers and strings in the same file: it imports nothing from the reader, and it has no lone surrogate escape, which the grammar of §7 admits.
