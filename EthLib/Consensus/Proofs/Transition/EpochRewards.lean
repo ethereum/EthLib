@@ -1003,6 +1003,171 @@ theorem processRewardsAndPenalties_balances_of_altair {config : Config}
   exact ⟨flagDeltas, inactivityDeltas, flagged, penalized,
     foldlM_applyAllDeltas_balances applied⟩
 
+/-! ## Unpaid penalties across a sequence of deltas -/
+
+/-- Add a reward and apply a saturating penalty to a natural balance. -/
+def applyRewardPenaltyNat (balance : Nat) (delta : Nat × Nat) : Nat :=
+  balance + delta.1 - delta.2
+
+/-- Sum the penalties left unpaid as each delta adds its reward, then subtracts its penalty.
+
+At each step that is the amount by which the penalty exceeds the balance plus the reward. -/
+def unpaidPenalty : Nat → List (Nat × Nat) → Nat
+  | _, [] => 0
+  | balance, delta :: rest =>
+    (delta.2 - (balance + delta.1)) + unpaidPenalty (applyRewardPenaltyNat balance delta) rest
+
+/-- The run ends at the start balance plus the rewards and the unpaid total, minus the penalties. -/
+theorem unpaidPenalty_balance (balance : Nat) (deltas : List (Nat × Nat)) :
+    deltas.foldl applyRewardPenaltyNat balance + (deltas.map Prod.snd).sum =
+      balance + (deltas.map Prod.fst).sum + unpaidPenalty balance deltas := by
+  induction deltas generalizing balance with
+  | nil => simp [unpaidPenalty]
+  | cons delta rest ih =>
+    simp only [List.foldl_cons, List.map_cons, List.sum_cons, unpaidPenalty]
+    have tail := ih (balance := applyRewardPenaltyNat balance delta)
+    unfold applyRewardPenaltyNat at *
+    omega
+
+private theorem unpaidPenalty_take_le (balance : Nat) (deltas : List (Nat × Nat)) (k : Nat) :
+    unpaidPenalty balance (deltas.take k) ≤ unpaidPenalty balance deltas := by
+  induction deltas generalizing balance k with
+  | nil => simp [unpaidPenalty]
+  | cons delta rest ih =>
+    cases k with
+    | zero => exact Nat.zero_le _
+    | succ k =>
+      simp only [List.take_succ_cons, unpaidPenalty]
+      exact Nat.add_le_add_left (ih (balance := applyRewardPenaltyNat balance delta) (k := k)) _
+
+/-- No penalty goes unpaid when the start balance covers all of them. -/
+theorem unpaidPenalty_eq_zero_of_sum_le {balance : Nat} {deltas : List (Nat × Nat)}
+    (covered : (deltas.map Prod.snd).sum ≤ balance) : unpaidPenalty balance deltas = 0 := by
+  induction deltas generalizing balance with
+  | nil => rfl
+  | cons delta rest ih =>
+    simp only [List.map_cons, List.sum_cons] at covered
+    simp only [unpaidPenalty, applyRewardPenaltyNat]
+    rw [ih (by omega)]
+    omega
+
+/-- The unpaid total is the largest shortfall of a prefix of the deltas.
+
+That shortfall is the amount by which the prefix's penalties exceed the balance plus its rewards. -/
+theorem unpaidPenalty_eq_max_prefix (balance : Nat) (deltas : List (Nat × Nat)) :
+    -- Every prefix falls short by at most the unpaid total.
+    (∀ k, ((deltas.take k).map Prod.snd).sum -
+        (balance + ((deltas.take k).map Prod.fst).sum) ≤ unpaidPenalty balance deltas) ∧
+    -- Some prefix falls short by exactly the unpaid total.
+    ∃ k ≤ deltas.length, unpaidPenalty balance deltas =
+      ((deltas.take k).map Prod.snd).sum - (balance + ((deltas.take k).map Prod.fst).sum) := by
+  refine ⟨fun k => ?_, ?_⟩
+  · have balanceOfPrefix := unpaidPenalty_balance balance (deltas.take k)
+    have bound := unpaidPenalty_take_le balance deltas k
+    omega
+  · induction deltas generalizing balance with
+    | nil => exact ⟨0, Nat.le_refl _, by simp [unpaidPenalty]⟩
+    | cons delta rest ih =>
+      have attained := ih (balance := applyRewardPenaltyNat balance delta)
+      by_cases paid : unpaidPenalty (applyRewardPenaltyNat balance delta) rest = 0
+      · refine ⟨1, Nat.succ_le_succ (Nat.zero_le _), ?_⟩
+        simp [unpaidPenalty, paid]
+      · obtain ⟨k, inside, attained⟩ := attained
+        refine ⟨k + 1, Nat.succ_le_succ inside, ?_⟩
+        simp only [List.take_succ_cons, List.map_cons, List.sum_cons, unpaidPenalty]
+        unfold applyRewardPenaltyNat at *
+        omega
+
+/-- A checked run over delta sets ends at the natural run at one position. -/
+theorem toNat_foldlM_addChecked_saturatingSub {deltas : List (Array Gwei × Array Gwei)}
+    {i : Nat} {balance result : Gwei}
+    (computed : deltas.foldlM (fun balance delta => (addChecked balance (delta.1.getD i 0)).map
+      fun raised => saturatingSub raised (delta.2.getD i 0)) balance = .ok result) :
+    result.toNat =
+      (deltas.map fun delta => ((delta.1.getD i 0).toNat, (delta.2.getD i 0).toNat)).foldl
+        applyRewardPenaltyNat balance.toNat := by
+  induction deltas generalizing balance with
+  | nil =>
+    cases computed
+    rfl
+  | cons delta rest ih =>
+    rw [List.foldlM_cons, bind_ok_iff] at computed
+    obtain ⟨middle, next, folded⟩ := computed
+    have mapped : (fun raised => saturatingSub raised (delta.2.getD i 0)) <$>
+        addChecked balance (delta.1.getD i 0) = .ok middle := next
+    obtain ⟨raised, added, rfl⟩ := map_ok_iff.mp mapped
+    have sum := (addChecked_ok_iff.mp added).2
+    rw [ih (balance := _) folded, List.map_cons, List.foldl_cons, applyRewardPenaltyNat,
+      toNat_saturatingSub, sum]
+
+/-- When a list of delta sets applies, a balance in the registry obeys an equation.
+
+The final balance plus the penalties is the old balance plus the rewards plus the unpaid total. -/
+theorem foldlM_applyAllDeltas_balance_unpaid {deltas : List (Array Gwei × Array Gwei)} {i : Nat}
+    {balance : Gwei} (inside : i < state.validators.data.size)
+    (held : state.balances.data[i]? = some balance)
+    (computed : deltas.foldlM applyAllDeltas state = .ok after) :
+    ∃ result, after.balances.data[i]? = some result ∧
+      -- The reward and the penalty of the validator in each set, in the order they apply.
+      let amounts := deltas.map fun delta => ((delta.1.getD i 0).toNat, (delta.2.getD i 0).toNat)
+      result.toNat + (amounts.map Prod.snd).sum =
+        balance.toNat + (amounts.map Prod.fst).sum + unpaidPenalty balance.toNat amounts := by
+  obtain ⟨balances, checked, _⟩ := foldlM_applyAllDeltas_balances computed i
+  rw [balances inside, held]
+  refine ⟨_, rfl, ?_⟩
+  dsimp only
+  rw [toNat_foldlM_addChecked_saturatingSub (checked inside balance held)]
+  exact unpaidPenalty_balance _ _
+
+/-- From Altair and after the first epoch, the unpaid total closes a balance of a successful step.
+
+Its final value plus the penalties is the old one plus the rewards plus the unpaid total. -/
+theorem processRewardsAndPenalties_balance_unpaid_of_altair {config : Config} {i : Nat}
+    {balance : Gwei} (altair : .altair ≤ fork) (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
+    (inside : i < state.validators.data.size) (held : state.balances.data[i]? = some balance)
+    (computed : processRewardsAndPenalties config state = .ok after) :
+    ∃ flagDeltas inactivityDeltas result,
+      (List.finRange PARTICIPATION_FLAG_WEIGHTS.length).mapM (getFlagIndexDeltas state altair) =
+        .ok flagDeltas ∧
+      getInactivityPenaltyDeltas config state = .ok inactivityDeltas ∧
+      after.balances.data[i]? = some result ∧
+      -- The reward and the penalty of the validator in each flag's set, then in the inactivity set.
+      let amounts := (flagDeltas ++ [inactivityDeltas]).map fun delta =>
+        ((delta.1.getD i 0).toNat, (delta.2.getD i 0).toNat)
+      -- The final balance plus the penalties is the old balance plus the rewards plus the unpaid.
+      result.toNat + (amounts.map Prod.snd).sum =
+        balance.toNat + (amounts.map Prod.fst).sum + unpaidPenalty balance.toNat amounts := by
+  simp only [processRewardsAndPenalties, later, altair, ↓reduceIte, ↓reduceDIte,
+    bind_ok_iff] at computed
+  obtain ⟨flags, flagged, inactivity, penalized, applied⟩ := computed
+  obtain ⟨result, found, unpaid⟩ := foldlM_applyAllDeltas_balance_unpaid inside held applied
+  exact ⟨flags, inactivity, result, flagged, penalized, found, unpaid⟩
+
+/-- Before Altair and after the first epoch, the unpaid total closes a balance of a successful step.
+
+Its final value plus the penalty is the old one plus the reward plus the unpaid total. -/
+theorem processRewardsAndPenalties_balance_unpaid_of_lt_altair {config : Config} {i : Nat}
+    {balance : Gwei} (before : fork < .altair) (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
+    (inside : i < state.validators.data.size) (held : state.balances.data[i]? = some balance)
+    (computed : processRewardsAndPenalties config state = .ok after) :
+    ∃ rewards penalties result,
+      getAttestationDeltas config state before = .ok (rewards, penalties) ∧
+      after.balances.data[i]? = some result ∧
+      -- The attestation deltas sum every reward and every penalty into one pair, applied once.
+      let amounts := [((rewards.getD i 0).toNat, (penalties.getD i 0).toNat)]
+      -- The final balance plus the penalty is the old balance plus the reward plus the unpaid.
+      result.toNat + (amounts.map Prod.snd).sum =
+        balance.toNat + (amounts.map Prod.fst).sum + unpaidPenalty balance.toNat amounts := by
+  obtain ⟨rewards, penalties, deltas, balances⟩ :=
+    processRewardsAndPenalties_balances_of_lt_altair before later computed
+  obtain ⟨initial, found, fits, result⟩ := (balances i).1 inside
+  obtain rfl : initial = balance := Option.some.inj (found.symm.trans held)
+  refine ⟨rewards, penalties, _, deltas, result, ?_⟩
+  dsimp only
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, unpaidPenalty]
+  rw [toNat_saturatingSub, toNat_add_of_lt fits]
+  omega
+
 /-! ## A bound on what the step adds -/
 
 /-- Bounds at each position by a factor times a quotient bound the sum in the same way. -/
