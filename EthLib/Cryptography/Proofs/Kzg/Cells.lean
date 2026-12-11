@@ -200,60 +200,6 @@ theorem verifyCellKzgProofBatchImpl_duplicateCommitments (setup : TrustedSetup)
   unfold verifyCellKzgProofBatchImpl
   simp [hcell, hcoset, hproof, hcidx, h, throw_bind]
 
-/-- Alias for `verifyCellKzgProofBatchImpl_cellIndices_mismatch`. -/
-theorem computeVerifyCellKzgProofBatchChallenge_mismatch_cellIndices (setup : TrustedSetup)
-    {commitments : Array KZGCommitment}
-    {commitmentIndices : Array CommitmentIndex} {cellIndices : Array CellIndex}
-    {cosetsEvals : Array CosetEvals} {proofs : Array KZGProof}
-    (h : cellIndices.size ≠ commitmentIndices.size) :
-    verifyCellKzgProofBatchImpl setup commitments commitmentIndices cellIndices
-        cosetsEvals proofs
-      = throw (.inputLengthMismatch "cellIndices" commitmentIndices.size
-          cellIndices.size) :=
-  verifyCellKzgProofBatchImpl_cellIndices_mismatch setup h
-
-/-- Alias for `verifyCellKzgProofBatchImpl_cosetsEvals_mismatch`. -/
-theorem computeVerifyCellKzgProofBatchChallenge_mismatch_cosetsEvals (setup : TrustedSetup)
-    {commitments : Array KZGCommitment}
-    {commitmentIndices : Array CommitmentIndex} {cellIndices : Array CellIndex}
-    {cosetsEvals : Array CosetEvals} {proofs : Array KZGProof}
-    (hcell : cellIndices.size = commitmentIndices.size)
-    (h : cosetsEvals.size ≠ commitmentIndices.size) :
-    verifyCellKzgProofBatchImpl setup commitments commitmentIndices cellIndices
-        cosetsEvals proofs
-      = throw (.inputLengthMismatch "cosetsEvals" commitmentIndices.size
-          cosetsEvals.size) :=
-  verifyCellKzgProofBatchImpl_cosetsEvals_mismatch setup hcell h
-
-/-- Alias for `verifyCellKzgProofBatchImpl_proofs_mismatch`. -/
-theorem computeVerifyCellKzgProofBatchChallenge_mismatch_proofs (setup : TrustedSetup)
-    {commitments : Array KZGCommitment}
-    {commitmentIndices : Array CommitmentIndex} {cellIndices : Array CellIndex}
-    {cosetsEvals : Array CosetEvals} {proofs : Array KZGProof}
-    (hcell : cellIndices.size = commitmentIndices.size)
-    (hcoset : cosetsEvals.size = commitmentIndices.size)
-    (h : proofs.size ≠ commitmentIndices.size) :
-    verifyCellKzgProofBatchImpl setup commitments commitmentIndices cellIndices
-        cosetsEvals proofs
-      = throw (.inputLengthMismatch "proofs" commitmentIndices.size
-          proofs.size) :=
-  verifyCellKzgProofBatchImpl_proofs_mismatch setup hcell hcoset h
-
-/-- Alias for `verifyCellKzgProofBatchImpl_commitmentIndexOutOfBounds`. -/
-theorem computeVerifyCellKzgProofBatchChallenge_commitmentIndex_oob (setup : TrustedSetup)
-    {commitments : Array KZGCommitment}
-    {commitmentIndices : Array CommitmentIndex} {cellIndices : Array CellIndex}
-    {cosetsEvals : Array CosetEvals} {proofs : Array KZGProof}
-    (hcell : cellIndices.size = commitmentIndices.size)
-    (hcoset : cosetsEvals.size = commitmentIndices.size)
-    (hproof : proofs.size = commitmentIndices.size)
-    {index : CommitmentIndex}
-    (found : commitmentIndices.find? (· ≥ commitments.size) = some index) :
-    verifyCellKzgProofBatchImpl setup commitments commitmentIndices cellIndices
-        cosetsEvals proofs
-      = throw (.commitmentIndexOutOfBounds index commitments.size) :=
-  verifyCellKzgProofBatchImpl_commitmentIndexOutOfBounds setup hcell hcoset hproof found
-
 /-! ## `verifyCellKzgProofBatch` validation -/
 
 /-- Rejects a `cells` array whose length does not match `commitmentsBytes`. -/
@@ -304,19 +250,6 @@ theorem verifyCellKzgProofBatch_cellIndexOutOfBounds (setup : TrustedSetup)
   unfold verifyCellKzgProofBatch
   rw [h]
   simp [hcells, hproofs, hcidx, found, throw_bind]
-
-/-- Alias for `verifyCellKzgProofBatch_cellIndexOutOfBounds`. -/
-theorem computeVerifyCellKzgProofBatchChallenge_cellIndex_oob (setup : TrustedSetup)
-    {commitmentsBytes : Array Bytes48} {cellIndices : Array CellIndex}
-    {cells : Array Cell} {proofsBytes : Array Bytes48}
-    (hcells : cells.size = commitmentsBytes.size)
-    (hproofs : proofsBytes.size = commitmentsBytes.size)
-    (hcidx : cellIndices.size = commitmentsBytes.size)
-    {index : CellIndex}
-    (found : cellIndices.find? (· ≥ CELLS_PER_EXT_BLOB) = some index) :
-    verifyCellKzgProofBatch setup commitmentsBytes cellIndices cells proofsBytes
-      = throw (.cellIndexOutOfBounds index) :=
-  verifyCellKzgProofBatch_cellIndexOutOfBounds setup hcells hproofs hcidx found
 
 /-- `unpackIndicesBE` rejects any byte buffer whose length is not a multiple of 8. -/
 theorem unpackIndicesBE_bad_size {b : ByteArray} (h : b.size % 8 ≠ 0) :
