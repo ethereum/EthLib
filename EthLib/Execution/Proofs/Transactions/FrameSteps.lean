@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Evm.Call.MessageCall
 public import EthLib.Execution.Proofs.Evm.Instructions.FrameData
+public import EthLib.Execution.Proofs.Transactions.DefaultVerify
 public import EthLib.Execution.Proofs.Transactions.FirstFrame
 public import EthLib.Execution.Proofs.Transactions.Noninterference
 public import EthLib.Execution.Proofs.Transactions.SetDelegate
@@ -174,16 +175,8 @@ theorem checkFrameInclusion_readsMore {chainId : UInt64} {env : BlockEnvironment
 theorem defaultVerifyCode_approved {state state' : TransactionState} {view : FrameView}
     {pool pool' : Nat} {st st' : FrameTxState} {frame : Frame}
     (h : defaultVerifyCode fork state view pool st frame = .approved state' pool' st') :
-    ∃ scope, attemptApproval fork state view pool st scope = .approved state' pool' st' := by
-  unfold defaultVerifyCode at h
-  dsimp only at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  split at h
-  · exact ⟨_, h⟩
-  · cases h
+    ∃ scope, attemptApproval fork state view pool st scope = .approved state' pool' st' :=
+  ⟨_, (defaultVerifyCode_eq_approved_iff.mp h).2.2.2⟩
 
 /-- The default code of a `VERIFY` frame refuses it when no proof frame states its secp256k1 claim.
 
@@ -192,9 +185,8 @@ theorem defaultVerifyCode_refused_of_hasClaim_eq_false {state : TransactionState
     {view : FrameView} {pool : Nat} {st : FrameTxState} {frame : Frame}
     (h : view.env.hasClaim SECP256K1_VERIFIER.toU256 (view.env.tx.resolveTarget frame).toU256
       (U256.fromBeBytes view.env.signatureHash) = false) :
-    defaultVerifyCode fork state view pool st frame = .refused := by
-  unfold defaultVerifyCode
-  simp only [h, Bool.false_eq_true, ↓reduceIte, ite_self]
+    defaultVerifyCode fork state view pool st frame = .refused :=
+  defaultVerifyCode_eq_refused_iff.mpr (.inr (.inr (.inl h)))
 
 /-- The first state of the call of a frame, when the call of the frame at `index` starts. -/
 abbrev framePrepare (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
