@@ -5,13 +5,9 @@ public import EthLib.Cryptography.Proofs.Models.Octets
 /-!
 # scrypt as RFC 7914 writes it
 
-The model follows [RFC 7914][rfc] §§3 to 6.
-
-It leaves out §7 (ASN.1) and the vectors of §§8 to 13.
+The model follows [RFC 7914][rfc] §§3 to 6, without §7 (ASN.1) or the vectors of §§8 to 13.
 
 It imports nothing from the implementation, and takes HMAC-SHA-256 as the parameter `prf`.
-
-It reads and writes numbers with the octets of the models, and adds words as the `uint32` of §3.
 
 It writes PBKDF2 from [RFC 8018 §5.2][pbkdf2], for the one iteration that §6 uses.
 

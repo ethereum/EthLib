@@ -3,10 +3,9 @@ module
 /-!
 # Octets and 32-bit words of the models
 
-Numbers read from octets and written back, least significant octet first, and the sum of two
-32-bit words.
+Numbers read from octets and written back, least significant octet first, and the word sum.
 
-The models of RFC 8439 and RFC 7914 share them, and import nothing from the implementation.
+The models of RFC 8439 and RFC 7914 share them, and they import nothing from the implementation.
 -/
 
 @[expose] public section
