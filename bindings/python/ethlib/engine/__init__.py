@@ -286,7 +286,7 @@ def run_node(
     terminal_total_difficulty: int = 0,
     total_difficulty: int = 0,
 ) -> list[dict[str, Any]]:
-    """The response to each request of a script, and the forkchoice state after it, on one node."""
+    """The response to each request of a script, with the forkchoice state and custody after it."""
     # The node starts from the anchor, valid, as its head, with `state` after it.
     # `total_difficulty` is that of the anchor, which counts only before Paris.
     name, header, ommers = anchor

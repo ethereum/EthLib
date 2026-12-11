@@ -20,12 +20,16 @@ Sources, at commit `1ca0818` of execution-apis:
 - the method [`engine_forkchoiceUpdatedV1`][fcu] of Paris
 - the method [`engine_getPayloadV1`][get] of Paris
 - the [payload building][building] of Paris, which the builds follow
+- the method [`engine_forkchoiceUpdatedV4`][fcu4] of Amsterdam, whose custody set the node adopts
+- the [Engine API extensions][eip8070] of EIP-8070, which add that custody set
 
 [validation]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#payload-validation
 [new]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#engine_newpayloadv1
 [fcu]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#engine_forkchoiceupdatedv1
 [get]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#engine_getpayloadv1
 [building]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#payload-building
+[fcu4]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#engine_forkchoiceupdatedv4
+[eip8070]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#engine-api-extensions
 -/
 
 @[expose] public section
@@ -92,6 +96,11 @@ structure Node where
   finalized : Option Hash32
   /-- The completed builds, by payload ID. -/
   builds : List (PayloadId × StoredPayload)
+  -- `engine_forkchoiceUpdatedV4`, step 3.2: the node samples blob transactions with this set.
+  --
+  -- Bit `i` of the 16 bytes is set when the set holds column `i`.
+  /-- The custody columns that the node adopted last, or none if it has adopted none. -/
+  custody : Option (Vector UInt8 16)
 
 /-- Whether the header of a recent block commits to its ommers and to an empty body.
 
@@ -128,9 +137,12 @@ def ofAnchor (config : ChainConfig) (transition : TransitionConfiguration) (anch
       else none
     else some none
   -- The safe and finalized hashes are zero, and the node knows no finalized block.
+  --
+  -- It has adopted no custody columns yet.
   return { config, transition,
            blocks := (∅ : ByHash KnownBlock).insert hash ⟨⟨_, block⟩, pow, .valid post⟩,
-           forkchoice := ⟨hash, ZERO_HASH, ZERO_HASH⟩, finalized := none, builds := [] }
+           forkchoice := ⟨hash, ZERO_HASH, ZERO_HASH⟩, finalized := none, builds := [],
+           custody := none }
 
 /-- The tree of the known blocks, as the forkchoice update reads it. -/
 def payloadTree (node : Node) : PayloadTree :=
@@ -380,6 +392,35 @@ def forkchoiceUpdatedBuildStep (node : Node) (builder : Builder) (version : Nat)
   | (.ok (status, some id), next) =>
     (.ok (status, some id), next.storeBuild builder version params id)
   | other => other
+
+/-- The node after it adopts the custody columns that an update gives, if it gives any. -/
+def adoptCustody (node : Node) : Option (Vector UInt8 16) → Node
+  -- `engine_forkchoiceUpdatedV4`, step 3.2: the node adopts the given custody set.
+  --
+  -- EIP-8070, step 4: the set that the node holds already leaves it as it was.
+  | some columns => { node with custody := some columns }
+  -- Step 3 applies only to columns that are not `null`.
+  --
+  -- EIP-8070, step 4: `null` changes nothing.
+  | none => node
+
+/-- The step of `engine_forkchoiceUpdated` with its custody set: the response, and the next node.
+
+The response is that of the update that builds, and so is the next node, apart from its custody.
+
+The node then adopts the custody columns of the request, whatever the response. -/
+def forkchoiceUpdatedCustodyStep (node : Node) (builder : Builder) (version : Nat)
+    (params : Json) : Except EngineError (PayloadStatus × Option PayloadId) × Node :=
+  -- `engine_forkchoiceUpdatedV4`, step 3.4: the custody set updates apart from the update.
+  --
+  -- So the update and its build run first, and neither reads the custody set.
+  let (answer, next) := node.forkchoiceUpdatedBuildStep builder version params
+  -- Step 3.2: the node adopts the custody columns of the request, whatever the answer.
+  --
+  -- EIP-8070, step 2: every later sampling request uses that set.
+  --
+  -- A request whose parameters do not decode gives no columns, so the node keeps its set.
+  (answer, next.adoptCustody (forkchoiceUpdatedCustody version params))
 
 /-- The step of `engine_getPayload`: the build of a payload ID, and the node as it was.
 

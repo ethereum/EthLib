@@ -68,11 +68,8 @@ def rewriteNewPayloadParams (version : Nat) (params : Json) : Except EngineError
 
 The attributes are written with the first structure of the version that they fit. -/
 def rewriteForkchoiceUpdatedParams (version : Nat) (params : Json) : Except EngineError Json := do
-  let (state, attributes) ← forkchoiceUpdatedParams version params
-  -- The decoder checked the custody columns, the third value from version 4, then dropped them.
-  let custody ← match params with
-    | .arr items => custodyColumnsOfJson (items[2]?.getD .null)
-    | _ => pure none
+  -- The custody columns, the third value from version 4, are written back as they decode.
+  let (state, attributes, custody) ← forkchoiceUpdatedParamsWithCustody version params
   match attributes with
   | none => return forkchoiceUpdatedParamsJson (fork := .paris) version state none custody
   | some j =>

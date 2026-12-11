@@ -170,10 +170,12 @@ def test_payload_then_update() -> None:
     assert payload == {
         "response": {"result": _status("VALID", B1.hash)},
         "forkchoice": _forkchoice(G),
+        "custodyColumns": None,
     }
     assert update == {
         "response": {"result": _update_result("VALID", B1.hash)},
         "forkchoice": _forkchoice(B1.hash),
+        "custodyColumns": None,
     }
 
 
@@ -200,6 +202,7 @@ def test_chain_of_two() -> None:
     assert responses[2] == {
         "response": {"result": _update_result("VALID", B2.hash)},
         "forkchoice": _forkchoice(B2.hash, B1.hash, G),
+        "custodyColumns": None,
     }
 
 
@@ -219,6 +222,7 @@ def test_reorganization() -> None:
     assert responses[4] == {
         "response": {"result": _update_result("VALID", B1_SIDE.hash)},
         "forkchoice": _forkchoice(B1_SIDE.hash),
+        "custodyColumns": None,
     }
 
 
@@ -229,6 +233,7 @@ def test_accepted_payload_that_fails() -> None:
     assert responses[3] == {
         "response": {"result": _update_result("INVALID", G)},
         "forkchoice": _forkchoice(B1.hash),
+        "custodyColumns": None,
     }
 
 
@@ -264,6 +269,7 @@ def test_descendant_of_an_invalid_payload() -> None:
     assert responses[5] == {
         "response": {"result": _update_result("INVALID", B1.hash)},
         "forkchoice": _forkchoice(B1.hash),
+        "custodyColumns": None,
     }
 
 
@@ -299,6 +305,7 @@ def test_update_to_a_child_of_a_failed_payload() -> None:
     assert responses[4] == {
         "response": {"result": _update_result("INVALID", G)},
         "forkchoice": _forkchoice(B1.hash),
+        "custodyColumns": None,
     }
 
 
@@ -316,6 +323,7 @@ def test_update_to_an_accepted_child_of_an_accepted_payload() -> None:
     assert responses[4] == {
         "response": {"result": _update_result("VALID", b2_side.hash)},
         "forkchoice": _forkchoice(b2_side.hash),
+        "custodyColumns": None,
     }
 
 
@@ -393,4 +401,86 @@ def test_unknown_payload_id() -> None:
     }
     (response,) = _run(request)
     error = {"code": "-38001", "message": "Unknown payload", "data": None}
-    assert response == {"response": {"error": error}, "forkchoice": _forkchoice(G)}
+    assert response == {
+        "response": {"error": error},
+        "forkchoice": _forkchoice(G),
+        "custodyColumns": None,
+    }
+
+
+# Custody columns of version 4 are 16 bytes, one bit for each column, as EIP-8070 writes them.
+# The node holds the bytes that it adopts, so any 16 bytes serve here.
+COLUMNS = bytes([0x01] + [0x00] * 14 + [0x80])
+OTHER_COLUMNS = bytes([0xFF] * 16)
+
+
+def _update_v4(head: bytes, custody: bytes | None) -> dict[str, Any]:
+    """The request of version 4 for a head, without payload attributes, with custody columns."""
+    request = _update(head)
+    request["method"] = "engine_forkchoiceUpdatedV4"
+    request["params"] = [*request["params"], None if custody is None else _hex(custody)]
+    return request
+
+
+def test_update_adopts_custody_columns() -> None:
+    """An update of version 4 with custody columns leaves the node with them.
+
+    It answers as before.
+    """
+    before, update = _run(_update(G), _update_v4(G, COLUMNS))
+    assert before["custodyColumns"] is None
+    assert update == {
+        "response": {"result": _update_result("VALID", G)},
+        "forkchoice": _forkchoice(G),
+        "custodyColumns": _hex(COLUMNS),
+    }
+
+
+def test_custody_columns_stay_until_replaced() -> None:
+    """`null` and updates of earlier versions keep the custody set, and new columns replace it."""
+    responses = _run(
+        _update_v4(G, COLUMNS),
+        _update_v4(G, None),
+        _update(G),
+        _update_v4(G, COLUMNS),
+        _update_v4(G, OTHER_COLUMNS),
+    )
+    assert [r["custodyColumns"] for r in responses] == [_hex(COLUMNS)] * 4 + [_hex(OTHER_COLUMNS)]
+
+
+def test_custody_columns_whatever_the_status() -> None:
+    """The node adopts custody columns when the update is syncing, invalid or an error."""
+    # A safe block that the node does not know is an invalid forkchoice state.
+    state_error = _update_v4(G, COLUMNS)
+    state_error["params"][0] = _update(G, safe=B1_SIDE.hash)["params"][0]
+    # Attributes of version 1 do not have the structure of version 4.
+    attributes_error = _update_v4(G, OTHER_COLUMNS)
+    attributes_error["params"][1] = _update_with_attributes(G, 1)["params"][1]
+    unknown, _, invalid, wrong_state, wrong_attributes = _run(
+        _update_v4(B1.hash, COLUMNS),
+        _new_payload(BAD),
+        _update_v4(BAD.hash, OTHER_COLUMNS),
+        state_error,
+        attributes_error,
+    )
+    assert unknown["response"] == {"result": _update_result("SYNCING", None)}
+    assert unknown["custodyColumns"] == _hex(COLUMNS)
+    assert invalid["response"] == {"result": _update_result("INVALID", G)}
+    assert invalid["custodyColumns"] == _hex(OTHER_COLUMNS)
+    assert wrong_state["response"]["error"]["code"] == "-38002"
+    assert wrong_state["custodyColumns"] == _hex(COLUMNS)
+    assert wrong_attributes["response"]["error"]["code"] == "-38003"
+    assert wrong_attributes["custodyColumns"] == _hex(OTHER_COLUMNS)
+
+
+@pytest.mark.parametrize("custody", [_hex(bytes(15)), _hex(bytes(17)), "0x"])
+def test_custody_columns_of_a_wrong_length(custody: str) -> None:
+    """Custody columns that are not 16 bytes are an invalid parameter.
+
+    The node keeps its set.
+    """
+    request = _update_v4(G, None)
+    request["params"][2] = custody
+    _, rejected = _run(_update_v4(G, COLUMNS), request)
+    assert rejected["response"]["error"]["code"] == "-32602"
+    assert rejected["custodyColumns"] == _hex(COLUMNS)

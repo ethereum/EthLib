@@ -17942,7 +17942,7 @@
       {"constructor": "tooDeepReorg", "code": 38006}]}],
    "error_class": "EngineError",
    "docstring":
-   "The responses to a script of Engine API requests, from a node that knows one block.\n\nThe arguments are the configuration, the state after the block and the block.\n\nThen come the two totals and the requests.\n\nThe result has the response and the forkchoice state of the node after each request."},
+   "The responses to a script of Engine API requests, from a node that knows one block.\n\nThe arguments are the configuration, the state after the block and the block.\n\nThen come the two totals and the requests.\n\nThe result has the response, the forkchoice state and the custody columns after each request."},
   {"summary":
    "The answer to an `engine_getInclusionListV1` request, from the candidates of the node.",
    "signature":

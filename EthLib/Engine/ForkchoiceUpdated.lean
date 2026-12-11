@@ -460,11 +460,13 @@ def custodyColumnsOfJson : Json → Decode (Option (Vector UInt8 16))
   -- Version 4, step 3.1: a value other than `null` is `DATA` of 16 bytes, or `-32602`.
   | j => some <$> fixedBytes "custodyColumns" 16 j
 
-/-- The parameters of a version of the method.
+/-- The parameters of a version of the method, with the custody columns from version 4.
 
-The result is the state, and the attributes when they are an object. -/
-def forkchoiceUpdatedParams (version : Nat) (params : Json) :
-    Decode (ForkchoiceState × Option Json) := do
+The result is the state, the attributes when they are an object, and the custody columns.
+
+The columns are none before version 4, and when the request gives `null` or no third value. -/
+def forkchoiceUpdatedParamsWithCustody (version : Nat) (params : Json) :
+    Decode (ForkchoiceState × Option Json × Option (Vector UInt8 16)) := do
   let params ← paramsArray params
   -- The forkchoice state and the payload attributes, then from version 4 the custody columns.
   let (state, attributes, custody) ← match params, decide (4 ≤ version) with
@@ -488,11 +490,35 @@ def forkchoiceUpdatedParams (version : Nat) (params : Json) :
     | .null => pure none
     | .obj kvs => pure (some (Json.obj kvs))
     | _ => invalid "payloadAttributes: not an object"
+  -- Version 4, parameter 3: the custody columns, which must decode.
+  let custody ← custodyColumnsOfJson custody
+  return (state, attributes, custody)
+
+/-- The parameters of a version of the method.
+
+The result is the state, and the attributes when they are an object.
+
+The custody columns of version 4 must decode, but the forkchoice update does not read them. -/
+def forkchoiceUpdatedParams (version : Nat) (params : Json) :
+    Decode (ForkchoiceState × Option Json) := do
   -- Version 4, step 3.4: the custody set updates apart from the forkchoice update.
   --
-  -- It changes the blob pool only, so columns that decode never change the answer.
-  let _ ← custodyColumnsOfJson custody
+  -- So the update reads the state and the attributes, and columns that decode never change it.
+  let (state, attributes, _) ← forkchoiceUpdatedParamsWithCustody version params
   return (state, attributes)
+
+/-- The custody columns that a request gives, when its parameters decode, and none otherwise.
+
+From version 4 they are its third parameter, and `null` gives none. -/
+def forkchoiceUpdatedCustody (version : Nat) (params : Json) : Option (Vector UInt8 16) :=
+  match forkchoiceUpdatedParamsWithCustody version params with
+  | .ok (_, _, custody) => custody
+  -- Parameters that do not decode are `-32602`, and the request gives no columns.
+  --
+  -- The source does not say whether such a request changes the custody set.
+  --
+  -- EthLib's choice: it does not.
+  | .error _ => none
 
 /-- The parameters of a version of the method as JSON.
 

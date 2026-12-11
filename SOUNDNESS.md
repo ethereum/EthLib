@@ -8241,6 +8241,23 @@ Step 4 concerns the answers of `engine_newPayload`: an update answers `INVALID` 
 A C export runs a script of requests on a node that starts from one block.
 The Python tests run scripts of payloads, updates and reorganizations of empty blocks through it.
 
+From version 4, an update may carry custody columns: 16 bytes, with one bit for each column, which [EIP-8070](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#engine-api-extensions) adds.
+Steps 3.2 and 3.4 of `engine_forkchoiceUpdatedV4` ask the node to adopt that set as a sampler of blob transactions, apart from the forkchoice update.
+The node holds the set that it adopted last (`Node.custody`), and `forkchoiceUpdatedCustodyStep` runs the update that builds, then adopts the columns of the request (`forkchoiceUpdatedCustody`).
+`forkchoiceUpdatedCustodyStep_eq` (`Proofs/Node/Custody.lean`) shows that its answer and its node are those of the update that builds, with the custody set of the request, or the set before when the request gives none.
+So the custody set never changes the answer (`forkchoiceUpdatedCustodyStep_answer_with_custody`), and the node adopts the columns whatever the answer: valid, syncing, invalid or an error (`forkchoiceUpdatedCustodyStep_custody_of_some`).
+`null`, a request before version 4, and the set that the node holds already leave the node as the update that builds leaves it, as step 4 of EIP-8070 asks (`forkchoiceUpdatedCustodyStep_of_none`, `forkchoiceUpdatedCustodyStep_of_custody_eq`).
+`forkchoiceUpdatedCustody_eq_some_iff` (`Proofs/ForkchoiceUpdated.lean`) states when a request gives columns: from version 4, when its parameters decode and its third value is 16 bytes.
+Step 2 of EIP-8070 ties the adoption to a well-formed request, and neither source says what a request whose parameters give `-32602` does to the custody set.
+EthLib's choice is that the node keeps its set (`forkchoiceUpdatedCustodyStep_of_error`).
+
+The model holds the custody set only.
+It does not model the sampling requests, the announcements of `NewPooledTransactionHashes` or the pruning of cells that a change of the set drives, and there the two sources differ in strength.
+For an expanded set, EIP-8070 says that the node MUST issue sampling requests for the new columns and SHOULD announce them, where the method says SHOULD and MAY.
+For a contracted set, EIP-8070 lets the node prune the dropped cells only after it announces the reduced set, and the method says that the pruning SHOULD wait 2 slots after that announcement.
+The steps that the model holds, the adoption of the set and its independence from the update, read the same in both sources.
+The export reports the custody set of the node after each request, and the Python tests run an adoption, `null`, a replacement, columns of the wrong length and each kind of answer through it.
+
 ### Client configuration files
 
 A client configuration file gives each fork a time, in a key made of its name and `Time`, and a blob schedule under its name ([EIP-7840](https://eips.ethereum.org/EIPS/eip-7840#specification), [EIP-7892](https://eips.ethereum.org/EIPS/eip-7892#execution-layer-configuration)).

@@ -68,7 +68,7 @@ theorem consistent_of_ofAnchor {config : ChainConfig} {transition : TransitionCo
           anchor.header.difficulty ≤ total) →
         (⟨config, transition, (∅ : ByHash KnownBlock).insert hash
           ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow, .valid post⟩,
-          ⟨hash, ZERO_HASH, ZERO_HASH⟩, none, []⟩ : Node).Consistent := by
+          ⟨hash, ZERO_HASH, ZERO_HASH⟩, none, [], none⟩ : Node).Consistent := by
       intro pow hp other b hb
       by_cases hne : other = hash
       · subst hne
