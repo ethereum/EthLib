@@ -1022,7 +1022,9 @@ theorem consolidationRequest_cases {fork : Fork} {s t : BeaconState preset fork}
 
 /-- A partial withdrawal leaves the state, or appends one entry for the validator to the queue.
 
-It appends only when the balance exceeds `MIN_ACTIVATION_BALANCE` plus the given amount `owed`.
+It needs compounding credentials, and an effective balance of `MIN_ACTIVATION_BALANCE` or more.
+
+The balance must also exceed `MIN_ACTIVATION_BALANCE` plus the given amount `owed`.
 
 The entry withdraws the lesser of that excess and the amount requested. -/
 theorem requestPartialWithdrawal_cases {electra : .pectra ≤ fork}
@@ -1030,6 +1032,8 @@ theorem requestPartialWithdrawal_cases {electra : .pectra ≤ fork}
     (computed : requestPartialWithdrawal config state electra index validator amount owed =
       .ok after) :
     after = state ∨ ∃ balance withdrawal, getBalance state index = .ok balance ∧
+      hasCompoundingWithdrawalCredential validator = true ∧
+      preset.MIN_ACTIVATION_BALANCE ≤ validator.effectiveBalance ∧
       preset.MIN_ACTIVATION_BALANCE.toNat + owed.toNat < balance.toNat ∧
       (after.pendingPartialWithdrawals electra).data =
         (state.pendingPartialWithdrawals electra).data.push withdrawal ∧
@@ -1057,7 +1061,7 @@ theorem requestPartialWithdrawal_cases {electra : .pectra ≤ fork}
     have difference : (balance - kept).toNat = balance.toNat - kept.toNat :=
       UInt64.toNat_sub_of_le balance kept (UInt64.le_iff_toNat_le.mpr (by omega))
     refine .inr ⟨balance, ⟨index, min (balance - kept) amount, withdrawableEpoch⟩,
-      found, by omega, ?_, rfl, ?_⟩
+      found, eligible.1.1, of_decide_eq_true eligible.1.2, by omega, ?_, rfl, ?_⟩
     · change pending.data = _
       rw [dataEq, queueEq]
     · dsimp only
@@ -1114,7 +1118,8 @@ private theorem processWithdrawalRequest_pendingPartialWithdrawalTotal
     exact ⟨balances_initiateValidatorExit exited, by omega, fun _ => by omega⟩
   · refine ⟨(requestPartialWithdrawal_kept partialOk).2.1, ?_⟩
     rcases requestPartialWithdrawal_cases partialOk with
-      rfl | ⟨requesterBalance, withdrawal, requesterFound, _, appended, withdrawalIndex, amountEq⟩
+      rfl | ⟨requesterBalance, withdrawal, requesterFound, -, -, -, appended, withdrawalIndex,
+        amountEq⟩
     · exact ⟨Nat.le_refl _, fun less => absurd less (Nat.lt_irrefl _)⟩
     -- The new total is the old one, plus the new amount when the request names this validator.
     have totalEq : pendingPartialWithdrawalTotal after electra index =
