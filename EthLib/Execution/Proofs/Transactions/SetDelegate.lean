@@ -10,11 +10,15 @@ public import EthLib.Execution.Transactions.FrameProcess
 
 The default code of a `SENDER` frame to the sender can give it an indicator of EIP-7851.
 
-The operation reverts, halts, or writes the indicator, and `executeFrame` reduces to these outcomes.
+The operation reverts, halts, or writes the indicator.
+
+A frame with no value that pays its target access ends in the outcome of the operation.
 
 The write sets the code of the sender to that indicator, and changes no other account.
 
-It leaves the key of the sender disabled, and never runs once that key is disabled.
+It leaves the key of the sender disabled.
+
+It runs only at an empty code hash, so never for an account whose key is already disabled.
 
 Source: [EIP-8141][eip-8141].
 
@@ -117,9 +121,11 @@ theorem setDelegateOperation_ne_aborted (state : TransactionState) (env : FrameT
   rw [hset] at h
   cases h
 
-/-- The set-delegate operation reverts when the data or the claim is wrong.
+/-- The set-delegate operation reverts exactly when the data or the claim is wrong.
 
-That holds when the data does not have its length, names the zero address, or lacks the claim. -/
+The data is wrong when it does not have its length or names the zero address.
+
+The claim is wrong when the transaction does not prove the secp256k1 claim of the sender. -/
 theorem setDelegateOperation_eq_reverted_iff {state : TransactionState} {env : FrameTxEnv}
     {frame : Frame} {gasLeft pool : Nat} :
     setDelegateOperation fork state env frame gasLeft pool = .reverted ↔
@@ -129,40 +135,8 @@ theorem setDelegateOperation_eq_reverted_iff {state : TransactionState} {env : F
           (U256.fromBeBytes env.signatureHash) = false) := by
   unfold setDelegateOperation
   dsimp only
-  by_cases hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH
-  · rw [dite_eq_left hsize]
-    by_cases hzero : setDelegateAddress frame.data hsize = NULL_ADDRESS
-    · rw [ite_eq_left hzero]
-      exact ⟨fun _ _ => .inl hzero, fun _ => rfl⟩
-    rw [ite_eq_right hzero]
-    cases hclaim : env.hasClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
-        (U256.fromBeBytes env.signatureHash)
-    · rw [Bool.not_false, ite_eq_left rfl]
-      exact ⟨fun _ _ => .inr rfl, fun _ => rfl⟩
-    rw [Bool.not_true, ite_eq_right Bool.false_ne_true]
-    generalize (if state.isAccountAlive env.tx.sender then 0 else NEW_ACCOUNT_STATE_GAS) = c
-    by_cases hpay : pool < c + AUTH_BASE_STATE_GAS ∨ gasLeft < SETSELFDELEGATE_WRITE_GAS
-    · rw [ite_eq_left hpay]
-      constructor
-      · intro h
-        cases h
-      · intro h
-        rcases h hsize with hz | hc
-        · exact absurd hz hzero
-        · cases hc
-    rw [ite_eq_right hpay]
-    obtain ⟨_, hset⟩ := TransactionState.setCode_isOk fork state env.tx.sender
-      (ecdsaDisabledIndicator (setDelegateAddress frame.data hsize))
-    rw [hset]
-    constructor
-    · intro h
-      cases h
-    · intro h
-      rcases h hsize with hz | hc
-      · exact absurd hz hzero
-      · cases hc
-  · rw [dite_eq_right hsize]
-    exact ⟨fun _ h => absurd h hsize, fun _ => rfl⟩
+  repeat' split
+  all_goals simp_all
 
 /-- The set-delegate operation reverts when the data does not have its length. -/
 theorem setDelegateOperation_eq_reverted_of_size_ne {state : TransactionState} {env : FrameTxEnv}
@@ -177,19 +151,19 @@ theorem setDelegateOperation_eq_reverted_of_zero {state : TransactionState} {env
     setDelegateOperation fork state env frame gasLeft pool = .reverted :=
   setDelegateOperation_eq_reverted_iff.mpr fun _ => .inl hzero
 
-/-- The set-delegate operation reverts when the transaction lacks the secp256k1 claim. -/
-theorem setDelegateOperation_eq_reverted_of_no_claim {state : TransactionState} {env : FrameTxEnv}
-    {frame : Frame} {gasLeft pool : Nat}
+/-- The set-delegate operation reverts when the transaction lacks the claim. -/
+theorem setDelegateOperation_eq_reverted_of_hasClaim_eq_false {state : TransactionState}
+    {env : FrameTxEnv} {frame : Frame} {gasLeft pool : Nat}
     (hclaim : env.hasClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
       (U256.fromBeBytes env.signatureHash) = false) :
     setDelegateOperation fork state env frame gasLeft pool = .reverted :=
   setDelegateOperation_eq_reverted_iff.mpr fun _ => .inr hclaim
 
-/-- The set-delegate operation halts when the data and the claim hold, and a pool falls short.
+/-- The set-delegate operation halts exactly when the data and claim hold and a pool falls short.
 
-The state pool pays `AUTH_BASE_STATE_GAS`, plus `NEW_ACCOUNT_STATE_GAS` if the sender is not alive.
+The state gas pays the base cost of an authorization, plus a new account if the sender is dead.
 
-The execution gas pays `SETSELFDELEGATE_WRITE_GAS`. -/
+The execution gas pays the write of the account. -/
 theorem setDelegateOperation_eq_halted_iff {state : TransactionState} {env : FrameTxEnv}
     {frame : Frame} {gasLeft pool : Nat} :
     setDelegateOperation fork state env frame gasLeft pool = .halted ↔
@@ -202,46 +176,10 @@ theorem setDelegateOperation_eq_halted_iff {state : TransactionState} {env : Fra
           gasLeft < SETSELFDELEGATE_WRITE_GAS) := by
   unfold setDelegateOperation
   dsimp only
-  by_cases hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH
-  · rw [dite_eq_left hsize]
-    by_cases hzero : setDelegateAddress frame.data hsize = NULL_ADDRESS
-    · rw [ite_eq_left hzero]
-      constructor
-      · intro h
-        cases h
-      · intro ⟨_, hne, _, _⟩
-        exact absurd hzero hne
-    rw [ite_eq_right hzero]
-    cases hclaim : env.hasClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
-        (U256.fromBeBytes env.signatureHash)
-    · rw [Bool.not_false, ite_eq_left rfl]
-      constructor
-      · intro h
-        cases h
-      · intro ⟨_, _, hc, _⟩
-        cases hc
-    rw [Bool.not_true, ite_eq_right Bool.false_ne_true]
-    generalize (if state.isAccountAlive env.tx.sender then 0 else NEW_ACCOUNT_STATE_GAS) = c
-    by_cases hpay : pool < c + AUTH_BASE_STATE_GAS ∨ gasLeft < SETSELFDELEGATE_WRITE_GAS
-    · rw [ite_eq_left hpay]
-      exact ⟨fun _ => ⟨hsize, hzero, rfl, hpay⟩, fun _ => rfl⟩
-    rw [ite_eq_right hpay]
-    obtain ⟨_, hset⟩ := TransactionState.setCode_isOk fork state env.tx.sender
-      (ecdsaDisabledIndicator (setDelegateAddress frame.data hsize))
-    rw [hset]
-    constructor
-    · intro h
-      cases h
-    · intro ⟨_, _, _, hp⟩
-      exact absurd hp hpay
-  · rw [dite_eq_right hsize]
-    constructor
-    · intro h
-      cases h
-    · intro ⟨h, _, _, _⟩
-      exact absurd h hsize
+  repeat' split
+  all_goals simp_all
 
-/-- The set-delegate operation writes its indicator when the data, the claim and the pools hold. -/
+/-- The set-delegate operation writes exactly when the data, the claim and the pools hold. -/
 theorem setDelegateOperation_eq_written_iff {state state' : TransactionState} {env : FrameTxEnv}
     {frame : Frame} {gasLeft pool gasLeft' pool' : Nat} :
     setDelegateOperation fork state env frame gasLeft pool = .written state' gasLeft' pool' ↔
@@ -269,7 +207,7 @@ theorem setDelegateOperation_eq_written_iff {state state' : TransactionState} {e
   rw [ite_eq_right hpay, hset]
 
 /-- When the data, the claim and both gas pools suffice, the operation writes the indicator. -/
-theorem setDelegateOperation_written_of {state : TransactionState} {env : FrameTxEnv}
+theorem setDelegateOperation_eq_written_of {state : TransactionState} {env : FrameTxEnv}
     {frame : Frame} {gasLeft pool : Nat}
     (hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH)
     (hzero : setDelegateAddress frame.data hsize ≠ NULL_ADDRESS)
@@ -334,7 +272,7 @@ theorem ecdsaDisabled_of_setDelegateOperation (nonempty : IndicatorsNotEmpty)
 
 /-! ## When it runs -/
 
-/-- The set-delegate operation runs from Hegotá in a `SENDER` frame to the sender with no code.
+/-- The operation runs exactly from Hegotá in a `SENDER` frame to the sender with no code.
 
 The sender is no precompile and no protocol verifier, and the data starts with the selector. -/
 theorem runsSetDelegate_eq_true_iff {env : FrameTxEnv} {frame : Frame} {account : Account} :
@@ -398,22 +336,12 @@ theorem runsSetDelegate_eq_false_of_ecdsaDisabled_read {state : TransactionState
 
 /-! ## Frame execution -/
 
-private theorem recordAccountRead_idem (tx : TransactionState) (address : Address) :
-    (tx.recordAccountRead address).recordAccountRead address = tx.recordAccountRead address := by
-  simp only [TransactionState.recordAccountRead]
-  congr 1
-  apply Std.ExtTreeSet.ext_mem
-  intro other
-  simp [Std.ExtTreeSet.mem_insert]
+/-- A set-delegate frame with no value that pays its target access runs the set-delegate operation.
 
-private theorem restoreTxState_self (tx : TransactionState) : tx.restoreTxState tx = tx := by
-  cases tx
-  rfl
+The precompile map, which a simulation can override, must send the sender to no precompile.
 
-/-- A set-delegate frame with no value that pays its access reduces to `setDelegateOperation`.
-
-Its empty-code call stops with no error and keeps all remaining execution and state gas. -/
-theorem executeFrame_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
+Its call to empty code stops with no error and keeps all remaining execution and state gas. -/
+theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun}
     (hruns : runsSetDelegate fork env frame (run.state.getAccount (env.tx.resolveTarget frame)) =
@@ -423,22 +351,25 @@ theorem executeFrame_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {env 
       frame.limits.execution.toNat)
     (hpre : ∀ address, precompiles env.tx.sender = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false) :
-    let access := accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run)
-    let state1 := run.state.recordAccountRead env.tx.sender
-    let warm := (frameWarm fork blockEnv run).insert env.tx.sender
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
-      match setDelegateOperation fork (state1.writePendingCode fork) env frame
-          (frame.limits.execution.toNat - access) frame.limits.state.toNat with
-      | .reverted => .ok ⟨⟨.failure, ⟨access, 0⟩, []⟩, 0, { run with state := state1 }⟩
+      match setDelegateOperation fork
+          ((run.state.recordAccountRead env.tx.sender).writePendingCode fork) env frame
+          (frame.limits.execution.toNat -
+            accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run))
+          frame.limits.state.toNat with
+      | .reverted => .ok ⟨⟨.failure,
+          ⟨accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run), 0⟩, []⟩, 0,
+          { run with state := run.state.recordAccountRead env.tx.sender }⟩
       | .halted => .ok ⟨failedReceipt frame.limits.execution.toNat, 0,
-          { run with state := state1 }⟩
+          { run with state := run.state.recordAccountRead env.tx.sender }⟩
       | .aborted e => .error (.state e)
       | .written written gasLeft pool =>
           .ok ⟨⟨.success, ⟨frame.limits.execution.toNat - gasLeft,
             frame.limits.state.toNat - pool⟩, []⟩, 0,
             { run with
               state := written,
-              journal := { run.journal with warmAddresses := warm } }⟩ := by
+              journal := { run.journal with
+                warmAddresses := (frameWarm fork blockEnv run).insert env.tx.sender } }⟩ := by
   obtain ⟨hfork, _, hnotVer, hcodeHash, hmode, htarget, _, _⟩ :=
     runsSetDelegate_eq_true_iff.mp hruns
   rw [htarget] at hnotVer
@@ -484,7 +415,7 @@ theorem executeFrame_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {env 
       (target := env.tx.sender) (c := .empty)
       (by simp [frameCall, htarget]) (by simp [frameCall, hvalue]) hcode
       (fun _ => delegatedAddress_empty)
-    rw [hgasEq, hresEq, recordAccountRead_idem] at hprep
+    rw [hgasEq, hresEq, TransactionState.recordAccountRead_recordAccountRead] at hprep
     exact hprep
   let first := FirstFrame.ofMeter (fork := fork) (Meter := FrameGasMeter)
     { (frameCall fork blockEnv env gasPrice precompiles index frame
@@ -541,13 +472,15 @@ theorem executeFrame_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {env 
     omega
   simp only [advance, startFrame, first, FirstFrame.ofMeter, frameCall, hwarm, htarget,
     GasMeter.gasLeft, GasMeter.reservoir, GasMeter.commit, GasMeter.start, Option.isNone_none,
-    ↓reduceIte, hruns', restoreTxState_self, throw, throwThe, MonadExceptOf.throw, hused,
-    access, state1]
+    ↓reduceIte, hruns', TransactionState.restoreTxState_self, throw, throwThe,
+    MonadExceptOf.throw, hused, access, state1]
   rfl
 
 /-- A set-delegate frame with wrong data or a missing claim fails and charges only target access.
 
-It uses no state gas and leaves account state unchanged beyond the read of the sender. -/
+The frame carries no value, pays its target access, and maps the sender to no precompile.
+
+It uses no state gas, keeps only the read of the sender, and does not warm the sender. -/
 theorem executeFrame_setDelegate_reverted {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun}
@@ -566,13 +499,16 @@ theorem executeFrame_setDelegate_reverted {blockEnv : BlockEnvironment fork} {en
       .ok ⟨⟨.failure,
         ⟨accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run), 0⟩, []⟩,
         0, { run with state := run.state.recordAccountRead env.tx.sender }⟩ := by
-  rw [executeFrame_of_runsSetDelegate hruns hvalue hbudget hpre]
-  dsimp only
+  rw [executeFrame_eq_of_runsSetDelegate hruns hvalue hbudget hpre]
   rw [setDelegateOperation_eq_reverted_iff.mpr hrev]
 
-/-- A set-delegate frame whose gas pool falls short halts and consumes its execution budget.
+/-- A set-delegate frame with valid data and claim halts when its state or execution gas is short.
 
-It uses no state gas and leaves account state unchanged beyond the read of the sender. -/
+The frame carries no value, pays its target access, and maps the sender to no precompile.
+
+No code is pending when the frame starts.
+
+It consumes its execution budget, uses no state gas, and keeps only the read of the sender. -/
 theorem executeFrame_setDelegate_halted {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun}
@@ -597,8 +533,7 @@ theorem executeFrame_setDelegate_halted {blockEnv : BlockEnvironment fork} {env 
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
       .ok ⟨failedReceipt frame.limits.execution.toNat, 0,
         { run with state := run.state.recordAccountRead env.tx.sender }⟩ := by
-  rw [executeFrame_of_runsSetDelegate hruns hvalue hbudget hpre]
-  dsimp only
+  rw [executeFrame_eq_of_runsSetDelegate hruns hvalue hbudget hpre]
   have hpend : (run.state.recordAccountRead env.tx.sender).pendingCode = ∅ := hpending
   rw [TransactionState.writePendingCode_of_pendingCode_eq_empty fork hpend]
   have hhalted : setDelegateOperation fork (run.state.recordAccountRead env.tx.sender) env frame
@@ -610,21 +545,23 @@ theorem executeFrame_setDelegate_halted {blockEnv : BlockEnvironment fork} {env 
         by rw [TransactionState.isAccountAlive_recordAccountRead]; exact hshort⟩
   rw [hhalted]
 
-/-- A valid set-delegate frame with enough execution and state gas writes the indicator of EIP-7851.
+/-- A set-delegate frame with valid data, claim and gas writes the indicator of EIP-7851.
 
-Its receipt charges target access plus `SETSELFDELEGATE_WRITE_GAS` execution gas.
+The frame carries no value and maps the sender to no precompile.
 
-It charges `AUTH_BASE_STATE_GAS` state gas, plus `NEW_ACCOUNT_STATE_GAS` if the sender is not alive.
+No code is pending when the frame starts.
 
-It emits no logs and gives zero refund. -/
+Its execution gas is the target access plus the write of the account.
+
+Its state gas is the base cost of an authorization, plus a new account if the sender is dead.
+
+It emits no logs, gives no refund, and warms the sender. -/
 theorem executeFrame_setDelegate_written {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun}
     (hruns : runsSetDelegate fork env frame (run.state.getAccount (env.tx.resolveTarget frame)) =
       true)
     (hvalue : frame.value = 0)
-    (hbudget : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
-      frame.limits.execution.toNat)
     (hpre : ∀ address, precompiles env.tx.sender = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false)
     (hpending : run.state.pendingCode = ∅)
@@ -651,19 +588,23 @@ theorem executeFrame_setDelegate_written {blockEnv : BlockEnvironment fork} {env
             state := written,
             journal := { run.journal with
               warmAddresses := (frameWarm fork blockEnv run).insert env.tx.sender } }⟩ := by
+  -- The write gas is not zero, so the budget also pays the target access.
+  have hbudget : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
+      frame.limits.execution.toNat := by
+    have hwrite : 0 < SETSELFDELEGATE_WRITE_GAS := by decide
+    omega
   have hpend : (run.state.recordAccountRead env.tx.sender).pendingCode = ∅ := hpending
   have hpool' : (if (run.state.recordAccountRead env.tx.sender).isAccountAlive env.tx.sender
       then 0 else NEW_ACCOUNT_STATE_GAS) + AUTH_BASE_STATE_GAS ≤ frame.limits.state.toNat := by
     rw [TransactionState.isAccountAlive_recordAccountRead]
     exact hpool
-  obtain ⟨written, hset, hop⟩ := setDelegateOperation_written_of (fork := fork)
+  obtain ⟨written, hset, hop⟩ := setDelegateOperation_eq_written_of (fork := fork)
     (state := run.state.recordAccountRead env.tx.sender) (env := env) (frame := frame)
     (gasLeft := frame.limits.execution.toNat -
       accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run))
     (pool := frame.limits.state.toNat) hsize hzero hclaim hgas hpool'
   refine ⟨written, hset, ?_⟩
-  rw [executeFrame_of_runsSetDelegate hruns hvalue hbudget hpre]
-  dsimp only
+  rw [executeFrame_eq_of_runsSetDelegate hruns hvalue hbudget hpre]
   rw [TransactionState.writePendingCode_of_pendingCode_eq_empty fork hpend, hop]
   rw [TransactionState.isAccountAlive_recordAccountRead]
   dsimp only
