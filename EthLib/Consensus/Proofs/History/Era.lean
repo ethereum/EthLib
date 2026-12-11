@@ -14,6 +14,8 @@ In an accepted file, the indices of each group find its state and each of its bl
 
 So a reader can go straight to any block or state through the indices.
 
+EthLib's reading of empty slots agrees with the SlotIndex text wherever the text reads a block.
+
 A file name joins the configuration, the lowest era, and a short root of the highest era.
 -/
 
@@ -122,6 +124,30 @@ private theorem split_of_mem_groupsOf {records : List Located} {versionAt : Nat}
         ?_, ht, hnot⟩
       conv => lhs; rw [← hsplit, heq]
       simp
+
+/-- The records of a decoded file start with a Version record. -/
+private theorem version_head_of_decodeFile {bytes : ByteArray} {records : List E2store.Record}
+    (decoded : E2store.decodeFile bytes = .ok records) :
+    ∀ r ∈ ((E2store.recordStarts 0 records).zip records).head?, r.2.type = E2store.VERSION := by
+  obtain ⟨-, first, -⟩ := E2store.decodeFile_eq_ok_iff.mp decoded
+  cases records with
+  | nil => simp
+  | cons head rest =>
+    rw [E2store.recordStarts_cons]
+    intro r hr
+    simp only [List.zip_cons_cons, List.head?_cons, Option.mem_def, Option.some.injEq] at hr
+    subst hr
+    simpa using first
+
+/-- In a decoded file, each record of a group starts after the Version record of the group. -/
+theorem lt_of_mem_groupsOf {bytes : ByteArray} {records : List E2store.Record}
+    (decoded : E2store.decodeFile bytes = .ok records) {versionAt : Nat} {g : List Located}
+    (hg : (versionAt, g) ∈ groupsOf ((E2store.recordStarts 0 records).zip records))
+    {x : Located} (hx : x ∈ g) : versionAt < x.1 := by
+  obtain ⟨pre, post, r, split, -, -⟩ :=
+    split_of_mem_groupsOf (version_head_of_decodeFile decoded) hg
+  exact E2store.lt_of_recordStarts_zip (by rw [split, List.append_assoc, List.cons_append])
+    (List.mem_append_left _ hx)
 
 /-- The indices that split off are records of the group, and SlotIndex records. -/
 private theorem splitIndices_spec {records : List Located} {others : List Located}
@@ -439,19 +465,10 @@ private theorem decodeEra_split {preset : Preset} {config : Config} {bytes : Byt
   · simp [hf, Except.mapError, bind, Except.bind] at h
   simp only [hf, Except.mapError, bind, Except.bind] at h
   obtain ⟨⟨versionAt, g⟩, hgm, hrg⟩ := mapM_ok_mem h group hg
-  obtain ⟨hdec, hfirst, hsize⟩ := E2store.decodeFile_eq_ok_iff.mp hf
+  obtain ⟨hdec, -, hsize⟩ := E2store.decodeFile_eq_ok_iff.mp hf
   -- The file starts with a Version record, so each group starts at one.
-  have hhead : ∀ r ∈ ((E2store.recordStarts 0 records).zip records).head?,
-      r.2.type = E2store.VERSION := by
-    cases records with
-    | nil => simp
-    | cons first rest =>
-      rw [E2store.recordStarts_cons]
-      intro r hr
-      simp only [List.zip_cons_cons, List.head?_cons, Option.mem_def, Option.some.injEq] at hr
-      subst hr
-      simpa using hfirst
-  obtain ⟨pre, post, r, hsplit, htype, hnot⟩ := split_of_mem_groupsOf hhead hgm
+  obtain ⟨pre, post, r, hsplit, htype, hnot⟩ :=
+    split_of_mem_groupsOf (version_head_of_decodeFile hf) hgm
   have hmem : (versionAt, r) ∈ (E2store.recordStarts 0 records).zip records := by
     rw [hsplit]
     simp
@@ -469,6 +486,25 @@ theorem decodeEra_versionAt {preset : Preset} {config : Config} {bytes : ByteArr
     rw [hsplit]
     simp
   rw [(readGroup_facts hrg).2.2, (E2store.record_at_mem hdec hmem).1, htype, hsize]
+
+/-- In an accepted file, a SlotIndex record sits at the position of the index of blocks of a group.
+
+Its data reads as that index. -/
+theorem decodeEra_blockIndexAt {preset : Preset} {config : Config} {bytes : ByteArray}
+    {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
+    {group : EraGroup preset} (hg : group ∈ groups) {indexAt : Nat} {index : E2store.Index}
+    (hi : group.blockIndex = some (indexAt, index)) :
+    ∃ length, E2store.readHeader bytes indexAt = .ok ⟨SLOT_INDEX, length⟩ ∧
+      E2store.readIndex (bytes.extract (indexAt + 8) (indexAt + 8 + length)) = .ok index := by
+  obtain ⟨records, _, g, hdec, hgm, hrg⟩ := decodeEra_group h hg
+  rcases (readGroup_facts hrg).2.1 with ⟨-, -, hnone⟩ | ⟨-, bi, blockIndex, slots, hread⟩
+  · rw [hnone] at hi
+    cases hi
+  have same := hread.found.symm.trans hi
+  simp only [Option.some.injEq, Prod.mk.injEq] at same
+  obtain ⟨rfl, rfl⟩ := same
+  obtain ⟨header, data⟩ := E2store.record_at_mem hdec (mem_of_mem_groupsOf hgm hread.mem)
+  exact ⟨_, by rw [header, hread.type], by rw [data, hread.read]⟩
 
 /-- In an accepted file, the indices of each group follow the Version record at its position.
 
@@ -519,12 +555,10 @@ private theorem decodeEra_block_facts {preset : Preset} {config : Config} {bytes
     {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
     {group : EraGroup preset} (hg : group ∈ groups) {block : EraBlock preset}
     (hb : block ∈ group.blocks) :
-    ∃ (records : List E2store.Record) (indexAt : Located) (index : E2store.Index) (slot : Nat)
+    ∃ (records : List E2store.Record) (indexAt : Nat) (index : E2store.Index) (slot : Nat)
       (start : Nat) (record : E2store.Record), E2store.decode bytes = .ok records ∧
-      indexAt ∈ (E2store.recordStarts 0 records).zip records ∧
-      indexAt.2.type = SLOT_INDEX ∧ group.blockIndex = some (indexAt.1, index) ∧
-      E2store.readIndex indexAt.2.data = .ok index ∧
-      (slot, (start : Int)) ∈ indexedSlots group.versionAt indexAt.1 index ∧
+      group.blockIndex = some (indexAt, index) ∧
+      (slot, (start : Int)) ∈ indexedSlots group.versionAt indexAt index ∧
       (start, record) ∈ (E2store.recordStarts 0 records).zip records ∧
       record.type = COMPRESSED_SIGNED_BEACON_BLOCK ∧
       readBlock preset config group.state slot record = .ok block := by
@@ -534,8 +568,7 @@ private theorem decodeEra_block_facts {preset : Preset} {config : Config} {bytes
     cases hb
   obtain ⟨⟨slot, record⟩, hsm, hrb⟩ := mapM_ok_mem hread.blocks block hb
   obtain ⟨start, hsl, hrec⟩ := matchBlocks_mem hread.matched hsm
-  exact ⟨records, bi, blockIndex, slot, start, record, hdec, mem_of_mem_groupsOf hgm hread.mem,
-    hread.type, hread.found, hread.read, hsl,
+  exact ⟨records, bi.1, blockIndex, slot, start, record, hdec, hread.found, hsl,
     mem_of_mem_groupsOf hgm ((List.takeWhile_prefix _).subset hrec),
     by simpa using List.all_eq_true.mp List.all_takeWhile _ hrec, hrb⟩
 
@@ -597,16 +630,13 @@ theorem decodeEra_block {preset : Preset} {config : Config} {bytes : ByteArray}
           E2store.readHeader bytes pos = .ok ⟨COMPRESSED_SIGNED_BEACON_BLOCK, length⟩ ∧
           Networking.Snappy.decodeFrames (bytes.extract (pos + 8) (pos + 8 + length)) = .ok ssz ∧
           Ssz.SszType.deserialize (SignedBeaconBlock preset block.fork) ssz = .ok block.block := by
-  obtain ⟨records, indexAt, index, slot, start, record, hdec, hbim, hbit, hbig, hbidx, hsl, hrec,
-    hrt, hrb⟩ := decodeEra_block_facts h hg hb
+  obtain ⟨records, indexAt, index, slot, start, record, hdec, hbig, hsl, hrec, hrt, hrb⟩ :=
+    decodeEra_block_facts h hg hb
   obtain ⟨i, hi, hne, hslot, hstart⟩ := mem_indexedSlots hsl
   obtain ⟨ssz, hd, -, hs, -, hbs, -, -⟩ := readBlock_facts hrb
-  obtain ⟨hih, hix⟩ := E2store.record_at_mem hdec hbim
   obtain ⟨hh, hx⟩ := E2store.record_at_mem hdec hrec
-  refine ⟨indexAt.1, index, hbig, ⟨indexAt.2.data.size, ?_, ?_⟩, i, hi, ?_, hne, start,
+  refine ⟨indexAt, index, hbig, decodeEra_blockIndexAt h hg hbig, i, hi, ?_, hne, start,
     record.data.size, ssz, hstart, ?_, ?_, hs⟩
-  · rw [hih, hbit]
-  · rw [hix, hbidx]
   · rw [hbs, hslot]
   · rw [hh, hrt]
   · rw [hx, hd]
@@ -624,7 +654,7 @@ theorem decodeEra_blockRoot {preset : Preset} {config : Config} {bytes : ByteArr
       block.fork = forkAtSlot preset config block.slot.toNat ∧
       Ssz.SszType.hashTreeRoot block.block.message = .ok block.root ∧
       getBlockRootAtSlot group.state block.slot = .ok block.root := by
-  obtain ⟨_, _, _, slot, _, _, -, -, -, -, -, -, -, -, hrb⟩ := decodeEra_block_facts h hg hb
+  obtain ⟨_, _, _, slot, _, _, -, -, -, -, -, hrb⟩ := decodeEra_block_facts h hg hb
   obtain ⟨-, -, hfork, -, hms, hbs, hroot, hget⟩ := readBlock_facts hrb
   exact ⟨hms, hbs ▸ hfork, hroot, hget⟩
 
@@ -686,6 +716,178 @@ theorem decodeEra_emptySlot {preset : Preset} {config : Config} {bytes : ByteArr
       getBlockRootAtSlot group.state (UInt64.ofNat (index.start + i)) = .ok root := by
   obtain ⟨_, _, _, rfl, hread⟩ := decodeEra_blocksRead h hg hi
   exact checkEmptySlots_root hread.empty hlt hz h0
+
+/-! ## The SlotIndex reading of offsets -/
+
+/-- Whether an offset marks a slot without a block, as the SlotIndex text reads it. -/
+abbrev IsEmptyOffsetText (offset : Int) : Prop :=
+  -- SlotIndex: an offset of 0 indicates that no data is present for the given slot.
+  offset = 0
+
+/-- EthLib reads an offset as the text does, unless it points at the Version record. -/
+theorem isEmptyOffset_iff_text {versionAt indexAt : Nat} {offset : Int}
+    -- Assume the offset, if it is not 0, points elsewhere than the Version record.
+    (apart : offset ≠ 0 → (indexAt : Int) + offset ≠ versionAt) :
+    IsEmptyOffset versionAt indexAt offset ↔ IsEmptyOffsetText offset := by
+  by_cases zero : offset = 0
+  · simp [IsEmptyOffset, zero]
+  · simp [IsEmptyOffset, zero, apart zero]
+
+/-- The slots that the text gives a block in an index at `indexAt`, with where each points.
+
+They are those that EthLib gives, with the Version record taken at the index itself. -/
+def textIndexedSlots (indexAt : Nat) (index : E2store.Index) : List (Nat × Int) :=
+  -- At the index itself, no offset other than 0 reaches the Version record.
+  --
+  -- So EthLib's test is then that of the text, an offset of 0.
+  indexedSlots indexAt indexAt index
+
+/-- Unless an offset other than 0 points at the Version record, EthLib reads the text's slots. -/
+private theorem indexedSlots_eq_filterMap {versionAt indexAt : Nat} {index : E2store.Index}
+    -- Assume each offset other than 0 points elsewhere than the Version record.
+    (apart : ∀ offset ∈ index.offsets, offset ≠ 0 → (indexAt : Int) + offset ≠ versionAt) :
+    indexedSlots versionAt indexAt index = index.offsets.zipIdx.filterMap fun (offset, i) =>
+      if IsEmptyOffsetText offset then none
+      else some (index.start + i, (indexAt : Int) + offset) := by
+  unfold indexedSlots
+  refine filterMap_congr fun ⟨offset, i⟩ member => ?_
+  rw [List.mk_mem_zipIdx_iff_getElem?] at member
+  simp only [isEmptyOffset_iff_text (apart offset (List.mem_of_getElem? member))]
+
+/-- The text gives each entry whose offset is not 0 a block, where the offset points.
+
+The offset counts bytes from the beginning of the index record. -/
+theorem textIndexedSlots_eq (indexAt : Nat) (index : E2store.Index) :
+    textIndexedSlots indexAt index = index.offsets.zipIdx.filterMap fun (offset, i) =>
+      if IsEmptyOffsetText offset then none
+      else some (index.start + i, (indexAt : Int) + offset) :=
+  indexedSlots_eq_filterMap fun _ _ _ => by omega
+
+/-- EthLib gives the slots of an index the blocks that the text gives them.
+
+That holds unless an offset other than 0 points at the Version record. -/
+theorem indexedSlots_eq_textIndexedSlots {versionAt indexAt : Nat} {index : E2store.Index}
+    -- Assume each offset other than 0 points elsewhere than the Version record.
+    (apart : ∀ offset ∈ index.offsets, offset ≠ 0 → (indexAt : Int) + offset ≠ versionAt) :
+    indexedSlots versionAt indexAt index = textIndexedSlots indexAt index := by
+  rw [textIndexedSlots_eq]
+  exact indexedSlots_eq_filterMap apart
+
+/-- Two loops over a list agree when their bodies agree on each of its elements. -/
+private theorem forM_congr {m : Type → Type} [Monad m] {α : Type} {l : List α}
+    {f g : α → m PUnit} (h : ∀ a ∈ l, f a = g a) : l.forM f = l.forM g := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    show (do f a; l.forM f) = (do g a; l.forM g)
+    rw [h a List.mem_cons_self, ih fun b mem => h b (List.mem_cons_of_mem _ mem)]
+
+/-- EthLib checks the empty slots of an index as the text reads them.
+
+That holds unless an offset other than 0 points at the Version record. -/
+theorem checkEmptySlots_eq_text {fork : Fork} {preset : Preset} (state : BeaconState preset fork)
+    {versionAt indexAt : Nat} {index : E2store.Index}
+    -- Assume each offset other than 0 points elsewhere than the Version record.
+    (apart : ∀ offset ∈ index.offsets, offset ≠ 0 → (indexAt : Int) + offset ≠ versionAt) :
+    -- With the Version record taken at the index itself, the test is that of the text.
+    checkEmptySlots state versionAt indexAt index =
+      checkEmptySlots state indexAt indexAt index := by
+  unfold checkEmptySlots
+  refine forM_congr fun ⟨offset, i⟩ member => ?_
+  rw [List.mk_mem_zipIdx_iff_getElem?] at member
+  simp only [isEmptyOffset_iff_text (apart offset (List.mem_of_getElem? member)),
+    isEmptyOffset_iff_text (versionAt := indexAt) (indexAt := indexAt) (offset := offset)
+      fun _ => by omega]
+
+/-- Each slot that block records match points at the start of one of them. -/
+private theorem matchBlocks_start {slots : List (Nat × Int)} {records : List Located}
+    {out : List (Nat × E2store.Record)} (h : matchBlocks slots records = .ok out)
+    {slot : Nat × Int} (member : slot ∈ slots) : ∃ record ∈ records, slot.2 = record.1 := by
+  induction slots generalizing records out with
+  | nil => cases member
+  | cons s ss ih =>
+    obtain ⟨_, pos⟩ := s
+    cases records with
+    | nil => cases h
+    | cons r rs =>
+      obtain ⟨start, record⟩ := r
+      rw [matchBlocks] at h
+      split at h
+      · rename_i here
+        cases rest : matchBlocks ss rs with
+        | error e => rw [rest] at h; cases h
+        | ok _ =>
+          rcases List.mem_cons.mp member with rfl | later
+          · exact ⟨_, List.mem_cons_self, here⟩
+          · obtain ⟨found, inside, starts⟩ := ih rest later
+            exact ⟨found, List.mem_cons_of_mem _ inside, starts⟩
+      · cases h
+
+/-- Where the text matches the slots of an index with blocks, offsets miss the Version record.
+
+That holds for each offset other than 0.
+
+Assume every block record starts after the Version record. -/
+theorem apart_of_matchBlocks_text {versionAt indexAt : Nat} {index : E2store.Index}
+    {records : List Located} {out : List (Nat × E2store.Record)}
+    (matched : matchBlocks (textIndexedSlots indexAt index) records = .ok out)
+    (after : ∀ record ∈ records, versionAt < record.1) :
+    ∀ offset ∈ index.offsets, offset ≠ 0 → (indexAt : Int) + offset ≠ versionAt := by
+  intro offset inside nonzero pointed
+  -- The text gives that entry a block, so a block record starts at the Version record.
+  obtain ⟨i, found⟩ := List.getElem?_of_mem inside
+  obtain ⟨lt, rfl⟩ := List.getElem?_eq_some_iff.mp found
+  obtain ⟨record, inside, starts⟩ := matchBlocks_start matched
+    (mem_indexedSlots_of_not_isEmptyOffset (versionAt := indexAt) lt (by omega))
+  have := after record inside
+  omega
+
+/-- Where the text matches the slots of an index with block records, EthLib matches the same.
+
+Assume every block record starts after the Version record. -/
+theorem matchBlocks_of_text {versionAt indexAt : Nat} {index : E2store.Index}
+    {records : List Located} {out : List (Nat × E2store.Record)}
+    (matched : matchBlocks (textIndexedSlots indexAt index) records = .ok out)
+    (after : ∀ record ∈ records, versionAt < record.1) :
+    matchBlocks (indexedSlots versionAt indexAt index) records = .ok out := by
+  rw [indexedSlots_eq_textIndexedSlots (apart_of_matchBlocks_text matched after)]
+  exact matched
+
+/-- In a decoded file, where the text matches an index with records of a group, so does EthLib.
+
+It matches the same records to the same slots, and checks the empty slots as the text reads them. -/
+theorem matchBlocks_checkEmptySlots_of_text {bytes : ByteArray} {records : List E2store.Record}
+    (decoded : E2store.decodeFile bytes = .ok records) {versionAt : Nat} {g : List Located}
+    (hg : (versionAt, g) ∈ groupsOf ((E2store.recordStarts 0 records).zip records))
+    {blocks : List Located} (sub : blocks ⊆ g) {indexAt : Nat} {index : E2store.Index}
+    {out : List (Nat × E2store.Record)}
+    (matched : matchBlocks (textIndexedSlots indexAt index) blocks = .ok out) :
+    matchBlocks (indexedSlots versionAt indexAt index) blocks = .ok out ∧
+      ∀ {fork : Fork} {preset : Preset} (state : BeaconState preset fork),
+        checkEmptySlots state versionAt indexAt index =
+          checkEmptySlots state indexAt indexAt index := by
+  have after : ∀ record ∈ blocks, versionAt < record.1 := fun record inside =>
+    lt_of_mem_groupsOf decoded hg (sub inside)
+  exact ⟨matchBlocks_of_text matched after,
+    fun state => checkEmptySlots_eq_text state (apart_of_matchBlocks_text matched after)⟩
+
+/-- In an accepted file, an entry of an index of blocks that marks an empty slot points at a header.
+
+That header has the type of a SlotIndex record or of a Version record. -/
+theorem decodeEra_emptyOffset {preset : Preset} {config : Config} {bytes : ByteArray}
+    {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
+    {group : EraGroup preset} (hg : group ∈ groups) {indexAt : Nat} {index : E2store.Index}
+    (hi : group.blockIndex = some (indexAt, index)) (i : Nat) (hlt : i < index.offsets.length)
+    (hz : IsEmptyOffset group.versionAt indexAt index.offsets[i]) :
+    ∃ (pos : Nat) (header : E2store.Header), (indexAt : Int) + index.offsets[i] = pos ∧
+      E2store.readHeader bytes pos = .ok header ∧
+      (header.type = SLOT_INDEX ∨ header.type = E2store.VERSION) := by
+  rcases hz with zero | version
+  · -- An offset of 0 points at the index record itself.
+    obtain ⟨_, read, -⟩ := decodeEra_blockIndexAt h hg hi
+    exact ⟨indexAt, _, by rw [zero, Int.add_zero], read, .inl rfl⟩
+  · -- The other form points at the Version record of the group.
+    exact ⟨group.versionAt, _, version, decodeEra_versionAt h hg, .inr rfl⟩
 
 /-! ## The name of a file -/
 

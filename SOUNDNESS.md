@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1411 | 14 |
-| altair | 1427 | 14 |
-| bellatrix | 1438 | 14 |
-| shapella | 1448 | 14 |
-| dencun | 1462 | 14 |
-| pectra | 1488 | 14 |
-| fusaka | 1494 | 14 |
-| glamsterdam | 1606 | 16 |
-| hegota | 1593 | 16 |
+| phase0 | 1414 | 14 |
+| altair | 1430 | 14 |
+| bellatrix | 1441 | 14 |
+| shapella | 1451 | 14 |
+| dencun | 1465 | 14 |
+| pectra | 1491 | 14 |
+| fusaka | 1497 | 14 |
+| glamsterdam | 1609 | 16 |
+| hegota | 1596 | 16 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -4431,9 +4431,26 @@ A reader that follows the text alone rejects each such file that has an empty sl
 EthLib's choice, until the text settles: an offset marks an empty slot when it is 0 or when it points at the Version record of its group (`IsEmptyOffset`, `Consensus/History/Era.lean`).
 The [era document](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era.md) lets groups be split and combined.
 Measured from the group, the reading still holds when published files are joined into one.
-Neither form can point at a block.
-An offset of 0 points at the index itself, and the other form at a Version record.
-So the choice rejects no file that the text accepts, and it reads no block that is not there; no theorem states this.
+`IsEmptyOffsetText` and `textIndexedSlots` (`Consensus/Proofs/History/Era.lean`) model the reading of the text, in which only an offset of 0 marks an empty slot.
+`IsEmptyOffsetText` transcribes the prose of the [SlotIndex text](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/0x6932.md), which defines no function of its own.
+`textIndexedSlots` is defined through `indexedSlots`, with the Version record taken at the index itself, where no offset other than 0 reaches it.
+`textIndexedSlots_eq` shows that it is then the reading of the text: each entry whose offset is not 0 gets a block, where the offset points.
+`isEmptyOffset_iff_text` shows that the two readings agree on an offset that is 0 or that points elsewhere than the Version record of its group.
+`indexedSlots_eq_textIndexedSlots` shows that, when every offset of an index meets that premise, EthLib gives its slots the blocks and positions that the text gives them.
+`checkEmptySlots_eq_text` shows that, under the same premise, EthLib checks the empty slots of the index as the text reads them.
+The premise fails exactly on the published form, an offset other than 0 that points at the Version record.
+`apart_of_matchBlocks_text` shows that such an offset leaves the text's slots unmatched by block records that all start after the Version record.
+So a reader that follows the text does not match the blocks of such a file.
+`matchBlocks_of_text` shows that, wherever the text matches the slots of an index with such block records, EthLib matches the same records to the same slots.
+Its premise holds for the records of every group of a decoded file, accepted or not: each starts after the Version record of its group (`lt_of_mem_groupsOf`).
+`matchBlocks_checkEmptySlots_of_text` joins these for the records of a group of a decoded file.
+Where the text matches them to an index, EthLib matches the same records to the same slots and checks the empty slots as the text reads them.
+Apart from the slots it matches and the empty slots it checks, `readGroup` does not read whether an offset marks an empty slot, so the choice rejects no file that the text accepts.
+No theorem states that for a whole file, since that needs a second reader that follows the text.
+`decodeEra_emptyOffset` shows that, in an accepted file, an entry that marks an empty slot points at a position where a header reads, with the type of a SlotIndex record or of a Version record.
+An offset of 0 points at the position of the index of blocks, where a SlotIndex record sits (`decodeEra_blockIndexAt`).
+The other form points at the position of the group, where a Version record sits (`decodeEra_versionAt`).
+Neither is the type of a block record, so the choice reads no block that is not there.
 `decodeEra_versionAt` and `decodeEra_groupRecords` (`Consensus/Proofs/History/Era.lean`) state that the position a group records is that of the Version record right before its indices.
 `decodeEra_entry` states that every entry that marks no empty slot has its block.
 `decodeEra_emptySlot` states that every empty slot but the first slot of the era repeats the block root of the slot before it.
