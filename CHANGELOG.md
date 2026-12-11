@@ -3063,6 +3063,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, the check of a payload envelope against the state after its block checks the signature last, after the match with the block and its bid, the timestamp and the withdrawals, as consensus-specs#5771 orders it (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  An envelope that fails several checks reports the first that fails in the new order (`verifyExecutionPayloadEnvelope`, `Consensus/Transition/Payload.lean`).
+  The match is `checkEnvelopeMatchesBlock` (new), and `checkEnvelopeMatchesBlock_ok_iff` (new) states it; `verifyExecutionPayloadEnvelope_ok_iff` keeps its statement.
+  `verifyBackfilledEnvelope`, `isOriginalBuilder` and `verifyBackfilledEnvelopeSignature` (`Consensus/ReqResp/EnvelopeBackfill.lean`, new) check the envelopes that a node backfills below its checkpoint, and `Consensus/Proofs/ReqResp/EnvelopeBackfill.lean` (new) states their checks.
+
 - In Lean on the PQ branch, the default code of a frame transaction runs the set-delegate operation of [EIP-8141 at 4ac9c0fd](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#set-delegate-operation) (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   A `SENDER` frame to a sender with no code, whose data starts with `SET_DELEGATE_SELECTOR` (`0xca5eb5e1`, new), sets the code of the sender to `0xef0101 || delegate` (`runsSetDelegate`, `setDelegateOperation`, `SetDelegateOutcome`, new, `Execution/Transactions/FrameProcess.lean`).
   It reverts for data of other than `SET_DELEGATE_DATA_LENGTH` (24, new) bytes, a zero delegate or no secp256k1 claim of the sender; it halts when the state gas cannot pay `AUTH_BASE_STATE_GAS`, plus `NEW_ACCOUNT_STATE_GAS` for a sender that does not exist, or the execution gas cannot pay `SETSELFDELEGATE_WRITE_GAS`.

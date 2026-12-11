@@ -88,16 +88,16 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1527 | 19 |
-| altair | 1545 | 19 |
-| bellatrix | 1556 | 19 |
-| shapella | 1566 | 19 |
-| dencun | 1580 | 19 |
-| pectra | 1607 | 19 |
-| fusaka | 1612 | 19 |
-| glamsterdam | 1727 | 22 |
-| hegota | 1721 | 22 |
-| pq | 1711 | 22 |
+| phase0 | 1529 | 19 |
+| altair | 1547 | 19 |
+| bellatrix | 1558 | 19 |
+| shapella | 1568 | 19 |
+| dencun | 1582 | 19 |
+| pectra | 1609 | 19 |
+| fusaka | 1614 | 19 |
+| glamsterdam | 1732 | 22 |
+| hegota | 1726 | 22 |
+| pq | 1716 | 22 |
 <!-- end generated -->
 
 EthLib holds only some rules of PQ, and a rule it lacks reads PQ as Heze.
@@ -4264,6 +4264,16 @@ A chain younger than the window of block requests needs that exception, since it
 `chain_backfillFromAnchor` shows that the backfilled blocks, followed by the anchor block, form a chain in increasing order of slot.
 So the backfilled part of the blocks of a node meets the hypotheses of `isValidBlocksByRangeResponse_of_serveBlocksByRange`; no theorem composes it with the blocks above the anchor.
 The key comes from the anchor state, which keeps every validator that ever joined, so an earlier proposer has its key there.
+
+From Gloas, a node that backfills the envelopes of the blocks below its weak subjectivity checkpoint MUST check each one with the check that the source gives (`Consensus/ReqResp/EnvelopeBackfill.lean`).
+`verifyBackfilledEnvelope` takes the block of the envelope and the next block of the chain.
+The bid of the next block must name the block hash of the payload as its parent, the envelope must match its block, the parent of that block and its bid, and the execution layer must find the block hash right.
+The match is `checkEnvelopeMatchesBlock`, which the check of an envelope against the state after its block runs too; `verifyBackfilledEnvelope_ok_iff` states the checks.
+The source says that the signature of a backfilled envelope adds no security for the node, since builder indices are reused and the node lacks the states of the past.
+It gives a signature check for a state at or after the block, which `verifyBackfilledEnvelopeSignature` follows.
+The key is that of the proposer of the block for a self-build, or that of a builder whose first deposit is in an epoch before that of the block (`isOriginalBuilder`); for any other envelope there is no check.
+`verifyBackfilledEnvelopeSignature_of_unknown` and `verifyBackfilledEnvelopeSignature_ok_iff` state the two cases.
+The model does not say when a node runs the signature check, nor how it stores the envelopes that it cannot check.
 
 From Fulu, the status of a node gives its earliest available slot: the slot of its earliest block.
 The source adds that a node that serves all blocks of the retention period of sidecars, but not all sidecars, gives the earliest slot from which it serves all sidecars.
