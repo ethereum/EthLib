@@ -9,11 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `LinkWithChurn.le_of_run` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the churn term of a link of the current or the previous epoch, at the state that caches the roots of the last slot of a run, by twice the bound of `churnTerm_le` at the end of the run (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `LinkWithChurn.le_of_run` (new, `Consensus/Proofs/Transition/FfgSlackChurn.lean`) bounds the churn term of a link of the current or the previous epoch, at the state that caches the roots of the last slot of a run, by twice the bound of `churnTerm_le` at the end of the run (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes the link as a premise.
-  `churnTerm_processSlot` (new, same file) shows that caching the roots of a slot keeps that churn term.
-  `Consensus/Proofs/Transition/DepartureQueue/Window.lean` imports `Consensus/Proofs/Transition/FfgJustification.lean` publicly, since a statement reads `LinkWithChurn`.
-  `exitTerm_le` (new, same file) bounds the stake that leaves the active set at an epoch other than the far future by the departure queues, and `churnTerm_le` follows from it, with its statement unchanged.
+  `stake_sdiff_getActiveValidatorIndices_processSlot` (new, same file) shows that caching the roots of a slot keeps the stake of the validators active in one epoch and not in another.
+  `stake_sdiff_getActiveValidatorIndices_le_of_run` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the stake that leaves the active set at an epoch other than the far future by the departure queues, and `churnTerm_le` follows from it.
+  `Run.departureAllowance` (new, same file) names the three parts of that bound other than the exits already set at the start of the run: the exit queue, the consolidation queue and the rise of the charged effective balances.
+  `churnTerm_le` now states those three parts as `Run.departureAllowance`, which unfolds to the same terms.
   `stake_sdiff_activeSetAt_le_of_run` and `slack_le_of_mem_justifyingBalances` (new, `Consensus/Proofs/Transition/FfgSlackChurn.lean`) bound the slack of a checkpoint along a chain, under each of its weights, by those queues, given a run from Electra to the state of the weight, which the caller supplies.
   `exists_exitEpoch_eq_of_mem_sdiff_active_next` (new, `Consensus/Proofs/Transition/FfgJustification.lean`) gives the exit of a validator active in one epoch and not the next, and the lemma for the previous and the current epoch follows from it.
   `getPreviousEpoch_eq_of_genesis` (new, `Consensus/Proofs/Accessors.lean`) gives the previous epoch as the current one at epoch zero.
