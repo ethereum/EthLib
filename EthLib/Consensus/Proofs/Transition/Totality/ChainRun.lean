@@ -481,10 +481,7 @@ theorem blockLimits_mainnet_of_body {fork : Fork} (before : fork < .glamsterdam)
       blockLoadBound body ≤ BlockLimits.mainnet.load ∧
       (blockWithdrawalRequests body).length ≤ BlockLimits.mainnet.withdrawals := by
   have gloas : ¬ .glamsterdam ≤ fork := Nat.not_le.mpr before
-  have deposits : blockDepositCount body ≤ 16 := by
-    have bound := (body.deposits (Nat.lt_trans before (by decide))).size_le before
-    have limit : Preset.mainnet.MAX_DEPOSITS.toNat = 16 := by decide
-    simpa [blockDepositCount, before, limit] using bound
+  have deposits : blockDepositCount body ≤ 16 := blockDepositCount_le body
   have requests : blockRequestCount body ≤ 2 ^ 13 + 2 := by
     unfold blockRequestCount
     split

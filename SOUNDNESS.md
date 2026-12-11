@@ -11478,7 +11478,8 @@ A `Run` is not the run of empty slots of `RunHolds` above.
 A block step of a `Run` applies its block to a state already at the slot of the block, and a `Run` may start with one, so `ChainReaches` does not describe it.
 `ChainHolds.of_processBlock` (`Proofs/Transition/Totality/ChainBlock.lean`) keeps the facts across such a block, and `ChainHolds.of_stateTransitionAcross` reads it after the slots that lead to the block.
 `ChainHolds.of_run` takes the hypotheses of the chain, read on the steps of the `Run`, and each stays an assumption: every block within the limits (`Run.BlocksBounded`), what the blocks spend within the allowance (`Run.spent`), and the signers within the active balance at each slot step that ends an epoch (`Run.SignersAtEnds`).
-An honest proposer need not keep the first two, since its block carries every deposit that the state expects, of any amount.
+Before Fulu an honest proposer need not keep the first two, since its block carries every deposit that the state expects, of any amount.
+From Fulu the state expects none, and the next paragraph gives the first two for the honest block of the liveness model.
 An honest run need not keep the third either: a validator that signed in the previous epoch and exits at the epoch boundary is no longer active.
 It also takes the facts of the chain at the first state, the conditions of the chain (`ChainConditions`), a chain that ends by the last epoch of the conditions, a step that covers the limits, a positive inclusion delay, a positive withdrawal delay, an increment at most the activation balance, and the last slot of the `Run` within the epochs of the chain.
 The count of blocks needs one more hypothesis: if the first state is after its latest block header, one more block than those counted so far fits the slots since the first epoch of the chain.
@@ -11487,7 +11488,27 @@ It holds when no block is counted, since the facts of a chain put the first stat
 `advanceSlotAcross_exists_ok_of_run` (`Proofs/Transition/Totality/ChainRun.lean`) gives the slot step from the last state of such a `Run`, with the upgrades due.
 It adds the hypotheses of one slot step at that state: the epoch of the next slot within the epochs of the chain, the signers and the draws of the epoch transition if that slot ends an epoch, the draws of the upgrades due, a sized state from Gloas, and the epoch limit before Altair.
 It also takes the beacon state as a lawful SSZ type and nonzero lengths of the vectors of roots, slashings and mixes, as `ChainHolds.advanceSlotAcross_exists_ok` does.
-No theorem shows these hypotheses for an honest `Run` of plausible liveness, and no mainnet corollary instantiates `ChainHolds.of_run`.
+No mainnet corollary instantiates `ChainHolds.of_run`.
+
+`Consensus/Proofs/HonestRunSlotSteps.lean` gives the first two of these hypotheses for an honest `Run` of plausible liveness that starts at a fork from Fulu on.
+Honest here means the model's honest block (`HonestBlock`, `Consensus/Proofs/HonestBlockInput.lean`) with its restrictions: it carries no slashing, from Electra to Fulu no request of the execution layer, and from Gloas no request of the payload of its parent.
+These are restrictions of the model, so a block that carries a slashing or a request is not covered.
+`HonestBlock.blockBounded` shows that the body of such a block is within limits (`BlockBounded`) that allow `MAX_DEPOSITS` deposits and a load of twice that, when the limits bound the Gwei of its deposits.
+Its slashings and its withdrawal requests meet any limit, since it carries none (`HonestBlock.blockSlashingCount_eq_zero`, `HonestBlock.blockWithdrawalRequests_eq_nil`).
+Before Fulu the bound on the Gwei of its deposits is an assumption: the block carries the deposits that the state expects, and the model does not fix their amounts.
+From Fulu the state expects no deposit, so the block carries none: it is within any limits and spends nothing (`HonestBlock.blockBounded_of_fusaka`, `HonestBlock.blockSpend_eq_zero_of_fusaka`).
+`Run.Honest.blocksBounded` and `Run.Honest.blocksBounded_of_fusaka` state the two forms for the blocks of an honest `Run`, the first with the bound on the Gwei assumed at each block.
+`Run.Honest.spent_eq_zero_of_fusaka` shows that an honest `Run` that starts at a fork from Fulu on spends nothing.
+`Run.Honest.advanceSlotAcross_exists_ok` then gives the slot step from the last state of an honest `Run` that starts at a fork from Fulu on, with no hypothesis on its blocks and none on what they spend.
+Every other hypothesis of `advanceSlotAcross_exists_ok_of_run` stays an assumption there.
+Of the chain these are the facts at the first state, the conditions, a chain that ends by the last epoch of the conditions, a step that covers some limits, the two positive delays, the increment, and the room for a block at the first state.
+Of the run they are the signers at each slot step that ends an epoch.
+At the last state they are the epoch, the signers, the draws and the sized state from Gloas.
+The signers can still fail for an honest `Run`, for the reason above.
+The epoch limit before Altair needs no hypothesis from Fulu.
+No witness shows that these hypotheses hold together at a state from Fulu: the witness of the chain theorem is at the Altair fork epoch, and no witness yet covers a run across the Electra fork epoch.
+Before Fulu no theorem gives the slot step of an honest `Run`: a caller applies `advanceSlotAcross_exists_ok_of_run` to `Run.Honest.blocksBounded`, with what the blocks spend within the allowance as a further assumption.
+No theorem of plausible liveness reads `Run.Honest.advanceSlotAcross_exists_ok`.
 
 The root of a voluntary exit request (`voluntaryExitDomain_of_requestSigningRoot`) holds for the fork info of the state under one hypothesis (`exitForkVersion_ofState`).
 The fork epoch of the state must be at least `DENEB_FORK_EPOCH` exactly when the state is from Deneb on, since the signer can tell a fork info from Deneb only by that epoch.

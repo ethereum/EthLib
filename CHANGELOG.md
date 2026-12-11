@@ -9,6 +9,21 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Run.Honest.advanceSlotAcross_exists_ok` (new, `Consensus/Proofs/HonestRunSlotSteps.lean`) gives the slot step from the last state of an honest run that starts at a fork from Fulu on (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  An honest run is a run whose blocks are the honest block of the liveness model, `HonestBlock`, which carries no slashing and no request.
+  `Run.Honest.advanceSlotAcross_exists_ok` takes the hypotheses of `advanceSlotAcross_exists_ok_of_run` without the limits on the blocks, the allowance and the epoch limit before Altair.
+  No witness shows that the remaining hypotheses hold together at a state from Fulu.
+  `HonestBlock.blockBounded` (new, same file) shows that an honest block body is within limits that bound the Gwei of its deposits and allow `MAX_DEPOSITS` deposits and a load of twice that.
+  The bound on the Gwei of the deposits is an assumption before Fulu.
+  `HonestBlock.blockBounded_of_deposits` (new, same file) states the same from bounds on the Gwei and the count of the deposits of the block and on twice that count.
+  `HonestBlock.blockBounded_of_fusaka` and `HonestBlock.blockSpend_eq_zero_of_fusaka` (new, same file) show that from Fulu an honest block is within any limits and spends nothing.
+  `HonestBlock.blockSlashingCount_eq_zero`, `HonestBlock.blockWithdrawalRequests_eq_nil` and `HonestBlock.blockRequestCount_eq_zero` (new, same file) state that an honest block names no slashed validator and carries no request, at every fork.
+  `HonestBlock.deposits_eq_empty_of_fusaka`, `HonestBlock.blockDepositCount_eq_zero_of_fusaka` and `HonestBlock.blockDepositAmount_eq_zero_of_fusaka` (new, same file) state that from Fulu an honest block carries no deposit.
+  `Run.Honest.blocksBounded` (new, same file) gives `Run.BlocksBounded` for an honest run, with the bound on the Gwei of the deposits assumed at each block.
+  `Run.Honest.blocksBounded_of_fusaka` and `Run.Honest.spent_eq_zero_of_fusaka` (new, same file) give `Run.BlocksBounded` for any limits and `Run.spent` equal to zero, for an honest run that starts at a fork from Fulu on.
+  `blockDepositCount_le` (new, `Consensus/Proofs/Transition/Totality/RegistryLoadBlock.lean`) bounds the deposits of the deposit contract that a block applies by `MAX_DEPOSITS`, and the proof of `blockLimits_mainnet_of_body` reads `blockDepositCount_le`.
+  No existing statement changes.
+
 - In Lean, `DirectSafety.twoRunsAggregateAnyFailProbabilityOn_signedSyncCalls_le_coCdhAdvantage_of_blockCount_le` (new, `Consensus/Proofs/DirectSafety/SignedCallsForgeryStep.lean`) bounds the probability that an aggregate, header, payload attestation or sync aggregate call of two runs wins at the oracle's hashes, in one deposit game, for one forger (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It reads the calls among `DirectSafety.TwoRuns.signedSyncCalls` (new, same file), the signed and payload attestation calls with the sync aggregate calls from Altair.
   A sync aggregate call lists the keys of the members whose bit is set, and each count takes a key every time a call lists it.

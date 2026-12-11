@@ -77,6 +77,17 @@ It also counts each deposit request and each consolidation request. -/
 def blockLoadBound (body : BeaconBlockBody preset fork) : Nat :=
   (if .pectra ≤ fork then 2 else 1) * blockDepositCount body + blockRequestCount body
 
+/-- A block applies at most `MAX_DEPOSITS` deposits of the deposit contract.
+
+Before Gloas the type of the body gives the bound, and from Gloas a block applies none. -/
+theorem blockDepositCount_le (body : BeaconBlockBody preset fork) :
+    blockDepositCount body ≤ preset.MAX_DEPOSITS.toNat := by
+  unfold blockDepositCount
+  split
+  · rename_i before
+    exact (body.deposits (Nat.lt_trans before (by decide))).size_le before
+  · exact Nat.zero_le _
+
 /-! ## Steps that keep the count -/
 
 /-- A write to a validator keeps the count. -/
