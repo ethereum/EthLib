@@ -1281,8 +1281,22 @@ That is certificate validation only: a caller-built state in a Finished phase ca
 `completion_secrets_eq_of_inputs` proves that two completions with equal ECDHE secrets and equal hello and server-Finished transcript boundaries report equal schedule secrets.
 That is only the fact that the schedule is a function of those inputs; it does not prove that received key shares yield equal ECDHE secrets or that the peers saw one transcript.
 
-The cryptographic proofs (`Networking/Proofs/Quic/Tls/Crypto.lean`) prove agreement of honest X25519 exchanges, rejection of all-zero X25519 output, and verification of a generated P-256 CertificateVerify under the matching certificate key.
-No theorem proves P-256 ECDHE agreement here or handshake unforgeability.
+The cryptographic proofs (`Networking/Proofs/Quic/Tls/Crypto.lean`) prove agreement of honest X25519 and P-256 exchanges, rejection of all-zero X25519 output, and verification of a generated P-256 CertificateVerify under the matching certificate key.
+`sharedSecret_p256_eq_ok_iff` gives the P-256 shared secret as SEC 1 v2 §3.3.1 computes it.
+It succeeds exactly when three conditions hold.
+The private key reads as a big-endian scalar `d` in `[1, n - 1]`, for the order `n` of the generator `G`.
+The peer share decodes as an uncompressed point `Q` of the curve (`04 || X || Y`, 65 octets).
+The point `d Q` is not the point at infinity.
+The secret is then the x-coordinate of `d Q` in 32 big-endian octets.
+The third condition always holds once the first two do, since `n` is prime and the cofactor is 1.
+`sharedSecret_p256_eq_ok_of_valid` proves it: every key in range and every share that decodes give a secret.
+`keyShare_p256_eq_ok_iff` gives the key share as the uncompressed encoding of `d G`, for such a scalar.
+`keyShare_p256_eq_ok_of_valid` shows that the key share succeeds for every key in range.
+`sharedSecret_p256_agree` derives agreement: when both key shares succeed, both peers accept one shared secret, the x-coordinate of `(d e) G`.
+It takes each peer's share as the other made it, so it does not cover a share changed in transit.
+`Point.mul_mul` (`Cryptography/Proofs/Secp256r1/Ecdsa.lean`) gives the step `d (e G) = (d e) G`, and `d e` is not `0` modulo the prime `n`, so `(d e) G` is not the point at infinity.
+By `keyShare_p256_eq_ok_iff` and `readScalar_eq_ok_iff`, a private key of `0`, or of `n` or more, makes the key share fail, so the agreement theorem does not cover it.
+No theorem proves handshake unforgeability.
 The step theorems do not establish a complete invariant over every state reachable from initialization.
 The Python tests use independently signed libp2p certificates with known private keys and check both groups, both suites and retries against independent shared-secret, signature, HKDF and HMAC calculations.
 They also check malformed negotiation, signatures, Finished values and post-handshake messages.
