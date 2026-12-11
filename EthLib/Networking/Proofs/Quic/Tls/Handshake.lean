@@ -680,7 +680,7 @@ theorem Reachable.certificateVerify_verified {config : Config} {expected : Optio
         simp [bytes, ByteArray.append_assoc]⟩, authenticated, verified⟩
     all_goals simp [throw, throwThe, MonadExceptOf.throw, bind_ok_iff] at accepted
 
-/-- A reachable dialer's completion reports a chain that signed the server's CertificateVerify.
+/-- The server's CertificateVerify verified under the key of a reachable dialer's completed chain.
 
 The signed content hashes the transcript before that message, which the completed one extends. -/
 theorem clientStep_completion_certificateVerify {config : Config} {expected : ByteArray}
@@ -705,7 +705,7 @@ theorem clientStep_completion_certificateVerify {config : Config} {expected : By
   subst completed
   exact (Reachable.clientStep reached accepted).certificateVerify_verified (.inr rfl)
 
-/-- A reachable listener's completion reports a chain that signed the client's CertificateVerify.
+/-- The client's CertificateVerify verified under the key of a reachable listener's completed chain.
 
 The signed content hashes the transcript before that message, which the completed one extends. -/
 theorem serverStep_completion_certificateVerify {config : Config} {state : State}
