@@ -449,4 +449,13 @@ theorem checkPubkey_of_pubkey_eq_none {secret : ByteArray} {metadata : Metadata}
   unfold checkPubkey
   rw [absent]
 
+/-- For a BLS secret key, the check passes exactly when the field holds its public key. -/
+theorem checkPubkey_eq_true_iff {secret : ByteArray} {metadata : Metadata}
+    {key : Bls.Signatures.SecretKey}
+    (secretKey : Bls.Signatures.SecretKey.fromBytes secret = .ok key) :
+    checkPubkey secret metadata = true ↔ metadata.pubkey = some (Bls.Signatures.skToPk key) := by
+  unfold checkPubkey
+  rw [secretKey]
+  cases metadata.pubkey <;> simp
+
 end EthLib.Cryptography.Keystore

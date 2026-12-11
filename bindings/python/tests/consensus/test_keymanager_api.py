@@ -7,11 +7,12 @@ from pathlib import Path
 from typing import Any, Final
 
 import pytest
+from py_ecc.bls import G2ProofOfPossession as RefBls
 from ruamel.yaml import YAML
 
 from ethlib import consensus
 from ethlib.consensus import SlashingProtectionError
-from ethlib.cryptography import aes, bls, keystore
+from ethlib.cryptography import aes, keystore
 from ethlib.networking import snappy
 from raising import raises
 
@@ -291,6 +292,11 @@ DEFAULTS = (bytes.fromhex(DEFAULT_FEE_RECIPIENT[2:]), DEFAULT_GAS_LIMIT, DEFAULT
 SECRETS = [bytes(31) + bytes([n]) for n in (1, 2, 3)]
 
 
+def _pubkey(secret: bytes) -> str:
+    """The public key of a secret key, from the reference BLS implementation, as bare hex."""
+    return RefBls.SkToPk(int.from_bytes(secret, "big")).hex()
+
+
 def _keystore_document(secret: bytes, password: str) -> dict[str, Any]:
     """An ERC-2335 keystore of a secret key under a password, with PBKDF2 and AES-128-CTR."""
     key = hashlib.pbkdf2_hmac("sha256", keystore.password_bytes(password), SALT, ROUNDS, 32)
@@ -301,8 +307,8 @@ def _keystore_document(secret: bytes, password: str) -> dict[str, Any]:
         "version": 4,
         "uuid": "00000000-0000-4000-8000-000000000000",
         "path": PATH,
-        # ERC-2335 requires the public key of a secret that is a private key, as bare hex.
-        "pubkey": bls.sk_to_pk(secret).hex(),
+        # ERC-2335 requires the public key of a private key; its vectors write it without 0x.
+        "pubkey": _pubkey(secret),
         "crypto": {
             "kdf": {"function": "pbkdf2", "params": kdf, "message": ""},
             "checksum": {"function": "sha256", "params": {}, "message": checksum.hex()},
@@ -503,7 +509,7 @@ def test_public_key_of_the_keystore(declared: bytes | None):
     if declared is None:
         del document["pubkey"]
     else:
-        document["pubkey"] = bls.sk_to_pk(declared).hex()
+        document["pubkey"] = _pubkey(declared)
     keystores = [json.dumps(document), _keystore(SECRETS[2], "pass")]
     responses, _, pubkeys = _run([_import(keystores, ["pass", "pass"])])
     error = {

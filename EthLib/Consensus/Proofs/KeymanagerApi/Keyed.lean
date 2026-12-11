@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.KeymanagerApi.Server
 public import EthLib.Consensus.Proofs.KeymanagerApi.BuilderConfig
+public import EthLib.Consensus.Proofs.KeymanagerApi.LocalKeys
 public import EthLib.Consensus.Proofs.KeymanagerApi.Run
 public import EthLib.Consensus.Proofs.KeymanagerApi.VoluntaryExit
 
@@ -36,15 +37,9 @@ theorem pubkey_of_decodeKeystore {text : JsonText} {limits : Keystore.KdfLimits}
     {keystore password : String} {key : LocalKey}
     (h : decodeKeystore text limits keystore password = .ok key) :
     key.pubkey = Signatures.skToPk key.secretKey := by
-  -- The key is built with the public key of its secret key; only the early exits remain.
-  unfold decodeKeystore at h
-  simp only [bind, Except.bind] at h
-  split at h <;> try (cases h)
-  split at h <;> try (cases h)
-  split at h <;> try (cases h)
-  split at h <;> try (cases h)
-  split at h <;> cases h
-  rfl
+  -- The key is built with the public key of its secret key.
+  obtain ⟨_, _, _, _, _, _, _, _, _, held, pubkey⟩ := steps_of_decodeKeystore h
+  rw [pubkey, held]
 
 /-- Importing one keystore keeps a client keyed. -/
 private theorem keyed_importKeystore {text : JsonText} {limits : Keystore.KdfLimits}
