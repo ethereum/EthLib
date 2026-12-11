@@ -270,7 +270,9 @@ def submittedEvents (context : SubmitContext preset fork) (seen : Seen) :
 
 The optimistic store tells which payloads are not yet verified.
 
-From Bellatrix to Fulu the flag reads the root of the block.
+Before Bellatrix the flag is false.
+
+From Bellatrix to Fulu it reads the root of the block.
 
 So the optimistic store must be the one after the import of the block.
 
@@ -280,7 +282,9 @@ So the optimistic store need not know the block.
 
 A payload that no block of the optimistic store names reads as verified, as in the head event.
 
-That includes the payload of Fulu that the first block of Gloas builds on, verified or not.
+That includes the payload of Fulu that the first block of Gloas builds on.
+
+It reads as verified even when it is not, unlike the source, a choice of EthLib.
 
 It fails when the root of the block cannot be computed. -/
 def blockEvent? (store : Store preset fork) (optimistic : OptimisticStore preset fork)

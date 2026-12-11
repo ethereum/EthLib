@@ -3159,10 +3159,9 @@ Not yet released.
 
 - In Lean, the block and payload events read an optimistic store in place of a flag per block root, so each flag reads the node that beacon-APIs#674 names from Gloas for a request for a block or an envelope.
   `blockEvent?`, `eventsOfBlockImport`, `envelopeEvent?`, `eventsOfEnvelopeImport`, `publishBlockEvents` and `publishEnvelopeEvents` (`Consensus/BeaconApi/ObjectEvents.lean`) take `optimistic : OptimisticStore preset fork` in place of `optimistic : Root → Bool`.
-  The block event reads the pending node of its block (from Gloas, the payload that the block builds on), and the payload event reads the full node, the payload of the envelope.
-  The block event reads `OptimisticStore.isPendingOptimistic` (from Gloas, the payload that the block builds on), and the payload event `isNodeExecutionOptimistic` at the full node.
+  The block event reads the pending node of its block through `OptimisticStore.isPendingOptimistic` (from Gloas, the payload that the block builds on), and the payload event reads the full node, the payload of the envelope, through `isNodeExecutionOptimistic`.
   `isPendingOptimistic_eq_isExecutionOptimistic` (new, `Consensus/Proofs/BeaconApi/ObjectEvents.lean`) shows that from Bellatrix the flag of the block event is `isExecutionOptimistic` of its root, when the optimistic store knows the block.
-  From Gloas both read a payload that no known block names as verified, such as the payload of Fulu that the first block of Gloas builds on.
+  From Gloas both `isPendingOptimistic` and `isExecutionOptimistic` read a payload that no known block names as verified, such as the payload of Fulu that the first block of Gloas builds on, unlike the source.
   The statements of `eventsOfBlockImport_ok`, `eventsOfBlockImport_new` and `envelopeEvent?_eq_some` (`Consensus/Proofs/BeaconApi/ObjectEvents.lean`) name these readings, and the other theorems of that file about imports and publication take the store through their `optimistic` variable.
   The Python bindings keep their behaviour, since their export gives a store with no optimistic root, where every flag is false.
 

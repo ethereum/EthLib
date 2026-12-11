@@ -9839,10 +9839,11 @@ From Bellatrix to Fulu it reads whether the root of the block is optimistic, so 
 From Gloas it reads the payload that the bid of the block builds on, so the optimistic store need not know the block.
 A payload that no block of the optimistic store names reads as verified, as in the head event, the syncing answer and the debug endpoint.
 That covers the payload before an empty anchor, which optimistic sync may take as valid.
-It also covers the payload of Fulu that the first block of Gloas builds on, which a store of one fork never holds, even when that payload is not verified.
-The fork choice fails there instead, as above; the API answers read the payload as verified, so that the 503 checks do not refuse the first slot of Gloas.
+It also covers the payload of Fulu that the first block of Gloas builds on, which a store of one fork never holds.
+The source tracks that payload by its block hash and reads it as optimistic when it is not verified.
+EthLib reads it as verified there, a choice of EthLib on the unsafe side, which the other answers of the API share; the head rule of the fork choice fails instead (`isHeadOptimistic_of_not_full_of_unknown_payload`).
 The payload event reads the full node of its block: the payload that the bid of the block names, or whether the root of the block is optimistic when the optimistic store does not know the block.
-The two readings differ only when two blocks of the optimistic store carry one bid (`isOptimisticPayload_eq_isOptimistic`).
+The two readings differ only when another optimistic root names a block whose bid has the same block hash (`isOptimisticPayload_eq_isOptimistic`).
 The pool and publish export gives the events of each request, and another export gives the event of one object that gossip accepts.
 The Python tests check that each example of an object that an event carries whole is the event of that object.
 They check the block, payload and column events against the gossip vectors, with block roots that the SSZ export computes where the object holds none.
