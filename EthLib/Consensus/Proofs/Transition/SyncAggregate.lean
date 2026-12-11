@@ -304,7 +304,6 @@ theorem processSyncAggregate_eq {altair : .altair ≤ fork ∧ fork < .pq}
       increaseBalance_frame step.raisedOk]
     exact ⟨_, rfl⟩
 
-
 /-! ## The step run again on its result -/
 
 /-- The reward of a member divides by the committee size, so the committee of a run is not empty. -/
