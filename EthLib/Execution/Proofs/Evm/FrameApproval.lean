@@ -327,11 +327,16 @@ theorem attemptApproval_approved_noPayment {fork : Fork} {state state1 : Transac
   obtain ⟨_, -, -, -, -, -, rules⟩ := attemptApproval_approved_rules h
   exact rules noPayment
 
-/-! ## Halts and constructive approvals -/
+/-! ## Halts and successful approvals
 
-/-- An approval halts when the scope, flags and solvency hold, and the nonce or pool blocks payment.
+Only a payment approval halts: when the nonce would overflow or the pool cannot pay its state gas.
+-/
 
-The legacy account nonce has reached `MAX_NONCE_SEQ`, or the pool cannot pay `nonceStateGas`. -/
+/-- An approval halts exactly when a payment passes its checks but the nonce or the pool fails.
+
+Past those checks, it halts with no nonce keys and a sender nonce of at least `MAX_NONCE_SEQ`.
+
+Past them, it also halts when the pool cannot pay the state gas of the nonce consumption. -/
 theorem attemptApproval_eq_halted_iff {fork : Fork} {state : TransactionState} {view : FrameView}
     {pool : Nat} {st : FrameTxState} {scope : Nat} :
     attemptApproval fork state view pool st scope = .halted ↔
@@ -453,31 +458,14 @@ theorem attemptApproval_eq_halted_iff {fork : Fork} {state : TransactionState} {
       simp only [true_iff]
       exact ⟨frame, rfl, h3, trivial, hpayFlag, hexecOk, hpayer, horder, hbal, .inr hpool⟩
     rw [ite_eq_right hpool]
-    cases consumeNonceSet fork state view.env.tx with
-    | error _ =>
-      simp only [reduceCtorEq, false_iff]
-      rintro ⟨_, _, -, -, -, -, -, -, -, hbad⟩
-      rcases hbad with hn | hp
+    -- Past both checks, the approval aborts or is approved, so it never halts.
+    refine iff_of_false (fun h => ?_) ?_
+    · split at h
+      · cases h
+      · split at h <;> cases h
+    · rintro ⟨_, _, -, -, -, -, -, -, -, hn | hp⟩
       · exact hnonce hn
       · exact hpool hp
-    | ok state1 =>
-      dsimp only
-      cases state1.setAccountBalance fork (view.env.tx.resolveTarget frame)
-          (BitVec.ofNat 256
-            ((state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat -
-              view.env.maxCost)) with
-      | error _ =>
-        simp only [reduceCtorEq, false_iff]
-        rintro ⟨_, _, -, -, -, -, -, -, -, hbad⟩
-        rcases hbad with hn | hp
-        · exact hnonce hn
-        · exact hpool hp
-      | ok _ =>
-        simp only [reduceCtorEq, false_iff]
-        rintro ⟨_, _, -, -, -, -, -, -, -, hbad⟩
-        rcases hbad with hn | hp
-        · exact hnonce hn
-        · exact hpool hp
 
 /-- An execution-only approval (`scope = 2`) succeeds without spending state gas or writing state.
 
@@ -500,7 +488,9 @@ theorem attemptApproval_eq_approved_of_noPayment {fork : Fork} {state : Transact
 
 /-- A payment approval (`scope = 1` or `3`) consumes nonces, collects escrow, and sets the payer.
 
-It takes `nonceStateGas` from the state gas pool and sets `senderApproved` when bit `1` is set. -/
+It takes the state gas of the nonce consumption from the pool.
+
+It also approves execution when bit `1` of the scope is set. -/
 theorem attemptApproval_eq_approved_of_payment {fork : Fork}
     {state state1 state2 : TransactionState} {view : FrameView} {pool : Nat}
     {st : FrameTxState} {scope : Nat} {frame : Frame}

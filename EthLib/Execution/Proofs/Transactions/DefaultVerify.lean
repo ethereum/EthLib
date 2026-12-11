@@ -7,13 +7,14 @@ public import EthLib.Execution.Transactions.FrameProcess
 /-!
 # Proofs: the default code of a `VERIFY` frame
 
-The default code of a `VERIFY` frame with no code grants approval on a valid secp256k1 claim.
+A `VERIFY` frame whose target has no code runs the default code, which checks a secp256k1 claim.
 
-It characterizes refused, halted and approved outcomes, and reduces `executeFrame` to them.
+The proofs give its refused, halted and approved outcomes, and the receipt of each one.
 
-Source: [EIP-8141][eip-8141] and [EIP-8250][eip-8250].
+Source: [EIP-8141][eip-8141] ([Behavior][behavior], Default code) and [EIP-8250][eip-8250].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#default-code
+[behavior]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
 [eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#nonce-consumption
 -/
 
@@ -32,26 +33,29 @@ variable {fork : Fork}
 /-! ## Scope bits of frame flags -/
 
 /-- The approval scope of `flags` is zero exactly when neither payment nor execution is set. -/
-theorem flags_toNat_mod_four_eq_zero_iff (flags : FrameFlags) :
+theorem _root_.EthLib.Execution.FrameTransactions.FrameFlags.toNat_mod_four_eq_zero_iff
+    (flags : FrameFlags) :
     flags.toNat % 4 = 0 ↔ flags.approvePayment = false ∧ flags.approveExecution = false := by
   cases flags with
   | mk p e b => cases p <;> cases e <;> cases b <;> decide
 
 /-- Bit `0` of the approval scope of `flags` is its payment flag. -/
-theorem testBit_zero_flags_mod_four (flags : FrameFlags) :
+theorem _root_.EthLib.Execution.FrameTransactions.FrameFlags.testBit_zero_toNat_mod_four
+    (flags : FrameFlags) :
     (flags.toNat % 4).testBit 0 = flags.approvePayment := by
   cases flags with
   | mk p e b => cases p <;> cases e <;> cases b <;> decide
 
 /-- Bit `1` of the approval scope of `flags` is its execution flag. -/
-theorem testBit_one_flags_mod_four (flags : FrameFlags) :
+theorem _root_.EthLib.Execution.FrameTransactions.FrameFlags.testBit_one_toNat_mod_four
+    (flags : FrameFlags) :
     (flags.toNat % 4).testBit 1 = flags.approveExecution := by
   cases flags with
   | mk p e b => cases p <;> cases e <;> cases b <;> decide
 
-/-- Recording an account read leaves `nonceStateGas` unchanged. -/
-theorem nonceStateGas_recordAccountRead (state : TransactionState) (address : Address)
-    (tx : FrameTransaction) :
+/-- Recording an account read leaves the state gas of the nonce consumption unchanged. -/
+theorem _root_.EthLib.Execution.Evm.nonceStateGas_recordAccountRead
+    (state : TransactionState) (address : Address) (tx : FrameTransaction) :
     nonceStateGas (state.recordAccountRead address) tx = nonceStateGas state tx := by
   simp only [nonceStateGas, countFirstUses, currentNonceSeq,
     TransactionState.isAccountAlive_recordAccountRead,
@@ -60,7 +64,8 @@ theorem nonceStateGas_recordAccountRead (state : TransactionState) (address : Ad
 
 /-! ## The outcome -/
 
-/-- The default code of a `VERIFY` frame refuses it on zero scope, data, no claim, or refusal. -/
+/-- The default code refuses exactly on zero scope, non-empty data, no claim or a refused approval.
+-/
 theorem defaultVerifyCode_eq_refused_iff {state : TransactionState} {view : FrameView}
     {pool : Nat} {st : FrameTxState} {frame : Frame} :
     defaultVerifyCode fork state view pool st frame = .refused ↔
@@ -75,10 +80,9 @@ theorem defaultVerifyCode_eq_refused_iff {state : TransactionState} {view : Fram
   · simp [hscope]
   by_cases hdata : frame.data.size ≠ 0
   · simp [hscope, hdata]
-  cases hclaim : view.env.hasClaim SECP256K1_VERIFIER.toU256
-      (view.env.tx.resolveTarget frame).toU256 (U256.fromBeBytes view.env.signatureHash)
-  · simp [hscope, hdata]
-  · simp [hscope, hdata]
+  cases view.env.hasClaim SECP256K1_VERIFIER.toU256
+      (view.env.tx.resolveTarget frame).toU256 (U256.fromBeBytes view.env.signatureHash) <;>
+    simp [hscope, hdata]
 
 /-- The default code of a `VERIFY` frame refuses a frame whose approval scope is zero. -/
 theorem defaultVerifyCode_eq_refused_of_scope_zero {state : TransactionState} {view : FrameView}
@@ -92,7 +96,7 @@ theorem defaultVerifyCode_eq_refused_of_data_nonempty {state : TransactionState}
     defaultVerifyCode fork state view pool st frame = .refused :=
   defaultVerifyCode_eq_refused_iff.mpr (.inr (.inl hdata))
 
-/-- The default code of a `VERIFY` frame halts when its checks pass and `attemptApproval` halts. -/
+/-- The default code halts exactly when its checks pass and the approval halts. -/
 theorem defaultVerifyCode_eq_halted_iff {state : TransactionState} {view : FrameView}
     {pool : Nat} {st : FrameTxState} {frame : Frame} :
     defaultVerifyCode fork state view pool st frame = .halted ↔
@@ -113,7 +117,7 @@ theorem defaultVerifyCode_eq_halted_iff {state : TransactionState} {view : Frame
   · have hzero : frame.data.size = 0 := by omega
     simp [hscope, hzero]
 
-/-- The default code of a `VERIFY` frame approves when its checks and `attemptApproval` pass. -/
+/-- The default code approves exactly when its checks pass and the approval succeeds. -/
 theorem defaultVerifyCode_eq_approved_iff {state state' : TransactionState} {view : FrameView}
     {pool pool' : Nat} {st st' : FrameTxState} {frame : Frame} :
     defaultVerifyCode fork state view pool st frame = .approved state' pool' st' ↔
@@ -136,7 +140,7 @@ theorem defaultVerifyCode_eq_approved_iff {state state' : TransactionState} {vie
     simp [hscope, hzero]
 
 /-- An execution-only default `VERIFY` frame approves execution without spending state gas. -/
-theorem defaultVerifyCode_approved_execution {state : TransactionState} {view : FrameView}
+theorem defaultVerifyCode_eq_approved_of_noPayment {state : TransactionState} {view : FrameView}
     {pool : Nat} {st : FrameTxState} {frame : Frame}
     (hframe : view.frame? = some frame)
     (hnoPay : frame.flags.approvePayment = false)
@@ -159,7 +163,7 @@ theorem defaultVerifyCode_approved_execution {state : TransactionState} {view : 
   exact attemptApproval_eq_approved_of_noPayment hframe hexec hnot hsender
 
 /-- A payment default `VERIFY` frame consumes nonces, collects escrow, and records the payer. -/
-theorem defaultVerifyCode_approved_payment {state state1 state2 : TransactionState}
+theorem defaultVerifyCode_eq_approved_of_payment {state state1 state2 : TransactionState}
     {view : FrameView} {pool : Nat} {st : FrameTxState} {frame : Frame}
     (hframe : view.frame? = some frame)
     (hpay : frame.flags.approvePayment = true)
@@ -186,14 +190,14 @@ theorem defaultVerifyCode_approved_payment {state state1 state2 : TransactionSta
           payer := some (view.env.tx.resolveTarget frame) } := by
   have hscopeNe : frame.flags.toNat % 4 ≠ 0 := by
     intro h0
-    have := (flags_toNat_mod_four_eq_zero_iff frame.flags).mp h0
+    have := (FrameFlags.toNat_mod_four_eq_zero_iff frame.flags).mp h0
     rw [hpay] at this
     cases this.1
   have h3 : frame.flags.toNat % 4 ≤ 3 := by omega
   have hbit0 : (frame.flags.toNat % 4).testBit 0 = true := by
-    rw [testBit_zero_flags_mod_four, hpay]
+    rw [FrameFlags.testBit_zero_toNat_mod_four, hpay]
   have hbit1 : (frame.flags.toNat % 4).testBit 1 = frame.flags.approveExecution :=
-    testBit_one_flags_mod_four frame.flags
+    FrameFlags.testBit_one_toNat_mod_four frame.flags
   refine defaultVerifyCode_eq_approved_iff.mpr ⟨hscopeNe, hdata, hclaim, ?_⟩
   have hres := attemptApproval_eq_approved_of_payment hframe h3 hbit0 hpay
     (fun he => by
@@ -215,10 +219,10 @@ theorem executeFrame_of_lt_access {blockEnv : BlockEnvironment fork} {env : Fram
   unfold executeFrame
   simp only [hmode, ↓reduceIte, hlt, pure, Except.pure]
 
-/-- A default-code `VERIFY` frame that pays its access reduces to `defaultVerifyCode`.
+/-- A default-code `VERIFY` frame that pays its target access returns what the default code gives.
 
 Its target is no precompile and no protocol verifier, and holds the empty code hash. -/
-theorem executeFrame_of_defaultVerify {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
+theorem executeFrame_eq_of_defaultVerify {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     {run : FrameRun}
     (hmode : frame.mode = .verify)
@@ -276,7 +280,7 @@ theorem executeFrame_defaultVerify_refused {blockEnv : BlockEnvironment fork} {e
         ⟨accountAccessCost fork (env.tx.resolveTarget frame ∉ frameWarm fork blockEnv run), 0⟩,
         []⟩, 0,
         { run with state := run.state.recordAccountRead (env.tx.resolveTarget frame) }⟩ := by
-  rw [executeFrame_of_defaultVerify hmode hnotPre hnotVer hcode hbudget, href]
+  rw [executeFrame_eq_of_defaultVerify hmode hnotPre hnotVer hcode hbudget, href]
 
 /-- A halted default-code `VERIFY` frame consumes its full execution budget and no state gas.
 
@@ -295,11 +299,13 @@ theorem executeFrame_defaultVerify_halted {blockEnv : BlockEnvironment fork} {en
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
       .ok ⟨failedReceipt frame.limits.execution.toNat, 0,
         { run with state := run.state.recordAccountRead (env.tx.resolveTarget frame) }⟩ := by
-  rw [executeFrame_of_defaultVerify hmode hnotPre hnotVer hcode hbudget, hhalt]
+  rw [executeFrame_eq_of_defaultVerify hmode hnotPre hnotVer hcode hbudget, hhalt]
 
-/-- An execution-only default-code `VERIFY` frame approves execution for only target access gas.
+/-- An execution-only default-code `VERIFY` frame approves execution and charges target access.
 
-It charges no state gas, emits no logs, gives zero refund, and warms its target. -/
+It charges no state gas, emits no logs, gives zero refund, and warms its target.
+
+It leaves account state unchanged beyond the read of its target. -/
 theorem executeFrame_defaultVerify_approved_execution {blockEnv : BlockEnvironment fork}
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat}
     {frame : Frame} {run : FrameRun}
@@ -327,17 +333,19 @@ theorem executeFrame_defaultVerify_approved_execution {blockEnv : BlockEnvironme
           journal := { run.journal with
             warmAddresses :=
               (frameWarm fork blockEnv run).insert (env.tx.resolveTarget frame) } }⟩ := by
-  rw [executeFrame_of_defaultVerify hmode hnotPre hnotVer hcode hbudget]
-  have happ := defaultVerifyCode_approved_execution (fork := fork)
+  rw [executeFrame_eq_of_defaultVerify hmode hnotPre hnotVer hcode hbudget]
+  have happ := defaultVerifyCode_eq_approved_of_noPayment (fork := fork)
     (state := run.state.recordAccountRead (env.tx.resolveTarget frame))
     (view := ⟨env, index, run.receipts⟩) (pool := frame.limits.state.toNat) (st := run.st)
     (frame := frame) hframe hnoPay hexec hdata hclaim hnot hsender
   rw [happ]
   simp only [Nat.sub_self]
 
-/-- A payment default-code `VERIFY` frame charges target access and `nonceStateGas` state gas.
+/-- A payment default-code `VERIFY` frame charges target access and the nonce state gas.
 
-It consumes nonces, collects escrow, records the payer, emits no logs, and warms its target. -/
+It consumes nonces, collects escrow, records the payer, emits no logs and warms its target.
+
+Its nonce consumption and escrow run on the state after the read of the target. -/
 theorem executeFrame_defaultVerify_approved_payment {blockEnv : BlockEnvironment fork}
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat}
     {frame : Frame} {run : FrameRun} {state1 state2 : TransactionState}
@@ -379,8 +387,8 @@ theorem executeFrame_defaultVerify_approved_payment {blockEnv : BlockEnvironment
           journal := { run.journal with
             warmAddresses :=
               (frameWarm fork blockEnv run).insert (env.tx.resolveTarget frame) } }⟩ := by
-  rw [executeFrame_of_defaultVerify hmode hnotPre hnotVer hcode hbudget]
-  have happ := defaultVerifyCode_approved_payment (fork := fork)
+  rw [executeFrame_eq_of_defaultVerify hmode hnotPre hnotVer hcode hbudget]
+  have happ := defaultVerifyCode_eq_approved_of_payment (fork := fork)
     (state := run.state.recordAccountRead (env.tx.resolveTarget frame))
     (view := ⟨env, index, run.receipts⟩) (pool := frame.limits.state.toNat) (st := run.st)
     (frame := frame) hframe hpay hdata hclaim hexec hpayer horder
