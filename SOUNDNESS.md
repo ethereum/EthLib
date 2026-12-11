@@ -11481,6 +11481,8 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The signed form of direct safety reads none of those aggregates, and of the single checks only those of slashed headers.
   The header calls have their own bound, `DirectSafety.twoRunsFailProbability_le_coCdhAdvantage`, in a game without a deposit oracle.
   The signed-call bound below also covers them, with the aggregate calls, in the deposit game.
+  A second bound below adds the payload attestation calls from Gloas.
+  No theorem covers the sync aggregates.
   No theorem proves the converse: that every win of `withCalls` is a winning aggregate call of the runs.
   The bound with a named call loses `log2 n + log2 q` bits against the co-Diffie-Hellman solver, and the runs-only bound loses `log2 n + log2 (q + H + 1)`.
   Applying that game to Ethereum still relies on two things outside the theorem.
@@ -11512,6 +11514,18 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   `Run.blocks_le_slots` bounds the blocks of the forger's runs only at `B = 3 * 2^64`, and no theorem gives a smaller `B`.
   At that `B` on the mainnet preset, `H` is about `2^73`, so the bound loses about `log2 n + 73` bits.
   The signed-call bound covers no single check other than those of slashed headers, and no aggregate of sync committees or payload attestations.
+  From Gloas the aggregate check also reads each payload attestation, and its call goes into the same game.
+  `DirectSafety.twoRunsAggregateAnyFailProbabilityOn_signedPayloadCalls_le_coCdhAdvantage_of_blockCount_le` (`Consensus/Proofs/DirectSafety/SignedCallsForgeryStep.lean`) bounds the aggregate, header and payload attestation calls of two runs in one deposit game, for one forger.
+  Its list replays each block through its operations and lists the call of each payload attestation that the fold reaches and whose reads succeed.
+  Here `H` also adds `B` times the limit on payload attestations of a block.
+  `K` adds `B` times that limit times `PTC_SIZE`, the most keys of a payload attestation call.
+  `DirectSafety.exists_winsOn_signedPayloadCalls_of_not_bls` (same file) turns a failure of the aggregate check on the aggregate or payload attestation calls, or of the header check on the header calls, into a winning call at concrete hashes.
+  In a run from a Phase 0 genesis of deposits, a key of a payload attestation call has its accepted deposit by `DirectSafety.payloadAttestationCalls_deposited`.
+  The same two assumptions apply, and the Ethereum domain types they name include `DOMAIN_PTC_ATTESTER`, under which a payload attestation is signed.
+  The same classical win test and the same classical deposit choice apply, and no theorem proves the converse.
+  At `B = 3 * 2^64` on the mainnet preset its `H` is still about `2^73`, since a block adds at most 4 calls to its 164.
+  Those are 132 aggregate calls, the limit before Electra, and 32 header calls.
+  It covers no single check other than those of slashed headers, and no aggregate of sync committees.
 - ECDSA: the bijection in the middle of the conversion `x_R mod n` is a uniform permutation, which the adversary evaluates in both directions.
   In ECDSA that bijection is the identity on integers below `2^256`, so the model idealises the conversion, as §4 of [Fersch, Kiltz and Poettering](https://doi.org/10.1145/2976749.2978413) does.
   The model draws the deterministic nonces of RFC 6979 as a random function of the message, so each message has one signature.

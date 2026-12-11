@@ -810,11 +810,7 @@ theorem TwoRunsAggregateForgery.keyCount_aggregateCallList_le
     (f : TwoRunsAggregateForgery preset) :
     (f.aggregateCallList.map fun call => call.1.size).sum ≤
       f.aggregateCallList.length * preset.largestAttesters :=
-  sum_map_le fun _ member => by
-    simp only [TwoRunsAggregateForgery.aggregateCallList, TwoRuns.stepList, List.mem_append]
-      at member
-    rcases member with (listed | listed) | listed <;>
-      exact Run.keys_size_le_of_mem_aggregateCallList listed
+  sum_map_le fun _ => f.of_mem_stepList _ fun _ _ => Run.keys_size_le_of_mem_aggregateCallList
 
 /-- **An aggregate call of the forger's runs rarely wins, when they hold at most `B` blocks.**
 

@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.DirectSafety.PayloadAttestationCalls
 public import EthLib.Consensus.Proofs.DirectSafety.SignedAggregateForgeryStep
 public import EthLib.Consensus.Proofs.DirectSafety.SignedForgeryStep
 
@@ -9,6 +10,8 @@ public import EthLib.Consensus.Proofs.DirectSafety.SignedForgeryStep
 A header call is the aggregate call of its one key, so the deposit game covers both checks.
 
 One bound for one forger covers the header and aggregate calls of two runs from a deposit genesis.
+
+A second bound adds the payload attestation calls from Gloas, which the aggregate check reads.
 
 Source: after the proof-of-possession scheme of draft-irtf-cfrg-bls-signature-04, §3.3:
 https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3
@@ -39,17 +42,35 @@ def TwoRunsAggregateForgery.signedCallList (f : TwoRunsAggregateForgery preset) 
     List (Array BLSPubkey × ByteArray × BLSSignature) :=
   f.aggregateCallList ++ f.toTwoRuns.headerCallList.map headerAggregateCall
 
+/-- The payload attestation calls of either of two runs, one for each accepted check. -/
+def TwoRuns.payloadAttestationCalls (r : TwoRuns preset) :
+    Set (Array BLSPubkey × ByteArray × BLSSignature) :=
+  DirectSafety.payloadAttestationCalls (r.shared.append r.left) ∪
+    DirectSafety.payloadAttestationCalls (r.shared.append r.right)
+
+/-- The payload attestation calls of the shared, left and right runs, each run listed once. -/
+def TwoRuns.payloadAttestationCallList (r : TwoRuns preset) :
+    List (Array BLSPubkey × ByteArray × BLSSignature) :=
+  r.stepList Step.payloadAttestationCallList
+
+/-- The signed calls of two runs with their payload attestation calls. -/
+def TwoRuns.signedPayloadCalls (r : TwoRuns preset) :
+    Set (Array BLSPubkey × ByteArray × BLSSignature) :=
+  r.signedCalls ∪ r.payloadAttestationCalls
+
+/-- The signed calls and payload attestation calls of a forger's output, each run listed once. -/
+def TwoRunsAggregateForgery.signedPayloadCallList (f : TwoRunsAggregateForgery preset) :
+    List (Array BLSPubkey × ByteArray × BLSSignature) :=
+  f.signedCallList ++ f.toTwoRuns.payloadAttestationCallList
+
 /-! ## A failed check is a winning signed call -/
 
 /-- The key of a header call of either run from genesis has an accepted deposit in the runs. -/
 theorem TwoRunsAggregateForgery.exists_hasDeposit_of_mem_headerCalls
     (f : TwoRunsAggregateForgery preset) {call : BLSPubkey × ByteArray × BLSSignature}
-    (hcall : call ∈ f.toTwoRuns.headerCalls) : ∃ data, f.HasDeposit call.1 data := by
-  rcases hcall with hleft | hright
-  · obtain ⟨data, hin, hpk, hval⟩ := verifyCalls_deposited f.initialized hleft
-    exact ⟨data, hin.imp_right Or.inl, hpk, hval⟩
-  · obtain ⟨data, hin, hpk, hval⟩ := verifyCalls_deposited f.initialized hright
-    exact ⟨data, hin.imp_right Or.inr, hpk, hval⟩
+    (hcall : call ∈ f.toTwoRuns.headerCalls) : ∃ data, f.HasDeposit call.1 data :=
+  f.exists_hasDeposit_of_left_or_right
+    (hcall.imp (verifyCalls_deposited f.initialized ·) (verifyCalls_deposited f.initialized ·))
 
 /-- When EthLib's header check accepts a forgery on two runs, a signed call wins at concrete hashes.
 
@@ -92,8 +113,125 @@ theorem exists_winsOn_signedCalls_of_not_bls (f : TwoRunsAggregateForgery preset
       ({ f with call := call } : TwoRunsAggregateForgery preset).depositHashPoints := by
   rcases hfail with aggregate | header
   · obtain ⟨call, hw⟩ := exists_wins_of_not_bls_aggregateSoundOn f hbls pks signed aggregate
-    exact ⟨call, Or.inl hw.1, hw.2⟩
+    exact ⟨call, TwoRunsAggregateForgery.WinsOn.mono (fun _ => Set.subset_union_left) hw⟩
   · exact exists_winsOn_signedCalls_of_not_bls_verifySoundOn f hbls pks signed header
+
+/-- Every key of a payload attestation call of either run from genesis has an accepted deposit. -/
+theorem TwoRunsAggregateForgery.exists_hasDeposit_of_mem_payloadAttestationCalls
+    (f : TwoRunsAggregateForgery preset) {call : Array BLSPubkey × ByteArray × BLSSignature}
+    (hcall : call ∈ f.toTwoRuns.payloadAttestationCalls) {key : BLSPubkey}
+    (hkey : key ∈ call.1) : ∃ data, f.HasDeposit key data :=
+  f.exists_hasDeposit_of_left_or_right (hcall.imp
+    (payloadAttestationCalls_deposited f.initialized · hkey)
+    (payloadAttestationCalls_deposited f.initialized · hkey))
+
+/-- When an EthLib check fails on the calls of two runs, a signed or payload attestation call wins.
+
+It wins at concrete hashes.
+
+The aggregate check fails on an aggregate or payload attestation call, or the header check fails. -/
+theorem exists_winsOn_signedPayloadCalls_of_not_bls (f : TwoRunsAggregateForgery preset)
+    (hbls : f.checks = SignatureChecks.bls) (pks : Fin n → ByteArray)
+    (signed : List (Fin n × ByteArray))
+    (hfail : ¬SignatureChecks.bls.AggregateSoundOn (· ∈ f.toTwoRuns.aggregateCalls)
+        (HonestSigned pks signed) ∨
+      ¬SignatureChecks.bls.VerifySoundOn (· ∈ f.toTwoRuns.headerCalls)
+        (HonestSigned pks signed) ∨
+      ¬SignatureChecks.bls.AggregateSoundOn (· ∈ f.toTwoRuns.payloadAttestationCalls)
+        (HonestSigned pks signed)) :
+    ∃ call, ({ f with call := call } : TwoRunsAggregateForgery preset).WinsOn
+      TwoRuns.signedPayloadCalls pks signed (hashPoint call.2.1)
+      ({ f with call := call } : TwoRunsAggregateForgery preset).depositHashPoints := by
+  rcases or_assoc.mpr hfail with signedFail | payload
+  · obtain ⟨call, hw⟩ := exists_winsOn_signedCalls_of_not_bls f hbls pks signed signedFail
+    exact ⟨call, hw.mono fun _ => Set.subset_union_left⟩
+  · exact exists_winsOn_of_not_bls_aggregateSoundOn f hbls pks signed TwoRuns.signedPayloadCalls
+      (fun _ member => Or.inr member)
+      (fun _ member _ hkey => f.exists_hasDeposit_of_mem_payloadAttestationCalls member hkey)
+      payload
+
+/-! ## The lists and their size -/
+
+/-- Each signed call of the two runs of a forger's output is in its list. -/
+theorem TwoRunsAggregateForgery.mem_signedCallList (f : TwoRunsAggregateForgery preset)
+    {call : Array BLSPubkey × ByteArray × BLSSignature} (member : call ∈ f.toTwoRuns.signedCalls) :
+    call ∈ f.signedCallList := by
+  unfold TwoRunsAggregateForgery.signedCallList
+  rcases member with aggregate | ⟨c, header, rfl⟩
+  · exact List.mem_append_left _ (f.mem_aggregateCallList aggregate)
+  · exact List.mem_append_right _ (List.mem_map_of_mem (f.toTwoRuns.mem_headerCallList header))
+
+/-- The signed-call list of runs of at most `B` blocks has at most `B` times a block's calls.
+
+The same holds for their keys, counted each time a call lists them. -/
+theorem TwoRunsAggregateForgery.signedCallList_bounds (f : TwoRunsAggregateForgery preset)
+    {B : ℕ} (blocks : f.shared.blockCount + f.left.blockCount + f.right.blockCount ≤ B) :
+    f.signedCallList.length ≤
+        B * (preset.largestAggregateCallsPerBlock + 2 * preset.MAX_PROPOSER_SLASHINGS.toNat) ∧
+      (f.signedCallList.map fun call => call.1.size).sum ≤
+        B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
+          B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) := by
+  have aggregateCalls : f.aggregateCallList.length ≤ B * preset.largestAggregateCallsPerBlock :=
+    f.length_stepList_le _ Run.length_aggregateCallList_le blocks
+  have aggregateKeys := f.keyCount_aggregateCallList_le.trans
+    (Nat.mul_le_mul_right preset.largestAttesters aggregateCalls)
+  have headerCalls : f.toTwoRuns.headerCallList.length ≤
+      B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) :=
+    f.toTwoRuns.length_stepList_le _ Run.length_headerCallList_le blocks
+  unfold TwoRunsAggregateForgery.signedCallList
+  simp only [List.length_append, List.length_map, List.map_append, List.sum_append,
+    List.map_map, Function.comp_def, headerAggregateCall, List.size_toArray,
+    List.length_singleton, List.map_const', List.sum_replicate_nat, Nat.mul_one, Nat.mul_add]
+  omega
+
+/-- Each payload attestation call of two runs is in their list. -/
+theorem TwoRuns.mem_payloadAttestationCallList (r : TwoRuns preset)
+    {call : Array BLSPubkey × ByteArray × BLSSignature}
+    (member : call ∈ r.payloadAttestationCalls) : call ∈ r.payloadAttestationCallList :=
+  r.mem_stepList _
+    (member.imp Run.mem_payloadAttestationCallList Run.mem_payloadAttestationCallList)
+
+/-- The payload attestation calls of two runs list at most `PTC_SIZE` keys per call.
+
+The count takes each key every time a call lists it. -/
+theorem TwoRuns.keyCount_payloadAttestationCallList_le (r : TwoRuns preset) :
+    (r.payloadAttestationCallList.map fun call => call.1.size).sum ≤
+      r.payloadAttestationCallList.length * preset.PTC_SIZE.toNat :=
+  sum_map_le fun _ =>
+    r.of_mem_stepList _ fun _ _ => Run.keys_size_le_of_mem_payloadAttestationCallList
+
+/-- Each signed or payload attestation call of the two runs of a forger's output is in its list. -/
+theorem TwoRunsAggregateForgery.mem_signedPayloadCallList (f : TwoRunsAggregateForgery preset)
+    {call : Array BLSPubkey × ByteArray × BLSSignature}
+    (member : call ∈ f.toTwoRuns.signedPayloadCalls) : call ∈ f.signedPayloadCallList := by
+  unfold TwoRunsAggregateForgery.signedPayloadCallList
+  rcases member with signed | payload
+  · exact List.mem_append_left _ (f.mem_signedCallList signed)
+  · exact List.mem_append_right _ (f.toTwoRuns.mem_payloadAttestationCallList payload)
+
+/-- The signed and payload attestation call list has at most `B` times a block's calls.
+
+It holds for runs of at most `B` blocks.
+
+The same holds for their keys, counted each time a call lists them. -/
+theorem TwoRunsAggregateForgery.signedPayloadCallList_bounds (f : TwoRunsAggregateForgery preset)
+    {B : ℕ} (blocks : f.shared.blockCount + f.left.blockCount + f.right.blockCount ≤ B) :
+    f.signedPayloadCallList.length ≤
+        B * (preset.largestAggregateCallsPerBlock + 2 * preset.MAX_PROPOSER_SLASHINGS.toNat +
+          preset.MAX_PAYLOAD_ATTESTATIONS.toNat) ∧
+      (f.signedPayloadCallList.map fun call => call.1.size).sum ≤
+        B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
+          B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) +
+          B * preset.MAX_PAYLOAD_ATTESTATIONS.toNat * preset.PTC_SIZE.toNat := by
+  obtain ⟨signedCalls, signedKeys⟩ := f.signedCallList_bounds blocks
+  have payloadCalls : f.toTwoRuns.payloadAttestationCallList.length ≤
+      B * preset.MAX_PAYLOAD_ATTESTATIONS.toNat :=
+    f.toTwoRuns.length_stepList_le _ Run.length_payloadAttestationCallList_le blocks
+  have payloadBound := f.toTwoRuns.keyCount_payloadAttestationCallList_le.trans
+    (Nat.mul_le_mul_right preset.PTC_SIZE.toNat payloadCalls)
+  unfold TwoRunsAggregateForgery.signedPayloadCallList
+  simp only [List.length_append, List.map_append, List.sum_append, Nat.mul_add] at *
+  omega
 
 /-! ## The bound -/
 
@@ -139,26 +277,65 @@ theorem twoRunsAggregateAnyFailProbabilityOn_signedCalls_le_coCdhAdvantage_of_bl
         ((q + B * (preset.largestAggregateCallsPerBlock + 2 * preset.MAX_PROPOSER_SLASHINGS.toNat) +
           1 + 4 * (qD + 2 * (B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
             B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat))) + 1 : ℕ) : ℝ≥0∞) *
-          (Fr.modulus : ℝ≥0∞)⁻¹) := by
-  refine twoRunsAggregateAnyFailProbabilityOn_le_coCdhAdvantage TwoRuns.signedCalls adversary _
-    (fun _ z _ call member => ?_) hq (fun a z hz => ?_) hchar
-  · unfold TwoRunsAggregateForgery.signedCallList
-    rcases member with aggregate | ⟨c, header, rfl⟩
-    · exact List.mem_append_left _ (z.1.mem_aggregateCallList aggregate)
-    · exact List.mem_append_right _ (List.mem_map_of_mem (z.1.toTwoRuns.mem_headerCallList header))
-  -- The aggregate calls and the header calls each have at most their share of `H` and `K`.
-  · have blocks := hB a z hz
-    have aggregateCalls : z.1.aggregateCallList.length ≤ B * preset.largestAggregateCallsPerBlock :=
-      z.1.length_stepList_le _ Run.length_aggregateCallList_le blocks
-    have aggregateKeys := z.1.keyCount_aggregateCallList_le.trans
-      (Nat.mul_le_mul_right preset.largestAttesters aggregateCalls)
-    have headerCalls : z.1.toTwoRuns.headerCallList.length ≤
-        B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) :=
-      z.1.toTwoRuns.length_stepList_le _ Run.length_headerCallList_le blocks
-    unfold TwoRunsAggregateForgery.signedCallList
-    simp only [List.length_append, List.length_map, List.map_append, List.sum_append,
-      List.map_map, Function.comp_def, headerAggregateCall, List.size_toArray,
-      List.length_singleton, List.map_const', List.sum_replicate_nat, Nat.mul_one, Nat.mul_add]
-    omega
+          (Fr.modulus : ℝ≥0∞)⁻¹) :=
+  twoRunsAggregateAnyFailProbabilityOn_le_coCdhAdvantage TwoRuns.signedCalls adversary _
+    (fun _ z _ _ member => z.1.mem_signedCallList member) hq
+    (fun a z hz => z.1.signedCallList_bounds (hB a z hz)) hchar
+
+/-- **A signed or payload attestation call of at most `B` blocks rarely wins at oracle hashes.**
+
+The bound is the deposit game's at `q + H + 1` message and `qD + 2 * K` deposit hash calls.
+
+Applying it to Ethereum assumes honest keys sign only their own deposits and Ethereum signing roots.
+
+It also treats the hash to `G2` of a deposit signing root as the oracle on its tagged pair. -/
+theorem twoRunsAggregateAnyFailProbabilityOn_signedPayloadCalls_le_coCdhAdvantage_of_blockCount_le
+    [NeZero n]
+    -- The game draws honest scalars uniformly, zero included.
+    --
+    -- Its honest signer signs deposit pairs only for its own key.
+    --
+    -- Its deposit oracle hashes tagged pairs of key bytes and extra data, not signing roots.
+    (adversary : TwoRunsAggregateOnlyAdversary preset n)
+    {q qD B : ℕ} (hq : TwoRunsAggregateOnlyHashCallBound adversary q qD)
+    -- Assume that the shared, left and right runs of each forger output have at most `B` blocks.
+    --
+    -- The replay of a block lists at most `c` aggregate calls of at most `v` keys each.
+    --
+    -- It also lists two header calls of one key for each of at most `p` proposer slashings.
+    --
+    -- It also lists one call of at most `s` keys for each of at most `m` payload attestations.
+    --
+    -- So the list has at most `H = B * (c + 2 * p + m)` calls.
+    (hB : ∀ a, ∀ z ∈ support (adversary.runAt a),
+      z.1.shared.blockCount + z.1.left.blockCount + z.1.right.blockCount ≤ B)
+    -- Assume `2 * (qD + 2 * K) + 1 ≤ r`, with `r` the scalar field order.
+    --
+    -- Here `K = B * c * v + B * (2 * p) + B * m * s` counts each key every time a call lists it.
+    (hchar : 2 * (qD + 2 * (B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
+      B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) +
+      B * preset.MAX_PAYLOAD_ATTESTATIONS.toNat * preset.PTC_SIZE.toNat)) + 1 ≤ Fr.modulus) :
+    twoRunsAggregateAnyFailProbabilityOn TwoRuns.signedPayloadCalls adversary
+        (·.signedPayloadCallList) ≤
+      n * ((q + B * (preset.largestAggregateCallsPerBlock +
+          2 * preset.MAX_PROPOSER_SLASHINGS.toNat + preset.MAX_PAYLOAD_ATTESTATIONS.toNat) +
+          1 : ℕ) *
+        coCdhAdvantage Scalar g1 g2
+          (Pop.reduction (F := Scalar) g2
+            (((adversary.withCallsOn TwoRuns.signedPayloadCalls
+                (·.signedPayloadCallList)).toMultiDeposit.toGroup
+              |>.guess Scalar g1).toPop Scalar)
+            (q + B * (preset.largestAggregateCallsPerBlock +
+              2 * preset.MAX_PROPOSER_SLASHINGS.toNat + preset.MAX_PAYLOAD_ATTESTATIONS.toNat) +
+              1)) +
+        ((q + B * (preset.largestAggregateCallsPerBlock + 2 * preset.MAX_PROPOSER_SLASHINGS.toNat +
+            preset.MAX_PAYLOAD_ATTESTATIONS.toNat) + 1 +
+          4 * (qD + 2 * (B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
+            B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) +
+            B * preset.MAX_PAYLOAD_ATTESTATIONS.toNat * preset.PTC_SIZE.toNat)) + 1 : ℕ) : ℝ≥0∞) *
+          (Fr.modulus : ℝ≥0∞)⁻¹) :=
+  twoRunsAggregateAnyFailProbabilityOn_le_coCdhAdvantage TwoRuns.signedPayloadCalls adversary _
+    (fun _ z _ _ member => z.1.mem_signedPayloadCallList member) hq
+    (fun a z hz => z.1.signedPayloadCallList_bounds (hB a z hz)) hchar
 
 end EthLib.Consensus.DirectSafety
