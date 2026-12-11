@@ -8,7 +8,7 @@ import EthLib.Consensus.Proofs.Transition.Preregistrations
 # Proofs: the contracts of the preregistrations
 
 - The expiry of the preregistrations, and a deposit that meets one, at every fork.
-- A deposit before or after the expiry: the outcomes differ only when an expired record rejects it.
+- With one record per key, expiry first changes a deposit exactly when an expired record rejects it.
 - The preregistration requests of a payload from PQ, in closed form: which requests store a record.
 - Before PQ the state has no records, so each of these rules leaves it as it is.
 -/
@@ -240,7 +240,7 @@ theorem usePreregistration_processPreregistrationExpiry_of_le {state : BeaconSta
 
 The other order runs the deposit, then the expiry.
 
-Each key must have at most one record. -/
+Each key must have at most one record, which the requests, the deposits and the expiry keep. -/
 theorem usePreregistration_processPreregistrationExpiry_ne_iff {state : BeaconState preset fork}
     {request : DepositRequest} (pq : .pq ≤ fork)
     (nodup : ((state.validatorPreregistrations pq).data.toList.map (·.pubkey)).Nodup) :

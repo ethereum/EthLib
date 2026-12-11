@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, running the expiry of the preregistrations before a validator deposit changes the deposit's outcome exactly when an expired record would reject it (`Consensus/Proofs/Transition/PreregistrationContracts.lean`).
+- In Lean on the PQ branch, the expiry of the preregistrations before a validator deposit changes its outcome exactly when an expired record would reject it (`Consensus/Proofs/Transition/PreregistrationContracts.lean`).
+  The comparison needs at most one record per key.
   `usePreregistration_processPreregistrationExpiry_of_lt`: a deposit meets a live record the same way in both orders.
   `usePreregistration_processPreregistrationExpiry_of_le`: once the expiry removes the only record of the key, the deposit passes and changes no record.
   `usePreregistration_processPreregistrationExpiry_ne_iff`: with at most one record per key, the two orders differ exactly when the record has expired and rejects the deposit.
