@@ -109,6 +109,8 @@ instance : Codec Hello where
     -- `capabilities = [[cap1, capVersion1], [cap2, capVersion2], ...]`.
     --
     -- The last field is `nodeKey: B_64`, the static public key of the sender.
+    --
+    -- The structure keeps the older name of that field.
     | [v, c, caps, p, n] =>
       return ⟨← Codec.ofItem v, ← Codec.ofItem c, ← Codec.ofItem caps, ← Codec.ofItem p,
         ← Codec.ofItem n⟩

@@ -226,7 +226,7 @@ def counterNonce (counter : UInt32) (tail : Vector UInt8 8) : Vector UInt8 12 :=
   --
   -- The remaining 64 bits are random.
   --
-  -- The nonce is a `uint96`, which `discv5-wire.md` writes in big-endian order.
+  -- The nonce is a big-endian `uint96`, so its first 32 bits are its high bits.
   --
   -- So the counter is written big-endian.
   (Base.ByteOrder.toBE 4 counter.toNat : Vector UInt8 4)

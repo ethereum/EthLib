@@ -3436,7 +3436,6 @@ The record of an ENRResponse must be signed by the key of the response, and the 
 
 The source leaves four more points open.
 "Within the last 12 hours" counts 12 hours exactly as proven, and a Pong recorded after the current time proves nothing.
-The proof is kept for the sender's key and IP address, since the amplification it guards against targets an address.
 The closest 16 nodes take two Neighbors packets, since twelve IPv6 nodes already make a packet of 1201 bytes.
 An empty table still gets one Neighbors packet with no node, a case that the source leaves open.
 The node's own Ping after 12 hours without contact, which the source says "should be sent", is left to the caller.
@@ -4214,7 +4213,7 @@ That rule reads the lists only, so it leaves out the size condition of the flag:
 `receiptsResponse` (`Execution/Network/Message.lean`) is the rule on the whole message, and it adds that condition.
 A set flag needs the message with its last list complete to be larger than `RECEIPTS_SIZE_LIMIT` once encoded, before Snappy compression.
 `serveReceipts_take_of_servesReceiptsFrom` states that this message is the response with its last list completed by a non-empty tail.
-The section and [Basic Operation](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#basic-operation) write 10 MiB, as does the [Motivation of EIP-7975](https://eips.ethereum.org/EIPS/eip-7975#motivation); EthLib reads 10 MiB.
+The section and [Basic Operation](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#basic-operation) write 10 MiB, as does the [Motivation of EIP-7975](https://eips.ethereum.org/EIPS/eip-7975#motivation).
 The rule is strict, so a flag set below that size fails, a cut at the soft limit of 2 MiB included; such a node ends its answer before the block instead.
 The section says only that the flag "indicates" the overflow, so this condition, and the reading of the overflow as that of the response with its last list complete, are EthLib's.
 The rule does not bound the size of the response itself, which is a limit of the receiver.

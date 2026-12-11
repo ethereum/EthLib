@@ -12,7 +12,7 @@ A valid StorageRanges answer does the same for each storage trie it covers.
 
 The source is [`execution/snap.md`][snap].
 
-Its sections are "AccountRange (0x01)" and "StorageRanges (0x03)".
+The relevant sections are "AccountRange (0x01)" and "StorageRanges (0x03)".
 
 [snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md
 

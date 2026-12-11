@@ -177,7 +177,7 @@ def acceptEnrResponse (queried : Point) (request response : Received) : Bool :=
   match request.packet, response.packet with
   -- `request-hash` is the `hash` field of the header of the ENRRequest packet being replied to.
   --
-  -- So it must equal the `hash` of the request header, as `ping-hash` does for a Ping.
+  -- So EthLib compares it with the `hash` of the request header, as for `ping-hash`.
   --
   -- Not in the source: the response must be signed by the node that the request went to.
   --
