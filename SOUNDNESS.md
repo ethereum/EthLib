@@ -7497,8 +7497,9 @@ So the next slot records the root of the header as it was.
 The first state must be at slot zero, or have its latest header at its own slot, as after a block, or record the root of its latest header at the slot before it.
 Genesis and every state that a block or a slot produces meet this, so a run may start at the state of a stored block.
 The genesis state built from deposits is at slot zero (`initializeBeaconStateFromEth1_checkpoints`, `Consensus/Proofs/Transition/Genesis.lean`).
-`ChainStep.latestBlockHeader_recorded` (`Consensus/Proofs/Transition/RootLinks.lean`) shows that the state after a step of a chain has its latest header at its own slot or records the root of that header at the slot before it.
-A block step gives the first, and a slot step gives the second.
+`ChainStep.latestBlockHeader_recorded` (`Consensus/Proofs/Transition/RootLinks.lean`) shows that the state after a step of a chain is in one of two cases.
+It is at the slot of the state before the step, with its latest header at that slot.
+Or it is at the next slot, and records the root of its latest header at the slot before its own.
 `zeroPreimage_or_rootLinks_le_of_chainSteps` gives the `links` hypothesis of `RootsAbove.of_chainStep` for the last state of a run.
 It takes a map from roots to a preorder that orders the parent root of each block step between the first and the last state before the root of its block, as `rootLinks_cases_of_chainSteps` computes it.
 The map must also order the pairs of the first state and the first pair, and the result fails only on a zero preimage.
@@ -11950,7 +11951,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The theorem rests on `latestBlockHeader_recorded_of_chainSteps` (`Consensus/Proofs/Transition/RootLinks.lean`).
   Along a chain, a state after the slot of its latest block header records the root of that header at the slot before its own, when the first state does.
   The genesis state is at slot 0, after the slot of no header, so a run from genesis meets the condition on the first state.
-  The last step of the chain decides: `ChainStep.latestBlockHeader_recorded` (same file) shows that a block leaves its header at the slot of the state, and that a slot records the root of the header that it leaves.
+  The last step of the chain decides: `ChainStep.latestBlockHeader_recorded` (same file) shows that a step that keeps the slot leaves the latest block header at that slot, and that a step to the next slot records the root of that header at the slot before the new one.
   `DirectSafety.CheckSite.syncAggregateCall_signedIn` (`Consensus/Proofs/DirectSafety/Signatures.lean`) joins `DirectSafety.CheckSite.syncAggregateCall_message` with `DirectSafety.syncAggregateCalls_signed`, under the aggregate assumption on the sync aggregate calls of the run.
   In a run from a Phase 0 genesis built from deposits under the BLS checks, each key of the sync aggregate call of a block signed the signing root of the parent root that the block names, in that domain.
   Neither theorem says that the parent root is the root of a block of the run.
