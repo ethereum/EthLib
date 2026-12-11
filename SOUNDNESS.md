@@ -1527,7 +1527,7 @@ RFC 8259 fixes no representation of a value, so the value is a choice of the mod
 A number has the mantissa and the exponent that its digits write, an array keeps its values in order, and an object keeps every member in order, a repeated name included.
 `Base.Json.jsonText_unique` proves that the model derives a text with at most one value.
 The model has no lone surrogate escape, which the grammar of §7 admits.
-So the reader returns no value for a text with a lone surrogate escape, as `Base.Json.read_eq_some_iff` shows.
+The reader refuses a lone surrogate escape (`Base.Json.unicodeEscape_eq_none_of_surrogate`), so `Base.Json.read_eq_some_iff` holds against a model without one.
 A text of the model is a list of Unicode scalar values, so no surrogate code point stands unescaped in it.
 The range of `unescaped` holds those code points, and the encoding of §8 is outside the model.
 `Base.Json.exists_number_of_number_eq_some` proves that the characters that the number reader reads match the number rule of the model.

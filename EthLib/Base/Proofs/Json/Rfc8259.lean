@@ -706,9 +706,9 @@ private theorem digit_of_intPart {ds : List Char} (int : Rfc8259.IntPart ds) :
 
 /-- The reader reads the characters of the number rule of the model.
 
-It needs the text to end there, or a next character that continues no number.
+It assumes that the text ends there, or that no digit, decimal point or exponent letter is next.
 
-It stops before that character.
+It stops after the number.
 
 It returns the mantissa and the exponent that the model gives those characters. -/
 theorem exists_number_eq_some_of_number {p : text.Pos} {cs rest : List Char}
