@@ -5918,7 +5918,13 @@ It also shows that the contributions name distinct subcommittees below the numbe
 Every check reads that one state: the shuffle of the epoch of the slot, the committees at the slot, the keys of the registry and the domain of the target epoch.
 The network aggregates share one data, and each names exactly one committee of its slot, with one aggregation bit per member of it.
 `validateAggregateAndProof` checks each aggregate alone: it rejects an aggregate that names other than one committee or has other than one bit per member of it.
-It reads that committee in the state of the vote's target, and no theorem relates that state to the state of the theorem.
+It reads that committee in the state of the vote's target: the state of the voted block, advanced to the target epoch (`Store.blockStateAtEpoch`).
+From Electra, `onChainAggregate_checks_of_gossip` (`Consensus/Proofs/OnChainAggregate.lean`) takes that state as the state of the theorem.
+Network aggregates of one data that gossip accepts read one such state, since they share the voted block and the target.
+`AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) reads from the acceptance of each the checks that it passes there: the target is the epoch of the slot, the committee index is below the count, the bits have one bit per member, the aggregate has an attester, and its indexed form passes `isValidIndexedAttestation`.
+When their committees differ, the on-chain aggregate of them then passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at that state.
+The theorem also takes the bounds of `nodup_flatten_of_distinct_committees` at that state, which gossip does not check: the registry is within its limit, and the active validators of the epoch times its committees fit 64 bits.
+No theorem relates that state to the state of the block that includes the aggregate.
 Nothing in gossip makes aggregates share one data; the proposer, not gossip, groups the aggregates by their data.
 Their committees differ, and no validator attests in two of them.
 A proposer that joins two aggregates of one committee breaks the condition that the committees differ, and the theorem then says nothing.

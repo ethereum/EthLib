@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `onChainAggregate_checks_of_gossip` (new, `Consensus/Proofs/OnChainAggregate.lean`) shows that, from Electra, network aggregates of one data that gossip accepts, with distinct committees, join into an attestation that passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at the state that gossip reads for their vote (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It takes the registry and 64-bit bounds of `nodup_flatten_of_distinct_committees` at that state.
+  `AggregateChecksPass` and `AggregateChecksPass.of_accept` (new, `Consensus/Proofs/Gossip/Attestation.lean`) name and read the checks that an aggregate accepted in a committee passes at that state.
+  `validateAggregateAndProof_eq_accept_of_electra` (new, same file) reads the one committee and the data index of an accepted aggregate, from Electra.
+  `AggregateChecksPass.checkAttestationCommittees` (new, `OnChainAggregate.lean`) gives the committee check from those checks, from Electra.
+  `getCommitteeCountPerSlotChecked_of_attesterShuffle` (new, `Consensus/Proofs/Accessors.lean`) gives the checked committee count from a successful shuffle.
+
 - In Lean, an accepted slashing slashes only validators that were slashable before it (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `processAttesterSlashing_slashed_or_slashable` (new, `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) shows that a validator an accepted attester slashing leaves slashed was slashed already, or is in both attestations and was slashable at the epoch of the state before it.
   `processProposerSlashing_slashed_or_slashable` (new, `Consensus/Proofs/Transition/Block.lean`) shows the same for a proposer slashing, with the proposer of the two headers.
