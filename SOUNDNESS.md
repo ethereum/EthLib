@@ -6489,7 +6489,7 @@ So the stored checks cover only a new vote whose source lies in the window.
 `surrounds_eq_false_of_outside` and `surroundedBy_eq_false_of_outside` show that they report nothing for a new vote whose source is before the window or at or after its end, while the list rule on the kept votes may still report it, on both sides of the window.
 Take a window from epoch 0 of eight epochs, a recorded vote with source 3 and target 30, and a new vote with source 9 and target 20.
 The recorded vote surrounds the new one, but the source 9 lies past the window, so the stored check misses it.
-Once the chain is past the end of the window, every new vote is of this kind, and the stored checks report nothing.
+Every new vote whose source is at or after the end of the window is of this kind, so the stored checks report nothing for it.
 Take instead a window from epoch 2, a recorded vote with source 3 and target 5, and a new vote with source 1 and target 6.
 The new vote surrounds the recorded one, but its source 1 lies before the window, so the stored check misses it.
 `record_eq_self` shows that recording skips a vote whose source is before the window or after its target.
