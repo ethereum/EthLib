@@ -1174,9 +1174,14 @@ Not yet released.
   It holds under the two assumptions of SOUNDNESS.md, A4, on the accepted checks of the run from genesis.
   `signedConflict_of_slashingEvidence` (new, same file) is the step from a slashing in a tail to those signatures, which `signedConflict_of_accountable` now reads; its statement is unchanged.
 
-- In Lean, `TargetCountBounds.of_committees_to_come` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) derives the second bound of the fast confirmation target count, on the honest validators of the slots still to come, from Assumption 2 on the committees still to come, read from the head (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, two ways to count the stake still to vote for fast confirmation agree for adjacent committee reads that cover one epoch at the same head.
+  `Store.remaining_stake_bound_iff_committees_to_come` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) equates the two bounds on honest stake.
+  The head must be within the activity lookahead, and the registry and committee products must meet their bounds.
+  `Store.remaining_active_sets_eq` and `Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_active` (new, same file) identify the active validators each calculation uses.
+
+- In Lean, `TargetCountBounds.of_committees_to_come` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) derives the second bound of the fast confirmation target count from a bound on the honest unslashed stake in the remaining committees read from the head (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes the first bound, on the committees so far, as a premise.
-  It reads `Store.sub_computeCommitteeWeightBetweenSlots_le_remaining`, with the pulled-up state of the head as the source of balances.
+  It applies `TargetCountBounds.of_remaining` through the equivalence above, with balances from the pulled-up head state.
   It holds when the store's epoch is at most `MAX_SEED_LOOKAHEAD` epochs after the head state's, and says nothing otherwise.
   It also asks that the latest slot of a 64-bit time, plus one epoch, fit in 64 bits.
   `Store.mem_getActiveValidatorIndices_of_getPulledUpHeadState` (new, same file) shows that the validators active in the pulled-up state are then active in the head state.

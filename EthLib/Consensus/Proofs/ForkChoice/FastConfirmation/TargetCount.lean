@@ -21,7 +21,7 @@ It adds the honest share of the slots still to come.
 
 This file derives that honest count from a bound on the Byzantine stake.
 
-It also derives the second bound of a count from Assumption 2 on the committees still to come.
+It relates the honest stake outside the committees so far to that in those still to come.
 -/
 
 @[expose] public section
@@ -31,6 +31,31 @@ namespace EthLib.Consensus
 open Base Uint64 Models Models.ForkChoice
 
 variable {preset : Preset} {fork : Fork}
+
+/-- The slot just before the next epoch belongs to this epoch if its length is positive. -/
+private theorem computeEpochAtSlot_of_last_slot {epoch : Epoch} {first last : Slot}
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    (startOk : computeStartSlotAtEpoch preset epoch = .ok first)
+    (endNat : last.toNat + 1 = first.toNat + preset.SLOTS_PER_EPOCH.toNat) :
+    computeEpochAtSlot preset last = epoch := by
+  have startNat := (computeStartSlotAtEpoch_ok_iff.mp startOk).2
+  rw [← UInt64.toNat_inj, computeEpochAtSlot, UInt64.toNat_div]
+  exact Nat.div_eq_of_lt_le (by omega) (by rw [Nat.succ_mul]; omega)
+
+/-- Every unslashed active index is among the active indices of the same state. -/
+private theorem mem_getActiveValidatorIndices_of_unslashedActiveBalances
+    {state : BeaconState preset fork} {v : ValidatorIndex}
+    (listed : v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset) :
+    v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset := by
+  -- Both lists use the same registry position, even before checking that it fits in 64 bits.
+  simp only [List.mem_toFinset, List.mem_map, unslashedActiveBalances, List.mem_filterMap,
+    Option.ite_none_right_eq_some, Option.some.injEq, Prod.exists] at listed
+  obtain ⟨_, _, ⟨validator, position, inZip, flags, same⟩, rfl⟩ := listed
+  cases same
+  simp only [Bool.and_eq_true] at flags
+  simp only [List.mem_toFinset, getActiveValidatorIndices, List.mem_filterMap,
+    Option.ite_none_right_eq_some, Option.some.injEq, Prod.exists]
+  exact ⟨validator, position, inZip, flags.1, rfl⟩
 
 namespace Store
 
@@ -174,6 +199,101 @@ theorem mem_getActiveValidatorIndices_of_getPulledUpHeadState {head : Root}
     cases Except.ok.inj stateOk
     exact active
 
+section
+
+variable {head : Root} {headState : BeaconState preset fork}
+  {slot epochStart lastSlot epochEnd : Slot} {earlier later : Std.TreeSet ValidatorIndex}
+  (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+  (headStateOk : store.blockState head = .ok headState) (within : headState.RegistryWithinLimit)
+  (committeeRoom : headState.validators.data.size *
+    (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+  -- The second read may start at the first slot of its epoch, leaving the first read empty.
+  (startOk : computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok epochStart)
+  (lastOk : subChecked slot 1 = .ok lastSlot)
+  (endNat : epochEnd.toNat + 1 = epochStart.toNat + preset.SLOTS_PER_EPOCH.toNat)
+  (earlierOk : store.getCommitteesBetweenSlots head epochStart lastSlot = .ok earlier)
+  (laterOk : store.getCommitteesBetweenSlots head slot epochEnd = .ok later)
+include positive headStateOk within committeeRoom startOk lastOk endNat earlierOk laterOk
+
+/-- Each active validator belongs to exactly one of two adjacent reads of an entire epoch.
+
+Both reads and the activity test use the head state.
+
+The registry must stay within its limit and the committee products must fit in 64 bits. -/
+theorem not_mem_iff_mem_getCommitteesBetweenSlots_of_active {v : ValidatorIndex}
+    (active : v ∈ getActiveValidatorIndices headState (computeEpochAtSlot preset slot)) :
+    v ∉ earlier ↔ v ∈ later := by
+  have lastNat := subChecked_ok_iff.mp lastOk
+  simp only [UInt64.toNat_one] at lastNat
+  constructor
+  · -- Together the reads cover every slot of the epoch.
+    have startNat := (computeStartSlotAtEpoch_ok_iff.mp startOk).2
+    exact mem_getCommitteesBetweenSlots_of_not_mem positive headStateOk earlierOk (by omega)
+      laterOk startNat.le (by rw [Nat.succ_mul]; omega) active
+  · -- Distinct slots of one epoch have disjoint committees.
+    intro inLater inEarlier
+    have endEpoch := computeEpochAtSlot_of_last_slot positive startOk endNat
+    have firstEpoch := computeEpochAtSlot_computeStartSlotAtEpoch
+      (UInt64.lt_iff_toNat_lt.mpr positive) startOk
+    exact not_mem_getCommitteesBetweenSlots_of_mem headStateOk within committeeRoom earlierOk
+      laterOk (UInt64.lt_iff_toNat_lt.mpr (by omega)) (endEpoch.trans firstEpoch.symm)
+      inEarlier inLater
+
+variable {state : BeaconState preset fork} {J : Set ValidatorIndex} [DecidablePred (· ∈ J)]
+  (stateOk : store.getPulledUpHeadState config head = .ok state)
+  (slotOk : store.getCurrentSlot config = .ok slot)
+  (stateEpoch : getCurrentEpoch state = computeEpochAtSlot preset slot)
+  (near : (computeEpochAtSlot preset slot).toNat ≤
+    (getCurrentEpoch headState).toNat + preset.MAX_SEED_LOOKAHEAD.toNat)
+include stateOk slotOk stateEpoch near
+
+/-- Among active validators, excluding the earlier committees selects the later ones.
+
+The pulled-up state must be at the store epoch within `MAX_SEED_LOOKAHEAD` of the head state.
+
+The filters still agree for honest unslashed validators. -/
+theorem remaining_active_sets_eq :
+    {v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset | v ∉ earlier} =
+      {v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset | v ∈ later} ∧
+    {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset | v ∉ earlier ∧ v ∈ J} =
+      {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset | v ∈ later ∧ v ∈ J} := by
+  have epochOk : store.getCurrentStoreEpoch config = .ok (computeEpochAtSlot preset slot) := by
+    simp [getCurrentStoreEpoch, slotOk, bind, Except.bind, pure, Except.pure]
+  have same : ∀ v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset,
+      v ∉ earlier ↔ v ∈ later := by
+    intro v member
+    -- The head gives both ranges of committees and the pulled-up state gives the active indices.
+    have active := mem_getActiveValidatorIndices_of_getPulledUpHeadState stateOk headStateOk
+      epochOk near (List.mem_toFinset.mp member)
+    rw [stateEpoch] at active
+    exact not_mem_iff_mem_getCommitteesBetweenSlots_of_active positive headStateOk within
+      committeeRoom startOk lastOk endNat earlierOk laterOk active
+  refine ⟨Finset.filter_congr same, Finset.filter_congr fun v listed => ?_⟩
+  exact and_congr (same v (mem_getActiveValidatorIndices_of_unslashedActiveBalances listed)) Iff.rfl
+
+/-- For one head and epoch within the activity lookahead, the two honest stake bounds agree.
+
+Both use the same total, excess and margin.
+
+The Byzantine stake bound of arXiv 2405.00549v4, Assumption 2 remains an assumption on the run.
+-/
+theorem remaining_stake_bound_iff_committees_to_come (total : Gwei) (margin : ℕ) :
+    let active := (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset
+    let unslashed := ((unslashedActiveBalances state).map (·.1)).toFinset
+    let weight := fun v : ValidatorIndex => balanceAt state v.toNat
+    let excess := total.toNat - stake weight active
+    let share := 100 - config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat
+    3 * share * (stake weight {v ∈ active | v ∉ earlier} + excess) + 100 * margin ≤
+        300 * stake weight {v ∈ unslashed | v ∉ earlier ∧ v ∈ J} ↔
+      3 * share * (stake weight {v ∈ active | v ∈ later} + excess) + 100 * margin ≤
+        300 * stake weight {v ∈ unslashed | v ∈ later ∧ v ∈ J} := by
+  obtain ⟨activeEq, honestEq⟩ := remaining_active_sets_eq (J := J) positive headStateOk within
+    committeeRoom startOk lastOk endNat earlierOk laterOk stateOk slotOk stateEpoch near
+  dsimp only
+  rw [activeEq, honestEq]
+
+end
+
 end Store
 
 namespace Models.Network
@@ -280,7 +400,7 @@ private theorem honestCount_le_of_sub_le {total weight : Gwei} {bound held margi
 
 It stands in for Assumption 2 on the slots still to come.
 
-Another bound takes Assumption 2 on the committees of those slots instead.
+The other bound asks for that share on the committees of those slots.
 
 The Byzantine, the slashed and the total's excess over the active stake count as not honest. -/
 theorem TargetCountBounds.of_remaining [DecidablePred (· ∈ J)] {margin : ℕ} {u : ValidatorIndex}
@@ -329,7 +449,7 @@ theorem TargetCountBounds.of_remaining [DecidablePred (· ∈ J)] {margin : ℕ}
   exact honestCount_le_of_sub_le _ (Store.sub_computeCommitteeWeightBetweenSlots_le total.toNat
     checked participantsOk weightOk) honest
 
-/-- The second bound of a count follows from Assumption 2 on the committees still to come.
+/-- The second bound of a count follows from the honest stake in the committees still to come.
 
 Those are the committees from the current slot to the end of its epoch, read from the head.
 
@@ -403,6 +523,7 @@ theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
   have forward := e.forwardReachable
     (fun w member => (start w member) ▸ Store.ForwardReachable.anchor anchored) n u caller
   have positive := fit.positive
+  apply TargetCountBounds.of_remaining
   intro state total weight slot epochStart lastSlot participants stateOk totalOk slotOk startOk
     lastOk weightOk participantsOk
   refine ⟨soFar state total weight slot epochStart lastSlot participants stateOk totalOk slotOk
@@ -414,9 +535,6 @@ theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
       .ok (computeEpochAtSlot preset slot) := by
     simp [Store.getCurrentStoreEpoch, slotOk, bind, Except.bind, pure, Except.pure]
   have stateEpoch := forward.pulledUpHeadState_epoch positive epochOk stateOk
-  have startNat := (computeStartSlotAtEpoch_ok_iff.mp startOk).2
-  have lastNat := subChecked_ok_iff.mp lastOk
-  simp only [UInt64.toNat_one] at lastNat
   have slotNat := computeStartSlotAtEpoch_le_lt (UInt64.lt_iff_toNat_lt.mpr positive) startOk
   -- The epoch starts no later than the current slot, so the next epoch starts below `2^64`.
   have roomNat := slot_add_window_lt_of_le_slotAtTime (mapError_ok_iff.mp slotOk) slotNat.1 slots
@@ -426,15 +544,7 @@ theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
     simp only [epochEnd, UInt64.toNat_ofNat']
     rw [Nat.mod_eq_of_lt (by omega)]
     omega
-  have endEpoch : computeEpochAtSlot preset epochEnd = computeEpochAtSlot preset slot := by
-    apply UInt64.toNat_inj.mp
-    have value : (computeEpochAtSlot preset epochEnd).toNat =
-        epochEnd.toNat / preset.SLOTS_PER_EPOCH.toNat := by
-      simp only [computeEpochAtSlot, UInt64.toNat_div]
-    rw [value]
-    exact Nat.div_eq_of_lt_le (by omega) (by rw [Nat.succ_mul]; omega)
-  have startEpoch : computeEpochAtSlot preset epochStart = computeEpochAtSlot preset slot :=
-    computeEpochAtSlot_computeStartSlotAtEpoch (UInt64.lt_iff_toNat_lt.mpr positive) startOk
+  have endEpoch := computeEpochAtSlot_of_last_slot positive startOk endNat
   -- The head state's registry is within the limit: by its type before Gloas, held from Gloas.
   have within : headState.RegistryWithinLimit := by
     by_cases gloas : .glamsterdam ≤ fork
@@ -446,28 +556,12 @@ theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
   -- The committees still to come read, up to the end of the epoch.
   obtain ⟨later, laterOk⟩ := Store.getCommitteesBetweenSlots_exists_of_epoch_le
     (first := slot) (last := epochEnd) fit headStateOk within slotOk (by omega) (by rw [endEpoch])
-  have assumed := toCome state total slot epochStart epochEnd later stateOk totalOk slotOk
-    startOk endNat laterOk
-  -- What the rule counts as still to vote is at most the stake still to come, plus the excess.
-  obtain ⟨indices, checked, -⟩ := bind_ok_iff.mp totalOk
-  have toVote := Store.sub_computeCommitteeWeightBetweenSlots_le_remaining
-    (epoch := getCurrentEpoch state) total.toNat headStateOk checked
-    (fun v active => Store.mem_getActiveValidatorIndices_of_getPulledUpHeadState stateOk
-      headStateOk epochOk (near headState _ headStateOk epochOk) active)
-    participantsOk weightOk (by omega) laterOk positive (by rw [stateEpoch]; omega)
-    (by rw [stateEpoch, Nat.succ_mul]; omega)
-  -- No member of the committees still to come is among those so far.
-  have honest : {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset | v ∈ later ∧ v ∈ J} ⊆
-      {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset | v ∉ participants ∧ v ∈ J} := by
-    intro v member
-    simp only [Finset.mem_filter] at member ⊢
-    refine ⟨member.1, fun inParticipants => ?_, member.2.2⟩
-    exact Store.not_mem_getCommitteesBetweenSlots_of_mem headStateOk within committeeRoom
-      participantsOk laterOk (UInt64.lt_iff_toNat_lt.mpr (by omega))
-      (by rw [endEpoch, startEpoch]) inParticipants member.2.1
-  -- The honest members still to come are honest members outside the committees so far.
-  exact honestCount_le_of_sub_le _ toVote
-    (assumed.trans (Nat.mul_le_mul_left _ (stake_mono honest)))
+  -- The bound on the later committees is the bound outside the earlier ones for these reads.
+  exact (Store.remaining_stake_bound_iff_committees_to_come (J := J) positive headStateOk
+    within committeeRoom startOk lastOk endNat participantsOk laterOk stateOk slotOk stateEpoch
+    (near headState _ headStateOk epochOk) total margin).mpr
+      (toCome state total slot epochStart epochEnd later stateOk totalOk slotOk startOk endNat
+        laterOk)
 
 /-- A latest vote's checkpoint target has been signed by the event that holds the vote.
 
@@ -829,20 +923,6 @@ theorem Execution.honestTargetVotes_of_byzantineStakeAtMost [DecidablePred (· �
       stake (fun v => balanceAt state v.toNat) (scored.filter (· ∉ J)) =
       stake (fun v => balanceAt state v.toNat) scored :=
     Finset.sum_filter_add_sum_filter_not scored (· ∈ J) _
-  have outsideActive : ∀ v ∈ outside,
-      v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset := by
-    intro v member
-    -- An unslashed active index names an active validator at its own position.
-    have listed := List.mem_toFinset.mp (Finset.mem_filter.mp member).1
-    simp only [List.mem_map, unslashedActiveBalances, List.mem_filterMap,
-      Option.ite_none_right_eq_some, Option.some.injEq, Prod.exists] at listed
-    obtain ⟨_, _, ⟨validator, position, inZip, flags, same⟩, rfl⟩ := listed
-    cases same
-    simp only [Bool.and_eq_true] at flags
-    apply List.mem_toFinset.mpr
-    simp only [getActiveValidatorIndices, List.mem_filterMap, Option.ite_none_right_eq_some,
-      Option.some.injEq, Prod.exists]
-    exact ⟨validator, position, inZip, flags.1, rfl⟩
   -- A scored voter is in the committees, so no honest scored voter is outside them.
   have disjoint : Disjoint honest outside := by
     apply Finset.disjoint_left.mpr
@@ -858,8 +938,9 @@ theorem Execution.honestTargetVotes_of_byzantineStakeAtMost [DecidablePred (· �
         Execution.exists_attestation_of_latestMessages anchored start caller latest checkpointOk
       exact ⟨honestMem, countedActive v
         (List.mem_toFinset.mp (Finset.mem_filter.mp scoredMem).1), Or.inl signs⟩
-    · exact ⟨(Finset.mem_filter.mp member).2.2, outsideActive v member,
-        Or.inr (Finset.mem_filter.mp member).2.1⟩
+    · obtain ⟨listed, absent, honest⟩ := Finset.mem_filter.mp member
+      exact ⟨honest, mem_getActiveValidatorIndices_of_unslashedActiveBalances listed,
+        Or.inr absent⟩
   · have unionStake : stake (fun v => balanceAt state v.toNat) (honest ∪ outside) =
         stake (fun v => balanceAt state v.toNat) honest +
         stake (fun v => balanceAt state v.toNat) outside := Finset.sum_union disjoint
