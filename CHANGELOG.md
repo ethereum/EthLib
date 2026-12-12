@@ -83,7 +83,6 @@ Not yet released.
   These state no secrecy and no unforgeability of the cipher.
   No existing statement changes.
 
-- In Lean, P256VERIFY is checked against a model of EIP-7951 ([#6165](https://github.com/ethereum/EthLib/pull/6165)).
 - In Lean, P256VERIFY is checked against a model of EIP-7951 ([#6165](https://github.com/ethereum/EthLib/pull/6165), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `EthLib.Cryptography.Models.Eip7951` (new, `Cryptography/Proofs/Models/Eip7951.lean`) states the EIP's constants, input checks, verification algorithm and gas cost over Mathlib's elliptic curve, and takes the primality of `p` as an argument.
   `Execution/Proofs/Evm/Precompiles/P256Verify/Eip7951.lean` (new): `modulus_eq_spec`, `order_eq_spec`, `curve_eq_spec`, `generator_eq_spec` and `gasCost_eq_spec` match the code's constants with the model's.
