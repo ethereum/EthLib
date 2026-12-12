@@ -13,6 +13,11 @@ Not yet released.
   `Consensus/Proofs/Transition/BuilderRequests.lean`: `getIndexForNewBuilder_le_size` (new) bounds that index by the size of the registry, and `isReusableBuilder_eq_false_of_lt_getIndexForNewBuilder` (new) shows that no builder before it may give up its index.
   `addBuilderToRegistry_ok_iff` (new) shows that registering a builder succeeds exactly when that index is below `2^64`.
   `addBuilderToRegistry_registry` (new) gives the registry after it: the builder replaces the entry at that index, or is appended when the index is the size of the registry.
+
+- In Lean on the PQ branch, nonce key validation passes exactly when a list of nonce keys has at most 16 keys and they increase strictly ([#6168](https://github.com/ethereum/EthLib/pull/6168)).
+  `Execution/Proofs/Transactions/FrameValidity.lean`: `validateNonceKeys_eq_ok_iff` (new) states it.
+  `validateNonceKeys_error_of_count` (new) shows that more than 16 keys give the count error, whatever their order.
+  `validateNonceKeys_error_of_not_pairwise` (new) shows that at most 16 keys out of order give the order error at the first key that is not above the key before it, counted from zero.
   No existing statement changes.
 
 - In Lean on the PQ branch, a frame transaction and a transaction of another kind with one hash give a collision of Keccak-256 ([#6136](https://github.com/ethereum/EthLib/pull/6136)).
