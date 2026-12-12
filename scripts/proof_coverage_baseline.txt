@@ -12822,6 +12822,15 @@ touched pectra EthLib.Consensus.rebuildLcExecutionRoot
 touched fusaka EthLib.Consensus.rebuildLcExecutionRoot
 touched glamsterdam EthLib.Consensus.rebuildLcExecutionRoot
 touched hegota EthLib.Consensus.rebuildLcExecutionRoot
+characterized phase0 EthLib.Consensus.recordBestUpdate
+characterized altair EthLib.Consensus.recordBestUpdate
+characterized bellatrix EthLib.Consensus.recordBestUpdate
+characterized shapella EthLib.Consensus.recordBestUpdate
+characterized dencun EthLib.Consensus.recordBestUpdate
+characterized pectra EthLib.Consensus.recordBestUpdate
+characterized fusaka EthLib.Consensus.recordBestUpdate
+characterized glamsterdam EthLib.Consensus.recordBestUpdate
+characterized hegota EthLib.Consensus.recordBestUpdate
 touched glamsterdam EthLib.Consensus.recordBidPayment
 touched hegota EthLib.Consensus.recordBidPayment
 touched phase0 EthLib.Consensus.recordDepositRequestsStart

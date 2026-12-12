@@ -87,3 +87,4 @@ EthLib.Consensus.maxBlobsPerBlock EthLib.Consensus.maxBlobsPerBlock_of_lt_pectra
 EthLib.Consensus.maxBlobsPerBlock EthLib.Consensus.maxBlobsPerBlock_of_pectra
 EthLib.Consensus.Store.isWithinEpoch EthLib.Consensus.Store.isWithinEpoch_eq_ok_iff
 EthLib.Consensus.Store.isWithinSlotRange EthLib.Consensus.Store.isWithinSlotRange_eq_ok_iff
+EthLib.Consensus.recordBestUpdate EthLib.Consensus.recordBestUpdate_eq
