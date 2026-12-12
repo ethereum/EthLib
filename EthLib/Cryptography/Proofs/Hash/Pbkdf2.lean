@@ -10,7 +10,11 @@ The derivation succeeds exactly for the parameters of RFC 8018 §5.2 and inputs 
 
 A successful derivation has exactly the requested length.
 
-The SHA-256 and SHA-512 instances inherit both facts.
+A shorter positive length then gives a prefix of its output.
+
+The SHA-256 and SHA-512 instances inherit these facts.
+
+With a positive iteration count, a request for zero bytes fails.
 -/
 
 @[expose] public section
@@ -71,22 +75,74 @@ theorem derive_ok_iff {H : HashFunction} {password salt : ByteArray} {iterations
         password.size < H.inputBound ∧ H.blockSize + salt.size + 4 < H.inputBound := by
   simp only [derive_eq_ok_iff, exists_and_left, exists_eq, and_true]
 
+/-- The block count of RFC 8018 §5.2, step 2, covers every permitted length. -/
+private theorem length_le_blocks_size (H : HashFunction) (password salt : ByteArray)
+    (iterations : Nat) {length : Nat} (positive : 0 < length)
+    (bounded : length ≤ maxLength H.digestSize) :
+    length ≤ (blocks H password salt iterations ((length + H.digestSize - 1) / H.digestSize)
+      1 ByteArray.empty).size := by
+  -- A positive length within `(2^32 - 1) * hLen` needs `hLen > 0`.
+  unfold maxLength at bounded
+  have digest : 0 < H.digestSize := Nat.pos_of_mul_pos_left (Nat.lt_of_lt_of_le positive bounded)
+  -- The `l` blocks hold `l * hLen ≥ dkLen` bytes.
+  have := Nat.div_add_mod (length + H.digestSize - 1) H.digestSize
+  have := Nat.mod_lt (length + H.digestSize - 1) digest
+  rw [blocks_size, ByteArray.size_empty]
+  omega
+
 /-- A successful derivation has exactly the requested number of bytes. -/
 theorem derive_size {H : HashFunction} {password salt key : ByteArray} {iterations length : Nat}
     (h : derive H password salt iterations length = .ok key) : key.size = length := by
   obtain ⟨⟨-, positive, bounded, -, -⟩, rfl⟩ := derive_eq_ok_iff.mp h
-  -- A positive length within `(2^32 - 1) * hLen` needs `hLen > 0`.
-  have some : 0 < H.digestSize := by
-    unfold maxLength at bounded
-    rcases Nat.eq_zero_or_pos H.digestSize with none | some
-    · rw [none, Nat.mul_zero] at bounded
-      omega
-    · exact some
-  -- The `l` blocks hold `l * hLen ≥ dkLen` bytes.
-  have := Nat.div_add_mod (length + H.digestSize - 1) H.digestSize
-  have := Nat.mod_lt (length + H.digestSize - 1) some
-  simp only [ByteArray.size_extract, blocks_size, ByteArray.size_empty]
-  omega
+  rw [ByteArray.size_extract, Nat.sub_zero,
+    Nat.min_eq_left (length_le_blocks_size H password salt iterations positive bounded)]
+
+/-- The blocks are appended after the bytes already in the accumulator. -/
+theorem blocks_append (H : HashFunction) (password salt : ByteArray)
+    (iterations count index : Nat) (out : ByteArray) :
+    blocks H password salt iterations count index out =
+      out ++ blocks H password salt iterations count index ByteArray.empty := by
+  induction count generalizing index out with
+  | zero => simp [blocks]
+  | succ count ih =>
+    simp only [blocks]
+    rw [ih, ih (out := ByteArray.empty ++ _), ByteArray.empty_append, ByteArray.append_assoc]
+
+/-- Building `a + b` blocks builds `a` blocks, then `b` more from the next index. -/
+theorem blocks_add (H : HashFunction) (password salt : ByteArray)
+    (iterations a b index : Nat) (out : ByteArray) :
+    blocks H password salt iterations (a + b) index out =
+      blocks H password salt iterations b (index + a)
+        (blocks H password salt iterations a index out) := by
+  induction a generalizing index out with
+  | zero => simp [blocks]
+  | succ a ih =>
+    rw [Nat.add_right_comm, blocks, ih, blocks, Nat.add_right_comm index 1 a, Nat.add_assoc]
+
+/-- If PBKDF2 returns an `n`-byte key, requesting `0 < m ≤ n` bytes gives its first `m` bytes.
+
+A shorter length needs no more blocks (RFC 8018 §5.2, step 2).
+
+Each block ignores the length (step 3), and the output keeps the first bytes (step 5). -/
+theorem derive_prefix {H : HashFunction} {password salt key : ByteArray} {iterations m n : Nat}
+    (h : derive H password salt iterations n = .ok key) (positive : 0 < m) (le : m ≤ n) :
+    derive H password salt iterations m = .ok (key.extract 0 m) := by
+  obtain ⟨⟨iterated, -, longest, passwordFits, saltFits⟩, rfl⟩ := derive_eq_ok_iff.mp h
+  have bounded := Nat.le_trans le longest
+  refine derive_eq_ok_iff.mpr ⟨⟨iterated, positive, bounded, passwordFits, saltFits⟩, ?_⟩
+  rw [ByteArray.extract_extract, Nat.zero_add, Nat.zero_add, Nat.min_eq_left le]
+  -- Rounding up the shorter length requires at most as many blocks.
+  obtain ⟨extra, more⟩ := Nat.exists_eq_add_of_le
+    (Nat.div_le_div_right (c := H.digestSize) (Nat.sub_le_sub_right (Nat.add_le_add_right le _) 1))
+  -- The extra blocks come after the first `m` bytes.
+  rw [more, blocks_add, blocks_append _ _ _ _ _ _ (blocks _ _ _ _ _ _ _), ByteArray.extract_append,
+    Nat.sub_eq_zero_of_le (length_le_blocks_size H password salt iterations positive bounded),
+    Nat.zero_sub, ByteArray.extract_same, ByteArray.append_empty]
+
+/-- With a positive iteration count, PBKDF2 rejects a request for zero bytes. -/
+theorem derive_zero_length (H : HashFunction) (password salt : ByteArray) {iterations : Nat}
+    (positive : 0 < iterations) : derive H password salt iterations 0 = .error .emptyOutput := by
+  simp [derive, Nat.ne_of_gt positive]
 
 /-- Zero iterations are rejected for every hash, password, salt and requested length. -/
 theorem derive_zero_iterations (H : HashFunction) (password salt : ByteArray) (length : Nat) :
@@ -122,6 +178,12 @@ theorem pbkdf2Sha256_size {password salt key : ByteArray} {iterations length : N
     (h : pbkdf2Sha256 password salt iterations length = .ok key) : key.size = length :=
   derive_size h
 
+/-- For PBKDF2-HMAC-SHA-256, each shorter positive length gives a prefix of the derived key. -/
+theorem pbkdf2Sha256_prefix {password salt key : ByteArray} {iterations m n : Nat}
+    (h : pbkdf2Sha256 password salt iterations n = .ok key) (positive : 0 < m) (le : m ≤ n) :
+    pbkdf2Sha256 password salt iterations m = .ok (key.extract 0 m) :=
+  derive_prefix h positive le
+
 /-- Zero iterations are rejected for every password, salt and requested length. -/
 theorem pbkdf2Sha256_zero_iterations (password salt : ByteArray) (length : Nat) :
     pbkdf2Sha256 password salt 0 length = .error .zeroIterations :=
@@ -142,6 +204,12 @@ theorem pbkdf2Sha512_ok_iff {password salt : ByteArray} {iterations length : Nat
 theorem pbkdf2Sha512_size {password salt key : ByteArray} {iterations length : Nat}
     (h : pbkdf2Sha512 password salt iterations length = .ok key) : key.size = length :=
   derive_size h
+
+/-- For PBKDF2-HMAC-SHA-512, each shorter positive length gives a prefix of the derived key. -/
+theorem pbkdf2Sha512_prefix {password salt key : ByteArray} {iterations m n : Nat}
+    (h : pbkdf2Sha512 password salt iterations n = .ok key) (positive : 0 < m) (le : m ≤ n) :
+    pbkdf2Sha512 password salt iterations m = .ok (key.extract 0 m) :=
+  derive_prefix h positive le
 
 /-! ## Error codes -/
 
