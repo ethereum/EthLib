@@ -257,4 +257,14 @@ theorem processProposerLookahead_spec {fulu : .fusaka ≤ fork}
   cases kept
   simp
 
+/-- The proposers that a state draws for an epoch depend only on its validators and RANDAO mixes. -/
+theorem getBeaconProposerIndices_eq_of_eq {other : BeaconState preset fork} (epoch : Epoch)
+    (validators : other.validators.data = state.validators.data)
+    (mixes : other.randaoMixes.elements = state.randaoMixes.elements) :
+    getBeaconProposerIndices other epoch = getBeaconProposerIndices state epoch := by
+  unfold getBeaconProposerIndices getActiveValidatorIndicesChecked getSeed getRandaoMix
+    computeProposerIndices computeSlotProposer computeProposerIndex
+    computeBalanceWeightedSelection getValidator proposerCandidates
+  simp only [validators, mixes]
+
 end EthLib.Consensus
