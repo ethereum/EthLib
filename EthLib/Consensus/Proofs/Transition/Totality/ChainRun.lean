@@ -214,9 +214,7 @@ theorem Run.signersAtEnds_of_noExitAtBoundary {first last : ForkedBeaconState pr
       · obtain ⟨pre, -, -⟩ := run.contains_split (.slot ok) member
         exact pendingWellFormed_of_chainSteps (delay (Nat.lt_of_not_le altair)) pre.chainSteps
           wellFormed
-    -- The caching of the slot keeps the registry, the slot and the pending attestations.
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-    exact (noExit ok member ends).signersWithinActive_of_pendingWellFormed formed
+    exact (noExit ok member ends).signersWithinActive_of_processSlot formed cachedOk
   | block engine signed due ok => trivial
 
 /-- A run keeps the facts of a chain, with its blocks counted.
@@ -372,6 +370,76 @@ theorem advanceSlotAcross_exists_ok_of_run
       room run bounded spentLe signers
       ((Nat.div_le_div_right (Nat.le_succ _)).trans within))
     sized within signersLast draws upgradeDraws limit
+
+/-- The slot step after a run with blocks succeeds under a condition on the exits.
+
+Under it, no unslashed validator active in the previous epoch exits at the current epoch.
+
+It assumes the condition in the state before each slot step of the run that ends an epoch.
+
+It assumes the condition in the last state too, if the next slot ends an epoch.
+
+The condition replaces the two hypotheses on the signers of the slot step after a run with blocks.
+
+Every other hypothesis of that slot step stays.
+
+A real chain fails the condition at the end of an epoch in which such a validator exits. -/
+theorem advanceSlotAcross_exists_ok_of_run_of_noExitAtBoundary
+    [∀ fork, Serialization.Ssz.LawfulSszType (BeaconState preset fork)]
+    [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
+    [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
+    [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
+    {start : RunStart} {step : BlockStep}
+    {limits : BlockLimits} {budget epochs lastEpoch startEpoch blocks : Nat}
+    {first last : ForkedBeaconState preset}
+    (conditions : ChainConditions preset config start step budget epochs lastEpoch)
+    (fits : startEpoch + epochs ≤ lastEpoch)
+    (covers : step.Covers preset limits start budget epochs)
+    -- The least inclusion delay and the withdrawal delay are positive.
+    (inclusion : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
+    (withdrawable : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The increment is at most the least balance to activate.
+    (activationIncrement : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
+    (holds : ChainHolds config start step budget startEpoch blocks first.state)
+    -- Assume that one more block fits the count at a first state after its latest block header.
+    (room : first.state.latestBlockHeader.slot < first.state.slot →
+      blocks + 1 ≤ first.state.slot.toNat + 1 - startEpoch * preset.SLOTS_PER_EPOCH.toNat)
+    (run : Run config checks first last)
+    -- Each block of the run stays within the limits.
+    (bounded : run.BlocksBounded limits)
+    -- What the blocks of the run spend is within the allowance.
+    (spentLe : run.spent ≤ step.allowance)
+    -- Assume the condition on the exits in the state before each slot step that ends an epoch.
+    (noExit : ∀ {before after : ForkedBeaconState preset}
+      (ok : advanceSlotAcross config checks before = .ok after), run.Contains (.slot ok) →
+      (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
+        NoExitAtBoundary before.state)
+    -- From Gloas, the last state is sized, so that the slot can take its root.
+    (sized : .glamsterdam ≤ last.fork → Serialization.Ssz.SszType.Sized last.state)
+    -- The epoch of the next slot is at most the first epoch of the chain plus the epochs.
+    (within : (last.state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
+    -- Assume the condition on the exits in the last state, if the next slot ends an epoch.
+    (noExitLast : (last.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
+      NoExitAtBoundary last.state)
+    -- If the next slot ends an epoch, the draws of the epoch transition end.
+    (draws : (last.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
+      ∀ cached, processSlot last.state = .ok cached → EpochDrawsEnd config checks cached)
+    -- The draws of the upgrades due at the next slot end.
+    (upgradeDraws : ∀ advanced, advanceSlot config checks last.state = .ok advanced →
+      ∀ upgrading, UpgradesPass config checks ⟨last.fork, advanced⟩ upgrading →
+        upgradeDue config upgrading = true → UpgradeDrawsEnd upgrading)
+    -- Before Altair, the epoch is within the limit before Altair.
+    (limit : last.fork < .altair →
+      (getCurrentEpoch last.state).toNat ≤ preset.epochLimitBeforeAltair) :
+    ∃ next, advanceSlotAcross config checks last = .ok next :=
+  -- The facts of a chain hold well formed pending attestations, and the run keeps them.
+  advanceSlotAcross_exists_ok_of_run conditions fits covers inclusion withdrawable
+    activationIncrement holds room run bounded spentLe
+    (run.signersAtEnds_of_noExitAtBoundary (fun _ => inclusion) holds.wellFormed noExit)
+    sized within
+    (fun ends _ cachedOk => (noExitLast ends).signersWithinActive_of_processSlot
+      (pendingWellFormed_of_chainSteps inclusion run.chainSteps holds.wellFormed) cachedOk)
+    draws upgradeDraws limit
 
 /-! ## The slots after the chain -/
 

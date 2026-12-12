@@ -7451,8 +7451,10 @@ The bounds on the preset are those of `DirectSafety.Parameters` (`Consensus/Proo
 The other conditions are not derived from bounds at `x`.
 The slot step of each state stays an assumption.
 `advanceSlotAcross_exists_ok_of_run` (`Consensus/Proofs/Transition/Totality/ChainRun.lean`) reduces it, for any run, to the hypotheses of the totality lemmas on that run, which the paragraph on `ChainHolds.of_run` lists.
+`advanceSlotAcross_exists_ok_of_run_of_noExitAtBoundary` (`Consensus/Proofs/Transition/Totality/ChainRun.lean`) takes, for any run, a condition on the exits in place of the two hypotheses on the signers, and that condition stays an assumption.
 `Run.Honest.advanceSlotAcross_exists_ok` (`Consensus/Proofs/HonestRunSlotSteps.lean`) discharges the two hypotheses on the blocks, and the epoch limit before Altair, for the honest block of the model, when the run starts at a fork from Fulu on.
-No theorem shows the other hypotheses along an honest run, and no theorem of plausible liveness reads either theorem.
+`Run.Honest.advanceSlotAcross_exists_ok_of_noExitAtBoundary` (`Consensus/Proofs/HonestRunSlotSteps.lean`) makes the same discharges for an honest run that starts at a fork from Fulu on, with the condition on the exits in place of the two hypotheses on the signers.
+No theorem shows the other hypotheses along an honest run, and no theorem of plausible liveness reads any of these four theorems.
 The proposal conditions are expected to hold on bounded states.
 With two slots or more in an epoch, the last slot of each tested epoch must have an honest proposer.
 Satisfiability was checked by argument, not by a Lean witness, since a concrete beacon state would be a kernel known-answer computation.
@@ -11569,7 +11571,12 @@ It holds when no block is counted, since the facts of a chain put the first stat
 `advanceSlotAcross_exists_ok_of_run` (`Proofs/Transition/Totality/ChainRun.lean`) gives the slot step from the last state of such a `Run`, with the upgrades due.
 It adds the hypotheses of one slot step at that state: the epoch of the next slot within the epochs of the chain, the signers and the draws of the epoch transition if that slot ends an epoch, the draws of the upgrades due, a sized state from Gloas, and the epoch limit before Altair.
 It also takes the beacon state as a lawful SSZ type and nonzero lengths of the vectors of roots, slashings and mixes, as `ChainHolds.advanceSlotAcross_exists_ok` does.
-No mainnet corollary instantiates `ChainHolds.of_run`.
+`advanceSlotAcross_exists_ok_of_run_of_noExitAtBoundary` (`Proofs/Transition/Totality/ChainRun.lean`) gives the same slot step with `NoExitAtBoundary` in place of the two hypotheses on the signers.
+`advanceSlotAcross_exists_ok_of_run_of_noExitAtBoundary` assumes `NoExitAtBoundary` at the state before each slot step of the `Run` that ends an epoch, and at the last state if the next slot ends an epoch.
+It adds no other hypothesis, at any fork: the facts of the chain at the first state hold well formed pending attestations, and a `Run` keeps them under the positive inclusion delay (`pendingWellFormed_of_chainSteps`).
+`NoExitAtBoundary.signersWithinActive_of_processSlot` (`Proofs/Transition/Totality/SignersBeforeAltair.lean`) gives the bound on the signers once the roots of a slot are cached, from `NoExitAtBoundary` and well formed pending attestations before the caching.
+No mainnet corollary applies `ChainHolds.of_run` directly.
+The mainnet forms below reach it through `advanceSlotAcross_exists_ok_of_run`.
 
 `Consensus/Proofs/HonestBlockLimits.lean` and `Consensus/Proofs/HonestRunSlotSteps.lean` give the first two hypotheses of `ChainHolds.of_run` for an honest `Run` of plausible liveness that starts at a fork from Fulu on.
 The hypotheses are the limits on the blocks and the allowance on what they spend.
@@ -11596,9 +11603,13 @@ The epoch limit before Altair needs no hypothesis from Fulu.
 `chainConditions_mainnet` and `blockStep_covers_mainnet` (`Proofs/Transition/Totality/ChainRun.lean`) give the conditions of the chain and the cover there, and the mainnet preset and configuration meet the two delays and the increment.
 The mainnet form keeps as assumptions the facts of a chain at a first state from Fulu, the room for a block there, the signers, the draws, the sized state from Gloas, and the next slot within the 6500 epochs.
 The room holds when no block is counted, as above.
+`Run.Honest.advanceSlotAcross_exists_ok_of_noExitAtBoundary` (`Consensus/Proofs/HonestRunSlotSteps.lean`) is `advanceSlotAcross_exists_ok_of_run_of_noExitAtBoundary` for an honest `Run` that starts at a fork from Fulu on.
+It takes the hypotheses of `Run.Honest.advanceSlotAcross_exists_ok`, with `NoExitAtBoundary` in place of the two on the signers.
+`Run.Honest.advanceSlotAcross_exists_ok_mainnet_of_noExitAtBoundary` (`Consensus/Proofs/HonestRunSlotSteps.lean`) is the mainnet form, with the assumptions of `Run.Honest.advanceSlotAcross_exists_ok_mainnet` other than the two on the signers.
+`NoExitAtBoundary` stays an assumption in both, for the reasons that the paragraph on `ChainHolds.of_run` gives.
 No theorem gives the facts of a chain at a state from Fulu, nor the signers or the draws along an honest `Run`: the witnesses of the facts of a run are at states before Altair or at the Altair fork epoch, and no witness covers a run across the Electra fork epoch.
 Before Fulu no theorem gives the slot step of an honest `Run`: a caller applies `advanceSlotAcross_exists_ok_of_run` to `Run.Honest.blocksBounded`, with what the blocks spend within the allowance as a further assumption.
-No theorem of plausible liveness reads `Run.Honest.advanceSlotAcross_exists_ok` or its mainnet form.
+No theorem of plausible liveness reads `Run.Honest.advanceSlotAcross_exists_ok`, `Run.Honest.advanceSlotAcross_exists_ok_of_noExitAtBoundary` or their mainnet forms.
 
 The root of a voluntary exit request (`voluntaryExitDomain_of_requestSigningRoot`) holds for the fork info of the state under one hypothesis (`exitForkVersion_ofState`).
 The fork epoch of the state must be at least `DENEB_FORK_EPOCH` exactly when the state is from Deneb on, since the signer can tell a fork info from Deneb only by that epoch.
