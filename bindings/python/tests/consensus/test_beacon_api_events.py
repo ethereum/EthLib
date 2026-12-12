@@ -213,7 +213,8 @@ def test_published_block_before_the_gloas_fork_epoch() -> None:
         )
     )
     gossip, (topic, data) = block_events("gloas", signed, imported=True)
-    unbid = {key: value for key, value in data.items() if key not in {"builder_index", "block_hash"}}
+    bid = {"builder_index", "block_hash"}
+    unbid = {key: value for key, value in data.items() if key not in bid}
     assert [event for _, _, event in answers] == [[gossip, (topic, unbid)]]
 
 
