@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.Chain
+import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.BlockRoots
 import EthLib.Consensus.Proofs.Transition.ForkBoundary
 import EthLib.Consensus.Proofs.Transition.PayloadInputs
@@ -72,11 +73,10 @@ private theorem ChainStep.validators_le {forked after : ForkedBeaconState preset
     have headerSlot : advanced.latestBlockHeader.slot = forked.state.latestBlockHeader.slot := by
       rw [advancedHeader]
       split <;> rfl
-    have epochs : (getCurrentEpoch forked.state).toNat ≤ (getCurrentEpoch advanced).toNat := by
-      rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, moved]
-      exact Nat.div_le_div_right (Nat.le_succ _)
     have sameEpoch : getCurrentEpoch after.state = getCurrentEpoch advanced :=
       congrArg (computeEpochAtSlot preset) slot
+    have epochs : (getCurrentEpoch forked.state).toNat ≤ (getCurrentEpoch advanced).toNat :=
+      sameEpoch ▸ UInt64.le_iff_toNat_le.mp (ChainStep.currentEpoch_le (.slot computed))
     have fewer := Nat.mul_le_mul_right preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat epochs
     rw [Nat.sub_mul] at grown
     rw [sameEpoch, validators, slot, header]

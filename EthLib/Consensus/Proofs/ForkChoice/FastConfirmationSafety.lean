@@ -276,7 +276,7 @@ theorem Execution.confirmedWalk_end_on_honest_heads_of_genesisRoom [DecidablePre
         HeldStateFinalityEvidence (e := e) pre limit :=
   e.confirmedWalk_end_on_honest_heads
     (room := fun gloas => anchorRegistryRoom_of_run pre
-      (by have := UInt64.lt_iff_toNat_lt.mp long; simp at this; omega)
+      (by have := UInt64.lt_iff_toNat_lt.mp long; simp only [UInt64.toNat_one] at this; omega)
       (by have := UInt64.le_iff_toNat_le.mp anchorInHorizon; omega) (genesisRoom gloas))
     pre genesis anchorGenesis anchored anchorSlot anchorBoundary initial anchorHeader anchorZero
     sync slots fits admitted votes prompt windows fit minLookahead exitWindow ring weights supply

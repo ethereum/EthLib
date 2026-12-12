@@ -428,11 +428,12 @@ theorem genesisRegistryRoom_mainnet_iff {first : Fork}
     GenesisRegistryRoom Preset.mainnet genesis horizon ↔
       genesis.validators.data.size + 528 * horizon + 512 ≤ 2 ^ 40 := by
   unfold GenesisRegistryRoom
-  have : Preset.mainnet.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat = 16 := by decide
-  have : Preset.mainnet.MAX_DEPOSITS.toNat = 16 := by decide
-  have : Preset.mainnet.SLOTS_PER_EPOCH.toNat = 32 := by decide
-  have : Preset.mainnet.VALIDATOR_REGISTRY_LIMIT.toNat = 2 ^ 40 := by decide
-  constructor <;> intro <;> simp_all <;> omega
+  have pending : Preset.mainnet.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat = 16 := by decide
+  have deposits : Preset.mainnet.MAX_DEPOSITS.toNat = 16 := by decide
+  have slots : Preset.mainnet.SLOTS_PER_EPOCH.toNat = 32 := by decide
+  have limit : Preset.mainnet.VALIDATOR_REGISTRY_LIMIT.toNat = 2 ^ 40 := by decide
+  simp only [pending, deposits, slots, limit]
+  omega
 
 /-- On mainnet, a first state with at most `2^20` validators leaves room for `2082406399` epochs.
 
