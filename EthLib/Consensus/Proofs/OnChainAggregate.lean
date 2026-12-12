@@ -25,7 +25,9 @@ When each passes the indexed check at a state, so does that attestation.
 
 When each passes the committee check at a state, so does that attestation.
 
-Under bounds on a later state, the attestation step accepts it there.
+The attestation step accepts it at a later state of the same fork, under sufficient conditions.
+
+The transfer premises hold, and the shared data meets the source and other data checks there.
 
 The source is the on-chain aggregate of the Electra honest validator guide.
 -/
@@ -824,8 +826,6 @@ theorem processAttestation_onChainAggregate_of_gossip (electra : .pectra ≤ for
     -- Assume that `block` comes at least the least inclusion delay after that slot.
     (past : data.slot.toNat < block.slot.toNat)
     (early : data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ block.slot.toNat)
-    -- Assume that before Deneb `block` also comes within one epoch of that slot.
-    (deadline : fork < .dencun → block.slot.toNat ≤ data.slot.toNat + preset.SLOTS_PER_EPOCH.toNat)
     -- Assume that the source is the justified checkpoint of the target epoch in `block`.
     (source : data.source =
       if data.target.epoch = getCurrentEpoch block then block.currentJustifiedCheckpoint
@@ -853,6 +853,11 @@ theorem processAttestation_onChainAggregate_of_gossip (electra : .pectra ≤ for
   obtain ⟨committees, valid⟩ := onChainAggregate_checks_of_gossip_of_runKept electra sameData
     accepted within small distinct joined voteRun blockRun voteContext blockContext final
     lookahead voteInRing blockInRing
+  -- From Electra the deadline of the inclusion window is gone.
+  have deadline : fork < .dencun →
+      block.slot.toNat ≤ data.slot.toNat + preset.SLOTS_PER_EPOCH.toNat := fun dencun =>
+    absurd (Nat.le_trans (by decide : Base.Fork.dencun ≤ .pectra) electra)
+      (Nat.not_le_of_lt dencun)
   -- Gossip checked that the target is the epoch of the slot.
   have slotEpoch := slotEpoch_of_gossip electra sameData
       (fun s m => let ⟨a, b, c, d, h, _⟩ := accepted s m; ⟨a, b, c, d, h⟩) joined
