@@ -11481,14 +11481,17 @@ Mainnet and minimal have 32 and 8 slots an epoch.
 With fewer than six, the specification itself can overflow when it multiplies the balance of one slot by six.
 The step changes only the pending payments and the withdrawals of the builders, so it keeps the bounds on the amounts of a run of slots (`WithinBudget`).
 
-The builder payments of Gloas carry four hypotheses and one restriction.
+The builder payments of Gloas carry four hypotheses.
 `chainSteps_paysQuorum` proves that along a chain through the last slot of an epoch, each payment of the previous epoch that reaches its quorum is paid exactly once.
 Paid means that the withdrawal of the payment joins the queue of the withdrawals of the builders.
 The last slot of the epoch queues the withdrawals of exactly those payments.
 A run of slots and blocks over the whole chain (`PaymentChain`) releases each of them, and releases no payment twice.
 The withdrawals of such a run are fixed by the states that each step computes.
 Its payments are fixed too, up to their order: a slot lists only payments that reach the quorum, and a block only the payment of its parent.
-`paymentChain_of_chainSteps` proves that every chain inside one fork is such a run, and `PaymentChain.nodup` gives "at most once" for any such run.
+`paymentChain_of_chainSteps` proves that every chain from a state from Gloas on is such a run, also one across the upgrade to Heze.
+`PaymentChain.nodup` gives "at most once" for any such run.
+A slot releases its payments on the state that its epoch step reaches, before the upgrades due at the slot it reaches, so the last slot of Gloas releases on a Gloas state.
+`paymentOpen_of_processUpgrades` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) shows that those upgrades keep the slot and open no payment, since the upgrade to Heze copies the pending payments, the latest bid and the latest block header.
 The facts on the payments must hold at the first state, as `paymentFacts_upgradeToGloas` proves for the upgrade to Gloas.
 These theorems also take a positive payment quorum (`PaymentQuorumPositive`), at least two slots in an epoch, and at most 2^40 entries in each registry at the last state.
 `paymentQuorumPositive_presets` and `twoSlotsPerEpoch_presets` prove the first two for the mainnet and minimal presets.
@@ -11511,9 +11514,7 @@ On mainnet, from an empty registry of builders, the room for builders lasts `2^3
 Without that room, `registriesFit_of_chainSteps` does not apply, and the payment theorems keep `validatorsFit` and `buildersFit` as hypotheses.
 The upgrade to Gloas also adds builders, from the pending deposits with builder credentials.
 No theorem bounds the registries at that upgrade, so a chain that starts there still needs the room as a premise.
-The chain must stay inside one fork, from Gloas on, so a chain across the upgrade to Heze is not covered.
-A run of payment steps relates two states of one fork, and carrying open payments through that upgrade needs a run across forks.
-The five facts that the runs assume do hold through that upgrade, by `PaymentFacts.upgradeToHeze`.
+The five facts that the runs assume hold through the upgrade to Heze, by `PaymentFacts.upgradeToHeze`.
 The "at least once" half is stated for a chain split at the epoch step, which fixes the step that pays.
 The quorum is read on the state that the epoch transition reaches before its step of the payments.
 A bid whose payment a slashing cancels may still be paid by the late path of the bid, and then the run releases it once.
