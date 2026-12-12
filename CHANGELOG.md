@@ -19,8 +19,6 @@ Not yet released.
   `Store.LinkedBids.onBlock` and `Store.StatesKeepBidHashes.onBlock` (new, `Consensus/Proofs/ForkChoice/Reachable.lean`) state the block steps, and the proofs of `Store.Reachable.linkedBids` and `Store.Reachable.statesKeepBidHashes` now read them.
   `Store.Linked.removeFullDescendants`, `Store.StatesKeepBidHashes.removeBlocks` and `Store.StatesKeepBidHashes.removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) state the removal steps, and the proof of `Store.Linked.onInvalidPayload` now reads the first.
 
-- In Lean, `processAttestation_onChainAggregate_of_gossip` (new, `Consensus/Proofs/OnChainAggregate.lean`) shows, from Electra and within one fork, that the attestation step with the BLS checks accepts the on-chain aggregate of network aggregates that gossip accepted (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-
 - In Lean, `processAttestation_onChainAggregate_of_gossip` (new, `Consensus/Proofs/OnChainAggregate.lean`) shows, from Electra and within one fork, that the attestation step with the BLS checks accepts the on-chain aggregate of network aggregates that gossip accepted ([#6154](https://github.com/ethereum/EthLib/pull/6154), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes the premises of `onChainAggregate_checks_of_gossip_of_runKept` on the gossip and the runs that keep the committees and keys.
   It takes those of `processAttestation_exists_ok` on the shared data and on the state of the block, and gives each attester the timely target flag when the target root matches.
@@ -30,10 +28,6 @@ Not yet released.
   The target must still be in the current or previous epoch.
   `computeOnChainAggregate_data` (new, `Consensus/Proofs/HonestProposer.lean`) shows that the on-chain aggregate of network aggregates of one data has that data.
   The proof of `onChainAggregate_checks_of_gossip_of_runKept` now reads `slotEpoch_of_gossip` and `computeOnChainAggregate_data`.
-
-- In Lean, `Logic.meets_runsPrecompile` (new, `Execution/Proofs/Evm/Logic/Precompile.lean`) shows that the runner of the interpreter meets an assumption on messages that run a precompile, at every bound (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-
-- In Lean, `Logic.meets_runsPrecompile` (new, `Execution/Proofs/Evm/Logic/Precompile.lean`) shows that the runner of the interpreter meets an assumption on messages that run a precompile, at every bound ([#6152](https://github.com/ethereum/EthLib/pull/6152), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
 
 - In Lean, `Logic.meets_runsPrecompile` (new, `Execution/Proofs/Evm/Logic/Precompile.lean`) shows that the runner of the interpreter, with the one-counter gas meter, meets an assumption on messages that run a precompile, at every bound ([#6152](https://github.com/ethereum/EthLib/pull/6152), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Logic.RunsPrecompile` (new definition, same file) is that assumption: the frame that ends the message is the frame the precompile stops in, from the frame the message enters, rolled back on a failure.
