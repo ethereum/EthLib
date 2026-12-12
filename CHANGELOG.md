@@ -20,6 +20,12 @@ Not yet released.
 - In Lean, from Fulu, the epoch transition fills the last epoch of the proposer lookahead with the proposers that the resulting state draws for it ([#6213](https://github.com/ethereum/EthLib/pull/6213)).
   `processEpoch_proposerLookahead_last` (new, `Consensus/Proofs/Transition/ProposerLookahead.lean`) gives those entries as the proposers of the epoch after the seed lookahead.
   `getBeaconProposerIndices_eq_of_eq` (new, `Consensus/Proofs/Proposers.lean`) shows that the proposers a state draws depend only on its validators and its RANDAO mixes.
+
+- In Lean, if PBKDF2 returns an `n`-byte key, changing only the length to `m` gives its first `m` bytes for `0 < m ≤ n` ([#6220](https://github.com/ethereum/EthLib/pull/6220)).
+  `derive_prefix` (new, `Cryptography/Proofs/Hash/Pbkdf2.lean`) proves this for HMAC over any hash.
+  `pbkdf2Sha256_prefix` and `pbkdf2Sha512_prefix` (new) give the two instances.
+  `blocks_append` (new) puts the bytes already accumulated before the blocks, and `blocks_add` (new) splits a run of blocks in two.
+  `derive_zero_length` (new) gives the empty output error for a request of zero bytes with a positive iteration count.
   No existing statement changes.
 
 - In Lean, three new theorems in `Base/Proofs/Uint64.lean` give the exact errors of checked subtraction, division and conversion to a 64-bit integer ([#6201](https://github.com/ethereum/EthLib/pull/6201)).

@@ -1713,6 +1713,8 @@ ERC-2333 recommends this seed as the input of its master key derivation.
 `salt_eq` proves that normalizing the prefix and the passphrase together gives the prefix followed by the normalized passphrase, through `nfkd_append_of_lt` (`Cryptography/Proofs/Unicode.lean`).
 The seed does not check the checksum or the words of the sentence, since BIP-39 accepts any sentence and asks only for a warning.
 `derive_eq_ok_iff` and `derive_size` (`Cryptography/Proofs/Hash/Pbkdf2.lean`) state PBKDF2 over HMAC for any hash, and the SHA-256 and SHA-512 instances inherit them.
+If PBKDF2 returns an `n`-byte key, `derive_prefix` proves that changing only the length to `m` returns the first `m` bytes whenever `0 < m ≤ n`.
+The SHA-256 and SHA-512 instances inherit it.
 The SHA-512 proofs (`Cryptography/Proofs/Hash/Sha512.lean`) derive the 80 round constants and the initial hash value from the roots of the first primes.
 They also state the sizes of the padding and of the digest.
 The code computes the message schedule of a block sixteen words at a time, in five windows.
