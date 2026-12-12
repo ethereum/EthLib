@@ -48,7 +48,7 @@ theorem eq_of_proveWithProtocolVerifier {verifiers others : ProofVerifiers}
     (h' : proveWithProtocolVerifier others other otherKey otherMsg proof otherGas = true) :
     address = other := by
   have hlen : LEANSPHINCS_SIGNATURE_LENGTH = 7740 := rfl
-  -- The two lengths differ, so the two cases agree.
+  -- The two lengths differ, so both claims are of the same case.
   rcases proveWithProtocolVerifier_size h with ⟨ha, hs⟩ | ⟨ha, hs⟩ <;>
     rcases proveWithProtocolVerifier_size h' with ⟨ho, hs'⟩ | ⟨ho, hs'⟩ <;>
     first

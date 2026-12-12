@@ -16,9 +16,10 @@ A frame transaction of proof frames alone sets no payer, so it never succeeds.
 
 The pure context of a contract verifier runs only the opcodes that the EIP admits.
 
-Source: [EIP-8141][eip-8141].
+Source: [EIP-8141][eip-8141], and [EIP-8141 at 2a8d5a46][eip-8141-2a8d5a46] for the two verifiers.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#proof-frames
+[eip-8141-2a8d5a46]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#protocol-verifiers
 -/
 
 @[expose] public section
