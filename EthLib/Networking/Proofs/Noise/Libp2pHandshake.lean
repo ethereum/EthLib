@@ -133,9 +133,9 @@ theorem libp2p_complete (si ei sr er : Key) (ki kr : Fn)
 
 The remote's static key is the decryption of bytes 32 to 80 of message 2.
 
-The supplied public key decodes to the returned key.
+The public key encoded from the returned identity key decodes back to it.
 
-The supplied signature verifies under it over `noise-libp2p-static-key:` and that static key.
+The returned signature verifies under it over `noise-libp2p-static-key:` and that static key.
 
 It takes no premise on the responder: message 2 is any bytes that the read accepts. -/
 theorem libp2p_transport_initiator {si ei : Key} {k₁ k₃ : Fn} {x₁ x₃ : Option ByteArray}
@@ -195,9 +195,9 @@ theorem libp2p_transport_initiator {si ei : Key} {k₁ k₃ : Fn} {x₁ x₃ : O
 
 The remote's static key is the decryption of the first 48 bytes of message 3.
 
-The supplied public key decodes to the returned key.
+The public key encoded from the returned identity key decodes back to it.
 
-The supplied signature verifies under it over `noise-libp2p-static-key:` and that static key.
+The returned signature verifies under it over `noise-libp2p-static-key:` and that static key.
 
 It takes no premise on the initiator: messages 1 and 3 are any bytes that the reads accept. -/
 theorem libp2p_transport_responder {sr er : Key} {k₂ : Fn} {x₂ : Option ByteArray}

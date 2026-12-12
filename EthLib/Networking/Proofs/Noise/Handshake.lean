@@ -5,7 +5,7 @@ public import EthLib.Networking.Proofs.Noise
 public import EthLib.Cryptography.Proofs.X25519.Agreement
 
 /-!
-# Proofs: two honest peers complete a Noise XX handshake
+# Proofs: the Noise XX handshake and its keys
 
 The XX pattern of [Noise revision 34, §7.5][noise] sends three messages.
 
@@ -637,7 +637,7 @@ theorem symmetric_readMessage_of_step_eq_zero {s next : HandshakeState}
 The parts are the key, the encrypted static key and the encrypted payload, Noise §§5.2, 5.3.
 
 The key of `es` comes from the chaining key after `ee`, and encrypted the payload at nonce 0. -/
-theorem symmetric_writeMessage_of_step_eq_one {s next : HandshakeState}
+theorem cipher_hash_writeMessage_of_step_eq_one {s next : HandshakeState}
     {payload message : ByteArray} (h : writeMessage s payload = .ok (next, message))
     (hs : s.step = 1) :
     ∃ re : Key, s.remoteEphemeral = some re ∧
@@ -674,7 +674,7 @@ theorem symmetric_writeMessage_of_step_eq_one {s next : HandshakeState}
 
 The key and nonce are those of the state, and the AAD is its handshake hash.
 
-The state has a key, since an unencrypted static key would have 48 bytes and fail to read. -/
+The state has a key: EthLib reads 48 bytes for this token, which do not read as a key in clear. -/
 theorem remoteStatic_readMessage_of_step_eq_two {s next : HandshakeState}
     {message payload : ByteArray} (h : readMessage s message = .ok (next, payload))
     (hs : s.step = 2) :
@@ -765,7 +765,7 @@ theorem remoteStatic_readMessage_writeMessage_readMessage {sr er : Key}
   obtain ⟨hm₁, re₁⟩ := remoteEphemeral_readMessage h₁ (.inl rfl)
   have s₁ : r₁.step = 1 := (readMessage_ok h₁).2.1
   have k₁ := keys_of_readMessage h₁
-  obtain ⟨re, hre, cipher₂, hash₂⟩ := symmetric_writeMessage_of_step_eq_one h₂ s₁
+  obtain ⟨re, hre, cipher₂, hash₂⟩ := cipher_hash_writeMessage_of_step_eq_one h₂ s₁
   rw [re₁] at hre
   obtain rfl := Option.some.inj hre
   -- Nonce 0 of the key of `es` encrypted the payload of message 2, so message 3 reads at 1.

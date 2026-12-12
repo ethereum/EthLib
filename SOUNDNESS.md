@@ -1510,8 +1510,8 @@ They hold from the empty prologue, after these local calls succeed: the initiato
 Each takes the other peer's messages as any bytes that the reads accept.
 Then `complete` returns the remote that the read of message 2 or 3 stored, with the transport ciphers above.
 The `rs` in those ciphers is the static key of that remote, which is the decryption above.
-The supplied public key decodes to the returned key.
-The supplied signature verifies under it over the `noise-libp2p-static-key:` prefix followed by the decrypted static key.
+The public key encoded from the returned identity key decodes back to it.
+The returned signature verifies under it over the `noise-libp2p-static-key:` prefix followed by the decrypted static key.
 No theorem here states a signing event or the identity of the peer that sent the messages.
 These are functional statements: they say nothing of secrecy, and nothing of the unforgeability of ChaCha20-Poly1305.
 Only the libp2p read verifies the supplied signature, and completion checks that the stored remote has the remote static key of the handshake.
