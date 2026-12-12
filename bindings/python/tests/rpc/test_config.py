@@ -9,12 +9,12 @@ from typing import Any
 
 import pytest
 
-from ethlib.execution import blocks, rpc
+from ethlib.execution import rpc
 from ethlib.serialization import rlp
 from raising import raises
 from rlp_items import as_list
 
-from .chain import FIXTURES, ReplayChain, block_hash, replay_chain, with_detail
+from .chain import FIXTURES, ReplayChain, block_hash, replay_chain, synthetic_genesis, with_detail
 
 # The fixture pin and licence are in fixtures/README.md.
 # Other expectations apply EIP-7910 at EIPs commit edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d.
@@ -162,21 +162,6 @@ def test_chain_blob_schedule_without_fork() -> None:
         config={**chain.config, "blobSchedules": [*chain.config["blobSchedules"], schedule]},
     )
     assert error(chain) == with_detail(INTERNAL_ERROR, "eth_config: blob schedule without a fork")
-
-
-def synthetic_genesis(fork: str, state: bytes) -> bytes:
-    """An empty genesis block of a fork at time 100."""
-    return blocks.genesis_block(
-        fork,
-        state,
-        timestamp=100,
-        coinbase=bytes(20),
-        difficulty=0,
-        gas_limit=30000000,
-        extra_data=b"",
-        mix_hash=ZERO,
-        nonce=bytes(8),
-    )
 
 
 def genesis_chain() -> ReplayChain:
