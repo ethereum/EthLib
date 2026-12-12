@@ -71,6 +71,18 @@ require statement from git "https://github.com/leanEthereum/leanVM" @
 require «lean-xmss-security» from git "https://github.com/leanEthereum/leanVM" @
   "ae8153db6b1d4e1baa47e4921bbf64352d99e7f0" / "formal/lean_xmss"
 
+-- leanSPHINCS from the lean-sphincs repository, which EIP-8141 names from EIPs commit `2a8d5a46`.
+--
+-- EthLib still cites EIP-8141 at `4ac9c0fd`, and no module imports this package yet.
+--
+-- It imports Mathlib, VCVio, Batteries and cslib.
+--
+-- So only a module of the properties may import it, and no export.
+--
+-- It pins older commits of VCVio and PolyFun, and Lake builds it against EthLib's two pins.
+require leansphincs from git "https://github.com/ethereum/lean-sphincs" @
+  "e03316dff00781c6e11a9ddaba15d3f6b63a87d5" / "formal"
+
 @[default_target]
 lean_lib «EthLib» where
   -- Lean v4.36.0, Source Files and Modules, section 5.4.

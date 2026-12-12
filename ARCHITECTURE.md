@@ -599,6 +599,8 @@ Its test cases are in the library `ProofCoverageTest`, which `scripts/test_proof
 
 The package requires Mathlib, VCVio, a library of probabilistic computations, and PolyFun, a library that VCVio requires.
 It also requires leanVM's statement package, for its definitions of the post-quantum signature schemes leanXMSS and leanSPHINCS.
+The `formal` package of lean-sphincs is required as well: its `Scheme/Spec.lean` defines the leanSPHINCS that EIP-8141 names in its section "Protocol Verifiers" from EIPs commit `2a8d5a46`.
+EthLib still cites EIP-8141 at `4ac9c0fd`, and no module imports lean-sphincs yet.
 Only the properties and the models may import these packages, or Batteries, with one exception.
 The exports `EthLib/Execution/Exports/LeanSphincs.lean` and `EthLib/Cryptography/Exports/LeanXmss.lean` import leanVM's statement package, so that the bindings run leanVM's leanSPHINCS and leanXMSS verifications.
 Every other export, and every specification, imports nothing beyond the Lean toolchain.
