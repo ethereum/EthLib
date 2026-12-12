@@ -11490,7 +11490,8 @@ The withdrawals of such a run are fixed by the states that each step computes.
 Its payments are fixed too, up to their order: a slot lists only payments that reach the quorum, and a block only the payment of its parent.
 `paymentChain_of_chainSteps` proves that every chain from a state from Gloas on is such a run, also one across the upgrade to Heze.
 `PaymentChain.nodup` gives "at most once" for any such run, and takes only the run.
-A run with no step may start before Gloas; each step of a run takes a Gloas bound on the fork of its state.
+A run with no step may start before Gloas.
+Each step of a run takes a Gloas bound on the fork of its state.
 `PaymentChain.paymentRun` turns a run whose first and last states are of one fork into a run of payment steps (`PaymentRun`) with the same lists, since inside one fork the upgrades after each slot change nothing.
 A slot releases its payments on the state that its epoch step reaches, before the upgrades due at the slot it reaches, so the last slot of Gloas releases on a Gloas state.
 `paymentOpen_of_processUpgrades` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) shows that those upgrades open no payment, since the upgrade to Heze copies the slot, the pending payments, the latest bid and the latest block header.
