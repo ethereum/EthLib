@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a new builder takes the first index of the registry that a builder may give up, or else the index after the last builder ([#6166](https://github.com/ethereum/EthLib/pull/6166)).
+  `Consensus/Proofs/Transition/BuilderRequests.lean`: `getIndexForNewBuilder_le_size` (new) bounds that index by the size of the registry, and `isReusableBuilder_eq_false_of_lt_getIndexForNewBuilder` (new) shows that no builder before it may give up its index.
+  `addBuilderToRegistry_ok_iff` (new) shows that registering a builder succeeds exactly when that index is below `2^64`.
+  `addBuilderToRegistry_registry` (new) gives the registry after it: the builder replaces the entry at that index, or is appended when the index is the size of the registry.
+  No existing statement changes.
+
 - In Lean on the PQ branch, a frame transaction and a transaction of another kind with one hash give a collision of Keccak-256 ([#6136](https://github.com/ethereum/EthLib/pull/6136)).
   `Execution/Proofs/Transactions/FrameHashBinding.lean`: `transactionHash_frame_collision` (new) names the two inputs.
   One is the outer input of the frame hash, which starts with the type 6.
