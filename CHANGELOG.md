@@ -21,6 +21,12 @@ Not yet released.
   `gasUsed_sub_gas` (new) gives the gas used above the gas limit: from Pectra the call data floor minus the limit, or 0, and 0 before Pectra.
   `gas_lt_gasUsed_iff` (new) states when that excess is positive; the gas limit check of validity rejects every such transaction.
   `calculateDataFee_le_calculateTotalBlobGas_mul_iff` (new, `Execution/Proofs/Transactions/Inclusion.lean`) states when the blob fee of a transaction is at most its blob gas times its maximum fee per blob gas.
+
+- In Lean, from Fulu, two nodes share the custody columns of their shared custody groups ([#6190](https://github.com/ethereum/EthLib/pull/6190)).
+  `Consensus/Proofs/DataAvailability/Custody.lean`: `getCustodyColumns_filter_shared` (new) writes the columns of one node that the other also custodies as the columns of each shared group, in the order of the first node's groups.
+  `getCustodyColumns_filter_shared_length` (new) counts them: `floor(NUMBER_OF_COLUMNS / N)` for each shared group, with `N` the number of custody groups.
+  The two nodes share the configuration and the preset; their node IDs, group counts and fuel may differ.
+  `computeColumnsForCustodyGroup_eq_ok` (new) writes out the columns of a group below `N`: `N * i + g` for `i < floor(NUMBER_OF_COLUMNS / N)`.
   No existing statement changes.
 
 - In Lean, the divisor of Miller's function is checked at the point at infinity `O`, for EthLib's definition of the order there ([#6185](https://github.com/ethereum/EthLib/pull/6185), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
