@@ -27,7 +27,9 @@ When each passes the committee check at a state, so does that attestation.
 
 The attestation step accepts it at a later state of the same fork, under sufficient conditions.
 
-It assumes that gossip accepted the aggregates and that runs within the fork keep their committees and keys.
+It assumes that gossip accepted the aggregates.
+
+It assumes that runs within the fork keep their committees and keys.
 
 It also assumes that the shared data meets the source and other data checks of that state.
 
