@@ -6233,7 +6233,8 @@ From Electra and within one fork, `processAttestation_onChainAggregate_of_gossip
 It takes the premises of `onChainAggregate_checks_of_gossip_of_runKept` on the gossip and the runs, and those of `processAttestation_exists_ok` on the shared data and on the state of the block.
 It drops two of the latter.
 Gossip already checks that the target epoch is the epoch of the slot (`slotEpoch_of_gossip`, same file).
-From Electra the theorem discharges the other itself: The pre-Deneb one-epoch slot limit does not apply; the target must still be in the current or previous epoch.
+From Electra the theorem discharges the other itself, since the pre-Deneb one-epoch slot limit does not apply.
+The target must still be in the current or previous epoch.
 Its premises are a sufficient condition for the one step, not an equivalence.
 Among them, the shared data must meet the source check and the other data checks of the state that includes the aggregate.
 It needs no premise that the aggregate signature is not the point at infinity: `computeOnChainAggregate` returns no aggregate at that point, as `computeOnChainAggregate_spec` states.
