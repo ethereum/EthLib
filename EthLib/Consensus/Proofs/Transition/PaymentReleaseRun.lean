@@ -351,4 +351,48 @@ theorem PaymentChain.nodup {first last : ForkedBeaconState preset} {released : L
     (chain : PaymentChain config checks first last released queued) : released.Nodup :=
   chain.nodup_closed.1
 
+/-- A run of slots and blocks never moves the fork back. -/
+private theorem PaymentChain.fork_le {first last : ForkedBeaconState preset}
+    {released : List Slot} {queued : List BuilderPendingWithdrawal}
+    (chain : PaymentChain config checks first last released queued) :
+    first.fork ≤ last.fork := by
+  induction chain with
+  | refl => exact Nat.le_refl _
+  | slot _ _ _ _ _ _ upgraded ih => exact Nat.le_trans ih (processUpgrades_fork_le upgraded :)
+  | block _ _ _ _ _ _ _ _ _ _ ih => exact ih
+
+/-- A run of slots and blocks inside one fork is a run of payment steps, with the same lists.
+
+Inside one fork, the upgrades after each slot leave the state as it is. -/
+theorem PaymentChain.paymentRun {fork : Base.Fork} {gloas : .glamsterdam ≤ fork}
+    {state after : BeaconState preset fork} {released : List Slot}
+    {queued : List BuilderPendingWithdrawal}
+    (chain : PaymentChain config checks ⟨fork, state⟩ ⟨fork, after⟩ released queued) :
+    PaymentRun state gloas after released queued := by
+  have holds : ∀ {last : ForkedBeaconState preset} {released : List Slot}
+      {queued : List BuilderPendingWithdrawal},
+      PaymentChain config checks ⟨fork, state⟩ last released queued →
+      ∀ {after : BeaconState preset fork}, last = ⟨fork, after⟩ →
+        PaymentRun state gloas after released queued := by
+    intro last released queued chain
+    induction chain with
+    | refl =>
+      intro after same
+      cases same
+      exact .refl
+    | @slot middle second advanced third _ _ _ _ reach _ release _ closes upgraded ih =>
+      intro after same
+      subst same
+      -- The fork of the chain stays the same, so the upgrades after the slot change nothing.
+      have early := reach.fork_le
+      have late := processUpgrades_fork_le upgraded
+      obtain rfl : middle = fork := Fork.ctorIdx_injective (Nat.le_antisymm late early)
+      cases processUpgrades_eq_of_fork_le upgraded (Nat.le_refl _)
+      exact .step (ih rfl) (.of_release release closes)
+    | block _ _ _ _ _ _ release _ paid closes ih =>
+      intro after same
+      cases same
+      exact .step (ih rfl) (.of_release_trans release paid closes)
+  exact holds chain rfl
+
 end EthLib.Consensus
