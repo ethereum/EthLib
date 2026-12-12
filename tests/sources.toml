@@ -142,6 +142,11 @@ directories = [
 [repositories."ethereum/EIPs, Hegota rules"]
 commit = "4ac9c0fd0002975c199cfdecc49f9c025d036bd6"
 
+# The EIP-8141 text that defines two protocol verifiers, without P-256 at 0x81a2.
+# bindings/python/tests/transactions/test_eip8141_verifier_addresses.py checks that removal.
+[repositories."ethereum/EIPs, EIP-8141 two verifiers"]
+commit = "2a8d5a46622e01fe04eb602965c33fdd1cc6d57f"
+
 [repositories."ethereum/ERCs"]
 commit = "d2a890e9f118f2faf784d842fb9b8cc0c9645836"
 directories = ["tests/cryptography/keystore"]

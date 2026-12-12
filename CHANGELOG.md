@@ -3292,6 +3292,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the address `0x81a2` is no protocol verifier of frame transactions.
+  [EIP-8141 at 2a8d5a46](https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#protocol-verifiers) defines only two: secp256k1 at `0x81a1` and leanSPHINCS at `0x81a3`.
+  A message to `0x81a2` runs the code there, and a proof frame on it calls a contract verifier, with a cold access.
+  `P256_VERIFIER`, `P256_VERIFIER_GAS` and `p256Verifier` are removed, and so are the proofs about them: `Execution/Proofs/Evm/P256Verifier.lean` with `p256Verifier_eq_true_iff`, `p256Verifier_size_key`, `lowS_of_p256Verifier`, `proveWithProtocolVerifier_p256_of_verify`, `_of_sign` and `_of_sign_lowS`, then `isProtocolVerifier_P256_VERIFIER`, `proveWithProtocolVerifier_p256_iff` and `checkFrameInclusion_hasClaim_p256`.
+  `proveWithProtocolVerifier_eq_true_iff` (`Execution/Proofs/Transactions/ProofFrame.lean`) and `proveWithProtocolVerifier_size` (`Execution/Proofs/Transactions/ProtocolVerifierSeparation.lean`) lose their P-256 case, so a caller that matches on three cases now matches on two.
+  `isProtocolVerifier_iff_eq_or_eq` (new) states that from Hegotá the protocol verifiers are exactly the two addresses.
+  The P256VERIFY precompile of EIP-7951 is unchanged.
+  The leanSPHINCS verifier keeps the key, proof and gas of EIP-8141 at 4ac9c0fd: the public key as the key, a 7740-byte signature and 13200 gas.
+
 - In Lean on the PQ branch, `EthLib.Execution.Evm.Logic.extendMemory_of_le` moves from `Execution/Proofs/Evm/Logic/Region.lean` to `Execution/Proofs/Evm/Gas/Memory.lean`, as `EthLib.Execution.Evm.extendMemory_of_le`, so that the instruction proofs use it.
   Its statement does not change.
   A caller that writes `Logic.extendMemory_of_le`, or that opens only `EthLib.Execution.Evm.Logic`, now names `EthLib.Execution.Evm.extendMemory_of_le`.

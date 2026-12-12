@@ -89,11 +89,9 @@ theorem proveClaim_leanSphincs_size {fork : Fork} {blockEnv : BlockEnvironment f
   obtain ⟨⟨-, hp⟩, -⟩ := holds
   rw [target] at hp
   have hs : LEANSPHINCS_VERIFIER ≠ SECP256K1_VERIFIER := by decide
-  have hp2 : LEANSPHINCS_VERIFIER ≠ P256_VERIFIER := by decide
   -- Only the leanSPHINCS case is left, and it reads the bytes after the 64-byte claim.
-  rcases proveWithProtocolVerifier_eq_true_iff.mp hp with ⟨ha, -⟩ | ⟨ha, -⟩ | ⟨-, -, hv⟩
+  rcases proveWithProtocolVerifier_eq_true_iff.mp hp with ⟨ha, -⟩ | ⟨-, -, hv⟩
   · exact absurd ha hs
-  · exact absurd ha hp2
   have hsz := (leanSphincsVerifier_eq_true_iff.mp hv).1
   have hr : ∀ sigHash, (frame.resolveClaim sigHash).2.2 =
       frame.data.extract PROOF_CLAIM_LENGTH frame.data.size := fun _ => rfl

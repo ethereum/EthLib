@@ -60,8 +60,7 @@ theorem proveWithProtocolVerifier_leanVM_leanSphincs (key message : Bytes32)
   have hgas : protocolVerifierGas LEANSPHINCS_VERIFIER = some LEANSPHINCS_VERIFIER_GAS := by
     decide
   have h1 : ¬LEANSPHINCS_VERIFIER = SECP256K1_VERIFIER := by decide
-  have h2 : ¬LEANSPHINCS_VERIFIER = P256_VERIFIER := by decide
-  simp only [proveWithProtocolVerifier, hgas, h1, h2, ite_false, Bool.and_eq_true,
+  simp only [proveWithProtocolVerifier, hgas, h1, ite_false, Bool.and_eq_true,
     decide_eq_true_eq]
   apply and_congr_right
   intro _
@@ -84,8 +83,7 @@ theorem proveWithProtocolVerifier_rejectAll_leanSphincs (key message : Bytes32)
   have hgas : protocolVerifierGas LEANSPHINCS_VERIFIER = some LEANSPHINCS_VERIFIER_GAS := by
     decide
   have h1 : ¬LEANSPHINCS_VERIFIER = SECP256K1_VERIFIER := by decide
-  have h2 : ¬LEANSPHINCS_VERIFIER = P256_VERIFIER := by decide
-  simp only [proveWithProtocolVerifier, hgas, h1, h2, ite_false, leanSphincsVerifier,
+  simp only [proveWithProtocolVerifier, hgas, h1, ite_false, leanSphincsVerifier,
     ProofVerifiers.rejectAll, Bool.and_false]
 
 /-- The verification export of the bindings gives leanVM's verification of the same bytes. -/
