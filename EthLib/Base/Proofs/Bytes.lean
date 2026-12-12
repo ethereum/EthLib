@@ -42,6 +42,25 @@ theorem getElem_readBytes {b : ByteArray} {offset n j : Nat} (h : offset + n ≤
   intro i hi
   simp [readBytes_eq_ofFn_data, bytesOfVector]
 
+/-- A read of a slice of a buffer is a read of the buffer, from the start of the slice on. -/
+theorem readBytes_extract (b : ByteArray) (i j o n : Nat) (h : o + n ≤ (b.extract i j).size)
+    (h' : i + o + n ≤ b.size) : readBytes (b.extract i j) o n h = readBytes b (i + o) n h' := by
+  ext k hk
+  simp only [readBytes, Vector.getElem_ofFn, ByteArray.getElem_extract]
+  congr 1
+  omega
+
+/-- The bytes of a read of a buffer are the slice of the buffer that it reads. -/
+theorem bytesOfVector_readBytes (b : ByteArray) (o n : Nat) (h : o + n ≤ b.size) :
+    bytesOfVector (readBytes b o n h) = b.extract o (o + n) := by
+  apply ByteArray.ext
+  apply Array.ext
+  · simp [bytesOfVector]
+    omega
+  · intro i h1 h2
+    simp [bytesOfVector, readBytes]
+    rfl
+
 /-- Two objects with the same bytes are the same object. -/
 theorem bytesOfVector_injective {n : Nat} :
     Function.Injective (bytesOfVector (n := n)) := by
@@ -166,6 +185,11 @@ theorem exactBytes_eq_error_iff {ε : Type} {n : Nat} {b : ByteArray} {bad : Nat
 theorem bytesOfVector_of_exactBytes? {n : Nat} {b : ByteArray} {v : Vector UInt8 n}
     (h : exactBytes? n b = some v) : bytesOfVector v = b := by
   rw [bytesOfVector, toArray_of_exactArray? h]
+
+/-- An object read from a buffer, with an error for a wrong length, has the bytes of that buffer. -/
+theorem bytesOfVector_of_exactBytes_eq_ok {ε : Type} {n : Nat} {b : ByteArray} {bad : Nat → ε}
+    {v : Vector UInt8 n} (h : exactBytes n b bad = .ok v) : bytesOfVector v = b := by
+  rw [bytesOfVector, exactBytes_eq_ok_iff.mp h]
 
 /-- A byte of an object is the byte at the same index of its bytes. -/
 theorem getElem_eq_get!_bytesOfVector {n : Nat} (v : Vector UInt8 n) (i : Nat) (h : i < n) :

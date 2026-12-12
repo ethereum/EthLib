@@ -15,8 +15,6 @@ The XX pattern of [Noise revision 34, §7.5][noise] sends three messages.
 
 Each peer's transport keys come from the protocol name and the three X25519 values.
 
-For each peer, one of those values takes the remote static key that a token `s` carried.
-
 [noise]: https://noiseprotocol.org/noise_rev34.pdf
 -/
 
@@ -532,25 +530,6 @@ The token `s` of Noise revision 34, §5.3 carries a static key as a ChaCha20-Pol
 Its AAD is the handshake hash, which mixes each earlier piece of the transcript, by §5.2.
 -/
 
-/-- A read of a cut of a buffer is a read of the buffer, from the offset of the cut. -/
-private theorem readBytes_extract (b : ByteArray) (i j o n : Nat) (h : o + n ≤ (b.extract i j).size)
-    (h' : i + o + n ≤ b.size) : readBytes (b.extract i j) o n h = readBytes b (i + o) n h' := by
-  ext k hk
-  simp only [readBytes, Vector.getElem_ofFn, ByteArray.getElem_extract]
-  congr 1
-  omega
-
-/-- The bytes of a read of a buffer are the cut of the buffer that it reads. -/
-private theorem bytesOfVector_readBytes (b : ByteArray) (o n : Nat) (h : o + n ≤ b.size) :
-    bytesOfVector (readBytes b o n h) = b.extract o (o + n) := by
-  apply ByteArray.ext
-  apply Array.ext
-  · simp [bytesOfVector]
-    omega
-  · intro i h1 h2
-    simp [bytesOfVector, readBytes]
-    rfl
-
 /-- A 32-byte head and its tail are cut back out of the bytes they make. -/
 private theorem extract_append_head {a b : ByteArray} (ha : a.size = 32) :
     (a ++ b).extract 0 32 = a ∧ (a ++ b).extract 32 (a ++ b).size = b :=
@@ -566,14 +545,6 @@ private theorem extract_append_head_mid {a b c : ByteArray} (ha : a.size = 32) (
     exact ByteArray.extract_append_eq_left ha.symm
   · exact ByteArray.extract_append_eq_right (by rw [ByteArray.size_append]; omega)
       (by rw [ByteArray.size_append])
-
-/-- A decrypted static coordinate that reads as a key is the bytes of that key. -/
-private theorem eq_bytesOfVector_of_readKey_eq_ok {bytes : ByteArray} {k : Key}
-    (h : readKey bytes = .ok k) : bytes = bytesOfVector k := by
-  unfold readKey at h
-  have := exactBytes_eq_ok_iff.mp h
-  cases bytes
-  simp only [bytesOfVector, this]
 
 /-- Reading message 2 stores as `rs` the decryption of its bytes 32 to 80, Noise §§5.3, 7.5.
 
@@ -606,7 +577,7 @@ theorem remoteStatic_readMessage_of_step_eq_one {s next : HandshakeState}
   refine ⟨hm, rs, rfl, ?_⟩
   -- The token `ee` installed its key at nonce 0, so the token `s` decrypts under it.
   obtain ⟨_, hd, -⟩ := decrypt_of_decryptAndHash_eq_ok (key := (hkdf2 _ _).2) rfl staticOk
-  rw [← eq_bytesOfVector_of_readKey_eq_ok keyOk, ← hd]
+  rw [bytesOfVector_of_exactBytes_eq_ok keyOk, ← hd]
   have hsize : (message.extract 32 80).size = 48 := by simp; omega
   simp only [hsize, ByteArray.extract_extract,
     readBytes_extract message 32 80 32 16 (by omega) (by omega), bytesOfVector_readBytes]
@@ -630,7 +601,8 @@ theorem symmetric_writeMessage_of_step_eq_zero {s next : HandshakeState}
   cases tokens
   cases result
   -- Message 1 has no key, so the payload goes as it is.
-  obtain ⟨rfl, rfl⟩ := encryptAndHash_of_key_eq_none (s := mixHash s.symmetric _) hk payloadOk
+  obtain ⟨rfl, rfl⟩ :=
+    mixHash_of_encryptAndHash_eq_ok_of_key_eq_none (s := mixHash s.symmetric _) hk payloadOk
   obtain ⟨h1, h2⟩ := extract_append_head (b := _) (size_bytesOfVector
     (X25519.publicKey s.ephemeralKey))
   dsimp only
@@ -655,7 +627,8 @@ theorem symmetric_readMessage_of_step_eq_zero {s next : HandshakeState}
   cases tokens
   cases result
   -- Message 1 has no key, so the payload is read as it is.
-  obtain ⟨rfl, -⟩ := decryptAndHash_of_key_eq_none (s := mixHash s.symmetric _) hk payloadOk
+  obtain ⟨rfl, -⟩ :=
+    mixHash_of_decryptAndHash_eq_ok_of_key_eq_none (s := mixHash s.symmetric _) hk payloadOk
   dsimp only
   rw [bytesOfVector_readBytes]
 
@@ -685,8 +658,10 @@ theorem symmetric_writeMessage_of_step_eq_one {s next : HandshakeState}
   cases tokenResult
   cases result
   -- The static key is encrypted under the key of `ee` at nonce 0, and the payload under `es`.
-  obtain ⟨rfl, hstatic⟩ := encryptAndHash_of_key_eq_some (key := (hkdf2 _ _).2) rfl staticOk
-  obtain ⟨rfl, -⟩ := encryptAndHash_of_key_eq_some (key := (hkdf2 _ _).2) rfl payloadOk
+  obtain ⟨rfl, hstatic⟩ :=
+    mixHash_of_encryptAndHash_eq_ok_of_key_eq_some (key := (hkdf2 _ _).2) rfl staticOk
+  obtain ⟨rfl, -⟩ :=
+    mixHash_of_encryptAndHash_eq_ok_of_key_eq_some (key := (hkdf2 _ _).2) rfl payloadOk
   rw [size_bytesOfVector] at hstatic
   have he := size_bytesOfVector (X25519.publicKey s.ephemeralKey)
   obtain ⟨h1, h2, h3⟩ := extract_append_head_mid (c := _) he hstatic
@@ -723,14 +698,14 @@ theorem remoteStatic_readMessage_of_step_eq_two {s next : HandshakeState}
   cases hk : s.symmetric.cipher.key with
   | none =>
     -- Unencrypted, the static key keeps its 48 bytes, which do not read as a key.
-    obtain ⟨-, rfl⟩ := decryptAndHash_of_key_eq_none hk staticOk
-    have := congrArg ByteArray.size (eq_bytesOfVector_of_readKey_eq_ok keyOk)
+    obtain ⟨-, rfl⟩ := mixHash_of_decryptAndHash_eq_ok_of_key_eq_none hk staticOk
+    have := congrArg ByteArray.size (bytesOfVector_of_exactBytes_eq_ok keyOk).symm
     rw [hsize, size_bytesOfVector] at this
     cases this
   | some key =>
     obtain ⟨_, hd, -⟩ := decrypt_of_decryptAndHash_eq_ok hk staticOk
     refine ⟨hm, key, rs, rfl, rfl, ?_⟩
-    rw [← eq_bytesOfVector_of_readKey_eq_ok keyOk, ← hd]
+    rw [bytesOfVector_of_exactBytes_eq_ok keyOk, ← hd]
     simp only [hsize, ByteArray.extract_extract,
       readBytes_extract message 0 48 32 16 (by omega) (by omega)]
     rfl
