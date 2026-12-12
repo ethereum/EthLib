@@ -313,7 +313,7 @@ From Gloas, the anchor's registry must leave room up to the horizon.
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256.
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes.
 
 It assumes that no upgrade falls within the horizon of the honest stores. -/
 public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
@@ -442,7 +442,7 @@ From Gloas, the anchor's registry must leave room up to the horizon.
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256.
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes.
 
 It assumes that no upgrade falls within the horizon of the honest stores. -/
 public theorem Execution.rootViableAt_of_checked_or_evidence [DecidablePred (· ∈ J)]
@@ -533,7 +533,7 @@ The alternatives are a block collision of honest stores and historical direct-sa
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
 public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)] {Δ : ℕ}
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
@@ -1364,7 +1364,7 @@ A store with the root in its filtered tree is justified at most at the call's ep
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
 private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J)] {Δ : ℕ}
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
@@ -1565,7 +1565,7 @@ The checks of the call replace the consistency and the leaf premises.
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256.
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes.
 
 It assumes that no upgrade falls within the horizon of the honest stores. -/
 public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈ J)] {Δ : ℕ}
@@ -1745,7 +1745,7 @@ The checks of the call replace the consistency and the leaf premises.
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256.
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes.
 
 It assumes that no upgrade falls within the horizon of the honest stores. -/
 public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {Δ : ℕ}

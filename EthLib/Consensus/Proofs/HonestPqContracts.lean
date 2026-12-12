@@ -86,8 +86,7 @@ theorem computeVrfProof_eq_iff {vrfSeed : Bytes32} {slot : Slot} {proof : VRFPro
 
 /-- The secret at an index is 36 bytes of SHAKE256 of 50 bytes.
 
-They are `VRF_SECRET` in ASCII, then the seed, then the batch `index / 1024` in 8 little-endian
-bytes.
+The hashed bytes are `VRF_SECRET` in ASCII, the seed, then `LE_8(index / 1024)`.
 
 The secret starts at byte `36 (index mod 1024)` of the output. -/
 theorem computeVrfSecret_eq (vrfSeed : Bytes32) (index : UInt64) :

@@ -33,7 +33,7 @@ Otherwise two honest stores collide, or a held state's justification conflicts w
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
 theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset} {time : ℕ}
     {horizon : Epoch} {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
     (keys : ¬ LegacyKeyCollision pre.legacyKeys)

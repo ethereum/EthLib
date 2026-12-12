@@ -457,7 +457,7 @@ def SignatureChecks.verifyAt (checks : SignatureChecks) {fork : Fork}
     Bool :=
   -- Before PQ: the BLS check of the bytes of the signing root.
   if before : fork < .pq then checks.verify blsKey (packBytes signingRoot) (bls before)
-  -- From PQ: the leanXMSS check of the signing root.
+  -- From PQ: the leanXMSS check of the signing root, padded to 36 bytes.
   else checks.xmss.verify xmssKey (padToMessage signingRoot) (xmss (Nat.le_of_not_lt before))
 
 end EthLib.Consensus

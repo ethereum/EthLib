@@ -31,7 +31,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
 private theorem counted_stake_large {anchor : Store preset} {g : ForkedBeaconState preset}
     {horizon : Epoch} {last : Nat}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -88,7 +88,7 @@ private theorem counted_stake_large {anchor : Store preset} {g : ForkedBeaconSta
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
 theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store preset}
     {g : ForkedBeaconState preset} {epoch horizon : Epoch} {last : Nat}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -334,7 +334,7 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
 theorem Execution.justifiedHonestlySigned [DecidablePred (· ∈ J)] {anchor : Store preset}
     {g : ForkedBeaconState preset} {epoch horizon : Epoch} {first last : Nat}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)

@@ -369,7 +369,7 @@ Such a run gives one key to two validators only through a legacy key collision a
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
 theorem Store.ForwardReachableWith.pubkeysDistinct_of_blockState {config : Config}
     {checks : SignatureChecks} {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset}
@@ -409,7 +409,7 @@ theorem stake_activeKeys_eq {fork : Fork} {state : BeaconState preset fork}
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
 theorem Store.ForwardReachableWith.countedRun_enoughStake {config : Config}
     {checks : SignatureChecks} {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset}
@@ -587,7 +587,7 @@ Otherwise two runs bound the accountable stake, or show hash evidence.
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
 private theorem Store.ReachableAt.finalized_ancestor_or_accountable_of_view {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -730,7 +730,7 @@ The bound's drift counts from the anchor, up to one epoch past the justified epo
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
 private theorem Store.ReachableAt.finalized_ancestor_or_accountable_between {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -811,7 +811,7 @@ Otherwise two runs to held states bound the accountable stake, or show hash evid
 
 Or two different keys of the run to the anchor derive one legacy key.
 
-That is a collision of Keccak-256 at the upgrade to PQ. -/
+That is a collision of SHAKE256, read to 36 bytes, at the upgrade to PQ. -/
 theorem Store.ReachableAt.finalized_ancestor_or_accountable {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -962,7 +962,7 @@ Otherwise runs to held states of the two stores give accountable stake or hash e
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
 private theorem Store.ReachableAt.held_finalized_read_or_accountable {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -1070,7 +1070,7 @@ The evidence is accountable stake relative to the anchor, or hash evidence of th
 
 Or two different keys of the run to the anchor derive one legacy key.
 
-That is a collision of Keccak-256 at the upgrade to PQ. -/
+That is a collision of SHAKE256, read to 36 bytes, at the upgrade to PQ. -/
 theorem Store.ReachableAt.finalized_prefix_or_accountable {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -1162,7 +1162,7 @@ The evidence is runs to held states that bound accountable stake, or hash eviden
 
 Or two different keys of the run to the anchor derive one legacy key.
 
-That is a collision of Keccak-256 at the upgrade to PQ. -/
+That is a collision of SHAKE256, read to 36 bytes, at the upgrade to PQ. -/
 theorem Store.ReachableAt.justified_eq_or_accountable {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -1376,7 +1376,7 @@ That chain is of the realized or the unrealized justified checkpoint.
 
 Or two different keys of the run to the anchor derive one legacy key.
 
-That is a collision of Keccak-256 at the upgrade to PQ. -/
+That is a collision of SHAKE256, read to 36 bytes, at the upgrade to PQ. -/
 theorem Execution.finalized_read_or_accountable {ν κ : Type*} [DecidableEq ν]
     {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
@@ -1474,7 +1474,7 @@ Otherwise a bounded pair of events gives accountable stake or hash evidence from
 
 Or two different keys of the run to the anchor derive one legacy key.
 
-That is a collision of Keccak-256 at the upgrade to PQ. -/
+That is a collision of SHAKE256, read to 36 bytes, at the upgrade to PQ. -/
 theorem Execution.finalized_prefix_or_accountable {ν κ : Type*} [DecidableEq ν]
     {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
@@ -1569,7 +1569,7 @@ theorem Execution.finalized_prefix_or_accountable {ν κ : Type*} [DecidableEq �
 
 Or two different keys of the run to the anchor derive one legacy key.
 
-That is a collision of Keccak-256 at the upgrade to PQ. -/
+That is a collision of SHAKE256, read to 36 bytes, at the upgrade to PQ. -/
 theorem Execution.justified_eq_or_accountable {ν κ : Type*} [DecidableEq ν]
     {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
@@ -1648,7 +1648,7 @@ Otherwise runs from the anchor to held states of the two stores give evidence.
 
 Or two different keys of the run to the anchor derive one legacy key.
 
-That is a collision of Keccak-256 at the upgrade to PQ. -/
+That is a collision of SHAKE256, read to 36 bytes, at the upgrade to PQ. -/
 theorem Execution.held_finalized_read_or_accountable {ν κ : Type*} [DecidableEq ν]
     {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}

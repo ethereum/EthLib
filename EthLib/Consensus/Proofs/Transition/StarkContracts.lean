@@ -132,26 +132,26 @@ theorem attestationStatementsOf_eq_ok_iff {state : BeaconState preset fork} (pq 
     {shuffled : Array UInt64} {statements : Array XMSSAggregateStatement} :
     attestationStatementsOf config state pq attestation perSlot active shuffled =
         .ok statements ↔
-      ∃ domain message groups,
+      ∃ domain root groups,
         getDomain config state DOMAIN_BEACON_ATTESTER (some attestation.data.target.epoch) =
           .ok domain ∧
-        computeSigningRoot attestation.data domain = .ok message ∧
+        computeSigningRoot attestation.data domain = .ok root ∧
         committeesAttesterGroupsOf preset attestation.data.slot attestation.aggregationBits.bits
             perSlot active shuffled
             (getCommitteeIndices (attestation.committeeBits (Nat.le_trans (by decide) pq))) 0 =
           .ok groups ∧
         statements.toList.map (·.pubkeys.toList.map some) =
           groups.map (·.map fun index => state.validators.data[index.toNat]?.map (·.xmssPubkey)) ∧
-        ∀ statement ∈ statements, statement.message = padToMessage message := by
+        ∀ statement ∈ statements, statement.message = padToMessage root := by
   unfold attestationStatementsOf
   simp only [bind_ok_iff]
   simp only [statements_mapM_ok_iff]
   simp only [liftAccessor, liftSsz, mapError_ok_iff]
   constructor
-  · rintro ⟨domain, domainOk, message, messageOk, groups, groupsOk, keys, messages⟩
-    exact ⟨domain, message, groups, domainOk, messageOk, groupsOk, keys, messages⟩
-  · rintro ⟨domain, message, groups, domainOk, messageOk, groupsOk, keys, messages⟩
-    exact ⟨domain, domainOk, message, messageOk, groups, groupsOk, keys, messages⟩
+  · rintro ⟨domain, domainOk, root, rootOk, groups, groupsOk, keys, messages⟩
+    exact ⟨domain, root, groups, domainOk, rootOk, groupsOk, keys, messages⟩
+  · rintro ⟨domain, root, groups, domainOk, rootOk, groupsOk, keys, messages⟩
+    exact ⟨domain, domainOk, root, rootOk, groups, groupsOk, keys, messages⟩
 
 /-- From PQ, the statements of an attestation that names no committee.
 

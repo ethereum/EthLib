@@ -839,7 +839,7 @@ Otherwise two honest stores collide on a block, or hold conflicting justified ch
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256.
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes.
 
 It assumes that no upgrade falls within the horizon of the honest stores. -/
 theorem Execution.justified_comparable_of_checked {anchor : Store preset} {Δ time T : ℕ}
@@ -982,7 +982,7 @@ It assumes origin coverage, the reserved count, the pin and held states before t
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256.
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes.
 
 It assumes that no upgrade falls within the horizon of the honest stores. -/
 theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint

@@ -426,10 +426,10 @@ theorem XmssDuty.verify_drawnLeaf {counter : XMSSLeafCounter} {duties : List Xms
     (room : counter.nextLeafIndex.toNat + duties.length ≤ XMSS_KEY_LEAVES.toNat)
     {duty : XmssDuty} (listed : duty ∈ duties) {checks : XMSSChecks} {prover : XMSSProver}
     {key : Bytes32} {pubkey : XMSSPubkey} (pair : checks.KeyPairOn prover key pubkey)
-    (root : Bytes36) :
-    checks.verify pubkey root (prover.sign key (XmssDuty.drawnLeaf counter duties duty) root) =
-      true :=
-  pair _ root (XmssDuty.drawnLeaf_lt_keyLeaves nodup room listed)
+    (message : Bytes36) :
+    checks.verify pubkey message
+      (prover.sign key (XmssDuty.drawnLeaf counter duties duty) message) = true :=
+  pair _ message (XmssDuty.drawnLeaf_lt_keyLeaves nodup room listed)
 
 /-! ## The leanXMSS signing of the validators -/
 
@@ -517,10 +517,10 @@ theorem XmssSigning.Room.verify {signing : XmssSigning} {validators : Finset Val
     (room : signing.Room validators) {index : ValidatorIndex} (member : index ∈ validators)
     {duty : XmssDuty} (listed : duty ∈ signing.duties index) {checks : XMSSChecks}
     {pubkey : XMSSPubkey} (pair : checks.KeyPairOn signing.prover (signing.key index) pubkey)
-    (root : Bytes36) :
-    checks.verify pubkey root
-      (signing.prover.sign (signing.key index) (signing.leaf index duty) root) = true :=
-  XmssDuty.verify_drawnLeaf (room index member).1 (room index member).2 listed pair root
+    (message : Bytes36) :
+    checks.verify pubkey message
+      (signing.prover.sign (signing.key index) (signing.leaf index duty) message) = true :=
+  XmssDuty.verify_drawnLeaf (room index member).1 (room index member).2 listed pair message
 
 /-! ## Duties of two kinds sign two roots -/
 

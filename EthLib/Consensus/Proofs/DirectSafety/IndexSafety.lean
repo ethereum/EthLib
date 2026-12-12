@@ -72,7 +72,7 @@ The second is twice the larger drift of the two tails.
 
 Otherwise SHA-256 collides in the root of a header of the runs, or a header or state has root zero.
 
-Or two keys of the prefix derive one legacy key at the upgrade to PQ: Keccak-256 collides.
+Or two keys of the prefix derive one legacy key at the upgrade to PQ: SHAKE256 collides at 36 bytes.
 
 The hypotheses are those of the form keyed by BLS key.
 
@@ -143,7 +143,7 @@ The accountable indices hold at least a third of the unslashed active stake at `
 
 Otherwise SHA-256 collides in the root of a header of the runs, or a header or state has root zero.
 
-Or two keys of the prefix derive one legacy key at the upgrade to PQ: Keccak-256 collides.
+Or two keys of the prefix derive one legacy key at the upgrade to PQ: SHAKE256 collides at 36 bytes.
 
 The hypotheses are those of the one-third form keyed by BLS key.
 
@@ -227,7 +227,7 @@ The second is twice the larger drift of the two tails.
 
 Otherwise SHA-256 collides in the root of a header or in a signing root, or a root is zero.
 
-Or two keys of the prefix derive one legacy key at the upgrade to PQ: Keccak-256 collides.
+Or two keys of the prefix derive one legacy key at the upgrade to PQ: SHAKE256 collides at 36 bytes.
 
 The hypotheses are those of the signed form keyed by BLS key. -/
 theorem accountable_safety_signed_indices {g x a b : ForkedBeaconState preset}
@@ -319,7 +319,7 @@ The signing indices hold at least a third of the unslashed active stake at `x`.
 
 Otherwise SHA-256 collides in the root of a header or in a signing root, or a root is zero.
 
-Or two keys of the prefix derive one legacy key at the upgrade to PQ: Keccak-256 collides.
+Or two keys of the prefix derive one legacy key at the upgrade to PQ: SHAKE256 collides at 36 bytes.
 
 The hypotheses are those of the signed one-third form keyed by BLS key. -/
 theorem accountable_safety_signed_third_indices {g x a b : ForkedBeaconState preset}

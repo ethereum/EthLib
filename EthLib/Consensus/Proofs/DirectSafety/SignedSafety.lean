@@ -24,7 +24,7 @@ It is under the leanXMSS key of that validator.
 
 When a run reaches PQ, the theorems take that the upgrade lies in the shared prefix.
 
-The keys stay distinct across the upgrade, unless Keccak-256 collides in two legacy keys.
+The keys stay distinct across the upgrade, unless SHAKE256 collides at 36 bytes in two legacy keys.
 
 This module does not show that a block of either run could include a slashing of those keys.
 -/
@@ -472,7 +472,7 @@ noncomputable def signedConflictKeys (config : Config) (genesisRoot : Root)
 
 Otherwise SHA-256 collides in the signing roots that the checks of the runs compute.
 
-Or two keys of the registry derive one legacy key at the upgrade to PQ: Keccak-256 collides.
+Or two keys of the registry derive one legacy key at the upgrade to PQ, a SHAKE256 collision.
 
 Each check before PQ is a BLS check, and each check from PQ a leanXMSS check.
 
@@ -560,7 +560,7 @@ theorem signedConflict_of_accountable_of_lt_pq {g x a b : ForkedBeaconState pres
 
 Otherwise SHA-256 collides in the signing roots that the checks of the runs compute.
 
-Or two keys of the registry derive one legacy key at the upgrade to PQ: Keccak-256 collides.
+Or two keys of the registry derive one legacy key at the upgrade to PQ, a SHAKE256 collision.
 
 The hypotheses are those of the signatures of one accountable key. -/
 theorem accountableKeys_subset_signedConflictKeys {g x a b : ForkedBeaconState preset}
@@ -632,7 +632,7 @@ Its hypotheses are those of direct accountable safety and the signature assumpti
 
 Otherwise SHA-256 collides in the root of a header or in a signing root, or a root is zero.
 
-Or two keys of the prefix derive one legacy key at the upgrade to PQ: Keccak-256 collides.
+Or two keys of the prefix derive one legacy key at the upgrade to PQ: SHAKE256 collides at 36 bytes.
 
 It assumes that a run that reaches PQ reaches it in the shared prefix.
 
@@ -682,7 +682,7 @@ theorem accountable_safety_signed {g x a b : ForkedBeaconState preset}
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) ∨
       -- Or SHA-256 collides in the signing roots that the checks of the runs compute.
       SigningEvidence (shared.append left) (shared.append right) ∨
-      -- Or two keys of the prefix derive one legacy key at the upgrade to PQ: Keccak-256 collides.
+      -- Or two keys of the prefix derive one legacy key at the upgrade to PQ, a SHAKE256 collision.
       LegacyKeyCollision shared.legacyKeys := by
   classical
   rcases accountableKeys_subset_signedConflictKeys shared left right genesis parameters.lookahead
@@ -703,7 +703,7 @@ The signers of conflicting objects hold at least a third of the unslashed active
 
 Otherwise SHA-256 collides in the root of a header or in a signing root, or a root is zero.
 
-Or two keys of the prefix derive one legacy key at the upgrade to PQ: Keccak-256 collides.
+Or two keys of the prefix derive one legacy key at the upgrade to PQ: SHAKE256 collides at 36 bytes.
 
 When the unslashed active keys stay those of `x` on both tails, the drift is zero.
 
@@ -752,7 +752,7 @@ theorem accountable_safety_signed_third {g x a b : ForkedBeaconState preset}
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) ∨
       -- Or SHA-256 collides in the signing roots that the checks of the runs compute.
       SigningEvidence (shared.append left) (shared.append right) ∨
-      -- Or two keys of the prefix derive one legacy key at the upgrade to PQ: Keccak-256 collides.
+      -- Or two keys of the prefix derive one legacy key at the upgrade to PQ, a SHAKE256 collision.
       LegacyKeyCollision shared.legacyKeys := by
   classical
   rcases accountableKeys_subset_signedConflictKeys shared left right genesis parameters.lookahead

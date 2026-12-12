@@ -77,7 +77,7 @@ abbrev BlobIndex := UInt64
 instance : Serialization.Ssz.SszType Cryptography.Bls.BLSPubkey :=
   .wrapper Cryptography.Bls.BLSPubkey.mk Cryptography.Bls.BLSPubkey.bytes
 
-/-- A leanXMSS public key is a `Bytes32` in SSZ. -/
+/-- A leanXMSS public key is a `Bytes36` in SSZ. -/
 instance : Serialization.Ssz.SszType Cryptography.Xmss.XMSSPubkey :=
   .wrapper Cryptography.Xmss.XMSSPubkey.mk Cryptography.Xmss.XMSSPubkey.bytes
 

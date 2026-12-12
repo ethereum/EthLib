@@ -19,7 +19,7 @@ It assumes that a run that reaches PQ reaches it in the shared prefix.
 
 The upgrade rewrites every key.
 
-Otherwise two keys of the prefix derive one legacy key at the upgrade, a collision of Keccak-256.
+Otherwise two keys of the prefix derive one legacy key at the upgrade, a SHAKE256 collision.
 
 [Casper FFG] §2.1, Theorem 1, proves accountable safety for one set of validators.
 
@@ -590,7 +590,7 @@ It assumes that a run that reaches PQ reaches it in the shared prefix.
 
 The upgrade rewrites every key.
 
-Otherwise two keys of the prefix derive one legacy key at that upgrade: Keccak-256 collides. -/
+Otherwise two keys of the prefix derive one legacy key at that upgrade, a SHAKE256 collision. -/
 theorem accountable_safety {g x a b : ForkedBeaconState preset}
     -- The runs start at one genesis built from deposits, and the preset meets the parameters.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
@@ -660,7 +660,7 @@ The accountable keys hold at least a third of the unslashed active stake at `x`.
 
 Otherwise SHA-256 collides in the root of a header of the runs, or a header or state has root zero.
 
-Or two keys of the prefix derive one legacy key at the upgrade to PQ: Keccak-256 collides.
+Or two keys of the prefix derive one legacy key at the upgrade to PQ: SHAKE256 collides at 36 bytes.
 
 It assumes that a run that reaches PQ reaches it in the shared prefix.
 

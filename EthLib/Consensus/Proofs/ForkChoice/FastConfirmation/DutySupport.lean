@@ -1210,7 +1210,7 @@ The evidence is relative to the anchor.
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
 theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ first time : ℕ}
     (dutyCtx : DutyCtx (e := e) Δ time)
     {anchor : Store preset} (anchorCtx : AnchorCtx (e := e) anchor)
@@ -1326,7 +1326,7 @@ The evidence is relative to the anchor.
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
 theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time : ℕ}
     (dutyCtx : DutyCtx (e := e) Δ time)
     {anchor : Store preset} (anchorCtx : AnchorCtx (e := e) anchor)

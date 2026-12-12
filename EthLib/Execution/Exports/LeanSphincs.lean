@@ -23,7 +23,7 @@ The exports keep the sizes of EIP-8141, and run blocks and transactions with thi
 
 The Engine API exports keep the default checks: they take no payload from Hegotá, which adds proofs.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#protocol-verifiers
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#protocol-verifiers
 -/
 
 @[expose] public section
