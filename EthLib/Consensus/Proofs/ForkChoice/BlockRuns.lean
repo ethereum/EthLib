@@ -374,7 +374,7 @@ def AnchorRegistryRoom (preset : Preset) (anchorState : BeaconState preset fork)
       (horizon.toNat - (getCurrentEpoch anchorState).toNat) ≤
     preset.VALIDATOR_REGISTRY_LIMIT.toNat
 
-/-- An assumption on a run's first state and the horizon: its registry leaves room in the limit.
+/-- An assumption on a run's first state and the horizon: its number of validators leaves room.
 
 The room covers one epoch of pending deposits for each epoch up to the horizon.
 
@@ -389,7 +389,7 @@ def GenesisRegistryRoom {first : Fork} (preset : Preset) (genesis : BeaconState 
 
 At a horizon epoch `h`, the conclusion is `AnchorRegistryRoom preset anchorState h`.
 
-The anchor's epoch must be at most the horizon, and an epoch must have at least one slot. -/
+It assumes that the anchor's epoch is at most the horizon, and that an epoch has a slot. -/
 theorem anchorRegistryRoom_of_run {checks : SignatureChecks} {g : ForkedBeaconState preset}
     {anchorState : BeaconState preset fork} (pre : Run config checks g ⟨fork, anchorState⟩)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) {horizon : ℕ}

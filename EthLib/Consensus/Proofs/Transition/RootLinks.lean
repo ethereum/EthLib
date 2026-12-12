@@ -656,6 +656,77 @@ theorem latestBlockHeader_slot_le_of_chainSteps {first last : ForkedBeaconState 
   | refl => exact Nat.le_refl _
   | tail _ step more => exact Nat.le_trans more step.latestBlockHeader_slot_le
 
+/-- A slot step keeps the slot of the latest block header and moves the slot on.
+
+A block step puts the latest block header at the slot of the state. -/
+private theorem ChainStep.latestBlockHeader_slot_cases {forked after : ForkedBeaconState preset}
+    (step : ChainStep config checks forked after) :
+    (after.state.latestBlockHeader.slot = forked.state.latestBlockHeader.slot ∧
+        forked.state.slot.toNat ≤ after.state.slot.toNat) ∨
+      after.state.latestBlockHeader.slot = after.state.slot := by
+  cases step with
+  | slot computed =>
+    obtain ⟨moved, -, -, root, -, header⟩ := advanceSlotAcross_cases computed
+    refine .inl ⟨?_, by omega⟩
+    rw [header]
+    split <;> rfl
+  | block engine signed _ computed =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+    obtain ⟨atSlot, -, -⟩ := processBlock_parentRoot blockRun.processedOk
+    obtain ⟨_, -, header⟩ := latestBlockHeader_processBlock blockRun.processedOk
+    have slot := processBlock_slot blockRun.processedOk
+    exact .inr (by simp only [header, slot, atSlot])
+
+/-- Along a chain, a measure grows by at most a charge for each slot after the first latest block.
+
+Each step may raise it by the charge times the rise of the slot of the latest block header.
+
+Each step may also spend an allowance, which the bound adds at the last state.
+
+Each block raises the slot of the header by at least one, so a slot holds at most one block. -/
+theorem le_of_chainSteps_of_headerCharge {first last : ForkedBeaconState preset}
+    (steps : Relation.ReflTransGen (ChainStep config checks) first last)
+    (measure allowance : ForkedBeaconState preset → ℕ) (charge : ℕ)
+    (step : ∀ {x y : ForkedBeaconState preset},
+      Relation.ReflTransGen (ChainStep config checks) first x → ChainStep config checks x y →
+      measure y + allowance x ≤ measure x + allowance y +
+        (y.state.latestBlockHeader.slot.toNat - x.state.latestBlockHeader.slot.toNat) * charge) :
+    measure last + allowance first ≤ measure first + allowance last +
+      (last.state.slot.toNat - first.state.latestBlockHeader.slot.toNat) * charge := by
+  -- Along the chain, the header's slot stays that of the first state, or is at most the state's.
+  have holds : ∀ {forked : ForkedBeaconState preset},
+      Relation.ReflTransGen (ChainStep config checks) first forked →
+        first.state.latestBlockHeader.slot.toNat ≤ forked.state.latestBlockHeader.slot.toNat ∧
+        (forked.state.latestBlockHeader.slot = first.state.latestBlockHeader.slot ∨
+          forked.state.latestBlockHeader.slot.toNat ≤ forked.state.slot.toNat) ∧
+        measure forked + allowance first +
+            first.state.latestBlockHeader.slot.toNat * charge ≤
+          measure first + allowance forked +
+            forked.state.latestBlockHeader.slot.toNat * charge := by
+    intro forked reach
+    induction reach with
+    | refl => exact ⟨Nat.le_refl _, .inl rfl, Nat.le_refl _⟩
+    | @tail middle after reach next more =>
+      obtain ⟨headerUp, kept, grown⟩ := more
+      have rises := next.latestBlockHeader_slot_le
+      have bound := step reach next
+      rw [Nat.sub_mul] at bound
+      have mono := Nat.mul_le_mul_right charge rises
+      refine ⟨Nat.le_trans headerUp rises, ?_, by omega⟩
+      rcases next.latestBlockHeader_slot_cases with ⟨header, moved⟩ | header
+      · rcases kept with same | below
+        · exact .inl (header.trans same)
+        · exact .inr (by rw [header]; omega)
+      · exact .inr (by rw [header])
+  obtain ⟨headerUp, kept, grown⟩ := holds steps
+  rw [Nat.sub_mul]
+  rcases kept with same | below
+  · rw [same] at grown
+    omega
+  · have later := Nat.mul_le_mul_right charge below
+    have before := Nat.mul_le_mul_right charge headerUp
+    omega
+
 /-- Two signed blocks with steps of a chain between them have strictly increasing slots.
 
 The steps lead from the state after the first block to the state before the second. -/
