@@ -926,14 +926,16 @@ def Internal.rateBytes (S : State) : Vector UInt8 RATE_256 :=
     S.a14, S.a15, S.a16].flatMap Internal.bytesOfLane).toArray, by
     simp [Internal.bytesOfLane, RATE_256]⟩
 
-/-- `n` blocks of FIPS 202 §4, Algorithm 8, steps 8 and 10, from the state `S`.
+/-- `n` blocks of FIPS 202 §4, Algorithm 8, steps 8 and 10, from the state `S`, after `Z`.
 
-Each block is `Trunc_r(S)`, and a next block first applies `S = f(S)`. -/
-def Internal.squeezeBlocks : (n : Nat) → State → Vector UInt8 (RATE_256 * n)
-  | 0, _ => #v[]
-  | 1, S => Internal.rateBytes S
-  | n + 2, S =>
-    (Internal.rateBytes S ++ Internal.squeezeBlocks (n + 1) (keccakF S)).cast (by
+Each block appends `Trunc_r(S)` to `Z`, and a next block first applies `S = f(S)`. -/
+def Internal.squeezeBlocks {m : Nat} :
+    (n : Nat) → State → Vector UInt8 m → Vector UInt8 (m + RATE_256 * n)
+  | 0, _, Z => Z
+  -- Each block appends to `Z`, which Lean extends in place, so the output takes linear time.
+  | 1, S, Z => Z ++ Internal.rateBytes S
+  | n + 2, S, Z =>
+    (Internal.squeezeBlocks (n + 1) (keccakF S) (Z ++ Internal.rateBytes S)).cast (by
       simp only [Nat.mul_succ]; omega)
 
 /-- SHAKE256 of FIPS 202 §6.2, read to `d` bytes: `SHAKE256(M, d) = KECCAK[512](M || 1111, d)`.
@@ -947,7 +949,7 @@ def shake256 (msg : ByteArray) (d : Nat) : Vector UInt8 d :=
   -- Steps 7 to 10: `Z = Trunc_r(S) || Trunc_r(f(S)) || ...`, one block per 136 bytes asked for.
   --
   -- Step 9: the output is `Trunc_d(Z)`, its first `d` bytes.
-  ((Internal.squeezeBlocks ((d + RATE_256 - 1) / RATE_256) S).extract 0 d).cast (by
+  ((Internal.squeezeBlocks ((d + RATE_256 - 1) / RATE_256) S #v[]).extract 0 d).cast (by
     simp only [RATE_256]; omega)
 
 /-- The first 36 bytes of SHAKE256 of a byte string, `SHAKE256(M, 288)`. -/
