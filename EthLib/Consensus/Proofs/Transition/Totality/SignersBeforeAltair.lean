@@ -48,4 +48,16 @@ theorem NoExitAtBoundary.signersWithinActive_of_pendingWellFormed
   · exact noExit.mem_getActiveValidatorIndices found unslashed
       (wellFormed.signer_active before (current := false) pending signersOk signed)
 
+/-- After the caching of a slot, the signers hold at most the total active balance.
+
+It assumes, in the state before the caching, the condition on the exits.
+
+It assumes that the pending attestations of that state are well formed. -/
+theorem NoExitAtBoundary.signersWithinActive_of_processSlot {cached : BeaconState preset fork}
+    (noExit : NoExitAtBoundary state) (wellFormed : PendingWellFormed state)
+    (cachedOk : processSlot state = .ok cached) : SignersWithinActive cached := by
+  -- The caching of the slot keeps the registry, the slot and the pending attestations.
+  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  exact noExit.signersWithinActive_of_pendingWellFormed wellFormed
+
 end EthLib.Consensus

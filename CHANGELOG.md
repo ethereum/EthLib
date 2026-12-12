@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `advanceSlotAcross_exists_ok_of_run_of_noExitAtBoundary` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) gives the slot step from the last state of a run with blocks, with a condition on the exits in place of the two hypotheses on the signers (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It assumes `NoExitAtBoundary` in the state before each slot step of the run that ends an epoch, and in the last state if the next slot ends an epoch.
+  It keeps every other hypothesis of `advanceSlotAcross_exists_ok_of_run`, at every fork.
+  A real chain fails `NoExitAtBoundary` in the exit epoch of an unslashed validator that was active in the epoch before, and no theorem shows the condition along a run.
+  `Run.Honest.advanceSlotAcross_exists_ok_of_noExitAtBoundary` (new, `Consensus/Proofs/HonestRunSlotSteps.lean`) states it for an honest run that starts at a fork from Fulu on, with the hypotheses of `Run.Honest.advanceSlotAcross_exists_ok` other than the two on the signers.
+  An honest run is a run whose blocks are the honest block of the liveness model, `HonestBlock`, which a proposer cannot always build.
+  `Run.Honest.advanceSlotAcross_exists_ok_mainnet_of_noExitAtBoundary` (new, same file) states the honest form on mainnet, with the hypotheses of `Run.Honest.advanceSlotAcross_exists_ok_mainnet` other than the two on the signers.
+  `NoExitAtBoundary.signersWithinActive_of_processSlot` (new, `Consensus/Proofs/Transition/Totality/SignersBeforeAltair.lean`) gives the bound on the signers after the caching of a slot, from the condition on the exits and well formed pending attestations in the state before it.
+  The proof of `Run.signersAtEnds_of_noExitAtBoundary` (`Consensus/Proofs/Transition/Totality/ChainRun.lean`) reads `NoExitAtBoundary.signersWithinActive_of_processSlot`.
+  No existing statement changes.
+
 - In Lean, `processSyncCommitteeUpdates_draw` (new, `Consensus/Proofs/Transition/EpochParticipation.lean`) shows that a successful sync committee update in the last epoch of a period stores as the next committee the draw from the state before the update ([#6106](https://github.com/ethereum/EthLib/pull/6106)).
   `getNextSyncCommitteeIndices_eq_of_eq` and `getNextSyncCommittee_eq_of_eq` (new, `Totality/SyncCommittee.lean`) show that two states with the same slot, validators and mixes, at forks on the same side of Electra, draw the same next sync committee.
   `processSyncCommitteeUpdates_boundary` (new) gives the state after the update in the last epoch of a period.

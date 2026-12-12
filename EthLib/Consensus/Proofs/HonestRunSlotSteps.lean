@@ -134,6 +134,71 @@ theorem Run.Honest.advanceSlotAcross_exists_ok
     (fun early => absurd (Nat.le_trans fulu (fork_le_of_chainSteps run.chainSteps))
       (Nat.not_le_of_lt (Nat.lt_trans early (by decide))))
 
+/-- From Fulu, the slot step after an honest run succeeds under a condition on the exits.
+
+Under it, no unslashed validator active in the previous epoch exits at the current epoch.
+
+It assumes the condition in the state before each slot step of the run that ends an epoch.
+
+It assumes the condition in the last state too, if the next slot ends an epoch.
+
+The condition replaces the two hypotheses on the signers of the slot step after such a run.
+
+Every other hypothesis of that slot step stays.
+
+A real chain fails the condition at the end of an epoch in which such a validator exits. -/
+theorem Run.Honest.advanceSlotAcross_exists_ok_of_noExitAtBoundary
+    [∀ fork, Serialization.Ssz.LawfulSszType (BeaconState preset fork)]
+    [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
+    [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
+    [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
+    {start : RunStart} {step : BlockStep}
+    {limits : BlockLimits} {budget epochs lastEpoch startEpoch blocks : Nat}
+    {run : Run config checks first last}
+    (honestRun : run.Honest config honest payloadVote key)
+    -- The run starts at a fork from Fulu on.
+    (fulu : .fusaka ≤ first.fork)
+    (conditions : ChainConditions preset config start step budget epochs lastEpoch)
+    (fits : startEpoch + epochs ≤ lastEpoch)
+    -- The step covers some limits, which may all be zero.
+    (covers : step.Covers preset limits start budget epochs)
+    -- The least inclusion delay and the withdrawal delay are positive.
+    (inclusion : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
+    (withdrawable : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The increment is at most the least balance to activate.
+    (activationIncrement : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
+    (holds : ChainHolds config start step budget startEpoch blocks first.state)
+    -- Assume that one more block fits the count at a first state after its latest block header.
+    (room : first.state.latestBlockHeader.slot < first.state.slot →
+      blocks + 1 ≤ first.state.slot.toNat + 1 - startEpoch * preset.SLOTS_PER_EPOCH.toNat)
+    -- Assume the condition on the exits in the state before each slot step that ends an epoch.
+    (noExit : ∀ {before after : ForkedBeaconState preset}
+      (ok : advanceSlotAcross config checks before = .ok after), run.Contains (.slot ok) →
+      (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
+        NoExitAtBoundary before.state)
+    -- From Gloas, the last state is sized, so that the slot can take its root.
+    (sized : .glamsterdam ≤ last.fork → Serialization.Ssz.SszType.Sized last.state)
+    -- The epoch of the next slot is at most the first epoch of the chain plus the epochs.
+    (within : (last.state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
+    -- Assume the condition on the exits in the last state, if the next slot ends an epoch.
+    (noExitLast : (last.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
+      NoExitAtBoundary last.state)
+    -- If the next slot ends an epoch, the draws of the epoch transition end.
+    (draws : (last.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
+      ∀ cached, processSlot last.state = .ok cached → EpochDrawsEnd config checks cached)
+    -- The draws of the upgrades due at the next slot end.
+    (upgradeDraws : ∀ advanced, advanceSlot config checks last.state = .ok advanced →
+      ∀ upgrading, UpgradesPass config checks ⟨last.fork, advanced⟩ upgrading →
+        upgradeDue config upgrading = true → UpgradeDrawsEnd upgrading) :
+    ∃ next, advanceSlotAcross config checks last = .ok next :=
+  advanceSlotAcross_exists_ok_of_run_of_noExitAtBoundary conditions fits covers inclusion
+    withdrawable activationIncrement holds room run (honestRun.blocksBounded_of_fusaka fulu limits)
+    (by rw [honestRun.spent_eq_zero_of_fusaka fulu]; exact ⟨Nat.zero_le _, Nat.zero_le _⟩)
+    noExit sized within noExitLast draws upgradeDraws
+    -- A state from Fulu is not before Altair.
+    (fun early => absurd (Nat.le_trans fulu (fork_le_of_chainSteps run.chainSteps))
+      (Nat.not_le_of_lt (Nat.lt_trans early (by decide))))
+
 /-- On mainnet, from Fulu, the slot step from the last state of an honest run succeeds.
 
 It assumes the facts of a chain at the first state, with the mainnet start and step.
@@ -178,5 +243,59 @@ theorem Run.Honest.advanceSlotAcross_exists_ok_mainnet
   honestRun.advanceSlotAcross_exists_ok fulu (chainConditions_mainnet early) (Nat.le_refl _)
     (blockStep_covers_mainnet startEpoch) (by decide) (by decide) (by decide) holds room signers
     sized within signersLast draws upgradeDraws
+
+/-- On mainnet, from Fulu, the slot step after an honest run succeeds under a condition on exits.
+
+Under it, no unslashed validator active in the previous epoch exits at the current epoch.
+
+It assumes the condition in the state before each slot step of the run that ends an epoch.
+
+It assumes the condition in the last state too, if the next slot ends an epoch.
+
+The condition replaces the two hypotheses on the signers of the mainnet slot step after such a run.
+
+Every other hypothesis of that slot step stays.
+
+A real chain fails the condition at the end of an epoch in which such a validator exits. -/
+theorem Run.Honest.advanceSlotAcross_exists_ok_mainnet_of_noExitAtBoundary
+    {startEpoch blocks : Nat} {first last : ForkedBeaconState Preset.mainnet}
+    {run : Run Config.mainnet checks first last}
+    (honestRun : run.Honest Config.mainnet honest payloadVote key)
+    -- The run starts at a fork from Fulu on.
+    (fulu : .fusaka ≤ first.fork)
+    -- The first epoch of the chain is at most `2^40`.
+    (early : startEpoch ≤ 2 ^ 40)
+    (holds : ChainHolds Config.mainnet (RunStart.mainnet startEpoch) BlockStep.mainnet (2 ^ 57)
+      startEpoch blocks first.state)
+    -- Assume that one more block fits the count at a first state after its latest block header.
+    (room : first.state.latestBlockHeader.slot < first.state.slot →
+      blocks + 1 ≤
+        first.state.slot.toNat + 1 - startEpoch * Preset.mainnet.SLOTS_PER_EPOCH.toNat)
+    -- Assume the condition on the exits in the state before each slot step that ends an epoch.
+    (noExit : ∀ {before after : ForkedBeaconState Preset.mainnet}
+      (ok : advanceSlotAcross Config.mainnet checks before = .ok after), run.Contains (.slot ok) →
+      (before.state.slot.toNat + 1) % Preset.mainnet.SLOTS_PER_EPOCH.toNat = 0 →
+        NoExitAtBoundary before.state)
+    -- From Gloas, the last state is sized, so that the slot can take its root.
+    (sized : .glamsterdam ≤ last.fork → Serialization.Ssz.SszType.Sized last.state)
+    -- The next slot is at most 6500 epochs past the first epoch of the chain.
+    (within : (last.state.slot.toNat + 1) / Preset.mainnet.SLOTS_PER_EPOCH.toNat ≤
+      startEpoch + 6500)
+    -- Assume the condition on the exits in the last state, if the next slot ends an epoch.
+    (noExitLast : (last.state.slot.toNat + 1) % Preset.mainnet.SLOTS_PER_EPOCH.toNat = 0 →
+      NoExitAtBoundary last.state)
+    -- If the next slot ends an epoch, the draws of the epoch transition end.
+    (draws : (last.state.slot.toNat + 1) % Preset.mainnet.SLOTS_PER_EPOCH.toNat = 0 →
+      ∀ cached, processSlot last.state = .ok cached →
+        EpochDrawsEnd Config.mainnet checks cached)
+    -- The draws of the upgrades due at the next slot end.
+    (upgradeDraws : ∀ advanced, advanceSlot Config.mainnet checks last.state = .ok advanced →
+      ∀ upgrading, UpgradesPass Config.mainnet checks ⟨last.fork, advanced⟩ upgrading →
+        upgradeDue Config.mainnet upgrading = true → UpgradeDrawsEnd upgrading) :
+    ∃ next, advanceSlotAcross Config.mainnet checks last = .ok next :=
+  -- The mainnet conditions and the cover hold, and so do the two delays and the increment.
+  honestRun.advanceSlotAcross_exists_ok_of_noExitAtBoundary fulu (chainConditions_mainnet early)
+    (Nat.le_refl _) (blockStep_covers_mainnet startEpoch) (by decide) (by decide) (by decide)
+    holds room noExit sized within noExitLast draws upgradeDraws
 
 end EthLib.Consensus
