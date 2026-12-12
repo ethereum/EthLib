@@ -113,8 +113,8 @@ theorem keccakF1600_eq {state : ByteArray} (h : state.size = 200) :
       .ok ⟨(squeezeBytes 200 (permutation (ofString (messageBits state)))).toArray⟩ := by
   rw [← ofLanes_laneAt h, ← permutation_ofLanes, ← bytesOfLanes_eq]
   -- The size check passes, and the export reads, permutes and writes the same lanes.
-  have size : ¬ (state.size ≠ 8 * Keccak.LANES) := by
-    simp only [h, Keccak.LANES, ne_eq, not_not]
+  have size : ¬ (state.size ≠ keccakStateBytes) := by
+    simp only [h, keccakStateBytes, Keccak.LANES, ne_eq, not_not]
   unfold keccakF1600
   simp only [size, ↓reduceIte]
   rfl

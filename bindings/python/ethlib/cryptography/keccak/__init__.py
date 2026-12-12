@@ -1,6 +1,7 @@
 """Keccak-256, Keccak-512, the SHAKE256 extendable-output function and Keccak-f[1600]."""
 
 from ethlib.cryptography._native import (
+    KECCAK_STATE_SIZE,
     keccak256 as native_keccak256,
     keccak512 as native_keccak512,
     keccak_f1600 as native_keccak_f1600,
@@ -45,6 +46,7 @@ def keccak_f1600(state: bytes) -> bytes:
 
 
 __all__ = [
+    "KECCAK_STATE_SIZE",
     "KeccakError",
     "keccak256",
     "keccak512",

@@ -15,6 +15,7 @@ HANDLER = "permutation"
 def test_permutation(i: int) -> None:
     # One Keccak team example: the Lean permutation must give the published state.
     state_in, state_out = fixtures.PERMUTATIONS[i]
+    assert keccak.KECCAK_STATE_SIZE == len(state_in) == len(state_out)
     assert keccak.keccak_f1600(state_in) == state_out
     # Write the checked vector as one case of the committed suite.
     write_case(
