@@ -282,7 +282,7 @@ def pins(root: Path) -> str:
     return (
         "The specification requires no package.\n"
         + "".join(f"The package requires {name}, at {at}.\n" for name, at in required)
-        + "Only the proofs import them.\n"
+        + "The proofs and dedicated native exports import these packages.\n"
         + f"The Lean toolchain is `{toolchain}`.\n"
     )
 

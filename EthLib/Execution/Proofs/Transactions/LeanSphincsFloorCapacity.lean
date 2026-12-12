@@ -8,7 +8,7 @@ import EthLib.Execution.Proofs.Transactions.FrameGas
 /-!
 # Proofs: leanSPHINCS proof frames and the call data floor
 
-From Glamsterdam, each frame of 7804 data bytes or more adds at least 499520 gas to the floor.
+From Glamsterdam, each frame of 5746 data bytes or more adds at least 367808 gas to the floor.
 
 It encodes to at least 7805 bytes, and the floor prices each at 64 gas.
 
@@ -54,33 +54,33 @@ private theorem filter_length_mul_le (n : Nat) :
 
 /-- From Glamsterdam, the floor of a valid frame transaction is at least 12000 gas.
 
-It grows by at least 499520 gas per frame of 7804 data bytes or more. -/
+It grows by at least 367808 gas per frame of 5746 data bytes or more. -/
 theorem calldataFloor_ge_frames {fork : Fork} {tx : FrameTransaction} {v : FrameValidation}
     (glamsterdam : .glamsterdam ≤ fork) (valid : validateFrameTransaction fork tx = .ok v) :
-    FRAME_TX_INTRINSIC_COST + 499520 *
+    FRAME_TX_INTRINSIC_COST + 367808 *
         (tx.frames.filter fun f =>
-          decide (PROOF_CLAIM_LENGTH + LEANSPHINCS_SIGNATURE_LENGTH ≤ f.data.size)).length ≤
+          decide (PROOF_CLAIM_LENGTH + LEANSPHINCS_PROOF_LENGTH ≤ f.data.size)).length ≤
       v.intrinsic.calldataFloor := by
   obtain ⟨-, -, -, -, -, -, -, -, hgas, -⟩ := validateFrameTransaction_ok valid
   have hfl := frameIntrinsicGas_calldataFloor_ge hgas
   rw [TX_DATA_TOKEN_FLOOR_of_glamsterdam_le glamsterdam] at hfl
-  have hk := filter_length_mul_le (PROOF_CLAIM_LENGTH + LEANSPHINCS_SIGNATURE_LENGTH) tx.frames
+  have hk := filter_length_mul_le (PROOF_CLAIM_LENGTH + LEANSPHINCS_PROOF_LENGTH) tx.frames
   have hb : FRAME_TX_INTRINSIC_COST ≤ floorBaseGas tx := by
     unfold floorBaseGas; omega
   have h64 : PROOF_CLAIM_LENGTH = 64 := rfl
-  have h7740 : LEANSPHINCS_SIGNATURE_LENGTH = 7740 := rfl
+  have h5682 : LEANSPHINCS_PROOF_LENGTH = 5682 := rfl
   have h4 : TX_DATA_TOKEN_STANDARD = 4 := rfl
-  rw [h64, h7740] at hk ⊢
+  rw [h64, h5682] at hk ⊢
   rw [h4] at hfl
   omega
 
-/-- From Hegotá, a proof frame that the leanSPHINCS verifier proves has 7804 data bytes. -/
+/-- From Hegotá, a proof frame that the leanSPHINCS verifier proves has 5746 data bytes. -/
 theorem proveClaim_leanSphincs_size {fork : Fork} {blockEnv : BlockEnvironment fork}
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat}
     {frame : Frame} {run : FrameRun} {st : TransactionState}
     (hegota : .hegota ≤ fork) (target : env.tx.resolveTarget frame = LEANSPHINCS_VERIFIER)
     (holds : proveClaim fork blockEnv env gasPrice precompiles index frame run = .ok (true, st)) :
-    frame.data.size = PROOF_CLAIM_LENGTH + LEANSPHINCS_SIGNATURE_LENGTH := by
+    frame.data.size = PROOF_CLAIM_LENGTH + LEANSPHINCS_PROOF_LENGTH := by
   have hpv : isProtocolVerifier fork (env.tx.resolveTarget frame) = true := by
     rw [target]
     exact isProtocolVerifier_LEANSPHINCS_VERIFIER hegota
@@ -99,18 +99,18 @@ theorem proveClaim_leanSphincs_size {fork : Fork} {blockEnv : BlockEnvironment f
       frame.data.extract PROOF_CLAIM_LENGTH frame.data.size := fun _ => rfl
   rw [hr, ByteArray.size_extract] at hsz
   have h64 : PROOF_CLAIM_LENGTH = 64 := rfl
-  have h7740 : LEANSPHINCS_SIGNATURE_LENGTH = 7740 := rfl
-  rw [h64, h7740] at hsz ⊢
+  have h5682 : LEANSPHINCS_PROOF_LENGTH = 5682 := rfl
+  rw [h64, h5682] at hsz ⊢
   omega
 
-/-- From Glamsterdam, a valid frame transaction has at most 33 frames of 7804 data bytes or more.
+/-- From Glamsterdam, a valid frame transaction has at most 45 frames of 5746 data bytes or more.
 
 The count covers the proof frames that the leanSPHINCS verifier proves, which have that size. -/
-theorem sphincsSizedFrames_le_33 {fork : Fork} {tx : FrameTransaction} {v : FrameValidation}
+theorem sphincsSizedFrames_le_45 {fork : Fork} {tx : FrameTransaction} {v : FrameValidation}
     (glamsterdam : .glamsterdam ≤ fork) (valid : validateFrameTransaction fork tx = .ok v) :
     (tx.frames.filter fun f =>
-        decide (PROOF_CLAIM_LENGTH + LEANSPHINCS_SIGNATURE_LENGTH ≤ f.data.size)).length ≤
-      33 := by
+        decide (PROOF_CLAIM_LENGTH + LEANSPHINCS_PROOF_LENGTH ≤ f.data.size)).length ≤
+      45 := by
   have hfloor := calldataFloor_ge_frames glamsterdam valid
   -- The static rules keep the floor within the cap of EIP-7825.
   obtain ⟨-, -, -, -, -, -, -, -, -, hcap, -⟩ := validateFrameTransaction_ok valid
@@ -122,7 +122,7 @@ theorem sphincsSizedFrames_le_33 {fork : Fork} {tx : FrameTransaction} {v : Fram
 
 /-- From Glamsterdam, a frame transaction that runs uses at least 12000 gas.
 
-It uses at least 499520 more per frame of 7804 data bytes or more. -/
+It uses at least 367808 more per frame of 5746 data bytes or more. -/
 theorem processFrameTransaction_frames_le_gasUsed {fork : Fork} {v : FrameValidation}
     {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {fees : FrameFees}
     {baseFee blobBaseFee : Nat} {state : TransactionState}
@@ -130,8 +130,8 @@ theorem processFrameTransaction_frames_le_gasUsed {fork : Fork} {v : FrameValida
     (glamsterdam : .glamsterdam ≤ fork) (valid : validateFrameTransaction fork env.tx = .ok v)
     (h : processFrameTransaction fork blockEnv v env fees baseFee blobBaseFee state precompiles =
       .ok out) :
-    FRAME_TX_INTRINSIC_COST + 499520 * (env.tx.frames.filter fun f =>
-        decide (PROOF_CLAIM_LENGTH + LEANSPHINCS_SIGNATURE_LENGTH ≤ f.data.size)).length ≤
+    FRAME_TX_INTRINSIC_COST + 367808 * (env.tx.frames.filter fun f =>
+        decide (PROOF_CLAIM_LENGTH + LEANSPHINCS_PROOF_LENGTH ≤ f.data.size)).length ≤
       out.settlement.gasUsed :=
   Nat.le_trans (calldataFloor_ge_frames glamsterdam valid)
     (processFrameTransaction_calldataFloor_le_gasUsed h)

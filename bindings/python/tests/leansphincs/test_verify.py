@@ -1,5 +1,6 @@
-"""EthLib's leanSPHINCS check against the pinned verification cases of leanVM."""
+"""The binding's EIP-8141 reference result and legacy length rejection."""
 
+import json
 from collections import Counter
 from pathlib import Path
 
@@ -64,23 +65,14 @@ def rejection(public_key: bytes, message: bytes, signature: bytes) -> str:
 
 
 CASES = documents()
-VALID = [inputs(case) for _, case in CASES if verdict(case) is True]
-
-# EIP-8141 takes the 128-bit leanSPHINCS of leanVM f26be5b1.
-# The leanVM statement that `lakefile.lean` pins defines a 144-bit leanSPHINCS instead.
-# So the check rejects every signature, and a test that needs one accepted fails.
-# Until then, the tests that expect a rejection pass whatever the check computes.
-REJECTS_EVERY_SIGNATURE = pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="the pinned leanVM statement defines a 144-bit leanSPHINCS, not the one of EIP-8141",
+REFERENCE: JsonValue = json.loads(
+    Path(__file__).with_name("reference_vector.json").read_text(encoding="utf-8")
 )
+VALID = [inputs({"input": REFERENCE})]
 
 
 def test_sizes_match_the_valid_cases() -> None:
-    # EIP-8141 gives the verifier a 32-byte key and a 32-byte message.
-    # The valid cases of leanVM fix all three lengths.
-    assert (PUBLIC_KEY_LEN, MESSAGE_LEN) == (32, 32)
+    assert (PUBLIC_KEY_LEN, MESSAGE_LEN, SIGNATURE_LEN) == (36, 36, 5646)
     assert {tuple(map(len, case)) for case in VALID} == {
         (PUBLIC_KEY_LEN, MESSAGE_LEN, SIGNATURE_LEN)
     }
@@ -93,19 +85,16 @@ def test_the_suite_has_its_26_cases() -> None:
 
 @pytest.mark.parametrize(
     "case",
-    [
-        pytest.param(case, id=name, marks=REJECTS_EVERY_SIGNATURE if verdict(case) is True else ())
-        for name, case in CASES
-    ],
+    [pytest.param(case, id=name) for name, case in CASES],
 )
-def test_verify(case: JsonValue) -> None:
+def test_rejects_legacy_lengths(case: JsonValue) -> None:
     public_key, message, signature = inputs(case)
-    expected = verdict(case)
-    if expected is None:
-        with raises(BindingError, rejection(public_key, message, signature)):
-            leansphincs.verify(public_key, message, signature)
-    else:
-        assert leansphincs.verify(public_key, message, signature) is expected
+    with raises(BindingError, rejection(public_key, message, signature)):
+        leansphincs.verify(public_key, message, signature)
+
+
+def test_verifies_the_reference_signature() -> None:
+    assert leansphincs.verify(*VALID[0])
 
 
 def flip(data: bytes, index: int) -> bytes:
@@ -113,8 +102,7 @@ def flip(data: bytes, index: int) -> bytes:
     return data[:index] + bytes([data[index] ^ 1]) + data[index + 1 :]
 
 
-@REJECTS_EVERY_SIGNATURE
-@pytest.mark.parametrize("index", [0, 16, 31])
+@pytest.mark.parametrize("index", [0, 18, PUBLIC_KEY_LEN - 1])
 def test_a_flipped_bit_of_a_valid_key_fails(index: int) -> None:
     # A check that rejected everything would pass the rejected cases, but not the valid ones.
     # So each valid case verifies, and fails once one bit of its key changes.
@@ -123,7 +111,7 @@ def test_a_flipped_bit_of_a_valid_key_fails(index: int) -> None:
         assert not leansphincs.verify(flip(public_key, index), message, signature)
 
 
-@pytest.mark.parametrize("index", [0, 31])
+@pytest.mark.parametrize("index", [0, MESSAGE_LEN - 1])
 def test_a_flipped_bit_of_a_valid_message_fails(index: int) -> None:
     for public_key, message, signature in VALID:
         assert not leansphincs.verify(public_key, flip(message, index), signature)

@@ -1,4 +1,4 @@
-"""leanSPHINCS verification, the hash-based signature scheme that leanVM defines."""
+"""Verification for the leanSPHINCS signature scheme used by EIP-8141."""
 
 from ethlib.cryptography._native import (
     LEANSPHINCS_MESSAGE_LEN as MESSAGE_LEN,
@@ -8,15 +8,15 @@ from ethlib.cryptography._native import (
 )
 from ethlib.errors import BindingError
 
-# A public key is 32 bytes: PK.seed then PK.root, 16 bytes each.
-# A message is 32 bytes, and a signature 7740 bytes.
+# A public key is 36 bytes: PK.seed then PK.root, 18 bytes each.
+# A message is 36 bytes, and a signature 5646 bytes.
 #
 # An argument that is not bytes raises `TypeError`.
 # Bytes of any other length raise `BindingError`, a `ValueError` with code 0.
 
 
 def verify(public_key: bytes, message: bytes, signature: bytes) -> bool:
-    """Whether the signature of the message is valid under the public key, by leanVM's check."""
+    """Whether the signature of the message is valid under the public key."""
     return leansphincs_verify(public_key, message, signature)
 
 

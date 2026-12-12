@@ -26,13 +26,13 @@ namespace EthLib.Execution.Evm
 
 open EthLib.Base EthLib.Execution.FrameTransactions
 
-/-- A proved claim fixes the length of its proof: 65, 128 or 7740 bytes, by verifier. -/
+/-- A proved claim fixes the length of its proof by verifier. -/
 theorem proveWithProtocolVerifier_size {verifiers : ProofVerifiers} {address : Address}
     {key msg : Bytes32} {proof : ByteArray} {gas : Nat}
     (h : proveWithProtocolVerifier verifiers address key msg proof gas = true) :
     (address = SECP256K1_VERIFIER ∧ proof.size = 65) ∨
       (address = P256_VERIFIER ∧ proof.size = 128) ∨
-      (address = LEANSPHINCS_VERIFIER ∧ proof.size = LEANSPHINCS_SIGNATURE_LENGTH) := by
+      (address = LEANSPHINCS_VERIFIER ∧ proof.size = LEANSPHINCS_PROOF_LENGTH) := by
   rcases proveWithProtocolVerifier_eq_true_iff.mp h with ⟨ha, -, hv⟩ | ⟨ha, -, hv⟩ | ⟨ha, -, hv⟩
   · exact .inl ⟨ha, (secp256k1Verifier_size_key hv).1⟩
   · exact .inr (.inl ⟨ha, (p256Verifier_size_key hv).1⟩)
@@ -47,7 +47,7 @@ theorem eq_of_proveWithProtocolVerifier {verifiers others : ProofVerifiers}
     (h : proveWithProtocolVerifier verifiers address key msg proof gas = true)
     (h' : proveWithProtocolVerifier others other otherKey otherMsg proof otherGas = true) :
     address = other := by
-  have hlen : LEANSPHINCS_SIGNATURE_LENGTH = 7740 := rfl
+  have hlen : LEANSPHINCS_PROOF_LENGTH = 5682 := rfl
   -- The three lengths differ, so the two cases agree.
   rcases proveWithProtocolVerifier_size h with ⟨ha, hs⟩ | ⟨ha, hs⟩ | ⟨ha, hs⟩ <;>
     rcases proveWithProtocolVerifier_size h' with ⟨ho, hs'⟩ | ⟨ho, hs'⟩ | ⟨ho, hs'⟩ <;>
