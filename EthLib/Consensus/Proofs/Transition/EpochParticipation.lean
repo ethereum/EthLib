@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.RewardDeltas
 public import EthLib.Consensus.Transition.EpochParticipation
+import EthLib.Consensus.Proofs.Transition.Totality.SyncCommittee
 
 /-!
 # Proofs: the Altair epoch steps of flags, scores and sync committees
@@ -93,6 +94,128 @@ theorem processSyncCommitteeUpdates_next {altair : .altair ≤ fork}
   obtain ⟨drawn, drawnOk, same⟩ := computed
   subst same
   exact drawnOk
+
+/-- Two states with the same slot, registry and mixes draw the same next sync committee indices. -/
+private theorem getNextSyncCommitteeIndices_eq_of_drawInputs {s t : BeaconState preset fork}
+    (slot : t.slot = s.slot) (validators : t.validators.data = s.validators.data)
+    (mixes : t.randaoMixes.elements = s.randaoMixes.elements) :
+    getNextSyncCommitteeIndices t = getNextSyncCommitteeIndices s := by
+  have epoch : getCurrentEpoch t = getCurrentEpoch s := by
+    simp only [getCurrentEpoch, slot]
+  have seedEq : ∀ e : Epoch, getSeed t e DOMAIN_SYNC_COMMITTEE =
+      getSeed s e DOMAIN_SYNC_COMMITTEE := fun e => getSeed_eq_of_eq mixes e _
+  have checkedEq : ∀ e : Epoch, getActiveValidatorIndicesChecked t e =
+      getActiveValidatorIndicesChecked s e := fun e => by
+    simp only [getActiveValidatorIndicesChecked, validators]
+  unfold getNextSyncCommitteeIndices
+  rw [epoch]
+  cases liftArith (addChecked (getCurrentEpoch s) 1) with
+  | error => rfl
+  | ok e =>
+    simp only [bind, Except.bind]
+    rw [seedEq e]
+    cases getSeed s e DOMAIN_SYNC_COMMITTEE with
+    | error => rfl
+    | ok seed =>
+      rw [checkedEq e]
+      cases getActiveValidatorIndicesChecked s e with
+      | error => rfl
+      | ok indices =>
+        exact computeBalanceWeightedSelection_eq_of_eq validators Iff.rfl _ _ _ _
+
+/-- Two states with the same slot, registry and mixes draw the same next sync committee. -/
+private theorem getNextSyncCommittee_eq_of_drawInputs {s t : BeaconState preset fork}
+    (slot : t.slot = s.slot) (validators : t.validators.data = s.validators.data)
+    (mixes : t.randaoMixes.elements = s.randaoMixes.elements) :
+    getNextSyncCommittee t = getNextSyncCommittee s := by
+  have hv : ∀ i : ValidatorIndex, getValidator t i = getValidator s i := fun i => by
+    simp only [getValidator, validators]
+  unfold getNextSyncCommittee
+  rw [getNextSyncCommitteeIndices_eq_of_drawInputs (s := s) (t := t) slot validators mixes]
+  cases getNextSyncCommitteeIndices s with
+  | error => rfl
+  | ok indices => simp only [bind, Except.bind, hv]
+
+/-- At the end of a period, the update moves the next committee and stores the draw. -/
+private theorem processSyncCommitteeUpdates_boundary {altair : .altair ≤ fork ∧ fork < .pq}
+    {next : Epoch} {drawn : SyncCommittee preset}
+    (nextOk : addChecked (getCurrentEpoch state) 1 = .ok next)
+    (boundary : next % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0)
+    (drawOk : getNextSyncCommittee state = .ok drawn) :
+    processSyncCommitteeUpdates state altair =
+      .ok { state with
+        currentSyncCommittee := fun _ => state.nextSyncCommittee altair
+        nextSyncCommittee := fun _ => Serialization.Ssz.Rooted.of drawn } := by
+  have sameDraw := getNextSyncCommittee_eq_of_drawInputs (s := state)
+    (t := { state with currentSyncCommittee := fun _ => state.nextSyncCommittee altair })
+    rfl rfl rfl
+  simp only [processSyncCommitteeUpdates, liftAccessor, liftArith, nextOk, boundary, bind,
+    Except.bind, Except.mapError, ↓reduceIte, sameDraw, drawOk, pure, Except.pure]
+
+/-- A successful sync committee update reaches a fixed point after at most two applications.
+
+At the end of a period, both committees at that fixed point are the draw from the first update. -/
+theorem processSyncCommitteeUpdates_replay {altair : .altair ≤ fork ∧ fork < .pq}
+    (computed : processSyncCommitteeUpdates state altair = .ok after) :
+    ∃ fixed, processSyncCommitteeUpdates after altair = .ok fixed ∧
+      processSyncCommitteeUpdates fixed altair = .ok fixed ∧
+      ((getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
+        fixed.currentSyncCommittee altair = after.nextSyncCommittee altair ∧
+        fixed.nextSyncCommittee altair = after.nextSyncCommittee altair) := by
+  have first := computed
+  unfold processSyncCommitteeUpdates at first
+  simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff] at first
+  obtain ⟨next, nextOk, _⟩ := first
+  have nextSum : next = getCurrentEpoch state + 1 := by
+    obtain ⟨fits, sum⟩ := addChecked_ok_iff.mp nextOk
+    exact UInt64.toNat_inj.mp (sum.trans (toNat_add_of_lt fits).symm)
+  by_cases boundary : next % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0
+  · have atBoundary :
+        (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 := by
+      rw [← nextSum]
+      exact boundary
+    have draw := processSyncCommitteeUpdates_next atBoundary computed
+    have sameDraw := getNextSyncCommittee_eq_of_drawInputs (s := state)
+      (t := { state with currentSyncCommittee := fun _ => state.nextSyncCommittee altair })
+      rfl rfl rfl
+    rw [sameDraw] at draw
+    let drawn := (after.nextSyncCommittee altair).value
+    have firstOk := processSyncCommitteeUpdates_boundary (altair := altair) nextOk boundary draw
+    have afterEq := Except.ok.inj (computed.symm.trans firstOk)
+    let middle : BeaconState preset fork := { state with
+      currentSyncCommittee := fun _ => state.nextSyncCommittee altair
+      nextSyncCommittee := fun _ => Serialization.Ssz.Rooted.of drawn }
+    change after = middle at afterEq
+    have middleOk : processSyncCommitteeUpdates middle altair =
+        .ok { middle with
+          currentSyncCommittee := fun _ => middle.nextSyncCommittee altair
+          nextSyncCommittee := fun _ => Serialization.Ssz.Rooted.of drawn } := by
+      have drawMiddle := getNextSyncCommittee_eq_of_drawInputs
+        (s := state) (t := middle) rfl rfl rfl
+      exact processSyncCommitteeUpdates_boundary (altair := altair) nextOk boundary
+        (drawMiddle.trans draw)
+    let fixed : BeaconState preset fork := { state with
+      currentSyncCommittee := fun _ => Serialization.Ssz.Rooted.of drawn
+      nextSyncCommittee := fun _ => Serialization.Ssz.Rooted.of drawn }
+    have drawFixed := getNextSyncCommittee_eq_of_drawInputs
+      (s := state) (t := fixed) rfl rfl rfl
+    have fixedOk : processSyncCommitteeUpdates fixed altair = .ok fixed :=
+      processSyncCommitteeUpdates_boundary (altair := altair) nextOk boundary (drawFixed.trans draw)
+    refine ⟨fixed, ?_, fixedOk, fun _ => ?_⟩
+    · rw [afterEq]
+      exact middleOk
+    · rw [afterEq]
+      exact ⟨rfl, rfl⟩
+  · have same := Except.ok.inj
+      (computed.symm.trans (processSyncCommitteeUpdates_inside nextOk boundary))
+    refine ⟨state, ?_, ?_, fun periodEnd => ?_⟩
+    · rw [same]
+      exact processSyncCommitteeUpdates_inside nextOk boundary
+    · exact processSyncCommitteeUpdates_inside nextOk boundary
+    · exfalso
+      apply boundary
+      rw [nextSum]
+      exact periodEnd
 
 /-- The sync committee update keeps the sizes of the registry and the balances. -/
 theorem sameSizes_processSyncCommitteeUpdates {altair : .altair ≤ fork}
