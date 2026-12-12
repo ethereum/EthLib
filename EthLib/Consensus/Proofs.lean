@@ -54,6 +54,7 @@ public import EthLib.Consensus.Proofs.BuilderApi.Submit
 public import EthLib.Consensus.Proofs.Builders
 public import EthLib.Consensus.Proofs.Churn
 public import EthLib.Consensus.Proofs.ChurnReservations
+public import EthLib.Consensus.Proofs.Credentials
 public import EthLib.Consensus.Proofs.DirectSafety.ActiveSetChange
 public import EthLib.Consensus.Proofs.DirectSafety.ActiveSetPeriod
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori
@@ -147,11 +148,13 @@ public import EthLib.Consensus.Proofs.DataAvailability.ColumnReads
 public import EthLib.Consensus.Proofs.DataAvailability.ColumnShape
 public import EthLib.Consensus.Proofs.DataAvailability.Custody
 public import EthLib.Consensus.Proofs.DataAvailability.DataColumnRandomOracle
+public import EthLib.Consensus.Proofs.DataAvailability.PartialSidecarSize
 public import EthLib.Consensus.Proofs.DataAvailability.Sampling
 public import EthLib.Consensus.Proofs.DataAvailability.SamplingRandomOracle
 public import EthLib.Consensus.Proofs.DepositRandomOracle
 public import EthLib.Consensus.Proofs.DepositRandomOracleAccepted
 public import EthLib.Consensus.Proofs.DepositTree
+public import EthLib.Consensus.Proofs.DepositTreeParts
 public import EthLib.Consensus.Proofs.ForkChoice.AncestorRoots
 public import EthLib.Consensus.Proofs.ForkChoice.AttestationScores
 public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
@@ -191,12 +194,14 @@ public import EthLib.Consensus.Proofs.ForkChoice.StaticValidators
 public import EthLib.Consensus.Proofs.ForkChoice.Supporters
 public import EthLib.Consensus.Proofs.ForkChoice.Store
 public import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
+public import EthLib.Consensus.Proofs.ForkChoice.StoreReads
 public import EthLib.Consensus.Proofs.ForkChoice.UnrealizedCheckpoints
 public import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 public import EthLib.Consensus.Proofs.ForkChoice.VoteOrder
 public import EthLib.Consensus.Proofs.ForkChoice.VoteOrigins
 public import EthLib.Consensus.Proofs.ForkChoice.VoteRecords
 public import EthLib.Consensus.Proofs.Enr
+public import EthLib.Consensus.Proofs.EpochAccounting
 public import EthLib.Consensus.Proofs.Exports.Parameters
 public import EthLib.Consensus.Proofs.ForkDigest
 public import EthLib.Consensus.Proofs.ForkSchedule
@@ -318,6 +323,7 @@ public import EthLib.Consensus.Proofs.Transition.DepositCarry
 public import EthLib.Consensus.Proofs.Transition.DepositKeys
 public import EthLib.Consensus.Proofs.Transition.EffectiveFall
 public import EthLib.Consensus.Proofs.Transition.EffectiveRise
+public import EthLib.Consensus.Proofs.Transition.EligibilityGrant
 public import EthLib.Consensus.Proofs.Transition.EpochJustification
 public import EthLib.Consensus.Proofs.Transition.EpochParticipation
 public import EthLib.Consensus.Proofs.Transition.EpochPending
@@ -474,6 +480,7 @@ public import EthLib.Consensus.Proofs.Transition.WeakSubjectivitySafety
 public import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
 public import EthLib.Consensus.Proofs.Transition.Withdrawals
 public import EthLib.Consensus.Proofs.Transition.WithdrawalsPass
+public import EthLib.Consensus.Proofs.ValidatorClientContracts
 public import EthLib.Consensus.Proofs.WeakSubjectivity
 public import EthLib.Consensus.Proofs.WeakSubjectivitySync
 
