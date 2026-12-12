@@ -507,10 +507,11 @@ def test_main_reports_only_selected_transactions_by_fork(
         "Each fork's opcode inventory comes from tracing all 256 one-byte programs.",
         "Counts include faulting steps and the implicit `STOP` at the end of code.",
         "Gas costs are the distinct `gasCost` values in decimal of the steps without a fault. "
-        "A call or creation that starts a message counts the gas it passes on. "
+        "A call includes forwarded gas and excludes the stipend. "
+        "CREATE and CREATE2 exclude forwarded initcode gas. "
         "From Amsterdam, `gasCost` counts only execution gas, "
-        "without the state gas that the reservoir pays (EIP-8037). "
-        "State gas beyond the reservoir comes from execution gas and counts.",
+        "without the state gas of EIP-8037, "
+        "whether the reservoir pays it or it spills into the gas left.",
         "Memory growth lists the distinct changes of `memSize` from a step "
         "to the next step of the same call frame, so the last step of a frame has none. "
         "A zero records an observed step with no growth. "

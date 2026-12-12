@@ -155,7 +155,7 @@ structure StructLog where
 
   A step that halts its frame exceptionally counts 0, though it burns all the execution gas left.
 
-  From Glamsterdam, state gas that spills into the gas left counts when the step keeps it. -/
+  From Glamsterdam, no state gas counts, even when it spills into the gas left or comes back. -/
   gasCost : Nat
   /-- The depth of the frame, 1 for the frame of the transaction. -/
   depth : Nat
@@ -275,15 +275,20 @@ def collisionGas {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork M
 
 /-- The gas cost that the logger reports for the step `result` of `evm`.
 
-It is 0 when the step halts the frame exceptionally. -/
+It is 0 when the step halts the frame exceptionally.
+
+It reads the gas held, so state gas that spills or refills does not count. -/
 def stepCost {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter)
     (result : Except EvmError (StepResult fork Meter)) : Nat :=
   -- A step that halts its frame exceptionally counts 0, as the source asks.
   if (stepError result).isSome then 0 else
   match result with
   | .ok (.next after) =>
-    let beforeGas := GasMeter.gasLeft evm.gas
-    let afterGas := GasMeter.gasLeft after.gas
+    -- The gas held adds to the gas left the state gas paid from it, which a rollback gives back.
+    --
+    -- A charge of state gas and a refill keep it, so only execution gas counts.
+    let beforeGas := GasMeter.gasHeld evm.gas
+    let afterGas := GasMeter.gasHeld after.gas
     match stepOp evm with
     -- A call that starts no message counts its grant, which comes back with the stipend.
     --
@@ -297,7 +302,7 @@ def stepCost {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter
   --
   -- A creation leaves out the gas that it passes on to its initcode.
   | .ok (.child caller message _) =>
-    let paid := GasMeter.gasLeft evm.gas - GasMeter.gasLeft caller.gas
+    let paid := GasMeter.gasHeld evm.gas - GasMeter.gasHeld caller.gas
     if message.target.isNone then paid - message.gas else paid
   | .error _ => 0
 
