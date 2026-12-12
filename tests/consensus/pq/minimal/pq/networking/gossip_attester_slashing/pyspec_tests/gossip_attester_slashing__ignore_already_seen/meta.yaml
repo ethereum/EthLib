@@ -1,11 +1,11 @@
 topic: attester_slashing
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 messages:
 - {message: 
-    attester_slashing_0x556010ff2ff4d2fd24ac5068d62cd0ba42e9db0edcbbca0273bc5f8bf0a402e5,
+    attester_slashing_0xcec427fc4ef77eb53459d6eebe10aa01870d4c7b8c4899d0d05092cbc40e89c7,
   expected: valid}
 - {message: 
-    attester_slashing_0x556010ff2ff4d2fd24ac5068d62cd0ba42e9db0edcbbca0273bc5f8bf0a402e5,
+    attester_slashing_0xcec427fc4ef77eb53459d6eebe10aa01870d4c7b8c4899d0d05092cbc40e89c7,
   expected: ignore, reason: all attester slashing indices already seen}

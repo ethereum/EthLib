@@ -2,5 +2,5 @@
     genesis_time: 0
     head:
       slot: 0
-      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+      root: '0x2807d71a69aa5b1ddbc10bb3c95ce2d011c6e01f18a11691caf2dde9eead7939'
       payload_status: 0

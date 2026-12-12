@@ -1,8 +1,8 @@
 topic: beacon_aggregate_and_proof
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 messages:
 - {current_time_ms: 6500, message: 
-    aggregate_0x60ac7d92fbbc8798c729e4b9113380c54b6e20a07299d074397601de10cfd8dc,
+    aggregate_0xc0515b44017f9ec6a95eb5d579c3aae0e9f5ed8af3af46c405f0a8b6905e8459,
   expected: reject, reason: target block is not an ancestor of LMD vote block}

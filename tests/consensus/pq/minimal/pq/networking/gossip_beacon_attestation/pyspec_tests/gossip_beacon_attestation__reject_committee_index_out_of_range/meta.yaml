@@ -1,8 +1,8 @@
 topic: beacon_attestation
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 messages:
 - {subnet_id: 0, current_time_ms: 6500, message: 
-    single_attestation_0x211c61949b88259b77f2dac2f7ee67504e62de17dd352bf941a330bbb4118965,
+    single_attestation_0x69cdd55fc9da46c05ceb43d23c9c368cdee99824a4d418f11a2fc027f0d22e53,
   expected: reject, reason: committee index out of range}

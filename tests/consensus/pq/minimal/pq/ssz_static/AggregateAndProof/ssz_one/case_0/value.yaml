@@ -1,0 +1,15 @@
+aggregator_index: 11485133184448197284
+aggregate:
+  aggregation_bits: '0x03'
+  data:
+    slot: 9297929933887642344
+    index: 2178515762044154560
+    beacon_block_root: '0xb760cb45727a84be3298e97d4c88c48d1125f72ecfe4a261708ce36f469b4cb3'
+    source:
+      epoch: 2623543888424916854
+      root: '0x8e6be4f2a913ed085b05ce99cda3342c3d88ef0421754b6434d73b9bb929049f'
+    target:
+      epoch: 6512355877961316089
+      root: '0x12275f288de05146321fe802310e05c409d9e9de7d56ba6ce47fa6beae47aa45'
+  committee_bits: '0x0f'
+proof: '0x0e'

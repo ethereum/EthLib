@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: ssz_static
+handler: BuilderDepositRequest
+suite: ssz_lengthy
+case: case_0

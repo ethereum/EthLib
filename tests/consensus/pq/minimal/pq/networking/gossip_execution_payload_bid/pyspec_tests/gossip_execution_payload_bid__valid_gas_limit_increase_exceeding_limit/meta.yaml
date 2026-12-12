@@ -1,50 +1,50 @@
 topic: execution_payload_bid
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 - {block: 
-    block_0x4b46fa1d6ed91625da30a434562f78deca23be384d485ab3124fe5e7798bec2d}
+    block_0x479468dc63703d35edea52661365de90712cffa464689bffcefa48e435d2e295}
 - {block: 
-    block_0x46e2f302e15bbf2c8b405748295d8c4da11bc4e1baac3de0908fc9f9e5c3777b}
+    block_0xc04a421234a0d9fc3e5c2ce1f0affe4e5252847cac015c1003c65c5ffd2a00e2}
 - {block: 
-    block_0x4643c4ceeb4946913e8463de9ee28e52adba14a369bbb9460fa2bde971daf49a}
+    block_0x18972592d2cf6b3e14021de9d047406825e3b527c7ca9fde29f86f9308bc0ade}
 - {block: 
-    block_0x3536d0b169677df4b0b2d4ae1fded9ae7972e5bb16c3f1a2c64c262477ab5e1e}
+    block_0xd5018f0fec0ecd6f55d9d9629a5bd3a85d77e0b669f68993875b6cfaf1259d7f}
 - {block: 
-    block_0x6157af74d26e9d7a1d791e74db65c764c14d0176b7533c20c752e3fbe53bce3d}
+    block_0xaa690077dfffa3fab004da527742aec7e4e68d769b264f312fe2033b762ffdee}
 - {block: 
-    block_0xe55418cf3ce67cd29ea41cbc3172113a82204dd51fc6887be8bb2d6d06ab1a91}
+    block_0x2fcef2d017f089e6e2494cc64d69633c3c7a72283b52094654229b7e1a811a9b}
 - {block: 
-    block_0xf10e17e75b55979f1928685fbfa00091ea7f0dc3a645974ac4b92c92296126ab}
+    block_0x694c9fb54e11cc22fde91f9d07048c2fd8278f8194a9eaf306c358e5a4502e72}
 - {block: 
-    block_0x3b793586e52603c7d9370e632f1a9857142a04fb6c825418bf4881616279e92c}
+    block_0x41f4258b582eca2b5dda4b7dd0c890fa09d3b7cf2041d2d5e1efb3c799b66bb6}
 - {block: 
-    block_0x5b17bbbbba5d506b7ef04a06833319c4fe1781a6e18b58c703d6637de2a12765}
+    block_0x1be93fd17dcbb449a6ea73e8a6afd44180e82eb95ea48ec0611514842bcabd24}
 - {block: 
-    block_0x887f23b19287684d3ba17d24e6897ac3b9ccc3b8436345731b9952d478caf19b}
+    block_0xcca7683c5c76bab6f8fc9ee52ab5f6d248203c4eecae4309c4efa814be43e632}
 - {block: 
-    block_0x68d4fde5ebf45542aa6f19a74b3f06aa320333fc1b7c91dc9ff69b4859ad0e70}
+    block_0x2c1180018fde618c361829abcac3cb6528033def3c5b6d9410dd7c3db0a80075}
 - {block: 
-    block_0x606de4479b58f64ca5161606523a394fa1ce9cb8228efb0527c7b6d3172722b9}
+    block_0xf8fc6a54c640d9fd43e87930f00f20d4e3e484c99670b128eec47dbbe31f2b58}
 - {block: 
-    block_0x13d68306cf999b748bb7865ca26559ffac0e1fe2ccbd24573bf804d4bd4be26a}
+    block_0x0d37a97a258119721142a9187524eecd225caa9b2ed59c33a27876d031d85112}
 - {block: 
-    block_0x1a7f2082d92044a524ba70c2d06dabe6131c4201f4ed748cb64fb0bf80d8e8bc}
+    block_0xe330d585412d222884ab5852b72b5932d8983448779f32754f54a61bc2b3ccc0}
 - {block: 
-    block_0x7f23c2c7efb35694b051b94f8198dd7c0337f254c19e046b9a87b2a3270f2269}
+    block_0xd03f528713f96c9542663ae97e071ec1604af298d9987edd43baa8be4b24442e}
 - {block: 
-    block_0x83c6667cb165307b1ead851578e5b7ba4ef919fca8311190ba8c8bd16f81ea8e, 
+    block_0x668d888dc2dbe4d10c1f7c135557f29711cd5961ce0e831023f45bba0f333aa5, 
     payload: 
-    execution_payload_envelope_0x83314aae848bd4872e978dd4c6e016fb67a2c3a134ceffa8a7fa8ecbb52f0246}
+    execution_payload_envelope_0xf4ab30fc94e4acd2817112f4bc0d8334c84ad5fb39b15738b479f8900d061a26}
 finalized_checkpoint: {epoch: 1, block: 
-    block_0x3b793586e52603c7d9370e632f1a9857142a04fb6c825418bf4881616279e92c}
+    block_0x41f4258b582eca2b5dda4b7dd0c890fa09d3b7cf2041d2d5e1efb3c799b66bb6}
 messages:
 - {current_time_ms: 96050, message: 
-    proposer_preferences_0x5043b2b7f994dba15a9fbc9bb85e12b705b7c01e72351745b436d5ea2501c604,
+    proposer_preferences_0xf3fc7697dfd694a72fb39c32440e369c01d8801d0a03b88ad68ec55a4feed598,
   expected: valid}
 - {message: 
-    execution_payload_envelope_0x83314aae848bd4872e978dd4c6e016fb67a2c3a134ceffa8a7fa8ecbb52f0246,
+    execution_payload_envelope_0xf4ab30fc94e4acd2817112f4bc0d8334c84ad5fb39b15738b479f8900d061a26,
   expected: valid}
 - {current_time_ms: 100500, message: 
-    execution_payload_bid_0xec7b7a52132f98b1c36dfb56a245dde243795a94d021f935aa93745544ea0911,
+    execution_payload_bid_0x66d36986fb20e7bd7b140e999af4d87d88f4726f1356db38d2b764a2d2771f58,
   expected: valid}

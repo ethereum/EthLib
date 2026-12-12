@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: ssz_static
+handler: SignedBeaconBlockHeader
+suite: ssz_max
+case: case_0

@@ -1,50 +1,50 @@
 topic: execution_payload_bid
 blocks:
 - {block: 
-    block_0x9d9eab67a040bc7f79e7daab4c3a61120c1ba54630da3b77d4f61d557b930944}
+    block_0x60b57321e384dbea57cfd95288451e64f5ccc475a3b1722d98906eab4fbbe3c8}
 - {block: 
-    block_0x6cfbc720f26afcffd1ec56891566ef794417a2ef0016e7f30d6a6947df5fa615}
+    block_0x735fc0dc11e37f34148d27762b84cd1d4602f83a8dc0526020ff69ef3a09f6c3}
 - {block: 
-    block_0x4bf1e6414ad355c42e40ae596d214c099ee6611c189f53354b253e8c5bdb4def}
+    block_0xec271cc44cdae621aa346bc3f45c4114906317353ebd23142db62478007733c3}
 - {block: 
-    block_0xecf085c2e61b2b27c0d89076aa5259063b27ec936e3f830c760d06f9ecd40d68}
+    block_0x6f062db74c9fc81b7a02d639effa79099460e5f87dad6ccc19a5711c0ceaaa92}
 - {block: 
-    block_0x8fd89412a7b2a4df3083ac77ff05f1d8d615e4227b341838dd1d6280071779b0}
+    block_0xa63eed6eacefd55ddaa6ae2f94210ee6695eeeb65af0ff55a75602095929b32e}
 - {block: 
-    block_0xfdbd3f3b875823a97a2f56907c1a931e501deb7ec3f3a3c6b8f90f2ec759fe38}
+    block_0xb30279a8aaea9becad6f5c302d7c08a40faef9569ade1cc979415403abb4fe01}
 - {block: 
-    block_0x50a5ecfd9e690853be5f8e7edc6145a914da33e7d11580530c0f5c88133dafc9}
+    block_0xa53bec7e42d47102bb697da28f91493b3228810235b049e94ed7490c486a91a8}
 - {block: 
-    block_0x6c34868eeaeb2f02d5a160730440a3f3d92ef209ea8f621399e50c220af8ab36}
+    block_0xdb725f7ac3c33723492930ca99855f5700077dc976520a95ac3962840ed9d0e3}
 - {block: 
-    block_0x111f4bfb0fe013cdfb269be7ecd4b0ca7168a2986782345d8d2849d1ef0fddcf}
+    block_0x62399b091c449dddf9c32a5ee444d57f8c75656ae6b4a971fff01e7c20a28f5a}
 - {block: 
-    block_0x0bae72e892f1b642db7e5a7e05444e56c5a0516f414e7fa584ff1ba5fc59dd3e}
+    block_0x0b577ec12002bba653e95ccf5dbfd87789c0f8884b291b76b8fb13f076383efa}
 - {block: 
-    block_0x9b5fcb2c7a4ea0f0ec94cac3a1ffb9d9d74de2a8869e5652ac338fe5a4892ed0}
+    block_0xcc3c4fbea6cb05d076ce04ea94b35ff7142cca4eed2feb9a352228bfebf50207}
 - {block: 
-    block_0xd8a6da958836ecb6c1fefe8187aaf9d9a5785d8de1d073340b0a7e3ef819ff94}
+    block_0x067c0a1ce490e2ceb8c62f4e02553c4e2bde330d4f2d8f79e7f6aae024ad902a}
 - {block: 
-    block_0x50a56aa4de67aea9dcec1c9fc13f77cedb555edf44a8f29c13ef387cc5ca5923}
+    block_0xa0c0fac4aad35bbedb4bce113a65871a8b1cdf3251bddcebbe6f89eb1e340b73}
 - {block: 
-    block_0xb9649d45d13e212db8a82662233023538058cd11e9b661a4f94381efb26c2114}
+    block_0xd4966701e45f94715b29c86276c156f68bb3f9037b3493495dda40fce07a05df}
 - {block: 
-    block_0xa8bb1d4c1f2d375cb1f16225d073168ef1739410ff7cc39123c2076875c29945}
+    block_0x9d13e3cb54d9602ad9a0ff307cd363abc7db180dfcfb4498f7398f94068670c9}
 - {block: 
-    block_0xdf1759c88f25da0bd5d29c9d32d47a1d09eea5a5f4928500b2b3d219979a8e98}
+    block_0xe1633ec3e9cf20532f7e577802e4059dce06ffb9b83710ba2fb52f98eacaf9ed}
 - {block: 
-    block_0x3faf5ccd7af8fb9826832333e105b22209c906dd6a15af29d3857765c9b8bd71, 
+    block_0xf3ac634c880a8eb05d6b5a9aff4e8c1396ecc4cdeed5d7e5be440b1311b027f2, 
     payload: 
-    execution_payload_envelope_0xe2fe211d377187841c1a4d231110360fb252dd8d81903b160b9e44faea608aef}
+    execution_payload_envelope_0x9924939d00b26d59de599543e9ada32a7087341b5b10063e4bea5b8d251fcb1c}
 finalized_checkpoint: {epoch: 1, block: 
-    block_0x111f4bfb0fe013cdfb269be7ecd4b0ca7168a2986782345d8d2849d1ef0fddcf}
+    block_0x62399b091c449dddf9c32a5ee444d57f8c75656ae6b4a971fff01e7c20a28f5a}
 messages:
 - {current_time_ms: 96050, message: 
-    proposer_preferences_0xf0833bf305ea37c35e6be40ddb069505bc3545493dbc00e20fae005d86551551,
+    proposer_preferences_0x83adc0712a3b01ed624c3c9895992a3e82b772952b651853ce1eb59b90f04478,
   expected: valid}
 - {message: 
-    execution_payload_envelope_0xe2fe211d377187841c1a4d231110360fb252dd8d81903b160b9e44faea608aef,
+    execution_payload_envelope_0x9924939d00b26d59de599543e9ada32a7087341b5b10063e4bea5b8d251fcb1c,
   expected: valid}
 - {current_time_ms: 100540, message: 
-    execution_payload_bid_0x9ffe15b50a7a8728ed8d1c6402d230e0835ac540ba5cfcc8ea14875502691c74,
+    execution_payload_bid_0x42b4f7ff29da7da78e7a55d5f8237a7ba36b079d8164c71959e602af9400da0f,
   expected: reject, reason: builder is not a payload builder}

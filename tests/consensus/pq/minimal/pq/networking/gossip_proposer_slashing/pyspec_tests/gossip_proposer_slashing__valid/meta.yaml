@@ -1,8 +1,8 @@
 topic: proposer_slashing
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 messages:
 - {message: 
-    proposer_slashing_0x5b2188315d25ab0026b57756ce7f343fad8bf23210ee698ed1d4a726c1e83588,
+    proposer_slashing_0x9dbaa4d46758652bf14270e4197eb3338f93224db59c246008f046ccb3b0bcc8,
   expected: valid}

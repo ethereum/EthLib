@@ -1,8 +1,8 @@
 topic: proposer_slashing
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 messages:
 - {message: 
-    proposer_slashing_0x725ba2af5ff21c1395ee24982d9b8417896ae6d3ffb87e023e12aa0f34ed5570,
+    proposer_slashing_0xc601edd0b5f6c88a14edb298685f4c21bad164aaf305b1bca7dab1a848edd9db,
   expected: reject, reason: proposer index out of range}

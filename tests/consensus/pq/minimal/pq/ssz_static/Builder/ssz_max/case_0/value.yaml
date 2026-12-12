@@ -1,0 +1,6 @@
+pubkey: '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'
+version: 255
+execution_address: '0xffffffffffffffffffffffffffffffffffffffff'
+balance: 18446744073709551615
+deposit_epoch: 18446744073709551615
+withdrawable_epoch: 18446744073709551615

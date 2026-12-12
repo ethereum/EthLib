@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: ssz_static
+handler: SignedExecutionPayloadEnvelope
+suite: ssz_random
+case: case_0

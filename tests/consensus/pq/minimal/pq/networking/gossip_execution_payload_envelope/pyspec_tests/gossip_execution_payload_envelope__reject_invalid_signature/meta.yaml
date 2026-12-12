@@ -1,11 +1,11 @@
 topic: execution_payload
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 - {block: 
-    block_0xe159738bffdba78a67604ac03be32ef27a4dc9852595d5c734a5a87578affadd}
+    block_0x2182e656892700f608538c5a8bb831f5010440f742c159130b445e186882200a}
 messages:
 - {message: 
-    execution_payload_envelope_0x229e255cb0c9f7c65887033ea746d95a8851a421a180b9b2fea3bacc1c4d6dbb,
+    execution_payload_envelope_0xf0647b4eb4462d65dd798bff4bb4167a553ab86ea0b0aa51ed2922567f5f889e,
   expected: reject, reason: invalid envelope signature}
 bls_setting: 1

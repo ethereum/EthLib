@@ -1,22 +1,22 @@
 topic: proposer_preferences
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 - {block: 
-    block_0x4b46fa1d6ed91625da30a434562f78deca23be384d485ab3124fe5e7798bec2d}
+    block_0x479468dc63703d35edea52661365de90712cffa464689bffcefa48e435d2e295}
 - {block: 
-    block_0x46e2f302e15bbf2c8b405748295d8c4da11bc4e1baac3de0908fc9f9e5c3777b}
+    block_0xc04a421234a0d9fc3e5c2ce1f0affe4e5252847cac015c1003c65c5ffd2a00e2}
 - {block: 
-    block_0x4643c4ceeb4946913e8463de9ee28e52adba14a369bbb9460fa2bde971daf49a}
+    block_0x18972592d2cf6b3e14021de9d047406825e3b527c7ca9fde29f86f9308bc0ade}
 - {block: 
-    block_0x3536d0b169677df4b0b2d4ae1fded9ae7972e5bb16c3f1a2c64c262477ab5e1e}
+    block_0xd5018f0fec0ecd6f55d9d9629a5bd3a85d77e0b669f68993875b6cfaf1259d7f}
 - {block: 
-    block_0x6157af74d26e9d7a1d791e74db65c764c14d0176b7533c20c752e3fbe53bce3d}
+    block_0xaa690077dfffa3fab004da527742aec7e4e68d769b264f312fe2033b762ffdee}
 - {block: 
-    block_0xe55418cf3ce67cd29ea41cbc3172113a82204dd51fc6887be8bb2d6d06ab1a91}
+    block_0x2fcef2d017f089e6e2494cc64d69633c3c7a72283b52094654229b7e1a811a9b}
 - {block: 
-    block_0xf10e17e75b55979f1928685fbfa00091ea7f0dc3a645974ac4b92c92296126ab}
+    block_0x694c9fb54e11cc22fde91f9d07048c2fd8278f8194a9eaf306c358e5a4502e72}
 messages:
 - {current_time_ms: 48100, message: 
-    proposer_preferences_0x1d9059087feba784c768b068e582be5b1a4442800f8e76401897f40e40567fe7,
+    proposer_preferences_0x96a4c9e51a51d35684704bec35ecdf6a4235536deb5ef7d7cc3303e1bb78852e,
   expected: valid}

@@ -1,10 +1,10 @@
 topic: beacon_aggregate_and_proof
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 - {block: 
-    block_0x4b46fa1d6ed91625da30a434562f78deca23be384d485ab3124fe5e7798bec2d}
+    block_0x479468dc63703d35edea52661365de90712cffa464689bffcefa48e435d2e295}
 messages:
 - {current_time_ms: 12500, message: 
-    aggregate_0xba5c5a638c15f889d5127c8a2f1e9262f1996d6567402183ab02f4e124119702,
+    aggregate_0x34be17769d50d246e5b324d0e91602aae94c772cbd69d4af84b9513af56c59f7,
   expected: ignore, reason: execution payload envelope has not been seen}

@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: ssz_static
+handler: ForkData
+suite: ssz_one
+case: case_0

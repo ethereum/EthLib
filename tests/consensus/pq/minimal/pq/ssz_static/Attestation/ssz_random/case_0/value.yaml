@@ -1,0 +1,12 @@
+aggregation_bits: '0x05'
+data:
+  slot: 7239186251311518043
+  index: 5994288945040920629
+  beacon_block_root: '0x153203a25542deebf2dc40b46ef3afd7d195cbd3a503c9a17131892069fee557'
+  source:
+    epoch: 7654000696385025909
+    root: '0x4deae4eddce46437ef6caeeb741cb5b78bbb06ac2397f15b3c97b666fc5e8e0a'
+  target:
+    epoch: 7713912704742214892
+    root: '0xe3fdd98c10f0d24783ce66c56551497f3db245cbb77532e2be1b219f3c0f976c'
+committee_bits: '0x00'

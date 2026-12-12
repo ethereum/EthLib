@@ -1,8 +1,8 @@
 topic: proposer_preferences
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 messages:
 - {current_time_ms: 100, message: 
-    proposer_preferences_0x4f3ca15e53196c91f101df7f4614d181a97bae8638d740e85c25eefb7377550c,
+    proposer_preferences_0xe78dbec6904194f4759edcccc0d7947c70da44d4e49f72c5b37c692ee8eb8d2c,
   expected: valid}

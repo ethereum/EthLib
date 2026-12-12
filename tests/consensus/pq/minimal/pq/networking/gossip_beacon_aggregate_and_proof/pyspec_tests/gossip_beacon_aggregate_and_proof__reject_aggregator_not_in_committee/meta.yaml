@@ -1,8 +1,8 @@
 topic: beacon_aggregate_and_proof
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 messages:
 - {current_time_ms: 6500, message: 
-    aggregate_0x825cd65d83a29ae62834dab22b5e3567baf95ba6cf29a005665dcf69e187b4aa,
+    aggregate_0x3667a535e93f481d7ccf7cce65b430ca5e6985353ecbd7eebf50c404680f8f11,
   expected: reject, reason: validator is not selected as aggregator}

@@ -1,11 +1,11 @@
 topic: execution_payload
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 - {block: 
-    block_0x7fd3772ba495bda0ae6e8d319a72e54c2cf7225ccf9e951ca1089dea358235bb}
+    block_0xf254f2aa29dfd9beea8cab1745bc4a641c661df115a72b8a35f1931931be5c01}
 messages:
 - {message: 
-    execution_payload_envelope_0x7a1a3bd5c43d1d29274a3814af4f3333a4bf35507ed3f6b4d353b5fb4a6ca4da,
+    execution_payload_envelope_0x97c8ec7b1b0b95d266f0ee256b4ce687f3d13057cee39609e743ca63116e6aaf,
   expected: reject, reason: envelope's parent beacon block root does not match 
     the block's}

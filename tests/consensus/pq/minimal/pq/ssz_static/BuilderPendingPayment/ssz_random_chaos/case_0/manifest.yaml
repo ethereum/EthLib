@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: ssz_static
+handler: BuilderPendingPayment
+suite: ssz_random_chaos
+case: case_0

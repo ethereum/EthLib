@@ -1,0 +1,4 @@
+pubkey: '0x89b71eedf7a3de2af335735e92e01331311a5d76c311ad70615bfd8b44d1ceb5fe96b378'
+withdrawal_credentials: '0xf0ad21edc2128c5446f51fac45db5aa5b944778f9eae6718e927b0ef2f5c9c9d'
+vrf_root: '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'
+expiry_epoch: 11932692816992000306

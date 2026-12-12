@@ -1,9 +1,9 @@
 topic: beacon_attestation
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 messages:
 - {subnet_id: 2, current_time_ms: 6500, message: 
-    single_attestation_0x053b0e396a10776ee37ce19383367c0d40600b71329632037f263829df832a43,
+    single_attestation_0xea5ce7430e2dbb067182ce956b7964adbbb8c4521742e9f55bd20e84a2cefee8,
   expected: reject, reason: invalid attestation signature}
 bls_setting: 1

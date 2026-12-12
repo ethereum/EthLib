@@ -3,37 +3,37 @@
     time: 6
     head:
       slot: 0
-      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+      root: '0x2807d71a69aa5b1ddbc10bb3c95ce2d011c6e01f18a11691caf2dde9eead7939'
       payload_status: 0
     justified_checkpoint:
       epoch: 0
-      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+      root: '0x2807d71a69aa5b1ddbc10bb3c95ce2d011c6e01f18a11691caf2dde9eead7939'
     finalized_checkpoint:
       epoch: 0
-      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+      root: '0x2807d71a69aa5b1ddbc10bb3c95ce2d011c6e01f18a11691caf2dde9eead7939'
     proposer_boost_root: '0x0000000000000000000000000000000000000000000000000000000000000000'
 - {block: 
-    block_0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f, 
+    block_0xba2760a47d7df4748d740fc1229201773086ee47334e5b11f89642312f78253d, 
     valid: true}
 - checks:
     time: 6
     head:
       slot: 1
-      root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+      root: '0xba2760a47d7df4748d740fc1229201773086ee47334e5b11f89642312f78253d'
       payload_status: 0
     justified_checkpoint:
       epoch: 0
-      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+      root: '0x2807d71a69aa5b1ddbc10bb3c95ce2d011c6e01f18a11691caf2dde9eead7939'
     finalized_checkpoint:
       epoch: 0
-      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
-    proposer_boost_root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+      root: '0x2807d71a69aa5b1ddbc10bb3c95ce2d011c6e01f18a11691caf2dde9eead7939'
+    proposer_boost_root: '0xba2760a47d7df4748d740fc1229201773086ee47334e5b11f89642312f78253d'
 - {payload_attestation_message: 
-    payload_attestation_message_0x23a3d27a2bb0195833383df06e86add354b0ee2c498fcf852653a5f2413a85e3}
+    payload_attestation_message_0x8a17e5af6dd395c93847f886658432b7da19d7bfc5ae74a6a9034641c4d552ff}
 - checks:
     payload_timeliness_vote:
-      block_root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+      block_root: '0xba2760a47d7df4748d740fc1229201773086ee47334e5b11f89642312f78253d'
       votes: [null, null, null, null, null, null, null, null]
     payload_data_availability_vote:
-      block_root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+      block_root: '0xba2760a47d7df4748d740fc1229201773086ee47334e5b11f89642312f78253d'
       votes: [null, null, null, null, null, null, null, null]

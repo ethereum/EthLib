@@ -3,62 +3,62 @@
     time: 6
     head:
       slot: 0
-      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+      root: '0x2807d71a69aa5b1ddbc10bb3c95ce2d011c6e01f18a11691caf2dde9eead7939'
       payload_status: 0
     justified_checkpoint:
       epoch: 0
-      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+      root: '0x2807d71a69aa5b1ddbc10bb3c95ce2d011c6e01f18a11691caf2dde9eead7939'
     finalized_checkpoint:
       epoch: 0
-      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+      root: '0x2807d71a69aa5b1ddbc10bb3c95ce2d011c6e01f18a11691caf2dde9eead7939'
     proposer_boost_root: '0x0000000000000000000000000000000000000000000000000000000000000000'
 - {block: 
-    block_0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f, 
+    block_0xba2760a47d7df4748d740fc1229201773086ee47334e5b11f89642312f78253d, 
     valid: true}
 - checks:
     time: 6
     head:
       slot: 1
-      root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+      root: '0xba2760a47d7df4748d740fc1229201773086ee47334e5b11f89642312f78253d'
       payload_status: 0
     justified_checkpoint:
       epoch: 0
-      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+      root: '0x2807d71a69aa5b1ddbc10bb3c95ce2d011c6e01f18a11691caf2dde9eead7939'
     finalized_checkpoint:
       epoch: 0
-      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
-    proposer_boost_root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+      root: '0x2807d71a69aa5b1ddbc10bb3c95ce2d011c6e01f18a11691caf2dde9eead7939'
+    proposer_boost_root: '0xba2760a47d7df4748d740fc1229201773086ee47334e5b11f89642312f78253d'
 - {payload_attestation_message: 
-    payload_attestation_message_0xa1feb0c23f17a11003914508fe61476013da0f2bff0c3af590735a9788d34b7c,
+    payload_attestation_message_0x9312b4784f24875df53ea970dee2ef09583d08ebf380c63e4d3041589ba14cf8,
   valid: false}
 - checks:
     payload_timeliness_vote:
-      block_root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+      block_root: '0xba2760a47d7df4748d740fc1229201773086ee47334e5b11f89642312f78253d'
       votes: [null, null, null, null, null, null, null, null]
     payload_data_availability_vote:
-      block_root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+      block_root: '0xba2760a47d7df4748d740fc1229201773086ee47334e5b11f89642312f78253d'
       votes: [null, null, null, null, null, null, null, null]
 - {tick: 12}
 - checks:
     time: 12
     head:
       slot: 1
-      root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+      root: '0xba2760a47d7df4748d740fc1229201773086ee47334e5b11f89642312f78253d'
       payload_status: 0
     justified_checkpoint:
       epoch: 0
-      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+      root: '0x2807d71a69aa5b1ddbc10bb3c95ce2d011c6e01f18a11691caf2dde9eead7939'
     finalized_checkpoint:
       epoch: 0
-      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+      root: '0x2807d71a69aa5b1ddbc10bb3c95ce2d011c6e01f18a11691caf2dde9eead7939'
     proposer_boost_root: '0x0000000000000000000000000000000000000000000000000000000000000000'
 - {payload_attestation_message: 
-    payload_attestation_message_0x08f2e4f2ba2da926428419e891e0e62529d385b948abf3ebef22a21397f6f951,
+    payload_attestation_message_0x0debc2f14ef6d787ee57906e97d94b6fcd96a5ed78d25873b1e29b3bf9bc1045,
   valid: false}
 - checks:
     payload_timeliness_vote:
-      block_root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+      block_root: '0xba2760a47d7df4748d740fc1229201773086ee47334e5b11f89642312f78253d'
       votes: [null, null, null, null, null, null, null, null]
     payload_data_availability_vote:
-      block_root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+      block_root: '0xba2760a47d7df4748d740fc1229201773086ee47334e5b11f89642312f78253d'
       votes: [null, null, null, null, null, null, null, null]

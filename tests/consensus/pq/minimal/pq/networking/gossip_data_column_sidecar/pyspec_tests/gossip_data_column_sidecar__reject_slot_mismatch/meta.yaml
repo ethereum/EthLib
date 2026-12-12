@@ -1,10 +1,10 @@
 topic: data_column_sidecar
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 - {block: 
-    block_0x8897fa0865a1c78d7bfb64b765db3ee7b449341ec6647dcca9b813b0fdccfac9}
+    block_0xcccd2f6ad84ec727d9693d3eed8bb4d3eb958c0d01baf10c976753da70678e2b}
 messages:
 - {subnet_id: 0, current_time_ms: 12500, message: 
-    data_column_sidecar_0x0b0bea5225cdf469f018f89d6a0a542670679dd60007fdc8d166982353d8869e,
+    data_column_sidecar_0x3847fc8cd6973f5694466feb4256437b078e1c75cb8c1ec64bda0dd70e3386a3,
   expected: reject, reason: sidecar's slot does not match block's slot}

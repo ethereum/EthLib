@@ -1,12 +1,12 @@
 topic: partial_data_column_sidecar
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 - {block: 
-    block_0x8897fa0865a1c78d7bfb64b765db3ee7b449341ec6647dcca9b813b0fdccfac9}
+    block_0xcccd2f6ad84ec727d9693d3eed8bb4d3eb958c0d01baf10c976753da70678e2b}
 messages:
 - {group_id: 
-    partial_data_column_group_id_0x9089d915d7ddbed89a59613f98610de924773835991b36c9deb62bbf7c660ecc,
+    partial_data_column_group_id_0x9ddc59975ee6a98afcfc13a3355cb88b4d263463a699b281684855dfa1e08766,
   column_index: 0, message: 
     partial_data_column_sidecar_0x9a22c8de0224e2dc2ee3e711b153568c26ddf976cb58c834eabbf42f111fe35e,
   expected: reject, reason: partial message is semantically empty}

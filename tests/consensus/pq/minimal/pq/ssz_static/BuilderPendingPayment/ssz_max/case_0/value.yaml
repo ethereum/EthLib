@@ -1,0 +1,6 @@
+weight: 18446744073709551615
+withdrawal:
+  fee_recipient: '0xffffffffffffffffffffffffffffffffffffffff'
+  amount: 18446744073709551615
+  builder_index: 18446744073709551615
+proposer_index: 18446744073709551615

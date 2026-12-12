@@ -1,11 +1,11 @@
 topic: execution_payload
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 - {block: 
-    block_0xaf51eccbe38c3f18100968b65c214a8976443a6731c124c1dee6328090723366}
+    block_0x580a107a9c2e5de0a94a502fb02de1b08479f82870339bcea68dbe9f66d4d366}
 messages:
 - {message: 
-    execution_payload_envelope_0xeacf9b4d48aaba2827797376f8ef273d1af554ae68ea18d387abe7078bcacc13,
+    execution_payload_envelope_0xf2390efc24ed5d5942a80baa19a4d110e0f13b1cdf15aa6f868eb263e8705426,
   expected: reject, reason: payload's previous randao does not match the bid's 
     previous randao}

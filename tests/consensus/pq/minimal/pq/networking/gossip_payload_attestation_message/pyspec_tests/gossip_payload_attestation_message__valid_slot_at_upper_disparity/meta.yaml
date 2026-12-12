@@ -1,10 +1,10 @@
 topic: payload_attestation_message
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 - {block: 
-    block_0x4b46fa1d6ed91625da30a434562f78deca23be384d485ab3124fe5e7798bec2d}
+    block_0x479468dc63703d35edea52661365de90712cffa464689bffcefa48e435d2e295}
 messages:
 - {current_time_ms: 12500, message: 
-    payload_attestation_message_0x1976634ddf37c24606261905154f52b8ff07581d0443b1cca4955038fa8bedbb,
+    payload_attestation_message_0x1095e76ccfed05e0d376f3284df469531bacb268a16b9f68811619d766cdac18,
   expected: valid}

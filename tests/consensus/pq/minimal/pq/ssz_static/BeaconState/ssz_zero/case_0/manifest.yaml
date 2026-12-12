@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: ssz_static
+handler: BeaconState
+suite: ssz_zero
+case: case_0

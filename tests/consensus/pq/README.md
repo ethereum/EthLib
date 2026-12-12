@@ -45,7 +45,8 @@ The directory `minimal/pq/` holds 1,711 cases.
 The generators also write cases that these vectors leave out:
 
 - the custody cases, which are those of Fulu byte for byte and live in `tests/consensus/networking/`;
-- every static SSZ case after the first of each suite.
+- every static SSZ case after the first of each suite;
+- the static SSZ suite `ssz_limit`, which 10 of the 62 containers have, each case filling one list to its limit.
 
 ## The mainnet preset
 

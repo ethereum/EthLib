@@ -1,8 +1,8 @@
 topic: beacon_block
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 messages:
 - {current_time_ms: 6500, message: 
-    block_0x7c9ca01dc0189419f318c3e70836fbb644a6b6c647a1341c9c49ed13706a1de9, 
+    block_0xbc769b6c96dd469598d446d7682b01b612c0ffe3a1dde1b509165c15bd8fcf71, 
     expected: reject, reason: bid's parent does not equal block's parent}

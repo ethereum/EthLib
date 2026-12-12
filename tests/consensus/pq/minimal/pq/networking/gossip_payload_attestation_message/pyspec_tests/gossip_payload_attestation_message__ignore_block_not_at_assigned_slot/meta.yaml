@@ -1,11 +1,11 @@
 topic: payload_attestation_message
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 - {block: 
-    block_0x4b46fa1d6ed91625da30a434562f78deca23be384d485ab3124fe5e7798bec2d}
+    block_0x479468dc63703d35edea52661365de90712cffa464689bffcefa48e435d2e295}
 messages:
 - {current_time_ms: 12100, message: 
-    payload_attestation_message_0x040406f3fdcb80f6b01d605e28255f7f2a324230a5143da0484a3008d2636dc3,
+    payload_attestation_message_0x01e70264f08b5b53904eb99cbed78a53bf9d2b4aaabcc37e13355f1088c85b0b,
   expected: ignore, reason: payload attestation's block is not at the assigned 
     slot}

@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: ssz_static
+handler: ExecutionPayloadBid
+suite: ssz_one
+case: case_0

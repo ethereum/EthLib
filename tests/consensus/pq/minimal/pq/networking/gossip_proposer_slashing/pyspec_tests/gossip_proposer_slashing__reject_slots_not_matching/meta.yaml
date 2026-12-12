@@ -1,8 +1,8 @@
 topic: proposer_slashing
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 messages:
 - {message: 
-    proposer_slashing_0x45dec41b77ba02bf4911f913a489f5c40ba07e25897f7d846158de4d66779756,
+    proposer_slashing_0xc23dbc70d388d12ca8a6de8075f35c89379a5460470ca343ad2961ffa1c31d1c,
   expected: reject, reason: header slots do not match}

@@ -1,8 +1,8 @@
 topic: proposer_slashing
 blocks:
 - {block: 
-    block_0xefe5bf4726ac0557e67dde2d6ea1778942908f27ad8d8c4cadc6b04387fbf145}
+    block_0xcf92d94d75192cff1d00899460fce7ab92180ce17f279723e321a1eaaf30010e}
 messages:
 - {message: 
-    proposer_slashing_0x5b2188315d25ab0026b57756ce7f343fad8bf23210ee698ed1d4a726c1e83588,
+    proposer_slashing_0x9dbaa4d46758652bf14270e4197eb3338f93224db59c246008f046ccb3b0bcc8,
   expected: reject, reason: proposer is not slashable}

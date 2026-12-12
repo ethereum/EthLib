@@ -1,13 +1,13 @@
 topic: beacon_block
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 - {block: 
-    block_0x4b46fa1d6ed91625da30a434562f78deca23be384d485ab3124fe5e7798bec2d}
+    block_0x479468dc63703d35edea52661365de90712cffa464689bffcefa48e435d2e295}
 finalized_checkpoint:
   epoch: 0
   root: '0xabababababababababababababababababababababababababababababababab'
 messages:
 - {current_time_ms: 12500, message: 
-    block_0xb09a69341f6ebe223696306ce50ae3fdc5329d02427614e2a622525c5aa63e0a, 
+    block_0x0e5c7d3a0d49911c4ad44d6bc9ad76eeb3f07e16d0ee166ac0cd4af981867813, 
     expected: reject, reason: finalized checkpoint is not an ancestor of block}

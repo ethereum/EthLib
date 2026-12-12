@@ -1,8 +1,8 @@
 topic: beacon_attestation
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 messages:
 - {subnet_id: 2, current_time_ms: 6500, message: 
-    single_attestation_0x434d91fd43303378f029e68216c11db1edc79b421ce197318d49554088ac230d,
+    single_attestation_0x69192ca4522d571fd5d3febd4f202f511f9015bae2018a8b769fdab8d52827e4,
   expected: reject, reason: target block is not an ancestor of LMD vote block}

@@ -1,8 +1,8 @@
 topic: beacon_attestation
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 messages:
 - {subnet_id: 2, current_time_ms: 6500, message: 
-    single_attestation_0xee5ec8444205297d325245d9813b23c18fe098b009d57d75b30592cbd04a699f,
+    single_attestation_0x620740cb72a859bf8f992140c5e473c9abaa492b7547f156518d2f2000f132ef,
   expected: valid}

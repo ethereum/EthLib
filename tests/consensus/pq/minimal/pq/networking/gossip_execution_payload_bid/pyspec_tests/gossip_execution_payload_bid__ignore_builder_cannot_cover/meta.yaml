@@ -1,50 +1,50 @@
 topic: execution_payload_bid
 blocks:
 - {block: 
-    block_0xc291ff5b8f4e652b09861326c7af2e1c3e553415d6e7283fc26bd1cbdf6554ce}
+    block_0x2161de05d2add62453780c12a2def6b12b8193c3468a827111dbcc246819b64e}
 - {block: 
-    block_0x1255ab01264a2f99e5de283bacd4953621c7430cb6b7aff101f3a3d166f3e3bd}
+    block_0xd964743578b4dc167bebffe38932e48f1437004c540efcbcb8cb2be3540b2e5a}
 - {block: 
-    block_0x6f64d8c0a7772a00bdd7138d3eb506f4abee7dee686d2e4e947a01c94abed65b}
+    block_0xcabb267e5187a86b26671917e4918465e1f0e13ff6abb7312bd448196a13ed40}
 - {block: 
-    block_0x29a8a7f06ce10c80b4ce312534df853d419fd36ce60f65edb2fa36fc2115e5e2}
+    block_0x70a9b77d251a4d913d4d2ad0cfc5a19ed340d6eae43ee700bfb1206b4e3356b1}
 - {block: 
-    block_0xf11240ba7ed30b6637baa7db864c9eee5a5f781b9b8b2b4fb88f905654aab197}
+    block_0x15dbae0a59c3fe787f91568d83cb88575d51a537302ea86974804f7b96370e72}
 - {block: 
-    block_0xc0ed11db34b4f2fd4715b6ba20864562db65c72a9849999f2477e39dd47317c1}
+    block_0xf2b9c51b5856fb333cc70b68c37aa513d21a76f815a2ee439302747118c84cd4}
 - {block: 
-    block_0x84b7c1c7c57a677be7a32775fcf8637dd080001237b0e7df3108878ef5c91a45}
+    block_0x4edcd3ebb70dfab6d3d7805c972adce2844a8f55d15b97831ff0ddde1935fbaf}
 - {block: 
-    block_0x37063a0330cfca7be01d11e899602225a43e378f3746e0977fbfbdba44ac8efc}
+    block_0x9ebf695ae4586202aafc10e83273931208cf63860b473afbb1c5997040ed4259}
 - {block: 
-    block_0xe0457b9dfffd481c905fd27e3ba5352d1971a0f81ad445cb4c535c21cc3ebaa3}
+    block_0x4a8f4dec3fe45bfd0ef3c3c5059bb750ca4da9eee7ca0288ec5680d6b0f18016}
 - {block: 
-    block_0xe3c8ab886a52e36520996d064d0011efdfa3ad45572c1b15239b3a3d21dcd8a9}
+    block_0x95643647ba07dcf3f76303ce623598f8df955f909fcf0ad78ae5853981745a12}
 - {block: 
-    block_0x2209c010ea241f7d2f352c28e16fcb3a3a1487fef0d0241bbb390c6553d3cb5f}
+    block_0x57947cd05a215f010c6ab8c9cdbde8c808566cc98b9883178ee7edbebb281b2e}
 - {block: 
-    block_0x9c142ccd00b01bc401c79dc1bf4ba3a83e347f2d29a4c0d52ec85fe3ea94e9af}
+    block_0xecab6ca3ee34d9f9a40ae0878987f5be6c1a7ab04c3f6820904b5ba2bcd155bc}
 - {block: 
-    block_0xe1b03006a83ee0bd82b582777e6404bc7860fe1cdcced43a1fd6de95ccd19669}
+    block_0x082fe77f41bfedc01dfb83764503516c8f57d5ecd74b973ea36df59dcaf42cd5}
 - {block: 
-    block_0xa99d7e0e2230958b71c8c30eec5fb5c5eb7a003675c854e13bf2971462eecf3d}
+    block_0x64b147256913fcd9262d049e04758b2430e9e06973b4bdfe97720414552b0452}
 - {block: 
-    block_0xc51fcfa5197607a37586268b3a4c2e5b3d9d0abdbce41646a1a16e53da9e7f07}
+    block_0xaca793c8d54b2a714a5b0a95b6ddbec67bfb1f486337aff6d1a5e4d900540a89}
 - {block: 
-    block_0x406c0756030ae3fa44cabbc8bba8ec3f515f6a9739f53be4c734bb253bede81a}
+    block_0x9950937fd36f21c04dbf8cdae3cc8a5b115ef3f13c628301a5b54b43cf9917c0}
 - {block: 
-    block_0xb2f09515a85226231e6868580df32a9359381c9da7987b02a5c1a03fc4e92767, 
+    block_0xd9f4dc7d96c08af87d95ac815d312bfc48c0d453d1549930f728ae725b6747fb, 
     payload: 
-    execution_payload_envelope_0x5b3bd1918460b7381c1ca82b39c53192ebbe7ad876ebe5bac27f9b5eadfdb511}
+    execution_payload_envelope_0x3c88606b0b258d48202d266dc9b2abba9d10c50721faa6ceef37b303832bf356}
 finalized_checkpoint: {epoch: 1, block: 
-    block_0xe0457b9dfffd481c905fd27e3ba5352d1971a0f81ad445cb4c535c21cc3ebaa3}
+    block_0x4a8f4dec3fe45bfd0ef3c3c5059bb750ca4da9eee7ca0288ec5680d6b0f18016}
 messages:
 - {current_time_ms: 96050, message: 
-    proposer_preferences_0xb3597396b655cdc3c66361a22062ce9e91b8488c48b8939e49811ec19377ab01,
+    proposer_preferences_0xa215d872416d270c67df469966f3b695a682be58052d04d18a698360f63200e9,
   expected: valid}
 - {message: 
-    execution_payload_envelope_0x5b3bd1918460b7381c1ca82b39c53192ebbe7ad876ebe5bac27f9b5eadfdb511,
+    execution_payload_envelope_0x3c88606b0b258d48202d266dc9b2abba9d10c50721faa6ceef37b303832bf356,
   expected: valid}
 - {current_time_ms: 100540, message: 
-    execution_payload_bid_0xd44b023416bc21251c0df849cbde7838c7d799690c81f8c556c3da43fe1ceb92,
+    execution_payload_bid_0x04e0010f894a836ae538b1e64ee2041a71aca7de0001803bb864e57ba61ed8bd,
   expected: ignore, reason: builder cannot cover bid value}

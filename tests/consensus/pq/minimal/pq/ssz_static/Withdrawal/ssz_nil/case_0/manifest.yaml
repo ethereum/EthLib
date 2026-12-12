@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: ssz_static
+handler: Withdrawal
+suite: ssz_nil
+case: case_0

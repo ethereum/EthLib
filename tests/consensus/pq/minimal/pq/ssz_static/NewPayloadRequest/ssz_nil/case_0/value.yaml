@@ -1,0 +1,33 @@
+execution_payload:
+  parent_hash: '0x716b68f7b4ab3b3a53511b4b1eee73f65732e345d042ed0a0aaa3ccc571cc160'
+  fee_recipient: '0xf36f59b7e945cb8b4716257c2b9ea31eec4bf423'
+  state_root: '0x72f7fdbe6ecc388795ca8fd5c1e9ead5c5e44db5b94c8718aa81d2871fbe81aa'
+  receipts_root: '0x3d52637101c9effd40da77089afe3ffd2bdfbe5bae9a7cba344428ef867ccc20'
+  logs_bloom: '0xa5506ae3bdfeaf583fd6e043bf2fa040a778aa1109aabb4a2463efaed0da0d5ee0dfe6b14ce784d22756c4a88490fe920e8aa972a0298cf369e347daec4c61f5483da6dd64c92eb99db3fcdd49310ca9e7b58230d005505eee5622ad9816d22efc88c09ff8fa53ba6e5d2d975ea0f3fb7dabf5e1ec940fa17ab56d0102de4a7d74975a613af321681002587d130ed4e71e200e7d10a9f6f6104c3bbe43011eef68bedeac72fd177e2660bf35f4113019d9902c2a9792c1bf2774274a538a24fc71e219758d1c017c78366d9f51a6df16e029a91b0cc6d2c0f72bac3ff7dd2c107b83904da5286488c13a5819fe9e7fbd58a40abb915c57c0a7ad28a9f1f3a402'
+  prev_randao: '0x0fc449e71b4f800df706f22ea6af65073ca33cf8fc7fcc489d5ecff88ae921b3'
+  block_number: 9839380696184994763
+  gas_limit: 9671591727182867350
+  gas_used: 6476328382090020300
+  timestamp: 7712022729709628984
+  extra_data: '0x'
+  base_fee_per_gas: '74629157034916256896410530284635119072325747872968572744961391854962206527558'
+  block_hash: '0xe1521d60c1e1e1d801b44fe7a83a746ee4717aec34b90a3c970f88660815ea9f'
+  transactions: []
+  withdrawals: []
+  blob_gas_used: 12325358266109416805
+  excess_blob_gas: 16289359226582767037
+  block_access_list: '0x'
+  slot_number: 10788005510470995333
+versioned_hashes: []
+parent_beacon_block_root: '0x259632212fa45b22f5b8be17bfc40f2ca2f69baab39dda5e7ada43219bb6ef85'
+execution_requests:
+  deposits: []
+  withdrawals: []
+  consolidations: []
+  builder_deposits: []
+  builder_exits: []
+  validator_pq_registrations: []
+  builder_pq_registrations: []
+  validator_preregistrations: []
+  builder_preregistrations: []
+  voluntary_exits: []

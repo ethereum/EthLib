@@ -1,11 +1,11 @@
 topic: beacon_aggregate_and_proof
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 messages:
 - {current_time_ms: 6500, message: 
-    aggregate_0x62aa6f6dba14f495e31ad85737cbae93581996321b5fb2c0bf239234276eaa19,
+    aggregate_0x05e9e4006208518c0bb4424c4d0f45708618c659e11fe4225490005f2c8ee281,
   expected: valid}
 - {current_time_ms: 6600, message: 
-    aggregate_0x38a0adac0f3254b5b0e2b87a57b68e75ff7ff8637e305334cc7df8bce512ba3b,
+    aggregate_0x0eb1407c4273cb3f51574f45eb07166283061fe2dce1dc89a855279ea6e9fcdc,
   expected: valid}

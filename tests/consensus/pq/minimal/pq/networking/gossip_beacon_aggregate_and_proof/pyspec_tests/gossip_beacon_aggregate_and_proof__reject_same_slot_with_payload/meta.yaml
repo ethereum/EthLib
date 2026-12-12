@@ -1,10 +1,10 @@
 topic: beacon_aggregate_and_proof
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 - {block: 
-    block_0x4b46fa1d6ed91625da30a434562f78deca23be384d485ab3124fe5e7798bec2d}
+    block_0x479468dc63703d35edea52661365de90712cffa464689bffcefa48e435d2e295}
 messages:
 - {current_time_ms: 6500, message: 
-    aggregate_0x004a3e47918e85858e5d3598b08c9bba5e65932a732ce18fd9ab8a1a47ca3e7b,
+    aggregate_0xe5a12f81d20b32e057edb35cedc8d94a6ba81af83f37e2a5e403bc48540c773c,
   expected: reject, reason: same-slot attestation must attest with index 0}

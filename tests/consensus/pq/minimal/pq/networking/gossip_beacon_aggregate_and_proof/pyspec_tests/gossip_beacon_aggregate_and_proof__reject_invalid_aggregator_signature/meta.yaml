@@ -1,9 +1,9 @@
 topic: beacon_aggregate_and_proof
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 messages:
 - {current_time_ms: 6500, message: 
-    aggregate_0xa441da9e5eed225433de0a5164d58ad28b4af7240164746787915cd48ac65c3d,
+    aggregate_0xb7d810edca3ea42799937045610d97e38989c154fc898a9fbe395db83018ef14,
   expected: reject, reason: invalid aggregator signature}
 bls_setting: 1

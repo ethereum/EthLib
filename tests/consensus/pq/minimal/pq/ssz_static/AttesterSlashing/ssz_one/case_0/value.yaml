@@ -1,0 +1,26 @@
+attestation_1:
+  attesting_indices: [12900394891257991368]
+  data:
+    slot: 5567606130907062097
+    index: 7495431892172091623
+    beacon_block_root: '0x9dc00dc5e89ebbfc8ca774237c8d4b92e8aba63c8fbd3637b3d77851c8117175'
+    source:
+      epoch: 1796017800932382157
+      root: '0x20e665623bb30a4e3575065a82483a14dfd70c43e64ea42587dfed1c00848893'
+    target:
+      epoch: 14387961399696304635
+      root: '0x8fd97b147ceee859220c311d8115fd24fabdd240bbf30b02803365c395fb11a3'
+  proof: '0x41'
+attestation_2:
+  attesting_indices: [15865744726561324064]
+  data:
+    slot: 18230041336389012951
+    index: 11068404492384212237
+    beacon_block_root: '0x859acc9b44241228734384a88e2e2794798d30f0fd9ae0741aa5142c547ec7ad'
+    source:
+      epoch: 7089131058429767908
+      root: '0x6959cf4bda0055de5d59692b5b8e4eaaf1efc6e1346d4c715dbf27398dcd69db'
+    target:
+      epoch: 9772013718021784876
+      root: '0x64eefdaf85e7215b1ccdf56c33b237cd435907654b59f41909c9c0f33cb2a7fd'
+  proof: '0x66'

@@ -1,0 +1,6 @@
+preset: mainnet
+fork: pq
+runner: ssz_static
+handler: DataColumnSidecar
+suite: ssz_random
+case: case_0

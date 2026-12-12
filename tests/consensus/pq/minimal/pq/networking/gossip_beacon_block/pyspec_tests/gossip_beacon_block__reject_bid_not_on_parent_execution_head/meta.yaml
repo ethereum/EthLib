@@ -1,8 +1,8 @@
 topic: beacon_block
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 messages:
 - {current_time_ms: 6500, message: 
-    block_0xc0df1d610c9c5e0016d2566b3d96bc55f69fcc6d5704c42789e683347d35ff07, 
+    block_0x1712ea0ce8df6ed890187379807c4baa535c629a1977fc31aae0f93f92694a13, 
     expected: reject, reason: bid does not build on the parent's execution head}

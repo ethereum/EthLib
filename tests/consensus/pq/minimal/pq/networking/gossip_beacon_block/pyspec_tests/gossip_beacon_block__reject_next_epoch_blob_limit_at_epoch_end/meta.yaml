@@ -1,8 +1,8 @@
 topic: beacon_block
 blocks:
 - {block: 
-    block_0x6cc6de254e320858b9214acd4c07c184fd0ba49e9940577c8f558530e3052d91}
+    block_0xf23efd902672f6ec77ce950289491d77f300ea6ccce25030850b6d6e794a0cc3}
 messages:
 - {current_time_ms: 42500, message: 
-    block_0x2b84c86d41a32f48e893a422e4d8d33bde84ab211a8c9a64eae34bcf08001801, 
+    block_0xe18f6fe1f39f801c2b037da6a2b132eb722bbef700f3e538bba4af12f73fe933, 
     expected: reject, reason: too many blob kzg commitments}

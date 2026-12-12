@@ -1,8 +1,8 @@
 topic: attester_slashing
 blocks:
 - {block: 
-    block_0x2cd2b38fa75fe9a06ff8be11925a013b4c83ecfe7e41f73a930de4974d2036e3}
+    block_0xfce2623ef07ad42e5366da8414429810c9e288325425a4569ceb919606dcd423}
 messages:
 - {message: 
-    attester_slashing_0x556010ff2ff4d2fd24ac5068d62cd0ba42e9db0edcbbca0273bc5f8bf0a402e5,
+    attester_slashing_0xcec427fc4ef77eb53459d6eebe10aa01870d4c7b8c4899d0d05092cbc40e89c7,
   expected: reject, reason: no slashable validators in intersection}

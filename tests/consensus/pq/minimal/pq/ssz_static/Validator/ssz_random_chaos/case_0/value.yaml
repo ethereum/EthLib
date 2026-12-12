@@ -1,0 +1,9 @@
+pubkey: '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'
+vrf_root: '0xd8a1f27e4087ed73529cdf87954c020c8493309cc47fee62fef08e29f3ed8b381ddefd01'
+withdrawal_credentials: '0xf7ea25c0cbe375231f539b2d737cea7561e80f4467263862ac48c66b289a473d'
+effective_balance: 0
+slashed: true
+activation_eligibility_epoch: 7024812687097915751
+activation_epoch: 0
+exit_epoch: 17244769897107579207
+withdrawable_epoch: 18446744073709551615

@@ -1,0 +1,6 @@
+preset: mainnet
+fork: pq
+runner: ssz_static
+handler: ExecutionRequests
+suite: ssz_random
+case: case_0

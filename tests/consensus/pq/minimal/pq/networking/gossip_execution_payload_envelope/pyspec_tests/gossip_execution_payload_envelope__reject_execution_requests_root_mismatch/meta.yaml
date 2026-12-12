@@ -1,11 +1,11 @@
 topic: execution_payload
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 - {block: 
-    block_0x34d0c630a48b4a7cd29a47e8d377f13abf6c09be33ee91ce0e84632e1a465980}
+    block_0xa732bb5a5a57bcf76cd55111af15374e74b2902e768153254b8b90ecb6a0e826}
 messages:
 - {message: 
-    execution_payload_envelope_0x7bd6d8e764b93fb36424c55b584767652ddba093f9158422b2c1552ca50768e4,
+    execution_payload_envelope_0xa6d4035c6b292fe4a047af999f810b18776a7efa106c15e10d55e04703f9e62c,
   expected: reject, reason: envelope's execution requests root does not match 
     the bid's}

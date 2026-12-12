@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: ssz_static
+handler: AttesterSlashing
+suite: ssz_nil
+case: case_0

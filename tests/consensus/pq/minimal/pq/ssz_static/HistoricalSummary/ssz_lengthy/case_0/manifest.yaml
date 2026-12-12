@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: ssz_static
+handler: HistoricalSummary
+suite: ssz_lengthy
+case: case_0

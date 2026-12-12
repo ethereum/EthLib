@@ -1,8 +1,8 @@
 topic: beacon_block
 blocks:
 - {block: 
-    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
 messages:
 - {current_time_ms: 6500, message: 
-    block_0x5c5715bbc5cbea651ebf2819a5a1aa3665865d950ed2a7d3a9f728cd7658586c, 
+    block_0x72aed65a38a7534f218d6c43c9b01e1b0f31e160e8684ec38682b6920d5fac4c, 
     expected: ignore, reason: block's parent has not been seen}
