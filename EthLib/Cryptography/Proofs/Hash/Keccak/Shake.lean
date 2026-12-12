@@ -12,7 +12,7 @@ That byte goes from `0x01` to `0x1F`, the padding of `M || 1111` in FIPS 202 App
 
 SHAKE256 also returns exactly as many bytes as it is asked for.
 
-A longer output starts with every shorter one, as FIPS 202 Appendix A.2 states.
+For one message, a longer output starts with every shorter one, as FIPS 202 Appendix A.2 states.
 -/
 
 @[expose] public section
@@ -129,7 +129,9 @@ theorem squeezeBytes_prefix (f : State → State) (rate : Nat) (S : State) (p : 
       Array.extract_push_of_le (by simpa [squeezeBytes_size] using h), ← ByteArray.data_extract,
       ← ih]
 
-/-- A SHAKE256 output is a prefix of any longer one, as FIPS 202 Appendix A.2 states. -/
+/-- For one message, a SHAKE256 output starts with every shorter one.
+
+FIPS 202 Appendix A.2 states this property. -/
 theorem shake256_prefix (msg : ByteArray) {m n : Nat} (h : m ≤ n) :
     shake256 msg m = (shake256 msg n).extract 0 m := by
   have short := squeezeBytes_prefix keccakF RATE_256
