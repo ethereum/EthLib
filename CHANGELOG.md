@@ -3867,6 +3867,9 @@ Not yet released.
   Migration: drop the `hroots` argument and any explicit `n`, and pass `length` and `vectors` in place of `count`.
   A caller with a sharper budget than the count uses `prEvent_executionWins_le` with its own total `Q`.
 
+- In Lean, `exists_head_of_isBidCompatibleWithHead` and `exists_head_of_validateExecutionPayloadBid_eq_accept` (`Consensus/Proofs/Gossip/Bid.lean`) now also give, for a bid on the parent of the head, that its slot is the slot after the head block, and that the checks of a late head and of an equivocating proposer succeed with one of them true (port from the PQ branch).
+  That disjunct had 2 conjuncts and now has 4, the new ones last, so a caller that destructures it as a pair must take the rest.
+
 - In Lean, `Logic.popTopics_append` moves from `Execution/Proofs/Evm/Logic/Log.lean` to `Execution/Proofs/Evm/Instructions/LogData.lean`, as `popTopics_append` in the namespace `EthLib.Execution.Evm`, so that the LOG step lemmas use it ([#6047](https://github.com/ethereum/EthLib/pull/6047)).
   Its statement does not change.
 

@@ -195,6 +195,8 @@ On the head block, its parent payload is the head's own payload or the one the h
 
 On the parent, its parent payload is the one that the head block builds on.
 
+Its slot is then the slot after the head block, and the head is late or its proposer equivocated.
+
 The head and its block are then known. -/
 theorem exists_head_of_isBidCompatibleWithHead {bid : ExecutionPayloadBid preset fork}
     (compatible : store.isBidCompatibleWithHead config gloas bid = .ok true) :
@@ -206,7 +208,11 @@ theorem exists_head_of_isBidCompatibleWithHead {bid : ExecutionPayloadBid preset
               (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∨
         bid.parentBlockRoot = headBlock.parentRoot ∧
           bid.parentBlockHash =
-            (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) := by
+            (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash ∧
+          addChecked headBlock.slot 1 = .ok bid.slot ∧
+          ∃ late equivocated, store.isHeadLate head.root = .ok late ∧
+            store.isProposerEquivocation head.root = .ok equivocated ∧
+            (late = true ∨ equivocated = true)) := by
   cases chosen : store.getHead config with
   | error e => simp [Store.isBidCompatibleWithHead, chosen, bind, Except.bind] at compatible
   | ok head =>
@@ -219,7 +225,13 @@ theorem exists_head_of_isBidCompatibleWithHead {bid : ExecutionPayloadBid preset
       have value := (isBidCompatibleWithHead_eq_ok_iff chosen stored).mp compatible
       by_cases onParent : bid.parentBlockRoot = headBlock.parentRoot ∧ bid.parentBlockHash =
           (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash
-      · exact Or.inr onParent
+      · -- A reorg needs the slot of the bid right after that of the head, and a late or
+        -- equivocated head.
+        rw [ite_eq_left_of_eq_true _ _ (eq_true onParent)] at value
+        obtain ⟨next, late, equivocated, added, lateOk, equivocatedOk, reorg⟩ := value
+        obtain ⟨rfl, either⟩ := reorg.mp rfl
+        exact Or.inr ⟨onParent.1, onParent.2, added, late, equivocated, lateOk, equivocatedOk,
+          either⟩
       · rw [ite_eq_right_of_eq_false _ _ (eq_false onParent)] at value
         by_cases onHead : bid.parentBlockRoot = head.root
         · simp only [onHead, ne_eq, not_true_eq_false, ↓reduceIte, true_iff] at value
@@ -254,7 +266,9 @@ theorem isBidCompatibleWithHead_of_validateExecutionPayloadBid_eq_accept
 
 On the head block, its parent payload is the head's own payload or the one the head builds on.
 
-On the parent, its parent payload is the one that the head block builds on. -/
+On the parent, its parent payload is the one that the head block builds on.
+
+Its slot is then the slot after the head block, and the head is late or its proposer equivocated. -/
 theorem exists_head_of_validateExecutionPayloadBid_eq_accept
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
@@ -266,7 +280,11 @@ theorem exists_head_of_validateExecutionPayloadBid_eq_accept
               (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∨
         signed.message.parentBlockRoot = headBlock.parentRoot ∧
           signed.message.parentBlockHash =
-            (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) :=
+            (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash ∧
+          addChecked headBlock.slot 1 = .ok signed.message.slot ∧
+          ∃ late equivocated, store.isHeadLate head.root = .ok late ∧
+            store.isProposerEquivocation head.root = .ok equivocated ∧
+            (late = true ∨ equivocated = true)) :=
   exists_head_of_isBidCompatibleWithHead
     (isBidCompatibleWithHead_of_validateExecutionPayloadBid_eq_accept valid)
 
