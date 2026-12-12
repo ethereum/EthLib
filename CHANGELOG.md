@@ -3720,12 +3720,13 @@ Not yet released.
   Both keep their names, statements and docstrings.
   The G2 theorem moves only to stay beside the G1 theorem, and nothing of G2 is removed.
   A module that imports only `Cryptography/Proofs/Bls/SignaturesCorrect.lean`, or only `Cryptography/Proofs/Bls/SignaturesUnique.lean`, still reaches both theorems.
-  The two moved theorems now prove their fact from `Bls.G1.toAffine_congr` and `Bls.G2.toAffine_congr`, which move from `Cryptography/Proofs/Bls/PairingCongr.lean` to `Cryptography/Proofs/Bls/G1Group.lean` and `Cryptography/Proofs/Bls/G2Group.lean` with their names, statements and docstrings.
+  The two moved theorems now prove their fact from `Bls.G1.toAffine_congr` and `Bls.G2.toAffine_congr`.
+  These move from `Cryptography/Proofs/Bls/PairingCongr.lean` to `Cryptography/Proofs/Bls/G1Group.lean` and `Cryptography/Proofs/Bls/G2Group.lean` with their names, statements and docstrings.
   A module that imports `Cryptography/Proofs/Bls/PairingCongr.lean` still reaches both.
   A caller of a removed name calls `Bls.G1.compress_congr` with its positional arguments in the same order.
   These are the two points, implicit, then their two validity proofs, then the equation of their `G1.toPoint`.
   A caller that passes the arguments by name changes the names: `p₁`, `p₂`, `hv₁`, `hv₂` and `heq` become `P`, `P'`, `hP`, `hP'` and `h`.
-  `Cryptography/Proofs/Kzg/Fk20Proofs.lean` still imports `Bls.G1.compress_congr`, so each removed statement follows from `Bls.G1.compress_congr hv₁ hv₂ heq` in a module that imports that file.
+  `Cryptography/Proofs/Kzg/Fk20Proofs.lean` imports `Cryptography/Proofs/Bls/Compress.lean`, so each removed statement follows from `Bls.G1.compress_congr hv₁ hv₂ heq` in a module that imports `Fk20Proofs.lean`.
   - `Kzg.compress_eq_of_toPoint_eq` (`Cryptography/Proofs/Kzg/Fk20Proofs.lean`) becomes `Bls.G1.compress_congr`.
   - `Kzg.compressG1_eq_of_toPoint_eq` (same file) becomes `Bls.G1.compress_congr`.
     The conclusion of the replacement is about `G1.compress`, and `compressG1 p` is `G1.compress p` by definition.
