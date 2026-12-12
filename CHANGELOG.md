@@ -1221,6 +1221,15 @@ Not yet released.
   `Security.prEvent_bind_le_of_map_eq` and `Security.forall_mem_support_iff_of_map_eq` (new, `Reduction.lean`) state once how a run read through a map of its outputs bounds an event and keeps a property; `Pop.prEvent_runAt_le` and `Deposit.prEvent_multiRunAt_le` read the first, with their statements unchanged.
   `Pop.forgeAdvantage_eq_lintegral` moves from `PopBound.lean` to `PopZeroKey.lean`, with the same name and conclusion; it takes a commutative ring of scalars instead of a field, so every existing use still holds.
 
+- In Lean, `ChainRun.header_hash_exists_ok` (new, `Execution/Proofs/Blocks/BaseFeeChain.lean`) gives a header hash for a block of a run that passes the transition ([#6230](https://github.com/ethereum/EthLib/pull/6230)).
+  The number and the gas limit of the block must be below `2^256`, and before Paris its difficulty too.
+  From London, the base fee that the chain gives the first block of the run must be below `2^256`.
+  The run supplies the base fee bound for each block from London, and the header check bounds the extra data and the gas used.
+  It reads `ChainRun.exists_stateTransition` (new, `Execution/Proofs/Blocks/Replay.lean`): each block of a run passes its transition on some chain.
+  `ChainRun.header_hash_eq_parentHash` (new, `BaseFeeChain.lean`) shows that every block that another block of the run follows has a header hash, with no bound.
+  That hash is the parent hash of the next block.
+  The header check of that next block requires it.
+
 - In Lean, `stateTransition_expectedBaseFee_lt_two_pow_256` (new, `Execution/Proofs/Blocks/BaseFeeBound.lean`) shows that from London a block that passes the transition with a base fee below `2^256` passes on a base fee below `2^256` (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It reads `stateTransition_baseFee_mul_txGas_lt` (new, same file): from London, the gas limit of each transaction of a block that passes the transition, times the base fee, is below `2^256`.
   It also reads two facts of `Execution/Proofs/Blocks/BodyGas.lean` that hold at every fork for a block that passes the transition.

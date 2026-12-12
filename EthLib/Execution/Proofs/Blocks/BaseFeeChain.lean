@@ -2,6 +2,8 @@ module
 
 public import EthLib.Execution.Proofs.Blocks.BaseFeeBound
 public import EthLib.Execution.Proofs.Blocks.Replay
+import EthLib.Execution.Proofs.Blocks.Header
+import EthLib.Execution.Proofs.Blocks.Validate
 
 /-!
 # Proofs: the base fee along a run of blocks
@@ -9,6 +11,10 @@ public import EthLib.Execution.Proofs.Blocks.Replay
 From London, each block of a run that passes its transition has a base fee below `2^256`.
 
 It needs only that the chain give the first block of the run a base fee below `2^256`.
+
+Every block of the run but the last has a header hash: the parent hash of the next block.
+
+The last has one under bounds on its number, gas limit, difficulty and base fee.
 
 Source: [EIP-1559][eip1559], the base fee of a block from its parent.
 
@@ -75,5 +81,75 @@ theorem ChainRun.baseFee_lt_two_pow_256 {chain : BlockChain}
       rw [BlockChain.addBlock_getLast?, Option.some.injEq] at hLast
       subst hLast
       exact stateTransition_expectedBaseFeeAcross_lt_two_pow_256 transition own
+
+/-- The header hash of a block of a run is the parent hash of the next block of the run.
+
+The header check of the next block requires it. -/
+theorem ChainRun.header_hash_eq_parentHash {chain : BlockChain}
+    {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
+    {i : Nat} {fork fork' : Fork} {block : Block fork Transaction}
+    {next : Block fork' Transaction} (hAt : blocks[i]? = some ⟨fork, block⟩)
+    (hNext : blocks[i + 1]? = some ⟨fork', next⟩) :
+    block.header.hash = .ok next.header.parentHash := by
+  induction run generalizing i with
+  | nil => simp at hAt
+  | @cons chain f₀ b₀ post rest checkSeal transition tail ih =>
+    cases i with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq, Sigma.mk.injEq] at hAt
+      obtain ⟨rfl, hBlock⟩ := hAt
+      cases eq_of_heq hBlock
+      cases tail with
+      | nil => simp at hNext
+      | cons _ step _ =>
+        simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
+          Sigma.mk.injEq] at hNext
+        obtain ⟨rfl, hNextBlock⟩ := hNext
+        cases eq_of_heq hNextBlock
+        -- The parent of the next block is the first block, the last of the chain after it.
+        obtain ⟨steps, -⟩ := stateTransition_steps step
+        obtain ⟨parent, hLast, _, header⟩ := checkBlock_checkHeaderWithoutSeal steps.checksOk
+        rw [BlockChain.addBlock_getLast?, Option.some.injEq] at hLast
+        subst hLast
+        exact (checkHeaderWithoutSeal_eq_ok_iff.mp header).2.2.2.2.2.2.2.2.2.2.2
+    | succ j =>
+      simp only [List.getElem?_cons_succ] at hAt hNext
+      exact ih hAt hNext
+
+/-- A block of a run that passes its transition has a header hash under size bounds.
+
+Its number and gas limit, and before Paris its difficulty, must be below `2^256`.
+
+From London, the base fee that the chain gives the first block of the run must be too.
+
+The bounds add something only for the last block of the run. -/
+theorem ChainRun.header_hash_exists_ok {chain : BlockChain}
+    {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
+    {i : Nat} {fork : Fork} {block : Block fork Transaction}
+    (first : .london ≤ fork → ∀ last, chain.recent.getLast? = some last →
+      expectedBaseFeeAcross last.header < 2 ^ 256)
+    (hAt : blocks[i]? = some ⟨fork, block⟩)
+    (number : block.header.number < 2 ^ 256) (gasLimit : block.header.gasLimit < 2 ^ 256)
+    (difficulty : fork < .paris → block.header.difficulty < 2 ^ 256) :
+    ∃ digest, block.header.hash = .ok digest := by
+  obtain ⟨_, _, _, transition⟩ := run.exists_stateTransition hAt
+  obtain ⟨steps, -⟩ := stateTransition_steps transition
+  obtain ⟨_, _, _, header⟩ := checkBlock_checkHeaderWithoutSeal steps.checksOk
+  -- The header check caps the extra data at 32 bytes and the gas used at the gas limit.
+  --
+  -- From Paris it requires a difficulty of 0.
+  obtain ⟨-, -, -, gasUsed, -, -, -, -, extra, -, paris, -⟩ :=
+    checkHeaderWithoutSeal_eq_ok_iff.mp header
+  have hDifficulty : block.header.difficulty < 2 ^ 256 := by
+    by_cases h : fork < .paris
+    · exact difficulty h
+    · rw [(paris h).1]
+      decide
+  -- The header needs the base fee bound only from London, when the field is present.
+  refine block.header.hash_exists_ok ?_
+    (fun hLondon => run.baseFee_lt_two_pow_256 (first hLondon) hAt hLondon)
+    (by unfold MAX_EXTRA_DATA_BYTES at extra; omega)
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+  exact ⟨hDifficulty, number, gasLimit, by omega⟩
 
 end EthLib.Execution.Blocks

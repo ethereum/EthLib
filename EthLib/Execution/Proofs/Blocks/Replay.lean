@@ -412,6 +412,25 @@ inductive ChainRun : BlockChain → List ((fork : Fork) × Block fork Transactio
       (tail : ChainRun (chain.addBlock block post) rest) :
       ChainRun chain (⟨fork, block⟩ :: rest)
 
+/-- Each block of a run passes its transition on some chain. -/
+theorem ChainRun.exists_stateTransition {chain : BlockChain}
+    {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
+    {i : Nat} {fork : Fork} {block : Block fork Transaction}
+    (hAt : blocks[i]? = some ⟨fork, block⟩) :
+    ∃ chain' checkSeal post, stateTransition chain' block checkSeal = .ok post := by
+  induction run generalizing i with
+  | nil => simp at hAt
+  | @cons chain f₀ b₀ post rest checkSeal transition tail ih =>
+    cases i with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq, Sigma.mk.injEq] at hAt
+      obtain ⟨rfl, hBlock⟩ := hAt
+      cases eq_of_heq hBlock
+      exact ⟨chain, checkSeal, post, transition⟩
+    | succ j =>
+      simp only [List.getElem?_cons_succ] at hAt
+      exact ih hAt
+
 /-- The transaction at position `j` of the block at position `i`, with the fork of its block. -/
 def transactionAt (blocks : List ((fork : Fork) × Block fork Transaction)) (i j : Nat) :
     Option (Fork × Transaction) := do

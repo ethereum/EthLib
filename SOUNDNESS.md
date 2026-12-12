@@ -11472,13 +11472,27 @@ Its sender holds that gas limit at a price of at least the base fee in a balance
 So twice the base fee is below `2^256`, and the rule raises it by at most itself plus 1, for every gas limit, a target of 0 included (`calculateBaseFeePerGas_lt_two_pow_256`, `Proofs/Fees/BaseFee.lean`).
 At or below its target the base fee does not rise.
 These read the header check, the inclusion checks and the gas that the body counts, so they hold at every fork from London at which a block passes the transition.
-Along a run of blocks that pass the transition, every base fee from London is below `2^256` when the chain gives the first block of the run a base fee below `2^256` (`ChainRun.baseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeChain.lean`).
-A genesis can set any base fee, so that premise stays, and so does the hypothesis on the base fee of BASEFEE in a single block.
-No theorem reads `ChainRun.baseFee_lt_two_pow_256` yet.
-The BASEFEE rule (`basefee_ruleG`, `Proofs/Evm/Logic/Environment.lean`), the words of a block environment (`BlockEnvironment.WordsFit`, `Proofs/Evm/Call/StateAborts.lean`) and the hash of a header (`hash_exists_ok`, `Proofs/Blocks/Header.lean`) still take the bound per block.
+
+Suppose the base fee that the chain gives the first block of the run is below `2^256`.
+Then every base fee from London along a run of blocks that pass the transition is below `2^256` (`ChainRun.baseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeChain.lean`).
+The premise holds if the last block of the chain before the run precedes London, but a genesis can set any base fee.
+The BASEFEE rule (`basefee_ruleG`, `Proofs/Evm/Logic/Environment.lean`) and the words of a block environment (`BlockEnvironment.WordsFit`, `Proofs/Evm/Call/StateAborts.lean`) still take the bound per block.
 The bound is one way: no theorem shows that a base fee can come near `2^256`.
 The number of a block grows by one per block.
 GAS needs no such rule here: the gas limit of a transaction is a word, so the gas left of a frame stays below `2^256`.
+
+Every block of a run that another block of the run follows has a header hash: the parent hash of that next block (`ChainRun.header_hash_eq_parentHash`).
+The header check of the next block requires it.
+For any block of the run, `ChainRun.header_hash_exists_ok` gives a header hash when its number and gas limit are below `2^256`.
+Before Paris its difficulty must also be below `2^256`, and from London the initial condition above must hold.
+These bounds add something only for the last block of the run.
+The number grows by one per block, so the header check does not bound it.
+`ChainRun.gasLimit_lt` bounds the gas limit along a run.
+That bound grows with the length of the run, so it does not give `2^256` for every run.
+The run supplies the other bounds that `Header.hash_exists_ok` (`Proofs/Blocks/Header.lean`) requires.
+From London the run bounds the base fee, and before London the header has no base fee.
+The header check caps the extra data at 32 bytes and the gas used at the gas limit (`checkHeaderWithoutSeal_eq_ok_iff`).
+From Paris it also requires a difficulty of 0.
 
 At an excess blob gas `x`, the fee is `fake_exponential(1, x, fraction)` of [EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#helpers), which is monotone in `x` (`fakeExponential_mono`).
 The excess is a 64-bit field of the header, so a header can hold an excess at which the fee reaches `2^256`.
