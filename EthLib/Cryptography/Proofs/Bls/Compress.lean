@@ -948,7 +948,7 @@ theorem uncompress_injective {b₁ b₂ : Vector UInt8 48} {q : G1}
 /-- Two valid points with the same group element have the same compressed form. -/
 theorem compress_congr {P P' : G1} (hP : G1.Valid P) (hP' : G1.Valid P')
     (h : G1.toPoint P = G1.toPoint P') : G1.compress P = G1.compress P' := by
-  obtain ⟨hi, ha⟩ := Law.toAffine_congr Fp.embedding 4 hP hP' h
+  obtain ⟨hi, ha⟩ := toAffine_congr hP hP' h
   unfold compress
   rw [hi, ha]
 

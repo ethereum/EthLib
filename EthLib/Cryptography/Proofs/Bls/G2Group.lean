@@ -139,4 +139,9 @@ theorem toPoint_mul {P : G2} (h : Valid P) (s : Fr) :
 theorem valid_mul {P : G2} (h : Valid P) (s : Fr) : Valid (mul P s) :=
   valid_mulNat h s.val
 
+/-- Two valid points with the same group element have the same affine coordinates. -/
+theorem toAffine_congr {P Q : G2} (hP : G2.Valid P) (hQ : G2.Valid Q)
+    (h : G2.toPoint P = G2.toPoint Q) : P.isInfinity = Q.isInfinity ∧ P.toAffine = Q.toAffine :=
+  G1.Law.toAffine_congr Fp2.embedding bTwist hP hQ h
+
 end EthLib.Cryptography.Bls.G2
