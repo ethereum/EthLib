@@ -38,7 +38,14 @@ inductive Value where
 /-- The four whitespace characters of RFC 8259 §2. -/
 def whitespace (c : Char) : Bool :=
   -- RFC 8259 §2: `ws = *( %x20 / %x09 / %x0A / %x0D )`.
-  c = ' ' || c = '\t' || c = '\n' || c = '\r'
+  -- Space.
+  c = '\x20' ||
+  -- Horizontal tab.
+  c = '\x09' ||
+  -- Line feed or new line.
+  c = '\x0A' ||
+  -- Carriage return.
+  c = '\x0D'
 
 /-- The decimal digits of RFC 8259 §6. -/
 def digit (c : Char) : Bool :=
