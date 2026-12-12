@@ -465,6 +465,26 @@ theorem settleBuilderPayment_spec {state after : BeaconState preset fork}
     split <;> simp_all
   · cases computed
 
+/-- Settling a payment again at the same position leaves the settled state as it is. -/
+theorem settleBuilderPayment_idem {state after : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {paymentIndex : UInt64}
+    (computed : settleBuilderPayment state gloas paymentIndex = .ok after) :
+    settleBuilderPayment after gloas paymentIndex = .ok after := by
+  unfold settleBuilderPayment at computed
+  split at computed
+  · rename_i inRange
+    cases computed
+    -- The second write of the empty payment changes nothing.
+    have twice : ((state.builderPendingPayments gloas).set paymentIndex.toNat .empty
+        inRange).set paymentIndex.toNat .empty inRange =
+        (state.builderPendingPayments gloas).set paymentIndex.toNat .empty inRange :=
+      Serialization.Ssz.RootedVector.ext (by simp)
+    unfold settleBuilderPayment
+    rw [dite_eq_left inRange]
+    simp only [twice]
+    simp [BuilderPendingPayment.empty]
+  · cases computed
+
 /-- The sum owed after one entry of a list is replaced. -/
 theorem owedBy_set {index : BuilderIndex} :
     ∀ {withdrawals : List BuilderPendingWithdrawal} {k : Nat} (inRange : k < withdrawals.length)

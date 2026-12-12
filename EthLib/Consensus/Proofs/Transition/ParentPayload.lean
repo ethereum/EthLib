@@ -195,37 +195,18 @@ theorem settleParentPayment_builders (computed : settleParentPayment state gloas
     after.builders = state.builders := by
   rw [settleParentPayment_eq computed]
 
-private theorem builderPendingPayments_set_set_empty
-    (payments : BuilderPendingPayments preset) (index : Nat)
-    (inside : index < 2 * preset.SLOTS_PER_EPOCH.toNat) :
-    (payments.set index .empty inside).set index .empty inside =
-      payments.set index .empty inside :=
-  Serialization.Ssz.RootedVector.ext (by simp)
-
-private theorem settleBuilderPayment_replay {position : UInt64}
-    (computed : settleBuilderPayment state gloas position = .ok after) :
-    settleBuilderPayment after gloas position = .ok after := by
-  unfold settleBuilderPayment at computed
-  split at computed
-  · rename_i inside
-    cases computed
-    unfold settleBuilderPayment
-    rw [dite_eq_left inside]
-    simp only [builderPendingPayments_set_set_empty]
-    simp [BuilderPendingPayment.empty]
-  · cases computed
-
 /-- Settling again at the parent's payment position leaves the settled state as it is. -/
-theorem settleParentPayment_replay_of_some {position : UInt64}
-    (located : parentPaymentPosition state = some position)
+theorem settleParentPayment_idem_of_isSome
+    (located : (parentPaymentPosition state).isSome)
     (computed : settleParentPayment state gloas = .ok after) :
     settleParentPayment after gloas = .ok after := by
+  obtain ⟨position, located⟩ := Option.isSome_iff_exists.mp located
   have samePosition : parentPaymentPosition after = some position := by
     rw [settleParentPayment_eq computed]
     exact located
   simp only [settleParentPayment, located] at computed
   simp only [settleParentPayment, samePosition]
-  exact liftAccessor_ok.mpr (settleBuilderPayment_replay (liftAccessor_ok.mp computed))
+  exact liftAccessor_ok.mpr (settleBuilderPayment_idem (liftAccessor_ok.mp computed))
 
 /-- Settling a zero bid outside the payment window leaves the state as it is. -/
 theorem settleParentPayment_of_none_of_zero
@@ -234,7 +215,8 @@ theorem settleParentPayment_of_none_of_zero
     settleParentPayment state gloas = .ok state := by
   simp [settleParentPayment, outside, zero]
 
-private theorem settleParentPayment_of_none_of_pos
+/-- Settling a positive bid outside the payment window appends its withdrawal to the queue. -/
+theorem settleParentPayment_of_none_of_pos
     (outside : parentPaymentPosition state = none)
     (positive : 0 < (state.latestExecutionPayloadBid gloas).value) :
     settleParentPayment state gloas = .ok { state with
@@ -247,35 +229,36 @@ private theorem settleParentPayment_of_none_of_pos
   rw [outside]
   simp only [positive, ↓reduceIte]
 
-/-- Settling a positive bid outside the payment window appends the same withdrawal on replay. -/
-theorem settleParentPayment_replay_of_none_of_pos
-    (outside : parentPaymentPosition state = none)
-    (positive : 0 < (state.latestExecutionPayloadBid gloas).value) :
-    let bid := state.latestExecutionPayloadBid gloas
-    let withdrawal : BuilderPendingWithdrawal := ⟨bid.feeRecipient, bid.value, bid.builderIndex⟩
-    let withdrawals := (state.builderPendingWithdrawals gloas).data
-    ∃ first second : BeaconState preset fork,
-      settleParentPayment state gloas = .ok first ∧
-      settleParentPayment first gloas = .ok second ∧
-      (first.builderPendingWithdrawals gloas).data = withdrawals.push withdrawal ∧
-      (second.builderPendingWithdrawals gloas).data =
-        (withdrawals.push withdrawal).push withdrawal ∧
-      second ≠ first := by
-  intro bid withdrawal withdrawals
-  let first : BeaconState preset fork :=
-    { state with builderPendingWithdrawals := fun _ => ⟨withdrawals.push withdrawal⟩ }
-  have firstStep : settleParentPayment state gloas = .ok first :=
-    settleParentPayment_of_none_of_pos outside positive
-  have outsideFirst : parentPaymentPosition first = none := outside
-  have positiveFirst : 0 < (first.latestExecutionPayloadBid gloas).value := positive
-  refine ⟨first, _, firstStep, settleParentPayment_of_none_of_pos outsideFirst positiveFirst,
-    rfl, rfl, ?_⟩
-  intro same
-  have sizes := congrArg
-    (fun s : BeaconState preset fork => (s.builderPendingWithdrawals gloas).data.size) same
-  change ((withdrawals.push withdrawal).push withdrawal).size =
-    (withdrawals.push withdrawal).size at sizes
-  simp only [Array.size_push] at sizes
-  omega
+/-- Settling again keeps the settled state, unless a positive bid is outside the payment window. -/
+theorem settleParentPayment_idem_iff (computed : settleParentPayment state gloas = .ok after) :
+    settleParentPayment after gloas = .ok after ↔
+      (parentPaymentPosition state = none →
+        (state.latestExecutionPayloadBid gloas).value = 0) := by
+  cases located : parentPaymentPosition state with
+  | some _ =>
+    simp only [reduceCtorEq, false_implies, iff_true]
+    exact settleParentPayment_idem_of_isSome (by simp [located]) computed
+  | none =>
+    simp only [true_implies]
+    by_cases zero : (state.latestExecutionPayloadBid gloas).value = 0
+    · rw [settleParentPayment_of_none_of_zero located zero, Except.ok.injEq] at computed
+      subst computed
+      exact iff_of_true (settleParentPayment_of_none_of_zero located zero) zero
+    · have positive := UInt64.pos_iff_ne_zero.mpr zero
+      refine iff_of_false ?_ zero
+      -- The settled state is still outside the window, with the same positive bid.
+      have outsideAfter : parentPaymentPosition after = none := by
+        rw [settleParentPayment_eq computed]
+        exact located
+      have positiveAfter : 0 < (after.latestExecutionPayloadBid gloas).value := by
+        rw [settleParentPayment_eq computed]
+        exact positive
+      rw [settleParentPayment_of_none_of_pos outsideAfter positiveAfter, Except.ok.injEq]
+      -- So settling it again makes its queue of withdrawals one longer.
+      intro same
+      have sizes := congrArg
+        (fun s : BeaconState preset fork => (s.builderPendingWithdrawals gloas).data.size) same
+      simp only [Array.size_push] at sizes
+      omega
 
 end EthLib.Consensus
