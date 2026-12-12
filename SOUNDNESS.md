@@ -5841,14 +5841,14 @@ Besides the shared run premises listed above, five premises of this endpoint lac
 No theorem derives `CallObligations`.
 From Gloas no theorem derives `supply`.
 From Gloas the registry has no limit in its type, so the endpoint takes `room` as an assumption on the anchor.
-`Execution.confirmedWalk_end_on_honest_heads_of_genesisRoom` (`Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean`) takes instead `GenesisRegistryRoom` of the genesis state through the epoch after the horizon, and `anchorInHorizon`, that the anchor's epoch is at most the horizon.
+`Execution.confirmedWalk_end_on_honest_heads_of_genesisRoom` (`Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean`) takes instead `GenesisRegistryRoom` of the genesis state through the epoch after the horizon, and, from Gloas, `anchorInHorizon`, that the anchor's epoch is at most the horizon.
 `anchorRegistryRoom_of_run` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`) carries that room along the run from genesis to the anchor.
 Along a chain at every fork, the number of validators grows by at most `MAX_PENDING_DEPOSITS_PER_EPOCH` for each epoch and `MAX_DEPOSITS` for each slot after the first state's latest block (`validators_le_of_chainSteps`, `Consensus/Proofs/Transition/ValidatorRoom.lean`).
 The pending deposits and their requests do not enter that count: from Gloas a payload's deposit requests have no limit in their type, so the count reads only the number of validators.
 On mainnet the room of genesis reads `v + 528 H + 512 <= 2^40` for `v` validators at genesis and a horizon of `H` epochs (`genesisRegistryRoom_mainnet_iff`).
 A genesis registry of at most `2^20` validators leaves room for every horizon up to 2082406399 epochs, about 25,000 years (`genesisRegistryRoom_mainnet`).
 Every endpoint that takes `room` and a run from genesis can discharge `room` with `anchorRegistryRoom_of_run` in the same way.
-Theorems that reach only the anchor or a later state cannot, such as `registryWithinLimit_of_anchorRoom`, `Run.registryWithinLimit_of_room`, `Store.ForwardReachable.registriesWithinLimit_of_room`, `Execution.heldState_registry_small`, `Execution.honestRegistries_of_room`, `Execution.isAncestor_getHead_of_duty_epoch` and `Execution.mem_supportersOf_of_duty_interval_core`.
+Theorems that reach only the anchor or a later state cannot, such as `registryWithinLimit_of_anchorRoom`, `Run.registryWithinLimit_of_room`, `Store.ForwardReachable.registriesWithinLimit_of_room`, `Execution.heldState_registry_small`, `Execution.honestRegistries_of_room` and `Execution.isAncestor_getHead_of_duty_epoch`.
 No rule caps the stake of a state, so `supply` stays an assumption on the run, as `CheckpointStakeCeiling` does; it also reads known equivocators that are not active, which that ceiling does not count.
 `weights` is a configuration fact, which `Config.headWeightsFit_mainnet` and `Config.headWeightsFit_minimal` prove.
 Before Altair the walk assumes `JustifiedPinned`.
@@ -5958,7 +5958,7 @@ At every fork, `Execution.finalized_ancestor_of_heads_or_apriori` and `Execution
 They add `CapOrder` and `MaxEffectiveBalancesAligned`.
 From Gloas they also take the anchor's registry room through the horizon (`AnchorRegistryRoom`) and `VALIDATOR_REGISTRY_LIMIT <= 2^40`, which mainnet and minimal meet.
 From Gloas the registry has no limit in its type, so the room is an assumption on the anchor; with it, each held state has at most `2^40` keys (`Execution.heldState_registry_small`), as the a priori bound with the churns of Gloas needs.
-`Execution.finalized_ancestor_of_heads_or_apriori_of_genesisRoom` and `Execution.observedRestart_covers_or_apriori_of_genesisRoom` (same file) take instead `GenesisRegistryRoom` of the genesis state through the horizon, and `anchorInHorizon`, that the anchor's epoch is at most the horizon, as the call endpoint does above.
+`Execution.finalized_ancestor_of_heads_or_apriori_of_genesisRoom` and `Execution.observedRestart_covers_or_apriori_of_genesisRoom` (same file) take instead `GenesisRegistryRoom` of the genesis state through the horizon, and, from Gloas, `anchorInHorizon`, that the anchor's epoch is at most the horizon, as the call endpoint does above.
 The first also adds two slots per epoch; the second states its `1 < SLOTS_PER_EPOCH` as `2 <= SLOTS_PER_EPOCH.toNat`.
 That form reads `U <= 3 * A + 2 * drift anchor (max horizon (anchorEpoch - 1))` at the anchor, with its limits stated below.
 The drift term stays explicit by decision on [#2059](https://github.com/ethereum/EthLib/issues/2059).

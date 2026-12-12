@@ -200,8 +200,8 @@ theorem Execution.confirmedWalk_end_on_honest_heads_of_genesisRoom [DecidablePre
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (exitWindow : preset.SeedLookaheadAtLeastThree)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The anchor's epoch is at most the horizon.
-    (anchorInHorizon : getCurrentEpoch anchorState ≤ horizon)
+    -- From Gloas, the anchor's epoch is at most the horizon.
+    (anchorInHorizon : .glamsterdam ≤ fork → getCurrentEpoch anchorState ≤ horizon)
     -- From Gloas, an assumption on genesis: its registry leaves room for the deposits.
     --
     -- The room covers each epoch and slot through the epoch after the horizon.
@@ -277,7 +277,7 @@ theorem Execution.confirmedWalk_end_on_honest_heads_of_genesisRoom [DecidablePre
   e.confirmedWalk_end_on_honest_heads
     (room := fun gloas => anchorRegistryRoom_of_run pre
       (by have := UInt64.lt_iff_toNat_lt.mp long; simp only [UInt64.toNat_one] at this; omega)
-      (by have := UInt64.le_iff_toNat_le.mp anchorInHorizon; omega) (genesisRoom gloas))
+      (by have := UInt64.le_iff_toNat_le.mp (anchorInHorizon gloas); omega) (genesisRoom gloas))
     pre genesis anchorGenesis anchored anchorSlot anchorBoundary initial anchorHeader anchorZero
     sync slots fits admitted votes prompt windows fit minLookahead exitWindow ring weights supply
     long parameters half maxAligned increment band delay withdrawDelay caps activation forkWindow

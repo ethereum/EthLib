@@ -417,8 +417,8 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori_of_genesisRoom
     -- It has at least two slots per epoch.
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- The anchor's epoch is at most the horizon.
-    (anchorInHorizon : getCurrentEpoch anchorState ≤ horizon)
+    -- From Gloas, the anchor's epoch is at most the horizon.
+    (anchorInHorizon : .glamsterdam ≤ fork → getCurrentEpoch anchorState ≤ horizon)
     -- Assume that from Gloas the registry of genesis leaves room through the horizon.
     --
     -- Assume also that from Gloas the registry limit is at most `2^40`, as on mainnet and minimal.
@@ -455,7 +455,7 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori_of_genesisRoom
       HonestCollision (e := e) last ∨ AnchorAprioriEvidence (e := e) pre horizon last :=
   e.finalized_ancestor_of_heads_or_apriori
     (room := fun gloas => anchorRegistryRoom_of_run pre (by omega)
-      (UInt64.le_iff_toNat_le.mp anchorInHorizon) (genesisRoom gloas))
+      (UInt64.le_iff_toNat_le.mp (anchorInHorizon gloas)) (genesisRoom gloas))
     pre genesis parameters caps aligned twoSlots small sync admitted fits anchored start anchorSlot
     boundary slots bounded roots absent early enough terminal caller receiver beginOk atStart
     nextOk followingOk afterNext byLast ready headOk
@@ -543,8 +543,8 @@ theorem Execution.observedRestart_covers_or_apriori_of_genesisRoom
     -- It has at least two slots per epoch.
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- The anchor's epoch is at most the horizon.
-    (anchorInHorizon : getCurrentEpoch anchorState ≤ horizon)
+    -- From Gloas, the anchor's epoch is at most the horizon.
+    (anchorInHorizon : .glamsterdam ≤ fork → getCurrentEpoch anchorState ≤ horizon)
     -- Assume that from Gloas the registry of genesis leaves room through the horizon.
     --
     -- Assume also that from Gloas the registry limit is at most `2^40`, as on mainnet and minimal.
@@ -584,7 +584,7 @@ theorem Execution.observedRestart_covers_or_apriori_of_genesisRoom
     HonestCollision (e := e) limit ∨ AnchorAprioriEvidence (e := e) pre horizon limit :=
   e.observedRestart_covers_or_apriori
     (room := fun gloas => anchorRegistryRoom_of_run pre (by omega)
-      (UInt64.le_iff_toNat_le.mp anchorInHorizon) (genesisRoom gloas))
+      (UInt64.le_iff_toNat_le.mp (anchorInHorizon gloas)) (genesisRoom gloas))
     pre genesis parameters caps aligned twoSlots small sync admitted fits anchored start anchorSlot
     anchorBoundary slots roots absent bounded heldEarly enough terminal signedAll caller
     anchorBefore atSlots calls nBound slotOk replaces

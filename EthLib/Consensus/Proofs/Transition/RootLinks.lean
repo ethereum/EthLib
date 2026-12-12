@@ -671,11 +671,14 @@ private theorem ChainStep.latestBlockHeader_slot_cases {forked after : ForkedBea
     rw [header]
     split <;> rfl
   | block engine signed _ computed =>
-    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
-    obtain ⟨atSlot, -, -⟩ := processBlock_parentRoot blockRun.processedOk
-    obtain ⟨_, -, header⟩ := latestBlockHeader_processBlock blockRun.processedOk
-    have slot := processBlock_slot blockRun.processedOk
-    exact .inr (by simp only [header, slot, atSlot])
+    -- A block keeps the slot, so it takes the first case of the header.
+    rcases ChainStep.latestBlockHeader_cases (.block engine signed _ computed) with
+      ⟨-, header⟩ | ⟨moved, -⟩
+    · exact .inr header
+    · obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+      have slot := congrArg UInt64.toNat (processBlock_slot blockRun.processedOk)
+      simp only [ApplySignedBlockRun.result] at moved
+      omega
 
 /-- Along a chain, a measure grows by at most a charge for each slot after the first latest block.
 
