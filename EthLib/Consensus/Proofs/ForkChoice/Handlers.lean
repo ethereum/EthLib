@@ -166,6 +166,25 @@ theorem blockState_ok_iff {root : Root} {state : BeaconState preset fork} :
   cases store.blockStates[root]? <;>
     simp [throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
 
+/-- The state of a block at an epoch is its held state, advanced to the epoch start if earlier. -/
+theorem blockStateAtEpoch_eq_ok_iff {checks : SignatureChecks} {root : Root} {epoch : Epoch}
+    {state : BeaconState preset fork} :
+    store.blockStateAtEpoch config checks root epoch = .ok state ↔
+      ∃ base start, store.blockStates[root]? = some base ∧
+        computeStartSlotAtEpoch preset epoch = .ok start ∧
+        lookaheadState config checks base start = .ok state := by
+  unfold blockStateAtEpoch
+  cases held : store.blockStates[root]? with
+  | none =>
+    have missing : store.blockState root = .error (.unknownBlockState root) := by
+      simp [blockState, held, throw, throwThe, MonadExceptOf.throw]
+    simp [missing, bind, Except.bind]
+  | some base =>
+    rw [blockState_ok_iff.mpr held]
+    cases startOk : computeStartSlotAtEpoch preset epoch with
+    | error e => simp [bind, Except.bind, Except.mapError]
+    | ok start => simp [bind, Except.bind, Except.mapError, lookaheadState]
+
 /-- Replacing the checkpoints is the store with each one taken when its epoch is greater.
 
 Every other field of the store stays. -/
