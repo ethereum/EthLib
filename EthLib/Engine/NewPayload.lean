@@ -119,10 +119,10 @@ def payloadParam (version : Nat) (j : Json) :
       invalid s!"payload: version {any.version} of the structure"
     return (any, none)
 
-/-- The parameters of a version of the method, each decoded. -/
-def newPayloadParams (version : Nat) (params : Json) :
-    Decode (AnyPayload × Option (ByteArray × UInt64) × Option (List VersionedHash) ×
-      Option Hash32 × Option (List ByteArray)) := do
+/-- The decoded parameters of a version, with the inclusion list from version 6. -/
+def newPayloadParamsWithInclusionList (version : Nat) (params : Json) :
+    Decode ((AnyPayload × Option (ByteArray × UInt64) × Option (List VersionedHash) ×
+      Option Hash32 × Option (List ByteArray)) × (6 ≤ version → List ByteArray)) := do
   -- Version 3, step 1: the parameters strictly match those of the version, or `-32602`.
   --
   -- A `null` value counts as not provided, so it fails the match too.
@@ -149,18 +149,26 @@ def newPayloadParams (version : Nat) (params : Json) :
   -- Parameter 4, from version 4: `executionRequests`, an array of data.
   let requests ← if version ≥ 4 then
     some <$> array "executionRequests" (bytes "request") (← param 3) else pure none
+  let common := (any, amsterdam, hashes, beaconRoot, requests)
   -- Parameter 5, from version 6: `inclusionListTransactions`, an array of data.
+  if h : 6 ≤ version then
+    -- Version 6, step 4: a malformed transaction rejects no payload, so any byte string reads.
+    let inclusionList ← inclusionListOfJson (← param 4)
+    return (common, fun _ => inclusionList)
+  else
+    -- Earlier versions have no fifth parameter.
+    return (common, fun six => absurd six h)
+
+/-- The parameters that the checks before execution use.
+
+From version 6 the inclusion list must decode too, but the result leaves it out. -/
+def newPayloadParams (version : Nat) (params : Json) :
+    Decode (AnyPayload × Option (ByteArray × UInt64) × Option (List VersionedHash) ×
+      Option Hash32 × Option (List ByteArray)) :=
+  -- Version 6, step 2: the verdict on the list needs the execution rules of Bogota, not in EthLib.
   --
-  -- Version 6, step 4: a malformed transaction rejects no payload, so any byte string reads.
-  --
-  -- The checks here use the list no further.
-  --
-  -- Whether a payload satisfies it needs the execution rules of Bogota, which this library lacks.
-  --
-  -- So steps 2 and 3 of version 6 are not modelled: the status has no inclusion-list field.
-  if version ≥ 6 then
-    let _ ← inclusionListOfJson (← param 4)
-  return (any, amsterdam, hashes, beaconRoot, requests)
+  -- Version 6, step 3 keeps the list of a payload with status `ACCEPTED`, which these checks omit.
+  Prod.fst <$> newPayloadParamsWithInclusionList version params
 
 /-- The parameters of a version of the method as JSON, in the order that the version takes. -/
 def newPayloadParamsJson {fork : Fork} (version : Nat) (payload : ExecutionPayload fork)
@@ -186,13 +194,8 @@ def newPayloadParamsJson {fork : Fork} (version : Nat) (payload : ExecutionPaylo
 def newPayloadV6Params (params : Json) :
     Decode ((AnyPayload × Option (ByteArray × UInt64) × Option (List VersionedHash) ×
       Option Hash32 × Option (List ByteArray)) × List ByteArray) := do
-  -- The five parameters of version 6, none of them `null`.
-  let six ← newPayloadParams 6 params
-  -- Parameter 5, the inclusion list, which the line above has read already.
-  let inclusionList ← match params with
-    | .arr items => inclusionListOfJson (items[4]?.getD .null)
-    | _ => invalid "params: not an array"
-  return (six, inclusionList)
+  let (common, inclusionList) ← newPayloadParamsWithInclusionList 6 params
+  return (common, inclusionList (Nat.le_refl 6))
 
 /-- The parameters of version 6 as JSON: those of version 5, then the inclusion list. -/
 def newPayloadV6ParamsJson {fork : Fork} (payload : ExecutionPayload fork)
