@@ -43,7 +43,7 @@ private theorem upgradeNext_builders_size {pre : ForkedBeaconState preset}
   rfl
 
 /-- The upgrades due at a slot keep the number of builders, from Gloas on. -/
-private theorem processUpgrades_builders_size {forked after : ForkedBeaconState preset}
+theorem processUpgrades_builders_size {forked after : ForkedBeaconState preset}
     (computed : processUpgrades config checks forked = .ok after)
     (early : .glamsterdam ≤ forked.fork) (late : .glamsterdam ≤ after.fork) :
     (after.state.builders late).data.size = (forked.state.builders early).data.size := by

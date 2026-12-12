@@ -141,6 +141,22 @@ theorem builderBalanceSum_addBuilderToRegistry {pubkey : BLSPubkey} {version : U
   · cases computed
     simp [builderBalanceSum]
 
+/-- Registering a builder keeps or grows the registry of builders by at most one.
+
+The builder takes a reusable position or is appended. -/
+theorem builders_size_addBuilderToRegistry {pubkey : BLSPubkey} {version : UInt8}
+    {executionAddress : ExecutionAddress} {amount : Gwei} {slot : Slot}
+    (computed : addBuilderToRegistry state gloas pubkey version executionAddress amount slot =
+      .ok after) :
+    (state.builders gloas).data.size ≤ (after.builders gloas).data.size ∧
+      (after.builders gloas).data.size ≤ (state.builders gloas).data.size + 1 := by
+  simp only [addBuilderToRegistry, bind_ok_iff] at computed
+  obtain ⟨_, _, computed⟩ := computed
+  split at computed
+  all_goals
+    cases computed
+    simp [BeaconState.putBuilder]
+
 /-- A deposit to a new key with a valid signature adds its amount to the sum of the balances. -/
 theorem builderBalanceSum_processBuilderDepositRequest_new {request : BuilderDepositRequest}
     (credential : isBuilderWithdrawalCredential request.withdrawalCredentials = true)
@@ -233,12 +249,7 @@ private theorem builders_size_processBuilderDepositRequest {request : BuilderDep
   · simp only [bind_ok_iff] at computed
     obtain ⟨_, _, computed⟩ := computed
     split at computed
-    · simp only [addBuilderToRegistry, bind_ok_iff] at computed
-      obtain ⟨_, _, computed⟩ := computed
-      split at computed
-      all_goals
-        cases computed
-        simp [BeaconState.putBuilder]
+    · exact builders_size_addBuilderToRegistry computed
     · simp only [pure, Except.pure, Except.ok.injEq] at computed
       exact computed ▸ ⟨Nat.le_refl _, Nat.le_succ _⟩
   · dsimp only at computed
