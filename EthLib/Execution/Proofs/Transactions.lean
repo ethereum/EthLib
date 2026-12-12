@@ -7,6 +7,7 @@ public import EthLib.Execution.Proofs.Transactions.CodeOrigin
 public import EthLib.Execution.Proofs.Transactions.CodeRules
 public import EthLib.Execution.Proofs.Transactions.Codes
 public import EthLib.Execution.Proofs.Transactions.Created
+public import EthLib.Execution.Proofs.Transactions.DefaultVerify
 public import EthLib.Execution.Proofs.Transactions.DeleteMarked
 public import EthLib.Execution.Proofs.Transactions.Deletion
 public import EthLib.Execution.Proofs.Transactions.EcdsaDisabled

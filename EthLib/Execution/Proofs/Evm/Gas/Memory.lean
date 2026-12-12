@@ -65,6 +65,13 @@ theorem extendMemory_eq_zero (currentSize : Nat) (extensions : List (U256 × U25
     · exact ih
     · simp [hp.resolve_left ‹_›, ih]
 
+/-- A range within memory grows nothing and costs nothing. -/
+theorem extendMemory_of_le {size : Nat} {start length : U256}
+    (h : start.toNat + length.toNat ≤ size) : extendMemory size [(start, length)] = ⟨0, 0⟩ :=
+  extendMemory_eq_zero size _ fun p hp => by
+    rw [List.mem_singleton.mp hp]
+    exact .inr (ceil32_le (ceil32_mod size) (Nat.le_trans h (le_ceil32 size)))
+
 /-- The growth pays the price of the new size minus the price of the old size.
 
 The new size is the rounded old size plus the growth. -/

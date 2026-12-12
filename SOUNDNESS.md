@@ -88,16 +88,16 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1594 | 134 |
-| altair | 1615 | 137 |
-| bellatrix | 1625 | 138 |
-| shapella | 1634 | 137 |
-| dencun | 1649 | 138 |
-| pectra | 1675 | 138 |
-| fusaka | 1680 | 138 |
-| glamsterdam | 1802 | 145 |
-| hegota | 1799 | 150 |
-| pq | 1795 | 163 |
+| phase0 | 1594 | 135 |
+| altair | 1615 | 138 |
+| bellatrix | 1625 | 139 |
+| shapella | 1634 | 138 |
+| dencun | 1649 | 139 |
+| pectra | 1675 | 139 |
+| fusaka | 1680 | 139 |
+| glamsterdam | 1802 | 146 |
+| hegota | 1799 | 151 |
+| pq | 1795 | 164 |
 <!-- end generated -->
 
 EthLib holds only some rules of PQ, and a rule it lacks reads PQ as Heze.
@@ -2046,7 +2046,7 @@ It charges the prices of EIP-2929 and 3 gas a word, and needs the state to hold 
 `Logic.Holds.left` proves that a range that holds two blocks holds the first from its start.
 `Logic.Holds.right` proves that it holds the second after the first.
 `Logic.Holds.loadWord` proves that a range that holds the bytes of a word reads as that word.
-`Logic.extendMemory_of_le` proves that a range within memory grows nothing and costs nothing.
+`extendMemory_of_le`, in `Execution/Proofs/Evm/Gas/Memory.lean`, proves that a range within memory grows nothing and costs nothing.
 `Logic.extendMemory_of_lt` proves that a range of some bytes past memory grows it to the rounded end of the range.
 It needs a size of memory that is a multiple of 32.
 That growth costs the price of the new size minus the price of the old size.

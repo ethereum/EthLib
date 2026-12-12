@@ -168,6 +168,19 @@ theorem keccak256Step_cons {evm : Evm fork Meter} {start size : U256} {rest : Li
       (extendMemory evm.memory.size [(start, size)]).cost) with _ | _ <;>
     simp [hc, bind, Except.bind, pure, Except.pure, Except.map, room]
 
+/-- KECCAK256 on a range that needs no growth pays only its price and keeps memory. -/
+theorem keccak256Step_of_extendMemory_eq_zero {evm : Evm fork Meter} {start size : U256}
+    {rest : List U256} (h : evm.stack.val = start :: size :: rest)
+    (noGrowth : extendMemory evm.memory.size [(start, size)] = ⟨0, 0⟩) :
+    keccak256Step evm =
+      (GasMeter.charge evm.gas (keccak256Cost size)).map fun gas =>
+        { evm with
+          stack := ⟨keccak (memoryReadBytes evm.memory start.toNat size.toNat) :: rest,
+            length_cons_le (dropped := [start, size]) h (by simp)⟩,
+          gas, pc := evm.pc + 1 } := by
+  rw [keccak256Step_cons h, noGrowth]
+  simp only [Nat.add_zero, memoryExtend_zero]
+
 /-- After DUP succeeds, the state has updated gas and stack, and its PC advances by one. -/
 private theorem dupN_eq_ok {n : Fin 16} {evm after : Evm fork Meter}
     (h : dupN n evm = .ok after) :

@@ -9,6 +9,45 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from Electra, the registry updates give each validator one of five outcomes (`Consensus/Proofs/Transition/RegistryOutcomes.lean`).
+  `processRegistryUpdates_cases_of_electra` (new): the tests read the record, the epoch and the finalized checkpoint before the updates.
+  `ElectraRegistry.Outcome` (new) lists them in the order of the checks: the validator joins the activation queue, is ejected with an exit already started, is ejected and starts to exit, is activated, or stays the same.
+  A new exit is no earlier than the activation epoch of the pass, and its withdrawable epoch adds the withdrawal delay.
+  Only that bound holds, since the exit queue may already reach past it, from exits before or during the pass.
+
+- In Lean, from Fulu, the custody search for distinct groups returns what a full scan of its fuel finds.
+
+- In Lean on the PQ branch, from Fulu, the custody search for distinct groups returns the first groups of a full scan of its fuel.
+  `Consensus/Proofs/DataAvailability/Custody.lean`: `custodyScan` (new) keeps each group of the IDs `id + i`, for `i < fuel`, at its first occurrence, with wraparound at `2^256`.
+  `collectGroups_eq_custodyScan` (new) states the whole result of the search.
+  It succeeds exactly when the scan finds at least `count` groups, and its error gives the number found.
+  `getCustodyGroups_eq_custodyScan` (new) gives the sorted groups for a count below the number of groups, and `exists_getCustodyGroups_eq_ok_iff` (new) states when the choice of the groups succeeds.
+  `exists_getCustodyColumns_eq_ok_iff` and `getCustodyColumns_eq_error_iff` (new): the custody columns succeed or fail exactly as the choice of the groups does.
+  `Consensus/Proofs/DataAvailability/Sampling.lean`: `exists_getSamplingColumns_eq_ok_iff` and `getSamplingColumns_eq_error_iff` (new) state the same for sampling, at the sampling size.
+
+- In Lean on the PQ branch, KECCAK256 of the range that CALLDATACOPY or CODECOPY just wrote hashes the zero-padded window of the source (`Execution/Proofs/Evm/Instructions/MemoryData.lean`).
+  `keccak256Step_of_copyToMemory` (new): the hash keeps memory, pays only its price, pushes the hash of that window and moves to the next byte.
+  `memoryReadBytes_copyToMemory` (new): after the copy, its range reads as the window of the source, with zeros past its end.
+
+- In Lean on the PQ branch, KECCAK256 of the range that CALLDATACOPY or CODECOPY wrote, on the memory the copy left, hashes the zero-padded window of the source (`Execution/Proofs/Evm/Instructions/MemoryData.lean`).
+  `keccak256Step_of_copyToMemory` (new) states the step in full: it pays only its price, pushes the hash of that window, keeps memory and moves to the next byte.
+  It needs a size of memory that is a multiple of 32 before the copy.
+  `memoryReadBytes_copyToMemory` (new): after the copy, its range reads as the window of the source, with zeros past its end, under the same condition.
+  `extendMemory_copyToMemory` (new): after the copy, a read of the same range grows nothing.
+  `Execution/Proofs/Evm/Instructions/StackOnly.lean`: `keccak256Step_of_extendMemory_eq_zero` (new) states that KECCAK256 on a range that needs no growth pays only its price and keeps memory.
+  `extendMemory_of_le` moves to `Execution/Proofs/Evm/Gas/Memory.lean`; see the changes that break callers.
+
+- In Lean on the PQ branch, the penalties that a validator cannot pay in epoch rewards and penalties have a closed form (`Consensus/Proofs/Transition/EpochRewards.lean`).
+  `applyRewardPenaltyNat` (new): one step on a natural balance, which adds the reward and subtracts the penalty, stopping at zero.
+  `unpaidPenalty` (new) sums, over a list of rewards and penalties, the part of each penalty above the balance plus its reward.
+  `unpaidPenalty_eq_max_prefix` (new): that total is the largest amount by which the penalties of a prefix exceed the start balance plus its rewards.
+  `unpaidPenalty_balance` (new): the final balance plus the penalties is the start balance plus the rewards plus that total.
+  `unpaidPenalty_eq_zero_of_sum_le` (new): that total is zero when the start balance covers every penalty.
+  `toNat_foldlM_addChecked_saturatingSub` (new): a successful checked run over delta sets ends at the natural run.
+  `foldlM_applyAllDeltas_balance_unpaid` (new): when a list of delta sets applies, each balance in the registry obeys that equation.
+  `processRewardsAndPenalties_balance_unpaid_of_altair` and `processRewardsAndPenalties_balance_unpaid_of_lt_altair` (new) state that equation for a successful step after the first epoch.
+  From Altair it applies the deltas of each flag, then the inactivity deltas, and each stops at zero; before Altair one summed pair applies once.
+
 - In Lean on the PQ branch, from Altair to Heze, the sync aggregate step run again on its own result repeats its reward fold.
   `Consensus/Proofs/Transition/SyncAggregate.lean`: `processSyncAggregate_replay` (new) states that the second run is the reward fold of the first, with its reward, share, members and proposer, on the result.
   `SyncAggregateRun.members_ne_nil` (new): the members of a successful step, each paired with its bit, are not empty, since the reward divides by its size.
@@ -3252,6 +3291,10 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, `EthLib.Execution.Evm.Logic.extendMemory_of_le` moves from `Execution/Proofs/Evm/Logic/Region.lean` to `Execution/Proofs/Evm/Gas/Memory.lean`, as `EthLib.Execution.Evm.extendMemory_of_le`, so that the instruction proofs use it.
+  Its statement does not change.
+  A caller that writes `Logic.extendMemory_of_le`, or that opens only `EthLib.Execution.Evm.Logic`, now names `EthLib.Execution.Evm.extendMemory_of_le`.
 
 - In Lean on the PQ branch, `Logic.popTopics_append` moves from `Execution/Proofs/Evm/Logic/Log.lean` to `Execution/Proofs/Evm/Instructions/LogData.lean`, as `popTopics_append` in the namespace `EthLib.Execution.Evm`, so that the LOG step lemmas use it.
   Its statement does not change.

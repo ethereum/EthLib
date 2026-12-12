@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Proofs.ByteOrder
 public import EthLib.Base.Proofs.U256
 public import EthLib.Execution.Evm.Instructions.MemoryData
+public import EthLib.Execution.Proofs.Evm.Instructions.StackOnly
 public import EthLib.Execution.Proofs.Evm.Machine.Memory
 public import EthLib.Execution.Proofs.Evm.Step
 
@@ -767,5 +768,118 @@ theorem size_memoryDataStep_mod {op : Op}
         rw [ceil32_of_mod m3] at hcover
         rw [size_memoryReadBytes (Nat.le_of_not_gt inside), size_memoryExtend, m4]
         exact hcover
+
+/-! ## Hashing a copied range -/
+
+/-- A copy writes the window of the source over memory that holds its range, if not empty. -/
+private theorem copyToMemory_eq_memoryWrite {base : Nat} {data : ByteArray}
+    {evm after : Evm fork Meter} {start offset size : U256} {rest : List U256}
+    (hstack : evm.stack.val = start :: offset :: size :: rest) (hmod : evm.memory.size % 32 = 0)
+    (h : copyToMemory base data evm = .ok after) :
+    ∃ memory : ByteArray,
+      (size ≠ 0 → start.toNat + size.toNat ≤ memory.size) ∧
+      after.memory = memoryWrite memory start.toNat (bufferBytes data offset.toNat size.toNat) := by
+  unfold copyToMemory at h
+  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  obtain ⟨rfl, s1, m1, -⟩ := popWord_of_stack hstack h1
+  obtain ⟨rfl, s2, m2, -⟩ := popWord_of_stack s1 h2
+  obtain ⟨rfl, -, m3, -⟩ := popWord_of_stack s2 h3
+  -- The charge grows memory to hold the range of the copy.
+  have hmod3 : e3.memory.size % 32 = 0 := by rw [m3, m2, m1]; exact hmod
+  exact ⟨e4.memory, le_size_chargeGasAndMemory hmod3 h4 (start, size) (by simp), rfl⟩
+
+/-- After a copy to memory, its range reads as the bytes of the source from the offset.
+
+The source reads as zeros past its end.
+
+Memory must start at a size that is a multiple of 32, as every frame keeps it. -/
+theorem memoryReadBytes_copyToMemory {base : Nat} {data : ByteArray}
+    {evm after : Evm fork Meter} {start offset size : U256} {rest : List U256}
+    (hstack : evm.stack.val = start :: offset :: size :: rest) (hmod : evm.memory.size % 32 = 0)
+    (h : copyToMemory base data evm = .ok after) :
+    memoryReadBytes after.memory start.toNat size.toNat =
+      bufferBytes data offset.toNat size.toNat := by
+  obtain ⟨memory, fit, written⟩ := copyToMemory_eq_memoryWrite hstack hmod h
+  by_cases empty : size = 0
+  · -- A read of no bytes and a window of no bytes are both empty.
+    subst empty
+    rw [memoryReadBytes, ite_eq_left (by simp)]
+    exact (ByteArray.ext (Array.eq_empty_of_size_eq_zero (size_bufferBytes _ _ 0))).symm
+  · have read := memoryReadBytes_memoryWrite (memory := memory) (start := start.toNat)
+      (value := bufferBytes data offset.toNat size.toNat)
+      (by rw [size_bufferBytes]; exact fit empty)
+    rwa [size_bufferBytes, ← written] at read
+
+/-- After a copy to memory, memory holds its range, so a read of it right then grows nothing. -/
+theorem extendMemory_copyToMemory {base : Nat} {data : ByteArray}
+    {evm after : Evm fork Meter} {start offset size : U256} {rest : List U256}
+    (hstack : evm.stack.val = start :: offset :: size :: rest)
+    (h : copyToMemory base data evm = .ok after) :
+    extendMemory after.memory.size [(start, size)] = ⟨0, 0⟩ := by
+  rw [copyToMemory_cons hstack] at h
+  dsimp only at h
+  -- The charge grows memory past the rounded end of the range, onto a multiple of 32.
+  have cover := le_ceil32_add_expandBy evm.memory.size [(start, size)] (start, size) (by simp)
+  have rounded := ceil32_add_expandBy_mod evm.memory.size [(start, size)]
+  have whole := ceil32_mod evm.memory.size
+  generalize (extendMemory evm.memory.size [(start, size)]).expandBy = grown at h cover rounded
+  cases charged : GasMeter.charge evm.gas
+      (base + OPCODE_COPY_PER_WORD * wordCount size.toNat +
+        (extendMemory evm.memory.size [(start, size)]).cost) with
+  | error err => simp only [charged, Except.map, reduceCtorEq] at h
+  | ok gas =>
+    simp only [charged, Except.map, Except.ok.injEq] at h
+    subst after
+    apply extendMemory_eq_zero
+    intro range member
+    rw [List.mem_singleton.mp member]
+    by_cases empty : size = 0
+    · exact .inl empty
+    · refine .inr (ceil32_le (ceil32_mod _) (Nat.le_trans (cover empty) ?_))
+      -- The growth is whole words, so rounding the grown memory keeps it above the range.
+      have words : ceil32 evm.memory.size + grown ≤ ceil32 (evm.memory.size + grown) := by
+        have multiple : grown % 32 = 0 := by omega
+        clear cover rounded whole charged
+        unfold ceil32 WORD_BYTES
+        split <;> split <;> omega
+      -- A write never shrinks memory.
+      refine Nat.le_trans words (ceil32_mono ?_)
+      rw [← size_memoryExtend, memoryWrite_eq]
+      split
+      · exact Nat.le_refl _
+      · simp only [ByteArray.size_append, ByteArray.size_extract]
+        omega
+
+/-- KECCAK256 of a copied range, on the memory the copy left, hashes the zero-padded source window.
+
+It pays only its price, keeps memory and moves to the next byte.
+
+Use the message data for CALLDATACOPY and the executing code for CODECOPY. -/
+theorem keccak256Step_of_copyToMemory {base : Nat} {data : ByteArray}
+    {evm copied hashInput : Evm fork Meter} {start offset size : U256}
+    {copyRest hashRest : List U256}
+    (copyStack : evm.stack.val = start :: offset :: size :: copyRest)
+    -- Memory must start at a size that is a multiple of 32, as every frame keeps it.
+    (hmod : evm.memory.size % 32 = 0)
+    (copiedOk : copyToMemory base data evm = .ok copied)
+    -- The words below the start and the size may differ from those below the copy.
+    (hashStack : hashInput.stack.val = start :: size :: hashRest)
+    (sameMemory : hashInput.memory = copied.memory) :
+    keccak256Step hashInput =
+      (GasMeter.charge hashInput.gas (keccak256Cost size)).map fun gas =>
+        { hashInput with
+          stack := ⟨keccak (bufferBytes data offset.toNat size.toNat) :: hashRest,
+            length_cons_le (dropped := [start, size]) hashStack (by simp)⟩,
+          gas, pc := hashInput.pc + 1 } := by
+  have noGrowth := extendMemory_copyToMemory copyStack copiedOk
+  have read := memoryReadBytes_copyToMemory copyStack hmod copiedOk
+  rw [← sameMemory] at noGrowth read
+  rw [keccak256Step_of_extendMemory_eq_zero hashStack noGrowth]
+  simp only [read]
 
 end EthLib.Execution.Evm

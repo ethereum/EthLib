@@ -18,21 +18,32 @@ theorem ensure_ok_iff {ε : Type} {condition : Prop} [Decidable condition] {erro
   unfold ensure
   split <;> simp_all
 
+/-- An assertion fails exactly when its condition fails, and then with its own error. -/
+theorem ensure_eq_error_iff {ε : Type} {condition : Prop} [Decidable condition]
+    {error other : ε} :
+    ensure condition error = .error other ↔ ¬condition ∧ other = error := by
+  unfold ensure
+  split <;> simp_all [eq_comm]
+
 /-- A failed assertion fails with its own error. -/
 theorem eq_of_ensure_eq_error {ε : Type} {condition : Prop} [Decidable condition]
-    {error other : ε} (failed : ensure condition error = .error other) : other = error := by
-  unfold ensure at failed
-  split at failed <;> simp_all
+    {error other : ε} (failed : ensure condition error = .error other) : other = error :=
+  (ensure_eq_error_iff.mp failed).2
 
 /-- A step after a success runs on the value of that success.
 
 Rewriting with it, instead of unfolding the bind, leaves the value unevaluated. -/
 theorem ok_bind {ε α β : Type} (a : α) (g : α → Except ε β) : (Except.ok a >>= g) = g a := rfl
 
+/-- Two steps in sequence fail exactly when the first fails, or the second fails on its value. -/
+theorem bind_eq_error_iff {ε α β : Type} {x : Except ε α} {g : α → Except ε β} {e : ε} :
+    x >>= g = .error e ↔ x = .error e ∨ ∃ a, x = .ok a ∧ g a = .error e := by
+  cases x <;> simp [bind, Except.bind]
+
 /-- Two steps in sequence fail when the first fails, or when the second fails on its value. -/
 theorem bind_eq_error {ε α β : Type} {x : Except ε α} {g : α → Except ε β} {e : ε}
-    (h : x >>= g = .error e) : x = .error e ∨ ∃ a, x = .ok a ∧ g a = .error e := by
-  cases x <;> simp_all [bind, Except.bind]
+    (h : x >>= g = .error e) : x = .error e ∨ ∃ a, x = .ok a ∧ g a = .error e :=
+  bind_eq_error_iff.mp h
 
 /-- A check followed by a step succeeds exactly when the check passes and the step succeeds. -/
 theorem bind_unit_ok_iff {ε β : Type} {x : Except ε Unit} {g : Unit → Except ε β} {y : β} :
