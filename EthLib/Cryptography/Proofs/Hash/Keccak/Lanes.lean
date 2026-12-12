@@ -333,12 +333,8 @@ theorem Lanes2.bytes_read (b : ByteArray) (offset : Nat) (h : offset + 16 ≤ b.
     (Lanes2.read b offset).bytes = Base.readBytes b offset 16 h := by
   apply Vector.ext
   intro j hj
-  have hread : (Base.readBytes b offset 16 h)[j] = Base.byteAtOrZero b (offset + j) := by
-    simp only [Base.readBytes_eq_ofFn_data, Vector.getElem_ofFn, Base.byteAtOrZero,
-      dite_eq_left_of_eq_true (eq_true (show offset + j < b.size by omega))]
-    rfl
   -- Byte `j` is byte `j mod 8` of the lane that holds it, read from the buffer.
-  rw [hread, getElem_lanes2_bytes _ _ hj]
+  rw [Base.getElem_readBytes h hj, ← Base.byteAtOrZero_of_lt, getElem_lanes2_bytes _ _ hj]
   simp only [Lanes2.read]
   split
   · rw [getD_bytesOfLane_laneAt _ _ _ (by omega), Nat.mod_eq_of_lt ‹_›]
@@ -358,12 +354,8 @@ theorem Lanes4.bytes_read (b : ByteArray) (offset : Nat) (h : offset + 32 ≤ b.
     (Lanes4.read b offset).bytes = Base.readBytes b offset 32 h := by
   apply Vector.ext
   intro j hj
-  have hread : (Base.readBytes b offset 32 h)[j] = Base.byteAtOrZero b (offset + j) := by
-    simp only [Base.readBytes_eq_ofFn_data, Vector.getElem_ofFn, Base.byteAtOrZero,
-      dite_eq_left_of_eq_true (eq_true (show offset + j < b.size by omega))]
-    rfl
   -- Byte `j` is byte `j mod 8` of the lane that holds it, read from the buffer.
-  rw [hread, getElem_lanes4_bytes _ _ hj]
+  rw [Base.getElem_readBytes h hj, ← Base.byteAtOrZero_of_lt, getElem_lanes4_bytes _ _ hj]
   simp only [Lanes4.read]
   split_ifs <;> rw [getD_bytesOfLane_laneAt _ _ _ (by omega)] <;>
     exact congrArg (Base.byteAtOrZero b) (by omega)

@@ -30,6 +30,11 @@ theorem readBytes_eq_ofFn_data (b : ByteArray) (offset n : Nat) (h : offset + n 
       Vector.ofFn fun i => b.data[offset + i.val]'(by simp only [ByteArray.size] at h; omega) :=
   rfl
 
+/-- Byte `j` of a read of `n` bytes is the byte of the buffer at `offset + j`. -/
+theorem getElem_readBytes {b : ByteArray} {offset n j : Nat} (h : offset + n ≤ b.size)
+    (hj : j < n) : (readBytes b offset n h)[j] = b[offset + j] :=
+  Vector.getElem_ofFn ..
+
 /-- Reading the bytes of an object returns that object. -/
 @[simp] theorem readBytes_bytesOfVector {n : Nat} (v : Vector UInt8 n) (h) :
     readBytes (bytesOfVector v) 0 n h = v := by
