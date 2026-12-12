@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `validators_le_of_chainSteps` (new, `Consensus/Proofs/Transition/ValidatorRoom.lean`) shows that along a chain, at every fork, the number of validators grows by at most `MAX_PENDING_DEPOSITS_PER_EPOCH` for each epoch and `MAX_DEPOSITS` for each slot after the first state's latest block ([#6192](https://github.com/ethereum/EthLib/pull/6192), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `processUpgrades_validators_size` (new, same file) shows that the upgrades due at a slot keep the number of validators.
+  `le_of_chainSteps_of_headerCharge` (new, `Consensus/Proofs/Transition/RootLinks.lean`) bounds a measure along a chain whose steps each charge for the rise of the slot of the latest block header and may spend an allowance, which the bound adds at the last state, and both `validators_le_of_chainSteps` and the proof of `registries_le_of_chainSteps` read it.
+  `GenesisRegistryRoom` (new definition, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) is the room of the number of validators of a run's first state through a horizon.
+  `anchorRegistryRoom_of_run` (new, same file) derives the anchor's registry room from that room, along a run from that state, for an anchor whose epoch is at most the horizon and a preset with `0 < SLOTS_PER_EPOCH`.
+  `genesisRegistryRoom_mainnet_iff` and `genesisRegistryRoom_mainnet` (new, same file) state that room on mainnet: a genesis registry of at most `2^20` validators leaves room for every horizon up to 2082406399 epochs.
+  `Execution.finalized_ancestor_of_heads_or_apriori_of_genesisRoom` and `Execution.observedRestart_covers_or_apriori_of_genesisRoom` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/AnchorApriori.lean`) take, from Gloas, `GenesisRegistryRoom` of the genesis state through the horizon in place of the anchor's room.
+  `Execution.confirmedWalk_end_on_honest_heads_of_genesisRoom` (new, `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean`) takes it, from Gloas, through the epoch after the horizon.
+  All three also take, from Gloas, `anchorInHorizon`, that the anchor's epoch is at most the horizon.
+  No existing statement changes.
+
 - In Lean, the balance of previous-epoch participants is at most the active balance plus the stake of those that exit now ([#6180](https://github.com/ethereum/EthLib/pull/6180)).
   `getTotalBalance_le_active_add_exiting` (new, `Consensus/Proofs/Transition/FfgJustification.lean`) states it, for a registry within the limit of the preset.
   The active balance is that of the current epoch, and the participants that exit are those whose validators exit at the current epoch.
