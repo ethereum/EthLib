@@ -152,4 +152,9 @@ theorem toPoint_mulGroupOrder {P : G1} (h : Valid P) :
   simp only [smul_smul, ← pow_two]
   rw [nsmul_add, neg_nsmul, smul_smul, ← pow_add]
 
+/-- Two valid points with the same group element have the same affine coordinates. -/
+theorem toAffine_congr {P Q : G1} (hP : G1.Valid P) (hQ : G1.Valid Q)
+    (h : G1.toPoint P = G1.toPoint Q) : P.isInfinity = Q.isInfinity ∧ P.toAffine = Q.toAffine :=
+  Law.toAffine_congr Fp.embedding 4 hP hQ h
+
 end EthLib.Cryptography.Bls.G1

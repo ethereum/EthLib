@@ -761,6 +761,13 @@ theorem uncompress_injective {b₁ b₂ : Vector UInt8 96} {q : G2}
   -- Both byte strings equal G2.compress q.
   rw [← compress_uncompress h₁, compress_uncompress h₂]
 
+/-- Two valid points with the same group element have the same compressed form. -/
+theorem compress_congr {Q Q' : G2} (hQ : G2.Valid Q) (hQ' : G2.Valid Q')
+    (h : G2.toPoint Q = G2.toPoint Q') : G2.compress Q = G2.compress Q' := by
+  obtain ⟨hi, ha⟩ := toAffine_congr hQ hQ' h
+  unfold compress
+  rw [hi, ha]
+
 end G2
 
 end EthLib.Cryptography.Bls

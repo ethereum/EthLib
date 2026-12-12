@@ -39,88 +39,6 @@ open EthLib.Cryptography.Kzg.Constants
 open EthLib.Cryptography.Kzg.BitReversal
 open scoped EthLib.Cryptography.Bls.Fr
 
-/-! ## Canonical compression of equal `G1` curve points -/
-
-/-- Valid points of `G1` with the same group element compress to the same 48 bytes.
-
-Decompression gives a canonical point, with `z = 1` or at infinity, and the same group element.
-
-Compressing that canonical point gives back the original bytes.
--/
-theorem compress_eq_of_toPoint_eq {p₁ p₂ : G1}
-    (hv₁ : G1.Valid p₁) (hv₂ : G1.Valid p₂)
-    (heq : G1.toPoint p₁ = G1.toPoint p₂) :
-    G1.compress p₁ = G1.compress p₂ := by
-  obtain ⟨q₁, hunc₁, hpt₁⟩ := G1.uncompress_compress hv₁
-  obtain ⟨q₂, hunc₂, hpt₂⟩ := G1.uncompress_compress hv₂
-  rw [← G1.compress_uncompress hunc₁, ← G1.compress_uncompress hunc₂]
-  -- Extract the canonical z = 1 representatives produced by `uncompress`.
-  have hrep : q₁ = q₂ := by
-    have hpt : G1.toPoint q₁ = G1.toPoint q₂ := hpt₁.trans (heq.trans hpt₂.symm)
-    -- Decompression returns either `zero` or a point `(x, y, 1)`.
-    have hshape (b : Vector UInt8 48) (q : G1) (hu : G1.uncompress b = .ok q) :
-        q = G1.zero ∨ (q.z = Bls.Fp.one ∧ ¬ q.isInfinity = true) := by
-      obtain rfl | ⟨x, y, -, -, rfl⟩ := G1.uncompress_eq_zero_or hu
-      · exact Or.inl rfl
-      · refine Or.inr ⟨rfl, ?_⟩
-        change ¬ Bls.Fp.one.isZero = true
-        rw [Bls.Fp.one_isZero]
-        decide
-    rcases hshape _ _ hunc₁ with rfl | ⟨hz₁, hni₁⟩ <;>
-      rcases hshape _ _ hunc₂ with rfl | ⟨hz₂, hni₂⟩
-    · rfl
-    · exfalso
-      rw [G1.toPoint_zero] at hpt
-      have hz2 : Bls.Fp.toZMod q₂.z ≠ 0 :=
-        fun h0 => hni₂ (G1.isZero_iff.mpr h0)
-      have hvq₂ : G1.Valid q₂ := G1.uncompress_valid hunc₂
-      rw [G1.toPoint, WeierstrassCurve.Jacobian.Point.toAffine_of_Z_ne_zero hvq₂ hz2] at hpt
-      cases hpt
-    · exfalso
-      rw [G1.toPoint_zero] at hpt
-      have hz1 : Bls.Fp.toZMod q₁.z ≠ 0 :=
-        fun h0 => hni₁ (G1.isZero_iff.mpr h0)
-      have hvq₁ : G1.Valid q₁ := G1.uncompress_valid hunc₁
-      rw [G1.toPoint, WeierstrassCurve.Jacobian.Point.toAffine_of_Z_ne_zero hvq₁ hz1] at hpt
-      cases hpt
-    · have hz1 : Bls.Fp.toZMod q₁.z ≠ 0 :=
-        fun h0 => hni₁ (G1.isZero_iff.mpr h0)
-      have hz2 : Bls.Fp.toZMod q₂.z ≠ 0 :=
-        fun h0 => hni₂ (G1.isZero_iff.mpr h0)
-      have hvq₁ : G1.Valid q₁ := G1.uncompress_valid hunc₁
-      have hvq₂ : G1.Valid q₂ := G1.uncompress_valid hunc₂
-      rw [G1.toPoint, G1.toPoint,
-        WeierstrassCurve.Jacobian.Point.toAffine_of_Z_ne_zero hvq₁ hz1,
-        WeierstrassCurve.Jacobian.Point.toAffine_of_Z_ne_zero hvq₂ hz2] at hpt
-      injection hpt with hx hy
-      have hdiv1 (a : ZMod Bls.Fp.modulus) (m : Nat) :
-          a / (1 : ZMod Bls.Fp.modulus) ^ m = a := by
-        rw [one_pow, div_one]
-      have hx' : q₁.x = q₂.x := by
-        have h := hx
-        rw [G1.rep_x, G1.rep_z, G1.rep_x, G1.rep_z, hz₁, hz₂, Bls.Fp.one_def,
-          Bls.Fp.toZMod_one] at h
-        exact Bls.Fp.toZMod.injective
-          ((hdiv1 _ 2).symm.trans (h.trans (hdiv1 _ 2)))
-      have hy' : q₁.y = q₂.y := by
-        have h := hy
-        rw [G1.rep_y, G1.rep_z, G1.rep_y, G1.rep_z, hz₁, hz₂, Bls.Fp.one_def,
-          Bls.Fp.toZMod_one] at h
-        exact Bls.Fp.toZMod.injective
-          ((hdiv1 _ 3).symm.trans (h.trans (hdiv1 _ 3)))
-      cases q₁; cases q₂
-      dsimp only at hz₁ hz₂ hx' hy'
-      rw [G1.mk.injEq]
-      exact ⟨hx', hy', hz₁.trans hz₂.symm⟩
-  rw [hrep]
-
-/-- Valid points with the same group element have the same 48-byte encoding. -/
-theorem compressG1_eq_of_toPoint_eq {p₁ p₂ : G1}
-    (hv₁ : G1.Valid p₁) (hv₂ : G1.Valid p₂)
-    (heq : G1.toPoint p₁ = G1.toPoint p₂) :
-    compressG1 p₁ = compressG1 p₂ :=
-  compress_eq_of_toPoint_eq hv₁ hv₂ heq
-
 /-! ## Cell coset vanishing polynomial: `Z_k(X) = X^64 - c_k`
 
 The coset of cell `k` is `h_k * mu_64`, with `c_k = h_k^64 = omega_128^(rev_7(k))`.
@@ -1015,7 +933,7 @@ theorem fk20CellsAndProofs_eq_perCellSpec
       getElem!_bitReversalPermutation fftOut cellIndex hci_fft,
       hfft_sz]
   rw [hget_proof, hq_sz]
-  exact congrArg KZGProof.mk (compressG1_eq_of_toPoint_eq hv_fft hv_msm_q hpt_fft)
+  exact congrArg KZGProof.mk (G1.compress_congr hv_fft hv_msm_q hpt_fft)
 
 /-- The agreement of FK20 with the direct method, for a decoded blob.
 
