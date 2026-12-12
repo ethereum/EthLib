@@ -335,6 +335,58 @@ theorem prefix_custodyScan (fuel : Nat) (id : NodeID) (groups : List CustodyInde
     · exact ih (id + 1) groups
     · exact (List.prefix_append groups [groupOfId config id]).trans (ih (id + 1) _)
 
+/-- A scan of `fuel + extra` IDs is the scan of the first `fuel`, resumed for `extra` more. -/
+theorem custodyScan_add (fuel extra : Nat) (id : NodeID) (groups : List CustodyIndex) :
+    custodyScan config (fuel + extra) id groups =
+      custodyScan config extra (id + BitVec.ofNat 256 fuel)
+        (custodyScan config fuel id groups) := by
+  unfold custodyScan
+  rw [List.range_add, List.map_append, List.foldl_append, List.map_map]
+  congr 1
+  apply List.map_congr_left
+  intro i _
+  simp only [Function.comp_apply, BitVec.ofNat_add, BitVec.add_assoc]
+
+private theorem mem_foldl_appendNew (group : CustodyIndex)
+    (hits groups : List CustodyIndex) :
+    group ∈ hits.foldl (fun acc hit => if hit ∈ acc then acc else acc ++ [hit]) groups ↔
+      group ∈ groups ∨ group ∈ hits := by
+  induction hits generalizing groups with
+  | nil => simp
+  | cons hit hits ih =>
+    rw [List.foldl_cons, ih]
+    split <;> by_cases same : group = hit <;> simp_all
+
+private theorem foldl_appendNew_eq_self (hits groups : List CustodyIndex)
+    (seen : ∀ group ∈ hits, group ∈ groups) :
+    hits.foldl (fun acc hit => if hit ∈ acc then acc else acc ++ [hit]) groups = groups := by
+  induction hits with
+  | nil => rfl
+  | cons hit hits ih =>
+    simp only [List.foldl_cons, seen hit List.mem_cons_self, ↓reduceIte]
+    exact ih fun group member => seen group (List.mem_cons_of_mem _ member)
+
+/-- A scan of more than `2^256` IDs is the scan of the first `2^256`, since the IDs repeat. -/
+theorem custodyScan_eq_min_two_pow (fuel : Nat) (id : NodeID) (groups : List CustodyIndex) :
+    custodyScan config fuel id groups =
+      custodyScan config (min fuel (2 ^ 256)) id groups := by
+  rcases Nat.le_total fuel (2 ^ 256) with within | past
+  · rw [Nat.min_eq_left within]
+  · obtain ⟨extra, rfl⟩ := Nat.exists_eq_add_of_le past
+    rw [Nat.min_eq_right past, custodyScan_add]
+    -- The ID `id + 2^256` is `id` again, modulo `2^256`.
+    rw [show BitVec.ofNat 256 (2 ^ 256) = 0#256 by decide, BitVec.add_zero]
+    generalize seen : custodyScan config (2 ^ 256) id groups = found
+    unfold custodyScan
+    apply foldl_appendNew_eq_self
+    intro group member
+    obtain ⟨i, _, rfl⟩ := List.mem_map.mp member
+    -- The ID `id + i` is the ID `id + i % 2^256` of the full cycle.
+    rw [← seen, custodyScan, mem_foldl_appendNew, List.mem_map]
+    refine Or.inr ⟨i % 2 ^ 256, List.mem_range.mpr (Nat.mod_lt _ (Nat.two_pow_pos _)), ?_⟩
+    exact congrArg (fun i => groupOfId config (id + i))
+      (BitVec.eq_of_toNat_eq (by simp only [BitVec.toNat_ofNat, Nat.mod_mod]))
+
 /-- The search succeeds exactly when the scan of all its fuel finds at least `count` groups.
 
 It then returns the starting groups if they suffice, and else the first `count` of the scan.
@@ -393,6 +445,13 @@ theorem getCustodyGroups_eq_custodyScan {id : NodeID} {count : UInt64} {fuel : N
   by_cases enough : count.toNat ≤ (custodyScan config fuel id []).length
   · by_cases zero : count.toNat = 0 <;> simp [enough, zero, Except.map]
   · simp [enough, Except.map]
+
+/-- The search for groups gives the same result with any fuel past `2^256`. -/
+theorem getCustodyGroups_eq_min_two_pow (id : NodeID) (count : UInt64) (fuel : Nat) :
+    getCustodyGroups config id count fuel =
+      getCustodyGroups config id count (min fuel (2 ^ 256)) := by
+  unfold getCustodyGroups
+  rw [collectGroups_eq_custodyScan, collectGroups_eq_custodyScan, ← custodyScan_eq_min_two_pow]
 
 /-- The search for `count` groups succeeds exactly in two cases.
 
