@@ -521,6 +521,23 @@ theorem ExecutionPayloadHeader.eq_upgrade_toCapella (deneb : .dencun ≤ fork)
   · exact used
   · exact excess
 
+omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat] in
+/-- From Deneb to Fulu, a valid header of a slot before Deneb is the upgrade of its Capella header.
+
+The check requires both blob gas fields to be zero there. -/
+theorem isValidLightClientHeader_eq_upgrade_toCapella {config : Config}
+    (deneb : .dencun ≤ fork) (beforeGloas : fork < .glamsterdam)
+    {header : LightClientHeader preset fork}
+    (valid : isValidLightClientHeader config header = .ok true)
+    (early : computeEpochAtSlot preset header.beacon.slot < config.DENEB_FORK_EPOCH) :
+    header.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩ =
+      ((header.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).toCapella
+        (Nat.le_trans (by decide) deneb)).upgrade fork :=
+  have zero := isValidLightClientHeader_blobGas_zero deneb beforeGloas valid early
+  ExecutionPayloadHeader.eq_upgrade_toCapella deneb _ zero.1 zero.2
+
 omit [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
   [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat] in
@@ -594,10 +611,9 @@ theorem isValidLightClientHeader_execution_eq_upgrade_capella {config : Config}
       (getLcExecutionRoot_toCapella capella beforeGloas started early) rfl with
     equal | collision
   · -- The Capella headers agree, and a valid header of this slot uses no blob gas.
-    obtain ⟨used, excess⟩ := isValidLightClientHeader_blobGas_zero deneb beforeGloas valid early
     left
     rw [← equal]
-    exact ExecutionPayloadHeader.eq_upgrade_toCapella deneb _ used excess
+    exact isValidLightClientHeader_eq_upgrade_toCapella deneb beforeGloas valid early
   · exact .inr collision
 
 /-- From Deneb to Fulu, a valid header of a block from Deneb carries its upgraded payload header.
