@@ -377,8 +377,8 @@ theorem createStep (rules : FrameStepRules fork R)
       R caller (incorporateChild fork caller child)) {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
     result.Keeps R C evm := by
-  obtain ⟨_, _, _, _, _, _, -, sc, -, -, -, launched⟩ := createStep_eq_ok h
-  exact rules.lift (rules.sameContext sc) (rules.launchCreate inc launched)
+  obtain ⟨run, launched⟩ := createStepUsing_run h
+  exact rules.lift (rules.sameContext run.sameContext) (rules.launchCreate inc launched)
 
 /-- A successful instruction that may send a message keeps the relation. -/
 theorem messageInstruction (rules : FrameStepRules fork R)
@@ -813,8 +813,8 @@ private theorem sends_launchCreate {evm : Evm fork Meter} {value : U256}
 private theorem sends_createStep {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
     Sends evm result := by
-  obtain ⟨_, _, _, _, _, _, -, sc, -, -, -, launched⟩ := createStep_eq_ok h
-  exact Sends.lift (.of_sameContext sc) (sends_launchCreate launched)
+  obtain ⟨run, launched⟩ := createStepUsing_run h
+  exact Sends.lift (.of_sameContext run.sameContext) (sends_launchCreate launched)
 
 /-- A successful instruction that may send a message says what it sends. -/
 private theorem sends_messageInstruction {op : Op}

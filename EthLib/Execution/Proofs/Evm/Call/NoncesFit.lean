@@ -207,7 +207,7 @@ theorem step_eq_child_create_nonce_le {evm caller : Evm fork Meter} {message : M
         · rename_i run hm
           rcases messageInstruction_eq_some hm with ⟨_, rfl⟩ | ⟨_, rfl⟩
           · exact absurd create (callStep_target_ne h)
-          · obtain ⟨_, _, _, _, _, _, -, -, -, -, -, launched⟩ := createStep_eq_ok h
+          · obtain ⟨_, launched⟩ := createStepUsing_run h
             exact launchCreate_child_nonce_le launched
         · cases h
   · simp [stopStep, Functor.map, Except.map] at h
