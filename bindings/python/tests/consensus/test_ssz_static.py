@@ -259,7 +259,13 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                     marks = [pytest.mark.archive(name)]
                     # An archived case gives its value, which names its PQ data when it has some.
                     # Its bytes fail to decode, or decode to other values when the sizes fit.
-                    if fork == "heze" and "pq_data:" in (case / "value.yaml").read_text():
+                    # A case of the suite of limits gives no value, and its name says what it fills.
+                    suite = case.parent.name
+                    if suite == "ssz_limit":
+                        held = holds_pq_data(fork, container, suite, case.name)
+                    else:
+                        held = fork == "heze" and "pq_data:" in (case / "value.yaml").read_text()
+                    if held:
                         marks.append(
                             pytest.mark.xfail(
                                 raises=(SszError, AssertionError), strict=True, reason=PQ_DATA_SIZES

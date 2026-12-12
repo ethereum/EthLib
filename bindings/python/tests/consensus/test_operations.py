@@ -395,7 +395,8 @@ def test_too_many_attesting_indices_do_not_decode():
         )
 
     # At the limit the slashing decodes, and fails later on an index past the registry.
-    with raises_shape(consensus.TransitionError, f"{REJECTED}indexOutOfRange {{n}}"):
+    message = f"{REJECTED}accessor (EthLib.Consensus.AccessorError.indexOutOfRange {{n}})"
+    with raises_shape(consensus.TransitionError, message):
         consensus.process_operation(
             "minimal", FORKS["gloas"], "attester_slashing", pre, slashing(limit)
         )

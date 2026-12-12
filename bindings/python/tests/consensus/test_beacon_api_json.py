@@ -451,11 +451,12 @@ def _shape(path: Location) -> str:
 def _cases() -> tuple[tuple[str, str, str, Path], ...]:
     """Every vendored case at a fork that the types files describe."""
     # The types files describe only the forks that have a consensus version.
+    # The cases of the suite of limits check decoding at a limit, so the JSON leaves them out.
     cases = []
     for serialized in sorted(SSZ_STATIC.rglob("serialized.ssz_snappy")):
         case = serialized.parent
         preset, fork, _, container = case.relative_to(SSZ_STATIC).parts[:4]
-        if _api_fork(fork) is not None:
+        if _api_fork(fork) is not None and case.parent.name != "ssz_limit":
             cases.append((preset, fork, container, case))
     return tuple(cases)
 
