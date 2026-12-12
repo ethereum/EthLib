@@ -123,65 +123,36 @@ theorem registries_le_of_chainSteps {first last : ForkedBeaconState preset}
         (last.state.builders late).data.size ≤ (first.state.builders early).data.size +
           (last.state.slot.toNat - first.state.latestBlockHeader.slot.toNat) *
             preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat := by
-  -- Along the chain, the header's slot stays that of the first state, or is at most the state's.
-  --
-  -- Each block raises the slot of the header by at least one.
-  have holds : ∀ {forked : ForkedBeaconState preset},
-      Relation.ReflTransGen (ChainStep config checks) first forked →
-        (getCurrentEpoch first.state).toNat ≤ (getCurrentEpoch forked.state).toNat ∧
-        forked.state.validators.data.size + (getCurrentEpoch first.state).toNat *
-            preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ≤
-          first.state.validators.data.size + (getCurrentEpoch forked.state).toNat *
-            preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ∧
-        first.state.latestBlockHeader.slot.toNat ≤ forked.state.latestBlockHeader.slot.toNat ∧
-        (forked.state.latestBlockHeader.slot = first.state.latestBlockHeader.slot ∨
-          forked.state.latestBlockHeader.slot.toNat ≤ forked.state.slot.toNat) ∧
-        ∀ since : .glamsterdam ≤ forked.fork,
-          (forked.state.builders since).data.size + first.state.latestBlockHeader.slot.toNat *
-              preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat ≤
-            (first.state.builders early).data.size +
-              forked.state.latestBlockHeader.slot.toNat *
-                preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat := by
-    intro forked reach
-    induction reach with
-    | refl =>
-      exact ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, .inl rfl, fun _ => Nat.le_refl _⟩
-    | @tail middle after reach step more =>
-      have since : .glamsterdam ≤ middle.fork := Nat.le_trans early (fork_le_of_chainSteps reach)
-      obtain ⟨epochs, validators, headerUp, kept, builders⟩ := more
-      have builders := builders since
-      have late : .glamsterdam ≤ after.fork := Nat.le_trans since step.fork_le
-      obtain ⟨epochsStep, validatorsStep, slotUp, slotCase | blockCase⟩ :=
-        ChainStep.registries_le step since late
-      · obtain ⟨header, size⟩ := slotCase
-        refine ⟨Nat.le_trans epochs epochsStep, by omega, by rw [header]; exact headerUp,
-          ?_, fun _ => by rw [header, size]; exact builders⟩
-        rcases kept with first | below
-        · exact .inl (header.trans first)
-        · exact .inr (by rw [header]; omega)
-      · obtain ⟨newer, header, slot, size⟩ := blockCase
-        rw [header, slot]
-        have more : (middle.state.latestBlockHeader.slot.toNat + 1) *
-            preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat ≤
-            middle.state.slot.toNat * preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat :=
-          Nat.mul_le_mul_right _ newer
-        rw [Nat.add_mul, Nat.one_mul] at more
-        exact ⟨Nat.le_trans epochs epochsStep, by omega, by omega, .inr (Nat.le_refl _),
-          fun _ => by omega⟩
-  obtain ⟨epochs, validators, headerUp, kept, builders⟩ := holds steps
-  refine ⟨?_, fun late => ?_⟩
-  · rw [Nat.sub_mul]
-    have := Nat.mul_le_mul_right preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat epochs
-    omega
-  · have builders := builders late
-    rcases kept with same | below
-    · rw [same] at builders
-      omega
-    · have later := Nat.mul_le_mul_right preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat below
-      have before := Nat.mul_le_mul_right preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat
-        headerUp
-      rw [Nat.sub_mul]
-      omega
+  -- Each state of the chain is from Gloas on.
+  have since : ∀ {x : ForkedBeaconState preset},
+      Relation.ReflTransGen (ChainStep config checks) first x → .glamsterdam ≤ x.fork :=
+    fun reach => Nat.le_trans early (fork_le_of_chainSteps reach)
+  -- The validators grow only at epoch ends, with no charge per block.
+  have validators := le_of_chainSteps_of_headerCharge steps (·.state.validators.data.size)
+    (fun x => (getCurrentEpoch x.state).toNat * preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat) 0
+    fun reach step => Nat.le_add_right_of_le
+      (ChainStep.registries_le step (since reach) (since (.tail reach step))).2.1
+  -- The builders grow by at most one payload's builder deposit requests for each block.
+  have builders := le_of_chainSteps_of_headerCharge steps
+    (fun x => if gloas : .glamsterdam ≤ x.fork then (x.state.builders gloas).data.size else 0)
+    (fun _ => 0) preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat fun {x y} reach step => by
+      have early := since reach
+      have late := since (.tail reach step)
+      obtain ⟨-, -, -, ⟨header, size⟩ | ⟨newer, header, slot, size⟩⟩ :=
+        ChainStep.registries_le step early late
+      · simp only [early, late, ↓reduceDIte, header, Nat.sub_self, Nat.zero_mul, size]
+        omega
+      · have charge := Nat.mul_le_mul_right preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat
+          (show 1 ≤ y.state.latestBlockHeader.slot.toNat - x.state.latestBlockHeader.slot.toNat by
+            rw [header, slot]
+            omega)
+        simp only [early, late, ↓reduceDIte, Nat.one_mul] at charge ⊢
+        omega
+  have epochs := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps steps)
+  have fewer := Nat.mul_le_mul_right preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat epochs
+  refine ⟨by rw [Nat.sub_mul]; omega, fun late => ?_⟩
+  simp only [early, late, ↓reduceDIte] at builders
+  omega
 
 /-- From Gloas, room at the first state of a chain keeps both registries small, across forks.
 
