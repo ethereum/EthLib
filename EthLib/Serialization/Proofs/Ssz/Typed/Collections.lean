@@ -42,22 +42,33 @@ theorem ofElements_eq {α : Type} [SszType α] (elements : List Value) :
     ofElements (α := α) elements = List.toArray <$> elements.mapM ofValue := by
   simp [ofElements, ofElementsOnto_eq]
 
-variable {α : Type} [SszType α] [LawfulSszType α]
+variable {α : Type} [SszType α]
 
 /-- Elements that each read back from their value read back as a list. -/
-theorem ofElements_map_of {α : Type} [SszType α]
-    (back : ∀ a : α, ofValue (toValue a) = .ok a) (items : List α) :
+theorem ofElements_map_of_mem {α : Type} [SszType α] {items : List α}
+    (back : ∀ a ∈ items, ofValue (toValue a) = .ok a) :
     ofElements (items.map toValue) = .ok items.toArray := by
   suffices read : (items.map toValue).mapM (ofValue (α := α)) = .ok items by
     simp [ofElements_eq, read, Functor.map, Except.map]
   induction items with
   | nil => rfl
   | cons item rest ih =>
-    simp [List.mapM_cons, back, ih, bind, Except.bind, pure, Except.pure]
+    simp [List.mapM_cons, back item List.mem_cons_self,
+      ih fun a member => back a (List.mem_cons_of_mem _ member), bind, Except.bind, pure,
+      Except.pure]
+
+/-- When every value of the type reads back, a list of its values reads back. -/
+theorem ofElements_map_of {α : Type} [SszType α]
+    (back : ∀ a : α, ofValue (toValue a) = .ok a) (items : List α) :
+    ofElements (items.map toValue) = .ok items.toArray :=
+  ofElements_map_of_mem fun a _ => back a
 
 /-- Converted elements read back as the elements they came from. -/
-theorem ofElements_map (items : List α) : ofElements (items.map toValue) = .ok items.toArray :=
+theorem ofElements_map [LawfulSszType α] (items : List α) :
+    ofElements (items.map toValue) = .ok items.toArray :=
   ofElements_map_of LawfulSszType.ofValue_toValue items
+
+variable [LawfulSszProjection α]
 
 /-- Elements that read back are the values that their typed elements stand for. -/
 theorem map_toValue_of_ofElements {elements : List Value} {items : Array α}
@@ -85,7 +96,7 @@ theorem map_toValue_of_ofElements {elements : List Value} {items : Array α}
       | ok others =>
         simp only [head, tail, pure, Except.pure, Except.ok.injEq] at read
         subst read
-        simp [LawfulSszType.toValue_of_ofValue head, ih tail]
+        simp [LawfulSszProjection.toValue_of_ofValue head, ih tail]
 
 /-- Elements that fit the element type all read, and the array has one item for each. -/
 theorem ofElements_ok {elements : List Value} (each : ∀ value ∈ elements, Fits (desc α) value) :
@@ -99,19 +110,20 @@ theorem ofElements_ok {elements : List Value} (each : ∀ value ∈ elements, Fi
   | cons element rest ih =>
     obtain ⟨others, tail, size⟩ := ih fun value mem => each value (List.mem_cons_of_mem _ mem)
     cases head : ofValue (α := α) element with
-    | error fault => exact absurd head (LawfulSszType.ofValue_ne_error (each _ List.mem_cons_self))
+    | error fault =>
+      exact absurd head (LawfulSszProjection.ofValue_ne_error (each _ List.mem_cons_self))
     | ok item =>
       exact ⟨item :: others, by simp [List.mapM_cons, head, tail, bind, Except.bind, pure,
         Except.pure], by simp [size]⟩
 
 /-- Every converted element fits the element type. -/
 theorem forall_fits_map (items : List α) : ∀ value ∈ items.map toValue, Fits (desc α) value := by
-  simpa using fun item _ => LawfulSszType.fits item
+  simpa using fun item _ => LawfulSszProjection.fits item
 
 end SszType
 
 /-- The bytes of elements written one after another are those of the untyped encoder. -/
-theorem encodeElementsOnto_eq {α : Type} [SszType α] [LawfulSszType α] (items : Array α)
+theorem encodeElementsOnto_eq {α : Type} [SszType α] [LawfulSszProjection α] (items : Array α)
     (i : Nat) (out : ByteArray) :
     encodeElementsOnto items i out =
       (serializeEach (desc α) ((items.toList.drop i).map toValue)).map
@@ -120,7 +132,7 @@ theorem encodeElementsOnto_eq {α : Type} [SszType α] [LawfulSszType α] (items
   by_cases inside : i < items.size
   · rw [dite_eq_left inside,
       List.drop_eq_getElem_cons (by simpa using inside), List.map_cons, serializeEach_cons,
-      LawfulSszType.encode_eq]
+      LawfulSszProjection.encode_eq]
     simp only [Array.getElem_toList]
     cases serialize (desc α) (toValue items[i]) with
     | error fault => rfl
@@ -139,7 +151,7 @@ termination_by items.size - i
 /--
 The bytes of fixed-size elements, written one after another, are those of the untyped encoder.
 -/
-theorem encodeFixedElements_eq {α : Type} [SszType α] [LawfulSszType α]
+theorem encodeFixedElements_eq {α : Type} [SszType α] [LawfulSszProjection α]
     (fixed : (desc α).isFixed) (items : Array α) :
     encodeFixedElements items =
       serializeSequence (desc α) (items.toList.map toValue) := by
@@ -287,10 +299,11 @@ instance {limit : Nat} : LawfulSszType (Bitlist limit) where
     cases fits with
     | bitList within => simp [ofValue, within] at made
 
-instance {α : Type} [SszType α] [LawfulSszType α] : LawfulSszType (ProgressiveList α) where
-  wellFormed := LawfulSszType.wellFormed (α := α)
+/-- A progressive list is a lawful projection when its elements are. -/
+instance ProgressiveList.lawfulProjection {α : Type} [SszType α] [LawfulSszProjection α] :
+    LawfulSszProjection (ProgressiveList α) where
+  wellFormed := LawfulSszProjection.wellFormed (α := α)
   fits l := .progressiveList rfl (forall_fits_map l.data.toList)
-  ofValue_toValue l := by simp [toValue, ofValue, ofElements_map, Functor.map, Except.map]
   toValue_of_ofValue {value l} made := by
     cases value <;> simp only [ofValue] at made <;> try cases made
     rename_i elements
@@ -311,6 +324,18 @@ instance {α : Type} [SszType α] [LawfulSszType α] : LawfulSszType (Progressiv
         serialize_progressiveList_seq, boundCheck, bind, Except.bind]
     · simp only [encode, fixed, Bool.false_eq_true, ite_false]
       rfl
+
+/-- A progressive list whose elements each read back from their values reads back. -/
+theorem ProgressiveList.ofValue_toValue_of {α : Type} [SszType α] {l : ProgressiveList α}
+    (back : ∀ a ∈ l.data, ofValue (toValue a) = .ok a) : ofValue (toValue l) = .ok l := by
+  have read : ofElements (l.data.toList.map toValue) = .ok l.data := by
+    simpa using ofElements_map_of_mem (items := l.data.toList) fun a member =>
+      back a (Array.mem_toList_iff.mp member)
+  simp [toValue, ofValue, read, Functor.map, Except.map]
+
+instance {α : Type} [SszType α] [LawfulSszType α] : LawfulSszType (ProgressiveList α) :=
+  .ofProjection fun _ =>
+    ProgressiveList.ofValue_toValue_of fun a _ => LawfulSszType.ofValue_toValue a
 
 instance : LawfulSszType ProgressiveBitlist where
   wellFormed := rfl
