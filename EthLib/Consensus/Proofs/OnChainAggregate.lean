@@ -857,7 +857,9 @@ theorem processAttestation_onChainAggregate_of_gossip (electra : .pectra ≤ for
   obtain ⟨committees, valid⟩ := onChainAggregate_checks_of_gossip_of_runKept electra sameData
     accepted within small distinct joined voteRun blockRun voteContext blockContext final
     lookahead voteInRing blockInRing
-  -- From Electra the deadline of the inclusion window is gone.
+  -- From Electra the pre-Deneb one-epoch slot limit does not apply.
+  --
+  -- The target must still be in the current or previous epoch, which `recent` gives.
   have deadline : fork < .dencun →
       block.slot.toNat ≤ data.slot.toNat + preset.SLOTS_PER_EPOCH.toNat := fun dencun =>
     absurd (Nat.le_trans (by decide : Base.Fork.dencun ≤ .pectra) electra)

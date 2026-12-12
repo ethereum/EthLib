@@ -25,7 +25,7 @@ Not yet released.
   It takes the premises of `onChainAggregate_checks_of_gossip_of_runKept` on the gossip and the runs that keep the committees and keys.
   It takes those of `processAttestation_exists_ok` on the shared data and on the state of the block, and gives each attester the timely target flag when the target root matches.
   It takes no premise that the target epoch is the epoch of the slot: `slotEpoch_of_gossip` (new, same file) derives it from the gossip acceptance.
-  It takes no deadline premise either, since from Electra the inclusion window has none.
+  It takes no premise for the pre-Deneb one-epoch slot limit, which does not apply from Electra; the target must still be in the current or previous epoch.
   `computeOnChainAggregate_data` (new, same file) shows that the on-chain aggregate of network aggregates of one data has that data.
   The proof of `onChainAggregate_checks_of_gossip_of_runKept` now reads both lemmas.
   No existing statement changes.
