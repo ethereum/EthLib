@@ -33,10 +33,12 @@ Not yet released.
 
 - In Lean, `Logic.meets_runsPrecompile` (new, `Execution/Proofs/Evm/Logic/Precompile.lean`) shows that the runner of the interpreter meets an assumption on messages that run a precompile, at every bound (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Logic.RunsPrecompile` (new definition, same file) is that assumption: the frame that ends the message is the frame the precompile stops in, from the frame the message enters, rolled back on a failure.
-  `Logic.precompileEnd` (new definition, same file) is the frame a precompile stops in, and `Logic.processMessage_map_val_precompile` (new, same file) shows that a message to a precompile ends there.
+  `Logic.precompileEnd` (new definition, same file) is the frame a precompile stops in, with `Logic.precompileEnd_of_disabled` and `Logic.precompileEnd_of_enabled` (new, same file) as its simp lemmas.
+  `Logic.processMessage_map_val_precompile` (new, same file) shows that a message to a precompile ends there.
   `Logic.callPrecompile` (new, same file) shows, from Berlin, that CALL with no value to an address that the transaction maps to a precompile pushes 1, writes the start of the precompile's output and gets back the gas its price leaves, when the precompile returns that output and the message holds the price.
-  `Logic.callPrecompile_fails` (new, same file) shows that the call pushes 0 and gets back no gas when the precompile fails or its price exceeds the gas of the message.
+  `Logic.callPrecompile_fails` (new, same file) shows that the call pushes 0 and gets back no gas when the precompile fails or its price exceeds the gas of the message, with the frame of the precompile rolled back to the state of the caller.
   Both rules take the map from `to` to the precompile as a premise, and the pushed value reads only whether the frame halted with an error.
+  No rule reads a precompile from STATICCALL, DELEGATECALL, CALLCODE or a CALL that moves value.
   No existing statement changes.
 
 - In Lean, `advanceSlotAcross_exists_ok_of_run_of_noExitAtBoundary` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) gives the slot step from the last state of a run with blocks, with a condition on the exits in place of the two hypotheses on the signers ([#6150](https://github.com/ethereum/EthLib/pull/6150), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

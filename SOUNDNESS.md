@@ -2456,6 +2456,8 @@ Its frame ends as the precompile stops, from the frame that the message enters, 
 `Logic.callPrecompile` proves, from Berlin, that CALL with no value to an address that the transaction maps to a precompile pushes 1 when the precompile returns an output and the message holds its price.
 The caller then writes the start of that output, the value of `Precompiles.run`, into its output range, and gets back the gas that the price leaves.
 `Logic.callPrecompile_fails` proves that it pushes 0 and gets back no gas when the precompile fails or its price exceeds the gas of the message.
+There the frame of the precompile is rolled back to the state of the caller.
+No rule reads a precompile from STATICCALL, DELEGATECALL, CALLCODE or a CALL that moves value, though `Logic.meets_runsPrecompile` covers their messages.
 Both rules take the map of the transaction from `to` to the precompile as a premise.
 The default map sends each address to itself, and a simulation that moves a precompile changes which one runs.
 The pushed value reads only whether the frame halted with an error.

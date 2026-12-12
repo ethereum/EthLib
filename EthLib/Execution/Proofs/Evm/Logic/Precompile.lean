@@ -25,11 +25,24 @@ variable {fork : Fork}
 
 /-- The frame that a message to the precompile at `address` stops in, from the frame it starts.
 
-With precompiles disabled, or no precompile there at the fork, it stops with no output. -/
+With precompiles disabled, or no precompile there at the fork, it stops as it is. -/
 def precompileEnd {Meter : Type} [GasMeter Meter] (fork : Fork) (address : Nat)
     (evm : Evm fork Meter) : Evm fork Meter :=
   if evm.message.disablePrecompiles then { evm with running := false }
   else (runPrecompile fork address evm).getD { evm with running := false }
+
+/-- A message that disables precompiles stops as it is. -/
+@[simp] theorem precompileEnd_of_disabled {Meter : Type} [GasMeter Meter] {address : Nat}
+    {evm : Evm fork Meter} (disabled : evm.message.disablePrecompiles = true) :
+    precompileEnd fork address evm = { evm with running := false } := by
+  simp [precompileEnd, disabled]
+
+/-- A message that runs precompiles stops as the precompile does, or as it is if there is none. -/
+@[simp] theorem precompileEnd_of_enabled {Meter : Type} [GasMeter Meter] {address : Nat}
+    {evm : Evm fork Meter} (enabled : evm.message.disablePrecompiles = false) :
+    precompileEnd fork address evm =
+      (runPrecompile fork address evm).getD { evm with running := false } := by
+  simp [precompileEnd, enabled]
 
 /-- A message to a precompile ends in the frame that the precompile stops in, from its entry frame.
 
@@ -56,10 +69,10 @@ theorem processMessage_map_val_precompile {Meter : Type} [GasMeter Meter] [Lawfu
   -- Then the precompile runs, unless the message disables precompiles.
   all_goals
     split
-    · simp [Except.map, Functor.map, Except.pure, pure, precompileEnd, startFrame, *]
+    · simp [Except.map, Functor.map, Except.pure, pure, startFrame, *]
     · split <;> rename_i ran <;>
         simp only [skip, ite_true, ite_false, not_false_eq_true, and_self] at ran <;>
-        simp [Except.map, Functor.map, Except.pure, pure, precompileEnd, *]
+        simp [Except.map, Functor.map, Except.pure, pure, *]
 
 /-- A message to a precompile ends in the frame that the precompile stops in, after a rollback.
 
@@ -126,7 +139,13 @@ With the default map, which sends each address to itself, `mapped` is `to`.
 
 It assumes the precompile returns `output` on the input range, and the message holds its price.
 
-The caller pushes 1, writes the start of `output` into the output range, and gets back the rest.
+It also takes what a CALL with no value takes, from Berlin.
+
+Those are the callee's code, no delegation from Pectra, room in the depth and the base gas.
+
+The caller pushes 1 and writes the start of `output` into the output range.
+
+It gets back the gas that the price leaves.
 
 The 1 says only that the frame did not halt with an error, not what `output` says.
 
@@ -197,7 +216,7 @@ theorem callPrecompile (hfork : .berlin ≤ fork)
     have room : ¬msg.gas < (Precompiles.price fork mapped.toU256.toNat msg.data).getD 0 := by
       rw [msgData, msgGas]
       simpa only [routeCost, Nat.add_zero, Nat.not_lt] using paid
-    simp [precompileEnd, runPrecompile, startFrame, msgDisabled, GasMeter.gasLeft, GasMeter.charge,
+    simp [runPrecompile, startFrame, msgDisabled, GasMeter.gasLeft, GasMeter.charge,
       runs, room, price, data]
     rw [msgData]
   -- The frame that ends the message is that frame, since it has no error to roll back.
@@ -217,7 +236,13 @@ It assumes the transaction maps `to` to `mapped`, the address of a precompile at
 
 It assumes the precompile fails on the input range, or its price exceeds the gas of the message.
 
-The caller pushes 0, writes nothing into the output range, and gets back no gas. -/
+It also takes what a CALL with no value takes, from Berlin.
+
+Those are the callee's code, no delegation from Pectra, room in the depth and the base gas.
+
+The caller pushes 0, writes nothing into the output range, and gets back no gas.
+
+The frame of the precompile is rolled back to the state of the caller before the call ends. -/
 theorem callPrecompile_fails (hfork : .berlin ≤ fork)
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
@@ -249,10 +274,13 @@ theorem callPrecompile_fails (hfork : .berlin ≤ fork)
       (At code message pc
         (asked :: to :: 0 :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
-      fun after => ∃ caller msg child, CallSends .call message memory gas state substate asked to
+      fun after => ∃ caller msg e, CallSends .call message memory gas state substate asked to
           inputStart inputSize outputStart outputSize calleeCode none caller msg ∧
-        -- The frame of the precompile halts with an error, no gas and no output.
-        child.error.isSome ∧ child.gas = 0 ∧ child.output = .empty ∧
+        -- The frame of the precompile halts with an error, which leaves no gas and no output.
+        --
+        -- Its state is rolled back to that of the caller.
+        let child : Evm fork Nat := rollbackOnError caller.state (exceptionalHalt
+          (startFrame msg (startState fork msg caller.state) caller.substate.child msg.gas) e)
         At code message (pc + 1) (0 :: rest)
           (memoryWrite (memoryExtend memory expand.expandBy) outputStart.toNat .empty)
           (gas - (call.cost + expand.cost))
@@ -267,7 +295,7 @@ theorem callPrecompile_fails (hfork : .berlin ≤ fork)
     (fun _ h => h) ?_
   rintro after ⟨caller, msg, child, sends, hcallee, -, hat⟩
   have ended := callPrecompile_ends precompiles sends hcallee hmap hadded
-  refine ⟨caller, msg, child, sends, ?_⟩
+  have kept := sends
   obtain ⟨-, -, msgGas, -, -, -, -, -, -, msgDisabled, msgData, -⟩ := sends
   -- The message carries the data and the gas of the call.
   have fails : (∃ e, Precompiles.run fork mapped.toU256.toNat msg.data msg.gas = some (.error e)) ∨
@@ -281,12 +309,11 @@ theorem callPrecompile_fails (hfork : .berlin ≤ fork)
     rw [ended]
     rcases fails with ⟨e, runs⟩ | ⟨output, runs, over⟩
     · exact ⟨.precompile mapped.toU256.toNat, by
-        simp [precompileEnd, runPrecompile, msgDisabled, startFrame, GasMeter.gasLeft, runs]⟩
-    · exact ⟨.outOfGas, by simp [precompileEnd, runPrecompile, msgDisabled, startFrame,
+        simp [runPrecompile, msgDisabled, startFrame, GasMeter.gasLeft, runs]⟩
+    · exact ⟨.outOfGas, by simp [runPrecompile, msgDisabled, startFrame,
         GasMeter.gasLeft, GasMeter.charge, runs, over]⟩
   obtain ⟨e, rfl⟩ := halts
-  refine ⟨by simp [rollbackOnError, exceptionalHalt], by simp [rollbackOnError, exceptionalHalt,
-    GasMeter.exhaust, GasMeter.rollback], by simp [rollbackOnError, exceptionalHalt], ?_⟩
+  refine ⟨caller, msg, e, kept, ?_⟩
   simp only [rollbackOnError, exceptionalHalt, Option.isSome_some, ite_true, Option.isNone_some,
     Bool.false_eq_true, ite_false, GasMeter.exhaust, GasMeter.rollback] at hat ⊢
   simp only [call, expand]
