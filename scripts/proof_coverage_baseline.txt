@@ -12872,6 +12872,13 @@ touched pectra EthLib.Consensus.recoverMatrixRow
 touched fusaka EthLib.Consensus.recoverMatrixRow
 touched glamsterdam EthLib.Consensus.recoverMatrixRow
 touched hegota EthLib.Consensus.recoverMatrixRow
+touched phase0 EthLib.Consensus.releasedPayments
+touched altair EthLib.Consensus.releasedPayments
+touched bellatrix EthLib.Consensus.releasedPayments
+touched shapella EthLib.Consensus.releasedPayments
+touched dencun EthLib.Consensus.releasedPayments
+touched pectra EthLib.Consensus.releasedPayments
+touched fusaka EthLib.Consensus.releasedPayments
 touched glamsterdam EthLib.Consensus.releasedPayments
 touched hegota EthLib.Consensus.releasedPayments
 touched phase0 EthLib.Consensus.requestBounds
