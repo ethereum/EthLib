@@ -9228,6 +9228,12 @@ With no bound, the trace has one entry for each step of a frame with code, as a 
 That count includes the STOP past the end of the code, which the official fixtures record; a frame with no code has no step, so a plain transfer gives no entry.
 Before Glamsterdam, take two consecutive entries at one depth whose first opcode completes and is neither a call nor a creation.
 Between them the gas falls by exactly the cost of the first (`traceRun_gas`, `Proofs/Rpc/TraceGas.lean`).
+From Glamsterdam that equation can fail: state gas that spills into the gas left lowers the gas of the next entry, and a refill raises it, while the cost counts neither.
+The gas held is the gas left with the state gas paid from it, which a charge of state gas and a refill keep.
+A step that completes and is neither a call nor a creation costs what it takes from the gas held (`stepCost_next`).
+With the meter of Glamsterdam, an SSTORE that completes costs its price alone (`stepCost_sstore`).
+So a write that sets a new slot costs the access and 10000 (`stepCost_sstore_fill`), and a warm write that clears a slot new in the transaction costs 100 (`stepCost_sstore_refill`).
+A SELFDESTRUCT that completes costs its price alone too, without the state gas of a new account for its beneficiary (`stepCost_selfdestruct`).
 A transaction that the body of a block runs has a trace (`traceTransaction_ok`), and from Byzantium its receipt says it succeeded exactly when the trace says it did not fail (`traceTransaction_failed`).
 The trace of a block has one entry per transaction, and each entry is the trace of that transaction alone, after those before it (`traceBlock_eq_ok`).
 A block whose transactions run after the start of its body has a trace (`traceBlock_ok`).
@@ -9251,7 +9257,8 @@ A byte that is no opcode at the fork is named `opcode 0x<byte> not defined`, in 
 The source leaves these points open, and EthLib picks:
 - `failed` counts every exceptional halt, while the schema names a revert and a lack of gas.
 - From Glamsterdam, `gas` and `gasCost` count execution gas only, without the reservoir of EIP-8037.
-  State gas that spills into the gas left counts in `gasCost` when the step keeps it, and not when the step refills it, as a call that starts no message does.
+  `gas` is the gas left, which state gas that spills into it lowers and a refill raises.
+  `gasCost` counts no state gas, whether the reservoir pays it or it spills.
 - A `refund` whose total is below zero counts as 0.
 - `stack`, `memory` and `returnData` are those before the step; empty memory and empty return data are left out, as the fixtures do.
 - `storage` holds every slot of the current account that the trace has seen, with its value after the last step that read or wrote it.

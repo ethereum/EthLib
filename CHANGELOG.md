@@ -4077,6 +4077,21 @@ Not yet released.
 
 ### Changes that break callers
 
+- From Glamsterdam, the `gasCost` of the opcode trace of the debug methods and of the lines of EIP-3155 counts no state gas of EIP-8037 ([#6196](https://github.com/ethereum/EthLib/pull/6196)).
+  The schema of the opcode logger asks for the execution gas that the step charged.
+  State gas that a step paid from the gas left, when the reservoir lacked it, counted in that step's cost.
+  So with an empty reservoir, a cold SSTORE that sets a new slot reported 110020, where its execution gas is 12100.
+  A SELFDESTRUCT that gives a cold beneficiary a new account reported 200600 in the same case, where it is 17000.
+  A CALL that starts a message with value for a new account counted the state gas of that account in the same way.
+  So did a CREATE or CREATE2 that starts its initcode.
+  A write that clears a slot new in the transaction refills that state gas into the gas left.
+  When at least 100 of the refill went to the gas left, it reported 0, where its execution gas is 100.
+  `stepCost` (`Execution/Rpc/Trace.lean`) now reads `GasMeter.gasHeld`, the gas left with the state gas paid from it, which a charge of state gas and a refill keep.
+  With the meter of the forks before Glamsterdam, the gas held is the gas left, so their traces do not change.
+  The `gas` of each entry is still the gas left, so from Glamsterdam it can fall by more than the cost of the step before it, or rise.
+  Migration: update Glamsterdam trace expectations, and do not derive `gasCost` from consecutive `gas` values.
+  In Lean, `stepCost_next`, `gasHeld_sstoreStep`, `stepCost_sstore`, `stepCost_sstore_fill`, `stepCost_sstore_refill`, `gasHeld_selfdestructStep` and `stepCost_selfdestruct` (new, `Execution/Proofs/Rpc/TraceGas.lean`) give the cost of a step that completes and is no call or creation, and the costs of SSTORE and SELFDESTRUCT.
+
 - In Lean, `registries_le_of_chainSteps` and `registriesFit_of_chainSteps` (`Consensus/Proofs/Transition/PaymentReleaseRoom.lean`) take a chain of forked states whose first state is from Gloas on, also one across the upgrade to Heze ([#6178](https://github.com/ethereum/EthLib/pull/6178), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The Gloas bound of the first state is the explicit argument `early`.
   Their conclusions bound the builders of the last state at each Gloas bound on its fork.

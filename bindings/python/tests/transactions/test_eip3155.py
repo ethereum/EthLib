@@ -77,12 +77,12 @@ def test_transfer_has_only_summary() -> None:
     assert json.loads(lines[0])["gasUsed"] == hex(21_000)
 
 
-def _steps(code: str) -> list[dict[str, JsonValue]]:
-    """The steps of the trace of the transfer to OTHER, whose code is `code` in hex."""
+def _steps(code: str, fork: str = "pectra", gas_limit: int = 100_000) -> list[dict[str, JsonValue]]:
+    """The steps of the transfer to OTHER with code `code` in hex, at `fork` and `gas_limit`."""
     state = rlp.encode(
         [[address(KEY), b"", _int(10**18), b"", []], [OTHER, b"", b"", bytes.fromhex(code), []]]
     )
-    lines = transactions.trace_eip3155("pectra", 1, TX, state, ENV)
+    lines = transactions.trace_eip3155(fork, 1, _fee_market(1, gas_limit), state, ENV)
     return [as_object(parse(line)) for line in lines[:-1]]
 
 
@@ -123,6 +123,83 @@ def test_create_leaves_out_its_gas() -> None:
     assert (create["opName"], create["gasCost"]) == ("CREATE", hex(32_000))
     # The empty initcode returns all the gas it got, so the frame lost only the price.
     assert _gas(stop) == _gas(create) - 32_000
+
+
+# SSTORE of 1 at slot 0, then SSTORE of 0 at slot 0, so the slot is new and then cleared again.
+SET_THEN_CLEAR = "6001600055" + "6000600055"
+
+# The state gas of a new slot by EIP-8037: 64 bytes at 1530 gas a byte.
+STORAGE_SET_STATE_GAS = 64 * 1530
+
+# The gas limit of a transaction from Fusaka, by EIP-7825.
+TX_GAS_CAP = 2**24
+
+
+def test_glamsterdam_sstore_spill() -> None:
+    """At Glamsterdam, an SSTORE whose state gas spills counts only its execution gas.
+
+    A transaction within the gas cap has no reservoir, so the state gas of the new slot spills.
+    """
+    _, _, fill, push, *_ = _steps(SET_THEN_CLEAR, "glamsterdam", 1_000_000)
+    # The cold write of a new slot pays 2100 for the access and 10000 by EIP-8038.
+    assert (fill["opName"], fill["gasCost"]) == ("SSTORE", hex(2_100 + 10_000))
+    assert _gas(push) == _gas(fill) - 12_100 - STORAGE_SET_STATE_GAS
+
+
+def test_glamsterdam_sstore_refill() -> None:
+    """At Glamsterdam, an SSTORE that refills state gas into the gas left counts its price.
+
+    The write that clears the new slot gets back the state gas that spilled when it was set.
+    """
+    *_, clear, stop = _steps(SET_THEN_CLEAR, "glamsterdam", 1_000_000)
+    # The clearing write pays a warm access of 100, then the gas left rises by the refill.
+    assert (clear["opName"], clear["gasCost"]) == ("SSTORE", hex(100))
+    assert _gas(stop) == _gas(clear) - 100 + STORAGE_SET_STATE_GAS
+
+
+def test_glamsterdam_sstore_from_reservoir() -> None:
+    """At Glamsterdam, the reservoir pays the state gas, so the gas left falls by each cost."""
+    _, _, fill, push, _, clear, stop = _steps(SET_THEN_CLEAR, "glamsterdam", TX_GAS_CAP + 10**6)
+    assert (fill["gasCost"], clear["gasCost"]) == (hex(2_100 + 10_000), hex(100))
+    assert _gas(push) == _gas(fill) - 12_100
+    assert _gas(stop) == _gas(clear) - 100
+
+
+def test_glamsterdam_selfdestruct_spill() -> None:
+    """At Glamsterdam, a SELFDESTRUCT that creates an account counts only its execution gas.
+
+    The frame holds the 1 wei of the transfer, so the beneficiary with no account gets one.
+    """
+    _, selfdestruct = _steps("73" + "33" * 20 + "ff", "glamsterdam", 1_000_000)
+    # The base of 5000, a cold access of 3000, and the write of an account, 9000 by EIP-8038.
+    assert (selfdestruct["opName"], selfdestruct["gasCost"]) == (
+        "SELFDESTRUCT",
+        hex(5_000 + 3_000 + 9_000),
+    )
+
+
+# The state gas of a new account by EIP-8037: 120 bytes at 1530 gas a byte.
+NEW_ACCOUNT_STATE_GAS = 120 * 1530
+
+
+def test_glamsterdam_call_new_account_spill() -> None:
+    """At Glamsterdam, a CALL that sends value to a new account counts only its execution gas."""
+    # CALL of an address with no account, with 0 gas and 1 wei, and empty input and output.
+    code = "6000" * 4 + "6001" + "73" + "44" * 20 + "6000" + "f1"
+    *_, call, stop = _steps(code, "glamsterdam", 1_000_000)
+    # A cold access of 3000, and 11300 for the value: the write of an account and the stipend.
+    assert (call["opName"], call["gasCost"]) == ("CALL", hex(3_000 + 11_300))
+    # The callee gives back the stipend, and the state gas of the new account spills.
+    assert _gas(stop) == _gas(call) - 14_300 + 2_300 - NEW_ACCOUNT_STATE_GAS
+
+
+def test_glamsterdam_create_spill() -> None:
+    """At Glamsterdam, a CREATE of a new account counts only its execution gas."""
+    *_, create, stop = _steps("600060006000f0", "glamsterdam", 1_000_000)
+    # The access and the write of the new account, by EIP-8038.
+    assert (create["opName"], create["gasCost"]) == ("CREATE", hex(12_000))
+    # The empty initcode returns its gas, and the state gas of the new account spills.
+    assert _gas(stop) == _gas(create) - 12_000 - NEW_ACCOUNT_STATE_GAS
 
 
 _CREATE = (evm.create_address(OTHER, 0), 1, b"")
