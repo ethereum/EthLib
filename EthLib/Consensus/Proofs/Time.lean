@@ -13,6 +13,8 @@ Each conversion fails when its result leaves the 64-bit range.
 A time in milliseconds before genesis has no slot.
 
 Two times in seconds too large for milliseconds saturate to the same value, so they convert alike.
+
+With slots of at least 2 ms, the latest slot leaves room for up to `2^63` more slots.
 -/
 
 @[expose] public section
@@ -267,6 +269,49 @@ theorem computeSlotAtTimeMs_le {genesisTimeMs timeMs : UInt64} {slot : Slot}
   obtain ⟨-, value⟩ := divChecked_ok_iff.mp divided
   rw [value]
   exact Nat.div_le_div_right (by have := elapsed.toNat_lt; omega)
+
+/-- At 2 ms or more per slot, the latest clock slot leaves room for up to `2^63` more slots. -/
+theorem two_pow_64_sub_one_div_add_lt {durationMs window : Nat}
+    (duration : 2 ≤ durationMs) (bounded : window ≤ 2 ^ 63) :
+    (2 ^ 64 - 1) / durationMs + window < 2 ^ 64 := by
+  -- The largest quotient occurs at 2 ms per slot.
+  have quotient : (2 ^ 64 - 1) / durationMs ≤ 2 ^ 63 - 1 :=
+    Nat.div_le_div_left duration (by decide)
+  exact Nat.lt_of_le_of_lt (Nat.add_le_add quotient bounded) (by decide)
+
+/-- The latest slot of the mainnet clock leaves room for one more epoch. -/
+theorem latest_slot_add_epoch_lt_mainnet :
+    (2 ^ 64 - 1) / Config.mainnet.SLOT_DURATION_MS.toNat +
+      Preset.mainnet.SLOTS_PER_EPOCH.toNat < 2 ^ 64 :=
+  two_pow_64_sub_one_div_add_lt (by decide) (by decide)
+
+/-- The latest slot of the minimal clock leaves room for one more epoch. -/
+theorem latest_slot_add_epoch_lt_minimal :
+    (2 ^ 64 - 1) / Config.minimal.SLOT_DURATION_MS.toNat +
+      Preset.minimal.SLOTS_PER_EPOCH.toNat < 2 ^ 64 :=
+  two_pow_64_sub_one_div_add_lt (by decide) (by decide)
+
+/-- The latest slot of the mainnet clock leaves room for the window of recorded block roots. -/
+theorem latest_slot_add_roots_lt_mainnet :
+    (2 ^ 64 - 1) / Config.mainnet.SLOT_DURATION_MS.toNat +
+      Preset.mainnet.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64 :=
+  two_pow_64_sub_one_div_add_lt (by decide) (by decide)
+
+/-- The latest slot of the minimal clock leaves room for the window of recorded block roots. -/
+theorem latest_slot_add_roots_lt_minimal :
+    (2 ^ 64 - 1) / Config.minimal.SLOT_DURATION_MS.toNat +
+      Preset.minimal.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64 :=
+  two_pow_64_sub_one_div_add_lt (by decide) (by decide)
+
+/-- If a window fits after the latest clock slot, it fits after any slot up to the current one. -/
+theorem slot_add_window_lt_of_le_slotAtTime {genesisTimeMs timeMs : UInt64}
+    {slot current : Slot} {window : Nat}
+    (currentOk : computeSlotAtTimeMs config genesisTimeMs timeMs = .ok current)
+    (before : slot.toNat ≤ current.toNat)
+    (room : (2 ^ 64 - 1) / config.SLOT_DURATION_MS.toNat + window < 2 ^ 64) :
+    slot.toNat + window < 2 ^ 64 := by
+  have bounded := Nat.le_trans before (computeSlotAtTimeMs_le currentOk)
+  exact Nat.lt_of_le_of_lt (Nat.add_le_add_right bounded window) room
 
 /-- A slot no later than the slot at a time starts by that time. -/
 theorem slotStart_le_of_slotAtTime {genesisTimeMs timeMs : UInt64} {current target : Slot}

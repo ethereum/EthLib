@@ -418,12 +418,8 @@ theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
   have lastNat := subChecked_ok_iff.mp lastOk
   simp only [UInt64.toNat_one] at lastNat
   have slotNat := computeStartSlotAtEpoch_le_lt (UInt64.lt_iff_toNat_lt.mpr positive) startOk
-  have roomNat : ((computeEpochAtSlot preset slot).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat <
-      2 ^ 64 := by
-    have := computeSlotAtTimeMs_le (mapError_ok_iff.mp slotOk)
-    rw [Nat.succ_mul]
-    omega
-  rw [Nat.succ_mul] at roomNat
+  -- The epoch starts no later than the current slot, so the next epoch starts below `2^64`.
+  have roomNat := slot_add_window_lt_of_le_slotAtTime (mapError_ok_iff.mp slotOk) slotNat.1 slots
   -- The last slot of the epoch.
   let epochEnd : Slot := UInt64.ofNat (epochStart.toNat + preset.SLOTS_PER_EPOCH.toNat - 1)
   have endNat : epochEnd.toNat + 1 = epochStart.toNat + preset.SLOTS_PER_EPOCH.toNat := by

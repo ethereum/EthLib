@@ -36,6 +36,12 @@ Not yet released.
   `exists_getCustodyGroups_eq_ok_of_le` (new, `Consensus/Proofs/DataAvailability/Custody.lean`) gives the step behind it: a search that succeeds also succeeds with the same fuel for at most as many groups, unless it asks for all of them.
   `exists_custodyColumns_available_of_sampled` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) applies the sampling result to the data check.
   For commitments with blobs, a passing check that covers the sampling columns gives a valid sidecar for each custody column.
+
+- In Lean, the mainnet and minimal clocks each leave room after the latest slot for one epoch, and for the number of recorded block roots ([#6217](https://github.com/ethereum/EthLib/pull/6217)).
+  `two_pow_64_sub_one_div_add_lt` (new, `Consensus/Proofs/Time.lean`) covers slots of at least 2 ms and windows of at most `2^63` slots.
+  `latest_slot_add_epoch_lt_mainnet` and `latest_slot_add_epoch_lt_minimal` (new) give the epoch bound for the two configurations.
+  `latest_slot_add_roots_lt_mainnet` and `latest_slot_add_roots_lt_minimal` (new) give the bounds for the recorded roots.
+  `slot_add_window_lt_of_le_slotAtTime` (new) moves a bound after the latest slot to any slot at or before a successful clock reading.
   No existing statement changes.
 
 - In Lean, three new theorems in `Base/Proofs/Uint64.lean` give the exact errors of checked subtraction, division and conversion to a 64-bit integer ([#6201](https://github.com/ethereum/EthLib/pull/6201)).

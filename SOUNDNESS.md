@@ -5440,9 +5440,15 @@ Limitation: it says nothing when the head state is more than `MAX_SEED_LOOKAHEAD
 A run keeps the committees of an epoch only up to `MIN_SEED_LOOKAHEAD` epochs after its start (`Consensus/Proofs/Transition/RunKept.lean`).
 When the head state is further behind, no theorem shows that its committees still to come are those of the pulled-up state.
 Limitation: the premise then bounds the committees of the head state, and no theorem derives it from Assumption 2 on the committees that attest.
-It also asks that the latest slot of a 64-bit time in milliseconds, plus one epoch, fit in 64 bits, so that the read of the committees still to come can name the slot after its last.
-The mainnet and minimal configurations meet that by arithmetic, with slots of 12000 and 6000 ms; no theorem states it.
-No theorem compares its premise with that of `TargetCountBounds.of_remaining`.
+
+`TargetCountBounds.of_committees_to_come` also requires the latest slot of a 64-bit millisecond clock plus one epoch to fit in 64 bits.
+The read of the committees still to come needs the slot after the last slot of the epoch.
+The latest slot is at most `(2^64 - 1) / SLOT_DURATION_MS` (`computeSlotAtTimeMs_le`).
+For slots of at least 2 ms, that is at most `2^63 - 1`, so adding up to `2^63` slots still fits (`two_pow_64_sub_one_div_add_lt`, `Consensus/Proofs/Time.lean`).
+`latest_slot_add_epoch_lt_mainnet` proves the epoch bound for mainnet with 12000 ms per slot and 32 slots per epoch.
+`latest_slot_add_epoch_lt_minimal` proves it for minimal with 6000 ms per slot and 8 slots per epoch.
+
+No theorem compares the bounds on honest stake that `TargetCountBounds.of_committees_to_come` and `TargetCountBounds.of_remaining` assume.
 Three facts relate them where both apply, `near` and two lemmas of `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`.
 `Store.mem_getCommitteesBetweenSlots_of_not_mem` places the active validators outside the committees so far in the committees still to come, when `near` lets the pulled-up state's active validators be read in the head state.
 `Store.not_mem_getCommitteesBetweenSlots_of_mem` shows that the committees still to come hold no member of the committees so far.
@@ -9861,7 +9867,11 @@ It also asks three things of the preset and the configuration:
 - an epoch has a slot, and at most as many as the recorded block roots;
 - every slot that a clock reaches, plus the number of recorded block roots, fits in 64 bits.
 
-Mainnet meets all three.
+The mainnet and minimal configurations meet all three with their matching presets.
+They meet the first two by their constants, which no theorem states.
+Their slots last 12000 and 6000 ms, and their epochs of 32 and 8 slots are at most their 8192 and 64 recorded roots.
+`latest_slot_add_roots_lt_mainnet` and `latest_slot_add_roots_lt_minimal` (`Consensus/Proofs/Time.lean`) prove the last bound for the latest slot of the clock.
+`slot_add_window_lt_of_le_slotAtTime` moves such a bound from the latest slot to any slot at or before the current slot.
 `Store.getHead_known` shows that the root of the head of any store names a block that the store holds.
 `Store.Reachable.blockState_of_getHead` shows that a reachable store holds the state after that block.
 `producePayloadAttestationData_ne_internal_of_getHead` excludes code 500 from the payload attestation data answer on a store with a head.

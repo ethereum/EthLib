@@ -484,13 +484,10 @@ private theorem nextSlot_of_held {anchorState : BeaconState preset fork}
   obtain ⟨current, currentOk, blocksLe, -⟩ :=
     forward.slots_le_current (UInt64.lt_trans (by decide) slots) anchorSlot
   have below := blocksLe root block found
-  have bound := computeSlotAtTimeMs_le (mapError_ok_iff.mp currentOk)
-  have fits : block.slot.toNat + (1 : UInt64).toNat < 2 ^ 64 := by
-    have := UInt64.le_iff_toNat_le.mp below
-    have : (2 ^ 64 - 1) / config.SLOT_DURATION_MS.toNat ≤ (2 ^ 64 - 1) / 2 :=
-      Nat.div_le_div_left (by simp at long; omega) (by omega)
-    simp only [UInt64.toNat_one]
-    omega
+  -- Slots of at least 2 ms leave room for one more slot after the latest one.
+  have fits : block.slot.toNat + (1 : UInt64).toNat < 2 ^ 64 :=
+    slot_add_window_lt_of_le_slotAtTime (mapError_ok_iff.mp currentOk)
+      (UInt64.le_iff_toNat_le.mp below) (two_pow_64_sub_one_div_add_lt long (by decide))
   exact ⟨current, currentOk, below, addChecked_of_lt fits⟩
 
 /-- The decision on the payload of a held node can be computed. -/

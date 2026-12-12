@@ -91,12 +91,12 @@ theorem produceAttestationData_ne_internal_of_forwardReachable
     rw [advanced] at stuck
     cases stuck
   -- The slot is at most the current slot, which the clock bounds, so it leaves room for the roots.
-  · have bounded := computeSlotAtTimeMs_le (mapError_ok_iff.mp currentOk')
-    have notAfter := UInt64.le_iff_toNat_le.mp early
+  · have fits := slot_add_window_lt_of_le_slotAtTime (mapError_ok_iff.mp currentOk')
+      (UInt64.le_iff_toNat_le.mp early) room
     -- The state at the slot sits at the slot, so the root of its target has a value.
     obtain ⟨root, rooted⟩ := getEpochBoundaryBlockRoot_ok (state := state)
       (headRoot := head.root) epochPositive covered
-      (by rw [stateAtSlot_slot atSlot]; omega)
+      (by rw [stateAtSlot_slot atSlot]; exact fits)
     rw [rooted] at noRoot
     cases noRoot
 
