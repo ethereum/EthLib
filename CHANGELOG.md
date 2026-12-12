@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the checks of the builder of a bid, in the order they run ([#6173](https://github.com/ethereum/EthLib/pull/6173)).
+  `Consensus/Proofs/Transition/Payload.lean`: `checkBidBuilder_selfBuild_of_lt_pq` (new) and `checkBidBuilder_selfBuild_of_pq` (new) show that a self-built bid passes exactly when its value is zero and its signature is empty: the BLS point at infinity before PQ, and the leanXMSS signature of zero bytes from PQ.
+  `checkBidBuilder_external_eq` (new) gives the result for any other bid: the error of the first of the lookup, activity, version, balance and signature checks that fails, or the result of the signature check.
+  `checkBidBuilder_external_ok_iff` (new) shows that such a bid passes exactly when its builder is registered, active, a payload builder, holds the bid, its debt and the minimum deposit, and signed it.
+  `canBuilderCoverBid_eq_of_getBuilder` (new, `Consensus/Proofs/Builders.lean`) gives the result of the cover check once the lookup finds the builder.
+  No existing statement changes.
+
 - In Lean on the PQ branch, a new builder takes the first index of the registry that a builder may give up, or else the index after the last builder ([#6166](https://github.com/ethereum/EthLib/pull/6166)).
   `Consensus/Proofs/Transition/BuilderRequests.lean`: `getIndexForNewBuilder_le_size` (new) bounds that index by the size of the registry, and `isReusableBuilder_eq_false_of_lt_getIndexForNewBuilder` (new) shows that no builder before it may give up its index.
   `addBuilderToRegistry_ok_iff` (new) shows that registering a builder succeeds exactly when that index is below `2^64`.

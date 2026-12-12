@@ -39,6 +39,18 @@ theorem latestExecutionPayloadBid_processExecutionPayloadBid
   obtain ⟨_, _, _, rfl⟩ := processExecutionPayloadBid_ok computed
   rfl
 
+/-- A self-built bid before PQ passes exactly when it has zero value and the BLS point at infinity.
+
+Either condition failing returns the self-build payment error. -/
+theorem checkBidBuilder_selfBuild_of_lt_pq {signed : SignedExecutionPayloadBid preset fork}
+    (before : fork < .pq) (selfBuild : signed.message.builderIndex = BUILDER_INDEX_SELF_BUILD) :
+    checkBidBuilder config checks state gloas signed =
+      if signed.message.value = 0 ∧ signed.signature before =
+          Cryptography.Bls.Signatures.G2_POINT_AT_INFINITY then .ok ()
+      else .error (.selfBuildBidPaid signed.message.value) := by
+  simp only [checkBidBuilder, selfBuild, ↓reduceIte, SignedExecutionPayloadBid.signatureEmpty,
+    before, ↓reduceDIte, beq_iff_eq, ensure]
+
 /-- A self-built bid at PQ passes exactly when it has zero value and the empty XMSS signature.
 
 Either condition failing returns the self-build payment error. -/
@@ -51,61 +63,13 @@ theorem checkBidBuilder_selfBuild_of_pq {signed : SignedExecutionPayloadBid pres
   simp only [checkBidBuilder, selfBuild, ↓reduceIte, SignedExecutionPayloadBid.signatureEmpty,
     before, ↓reduceDIte, beq_iff_eq, ensure]
 
-private theorem canBuilderCoverBid_of_getBuilder {index : BuilderIndex} {amount : Gwei}
-    {builder : Builder} (found : getBuilder state gloas index = .ok builder) :
-    canBuilderCoverBid state gloas index amount =
-      let debt := pendingBuilderTotal state gloas index
-      let minBalance := preset.MIN_DEPOSIT_AMOUNT.toNat + debt
-      if 2 ^ 64 ≤ debt then .error (.balanceOverflow debt)
-      else if 2 ^ 64 ≤ minBalance then .error (.arith .overflow)
-      else .ok (decide (minBalance + amount.toNat ≤ builder.balance.toNat)) := by
-  dsimp only
-  by_cases debtOver : 2 ^ 64 ≤ pendingBuilderTotal state gloas index
-  · have none := Uint64.ofNat?_eq_none_iff.mpr debtOver
-    have pending : getPendingBalanceToWithdrawForBuilder state gloas index =
-        .error (.balanceOverflow (pendingBuilderTotal state gloas index)) := by
-      unfold getPendingBalanceToWithdrawForBuilder
-      dsimp only
-      rw [none]
-      rfl
-    simp only [canBuilderCoverBid, found, pending, bind, Except.bind, debtOver, ↓reduceIte]
-  have debtFits := Nat.lt_of_not_ge debtOver
-  obtain ⟨debt, debtNat⟩ := Uint64.exists_toNat_eq debtFits
-  have pending := getPendingBalanceToWithdrawForBuilder_ok_iff.mpr ⟨debtFits, debtNat⟩
-  by_cases sumOver :
-      2 ^ 64 ≤ preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index
-  · have over : ¬ preset.MIN_DEPOSIT_AMOUNT.toNat + debt.toNat < 2 ^ 64 := by omega
-    simp only [canBuilderCoverBid, found, pending, bind, Except.bind, liftArith, Uint64.addChecked,
-      over, debtOver, sumOver, ↓reduceIte, Except.mapError]
-  have sumFits : preset.MIN_DEPOSIT_AMOUNT.toNat + debt.toNat < 2 ^ 64 := by omega
-  have sum := Uint64.addChecked_of_lt sumFits
-  have sumNat := Uint64.toNat_add_of_lt sumFits
-  simp only [canBuilderCoverBid, found, pending, bind, Except.bind, liftArith, sum, Except.mapError,
-    debtOver, sumOver, ↓reduceIte, pure, Except.pure]
-  by_cases low : builder.balance < preset.MIN_DEPOSIT_AMOUNT + debt
-  · have lowNat := UInt64.lt_iff_toNat_lt.mp low
-    rw [sumNat, debtNat] at lowNat
-    have insufficient : ¬ preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index +
-        amount.toNat ≤ builder.balance.toNat := by omega
-    simp only [low, ↓reduceIte, insufficient, decide_false]
-  · have enough := UInt64.not_lt.mp low
-    have remaining :
-        (builder.balance - (preset.MIN_DEPOSIT_AMOUNT + debt)).toNat =
-          builder.balance.toNat - (preset.MIN_DEPOSIT_AMOUNT.toNat +
-            pendingBuilderTotal state gloas index) := by
-      rw [UInt64.toNat_sub_of_le _ _ enough, sumNat, debtNat]
-    have covers : (amount ≤ builder.balance - (preset.MIN_DEPOSIT_AMOUNT + debt)) ↔
-        preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index +
-          amount.toNat ≤ builder.balance.toNat := by
-      rw [UInt64.le_iff_toNat_le, remaining]
-      have enoughNat := UInt64.le_iff_toNat_le.mp enough
-      rw [sumNat, debtNat] at enoughNat
-      omega
-    simp only [low, ↓reduceIte, covers]
+/-- The checks of an external bid run in order of lookup, activity, version, balance and signature.
 
-/-- An external bid fails at the first check that rejects its builder.
+The first check that fails gives the error, and a bid that passes them all returns the signature
+check.
 
-The checks run in order of lookup, activity, version, balance and signature.
+The balance check fails on a debt of 2^64 or more, on a minimum balance of 2^64 or more, and on a
+balance that does not cover the bid.
 
 A signature verifier error is returned as given. -/
 theorem checkBidBuilder_external_eq {signed : SignedExecutionPayloadBid preset fork}
@@ -146,7 +110,7 @@ theorem checkBidBuilder_external_eq {signed : SignedExecutionPayloadBid preset f
     · simp only [active, true_and, not_true_eq_false, ↓reduceIte]
       by_cases version : builder.version = PAYLOAD_BUILDER_VERSION
       · simp only [ne_eq, version, eq_self, not_true_eq_false, ↓reduceIte]
-        rw [canBuilderCoverBid_of_getBuilder found]
+        rw [canBuilderCoverBid_eq_of_getBuilder found]
         by_cases debtOver : 2 ^ 64 ≤ pendingBuilderTotal state gloas signed.message.builderIndex
         · simp only [debtOver, ↓reduceIte]
         · simp only [debtOver, ↓reduceIte]
