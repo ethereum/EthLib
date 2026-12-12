@@ -657,6 +657,33 @@ private theorem LinkedBids.of_blocks (linked : store.LinkedBids)
     (blocks : after.blocks = store.blocks) : after.LinkedBids :=
   linked.mono fun _ _ found => blocks ▸ found
 
+/-- A block keeps each state naming hashes of the bid of the block at its root.
+
+The new state leaves the block's own bid as the latest bid, and its parent hash as the latest hash.
+-/
+theorem StatesKeepBidHashes.onBlock {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
+    (hashes : store.StatesKeepBidHashes)
+    (added : store.onBlock config checks sources signed = .ok after) :
+    after.StatesKeepBidHashes := by
+  rcases onBlock_same_or_insert added with
+    same | ⟨blockRoot, -, -, blocks, pre, state, -, transition, states⟩
+  · exact same ▸ hashes
+  intro r kept found
+  rw [states, getElem?_insert_root] at found
+  rw [blocks, getElem?_insert_root]
+  by_cases same : blockRoot = r
+  · simp only [same, ↓reduceIte, Option.some.injEq] at found ⊢
+    obtain ⟨run, rfl⟩ := stateTransition_steps transition
+    subst found
+    refine ⟨_, rfl, fun gloas => ⟨.inr ?_, .inl ?_⟩⟩
+    -- The latest hash after a block is the parent hash of its own bid, the latest bid.
+    · rw [latestBlockHash_processBlock gloas run.block.processedOk,
+        latestExecutionPayloadBid_processBlock gloas run.block.processedOk]
+    · rw [latestExecutionPayloadBid_processBlock gloas run.block.processedOk]
+  · simp only [same, ↓reduceIte] at found ⊢
+    exact hashes found
+
 /-- Each state of a reachable store names hashes of the bid of the block at its root.
 
 A block leaves its own bid as the latest bid, and the parent hash of that bid as the latest hash. -/
@@ -702,24 +729,7 @@ theorem Reachable.statesKeepBidHashes (reachable : Reachable config anchorState 
   | inclusionList _ accepted holds =>
     obtain ⟨-, blocks, states⟩ := onInclusionList_frame accepted
     exact holds.of_maps blocks states
-  | @block before after checks sources signed _ added holds =>
-    rcases onBlock_same_or_insert added with
-      same | ⟨blockRoot, -, -, blocks, pre, state, -, transition, states⟩
-    · exact same ▸ holds
-    intro r kept found
-    rw [states, getElem?_insert_root] at found
-    rw [blocks, getElem?_insert_root]
-    by_cases same : blockRoot = r
-    · simp only [same, ↓reduceIte, Option.some.injEq] at found ⊢
-      obtain ⟨run, rfl⟩ := stateTransition_steps transition
-      subst found
-      refine ⟨_, rfl, fun gloas => ⟨.inr ?_, .inl ?_⟩⟩
-      -- The latest hash after a block is the parent hash of its own bid, the latest bid.
-      · rw [latestBlockHash_processBlock gloas run.block.processedOk,
-          latestExecutionPayloadBid_processBlock gloas run.block.processedOk]
-      · rw [latestExecutionPayloadBid_processBlock gloas run.block.processedOk]
-    · simp only [same, ↓reduceIte] at found ⊢
-      exact holds found
+  | block _ added holds => exact holds.onBlock added
 
 /-- From Gloas, a block that runs on the state of its parent builds on a hash of the parent's bid.
 
@@ -759,6 +769,51 @@ private theorem bidParentHash_of_stateTransition (gloas : .glamsterdam ≤ fork)
   -- A full parent is built on by the block hash of the latest bid of the parent state.
   · rw [full, kept.2]
     exact preHashes.2
+
+/-- A block keeps linked bids, when the store keeps the hashes of the bids of its states.
+
+It assumes that a known block with an unknown parent has the parent root `orphanParent`.
+
+It assumes that the store after the block does not know `orphanParent`.
+
+So a block that the store takes is never the parent of a block it already holds. -/
+theorem LinkedBids.onBlock {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
+    (linked : store.LinkedBids) (hashes : store.StatesKeepBidHashes)
+    (orphan : ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
+      store.blocks[block.parentRoot]? = none → block.parentRoot = orphanParent)
+    (unknown : after.blocks[orphanParent]? = none)
+    (added : store.onBlock config checks sources signed = .ok after) : after.LinkedBids := by
+  rcases onBlock_same_or_insert added with
+    same | ⟨blockRoot, -, new, blocks, pre, state, parentState, transition, -⟩
+  · exact same ▸ linked
+  -- The new block is not `orphanParent`, which the store still does not know.
+  have notOrphanParent : blockRoot ≠ orphanParent := by
+    intro hits
+    rw [blocks, getElem?_insert_root] at unknown
+    simp [hits] at unknown
+  intro r b p found parentFound gloas
+  rw [blocks, getElem?_insert_root] at found parentFound
+  by_cases isNew : blockRoot = r
+  · -- The new block builds on its parent, which ran its transition from the parent state.
+    simp only [isNew, ↓reduceIte, Option.some.injEq] at found
+    subst found
+    by_cases selfParent : blockRoot = signed.message.parentRoot
+    · simp only [selfParent, ↓reduceIte, Option.some.injEq] at parentFound
+      subst parentFound
+      exact .inr rfl
+    · simp only [selfParent, ↓reduceIte] at parentFound
+      obtain ⟨parent, parentKnown, parentHashes⟩ := hashes parentState
+      rw [parentKnown, Option.some.injEq] at parentFound
+      subst parentFound
+      exact bidParentHash_of_stateTransition gloas (parentHashes gloas) transition
+  · simp only [isNew, ↓reduceIte] at found
+    by_cases newParent : blockRoot = b.parentRoot
+    · -- An old block whose parent is new had an unknown parent, so it names `orphanParent`.
+      have orphaned := orphan r b found (by rw [← newParent]; exact new)
+      exact absurd (newParent.trans orphaned) notOrphanParent
+    · simp only [newParent, ↓reduceIte] at parentFound
+      exact linked r b p found parentFound gloas
 
 /-- In a reachable store, each known block with a known parent builds on a hash of its bid.
 
@@ -812,43 +867,17 @@ theorem Reachable.linkedBids (reachable : Reachable config anchorState anchorBlo
     have blocks := (onInclusionList_frame accepted).2.1
     exact LinkedBids.of_blocks (holds (blocks ▸ unknown)) blocks
   | @block before after checks sources signed earlier added holds =>
-    rcases onBlock_same_or_insert added with
-      same | ⟨blockRoot, -, new, blocks, pre, state, parentState, transition, -⟩
-    · subst same
-      exact holds unknown
-    -- The new block is not the parent root of the anchor, which the store still does not know.
-    have notAnchorParent : blockRoot ≠ anchorBlock.parentRoot := by
-      intro hits
-      rw [blocks, getElem?_insert_root] at unknown
-      simp [hits] at unknown
+    -- The store before the block does not know the parent root of the anchor either.
     have unknownBefore : before.blocks[anchorBlock.parentRoot]? = none := by
+      rcases onBlock_same_or_insert added with same | ⟨blockRoot, -, -, blocks, -⟩
+      · exact same ▸ unknown
       rw [blocks, getElem?_insert_root] at unknown
-      simpa [notAnchorParent] using unknown
-    have linkedBefore := holds unknownBefore
-    have hashes : before.StatesKeepBidHashes := by
-      exact earlier.statesKeepBidHashes anchorHashes
-    intro r b p found parentFound gloas
-    rw [blocks, getElem?_insert_root] at found parentFound
-    by_cases isNew : blockRoot = r
-    · -- The new block builds on its parent, which ran its transition from the parent state.
-      simp only [isNew, ↓reduceIte, Option.some.injEq] at found
-      subst found
-      by_cases selfParent : blockRoot = signed.message.parentRoot
-      · simp only [selfParent, ↓reduceIte, Option.some.injEq] at parentFound
-        subst parentFound
-        exact .inr rfl
-      · simp only [selfParent, ↓reduceIte] at parentFound
-        obtain ⟨parent, parentKnown, parentHashes⟩ := hashes parentState
-        rw [parentKnown, Option.some.injEq] at parentFound
-        subst parentFound
-        exact bidParentHash_of_stateTransition gloas (parentHashes gloas) transition
-    · simp only [isNew, ↓reduceIte] at found
-      by_cases newParent : blockRoot = b.parentRoot
-      · -- An old block whose parent is new had an unknown parent, so it names the anchor's.
-        have orphan := earlier.parentRoot_of_unknown_parent found (by rw [← newParent]; exact new)
-        exact absurd (newParent.trans orphan) notAnchorParent
-      · simp only [newParent, ↓reduceIte] at parentFound
-        exact linkedBefore r b p found parentFound gloas
+      split at unknown
+      · cases unknown
+      · exact unknown
+    exact (holds unknownBefore).onBlock (earlier.statesKeepBidHashes anchorHashes)
+      (fun _ _ found parentUnknown => earlier.parentRoot_of_unknown_parent found parentUnknown)
+      unknown added
 
 /-- The facts that keep orphans low in a store that the handlers build.
 

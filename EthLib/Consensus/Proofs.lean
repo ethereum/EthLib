@@ -176,6 +176,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.HonestVoteAllowed
 public import EthLib.Consensus.Proofs.ForkChoice.JustifiedVotes
 public import EthLib.Consensus.Proofs.ForkChoice.Network
 public import EthLib.Consensus.Proofs.ForkChoice.Optimistic
+public import EthLib.Consensus.Proofs.ForkChoice.OptimisticInterleave
 public import EthLib.Consensus.Proofs.ForkChoice.OptimisticSync
 public import EthLib.Consensus.Proofs.ForkChoice.PayloadGhost
 public import EthLib.Consensus.Proofs.ForkChoice.PayloadReveal

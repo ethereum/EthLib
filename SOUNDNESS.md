@@ -6615,7 +6615,8 @@ Every removal keeps linked bids, with no other premise (`Store.LinkedBids.onInva
 Linked bids constrain only blocks from Gloas, so before Gloas every store has them.
 A removal changes no block that it keeps, and linked bids read only known blocks and their known parents.
 So right after a first invalidation that succeeds, the fork choice store still meets this premise.
-`Reachable` has no step for a removal, so no theorem gives linked bids to a store that takes blocks after one.
+`Reachable` has no step for a removal.
+From Gloas, the interleaved steps below keep linked bids for a store that takes blocks after a removal.
 Equal maps of blocks would fail once the first removal has dropped a block, since the optimistic store keeps every block (`onInvalidatedPayload_spec`).
 Ancestor closure needs no such equality.
 From Gloas, both removals of one invalid payload keep the premises of the relation (`AncestorClosed.onInvalidatedPayload_removeFullDescendants`).
@@ -6623,12 +6624,20 @@ It combines `AncestorClosed.removeFullDescendants`, `contains_of_removeFullDesce
 The stores stay ancestor closed, the bids stay linked, and the fork choice store knows each optimistic root that stays.
 Each known parent in the fork choice store also stays below its child (`Store.ParentsBelow`).
 So from Gloas, a second invalidation is covered when it runs on the two stores that the first one returns.
-Once either store takes new blocks, ancestor closure and the known roots are the caller's: no theorem gives them after an import.
 The preservation theorem takes `Store.ParentsBelow` before the removals, which `Reachable.parentsBelow` gives for a store that the handlers build.
 It does when the anchor block sits at or before the slot of the anchor state and the parent root of the anchor names no known block.
 It also takes that the fork choice store knows each optimistic root, which `contains_of_onInvalidatedPayload` gives before the first invalidation when both stores hold the same blocks.
-No theorem states the iterated form.
-A caller applies the relation and then the preservation theorem, once per invalid payload.
+From Gloas, `OptimisticStore.Interleaved` (`ForkChoice/OptimisticInterleave.lean`) steps both stores of a node from a store that the handlers build.
+It starts from a reachable fork choice store that does not know the parent root of the anchor, with an optimistic store of the same blocks whose roots it knows.
+A step is a handler that keeps the blocks and states of the fork choice store, an import of a new block into both stores, a valid payload, or an invalid payload that both stores remove.
+The optimistic sync guide gives no rule for the import into the optimistic store, so `OptimisticStore.importBlock` is a model of EthLib.
+In it the store takes the block that the fork choice takes, at its root.
+The root joins the optimistic roots when the payload was imported optimistically.
+An import also asks that the fork choice store after it does not know the parent root of the anchor, which holds unless the root of the new block is that parent root.
+`OptimisticStore.Interleaved.premises` shows that after any number of steps, in any order, the fork choice store is ancestor closed in the optimistic store, with linked bids, each known parent below its child and each optimistic root known.
+It assumes that the anchor block sits at or before the slot of the anchor state, and that the anchor state names hashes of the bid of the anchor block.
+`OptimisticStore.Interleaved.onInvalidatedPayload_removeFullDescendants` then gives the relation between the two removals of the next invalid payload, in that iterated form.
+`Store.LinkedBids.onBlock` and `Store.StatesKeepBidHashes.onBlock` (`ForkChoice/Reachable.lean`) are the block steps that these proofs and `Reachable` share, and the removal keeps both facts (`Store.StatesKeepBidHashes.removeFullDescendants`, `Store.Linked.removeFullDescendants`, `ForkChoice/Optimistic.lean`).
 No theorem covers a second invalidation before Gloas.
 Each block checks the parent hash of its bid against the latest block hash of the state that it runs on, and `Reachable.statesKeepBidHashes` names that hash.
 It takes a condition on the anchor state and one on the final store, which are the caller's.
