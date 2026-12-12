@@ -23,13 +23,6 @@ namespace EthLib.Consensus.BeaconApi
 
 open Lean Base Cryptography.Bls Serialization.Ssz SszType
 
-/-- A head that reads back, before fields that read back, reads back with them. -/
-private theorem ofValues_pair {α β : Type} [SszType α] [SszFields β] (a : α) (b : β)
-    (head : ofValue (toValue a) = .ok a)
-    (tail : SszFields.ofValues (SszFields.toValues b) = .ok b) :
-    SszFields.ofValues (SszFields.toValues (a, b)) = .ok (a, b) := by
-  simp [SszFields.toValues, SszFields.ofValues, head, tail, bind, Except.bind, pure, Except.pure]
-
 /-- The SSZ type of a builder entry is well formed. -/
 theorem BuilderEntry.wellFormed : (desc BuilderEntry).wellFormed = .ok () := by
   have names : ["url", "auth", "builder_pubkeys", "max_execution_payment",
@@ -65,7 +58,7 @@ theorem BuilderEntry.ofValue_toValue (entry : BuilderEntry) :
       (entry.url, entry.auth, entry.builderPubkeys, entry.maxExecutionPayment, entry.minBid,
         entry.builderBoostFactor)) = .ok (entry.url, entry.auth, entry.builderPubkeys,
         entry.maxExecutionPayment, entry.minBid, entry.builderBoostFactor) := by
-    exact ofValues_pair _ _ (SszString.ofValue_toValue _) rest
+    exact SszFields.ofValues_toValues_prod (SszString.ofValue_toValue _) rest
   change (fun (url, auth, builderPubkeys, maxExecutionPayment, minBid, builderBoostFactor) =>
     (⟨url, auth, builderPubkeys, maxExecutionPayment, minBid, builderBoostFactor⟩ :
       BuilderEntry)) <$> SszFields.ofValues (SszFields.toValues (entry.url, entry.auth,
@@ -114,10 +107,11 @@ theorem BuilderConfig.ofValue_toValue (config : BuilderConfig) :
     rw [items]
     simp [bind, Except.bind, config.builders.bound]
     rfl
-  have tail := ofValues_pair (α := UInt64) config.builderBoostFactor config.builders
-    (LawfulSszType.ofValue_toValue _) (by simpa [SszFields.toValues, SszFields.ofValues] using list)
-  have whole := ofValues_pair (α := Gwei) config.minBid (config.builderBoostFactor, config.builders)
-    (LawfulSszType.ofValue_toValue _) tail
+  have tail := SszFields.ofValues_toValues_prod (α := UInt64) (a := config.builderBoostFactor)
+    (b := config.builders) (LawfulSszType.ofValue_toValue _)
+    (by simpa [SszFields.toValues, SszFields.ofValues] using list)
+  have whole := SszFields.ofValues_toValues_prod (α := Gwei) (a := config.minBid)
+    (b := (config.builderBoostFactor, config.builders)) (LawfulSszType.ofValue_toValue _) tail
   change (fun (minBid, builderBoostFactor, builders) =>
     (⟨minBid, builderBoostFactor, builders⟩ : BuilderConfig)) <$>
       SszFields.ofValues (SszFields.toValues (config.minBid, config.builderBoostFactor,

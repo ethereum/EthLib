@@ -118,12 +118,12 @@ theorem deserialize_forkList_empty :
       SszType.ofValue, SszType.ofElements, SszType.ofElementsOnto, checkForkLimit,
       withinBound_zero]
 
-variable [LawfulSszType α]
-
-instance : LawfulSszType (ForkList switch fork α limit progressive) where
+/-- A fork-chosen list is a lawful projection when its elements are. -/
+instance [LawfulSszProjection α] : LawfulSszProjection (ForkList switch fork α limit progressive)
+    where
   wellFormed := by
     simp only [desc]
-    split <;> exact LawfulSszType.wellFormed (α := α)
+    split <;> exact LawfulSszProjection.wellFormed (α := α)
   fits l := by
     simp only [desc, toValue]
     split
@@ -134,10 +134,6 @@ instance : LawfulSszType (ForkList switch fork α limit progressive) where
     · rename_i before
       exact .list (by simpa using l.size_le (lt_of_not_switch before))
         (forall_fits_map l.data.toList)
-  ofValue_toValue l := by
-    simp only [toValue, ofValue, ofElements_map, bind, Except.bind, Array.toArray_toList,
-      checkForkLimit_ok l.bound]
-    rfl
   toValue_of_ofValue {value l} made := by
     cases value <;> simp only [ofValue] at made <;> try cases made
     rename_i elements
@@ -184,6 +180,20 @@ instance : LawfulSszType (ForkList switch fork α limit progressive) where
         simp [Ssz.serialize, serializeSequence, l.size_le (lt_of_not_switch before)]
     · simp only [encode, fixed, Bool.false_eq_true, ite_false]
       rfl
+
+/-- A fork-chosen list whose elements each read back from their values reads back. -/
+theorem ForkList.ofValue_toValue_of {l : ForkList switch fork α limit progressive}
+    (back : ∀ a ∈ l.data, ofValue (toValue a) = .ok a) : ofValue (toValue l) = .ok l := by
+  have read : ofElements (l.data.toList.map toValue) = .ok l.data := by
+    simpa using ofElements_map_of_mem (items := l.data.toList) fun a member =>
+      back a (Array.mem_toList_iff.mp member)
+  simp only [toValue, ofValue, read, bind, Except.bind, checkForkLimit_ok l.bound]
+  rfl
+
+variable [LawfulSszType α]
+
+instance : LawfulSszType (ForkList switch fork α limit progressive) :=
+  .ofProjection fun _ => ForkList.ofValue_toValue_of fun a _ => LawfulSszType.ofValue_toValue a
 
 /-- The empty list has empty SSZ bytes. -/
 theorem serialize_forkList_empty :
@@ -382,6 +392,49 @@ instance : LawfulSszType (ForkBitlist switch fork limit progressive) where
         cases made
 
 end Bitlist
+
+/--
+A fork-chosen container is a lawful projection when its kind at the fork is.
+
+The layout matters only from the switch on.
+-/
+theorem LawfulSszProjection.forkContainer {σ β : Type} [SszFields β]
+    [LawfulSszFieldsProjection β] {active : List Bool} {names : List String} {fields : σ → β}
+    {build : β → σ}
+    (layout : switch ≤ fork → active.getLast? = some true ∧
+      active.length ≤ maxActiveFields ∧ active.count true = (SszFields.descs β).length)
+    (named : names.length = (SszFields.descs β).length ∧ names ≠ [] ∧ names.Nodup)
+    (right : ∀ b, fields (build b) = b) :
+    @LawfulSszProjection σ (SszType.forkContainer switch fork active names fields build) := by
+  by_cases from_ : switch ≤ fork
+  · have chosen : SszType.forkContainer switch fork active names fields build =
+        .progressiveContainer active names fields build := by simp [SszType.forkContainer, from_]
+    rw [chosen]
+    exact LawfulSszProjection.progressiveContainer (layout from_) named right
+  · have chosen : SszType.forkContainer switch fork active names fields build =
+        .container names fields build := by simp [SszType.forkContainer, from_]
+    rw [chosen]
+    exact LawfulSszProjection.container named right
+
+/-- A fork-chosen container reads back a value whose fields read back and build it again. -/
+theorem SszType.forkContainer_ofValue_toValue {σ β : Type} [SszFields β] {active : List Bool}
+    {names : List String} {fields : σ → β} {build : β → σ} {s : σ}
+    (read : SszFields.ofValues (SszFields.toValues (fields s)) = .ok (fields s))
+    (left : build (fields s) = s) :
+    @SszType.ofValue σ (SszType.forkContainer switch fork active names fields build)
+      (@SszType.toValue σ (SszType.forkContainer switch fork active names fields build) s) =
+      .ok s := by
+  by_cases from_ : switch ≤ fork
+  · rw [show SszType.forkContainer switch fork active names fields build =
+        .progressiveContainer active names fields build by simp [SszType.forkContainer, from_]]
+    show build <$> SszFields.ofValues (SszFields.toValues (fields s)) = .ok s
+    rw [read]
+    exact congrArg Except.ok left
+  · rw [show SszType.forkContainer switch fork active names fields build =
+        .container names fields build by simp [SszType.forkContainer, from_]]
+    show build <$> SszFields.ofValues (SszFields.toValues (fields s)) = .ok s
+    rw [read]
+    exact congrArg Except.ok left
 
 /-- A fork-chosen container is lawful when its kind at the fork is.
 

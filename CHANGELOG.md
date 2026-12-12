@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `LawfulSszProjection` (new, `Serialization/Proofs/Ssz/Typed/Class.lean`) holds every law of `LawfulSszType` but one: a value need not read back from its untyped value, since that value may omit a part of it.
+  Every lawful type is one, and `LawfulSszType.ofProjection` adds the missing law; `LawfulSszFieldsProjection` and `LawfulSszFields.ofProjection` do the same for the fields of a container.
+  The root, byte and decoding lemmas that need no read back (`serialize_eq`, `hashTreeRoot_eq`, `hashTreeRoot_total`, `serialize_deserialize` and others) now take `LawfulSszProjection`, and `deserialize_serialize_of` (new) reads back the bytes of a value that reads back from its untyped value.
+  Containers, progressive and fork-chosen containers, progressive lists, fork-chosen lists and rooted fork-chosen lists are lawful projections when their parts are (`LawfulSszProjection.container`, `LawfulSszProjection.progressiveContainer`, `LawfulSszProjection.forkContainer`, `ProgressiveList.lawfulProjection`, `lawful_presentFieldsProd_projection`, `lawful_presentFields_projection`, and instances for the other lists).
+  `ProgressiveList.ofValue_toValue_of`, `ForkList.ofValue_toValue_of`, `RootedForkList.ofValue_toValue_of`, `SszType.forkContainer_ofValue_toValue`, `SszFields.ofValues_toValues_prod`, `ofValues_toValues_presentFieldsProd` and `ofElements_map_of_mem` (new) read a value back from its untyped value when each of its parts does.
+  `SszFields.ofValues_toValues_prod` replaces a private copy in `Consensus/Proofs/BeaconApi/BuilderConfig.lean`.
+
 - In Lean, `OptimisticStore.Interleaved` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) steps the optimistic store and the fork choice store of a node from Gloas, through imports of a new block into both stores, optimistic imports of a payload, new heads of the optimistic store, valid payloads, invalid payloads, and steps to any fork choice store with the same blocks and states, such as the store after a tick, an attestation or an envelope ([#6151](https://github.com/ethereum/EthLib/pull/6151), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Its import of a block into the optimistic store is a choice of EthLib, which the optimistic sync guide does not give.
   Its optimistic import of a payload adds the root of the block, where the guide tracks the hash of the payload.
@@ -3793,6 +3800,13 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, a rooted fork-chosen list can encode its elements by a codec that its type names, not only by the codec of their type.
+  The structure is now `RootedForkListWith switch fork α codec limit`, and `RootedForkList switch fork α limit` is the abbreviation that takes the codec of `α`.
+  Its operations and lemmas take the codec as an implicit argument, so a list keeps the codec of its type.
+  A caller that matched on `RootedForkList.mk`, or named a generated lemma such as `RootedForkList.mk.injEq`, now uses the `RootedForkListWith` name.
+
+- In Lean, `LawfulSszType.decode_cases` is now `LawfulSszProjection.decode_cases`, and `LawfulSszFields.roots_total` is now `LawfulSszFieldsProjection.roots_total`.
 
 - In Lean, `Logic.popTopics_append` moves from `Execution/Proofs/Evm/Logic/Log.lean` to `Execution/Proofs/Evm/Instructions/LogData.lean`, as `popTopics_append` in the namespace `EthLib.Execution.Evm`, so that the LOG step lemmas use it ([#6047](https://github.com/ethereum/EthLib/pull/6047)).
   Its statement does not change.

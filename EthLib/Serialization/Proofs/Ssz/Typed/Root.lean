@@ -26,7 +26,11 @@ namespace SszType
 def Sized {α : Type} [SszType α] (a : α) : Prop :=
   CommitmentSized (desc α) (toValue a)
 
-variable {α : Type} [SszType α] [LawfulSszType α]
+variable {α : Type} [SszType α]
+
+section Projection
+
+variable [LawfulSszProjection α]
 
 /-- The typed root is the untyped root of the value. -/
 theorem hashTreeRoot_ok_iff {a : α} {root : Vector UInt8 32} :
@@ -41,17 +45,17 @@ theorem hashTreeRoot_ok_iff {a : α} {root : Vector UInt8 32} :
 /-- Every value whose counts fit their length words has a root. -/
 theorem hashTreeRoot_total {a : α} (sized : Sized a) : ∃ root, hashTreeRoot a = .ok root := by
   obtain ⟨root, rooted, width⟩ := Ssz.hashTreeRoot_total (desc α) (toValue a)
-    LawfulSszType.wellFormed (LawfulSszType.fits a) sized
+    LawfulSszProjection.wellFormed (LawfulSszProjection.fits a) sized
   exact ⟨⟨root.data, width⟩, hashTreeRoot_ok_iff.mpr rooted⟩
 
 /-- Every value of a type whose limits are below 2^256, with none missing, is sized. -/
 theorem sized_of_countsBounded (bounded : (desc α).countsBounded = true) (a : α) : Sized a :=
-  commitmentSized_of_countsBounded bounded (LawfulSszType.fits a)
+  commitmentSized_of_countsBounded bounded (LawfulSszProjection.fits a)
 
 /-- A value with a root is sized, since its root writes every count in it. -/
 theorem sized_of_hashTreeRoot {a : α} {root : Vector UInt8 32}
     (rooted : hashTreeRoot a = .ok root) : Sized a :=
-  commitmentSized_of_hashTreeRoot (LawfulSszType.fits a) (hashTreeRoot_ok_iff.mp rooted)
+  commitmentSized_of_hashTreeRoot (LawfulSszProjection.fits a) (hashTreeRoot_ok_iff.mp rooted)
 
 /-- A type all of whose values are sized. -/
 class AlwaysSized (α : Type) [SszType α] : Prop where
@@ -70,6 +74,10 @@ instance [CountsBounded α] : AlwaysSized α :=
 /-- A 32-byte value is its own root. -/
 theorem hashTreeRoot_bytes32 (root : Vector UInt8 32) : hashTreeRoot root = .ok root :=
   hashTreeRoot_ok_iff.mpr (hashTreeRoot_chunk (by simp [bytesPerChunk]))
+
+end Projection
+
+variable [LawfulSszType α]
 
 /--
 Two values with one root are equal, or a search finds a SHA-256 collision.

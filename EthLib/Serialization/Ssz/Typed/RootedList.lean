@@ -240,8 +240,12 @@ theorem spineWrite_spineLevels (leaves : Array Bytes) (node : Bytes) :
       spineLevels_unfold (leaves.push node), ite_eq_left (by simp; omega), slice,
       spineLevels_unfold (leaves.push node), ite_eq_right (by simp; omega)]
 
-/-- A list with a limit before the switch fork and a progressive list from it on, with its tree. -/
-structure RootedForkList (switch fork : Fork) (α : Type) [SszType α] (limit : Nat)
+/--
+A list with a limit before the switch fork and a progressive list from it on, with its tree.
+
+The codec that its type names encodes the elements and gives the leaves of the tree.
+-/
+structure RootedForkListWith (switch fork : Fork) (α : Type) (codec : SszType α) (limit : Nat)
     (progressive : Option Nat) where
   /-- The elements, in order. -/
   data : Array α
@@ -256,9 +260,24 @@ structure RootedForkList (switch fork : Fork) (α : Type) [SszType α] (limit : 
   /-- The spine trees are those over the leaves of the elements. -/
   spineBuilt : spine.get = forkListSpine switch fork (sequenceLeaves data)
 
+/-- A rooted fork-chosen list whose elements encode by the codec of their type. -/
+abbrev RootedForkList (switch fork : Fork) (α : Type) [codec : SszType α] (limit : Nat)
+    (progressive : Option Nat) :=
+  RootedForkListWith switch fork α codec limit progressive
+
 namespace RootedForkList
 
-variable {switch fork : Fork} {α : Type} [SszType α] {limit : Nat} {progressive : Option Nat}
+-- The codec is implicit, so that a list whose type names another codec keeps it.
+--
+-- Such a list is written `@RootedForkList switch fork α codec limit progressive`.
+--
+-- So its operations stay here.
+--
+-- Dot notation finds them on a term whose type is written `RootedForkList`.
+--
+-- A term whose type is unfolded to `RootedForkListWith` needs the full name.
+variable {switch fork : Fork} {α : Type} {codec : SszType α} {limit : Nat}
+  {progressive : Option Nat}
 
 /-- Before the switch, a rooted list stays within its limit. -/
 theorem size_le (l : RootedForkList switch fork α limit progressive) (before : fork < switch) :
@@ -399,8 +418,8 @@ From the switch on, it folds the tops of the spine trees.
 
 Either way, the length is mixed in last.
 -/
-instance {switch fork : Fork} {α : Type} [SszType α] [SszType.CountsBounded α] {limit : Nat}
-    {progressive : Option Nat} :
+instance {switch fork : Fork} {α : Type} {codec : SszType α} [@SszType.CountsBounded α codec]
+    {limit : Nat} {progressive : Option Nat} :
     SszType (RootedForkList switch fork α limit progressive) where
   desc := desc (ForkList switch fork α limit progressive)
   toValue l := toValue l.toForkList
