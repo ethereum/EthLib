@@ -1158,18 +1158,8 @@ Of those, only the entries due by then count.
 /-- Starting the exit of a validator keeps the queue. -/
 private theorem partialsSame_initiateValidatorExit {index : ValidatorIndex}
     (computed : initiateValidatorExit config state index = .ok after) :
-    PartialsSame state after := by
-  obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
-  · exact PartialsSame.refl _
-  refine PartialsSame.trans ?_ (.of_frame fun e => departureQueues_setValidator e set)
-  unfold exitEpochAndUpdateChurnAtFork at queue
-  split at queue
-  · -- The result is a pair, so the equation is taken apart by its components.
-    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps queue
-    exact fun _ => rfl
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at queue
-    obtain ⟨_, _, rfl, _⟩ := queue
-    exact PartialsSame.refl _
+    PartialsSame state after :=
+  fun _ => pendingPartialWithdrawals_initiateValidatorExit computed
 
 /-! ### Slots keep the queue of pending partial withdrawals
 
