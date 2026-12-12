@@ -8,7 +8,7 @@ public import EthLib.Cryptography.Proofs.X25519.Twist
 
 A point of Curve25519 has order dividing 8 exactly at four u-coordinates.
 
-They are `0`, `1`, `orderEightU₁` and `orderEightU₂`.
+They are `0`, `1` and the two u-coordinates of the points of order 8.
 
 A point of the quadratic twist has order dividing 8 exactly when its u-coordinate is `0` or `-1`.
 
@@ -29,13 +29,13 @@ namespace EthLib.Cryptography.X25519
 
 open MontgomeryCurve WeierstrassCurve.Affine
 
-/-- The u-coordinate of a point of order 8 of Curve25519.
+/-- A u-coordinate of Curve25519 whose points have order 8.
 
 Its encoding in little-endian order starts with the bytes `e0 eb 7a 7c`. -/
 def orderEightU₁ : ZMod modulus :=
   325606250916557431795983626356110631294008115727848805560023387167927233504
 
-/-- The other u-coordinate of a point of order 8 of Curve25519, the inverse of `orderEightU₁`.
+/-- The other u-coordinate of Curve25519 whose points have order 8, the inverse of the first.
 
 Its encoding in little-endian order starts with the bytes `5f 9c 95 bc`. -/
 def orderEightU₂ : ZMod modulus :=
@@ -119,9 +119,9 @@ private theorem twistUCoord_ne_one (Q : curve25519Twist.Point) : twistUCoord 2 Q
 
 /-! ## The u-coordinate of a double -/
 
-/-- The u-coordinate of a double is `0` exactly when `u = 0` or `u^2 = 1`. -/
+/-- The u-coordinate of a double is `0` exactly when `u` is `0`, `1` or `-1`. -/
 private theorem double_eq_zero_iff (u : ZMod modulus) :
-    (u ^ 2 - 1) ^ 2 / (4 * u * (u ^ 2 + 486662 * u + 1)) = 0 ↔ u = 0 ∨ u ^ 2 = 1 := by
+    (u ^ 2 - 1) ^ 2 / (4 * u * (u ^ 2 + 486662 * u + 1)) = 0 ↔ u = 0 ∨ u = 1 ∨ u = -1 := by
   simp [div_eq_zero_iff, zmod_four_ne_zero, factor_ne_zero, sub_eq_zero, or_comm]
 
 /-- The u-coordinate of a double is `c ≠ 0` exactly when `u ≠ 0` and the quotient is exact. -/
@@ -134,11 +134,11 @@ private theorem double_eq_iff {c : ZMod modulus} (hc : c ≠ 0) (u : ZMod modulu
   rw [div_eq_iff (mul_ne_zero (mul_ne_zero zmod_four_ne_zero hu) (factor_ne_zero u))]
   exact ⟨fun h => ⟨hu, h⟩, fun h => h.2⟩
 
-/-- On the curve, a double has the u-coordinate `1` exactly at `orderEightU₁` and `orderEightU₂`.
+/-- On the curve, a double has the u-coordinate `1` exactly at the two u-coordinates of order 8.
 
-The difference of the two sides is `(u - orderEightU₁) (u - orderEightU₂) ((u - 1)^2 + 2 w u)`.
+The difference of the two sides is `(u - u₁) (u - u₂) ((u - 1)^2 + 2 w u)`.
 
-Here `w^2 = A + 2`.
+Here `u₁` and `u₂` are those two u-coordinates, and `w^2 = A + 2`.
 
 Its last factor has no root. -/
 private theorem curveQuartic_iff (u : ZMod modulus) :
@@ -177,46 +177,60 @@ private theorem twistQuartic_ne (u : ZMod modulus) :
 
 /-! ## The points of order dividing 8 -/
 
+/-- On the curve, a double has the u-coordinate `0` exactly when `u` is `0`, `1` or `-1`. -/
+private theorem uCoord_two_nsmul_eq_zero_iff (P : curve25519.Point) :
+    uCoord (2 • P) = 0 ↔ uCoord P = 0 ∨ uCoord P = 1 ∨ uCoord P = -1 := by
+  rw [uCoord_two_nsmul zmod_four_ne_zero, double_eq_zero_iff]
+
+/-- On the twist, a double has the u-coordinate `0` exactly when `u` is `0`, `1` or `-1`. -/
+private theorem twistUCoord_two_nsmul_eq_zero_iff (Q : curve25519Twist.Point) :
+    twistUCoord (2 : ZMod modulus) (2 • Q) = 0 ↔
+      twistUCoord 2 Q = 0 ∨ twistUCoord 2 Q = 1 ∨ twistUCoord 2 Q = -1 := by
+  rw [twistUCoord_two_nsmul zmod_four_ne_zero zmod_two_ne_zero, double_eq_zero_iff]
+
+/-- On the curve, a double has the u-coordinate `1` exactly at the two u-coordinates of order 8. -/
+private theorem uCoord_two_nsmul_eq_one_iff (P : curve25519.Point) :
+    uCoord (2 • P) = 1 ↔ uCoord P = orderEightU₁ ∨ uCoord P = orderEightU₂ := by
+  rw [uCoord_two_nsmul zmod_four_ne_zero, double_eq_iff one_ne_zero, curveQuartic_iff]
+  refine ⟨fun h => h.2, fun h => ⟨?_, h⟩⟩
+  rcases h with h | h <;> rw [h] <;> decide
+
 /-- A point of Curve25519 has order dividing 8 exactly at four u-coordinates.
 
-They are `0`, `1`, `orderEightU₁` and `orderEightU₂`.
+They are `0`, `1` and the two u-coordinates of the points of order 8.
 
 The point at infinity reads as `0`, as the point `(0, 0)` does. -/
-theorem eight_smul_eq_zero_iff (P : curve25519.Point) :
+theorem eight_smul_eq_zero_iff_uCoord_mem (P : curve25519.Point) :
     8 • P = 0 ↔ uCoord P ∈ ({0, 1, orderEightU₁, orderEightU₂} : Set (ZMod modulus)) := by
-  have zero : ∀ Q : curve25519.Point, uCoord (2 • Q) = 0 ↔ uCoord Q = 0 ∨ uCoord Q ^ 2 = 1 :=
-    fun Q => by rw [uCoord_two_nsmul zmod_four_ne_zero, double_eq_zero_iff]
-  have one : uCoord (2 • P) = 1 ↔ uCoord P = orderEightU₁ ∨ uCoord P = orderEightU₂ := by
-    rw [uCoord_two_nsmul zmod_four_ne_zero, double_eq_iff one_ne_zero, curveQuartic_iff]
-    refine ⟨fun h => h.2, fun h => ⟨?_, h⟩⟩
-    rcases h with h | h <;> rw [h] <;> decide
-  have sq : ∀ x : ZMod modulus, x ^ 2 = 1 ↔ x = 1 ∨ x = -1 := fun x => by
-    rw [sq, mul_self_eq_one_iff]
   rw [show 8 • P = 2 • 2 • 2 • P by simp only [smul_smul]; rfl,
-    two_nsmul_eq_zero_iff_uCoord_eq_zero zmod_four_ne_zero factor_ne_zero, zero,
-    zero, sq, sq, one]
+    two_nsmul_eq_zero_iff_uCoord_eq_zero zmod_four_ne_zero factor_ne_zero,
+    uCoord_two_nsmul_eq_zero_iff, uCoord_two_nsmul_eq_zero_iff, uCoord_two_nsmul_eq_one_iff]
   simp only [uCoord_ne_neg_one, or_false, Set.mem_insert_iff, Set.mem_singleton_iff, or_assoc]
+
+/-- A point of Curve25519 at either u-coordinate of order 8 has order exactly 8.
+
+Its order divides 8, and its fourfold multiple is not the point at infinity. -/
+theorem four_smul_ne_zero_of_uCoord_mem {P : curve25519.Point}
+    (h : uCoord P ∈ ({orderEightU₁, orderEightU₂} : Set (ZMod modulus))) : 4 • P ≠ 0 := by
+  rw [show 4 • P = 2 • 2 • P by rw [smul_smul]; rfl,
+    Ne, two_nsmul_eq_zero_iff_uCoord_eq_zero zmod_four_ne_zero factor_ne_zero,
+    (uCoord_two_nsmul_eq_one_iff P).mpr h]
+  exact one_ne_zero
 
 /-- A point of the quadratic twist has order dividing 8 exactly at the u-coordinates `0` and `-1`.
 
 The value `-1` is `p - 1`.
 
 The point at infinity reads as `0`, as the point `(0, 0)` does. -/
-theorem eight_smul_eq_zero_iff_twist (Q : curve25519Twist.Point) :
+theorem eight_smul_eq_zero_iff_twistUCoord_mem (Q : curve25519Twist.Point) :
     8 • Q = 0 ↔ twistUCoord 2 Q ∈ ({0, -1} : Set (ZMod modulus)) := by
-  have zero : ∀ R : curve25519Twist.Point,
-      twistUCoord (2 : ZMod modulus) (2 • R) = 0 ↔
-        twistUCoord 2 R = 0 ∨ twistUCoord 2 R ^ 2 = 1 := fun R => by
-    rw [twistUCoord_two_nsmul zmod_four_ne_zero zmod_two_ne_zero, double_eq_zero_iff]
   have negOne : twistUCoord (2 : ZMod modulus) (2 • Q) ≠ -1 := by
     rw [twistUCoord_two_nsmul zmod_four_ne_zero zmod_two_ne_zero, Ne,
       double_eq_iff (neg_ne_zero.mpr one_ne_zero)]
     exact fun h => twistQuartic_ne _ h.2
-  have sq : ∀ x : ZMod modulus, x ^ 2 = 1 ↔ x = 1 ∨ x = -1 := fun x => by
-    rw [sq, mul_self_eq_one_iff]
   rw [show 8 • Q = 2 • 2 • 2 • Q by simp only [smul_smul]; rfl,
     two_nsmul_eq_zero_iff_twistUCoord_eq_zero zmod_four_ne_zero zmod_two_ne_zero factor_ne_zero,
-    zero, zero, sq, sq]
+    twistUCoord_two_nsmul_eq_zero_iff, twistUCoord_two_nsmul_eq_zero_iff]
   simp only [twistUCoord_ne_one, negOne, false_or, or_false, Set.mem_insert_iff,
     Set.mem_singleton_iff]
 
@@ -225,20 +239,20 @@ theorem eight_smul_eq_zero_iff_twist (Q : curve25519Twist.Point) :
 A point whose order divides 8 has order dividing 4. -/
 theorem four_smul_eq_zero_of_eight_smul_eq_zero_twist {Q : curve25519Twist.Point}
     (h : 8 • Q = 0) : 4 • Q = 0 := by
-  have hu := (eight_smul_eq_zero_iff_twist Q).mp h
+  have hu := (eight_smul_eq_zero_iff_twistUCoord_mem Q).mp h
   simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hu
   rw [show 4 • Q = 2 • 2 • Q by rw [smul_smul]; rfl,
     two_nsmul_eq_zero_iff_twistUCoord_eq_zero zmod_four_ne_zero zmod_two_ne_zero factor_ne_zero,
-    twistUCoord_two_nsmul zmod_four_ne_zero zmod_two_ne_zero, double_eq_zero_iff]
-  rcases hu with hu | hu <;> rw [hu] <;> norm_num
+    twistUCoord_two_nsmul_eq_zero_iff]
+  tauto
 
 /-! ## X25519 of an input of small order -/
 
 /-- X25519 returns 32 zero bytes for every key on inputs that decode to five values.
 
-They are `0`, `1`, `-1`, `orderEightU₁` and `orderEightU₂`.
+They are `0`, `1`, `-1` and the two u-coordinates of the points of order 8 of the curve.
 
-`decodeUCoordinate` masks bit 255 of the input and reduces the value modulo `p`. -/
+The decoding masks bit 255 of the input and reduces the value modulo `p`. -/
 theorem x25519_eq_encodeUCoordinate_zero_of_mem (key u : Key)
     (h : toZMod (decodeUCoordinate u) ∈
       ({0, 1, -1, orderEightU₁, orderEightU₂} : Set (ZMod modulus))) :
@@ -250,14 +264,14 @@ theorem x25519_eq_encodeUCoordinate_zero_of_mem (key u : Key)
     intro r square mem hr
     obtain ⟨P, hP⟩ := exists_uCoord_eq_of_isSquare square
     exact x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero key u P (hr.trans hP.symm)
-      ((eight_smul_eq_zero_iff P).mpr (hP ▸ mem))
+      ((eight_smul_eq_zero_iff_uCoord_mem P).mpr (hP ▸ mem))
   simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at h
   rcases h with h | h | h | h | h
   · exact x25519_eq_encodeUCoordinate_zero_of_decodeUCoordinate_eq_zero key u h
   · exact curve 1 ⟨rootAPlusTwo, by decide⟩ (by simp) h
   · obtain ⟨Q, hQ⟩ := exists_twistUCoord_eq_neg_one
     exact x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero_twist zmod_two_ne_zero key u Q
-      (h.trans hQ.symm) ((eight_smul_eq_zero_iff_twist Q).mpr (by simp [hQ]))
+      (h.trans hQ.symm) ((eight_smul_eq_zero_iff_twistUCoord_mem Q).mpr (by simp [hQ]))
   · exact curve orderEightU₁
       ⟨25869741026945134960544184956460972567356779614910045322022475500191642319642, by decide⟩
       (by simp) h

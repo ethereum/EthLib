@@ -1080,7 +1080,8 @@ The inputs of small order are then the 32-byte strings whose low 255 bits, read 
 With bit 255 clear or set, that makes 14 strings.
 For each of `1` and the two u-coordinates of order 8, `u ^ 3 + 486662 u ^ 2 + u` is a square modulo `p`, so a point of the curve has it.
 `Z` becomes `0` after two doublings of the ladder for `1`, of order 4, and after three for each value of order 8.
-`eight_smul_eq_zero_iff` (`Proofs/X25519/Torsion.lean`) proves that a point of the curve has order dividing 8 exactly when its u-coordinate is `0`, `1`, `orderEightU₁` or `orderEightU₂`, the two of order 8.
+`eight_smul_eq_zero_iff_uCoord_mem` (`Proofs/X25519/Torsion.lean`) proves that a point of the curve has order dividing 8 exactly when its u-coordinate is `0`, `1`, `orderEightU₁` or `orderEightU₂`, the two of order 8.
+`four_smul_ne_zero_of_uCoord_mem` proves that a point at either of those two has order exactly 8.
 The point at infinity reads as the u-coordinate `0`, as the point `(0, 0)` does.
 The same notes count `8 ℓ` points on the curve and 4 times a prime on its quadratic twist.
 With `A = 486662`, `p - 1` lies on the twist, since `A - 2 = 486660` is not a square modulo `p`.
@@ -1103,9 +1104,9 @@ The quadratic twist of Curve25519 is the case `B = 2` (`curve25519Twist`, `Proof
 X25519 returns the encoded u-coordinate of `[k] P`, for the clamped scalar `k` and a point `P` of the curve or of the twist whose u-coordinate is the decoded input.
 The point is on the curve when `u^3 + A u^2 + u` is a square at the decoded input `u`, and on the twist when it is not; the theorem does not compute the point.
 `x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero_twist` (`Proofs/X25519/SmallOrder.lean`) gives the all-zero output for a point of such a curve whose order divides 8, for every key and each `B` other than `0`.
-`eight_smul_eq_zero_iff_twist` (`Proofs/X25519/Torsion.lean`) proves that a point of the quadratic twist has order dividing 8 exactly when its u-coordinate is `0` or `-1`.
+`eight_smul_eq_zero_iff_twistUCoord_mem` (`Proofs/X25519/Torsion.lean`) proves that a point of the quadratic twist has order dividing 8 exactly when its u-coordinate is `0` or `-1`.
 `four_smul_eq_zero_of_eight_smul_eq_zero_twist` proves that such a point has order dividing 4, so the twist has no point of order 8.
-`x25519_eq_encodeUCoordinate_zero_of_mem` joins the two: X25519 returns 32 zero bytes for every key on every input that decodes to `0`, `1`, `-1`, `orderEightU₁` or `orderEightU₂`.
+`x25519_eq_encodeUCoordinate_zero_of_mem` joins the forms on the curve and on the twist: X25519 returns 32 zero bytes for every key on every input that decodes to `0`, `1`, `-1`, `orderEightU₁` or `orderEightU₂`.
 The decoding masks bit 255 and reduces modulo `p`, so this covers the 14 inputs of small order above.
 No theorem counts the points of the curve or of the twist.
 No theorem shows that an all-zero output comes only from an input of small order.

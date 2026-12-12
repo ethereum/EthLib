@@ -9,9 +9,9 @@ public import EthLib.Cryptography.Proofs.X25519.Ladder
 
 This module proves it for every key and every point of order dividing 8, on the curve or a twist.
 
-`Torsion.lean` characterizes those points by their u-coordinates, `p - 1` on the twist included.
-
 This is a derived fact about the ladder, not a rule of the RFC.
+
+Another module lists the u-coordinates of those points on Curve25519 and on its quadratic twist.
 
 [rfc6]: https://www.rfc-editor.org/rfc/rfc7748#section-6.1
 -/

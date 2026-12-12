@@ -11,8 +11,9 @@ Not yet released.
 
 - In Lean, the points of order dividing 8 of Curve25519 and of its twist are characterized by their u-coordinates, and X25519 returns 32 zero bytes on each ([#6170](https://github.com/ethereum/EthLib/pull/6170), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `orderEightU₁` and `orderEightU₂` (new definitions, `Cryptography/Proofs/X25519/Torsion.lean`) are the two u-coordinates of order 8 of the curve, whose encodings start with the bytes `e0 eb 7a 7c` and `5f 9c 95 bc`.
-  `eight_smul_eq_zero_iff` (new, same file) shows that a point of the curve has order dividing 8 exactly when its u-coordinate is `0`, `1`, `orderEightU₁` or `orderEightU₂`.
-  `eight_smul_eq_zero_iff_twist` shows that a point of the twist has order dividing 8 exactly when its u-coordinate is `0` or `-1`, that is `p - 1`.
+  `eight_smul_eq_zero_iff_uCoord_mem` (new, same file) shows that a point of the curve has order dividing 8 exactly when its u-coordinate is `0`, `1`, `orderEightU₁` or `orderEightU₂`.
+  `four_smul_ne_zero_of_uCoord_mem` shows that a point of the curve at `orderEightU₁` or `orderEightU₂` has order exactly 8.
+  `eight_smul_eq_zero_iff_twistUCoord_mem` shows that a point of the twist has order dividing 8 exactly when its u-coordinate is `0` or `-1`, that is `p - 1`.
   `four_smul_eq_zero_of_eight_smul_eq_zero_twist` shows that such a point of the twist has order dividing 4, so the twist has no point of order 8.
   The point at infinity reads as the u-coordinate `0`, as the point `(0, 0)` does.
   `not_isSquare_curveRhs_neg_one` shows that `u^3 + A u^2 + u` is not a square at `u = -1`, where it is `A - 2 = 486660`.
@@ -21,6 +22,7 @@ Not yet released.
   `uCoord_two_nsmul` and `twistUCoord_two_nsmul` (new, `Cryptography/Proofs/MontgomeryCurve.lean`) give the u-coordinate of a double on a Montgomery curve over a field where `4 ≠ 0`, and on its twist by `B ≠ 0`.
   `two_nsmul_eq_zero_iff_uCoord_eq_zero` and `two_nsmul_eq_zero_iff_twistUCoord_eq_zero` show, under the same conditions and when `u^2 + A u + 1` has no root in the field, that a point doubles to the point at infinity exactly when its own u-coordinate is `0`.
   `twistRepresents_twistUCoord` and `TwistRepresents.eq_zero_iff` (new, same file) give, for any `B ≠ 0`, the ladder pair `(u : 1)` of a point other than infinity, and show that a pair has `Z = 0` exactly at infinity.
+  The initial state of the ladder in `Cryptography/Proofs/X25519/Ladder.lean` now reads the first of the two.
   `not_isSquare_of_eq_two_mul_mul_self` (new, `Cryptography/Proofs/X25519/Twist.lean`) shows that a value `2 s^2` with `s ≠ 0` is not a square modulo `p`, and `zmod_four_ne_zero` (new, `Cryptography/Proofs/X25519/Field.lean`) that `4` is not zero modulo `p`.
   No existing statement changes.
 
