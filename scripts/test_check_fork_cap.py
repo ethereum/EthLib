@@ -244,6 +244,24 @@ def xExport (fork : ByteArray) : Result EthLib.Base.Fork := fork.check
 """,
                 [],
             ),
+            # The argument fork hides a definition named Foo.fork.
+            "argument hides a definition": (
+                """\
+def Foo.fork (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+@[export eth_x]
+def xExport (fork : ByteArray) : Result ByteArray := pure fork
+""",
+                [problem],
+            ),
+            # UInt8.ofNat comes from outside the scanned files, so Foo.ofNat is not a helper.
+            "namespace outside the files": (
+                """\
+def Foo.ofNat (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+@[export eth_x]
+def xExport (fork : ByteArray) : Result UInt8 := pure (UInt8.ofNat fork.size)
+""",
+                [problem],
+            ),
         }
         for name, (source, expected) in cases.items():
             with self.subTest(name=name):

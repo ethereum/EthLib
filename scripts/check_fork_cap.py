@@ -143,6 +143,7 @@ def check(root: Path) -> list[str]:
 
     def helpers(caller: Decl, ident: str) -> list[Decl]:
         """The definitions that a name written in the body of the caller can refer to."""
+        # Every scanned file counts, whether or not the caller imports it.
         candidates = [
             d
             for d in by_short_name.get(ident.rpartition(".")[2], [])
@@ -152,10 +153,11 @@ def check(root: Path) -> list[str]:
             return []
         if ident.startswith("_root_."):
             return [d for d in candidates if d.full_name == ident.removeprefix("_root_.")]
-        # Field notation on an argument gives no namespace to search.
+        # An argument hides every definition with its name.
         receiver, dot, _ = ident.partition(".")
-        if dot and receiver in caller.arguments:
-            return candidates
+        if receiver in caller.arguments:
+            # Field notation on an argument gives no namespace to search.
+            return candidates if dot else []
         # Search the enclosing namespaces from the innermost one out.
         # A protected definition is not found by its last part alone.
         namespace = caller.namespace
@@ -170,12 +172,14 @@ def check(root: Path) -> list[str]:
             namespace = namespace.rpartition(".")[0]
         if found := [d for d in candidates if d.full_name == ident]:
             return found
-        # The checker does not read `open`, so any prefix that ends with the written name counts.
+        # The checker does not read `open`, so any full name that ends with the written name counts.
         if found := [d for d in candidates if d.full_name.endswith("." + ident)]:
             return found
-        # No definition has the written name, so its first parts can name a local value.
-        # Its type is unknown here, so every definition with the last part counts.
-        return candidates
+        # No definition has the written name.
+        # A lowercase first part can name a local value, whose type is unknown here.
+        # So every definition with the last part counts.
+        # A capitalized first part names a namespace outside the scanned files.
+        return candidates if receiver[:1].islower() else []
 
     def capped(start: Decl) -> bool:
         seen, todo = set(), [start]
