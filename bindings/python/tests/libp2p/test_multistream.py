@@ -52,8 +52,12 @@ PREFIX = "multistream message rejected: EthLib.Networking.Libp2p.Multistream.Mul
         ),
         # A length of zero leaves no room for the newline.
         ("00", "empty", 2),
-        # The length counts three bytes, and two follow.
+        # The message body itself is cut short.
+        ("036e", "truncated 3 1", 3),
+        # The body is complete, but the last counted byte is absent.
         ("036e61", "truncated 3 2", 3),
+        # The only counted byte is zero, and the newline lies outside the message.
+        ("01000a", "missingNewline 0", 4),
         # The last counted byte is 0x61, not a newline.
         ("036e6161", "missingNewline 97", 4),
     ],
