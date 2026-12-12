@@ -295,6 +295,33 @@ theorem getActiveValidatorIndices_eq_of_eq {fork' : Base.Fork}
     getActiveValidatorIndices other epoch = getActiveValidatorIndices state epoch := by
   simp only [getActiveValidatorIndices, validators]
 
+/-- Two states with the same slot, validators and mixes draw the same next sync committee indices.
+
+The two forks must be on the same side of Electra. -/
+theorem getNextSyncCommitteeIndices_eq_of_eq {fork' : Base.Fork}
+    {state : BeaconState preset fork} {other : BeaconState preset fork'}
+    (slot : other.slot = state.slot) (validators : other.validators.data = state.validators.data)
+    (mixes : other.randaoMixes.elements = state.randaoMixes.elements)
+    (electra : .pectra ≤ fork' ↔ .pectra ≤ fork) :
+    getNextSyncCommitteeIndices other = getNextSyncCommitteeIndices state := by
+  have checked : ∀ epoch : Epoch, getActiveValidatorIndicesChecked other epoch =
+      getActiveValidatorIndicesChecked state epoch := fun _ => by
+    simp only [getActiveValidatorIndicesChecked, validators]
+  simp only [getNextSyncCommitteeIndices, getCurrentEpoch, slot, getSeed_eq_of_eq mixes, checked,
+    computeBalanceWeightedSelection_eq_of_eq validators electra]
+
+/-- Two states with the same slot, validators and mixes draw the same next sync committee.
+
+The two forks must be on the same side of Electra. -/
+theorem getNextSyncCommittee_eq_of_eq {fork' : Base.Fork}
+    {state : BeaconState preset fork} {other : BeaconState preset fork'}
+    (slot : other.slot = state.slot) (validators : other.validators.data = state.validators.data)
+    (mixes : other.randaoMixes.elements = state.randaoMixes.elements)
+    (electra : .pectra ≤ fork' ↔ .pectra ≤ fork) :
+    getNextSyncCommittee other = getNextSyncCommittee state := by
+  simp only [getNextSyncCommittee, getNextSyncCommitteeIndices_eq_of_eq slot validators mixes
+    electra, getValidator, validators]
+
 /-! ## The draw of a sync committee ends -/
 
 /-- The draw of a sync committee for an epoch ends, at the seed of that epoch.

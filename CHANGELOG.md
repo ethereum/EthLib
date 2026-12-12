@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `processSyncCommitteeUpdates_draw` (new, `Consensus/Proofs/Transition/EpochParticipation.lean`) shows that a successful sync committee update in the last epoch of a period stores as the next committee the draw from the state before the update ([#6106](https://github.com/ethereum/EthLib/pull/6106)).
+  `getNextSyncCommitteeIndices_eq_of_eq` and `getNextSyncCommittee_eq_of_eq` (new, `Totality/SyncCommittee.lean`) show that two states with the same slot, validators and mixes, at forks on the same side of Electra, draw the same next sync committee.
+  `processSyncCommitteeUpdates_boundary` (new) gives the state after the update in the last epoch of a period.
+  `processSyncCommitteeUpdates_twice` (new) shows that a second update in that epoch makes the new draw current and draws it again.
+  So a second update changes the current committee whenever that draw differs from the old next committee; epoch processing applies the update once per epoch.
+  `processSyncCommitteeUpdates_epoch` and `processSyncCommitteeUpdates_eq_of_inside` are now public, in `EpochParticipation.lean`, and their private copies in `SyncCommitteeProvenance.lean` are gone.
+  No existing statement changes.
+
 - In Lean, the slots of the blocks along a run strictly increase (`block_slot_lt_of_chainSteps`, `Consensus/Proofs/Transition/RootLinks.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Two signed blocks that apply, with steps of a chain from the state after the first to the state before the second, have slots in strict order; `Run.block_slot_lt` (`ChainRoots.lean`) is its form for a run.
   `applySignedBlock_latestBlockHeader_slot` shows that a block that applies has a slot above that of the latest block header, which then has that slot; `ChainStep.latestBlockHeader_slot_le` and `latestBlockHeader_slot_le_of_chainSteps` show that no step lowers that slot.

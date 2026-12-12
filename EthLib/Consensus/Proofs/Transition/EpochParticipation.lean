@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.RewardDeltas
 public import EthLib.Consensus.Transition.EpochParticipation
+import EthLib.Consensus.Proofs.Transition.Totality.SyncCommittee
 
 /-!
 # Proofs: the Altair epoch steps of flags, scores and sync committees
@@ -93,6 +94,76 @@ theorem processSyncCommitteeUpdates_next {altair : .altair ≤ fork}
   obtain ⟨drawn, drawnOk, same⟩ := computed
   subst same
   exact drawnOk
+
+/-- A successful sync committee update computes the next epoch without wrapping. -/
+theorem processSyncCommitteeUpdates_epoch {altair : .altair ≤ fork}
+    (computed : processSyncCommitteeUpdates state altair = .ok after) :
+    addChecked (getCurrentEpoch state) 1 = .ok (getCurrentEpoch state + 1) := by
+  unfold processSyncCommitteeUpdates at computed
+  simp only [bind_ok_iff, liftAccessor_ok] at computed
+  obtain ⟨epoch, epochOk, _⟩ := computed
+  rw [liftArith, mapError_ok_iff] at epochOk
+  have sum := addChecked_ok_iff.mp epochOk
+  have same : epoch = getCurrentEpoch state + 1 :=
+    UInt64.toNat_inj.mp (sum.2.trans (toNat_add_of_lt sum.1).symm)
+  subst same
+  exact epochOk
+
+/-- Outside the last epoch of a period, a successful sync committee update changes nothing. -/
+theorem processSyncCommitteeUpdates_eq_of_inside {altair : .altair ≤ fork}
+    (inside : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0)
+    (computed : processSyncCommitteeUpdates state altair = .ok after) : after = state :=
+  Except.ok.inj (computed.symm.trans
+    (processSyncCommitteeUpdates_inside (processSyncCommitteeUpdates_epoch computed) inside))
+
+/-- In the last epoch of a period, the update makes the next committee current.
+
+It stores as the next committee the draw from the state before the update. -/
+theorem processSyncCommitteeUpdates_boundary {altair : .altair ≤ fork} {next : Epoch}
+    {drawn : SyncCommittee preset}
+    (nextOk : addChecked (getCurrentEpoch state) 1 = .ok next)
+    (boundary : next % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0)
+    (drawOk : getNextSyncCommittee state = .ok drawn) :
+    processSyncCommitteeUpdates state altair =
+      .ok { state with
+        currentSyncCommittee := fun _ => state.nextSyncCommittee altair
+        nextSyncCommittee := fun _ => Serialization.Ssz.Rooted.of drawn } := by
+  -- The draw reads neither committee, so the new current committee does not change it.
+  have sameDraw := getNextSyncCommittee_eq_of_eq (state := state)
+    (other := { state with currentSyncCommittee := fun _ => state.nextSyncCommittee altair })
+    rfl rfl rfl Iff.rfl
+  simp only [processSyncCommitteeUpdates, liftAccessor, liftArith, nextOk, boundary, bind,
+    Except.bind, Except.mapError, ↓reduceIte, sameDraw, drawOk, pure, Except.pure]
+
+/-- In the last epoch of a period, a successful update stores the draw from the state before it. -/
+theorem processSyncCommitteeUpdates_draw {altair : .altair ≤ fork}
+    (boundary : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0)
+    (computed : processSyncCommitteeUpdates state altair = .ok after) :
+    getNextSyncCommittee state = .ok (after.nextSyncCommittee altair).value :=
+  -- The draw reads neither committee, so the new current committee does not change it.
+  (getNextSyncCommittee_eq_of_eq (state := state)
+    (other := { state with currentSyncCommittee := fun _ => state.nextSyncCommittee altair })
+    rfl rfl rfl Iff.rfl).symm.trans (processSyncCommitteeUpdates_next boundary computed)
+
+/-- In the last epoch of a period, a second sync committee update makes the new draw current.
+
+It draws the same committee again, so both committees are then that draw.
+
+The slot loop runs epoch processing once per epoch, so it applies this update at most once there. -/
+theorem processSyncCommitteeUpdates_twice {altair : .altair ≤ fork}
+    (boundary : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0)
+    (computed : processSyncCommitteeUpdates state altair = .ok after) :
+    processSyncCommitteeUpdates after altair =
+      .ok { after with currentSyncCommittee := fun _ => after.nextSyncCommittee altair } := by
+  have nextOk := processSyncCommitteeUpdates_epoch computed
+  have drawOk := processSyncCommitteeUpdates_draw boundary computed
+  generalize (after.nextSyncCommittee altair).value = drawn at drawOk
+  -- The first update has the closed form of the last epoch of a period.
+  obtain rfl := Except.ok.inj
+    (computed.symm.trans (processSyncCommitteeUpdates_boundary nextOk boundary drawOk))
+  -- The state after it has the slot, validators and mixes of the state before, so the same draw.
+  exact processSyncCommitteeUpdates_boundary nextOk boundary
+    ((getNextSyncCommittee_eq_of_eq rfl rfl rfl Iff.rfl).trans drawOk)
 
 /-- The sync committee update keeps the sizes of the registry and the balances. -/
 theorem sameSizes_processSyncCommitteeUpdates {altair : .altair ≤ fork}

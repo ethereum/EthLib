@@ -644,27 +644,6 @@ private theorem processSyncCommitteeUpdates (drawn : DrawGives P) {altair : .alt
   · cases ok
     exact holds
 
-/-- A successful rotation computes the epoch ahead without wrapping. -/
-private theorem processSyncCommitteeUpdates_epoch {altair : .altair ≤ fork}
-    (ok : Consensus.processSyncCommitteeUpdates state altair = .ok after) :
-    addChecked (getCurrentEpoch state) 1 = .ok (getCurrentEpoch state + 1) := by
-  unfold Consensus.processSyncCommitteeUpdates at ok
-  simp only [bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨epoch, epochOk, _⟩ := ok
-  rw [liftArith, mapError_ok_iff] at epochOk
-  have sum := addChecked_ok_iff.mp epochOk
-  have same : epoch = getCurrentEpoch state + 1 :=
-    UInt64.toNat_inj.mp (sum.2.trans (toNat_add_of_lt sum.1).symm)
-  subst same
-  exact epochOk
-
-/-- Rotation keeps the state unless the epoch ahead starts a period. -/
-private theorem processSyncCommitteeUpdates_eq_of_inside {altair : .altair ≤ fork}
-    (inside : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0)
-    (ok : Consensus.processSyncCommitteeUpdates state altair = .ok after) : after = state :=
-  Except.ok.inj (ok.symm.trans
-    (processSyncCommitteeUpdates_inside (processSyncCommitteeUpdates_epoch ok) inside))
-
 /-- An epoch stage other than the three updates keeps the committees and both windows. -/
 private theorem stage_same (altair : .altair ≤ fork) {k : EpochStage}
     (other : k ≠ .syncCommittees) (look : k ≠ .proposerLookahead) (ptc : k ≠ .ptcWindow)
