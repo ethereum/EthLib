@@ -37,11 +37,14 @@ The view also serves the submission `eth_sendRawTransaction`, and the traces `de
 The tests compare each trace value for value, even in a file marked `speconly`.
 The source leaves only the text of an error free, and for the call tracer the text of a `Panic(uint256)` revert reason, so the tests compare neither.
 The two block access-list methods run against the same chain and the `bal` files, since the pin has no `.io` fixture for them.
-The files of the other methods run through the readers of the parameters, without a chain.
 
-The view runs every file of `eth_simulateV1`, and compares its error code or its blocks.
-Two files are expected to fail, for the reasons that `SOUNDNESS.md` gives.
-The results of the calls in each block are not yet specified, so the comparison leaves them out.
+The [tests of `eth_simulateV1`](../test_simulate.py) send every fixture request to the chain view.
+For a JSON-RPC error, they compare only the code.
+For a result, they compare every simulated block, including the results of its calls.
+They omit the `message` field of each call error from the comparison.
+For a revert (code `3`), they first check that the message starts with `execution reverted`.
+
+The files of the other methods run through the readers of the parameters, without a chain.
 
 The trie suite also checks each answer of `eth_getProof` against the state root of block 60.
 
