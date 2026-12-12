@@ -879,6 +879,9 @@ def test_voluntary_exit_matches_consensus_specs(fork: str, name: str):
             ("POST", f"{path}?epoch={epoch}", {}),
             ("POST", path, {}),
             ("POST", f"{path}?epoch=x", {}),
+            # RFC 3986 §3.4 allows '?' in the query, but the Keymanager Uint64 schema rejects 7?x.
+            ("POST", f"{path}?epoch=7?x", {}),
+            ("POST", f"{path}?foo=a?b&epoch=9", {}),
             _remote(REMOTE_C),
             ("POST", f"/eth/v1/validator/{REMOTE_C}/voluntary_exit", {}),
         ],
@@ -894,8 +897,24 @@ def test_voluntary_exit_matches_consensus_specs(fork: str, name: str):
         "epoch": str(current),
         "validator_index": str(index),
     }
-    assert responses[3] == (400, {"message": "the epoch of the query does not read"})
-    assert responses[5] == (404, {"message": "The key was not found on the server"})
+    assert responses[3:5] == [(400, {"message": "the epoch of the query does not read"})] * 2
+    # The epoch after the unrelated parameter must be the one signed.
+    # Both minimal cases use the Capella version for exits, by EIP-7044 from Deneb on.
+    # The genesis validators root follows the 8-byte genesis time in the state.
+    fork_root = hashlib.sha256(bytes.fromhex("03000001") + bytes(28) + state[8:40]).digest()
+    domain = bytes.fromhex("04000000") + fork_root[:28]
+    exit_root = hashlib.sha256((9).to_bytes(32, "little") + index.to_bytes(32, "little")).digest()
+    root = hashlib.sha256(exit_root + domain).digest()
+    assert responses[5] == (
+        200,
+        {
+            "data": {
+                "message": {"epoch": "9", "validator_index": str(index)},
+                "signature": "0x" + RefBls.Sign(index + 1, root).hex(),
+            }
+        },
+    )
+    assert responses[7] == (404, {"message": "The key was not found on the server"})
 
 
 def test_voluntary_exit_without_chain():
