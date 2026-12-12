@@ -82,7 +82,9 @@ def Desc.optionsHashBound : List Desc → Option Nat
 
 end
 
-/-- The count of the type at a layout position, and nothing for a position with no value. -/
+/-- The count of the type at a layout position, and nothing for a position with no value.
+
+A type with no count also adds 0. -/
 def slotHashBound : Option (Desc × Value) → Nat
   | none => 0
   | some (shape, _) => shape.hashBound.getD 0
@@ -98,7 +100,9 @@ def MerkleLayout.ownCalls (layout : MerkleLayout) : Nat :=
     | none => 4 * layout.leaves.count) +
   layout.mixin.isSome.toNat
 
-/-- The counts of the nested values of a layout, one per position that holds a value. -/
+/-- The counts of the nested values of a layout, one per position that holds a value.
+
+It bounds their hashes only when every nested type has a count. -/
 def Leaves.nestedCalls : Leaves → Nat
   | .packed _ => 0
   | .nested slots => (slots.map slotHashBound).sum
