@@ -478,6 +478,21 @@ theorem exists_getCustodyGroups_eq_ok_iff {id : NodeID} {count : UInt64} {fuel :
   rw [getCustodyGroups_eq_custodyScan search]
   split <;> simp_all
 
+/-- A search that finds `count'` groups also finds any smaller count with the same fuel.
+
+A search for every group needs no scan, so the smaller count must then be the same. -/
+theorem exists_getCustodyGroups_eq_ok_of_le {id : NodeID} {count count' : UInt64} {fuel : Nat}
+    {groups' : List CustodyIndex} (le : count ≤ count')
+    (every : count' = config.NUMBER_OF_CUSTODY_GROUPS → count = count')
+    (found : getCustodyGroups config id count' fuel = .ok groups') :
+    ∃ groups, getCustodyGroups config id count fuel = .ok groups := by
+  rw [exists_getCustodyGroups_eq_ok_iff]
+  rcases exists_getCustodyGroups_eq_ok_iff.mp ⟨groups', found⟩ with all | ⟨below, enough⟩
+  · exact .inl ((every all).trans all)
+  · -- The scan that finds `count'` groups finds the first `count` of them.
+    exact .inr ⟨UInt64.lt_of_le_of_lt le below,
+      Nat.le_trans (UInt64.le_iff_toNat_le.mp le) enough⟩
+
 /-! ## Columns of a group -/
 
 /-- A group out of range has no columns. -/

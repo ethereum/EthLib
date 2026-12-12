@@ -155,4 +155,19 @@ theorem exists_getSamplingColumns_eq_ok_iff {preset : Preset} {nodeId : NodeID}
             (custodyScan config fuel nodeId []).length :=
   exists_getCustodyColumns_eq_ok_iff.trans exists_getCustodyGroups_eq_ok_iff
 
+/-- Below `NUMBER_OF_CUSTODY_GROUPS` samples, the sampling fuel also finds the custody columns. -/
+theorem exists_getCustodyColumns_eq_ok_of_getSamplingColumns {preset : Preset}
+    {nodeId : NodeID} {custodyGroupCount : UInt64} {fuel : Nat} {sampled : List ColumnIndex}
+    (fewer : config.SAMPLES_PER_SLOT < config.NUMBER_OF_CUSTODY_GROUPS)
+    (sampling : getSamplingColumns config preset nodeId custodyGroupCount fuel = .ok sampled) :
+    ∃ custody, getCustodyColumns config preset nodeId custodyGroupCount fuel = .ok custody := by
+  obtain ⟨groups, found⟩ := getCustodyColumns_groups sampling
+  refine exists_getCustodyColumns_eq_ok_iff.mpr
+    (exists_getCustodyGroups_eq_ok_of_le (le_samplingSize custodyGroupCount) (fun all => ?_) found)
+  -- Only the custody count can make the sampling size reach the number of groups.
+  rw [samplingSize, UInt64.max_def] at all ⊢
+  split at all
+  · next atLeast => rw [ite_eq_left atLeast]
+  · exact absurd all (UInt64.ne_of_lt fewer)
+
 end EthLib.Consensus.DataAvailability
