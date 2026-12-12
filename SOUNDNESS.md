@@ -6584,8 +6584,9 @@ The Heze `onValidatedPayload` keeps it too: by `OptimisticStore.onValidatedPaylo
 All three keep the blocks, by their `_spec` theorems, so they keep the second condition.
 So once both conditions hold, every later removal through these updates succeeds too, though the fork choice drops blocks that the optimistic store keeps.
 Both conditions are the caller's when it adds blocks or roots.
-No function of EthLib adds an optimistic root, since the import of a block is left to the caller.
-The first fails for real inputs when the caller lists the root of a block that it did not keep.
+No executable handler of EthLib adds an optimistic root, since the import of a block is left to the caller.
+The interleaved steps below supply an import of a block into both stores and an optimistic import of a payload that adds the root of its block (`OptimisticStore.Interleaved`).
+The first condition fails for real inputs when the caller lists the root of a block that it did not keep.
 From Gloas `removeFullDescendants` drops the payload of the first invalid block and every block that descends from its full node, but keeps the block itself.
 The optimistic set follows payload chains instead, which carry the expected block hash past a block built on its parent without the payload.
 From Gloas, `onInvalidatedPayload_removeFullDescendants` relates the two removals: an optimistic root leaves the set exactly when it is the first invalid block or the fork choice drops its block.
@@ -6615,7 +6616,8 @@ Every removal keeps linked bids, with no other premise (`Store.LinkedBids.onInva
 Linked bids constrain only blocks from Gloas, so before Gloas every store has them.
 A removal changes no block that it keeps, and linked bids read only known blocks and their known parents.
 So right after a first invalidation that succeeds, the fork choice store still meets this premise.
-`Reachable` has no step for a removal, so no theorem gives linked bids to a store that takes blocks after one.
+`Reachable` has no step for a removal.
+From Gloas, the interleaved steps below keep linked bids for a store that takes blocks after a removal.
 Equal maps of blocks would fail once the first removal has dropped a block, since the optimistic store keeps every block (`onInvalidatedPayload_spec`).
 Ancestor closure needs no such equality.
 From Gloas, both removals of one invalid payload keep the premises of the relation (`AncestorClosed.onInvalidatedPayload_removeFullDescendants`).
@@ -6623,18 +6625,35 @@ It combines `AncestorClosed.removeFullDescendants`, `contains_of_removeFullDesce
 The stores stay ancestor closed, the bids stay linked, and the fork choice store knows each optimistic root that stays.
 Each known parent in the fork choice store also stays below its child (`Store.ParentsBelow`).
 So from Gloas, a second invalidation is covered when it runs on the two stores that the first one returns.
-Once either store takes new blocks, ancestor closure and the known roots are the caller's: no theorem gives them after an import.
 The preservation theorem takes `Store.ParentsBelow` before the removals, which `Reachable.parentsBelow` gives for a store that the handlers build.
 It does when the anchor block sits at or before the slot of the anchor state and the parent root of the anchor names no known block.
 It also takes that the fork choice store knows each optimistic root, which `contains_of_onInvalidatedPayload` gives before the first invalidation when both stores hold the same blocks.
-No theorem states the iterated form.
-A caller applies the relation and then the preservation theorem, once per invalid payload.
+From Gloas, `OptimisticStore.Interleaved` (`ForkChoice/OptimisticInterleave.lean`) steps both stores of a node from a store that the handlers build.
+It starts from a reachable fork choice store that does not know the parent root of the anchor, with an optimistic store of the same blocks whose roots it knows.
+A step is an import of a new block into both stores, an optimistic import of the payload of a block that the fork choice store knows, a new head of the optimistic store, a valid payload, an invalid payload that both stores remove from the same first invalid block, or a step to any fork choice store with the same blocks and states.
+The store after a tick, an attestation, an attester slashing, a payload vote, an envelope or an inclusion list is such a store.
+The optimistic sync guide gives no rule that inserts a block into the optimistic store by block root, so the import step of `OptimisticStore.Interleaved` is a choice of EthLib.
+In it the store takes the block that the fork choice takes, at its root, and the root does not join the optimistic roots, since from Gloas only the payload of a block may be optimistic.
+The root joins them at the optimistic import of the payload, a separate step at any time that the fork choice store holds the block.
+The envelope that carries the payload is that step together with a step of the fork choice store to one with the same blocks and states.
+`OptimisticStore.Interleaved` covers only the histories that these steps build, not every trace of events that the specification allows.
+Its invalid payload step takes both removals as successful, and no theorem shows that the steps keep the conditions under which the optimistic removal succeeds (`onInvalidatedPayload_ok`).
+An import also asks that the root of the new block differ from the parent root of the anchor.
+The parent of the new block has a state in the store, so it descends from the anchor, and a root equal to the anchor's parent root would close a cycle of parent roots through the anchor.
+The proofs take this as a premise of the step and do not derive it from the hash of the block.
+`OptimisticStore.Interleaved.premises` shows that after any number of steps, in any order, the fork choice store is ancestor closed in the optimistic store, with linked bids, each known parent below its child and each optimistic root known.
+It assumes that the anchor block sits at or before the slot of the anchor state, and that the anchor state names hashes of the bid of the anchor block.
+An anchor whose block names a zero bid meets the second only if its state names zero hashes too.
+`OptimisticStore.Interleaved.onInvalidatedPayload_removeFullDescendants` then gives the relation between the two removals of the next invalid payload, after any number of earlier steps.
+`Store.LinkedBids.onBlock` and `Store.StatesKeepBidHashes.onBlock` (`ForkChoice/Reachable.lean`) are the block steps that these proofs and `Reachable` share.
+The removal keeps the hashes of the bids (`Store.StatesKeepBidHashes.removeFullDescendants`) and keeps the store linked (`Store.Linked.removeFullDescendants`, `ForkChoice/Optimistic.lean`).
 No theorem covers a second invalidation before Gloas.
 Each block checks the parent hash of its bid against the latest block hash of the state that it runs on, and `Reachable.statesKeepBidHashes` names that hash.
-It takes a condition on the anchor state and one on the final store, which are the caller's.
+`Reachable.linkedBids` takes a condition on the anchor state and one on the final store, which are the caller's.
+In place of the condition on the final store, `OptimisticStore.Interleaved` asks that its first store not know the parent root of the anchor, and that each import's root differ from it.
 The parent root of the anchor names no known block, so no later block becomes its parent.
 The anchor state names hashes of the anchor's bid, which the state after the anchor block meets with no payload of it applied.
-The theorem reads only the blocks and the optimistic roots.
+The relation between the two removals reads only the blocks and the optimistic roots.
 It leaves out the payloads that the fork choice keeps, the votes that its removal drops, and every signature.
 
 A node is optimistic when its head is optimistic, or when invalid payloads left its block tree with no viable branch.

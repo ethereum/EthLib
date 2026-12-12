@@ -698,6 +698,41 @@ theorem Linked.removeBlocks {orphanParent : Root} {roots : List Root}
     exact linked.orphan r b found unknown
   · exact linked.parentsBelow.removeBlocks r b p found parentOf
 
+/-- From Gloas, the removal of the blocks built on the payload of a block keeps a store linked. -/
+theorem Linked.removeFullDescendants {orphanParent : Root} {gloas : .glamsterdam ≤ fork}
+    {first : Root} {after : Store preset fork} (linked : store.Linked orphanParent)
+    (removed : store.removeFullDescendants gloas first = .ok after) :
+    after.Linked orphanParent := by
+  rcases removeFullDescendants_eq removed with ⟨-, same⟩ | ⟨roots, -, member, -, rest⟩
+  · exact same ▸ linked
+  subst rest
+  -- The blocks and states are those of a removal, and the dropped payloads play no part.
+  exact (linked.removeBlocks fun _ _ found parentRemoved =>
+    mem_of_parentRoot_mem linked.parentsBelow member found parentRemoved).of_maps rfl rfl
+
+/-- A removal keeps the hashes that each state names of the bid of its block. -/
+theorem StatesKeepBidHashes.removeBlocks {roots : List Root} (hashes : store.StatesKeepBidHashes) :
+    (store.removeBlocks roots).StatesKeepBidHashes := by
+  -- A state stays exactly when its block does.
+  intro root state found
+  rw [removeBlocks_blockStates] at found
+  rw [removeBlocks_blocks]
+  split at found
+  · cases found
+  · rename_i stays
+    simp only [stays]
+    exact hashes found
+
+/-- From Gloas, the removal on a payload keeps the hashes that each state names of its bid. -/
+theorem StatesKeepBidHashes.removeFullDescendants {gloas : .glamsterdam ≤ fork} {first : Root}
+    {after : Store preset fork} (hashes : store.StatesKeepBidHashes)
+    (removed : store.removeFullDescendants gloas first = .ok after) :
+    after.StatesKeepBidHashes := by
+  rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, -, rfl⟩
+  · exact hashes
+  -- The blocks and states are those of a removal, and the dropped payloads play no part.
+  exact StatesKeepBidHashes.of_maps (hashes.removeBlocks (roots := roots)) rfl rfl
+
 /-- An invalid payload keeps a store linked. -/
 theorem Linked.onInvalidPayload {orphanParent : Root} {block : BeaconBlock preset fork}
     {latestValidHash : Option Hash32} {after : Store preset fork}
@@ -712,12 +747,7 @@ theorem Linked.onInvalidPayload {orphanParent : Root} {block : BeaconBlock prese
     subst rest
     exact linked.removeBlocks fun _ _ found parentRemoved =>
       mem_of_parentRoot_mem linked.parentsBelow member found parentRemoved
-  · -- The blocks and states are those of a removal, and the dropped payloads play no part.
-    rcases removeFullDescendants_eq removed with ⟨-, same⟩ | ⟨roots, -, member, -, rest⟩
-    · exact same ▸ linked
-    subst rest
-    exact (linked.removeBlocks fun _ _ found parentRemoved =>
-      mem_of_parentRoot_mem linked.parentsBelow member found parentRemoved).of_maps rfl rfl
+  · exact linked.removeFullDescendants removed
 
 /-- A removal keeps linked bids. -/
 theorem LinkedBids.removeBlocks {roots : List Root} (linked : store.LinkedBids) :
