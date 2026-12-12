@@ -34,6 +34,7 @@ extern size_t SECP256R1_HASH_LEN;
 extern size_t SECP256R1_SIGNATURE_LEN;
 
 
+extern size_t KECCAK_STATE_SIZE;
 extern size_t ENR_MAX_RECORD_SIZE;
 extern size_t RLPX_SECRETS_SIZE;
 extern size_t REQRESP_MAX_ERROR_MESSAGE_SIZE;

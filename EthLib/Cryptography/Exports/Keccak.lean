@@ -39,6 +39,13 @@ def keccak512 (data : ByteArray) : ByteArray :=
 def shake256 (data : ByteArray) (length : UInt64) : ByteArray :=
   EthLib.Cryptography.Hash.Keccak.shake256 data length.toNat
 
+/-- The byte length of a Keccak-f[1600] state, with 8 bytes per lane (FIPS 202 §3.1.2). -/
+def keccakStateBytes : Nat := 8 * LANES
+
+/-- The state length that the Python binding checks before copying the input. -/
+@[export eth_keccak_const_state_size]
+def keccakStateSize (_ : Unit) : UInt64 := keccakStateBytes.toUInt64
+
 /-- Keccak-f[1600] of a 200-byte state string, as a 200-byte state string.
 
 Lane `i` is bytes `8i` to `8i + 7` of the string, the first least significant (FIPS 202 §3.1.3).
@@ -46,8 +53,9 @@ Lane `i` is bytes `8i` to `8i + 7` of the string, the first least significant (F
 Any other length is an error. -/
 @[export eth_keccak_f1600]
 def keccakF1600 (state : ByteArray) : Result ByteArray := do
-  if state.size ≠ 8 * LANES then
-    rejectArgument none s!"Keccak-f[1600]: the state must be 200 bytes, got {state.size}"
+  if state.size ≠ keccakStateBytes then
+    rejectArgument none
+      s!"Keccak-f[1600]: the state must be {keccakStateBytes} bytes, got {state.size}"
   -- Lane `i` reads its own 8 bytes.
   let lane (i : Nat) : UInt64 := Internal.laneAt state (8 * i)
   let A : State := ⟨lane 0, lane 1, lane 2, lane 3, lane 4, lane 5, lane 6, lane 7, lane 8,

@@ -54,6 +54,7 @@ CHACHAPOLY_KEY_SIZE: Final[int]
 CHACHAPOLY_NONCE_SIZE: Final[int]
 CHACHAPOLY_TAG_SIZE: Final[int]
 CHACHA20_BLOCK_SIZE: Final[int]
+KECCAK_STATE_SIZE: Final[int]
 
 
 def eth_aggregate_pubkeys(pubkeys: Sequence[bytes], /) -> bytes:

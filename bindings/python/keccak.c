@@ -24,9 +24,6 @@ eth_keccak_f1600(
   lean_object* state
 );
 
-/* The size of a Keccak-f[1600] state: 25 lanes of 8 bytes. */
-#define KECCAK_STATE_SIZE 200
-
 /* ---- Wrappers --------------------------------------------------------- */
 
 PyObject*

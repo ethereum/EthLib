@@ -116,7 +116,7 @@ theorem keccakF1600_eq {state : ByteArray} (h : state.size = 200) :
   have size : ¬ (state.size ≠ 8 * Keccak.LANES) := by
     simp only [h, Keccak.LANES, ne_eq, not_not]
   unfold keccakF1600
-  simp only [size, ↓reduceIte]
+  simp only [keccakStateBytes, size, ↓reduceIte]
   rfl
 
 end EthLib.Cryptography.Hash.Exports
