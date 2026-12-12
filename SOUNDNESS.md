@@ -6303,9 +6303,28 @@ The first bound is not only a limit of the proof: two branches that split earlie
 The theorem also asks that `MIN_SEED_LOOKAHEAD` be at most `MAX_SEED_LOOKAHEAD`, as in the mainnet and minimal presets, so that the activity of that epoch is fixed in the common state.
 `RunKept.attestationChecks` (same file) states this transfer for any attestation whose target is the epoch of its slot and that passes both checks after one of the runs.
 Each signer is active at the epoch of the slot in the common state, so it is in that registry and has one key in both states.
-No theorem derives the common state from a store for this pair of states: a caller supplies the two runs.
-`Store.ForwardReachableWith.relation_of_checkpointState` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`) derives such a run from a store, from the state of a checkpoint to the state of a block above it, for any relation that slots and blocks keep.
-The theorem takes the states at one fork, so it says nothing of an aggregate whose vote and inclusion fall on two sides of an upgrade: an upgrade changes the fork versions that the domain reads.
+`Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` (`Consensus/Proofs/OnChainAggregateStore.lean`) derives the two runs from one store built by the handlers, for any signature checks on the including block's run.
+Its conclusion is the committee check and the indexed check at one endpoint: the state after the slots, the slashings and a given list of earlier attestations of the including block.
+No premise ties that list to the block's body, so the result applies in particular at an actual inclusion, with the attestations before the aggregate in the block.
+It assumes that the store holds the voted block and the parent of the including block, and that the walks back from both meet at one block.
+That block's state is the common state, and the store gives the runs from it to the vote state and to the endpoint.
+It assumes that the store's state for the vote, `blockStateAtEpoch` as EthLib's gossip reads it, is the state that gossip read.
+Gossip reads each aggregate at its own store, which the theorem does not assume built by the handlers, and no theorem shows that two stores give the same state for one vote.
+The including block may be on another branch than the voted block, with another target root.
+It assumes that the target epoch is at most the epoch of the common state plus `MIN_SEED_LOOKAHEAD`.
+The bound is not only a limit of the proof: when the branches split more than `MIN_SEED_LOOKAHEAD` epochs before the target epoch, their committees for it can differ.
+It keeps the bound that each of the two states is before the mix that the seed of the target epoch reads is written again.
+It keeps the premise that `MIN_SEED_LOOKAHEAD ≤ MAX_SEED_LOOKAHEAD`.
+`Store.ForwardReachableWith.onChainAggregate_checks_of_gossip_of_target` (same file) discharges the epoch bound for a store built with the BLS checks under a forward clock.
+It assumes that the store's checkpoint-block check gives the target root for both the voted block and the parent of the including block, so the two blocks may still be on two branches that split after the target checkpoint.
+For the voted block, gossip made that check at its own store, so this premise is of the same kind as the one on the vote state.
+It fixes the BLS checks for the run of the including block, where the first theorem allows any signature checks.
+There the common state is the state of the target checkpoint: the target block's state, advanced to the start of the target epoch when it is earlier (`lookaheadState`).
+That state is at or after the target epoch, which gives the epoch bound, but neither mix-ring bound.
+It assumes that the including block is after the start of the target epoch, and it does not need the including block in the store.
+It reads the including block's side from `Store.ForwardReachableWith.target_run_of_parent` (`Consensus/Proofs/ForkChoice/JustifiedVotes.lean`), and the vote side from `Store.ForwardReachableWith.relation_of_checkpointPrefix` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`).
+The two store theorems keep the gossip, registry, preset and mix-ring premises of `onChainAggregate_checks_of_gossip_of_runKept`, and assume that the anchor block is not after the anchor state.
+`onChainAggregate_checks_of_gossip_of_runKept` and its two store forms take the states at one fork, so they say nothing of an aggregate whose vote and inclusion fall on two sides of an upgrade: an upgrade changes the fork versions that the domain reads.
 Nothing in gossip makes aggregates share one data; the proposer, not gossip, groups the aggregates by their data.
 Their committees differ, and no validator attests in two of them.
 A proposer that joins two aggregates of one committee breaks the condition that the committees differ, and the theorem then says nothing.
@@ -11551,7 +11570,8 @@ When the upgrades to Gloas and to Heze fall at one slot, `ForkedPaymentFacts.pro
 `paymentQuorumPositive_presets` and `twoSlotsPerEpoch_presets` prove the two premises on the preset for the mainnet and minimal presets.
 For the validators, 2^40 is `VALIDATOR_REGISTRY_LIMIT`.
 The registry of the builders has no limit in the specification, so for it the bound is an assumption, which matches `BUILDER_INDEX_FLAG`.
-`registries_le_of_chainSteps` (`Consensus/Proofs/Transition/PaymentReleaseRoom.lean`) bounds how both registries grow along such a chain whose first and last states are of one fork.
+`registries_le_of_chainSteps` (`Consensus/Proofs/Transition/PaymentReleaseRoom.lean`) bounds how both registries grow along a chain whose first state is from Gloas on, also one across the upgrade to Heze.
+That upgrade keeps the validators, the number of builders and the latest block header (`DirectSafety.processUpgrades_validators_of_electra`, `Consensus/Proofs/Transition/DepartureQueue/Frames.lean`; `processUpgrades_builders_size`, `Consensus/Proofs/Transition/PaymentFactsRun.lean`; `latestBlockHeader_processUpgrades`, `Consensus/Proofs/Transition/RootLinks.lean`).
 The validators grow only in [`process_pending_deposits`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/gloas/beacon-chain.md#modified-process_pending_deposits) at the end of an epoch, which applies at most `MAX_PENDING_DEPOSITS_PER_EPOCH` deposits.
 So they grow by at most that many for each epoch from the current epoch of the first state to that of the last (`advanceSlot_validators_size_le` for one slot, `Consensus/Proofs/Transition/Totality/EpochBounds.lean`, and `registries_le_of_chainSteps` for the chain).
 From Gloas a block adds no validator: it applies no deposit of the deposit contract and carries no deposit requests of its own; it applies those of the payload of its parent, which only queue (`processBlock_validators_size_le_of_gloas`, `Consensus/Proofs/Transition/Totality/RegistryLoadBlock.lean`).
@@ -11562,13 +11582,19 @@ An exit request keeps the number of builders (`processBuilderExitRequest_builder
 The [block header](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/phase0/beacon-chain.md#block-header) check takes each block at a later slot than the latest block header before it, so a slot holds at most one block (`processBlock_parentRoot`).
 So the builders grow by at most that much for each slot after the latest block of the first state, up to the slot of the last state.
 The bound is not tight: a chain may add fewer, for example when no deposit is pending or a payload carries no builder deposit request.
-`registriesFit_of_chainSteps` derives the hypotheses `validatorsFit` and `buildersFit` of the payment theorems at the last state from room at the first, for a chain inside one fork that ends by a horizon slot.
+`registriesFit_of_chainSteps` derives the hypotheses `validatorsFit` and `buildersFit` of the payment theorems at the last state from room at the first, for a chain that ends by a horizon slot.
 The room is that the sizes of the two registries at the first state, plus those growths up to the horizon, are at most `2^40`.
 On mainnet, from an empty registry of builders, the room for builders lasts `2^34` slots, about 6,500 years.
 Without that room, `registriesFit_of_chainSteps` does not apply, and the payment theorems keep `validatorsFit` and `buildersFit` as hypotheses.
-`registries_le_of_chainSteps` and `registriesFit_of_chainSteps` take a chain inside one fork, so for a chain across the upgrade to Heze the caller supplies both bounds at the last state.
 The upgrade to Gloas also adds builders, from the pending deposits with builder credentials.
-No theorem bounds the registries at that upgrade, so a chain that starts there still needs the room as a premise.
+Each pending deposit of the Fulu state stays in the queue, tops up a builder, makes one builder or is dropped.
+So the builders and the queue after the upgrade number at most the pending deposits before it (`upgradeToGloas_builders_le`, `Consensus/Proofs/Transition/Upgrade.lean`).
+The Fulu queue holds at most `PENDING_DEPOSITS_LIMIT` deposits, `2^27` on mainnet.
+For a chain that starts at the result of the upgrade, `registriesFit_of_upgradeToGloas` takes a room of the builders that reads only the preset, the horizon and the slot of the latest block header, which the upgrade copies from the Fulu state.
+On mainnet that room lasts `2^34 - 2^21` slots after the slot of that header.
+The room of the validators stays a premise there: the upgrade keeps the Fulu registry, whose type allows up to `2^40` validators, so the upgrade guarantees no spare validator capacity.
+When the upgrades to Gloas and to Heze fall at one slot, the chain starts at a Heze state, so `registriesFit_of_upgradeToGloas` does not apply.
+No theorem yet derives the room of the builders of that state from the Fulu queue, so the caller supplies it to `registriesFit_of_chainSteps`.
 The five facts that the runs assume hold through the upgrade to Heze, by `PaymentFacts.upgradeToHeze`.
 The "at least once" half is stated for a chain split at the epoch step, which fixes the step that pays.
 The quorum is read on the state that the epoch transition reaches before its step of the payments.

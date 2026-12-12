@@ -153,6 +153,60 @@ theorem exists_exitEpoch_eq_of_mem_sdiff_active (within : state.RegistryWithinLi
     simp at member
   · exact exists_exitEpoch_eq_of_mem_sdiff_active_next within.indexable (by omega) member
 
+/-- A participant of the previous epoch is outside the current active set exactly when it exits now.
+
+The registry must stay within the limit of the preset, so that an index names one validator. -/
+theorem mem_participating_sdiff_active_iff (within : state.RegistryWithinLimit)
+    {altair : .altair ≤ fork} {flagIndex : UInt64} {indices : List ValidatorIndex}
+    {index : ValidatorIndex}
+    (listed : getUnslashedParticipatingIndices state altair flagIndex
+      (getPreviousEpoch state) = .ok indices) :
+    index ∈ indices.toFinset \
+        (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ↔
+      index ∈ indices ∧ ∃ validator, state.validators.data[index.toNat]? = some validator ∧
+        validator.exitEpoch = getCurrentEpoch state := by
+  simp only [Finset.mem_sdiff, List.mem_toFinset]
+  refine and_congr_right fun member => ⟨fun inactive => ?_, ?_⟩
+  · -- A participant was active in the previous epoch.
+    have previous := (mem_getUnslashedParticipatingIndices listed index member).1
+    exact exists_exitEpoch_eq_of_mem_sdiff_active within (by
+      simp only [Finset.mem_sdiff, List.mem_toFinset]
+      exact ⟨previous, inactive⟩)
+  · -- A validator that exits at the current epoch is not active in it.
+    rintro ⟨validator, found, exits⟩ active
+    obtain ⟨other, read, activeNow⟩ := (mem_getActiveValidatorIndices within).mp active
+    obtain rfl := Option.some.inj (found.symm.trans read)
+    simp only [isActiveValidator, exits, Bool.and_eq_true, decide_eq_true_eq,
+      UInt64.lt_irrefl, and_false] at activeNow
+
+/-- The balance of previous-epoch participants is at most the active balance plus exiting stake.
+
+The exiting stake is that of the participants whose validators exit at the current epoch.
+
+The registry must stay within the limit of the preset, so that an index names one validator. -/
+theorem getTotalBalance_le_active_add_exiting (within : state.RegistryWithinLimit)
+    {altair : .altair ≤ fork} {flagIndex : UInt64} {indices : List ValidatorIndex}
+    {participating total : Gwei}
+    (listed : getUnslashedParticipatingIndices state altair flagIndex
+      (getPreviousEpoch state) = .ok indices)
+    (participatingOk : getTotalBalance state indices = .ok participating)
+    (activeOk : getTotalActiveBalance state = .ok total) :
+    participating.toNat ≤ total.toNat +
+      stake (fun index => balanceAt state index.toNat)
+        {index ∈ indices.toFinset | ∃ validator,
+          state.validators.data[index.toNat]? = some validator ∧
+            validator.exitEpoch = getCurrentEpoch state} := by
+  have bound := getTotalBalance_le_active_add_sdiff participatingOk activeOk
+  -- The participants outside the current active set are those that exit at the current epoch.
+  have exiting : indices.toFinset \
+      (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset =
+      {index ∈ indices.toFinset | ∃ validator,
+        state.validators.data[index.toNat]? = some validator ∧
+          validator.exitEpoch = getCurrentEpoch state} := by
+    ext index
+    rw [mem_participating_sdiff_active_iff within listed, Finset.mem_filter, List.mem_toFinset]
+  rwa [exiting] at bound
+
 /-- A passing test of justification bounds the stake of a target set by the stake of a vote set.
 
 The test divides by the active stake of the current epoch, so the bound adds a term. -/

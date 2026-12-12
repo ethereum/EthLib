@@ -9,6 +9,32 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the balance of previous-epoch participants is at most the active balance plus the stake of those that exit now ([#6180](https://github.com/ethereum/EthLib/pull/6180)).
+  `getTotalBalance_le_active_add_exiting` (new, `Consensus/Proofs/Transition/FfgJustification.lean`) states it, for a registry within the limit of the preset.
+  The active balance is that of the current epoch, and the participants that exit are those whose validators exit at the current epoch.
+  `mem_participating_sdiff_active_iff` (new, same file) shows that such a participant is outside the current active set exactly when its validator exits at the current epoch.
+  `getTotalBalance_le_active_add_sdiff` (new, `Consensus/Proofs/Transition/FfgStake.lean`) bounds any successful total balance by the current active balance plus the stake of its indices outside the current active set.
+
+- In Lean, the three outcomes of the churn queue, and the update of an exit or a consolidation through its queue ([#6181](https://github.com/ethereum/EthLib/pull/6181)).
+  `Consensus/Proofs/Churn.lean`: `placeInChurnQueue_eq_divisionByZero` (new) shows that, with no churn, an amount above the churn available fails with division by zero.
+  `placeInChurnQueue_eq_overflow` (new) shows that otherwise the queue fails with overflow when the new epoch or the churn up to it reaches `2^64`.
+  `placeInChurnQueue_eq_ok` (new) shows that otherwise the queue adds the fewest epochs that hold the amount.
+  The churn left plus the amount is then the churn up to the new epoch.
+  Less than one full churn is left in the last added epoch.
+  `computeExitEpochAndUpdateChurn_eq_queue` and `computeConsolidationEpochAndUpdateChurn_eq_queue` (new) give the update once the first epoch and the churn are read.
+  It is the result of the queue, with its error as an arithmetic error.
+  The two theorems on the result of a run now follow from them.
+  No existing statement changes.
+
+- In Lean, `upgradeToGloas_builders_le` (new, `Consensus/Proofs/Transition/Upgrade.lean`) shows that the builders and the pending deposits after the upgrade to Gloas number at most the pending deposits of the Fulu state ([#6178](https://github.com/ethereum/EthLib/pull/6178), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `onboardDeposit_builders_le` and `foldlM_onboardDeposit_builders_le` (new, same file) state it for one pending deposit and for a fold of them.
+  `builders_size_addBuilderToRegistry` (new, `Consensus/Proofs/Transition/BuilderRequests.lean`) shows that registering a builder keeps or grows the registry by at most one, and the proof of `processBuilderDepositRequest_builders_le` now reads it.
+  `registriesFit_of_upgradeToGloas` (new, `Consensus/Proofs/Transition/PaymentReleaseRoom.lean`) gives both registry bounds for a chain that starts at the result of the upgrade to Gloas and ends by a horizon slot.
+  It needs no bound on the builders of its first state.
+  Its room of the builders reads the preset, the horizon and the slot of the latest block header, which the upgrade copies from the Fulu state.
+  Its room of the validators stays a premise.
+  `processUpgrades_builders_size` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) is now public.
+
 - In Lean, the field `Fp2` of BLS12-381 is isomorphic, as a ring, to two fields built in Mathlib ([#6176](https://github.com/ethereum/EthLib/pull/6176), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Fp2.equivAdjoinRoot` (new definition, `Cryptography/Proofs/Bls/Fp2GaloisField.lean`) is a ring isomorphism from `Fp2` onto `AdjoinRoot (X^2 + 1)` over `ZMod p`.
   `Fp2.equivGaloisField` (new definition, same file) is a ring isomorphism from `Fp2` onto Mathlib's `GaloisField p 2`.
@@ -128,6 +154,21 @@ Not yet released.
   The target must still be in the current or previous epoch.
   `computeOnChainAggregate_data` (new, `Consensus/Proofs/HonestProposer.lean`) shows that the on-chain aggregate of network aggregates of one data has that data.
   The proof of `onChainAggregate_checks_of_gossip_of_runKept` now reads `slotEpoch_of_gossip` and `computeOnChainAggregate_data`.
+
+- In Lean, `Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` (new, `Consensus/Proofs/OnChainAggregateStore.lean`) shows, from Electra and within one fork, that the on-chain aggregate of aggregates that gossip accepted passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at the state of an including block, from one store built by the handlers ([#6177](https://github.com/ethereum/EthLib/pull/6177), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  The state is the one after the slots, the slashings and a given list of earlier attestations of the including block, so the result applies in particular at an actual inclusion, with the attestations before the aggregate in that block.
+  It takes the common state of `onChainAggregate_checks_of_gossip_of_runKept` as the state of the block where the walks back from the voted block and from the parent of the including block meet, for any signature checks on the including block's run.
+  It assumes that the target epoch is at most the epoch of the common state plus `MIN_SEED_LOOKAHEAD`.
+  That bound is not only a limit of the proof, since branches that split more than `MIN_SEED_LOOKAHEAD` epochs before the target epoch can have other committees for it.
+  `Store.ForwardReachableWith.onChainAggregate_checks_of_gossip_of_target` (new, same file) discharges that bound in a store built with the BLS checks under a forward clock, when the target checkpoint block is the checkpoint block of both the voted block and the parent of the including block.
+  The two blocks may lie on branches that split after the target checkpoint.
+  It assumes that the including block is after the start of the target epoch, and it does not need the including block in the store.
+  The state of the target checkpoint is at or after the target epoch, which gives the epoch bound, but not the mix-ring bounds.
+  Both assume that the store's state for the vote is the state that gossip read, and that the anchor block is not after the anchor state.
+  Both keep the gossip, registry, preset and mix-ring premises of `onChainAggregate_checks_of_gossip_of_runKept`.
+  `Store.ForwardReachableWith.target_run_of_parent` (new, `Consensus/Proofs/ForkChoice/JustifiedVotes.lean`) gives the including block's side: the state of the parent's checkpoint block runs to the parent state advanced to a later slot.
+  The proof of the private `target_run` there now reads it.
+  `Store.blockStateAtEpoch_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) reads the vote state as the block's held state, advanced to the start of the epoch if earlier.
 
 - In Lean, `Logic.meets_runsPrecompile` (new, `Execution/Proofs/Evm/Logic/Precompile.lean`) shows that the runner of the interpreter, with the one-counter gas meter, meets an assumption on messages that run a precompile, at every bound ([#6152](https://github.com/ethereum/EthLib/pull/6152), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Logic.RunsPrecompile` (new definition, same file) is that assumption: the frame that ends the message is the frame the precompile stops in, from the frame the message enters, rolled back on a failure.
@@ -3948,6 +3989,14 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `registries_le_of_chainSteps` and `registriesFit_of_chainSteps` (`Consensus/Proofs/Transition/PaymentReleaseRoom.lean`) take a chain of forked states whose first state is from Gloas on, also one across the upgrade to Heze ([#6178](https://github.com/ethereum/EthLib/pull/6178), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  The Gloas bound of the first state is the explicit argument `early`.
+  Their conclusions bound the builders of the last state at each Gloas bound on its fork.
+  Their bounds do not change.
+  Migration: pass the chain between `⟨fork, first⟩` and `⟨fork, last⟩` and the Gloas bound as `early`.
+  The room of the builders of `registriesFit_of_chainSteps` reads `first.state.builders early`.
+  Apply the builder conclusion to the Gloas bound of the last state.
 
 - In Lean, `PaymentChain` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) is indexed by forked states from a first forked state, each step takes its own Gloas bound, and its slot step takes the upgrades due at the slot ([#6169](https://github.com/ethereum/EthLib/pull/6169), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `PaymentChain.nodup` takes such a chain.

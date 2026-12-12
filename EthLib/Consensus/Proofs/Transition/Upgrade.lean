@@ -667,6 +667,68 @@ theorem foldlM_onboardDeposit {validatorKeys : List BLSPubkey} :
       simp only [builderBalanceSum] at bound ⊢
       omega
 
+/-- One pending deposit adds at most one entry to the builders and the queue together.
+
+It stays in the queue, tops up a builder, makes a builder, or is dropped. -/
+theorem onboardDeposit_builders_le {validatorKeys : List BLSPubkey}
+    {state after : BeaconState preset .glamsterdam} {kept kept' : Array PendingDeposit}
+    {deposit : PendingDeposit}
+    (computed : onboardDeposit config checks validatorKeys (state, kept) deposit =
+      .ok (after, kept')) :
+    (after.builders (by decide)).data.size + kept'.size ≤
+      (state.builders (by decide)).data.size + kept.size + 1 := by
+  dsimp only [onboardDeposit] at computed
+  split at computed
+  · cases computed
+    simp only [Array.size_push]
+    omega
+  split at computed
+  · -- A top-up changes a builder in place.
+    obtain ⟨_, _, computed⟩ := bind_ok_iff.mp computed
+    obtain ⟨_, _, rest⟩ := bind_ok_iff.mp computed
+    cases rest
+    simp [BeaconState.putBuilder]
+  obtain ⟨_, _, rest⟩ := bind_ok_iff.mp computed
+  split at rest
+  · obtain ⟨_, added, rest⟩ := bind_ok_iff.mp rest
+    cases rest
+    have := (builders_size_addBuilderToRegistry added).2
+    omega
+  split at rest
+  · cases rest
+    simp only [Array.size_push]
+    omega
+  obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
+  split at rest
+  · cases rest
+    simp only [Array.size_push]
+    omega
+  · cases rest
+    omega
+
+/-- A fold of the onboarding adds at most one entry to the builders and the queue per deposit. -/
+theorem foldlM_onboardDeposit_builders_le {validatorKeys : List BLSPubkey} :
+    ∀ {deposits : List PendingDeposit} {state after : BeaconState preset .glamsterdam}
+      {kept kept' : Array PendingDeposit},
+      deposits.foldlM (onboardDeposit config checks validatorKeys) (state, kept) =
+          .ok (after, kept') →
+      (after.builders (by decide)).data.size + kept'.size ≤
+        (state.builders (by decide)).data.size + kept.size + deposits.length := by
+  intro deposits
+  induction deposits with
+  | nil =>
+    intro state after kept kept' folded
+    cases folded
+    simp
+  | cons deposit rest ih =>
+    intro state after kept kept' folded
+    rw [List.foldlM_cons] at folded
+    obtain ⟨⟨middle, middleKept⟩, step, folded⟩ := bind_ok_iff.mp folded
+    have := onboardDeposit_builders_le step
+    have := ih folded
+    simp only [List.length_cons]
+    omega
+
 /-- A fold of the onboarding keeps the queue it starts with, then a sublist of the deposits. -/
 theorem foldlM_onboardDeposit_sublist {validatorKeys : List BLSPubkey} :
     ∀ {deposits : List PendingDeposit} {state after : BeaconState preset .glamsterdam}
@@ -808,6 +870,25 @@ theorem upgradeToGloas_pendingDeposits_sublist {pre : BeaconState preset .fusaka
   obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
   obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
   exact onboardBuildersFromPendingDeposits_sublist onboarded
+
+/-- The upgrade of a Fulu state makes at most one builder for each pending deposit that leaves.
+
+The builders and the pending deposits after it number at most the pending deposits before it. -/
+theorem upgradeToGloas_builders_le {pre : BeaconState preset .fusaka}
+    {after : BeaconState preset .glamsterdam}
+    (computed : upgradeToGloas config checks pre = .ok after) :
+    (after.builders (by decide)).data.size + (after.pendingDeposits (by decide)).data.size ≤
+      (pre.pendingDeposits (by decide)).data.size := by
+  unfold upgradeToGloas at computed
+  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
+  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
+  unfold onboardBuildersFromPendingDeposits at onboarded
+  obtain ⟨⟨folded, kept⟩, foldedOk, rest⟩ := bind_ok_iff.mp onboarded
+  cases rest
+  rw [← Array.foldlM_toList] at foldedOk
+  have := foldlM_onboardDeposit_builders_le foldedOk
+  simpa only [ge_iff_le, upgradeGloasFields, toGloasList, UInt64.toNat_mod, List.size_toArray,
+    List.length_nil, Nat.add_zero, Array.length_toList, Nat.zero_add] using this
 
 /-- The upgrade to Gloas starts with no pending payment and no pending withdrawal of a builder.
 
