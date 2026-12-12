@@ -193,18 +193,21 @@ jobs:
         if: matrix.bindings
         run: lake build --wfail EthLib Exports
 
-      # The exports that import leanVM reach part of Mathlib through leanVM and VCVio.
+      # The exports that import leanVM can reach part of Mathlib through leanVM's packages.
+      # An empty list means that they reach no module of Mathlib, so the step fetches nothing.
+      # With no module, `lake exe cache get` would fetch the whole cache.
+      # The job `spec-exports` of `ci.yml` fails if the same build makes Lake build a Mathlib module.
       - name: fetch the Mathlib cache of the leanVM exports
         if: matrix.bindings
         shell: bash
         run: |
           listed=$(uv run --no-project --python 3.12 python scripts/mathlib_cache.py modules \
             EthLib/Cryptography/Exports/LeanXmss.lean EthLib/Execution/Exports/LeanSphincs.lean)
-          mapfile -t modules <<< "$listed"
           if [ -z "$listed" ]; then
-            echo "::error::scripts/mathlib_cache.py listed no module"
-            exit 1
+            echo "scripts/mathlib_cache.py listed no module, so no Mathlib cache is fetched"
+            exit 0
           fi
+          mapfile -t modules <<< "$listed"
           lake exe cache get "${modules[@]}"
 
       # The dependency builds that the `build` job of `ci.yml` saves, read only.
