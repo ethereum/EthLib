@@ -100,6 +100,21 @@ private theorem cons_map_eq_ok_iff {head : Root} {rest : Except DepositTreeError
     (List.cons head <$> rest) = .ok result ↔ ∃ tail, rest = .ok tail ∧ result = head :: tail := by
   cases rest <;> simp [Functor.map, Except.map, eq_comm]
 
+/-- A root put in front of a computed list fails exactly when the list does. -/
+private theorem cons_map_eq_error_iff {head : Root} {rest : Except DepositTreeError (List Root)}
+    {fault : DepositTreeError} :
+    (List.cons head <$> rest) = .error fault ↔ rest = .error fault := by
+  cases rest <;> simp [Functor.map, Except.map]
+
+/-- The levels below `n + 1` that pass a test: the first level, then the others shifted by one.
+-/
+private theorem length_filter_range_succ (f : Nat → Bool) (n : Nat) :
+    ((List.range (n + 1)).filter f).length =
+      (if f 0 then 1 else 0) + ((List.range n).filter fun i => f (i + 1)).length := by
+  simp only [List.range_succ_eq_map, List.filter_cons, List.filter_map, Function.comp_def]
+  split <;> simp
+  omega
+
 /-- The siblings of a climb across some levels from a level, in full.
 
 The unused roots must number the set bits of the count at those levels.
@@ -136,6 +151,80 @@ theorem DepositTreeSnapshot.finalizedSiblings_eq_ok_iff {pending siblings : List
     · simp [bit, cons_map_eq_ok_iff, next]
       exact ⟨fun ⟨_, ⟨len, tail⟩, sibs⟩ => ⟨len, tail ▸ sibs⟩,
         fun ⟨len, sibs⟩ => ⟨_, ⟨len, rfl⟩, sibs⟩⟩
+
+namespace DepositTreeSnapshot
+
+/-- The siblings lack a root exactly at a set bit whose earlier set bits use every root.
+
+That level lies among the levels of the climb. -/
+theorem finalizedSiblings_eq_error_missingFinalized_iff {pending : List Root}
+    {size level levels missing : Nat} :
+    finalizedSiblings pending size level levels = .error (.missingFinalized missing) ↔
+      level ≤ missing ∧ missing < level + levels ∧ size.testBit missing = true ∧
+        ((List.range (missing - level)).filter fun i => size.testBit (level + i)).length =
+          pending.length := by
+  induction levels generalizing pending level with
+  | zero => cases pending <;> simp [finalizedSiblings] <;> omega
+  | succ levels ih =>
+    simp only [finalizedSiblings]
+    by_cases first : missing = level
+    · subst first
+      by_cases bit : size.testBit missing <;> cases pending <;>
+        simp [bit, cons_map_eq_error_iff, ih]
+      all_goals omega
+    · by_cases low : level ≤ missing
+      · -- The first level counts apart, and the others are those of the climb one level up.
+        have split : missing - level = missing - (level + 1) + 1 := by omega
+        have shifted : (fun i => size.testBit (level + (i + 1))) =
+            fun i => size.testBit (level + 1 + i) := funext fun i => by rw [Nat.add_right_comm]; rfl
+        rw [split, length_filter_range_succ, shifted]
+        by_cases bit : size.testBit level <;> by_cases found : size.testBit missing <;>
+          cases pending <;>
+          simp only [bit, found, ↓reduceIte, Bool.false_eq_true, cons_map_eq_error_iff, ih,
+            Except.error.injEq, DepositTreeError.missingFinalized.injEq, List.length_cons,
+            List.length_nil, Nat.add_zero, true_and, false_and, and_false, iff_false] <;> omega
+      · have above : ¬level + 1 ≤ missing := by omega
+        by_cases bit : size.testBit level <;> cases pending <;>
+          simp [bit, cons_map_eq_error_iff, ih, low, above, Ne.symm first]
+
+/-- The siblings have roots left over exactly when the roots outnumber the set bits.
+
+The error counts the roots left over. -/
+theorem finalizedSiblings_eq_error_extraFinalized_iff {pending : List Root}
+    {size level levels extra : Nat} :
+    finalizedSiblings pending size level levels = .error (.extraFinalized extra) ↔
+      ((List.range levels).filter fun i => size.testBit (level + i)).length < pending.length ∧
+        extra = pending.length -
+          ((List.range levels).filter fun i => size.testBit (level + i)).length := by
+  induction levels generalizing pending level with
+  | zero => cases pending <;> simp [finalizedSiblings, eq_comm]
+  | succ levels ih =>
+    have shifted : (fun i => size.testBit (level + (i + 1))) =
+        fun i => size.testBit (level + 1 + i) := funext fun i => by rw [Nat.add_right_comm]; rfl
+    rw [length_filter_range_succ, shifted]
+    simp only [finalizedSiblings]
+    by_cases bit : size.testBit level <;> cases pending <;>
+      simp only [bit, ↓reduceIte, Bool.false_eq_true, cons_map_eq_error_iff, ih, reduceCtorEq,
+        Except.error.injEq, List.length_cons, List.length_nil, Nat.add_zero, false_iff] <;> omega
+
+/-- The siblings fail only by a missing root or by roots left over. -/
+theorem finalizedSiblings_eq_error {pending : List Root} {size level levels : Nat}
+    {fault : DepositTreeError}
+    (failed : finalizedSiblings pending size level levels = .error fault) :
+    (∃ missing, fault = .missingFinalized missing) ∨ ∃ extra, fault = .extraFinalized extra := by
+  induction levels generalizing pending level with
+  | zero =>
+    cases pending <;> simp [finalizedSiblings] at failed
+    exact .inr ⟨_, failed.symm⟩
+  | succ levels ih =>
+    simp only [finalizedSiblings] at failed
+    split at failed
+    · cases pending with
+      | nil => exact .inl ⟨_, (Except.error.inj failed).symm⟩
+      | cons => exact ih (cons_map_eq_error_iff.mp failed)
+    · exact ih (cons_map_eq_error_iff.mp failed)
+
+end DepositTreeSnapshot
 
 /-- Roots and a count that compute a root have a count below the capacity, and at most 32 roots.
 -/
@@ -267,6 +356,154 @@ theorem DepositTreeSnapshot.calculateRoot_eq_ok_iff {snapshot : DepositTreeSnaps
       obtain ⟨counted, rfl⟩ := DepositTreeSnapshot.finalizedSiblings_eq_ok_iff.mp found
       simp only [Nat.zero_add] at counted
       simp only [mixes _ small, counted, true_and, Nat.shiftRight_zero, Nat.zero_add]
+
+namespace DepositTreeSnapshot
+
+/-- Below the capacity, the root fails exactly as its siblings do. -/
+private theorem calculateRootOf_eq_error_iff_of_lt {finalized : List Root} {count : Nat}
+    (fits : count < 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat) {fault : DepositTreeError} :
+    calculateRootOf finalized count = .error fault ↔
+      finalizedSiblings finalized.reverse count 0 DEPOSIT_CONTRACT_TREE_DEPTH.toNat =
+        .error fault := by
+  have small : count < 2 ^ 256 :=
+    Nat.lt_of_lt_of_le fits (Nat.pow_le_pow_right (by decide) (by decide))
+  simp only [calculateRootOf, climbFinalized, bind, Except.bind,
+    Nat.not_le.mpr fits, ↓reduceIte]
+  -- Below the capacity, mixing in the count never fails.
+  have mixes : ∀ top, DepositMerkleTree.mixInCount top count ≠ .error fault := fun top failed => by
+    obtain ⟨_, mixed, _⟩ := DepositMerkleTree.mixInCount_eq_ok top small
+    rw [mixed] at failed
+    cases failed
+  cases finalizedSiblings finalized.reverse count 0 DEPOSIT_CONTRACT_TREE_DEPTH.toNat <;>
+    simp [pure, Except.pure, mixes]
+
+/-- Computing the root fails on the capacity exactly for a count of at least `2^32`.
+
+The error then carries that count. -/
+theorem calculateRootOf_eq_error_countBeyondCapacity_iff {finalized : List Root}
+    {count carried : Nat} :
+    calculateRootOf finalized count = .error (.countBeyondCapacity carried) ↔
+      2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat ≤ count ∧ carried = count := by
+  by_cases full : 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat ≤ count
+  · simp [calculateRootOf, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, full, eq_comm]
+  · rw [calculateRootOf_eq_error_iff_of_lt (Nat.lt_of_not_le full)]
+    simp only [full, false_and, iff_false]
+    intro failed
+    rcases finalizedSiblings_eq_error failed with ⟨_, wrong⟩ | ⟨_, wrong⟩ <;>
+      cases wrong
+
+/-- Computing the root fails only on the capacity, by a missing root, or by roots left over. -/
+theorem calculateRootOf_eq_error {finalized : List Root} {count : Nat} {fault : DepositTreeError}
+    (failed : calculateRootOf finalized count = .error fault) :
+    fault = .countBeyondCapacity count ∨ (∃ missing, fault = .missingFinalized missing) ∨
+      ∃ extra, fault = .extraFinalized extra := by
+  by_cases full : 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat ≤ count
+  · simp only [calculateRootOf, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, full,
+      ↓reduceIte, Except.error.injEq] at failed
+    exact .inl failed.symm
+  · exact .inr (finalizedSiblings_eq_error
+      ((calculateRootOf_eq_error_iff_of_lt (Nat.lt_of_not_le full)).mp failed))
+
+/-- Computing the root misses a finalized root exactly at a set bit of a count that fits.
+
+The set bits below that level must number the roots. -/
+theorem calculateRootOf_eq_error_missingFinalized_iff {finalized : List Root}
+    {count missing : Nat} :
+    calculateRootOf finalized count = .error (.missingFinalized missing) ↔
+      count < 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat ∧ missing < DEPOSIT_CONTRACT_TREE_DEPTH.toNat ∧
+        count.testBit missing = true ∧
+          ((List.range missing).filter count.testBit).length = finalized.length := by
+  by_cases full : 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat ≤ count
+  · simp [calculateRootOf, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, full,
+      Nat.not_lt.mpr full]
+  · have fits := Nat.lt_of_not_le full
+    rw [calculateRootOf_eq_error_iff_of_lt fits,
+      finalizedSiblings_eq_error_missingFinalized_iff]
+    simp [fits]
+
+/-- Finalized roots are left over exactly when they outnumber the set bits of a count that fits.
+
+The error counts the roots left over. -/
+theorem calculateRootOf_eq_error_extraFinalized_iff {finalized : List Root}
+    {count extra : Nat} :
+    calculateRootOf finalized count = .error (.extraFinalized extra) ↔
+      count < 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat ∧
+        ((List.range DEPOSIT_CONTRACT_TREE_DEPTH.toNat).filter count.testBit).length <
+          finalized.length ∧
+        extra = finalized.length -
+          ((List.range DEPOSIT_CONTRACT_TREE_DEPTH.toNat).filter count.testBit).length := by
+  by_cases full : 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat ≤ count
+  · simp [calculateRootOf, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, full,
+      Nat.not_lt.mpr full]
+  · have fits := Nat.lt_of_not_le full
+    rw [calculateRootOf_eq_error_iff_of_lt fits,
+      finalizedSiblings_eq_error_extraFinalized_iff]
+    simp [fits]
+
+/-- Finalized roots and a count give a root exactly when the count fits the tree.
+
+The roots must number the set bits of the count among the levels of the tree. -/
+theorem exists_calculateRootOf_eq_ok_iff {finalized : List Root} {count : Nat} :
+    (∃ root, calculateRootOf finalized count = .ok root) ↔
+      count < 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat ∧
+        finalized.length =
+          ((List.range DEPOSIT_CONTRACT_TREE_DEPTH.toNat).filter count.testBit).length := by
+  by_cases full : 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat ≤ count
+  · simp [calculateRootOf, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, full,
+      Nat.not_lt.mpr full]
+  have fits := Nat.lt_of_not_le full
+  have small : count < 2 ^ 256 :=
+    Nat.lt_of_lt_of_le fits (Nat.pow_le_pow_right (by decide) (by decide))
+  simp only [calculateRootOf, climbFinalized, bind, Except.bind, full,
+    ↓reduceIte, fits, true_and]
+  cases found : finalizedSiblings finalized.reverse count 0 DEPOSIT_CONTRACT_TREE_DEPTH.toNat with
+  | error =>
+    simp only [reduceCtorEq, exists_false, false_iff]
+    intro counted
+    have := (finalizedSiblings_eq_ok_iff (pending := finalized.reverse)
+      (size := count) (level := 0) (levels := DEPOSIT_CONTRACT_TREE_DEPTH.toNat)).mpr
+      ⟨by simpa using counted, rfl⟩
+    simp [found] at this
+  | ok =>
+    simp only [pure, Except.pure]
+    exact ⟨fun _ => by simpa using (finalizedSiblings_eq_ok_iff.mp found).1,
+      fun _ => (DepositMerkleTree.mixInCount_eq_ok _ small).imp fun _ made => made.1⟩
+
+/-- A finalized root is missing at some level exactly when the roots are too few.
+
+The count must fit the tree. -/
+theorem exists_calculateRootOf_eq_error_missingFinalized_iff {finalized : List Root}
+    {count : Nat} :
+    (∃ missing, calculateRootOf finalized count = .error (.missingFinalized missing)) ↔
+      count < 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat ∧
+        finalized.length <
+          ((List.range DEPOSIT_CONTRACT_TREE_DEPTH.toNat).filter count.testBit).length := by
+  constructor
+  · rintro ⟨missing, failed⟩
+    obtain ⟨fits, inside, bit, counted⟩ :=
+      calculateRootOf_eq_error_missingFinalized_iff.mp failed
+    -- The set bit at the missing level counts below the depth, but not below that level.
+    have next : ((List.range (missing + 1)).filter count.testBit).length =
+        ((List.range missing).filter count.testBit).length + 1 := by
+      simp [List.range_succ, List.filter_append, bit]
+    have within : ((List.range (missing + 1)).filter count.testBit).length ≤
+        ((List.range DEPOSIT_CONTRACT_TREE_DEPTH.toNat).filter count.testBit).length :=
+      ((List.range_sublist.mpr inside).filter _).length_le
+    exact ⟨fits, by omega⟩
+  · rintro ⟨fits, short⟩
+    cases computed : calculateRootOf finalized count with
+    | ok root =>
+      have := (exists_calculateRootOf_eq_ok_iff.mp ⟨root, computed⟩).2
+      omega
+    | error fault =>
+      rcases finalizedSiblings_eq_error
+          ((calculateRootOf_eq_error_iff_of_lt fits).mp computed)
+        with ⟨missing, rfl⟩ | ⟨extra, rfl⟩
+      · exact ⟨missing, rfl⟩
+      · have := (calculateRootOf_eq_error_extraFinalized_iff.mp computed).2.1
+        omega
+
+end DepositTreeSnapshot
 
 /-- The genesis root of the first deposits is the SSZ root of their list.
 
