@@ -129,7 +129,7 @@ It replaces the account and storage there with nonce 1, no ether, the code and o
 def install (address : Address) (code : ByteArray) (state : State) : State :=
   -- The code hash of an account is the Keccak-256 hash of its code.
   let codeHash := Cryptography.Hash.Keccak.keccak256 code
-  -- A contract that a deployment creates starts with nonce 1, as EIP-161 sets.
+  -- The genesis generator gives each contract nonce 1, the nonce that EIP-161 gives a new contract.
   { accounts := state.accounts.insert address ⟨1, 0, codeHash⟩
     -- The constructor of EIP-8483 stores the pre-fork excess, so requests pay the fixed fee.
     storage := state.storage.insert address
