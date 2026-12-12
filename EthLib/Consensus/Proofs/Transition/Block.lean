@@ -337,45 +337,52 @@ theorem processEth1Data_count_vote {before : fork < .hegota}
   rw [(processEth1Data_eq computed).1]
   exact Array.count_push_self
 
-/-- The vote crosses the majority threshold exactly at half the period length, rounded down. -/
+/-- A vote gains its majority exactly when its earlier count is half the slots, rounded down. -/
 theorem processEth1Data_crosses_majority_iff {before : fork < .hegota}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
     (computed : processEth1Data before state body = .ok after) :
-    let slots := preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat
-    let vote := body.eth1Data before
-    (state.eth1DataVotes before).data.count vote = slots / 2 ↔
-      2 * (state.eth1DataVotes before).data.count vote ≤ slots ∧
-      slots < 2 * (after.eth1DataVotes before).data.count vote := by
-  dsimp only
+    (state.eth1DataVotes before).data.count (body.eth1Data before) =
+        preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat / 2 ↔
+      2 * (state.eth1DataVotes before).data.count (body.eth1Data before) ≤
+          preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat ∧
+        preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat <
+          2 * (after.eth1DataVotes before).data.count (body.eth1Data before) := by
   rw [processEth1Data_count_vote computed]
   omega
 
-/-- Once a vote has a majority of the period's slots, the next successful vote keeps it. -/
-theorem processEth1Data_preserves_majority {before : fork < .hegota}
-    {state after next : BeaconState preset fork} {body nextBody : BeaconBlockBody preset fork}
+/-- Adopted data that holds more than half the period's slots stays adopted after a vote.
+
+It keeps its majority too, so the step repeats until the end of the period. -/
+theorem processEth1Data_preserves_majority {before : fork < .hegota} {data : Eth1Data}
+    {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
     (computed : processEth1Data before state body = .ok after)
-    (continued : processEth1Data before after nextBody = .ok next)
+    (adopted : state.eth1Data before = data)
     (majority : preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat <
-      (after.eth1DataVotes before).data.count (body.eth1Data before) * 2) :
-    next.eth1Data before = body.eth1Data before := by
-  obtain ⟨votes, adopted, -⟩ := processEth1Data_eq computed
-  have winner : after.eth1Data before = body.eth1Data before := by
-    rw [← votes] at adopted
-    simpa only [majority, ↓reduceIte] using adopted
-  obtain ⟨nextVotes, nextAdopted, -⟩ := processEth1Data_eq continued
-  rw [← nextVotes] at nextAdopted
-  rw [nextAdopted]
+      (state.eth1DataVotes before).data.count data * 2) :
+    after.eth1Data before = data ∧
+      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat <
+        (after.eth1DataVotes before).data.count data * 2 := by
+  obtain ⟨votes, result, -⟩ := processEth1Data_eq computed
+  -- A vote never lowers the count of any data.
+  have grows : (state.eth1DataVotes before).data.count data ≤
+      (after.eth1DataVotes before).data.count data := by
+    rw [votes, Array.count_push]
+    split <;> omega
+  refine ⟨?_, by omega⟩
+  rw [← votes] at result
+  rw [result]
   split
-  · rename_i nextMajority
-    by_cases same : nextBody.eth1Data before = body.eth1Data before
+  · rename_i wins
+    by_cases same : body.eth1Data before = data
     · exact same
-    · have disjoint := eth1VoteCounts_add_le (after.eth1DataVotes before).data.toList (Ne.symm same)
+    -- Two distinct data with a majority each would need more votes than the period has slots.
+    · have disjoint := eth1VoteCounts_add_le (state.eth1DataVotes before).data.toList (Ne.symm same)
       rw [Array.count_toList, Array.count_toList, ← Array.size_eq_length_toList] at disjoint
-      have size := (next.eth1DataVotes before).bound
-      rw [nextVotes, Array.size_push] at size
-      rw [processEth1Data_count_vote continued] at nextMajority
+      have size := (after.eth1DataVotes before).bound
+      rw [votes, Array.size_push] at size
+      rw [processEth1Data_count_vote computed] at wins
       omega
-  · exact winner
+  · exact adopted
 
 /-! ## Slashable votes and indexed attestations -/
 
