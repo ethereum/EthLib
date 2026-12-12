@@ -43,6 +43,7 @@ class Decl:
     arguments: set[str]
     body: str
     export: bool
+    protected: bool
 
     @property
     def name(self) -> str:
@@ -88,9 +89,10 @@ def declarations(path: str, text: str) -> list[Decl]:
                 name = f"{namespace}.{name}"
             namespace = name.rpartition(".")[0]
         export = re.search(r"\bexport\b", attributes) is not None
+        protected = re.search(r"\bprotected\b", code[match.start() : match.end()]) is not None
         # The definitions in a mutual block can refer to each other in either order.
         order = index if mutual_start is None else mutual_start
-        found.append(Decl(path, order, namespace, name, arguments, body, export))
+        found.append(Decl(path, order, namespace, name, arguments, body, export, protected))
     return found
 
 
@@ -155,9 +157,15 @@ def check(root: Path) -> list[str]:
         if dot and receiver in caller.arguments:
             return candidates
         # Search the enclosing namespaces from the innermost one out.
+        # A protected definition is not found by its last part alone.
         namespace = caller.namespace
         while namespace:
-            if found := [d for d in candidates if d.full_name == f"{namespace}.{ident}"]:
+            full_name = f"{namespace}.{ident}"
+            if found := [
+                d
+                for d in candidates
+                if d.full_name == full_name and not (d.protected and "." not in ident)
+            ]:
                 return found
             namespace = namespace.rpartition(".")[0]
         if found := [d for d in candidates if d.full_name == ident]:

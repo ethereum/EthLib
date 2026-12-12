@@ -166,6 +166,89 @@ end S
 """
         self.assertEqual(self.run_check({path: source}), [problem])
 
+    def test_scope_resolution(self):
+        path = "X/Exports/X.lean"
+        problem = f"EthLib/{path}: export xExport takes a fork but never caps it with forkUpTo"
+        cases = {
+            # Inside X, helper names the root helper and not the protected X.helper.
+            "protected": (
+                """\
+def helper (_fork : ByteArray) : Result EthLib.Base.Fork := pure .glamsterdam
+namespace X
+protected def helper (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+@[export eth_x]
+def xExport (fork : ByteArray) : Result EthLib.Base.Fork := helper fork
+end X
+""",
+                [problem],
+            ),
+            # A public section opens a scope, so its end leaves the export inside X.
+            "public section": (
+                """\
+def helper (_fork : ByteArray) : Result EthLib.Base.Fork := pure .glamsterdam
+def X.helper (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+namespace X
+@[expose] public section
+end
+@[export eth_x]
+def xExport (fork : ByteArray) : Result EthLib.Base.Fork := helper fork
+end X
+""",
+                [],
+            ),
+            # After a mutual block ends, a later X.A.helper is out of reach again.
+            "after mutual": (
+                """\
+def A.helper (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+mutual
+def m1 (n : Nat) : Nat := n
+def m2 (n : Nat) : Nat := n
+end
+namespace X
+@[export eth_x]
+def xExport (fork : ByteArray) : Result EthLib.Base.Fork := A.helper fork
+def A.helper (_fork : ByteArray) : Result EthLib.Base.Fork := pure .glamsterdam
+end X
+""",
+                [],
+            ),
+            # The suffix match keeps every written component.
+            "suffix": (
+                """\
+def Z.helper (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+def Outer.Inner.helper (_fork : ByteArray) : Result EthLib.Base.Fork := pure .glamsterdam
+open Outer
+@[export eth_x]
+def xExport (fork : ByteArray) : Result EthLib.Base.Fork := Inner.helper fork
+""",
+                [problem],
+            ),
+            # A root declaration inside X has the name that a root call writes.
+            "root declaration": (
+                """\
+namespace X
+def _root_.Y.helper (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+@[export eth_x]
+def xExport (fork : ByteArray) : Result EthLib.Base.Fork := _root_.Y.helper fork
+end X
+""",
+                [],
+            ),
+            # A field on an argument ignores a namespace with the argument's name.
+            "argument over namespace": (
+                """\
+def fork.check (_fork : ByteArray) : Result EthLib.Base.Fork := pure .glamsterdam
+def ByteArray.check (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+@[export eth_x]
+def xExport (fork : ByteArray) : Result EthLib.Base.Fork := fork.check
+""",
+                [],
+            ),
+        }
+        for name, (source, expected) in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(self.run_check({path: source}), expected)
+
     def test_mutual_helpers_can_call_later_definitions(self):
         source = """\
 mutual
