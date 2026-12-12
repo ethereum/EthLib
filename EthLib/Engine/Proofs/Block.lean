@@ -286,6 +286,17 @@ theorem toBlock_slotNumber {p : ExecutionPayload fork} {beacon : Since .dencun f
   obtain ⟨_, ⟨txs, -, root, -, accessHash, -, _, ⟨wr, -, rfl⟩, rfl⟩, -, -, rfl⟩ := h
   rfl
 
+/-- From Pectra, the block of a payload commits to the requests that it is given. -/
+theorem toBlock_requestsHash {p : ExecutionPayload fork} {beacon : Since .dencun fork Hash32}
+    {requests : Since .pectra fork (List ByteArray)}
+    {accessList : Since .glamsterdam fork ByteArray} {slot : Since .glamsterdam fork UInt64}
+    {b : Block fork Transaction} (h : p.toBlock beacon requests accessList slot = .ok b)
+    (hf : .pectra ≤ fork) : b.header.requestsHash hf = requestsHash (requests hf) := by
+  simp only [toBlock, toBlockUnchecked, toHeader, checkBlockHash, bind_ok_iff, pure_eq_ok,
+    mapError_ok_iff] at h
+  obtain ⟨_, ⟨txs, -, root, -, accessHash, -, _, ⟨wr, -, rfl⟩, rfl⟩, -, -, rfl⟩ := h
+  rfl
+
 /-- The block of a payload has the number and the timestamp of the payload. -/
 theorem toBlock_number_timestamp {p : ExecutionPayload fork} {beacon : Since .dencun fork Hash32}
     {requests : Since .pectra fork (List ByteArray)}

@@ -328,6 +328,49 @@ theorem byteAtOrZero_xorByteArray (a b : ByteArray) (j : Nat) :
   · simp [hj, UInt8.xor_assoc]
   · simp [hj, byteAtOrZero_of_size_le (Nat.le_of_not_lt hj)]
 
+/-! ## Joins of pieces -/
+
+/-- A fold that appends pieces appends them after its start. -/
+theorem foldl_append_eq_append_foldl {α : Type} (f : α → ByteArray) (l : List α)
+    (acc : ByteArray) :
+    l.foldl (fun acc a => acc ++ f a) acc = acc ++ l.foldl (fun acc a => acc ++ f a) .empty := by
+  induction l generalizing acc with
+  | nil => simp [ByteArray.append_empty]
+  | cons a l ih =>
+    simp only [List.foldl_cons]
+    rw [ih (acc ++ _), ih (ByteArray.empty ++ _), ByteArray.empty_append, ByteArray.append_assoc]
+
+/-- Two lists of pieces of one positive size that join to the same bytes have the same pieces. -/
+theorem map_eq_of_foldl_append_eq {α : Type} {f : α → ByteArray} {n : Nat} (hn : 0 < n)
+    (size : ∀ a, (f a).size = n) {xs ys : List α}
+    (h : xs.foldl (fun acc a => acc ++ f a) .empty = ys.foldl (fun acc a => acc ++ f a) .empty) :
+    xs.map f = ys.map f := by
+  induction xs generalizing ys with
+  | nil =>
+    cases ys with
+    | nil => rfl
+    | cons b ys =>
+      -- The empty list joins to no bytes, and any other list to at least `n`.
+      rw [List.foldl_cons, foldl_append_eq_append_foldl f ys, ByteArray.empty_append] at h
+      have := congrArg ByteArray.size h
+      simp only [List.foldl_nil, ByteArray.size_empty, ByteArray.size_append, size] at this
+      omega
+  | cons a xs ih =>
+    cases ys with
+    | nil =>
+      rw [List.foldl_cons, foldl_append_eq_append_foldl f xs, ByteArray.empty_append] at h
+      have := congrArg ByteArray.size h
+      simp only [List.foldl_nil, ByteArray.size_empty, ByteArray.size_append, size] at this
+      omega
+    | cons b ys =>
+      rw [List.foldl_cons, List.foldl_cons, foldl_append_eq_append_foldl f xs,
+        foldl_append_eq_append_foldl f ys, ByteArray.empty_append,
+        ByteArray.empty_append] at h
+      -- The first pieces have one size, so they are the first `n` bytes of both sides.
+      have hab := ByteArray.append_inj_left h ((size a).trans (size b).symm)
+      rw [hab, ByteArray.append_right_inj] at h
+      rw [List.map_cons, List.map_cons, hab, ih h]
+
 /-! ## Facts about byte arrays missing from Lean core -/
 
 /-- Bytes built from an array have the size of that array. -/

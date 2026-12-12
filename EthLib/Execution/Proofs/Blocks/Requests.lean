@@ -5,6 +5,7 @@ public import EthLib.Base.Proofs.MapM
 public import EthLib.Execution.Blocks.Requests
 import EthLib.Base.Proofs.Bytes
 import EthLib.Base.Proofs.CodeInjective
+import EthLib.Cryptography.Proofs.Hash.Sha256
 
 /-!
 # Proofs: the requests of a block
@@ -40,6 +41,53 @@ theorem requestsHash_cons_of_size_le {r : ByteArray} (h : r.size ≤ 1) (request
 theorem requestsHash_filter (requests : List ByteArray) :
     requestsHash (requests.filter (·.size > 1)) = requestsHash requests := by
   simp [requestsHash, List.filter_filter]
+
+/-- Two lists with one requests hash agree on their lists with data, or SHA-256 collides.
+
+The collision is between the two joined digests, or between a list of each side. -/
+theorem eq_or_collision_of_requestsHash_eq {xs ys : List ByteArray}
+    (h : requestsHash xs = requestsHash ys) :
+    xs.filter (·.size > 1) = ys.filter (·.size > 1) ∨
+      ((xs.filter (·.size > 1)).foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r) .empty ≠
+          (ys.filter (·.size > 1)).foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r) .empty ∧
+        Cryptography.Hash.Sha256.hash32
+            ((xs.filter (·.size > 1)).foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r)
+              .empty) =
+          Cryptography.Hash.Sha256.hash32
+            ((ys.filter (·.size > 1)).foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r)
+              .empty)) ∨
+      ∃ a ∈ xs.filter (·.size > 1), ∃ b ∈ ys.filter (·.size > 1),
+        a ≠ b ∧ Cryptography.Hash.sha256 a = Cryptography.Hash.sha256 b := by
+  -- Distinct joined digests with one hash are the outer collision.
+  by_cases hj : (xs.filter (·.size > 1)).foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r)
+      .empty =
+    (ys.filter (·.size > 1)).foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r) .empty
+  case neg => exact .inr (.inl ⟨hj, h⟩)
+  -- Every digest has 32 bytes, so equal joins have equal lists of digests.
+  have hmap := map_eq_of_foldl_append_eq (by decide : 0 < 32)
+    (fun r => Cryptography.Hash.Sha256.hash_size r) hj
+  by_cases hc : ∃ a ∈ xs.filter (·.size > 1), ∃ b ∈ ys.filter (·.size > 1),
+      a ≠ b ∧ Cryptography.Hash.sha256 a = Cryptography.Hash.sha256 b
+  case pos => exact .inr (.inr hc)
+  left
+  -- With no inner collision, the digest is injective on the members of the two lists.
+  have hinj : ∀ a ∈ xs.filter (·.size > 1), ∀ b ∈ ys.filter (·.size > 1),
+      Cryptography.Hash.sha256 a = Cryptography.Hash.sha256 b → a = b := fun a ha b hb e =>
+    Classical.byContradiction fun hne => hc ⟨a, ha, b, hb, hne, e⟩
+  generalize xs.filter (·.size > 1) = X at hmap hinj ⊢
+  generalize ys.filter (·.size > 1) = Y at hmap hinj ⊢
+  induction X generalizing Y with
+  | nil =>
+    cases Y with
+    | nil => rfl
+    | cons => simp at hmap
+  | cons a X ih =>
+    cases Y with
+    | nil => simp at hmap
+    | cons b Y =>
+      simp only [List.map_cons, List.cons.injEq] at hmap
+      rw [hinj a (by simp) b (by simp) hmap.1,
+        ih Y hmap.2 fun x hx y hy => hinj x (by simp [hx]) y (by simp [hy])]
 
 /-! ## Deposit logs -/
 

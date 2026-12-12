@@ -241,6 +241,14 @@ Not yet released.
   `TX_DATA_TOKEN_FLOOR_of_glamsterdam_le` (`Execution/Proofs/Evm/Gas/Prices.lean`): from Glamsterdam, a floor token costs 16 gas, as EIP-7976 sets it.
   `rotl_zero` (`Cryptography/Proofs/Hash/Keccak/Permutation.lean`): a rotation of a Keccak lane by 0 bits is the identity.
 
+- In Lean, from Pectra, a payload that `engine_newPayload` accepts on a chain carries the execution requests that its block produces, unless SHA-256 collides (ported from the `pq` branch, [#5881](https://github.com/ethereum/EthLib/pull/5881)).
+  `requestsHash_of_newPayloadOnChain` (new, `Engine/Proofs/NewPayloadRequests.lean`): the requests that the block's body produces have the requests hash of EIP-7685 of the decoded requests.
+  `requests_eq_or_collision_of_newPayloadOnChain` (new, same file): those requests are the decoded ones, or SHA-256 collides on the two joined digests or on one request of each side.
+  `eq_or_collision_of_requestsHash_eq` (new, `Execution/Proofs/Blocks/Requests.lean`) is that statement for any two lists with one requests hash.
+  `of_checkNewPayload_ok` (now public, moved to `Engine/Proofs/NewPayload.lean`, and it also gives that the decoded requests pass their check), `requests_of_checkNewPayload`, `ExecutionPayload.toBlock_requestsHash`, `requestsHash_of_outputChecks` and `size_of_applyBody` (`Execution/Proofs/Blocks/BodyRequests.lean`) are the steps.
+  `checkNewPayload_eq_error_of_not_acceptsNewPayloadFork` and `newPayloadOnChain_eq_error_of_not_acceptsNewPayloadFork` (new): a payload at a fork that the version does not take fails as an unsupported fork.
+  `foldl_append_eq_append_foldl` and `map_eq_of_foldl_append_eq` (new, `Base/Proofs/Bytes.lean`): two lists of pieces of one positive size that join to the same bytes have the same pieces.
+
 - In Lean, `DirectSafety.CheckSite.syncAggregateCall_message` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) shows that the message of the sync aggregate call of a block of a run is the signing root of the parent root that the block names, as bytes ([#6099](https://github.com/ethereum/EthLib/pull/6099), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The domain of that signing root has the type `DOMAIN_SYNC_COMMITTEE`, the genesis validators root of the run and the fork version that the state before the block reads at the epoch of the slot before the block.
   It assumes that the first state of the run, if it is after the slot of its latest block header, records the root of that header at the slot before its own.
