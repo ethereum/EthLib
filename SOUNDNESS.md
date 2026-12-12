@@ -6586,7 +6586,7 @@ So once both conditions hold, every later removal through these updates succeeds
 Both conditions are the caller's when it adds blocks or roots.
 No executable handler of EthLib adds an optimistic root, since the import of a block is left to the caller.
 The proof model below supplies one import that adds a block to both stores at once (`OptimisticStore.importBlock`).
-The first fails for real inputs when the caller lists the root of a block that it did not keep.
+The first condition fails for real inputs when the caller lists the root of a block that it did not keep.
 From Gloas `removeFullDescendants` drops the payload of the first invalid block and every block that descends from its full node, but keeps the block itself.
 The optimistic set follows payload chains instead, which carry the expected block hash past a block built on its parent without the payload.
 From Gloas, `onInvalidatedPayload_removeFullDescendants` relates the two removals: an optimistic root leaves the set exactly when it is the first invalid block or the fork choice drops its block.
@@ -6636,7 +6636,7 @@ The optimistic sync guide gives no rule that inserts a block into the optimistic
 In it the store takes the block that the fork choice takes, at its root.
 The root joins the optimistic roots when the payload was imported optimistically.
 That choice is made once, at the import of the new block, so a later envelope, which is a step with the same blocks and states, cannot add the root.
-The theorems cover the histories that these steps build, not every trace of events that the specification allows.
+`OptimisticStore.Interleaved` covers only the histories that these steps build, not every trace of events that the specification allows.
 An import also asks that the root of the new block differ from the parent root of the anchor.
 An honest store meets that: the parent of the new block has a state in the store, so a root equal to the anchor's parent root would close a cycle of parent roots through the anchor.
 `OptimisticStore.Interleaved.premises` shows that after any number of steps, in any order, the fork choice store is ancestor closed in the optimistic store, with linked bids, each known parent below its child and each optimistic root known.
