@@ -2,6 +2,7 @@ module
 
 import EthLib.Base.Proofs.Bytes
 import EthLib.Base.Proofs.Except
+import EthLib.Serialization.Proofs.Rlp.Bound
 public import EthLib.Serialization.Proofs.Rlp.RoundTrip
 
 /-!
@@ -351,6 +352,35 @@ theorem encode_decode (b : ByteArray) (x : Item) (h : decode b = .ok x) : encode
 - Every input that decodes is the encoding of what it decodes to. -/
 theorem decode_eq_ok_iff (b : ByteArray) (x : Item) : decode b = .ok x ↔ encode x = .ok b :=
   ⟨encode_decode b x, decode_encode x b⟩
+
+/-- A slice ending within the input decodes to items exactly when it is their list payload.
+
+The payload `s(x)` in Appendix B of the Yellow Paper excludes the list prefix. -/
+theorem decodeItems_eq_ok_iff {input : ByteArray} {pos stop : Nat} {xs : List Item}
+    (hStop : stop ≤ input.size) :
+    decodeItems input pos stop = .ok xs ↔ joinEncodings xs = .ok (input.extract pos stop) := by
+  by_cases hPos : pos ≤ stop
+  case neg =>
+    -- Past its end, the slice is empty, and only the empty sequence joins to no bytes.
+    rw [decodeItems_eq input pos stop hStop, ite_eq_right (by omega),
+      ByteArray.extract_eq_empty_iff.mpr (by omega)]
+    cases xs with
+    | nil => simp [joinEncodings]
+    | cons x xs =>
+      refine ⟨nofun, fun h => ?_⟩
+      have := (joinEncodings_size_ge (x :: xs) _ h).1
+      simp at this
+  constructor
+  · intro h
+    obtain ⟨e, hJoin, hBytes⟩ :=
+      (canonical_upTo (stop - pos)).2 input pos stop hStop (Nat.le_refl _) xs h
+    rw [hJoin, byteArray_eq_of_toList hBytes]
+  · intro h
+    -- The round trip ends at the starting position plus the size of the payload.
+    have hEnd : pos + (input.extract pos stop).size = stop := by
+      rw [ByteArray.size_extract, Nat.min_eq_left hStop, Nat.add_sub_of_le hPos]
+    simpa only [hEnd] using decodeItems_joinEncodings xs _ h (input := input) (pos := pos)
+      (by rwa [hEnd]) (by rw [hEnd])
 
 /-- What the parser reads from the front of the bytes is encoded as exactly the bytes it consumed.
 

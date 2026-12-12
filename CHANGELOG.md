@@ -26,6 +26,10 @@ Not yet released.
   `pbkdf2Sha256_prefix` and `pbkdf2Sha512_prefix` (new) give the two instances.
   `blocks_append` (new) puts the bytes already accumulated before the blocks, and `blocks_add` (new) splits a run of blocks in two.
   `derive_zero_length` (new) gives the empty output error for a request of zero bytes with a positive iteration count.
+
+- In Lean, `decodeItems_eq_ok_iff` (new, `Serialization/Proofs/Rlp/Canonical.lean`) characterizes an RLP list payload without its list prefix ([#6218](https://github.com/ethereum/EthLib/pull/6218)).
+  For `stop ≤ input.size`, the slice from `pos` to `stop` decodes to a sequence exactly when the encodings of the items concatenate to its bytes.
+  `joinEncodings_injective` (new, `Serialization/Proofs/Rlp/RoundTrip.lean`) proves that two sequences of items with the same list payload are equal.
   No existing statement changes.
 
 - In Lean, three new theorems in `Base/Proofs/Uint64.lean` give the exact errors of checked subtraction, division and conversion to a 64-bit integer ([#6201](https://github.com/ethereum/EthLib/pull/6201)).

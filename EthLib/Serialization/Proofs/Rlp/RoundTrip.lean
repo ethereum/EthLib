@@ -351,6 +351,14 @@ theorem encode_injective (x y : Item) (b : ByteArray) (hx : encode x = .ok b) (h
   cases this
   rfl
 
+/-- Two sequences of items with the same list payload are equal. -/
+theorem joinEncodings_injective (xs ys : List Item) (b : ByteArray)
+    (hx : joinEncodings xs = .ok b) (hy : joinEncodings ys = .ok b) : xs = ys := by
+  -- Both sequences decode from the whole payload, and decoding is a function.
+  have h (zs : List Item) (hz : joinEncodings zs = .ok b) : decodeItems b 0 b.size = .ok zs := by
+    simpa using decodeItems_joinEncodings zs b hz (input := b) (pos := 0) (by simp) (by simp)
+  exact Except.ok.inj ((h xs hx).symm.trans (h ys hy))
+
 /-- The parser reads an encoding from the front of the bytes it reads, and stops right after it.
 
 The theorem is the left-inverse property of Coglio's parser, with any bytes after the encoding.
