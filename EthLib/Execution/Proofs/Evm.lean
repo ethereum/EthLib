@@ -46,6 +46,7 @@ public import EthLib.Execution.Proofs.Evm.MemorySize
 public import EthLib.Execution.Proofs.Evm.Instructions.SelfDestruct
 public import EthLib.Execution.Proofs.Evm.Instructions.SetSelfDelegate
 public import EthLib.Execution.Proofs.Evm.Instructions.Static
+public import EthLib.Execution.Proofs.Evm.Instructions.SlotOwners
 
 /-!
 # `EthLib.Execution.Proofs.Evm`

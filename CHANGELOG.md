@@ -14,6 +14,14 @@ Not yet released.
   `Execution/Proofs/Transactions/FrameRefund.lean`: `lt_min_frameRefundCap_iff` (new) gives the three bounds under which the saved gas exceeds a fifth of the execution gas.
   The refund and the execution gas above the calldata floor exceed that fifth, and the state gas lifts the fifth of all the gas used above it.
   `settleFrameGas_gasUsed_eq_floor_add_iff` (new) shows that the payer pays only the floor and the state gas exactly when the refund saves all the execution gas above the floor.
+
+- In Lean on the PQ branch, from Glamsterdam, SSTORE in a frame transaction keeps a slot owner recorded exactly for the slots that were zero before the transaction and are not now ([#6194](https://github.com/ethereum/EthLib/pull/6194)).
+  `Execution/Proofs/Evm/Instructions/SlotOwners.lean` (new): `FrameTxState.OwnersMatchStorage` (new) says that a slot has an owner exactly when its word was zero before the transaction and is not now.
+  `FrameTxState.OwnersMatchStorage.of_sstoreStep` (new) shows that SSTORE keeps it, also when it halts and keeps its reads.
+  `FrameTxState.OwnersMatchStorage.isSome_owner?_of_sstoreStateRefill_ne_zero` (new) shows that a slot that SSTORE refills then has an owner.
+  Not every step keeps the property: a creation that reverts gives back the storage that it wiped.
+  Yet its address stays recorded as created, so the original words of its slots read as zero.
+  `FrameTxState.owner?_setOwner` and `FrameTxState.owner?_eraseOwner` (new) give the owners after a record or an erasure.
   No existing statement changes.
 
 - In Lean on the PQ branch, a list of frames passes exactly when its gas limits fit and each frame passes its check ([#6182](https://github.com/ethereum/EthLib/pull/6182)).
