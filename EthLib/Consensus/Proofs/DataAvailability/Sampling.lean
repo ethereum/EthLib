@@ -133,4 +133,26 @@ theorem getSamplingColumns_mainnet_all (nodeId : NodeID) (fuel : Nat) :
     · rw [mem_computeColumnsForCustodyGroup found column, groups, width]
       omega
 
+/-- Sampling fails with exactly the error of the choice of the groups at the sampling size. -/
+theorem getSamplingColumns_eq_error_iff {preset : Preset} {nodeId : NodeID}
+    {custodyGroupCount : UInt64} {fuel : Nat} {e : CustodyError} :
+    getSamplingColumns config preset nodeId custodyGroupCount fuel = .error e ↔
+      getCustodyGroups config nodeId (samplingSize config custodyGroupCount) fuel =
+        .error e :=
+  getCustodyColumns_eq_error_iff
+
+/-- Sampling succeeds exactly in two cases, where `s` is the sampling size.
+
+Either `s` is the number of groups.
+
+Or it is below, and the scan of all the fuel finds at least `s` groups. -/
+theorem exists_getSamplingColumns_eq_ok_iff {preset : Preset} {nodeId : NodeID}
+    {custodyGroupCount : UInt64} {fuel : Nat} :
+    (∃ sampled, getSamplingColumns config preset nodeId custodyGroupCount fuel = .ok sampled) ↔
+      samplingSize config custodyGroupCount = config.NUMBER_OF_CUSTODY_GROUPS ∨
+        samplingSize config custodyGroupCount < config.NUMBER_OF_CUSTODY_GROUPS ∧
+          (samplingSize config custodyGroupCount).toNat ≤
+            (custodyScan config fuel nodeId []).length :=
+  exists_getCustodyColumns_eq_ok_iff.trans exists_getCustodyGroups_eq_ok_iff
+
 end EthLib.Consensus.DataAvailability

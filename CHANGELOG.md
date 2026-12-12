@@ -62,6 +62,14 @@ Not yet released.
   Otherwise it replaces its offset with the word of call data there.
   `Execution/Proofs/Evm/Machine/Memory.lean`: `bufferRead_of_size_le` and `bufferRead_eq_append_zeros` (new) state that a read past the end of a buffer gives zeros.
 
+- In Lean, from Fulu, the custody search for distinct groups returns the first groups of a full scan of its fuel ([#6075](https://github.com/ethereum/EthLib/pull/6075)).
+  `Consensus/Proofs/DataAvailability/Custody.lean`: `custodyScan` (new) keeps each group of the IDs `id + i`, for `i < fuel`, at its first occurrence, with wraparound at `2^256`.
+  `collectGroups_eq_custodyScan` (new) states the whole result of the search.
+  It succeeds exactly when the scan finds at least `count` groups, and its error gives the number found.
+  `getCustodyGroups_eq_custodyScan` (new) gives the sorted groups for a count below the number of groups, and `exists_getCustodyGroups_eq_ok_iff` (new) states when the choice of the groups succeeds.
+  `exists_getCustodyColumns_eq_ok_iff` and `getCustodyColumns_eq_error_iff` (new): the custody columns succeed or fail exactly as the choice of the groups does.
+  `Consensus/Proofs/DataAvailability/Sampling.lean`: `exists_getSamplingColumns_eq_ok_iff` and `getSamplingColumns_eq_error_iff` (new) state the same for sampling, at the sampling size.
+
 - In Lean, `DirectSafety.CheckSite.syncAggregateCall_message` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) shows that the message of the sync aggregate call of a block of a run is the signing root of the parent root that the block names, as bytes ([#6099](https://github.com/ethereum/EthLib/pull/6099), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The domain of that signing root has the type `DOMAIN_SYNC_COMMITTEE`, the genesis validators root of the run and the fork version that the state before the block reads at the epoch of the slot before the block.
   It assumes that the first state of the run, if it is after the slot of its latest block header, records the root of that header at the slot before its own.
