@@ -499,7 +499,7 @@ The tree of the vector has `width` leaves, the least power of two at least `leng
 
 It makes one call per vector, and at most one per inner node of the tree.
 
-It holds for any sequence, since a sequence of another length fails before any call. -/
+It holds for any sequence, as the count of the type bounds the calls on every value. -/
 theorem hashTreeRootM_bytes48Vector_queryBound (length : Nat) (vectors : List (Vector UInt8 48)) :
     IsQueryBoundP (hashTreeRootM (Hasher.ofHash queryHash)
       (.vector (SszType.desc (Vector UInt8 48)) length) (.seq (vectors.map SszType.toValue))).run
