@@ -169,6 +169,14 @@ theorem gasSchedule_of_glamsterdam_le {fork : Fork} (h : fork ≥ .glamsterdam) 
   dsimp only [gasSchedule]
   simp [h, WARM_ACCESS, COLD_STORAGE_ACCESS, STORAGE_WRITE]
 
+/-- From Pectra, before Glamsterdam, a floor token costs 10 gas, as EIP-7623 sets it.
+
+Before Pectra the value is the same, but no rule reads it. -/
+theorem TX_DATA_TOKEN_FLOOR_of_lt_glamsterdam {fork : Fork} (h : fork < .glamsterdam) :
+    (gasSchedule fork).TX_DATA_TOKEN_FLOOR = 10 := by
+  have before : ¬ fork ≥ .glamsterdam := Nat.not_le.mpr h
+  simp [gasSchedule, before]
+
 /-- From Glamsterdam, a floor token costs 16 gas, as EIP-7976 sets it. -/
 theorem TX_DATA_TOKEN_FLOOR_of_glamsterdam_le {fork : Fork} (h : fork ≥ .glamsterdam) :
     (gasSchedule fork).TX_DATA_TOKEN_FLOOR = 16 := by
