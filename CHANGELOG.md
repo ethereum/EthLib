@@ -57,6 +57,12 @@ Not yet released.
   `ElectraRegistry.Outcome` (new) lists them in the order of the checks: the validator joins the activation queue, is ejected with an exit already started, is ejected and starts to exit, is activated, or stays the same.
   A new exit is no earlier than the activation epoch of the pass, and its withdrawable epoch adds the withdrawal delay.
   Only that bound holds, since the exit queue may already reach past it, from exits before or during the pass.
+
+- In Lean, a run applies at most one block per slot (port of PQ branch commits whose lemmas are generic).
+  `Run.contains_same_or_before` (new, `Consensus/Proofs/Transition/Trace.lean`) shows that two steps of a run are one step, or one comes strictly before the other, with a run from the end of the earlier step to the start of the later one.
+  `Run.block_same_or_slot_lt` (new, `Consensus/Proofs/Transition/ChainRoots.lean`) shows that two block steps of a run start at one state with one signed block, or come in that order with the lower slot first.
+  `Run.block_eq_of_slot_eq` (new, same file) shows that two block steps of a run at one slot start at one state and carry one signed block.
+  The proof of the private `Run.steps_ordered` (`Consensus/Proofs/LivenessVotes.lean`) now reads `Run.contains_same_or_before`.
   No existing statement changes.
 
 - In Lean, the slots of the blocks along a run strictly increase (`block_slot_lt_of_chainSteps`, `Consensus/Proofs/Transition/RootLinks.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).

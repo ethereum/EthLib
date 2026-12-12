@@ -287,6 +287,24 @@ theorem Run.fork_le_of_contains {x y u w : ForkedBeaconState preset}
   let ⟨pre, _, _⟩ := run.contains_split step member
   fork_le_of_chainSteps pre.chainSteps
 
+/-- Two steps of a run are one step, or one of them comes before the other.
+
+A run then leads from the last state of the earlier step to the first state of the later one. -/
+theorem Run.contains_same_or_before {x y u₁ v₁ u₂ v₂ : ForkedBeaconState preset}
+    {run : Run config checks x y} {one : Step config checks u₁ v₁}
+    {two : Step config checks u₂ v₂} (first : run.Contains one) (second : run.Contains two) :
+    (u₁ = u₂ ∧ v₁ = v₂ ∧ HEq one two) ∨ Nonempty (Run config checks v₁ u₂) ∨
+      Nonempty (Run config checks v₂ u₁) := by
+  obtain ⟨pre, post, rfl⟩ := run.contains_split two second
+  rcases (Run.contains_append _ post one).mp first with inPre | inPost
+  · cases inPre with
+    | last => exact .inl ⟨rfl, rfl, HEq.rfl⟩
+    | earlier inner =>
+      obtain ⟨-, middle, -⟩ := pre.contains_split one inner
+      exact .inr (.inl ⟨middle⟩)
+  · obtain ⟨between, -, -⟩ := post.contains_split one inPost
+    exact .inr (.inr ⟨between⟩)
+
 namespace DirectSafety.Apriori.Internal
 
 /-- A segment of a run that starts in an epoch either stays in it or ends it with one slot.
