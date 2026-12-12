@@ -83,6 +83,28 @@ class Merge(unittest.TestCase):
         problems = merge.report.merge([shard(3), shard(1, catalogue=other)])
         self.assertIn("the shards hold different catalogues", problems)
 
+    def test_an_empty_catalogue_fails_in_any_position(self):
+        empty = {"catalogue": {}, "outcomes": {}}
+        half = shard(2)
+        for shards in ((empty, half, half), (half, empty, half), (half, half, empty)):
+            with self.subTest(shards=shards), contextlib.redirect_stderr(io.StringIO()) as errors:
+                code, _ = self.run_merge(*shards)
+                self.assertEqual(code, 1)
+                self.assertEqual(errors.getvalue(), "the shards hold different catalogues\n")
+
+    def test_only_empty_catalogues_fail(self):
+        empty = {"catalogue": {}, "outcomes": {}}
+        for shards in ((empty,), (empty, empty)):
+            with self.subTest(shards=shards), contextlib.redirect_stderr(io.StringIO()) as errors:
+                code, _ = self.run_merge(*shards)
+                self.assertEqual(code, 1)
+                self.assertEqual(errors.getvalue(), "the shards hold no catalogue rows\n")
+
+    def test_a_shard_without_outcomes_can_have_the_full_catalogue(self):
+        counts = {"catalogue": CATALOGUE, "outcomes": {}}
+        code, _ = self.run_merge(counts, shard(4))
+        self.assertEqual(code, 0)
+
     def test_no_argument_prints_the_usage_and_exits_with_2(self):
         usage = io.StringIO()
         with contextlib.redirect_stderr(usage), self.assertRaises(SystemExit) as stopped:
