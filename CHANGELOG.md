@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, if `eth_call` succeeds, the fork chosen for the resolved block supports every supplied field that can set the transaction kind ([#6233](https://github.com/ethereum/EthLib/pull/6233)).
+  A zero fee or an empty list counts as a supplied field.
+  `fields_active_of_prepareCallIn_eq_ok` (new, `Execution/Proofs/Rpc/Call.lean`) gives the fork bounds after preparation.
+  `ChainView.fields_active_of_prepareCall_eq_ok` (new, same file) gives them at the fork chosen for the resolved block, for every prepared call.
+  `ChainView.fields_active_of_ethCall_eq_ok` (new, same file) gives them after the call returns data.
+  No existing statement changes.
+
 - In Lean, from eth/70, a node keeps the last list of an answer for several blocks when an honest server cuts it short ([#6221](https://github.com/ethereum/EthLib/pull/6221)).
   `exists_stored_of_servesReceipts_last` (new, `Execution/Proofs/Network/Receipts.lean`) shows that, with the flag set and at least one earlier list, the last list is a proper prefix of the stored list of the block at its place in the request.
   `receiveReceiptsPart_held_of_servesReceipts_last` (new, same file) shows that the node keeps that list when it receives it from receipt 0 with nothing held.

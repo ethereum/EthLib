@@ -371,6 +371,31 @@ theorem unsigned_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UIn
     t.unsigned = t :=
   (toTransaction_fields h).2.2.2.2.2.2.2.2.2.2.2.2.2
 
+/-- Successful preparation needs each supplied field that can set the kind.
+
+Each one must be active at the fork of the call.
+
+The [rules of `eth_call`][rules] count zero values and empty lists.
+
+[rules]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml#L11-L16
+-/
+theorem fields_active_of_prepareCallIn_eq_ok {tx : GenericTransaction} {ce : CallEnvironment}
+    {state : State.State} {c : CallChoices} {precompiles : Address → Option Address}
+    {s : CallSetup} (h : prepareCallIn tx ce state c precompiles = .ok s) :
+    (tx.accessList.isSome → Fork.berlin ≤ ce.fork) ∧
+      ((tx.maxFeePerGas.isSome || tx.maxPriorityFeePerGas.isSome) → Fork.london ≤ ce.fork) ∧
+      ((tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome) → Fork.dencun ≤ ce.fork) ∧
+      (tx.authorizationList.isSome → Fork.pectra ≤ ce.fork) := by
+  -- Preparation converts the request after the checks of the fork and the blob hashes.
+  simp only [prepareCallIn, bind_unit_ok_iff] at h
+  obtain ⟨-, -, -, h⟩ := h
+  obtain ⟨t, ht, h⟩ := bind_ok_iff.mp h
+  apply (typeAddedAt_le_iff_of_toTransaction_eq_ok ht).mp
+  -- With or without the priority fee check, the kind must be active.
+  split at h <;> simp only [bind_unit_ok_iff, ensure_ok_iff] at h
+  · exact h.2.1
+  · exact h.1
+
 /-- The transaction of a request keeps its value, its recipient and its data. -/
 private theorem toTransaction_ok {tx : GenericTransaction} {chainId : UInt64}
     {nonce gas maxFee : Nat} {t : Transaction}
@@ -685,6 +710,34 @@ theorem ethCall_eq_ok_iff {v : ChainView} {tx : GenericTransaction} {p : BlockPa
   rcases v.prepareCall tx p c with e | s <;> simp [bind, Except.bind]
   rcases s.run with e | o <;> simp [Except.mapError, callAnswer]
   split <;> simp_all
+
+/-- A prepared call resolves a block whose chosen fork activates each field that can set the kind.
+
+It covers every call that reaches its run, so also one that reverts. -/
+theorem fields_active_of_prepareCall_eq_ok {v : ChainView} {tx : GenericTransaction}
+    {p : BlockParam} {c : CallChoices} {s : CallSetup} (h : v.prepareCall tx p c = .ok s) :
+    ∃ r, v.resolve p = .ok (some r) ∧
+      (tx.accessList.isSome → Fork.berlin ≤ (c.environment v r).fork) ∧
+      ((tx.maxFeePerGas.isSome || tx.maxPriorityFeePerGas.isSome) →
+        Fork.london ≤ (c.environment v r).fork) ∧
+      ((tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome) →
+        Fork.dencun ≤ (c.environment v r).fork) ∧
+      (tx.authorizationList.isSome → Fork.pectra ≤ (c.environment v r).fork) := by
+  obtain ⟨r, hr, hprep⟩ := ofBlock_eq_ok.mp h
+  exact ⟨r, hr, fields_active_of_prepareCallIn_eq_ok hprep⟩
+
+/-- A call that returns data meets the bounds of a prepared call on the fields of its kind. -/
+theorem fields_active_of_ethCall_eq_ok {v : ChainView} {tx : GenericTransaction} {p : BlockParam}
+    {c : CallChoices} {out : ByteArray} (h : v.ethCall tx p c = .ok out) :
+    ∃ r, v.resolve p = .ok (some r) ∧
+      (tx.accessList.isSome → Fork.berlin ≤ (c.environment v r).fork) ∧
+      ((tx.maxFeePerGas.isSome || tx.maxPriorityFeePerGas.isSome) →
+        Fork.london ≤ (c.environment v r).fork) ∧
+      ((tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome) →
+        Fork.dencun ≤ (c.environment v r).fork) ∧
+      (tx.authorizationList.isSome → Fork.pectra ≤ (c.environment v r).fork) := by
+  obtain ⟨s, -, hs, -⟩ := ethCall_eq_ok_iff.mp h
+  exact fields_active_of_prepareCall_eq_ok hs
 
 /-- A call answers the revert error with data `d` exactly when its message reverts.
 
