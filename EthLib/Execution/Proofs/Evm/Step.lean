@@ -245,6 +245,24 @@ theorem ternaryOp_sameContext {cost : Nat} {f : U256 → U256 → U256 → U256}
     (pushWord_sameContext h5)).advance
 
 omit [GasMeter Meter] in
+/-- A pop from a stack with `word` on top gives `word` and the frame with the rest. -/
+theorem popWord_of_cons {evm : Evm fork Meter} {word : U256} {rest : List U256}
+    (stack : evm.stack.val = word :: rest) :
+    popWord evm = .ok (word, { evm with stack := ⟨rest, by
+      have bounded := evm.stack.property
+      rw [stack, List.length_cons] at bounded
+      omega⟩ }) := by
+  have full : evm.stack = ⟨word :: rest, stack ▸ evm.stack.property⟩ := Subtype.ext stack
+  simp [popWord, full, Stack.pop, bind, Except.bind, pure, Except.pure]
+
+omit [GasMeter Meter] in
+/-- A pop from an empty stack fails with a stack underflow. -/
+theorem popWord_of_nil {evm : Evm fork Meter} (stack : evm.stack.val = []) :
+    popWord evm = .error .stackUnderflow := by
+  have empty : evm.stack = ⟨[], stack ▸ evm.stack.property⟩ := Subtype.ext stack
+  simp [popWord, empty, Stack.pop, bind, Except.bind]
+
+omit [GasMeter Meter] in
 /-- A pop takes the word on top of the stack and leaves the rest.
 
 It keeps memory and the return data. -/

@@ -478,12 +478,6 @@ private theorem keepsAgreement_of_stateFree {account : Address → Prop}
   rw [hstate h]
   exact hrel.state
 
-omit [GasMeter Meter] in
-private theorem popWord_of_nil {evm : Evm fork Meter} (h : evm.stack.val = []) :
-    popWord evm = .error .stackUnderflow := by
-  have hstack : evm.stack = ⟨[], h ▸ evm.stack.property⟩ := Subtype.ext h
-  simp [popWord, hstack, Stack.pop, bind, Except.bind]
-
 variable {account : Address → Prop} {slot : Address → Bytes32 → Prop}
   {code : Hash32 → Prop}
 
