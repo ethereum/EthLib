@@ -227,4 +227,20 @@ theorem computeSubscribedSubnets_ok {preset : Preset} {config : Config}
     perNode
   exact ⟨subnets, chosen, Networking.Proofs.Gossip.Subnet.computeSubscribedSubnets_ok chosen⟩
 
+/-- A topic with a subnet is named by its base name and the subnet. -/
+theorem name_of_mem_subnetBases {base : String}
+    {topic : Networking.Gossip.SubnetID → GossipTopic}
+    (member : (base, topic) ∈ GossipTopic.subnetBases) (subnet : Networking.Gossip.SubnetID) :
+    (topic subnet).name = Networking.Gossip.subnetTopicName base subnet := by
+  simp only [GossipTopic.subnetBases, List.mem_cons, Prod.mk.injEq, List.not_mem_nil,
+    or_false] at member
+  rcases member with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
+
+/-- The name of a base and a subnet reads back as the topic of that subnet. -/
+theorem ofName?_of_mem_subnetBases {base : String}
+    {topic : Networking.Gossip.SubnetID → GossipTopic}
+    (member : (base, topic) ∈ GossipTopic.subnetBases) (subnet : Networking.Gossip.SubnetID) :
+    GossipTopic.ofName? (Networking.Gossip.subnetTopicName base subnet) = some (topic subnet) := by
+  rw [← name_of_mem_subnetBases member, ofName?_name]
+
 end EthLib.Consensus.Proofs.Gossip.Topics

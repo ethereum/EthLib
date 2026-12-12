@@ -132,6 +132,82 @@ theorem balanceSum_decreaseBalance {index : ValidatorIndex} {delta balance : Gwe
     omega
   · cases found
 
+/-- Withdrawals that the balances of validators cover lower their sum by the amounts.
+
+From Gloas a withdrawal of a builder counts zero, as it lowers the balance of its builder. -/
+private theorem balanceSum_foldlM_applyWithdrawal :
+    ∀ (withdrawals : List Withdrawal) (state after : BeaconState preset fork),
+    withdrawals.foldlM applyWithdrawal state = .ok after →
+    (∀ (index : ValidatorIndex), (fork < .glamsterdam ∨ isBuilderIndex index = false) →
+      ∀ (balance : Gwei), state.balances.data[index.toNat]? = some balance →
+      withdrawnFrom withdrawals.toArray index ≤ balance.toNat) →
+    balanceSum after + (withdrawals.map fun withdrawal =>
+      if .glamsterdam ≤ fork ∧ isBuilderIndex withdrawal.validatorIndex = true then 0
+      else withdrawal.amount.toNat).sum = balanceSum state
+  | [], state, after, computed, _ => by
+    cases computed
+    simp
+  | withdrawal :: rest, state, after, computed, covered => by
+    rw [List.foldlM_cons, bind_ok_iff] at computed
+    obtain ⟨middle, step, restOk⟩ := computed
+    simp only [List.map_cons, List.sum_cons]
+    obtain ⟨_, ⟨builder, _, rfl⟩ | ⟨validator, lowered⟩⟩ := applyWithdrawal_cases step
+    · -- A withdrawal of a builder changes no balance of a validator.
+      rw [ite_eq_left builder, Nat.zero_add]
+      have rest := balanceSum_foldlM_applyWithdrawal rest _ after restOk
+        fun index named balance found => by
+          have bound := covered index named balance found
+          rw [withdrawnFrom_cons] at bound
+          omega
+      exact rest
+    · -- Any other lowers the balance of its validator by its amount, which the balance covers.
+      rw [ite_eq_right validator]
+      obtain ⟨inside, rfl⟩ := decreaseBalance_eq_ok_iff.mp lowered
+      have found : state.balances.data[withdrawal.validatorIndex.toNat]? =
+          some state.balances.data[withdrawal.validatorIndex.toNat] :=
+        Array.getElem?_eq_getElem inside
+      have named : fork < .glamsterdam ∨ isBuilderIndex withdrawal.validatorIndex = false := by
+        by_cases gloas : .glamsterdam ≤ fork
+        · exact .inr (by simpa [gloas] using validator)
+        · exact .inl (Nat.lt_of_not_le gloas)
+      have bound := covered _ named _ found
+      rw [withdrawnFrom_cons, ite_eq_left rfl] at bound
+      have taken := balanceSum_decreaseBalance (by unfold getBalance; rw [found])
+        (UInt64.le_iff_toNat_le.mpr (by omega)) lowered
+      have rest := balanceSum_foldlM_applyWithdrawal rest _ after restOk
+        fun index named balance read => by
+          by_cases same : withdrawal.validatorIndex = index
+          · subst same
+            simp only [BeaconState.putBalance, Array.getElem?_set_self inside,
+              Option.some.injEq] at read
+            subst read
+            rw [toNat_saturatingSub]
+            omega
+          · have apart : withdrawal.validatorIndex.toNat ≠ index.toNat :=
+              fun h => same (UInt64.toNat_inj.mp h)
+            have := covered index named balance
+              (by simpa [BeaconState.putBalance, apart] using read)
+            rw [withdrawnFrom_cons, ite_eq_right same] at this
+            omega
+      omega
+
+/-- The expected withdrawals lower the sum of the balances of validators by their amounts.
+
+From Gloas a withdrawal of a builder counts zero, as it lowers the balance of its builder. -/
+theorem balanceSum_applyExpectedWithdrawals {state after : BeaconState preset fork}
+    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
+    (expectedOk : getExpectedWithdrawals state capella = .ok expected)
+    (computed : applyExpectedWithdrawals state capella expected = .ok after) :
+    balanceSum after + (expected.withdrawals.toList.map fun withdrawal =>
+      if .glamsterdam ≤ fork ∧ isBuilderIndex withdrawal.validatorIndex = true then 0
+      else withdrawal.amount.toNat).sum = balanceSum state := by
+  obtain ⟨applied, appliedOk, balances, -⟩ := applyExpectedWithdrawals_balances computed
+  rw [applyWithdrawals, ← Array.foldlM_toList] at appliedOk
+  have total := balanceSum_foldlM_applyWithdrawal _ _ _ appliedOk
+    fun _ named _ found => by
+      simpa using getExpectedWithdrawals_withdrawnFrom named expectedOk found
+  rwa [balanceSum, balances]
+
 /-! ## Attestations -/
 
 /-- Recording a pending attestation appends it to the list of its epoch, and changes nothing else.
