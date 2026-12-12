@@ -169,7 +169,7 @@ def markdown() -> str:
 
 
 def merge(shards: Sequence[object]) -> list[str]:
-    """Merge the outcomes and check them against one nonempty catalogue shared by all shards."""
+    """Merge the shards of one run, and list the problems of their catalogues and counts."""
     _catalogue.clear()
     _outcomes.clear()
     first: Mapping[str, Row] | None = None
