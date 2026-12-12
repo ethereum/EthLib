@@ -378,18 +378,21 @@ def checkContents (fork : Fork) : Transaction → Except TransactionError Unit
     else if fork ≥ .fusaka ∧ MAX_BLOBS_PER_TRANSACTION < tx.blobVersionedHashes.length then
       .error (.blobCountExceeded tx.blobVersionedHashes.length)
     -- It fails when the first byte of a versioned hash is not the KZG version `0x01`.
-    else if tx.blobVersionedHashes.any
-        (fun h => h.bytes[0] != Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG) then
-      -- Some hash has the wrong version, so the first such hash has an index below the length.
-      let index := tx.blobVersionedHashes.findIdx
-        (fun h => h.bytes[0] != Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG)
-      .error (.invalidBlobVersionedHash index (tx.blobVersionedHashes.getD index ⟨0⟩))
-    else .ok ()
+    else checkVersions tx.blobVersionedHashes 0
   -- A set code transaction fails without an authorization, as EIP-7702 asks.
   --
   -- A blob or set code transaction always has a recipient here, so a check of it is moot.
   | .setCode tx => if tx.authorizations.isEmpty then .error .emptyAuthorizationList else .ok ()
   | _ => .ok ()
+where
+  /-- Report the first hash with the wrong version and its position, counted from a start. -/
+  checkVersions : List Cryptography.Kzg.VersionedHash → Nat → Except TransactionError Unit
+    | [], _ => .ok ()
+    | hash :: rest, index =>
+      -- EIP-4844 (Execution layer validation) requires the KZG version byte `0x01`.
+      if hash.bytes[0] = Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG then
+        checkVersions rest (index + 1)
+      else .error (.invalidBlobVersionedHash index hash)
 
 /-- The rules of a transaction that a simulation lifts.
 

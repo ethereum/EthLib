@@ -410,6 +410,59 @@ theorem checkChainId_eq_ok_iff {fork : Fork} {chainId : UInt64} {tx : Transactio
     | some c =>
       by_cases heq : c.toNat = chainId.toNat <;> simp [bind, Except.bind, heq]
 
+open Cryptography.Kzg (VersionedHash VERSIONED_HASH_VERSION_KZG)
+
+private theorem checkVersions_eq_ok_iff (hashes : List VersionedHash) (start : Nat) :
+    checkContents.checkVersions hashes start = .ok () ↔
+      ∀ h ∈ hashes, h.bytes[0] = VERSIONED_HASH_VERSION_KZG := by
+  induction hashes generalizing start with
+  | nil => simp [checkContents.checkVersions]
+  | cons h hs ih =>
+    by_cases valid : h.bytes[0] = VERSIONED_HASH_VERSION_KZG <;>
+      simp [checkContents.checkVersions, valid, ih]
+
+private theorem checkVersions_eq_error_iff (hashes : List VersionedHash) (start index : Nat)
+    (hash : VersionedHash) :
+    checkContents.checkVersions hashes start = .error (.invalidBlobVersionedHash index hash) ↔
+      ∃ (i : Nat) (hi : i < hashes.length), start + i = index ∧ hashes[i] = hash ∧
+        hashes[i].bytes[0] ≠ VERSIONED_HASH_VERSION_KZG ∧
+        ∀ h ∈ hashes.take i, h.bytes[0] = VERSIONED_HASH_VERSION_KZG := by
+  induction hashes generalizing start with
+  | nil => simp [checkContents.checkVersions]
+  | cons h hs ih =>
+    -- The first bad hash is either the head or a hash in the tail after a valid head.
+    simp only [List.length_cons]
+    rw [Nat.exists_lt_succ_left']
+    by_cases valid : h.bytes[0] = VERSIONED_HASH_VERSION_KZG <;>
+      simp [checkContents.checkVersions, valid, ih, Nat.add_assoc, Nat.add_comm 1]
+
+/-- The version error names exactly the first hash with the wrong version and its index.
+
+It needs the count check to pass first. -/
+theorem checkContents_eq_invalidBlobVersionedHash_iff {fork : Fork} {b : BlobTransaction}
+    {index : Nat} {hash : VersionedHash} :
+    checkContents fork (.blob b) = .error (.invalidBlobVersionedHash index hash) ↔
+      (fork ≥ .fusaka → b.blobVersionedHashes.length ≤ MAX_BLOBS_PER_TRANSACTION) ∧
+      ∃ hi : index < b.blobVersionedHashes.length, b.blobVersionedHashes[index] = hash ∧
+        hash.bytes[0] ≠ VERSIONED_HASH_VERSION_KZG ∧
+        ∀ h ∈ b.blobVersionedHashes.take index, h.bytes[0] = VERSIONED_HASH_VERSION_KZG := by
+  simp only [checkContents]
+  split
+  · rename_i hempty
+    simp [List.isEmpty_iff.mp hempty]
+  split
+  · rename_i hcount
+    simp [hcount.1, Nat.not_le.mpr hcount.2]
+  · rename_i hcount
+    simp only [not_and, Nat.not_lt] at hcount
+    rw [and_iff_right hcount, checkVersions_eq_error_iff]
+    constructor
+    · rintro ⟨i, hi, rfl, found, bad, before⟩
+      simp only [Nat.zero_add]
+      exact ⟨hi, found, found ▸ bad, before⟩
+    · rintro ⟨hi, found, bad, before⟩
+      exact ⟨index, hi, Nat.zero_add index, found, found ▸ bad, before⟩
+
 /-- The blobs and authorizations of a transaction pass exactly when three rules hold.
 
 Every other transaction passes. -/
@@ -441,16 +494,7 @@ theorem checkContents_eq_ok_iff {fork : Fork} {tx : Transaction} :
       simp only [hcount, ↓reduceIte]
       have hle : fork ≥ .fusaka → b.blobVersionedHashes.length ≤ MAX_BLOBS_PER_TRANSACTION :=
         fun hf => Nat.not_lt.mp fun hlt => hcount ⟨hf, hlt⟩
-      by_cases hhash : (b.blobVersionedHashes.any fun h =>
-          h.bytes[0] != Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG) = true
-      · simp only [hhash, ↓reduceIte, reduceCtorEq, false_iff, not_and]
-        simp only [List.any_eq_true, bne_iff_ne, ne_eq] at hhash
-        obtain ⟨x, hx, hbad⟩ := hhash
-        exact fun _ _ hall => hbad (hall x hx)
-      simp only [hhash, Bool.false_eq_true, ↓reduceIte, true_iff]
-      simp only [List.any_eq_true, bne_iff_ne, ne_eq, not_exists, not_and,
-        Classical.not_not] at hhash
-      exact ⟨hne, hle, hhash⟩
+      rw [and_iff_right hne, and_iff_right hle, checkVersions_eq_ok_iff]
     simpa using key
   | setCode a =>
     have key : checkContents fork (.setCode a) = .ok () ↔ a.authorizations ≠ [] := by
