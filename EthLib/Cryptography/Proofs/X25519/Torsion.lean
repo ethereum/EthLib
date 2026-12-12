@@ -6,7 +6,9 @@ public import EthLib.Cryptography.Proofs.X25519.Twist
 /-!
 # Proofs: the points of small order of Curve25519 and of its twist
 
-A point of Curve25519 has order dividing 8 exactly when its u-coordinate is `0`, `1`, `u₁` or `u₂`.
+A point of Curve25519 has order dividing 8 exactly at four u-coordinates.
+
+They are `0`, `1`, `orderEightU₁` and `orderEightU₂`.
 
 A point of the quadratic twist has order dividing 8 exactly when its u-coordinate is `0` or `-1`.
 
@@ -132,9 +134,11 @@ private theorem double_eq_iff {c : ZMod modulus} (hc : c ≠ 0) (u : ZMod modulu
   rw [div_eq_iff (mul_ne_zero (mul_ne_zero zmod_four_ne_zero hu) (factor_ne_zero u))]
   exact ⟨fun h => ⟨hu, h⟩, fun h => h.2⟩
 
-/-- On the curve, the double of a point has the u-coordinate `1` exactly at `u₁` and `u₂`.
+/-- On the curve, a double has the u-coordinate `1` exactly at `orderEightU₁` and `orderEightU₂`.
 
-The difference of the two sides is `(u - u₁) (u - u₂) ((u - 1)^2 + 2 w u)`, with `w^2 = A + 2`.
+The difference of the two sides is `(u - orderEightU₁) (u - orderEightU₂) ((u - 1)^2 + 2 w u)`.
+
+Here `w^2 = A + 2`.
 
 Its last factor has no root. -/
 private theorem curveQuartic_iff (u : ZMod modulus) :
@@ -173,7 +177,9 @@ private theorem twistQuartic_ne (u : ZMod modulus) :
 
 /-! ## The points of order dividing 8 -/
 
-/-- A point of Curve25519 has order dividing 8 exactly at the u-coordinates `0`, `1`, `u₁`, `u₂`.
+/-- A point of Curve25519 has order dividing 8 exactly at four u-coordinates.
+
+They are `0`, `1`, `orderEightU₁` and `orderEightU₂`.
 
 The point at infinity reads as `0`, as the point `(0, 0)` does. -/
 theorem eight_smul_eq_zero_iff (P : curve25519.Point) :
@@ -214,8 +220,9 @@ theorem eight_smul_eq_zero_iff_twist (Q : curve25519Twist.Point) :
   simp only [twistUCoord_ne_one, negOne, false_or, or_false, Set.mem_insert_iff,
     Set.mem_singleton_iff]
 
-/-- The quadratic twist has no point of order 8: a point whose order divides 8 has order dividing
-4. -/
+/-- The quadratic twist has no point of order 8.
+
+A point whose order divides 8 has order dividing 4. -/
 theorem four_smul_eq_zero_of_eight_smul_eq_zero_twist {Q : curve25519Twist.Point}
     (h : 8 • Q = 0) : 4 • Q = 0 := by
   have hu := (eight_smul_eq_zero_iff_twist Q).mp h
@@ -227,7 +234,9 @@ theorem four_smul_eq_zero_of_eight_smul_eq_zero_twist {Q : curve25519Twist.Point
 
 /-! ## X25519 of an input of small order -/
 
-/-- X25519 returns 32 zero bytes for every key on inputs that decode to `0`, `1`, `-1`, `u₁`, `u₂`.
+/-- X25519 returns 32 zero bytes for every key on inputs that decode to five values.
+
+They are `0`, `1`, `-1`, `orderEightU₁` and `orderEightU₂`.
 
 `decodeUCoordinate` masks bit 255 of the input and reduces the value modulo `p`. -/
 theorem x25519_eq_encodeUCoordinate_zero_of_mem (key u : Key)

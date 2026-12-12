@@ -358,7 +358,9 @@ private theorem two_nsmul_eq_zero_iff_of_eq {W : WeierstrassCurve.Affine F} (hW 
 
 It is `(u^2 - 1)^2 / (4 u (u^2 + A u + 1))`, which Lean reads as `0` where the divisor is `0`.
 
-It needs `4 ≠ 0` in the field. -/
+It needs `4 ≠ 0` in the field.
+
+It takes `B ≠ 0`. -/
 theorem twistUCoord_two_nsmul (h4 : (4 : F) ≠ 0) (hB : B ≠ 0) (Q : (twist A B).Point) :
     twistUCoord B (2 • Q) = (twistUCoord B Q ^ 2 - 1) ^ 2 /
       (4 * twistUCoord B Q * (twistUCoord B Q ^ 2 + A * twistUCoord B Q + 1)) :=
@@ -378,7 +380,9 @@ theorem uCoord_two_nsmul (h4 : (4 : F) ≠ 0) (Q : (curve A).Point) :
 
 It assumes that `u^2 + A u + 1` is never `0`, which holds when `A^2 - 4` is not a square.
 
-It needs `4 ≠ 0` in the field. -/
+It needs `4 ≠ 0` in the field.
+
+It takes `B ≠ 0`. -/
 theorem two_nsmul_eq_zero_iff_twistUCoord_eq_zero (h4 : (4 : F) ≠ 0) (hB : B ≠ 0)
     -- `u^2 + A u + 1` has no root.
     (hA : ∀ u : F, u ^ 2 + A * u + 1 ≠ 0) (Q : (twist A B).Point) :
