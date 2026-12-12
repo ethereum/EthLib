@@ -12,6 +12,8 @@ This module steps both stores through handlers, imports, validations and invalid
 The steps come in any order.
 
 Along the steps the two stores keep the premises of the relation between their removals.
+
+Both removals of an invalid payload then succeed.
 -/
 
 @[expose] public section
@@ -89,6 +91,9 @@ private structure InterleavedHolds (optimistic : OptimisticStore preset fork)
   hashes : store.StatesKeepBidHashes
   bids : store.LinkedBids
   tracked : ∀ root ∈ optimistic.optimisticRoots, store.blocks.contains root
+  orphansLe : ∀ (root other : Root) (block otherBlock : BeaconBlock preset fork),
+    store.blocks[root]? = some block → store.blocks[block.parentRoot]? = none →
+    store.blocks[other]? = some otherBlock → block.slot ≤ otherBlock.slot
 
 variable {config : Config} {anchorState : BeaconState preset fork}
   {anchorBlock : BeaconBlock preset fork} {gloas : .glamsterdam ≤ fork}
@@ -103,7 +108,7 @@ private theorem InterleavedHolds.importBlock {optimistic : OptimisticStore prese
     (notOrphanParent : root ≠ orphanParent) :
     InterleavedHolds { optimistic with blocks := optimistic.blocks.insert root signed.message }
       after orphanParent := by
-  obtain ⟨closed, linked, unknownBefore, hashes, bids, tracked⟩ := holds
+  obtain ⟨closed, linked, unknownBefore, hashes, bids, tracked, orphansLe⟩ := holds
   have new : ¬ store.blocks.contains root := by
     simp [Std.TreeMap.contains_eq_isSome_getElem?, fresh]
   obtain ⟨blocks, pre, state, parentState, transition, states⟩ :=
@@ -122,9 +127,10 @@ private theorem InterleavedHolds.importBlock {optimistic : OptimisticStore prese
       ({ optimistic with blocks := optimistic.blocks.insert root signed.message } :
         OptimisticStore preset fork).blocks =
       optimistic.blocks.insert root signed.message := rfl
-  refine ⟨⟨fun r b found => ?_, fun r b p found parentFound => ?_⟩,
-    linked.insert fresh notOrphanParent parentState earlier atSlot blocks states, unknown,
-    hashes.onBlock added, bids.onBlock hashes linked.orphan unknown added, fun r member => ?_⟩
+  have linkedAfter := linked.insert fresh notOrphanParent parentState earlier atSlot blocks states
+  refine ⟨⟨fun r b found => ?_, fun r b p found parentFound => ?_⟩, linkedAfter, unknown,
+    hashes.onBlock added, bids.onBlock hashes linked.orphan unknown added, fun r member => ?_,
+    fun r o b ob found orphan otherFound => ?_⟩
   · -- Each block of the fork choice is in the optimistic store, the new one at its root.
     rw [blocks, getElem?_insert_root] at found
     rw [imported, getElem?_insert_root]
@@ -153,6 +159,39 @@ private theorem InterleavedHolds.importBlock {optimistic : OptimisticStore prese
   · -- The optimistic roots stay, and the fork choice store still knows each of them.
     rw [blocks, Std.TreeMap.contains_insert]
     exact Bool.or_eq_true_iff.mpr (.inr (tracked r member))
+  · -- An orphan of the new store was an orphan before, since the new block has a known parent.
+    have parentAfter : after.blocks[signed.message.parentRoot]? = some parent := by
+      rw [blocks, getElem?_insert_root]
+      simp only [Ne.symm parentNe, ↓reduceIte, parentKnown]
+    have before : store.blocks[r]? = some b := by
+      rw [blocks, getElem?_insert_root] at found
+      split at found
+      · rename_i same
+        simp only [Option.some.injEq] at found
+        subst found
+        rw [parentAfter] at orphan
+        cases orphan
+      · exact found
+    have orphanBefore : store.blocks[b.parentRoot]? = none := by
+      cases known : store.blocks[b.parentRoot]? with
+      | none => rfl
+      | some q =>
+        rw [blocks, getElem?_insert_root] at orphan
+        split at orphan
+        · cases orphan
+        · rw [known] at orphan
+          cases orphan
+    rw [blocks, getElem?_insert_root] at otherFound
+    split at otherFound
+    · -- The new block sits above its parent, which sits at or above the orphan.
+      simp only [Option.some.injEq] at otherFound
+      subst otherFound
+      have newFound : after.blocks[root]? = some signed.message := by
+        rw [blocks, getElem?_insert_root]
+        simp only [↓reduceIte]
+      exact UInt64.le_trans (orphansLe r _ b parent before orphanBefore parentKnown)
+        (UInt64.le_of_lt (linkedAfter.parentsBelow root _ parent newFound parentAfter))
+    · exact orphansLe r o b ob before orphanBefore otherFound
 
 /-- The steps keep the facts, with the parent root of the anchor as the orphan parent. -/
 private theorem Interleaved.holds {optimistic : OptimisticStore preset fork}
@@ -173,46 +212,54 @@ private theorem Interleaved.holds {optimistic : OptimisticStore preset fork}
   | start reachable unknown same tracked =>
     exact ⟨.of_eq same, reachable.linked_of_unknown anchorSlot unknown, unknown,
       reachable.statesKeepBidHashes anchorHashes, reachable.linkedBids anchorHashes unknown,
-      tracked⟩
+      tracked, fun _ _ _ _ found orphan otherFound =>
+        reachable.orphans_le anchorSlot found orphan otherFound⟩
   | frame _ blocks states holds =>
-    obtain ⟨closed, linked, unknown, hashes, bids, tracked⟩ := holds
+    obtain ⟨closed, linked, unknown, hashes, bids, tracked, orphansLe⟩ := holds
     exact ⟨⟨fun r b found => closed.kept r b (blocks ▸ found),
         fun r b p found parentFound => blocks ▸ closed.parents r b p (blocks ▸ found) parentFound⟩,
       linked.of_maps blocks states, blocks ▸ unknown, hashes.of_maps blocks states,
       bids.of_blocks blocks,
-      fun r member => blocks ▸ tracked r member⟩
+      fun r member => blocks ▸ tracked r member, blocks ▸ orphansLe⟩
   | importBlock _ rooted fresh added notAnchorParent holds =>
     exact holds.importBlock rooted fresh added notAnchorParent
   | importPayload _ known holds =>
-    obtain ⟨closed, linked, unknown, hashes, bids, tracked⟩ := holds
-    refine ⟨⟨closed.kept, closed.parents⟩, linked, unknown, hashes, bids, fun r member => ?_⟩
+    obtain ⟨closed, linked, unknown, hashes, bids, tracked, orphansLe⟩ := holds
+    refine ⟨⟨closed.kept, closed.parents⟩, linked, unknown, hashes, bids, fun r member => ?_,
+      orphansLe⟩
     -- The new optimistic root is a block of the fork choice store, by the premise of the step.
     rcases List.mem_cons.mp member with rfl | earlier
     · exact known
     · exact tracked r earlier
   | head _ holds =>
     -- The facts read only the blocks and the optimistic roots, which a new head keeps.
-    obtain ⟨closed, linked, unknown, hashes, bids, tracked⟩ := holds
-    exact ⟨⟨closed.kept, closed.parents⟩, linked, unknown, hashes, bids, tracked⟩
+    obtain ⟨closed, linked, unknown, hashes, bids, tracked, orphansLe⟩ := holds
+    exact ⟨⟨closed.kept, closed.parents⟩, linked, unknown, hashes, bids, tracked, orphansLe⟩
   | validated _ validated holds =>
-    obtain ⟨closed, linked, unknown, hashes, bids, tracked⟩ := holds
+    obtain ⟨closed, linked, unknown, hashes, bids, tracked, orphansLe⟩ := holds
     obtain ⟨ancestors, -, stays, -, blocks⟩ := OptimisticStore.onValidPayload_spec _ validated
     exact ⟨⟨fun r b found => blocks ▸ closed.kept r b found,
         fun r b p found parentFound => closed.parents r b p found (blocks ▸ parentFound)⟩,
-      linked, unknown, hashes, bids, fun r member => tracked r ((stays r).mp member).1⟩
+      linked, unknown, hashes, bids, fun r member => tracked r ((stays r).mp member).1,
+      orphansLe⟩
   | @invalidated _ _ _ after _ _ invalidated removed holds =>
-    obtain ⟨closed, linked, unknown, hashes, bids, tracked⟩ := holds
+    obtain ⟨closed, linked, unknown, hashes, bids, tracked, orphansLe⟩ := holds
     obtain ⟨closedAfter, bidsAfter, -, trackedAfter⟩ :=
       closed.onInvalidatedPayload_removeFullDescendants gloas bids linked.parentsBelow tracked
         invalidated removed
-    refine ⟨closedAfter, linked.removeFullDescendants removed, ?_,
-      hashes.removeFullDescendants removed, bidsAfter, trackedAfter⟩
-    -- A removal only drops blocks.
-    cases found : after.blocks[anchorBlock.parentRoot]? with
-    | none => rfl
-    | some block =>
-      rw [Store.blocks_of_removeFullDescendants removed found] at unknown
-      cases unknown
+    have linkedAfter := linked.removeFullDescendants removed
+    refine ⟨closedAfter, linkedAfter, ?_, hashes.removeFullDescendants removed, bidsAfter,
+      trackedAfter, fun r o b ob found orphan otherFound => ?_⟩
+    · -- A removal only drops blocks.
+      cases found : after.blocks[anchorBlock.parentRoot]? with
+      | none => rfl
+      | some block =>
+        rw [Store.blocks_of_removeFullDescendants removed found] at unknown
+        cases unknown
+    · -- An orphan after the removal names the orphan parent, so it was an orphan before.
+      have named := linkedAfter.orphan r b found orphan
+      exact orphansLe r o b ob (Store.blocks_of_removeFullDescendants removed found)
+        (named ▸ unknown) (Store.blocks_of_removeFullDescendants removed otherFound)
 
 /-- From Gloas, the stores of a node keep the premises of the relation between their removals.
 
@@ -272,6 +319,36 @@ theorem Interleaved.onInvalidatedPayload_removeFullDescendants
   have premises := interleaved.premises anchorSlot anchorHashes
   OptimisticStore.onInvalidatedPayload_removeFullDescendants gloas premises.1 premises.2.1
     invalidated removed member (premises.2.2.2 root member)
+
+/-- From Gloas, after any steps, both removals for an invalid payload succeed.
+
+The root given as the first invalid block may be any root, known or not.
+
+So a caller can derive the two success equations that the invalid payload step takes. -/
+theorem Interleaved.removals_ok {optimistic : OptimisticStore preset fork}
+    {store : Store preset fork}
+    (interleaved : Interleaved config anchorState anchorBlock gloas optimistic store)
+    -- Assume that the anchor block sits at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Assume that the anchor state names hashes of the bid of the anchor block.
+    (anchorHashes : ∀ gloas : .glamsterdam ≤ fork,
+      (anchorState.latestBlockHash gloas =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        anchorState.latestBlockHash gloas =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∧
+      ((anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        (anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash))
+    (first : Root) :
+    ∃ kept after, optimistic.onInvalidatedPayload first = .ok kept ∧
+      store.removeFullDescendants gloas first = .ok after :=
+  have holds := interleaved.holds anchorSlot anchorHashes
+  have ⟨kept, optimisticOk⟩ :=
+    holds.closed.onInvalidatedPayload_ok holds.linked.parentsBelow holds.tracked first
+  have ⟨after, forkChoiceOk⟩ :=
+    Store.removeFullDescendants_ok gloas holds.linked.parentsBelow holds.orphansLe first
+  ⟨kept, after, optimisticOk, forkChoiceOk⟩
 
 end OptimisticStore
 

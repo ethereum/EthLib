@@ -244,6 +244,27 @@ theorem removeDescendants_eq {first : Root} {after : Store preset fork}
   · simp only [known, Bool.not_false, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at removed
     exact .inl ⟨Bool.eq_false_iff.mpr known, removed.symm⟩
 
+/-- The descent check from every known block to a known node can be read on well-formed chains.
+
+Each known parent must sit below its child.
+
+Each known block whose parent is unknown must sit at or below the block of the node. -/
+private theorem keys_filterMapM_isAncestor_ok (lower : store.ParentsBelow) {node : ForkChoiceNode}
+    {block : BeaconBlock preset fork} (found : store.blocks[node.root]? = some block)
+    (orphansLe : ∀ (root : Root) (orphan : BeaconBlock preset fork),
+      store.blocks[root]? = some orphan → store.blocks[orphan.parentRoot]? = none →
+      orphan.slot ≤ block.slot) :
+    ∃ out, store.blocks.keys.filterMapM (fun known => do
+      return if ← store.isAncestor ⟨known, .pending⟩ node then some known else none) =
+        Except.ok (ε := ForkChoiceError) out :=
+  filterMapM_ok_of_forall fun other mem => by
+    obtain ⟨otherBlock, otherFound⟩ := Option.isSome_iff_exists.mp
+      (Std.TreeMap.mem_iff_isSome_getElem?.mp (Std.TreeMap.mem_keys.mp mem))
+    obtain ⟨b, decided⟩ := isAncestor_ok_of_orphans_le lower found orphansLe
+      (start := ⟨other, .pending⟩) otherFound
+    exact ⟨if b then some other else none, by
+      simp only [bind, Except.bind, decided, pure, Except.pure]⟩
+
 /-- The removal of a root and its descendants succeeds on a store whose chains are well formed.
 
 Each known parent must sit below its child.
@@ -259,16 +280,9 @@ theorem removeDescendants_ok (lower : store.ParentsBelow)
       rw [← Std.TreeMap.contains_eq_isSome_getElem?]
       exact known
     obtain ⟨firstBlock, firstFound⟩ := Option.isSome_iff_exists.mp knownSome
-    obtain ⟨out, mapped⟩ := filterMapM_ok_of_forall (f := fun known => do
-        return if ← store.isAncestor ⟨known, .pending⟩ ⟨first, .pending⟩ then some known
-          else none) (l := store.blocks.keys) fun other mem => by
-      obtain ⟨otherBlock, otherFound⟩ := Option.isSome_iff_exists.mp
-        (Std.TreeMap.mem_iff_isSome_getElem?.mp (Std.TreeMap.mem_keys.mp mem))
-      obtain ⟨b, decided⟩ := isAncestor_ok_of_orphans_le lower (node := ⟨first, .pending⟩)
-        firstFound (fun r b found parentUnknown => orphansLe r first b firstBlock found
-          parentUnknown firstFound) (start := ⟨other, .pending⟩) otherFound
-      refine ⟨if b then some other else none, ?_⟩
-      simp [decided, bind, Except.bind, pure, Except.pure]
+    obtain ⟨out, mapped⟩ := keys_filterMapM_isAncestor_ok lower (node := ⟨first, .pending⟩)
+      firstFound fun r b found parentUnknown => orphansLe r first b firstBlock found parentUnknown
+        firstFound
     refine ⟨store.removeBlocks out, ?_⟩
     simp only [bind, Except.bind, pure, Except.pure] at mapped
     simp only [Store.removeDescendants, known, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
@@ -287,6 +301,47 @@ theorem Reachable.removeDescendants_ok {config : Config} {anchorState : BeaconSt
     (unknown : store.blocks[anchorBlock.parentRoot]? = none) (first : Root) :
     ∃ after, store.removeDescendants first = .ok after :=
   Store.removeDescendants_ok (reachable.parentsBelow anchorSlot unknown)
+    (fun _ _ _ _ found parentUnknown otherFound =>
+      reachable.orphans_le anchorSlot found parentUnknown otherFound) first
+
+/-- From Gloas, the removal for an invalid payload succeeds on a store with well-formed chains.
+
+Each known parent must sit below its child.
+
+Each known block whose parent is unknown must sit at or below every known block. -/
+theorem removeFullDescendants_ok (gloas : .glamsterdam ≤ fork) (lower : store.ParentsBelow)
+    (orphansLe : ∀ (root other : Root) (block otherBlock : BeaconBlock preset fork),
+      store.blocks[root]? = some block → store.blocks[block.parentRoot]? = none →
+      store.blocks[other]? = some otherBlock → block.slot ≤ otherBlock.slot)
+    (first : Root) : ∃ after, store.removeFullDescendants gloas first = .ok after := by
+  by_cases known : store.blocks.contains first
+  · have knownSome : (store.blocks[first]?).isSome = true := by
+      rw [← Std.TreeMap.contains_eq_isSome_getElem?]
+      exact known
+    obtain ⟨firstBlock, firstFound⟩ := Option.isSome_iff_exists.mp knownSome
+    -- The descent check from each known block to the full node of the first block can be read.
+    obtain ⟨out, mapped⟩ := keys_filterMapM_isAncestor_ok lower (node := ⟨first, .full⟩)
+      firstFound fun r b found parentUnknown => orphansLe r first b firstBlock found parentUnknown
+        firstFound
+    simp only [bind, Except.bind, pure, Except.pure] at mapped
+    simp only [Store.removeFullDescendants, known, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+      bind, Except.bind, pure, Except.pure, mapped]
+    exact ⟨_, rfl⟩
+  · exact ⟨store, by
+    simp only [removeFullDescendants, known, Bool.not_false, ↓reduceIte, pure, Except.pure]⟩
+
+/-- From Gloas, the removal for an invalid payload succeeds on a reachable store.
+
+The anchor block must sit at or before the slot of the anchor state.
+
+The parent root of the anchor must name no known block. -/
+theorem Reachable.removeFullDescendants_ok {config : Config}
+    {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    (reachable : Reachable config anchorState anchorBlock store)
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    (unknown : store.blocks[anchorBlock.parentRoot]? = none) (gloas : .glamsterdam ≤ fork)
+    (first : Root) : ∃ after, store.removeFullDescendants gloas first = .ok after :=
+  Store.removeFullDescendants_ok gloas (reachable.parentsBelow anchorSlot unknown)
     (fun _ _ _ _ found parentUnknown otherFound =>
       reachable.orphans_le anchorSlot found parentUnknown otherFound) first
 

@@ -33,6 +33,18 @@ Not yet released.
   The final list matches the receipts root of the header, since the block passes its transition.
   It takes each receipt held and each receipt of a part before the last with the size of its encoding, and the same assumption before Fusaka.
 
+- In Lean, `OptimisticStore.Interleaved.removals_ok` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) shows, from Gloas, that after any steps of `OptimisticStore.Interleaved` both removals for an invalid payload succeed, for any root given as the first invalid block ([#6186](https://github.com/ethereum/EthLib/pull/6186), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It assumes that the anchor block sits at or before the slot of the anchor state.
+  It assumes that the anchor state names hashes of the bid of the anchor block.
+  So, given such a history and both anchor conditions, a caller can derive the two success equations that the invalid payload step takes, for any root it supplies.
+  `Store.removeFullDescendants_ok` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) shows that, from Gloas, the removal in the fork choice store succeeds when each known parent sits below its child and each known block whose parent is unknown sits at or below every known block.
+  `Store.Reachable.removeFullDescendants_ok` (new, same file) shows, from Gloas, that the removal succeeds on a reachable store whose anchor block sits at or before the slot of its anchor state and whose anchor's parent root names no known block.
+  The proof of `Store.removeDescendants_ok` now reads a private step that it shares with `Store.removeFullDescendants_ok`.
+  `OptimisticStore.AncestorClosed.onInvalidatedPayload_ok` (new, `Consensus/Proofs/ForkChoice/OptimisticSync.lean`) shows, at every fork, that the optimistic removal succeeds when the fork choice store is ancestor closed in the optimistic store, each of its known parents sits below its child, and it knows each optimistic root.
+  Only the condition that parents sit below their children is restricted to blocks of the fork choice store.
+  Ancestor closure, which includes agreement on blocks, and the known roots still relate the two stores.
+  The proofs of `OptimisticStore.onInvalidatedPayload_ok` and `OptimisticStore.payloadChain_exists` now read private steps that they share with it.
+
 - In Lean, the balance of previous-epoch participants is at most the active balance plus the stake of those that exit now ([#6180](https://github.com/ethereum/EthLib/pull/6180)).
   `getTotalBalance_le_active_add_exiting` (new, `Consensus/Proofs/Transition/FfgJustification.lean`) states it, for a registry within the limit of the preset.
   The active balance is that of the current epoch, and the participants that exit are those whose validators exit at the current epoch.
