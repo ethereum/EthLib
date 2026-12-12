@@ -1,7 +1,6 @@
 module
 
 public import EthLib.Serialization.Proofs.Ssz.RandomOracle
-public import EthLib.Serialization.Proofs.Ssz.HashBound
 public import EthLib.Serialization.Proofs.Ssz.Merkle.Branch
 public import EthLib.Serialization.Ssz.Typed.Basic
 public import EthLib.Cryptography.Proofs.Merkle.QueryBound
@@ -467,7 +466,9 @@ theorem hashTreeRootM_bytes48Vector {m : Type → Type} [Monad m] [LawfulMonad m
   simp only [List.size_toArray, count, Nat.lt_irrefl, ↓reduceIte, ExceptT.run_lift,
     bind_map_left, bind_pure_comp]
 
-/-- A sequence of 48-byte vectors takes one hash per position, plus the inner nodes of its tree. -/
+/-- A sequence of 48-byte vectors takes one hash per position and per inner node of its tree.
+
+A list takes one more for its length. -/
 private theorem hashBound_bytes48Sequence (positions : Nat) :
     (Desc.list (SszType.desc (Vector UInt8 48)) positions).hashBound =
         some (boundedCalls positions + positions * 1 + 1) ∧

@@ -2,7 +2,6 @@ module
 
 public import EthLib.Consensus.Proofs.LightClient.Execution
 public import EthLib.Serialization.Proofs.Ssz.BranchRandomOracle
-public import EthLib.Serialization.Proofs.Ssz.HashBound
 
 /-!
 # Proofs: two execution headers or block hashes of one body root in the random oracle model
@@ -141,7 +140,9 @@ theorem collision_of_extractExecution [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
   · simp only [simulateQ_pure] at hclimbs
     cases hclimbs
 
-/-- An upper bound on the hashes that the root of an execution payload header takes at a fork. -/
+/-- An upper bound on the hashes that the root of an execution payload header takes at a fork.
+
+The type has a count at every fork, so the default of 0 is never read. -/
 def headerHashBound (preset : Preset) (fork : Fork) : Nat :=
   (SszType.desc (ExecutionPayloadHeader preset fork)).hashBound.getD 0
 
@@ -150,13 +151,10 @@ def headerHashBound (preset : Preset) (fork : Fork) : Nat :=
 No field of the header is a progressive list. -/
 theorem hashBound_executionPayloadHeader :
     (SszType.desc (ExecutionPayloadHeader preset fork)).hashBound =
-      some (headerHashBound preset fork) := by
-  have counted : (SszType.desc (ExecutionPayloadHeader preset fork)).hashBound.isSome := by
-    cases fork <;> rfl
-  obtain ⟨calls, own⟩ := Option.isSome_iff_exists.mp counted
-  simp [headerHashBound, own]
+      some (headerHashBound preset fork) :=
+  (Option.getD_of_ne_none (Option.ne_none_iff_isSome.mpr (by cases fork <;> rfl)) 0).symm
 
-/-- The extraction makes at most four times the count of the header type, and 8 more calls.
+/-- The extraction makes at most four times the count of the header type in calls, plus 8.
 
 The four counts cover the two roots and their rehashes, and the 8 calls the climbed nodes. -/
 theorem extractExecution_queryBound (claim : ExecutionClaim preset fork) :
