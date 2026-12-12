@@ -872,37 +872,26 @@ theorem filter_matrixRowOfCells (keep : DataAvailability.ColumnIndex → Bool) (
   rw [matrixRowOfCells_eq_finRange row cellsSize proofsSize, List.filter_map]
   rfl
 
-private theorem zipIdx_shift {α : Type} (xs : List α) (start delta : Nat) :
-    xs.zipIdx (start + delta) = (xs.zipIdx start).map (fun (x, i) ↦ (x, i + delta)) := by
-  induction xs generalizing start with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.zipIdx_cons, List.map_cons]
-    rw [Nat.add_right_comm start delta 1, ih]
-
 /-- Appending row chunks shifts the column indices of the second chunk.
 
 The first chunk must have one proof per cell.
 
 The shift uses 64-bit addition, as the row stores its column indices in 64 bits. -/
-theorem matrixRow_append (row : RowIndex) (left right : Array Cell)
+theorem matrixRowOfCells_append (row : RowIndex) (left right : Array Cell)
     (leftProofs rightProofs : Array KZGProof) (aligned : left.size = leftProofs.size) :
-    matrixRow row (left ++ right) (leftProofs ++ rightProofs) =
-      matrixRow row left leftProofs ++
-        (matrixRow row right rightProofs).map fun entry ↦
+    matrixRowOfCells row (left ++ right) (leftProofs ++ rightProofs) =
+      matrixRowOfCells row left leftProofs ++
+        (matrixRowOfCells row right rightProofs).map fun entry =>
           { entry with columnIndex := entry.columnIndex + left.size.toUInt64 } := by
   have len : left.toList.length = leftProofs.toList.length := by
     simpa only [Array.length_toList] using aligned
-  have shift := zipIdx_shift (right.toList.zip rightProofs.toList) 0 left.size
-  rw [Nat.zero_add] at shift
-  dsimp only [matrixRow]
-  simp only [Array.toList_append, List.zip_append len, List.zipIdx_append,
-    List.map_append, List.length_zip, len.symm, Nat.min_self, Array.length_toList,
-    Nat.zero_add, shift, List.map_map, Function.comp_def]
+  simp only [matrixRowOfCells, Array.toList_append, List.zip_append len, List.zipIdx_append,
+    List.map_append, List.length_zip, len.symm, Nat.min_self, Array.length_toList, Nat.zero_add]
+  rw [List.zipIdx_eq_map_add (i := left.size), List.map_map, List.map_map]
   congr 1
   apply List.map_congr_left
   rintro ⟨⟨cell, proof⟩, column⟩ _
-  simp only [Nat.toUInt64, UInt64.ofNat_add]
+  simp only [Function.comp_apply, Nat.add_comm left.size column, Nat.toUInt64, UInt64.ofNat_add]
 
 /-- The kept entries of a row that FK20 computes, read by column index. -/
 private theorem filter_matrixRowOfCells_fk20 (keep : DataAvailability.ColumnIndex → Bool)
