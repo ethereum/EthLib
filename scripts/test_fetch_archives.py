@@ -196,11 +196,14 @@ class Fetch(unittest.TestCase):
         self.assertEqual((target / "fixtures/b/three.json").read_bytes(), b"three")
 
     def test_unpacked_paths_are_not_read_again(self):
-        archive = self.archive(tar_gz(MEMBERS))
-        fetch.unpack(archive, self.cache, ["fixtures"])
-        (self.cache / f"{archive.sha256}.tar.gz").unlink()
-        (self.root / "served.tar.gz").unlink()
-        self.assertTrue(fetch.unpack(archive, self.cache, ["fixtures/a"]).is_dir())
+        for suffix, pack in ((".tar.gz", tar_gz), (".zip", zip_file)):
+            with self.subTest(suffix=suffix):
+                archive = self.archive(pack(MEMBERS), name="served" + suffix)
+                fetch.unpack(archive, self.cache, ["fixtures"])
+                (self.cache / (archive.sha256 + suffix)).unlink()
+                (self.root / ("served" + suffix)).unlink()
+                target = fetch.unpack(archive, self.cache, ["fixtures/a"])
+                self.assertEqual((target / "fixtures/a/one.json").read_bytes(), b"one")
 
     def test_members_are_listed_once(self):
         archive = self.archive(tar_gz(MEMBERS, {"fixtures/a/link": "one.json"}))
@@ -213,6 +216,35 @@ class Fetch(unittest.TestCase):
     def test_path_without_member_fails(self):
         with self.raises_exactly("vectors: no member under fixtures/c"):
             fetch.unpack(self.archive(tar_gz(MEMBERS)), self.cache, ["fixtures/c"])
+
+    def test_missing_child_of_unpacked_directory_fails(self):
+        for suffix, pack in ((".tar.gz", tar_gz), (".zip", zip_file)):
+            with self.subTest(suffix=suffix):
+                archive = self.archive(pack(MEMBERS), name="served" + suffix)
+                fetch.unpack(archive, self.cache, ["fixtures"])
+                with self.raises_exactly("vectors: no member under fixtures/c"):
+                    fetch.unpack(archive, self.cache, ["fixtures/a", "fixtures/c"])
+
+    def test_unpacked_children_match_every_name_exactly(self):
+        archive = self.archive(tar_gz(MEMBERS))
+        fetch.unpack(archive, self.cache, ["fixtures"])
+        for path in (
+            "fixtures/a/ONE.json",
+            "fixtures/A/one.json",
+            "fixtures/missing/one.json",
+            "fixtures/a/one.json/child",
+        ):
+            with self.subTest(path=path), self.raises_exactly(f"vectors: no member under {path}"):
+                fetch.unpack(archive, self.cache, [path])
+
+    def test_an_absent_cached_directory_is_unpacked_again(self):
+        archive = self.archive(tar_gz(MEMBERS))
+        target = fetch.unpack(archive, self.cache, ["fixtures/b"])
+        child = target / "fixtures/b/three.json"
+        child.unlink()
+        child.parent.rmdir()
+        fetch.unpack(archive, self.cache, ["fixtures/b/three.json"])
+        self.assertEqual(child.read_bytes(), b"three")
 
     def test_paths_with_members_are_kept_when_another_path_fails(self):
         archive = self.archive(tar_gz(MEMBERS))
