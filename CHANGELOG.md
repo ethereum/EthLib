@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, the next epoch step releases the builder payments of the old second epoch that reach its quorum, when no block comes in between ([#6195](https://github.com/ethereum/EthLib/pull/6195)).
+  `Consensus/Proofs/Transition/BuilderPayments.lean`: `builderPendingWithdrawals_of_processBuilderPendingPayments_twice` (new) gives the withdrawals that the next step queues, when nothing in between changes the payments.
+  `getElem_builderPendingPayments_of_processBuilderPendingPayments_twice` (new) shows that every payment is then empty.
+  `processBuilderPendingPayments_eq_ok_self_of_empty_of_pos` and `processBuilderPendingPayments_eq_ok_self_of_empty` (new) show that the step keeps a state whose payments are all empty, with a positive quorum or on a preset that gives one.
+  `shiftPayments_elements_toList`, `releasedPayments_shiftPayments`, `getElem_shiftPayments_shiftPayments` and `shiftPayments_eq_self_of_empty` (new) describe the shift of the payments.
+  No existing statement changes.
+
 - In Lean, along a chain at every fork, the number of validators grows by bounded amounts, and from Gloas the anchor's registry room follows from a room at the Phase 0 genesis state ([#6192](https://github.com/ethereum/EthLib/pull/6192), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `validators_le_of_chainSteps` (new, `Consensus/Proofs/Transition/ValidatorRoom.lean`) bounds that growth by `MAX_PENDING_DEPOSITS_PER_EPOCH` for each epoch and `MAX_DEPOSITS` for each slot after the first state's latest block.
   `processUpgrades_validators_size` (new, `Consensus/Proofs/Transition/ForkBoundary.lean`) shows that the upgrades due at a slot keep the number of validators; it replaces a private copy in `Consensus/Proofs/DirectSafety/IntervalBounds.lean`.
