@@ -17256,6 +17256,17 @@
    "docstring":
    "The genesis block at a fork, in RLP form.\n\nThe arguments are the fork, the fields of the header that the chain chooses, and the state.\n\nThe fields are in the order of the header, from the beneficiary to the slot number."},
   {"summary":
+   "The accounts of both PQ registration contracts of EIP-8483, as RLP state entries.",
+   "signature": "() -> bytes",
+   "sequence_reader": null,
+   "operation":
+   "EthLib.Execution.Blocks.Exports.pqRegistrationPredeploysExport",
+   "method": "pq_registration_predeploys",
+   "errors": [],
+   "error_class": "BlockError",
+   "docstring":
+   "The accounts of both PQ registration contracts of EIP-8483, as RLP state entries.\n\nIt takes no argument."},
+  {"summary":
    "Run the precompile at the address on the call data, with the gas given, at the fork named.",
    "signature": "(fork: str, address: int, data: bytes, gas: int) -> bytes",
    "sequence_reader": null,

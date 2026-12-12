@@ -2177,6 +2177,10 @@ def genesis_block(fork: str, params: tuple[bytes, int, int, int, bytes, bytes, b
     """The genesis block at a fork, in RLP form."""
     ...
 
+def pq_registration_predeploys() -> bytes:
+    """The accounts of both PQ registration contracts of EIP-8483, as RLP state entries."""
+    ...
+
 def precompile_run(fork: str, address: int, data: bytes, gas: int, /) -> bytes:
     """Run the precompile at the address on the call data, with the gas given, at the fork named."""
     ...

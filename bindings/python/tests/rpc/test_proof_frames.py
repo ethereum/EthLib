@@ -49,8 +49,8 @@ REQUEST_CONTRACTS: Final = [
     "0000bbddc7ce488642fb579f8b00f3a590007251",
     "0000bff46984e3725691fa540a8c7589300d8282",
     "000064d678505ad48f8ccb093bc65613800e8282",
-    "0000cb477fcdafce22307a89f990bff8f87795aa",
-    "000018973c6addcd2abdde521f97bc7bc5f4b9a3",
+    "0000a087e18201adfab5f03b33cb571f7e158344",
+    "00001d225e8c1148b8f9c412a514727f9808ee20",
 ]
 
 # The positions of the header fields that the test sets, as `Blocks/Header.lean` orders them.

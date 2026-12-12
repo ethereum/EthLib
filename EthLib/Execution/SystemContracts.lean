@@ -140,25 +140,31 @@ def BUILDER_DEPOSIT_CONTRACT_ADDRESS : Address :=
 def BUILDER_EXIT_CONTRACT_ADDRESS : Address :=
   toAddressMasked (BitVec.ofNat 256 0x000064D678505ad48F8cCb093BC65613800E8282)
 
-/-- The PQ registration contract of validators of EIP-8483.
+/-- The PQ registration contract of validators of EIP-8483, where hegota-devnet-0 installs it.
 
-EIP-8483 leaves the address to be decided.
+EIP-8483 leaves it open, and the [genesis generator][yaml] of [hegota-devnet-0][devnet] sets it.
 
-This one is where the factory of EIP-7997 deploys the current code, so it changes with the code.
+[genesis-generator#358][gen] and [dora#968][dora] propose an address ending in 8483.
 
-hegota-devnet-0 deploys it there. -/
+[yaml]: https://github.com/ethpandaops/ethereum-genesis-generator/blob/v6.2.13/apps/el-gen/system-contracts.yaml
+[devnet]: https://notes.ethereum.org/@ethpandaops/hegota-devnet-0
+[gen]: https://github.com/ethpandaops/ethereum-genesis-generator/pull/358
+[dora]: https://github.com/ethpandaops/dora/pull/968 -/
 def VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
-  toAddressMasked (BitVec.ofNat 256 0x0000cb477fCdAFcE22307A89f990BFF8f87795Aa)
+  toAddressMasked (BitVec.ofNat 256 0x0000A087e18201ADFAb5f03b33Cb571F7E158344)
 
-/-- The PQ registration contract of builders of EIP-8483.
+/-- The PQ registration contract of builders of EIP-8483, where hegota-devnet-0 installs it.
 
-EIP-8483 leaves the address to be decided.
+EIP-8483 leaves it open, and the [genesis generator][yaml] of [hegota-devnet-0][devnet] sets it.
 
-This one is where the factory of EIP-7997 deploys the current code, so it changes with the code.
+[genesis-generator#358][gen] and [dora#968][dora] propose an address ending in 8483.
 
-hegota-devnet-0 deploys it there. -/
+[yaml]: https://github.com/ethpandaops/ethereum-genesis-generator/blob/v6.2.13/apps/el-gen/system-contracts.yaml
+[devnet]: https://notes.ethereum.org/@ethpandaops/hegota-devnet-0
+[gen]: https://github.com/ethpandaops/ethereum-genesis-generator/pull/358
+[dora]: https://github.com/ethpandaops/dora/pull/968 -/
 def BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
-  toAddressMasked (BitVec.ofNat 256 0x000018973c6adDcd2AbdDE521F97BC7Bc5F4B9a3)
+  toAddressMasked (BitVec.ofNat 256 0x00001d225e8c1148b8f9C412a514727f9808ee20)
 
 /-! ## The system contracts -/
 
