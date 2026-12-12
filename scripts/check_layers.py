@@ -430,8 +430,12 @@ def import_problems(module: str, imported: str) -> list[str]:
     source, target = kind(module), kind(imported)
     package = module_parts(imported)[0]
     if package != "EthLib":
-        # leanVM defines leanSPHINCS and leanXMSS, so two exports take their verification from it.
-        allowed = package in TOOLCHAIN or (module in LEANVM_EXPORTS and package == LEANVM_STATEMENT)
+        # The heavyweight execution binding links the scheme that EIP-8141 pins.
+        allowed = (
+            package in TOOLCHAIN
+            or (module in LEANVM_EXPORTS and package == LEANVM_STATEMENT)
+            or (module == "EthLib.Execution.Exports.LeanSphincs" and imported == "Scheme.Spec")
+        )
         if source != "property" and not allowed:
             problems.append(f"{KIND_NAMES[source]} imports only EthLib and the toolchain")
         return problems

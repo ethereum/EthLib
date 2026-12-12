@@ -61,12 +61,17 @@ theorem proveWithProtocolVerifier_eq_true_iff {verifiers : ProofVerifiers} {addr
     simp [proveWithProtocolVerifier, protocolVerifierGas, d13.symm, d23.symm]
   simp [proveWithProtocolVerifier, protocolVerifierGas, h1, h2, h3]
 
-/-- The leanSPHINCS verifier accepts exactly a 7740-byte proof that the block's check accepts. -/
+/-- A leanSPHINCS proof binds the claim key to its public key and verifies the extended message. -/
 theorem leanSphincsVerifier_eq_true_iff {verifiers : ProofVerifiers} {key msg : Bytes32}
     {proof : ByteArray} :
     leanSphincsVerifier verifiers key msg proof = true ↔
-      proof.size = LEANSPHINCS_SIGNATURE_LENGTH ∧ verifiers.leanSphincs key msg proof = true := by
-  simp [leanSphincsVerifier]
+      proof.size = LEANSPHINCS_PROOF_LENGTH ∧
+      key = Cryptography.Hash.Keccak.keccak256 (proof.extract 0 LEANSPHINCS_PUBLIC_KEY_LENGTH) ∧
+      verifiers.leanSphincs (proof.extract 0 LEANSPHINCS_PUBLIC_KEY_LENGTH)
+        (leanSphincsMessage msg) (proof.extract LEANSPHINCS_PUBLIC_KEY_LENGTH proof.size) = true := by
+  simp [leanSphincsVerifier, and_assoc]
+  intro _ _
+  exact beq_iff_eq
 
 /-- An address is a protocol verifier exactly from Hegotá, and only for the three addresses. -/
 theorem isProtocolVerifier_eq_true_iff {fork : Fork} {address : Address} :

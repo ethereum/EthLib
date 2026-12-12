@@ -11103,9 +11103,10 @@ The specification requires no package.
 The package requires Mathlib, at `v4.36.0`, commit `fc4f59e`.
 The package requires PolyFun, at `7f64d8b`.
 The package requires VCVio, at `de1c84d`.
+The package requires leansphincs, at `e03316d`.
 The package requires statement, at `ae8153d`.
 The package requires «lean-xmss-security», at `ae8153d`.
-Only the proofs import them.
+The proofs and dedicated native exports import these packages.
 The Lean toolchain is `leanprover/lean4:v4.36.0`.
 <!-- end generated -->
 

@@ -2661,7 +2661,7 @@
    "errors": [],
    "error_class": "BindingError",
    "docstring":
-   "leanSPHINCS verification of a signature of a message under a public key, as EIP-8141 sizes it.\n\nThe key and the message are 32 bytes each, and the signature 7740 bytes.\n\nNo leanVM definition at the pinned commit gives that scheme, so the answer is 0 for every signature.\n\nBytes of any other length are rejected with code 0."},
+   "leanSPHINCS verification of a signature of a message under a public key, as EIP-8141 sizes it.\n\nThe public key and the message are 36 bytes each, and the signature is 5646 bytes.\n\nA valid signature returns 1 and an invalid signature returns 0.\nAn argument of the wrong length gives error code 0."},
   {"summary": "The record of a text form.",
    "signature": "(text: str) -> bytes",
    "sequence_reader": null,
@@ -16776,7 +16776,7 @@
       {"constructor": "balanceOverflow", "code": 104}]}],
    "error_class": "TransactionError",
    "docstring":
-   "Run one transaction on a state, in a block with no transaction before.\n\nThe arguments are the name of the fork, the chain ID, the transaction, the state and the block.\n\nThe state takes the form of the state root export, and the block is a list of ten items.\n\nProof frames run the check that rejects every leanSPHINCS signature.\n\nA transaction that may not enter the block fails with the code of its inclusion error.\n\nAn error that aborts the run has the code of its state error, or 0.\n\nIt returns the state root, the hash of the encoding of the logs, the gas used and the success.\n\nA frame transaction has no success, since each of its frames has a status.\n\nThen come the bytes of the receipt, and the accounts of the state after it.\n\nEach account comes with its code and its storage.\n\nThe state after it has no beneficiary reward, since a block pays that."},
+   "Run one transaction on a state, in a block with no transaction before.\n\nThe arguments are the name of the fork, the chain ID, the transaction, the state and the block.\n\nThe state takes the form of the state root export, and the block is a list of ten items.\n\nProof frames use the leanSPHINCS check of EIP-8141.\n\nA transaction that may not enter the block fails with the code of its inclusion error.\n\nAn error that aborts the run has the code of its state error, or 0.\n\nIt returns the state root, the hash of the encoding of the logs, the gas used and the success.\n\nA frame transaction has no success, since each of its frames has a status.\n\nThen come the bytes of the receipt, and the accounts of the state after it.\n\nEach account comes with its code and its storage.\n\nThe state after it has no beneficiary reward, since a block pays that."},
   {"summary":
    "The trace of one transaction in the lines of EIP-3155: one per step, then the summary.",
    "signature":
@@ -17211,7 +17211,7 @@
       {"constructor": "excessBlobGasOverflow", "code": 257}]}],
    "error_class": "BlockError",
    "docstring":
-   "Run the state transition of a block on a chain, and give the state after it.\n\nThe arguments are the configuration of the chain, its state and its recent blocks.\n\nThen come the fork and the block, and whether to check the seal of the proof of work.\n\nProof frames run the check that rejects every leanSPHINCS signature.\n\nIt returns the state root, and the RLP list of the accounts of the state, as the chain takes it."},
+   "Run the state transition of a block on a chain, and give the state after it.\n\nThe arguments are the configuration of the chain, its state and its recent blocks.\n\nThen come the fork and the block, and whether to check the seal of the proof of work.\n\nProof frames use the leanSPHINCS check of EIP-8141.\n\nIt returns the state root, and the RLP list of the accounts of the state, as the chain takes it."},
   {"summary": "The genesis block at a fork, in RLP form.",
    "signature":
    "(fork: str, params: tuple[bytes, int, int, int, bytes, bytes, bytes, int, int, int], state: bytes) -> bytes",
@@ -18163,7 +18163,7 @@
       {"constructor": "excessBlobGasOverflow", "code": 257}]}],
    "error_class": "RpcError",
    "docstring":
-   "Answer requests of the execution JSON-RPC API from the chain that the arguments build.\n\nThe arguments are the configuration, the state of the lowest block, and the blocks.\n\nEach block is the name of its fork and its RLP form, the lowest block first.\n\nThen come the head, safe and finalized hashes, the network ID, and whether to check the seal.\n\nNext come the block numbers whose access lists are pruned, while their blocks remain available.\n\nFrom Glamsterdam, the access-list methods report code 4444 for a pruned list.\n\nThe last argument is the list of the texts of the requests.\n\nThe configuration may give `mergeForkBlock`, the `FORK_NEXT_VALUE` of EIP-3675.\n\nWhen the lowest block is not block zero, `eth_config` needs `genesisHash` and `genesisTime` there.\n\nWhen it is block zero, both are read from it, and any given values must match.\n\nProof frames run the check that rejects every leanSPHINCS signature, in the blocks and the methods.\n\nIt returns the text of the response to each request, in order, or none for a notification.\n\nA block that does not decode or fails its transition has the code of its block error.\n\nAny other bad input has code 0."},
+   "Answer requests of the execution JSON-RPC API from the chain that the arguments build.\n\nThe arguments are the configuration, the state of the lowest block, and the blocks.\n\nEach block is the name of its fork and its RLP form, the lowest block first.\n\nThen come the head, safe and finalized hashes, the network ID, and whether to check the seal.\n\nNext come the block numbers whose access lists are pruned, while their blocks remain available.\n\nFrom Glamsterdam, the access-list methods report code 4444 for a pruned list.\n\nThe last argument is the list of the texts of the requests.\n\nThe configuration may give `mergeForkBlock`, the `FORK_NEXT_VALUE` of EIP-3675.\n\nWhen the lowest block is not block zero, `eth_config` needs `genesisHash` and `genesisTime` there.\n\nWhen it is block zero, both are read from it, and any given values must match.\n\nProof frames use the leanSPHINCS check of EIP-8141, in the blocks and the methods.\n\nIt returns the text of the response to each request, in order, or none for a notification.\n\nA block that does not decode or fails its transition has the code of its block error.\n\nAny other bad input has code 0."},
   {"summary":
    "Encode a block access-list JSON value as its EIP-7928 RLP bytes.",
    "signature": "(value: object) -> bytes",

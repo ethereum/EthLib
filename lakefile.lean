@@ -71,6 +71,11 @@ require statement from git "https://github.com/leanEthereum/leanVM" @
 require «lean-xmss-security» from git "https://github.com/leanEthereum/leanVM" @
   "ae8153db6b1d4e1baa47e4921bbf64352d99e7f0" / "formal/lean_xmss"
 
+-- The scheme used by the Hegotá leanSPHINCS verifier of EIP-8141.
+-- The execution bindings import it through LeanVMExports.
+require leansphincs from git "https://github.com/ethereum/lean-sphincs" @
+  "e03316dff00781c6e11a9ddaba15d3f6b63a87d5" / "formal"
+
 @[default_target]
 lean_lib «EthLib» where
   -- Lean v4.36.0, Source Files and Modules, section 5.4.
@@ -179,7 +184,7 @@ lean_lib «Exports» where
 
 /-- The C exports that import leanVM's statement package, and with it Mathlib and VCVio.
 
-leanVM defines leanSPHINCS and leanXMSS, so these exports take their verification from there.
+The leanXMSS exports use leanVM. The EIP-8141 exports use the separately pinned leanSPHINCS scheme.
 
 One root imports the module of each scheme, and holds the consensus exports that check leanXMSS.
 
