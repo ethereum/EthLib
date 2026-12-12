@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the field `Fp2` of BLS12-381 is isomorphic, as a ring, to two fields built in Mathlib ([#6176](https://github.com/ethereum/EthLib/pull/6176), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Fp2.equivAdjoinRoot` (new definition, `Cryptography/Proofs/Bls/Fp2GaloisField.lean`) is a ring isomorphism from `Fp2` onto `AdjoinRoot (X^2 + 1)` over `ZMod p`.
+  `Fp2.equivGaloisField` (new definition, same file) is a ring isomorphism from `Fp2` onto Mathlib's `GaloisField p 2`.
+  `Fp2.irreducible_X_sq_add_one` (new) shows that `X^2 + 1` is irreducible over `ZMod p`, since `p` is 3 modulo 4.
+  `Fp2.equivAdjoinRoot_i` and `Fp2.equivAdjoinRoot_ofFp` (new) show that the first isomorphism sends `i` to the root and an element of `Fp` to the constant given by its residue in `ZMod p`.
+  `Fp2.equivGaloisField_ofFp` (new) shows that the second sends an element of `Fp` to the image of its residue under `algebraMap`.
+  `Fp2.ofFp_c0_add_ofFp_c1_mul_i` (new, `Cryptography/Proofs/Bls/Fp2.lean`) shows that an element is `ofFp c0 + ofFp c1 * i`.
+  No existing statement changes.
+
 - In Lean, the points of order dividing 8 of Curve25519 and of its twist are characterized by their u-coordinates, and X25519 returns 32 zero bytes on each ([#6170](https://github.com/ethereum/EthLib/pull/6170), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `orderEightU₁` and `orderEightU₂` (new definitions, `Cryptography/Proofs/X25519/Torsion.lean`) are the two u-coordinates of order 8 of the curve, whose encodings start with the bytes `e0 eb 7a 7c` and `5f 9c 95 bc`.
   `eight_smul_eq_zero_iff_uCoord_mem` (new, same file) shows that a point of the curve has order dividing 8 exactly when its u-coordinate is `0`, `1`, `orderEightU₁` or `orderEightU₂`.

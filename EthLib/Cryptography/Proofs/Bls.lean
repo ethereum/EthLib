@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Bls.Fp2
+public import EthLib.Cryptography.Proofs.Bls.Fp2GaloisField
 public import EthLib.Cryptography.Proofs.Bls.BaseFieldMap
 public import EthLib.Cryptography.Proofs.Bls.CurveMap
 public import EthLib.Cryptography.Proofs.Bls.PairingMap

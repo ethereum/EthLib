@@ -643,7 +643,10 @@ The model also has `sgn0` of §4.1 for `m = 2` on pairs of `ZMod p`.
 The library's `sgn0` equals it through the map to `ZMod p` (`sgn0_eq_spec`).
 `Affine.simpleSwu_eq_map_rfc` states the map with that `sgn0` and with the constants of §8.8.2 written as the RFC writes them, `A' = 240 * I`, `B' = 1012 * (1 + I)` and `Z = -(2 + I)`.
 `simpleSwu_eq_map_rfc` (same file) states the same of the specification's map of Appendix F.2, read in affine coordinates, through `simpleSwu_eq_affine`.
-The field of both statements is still the library's `Fp2`, with `I` its element `(0, 1)`, whose square is `-1` by `Fp2.i_sq`; no theorem maps `Fp2` onto a field built in Mathlib.
+The field of both statements is still the library's `Fp2`, with `I` its element `(0, 1)`, whose square is `-1` by `Fp2.i_sq`.
+`Fp2.equivAdjoinRoot` and `Fp2.equivGaloisField` (`Proofs/Bls/Fp2GaloisField.lean`) show that `Fp2` is isomorphic, as a ring, to `AdjoinRoot (X^2 + 1)` over `ZMod p` and to Mathlib's `GaloisField p 2`.
+`Fp2.irreducible_X_sq_add_one` proves that `X^2 + 1` is irreducible, since `p` is 3 modulo 4; the first map sends `I` to the root, by `Fp2.equivAdjoinRoot_i`.
+The library's SWU and isogeny comparison theorems remain over `Fp2`.
 The model itself is the map of §6.6.2, not the straight-line form of Appendix F.2.
 `Rfc9380Iso.isoMap` (`Proofs/Models/Rfc9380Iso.lean`) is the 3-isogeny of Appendix E.3 over any field with an element `I`, with the 13 constants as the RFC prints them.
 The module imports nothing from the implementation.
