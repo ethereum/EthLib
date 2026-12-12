@@ -446,6 +446,60 @@ theorem Store.ForwardReachableWith.counted_history {store : Store preset fork}
 
 /-! ## The state of a vote's target, and the vote as a statement -/
 
+/-- The state of a vote's target runs to a held parent state advanced to a later slot.
+
+The target root is the parent's checkpoint block for an epoch that starts before that slot.
+
+The run keeps the inputs of the committees, the keys, the fork versions and the root. -/
+theorem Store.ForwardReachableWith.target_run_of_parent {store : Store preset fork}
+    (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    {parentRoot targetRoot : Root} {slot : Slot}
+    {parent advanced base : BeaconState preset fork} {epoch : Epoch} {start : Slot}
+    (parentHeld : store.blockStates[parentRoot]? = some parent)
+    (slotsOk : processSlots config checks parent slot = .ok advanced)
+    (startOk : computeStartSlotAtEpoch preset epoch = .ok start) (before : start < slot)
+    (target : store.getCheckpointBlock parentRoot epoch = .ok targetRoot)
+    (baseFound : store.blockStates[targetRoot]? = some base) :
+    ∃ boundary, lookaheadState config checks base start = .ok boundary ∧
+      RunKept boundary advanced ∧ SigningContextKept boundary advanced := by
+  have reachable := reached.reachable
+  -- The parent block is held.
+  obtain ⟨parentBlock, parentFound⟩ := reachable.known_of_blockState parentHeld
+  -- The relation that the run keeps.
+  let R := fun (s t : BeaconState preset fork) => RunKept s t ∧ SigningContextKept s t
+  have toAdvanced : R parent advanced :=
+    ⟨runKept_processSlots slotsOk, signingContextKept_processSlots slotsOk⟩
+  by_cases late : start < parentBlock.slot
+  · -- The target is at or below the parent's slot: the checkpoint prefix runs to the parent.
+    obtain ⟨boundary, boundaryOk, toParent⟩ :=
+      reached.relation_of_checkpointPrefix (checkpoint := ⟨epoch, targetRoot⟩) R
+        (fun s => ⟨RunKept.refl s, SigningContextKept.refl s⟩)
+        (fun one two => ⟨one.1.trans two.1, one.2.trans two.2⟩)
+        (fun ok => ⟨runKept_stateTransition ok, signingContextKept_stateTransition ok⟩)
+        (fun midOk atOrAfter ok => relation_of_processSlots_of_stateTransition R
+          (fun one two => ⟨one.1.trans two.1, one.2.trans two.2⟩)
+          (fun ok => ⟨runKept_processSlots ok, signingContextKept_processSlots ok⟩)
+          (fun ok => ⟨runKept_processBlock ok, signingContextKept_processBlock ok⟩)
+          midOk atOrAfter ok)
+        anchorSlot target parentFound startOk (UInt64.le_of_lt late) baseFound parentHeld
+    exact ⟨boundary, boundaryOk, toParent.1.trans toAdvanced.1, toParent.2.trans toAdvanced.2⟩
+  · -- The parent is at or below the start, so it is the target.
+    have walk : (·.root) <$> store.getAncestor ⟨parentRoot, .pending⟩ start = .ok targetRoot := by
+      simp only [Store.getCheckpointBlock, startOk, Except.mapError, bind, Except.bind] at target
+      exact target
+    rw [Store.getAncestor_of_le parentFound (UInt64.not_lt.mp late)] at walk
+    simp only [Functor.map, Except.map, Except.ok.injEq] at walk
+    rw [← walk, parentHeld, Option.some.injEq] at baseFound
+    subst baseFound
+    by_cases belowStart : parent.slot < start
+    · -- The slots to the start are the first part of the slots to the later slot.
+      obtain ⟨mid, midOk, restOk⟩ := processSlots_split belowStart before slotsOk
+      exact ⟨mid, lookaheadState_eq_ok_iff.mpr (.inl ⟨belowStart, midOk⟩),
+        runKept_processSlots restOk, signingContextKept_processSlots restOk⟩
+    · exact ⟨parent, lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.not_lt.mp belowStart, rfl⟩),
+        toAdvanced⟩
+
 /-- The state of a vote's target runs to the state before a held block that carries the vote.
 
 The target root is the block's ancestor at the start of the target epoch, before the block.
@@ -471,43 +525,14 @@ private theorem Store.ForwardReachableWith.target_run {store : Store preset fork
   have parentLe := reachable.slot_le_of_blockState anchorSlot parentFound parentHeld
   have parentLt : parent.slot < block.slot := (processSlots_slot slotsOk).1
   have lower : parentBlock.slot < block.slot := UInt64.lt_of_le_of_lt parentLe parentLt
-  -- The relation that the run keeps.
-  let R := fun (s t : BeaconState preset fork) => RunKept s t ∧ SigningContextKept s t
-  have toAdvanced : R parent advanced :=
-    ⟨runKept_processSlots slotsOk, signingContextKept_processSlots slotsOk⟩
-  -- The walk from the block steps to its parent.
+  -- The walk from the block steps to its parent, so the target is the parent's checkpoint block.
   rw [Store.getAncestor_step found (UInt64.not_le.mpr before) parentFound lower,
     Store.getAncestor_root ⟨block.parentRoot, parentPayloadStatus block parentBlock⟩ .pending]
     at walk
-  by_cases late : start < parentBlock.slot
-  · -- The target is at or below the parent's slot: the checkpoint prefix runs to the parent.
-    have target : store.getCheckpointBlock block.parentRoot epoch = .ok targetRoot := by
-      simp only [Store.getCheckpointBlock, startOk, Except.mapError, bind, Except.bind]
-      exact walk
-    obtain ⟨boundary, boundaryOk, toParent⟩ :=
-      reached.relation_of_checkpointPrefix (checkpoint := ⟨epoch, targetRoot⟩) R
-        (fun s => ⟨RunKept.refl s, SigningContextKept.refl s⟩)
-        (fun one two => ⟨one.1.trans two.1, one.2.trans two.2⟩)
-        (fun ok => ⟨runKept_stateTransition ok, signingContextKept_stateTransition ok⟩)
-        (fun midOk atOrAfter ok => relation_of_processSlots_of_stateTransition R
-          (fun one two => ⟨one.1.trans two.1, one.2.trans two.2⟩)
-          (fun ok => ⟨runKept_processSlots ok, signingContextKept_processSlots ok⟩)
-          (fun ok => ⟨runKept_processBlock ok, signingContextKept_processBlock ok⟩)
-          midOk atOrAfter ok)
-        anchorSlot target parentFound startOk (UInt64.le_of_lt late) baseFound parentHeld
-    exact ⟨boundary, boundaryOk, toParent.1.trans toAdvanced.1, toParent.2.trans toAdvanced.2⟩
-  · -- The parent is at or below the start, so it is the target.
-    rw [Store.getAncestor_of_le parentFound (UInt64.not_lt.mp late)] at walk
-    simp only [Functor.map, Except.map, Except.ok.injEq] at walk
-    rw [← walk, parentHeld, Option.some.injEq] at baseFound
-    subst baseFound
-    by_cases belowStart : parent.slot < start
-    · -- The slots to the start are the first part of the slots to the block.
-      obtain ⟨mid, midOk, restOk⟩ := processSlots_split belowStart before slotsOk
-      exact ⟨mid, lookaheadState_eq_ok_iff.mpr (.inl ⟨belowStart, midOk⟩),
-        runKept_processSlots restOk, signingContextKept_processSlots restOk⟩
-    · exact ⟨parent, lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.not_lt.mp belowStart, rfl⟩),
-        toAdvanced⟩
+  have target : store.getCheckpointBlock block.parentRoot epoch = .ok targetRoot := by
+    simp only [Store.getCheckpointBlock, startOk, Except.mapError, bind, Except.bind]
+    exact walk
+  exact reached.target_run_of_parent anchorSlot parentHeld slotsOk startOk before target baseFound
 
 /-- The least inclusion delay of an attestation is at least one slot.
 

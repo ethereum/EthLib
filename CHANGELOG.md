@@ -129,6 +129,21 @@ Not yet released.
   `computeOnChainAggregate_data` (new, `Consensus/Proofs/HonestProposer.lean`) shows that the on-chain aggregate of network aggregates of one data has that data.
   The proof of `onChainAggregate_checks_of_gossip_of_runKept` now reads `slotEpoch_of_gossip` and `computeOnChainAggregate_data`.
 
+- In Lean, `Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` (new, `Consensus/Proofs/OnChainAggregateStore.lean`) shows, from Electra and within one fork, that the on-chain aggregate of aggregates that gossip accepted passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at the state of an including block, from one store built by the handlers ([#6177](https://github.com/ethereum/EthLib/pull/6177), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  The state is the one after the slots, the slashings and a given list of earlier attestations of the including block, so the result applies in particular at an actual inclusion, with the attestations before the aggregate in that block.
+  It takes the common state of `onChainAggregate_checks_of_gossip_of_runKept` as the state of the block where the walks back from the voted block and from the parent of the including block meet, for any signature checks on the including block's run.
+  It assumes that the target epoch is at most the epoch of the common state plus `MIN_SEED_LOOKAHEAD`.
+  That bound is not only a limit of the proof, since branches that split more than `MIN_SEED_LOOKAHEAD` epochs before the target epoch can have other committees for it.
+  `Store.ForwardReachableWith.onChainAggregate_checks_of_gossip_of_target` (new, same file) discharges that bound in a store built with the BLS checks under a forward clock, when the target checkpoint block is the checkpoint block of both the voted block and the parent of the including block.
+  The two blocks may lie on branches that split after the target checkpoint.
+  It assumes that the including block is after the start of the target epoch, and it does not need the including block in the store.
+  The state of the target checkpoint is at or after the target epoch, which gives the epoch bound, but not the mix-ring bounds.
+  Both assume that the store's state for the vote is the state that gossip read, and that the anchor block is not after the anchor state.
+  Both keep the gossip, registry, preset and mix-ring premises of `onChainAggregate_checks_of_gossip_of_runKept`.
+  `Store.ForwardReachableWith.target_run_of_parent` (new, `Consensus/Proofs/ForkChoice/JustifiedVotes.lean`) gives the including block's side: the state of the parent's checkpoint block runs to the parent state advanced to a later slot.
+  The proof of the private `target_run` there now reads it.
+  `Store.blockStateAtEpoch_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) reads the vote state as the block's held state, advanced to the start of the epoch if earlier.
+
 - In Lean, `Logic.meets_runsPrecompile` (new, `Execution/Proofs/Evm/Logic/Precompile.lean`) shows that the runner of the interpreter, with the one-counter gas meter, meets an assumption on messages that run a precompile, at every bound ([#6152](https://github.com/ethereum/EthLib/pull/6152), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Logic.RunsPrecompile` (new definition, same file) is that assumption: the frame that ends the message is the frame the precompile stops in, from the frame the message enters, rolled back on a failure.
   `Logic.precompileEnd` (new definition, same file) is the frame a precompile stops in.
