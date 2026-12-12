@@ -121,16 +121,21 @@ def has_account(result: transactions.Run, at: bytes) -> bool:
 
 
 def approving_frames(
-    *, scope: int = APPROVE_EXECUTION_AND_PAYMENT, proof: bytes = bytes(65)
+    *,
+    scope: int = APPROVE_EXECUTION_AND_PAYMENT,
+    proof: bytes = bytes(65),
+    proofs: Sequence[list[Item]] = (),
 ) -> list[list[Item]]:
-    """The proof of the sender's secp256k1 claim, then the VERIFY frame whose default code approves.
+    """The sender's secp256k1 proof frame, the frames `proofs`, then the VERIFY frame that approves.
 
     The VERIFY frame allows the scope.
     The proof is `v || r || s`, or a placeholder of the same length.
+    The frames `proofs` go before the VERIFY frame, since proof frames lead the frame list.
     """
     claim = word(SENDER) + bytes(32)
     return [
         frame(Mode.PROOF, execution=PROOF_LIMIT, target=SECP256K1_VERIFIER, data=claim + proof),
+        *proofs,
         frame(Mode.VERIFY, execution=VERIFY_LIMIT, flags=scope),
     ]
 
@@ -145,13 +150,14 @@ def frame_tx(
     *,
     scope: int = APPROVE_EXECUTION_AND_PAYMENT,
     max_fee: int = 10**16,
+    proofs: Sequence[list[Item]] = (),
 ) -> bytes:
-    """The frame transaction of the sender: `approving_frames(scope=scope)`, then these frames."""
+    """The frame transaction of the sender: its approving frames and `proofs`, then these frames."""
     # The signature hash holds the length of each proof, not its bytes.
-    unsigned = [*approving_frames(scope=scope), *frames]
+    unsigned = [*approving_frames(scope=scope, proofs=proofs), *frames]
     signature = sign(KEY, signature_hash(_fields(unsigned, max_fee)))
     # The secp256k1 verifier takes `v || r || s`, and the signer gives `r || s || v`.
-    approving = approving_frames(scope=scope, proof=signature[64:] + signature[:64])
+    approving = approving_frames(scope=scope, proof=signature[64:] + signature[:64], proofs=proofs)
     return bytes([FRAME_TX_TYPE]) + rlp.encode(_fields([*approving, *frames], max_fee))
 
 
