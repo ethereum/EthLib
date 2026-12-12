@@ -48,6 +48,15 @@ theorem _root_.EthLib.Execution.State.StateError.code_injective (e₁ e₂ : Sta
 @[simp] theorem createdAccounts_recordAccountRead (tx : TransactionState) (address : Address) :
     (tx.recordAccountRead address).createdAccounts = tx.createdAccounts := rfl
 
+/-- A second record of the same account read changes nothing. -/
+@[simp] theorem recordAccountRead_recordAccountRead (tx : TransactionState) (address : Address) :
+    (tx.recordAccountRead address).recordAccountRead address = tx.recordAccountRead address := by
+  simp only [recordAccountRead]
+  congr 1
+  apply Std.ExtTreeSet.ext_mem
+  intro other
+  simp [Std.ExtTreeSet.mem_insert]
+
 /-- Reading the account just set gives it. -/
 theorem getAccountOptional_setAccount_self (tx : TransactionState) (address : Address)
     (account : Option Account) :
@@ -280,6 +289,11 @@ theorem getTransientStorage_restoreTxState (tx snapshot : TransactionState) (add
 /-- A rollback keeps the accounts that the transaction created. -/
 theorem createdAccounts_restoreTxState (tx snapshot : TransactionState) :
     (tx.restoreTxState snapshot).createdAccounts = tx.createdAccounts := rfl
+
+/-- A rollback of a state to itself changes nothing. -/
+@[simp] theorem restoreTxState_self (tx : TransactionState) : tx.restoreTxState tx = tx := by
+  cases tx
+  rfl
 
 /-! ## Changing an account -/
 
