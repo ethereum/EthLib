@@ -4208,6 +4208,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- The `block` event of a block whose epoch is before `GLOAS_FORK_EPOCH` carries no `builder_index` and no `block_hash`, in a store from Gloas too ([#6236](https://github.com/ethereum/EthLib/pull/6236), fixes [#6223](https://github.com/ethereum/EthLib/issues/6223)).
+  The event stream adds the two fields from Gloas onwards.
+  `blockBid` (`Consensus/BeaconApi/ObjectEvents.lean`) decided by the fork of the store, so a store from Gloas gave them to such a block, also on the Python publish path of `api_post`.
+  It now also reads the fork of the block by its epoch, `blockFork config block`, as the head event and the fork choice view do.
+  In Lean, `blockBid` and `blockEvent?` take the configuration as their first argument.
+  `eventsOfBlockImport_ok`, `eventsOfBlockImport_new`, `publishBlock_eventsOfBlockImport` and `publishBlockEvents_integrated` (`Consensus/Proofs/BeaconApi/ObjectEvents.lean`) name them with it.
+  `blockEvent_gloas` gives the bid exactly when both the store and the block, by its epoch, are from Gloas, and no bid otherwise.
+  Migration: pass the configuration to `blockBid` and `blockEvent?`, and expect no bid on the `block` event of a block before the Gloas fork epoch.
 - The Keymanager API reads the full query of `POST /eth/v1/validator/{pubkey}/voluntary_exit` ([#6199](https://github.com/ethereum/EthLib/pull/6199)).
   The first `?` starts the query and later ones are data, as [RFC 3986 §3.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.4) specifies.
   With a local validator key and a view of the chain, the client now rejects `?epoch=7?x` with HTTP 400.
