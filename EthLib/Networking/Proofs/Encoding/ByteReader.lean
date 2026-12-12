@@ -8,6 +8,8 @@ public import EthLib.Base.Proofs.Bytes
 # Proofs: readers of byte fields
 
 Each reader recovers its field and preserves arbitrary trailing bytes.
+
+A field read fails exactly when fewer bytes remain than the field holds.
 -/
 
 @[expose] public section
@@ -96,6 +98,23 @@ theorem vector_ok_iff {ε : Type} (truncated : Nat → ε) {n : Nat} (input rest
   · rintro rfl
     exact vector_append truncated value rest
 
+/-- An object read fails exactly when too few bytes remain, with the error for their count. -/
+theorem vector_error_iff {ε : Type} (truncated : Nat → ε) (n : Nat) (input : List UInt8)
+    (error : ε) :
+    vector truncated n input = .error error ↔
+      input.length < n ∧ error = truncated input.length := by
+  rw [← bytes_error_iff]
+  cases read : bytes truncated n input with
+  | error => simp [vector, read, StateT.bind, bind, Except.bind]
+  | ok result =>
+    obtain ⟨field, rest⟩ := result
+    -- A successful byte read gives exactly the size that the vector needs.
+    have size : field.toArray.size = n := by
+      rw [List.size_toArray]
+      exact ((bytes_ok_iff truncated n input field rest).mp read).1
+    simp [vector, read, StateT.bind, StateT.lift, bind, Except.bind, exactArray_of_size_eq _ size,
+      pure, Except.pure]
+
 /-- A successful integer read consumes its unique encoding at the given width. -/
 theorem uint_ok_iff {ε : Type} (truncated : Nat → ε) (n value : Nat)
     (input rest : List UInt8) :
@@ -116,6 +135,16 @@ theorem uint_ok_iff {ε : Type} (truncated : Nat → ε) (n value : Nat)
       · rwa [ByteOrder.toList_toBE_ofBE_of_length length]
   · rintro ⟨bound, rfl⟩
     simp [uint_encode, Nat.mod_eq_of_lt bound]
+
+/-- An integer read fails exactly when too few bytes remain, with the error for their count. -/
+theorem uint_error_iff {ε : Type} (truncated : Nat → ε) (n : Nat) (input : List UInt8)
+    (error : ε) :
+    uint truncated n input = .error error ↔
+      input.length < n ∧ error = truncated input.length := by
+  rw [← bytes_error_iff]
+  -- Reading the integer from the bytes cannot fail.
+  cases read : bytes truncated n input <;>
+    simp [uint, read, StateT.bind, StateT.pure, bind, Except.bind, pure, Except.pure]
 
 /-- A successful condition check consumes no input and establishes its condition. -/
 theorem require_ok_iff {ε : Type} (condition : Prop) [Decidable condition]
