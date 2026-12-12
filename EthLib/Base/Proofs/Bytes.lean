@@ -221,6 +221,11 @@ theorem byteAtOrZero_of_lt {data : ByteArray} {i : Nat} (h : i < data.size) :
     byteAtOrZero data i = data[i] := by
   simp [byteAtOrZero, h]
 
+/-- Byte `j` of a read that fits in the buffer is the byte at `offset + j`. -/
+theorem getElem_readBytes {b : ByteArray} {offset n j : Nat} (h : offset + n ≤ b.size)
+    (hj : j < n) : (readBytes b offset n h)[j] = byteAtOrZero b (offset + j) := by
+  rw [readBytes, Vector.getElem_ofFn, byteAtOrZero_of_lt (show offset + j < b.size by omega)]
+
 /-- Past the end of the buffer every byte reads as zero. -/
 theorem byteAtOrZero_of_size_le {data : ByteArray} {i : Nat} (h : data.size ≤ i) :
     byteAtOrZero data i = 0 := by
