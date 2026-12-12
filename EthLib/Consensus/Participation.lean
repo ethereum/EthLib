@@ -41,17 +41,23 @@ open Base Uint64 Serialization.Ssz
 
 variable {preset : Preset} {fork : Base.Fork}
 
-/-- The byte that holds only the flag at an index below 8. -/
+/-- The byte that holds only the flag at an index below 8.
+
+An index of 8 or more names no flag, and its byte is that of the index modulo 8. -/
 def flagBit (flagIndex : UInt64) : ParticipationFlags :=
   -- `2^i` for the flag index `i`.
   1 <<< flagIndex.toUInt8
 
-/-- From Altair: the flags with the flag at an index set. -/
+/-- From Altair: the flags with the flag at an index set.
+
+The index must be below 8. -/
 def addFlag (flags : ParticipationFlags) (flagIndex : UInt64) : ParticipationFlags :=
   -- The bitwise OR of the flags with `2^i`.
   flags ||| flagBit flagIndex
 
-/-- From Altair: whether the flag at an index is set. -/
+/-- From Altair: whether the flag at an index is set.
+
+The index must be below 8. -/
 def hasFlag (flags : ParticipationFlags) (flagIndex : UInt64) : Bool :=
   -- The bitwise AND of the flags with `2^i` is `2^i`.
   flags &&& flagBit flagIndex == flagBit flagIndex
@@ -128,6 +134,8 @@ def getBaseReward (state : BeaconState preset fork) (totalActiveBalance : Gwei)
 
 The epoch must be the previous or the current epoch.
 
+The flag index must be below 8 when a validator is active in the epoch.
+
 The validators come as a set, in increasing order. -/
 def getUnslashedParticipatingIndices (state : BeaconState preset fork) (altair : .altair ≤ fork)
     (flagIndex : UInt64) (epoch : Epoch) : Except AccessorError (List ValidatorIndex) := do
@@ -142,6 +150,8 @@ def getUnslashedParticipatingIndices (state : BeaconState preset fork) (altair :
     -- The validators active in the epoch whose flag is set and who are not slashed.
     let read ← (← getActiveValidatorIndicesChecked state epoch).mapM fun index => do
       let some flags := participation[index.toNat]? | throw (.indexOutOfRange index)
+      -- The flag `2^i` fits a byte only for `i < 8`, so a larger index fails after this read.
+      if 8 ≤ flagIndex then throw (.flagIndexOutOfRange flagIndex)
       return (index, hasFlag flags flagIndex && !(← getValidator state index).slashed)
     return (read.filter (·.2)).map (·.1)
   else throw (.epochNotRecent epoch previous current)

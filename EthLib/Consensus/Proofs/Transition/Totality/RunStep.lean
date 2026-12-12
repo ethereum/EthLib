@@ -391,6 +391,7 @@ theorem processEpoch_exists_ok_of_run [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
         rcases totalLe with rfl | totalLe <;> omega
       choose indices listed inside using fun flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length =>
         getUnslashedParticipatingIndices_exists_ok within altair flagIndex.val.toUInt64
+        (flagIndex_lt_eight flagIndex)
           (Or.inl rfl) shaped.participationMatches
       choose participatingBalance weighed _ using fun flagIndex =>
         getTotalBalance_exists_ok (inside flagIndex) (by omega)

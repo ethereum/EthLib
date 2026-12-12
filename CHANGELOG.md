@@ -4119,6 +4119,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `getUnslashedParticipatingIndices` (`Consensus/Participation.lean`) fails with `AccessorError.flagIndexOutOfRange` (new constructor, `Consensus/Accessors.lean`) for a flag index of 8 or more, as the source does, where it read the flag at the index modulo 8 ([#6208](https://github.com/ethereum/EthLib/pull/6208), reported in [#6137](https://github.com/ethereum/EthLib/issues/6137)).
+  It fails at the first active validator, after the flags of that validator are read.
+  For a recent epoch with no active validators it returns the empty list, even at index 8 or above.
+  Below 8 its result does not change.
+  `flagBit`, `addFlag` and `hasFlag` still take the index modulo 8, and their docs give their domain, below 8.
+  An exhaustive match on `AccessorError` gains the case `flagIndexOutOfRange`.
+  `getUnslashedParticipatingIndices_exists_ok` (`Consensus/Proofs/Transition/Totality/Justification.lean`) takes the premise `small : flagIndex < 8` after `flagIndex`.
+  `flagIndex_lt_eight` (new, `Consensus/Proofs/Participation.lean`) gives that premise for the index of a flag that has a weight.
+  `getActiveValidatorIndices_eq_nil_of_eight_le` (new, same file) shows that a call that succeeds at a flag index of 8 or more has no validator active in the epoch.
+  `getUnslashedParticipatingIndices_eq_nil_of_eight_le` (new, same file) shows that such a call returns no validator.
+  `getUnslashedParticipatingIndices_eq_error_of_eight_le` (new, `Consensus/Proofs/Transition/Totality/Justification.lean`) shows that at such an index the call fails with `flagIndexOutOfRange`, for a recent epoch with an active validator, when the registry is within its limit and the lists of flags have one entry for each validator.
+  `participatingBalance_le_of_unset` (`Consensus/Proofs/Transition/Totality/Supply.lean`) now reads the participants through `mem_getUnslashedParticipatingIndices`, in place of a copy of the loop of the lookup; its statement does not change.
+  Migration: pass `small`, for example `by decide` for a constant flag index, or `flagIndex_lt_eight flag` for a flag of `Fin PARTICIPATION_FLAG_WEIGHTS.length`.
+
 - From Glamsterdam, the `gasCost` of the opcode trace of the debug methods and of the lines of EIP-3155 counts no state gas of EIP-8037 ([#6196](https://github.com/ethereum/EthLib/pull/6196)).
   The schema of the opcode logger asks for the execution gas that the step charged.
   State gas that a step paid from the gas left, when the reservoir lacked it, counted in that step's cost.

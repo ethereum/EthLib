@@ -91,6 +91,8 @@ inductive AccessorError where
       (justifiedRoot : Root)
   /-- From Gloas: an attestation for the block of its own slot has a nonzero index. -/
   | sameSlotIndexNotZero (index : CommitteeIndex)
+  /-- From Altair: a participation flag index of 8 or more, which no bit of a byte can hold. -/
+  | flagIndexOutOfRange (flagIndex : UInt64)
   deriving DecidableEq, Repr
 
 /-- Whether a validator is active in an epoch: from its activation epoch, before its exit epoch. -/

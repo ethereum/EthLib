@@ -86,6 +86,10 @@ theorem mem_getUnslashedParticipatingIndices_of_recent_flag {altair : .altair �
   have member : index ∈ activeIndices := (getActiveValidatorIndicesChecked_ok checked).symm ▸ active
   obtain ⟨entry, listed, step⟩ := exists_mem_of_mapM_ok readOk member
   rw [participation] at step
+  dsimp only at step
+  -- The read succeeds, so the flag index is below 8.
+  split at step
+  · cases step
   simp only [found, bind, Except.bind, Except.ok.injEq] at step
   subst step
   simp only [List.mem_map, List.mem_filter]
