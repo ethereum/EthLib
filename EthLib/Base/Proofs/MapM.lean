@@ -393,6 +393,24 @@ theorem array_mapM_ne_error {xs : Array α} {e : ε} (h : ∀ x ∈ xs, ∃ y, f
   rw [hys]
   exact fun h => nomatch h
 
+/-- A map over a vector succeeds when the function succeeds on every entry. -/
+theorem vector_mapM_exists_ok {n : Nat} {xs : Vector α n} (h : ∀ x ∈ xs, ∃ y, f x = .ok y) :
+    ∃ ys, xs.mapM f = .ok ys := by
+  obtain ⟨ys, hys⟩ := array_mapM_exists_ok (xs := xs.toArray) (f := f) fun x member =>
+    h x (by simpa using member)
+  have onArray := Vector.toArray_mapM (xs := xs) (f := f)
+  rw [hys] at onArray
+  cases mapped : xs.mapM f with
+  | error e => rw [mapped] at onArray; cases onArray
+  | ok zs => exact ⟨zs, rfl⟩
+
+/-- A map over a vector that succeeds on every entry returns no error. -/
+theorem vector_mapM_ne_error {n : Nat} {xs : Vector α n} {e : ε} (h : ∀ x ∈ xs, ∃ y, f x = .ok y) :
+    xs.mapM f ≠ .error e := by
+  obtain ⟨ys, hys⟩ := vector_mapM_exists_ok h
+  rw [hys]
+  exact fun h => nomatch h
+
 /-- Every output of a successful map over an array is the image of some input. -/
 theorem array_mapM_ok_mem {xs : Array α} {ys : Array β} (h : xs.mapM f = .ok ys) :
     ∀ y ∈ ys, ∃ x ∈ xs, f x = .ok y := by
@@ -619,6 +637,23 @@ theorem foldlM_error_of_step {g : β → α → Except ε β} (I : β → Prop) 
     rcases bind_eq_error h with h | ⟨b', hb', h⟩
     · exact step b x e hb h
     · exact foldlM_error_of_step I Q keep step (keep b x b' hb hb') h
+
+/-- A fold whose steps on its own items fail only with errors of a property fails only with them.
+
+The steps need only do so from an accumulator that holds an invariant. -/
+theorem foldlM_error_of_step_of_mem {g : β → α → Except ε β} (I : β → Prop) (Q : ε → Prop) :
+    ∀ {xs : List α}, (∀ b x b', x ∈ xs → I b → g b x = .ok b' → I b') →
+      (∀ b x e, x ∈ xs → I b → g b x = .error e → Q e) →
+      ∀ {b : β} {e : ε}, I b → xs.foldlM g b = .error e → Q e
+  | [], _, _, _, _, _, h => by cases h
+  | x :: _, keep, step, b, e, hb, h => by
+    rw [List.foldlM_cons] at h
+    rcases bind_eq_error h with h | ⟨b', hb', h⟩
+    · exact step b x e List.mem_cons_self hb h
+    · exact foldlM_error_of_step_of_mem I Q
+        (fun b y b' mem => keep b y b' (List.mem_cons_of_mem x mem))
+        (fun b y e mem => step b y e (List.mem_cons_of_mem x mem))
+        (keep b x b' List.mem_cons_self hb hb') h
 
 /-- A fold whose steps never fail with a given error never fails with it. -/
 theorem foldlM_ne_error_of_step {g : β → α → Except ε β} {e : ε}
@@ -960,5 +995,90 @@ theorem mapM_bind_congr_length {m : Type → Type} [Monad m] [LawfulMonad m] {α
   | cons x rest ih =>
     simp only [List.mapM_cons, bind_assoc, pure_bind]
     exact bind_congr fun y => ih fun ys count => same (y :: ys) (by simp [count])
+
+/-- A successful indexed map over a list appends one image for each input, at its index. -/
+private theorem mapIdxM_go_ok {ε α β : Type} {g : Nat → α → Except ε β} :
+    ∀ (inputs : List α) (acc : Array β) (outputs : List β),
+      List.mapIdxM.go g inputs acc = .ok outputs →
+        outputs.length = acc.size + inputs.length ∧
+        (∀ k < acc.size, outputs[k]? = acc[k]?) ∧
+        ∀ (k : Nat) (inside : k < inputs.length), ∃ output,
+          outputs[acc.size + k]? = some output ∧ g (acc.size + k) inputs[k] = .ok output := by
+  intro inputs
+  induction inputs with
+  | nil =>
+    intro acc outputs done
+    simp only [List.mapIdxM.go, pure, Except.pure, Except.ok.injEq] at done
+    subst done
+    simp
+  | cons input rest ih =>
+    intro acc outputs done
+    simp only [List.mapIdxM.go, bind, Except.bind] at done
+    cases step : g acc.size input with
+    | error e => rw [step] at done; cases done
+    | ok output =>
+      rw [step] at done
+      obtain ⟨length, kept, images⟩ := ih _ _ done
+      refine ⟨by simp [length]; omega, fun k hk => ?_, fun k hk => ?_⟩
+      · rw [kept k (by simp; omega)]
+        simp [Array.getElem?_push, Nat.ne_of_lt hk]
+      · cases k with
+        | zero =>
+          have first := kept acc.size (by simp)
+          exact ⟨output, by simpa using first, by simpa using step⟩
+        | succ k =>
+          obtain ⟨image, found, mapped⟩ := images k (by simpa using hk)
+          refine ⟨image, ?_, ?_⟩
+          · simpa [Nat.add_assoc, Nat.add_comm 1 k] using found
+          · simpa [Nat.add_assoc, Nat.add_comm 1 k] using mapped
+
+/-- A successful indexed map over an array keeps its size, and maps each input at its index. -/
+theorem mapIdxM_ok_getElem {ε α β : Type} {g : Nat → α → Except ε β} {inputs : Array α}
+    {outputs : Array β} (done : inputs.mapIdxM g = .ok outputs) :
+    ∃ same : outputs.size = inputs.size,
+      ∀ (k : Nat) (inside : k < inputs.size), g k inputs[k] = .ok outputs[k] := by
+  have listed := Array.toList_mapIdxM (xs := inputs) (f := g)
+  rw [done] at listed
+  obtain ⟨length, -, images⟩ := mapIdxM_go_ok inputs.toList #[] outputs.toList listed.symm
+  have same : outputs.size = inputs.size := by simpa using length
+  refine ⟨same, fun k inside => ?_⟩
+  obtain ⟨image, found, mapped⟩ := images k (by simpa using inside)
+  simp only [List.size_toArray, List.length_nil, Nat.zero_add] at found mapped
+  rw [Array.getElem_toList] at mapped
+  rw [Array.getElem?_toList, Array.getElem?_eq_getElem (same ▸ inside)] at found
+  rw [mapped, Option.some.inj found]
+
+/-- An indexed map over a list succeeds when each step succeeds, at its index. -/
+private theorem mapIdxM_go_exists_ok {ε α β : Type} {g : Nat → α → Except ε β} :
+    ∀ (inputs : List α) (acc : Array β),
+      (∀ (k : Nat) (inside : k < inputs.length),
+        ∃ output, g (acc.size + k) inputs[k] = .ok output) →
+        ∃ outputs, List.mapIdxM.go g inputs acc = .ok outputs := by
+  intro inputs
+  induction inputs with
+  | nil => exact fun acc _ => ⟨_, rfl⟩
+  | cons input rest ih =>
+    intro acc each
+    obtain ⟨output, step⟩ := each 0 (by simp)
+    obtain ⟨outputs, done⟩ := ih (acc.push output) fun k inside => by
+      obtain ⟨image, mapped⟩ := each (k + 1) (by simpa using inside)
+      exact ⟨image, by simpa [Nat.add_assoc, Nat.add_comm 1 k] using mapped⟩
+    refine ⟨outputs, ?_⟩
+    simp only [Nat.add_zero, List.getElem_cons_zero] at step
+    simp only [List.mapIdxM.go, bind, Except.bind, step]
+    exact done
+
+/-- An indexed map over an array succeeds when each step succeeds, at its index. -/
+theorem mapIdxM_exists_ok {ε α β : Type} {g : Nat → α → Except ε β} {inputs : Array α}
+    (each : ∀ (k : Nat) (inside : k < inputs.size), ∃ output, g k inputs[k] = .ok output) :
+    ∃ outputs, inputs.mapIdxM g = .ok outputs := by
+  obtain ⟨outputs, done⟩ := mapIdxM_go_exists_ok (g := g) inputs.toList #[] fun k inside => by
+    simpa using each k (by simpa using inside)
+  have listed := Array.toList_mapIdxM (xs := inputs) (f := g)
+  have viaList : inputs.toList.mapIdxM g = .ok outputs := done
+  rw [viaList] at listed
+  cases mapped : inputs.mapIdxM g with
+  | error e => rw [mapped] at listed; cases listed
+  | ok out => exact ⟨out, rfl⟩
 
 end EthLib.Base
