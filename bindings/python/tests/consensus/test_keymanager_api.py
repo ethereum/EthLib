@@ -234,6 +234,19 @@ def test_required_field():
     assert info.value.code == FIELD
 
 
+# JSON values that are no object: an array, null, a number, a string and a Boolean.
+NOT_OBJECTS: Final = [[], None, 42, "invalid", True]
+
+
+@pytest.mark.parametrize("name", ["FeeRecipient", "GasLimit"])
+@pytest.mark.parametrize("document", NOT_OBJECTS)
+def test_optional_field_of_not_object(name: str, document: Any):
+    """A value that is no object is refused at its own path, before any field is read."""
+    with raises(ERROR, f'{KEYMANAGER}.field ""') as info:
+        consensus.keymanager_json(name, document)
+    assert info.value.code == FIELD
+
+
 def test_keystore_not_json():
     """A keystore whose text is not JSON is refused with its own code."""
     with raises(ERROR, f'{KEYMANAGER}.notJson ""') as info:
@@ -1044,6 +1057,23 @@ def test_builder_config_refused(body: dict[str, Any], message: str):
     responses = _builder_calls(NO_BUILDER, ("POST", path, body), ("GET", path, {}))
     empty = {"data": {"min_bid": "0", "builder_boost_factor": "100", "builders": []}}
     assert responses == [(400, {"message": message}), (200, empty)]
+
+
+@pytest.mark.parametrize("body", NOT_OBJECTS)
+def test_builder_config_not_object(body: Any):
+    """A set whose body is no object is refused with 400, and the stored configuration stays."""
+    path = _builder_path()
+    stored = {"builder_boost_factor": "120", "builders": [{"url": "https://b.example"}]}
+    responses = _builder_calls(
+        NO_BUILDER,
+        ("POST", path, stored),
+        ("GET", path, {}),
+        ("POST", path, body),
+        ("GET", path, {}),
+    )
+    assert responses[0] == (202, None)
+    assert responses[1][1]["data"]["builder_boost_factor"] == "120"
+    assert responses[2:] == [(400, {"message": "the request does not read"}), responses[1]]
 
 
 def test_builder_config_same_url_other_data():

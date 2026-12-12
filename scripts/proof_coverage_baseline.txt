@@ -5064,6 +5064,15 @@ touched pectra EthLib.Consensus.KeymanagerApi.loadProtection
 touched fusaka EthLib.Consensus.KeymanagerApi.loadProtection
 touched glamsterdam EthLib.Consensus.KeymanagerApi.loadProtection
 touched hegota EthLib.Consensus.KeymanagerApi.loadProtection
+touched phase0 EthLib.Consensus.KeymanagerApi.optionalField
+touched altair EthLib.Consensus.KeymanagerApi.optionalField
+touched bellatrix EthLib.Consensus.KeymanagerApi.optionalField
+touched shapella EthLib.Consensus.KeymanagerApi.optionalField
+touched dencun EthLib.Consensus.KeymanagerApi.optionalField
+touched pectra EthLib.Consensus.KeymanagerApi.optionalField
+touched fusaka EthLib.Consensus.KeymanagerApi.optionalField
+touched glamsterdam EthLib.Consensus.KeymanagerApi.optionalField
+touched hegota EthLib.Consensus.KeymanagerApi.optionalField
 touched phase0 EthLib.Consensus.KeymanagerApi.postKeystores
 touched altair EthLib.Consensus.KeymanagerApi.postKeystores
 touched bellatrix EthLib.Consensus.KeymanagerApi.postKeystores

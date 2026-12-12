@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1467 | 70 |
-| altair | 1485 | 71 |
-| bellatrix | 1494 | 71 |
-| shapella | 1504 | 71 |
-| dencun | 1518 | 71 |
-| pectra | 1543 | 71 |
-| fusaka | 1550 | 71 |
-| glamsterdam | 1668 | 76 |
-| hegota | 1658 | 75 |
+| phase0 | 1468 | 70 |
+| altair | 1486 | 71 |
+| bellatrix | 1495 | 71 |
+| shapella | 1505 | 71 |
+| dencun | 1519 | 71 |
+| pectra | 1544 | 71 |
+| fusaka | 1551 | 71 |
+| glamsterdam | 1669 | 76 |
+| hegota | 1659 | 75 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -11130,7 +11130,10 @@ Through the bindings, the data of a get meets these conditions, since the reader
 No theorem shows that yet, since the configuration of a client in the Lean model carries no such invariant.
 `builderConfigCalls_get_of_delete` shows that a delete answers HTTP 204 and that a get then answers what a key never set gets, the configuration of the client.
 A set is refused with HTTP 400 when two entries share their URL and their authentication data, omitted data compared as the default data of the URL, as the schema says.
+A set whose body is no object is refused with HTTP 400 too, and keeps the state (`readBuilderConfigSetting_nonObject`, `builderConfigCalls_post_nonObject`).
+The schema types the body as an object, though it requires no field, and the reader of an optional field refuses any other value (`optionalField_nonObject`, `Consensus/Proofs/KeymanagerApi/Types.lean`).
 The Python suite runs the examples of a get and of a set of the source, and the example of issue #3615.
+There, a set whose body is an array, `null`, a number, a string or a Boolean answers 400 and keeps the stored configuration.
 It also runs a key that sets its defaults and omits its builders, over a client whose cap is 7, and an entry whose own cap is 0 keeps 0.
 
 The resolved entry carries the terms of a bid of the Beacon API configuration, with the URL and the data that reach the builder.

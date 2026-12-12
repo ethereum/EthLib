@@ -122,7 +122,7 @@ private theorem readBuilderEntrySetting_resolvedBuilderEntryJson (path : String)
         simp [Interchange.readBytes_bytesJson, Functor.map, Except.map]) keys
     simp [readBuilderPubkeys, readPubkeys, arr, liftProtectionError, fewKeys, bind, Except.bind]
   simp (disch := simp) [readBuilderEntrySetting, resolvedBuilderEntryJson, requiredField,
-    optionalField, Interchange.field, getObjVal?_mkObj_eq, List.lookup, readUrl,
+    optionalField_mkObj, Interchange.field, getObjVal?_mkObj_eq, List.lookup, readUrl,
     readAuthData_authDataJson _ authLow authHigh, readKeys, readUint64_uint64Json,
         liftProtectionError,
     bind, Except.bind, pure, Except.pure, ResolvedBuilderEntry.toSetting]
@@ -155,10 +155,18 @@ theorem readBuilderConfigSetting_resolvedBuilderConfigJson (config : ResolvedBui
     (few : config.builders.length ≤ MAX_BUILDER_ENTRIES)
     (bounded : ∀ entry ∈ config.builders, entry.WithinBounds) :
     readBuilderConfigSetting (resolvedBuilderConfigJson config) = .ok config.toSetting := by
-  simp (disch := simp) [readBuilderConfigSetting, resolvedBuilderConfigJson, optionalField,
+  simp (disch := simp) [readBuilderConfigSetting, resolvedBuilderConfigJson, optionalField_mkObj,
     getObjVal?_mkObj_eq, List.lookup, readUint64_uint64Json,
     readBuilderEntries_arr _ config.builders few bounded, bind, Except.bind, pure,
     Except.pure, ResolvedBuilderConfig.toSetting]
+
+/-- A document that is no object does not read as a configuration, though no field is required.
+
+It fails at the path of the document, the empty path. -/
+theorem readBuilderConfigSetting_nonObject {document : Json}
+    (notObject : ∀ fields, document ≠ .obj fields) :
+    readBuilderConfigSetting document = .error (.field "") := by
+  simp [readBuilderConfigSetting, optionalField_nonObject notObject, bind, Except.bind]
 
 /-! ## The calls -/
 
@@ -205,6 +213,17 @@ theorem builderConfigCalls_get_of_set {config : ClientConfig} {state : KeyState}
   rw [handle_get_of_handle_set (calls := builderConfigCalls) builderConfigSetting_lawful managed
     read allowed other]
   simp [builderConfigCalls, builderConfigGet, resolves]
+
+/-- A set whose body is no object answers HTTP 400, and keeps the state.
+
+So a key that the client manages keeps its stored configuration. -/
+theorem builderConfigCalls_post_nonObject {config : ClientConfig} {state : KeyState}
+    {pubkey : BLSPubkey} {body : Json} (managed : state.isManaged pubkey = true)
+    (notObject : ∀ fields, body ≠ .obj fields) :
+    builderConfigCalls.handle config state "POST" pubkey body =
+      (badRequest "the request does not read", state) := by
+  simp [SettingCalls.handle, builderConfigCalls, managed,
+    readBuilderConfigSetting_nonObject notObject]
 
 /-- A delete answers HTTP 204, and a get then answers what a key never set gets.
 

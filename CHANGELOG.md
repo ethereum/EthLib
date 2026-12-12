@@ -4092,6 +4092,20 @@ Not yet released.
   Migration: update Glamsterdam trace expectations, and do not derive `gasCost` from consecutive `gas` values.
   In Lean, `stepCost_next`, `gasHeld_sstoreStep`, `stepCost_sstore`, `stepCost_sstore_fill`, `stepCost_sstore_refill`, `gasHeld_selfdestructStep` and `stepCost_selfdestruct` (new, `Execution/Proofs/Rpc/TraceGas.lean`) give the cost of a step that completes and is no call or creation, and the costs of SSTORE and SELFDESTRUCT.
 
+- The Keymanager API refuses a JSON value that is no object where its schema asks for an object with optional fields ([#6197](https://github.com/ethereum/EthLib/pull/6197)).
+  `optionalField` (`Consensus/KeymanagerApi/Types.lean`) read an array, `null`, a number, a string or a Boolean as an object with none of its fields.
+  So `POST /eth/v1/validator/{pubkey}/builder_config` with such a body answered HTTP 202, since every field of the configuration is optional.
+  It then replaced the stored configuration of the key with the empty one, which resolves as the configuration of the client.
+  It now answers HTTP 400 with `the request does not read`, and keeps the stored configuration.
+  `optionalField` now fails with `.field path`, at the path of the document, on a value that is no object.
+  In Python, `keymanager_json` of `FeeRecipient` or `GasLimit` on a value that is no object fails with `.field ""`, where it failed with `.field ".ethaddress"` or `.field ".gas_limit"`.
+  Their optional `pubkey` comes before the required field.
+  The readers whose first field is required fail as before.
+  Migration: send an object when setting a builder configuration, `{}` for the defaults, and expect `.field ""` for a FeeRecipient or GasLimit that is no object.
+  In Lean, `optionalField_mkObj` and `optionalField_nonObject` (new, `Consensus/Proofs/KeymanagerApi/Types.lean`) give the field of an object built from pairs and the refusal.
+  `readBuilderConfigSetting_nonObject` and `builderConfigCalls_post_nonObject` (new, `Consensus/Proofs/KeymanagerApi/BuilderConfig.lean`) give the refusal of a set whose body is no object, and the state that it keeps.
+  The proofs that unfolded `optionalField` on an object built from pairs now rewrite with `optionalField_mkObj`; their statements do not change.
+
 - In Lean, `registries_le_of_chainSteps` and `registriesFit_of_chainSteps` (`Consensus/Proofs/Transition/PaymentReleaseRoom.lean`) take a chain of forked states whose first state is from Gloas on, also one across the upgrade to Heze ([#6178](https://github.com/ethereum/EthLib/pull/6178), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The Gloas bound of the first state is the explicit argument `early`.
   Their conclusions bound the builders of the last state at each Gloas bound on its fork.

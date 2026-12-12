@@ -205,13 +205,35 @@ theorem getObjVal?_mkObj_eq {pairs : List (String × Json)}
     obtain ⟨front, back, rfl, -⟩ := List.lookup_eq_some_iff.mp found
     exact getObjVal?_mkObj distinct (by simp)
 
+/-- On an object built from pairs, an optional field reads the value of its name, if any. -/
+theorem optionalField_mkObj {α : Type} (path name : String)
+    (read : String → Json → Except KeymanagerError α) (pairs : List (String × Json)) :
+    optionalField path name read (Json.mkObj pairs) =
+      match (Json.mkObj pairs).getObjVal? name with
+      | .ok value => do return some (← read s!"{path}.{name}" value)
+      | .error _ => .ok none := by
+  unfold optionalField
+  rw [EthLib.Base.Toolchain.Json.mkObj_eq]
+  rfl
+
+/-- An optional field of a document that is no object fails at the path of the document.
+
+So an array, `null`, a number, a string or a Boolean never reads as an object with no field. -/
+theorem optionalField_nonObject {α : Type} {path name : String}
+    {read : String → Json → Except KeymanagerError α} {document : Json}
+    (notObject : ∀ fields, document ≠ .obj fields) :
+    optionalField path name read document = .error (.field path) := by
+  cases document
+  case obj fields => exact absurd rfl (notObject fields)
+  all_goals rfl
+
 /-- The definition of a remote key reads back as itself. -/
 theorem readSignerDefinition_signerDefinitionJson (path : String) (definition : SignerDefinition) :
     readSignerDefinition path (signerDefinitionJson definition) = .ok definition := by
   rcases definition with ⟨pubkey, url, readonly⟩
   rcases url with _ | url <;> rcases readonly with _ | readonly <;>
     simp (disch := simp) [readSignerDefinition, signerDefinitionJson, optionalFields,
-      requiredField, optionalField, Interchange.field, getObjVal?_mkObj_eq, List.lookup,
+      requiredField, optionalField_mkObj, Interchange.field, getObjVal?_mkObj_eq, List.lookup,
       readPubkey_bytesJson, readString_stringJson, readBool_bool, liftProtectionError, bind,
           Except.bind,
       pure, Except.pure]
@@ -224,7 +246,7 @@ theorem readImportRemoteSignerDefinition_importRemoteSignerDefinitionJson (path 
   rcases definition with ⟨pubkey, url⟩
   rcases url with _ | url <;>
     simp (disch := simp) [readImportRemoteSignerDefinition, importRemoteSignerDefinitionJson,
-      optionalFields, requiredField, optionalField, Interchange.field, getObjVal?_mkObj_eq,
+      optionalFields, requiredField, optionalField_mkObj, Interchange.field, getObjVal?_mkObj_eq,
       List.lookup, readPubkey_bytesJson, readString_stringJson, liftProtectionError, bind,
           Except.bind,
       pure, Except.pure]
@@ -235,8 +257,9 @@ theorem readFeeRecipient_feeRecipientJson (path : String) (recipient : FeeRecipi
   rcases recipient with ⟨pubkey, ethaddress⟩
   rcases pubkey with _ | pubkey <;>
     simp (disch := simp) [readFeeRecipient, feeRecipientJson, optionalFields, requiredField,
-      optionalField, Interchange.field, getObjVal?_mkObj_eq, List.lookup, readPubkey_bytesJson,
-      readEthAddress_bytesJson, liftProtectionError, bind, Except.bind, pure, Except.pure]
+      optionalField_mkObj, Interchange.field, getObjVal?_mkObj_eq, List.lookup,
+      readPubkey_bytesJson, readEthAddress_bytesJson, liftProtectionError, bind, Except.bind,
+      pure, Except.pure]
 
 /-- A gas limit reads back as itself. -/
 theorem readGasLimit_gasLimitJson (path : String) (limit : GasLimit) :
@@ -244,8 +267,9 @@ theorem readGasLimit_gasLimitJson (path : String) (limit : GasLimit) :
   rcases limit with ⟨pubkey, gasLimit⟩
   rcases pubkey with _ | pubkey <;>
     simp (disch := simp) [readGasLimit, gasLimitJson, optionalFields, requiredField,
-      optionalField, Interchange.field, getObjVal?_mkObj_eq, List.lookup, readPubkey_bytesJson,
-      readUint64_uint64Json, liftProtectionError, bind, Except.bind, pure, Except.pure]
+      optionalField_mkObj, Interchange.field, getObjVal?_mkObj_eq, List.lookup,
+      readPubkey_bytesJson, readUint64_uint64Json, liftProtectionError, bind, Except.bind,
+      pure, Except.pure]
 
 /-- The body of an error response reads back as itself. -/
 theorem readErrorResponse_errorResponseJson (path : String) (response : ErrorResponse) :

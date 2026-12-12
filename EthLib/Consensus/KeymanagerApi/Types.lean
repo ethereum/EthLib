@@ -206,13 +206,19 @@ def requiredField {α : Type} (path name : String) (read : String → Json → E
   -- The schema: a required property is present.
   read s!"{path}.{name}" (← liftProtectionError (Interchange.field path name document))
 
-/-- A field of an object, which may be absent, read by a reader of its value. -/
+/-- A field of an object, which may be absent, read by a reader of its value.
+
+A document that is no object fails at its own path. -/
 def optionalField {α : Type} (path name : String) (read : String → Json → Except KeymanagerError α)
     (document : Json) : Except KeymanagerError (Option α) :=
+  match document with
   -- The schema: an optional property may be absent; when present, it must read.
-  match document.getObjVal? name with
-  | .ok value => do return some (← read s!"{path}.{name}" value)
-  | .error _ => .ok none
+  | .obj _ =>
+    match document.getObjVal? name with
+    | .ok value => do return some (← read s!"{path}.{name}" value)
+    | .error _ => .ok none
+  -- The schema: the type is object, so no other value reads, even with every property absent.
+  | _ => .error (.field path)
 
 /-- The field of an optional value, none when it is unset. -/
 def optionalFields {α : Type} (name : String) (write : α → Json) : Option α → List (String × Json)
