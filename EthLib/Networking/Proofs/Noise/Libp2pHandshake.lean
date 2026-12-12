@@ -172,7 +172,7 @@ theorem libp2p_transport_initiator {si ei : Key} {k1 k3 : Fn} {x1 x3 : Option By
   -- Writing message 3 keeps the remote static key that reading message 2 decrypted.
   rw [← (writeMessage_ok w3).2.2.1, hrs] at hrs'
   obtain rfl := Option.some.inj hrs'
-  -- Completion after message 3 succeeds, and returns an authenticated remote.
+  -- Completion after message 3 succeeds, and returns the remote whose signature the read verified.
   have step : H3.step = 3 := by
     rw [(writeMessage_ok w3).2.1, (readMessage_ok r2).2.1, (writeMessage_ok w1).2.1]
     rfl
@@ -233,7 +233,7 @@ theorem libp2p_transport_responder {sr er : Key} {k2 : Fn} {x2 : Option ByteArra
   obtain ⟨hm1, hm3, rs', hrs', hd⟩ := remoteStatic_readMessage_writeMessage_readMessage r1' w2 r3'
   rw [hrs] at hrs'
   obtain rfl := Option.some.inj hrs'
-  -- Completion after message 3 succeeds, and returns an authenticated remote.
+  -- Completion after message 3 succeeds, and returns the remote whose signature the read verified.
   have step : r3.handshake.step = 3 := by
     rw [(readMessage_ok r3').2.1, (writeMessage_ok w2).2.1, (readMessage_ok r1').2.1]
     rfl

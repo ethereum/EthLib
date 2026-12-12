@@ -1514,7 +1514,7 @@ The supplied public key decodes to the returned key.
 The supplied signature verifies under it over the `noise-libp2p-static-key:` prefix followed by the decrypted static key.
 No theorem here states a signing event or the identity of the peer that sent the messages.
 These are functional statements: they say nothing of secrecy, and nothing of the unforgeability of ChaCha20-Poly1305.
-Only the libp2p read verifies an identity, and completion checks that the stored remote has the remote static key of the handshake.
+Only the libp2p read checks an identity payload, and completion checks that the stored remote has the remote static key of the handshake.
 The raw transport split of an XX state checks neither.
 The Python tests compare the raw XX handshake with a published test vector.
 No published vector covers the libp2p payload, so its tests check the keys and signatures with independent code.
