@@ -63,6 +63,11 @@ Not yet released.
   `Run.block_same_or_slot_lt` (new, `Consensus/Proofs/Transition/ChainRoots.lean`) shows that two block steps of a run start at one state with one signed block, or come in that order with the lower slot first.
   `Run.block_eq_of_slot_eq` (new, same file) shows that two block steps of a run at one slot start at one state and carry one signed block.
   The proof of the private `Run.steps_ordered` (`Consensus/Proofs/LivenessVotes.lean`) now reads `Run.contains_same_or_before`.
+
+- In Lean, from Altair, the sync aggregate step run again on its own result repeats its reward fold (port of [#6050](https://github.com/ethereum/EthLib/pull/6050) from the PQ branch).
+  `Consensus/Proofs/Transition/SyncAggregate.lean`: `processSyncAggregate_replay` (new) states that the second run is the reward fold of the first, with its reward, share, members and proposer, on the result.
+  `SyncAggregateRun.members_ne_nil` (new): the members of a successful step, each paired with its bit, are not empty, since the reward divides by the committee size, which is not zero.
+  `Consensus/Proofs/Transition/BlockRewards.lean`: `processSyncAggregate_replay_ne` (new) shows that, with a positive reward and every member signed, the second run does not return its input unchanged; it may also fail.
   No existing statement changes.
 
 - In Lean, the slots of the blocks along a run strictly increase (`block_slot_lt_of_chainSteps`, `Consensus/Proofs/Transition/RootLinks.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
