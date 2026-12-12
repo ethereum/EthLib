@@ -4260,6 +4260,22 @@ From eth/69 on, the reader does not check the type of a receipt against the fork
 
 The caller gives the receipts root, the fork of the block and the eth version, and the check trusts them.
 
+`receiveReceiptsPart_of_stateTransitionWith` (`Execution/Proofs/Network/ReceiptBinding.lean`) takes that root from a block that passes its transition, with no observer.
+From eth/69, the wire forms of the receipts that the block executes complete against the root of its header.
+Before eth/70 they arrive whole; from eth/70 the last part, with the flag clear, continues what the node holds.
+`receiveReceiptsPart_binding_of_stateTransitionWith` states the converse: a list that completes is those wire forms and reads as those receipts, or a search over the bytes finds a Keccak-256 collision.
+It asks that each type the list reads be below `0xc0`, as `receiptsRoot_binding` does.
+The reader from eth/69 takes any byte as a type, so a list with a larger type is outside that statement.
+`receiveReceiptsPart_bytes_of_stateTransitionWith` covers every completed list, at every version and type.
+The list reads as receipts whose bytes are those of the block's receipts, or a search finds a Keccak-256 collision.
+Only reading those bytes back as the same receipts needs the bound on the types.
+The first two statements do not cover eth/68.
+`receiveHeldParts_receiveReceiptsPart_iff_of_stateTransitionWith` takes, from eth/70, those wire forms in parts cut short, each asked from the index after the held receipts, then a last part with the flag clear.
+It states that they complete exactly when there is no part before the last, or the list held before the last part passes.
+That list passes when it has fewer receipts than gas limits and passes the checks of EIP-7975.
+The statement takes the sizes and the gas limits as inputs, and does not tie them to the block.
+With no part before the last, the held list passes without the count check, whatever its length.
+
 `servesReceipts` (`Execution/Network/Receipts.lean`) states the other side: the rule that a node follows when it answers GetReceipts.
 It reads the receipt lists that the node holds, by block hash, in the form that the version sends.
 Before eth/70, [Receipts (0x10)](https://github.com/ethereum/devp2p/blob/b0c213de97978053a0f62c3ea4d23c0a3d8784bc/caps/eth.md#receipts-0x10) asks that each list correspond to a requested block and hold its complete list of receipts.
@@ -4305,6 +4321,9 @@ So a peer can keep a list unfinished forever, and limiting that is up to the nod
 `receiveReceiptsPart_eq_complete_iff` states that a node completes a list exactly when the part continues the held receipts, the flag is clear and the held part followed by the new part matches the root.
 `receiveReceiptsPart_eq_held_iff` states when it keeps a list cut short.
 `receiveReceiptsPart_rest` states that, from eth/70, a held first part and the rest of a matching list, asked from the next index, complete that list.
+`receiveHeldParts` runs the receiver over parts cut short, each asked from the index after the held receipts.
+`receiveHeldParts_eq_some_iff` states that, from eth/70, the node keeps every part exactly when there is no part, or the last list it holds has fewer receipts than gas limits and passes the checks.
+With no part, the held receipts are not checked.
 `receiveReceiptsPart_held_of_servesReceipts` states that, from eth/70, a node keeps the receipts it held followed by a part that an honest server cuts short.
 Here an honest server answers by the rule on the lists, `servesReceipts`, with the flag set.
 The theorem assumes that the complete list of the block, read with the sizes of its encodings, passes the checks of EIP-7975.

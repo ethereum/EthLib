@@ -243,6 +243,20 @@ theorem outputRoots_transactions {transactions : List Transaction}
   cases h
   exact mapError_ok_iff.mp htx
 
+/-- The roots of an output hold the receipts root of its receipts. -/
+theorem outputRoots_receipts {transactions : List Transaction}
+    {withdrawals : Since .shapella fork (List Withdrawal)} {output : BlockOutput fork}
+    {post : State} {roots : OutputRoots}
+    (h : outputRoots transactions withdrawals output post = .ok roots) :
+    receiptsRoot output.receipts = .ok roots.receipts := by
+  rw [outputRoots_unfold] at h
+  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, hr, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
+  cases h
+  exact mapError_ok_iff.mp hr
+
 /-- From Shapella, the roots of an output hold the withdrawals root of the withdrawals. -/
 theorem outputRoots_withdrawals {transactions : List Transaction}
     {withdrawals : Since .shapella fork (List Withdrawal)} {output : BlockOutput fork}
@@ -269,6 +283,16 @@ theorem outputChecks_transactions {header : Header fork} {output : BlockOutput f
   have all := (firstFailure_eq_ok_iff _).mp h
   have := all (decide (roots.transactions = header.transactionsRoot),
     .wrongTransactionsRoot header.transactionsRoot roots.transactions) (by simp [outputChecks])
+  simpa using this
+
+/-- A block that passes its output checks has the receipts root of its body. -/
+theorem outputChecks_receipts {header : Header fork} {output : BlockOutput fork}
+    {roots : OutputRoots} (h : firstFailure (outputChecks header output roots) = .ok ()) :
+    roots.receipts = header.receiptRoot := by
+  have all := (firstFailure_eq_ok_iff _).mp h
+  have := all (decide (roots.receipts = header.receiptRoot),
+    .wrongReceiptRoot header.receiptRoot roots.receipts)
+    (by simp [outputChecks])
   simpa using this
 
 /-- From Shapella, a block that passes its output checks has the withdrawals root of its body. -/
@@ -643,6 +667,24 @@ theorem applyTransactions_receipts {fork : Fork} {env : Evm.BlockEnvironment for
     (fun _ => id) (fun h₁ h₂ x => h₂ (h₁ x)) step h
   exact hR (by simp)
 
+/-- The transactions of a body that runs give receipts whose types are below `0xc0`. -/
+theorem applyTransactions_receipts_type_lt {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {output : BodyOutput fork}
+    (h : applyTransactions env body transactions = .ok output) :
+    ∀ p ∈ output.receipts, p.1 < 0xc0 :=
+  applyTransactions_steps
+    (fun a b : BodyOutput fork => (∀ p ∈ a.receipts, p.1 < 0xc0) → ∀ p ∈ b.receipts, p.1 < 0xc0)
+    (fun _ => id) (fun h₁ h₂ x => h₂ (h₁ x))
+    (fun {_ before after tx} hstep hb => by
+      obtain ⟨_, _, hr⟩ := applyTransaction_receipts hstep
+      intro p hp
+      rw [hr] at hp
+      rcases List.mem_append.mp hp with hp | hp
+      · exact hb p hp
+      · cases List.mem_singleton.mp hp
+        -- The type of a transaction is at most 4.
+        exact UInt8.lt_of_le_of_lt (Transaction.type_le tx) (by decide)) h |>.1 (by simp)
+
 /-! ## The body -/
 
 /-- A step that runs on a block state succeeds on it, and its writes give the block state after. -/
@@ -877,6 +919,52 @@ theorem runBody_eq_ok {chain : BlockChain} {block : Block fork Transaction}
   · rintro ⟨hashes, hHashes, hOutput, hRoots⟩
     simp only [runBody_unfold, hHashes, hOutput, hRoots, bind, Except.bind, pure, Except.pure]
 
+/-- A body whose output passes the checks of its header has the receipts root of that header. -/
+theorem receiptsRoot_of_runBody {chain : BlockChain} {block : Block fork Transaction}
+    {result : BodyResult fork} (body : runBody chain block = .ok result)
+    (checks : firstFailure (outputChecks block.header result.output result.roots) = .ok ()) :
+    receiptsRoot result.output.receipts = .ok block.header.receiptRoot := by
+  obtain ⟨_, -, -, roots⟩ := runBody_eq_ok.mp body
+  rw [outputRoots_receipts roots, outputChecks_receipts checks]
+
+/-- With no observer, the transition of a block gives a body result exactly when five steps pass.
+
+The fork is before Hegotá and active, and the block checks pass.
+
+The body runs to that result, and the output checks pass.
+
+The roots use the root of the whole state, the default of the transition. -/
+theorem stateTransitionWith_eq_ok {chain : BlockChain} {block : Block fork Transaction}
+    {checkSeal : Bool} {result : BodyResult fork} :
+    stateTransitionWith .none chain block checkSeal = .ok result ↔
+      ¬.hegota ≤ fork ∧
+      chain.config.activeFork block.header.number block.header.timestamp.toNat = some fork ∧
+      checkBlock chain.config checkSeal chain.recent block = .ok () ∧
+      runBody chain block = .ok result ∧
+      firstFailure (outputChecks block.header result.output result.roots) = .ok () := by
+  rw [stateTransitionWith]
+  simp only [liftExcept_except]
+  constructor
+  · intro h
+    -- From Hegotá the transition fails, so the fork is before it.
+    have beforeHegota : ¬.hegota ≤ fork := fun hegota => by
+      simp [hegota, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    simp only [beforeHegota, ↓reduceIte] at h
+    -- The chain activates the fork of the block, or the transition fails.
+    split at h
+    · rename_i activeOk
+      obtain ⟨_, checksOk, h⟩ := bind_ok_iff.mp h
+      obtain ⟨body, bodyOk, h⟩ := bind_ok_iff.mp h
+      obtain ⟨_, outputChecksOk, h⟩ := bind_ok_iff.mp h
+      cases h
+      exact ⟨beforeHegota, activeOk, checksOk, bodyOk, outputChecksOk⟩
+    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  · rintro ⟨beforeHegota, activeOk, checksOk, bodyOk, outputChecksOk⟩
+    -- With no observer, the body runs as on the chain.
+    have bodyOk : runBodyWith .none chain block = .ok result := bodyOk
+    simp only [beforeHegota, ↓reduceIte, activeOk, checksOk, bodyOk, outputChecksOk, bind,
+      Except.bind, pure, Except.pure]
+
 /-- From Hegotá, the transition fails, since the rules of that fork are not here yet. -/
 theorem stateTransition_of_hegota_le {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} (h : .hegota ≤ fork) :
@@ -911,22 +999,11 @@ abbrev StateTransitionRun.result {chain : BlockChain} {block : Block fork Transa
 theorem stateTransition_steps {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State} (h : stateTransition chain block checkSeal = .ok post) :
     ∃ run : StateTransitionRun chain block checkSeal, post = run.result := by
-  rw [stateTransition_unfold] at h
-  -- From Hegotá the transition fails, so the fork is before it.
-  have beforeHegota : ¬.hegota ≤ fork := fun hegota => by
-    simp [hegota, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-  simp only [beforeHegota, ↓reduceIte] at h
-  -- The chain activates the fork of the block, or the transition fails.
-  split at h
-  · rename_i activeOk
-    obtain ⟨_, checksOk, h⟩ := bind_ok_iff.mp h
-    obtain ⟨body, bodyOk, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, outputChecksOk, h⟩ := bind_ok_iff.mp h
-    -- The transition returns the state that the body gives.
-    cases h
-    exact ⟨⟨beforeHegota, activeOk, checksOk, body, bodyOk, outputChecksOk⟩, rfl⟩
-  -- A fork that the chain does not activate fails.
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  rw [stateTransition] at h
+  obtain ⟨body, hBody, hPost⟩ := map_ok_iff.mp h
+  obtain ⟨beforeHegota, activeOk, checksOk, bodyOk, outputChecksOk⟩ :=
+    stateTransitionWith_eq_ok.mp hBody
+  exact ⟨⟨beforeHegota, activeOk, checksOk, body, bodyOk, outputChecksOk⟩, hPost.symm⟩
 
 /-- Given a run, the transition of the block succeeds and returns its result. -/
 theorem stateTransition_eq_result {chain : BlockChain} {block : Block fork Transaction}
