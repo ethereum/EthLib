@@ -2224,6 +2224,23 @@ theorem processDepositRequest_pendingDeposits_of_lt_pq (early : fork < .pq)
   · exact pushed
   · exact absurd pq (Nat.not_le_of_lt early)
 
+/-- A deposit succeeds exactly when its data has a root and its Merkle branch checks.
+
+The deposit index must then grow by one without overflow.
+
+The deposit must then apply to the state with the new index. -/
+theorem processDeposit_eq_ok_iff {before : fork < .hegota} {deposit : Deposit} :
+    processDeposit config checks before state deposit = .ok after ↔
+    ∃ leaf next, hashTreeRoot deposit.data = .ok leaf ∧
+      isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
+        (state.eth1DepositIndex before).toNat (state.eth1Data before).depositRoot = true ∧
+      addChecked (state.eth1DepositIndex before) 1 = .ok next ∧
+      applyDeposit config checks { state with eth1DepositIndex := fun _ => next }
+        deposit.data.pubkey deposit.data.withdrawalCredentials deposit.data.amount
+        deposit.data.signature = .ok after := by
+  simp only [processDeposit, bind_ok_iff, ensure_ok_iff, liftSsz_ok, liftAccessor_ok, liftArith,
+    mapError_ok_iff, exists_const, exists_and_left]
+
 /-- A valid deposit lies in the deposit tree, at the next deposit index.
 
 The next deposit index then grows by one, and the deposit applies. -/
@@ -2237,9 +2254,8 @@ theorem processDeposit_ok {before : fork < .hegota} {deposit : Deposit}
         applyDeposit config checks { state with eth1DepositIndex := fun _ => next }
           deposit.data.pubkey deposit.data.withdrawalCredentials deposit.data.amount
           deposit.data.signature = .ok after := by
-  simp only [processDeposit, bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok, liftArith,
-    mapError_ok_iff, addChecked_ok_iff] at computed
-  obtain ⟨leaf, leafOk, _, valid, next, ⟨_, summed⟩, applied⟩ := computed
+  obtain ⟨leaf, next, leafOk, valid, summed, applied⟩ := processDeposit_eq_ok_iff.mp computed
+  obtain ⟨-, summed⟩ := addChecked_ok_iff.mp summed
   have kept := (applyDeposit_eth1 applied).1
   refine ⟨⟨leaf, leafOk, valid⟩, ?_, next, by simpa using summed.symm, applied⟩
   rw [kept]
@@ -2250,6 +2266,105 @@ theorem balancesMatch_processDeposit {before : fork < .hegota} {deposit : Deposi
     (holds : BalancesMatch state) : BalancesMatch after := by
   obtain ⟨_, _, _, _, applied⟩ := processDeposit_ok computed
   exact balancesMatch_applyDeposit applied holds
+
+/-- A deposit fails exactly when one step fails after the earlier steps pass.
+
+The error is the error of that step, and the index overflows only at the largest index. -/
+theorem processDeposit_eq_error_iff {before : fork < .hegota} {deposit : Deposit}
+    {e : TransitionError} :
+    processDeposit config checks before state deposit = .error e ↔
+    (∃ se, hashTreeRoot deposit.data = .error se ∧ e = .ssz se) ∨
+    (∃ leaf, hashTreeRoot deposit.data = .ok leaf ∧
+      isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
+        (state.eth1DepositIndex before).toNat (state.eth1Data before).depositRoot = false ∧
+      e = .invalidDepositProof (state.eth1DepositIndex before) leaf
+        (state.eth1Data before).depositRoot) ∨
+    (∃ leaf, hashTreeRoot deposit.data = .ok leaf ∧
+      isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
+        (state.eth1DepositIndex before).toNat (state.eth1Data before).depositRoot = true ∧
+      (state.eth1DepositIndex before).toNat = 2 ^ 64 - 1 ∧ e = .accessor (.arith .overflow)) ∨
+    (∃ leaf next, hashTreeRoot deposit.data = .ok leaf ∧
+      isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
+        (state.eth1DepositIndex before).toNat (state.eth1Data before).depositRoot = true ∧
+      addChecked (state.eth1DepositIndex before) 1 = .ok next ∧
+      applyDeposit config checks { state with eth1DepositIndex := fun _ => next }
+        deposit.data.pubkey deposit.data.withdrawalCredentials deposit.data.amount
+        deposit.data.signature = .error e) := by
+  simp only [processDeposit, bind_eq_error_iff, mapError_eq_error_iff, liftSsz, liftAccessor,
+    liftArith, mapError_ok_iff, ensure_eq_error_iff, ensure_ok_iff]
+  -- The rooting step fails, or gives the leaf.
+  rcases hashTreeRoot deposit.data with se | leaf
+  · simp only [Except.error.injEq, reduceCtorEq, false_and, exists_false, or_false,
+      exists_eq_left', eq_comm]
+  · simp only [reduceCtorEq, false_and, exists_false, Except.ok.injEq, exists_and_left,
+      exists_eq_left', false_or]
+    -- The branch check fails, or the index grows.
+    cases isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
+      (state.eth1DepositIndex before).toNat (state.eth1Data before).depositRoot
+    · simp only [Bool.false_eq_true, not_false_eq_true, true_and, false_and, or_false]
+    · simp only [not_true_eq_false, false_and, false_or, true_and, exists_const]
+      have := UInt64.toNat_lt (state.eth1DepositIndex before)
+      rw [addChecked, UInt64.toNat_one]
+      split
+      -- Below the largest index the increment succeeds, so only the application can fail.
+      · simp only [Except.ok.injEq, reduceCtorEq, false_and, exists_false, exists_eq_left',
+          false_or]
+        exact (or_iff_right fun ⟨top, _⟩ => by omega).symm
+      -- At the largest index the increment overflows.
+      · simp only [Except.error.injEq, reduceCtorEq, false_and, exists_false, or_false,
+          exists_eq_left, eq_comm, false_or]
+        exact ⟨fun overflow => ⟨by omega, overflow⟩, And.right⟩
+
+/-- A successful list of deposits keeps the eth1 data, which holds the deposit root. -/
+theorem foldlM_processDeposit_eth1Data {before : fork < .hegota} {deposits : List Deposit}
+    (computed : deposits.foldlM (processDeposit config checks before) state = .ok after) :
+    after.eth1Data = state.eth1Data :=
+  foldlM_ok_invariant (fun b : BeaconState preset fork => b.eth1Data = state.eth1Data)
+    (fun _ _ _ kept ok => by
+      obtain ⟨-, -, _, _, applied⟩ := processDeposit_ok ok
+      exact (applyDeposit_eth1 applied).2.trans kept)
+    rfl computed
+
+/-- A successful list of deposits advances the deposit index by the length of the list. -/
+theorem foldlM_processDeposit_eth1DepositIndex {before : fork < .hegota}
+    {deposits : List Deposit}
+    (computed : deposits.foldlM (processDeposit config checks before) state = .ok after) :
+    (after.eth1DepositIndex before).toNat =
+      (state.eth1DepositIndex before).toNat + deposits.length := by
+  induction deposits generalizing state with
+  | nil =>
+    cases computed
+    rfl
+  | cons deposit rest ih =>
+    rw [List.foldlM_cons, bind_ok_iff] at computed
+    obtain ⟨middle, first, folded⟩ := computed
+    rw [ih folded, (processDeposit_ok first).2.1, List.length_cons]
+    omega
+
+/-- Each deposit of a successful list has a Merkle branch to the initial deposit root.
+
+The branch checks at the initial deposit index plus the position of the deposit in the list. -/
+theorem foldlM_processDeposit_branches {before : fork < .hegota} {deposits : List Deposit}
+    (computed : deposits.foldlM (processDeposit config checks before) state = .ok after) :
+    ∀ k, ∀ inside : k < deposits.length, ∃ leaf,
+      hashTreeRoot deposits[k].data = .ok leaf ∧
+      isValidMerkleBranch leaf deposits[k].proof.toList
+        (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1) ((state.eth1DepositIndex before).toNat + k)
+        (state.eth1Data before).depositRoot = true := by
+  induction deposits generalizing state with
+  | nil => exact fun _ inside => absurd inside (Nat.not_lt_zero _)
+  | cons deposit rest ih =>
+    rw [List.foldlM_cons, bind_ok_iff] at computed
+    obtain ⟨middle, first, folded⟩ := computed
+    -- The first deposit checks at the initial index, then the index grows by one.
+    obtain ⟨proven, advanced, _, _, applied⟩ := processDeposit_ok first
+    -- The deposit root stays, so the rest check against the same root.
+    have kept : middle.eth1Data = state.eth1Data := (applyDeposit_eth1 applied).2
+    rintro (_ | k) inside
+    · simpa using proven
+    · obtain ⟨leaf, rooted, valid⟩ := ih folded k (Nat.lt_of_succ_lt_succ inside)
+      rw [kept, advanced, Nat.add_right_comm] at valid
+      exact ⟨leaf, rooted, valid⟩
 
 /-! ## Voluntary exits -/
 
