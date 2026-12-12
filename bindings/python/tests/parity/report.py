@@ -169,16 +169,25 @@ def markdown() -> str:
 
 
 def merge(shards: Sequence[object]) -> list[str]:
-    """Add the counts of the shards of one run, and list each row whose outcomes miss its count."""
+    """Merge the shards of one run, and list the problems of their catalogues and counts."""
     _catalogue.clear()
     _outcomes.clear()
-    problems = []
+    first: Mapping[str, Row] | None = None
+    same_catalogue = True
     for counts in map(_counts, shards):
-        if _catalogue and counts["catalogue"] != _catalogue:
-            problems.append("the shards hold different catalogues")
-        _catalogue.update(counts["catalogue"])
+        catalogue = counts["catalogue"]
+        if first is None:
+            first = catalogue
+        elif catalogue != first:
+            same_catalogue = False
+        _catalogue.update(catalogue)
         for row, done in counts["outcomes"].items():
             _outcomes[row].update(done)
+    problems = []
+    if not same_catalogue:
+        problems.append("the shards hold different catalogues")
+    elif not _catalogue:
+        problems.append("the shards hold no catalogue rows")
     for row in sorted(set(_catalogue) | set(_outcomes)):
         runnable = _catalogue[row]["runnable"] if row in _catalogue else 0
         ran = sum(_outcomes[row].values())
