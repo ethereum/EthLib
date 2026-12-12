@@ -10,7 +10,11 @@ An adversary wins with two different execution headers whose branches climb to o
 
 Each branch climbs from node 25, as the light client check does from Capella to Fulu.
 
-At a fork from Deneb, the check climbs so only at a slot from Deneb.
+At a fork from Deneb, a slot from Deneb climbs from the whole header.
+
+An earlier slot from Capella climbs from the header cut to the fields of Capella, also at node 25.
+
+No theorem covers a pair with one header of each kind.
 
 Every hash of the experiment is an oracle call.
 
@@ -288,6 +292,98 @@ theorem executionWins_of_isValidLightClientHeader [NeZero preset.BYTES_PER_LOGS_
   rw [← sameRoot] at secondClimbs
   exact executionWins_sha256_iff.mpr ⟨differ, _, _, firstRooted, secondRooted, firstClimbs,
     secondClimbs⟩
+
+/-- The claim of the execution experiment at Capella for two headers of a fork from Deneb to Fulu.
+
+It holds the body root of the first header, and each execution header cut to Capella.
+
+Each cut comes with the branch of its header. -/
+def capellaClaim (deneb : .dencun ≤ fork) (beforeGloas : fork < .glamsterdam)
+    (headers : LightClientHeader preset fork × LightClientHeader preset fork) :
+    ExecutionClaim preset .shapella :=
+  ⟨headers.1.beacon.bodyRoot,
+    (headers.1.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).toCapella
+      (Nat.le_trans (by decide) deneb),
+    (headers.1.executionBranch (Nat.le_trans (by decide) deneb)).toList,
+    (headers.2.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).toCapella
+      (Nat.le_trans (by decide) deneb),
+    (headers.2.executionBranch (Nat.le_trans (by decide) deneb)).toList⟩
+
+/-- Two valid headers at slots before Deneb, of one body root and different execution headers, win.
+
+The fork is from Deneb to Fulu, and each slot is from Capella and before Deneb.
+
+The headers keep their fork, and the claim at Capella holds their Capella forms.
+
+The experiment runs with SHA-256 as the node hash. -/
+theorem executionWins_of_isValidLightClientHeader_capella
+    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] {config : Config} (deneb : .dencun ≤ fork)
+    (beforeGloas : fork < .glamsterdam) {first second : LightClientHeader preset fork}
+    (firstValid : isValidLightClientHeader config first = .ok true)
+    (secondValid : isValidLightClientHeader config second = .ok true)
+    -- Each slot is from Capella and before Deneb.
+    (firstStarted : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset first.beacon.slot)
+    (secondStarted : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset second.beacon.slot)
+    (firstEarly : computeEpochAtSlot preset first.beacon.slot < config.DENEB_FORK_EPOCH)
+    (secondEarly : computeEpochAtSlot preset second.beacon.slot < config.DENEB_FORK_EPOCH)
+    (sameRoot : first.beacon.bodyRoot = second.beacon.bodyRoot)
+    (differ : first.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩ ≠
+      second.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩) :
+    ExecutionWins (evalWithAnswerFn sha256Answers
+      (extractExecution (capellaClaim deneb beforeGloas (first, second)))) := by
+  have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) deneb
+  -- Each header climbs from its execution root, which is the root of its Capella form.
+  --
+  -- The Capella form drops both blob gas fields.
+  obtain ⟨firstLeaf, firstRead, firstClimbs⟩ :=
+    isValidLightClientHeader_executionBranch capella beforeGloas firstValid firstStarted
+  obtain ⟨firstRoot, firstRooted, firstExecution⟩ :=
+    getLcExecutionRoot_toCapella capella beforeGloas firstStarted firstEarly
+  rw [firstExecution, Except.ok.injEq] at firstRead
+  subst firstRead
+  obtain ⟨secondLeaf, secondRead, secondClimbs⟩ :=
+    isValidLightClientHeader_executionBranch capella beforeGloas secondValid secondStarted
+  obtain ⟨secondRoot, secondRooted, secondExecution⟩ :=
+    getLcExecutionRoot_toCapella capella beforeGloas secondStarted secondEarly
+  rw [secondExecution, Except.ok.injEq] at secondRead
+  subst secondRead
+  rw [← sameRoot] at secondClimbs
+  -- Before Deneb both blob gas fields are zero.
+  --
+  -- So each execution payload header is the upgrade of its Capella form.
+  --
+  -- Two different execution payload headers therefore have different Capella forms.
+  have cutsDiffer : (first.execution ⟨capella, beforeGloas⟩).toCapella capella ≠
+      (second.execution ⟨capella, beforeGloas⟩).toCapella capella := by
+    intro same
+    apply differ
+    rw [isValidLightClientHeader_eq_upgrade_toCapella deneb beforeGloas firstValid firstEarly,
+      isValidLightClientHeader_eq_upgrade_toCapella deneb beforeGloas secondValid secondEarly, same]
+  exact executionWins_sha256_iff.mpr ⟨cutsDiffer, _, _, firstRooted, secondRooted, firstClimbs,
+    secondClimbs⟩
+
+/-- The bound of the experiment at Capella for an adversary that outputs two light client headers.
+
+The headers are of a fork from Deneb to Fulu, and the claim holds their Capella forms.
+
+A win has probability at most `(q + 4 * n + 8)^2 / 2^256` for at most `q` hash queries.
+
+The oracle cache starts empty, and the adversary's private sampling is not counted.
+
+Here `n` bounds the hashes per root of a Capella header. -/
+theorem prEvent_executionWins_capellaClaim_le [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+    (deneb : .dencun ≤ fork) (beforeGloas : fork < .glamsterdam)
+    (adversary : OracleComp (unifSpec + HashOracle)
+      (LightClientHeader preset fork × LightClientHeader preset fork)) {q : Nat}
+    (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
+    Pr{let z ← (simulateQ HashOracle.romImpl (experimentWith extractExecution
+        (capellaClaim deneb beforeGloas <$> adversary))).run ∅}[
+      ExecutionWins z.1] ≤ (q + 4 * headerHashBound preset .shapella + 8 : Nat) *
+        (((q + 4 * headerHashBound preset .shapella + 8 : Nat) : ℝ≥0∞) / 2 ^ 256) :=
+  -- Cutting the headers makes no oracle call.
+  prEvent_executionWins_le_of_adversary _ (by
+    rw [map_eq_bind_pure_comp]
+    exact (isQueryBoundP_bind hq fun _ _ => isQueryBoundP_pure _ _ 0).mono (by omega))
 
 /-- Two valid headers of a fork from Gloas, with one body root and different block hashes, win.
 

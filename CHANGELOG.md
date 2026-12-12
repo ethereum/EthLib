@@ -16,6 +16,13 @@ Not yet released.
   `orderAtO_one`, `orderAtO_neg`, `orderAtO_XClass` and `orderAtO_YClass` (new) give it for `1`, for `-f`, for the class of `X - x`, which is `-2`, and for the class of `Y - y(X)` with `y` of degree at most 1, which is `-3`.
   `orderAtO_lineElem` (new) shows that each line has, by `orderAtO`, the coefficient of `O` in its divisor, and `orderAtO_linesElem` (new) the same for a product of lines.
   `orderAtO_lines` (new) shows that the lines of `f_{s,Q}` have together `millerDivisor W s Q 0`, the coefficient of `O` in `s (Q) - (s Q) - (s - 1) (O)`, which is `-(s - 1)` when neither `Q` nor `s Q` is `O`, and `-s` when `s Q` is `O` but `Q` is not.
+
+- In Lean, `executionWins_of_isValidLightClientHeader_capella` (new, `Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) takes two valid light client headers of a fork from Deneb to Fulu, at slots from Capella and before Deneb, with one body root and different execution headers ([#6187](https://github.com/ethereum/EthLib/pull/6187), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It shows that their `capellaClaim` (new definition, same file), which holds both execution headers cut to the fields of Capella, wins the execution experiment at Capella with SHA-256.
+  The headers keep their fork, and only the claim holds the cuts.
+  In the random oracle model, `prEvent_executionWins_capellaClaim_le` (new) bounds the probability of a win of `capellaClaim` for an adversary of at most `q` hash queries that outputs any two headers of a fork from Deneb to Fulu, by `Q^2 / 2^256` with `Q = q + 4 * headerHashBound preset .shapella + 8`.
+  `isValidLightClientHeader_eq_upgrade_toCapella` (new, `Consensus/Proofs/LightClient/Execution.lean`) shows that such a valid header is the upgrade of its Capella header, and the proof of `isValidLightClientHeader_execution_eq_upgrade_capella` now reads it.
+  Two headers of which one is at a slot from Capella and before Deneb and the other at a slot from Deneb stay uncovered.
   No existing statement changes.
 
 - In Lean, the eth/69 wire form of each receipt of a block that passes its transition encodes within the bound of EIP-7975 for its transaction ([#6183](https://github.com/ethereum/EthLib/pull/6183), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
