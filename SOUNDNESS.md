@@ -6643,7 +6643,7 @@ It assumes that the anchor block sits at or before the slot of the anchor state,
 No theorem covers a second invalidation before Gloas.
 Each block checks the parent hash of its bid against the latest block hash of the state that it runs on, and `Reachable.statesKeepBidHashes` names that hash.
 `Reachable.linkedBids` takes a condition on the anchor state and one on the final store, which are the caller's.
-`OptimisticStore.Interleaved` asks the second at each import instead.
+`OptimisticStore.Interleaved` asks instead that its first store does not know the parent root of the anchor, and that each import's root differs from it.
 The parent root of the anchor names no known block, so no later block becomes its parent.
 The anchor state names hashes of the anchor's bid, which the state after the anchor block meets with no payload of it applied.
 The relation between the two removals reads only the blocks and the optimistic roots.
