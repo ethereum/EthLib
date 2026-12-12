@@ -3,7 +3,7 @@ module
 public import EthLib.Execution.Transactions.FrameProcess
 
 /-!
-# Proofs: atomic batch failure and resumption in EIP-8141
+# Proofs: batch and `ASSERT` failures in the frame loop
 
 A skipped frame can be swapped for any frame with the same batch flag.
 
@@ -11,7 +11,7 @@ A failing frame of an open batch rolls the batch back, and the rest of the batch
 
 The frames then resume after the batch, with no batch open.
 
-After the validation prefix, a failed `ASSERT` frame rolls back to its end, and the rest is skipped.
+A failed `ASSERT` frame rolls back to the end of the validation prefix, and the rest is skipped.
 
 Sources: [EIP-8141][eip-8141] and [EIP-7906][eip-7906].
 
@@ -146,7 +146,7 @@ theorem runFrames_resume_after_execution_failure {failed closing : Frame}
     List.append_assoc] using resumes
 
 /-- The refills that a frame gives back do not show in unrolled receipts, which drop state gas. -/
-private theorem map_unrolled_applyRefunds (receipts : List FrameReceipt)
+theorem map_unrolled_applyRefunds (receipts : List FrameReceipt)
     (refunds : Std.ExtTreeMap Nat Nat) :
     (applyRefunds receipts refunds).map FrameReceipt.unrolled =
       receipts.map FrameReceipt.unrolled := by
@@ -158,7 +158,9 @@ private theorem map_unrolled_applyRefunds (receipts : List FrameReceipt)
 
 This holds when no failed batch is skipping, the prefix has ended, and the frame does not abort.
 
-The frames since that point keep unrolled receipts, and each remaining frame gets a skipped one. -/
+The frames since that point keep unrolled receipts, and each remaining frame gets a skipped one.
+
+Without a payer there is no prefix end, and the transaction is invalid. -/
 theorem runFrames_rollback_after_assert_failure {frame : Frame} {rest : List Frame} {index : Nat}
     {loop : FrameLoop} {outcome : FrameOutcome} {point : FrameCheckpoint}
     (running : loop.skip = false) (assertion : frame.mode = .assert)

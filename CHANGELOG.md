@@ -15,8 +15,11 @@ Not yet released.
   The other is the bytes of the other transaction, which start with its type or with a byte of at least `0xc0`.
 
 - In Lean on the PQ branch, a failed `ASSERT` frame after the validation prefix rolls the frame loop back to the end of the prefix ([#6107](https://github.com/ethereum/EthLib/pull/6107)).
+
+- In Lean on the PQ branch, a failed `ASSERT` frame rolls the frame loop back to the end of the validation prefix ([#6107](https://github.com/ethereum/EthLib/pull/6107)).
   `Execution/Proofs/Transactions/FrameBatch.lean`: `runFrames_rollback_after_assert_failure` (new) gives the result of the loop.
-  It is the checkpoint with the reads and created accounts of the frames since, those frames' receipts unrolled, and a skipped receipt for each remaining frame.
+  The state is that of the checkpoint, with the reads and created accounts of the frames since.
+  The receipts of those frames are unrolled, and each remaining frame gets a skipped receipt.
 
 - In Lean on the PQ branch, from Electra, the registry updates give each validator one of five outcomes (`Consensus/Proofs/Transition/RegistryOutcomes.lean`).
   `processRegistryUpdates_cases_of_electra` (new): the tests read the record, the epoch and the finalized checkpoint before the updates.
