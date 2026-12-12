@@ -10,9 +10,13 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, the checks of the builder of a bid, in the order they run ([#6173](https://github.com/ethereum/EthLib/pull/6173)).
-  `Consensus/Proofs/Transition/Payload.lean`: `checkBidBuilder_selfBuild_of_lt_pq` (new) and `checkBidBuilder_selfBuild_of_pq` (new) show that a self-built bid passes exactly when its value is zero and its signature is empty: the BLS point at infinity before PQ, and the leanXMSS signature of zero bytes from PQ.
-  `checkBidBuilder_external_eq` (new) gives the result for any other bid: the error of the first of the lookup, activity, version, balance and signature checks that fails, or the result of the signature check.
-  `checkBidBuilder_external_ok_iff` (new) shows that such a bid passes exactly when its builder is registered, active, a payload builder, holds the bid, its debt and the minimum deposit, and signed it.
+  `Consensus/Proofs/Transition/Payload.lean`: `checkBidBuilder_selfBuild_of_lt_pq` and `checkBidBuilder_selfBuild_of_pq` (new) state the checks of a self-built bid.
+  Such a bid passes exactly when its value is zero and its signature is empty.
+  The empty signature is the BLS point at infinity before PQ, and the leanXMSS signature of zero bytes from PQ.
+  `checkBidBuilder_external_eq` (new) gives the result for any other bid.
+  It is the error of the first failing check of lookup, activity, version, balance and signature, or the result of the signature check.
+  `checkBidBuilder_external_ok_iff` (new) shows when such a bid passes.
+  Its builder is registered, active and a payload builder, holds the bid, its debt and the minimum deposit, and signed the bid.
   `canBuilderCoverBid_eq_of_getBuilder` (new, `Consensus/Proofs/Builders.lean`) gives the result of the cover check once the lookup finds the builder.
   No existing statement changes.
 

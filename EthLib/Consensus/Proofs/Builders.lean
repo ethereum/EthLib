@@ -216,10 +216,11 @@ theorem canBuilderCoverBid_eq_ok_true_iff {state : BeaconState preset fork}
     rw [UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ fits, sum]
     omega
 
-/-- Once the lookup finds the builder, the cover check fails on a debt or a minimum balance of
-2^64 or more, and otherwise says whether the balance holds the bid, the debt and the minimum.
+/-- The cover check of a builder that the lookup finds, as a closed form.
 
-The minimum is the minimum deposit. -/
+It fails on a debt of 2^64 or more, or on a debt plus the minimum deposit of 2^64 or more.
+
+Otherwise it says whether the balance holds the bid, the debt and the minimum deposit. -/
 theorem canBuilderCoverBid_eq_of_getBuilder {state : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {index : BuilderIndex} {amount : Gwei} {builder : Builder}
     (found : getBuilder state gloas index = .ok builder) :

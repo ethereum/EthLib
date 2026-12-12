@@ -51,8 +51,9 @@ theorem checkBidBuilder_selfBuild_of_lt_pq {signed : SignedExecutionPayloadBid p
   simp only [checkBidBuilder, selfBuild, ↓reduceIte, SignedExecutionPayloadBid.signatureEmpty,
     before, ↓reduceDIte, beq_iff_eq, ensure]
 
-/-- A self-built bid from PQ passes exactly when it has zero value and the leanXMSS signature of
-zero bytes.
+/-- A self-built bid from PQ passes exactly when it has zero value and the empty signature.
+
+From PQ, the empty signature is the leanXMSS signature of zero bytes.
 
 Either condition failing returns the self-build payment error. -/
 theorem checkBidBuilder_selfBuild_of_pq {signed : SignedExecutionPayloadBid preset fork}
@@ -66,13 +67,7 @@ theorem checkBidBuilder_selfBuild_of_pq {signed : SignedExecutionPayloadBid pres
 
 /-- The checks of an external bid run in order of lookup, activity, version, balance and signature.
 
-The first check that fails gives the error, and a bid that passes them all returns the signature
-check.
-
-The balance check fails on a debt of 2^64 or more, on a minimum balance of 2^64 or more, and on a
-balance that does not cover the bid.
-
-A signature verifier error is returned as given. -/
+The first that fails gives the error, and a bid that passes all of them gets the signature check. -/
 theorem checkBidBuilder_external_eq {signed : SignedExecutionPayloadBid preset fork}
     (external : signed.message.builderIndex ≠ BUILDER_INDEX_SELF_BUILD) :
     checkBidBuilder config checks state gloas signed =
@@ -85,10 +80,12 @@ theorem checkBidBuilder_external_eq {signed : SignedExecutionPayloadBid preset f
         if ¬ (builder.depositEpoch < state.finalizedCheckpoint.epoch ∧
             builder.withdrawableEpoch = FAR_FUTURE_EPOCH) then .error (.builderNotActive index)
         else if builder.version ≠ PAYLOAD_BUILDER_VERSION then .error (.notPayloadBuilder index)
+        -- The balance check fails on a debt, or a debt plus the minimum deposit, of 2^64 or more.
         else if 2 ^ 64 ≤ debt then .error (.accessor (.balanceOverflow debt))
         else if 2 ^ 64 ≤ minBalance then .error (.accessor (.arith .overflow))
         else if ¬ minBalance + signed.message.value.toNat ≤ builder.balance.toNat then
           .error (.bidNotCovered index)
+        -- A signature verifier error is returned as given.
         else
           verifyExecutionPayloadBidSignature config checks state gloas signed >>= fun valid =>
             ensure (valid = true) (.invalidBidSignature index signed.message.slot) := by
@@ -126,8 +123,7 @@ theorem checkBidBuilder_external_eq {signed : SignedExecutionPayloadBid preset f
       · simp only [ne_eq, version, ↓reduceIte, not_false_eq_true]
     · simp only [active, ↓reduceIte, not_false_eq_true]
 
-/-- An external bid passes exactly when its builder is registered and passes the other four
-checks. -/
+/-- An external bid passes exactly when its builder is registered and passes the other checks. -/
 theorem checkBidBuilder_external_ok_iff {signed : SignedExecutionPayloadBid preset fork}
     (external : signed.message.builderIndex ≠ BUILDER_INDEX_SELF_BUILD) :
     checkBidBuilder config checks state gloas signed = .ok () ↔
