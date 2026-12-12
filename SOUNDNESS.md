@@ -6229,7 +6229,7 @@ With the BLS checks, these two theorems give the hypotheses `committees` and `va
 Every other premise of that theorem reads the attestation only through its data.
 On the data they are the inclusion window, that the target epoch is the previous or the current epoch and is the epoch of the slot, the source checkpoint, and from Gloas the index of a vote for its own slot.
 The aggregate has the shared data (`computeOnChainAggregate_data`, `Consensus/Proofs/OnChainAggregate.lean`), so those premises on the shared data are premises on the aggregate.
-From Electra and within one fork, `processAttestation_onChainAggregate_of_gossip` (same file) composes these results: the attestation step with the BLS checks accepts the on-chain aggregate of network aggregates that gossip accepted.
+From Electra and within one fork, `processAttestation_onChainAggregate_of_gossip` (same file) composes these results: under the premises below, the attestation step with the BLS checks accepts the on-chain aggregate of network aggregates that gossip accepted.
 It takes the premises of `onChainAggregate_checks_of_gossip_of_runKept` on the gossip and the runs, and those of `processAttestation_exists_ok` on the shared data and on the state of the block.
 It needs no premise that the aggregate signature is not the point at infinity: `computeOnChainAggregate` returns no aggregate at that point, as `computeOnChainAggregate_spec` states.
 Each attester then holds the timely target flag in the epoch of the target, when the target root matches, as `processAttestation_exists_ok` gives.

@@ -23,7 +23,9 @@ The committees differ; with bounds on the state, no validator attests in two of 
 
 When each passes the indexed check at a state, so does that attestation.
 
-When each passes the committee check at a state, so does that attestation, and the step accepts it.
+When each passes the committee check at a state, so does that attestation.
+
+Under bounds on a later state, the attestation step accepts it there.
 
 The source is the on-chain aggregate of the Electra honest validator guide.
 -/
@@ -728,7 +730,7 @@ theorem computeOnChainAggregate_data {electra : .pectra ≤ fork}
     perm.subset (List.mem_map_of_mem (List.mem_of_mem_head? firstHead))
   rw [firstData, sameData _ member]
 
-/-- **From Electra, the attestation step accepts the on-chain aggregate of accepted aggregates.**
+/-- **From Electra, under bounds on a block state, its step accepts the on-chain aggregate.**
 
 The network aggregates share one data, and gossip accepts each of them at its vote state.
 
