@@ -377,6 +377,18 @@ theorem onTickPerSlot_frame {timeMs : UInt64} {after : Store preset fork}
         exact ⟨rfl, rfl, CheckpointsAdvance.of_eq (by rfl) (by rfl), rfl, rfl, _, .inl rfl,
           .refl _, rfl⟩
 
+/-- With a current slot, the count is the slot less the current slot, or zero past it. -/
+theorem slotsUntil_of_ok {slot current : Slot}
+    (clock : store.getCurrentSlot config = .ok current) :
+    store.slotsUntil config slot = slot.toNat - current.toNat := by
+  simp [slotsUntil, clock]
+
+/-- With no current slot, the count is zero. -/
+theorem slotsUntil_of_error {slot : Slot} {error : ForkChoiceError}
+    (clock : store.getCurrentSlot config = .error error) :
+    store.slotsUntil config slot = 0 := by
+  simp [slotsUntil, clock]
+
 /-- The catch-up loop keeps every property of a store that each tick within a slot keeps. -/
 theorem tickToSlot_preserves {P : Store preset fork → Prop} {tickSlot : Slot}
     {start after : Store preset fork}
@@ -515,7 +527,7 @@ theorem tickToSlot_ne_tickNotAdvancing {tickSlot slot : Slot} (start : Store pre
                     computeSlotAtTimeMs_computeTimeAtSlotMs (slotDuration_pos current) t]
                   rfl
                 obtain ⟨-, nextValue⟩ := addChecked_ok_iff.mp n
-                simp only [slotsUntil, slot, current]
+                rw [slotsUntil_of_ok slot, slotsUntil_of_ok current]
                 have := UInt64.lt_iff_toNat_lt.mp lt
                 simp only [UInt64.toNat_one] at nextValue
                 omega
