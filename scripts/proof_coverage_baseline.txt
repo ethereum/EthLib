@@ -7984,6 +7984,15 @@ touched glamsterdam EthLib.Consensus.Store.shouldBuildOnFull
 touched hegota EthLib.Consensus.Store.shouldBuildOnFull
 touched glamsterdam EthLib.Consensus.Store.shouldExtendPayload
 touched hegota EthLib.Consensus.Store.shouldExtendPayload
+touched phase0 EthLib.Consensus.Store.slotsUntil
+touched altair EthLib.Consensus.Store.slotsUntil
+touched bellatrix EthLib.Consensus.Store.slotsUntil
+touched shapella EthLib.Consensus.Store.slotsUntil
+touched dencun EthLib.Consensus.Store.slotsUntil
+touched pectra EthLib.Consensus.Store.slotsUntil
+touched fusaka EthLib.Consensus.Store.slotsUntil
+touched glamsterdam EthLib.Consensus.Store.slotsUntil
+touched hegota EthLib.Consensus.Store.slotsUntil
 touched phase0 EthLib.Consensus.Store.storeTargetCheckpointState
 touched altair EthLib.Consensus.Store.storeTargetCheckpointState
 touched bellatrix EthLib.Consensus.Store.storeTargetCheckpointState
