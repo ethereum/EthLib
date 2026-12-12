@@ -2927,7 +2927,7 @@ From Hegotá a run fails as not yet specified, so there is no gas used to state.
 
 `dataCost_eq_calldataTokens` (`Execution/Proofs/Transactions/Validity.lean`) proves that from Istanbul the intrinsic price of call data is 4 gas per token of EIP-7623.
 From Pectra to BPO5 the floor counts the same tokens, at 10 gas each, by the definition of `floorTokens`.
-`calldataTokens_append` and `floorTokens_append` state that the counts add over concatenation, and `size_le_calldataTokens` and `calldataTokens_le_four_mul_size` bound them by one and four per byte.
+`calldataTokens_append` and `floorTokens_append` state that the counts add over concatenation, and `size_le_calldataTokens` and `calldataTokens_le_four_mul_size` bound the tokens of call data by one and four per byte.
 `accessListDataCost_of_glamsterdam_le` proves that from Glamsterdam the data price of an access list is 64 gas per byte, by EIP-7981 and EIP-7976, and `accessListDataCost_of_lt_glamsterdam` that it is 0 before.
 `accessListBytes_append` and `accessListDataCost_append` state that the bytes and the price add over concatenation, and `twenty_mul_length_le_accessListBytes` gives at least 20 bytes per address.
 
@@ -8595,7 +8595,7 @@ In a valid view, the raw answer for a canonical block after the lowest hashes to
 The proof uses the list built by execution and the state transition's check of its hash.
 `Valid.blockAccessList_answers` proves that both methods succeed when a non-pending query resolves to such a block with a retained list.
 `Valid.check_accessList` derives the retained list's order, uniqueness and gas-limit checks from execution.
-`dispatchMethod_blockAccessList` and `dispatchMethod_rawBlockAccessList` connect the public RPC method names to the view methods after parameter decoding.
+`ChainView.dispatchMethod_blockAccessList` and `ChainView.dispatchMethod_rawBlockAccessList` connect the public RPC method names to the view methods after parameter decoding.
 `Valid.dispatchMethod_blockAccessList_answers` proves that both dispatched replies recover the checked retained list and that the raw bytes hash to its header.
 The lowest block, side blocks and the pending block are inputs, so that hash guarantee does not cover their retained lists.
 
@@ -8790,7 +8790,7 @@ The list is not iterated to a fixed point, so a call whose accesses change with 
 EthLib specifies its request, the checks before the execution, and the simulated blocks.
 The reader rejects a key outside the schema of block or account overrides (`blockOverrides_unknown_key`, `accountOverride_unknown_key`, `Proofs/Rpc/Simulate.lean`).
 It rejects an account override with both `state` and `stateDiff`, even when one is `null` (`accountOverride_state_and_stateDiff`).
-A rejected override rejects the whole request (`simulatePayload_rejects` and the lemmas before it), with code `-32602` (`dispatchMethod_simulate_rejected`).
+A rejected override rejects the whole request (`simulatePayload_rejects` and the lemmas before it), with code `-32602` (`dispatchMethod_simulate_rejected`, `Proofs/Rpc/Methods.lean`).
 Each block keeps the number and the time that the request gives it (`planBlocks_number`, `planBlocks_time`).
 Without these overrides, the order check passes while the last number and the last time stay below `2^64` (`checkOrder_planBlocks_of_none`).
 It passes exactly when the numbers and the times strictly increase from the base block, gap blocks included, and each stays below `2^64` (`checkOrder_planBlocks_iff`).
