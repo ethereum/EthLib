@@ -9,9 +9,9 @@ public import EthLib.Execution.Proofs.Evm.Gas.StateGas
 
 The theorems below cover the prices, the first checks and the refill of a creation.
 
-A run of a successful step of CREATE or CREATE2 names what the step does before its launch.
-
 They also cover the code that it deploys, the memory that it leaves and the address of a collision.
+
+A run of a successful step of CREATE or CREATE2 names what the step does before its launch.
 
 Every instruction that may send a message keeps the size of memory a multiple of 32.
 -/
@@ -117,9 +117,9 @@ theorem genericCreate_eq_ok {evm : Evm fork Meter} {value : U256} {initCode : By
   genericCreateUsing_eq_ok h
 
 omit [GasMeter Meter] in
-/-- The steps of a successful CREATE or CREATE2 before its launch: the pops and the charge.
+/-- What a successful CREATE or CREATE2 does before its launch: pops, one charge and two checks.
 
-Only the launch reads the value, and it is not a field, since the handler gives its result. -/
+The launch is not a field, since the handler of the step gives its result. -/
 structure CreateStepRun (create2 : Bool) (evm : Evm fork Meter) where
   /-- The value that the creation sends. -/
   value : U256
@@ -151,7 +151,7 @@ structure CreateStepRun (create2 : Bool) (evm : Evm fork Meter) where
     --
     -- From Glamsterdam the step checks it before the pops.
     --
-    -- Before Glamsterdam it checks it after the charge.
+    -- Before Glamsterdam it checks it after the charge and the limit of the init code.
     evm.message.isStatic = false
   /-- From Shanghai, the init code fits the limit of EIP-3860. -/
   initCodeOk :
@@ -161,7 +161,9 @@ structure CreateStepRun (create2 : Bool) (evm : Evm fork Meter) where
     fork ≥ .shapella →
       (memoryReadBytes paid.memory start.toNat size.toNat).size ≤ maxInitCodeSize fork
 
-/-- A successful step of CREATE or CREATE2 gives a run, and the launch from its frame gives `r`.
+/-- With any handler, a successful step of CREATE or CREATE2 gives a run.
+
+The launch from the frame after the charge gives the result of the step.
 
 The launch sends the value, with the init code of the grown memory and the salt of CREATE2 only. -/
 theorem createStepUsing_run {α : Type}

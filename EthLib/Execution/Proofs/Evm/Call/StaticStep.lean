@@ -175,9 +175,7 @@ theorem createStep_ne_ok_of_isStatic {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (static : evm.message.isStatic = true) :
     createStep create2 evm ≠ .ok result := fun h => by
   obtain ⟨run, -⟩ := createStepUsing_run h
-  have notStatic := run.dynamicOk
-  rw [static] at notStatic
-  cases notStatic
+  exact absurd run.dynamicOk (by simp [static])
 
 /-- A frame that runs a static message.
 

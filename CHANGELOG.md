@@ -3645,8 +3645,8 @@ Not yet released.
   On master the 2 are `processDepositRequest_ok` and `processDepositRequest_of_fusaka`.
 
 - In Lean, `CreateStepRun` (`Execution/Proofs/Evm/Call/Create.lean`) names the steps of a successful CREATE or CREATE2 before its launch ([#6103](https://github.com/ethereum/EthLib/issues/6103)).
-  It holds the value, the start and the size of the init code, the salt of CREATE2 and the rest of the stack.
-  Their fact, `stackOk`, states that the stack before the step holds them in that order.
+  It holds the value that the creation sends, the start and the size of the init code, the salt of CREATE2 and the rest of the stack.
+  The fact `stackOk` states that the stack before the step holds the value, the start and the size, then the salt for CREATE2 only, on top of the rest.
   It holds the frame after the pops and the charge of the price and the growth of memory, `paid`.
   `sameContext` states that this frame keeps the context of the frame before the step.
   `memoryOk` states that its memory is the memory before the step, grown for the init code.
@@ -3667,7 +3667,7 @@ Not yet released.
   The check then breaks 18 proofs outside `Execution/Proofs/Evm/Call/Create.lean`, against 27 on master.
   In that file it breaks 1, `createStepUsing_run`, against 4 on master.
   The 18 break on both sides.
-  They are `createStepUsing_steps` and `createStep_decreases` (`Execution/Evm/Call/Create.lean`), and 8 more proofs that take `createStepUsing_steps` apart by position.
+  10 of them state or read `createStepUsing_steps`: that statement, `createStep_decreases` (`Execution/Evm/Call/Create.lean`), and 8 more proofs that take it apart by position.
   Those 8 are `createStep_child_gas` (`Execution/Proofs/Evm/Call/ChildGas.lean`), `resultKept_createStep` (`Execution/Proofs/Evm/Call/Halts.lean`), `keeps_createStep` (`Execution/Proofs/Evm/Call/LogsPaid.lean` and `Execution/Proofs/Evm/Call/MemoryPaid.lean`), `createStep_keeps` (`Execution/Proofs/Evm/Call/MeterSteps.lean`), `shortCaller_createStep` (`Execution/Proofs/Evm/Call/NoninterferenceRun.lean`), `createStep_paysSlots` (`Execution/Proofs/Evm/Call/SlotSurplusCalls.lean`) and `createStep_follows` (`Execution/Proofs/Evm/OpTables/Messages.lean`).
   The other 8 unfold the step.
   They are `map_createStepUsing` (`Execution/Proofs/Evm/Call/Charges.lean`), `noMiss_createStep` (`Execution/Proofs/Evm/Call/MissingCode.lean`), `createStep_eq` (`Execution/Proofs/Evm/Call/Noninterference.lean`), `fine_createStep` (`Execution/Proofs/Evm/Call/StateAborts.lean`), `cls_createStep` (`Execution/Proofs/Evm/Call/StateErrors.lean`), `createStep_child` (`Execution/Proofs/Evm/Logic/Create.lean`), `createStep_fails` (`Execution/Proofs/Evm/OpTables/FailsMessages.lean`) and `createStep_swapsCode` (`Execution/Proofs/Evm/Padding/Messages.lean`).
