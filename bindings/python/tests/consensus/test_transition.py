@@ -12,7 +12,7 @@ from ethlib.networking import snappy
 from raising import raises
 
 from . import rejections
-from .containers import FORKS, PQ_DATA_XFAIL, holds_pq_data
+from .containers import FORKS
 from .test_data_column import replacements
 from .test_gossip_validation import disagreement
 
@@ -194,11 +194,6 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                         marks=[
                             pytest.mark.archive(name),
                             *disagreement(f"{preset}/{case.relative_to(base).as_posix()}"),
-                            *(
-                                [PQ_DATA_XFAIL]
-                                if holds_pq_data(fork, None, handler, case.name)
-                                else []
-                            ),
                         ],
                     )
                 )

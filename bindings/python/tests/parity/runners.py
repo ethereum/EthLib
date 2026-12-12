@@ -12,9 +12,7 @@ import pytest
 from consensus.containers import (
     CONTAINERS,
     FORKS as CONSENSUS_FORK,
-    PQ_DATA_SIZES,
     case_forks,
-    holds_pq_data,
 )
 from consensus.test_epoch_processing import HANDLERS as EPOCH_STEPS, runs as runs_epoch_step
 from consensus.test_fork import runs as runs_upgrade
@@ -944,18 +942,8 @@ RUNNERS = {
 }
 
 
-def _holds_pq_data(case: Case) -> bool:
-    """Whether a Heze case may hold PQ data of the pinned sizes, so that it waits for them."""
-    runner, *rest = case.group.split("/")
-    path = Path(case.path)
-    container = rest[0] if runner == "ssz_static" else None
-    return holds_pq_data(case.fork, container, path.parent.name, path.name)
-
-
 def runner(case: Case):
     """The runner of a case, or `None` if EthLib cannot run it yet."""
-    if _holds_pq_data(case):
-        return None
     if case.fork in BOGOTA_NETWORKS and (
         case.suite != BOGOTA_DEVNET or case.group in _BOGOTA or _DROPPED_8298_DIR in case.path
     ):
@@ -996,8 +984,6 @@ def plan(case: Case) -> str | None:
         if case.suite != BOGOTA_DEVNET:
             return _OTHER_BOGOTA[case.suite]
         return _DROPPED_8298 if _DROPPED_8298_DIR in case.path else _BOGOTA.get(case.group)
-    if _holds_pq_data(case):
-        return PQ_DATA_SIZES
     for table in (NOT_YET_AT.get(case.fork, {}), NOT_YET):
         for key in (case.group, case.group.split("/")[0]):
             if (entry := table.get(key)) is not None:

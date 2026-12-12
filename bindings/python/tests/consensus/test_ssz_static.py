@@ -12,7 +12,7 @@ from ethlib.errors import SszError
 from ethlib.networking import snappy
 from raising import raises, raises_shape
 
-from .containers import CONTAINERS, FORKS, HEZE_PQ_DATA, PQ_DATA_SIZES, case_forks, holds_pq_data
+from .containers import CONTAINERS, FORKS, case_forks
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "ssz_static"
 
@@ -42,35 +42,8 @@ def test_every_case_is_a_known_container():
     assert found == set(CONTAINERS)
 
 
-# The four containers of EIP-8483 hold PQ data in every case.
-REGISTRATIONS = {
-    "ValidatorPQRegistrationRequest",
-    "ValidatorPQRegistration",
-    "BuilderPQRegistrationRequest",
-    "BuilderPQRegistration",
-}
-
-# The vendored Heze cases whose container can hold PQ data but whose lists are empty.
-# Each is a preset, a container and a suite.
-WITHOUT_PQ_DATA = {
-    ("minimal", container, "ssz_nil") for container in HEZE_PQ_DATA - REGISTRATIONS
-} | {("minimal", "SignedExecutionPayloadEnvelope", "ssz_random_chaos")}
-
-
-def _holds_pq_data(preset: str, fork: str, container: str, case: Path) -> bool:
-    """Whether a vendored case holds PQ data of the pinned sizes, which EthLib cannot decode yet."""
-    suite = case.parent.name
-    return (
-        holds_pq_data(fork, container, suite, case.name)
-        and (preset, container, suite) not in WITHOUT_PQ_DATA
-    )
-
-
-def _params(
-    cases: list[tuple[str, str, str, Path]], failure: type[Exception]
-) -> list[pytest.ParameterSet]:
-    """The cases, each Heze case that holds PQ data marked to fail with the exception."""
-    mark = pytest.mark.xfail(raises=failure, strict=True, reason=PQ_DATA_SIZES)
+def _params(cases: list[tuple[str, str, str, Path]]) -> list[pytest.ParameterSet]:
+    """The cases, each as a test parameter."""
     return [
         pytest.param(
             preset,
@@ -78,13 +51,12 @@ def _params(
             container,
             case,
             id=f"{preset}-{fork}-{container}-{case.relative_to(FILES).as_posix()}",
-            marks=[mark] if _holds_pq_data(preset, fork, container, case) else [],
         )
         for preset, fork, container, case in cases
     ]
 
 
-@pytest.mark.parametrize("preset, fork, container, case", _params(_cases(), SszError))
+@pytest.mark.parametrize("preset, fork, container, case", _params(_cases()))
 def test_case(preset, fork, container, case):
     _check(preset, fork, container, case)
 
@@ -118,7 +90,7 @@ def _over_limit() -> list[tuple[str, str, str, Path]]:
 
 
 # A case with PQ data fails to decode at the size of its PQ data, so the pattern of the limit fails.
-@pytest.mark.parametrize("preset, fork, container, case", _params(_over_limit(), AssertionError))
+@pytest.mark.parametrize("preset, fork, container, case", _params(_over_limit()))
 def test_list_past_its_limit_does_not_decode(preset, fork, container, case):
     check_past_limit(preset, fork, container, case)
 
@@ -257,20 +229,6 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                 container = case.relative_to(base / fork / "ssz_static").parts[0]
                 if _within(container, fork):
                     marks = [pytest.mark.archive(name)]
-                    # An archived case gives its value, which names its PQ data when it has some.
-                    # Its bytes fail to decode, or decode to other values when the sizes fit.
-                    # A case of the suite of limits gives no value, and its name says what it fills.
-                    suite = case.parent.name
-                    if suite == "ssz_limit":
-                        held = holds_pq_data(fork, container, suite, case.name)
-                    else:
-                        held = fork == "heze" and "pq_data:" in (case / "value.yaml").read_text()
-                    if held:
-                        marks.append(
-                            pytest.mark.xfail(
-                                raises=(SszError, AssertionError), strict=True, reason=PQ_DATA_SIZES
-                            )
-                        )
                     cases.append(
                         pytest.param(
                             preset,
