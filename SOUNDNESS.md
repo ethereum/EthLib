@@ -11177,10 +11177,17 @@ The calls on `/eth/v1/validator/{pubkey}/` with `feerecipient`, `gas_limit` and 
 Each setting maps keys to values, and a key without a mapping gets the default that the client fixes at its start.
 For each of the three settings, a set then a get of the key gives the value set (`Setting.get_set`, `Consensus/Proofs/KeymanagerApi/Settings.lean`), and a delete then a get gives the default (`Setting.get_of_delete`).
 A set or a delete on one key leaves the value of every other key unchanged (`Setting.get_set_of_ne`, `Setting.get_of_delete_of_ne`).
-Each call on a key that the client does not manage gets HTTP 404, "The key was not found on the server", as the source gives for the get, the set and the delete, and changes nothing (`handle_of_isManaged_eq_false`), and a delete on a key that it manages removes its mapping (`Setting.delete_of_isManaged`).
+
+The source lists HTTP 404 for the get, the set and the delete.
+For a key that the client does not manage, each call returns HTTP 404, "The key was not found on the server", and changes nothing (`handle_of_isManaged_eq_false`).
 A set through the API that gets HTTP 202, then a get, gives the value set (`handle_get_of_handle_set`).
-A set of the zero fee recipient gets HTTP 400 and changes nothing (`handle_feeRecipient_zero`).
-The three settings meet the law that these statements take (`feeRecipientSetting_lawful`, `gasLimitSetting_lawful`, `graffitiSetting_lawful`).
+For a managed key, setting the fee recipient to zero returns HTTP 400 and changes nothing (`handle_feeRecipient_zero`).
+
+For a managed key, a delete removes any mapping (`Setting.delete_of_isManaged`).
+It answers HTTP 204 even if there was none (`handle_delete_of_isManaged`), and a get of the key then answers from the default of the setting (`handle_get_of_handle_delete`).
+A delete on one key leaves the get of every other key unchanged (`handle_get_of_handle_delete_of_ne`).
+Each get result above assumes that the setting stores the supplied mappings and preserves the client's local and remote keys.
+All three settings satisfy this law (`feeRecipientSetting_lawful`, `gasLimitSetting_lawful`, `graffitiSetting_lawful`).
 The Python suite runs the example of issue #2140 on the fee recipient, and sets a gas limit and a graffiti.
 
 The set of each setting, the gas limit included, requires its body, as the source marks it.
@@ -11213,7 +11220,8 @@ The resolved entries keep the order of the list, one for each builder.
 `builderConfigCalls_get_of_set_resolved` shows that a set of a resolved configuration, then a get, answers it again, when it is within the bounds of the schema and its entries differ in URL or data.
 Through the bindings, the data of a get meets these conditions, since the readers bound the stored values and apply the rules of a set to the configuration of the client too.
 No theorem shows that yet, since the configuration of a client in the Lean model carries no such invariant.
-`builderConfigCalls_get_of_delete` shows that a delete answers HTTP 204 and that a get then answers what a key never set gets, the configuration of the client.
+`builderConfigCalls_get_of_delete` applies `handle_delete_of_isManaged` and `handle_get_of_handle_delete` to the builder configuration.
+After HTTP 204, a get resolves the empty configuration against the client's own one, as for a key never configured, and answers HTTP 500 if the client's one does not resolve.
 A set is refused with HTTP 400 when two entries share their URL and their authentication data, omitted data compared as the default data of the URL, as the schema says.
 A set whose body is no object is refused with HTTP 400 too, and keeps the state (`readBuilderConfigSetting_nonObject`, `builderConfigCalls_post_nonObject`).
 The schema types the body as an object, though it requires no field, and the reader of an optional field refuses any other value (`optionalField_nonObject`, `Consensus/Proofs/KeymanagerApi/Types.lean`).

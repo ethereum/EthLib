@@ -1638,6 +1638,13 @@ Not yet released.
   `processMessage_callMessage_of_delegatedPrecompile` (`Execution/Proofs/Evm/Call/Instructions.lean`) states it for the message of a call whose callee delegates to an address that the transaction maps to a precompile.
   `processMessageCall_of_delegatedPrecompile` (`Execution/Proofs/Transactions/PrecompileDelegation.lean`) states it from Pectra for a call transaction whose recipient delegates to such an address: it ends with no error and no output.
 
+- In Lean, after a delete on a managed key answers HTTP 204, a get of that key answers the default of the setting.
+  `handle_get_of_handle_delete` (new, `Consensus/Proofs/KeymanagerApi/Settings.lean`) shows it for any setting that stores its mappings and keeps the client's keys.
+  `handle_get_of_handle_delete_of_ne` (new, same file) shows that a delete on one key leaves the get of every other key unchanged.
+  `handle_delete_of_isManaged` (new, same file) shows that a delete on a managed key answers HTTP 204, even if the key has no mapping.
+  `SettingCalls.isManaged_handle` and `SettingCalls.handle_get_of_isManaged` (new, same file) state that a call on such a setting keeps the keys that the client manages, and what a get on a managed key answers.
+  No rule changes.
+
 - In Lean, `BuilderConfigSetting.resolve_eq_ok` (`Consensus/Proofs/KeymanagerApi/BuilderConfig.lean`) states each term of a builder configuration that the Keymanager API resolves, as [`builder_entry.yaml`](https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/types/builder_entry.yaml) defines it.
   A floor or a weight is the entry's own, else the default of the key, else that of the client.
   A cap on the execution payment is the entry's own, else that of the client.
