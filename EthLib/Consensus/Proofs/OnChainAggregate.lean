@@ -639,6 +639,51 @@ theorem onChainAggregate_checks_of_gossip (electra : .pectra ≤ fork)
   obtain ⟨-, -, _, -, pass⟩ := each aggregate member
   exact pass.valid
 
+/-- From Electra, the on-chain aggregate of network aggregates of one data has that data. -/
+theorem computeOnChainAggregate_data {electra : .pectra ≤ fork}
+    {networkAggregates : List (Attestation preset fork)} {attestation : Attestation preset fork}
+    {data : AttestationData}
+    -- Assume that the network aggregates share the data.
+    (sameData : ∀ aggregate ∈ networkAggregates, aggregate.data = data)
+    (joined : computeOnChainAggregate electra networkAggregates = .ok (some attestation)) :
+    attestation.data = data := by
+  obtain ⟨ordered, perm, -, -, -, -, -, first, firstHead, firstData⟩ :=
+    computeOnChainAggregate_spec joined
+  -- The first entry is one of the network aggregates.
+  have member : first.2 ∈ networkAggregates :=
+    perm.subset (List.mem_map_of_mem (List.mem_of_mem_head? firstHead))
+  rw [firstData, sameData _ member]
+
+/-- From Electra, the target of the shared data of accepted aggregates is the epoch of its slot.
+
+It assumes that gossip accepts each aggregate, and that their on-chain aggregate exists. -/
+theorem slotEpoch_of_gossip (electra : .pectra ≤ fork)
+    {config : Config} {signedAggregates : List (SignedAggregateAndProof preset fork)}
+    {data : AttestationData} {attestation : Attestation preset fork}
+    -- Assume that the signed aggregates share one data.
+    (sameData : ∀ signed ∈ signedAggregates, signed.message.aggregate.data = data)
+    -- Assume that gossip accepts each of them, at a store whose state for their vote is `state`.
+    (accepted : ∀ signed ∈ signedAggregates, ∃ (seen : Seen) (store : Store preset fork)
+      (statuses : PayloadStatuses) (currentTimeMs : UInt64),
+      validateAggregateAndProof config .bls seen store statuses signed currentTimeMs =
+        .ok .accept ∧
+      store.blockStateAtEpoch config .bls data.beaconBlockRoot data.target.epoch = .ok state)
+    (joined : computeOnChainAggregate electra (signedAggregates.map (·.message.aggregate)) =
+      .ok (some attestation)) :
+    data.target.epoch = computeEpochAtSlot preset data.slot := by
+  -- The on-chain aggregate exists, so some signed aggregate was accepted.
+  obtain ⟨ordered, permuted, -, -, -, -, -, first, firstHead, -⟩ :=
+    computeOnChainAggregate_spec joined
+  obtain ⟨signed, signedMember, -⟩ :=
+    List.mem_map.mp (permuted.mem_iff.mp (List.mem_map_of_mem (List.mem_of_head? firstHead)))
+  obtain ⟨_, _, _, _, acceptedOne, -⟩ := accepted signed signedMember
+  obtain ⟨-, index, -, inCommittee⟩ :=
+    (validateAggregateAndProof_eq_accept_iff_of_electra electra).mp acceptedOne
+  obtain ⟨_, -, pass⟩ := AggregateChecksPass.of_accept inCommittee
+  -- Gossip checks that the target is the epoch of the slot.
+  rw [← sameData signed signedMember]
+  exact pass.slotEpoch
+
 /-- From Electra, within one fork, the on-chain aggregate passes two checks at a later state.
 
 The aggregates share one data, gossip accepts each of them, their committees differ, and they join.
@@ -692,20 +737,14 @@ theorem onChainAggregate_checks_of_gossip_of_runKept (electra : .pectra ≤ fork
   obtain ⟨checked, valid⟩ := onChainAggregate_checks_of_gossip electra sameData accepted
     within small distinct joined
   -- The attestation has the shared data, and gossip checked that its target is its slot's epoch.
-  obtain ⟨ordered, permuted, -, -, -, -, -, first, firstHead, firstData⟩ :=
-    computeOnChainAggregate_spec joined
-  obtain ⟨signed, signedMember, signedEq⟩ :=
-    List.mem_map.mp (permuted.mem_iff.mp (List.mem_map_of_mem (List.mem_of_head? firstHead)))
   have attestationData : attestation.data = data :=
-    firstData.trans (signedEq ▸ sameData signed signedMember)
-  obtain ⟨_, _, _, _, acceptedOne, -⟩ := accepted signed signedMember
-  obtain ⟨-, index, -, inCommittee⟩ :=
-    (validateAggregateAndProof_eq_accept_iff_of_electra electra).mp acceptedOne
-  obtain ⟨_, -, pass⟩ := AggregateChecksPass.of_accept inCommittee
+    computeOnChainAggregate_data (fun aggregate member => by
+      obtain ⟨signed, signedMember, rfl⟩ := List.mem_map.mp member
+      exact sameData signed signedMember) joined
   have slotEpoch : attestation.data.target.epoch =
       computeEpochAtSlot preset attestation.data.slot := by
-    rw [attestationData, ← sameData signed signedMember]
-    exact pass.slotEpoch
+    rw [attestationData]
+    exact slotEpoch_of_gossip electra sameData accepted joined
   -- The activity of that epoch is fixed in the common state.
   have fixed : computeEpochAtSlot preset data.slot ≤ activityFixedEpoch common := by
     rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
@@ -715,26 +754,11 @@ theorem onChainAggregate_checks_of_gossip_of_runKept (electra : .pectra ≤ fork
   exact voteRun.attestationChecks electra blockRun voteContext blockContext final fixed
     voteInRing blockInRing slotEpoch checked valid
 
-/-- From Electra, the on-chain aggregate of network aggregates of one data has that data. -/
-theorem computeOnChainAggregate_data {electra : .pectra ≤ fork}
-    {networkAggregates : List (Attestation preset fork)} {attestation : Attestation preset fork}
-    {data : AttestationData}
-    -- Assume that the network aggregates share the data.
-    (sameData : ∀ aggregate ∈ networkAggregates, aggregate.data = data)
-    (joined : computeOnChainAggregate electra networkAggregates = .ok (some attestation)) :
-    attestation.data = data := by
-  obtain ⟨ordered, perm, -, -, -, -, -, first, firstHead, firstData⟩ :=
-    computeOnChainAggregate_spec joined
-  -- The first entry is one of the network aggregates.
-  have member : first.2 ∈ networkAggregates :=
-    perm.subset (List.mem_map_of_mem (List.mem_of_mem_head? firstHead))
-  rw [firstData, sameData _ member]
-
 /-- **From Electra, under bounds on a block state, its step accepts the on-chain aggregate.**
 
-The network aggregates share one data, and gossip accepts each of them at its vote state.
+It takes the premises of the checks of the aggregate at a later state.
 
-That state and the state of the block follow one common state by runs within one fork.
+It takes those of the attestation step on the shared data and that state.
 
 Each attester then holds the timely target flag in the epoch of the target, when the root matches.
 -/
@@ -797,8 +821,6 @@ theorem processAttestation_onChainAggregate_of_gossip (electra : .pectra ≤ for
     -- Assume that the target is the current or the previous epoch of `block`.
     (recent : data.target.epoch = getPreviousEpoch block ∨
       data.target.epoch = getCurrentEpoch block)
-    -- Assume that the target is the epoch of the slot of the data.
-    (slotEpoch : data.target.epoch = computeEpochAtSlot preset data.slot)
     -- Assume that `block` comes at least the least inclusion delay after that slot.
     (past : data.slot.toNat < block.slot.toNat)
     (early : data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ block.slot.toNat)
@@ -831,6 +853,8 @@ theorem processAttestation_onChainAggregate_of_gossip (electra : .pectra ≤ for
   obtain ⟨committees, valid⟩ := onChainAggregate_checks_of_gossip_of_runKept electra sameData
     accepted within small distinct joined voteRun blockRun voteContext blockContext final
     lookahead voteInRing blockInRing
+  -- Gossip checked that the target is the epoch of the slot.
+  have slotEpoch := slotEpoch_of_gossip electra sameData accepted joined
   subst aggregateData
   exact processAttestation_exists_ok (Nat.le_trans (by decide) electra) parentSlot roots gloasRoots
     slotRoom increment scaled holds participation room recent slotEpoch past early deadline

@@ -6231,6 +6231,7 @@ On the data they are the inclusion window, that the target epoch is the previous
 The aggregate has the shared data (`computeOnChainAggregate_data`, `Consensus/Proofs/OnChainAggregate.lean`), so those premises on the shared data are premises on the aggregate.
 From Electra and within one fork, `processAttestation_onChainAggregate_of_gossip` (same file) composes these results: under the premises below, the attestation step with the BLS checks accepts the on-chain aggregate of network aggregates that gossip accepted.
 It takes the premises of `onChainAggregate_checks_of_gossip_of_runKept` on the gossip and the runs, and those of `processAttestation_exists_ok` on the shared data and on the state of the block.
+It drops one of the latter: gossip already checks that the target epoch is the epoch of the slot (`slotEpoch_of_gossip`, same file).
 It needs no premise that the aggregate signature is not the point at infinity: `computeOnChainAggregate` returns no aggregate at that point, as `computeOnChainAggregate_spec` states.
 Each attester then holds the timely target flag in the epoch of the target, when the target root matches, as `processAttestation_exists_ok` gives.
 A vote and an inclusion on two sides of an upgrade stay open, as above.
