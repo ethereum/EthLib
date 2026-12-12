@@ -120,6 +120,10 @@ Not yet released.
   `Consensus/Proofs/Transition/BlockRewards.lean`: `processSyncAggregate_replay_ne` (new) shows that, with a positive reward and every member signed, the second run does not return its input unchanged; it may also fail.
   No existing statement changes.
 
+- In Lean, `shake256_prefix` (new, `Cryptography/Proofs/Hash/Keccak/Shake.lean`) proves the SHAKE256 prefix property of FIPS 202, Appendix A.2 ([#6147](https://github.com/ethereum/EthLib/pull/6147)).
+  For any message and byte counts `m ≤ n`, requesting `m` bytes gives the first `m` bytes of the `n`-byte output.
+  `squeezeBytes_prefix` (new, same file) states it for the squeezing phase, for any permutation, rate, state, start byte and output.
+
 - In Lean, the slots of the blocks along a run strictly increase (`block_slot_lt_of_chainSteps`, `Consensus/Proofs/Transition/RootLinks.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Two signed blocks that apply, with steps of a chain from the state after the first to the state before the second, have slots in strict order; `Run.block_slot_lt` (`ChainRoots.lean`) is its form for a run.
   `applySignedBlock_latestBlockHeader_slot` shows that a block that applies has a slot above that of the latest block header, which then has that slot; `ChainStep.latestBlockHeader_slot_le` and `latestBlockHeader_slot_le_of_chainSteps` show that no step lowers that slot.
