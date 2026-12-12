@@ -415,7 +415,8 @@ theorem merkleLayout_hashBound {shape : Desc} {value : Value} {layout : MerkleLa
     obtain ⟨sum, each⟩ := fieldsHashBound_zip total lengths
     refine ⟨?_, ?_⟩
     · simp only [MerkleLayout.nesting, MerkleLayout.ownCalls, Leaves.nestedCalls, Leaves.count,
-        Option.isSome_some, Bool.toNat_true, placeSlots_nestedCalls placed, placeSlots_length placed]
+        Option.isSome_some, Bool.toNat_true, placeSlots_nestedCalls placed,
+        placeSlots_length placed]
       rw [List.map_map] at sum
       omega
     · intro slots' same child inner member
@@ -668,7 +669,7 @@ private theorem isQueryBoundP_exceptT_bind {α β : Type}
   | error => exact isQueryBoundP_pure _ _ _
   | ok a => exact tail a member
 
-/-- The root of a progressive tree over `k` nodes makes at most `4 * k` oracle calls.
+/-- From level 0, the root of a progressive tree over `k` nodes makes at most `4 * k` oracle calls.
 
 From a later level, the first subtree may hold more leaves than nodes remain.
 
@@ -868,8 +869,9 @@ theorem rehash_queryBound (tree : CommitmentTree) :
     exact (isQueryBoundP_bind (combineM_queryBound _ _) fun _ _ => isQueryBoundP_pure _ _ 0).mono
       le_rfl
 
-/-- The extraction of the whole-value bound makes at most four times the count of the type:
-the root of each value, then the rehash of each expanded computation.
+/-- The extraction of the whole-value bound makes at most four times the count of the type.
+
+It roots each value, then rehashes each expanded computation.
 
 It holds for every two values, also values that do not fit the type. -/
 theorem extract_queryBound {shape : Desc} {calls : Nat} (counted : shape.hashBound = some calls)
@@ -889,8 +891,7 @@ theorem extract_queryBound {shape : Desc} {calls : Nat} (counted : shape.hashBou
             isQueryBoundP_pure _ _ 0
   · exact isQueryBoundP_pure _ _ _
 
-/-- The whole-value bound with the adversary's oracle calls `q` counted alone, for a type with a
-count `calls`.
+/-- The whole-value bound for an adversary of `q` oracle calls, on a type of count `calls`.
 
 A win has probability at most `(q + 4 * calls)^2 / 2^256`. -/
 theorem prEvent_wins_le_of_adversary {shape : Desc} {calls : Nat}

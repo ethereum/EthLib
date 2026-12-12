@@ -420,8 +420,8 @@ Two different leaves that climb to one body root give the inputs that `collision
 One leaf for two different headers is a win of the extraction of whole values, whose collision `collision_of_extract` finds.
 `prEvent_experimentWith_le` then gives `prEvent_executionWins_le`, which bounds a win by `Q^2 / N`.
 `extractExecution_queryBound` shows that the extraction makes at most four times the count of the header type, and at most 8 more calls, one per climbed node.
-The header type has a count at every fork, since none of its fields is a progressive list.
-`prEvent_executionWins_le_of_adversary` states the bound with `Q = q + 4 * n + 8` and `N = 2^256`, for an adversary of `q` queries, with `n` the count of the header type.
+`hashBound_executionPayloadHeader` shows that the header type has a count, `headerHashBound`, at every fork, since none of its fields is a progressive list.
+`prEvent_executionWins_le_of_adversary` states the bound with `Q = q + 4 * n + 8` and `N = 2^256`, for an adversary of `q` queries, with `n` that count.
 On the mainnet preset that count is 23 hashes before Deneb and 39 from Deneb, so `Q` is `q + 100` or `q + 164`; no theorem states these values.
 With SHA-256 as the answer table, `executionWins_sha256_iff` shows that a win is two different headers whose branches `isValidMerkleBranch` accepts, from the roots of the headers to the body root.
 `executionWins_of_isValidLightClientHeader` gives such a win for two valid headers with one body root and different execution headers.

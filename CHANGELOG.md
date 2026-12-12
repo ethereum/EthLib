@@ -60,6 +60,8 @@ Not yet released.
   `boundedCalls`, `Desc.fieldsHashBound`, `Desc.optionsHashBound`, `slotHashBound`, `MerkleLayout.ownCalls` and `Leaves.nestedCalls` are new definitions in the same file.
   Its helper statements are `boundedCalls_four_pow`, `merkleLayout_hashBound`, `merkleizeProgressiveUncheckedM_queryBound`, `rehash_queryBound`, and `CommitmentTree.messages_length_fork`, `perfectTrees_messages_length`, `bounded_messages_length`, `progressive_messages_length` and `withMixin_messages_length`.
   `placeSlots_length` (new, `Serialization/Proofs/Ssz/Codec/Layout.lean`) shows that a successful placement has one slot per position.
+  `hashTreeRootM_bytes48_queryBound`, `hashTreeRootM_bytes48List_queryBound` and `hashTreeRootM_bytes48Vector_queryBound` (`Serialization/Proofs/Ssz/BranchRandomOracle.lean`) are now corollaries of `hashTreeRootAtM_queryBound`, and the private `mapM_bytes48_queryBound` is gone; their statements do not change.
+  `headerHashBound` (new, `Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) is the count of the execution payload header type at a fork, and `hashBound_executionPayloadHeader` (new) shows that the type has that count.
 
 - In Lean, `processSyncCommitteeUpdates_draw` (new, `Consensus/Proofs/Transition/EpochParticipation.lean`) shows that a successful sync committee update in the last epoch of a period stores as the next committee the draw from the state before the update ([#6106](https://github.com/ethereum/EthLib/pull/6106)).
   `getNextSyncCommitteeIndices_eq_of_eq` and `getNextSyncCommittee_eq_of_eq` (new, `Totality/SyncCommittee.lean`) show that two states with the same slot, validators and mixes, at forks on the same side of Electra, draw the same next sync committee.
@@ -3801,7 +3803,7 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean, `extractExecution_queryBound` and `prEvent_executionWins_le_of_adversary` (`Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) no longer take `hroots`, the premise that the extraction of whole values makes at most `n` calls on every two headers (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  They take `n` as the count of the header type, `(SszType.desc (ExecutionPayloadHeader preset fork)).hashBound.getD 0`, and their bounds read `4 * n + 8` where they read `n + 8`.
+  Their bounds read `4 * headerHashBound preset fork + 8` where they read `n + 8`.
   Migration: drop the `hroots` argument.
 
 - In Lean, `Logic.popTopics_append` moves from `Execution/Proofs/Evm/Logic/Log.lean` to `Execution/Proofs/Evm/Instructions/LogData.lean`, as `popTopics_append` in the namespace `EthLib.Execution.Evm`, so that the LOG step lemmas use it ([#6047](https://github.com/ethereum/EthLib/pull/6047)).
