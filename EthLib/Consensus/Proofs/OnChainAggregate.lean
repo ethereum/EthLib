@@ -662,12 +662,11 @@ theorem slotEpoch_of_gossip (electra : .pectra ≤ fork)
     {data : AttestationData} {attestation : Attestation preset fork}
     -- Assume that the signed aggregates share one data.
     (sameData : ∀ signed ∈ signedAggregates, signed.message.aggregate.data = data)
-    -- Assume that gossip accepts each of them, at a store whose state for their vote is `state`.
+    -- Assume that gossip accepts each of them.
     (accepted : ∀ signed ∈ signedAggregates, ∃ (seen : Seen) (store : Store preset fork)
       (statuses : PayloadStatuses) (currentTimeMs : UInt64),
       validateAggregateAndProof config .bls seen store statuses signed currentTimeMs =
-        .ok .accept ∧
-      store.blockStateAtEpoch config .bls data.beaconBlockRoot data.target.epoch = .ok state)
+        .ok .accept)
     (joined : computeOnChainAggregate electra (signedAggregates.map (·.message.aggregate)) =
       .ok (some attestation)) :
     data.target.epoch = computeEpochAtSlot preset data.slot := by
@@ -676,7 +675,7 @@ theorem slotEpoch_of_gossip (electra : .pectra ≤ fork)
     computeOnChainAggregate_spec joined
   obtain ⟨signed, signedMember, -⟩ :=
     List.mem_map.mp (permuted.mem_iff.mp (List.mem_map_of_mem (List.mem_of_head? firstHead)))
-  obtain ⟨_, _, _, _, acceptedOne, -⟩ := accepted signed signedMember
+  obtain ⟨_, _, _, _, acceptedOne⟩ := accepted signed signedMember
   obtain ⟨-, index, -, inCommittee⟩ :=
     (validateAggregateAndProof_eq_accept_iff_of_electra electra).mp acceptedOne
   obtain ⟨_, -, pass⟩ := AggregateChecksPass.of_accept inCommittee
@@ -744,7 +743,8 @@ theorem onChainAggregate_checks_of_gossip_of_runKept (electra : .pectra ≤ fork
   have slotEpoch : attestation.data.target.epoch =
       computeEpochAtSlot preset attestation.data.slot := by
     rw [attestationData]
-    exact slotEpoch_of_gossip electra sameData accepted joined
+    exact slotEpoch_of_gossip electra sameData
+      (fun s m => let ⟨a, b, c, d, h, _⟩ := accepted s m; ⟨a, b, c, d, h⟩) joined
   -- The activity of that epoch is fixed in the common state.
   have fixed : computeEpochAtSlot preset data.slot ≤ activityFixedEpoch common := by
     rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
@@ -854,7 +854,8 @@ theorem processAttestation_onChainAggregate_of_gossip (electra : .pectra ≤ for
     accepted within small distinct joined voteRun blockRun voteContext blockContext final
     lookahead voteInRing blockInRing
   -- Gossip checked that the target is the epoch of the slot.
-  have slotEpoch := slotEpoch_of_gossip electra sameData accepted joined
+  have slotEpoch := slotEpoch_of_gossip electra sameData
+      (fun s m => let ⟨a, b, c, d, h, _⟩ := accepted s m; ⟨a, b, c, d, h⟩) joined
   subst aggregateData
   exact processAttestation_exists_ok (Nat.le_trans (by decide) electra) parentSlot roots gloasRoots
     slotRoom increment scaled holds participation room recent slotEpoch past early deadline
