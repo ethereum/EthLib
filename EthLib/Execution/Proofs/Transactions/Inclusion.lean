@@ -378,4 +378,16 @@ theorem checkInclusion_no_overdraw {fork : Fork} {chainId : UInt64}
   dsimp only [CheckInclusionRun.result] at hGas ⊢
   omega
 
+
+/-- The blob fee is at most the blob gas times the maximum fee per blob gas in exactly two cases.
+
+The transaction has no blob gas, or the base fee per blob gas is at most that maximum fee. -/
+theorem calculateDataFee_le_calculateTotalBlobGas_mul_iff (schedule : BlobSchedule)
+    (excessBlobGas : Nat) (tx : Transaction) :
+    calculateDataFee schedule excessBlobGas tx ≤ calculateTotalBlobGas tx * tx.maxFeePerBlobGas ↔
+      calculateTotalBlobGas tx = 0 ∨
+        getBaseFeePerBlobGas schedule excessBlobGas ≤ tx.maxFeePerBlobGas := by
+  rw [← Nat.sub_eq_zero_iff_le, calculateDataFee, ← Nat.mul_sub_left_distrib]
+  simp only [Nat.mul_eq_zero, Nat.sub_eq_zero_iff_le]
+
 end EthLib.Execution.Transactions

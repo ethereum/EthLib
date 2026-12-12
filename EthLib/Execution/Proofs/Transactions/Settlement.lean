@@ -67,6 +67,20 @@ theorem gasRefund_le_counter (fork : Fork) (used refundCounter : Nat) :
   rw [gasRefund_eq_min]
   exact Nat.min_le_right _ _
 
+/-- The refund lost to the cap: the refund counter minus the cap, or 0 if the counter fits. -/
+theorem sub_gasRefund (fork : Fork) (used refundCounter : Nat) :
+    refundCounter - gasRefund fork used refundCounter =
+      refundCounter - used / maxRefundQuotient fork := by
+  rw [gasRefund_eq_min]
+  omega
+
+/-- The whole refund counter is refunded exactly when it fits under the cap. -/
+theorem gasRefund_eq_counter_iff (fork : Fork) (used refundCounter : Nat) :
+    gasRefund fork used refundCounter = refundCounter ↔
+      refundCounter ≤ used / maxRefundQuotient fork := by
+  rw [gasRefund_eq_min]
+  omega
+
 /-! ## The gas used -/
 
 /-- From Pectra, a transaction uses at least its call data floor. -/
@@ -86,6 +100,36 @@ theorem gasUsed_le_gas {fork : Fork} {sender : Address} {tx : Transaction}
     have := calldataFloor_le_minimumGas hFork sender tx
     exact Nat.max_le.mpr ⟨by omega, by omega⟩
   · omega
+
+/-- From Pectra, the gas used exceeds the gas limit by the floor minus the limit, or 0.
+
+Before Pectra it never exceeds the limit.
+
+The gas limit check of validity rejects a limit below the floor.
+
+So the gas used of a valid transaction never exceeds its gas limit. -/
+theorem gasUsed_sub_gas (fork : Fork) (sender : Address) (tx : Transaction)
+    (gasLeft refundCounter : Nat) :
+    gasUsed fork sender tx gasLeft refundCounter - tx.gas.toNat =
+      if fork ≥ .pectra then calldataFloor fork sender tx - tx.gas.toNat else 0 := by
+  simp only [gasUsed]
+  split
+  · omega
+  · omega
+
+/-- The gas used exceeds the gas limit exactly when Pectra applies and the floor exceeds it.
+
+The gas limit check of validity rejects that case. -/
+theorem gas_lt_gasUsed_iff (fork : Fork) (sender : Address) (tx : Transaction)
+    (gasLeft refundCounter : Nat) :
+    tx.gas.toNat < gasUsed fork sender tx gasLeft refundCounter ↔
+      fork ≥ .pectra ∧ tx.gas.toNat < calldataFloor fork sender tx := by
+  rw [← Nat.sub_pos_iff_lt, gasUsed_sub_gas]
+  split
+  · rename_i h
+    simp only [h, true_and, Nat.sub_pos_iff_lt]
+  · rename_i h
+    simp only [h, false_and, Nat.lt_irrefl]
 
 /-! ## The price per gas -/
 

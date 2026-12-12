@@ -15,6 +15,12 @@ Not yet released.
   `selfdestructStep_eq_exceptionalHalt_of_charge_error` (new) covers a failed charge of the execution gas or the state gas, once that check has passed.
   If its error does not abort the run, the frame that recorded the read halts with it.
   `popWord_of_cons` and `popWord_of_nil` (new, `Execution/Proofs/Evm/Step.lean`) give the result of a pop from a stack with a word on top and from an empty stack, and replace the private copies of both in `LogData.lean` and of the second in `Noninterference.lean`.
+
+- In Lean, the refund cap, the gas used above the gas limit and the blob fee at the maximum fee per blob gas each have an exact condition ([#6189](https://github.com/ethereum/EthLib/pull/6189)).
+  `Execution/Proofs/Transactions/Settlement.lean`: `sub_gasRefund` (new) gives the refund lost to the cap, and `gasRefund_eq_counter_iff` (new) states that the whole counter comes back exactly when it fits under the cap.
+  `gasUsed_sub_gas` (new) gives the gas used above the gas limit: from Pectra the call data floor minus the limit, or 0, and 0 before Pectra.
+  `gas_lt_gasUsed_iff` (new) states when that excess is positive; the gas limit check of validity rejects every such transaction.
+  `calculateDataFee_le_calculateTotalBlobGas_mul_iff` (new, `Execution/Proofs/Transactions/Inclusion.lean`) states when the blob fee of a transaction is at most its blob gas times its maximum fee per blob gas.
   No existing statement changes.
 
 - In Lean, the divisor of Miller's function is checked at the point at infinity `O`, for EthLib's definition of the order there ([#6185](https://github.com/ethereum/EthLib/pull/6185), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
