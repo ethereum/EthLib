@@ -39,7 +39,7 @@ public import EthLib.Execution.Proofs.Evm.Logic.Region
 public import EthLib.Execution.Proofs.Evm.Logic.Known
 public import EthLib.Execution.Proofs.Evm.Logic.Slots
 public import EthLib.Execution.Proofs.Evm.Logic.Effect
--- A message to a precompile runs it, and a rule for CALL reads what it returns.
+-- A message to a precompile runs it, and two rules for CALL read what it returns.
 public import EthLib.Execution.Proofs.Evm.Logic.Precompile
 public import EthLib.Execution.Proofs.Evm.Logic.NewAccount
 public import EthLib.Execution.Proofs.Evm.Logic.Branch
