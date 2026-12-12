@@ -388,11 +388,7 @@ theorem mixBlocks_ok_extract {input : ByteArray} {n r count : Nat} (positive : 0
   have := mixBlocks_extract h k below
   simpa only [Nat.zero_add, ByteArray.size_empty] using this
 
-/-- A successful derivation runs the three steps of RFC 7914 §6, with the code's PBKDF2 and ROMix.
-
-It reads the steps from a derivation; no theorem gives the converse in this form.
-
-`Scrypt/Rfc7914.lean` gives it against a model of RFC 7914. -/
+/-- A successful derivation runs the three steps of RFC 7914 §6 with the code's PBKDF2 and ROMix. -/
 theorem scrypt_steps {password salt key : ByteArray} {n r p length : Nat}
     (h : scrypt password salt n r p length = .ok key) :
     ∃ expanded mixed,
@@ -429,6 +425,63 @@ theorem scrypt_steps {password salt key : ByteArray} {n r p length : Nat}
     cases h3 : Pbkdf2.pbkdf2Sha256 password mixed 1 length with
     | error e => simp [h3] at h
     | ok key' => simpa [h3] using h
+
+/-- Two byte arrays of `count` whole blocks are equal if corresponding blocks are equal. -/
+private theorem eq_of_block_extracts {a b : ByteArray} {width count : Nat}
+    (ha : a.size = width * count) (hb : b.size = width * count)
+    (blocks : ∀ k, k < count →
+      a.extract (width * k) (width * k + width) = b.extract (width * k) (width * k + width)) :
+    a = b := by
+  -- Compare the prefixes through each block, up to the full length.
+  rw [← ByteArray.extract_zero_size (b := a), ← ByteArray.extract_zero_size (b := b), ha, hb]
+  clear ha hb
+  induction count with
+  | zero => simp
+  | succ k ih =>
+    have split (bytes : ByteArray) := ByteArray.extract_eq_extract_append_extract (a := bytes)
+      (width * k) (Nat.zero_le _) (Nat.le_add_right _ width)
+    rw [Nat.mul_succ, split a, split b, ih (fun i lt => blocks i (Nat.lt_succ_of_lt lt)),
+      blocks k (Nat.lt_succ_self k)]
+
+/-- If the three steps of RFC 7914 §6 give a key, scrypt returns that key.
+
+The two PBKDF2 calls and ROMix on block zero imply all the input bounds. -/
+theorem scrypt_eq_ok_of_steps {password salt key expanded mixed : ByteArray} {n r p length : Nat}
+    (h1 : Pbkdf2.pbkdf2Sha256 password salt 1 (p * 128 * r) = .ok expanded)
+    (size : mixed.size = 128 * r * p)
+    (h2 : ∀ k, k < p →
+      romix (expanded.extract (128 * r * k) (128 * r * k + 128 * r)) n r
+        = .ok (mixed.extract (128 * r * k) (128 * r * k + 128 * r)))
+    (h3 : Pbkdf2.pbkdf2Sha256 password mixed 1 length = .ok key) :
+    scrypt password salt n r p length = .ok key := by
+  -- A successful step 1 needs a positive length `p * 128 * r`, so step 2 includes block zero.
+  obtain ⟨-, positive, hpm, hpw, hs⟩ := Pbkdf2.pbkdf2Sha256_ok_iff.mp ⟨_, h1⟩
+  have hp : 0 < p := Nat.pos_of_mul_pos_right (Nat.pos_of_mul_pos_right positive)
+  obtain ⟨hr, hc, -⟩ := romix_ok_iff.mp ⟨_, h2 0 hp⟩
+  obtain ⟨-, hl, hL, -, -⟩ := Pbkdf2.pbkdf2Sha256_ok_iff.mp ⟨_, h3⟩
+  obtain ⟨key', h⟩ := scrypt_ok_iff.mpr ⟨hr, hc, hp, hpm, hl, hL, hpw, hs⟩
+  -- The derivation has the same expansion and hence the same ROMix result for every block.
+  obtain ⟨expanded', mixed', h1', size', h2', h3'⟩ := scrypt_steps h
+  obtain rfl := Except.ok.inj (h1'.symm.trans h1)
+  have same : mixed' = mixed := eq_of_block_extracts size' size fun k below =>
+    Except.ok.inj ((h2' k below).symm.trans (h2 k below))
+  -- The mixed blocks form the entire salt of step 3.
+  rw [same] at h3'
+  rw [h, Except.ok.inj (h3'.symm.trans h3)]
+
+/-- scrypt returns a key exactly when the three steps of RFC 7914 §6 give that key.
+
+`Scrypt/Rfc7914.lean` states what scrypt accepts and returns against a model of RFC 7914. -/
+theorem scrypt_eq_ok_iff_steps {password salt key : ByteArray} {n r p length : Nat} :
+    scrypt password salt n r p length = .ok key ↔
+      ∃ expanded mixed,
+        Pbkdf2.pbkdf2Sha256 password salt 1 (p * 128 * r) = .ok expanded ∧
+        mixed.size = 128 * r * p ∧
+        (∀ k, k < p →
+          romix (expanded.extract (128 * r * k) (128 * r * k + 128 * r)) n r
+            = .ok (mixed.extract (128 * r * k) (128 * r * k + 128 * r))) ∧
+        Pbkdf2.pbkdf2Sha256 password mixed 1 length = .ok key :=
+  ⟨scrypt_steps, fun ⟨_, _, h1, size, h2, h3⟩ => scrypt_eq_ok_of_steps h1 size h2 h3⟩
 
 /-! ## Error codes -/
 

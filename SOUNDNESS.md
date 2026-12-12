@@ -1776,11 +1776,18 @@ With valid parameters and enough input, mixing succeeds with `count` blocks, and
 `scrypt_steps` states the three steps of RFC 7914 §6 for a derivation that succeeds.
 Step 1 is one iteration of PBKDF2-HMAC-SHA256 on the password and the salt, and step 2 applies ROMix to each block.
 Step 3 is one iteration of PBKDF2-HMAC-SHA256 on the password, with the mixed blocks as salt.
-It states the steps through the PBKDF2 and the ROMix of the code, so it inherits the limits below.
-Steps 1 and 3 restate the definition of scrypt, and only step 2 adds content.
-It goes one way: no theorem states that buffers meeting the three steps under the parameter conditions are a derivation.
-These theorems state ROMix in terms of BlockMix as the code computes BlockMix.
-The theorems below state the values of Salsa20/8 and BlockMix, and the converse for the derivation, against a model.
+The steps use the code's PBKDF2 and ROMix, so they inherit the limits below.
+In this direction, steps 1 and 3 restate the definition of scrypt, and only step 2 adds content.
+
+`scrypt_eq_ok_of_steps` proves the converse without separate input bounds.
+Step 1 requires a positive output length `p * 128 * r` within the bound of §2, so step 2 includes block zero.
+Step 1 also gives the bounds on the sizes of the password and the salt.
+ROMix on that block gives `0 < r` and the cost bounds, and the final PBKDF2 call gives the bounds on the key length.
+The mixed buffer has exactly `p` blocks of `128 * r` bytes, so the block equations determine the entire salt for step 3.
+`scrypt_eq_ok_iff_steps` combines both directions.
+
+The theorems above state ROMix in terms of BlockMix as the code computes BlockMix.
+The theorems below compare Salsa20/8, BlockMix, ROMix and scrypt with a model.
 `Proofs/Models/Rfc7914.lean` models RFC 7914 §§3 to 6 from its text: Salsa20/8 Core as the 32 lines of the C code of §3, scryptBlockMix with the even blocks `Y[0], Y[2], ...` before the odd ones, scryptROMix and scrypt.
 It imports nothing from the code; its words are natural numbers, read from octets least significant first with the functions it shares with the model of RFC 8439.
 The RFC gives the C code without that octet order and cites §8 of the Salsa20 specification for it, so the model takes the order from there.
