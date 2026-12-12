@@ -42,7 +42,7 @@ def shake256 (data : ByteArray) (length : UInt64) : ByteArray :=
 /-- The byte length of a Keccak-f[1600] state, with 8 bytes per lane (FIPS 202 §3.1.2). -/
 def keccakStateBytes : Nat := 8 * LANES
 
-/-- The state length that the Python binding checks before copying the input. -/
+/-- The state length in bytes, which the Python binding checks before it copies the input. -/
 @[export eth_keccak_const_state_size]
 def keccakStateSize (_ : Unit) : UInt64 := keccakStateBytes.toUInt64
 
