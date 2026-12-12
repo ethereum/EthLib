@@ -9008,12 +9008,30 @@ The other rules are choices of EthLib, and the header of `Execution/Rpc/Call.lea
 A request that names no fee pays none, and runs with a base fee of 0, as the fixture `call-callenv.io` expects.
 A request that names a fee buys its gas with `buyGas`, as a transaction does, and the sender must hold that fee plus the value.
 A transaction must hold its fee at its caps instead, and its blob fee cap is checked; a call checks neither.
-A field must be active at the fork of the call, even when it is zero or an empty list: an access list from Berlin, a fee cap or a priority fee from London, blob hashes from Cancun and authorizations from Prague.
-The kind of the request is that of its latest such field, so the check of the fork of its kind is this rule.
-No theorem states that equivalence; the Python tests pin it with the fixtures of the source.
-An empty list of blob hashes, or a blob fee cap without blob hashes, is rejected at every fork that EthLib specifies (`prepareCall_emptyBlobHashes`, `prepareCall_blobFeeWithoutHashes`).
-The text names no code for these rejections; EthLib gives them `-32000`, the code of invalid input in EIP-1474, which the fixtures of the source expect.
-The checks of the kind run first, so a request that also mixes the fields of two kinds, or names blob hashes or authorizations without a recipient, gets `-32602` instead.
+
+A supplied field must be active at the fork of the call, even when it is zero or an empty list.
+An access list requires Berlin, and a fee cap or a priority fee requires London.
+Blob hashes require Dencun (Cancun), and an authorization list requires Pectra (Prague).
+EthLib also gives a blob fee cap the fork of blob hashes, though the blob checks reject one without hashes first.
+The Python tests include an empty access list before Berlin and a zero fee cap with a zero priority fee before London.
+
+After dropping `type`, the call infers the kind from the latest fork that any of these fields requires.
+If the request supplies none of them, the kind is legacy.
+If conversion succeeds, that kind is active exactly when each of these supplied fields is active (`typeAddedAt_le_iff_of_toTransaction_eq_ok`).
+Successful preparation requires these conditions at the fork of the call (`fields_active_of_prepareCallIn_eq_ok`).
+If the call is prepared, the conditions hold at the fork of the environment the node chose for the resolved block (`fields_active_of_prepareCall_eq_ok`).
+So they hold when `eth_call` returns data (`fields_active_of_ethCall_eq_ok`), and also when the call reverts (with `ethCall_eq_revertError_iff`).
+
+Once the block resolves, preparation checks that the chosen fork precedes Hegotá.
+It then rejects an empty list of blob hashes or a blob fee cap without hashes (`prepareCall_emptyBlobHashes`, `prepareCall_blobFeeWithoutHashes`).
+The method specifies no error code for these rejections.
+EthLib uses `-32000`, the code for invalid input in [EIP-1474](https://eips.ethereum.org/EIPS/eip-1474#error-codes), as the fixtures expect.
+The blob checks run before the checks of the kind.
+So a request that fails one gets `-32000` even if its fields also conflict or it lacks a recipient.
+If both blob checks pass, conflicting fields, a kind 3 or 4 request without a recipient, a foreign chain or an oversized number give `-32602`.
+The conversion checks of `exists_toTransaction_eq_ok_iff` cover these causes, but no public theorem gives their `-32602` answer for a whole call.
+An inactive field is then rejected with `-32000`, after the checks of the kind and of the priority fee.
+
 The gas limit must cover the intrinsic gas and, from Pectra, the floor of EIP-7623.
 The checks of the blobs, of the authorization list and of a sender with code do not run, and neither the nonce of the request nor that of the sender is checked.
 The default gas limit is that of the block, which may exceed the cap of EIP-7825.
