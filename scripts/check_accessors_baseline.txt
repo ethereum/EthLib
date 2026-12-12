@@ -76,7 +76,6 @@ List.getD EthLib.Execution.Transactions.checkContents 1
 List.getD EthLib.Networking.Discv4.signatureOf 1
 Array.getD EthLib.Networking.Discv5.sessionKey 1
 List.getLastD EthLib.Networking.Gossip.singular 1
-List.getD EthLib.Networking.Libp2p.Yamux.decode 2
 Array.getD EthLib.Networking.Rlpx.Ecies.deriveKeys 1
 Array.getD EthLib.Networking.Snappy.compressLoop 1
 Array.setIfInBounds EthLib.Networking.Snappy.compressLoop 1

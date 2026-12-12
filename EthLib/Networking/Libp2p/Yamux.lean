@@ -143,26 +143,28 @@ def encode (frame : Frame) : List UInt8 :=
     frame.data.data.toList
 
 /-- The frame at the start of the input, and the bytes after it. -/
-def decode (bytes : List UInt8) : Except YamuxError (Frame × List UInt8) := do
+def decode (bytes : List UInt8) : Except YamuxError (Frame × List UInt8) :=
   -- Framing: the 12 bytes of the header.
   let header := bytes.take headerSize
-  if header.length < headerSize then throw (.shortHeader header.length)
-  let rest := bytes.drop headerSize
-  -- Version Field: always set to 0.
-  let version := header.getD 0 0
-  if version ≠ 0 then throw (.version version)
-  -- Type Field: one of 0x0 to 0x3.
-  let kindByte := header.getD 1 0
-  let some kind := Kind.ofUInt8? kindByte | throw (.unknownKind kindByte)
-  -- Flags (16 bits), big endian; bits other than SYN, ACK, FIN and RST are kept, not checked.
-  let flags := (Base.ByteOrder.ofBE ((header.drop 2).take 2)).toUInt16
-  -- StreamID (32 bits), big endian.
-  let streamId := (Base.ByteOrder.ofBE ((header.drop 4).take 4)).toUInt32
-  -- Length (32 bits), big endian.
-  let length := (Base.ByteOrder.ofBE (header.drop 8)).toUInt32
-  -- Length Field: a Data frame has that many bytes after the header, and other types none.
-  let size := if kind = .data then length.toNat else 0
-  let (body, after) ← Encoding.ByteReader.bytes (.truncated size) size rest
-  return (⟨kind, flags, streamId, length, ⟨body.toArray⟩⟩, after)
+  if short : header.length < headerSize then .error (.shortHeader header.length)
+  else do
+    have full : 12 ≤ header.length := Nat.le_of_not_lt short
+    let rest := bytes.drop headerSize
+    -- Version Field: always set to 0.
+    let version := header[0]
+    if version ≠ 0 then throw (.version version)
+    -- Type Field: one of 0x0 to 0x3.
+    let kindByte := header[1]
+    let some kind := Kind.ofUInt8? kindByte | throw (.unknownKind kindByte)
+    -- Flags (16 bits), big endian; bits other than SYN, ACK, FIN and RST are kept, not checked.
+    let flags := (Base.ByteOrder.ofBE ((header.drop 2).take 2)).toUInt16
+    -- StreamID (32 bits), big endian.
+    let streamId := (Base.ByteOrder.ofBE ((header.drop 4).take 4)).toUInt32
+    -- Length (32 bits), big endian.
+    let length := (Base.ByteOrder.ofBE (header.drop 8)).toUInt32
+    -- Length Field: a Data frame has that many bytes after the header, and other types none.
+    let size := if kind = .data then length.toNat else 0
+    let (body, after) ← Encoding.ByteReader.bytes (.truncated size) size rest
+    return (⟨kind, flags, streamId, length, ⟨body.toArray⟩⟩, after)
 
 end EthLib.Networking.Libp2p.Yamux
