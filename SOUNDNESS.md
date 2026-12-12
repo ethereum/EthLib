@@ -10459,7 +10459,7 @@ The `pq` branch of consensus-specs at `ba67f6b` keeps the rule above, and so doe
 The outcome of one deposit thus depends on when it is applied.
 The key after the prefix may be another person's leanXMSS key, if that key is known before the fork.
 Such a pending deposit never meets the preregistration check, which runs only on requests, so it fixes the credentials of that key's validator, as a PQ deposit request does for a key with no preregistration.
-The prefix is 16 zero bytes and the root 32 bytes in EthLib's tree, and 12 and 36 bytes at `ba67f6b`; the case is the same.
+The prefix is 12 zero bytes and the root 36 bytes, in EthLib's tree as at `ba67f6b`.
 
 From PQ, a legacy deposit request meets the preregistration of the leanXMSS key derived from its BLS key.
 [`process_deposit_request`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#modified-process_deposit_request) compares its withdrawal credentials and the leading bytes of its signature field with the record, and uses the record up when both match.

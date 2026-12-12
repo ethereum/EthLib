@@ -89,7 +89,6 @@ def _over_limit() -> list[tuple[str, str, str, Path]]:
     return cases
 
 
-# A case with PQ data fails to decode at the size of its PQ data, so the pattern of the limit fails.
 @pytest.mark.parametrize("preset, fork, container, case", _params(_over_limit()))
 def test_list_past_its_limit_does_not_decode(preset, fork, container, case):
     check_past_limit(preset, fork, container, case)

@@ -1,6 +1,5 @@
 """The beacon containers that EthLib defines, and the forks that have each."""
 
-
 # Each fork of the beacon chain up to Heze, as consensus-specs names it, with its name in Lean.
 FORKS = {
     "phase0": "phase0",

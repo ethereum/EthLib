@@ -29,7 +29,7 @@ From Heze the places of the removed fields stay empty, so the other fields keep 
 
 Heze adds the PQ data that validators and builders register, for [EIP-8483].
 
-Heze gives that data no meaning, beyond its first 32 bytes being unique.
+Heze gives that data no meaning, beyond its first 36 bytes being unique.
 
 PQ removes the sync committees and that data.
 
