@@ -2311,6 +2311,23 @@ theorem readCircular_writeCircular_of_ne {α : Type} {n : UInt64}
       exact fun same => other (UInt64.toNat_inj.mp same)
     simp [readCircular, nonzero, differ]
 
+/-- A write to a circular buffer sets the entry at its position and keeps every other entry. -/
+theorem getElem?_writeCircular_eq_ite {α : Type} {n : UInt64}
+    {buffer written : Vector α n.toNat} {i j : UInt64} {value : α}
+    (computed : writeCircular buffer i value = .ok written) :
+    written[(j % n).toNat]? = if i % n = j % n then some value else buffer[(j % n).toNat]? := by
+  unfold writeCircular at computed
+  split at computed
+  · cases computed
+  · cases computed
+    split
+    · next same => simp [same]
+    · next other =>
+      have differ : i.toNat % n.toNat ≠ j.toNat % n.toNat := by
+        rw [← UInt64.toNat_mod, ← UInt64.toNat_mod]
+        exact fun same => other (UInt64.toNat_inj.mp same)
+      simp [differ]
+
 /-- A write to a circular buffer that keeps its tree writes its elements as a plain buffer. -/
 theorem writeCircularRooted_elements {α : Type} [SszType α] {n : UInt64}
     (buffer : RootedVector α n.toNat) (i : UInt64) (value : α) :
