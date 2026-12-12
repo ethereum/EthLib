@@ -28,6 +28,13 @@ Not yet released.
   `Consensus/Proofs/DataAvailability/Custody.lean`: `custodyScan_add` (new) resumes a scan of `fuel + extra` IDs after its first `fuel`, from the next ID, with the groups found so far.
   `custodyScan_eq_min_two_pow` and `getCustodyGroups_eq_min_two_pow` (new) state that the scan and the search give the same result with the fuel cut to `2^256`, since the IDs repeat.
 
+- In Lean, before Heze, the Eth1 data votes of successive blocks ([#6135](https://github.com/ethereum/EthLib/pull/6135)).
+  `Consensus/Proofs/Transition/Block.lean`: `processEth1Data_exists_ok_of_size_lt` (new) states that after a successful vote, the next vote succeeds while the list has room.
+  `processEth1Data_eq_error_of_votes_full` (new): a vote on a full list fails with the capacity error, the attempted size and the limit.
+  `processEth1Data_count_vote` (new): a successful vote raises its count by one.
+  `processEth1Data_crosses_majority_iff` (new): a vote gains its majority exactly when its earlier count is half the slots of the period, rounded down.
+  `processEth1Data_preserves_majority` (new): adopted data with more than half the slots stays adopted after a successful vote, and keeps that majority.
+
 - In Lean, `OptimisticStore.Interleaved` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) steps the optimistic store and the fork choice store of a node from Gloas, through imports of a new block into both stores, optimistic imports of a payload, new heads of the optimistic store, valid payloads, invalid payloads, and steps to any fork choice store with the same blocks and states, such as the store after a tick, an attestation or an envelope ([#6151](https://github.com/ethereum/EthLib/pull/6151), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Its import of a block into the optimistic store is a choice of EthLib, which the optimistic sync guide does not give.
   Its optimistic import of a payload adds the root of the block, where the guide tracks the hash of the payload.
