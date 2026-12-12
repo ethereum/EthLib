@@ -831,4 +831,73 @@ theorem receiveReceiptsPart_held_of_servesReceipts {version : EthVersion} (hv : 
   exact receiveReceiptsPart_eq_held_iff.mpr ⟨by simp [continuesHeld, hv], rfl, rfl, by omega,
     checkPartialReceipts_of_prefix front checked⟩
 
+/-- From eth/70, with the flag set and an earlier list, the last list is a proper prefix.
+
+It is a proper prefix of the stored list of the block at its place in the request.
+
+The request may name more blocks after it. -/
+theorem exists_stored_of_servesReceipts_last {version : EthVersion} (hv : .eth70 ≤ version)
+    {stored : Hash32 → Option (List Item)} {firstIndex : Nat} {hashes : List Hash32}
+    {before : List (List Item)} {part : List Item} (hbefore : before ≠ [])
+    (served : servesReceipts version stored firstIndex hashes true (before ++ [part]) = true) :
+    ∃ hash missing, hashes[before.length]? = some hash ∧
+      stored hash = some (part ++ missing) ∧ missing ≠ [] := by
+  obtain ⟨_, _, missing, lists, nonempty, answered⟩ := (servesReceipts_true_iff hv).mp served
+  obtain ⟨rfl, rfl⟩ := List.append_singleton_inj.mp lists
+  -- Only the first block starts at the requested index (EIP-7975, Specification).
+  --
+  -- The lists after the first are whole, as the section Receipts (0x10) asks.
+  --
+  -- The invariant: once the cut list is the first one left, the index is 0.
+  have start : before = [] → firstIndex = 0 := fun h => absurd h hbefore
+  clear served lists hbefore
+  induction hashes generalizing before firstIndex with
+  | nil => simp [serveReceipts] at answered
+  | cons hash hashes ih =>
+    cases h : stored hash with
+    | none => simp [serveReceipts, h] at answered
+    | some full =>
+      cases before with
+      | nil =>
+        have whole : part ++ missing = full := by
+          simpa [serveReceipts, h, start rfl] using answered
+        exact ⟨hash, missing, rfl, by rw [whole, h], nonempty⟩
+      | cons list before =>
+        -- Skip one earlier list and its hash together, resetting the index to 0.
+        simp only [serveReceipts, h, List.cons_append, List.cons_prefix_cons] at answered
+        exact ih answered.2 (fun _ => rfl)
+
+/-- From eth/70, a node keeps the last list when a passing answer for several blocks cuts it short.
+
+The node starts that list at receipt 0 with nothing held, whatever the first index of the request.
+
+This assumes that the complete list of the block passes the checks of EIP-7975. -/
+theorem receiveReceiptsPart_held_of_servesReceipts_last {version : EthVersion}
+    (hv : .eth70 ≤ version) {fork : Fork} {root : Hash32} {gasLimits : List Nat}
+    {blockGasLimit : Nat} {stored : Hash32 → Option (List Item)} {firstIndex : Nat}
+    {hashes : List Hash32} {before : List (List Item)} {part : List (Item × Nat)}
+    {full : List Item} {sizes : List Nat}
+    -- At least one list precedes the last one.
+    (hbefore : before ≠ [])
+    -- The server holds the complete list of the block at the place of the last list.
+    (hstored : hashes[before.length]?.bind stored = some full)
+    -- Assumed: the complete list, read with the sizes of its encodings, passes the checks.
+    (sized : List.Forall₂ (fun item n => ∃ e, encode item = .ok e ∧ e.size = n) full sizes)
+    (checked : checkPartialReceipts gasLimits blockGasLimit sizes = .ok ())
+    -- Each receipt of the part comes with the size of its encoding, as the answer gives it.
+    (partSized : ∀ p ∈ part, ∃ e, encode p.1 = .ok e ∧ e.size = p.2)
+    -- The server answers by the rule, with the flag set.
+    (served : servesReceipts version stored firstIndex hashes true
+      (before ++ [part.map (·.1)]) = true) :
+    receiveReceiptsPart version fork root gasLimits blockGasLimit [] 0 part true = .held part := by
+  obtain ⟨hash, missing, hhash, whole, nonempty⟩ :=
+    exists_stored_of_servesReceipts_last hv hbefore served
+  rw [hhash, Option.bind_some] at hstored
+  -- The same part answers a request for just this block from receipt 0.
+  have one : servesReceipts version stored 0 [hash] true [part.map (·.1)] = true := by
+    refine (servesReceipts_true_iff hv).mpr ⟨[], _, missing, rfl, nonempty, ?_⟩
+    simp [serveReceipts, whole]
+  exact receiveReceiptsPart_held_of_servesReceipts hv (held := [])
+    hstored sized checked List.nil_prefix (by simp) partSized one
+
 end EthLib.Execution.Network

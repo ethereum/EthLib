@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from eth/70, a node keeps the last list of an answer for several blocks when an honest server cuts it short ([#6221](https://github.com/ethereum/EthLib/pull/6221)).
+  `exists_stored_of_servesReceipts_last` (new, `Execution/Proofs/Network/Receipts.lean`) shows that, with the flag set and at least one earlier list, the last list is a proper prefix of the stored list of the block at its place in the request.
+  `receiveReceiptsPart_held_of_servesReceipts_last` (new, same file) shows that the node keeps that list when it receives it from receipt 0 with nothing held.
+  The second theorem assumes the encoding sizes of the receipts and that the complete list passes the checks of EIP-7975.
+  No existing statement changes.
+
 - In Lean, from Istanbul to BPO5, the writes of a transaction to one slot net to one price at most ([#6211](https://github.com/ethereum/EthLib/pull/6211)).
   It is the price to set or reset the slot, less a read, and they give back one refund to clear a slot at most.
   `Execution/Proofs/Evm/Instructions/StorageNetMetering.lean`: `sstore_net_of_lt_glamsterdam` (new) states it beyond a read for each write and the surcharge of each cold access, as `sstore_net` does from Glamsterdam.
