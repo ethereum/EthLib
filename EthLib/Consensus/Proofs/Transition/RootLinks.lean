@@ -616,4 +616,62 @@ theorem zeroPreimage_or_rootLinks_le_of_chainSteps {β : Type*} [Preorder β] {b
     · exact opening link.1 stateRoot link.2 opened hashed rooted
     · exact absurd found zero
 
+/-! ## The slot of the latest block header along a run -/
+
+/-- A signed block that applies has a slot above that of the latest block header.
+
+The header after it has that slot. -/
+theorem applySignedBlock_latestBlockHeader_slot {fork : Fork} {engine : ExecutionEngine preset fork}
+    {state after : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
+    {validateResult : Bool}
+    (computed : applySignedBlock config checks engine state signed validateResult = .ok after) :
+    state.latestBlockHeader.slot < signed.message.slot ∧
+      after.latestBlockHeader.slot = signed.message.slot := by
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps computed
+  have blockOk := run.processedOk
+  obtain ⟨_, -, stored⟩ := latestBlockHeader_processBlock blockOk
+  obtain ⟨-, newer, -⟩ := processBlock_parentRoot blockOk
+  refine ⟨newer, ?_⟩
+  simp only [ApplySignedBlockRun.result, stored]
+
+/-- A step of a chain never lowers the slot of the latest block header. -/
+theorem ChainStep.latestBlockHeader_slot_le {forked after : ForkedBeaconState preset}
+    (step : ChainStep config checks forked after) :
+    forked.state.latestBlockHeader.slot.toNat ≤ after.state.latestBlockHeader.slot.toNat := by
+  cases step with
+  | slot computed =>
+    obtain ⟨-, -, -, root, -, header⟩ := advanceSlotAcross_cases computed
+    rw [header]
+    split <;> exact Nat.le_refl _
+  | block engine signed _ computed =>
+    obtain ⟨newer, same⟩ := applySignedBlock_latestBlockHeader_slot computed
+    rw [same]
+    exact Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp newer)
+
+/-- Steps of a chain never lower the slot of the latest block header. -/
+theorem latestBlockHeader_slot_le_of_chainSteps {first last : ForkedBeaconState preset}
+    (steps : Relation.ReflTransGen (ChainStep config checks) first last) :
+    first.state.latestBlockHeader.slot.toNat ≤ last.state.latestBlockHeader.slot.toNat := by
+  induction steps with
+  | refl => exact Nat.le_refl _
+  | tail _ step more => exact Nat.le_trans more step.latestBlockHeader_slot_le
+
+/-- Two signed blocks with steps of a chain between them have strictly increasing slots.
+
+The steps lead from the state after the first block to the state before the second. -/
+theorem block_slot_lt_of_chainSteps {fork₁ fork₂ : Fork}
+    {engine₁ : ExecutionEngine preset fork₁} {engine₂ : ExecutionEngine preset fork₂}
+    {before₁ after₁ : BeaconState preset fork₁} {before₂ after₂ : BeaconState preset fork₂}
+    {signed₁ : SignedBeaconBlock preset fork₁} {signed₂ : SignedBeaconBlock preset fork₂}
+    {validate₁ validate₂ : Bool}
+    (first : applySignedBlock config checks engine₁ before₁ signed₁ validate₁ = .ok after₁)
+    (between : Relation.ReflTransGen (ChainStep config checks) ⟨fork₁, after₁⟩ ⟨fork₂, before₂⟩)
+    (second : applySignedBlock config checks engine₂ before₂ signed₂ validate₂ = .ok after₂) :
+    signed₁.message.slot.toNat < signed₂.message.slot.toNat := by
+  have kept := latestBlockHeader_slot_le_of_chainSteps between
+  obtain ⟨-, same⟩ := applySignedBlock_latestBlockHeader_slot first
+  obtain ⟨newer, -⟩ := applySignedBlock_latestBlockHeader_slot second
+  simp only [same] at kept
+  exact Nat.lt_of_le_of_lt kept (UInt64.lt_iff_toNat_lt.mp newer)
+
 end EthLib.Consensus

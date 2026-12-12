@@ -759,4 +759,20 @@ theorem Run.zeroPreimage_or_finalized_le_currentJustified {β : Type*} [Preorder
   · exact absurd ⟨forked, toForked, fromForked.trans fromMiddle, hashed⟩ zero
   · exact links
 
+/-! ## The slots of the blocks along a run -/
+
+/-- Two signed blocks with a run between them have strictly increasing slots.
+
+The run leads from the state after the first block to the state before the second. -/
+theorem Run.block_slot_lt {fork₁ fork₂ : Fork}
+    {engine₁ : ExecutionEngine preset fork₁} {engine₂ : ExecutionEngine preset fork₂}
+    {before₁ after₁ : BeaconState preset fork₁} {before₂ after₂ : BeaconState preset fork₂}
+    {signed₁ : SignedBeaconBlock preset fork₁} {signed₂ : SignedBeaconBlock preset fork₂}
+    {validate₁ validate₂ : Bool}
+    (first : applySignedBlock config checks engine₁ before₁ signed₁ validate₁ = .ok after₁)
+    (between : Run config checks ⟨fork₁, after₁⟩ ⟨fork₂, before₂⟩)
+    (second : applySignedBlock config checks engine₂ before₂ signed₂ validate₂ = .ok after₂) :
+    signed₁.message.slot.toNat < signed₂.message.slot.toNat :=
+  block_slot_lt_of_chainSteps first between.chainSteps second
+
 end EthLib.Consensus
