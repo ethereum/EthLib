@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.MapM
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.Builders
 public import EthLib.Consensus.Proofs.Accessors
+public import EthLib.Consensus.Transition.BuilderRequests
 public import EthLib.Serialization.Proofs.Ssz.Typed.Rooted
 
 /-!
@@ -635,5 +636,78 @@ theorem BuilderKeysOfFork.initiateBuilderExit {config : Config}
   obtain ⟨inside, _, rfl⟩ := initiateBuilderExit_eq_ok_iff.mp computed
   exact BuilderKeysOfFork.putBuilder (state := removeBuilderPqRegistration state _) inside keys
     (keys.getElem gloas inside)
+
+/-- The selected builder index is at most the registry size. -/
+theorem getIndexForNewBuilder_le_size (state : BeaconState preset fork)
+    (gloas : .glamsterdam ≤ fork) :
+    getIndexForNewBuilder state gloas ≤ (state.builders gloas).data.size := by
+  cases found : (state.builders gloas).data.findIdx? (isReusableBuilder (getCurrentEpoch state))
+    with
+  | none => simp [getIndexForNewBuilder, found]
+  | some index =>
+    simp only [getIndexForNewBuilder, found, Option.getD_some]
+    exact Nat.le_of_lt (Array.findIdx?_eq_some_iff_getElem.mp found).1
+
+/-- Every builder before the selected index is ineligible for reuse. -/
+theorem isReusableBuilder_eq_false_of_lt_getIndexForNewBuilder
+    {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork} {index : Nat}
+    (earlier : index < getIndexForNewBuilder state gloas) :
+    isReusableBuilder (getCurrentEpoch state)
+      (GetElem.getElem (state.builders gloas).data index
+        (Nat.lt_of_lt_of_le earlier (getIndexForNewBuilder_le_size state gloas))) = false := by
+  cases found : (state.builders gloas).data.findIdx? (isReusableBuilder (getCurrentEpoch state))
+    with
+  | none =>
+    have inside : index < (state.builders gloas).data.size :=
+      Nat.lt_of_lt_of_le earlier (getIndexForNewBuilder_le_size state gloas)
+    simpa using Array.findIdx?_eq_none_iff.mp found _ (Array.getElem_mem inside)
+  | some selected =>
+    have before : index < selected := by
+      simpa only [getIndexForNewBuilder, found, Option.getD_some] using earlier
+    simpa using (Array.findIdx?_eq_some_iff_getElem.mp found).2.2 index before
+
+/-- Registering a builder succeeds exactly when the selected index fits in 64 bits. -/
+theorem addBuilderToRegistry_ok_iff
+    {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {pubkey : Cryptography.Bls.BLSPubkey} {version : UInt8}
+    {executionAddress : ExecutionAddress} {amount : Gwei} {slot : Slot} :
+    (∃ after, addBuilderToRegistry state gloas pubkey version executionAddress amount slot =
+      .ok after) ↔ getIndexForNewBuilder state gloas < 2 ^ 64 := by
+  constructor
+  · rintro ⟨after, computed⟩
+    simp only [addBuilderToRegistry, bind_ok_iff] at computed
+    obtain ⟨_, checked, _⟩ := computed
+    simp only [liftAccessor, liftArith, mapError_ok_iff] at checked
+    exact (ofNatChecked_ok_iff.mp checked).1
+  · intro small
+    have converted := ofNatChecked_of_lt small
+    simp only [addBuilderToRegistry, liftAccessor, liftArith, converted, Except.mapError, bind,
+      Except.bind]
+    split <;> exact ⟨_, rfl⟩
+
+/-- Registering a builder replaces the selected entry or appends the builder at the end. -/
+theorem addBuilderToRegistry_registry
+    {state after : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {pubkey : Cryptography.Bls.BLSPubkey} {version : UInt8}
+    {executionAddress : ExecutionAddress} {amount : Gwei} {slot : Slot}
+    (computed : addBuilderToRegistry state gloas pubkey version executionAddress amount slot =
+      .ok after) :
+    let builders := (state.builders gloas).data
+    let index := getIndexForNewBuilder state gloas
+    let builder : Builder := ⟨pubkey, version, executionAddress, amount,
+      computeEpochAtSlot preset slot, FAR_FUTURE_EPOCH, Builder.xmssPubkeyAt fork pubkey⟩
+    (after.builders gloas).data =
+      if inside : index < builders.size then builders.set index builder inside
+      else builders.push builder := by
+  simp only [addBuilderToRegistry, bind_ok_iff] at computed
+  obtain ⟨_, _, computed⟩ := computed
+  dsimp only
+  split at computed
+  · rename_i inside
+    cases computed
+    simp only [inside, ↓reduceDIte] <;> rfl
+  · rename_i outside
+    cases computed
+    simp only [outside, ↓reduceDIte] <;> rfl
 
 end EthLib.Consensus
