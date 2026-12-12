@@ -4441,6 +4441,12 @@ Not yet released.
   `Base.Json.escapePairs` is removed, since `Base.Models.Rfc8259.escapes` (new) is the same table.
   All four are new since 0.3.0.
 
+- The Keymanager API reads the full query of `POST /eth/v1/validator/{pubkey}/voluntary_exit` ([#6199](https://github.com/ethereum/EthLib/pull/6199)).
+  The first `?` starts the query and later ones are data, as [RFC 3986 §3.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.4) specifies.
+  With a local validator key and a view of the chain, the client now rejects `?epoch=7?x` with HTTP 400.
+  In `?foo=a?b&epoch=9` the signer now reads epoch 9.
+  Supply the epoch in decimal digits, or omit it to use the current epoch.
+
 - `POST /eth/v1/keystores` of the Keymanager API refuses a keystore whose `pubkey` field is missing, or is not the public key of its secret.
   Such a keystore gets the status `error`, with the message "the keystore does not hold the public key of its secret", and its key is not imported.
   ERC-2335 requires the field when the secret is a private key, though its JSON schema leaves it optional, and neither source says what an import does without it.
