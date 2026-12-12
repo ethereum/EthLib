@@ -51,7 +51,8 @@ theorem checkBidBuilder_selfBuild_of_lt_pq {signed : SignedExecutionPayloadBid p
   simp only [checkBidBuilder, selfBuild, ↓reduceIte, SignedExecutionPayloadBid.signatureEmpty,
     before, ↓reduceDIte, beq_iff_eq, ensure]
 
-/-- A self-built bid at PQ passes exactly when it has zero value and the empty XMSS signature.
+/-- A self-built bid from PQ passes exactly when it has zero value and the leanXMSS signature of
+zero bytes.
 
 Either condition failing returns the self-build payment error. -/
 theorem checkBidBuilder_selfBuild_of_pq {signed : SignedExecutionPayloadBid preset fork}
@@ -125,7 +126,8 @@ theorem checkBidBuilder_external_eq {signed : SignedExecutionPayloadBid preset f
       · simp only [ne_eq, version, ↓reduceIte, not_false_eq_true]
     · simp only [active, ↓reduceIte, not_false_eq_true]
 
-/-- An external bid passes exactly when its registered builder meets all five checks. -/
+/-- An external bid passes exactly when its builder is registered and passes the other four
+checks. -/
 theorem checkBidBuilder_external_ok_iff {signed : SignedExecutionPayloadBid preset fork}
     (external : signed.message.builderIndex ≠ BUILDER_INDEX_SELF_BUILD) :
     checkBidBuilder config checks state gloas signed = .ok () ↔
