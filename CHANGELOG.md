@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `advanceSlotAcross_exists_ok_of_run_of_noExitAtBoundary` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) gives the slot step from the last state of a run with blocks, with a condition on the exits in place of the two hypotheses on the signers (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `advanceSlotAcross_exists_ok_of_run_of_noExitAtBoundary` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) gives the slot step from the last state of a run with blocks, with a condition on the exits in place of the two hypotheses on the signers ([#6150](https://github.com/ethereum/EthLib/pull/6150), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It assumes `NoExitAtBoundary` in the state before each slot step of the run that ends an epoch, and in the last state if the next slot ends an epoch.
   It keeps every other hypothesis of `advanceSlotAcross_exists_ok_of_run`, at every fork.
   A real chain fails `NoExitAtBoundary` in the exit epoch of an unslashed validator that was active in the epoch before, and no theorem shows the condition along a run.
