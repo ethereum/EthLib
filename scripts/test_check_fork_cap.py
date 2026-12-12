@@ -28,6 +28,23 @@ def bExport (fork bytes : ByteArray) : Result UInt8 := do
   pure 1
 """
 
+QUALIFIED = """\
+def A.helper (fork : ByteArray) : Result ByteArray := do
+  let _ ← forkUpTo .glamsterdam fork
+  pure fork
+
+namespace X
+namespace A
+def helper (fork : ByteArray) : Result ByteArray := pure fork
+end A
+
+def B.helper (fork : ByteArray) : Result ByteArray := _root_.A.helper fork
+
+@[export eth_x]
+def xExport (fork : ByteArray) : Result ByteArray := {name} fork
+end X
+"""
+
 UNCAPPED = """\
 @[export eth_c]
 def cExport (fork topic : ByteArray) : Result ByteArray := do
@@ -59,6 +76,82 @@ class CheckForkCap(unittest.TestCase):
 
     def test_cap_through_a_helper_passes(self):
         self.assertEqual(self.run_check({"X/Exports/B.lean": THROUGH_HELPER}), [])
+
+    def test_qualified_helper_keeps_its_namespace(self):
+        path = "X/Exports/X.lean"
+        problem = f"EthLib/{path}: export xExport takes a fork but never caps it with forkUpTo"
+        # Inside X, A.helper names X.A.helper even if a capped A.helper exists at the root.
+        for name, expected in (
+            ("A.helper", [problem]),
+            ("X.A.helper", [problem]),
+            ("_root_.X.A.helper", [problem]),
+            ("_root_.A.helper", []),
+            ("B.helper", []),
+            ("X.B.helper", []),
+        ):
+            with self.subTest(name=name):
+                source = QUALIFIED.format(name=name)
+                self.assertEqual(self.run_check({path: source}), expected)
+
+    def test_namespace_inside_a_dotted_declaration(self):
+        path = "X/Exports/X.lean"
+        problem = f"EthLib/{path}: export xExport takes a fork but never caps it with forkUpTo"
+        source = """\
+def A.helper (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+namespace X
+def A.helper (_fork : ByteArray) : Result EthLib.Base.Fork := pure .glamsterdam
+def B.A.helper (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+@[export eth_x]
+def {name} (fork : ByteArray) : Result EthLib.Base.Fork := A.helper fork
+end X
+"""
+        for name, expected in (("B.xExport", []), ("_root_.Y.xExport", [problem])):
+            with self.subTest(name=name):
+                self.assertEqual(self.run_check({path: source.format(name=name)}), expected)
+
+    def test_later_helper_cannot_shadow_an_earlier_call(self):
+        source = """\
+def A.helper (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+namespace X
+@[export eth_x]
+def xExport (fork : ByteArray) : Result EthLib.Base.Fork := A.helper fork
+def A.helper (_fork : ByteArray) : Result EthLib.Base.Fork := pure .glamsterdam
+end X
+"""
+        self.assertEqual(self.run_check({"X/Exports/X.lean": source}), [])
+
+    def test_field_notation_on_an_argument(self):
+        source = """\
+def ByteArray.checkProbe (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+@[export eth_x]
+def xExport (fork : ByteArray) : Result EthLib.Base.Fork := fork.checkProbe
+"""
+        self.assertEqual(self.run_check({"X/Exports/X.lean": source}), [])
+
+    def test_mutual_helpers_can_call_later_definitions(self):
+        source = """\
+mutual
+def A.decode (fork : ByteArray) : Result EthLib.Base.Fork := A.helper fork
+def A.helper (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+end
+@[export eth_x]
+def xExport (fork : ByteArray) : Result EthLib.Base.Fork := A.decode fork
+"""
+        self.assertEqual(self.run_check({"X/Exports/X.lean": source}), [])
+
+    def test_qualified_helper_from_an_open_namespace(self):
+        source = """\
+namespace Outer.Inner
+section
+def helper (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+end
+end Outer.Inner
+
+open Outer
+@[export eth_y]
+def yExport (fork : ByteArray) : Result EthLib.Base.Fork := Inner.helper fork
+"""
+        self.assertEqual(self.run_check({"X/Exports/Y.lean": source}), [])
 
     def test_uncapped_reader_fails(self):
         problems = self.run_check({"X/Exports/C.lean": UNCAPPED})
