@@ -872,6 +872,31 @@ theorem filter_matrixRowOfCells (keep : DataAvailability.ColumnIndex → Bool) (
   rw [matrixRowOfCells_eq_finRange row cellsSize proofsSize, List.filter_map]
   rfl
 
+/-- Appending two pieces of a row shifts the column indices of the second by the size of the first.
+
+The first piece must have one proof per cell.
+
+The shift is 64-bit addition, because an entry stores its column index in 64 bits. -/
+theorem matrixRowOfCells_append (row : RowIndex) (left right : Array Cell)
+    (leftProofs rightProofs : Array KZGProof) (aligned : left.size = leftProofs.size) :
+    matrixRowOfCells row (left ++ right) (leftProofs ++ rightProofs) =
+      matrixRowOfCells row left leftProofs ++
+        (matrixRowOfCells row right rightProofs).map fun entry =>
+          { entry with columnIndex := entry.columnIndex + left.size.toUInt64 } := by
+  -- The cells and the proofs of the first piece pair up with none left over.
+  have len : left.toList.length = leftProofs.toList.length := by
+    simpa only [Array.length_toList] using aligned
+  simp only [matrixRowOfCells, Array.toList_append, List.zip_append len, List.zipIdx_append,
+    List.map_append, List.length_zip, len.symm, Nat.min_self, Array.length_toList, Nat.zero_add]
+  -- Number the second piece from zero, then add the size of the first.
+  rw [List.zipIdx_eq_map_add (i := left.size), List.map_map, List.map_map]
+  congr 1
+  apply List.map_congr_left
+  rintro ⟨⟨cell, proof⟩, column⟩ _
+  -- Converting a sum to 64 bits gives the 64-bit sum of the converted parts.
+  simp only [Function.comp_apply, Nat.add_comm left.size column, Nat.toUInt64_eq,
+    UInt64.ofNat_add]
+
 /-- The kept entries of a row that FK20 computes, read by column index. -/
 private theorem filter_matrixRowOfCells_fk20 (keep : DataAvailability.ColumnIndex → Bool)
     (row : RowIndex) (setup : TrustedSetup) {p : PolynomialCoeff}
