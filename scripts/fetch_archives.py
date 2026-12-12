@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import fcntl  # POSIX only: the suites run on Linux and macOS, as CI does.
+import functools
 import hashlib
 import json
 import os
@@ -213,6 +214,34 @@ def members(archive: Archive, cache: Path) -> list[str]:
     return names
 
 
+def _missing_paths(
+    target: Path, prefixes: list[PurePosixPath], finished: set[PurePosixPath]
+) -> set[PurePosixPath]:
+    """The requested paths that still need a search of the archive."""
+
+    @functools.cache
+    def names(directory: PurePosixPath) -> set[str]:
+        try:
+            return set(os.listdir(target / directory))
+        except (FileNotFoundError, NotADirectoryError):
+            return set()
+
+    def unpacked(path: PurePosixPath) -> bool:
+        if path in finished:
+            return (target / path).exists()
+        parent = next((p for p in path.parents if p in finished), None)
+        if parent is None:
+            return False
+        # Archive names distinguish case even when the file system does not.
+        for name in path.relative_to(parent).parts:
+            if name not in names(parent):
+                return False
+            parent /= name
+        return True
+
+    return {p for p in prefixes if not unpacked(p)}
+
+
 def unpack(archive: Archive, cache: Path, paths: list[str]) -> Path:
     """The directory `<sha256>/` of the cache, with every member under `paths` unpacked."""
     # A path that matches no member is an error, so a suite cannot read an empty directory.
@@ -228,7 +257,7 @@ def unpack(archive: Archive, cache: Path, paths: list[str]) -> Path:
         record = target / UNPACKED
         done = set(_read_names(record)) if record.is_file() else set()
         finished = {PurePosixPath(d) for d in done}
-        missing = {p for p in prefixes if not _prefixes_of(p, finished)}
+        missing = _missing_paths(target, prefixes, finished)
         if not missing:
             return target
         source = _download(archive, cache)
