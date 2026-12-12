@@ -30,6 +30,13 @@ Not yet released.
   `swapnStep_twice` and `exchangeStep_twice` (new) state it for a step that follows a successful first step.
   The second frame holds the resulting stack, reads the same immediate byte and has a meter that pays for the step.
   The step then returns that frame with the original stack, its meter charged and its program counter moved by 2.
+
+- In Lean, the slot conversions in seconds when a time does not fit in milliseconds ([#6175](https://github.com/ethereum/EthLib/pull/6175)).
+  `Consensus/Proofs/Time.lean`: `secondsToMilliseconds_eq_max_iff` (new) shows that a time converts to `2^64 - 1` milliseconds exactly when it is above `floor((2^64 - 1) / 1000)` seconds.
+  `computeSlotAtTime_of_saturation` (new) shows that two such times give slot 0 for a positive slot duration.
+  This holds even when the queried time precedes genesis.
+  `computeTimeAtSlot_zero_of_saturation` (new) shows that slot 0 of such a genesis starts at `floor((2^64 - 1) / 1000)` seconds, before genesis.
+  `computeTimeAtSlot_of_saturation` (new) shows that every later slot overflows, for a positive slot duration.
   No existing statement changes.
 
 - In Lean, the receipts that the eth protocol completes for a block are bound to the receipts that the block executes.

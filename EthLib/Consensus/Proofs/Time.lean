@@ -8,7 +8,11 @@ public import EthLib.Consensus.Time
 
 It proves how slots, epochs and times convert into each other.
 
-Each conversion fails exactly when its result leaves the 64-bit range.
+Each conversion fails when its result leaves the 64-bit range.
+
+A time in milliseconds before genesis has no slot.
+
+Two times in seconds too large for milliseconds saturate to the same value, so they convert alike.
 -/
 
 @[expose] public section
@@ -319,6 +323,65 @@ theorem toNat_secondsToMilliseconds {seconds : UInt64} (fits : seconds ≤ UINT6
   simp only [secondsToMilliseconds, notLt, ↓reduceIte]
   rw [UInt64.toNat_mul, thousand]
   exact Nat.mod_eq_of_lt (by omega)
+
+/-- A time in seconds converts to `2^64 - 1` milliseconds exactly when it saturates.
+
+It saturates above `floor((2^64 - 1) / 1000)` seconds.
+
+No multiple of 1000 is `2^64 - 1`, so only a saturated time gives that value. -/
+theorem secondsToMilliseconds_eq_max_iff {seconds : UInt64} :
+    secondsToMilliseconds seconds = UINT64_MAX ↔ UINT64_MAX / 1000 < seconds := by
+  refine ⟨fun saturated => Classical.byContradiction fun fits => ?_, fun above => ?_⟩
+  · have value := toNat_secondsToMilliseconds (UInt64.not_lt.mp fits)
+    have max : UINT64_MAX.toNat = 2 ^ 64 - 1 := by decide
+    rw [saturated, max] at value
+    omega
+  · simp only [secondsToMilliseconds, above, ↓reduceIte]
+
+/-- If genesis and the queried time both saturate in milliseconds, no time elapses between them.
+
+A positive slot duration then gives slot zero, even when the queried time precedes genesis. -/
+theorem computeSlotAtTime_of_saturation {genesisTime time : UInt64}
+    (genesis : UINT64_MAX / 1000 < genesisTime) (queried : UINT64_MAX / 1000 < time)
+    (positive : 0 < config.SLOT_DURATION_MS) :
+    computeSlotAtTime config genesisTime time = .ok 0 := by
+  have duration : config.SLOT_DURATION_MS ≠ 0 := fun zero => by simp [zero] at positive
+  simp [computeSlotAtTime, secondsToMilliseconds_eq_max_iff.mpr genesis,
+    secondsToMilliseconds_eq_max_iff.mpr queried, computeSlotAtTimeMs, subChecked,
+    divChecked, duration, bind, Except.bind]
+
+/-- If genesis saturates, slot zero starts at `floor((2^64 - 1) / 1000)` seconds, before genesis. -/
+theorem computeTimeAtSlot_zero_of_saturation {genesisTime : UInt64}
+    (genesis : UINT64_MAX / 1000 < genesisTime) :
+    computeTimeAtSlot config genesisTime 0 = .ok (UINT64_MAX / 1000) := by
+  have fits : UINT64_MAX.toNat + (0 : UInt64).toNat < 2 ^ 64 := by
+    simpa only [UInt64.toNat_zero, Nat.add_zero] using UINT64_MAX.toNat_lt
+  simp [computeTimeAtSlot, computeTimeAtSlotMs, secondsToMilliseconds_eq_max_iff.mpr genesis,
+    mulChecked, addChecked_of_lt fits, millisecondsToSeconds, bind, Except.bind, pure, Except.pure]
+
+/-- If genesis saturates, the start of every later slot overflows for a positive slot duration. -/
+theorem computeTimeAtSlot_of_saturation {genesisTime : UInt64} {slot : Slot}
+    (genesis : UINT64_MAX / 1000 < genesisTime) (later : slot ≠ 0)
+    (positive : 0 < config.SLOT_DURATION_MS) :
+    computeTimeAtSlot config genesisTime slot = .error .overflow := by
+  have max : UINT64_MAX.toNat = 2 ^ 64 - 1 := by decide
+  have duration := UInt64.lt_iff_toNat_lt.mp positive
+  have slotPos : 0 < slot.toNat := by
+    have := mt UInt64.toNat_inj.mp later
+    simp only [UInt64.toNat_zero] at this duration
+    omega
+  simp only [UInt64.toNat_zero] at duration
+  unfold computeTimeAtSlot computeTimeAtSlotMs
+  rw [secondsToMilliseconds_eq_max_iff.mpr genesis]
+  by_cases fits : slot.toNat * config.SLOT_DURATION_MS.toNat < 2 ^ 64
+  · -- The offset fits, and is at least one millisecond past the largest value.
+    have over : ¬ UINT64_MAX.toNat + (slot * config.SLOT_DURATION_MS).toNat < 2 ^ 64 := by
+      rw [UInt64.toNat_mul, Nat.mod_eq_of_lt fits, max]
+      have := Nat.mul_pos slotPos duration
+      omega
+    simp only [mulChecked_of_lt fits, addChecked, over, ↓reduceIte, bind, Except.bind]
+  · -- The offset itself overflows.
+    simp [mulChecked, fits, bind, Except.bind]
 
 /-- The start time of a slot, in seconds, maps back to the slot. -/
 theorem computeSlotAtTime_computeTimeAtSlot {genesisTime time : UInt64} {slot : Slot}
