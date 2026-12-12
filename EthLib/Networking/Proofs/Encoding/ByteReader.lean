@@ -98,7 +98,7 @@ theorem vector_ok_iff {ε : Type} (truncated : Nat → ε) {n : Nat} (input rest
   · rintro rfl
     exact vector_append truncated value rest
 
-/-- An object read fails exactly when the input is too short, with the error of the bytes left. -/
+/-- An object read fails exactly when too few bytes remain, with the error for their count. -/
 theorem vector_error_iff {ε : Type} (truncated : Nat → ε) (n : Nat) (input : List UInt8)
     (error : ε) :
     vector truncated n input = .error error ↔
@@ -136,7 +136,7 @@ theorem uint_ok_iff {ε : Type} (truncated : Nat → ε) (n value : Nat)
   · rintro ⟨bound, rfl⟩
     simp [uint_encode, Nat.mod_eq_of_lt bound]
 
-/-- An integer read fails exactly when the input is too short, with the error of the bytes left. -/
+/-- An integer read fails exactly when too few bytes remain, with the error for their count. -/
 theorem uint_error_iff {ε : Type} (truncated : Nat → ε) (n : Nat) (input : List UInt8)
     (error : ε) :
     uint truncated n input = .error error ↔

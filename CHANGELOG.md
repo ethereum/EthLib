@@ -655,7 +655,7 @@ Not yet released.
 
 - In Lean, `ByteReader.vector_error_iff` and `ByteReader.uint_error_iff` (new, `Networking/Proofs/Encoding/ByteReader.lean`) characterize failures when reading a vector or an unsigned integer ([#6143](https://github.com/ethereum/EthLib/pull/6143)).
   A read of `n` bytes fails exactly when fewer than `n` bytes remain.
-  On failure, both readers pass the available byte count to the caller's error function.
+  On failure, both readers pass the count of bytes left to the caller's error function.
 
 - In Lean, `transport_writeMessage_readMessage_writeMessage` and `transport_readMessage_writeMessage_readMessage` (new, `Networking/Proofs/Noise/Handshake.lean`) show that each peer's Noise XX transport succeeds after message 3 (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Their keys are the two HKDF outputs of the chaining key that mixes `ee`, `es` and `se`.
