@@ -27,7 +27,9 @@ Not yet released.
 
 - In Lean, a second SWAPN or EXCHANGE with the same immediate byte restores the stack that the first one changed ([#6174](https://github.com/ethereum/EthLib/pull/6174)).
   `Execution/Proofs/Evm/Instructions/StackN.lean`: `exchangeItems_twice` (new) shows that exchanging the same two depths of a stack again gives back the stack.
-  `swapnStep_twice` and `exchangeStep_twice` (new) state it for a step: when the first step succeeds, a second step on a frame with the resulting stack, the same immediate byte and a meter that pays for it returns that frame with the original stack, its meter charged and its program counter moved by 2.
+  `swapnStep_twice` and `exchangeStep_twice` (new) state it for a step that follows a successful first step.
+  The second frame holds the resulting stack, reads the same immediate byte and has a meter that pays for the step.
+  The step then returns that frame with the original stack, its meter charged and its program counter moved by 2.
   No existing statement changes.
 
 - In Lean, the receipts that the eth protocol completes for a block are bound to the receipts that the block executes.
