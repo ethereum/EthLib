@@ -54,10 +54,12 @@ private theorem or_mul_two_pow {a : Nat} (b k : Nat) (h : a < 2 ^ k) :
   rw [Nat.or_comm, Nat.mul_comm, ← Nat.two_pow_add_eq_or_of_lt h]
   omega
 
-/-- Four bytes read as a word have the value of the bytes, least significant first. -/
+/-- Four bytes `b0, b1, b2, b3`, least significant first, read as a word.
+
+Its value is `b0 + 256 b1 + 256^2 b2 + 256^3 b3`. -/
 theorem toNat_uint32OfBytes (b0 b1 b2 b3 : UInt8) :
     (uint32OfBytes b0 b1 b2 b3).toNat =
-      b0.toNat + 256 * (b1.toNat + 256 * (b2.toNat + 256 * b3.toNat)) := by
+      b0.toNat + 256 * b1.toNat + 256 ^ 2 * b2.toNat + 256 ^ 3 * b3.toNat := by
   have h0 := b0.toNat_lt
   have h1 := b1.toNat_lt
   have h2 := b2.toNat_lt
