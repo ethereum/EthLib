@@ -53,7 +53,7 @@ Not yet released.
   The proof of `Run.signersAtEnds_of_noExitAtBoundary` (`Consensus/Proofs/Transition/Totality/ChainRun.lean`) reads `NoExitAtBoundary.signersWithinActive_of_processSlot`.
   No existing statement changes.
 
-- In Lean, `Desc.hashBound` (new, `Serialization/Proofs/Ssz/HashBound.lean`) counts the hashes that the SSZ root of a value of a type takes at most (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `Desc.hashBound` (new, `Serialization/Proofs/Ssz/HashBound.lean`) counts the hashes that the SSZ root of a value of a type takes at most ([#6153](https://github.com/ethereum/EthLib/pull/6153), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   A type that holds a progressive list or bitlist with no declared limit has no count.
   `hashTreeRootAtM_queryBound` (new) bounds the oracle calls of the root under the oracle by the count, and `valueTreeAt_messages_length` (new) bounds the hash inputs of its expanded computation.
   `extract_queryBound` (new) bounds the calls of the extraction of whole values by four times the count, and `prEvent_wins_le_of_adversary` (new) states the whole-value bound for an adversary of `q` queries.
@@ -3803,7 +3803,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `extractExecution_queryBound` and `prEvent_executionWins_le_of_adversary` (`Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) no longer take `hroots`, the premise that the extraction of whole values makes at most `n` calls on every two headers (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `extractExecution_queryBound` and `prEvent_executionWins_le_of_adversary` (`Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) no longer take `hroots`, the premise that the extraction of whole values makes at most `n` calls on every two headers ([#6153](https://github.com/ethereum/EthLib/pull/6153), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Their bounds read `4 * headerHashBound preset fork + 8` where they read `n + 8`.
   `hashTreeRootM_bytes48Vector_queryBound` (`Serialization/Proofs/Ssz/BranchRandomOracle.lean`) drops its unused premise `count : vectors.length = length`, and takes `length` and `vectors` explicitly.
   Migration: drop the `hroots` argument, and pass `length` and `vectors` in place of `count`.
