@@ -282,6 +282,12 @@ theorem nodup_types_of_validRequests {requests : List ByteArray}
 
 /-! ## The parameters of the checks -/
 
+/-- Both version 6 decoders give the same errors and differ only in keeping the inclusion list. -/
+theorem newPayloadParams_six_eq_map (params : Lean.Json) :
+    newPayloadParams 6 params = Prod.fst <$> newPayloadV6Params params := by
+  unfold newPayloadParams newPayloadV6Params
+  cases newPayloadParamsWithInclusionList 6 params <;> rfl
+
 /-- Decoded parameters are an array of as many values as the version takes, none of them null. -/
 private theorem params_of_newPayloadParams_ok {version : Nat} {params : Lean.Json}
     {x : Json.AnyPayload × Option (ByteArray × UInt64) × Option (List VersionedHash) ×
@@ -296,7 +302,8 @@ private theorem params_of_newPayloadParams_ok {version : Nat} {params : Lean.Jso
         (items.toList.all fun x => !x.isNull) = true
     · simp only [List.all_eq_true, Bool.not_eq_true', beq_iff_eq] at hc
       exact ⟨by simpa using hc.1, fun j hj => hc.2 j (by simpa using hj)⟩
-    · unfold newPayloadParams at h
+    · obtain ⟨_, h, _⟩ := map_ok_iff.mp h
+      unfold newPayloadParamsWithInclusionList at h
       rw [bind_ok_iff] at h
       obtain ⟨l, hl, h⟩ := h
       cases hl
@@ -705,7 +712,8 @@ private theorem newPayloadParams_arr {version : Nat} {pj : Lean.Json} {any : Jso
       version = 1 ∨ version = 2 ∨ version = 3 ∨ version = 4 ∨ version = 5 := by omega
   -- What is left binds values that already read back.
   all_goals
-    simp [newPayloadParams, newPayloadParamCount, hnull, hp, hh, hr, hb, nh, nr, nb]
+    simp [newPayloadParams, newPayloadParamsWithInclusionList, newPayloadParamCount, hnull, hp,
+      hh, hr, hb, nh, nr, nb]
     rfl
 
 /-- A decoded payload that gives a payload at a fork has the structure version of that fork.
@@ -855,8 +863,9 @@ theorem newPayloadV6Params_json {fork : Fork} (payload : ExecutionPayload fork)
   have nb : (dataJson beaconRoot.toList).isNull = false := Base.Toolchain.Json.isNull_str _
   have nl : (Json.inclusionListJson inclusionList).isNull = false :=
     Base.Toolchain.Json.isNull_arr _
-  simp [newPayloadV6Params, newPayloadV6ParamsJson, newPayloadParamsJson, newPayloadParams,
-    newPayloadParamCount, hp, hh, hr, hb, np, nh, nr, nb, nl, Json.inclusionListOfJson_json]
+  simp [newPayloadV6Params, newPayloadV6ParamsJson, newPayloadParamsJson,
+    newPayloadParamsWithInclusionList, newPayloadParamCount, hp, hh, hr, hb, np, nh, nr, nb,
+    nl, Json.inclusionListOfJson_json]
   rfl
 
 /-- Decoded parameters whose first value is a payload decode that payload. -/
@@ -866,7 +875,8 @@ private theorem payloadParam_of_newPayloadParams {version : Nat} {pj : Lean.Json
       Option Hash32 × Option (List ByteArray)}
     (h : newPayloadParams version (.arr (pj :: rest).toArray) = .ok x) :
     ∃ a, payloadParam version pj = .ok a := by
-  unfold newPayloadParams at h
+  obtain ⟨_, h, _⟩ := map_ok_iff.mp h
+  unfold newPayloadParamsWithInclusionList at h
   obtain ⟨l, hl, h⟩ := bind_ok_iff.mp h
   cases hl
   dsimp only [List.getElem?_cons_zero] at h

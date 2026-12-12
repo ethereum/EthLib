@@ -24,6 +24,9 @@ Not yet released.
   The total is the gas before the list plus all the gas in it.
   `BlockRecord.getElem_rewards_eq_first_reaching` (new, same file) states it for each reward of a block with a transaction and its receipt, where the gas starts at zero.
   No existing statement changes.
+
+- In Lean, both decoders of the parameters of `engine_newPayloadV6` use `newPayloadParamsWithInclusionList` (new, `Engine/NewPayload.lean`) to decode the inclusion list once ([#6204](https://github.com/ethereum/EthLib/pull/6204)).
+  `newPayloadParams_six_eq_map` (new, `Engine/Proofs/NewPayload.lean`): on every JSON input, the decoder of the payload checks gives what the other decoder gives without the list, so both give the same decoding errors.
 - In Lean, from Gloas, the next epoch step releases the builder payments of the old second epoch that reach its quorum, when no block comes in between ([#6195](https://github.com/ethereum/EthLib/pull/6195)).
   `Consensus/Proofs/Transition/BuilderPayments.lean`: `builderPendingWithdrawals_of_processBuilderPendingPayments_twice` (new) gives the withdrawals that the next step queues, when nothing in between changes the payments.
   `getElem_builderPendingPayments_of_processBuilderPendingPayments_twice` (new) shows that every payment is then empty.

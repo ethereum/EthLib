@@ -179,7 +179,13 @@ def _amsterdam_v5() -> list[JsonValue]:
 
 
 BOGOTA = bogota_config()
-# A typed transaction and the byte 0x00, which decodes as no transaction and is still taken.
+# Entries that parameter 5 and step 4 of engine_newPayloadV6 allow.
+#
+# Repository: ethereum/execution-apis
+# Commit: ea956d3f4e433b6896d5d7b23fd0e6f96aef424c
+# File: src/engine/bogota.md
+#
+# 0x02f8 is a type 2 transaction cut after one RLP byte, and 0x00 encodes no transaction.
 INCLUSION_LIST = ["0x02f8", "0x00"]
 
 
@@ -216,33 +222,55 @@ def test_v5_at_bogota() -> None:
     assert error.value.code == 38005
 
 
+def _assert_invalid_v6(params: engine.Params, reason: str) -> None:
+    """The payload checks and the parameter rewrite both reject with this decoding error."""
+    message = f'engine error: EthLib.Engine.EngineError.invalidParams "{reason}"'
+    with raises(engine.EngineError, message) as error:
+        engine.new_payload(BOGOTA, "engine_newPayloadV6", params)
+    assert error.value.code == 32602
+    with raises(engine.EngineError, message) as error:
+        engine.rewrite_params("engine_newPayloadV6", params)
+    assert error.value.code == 32602
+
+
 @pytest.mark.parametrize(
     ("inclusion_list", "reason"),
     [
         pytest.param(None, "params: not 5 values", id="null"),
         pytest.param("0x00", "inclusionListTransactions: not an array", id="not-an-array"),
         pytest.param([1], "inclusionListTransaction: not a string", id="not-bytes"),
+        pytest.param(["0x0"], "inclusionListTransaction: odd number of hex digits", id="odd"),
     ],
 )
 def test_v6_malformed_inclusion_list(inclusion_list: object, reason: str) -> None:
     """An inclusion list that is not an array of byte strings is an invalid parameter."""
-    message = f'engine error: EthLib.Engine.EngineError.invalidParams "{reason}"'
-    with raises(engine.EngineError, message) as error:
-        engine.new_payload(BOGOTA, "engine_newPayloadV6", [*_amsterdam_v5(), inclusion_list])
-    assert error.value.code == 32602
+    _assert_invalid_v6([*_amsterdam_v5(), inclusion_list], reason)
 
 
 def test_v6_without_inclusion_list() -> None:
     """Version 6 takes five parameters, so the four of version 5 are an invalid parameter."""
-    with raises(
-        engine.EngineError,
-        'engine error: EthLib.Engine.EngineError.invalidParams "params: not 5 values"',
-    ) as error:
-        engine.new_payload(BOGOTA, "engine_newPayloadV6", _amsterdam_v5())
-    assert error.value.code == 32602
+    _assert_invalid_v6(_amsterdam_v5(), "params: not 5 values")
 
 
-def test_v6_rewrite() -> None:
-    """Version 6 parameters are written back as read, the inclusion list last."""
-    params = [*_amsterdam_v5(), [*INCLUSION_LIST, "0x"]]
+@pytest.mark.parametrize(
+    ("index", "value", "reason"),
+    [
+        pytest.param(0, {}, "payload: not the fields of version 4", id="payload"),
+        pytest.param(1, "0x", "expectedBlobVersionedHashes: not an array", id="hashes"),
+        pytest.param(2, "0x", "parentBeaconBlockRoot: 0 bytes, not 32", id="root"),
+        pytest.param(3, "0x", "executionRequests: not an array", id="requests"),
+    ],
+)
+def test_v6_error_order(index: int, value: JsonValue, reason: str) -> None:
+    """A null value fails first, then each of parameters 1 to 4 fails before the list."""
+    params = _amsterdam_v5().copy()
+    params[index] = value
+    _assert_invalid_v6([*params, None], "params: not 5 values")
+    _assert_invalid_v6([*params, [1]], reason)
+
+
+@pytest.mark.parametrize("inclusion_list", [[], [*INCLUSION_LIST, "0x"]])
+def test_v6_rewrite(inclusion_list: list[str]) -> None:
+    """Version 6 parameters are written back as read: an empty list, or any bytes, even empty."""
+    params = [*_amsterdam_v5(), inclusion_list]
     assert engine.rewrite_params("engine_newPayloadV6", params) == params
