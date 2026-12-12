@@ -757,8 +757,8 @@ theorem sameSizes_processExecutionRequests {body : BeaconBlockBody preset fork}
     foldlM_ok_invariant (SameSizes start) (fun _ _ _ same ok => same.trans (sizes _ _ _ ok))
       (SameSizes.refl _) folded
   have requested := keep (fun _ _ _ ok =>
-    ⟨congrArg (·.data.size) (processDepositRequest_ok ok).2.1,
-      congrArg (·.data.size) (processDepositRequest_ok ok).2.2.1⟩) depositedOk
+    ⟨congrArg (·.data.size) (validators_processDepositRequest ok),
+      congrArg (·.data.size) (balances_processDepositRequest ok)⟩) depositedOk
   exact requested.trans <|
     (keep (fun _ _ _ ok => sameSizes_processWithdrawalRequest ok) withdrawnOk).trans
       (keep (fun _ _ _ ok => sameSizes_processConsolidationRequest ok) consolidated)

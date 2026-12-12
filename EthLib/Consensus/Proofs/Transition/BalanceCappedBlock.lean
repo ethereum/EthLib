@@ -531,7 +531,7 @@ private theorem still_processConsolidationRequest {electra : .pectra ≤ fork}
 private theorem still_processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) (index : Nat) :
     Still index state after := by
-  obtain ⟨-, -, -, start, pending, rfl⟩ := processDepositRequest_ok computed
+  obtain ⟨_, rfl⟩ := processDepositRequest_ok computed
   exact Still.of_eq rfl rfl rfl index
 
 /-! ## The balance alone -/

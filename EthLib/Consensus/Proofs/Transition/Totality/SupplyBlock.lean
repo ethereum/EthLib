@@ -378,11 +378,10 @@ theorem pendingDepositSum_of_push {s t : BeaconState preset fork}
 private theorem rise_depositRequest {s t : BeaconState preset fork} {electra : .pectra ≤ fork}
     {request : DepositRequest} (ok : processDepositRequest s electra request = .ok t) :
     Rise request.amount.toNat s t := by
-  obtain ⟨pushed, -, balances, start, pending, shape⟩ := processDepositRequest_ok ok
-  have slashings : t.slashings = s.slashings := by rw [shape]
-  have summed : balanceSum t = balanceSum s := by
-    unfold balanceSum
-    rw [balances]
+  obtain ⟨run, rfl⟩ := processDepositRequest_ok ok
+  have pushed : (run.result.pendingDeposits electra).data = _ := run.pendingOk
+  have slashings : run.result.slashings = s.slashings := rfl
+  have summed : balanceSum run.result = balanceSum s := rfl
   refine Rise.of_le slashings (Nat.le_of_eq ?_)
   unfold supply
   rw [pendingDepositSum_of_push electra pushed, summed]
@@ -695,7 +694,7 @@ theorem flags_decrease {s t : BeaconState preset fork} {i : ValidatorIndex} {d :
 private theorem flags_depositRequest {s t : BeaconState preset fork} {electra : .pectra ≤ fork}
     {request : DepositRequest} (ok : processDepositRequest s electra request = .ok t) :
     ParticipationKept s t := by
-  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok ok
+  obtain ⟨_, rfl⟩ := processDepositRequest_ok ok
   exact ⟨rfl, rfl⟩
 
 private theorem flags_queueExcess {s t : BeaconState preset fork} {electra : .pectra ≤ fork}
@@ -1466,7 +1465,7 @@ private theorem rise_operations {input last : BeaconState preset fork}
     · simp only [processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at requestsOk
       obtain ⟨_, requestedDeposits, _, withdrawals, consolidations⟩ := requestsOk
       refine (Tail.foldlM (fun _ _ _ ok => Tail.of_flags
-        (Nat.le_of_eq (by rw [(processDepositRequest_ok ok).2.1]))
+        (Nat.le_of_eq (by rw [validators_processDepositRequest ok]))
         (effectiveKept_depositRequest ok) (flags_depositRequest ok)) requestedDeposits).trans <|
         (Tail.foldlM (fun _ _ _ ok => Tail.of_flags
           (Nat.le_of_eq (sameSizes_processWithdrawalRequest ok).1.symm)

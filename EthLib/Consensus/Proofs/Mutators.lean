@@ -999,6 +999,14 @@ theorem appendWithinLimit_data {switch : Base.Fork} {α : Type} {limit : Nat}
     rfl
   · cases computed
 
+/-- An append to a list with room gives the list with the item at its end. -/
+theorem appendWithinLimit_of_fits {switch : Base.Fork} {α : Type} {limit : Nat}
+    {progressive : Option Nat} {list : ForkList switch fork α limit progressive}
+    (fits : withinBound (forkLimit switch fork limit progressive) (list.data.size + 1))
+    (item : α) :
+    appendWithinLimit list item = .ok ⟨list.data.push item, by simpa using fits⟩ :=
+  dite_eq_left_of_eq_true (eq_true fits)
+
 /-- A pending deposit added to the queue changes no other field of the state. -/
 theorem addPendingDeposit_eq {state after : BeaconState preset fork} {electra : .pectra ≤ fork}
     {deposit : PendingDeposit} (computed : addPendingDeposit state electra deposit = .ok after) :

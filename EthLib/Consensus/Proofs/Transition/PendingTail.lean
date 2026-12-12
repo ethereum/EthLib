@@ -460,7 +460,7 @@ private theorem pendingTail_processExecutionRequests {config : Config}
   obtain ⟨requested, requestRun, withdrawn, withdrawalRun, consolidationRun⟩ := run
   have requestedTail := foldlM_ok_invariant (PendingTail count boundary)
     (fun _ _ _ holds ok => pendingTail_of_validators
-      (congrArg (·.data) (processDepositRequest_ok ok).2.1) holds) tail requestRun
+      (congrArg (·.data) (validators_processDepositRequest ok)) holds) tail requestRun
   have withdrawnTail := foldlM_ok_invariant (PendingTail count boundary)
     (fun _ _ _ holds ok => pendingTail_processWithdrawalRequest ok holds)
     requestedTail withdrawalRun

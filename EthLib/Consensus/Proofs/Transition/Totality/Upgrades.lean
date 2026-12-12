@@ -365,15 +365,6 @@ theorem upgradeToAltair_exists_ok {pre : BeaconState preset .phase0}
     pure, Except.pure]
   exact ⟨_, rfl⟩
 
-/-- An append to a list with room gives the list with the item at its end. -/
-private theorem appendWithinLimit_of_fits {fork switch : Fork} {α : Type} {limit : Nat}
-    {progressive : Option Nat} {list : Serialization.Ssz.ForkList switch fork α limit progressive}
-    (fits : Serialization.Ssz.withinBound
-      (Serialization.Ssz.forkLimit switch fork limit progressive) (list.data.size + 1))
-    (item : α) :
-    appendWithinLimit list item = .ok ⟨list.data.push item, by simpa using fits⟩ :=
-  dite_eq_left_of_eq_true (eq_true fits)
-
 /-- A validator in the registry waits as a pending deposit when the queue has room.
 
 The queue grows by at most one deposit. -/

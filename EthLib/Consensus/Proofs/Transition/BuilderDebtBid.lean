@@ -176,7 +176,7 @@ theorem builderFrame_processDepositRequest {electra : .pectra ≤ fork}
     {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     BuilderFrame state after := by
-  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok computed
+  obtain ⟨_, rfl⟩ := processDepositRequest_ok computed
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem builderFrame_requestPartialWithdrawal {electra : .pectra ≤ fork}

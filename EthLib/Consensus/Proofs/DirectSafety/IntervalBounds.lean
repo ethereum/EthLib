@@ -1917,7 +1917,7 @@ private theorem intervalLoss_sites_block {fork : Fork} {s : BeaconState preset f
       have depositsSites := intervalLoss_block_carry (fun _ _ ok =>
         intervalLoss_sites_fold _ (fun _ _ _ ok => ⟨.of_frame
           (registryLifecycle_processDepositRequest ok) (frame_processDepositRequest ok).toFrame,
-          .of_data (congrArg (·.data) (processDepositRequest_ok ok).2.1)⟩)
+          .of_data (congrArg (·.data) (validators_processDepositRequest ok))⟩)
           _ (by simpa only [← Array.foldlM_toList] using ok)) changedSites depositRequestOk
       have withdrawalsSites := intervalLoss_block_carry (fun _ _ ok =>
         intervalLoss_sites_fold _ (fun _ _ _ ok => ⟨.of_frame
@@ -2010,7 +2010,7 @@ private theorem intervalLoss_sites_parent {fork : Fork} {start : BeaconState pre
       have one := keep (frame_settleParentPayment settledOk)
         (by rw [settleParentPayment_eq settledOk])
       have two := intervalLoss_sites_fold _ (fun _ _ _ ok =>
-        keep (frame_processDepositRequest ok) (processDepositRequest_ok ok).2.1) _ depositsOk
+        keep (frame_processDepositRequest ok) (validators_processDepositRequest ok)) _ depositsOk
       have three := intervalLoss_sites_fold _ (fun _ _ _ ok => ⟨.of_frame
           (registryLifecycle_processWithdrawalRequest ok)
           (frame_processWithdrawalRequest ok).toFrame,

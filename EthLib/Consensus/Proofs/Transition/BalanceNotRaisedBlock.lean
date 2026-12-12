@@ -225,7 +225,7 @@ private theorem down_processConsolidationRequest {electra : .pectra ≤ fork}
 private theorem down_processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) (index : Nat) :
     BalanceDown index state after :=
-  BalanceDown.of_balances (processDepositRequest_ok computed).2.2.1
+  BalanceDown.of_balances (balances_processDepositRequest computed)
 
 /-- The withdrawals lower balances, and from Gloas those of builders. -/
 private theorem down_processWithdrawals {capella : .shapella ≤ fork}
@@ -411,7 +411,7 @@ private theorem fixed_slashValidator {slashedIndex : ValidatorIndex}
 private theorem fixed_processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     FixedZ state after := by
-  obtain ⟨-, -, -, start, pending, rfl⟩ := processDepositRequest_ok computed
+  obtain ⟨_, rfl⟩ := processDepositRequest_ok computed
   exact FixedZ.of_eq
 
 /-- A partial withdrawal request keeps the fields. -/
