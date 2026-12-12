@@ -353,7 +353,7 @@ theorem decryptAndHash_encryptAndHash {s next : SymmetricState} {plaintext messa
     rw [decryptWithAd_encryptWithAd hc]
     rfl
 
-/-- A keyed decryption that succeeds ran the AEAD on its ciphertext and the last 16 bytes as tag.
+/-- A keyed decryption that succeeds ran the AEAD on all but the last 16 bytes, with those as tag.
 
 The AEAD returned the plaintext, and the nonce advanced by one, Noise §5.1. -/
 theorem decrypt_of_decryptWithAd_eq_ok {s next : CipherState} {aad ciphertext plaintext : ByteArray}
@@ -387,7 +387,7 @@ theorem decrypt_of_decryptWithAd_eq_ok {s next : CipherState} {aad ciphertext pl
 
 /-- A keyed decryption and hash that succeeds ran the AEAD with the handshake hash as AAD.
 
-The ciphertext is then mixed into that hash, Noise §5.2. -/
+The nonce advanced by one, and the ciphertext is then mixed into that hash, Noise §§5.1 and 5.2. -/
 theorem decrypt_of_decryptAndHash_eq_ok {s next : SymmetricState}
     {ciphertext plaintext : ByteArray} {key : ChaCha20Poly1305.Key} (hk : s.cipher.key = some key)
     (h : decryptAndHash s ciphertext = .ok (next, plaintext)) :

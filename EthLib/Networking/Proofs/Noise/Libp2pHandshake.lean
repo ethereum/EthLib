@@ -137,7 +137,7 @@ The supplied public key decodes to the returned key.
 
 The supplied signature verifies under it over `noise-libp2p-static-key:` and that static key.
 
-It takes no premise on the responder, and a message 2 that the read rejects gives no result. -/
+It takes no premise on the responder: message 2 is any bytes that the read accepts. -/
 theorem libp2p_transport_initiator {si ei : Key} {k1 k3 : Fn} {x1 x3 : Option ByteArray}
     {i1 i2 i3 : Libp2pState} {m1 m2 m3 : ByteArray}
     (h1 : writeLibp2p (initializeLibp2p true si ei) k1 x1 = .ok (i1, m1))
@@ -199,7 +199,7 @@ The supplied public key decodes to the returned key.
 
 The supplied signature verifies under it over `noise-libp2p-static-key:` and that static key.
 
-It takes no premise on the initiator, and a message 1 or 3 that a read rejects gives no result. -/
+It takes no premise on the initiator: messages 1 and 3 are any bytes that the reads accept. -/
 theorem libp2p_transport_responder {sr er : Key} {k2 : Fn} {x2 : Option ByteArray}
     {r1 r2 r3 : Libp2pState} {m1 m2 m3 : ByteArray}
     (h1 : readLibp2p (initializeLibp2p false sr er) m1 = .ok r1)

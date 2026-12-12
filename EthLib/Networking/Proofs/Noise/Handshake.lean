@@ -15,7 +15,7 @@ The XX pattern of [Noise revision 34, §7.5][noise] sends three messages.
 
 Each peer's transport keys come from the protocol name and the three X25519 values.
 
-Two of those values read the static keys that the tokens `s` carried.
+For each peer, one of those values takes the remote static key that a token `s` carried.
 
 [noise]: https://noiseprotocol.org/noise_rev34.pdf
 -/
@@ -737,7 +737,7 @@ theorem remoteStatic_readMessage_of_step_eq_two {s next : HandshakeState}
 
 /-- After message 2, the initiator's `rs` is the decryption of bytes 32 to 80 of message 2.
 
-The key is the cipher key of `ee`, from the protocol name and the remote ephemeral key `re`.
+The key is the cipher key of `ee`, from the protocol name, the initiator's ephemeral key and `re`.
 
 `re` is the first 32 bytes of message 2, and the nonce is 0.
 
