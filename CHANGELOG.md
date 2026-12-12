@@ -89,6 +89,13 @@ Not yet released.
   `processRewardsAndPenalties_balance_unpaid_of_altair` and `processRewardsAndPenalties_balance_unpaid_of_lt_altair` (new) state that equation for a successful step after the first epoch.
   From Altair it applies the deltas of each flag, then the inactivity deltas, and each stops at zero; before Altair one summed pair applies once.
 
+- In Lean, a deposit succeeds or fails exactly as its steps do, and a successful list of deposits consumes one deposit index for each deposit (`Consensus/Proofs/Transition/Operations.lean`, [#6084](https://github.com/ethereum/EthLib/pull/6084)).
+  `processDeposit_eq_ok_iff` and `processDeposit_eq_error_iff` (new): a deposit succeeds when its data has a root, its Merkle branch checks, its index grows by one and it applies; otherwise it fails with the error of the first step that fails.
+  `foldlM_processDeposit_eth1Data` (new): a successful list of deposits keeps the eth1 data.
+  `foldlM_processDeposit_eth1DepositIndex` (new): it advances the deposit index by the length of the list.
+  `foldlM_processDeposit_branches` (new): each deposit of the list has a Merkle branch to the initial deposit root, at the initial index plus its position.
+  `ensure_eq_error_iff` and `bind_eq_error_iff` (new, `Base/Proofs/Except.lean`) give the failures of an assertion and of two steps in sequence.
+
 - In Lean, `DirectSafety.CheckSite.syncAggregateCall_message` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) shows that the message of the sync aggregate call of a block of a run is the signing root of the parent root that the block names, as bytes ([#6099](https://github.com/ethereum/EthLib/pull/6099), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The domain of that signing root has the type `DOMAIN_SYNC_COMMITTEE`, the genesis validators root of the run and the fork version that the state before the block reads at the epoch of the slot before the block.
   It assumes that the first state of the run, if it is after the slot of its latest block header, records the root of that header at the slot before its own.
