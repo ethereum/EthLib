@@ -179,8 +179,9 @@ theorem mem_participating_sdiff_active_iff (within : state.RegistryWithinLimit)
     simp only [isActiveValidator, exits, Bool.and_eq_true, decide_eq_true_eq,
       UInt64.lt_irrefl, and_false] at activeNow
 
-/-- The balance of the participants of the previous epoch is at most the current active balance
-plus the stake of those participants that exit at the current epoch.
+/-- The balance of previous-epoch participants is at most the active balance plus their exits.
+
+The exits are the stake of the participants whose validators exit at the current epoch.
 
 The registry must stay within the limit of the preset, so that an index names one validator. -/
 theorem getTotalBalance_le_active_add_exiting (within : state.RegistryWithinLimit)

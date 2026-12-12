@@ -9,8 +9,6 @@ import Batteries.Data.UInt
 
 The stake of a validator is its effective balance, and a total balance is the stake of a set.
 
-A total balance is at most the active balance plus the stake outside the active set.
-
 The model uses the supermajority link of Gasper Definition 4.5.
 
 Gasper asks for more than two thirds of the stake.

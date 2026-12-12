@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the balance of previous-epoch participants is at most the active balance plus the stake of those that exit now ([#6180](https://github.com/ethereum/EthLib/pull/6180)).
+  `getTotalBalance_le_active_add_exiting` (new, `Consensus/Proofs/Transition/FfgJustification.lean`) states it, for a registry within the limit of the preset.
+  The active balance is that of the current epoch, and the participants that exit are those whose validators exit at the current epoch.
+  `mem_participating_sdiff_active_iff` (new, same file) shows that such a participant is outside the current active set exactly when its validator exits at the current epoch.
+  `getTotalBalance_le_active_add_sdiff` (new, `Consensus/Proofs/Transition/FfgStake.lean`) bounds any successful total balance by the current active balance plus the stake of its indices outside the current active set.
+  No existing statement changes.
+
 - In Lean, `upgradeToGloas_builders_le` (new, `Consensus/Proofs/Transition/Upgrade.lean`) shows that the builders and the pending deposits after the upgrade to Gloas number at most the pending deposits of the Fulu state ([#6178](https://github.com/ethereum/EthLib/pull/6178), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `onboardDeposit_builders_le` and `foldlM_onboardDeposit_builders_le` (new, same file) state it for one pending deposit and for a fold of them.
   `builders_size_addBuilderToRegistry` (new, `Consensus/Proofs/Transition/BuilderRequests.lean`) shows that registering a builder keeps or grows the registry by at most one, and the proof of `processBuilderDepositRequest_builders_le` now reads it.
