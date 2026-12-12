@@ -4444,8 +4444,9 @@ Not yet released.
 - The Keymanager API reads the full query of `POST /eth/v1/validator/{pubkey}/voluntary_exit` ([#6199](https://github.com/ethereum/EthLib/pull/6199)).
   The first `?` starts the query and later ones are data, as [RFC 3986 §3.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.4) specifies.
   With a local validator key and a view of the chain, the client now rejects `?epoch=7?x` with HTTP 400.
-  In `?foo=a?b&epoch=9` the signer now reads epoch 9.
-  Supply the epoch in decimal digits, or omit it to use the current epoch.
+  When a validator of the chain holds the key, `?foo=a?b&epoch=9` now gets an exit signed for epoch 9, not the current epoch.
+  Supply the epoch in decimal digits with no leading zero, or omit it to use the current epoch.
+  The new theorem `handleRequest_voluntaryExit` (`Consensus/Proofs/KeymanagerApi/VoluntaryExit.lean`) says that the call gets the whole query after the first `?`.
 
 - `POST /eth/v1/keystores` of the Keymanager API refuses a keystore whose `pubkey` field is missing, or is not the public key of its secret.
   Such a keystore gets the status `error`, with the message "the keystore does not hold the public key of its secret", and its key is not imported.

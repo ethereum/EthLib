@@ -1,7 +1,9 @@
 module
 
+public import EthLib.Consensus.KeymanagerApi.Server
 public import EthLib.Consensus.KeymanagerApi.VoluntaryExit
 public import EthLib.Consensus.Proofs.Transition.Block
+public import EthLib.Base.Proofs.List
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Cryptography.Proofs.Bls.SignaturesCorrect
 
@@ -13,6 +15,8 @@ A key whose public key is that of its secret key signs exits that the chain acce
 From Deneb the domain depends only on the genesis validators root.
 
 So the signature also verifies in every state of the same chain at a fork from Deneb on.
+
+The call reads the whole query after the first question mark of its path.
 -/
 
 @[expose] public section
@@ -22,6 +26,22 @@ namespace EthLib.Consensus.KeymanagerApi
 open Lean Base Cryptography.Bls
 
 variable {preset : Preset} {fork : Fork}
+
+/-- A call to sign an exit gets the whole query after the first question mark of its path. -/
+theorem handleRequest_voluntaryExit {text : JsonText} {config : ClientConfig}
+    {chain : Option ChainView} {state : KeyState} {body : Json} {key route : String}
+    (query : String) (noMark : '?' ∉ route.toList)
+    (segments : pathSegments route = ["eth", "v1", "validator", key, "voluntary_exit"]) :
+    handleRequest text config chain state "POST" (route ++ "?" ++ query) body =
+      withPubkey key state fun pubkey => (postVoluntaryExit chain state pubkey query, state) := by
+  -- The route holds no question mark, so the path splits at the one before the query.
+  have split : (route ++ "?" ++ query).toList.span (· ≠ '?') =
+      (route.toList, '?' :: query.toList) := by
+    simpa using List.span_append_cons (p := (· ≠ '?')) (r := query.toList)
+      (fun c mem => decide_eq_true fun same => noMark (same ▸ mem)) (by simp)
+  unfold handleRequest
+  rw [split]
+  simp only [List.drop_succ_cons, List.drop_zero, String.ofList_toList, segments]
 
 /-- A validator index that a key reads names a validator of the state that holds that key. -/
 theorem getValidator_of_validatorIndexOfPubkey {state : BeaconState preset fork}
