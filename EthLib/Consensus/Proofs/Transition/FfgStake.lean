@@ -1,15 +1,15 @@
 module
 
-public import EthLib.Consensus.Participation
 public import EthLib.Consensus.Proofs.Accessors
 public import EthLib.Consensus.Proofs.Models.Stake
 import Batteries.Data.UInt
-import EthLib.Consensus.Proofs.Participation
 
 /-!
 # Proofs: total balances as stake of the consensus models
 
 The stake of a validator is its effective balance, and a total balance is the stake of a set.
+
+A total balance is at most the active balance plus the stake outside the active set.
 
 The model uses the supermajority link of Gasper Definition 4.5.
 
@@ -157,42 +157,6 @@ theorem getTotalBalance_le_of_subset {state : BeaconState preset fork}
     (fun v member => List.mem_toFinset.mpr (subset v (List.mem_toFinset.mp member)))
   rw [UInt64.le_iff_toNat_le, partEq, totalEq]
   omega
-
-/-- A previous-epoch participant outside the current active set exits at the current epoch. -/
-theorem mem_previousEpochSigners_sdiff_active_iff {state : BeaconState preset fork}
-    (within : state.RegistryWithinLimit) {altair : .altair ≤ fork} {flagIndex : UInt64}
-    {indices : List ValidatorIndex} {index : ValidatorIndex}
-    (listed : getUnslashedParticipatingIndices state altair flagIndex
-      (getPreviousEpoch state) = .ok indices) :
-    index ∈ indices.toFinset \
-        (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ↔
-      index ∈ indices ∧ ∃ validator, state.validators.data[index.toNat]? = some validator ∧
-        validator.exitEpoch = getCurrentEpoch state := by
-  simp only [Finset.mem_sdiff, List.mem_toFinset]
-  refine and_congr_right fun member => ?_
-  have previous := (mem_getUnslashedParticipatingIndices listed index member).1
-  obtain ⟨validator, found, active⟩ := (mem_getActiveValidatorIndices within).mp previous
-  have current : index ∈ getActiveValidatorIndices state (getCurrentEpoch state) ↔
-      isActiveValidator validator (getCurrentEpoch state) = true := by
-    rw [mem_getActiveValidatorIndices within]
-    constructor
-    · rintro ⟨other, read, activeNow⟩
-      have same := Option.some.inj (found.symm.trans read)
-      exact same.symm ▸ activeNow
-    · exact fun activeNow => ⟨validator, found, activeNow⟩
-  have exitDue : ¬index ∈ getActiveValidatorIndices state (getCurrentEpoch state) ↔
-      validator.exitEpoch = getCurrentEpoch state := by
-    rw [current, ← UInt64.toNat_inj]
-    simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq,
-      UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, getPreviousEpoch_toNat] at active
-    simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq,
-      UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
-    omega
-  constructor
-  · exact fun inactive => ⟨validator, found, exitDue.mp inactive⟩
-  · rintro ⟨other, read, exits⟩
-    have same := Option.some.inj (found.symm.trans read)
-    exact exitDue.mpr (same.symm ▸ exits)
 
 /-- A total balance is at most the current active balance plus the stake outside the active set.
 
