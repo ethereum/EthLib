@@ -319,23 +319,94 @@ theorem validateFrameTransaction_proofFrames {fork : Fork} {tx : FrameTransactio
 
 /-! ## The nonce keys -/
 
-/-- If a list of nonce keys passes its order check, the keys increase strictly. -/
-private theorem checkKeysIncreasing_pairwise :
-    ∀ (keys : List U256) (index : Nat),
-      checkKeysIncreasing keys index = .ok () →
-      keys.Pairwise (fun a b => a.toNat < b.toNat)
-  | [], _, _ => List.Pairwise.nil
-  | [_], _, _ => List.pairwise_singleton _ _
-  | a :: b :: rest, index, checked => by
-    unfold checkKeysIncreasing at checked
-    rw [bind_unit_ok_iff, ensure_ok_iff] at checked
-    obtain ⟨ab, tailOk⟩ := checked
-    have tail := checkKeysIncreasing_pairwise (b :: rest) (index + 1) tailOk
-    refine List.pairwise_cons.mpr ⟨?_, tail⟩
-    intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact ab
-    · exact Nat.lt_trans ab ((List.pairwise_cons.mp tail).1 x hx)
+/-- Keys whose first is below the second increase strictly when the keys after the first do. -/
+private theorem pairwise_toNat_lt_cons {first second : U256} {rest : List U256}
+    (ordered : first.toNat < second.toNat) :
+    (first :: second :: rest).Pairwise (fun a b => a.toNat < b.toNat) ↔
+      (second :: rest).Pairwise (fun a b => a.toNat < b.toNat) := by
+  rw [List.pairwise_cons]
+  refine ⟨And.right, fun tail => ⟨?_, tail⟩⟩
+  intro key member
+  cases member with
+  | head => exact ordered
+  | tail _ member => exact Nat.lt_trans ordered ((List.pairwise_cons.mp tail).1 key member)
+
+/-- A list of nonce keys passes its order check exactly when the keys increase strictly. -/
+private theorem checkKeysIncreasing_eq_ok_iff (keys : List U256) (index : Nat) :
+    checkKeysIncreasing keys index = .ok () ↔ keys.Pairwise (fun a b => a.toNat < b.toNat) := by
+  induction keys generalizing index with
+  | nil => simp [checkKeysIncreasing]
+  | cons a keys ih =>
+    cases keys with
+    | nil => simp [checkKeysIncreasing]
+    | cons b rest =>
+      unfold checkKeysIncreasing
+      rw [bind_unit_ok_iff, ensure_ok_iff, ih]
+      refine ⟨fun ⟨ordered, tail⟩ => (pairwise_toNat_lt_cons ordered).mpr tail,
+        fun pairwise => ?_⟩
+      exact ⟨(List.pairwise_cons.mp pairwise).1 b (by simp), (List.pairwise_cons.mp pairwise).2⟩
+
+/-- A failed order check names the second key of the first pair out of order, from `index`. -/
+private theorem checkKeysIncreasing_error_of_not_pairwise (keys : List U256) (index : Nat)
+    (unordered : ¬keys.Pairwise (fun a b => a.toNat < b.toNat)) :
+    ∃ (position : Nat) (inside : position + 1 < keys.length),
+      checkKeysIncreasing keys index = .error (.nonceKeysNotIncreasing (index + position + 1)) ∧
+        ¬keys[position].toNat < keys[position + 1].toNat ∧
+        ∀ (earlier : Nat) (before : earlier < position),
+          keys[earlier].toNat < keys[earlier + 1].toNat := by
+  induction keys generalizing index with
+  | nil => exact (unordered List.Pairwise.nil).elim
+  | cons a keys ih =>
+    cases keys with
+    | nil => exact (unordered (List.pairwise_singleton _ _)).elim
+    | cons b rest =>
+      by_cases ordered : a.toNat < b.toNat
+      · -- The first pair is in order, so the tail holds the first pair out of order.
+        have tail : ¬(b :: rest).Pairwise (fun a b => a.toNat < b.toNat) :=
+          fun pairwise => unordered ((pairwise_toNat_lt_cons ordered).mpr pairwise)
+        obtain ⟨position, inside, failed, out, inOrder⟩ := ih (index + 1) tail
+        refine ⟨position + 1, by simp only [List.length_cons] at inside ⊢; omega, ?_,
+          by simpa using out, ?_⟩
+        · simp only [checkKeysIncreasing, ensure, ordered, ↓reduceIte, bind, Except.bind, failed]
+          congr 3
+          omega
+        · intro earlier before
+          cases earlier with
+          | zero => simpa using ordered
+          | succ earlier => simpa using inOrder earlier (by omega)
+      · -- The first pair is out of order, at position zero.
+        refine ⟨0, by simp, ?_, by simpa using ordered,
+          fun _ before => absurd before (Nat.not_lt_zero _)⟩
+        simp [checkKeysIncreasing, ensure, ordered, bind, Except.bind]
+
+/-- Nonce key validation passes exactly when at most 16 keys increase strictly. -/
+theorem validateNonceKeys_eq_ok_iff (keys : List U256) :
+    validateNonceKeys keys = .ok () ↔
+      keys.length ≤ MAX_NONCE_KEYS ∧ keys.Pairwise (fun a b => a.toNat < b.toNat) := by
+  simp only [validateNonceKeys, bind_unit_ok_iff, ensure_ok_iff, checkKeysIncreasing_eq_ok_iff]
+
+/-- Nonce key validation reports more than 16 keys before it checks their order. -/
+theorem validateNonceKeys_error_of_count {keys : List U256}
+    (large : MAX_NONCE_KEYS < keys.length) :
+    validateNonceKeys keys = .error (.nonceKeyCount keys.length) := by
+  simp only [validateNonceKeys, ensure, Nat.not_le.mpr large, ↓reduceIte, bind, Except.bind]
+
+/-- Of at most 16 keys out of order, validation names the first key not above the one before.
+
+It is the second key of the first pair that does not increase, counted from zero. -/
+theorem validateNonceKeys_error_of_not_pairwise {keys : List U256}
+    (count : keys.length ≤ MAX_NONCE_KEYS)
+    (unordered : ¬keys.Pairwise (fun a b => a.toNat < b.toNat)) :
+    ∃ (position : Nat) (inside : position + 1 < keys.length),
+      validateNonceKeys keys = .error (.nonceKeysNotIncreasing (position + 1)) ∧
+        ¬keys[position].toNat < keys[position + 1].toNat ∧
+        ∀ (earlier : Nat) (before : earlier < position),
+          keys[earlier].toNat < keys[earlier + 1].toNat := by
+  obtain ⟨position, inside, failed, out, inOrder⟩ :=
+    checkKeysIncreasing_error_of_not_pairwise keys 0 unordered
+  refine ⟨position, inside, ?_, out, inOrder⟩
+  simp only [validateNonceKeys, ensure, count, ↓reduceIte, bind, Except.bind, failed,
+    Nat.zero_add]
 
 /-- In a frame transaction that passes the static rules, the nonce keys increase strictly.
 
@@ -349,9 +420,7 @@ theorem validateFrameTransaction_nonceKeys {fork : Fork} {tx : FrameTransaction}
   obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, noOverflow, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, keysOk, -⟩ := bind_ok_iff.mp h
-  unfold validateNonceKeys at keysOk
-  rw [bind_unit_ok_iff, ensure_ok_iff] at keysOk
-  exact ⟨ensure_ok_iff.mp noOverflow, checkKeysIncreasing_pairwise tx.nonceKeys 0 keysOk.2⟩
+  exact ⟨ensure_ok_iff.mp noOverflow, ((validateNonceKeys_eq_ok_iff _).mp keysOk).2⟩
 
 /-! ## The assertion, expiry, batch and approval rules -/
 

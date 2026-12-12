@@ -2,7 +2,6 @@ module
 
 public import EthLib.Execution.Proofs.State.Tracker
 public import EthLib.Execution.FrameTransactions.KeyedNonces
-public import EthLib.Execution.Transactions.FrameValidity
 import EthLib.Base.Proofs.MapM
 
 /-!
@@ -26,81 +25,6 @@ namespace EthLib.Execution.FrameTransactions
 open EthLib.Base
 open EthLib.Execution.State
 open EthLib.Execution.State.TransactionState
-open EthLib.Execution.Transactions (checkKeysIncreasing validateNonceKeys)
-
-private theorem pairwise_toNat_lt_cons {first second : U256} {rest : List U256}
-    (ordered : first.toNat < second.toNat) :
-    (first :: second :: rest).Pairwise (fun a b => a.toNat < b.toNat) ↔
-      (second :: rest).Pairwise (fun a b => a.toNat < b.toNat) := by
-  rw [List.pairwise_cons]
-  refine ⟨And.right, fun tail => ⟨?_, tail⟩⟩
-  intro key member
-  cases member with
-  | head => exact ordered
-  | tail _ member =>
-    exact Nat.lt_trans ordered ((List.pairwise_cons.mp tail).1 key member)
-
-private theorem checkKeysIncreasing_step (a b : U256) (rest : List U256) (index : Nat) :
-    checkKeysIncreasing (a :: b :: rest) index =
-      (ensure (a.toNat < b.toNat) (.nonceKeysNotIncreasing (index + 1)) >>=
-        fun _ => checkKeysIncreasing (b :: rest) (index + 1)) := rfl
-
-private theorem checkKeysIncreasing_eq_ok_iff (keys : List U256) (index : Nat) :
-    checkKeysIncreasing keys index = .ok () ↔
-      keys.Pairwise (fun a b => a.toNat < b.toNat) := by
-  induction keys generalizing index with
-  | nil => simp [checkKeysIncreasing]
-  | cons a keys ih =>
-    cases keys with
-    | nil => simp [checkKeysIncreasing]
-    | cons b rest =>
-      rw [checkKeysIncreasing_step, bind_unit_ok_iff, ensure_ok_iff, ih]
-      refine ⟨fun ⟨ordered, tail⟩ => (pairwise_toNat_lt_cons ordered).mpr tail, ?_⟩
-      intro pairwise
-      exact ⟨(List.pairwise_cons.mp pairwise).1 b (by simp), (List.pairwise_cons.mp pairwise).2⟩
-
-private theorem checkKeysIncreasing_error_of_not_pairwise (keys : List U256) (index : Nat)
-    (unordered : ¬ keys.Pairwise (fun a b => a.toNat < b.toNat)) :
-    ∃ i, checkKeysIncreasing keys index = .error (.nonceKeysNotIncreasing i) ∧
-      index + 1 ≤ i ∧ i < index + keys.length := by
-  induction keys generalizing index with
-  | nil => exact (unordered (by simp)).elim
-  | cons a keys ih =>
-    cases keys with
-    | nil => exact (unordered (by simp)).elim
-    | cons b rest =>
-      rw [checkKeysIncreasing_step]
-      by_cases ordered : a.toNat < b.toNat
-      · have tail : ¬ (b :: rest).Pairwise (fun a b => a.toNat < b.toNat) :=
-          fun h => unordered ((pairwise_toNat_lt_cons ordered).mpr h)
-        obtain ⟨i, failed, lower, upper⟩ := ih (index := index + 1) tail
-        simp only [ensure, ordered, ↓reduceIte, bind, Except.bind, List.length_cons]
-        simp only [List.length_cons] at upper
-        exact ⟨i, failed, by omega, by omega⟩
-      · simp only [ensure, ordered, ↓reduceIte, bind, Except.bind, List.length_cons]
-        exact ⟨index + 1, rfl, Nat.le_refl _, by omega⟩
-
-/-- Nonce key validation requires the count bound and strictly increasing keys. -/
-theorem validateNonceKeys_eq_ok_iff (keys : List U256) :
-    validateNonceKeys keys = .ok () ↔
-      keys.length ≤ MAX_NONCE_KEYS ∧ keys.Pairwise (fun a b => a.toNat < b.toNat) := by
-  simp only [validateNonceKeys, bind_unit_ok_iff, ensure_ok_iff, checkKeysIncreasing_eq_ok_iff]
-
-/-- Nonce key validation reports an excessive count before checking the order. -/
-theorem validateNonceKeys_error_of_count {keys : List U256} (large : MAX_NONCE_KEYS < keys.length) :
-    validateNonceKeys keys = .error (.nonceKeyCount keys.length) := by
-  have exceeds := Nat.not_le.mpr large
-  simp only [validateNonceKeys, ensure, exceeds, ↓reduceIte, bind, Except.bind]
-
-/-- An unordered list within the count limit reports a nonzero index within the list. -/
-theorem validateNonceKeys_error_of_not_pairwise {keys : List U256}
-    (count : keys.length ≤ MAX_NONCE_KEYS)
-    (unordered : ¬ keys.Pairwise (fun a b => a.toNat < b.toNat)) :
-    ∃ index, validateNonceKeys keys = .error (.nonceKeysNotIncreasing index) ∧
-      1 ≤ index ∧ index < keys.length := by
-  simp only [validateNonceKeys, ensure, count, ↓reduceIte, bind, Except.bind]
-  obtain ⟨index, failed, lower, upper⟩ := checkKeysIncreasing_error_of_not_pairwise keys 0 unordered
-  exact ⟨index, failed, lower, by simpa using upper⟩
 
 /-- Writing one value into slots of an address keeps every slot there that already holds it. -/
 theorem getStorage_foldlM_setStorage_of_eq {address : Address} {slot : U256 → Bytes32}
