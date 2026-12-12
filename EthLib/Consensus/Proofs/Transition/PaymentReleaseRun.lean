@@ -219,22 +219,18 @@ theorem PaymentRelease.map_eq {gloas : .glamsterdam ≤ fork} {released other : 
 
 /-! ## Upgrades keep the payments -/
 
-/-- The upgrades due at a slot, from Gloas on, keep the slot and close no payment.
+/-- From Gloas on, a payment open after the upgrades due at a slot was open before them.
 
-The upgrade to Heze carries the pending payments, the latest bid and the latest block header.
-
-So a payment open after the upgrades was open before them. -/
+The upgrade to Heze carries the pending payments, the latest bid and the latest block header. -/
 theorem paymentOpen_of_processUpgrades {forked after : ForkedBeaconState preset}
     (computed : processUpgrades config checks forked = .ok after)
-    (early : .glamsterdam ≤ forked.fork) :
-    after.state.slot = forked.state.slot ∧ .glamsterdam ≤ after.fork ∧
-      ∀ (late : .glamsterdam ≤ after.fork) (slot : Slot), PaymentOpen after.state late slot →
-        PaymentOpen forked.state early slot := by
-  refine ⟨processUpgrades_slot computed, ?_⟩
-  refine processUpgrades_induction (property := fun upgraded : ForkedBeaconState preset =>
+    (early : .glamsterdam ≤ forked.fork) (late : .glamsterdam ≤ after.fork) {slot : Slot}
+    (held : PaymentOpen after.state late slot) : PaymentOpen forked.state early slot := by
+  refine (processUpgrades_induction (property := fun upgraded : ForkedBeaconState preset =>
     .glamsterdam ≤ upgraded.fork ∧ ∀ (late : .glamsterdam ≤ upgraded.fork) (slot : Slot),
       PaymentOpen upgraded.state late slot → PaymentOpen forked.state early slot)
-    (fun {pre post} ⟨since, back⟩ stepOk => ?_) ⟨early, fun _ _ held => held⟩ computed
+    (fun {pre post} ⟨since, back⟩ stepOk => ?_) ⟨early, fun _ _ held => held⟩ computed).2
+    late slot held
   obtain ⟨fork, state⟩ := pre
   cases fork
   -- Only Heze follows Gloas, and its upgrade copies every field that a payment reads.
@@ -316,11 +312,12 @@ private theorem PaymentChain.nodup_closed {first last : ForkedBeaconState preset
       upgraded ih =>
     obtain ⟨nodup, closed⟩ := ih
     have step := PaymentStep.of_release release closes
-    obtain ⟨sameSlot, -, back⟩ := paymentOpen_of_processUpgrades upgraded gloas
+    have sameSlot := processUpgrades_slot upgraded
     -- A payment closed after the slot stays closed through the upgrades, at the same slot.
     have kept : ∀ slot, ¬ PaymentOpen advanced gloas slot → slot < advanced.slot →
         (∀ late, ¬ PaymentOpen third.state late slot) ∧ slot < third.state.slot :=
-      fun slot shut older => ⟨fun late held => shut (back late slot held), by
+      fun slot shut older => ⟨fun late held =>
+        shut (paymentOpen_of_processUpgrades upgraded gloas late held), by
         rw [sameSlot]
         exact older⟩
     refine ⟨List.nodup_append.mpr ⟨nodup, step.nodup, fun slot old slot' new same => ?_⟩,
@@ -353,32 +350,5 @@ theorem PaymentChain.nodup {first last : ForkedBeaconState preset} {released : L
     {queued : List BuilderPendingWithdrawal}
     (chain : PaymentChain config checks first last released queued) : released.Nodup :=
   chain.nodup_closed.1
-
-/-- One step of a chain inside one fork never shrinks the builder registry. -/
-theorem ChainStep.buildersGrow {gloas : .glamsterdam ≤ fork}
-    {state after : BeaconState preset fork}
-    (step : ChainStep config checks ⟨fork, state⟩ ⟨fork, after⟩) :
-    (state.builders gloas).data.size ≤ (after.builders gloas).data.size := by
-  rcases step.slot_or_block with computed | ⟨_, _, computed⟩
-  · rw [advanceSlot_builders gloas computed]
-    exact Nat.le_refl _
-  · exact processBlock_buildersGrow gloas computed
-
-/-- A run of steps of a chain inside one fork never shrinks the builder registry. -/
-theorem buildersGrow_of_chainSteps {gloas : .glamsterdam ≤ fork}
-    {first : BeaconState preset fork} {forked : ForkedBeaconState preset}
-    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, first⟩ forked) :
-    ∀ {last : BeaconState preset fork}, forked = ⟨fork, last⟩ →
-      (first.builders gloas).data.size ≤ (last.builders gloas).data.size := by
-  induction steps with
-  | refl =>
-    intro last same
-    cases same
-    exact Nat.le_refl _
-  | tail reach step more =>
-    intro last same
-    subst same
-    obtain ⟨middle, rfl⟩ := fork_eq_of_chainSteps reach step
-    exact Nat.le_trans (more rfl) step.buildersGrow
 
 end EthLib.Consensus

@@ -11491,7 +11491,8 @@ Its payments are fixed too, up to their order: a slot lists only payments that r
 `paymentChain_of_chainSteps` proves that every chain from a state from Gloas on is such a run, also one across the upgrade to Heze.
 `PaymentChain.nodup` gives "at most once" for any such run.
 A slot releases its payments on the state that its epoch step reaches, before the upgrades due at the slot it reaches, so the last slot of Gloas releases on a Gloas state.
-`paymentOpen_of_processUpgrades` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) shows that those upgrades keep the slot and open no payment, since the upgrade to Heze copies the pending payments, the latest bid and the latest block header.
+`paymentOpen_of_processUpgrades` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) shows that those upgrades open no payment, since the upgrade to Heze copies the pending payments, the latest bid and the latest block header.
+`processUpgrades_slot` shows that they keep the slot.
 The facts on the payments must hold at the first state, as `paymentFacts_upgradeToGloas` proves for the upgrade to Gloas.
 These theorems also take a positive payment quorum (`PaymentQuorumPositive`), at least two slots in an epoch, and at most 2^40 entries in each registry at the last state.
 `paymentQuorumPositive_presets` and `twoSlotsPerEpoch_presets` prove the first two for the mainnet and minimal presets.

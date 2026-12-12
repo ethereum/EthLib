@@ -4,7 +4,7 @@ public import EthLib.Consensus.Proofs.Transition.PaymentReleaseRun
 public import EthLib.Consensus.Proofs.Transition.Trace
 
 /-!
-# Proofs: along a run from genesis, each queued builder withdrawal names a builder
+# Proofs: the facts on the payments across forks, and chains that pay across the upgrade to Heze
 
 Each step of a chain keeps the facts on the payments, through the upgrades to Gloas and to Heze.
 
@@ -226,9 +226,10 @@ private theorem PaymentChain.extend (positive : preset.PaymentQuorumPositive)
 /-- From Gloas, a run of chain steps inside one fork keeps the facts on the payments.
 
 The preset needs a positive payment quorum and at least two slots in an epoch. -/
-theorem PaymentFacts.chainSteps (positive : preset.PaymentQuorumPositive)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {fork : Base.Fork}
-    {gloas : .glamsterdam ≤ fork} {first last : BeaconState preset fork}
+theorem PaymentFacts.chainSteps {preset : Preset} {fork : Base.Fork} {config : Config}
+    {checks : SignatureChecks} (positive : preset.PaymentQuorumPositive)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {gloas : .glamsterdam ≤ fork}
+    {first last : BeaconState preset fork}
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, first⟩ ⟨fork, last⟩)
     -- The facts on the payments must hold at the first state.
     (holds : PaymentFacts first gloas)
