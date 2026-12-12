@@ -55,6 +55,34 @@ theorem isReusableBuilder_of_getIndexForNewBuilder_lt
     simp only [found, Option.getD_some]
     exact (Array.findIdx?_eq_some_iff_getElem.mp found).2.1
 
+/-- The index of a new builder is at most the size of the registry. -/
+theorem getIndexForNewBuilder_le_size (state : BeaconState preset fork)
+    (gloas : .glamsterdam ≤ fork) :
+    getIndexForNewBuilder state gloas ≤ (state.builders gloas).data.size := by
+  cases found : (state.builders gloas).data.findIdx? (isReusableBuilder (getCurrentEpoch state))
+    with
+  | none => simp [getIndexForNewBuilder, found]
+  | some index =>
+    simp only [getIndexForNewBuilder, found, Option.getD_some]
+    exact Nat.le_of_lt (Array.findIdx?_eq_some_iff_getElem.mp found).1
+
+/-- No builder before the index of a new builder may give up its index. -/
+theorem isReusableBuilder_eq_false_of_lt_getIndexForNewBuilder {index : Nat}
+    (earlier : index < getIndexForNewBuilder state gloas) :
+    isReusableBuilder (getCurrentEpoch state)
+      ((state.builders gloas).data[index]'
+        (Nat.lt_of_lt_of_le earlier (getIndexForNewBuilder_le_size state gloas))) = false := by
+  cases found : (state.builders gloas).data.findIdx? (isReusableBuilder (getCurrentEpoch state))
+    with
+  | none =>
+    have inside : index < (state.builders gloas).data.size :=
+      Nat.lt_of_lt_of_le earlier (getIndexForNewBuilder_le_size state gloas)
+    simpa using Array.findIdx?_eq_none_iff.mp found _ (Array.getElem_mem inside)
+  | some selected =>
+    have before : index < selected := by
+      simpa only [getIndexForNewBuilder, found, Option.getD_some] using earlier
+    simpa using (Array.findIdx?_eq_some_iff_getElem.mp found).2.2 index before
+
 /-- Replacing an element of a list of natural numbers changes the sum by the difference. -/
 theorem sum_set_add {l : List Nat} {i : Nat} (inside : i < l.length) (x : Nat) :
     (l.set i x).sum + l[i] = l.sum + x := by
@@ -499,6 +527,45 @@ theorem addBuilderToRegistry_error_of_le {pubkey : BLSPubkey} {version : UInt8}
       .error (.accessor (.arith .overflow)) := by
   simp [addBuilderToRegistry, liftAccessor, liftArith, ofNatChecked, ofNat?,
     Nat.not_lt.mpr large, Except.mapError, bind, Except.bind]
+
+/-- Registering a builder succeeds exactly when the index of a new builder is below `2^64`. -/
+theorem addBuilderToRegistry_ok_iff {pubkey : BLSPubkey} {version : UInt8}
+    {executionAddress : ExecutionAddress} {amount : Gwei} {slot : Slot} :
+    (∃ after, addBuilderToRegistry state gloas pubkey version executionAddress amount slot =
+      .ok after) ↔ getIndexForNewBuilder state gloas < 2 ^ 64 := by
+  constructor
+  · rintro ⟨_, computed⟩
+    refine Nat.lt_of_not_le fun large => ?_
+    rw [addBuilderToRegistry_error_of_le large] at computed
+    cases computed
+  · intro small
+    simp only [addBuilderToRegistry, liftAccessor, liftArith, ofNatChecked_of_lt small,
+      Except.mapError, bind, Except.bind]
+    split <;> exact ⟨_, rfl⟩
+
+/-- Registering a builder puts it at the index of a new builder, or appends it to the registry. -/
+theorem addBuilderToRegistry_registry {pubkey : BLSPubkey} {version : UInt8}
+    {executionAddress : ExecutionAddress} {amount : Gwei} {slot : Slot}
+    (computed : addBuilderToRegistry state gloas pubkey version executionAddress amount slot =
+      .ok after) :
+    let builders := (state.builders gloas).data
+    let index := getIndexForNewBuilder state gloas
+    let builder : Builder := ⟨pubkey, version, executionAddress, amount,
+      computeEpochAtSlot preset slot, FAR_FUTURE_EPOCH, Builder.xmssPubkeyAt fork pubkey⟩
+    (after.builders gloas).data =
+      if inside : index < builders.size then builders.set index builder inside
+      else builders.push builder := by
+  simp only [addBuilderToRegistry, bind_ok_iff] at computed
+  obtain ⟨_, _, computed⟩ := computed
+  dsimp only
+  split at computed
+  · rename_i inside
+    cases computed
+    simp only [inside, ↓reduceDIte]
+    rfl
+  · rename_i outside
+    cases computed
+    simp only [outside, ↓reduceDIte]
 
 /-- A deposit whose preregistration is met rejects a matching position of `2^64` or more. -/
 theorem applyBuilderDeposit_error_of_le {request : BuilderDepositRequest}
