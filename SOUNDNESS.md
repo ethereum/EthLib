@@ -587,7 +587,14 @@ Miller's algorithm (`Proofs/MillerFunction.lean`) multiplies the values at `P` o
 `spanSingleton_lineRatioElem` (`Proofs/MillerDivisor.lean`) proves the fractional ideal of each `g_{T,S}`: the ideal of `T` times that of `S`, over that of `T + S`.
 `loop_eq_linesValue` (`Proofs/MillerLines.lean`) proves that the loop computes a product of lines over a product of verticals, at every point.
 `linesDivisor_lines` proves that the divisors assigned to these factors add up to `s (Q) - (s Q) - (s - 1) (O)`, the divisor of Miller's function `f_{s,Q}` (Lemma 2, equation (7)).
-Only the affine part of each divisor is proved, through fractional ideals; no theorem checks the multiplicity at `O`.
+The affine part of each divisor is proved through fractional ideals.
+`orderAtO` (`Proofs/MillerOrder.lean`) is EthLib's definition of the order at `O` of a nonzero element of the coordinate ring: minus the degree of its norm over `F[X]`.
+On a nonsingular curve it is the order at `O` by a standard fact (Silverman, *The Arithmetic of Elliptic Curves*, Chapter III, where `x` and `y` have the orders `-2` and `-3` at `O`), and no theorem here proves that identification.
+`orderAtO_lineElem` proves that, for this definition, each line of the loop has at `O` the coefficient that its divisor gives: `-2` for a vertical, `-3` for a line, `0` for `(O, O)`.
+`orderAtO_lines` proves that the lines of `f_{s,Q}` have together `millerDivisor W s Q 0`, the coefficient of `O` in `s (Q) - (s Q) - (s - 1) (O)`.
+It is `-(s - 1)` when neither `Q` nor `s Q` is `O`, and `-s` when `s Q` is `O` but `Q` is not, as for `s` the order of `Q`.
+It is `0` when `Q` is `O`, and at `s = 0`.
+So equation (7) holds at `O` for this definition.
 `spanSingleton_millerElem` proves that the function has the fractional ideal of `Q` to the power `s`, over that of `s Q`.
 `linesElem_mul_eq_of_linesDivisor` (`Proofs/MillerUnique.lean`) proves that two quotients of products of lines with the same divisor are equal, with no constant left.
 The units of the coordinate ring are the nonzero constants, and every line has the leading coefficient 1 at `O` for the uniformizer `-x / y`.

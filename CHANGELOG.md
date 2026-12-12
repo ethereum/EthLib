@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the divisor of Miller's function is checked at the point at infinity `O`, for EthLib's definition of the order there ([#6185](https://github.com/ethereum/EthLib/pull/6185), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `orderAtO` (new definition, `Cryptography/Proofs/MillerOrder.lean`) is minus the degree of the norm over `F[X]` of an element of the coordinate ring, which EthLib takes as the order at `O` of a nonzero element.
+  On a nonsingular curve that is a standard fact, from the orders of `x` and `y` at `O` (Silverman, Chapter III), and no theorem here proves it.
+  `orderAtO_mul` (new, same file) shows that it adds over a product of two nonzero elements.
+  `orderAtO_one`, `orderAtO_neg`, `orderAtO_XClass` and `orderAtO_YClass` (new) give it for `1`, for `-f`, for the class of `X - x`, which is `-2`, and for the class of `Y - y(X)` with `y` of degree at most 1, which is `-3`.
+  `orderAtO_lineElem` (new) shows that each line has, by `orderAtO`, the coefficient of `O` in its divisor, and `orderAtO_linesElem` (new) the same for a product of lines.
+  `orderAtO_lines` (new) shows that the lines of `f_{s,Q}` have together `millerDivisor W s Q 0`, the coefficient of `O` in `s (Q) - (s Q) - (s - 1) (O)`, which is `-(s - 1)` when neither `Q` nor `s Q` is `O`, and `-s` when `s Q` is `O` but `Q` is not.
+  No existing statement changes.
+
 - In Lean, the eth/69 wire form of each receipt of a block that passes its transition encodes within the bound of EIP-7975 for its transaction ([#6183](https://github.com/ethereum/EthLib/pull/6183), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `LogPrice` (new, `Execution/Proofs/Evm/Call/LogWeight.lean`) is a weight of each log, a factor that a LOG instruction pays per unit of weight, and an allowance of at most 5000 gas that pays for a transfer log of EIP-7708.
   `LogPrice.weightOf` and `LogPrice.allowance` (new, same file) are the weight of a list of logs and the allowance at a fork, with `LogPrice.weightOf_nil`, `LogPrice.weightOf_append`, `LogPrice.weightOf_concat` and `LogPrice.factor_mul_weight_transferLog_le`.
