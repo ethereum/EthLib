@@ -5,11 +5,7 @@ public import EthLib.Base.Hex
 /-!
 # JSON text
 
-The grammar is [RFC 8259 §§2 to 7][json], and a step comment names the rule of the grammar.
-
-The reader keeps every value, and a number exactly as its digits write it.
-
-It reads the text in place, by its positions, and copies each run of plain characters at once.
+A JSON reader for the grammar of [RFC 8259 §§2 to 7][json].
 
 [json]: https://www.rfc-editor.org/rfc/rfc8259#section-2
 -/
