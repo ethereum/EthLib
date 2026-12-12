@@ -956,6 +956,23 @@ theorem validateAggregateAndProof_eq_accept_iff_of_electra (electra : .pectra �
         cases accepted
   · rw [validateAggregateAndProof_of_electra electra validIndex one, accepted]
 
+/-- At every fork, an aggregate that gossip accepts has the epoch of its slot as its target. -/
+theorem slotEpoch_of_validateAggregateAndProof_eq_accept
+    (accepted : validateAggregateAndProof config checks seen store statuses signed currentTimeMs =
+      .ok .accept) :
+    signed.message.aggregate.data.target.epoch =
+      computeEpochAtSlot preset signed.message.aggregate.data.slot := by
+  by_cases electra : .pectra ≤ fork
+  · -- From Electra gossip checks the aggregate in the one committee that its bits name.
+    obtain ⟨-, index, -, inCommittee⟩ :=
+      (validateAggregateAndProof_eq_accept_iff_of_electra electra).mp accepted
+    obtain ⟨_, -, pass⟩ := AggregateChecksPass.of_accept inCommittee
+    exact pass.slotEpoch
+  · -- Before Electra it checks the aggregate in the committee of its data index.
+    rw [validateAggregateAndProof_of_lt_electra electra] at accepted
+    obtain ⟨_, -, pass⟩ := AggregateChecksPass.of_accept accepted
+    exact pass.slotEpoch
+
 /-- Once its inputs are computed, an aggregate in its committee is ignored in five cases.
 
 A valid aggregate covers its bits, or its aggregator has a valid one for its target epoch.
