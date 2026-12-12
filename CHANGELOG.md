@@ -35,6 +35,12 @@ Not yet released.
   `processEth1Data_crosses_majority_iff` (new): a vote gains its majority exactly when its earlier count is half the slots of the period, rounded down.
   `processEth1Data_preserves_majority` (new): adopted data with more than half the slots stays adopted after a successful vote, and keeps that majority.
 
+- In Lean, `settleParentPayment_idem_iff` (new, `Consensus/Proofs/Transition/ParentPayload.lean`) shows that settling the payment of the parent payload a second time leaves the settled state as it is exactly when the parent has a payment position or its bid is zero ([#6167](https://github.com/ethereum/EthLib/pull/6167)).
+  `settleParentPayment_idem_of_isSome` (new, same file) states the case of a parent with a payment position, and `settleBuilderPayment_idem` (new, `Consensus/Proofs/Builders.lean`) the same for the payment at one position.
+  `settleParentPayment_of_none_of_zero` (new, `Consensus/Proofs/Transition/ParentPayload.lean`) shows that settling a zero bid of a parent outside the payment window leaves the state as it is.
+  `settleParentPayment_of_none_of_pos` (new, same file) shows that settling a positive bid there appends the withdrawal of the bid to the queue.
+  No existing statement changes.
+
 - In Lean, `OptimisticStore.Interleaved` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) steps the optimistic store and the fork choice store of a node from Gloas, through imports of a new block into both stores, optimistic imports of a payload, new heads of the optimistic store, valid payloads, invalid payloads, and steps to any fork choice store with the same blocks and states, such as the store after a tick, an attestation or an envelope ([#6151](https://github.com/ethereum/EthLib/pull/6151), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Its import of a block into the optimistic store is a choice of EthLib, which the optimistic sync guide does not give.
   Its optimistic import of a payload adds the root of the block, where the guide tracks the hash of the payload.
