@@ -6708,6 +6708,8 @@ The optimistic store keeps the blocks that the fork choice drops, so before Gloa
 It takes both removals as successful.
 `Reachable.removeDescendants_ok` shows that the removal in the fork choice succeeds on a reachable store with two conditions.
 Its anchor block sits at or before the slot of its state, and its parent root names no known block.
+From Gloas, `Reachable.removeFullDescendants_ok` (`ForkChoice/Optimistic.lean`) shows the same for `removeFullDescendants`, under the same two conditions.
+They rest on `removeDescendants_ok` and `removeFullDescendants_ok` respectively, which take each known parent below its child and each known block with an unknown parent at or below every known block.
 `onInvalidatedPayload_ok` shows that the optimistic removal succeeds, at every fork, under two conditions.
 Each optimistic root names a known block, and each known parent sits at a lower slot than its child.
 `onInvalidatedPayload_ok_of_reachable` takes the second from a reachable store of the fork choice.
@@ -6720,6 +6722,10 @@ Both conditions are the caller's when it adds blocks or roots.
 No executable handler of EthLib adds an optimistic root, since the import of a block is left to the caller.
 The interleaved steps below supply an import of a block into both stores and an optimistic import of a payload that adds the root of its block (`OptimisticStore.Interleaved`).
 The first condition fails for real inputs when the caller lists the root of a block that it did not keep.
+`AncestorClosed.onInvalidatedPayload_ok` is a sibling of `onInvalidatedPayload_ok` that does not require equal block maps: the fork choice store is ancestor closed in the optimistic store, has each known parent below its child, and knows each optimistic root.
+Only the condition that parents sit below their children is restricted to blocks of the fork choice store.
+Ancestor closure, which includes agreement on blocks, and the known roots still relate the two stores.
+The walk reads the optimistic store, and ancestor closure lets it use the order of the fork choice store.
 From Gloas `removeFullDescendants` drops the payload of the first invalid block and every block that descends from its full node, but keeps the block itself.
 The optimistic set follows payload chains instead, which carry the expected block hash past a block built on its parent without the payload.
 From Gloas, `onInvalidatedPayload_removeFullDescendants` relates the two removals: an optimistic root leaves the set exactly when it is the first invalid block or the fork choice drops its block.
@@ -6770,7 +6776,11 @@ In it the store takes the block that the fork choice takes, at its root, and the
 The root joins them at the optimistic import of the payload, a separate step at any time that the fork choice store holds the block.
 The envelope that carries the payload is that step together with a step of the fork choice store to one with the same blocks and states.
 `OptimisticStore.Interleaved` covers only the histories that these steps build, not every trace of events that the specification allows.
-Its invalid payload step takes both removals as successful, and no theorem shows that the steps keep the conditions under which the optimistic removal succeeds (`onInvalidatedPayload_ok`).
+Its invalid payload step takes both removals as successful.
+`OptimisticStore.Interleaved.removals_ok` shows that after any steps both removals succeed, for any root given as the first invalid block.
+It assumes that the anchor block sits at or before the slot of the anchor state, and that the anchor state names hashes of the bid of the anchor block.
+So, given an `Interleaved` history and both anchor conditions, a caller can derive the two success equations that the step takes, for any root it supplies.
+The second assumption, together with the first, keeps each optimistic root known to the fork choice store through a removal, which the proof of the optimistic removal reads.
 An import also asks that the root of the new block differ from the parent root of the anchor.
 The parent of the new block has a state in the store, so it descends from the anchor, and a root equal to the anchor's parent root would close a cycle of parent roots through the anchor.
 The proofs take this as a premise of the step and do not derive it from the hash of the block.
