@@ -415,8 +415,10 @@ It would share the leaf of the empty header, and no theorem bounds that case.
 Such a header is a preimage of zero bytes under SHA-256.
 
 `isValidLightClientHeader` checks the execution branch of a header, from Capella, which also hashes with SHA-256.
-`Consensus/Proofs/LightClient/ExecutionRandomOracle.lean` composes that check with the branch bound, from Capella to Fulu, for slots from Capella, and from Deneb at a fork from Deneb.
-From Capella to Fulu, the branch climbs from the root of the execution payload header, at node 25, to the body root of the beacon header.
+`Consensus/Proofs/LightClient/ExecutionRandomOracle.lean` composes that check with the branch bound, from Capella to Fulu, in two cases.
+A header at a slot from Capella, and from Deneb at a fork from Deneb, climbs from the root of its whole execution payload header.
+A header of a fork from Deneb at a slot from Capella and before Deneb climbs from the root of that header cut to the fields of Capella.
+In both cases the branch climbs at node 25 to the body root of the beacon header.
 The preset and the fork are fixed before the run, and an adversary outputs a body root and two execution headers with a branch each.
 The extraction roots both headers with the extraction of whole values, then climbs both branches.
 The adversary wins when the headers differ, both branches have 4 nodes, and both climbs reach the body root.
@@ -432,7 +434,16 @@ On the mainnet preset that count is 23 hashes before Deneb and 39 from Deneb, so
 With SHA-256 as the answer table, `executionWins_sha256_iff` shows that a win is two different headers whose branches `isValidMerkleBranch` accepts, from the roots of the headers to the body root.
 `executionWins_of_isValidLightClientHeader` gives such a win for two valid headers with one body root and different execution headers.
 It needs both slots from Capella, and from Deneb when the fork is Deneb or later, so that the execution root of each header is the root of its execution header.
-A header from Deneb to Fulu at a slot before Deneb climbs from the root of its header cut to the fields of Capella, and no theorem bounds that case.
+A header from Deneb to Fulu at a slot from Capella and before Deneb climbs from the root of its header cut to the fields of Capella.
+`executionWins_of_isValidLightClientHeader_capella` gives a win of the experiment at Capella for two such valid headers with one body root and different execution payload headers.
+The headers keep their fork, and the claim of the experiment, `capellaClaim`, holds their cuts.
+The cuts differ because the check accepts such a header only with both blob gas fields zero, and `isValidLightClientHeader_eq_upgrade_toCapella` (`Proofs/LightClient/Execution.lean`) then rebuilds each execution payload header from its cut.
+That win is the fixed SHA-256 one.
+In the random oracle model, `prEvent_executionWins_capellaClaim_le` bounds the probability of a win of `capellaClaim`.
+It takes an adversary of at most `q` hash queries that outputs any two headers of a fork from Deneb to Fulu, and gives `Q^2 / 2^256`, with `Q = q + 4 * n + 8`.
+Here `n` is the `headerHashBound` at Capella, an upper bound on the hashes per root of a Capella header.
+On the mainnet preset the count of 23 above makes `Q = q + 100`, and no theorem states that value.
+No theorem covers two headers of which one is at a slot from Capella and before Deneb and the other at a slot from Deneb, in either order: their leaves are the roots of two different header types.
 From Gloas the header carries a block hash instead: the parent block hash at a slot from Gloas, else the block hash of the execution payload.
 It climbs by a normalized branch to the body root.
 Its slot picks the generalized index: 2856 from Gloas, else 812 from Deneb, else 412 from Capella.
@@ -587,7 +598,14 @@ Miller's algorithm (`Proofs/MillerFunction.lean`) multiplies the values at `P` o
 `spanSingleton_lineRatioElem` (`Proofs/MillerDivisor.lean`) proves the fractional ideal of each `g_{T,S}`: the ideal of `T` times that of `S`, over that of `T + S`.
 `loop_eq_linesValue` (`Proofs/MillerLines.lean`) proves that the loop computes a product of lines over a product of verticals, at every point.
 `linesDivisor_lines` proves that the divisors assigned to these factors add up to `s (Q) - (s Q) - (s - 1) (O)`, the divisor of Miller's function `f_{s,Q}` (Lemma 2, equation (7)).
-Only the affine part of each divisor is proved, through fractional ideals; no theorem checks the multiplicity at `O`.
+The affine part of each divisor is proved through fractional ideals.
+`orderAtO` (`Proofs/MillerOrder.lean`) is EthLib's definition of the order at `O` of a nonzero element of the coordinate ring: minus the degree of its norm over `F[X]`.
+On a nonsingular curve it is the order at `O` by a standard fact (Silverman, *The Arithmetic of Elliptic Curves*, Chapter III, where `x` and `y` have the orders `-2` and `-3` at `O`), and no theorem here proves that identification.
+`orderAtO_lineElem` proves that, for this definition, each line of the loop has at `O` the coefficient that its divisor gives: `-2` for a vertical, `-3` for a line, `0` for `(O, O)`.
+`orderAtO_lines` proves that the lines of `f_{s,Q}` have together `millerDivisor W s Q 0`, the coefficient of `O` in `s (Q) - (s Q) - (s - 1) (O)`.
+It is `-(s - 1)` when neither `Q` nor `s Q` is `O`, and `-s` when `s Q` is `O` but `Q` is not, as for `s` the order of `Q`.
+It is `0` when `Q` is `O`, and at `s = 0`.
+So equation (7) holds at `O` for this definition.
 `spanSingleton_millerElem` proves that the function has the fractional ideal of `Q` to the power `s`, over that of `s Q`.
 `linesElem_mul_eq_of_linesDivisor` (`Proofs/MillerUnique.lean`) proves that two quotients of products of lines with the same divisor are equal, with no constant left.
 The units of the coordinate ring are the nonzero constants, and every line has the leading coefficient 1 at `O` for the uniformizer `-x / y`.
@@ -4363,13 +4381,30 @@ Here an honest server answers by the rule on the lists, `servesReceipts`, with t
 The theorem assumes that the complete list of the block, read with the sizes of its encodings, passes the checks of EIP-7975.
 The premise can fail for a valid block before London: the block counts its gas after refunds, which could reach half the gas used, while each byte of log data costs 8 gas before them.
 So the receipts of such a block can exceed its gas limit over 8 in total, and the node drops an honest part of them.
-From London, no theorem shows that the receipts of a valid block pass the checks, so the premise stays.
 Each receipt held and each receipt of the part comes with the size of its encoding.
 The node asks for one block, from the receipt after those it holds.
 No theorem covers an answer for several blocks, whose cut last list the node receives from receipt 0 with nothing held.
 The rule on the lists leaves out the size condition of the flag, so the theorem holds as well for a flag that `receiptsResponse` rejects.
 The converse is not stated: the node also keeps a part that a server cut against the rule, when its sizes pass the checks.
 The proof rests on `checkPartialReceipts_of_prefix`: the checks pass on every prefix of a list that passes them.
+
+Three theorems of `Execution/Proofs/Network/ReceiptBinding.lean` discharge part of that premise for a block that passes its transition.
+`WireReceipt.encode_size_le_of_stateTransitionWith` shows that the wire form of each of its receipts encodes in at most the gas limit of its transaction divided by 8, rounded down, in bytes.
+Before Fusaka it assumes the gas limit of the block below `2^64`, so that each cumulative gas and each gas limit of a transaction fit in 64 bits.
+From Fusaka, `stateTransition_gas_lt_of_fusaka` (`Execution/Proofs/Blocks/BodyGas.lean`) gives those bounds with no assumption.
+Before Fusaka the modelled header check of the gas limit sets no absolute cap, so the transition alone gives no unconditional 64-bit bound on the cumulative gas.
+Only relative bounds hold there: `applyTransactions_cumulativeGasUsed_le_sum` bounds it by the gas limits of the transactions.
+The assumption holds when the gas limit of the parent, as the rule reads it, is below `2^63` (`stateTransition_gasLimit_mul_lt`).
+A transaction of 21000 gas, the least before Glamsterdam, has a bound of 2625 bytes, which an unbounded cumulative gas could exceed on its own.
+`checkPartialReceipts_of_stateTransitionWith` draws from it that a prefix of those wire forms, with the sizes of their encodings, passes the count and the check of each receipt.
+It takes the check of the total against a supplied block gas limit as a premise.
+`receiveHeldParts_receiveReceiptsPart_iff_total_of_stateTransitionWith` states the parts of that block with the gas limits of its transactions, and with the total against a supplied block gas limit in place of the checks.
+With parts before the last, it keeps the condition that the receipts held are fewer than the transactions.
+With no part before the last, the held prefix need not pass either check.
+The final list matches the receipts root of the header, since the block passes its transition.
+The total stays a premise at every fork.
+From London until Glamsterdam a refund returns up to a fifth of the gas used, so the gas that a block spends can exceed its gas limit.
+From Glamsterdam the refund does not lower the gas of a block, but no theorem bounds the logs of a block by the gas that it counts.
 
 ### The block access lists and the cells of the eth protocol
 
@@ -6700,6 +6735,8 @@ The optimistic store keeps the blocks that the fork choice drops, so before Gloa
 It takes both removals as successful.
 `Reachable.removeDescendants_ok` shows that the removal in the fork choice succeeds on a reachable store with two conditions.
 Its anchor block sits at or before the slot of its state, and its parent root names no known block.
+From Gloas, `Reachable.removeFullDescendants_ok` (`ForkChoice/Optimistic.lean`) shows the same for `removeFullDescendants`, under the same two conditions.
+They rest on `removeDescendants_ok` and `removeFullDescendants_ok` respectively, which take each known parent below its child and each known block with an unknown parent at or below every known block.
 `onInvalidatedPayload_ok` shows that the optimistic removal succeeds, at every fork, under two conditions.
 Each optimistic root names a known block, and each known parent sits at a lower slot than its child.
 `onInvalidatedPayload_ok_of_reachable` takes the second from a reachable store of the fork choice.
@@ -6712,6 +6749,10 @@ Both conditions are the caller's when it adds blocks or roots.
 No executable handler of EthLib adds an optimistic root, since the import of a block is left to the caller.
 The interleaved steps below supply an import of a block into both stores and an optimistic import of a payload that adds the root of its block (`OptimisticStore.Interleaved`).
 The first condition fails for real inputs when the caller lists the root of a block that it did not keep.
+`AncestorClosed.onInvalidatedPayload_ok` is a sibling of `onInvalidatedPayload_ok` that does not require equal block maps: the fork choice store is ancestor closed in the optimistic store, has each known parent below its child, and knows each optimistic root.
+Only the condition that parents sit below their children is restricted to blocks of the fork choice store.
+Ancestor closure, which includes agreement on blocks, and the known roots still relate the two stores.
+The walk reads the optimistic store, and ancestor closure lets it use the order of the fork choice store.
 From Gloas `removeFullDescendants` drops the payload of the first invalid block and every block that descends from its full node, but keeps the block itself.
 The optimistic set follows payload chains instead, which carry the expected block hash past a block built on its parent without the payload.
 From Gloas, `onInvalidatedPayload_removeFullDescendants` relates the two removals: an optimistic root leaves the set exactly when it is the first invalid block or the fork choice drops its block.
@@ -6762,7 +6803,11 @@ In it the store takes the block that the fork choice takes, at its root, and the
 The root joins them at the optimistic import of the payload, a separate step at any time that the fork choice store holds the block.
 The envelope that carries the payload is that step together with a step of the fork choice store to one with the same blocks and states.
 `OptimisticStore.Interleaved` covers only the histories that these steps build, not every trace of events that the specification allows.
-Its invalid payload step takes both removals as successful, and no theorem shows that the steps keep the conditions under which the optimistic removal succeeds (`onInvalidatedPayload_ok`).
+Its invalid payload step takes both removals as successful.
+`OptimisticStore.Interleaved.removals_ok` shows that after any steps both removals succeed, for any root given as the first invalid block.
+It assumes that the anchor block sits at or before the slot of the anchor state, and that the anchor state names hashes of the bid of the anchor block.
+So, given an `Interleaved` history and both anchor conditions, a caller can derive the two success equations that the step takes, for any root it supplies.
+The second assumption, together with the first, keeps each optimistic root known to the fork choice store through a removal, which the proof of the optimistic removal reads.
 An import also asks that the root of the new block differ from the parent root of the anchor.
 The parent of the new block has a state in the store, so it descends from the anchor, and a root equal to the anchor's parent root would close a cycle of parent roots through the anchor.
 The proofs take this as a premise of the step and do not derive it from the hash of the block.
