@@ -159,14 +159,14 @@ theorem computeSlotAtTimeMs_ok_iff {genesisTimeMs timeMs : UInt64} {slot : Slot}
 
 /-- Before genesis, subtraction underflows even if the slot duration is zero.
 
-From genesis on, a read fails exactly when the slot duration is zero. -/
+From genesis on, a read fails, with division by zero, exactly when the slot duration is zero. -/
 theorem computeSlotAtTimeMs_error_iff {genesisTimeMs timeMs : UInt64} {fault : ArithError} :
     computeSlotAtTimeMs config genesisTimeMs timeMs = .error fault ↔
-      (fault = .underflow timeMs genesisTimeMs ∧ timeMs.toNat < genesisTimeMs.toNat) ∨
-      (fault = .divisionByZero ∧ genesisTimeMs.toNat ≤ timeMs.toNat ∧
+      (fault = .underflow timeMs genesisTimeMs ∧ timeMs < genesisTimeMs) ∨
+      (fault = .divisionByZero ∧ genesisTimeMs ≤ timeMs ∧
         config.SLOT_DURATION_MS = 0) := by
   simp only [computeSlotAtTimeMs, bind_eq_error_iff, subChecked_error_iff, subChecked_ok_iff,
-    divChecked_error_iff]
+    divChecked_error_iff, UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le]
   refine or_congr_right ?_
   constructor
   · rintro ⟨_, ⟨started, _⟩, error, zero⟩
