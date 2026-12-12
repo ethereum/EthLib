@@ -11,6 +11,8 @@ The theorems below cover the prices, the first checks and the refill of a creati
 
 They also cover the code that it deploys, the memory that it leaves and the address of a collision.
 
+A run of a successful step of CREATE or CREATE2 names what the step does before its launch.
+
 Every instruction that may send a message keeps the size of memory a multiple of 32.
 -/
 
@@ -114,26 +116,63 @@ theorem genericCreate_eq_ok {evm : Evm fork Meter} {value : U256} {initCode : By
       launchCreate evm value initCode salt = .ok result :=
   genericCreateUsing_eq_ok h
 
-/-- With any handler, a successful step of CREATE or CREATE2 reads its operands and launches.
+omit [GasMeter Meter] in
+/-- What a successful CREATE or CREATE2 does before its launch: pops, one charge and two checks.
 
-It grows memory before the launch.
+The launch is not a field, since the handler of the step gives its result. -/
+structure CreateStepRun (create2 : Bool) (evm : Evm fork Meter) where
+  /-- The value that the creation sends. -/
+  value : U256
+  /-- The offset of the init code in memory. -/
+  start : U256
+  /-- The size of the init code. -/
+  size : U256
+  /-- The salt of CREATE2, unconstrained for CREATE. -/
+  salt : U256
+  /-- The stack below the operands. -/
+  rest : List U256
+  /-- At every fork, the stack before the step holds the operands on top of the rest. -/
+  stackOk :
+    -- The value, the start and the size come first, then the salt for CREATE2 only.
+    evm.stack.val = value :: start :: size :: ((if create2 then [salt] else []) ++ rest)
+  /-- The frame after the pops and the charge of the price and the growth of memory. -/
+  paid : Evm fork Meter
+  /-- At every fork, that frame keeps the context of the frame before the step. -/
+  sameContext :
+    -- The context is the message, the state, the substate and the code.
+    SameContext evm paid
+  /-- At every fork, its memory is the memory before the step, grown to cover the init code. -/
+  memoryOk :
+    -- An init code of size 0 grows nothing.
+    paid.memory = memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy
+  /-- At every fork, the frame before the step is not static. -/
+  dynamicOk :
+    -- By EIP-214, a creation fails in a static frame.
+    --
+    -- From Glamsterdam the step checks it before the pops.
+    --
+    -- Before Glamsterdam it checks it after the charge and the limit of the init code.
+    evm.message.isStatic = false
+  /-- From Shanghai, the init code fits the limit of EIP-3860. -/
+  initCodeOk :
+    -- The init code is the bytes of the grown memory at the start and the size.
+    --
+    -- Before Shanghai, the step checks no limit.
+    fork ≥ .shapella →
+      (memoryReadBytes paid.memory start.toNat size.toNat).size ≤ maxInitCodeSize fork
 
-Its frame is not static, and from Shanghai its init code fits the limit.
+/-- With any handler, a successful step of CREATE or CREATE2 gives a run.
 
-The salt of CREATE2 is the fourth word of the stack, and the frame keeps its context. -/
-theorem createStepUsing_eq_ok {α : Type}
+The launch from the frame after the charge gives the result of the step.
+
+The launch sends the value, with the init code of the grown memory and the salt of CREATE2 only. -/
+theorem createStepUsing_run {α : Type}
     {finish : StepResult fork Meter → Option (Address × Nat) → α} {create2 : Bool}
     {evm : Evm fork Meter} {r : α} (h : createStepUsing finish create2 evm = .ok r) :
-    ∃ value start size salt rest paid,
-      evm.stack.val = value :: start :: size :: ((if create2 then [salt] else []) ++ rest) ∧
-      SameContext evm paid ∧
-      paid.memory =
-        memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy ∧
-      evm.message.isStatic = false ∧
-      (fork ≥ .shapella →
-        (memoryReadBytes paid.memory start.toNat size.toNat).size ≤ maxInitCodeSize fork) ∧
-      launchCreateUsing finish paid value (memoryReadBytes paid.memory start.toNat size.toNat)
-        (if create2 then some salt else none) = .ok r := by
+    ∃ run : CreateStepRun create2 evm,
+      launchCreateUsing finish run.paid run.value
+        (memoryReadBytes run.paid.memory run.start.toNat run.size.toNat)
+        (if create2 then some run.salt else none) = .ok r := by
   obtain ⟨value, start, size, salt, e1, e2, e3, e4, paid, _, h1, h2, h3, h4, h5, h⟩ :=
     createStepUsing_steps h
   obtain ⟨⟨word, hsalt, s4⟩, sc4, m4⟩ := popSalt_eq_ok h4
@@ -148,28 +187,9 @@ theorem createStepUsing_eq_ok {α : Type}
   have hmem : paid.memory =
       memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy := by
     rw [memory_chargeGasAndMemory h5, hm4]
-  refine ⟨value, start, size, word, e4.stack.val, paid, ?_, sc, hmem, sc.message ▸ hstatic,
-    hlim, hsalt ▸ hlaunch⟩
+  refine ⟨⟨value, start, size, word, e4.stack.val, ?_, paid, sc, hmem, sc.message ▸ hstatic,
+    hlim⟩, hsalt ▸ hlaunch⟩
   rw [s1, s2, s3, s4]
-
-/-- A successful step of CREATE or CREATE2 reads its operands, grows memory and launches.
-
-Its frame is not static, and from Shanghai its init code fits the limit.
-
-The salt of CREATE2 is the fourth word of the stack, and the frame keeps its context. -/
-theorem createStep_eq_ok {create2 : Bool} {evm : Evm fork Meter} {result : StepResult fork Meter}
-    (h : createStep create2 evm = .ok result) :
-    ∃ value start size salt rest paid,
-      evm.stack.val = value :: start :: size :: ((if create2 then [salt] else []) ++ rest) ∧
-      SameContext evm paid ∧
-      paid.memory =
-        memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy ∧
-      evm.message.isStatic = false ∧
-      (fork ≥ .shapella →
-        (memoryReadBytes paid.memory start.toNat size.toNat).size ≤ maxInitCodeSize fork) ∧
-      launchCreate paid value (memoryReadBytes paid.memory start.toNat size.toNat)
-        (if create2 then some salt else none) = .ok result :=
-  createStepUsing_eq_ok h
 
 /-- A successful step of CREATE or CREATE2 launches from a frame with the same context.
 
@@ -184,19 +204,18 @@ theorem launchCreate_of_createStep {create2 : Bool} {evm : Evm fork Meter}
           (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)
           start.toNat size.toNat)
         (if create2 then some salt else none) = .ok result := by
-  obtain ⟨v, st, sz, w, r, paid, hstack, sc, hmem, -, -, hlaunch⟩ := createStep_eq_ok h
-  have same := hstack.symm.trans hs
+  obtain ⟨run, hlaunch⟩ := createStepUsing_run h
+  have same := run.stackOk.symm.trans hs
   simp only [List.cons.injEq] at same
   obtain ⟨rfl, rfl, rfl, same⟩ := same
   -- CREATE has no salt word, and CREATE2 pops the one of the stack.
-  have hsalt : (if create2 then some w else none) = if create2 then some salt else none := by
+  have hsalt : (if create2 then some run.salt else none) = if create2 then some salt else none := by
     cases create2
     · rfl
     · simp only [↓reduceIte, List.singleton_append, List.cons.injEq] at same
       rw [same.1]
-  rw [hsalt] at hlaunch
-  rw [hmem] at hlaunch
-  exact ⟨paid, sc, hlaunch⟩
+  rw [hsalt, run.memoryOk] at hlaunch
+  exact ⟨run.paid, run.sameContext, hlaunch⟩
 
 /-! ## A collision -/
 
@@ -252,12 +271,11 @@ theorem createStepWithCharges_collision {create2 : Bool} {evm : Evm fork Meter}
             (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)
             start.toNat size.toNat) = .ok address ∧
       evm.state.accountDeployable address = false := by
-  obtain ⟨value, start, size, salt, rest, paid, stack, sc, hmem, -, -, h⟩ :=
-    createStepUsing_eq_ok h
-  obtain ⟨named, deployable⟩ := launchCreateUsing_collision h
-  rw [sc.message, sc.state, hmem] at named
-  rw [sc.state] at deployable
-  exact ⟨value, start, size, salt, rest, stack, named, deployable⟩
+  obtain ⟨run, launched⟩ := createStepUsing_run h
+  obtain ⟨named, deployable⟩ := launchCreateUsing_collision launched
+  rw [run.sameContext.message, run.sameContext.state, run.memoryOk] at named
+  rw [run.sameContext.state] at deployable
+  exact ⟨run.value, run.start, run.size, run.salt, run.rest, run.stackOk, named, deployable⟩
 
 /-! ## The refill -/
 
@@ -374,8 +392,10 @@ It grows memory for its init code before the init code runs. -/
 theorem memoryAligned_createStep {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hmod : evm.memory.size % 32 = 0)
     (h : createStep create2 evm = .ok result) : result.MemoryAligned := by
-  obtain ⟨_, start, size, _, _, paid, -, -, hmem, -, -, hlaunch⟩ := createStep_eq_ok h
-  exact memoryAligned_launchCreate (hmem ▸ size_memoryExtend_mod hmod [(start, size)]) hlaunch
+  obtain ⟨run, launched⟩ := createStepUsing_run h
+  -- The memory after the charge, grown from aligned memory, has a size that is a multiple of 32.
+  have aligned := run.memoryOk ▸ size_memoryExtend_mod hmod [(run.start, run.size)]
+  exact memoryAligned_launchCreate aligned launched
 
 /-- Each instruction that may send a message keeps the size of memory a multiple of 32.
 

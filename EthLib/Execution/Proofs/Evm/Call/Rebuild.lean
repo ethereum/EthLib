@@ -1123,9 +1123,9 @@ private theorem rebuildStep_launchCreate {block : BlockState} {evm : Evm fork Me
 private theorem rebuildStep_createStep {block : BlockState} {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
     result.Keeps (RebuildStep block) (RebuildChild block) evm := by
-  obtain ⟨_, _, _, _, _, _, -, sc, -, -, -, launched⟩ := createStep_eq_ok h
+  obtain ⟨run, launched⟩ := createStepUsing_run h
   exact StepResult.Keeps.lift (R := RebuildStep block) (C := RebuildChild block)
-    RebuildStep.trans (.of_sameContext sc) (rebuildStep_launchCreate launched)
+    RebuildStep.trans (.of_sameContext run.sameContext) (rebuildStep_launchCreate launched)
 
 private theorem rebuildStep_messageInstruction {block : BlockState} {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)} {evm : Evm fork Meter}
@@ -1197,8 +1197,11 @@ theorem accountDeployable_of_create_step {evm caller : Evm fork Meter}
         · rename_i run hm
           rcases messageInstruction_eq_some hm with ⟨_, rfl⟩ | ⟨_, rfl⟩
           · exact absurd ht (callStep_target_ne h)
-          · obtain ⟨_, _, _, _, _, paid, -, sc, -, -, -, launched⟩ := createStep_eq_ok h
-            unfold Evm.launchCreate launchCreateUsing at launched
+          · obtain ⟨createRun, launched⟩ := createStepUsing_run h
+            have sc := createRun.sameContext
+            -- In the context and the launch, the frame after the charge becomes `paid`.
+            generalize createRun.paid = paid at sc launched
+            unfold launchCreateUsing at launched
             dsimp only at launched
             split at launched
             · obtain ⟨_, _, hc'⟩ := Base.map_ok_iff.mp launched

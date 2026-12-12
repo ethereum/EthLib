@@ -114,7 +114,7 @@ private theorem depth_createStep {create2 : Bool} {evm caller : Evm fork Meter}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : createStep create2 evm = .ok (.child caller message resume)) :
     message.depth ≤ STACK_DEPTH_LIMIT := by
-  obtain ⟨_, _, _, _, _, _, -, -, -, -, -, launched⟩ := createStep_eq_ok h
+  obtain ⟨_, launched⟩ := createStepUsing_run h
   exact depth_launchCreate launched
 
 omit [LawfulGasMeter Meter] in

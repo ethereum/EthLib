@@ -60,8 +60,8 @@ theorem createStep_child_depth {create2 : Bool} {evm caller : Evm fork Meter}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : createStep create2 evm = .ok (.child caller message resume)) :
     message.depth = caller.message.depth + 1 := by
-  obtain ⟨_, _, _, _, _, _, -, -, -, -, -, h⟩ := createStep_eq_ok h
-  unfold Evm.launchCreate launchCreateUsing at h
+  obtain ⟨_, h⟩ := createStepUsing_run h
+  unfold launchCreateUsing at h
   dsimp only at h
   split at h
   · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
