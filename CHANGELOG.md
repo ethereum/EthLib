@@ -653,7 +653,7 @@ Not yet released.
   `change_le_forkDrift_of_chainSteps` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) states the change bound for a given state, and `Run.departureAllowance_le` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the departure allowance by the queues at `x` and the rise.
   `Models.stake_supported` (new, `Consensus/Proofs/Models/Stake.lean`) gives the stake of a set under a weight supported on another set.
 
-- In Lean, `ByteReader.vector_error_iff` and `ByteReader.uint_error_iff` (new, `Networking/Proofs/Encoding/ByteReader.lean`) characterize failures when reading a vector or an unsigned integer.
+- In Lean, `ByteReader.vector_error_iff` and `ByteReader.uint_error_iff` (new, `Networking/Proofs/Encoding/ByteReader.lean`) characterize failures when reading a vector or an unsigned integer ([#6143](https://github.com/ethereum/EthLib/pull/6143)).
   A read of `n` bytes fails exactly when fewer than `n` bytes remain.
   On failure, both readers pass the available byte count to the caller's error function.
 
