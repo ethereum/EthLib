@@ -498,7 +498,7 @@ theorem plausible_liveness_beacon_pq
     (pq : .pq ≤ x.fork) (late : 1 ≤ (getCurrentEpoch x.state).toNat)
     -- Assume that no two keys of the run derive one legacy key at the upgrade to PQ.
     --
-    -- Such a pair would be a collision of Keccak-256.
+    -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- Assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : config.WithdrawalDelaysOrdered)
@@ -624,7 +624,7 @@ theorem plausible_liveness_beacon_pq_of_share
     (pq : .pq ≤ x.fork) (late : 1 ≤ (getCurrentEpoch x.state).toNat)
     -- Assume that no two keys of the run derive one legacy key at the upgrade to PQ.
     --
-    -- Such a pair would be a collision of Keccak-256.
+    -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- Assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : config.WithdrawalDelaysOrdered)

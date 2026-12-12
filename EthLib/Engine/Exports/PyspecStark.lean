@@ -30,7 +30,7 @@ The signatures follow the statements in order, and the keys of each statement in
 It accepts a proof when the check accepts each signature, and no byte is left after the last.
 
 It hides nothing, and proves only what the signatures prove. -/
-def pyspecStarkStandIn (verify : XMSSPubkey → Bytes32 → XMSSSignature → Bool)
+def pyspecStarkStandIn (verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool)
     (statements : Array XMSSAggregateStatement) (proof : ByteArray) : Bool := Id.run do
   let mut offset := 0
   for statement in statements do

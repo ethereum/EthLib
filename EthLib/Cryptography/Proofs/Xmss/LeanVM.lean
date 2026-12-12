@@ -65,7 +65,7 @@ theorem XMSSSignature.toLeanVM_injective : Function.Injective XMSSSignature.toLe
 
 A theorem that names an offset breaks when the order or the offsets of the [layout][layout] change.
 
-[layout]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/doc/lean_xmss/main.tex#L175
+[layout]: https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/doc/lean_xmss/main.tex#L175
 -/
 
 section Layout

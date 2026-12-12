@@ -262,7 +262,7 @@ The branch does not cross the upgrade to PQ.
 
 Assume that no two keys of the run derive one legacy key at that upgrade.
 
-Such a pair would be a collision of Keccak-256.
+Such a pair would be a collision of SHAKE256 at 36 bytes.
 
 Each honest validator is active at `x`, and active and unslashed at `w`. -/
 theorem stake_le_add_referenceLoss {g x w : ForkedBeaconState preset}
@@ -350,7 +350,7 @@ The branch does not cross the upgrade to PQ.
 
 Assume that no two keys of the run derive one legacy key at that upgrade.
 
-Such a pair would be a collision of Keccak-256.
+Such a pair would be a collision of SHAKE256 at 36 bytes.
 
 Both states are from Electra, or both are before it, and the preset orders its caps.
 
@@ -366,7 +366,7 @@ theorem activeStake_le_add_referenceGain_any_fork {g x w : ForkedBeaconState pre
     (within : PqUncrossed x.fork w.fork)
     -- Assume that no two keys of the run derive one legacy key at that upgrade.
     --
-    -- Such a pair would be a collision of Keccak-256.
+    -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     (regime : .pectra ≤ x.fork ∨ w.fork < .pectra)
     (noSlashing : ∀ i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state),
@@ -497,7 +497,7 @@ theorem quorum_of_stakeMarginWith_of_drift {g x w : ForkedBeaconState preset}
     (within : PqUncrossed x.fork w.fork)
     -- Assume that no two keys of the run derive one legacy key at that upgrade.
     --
-    -- Such a pair would be a collision of Keccak-256.
+    -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys) {high : ℕ}
     -- The epoch of `w` is at most `high + 1`, and the guard with the flag holds at `x` and `high`.
     (window : (getCurrentEpoch w.state).toNat ≤ high + 1)
@@ -554,7 +554,7 @@ theorem quorum_of_stakeMarginWith {g x w : ForkedBeaconState preset}
     (within : PqUncrossed x.fork w.fork)
     -- Assume that no two keys of the run to `x` derive one legacy key at that upgrade.
     --
-    -- Such a pair would be a collision of Keccak-256.
+    -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ x.fork → config.WithdrawalDelaysOrdered)
@@ -653,7 +653,7 @@ theorem quorum_of_forkStakeMargin {g x w : ForkedBeaconState preset}
     (within : PqUncrossed x.fork w.fork)
     -- Assume that no two keys of the run to `x` derive one legacy key at that upgrade.
     --
-    -- Such a pair would be a collision of Keccak-256.
+    -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ x.fork → config.WithdrawalDelaysOrdered)

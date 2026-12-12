@@ -18,7 +18,7 @@ leanVM's Keccak-f[1600] and Keccak-256, over which leanXMSS and leanSPHINCS veri
 
 leanVM defines both in [`formal/Statement/Keccak.lean`][keccak].
 
-[keccak]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/formal/Statement/Keccak.lean
+[keccak]: https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/formal/Statement/Keccak.lean
 -/
 
 @[expose] public section

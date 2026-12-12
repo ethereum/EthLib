@@ -18,7 +18,7 @@ The module sits among the properties, as leanVM's statement package is a depende
 
 The types the two schemes share are in [`formal/Statement/HashSignatures.lean`][shared].
 
-[shared]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/formal/Statement/HashSignatures.lean
+[shared]: https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/formal/Statement/HashSignatures.lean
 -/
 
 @[expose] public section
@@ -37,7 +37,7 @@ One Merkle tree of height 32 over `2^32` WOTS+C one-time keys.
 
 leanVM defines it in [`formal/Statement/LeanXmss.lean`][xmss].
 
-[xmss]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/formal/Statement/LeanXmss.lean
+[xmss]: https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/formal/Statement/LeanXmss.lean
 -/
 
 namespace EthLib.Cryptography.HashSignatures.Xmss
@@ -62,7 +62,7 @@ Its hypertree has 3 layers, of heights 5, 5 and 18 from the bottom.
 
 leanVM defines it in [`formal/Statement/LeanSphincs.lean`][sphincs].
 
-[sphincs]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/formal/Statement/LeanSphincs.lean
+[sphincs]: https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/formal/Statement/LeanSphincs.lean
 -/
 
 namespace EthLib.Cryptography.HashSignatures.Sphincs

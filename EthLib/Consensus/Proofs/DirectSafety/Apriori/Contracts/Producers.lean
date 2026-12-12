@@ -188,7 +188,7 @@ theorem floor_le_initial (x : ForkedBeaconState preset) (high t : Nat) :
 
 It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
 
-Such a pair would be a collision of Keccak-256. -/
+Such a pair would be a collision of SHAKE256 at 36 bytes. -/
 theorem floor_le_ceilingWith
     (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)
@@ -239,7 +239,7 @@ theorem total_same_epoch {x y : ForkedBeaconState preset}
 
 It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
 
-Such a pair would be a collision of Keccak-256. -/
+Such a pair would be a collision of SHAKE256 at 36 bytes. -/
 theorem increment_le_referenceWith
     (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)
@@ -286,7 +286,7 @@ theorem increment_le_reference
 
 It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
 
-Such a pair would be a collision of Keccak-256. -/
+Such a pair would be a collision of SHAKE256 at 36 bytes. -/
 theorem ceiling_unit_of_guardWith
     (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)

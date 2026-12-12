@@ -99,7 +99,7 @@ theorem applyPendingDeposit_requestPubkey_of_lt_pq (before : fork < .pq)
 
 It fails only as the addition does, when the registry is full.
 
-The validator takes the first 32 bytes of the signature field as its VRF root.
+The validator takes the first 36 bytes of the signature field as its VRF root.
 
 It neither exits nor withdraws, unlike the validator of a legacy deposit.
 
@@ -179,9 +179,9 @@ theorem pendingDeposit_requestPubkey_diverges {pre : BeaconState preset .hegota}
 
 /-! ## A legacy deposit and the preregistration of its derived key -/
 
-/-- The first 32 bytes of a signature field that starts with a root are that root. -/
-private theorem ofFn_append_prefix (root : Bytes32) (rest : Vector UInt8 64) :
-    (Vector.ofFn fun i : Fin 32 => (root ++ rest)[i.val]) = root := by
+/-- The first 36 bytes of a signature field that starts with a root are that root. -/
+private theorem ofFn_append_prefix (root : Bytes36) (rest : Vector UInt8 60) :
+    (Vector.ofFn fun i : Fin 36 => (root ++ rest)[i.val]) = root := by
   ext i inside
   simp only [Vector.getElem_ofFn]
   exact Vector.getElem_append_left inside
@@ -208,7 +208,7 @@ The request then removes every record of its derived key.
 A validator built from its pending deposit, at any later state, holds the derived root instead. -/
 theorem legacyDeposit_preregistration_diverges (pq : .pq ≤ fork)
     {state later : BeaconState preset fork} {pubkey : BLSPubkey}
-    {record : ValidatorPreregistration} (amount : Gwei) (rest : Vector UInt8 64)
+    {record : ValidatorPreregistration} (amount : Gwei) (rest : Vector UInt8 60)
     (index : UInt64) (slot : Slot) (legacy : isLegacyPubkey pubkey.bytes = true)
     (found : (state.validatorPreregistrations pq).data.find?
       (·.pubkey == computeDepositPubkey pubkey.bytes) = some record)

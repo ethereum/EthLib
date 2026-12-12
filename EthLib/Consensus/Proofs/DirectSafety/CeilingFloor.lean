@@ -22,7 +22,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
 
-Such a pair would be a collision of Keccak-256. -/
+Such a pair would be a collision of SHAKE256 at 36 bytes. -/
 theorem increment_le_ceiling_of_guard {g x : ForkedBeaconState preset} {high : Nat}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)

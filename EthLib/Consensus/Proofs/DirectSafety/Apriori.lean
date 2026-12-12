@@ -192,7 +192,7 @@ theorem AccountableOrHashEvidence.aprioriWith_of_any {g x a b : ForkedBeaconStat
     (withinA : PqUncrossed x.fork a.fork) (withinB : PqUncrossed x.fork b.fork)
     -- Assume that no two keys of the shared run derive one legacy key at that upgrade.
     --
-    -- Such a pair would be a collision of Keccak-256.
+    -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ x.fork → config.WithdrawalDelaysOrdered)

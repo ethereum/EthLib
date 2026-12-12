@@ -11,7 +11,7 @@ public import EthLib.Cryptography.Bls.Compress
 From PQ a deposit names its key in one of two formats, and its VRF root follows the format.
 
 - A compressed BLS key is always legacy, so its root is derived from the key.
-- A leanXMSS key in request form takes the first 32 bytes of the signature field as its root.
+- A leanXMSS key in request form takes the first 36 bytes of the signature field as its root.
 
 So the validator built from an honest leanXMSS deposit can reveal every slot of its tree.
 
@@ -34,7 +34,7 @@ theorem isLegacyPubkey_of_le (key : Vector UInt8 48) (flag : 128 ≤ key[0].toNa
   simp only [isLegacyPubkey, bne_iff_ne, ne_eq]
   intro same
   -- Byte 0 of the zero prefix is zero, so byte 0 of the key would be zero too.
-  have first := congrArg (fun v : Vector UInt8 16 => v[0]) same
+  have first := congrArg (fun v : Vector UInt8 12 => v[0]) same
   rw [Vector.getElem_extract] at first
   simp only [XMSS_DEPOSIT_PREFIX, Vector.getElem_replicate] at first
   rw [first] at flag
@@ -61,15 +61,15 @@ theorem computeDepositVrfRoot_compress (p : G1) (signature : Vector UInt8 96) :
     computeDepositVrfRoot (G1.compress p) signature = computeLegacyVrfRoot (G1.compress p) := by
   simp [computeDepositVrfRoot, isLegacyPubkey_compress]
 
-/-- The VRF root of a deposit, by the 16-byte prefix of its key field.
+/-- The VRF root of a deposit, by the 12-byte prefix of its key field.
 
 Every key field and signature field splits this way, so this covers every input.
 
-With the zero prefix it is the first 32 bytes of the signature field.
+With the zero prefix it is the first 36 bytes of the signature field.
 
 With any other prefix it is derived from the whole key field. -/
-theorem computeDepositVrfRoot_append (tag : Vector UInt8 16) (payload root : Bytes32)
-    (rest : Vector UInt8 64) :
+theorem computeDepositVrfRoot_append (tag : Vector UInt8 12) (payload root : Bytes36)
+    (rest : Vector UInt8 60) :
     computeDepositVrfRoot (tag ++ payload) (root ++ rest) =
       if tag = XMSS_DEPOSIT_PREFIX then root else computeLegacyVrfRoot (tag ++ payload) := by
   by_cases zero : tag = XMSS_DEPOSIT_PREFIX
@@ -81,11 +81,11 @@ theorem computeDepositVrfRoot_append (tag : Vector UInt8 16) (payload root : Byt
     simpa using Vector.getElem_append_left (xs := root) (ys := rest) hi
   · simp [computeDepositVrfRoot, (isLegacyPubkey_append_iff tag payload).2 zero, zero]
 
-/-- From a leanXMSS key in request form, the VRF root is the first 32 bytes of the signature.
+/-- From a leanXMSS key in request form, the VRF root is the first 36 bytes of the signature.
 
-The last 64 bytes of the signature field do not count. -/
-theorem computeDepositVrfRoot_requestPubkey (key : XMSSPubkey) (root : Bytes32)
-    (rest : Vector UInt8 64) :
+The last 60 bytes of the signature field do not count. -/
+theorem computeDepositVrfRoot_requestPubkey (key : XMSSPubkey) (root : Bytes36)
+    (rest : Vector UInt8 60) :
     computeDepositVrfRoot (requestPubkey key).bytes (root ++ rest) = root := by
   exact (computeDepositVrfRoot_append XMSS_DEPOSIT_PREFIX key.bytes root rest).trans
     (ite_eq_left rfl)
@@ -105,7 +105,7 @@ theorem getValidatorFromDeposit_vrfRoot (config : Config) (state : BeaconState p
 The key is in request form, and the slot is in the tree. -/
 theorem isValidVrfProof_getValidatorFromDeposit (config : Config)
     (state : BeaconState preset fork) (pq : .pq ≤ fork) (key : XMSSPubkey) (vrfSeed : Bytes32)
-    (rest : Vector UInt8 64) (withdrawalCredentials : Bytes32) (amount : Gwei) (queued : Slot)
+    (rest : Vector UInt8 60) (withdrawalCredentials : Bytes32) (amount : Gwei) (queued : Slot)
     {slot : Slot} (inTree : slot.toNat < 2 ^ VRF_TREE_DEPTH.toNat) :
     isValidVrfProof
       (getValidatorFromDeposit preset fork (requestPubkey key) withdrawalCredentials amount

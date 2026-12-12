@@ -38,7 +38,7 @@ The upgrade to PQ rewrites the key of every validator, so the tail may not cross
 
 No two keys of the branch may derive one legacy key at that upgrade.
 
-Such a pair would be a collision of Keccak-256.
+Such a pair would be a collision of SHAKE256 at 36 bytes.
 
 From PQ it assumes the delay for unregistered validators is at least the least withdrawal delay.
 

@@ -873,7 +873,7 @@ It holds at every fork from Altair, with the churns of Gloas from Gloas.
 
 It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
 
-Such a pair would be a collision of Keccak-256. -/
+Such a pair would be a collision of SHAKE256 at 36 bytes. -/
 theorem first_floor_of_guard {g x : ForkedBeaconState preset} {high : ℕ}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)

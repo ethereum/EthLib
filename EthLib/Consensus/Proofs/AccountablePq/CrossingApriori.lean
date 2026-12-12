@@ -111,7 +111,7 @@ theorem indexDriftOn_le_of_enterPq {g x s t y : ForkedBeaconState preset}
     (room : y.state.validators.data.size ≤ 2 ^ 40)
     -- Assume that no two keys of the run to `t` derive one legacy key at the upgrade to PQ.
     --
-    -- Such a pair would be a collision of Keccak-256.
+    -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keys : ¬ LegacyKeyCollision ((shared.append tail).snoc (.slot crossing)).legacyKeys)
     -- Assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : config.WithdrawalDelaysOrdered)
@@ -541,7 +541,7 @@ theorem accountable_safety_across_pq_crossing_of_entry {g x a b : ForkedBeaconSt
     (roomB : .glamsterdam ≤ b.fork → b.state.validators.data.size ≤ 2 ^ 40)
     -- Assume that no two keys of either run derive one legacy key at the upgrade to PQ.
     --
-    -- Such a pair would be a collision of Keccak-256.
+    -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keysA : ¬ LegacyKeyCollision (shared.append left).legacyKeys)
     (keysB : ¬ LegacyKeyCollision (shared.append right).legacyKeys)
     -- Assume the delay for unregistered validators is at least the least withdrawal delay.

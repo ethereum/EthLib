@@ -356,7 +356,7 @@ theorem usePreregistration_eq_none_iff {request : DepositRequest} :
         (state.validatorPreregistrations pq).data.find?
             (·.pubkey == computeDepositPubkey request.pubkey.bytes) = some record ∧
           ¬(request.withdrawalCredentials = record.withdrawalCredentials ∧
-            (Vector.ofFn fun i : Fin 32 => request.signature[i.val]) = record.vrfRoot) := by
+            (Vector.ofFn fun i : Fin 36 => request.signature[i.val]) = record.vrfRoot) := by
   constructor
   · intro rejected
     unfold usePreregistration at rejected

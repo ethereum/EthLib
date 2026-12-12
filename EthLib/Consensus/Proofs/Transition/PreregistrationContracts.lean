@@ -51,7 +51,7 @@ The key is the leanXMSS key that the 48-byte key field of the request names.
 
 The record matches when it has the credentials of the request.
 
-Its VRF root must also be the first 32 bytes of the signature field.
+Its VRF root must also be the first 36 bytes of the signature field.
 
 The state then drops every record of that key, keeping the others in order.
 
@@ -63,7 +63,7 @@ theorem usePreregistration_eq_some_iff {state after : BeaconState preset fork}
         (state.validatorPreregistrations pq).data.find?
             (·.pubkey == computeDepositPubkey request.pubkey.bytes) = some record →
           request.withdrawalCredentials = record.withdrawalCredentials ∧
-            (Vector.ofFn fun i : Fin 32 => request.signature[i.val]) = record.vrfRoot) ∧
+            (Vector.ofFn fun i : Fin 36 => request.signature[i.val]) = record.vrfRoot) ∧
         after = { state with validatorPreregistrations := fun pq =>
           ⟨(state.validatorPreregistrations pq).data.filter
             (·.pubkey != computeDepositPubkey request.pubkey.bytes)⟩ } := by

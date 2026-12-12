@@ -191,7 +191,7 @@ theorem CrossStoreDirectSafetyEvidence.apriori {anchor : Store preset}
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
     -- From PQ, assume that no two keys of the run to the anchor derive one legacy key.
     --
-    -- Such a pair would be a collision of Keccak-256.
+    -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keys : .pq ≤ fork → ¬ LegacyKeyCollision pre.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ fork → config.WithdrawalDelaysOrdered)
@@ -246,7 +246,7 @@ theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset}
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
     -- From PQ, assume that no two keys of the run to the anchor derive one legacy key.
     --
-    -- Such a pair would be a collision of Keccak-256.
+    -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keys : .pq ≤ fork → ¬ LegacyKeyCollision pre.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ fork → config.WithdrawalDelaysOrdered)
@@ -301,7 +301,7 @@ theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset}
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
     -- From PQ, assume that no two keys of the run to the anchor derive one legacy key.
     --
-    -- Such a pair would be a collision of Keccak-256.
+    -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keys : .pq ≤ fork → ¬ LegacyKeyCollision pre.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ fork → config.WithdrawalDelaysOrdered)
@@ -353,7 +353,7 @@ theorem HeldStateFinalityEvidence.apriori {anchor : Store preset}
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
     -- From PQ, assume that no two keys of the run to the anchor derive one legacy key.
     --
-    -- Such a pair would be a collision of Keccak-256.
+    -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keys : .pq ≤ fork → ¬ LegacyKeyCollision pre.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ fork → config.WithdrawalDelaysOrdered)
@@ -407,7 +407,7 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
     -- From PQ, assume that no two keys of the run to the anchor derive one legacy key.
     --
-    -- Such a pair would be a collision of Keccak-256.
+    -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keys : .pq ≤ fork → ¬ LegacyKeyCollision pre.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ fork → config.WithdrawalDelaysOrdered)
@@ -480,7 +480,7 @@ theorem Execution.observedRestart_covers_or_apriori
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
     -- From PQ, assume that no two keys of the run to the anchor derive one legacy key.
     --
-    -- Such a pair would be a collision of Keccak-256.
+    -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keys : .pq ≤ fork → ¬ LegacyKeyCollision pre.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ fork → config.WithdrawalDelaysOrdered)

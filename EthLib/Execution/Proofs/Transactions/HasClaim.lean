@@ -265,7 +265,7 @@ theorem checkFrameInclusion_hasClaim_of_isProtocolVerifier {fork : Fork} {chainI
   have hcheck := (checkFrameInclusion_ok hinc).1
   unfold checkFrameTransaction at hcheck
   split at hcheck
-  swap
+  rotate_left
   · cases hcheck
   have hval : validateFrameTransaction fork tx = .ok included.validation :=
     mapError_ok_iff.mp hcheck
@@ -339,18 +339,9 @@ theorem checkFrameInclusion_not_hasClaim_leanSphincs_of_rejectAll {fork : Fork} 
     (included.env tx).hasClaim LEANSPHINCS_VERIFIER.toU256 key msg = false := by
   rcases hb : (included.env tx).hasClaim LEANSPHINCS_VERIFIER.toU256 key msg with _ | _
   · rfl
-  have hcheck := (checkFrameInclusion_ok hinc).1
-  unfold checkFrameTransaction at hcheck
-  split at hcheck
-  rotate_left
-  · cases hcheck
-  have hval : validateFrameTransaction fork tx = .ok included.validation :=
-    mapError_ok_iff.mp hcheck
-  have hproto : isProtocolVerifier fork LEANSPHINCS_VERIFIER = true :=
-    isProtocolVerifier_LEANSPHINCS_VERIFIER included.since
   obtain ⟨frame, hmem, hmode, htarget, hkey, hmsg, haccess, hprove⟩ :=
-    processFrameTransaction_hasClaim_of_isProtocolVerifier (env := included.env tx)
-      hval hproc hproto hb
+    checkFrameInclusion_hasClaim_of_isProtocolVerifier hinc hproc
+      (isProtocolVerifier_LEANSPHINCS_VERIFIER included.since) hb
   rw [hver, proveWithProtocolVerifier_rejectAll_leanSphincs] at hprove
   cases hprove
 

@@ -69,7 +69,9 @@ theorem validateBlockShuffling_eq_ok_iff {attestation : Attestation preset fork}
 
 It is for the current slot, and the validator at its index signed it with leanXMSS.
 
-The signature is under `DOMAIN_PTC_ATTESTER` at the epoch of the slot of the vote. -/
+The signature is under `DOMAIN_PTC_ATTESTER` at the epoch of the slot of the vote.
+
+Its message is the signing root padded to 36 bytes. -/
 theorem validatePtcMessage_eq_ok_iff_of_pq (pq : .pq ≤ fork) {checks : SignatureChecks}
     {stateFork : Fork} {state : BeaconState preset stateFork}
     {message : PayloadAttestationMessage fork} {bound : 0 < (ptcSize preset stateFork).toNat} :
@@ -80,8 +82,8 @@ theorem validatePtcMessage_eq_ok_iff_of_pq (pq : .pq ≤ fork) {checks : Signatu
           getDomain config state DOMAIN_PTC_ATTESTER
               (some (computeEpochAtSlot preset message.data.slot)) = .ok domain ∧
           computeSigningRoot message.data domain = .ok signingRoot ∧
-          checks.xmss.verify validator.xmssPubkey signingRoot (message.xmssSignature pq) =
-            true := by
+          checks.xmss.verify validator.xmssPubkey (Cryptography.Xmss.padToMessage signingRoot)
+            (message.xmssSignature pq) = true := by
   have notBefore : ¬fork < .pq := Nat.not_lt.mpr pq
   simp only [validatePtcMessage, notBefore, ↓reduceDIte, bind_ok_iff,
     SignatureChecks.verifyAt, pure_bind]
@@ -92,7 +94,8 @@ theorem validatePtcMessage_eq_ok_iff_of_pq (pq : .pq ≤ fork) {checks : Signatu
       simp only [ne_eq, not_true_eq_false, ↓reduceIte, bind_ok_iff, mapError_ok_iff] at checked
       obtain ⟨validator, validatorOk, domain, domainOk, signingRoot, rootOk, valid⟩ := checked
       refine ⟨currentOk, validator, domain, signingRoot, validatorOk, domainOk, rootOk, ?_⟩
-      by_cases verified : checks.xmss.verify validator.xmssPubkey signingRoot
+      by_cases verified : checks.xmss.verify validator.xmssPubkey
+          (Cryptography.Xmss.padToMessage signingRoot)
           (message.xmssSignature pq) = true
       · exact verified
       · simp [verified, throw, throwThe, MonadExceptOf.throw] at valid

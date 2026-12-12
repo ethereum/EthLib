@@ -18,6 +18,8 @@ Each holds the leanXMSS keys of the attesters of its committee, in committee ord
 
 That message is the signing root of the data, under the domain of attesters at the target epoch.
 
+It is padded to 36 bytes.
+
 A block hands the statements of its attestations, one after another, with its proof to the check.
 
 A block without attestations carries the empty proof instead.
@@ -92,7 +94,7 @@ private theorem keys_mapM_ok_iff {state : BeaconState preset fork} {group : List
 
 /-- The statements of the groups of attesters hold their keys, each with the one message. -/
 private theorem statements_mapM_ok_iff {state : BeaconState preset fork}
-    {groups : List (List ValidatorIndex)} {message : Bytes32}
+    {groups : List (List ValidatorIndex)} {message : Bytes36}
     {statements : Array XMSSAggregateStatement} :
     (groups.toArray.mapM fun group => do
         let pubkeys ← group.toArray.mapM fun index => do
@@ -122,7 +124,9 @@ Each holds the leanXMSS keys of the attesters of its committee, in committee ord
 
 Each attester must be a validator.
 
-Each has the signing root of the data as message, under the domain of attesters at its target. -/
+Each has as message the signing root of the data, under the domain of attesters at its target.
+
+The message is that root padded to 36 bytes. -/
 theorem attestationStatementsOf_eq_ok_iff {state : BeaconState preset fork} (pq : .pq ≤ fork)
     {attestation : Attestation preset fork} {perSlot : UInt64} {active : Array ValidatorIndex}
     {shuffled : Array UInt64} {statements : Array XMSSAggregateStatement} :
@@ -138,7 +142,7 @@ theorem attestationStatementsOf_eq_ok_iff {state : BeaconState preset fork} (pq 
           .ok groups ∧
         statements.toList.map (·.pubkeys.toList.map some) =
           groups.map (·.map fun index => state.validators.data[index.toNat]?.map (·.xmssPubkey)) ∧
-        ∀ statement ∈ statements, statement.message = message := by
+        ∀ statement ∈ statements, statement.message = padToMessage message := by
   unfold attestationStatementsOf
   simp only [bind_ok_iff]
   simp only [statements_mapM_ok_iff]

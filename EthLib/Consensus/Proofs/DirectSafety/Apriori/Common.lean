@@ -1898,7 +1898,7 @@ The initial ownership covers the endpoint and the future effective balances at `
 
 It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
 
-Such a pair would be a collision of Keccak-256. -/
+Such a pair would be a collision of SHAKE256 at 36 bytes. -/
 theorem reservedFrame_initial {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (keys : ¬ LegacyKeyCollision shared.legacyKeys) (high : Nat) (electraX : .pectra ≤ x.fork)

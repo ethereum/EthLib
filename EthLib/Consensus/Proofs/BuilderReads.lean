@@ -12,7 +12,7 @@ Before PQ a builder signs its envelope with BLS, under the builder domain of the
 
 A proposer signs its preferences with BLS, under the preferences domain of the proposal epoch.
 
-From PQ a builder that a BLS key registers gets the last 32 bytes of that key as its leanXMSS key.
+From PQ a builder that a BLS key registers gets the last 36 bytes of that key as its leanXMSS key.
 -/
 
 @[expose] public section
@@ -67,9 +67,9 @@ theorem getProposerPreferencesSignature_eq_ok_iff {config : Config}
   · rintro ⟨domain, root, domained, rooted, signed⟩
     exact ⟨root, ⟨domain, domained, rooted⟩, signed⟩
 
-/-- From PQ the leanXMSS key of a builder with a BLS key is the last 32 of its 48 bytes. -/
+/-- From PQ the leanXMSS key of a builder with a BLS key is the last 36 of its 48 bytes. -/
 theorem Builder.xmssPubkeyAt_of_pq (pq : .pq ≤ fork) (pubkey : BLSPubkey) :
-    Builder.xmssPubkeyAt fork pubkey = ⟨pubkey.bytes.extract 16 48⟩ := by
+    Builder.xmssPubkeyAt fork pubkey = ⟨pubkey.bytes.extract 12 48⟩ := by
   simp only [Builder.xmssPubkeyAt, pq, ↓reduceIte]
 
 /-- Before PQ the leanXMSS key of a builder is the zero key. -/

@@ -280,7 +280,9 @@ theorem verifyExecutionPayloadEnvelopeSignature_of_sign {config : Config}
 
 /-- From PQ the bid signature at a leaf is the signature of the signing root of the bid there.
 
-It fails only when that root does. -/
+It fails only when that root does.
+
+The message is that root padded to 36 bytes. -/
 theorem getExecutionPayloadBidXmssSignature_eq_ok_iff {config : Config} {signerFork : Base.Fork}
     {signer : BeaconState preset signerFork} {prover : XMSSProver}
     {bid : ExecutionPayloadBid preset fork} {key : Bytes32} {leaf : UInt64}
@@ -298,7 +300,9 @@ theorem getExecutionPayloadBidXmssSignature_eq_ok_iff {config : Config} {signerF
 
 /-- From PQ the envelope signature at a leaf is the signature of its builder signing root there.
 
-The root is under the builder domain at the current epoch of the state. -/
+The root is under the builder domain at the current epoch of the state.
+
+The message is that root padded to 36 bytes. -/
 theorem getExecutionPayloadEnvelopeXmssSignature_eq_ok_iff {config : Config}
     {prover : XMSSProver} {envelope : ExecutionPayloadEnvelope preset fork} {key : Bytes32}
     {leaf : UInt64} {signature : XMSSSignature} :
@@ -314,7 +318,9 @@ theorem getExecutionPayloadEnvelopeXmssSignature_eq_ok_iff {config : Config}
   · rintro ⟨root, rooted, rfl⟩
     exact ⟨root, rooted, rfl⟩
 
-/-- From PQ a bid signature signs the signing root of the bid at the leaf given. -/
+/-- From PQ a bid signature signs the signing root of the bid at the leaf given.
+
+The message is that root padded to 36 bytes. -/
 theorem getExecutionPayloadBidXmssSignature_signsAt {config : Config} {signerFork : Base.Fork}
     {signer : BeaconState preset signerFork} {prover : XMSSProver}
     {bid : ExecutionPayloadBid preset fork} {key : Bytes32} {leaf : UInt64}

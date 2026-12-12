@@ -176,7 +176,7 @@ theorem accountable_safety_across_pq_crossing {g x a b : ForkedBeaconState prese
     (roomB : .glamsterdam ≤ b.fork → b.state.validators.data.size ≤ 2 ^ 40)
     -- Assume that no two keys of either run derive one legacy key at the upgrade to PQ.
     --
-    -- Such a pair would be a collision of Keccak-256.
+    -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keysA : ¬ LegacyKeyCollision (shared.append left).legacyKeys)
     (keysB : ¬ LegacyKeyCollision (shared.append right).legacyKeys)
     -- Assume the delay for unregistered validators is at least the least withdrawal delay.

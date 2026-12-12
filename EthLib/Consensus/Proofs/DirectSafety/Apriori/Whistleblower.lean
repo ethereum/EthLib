@@ -1419,7 +1419,7 @@ The window does not cross into PQ; from PQ the delays are in order and the backl
 
 Assume that no two keys of the run to `x` derive one legacy key.
 
-Such a pair would be a collision of Keccak-256. -/
+Such a pair would be a collision of SHAKE256 at 36 bytes. -/
 theorem otherCredit_le_allowanceAtWith_electra {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (tail : Run config checks x y) (caps : CapOrder preset)

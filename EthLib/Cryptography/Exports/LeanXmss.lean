@@ -18,7 +18,7 @@ leanVM gives no check of the bytes of a STARK proof, so the check of proofs stay
 
 This module imports leanVM, so it sits in the library of the exports that import leanVM.
 
-[xmss]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/formal/Statement/LeanXmss.lean#L341-L343
+[xmss]: https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/formal/Statement/LeanXmss.lean#L306-L308
 -/
 
 @[expose] public section

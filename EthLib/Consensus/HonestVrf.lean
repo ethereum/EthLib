@@ -20,7 +20,7 @@ The VRF root is the root of that tree, and the reveal of a slot is its secret wi
 leanVM's [leanVRF][leanvrf] draws the secrets in these batches.
 
 [eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#randao-reveals
-[leanvrf]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/doc/lean_vrf/main.tex
+[leanvrf]: https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/doc/lean_vrf/main.tex
 -/
 
 @[expose] public section

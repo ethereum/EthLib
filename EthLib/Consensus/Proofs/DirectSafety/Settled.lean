@@ -252,7 +252,7 @@ theorem _root_.EthLib.Consensus.Run.not_legacyKeyCollision_append
 
 It assumes that no two different keys of the run derive one legacy key at the upgrade to PQ.
 
-Such a pair would be a collision of Keccak-256. -/
+Such a pair would be a collision of SHAKE256 at 36 bytes. -/
 theorem _root_.EthLib.Consensus.Run.pubkeysDistinct_of_keys {g a : ForkedBeaconState preset}
     (run : Run config checks g a) (genesis : Genesis config checks g)
     (keys : ¬ LegacyKeyCollision run.legacyKeys) : PubkeysDistinct a.state :=

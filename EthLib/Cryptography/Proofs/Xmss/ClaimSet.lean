@@ -28,7 +28,7 @@ The model meets the assumptions on the merge and on the proof of an aggregator.
 
 So neither assumption is contradictory, and neither holds only for checks that accept everything.
 
-[leanvm]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/doc/leanvm/body/10-ethereum.tex
+[leanvm]: https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/doc/leanvm/body/10-ethereum.tex
 -/
 
 @[expose] public section

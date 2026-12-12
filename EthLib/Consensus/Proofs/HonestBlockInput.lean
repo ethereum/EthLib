@@ -449,7 +449,7 @@ From PQ it needs these facts:
 
 - The VRF root of the proposer commits to the seed.
 - The reveal is the reveal of the slot of the state, from that seed.
-- That slot is below `2^31`, the number of leaves of the tree. -/
+- That slot is below `2^32`, the number of leaves of the tree. -/
 theorem processRandao_ok_of_honestReveal {checks : SignatureChecks}
     {state : BeaconState preset fork} {block : BeaconBlock preset fork}
     {key : Signatures.SecretKey} {vrfSeed : Bytes32} {proposerIndex : ValidatorIndex}

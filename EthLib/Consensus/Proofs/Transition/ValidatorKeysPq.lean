@@ -295,7 +295,7 @@ theorem upgradeNext_pubkeysDistinct_of_pq {pre : ForkedBeaconState preset}
 
 Otherwise the upgrade to PQ derives one legacy key from two different keys of the registry.
 
-The legacy key is a Keccak-256 digest, so this is a collision of SHAKE256 at 36 bytes. -/
+The legacy key is a SHAKE256 digest of 36 bytes, so this is a collision of SHAKE256. -/
 theorem Run.pubkeysDistinct_or_legacyKeyCollision {g a : ForkedBeaconState preset}
     (run : Run config checks g a) (genesis : Genesis config checks g) :
     PubkeysDistinct a.state ∨ LegacyKeyCollision run.legacyKeys := by

@@ -72,7 +72,7 @@ theorem referenceCount_le_activeCount (x : ForkedBeaconState preset) :
 
 It assumes that no two keys of the run derive one legacy key at the upgrade to PQ.
 
-Such a pair would be a collision of Keccak-256. -/
+Such a pair would be a collision of SHAKE256 at 36 bytes. -/
 theorem activeCount_le_refCount {g x : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (keys : ¬ LegacyKeyCollision shared.legacyKeys) :
