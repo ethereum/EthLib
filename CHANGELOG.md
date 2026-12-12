@@ -55,11 +55,14 @@ Not yet released.
 
 - In Lean, `Desc.hashBound` (new, `Serialization/Proofs/Ssz/HashBound.lean`) counts the hashes that the SSZ root of a value of a type takes at most ([#6153](https://github.com/ethereum/EthLib/pull/6153), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   A type that holds a progressive list or bitlist with no declared limit has no count.
-  `hashTreeRootAtM_queryBound` (new) bounds the oracle calls of the root under the oracle by the count, and `valueTreeAt_messages_length` (new) bounds the hash inputs of its expanded computation.
-  `extract_queryBound` (new) bounds the calls of the extraction of whole values by four times the count, and `prEvent_wins_le_of_adversary` (new) states the whole-value bound for an adversary of `q` queries.
+  `valueTreeAt_messages_length` (new) bounds the hash inputs of the expanded computation of a root by the count.
   `boundedCalls`, `Desc.fieldsHashBound`, `Desc.optionsHashBound`, `slotHashBound`, `MerkleLayout.ownCalls` and `Leaves.nestedCalls` are new definitions in the same file.
-  Its helper statements are `boundedCalls_four_pow`, `merkleLayout_hashBound`, `merkleizeProgressiveUncheckedM_queryBound`, `rehash_queryBound`, and `CommitmentTree.messages_length_fork`, `perfectTrees_messages_length`, `bounded_messages_length`, `progressive_messages_length` and `withMixin_messages_length`.
+  Its helper statements are `boundedCalls_four_pow`, `merkleLayout_hashBound`, `merkleLayout_nested_hashBound_isSome`, and `CommitmentTree.messages_length_fork`, `perfectTrees_messages_length`, `bounded_messages_length`, `progressive_messages_length` and `withMixin_messages_length`, for any hash.
+  `hashTreeRootAtM_queryBound` (new, `Serialization/Proofs/Ssz/RandomOracle.lean`) bounds the oracle calls of the root under the oracle by the count.
+  `extract_queryBound` (new) bounds the calls of the extraction of whole values by four times the count, and `prEvent_wins_le_of_adversary` (new) states the whole-value bound for an adversary of `q` queries.
+  `merkleizeProgressiveUncheckedM_queryBound` and `rehash_queryBound` (new) bound the calls of a progressive tree and of a rehash.
   `placeSlots_length` (new, `Serialization/Proofs/Ssz/Codec/Layout.lean`) shows that a successful placement has one slot per position.
+  `packedBits_size` (new, `Serialization/Proofs/Ssz/Codec/Layout.lean`) gives the nodes of packed bits, and replaces two private copies.
   `hashTreeRootM_bytes48_queryBound`, `hashTreeRootM_bytes48List_queryBound` and `hashTreeRootM_bytes48Vector_queryBound` (`Serialization/Proofs/Ssz/BranchRandomOracle.lean`) are now corollaries of `hashTreeRootAtM_queryBound`, and the private `mapM_bytes48_queryBound` is gone.
   The first two keep their statements, and the third no longer needs a premise, below.
   `headerHashBound` (new, `Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) is the count of the execution payload header type at a fork, and `hashBound_executionPayloadHeader` (new) shows that the type has that count.
