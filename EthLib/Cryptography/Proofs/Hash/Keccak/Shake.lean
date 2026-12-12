@@ -11,6 +11,8 @@ SHAKE256 absorbs the padded message of Keccak-256 with one padding byte changed.
 That byte goes from `0x01` to `0x1F`, the padding of `M || 1111` in FIPS 202 Appendix B.2.
 
 SHAKE256 also returns exactly as many bytes as it is asked for.
+
+Asking for more bytes preserves the bytes already returned.
 -/
 
 @[expose] public section
@@ -90,5 +92,41 @@ theorem shake256_size (msg : ByteArray) (length : Nat) : (shake256 msg length).s
   -- The output starts empty, whatever room it was made with.
   rw [shake256, squeezeBytes_size, show (ByteArray.emptyWithCapacity length).size = 0 from rfl,
     Nat.zero_add]
+
+/-! ## Prefixes of the output -/
+
+open Internal in
+/-- Asking for one more byte appends one byte to the output. -/
+private theorem squeezeBytes_succ (f : State → State) (rate n : Nat) (S : State) (p : Nat)
+    (out : ByteArray) :
+    ∃ b, squeezeBytes f rate (n + 1) S p out = (squeezeBytes f rate n S p out).push b := by
+  induction n generalizing S p out with
+  | zero =>
+    -- One byte comes from the current state even at the end of a block.
+    use S.byte p
+    unfold squeezeBytes
+    split <;> rfl
+  | succ n ih =>
+    unfold squeezeBytes
+    split
+    · exact ih _ _ _
+    · -- At the block boundary the shorter request stops here exactly when `n = 0`.
+      cases n <;> exact ih (f S) 0 (out.push (S.byte p))
+
+/-- A shorter SHAKE256 output is the prefix of a longer one, by FIPS 202 Appendix A.2. -/
+theorem extract_shake256 (msg : ByteArray) {m n : Nat} (h : m ≤ n) :
+    (shake256 msg n).extract 0 m = shake256 msg m := by
+  induction h with
+  | refl => simpa only [shake256_size] using (ByteArray.extract_zero_size (b := shake256 msg m))
+  | @step n h ih =>
+    have next : ∃ b, shake256 msg (n + 1) = (shake256 msg n).push b := by
+      unfold shake256
+      exact squeezeBytes_succ _ _ _ _ _ ByteArray.empty
+    obtain ⟨b, hb⟩ := next
+    -- The new byte lies outside the first m bytes.
+    apply ByteArray.ext
+    rw [hb, ByteArray.data_extract, ByteArray.data_push,
+      Array.extract_push_of_le (by simpa [shake256_size] using h),
+      ← ByteArray.data_extract, ih]
 
 end EthLib.Cryptography.Hash.Keccak
