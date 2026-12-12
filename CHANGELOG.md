@@ -346,7 +346,7 @@ Not yet released.
   A recorded vote whose source is after its target is skipped, so the stored checks miss a surround vote with it, which the list checks on all recorded votes report.
   Double votes are not covered.
 
-- In Lean, `Base.exactArray_eq_error_iff` (new, `Base/Proofs/Bytes.lean`) shows that reading an array as a vector fails exactly when the array length differs from the requested length.
+- In Lean, `Base.exactArray_eq_error_iff` (new, `Base/Proofs/Bytes.lean`) shows that reading an array as a vector fails exactly when the array length differs from the requested length ([#6141](https://github.com/ethereum/EthLib/pull/6141)).
   On failure, the caller's error function receives the actual array length.
   The byte array theorem `Base.exactBytes_eq_error_iff` follows from this result with no change to its statement.
 

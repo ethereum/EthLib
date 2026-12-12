@@ -101,7 +101,7 @@ theorem exactArray_eq_ok_iff {α ε : Type} {n : Nat} {a : Array α} {bad : Nat 
     · rintro rfl
       exact absurd v.size_toArray h
 
-/-- An array read fails exactly when the length is wrong, with the error for the actual length. -/
+/-- An array fails to read exactly when it has another length, with the error for that length. -/
 theorem exactArray_eq_error_iff {α ε : Type} {n : Nat} {a : Array α} {bad : Nat → ε} {e : ε} :
     exactArray n a bad = .error e ↔ a.size ≠ n ∧ e = bad a.size := by
   by_cases h : a.size = n
