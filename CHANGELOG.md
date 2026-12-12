@@ -19,8 +19,8 @@ Not yet released.
   `uCoord_ne_neg_one` shows that no point of the curve has the u-coordinate `-1`, and `exists_twistUCoord_eq_neg_one` that a point of the twist has it.
   `x25519_eq_encodeUCoordinate_zero_of_mem` shows that X25519 returns 32 zero bytes for every key on every input that decodes to one of these five values, where the decoding masks bit 255 and reduces modulo `p`.
   `uCoord_two_nsmul` and `twistUCoord_two_nsmul` (new, `Cryptography/Proofs/MontgomeryCurve.lean`) give the u-coordinate of a double on a Montgomery curve over a field where `4 ≠ 0`, and on its twist by `B ≠ 0`.
-  `two_nsmul_eq_zero_iff_uCoord_eq_zero` and `two_nsmul_eq_zero_iff_twistUCoord_eq_zero` show, under the same conditions and when `u^2 + A u + 1` has no root in the field, that a double is the point at infinity exactly when the u-coordinate is `0`.
-  `twistRepresents_twistUCoord` and `TwistRepresents.eq_zero_iff` (new, same file) give, on a twist by `B ≠ 0`, the ladder pair `(u : 1)` of a point other than infinity, and show that a pair has `Z = 0` exactly at infinity.
+  `two_nsmul_eq_zero_iff_uCoord_eq_zero` and `two_nsmul_eq_zero_iff_twistUCoord_eq_zero` show, under the same conditions and when `u^2 + A u + 1` has no root in the field, that a point doubles to the point at infinity exactly when its own u-coordinate is `0`.
+  `twistRepresents_twistUCoord` and `TwistRepresents.eq_zero_iff` (new, same file) give, for any `B ≠ 0`, the ladder pair `(u : 1)` of a point other than infinity, and show that a pair has `Z = 0` exactly at infinity.
   `not_isSquare_of_eq_two_mul_mul_self` (new, `Cryptography/Proofs/X25519/Twist.lean`) shows that a value `2 s^2` with `s ≠ 0` is not a square modulo `p`, and `zmod_four_ne_zero` (new, `Cryptography/Proofs/X25519/Field.lean`) that `4` is not zero modulo `p`.
   No existing statement changes.
 
