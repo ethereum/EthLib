@@ -7,7 +7,7 @@ public import EthLib.Execution.Proofs.Evm.Call.MeterRules
 /-!
 # Proofs: every log byte of a message is paid for by its gas
 
-The potential of a frame is four times the weight of its logs, plus the gas it holds.
+The potential of a frame is a factor times a weight of its logs, plus the gas it holds.
 
 No message raises the potential above its start, plus the allowance of its own transfer log.
 
@@ -34,26 +34,39 @@ def messageAllowance (message : Message fork) : Nat :=
     transferAllowance fork
   else 0
 
+/-- The gas that pays, at a price, for the transfer log a message may write, beyond its gas. -/
+private def LogPrice.messageAllowance (p : LogPrice) (message : Message fork) : Nat :=
+  if message.shouldTransferValue ∧ message.value ≠ 0 ∧ message.caller ≠ message.currentTarget then
+    p.allowance fork
+  else 0
+
 /-- The allowance of a message is at most the allowance of one transfer log at its fork. -/
-theorem messageAllowance_le (message : Message fork) :
-    messageAllowance message ≤ transferAllowance fork := by
+private theorem LogPrice.messageAllowance_le (p : LogPrice) (message : Message fork) :
+    p.messageAllowance message ≤ p.allowance fork := by
   unfold messageAllowance
   split
   · exact Nat.le_refl _
   · exact Nat.zero_le _
 
+/-- The allowance of a message is at most the allowance of one transfer log at its fork. -/
+theorem messageAllowance_le (message : Message fork) :
+    messageAllowance message ≤ transferAllowance fork :=
+  LogPrice.four.messageAllowance_le message
+
 /-! ## Each step -/
 
+variable {p : LogPrice}
+
 /-- The potential of the second frame is at most that of the first. -/
-private def LogsRel (a b : Evm fork Meter) : Prop :=
-  logsPotential b ≤ logsPotential a
+private def LogsRel (p : LogPrice) (a b : Evm fork Meter) : Prop :=
+  p.potential b ≤ p.potential a
 
 /-- The frame that ends a message has a potential of at most the gas of the message.
 
 It may exceed that by the allowance of the message. -/
-private def ChildPaid (_caller : Evm fork Meter) (message : Message fork)
+private def ChildPaid (p : LogPrice) (_caller : Evm fork Meter) (message : Message fork)
     (child : Evm fork Meter) : Prop :=
-  logsPotential child ≤ message.gas + messageAllowance message
+  p.potential child ≤ message.gas + p.messageAllowance message
 
 /-- An allowance that a condition may drop is at most the allowance. -/
 private theorem ite_le_left (p : Prop) [Decidable p] (a : Nat) : (if p then a else 0) ≤ a := by
@@ -63,16 +76,16 @@ private theorem ite_le_left (p : Prop) [Decidable p] (a : Nat) : (if p then a el
 private theorem keeps_child [LawfulGasMeter Meter] {evm caller : Evm fork Meter}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (logs : caller.substate.logs = evm.substate.logs)
-    (gas : GasMeter.gasHeld caller.gas + message.gas + messageAllowance message ≤
+    (gas : GasMeter.gasHeld caller.gas + message.gas + p.messageAllowance message ≤
       GasMeter.gasHeld evm.gas)
     (resumes : ∀ child after, resume child = .ok after →
-      logsPotential after ≤ logsPotential caller + logsPotential child) :
-    StepResult.Keeps LogsRel ChildPaid evm (.child caller message resume) := by
-  refine ⟨logsPotential_le_of_logs logs (by omega), fun child after hres hc => ?_⟩
+      p.potential after ≤ p.potential caller + p.potential child) :
+    StepResult.Keeps (LogsRel p) (ChildPaid p) evm (.child caller message resume) := by
+  refine ⟨p.potential_le_of_logs logs (by omega), fun child after hres hc => ?_⟩
   -- A child that succeeds passes on its logs, and gives back the gas it holds.
   have := resumes child after hres
   unfold ChildPaid at hc
-  unfold LogsRel logsPotential at *
+  unfold LogsRel LogPrice.potential at *
   rw [logs] at this
   omega
 
@@ -81,37 +94,38 @@ private theorem keeps_finishCall [LawfulGasMeter Meter] {kind : CallKind} {call 
     {callee : Callee} {subCall newAccount expandBy : Nat} {evm e : Evm fork Meter}
     {result : StepResult fork Meter} (logs : e.substate.logs = evm.substate.logs)
     (gas : GasMeter.gasHeld e.gas + subCall +
-        (if call.value = 0 then 0 else transferAllowance fork) ≤ GasMeter.gasHeld evm.gas)
+        (if call.value = 0 then 0 else p.allowance fork) ≤ GasMeter.gasHeld evm.gas)
     (h : finishCall kind call callee subCall newAccount expandBy e = .ok result) :
-    StepResult.Keeps LogsRel ChildPaid evm result := by
+    StepResult.Keeps (LogsRel p) (ChildPaid p) evm result := by
   unfold finishCall finishCallUsing at h
   split at h
   · cases h
   dsimp only at h
   split at h
   · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
-    show logsPotential after ≤ logsPotential evm
-    rw [logsPotential_skipCall hs]
-    refine Nat.le_trans (Nat.add_le_add_right (logsPotential_refillStateGas _ _) _) ?_
-    simp only [logsPotential, substate_callerFrame, gas_callerFrame, LawfulGasMeter.gasHeld_drain]
+    show p.potential after ≤ p.potential evm
+    rw [p.potential_skipCall hs]
+    refine Nat.le_trans (Nat.add_le_add_right (p.potential_refillStateGas _ _) _) ?_
+    simp only [LogPrice.potential, substate_callerFrame, gas_callerFrame,
+      LawfulGasMeter.gasHeld_drain]
     rw [logs]
     split at gas <;> omega
   · unfold genericCall at h
     split at h
     · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
-      show logsPotential after ≤ logsPotential evm
-      rw [logsPotential_skipCall hs]
-      refine Nat.le_trans (Nat.add_le_add_right (logsPotential_refillStateGas _ _) _) ?_
-      simp only [logsPotential, substate_callerFrame, gas_callerFrame, gas_callMessage,
+      show p.potential after ≤ p.potential evm
+      rw [p.potential_skipCall hs]
+      refine Nat.le_trans (Nat.add_le_add_right (p.potential_refillStateGas _ _) _) ?_
+      simp only [LogPrice.potential, substate_callerFrame, gas_callerFrame, gas_callMessage,
         LawfulGasMeter.gasHeld_drain]
       rw [logs]
       split at gas <;> omega
     · cases h
       -- The sending instruction pays for the transfer log with gas the message never receives.
-      refine keeps_child logs ?_ (fun _ _ hres => logsPotential_resumeCall hres)
+      refine keeps_child logs ?_ (fun _ _ hres => p.potential_resumeCall hres)
       simp only [gas_callerFrame, gas_callMessage, LawfulGasMeter.gasHeld_drain]
       refine Nat.le_trans (Nat.add_le_add_left ?_ _) gas
-      unfold messageAllowance
+      unfold LogPrice.messageAllowance
       by_cases hk : kind = CallKind.delegatecall
       · subst hk
         simp
@@ -123,8 +137,8 @@ private theorem keeps_finishCall [LawfulGasMeter Meter] {kind : CallKind} {call 
 /-- A frame halted with the logs of an earlier frame has no more potential than it. -/
 private theorem logsRel_exceptionalHalt [LawfulGasMeter Meter] {evm e : Evm fork Meter}
     (logs : e.substate.logs = evm.substate.logs) (error : EvmError) :
-    LogsRel evm (exceptionalHalt e error) :=
-  logsPotential_le_of_logs logs (by
+    LogsRel p evm (exceptionalHalt e error) :=
+  p.potential_le_of_logs logs (by
     simp only [exceptionalHalt, LawfulGasMeter.gasHeld_exhaust]
     exact Nat.zero_le _)
 
@@ -133,7 +147,7 @@ private theorem logsRel_exceptionalHalt [LawfulGasMeter Meter] {evm e : Evm fork
 That holds when its child has at most its gas, plus its allowance. -/
 private theorem keeps_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : callStep kind evm = .ok result) :
-    StepResult.Keeps LogsRel ChildPaid evm result := by
+    StepResult.Keeps (LogsRel p) (ChildPaid p) evm result := by
   rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   have l1 : e1.substate.logs = evm.substate.logs := by rw [popCallOperands_eq_ok h1]
@@ -160,7 +174,7 @@ private theorem keeps_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : E
           callExtraGas fork kind e4.state call cold callee := by
         unfold callExtraGas
         omega
-      obtain ⟨l5, g5⟩ := payCall_gasHeld above h5
+      obtain ⟨l5, g5⟩ := p.payCall_gasHeld above h5
       refine keeps_finishCall (l5.trans (l4.trans (l2.trans l1))) ?_ h
       simp only [recordAccountRead] at g4
       omega
@@ -175,14 +189,14 @@ private theorem keeps_launchCreate [LawfulGasMeter Meter] {evm e : Evm fork Mete
     (logs : e.substate.logs = evm.substate.logs)
     (gas : GasMeter.gasHeld e.gas + createBaseCost fork ≤ GasMeter.gasHeld evm.gas)
     (h : launchCreate e value initCode salt = .ok result) :
-    StepResult.Keeps LogsRel ChildPaid evm result := by
+    StepResult.Keeps (LogsRel p) (ChildPaid p) evm result := by
   unfold launchCreate launchCreateUsing at h
   dsimp only at h
   split at h
   · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
-    show logsPotential after ≤ logsPotential evm
-    rw [logsPotential_skipCall hs]
-    simp only [logsPotential, recordAccountRead]
+    show p.potential after ≤ p.potential evm
+    rw [p.potential_skipCall hs]
+    simp only [LogPrice.potential, recordAccountRead]
     rw [logs]
     omega
   obtain ⟨address, -, h⟩ := Base.bind_ok_iff.mp h
@@ -200,20 +214,20 @@ private theorem keeps_launchCreate [LawfulGasMeter Meter] {evm e : Evm fork Mete
     have l2 : e2.substate.logs = evm.substate.logs :=
       (chargeGas_sameContext h2).logs.trans ((chargeStateGas_sameContext h1).logs.trans l0)
     have g2 := ((chargeStateGas_pays h1).trans (chargeGas_pays h2)).gasHeld
-    have hc := transferAllowance_le_createBaseCost (fork := fork)
+    have hc := p.allowance_le_createBaseCost (fork := fork)
     split at hr
     · cases hr
-      refine keeps_child l2 ?_ (fun _ _ hres => logsPotential_resumeCreate hres)
+      refine keeps_child l2 ?_ (fun _ _ hres => p.potential_resumeCreate hres)
       simp only [LawfulGasMeter.gasHeld_drain]
-      refine Nat.le_trans (Nat.add_le_add_left (Nat.le_trans (messageAllowance_le _) hc) _) ?_
+      refine Nat.le_trans (Nat.add_le_add_left (Nat.le_trans (p.messageAllowance_le _) hc) _) ?_
       omega
     · obtain ⟨e3, h3, hr⟩ := Base.bind_ok_iff.mp hr
       cases hr
-      show logsPotential _ ≤ logsPotential evm
-      refine Nat.le_trans (logsPotential_le_of_logs (pushWord_sameContext h3).logs
+      show p.potential _ ≤ p.potential evm
+      refine Nat.le_trans (p.potential_le_of_logs (pushWord_sameContext h3).logs
         (Nat.le_trans (Nat.le_add_right _ _) (pushWord_pays h3).gasHeld)) ?_
-      refine Nat.le_trans (logsPotential_refillStateGas { e2 with state } _) ?_
-      exact logsPotential_le_of_logs l2 (by dsimp only; omega)
+      refine Nat.le_trans (p.potential_refillStateGas { e2 with state } _) ?_
+      exact p.potential_le_of_logs l2 (by dsimp only; omega)
   · exact logsRel_exceptionalHalt l0 err
 
 /-- A step of CREATE or CREATE2 raises no potential.
@@ -221,7 +235,7 @@ private theorem keeps_launchCreate [LawfulGasMeter Meter] {evm e : Evm fork Mete
 That holds when its child has at most its gas, plus its allowance. -/
 private theorem keeps_createStep [LawfulGasMeter Meter] {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
-    StepResult.Keeps LogsRel ChildPaid evm result := by
+    StepResult.Keeps (LogsRel p) (ChildPaid p) evm result := by
   obtain ⟨_, _, _, _, _, _, _, _, e5, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   have paid := (((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
     (popSalt_pays h4)).trans (chargeGasAndMemory_pays h5)).gasHeld
@@ -237,7 +251,7 @@ That holds when its child has at most its gas, plus its allowance. -/
 private theorem keeps_messageInstruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hrun : messageInstruction fork op = some run)
-    (h : run evm = .ok result) : StepResult.Keeps LogsRel ChildPaid evm result := by
+    (h : run evm = .ok result) : StepResult.Keeps (LogsRel p) (ChildPaid p) evm result := by
   rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
   · exact keeps_callStep h
   · exact keeps_createStep h
@@ -247,7 +261,7 @@ private theorem keeps_messageInstruction [LawfulGasMeter Meter] {op : Op}
 That holds when each child has at most its gas, plus its allowance. -/
 private theorem keeps_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
     {result : StepResult fork Meter} (running : evm.running = true)
-    (h : step fork evm = .ok result) : StepResult.Keeps LogsRel ChildPaid evm result := by
+    (h : step fork evm = .ok result) : StepResult.Keeps (LogsRel p) (ChildPaid p) evm result := by
   unfold Evm.step Evm.stepWith at h
   dsimp (config := { zeta := false }) only [id] at h
   split at h
@@ -262,7 +276,7 @@ private theorem keeps_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
         -- From Glamsterdam, SELFDESTRUCT may add a transfer log, and its price covers it.
         --
         -- Every other instruction adds no log.
-        exact logsPotential_instruction hrun hr running
+        exact p.potential_instruction hrun hr running
       · split at h
         -- A step raises the gas held only by taking back gas it gave a child.
         · exact keeps_messageInstruction ‹_› h
@@ -274,26 +288,26 @@ private theorem keeps_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
 /-! ## A run and a message -/
 
 /-- The frame that ends a message has at most the potential it starts with, plus its allowance. -/
-private def MessagePaid (message : Message fork) (_state : TransactionState) (substate : Substate)
-    (meter : Meter) (ended : Evm fork Meter) : Prop :=
-  4 * logsWeight ended.substate.logs.toList + GasMeter.gasHeld ended.gas ≤
-    4 * logsWeight substate.logs.toList + GasMeter.gasHeld meter + messageAllowance message
+private def MessagePaid (p : LogPrice) (message : Message fork) (_state : TransactionState)
+    (substate : Substate) (meter : Meter) (ended : Evm fork Meter) : Prop :=
+  p.factor * p.weightOf ended.substate.logs.toList + GasMeter.gasHeld ended.gas ≤
+    p.factor * p.weightOf substate.logs.toList + GasMeter.gasHeld meter + p.messageAllowance message
 
 /-- A message that a caller sends ends paid, when it ends with its potential bounded. -/
 private theorem childPaid_of_childRel [LawfulGasMeter Meter] {caller : Evm fork Meter}
     {message : Message fork} {child : Evm fork Meter}
-    (h : ChildRel MessagePaid caller message child) : ChildPaid caller message child := by
+    (h : ChildRel (MessagePaid p) caller message child) : ChildPaid p caller message child := by
   unfold ChildRel MessagePaid at h
   have empty : caller.substate.child.logs.toList = [] := rfl
-  rw [empty, logsWeight_nil, LawfulGasMeter.gasHeld_start] at h
-  unfold ChildPaid logsPotential
+  rw [empty, p.weightOf_nil, LawfulGasMeter.gasHeld_start] at h
+  unfold ChildPaid LogPrice.potential
   omega
 
 /-- A precompile keeps the logs and holds no more gas, so it raises no potential. -/
-private theorem logsPotential_runPrecompile [LawfulGasMeter Meter] {address : Nat}
+private theorem potential_runPrecompile [LawfulGasMeter Meter] {address : Nat}
     {evm after : Evm fork Meter} (h : runPrecompile fork address evm = some after) :
-    logsPotential after ≤ logsPotential evm := by
-  refine logsPotential_le_of_logs ?_ (gasHeld_runPrecompile_le h)
+    p.potential after ≤ p.potential evm := by
+  refine p.potential_le_of_logs ?_ (gasHeld_runPrecompile_le h)
   unfold runPrecompile at h
   split at h
   · cases h
@@ -302,11 +316,11 @@ private theorem logsPotential_runPrecompile [LawfulGasMeter Meter] {address : Na
   · split at h <;> cases h <;> rfl
 
 /-- The end of a message keeps the logs and holds no more gas, after a revert or a halt. -/
-private theorem logsPotential_rollbackOnError [LawfulGasMeter Meter] (snapshot : TransactionState)
-    (evm : Evm fork Meter) : logsPotential (rollbackOnError snapshot evm) ≤ logsPotential evm := by
+private theorem potential_rollbackOnError [LawfulGasMeter Meter] (snapshot : TransactionState)
+    (evm : Evm fork Meter) : p.potential (rollbackOnError snapshot evm) ≤ p.potential evm := by
   unfold rollbackOnError
   split
-  · refine logsPotential_le_of_logs rfl ?_
+  · refine p.potential_le_of_logs rfl ?_
     dsimp only
     split
     · exact LawfulGasMeter.gasHeld_rollback _
@@ -314,10 +328,10 @@ private theorem logsPotential_rollbackOnError [LawfulGasMeter Meter] (snapshot :
   · exact Nat.le_refl _
 
 /-- The deposit of code keeps the logs and holds no more gas, so it raises no potential. -/
-private theorem logsPotential_depositCode [LawfulGasMeter Meter] {snapshot : TransactionState}
+private theorem potential_depositCode [LawfulGasMeter Meter] {snapshot : TransactionState}
     {evm after : Evm fork Meter} (h : depositCode fork snapshot evm = .ok after) :
-    logsPotential after ≤ logsPotential evm := by
-  refine logsPotential_le_of_logs ?_ (gasHeld_depositCode_le h)
+    p.potential after ≤ p.potential evm := by
+  refine p.potential_le_of_logs ?_ (gasHeld_depositCode_le h)
   unfold depositCode at h
   dsimp only at h
   split at h
@@ -347,16 +361,83 @@ private theorem ite_le_ite {p q : Prop} [Decidable p] [Decidable q] (h : p → q
   · simp [hp]
 
 /-- A message starts with at most its allowance in logs beyond those of its caller. -/
-private theorem logsWeight_entered {message : Message fork} {state entry : TransactionState}
+private theorem weightOf_entered {message : Message fork} {state entry : TransactionState}
     {substate entrySubstate : Substate}
     (h : Entered fork message state substate entry entrySubstate) :
-    4 * logsWeight entrySubstate.logs.toList ≤
-      4 * logsWeight substate.logs.toList + messageAllowance message := by
+    p.factor * p.weightOf entrySubstate.logs.toList ≤
+      p.factor * p.weightOf substate.logs.toList + p.messageAllowance message := by
   rcases h with ⟨-, -, rfl⟩ | ⟨ht, -, rfl⟩
   · omega
   -- From Glamsterdam, a message moving ether to another account writes a transfer log of EIP-7708.
-  · refine Nat.le_trans (logsWeight_pushTransferLog _ _ _ _) (Nat.add_le_add_left ?_ _)
+  · refine Nat.le_trans (p.weightOf_pushTransferLog _ _ _ _) (Nat.add_le_add_left ?_ _)
     exact ite_le_ite (fun hc => ⟨ht.1, hc⟩) _
+
+/-- Every call and creation that returns a frame raises its potential by at most its allowance.
+
+The potential is the factor of a price times the weight of the logs, plus the gas held.
+
+The proof is by strong induction on the gas of the message, for calls and creations together. -/
+private theorem LogPrice.processMessage_logs_induction (p : LogPrice) [LawfulGasMeter Meter]
+    (n : Nat) :
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        p.factor * p.weightOf ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
+          p.factor * p.weightOf substate.logs.toList + GasMeter.gasHeld meter +
+            p.messageAllowance message) ∧
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        p.factor * p.weightOf ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
+          p.factor * p.weightOf substate.logs.toList + GasMeter.gasHeld meter +
+            p.messageAllowance message) :=
+  processMessage_frame_byKind (F := fun a b => p.potential b ≤ p.potential a)
+    (Mcall := MessagePaid p) (Mcreate := MessagePaid p)
+    (fun runs _ h => rel_runFrame (R := LogsRel p) (C := ChildPaid p) (Inv := fun _ => True)
+      (fun _ => Nat.le_refl _) (fun hab hbc => Nat.le_trans hbc hab) (fun _ _ => trivial)
+      (fun evm _ _ => logsRel_exceptionalHalt rfl _) (fun _ running h => keeps_step running h)
+      (fun caller message lt ended _ hran => childPaid_of_childRel (by
+        rw [← childRelByKind_self]
+        exact runs caller message lt ended hran)) trivial h)
+    (fun _ _ _ => Nat.le_refl _)
+    (fun _ _ h => potential_runPrecompile (p := p) h)
+    (fun {message state _ _ _ meter ended} entered frame => by
+      have r := potential_rollbackOnError (p := p) state ended
+      have e := weightOf_entered (p := p) entered
+      unfold MessagePaid
+      unfold LogPrice.potential at r frame
+      simp only [startFrame] at frame
+      omega)
+    (fun _ hm hd => by
+      have d := potential_depositCode (p := p) hd
+      unfold MessagePaid at *
+      unfold LogPrice.potential at d
+      omega)
+    n
+
+/-- A call that returns a frame raises its potential by at most the allowance of a transfer log.
+
+The potential is the factor of a price times the weight of the logs, plus the gas held. -/
+theorem LogPrice.processMessage_logs (p : LogPrice) [LawfulGasMeter Meter]
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    (h : processMessage fork message state substate meter held = .ok ended) :
+    p.factor * p.weightOf ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
+      p.factor * p.weightOf substate.logs.toList + GasMeter.gasHeld meter + p.allowance fork :=
+  Nat.le_trans ((p.processMessage_logs_induction message.gas).1 message state substate meter held
+    rfl ended h) (Nat.add_le_add_left (p.messageAllowance_le message) _)
+
+/-- A creation that returns a frame raises its potential by at most the allowance of a transfer log.
+
+The potential is the factor of a price times the weight of the logs, plus the gas held. -/
+theorem LogPrice.processCreateMessage_logs (p : LogPrice) [LawfulGasMeter Meter]
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    (h : processCreateMessage fork message state substate meter held = .ok ended) :
+    p.factor * p.weightOf ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
+      p.factor * p.weightOf substate.logs.toList + GasMeter.gasHeld meter + p.allowance fork :=
+  Nat.le_trans ((p.processMessage_logs_induction message.gas).2 message state substate meter held
+    rfl ended h) (Nat.add_le_add_left (p.messageAllowance_le message) _)
 
 /-- Every call and creation that returns a frame raises its potential by at most its allowance.
 
@@ -376,29 +457,7 @@ theorem processMessage_logsWeight_induction [LawfulGasMeter Meter] (n : Nat) :
         4 * logsWeight ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
           4 * logsWeight substate.logs.toList + GasMeter.gasHeld meter +
             messageAllowance message) :=
-  processMessage_frame_byKind (F := fun a b => logsPotential b ≤ logsPotential a)
-    (Mcall := MessagePaid) (Mcreate := MessagePaid)
-    (fun runs _ h => rel_runFrame (R := LogsRel) (C := ChildPaid) (Inv := fun _ => True)
-      (fun _ => Nat.le_refl _) (fun hab hbc => Nat.le_trans hbc hab) (fun _ _ => trivial)
-      (fun evm _ _ => logsRel_exceptionalHalt rfl _) (fun _ running h => keeps_step running h)
-      (fun caller message lt ended _ hran => childPaid_of_childRel (by
-        rw [← childRelByKind_self]
-        exact runs caller message lt ended hran)) trivial h)
-    (fun _ _ _ => Nat.le_refl _)
-    (fun _ _ h => logsPotential_runPrecompile h)
-    (fun {message state _ _ _ meter ended} entered frame => by
-      have r := logsPotential_rollbackOnError state ended
-      have e := logsWeight_entered entered
-      unfold MessagePaid
-      unfold logsPotential at r frame
-      simp only [startFrame] at frame
-      omega)
-    (fun _ hm hd => by
-      have d := logsPotential_depositCode hd
-      unfold MessagePaid at *
-      unfold logsPotential at d
-      omega)
-    n
+  LogPrice.four.processMessage_logs_induction n
 
 /-- A call that returns a frame raises its potential by at most its own allowance.
 
@@ -411,8 +470,8 @@ theorem processMessage_logsWeight_messageAllowance [LawfulGasMeter Meter]
     (h : processMessage fork message state substate meter held = .ok ended) :
     4 * logsWeight ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
       4 * logsWeight substate.logs.toList + GasMeter.gasHeld meter + messageAllowance message :=
-  (processMessage_logsWeight_induction message.gas).1 message state substate meter held rfl
-    ended h
+  (LogPrice.four.processMessage_logs_induction message.gas).1 message state substate meter held
+    rfl ended h
 
 /-- A creation that returns a frame raises its potential by at most its own allowance.
 
@@ -425,8 +484,8 @@ theorem processCreateMessage_logsWeight_messageAllowance [LawfulGasMeter Meter]
     (h : processCreateMessage fork message state substate meter held = .ok ended) :
     4 * logsWeight ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
       4 * logsWeight substate.logs.toList + GasMeter.gasHeld meter + messageAllowance message :=
-  (processMessage_logsWeight_induction message.gas).2 message state substate meter held rfl
-    ended h
+  (LogPrice.four.processMessage_logs_induction message.gas).2 message state substate meter held
+    rfl ended h
 
 /-- A call that returns a frame raises its potential by at most the allowance of a transfer log.
 
@@ -441,8 +500,7 @@ theorem processMessage_logsWeight [LawfulGasMeter Meter] {message : Message fork
     (h : processMessage fork message state substate meter held = .ok ended) :
     4 * logsWeight ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
       4 * logsWeight substate.logs.toList + GasMeter.gasHeld meter + transferAllowance fork :=
-  Nat.le_trans (processMessage_logsWeight_messageAllowance h)
-    (Nat.add_le_add_left (messageAllowance_le message) _)
+  LogPrice.four.processMessage_logs h
 
 /-- A creation that returns a frame raises its potential by at most the allowance of a transfer log.
 
@@ -457,7 +515,6 @@ theorem processCreateMessage_logsWeight [LawfulGasMeter Meter] {message : Messag
     (h : processCreateMessage fork message state substate meter held = .ok ended) :
     4 * logsWeight ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
       4 * logsWeight substate.logs.toList + GasMeter.gasHeld meter + transferAllowance fork :=
-  Nat.le_trans (processCreateMessage_logsWeight_messageAllowance h)
-    (Nat.add_le_add_left (messageAllowance_le message) _)
+  LogPrice.four.processCreateMessage_logs h
 
 end EthLib.Execution.Evm

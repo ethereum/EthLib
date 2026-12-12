@@ -9,6 +9,30 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the eth/69 wire form of each receipt of a block that passes its transition encodes within the bound of EIP-7975 for its transaction ([#6183](https://github.com/ethereum/EthLib/pull/6183), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `LogPrice` (new, `Execution/Proofs/Evm/Call/LogWeight.lean`) is a weight of each log, a factor that a LOG instruction pays per unit of weight, and an allowance of at most 5000 gas that pays for a transfer log of EIP-7708.
+  `LogPrice.weightOf` and `LogPrice.allowance` (new, same file) are the weight of a list of logs and the allowance at a fork, with `LogPrice.weightOf_nil`, `LogPrice.weightOf_append`, `LogPrice.weightOf_concat` and `LogPrice.factor_mul_weight_transferLog_le`.
+  `LogPrice.four` (new, same file) is the price of `logWeight` with the factor 4.
+  `logBytes` (new, same file) is 40 plus 37 per topic plus the bytes of the data of a log, and `LogPrice.eight` (new, same file) is its price with the factor 8.
+  `encode_log_size_le_logBytes` (new, same file) shows that a log that encodes takes at most `logBytes` bytes.
+  `LogPrice.potential` (new, `Execution/Proofs/Evm/Call/LogsPaidSteps.lean`) is the factor times the weight of the logs of a frame, plus the gas it holds, and `LogPrice.potential_le_of_logs`, `LogPrice.potential_instruction`, `LogPrice.potential_refillStateGas`, `LogPrice.potential_resumeCall`, `LogPrice.potential_resumeCreate`, `LogPrice.potential_skipCall`, `LogPrice.weightOf_pushTransferLog`, `LogPrice.payCall_gasHeld` and `LogPrice.allowance_le_createBaseCost` (new, same file) state those steps at any price.
+  `LogPrice.processMessage_logs` and `LogPrice.processCreateMessage_logs` (new, `Execution/Proofs/Evm/Call/LogsPaid.lean`) show that a call or a creation that returns a frame ends with at most the potential it starts with, plus the allowance at its fork.
+  `processTransaction_weightOf` (new, `Execution/Proofs/Transactions/LogsPaid.lean`) bounds the factor times the weight of the logs of a transaction by its gas limit less its intrinsic gas, plus one transfer allowance at its fork.
+  The theorems of the factor four below keep their statements, and their proofs now derive them from the general ones with `LogPrice.four`.
+  In `Execution/Proofs/Evm/Call/LogsPaidSteps.lean`: `logsPotential_le_of_logs`, `logsPotential_logStep`, `logsWeight_pushTransferLog`, `transferAllowance_le_selfdestructCost`, `logsPotential_selfdestructStep`, `logsPotential_instruction`, `stipend_add_transferAllowance_le`, `payCall_gasHeld`, `logsWeight_incorporateChild`, `logsPotential_incorporateChild`, `logsPotential_refillStateGas`, `logsPotential_resumeCall`, `logsPotential_resumeCreate`, `logsPotential_skipCall` and `transferAllowance_le_createBaseCost`.
+  In `Execution/Proofs/Evm/Call/LogsPaid.lean`: `messageAllowance_le`, `processMessage_logsWeight_induction`, `processMessage_logsWeight_messageAllowance`, `processCreateMessage_logsWeight_messageAllowance`, `processMessage_logsWeight` and `processCreateMessage_logsWeight`.
+  In `Execution/Proofs/Transactions/LogsPaid.lean`: `processMessageCall_logsWeight` and `processTransaction_logsWeight`.
+  `WireReceipt.encode_size_le_of_stateTransitionWith` (new, `Execution/Proofs/Network/ReceiptBinding.lean`) shows that, for a block that passes its transition, the eth/69 wire form (`WireReceipt.ofConsensus`) of the receipt of each transaction encodes, to at most as many bytes as the gas limit of that transaction divided by 8, rounded down.
+  Before Fusaka it assumes the gas limit of the block below `2^64`, so that each cumulative gas and each gas limit of a transaction fit in 64 bits.
+  From Fusaka it takes no assumption, since `stateTransition_gas_lt_of_fusaka` gives those bounds.
+  `checkPartialReceipts_of_stateTransitionWith` (new, same file) shows that the sizes of the encodings of a prefix of those wire forms pass the checks of EIP-7975, against the gas limits of the transactions of the block, when the sizes add up to at most a supplied block gas limit divided by 8, rounded down.
+  It takes the same assumption before Fusaka.
+  `receiveHeldParts_receiveReceiptsPart_iff_total_of_stateTransitionWith` (new, same file) states, from eth/70, `receiveHeldParts_receiveReceiptsPart_iff_of_stateTransitionWith` with the gas limits of the transactions of the block, and with the bound on the total, against a supplied block gas limit, in place of the checks of EIP-7975.
+  With parts before the last, the strict count of receipts below transactions stays.
+  With no part before the last, the held prefix need not pass either check.
+  The final list matches the receipts root of the header, since the block passes its transition.
+  It takes each receipt held and each receipt of a part before the last with the size of its encoding, and the same assumption before Fusaka.
+
 - In Lean, the balance of previous-epoch participants is at most the active balance plus the stake of those that exit now ([#6180](https://github.com/ethereum/EthLib/pull/6180)).
   `getTotalBalance_le_active_add_exiting` (new, `Consensus/Proofs/Transition/FfgJustification.lean`) states it, for a registry within the limit of the preset.
   The active balance is that of the current epoch, and the participants that exit are those whose validators exit at the current epoch.

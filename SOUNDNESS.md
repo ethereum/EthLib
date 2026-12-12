@@ -4363,13 +4363,30 @@ Here an honest server answers by the rule on the lists, `servesReceipts`, with t
 The theorem assumes that the complete list of the block, read with the sizes of its encodings, passes the checks of EIP-7975.
 The premise can fail for a valid block before London: the block counts its gas after refunds, which could reach half the gas used, while each byte of log data costs 8 gas before them.
 So the receipts of such a block can exceed its gas limit over 8 in total, and the node drops an honest part of them.
-From London, no theorem shows that the receipts of a valid block pass the checks, so the premise stays.
 Each receipt held and each receipt of the part comes with the size of its encoding.
 The node asks for one block, from the receipt after those it holds.
 No theorem covers an answer for several blocks, whose cut last list the node receives from receipt 0 with nothing held.
 The rule on the lists leaves out the size condition of the flag, so the theorem holds as well for a flag that `receiptsResponse` rejects.
 The converse is not stated: the node also keeps a part that a server cut against the rule, when its sizes pass the checks.
 The proof rests on `checkPartialReceipts_of_prefix`: the checks pass on every prefix of a list that passes them.
+
+Three theorems of `Execution/Proofs/Network/ReceiptBinding.lean` discharge part of that premise for a block that passes its transition.
+`WireReceipt.encode_size_le_of_stateTransitionWith` shows that the wire form of each of its receipts encodes in at most the gas limit of its transaction divided by 8, rounded down, in bytes.
+Before Fusaka it assumes the gas limit of the block below `2^64`, so that each cumulative gas and each gas limit of a transaction fit in 64 bits.
+From Fusaka, `stateTransition_gas_lt_of_fusaka` (`Execution/Proofs/Blocks/BodyGas.lean`) gives those bounds with no assumption.
+Before Fusaka the modelled header check of the gas limit sets no absolute cap, so the transition alone gives no unconditional 64-bit bound on the cumulative gas.
+Only relative bounds hold there: `applyTransactions_cumulativeGasUsed_le_sum` bounds it by the gas limits of the transactions.
+The assumption holds when the gas limit of the parent, as the rule reads it, is below `2^63` (`stateTransition_gasLimit_mul_lt`).
+A transaction of 21000 gas, the least before Glamsterdam, has a bound of 2625 bytes, which an unbounded cumulative gas could exceed on its own.
+`checkPartialReceipts_of_stateTransitionWith` draws from it that a prefix of those wire forms, with the sizes of their encodings, passes the count and the check of each receipt.
+It takes the check of the total against a supplied block gas limit as a premise.
+`receiveHeldParts_receiveReceiptsPart_iff_total_of_stateTransitionWith` states the parts of that block with the gas limits of its transactions, and with the total against a supplied block gas limit in place of the checks.
+With parts before the last, it keeps the condition that the receipts held are fewer than the transactions.
+With no part before the last, the held prefix need not pass either check.
+The final list matches the receipts root of the header, since the block passes its transition.
+The total stays a premise at every fork.
+From London until Glamsterdam a refund returns up to a fifth of the gas used, so the gas that a block spends can exceed its gas limit.
+From Glamsterdam the refund does not lower the gas of a block, but no theorem bounds the logs of a block by the gas that it counts.
 
 ### The block access lists and the cells of the eth protocol
 
