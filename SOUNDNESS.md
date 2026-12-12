@@ -11481,7 +11481,8 @@ Mainnet and minimal have 32 and 8 slots an epoch.
 With fewer than six, the specification itself can overflow when it multiplies the balance of one slot by six.
 The step changes only the pending payments and the withdrawals of the builders, so it keeps the bounds on the amounts of a run of slots (`WithinBudget`).
 
-The payment theorems of Gloas take four hypotheses, and their chain starts at a state from Gloas on.
+The payment theorems of Gloas take five hypotheses, and their chain starts at a state from Gloas on.
+Two are on the preset, one is the facts at the first state, and one bounds each registry at the last state.
 `chainSteps_paysQuorum` proves that along a chain through the last slot of an epoch, each payment of the previous epoch that reaches its quorum is paid exactly once.
 Paid means that the withdrawal of the payment joins the queue of the withdrawals of the builders.
 The last slot of the epoch queues the withdrawals of exactly those payments.

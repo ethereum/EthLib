@@ -359,7 +359,7 @@ private theorem PaymentChain.fork_le {first last : ForkedBeaconState preset}
 /-- A run of slots and blocks inside one fork is a run of payment steps, with the same lists.
 
 Inside one fork, the upgrades after each slot leave the state as it is. -/
-theorem PaymentChain.paymentRun {fork : Base.Fork} {gloas : .glamsterdam ≤ fork}
+theorem PaymentChain.paymentRun {fork : Base.Fork} (gloas : .glamsterdam ≤ fork)
     {state after : BeaconState preset fork} {released : List Slot}
     {queued : List BuilderPendingWithdrawal}
     (chain : PaymentChain config checks ⟨fork, state⟩ ⟨fork, after⟩ released queued) :

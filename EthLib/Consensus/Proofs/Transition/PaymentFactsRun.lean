@@ -12,6 +12,8 @@ So each queued builder withdrawal of a state of a run from genesis names a build
 
 From Gloas, chain steps are runs of slots and blocks that pay, across the upgrade to Heze.
 
+So along a chain through the end of an epoch, each payment at its quorum is paid exactly once.
+
 [EIP-7732] adds the builders, their bids and their payments.
 
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#beacon-chain-changes
