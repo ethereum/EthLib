@@ -37,8 +37,7 @@ theorem proveWithProtocolVerifier_rejectAll_leanSphincs (key message : Bytes32)
   have hgas : protocolVerifierGas LEANSPHINCS_VERIFIER = some LEANSPHINCS_VERIFIER_GAS := by
     decide
   have h1 : ¬LEANSPHINCS_VERIFIER = SECP256K1_VERIFIER := by decide
-  have h2 : ¬LEANSPHINCS_VERIFIER = P256_VERIFIER := by decide
-  simp only [proveWithProtocolVerifier, hgas, h1, h2, ite_false, leanSphincsVerifier,
+  simp only [proveWithProtocolVerifier, hgas, h1, ite_false, leanSphincsVerifier,
     ProofVerifiers.rejectAll, Bool.and_false]
 
 /-- An input of a wrong length is rejected with code 0.

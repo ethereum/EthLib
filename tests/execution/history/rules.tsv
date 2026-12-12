@@ -281,7 +281,6 @@ Execution.Evm.GasCosts.ZERO	-	0
 Execution.Evm.LEANSPHINCS_SIGNATURE_LENGTH	-	7740
 Execution.Evm.LEANSPHINCS_VERIFIER_GAS	-	13200
 Execution.Evm.MAX_NONCE	-	18446744073709551615
-Execution.Evm.P256_VERIFIER_GAS	-	6900
 Execution.Evm.Precompiles.AltBn128.ecaddGas ·	frontier	500
 Execution.Evm.Precompiles.AltBn128.ecaddGas ·	homestead	500
 Execution.Evm.Precompiles.AltBn128.ecaddGas ·	daoFork	500

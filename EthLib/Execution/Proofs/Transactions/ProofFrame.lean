@@ -43,23 +43,17 @@ theorem proveWithProtocolVerifier_eq_true_iff {verifiers : ProofVerifiers} {addr
     proveWithProtocolVerifier verifiers address key msg proof gas = true ↔
       (address = SECP256K1_VERIFIER ∧ SECP256K1_VERIFIER_GAS ≤ gas ∧
           secp256k1Verifier key msg proof = true) ∨
-        (address = P256_VERIFIER ∧ P256_VERIFIER_GAS ≤ gas ∧ p256Verifier key msg proof = true) ∨
         (address = LEANSPHINCS_VERIFIER ∧ LEANSPHINCS_VERIFIER_GAS ≤ gas ∧
           leanSphincsVerifier verifiers key msg proof = true) := by
-  -- The three addresses differ.
-  have d12 : SECP256K1_VERIFIER ≠ P256_VERIFIER := by decide
-  have d13 : SECP256K1_VERIFIER ≠ LEANSPHINCS_VERIFIER := by decide
-  have d23 : P256_VERIFIER ≠ LEANSPHINCS_VERIFIER := by decide
+  -- The two addresses differ.
+  have d : SECP256K1_VERIFIER ≠ LEANSPHINCS_VERIFIER := by decide
   by_cases h1 : address = SECP256K1_VERIFIER
   · subst h1
-    simp [proveWithProtocolVerifier, protocolVerifierGas, d12, d13]
-  by_cases h2 : address = P256_VERIFIER
+    simp [proveWithProtocolVerifier, protocolVerifierGas, d]
+  by_cases h2 : address = LEANSPHINCS_VERIFIER
   · subst h2
-    simp [proveWithProtocolVerifier, protocolVerifierGas, d12.symm, d23]
-  by_cases h3 : address = LEANSPHINCS_VERIFIER
-  · subst h3
-    simp [proveWithProtocolVerifier, protocolVerifierGas, d13.symm, d23.symm]
-  simp [proveWithProtocolVerifier, protocolVerifierGas, h1, h2, h3]
+    simp [proveWithProtocolVerifier, protocolVerifierGas, d.symm]
+  simp [proveWithProtocolVerifier, protocolVerifierGas, h1, h2]
 
 /-- The leanSPHINCS verifier accepts exactly a 7740-byte proof that the block's check accepts. -/
 theorem leanSphincsVerifier_eq_true_iff {verifiers : ProofVerifiers} {key msg : Bytes32}
@@ -68,20 +62,21 @@ theorem leanSphincsVerifier_eq_true_iff {verifiers : ProofVerifiers} {key msg : 
       proof.size = LEANSPHINCS_SIGNATURE_LENGTH ∧ verifiers.leanSphincs key msg proof = true := by
   simp [leanSphincsVerifier]
 
-/-- An address is a protocol verifier exactly from Hegotá, and only for the three addresses. -/
+/-- An address is a protocol verifier exactly from Hegotá, and only for the two addresses. -/
 theorem isProtocolVerifier_eq_true_iff {fork : Fork} {address : Address} :
     isProtocolVerifier fork address = true ↔
       .hegota ≤ fork ∧ address ∈ protocolVerifierAddresses := by
   simp [isProtocolVerifier]
 
+/-- From Hegotá, the protocol verifiers are the secp256k1 and the leanSPHINCS verifiers alone. -/
+theorem isProtocolVerifier_iff_eq_or_eq {fork : Fork} {address : Address} :
+    isProtocolVerifier fork address = true ↔
+      .hegota ≤ fork ∧ (address = SECP256K1_VERIFIER ∨ address = LEANSPHINCS_VERIFIER) := by
+  simp [isProtocolVerifier, protocolVerifierAddresses]
+
 /-- From Hegotá, the secp256k1 verifier is a protocol verifier. -/
 theorem isProtocolVerifier_SECP256K1_VERIFIER {fork : Fork} (hegota : .hegota ≤ fork) :
     isProtocolVerifier fork SECP256K1_VERIFIER = true :=
-  isProtocolVerifier_eq_true_iff.mpr ⟨hegota, by simp [protocolVerifierAddresses]⟩
-
-/-- From Hegotá, the P-256 verifier is a protocol verifier. -/
-theorem isProtocolVerifier_P256_VERIFIER {fork : Fork} (hegota : .hegota ≤ fork) :
-    isProtocolVerifier fork P256_VERIFIER = true :=
   isProtocolVerifier_eq_true_iff.mpr ⟨hegota, by simp [protocolVerifierAddresses]⟩
 
 /-- From Hegotá, the leanSPHINCS verifier is a protocol verifier. -/
@@ -95,10 +90,9 @@ theorem proveWithProtocolVerifier_of_le {verifiers : ProofVerifiers} {address : 
     (h : proveWithProtocolVerifier verifiers address key msg proof gas = true) :
     proveWithProtocolVerifier verifiers address key msg proof more = true := by
   rw [proveWithProtocolVerifier_eq_true_iff] at h ⊢
-  rcases h with ⟨ha, hg, hv⟩ | ⟨ha, hg, hv⟩ | ⟨ha, hg, hv⟩
+  rcases h with ⟨ha, hg, hv⟩ | ⟨ha, hg, hv⟩
   · exact .inl ⟨ha, Nat.le_trans hg hle, hv⟩
-  · exact .inr (.inl ⟨ha, Nat.le_trans hg hle, hv⟩)
-  · exact .inr (.inr ⟨ha, Nat.le_trans hg hle, hv⟩)
+  · exact .inr ⟨ha, Nat.le_trans hg hle, hv⟩
 
 /-- Away from the leanSPHINCS verifier, a claim does not depend on the checks of the block. -/
 theorem proveWithProtocolVerifier_verifiers {address : Address} {key msg : Bytes32}
@@ -117,24 +111,10 @@ theorem proveWithProtocolVerifier_secp256k1_iff {verifiers : ProofVerifiers} {ke
       SECP256K1_VERIFIER_GAS ≤ gas ∧ secp256k1Verifier key msg proof = true := by
   rw [proveWithProtocolVerifier_eq_true_iff]
   constructor
-  · rintro (⟨-, accepted⟩ | ⟨other, -⟩ | ⟨other, -⟩)
+  · rintro (⟨-, accepted⟩ | ⟨other, -⟩)
     · exact accepted
-    · exact absurd other (by decide)
     · exact absurd other (by decide)
   · exact fun accepted => .inl ⟨rfl, accepted⟩
-
-/-- The P-256 verifier proves a claim exactly when the gas covers its price and it accepts. -/
-theorem proveWithProtocolVerifier_p256_iff {verifiers : ProofVerifiers} {key msg : Bytes32}
-    {proof : ByteArray} {gas : Nat} :
-    proveWithProtocolVerifier verifiers P256_VERIFIER key msg proof gas = true ↔
-      P256_VERIFIER_GAS ≤ gas ∧ p256Verifier key msg proof = true := by
-  rw [proveWithProtocolVerifier_eq_true_iff]
-  constructor
-  · rintro (⟨other, -⟩ | ⟨-, accepted⟩ | ⟨other, -⟩)
-    · exact absurd other (by decide)
-    · exact accepted
-    · exact absurd other (by decide)
-  · exact fun accepted => .inr (.inl ⟨rfl, accepted⟩)
 
 /-- The leanSPHINCS verifier proves a claim exactly when the gas covers its price and it accepts. -/
 theorem proveWithProtocolVerifier_leanSphincs_iff {verifiers : ProofVerifiers} {key msg : Bytes32}
@@ -143,11 +123,10 @@ theorem proveWithProtocolVerifier_leanSphincs_iff {verifiers : ProofVerifiers} {
       LEANSPHINCS_VERIFIER_GAS ≤ gas ∧ leanSphincsVerifier verifiers key msg proof = true := by
   rw [proveWithProtocolVerifier_eq_true_iff]
   constructor
-  · rintro (⟨other, -⟩ | ⟨other, -⟩ | ⟨-, accepted⟩)
-    · exact absurd other (by decide)
+  · rintro (⟨other, -⟩ | ⟨-, accepted⟩)
     · exact absurd other (by decide)
     · exact accepted
-  · exact fun accepted => .inr (.inr ⟨rfl, accepted⟩)
+  · exact fun accepted => .inr ⟨rfl, accepted⟩
 
 /-! ## The pure context -/
 
