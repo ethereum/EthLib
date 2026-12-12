@@ -43,7 +43,8 @@ def _query(fork: str, query: str) -> dict[str, Any]:
     return consensus.api_block_query("minimal", FORKS[fork], _signed(fork), query)
 
 
-ALL = ["phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"]
+# The pinned Beacon API schema names no Heze version, so Heze has no block here.
+ALL = ["phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"]
 
 
 def _version(fork: str) -> dict[str, str]:
