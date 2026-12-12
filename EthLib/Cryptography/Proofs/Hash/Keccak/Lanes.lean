@@ -334,7 +334,7 @@ theorem Lanes2.bytes_read (b : ByteArray) (offset : Nat) (h : offset + 16 ≤ b.
   apply Vector.ext
   intro j hj
   -- Byte `j` is byte `j mod 8` of the lane that holds it, read from the buffer.
-  rw [Base.getElem_readBytes h hj, getElem_lanes2_bytes _ _ hj]
+  rw [Base.getElem_readBytes h hj, ← Base.byteAtOrZero_of_lt, getElem_lanes2_bytes _ _ hj]
   simp only [Lanes2.read]
   split
   · rw [getD_bytesOfLane_laneAt _ _ _ (by omega), Nat.mod_eq_of_lt ‹_›]
@@ -355,7 +355,7 @@ theorem Lanes4.bytes_read (b : ByteArray) (offset : Nat) (h : offset + 32 ≤ b.
   apply Vector.ext
   intro j hj
   -- Byte `j` is byte `j mod 8` of the lane that holds it, read from the buffer.
-  rw [Base.getElem_readBytes h hj, getElem_lanes4_bytes _ _ hj]
+  rw [Base.getElem_readBytes h hj, ← Base.byteAtOrZero_of_lt, getElem_lanes4_bytes _ _ hj]
   simp only [Lanes4.read]
   split_ifs <;> rw [getD_bytesOfLane_laneAt _ _ _ (by omega)] <;>
     exact congrArg (Base.byteAtOrZero b) (by omega)
