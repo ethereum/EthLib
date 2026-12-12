@@ -134,8 +134,11 @@ private theorem mem_currentTarget {fork : Fork} {state : BeaconState preset fork
   have member : index ∈ activeIndices :=
     (getActiveValidatorIndicesChecked_ok checked).symm ▸ active
   obtain ⟨entry, listed, step⟩ := exists_mem_of_mapM_ok entriesOk member
-  simp only [ite_true, read, getValidator_eq_ok_iff.mpr found, bind, Except.bind,
-    Except.ok.injEq] at step
+  simp only [ite_true, read] at step
+  -- The read succeeds, so the flag index is below 8.
+  split at step
+  · cases step
+  simp only [getValidator_eq_ok_iff.mpr found, bind, Except.bind, Except.ok.injEq] at step
   subst step
   simp only [List.mem_map, List.mem_filter]
   exact ⟨_, ⟨listed, by simp [set, clean]⟩, rfl⟩

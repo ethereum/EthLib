@@ -76,6 +76,9 @@ ACCESSOR: dict[str, Kind] = {
     "invalidPubkeys": AssertionError,
     "wrongSource": AssertionError,
     "sameSlotIndexNotZero": AssertionError,
+    # In `has_flag`, `2**flag_index` is out of uint8 range from 8 (altair/beacon-chain.md line 294).
+    # A huge index exhausts memory first, which the helper does not catch either.
+    "flagIndexOutOfRange": ValueError,
 }
 
 TRANSITION: dict[str, Kind] = {

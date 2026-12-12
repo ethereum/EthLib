@@ -206,6 +206,7 @@ theorem measure_le_of_head_of_signers {config : Config} {checks : SignatureCheck
   · -- From Altair, each flag has its participating validators and their balance.
     choose indices listed inside using fun flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length =>
       getUnslashedParticipatingIndices_exists_ok within altair flagIndex.val.toUInt64
+        (flagIndex_lt_eight flagIndex)
         (Or.inl rfl) sized
     choose participatingBalance weighed _ using fun flagIndex =>
       getTotalBalance_exists_ok (inside flagIndex) summed
@@ -262,6 +263,7 @@ theorem processEpoch_supply_le_of_signers {config : Config} {checks : SignatureC
   · -- From Altair, each flag has its participating validators and their balance.
     choose indices listed inside using fun flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length =>
       getUnslashedParticipatingIndices_exists_ok within altair flagIndex.val.toUInt64
+        (flagIndex_lt_eight flagIndex)
         (Or.inl rfl) sized
     choose participatingBalance weighed _ using fun flagIndex =>
       getTotalBalance_exists_ok (inside flagIndex) summed

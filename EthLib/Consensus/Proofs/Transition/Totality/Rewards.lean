@@ -458,7 +458,7 @@ private theorem getFlagIndexDeltas_exists_ok {config : Config} {budget scoreBoun
     Nat.pos_of_ne_zero fun zero => positive (UInt64.toNat_inj.mp (by simpa using zero))
   have budgetLt : budget < 2 ^ 64 := fit.budget_lt
   obtain ⟨participating, participatingOk, inRange⟩ := getUnslashedParticipatingIndices_exists_ok
-    within altair flagIndex.val.toUInt64 (Or.inl rfl) sized
+    within altair flagIndex.val.toUInt64 (flagIndex_lt_eight flagIndex) (Or.inl rfl) sized
   obtain ⟨participatingBalance, balanceOk, balanceLe⟩ :=
     getTotalBalance_exists_ok inRange (Nat.lt_of_le_of_lt summed budgetLt)
   obtain ⟨eligible, eligibleOk⟩ := getEligibleValidatorIndices_exists_ok within
@@ -554,7 +554,7 @@ private theorem getFlagIndexDeltas_reward_le {config : Config} {budget scoreBoun
     entries⟩ := getFlagIndexDeltas_getD within.indexable computed
   obtain rfl : total = total' := Except.ok.inj (totalOk.symm.trans totalOk')
   obtain ⟨participating', participatingOk', inRange⟩ := getUnslashedParticipatingIndices_exists_ok
-    within altair flagIndex.val.toUInt64 (Or.inl rfl) sized
+    within altair flagIndex.val.toUInt64 (flagIndex_lt_eight flagIndex) (Or.inl rfl) sized
   obtain rfl : participating = participating' :=
     Except.ok.inj (participatingOk.symm.trans participatingOk')
   obtain ⟨participatingBalance', balanceOk', balanceLe⟩ :=
@@ -603,7 +603,7 @@ private theorem getInactivityPenaltyDeltas_exists_ok {config : Config} {budget s
     · exact positive.inactivityPenaltyBellatrix
     · exact positive.inactivityPenaltyAltair
   obtain ⟨matching, matchingOk, -⟩ := getUnslashedParticipatingIndices_exists_ok within altair
-    TIMELY_TARGET_FLAG_INDEX (Or.inl rfl) sized
+    TIMELY_TARGET_FLAG_INDEX (by decide) (Or.inl rfl) sized
   obtain ⟨eligible, eligibleOk⟩ := getEligibleValidatorIndices_exists_ok within
   have distinct := (getEligibleValidatorIndices_ok eligibleOk).1
   have eligibleLt := getEligibleValidatorIndices_lt within eligibleOk

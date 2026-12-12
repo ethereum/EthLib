@@ -203,7 +203,7 @@ theorem processInactivityUpdates_total (config : Config) (altair : .altair ≤ f
   obtain ⟨eligible, eligibleOk⟩ := getEligibleValidatorIndices_exists_ok within
   -- It lists those that hit the target of the previous epoch.
   obtain ⟨hits, hitsOk, _⟩ := getUnslashedParticipatingIndices_exists_ok within altair
-    TIMELY_TARGET_FLAG_INDEX (Or.inl rfl) sized
+    TIMELY_TARGET_FLAG_INDEX (by decide) (Or.inl rfl) sized
   -- It tests for a leak, which subtracts the finalized epoch from the previous epoch.
   --
   -- The finalized epoch at most the previous epoch makes that subtraction succeed.
