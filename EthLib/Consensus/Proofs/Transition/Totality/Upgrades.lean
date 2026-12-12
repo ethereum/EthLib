@@ -98,15 +98,6 @@ private theorem isPendingValidator_total (pending : List PendingDeposit)
   · exact isValidDepositSignature_exists_ok config checks _ _ _ _
   · exact ⟨false, rfl⟩
 
-/-- The index for a new builder is at most the size of the registry. -/
-private theorem getIndexForNewBuilder_le (state : BeaconState preset .glamsterdam) :
-    getIndexForNewBuilder state (by decide) ≤ (state.builders (by decide)).data.size := by
-  simp only [getIndexForNewBuilder, Option.getD]
-  split
-  · rename_i index found
-    exact (Array.findIdx?_eq_some_iff_getElem.mp found).1.le
-  · exact Nat.le_refl _
-
 /-- Registering a builder succeeds while the registry holds fewer than `2^64` builders.
 
 It adds at most one builder to the registry. -/
@@ -116,13 +107,11 @@ private theorem addBuilderToRegistry_ok {state : BeaconState preset .glamsterdam
     ∃ after, addBuilderToRegistry state (by decide) pubkey version executionAddress amount slot =
         .ok after ∧
       (after.builders (by decide)).data.size ≤ (state.builders (by decide)).data.size + 1 := by
-  have converted :=
-    Uint64.ofNatChecked_of_lt (Nat.lt_of_le_of_lt (getIndexForNewBuilder_le state) few)
-  simp only [addBuilderToRegistry, liftAccessor, liftArith, converted, Except.mapError, bind,
-    Except.bind]
-  split
-  · exact ⟨_, rfl, by simp [BeaconState.putBuilder]⟩
-  · exact ⟨_, rfl, by simp⟩
+  obtain ⟨after, computed⟩ := addBuilderToRegistry_ok_iff.mpr
+    (Nat.lt_of_le_of_lt (getIndexForNewBuilder_le_size state (by decide)) few)
+  refine ⟨after, computed, ?_⟩
+  rw [addBuilderToRegistry_registry computed]
+  split <;> simp
 
 /-- One pending deposit is onboarded without error under bounds.
 
