@@ -120,6 +120,10 @@ Not yet released.
   `Consensus/Proofs/Transition/BlockRewards.lean`: `processSyncAggregate_replay_ne` (new) shows that, with a positive reward and every member signed, the second run does not return its input unchanged; it may also fail.
   No existing statement changes.
 
+- In Lean, `shake256_prefix` (new, `Cryptography/Proofs/Hash/Keccak/Shake.lean`) proves the SHAKE256 prefix property of FIPS 202, Appendix A.2 ([#6147](https://github.com/ethereum/EthLib/pull/6147)).
+  For any message and byte counts `m ≤ n`, requesting `m` bytes gives the first `m` bytes of the `n`-byte output.
+  `squeezeBytes_prefix` (new, same file) states it for the squeezing phase, from any state and output.
+
 - In Lean, the slots of the blocks along a run strictly increase (`block_slot_lt_of_chainSteps`, `Consensus/Proofs/Transition/RootLinks.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   Two signed blocks that apply, with steps of a chain from the state after the first to the state before the second, have slots in strict order; `Run.block_slot_lt` (`ChainRoots.lean`) is its form for a run.
   `applySignedBlock_latestBlockHeader_slot` shows that a block that applies has a slot above that of the latest block header, which then has that slot; `ChainStep.latestBlockHeader_slot_le` and `latestBlockHeader_slot_le_of_chainSteps` show that no step lowers that slot.
@@ -958,9 +962,6 @@ Not yet released.
   `Run.exitingStake_le` (new, `DepartureQueue/Window.lean`) bounds the stake that exits at one epoch by those charges, and `Run.exit_inherited_or_charged` (new, `DepartureQueue/Charges.lean`) finds the charge of each exit.
   `Run.departureCharge_amount_le` (`DepartureQueue/Window.lean`) moves from a private lemma of `DirectSafety/ExitCarry.lean`, which reads it.
   No existing theorem statement changes; the body of `chargedRise` changes, not its value.
-
-- In Lean, `extract_shake256` (new, `Cryptography/Proofs/Hash/Keccak/Shake.lean`) proves the SHAKE256 prefix property of FIPS 202, Appendix A.2.
-  For any message and byte counts `m <= n`, requesting `m` bytes gives the first `m` bytes of the `n`-byte output.
 
 - In Lean, `keccak256Indifferentiable` (new, `Cryptography/Proofs/Hash/Keccak/SpongeTight.lean`) proves `Keccak256Indifferentiable`, which was a hypothesis.
   It states that Keccak-256 over a uniform permutation is indifferentiable from a random oracle.
