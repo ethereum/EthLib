@@ -13,7 +13,9 @@ The XX pattern of [Noise revision 34, §7.5][noise] sends three messages.
 - `<- e, ee, s, es`
 - `-> s, se`
 
-Each peer's transport keys come from the protocol name, the three X25519 values and the token `s`.
+Each peer's transport keys come from the protocol name and the three X25519 values.
+
+Two of those values read the static keys that the tokens `s` carried.
 
 [noise]: https://noiseprotocol.org/noise_rev34.pdf
 -/

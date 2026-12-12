@@ -50,7 +50,7 @@ Not yet released.
 
 - In Lean, `remoteStatic_writeMessage_readMessage` and `remoteStatic_readMessage_writeMessage_readMessage` (new, `Networking/Proofs/Noise/Handshake.lean`) tie each Noise XX peer's remote static key to the ciphertext that carried it (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It is the ChaCha20-Poly1305 decryption of the token `s`, under the cipher key of `ee` (initiator) or `es` (responder), with the handshake hash of the earlier message parts as associated data.
-  `remoteStatic_readMessage_of_step_eq_one`, `remoteStatic_readMessage_of_step_eq_two`, `symmetric_writeMessage_of_step_eq_zero`, `symmetric_readMessage_of_step_eq_zero` and `symmetric_writeMessage_of_step_eq_one` (new, same file) state the token `s` and the hash of each message.
+  `remoteStatic_readMessage_of_step_eq_one`, `remoteStatic_readMessage_of_step_eq_two`, `symmetric_writeMessage_of_step_eq_zero`, `symmetric_readMessage_of_step_eq_zero` and `symmetric_writeMessage_of_step_eq_one` (new, same file) state the hash of messages 1 and 2, and the token `s` of messages 2 and 3.
   `decrypt_of_decryptWithAd_eq_ok`, `decrypt_of_decryptAndHash_eq_ok`, `decryptAndHash_of_key_eq_none`, `encryptAndHash_of_key_eq_none` and `encryptAndHash_of_key_eq_some` (new, `Networking/Proofs/Noise.lean`) read back a successful encryption or decryption.
   `libp2p_transport_initiator` and `libp2p_transport_responder` (new, `Networking/Proofs/Noise/Libp2pHandshake.lean`) lift the transport keys to the libp2p suite, with no premise on the other peer.
   Completion returns the remote that the read of message 2 or 3 stored, whose static key is that decryption and was signed by its identity key, with the transport ciphers of the key schedule.
