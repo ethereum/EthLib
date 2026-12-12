@@ -122,6 +122,7 @@ public import EthLib.Serialization.Proofs.Ssz.Typed.Since
 public import EthLib.Serialization.Proofs.Ssz.Typed.Text
 public import EthLib.Serialization.Proofs.Ssz.Typed.Union
 public import EthLib.Serialization.Proofs.Ssz.RandomOracle
+public import EthLib.Serialization.Proofs.Ssz.HashBound
 public import EthLib.Serialization.Proofs.Ssz.LayoutRandomOracle
 public import EthLib.Serialization.Proofs.Ssz.BranchRandomOracle
 public import EthLib.Serialization.Proofs.Ssz.MultiproofRandomOracle

@@ -53,6 +53,14 @@ Not yet released.
   The proof of `Run.signersAtEnds_of_noExitAtBoundary` (`Consensus/Proofs/Transition/Totality/ChainRun.lean`) reads `NoExitAtBoundary.signersWithinActive_of_processSlot`.
   No existing statement changes.
 
+- In Lean, `Desc.hashBound` (new, `Serialization/Proofs/Ssz/HashBound.lean`) counts the hashes that the SSZ root of a value of a type takes at most (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  A type that holds a progressive list or bitlist with no declared limit has no count.
+  `hashTreeRootAtM_queryBound` (new) bounds the oracle calls of the root under the oracle by the count, and `valueTreeAt_messages_length` (new) bounds the hash inputs of its expanded computation.
+  `extract_queryBound` (new) bounds the calls of the extraction of whole values by four times the count, and `prEvent_wins_le_of_adversary` (new) states the whole-value bound for an adversary of `q` queries.
+  `boundedCalls`, `Desc.fieldsHashBound`, `Desc.optionsHashBound`, `slotHashBound`, `MerkleLayout.ownCalls` and `Leaves.nestedCalls` are new definitions in the same file.
+  Its helper statements are `boundedCalls_four_pow`, `merkleLayout_hashBound`, `merkleizeProgressiveUncheckedM_queryBound`, `rehash_queryBound`, and `CommitmentTree.messages_length_fork`, `perfectTrees_messages_length`, `bounded_messages_length`, `progressive_messages_length` and `withMixin_messages_length`.
+  `placeSlots_length` (new, `Serialization/Proofs/Ssz/Codec/Layout.lean`) shows that a successful placement has one slot per position.
+
 - In Lean, `processSyncCommitteeUpdates_draw` (new, `Consensus/Proofs/Transition/EpochParticipation.lean`) shows that a successful sync committee update in the last epoch of a period stores as the next committee the draw from the state before the update ([#6106](https://github.com/ethereum/EthLib/pull/6106)).
   `getNextSyncCommitteeIndices_eq_of_eq` and `getNextSyncCommittee_eq_of_eq` (new, `Totality/SyncCommittee.lean`) show that two states with the same slot, validators and mixes, at forks on the same side of Electra, draw the same next sync committee.
   `processSyncCommitteeUpdates_boundary` (new) gives the state after the update in the last epoch of a period.
@@ -3791,6 +3799,10 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `extractExecution_queryBound` and `prEvent_executionWins_le_of_adversary` (`Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) no longer take `hroots`, the premise that the extraction of whole values makes at most `n` calls on every two headers (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  They take `n` as the count of the header type, `(SszType.desc (ExecutionPayloadHeader preset fork)).hashBound.getD 0`, and their bounds read `4 * n + 8` where they read `n + 8`.
+  Migration: drop the `hroots` argument.
 
 - In Lean, `Logic.popTopics_append` moves from `Execution/Proofs/Evm/Logic/Log.lean` to `Execution/Proofs/Evm/Instructions/LogData.lean`, as `popTopics_append` in the namespace `EthLib.Execution.Evm`, so that the LOG step lemmas use it ([#6047](https://github.com/ethereum/EthLib/pull/6047)).
   Its statement does not change.

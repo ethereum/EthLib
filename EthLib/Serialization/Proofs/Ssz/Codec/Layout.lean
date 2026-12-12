@@ -43,4 +43,10 @@ theorem placeSlots_fields {active : List Bool} {fields : List (Desc × Value)}
   -- Field preservation follows independently of the number of gaps.
   (placeSlots_preserves placed).1
 
+/-- A successful layout has one slot per position, field or gap. -/
+theorem placeSlots_length {active : List Bool} {fields : List (Desc × Value)}
+    {slots : List (Option (Desc × Value))} (placed : placeSlots active fields = .ok slots) :
+    slots.length = active.length :=
+  (placeSlots_preserves placed).2
+
 end EthLib.Serialization.Ssz
