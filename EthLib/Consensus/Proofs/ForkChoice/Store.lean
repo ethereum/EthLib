@@ -1033,7 +1033,8 @@ theorem Store.getCurrentSlot_of_before_genesis {config : Config} {store : Store 
 theorem Store.getCurrentSlot_of_zero_duration {config : Config} {store : Store preset fork}
     (started : store.genesisTimeMs ≤ store.timeMs) (zero : config.SLOT_DURATION_MS = 0) :
     store.getCurrentSlot config = .error (.arith .divisionByZero) := by
-  have read : computeSlotAtTimeMs config store.genesisTimeMs store.timeMs = .error .divisionByZero :=
+  have read :
+      computeSlotAtTimeMs config store.genesisTimeMs store.timeMs = .error .divisionByZero :=
     computeSlotAtTimeMs_error_iff.mpr (.inr ⟨rfl, started, zero⟩)
   simp [Store.getCurrentSlot, read, Except.mapError]
 
