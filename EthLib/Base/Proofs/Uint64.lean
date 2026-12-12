@@ -109,6 +109,12 @@ theorem ofNatChecked_ok_iff {n : Nat} {a : UInt64} :
     have := ofNat?_eq_none_iff.mp converted
     omega
 
+/-- The checked conversion overflows exactly when the number is at least `2^64`. -/
+theorem ofNatChecked_error_iff {n : Nat} {fault : ArithError} :
+    ofNatChecked n = .error fault ↔ fault = .overflow ∧ 2 ^ 64 ≤ n := by
+  rw [← ofNat?_eq_none_iff, ofNatChecked]
+  cases ofNat? n <;> simp [eq_comm]
+
 /-- A number below `2^64` keeps its value as a 64-bit integer. -/
 theorem toNat_toUInt64 {n : Nat} (h : n < 2 ^ 64) : n.toUInt64.toNat = n := by
   rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' h]
@@ -165,10 +171,7 @@ theorem mapM_ofNatChecked_eq_ok_iff {entries : List Nat} {values : List UInt64} 
 theorem mapM_ofNatChecked_error {entries : List Nat} {error : ArithError}
     (failed : entries.mapM ofNatChecked = .error error) : error = .overflow := by
   obtain ⟨i, _, converted, -⟩ := mapM_error failed
-  unfold ofNatChecked at converted
-  split at converted
-  · cases converted
-  · exact (Except.error.inj converted).symm
+  exact (ofNatChecked_error_iff.mp converted).1
 
 /-- The difference succeeds exactly when `b ≤ a`, and then it is the difference on `Nat`. -/
 theorem subChecked_ok_iff {a b c : UInt64} :
@@ -182,6 +185,14 @@ theorem subChecked_ok_iff {a b c : UInt64} :
     simp only [reduceCtorEq, false_iff, not_and]
     intro h'
     exact absurd (UInt64.le_iff_toNat_le.mpr h') h
+
+/-- A checked difference fails exactly when `a < b`.
+
+The underflow records the two operands in order. -/
+theorem subChecked_error_iff {a b : UInt64} {fault : ArithError} :
+    subChecked a b = .error fault ↔ fault = .underflow a b ∧ a.toNat < b.toNat := by
+  rw [← Nat.not_le, ← UInt64.le_iff_toNat_le]
+  by_cases h : b ≤ a <;> simp [subChecked, h, eq_comm]
 
 /-- The product succeeds exactly when it is below `2^64`, and then it is the product on `Nat`. -/
 theorem mulChecked_ok_iff {a b c : UInt64} :
@@ -222,6 +233,13 @@ theorem divChecked_ok_iff {a b c : UInt64} :
   · rename_i h
     simp only [Except.ok.injEq, ne_eq, h, not_false_eq_true, true_and]
     rw [← UInt64.toNat_inj, UInt64.toNat_div, eq_comm]
+
+/-- Checked division fails exactly when the divisor is zero.
+
+Its only error is division by zero. -/
+theorem divChecked_error_iff {a b : UInt64} {fault : ArithError} :
+    divChecked a b = .error fault ↔ fault = .divisionByZero ∧ b = 0 := by
+  by_cases h : b = 0 <;> simp [divChecked, h, eq_comm]
 
 /-- No 64-bit integer is above the largest one, `2^64 - 1`. -/
 theorem eq_of_le_max {a : UInt64} (le : UInt64.ofNat (2 ^ 64 - 1) ≤ a) :
