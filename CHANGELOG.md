@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a list of frames passes exactly when its gas limits fit and each frame passes its check ([#6182](https://github.com/ethereum/EthLib/pull/6182)).
+  `Execution/Proofs/Transactions/FrameValidity.lean`: `validateFrames_ok_iff_prefix` (new) states it, with each frame checked at its index and with the flags of the frames before it.
+  The gas limits of a nonempty list fit when they sum, with the starting total, below `2^64`.
+  `validateFrame_flags_of_ok` (new) gives the two flags that a frame check returns: whether an assertion frame or an expiry verifier came before or is this frame.
+  No existing statement changes.
+
 - In Lean on the PQ branch, the checks of the builder of a bid, in the order they run ([#6173](https://github.com/ethereum/EthLib/pull/6173)).
   `Consensus/Proofs/Transition/Payload.lean`: `checkBidBuilder_selfBuild_of_lt_pq` and `checkBidBuilder_selfBuild_of_pq` (new) state the checks of a self-built bid.
   Such a bid passes exactly when its value is zero and its signature is empty.
