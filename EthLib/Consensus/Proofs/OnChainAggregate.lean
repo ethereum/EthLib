@@ -27,7 +27,9 @@ When each passes the committee check at a state, so does that attestation.
 
 The attestation step accepts it at a later state of the same fork, under sufficient conditions.
 
-The transfer premises hold, and the shared data meets the source and other data checks there.
+It assumes that gossip accepted the aggregates and that runs within the fork keep their committees and keys.
+
+It also assumes that the shared data meets the source and other data checks of that state.
 
 The source is the on-chain aggregate of the Electra honest validator guide.
 -/

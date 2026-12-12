@@ -6232,7 +6232,8 @@ The aggregate has the shared data (`computeOnChainAggregate_data`, `Consensus/Pr
 From Electra and within one fork, `processAttestation_onChainAggregate_of_gossip` (same file) composes these results: under the premises below, the attestation step with the BLS checks accepts the on-chain aggregate of network aggregates that gossip accepted.
 It takes the premises of `onChainAggregate_checks_of_gossip_of_runKept` on the gossip and the runs, and those of `processAttestation_exists_ok` on the shared data and on the state of the block.
 It drops two of the latter: gossip already checks that the target epoch is the epoch of the slot (`slotEpoch_of_gossip`, same file), and from Electra the deadline of the inclusion window is gone, so the theorem discharges that premise itself.
-Its premises are a sufficient condition for the one step, not an equivalence: the shared data must also meet the source check and the other data checks of the state that includes the aggregate.
+Its premises are a sufficient condition for the one step, not an equivalence.
+Among them, the shared data must meet the source check and the other data checks of the state that includes the aggregate.
 It needs no premise that the aggregate signature is not the point at infinity: `computeOnChainAggregate` returns no aggregate at that point, as `computeOnChainAggregate_spec` states.
 Each attester then holds the timely target flag in the epoch of the target, when the target root matches, as `processAttestation_exists_ok` gives.
 A vote and an inclusion on two sides of an upgrade stay open, as above.
