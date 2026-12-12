@@ -54,26 +54,44 @@ def uses(text: str) -> list[tuple[int, str, str | None, bool]]:
             aliases |= {name.asname or name.name for name in node.names if name.name == "pytest"}
     found = []
 
-    def visit(node: ast.AST, function: str | None) -> None:
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            function = node.name
+    def visit(node: ast.AST, scope: str, in_function: bool) -> None:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            name = f"{scope}.{node.name}" if scope else node.name
+            for child in ast.iter_child_nodes(node):
+                # Only the body belongs to the new scope, so a decorator or default stays outside.
+                if isinstance(child, ast.stmt):
+                    visit(child, name, not isinstance(node, ast.ClassDef))
+                else:
+                    visit(child, scope, in_function)
+            return
+        if isinstance(node, ast.Lambda):
+            visit(node.args, scope, in_function)
+            visit(node.body, scope, False)
+            return
         if isinstance(node, ast.ImportFrom) and node.module == "pytest":
             for name in node.names:
                 if name.name in MATCHERS or name.name == "*":
                     found.append((node.lineno, f"imports {name.name} from pytest", None, False))
         elif isinstance(node, ast.Call) and _is_matcher(node.func, aliases):
-            bare = len(node.args) == 1 and not node.keywords
+            bare = (
+                node.func.attr == "raises"
+                and len(node.args) == 1
+                and not isinstance(node.args[0], ast.Starred)
+                and not node.keywords
+            )
+            function = scope if in_function else None
             found.append((node.lineno, f"calls {ast.unparse(node.func)}", function, bare))
             for child in [*node.args, *node.keywords]:
-                visit(child, function)
+                visit(child, scope, in_function)
             return
         elif _is_matcher(node, aliases):
             found.append((node.lineno, f"uses {ast.unparse(node)}", None, False))
         for child in ast.iter_child_nodes(node):
-            visit(child, function)
+            visit(child, scope, in_function)
 
-    visit(tree, None)
-    return sorted(found)
+    visit(tree, "", False)
+    # Calls on the same line can have different scopes, one of them outside any function.
+    return sorted(found, key=lambda item: item[:2])
 
 
 def helper_uses(text: str) -> list[tuple[int, str]]:
