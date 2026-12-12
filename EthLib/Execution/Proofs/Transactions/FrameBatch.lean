@@ -11,7 +11,7 @@ A failing frame of an open batch rolls the batch back, and the rest of the batch
 
 The frames then resume after the batch, with no batch open.
 
-A failed `ASSERT` frame rolls back to the end of the validation prefix, and the rest is skipped.
+After the validation prefix, a failed `ASSERT` frame rolls back to its end, and the rest is skipped.
 
 Sources: [EIP-8141][eip-8141] and [EIP-7906][eip-7906].
 
@@ -145,13 +145,12 @@ theorem runFrames_resume_after_execution_failure {failed closing : Frame}
   simpa only [List.map_drop, List.map_append, List.map_cons, List.map_nil, opened, hprefix,
     List.append_assoc] using resumes
 
-
 /-- A failed `ASSERT` frame rolls the run back to the end of the validation prefix.
 
-This holds when no failed batch is skipping, the prefix has ended, and the frame runs.
+This holds when no failed batch is skipping, the prefix has ended, and the frame does not abort.
 
 The frames since that point keep unrolled receipts, and each remaining frame gets a skipped one. -/
-theorem runFrames_failedAssert_rollback {frame : Frame} {rest : List Frame} {index : Nat}
+theorem runFrames_rollback_after_assert_failure {frame : Frame} {rest : List Frame} {index : Nat}
     {loop : FrameLoop} {outcome : FrameOutcome} {point : FrameCheckpoint}
     (running : loop.skip = false) (assertion : frame.mode = .assert)
     (saved : loop.prefixEnd = some point)
@@ -163,6 +162,7 @@ theorem runFrames_failedAssert_rollback {frame : Frame} {rest : List Frame} {ind
       .ok { point.run with
         -- The state keeps the reads and created accounts of the frames since the checkpoint.
         state := outcome.run.state.restoreTxState point.run.state
+        -- The refills come off the state gas, which an unrolled receipt drops anyway.
         receipts := point.run.receipts ++
           ((applyRefunds outcome.run.receipts outcome.run.st.refunds ++
             [outcome.receipt]).drop point.first).map FrameReceipt.unrolled ++
