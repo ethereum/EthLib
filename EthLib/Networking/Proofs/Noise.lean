@@ -353,6 +353,102 @@ theorem decryptAndHash_encryptAndHash {s next : SymmetricState} {plaintext messa
     rw [decryptWithAd_encryptWithAd hc]
     rfl
 
+/-- A keyed decryption that succeeds ran the AEAD on its ciphertext and the last 16 bytes as tag.
+
+The AEAD returned the plaintext, and the nonce advanced by one, Noise §5.1. -/
+theorem decrypt_of_decryptWithAd_eq_ok {s next : CipherState} {aad ciphertext plaintext : ByteArray}
+    {key : ChaCha20Poly1305.Key} (hk : s.key = some key)
+    (h : decryptWithAd s aad ciphertext = .ok (next, plaintext)) :
+    ∃ h16 : 16 ≤ ciphertext.size,
+      ChaCha20Poly1305.decrypt key (cipherNonce s.nonce) aad
+        (ciphertext.extract 0 (ciphertext.size - 16))
+        (readBytes ciphertext (ciphertext.size - 16) 16 (by omega)) = .ok plaintext ∧
+      next = ⟨some key, s.nonce + 1⟩ := by
+  by_cases hs : ciphertext.size > 65535
+  · rw [decryptWithAd_eq_error_of_size hs] at h
+    cases h
+  by_cases hn : s.nonce = 2 ^ 64 - 1
+  · rw [decryptWithAd_eq_error_of_nonce_max hk hs hn] at h
+    cases h
+  by_cases h16 : 16 ≤ ciphertext.size
+  · refine ⟨h16, ?_⟩
+    simp only [decryptWithAd, hs, ↓reduceIte, hk, hn, h16, ↓reduceDIte, bind, Except.bind,
+      pure, Except.pure] at h
+    cases hd : ChaCha20Poly1305.decrypt key (cipherNonce s.nonce) aad
+        (ciphertext.extract 0 (ciphertext.size - 16))
+        (readBytes ciphertext (ciphertext.size - 16) 16 (by omega)) with
+    | error e => simp [hd, Except.mapError] at h
+    | ok p =>
+      simp only [hd, Except.mapError, Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨rfl, rfl⟩
+  · rw [decryptWithAd_eq_error_of_lt hk hs hn (by omega)] at h
+    cases h
+
+/-- A keyed decryption and hash that succeeds ran the AEAD with the handshake hash as AAD.
+
+The ciphertext is then mixed into that hash, Noise §5.2. -/
+theorem decrypt_of_decryptAndHash_eq_ok {s next : SymmetricState}
+    {ciphertext plaintext : ByteArray} {key : ChaCha20Poly1305.Key} (hk : s.cipher.key = some key)
+    (h : decryptAndHash s ciphertext = .ok (next, plaintext)) :
+    ∃ h16 : 16 ≤ ciphertext.size,
+      ChaCha20Poly1305.decrypt key (cipherNonce s.cipher.nonce) (bytesOfVector s.hash.bytes)
+        (ciphertext.extract 0 (ciphertext.size - 16))
+        (readBytes ciphertext (ciphertext.size - 16) 16 (by omega)) = .ok plaintext ∧
+      next = mixHash { s with cipher := ⟨some key, s.cipher.nonce + 1⟩ } ciphertext := by
+  unfold decryptAndHash at h
+  obtain ⟨⟨cipher, p⟩, hd, result⟩ := bind_ok_iff.mp h
+  cases result
+  obtain ⟨h16, hdec, rfl⟩ := decrypt_of_decryptWithAd_eq_ok hk hd
+  exact ⟨h16, hdec, rfl⟩
+
+/-- An unkeyed decryption and hash returns the ciphertext and mixes it into the hash, Noise §5.2. -/
+theorem decryptAndHash_of_key_eq_none {s next : SymmetricState} {ciphertext plaintext : ByteArray}
+    (hk : s.cipher.key = none) (h : decryptAndHash s ciphertext = .ok (next, plaintext)) :
+    next = mixHash s ciphertext ∧ plaintext = ciphertext := by
+  by_cases hs : ciphertext.size > 65535
+  · simp [decryptAndHash, decryptWithAd_eq_error_of_size hs, bind, Except.bind] at h
+  simp only [decryptAndHash, decryptWithAd_eq_ok_of_key_eq_none hk hs, bind, Except.bind, pure,
+    Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  exact ⟨rfl, rfl⟩
+
+/-- An unkeyed encryption and hash that succeeds sends the plaintext and mixes it into the hash. -/
+theorem encryptAndHash_of_key_eq_none {s next : SymmetricState} {plaintext ciphertext : ByteArray}
+    (hk : s.cipher.key = none) (h : encryptAndHash s plaintext = .ok (next, ciphertext)) :
+    next = mixHash s ciphertext ∧ ciphertext = plaintext := by
+  by_cases hs : plaintext.size > 65535
+  · simp [encryptAndHash, encryptWithAd_eq_error_of_key_eq_none_of_size hk hs, bind,
+      Except.bind] at h
+  simp only [encryptAndHash, encryptWithAd_eq_ok_of_key_eq_none hk hs, bind, Except.bind, pure,
+    Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  exact ⟨rfl, rfl⟩
+
+/-- A keyed encryption and hash that succeeds sends 16 more bytes than the plaintext.
+
+It mixes them into the hash and advances the nonce by one, Noise §§5.1 and 5.2. -/
+theorem encryptAndHash_of_key_eq_some {s next : SymmetricState}
+    {plaintext ciphertext : ByteArray} {key : ChaCha20Poly1305.Key} (hk : s.cipher.key = some key)
+    (h : encryptAndHash s plaintext = .ok (next, ciphertext)) :
+    next = mixHash { s with cipher := ⟨some key, s.cipher.nonce + 1⟩ } ciphertext ∧
+      ciphertext.size = plaintext.size + 16 := by
+  by_cases hs : plaintext.size + 16 > 65535
+  · simp [encryptAndHash, encryptWithAd_eq_error_of_size hk hs, bind, Except.bind] at h
+  by_cases hn : s.cipher.nonce = 2 ^ 64 - 1
+  · simp [encryptAndHash, encryptWithAd_eq_error_of_nonce_max hk hs hn, bind, Except.bind] at h
+  cases he : ChaCha20Poly1305.encrypt key (cipherNonce s.cipher.nonce)
+      (bytesOfVector s.hash.bytes) plaintext with
+  | error e =>
+    simp [encryptAndHash, encryptWithAd_eq_error_of_encrypt hk hs hn he, bind, Except.bind] at h
+  | ok r =>
+    obtain ⟨c, t⟩ := r
+    simp only [encryptAndHash, encryptWithAd_eq_ok_of_encrypt hk hs hn he, bind, Except.bind,
+      pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    refine ⟨rfl, ?_⟩
+    rw [ByteArray.size_append, size_bytesOfVector, ChaCha20Poly1305.encrypt_size _ _ _ _ _ _ he]
+
 /-! ## The key schedule
 
 The chaining key starts as the protocol name, and each key mix of Noise revision 34, §5.2 is HKDF.

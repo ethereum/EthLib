@@ -1493,11 +1493,22 @@ By §5, the initiator sends with the first and the responder with the second.
 `transport_writeMessage_readMessage_writeMessage` and `transport_readMessage_writeMessage_readMessage` compose these with the chaining-key theorems above.
 After message 3, each peer's transport succeeds, and its keys are the HKDF outputs of the chaining key that mixes `ee`, `es` and `se`.
 In them the remote ephemeral key `re` is the first 32 bytes of message 2 for the initiator, and of message 1 for the responder.
-The remote static key `rs` is the one that the final state stores, and no theorem ties it to the ciphertext that carried it.
+The remote static key `rs` is the one that the final state stores.
 For two honest peers, `handshake_complete` gives it as the other peer's static public key.
+`remoteStatic_writeMessage_readMessage` and `remoteStatic_readMessage_writeMessage_readMessage` (`Networking/Proofs/Noise/Handshake.lean`) tie it to the ciphertext that carried it.
+For the initiator, `rs` is the ChaCha20-Poly1305 decryption of bytes 32 to 80 of message 2, under the cipher key of `ee` at nonce 0.
+For the responder, `rs` is the decryption of the first 48 bytes of message 3, under the cipher key of `es` at nonce 1.
+Nonce 0 of that key encrypted the payload of message 2.
+The associated data is the handshake hash, which `MixHash` of §5.2 builds from the prologue and the parts of the messages before the token.
+For the initiator, those parts are the first 32 bytes of message 1, the rest of message 1, and the first 32 bytes of message 2.
+For the responder, they are the two parts of message 1, then bytes 0 to 32, 32 to 80 and the rest of message 2.
 Each theorem takes the other peer's messages as any bytes that reading accepts, so its key equation holds whoever sent them.
 It states the keys, not their secrecy.
-No theorem lifts these keys to `libp2p_complete`.
+`libp2p_transport_initiator` and `libp2p_transport_responder` (`Networking/Proofs/Noise/Libp2pHandshake.lean`) lift these keys to the libp2p suite, with no premise on the other peer.
+After a peer's own three libp2p steps, `complete` returns the remote that the read of message 2 or 3 stored, with the transport ciphers above.
+The `rs` in those ciphers is the static key of that remote, which is the decryption above.
+The remote's identity key signed that static key.
+These are functional statements: they say nothing of secrecy, and nothing of the unforgeability of ChaCha20-Poly1305.
 Only the libp2p read verifies an identity, and completion checks that the stored remote has the remote static key of the handshake.
 The raw transport split of an XX state checks neither.
 The Python tests compare the raw XX handshake with a published test vector.

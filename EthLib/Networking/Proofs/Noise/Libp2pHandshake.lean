@@ -4,15 +4,15 @@ public import EthLib.Networking.Proofs.Noise.Handshake
 public import EthLib.Networking.Proofs.Noise.Identity
 
 /-!
-# Proofs: two honest peers complete the libp2p Noise handshake
+# Proofs: the libp2p Noise handshake completes with keys bound to an identity
 
 The libp2p suite of [noise-libp2p][libp2p] runs XX with an identity payload in messages 2 and 3.
 
 Each payload holds a secp256k1 identity key and its signature over the sender's prefixed static key.
 
-When both peers follow the specification, each read of message 2 or 3 accepts the other's payload.
+Two honest peers complete it, and each returns the identity of the other.
 
-Completion then returns the identity of the other peer, with swapped transport ciphers.
+For one peer alone, whatever the other sends, its keys come from the static key it authenticated.
 
 [libp2p]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/noise/README.md#the-libp2p-handshake-payload
 -/
@@ -21,6 +21,7 @@ Completion then returns the identity of the other peer, with swapped transport c
 
 namespace EthLib.Networking.Noise
 
+open EthLib.Base
 open EthLib.Cryptography
 open EthLib.Cryptography.Secp256k1 (Fn Point)
 
@@ -127,5 +128,120 @@ theorem libp2p_complete (si ei sr er : Key) (ki kr : Fn)
       Except.pure]
   · simp [complete, htI, hsI, remoteR, bind, Except.bind, pure, Except.pure]
   · simp [complete, htR, hsR, remoteI, bind, Except.bind, pure, Except.pure]
+
+/-- After its three libp2p steps, the initiator completes with the remote that message 2 stored.
+
+Its static key is the decryption of bytes 32 to 80 of message 2, and its identity key signed it.
+
+The theorem takes no premise on the responder, so it holds whatever bytes message 2 carries. -/
+theorem libp2p_transport_initiator {si ei : Key} {k1 k3 : Fn} {x1 x3 : Option ByteArray}
+    {i1 i2 i3 : Libp2pState} {m1 m2 m3 : ByteArray}
+    (h1 : writeLibp2p (initializeLibp2p true si ei) k1 x1 = .ok (i1, m1))
+    (h2 : readLibp2p i1 m2 = .ok i2) (h3 : writeLibp2p i2 k3 x3 = .ok (i3, m3)) :
+    ∃ (hm : 96 ≤ m2.size) (remote : Remote),
+      let re := readBytes m2 0 32 (by omega)
+      i2.remote = some remote ∧
+      ChaCha20Poly1305.decrypt
+        (hkdf2 initializeSymmetric.chainingKey (bytesOfVector (X25519.x25519 ei re))).2
+        (cipherNonce 0)
+        (bytesOfVector ([m1.extract 0 32, m1.extract 32 m1.size, m2.extract 0 32].foldl mixHash
+          (mixHash initializeSymmetric .empty)).hash.bytes)
+        (m2.extract 32 64) (readBytes m2 64 16 (by omega)) =
+        .ok (bytesOfVector remote.staticKey) ∧
+      Libp2p.verify remote.publicKey (signedStatic remote.staticKey) remote.signature = true ∧
+      Libp2p.decodePublicKey remote.publicKey = .ok remote.key ∧
+      complete i3 = .ok (remote,
+        ⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+          (bytesOfVector (X25519.x25519 ei re))).1⟩
+          (bytesOfVector (X25519.x25519 ei remote.staticKey))).1⟩
+          (bytesOfVector (X25519.x25519 si re))).1⟩ .empty).1, 0⟩,
+        ⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+          (bytesOfVector (X25519.x25519 ei re))).1⟩
+          (bytesOfVector (X25519.x25519 ei remote.staticKey))).1⟩
+          (bytesOfVector (X25519.x25519 si re))).1⟩ .empty).2, 0⟩) := by
+  have produced : Produced i3 := .write (.read (.write (.init true si ei) h1) h2) h3
+  obtain ⟨_, H1, w1, rfl⟩ := writeLibp2p_ok h1
+  obtain ⟨⟨_, r2⟩, -⟩ := readLibp2p_ok h2
+  obtain ⟨_, H3, w3, rfl⟩ := writeLibp2p_ok h3
+  obtain ⟨re, rs, ⟨_, rfl⟩, hrs, keys⟩ := transport_writeMessage_readMessage_writeMessage w1 r2 w3
+  obtain ⟨hm, rs', hrs', hd⟩ := remoteStatic_writeMessage_readMessage w1 r2
+  -- Writing message 3 keeps the remote static key that reading message 2 decrypted.
+  rw [← (writeMessage_ok w3).2.2.1, hrs] at hrs'
+  obtain rfl := Option.some.inj hrs'
+  -- Completion after message 3 succeeds, and returns an authenticated remote.
+  have step : H3.step = 3 := by
+    rw [(writeMessage_ok w3).2.1, (readMessage_ok r2).2.1, (writeMessage_ok w1).2.1]
+    rfl
+  cases hc : complete { i2 with handshake := H3 } with
+  | error e =>
+    have := produced.complete_isOk step
+    rw [hc] at this
+    cases this
+  | ok result =>
+    obtain ⟨remote, send, receive⟩ := result
+    obtain ⟨split, static, verified, decoded⟩ := produced.complete_authenticates hc
+    -- The remote static key that `es` mixes is the remote's static key.
+    rw [static] at hrs
+    obtain rfl := Option.some.inj hrs
+    rw [keys] at split
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj split).symm
+    exact ⟨hm, remote, (complete_ok hc).1, hd, verified, decoded, rfl⟩
+
+/-- After its three libp2p steps, the responder completes with the remote that message 3 stored.
+
+Its static key is the decryption of the first 48 bytes of message 3, and its identity key signed it.
+
+The theorem takes no premise on the initiator, so it holds whatever bytes messages 1 and 3 carry. -/
+theorem libp2p_transport_responder {sr er : Key} {k2 : Fn} {x2 : Option ByteArray}
+    {r1 r2 r3 : Libp2pState} {m1 m2 m3 : ByteArray}
+    (h1 : readLibp2p (initializeLibp2p false sr er) m1 = .ok r1)
+    (h2 : writeLibp2p r1 k2 x2 = .ok (r2, m2)) (h3 : readLibp2p r2 m3 = .ok r3) :
+    ∃ (hm1 : 32 ≤ m1.size) (hm3 : 64 ≤ m3.size) (remote : Remote),
+      let re := readBytes m1 0 32 hm1
+      r3.remote = some remote ∧
+      ChaCha20Poly1305.decrypt
+        (hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey (bytesOfVector (X25519.x25519 er re))).1⟩
+          (bytesOfVector (X25519.x25519 sr re))).2
+        (cipherNonce 1)
+        (bytesOfVector ([m1.extract 0 32, m1.extract 32 m1.size, m2.extract 0 32,
+            m2.extract 32 80, m2.extract 80 m2.size].foldl mixHash
+          (mixHash initializeSymmetric .empty)).hash.bytes)
+        (m3.extract 0 32) (readBytes m3 32 16 (by omega)) =
+        .ok (bytesOfVector remote.staticKey) ∧
+      Libp2p.verify remote.publicKey (signedStatic remote.staticKey) remote.signature = true ∧
+      Libp2p.decodePublicKey remote.publicKey = .ok remote.key ∧
+      complete r3 = .ok (remote,
+        ⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+          (bytesOfVector (X25519.x25519 er re))).1⟩ (bytesOfVector (X25519.x25519 sr re))).1⟩
+          (bytesOfVector (X25519.x25519 er remote.staticKey))).1⟩ .empty).2, 0⟩,
+        ⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+          (bytesOfVector (X25519.x25519 er re))).1⟩ (bytesOfVector (X25519.x25519 sr re))).1⟩
+          (bytesOfVector (X25519.x25519 er remote.staticKey))).1⟩ .empty).1, 0⟩) := by
+  have produced : Produced r3 := .read (.write (.read (.init false sr er) h1) h2) h3
+  obtain ⟨⟨_, r1'⟩, -⟩ := readLibp2p_ok h1
+  obtain ⟨_, H2, w2, rfl⟩ := writeLibp2p_ok h2
+  obtain ⟨⟨_, r3'⟩, -⟩ := readLibp2p_ok h3
+  obtain ⟨re, rs, ⟨_, rfl⟩, hrs, keys⟩ := transport_readMessage_writeMessage_readMessage r1' w2 r3'
+  obtain ⟨hm1, hm3, rs', hrs', hd⟩ := remoteStatic_readMessage_writeMessage_readMessage r1' w2 r3'
+  rw [hrs] at hrs'
+  obtain rfl := Option.some.inj hrs'
+  -- Completion after message 3 succeeds, and returns an authenticated remote.
+  have step : r3.handshake.step = 3 := by
+    rw [(readMessage_ok r3').2.1, (writeMessage_ok w2).2.1, (readMessage_ok r1').2.1]
+    rfl
+  cases hc : complete r3 with
+  | error e =>
+    have := produced.complete_isOk step
+    rw [hc] at this
+    cases this
+  | ok result =>
+    obtain ⟨remote, send, receive⟩ := result
+    obtain ⟨split, static, verified, decoded⟩ := produced.complete_authenticates hc
+    -- The remote static key that `se` mixes is the remote's static key.
+    rw [static] at hrs
+    obtain rfl := Option.some.inj hrs
+    rw [keys] at split
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj split).symm
+    exact ⟨hm1, hm3, remote, (complete_ok hc).1, hd, verified, decoded, rfl⟩
 
 end EthLib.Networking.Noise
