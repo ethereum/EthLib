@@ -14,6 +14,16 @@ Not yet released.
   The active balance is that of the current epoch, and the participants that exit are those whose validators exit at the current epoch.
   `mem_participating_sdiff_active_iff` (new, same file) shows that such a participant is outside the current active set exactly when its validator exits at the current epoch.
   `getTotalBalance_le_active_add_sdiff` (new, `Consensus/Proofs/Transition/FfgStake.lean`) bounds any successful total balance by the current active balance plus the stake of its indices outside the current active set.
+
+- In Lean, the three outcomes of the churn queue, and the update of an exit or a consolidation through its queue ([#6181](https://github.com/ethereum/EthLib/pull/6181)).
+  `Consensus/Proofs/Churn.lean`: `placeInChurnQueue_eq_divisionByZero` (new) shows that, with no churn, an amount above the churn available fails with division by zero.
+  `placeInChurnQueue_eq_overflow` (new) shows that otherwise the queue fails with overflow when the new epoch or the churn up to it reaches `2^64`.
+  `placeInChurnQueue_eq_ok` (new) shows that otherwise the queue adds the fewest epochs that hold the amount.
+  The churn left plus the amount is then the churn up to the new epoch.
+  Less than one full churn is left in the last added epoch.
+  `computeExitEpochAndUpdateChurn_eq_queue` and `computeConsolidationEpochAndUpdateChurn_eq_queue` (new) give the update once the first epoch and the churn are read.
+  It is the result of the queue, with its error as an arithmetic error.
+  The two theorems on the result of a run now follow from them.
   No existing statement changes.
 
 - In Lean, `upgradeToGloas_builders_le` (new, `Consensus/Proofs/Transition/Upgrade.lean`) shows that the builders and the pending deposits after the upgrade to Gloas number at most the pending deposits of the Fulu state ([#6178](https://github.com/ethereum/EthLib/pull/6178), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
