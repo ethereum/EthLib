@@ -128,6 +128,44 @@ def xExport (fork : ByteArray) : Result EthLib.Base.Fork := fork.checkProbe
 """
         self.assertEqual(self.run_check({"X/Exports/X.lean": source}), [])
 
+    def test_field_notation_on_a_local_value(self):
+        source = """\
+def ByteArray.checkProbe (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+@[export eth_x]
+def xExport (fork : ByteArray) : Result EthLib.Base.Fork := do
+  let bytes := fork
+  bytes.checkProbe
+"""
+        self.assertEqual(self.run_check({"X/Exports/X.lean": source}), [])
+
+    def test_dotted_end_closes_every_component(self):
+        path = "X/Exports/X.lean"
+        problem = f"EthLib/{path}: export xExport takes a fork but never caps it with forkUpTo"
+        # After the end, A.helper names the root helper and not Outer.A.helper.
+        source = """\
+def A.helper (_fork : ByteArray) : Result EthLib.Base.Fork := pure .glamsterdam
+def Outer.A.helper (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+namespace Outer.Inner
+end Outer.Inner
+@[export eth_x]
+def xExport (fork : ByteArray) : Result EthLib.Base.Fork := A.helper fork
+"""
+        self.assertEqual(self.run_check({path: source}), [problem])
+
+    def test_named_section_adds_no_namespace(self):
+        path = "X/Exports/X.lean"
+        problem = f"EthLib/{path}: export xExport takes a fork but never caps it with forkUpTo"
+        # Inside section S, helper names the root helper and not S.helper.
+        source = """\
+def helper (_fork : ByteArray) : Result EthLib.Base.Fork := pure .glamsterdam
+def S.helper (fork : ByteArray) : Result EthLib.Base.Fork := forkUpTo .glamsterdam fork
+section S
+@[export eth_x]
+def xExport (fork : ByteArray) : Result EthLib.Base.Fork := helper fork
+end S
+"""
+        self.assertEqual(self.run_check({path: source}), [problem])
+
     def test_mutual_helpers_can_call_later_definitions(self):
         source = """\
 mutual

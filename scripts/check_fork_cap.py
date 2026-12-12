@@ -140,6 +140,7 @@ def check(root: Path) -> list[str]:
                 )
 
     def helpers(caller: Decl, ident: str) -> list[Decl]:
+        """The definitions that a name written in the body of the caller can refer to."""
         candidates = [
             d
             for d in by_short_name.get(ident.rpartition(".")[2], [])
@@ -161,8 +162,12 @@ def check(root: Path) -> list[str]:
             namespace = namespace.rpartition(".")[0]
         if found := [d for d in candidates if d.full_name == ident]:
             return found
-        # An open namespace can supply a prefix, but all the written components must match.
-        return [d for d in candidates if d.full_name.endswith("." + ident)]
+        # The checker does not read `open`, so any prefix that ends with the written name counts.
+        if found := [d for d in candidates if d.full_name.endswith("." + ident)]:
+            return found
+        # No definition has the written name, so its first parts can name a local value.
+        # Its type is unknown here, so every definition with the last part counts.
+        return candidates
 
     def capped(start: Decl) -> bool:
         seen, todo = set(), [start]
