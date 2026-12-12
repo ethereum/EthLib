@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Execution.FrameTransactions.Codec
+public import EthLib.Execution.Transactions.Envelope
 public import EthLib.Serialization.Proofs.Rlp.Codec
 
 /-!
@@ -19,6 +20,8 @@ So decoding is one-to-one, and each frame transaction has at most one encoding.
 namespace EthLib.Execution.FrameTransactions
 
 open EthLib.Base
+open EthLib.Cryptography.Hash.Keccak
+open EthLib.Execution.Transactions
 open EthLib.Serialization.Rlp
 
 namespace FrameMode
@@ -232,5 +235,81 @@ theorem FrameTransaction.encode_decode {payload : ByteArray} {tx : FrameTransact
     unfold FrameTransaction.encode
     rw [FrameTransaction.toItem_of_ofItem h]
     exact EthLib.Serialization.Rlp.encode_decode payload item hd
+
+/-! ## Transaction hash preimages -/
+
+private theorem typedBytes_ne_of_type_ne {type otherType : UInt8} {payload other : ByteArray}
+    (distinct : type ≠ otherType) : typedBytes type payload ≠ typedBytes otherType other := by
+  intro equal
+  have bytes := congrArg (fun b : ByteArray => b.data.toList) equal
+  simp only [typedBytes, ByteArray.data_append, Array.toList_append] at bytes
+  exact distinct (List.cons.inj bytes).1
+
+private theorem frameTransactionHash_preimage {tx : FrameTransaction} {digest : Hash32}
+    (hashed : frameTransactionHash tx = .ok digest) :
+    ∃ (signature : Hash32) (payload : ByteArray),
+      frameSignatureHash tx = .ok signature ∧
+      EthLib.Serialization.Rlp.encode
+        (.list [Codec.toItem signature, Codec.toItem (frameWitnessHash tx)]) = .ok payload ∧
+      keccak256 (typedBytes FRAME_TX_TYPE payload) = digest := by
+  unfold frameTransactionHash at hashed
+  cases signed : frameSignatureHash tx with
+  | error error =>
+    rw [signed] at hashed
+    change (Except.error error : Except RlpError Hash32) = .ok digest at hashed
+    cases hashed
+  | ok signature =>
+    rw [signed] at hashed
+    let item := Item.list [Codec.toItem signature, Codec.toItem (frameWitnessHash tx)]
+    change (fun bytes => keccak256 (typedBytes FRAME_TX_TYPE bytes)) <$>
+      EthLib.Serialization.Rlp.encode item = .ok digest at hashed
+    cases encoded : EthLib.Serialization.Rlp.encode item with
+    | error error =>
+      rw [encoded] at hashed
+      change (Except.error error : Except RlpError Hash32) = .ok digest at hashed
+      cases hashed
+    | ok payload =>
+      rw [encoded] at hashed
+      exact ⟨signature, payload, rfl, encoded, Except.ok.inj hashed⟩
+
+/-- Equal hashes for a frame transaction and another typed transaction witness a Keccak collision.
+
+The two inputs are the actual hash preimages, and their type bytes differ. -/
+theorem transactionHash_frame_typed_collision
+    {tx : FrameTransaction} {other : Transaction} {digest : Hash32}
+    (frameDigest : transactionHash (.frame tx) = .ok digest)
+    (otherDigest : transactionHash other = .ok digest)
+    (notFrame : ∀ frame : FrameTransaction, other ≠ .frame frame)
+    (notLegacy : ∀ legacy : LegacyTransaction, other ≠ .legacy legacy) :
+    ∃ (signature : Hash32) (framePayload : ByteArray) (type : UInt8) (payload : ByteArray),
+      frameSignatureHash tx = .ok signature ∧
+      EthLib.Serialization.Rlp.encode
+        (.list [Codec.toItem signature, Codec.toItem (frameWitnessHash tx)]) = .ok framePayload ∧
+      type ≠ FRAME_TX_TYPE ∧
+      encodeTransaction other = .ok (typedBytes type payload) ∧
+      typedBytes FRAME_TX_TYPE framePayload ≠ typedBytes type payload ∧
+      keccak256 (typedBytes FRAME_TX_TYPE framePayload) = digest ∧
+      keccak256 (typedBytes type payload) = digest := by
+  obtain ⟨signature, framePayload, signed, frameEncoded, frameHashed⟩ :=
+    frameTransactionHash_preimage (show frameTransactionHash tx = .ok digest from frameDigest)
+  obtain ⟨type, result, distinct, encoding, hashing⟩ :
+      ∃ (type : UInt8) (result : Except RlpError ByteArray),
+        type ≠ FRAME_TX_TYPE ∧ encodeTransaction other = typedBytes type <$> result ∧
+          transactionHash other = keccak256 <$> encodeTransaction other := by
+    cases other with
+    | legacy legacy => exact False.elim (notLegacy legacy rfl)
+    | accessList tx => exact ⟨1, Codec.encode tx, by decide, rfl, rfl⟩
+    | feeMarket tx => exact ⟨2, Codec.encode tx, by decide, rfl, rfl⟩
+    | blob tx => exact ⟨3, Codec.encode tx, by decide, rfl, rfl⟩
+    | setCode tx => exact ⟨4, Codec.encode tx, by decide, rfl, rfl⟩
+    | frame frame => exact False.elim (notFrame frame rfl)
+  rw [hashing, encoding] at otherDigest
+  cases result with
+  | error error =>
+    change (Except.error error : Except RlpError Hash32) = .ok digest at otherDigest
+    cases otherDigest
+  | ok payload =>
+    exact ⟨signature, framePayload, type, payload, signed, frameEncoded, distinct, encoding,
+      typedBytes_ne_of_type_ne distinct.symm, frameHashed, Except.ok.inj otherDigest⟩
 
 end EthLib.Execution.FrameTransactions
