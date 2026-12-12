@@ -479,8 +479,8 @@ theorem isProtocolVerifier_of_mem_SYSTEM_CONTRACTS {contract : SystemContract}
       BUILDER_EXIT_CONTRACT_ADDRESS, VALIDATOR_PQ_REGISTRATION_CONTRACT,
       BUILDER_PQ_REGISTRATION_CONTRACT, VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS,
       BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS, FrameTransactions.SECP256K1_VERIFIER,
-      FrameTransactions.P256_VERIFIER, FrameTransactions.LEANSPHINCS_VERIFIER] <;>
-    intro _ <;> refine ⟨?_, ?_, ?_⟩ <;> decide
+      FrameTransactions.LEANSPHINCS_VERIFIER] <;>
+    intro _ <;> refine ⟨?_, ?_⟩ <;> decide
 
 /-- A system call to a system contract of the fork runs the code at its address to its end.
 

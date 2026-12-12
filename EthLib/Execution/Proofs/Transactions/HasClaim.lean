@@ -16,7 +16,7 @@ So any `HASCLAIM` query that holds in an accepted transaction comes from a prove
 
 At a protocol verifier, the frame's limit covered the warm access, and the verifier check passed.
 
-In an included transaction, the secp256k1 and P-256 verifiers accept the proof.
+In an included transaction, the secp256k1 verifier accepts the proof.
 
 At the leanSPHINCS verifier under leanVM's check, the proof is a verifying signature.
 
@@ -298,33 +298,6 @@ theorem checkFrameInclusion_hasClaim_secp256k1 {fork : Fork} {chainId : UInt64}
     checkFrameInclusion_hasClaim_of_isProtocolVerifier hinc hproc
       (isProtocolVerifier_SECP256K1_VERIFIER included.since) hclaim
   obtain ⟨hgas, hverify⟩ := proveWithProtocolVerifier_secp256k1_iff.mp hprove
-  exact ⟨frame, hmem, hmode, htarget, hkey, hmsg, by omega, hverify⟩
-
-/-- At the P-256 verifier, a `HASCLAIM` match has a proof that the verifier accepts.
-
-The frame's limit covers warm access and the verifier's gas. -/
-theorem checkFrameInclusion_hasClaim_p256 {fork : Fork} {chainId : UInt64}
-    {blockEnv : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
-    {tx : FrameTransaction} {included : FrameIncluded fork}
-    {baseFee blobBaseFee : Nat} {precompiles : Address → Option Address}
-    {out : FrameTxOutput} {key msg : U256}
-    (hinc : checkFrameInclusion chainId blockEnv used state tx = .ok included)
-    (hproc : processFrameTransaction fork blockEnv included.validation (included.env tx)
-      included.fees baseFee blobBaseFee included.state precompiles = .ok out)
-    (hclaim : (included.env tx).hasClaim P256_VERIFIER.toU256 key msg = true) :
-    ∃ frame ∈ tx.frames,
-      frame.mode = .proof ∧
-        tx.resolveTarget frame = P256_VERIFIER ∧
-        claimWord frame.data 0 = key ∧
-        (frame.resolveClaim (U256.fromBeBytes included.validation.signatureHash)).2.1 = msg ∧
-        accountAccessCost fork false + P256_VERIFIER_GAS ≤
-          frame.limits.execution.toNat ∧
-        p256Verifier key.toBeBytes msg.toBeBytes
-          (frame.data.extract PROOF_CLAIM_LENGTH frame.data.size) = true := by
-  obtain ⟨frame, hmem, hmode, htarget, hkey, hmsg, haccess, hprove⟩ :=
-    checkFrameInclusion_hasClaim_of_isProtocolVerifier hinc hproc
-      (isProtocolVerifier_P256_VERIFIER included.since) hclaim
-  obtain ⟨hgas, hverify⟩ := proveWithProtocolVerifier_p256_iff.mp hprove
   exact ⟨frame, hmem, hmode, htarget, hkey, hmsg, by omega, hverify⟩
 
 /-- At the leanSPHINCS verifier under leanVM's check, a `HASCLAIM` match has a valid signature.

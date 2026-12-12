@@ -3,18 +3,21 @@ module
 public import EthLib.Cryptography.Secp256k1.Address
 public import EthLib.Cryptography.Secp256k1.Recovery
 public import EthLib.Execution.Evm.Environment
-public import EthLib.Execution.Evm.Precompiles.P256Verify
 
 /-!
 # `Evm.ProtocolVerifiers`
 
-The three protocol verifiers of frame transactions, from Hegotá.
+The two protocol verifiers of frame transactions, from Hegotá: secp256k1 and leanSPHINCS.
 
 Each is a reserved address that only a proof frame evaluates, natively, with no code.
 
+[EIP-8141 at 2a8d5a46][eip-8141-2a8d5a46] defines just these two, so `0x81a2` is ordinary.
+
 Each takes a 32-byte key, a 32-byte message and a proof, and checks one signature scheme.
 
-[EIP-8141][eip-8141] defines them, with their gas.
+[EIP-8141 at 4ac9c0fd][eip-8141] defines their checks and gas.
+
+The leanSPHINCS key, proof and gas follow that revision, not the later one at 2a8d5a46.
 
 leanSPHINCS is leanVM's scheme: the [`lean_sphincs` crate][crate] of leanVM defines it.
 
@@ -39,6 +42,7 @@ Their JSON-RPC export passes them too.
 The Engine API takes no payload from Hegotá, so it keeps the default, which rejects every proof.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#protocol-verifiers
+[eip-8141-2a8d5a46]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#protocol-verifiers
 [crate]: https://github.com/leanEthereum/leanVM/tree/f26be5b12a353776deca4bd44c5834c9bc773691/crates/lean_sphincs
 [sphincs]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/formal/Statement/LeanSphincs.lean#L654-L656
 -/
@@ -54,9 +58,6 @@ open EthLib.Execution.FrameTransactions
 /-- The gas of the secp256k1 verifier. -/
 def SECP256K1_VERIFIER_GAS : Nat := 3000
 
-/-- The gas of the P-256 verifier. -/
-def P256_VERIFIER_GAS : Nat := 6900
-
 /-- The gas of the leanSPHINCS verifier. -/
 def LEANSPHINCS_VERIFIER_GAS : Nat := 13200
 
@@ -65,9 +66,9 @@ def LEANSPHINCS_SIGNATURE_LENGTH : Nat := 7740
 
 /-- The addresses of the protocol verifiers. -/
 def protocolVerifierAddresses : List Address :=
-  [SECP256K1_VERIFIER, P256_VERIFIER, LEANSPHINCS_VERIFIER]
+  [SECP256K1_VERIFIER, LEANSPHINCS_VERIFIER]
 
-/-- Whether an address is a protocol verifier at `fork`: one of the three, from Hegotá. -/
+/-- Whether an address is a protocol verifier at `fork`: one of the two, from Hegotá. -/
 def isProtocolVerifier (fork : Fork) (address : Address) : Bool :=
   fork ≥ .hegota && protocolVerifierAddresses.contains address
 
@@ -89,26 +90,6 @@ def secp256k1Verifier (key msg : Bytes32) (proof : ByteArray) : Bool :=
       | _ => false
     else false
 
-/-- The P-256 verifier: whether `proof` is a signature of `msg` by the key at address `key`.
-
-The proof is `r ‖ s ‖ qx ‖ qy`, 32 bytes each.
-
-The address of the key `(qx, qy)` is the last 20 bytes of `keccak256(qx ‖ qy)`, left-padded. -/
-def p256Verifier (key msg : Bytes32) (proof : ByteArray) : Bool :=
-  -- The input `key ‖ msg ‖ proof` has 192 bytes.
-  if proof.size ≠ 128 then false
-  else
-    let r := (claimWord proof 0).toNat
-    let s := (claimWord proof 32).toNat
-    let point := proof.extract 64 128
-    let owner : Address := (Cryptography.Hash.Keccak.keccak256 point).drop 12
-    -- `0 < r < n` and `0 < s ≤ n / 2`, for the order `n` of P-256, and the key has the address.
-    if 0 < r ∧ r < Cryptography.Secp256r1.Fn.modulus ∧ 0 < s ∧
-        s ≤ Cryptography.Secp256r1.Fn.modulus / 2 ∧ key = owner.toU256.toBeBytes then
-      -- `P256VERIFY(msg, r, s, qx, qy)`, with the checks of EIP-7951 on the key.
-      Precompiles.P256Verify.isValid (msg.toList ++ proof.data.toList)
-    else false
-
 /-- The leanSPHINCS verifier: whether `proof` is a signature of `msg` under the public key `key`.
 
 The block environment gives the check of leanVM's scheme. -/
@@ -120,7 +101,6 @@ def leanSphincsVerifier (verifiers : ProofVerifiers) (key msg : Bytes32) (proof 
 /-- The gas of a protocol verifier, or none for another address. -/
 def protocolVerifierGas (address : Address) : Option Nat :=
   if address = SECP256K1_VERIFIER then some SECP256K1_VERIFIER_GAS
-  else if address = P256_VERIFIER then some P256_VERIFIER_GAS
   else if address = LEANSPHINCS_VERIFIER then some LEANSPHINCS_VERIFIER_GAS
   else none
 
@@ -136,7 +116,6 @@ def proveWithProtocolVerifier (verifiers : ProofVerifiers) (address : Address)
   | some cost =>
     decide (cost ≤ gas) &&
       if address = SECP256K1_VERIFIER then secp256k1Verifier key msg proof
-      else if address = P256_VERIFIER then p256Verifier key msg proof
       else leanSphincsVerifier verifiers key msg proof
 
 end EthLib.Execution.Evm

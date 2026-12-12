@@ -78,9 +78,6 @@ def RECENT_ROOT_ADDRESS : Address :=
 /-- The secp256k1 protocol verifier of EIP-8141: `SECP256K1_VERIFIER`, a provisional address. -/
 def SECP256K1_VERIFIER : Address := toAddressMasked (BitVec.ofNat 256 0x81a1)
 
-/-- The P-256 protocol verifier of EIP-8141: `P256_VERIFIER`, a provisional address. -/
-def P256_VERIFIER : Address := toAddressMasked (BitVec.ofNat 256 0x81a2)
-
 /-- The leanSPHINCS protocol verifier of EIP-8141: `LEANSPHINCS_VERIFIER`, a provisional address. -/
 def LEANSPHINCS_VERIFIER : Address := toAddressMasked (BitVec.ofNat 256 0x81a3)
 
