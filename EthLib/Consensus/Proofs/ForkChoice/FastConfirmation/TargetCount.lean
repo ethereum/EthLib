@@ -5,6 +5,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.TargetVotes
 public import EthLib.Consensus.Proofs.ForkChoice.VoteOrigins
 public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
 import EthLib.Consensus.Proofs.ForkChoice.CommitteeAgreement
+import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.TargetScore
 import EthLib.Consensus.Proofs.ForkChoice.CheckpointBlocks
 import EthLib.Consensus.Proofs.ForkChoice.HonestEquivocators
 import EthLib.Consensus.Proofs.ForkChoice.HonestVotes
@@ -53,30 +54,11 @@ private theorem getCurrentTargetScore_eq_sum
           else if (store.getCheckpointForBlock message.root
             (getLatestMessageEpoch preset message)).toOption = some target
           then balanceAt state index.toNat else 0).sum := by
-  simp only [getCurrentTargetScore, targetOk, stateOk, bind_ok_iff] at scoreOk
-  obtain ⟨t, tOk, s, sOk, counted, countedOk, summed⟩ := scoreOk
-  cases Except.ok.inj tOk
-  cases Except.ok.inj sOk
-  refine ⟨counted, countedOk, toNat_eq_of_sumGwei summed ?_⟩
-  intro index member computed valueOk
-  cases latest : store.latestMessages[index]? with
-  | none =>
-    have zero : computed = 0 := by simpa [latest, pure, Except.pure] using valueOk.symm
-    simp [zero]
-  | some message =>
-    by_cases equivocating : index ∈ store.equivocatingIndices
-    · have zero : computed = 0 := by
-        simpa [latest, equivocating, pure, Except.pure] using valueOk.symm
-      simp [equivocating, zero]
-    · simp only [latest, equivocating, ite_false, bind_ok_iff] at valueOk
-      obtain ⟨checkpoint, checkpointOk, valueOk⟩ := valueOk
-      by_cases same : target = checkpoint
-      · subst checkpoint
-        simp only [ite_true] at valueOk
-        simpa [latest, equivocating, checkpointOk, Except.toOption] using
-          toNat_eq_balanceAt_of_effectiveBalance valueOk
-      · have zero : computed = 0 := by simpa [same, pure, Except.pure] using valueOk.symm
-        simp [equivocating, checkpointOk, Ne.symm same, zero, Except.toOption]
+  obtain ⟨t, s, counted, tOk, sOk, countedOk, -, summed⟩ :=
+    getCurrentTargetScore_eq_ok_iff.mp scoreOk
+  cases Except.ok.inj (targetOk.symm.trans tOk)
+  cases Except.ok.inj (stateOk.symm.trans sOk)
+  exact ⟨counted, countedOk, summed⟩
 
 /-- A successful total-balance read makes the target score a finite stake, without duplicates. -/
 private theorem getCurrentTargetScore_eq_stake

@@ -15,6 +15,14 @@ Not yet released.
   `processSyncCommitteeUpdates_twice` (new) shows that a second update in that epoch makes the new draw current and draws it again.
   So a second update changes the current committee whenever that draw differs from the old next committee; epoch processing applies the update once per epoch.
   `processSyncCommitteeUpdates_epoch` and `processSyncCommitteeUpdates_eq_of_inside` are now public, in `EpochParticipation.lean`, and their private copies in `SyncCommitteeProvenance.lean` are gone.
+
+- In Lean, sixteen consensus rules gain a statement of their whole result (port of a PQ branch commit, whose rules are all on master).
+  `Consensus/Proofs/ForkChoice/VoteOrder.lean` (new): `Store.groupVotes_eq` and `Store.tallyVotes_eq` give the grouped votes and the tally of the fork choice in full: the counted votes before the first vote whose node cannot be found, the nodes in the order of their first vote, their sums and the first failure.
+  `isValidTerminalPowBlock_iff` (same file) states the test of the terminal block of proof of work.
+  `sumGwei_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`) characterizes a sum of balances, and the proof of `toNat_eq_of_sumGwei` there now reads it.
+  `Store.getCurrentTargetScore_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetScore.lean`) characterizes the estimate of the votes for the current target, and the target count in `TargetCount.lean` now reads it.
+  `Consensus/Proofs/DataAvailability/ColumnReads.lean` (new): `toNat_computeMaxRequestDataColumnSidecars`, `computeMatrixRow_eq_ok_iff`, `computeMatrixRow_eq_error_iff`, `getDataColumnSidecars_eq_ok_iff`, `getDataColumnSidecarsFromColumnSidecar_eq_ok_iff` and `getElem_commitmentVersionedHash` state the request limit for column sidecars, the row of a blob, the build of the column sidecars and their rebuild from one sidecar, and the bytes of the versioned hash of a commitment.
+  `Consensus/Proofs/ReqResp/ResponseReads.lean` (new): `ResponseBlock.ofSigned_eq_ok_iff`, `ResponseBlock.ancestryLinked_iff`, `ResponseSidecar.ofBlob_eq_ok_iff`, `ResponseSidecar.ofColumn_eq_ok_iff` and `ResponseEnvelope.ofSigned_eq` state what a response check reads, and `statusForkOfVersion_eq_some_iff` the fork of each status version.
   No existing statement changes.
 
 - In Lean, the slots of the blocks along a run strictly increase (`block_slot_lt_of_chainSteps`, `Consensus/Proofs/Transition/RootLinks.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
