@@ -1174,10 +1174,13 @@ Not yet released.
   It holds under the two assumptions of SOUNDNESS.md, A4, on the accepted checks of the run from genesis.
   `signedConflict_of_slashingEvidence` (new, same file) is the step from a slashing in a tail to those signatures, which `signedConflict_of_accountable` now reads; its statement is unchanged.
 
-- In Lean, two ways to count the stake still to vote for fast confirmation agree for adjacent committee reads that cover one epoch at the same head.
-  `Store.remaining_stake_bound_iff_committees_to_come` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) equates the two bounds on honest stake.
-  The head must be within the activity lookahead, and the registry and committee products must meet their bounds.
-  `Store.remaining_active_sets_eq` and `Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_active` (new, same file) identify the active validators each calculation uses.
+- In Lean, the two premises on the honest stake still to vote for fast confirmation agree ([#6235](https://github.com/ethereum/EthLib/pull/6235)).
+  The two committee reads split the current epoch at the current slot, on one head.
+  `Store.remaining_stake_bound_iff_committees_to_come` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) equates the two inequalities.
+  The store's epoch must be at most `MAX_SEED_LOOKAHEAD` epochs after the head state's, and the registry and committee products must meet their bounds.
+  `Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_active` and `Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp` (new, same file) place each validator active in the head state, or in the pulled-up state, in exactly one of the two reads.
+  `mem_getActiveValidatorIndices_of_mem_unslashedActiveBalances` (new, `Consensus/Proofs/ForkChoice/Supporters.lean`) shows that each unslashed active index is active.
+  `computeEpochAtSlot_of_add_one_eq` (new, `Consensus/Proofs/Time.lean`) places the slot just before the next epoch in the current one.
 
 - In Lean, `TargetCountBounds.of_committees_to_come` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) derives the second bound of the fast confirmation target count from a bound on the honest unslashed stake in the remaining committees read from the head (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes the first bound, on the committees so far, as a premise.

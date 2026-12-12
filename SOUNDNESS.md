@@ -5143,7 +5143,7 @@ Its active validators are then active in the head state in that epoch when the s
 The slots in between keep the activity of each epoch up to that bound (`runKept_processSlots`).
 No theorem relates the two when the head state is further behind.
 The read of the committees still to come succeeds from a held head state when the parameter bounds hold, for a window that ends by the end of the current epoch and before the last 64-bit slot (`Store.getCommitteesBetweenSlots_exists_of_epoch_le`, `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`).
-`TargetCountBounds.of_committees_to_come` uses that read to compare the two bounds on honest stake below.
+`TargetCountBounds.of_committees_to_come` uses that read, through the equivalence of the two bounds below.
 Each member of the committees must also be in the source of balances, or the rule fails; no theorem bounds the epochs between that source and the range.
 
 `Execution.equivocatingIndices_honest` (`Consensus/Proofs/ForkChoice/HonestEquivocators.lean`) proves, for the store of each honest validator in an execution of the network model, that no known equivocator is honest.
@@ -5460,15 +5460,15 @@ It also assumes that the honest validators of the slots still to come hold the s
 They hold a third of the margin on top of it.
 
 `TargetCountBounds.of_remaining` derives that second assumption from one on stakes, all read from the pulled-up state of the head.
-Add the excess of the total over all active stake to the active stake outside the committees so far.
-The honest unslashed validators outside those committees must hold the honest share of that sum plus a third of the margin.
+Its stake sums the active stake outside the committees so far and the excess of the total over all active stake.
+The honest unslashed validators outside those committees must hold the honest share of that sum, plus a third of the margin.
 Neither Byzantine validators nor slashed honest validators contribute to the stake that meets this bound.
 The rule rounds the weight still to vote down to a whole percent, which only lowers its count, so the rounding adds no term.
 
-`TargetCountBounds.of_committees_to_come` (same file) derives the second assumption from a bound on the committees still to come.
+`TargetCountBounds.of_committees_to_come` (same file) derives the second assumption from Assumption 2 on the committees still to come.
 It reads those committees from the head state and the balances from the pulled-up state.
-Add the same excess to the active stake in those committees.
-Their honest unslashed members must hold the honest share of that sum plus a third of the margin.
+Its stake sums the active stake in those committees and the same excess.
+Their honest unslashed members must hold the honest share of that sum, plus a third of the margin.
 It also asks that the store's epoch be at most `MAX_SEED_LOOKAHEAD` epochs after the head state's.
 That premise fails when the head's block is further behind, for instance when no block lands on its chain for that long.
 Limitation: it says nothing when the head state is more than `MAX_SEED_LOOKAHEAD` epochs behind the store.
@@ -5483,18 +5483,18 @@ For slots of at least 2 ms, that is at most `2^63 - 1`, so adding up to `2^63` s
 `latest_slot_add_epoch_lt_mainnet` proves the epoch bound for mainnet with 12000 ms per slot and 32 slots per epoch.
 `latest_slot_add_epoch_lt_minimal` proves it for minimal with 6000 ms per slot and 8 slots per epoch.
 
-`Store.remaining_stake_bound_iff_committees_to_come` (`Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) proves that the two honest stake inequalities agree for the same reads.
-The two committee reads must succeed on the same head and split one nonempty epoch just before the current slot.
+`Store.remaining_stake_bound_iff_committees_to_come` (`Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) proves that the premises of the two theorems agree for the same reads.
+The two committee reads must succeed on the same head and split the current epoch, of at least one slot, at the current slot.
+So the current slot is not 0.
 The size `N` of the head state's registry must stay within its limit and satisfy `N * (MAX_COMMITTEES_PER_SLOT + 1) * SLOTS_PER_EPOCH < 2^64`.
-Each validator active for that epoch in the head state belongs to exactly one of the two ranges (`Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_active`).
-The pulled-up state's epoch must match the store's, at most `MAX_SEED_LOOKAHEAD` epochs after the head state's.
-Among the active validators of the pulled-up state, excluding the earlier committees then selects exactly the members of the later committees.
-`Store.remaining_active_sets_eq` proves that equality both before and after the restriction to honest unslashed validators.
+Each validator active for that epoch in the head state then belongs to exactly one of the two reads (`Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_active`).
+The pulled-up state's epoch must be the store's, at most `MAX_SEED_LOOKAHEAD` epochs after the head state's.
+Each validator active in the pulled-up state is then active in the head state, so it too belongs to exactly one read (`Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp`).
+Each unslashed active index is active (`mem_getActiveValidatorIndices_of_mem_unslashedActiveBalances`, `Consensus/Proofs/ForkChoice/Supporters.lean`), so the honest filters agree as well.
 
-The equivalence preserves the excess and margin for any common total.
-The other assumptions of `TargetCountBounds.of_remaining` and `TargetCountBounds.of_committees_to_come` differ.
-In particular, `TargetCountBounds.of_remaining` also applies when the head state is further behind.
-The rule does not check the stake bounds, and Assumption 2 of [arXiv 2405.00549v4, §3.2](https://arxiv.org/pdf/2405.00549v4#page=8) remains an assumption.
+Both premises use the same total, excess and margin.
+The two theorems differ in their other premises: `TargetCountBounds.of_remaining` also applies when the head state is further behind.
+The rule checks neither stake bound, and Assumption 2 of [arXiv 2405.00549v4, §3.2](https://arxiv.org/pdf/2405.00549v4#page=8) remains an assumption.
 
 `Execution.honestTargetVotes_of_byzantineStakeAtMost` takes an anchored store from an anchor state with `Invariant` and a positive slot duration, at every fork.
 It takes two seed lookaheads of at least one epoch, and a ring of mixes longer than the minimum lookahead plus one.
