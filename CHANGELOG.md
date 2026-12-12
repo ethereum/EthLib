@@ -48,6 +48,17 @@ Not yet released.
   `PaymentChain.nodup` then holds across the upgrade, and `paymentChain_of_chainSteps` and `chainSteps_paysQuorum` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) hold for chains that cross it.
   `buildersGrowAcross_of_chainSteps` (new, `Consensus/Proofs/Transition/PaymentFactsRun.lean`) shows that a chain from Gloas never shrinks the registry of builders, across forks.
 
+- In Lean, `remoteStatic_writeMessage_readMessage` and `remoteStatic_readMessage_writeMessage_readMessage` (new, `Networking/Proofs/Noise/Handshake.lean`) tie each Noise XX peer's remote static key to the ciphertext that carried it ([#6162](https://github.com/ethereum/EthLib/pull/6162), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It is the ChaCha20-Poly1305 decryption of the token `s`, under the cipher key of `ee` (initiator) or `es` (responder), with the handshake hash of the earlier message parts as associated data.
+  Both hold from any prologue, after the peer's own local calls succeed: the initiator's write and read, or the responder's read, write and read.
+  `remoteStatic_readMessage_of_step_eq_one`, `remoteStatic_readMessage_of_step_eq_two`, `symmetric_writeMessage_of_step_eq_zero`, `symmetric_readMessage_of_step_eq_zero` and `cipher_hash_writeMessage_of_step_eq_one` (new, same file) state the symmetric state after message 1, the hash and the key of `es` at nonce 1 after message 2, and the token `s` of messages 2 and 3.
+  `decrypt_of_decryptWithAd_eq_ok`, `decrypt_of_decryptAndHash_eq_ok`, `mixHash_of_decryptAndHash_eq_ok_of_key_eq_none`, `mixHash_of_encryptAndHash_eq_ok_of_key_eq_none` and `mixHash_of_encryptAndHash_eq_ok_of_key_eq_some` (new, `Networking/Proofs/Noise.lean`) read back a successful encryption or decryption.
+  `readBytes_extract`, `bytesOfVector_readBytes` and `bytesOfVector_of_exactBytes_eq_ok` (new, `Base/Proofs/Bytes.lean`) read bytes back from a slice of a buffer, and from a buffer that reads as a fixed-size object.
+  `libp2p_transport_initiator` and `libp2p_transport_responder` (new, `Networking/Proofs/Noise/Libp2pHandshake.lean`) lift the transport keys to the libp2p suite, with no premise on the other peer, after the peer's own three calls succeed from the empty prologue.
+  Completion returns the remote that the read of message 2 or 3 stored, whose static key is that decryption, with the transport ciphers of the key schedule.
+  The public key encoded from the returned identity key decodes back to it, and the returned signature verifies under it over the `noise-libp2p-static-key:` prefix followed by the decrypted static key.
+  These state no secrecy and no unforgeability of the cipher.
+  No existing statement changes.
 - In Lean, `OptimisticStore.Interleaved` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) steps the optimistic store and the fork choice store of a node from Gloas, through imports of a new block into both stores, optimistic imports of a payload, new heads of the optimistic store, valid payloads, invalid payloads, and steps to any fork choice store with the same blocks and states, such as the store after a tick, an attestation or an envelope ([#6151](https://github.com/ethereum/EthLib/pull/6151), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Its import of a block into the optimistic store is a choice of EthLib, which the optimistic sync guide does not give.
   Its optimistic import of a payload adds the root of the block, where the guide tracks the hash of the payload.
