@@ -42,8 +42,9 @@ Not yet released.
   No existing statement changes.
 
 - In Lean, the run of slots and blocks that pay a builder's bid (`PaymentChain`, `Consensus/Proofs/Transition/PaymentReleaseRun.lean`) now crosses the upgrade to Heze ([#6169](https://github.com/ethereum/EthLib/pull/6169), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  A slot releases its payments on the state that its epoch step reaches, then the upgrades due at the slot it reaches apply.
+  A slot releases its payments on the state it reaches, and only then do the upgrades due at that slot apply.
   `paymentOpen_of_processUpgrades` (new, same file) shows that a payment open after those upgrades was open before them.
+  `upgradeNext_eq_upgradeToHeze` (new, same file) shows that from Gloas on, the upgrade to the next fork is the upgrade to Heze.
   `PaymentChain.nodup` then holds across the upgrade, and `paymentChain_of_chainSteps` and `chainSteps_paysQuorum` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) hold for chains that cross it.
   `buildersGrowAcross_of_chainSteps` (new, `Consensus/Proofs/Transition/PaymentFactsRun.lean`) shows that a chain from Gloas never shrinks the registry of builders, across forks.
 
@@ -3891,7 +3892,9 @@ Not yet released.
   `PaymentChain.nodup` takes such a chain.
   `PaymentChain.paymentRun` takes such a chain whose first and last states are of one fork, and still gives the run of payment steps with the same lists.
   `paymentChain_of_chainSteps` and `chainSteps_paysQuorum` take forked first and last states, the Gloas bound of the first, and a bound on the builders at each Gloas bound of the last state.
-  `chainSteps_paysQuorum` also takes the upgrades of its slot.
+  `chainSteps_paysQuorum` also takes the upgrades of its slot, and the Gloas bound of the fork of its slot as an explicit argument.
+  Its chain after the slot starts at the result of those upgrades, so it no longer covers a chain that goes on from a state before an upgrade due at that slot.
+  No step of a chain reaches such a state, since its step of a slot applies those upgrades.
   These two and `PaymentFacts.chainSteps`, whose statement does not change, move to `Consensus/Proofs/Transition/PaymentFactsRun.lean`.
   `ChainStep.buildersGrow` and `buildersGrow_of_chainSteps` are removed.
   Migration: pass the forked first and last states and the Gloas bound of the first, and for `chainSteps_paysQuorum` the upgrades of its slot, and use `buildersGrowAcross_of_chainSteps` in place of the removed builder bounds.

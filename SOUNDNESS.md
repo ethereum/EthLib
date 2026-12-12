@@ -11481,28 +11481,30 @@ Mainnet and minimal have 32 and 8 slots an epoch.
 With fewer than six, the specification itself can overflow when it multiplies the balance of one slot by six.
 The step changes only the pending payments and the withdrawals of the builders, so it keeps the bounds on the amounts of a run of slots (`WithinBudget`).
 
-The builder payments of Gloas carry four hypotheses.
+The payment theorems of Gloas take four hypotheses, and their chain starts at a state from Gloas on.
 `chainSteps_paysQuorum` proves that along a chain through the last slot of an epoch, each payment of the previous epoch that reaches its quorum is paid exactly once.
 Paid means that the withdrawal of the payment joins the queue of the withdrawals of the builders.
 The last slot of the epoch queues the withdrawals of exactly those payments.
 A run of slots and blocks over the whole chain (`PaymentChain`) releases each of them, and releases no payment twice.
 The withdrawals of such a run are fixed by the states that each step computes.
 Its payments are fixed too, up to their order: a slot lists only payments that reach the quorum, and a block only the payment of its parent.
-`paymentChain_of_chainSteps` proves that every chain from a state from Gloas on is such a run, also one across the upgrade to Heze.
+`paymentChain_of_chainSteps` proves that every chain that starts from Gloas on is such a run, including one across the upgrade to Heze.
 `PaymentChain.nodup` gives "at most once" for any such run, and takes only the run.
-A run with no step may start before Gloas.
-Each step of a run takes a Gloas bound on the fork of its state.
+The run itself takes a Gloas bound only at each step, on the fork of its state.
+So a run with no step may start before Gloas.
 `PaymentChain.paymentRun` turns a run whose first and last states are of one fork into a run of payment steps (`PaymentRun`) with the same lists, since inside one fork the upgrades after each slot change nothing.
-A slot releases its payments on the state that its epoch step reaches, before the upgrades due at the slot it reaches, so the last slot of Gloas releases on a Gloas state.
-`paymentOpen_of_processUpgrades` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) shows that those upgrades open no payment, since the upgrade to Heze copies the slot, the pending payments, the latest bid and the latest block header.
-`processUpgrades_slot` shows that they keep the slot.
+A slot releases its payments on the state it reaches, before the upgrades due at that slot.
+So the last slot of Gloas releases its payments on a Gloas state.
+`paymentOpen_of_processUpgrades` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) shows that those upgrades open no payment, since the upgrade to Heze copies the slot, the pending payments and the latest block header, and of the latest bid it keeps the slot and the value.
+`processUpgrades_slot` (`Consensus/Proofs/Transition/ForkBoundary.lean`) shows that they keep the slot.
 `paymentChain_of_chainSteps` and `chainSteps_paysQuorum` take the same standing premises.
 The preset needs a positive payment quorum (`PaymentQuorumPositive`) and at least two slots in an epoch.
 The facts on the payments must hold at the first state.
 At the last state, the registry of validators must hold at most 2^40 entries, and so must that of builders, for each Gloas bound on its fork.
 `chainSteps_paysQuorum` also takes a slot that ends an epoch.
 The facts on the payments at the first state hold at the result of the upgrade to Gloas, by `paymentFacts_upgradeToGloas`.
-`paymentQuorumPositive_presets` and `twoSlotsPerEpoch_presets` prove the first two for the mainnet and minimal presets.
+When the upgrades to Gloas and to Heze fall at one slot, `ForkedPaymentFacts.processUpgrades` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) gives the facts at the result of both.
+`paymentQuorumPositive_presets` and `twoSlotsPerEpoch_presets` prove the two premises on the preset for the mainnet and minimal presets.
 For the validators, 2^40 is `VALIDATOR_REGISTRY_LIMIT`.
 The registry of the builders has no limit in the specification, so for it the bound is an assumption, which matches `BUILDER_INDEX_FLAG`.
 `registries_le_of_chainSteps` (`Consensus/Proofs/Transition/PaymentReleaseRoom.lean`) bounds how both registries grow along such a chain whose first and last states are of one fork.
@@ -11520,7 +11522,7 @@ The bound is not tight: a chain may add fewer, for example when no deposit is pe
 The room is that the sizes of the two registries at the first state, plus those growths up to the horizon, are at most `2^40`.
 On mainnet, from an empty registry of builders, the room for builders lasts `2^34` slots, about 6,500 years.
 Without that room, `registriesFit_of_chainSteps` does not apply, and the payment theorems keep `validatorsFit` and `buildersFit` as hypotheses.
-For a chain across the upgrade to Heze, neither theorem applies, and the caller supplies the two bounds at the last state.
+`registries_le_of_chainSteps` and `registriesFit_of_chainSteps` take a chain inside one fork, so for a chain across the upgrade to Heze the caller supplies both bounds at the last state.
 The upgrade to Gloas also adds builders, from the pending deposits with builder credentials.
 No theorem bounds the registries at that upgrade, so a chain that starts there still needs the room as a premise.
 The five facts that the runs assume hold through the upgrade to Heze, by `PaymentFacts.upgradeToHeze`.
@@ -11532,7 +11534,7 @@ The same facts bound the builder index of each queued withdrawal.
 A step queues only the withdrawal of an open payment, which has a positive amount, so each queued withdrawal of the builders has one (`QueuedWithdrawalsFunded`, the fifth fact of `PaymentFacts`).
 The balance of its builder covers that amount, and an index past the registry has no balance.
 So the withdrawal names a builder of the registry (`PaymentFacts.builderWithdrawalsInside`).
-Unlike a run of payment steps (`PaymentRun`), which stays inside one fork, the facts themselves cross forks: `ForkedPaymentFacts.chainStep` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) carries them across one step of a chain, with the upgrades to Gloas and to Heze.
+A run of payment steps (`PaymentRun`) stays inside one fork, but the facts themselves cross forks, as `PaymentChain` does: `ForkedPaymentFacts.chainStep` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) carries them across one step of a chain, with the upgrades to Gloas and to Heze.
 `Run.paymentFacts` gives them for the last state of a run from genesis, and `reachable_builderWithdrawalsInside` states the bound on the index there.
 These theorems take the same positive quorum and at least two slots in an epoch, and at most 2^40 entries in each registry of the last state.
 

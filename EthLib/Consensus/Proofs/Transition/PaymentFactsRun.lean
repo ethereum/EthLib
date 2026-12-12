@@ -4,7 +4,7 @@ public import EthLib.Consensus.Proofs.Transition.PaymentReleaseRun
 public import EthLib.Consensus.Proofs.Transition.Trace
 
 /-!
-# Proofs: the facts on the payments across forks, and chains that pay across the upgrade to Heze
+# Proofs: the facts on the payments, and chains that pay, across forks
 
 Each step of a chain keeps the facts on the payments, through the upgrades to Gloas and to Heze.
 
@@ -33,20 +33,12 @@ private theorem upgradeNext_builders_size {pre : ForkedBeaconState preset}
     (computed : upgradeNext config checks pre = .ok post)
     (early : .glamsterdam ≤ pre.fork) (late : .glamsterdam ≤ post.val.fork) :
     (post.val.state.builders late).data.size = (pre.state.builders early).data.size := by
-  obtain ⟨fork, state⟩ := pre
-  cases fork
   -- Only Heze follows Gloas, and its upgrade carries the builders.
-  case glamsterdam =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, upgraded, rfl⟩ := computed
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    rfl
-  case hegota =>
-    simp only [upgradeNext] at computed
-    cases computed
-  all_goals
-    dsimp only at early
-    exact absurd early (by decide)
+  obtain ⟨state, rfl, same⟩ := upgradeNext_eq_upgradeToHeze computed early
+  obtain ⟨post, _⟩ := post
+  dsimp only at same late ⊢
+  subst same
+  rfl
 
 /-- The upgrades due at a slot keep the number of builders, from Gloas on. -/
 private theorem processUpgrades_builders_size {forked after : ForkedBeaconState preset}
@@ -300,7 +292,7 @@ theorem chainSteps_paysQuorum (positive : preset.PaymentQuorumPositive)
   have slotStep : ChainStep config checks ⟨fork, middle⟩ upgraded :=
     .slot (bind_ok_iff.mpr ⟨next, computed, upgrades⟩)
   have afterGloas : .glamsterdam ≤ upgraded.fork := Nat.le_trans gloas slotStep.fork_le
-  -- The registries before the slot and after it are at most those at the last state.
+  -- The registries before the slot are at most those at the last state.
   have middleFits := Nat.le_trans (registryGrows_of_chainSteps (.head slotStep behind))
     validatorsFit
   obtain ⟨_, _, chain, facts⟩ := PaymentChain.extend positive twoSlots .refl early
