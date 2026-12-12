@@ -959,6 +959,9 @@ Not yet released.
   `Run.departureCharge_amount_le` (`DepartureQueue/Window.lean`) moves from a private lemma of `DirectSafety/ExitCarry.lean`, which reads it.
   No existing theorem statement changes; the body of `chargedRise` changes, not its value.
 
+- In Lean, `extract_shake256` (new, `Cryptography/Proofs/Hash/Keccak/Shake.lean`) proves the SHAKE256 prefix property of FIPS 202, Appendix A.2.
+  For any message and byte counts `m <= n`, requesting `m` bytes gives the first `m` bytes of the `n`-byte output.
+
 - In Lean, `keccak256Indifferentiable` (new, `Cryptography/Proofs/Hash/Keccak/SpongeTight.lean`) proves `Keccak256Indifferentiable`, which was a hypothesis.
   It states that Keccak-256 over a uniform permutation is indifferentiable from a random oracle.
   Its bound is the closed form of [Bertoni et al.](https://keccak.team/files/SpongeIndifferentiability.pdf), §4.3, equation (6).
