@@ -2980,7 +2980,7 @@ private theorem coverage_block {fork : Fork} {s : BeaconState preset fork}
         requested, consolidations, rest⟩ := rest
       have depositsCover := balanceChain_carry (fun _ _ ok =>
         coverage_fold_keeps (action := fun a req => processDepositRequest a electra req)
-          (fun _ _ _ action => (balances_processDepositRequest action))
+          (fun _ _ _ action => balances_processDepositRequest action)
           (by simpa only [← Array.foldlM_toList] using ok)) changedCover depositRequestOk
       have withdrawalsCover := balanceChain_carry (fun _ _ ok =>
         coverage_fold_keeps (fun _ _ _ => coverage_withdrawal_request)
@@ -3020,7 +3020,7 @@ private theorem parentBalanceReplay_chain {fork : Fork} {gloas : .glamsterdam �
     obtain ⟨deposited, depositedOk, withdrawnOk⟩ := bind_ok_iff.mp action
     have settledSame : settled.balances = a.balances := by rw [settleParentPayment_eq settledOk]
     rw [coverage_fold_keeps (fun _ _ _ => coverage_withdrawal_request) withdrawnOk,
-      coverage_fold_keeps (fun _ _ _ action => (balances_processDepositRequest action))
+      coverage_fold_keeps (fun _ _ _ action => balances_processDepositRequest action)
         depositedOk, settledSame]) initial carriedOk
   have recordedCover := foldlM_ok_invariant (ReplayChain start)
     (fun _ _ _ h ok => balanceChain_record h ok) carriedCover recordedOk

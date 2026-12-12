@@ -3627,10 +3627,11 @@ Not yet released.
   At 26 call sites they projected the registry with `.2.1`, 17 times, or the balances with `.2.2.1`, 9 times, and they now cite `validators_processDepositRequest` or `balances_processDepositRequest`.
   At the other 5 call sites they took apart several facts by position.
   They now cite those two theorems for the registry and the balances, or take the run and read `run.pendingOk` for the pending deposits.
-  6 proofs cite both of those theorems, and `potentialRise_depositRequest` (`Consensus/Proofs/Transition/Totality/PotentialSteps.lean`) among them also takes the run.
-  `rise_depositRequest` (`Consensus/Proofs/Transition/Totality/SupplyBlock.lean`) takes the run and cites `balances_processDepositRequest`.
+  5 proofs cite both of those theorems.
+  `potentialRise_depositRequest` (`Consensus/Proofs/Transition/Totality/PotentialSteps.lean`) and `rise_depositRequest` (`Consensus/Proofs/Transition/Totality/SupplyBlock.lean`) take the run, and read the registry and the balances of its result by `rfl`.
   No proof outside `Consensus/Proofs/Transition/Operations.lean` cites `processDepositRequest_eq_result`.
-  `depositRequestsStartIndex_processDepositRequest_of_fusaka` (same file) now reads `run.startOk` instead of unfolding the step, with its statement unchanged.
+  `depositRequestsStartIndex_processDepositRequest_of_fusaka` (`Consensus/Proofs/Transition/Operations.lean`) now reads `run.startOk` instead of unfolding the step, with its statement unchanged.
+  `appendWithinLimit_of_fits`, private in `Consensus/Proofs/Transition/Totality/Upgrades.lean`, moves to `Consensus/Proofs/Mutators.lean` and becomes public, with its statement unchanged, and `processDepositRequest_eq_result` reads it.
   In an experiment on commit `b2ba0afa`, from Heze a check comes before the append, as its own function that fails on a request of no amount and writes nothing.
   The old statement gained the fact of the check after the balances, and the run gained it as its first field.
   The check then breaks no proof outside `Consensus/Proofs/Transition/Operations.lean`, against 19 on master.
@@ -3655,7 +3656,7 @@ Not yet released.
 
 - In Lean, `processDepositRequest_ok` (`Consensus/Proofs/Transition/Operations.lean`) now gives a `DepositRequestRun` whose result is the state that the step returns ([#6103](https://github.com/ethereum/EthLib/issues/6103)).
   It stated the new pending deposit, the registry and the balances as 3 facts in a fixed order, then the state after the step as an equation with 2 values.
-  Every proof that read it, at 48 call sites outside `Consensus/Proofs/Transition/Operations.lean`, now reads the run or one of two new theorems, so no proof reads it after this change.
+  Every proof that read its old statement, at 48 call sites outside `Consensus/Proofs/Transition/Operations.lean`, now reads the run or one of two new theorems.
   Migration: take the run with `obtain ⟨run, rfl⟩ := processDepositRequest_ok computed`, then read `run.pendingOk` for the pending deposits.
   In place of `.2.1` cite `validators_processDepositRequest computed`, and in place of `.2.2.1` cite `balances_processDepositRequest computed`.
   The start index of the old equation is `run.start`, with `run.startBefore` before Fulu and `run.startOk` from Fulu.

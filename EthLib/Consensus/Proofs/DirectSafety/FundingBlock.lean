@@ -502,7 +502,7 @@ private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
     have requestOne {a b : BeaconState preset fork} {request : DepositRequest}
         (ok : processDepositRequest a electra request = .ok b) :
         b.validators = a.validators ∧ b.balances = a.balances :=
-      ⟨(validators_processDepositRequest ok), (balances_processDepositRequest ok)⟩
+      ⟨validators_processDepositRequest ok, balances_processDepositRequest ok⟩
     have depositsBound : FundingReplay extra s deposits := by
       apply funding_block_carry _ changedBound depositRequestOk
       intro a b h ok

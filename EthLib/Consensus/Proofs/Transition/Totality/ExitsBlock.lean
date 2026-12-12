@@ -689,7 +689,7 @@ private theorem depositRequests_balanceSum {electra : .pectra ≤ fork}
     balanceSum b = balanceSum a := by
   have kept := foldlM_ok_rel (fun a b : BeaconState preset fork => b.balances = a.balances)
     (fun _ => rfl) (fun one two => two.trans one)
-    (fun _ _ _ ok => (balances_processDepositRequest ok)) computed
+    (fun _ _ _ ok => balances_processDepositRequest ok) computed
   simp only [balanceSum, kept]
 
 /-- A consolidation churn above the activation balance places its source within its cost. -/

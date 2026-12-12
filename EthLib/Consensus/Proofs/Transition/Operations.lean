@@ -2048,8 +2048,8 @@ theorem processDepositRequest_eq_result {electra : .pectra ≤ fork} {request : 
     by_cases before : fork < .fusaka
     · rw [recordDepositRequestsStart, dite_eq_left ⟨electra, before⟩]
       split <;> rename_i unset
-      -- An unset start index becomes the index of the request, as in the run.
-      · congr 1
+      · -- An unset start index becomes the index of the request, as in the run.
+        congr 1
         funext during
         rw [startBefore before during, ite_eq_left unset]
       · -- A start index already set stays, so the run holds the start index of the state.
@@ -2057,8 +2057,8 @@ theorem processDepositRequest_eq_result {electra : .pectra ≤ fork} {request : 
           funext fun during => by rw [startBefore before during, ite_eq_right unset]
         subst kept
         rfl
-    -- From Fulu the record keeps the state, and the run keeps the start index.
-    · rw [recordDepositRequestsStart_of_fusaka (Nat.le_of_not_lt before),
+    · -- From Fulu the record keeps the state, and the run keeps the start index.
+      rw [recordDepositRequestsStart_of_fusaka (Nat.le_of_not_lt before),
         startOk (Nat.le_of_not_lt before)]
   -- The pending deposits of the run hold one more deposit, so the append has room for it.
   have appended : appendWithinLimit (state.pendingDeposits electra) ⟨request.pubkey,
@@ -2069,7 +2069,7 @@ theorem processDepositRequest_eq_result {electra : .pectra ≤ fork} {request : 
     obtain ⟨data, bound⟩ := pending
     subst pendingOk
     -- The append pushes the deposit, which gives the list of the run.
-    exact dite_eq_left_of_eq_true (eq_true fits)
+    exact appendWithinLimit_of_fits fits _
   -- The record and the append give the values of the run, so the step returns its result.
   simp only [processDepositRequest, recorded, liftAccessor, addPendingDeposit, appended, bind,
     Except.bind, pure, Except.pure, Except.mapError]

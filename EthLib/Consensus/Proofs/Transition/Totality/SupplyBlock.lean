@@ -378,13 +378,10 @@ theorem pendingDepositSum_of_push {s t : BeaconState preset fork}
 private theorem rise_depositRequest {s t : BeaconState preset fork} {electra : .pectra ≤ fork}
     {request : DepositRequest} (ok : processDepositRequest s electra request = .ok t) :
     Rise request.amount.toNat s t := by
-  have balances := balances_processDepositRequest ok
   obtain ⟨run, rfl⟩ := processDepositRequest_ok ok
   have pushed : (run.result.pendingDeposits electra).data = _ := run.pendingOk
   have slashings : run.result.slashings = s.slashings := rfl
-  have summed : balanceSum run.result = balanceSum s := by
-    unfold balanceSum
-    rw [balances]
+  have summed : balanceSum run.result = balanceSum s := rfl
   refine Rise.of_le slashings (Nat.le_of_eq ?_)
   unfold supply
   rw [pendingDepositSum_of_push electra pushed, summed]
