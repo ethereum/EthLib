@@ -11575,7 +11575,8 @@ It also takes the beacon state as a lawful SSZ type and nonzero lengths of the v
 `advanceSlotAcross_exists_ok_of_run_of_noExitAtBoundary` assumes `NoExitAtBoundary` at the state before each slot step of the `Run` that ends an epoch, and at the last state if the next slot ends an epoch.
 It adds no other hypothesis, at any fork: the facts of the chain at the first state hold well formed pending attestations, and a `Run` keeps them under the positive inclusion delay (`pendingWellFormed_of_chainSteps`).
 `NoExitAtBoundary.signersWithinActive_of_processSlot` (`Proofs/Transition/Totality/SignersBeforeAltair.lean`) gives the bound on the signers once the roots of a slot are cached, from `NoExitAtBoundary` and well formed pending attestations before the caching.
-No mainnet corollary instantiates `ChainHolds.of_run`.
+No mainnet corollary applies `ChainHolds.of_run` directly.
+The mainnet forms below reach it through `advanceSlotAcross_exists_ok_of_run`.
 
 `Consensus/Proofs/HonestBlockLimits.lean` and `Consensus/Proofs/HonestRunSlotSteps.lean` give the first two hypotheses of `ChainHolds.of_run` for an honest `Run` of plausible liveness that starts at a fork from Fulu on.
 The hypotheses are the limits on the blocks and the allowance on what they spend.
