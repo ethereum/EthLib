@@ -4407,19 +4407,31 @@ So a peer can keep a list unfinished forever, and limiting that is up to the nod
 `receiveHeldParts` runs the receiver over parts cut short, each asked from the index after the held receipts.
 `receiveHeldParts_eq_some_iff` states that, from eth/70, the node keeps every part exactly when there is no part, or the last list it holds has fewer receipts than gas limits and passes the checks.
 With no part, the held receipts are not checked.
+
 `receiveReceiptsPart_held_of_servesReceipts` states that, from eth/70, a node keeps the receipts it held followed by a part that an honest server cuts short.
 Here an honest server answers by the rule on the lists, `servesReceipts`, with the flag set.
-The theorem assumes that the complete list of the block, read with the sizes of its encodings, passes the checks of EIP-7975.
+The node asks for one block, from the receipt after those it holds.
+
+When an honest server returns several lists, `exists_stored_of_servesReceipts_last` identifies the last block in the answer.
+If `n` lists precede the last one, with `n ≥ 1`, its block hash is at index `n` in the request, which may contain more hashes.
+The last list is then a proper prefix of the list the server stores for that hash.
+`receiveReceiptsPart_held_of_servesReceipts_last` states that the node keeps that prefix, even when it is empty.
+The theorem takes receipt 0 and nothing held, since the first index of the request applies only to its first block.
+No theorem covers a request for several blocks whose answer has only the cut list.
+That happens whenever the server cuts the first requested block short, from receipt 0 or from a later first index.
+
+The two theorems on what the node keeps assume that each size is that of the encoding of its receipt.
+That holds in the complete list, in the part and, for the one-block theorem, in the held receipts.
+Both assume that the complete list of the block passes the checks of EIP-7975.
 The premise can fail for a valid block before London: the block counts its gas after refunds, which could reach half the gas used, while each byte of log data costs 8 gas before them.
 So the receipts of such a block can exceed its gas limit over 8 in total, and the node drops an honest part of them.
-Each receipt held and each receipt of the part comes with the size of its encoding.
-The node asks for one block, from the receipt after those it holds.
-No theorem covers an answer for several blocks, whose cut last list the node receives from receipt 0 with nothing held.
-The rule on the lists leaves out the size condition of the flag, so the theorem holds as well for a flag that `receiptsResponse` rejects.
-The converse is not stated: the node also keeps a part that a server cut against the rule, when its sizes pass the checks.
-The proof rests on `checkPartialReceipts_of_prefix`: the checks pass on every prefix of a list that passes them.
+Both rest on `checkPartialReceipts_of_prefix`, which states that the checks pass on every prefix of a list that passes them.
 
-Three theorems of `Execution/Proofs/Network/ReceiptBinding.lean` discharge part of that premise for a block that passes its transition.
+None of the three theorems establishes that the complete list matches the receipts root.
+The rule on the lists leaves out the size condition of the flag, so all three hold even for a flag that `receiptsResponse` rejects.
+The converse is not stated: the node also keeps a part that a server cut against the rule, when its sizes pass the checks.
+
+Three theorems of `Execution/Proofs/Network/ReceiptBinding.lean` discharge part of the premise that the complete list passes the checks of EIP-7975, for a block that passes its transition.
 `WireReceipt.encode_size_le_of_stateTransitionWith` shows that the wire form of each of its receipts encodes in at most the gas limit of its transaction divided by 8, rounded down, in bytes.
 Before Fusaka it assumes the gas limit of the block below `2^64`, so that each cumulative gas and each gas limit of a transaction fit in 64 bits.
 From Fusaka, `stateTransition_gas_lt_of_fusaka` (`Execution/Proofs/Blocks/BodyGas.lean`) gives those bounds with no assumption.
