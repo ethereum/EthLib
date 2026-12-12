@@ -24,6 +24,10 @@ Not yet released.
   `twistRepresents_twistUCoord` and `TwistRepresents.eq_zero_iff` (new, same file) give, for any `B ≠ 0`, the ladder pair `(u : 1)` of a point other than infinity, and show that a pair has `Z = 0` exactly at infinity.
   The initial state of the ladder in `Cryptography/Proofs/X25519/Ladder.lean` now reads the first of the two.
   `not_isSquare_of_eq_two_mul_mul_self` (new, `Cryptography/Proofs/X25519/Twist.lean`) shows that a value `2 s^2` with `s ≠ 0` is not a square modulo `p`, and `zmod_four_ne_zero` (new, `Cryptography/Proofs/X25519/Field.lean`) that `4` is not zero modulo `p`.
+
+- In Lean, a second SWAPN or EXCHANGE with the same immediate byte restores the stack that the first one changed ([#6174](https://github.com/ethereum/EthLib/pull/6174)).
+  `Execution/Proofs/Evm/Instructions/StackN.lean`: `exchangeItems_twice` (new) shows that exchanging the same two depths of a stack again gives back the stack.
+  `swapnStep_twice` and `exchangeStep_twice` (new) state it for a step: when the first step succeeds, a second step on a frame with the resulting stack, the same immediate byte and a meter that pays for it returns that frame with the original stack, its program counter moved by 2.
   No existing statement changes.
 
 - In Lean, the receipts that the eth protocol completes for a block are bound to the receipts that the block executes.

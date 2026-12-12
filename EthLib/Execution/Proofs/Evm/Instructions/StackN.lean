@@ -10,9 +10,11 @@ This file proves what DUPN, SWAPN and EXCHANGE do, and how their immediate byte 
 
 Each decoder is a bijection from the bytes it accepts onto its depths, inverse to its encoder.
 
-Each instruction first checks gas, then the immediate byte, then the stack depths.
+Each of the three instructions fails in this order:
 
-DUPN also checks that the stack has room for a new item.
+- first when it cannot pay its gas;
+- then with an invalid parameter when its immediate byte encodes no depth or pair;
+- last when the stack has no item at a depth, or when DUPN pushes onto a full stack.
 -/
 
 @[expose] public section
@@ -376,7 +378,7 @@ theorem exchangeItems_twice {s s' : Stack} {i j : Nat} (h : exchangeItems s i j 
   cases hb : s.val[j]? with
   | none => simp [exchangeItems, ha, hb] at h
   | some b =>
-  · simp only [exchangeItems, ha, hb] at h
+    simp only [exchangeItems, ha, hb] at h
     cases h
     obtain ⟨hi, hai⟩ := List.getElem?_eq_some_iff.mp ha
     obtain ⟨hj, hbj⟩ := List.getElem?_eq_some_iff.mp hb
@@ -402,7 +404,6 @@ theorem exchangeItems_twice {s s' : Stack} {i j : Nat} (h : exchangeItems s i j 
       · subst hki
         simp [hi, hkj, ← hai]
       · simp [hkj, hki]
-
 
 /-- A second SWAPN with the same immediate byte restores the original stack.
 
