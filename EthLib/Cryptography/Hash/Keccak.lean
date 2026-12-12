@@ -777,11 +777,14 @@ A caller that hashes many messages differing only in their last block can share 
 
 The rate must be positive, below 200 bytes and a multiple of 8 bytes, as for the absorbing phase.
 
+It assumes the byte `suffix` is at most 6 suffix bits, then the first 1 bit of pad10*1.
+
 The message `N` has `len` bytes, and `read p` is its lane of bytes `p` to `p + 7`, for `8 ∣ p`.
 
 Its bytes from `len` on must read as zero, as `P` holds the padding there. -/
 @[specialize] def Internal.stateBeforeLastPermutation {m : Type → Type} [Monad m]
-    (f : State → m State) (rate len : Nat) (read : Nat → UInt64) : m State := do
+    (f : State → m State) (rate : Nat) (suffix : UInt8) (len : Nat) (read : Nat → UInt64) :
+    m State := do
   -- There are n - 1 = len(N) / r blocks before the last one, since n = len(N) / r + 1.
   --
   -- Steps 1 and 2: the k = n - 1 blocks of P = N || pad(r, len(N)) before the last are in N.
@@ -792,8 +795,16 @@ Its bytes from `len` on must read as zero, as `P` holds the padding there. -/
   --
   -- The last block P_{n-1} starts with the rest of N, read in place; bytes past N read as zero.
   let S := Internal.absorbBlock rate S read (rate * k)
-  -- The first 1 bit of the padding is bit 0 of byte len(N) mod r of the last block.
-  let S := Internal.xorBlockByte rate S (len % rate) 0x01
+  -- The suffix byte is byte len(N) mod r of the last block.
+  --
+  -- It holds the suffix bits of FIPS 202 §6.2 from bit 0 on, then the first 1 bit of the padding.
+  --
+  -- Keccak-256 and Keccak-512 have no suffix bits, so their byte is 0x01.
+  --
+  -- SHAKE has the suffix 1111, so its byte is 0x1F, as in FIPS 202 Appendix B.2.
+  --
+  -- With at most 6 suffix bits, bit 7 stays free for the final 1 bit when both share a byte.
+  let S := Internal.xorBlockByte rate S (len % rate) suffix
   -- The final 1 bit is bit 7 of byte r - 1; with one padding byte, both bits share it.
   return Internal.xorBlockByte rate S (rate - 1) 0x80
 
@@ -806,7 +817,9 @@ Its bytes from `len` on must read as zero, as `P` holds the padding there. -/
 5. Let `S = 0^b`.
 6. For `i` from 0 to `n - 1`, let `S = f(S ^ (P_i || 0^c))`.
 
-Here `N` is the message, `b = 1600`, and `pad` is pad10*1.
+Here `N` is the message followed by its suffix bits, `b = 1600`, and `pad` is pad10*1.
+
+It assumes the byte `suffix` is at most 6 suffix bits, then the first 1 bit of pad10*1.
 
 The rate must be positive and below 200 bytes, since FIPS 202 §4 asks `0 < r < b`.
 
@@ -820,13 +833,13 @@ The permutation is a computation in a monad, so a proof can pass a query to a ra
 
 The sponge never calls the inverse of the permutation.
 
-The message `N` has `len` bytes, read a lane at a time, with zero bytes from `len` on. -/
+The message has `len` bytes before its suffix, read a lane at a time, and zero bytes after. -/
 @[specialize] def Internal.spongeAbsorb {m : Type → Type} [Monad m] (f : State → m State)
-    (rate len : Nat) (read : Nat → UInt64) : m State := do
+    (rate : Nat) (suffix : UInt8) (len : Nat) (read : Nat → UInt64) : m State := do
   -- The absorbing phase ends with the last permutation of step 6.
   --
   -- So it is that permutation applied to the state just before it.
-  f (← Internal.stateBeforeLastPermutation f rate len read)
+  f (← Internal.stateBeforeLastPermutation f rate suffix len read)
 
 /-- Keccak-256 of a message read a lane at a time, `KECCAK[512](N, 256)` of FIPS 202 §5.2.
 
@@ -852,7 +865,7 @@ A reader that breaks those conditions gives no Keccak-256 digest, so this is int
   -- Steps 7 to 9: the digest is Trunc_256(S), as d = 256 ≤ r = 1088, with no further call of f.
   --
   -- The digest is the four lanes of Trunc_256(S): lanes 0 to 3, bits 0 to 255 of the state.
-  Internal.squeezeLanes256 <$> Internal.spongeAbsorb f RATE_256 len read
+  Internal.squeezeLanes256 <$> Internal.spongeAbsorb f RATE_256 0x01 len read
 
 /-- Keccak-256 of a string of lanes over a permutation `f` in a monad.
 
@@ -906,7 +919,7 @@ def keccak512 (msg : ByteArray) : Vector UInt8 DIGEST_LEN_512 :=
   --
   -- Steps 7 to 9: the digest is Trunc_512(S), as d = 512 ≤ r = 576.
   Internal.squeeze512
-    (Id.run (Internal.spongeAbsorb (fun S => pure (keccakF S)) RATE_512 msg.size
+    (Id.run (Internal.spongeAbsorb (fun S => pure (keccakF S)) RATE_512 0x01 msg.size
       (Internal.laneAt msg)))
 
 /-! ## Incremental hashing

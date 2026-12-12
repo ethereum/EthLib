@@ -250,7 +250,7 @@ theorem paddedBlock_eq {rate : Nat} (hr : 0 < rate) (msg : ByteArray)
 
 /-- The lane sponge at `rate` bytes absorbs every message to the state of the bit model. -/
 theorem absorbAll_eq {rate : Nat} (hr : 0 < rate) (hlanes : 8 ∣ rate) (msg : ByteArray) :
-    ofLanes (Id.run (Keccak.Internal.spongeAbsorb (fun S => pure (Keccak.keccakF S)) rate
+    ofLanes (Id.run (Keccak.Internal.spongeAbsorb (fun S => pure (Keccak.keccakF S)) rate 0x01
         msg.size (Keccak.Internal.laneAt msg))) =
       absorbAll (rateBits := 8 * rate) (Nat.mul_pos (by decide) hr) msg := by
   have zero : ofLanes Keccak.State.zero = (fun _ _ _ => false) := by
@@ -373,14 +373,14 @@ theorem sponge_eq_of_squeeze {rate outBytes : Nat} (hr : 0 < rate) (hlanes : 8 �
     (hout : outBytes ≤ rate) (sq : Keccak.State → Vector UInt8 outBytes)
     (hsq : ∀ (a : Keccak.State) (i : Fin outBytes), (sq a)[i] = outputByte (ofLanes a) i.val)
     (msg : ByteArray) :
-    sq (Id.run (Keccak.Internal.spongeAbsorb (fun S => pure (Keccak.keccakF S)) rate msg.size
+    sq (Id.run (Keccak.Internal.spongeAbsorb (fun S => pure (Keccak.keccakF S)) rate 0x01 msg.size
       (Keccak.Internal.laneAt msg))) =
       sponge (rateBits := 8 * rate) (Nat.mul_pos (by decide) hr) (Nat.mul_le_mul_left 8 hout)
         msg := by
   apply Vector.ext
   intro i hi
   have out := hsq
-    (Id.run (Keccak.Internal.spongeAbsorb (fun S => pure (Keccak.keccakF S)) rate msg.size
+    (Id.run (Keccak.Internal.spongeAbsorb (fun S => pure (Keccak.keccakF S)) rate 0x01 msg.size
       (Keccak.Internal.laneAt msg)))
     ⟨i, hi⟩
   simp only [Fin.getElem_fin, absorbAll_eq hr hlanes] at out

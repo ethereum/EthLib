@@ -22,6 +22,7 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
 ### Cryptography
 
 - Hash functions: Keccak-256, Keccak-512, SHA-256, RIPEMD-160, and the BLAKE2b compression function of EIP-152.
+- The extendable-output function SHAKE256 of FIPS 202.
 - Checksums: CRC-32 for the fork identifier of EIP-2124, and CRC-32C for the Snappy framing format.
 - Symmetric encryption: AES with the CTR and GCM modes, which the RLPx transport and discv5 use.
 - Key derivation over SHA-256: HMAC, HKDF, the Concatenation KDF, PBKDF2, and scrypt.

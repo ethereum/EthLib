@@ -520,6 +520,7 @@ static PyMethodDef methods[] = {
   {"sha512", py_sha512, METH_VARARGS, DOC_sha512},
   {"keccak256", py_keccak256, METH_VARARGS, DOC_keccak256},
   {"keccak512", py_keccak512, METH_VARARGS, DOC_keccak512},
+  {"shake256", py_shake256, METH_VARARGS, DOC_shake256},
   {"ethash_cache_size", py_ethash_cache_size, METH_VARARGS, DOC_ethash_cache_size},
   {"ethash_dataset_size", py_ethash_dataset_size, METH_VARARGS, DOC_ethash_dataset_size},
   {"ethash_seed", py_ethash_seed, METH_VARARGS, DOC_ethash_seed},

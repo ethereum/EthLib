@@ -66,6 +66,13 @@ Bit `z` of a lane is bit `z` of its word, from the least significant bit. -/
 def State.bit (A : State) (j : Fin 1600) : Bool :=
   (A.get ⟨j.val / 64, by omega⟩).toBitVec.getLsbD (j.val % 64)
 
+/-- Byte `p` of the state string, for `p < 200`, FIPS 202 §3.1.3 and Appendix B.1.
+
+It is byte `p mod 8` of lane `p / 8`, least significant first. -/
+@[inline] def State.byte (A : State) (p : Nat) : UInt8 :=
+  -- Byte p mod 8 of a lane is its bits 8 (p mod 8) to 8 (p mod 8) + 7.
+  (A.getD (p / 8) >>> (8 * (p % 8)).toUInt64).toUInt8
+
 /-- The state with its first `k` lanes replaced by `M` and the other lanes kept.
 
 Overwriting known lanes is XORing in their difference, as in [the duplex][duplex], §6.2.

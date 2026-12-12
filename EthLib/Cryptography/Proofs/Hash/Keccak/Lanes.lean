@@ -436,7 +436,7 @@ theorem keccak256Read_eq_keccak256With {m : Type → Type} [Monad m] (f : State 
     Lanes4.bytes <$> keccak256Read f msg.size read = keccak256With f msg := by
   rw [keccak256With, keccak256ToLanesWith, keccak256Read, keccak256Read]
   unfold spongeAbsorb
-  rw [stateBeforeLastPermutation_congr f lanes_rate msg.size h]
+  rw [stateBeforeLastPermutation_congr f lanes_rate 0x01 msg.size h]
   rfl
 
 /-- Keccak-256 of a string of lanes is Keccak-256 of its bytes, over every permutation. -/

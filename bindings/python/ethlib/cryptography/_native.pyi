@@ -220,6 +220,10 @@ def keccak512(data: bytes, /) -> bytes:
     """Keccak-512 of a byte string, `KECCAK[1024](N, 512)` of FIPS 202 §5.2:"""
     ...
 
+def shake256(data: bytes, length: int, /) -> bytes:
+    """SHAKE256 of a byte string, with `length` bytes of output, as in FIPS 202 §6.2."""
+    ...
+
 def ethash_cache_size(block_number: int, /) -> int:
     """The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.2."""
     ...
