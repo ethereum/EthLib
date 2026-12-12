@@ -10,11 +10,9 @@ This file proves what DUPN, SWAPN and EXCHANGE do, and how their immediate byte 
 
 Each decoder is a bijection from the bytes it accepts onto its depths, inverse to its encoder.
 
-Each of the three instructions fails in this order:
+Each instruction first checks gas, then the immediate byte, then the stack depths.
 
-- first when it cannot pay its gas;
-- then with an invalid parameter when its immediate byte encodes no depth or pair;
-- last when the stack has no item at a depth, or when DUPN pushes onto a full stack.
+DUPN also checks that the stack has room for a new item.
 -/
 
 @[expose] public section
@@ -366,5 +364,90 @@ theorem swapnStep_of_gas_lt {evm : Evm fork Nat} (h : evm.gas < OPCODE_SWAPN) :
 theorem exchangeStep_of_gas_lt {evm : Evm fork Nat} (h : evm.gas < OPCODE_EXCHANGE) :
     exchangeStep evm = .error .outOfGas :=
   exchangeStep_of_charge_eq_error (by simp [GasMeter.charge, h])
+
+/-! ## Repeating an exchange -/
+
+/-- Exchanging the same two depths again restores the original stack. -/
+theorem exchangeItems_twice {s s' : Stack} {i j : Nat} (h : exchangeItems s i j = some s') :
+    exchangeItems s' i j = some s := by
+  cases ha : s.val[i]? with
+  | none => simp [exchangeItems, ha] at h
+  | some a =>
+  cases hb : s.val[j]? with
+  | none => simp [exchangeItems, ha, hb] at h
+  | some b =>
+  · simp only [exchangeItems, ha, hb] at h
+    cases h
+    obtain ⟨hi, hai⟩ := List.getElem?_eq_some_iff.mp ha
+    obtain ⟨hj, hbj⟩ := List.getElem?_eq_some_iff.mp hb
+    have e1 : ((s.val.set i b).set j a)[i]? = some b := by
+      by_cases hij : i = j
+      · subst hij
+        have : a = b := by rw [← hai, ← hbj]
+        simp [hi, this]
+      · simp [hi, Ne.symm hij]
+    have e2 : ((s.val.set i b).set j a)[j]? = some a := by
+      simp [hj]
+    unfold exchangeItems
+    simp only [e1, e2]
+    congr 1
+    apply Subtype.ext
+    apply List.ext_getElem?
+    intro k
+    simp only [List.getElem?_set, List.length_set]
+    by_cases hkj : j = k
+    · subst hkj
+      simp [hj, ← hbj]
+    · by_cases hki : i = k
+      · subst hki
+        simp [hi, hkj, ← hai]
+      · simp [hkj, hki]
+
+
+/-- A second SWAPN with the same immediate byte restores the original stack.
+
+The second frame starts with the stack from the first step, and its meter must pay for its step. -/
+theorem swapnStep_twice {evm mid next : Evm fork Meter} {gas : Meter}
+    (first : swapnStep evm = .ok mid) (stack : next.stack = mid.stack)
+    (byte : immediateByte next.code next.pc = immediateByte evm.code evm.pc)
+    (charge : GasMeter.charge next.gas OPCODE_SWAPN = .ok gas) :
+    swapnStep next = .ok (advance { next with gas, stack := evm.stack } 2) := by
+  obtain ⟨_, charged, rest⟩ := Base.bind_ok_iff.mp first
+  obtain ⟨_, _, rfl⟩ := chargeGas_eq_ok_iff_charge.mp charged
+  split at rest
+  · rename_i depth decoded
+    split at rest
+    · rename_i swapped exchanged
+      cases rest
+      have back : exchangeItems next.stack 0 depth = some evm.stack := by
+        rw [stack]
+        exact exchangeItems_twice exchanged
+      simp only [swapnStep, chargeGas, charge, bind, Except.bind, pure, Except.pure,
+        byte, decoded, back]
+    · cases rest
+  · cases rest
+
+/-- A second EXCHANGE with the same immediate byte restores the original stack.
+
+The second frame starts with the stack from the first step, and its meter must pay for its step. -/
+theorem exchangeStep_twice {evm mid next : Evm fork Meter} {gas : Meter}
+    (first : exchangeStep evm = .ok mid) (stack : next.stack = mid.stack)
+    (byte : immediateByte next.code next.pc = immediateByte evm.code evm.pc)
+    (charge : GasMeter.charge next.gas OPCODE_EXCHANGE = .ok gas) :
+    exchangeStep next = .ok (advance { next with gas, stack := evm.stack } 2) := by
+  obtain ⟨_, charged, rest⟩ := Base.bind_ok_iff.mp first
+  obtain ⟨_, _, rfl⟩ := chargeGas_eq_ok_iff_charge.mp charged
+  split at rest
+  · rename_i firstDepth secondDepth decoded
+    split at rest
+    · rename_i swapped exchanged
+      cases rest
+      have back : exchangeItems next.stack firstDepth secondDepth = some evm.stack := by
+        rw [stack]
+        exact exchangeItems_twice exchanged
+      simp only [exchangeStep, chargeGas, charge, bind, Except.bind, pure, Except.pure,
+        byte, decoded, back]
+    · cases rest
+  · cases rest
 
 end EthLib.Execution.Evm
