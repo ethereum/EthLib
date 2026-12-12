@@ -64,10 +64,10 @@ theorem encode_decode {bytes rest : List UInt8} {message : ByteArray}
           by_cases hlast : last = newline
           · simp [h0, hread, hlast, pure, Except.pure] at h
             obtain ⟨rfl, rfl⟩ := h
-            have length : body.length + 1 = L := by omega
-            refine ⟨by simpa [length] using hL, ?_⟩
+            have hsize : body.length + 1 = L := by omega
+            refine ⟨by simpa [hsize] using hL, ?_⟩
             rw [← hb, hsplit, hlast]
-            simp [encode, length]
+            simp [encode, hsize]
           · simp [h0, hread, hlast, throw, throwThe, MonadExceptOf.throw] at h
 
 /-- The decoder accepts exactly the encodings of messages that fit, then any bytes.
