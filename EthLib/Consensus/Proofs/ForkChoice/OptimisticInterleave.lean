@@ -26,7 +26,7 @@ namespace OptimisticStore
 
 /-- The optimistic store after it takes a block at a root, with that root optimistic or not.
 
-The optimistic sync guide gives no rule for this store, so this definition is a model of EthLib.
+The optimistic sync guide gives no rule that inserts a block by root, so this is a model of EthLib.
 
 The node takes the block that its fork choice takes, at the same root.
 
