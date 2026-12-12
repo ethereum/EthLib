@@ -657,7 +657,7 @@ theorem LinkedBids.of_blocks (linked : store.LinkedBids)
     (blocks : after.blocks = store.blocks) : after.LinkedBids :=
   linked.mono fun _ _ found => blocks ▸ found
 
-/-- A block keeps each state naming hashes of the bid of the block at its root.
+/-- After a block, each state still names hashes of the bid of the block at its root.
 
 The new state leaves the block's own bid as the latest bid, and its parent hash as the latest hash.
 -/

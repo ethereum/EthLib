@@ -9,13 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `OptimisticStore.Interleaved` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) steps the optimistic store and the fork choice store of a node from Gloas, through imports of a new block into both stores, optimistic imports of a payload, valid payloads, invalid payloads, and steps to any fork choice store with the same blocks and states, such as the store after a tick, an attestation or an envelope ([#6151](https://github.com/ethereum/EthLib/pull/6151), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  `OptimisticStore.importBlock` (new, same file) is a model of EthLib for the import of a block into the optimistic store, which the optimistic sync guide does not give.
-  `OptimisticStore.importPayload` (new, same file) adds the root of a block whose payload is imported optimistically, where the guide tracks the hash of the payload.
+- In Lean, `OptimisticStore.Interleaved` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) steps the optimistic store and the fork choice store of a node from Gloas, through imports of a new block into both stores, optimistic imports of a payload, new heads of the optimistic store, valid payloads, invalid payloads, and steps to any fork choice store with the same blocks and states, such as the store after a tick, an attestation or an envelope ([#6151](https://github.com/ethereum/EthLib/pull/6151), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  Its import of a block into the optimistic store is a choice of EthLib, which the optimistic sync guide does not give.
+  Its optimistic import of a payload adds the root of the block, where the guide tracks the hash of the payload.
   `OptimisticStore.Interleaved.premises` (new, same file) shows that after any steps the fork choice store is ancestor closed in the optimistic store, with linked bids, each known parent below its child and each optimistic root known.
   It assumes that the anchor block sits at or before the slot of the anchor state, and that the anchor state names hashes of the bid of the anchor block.
   `OptimisticStore.Interleaved.onInvalidatedPayload_removeFullDescendants` (new, same file) gives the relation between the two removals of an invalid payload after any steps.
-  `Store.StatesKeepBidHashes.of_maps` and `Store.LinkedBids.of_blocks` (`Consensus/Proofs/ForkChoice/Reachable.lean`) are now public, and the steps that keep the blocks and states read them.
+  `Store.StatesKeepBidHashes.of_maps` and `Store.LinkedBids.of_blocks` (`Consensus/Proofs/ForkChoice/Reachable.lean`) are now public, and the step of `OptimisticStore.Interleaved` to a store with the same blocks and states reads them.
   `Store.LinkedBids.onBlock` and `Store.StatesKeepBidHashes.onBlock` (new, `Consensus/Proofs/ForkChoice/Reachable.lean`) state the block steps, and the proofs of `Store.Reachable.linkedBids` and `Store.Reachable.statesKeepBidHashes` now read them.
   `Store.Linked.removeFullDescendants` and `Store.StatesKeepBidHashes.removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) state the removal steps, and the proof of `Store.Linked.onInvalidPayload` now reads the first.
 

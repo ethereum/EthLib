@@ -24,35 +24,11 @@ variable {preset : Preset} {fork : Fork}
 
 namespace OptimisticStore
 
-/-- The optimistic store after it takes a block at a root.
-
-The optimistic sync guide gives no rule that inserts a block by root, so this is a model of EthLib.
-
-The node takes the block that its fork choice takes, at the same root.
-
-From Gloas the block is checked in full, so its root does not join the optimistic roots. -/
-def importBlock (store : OptimisticStore preset fork) (root : Root)
-    (block : BeaconBlock preset fork) : OptimisticStore preset fork :=
-  { store with blocks := store.blocks.insert root block }
-
-/-- The optimistic store after the payload of the block at a root is imported optimistically.
-
-The root of the block joins the optimistic roots, a model of EthLib.
-
-The optimistic sync guide tracks the hash of the payload instead. -/
-def importPayload (store : OptimisticStore preset fork) (root : Root) :
-    OptimisticStore preset fork :=
-  { store with optimisticRoots := root :: store.optimisticRoots }
-
 variable (config : Config) (anchorState : BeaconState preset fork)
   (anchorBlock : BeaconBlock preset fork) (gloas : .glamsterdam ≤ fork) in
 /-- From Gloas, an optimistic store and a fork choice store of one node, from an anchor.
 
-The fork choice store starts reachable from the anchor, with the blocks of the optimistic store.
-
-A later step gives the fork choice store any store with the same blocks and states.
-
-Or it imports a new block into both stores, imports a payload optimistically, or judges one. -/
+Each step below changes one store or both, and the steps come in any order. -/
 inductive Interleaved : OptimisticStore preset fork → Store preset fork → Prop where
   /-- A reachable store, with an optimistic store of the same blocks whose roots it knows.
 
@@ -68,6 +44,10 @@ inductive Interleaved : OptimisticStore preset fork → Store preset fork → Pr
       after.blockStates = store.blockStates → Interleaved optimistic after
   /-- A new block that both stores take at its root.
 
+  The guide gives no rule that inserts a block by root, so this step is a choice of EthLib.
+
+  From Gloas only the payload of a block may be optimistic, so the root is not optimistic yet.
+
   Its root must differ from the parent root of the anchor. -/
   | importBlock {optimistic : OptimisticStore preset fork} {store after : Store preset fork}
       {checks : SignatureChecks} {sources : BlockSources preset fork}
@@ -75,14 +55,20 @@ inductive Interleaved : OptimisticStore preset fork → Store preset fork → Pr
     Interleaved optimistic store → SszType.hashTreeRoot signed.message = .ok root →
       store.blocks[root]? = none → store.onBlock config checks sources signed = .ok after →
       root ≠ anchorBlock.parentRoot →
-      Interleaved (optimistic.importBlock root signed.message) after
+      Interleaved { optimistic with blocks := optimistic.blocks.insert root signed.message } after
   /-- The payload of a block that the fork choice store knows, imported optimistically.
+
+  The root of the block joins the optimistic roots, where the guide tracks the payload hash.
 
   The fork choice side of the envelope is a step with the same blocks and states. -/
   | importPayload {optimistic : OptimisticStore preset fork} {store : Store preset fork}
       {root : Root} :
     Interleaved optimistic store → store.blocks.contains root →
-      Interleaved (optimistic.importPayload root) store
+      Interleaved { optimistic with optimisticRoots := root :: optimistic.optimisticRoots } store
+  /-- A new head of the optimistic store, after a run of the fork choice. -/
+  | head {optimistic : OptimisticStore preset fork} {store : Store preset fork}
+      {head : ForkChoiceNode} :
+    Interleaved optimistic store → Interleaved { optimistic with head := head } store
   /-- A payload that the execution layer finds valid. -/
   | validated {optimistic kept : OptimisticStore preset fork} {store : Store preset fork}
       {root : Root} :
@@ -115,7 +101,8 @@ private theorem InterleavedHolds.importBlock {optimistic : OptimisticStore prese
     (rooted : SszType.hashTreeRoot signed.message = .ok root) (fresh : store.blocks[root]? = none)
     (added : store.onBlock config checks sources signed = .ok after)
     (notOrphanParent : root ≠ orphanParent) :
-    InterleavedHolds (optimistic.importBlock root signed.message) after orphanParent := by
+    InterleavedHolds { optimistic with blocks := optimistic.blocks.insert root signed.message }
+      after orphanParent := by
   obtain ⟨closed, linked, unknownBefore, hashes, bids, tracked⟩ := holds
   have new : ¬ store.blocks.contains root := by
     simp [Std.TreeMap.contains_eq_isSome_getElem?, fresh]
@@ -131,7 +118,9 @@ private theorem InterleavedHolds.importBlock {optimistic : OptimisticStore prese
   have parentNe : signed.message.parentRoot ≠ root := fun same => by
     rw [same, fresh] at parentKnown
     cases parentKnown
-  have imported : (optimistic.importBlock root signed.message).blocks =
+  have imported :
+      ({ optimistic with blocks := optimistic.blocks.insert root signed.message } :
+        OptimisticStore preset fork).blocks =
       optimistic.blocks.insert root signed.message := rfl
   refine ⟨⟨fun r b found => ?_, fun r b p found parentFound => ?_⟩,
     linked.insert fresh notOrphanParent parentState earlier atSlot blocks states, unknown,
@@ -201,6 +190,10 @@ private theorem Interleaved.holds {optimistic : OptimisticStore preset fork}
     rcases List.mem_cons.mp member with rfl | earlier
     · exact known
     · exact tracked r earlier
+  | head _ holds =>
+    -- The facts read only the blocks and the optimistic roots, which a new head keeps.
+    obtain ⟨closed, linked, unknown, hashes, bids, tracked⟩ := holds
+    exact ⟨⟨closed.kept, closed.parents⟩, linked, unknown, hashes, bids, tracked⟩
   | validated _ validated holds =>
     obtain ⟨closed, linked, unknown, hashes, bids, tracked⟩ := holds
     obtain ⟨ancestors, -, stays, -, blocks⟩ := OptimisticStore.onValidPayload_spec _ validated
@@ -209,10 +202,11 @@ private theorem Interleaved.holds {optimistic : OptimisticStore preset fork}
       linked, unknown, hashes, bids, fun r member => tracked r ((stays r).mp member).1⟩
   | @invalidated _ _ _ after _ _ invalidated removed holds =>
     obtain ⟨closed, linked, unknown, hashes, bids, tracked⟩ := holds
-    obtain ⟨closed', bids', -, tracked'⟩ := closed.onInvalidatedPayload_removeFullDescendants gloas
-      bids linked.parentsBelow tracked invalidated removed
-    refine ⟨closed', linked.removeFullDescendants removed, ?_,
-      hashes.removeFullDescendants removed, bids', tracked'⟩
+    obtain ⟨closedAfter, bidsAfter, -, trackedAfter⟩ :=
+      closed.onInvalidatedPayload_removeFullDescendants gloas bids linked.parentsBelow tracked
+        invalidated removed
+    refine ⟨closedAfter, linked.removeFullDescendants removed, ?_,
+      hashes.removeFullDescendants removed, bidsAfter, trackedAfter⟩
     -- A removal only drops blocks.
     cases found : after.blocks[anchorBlock.parentRoot]? with
     | none => rfl
@@ -237,6 +231,8 @@ theorem Interleaved.premises {optimistic : OptimisticStore preset fork}
     -- Assume that the anchor state names hashes of the bid of the anchor block.
     --
     -- The state after the anchor block meets that, with no payload of the anchor applied.
+    --
+    -- An anchor whose block names a zero bid meets it only if its state names zero hashes too.
     (anchorHashes : ∀ gloas : .glamsterdam ≤ fork,
       (anchorState.latestBlockHash gloas =
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
@@ -251,10 +247,9 @@ theorem Interleaved.premises {optimistic : OptimisticStore preset fork}
   have holds := interleaved.holds anchorSlot anchorHashes
   ⟨holds.closed, holds.bids, holds.linked.parentsBelow, holds.tracked⟩
 
-/-- From Gloas, an invalid payload after any steps drops an optimistic root as the fork choice does.
+/-- From Gloas, after any steps, the two removals of an invalid payload stay related.
 
-An optimistic root stays exactly when it is not the first invalid block and the fork choice has it.
--/
+An optimistic root stays exactly when it is not the first invalid block and its block stays. -/
 theorem Interleaved.onInvalidatedPayload_removeFullDescendants
     {optimistic kept : OptimisticStore preset fork} {store after : Store preset fork}
     (interleaved : Interleaved config anchorState anchorBlock gloas optimistic store)
