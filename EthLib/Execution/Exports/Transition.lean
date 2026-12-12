@@ -24,7 +24,8 @@ public section
 
 namespace EthLib.Execution.Blocks.Exports
 
-open EthLib.Exports (Result PyValue UnreadArgument executionForkOfName pyExport toResult)
+open EthLib.Exports (Result PyValue UnreadArgument executionForkOfName pyExport rejectArgument toPy
+  toResult)
 open EthLib.Base
 open EthLib.Serialization.Rlp
 open EthLib.Execution.Transactions.Exports (stateEntryItem)
@@ -59,6 +60,12 @@ def chainOf (config : PyValue) (state : ByteArray)
 def accountsItem (state : Execution.State.State) : Except Execution.State.StateError Item :=
   .list <$> state.accounts.toList.mapM fun (address, account) =>
     stateEntryItem state address account
+
+/-- The accounts of a state in RLP form, or the error of a missing code. -/
+def accountsBytes (state : Execution.State.State) : Result ByteArray := do
+  -- An account whose code the state lacks fails with the code of its state error.
+  let accounts ← toResult none (accountsItem state)
+  toResult none ((encode accounts).mapError fun e => UnreadArgument.mk s!"result: {reprStr e}")
 
 /-- A block from the name of its fork and its RLP form, with its transactions decoded.
 
@@ -107,10 +114,7 @@ def stateTransitionOf (verifiers : Evm.ProofVerifiers) (args : TransitionArgs) :
   let post ← toResult none (stateTransition chain block checkSeal)
   let root ← State.Exports.rootOf post
   -- An account whose code the state after the block lacks fails with the code of its state error.
-  let accounts ← toResult none (accountsItem post)
-  let accounts ← toResult none ((encode accounts).mapError
-    fun e => UnreadArgument.mk s!"result: {reprStr e}")
-  return (root, accounts)
+  return (root, ← accountsBytes post)
 
 /-- The fields of a genesis header that a chain chooses, in the order of the header.
 
@@ -148,5 +152,20 @@ The fields are in the order of the header, from the beneficiary to the slot numb
 @[export eth_genesis_block]
 def genesisExport (args : PyValue) : Result PyValue :=
   pyExport genesisOf args
+
+/-- The accounts of both PQ registration contracts of EIP-8483, as RLP state entries.
+
+They are the accounts that hegota-devnet-0 adds to its genesis allocation. -/
+def pqRegistrationPredeploysOf : Result ByteArray :=
+  -- The state holds the code of each account, so no state error can occur.
+  accountsBytes (PqRegistrationPredeploys.installAll ⟨∅, ∅, ∅⟩)
+
+/-- The accounts of both PQ registration contracts of EIP-8483, as RLP state entries.
+
+It takes no argument. -/
+@[export eth_pq_registration_predeploys]
+def pqRegistrationPredeploysExport : PyValue → Result PyValue
+  | .tuple #[] => return toPy (← pqRegistrationPredeploysOf)
+  | _ => rejectArgument none "expected no argument"
 
 end EthLib.Execution.Blocks.Exports

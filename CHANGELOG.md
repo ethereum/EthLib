@@ -3292,6 +3292,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, the PQ registration contracts of EIP-8483 move to the provisional addresses of [hegota-devnet-0](https://notes.ethereum.org/@ethpandaops/hegota-devnet-0).
+  EthLib holds their code and genesis state.
+  `VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS` is `0x0000A087e18201ADFAb5f03b33Cb571F7E158344` and `BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS` is `0x00001d225e8c1148b8f9C412a514727f9808ee20` (`Execution/SystemContracts.lean`).
+  Both move again to addresses that end in `8483` if [ethpandaops/ethereum-genesis-generator#358](https://github.com/ethpandaops/ethereum-genesis-generator/pull/358) and [ethpandaops/dora#968](https://github.com/ethpandaops/dora/pull/968) merge.
+  `Execution/Blocks/PqRegistrationPredeploys.lean` (new) holds the runtime code of EIP-8483 at 03b1c726 for [validators](https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#bytecode), 1,297 bytes, and [builders](https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#builder-contract-bytecode), 1,275 bytes.
+  `PqRegistrationPredeploys.installAll` (new) adds both contracts to a state, as the devnet's genesis does.
+  Each has nonce 1, no ether, its code, and `2^256 - 2` in storage slot 0.
+  The Python function `ethlib.execution.blocks.pq_registration_predeploys` (new) returns those two accounts as RLP state entries, which `state_root` reads.
+  Migration: a caller that wrote the old addresses uses the new ones.
+
 - In Lean on the PQ branch, `EthLib.Execution.Evm.Logic.extendMemory_of_le` moves from `Execution/Proofs/Evm/Logic/Region.lean` to `Execution/Proofs/Evm/Gas/Memory.lean`, as `EthLib.Execution.Evm.extendMemory_of_le`, so that the instruction proofs use it.
   Its statement does not change.
   A caller that writes `Logic.extendMemory_of_le`, or that opens only `EthLib.Execution.Evm.Logic`, now names `EthLib.Execution.Evm.extendMemory_of_le`.

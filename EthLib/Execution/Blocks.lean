@@ -10,6 +10,7 @@ public import EthLib.Execution.Blocks.Genesis
 public import EthLib.Execution.Blocks.Header
 public import EthLib.Execution.Evm.Log
 public import EthLib.Execution.Blocks.Ommers
+public import EthLib.Execution.Blocks.PqRegistrationPredeploys
 public import EthLib.Execution.Blocks.ProofOfWork
 public import EthLib.Execution.Blocks.Receipt
 public import EthLib.Execution.Blocks.Rewards

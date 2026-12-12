@@ -85,6 +85,11 @@ eth_genesis_block(
 );
 
 extern lean_object*
+eth_pq_registration_predeploys(
+  lean_object* args
+);
+
+extern lean_object*
 eth_block_validate_header(
   lean_object* args
 );
@@ -357,4 +362,12 @@ py_genesis_block(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_genesis_block, args, 3, BLOCK_ERROR);
+}
+
+PyObject*
+py_pq_registration_predeploys(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_pq_registration_predeploys, args, 0, BLOCK_ERROR);
 }

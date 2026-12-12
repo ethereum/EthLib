@@ -153,6 +153,11 @@ def genesis_block(
     return _native.genesis_block(fork, params, state)
 
 
+def pq_registration_predeploys() -> bytes:
+    """The accounts of both PQ registration contracts of EIP-8483, as RLP state entries."""
+    return _native.pq_registration_predeploys()
+
+
 __all__ = [
     "header_hash",
     "reencode",
@@ -171,6 +176,7 @@ __all__ = [
     "dao_extra_data_valid",
     "state_transition",
     "genesis_block",
+    "pq_registration_predeploys",
     "INITIAL_BASE_FEE",
     "BlobSchedule",
     "RecentBlock",
