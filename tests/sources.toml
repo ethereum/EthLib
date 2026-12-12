@@ -44,17 +44,10 @@ directories = [
 
 # The pq branch of consensus-specs, which no release holds yet, beside the pinned release.
 # Its vectors are generated at its pinned commit.
-# tests/consensus/pq/README.md records the command.
+# The README of each directory records the command.
 [repositories."ethereum/consensus-specs, branch pq"]
-commit = "901d0903e7f59fba1243f9ad3bd8e2d490560360"
-directories = ["tests/consensus/pq"]
-
-# The master branch of consensus-specs at the merge of pull request 5975, which no release holds.
-# Its Heze vectors of the validator PQ registration request were generated at that commit.
-# tests/consensus/heze_pq_registration/README.md records the command.
-[repositories."ethereum/consensus-specs, branch master"]
-commit = "bfc0d92d6f4e025a8c0e46269cee16bdf3ddd977"
-directories = ["tests/consensus/heze_pq_registration"]
+commit = "ba67f6b06e2bfd082f0b70688c47b55c01b75a63"
+directories = ["tests/consensus/heze_pq_registration", "tests/consensus/pq"]
 
 [repositories."ethereum/beacon-APIs"]
 commit = "9341b5ce809aeff0d62ca3bbdd3f591fe020238a"

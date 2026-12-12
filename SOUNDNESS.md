@@ -66,7 +66,7 @@ Some of them state a security property.
 The unforgeability of BLS signatures holds for a scheme that EthLib's signing and verification compute.
 The accountable safety and the plausible liveness of Casper FFG hold for an abstract model of votes.
 Plausible liveness also holds on the beacon chain from Altair to Fulu, outside the epochs just before the Electra upgrade, under conditions on the states of the continuation.
-From PQ it holds with votes of the current epoch only, under three more assumptions: no collision of Keccak-256 among the legacy keys, ordered withdrawal delays, and consolidation backlogs before PQ that fit the delay for unregistered validators.
+From PQ it holds with votes of the current epoch only, under three more assumptions: no collision of SHAKE256 among the legacy keys, ordered withdrawal delays, and consolidation backlogs before PQ that fit the delay for unregistered validators.
 From PQ it also holds with the late votes of the epoch before, under the same three assumptions, with the plain two thirds of the stake and the margin, over four epochs.
 The evaluation binding of single KZG proofs reduces to the strong Diffie–Hellman problem.
 The binding of the batch check of KZG openings reduces to the same problem, or to a challenge that is a root of a nonzero polynomial.
@@ -6808,7 +6808,7 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
   `plausible_liveness_beacon_pq_of_share` derives that from a cap on the active balances and room in the honest stake for those validators at the cap.
   With equal balances at the cap, the same active set over the window and the margin set aside, that room is the honest share threshold, plus two validators for the rounding: `35 / 48` on mainnet and `11 / 12` on minimal (`enough_of_honestShare`).
   With unequal balances the cap is the largest balance, so the room grows with it.
-- Assume that no two keys of the run derive one legacy key at the upgrade to PQ (`LegacyKeyCollision`); such a pair would be a collision of Keccak-256.
+- Assume that no two keys of the run derive one legacy key at the upgrade to PQ (`LegacyKeyCollision`); such a pair would be a collision of SHAKE256 at 36 bytes.
 - Assume that the delay for unregistered validators is at least the least withdrawal delay (`Config.WithdrawalDelaysOrdered`).
   Mainnet and minimal meet it (`Config.withdrawalDelaysOrdered_mainnet`, `Config.withdrawalDelaysOrdered_minimal`).
 - Assume that each state of the run from genesis to `x` has a consolidation backlog that fits the delay for unregistered validators (`Run.ConsolidationBacklogsBounded`).
@@ -6906,7 +6906,7 @@ These theorems have one other case, an anchor state that hashes to the zero root
 `Store.Reachable.finalized_ancestor_or_accountable` (`Consensus/Proofs/ForkChoice/CheckpointAncestry.lean`) ties together the two checkpoints of the store, which may come from the states of different blocks.
 The finalized epoch is at or before the anchor epoch, or the finalized checkpoint is on the chain of the justified checkpoint at the first slot of its epoch.
 Otherwise two runs from the anchor to the held states behind the two checkpoints bound the unslashed active stake at the anchor state by the accountable stake, or show hash evidence.
-A last alternative is that two different keys of the run to the anchor derive one legacy key at the upgrade to PQ, a collision of Keccak-256.
+A last alternative is that two different keys of the run to the anchor derive one legacy key at the upgrade to PQ, a collision of SHAKE256 at 36 bytes.
 A checkpoint may come from one justification and finalization step on a held state, as fork choice runs it; `accountable_safety_justified_terminal` (`Safety.lean`) states direct accountable safety for such views.
 The drift of that bound is counted from the anchor, so the bound loosens as the justified epoch moves away from the anchor epoch.
 The theorem assumes that every block was imported with the setting of the signature checks of the run from genesis, and that no upgrade is due at a held slot.
@@ -6990,7 +6990,7 @@ The terminal form also needs that floor at the last state of each view that take
 A run may cross every upgrade before PQ that the transition of this revision defines, from a genesis before Altair.
 The upgrade to PQ rewrites the key field of every validator, so a key names one validator only on one side of it.
 So when a run reaches PQ, `accountable_safety` and its forms assume that the last common state `x` is at PQ or later (`PqInSharedPrefix`, `DirectSafety/Settled.lean`).
-They then add the alternative that two keys of the shared prefix derive one legacy key at the upgrade, a collision of Keccak-256 (`LegacyKeyCollision`, `Consensus/Proofs/Transition/ValidatorKeysPq.lean`).
+They then add the alternative that two keys of the shared prefix derive one legacy key at the upgrade, a collision of SHAKE256 at 36 bytes (`LegacyKeyCollision`, `Consensus/Proofs/Transition/ValidatorKeysPq.lean`).
 `accountable_safety_of_lt_pq` and `accountable_safety_third_of_lt_pq` are the forms for runs that end before PQ, without that alternative.
 A quorum counts a vote under the key of its own state, so the step that cast the vote must be on the same side of PQ.
 Each step from the first slot of the earlier finalized epoch is then on the side of PQ of the end of its run (`PqSettledFrom`), since with the upgrade in the shared prefix the tails do not cross it, and a vote for a later target is cast in a block at or after that slot.
@@ -7123,7 +7123,7 @@ A registered source ahead of it in the queue keeps its withdrawable epoch.
 Without the assumption, that epoch can be later, so the pass of the queue stops there and keeps the unregistered source after it can withdraw.
 With the mainnet delays of 256 and 16384 epochs, the assumption fails only when the earliest consolidation epoch is more than 16128 epochs, about 72 days, past the fork epoch of PQ.
 The internal lemmas of the a priori drift carry both assumptions in their PQ guard (`Internal.PqGuard`, `DirectSafety/Apriori/Contracts/FirstDrop.lean`), only for a window at PQ.
-The guard also asks that the window not cross into PQ, and that no two keys of the branch derive one legacy key, which would be a collision of Keccak-256.
+The guard also asks that the window not cross into PQ, and that no two keys of the branch derive one legacy key, which would be a collision of SHAKE256 at 36 bytes.
 `source_safety_of_weakSubjectivityPeriod` (`DirectSafety/WeakSubjectivity.lean`) puts the envelope into the weak subjectivity margin, from Electra and before Gloas.
 `sourceDrift_le_envelope` splits the envelope into three churns `c` per epoch of its window, with `c` the balance churn at `x`, and an excess, `envelopeExcess`.
 Exits take two envelope rates per epoch, and deposits and the consolidation charge share the third.
@@ -7286,7 +7286,7 @@ From Electra it also includes `roundingBudget` and `dueConsolidationCarry`.
 From PQ the window assignment count, which the whistleblower allowance reads, also counts a slashed key that exits before it activates.
 A legacy deposit at PQ creates such a key: it gets its exit at once, and later it can still get an activation epoch.
 It is then slashable from that activation until its withdrawable epoch, although it is never active.
-Slashing it needs a valid signature under its legacy leanXMSS key, which Keccak-256 derives from its BLS key, so no one knows a secret key for it.
+Slashing it needs a valid signature under its legacy leanXMSS key, which SHAKE256 derives from its BLS key, so no one knows a secret key for it.
 The model does not use that fact and counts the key conservatively, as a window assignment paid by the deposit churn (`windowAssignments_le_budget`).
 The activation ledger charges such a key like any other until it can withdraw, and nothing after, unless it is slashed (`Internal.preKeyCharge`).
 The remaining terms cover the edges of the window.
@@ -8502,13 +8502,14 @@ The reader of a request refuses more than 64 identifiers in a query string with 
 From Gloas, the builders answer follows the same rule, with the status that the state gives each builder.
 `stateBuilders_mem` says which entries it holds, and `stateBuilders_nodup` that each index appears at most once.
 `resolveBuilderId_index` and `resolveBuilderId_pubkey` say which builder an index or, before PQ, a 48-byte public key names.
-From PQ the keys of validators and builders are 32-byte leanXMSS keys.
+From PQ the keys of validators and builders are 36-byte leanXMSS keys.
 For validators, [ethereum/beacon-APIs#684](https://github.com/ethereum/beacon-APIs/pull/684) (head [e20171e](https://github.com/barnabasbusa/beacon-APIs/blob/e20171e840de95fe00df0964ade75c6da017d209/apis/beacon/states/validator.yaml)), still open, adds any 32 bytes from PQ to the identifiers, and keeps any 48 bytes at every fork.
+That head predates the 144-bit leanXMSS, so EthLib reads the key form as any 36 bytes, the size of a key.
 For builders, the pinned schema has no form for such keys, and EthLib follows the reading proposed in [barnabasbusa/beacon-APIs#1](https://github.com/barnabasbusa/beacon-APIs/pull/1) (head [e04a462](https://github.com/tcoratger/beacon-APIs/blob/e04a462036fd969529b83eeaf112567d94d2b98e/apis/beacon/states/builders.yaml)), still open, on top of ethereum/beacon-APIs#684.
 Both registries read and resolve an identifier with one reader and one resolver (`parseRegistryId`, `resolveRegistryId`), at the fork of the state.
-From PQ an identifier may also be any 32 bytes, and a 48-byte key names no validator and no builder: the source says that a key that matches none gives no entry and no error.
-The 48-byte form of 16 zero bytes then a leanXMSS key, which execution requests use, names none either.
-Before PQ, a 32-byte key gets code 400 (`parseValidatorId_xmssPubkey_before`, `parseBuilderId_xmssPubkey_before`).
+From PQ an identifier may also be any 36 bytes, and a 48-byte key names no validator and no builder: the source says that a key that matches none gives no entry and no error.
+The 48-byte form of 12 zero bytes then a leanXMSS key, which execution requests use, names none either.
+Before PQ, a 36-byte key gets code 400 (`parseValidatorId_xmssPubkey_before`, `parseBuilderId_xmssPubkey_before`).
 `parseValidatorId_before` shows that before PQ a validator identifier is an index or any 48-byte key, so the reader is unchanged before PQ, and `parseBuilderId_eq` that a builder identifier reads as a validator identifier, with the builder error.
 `resolveValidatorId_parse_xmssPubkey` and `resolveBuilderId_parse_xmssPubkey` show that from PQ the hex text of a leanXMSS key names the first validator or builder of the registry that holds it.
 `parseValidatorId_pubkey` and `resolveValidatorId_pubkey_pq` show that from PQ a 48-byte key reads with no error but names no validator, and `resolveValidatorId_xmssPubkey_before` that before PQ a leanXMSS key names none; the builder theorems of the same names say the same of builders.
@@ -10442,7 +10443,7 @@ A later switch to compounding credentials leaves the registrations as they are (
 
 From PQ, a legacy deposit names the leanXMSS key derived from its BLS key, and no signature is checked.
 [EIP-8530 at `94433ac7`](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests) states only what a legacy deposit to a new key does; a legacy deposit to a known key keeps the earlier top-up rule, which sets no condition on its withdrawal credentials.
-The `pq` branch of consensus-specs at `901d0903e` does the same, for [validators](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/_features/pq/beacon-chain.md#modified-apply_pending_deposit) and for [builders](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/_features/pq/beacon-chain.md#modified-process_builder_deposit_request), and so does EthLib.
+The `pq` branch of consensus-specs at `ba67f6b` does the same, for [validators](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#modified-apply_pending_deposit) and for [builders](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#modified-process_builder_deposit_request), and so does EthLib.
 For a validator that is `applyPendingDeposit` (`Consensus/Transition/Operations.lean`), and for a builder `applyBuilderDeposit` (`Consensus/Transition/BuilderRequests.lean`).
 The derived key is public once the BLS key is, so anyone can deposit to it first, with credentials of their own.
 A legacy deposit sent after that tops up the validator or builder that the first deposit made, and the amount goes to the withdrawal credentials of that first deposit, or for a builder to its execution address.
@@ -10984,12 +10985,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 582 operations and 29 size constants.
-The Python extension calls 582 of the operations and 29 of the constants.
+Lean exports 583 operations and 29 size constants.
+The Python extension calls 583 of the operations and 29 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12475 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2800), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (282), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `leansphincs.c` (42), `libp2p.c` (187), `module.c` (1507), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `test_docstrings.h` (17), `test_exports.c` (112), `transactions.c` (223), `trie.c` (115), `wrappers.h` (875), `x25519.c` (21).
+12505 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2800), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (282), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `leansphincs.c` (42), `libp2p.c` (187), `module.c` (1508), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `test_docstrings.h` (17), `test_exports.c` (112), `transactions.c` (223), `trie.c` (115), `wrappers.h` (876), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.
@@ -11102,8 +11103,8 @@ The specification requires no package.
 The package requires Mathlib, at `v4.36.0`, commit `fc4f59e`.
 The package requires PolyFun, at `7f64d8b`.
 The package requires VCVio, at `de1c84d`.
-The package requires statement, at `c61a17c`.
-The package requires «lean-xmss-security», at `c61a17c`.
+The package requires statement, at `ae8153d`.
+The package requires «lean-xmss-security», at `ae8153d`.
 Only the proofs import them.
 The Lean toolchain is `leanprover/lean4:v4.36.0`.
 <!-- end generated -->

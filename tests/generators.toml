@@ -53,15 +53,10 @@ version = "consensus-specs v1.7.0-beta.6 (dbc6c68e), with the libraries of its u
 source = "tests/consensus/large_amounts/README.md"
 imports = ["eth_consensus_specs"]
 
-[generators."pyspec pq 901d0903"]
+[generators."pyspec pq ba67f6b0"]
 computes = "the consensus-specs Python specification of the pq branch, run by its reference-test plugin, with leanXMSS in py-lean-pq, BLS in py_arkworks_bls12381, SSZ in eth-ssz-specs and Snappy in python-snappy"
-version = "consensus-specs pq (901d0903), py-lean-pq 0.22.0, eth-ssz-specs 0.2.0, py_arkworks_bls12381 0.5.0, python-snappy 0.7.3 on cramjam 2.11.0, as its uv.lock gives them"
+version = "consensus-specs pq (ba67f6b0), py-lean-pq 0.23.0b3, eth-ssz-specs 0.2.0, py_arkworks_bls12381 0.5.0, python-snappy 0.7.3 on cramjam 2.11.0, as its uv.lock gives them"
 source = "tests/consensus/pq/README.md"
-
-[generators."pyspec master bfc0d92d"]
-computes = "the consensus-specs Python specification of the master branch, run by its reference-test plugin, with BLS in py_arkworks_bls12381, SSZ in eth-ssz-specs and Snappy in python-snappy"
-version = "consensus-specs master (bfc0d92d), eth-ssz-specs 0.2.0, py_arkworks_bls12381 0.5.0, python-snappy 0.7.3 on cramjam 2.11.0, as its uv.lock gives them"
-source = "tests/consensus/heze_pq_registration/README.md"
 
 [generators."pyspec v1.7.0-alpha.12"]
 computes = "the consensus-specs Python specification, run by its reference-test plugin, with BLS in py_arkworks_bls12381 and SSZ in eth-remerkleable"
@@ -378,11 +373,11 @@ generator = "pyspec v1.7.0-beta.6"
 
 [[directories."tests/consensus/pq"]]
 cases = ["minimal/**", "mainnet/**"]
-generator = "pyspec pq 901d0903"
+generator = "pyspec pq ba67f6b0"
 
 [[directories."tests/consensus/heze_pq_registration"]]
 cases = ["minimal/**"]
-generator = "pyspec master bfc0d92d"
+generator = "pyspec pq ba67f6b0"
 
 [[directories."tests/consensus/transition"]]
 cases = ["**"]

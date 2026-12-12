@@ -3292,6 +3292,24 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, leanXMSS and the VRF tree move to 144 bits, as consensus-specs `pq` at [`ba67f6b`](https://github.com/ethereum/consensus-specs/tree/ba67f6b06e2bfd082f0b70688c47b55c01b75a63) and leanVM at [`ae8153d`](https://github.com/leanEthereum/leanVM/tree/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0) define them (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  A leanXMSS key (`XMSS_PUBKEY_SIZE`) and a VRF root (`VRFRoot`, new) take 36 bytes, a signature (`XMSS_SIGNATURE_SIZE`) 1894 bytes, and a signed message 36 bytes: the 32-byte signing root followed by 4 zero bytes (`padToMessage`, new).
+  `XMSSProver.sign`, `XMSSChecks.verify`, `XMSSAggregateStatement.message` and every theorem that states a leanXMSS signature take that 36-byte message.
+  The VRF tree has depth 32 (`VRF_TREE_DEPTH`), and its secrets, leaves and nodes hash with SHAKE256 read to 36 bytes (`shake256`, `shake256To36`, new in `Cryptography/Hash/Keccak.lean`); a secret is 36 bytes of a batch of 1024 (`VRF_SECRET_BATCH_SIZE`, new).
+  The legacy key and VRF root of a BLS key are SHAKE256 at 36 bytes, and a deposit names a leanXMSS key after 12 zero bytes (`XMSS_DEPOSIT_PREFIX`), its VRF root being the first 36 bytes of the signature field.
+  The Heze PQ data of a validator is 72 bytes and that of a builder 36 (`pqKey`, `pqVrfRoot`), and on the execution side the validator `pq_data` of EIP-8483 at `03b1c726` is 72 bytes (`VALIDATOR_PQ_DATA_SIZE`).
+  `computeVrfSecret_eq`, `computeLegacyXmssPubkey_eq`, `computeLegacyVrfRoot_eq`, `computeDepositVrfRoot_append`, `computeDepositVrfRoot_requestPubkey`, `pqKey_append`, `pqVrfRoot_append`, `pqKey_append_pqVrfRoot` and `Builder.xmssPubkeyAt_of_pq` state the new sizes and hashes.
+  Python: `keccak.shake256` (new) binds the SHAKE256 export, and the sizes of the PQ containers change with the above.
+
+- In Lean and Python on the PQ branch, the leanSPHINCS verifier of EIP-8141 rejects every proof.
+  leanVM at `ae8153d` defines only a 144-bit leanSPHINCS, with 36-byte keys and messages and 5646-byte signatures, while EIP-8141 takes the 128-bit one with 32-byte keys and messages.
+  `ProofVerifiers.leanVM` is removed, and the exports pass `ProofVerifiers.rejectAll`; `eth_leansphincs_verify` keeps the sizes of EIP-8141 and answers 0.
+  Removed: `LEANSPHINCS_SIGNATURE_LENGTH_eq_signatureByteCount`, `leanSphincsVerifier_leanVM`, `leanSphincsVerifyExport_eq`, `proveWithProtocolVerifier_leanVM_leanSphincs`, `checkFrameInclusion_hasClaim_leanSphincs`, and the permutation count of `Cryptography/Proofs/LeanSphincs/Permutations.lean`.
+  `checkFrameInclusion_not_hasClaim_leanSphincs_of_rejectAll` (new) states that no `HASCLAIM` then names the leanSPHINCS verifier.
+
+- In Lean on the PQ branch, the leanVM packages `statement` and `lean-xmss-security` move to [`ae8153d`](https://github.com/leanEthereum/leanVM/tree/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0), and `fast_fields` leaves the manifest.
+  The bridges of `Cryptography/Proofs/HashSignatures.lean`, `Cryptography/Proofs/Xmss/LeanVM.lean` and `Cryptography/Proofs/Hash/Keccak/LeanVM.lean` state the same equalities on the 144-bit types.
+
 - In Lean on the PQ branch, `EthLib.Execution.Evm.Logic.extendMemory_of_le` moves from `Execution/Proofs/Evm/Logic/Region.lean` to `Execution/Proofs/Evm/Gas/Memory.lean`, as `EthLib.Execution.Evm.extendMemory_of_le`, so that the instruction proofs use it.
   Its statement does not change.
   A caller that writes `Logic.extendMemory_of_le`, or that opens only `EthLib.Execution.Evm.Logic`, now names `EthLib.Execution.Evm.extendMemory_of_le`.

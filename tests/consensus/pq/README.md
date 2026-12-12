@@ -86,11 +86,8 @@ Under the default checks, the 10 minimal cases whose proof is invalid are expect
 
 ## How the cases were produced
 
-The cases come from the reference tests of `ethereum/consensus-specs`, branch `pq`, at commit `901d0903e7f59fba1243f9ad3bd8e2d490560360`.
-That commit signs with py-lean-pq 0.22.0, whose leanXMSS signatures are 1,556 bytes long.
-
-The commit after it, 764c4c7, moves leanXMSS to 144 bits, which EthLib does not hold yet.
-So the cases stay at this commit, and are generated again when EthLib takes the 144-bit sizes.
+The cases come from the reference tests of `ethereum/consensus-specs`, branch `pq`, at commit `ba67f6b06e2bfd082f0b70688c47b55c01b75a63`.
+That commit signs with py-lean-pq 0.23.0b3, the 144-bit leanXMSS: 36-byte keys and 1,894-byte signatures.
 
 In a checkout of that commit, with `$OUT` an empty directory, the minimal cases come from every test:
 
