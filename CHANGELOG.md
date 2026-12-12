@@ -32,6 +32,8 @@ Not yet released.
   The proof of `onChainAggregate_checks_of_gossip_of_runKept` now reads `slotEpoch_of_gossip` and `computeOnChainAggregate_data`.
 
 - In Lean, `Logic.meets_runsPrecompile` (new, `Execution/Proofs/Evm/Logic/Precompile.lean`) shows that the runner of the interpreter meets an assumption on messages that run a precompile, at every bound (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+
+- In Lean, `Logic.meets_runsPrecompile` (new, `Execution/Proofs/Evm/Logic/Precompile.lean`) shows that the runner of the interpreter meets an assumption on messages that run a precompile, at every bound ([#6152](https://github.com/ethereum/EthLib/pull/6152), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Logic.RunsPrecompile` (new definition, same file) is that assumption: the frame that ends the message is the frame the precompile stops in, from the frame the message enters, rolled back on a failure.
   `Logic.precompileEnd` (new definition, same file) is the frame a precompile stops in, with `Logic.precompileEnd_of_disabled` and `Logic.precompileEnd_of_enabled` (new, same file) as its simp lemmas.
   `Logic.processMessage_map_val_precompile` (new, same file) shows that a message to a precompile ends there.
