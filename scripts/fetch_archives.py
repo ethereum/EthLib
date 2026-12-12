@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import fcntl  # POSIX only: the suites run on Linux and macOS, as CI does.
+import functools
 import hashlib
 import json
 import os
@@ -14,7 +15,6 @@ import urllib.parse
 import urllib.request
 import zipfile
 from dataclasses import dataclass
-from functools import cache
 from pathlib import Path, PurePosixPath
 from typing import Final
 
@@ -219,7 +219,7 @@ def _missing_paths(
 ) -> set[PurePosixPath]:
     """The requested paths that still need a search of the archive."""
 
-    @cache
+    @functools.cache
     def names(directory: PurePosixPath) -> set[str]:
         try:
             return set(os.listdir(target / directory))
