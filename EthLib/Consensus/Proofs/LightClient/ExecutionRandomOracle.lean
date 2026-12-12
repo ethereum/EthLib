@@ -140,17 +140,28 @@ theorem collision_of_extractExecution [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
   · simp only [simulateQ_pure] at hclimbs
     cases hclimbs
 
-/-- The extraction makes the oracle calls of the roots and at most 8 more, one per climbed node.
+/-- An upper bound on the hashes that the root of an execution payload header takes at a fork.
 
-It needs the whole-value extraction to make at most `n` calls on every two headers. -/
-theorem extractExecution_queryBound {n : Nat}
-    (hroots : ∀ first second : ExecutionPayloadHeader preset fork,
-      IsQueryBoundP (extract (SszType.desc (ExecutionPayloadHeader preset fork))
-        (SszType.toValue first) (SszType.toValue second)) (fun _ => True) n)
-    (claim : ExecutionClaim preset fork) :
-    IsQueryBoundP (extractExecution claim) (fun _ => True) (n + 8) := by
+The type has a count at every fork, so the default of 0 is never read. -/
+def headerHashBound (preset : Preset) (fork : Fork) : Nat :=
+  (SszType.desc (ExecutionPayloadHeader preset fork)).hashBound.getD 0
+
+/-- The type of an execution payload header has a count of hashes at every fork.
+
+No field of the header is a progressive list. -/
+theorem hashBound_executionPayloadHeader :
+    (SszType.desc (ExecutionPayloadHeader preset fork)).hashBound =
+      some (headerHashBound preset fork) :=
+  (Option.getD_of_ne_none (Option.ne_none_iff_isSome.mpr (by cases fork <;> rfl)) 0).symm
+
+/-- The extraction makes at most four times the count of the header type in calls, plus 8.
+
+The four counts cover the two roots and their rehashes, and the 8 calls the climbed nodes. -/
+theorem extractExecution_queryBound (claim : ExecutionClaim preset fork) :
+    IsQueryBoundP (extractExecution claim) (fun _ => True)
+      (4 * headerHashBound preset fork + 8) := by
   unfold extractExecution
-  refine (isQueryBoundP_bind (hroots _ _) fun _ _ =>
+  refine (isQueryBoundP_bind (extract_queryBound hashBound_executionPayloadHeader _ _) fun _ _ =>
     isQueryBoundP_bind (n := 2 * Nat.log2 EXECUTION_PAYLOAD_GINDEX) (m := 0) ?_
       fun _ _ => isQueryBoundP_pure _ _ 0).mono (by simp [EXECUTION_PAYLOAD_GINDEX])
   split
@@ -175,20 +186,15 @@ theorem prEvent_executionWins_le [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
 
 /-- The same bound for an adversary of `q` oracle calls and 32 uniform bytes per answer.
 
-A win has probability at most `(q + n + 8)^2 / 2^256`.
-
-It assumes that the whole-value extraction makes at most `n` calls on every two headers. -/
+A win has probability at most `(q + 4 * n + 8)^2 / 2^256`, with `n` the count of the header type. -/
 theorem prEvent_executionWins_le_of_adversary [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
-    {n : Nat}
-    (hroots : ∀ first second : ExecutionPayloadHeader preset fork,
-      IsQueryBoundP (extract (SszType.desc (ExecutionPayloadHeader preset fork))
-        (SszType.toValue first) (SszType.toValue second)) (fun _ => True) n)
     (adversary : OracleComp (unifSpec + HashOracle) (ExecutionClaim preset fork)) {q : Nat}
     (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
     Pr{let z ← (simulateQ HashOracle.romImpl (experimentWith extractExecution adversary)).run ∅}[
-      ExecutionWins z.1] ≤ (q + n + 8 : Nat) * (((q + n + 8 : Nat) : ℝ≥0∞) / 2 ^ 256) := by
-  have bound := prEvent_executionWins_le (Q := q + n + 8) adversary
-    ((experimentWith_queryBound hq (extractExecution_queryBound hroots)).mono (by omega))
+      ExecutionWins z.1] ≤ (q + 4 * headerHashBound preset fork + 8 : Nat) *
+        (((q + 4 * headerHashBound preset fork + 8 : Nat) : ℝ≥0∞) / 2 ^ 256) := by
+  have bound := prEvent_executionWins_le (Q := q + 4 * headerHashBound preset fork + 8) adversary
+    ((experimentWith_queryBound hq extractExecution_queryBound).mono (by omega))
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound
 

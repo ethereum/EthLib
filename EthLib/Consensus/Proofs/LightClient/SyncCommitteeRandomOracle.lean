@@ -232,7 +232,7 @@ private theorem hashTreeRootM_syncCommittee_queryBound (committee : SyncCommitte
       (preset.SYNC_COMMITTEE_SIZE.toNat + 2 ^ depthFor preset.SYNC_COMMITTEE_SIZE.toNat + 1) := by
   rw [hashTreeRootM_syncCommittee, map_toValue_blsPubkey]
   have tree := Nat.one_le_two_pow (n := depthFor preset.SYNC_COMMITTEE_SIZE.toNat)
-  refine (isQueryBoundP_bind (m := 2) (hashTreeRootM_bytes48Vector_queryBound (by simp))
+  refine (isQueryBoundP_bind (m := 2) (hashTreeRootM_bytes48Vector_queryBound _ _)
     fun keys _ => ?_).mono (by omega)
   cases keys
   · exact isQueryBoundP_pure _ _ _

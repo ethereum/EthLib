@@ -202,6 +202,22 @@ The extraction makes many: the expanded computations hash every node of the padd
 So `Q` grows with the capacity of the type, not with the length of the values.
 A list with a capacity of `2^38` nodes costs about `2^38` queries for each value, so about `2^39` for the two.
 For an Electra beacon state the padded trees hold about `2^40.6` nodes for each value, so `Q` is at least about `2^41.6`, and with `Q = 2^42` the bound is `2^-172`.
+`Desc.hashBound` (`Proofs/Ssz/HashBound.lean`) gives the count of a type: an upper bound on these hashes, not an exact number.
+It counts each inner node of each bounded padded tree and one hash per mixed-in word.
+It adds the count of a nested type once per position that can hold a value of it, sums the fields of a container and takes the largest option of a union.
+A progressive tree over `k` nodes takes at most `4 * k` hashes, so a progressive list or bitlist with a declared limit is allowed four hashes per node up to its limit.
+Basic elements and bits pack into 32-byte nodes first, so a progressive bitlist with a limit of 256 bits and a progressive list with a limit of 32 bytes each have the count 5: four for one node and one for the length.
+A progressive list or bitlist with no declared limit has no count, and neither has a type that holds one.
+From Gloas the beacon state and the beacon block body hold such lists, so their whole-value bound still needs a `Q` that the caller supplies.
+`hashTreeRootAtM_queryBound` (`Proofs/Ssz/RandomOracle.lean`) shows that the root under the oracle makes at most the count of its type in oracle calls.
+`valueTreeAt_messages_length` shows that the expanded computation of the root hashes at most that many inputs, when it returns a tree.
+The bound on the root holds for every value, also one that does not fit the type.
+`extract_queryBound` then bounds the calls of the extraction by four times the count.
+`prEvent_wins_le_of_adversary` states the bound with `Q = q + 4 * n` and `N = 2^256`, for a type of count `n` and an adversary of `q` queries.
+For the Electra beacon state on the mainnet preset, `n` is 10516278374516, about `2^43.3`, so `4 * n` is about `2^45.3`; no theorem states this value.
+With `Q` about `2^45.3`, the bound is about `2^-165.5`.
+The count is loose in two ways: the rehash repeats the inputs of the root, and a nested type counts at every position up to the limit, also an empty one.
+So the figure at `Q = 2^42` above needs a smaller bound on the calls of the experiment, which no theorem gives.
 A rehash that shares the all-zero subtrees would bring `Q` down to the size of the values, and is left for later.
 `prEvent_secondValue_le_two_pow` fixes the first value as an honest one: its root is computed in the experiment, with the same oracle.
 That is still the birthday bound, not a sharper fixed-target bound.
@@ -325,7 +341,7 @@ So `collision_of_hashTreeRootM_bytes48List` finds two such inputs for two differ
 Two different roots that climb to one body root give the inputs that `collision_of_extractBranches` finds.
 `prEvent_experimentWith_le` then gives `prEvent_columnWins_le`, which bounds a win by `Q^2 / N`, and `prEvent_columnWins_le_two_pow` states it with `N = 2^256`.
 `hashTreeRootM_bytes48List_queryBound` shows that the root of a list makes at most `limit + 2^d` queries, where `2^d` is the width of its tree.
-That is one query per commitment, at most `2^d - 1` for the tree by `subtreeAtM_queryBound`, and one for the count.
+That is one query per commitment, at most `2^d - 1` for the tree and one for the count, by `hashTreeRootAtM_queryBound` and the count of the list type.
 `extractColumnHeaders_queryBound` counts both roots and at most `2 * depth` queries for the climbs.
 `experimentWith_extractColumnHeaders_queryBound` adds the adversary's queries, through `experimentWith_queryBound`.
 `prEvent_columnWins_le_of_adversary` states the bound with `Q = q + 2 * (limit + 2^d) + 2 * depth`, for an adversary of `q` queries.
@@ -409,9 +425,10 @@ The adversary wins when the headers differ, both branches have 4 nodes, and both
 Two different leaves that climb to one body root give the inputs that `collision_of_extractBranches` finds.
 One leaf for two different headers is a win of the extraction of whole values, whose collision `collision_of_extract` finds.
 `prEvent_experimentWith_le` then gives `prEvent_executionWins_le`, which bounds a win by `Q^2 / N`.
-`extractExecution_queryBound` shows that the extraction makes the calls of the extraction of whole values and at most 8 more, one per climbed node.
-`prEvent_executionWins_le_of_adversary` states the bound with `Q = q + n + 8` and `N = 2^256`, for an adversary of `q` queries.
-There `n` bounds the calls of the extraction of whole values on two execution headers, which no theorem counts, as for the bound on whole values above.
+`extractExecution_queryBound` shows that the extraction makes at most four times the count of the header type, and at most 8 more calls, one per climbed node.
+`hashBound_executionPayloadHeader` shows that the header type has a count, `headerHashBound`, at every fork, since none of its fields is a progressive list.
+`prEvent_executionWins_le_of_adversary` states the bound with `Q = q + 4 * n + 8` and `N = 2^256`, for an adversary of `q` queries, with `n` that count.
+On the mainnet preset that count is 23 hashes before Deneb and 39 from Deneb, so `Q` is `q + 100` or `q + 164`; no theorem states these values.
 With SHA-256 as the answer table, `executionWins_sha256_iff` shows that a win is two different headers whose branches `isValidMerkleBranch` accepts, from the roots of the headers to the body root.
 `executionWins_of_isValidLightClientHeader` gives such a win for two valid headers with one body root and different execution headers.
 It needs both slots from Capella, and from Deneb when the fork is Deneb or later, so that the execution root of each header is the root of its execution header.

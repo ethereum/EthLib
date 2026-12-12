@@ -43,4 +43,18 @@ theorem placeSlots_fields {active : List Bool} {fields : List (Desc × Value)}
   -- Field preservation follows independently of the number of gaps.
   (placeSlots_preserves placed).1
 
+/-- A successful placement has one slot per position, field or gap. -/
+theorem placeSlots_length {active : List Bool} {fields : List (Desc × Value)}
+    {slots : List (Option (Desc × Value))} (placed : placeSlots active fields = .ok slots) :
+    slots.length = active.length :=
+  (placeSlots_preserves placed).2
+
+/-- Packed bits take one node per 256 bits, rounded up. -/
+theorem packedBits_size (data : Array Bool) :
+    (packedBits data).size = chunksForBits data.size := by
+  -- Rounding first to bytes and then to chunks equals rounding directly to 256 bits.
+  simp only [packedBits, packBytes_size, packBits, ByteArray.size, Array.size_ofFn,
+    chunksForBits, bytesPerChunk]
+  omega
+
 end EthLib.Serialization.Ssz
