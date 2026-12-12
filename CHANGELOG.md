@@ -15,6 +15,10 @@ Not yet released.
   `ofNatChecked_error_iff` (new) gives overflow exactly when the natural number is at least `2^64`.
   No existing statement changes.
 
+- In Lean, `checkContents_eq_invalidBlobVersionedHash_iff` (new, `Execution/Proofs/Transactions/Validity.lean`) states exactly when a blob transaction gets a version error ([#6203](https://github.com/ethereum/EthLib/pull/6203)).
+  After the count check passes, the error gives the first hash whose initial byte differs from `0x01` and its zero-based index.
+  From Fusaka, a transaction with more than six blobs fails the count check before the version check.
+
 - In Lean, from Gloas, the next epoch step releases the builder payments of the old second epoch that reach its quorum, when no block comes in between ([#6195](https://github.com/ethereum/EthLib/pull/6195)).
   `Consensus/Proofs/Transition/BuilderPayments.lean`: `builderPendingWithdrawals_of_processBuilderPendingPayments_twice` (new) gives the withdrawals that the next step queues, when nothing in between changes the payments.
   `getElem_builderPendingPayments_of_processBuilderPendingPayments_twice` (new) shows that every payment is then empty.
