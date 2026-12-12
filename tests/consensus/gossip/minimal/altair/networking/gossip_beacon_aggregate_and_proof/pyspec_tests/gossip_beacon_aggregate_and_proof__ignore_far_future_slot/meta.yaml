@@ -1,0 +1,8 @@
+topic: beacon_aggregate_and_proof
+blocks:
+- {block: 
+    block_0x33570af1c055639caaff25701b98e8468cde61cb8c8d38531f51aa3971a97605}
+messages:
+- {current_time_ms: 6000, message: 
+    aggregate_0xbe6e5df0def4bc97e755a8e5482947ae4b3003be5e82e7b8e9b56e795e86b6d9,
+  expected: ignore, reason: attestation slot not within propagation range}

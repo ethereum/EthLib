@@ -1,0 +1,10 @@
+topic: payload_attestation_message
+blocks:
+- {block: 
+    block_0xc4e41ef2cdc3ed7ab4f31f2d53e0c0aa1357ef1a278d29cba9d387a2333ea6d7}
+- {block: 
+    block_0x2264674835c1d58c10928e022359a20f283106ddc61f1d17e3b369f6c730e551}
+messages:
+- {current_time_ms: 6100, message: 
+    payload_attestation_message_0x600101e9c469b7812c3a8f21f9eb701a4d6ff212751b200718025fe6d9ef04e1,
+  expected: valid}

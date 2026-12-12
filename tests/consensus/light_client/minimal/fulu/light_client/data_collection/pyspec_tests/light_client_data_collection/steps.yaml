@@ -2936,7 +2936,11 @@
           fork_digest: '0xbf078a80'
           data: 
             bootstrap_56_0x733af25ac4b206304a26c6290567ddffd6a4eada976b9786b514830876d5e339
-      - block_root: '0xbf11675ea1f769655b244fc92a51ce690ba403df035adbf6b946a6a353fb6aab'
+      - block_root: '0x92bb6291a0c0ae463082b295e206a20dae3f4c324001b3023eaa6962ce387043'
+        bootstrap:
+          fork_digest: '0xbf078a80'
+          data: 
+            bootstrap_63_0x77a59e55ae48e89d03e7d2ed7742e66323c806730552584ea57ecc267d7cc447
       - block_root: '0xa4a41e9e8488b3f0f752ffa52bebec066cd6e137825d4eb75773f998d200fb91'
         bootstrap:
           fork_digest: '0xbf078a80'
@@ -3007,7 +3011,11 @@
           fork_digest: '0xbf078a80'
           data: 
             bootstrap_56_0x733af25ac4b206304a26c6290567ddffd6a4eada976b9786b514830876d5e339
-      - block_root: '0xbf11675ea1f769655b244fc92a51ce690ba403df035adbf6b946a6a353fb6aab'
+      - block_root: '0x92bb6291a0c0ae463082b295e206a20dae3f4c324001b3023eaa6962ce387043'
+        bootstrap:
+          fork_digest: '0xbf078a80'
+          data: 
+            bootstrap_63_0x77a59e55ae48e89d03e7d2ed7742e66323c806730552584ea57ecc267d7cc447
       - block_root: '0xa4a41e9e8488b3f0f752ffa52bebec066cd6e137825d4eb75773f998d200fb91'
         bootstrap:
           fork_digest: '0xbf078a80'

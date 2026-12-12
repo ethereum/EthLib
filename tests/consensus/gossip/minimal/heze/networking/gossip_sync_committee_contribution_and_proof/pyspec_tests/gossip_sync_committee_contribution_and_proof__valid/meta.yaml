@@ -1,0 +1,9 @@
+topic: sync_committee_contribution_and_proof
+blocks:
+- {block: 
+    block_0xc4e41ef2cdc3ed7ab4f31f2d53e0c0aa1357ef1a278d29cba9d387a2333ea6d7}
+messages:
+- {current_time_ms: 500, message: 
+    contribution_0xdbe6d4100bd64bbd2001c07c018ecef73be06ccd1f72b0ae38f47336557cc798,
+  expected: valid}
+bls_setting: 1

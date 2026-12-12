@@ -377,9 +377,10 @@ class FullNode:
         """Check the data served after a new head against what the post states give."""
         preset, head = self.chain.preset, self.ancestry(bytes.fromhex(head_root[2:]))
         old_slot = self.latest[2]
-        # The finalized checkpoint moves when the head's names a later block, on any branch.
+        # The finalized checkpoint moves when the head's names a later epoch, on any branch.
+        # Its block can be the genesis block, at a later epoch when the first epochs are empty.
         epoch, root = self.finalized(head[0].post)
-        if epoch != 0 and self.blocks[root].slot > old_slot:
+        if epoch > self.latest[0]:
             self.latest = (epoch, root, self.blocks[root].slot)
         served = checks["latest_finalized_checkpoint"]
         assert (served["epoch"], bytes.fromhex(served["root"][2:])) == self.latest[:2]

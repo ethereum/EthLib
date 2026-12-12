@@ -167,7 +167,7 @@ def block_events(fork: str, signed: bytes, imported: bool) -> list[tuple[str, di
     if not imported:
         return [gossip]
     data = {"slot": block["slot"], "block": root, "execution_optimistic": False}
-    if fork == "gloas":
+    if fork in ("gloas", "heze"):
         bid = block["body"]["signed_execution_payload_bid"]["message"]
         data |= {"builder_index": bid["builder_index"], "block_hash": bid["block_hash"]}
     return [gossip, ("block", data)]
@@ -195,10 +195,10 @@ def test_published_block(fork: str) -> None:
     assert [event for _, _, event in answers] == [events, []]
 
 
-def envelope_events(envelope: bytes) -> list[tuple[str, dict[str, Any]]]:
-    """The gossip event and the payload event of a valid Gloas envelope."""
+def envelope_events(fork: str, envelope: bytes) -> list[tuple[str, dict[str, Any]]]:
+    """The gossip event and the payload event of a valid envelope, from Gloas on."""
     message = consensus.api_json(
-        "minimal", FORKS["gloas"], "SignedExecutionPayloadEnvelope", envelope
+        "minimal", FORKS[fork], "SignedExecutionPayloadEnvelope", envelope
     )["message"]
     gossip = {
         "slot": message["payload"]["slot_number"],
@@ -225,7 +225,7 @@ def test_published_envelope() -> None:
             **case_store("minimal", "gloas", case, meta),
         )
     )
-    events = envelope_events(envelope)
+    events = envelope_events("gloas", envelope)
     assert set(events[0][1]) == set(EXAMPLES["execution_payload_gossip"][1])
     assert set(events[1][1]) == set(EXAMPLES["execution_payload"][1])
     assert [event for _, _, event in answers] == [events, []]

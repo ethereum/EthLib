@@ -23,7 +23,6 @@ from .test_data_column import replacements
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork_choice"
 
 # The handlers that EthLib runs, and the forks at which it runs them.
-# No case runs at Heze: the Heze states of the pinned release hold EIP-7805, which Heze dropped.
 HANDLERS = (
     "deposit_with_reorg",
     "ex_ante",
@@ -46,9 +45,9 @@ GLOAS_HANDLERS = (
     "payload_timeliness",
     "should_apply_proposer_boost",
 )
-SPECIFIED = ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas")
-# The forks of the cases whose store holds payloads: Gloas, and PQ in the PQ vectors.
-PAYLOAD_FORKS = ("gloas", "pq")
+SPECIFIED = ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze")
+# The forks of the cases whose store holds payloads: Gloas, Heze, and PQ in the PQ vectors.
+PAYLOAD_FORKS = ("gloas", "heze", "pq")
 
 # The suites of the fast confirmation cases, which EthLib runs at every fork above.
 FAST_CONFIRMATION = (
@@ -89,8 +88,8 @@ FAST_CONFIRMATION_CHECKS = (
 
 # The release archives that hold the cases.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.0-beta.5/minimal",
-    "mainnet": "consensus-specs/v1.7.0-beta.5/mainnet",
+    "minimal": "consensus-specs/v1.7.0-beta.6/minimal",
+    "mainnet": "consensus-specs/v1.7.0-beta.6/mainnet",
 }
 
 # The step of each file kind of a case but a block, as the export names it.
@@ -377,7 +376,7 @@ def _archive_cases() -> list[pytest.ParameterSet]:
     for preset, name in ARCHIVES.items():
         paths = [f"tests/{preset}/{fork}/fork_choice" for fork in SPECIFIED]
         # The optimistic sync cases run from Bellatrix to Fulu.
-        sync = [fork for fork in SPECIFIED if fork not in ("altair", "gloas")]
+        sync = [fork for fork in SPECIFIED if fork not in ("altair", "gloas", "heze")]
         paths += [f"tests/{preset}/{fork}/sync" for fork in sync]
         # The fast confirmation cases are minimal only.
         if preset == "minimal":

@@ -1,0 +1,8 @@
+topic: attester_slashing
+blocks:
+- {block: 
+    block_0xc4e41ef2cdc3ed7ab4f31f2d53e0c0aa1357ef1a278d29cba9d387a2333ea6d7}
+messages:
+- {message: 
+    attester_slashing_0xd70d0a2db59bb428c8b15493c60cf9fc8f5d46bb6ea892c8a4e92c77fa314962,
+  expected: valid}

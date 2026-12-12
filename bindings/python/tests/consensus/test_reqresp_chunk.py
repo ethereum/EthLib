@@ -58,7 +58,7 @@ def test_phase0_block_at_version_2() -> None:
 #
 # File: configs/mainnet.yaml
 # Repository: ethereum/consensus-specs
-# Commit: 36888ee87b0faa6ad7804b017a0184e8e6e6a1c6
+# Commit: dbc6c68e3607c217009fcec8ef56db3461978ff7
 MAINNET_DIGEST_FORKS = [
     (0, "phase0"),
     (74240, "altair"),

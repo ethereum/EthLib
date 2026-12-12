@@ -12,7 +12,7 @@ from ethlib.networking import snappy
 from raising import raises
 
 from . import rejections
-from .containers import FORKS
+from .containers import FORKS, PQ_DATA_XFAIL, holds_pq_data
 from .test_data_column import replacements
 from .test_gossip_validation import disagreement
 
@@ -25,7 +25,6 @@ def _phase0_pre() -> bytes:
 
 
 # The forks at which EthLib runs each group, as runner and handler.
-# No case runs at Heze: the Heze states of the pinned release hold EIP-7805, which Heze dropped.
 GROUPS = {
     "sanity/slots": (
         "phase0",
@@ -36,6 +35,7 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
     "sanity/blocks": (
         "phase0",
@@ -46,6 +46,7 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
     "finality/finality": (
         "phase0",
@@ -56,6 +57,7 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
     "random/random": (
         "phase0",
@@ -66,6 +68,7 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
     # A transition case lies under the fork after its fork epoch.
     "transition/core": (
@@ -76,13 +79,14 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
 }
 
 # The release archives that hold the cases.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.0-beta.5/minimal",
-    "mainnet": "consensus-specs/v1.7.0-beta.5/mainnet",
+    "minimal": "consensus-specs/v1.7.0-beta.6/minimal",
+    "mainnet": "consensus-specs/v1.7.0-beta.6/mainnet",
 }
 
 
@@ -190,6 +194,11 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                         marks=[
                             pytest.mark.archive(name),
                             *disagreement(f"{preset}/{case.relative_to(base).as_posix()}"),
+                            *(
+                                [PQ_DATA_XFAIL]
+                                if holds_pq_data(fork, None, handler, case.name)
+                                else []
+                            ),
                         ],
                     )
                 )

@@ -91,7 +91,7 @@ NOT_VENDORED = (
     }
     | {
         f"mainnet/{fork}/fork/fork"
-        for fork in ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas")
+        for fork in ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze")
     }
     | {
         f"mainnet/{fork}/operations/{handler}"
@@ -119,13 +119,13 @@ NOT_VENDORED = (
         if handler not in ("deposit_with_reorg", "reorg", "withholding", "optimistic")
         and handler not in ("filter_node_tree_variants", "should_apply_proposer_boost")
         and (handler != "on_merge_block" or fork == "bellatrix")
-        and (handler != "get_proposer_head" or fork != "gloas")
-        and (handler not in GLOAS_FORK_CHOICE or fork == "gloas")
+        and (handler != "get_proposer_head" or fork not in ("gloas", "heze"))
+        and (handler not in GLOAS_FORK_CHOICE or fork in ("gloas", "heze"))
     }
     | {
         f"mainnet/{fork}/sync/optimistic"
         for fork in FORK_CHOICE_FORKS
-        if fork not in ("altair", "gloas")
+        if fork not in ("altair", "gloas", "heze")
     }
     | {
         f"mainnet/{fork}/networking/gossip_{topic}"

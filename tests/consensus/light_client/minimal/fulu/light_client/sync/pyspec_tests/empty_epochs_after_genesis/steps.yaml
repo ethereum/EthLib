@@ -1,0 +1,14 @@
+- process_update:
+    update_fork_digest: '0xfdb20282'
+    update: 
+      update_0xa03713b9198236eff021e4595b2f153275651cca2ab533b826de08f13486beaf_sf
+    current_slot: 33
+    checks:
+      finalized_header:
+        slot: 16
+        beacon_root: '0xb80f3f35165bdc5afb240b420faed2875d00b593d86ed17d450ac0e09b8f7019'
+        execution_root: '0xacaf73d2f6fb0b06a9167005764ef2fb1afaaf57173f1c7f8eb0b6f5ab3c81ff'
+      optimistic_header:
+        slot: 32
+        beacon_root: '0xa03713b9198236eff021e4595b2f153275651cca2ab533b826de08f13486beaf'
+        execution_root: '0x7b633838d195107c206c3ccc19d7818d5fc3116267ee70dfc6e94ab66e476008'

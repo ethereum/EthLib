@@ -21,8 +21,8 @@
 #     uv run --no-project --python 3.12 python scripts/check_fixture_pins.py
 
 [repositories."ethereum/consensus-specs"]
-commit = "36888ee87b0faa6ad7804b017a0184e8e6e6a1c6"
-release = "v1.7.0-beta.5"
+commit = "dbc6c68e3607c217009fcec8ef56db3461978ff7"
+release = "v1.7.0-beta.6"
 directories = [
   "tests/consensus/data_columns",
   "tests/consensus/epoch_processing",
@@ -234,24 +234,24 @@ url = "https://github.com/ethereum/consensus-specs/releases/download/v1.7.0-alph
 size = 169611828
 sha256 = "329f3cf58927df2614ecafbce78eb3c5258a13e8731d2f410bb31d8e4a5b9eaf"
 
-[archives."consensus-specs/v1.7.0-beta.5/minimal"]
+[archives."consensus-specs/v1.7.0-beta.6/minimal"]
 repository = "ethereum/consensus-specs"
-url = "https://github.com/ethereum/consensus-specs/releases/download/v1.7.0-beta.5/minimal.tar.gz"
-size = 475996445
-sha256 = "d27cebe9faf09dc688abd6fd046434b45a13687e3b2c7bae18fe750ac58f3bc5"
+url = "https://github.com/ethereum/consensus-specs/releases/download/v1.7.0-beta.6/minimal.tar.gz"
+size = 478301031
+sha256 = "bce53ba3eba3d15594b15bcb35b1cf7ae2b0650c8f9611e7aca2efd0ce5080f9"
 
-[archives."consensus-specs/v1.7.0-beta.5/mainnet"]
+[archives."consensus-specs/v1.7.0-beta.6/mainnet"]
 repository = "ethereum/consensus-specs"
-url = "https://github.com/ethereum/consensus-specs/releases/download/v1.7.0-beta.5/mainnet.tar.gz"
-size = 982016782
-sha256 = "b11803f2fbbf5a01910c06d37e7001f32e8ce9c16d52ee78d2cb60ddfe52d775"
+url = "https://github.com/ethereum/consensus-specs/releases/download/v1.7.0-beta.6/mainnet.tar.gz"
+size = 984479898
+sha256 = "196223aae66b96c35869c71e9f2d50c6c51e78777ad1bfc420ac0d54f3444ba3"
 
 # The fork choice compliance tests of the same release.
-[archives."consensus-specs/v1.7.0-beta.5/comptests"]
+[archives."consensus-specs/v1.7.0-beta.6/comptests"]
 repository = "ethereum/consensus-specs"
-url = "https://github.com/ethereum/consensus-specs/releases/download/v1.7.0-beta.5/comptests.tar.gz"
-size = 326116693
-sha256 = "4d569d66cbffb7df413649e192d4b9cc67ad162db2c2c36b7113b8f95193d4c8"
+url = "https://github.com/ethereum/consensus-specs/releases/download/v1.7.0-beta.6/comptests.tar.gz"
+size = 325194250
+sha256 = "f0a7e419ab524092b3d4734c79213f4dad8cb7c7e399c1086fba48d6360e2496"
 
 [archives."bls12-381-tests/v0.1.2/bls_tests_yaml"]
 repository = "ethereum/bls12-381-tests"
@@ -333,7 +333,7 @@ sha256 = "f8e44a31ebf0a6d0734dcb301b0716e2c77f3ae18ed0cab0870fbcc2ca55616f"
 # The assets of a pinned release that no test reads, by download URL, each with its reason.
 # The release watcher fails on an asset of a pinned release that is neither here nor an archive.
 [unread_assets]
-"https://github.com/ethereum/consensus-specs/releases/download/v1.7.0-beta.5/general.tar.gz" = "Only the Altair BLS cases; the pinned general archive of v1.7.0-alpha.12 holds them too"
+"https://github.com/ethereum/consensus-specs/releases/download/v1.7.0-beta.6/general.tar.gz" = "Only the Altair BLS cases, vendored in tests/cryptography/bls"
 
 # The pinned vector directories whose cases come from no repository, with their source.
 [other]

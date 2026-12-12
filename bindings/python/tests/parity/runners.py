@@ -9,7 +9,13 @@ from typing import TypedDict
 
 import pytest
 
-from consensus.containers import CONTAINERS, FORKS as CONSENSUS_FORK, case_forks
+from consensus.containers import (
+    CONTAINERS,
+    FORKS as CONSENSUS_FORK,
+    PQ_DATA_SIZES,
+    case_forks,
+    holds_pq_data,
+)
 from consensus.test_epoch_processing import HANDLERS as EPOCH_STEPS, runs as runs_epoch_step
 from consensus.test_fork import runs as runs_upgrade
 from consensus.test_fork_choice import (
@@ -26,6 +32,7 @@ from consensus.test_light_client_proofs import SPECIFIED as LIGHT_CLIENT_PROOF_F
 from consensus.test_light_client_sync import SPECIFIED as LIGHT_CLIENT_FORKS, runs_sync
 from consensus.test_operations import HANDLERS as OPERATIONS, runs as runs_operation
 from consensus.test_rewards import HANDLERS as REWARDS, runs as runs_rewards
+from consensus.test_ssz_static import check_past_limit, is_past_limit
 from consensus.test_transition import GROUPS as TRANSITION_GROUPS, runs as runs_transition
 from engine.cases import EXCEPTIONS as ENGINE_EXCEPTIONS
 from ethlib import JsonValue
@@ -60,34 +67,42 @@ NOT_YET = {
     "random": "a fork or handler that the runner of random does not cover yet",
     "sanity": "a fork or handler that the runner of sanity does not cover yet",
     "transition": "a fork or handler that the runner of transition does not cover yet",
+    # The bare list types of the suite of limits, which EthLib names only as fields of a container.
+    # Each is a field of a container whose cases of that suite run, so they check the same limit.
+    # At Heze the block body holds no deposits, so EthLib has no list of deposits there.
+    **{
+        f"ssz_static/{name}": "a bare list type, whose limit the cases of its container check"
+        for name in (
+            "AggregationBits",
+            "Attestations",
+            "AttesterSlashings",
+            "AttestingIndices",
+            "BLSToExecutionChanges",
+            "BlobKZGCommitments",
+            "BuilderDepositRequests",
+            "BuilderExitRequests",
+            "BuilderPQRegistrationRequests",
+            "CellsBitList",
+            "ConsolidationRequests",
+            "DataColumn",
+            "Deposits",
+            "KZGProofs",
+            "PayloadAttestations",
+            "ProposerSlashings",
+            "Transactions",
+            "ValidatorPQRegistrationRequests",
+            "VoluntaryExits",
+            "WithdrawalRequests",
+            "Withdrawals",
+        )
+    },
 }
 
 # The plan at Gloas and Heze, by the steps of the track for Glamsterdam and Hegotá.
 # A key is a runner, a runner and a handler, or a format, as in NOT_YET.
 # At these forks an entry here comes before the entry of NOT_YET.
 _GLOAS: dict[str, str] = {}
-# The Heze states, blocks and bids of the pinned release hold EIP-7805, which Heze dropped after it.
-_DROPPED_7805 = "a release whose Heze cases no longer hold EIP-7805"
-_HEZE: dict[str, str] = dict.fromkeys(
-    (
-        "epoch_processing",
-        "fast_confirmation",
-        "finality",
-        "fork",
-        "fork_choice",
-        "fork_choice_compliance",
-        "light_client",
-        "networking",
-        "operations",
-        "random",
-        "rewards",
-        "sanity",
-        "ssz_static",
-        "sync",
-        "transition",
-    ),
-    _DROPPED_7805,
-)
+_HEZE: dict[str, str] = {}
 # The Bogota of the Bogota devnet holds the EIPs of EthLib's provisional fork, so its cases run.
 # They are EIP-8141 (G90 to G93) and EIP-8250, 8272, 7906, 8151, 4758 and 8253 (G95 to G101).
 # Its cases of EIP-8298 stay planned: hegota-devnet-0 replaced it with EIP-7851 at the opcode 0xA7.
@@ -791,6 +806,9 @@ def _ssz_static(root: Path, case: Case) -> None:
     from ethlib.networking import snappy
 
     container = case.group.split("/")[1]
+    if is_past_limit(root / case.path):
+        check_past_limit(case.preset, case.fork, container, root / case.path)
+        return
     data = snappy.decompress((root / case.path / "serialized.ssz_snappy").read_bytes())
     expected = as_str(load_yaml(root / case.path / "roots.yaml"), "root")
     got_root, encoded = consensus.ssz_static(
@@ -926,8 +944,18 @@ RUNNERS = {
 }
 
 
+def _holds_pq_data(case: Case) -> bool:
+    """Whether a Heze case may hold PQ data of the pinned sizes, so that it waits for them."""
+    runner, *rest = case.group.split("/")
+    path = Path(case.path)
+    container = rest[0] if runner == "ssz_static" else None
+    return holds_pq_data(case.fork, container, path.parent.name, path.name)
+
+
 def runner(case: Case):
     """The runner of a case, or `None` if EthLib cannot run it yet."""
+    if _holds_pq_data(case):
+        return None
     if case.fork in BOGOTA_NETWORKS and (
         case.suite != BOGOTA_DEVNET or case.group in _BOGOTA or _DROPPED_8298_DIR in case.path
     ):
@@ -968,6 +996,8 @@ def plan(case: Case) -> str | None:
         if case.suite != BOGOTA_DEVNET:
             return _OTHER_BOGOTA[case.suite]
         return _DROPPED_8298 if _DROPPED_8298_DIR in case.path else _BOGOTA.get(case.group)
+    if _holds_pq_data(case):
+        return PQ_DATA_SIZES
     for table in (NOT_YET_AT.get(case.fork, {}), NOT_YET):
         for key in (case.group, case.group.split("/")[0]):
             if (entry := table.get(key)) is not None:

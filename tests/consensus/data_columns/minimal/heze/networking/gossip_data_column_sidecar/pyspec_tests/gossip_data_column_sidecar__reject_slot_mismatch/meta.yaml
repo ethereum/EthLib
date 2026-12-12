@@ -1,0 +1,10 @@
+topic: data_column_sidecar
+blocks:
+- {block: 
+    block_0xc4e41ef2cdc3ed7ab4f31f2d53e0c0aa1357ef1a278d29cba9d387a2333ea6d7}
+- {block: 
+    block_0x43a7075eb12ffcc1904266d9f54774c48e5e84bae2e7913839c995988bfd0bdb}
+messages:
+- {subnet_id: 0, current_time_ms: 12500, message: 
+    data_column_sidecar_0xf628e7fd0612354dc5f88f837a8902ed77ecf3dbcb6a6fcb0fc8eb3df96441df,
+  expected: reject, reason: sidecar's slot does not match block's slot}

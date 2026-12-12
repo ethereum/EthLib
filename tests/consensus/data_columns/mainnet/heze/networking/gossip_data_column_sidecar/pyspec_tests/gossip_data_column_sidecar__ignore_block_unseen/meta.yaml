@@ -1,0 +1,9 @@
+topic: data_column_sidecar
+blocks:
+- {block: 
+    block_0x5e351119b81d2f35f62357cb243a9a30cff7d0305689013b2d1d5fa8c502dc47}
+messages:
+- {subnet_id: 0, current_time_ms: 12500, message: 
+    data_column_sidecar_0x49438e008780fad55103735de33216e8298575b74fe9a87894fdf7aeeaebecb0,
+  expected: ignore, reason: block for sidecar's beacon block root has not been 
+    seen}

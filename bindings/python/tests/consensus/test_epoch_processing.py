@@ -17,7 +17,6 @@ from .test_data_column import replacements
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "epoch_processing"
 
 # The forks at which EthLib runs each handler.
-# No case runs at Heze: the Heze states of the pinned release hold EIP-7805, which Heze dropped.
 HANDLERS: dict[str, tuple[str, ...]] = {
     "justification_and_finalization": (
         "phase0",
@@ -28,6 +27,7 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
     "inactivity_updates": (
         "altair",
@@ -37,6 +37,7 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
     "rewards_and_penalties": (
         "phase0",
@@ -47,6 +48,7 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
     "registry_updates": (
         "phase0",
@@ -57,6 +59,7 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
     "slashings": (
         "phase0",
@@ -67,7 +70,9 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
+    # Heze removes the reset of the deposit votes.
     "eth1_data_reset": (
         "phase0",
         "altair",
@@ -87,6 +92,7 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
     "slashings_reset": (
         "phase0",
@@ -97,6 +103,7 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
     "randao_mixes_reset": (
         "phase0",
@@ -107,9 +114,10 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
     "historical_roots_update": ("phase0", "altair", "bellatrix"),
-    "historical_summaries_update": ("capella", "deneb", "electra", "fulu", "gloas"),
+    "historical_summaries_update": ("capella", "deneb", "electra", "fulu", "gloas", "heze"),
     "participation_record_updates": ("phase0",),
     "participation_flag_updates": (
         "altair",
@@ -119,6 +127,7 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
     "sync_committee_updates": (
         "altair",
@@ -128,13 +137,14 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
-    "ptc_window": ("gloas",),
-    "builder_pending_payments": ("gloas",),
-    "proposer_lookahead": ("fulu", "gloas"),
-    "pending_deposits": ("electra", "fulu", "gloas"),
-    "pending_deposits_churn": ("gloas",),
-    "pending_consolidations": ("electra", "fulu", "gloas"),
+    "ptc_window": ("gloas", "heze"),
+    "builder_pending_payments": ("gloas", "heze"),
+    "proposer_lookahead": ("fulu", "gloas", "heze"),
+    "pending_deposits": ("electra", "fulu", "gloas", "heze"),
+    "pending_deposits_churn": ("gloas", "heze"),
+    "pending_consolidations": ("electra", "fulu", "gloas", "heze"),
 }
 
 # A mainnet sync committee period is 256 epochs, so the release has no mainnet case of its update.
@@ -142,8 +152,8 @@ MINIMAL_ONLY = {"sync_committee_updates"}
 
 # The release archives that hold the cases.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.0-beta.5/minimal",
-    "mainnet": "consensus-specs/v1.7.0-beta.5/mainnet",
+    "minimal": "consensus-specs/v1.7.0-beta.6/minimal",
+    "mainnet": "consensus-specs/v1.7.0-beta.6/mainnet",
 }
 
 

@@ -16,14 +16,13 @@ from .test_data_column import replacements
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork"
 
-# The forks whose upgrade cases EthLib runs, each from the fork before it.
-# EthLib holds the upgrade to Heze too, but the Heze cases of the release hold EIP-7805.
-UPGRADES = ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas")
+# The forks whose upgrade EthLib holds, each from the fork before it.
+UPGRADES = ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze")
 
 # The release archives that hold the cases.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.0-beta.5/minimal",
-    "mainnet": "consensus-specs/v1.7.0-beta.5/mainnet",
+    "minimal": "consensus-specs/v1.7.0-beta.6/minimal",
+    "mainnet": "consensus-specs/v1.7.0-beta.6/mainnet",
 }
 
 

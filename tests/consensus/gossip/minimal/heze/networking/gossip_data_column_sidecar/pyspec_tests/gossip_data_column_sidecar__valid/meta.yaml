@@ -1,0 +1,10 @@
+topic: data_column_sidecar
+blocks:
+- {block: 
+    block_0xc4e41ef2cdc3ed7ab4f31f2d53e0c0aa1357ef1a278d29cba9d387a2333ea6d7}
+- {block: 
+    block_0x4c99a7b1bed8db24ad6fa519d569fea4a27df347613449a11fc5e09e02b63936}
+messages:
+- {subnet_id: 0, current_time_ms: 6500, message: 
+    data_column_sidecar_0x8e07a91b4706899304ff26a04af147e169ef38f5607b69eea4f7a2ac4f0f0e23,
+  expected: valid}

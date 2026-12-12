@@ -1,8 +1,0 @@
-topic: beacon_block
-blocks:
-- {block: 
-    block_0x918b7ca270ce21670d51e686aeee56e658e58f920b5fdaa4ba38a892059d173b}
-messages:
-- {current_time_ms: 6500, message: 
-    block_0xa74ab9d89b75cd06b5f876a19dbb2d555b171093d4f610792dc1015e77d19c55, 
-    expected: reject, reason: too many builder exit requests}

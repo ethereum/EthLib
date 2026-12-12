@@ -1,5 +1,7 @@
 """The beacon containers that EthLib defines, and the forks that have each."""
 
+import pytest
+
 # Each fork of the beacon chain up to Heze, as consensus-specs names it, with its name in Lean.
 FORKS = {
     "phase0": "phase0",
@@ -105,19 +107,17 @@ CONTAINERS = {
     "SignedProposerPreferences": ("gloas", None),
 }
 
-# The containers whose Heze cases EthLib does not run, since the pinned release predates them.
-# Its cases of a bid still hold the inclusion list bits of EIP-7805, which Heze dropped.
-# Its cases of the execution requests lack the two lists of PQ registrations of EIP-8483.
-# Its release has no cases of the four new containers of EIP-8483.
-# These cases wait for a later release.
-NO_HEZE_CASES = frozenset(
+# The Heze containers that hold the PQ data of EIP-8483, in a request or a registration.
+# The pinned release gives that data 72 bytes for a validator and 36 for a builder.
+# EthLib still gives it 64 and 32 bytes, until it takes the 144-bit keys of leanXMSS.
+# So a Heze case that holds PQ data fails to decode, and the suites expect that until then.
+PQ_DATA_SIZES = "PQ data of 72 and 36 bytes, which EthLib takes with the 144-bit leanXMSS keys"
+HEZE_PQ_DATA = frozenset(
     {
         "BeaconBlockBody",
         "BeaconBlock",
         "SignedBeaconBlock",
         "BeaconState",
-        "ExecutionPayloadBid",
-        "SignedExecutionPayloadBid",
         "ExecutionRequests",
         "NewPayloadRequest",
         "ExecutionPayloadEnvelope",
@@ -133,6 +133,20 @@ NO_HEZE_CASES = frozenset(
 def case_forks(container: str) -> tuple[str, ...]:
     """The forks, as consensus-specs names them, whose cases of a container EthLib runs."""
     first, dropped = CONTAINERS[container]
-    forks = list(FORKS)
-    held = forks[forks.index(first) : len(forks) if dropped is None else forks.index(dropped)]
-    return tuple(fork for fork in held if fork != "heze" or container not in NO_HEZE_CASES)
+    forks = tuple(FORKS)
+    return forks[forks.index(first) : len(forks) if dropped is None else forks.index(dropped)]
+
+
+def holds_pq_data(fork: str, container: str | None, suite: str, case: str) -> bool:
+    """Whether a case may hold PQ data of the pinned sizes; `container` is `None` off ssz_static."""
+    if fork != "heze":
+        return False
+    # The cases of other runners and of the suite of limits name the PQ registrations they hold.
+    if container is None or suite == "ssz_limit":
+        return "pq_registration" in case
+    return container in HEZE_PQ_DATA
+
+
+# The mark of an archived Heze case named after a PQ registration, which holds PQ data.
+# Such a case fails to decode, or decodes to other values, so the mark names no exception.
+PQ_DATA_XFAIL = pytest.mark.xfail(strict=True, reason=PQ_DATA_SIZES)

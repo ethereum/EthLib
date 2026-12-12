@@ -1,0 +1,10 @@
+topic: data_column_sidecar
+blocks:
+- {block: 
+    block_0x918b7ca270ce21670d51e686aeee56e658e58f920b5fdaa4ba38a892059d173b}
+- {block: 
+    block_0x676ce6eeaa157177ec58f2926f28f8f07f05a9d0e906b4ca387d361918ce626d}
+messages:
+- {subnet_id: 0, current_time_ms: 6500, message: 
+    data_column_sidecar_0x551d9538bd4d04885a59e2080d8fa9aa45e5a5e6565bf792cca7015798dfd66c,
+  expected: reject, reason: invalid sidecar kzg proofs}

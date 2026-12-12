@@ -112,7 +112,7 @@ def test_case(preset: str, fork: str, case: Path) -> None:
             gossip, imported = (
                 block_events(fork, item, imported=True)
                 if topic == "beacon_block"
-                else envelope_events(item)
+                else envelope_events(fork, item)
             )
             # An integrated object new to the store also gives its import event.
             assert events in ([[gossip]] if status == 202 else [[gossip], [gossip, imported]])

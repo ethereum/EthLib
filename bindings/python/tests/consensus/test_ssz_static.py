@@ -10,9 +10,9 @@ import archives
 from ethlib import consensus
 from ethlib.errors import SszError
 from ethlib.networking import snappy
-from raising import raises
+from raising import raises, raises_shape
 
-from .containers import CONTAINERS, FORKS, case_forks
+from .containers import CONTAINERS, FORKS, HEZE_PQ_DATA, PQ_DATA_SIZES, case_forks, holds_pq_data
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "ssz_static"
 
@@ -37,27 +37,106 @@ def test_digests():
         assert hashlib.sha256((FILES / name).read_bytes()).hexdigest() == digest, name
 
 
-# The containers of EIP-8483, which no release of consensus-specs has cases of yet.
-NEW_WITHOUT_CASES = {
+def test_every_case_is_a_known_container():
+    found = {container for _, _, container, _ in _cases()}
+    assert found == set(CONTAINERS)
+
+
+# The four containers of EIP-8483 hold PQ data in every case.
+REGISTRATIONS = {
     "ValidatorPQRegistrationRequest",
     "ValidatorPQRegistration",
     "BuilderPQRegistrationRequest",
     "BuilderPQRegistration",
 }
 
+# The vendored Heze cases whose container can hold PQ data but whose lists are empty.
+# Each is a preset, a container and a suite.
+WITHOUT_PQ_DATA = {
+    ("minimal", container, "ssz_nil") for container in HEZE_PQ_DATA - REGISTRATIONS
+} | {("minimal", "SignedExecutionPayloadEnvelope", "ssz_random_chaos")}
 
-def test_every_case_is_a_known_container():
-    found = {container for _, _, container, _ in _cases()}
-    assert found == set(CONTAINERS) - NEW_WITHOUT_CASES
+
+def _holds_pq_data(preset: str, fork: str, container: str, case: Path) -> bool:
+    """Whether a vendored case holds PQ data of the pinned sizes, which EthLib cannot decode yet."""
+    suite = case.parent.name
+    return (
+        holds_pq_data(fork, container, suite, case.name)
+        and (preset, container, suite) not in WITHOUT_PQ_DATA
+    )
 
 
-@pytest.mark.parametrize(
-    "preset, fork, container, case",
-    _cases(),
-    ids=lambda value: value.relative_to(FILES).as_posix() if isinstance(value, Path) else None,
-)
+def _params(
+    cases: list[tuple[str, str, str, Path]], failure: type[Exception]
+) -> list[pytest.ParameterSet]:
+    """The cases, each Heze case that holds PQ data marked to fail with the exception."""
+    mark = pytest.mark.xfail(raises=failure, strict=True, reason=PQ_DATA_SIZES)
+    return [
+        pytest.param(
+            preset,
+            fork,
+            container,
+            case,
+            id=f"{preset}-{fork}-{container}-{case.relative_to(FILES).as_posix()}",
+            marks=[mark] if _holds_pq_data(preset, fork, container, case) else [],
+        )
+        for preset, fork, container, case in cases
+    ]
+
+
+@pytest.mark.parametrize("preset, fork, container, case", _params(_cases(), SszError))
 def test_case(preset, fork, container, case):
     _check(preset, fork, container, case)
+
+
+def is_past_limit(case: Path) -> bool:
+    """Whether a case of the suite of limits holds a list past its limit, as its meta file says."""
+    if case.parent.name != "ssz_limit":
+        return False
+    return not YAML(typ="safe").load((case / "meta.yaml").read_text())["valid"]
+
+
+def check_past_limit(preset: str, fork: str, container: str, case: Path) -> None:
+    """Check that a case whose list holds one element past its limit fails to decode there."""
+    data = snappy.decompress((case / "serialized.ssz_snappy").read_bytes())
+    template = "input rejected: EthLib.Serialization.Ssz.Err.overLimit {n} {n}"
+    with raises_shape(SszError, template) as info:
+        consensus.ssz_static(preset, FORKS[fork], container, data)
+    limit, count = (int(word) for word in str(info.value).split()[-2:])
+    assert count == limit + 1
+
+
+def _over_limit() -> list[tuple[str, str, str, Path]]:
+    """Every vendored case of a list past its limit, as its preset, fork, container and case."""
+    cases = []
+    for meta in sorted(FILES.glob("*/*/ssz_static/*/ssz_limit/*/meta.yaml")):
+        case = meta.parent
+        if is_past_limit(case):
+            preset, fork, _, container = case.relative_to(FILES).parts[:4]
+            cases.append((preset, fork, container, case))
+    return cases
+
+
+# A case with PQ data fails to decode at the size of its PQ data, so the pattern of the limit fails.
+@pytest.mark.parametrize("preset, fork, container, case", _params(_over_limit(), AssertionError))
+def test_list_past_its_limit_does_not_decode(preset, fork, container, case):
+    check_past_limit(preset, fork, container, case)
+
+
+def _field(case: Path) -> str:
+    """The list that a case of the suite of limits fills, from its name."""
+    return case.name.removesuffix("_at_limit").removesuffix("_over_limit")
+
+
+def test_every_list_at_its_limit_has_a_case_past_it():
+    # The check past a limit reads both numbers from the error, so each list needs both cases.
+    found = {(fork, container, _field(case)) for _, fork, container, case in _over_limit()}
+    limited = {
+        (fork, container, _field(case))
+        for _, fork, container, case in _cases()
+        if case.parent.name == "ssz_limit"
+    }
+    assert found == limited
 
 
 def _check(preset, fork, container, case):
@@ -154,8 +233,8 @@ def test_no_inclusion_list_at_hegota(container):
 
 # The release archives that hold every case, one for each preset.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.0-beta.5/minimal",
-    "mainnet": "consensus-specs/v1.7.0-beta.5/mainnet",
+    "minimal": "consensus-specs/v1.7.0-beta.6/minimal",
+    "mainnet": "consensus-specs/v1.7.0-beta.6/mainnet",
 }
 
 
@@ -177,6 +256,15 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                 case = roots.parent
                 container = case.relative_to(base / fork / "ssz_static").parts[0]
                 if _within(container, fork):
+                    marks = [pytest.mark.archive(name)]
+                    # An archived case gives its value, which names its PQ data when it has some.
+                    # Its bytes fail to decode, or decode to other values when the sizes fit.
+                    if fork == "heze" and "pq_data:" in (case / "value.yaml").read_text():
+                        marks.append(
+                            pytest.mark.xfail(
+                                raises=(SszError, AssertionError), strict=True, reason=PQ_DATA_SIZES
+                            )
+                        )
                     cases.append(
                         pytest.param(
                             preset,
@@ -184,7 +272,7 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                             container,
                             case,
                             id=f"{preset}/{case.relative_to(base).as_posix()}",
-                            marks=pytest.mark.archive(name),
+                            marks=marks,
                         )
                     )
     # An empty list would skip the test in silence, so a wrong path in an archive fails here.

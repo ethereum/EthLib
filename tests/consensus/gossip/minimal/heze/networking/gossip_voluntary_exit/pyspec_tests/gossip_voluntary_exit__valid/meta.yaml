@@ -1,0 +1,8 @@
+topic: voluntary_exit
+blocks:
+- {block: 
+    block_0xa489577d6169f5bdf0b34d0b74a7aca5e72a8155027cc8ea8aefe283cc3e2fa5}
+messages:
+- {current_time_ms: 3072000, message: 
+    voluntary_exit_0x65f9ebd7cf9d9f06d407a3f3054b05d2a1234ca79359448813b5b106e1c85ddb,
+  expected: valid}

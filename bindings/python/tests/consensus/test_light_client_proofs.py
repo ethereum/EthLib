@@ -23,9 +23,8 @@ CASE_NAMES = {
     "execution_block_hash_merkle_proof",
 }
 
-# The forks that have a light client and whose proofs EthLib runs.
-# The Heze cases of the release prove fields of a body whose bid holds EIP-7805, which Heze dropped.
-SPECIFIED = ["altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"]
+# The forks that have a light client.
+SPECIFIED = ["altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"]
 
 
 def _cases(base: Path) -> list[tuple[str, str, str, Path]]:
@@ -85,8 +84,8 @@ def test_case(preset, fork, container, case):
 
 # The release archives that hold every case, one for each preset.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.0-beta.5/minimal",
-    "mainnet": "consensus-specs/v1.7.0-beta.5/mainnet",
+    "minimal": "consensus-specs/v1.7.0-beta.6/minimal",
+    "mainnet": "consensus-specs/v1.7.0-beta.6/mainnet",
 }
 
 
