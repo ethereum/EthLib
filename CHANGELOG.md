@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Istanbul to BPO5, the writes of a transaction to one slot net to one price at most ([#6211](https://github.com/ethereum/EthLib/pull/6211)).
+  It is the price to set or reset the slot, less a read, and they give back one refund to clear a slot at most.
+  `Execution/Proofs/Evm/Instructions/StorageNetMetering.lean`: `sstore_net_of_lt_glamsterdam` (new) states it beyond a read for each write and the surcharge of each cold access, as `sstore_net` does from Glamsterdam.
+  No existing statement changes.
+
 - In Lean, three new theorems in `Base/Proofs/Uint64.lean` give the exact errors of checked subtraction, division and conversion to a 64-bit integer ([#6201](https://github.com/ethereum/EthLib/pull/6201)).
   `subChecked_error_iff` (new) states that a checked difference `a - b` fails, with `.underflow a b`, exactly when `a < b`.
   `divChecked_error_iff` (new) gives division by zero exactly when the divisor is zero.
