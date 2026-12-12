@@ -494,16 +494,10 @@ theorem onTickPerSlot_ne_tickNotAdvancing {timeMs : UInt64} {slot : Slot} :
 /-- A slot that the clock reads implies a slot duration above zero. -/
 theorem slotDuration_pos {slot : Slot} (current : store.getCurrentSlot config = .ok slot) :
     0 < config.SLOT_DURATION_MS := by
-  unfold getCurrentSlot computeSlotAtTimeMs at current
-  cases elapsed : subChecked store.timeMs store.genesisTimeMs with
-  | error e => simp [elapsed, bind, Except.bind, Except.mapError] at current
-  | ok elapsed' =>
-    simp only [elapsed, bind, Except.bind] at current
-    cases quotient : divChecked elapsed' config.SLOT_DURATION_MS with
-    | error e => simp [quotient, Except.mapError] at current
-    | ok q =>
-      have := (divChecked_ok_iff.mp quotient).1
-      exact UInt64.pos_iff_ne_zero.mpr this
+  -- The interval of a read is empty for a zero duration.
+  obtain ⟨lower, upper⟩ := computeSlotAtTimeMs_ok_iff.mp (mapError_ok_iff.mp current)
+  rw [Nat.add_one_mul] at upper
+  exact UInt64.lt_iff_toNat_lt.mpr (by simp only [UInt64.toNat_zero]; omega)
 
 /-- The catch-up loop never stalls: each tick moves the clock to the next slot. -/
 theorem tickToSlot_ne_tickNotAdvancing {tickSlot slot : Slot} (start : Store preset fork) :

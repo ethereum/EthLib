@@ -128,13 +128,14 @@ theorem computeStartSlotAtEpoch_le_of_epoch_le {epoch : Epoch} {boundary slot : 
   have := Nat.div_mul_le_self slot.toNat preset.SLOTS_PER_EPOCH.toNat
   exact UInt64.le_iff_toNat_le.mpr (by omega)
 
-/-- The clock reads a slot from its first millisecond up to, but excluding, the next slot.
+/-- The clock reads a slot from its start time up to, but excluding, the start of the next slot.
 
-The duration must be positive, and the next slot's start time need not fit in 64 bits. -/
+The start of the next slot need not fit in 64 bits.
+
+The interval is empty for a zero slot duration, so a read then fails. -/
 theorem computeSlotAtTimeMs_ok_iff {genesisTimeMs timeMs : UInt64} {slot : Slot} :
     computeSlotAtTimeMs config genesisTimeMs timeMs = .ok slot ↔
-      0 < config.SLOT_DURATION_MS.toNat ∧
-        genesisTimeMs.toNat + slot.toNat * config.SLOT_DURATION_MS.toNat ≤ timeMs.toNat ∧
+      genesisTimeMs.toNat + slot.toNat * config.SLOT_DURATION_MS.toNat ≤ timeMs.toNat ∧
         timeMs.toNat < genesisTimeMs.toNat + (slot.toNat + 1) * config.SLOT_DURATION_MS.toNat := by
   unfold computeSlotAtTimeMs
   cases sub : subChecked timeMs genesisTimeMs with
@@ -146,10 +147,15 @@ theorem computeSlotAtTimeMs_ok_iff {genesisTimeMs timeMs : UInt64} {slot : Slot}
     obtain ⟨started, difference⟩ := subChecked_ok_iff.mp sub
     rw [ok_bind, divChecked_ok_iff, ← UInt64.pos_iff_ne_zero, UInt64.lt_iff_toNat_lt,
       UInt64.toNat_zero]
-    refine and_congr_right fun positive => ?_
-    -- The quotient bounds the elapsed time between consecutive multiples of the duration.
-    rw [eq_comm, Nat.div_eq_iff positive, Nat.add_one_mul]
-    omega
+    by_cases positive : 0 < config.SLOT_DURATION_MS.toNat
+    · -- The quotient bounds the elapsed time between consecutive multiples of the duration.
+      simp only [positive, true_and]
+      rw [eq_comm, Nat.div_eq_iff positive, Nat.add_one_mul]
+      omega
+    · -- A zero duration leaves no time in the interval.
+      have zero : config.SLOT_DURATION_MS.toNat = 0 := by omega
+      simp only [zero, Nat.mul_zero, Nat.add_zero]
+      omega
 
 /-- Before genesis, subtraction underflows even if the slot duration is zero.
 
@@ -204,8 +210,8 @@ theorem computeActivationExitEpoch_ok_iff {epoch result : Epoch} :
 theorem computeSlotAtTimeMs_computeTimeAtSlotMs {genesisTimeMs timeMs : UInt64} {slot : Slot}
     (positive : 0 < config.SLOT_DURATION_MS)
     (start : computeTimeAtSlotMs config genesisTimeMs slot = .ok timeMs) :
-    computeSlotAtTimeMs config genesisTimeMs timeMs = .ok slot := by
-  exact computeSlotAtTimeMs_inside (due := 0) start (by simp) positive
+    computeSlotAtTimeMs config genesisTimeMs timeMs = .ok slot :=
+  computeSlotAtTimeMs_inside (due := 0) start (by simp) positive
 
 /-- A matching slot-start read bounds the genesis offset by one slot duration. -/
 theorem genesis_offset_of_slot_start {genesis actual : UInt64}
@@ -262,28 +268,19 @@ theorem computeSlotAtTimeMs_mono {genesisTimeMs timeMs laterMs : UInt64} {slot l
     (le : timeMs ≤ laterMs)
     (current : computeSlotAtTimeMs config genesisTimeMs timeMs = .ok slot)
     (next : computeSlotAtTimeMs config genesisTimeMs laterMs = .ok later) : slot ≤ later := by
-  unfold computeSlotAtTimeMs at current next
-  cases subA : subChecked timeMs genesisTimeMs with
-  | error e => simp [subA, bind, Except.bind] at current
-  | ok elapsed =>
-    cases subB : subChecked laterMs genesisTimeMs with
-    | error e => simp [subB, bind, Except.bind] at next
-    | ok elapsedLater =>
-      simp only [subA, subB, bind, Except.bind] at current next
-      obtain ⟨_, eA⟩ := subChecked_ok_iff.mp subA
-      obtain ⟨_, eB⟩ := subChecked_ok_iff.mp subB
-      obtain ⟨_, qA⟩ := divChecked_ok_iff.mp current
-      obtain ⟨_, qB⟩ := divChecked_ok_iff.mp next
-      rw [UInt64.le_iff_toNat_le, qA, qB]
-      have := UInt64.le_iff_toNat_le.mp le
-      exact Nat.div_le_div_right (by omega)
+  obtain ⟨lower, -⟩ := computeSlotAtTimeMs_ok_iff.mp current
+  obtain ⟨-, upper⟩ := computeSlotAtTimeMs_ok_iff.mp next
+  have := UInt64.le_iff_toNat_le.mp le
+  rw [UInt64.le_iff_toNat_le, ← Nat.lt_add_one_iff]
+  exact Nat.lt_of_mul_lt_mul_right (a := config.SLOT_DURATION_MS.toNat) (by omega)
 
 /-- The slot at a time is at most the largest 64-bit integer divided by the slot duration. -/
 theorem computeSlotAtTimeMs_le {genesisTimeMs timeMs : UInt64} {slot : Slot}
     (ok : computeSlotAtTimeMs config genesisTimeMs timeMs = .ok slot) :
     slot.toNat ≤ (2 ^ 64 - 1) / config.SLOT_DURATION_MS.toNat := by
-  obtain ⟨positive, lower, _⟩ := computeSlotAtTimeMs_ok_iff.mp ok
-  apply (Nat.le_div_iff_mul_le positive).mpr
+  obtain ⟨lower, upper⟩ := computeSlotAtTimeMs_ok_iff.mp ok
+  rw [Nat.add_one_mul] at upper
+  apply (Nat.le_div_iff_mul_le (by omega)).mpr
   have := timeMs.toNat_lt
   omega
 

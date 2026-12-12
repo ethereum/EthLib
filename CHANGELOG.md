@@ -266,10 +266,12 @@ Not yet released.
   The second frame holds the resulting stack, reads the same immediate byte and has a meter that pays for the step.
   The step then returns that frame with the original stack, its meter charged and its program counter moved by 2.
 
-- In Lean, `computeSlotAtTimeMs_ok_iff` (new, `Consensus/Proofs/Time.lean`) gives the exact interval of milliseconds that maps to a slot of positive duration.
-  The next slot's start need not fit in 64 bits.
-  `computeSlotAtTimeMs_error_iff` (new, same file) gives underflow before genesis, even with zero duration.
-  From genesis on, the clock fails only for a zero duration, with division by zero.
+- In Lean, the times at which the millisecond clock reads a slot, and when it fails ([#6232](https://github.com/ethereum/EthLib/pull/6232)).
+  `Consensus/Proofs/Time.lean`: `computeSlotAtTimeMs_ok_iff` (new) gives the exact interval of milliseconds that maps to a slot.
+  The start of the next slot need not fit in 64 bits, and the interval is empty for a zero slot duration.
+  `computeSlotAtTimeMs_error_iff` (new) gives underflow before genesis, even with a zero duration.
+  From genesis on, the clock fails exactly when the duration is zero, with division by zero.
+  No existing statement changes.
 
 - In Lean, the slot conversions in seconds when a time does not fit in milliseconds ([#6175](https://github.com/ethereum/EthLib/pull/6175)).
   `Consensus/Proofs/Time.lean`: `secondsToMilliseconds_eq_max_iff` (new) shows that a time converts to `2^64 - 1` milliseconds exactly when it is above `floor((2^64 - 1) / 1000)` seconds.
