@@ -202,16 +202,20 @@ The extraction makes many: the expanded computations hash every node of the padd
 So `Q` grows with the capacity of the type, not with the length of the values.
 A list with a capacity of `2^38` nodes costs about `2^38` queries for each value, so about `2^39` for the two.
 For an Electra beacon state the padded trees hold about `2^40.6` nodes for each value, so `Q` is at least about `2^41.6`, and with `Q = 2^42` the bound is `2^-172`.
-`Desc.hashBound` (`Proofs/Ssz/HashBound.lean`) counts these hashes for a type.
-It counts each inner node of each padded tree, one hash per mixed-in word, and the count of a nested type once per position that can hold a value of it.
-A progressive tree over `k` nodes takes at most `4 * k` hashes, so a progressive list or bitlist with a declared limit counts four hashes per position up to its limit.
+`Desc.hashBound` (`Proofs/Ssz/HashBound.lean`) gives an upper bound on these hashes for a type, not an exact count.
+It counts each inner node of each padded tree and one hash per mixed-in word.
+It adds the bound of a nested type once per position that can hold a value of it, sums the fields of a container and takes the largest option of a union.
+A progressive tree over `k` nodes takes at most `4 * k` hashes, so a progressive list or bitlist with a declared limit is allowed four hashes per node up to its limit.
+Basic elements and bits pack into 32-byte nodes first, so a progressive bitlist of 256 bits and a progressive list of 32 bytes each have the bound 5: four for one node and one for the length.
 A progressive list or bitlist with no declared limit has no count, and neither has a type that holds one.
 From Gloas the beacon state and the beacon block body hold such lists, so their whole-value bound still needs a `Q` that the caller supplies.
 `hashTreeRootAtM_queryBound` shows that the root under the oracle makes at most the count of its type in oracle calls.
-`valueTreeAt_messages_length` shows that the expanded computation of the root hashes at most that many inputs.
-Both hold for every value, also one that does not fit the type.
+`valueTreeAt_messages_length` shows that the expanded computation of the root hashes at most that many inputs, when it returns a tree.
+The bound on the root holds for every value, also one that does not fit the type.
 `extract_queryBound` then bounds the calls of the extraction by four times the count.
 `prEvent_wins_le_of_adversary` states the bound with `Q = q + 4 * n` and `N = 2^256`, for a type of count `n` and an adversary of `q` queries.
+For the Electra beacon state on the mainnet preset, `n` is 10516278374516, about `2^43.3`, so `4 * n` is about `2^45.3`; no theorem states this value.
+So the figure at `Q = 2^42` above needs a smaller bound on the calls of the experiment, which no theorem gives.
 A rehash that shares the all-zero subtrees would bring `Q` down to the size of the values, and is left for later.
 `prEvent_secondValue_le_two_pow` fixes the first value as an honest one: its root is computed in the experiment, with the same oracle.
 That is still the birthday bound, not a sharper fixed-target bound.

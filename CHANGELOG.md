@@ -61,7 +61,7 @@ Not yet released.
   Its helper statements are `boundedCalls_four_pow`, `merkleLayout_hashBound`, `merkleizeProgressiveUncheckedM_queryBound`, `rehash_queryBound`, and `CommitmentTree.messages_length_fork`, `perfectTrees_messages_length`, `bounded_messages_length`, `progressive_messages_length` and `withMixin_messages_length`.
   `placeSlots_length` (new, `Serialization/Proofs/Ssz/Codec/Layout.lean`) shows that a successful placement has one slot per position.
   `hashTreeRootM_bytes48_queryBound`, `hashTreeRootM_bytes48List_queryBound` and `hashTreeRootM_bytes48Vector_queryBound` (`Serialization/Proofs/Ssz/BranchRandomOracle.lean`) are now corollaries of `hashTreeRootAtM_queryBound`, and the private `mapM_bytes48_queryBound` is gone.
-  The first two keep their statements, and the third drops a premise, below.
+  The first two keep their statements, and the third no longer needs a premise, below.
   `headerHashBound` (new, `Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) is the count of the execution payload header type at a fork, and `hashBound_executionPayloadHeader` (new) shows that the type has that count.
 
 - In Lean, `processSyncCommitteeUpdates_draw` (new, `Consensus/Proofs/Transition/EpochParticipation.lean`) shows that a successful sync committee update in the last epoch of a period stores as the next committee the draw from the state before the update ([#6106](https://github.com/ethereum/EthLib/pull/6106)).
@@ -3805,8 +3805,9 @@ Not yet released.
 
 - In Lean, `extractExecution_queryBound` and `prEvent_executionWins_le_of_adversary` (`Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) no longer take `hroots`, the premise that the extraction of whole values makes at most `n` calls on every two headers ([#6153](https://github.com/ethereum/EthLib/pull/6153), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Their bounds read `4 * headerHashBound preset fork + 8` where they read `n + 8`.
-  `hashTreeRootM_bytes48Vector_queryBound` (`Serialization/Proofs/Ssz/BranchRandomOracle.lean`) drops its unused premise `count : vectors.length = length`, and takes `length` and `vectors` explicitly.
-  Migration: drop the `hroots` argument, and pass `length` and `vectors` in place of `count`.
+  `hashTreeRootM_bytes48Vector_queryBound` (`Serialization/Proofs/Ssz/BranchRandomOracle.lean`) no longer needs the length equality `count : vectors.length = length`, and takes `length` and `vectors` explicitly.
+  Migration: drop the `hroots` argument and any explicit `n`, and pass `length` and `vectors` in place of `count`.
+  A caller with a sharper budget than the count uses `prEvent_executionWins_le` with its own total `Q`.
 
 - In Lean, `Logic.popTopics_append` moves from `Execution/Proofs/Evm/Logic/Log.lean` to `Execution/Proofs/Evm/Instructions/LogData.lean`, as `popTopics_append` in the namespace `EthLib.Execution.Evm`, so that the LOG step lemmas use it ([#6047](https://github.com/ethereum/EthLib/pull/6047)).
   Its statement does not change.

@@ -9,7 +9,7 @@ import EthLib.Serialization.Proofs.Ssz.Codec.Admits
 /-!
 # Proofs: how many hashes an SSZ root takes
 
-The count of a type bounds the hashes of the root of each value, read from its Merkle layout.
+The count of a type, read from its Merkle layout, bounds the hashes of the root of each value.
 
 A progressive list or bitlist with no declared limit has no count.
 
@@ -35,7 +35,7 @@ theorem boundedCalls_four_pow (level : Nat) : boundedCalls (4 ^ level) = 4 ^ lev
 mutual
 
 /--
-The most hashes that the root of a value of the type takes, or none for an unbounded type.
+An upper bound on the hashes of the root of a value of the type, or none for an unbounded type.
 
 A progressive list or bitlist with no declared limit has no count, since its length is the value's.
 -/
@@ -47,7 +47,7 @@ def Desc.hashBound : Desc → Option Nat
   | .byteList limit => some (boundedCalls (chunksForBytes limit) + 1)
   | .bitVector length => some (boundedCalls (chunksForBits length))
   | .bitList limit => some (boundedCalls (chunksForBits limit) + 1)
-  -- A progressive tree counts four per position, up to the declared limit.
+  -- A progressive tree is allowed four hashes per node or position, up to the declared limit.
   | .progressiveBitList limit => limit.map fun limit => 4 * chunksForBits limit + 1
   -- A nested type adds its count once per position that can hold a value of it.
   | .vector element length =>
@@ -594,7 +594,7 @@ private theorem mapM_slotTrees (budget : Nat)
 
 It assumes that the type has a count.
 
-It holds for every budget and every value, also a value that does not fit the type. -/
+It holds for every budget and every value for which the computation returns a tree. -/
 theorem valueTreeAt_messages_length :
     ∀ (budget : Nat) (shape : Desc) (value : Value) {tree : CommitmentTree} {calls : Nat},
       shape.hashBound = some calls → valueTreeAt budget shape value = .ok tree →

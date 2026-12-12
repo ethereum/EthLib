@@ -141,7 +141,7 @@ theorem collision_of_extractExecution [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
   · simp only [simulateQ_pure] at hclimbs
     cases hclimbs
 
-/-- The most hashes that the root of an execution payload header takes at a fork. -/
+/-- An upper bound on the hashes that the root of an execution payload header takes at a fork. -/
 def headerHashBound (preset : Preset) (fork : Fork) : Nat :=
   (SszType.desc (ExecutionPayloadHeader preset fork)).hashBound.getD 0
 

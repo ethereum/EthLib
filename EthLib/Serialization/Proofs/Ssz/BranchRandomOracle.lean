@@ -497,7 +497,9 @@ theorem hashTreeRootM_bytes48List_queryBound (limit : Nat) (vectors : List (Vect
 
 The tree of the vector has `width` leaves, the least power of two at least `length`.
 
-It makes one call per vector, and at most one per inner node of the tree.
+A sequence of the vector's length makes one call per vector, and one per inner node at most.
+
+A sequence of another length is refused before any call.
 
 It holds for any sequence, as the count of the type bounds the calls on every value. -/
 theorem hashTreeRootM_bytes48Vector_queryBound (length : Nat) (vectors : List (Vector UInt8 48)) :
