@@ -2927,7 +2927,7 @@ From Hegotá a run fails as not yet specified, so there is no gas used to state.
 
 `dataCost_eq_calldataTokens` (`Execution/Proofs/Transactions/Validity.lean`) proves that from Istanbul the intrinsic price of call data is 4 gas per token of EIP-7623.
 From Pectra to BPO5 the floor counts the same tokens, at 10 gas each, by the definition of `floorTokens`.
-`tokens_append` and `floorTokens_append` state that the counts add over concatenation, and `size_le_tokens` and `tokens_le_four_mul_size` bound them by one and four per byte.
+`calldataTokens_append` and `floorTokens_append` state that the counts add over concatenation, and `size_le_calldataTokens` and `calldataTokens_le_four_mul_size` bound the tokens of call data by one and four per byte.
 `accessListDataCost_of_glamsterdam_le` proves that from Glamsterdam the data price of an access list is 64 gas per byte, by EIP-7981 and EIP-7976, and `accessListDataCost_of_lt_glamsterdam` that it is 0 before.
 `accessListBytes_append` and `accessListDataCost_append` state that the bytes and the price add over concatenation, and `twenty_mul_length_le_accessListBytes` gives at least 20 bytes per address.
 
@@ -8595,7 +8595,7 @@ In a valid view, the raw answer for a canonical block after the lowest hashes to
 The proof uses the list built by execution and the state transition's check of its hash.
 `Valid.blockAccessList_answers` proves that both methods succeed when a non-pending query resolves to such a block with a retained list.
 `Valid.check_accessList` derives the retained list's order, uniqueness and gas-limit checks from execution.
-`call_blockAccessList` and `call_rawBlockAccessList` connect the public RPC method names to the view methods after parameter decoding.
+`ChainView.dispatchMethod_blockAccessList` and `ChainView.dispatchMethod_rawBlockAccessList` connect the public RPC method names to the view methods after parameter decoding.
 `Valid.dispatchMethod_blockAccessList_answers` proves that both dispatched replies recover the checked retained list and that the raw bytes hash to its header.
 The lowest block, side blocks and the pending block are inputs, so that hash guarantee does not cover their retained lists.
 
@@ -8790,7 +8790,7 @@ The list is not iterated to a fixed point, so a call whose accesses change with 
 EthLib specifies its request, the checks before the execution, and the simulated blocks.
 The reader rejects a key outside the schema of block or account overrides (`blockOverrides_unknown_key`, `accountOverride_unknown_key`, `Proofs/Rpc/Simulate.lean`).
 It rejects an account override with both `state` and `stateDiff`, even when one is `null` (`accountOverride_state_and_stateDiff`).
-A rejected override rejects the whole request (`simulatePayload_rejects` and the lemmas before it), with code `-32602` (`call_simulate_rejected`).
+A rejected override rejects the whole request (`simulatePayload_rejects` and the lemmas before it), with code `-32602` (`dispatchMethod_simulate_rejected`, `Proofs/Rpc/Methods.lean`).
 Each block keeps the number and the time that the request gives it (`planBlocks_number`, `planBlocks_time`).
 Without these overrides, the order check passes while the last number and the last time stay below `2^64` (`checkOrder_planBlocks_of_none`).
 It passes exactly when the numbers and the times strictly increase from the base block, gap blocks included, and each stays below `2^64` (`checkOrder_planBlocks_iff`).
@@ -8983,7 +8983,7 @@ The raw bytes decode to a network form exactly when the decoder of that form rea
 They decode to a transaction of a block exactly when the decoder of a block reads it and it is not a blob transaction.
 The hash of an accepted submission is the hash of the transaction that the raw form holds, without blobs, commitments or proofs (`ChainView.sendRawTransaction_hash`, `Proofs/Rpc/Submit.lean`).
 When the first byte is not 3, it is the Keccak-256 hash of the raw bytes (`ChainView.sendRawTransaction_keccak`).
-The dispatcher reads the raw bytes and answers with that hash (`ChainView.call_sendRawTransaction`).
+The dispatcher reads the raw bytes and answers with that hash (`ChainView.dispatchMethod_sendRawTransaction`).
 A network form is accepted only when its KZG proofs verify against the trusted setup of the view (`ChainView.proofsVerify_of_sendRawTransaction`).
 Each code that `rpcCode` gives is in a group that the method lists, within the range of that group (`rpcCode_mem`).
 Two errors with one code are of one kind (`rpcCode_injective`).
@@ -11181,7 +11181,7 @@ Under any schedule, an excess of at most 161 update fractions gives a fee of at 
 Every accumulator of the blob fee loop, whose factor is 1, is at most `F * 3^c` for an update fraction `F` and `c` the ceiling of the excess over it (`accum_le`).
 With `F` at most `2^24`, as at every mainnet schedule, an excess of at most 46 update fractions keeps each accumulator, its product with the excess, each partial sum and the fee below `2^128` (`lt_two_pow_128_of_le`).
 
-A block raises the excess by at most `GAS_PER_BLOB * (max - target)`, and along valid headers whose parents stay within the maximum the rises add up (`excessBlobGas_le_of_checkHeader`, `Proofs/Blocks/ExcessBlobGas.lean`).
+A block raises the excess by at most `GAS_PER_BLOB * (max - target)`, and along valid headers whose parents stay within the maximum the rises add up (`excessBlobGas_le_of_checkHeaderWithoutSeal`, `Proofs/Blocks/ExcessBlobGas.lean`).
 So from an excess of 0, a chain needs at least 1507 full blocks under the Dencun schedule, and 2260 under each later one, to reach these values.
 On the way the fee passes the supply of ether, so no blob transaction could pay it.
 A chain configuration or a test can still start from any excess.
