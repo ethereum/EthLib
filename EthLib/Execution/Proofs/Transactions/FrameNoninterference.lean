@@ -1050,6 +1050,65 @@ theorem LoopAgrees.after {loop loop' : FrameLoop} (hrel : LoopAgrees account slo
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hc), ite_eq_right_of_eq_false _ _ (eq_false hc)]
     exact ⟨s2, sb2, sp, rfl, has2, hab2, fun p hp => hap p (hpe ▸ hp)⟩
 
+/-- A failed unbatched ASSERT restores the validation checkpoint and skips the suffix.
+
+The run keeps the failed frame's reads and applies the rollback to the receipts. -/
+theorem runFrames_failedAssert_rollback {frame : Frame} {rest : List Frame}
+    {index : Nat} {loop : FrameLoop} {outcome : FrameOutcome} {point : FrameCheckpoint}
+    (unbatched : frame.flags.atomicBatch = false) (active : loop.skip = false)
+    (assertion : frame.mode = .assert) (failed : outcome.receipt.status = .failure)
+    (saved : loop.prefixEnd = some point)
+    (executed : executeFrame fork blockEnv env gasPrice precompiles index frame
+      { loop.run with state := { loop.run.state with transientStorage := ∅ } } = .ok outcome) :
+    runFrames fork blockEnv env gasPrice precompiles (frame :: rest) index loop =
+      .ok { point.run with
+        state := outcome.run.state.restoreTxState point.run.state
+        receipts := (point.run.receipts ++
+          ((applyRefunds outcome.run.receipts outcome.run.st.refunds ++
+            [outcome.receipt]).drop point.first).map FrameReceipt.unrolled) ++
+          rest.map (fun _ => skippedReceipt) } := by
+  have notSender : ¬ (frame.mode = FrameMode.sender ∧ (!loop.run.st.senderApproved) = true) := by
+    rintro ⟨mode, _⟩
+    rw [assertion] at mode
+    cases mode
+  have notProof :
+      ¬ (frame.mode = FrameMode.proof ∧ outcome.receipt.status = FrameStatus.failure) := by
+    rintro ⟨mode, _⟩
+    rw [assertion] at mode
+    cases mode
+  have notVerify :
+      ¬ (frame.mode = FrameMode.verify ∧ outcome.receipt.status = FrameStatus.failure) := by
+    rintro ⟨mode, _⟩
+    rw [assertion] at mode
+    cases mode
+  have assertFailed :
+      frame.mode = FrameMode.assert ∧ outcome.receipt.status = FrameStatus.failure :=
+    ⟨assertion, failed⟩
+  rw [runFrames]
+  simp only [unbatched, Bool.false_eq_true, false_and, ↓reduceIte, active, notSender]
+  rw [executed]
+  dsimp only [Except.mapError, bind, Except.bind]
+  simp only [assertFailed, ↓reduceIte, saved] <;> rfl
+
+/-- The rollback keeps the writes and approval state of the saved validation checkpoint. -/
+theorem runFrames_failedAssert_writes {frame : Frame} {rest : List Frame}
+    {index : Nat} {loop : FrameLoop} {outcome : FrameOutcome} {point : FrameCheckpoint}
+    {run : FrameRun} (unbatched : frame.flags.atomicBatch = false) (active : loop.skip = false)
+    (assertion : frame.mode = .assert) (failed : outcome.receipt.status = .failure)
+    (saved : loop.prefixEnd = some point)
+    (executed : executeFrame fork blockEnv env gasPrice precompiles index frame
+      { loop.run with state := { loop.run.state with transientStorage := ∅ } } = .ok outcome)
+    (computed : runFrames fork blockEnv env gasPrice precompiles (frame :: rest) index loop =
+      .ok run) :
+    run.state.accountWrites = point.run.state.accountWrites ∧
+      run.state.storageWrites = point.run.state.storageWrites ∧
+      run.state.codeWrites = point.run.state.codeWrites ∧ run.st = point.run.st := by
+  have restored := runFrames_failedAssert_rollback (rest := rest)
+    unbatched active assertion failed saved executed
+  rw [restored] at computed
+  cases computed
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
 /-- The frames from any index on give the same run on two agreeing loops.
 
 The two runs differ only in their states, which agree.
