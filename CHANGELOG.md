@@ -4142,6 +4142,16 @@ Not yet released.
   `participatingBalance_le_of_unset` (`Consensus/Proofs/Transition/Totality/Supply.lean`) now reads the participants through `mem_getUnslashedParticipatingIndices`, in place of a copy of the loop of the lookup; its statement does not change.
   Migration: pass `small`, for example `by decide` for a constant flag index, or `flagIndex_lt_eight flag` for a flag of `Fin PARTICIPATION_FLAG_WEIGHTS.length`.
 
+- From Gloas, `proposerCandidates_spec` and `getBeaconProposerIndices_spec` (`Consensus/Proofs/Proposers.lean`) conclude that each candidate or proposer names a validator of the registry that is unslashed ([#6214](https://github.com/ethereum/EthLib/pull/6214), answers [#6172](https://github.com/ethereum/EthLib/issues/6172)).
+  They concluded only that any record present for it is unslashed.
+  `proposerCandidates_spec` now assumes that each index of the supplied list names a position of the registry.
+  It no longer concludes that the candidate belongs to the supplied list, which `mem_of_mem_proposerCandidates` states for every fork.
+  `getBeaconProposerIndices_spec` needs no new hypothesis, because each active index names such a position.
+  The candidates do not change.
+  From Gloas the filter still keeps an index with no record, so the draw fails on it.
+  The spec fails on such an index too, in its filter.
+  Migration: pass the bound on the supplied list to `proposerCandidates_spec`, take membership from `mem_of_mem_proposerCandidates`, and read the record and its `slashed` field from the witness of either conclusion.
+
 - From Glamsterdam, the `gasCost` of the opcode trace of the debug methods and of the lines of EIP-3155 counts no state gas of EIP-8037 ([#6196](https://github.com/ethereum/EthLib/pull/6196)).
   The schema of the opcode logger asks for the execution gas that the step charged.
   State gas that a step paid from the gas left, when the reservoir lacked it, counted in that step's cost.
