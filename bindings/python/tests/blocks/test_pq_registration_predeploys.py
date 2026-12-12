@@ -27,7 +27,7 @@ EXCESS_SLOT: Final = bytes(32)
 EXCESS_PRE_FORK: Final = 2**256 - 2
 
 
-def _accounts() -> dict[bytes, list[bytes | list]]:
+def _accounts() -> dict[bytes, list[rlp.Item]]:
     """The accounts that the export gives, by address."""
     entries = [as_list(entry) for entry in as_list(rlp.decode(blocks.pq_registration_predeploys()))]
     return {as_bytes(entry[0]): entry for entry in entries}
