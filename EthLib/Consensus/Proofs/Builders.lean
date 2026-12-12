@@ -216,6 +216,64 @@ theorem canBuilderCoverBid_eq_ok_true_iff {state : BeaconState preset fork}
     rw [UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ fits, sum]
     omega
 
+/-- The cover check of a builder that the lookup finds, as a closed form.
+
+It fails on a debt of 2^64 or more, or on a debt plus the minimum deposit of 2^64 or more.
+
+Otherwise it says whether the balance holds the bid, the debt and the minimum deposit. -/
+theorem canBuilderCoverBid_eq_of_getBuilder {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {index : BuilderIndex} {amount : Gwei} {builder : Builder}
+    (found : getBuilder state gloas index = .ok builder) :
+    canBuilderCoverBid state gloas index amount =
+      let debt := pendingBuilderTotal state gloas index
+      let minBalance := preset.MIN_DEPOSIT_AMOUNT.toNat + debt
+      if 2 ^ 64 ≤ debt then .error (.balanceOverflow debt)
+      else if 2 ^ 64 ≤ minBalance then .error (.arith .overflow)
+      else .ok (decide (minBalance + amount.toNat ≤ builder.balance.toNat)) := by
+  dsimp only
+  by_cases debtOver : 2 ^ 64 ≤ pendingBuilderTotal state gloas index
+  · have none := Uint64.ofNat?_eq_none_iff.mpr debtOver
+    have pending : getPendingBalanceToWithdrawForBuilder state gloas index =
+        .error (.balanceOverflow (pendingBuilderTotal state gloas index)) := by
+      unfold getPendingBalanceToWithdrawForBuilder
+      dsimp only
+      rw [none]
+      rfl
+    simp only [canBuilderCoverBid, found, pending, bind, Except.bind, debtOver, ↓reduceIte]
+  have debtFits := Nat.lt_of_not_ge debtOver
+  obtain ⟨debt, debtNat⟩ := Uint64.exists_toNat_eq debtFits
+  have pending := getPendingBalanceToWithdrawForBuilder_ok_iff.mpr ⟨debtFits, debtNat⟩
+  by_cases sumOver :
+      2 ^ 64 ≤ preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index
+  · have over : ¬ preset.MIN_DEPOSIT_AMOUNT.toNat + debt.toNat < 2 ^ 64 := by omega
+    simp only [canBuilderCoverBid, found, pending, bind, Except.bind, liftArith, Uint64.addChecked,
+      over, debtOver, sumOver, ↓reduceIte, Except.mapError]
+  have sumFits : preset.MIN_DEPOSIT_AMOUNT.toNat + debt.toNat < 2 ^ 64 := by omega
+  have sum := Uint64.addChecked_of_lt sumFits
+  have sumNat := Uint64.toNat_add_of_lt sumFits
+  simp only [canBuilderCoverBid, found, pending, bind, Except.bind, liftArith, sum, Except.mapError,
+    debtOver, sumOver, ↓reduceIte, pure, Except.pure]
+  by_cases low : builder.balance < preset.MIN_DEPOSIT_AMOUNT + debt
+  · have lowNat := UInt64.lt_iff_toNat_lt.mp low
+    rw [sumNat, debtNat] at lowNat
+    have insufficient : ¬ preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index +
+        amount.toNat ≤ builder.balance.toNat := by omega
+    simp only [low, ↓reduceIte, insufficient, decide_false]
+  · have enough := UInt64.not_lt.mp low
+    have remaining :
+        (builder.balance - (preset.MIN_DEPOSIT_AMOUNT + debt)).toNat =
+          builder.balance.toNat - (preset.MIN_DEPOSIT_AMOUNT.toNat +
+            pendingBuilderTotal state gloas index) := by
+      rw [UInt64.toNat_sub_of_le _ _ enough, sumNat, debtNat]
+    have covers : (amount ≤ builder.balance - (preset.MIN_DEPOSIT_AMOUNT + debt)) ↔
+        preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index +
+          amount.toNat ≤ builder.balance.toNat := by
+      rw [UInt64.le_iff_toNat_le, remaining]
+      have enoughNat := UInt64.le_iff_toNat_le.mp enough
+      rw [sumNat, debtNat] at enoughNat
+      omega
+    simp only [low, ↓reduceIte, covers]
+
 /-- A preset whose payment quorum is at least one gwei on every state.
 
 Every total active balance is at least one effective balance increment.
