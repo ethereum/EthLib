@@ -13,6 +13,11 @@ Not yet released.
   `exists_stored_of_servesReceipts_last` (new, `Execution/Proofs/Network/Receipts.lean`) shows that, with the flag set and at least one earlier list, the last list is a proper prefix of the stored list of the block at its place in the request.
   `receiveReceiptsPart_held_of_servesReceipts_last` (new, same file) shows that the node keeps that list when it receives it from receipt 0 with nothing held.
   The second theorem assumes the encoding sizes of the receipts and that the complete list passes the checks of EIP-7975.
+
+- In Lean, when the selection succeeds, a full node keeps, for each period, the first counted light client update of highest rank in the input ([#6222](https://github.com/ethereum/EthLib/pull/6222)).
+  `bestUpdatesByPeriod_first` (new, `Consensus/Proofs/LightClient/BestUpdates.lean`) locates that update in the input after a successful selection: earlier counted candidates of its period rank strictly lower, and later ones at most as high.
+  `recordBestUpdate_eq` (new, same file) gives the map or the comparison error after one step.
+  `getElem?_recordBestUpdate_of_ne` (new, same file) shows that a successful step leaves the other periods unchanged.
   No existing statement changes.
 
 - In Lean, from Istanbul to BPO5, the writes of a transaction to one slot net to one price at most ([#6211](https://github.com/ethereum/EthLib/pull/6211)).

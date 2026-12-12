@@ -9,7 +9,9 @@ import Std.Data.TreeMap.Lemmas
 
 An upgrade keeps the rank of an update, so updates of two forks rank as their fields say.
 
-No counted update of a period ranks above the one that a full node serves, and it is a candidate.
+When the selection succeeds, each period holds a counted candidate of highest rank.
+
+Of those that tie, it holds the one that comes first in the input.
 
 So it keeps its own fork, and passes the fork check of the network when every candidate does.
 
@@ -200,15 +202,97 @@ theorem isBetterAnyUpdate_same {config : Config} {fork : Fork}
 abbrev AnyLightClientUpdate.period (update : AnyLightClientUpdate preset) : UInt64 :=
   computeSyncCommitteePeriodAtSlot preset update.2.attestedHeader.beacon.slot
 
-/-- The best updates are some of the updates read, each in its period, ranked first among them.
+/-- An update counts only if its attested and signature slots share a period.
 
-Each considered update read has a best update in its period. -/
+A counted update goes to the period of its attested slot, and fills it if empty.
+
+After a successful comparison, it replaces an update there of strictly lower rank.
+
+A failed comparison returns its error, and every other case leaves the map as it is. -/
+theorem recordBestUpdate_eq (config : Config)
+    (best : Std.TreeMap UInt64 (AnyLightClientUpdate preset))
+    (update : AnyLightClientUpdate preset) :
+    recordBestUpdate config best update =
+      if update.2.isConsidered then
+        match best[update.period]? with
+        | none => .ok (best.insert update.period update)
+        | some old =>
+          match isBetterAnyUpdate config update old with
+          | .error e => .error e
+          | .ok _ =>
+            if updateRank old.2 < updateRank update.2 then .ok (best.insert update.period update)
+            else .ok best
+      else .ok best := by
+  simp only [recordBestUpdate]
+  split
+  · cases best[update.period]? with
+    | none => rfl
+    | some old =>
+      dsimp only
+      -- A successful comparison orders the original ranks even if one update was upgraded.
+      cases ranked : isBetterAnyUpdate config update old with
+      | error => rfl
+      | ok better =>
+        rw [isBetterAnyUpdate_eq ranked]
+        simp [bind, Except.bind, pure, Except.pure]
+  · rfl
+
+/-- A successful step leaves every other period unchanged. -/
+theorem getElem?_recordBestUpdate_of_ne {config : Config}
+    {best next : Std.TreeMap UInt64 (AnyLightClientUpdate preset)}
+    {update : AnyLightClientUpdate preset} {period : UInt64}
+    (recorded : recordBestUpdate config best update = .ok next)
+    (different : update.period ≠ period) :
+    next[period]? = best[period]? := by
+  rw [recordBestUpdate_eq] at recorded
+  -- Each successful branch keeps the map or inserts at the attested period.
+  repeat' split at recorded
+  all_goals cases recorded
+  all_goals simp only [Std.TreeMap.getElem?_insert, Std.LawfulEqOrd.compare_eq_iff_eq,
+    different, ↓reduceIte]
+
+/-- The first counted candidate of highest rank in a period, with its position in the input. -/
+private def FirstBest (period : UInt64) (update : AnyLightClientUpdate preset)
+    (seen : List (AnyLightClientUpdate preset)) : Prop :=
+  update.2.isConsidered = true ∧ update.period = period ∧
+    ∃ before after, seen = before ++ [update] ++ after ∧
+      (∀ other ∈ before, other.2.isConsidered = true → other.period = period →
+        updateRank other.2 < updateRank update.2) ∧
+      ∀ other ∈ after, other.2.isConsidered = true → other.period = period →
+        updateRank other.2 ≤ updateRank update.2
+
+/-- The chosen update ranks at least as high as every counted candidate of the period. -/
+private theorem FirstBest.rank_le {period : UInt64} {update other : AnyLightClientUpdate preset}
+    {seen : List (AnyLightClientUpdate preset)} (first : FirstBest period update seen)
+    (mem : other ∈ seen) (counted : other.2.isConsidered = true) (same : other.period = period) :
+    updateRank other.2 ≤ updateRank update.2 := by
+  obtain ⟨-, -, before, after, rfl, earlier, later⟩ := first
+  simp only [List.mem_append, List.mem_singleton] at mem
+  rcases mem with (mem | rfl) | mem
+  · exact List.le_of_lt (earlier other mem counted same)
+  · exact List.le_refl _
+  · exact later other mem counted same
+
+/-- A new candidate that does not rank above the chosen update joins the candidates after it. -/
+private theorem FirstBest.append {period : UInt64} {update last : AnyLightClientUpdate preset}
+    {seen : List (AnyLightClientUpdate preset)} (first : FirstBest period update seen)
+    (keep : last.2.isConsidered = true → last.period = period →
+      updateRank last.2 ≤ updateRank update.2) :
+    FirstBest period update (seen ++ [last]) := by
+  obtain ⟨counted, same, before, after, rfl, earlier, later⟩ := first
+  refine ⟨counted, same, before, after ++ [last], List.append_assoc .., earlier, ?_⟩
+  intro other mem
+  simp only [List.mem_append, List.mem_singleton] at mem
+  rcases mem with mem | rfl
+  · exact later other mem
+  · exact keep
+
+/-- Each period keeps the first counted update of highest rank among the updates read.
+
+Each counted update read has a best update in its period. -/
 private def BestOf (best : Std.TreeMap UInt64 (AnyLightClientUpdate preset))
     (seen : List (AnyLightClientUpdate preset)) : Prop :=
-  (∀ period update, best[period]? = some update →
-    update ∈ seen ∧ update.2.isConsidered = true ∧ update.period = period ∧
-      ∀ other ∈ seen, other.2.isConsidered = true → other.period = period →
-        ¬ updateRank update.2 < updateRank other.2) ∧
+  (∀ period update, best[period]? = some update → FirstBest period update seen) ∧
   ∀ other ∈ seen, other.2.isConsidered = true → (best[other.period]?).isSome
 
 /-- No update is read yet, and no period has a best update. -/
@@ -223,22 +307,17 @@ private theorem bestOf_record {config : Config}
     (recorded : recordBestUpdate config best update = .ok next) :
     BestOf next (seen ++ [update]) := by
   obtain ⟨chosen, complete⟩ := inv
-  -- An update that is not counted, or that stays below the best, leaves the map as it is.
+  -- The map stays the same if the update does not count, ranks lower or ties.
   have keep (stays : update.2.isConsidered = true →
       ∃ old, best[update.period]? = some old ∧ ¬ updateRank old.2 < updateRank update.2) :
       BestOf best (seen ++ [update]) := by
     refine ⟨fun period best' found => ?_, fun other mem otherConsidered => ?_⟩
-    · obtain ⟨mem, chosenConsidered, period_eq, ranked⟩ := chosen period best' found
-      refine ⟨List.mem_append_left _ mem, chosenConsidered, period_eq,
-        fun other mem otherConsidered otherPeriod => ?_⟩
-      rcases List.mem_append.mp mem with mem | mem
-      · exact ranked other mem otherConsidered otherPeriod
-      · simp only [List.mem_singleton] at mem
-        subst mem
-        obtain ⟨old, oldFound, notAbove⟩ := stays otherConsidered
-        rw [otherPeriod, found] at oldFound
-        cases oldFound
-        exact notAbove
+    · apply (chosen period best' found).append
+      intro counted same
+      obtain ⟨old, oldFound, notAbove⟩ := stays counted
+      rw [same, found] at oldFound
+      cases oldFound
+      exact List.not_lt.mp notAbove
     · rcases List.mem_append.mp mem with mem | mem
       · exact complete other mem otherConsidered
       · simp only [List.mem_singleton] at mem
@@ -255,28 +334,17 @@ private theorem bestOf_record {config : Config}
       · rename_i same
         have same := Std.LawfulEqOrd.compare_eq_iff_eq.mp same
         cases found
-        refine ⟨by simp, considered, same, fun other mem otherConsidered otherPeriod => ?_⟩
-        rcases List.mem_append.mp mem with mem | mem
-        · -- An earlier update ranks no higher than the old best, which ranks below the update.
-          obtain ⟨old, oldFound⟩ := Option.isSome_iff_exists.mp
-            (complete other mem otherConsidered)
-          rw [otherPeriod, ← same] at oldFound
-          have below := (chosen _ old oldFound).2.2.2 other mem otherConsidered
-            (otherPeriod.trans same.symm)
-          intro higher
-          exact below (List.lt_trans (above old oldFound) higher)
-        · simp only [List.mem_singleton] at mem
-          subst mem
-          exact List.lt_irrefl _
+        -- Every earlier counted update of this period ranks at most as high as the old best.
+        refine ⟨considered, same, seen, [], by simp, ?_, by simp⟩
+        intro other mem otherConsidered otherPeriod
+        obtain ⟨old, oldFound⟩ := Option.isSome_iff_exists.mp (complete other mem otherConsidered)
+        rw [otherPeriod, ← same] at oldFound
+        have below := (chosen _ old oldFound).rank_le mem otherConsidered
+          (otherPeriod.trans same.symm)
+        exact List.lt_of_le_of_lt below (above old oldFound)
       · rename_i different
-        obtain ⟨mem, chosenConsidered, period_eq, ranked⟩ := chosen period best' found
-        refine ⟨List.mem_append_left _ mem, chosenConsidered, period_eq,
-          fun other mem otherConsidered otherPeriod => ?_⟩
-        rcases List.mem_append.mp mem with mem | mem
-        · exact ranked other mem otherConsidered otherPeriod
-        · simp only [List.mem_singleton] at mem
-          subst mem
-          exact absurd (Std.LawfulEqOrd.compare_eq_iff_eq.mpr otherPeriod) different
+        exact (chosen period best' found).append fun _ same =>
+          absurd (Std.LawfulEqOrd.compare_eq_iff_eq.mpr same) different
     · rw [Std.TreeMap.getElem?_insert]
       split
       · simp
@@ -285,25 +353,27 @@ private theorem bestOf_record {config : Config}
         · simp only [List.mem_singleton] at mem
           subst mem
           exact absurd Std.ReflOrd.compare_self ‹_›
-  unfold recordBestUpdate at recorded
-  by_cases considered : update.2.isConsidered = true
-  · simp only [considered, ↓reduceIte] at recorded
+  rw [recordBestUpdate_eq] at recorded
+  split at recorded
+  · rename_i considered
     split at recorded
     · rename_i empty
       cases recorded
       exact replace considered fun old found => by simp [empty] at found
     · rename_i old found
-      obtain ⟨better, ranked, rest⟩ := Base.bind_ok_iff.mp recorded
-      have rank := isBetterAnyUpdate_eq ranked
-      cases better
-      · cases rest
-        exact keep fun _ => ⟨old, found, fun lt => by simp [lt] at rank⟩
-      · cases rest
-        refine replace considered fun old' found' => ?_
-        rw [found] at found'
-        cases found'
-        exact of_decide_eq_true rank.symm
-  · simp only [considered, Bool.false_eq_true, ↓reduceIte] at recorded
+      split at recorded
+      · contradiction
+      · split at recorded
+        · rename_i better
+          cases recorded
+          refine replace considered fun old' found' => ?_
+          rw [found] at found'
+          cases found'
+          exact better
+        · rename_i stays
+          cases recorded
+          exact keep fun _ => ⟨old, found, stays⟩
+  · rename_i considered
     cases recorded
     exact keep fun yes => absurd yes considered
 
@@ -334,17 +404,33 @@ variable {config : Config} {candidates : List (AnyLightClientUpdate preset)}
   {best : Std.TreeMap UInt64 (AnyLightClientUpdate preset)} {period : UInt64}
   {update : AnyLightClientUpdate preset}
 
+/-- On success, each period keeps the first counted candidate of highest rank, in its own fork.
+
+First means first in the order of the input.
+
+Earlier counted candidates of the period rank strictly lower, and later ones at most as high. -/
+theorem bestUpdatesByPeriod_first (ok : bestUpdatesByPeriod config candidates = .ok best)
+    (found : best[period]? = some update) :
+    update.2.isConsidered = true ∧ update.period = period ∧
+      ∃ before after, candidates = before ++ [update] ++ after ∧
+        (∀ other ∈ before, other.2.isConsidered = true → other.period = period →
+          updateRank other.2 < updateRank update.2) ∧
+        ∀ other ∈ after, other.2.isConsidered = true → other.period = period →
+          updateRank other.2 ≤ updateRank update.2 :=
+  (bestOf_bestUpdatesByPeriod ok).1 period update found
+
 /-- The best update of a period is one of the candidates, in its own fork. -/
 theorem bestUpdatesByPeriod_mem (ok : bestUpdatesByPeriod config candidates = .ok best)
-    (found : best[period]? = some update) : update ∈ candidates :=
-  ((bestOf_bestUpdatesByPeriod ok).1 period update found).1
+    (found : best[period]? = some update) : update ∈ candidates := by
+  obtain ⟨-, -, before, after, rfl, -⟩ := bestUpdatesByPeriod_first ok found
+  simp
 
 /-- The best update of a period has its attested and its signature slots in that period. -/
 theorem bestUpdatesByPeriod_period (ok : bestUpdatesByPeriod config candidates = .ok best)
     (found : best[period]? = some update) :
     computeSyncCommitteePeriodAtSlot preset update.2.attestedHeader.beacon.slot = period ∧
       computeSyncCommitteePeriodAtSlot preset update.2.signatureSlot = period := by
-  obtain ⟨-, considered, attested, -⟩ := (bestOf_bestUpdatesByPeriod ok).1 period update found
+  obtain ⟨considered, attested, -⟩ := bestUpdatesByPeriod_first ok found
   refine ⟨attested, ?_⟩
   -- A considered update has its two slots in one period.
   rw [← attested]
@@ -359,7 +445,8 @@ theorem bestUpdatesByPeriod_not_better (ok : bestUpdatesByPeriod config candidat
     (otherPeriod : computeSyncCommitteePeriodAtSlot preset other.2.attestedHeader.beacon.slot =
       period) :
     ¬ updateRank update.2 < updateRank other.2 :=
-  ((bestOf_bestUpdatesByPeriod ok).1 period update found).2.2.2 other mem considered otherPeriod
+  List.not_lt.mpr <| ((bestOf_bestUpdatesByPeriod ok).1 period update found).rank_le
+    mem considered otherPeriod
 
 /-- No considered candidate of a period ranks above the best update of that period. -/
 theorem bestUpdatesByPeriod_not_isBetterAnyUpdate
