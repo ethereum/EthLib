@@ -1201,6 +1201,34 @@ theorem custodyColumns_available_of_sampled {sources : BlockSources preset fork}
   exact ⟨sidecars, found, fun column member => all column (covers column
     (DataAvailability.custodyColumns_subset_samplingColumns custodied computed column member))⟩
 
+/-- Suppose the minimum sample count is below the number of custody groups, and the block has blobs.
+
+The fuel that finds the sampling columns suffices to find the custody columns.
+
+A passing check that covers the sampling columns gives a valid sidecar per custody column. -/
+theorem exists_custodyColumns_available_of_sampled {sources : BlockSources preset fork}
+    {root : Root} {commitments : BlobKZGCommitments preset fork}
+    {nodeId : DataAvailability.NodeID} {custodyGroupCount : UInt64} {fuel : Nat}
+    {sampling sampled : List DataAvailability.ColumnIndex}
+    (fewer : config.SAMPLES_PER_SLOT < config.NUMBER_OF_CUSTODY_GROUPS)
+    (computed : DataAvailability.getSamplingColumns config preset nodeId custodyGroupCount fuel =
+      .ok sampling)
+    (covers : ∀ column ∈ sampling, column ∈ sampled)
+    (blobs : commitments.data.size ≠ 0)
+    (available :
+      sampledColumnsAvailable config sources root commitments sampled = .ok true) :
+    ∃ custody, DataAvailability.getCustodyColumns config preset nodeId custodyGroupCount fuel =
+      .ok custody ∧ ∃ sidecars, sources.columns root = some sidecars ∧ ∀ column ∈ custody,
+        ∃ sidecar ∈ sidecars, sidecar.index = column ∧
+          isDataColumnSidecarOfBlock preset sidecar root = true ∧
+          verifyDataColumnSidecar preset config sidecar (fun _ => commitments) = true ∧
+            verifyDataColumnSidecarKzgProofs sources.setup sidecar (fun _ => commitments) =
+              true := by
+  obtain ⟨custody, custodied⟩ :=
+    DataAvailability.exists_getCustodyColumns_eq_ok_of_getSamplingColumns fewer computed
+  exact ⟨custody, custodied,
+    custodyColumns_available_of_sampled custodied computed covers blobs available⟩
+
 /-- At Fulu, the sampled check of a block reads the commitments of its body. -/
 theorem isSampledDataAvailable_eq {sources : BlockSources preset fork}
     {block : BeaconBlock preset fork} {root : Root} {sampled : List DataAvailability.ColumnIndex}

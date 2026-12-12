@@ -2123,13 +2123,25 @@ The bound says nothing about SHA-256 itself (A4), nor about the KZG proofs of th
 `getSamplingColumns` (`Consensus/DataAvailability/Sampling.lean`) gives the columns that a node samples at least, at each slot.
 They are the columns of `max(SAMPLES_PER_SLOT, custody_group_count)` custody groups, from the same search from the node ID as its custody groups.
 `getCustodyColumns` gives the columns of the custody groups, and the custody column bits of Gloas read that list.
-`custodyColumns_subset_samplingColumns` (`Consensus/Proofs/DataAvailability/Sampling.lean`) shows that every custody column of a node is among the columns that it samples.
+When both searches succeed, `custodyColumns_subset_samplingColumns` (`Consensus/Proofs/DataAvailability/Sampling.lean`) shows that every custody column of a node is among the columns that it samples.
 `getCustodyGroups_mono` (`Consensus/Proofs/DataAvailability/Custody.lean`) lets the two searches run with different fuel, since a search that succeeds returns the same groups whatever its fuel (`collectGroups_fuel`).
 `getSamplingColumns_length` and `getSamplingColumns_nodup` show that a node samples that many groups' worth of columns, all distinct.
 On mainnet a node with the minimum custody of 4 groups samples 8 groups, so 8 columns (`getSamplingColumns_mainnet_length`).
 These theorems assume that the search for groups succeeds within its fuel, which hashes the node ID.
 `getSamplingColumns_mainnet_all` shows that it does, for any ID and fuel, for a node that custodies all 128 groups; no theorem shows it for fewer groups.
-The source states the sampling size and the success of sampling without a requirement keyword, and EthLib reads both as rules.
+
+If `SAMPLES_PER_SLOT < NUMBER_OF_CUSTODY_GROUPS`, the fuel that finds the sampling columns suffices to find the custody columns (`exists_getCustodyColumns_eq_ok_of_getSamplingColumns`).
+When sampling asks for all groups, this bound forces custody to ask for all groups too.
+Both searches then return all groups without hashing.
+Otherwise the same scan finds enough distinct groups for custody (`exists_getCustodyGroups_eq_ok_of_le`, `Consensus/Proofs/DataAvailability/Custody.lean`).
+To see why the inequality is strict, set `SAMPLES_PER_SLOT = NUMBER_OF_CUSTODY_GROUPS = 128` and the custody count to 4.
+With zero fuel, sampling returns all groups but custody fails with `.outOfFuel 0 4`.
+That case comes from the fuel of the search together with the skip for all groups; it is not a gap in the protocol.
+
+EthLib counts sampled groups, as in [Fulu v1.7.0-beta.5](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/fulu/das-core.md#custody-sampling), and skips the scan for all groups, as its [custody group search](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/fulu/das-core.md#get_custody_groups) does.
+The [Fulu revision](https://github.com/ethereum/consensus-specs/blob/9d377fd53d029536e57cfda1a4d2c700c59f86bf/specs/fulu/das-core.md#custody-sampling) linked by [EIP-7594](https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-7594.md#specification) counts columns and scans even for all groups.
+The sampling sizes agree for one column per group.
+Both revisions state the sampling size and the success of sampling without a requirement keyword, and EthLib reads both as rules.
 
 The data check of the fork choice reads the columns of a block from a source that stands for the network.
 The same sources give the indices of the columns that the node samples for the block, since consensus-specs leaves the retrieval of the columns to the implementation.
@@ -2147,8 +2159,15 @@ Each returned column at a sampled index must also be valid (`columnsValid`), and
 The fork choice vectors give each block the columns that the node samples, so their replay (`Consensus/Exports/ForkChoice.lean`) samples exactly the columns that a step gives, by the construction of its sources; no theorem states that construction.
 `sampledColumnsAvailable_of_indices`, `isDataAvailable_of_indices` and `validatePayloadData_of_indices` show that, when the list is the indices of the returned columns, the checks check every returned column, so the replay gives the outcomes of checking each column.
 No vector reaches the error on a missing sampled column; only the theorems cover it.
-`custodyColumns_available_of_sampled` shows that a node whose sampling of a block with blobs passes gets every column that it custodies, each valid, when the list includes the sampling columns of the node.
-`onBlock_custody` and `onExecutionPayloadEnvelope_custody` state the same for a new block with blobs, or a payload whose bid has blobs, that the handler accepts, when the list of the sources includes the sampling columns of the node.
+
+For a block with blobs, a passing check gives a valid sidecar for each custody column (`custodyColumns_available_of_sampled`).
+This assumes that both searches succeed and the checked list includes the sampling columns of the node.
+At Fulu, `onBlock_custody` gives the same guarantee when the handler accepts a new block with blobs.
+From Gloas, `onExecutionPayloadEnvelope_custody` gives it for an accepted envelope when the stored block state has a bid with blobs.
+From Heze, it also requires that the store holds no verified payload for the block yet.
+
+Under `SAMPLES_PER_SLOT < NUMBER_OF_CUSTODY_GROUPS`, `exists_custodyColumns_available_of_sampled` derives the success of the custody search from the sampling search with the same fuel.
+It still requires a block with blobs and a passing check that covers all the sampling columns.
 
 `getDataColumnSidecars_spec` (`Consensus/Proofs/DataAvailability/Column.lean`) shows that a build of the sidecars of a block that succeeds gives one sidecar per column, or none when there is no row.
 EthLib builds none for a block with no blob, as consensus-specs does from its release `v1.7.0-beta.5`.

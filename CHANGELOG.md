@@ -30,6 +30,12 @@ Not yet released.
 - In Lean, `decodeItems_eq_ok_iff` (new, `Serialization/Proofs/Rlp/Canonical.lean`) characterizes an RLP list payload without its list prefix ([#6218](https://github.com/ethereum/EthLib/pull/6218)).
   For `stop ≤ input.size`, the slice from `pos` to `stop` decodes to a sequence exactly when the encodings of the items concatenate to its bytes.
   `joinEncodings_injective` (new, `Serialization/Proofs/Rlp/RoundTrip.lean`) proves that two sequences of items with the same list payload are equal.
+
+- In Lean, from Fulu, the fuel that finds the sampling columns of a node also finds its custody columns ([#6216](https://github.com/ethereum/EthLib/pull/6216)).
+  `exists_getCustodyColumns_eq_ok_of_getSamplingColumns` (new, `Consensus/Proofs/DataAvailability/Sampling.lean`) assumes `SAMPLES_PER_SLOT < NUMBER_OF_CUSTODY_GROUPS`.
+  `exists_getCustodyGroups_eq_ok_of_le` (new, `Consensus/Proofs/DataAvailability/Custody.lean`) gives the step behind it: a search that succeeds also succeeds with the same fuel for at most as many groups, unless it asks for all of them.
+  `exists_custodyColumns_available_of_sampled` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) applies the sampling result to the data check.
+  For commitments with blobs, a passing check that covers the sampling columns gives a valid sidecar for each custody column.
   No existing statement changes.
 
 - In Lean, three new theorems in `Base/Proofs/Uint64.lean` give the exact errors of checked subtraction, division and conversion to a 64-bit integer ([#6201](https://github.com/ethereum/EthLib/pull/6201)).
