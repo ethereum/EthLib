@@ -237,6 +237,8 @@ Not yet released.
   `recover_eq_ok_iff_verify` (`Cryptography/Proofs/Secp256k1/Recovery.lean`): ECDSA recovery returns a key exactly when the signature verifies under it and the point `R` with `x = r` and the parity of the recovery id is the point that verification rebuilds.
   `size_le_encode_bytes_size`, `encode_bytes_size_congr`, `joinEncodings_size_congr` and `encode_list_size_congr` (`Serialization/Proofs/Rlp/Bound.lean`): an RLP byte string encodes to at least its own size; two byte strings of one size, both or neither a single byte below `0x80`, encode to one size; and items whose encodings have the same sizes encode to one size.
   `parseHexBytes_toHex_of_ne` (`Serialization/Proofs/Ssz/Codec/HexBytes.lean`): the hex text of bytes of another count reads back as nothing.
+  `Address.toNat_toU256_lt` (`Base/Proofs/Address.lean`): the word of an address is below `2^160`.
+  `TX_DATA_TOKEN_FLOOR_of_glamsterdam_le` (`Execution/Proofs/Evm/Gas/Prices.lean`): from Glamsterdam, a floor token costs 16 gas, as EIP-7976 sets it.
 
 - In Lean, `DirectSafety.CheckSite.syncAggregateCall_message` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) shows that the message of the sync aggregate call of a block of a run is the signing root of the parent root that the block names, as bytes ([#6099](https://github.com/ethereum/EthLib/pull/6099), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The domain of that signing root has the type `DOMAIN_SYNC_COMMITTEE`, the genesis validators root of the run and the fork version that the state before the block reads at the epoch of the slot before the block.

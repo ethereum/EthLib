@@ -25,6 +25,13 @@ theorem toNat_toU256 (a : Address) : a.toU256.toNat = ByteOrder.ofBE a.toList :=
   rw [Vector.length_toList] at h
   exact Nat.mod_eq_of_lt (Nat.lt_trans h (by decide))
 
+/-- The word of an address is below `2^160`. -/
+theorem toNat_toU256_lt (a : Address) : a.toU256.toNat < 2 ^ 160 := by
+  rw [toNat_toU256]
+  have h := ByteOrder.ofBE_lt a.toList
+  rw [Vector.length_toList] at h
+  exact h
+
 end Address
 
 /-- The masked address is the word written on 20 bytes. -/
