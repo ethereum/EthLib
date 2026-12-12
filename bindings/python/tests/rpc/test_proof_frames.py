@@ -8,8 +8,8 @@ from typing import Final, NamedTuple
 
 import pytest
 
-import yaml_values
 from ethlib.cryptography import leansphincs, secp256k1
+from ethlib.cryptography.keccak import keccak256
 from ethlib.errors import BlockError, RpcError
 from ethlib.execution import blocks, fees, rpc, transactions
 from ethlib.serialization import rlp
@@ -27,12 +27,8 @@ from json_values import as_object, as_str
 from raising import raises
 from rlp_items import as_int, as_list
 
-# The signature of the transaction's signature hash, by leanVM's signer.
-# `tests/sources.toml` and `SHA256SUMS` pin it, and `format.md` beside it says how it was made.
-SIGNATURE_CASE: Final = (
-    Path(__file__).resolve().parents[4]
-    / "tests/cryptography/leansphincs/sign/sign_frame_signature_hash/data.yaml"
-)
+# The pinned EIP-8141 scheme signs the transaction's signature hash with four zero bytes appended.
+SIGNATURE_CASE: Final = Path(__file__).with_name("proof_frame_leansphincs.json")
 
 FORK: Final = "hegota"
 CHAIN_ID: Final = 1337
@@ -85,16 +81,6 @@ OUTPUT_ERROR: Final = re.compile(
 # The code of `BlockError.invalidTransaction` (`EthLib/Execution/Blocks/Validate.lean`).
 INVALID_TRANSACTION: Final = 224
 
-# EIP-8141 takes the 128-bit leanSPHINCS of leanVM f26be5b1.
-# The leanVM statement that `lakefile.lean` pins defines a 144-bit leanSPHINCS instead.
-# So the verifier rejects every proof, and a test that needs the pinned proof accepted fails.
-# A block with the pinned proof fails to build, with the `BlockError` of the rejected transaction.
-REJECTS_EVERY_PROOF: Final = pytest.mark.xfail(
-    strict=True,
-    raises=(AssertionError, BlockError),
-    reason="the pinned leanVM statement defines a 144-bit leanSPHINCS, not the one of EIP-8141",
-)
-
 CONFIG: Final = {
     "chainId": CHAIN_ID,
     "depositContractAddress": "0x" + "00" * 20,
@@ -104,26 +90,21 @@ CONFIG: Final = {
 
 
 class Case(NamedTuple):
-    """The pinned leanSPHINCS signature: its public key, its message and its bytes."""
+    """The public key, frame message and leanSPHINCS signature of the test transaction."""
 
     public_key: bytes
     message: bytes
     signature: bytes
 
 
-def _hex(text: str) -> bytes:
-    assert text.startswith("0x"), text
-    return bytes.fromhex(text[2:])
-
-
 @cache
 def _case() -> Case:
-    """The pinned case."""
-    case = as_object(yaml_values.load(SIGNATURE_CASE))
+    """Decode the proof-frame test vector."""
+    case = as_object(json.loads(SIGNATURE_CASE.read_text(encoding="utf-8")))
     return Case(
-        public_key=_hex(as_str(case, "output", "public_key")),
-        message=_hex(as_str(case, "input", "message")),
-        signature=_hex(as_str(case, "output", "signature")),
+        public_key=bytes.fromhex(as_str(case, "public_key")),
+        message=bytes.fromhex(as_str(case, "message")),
+        signature=bytes.fromhex(as_str(case, "signature")),
     )
 
 
@@ -163,7 +144,7 @@ def _transaction(leansphincs_proof: bytes, secp256k1_proof: bytes) -> list[Item]
     """The seven fields of the frame transaction, with its two proofs."""
     public_key = _case().public_key
     frames: list[Item] = [
-        _proof_frame(LEANSPHINCS_VERIFIER, public_key, leansphincs_proof, 20_000),
+        _proof_frame(LEANSPHINCS_VERIFIER, keccak256(public_key), public_key + leansphincs_proof, 30_000),
         _proof_frame(SECP256K1_VERIFIER, bytes(12) + SENDER, secp256k1_proof, 10_000),
         # The default code approves when the transaction proves the sender's secp256k1 claim.
         frame(Mode.VERIFY, execution=50_000, flags=APPROVE_EXECUTION_AND_PAYMENT),
@@ -246,13 +227,11 @@ def test_case_signs_the_signature_hash() -> None:
     assert signature_hash(_transaction(bytes(len(signature)), bytes(65))) == message
 
 
-@REJECTS_EVERY_PROOF
 def test_case_signature_verifies() -> None:
     public_key, message, signature = _case()
-    assert leansphincs.verify(public_key, message, signature)
+    assert leansphincs.verify(public_key, message + bytes(4), signature)
 
 
-@REJECTS_EVERY_PROOF
 def test_block_with_the_proof_is_served() -> None:
     block = _valid_block()
     [answer] = _serve(block, [_request("eth_getBlockByNumber", ["latest", False])])

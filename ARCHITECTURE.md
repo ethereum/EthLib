@@ -33,9 +33,9 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
 - KZG: commitments and proofs to blobs of EIP-4844, and to cells of EIP-7594.
 - Merkle trees: the binary trees of SSZ, with their proofs.
 - Ethash: the proof of work of the execution layer before Paris.
-- leanXMSS and leanSPHINCS: post-quantum hash-based signatures, which leanVM's statement package defines and EthLib only names.
+- leanXMSS and leanSPHINCS: post-quantum hash-based signatures, which leanVM and lean-sphincs define and EthLib only names.
   EthLib holds the bytes of leanXMSS keys and signatures, and takes their checks, the checks of their STARK proofs and their prover as arguments.
-  The bindings run leanVM's own leanSPHINCS verification for blocks and transactions, through the one export that imports leanVM.
+  The bindings run the leanSPHINCS verification of lean-sphincs for blocks and transactions, through one export.
 - The VRF tree of EIP-8530: a Keccak Merkle tree of secrets, with the check of a reveal against its root.
 
 ### Serialization
@@ -254,10 +254,10 @@ A pull request that breaks one says why in its description.
   A specification never uses `meta import`, since an export may reach it later.
   The command that derives the Python conversions of an export runs while the export is elaborated, and its module meta-imports only the Lean toolchain.
 - A C export imports only EthLib and the Lean toolchain, and a property that it imports reaches nothing else, directly or through other properties.
-  There are two exceptions: `EthLib/Execution/Exports/LeanSphincs.lean` and `EthLib/Cryptography/Exports/LeanXmss.lean` may also import leanVM's statement package, and with it Mathlib and VCVio.
-  leanVM defines leanSPHINCS, and EIP-8141 takes the scheme from leanVM.
-  leanVM also defines leanXMSS, the signature scheme of the PQ fork of the consensus layer.
-  So the bindings run leanVM's verification, and EthLib writes no second implementation of either scheme.
+  There are two exceptions, and with them Mathlib and VCVio.
+  `EthLib/Execution/Exports/LeanSphincs.lean` may also import the module `Scheme.Spec` of lean-sphincs, which defines the leanSPHINCS that EIP-8141 names.
+  `EthLib/Cryptography/Exports/LeanXmss.lean` may also import leanVM's statement package, which defines leanXMSS, the signature scheme of the PQ fork of the consensus layer.
+  So the bindings run those verifications, and EthLib writes no second implementation of either scheme.
   Their root `EthLib/Engine/Exports/LeanVM.lean` imports both, with the consensus exports that check leanXMSS.
   A second root, `EthLib/Engine/Exports/PyspecStark.lean`, imports that root.
   It runs four of its exports with the stand-in for STARK proofs that the PQ vectors were made with, and only the tests of those vectors call it.
@@ -600,11 +600,11 @@ Its test cases are in the library `ProofCoverageTest`, which `scripts/test_proof
 The package requires Mathlib, VCVio, a library of probabilistic computations, and PolyFun, a library that VCVio requires.
 It also requires leanVM's statement package, for its definitions of the post-quantum signature schemes leanXMSS and leanSPHINCS.
 The `formal` package of lean-sphincs is required as well: its `Scheme/Spec.lean` defines the leanSPHINCS that EIP-8141 names in its section "Protocol Verifiers" from EIPs commit `2a8d5a46`.
-EthLib still cites EIP-8141 at `4ac9c0fd`, and no module imports lean-sphincs yet.
-Only the properties and the models may import these packages, or Batteries, with one exception.
-The exports `EthLib/Execution/Exports/LeanSphincs.lean` and `EthLib/Cryptography/Exports/LeanXmss.lean` import leanVM's statement package, so that the bindings run leanVM's leanSPHINCS and leanXMSS verifications.
+Only the properties and the models may import these packages, or Batteries, with two exceptions.
+The export `EthLib/Execution/Exports/LeanSphincs.lean` imports lean-sphincs, so that the bindings run the leanSPHINCS verification of EIP-8141.
+The export `EthLib/Cryptography/Exports/LeanXmss.lean` imports leanVM's statement package, so that the bindings run leanVM's leanXMSS verification.
 Every other export, and every specification, imports nothing beyond the Lean toolchain.
-So the code that clients run depends on no other library, and the bindings depend on leanVM for the two schemes alone.
+So the code that clients run depends on no other library, and the bindings depend on leanVM and lean-sphincs for the two schemes alone.
 Lake still downloads these packages for a project that requires EthLib, because a requirement holds for the whole package.
 Mathlib also runs a hook on `lake update`: it builds Mathlib's `cache` tool and downloads Mathlib's build files.
 The specification and the library `Exports` never use them, but the exports that import leanVM do.
