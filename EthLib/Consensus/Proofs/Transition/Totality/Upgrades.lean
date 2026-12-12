@@ -7,6 +7,7 @@ public import EthLib.Consensus.Proofs.Transition.Totality.PendingDeposits
 public import EthLib.Consensus.Proofs.Transition.Totality.ProposerLookahead
 public import EthLib.Consensus.Proofs.Transition.Totality.PtcWindow
 public import EthLib.Consensus.Proofs.Transition.Upgrade
+import EthLib.Consensus.Proofs.Transition.HelperReads
 
 /-!
 # Proofs: the upgrades of the beacon state succeed under bounds
@@ -77,26 +78,14 @@ theorem upgradeToFulu_ok {pre : BeaconState preset .pectra}
   simp only [upgradeToFulu, liftAccessor, drawn, Except.mapError, bind, Except.bind, pure,
     Except.pure]
 
-/-- A short-circuit test over a list succeeds when the test of each element succeeds. -/
-private theorem anyM_exists_ok {α ε : Type} {test : α → Except ε Bool}
-    (total : ∀ x, ∃ b, test x = .ok b) : ∀ xs : List α, ∃ b, xs.anyM test = .ok b
-  | [] => ⟨false, by rw [List.anyM_nil]; rfl⟩
-  | x :: rest => by
-    obtain ⟨b, tested⟩ := total x
-    obtain ⟨c, restOk⟩ := anyM_exists_ok total rest
-    cases b
-    · exact ⟨c, by simp [List.anyM_cons, tested, restOk, bind, Except.bind]⟩
-    · exact ⟨true, by simp [List.anyM_cons, tested, bind, Except.bind, pure, Except.pure]⟩
-
 /-- The search of the queue for a pending validator with a key never fails. -/
 private theorem isPendingValidator_total (pending : List PendingDeposit)
     (pubkey : Cryptography.Bls.BLSPubkey) :
-    ∃ found, isPendingValidator config checks pending pubkey = .ok found := by
-  unfold isPendingValidator
-  refine anyM_exists_ok (fun deposit => ?_) pending
-  split
-  · exact isValidDepositSignature_exists_ok config checks _ _ _ _
-  · exact ⟨false, rfl⟩
+    ∃ found, isPendingValidator config checks pending pubkey = .ok found :=
+  ⟨decide (∃ deposit ∈ pending, deposit.pubkey = pubkey ∧
+      isValidDepositSignature config checks deposit.pubkey deposit.withdrawalCredentials
+        deposit.amount deposit.signature = .ok true),
+    isPendingValidator_eq_ok_iff.mpr (by simp)⟩
 
 /-- The index for a new builder is at most the size of the registry. -/
 private theorem getIndexForNewBuilder_le (state : BeaconState preset .glamsterdam) :

@@ -23,6 +23,18 @@ Not yet released.
   `Store.getCurrentTargetScore_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetScore.lean`) characterizes the estimate of the votes for the current target, and the target count in `TargetCount.lean` now reads it.
   `Consensus/Proofs/DataAvailability/ColumnReads.lean` (new): `toNat_computeMaxRequestDataColumnSidecars`, `computeMatrixRow_eq_ok_iff`, `computeMatrixRow_eq_error_iff`, `getDataColumnSidecars_eq_ok_iff`, `getDataColumnSidecarsFromColumnSidecar_eq_ok_iff` and `getElem_commitmentVersionedHash` state the request limit for column sidecars, the row of a blob, the build of the column sidecars and their rebuild from one sidecar, and the bytes of the versioned hash of a commitment.
   `Consensus/Proofs/ReqResp/ResponseReads.lean` (new): `ResponseBlock.ofSigned_eq_ok_iff`, `ResponseBlock.ancestryLinked_iff`, `ResponseSidecar.ofBlob_eq_ok_iff`, `ResponseSidecar.ofColumn_eq_ok_iff` and `ResponseEnvelope.ofSigned_eq` state what a response check reads, and `statusForkOfVersion_eq_some_iff` the fork of each status version.
+
+- In Lean, sixteen consensus rules gain theorems, fourteen of them a statement of their whole result (port of the generic part of a PQ branch commit).
+  `Consensus/Proofs/Transition/HelperReads.lean` (new): `isPendingValidator_eq_ok_iff` shows that the search of a deposit queue for a key never fails, and finds a validator exactly when a deposit has the key and a valid signature.
+  `firstDifference_eq_iff` characterizes the first index at which two arrays disagree, and `leavesBand_eq_ok_iff` the test of the band around an effective balance.
+  `Consensus/Proofs/Gossip/PayloadGasLimits.lean` (new): `Store.getMaxPayloadGasLimit_walk_of_none`, `_of_full`, `_of_full_of_none`, `_of_lower` and `_of_not_lower` give each step of the walk to the payload that bounds a gas limit, and `Store.getMaxPayloadGasLimit_eq_walk` starts that walk at the block.
+  `Seen.executionPayloadGasLimitFor_eq_some_iff` shows that the gas limit kept for a payload hash is that of the latest entry recorded for the hash.
+  `OptimisticStore.isPendingOptimistic_of_gloas` and `isPendingOptimistic_of_lt` read whether a block is pending optimistic, from Gloas and before it.
+  `Consensus/Proofs/Gossip/ClockReads.lean` (new): `Store.isWithinSlotRange_eq_ok_iff` and `Store.isWithinEpoch_eq_ok_iff` characterize whether the clock lies in a range of slots or in an epoch, with the clock disparity at both ends.
+  `Consensus/Proofs/Gossip/Topics.lean`: `name_of_mem_subnetBases` and `ofName?_of_mem_subnetBases` (new) show that a topic with a subnet is named by its base name and the subnet, and that this name reads back as the topic.
+  `Consensus/Proofs/Transition/BlobLimits.lean` (new): `maxBlobsPerBlock_of_lt_pectra`, `maxBlobsPerBlock_of_pectra` and `maxBlobsPerBlock_of_fusaka` give the blob limit of a block before Electra, at Electra and from Fulu.
+  `Consensus/Proofs/ProposerSlots.lean` (new): `computeProposerIndices_eq_ok_iff`, `votingPeriodStartTime_eq_ok_iff` and `isCandidateBlock_eq_ok_iff` characterize the proposers of an epoch, the start of the Eth1 voting period and the test of a candidate Eth1 block.
+  `Consensus/Proofs/Time.lean`: `getSyncMessageDueMs_of_gloas`, `getContributionDueMs_of_gloas` and `toNat_millisecondsToSeconds` are new.
   No existing statement changes.
 
 - In Lean, the slots of the blocks along a run strictly increase (`block_slot_lt_of_chainSteps`, `Consensus/Proofs/Transition/RootLinks.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).

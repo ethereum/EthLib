@@ -462,6 +462,23 @@ theorem getContributionDueMs_of_lt {fork : Fork} (before : fork < .glamsterdam) 
   have later : ¬ fork ≥ .glamsterdam := Nat.not_le_of_lt before
   simp only [getContributionDueMs, later, ↓reduceIte]
 
+/-- From Gloas, a sync committee message is due at the part that Gloas gives. -/
+theorem getSyncMessageDueMs_of_gloas {fork : Fork} (gloas : .glamsterdam ≤ fork) :
+    getSyncMessageDueMs config fork =
+      getSlotComponentDurationMs config config.SYNC_MESSAGE_DUE_BPS_GLOAS := by
+  simp only [getSyncMessageDueMs, ge_iff_le, gloas, ↓reduceIte]
+
+/-- From Gloas, a sync committee contribution is due at the part that Gloas gives. -/
+theorem getContributionDueMs_of_gloas {fork : Fork} (gloas : .glamsterdam ≤ fork) :
+    getContributionDueMs config fork =
+      getSlotComponentDurationMs config config.CONTRIBUTION_DUE_BPS_GLOAS := by
+  simp only [getContributionDueMs, ge_iff_le, gloas, ↓reduceIte]
+
+/-- A time of `t` milliseconds is `floor(t / 1000)` whole seconds. -/
+theorem toNat_millisecondsToSeconds (milliseconds : UInt64) :
+    (millisecondsToSeconds milliseconds).toNat = milliseconds.toNat / 1000 := by
+  simp [millisecondsToSeconds, UInt64.toNat_div]
+
 /-- From Gloas, the attestation, the payload and the payload attestation fall due in that order.
 
 All three fall due within the slot.
