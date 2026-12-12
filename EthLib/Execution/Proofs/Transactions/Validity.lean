@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.Except
 public import EthLib.Execution.Transactions.Validity
+import EthLib.Execution.Proofs.Evm.Gas.Prices
 
 /-!
 # Proofs: the intrinsic gas and the rules of a transaction
@@ -9,6 +10,8 @@ public import EthLib.Execution.Transactions.Validity
 The theorems bound the intrinsic gas.
 
 They also give the exact condition for a transaction to pass each of its rules.
+
+They say when the call data floor raises the least gas limit, and by how much.
 -/
 
 @[expose] public section
@@ -238,73 +241,109 @@ theorem calldataFloor_le_minimumGas {fork : Fork} (hFork : fork ≥ .pectra) (se
 
 /-! ## When the call data floor binds -/
 
-/--
-From Istanbul, the floor prices each token at 6 gas above its intrinsic price before Glamsterdam.
+/-- From Pectra, before Glamsterdam, the floor balances the intrinsic gas up to a gain.
+
+The floor plus its missing charges is the intrinsic gas plus the gain, 6 gas per token.
+
+The gain is the extra price of call data at the floor.
+
+The missing charges are the creation, the price per entry of the access list and the authorizations.
 -/
-theorem calldataFloor_add_costs_of_lt_glamsterdam {fork : Fork}
-    (istanbul : Fork.istanbul ≤ fork) (before : fork < .glamsterdam)
-    (sender : Address) (tx : Transaction) :
-    let costs := (if tx.to.isNone then createCost fork tx.data.size else 0) +
-      accessListCost fork tx.accesses + authorizationCost fork * tx.authorizations.length
-    calldataFloor fork sender tx + costs =
-      intrinsicGas fork sender tx + 6 * tokens tx.data := by
-  dsimp only
-  have early : ¬ fork ≥ Fork.glamsterdam := Nat.not_le.mpr before
-  have price : (gasSchedule fork).TX_DATA_TOKEN_FLOOR = 10 := by
-    simp [gasSchedule, early]
-  simp only [calldataFloor, floorTokens, early, ↓reduceIte, price, intrinsicGas_eq,
-    dataCost_eq_tokens istanbul, accessListDataCost_of_lt_glamsterdam before,
+theorem calldataFloor_add_of_lt_glamsterdam {fork : Fork} (hFork : fork ≥ .pectra)
+    (hBefore : fork < .glamsterdam) (sender : Address) (tx : Transaction) :
+    calldataFloor fork sender tx + ((if tx.to.isNone then createCost fork tx.data.size else 0) +
+        accessListCost fork tx.accesses + authorizationCost fork * tx.authorizations.length) =
+      intrinsicGas fork sender tx + 6 * calldataTokens tx.data := by
+  -- A token costs 10 gas at the floor and 4 in the intrinsic gas.
+  have istanbul : fork ≥ .istanbul := Nat.le_trans (by decide) hFork
+  have early : ¬ fork ≥ .glamsterdam := Nat.not_le.mpr hBefore
+  simp only [calldataFloor, floorTokens, early, ↓reduceIte,
+    TX_DATA_TOKEN_FLOOR_of_lt_glamsterdam hBefore, intrinsicGas_eq,
+    dataCost_eq_calldataTokens istanbul, accessListDataCost_of_lt_glamsterdam hBefore,
     TX_DATA_TOKEN_STANDARD]
   omega
 
-/--
-Before Glamsterdam, the floor raises minimum gas when its token premium exceeds the other charges.
+/-- From Glamsterdam, the floor plus its missing charges is the intrinsic gas plus a premium.
+
+The premium is the extra price of call data at the floor: 60 gas per zero byte, 48 per other byte.
+
+The missing charges are the creation, the price per entry of the access list and the authorizations.
 -/
-theorem minimumGas_eq_of_lt_glamsterdam {fork : Fork}
-    (pectra : Fork.pectra ≤ fork) (before : fork < .glamsterdam)
+theorem calldataFloor_add_of_glamsterdam_le {fork : Fork} (hFork : fork ≥ .glamsterdam)
     (sender : Address) (tx : Transaction) :
-    let costs := (if tx.to.isNone then createCost fork tx.data.size else 0) +
-      accessListCost fork tx.accesses + authorizationCost fork * tx.authorizations.length
-    minimumGas fork sender tx = intrinsicGas fork sender tx + (6 * tokens tx.data - costs) ∧
-      (intrinsicGas fork sender tx ≤ calldataFloor fork sender tx ↔
-        costs ≤ 6 * tokens tx.data) ∧
-      (intrinsicGas fork sender tx < calldataFloor fork sender tx ↔
-        costs < 6 * tokens tx.data) := by
-  intro costs
-  have istanbul : Fork.istanbul ≤ fork := Nat.le_trans (by decide) pectra
-  have balance := calldataFloor_add_costs_of_lt_glamsterdam istanbul before sender tx
-  change calldataFloor fork sender tx + costs =
-    intrinsicGas fork sender tx + 6 * tokens tx.data at balance
-  simp only [minimumGas, pectra, ↓reduceIte]
+    calldataFloor fork sender tx + ((if tx.to.isNone then createCost fork tx.data.size else 0) +
+        accessListCost fork tx.accesses + authorizationCost fork * tx.authorizations.length) =
+      intrinsicGas fork sender tx +
+        (60 * zeroBytes tx.data + 48 * (tx.data.size - zeroBytes tx.data)) := by
+  -- A byte costs 64 gas at the floor, against 4 or 16 in the intrinsic gas.
+  have istanbul : fork ≥ .istanbul := Nat.le_trans (by decide) hFork
+  have zeros := zeroBytes_le_size tx.data
+  -- The base and the data price of the access list occur on both sides.
+  simp only [calldataFloor, floorTokens, hFork, ↓reduceIte,
+    TX_DATA_TOKEN_FLOOR_of_glamsterdam_le hFork, intrinsicGas_eq,
+    dataCost_eq_calldataTokens istanbul, TX_DATA_TOKEN_STANDARD, calldataTokens]
   omega
 
-/--
-From Glamsterdam, the floor premium is 60 gas per zero byte and 48 per nonzero byte.
+/-- From Pectra, before Glamsterdam, the floor binds exactly when its gain exceeds what it lacks.
 
-The floor raises minimum gas by the premium left after the other intrinsic charges.
--/
-theorem minimumGas_eq_of_glamsterdam_le {fork : Fork}
-    (glamsterdam : Fork.glamsterdam ≤ fork) (sender : Address) (tx : Transaction) :
-    let costs := (if tx.to.isNone then createCost fork tx.data.size else 0) +
-      accessListCost fork tx.accesses + authorizationCost fork * tx.authorizations.length
-    let premium := 60 * zeroBytes tx.data + 48 * (tx.data.size - zeroBytes tx.data)
-    minimumGas fork sender tx = intrinsicGas fork sender tx + (premium - costs) ∧
-      (intrinsicGas fork sender tx ≤ calldataFloor fork sender tx ↔ costs ≤ premium) ∧
-      (intrinsicGas fork sender tx < calldataFloor fork sender tx ↔ costs < premium) := by
-  intro costs premium
-  have pectra : Fork.pectra ≤ fork := Nat.le_trans (by decide) glamsterdam
-  have istanbul : Fork.istanbul ≤ fork := Nat.le_trans (by decide) glamsterdam
-  have price : (gasSchedule fork).TX_DATA_TOKEN_FLOOR = 16 := by
-    simp [gasSchedule, glamsterdam]
-  -- The base and the data price of the access list occur on both sides.
-  have balance : calldataFloor fork sender tx + costs =
-      intrinsicGas fork sender tx + premium := by
-    have zeros := zeroBytes_le_size tx.data
-    dsimp only [costs, premium]
-    simp only [calldataFloor, floorTokens, glamsterdam, ↓reduceIte, price, intrinsicGas_eq,
-      dataCost_eq_tokens istanbul, TX_DATA_TOKEN_STANDARD, tokens]
-    omega
-  simp only [minimumGas, pectra, ↓reduceIte]
+The floor binds when it exceeds the intrinsic gas.
+
+The gain is 6 gas per token. -/
+theorem intrinsicGas_lt_calldataFloor_iff_of_lt_glamsterdam {fork : Fork}
+    (hFork : fork ≥ .pectra) (hBefore : fork < .glamsterdam) (sender : Address)
+    (tx : Transaction) :
+    intrinsicGas fork sender tx < calldataFloor fork sender tx ↔
+      (if tx.to.isNone then createCost fork tx.data.size else 0) +
+          accessListCost fork tx.accesses + authorizationCost fork * tx.authorizations.length <
+        6 * calldataTokens tx.data := by
+  have := calldataFloor_add_of_lt_glamsterdam hFork hBefore sender tx
+  omega
+
+/-- From Glamsterdam, the floor binds exactly when its premium exceeds its missing charges.
+
+The floor binds when it exceeds the intrinsic gas.
+
+The premium is 60 gas per zero byte and 48 per other byte. -/
+theorem intrinsicGas_lt_calldataFloor_iff_of_glamsterdam_le {fork : Fork}
+    (hFork : fork ≥ .glamsterdam) (sender : Address) (tx : Transaction) :
+    intrinsicGas fork sender tx < calldataFloor fork sender tx ↔
+      (if tx.to.isNone then createCost fork tx.data.size else 0) +
+          accessListCost fork tx.accesses + authorizationCost fork * tx.authorizations.length <
+        60 * zeroBytes tx.data + 48 * (tx.data.size - zeroBytes tx.data) := by
+  have := calldataFloor_add_of_glamsterdam_le hFork sender tx
+  omega
+
+/-- From Pectra, before Glamsterdam, the least gas limit is the intrinsic gas plus an excess.
+
+The excess is 6 gas per token less the missing charges of the floor, and 0 if those are larger. -/
+theorem minimumGas_eq_of_lt_glamsterdam {fork : Fork} (hFork : fork ≥ .pectra)
+    (hBefore : fork < .glamsterdam) (sender : Address) (tx : Transaction) :
+    minimumGas fork sender tx =
+      intrinsicGas fork sender tx +
+        (6 * calldataTokens tx.data -
+          ((if tx.to.isNone then createCost fork tx.data.size else 0) +
+            accessListCost fork tx.accesses +
+            authorizationCost fork * tx.authorizations.length)) := by
+  have := calldataFloor_add_of_lt_glamsterdam hFork hBefore sender tx
+  simp only [minimumGas, hFork, ↓reduceIte]
+  omega
+
+/-- From Glamsterdam, the least gas limit is the intrinsic gas plus an excess.
+
+The excess is the premium of the floor less its missing charges, and 0 if those are larger.
+
+The premium is 60 gas per zero byte and 48 per other byte. -/
+theorem minimumGas_eq_of_glamsterdam_le {fork : Fork} (hFork : fork ≥ .glamsterdam)
+    (sender : Address) (tx : Transaction) :
+    minimumGas fork sender tx =
+      intrinsicGas fork sender tx +
+        (60 * zeroBytes tx.data + 48 * (tx.data.size - zeroBytes tx.data) -
+          ((if tx.to.isNone then createCost fork tx.data.size else 0) +
+            accessListCost fork tx.accesses +
+            authorizationCost fork * tx.authorizations.length)) := by
+  have := calldataFloor_add_of_glamsterdam_le hFork sender tx
+  have hPectra : fork ≥ .pectra := Nat.le_trans (by decide) hFork
+  simp only [minimumGas, hPectra, ↓reduceIte]
   omega
 
 /-! ## A valid transaction -/
