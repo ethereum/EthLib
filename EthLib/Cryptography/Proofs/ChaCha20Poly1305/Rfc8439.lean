@@ -101,6 +101,7 @@ private theorem leNum_take_four {n : Nat} (v : Vector UInt8 n) (m : Nat) (h : m 
         (v[m + 3]'(by omega))).toNat := by
   rw [take_four_drop _ _ (by simp; omega), Base.toNat_uint32OfBytes]
   simp [leNum]
+  omega
 
 /-- Word `i` of the code's initial state, RFC 8439 §2.3. -/
 private theorem getElem_initialState (key : Key) (counter : UInt32) (nonce : Nonce) (i : Nat)
