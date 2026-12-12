@@ -271,6 +271,116 @@ theorem sameSizes_processEth1Data {before : fork < .hegota}
   rw [← rest]
   exact SameSizes.refl after
 
+private theorem eth1VoteCounts_add_le (votes : List Eth1Data) {v w : Eth1Data} (distinct : v ≠ w) :
+    votes.count v + votes.count w ≤ votes.length := by
+  induction votes with
+  | nil => simp
+  | cons vote votes ih =>
+    rw [List.count_cons, List.count_cons, List.length_cons]
+    by_cases hv : (vote == v) = true
+    · have first : vote = v := of_decide_eq_true hv
+      have hw : ¬ (vote == w) = true := fun equal =>
+        distinct (first.symm.trans (of_decide_eq_true equal))
+      simp [hv, hw]
+      omega
+    · by_cases hw : (vote == w) = true <;> simp [hv, hw] <;> omega
+
+private theorem eth1VotingPeriod_mulChecked_of_ok {before : fork < .hegota}
+    {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    (computed : processEth1Data before state body = .ok after) :
+    ∃ slots, mulChecked preset.EPOCHS_PER_ETH1_VOTING_PERIOD
+      preset.SLOTS_PER_EPOCH = .ok slots := by
+  simp only [processEth1Data] at computed
+  split at computed
+  · simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff] at computed
+    obtain ⟨slots, checked, -⟩ := computed
+    exact ⟨slots, checked⟩
+  · simp [throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at computed
+
+/-- After one successful vote, any next vote succeeds if the period has room for it. -/
+theorem processEth1Data_exists_ok_of_size_lt {before : fork < .hegota}
+    {state after : BeaconState preset fork} {body nextBody : BeaconBlockBody preset fork}
+    (computed : processEth1Data before state body = .ok after)
+    (room : (after.eth1DataVotes before).data.size <
+      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat) :
+    ∃ next, processEth1Data before after nextBody = .ok next := by
+  obtain ⟨slots, checked⟩ := eth1VotingPeriod_mulChecked_of_ok computed
+  have fits : ((after.eth1DataVotes before).data.push (nextBody.eth1Data before)).size ≤
+      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat := by
+    rw [Array.size_push]
+    omega
+  simp only [processEth1Data, fits, ↓reduceDIte, liftAccessor, liftArith, checked, Except.mapError,
+    bind, Except.bind]
+  split <;> exact ⟨_, rfl⟩
+
+/-- A vote on a full list returns the capacity error with the attempted size and the limit. -/
+theorem processEth1Data_eq_error_of_votes_full {before : fork < .hegota}
+    {state : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    (full : (state.eth1DataVotes before).data.size =
+      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat) :
+    processEth1Data before state body = .error (.tooManyEth1Votes
+      (preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat + 1)
+      (preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)) := by
+  have exceeds : ¬ ((state.eth1DataVotes before).data.push (body.eth1Data before)).size ≤
+      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat := by
+    rw [Array.size_push, full]
+    omega
+  have rejected : processEth1Data before state body = .error (.tooManyEth1Votes
+      ((state.eth1DataVotes before).data.push (body.eth1Data before)).size
+      (preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)) := by
+    unfold processEth1Data
+    simp only [exceeds, ↓reduceDIte] <;> rfl
+  simpa only [Array.size_push, full] using rejected
+
+/-- A successful vote raises its count by one. -/
+theorem processEth1Data_count_vote {before : fork < .hegota}
+    {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    (computed : processEth1Data before state body = .ok after) :
+    (after.eth1DataVotes before).data.count (body.eth1Data before) =
+      (state.eth1DataVotes before).data.count (body.eth1Data before) + 1 := by
+  rw [(processEth1Data_eq computed).1]
+  exact Array.count_push_self
+
+/-- The vote crosses the majority threshold exactly at half the period length, rounded down. -/
+theorem processEth1Data_crosses_majority_iff {before : fork < .hegota}
+    {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    (computed : processEth1Data before state body = .ok after) :
+    let slots := preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat
+    let vote := body.eth1Data before
+    (state.eth1DataVotes before).data.count vote = slots / 2 ↔
+      2 * (state.eth1DataVotes before).data.count vote ≤ slots ∧
+      slots < 2 * (after.eth1DataVotes before).data.count vote := by
+  dsimp only
+  rw [processEth1Data_count_vote computed]
+  omega
+
+/-- Once a vote has a majority of the period's slots, the next successful vote keeps it. -/
+theorem processEth1Data_preserves_majority {before : fork < .hegota}
+    {state after next : BeaconState preset fork} {body nextBody : BeaconBlockBody preset fork}
+    (computed : processEth1Data before state body = .ok after)
+    (continued : processEth1Data before after nextBody = .ok next)
+    (majority : preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat <
+      (after.eth1DataVotes before).data.count (body.eth1Data before) * 2) :
+    next.eth1Data before = body.eth1Data before := by
+  obtain ⟨votes, adopted, -⟩ := processEth1Data_eq computed
+  have winner : after.eth1Data before = body.eth1Data before := by
+    rw [← votes] at adopted
+    simpa only [majority, ↓reduceIte] using adopted
+  obtain ⟨nextVotes, nextAdopted, -⟩ := processEth1Data_eq continued
+  rw [← nextVotes] at nextAdopted
+  rw [nextAdopted]
+  split
+  · rename_i nextMajority
+    by_cases same : nextBody.eth1Data before = body.eth1Data before
+    · exact same
+    · have disjoint := eth1VoteCounts_add_le (after.eth1DataVotes before).data.toList (Ne.symm same)
+      rw [Array.count_toList, Array.count_toList, ← Array.size_eq_length_toList] at disjoint
+      have size := (next.eth1DataVotes before).bound
+      rw [nextVotes, Array.size_push] at size
+      rw [processEth1Data_count_vote continued] at nextMajority
+      omega
+  · exact winner
+
 /-! ## Slashable votes and indexed attestations -/
 
 /-- Casper FFG never forbids a vote together with itself. -/
