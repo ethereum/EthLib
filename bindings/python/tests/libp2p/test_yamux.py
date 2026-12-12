@@ -101,7 +101,7 @@ PREFIX = "yamux frame rejected: EthLib.Networking.Libp2p.Yamux.YamuxError."
         # No header, and eleven bytes of a twelve-byte header.
         ("", "shortHeader 0", 1),
         ("0000000000000000000000", "shortHeader 11", 1),
-        # Keep only the first byte of the version 1 header below.
+        # Only the first byte of the version 1 header below, so the header is short.
         # EthLib checks the header length before the version.
         ("01", "shortHeader 1", 1),
         # Version 1.
