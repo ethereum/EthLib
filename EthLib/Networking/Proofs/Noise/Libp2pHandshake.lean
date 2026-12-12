@@ -12,7 +12,7 @@ Each payload holds a secp256k1 identity key and its signature over the sender's 
 
 Two honest peers complete it, and each returns the identity of the other.
 
-For one peer alone, whatever the other sends, its keys come from the static key it authenticated.
+For one peer alone, after its own three steps succeed, its keys come from the static key it read.
 
 [libp2p]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/noise/README.md#the-libp2p-handshake-payload
 -/
@@ -129,11 +129,15 @@ theorem libp2p_complete (si ei sr er : Key) (ki kr : Fn)
   · simp [complete, htI, hsI, remoteR, bind, Except.bind, pure, Except.pure]
   · simp [complete, htR, hsR, remoteI, bind, Except.bind, pure, Except.pure]
 
-/-- After its three libp2p steps, the initiator completes with the remote that message 2 stored.
+/-- After its write, read and write succeed, the initiator completes with the remote of message 2.
 
-Its static key is the decryption of bytes 32 to 80 of message 2, and its identity key signed it.
+The remote's static key is the decryption of bytes 32 to 80 of message 2.
 
-The theorem takes no premise on the responder, so it holds whatever bytes message 2 carries. -/
+The supplied public key decodes to the returned key.
+
+The supplied signature verifies under it over `noise-libp2p-static-key:` and that static key.
+
+It takes no premise on the responder, and a message 2 that the read rejects gives no result. -/
 theorem libp2p_transport_initiator {si ei : Key} {k1 k3 : Fn} {x1 x3 : Option ByteArray}
     {i1 i2 i3 : Libp2pState} {m1 m2 m3 : ByteArray}
     (h1 : writeLibp2p (initializeLibp2p true si ei) k1 x1 = .ok (i1, m1))
@@ -187,11 +191,15 @@ theorem libp2p_transport_initiator {si ei : Key} {k1 k3 : Fn} {x1 x3 : Option By
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj split).symm
     exact ⟨hm, remote, (complete_ok hc).1, hd, verified, decoded, rfl⟩
 
-/-- After its three libp2p steps, the responder completes with the remote that message 3 stored.
+/-- After its read, write and read succeed, the responder completes with the remote of message 3.
 
-Its static key is the decryption of the first 48 bytes of message 3, and its identity key signed it.
+The remote's static key is the decryption of the first 48 bytes of message 3.
 
-The theorem takes no premise on the initiator, so it holds whatever bytes messages 1 and 3 carry. -/
+The supplied public key decodes to the returned key.
+
+The supplied signature verifies under it over `noise-libp2p-static-key:` and that static key.
+
+It takes no premise on the initiator, and a message 1 or 3 that a read rejects gives no result. -/
 theorem libp2p_transport_responder {sr er : Key} {k2 : Fn} {x2 : Option ByteArray}
     {r1 r2 r3 : Libp2pState} {m1 m2 m3 : ByteArray}
     (h1 : readLibp2p (initializeLibp2p false sr er) m1 = .ok r1)

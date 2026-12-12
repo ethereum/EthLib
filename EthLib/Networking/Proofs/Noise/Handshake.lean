@@ -741,7 +741,9 @@ The key is the cipher key of `ee`, from the protocol name and the remote ephemer
 
 `re` is the first 32 bytes of message 2, and the nonce is 0.
 
-The AAD is the handshake hash of the prologue, message 1 and those 32 bytes, Noise §§5.2, 5.3. -/
+The AAD is the handshake hash of the prologue, message 1 and those 32 bytes, Noise §§5.2, 5.3.
+
+It holds from any prologue, after the initiator's write and read succeed. -/
 theorem remoteStatic_writeMessage_readMessage {si ei : Key}
     {prologue p₁ p₂ m₁ m₂ : ByteArray} {i₁ i₂ : HandshakeState}
     (h₁ : writeMessage (initializeHandshake true si ei prologue) p₁ = .ok (i₁, m₁))
@@ -766,7 +768,9 @@ theorem remoteStatic_writeMessage_readMessage {si ei : Key}
 
 The key is the cipher key of `es` at nonce 1, and `re` is the first 32 bytes of message 1.
 
-The AAD is the handshake hash of the prologue, message 1 and the three parts of message 2. -/
+The AAD is the handshake hash of the prologue, message 1 and the three parts of message 2.
+
+It holds from any prologue, after the responder's read, write and read succeed. -/
 theorem remoteStatic_readMessage_writeMessage_readMessage {sr er : Key}
     {prologue p₁ p₂ p₃ m₁ m₂ m₃ : ByteArray} {r₁ r₂ r₃ : HandshakeState}
     (h₁ : readMessage (initializeHandshake false sr er prologue) m₁ = .ok (r₁, p₁))
