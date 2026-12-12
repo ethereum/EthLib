@@ -10,10 +10,6 @@ import EthLib.Base.Proofs.MapM
 
 A frame transaction that passes the static rules has one to 64 frames and at most 16 nonce keys.
 
-Its fees are below `2^256`, it has at most 6 blobs, and its execution gas fits the cap of EIP-7825.
-
-Its gas limits sum below `2^64`.
-
 The intrinsic gas and the floor never fall below the gas that their side pays for any bytes.
 
 Proof frames come first, assertion frames come last, and the nonce keys increase strictly.
@@ -508,6 +504,90 @@ private theorem validateFrame_rules {tx : FrameTransaction} {index : Nat} {frame
     obtain ⟨hsa, hse1⟩ := afterScope
     exact ⟨ensure_ok_iff.mp hAssert, hsa.symm, ensure_ok_iff.mp hApprove, hBatch,
       ensure_ok_iff.mp hScope, fun h => absurd h hexp, fun _ => hse1.symm⟩
+
+/-- A frame that passes its check returns two flags, for an assertion frame and an expiry verifier.
+
+Each flag says whether such a frame came before or is this frame. -/
+theorem validateFrame_flags_of_ok {tx : FrameTransaction} {index : Nat} {frame : Frame}
+    {seenAssert seenExpiry : Bool} {flags : Bool × Bool}
+    (checked : validateFrame tx index frame seenAssert seenExpiry = .ok flags) :
+    flags = (seenAssert || frame.mode == .assert,
+      seenExpiry || (frame.mode == .verify && frame.target == some EXPIRY_VERIFIER)) := by
+  obtain ⟨afterAssert, afterExpiry⟩ := flags
+  obtain ⟨-, assertion, -, -, -, expires, otherwise⟩ := validateFrame_rules checked
+  have verify : (frame.mode == .verify) = decide (frame.mode = .verify) := by
+    cases frame.mode <;> rfl
+  by_cases expiry : frame.mode = .verify ∧ frame.target = some EXPIRY_VERIFIER
+  · obtain ⟨mode, target⟩ := expiry
+    have result := (expires ⟨mode, target⟩).2.2.2.2.2
+    rw [assertion, result, verify]
+    simp [mode, target]
+  · have test : (frame.mode == .verify && frame.target == some EXPIRY_VERIFIER) = false := by
+      rw [verify]
+      by_cases mode : frame.mode = .verify
+      · have target : frame.target ≠ some EXPIRY_VERIFIER := fun h => expiry ⟨mode, h⟩
+        simp [mode, target]
+      · simp [mode]
+    rw [assertion, otherwise expiry, test, Bool.or_false]
+
+/-- A list of frames passes exactly when its gas limits fit and each frame passes its check.
+
+Each frame is checked at its index, with the two flags of the start and of the frames before it.
+
+A nonempty list fits when its gas limits plus the starting total are below `2^64`. -/
+theorem validateFrames_ok_iff_prefix {tx : FrameTransaction} :
+    ∀ (frames : List Frame) (index total : Nat) (seenAssert seenExpiry : Bool),
+      validateFrames tx frames index total seenAssert seenExpiry = .ok () ↔
+        (frames ≠ [] → total + (frames.map fun g =>
+          g.limits.execution.toNat + g.limits.state.toNat).sum < 2 ^ 64) ∧
+        ∀ k f, frames[k]? = some f →
+          ∃ r, validateFrame tx (index + k) f
+            (seenAssert || (frames.take k).any fun g => g.mode == .assert)
+            (seenExpiry || (frames.take k).any fun g =>
+              g.mode == .verify && g.target == some EXPIRY_VERIFIER) = .ok r
+  | [], index, total, seenAssert, seenExpiry => by
+    unfold validateFrames
+    simp
+  | f :: rest, index, total, seenAssert, seenExpiry => by
+    have ih := validateFrames_ok_iff_prefix (tx := tx) rest (index + 1)
+      (total + f.limits.execution.toNat + f.limits.state.toNat)
+      (seenAssert || f.mode == .assert)
+      (seenExpiry || (f.mode == .verify && f.target == some EXPIRY_VERIFIER))
+    unfold validateFrames
+    rw [bind_unit_ok_iff, ensure_ok_iff]
+    simp only [List.map_cons, List.sum_cons, ne_eq, reduceCtorEq, not_false_eq_true,
+      forall_const]
+    constructor
+    · rintro ⟨fits, checked⟩
+      obtain ⟨flags, first, later⟩ := bind_ok_iff.mp checked
+      -- The check of the first frame returns the flags that the rest starts from.
+      obtain rfl := validateFrame_flags_of_ok first
+      obtain ⟨restFits, restChecked⟩ := ih.mp later
+      refine ⟨?_, fun k g found => ?_⟩
+      · by_cases empty : rest = []
+        · subst empty
+          simpa [Nat.add_assoc] using fits
+        · have := restFits empty
+          omega
+      · cases k with
+        | zero =>
+          simp only [List.getElem?_cons_zero, Option.some.injEq] at found
+          subst found
+          exact ⟨_, by simpa using first⟩
+        | succ k =>
+          obtain ⟨r, checkedAt⟩ := restChecked k g (by simpa using found)
+          exact ⟨r, by simpa [List.take_succ_cons, Bool.or_assoc, Nat.add_assoc,
+            Nat.add_comm 1 k] using checkedAt⟩
+    · rintro ⟨fits, each⟩
+      obtain ⟨r, first⟩ := each 0 f rfl
+      simp only [Nat.add_zero, List.take_zero, List.any_nil, Bool.or_false] at first
+      -- The check of the first frame returns the flags that the rest starts from.
+      obtain rfl := validateFrame_flags_of_ok first
+      refine ⟨by omega, bind_ok_iff.mpr ⟨_, first, ih.mpr ⟨fun _ => by omega, ?_⟩⟩⟩
+      intro k g found
+      obtain ⟨r, checkedAt⟩ := each (k + 1) g (by simpa using found)
+      exact ⟨r, by simpa [List.take_succ_cons, Bool.or_assoc, Nat.add_assoc, Nat.add_comm 1 k]
+        using checkedAt⟩
 
 /-- Propagate the assertion, expiry and batch rules across a list of checked frames. -/
 private theorem validateFrames_rules (tx : FrameTransaction) :
