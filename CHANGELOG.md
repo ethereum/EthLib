@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, three new theorems in `Base/Proofs/Uint64.lean` give the exact errors of checked subtraction, division and conversion to a 64-bit integer ([#6201](https://github.com/ethereum/EthLib/pull/6201)).
+  `subChecked_error_iff` (new) states that a checked difference `a - b` fails, with `.underflow a b`, exactly when `a < b`.
+  `divChecked_error_iff` (new) gives division by zero exactly when the divisor is zero.
+  `ofNatChecked_error_iff` (new) gives overflow exactly when the natural number is at least `2^64`.
+  No existing statement changes.
+
 - In Lean, from Gloas, the next epoch step releases the builder payments of the old second epoch that reach its quorum, when no block comes in between ([#6195](https://github.com/ethereum/EthLib/pull/6195)).
   `Consensus/Proofs/Transition/BuilderPayments.lean`: `builderPendingWithdrawals_of_processBuilderPendingPayments_twice` (new) gives the withdrawals that the next step queues, when nothing in between changes the payments.
   `getElem_builderPendingPayments_of_processBuilderPendingPayments_twice` (new) shows that every payment is then empty.
