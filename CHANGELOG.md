@@ -3716,18 +3716,18 @@ Not yet released.
 - In Lean, two public theorems of the KZG proofs are removed, and `Bls.G1.compress_congr` and `Bls.G2.compress_congr` move to the files of their compression (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   `Kzg.compress_eq_of_toPoint_eq` proved the statement of `Bls.G1.compress_congr` a second time: two valid points of `G1` with the same group element compress to the same 48 bytes.
   `Kzg.compressG1_eq_of_toPoint_eq` restated the first with `compressG1` for `G1.compress`.
-  A caller of a removed name calls `Bls.G1.compress_congr`.
-  The order of positional arguments does not change: the two points, implicit, then their two validity proofs, then the equation of their `G1.toPoint`.
-  A caller that passes the arguments by name changes the names: `p₁`, `p₂`, `hv₁`, `hv₂` and `heq` become `P`, `P'`, `hP`, `hP'` and `h`.
-  Each removed statement follows from `Bls.G1.compress_congr hv₁ hv₂ heq`, which a module that imports `Cryptography/Proofs/Kzg/Fk20Proofs.lean` still reaches by that import.
-  - `Kzg.compress_eq_of_toPoint_eq` (`Cryptography/Proofs/Kzg/Fk20Proofs.lean`) becomes `Bls.G1.compress_congr`.
-  - `Kzg.compressG1_eq_of_toPoint_eq` (same file) becomes `Bls.G1.compress_congr`.
-    The conclusion of the replacement is about `G1.compress`, and `compressG1 p` is `G1.compress p` by definition.
-    A term that gives the replacement to a goal stated with `compressG1` is accepted, but a `rw` with it needs `unfold compressG1` first.
   `Bls.G1.compress_congr` moves from `Cryptography/Proofs/Bls/SignaturesCorrect.lean` to `Cryptography/Proofs/Bls/Compress.lean`, and `Bls.G2.compress_congr` moves from the same file to `Cryptography/Proofs/Bls/G2Compress.lean`.
   Both keep their names, statements and docstrings.
   The G2 theorem moves only to stay beside the G1 theorem, and nothing of G2 is removed.
   A module that imports only `Cryptography/Proofs/Bls/SignaturesCorrect.lean`, or only `Cryptography/Proofs/Bls/SignaturesUnique.lean`, still reaches both theorems.
+  A caller of a removed name calls `Bls.G1.compress_congr` with its positional arguments in the same order.
+  These are the two points, implicit, then their two validity proofs, then the equation of their `G1.toPoint`.
+  A caller that passes the arguments by name changes the names: `p₁`, `p₂`, `hv₁`, `hv₂` and `heq` become `P`, `P'`, `hP`, `hP'` and `h`.
+  `Cryptography/Proofs/Kzg/Fk20Proofs.lean` still imports `Bls.G1.compress_congr`, so each removed statement follows from `Bls.G1.compress_congr hv₁ hv₂ heq` in a module that imports that file.
+  - `Kzg.compress_eq_of_toPoint_eq` (`Cryptography/Proofs/Kzg/Fk20Proofs.lean`) becomes `Bls.G1.compress_congr`.
+  - `Kzg.compressG1_eq_of_toPoint_eq` (same file) becomes `Bls.G1.compress_congr`.
+    The conclusion of the replacement is about `G1.compress`, and `compressG1 p` is `G1.compress p` by definition.
+    A term that gives the replacement to a goal stated with `compressG1` is accepted, but a `rw` with it needs `unfold compressG1` first.
 
 - In Lean, `finishSelfdestruct_eq_ok` (`Execution/Proofs/Evm/Instructions/SelfDestruct.lean`) is removed ([#6092](https://github.com/ethereum/EthLib/issues/6092)).
   It restated by position the fact that the frame is not static, the fact of the transfer and the frame that the step returns.
