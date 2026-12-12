@@ -20,15 +20,19 @@ structure Number where
   exponent : Int
   deriving DecidableEq, Repr
 
-/-- A JSON value, with the members of an object and the items of an array in the order of the text.
-
-An object keeps every member, so a name may appear more than once. -/
+/-- A JSON value, RFC 8259 §3. -/
 inductive Value where
+  /-- The literal `null`. -/
   | null
+  /-- The literal `true` or `false`. -/
   | bool (b : Bool)
+  /-- A number. -/
   | num (value : Number)
+  /-- A string, with its escapes decoded. -/
   | str (text : String)
+  /-- An array, with its items in the order of the text. -/
   | arr (items : List Value)
+  /-- An object, with every member in the order of the text, repeated names included. -/
   | obj (members : List (String × Value))
 
 /-- The four whitespace characters of RFC 8259 §2. -/
