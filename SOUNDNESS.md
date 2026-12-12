@@ -1081,7 +1081,7 @@ With bit 255 clear or set, that makes 14 strings.
 For each of `1` and the two u-coordinates of order 8, `u ^ 3 + 486662 u ^ 2 + u` is a square modulo `p`, so a point of the curve has it.
 `Z` becomes `0` after two doublings of the ladder for `1`, of order 4, and after three for each value of order 8.
 `eight_smul_eq_zero_iff_uCoord_mem` (`Proofs/X25519/Torsion.lean`) proves that a point of the curve has order dividing 8 exactly when its u-coordinate is `0`, `1`, `orderEightU₁` or `orderEightU₂`, the two of order 8.
-`four_smul_ne_zero_of_uCoord_mem` proves that a point at either of those two has order exactly 8.
+`addOrderOf_eq_eight_of_uCoord_mem` proves that a point at either of those two has order exactly 8.
 The point at infinity reads as the u-coordinate `0`, as the point `(0, 0)` does.
 The same notes count `8 ℓ` points on the curve and 4 times a prime on its quadratic twist.
 With `A = 486662`, `p - 1` lies on the twist, since `A - 2 = 486660` is not a square modulo `p`.

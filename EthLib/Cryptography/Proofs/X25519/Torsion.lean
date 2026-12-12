@@ -210,12 +210,17 @@ theorem eight_smul_eq_zero_iff_uCoord_mem (P : curve25519.Point) :
 /-- A point of Curve25519 at either u-coordinate of order 8 has order exactly 8.
 
 Its order divides 8, and its fourfold multiple is not the point at infinity. -/
-theorem four_smul_ne_zero_of_uCoord_mem {P : curve25519.Point}
-    (h : uCoord P ∈ ({orderEightU₁, orderEightU₂} : Set (ZMod modulus))) : 4 • P ≠ 0 := by
-  rw [show 4 • P = 2 • 2 • P by rw [smul_smul]; rfl,
-    Ne, two_nsmul_eq_zero_iff_uCoord_eq_zero zmod_four_ne_zero factor_ne_zero,
-    (uCoord_two_nsmul_eq_one_iff P).mpr h]
-  exact one_ne_zero
+theorem addOrderOf_eq_eight_of_uCoord_mem {P : curve25519.Point}
+    (h : uCoord P ∈ ({orderEightU₁, orderEightU₂} : Set (ZMod modulus))) : addOrderOf P = 8 := by
+  have h8 : 2 ^ (2 + 1) • P = 0 := (eight_smul_eq_zero_iff_uCoord_mem P).mpr (by
+    simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at h ⊢
+    tauto)
+  have h4 : ¬2 ^ 2 • P = 0 := by
+    rw [show 2 ^ 2 • P = 2 • 2 • P by rw [smul_smul]; rfl,
+      two_nsmul_eq_zero_iff_uCoord_eq_zero zmod_four_ne_zero factor_ne_zero,
+      (uCoord_two_nsmul_eq_one_iff P).mpr h]
+    exact one_ne_zero
+  simpa using addOrderOf_eq_prime_pow (p := 2) (hp := ⟨Nat.prime_two⟩) h4 h8
 
 /-- A point of the quadratic twist has order dividing 8 exactly at the u-coordinates `0` and `-1`.
 

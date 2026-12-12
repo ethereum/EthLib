@@ -314,7 +314,9 @@ theorem twistRepresents_twistUCoord {W : WeierstrassCurve.Affine F} (hB : B ≠ 
     · simp [Point.xRep, hB]
 
 omit [DecidableEq F] in
-/-- A pair of a point has the second entry `0` exactly at the point at infinity. -/
+/-- A pair of a point has the second entry `0` exactly at the point at infinity.
+
+It takes `B ≠ 0`. -/
 theorem TwistRepresents.eq_zero_iff {W : WeierstrassCurve.Affine F} {X Z : F} {Q : W.Point}
     (hB : B ≠ 0) (h : TwistRepresents B X Z Q) : Q = 0 ↔ Z = 0 := by
   obtain ⟨t, ht, -, rfl⟩ := h
@@ -383,11 +385,9 @@ theorem uCoord_two_nsmul (h4 : (4 : F) ≠ 0) (Q : (curve A).Point) :
 
 /-- A point of a twist has a double that is zero exactly when its u-coordinate is `0`.
 
-It assumes that `u^2 + A u + 1` is never `0`, which holds when `A^2 - 4` is not a square.
+It assumes that `u^2 + A u + 1` has no root, as when `A^2 - 4` is not a square and `4 ≠ 0`.
 
-It needs `4 ≠ 0` in the field.
-
-It takes `B ≠ 0`. -/
+It needs `4 ≠ 0` in the field and `B ≠ 0`. -/
 theorem two_nsmul_eq_zero_iff_twistUCoord_eq_zero (h4 : (4 : F) ≠ 0) (hB : B ≠ 0)
     -- `u^2 + A u + 1` has no root.
     (hA : ∀ u : F, u ^ 2 + A * u + 1 ≠ 0) (Q : (twist A B).Point) :
@@ -396,7 +396,7 @@ theorem two_nsmul_eq_zero_iff_twistUCoord_eq_zero (h4 : (4 : F) ≠ 0) (hB : B �
 
 /-- A point of the curve has a double that is zero exactly when its u-coordinate is `0`.
 
-It assumes that `u^2 + A u + 1` is never `0`, which holds when `A^2 - 4` is not a square.
+It assumes that `u^2 + A u + 1` has no root, as when `A^2 - 4` is not a square and `4 ≠ 0`.
 
 It needs `4 ≠ 0` in the field. -/
 theorem two_nsmul_eq_zero_iff_uCoord_eq_zero (h4 : (4 : F) ≠ 0)
