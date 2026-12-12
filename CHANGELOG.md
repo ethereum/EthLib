@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the errors of SELFDESTRUCT come in a fixed order, for every gas meter ([#6188](https://github.com/ethereum/EthLib/pull/6188)).
+  `Execution/Proofs/Evm/Instructions/SelfDestruct.lean`: `selfdestructStep_eq_error_of_isStatic` (new) gives the error of a static frame from Glamsterdam, before any pop, and `selfdestructStep_eq_error_of_stack_eq_nil` (new) the stack underflow of an empty stack after that check.
+  `selfdestructStep_eq_error_of_gasLeft_lt` (new) shows that from Glamsterdam a frame with less gas left than the price for a beneficiary with an account runs out of gas before the read of the beneficiary.
+  `selfdestructStep_eq_exceptionalHalt_of_charge_error` (new) covers a failed charge of the execution gas or the state gas, once that check has passed.
+  If its error does not abort the run, the frame that recorded the read halts with it.
+  `popWord_of_cons` and `popWord_of_nil` (new, `Execution/Proofs/Evm/Step.lean`) give the result of a pop from a stack with a word on top and from an empty stack, and replace the private copies of both in `LogData.lean` and of the second in `Noninterference.lean`.
+  No existing statement changes.
+
 - In Lean, the divisor of Miller's function is checked at the point at infinity `O`, for EthLib's definition of the order there ([#6185](https://github.com/ethereum/EthLib/pull/6185), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `orderAtO` (new definition, `Cryptography/Proofs/MillerOrder.lean`) is minus the degree of the norm over `F[X]` of an element of the coordinate ring, which EthLib takes as the order at `O` of a nonzero element.
   On a nonsingular curve that is a standard fact, from the orders of `x` and `y` at `O` (Silverman, Chapter III), and no theorem here proves it.
