@@ -286,4 +286,124 @@ theorem Represents.diffAdd {u X2 Z2 X3 Z3 : F} {Q R : (curve A).Point} (h2 : (2 
     (twistRepresents_diffAdd (curve_eq_twist A) h2 one_ne_zero (twistRepresents_one_iff.mpr hQ)
       (twistRepresents_one_iff.mpr hR) ((twistUCoord_one _).trans hd) hu)
 
+/-! ## The u-coordinate of a double -/
+
+omit [DecidableEq F] in
+/-- The doubling of the ladder on `(u : 1)`, with `a24 = (A - 2) / 4`.
+
+It is `((u^2 - 1)^2 : 4 u (u^2 + A u + 1))`. -/
+private theorem double_one (h4 : (4 : F) ≠ 0) (u : F) :
+    double ((A - 2) / 4) u 1 = ((u ^ 2 - 1) ^ 2, 4 * u * (u ^ 2 + A * u + 1)) := by
+  simp only [MontgomeryCurve.double, Prod.mk.injEq]
+  constructor
+  · ring
+  · field_simp
+    ring
+
+omit [DecidableEq F] in
+/-- A point of a twist other than infinity has the pair `(u : 1)` of its u-coordinate `u`.
+
+It takes any Weierstrass curve, as the pair relation does. -/
+theorem twistRepresents_twistUCoord {W : WeierstrassCurve.Affine F} (hB : B ≠ 0) {Q : W.Point}
+    (hQ : Q ≠ 0) : TwistRepresents B (twistUCoord B Q) 1 Q := by
+  cases Q with
+  | zero => exact absurd rfl hQ
+  | some x y h =>
+    refine ⟨B⁻¹, inv_ne_zero hB, ?_, ?_⟩
+    · simp [twistUCoord, Point.xRep, div_eq_inv_mul]
+    · simp [Point.xRep, hB]
+
+omit [DecidableEq F] in
+/-- A pair of a point has the second entry `0` exactly at the point at infinity.
+
+It takes `B ≠ 0`. -/
+theorem TwistRepresents.eq_zero_iff {W : WeierstrassCurve.Affine F} {X Z : F} {Q : W.Point}
+    (hB : B ≠ 0) (h : TwistRepresents B X Z Q) : Q = 0 ↔ Z = 0 := by
+  obtain ⟨t, ht, -, rfl⟩ := h
+  cases Q with
+  | zero =>
+    show (0 : W.Point) = 0 ↔ _
+    simp [Point.xRep]
+  | some x y hxy => simp [Point.xRep, ht, hB]
+
+/-- The double of a point of a twist other than infinity has the pair of the doubling formula. -/
+private theorem twistRepresents_two_nsmul {W : WeierstrassCurve.Affine F} (hW : W = twist A B)
+    (h4 : (4 : F) ≠ 0) (hB : B ≠ 0) {Q : W.Point} (hQ : Q ≠ 0) :
+    TwistRepresents B ((twistUCoord B Q ^ 2 - 1) ^ 2)
+      (4 * twistUCoord B Q * (twistUCoord B Q ^ 2 + A * twistUCoord B Q + 1)) (2 • Q) := by
+  have ha24 : 4 * ((A - 2) / 4) = A - 2 := mul_div_cancel₀ _ h4
+  have rep := twistRepresents_double hW ha24 (twistRepresents_twistUCoord hB hQ)
+  rwa [← two_nsmul, double_one h4] at rep
+
+/-- The u-coordinate of the double of a point of a twist, on a curve given up to an equality. -/
+private theorem twistUCoord_two_nsmul_of_eq {W : WeierstrassCurve.Affine F} (hW : W = twist A B)
+    (h4 : (4 : F) ≠ 0) (hB : B ≠ 0) (Q : W.Point) :
+    twistUCoord B (2 • Q) = (twistUCoord B Q ^ 2 - 1) ^ 2 /
+      (4 * twistUCoord B Q * (twistUCoord B Q ^ 2 + A * twistUCoord B Q + 1)) := by
+  subst hW
+  by_cases hQ : Q = 0
+  · subst hQ
+    simp [twistUCoord]
+  rw [(twistRepresents_two_nsmul rfl h4 hB hQ).twistUCoord_eq hB, div_eq_mul_inv]
+
+/-- A double that is zero, on a twist given up to an equality. -/
+private theorem two_nsmul_eq_zero_iff_of_eq {W : WeierstrassCurve.Affine F} (hW : W = twist A B)
+    (h4 : (4 : F) ≠ 0) (hB : B ≠ 0) (hA : ∀ u : F, u ^ 2 + A * u + 1 ≠ 0) (Q : W.Point) :
+    2 • Q = 0 ↔ twistUCoord B Q = 0 := by
+  refine ⟨fun h2 => ?_, two_nsmul_eq_zero_of_eq_twist hW hB⟩
+  subst hW
+  by_contra hu
+  have hQ : Q ≠ 0 := by
+    rintro rfl
+    exact hu (by simp [twistUCoord])
+  rw [(twistRepresents_two_nsmul rfl h4 hB hQ).eq_zero_iff hB] at h2
+  exact mul_ne_zero (mul_ne_zero h4 hu) (hA _) h2
+
+/-- The u-coordinate of the double of a point `Q` of a twist, with `u` the u-coordinate of `Q`.
+
+It is `(u^2 - 1)^2 / (4 u (u^2 + A u + 1))`, read as `0` where the divisor is `0`.
+
+There the double is the point at infinity, whose u-coordinate is `0`.
+
+It needs `4 ≠ 0` in the field and `B ≠ 0`. -/
+theorem twistUCoord_two_nsmul (h4 : (4 : F) ≠ 0) (hB : B ≠ 0) (Q : (twist A B).Point) :
+    twistUCoord B (2 • Q) = (twistUCoord B Q ^ 2 - 1) ^ 2 /
+      (4 * twistUCoord B Q * (twistUCoord B Q ^ 2 + A * twistUCoord B Q + 1)) :=
+  twistUCoord_two_nsmul_of_eq rfl h4 hB Q
+
+/-- The u-coordinate of the double of a point `Q` of the curve, with `u` the u-coordinate of `Q`.
+
+It is `(u^2 - 1)^2 / (4 u (u^2 + A u + 1))`, read as `0` where the divisor is `0`.
+
+There the double is the point at infinity, whose u-coordinate is `0`.
+
+It needs `4 ≠ 0` in the field. -/
+theorem uCoord_two_nsmul (h4 : (4 : F) ≠ 0) (Q : (curve A).Point) :
+    uCoord (2 • Q) =
+      (uCoord Q ^ 2 - 1) ^ 2 / (4 * uCoord Q * (uCoord Q ^ 2 + A * uCoord Q + 1)) := by
+  simpa only [twistUCoord_one] using twistUCoord_two_nsmul_of_eq (curve_eq_twist A) h4 one_ne_zero Q
+
+/-- A point of a twist has a double that is zero exactly when its u-coordinate is `0`.
+
+It assumes that `u^2 + A u + 1` has no root, as when `A^2 - 4` is not a square and `4 ≠ 0`.
+
+It needs `4 ≠ 0` in the field and `B ≠ 0`. -/
+theorem two_nsmul_eq_zero_iff_twistUCoord_eq_zero (h4 : (4 : F) ≠ 0) (hB : B ≠ 0)
+    -- `u^2 + A u + 1` has no root.
+    (hA : ∀ u : F, u ^ 2 + A * u + 1 ≠ 0) (Q : (twist A B).Point) :
+    2 • Q = 0 ↔ twistUCoord B Q = 0 :=
+  two_nsmul_eq_zero_iff_of_eq rfl h4 hB hA Q
+
+/-- A point of the curve has a double that is zero exactly when its u-coordinate is `0`.
+
+It assumes that `u^2 + A u + 1` has no root, as when `A^2 - 4` is not a square and `4 ≠ 0`.
+
+It needs `4 ≠ 0` in the field. -/
+theorem two_nsmul_eq_zero_iff_uCoord_eq_zero (h4 : (4 : F) ≠ 0)
+    -- `u^2 + A u + 1` has no root.
+    (hA : ∀ u : F, u ^ 2 + A * u + 1 ≠ 0) (Q : (curve A).Point) :
+    2 • Q = 0 ↔ uCoord Q = 0 := by
+  rw [← twistUCoord_one]
+  exact two_nsmul_eq_zero_iff_of_eq (curve_eq_twist A) h4 one_ne_zero hA Q
+
 end EthLib.Cryptography.MontgomeryCurve

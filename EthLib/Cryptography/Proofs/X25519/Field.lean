@@ -214,6 +214,10 @@ instance : Fact (Nat.Prime modulus) := ⟨modulus_prime⟩
 theorem zmod_two_ne_zero : (2 : ZMod modulus) ≠ 0 := by
   decide
 
+/-- `4` is not zero modulo `p`. -/
+theorem zmod_four_ne_zero : (4 : ZMod modulus) ≠ 0 := by
+  decide
+
 /-- `Fp` is `ZMod modulus` as a ring.
 
 The map is the identity, so it carries every operation over, and the algebra of `ZMod` applies. -/

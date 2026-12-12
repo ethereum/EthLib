@@ -127,13 +127,10 @@ private theorem inv_init (hB : B ≠ 0) {P : W.Point} {u : Fp} (hu : toZMod u = 
   refine ⟨⟨1, one_ne_zero, ?_, ?_⟩, ?_⟩
   · simp [conditionalSwap]
   · simp [conditionalSwap]
-  · cases P with
-    | zero => exact absurd rfl hP
-    | some x y h =>
-      -- The pair `(u : 1)` is the multiple of `(x : B)` by the inverse of `B`.
-      refine ⟨B⁻¹, inv_ne_zero hB, ?_, ?_⟩
-      · simp [conditionalSwap, hu, twistUCoord, div_eq_inv_mul]
-      · simp [conditionalSwap, hB]
+  · have hP0 : P ≠ 0 := by
+      rintro rfl
+      exact hP (by simp [twistUCoord])
+    simpa [conditionalSwap, hu] using twistRepresents_twistUCoord hB hP0
 
 /-- Reading bit `m` appends it below the bits above it. -/
 private theorem div_two_pow_eq (k m : Nat) :

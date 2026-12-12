@@ -34,6 +34,15 @@ theorem not_isSquare_two : ¬IsSquare (2 : ZMod modulus) := by
   rw [ZMod.exists_sq_eq_two_iff (by decide)]
   decide
 
+/-- A value of the form `2 s^2`, with `s ≠ 0`, is not a square modulo `p`.
+
+Every value that is not a square has this form, so `s` certifies it. -/
+theorem not_isSquare_of_eq_two_mul_mul_self {c s : ZMod modulus} (hs : s ≠ 0)
+    (h : c = 2 * (s * s)) : ¬IsSquare c := by
+  rintro ⟨t, ht⟩
+  -- Then `2 = (t / s)^2`.
+  exact not_isSquare_two ⟨t / s, by field_simp; linear_combination -(ht.symm.trans h)⟩
+
 /-- A u-coordinate at which the right side of the curve equation is a square is on the curve. -/
 theorem exists_uCoord_eq_of_isSquare {u : ZMod modulus}
     (square : IsSquare (u * u * u + 486662 * u * u + u)) :
