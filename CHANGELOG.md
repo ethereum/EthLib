@@ -346,6 +346,10 @@ Not yet released.
   A recorded vote whose source is after its target is skipped, so the stored checks miss a surround vote with it, which the list checks on all recorded votes report.
   Double votes are not covered.
 
+- In Lean, `Base.exactArray_eq_error_iff` (new, `Base/Proofs/Bytes.lean`) shows that reading an array as a vector fails exactly when the array length differs from the requested length.
+  On failure, the caller's error function receives the actual array length.
+  The byte array theorem `Base.exactBytes_eq_error_iff` follows from this result with no change to its statement.
+
 - In Lean, `Base.Json.jsonText_toText` (new, `Base/Proofs/Json/Document.lean`) shows that the model of RFC 8259 derives the printed text of every document, with the value of the document (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Base.Json.toValue` (new, same file) is that value: the value that the reader builds from the printed text.
   `Base.Json.toValueItems` and `Base.Json.toValueMembers` (new, same file) give it for the items of an array and the members of an object.
