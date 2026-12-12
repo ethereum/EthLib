@@ -17,7 +17,8 @@ Not yet released.
   `OptimisticStore.Interleaved.onInvalidatedPayload_removeFullDescendants` (new, same file) gives the relation between the two removals of an invalid payload after any steps.
   `Store.StatesKeepBidHashes.of_maps` and `Store.LinkedBids.of_blocks` (`Consensus/Proofs/ForkChoice/Reachable.lean`) are now public, and the step of `OptimisticStore.Interleaved` to a store with the same blocks and states reads them.
   `Store.LinkedBids.onBlock` and `Store.StatesKeepBidHashes.onBlock` (new, `Consensus/Proofs/ForkChoice/Reachable.lean`) state the block steps, and the proofs of `Store.Reachable.linkedBids` and `Store.Reachable.statesKeepBidHashes` now read them.
-  `Store.Linked.removeFullDescendants` and `Store.StatesKeepBidHashes.removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) state the removal steps, and the proof of `Store.Linked.onInvalidPayload` now reads the first.
+  `Store.Linked.removeFullDescendants`, `Store.StatesKeepBidHashes.removeBlocks` and `Store.StatesKeepBidHashes.removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) state the removal steps, and the proof of `Store.Linked.onInvalidPayload` now reads the first.
+  No existing statement changes.
 
 - In Lean, `advanceSlotAcross_exists_ok_of_run_of_noExitAtBoundary` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) gives the slot step from the last state of a run with blocks, with a condition on the exits in place of the two hypotheses on the signers ([#6150](https://github.com/ethereum/EthLib/pull/6150), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It assumes `NoExitAtBoundary` in the state before each slot step of the run that ends an epoch, and in the last state if the next slot ends an epoch.

@@ -65,7 +65,7 @@ inductive Interleaved : OptimisticStore preset fork → Store preset fork → Pr
       {root : Root} :
     Interleaved optimistic store → store.blocks.contains root →
       Interleaved { optimistic with optimisticRoots := root :: optimistic.optimisticRoots } store
-  /-- A new head of the optimistic store, after a run of the fork choice. -/
+  /-- Any new head of the optimistic store, such as the head after a run of the fork choice. -/
   | head {optimistic : OptimisticStore preset fork} {store : Store preset fork}
       {head : ForkChoiceNode} :
     Interleaved optimistic store → Interleaved { optimistic with head := head } store
