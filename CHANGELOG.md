@@ -3627,9 +3627,9 @@ Not yet released.
   At 26 call sites they projected the registry with `.2.1`, 17 times, or the balances with `.2.2.1`, 9 times, and they now cite `validators_processDepositRequest` or `balances_processDepositRequest`.
   At the other 5 call sites they took apart several facts by position.
   They now cite those two theorems for the registry and the balances, or take the run and read `run.pendingOk` for the pending deposits.
-  5 proofs cite both of those theorems.
+  Across all call sites, 5 proofs cite both of those theorems.
   `potentialRise_depositRequest` (`Consensus/Proofs/Transition/Totality/PotentialSteps.lean`) and `rise_depositRequest` (`Consensus/Proofs/Transition/Totality/SupplyBlock.lean`) take the run, and read the registry and the balances of its result by `rfl`.
-  No proof outside `Consensus/Proofs/Transition/Operations.lean` cites `processDepositRequest_eq_result`.
+  No proof cites `processDepositRequest_eq_result`.
   `depositRequestsStartIndex_processDepositRequest_of_fusaka` (`Consensus/Proofs/Transition/Operations.lean`) now reads `run.startOk` instead of unfolding the step, with its statement unchanged.
   `appendWithinLimit_of_fits`, private in `Consensus/Proofs/Transition/Totality/Upgrades.lean`, moves to `Consensus/Proofs/Mutators.lean` and becomes public, with its statement unchanged, and `processDepositRequest_eq_result` reads it.
   In an experiment on commit `b2ba0afa`, from Heze a check comes before the append, as its own function that fails on a request of no amount and writes nothing.
