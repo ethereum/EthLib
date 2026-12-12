@@ -95,18 +95,21 @@ jobs:
       - name: exports
         run: bash scripts/build_timing_report.sh run exports_build "$BUILD_TIMING_RESULTS" -- lake build --wfail Exports
 
-      # The exports that import leanVM reach part of Mathlib through leanVM and VCVio.
-      # So this step fetches only the part of the Mathlib cache that it reaches.
+      # The exports that import leanVM can reach part of Mathlib through leanVM's packages.
+      # So this step fetches only the part of the Mathlib cache that they reach.
+      # An empty list means that they reach no module of Mathlib, so the step fetches nothing.
+      # With no module, `lake exe cache get` would fetch the whole cache.
+      # The step `no Mathlib module built from source` still fails if Lake builds one.
       - name: fetch the Mathlib cache of the leanVM exports
         shell: bash
         run: |
           listed=$(uv run --no-project --python 3.12 python scripts/mathlib_cache.py modules \
             EthLib/Cryptography/Exports/LeanXmss.lean EthLib/Execution/Exports/LeanSphincs.lean)
-          mapfile -t modules <<< "$listed"
           if [ -z "$listed" ]; then
-            echo "::error::scripts/mathlib_cache.py listed no module"
-            exit 1
+            echo "scripts/mathlib_cache.py listed no module, so no Mathlib cache is fetched"
+            exit 0
           fi
+          mapfile -t modules <<< "$listed"
           lake exe cache get "${modules[@]}"
 
       # The Mathlib cache does not hold these packages, so without this step every run builds them.
