@@ -256,6 +256,7 @@ class CheckRaises(unittest.TestCase):
             ("RaisesExc", "ValueError"),
             ("RaisesGroup", "ValueError"),
             ("raises", "*args"),
+            ("raises", "ValueError, int, 'x'"),
         ):
             with self.subTest(matcher=matcher):
                 source = f"""\

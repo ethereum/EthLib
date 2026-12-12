@@ -46,7 +46,7 @@ def read_allowlist(root: Path) -> tuple[dict[tuple[str, str], str], list[str]]:
 
 
 def uses(text: str) -> list[tuple[int, str, str | None, bool]]:
-    """Each use of a pytest exception matcher: line, form, enclosing function, and whether bare."""
+    """Each use of a pytest exception matcher: line, form, qualified function, whether bare."""
     tree = ast.parse(text)
     aliases = {"pytest"}
     for node in ast.walk(tree):
