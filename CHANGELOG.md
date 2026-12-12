@@ -19,6 +19,11 @@ Not yet released.
   After the count check passes, the error gives the first hash whose initial byte differs from `0x01` and its zero-based index.
   From Fusaka, a transaction with more than six blobs fails the count check before the version check.
 
+- In Lean, `tipAt_eq_first_reaching` (new, `Execution/Proofs/Rpc/Fees.lean`) identifies the tip at a gas percentile from 0 to 100 ([#6202](https://github.com/ethereum/EthLib/pull/6202)).
+  For a nonempty list, the selected entry ends the first nonempty prefix whose gas, counted from the gas before the list, reaches the requested share.
+  The total is the gas before the list plus all the gas in it.
+  `BlockRecord.getElem_rewards_eq_first_reaching` (new, same file) states it for each reward of a block with a transaction and its receipt, where the gas starts at zero.
+  No existing statement changes.
 - In Lean, from Gloas, the next epoch step releases the builder payments of the old second epoch that reach its quorum, when no block comes in between ([#6195](https://github.com/ethereum/EthLib/pull/6195)).
   `Consensus/Proofs/Transition/BuilderPayments.lean`: `builderPendingWithdrawals_of_processBuilderPendingPayments_twice` (new) gives the withdrawals that the next step queues, when nothing in between changes the payments.
   `getElem_builderPendingPayments_of_processBuilderPendingPayments_twice` (new) shows that every payment is then empty.
