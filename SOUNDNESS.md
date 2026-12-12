@@ -6585,7 +6585,7 @@ All three keep the blocks, by their `_spec` theorems, so they keep the second co
 So once both conditions hold, every later removal through these updates succeeds too, though the fork choice drops blocks that the optimistic store keeps.
 Both conditions are the caller's when it adds blocks or roots.
 No executable handler of EthLib adds an optimistic root, since the import of a block is left to the caller.
-The proof model below supplies one import that adds a block to both stores at once (`OptimisticStore.importBlock`).
+The proof model below supplies an import of a block into both stores (`OptimisticStore.importBlock`) and an optimistic import of a payload that adds the root of its block (`OptimisticStore.importPayload`).
 The first condition fails for real inputs when the caller lists the root of a block that it did not keep.
 From Gloas `removeFullDescendants` drops the payload of the first invalid block and every block that descends from its full node, but keeps the block itself.
 The optimistic set follows payload chains instead, which carry the expected block hash past a block built on its parent without the payload.
@@ -6630,15 +6630,16 @@ It does when the anchor block sits at or before the slot of the anchor state and
 It also takes that the fork choice store knows each optimistic root, which `contains_of_onInvalidatedPayload` gives before the first invalidation when both stores hold the same blocks.
 From Gloas, `OptimisticStore.Interleaved` (`ForkChoice/OptimisticInterleave.lean`) steps both stores of a node from a store that the handlers build.
 It starts from a reachable fork choice store that does not know the parent root of the anchor, with an optimistic store of the same blocks whose roots it knows.
-A step is an import of a new block into both stores, a valid payload, an invalid payload that both stores remove, or a step to any fork choice store with the same blocks and states.
+A step is an import of a new block into both stores, an optimistic import of the payload of a block that the fork choice store knows, a valid payload, an invalid payload that both stores remove, or a step to any fork choice store with the same blocks and states.
 The store after a tick, an attestation, an attester slashing, a payload vote, an envelope or an inclusion list is such a store.
 The optimistic sync guide gives no rule that inserts a block into the optimistic store by block root, so `OptimisticStore.importBlock` is a model of EthLib.
-In it the store takes the block that the fork choice takes, at its root.
-The root joins the optimistic roots when the payload was imported optimistically.
-That choice is made once, at the import of the new block, so a later envelope, which is a step with the same blocks and states, cannot add the root.
+In it the store takes the block that the fork choice takes, at its root, and the root does not join the optimistic roots, since from Gloas the block is checked in full.
+The root joins them at the optimistic import of the payload, a separate step that may come at any time after the import of the block (`OptimisticStore.importPayload`).
+The envelope that carries the payload is that step together with a step of the fork choice store to one with the same blocks and states.
 `OptimisticStore.Interleaved` covers only the histories that these steps build, not every trace of events that the specification allows.
 An import also asks that the root of the new block differ from the parent root of the anchor.
-An honest store meets that: the parent of the new block has a state in the store, so a root equal to the anchor's parent root would close a cycle of parent roots through the anchor.
+The parent of the new block has a state in the store, so it descends from the anchor, and a root equal to the anchor's parent root would close a cycle of parent roots through the anchor.
+The proofs take this as a premise of the step and do not derive it from the hash of the block.
 `OptimisticStore.Interleaved.premises` shows that after any number of steps, in any order, the fork choice store is ancestor closed in the optimistic store, with linked bids, each known parent below its child and each optimistic root known.
 It assumes that the anchor block sits at or before the slot of the anchor state, and that the anchor state names hashes of the bid of the anchor block.
 `OptimisticStore.Interleaved.onInvalidatedPayload_removeFullDescendants` then gives the relation between the two removals of the next invalid payload, in that iterated form.

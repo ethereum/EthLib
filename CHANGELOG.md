@@ -9,8 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `OptimisticStore.Interleaved` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) steps the optimistic store and the fork choice store of a node from Gloas, through imports of a new block into both stores, valid payloads, invalid payloads, and steps to any fork choice store with the same blocks and states, such as the store after a tick, an attestation or an envelope ([#6151](https://github.com/ethereum/EthLib/pull/6151), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  `OptimisticStore.importBlock` (new, same file) is a model of EthLib for the import into the optimistic store, which the optimistic sync guide does not give.
+- In Lean, `OptimisticStore.Interleaved` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) steps the optimistic store and the fork choice store of a node from Gloas, through imports of a new block into both stores, optimistic imports of a payload, valid payloads, invalid payloads, and steps to any fork choice store with the same blocks and states, such as the store after a tick, an attestation or an envelope ([#6151](https://github.com/ethereum/EthLib/pull/6151), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `OptimisticStore.importBlock` (new, same file) is a model of EthLib for the import of a block into the optimistic store, which the optimistic sync guide does not give.
+  `OptimisticStore.importPayload` (new, same file) adds the root of a block whose payload is imported optimistically, where the guide tracks the hash of the payload.
   `OptimisticStore.Interleaved.premises` (new, same file) shows that after any steps the fork choice store is ancestor closed in the optimistic store, with linked bids, each known parent below its child and each optimistic root known.
   It assumes that the anchor block sits at or before the slot of the anchor state, and that the anchor state names hashes of the bid of the anchor block.
   `OptimisticStore.Interleaved.onInvalidatedPayload_removeFullDescendants` (new, same file) gives the relation between the two removals of an invalid payload after any steps.

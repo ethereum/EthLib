@@ -772,9 +772,9 @@ private theorem bidParentHash_of_stateTransition (gloas : .glamsterdam ≤ fork)
 
 /-- A block keeps linked bids, when the store keeps the hashes of the bids of its states.
 
-It assumes that a known block with an unknown parent has the parent root `orphanParent`.
+It assumes that each known block with an unknown parent names one orphan parent root.
 
-It assumes that the store after the block does not know `orphanParent`. -/
+It assumes that the store after the block does not know that root. -/
 theorem LinkedBids.onBlock {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
     (linked : store.LinkedBids) (hashes : store.StatesKeepBidHashes)
@@ -785,7 +785,7 @@ theorem LinkedBids.onBlock {checks : SignatureChecks}
   rcases onBlock_same_or_insert added with
     same | ⟨blockRoot, -, new, blocks, pre, state, parentState, transition, -⟩
   · exact same ▸ linked
-  -- The new block is not `orphanParent`, which the store still does not know.
+  -- The root of the new block is not the orphan parent, which the store still does not know.
   have notOrphanParent : blockRoot ≠ orphanParent := by
     intro hits
     rw [blocks, getElem?_insert_root] at unknown
@@ -807,7 +807,7 @@ theorem LinkedBids.onBlock {checks : SignatureChecks}
       exact bidParentHash_of_stateTransition gloas (parentHashes gloas) transition
   · simp only [isNew, ↓reduceIte] at found
     by_cases newParent : blockRoot = b.parentRoot
-    · -- An old block whose parent is new had an unknown parent, so it names `orphanParent`.
+    · -- An old block whose parent is new had an unknown parent, so it names the orphan parent.
       --
       -- So a block that the store takes is never the parent of a block it already holds.
       have orphaned := orphan r b found (by rw [← newParent]; exact new)
