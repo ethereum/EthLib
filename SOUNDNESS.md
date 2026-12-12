@@ -1084,7 +1084,8 @@ For each of `1` and the two u-coordinates of order 8, `u ^ 3 + 486662 u ^ 2 + u`
 The point at infinity reads as the u-coordinate `0`, as the point `(0, 0)` does.
 The same notes count `8 ℓ` points on the curve and 4 times a prime on its quadratic twist.
 With `A = 486662`, `p - 1` lies on the twist, since `A - 2 = 486660` is not a square modulo `p`.
-`not_isSquare_curveRhs_neg_one` proves that `u^3 + A u^2 + u` is not a square at `u = -1`, and `exists_twistUCoord_eq_neg_one` that `-1`, that is `p - 1`, is the u-coordinate of a point of the twist.
+`not_isSquare_curveRhs_neg_one` proves that `u^3 + A u^2 + u` is not a square at `u = -1`, that is `p - 1`.
+`uCoord_ne_neg_one` proves that no point of the curve has the u-coordinate `-1`, and `exists_twistUCoord_eq_neg_one` that a point of the twist has it.
 So the theorem on the curve cannot apply to `-1`, and its form on a twist below does.
 
 X25519 accepts a u-coordinate on the quadratic twist of the curve, and the theorems below cover it.

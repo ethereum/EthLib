@@ -88,8 +88,8 @@ theorem not_isSquare_curveRhs_neg_one :
 theorem exists_twistUCoord_eq_neg_one : ∃ Q : curve25519Twist.Point, twistUCoord 2 Q = -1 :=
   exists_twistUCoord_eq_of_not_isSquare not_isSquare_curveRhs_neg_one
 
-/-- No point of the curve has the u-coordinate `-1`. -/
-private theorem uCoord_ne_neg_one (P : curve25519.Point) : uCoord P ≠ -1 := by
+/-- No point of Curve25519 has the u-coordinate `-1`, that is `p - 1`. -/
+theorem uCoord_ne_neg_one (P : curve25519.Point) : uCoord P ≠ -1 := by
   cases P with
   | zero => simp [uCoord]
   | some u v h =>
