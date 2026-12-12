@@ -734,6 +734,7 @@ Not yet released.
 - In Lean, `Base.getElem_readBytes` (new, `Base/Proofs/Bytes.lean`) gives the source index of each byte in a read.
   If the `n` bytes starting at `offset` fit in the buffer and `j < n`, byte `j` of the result is byte `offset + j` of the buffer.
   The Keccak proofs for two and four lanes use this theorem for reads of 16 and 32 bytes.
+  No existing statement changes.
 
 - In Lean, `Run.headerCallList` (new, `Consensus/Proofs/DirectSafety/HeaderCalls.lean`) lists the header calls of a run by replaying each of its blocks up to its operations (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Run.mem_headerCallList` (new, same file) shows that each header call of the run is in the list.
