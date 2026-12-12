@@ -101,6 +101,13 @@ theorem exactArray_eq_ok_iff {α ε : Type} {n : Nat} {a : Array α} {bad : Nat 
     · rintro rfl
       exact absurd v.size_toArray h
 
+/-- An array fails to read exactly when it has another length, with the error for that length. -/
+theorem exactArray_eq_error_iff {α ε : Type} {n : Nat} {a : Array α} {bad : Nat → ε} {e : ε} :
+    exactArray n a bad = .error e ↔ a.size ≠ n ∧ e = bad a.size := by
+  by_cases h : a.size = n
+  · simp [exactArray_of_size_eq bad h, h]
+  · simp [exactArray_of_size_ne bad h, h, eq_comm]
+
 /-- A vector read from an array has the elements of that array. -/
 theorem toArray_of_exactArray? {α : Type} {n : Nat} {a : Array α} {v : Vector α n}
     (h : exactArray? n a = some v) : v.toArray = a := by
@@ -152,21 +159,8 @@ theorem exactBytes_eq_ok_iff {ε : Type} {n : Nat} {b : ByteArray} {bad : Nat �
 
 /-- A buffer fails to read exactly when it has another length, with the error for that length. -/
 theorem exactBytes_eq_error_iff {ε : Type} {n : Nat} {b : ByteArray} {bad : Nat → ε} {e : ε} :
-    exactBytes n b bad = .error e ↔ b.size ≠ n ∧ e = bad b.size := by
-  by_cases h : b.size = n
-  · rw [exactBytes_of_size_eq bad h]
-    constructor
-    · intro made
-      cases made
-    · rintro ⟨other, -⟩
-      exact absurd h other
-  · rw [exactBytes_of_size_ne bad h]
-    constructor
-    · intro made
-      cases made
-      exact ⟨h, rfl⟩
-    · rintro ⟨-, rfl⟩
-      rfl
+    exactBytes n b bad = .error e ↔ b.size ≠ n ∧ e = bad b.size :=
+  exactArray_eq_error_iff
 
 /-- An object read from a buffer has the bytes of that buffer. -/
 theorem bytesOfVector_of_exactBytes? {n : Nat} {b : ByteArray} {v : Vector UInt8 n}
