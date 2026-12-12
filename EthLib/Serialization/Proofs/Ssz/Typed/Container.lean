@@ -146,6 +146,12 @@ instance (priority := low) {α : Type} [SszType α] [LawfulSszType α] : LawfulS
       | [], starts | _ :: _ :: _, starts => simp [bodyStarts] at starts
     | [], _, count, _ | _ :: _ :: _, _, count, _ => simp [descs] at count
 
+/-- A field and the fields after it read back from their untyped values when each of them does. -/
+theorem SszFields.ofValues_toValues_prod {α β : Type} [SszType α] [SszFields β] {a : α} {b : β}
+    (head : ofValue (toValue a) = .ok a) (tail : ofValues (toValues b) = .ok b) :
+    ofValues (toValues (a, b)) = .ok (a, b) := by
+  simp [toValues, ofValues, head, tail, bind, Except.bind, pure, Except.pure]
+
 instance {α β : Type} [SszType α] [LawfulSszType α] [SszFields β] [LawfulSszFields β] :
     LawfulSszFields (α × β) where
   allWellFormed := by
@@ -156,9 +162,9 @@ instance {α β : Type} [SszType α] [LawfulSszType α] [SszFields β] [LawfulSs
     refine ⟨by simp [descs, toValues, count], ?_⟩
     simp only [descs, toValues, List.zip_cons_cons, List.mem_cons, forall_eq_or_imp]
     exact ⟨LawfulSszType.fits pair.1, each⟩
-  ofValues_toValues pair := by
-    simp [toValues, ofValues, LawfulSszType.ofValue_toValue, LawfulSszFields.ofValues_toValues,
-      bind, Except.bind, pure, Except.pure]
+  ofValues_toValues pair :=
+    SszFields.ofValues_toValues_prod (LawfulSszType.ofValue_toValue _)
+      (LawfulSszFields.ofValues_toValues _)
   toValues_of_ofValues {values pair} read := by
     match values, read with
     | [], read => cases read
