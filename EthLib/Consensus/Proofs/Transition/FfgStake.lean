@@ -9,13 +9,7 @@ import Batteries.Data.UInt
 
 The stake of a validator is its effective balance, and a total balance is the stake of a set.
 
-With aligned effective balances, each stake is a multiple of each divisor of the increment.
-
-The total is never below one increment, which matters only for small totals.
-
-Above one and a half increments of active stake, the test of justification compares stakes.
-
-A supermajority link of the model follows Gasper Definition 4.5.
+The model uses the supermajority link of Gasper Definition 4.5.
 
 Gasper asks for more than two thirds of the stake.
 
@@ -160,6 +154,30 @@ theorem getTotalBalance_le_of_subset {state : BeaconState preset fork}
     (S := indices.toFinset) (T := all.toFinset)
     (fun v member => List.mem_toFinset.mpr (subset v (List.mem_toFinset.mp member)))
   rw [UInt64.le_iff_toNat_le, partEq, totalEq]
+  omega
+
+/-- A total balance is at most the current active balance plus the stake outside the active set.
+
+Both checked balances have the same floor of one increment. -/
+theorem getTotalBalance_le_active_add_sdiff {state : BeaconState preset fork}
+    {indices : List ValidatorIndex} {participating total : Gwei}
+    (participatingOk : getTotalBalance state indices = .ok participating)
+    (activeOk : getTotalActiveBalance state = .ok total) :
+    participating.toNat ≤ total.toNat +
+      stake (fun index => balanceAt state index.toNat)
+        (indices.toFinset \
+          (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset) := by
+  let active := (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset
+  let weight := fun index : ValidatorIndex => balanceAt state index.toNat
+  have split := stake_add_stake_sdiff (w := weight) indices.toFinset active
+  have participatingValue :
+      participating.toNat = max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+        (stake weight indices.toFinset) :=
+    (getTotalBalance_ok_iff_stake.mp participatingOk).2.2
+  have activeValue : total.toNat =
+      max preset.EFFECTIVE_BALANCE_INCREMENT.toNat (stake weight active) :=
+    (getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok activeOk)).2.2
+  change participating.toNat ≤ total.toNat + stake weight (indices.toFinset \ active)
   omega
 
 /-- Three times a part reaches twice a total, each raised to a floor.
