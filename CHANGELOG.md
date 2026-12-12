@@ -41,6 +41,12 @@ Not yet released.
   `settleParentPayment_of_none_of_pos` (new, same file) shows that settling a positive bid there appends the withdrawal of the bid to the queue.
   No existing statement changes.
 
+- In Lean, the run of slots and blocks that pay a builder's bid (`PaymentChain`, `Consensus/Proofs/Transition/PaymentReleaseRun.lean`) now crosses the upgrade to Heze ([#6169](https://github.com/ethereum/EthLib/pull/6169), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  A slot releases its payments on the state that its epoch step reaches, then the upgrades due at the slot it reaches apply.
+  `paymentOpen_of_processUpgrades` (new, same file) shows that a payment open after those upgrades was open before them.
+  `PaymentChain.nodup` then holds across the upgrade, and `paymentChain_of_chainSteps` and `chainSteps_paysQuorum` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) hold for chains that cross it.
+  `buildersGrowAcross_of_chainSteps` (new, `Consensus/Proofs/Transition/PaymentFactsRun.lean`) shows that a chain from Gloas never shrinks the registry of builders, across forks.
+
 - In Lean, `OptimisticStore.Interleaved` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) steps the optimistic store and the fork choice store of a node from Gloas, through imports of a new block into both stores, optimistic imports of a payload, new heads of the optimistic store, valid payloads, invalid payloads, and steps to any fork choice store with the same blocks and states, such as the store after a tick, an attestation or an envelope ([#6151](https://github.com/ethereum/EthLib/pull/6151), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Its import of a block into the optimistic store is a choice of EthLib, which the optimistic sync guide does not give.
   Its optimistic import of a payload adds the root of the block, where the guide tracks the hash of the payload.
@@ -3880,6 +3886,14 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `PaymentChain` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) is indexed by forked states from a first forked state, each step takes its own Gloas bound, and its slot step takes the upgrades due at the slot ([#6169](https://github.com/ethereum/EthLib/pull/6169), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `PaymentChain.nodup` takes such a chain.
+  `paymentChain_of_chainSteps` and `chainSteps_paysQuorum` take forked first and last states, the Gloas bound of the first and `PaymentFacts` of its state, and a bound on the builders at each Gloas bound of the last state.
+  `chainSteps_paysQuorum` also takes the upgrades of its slot.
+  These two and `PaymentFacts.chainSteps`, whose statement does not change, move to `Consensus/Proofs/Transition/PaymentFactsRun.lean`.
+  `PaymentChain.paymentRun`, `ChainStep.buildersGrow` and `buildersGrow_of_chainSteps` are removed.
+  Migration: pass the forked first and last states and the Gloas bound of the first, and for `chainSteps_paysQuorum` the upgrades of its slot, and use `buildersGrowAcross_of_chainSteps` in place of the removed builder bounds.
 
 - In Lean, `extractExecution_queryBound` and `prEvent_executionWins_le_of_adversary` (`Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) no longer take `hroots`, the premise that the extraction of whole values makes at most `n` calls on every two headers ([#6153](https://github.com/ethereum/EthLib/pull/6153), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Their bounds read `4 * headerHashBound preset fork + 8` where they read `n + 8`.
