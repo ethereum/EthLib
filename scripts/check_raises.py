@@ -46,7 +46,7 @@ def read_allowlist(root: Path) -> tuple[dict[tuple[str, str], str], list[str]]:
 
 
 def uses(text: str) -> list[tuple[int, str, str | None, bool]]:
-    """Each use of a pytest exception matcher: line, form, function, and whether it is bare."""
+    """Each use of a pytest exception matcher: line, form, enclosing function, and whether bare."""
     tree = ast.parse(text)
     aliases = {"pytest"}
     for node in ast.walk(tree):
@@ -90,7 +90,7 @@ def uses(text: str) -> list[tuple[int, str, str | None, bool]]:
             visit(child, scope, in_function)
 
     visit(tree, "", False)
-    # Calls on the same line can have different scopes, one of them outside any function.
+    # Two calls on one line can pair a function name with None, which do not compare.
     return sorted(found, key=lambda item: item[:2])
 
 

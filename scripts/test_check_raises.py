@@ -312,6 +312,33 @@ def run_case(check=pytest.raises(ValueError)):
             [problem("runner.py", line, "calls pytest.raises") for line in (4, 6, 7, 8)],
         )
 
+    def test_a_nested_definition_keeps_its_parts_in_the_listed_function(self) -> None:
+        source = """\
+import pytest
+
+def run_case():
+    @decorate(pytest.raises(ValueError))
+    def inner(check=pytest.raises(ValueError)):
+        with pytest.raises(ValueError):
+            pass
+    callback = lambda check=pytest.raises(ValueError): check
+"""
+        files = {str(check_raises.ALLOWLIST): ALLOWED, "runner.py": source}
+        self.assertEqual(self.run_check(files), [problem("runner.py", 6, "calls pytest.raises")])
+
+    def test_a_lambda_default_outside_a_function_fails(self) -> None:
+        source = """\
+import pytest
+
+callback = lambda check=pytest.raises(ValueError): check
+
+def run_case():
+    with pytest.raises(ValueError):
+        pass
+"""
+        files = {str(check_raises.ALLOWLIST): ALLOWED, "runner.py": source}
+        self.assertEqual(self.run_check(files), [problem("runner.py", 3, "calls pytest.raises")])
+
     def test_a_default_and_a_body_on_one_line_have_separate_scopes(self) -> None:
         source = """\
 import pytest
