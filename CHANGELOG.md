@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the refund of a frame transaction can save more than a fifth of its execution gas only through its state gas ([#6193](https://github.com/ethereum/EthLib/pull/6193)).
+  The cap is a fifth of the gas used before the refund, state gas included.
+  `Execution/Proofs/Transactions/FrameRefund.lean`: `lt_min_frameRefundCap_iff` (new) gives the three bounds under which the saved gas exceeds a fifth of the execution gas.
+  The refund and the execution gas above the calldata floor exceed that fifth, and the state gas lifts the fifth of all the gas used above it.
+  `settleFrameGas_gasUsed_eq_floor_add_iff` (new) shows that the payer pays only the floor and the state gas exactly when the refund saves all the execution gas above the floor.
+  No existing statement changes.
+
 - In Lean on the PQ branch, a list of frames passes exactly when its gas limits fit and each frame passes its check ([#6182](https://github.com/ethereum/EthLib/pull/6182)).
   `Execution/Proofs/Transactions/FrameValidity.lean`: `validateFrames_ok_iff_prefix` (new) states it, with each frame checked at its index and with the flags of the frames before it.
   The gas limits of a nonempty list fit when they sum, with the starting total, below `2^64`.

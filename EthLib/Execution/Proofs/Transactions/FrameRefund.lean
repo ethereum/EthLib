@@ -45,6 +45,32 @@ theorem settleFrameGas_gasUsed_add_min (limit floor unused refund stateGas : Nat
     max (limit - unused - stateGas) floor + stateGas
   omega
 
+/-- The payer pays the floor plus the state gas exactly when the refund saves all the rest. -/
+theorem settleFrameGas_gasUsed_eq_floor_add_iff (limit floor unused refund stateGas : Nat) :
+    (settleFrameGas limit floor unused refund stateGas).gasUsed = floor + stateGas ↔
+      min refund (frameRefundCap limit floor unused stateGas) =
+        limit - unused - stateGas - floor := by
+  have saved := settleFrameGas_gasUsed_add_min limit floor unused refund stateGas
+  have counted : (settleFrameGas limit floor unused refund stateGas).executionGas =
+      max (limit - unused - stateGas) floor := rfl
+  unfold frameRefundCap at saved ⊢
+  omega
+
+/-- The refund saves more than a fifth of the execution gas exactly when three bounds hold.
+
+Here the execution gas is the gas used before the refund, less the state gas.
+
+The refund and the execution gas above the floor both exceed that fifth.
+
+The state gas lifts the fifth of all the gas used above it, so without it this never holds. -/
+theorem lt_min_frameRefundCap_iff (limit floor unused refund stateGas : Nat) :
+    (limit - unused - stateGas) / 5 < min refund (frameRefundCap limit floor unused stateGas) ↔
+      (limit - unused - stateGas) / 5 < refund ∧
+        floor + (limit - unused - stateGas) / 5 < limit - unused - stateGas ∧
+        (limit - unused - stateGas) / 5 < (limit - unused) / 5 := by
+  unfold frameRefundCap
+  omega
+
 /-- Two refund counters give the same settlement exactly when they save the same gas. -/
 theorem settleFrameGas_eq_iff (limit floor unused stateGas a b : Nat) :
     settleFrameGas limit floor unused a stateGas = settleFrameGas limit floor unused b stateGas ↔
