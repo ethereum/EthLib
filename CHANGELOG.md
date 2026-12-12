@@ -352,6 +352,9 @@ Not yet released.
 - On the PQ branch, CI uploads the archive of leanVM's packages as the artifact `ethlib-leanvm-deps`, apart from `ethlib-spec-exports` (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Only the jobs that link the Python extension download it, and the proof shards no longer do.
   `scripts/proof_shards.py stage leanvm-deps` stages it.
+- On the PQ branch, the package requires the `formal` package of ethereum/lean-sphincs at commit `e03316d`, whose `Scheme/Spec.lean` EIP-8141 names from EIPs commit `2a8d5a46` (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  EthLib still cites EIP-8141 at `4ac9c0fd`.
+  No module imports the new package yet, so a Lean package that depends on EthLib only downloads it.
 - In Lean on the PQ branch, a frame transaction and a transaction delete their marked accounts by one rule ([#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `Execution/Proofs/Transactions/FrameMarks.lean` (new): `processFrameTransaction_deletesMarked` (from Glamsterdam, every marked account was created in the transaction and ends with nonce 0, no code and no storage, keeping the balance it has after the two credits of the fees, `FramePaid`; every other account reads as after those credits), `processFrameTransaction_deletesNone` (from the provisional fork, the state at the end is the state after the credits), and the loop facts `executeFrame_marked`, `markSteps_created`, `markSteps_none` and `processFrameTransaction_eq_ok`.
   `Execution/Proofs/Transactions/Deletion.lean`: `deleteAccounts_eq_deleteMarkedAccounts`, `runTransaction_deleteMarkedAccounts`, `sameOutside_deleteMarkedAccounts` and `deleteMarkedAccounts_clears`.
