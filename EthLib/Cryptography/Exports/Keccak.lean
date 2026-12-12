@@ -2,13 +2,14 @@ module
 
 public import EthLib.Base.Exports
 public import EthLib.Cryptography.Hash.Keccak
+public import EthLib.Cryptography.Hash.Keccak.Shake
 
 /-!
 # Exports: Keccak
 
-The C exports of Keccak-256, Keccak-512 and the Keccak-f[1600] permutation, for Python.
+The C exports of Keccak-256, Keccak-512, SHAKE256 and the Keccak-f[1600] permutation, for Python.
 
-Both hashes are total, so their exports have no error path.
+The three functions are total, so their exports have no error path.
 
 The permutation takes a state of exactly 200 bytes, and its export rejects any other length.
 
@@ -32,6 +33,11 @@ def keccak256 (data : ByteArray) : ByteArray :=
 @[export eth_keccak512]
 def keccak512 (data : ByteArray) : ByteArray :=
   ⟨(EthLib.Cryptography.Hash.Keccak.keccak512 data).toArray⟩
+
+/-- SHAKE256 of a message of any length, FIPS 202 §6.2, with `length` bytes of output. -/
+@[export eth_shake256]
+def shake256 (data : ByteArray) (length : UInt64) : ByteArray :=
+  EthLib.Cryptography.Hash.Keccak.shake256 data length.toNat
 
 /-- Keccak-f[1600] of a 200-byte state string, as a 200-byte state string.
 

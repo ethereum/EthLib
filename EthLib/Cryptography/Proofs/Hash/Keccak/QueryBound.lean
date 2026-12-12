@@ -89,32 +89,32 @@ theorem isChargeBound_absorbBlocks (hf : ∀ S, IsChargeBound (f S) c B) (rate :
 open Internal in
 /-- Before the last permutation, the sponge is charged at most `B` per full block. -/
 theorem isChargeBound_stateBeforeLastPermutation (hf : ∀ S, IsChargeBound (f S) c B)
-    (rate len : Nat) (read : Nat → UInt64) :
-    IsChargeBound (stateBeforeLastPermutation f rate len read) c (B * (len / rate)) := by
+    (rate : Nat) (suffix : UInt8) (len : Nat) (read : Nat → UInt64) :
+    IsChargeBound (stateBeforeLastPermutation f rate suffix len read) c (B * (len / rate)) := by
   rw [stateBeforeLastPermutation, ← Nat.add_zero (B * (len / rate))]
   exact (isChargeBound_absorbBlocks hf rate read _ 0 State.zero).bind
     fun T => isChargeBound_pure (B := 0) _
 
 open Internal in
 /-- The absorbing phase is charged at most `B` per block of the padded message. -/
-theorem isChargeBound_spongeAbsorb (hf : ∀ S, IsChargeBound (f S) c B) (rate len : Nat)
-    (read : Nat → UInt64) :
-    IsChargeBound (spongeAbsorb f rate len read) c (B * blockCount rate len) := by
+theorem isChargeBound_spongeAbsorb (hf : ∀ S, IsChargeBound (f S) c B) (rate : Nat)
+    (suffix : UInt8) (len : Nat) (read : Nat → UInt64) :
+    IsChargeBound (spongeAbsorb f rate suffix len read) c (B * blockCount rate len) := by
   rw [spongeAbsorb, blockCount, Nat.mul_succ]
-  exact (isChargeBound_stateBeforeLastPermutation hf rate len read).bind fun T => hf T
+  exact (isChargeBound_stateBeforeLastPermutation hf rate suffix len read).bind fun T => hf T
 
 /-- Keccak-256 of lanes is charged at most `B` per block of its padded bytes. -/
 theorem isChargeBound_keccak256LanesWith (hf : ∀ S, IsChargeBound (f S) c B)
     (lanes : Array UInt64) :
     IsChargeBound (keccak256LanesWith f lanes) c (B * hashBlocks lanes.size) := by
   rw [keccak256LanesWith, Internal.keccak256Read]
-  exact (isChargeBound_map_iff' _ _).2 (isChargeBound_spongeAbsorb hf _ _ _)
+  exact (isChargeBound_map_iff' _ _).2 (isChargeBound_spongeAbsorb hf _ _ _ _)
 
 /-- Keccak-256 of a byte string is charged at most `B` per block of its padding. -/
 theorem isChargeBound_keccak256With (hf : ∀ S, IsChargeBound (f S) c B) (msg : ByteArray) :
     IsChargeBound (keccak256With f msg) c (B * blockCount RATE_256 msg.size) := by
   rw [keccak256With_eq_squeeze256]
-  exact (isChargeBound_map_iff' _ _).2 (isChargeBound_spongeAbsorb hf _ _ _)
+  exact (isChargeBound_map_iff' _ _).2 (isChargeBound_spongeAbsorb hf _ _ _ _)
 
 end Charge
 
@@ -143,18 +143,19 @@ theorem isQueryBoundP_absorbBlocks (hf : ∀ S, IsQueryBoundP (f S) p c) (rate :
 open Internal in
 /-- Before the last permutation, the sponge makes at most `c` selected queries per full block. -/
 theorem isQueryBoundP_stateBeforeLastPermutation (hf : ∀ S, IsQueryBoundP (f S) p c)
-    (rate len : Nat) (read : Nat → UInt64) :
-    IsQueryBoundP (stateBeforeLastPermutation f rate len read) p (c * (len / rate)) :=
+    (rate : Nat) (suffix : UInt8) (len : Nat) (read : Nat → UInt64) :
+    IsQueryBoundP (stateBeforeLastPermutation f rate suffix len read) p (c * (len / rate)) :=
   (isQueryBoundP_iff_isChargeBound p _ _).2 <|
-    isChargeBound_stateBeforeLastPermutation (isChargeBound_of_isQueryBoundP hf) rate len read
+    isChargeBound_stateBeforeLastPermutation (isChargeBound_of_isQueryBoundP hf) rate suffix len
+      read
 
 open Internal in
 /-- The absorbing phase costs at most `c` selected queries per block of the padded message. -/
-theorem isQueryBoundP_spongeAbsorb (hf : ∀ S, IsQueryBoundP (f S) p c) (rate len : Nat)
-    (read : Nat → UInt64) :
-    IsQueryBoundP (spongeAbsorb f rate len read) p (c * blockCount rate len) :=
+theorem isQueryBoundP_spongeAbsorb (hf : ∀ S, IsQueryBoundP (f S) p c) (rate : Nat)
+    (suffix : UInt8) (len : Nat) (read : Nat → UInt64) :
+    IsQueryBoundP (spongeAbsorb f rate suffix len read) p (c * blockCount rate len) :=
   (isQueryBoundP_iff_isChargeBound p _ _).2 <|
-    isChargeBound_spongeAbsorb (isChargeBound_of_isQueryBoundP hf) rate len read
+    isChargeBound_spongeAbsorb (isChargeBound_of_isQueryBoundP hf) rate suffix len read
 
 /-- Keccak-256 of lanes costs at most `c` selected queries per block of its padded bytes. -/
 theorem isQueryBoundP_keccak256LanesWith (hf : ∀ S, IsQueryBoundP (f S) p c)

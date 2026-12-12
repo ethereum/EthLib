@@ -83,6 +83,20 @@ theorem State.get_xorLane (A : State) (i : Nat) (v : UInt64) (j : Fin 25) :
       omega
     · rfl
 
+/-- XORing two words into one lane XORs their sum into it. -/
+theorem State.xorLane_xorLane (A : State) (i : Nat) (v w : UInt64) :
+    (A.xorLane i v).xorLane i w = A.xorLane i (v ^^^ w) := by
+  ext j
+  simp only [State.get_xorLane]
+  split <;> simp [UInt64.xor_assoc]
+
+/-- XORs into two lanes commute. -/
+theorem State.xorLane_comm (A : State) (i j : Nat) (v w : UInt64) :
+    (A.xorLane i v).xorLane j w = (A.xorLane j w).xorLane i v := by
+  ext k
+  simp only [State.get_xorLane]
+  split <;> split <;> ac_rfl
+
 /-! ## Lanes by a natural number -/
 
 /-- Below 25, the lane read by a natural number is the lane with that index. -/

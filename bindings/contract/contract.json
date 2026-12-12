@@ -1818,6 +1818,16 @@
    "docstring":
    "Keccak-512 of a byte string, `KECCAK[1024](N, 512)` of FIPS 202 §5.2:\n\n`KECCAK[c](N, d) = SPONGE[KECCAK-p[1600, 24], pad10*1, 1600 - c](N, d)`\n\nSo `c = 1024`, `d = 512`, and `r = 1600 - c = 576` bits, that is 72 bytes.\n\nUnlike SHA3-512 of §6.1, the message `N` gets no `01` suffix before the padding."},
   {"summary":
+   "SHAKE256 of a byte string, with `length` bytes of output, as in FIPS 202 §6.2.",
+   "signature": "(data: bytes, length: int) -> bytes",
+   "sequence_reader": null,
+   "operation": "EthLib.Cryptography.Hash.Keccak.shake256",
+   "method": "shake256",
+   "errors": [],
+   "error_class": null,
+   "docstring":
+   "SHAKE256 of a byte string, with `length` bytes of output, as in FIPS 202 §6.2.\n\nThe output has `d = 8 * length` bits, and `SHAKE256(M, d) = KECCAK[512](M || 1111, d)`.\n\nSo the capacity is `c = 512` bits and the rate is `r = 1088` bits, as for Keccak-256."},
+  {"summary":
    "The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.2.",
    "signature": "(block_number: int) -> int",
    "sequence_reader": null,

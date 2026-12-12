@@ -1,4 +1,4 @@
-/* Python wrappers of the Keccak-256, Keccak-512 and Keccak-f[1600] exports. */
+/* Python wrappers of the Keccak-256, Keccak-512, SHAKE256 and Keccak-f[1600] exports. */
 #include "wrappers.h"
 
 /* ---- Lean externs ----------------------------------------------------- */
@@ -11,6 +11,12 @@ eth_keccak256(
 extern lean_object*
 eth_keccak512(
   lean_object* data
+);
+
+extern lean_object*
+eth_shake256(
+  lean_object* data,
+  uint64_t length
 );
 
 extern lean_object*
@@ -67,6 +73,31 @@ py_keccak512(
   return pybytes_of_bytearray(eth_keccak512(
     mk_bytearray((const uint8_t*) PyBytes_AS_STRING(data_obj),
                  (size_t) PyBytes_GET_SIZE(data_obj))));
+}
+
+PyObject*
+py_shake256(
+  PyObject* self,
+  PyObject* args
+) {
+  PyObject *data_obj, *length_obj;
+  if (!PyArg_ParseTuple(args, "OO", &data_obj, &length_obj)) return NULL;
+  if (!PyLong_Check(length_obj)) {
+    PyErr_SetString(PyExc_TypeError, "length must be an int");
+    return NULL;
+  }
+  /* A length above PY_SSIZE_T_MAX, or a negative one, raises OverflowError. */
+  Py_ssize_t length = PyLong_AsSsize_t(length_obj);
+  if (PyErr_Occurred()) return NULL;
+  if (length < 0) {
+    PyErr_SetString(PyExc_OverflowError, "length must not be negative");
+    return NULL;
+  }
+  lean_object* data;
+  if (parse_bytes(data_obj, "data", &data)) return NULL;
+  /* The export takes ownership of the copy, and returns the output itself.
+   * The helper copies the output into `bytes` and frees it. */
+  return pybytes_of_bytearray(eth_shake256(data, (uint64_t) length));
 }
 
 PyObject*
