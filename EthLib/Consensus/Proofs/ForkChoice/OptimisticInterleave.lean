@@ -222,11 +222,7 @@ private theorem Interleaved.holds {optimistic : OptimisticStore preset fork}
 
 /-- From Gloas, the stores of a node keep the premises of the relation between their removals.
 
-It assumes that the anchor block sits at or before the slot of the anchor state.
-
-It assumes that the anchor state names hashes of the bid of the anchor block.
-
-The fork choice store is then ancestor closed in the optimistic store, with linked bids.
+After any steps the fork choice store is ancestor closed in the optimistic store, with linked bids.
 
 Each known parent of the fork choice store sits below its child.
 
@@ -256,10 +252,6 @@ theorem Interleaved.premises {optimistic : OptimisticStore preset fork}
   ⟨holds.closed, holds.bids, holds.linked.parentsBelow, holds.tracked⟩
 
 /-- From Gloas, an invalid payload after any steps drops an optimistic root as the fork choice does.
-
-It assumes that the anchor block sits at or before the slot of the anchor state.
-
-It assumes that the anchor state names hashes of the bid of the anchor block.
 
 An optimistic root stays exactly when it is not the first invalid block and the fork choice has it.
 -/
