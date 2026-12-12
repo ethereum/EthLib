@@ -2449,7 +2449,17 @@ It asks that the runner meet `A` at every bound.
 `meets_of_spec` is its case with the assumption that always holds.
 `processMessage_map_val` proves that a message that moves no value and has no precompile ends as the run of its code ends, for every lawful meter.
 `processMessage_map_val_value` proves the same for a message that moves value, from the state after the transfer.
-No theorem yet proves that this runner meets an assumption for a callee that sends value or is a precompile.
+`Logic.meets_runsAll` covers a callee with code that moves value, and leaves out a message that runs a precompile.
+`Logic.RunsPrecompile` (`Logic/Precompile.lean`) is the assumption for such a message.
+Its frame ends as the precompile stops, from the frame that the message enters, rolled back on a failure.
+`Logic.meets_runsPrecompile` proves that the runner of the interpreter meets it, at every bound, with no induction since a precompile sends no message.
+`Logic.callPrecompile` proves, from Berlin, that CALL with no value to an address that the transaction maps to a precompile pushes 1 when the precompile returns an output and the message holds its price.
+The caller then writes the start of that output, the value of `Precompiles.run`, into its output range, and gets back the gas that the price leaves.
+`Logic.callPrecompile_fails` proves that it pushes 0 and gets back no gas when the precompile fails or its price exceeds the gas of the message.
+Both rules take the map of the transaction from `to` to the precompile as a premise.
+The default map sends each address to itself, and a simulation that moves a precompile changes which one runs.
+The pushed value reads only whether the frame halted with an error.
+P256VERIFY answers an invalid signature with an empty output and no error, so the caller then pushes 1.
 No theorem reasons about a callee that calls back into its caller and depends on the state that the caller wrote.
 `SpecUnder fork callee P Q` holds under every runner that meets `callee`, and for every bound that holds the gas of the frame.
 From every frame of `P`, the steps of `StepBy` reach a stopped frame of `Q`, or a frame whose runner fails on its message.
