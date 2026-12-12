@@ -82,6 +82,18 @@ Not yet released.
   The public key encoded from the returned identity key decodes back to it, and the returned signature verifies under it over the `noise-libp2p-static-key:` prefix followed by the decrypted static key.
   These state no secrecy and no unforgeability of the cipher.
   No existing statement changes.
+
+- In Lean, P256VERIFY is checked against a model of EIP-7951 ([#6165](https://github.com/ethereum/EthLib/pull/6165)).
+- In Lean, P256VERIFY is checked against a model of EIP-7951 ([#6165](https://github.com/ethereum/EthLib/pull/6165), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `EthLib.Cryptography.Models.Eip7951` (new, `Cryptography/Proofs/Models/Eip7951.lean`) states the EIP's constants, input checks, verification algorithm and gas cost over Mathlib's elliptic curve, and takes the primality of `p` as an argument.
+  `Execution/Proofs/Evm/Precompiles/P256Verify/Eip7951.lean` (new): `modulus_eq_spec`, `order_eq_spec`, `curve_eq_spec`, `generator_eq_spec` and `gasCost_eq_spec` match the code's constants with the model's.
+  `price_eq_spec` shows that, on every fork where `0x100` is active, the precompile price table returns 6900 for every input.
+  `run_eq_spec` shows that, on those forks, a call to `0x100` runs the precompile that the next theorems compare with the model.
+  `verify_eq_isValid` shows that, on 160 bytes, the model accepts exactly when the signature check of the code does.
+  `p256Verify_eq_ok_iff_spec` and `p256Verify_eq_error_iff_spec` show that the call and the model have the same three outcomes on every input.
+  Below 6900 gas the call fails with `outOfGas`.
+  At 6900 or more, a malformed input or a rejected signature succeeds with empty output, and a valid signature returns 31 zero bytes and then `01`.
+  No existing statement changes.
 - In Lean, `OptimisticStore.Interleaved` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) steps the optimistic store and the fork choice store of a node from Gloas, through imports of a new block into both stores, optimistic imports of a payload, new heads of the optimistic store, valid payloads, invalid payloads, and steps to any fork choice store with the same blocks and states, such as the store after a tick, an attestation or an envelope ([#6151](https://github.com/ethereum/EthLib/pull/6151), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Its import of a block into the optimistic store is a choice of EthLib, which the optimistic sync guide does not give.
   Its optimistic import of a payload adds the root of the block, where the guide tracks the hash of the payload.
