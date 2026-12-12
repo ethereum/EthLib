@@ -271,19 +271,14 @@ theorem sameSizes_processEth1Data {before : fork < .hegota}
   rw [← rest]
   exact SameSizes.refl after
 
+/-- Two distinct votes together fill at most the whole list. -/
 private theorem eth1VoteCounts_add_le (votes : List Eth1Data) {v w : Eth1Data} (distinct : v ≠ w) :
     votes.count v + votes.count w ≤ votes.length := by
-  induction votes with
-  | nil => simp
-  | cons vote votes ih =>
-    rw [List.count_cons, List.count_cons, List.length_cons]
-    by_cases hv : (vote == v) = true
-    · have first : vote = v := of_decide_eq_true hv
-      have hw : ¬ (vote == w) = true := fun equal =>
-        distinct (first.symm.trans (of_decide_eq_true equal))
-      simp [hv, hw]
-      omega
-    · by_cases hw : (vote == w) = true <;> simp [hv, hw] <;> omega
+  -- The votes for `w` are among those that are not for `v`.
+  rw [List.length_eq_countP_add_countP (· == v)]
+  refine Nat.add_le_add_left (List.countP_mono_left fun vote _ same => ?_) _
+  simp only [beq_iff_eq] at same
+  simp [same, Ne.symm distinct]
 
 private theorem eth1VotingPeriod_mulChecked_of_ok {before : fork < .hegota}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
@@ -329,7 +324,8 @@ theorem processEth1Data_eq_error_of_votes_full {before : fork < .hegota}
       ((state.eth1DataVotes before).data.push (body.eth1Data before)).size
       (preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)) := by
     unfold processEth1Data
-    simp only [exceeds, ↓reduceDIte] <;> rfl
+    simp only [exceeds, ↓reduceDIte]
+    rfl
   simpa only [Array.size_push, full] using rejected
 
 /-- A successful vote raises its count by one. -/
