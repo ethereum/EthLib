@@ -1174,7 +1174,7 @@ theorem frame_processVoluntaryExit {signed : SignedVoluntaryExit}
 theorem frame_processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     BlockFrame state after := by
-  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok computed
+  obtain ⟨_, rfl⟩ := processDepositRequest_ok computed
   exact BlockFrame.of_validators ⟨rfl, rfl⟩
 
 theorem frame_computeExitEpochAndUpdateChurn {electra : .pectra ≤ fork} {exitBalance : Gwei}
@@ -1358,7 +1358,7 @@ theorem processExecutionRequests {body : BeaconBlockBody preset fork}
     (computed : Consensus.processExecutionRequests config state body electra = .ok after) :
     R state after :=
   processExecutionRequests_step_of R laws.refl (fun one two => laws.trans one two)
-    (fun ok => keep (frame_processDepositRequest ok) (processDepositRequest_ok ok).2.1)
+    (fun ok => keep (frame_processDepositRequest ok) (validators_processDepositRequest ok))
     (fun ok => laws.processWithdrawalRequest keep ok)
     (fun ok => laws.processConsolidationRequest keep ok) computed
 
@@ -1773,7 +1773,7 @@ theorem processParentExecutionPayload_step_of
   · exact trans (keep (frame_settleParentPayment settledOk)
         (by rw [settleParentPayment_eq settledOk])) <|
       trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => keep
-        (frame_processDepositRequest ok) (processDepositRequest_ok ok).2.1) depositsOk) <|
+        (frame_processDepositRequest ok) (validators_processDepositRequest ok)) depositsOk) <|
       trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => withdrawal ok) withdrawalsOk) <|
       trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => consolidation ok)
         consolidationsOk) <|

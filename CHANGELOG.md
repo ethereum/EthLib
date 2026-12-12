@@ -3614,6 +3614,36 @@ Not yet released.
   Those 3 are `noMissRead_prepareFirstFrame`, `prepareFirstFrame_framesAgree` and `meter_prepareFirstFrame` (`Execution/Proofs/Transactions/Process.lean`), which states how the meter of the frame relates to the fresh meter, and so needs one more step.
   No statement that stays changes.
 
+- In Lean, `DepositRequestRun` (`Consensus/Proofs/Transition/Operations.lean`) names what a deposit request writes from Electra, each value with the fact of its write ([#6103](https://github.com/ethereum/EthLib/issues/6103)).
+  It holds the start index of the deposit requests after the request, `start`, which the state holds from Electra to Gloas.
+  Its fact before Fulu, `startBefore`, states that an unset start index becomes the index of the request and that a set one stays.
+  Its fact from Fulu, `startOk`, states that the start index stays.
+  It holds the pending deposits after the request, `pending`, and `pendingOk`, which states that the deposit of the request joins their end at the current slot.
+  `DepositRequestRun.result` is the state before the request, with the start index and the pending deposits of the run.
+  `processDepositRequest_ok` now gives a run whose result is the state that the step returns (see below), and `processDepositRequest_eq_result` takes a given run and states that the step returns `run.result`.
+  `validators_processDepositRequest` and `balances_processDepositRequest` state that a deposit request keeps the registry and the balances.
+  The old statement of `processDepositRequest_ok` was read at 48 call sites in 28 files outside `Consensus/Proofs/Transition/Operations.lean`.
+  At 17 call sites the proofs took it apart only for the state after the step, and they now take the run with `obtain ⟨_, rfl⟩`.
+  At 26 call sites they projected the registry with `.2.1`, 17 times, or the balances with `.2.2.1`, 9 times, and they now cite `validators_processDepositRequest` or `balances_processDepositRequest`.
+  At the other 5 call sites they took apart several facts by position.
+  They now cite those two theorems for the registry and the balances, or take the run and read `run.pendingOk` for the pending deposits.
+  6 proofs cite both of those theorems, and `potentialRise_depositRequest` (`Consensus/Proofs/Transition/Totality/PotentialSteps.lean`) among them also takes the run.
+  `rise_depositRequest` (`Consensus/Proofs/Transition/Totality/SupplyBlock.lean`) takes the run and cites `balances_processDepositRequest`.
+  No proof outside `Consensus/Proofs/Transition/Operations.lean` cites `processDepositRequest_eq_result`.
+  `depositRequestsStartIndex_processDepositRequest_of_fusaka` (same file) now reads `run.startOk` instead of unfolding the step, with its statement unchanged.
+  In an experiment on commit `b2ba0afa`, from Heze a check comes before the append, as its own function that fails on a request of no amount and writes nothing.
+  The old statement gained the fact of the check after the balances, and the run gained it as its first field.
+  The check then breaks no proof outside `Consensus/Proofs/Transition/Operations.lean`, against 19 on master.
+  In `Consensus/Proofs/Transition/Operations.lean` it breaks 3 proofs, against 2 on master.
+  In another experiment on that commit, from Heze the step sets the deposit balance to consume to 0 after the append, a field that the state already holds.
+  The old statement gained the fact of the write after the balances and the new value in its equation, and the run gained the value and its fact as two fields.
+  The write then breaks 2 proofs outside `Consensus/Proofs/Transition/Operations.lean`, against 19 on master.
+  In `Consensus/Proofs/Transition/Operations.lean` it breaks 3 proofs, against 2 on master.
+  The 2 outside are `writesRegistry_processDepositRequest` (`Consensus/Proofs/Transition/RegistryWrites.lean`) and the private `Kept.depositRequest` (`Consensus/Proofs/Transition/Totality/ShapeBlock.lean`), which state that the step keeps that field, and they break on master too.
+  With the run, the 3 proofs that each experiment breaks in `Consensus/Proofs/Transition/Operations.lean` are `processDepositRequest_ok`, `processDepositRequest_eq_result` and `processDepositRequest_of_fusaka`, which unfolds the step.
+  On master the 2 are `processDepositRequest_ok` and `processDepositRequest_of_fusaka`.
+  No other existing statement changes.
+
 ### Changes that break callers
 
 - In Lean, `Logic.popTopics_append` moves from `Execution/Proofs/Evm/Logic/Log.lean` to `Execution/Proofs/Evm/Instructions/LogData.lean`, as `popTopics_append` in the namespace `EthLib.Execution.Evm`, so that the LOG step lemmas use it ([#6047](https://github.com/ethereum/EthLib/pull/6047)).
@@ -3622,6 +3652,13 @@ Not yet released.
 - In Lean, `EthLib.Execution.Evm.Logic.extendMemory_of_le` moves from `Execution/Proofs/Evm/Logic/Region.lean` to `Execution/Proofs/Evm/Gas/Memory.lean`, as `EthLib.Execution.Evm.extendMemory_of_le`, so that the instruction proofs use it ([#6074](https://github.com/ethereum/EthLib/pull/6074)).
   Its statement does not change.
   A caller that writes `Logic.extendMemory_of_le`, or that opens only `EthLib.Execution.Evm.Logic`, now names `EthLib.Execution.Evm.extendMemory_of_le`.
+
+- In Lean, `processDepositRequest_ok` (`Consensus/Proofs/Transition/Operations.lean`) now gives a `DepositRequestRun` whose result is the state that the step returns ([#6103](https://github.com/ethereum/EthLib/issues/6103)).
+  It stated the new pending deposit, the registry and the balances as 3 facts in a fixed order, then the state after the step as an equation with 2 values.
+  Every proof that read it, at 48 call sites outside `Consensus/Proofs/Transition/Operations.lean`, now reads the run or one of two new theorems, so no proof reads it after this change.
+  Migration: take the run with `obtain ⟨run, rfl⟩ := processDepositRequest_ok computed`, then read `run.pendingOk` for the pending deposits.
+  In place of `.2.1` cite `validators_processDepositRequest computed`, and in place of `.2.2.1` cite `balances_processDepositRequest computed`.
+  The start index of the old equation is `run.start`, with `run.startBefore` before Fulu and `run.startOk` from Fulu.
 
 - In Lean, `finishSelfdestruct_eq_ok` (`Execution/Proofs/Evm/Instructions/SelfDestruct.lean`) is removed ([#6092](https://github.com/ethereum/EthLib/issues/6092)).
   It restated by position the fact that the frame is not static, the fact of the transfer and the frame that the step returns.

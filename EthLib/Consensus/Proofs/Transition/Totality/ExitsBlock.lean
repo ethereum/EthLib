@@ -689,7 +689,7 @@ private theorem depositRequests_balanceSum {electra : .pectra ≤ fork}
     balanceSum b = balanceSum a := by
   have kept := foldlM_ok_rel (fun a b : BeaconState preset fork => b.balances = a.balances)
     (fun _ => rfl) (fun one two => two.trans one)
-    (fun _ _ _ ok => (processDepositRequest_ok ok).2.2.1) computed
+    (fun _ _ _ ok => (balances_processDepositRequest ok)) computed
   simp only [balanceSum, kept]
 
 /-- A consolidation churn above the activation balance places its source within its cost. -/
@@ -802,7 +802,7 @@ private theorem Plain.deposit {a b : BeaconState preset fork} {before : fork < .
 private theorem Plain.depositRequest {a b : BeaconState preset fork} {electra : .pectra ≤ fork}
     {request : DepositRequest} (ok : processDepositRequest a electra request = .ok b) :
     Plain a b := by
-  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok ok
+  obtain ⟨_, rfl⟩ := processDepositRequest_ok ok
   exact Plain.of_validators
 
 private theorem Plain.withdrawals {a b : BeaconState preset fork} {capella : .shapella ≤ fork}

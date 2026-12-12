@@ -502,7 +502,7 @@ private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
     have requestOne {a b : BeaconState preset fork} {request : DepositRequest}
         (ok : processDepositRequest a electra request = .ok b) :
         b.validators = a.validators ∧ b.balances = a.balances :=
-      ⟨(processDepositRequest_ok ok).2.1, (processDepositRequest_ok ok).2.2.1⟩
+      ⟨(validators_processDepositRequest ok), (balances_processDepositRequest ok)⟩
     have depositsBound : FundingReplay extra s deposits := by
       apply funding_block_carry _ changedBound depositRequestOk
       intro a b h ok
@@ -605,10 +605,10 @@ private theorem funding_parent_replay {fork : Fork} {s : BeaconState preset fork
         ⟨(frame_processDepositRequest ok).balancesMatch h,
           funding_block_same ((frame_processDepositRequest ok).balancesMatch h)
             (registryLifecycle_processDepositRequest ok)
-            (congrArg (·.data.size) (processDepositRequest_ok ok).2.1)
+            (congrArg (·.data.size) (validators_processDepositRequest ok))
             (frame_processDepositRequest ok).slot
-            (effectiveKept_data (congrArg (·.data) (processDepositRequest_ok ok).2.1))
-            (fun _ => SamePendingQueue.depositRequest ok) (processDepositRequest_ok ok).2.2.1⟩)
+            (effectiveKept_data (congrArg (·.data) (validators_processDepositRequest ok)))
+            (fun _ => SamePendingQueue.depositRequest ok) (balances_processDepositRequest ok)⟩)
       settledBound.1 depositsOk
     -- The withdrawal requests keep the balances.
     have withdrawalsBound := funding_block_fold (extra := extra) (fun a _ b h ok =>

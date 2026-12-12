@@ -586,7 +586,7 @@ private theorem lives_requests {electra : .pectra ≤ fork} {deposits : List Dep
   -- The deposit requests only queue, so they keep the registry.
   have deposits := foldlM_ok_rel (fun a b : BeaconState preset fork => b.validators = a.validators)
     (fun _ => rfl) (fun one two => two.trans one)
-    (fun _ _ _ ok => (processDepositRequest_ok ok).2.1) depositsOk
+    (fun _ _ _ ok => (validators_processDepositRequest ok)) depositsOk
   have withdrawals := Lives.foldlM (fun _ _ _ ok => ⟨lives_processWithdrawalRequest ok,
     registryLifecycle_processWithdrawalRequest ok,
     .of_frame (frame_processWithdrawalRequest ok).toFrame⟩)
@@ -1481,8 +1481,8 @@ theorem ledger_depositWithdrawalRequests {electra : .pectra ≤ fork}
       withdrawals.foldlM (processWithdrawalRequest config · electra ·) deposited = .ok withdrawn) :
     Ledger s withdrawn ∅ ∅ 0 0 0 := by
   have one : Ledger s deposited ∅ ∅ 0 0 0 := Ledger.foldlM (fun _ _ _ ok =>
-    Ledger.of_eq (by rw [(processDepositRequest_ok ok).2.2.1])
-      (by rw [(processDepositRequest_ok ok).2.1])) depositsOk
+    Ledger.of_eq (by rw [balances_processDepositRequest ok])
+      (by rw [validators_processDepositRequest ok])) depositsOk
   have two : Ledger deposited withdrawn ∅ ∅ 0 0 0 := by
     refine Ledger.foldlM (fun _ _ _ ok => ?_) withdrawalsOk
     rcases withdrawalRequest_cases ok with rfl | ⟨_, _, _, exited⟩ | ⟨_, _, _, _, requested⟩

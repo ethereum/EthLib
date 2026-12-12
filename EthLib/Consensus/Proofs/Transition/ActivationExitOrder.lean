@@ -517,7 +517,7 @@ private theorem processConsolidationRequest {electra : .pectra ≤ fork}
 private theorem processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (ok : Consensus.processDepositRequest state electra request = .ok after) :
     Kept config state after :=
-  of_data (congrArg (·.data) (processDepositRequest_ok ok).2.1)
+  of_data (congrArg (·.data) (validators_processDepositRequest ok))
     (frame_processDepositRequest ok).finalized (frame_processDepositRequest ok).slot
 
 private theorem processExecutionRequests {body : BeaconBlockBody preset fork}

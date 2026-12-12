@@ -653,13 +653,15 @@ theorem potentialRise_depositRequest {epoch : Nat} {s t : BeaconState preset for
     {electra : .pectra ≤ fork} {request : DepositRequest}
     (ok : processDepositRequest s electra request = .ok t) :
     PotentialRise epoch request.amount.toNat s t := by
-  obtain ⟨pushed, -, balances, start, pending, shape⟩ := processDepositRequest_ok ok
-  have validators : t.validators = s.validators := by rw [shape]
-  have slashings : t.slashings = s.slashings := by rw [shape]
+  have balances := balances_processDepositRequest ok
+  have validators := validators_processDepositRequest ok
+  obtain ⟨run, rfl⟩ := processDepositRequest_ok ok
+  have pushed : (run.result.pendingDeposits electra).data = _ := run.pendingOk
+  have slashings : run.result.slashings = s.slashings := rfl
   refine PotentialRiseOn.of_le slashings fun held =>
     ⟨held.of_frame (frame_processDepositRequest ok).toFrame validators, Nat.le_of_eq ?_⟩
   rw [supplyPotential_eq, supplyPotential_eq, pendingDepositSum_of_push electra pushed]
-  have sameShares : potentialShareAt t epoch = potentialShareAt s epoch := by
+  have sameShares : potentialShareAt run.result epoch = potentialShareAt s epoch := by
     unfold potentialShareAt
     rw [validators, balances]
   have sameSlashed := slashedBalanceSum_eq_of_slashings slashings

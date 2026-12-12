@@ -253,8 +253,8 @@ private theorem Kept.processDepositRequest {electra : .pectra ≤ fork} {request
     {state after : BeaconState preset fork}
     (computed : Consensus.processDepositRequest state electra request = .ok after)
     (source : inputs request.depositData) : Kept config checks inputs state after := by
-  obtain ⟨pushed, validators, -, -⟩ := processDepositRequest_ok computed
-  exact .push (by unfold validatorKeys; rw [validators]) electra pushed (.inl source)
+  obtain ⟨run, rfl⟩ := processDepositRequest_ok computed
+  exact .push rfl electra run.pendingOk (.inl source)
 
 /-- The excess balance of a validator waits as a deposit for its key. -/
 private theorem Kept.queueExcessActiveBalance {electra : .pectra ≤ fork} {index : ValidatorIndex}

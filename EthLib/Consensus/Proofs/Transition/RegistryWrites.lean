@@ -55,7 +55,7 @@ theorem writesRegistry_processDeposit {before : fork < .hegota} {deposit : Depos
 theorem writesRegistry_processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     WritesRegistry state after := by
-  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok computed
+  obtain ⟨_, rfl⟩ := processDepositRequest_ok computed
   exact .of_eq
 
 theorem writesRegistry_requestPartialWithdrawal {electra : .pectra ≤ fork}

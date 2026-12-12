@@ -330,8 +330,8 @@ private theorem processDepositRequest_registryLoad_le {electra : .pectra ≤ for
     {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     registryLoad after ≤ registryLoad state + 1 := by
-  obtain ⟨pushed, validators, -, -⟩ := processDepositRequest_ok computed
-  simp only [registryLoad, electra, ↓reduceDIte, pushed, validators, Array.size_push]
+  obtain ⟨run, rfl⟩ := processDepositRequest_ok computed
+  simp only [registryLoad, electra, ↓reduceDIte, run.pendingOk, Array.size_push]
   omega
 
 /-- Queueing the excess balance of a validator raises the count by at most one. -/
