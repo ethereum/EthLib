@@ -278,7 +278,8 @@ def test_rewards() -> None:
 
 def _fee_transaction(key: bytes, nonce: int, tip: int, data: bytes) -> bytes:
     """A signed type 2 transaction to an account without code on chain 1."""
-    # EIP-1559, Specification. The fee cap of 2 gwei covers the base fee plus either tip.
+    # The fields of a type 2 transaction, EIP-1559, Specification.
+    # The fee cap of 2 gwei covers the base fee plus either tip.
     fields: list[Item] = [
         scalar(1),
         scalar(nonce),
@@ -307,9 +308,11 @@ def test_rewards_weighted_by_gas_used() -> None:
     }
     genesis = synthetic_genesis("paris", state)
     header = rlp.encode(as_list(rlp.decode(genesis), 0))
-    # EIP-1559, Specification. With no code or access list, only intrinsic gas is spent.
-    # Both limits are 63000. The first transaction uses 21000 + 16 * 2625 = 63000 gas.
-    # The second uses 21000 gas.
+    # EIP-1559, Specification: the intrinsic gas is 21000 plus 16 per nonzero data byte.
+    # Every data byte here is nonzero.
+    # The recipient has no code and there is no access list, so only intrinsic gas is spent.
+    # Paris has no calldata floor, so the first transaction uses 21000 + 16 * 2625 = 63000 gas.
+    # The second uses 21000 gas, and both gas limits are 63000.
     block, _, _, _ = engine.build_payload(
         config,
         state,
@@ -328,6 +331,7 @@ def test_rewards_weighted_by_gas_used() -> None:
             _fee_transaction(key, 1, 1, b""),
         ],
     )
+    # The block holds the higher tip first, so the order of the answer comes from the sort.
     head = ("paris", block)
     chain = ReplayChain(
         config=config,
@@ -337,7 +341,9 @@ def test_rewards_weighted_by_gas_used() -> None:
         network_id=1,
     )
     # The source is eth_feeHistory in src/eth/fee_market.yaml at the pin in fixtures/README.md.
-    # Sort by effective tip and weight by gas used. EthLib includes the exact boundary.
+    # It sorts by effective tip and weights by gas used, but does not say how to round the share.
+    # EthLib compares the share exactly, and a tip whose gas reaches it counts.
+    # So 25 percent gives the lower tip, and 25.0001 percent, 21000.084 gas, the higher one.
     percentiles = [0, 25, 25.0001, 50, 100]
     (reply,) = chain.serve([request_text("eth_feeHistory", ["0x1", "latest", percentiles])])
     assert reply is not None
