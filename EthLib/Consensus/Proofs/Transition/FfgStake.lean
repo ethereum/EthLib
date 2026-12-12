@@ -1,21 +1,17 @@
 module
 
+public import EthLib.Consensus.Participation
 public import EthLib.Consensus.Proofs.Accessors
 public import EthLib.Consensus.Proofs.Models.Stake
 import Batteries.Data.UInt
+import EthLib.Consensus.Proofs.Participation
 
 /-!
 # Proofs: total balances as stake of the consensus models
 
 The stake of a validator is its effective balance, and a total balance is the stake of a set.
 
-With aligned effective balances, each stake is a multiple of each divisor of the increment.
-
-The total is never below one increment, which matters only for small totals.
-
-Above one and a half increments of active stake, the test of justification compares stakes.
-
-A supermajority link of the model follows Gasper Definition 4.5.
+The model uses the supermajority link of Gasper Definition 4.5.
 
 Gasper asks for more than two thirds of the stake.
 
@@ -160,6 +156,66 @@ theorem getTotalBalance_le_of_subset {state : BeaconState preset fork}
     (S := indices.toFinset) (T := all.toFinset)
     (fun v member => List.mem_toFinset.mpr (subset v (List.mem_toFinset.mp member)))
   rw [UInt64.le_iff_toNat_le, partEq, totalEq]
+  omega
+
+/-- A previous-epoch participant outside the current active set exits at the current epoch. -/
+theorem mem_previousEpochSigners_sdiff_active_iff {state : BeaconState preset fork}
+    (within : state.RegistryWithinLimit) {altair : .altair ≤ fork} {flagIndex : UInt64}
+    {indices : List ValidatorIndex} {index : ValidatorIndex}
+    (listed : getUnslashedParticipatingIndices state altair flagIndex
+      (getPreviousEpoch state) = .ok indices) :
+    index ∈ indices.toFinset \
+        (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ↔
+      index ∈ indices ∧ ∃ validator, state.validators.data[index.toNat]? = some validator ∧
+        validator.exitEpoch = getCurrentEpoch state := by
+  simp only [Finset.mem_sdiff, List.mem_toFinset]
+  refine and_congr_right fun member => ?_
+  have previous := (mem_getUnslashedParticipatingIndices listed index member).1
+  obtain ⟨validator, found, active⟩ := (mem_getActiveValidatorIndices within).mp previous
+  have current : index ∈ getActiveValidatorIndices state (getCurrentEpoch state) ↔
+      isActiveValidator validator (getCurrentEpoch state) = true := by
+    rw [mem_getActiveValidatorIndices within]
+    constructor
+    · rintro ⟨other, read, activeNow⟩
+      have same := Option.some.inj (found.symm.trans read)
+      exact same.symm ▸ activeNow
+    · exact fun activeNow => ⟨validator, found, activeNow⟩
+  have exitDue : ¬index ∈ getActiveValidatorIndices state (getCurrentEpoch state) ↔
+      validator.exitEpoch = getCurrentEpoch state := by
+    rw [current, ← UInt64.toNat_inj]
+    simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq,
+      UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, getPreviousEpoch_toNat] at active
+    simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq,
+      UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
+    omega
+  constructor
+  · exact fun inactive => ⟨validator, found, exitDue.mp inactive⟩
+  · rintro ⟨other, read, exits⟩
+    have same := Option.some.inj (found.symm.trans read)
+    exact exitDue.mpr (same.symm ▸ exits)
+
+/-- A total balance is at most the current active balance plus the stake outside the active set.
+
+Both checked balances have the same floor of one increment. -/
+theorem getTotalBalance_le_active_add_sdiff {state : BeaconState preset fork}
+    {indices : List ValidatorIndex} {participating total : Gwei}
+    (participatingOk : getTotalBalance state indices = .ok participating)
+    (activeOk : getTotalActiveBalance state = .ok total) :
+    participating.toNat ≤ total.toNat +
+      stake (fun index => balanceAt state index.toNat)
+        (indices.toFinset \
+          (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset) := by
+  let active := (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset
+  let weight := fun index : ValidatorIndex => balanceAt state index.toNat
+  have split := stake_add_stake_sdiff (w := weight) indices.toFinset active
+  have participatingValue :
+      participating.toNat = max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+        (stake weight indices.toFinset) :=
+    (getTotalBalance_ok_iff_stake.mp participatingOk).2.2
+  have activeValue : total.toNat =
+      max preset.EFFECTIVE_BALANCE_INCREMENT.toNat (stake weight active) :=
+    (getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok activeOk)).2.2
+  change participating.toNat ≤ total.toNat + stake weight (indices.toFinset \ active)
   omega
 
 /-- Three times a part reaches twice a total, each raised to a floor.
