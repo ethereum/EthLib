@@ -174,7 +174,7 @@ end ObjectEvent
 
 /-- From Gloas: the builder and the block hash that the bid of a block names.
 
-The fork of the block decides it, not the fork of the store. -/
+Both the store and the block, by the epoch of its slot, must be from Gloas onwards. -/
 def blockBid (config : Config) (block : BeaconBlock preset fork) :
     Option (BuilderIndex × Hash32) :=
   if gloas : .glamsterdam ≤ fork ∧ .glamsterdam ≤ blockFork config block then
