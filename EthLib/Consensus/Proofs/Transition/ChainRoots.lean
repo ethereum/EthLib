@@ -775,4 +775,57 @@ theorem Run.block_slot_lt {fork₁ fork₂ : Fork}
     signed₁.message.slot.toNat < signed₂.message.slot.toNat :=
   block_slot_lt_of_chainSteps first between.chainSteps second
 
+/-- Two block steps of a run start at one state with one signed block, or come in order.
+
+The earlier step is followed by a run to the first state of the later one.
+
+The block of the earlier step has the lower slot. -/
+theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
+    {run : Run config checks first last}
+    {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, before⟩ = false}
+    {ok : applySignedBlock config checks engine before signed true = .ok after}
+    (contained : run.Contains (Step.block engine signed due ok))
+    {fork' : Fork} {before' after' : BeaconState preset fork'}
+    {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
+    {due' : upgradeDue config ⟨fork', before'⟩ = false}
+    {ok' : applySignedBlock config checks engine' before' signed' true = .ok after'}
+    (contained' : run.Contains (Step.block engine' signed' due' ok')) :
+    ((⟨fork, before⟩ : ForkedBeaconState preset) = ⟨fork', before'⟩ ∧
+        (⟨fork, signed⟩ : Σ fork, SignedBeaconBlock preset fork) = ⟨fork', signed'⟩) ∨
+      (Nonempty (Run config checks ⟨fork, after⟩ ⟨fork', before'⟩) ∧
+        signed.message.slot.toNat < signed'.message.slot.toNat) ∨
+      (Nonempty (Run config checks ⟨fork', after'⟩ ⟨fork, before⟩) ∧
+        signed'.message.slot.toNat < signed.message.slot.toNat) := by
+  rcases Run.contains_same_or_before contained contained' with ⟨starts, ends, steps⟩ |
+      between | between
+  · cases starts
+    cases ends
+    cases steps
+    exact .inl ⟨rfl, rfl⟩
+  · exact .inr (.inl ⟨between, Run.block_slot_lt ok between.some ok'⟩)
+  · exact .inr (.inr ⟨between, Run.block_slot_lt ok' between.some ok⟩)
+
+/-- A run applies at most one block per slot.
+
+Two block steps of a run at one slot start at one state and carry one signed block. -/
+theorem Run.block_eq_of_slot_eq {first last : ForkedBeaconState preset}
+    {run : Run config checks first last}
+    {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, before⟩ = false}
+    {ok : applySignedBlock config checks engine before signed true = .ok after}
+    (contained : run.Contains (Step.block engine signed due ok))
+    {fork' : Fork} {before' after' : BeaconState preset fork'}
+    {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
+    {due' : upgradeDue config ⟨fork', before'⟩ = false}
+    {ok' : applySignedBlock config checks engine' before' signed' true = .ok after'}
+    (contained' : run.Contains (Step.block engine' signed' due' ok'))
+    (sameSlot : signed.message.slot = signed'.message.slot) :
+    (⟨fork, before⟩ : ForkedBeaconState preset) = ⟨fork', before'⟩ ∧
+      (⟨fork, signed⟩ : Σ fork, SignedBeaconBlock preset fork) = ⟨fork', signed'⟩ := by
+  rcases Run.block_same_or_slot_lt contained contained' with same | lower | higher
+  · exact same
+  · exact absurd (congrArg UInt64.toNat sameSlot) (Nat.ne_of_lt lower.2)
+  · exact absurd (congrArg UInt64.toNat sameSlot).symm (Nat.ne_of_lt higher.2)
+
 end EthLib.Consensus

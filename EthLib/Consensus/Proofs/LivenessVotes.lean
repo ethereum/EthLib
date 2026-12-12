@@ -80,15 +80,10 @@ private theorem Run.steps_ordered {x y u₁ v₁ u₂ v₂ : ForkedBeaconState p
     {two : Step config checks u₂ v₂} (first : run.Contains one) (second : run.Contains two) :
     Relation.ReflTransGen (ChainStep config checks) u₁ u₂ ∨
       Relation.ReflTransGen (ChainStep config checks) v₂ u₁ := by
-  obtain ⟨pre, post, rfl⟩ := run.contains_split two second
-  rcases (Run.contains_append _ post one).mp first with inPre | inPost
-  · cases inPre with
-    | last => exact .inl .refl
-    | earlier inner =>
-      obtain ⟨pre', middle, rfl⟩ := pre.contains_split one inner
-      exact .inl ((Run.nil.snoc one).append middle).chainSteps
-  · obtain ⟨pre', -, -⟩ := post.contains_split one inPost
-    exact .inr pre'.chainSteps
+  rcases Run.contains_same_or_before first second with ⟨rfl, -, -⟩ | middle | middle
+  · exact .inl .refl
+  · exact .inl ((Run.nil.snoc one).append middle.some).chainSteps
+  · exact .inr middle.some.chainSteps
 
 /-- A vote of an honest run is an honest vote on the state before the block that carries it. -/
 private theorem Run.Honest.honestVote {x y : ForkedBeaconState preset}
