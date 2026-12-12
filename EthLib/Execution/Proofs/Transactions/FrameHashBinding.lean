@@ -12,6 +12,8 @@ Two frame transactions with one hash are equal, or one call of Keccak-256 in the
 
 Two with one signature hash agree on all but their proofs, or Keccak-256 collides.
 
+A frame transaction and one of another kind with one hash give a collision of Keccak-256.
+
 The witness hash binds the proofs that the signature hash elides, so no rule of validity is needed.
 
 The sources are the [Signature Hash][sig] and [Transaction Hash][tx] sections of EIP-8141.
@@ -335,5 +337,35 @@ theorem frameTransactionHash_binding {tx1 tx2 : FrameTransaction} {d : Hash32}
       (FrameTransaction.frameItems_eq_of_itemWith helided) hdigests with hf | collision
   · exact .inl (FrameTransaction.eq_of_itemWith helided hf)
   · exact .inr (.inr (.inr (.inr collision)))
+
+/-! ## Against the other kinds of transaction -/
+
+/-- A frame transaction and one of another kind with one hash give a collision of Keccak-256.
+
+The two inputs are the outer input of the frame hash and the bytes of the other transaction. -/
+theorem transactionHash_frame_collision {tx : FrameTransaction} {other : Transaction}
+    {d : Hash32} (hash1 : transactionHash (.frame tx) = .ok d)
+    (hash2 : transactionHash other = .ok d) (notFrame : ∀ frame, other ≠ .frame frame) :
+    ∃ (s : Hash32) (p bytes : ByteArray), frameSignatureHash tx = .ok s ∧
+      encode (.list [Codec.toItem s, Codec.toItem (frameWitnessHash tx)]) = .ok p ∧
+      encodeTransaction other = .ok bytes ∧
+      Trie.IsCollision keccak256 (typedBytes FRAME_TX_TYPE p, bytes) := by
+  obtain ⟨s, hs, p, hp, hd⟩ := exists_encode_of_frameTransactionHash hash1
+  -- A transaction of another kind hashes its bytes.
+  have hother : transactionHash other = keccak256 <$> encodeTransaction other := by
+    cases other with
+    | frame frame => exact absurd rfl (notFrame frame)
+    | _ => rfl
+  rw [hother] at hash2
+  obtain ⟨bytes, hbytes, hd2⟩ := map_ok_iff.mp hash2
+  refine ⟨s, p, bytes, hs, hp, hbytes, fun same => ?_, hd.trans hd2.symm⟩
+  -- The frame input starts with 6, and the bytes with at least `0xc0` or with a type below 6.
+  obtain ⟨_, hlegacy, htyped⟩ := encodeTransaction_head hbytes
+  dsimp only at same
+  simp only [← same, typedBytes_getElem_zero] at hlegacy htyped
+  cases other with
+  | frame frame => exact notFrame frame rfl
+  | legacy => exact absurd (hlegacy.mp rfl) (by decide)
+  | accessList | feeMarket | blob | setCode => simp [Transaction.type, FRAME_TX_TYPE] at htyped
 
 end EthLib.Execution.Transactions
