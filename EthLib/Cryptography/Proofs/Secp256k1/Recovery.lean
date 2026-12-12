@@ -421,6 +421,62 @@ theorem recover_eq_ok_iff {hash : Vector UInt8 32} {r s : Nat} {id : Fin 2} {q :
     refine recover_of_decompress hr hs (decompress_eq_ok_iff.mpr ⟨y, rfl, hc, hpar⟩) hqc hqi ?_
     rw [h1, h2, hq]
 
+/-- A natural number in `[1, n - 1]` is nonzero in `ZMod n`. -/
+private theorem natCast_ne_zero {a : Nat} (h : 0 < a ∧ a < Fn.modulus) :
+    (a : ZMod Fn.modulus) ≠ 0 := by
+  rw [← toZMod_ofNat]
+  refine toZMod_ne_zero fun h0 => ?_
+  have h1 := congrArg Fin.val h0
+  rw [Fin.val_ofNat, Nat.mod_eq_of_lt h.2] at h1
+  exact absurd h1 (by simp; omega)
+
+/-- Recovery is verification that also pins the point `R`, read in the group of the curve.
+
+Let `e` be the hash read as a natural number, and `R` the point `(r, y)` of the curve.
+
+Recovery returns the key `Q` exactly when these hold:
+
+- `(r, s)` is a valid ECDSA signature on the hash under `Q`;
+- `R` lies on the curve, and the parity of `y` is the recovery id;
+- `R = (e / s) G + (r / s) Q`, the point that verification rebuilds.
+
+So `R` has `x = r`, where verification asks only `x mod n = r`.
+
+The recovery ids are 0 and 1, so the case `x = r + n` of SEC 1 is left out.
+
+The scalars `e / s` and `r / s` are taken modulo `n`. -/
+theorem recover_eq_ok_iff_verify {hash : Vector UInt8 32} {r s : Nat} {id : Fin 2} {q : Point} :
+    recover hash r s id = .ok q ↔
+      verify q hash r s = true ∧
+        ∃ y : Fp, (affine (Fin.ofNat _ r) y).isOnCurve = true ∧
+          decide (y.val % 2 = 1) = (id == 1) ∧
+          toPoint (affine (Fin.ofNat _ r) y) =
+            ((hashToInt hash : ZMod Fn.modulus) / s) • toPoint generator
+              + ((r : ZMod Fn.modulus) / s) • toPoint q := by
+  constructor
+  · intro h
+    refine ⟨verify_recover h, ?_⟩
+    obtain ⟨hr, hs, -, -, y, hc, hpar, hq⟩ := recover_eq_ok_iff.mp h
+    have hr0 := natCast_ne_zero hr
+    have hs0 := natCast_ne_zero hs
+    refine ⟨y, hc, hpar, ?_⟩
+    -- `(r / s) ((s / r) R - (e / r) G) = R - (e / s) G`.
+    rw [hq, smul_sub, smul_smul, smul_smul,
+      show (r : ZMod Fn.modulus) / s * (s / r) = 1 by field_simp,
+      show (r : ZMod Fn.modulus) / s * (hashToInt hash / r) = hashToInt hash / s by field_simp,
+      one_smul]
+    abel
+  · rintro ⟨hv, y, hc, hpar, hR⟩
+    obtain ⟨hr, hs, hqi, hqc, -⟩ := verify_eq_true_iff.mp hv
+    have hr0 := natCast_ne_zero hr
+    have hs0 := natCast_ne_zero hs
+    refine recover_eq_ok_iff.mpr ⟨hr, hs, hqi, hqc, y, hc, hpar, ?_⟩
+    -- `(s / r) R = (e / r) G + Q`.
+    rw [hR, smul_add, smul_smul, smul_smul,
+      show (s : ZMod Fn.modulus) / r * (hashToInt hash / s) = hashToInt hash / r by field_simp,
+      show (s : ZMod Fn.modulus) / r * (r / s) = 1 by field_simp, one_smul]
+    abel
+
 end Ecdsa
 
 end EthLib.Cryptography.Secp256k1

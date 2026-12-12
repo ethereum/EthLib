@@ -229,6 +229,18 @@ Not yet released.
   `checkBlockSignature_eq_ok_iff` and `checkStateRoot_eq_ok_iff` (`Consensus/Proofs/Transition/StateTransition.lean`): the two checks of a signed block when its result is validated.
   `processEpoch_eligible_reserve` and `advanceSlot_eligible_reserve` (`Consensus/Proofs/Transition/EligibilityGrant.lean`): from Electra, a key that an epoch or a slot makes eligible for activation had an effective balance of at least `MIN_ACTIVATION_BALANCE` before that step.
 
+- In Lean, generic lemmas on maps, folds, RLP sizes, hex bytes and secp256k1 recovery (ported from the `pq` branch).
+  `vector_mapM_exists_ok` and `vector_mapM_ne_error` (`Base/Proofs/MapM.lean`): a map over a vector succeeds when the function succeeds on every entry.
+  `foldlM_error_of_step_of_mem`: a fold fails only with errors of a property when its steps on its own items do, from an invariant.
+  `mapIdxM_ok_getElem` and `mapIdxM_exists_ok`: an indexed map over an array keeps its size, maps each input at its index, and succeeds when each step does.
+  `discard_ok_iff` (`Base/Proofs/Except.lean`): a step whose value is dropped succeeds exactly when the step does.
+  `recover_eq_ok_iff_verify` (`Cryptography/Proofs/Secp256k1/Recovery.lean`): ECDSA recovery returns a key exactly when the signature verifies under it and the point `R` with `x = r` and the parity of the recovery id is the point that verification rebuilds.
+  `size_le_encode_bytes_size`, `encode_bytes_size_congr`, `joinEncodings_size_congr` and `encode_list_size_congr` (`Serialization/Proofs/Rlp/Bound.lean`): an RLP byte string encodes to at least its own size; two byte strings of one size, both or neither a single byte below `0x80`, encode to one size; and items whose encodings have the same sizes encode to one size.
+  `parseHexBytes_toHex_of_ne` (`Serialization/Proofs/Ssz/Codec/HexBytes.lean`): the hex text of bytes of another count reads back as nothing.
+  `Address.toNat_toU256_lt` (`Base/Proofs/Address.lean`): the word of an address is below `2^160`.
+  `TX_DATA_TOKEN_FLOOR_of_glamsterdam_le` (`Execution/Proofs/Evm/Gas/Prices.lean`): from Glamsterdam, a floor token costs 16 gas, as EIP-7976 sets it.
+  `rotl_zero` (`Cryptography/Proofs/Hash/Keccak/Permutation.lean`): a rotation of a Keccak lane by 0 bits is the identity.
+
 - In Lean, `DirectSafety.CheckSite.syncAggregateCall_message` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) shows that the message of the sync aggregate call of a block of a run is the signing root of the parent root that the block names, as bytes ([#6099](https://github.com/ethereum/EthLib/pull/6099), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The domain of that signing root has the type `DOMAIN_SYNC_COMMITTEE`, the genesis validators root of the run and the fork version that the state before the block reads at the epoch of the slot before the block.
   It assumes that the first state of the run, if it is after the slot of its latest block header, records the root of that header at the slot before its own.
