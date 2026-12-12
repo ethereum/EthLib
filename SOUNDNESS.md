@@ -10345,7 +10345,7 @@ An object from a peer and one from a client take the same path: the gossip dispa
 `receiveGossip_of_pass` and `publish_receiveGossip` show that a message which passes the gossip check of an endpoint, or which a publish endpoint does not refuse, gives the events that it gives from a peer.
 `itemEvents_singleton_of_pass` and `itemEvents_singleton_of_fail` show that the gossip event of an item of one message follows the same check.
 `eventsOfBlockImport_block` shows that a block event names a block that is new to the store and that the store then holds, and `eventsOfBlockImport_new` that such a block gives it.
-`blockEvent_gloas` shows that from Gloas a block event names the builder and the block hash of the bid of its block, and none before.
+`blockEvent_gloas` shows that a block event names the builder and the block hash of the bid of a block from Gloas, by the epoch of its slot, and none for a block before Gloas, even in a store from Gloas.
 `eventsOfEnvelopeImport_ok` and `eventsOfEnvelopeImport_of_accepted` show that an envelope is imported exactly when the envelope handler accepts it, and that the store then counts its payload as verified.
 `envelopeEvent?_eq_some` shows that it gives a payload event exactly when its payload is new to the store.
 `publishBlock_eventsOfBlockImport` and `publishEnvelope_eventsOfEnvelopeImport` show that an object that a publish endpoint integrates gives the store and the events of an import.

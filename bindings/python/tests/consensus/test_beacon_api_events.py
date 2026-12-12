@@ -195,6 +195,28 @@ def test_published_block(fork: str) -> None:
     assert [event for _, _, event in answers] == [events, []]
 
 
+def test_published_block_before_the_gloas_fork_epoch() -> None:
+    """A Gloas store gives a block before the Gloas fork epoch a block event without a bid."""
+    case, meta = _case("gloas", "gossip_beacon_block", "gossip_beacon_block__valid_block")
+    message = meta["messages"][0]
+    signed = read(case, message["message"])
+    store = case_store("minimal", "gloas", case, meta)
+    block = consensus.api_json("minimal", FORKS["gloas"], "SignedBeaconBlock", signed)["message"]
+    # The fork epoch moves past the epoch of the block, whose slot has 8 per epoch.
+    store["config"] = {**(store["config"] or {}), "GLOAS_FORK_EPOCH": int(block["slot"]) // 8 + 1}
+    answers = parsed(
+        consensus.api_post(
+            name="minimal",
+            fork=FORKS["gloas"],
+            requests=[(message.get("current_time_ms", 0), "blocks", [signed])],
+            **store,
+        )
+    )
+    gossip, (topic, data) = block_events("gloas", signed, imported=True)
+    unbid = {key: value for key, value in data.items() if key not in {"builder_index", "block_hash"}}
+    assert [event for _, _, event in answers] == [[gossip, (topic, unbid)]]
+
+
 def envelope_events(envelope: bytes) -> list[tuple[str, dict[str, Any]]]:
     """The gossip event and the payload event of a valid Gloas envelope."""
     message = consensus.api_json(

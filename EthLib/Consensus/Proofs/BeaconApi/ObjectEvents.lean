@@ -117,7 +117,7 @@ theorem eventsOfBlockImport_ok {signed : SignedBeaconBlock preset fork}
       store.onBlock config checks sources signed = .ok after ∧
       events = if store.blocks.contains root then [] else
         [.block ⟨signed.message.slot, root, optimistic.isPendingOptimistic root signed.message,
-          blockBid signed.message⟩] := by
+          blockBid config signed.message⟩] := by
   unfold eventsOfBlockImport blockEvent? at imported
   rcases rooted : SszType.hashTreeRoot signed.message with error | root
   · simp [rooted, bind, Except.bind, Except.mapError] at imported
@@ -153,7 +153,7 @@ theorem eventsOfBlockImport_new {signed : SignedBeaconBlock preset fork} {root :
     eventsOfBlockImport config checks sources store optimistic signed =
       .ok (after,
         [.block ⟨signed.message.slot, root, optimistic.isPendingOptimistic root signed.message,
-          blockBid signed.message⟩]) := by
+          blockBid config signed.message⟩]) := by
   simp [eventsOfBlockImport, blockEvent?, rooted, handled, new, bind, Except.bind, Except.mapError,
     pure, Except.pure]
 
@@ -193,16 +193,17 @@ theorem isPendingOptimistic_eq_isExecutionOptimistic {root : Root}
 
 /-- From Gloas, a block event names the builder and the block hash of the bid of its block.
 
-Before Gloas it names neither. -/
+A block before Gloas names neither, even in a store from Gloas. -/
 theorem blockEvent_gloas {signed : SignedBeaconBlock preset fork}
     {events : List (ObjectEvent preset fork)} {event : BlockEvent}
     (imported : eventsOfBlockImport config checks sources store optimistic signed =
       .ok (after, events))
     (emitted : .block event ∈ events) :
-    event.bid = if gloas : .glamsterdam ≤ fork then
-      some ((signed.message.body.signedExecutionPayloadBid gloas).message.builderIndex,
-        (signed.message.body.signedExecutionPayloadBid gloas).message.blockHash)
-    else none := by
+    event.bid =
+      if gloas : .glamsterdam ≤ fork ∧ .glamsterdam ≤ blockFork config signed.message then
+        some ((signed.message.body.signedExecutionPayloadBid gloas.1).message.builderIndex,
+          (signed.message.body.signedExecutionPayloadBid gloas.1).message.blockHash)
+      else none := by
   obtain ⟨root, -, -, rfl⟩ := eventsOfBlockImport_ok imported
   cases known : store.blocks.contains root
   · simp only [known, Bool.false_eq_true, ↓reduceIte, List.mem_singleton,
@@ -298,7 +299,7 @@ variable {context : SubmitContext preset fork} {seen : Seen} {level : BroadcastV
 theorem publishBlock_eventsOfBlockImport {signed : SignedBeaconBlock preset fork}
     {event : Option BlockEvent}
     (integrated : (publishBlock context sources seen level signed).1 = .integrated)
-    (found : blockEvent? context.store optimistic signed = .ok event) :
+    (found : blockEvent? context.config context.store optimistic signed = .ok event) :
     eventsOfBlockImport context.config context.checks sources context.store optimistic signed =
       .ok ((publishBlock context sources seen level signed).2.1, (event.map .block).toList) := by
   unfold eventsOfBlockImport
@@ -310,7 +311,7 @@ theorem publishBlock_eventsOfBlockImport {signed : SignedBeaconBlock preset fork
 theorem publishBlockEvents_integrated {signed : SignedBeaconBlock preset fork}
     {event : Option BlockEvent}
     (integrated : (publishBlock context sources seen level signed).1 = .integrated)
-    (found : blockEvent? context.store optimistic signed = .ok event) :
+    (found : blockEvent? context.config context.store optimistic signed = .ok event) :
     publishBlockEvents context seen optimistic signed
         (publishBlock context sources seen level signed).1 =
       (objectEventOf (.beaconBlock signed : GossipMessage preset fork)).map fun gossip =>
