@@ -155,4 +155,81 @@ theorem exists_getSamplingColumns_eq_ok_iff {preset : Preset} {nodeId : NodeID}
             (custodyScan config fuel nodeId []).length :=
   exists_getCustodyColumns_eq_ok_iff.trans exists_getCustodyGroups_eq_ok_iff
 
+/-! ## Resuming the custody scan -/
+
+/-- Resume a scan at the next ID with the groups found by the first part. -/
+theorem custodyScan_add (nodeId : NodeID) (fuel extra : Nat) (groups : List CustodyIndex) :
+    custodyScan config (fuel + extra) nodeId groups =
+      custodyScan config extra (nodeId + BitVec.ofNat 256 fuel)
+        (custodyScan config fuel nodeId groups) := by
+  unfold custodyScan
+  rw [List.range_add, List.map_append, List.foldl_append, List.map_map]
+  congr 1
+  apply List.map_congr_left
+  intro i _
+  simp only [Function.comp_apply, BitVec.ofNat_add, BitVec.add_assoc]
+
+private theorem mem_foldl_custodyGroups (group : CustodyIndex)
+    (hits groups : List CustodyIndex) :
+    group ∈ hits.foldl (fun acc hit => if hit ∈ acc then acc else acc ++ [hit]) groups ↔
+      group ∈ groups ∨ group ∈ hits := by
+  induction hits generalizing groups with
+  | nil => simp
+  | cons hit hits ih =>
+    rw [List.foldl_cons, ih]
+    split
+    · rename_i seen
+      constructor
+      · rintro (member | member)
+        · exact Or.inl member
+        · exact Or.inr (List.mem_cons_of_mem _ member)
+      · rintro (member | member)
+        · exact Or.inl member
+        · rcases List.mem_cons.mp member with rfl | later
+          · exact Or.inl seen
+          · exact Or.inr later
+    · simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false, or_assoc]
+
+private theorem foldl_custodyGroups_eq_self (hits groups : List CustodyIndex)
+    (seen : ∀ group ∈ hits, group ∈ groups) :
+    hits.foldl (fun acc hit => if hit ∈ acc then acc else acc ++ [hit]) groups = groups := by
+  induction hits with
+  | nil => rfl
+  | cons hit hits ih =>
+    rw [List.foldl_cons]
+    have headSeen := seen hit (List.mem_cons_self ..)
+    simp only [headSeen, ↓reduceIte]
+    exact ih fun group member => seen group (List.mem_cons_of_mem _ member)
+
+/-- A scan of one full cycle of node IDs finds every group that a longer scan would find. -/
+theorem custodyScan_min (nodeId : NodeID) (fuel : Nat) (groups : List CustodyIndex) :
+    custodyScan config fuel nodeId groups =
+      custodyScan config (min fuel (2 ^ 256)) nodeId groups := by
+  by_cases withinCycle : fuel ≤ 2 ^ 256
+  · rw [Nat.min_eq_left withinCycle]
+  · have fullCycle : 2 ^ 256 ≤ fuel := Nat.le_of_lt (Nat.lt_of_not_ge withinCycle)
+    rw [Nat.min_eq_right fullCycle]
+    have splitFuel :
+        custodyScan config fuel nodeId groups =
+          custodyScan config (2 ^ 256 + (fuel - 2 ^ 256)) nodeId groups := by
+      rw [Nat.add_sub_of_le fullCycle]
+    rw [splitFuel, custodyScan_add]
+    let seen := custodyScan config (2 ^ 256) nodeId groups
+    have wrap : BitVec.ofNat 256 (2 ^ 256) = 0#256 := by decide
+    rw [wrap, BitVec.add_zero]
+    change ((List.range (fuel - 2 ^ 256)).map
+      (fun i => groupOfId config (nodeId + BitVec.ofNat 256 i))).foldl
+        (fun acc hit => if hit ∈ acc then acc else acc ++ [hit]) seen = seen
+    apply foldl_custodyGroups_eq_self
+    intro group member
+    obtain ⟨i, _, rfl⟩ := List.mem_map.mp member
+    unfold seen custodyScan
+    apply (mem_foldl_custodyGroups ..).mpr
+    refine Or.inr (List.mem_map.mpr ⟨i % (2 ^ 256), List.mem_range.mpr (Nat.mod_lt _ ?_), ?_⟩)
+    · decide
+    · have sameId : BitVec.ofNat 256 (i % (2 ^ 256)) = BitVec.ofNat 256 i := by
+        apply BitVec.eq_of_toNat_eq
+        simp only [BitVec.toNat_ofNat, Nat.mod_mod]
+      rw [sameId]
+
 end EthLib.Consensus.DataAvailability
