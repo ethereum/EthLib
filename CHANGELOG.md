@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `upgradeToGloas_builders_le` (new, `Consensus/Proofs/Transition/Upgrade.lean`) shows that the builders and the pending deposits after the upgrade to Gloas number at most the pending deposits of the Fulu state ([#6178](https://github.com/ethereum/EthLib/pull/6178), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `onboardDeposit_builders_le` and `foldlM_onboardDeposit_builders_le` (new, same file) state it for one pending deposit and for a fold of them.
+  `builders_size_addBuilderToRegistry` (new, `Consensus/Proofs/Transition/BuilderRequests.lean`) shows that registering a builder keeps or grows the registry by at most one, and the proof of `processBuilderDepositRequest_builders_le` now reads it.
+  `registriesFit_of_upgradeToGloas` (new, `Consensus/Proofs/Transition/PaymentReleaseRoom.lean`) gives both registry bounds for a chain that starts at the result of the upgrade to Gloas and ends by a horizon slot.
+  It needs no bound on the builders of its first state.
+  Its room of the builders reads the preset, the horizon and the slot of the latest block header, which the upgrade copies from the Fulu state.
+  Its room of the validators stays a premise.
+  `processUpgrades_builders_size` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) is now public.
+
 - In Lean, the field `Fp2` of BLS12-381 is isomorphic, as a ring, to two fields built in Mathlib ([#6176](https://github.com/ethereum/EthLib/pull/6176), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Fp2.equivAdjoinRoot` (new definition, `Cryptography/Proofs/Bls/Fp2GaloisField.lean`) is a ring isomorphism from `Fp2` onto `AdjoinRoot (X^2 + 1)` over `ZMod p`.
   `Fp2.equivGaloisField` (new definition, same file) is a ring isomorphism from `Fp2` onto Mathlib's `GaloisField p 2`.
@@ -3963,6 +3972,14 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `registries_le_of_chainSteps` and `registriesFit_of_chainSteps` (`Consensus/Proofs/Transition/PaymentReleaseRoom.lean`) take a chain of forked states whose first state is from Gloas on, also one across the upgrade to Heze ([#6178](https://github.com/ethereum/EthLib/pull/6178), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  The Gloas bound of the first state is the explicit argument `early`.
+  Their conclusions bound the builders of the last state at each Gloas bound on its fork.
+  Their bounds do not change.
+  Migration: pass the chain between `⟨fork, first⟩` and `⟨fork, last⟩` and the Gloas bound as `early`.
+  The room of the builders of `registriesFit_of_chainSteps` reads `first.state.builders early`.
+  Apply the builder conclusion to the Gloas bound of the last state.
 
 - In Lean, `PaymentChain` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) is indexed by forked states from a first forked state, each step takes its own Gloas bound, and its slot step takes the upgrades due at the slot ([#6169](https://github.com/ethereum/EthLib/pull/6169), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `PaymentChain.nodup` takes such a chain.
