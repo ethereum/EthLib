@@ -2452,8 +2452,8 @@ It asks that the runner meet `A` at every bound.
 `Logic.meets_runsAll` covers a callee with code that moves value, and leaves out a message that runs a precompile.
 `Logic.RunsPrecompile` (`Logic/Precompile.lean`) is the assumption for such a message.
 Its frame ends as the precompile stops, from the frame that the message enters, rolled back on a failure.
-`Logic.meets_runsPrecompile` proves that the runner of the interpreter meets it, at every bound, with no induction since a precompile sends no message.
-`Logic.callPrecompile` proves, from Berlin, that CALL with no value to an address that the transaction maps to a precompile pushes 1 when the precompile returns an output and the message holds its price.
+`Logic.meets_runsPrecompile` proves that the runner of the interpreter, with the one-counter gas meter, meets it, at every bound, with no induction since a precompile sends no message.
+`Logic.callPrecompile` proves, from Berlin and with the one-counter gas meter, that CALL with no value to an address that the transaction maps to a precompile pushes 1 when the precompile returns an output and the message holds its price.
 The caller then writes the start of that output, the value of `Precompiles.run`, into its output range, and gets back the gas that the price leaves.
 `Logic.callPrecompile_fails` proves that it pushes 0 and gets back no gas when the precompile fails or its price exceeds the gas of the message.
 There the frame of the precompile is rolled back to the state of the caller.

@@ -7,9 +7,11 @@ public import EthLib.Execution.Proofs.Evm.Logic.Effect
 
 A message whose code address the transaction maps to a precompile runs that precompile, not code.
 
+It does so unless the message disables precompiles, as a delegation does.
+
 Its frame ends with the output of the precompile and the gas that its price leaves, or it halts.
 
-The runner of the interpreter meets that assumption, at every bound on the gas of messages.
+The runner of the interpreter, with the one-counter gas meter, meets that assumption at every bound.
 
 Two rules for CALL with no value read the result of a precompile from it.
 -/
@@ -88,7 +90,9 @@ def RunsPrecompile (caller : Evm fork Nat) (message : Message fork) (child : Evm
       child = rollbackOnError caller.state
         (precompileEnd fork address (startFrame message entry entrySubstate message.gas))
 
-/-- The runner of the interpreter meets the assumption on messages to precompiles, at every bound.
+/-- The runner of the interpreter, with the one-counter meter, meets the assumption on precompiles.
+
+It does so at every bound.
 
 A precompile sends no message, so no induction on the bound is needed. -/
 theorem meets_runsPrecompile (bound : Nat) :
