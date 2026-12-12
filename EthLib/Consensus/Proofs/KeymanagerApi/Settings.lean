@@ -178,6 +178,57 @@ theorem SettingCalls.remoteKeys_handle {α : Type} {calls : SettingCalls α}
     (calls.handle config state method pubkey body).2.remoteKeys = state.remoteKeys :=
   (keys_handle lawful config state method pubkey body).2
 
+section
+
+variable {α : Type} {calls : SettingCalls α} {config : ClientConfig} {state : KeyState}
+  {pubkey other : BLSPubkey} {body getBody : Json}
+
+/-- A call through the API on a lawful setting keeps the keys that the client manages. -/
+theorem SettingCalls.isManaged_handle {method : String} (lawful : calls.setting.Lawful) :
+    (calls.handle config state method pubkey body).2.isManaged other = state.isManaged other := by
+  simp [KeyState.isManaged, KeyState.isKnown, KeyState.isActive, KeyState.isRemote,
+    SettingCalls.localKeys_handle lawful, SettingCalls.remoteKeys_handle lawful]
+
+/-- A get on a key that the client manages answers its value, and keeps the state. -/
+theorem SettingCalls.handle_get_of_isManaged (managed : state.isManaged pubkey = true) :
+    calls.handle config state "GET" pubkey getBody =
+      (calls.answer config pubkey (calls.setting.get config state pubkey), state) := by
+  simp [SettingCalls.handle, managed]
+
+/-- A delete on a managed key answers HTTP 204, even if the key has no mapping. -/
+theorem handle_delete_of_isManaged (managed : state.isManaged pubkey = true) :
+    (calls.handle config state "DELETE" pubkey body).1 = ⟨204, .null⟩ := by
+  simp [SettingCalls.handle, managed, Setting.delete_of_isManaged managed]
+
+/-- For a lawful setting, a delete on a managed key, then a get of the key, answers the default. -/
+theorem handle_get_of_handle_delete (lawful : calls.setting.Lawful)
+    (managed : state.isManaged pubkey = true) :
+    (calls.handle config (calls.handle config state "DELETE" pubkey body).2
+      "GET" pubkey getBody).1 = calls.answer config pubkey (calls.setting.default config) := by
+  have deleted := Setting.delete_of_isManaged (setting := calls.setting) managed
+  rw [SettingCalls.handle_get_of_isManaged ((SettingCalls.isManaged_handle lawful).trans managed)]
+  simp [SettingCalls.handle, managed, deleted, Setting.get_of_delete lawful deleted]
+
+/-- For a lawful setting, a delete on one key leaves the get of every other key unchanged. -/
+theorem handle_get_of_handle_delete_of_ne (lawful : calls.setting.Lawful)
+    (different : other ≠ pubkey) :
+    (calls.handle config (calls.handle config state "DELETE" pubkey body).2
+      "GET" other getBody).1 = (calls.handle config state "GET" other getBody).1 := by
+  -- A delete on a key that the client does not manage keeps the state.
+  cases managed : state.isManaged pubkey
+  · simp only [handle_of_isManaged_eq_false managed]
+  -- A key that the client does not manage gets HTTP 404 before and after.
+  cases otherManaged : state.isManaged other
+  · rw [handle_of_isManaged_eq_false ((SettingCalls.isManaged_handle lawful).trans otherManaged),
+      handle_of_isManaged_eq_false otherManaged]
+  have deleted := Setting.delete_of_isManaged (setting := calls.setting) managed
+  rw [SettingCalls.handle_get_of_isManaged
+      ((SettingCalls.isManaged_handle lawful).trans otherManaged),
+    SettingCalls.handle_get_of_isManaged otherManaged]
+  simp [SettingCalls.handle, managed, deleted, Setting.get_of_delete_of_ne lawful deleted different]
+
+end
+
 /-- A set of the zero fee recipient on a managed key gets HTTP 400 and changes nothing. -/
 theorem handle_feeRecipient_zero {config : ClientConfig} {state : KeyState}
     {pubkey : BLSPubkey} {body : Json} (managed : state.isManaged pubkey = true)

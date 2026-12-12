@@ -9,7 +9,7 @@ public import EthLib.Consensus.Proofs.KeymanagerApi.Types
 
 A set, then a get, gives the configuration set, resolved.
 
-A delete, then a get, gives what a key never set gets: the configuration of the client.
+A delete, then a get, answers as for a key never configured: the client's configuration, resolved.
 -/
 
 @[expose] public section
@@ -193,8 +193,8 @@ private theorem refusal_toSetting (resolved : ResolvedBuilderConfig)
 theorem builderConfigCalls_get {config : ClientConfig} {state : KeyState} {pubkey : BLSPubkey}
     {body : Json} (managed : state.isManaged pubkey = true) :
     builderConfigCalls.handle config state "GET" pubkey body =
-      (builderConfigGet config (builderConfigSetting.get config state pubkey), state) := by
-  simp [SettingCalls.handle, builderConfigCalls, managed]
+      (builderConfigGet config (builderConfigSetting.get config state pubkey), state) :=
+  SettingCalls.handle_get_of_isManaged managed
 
 /-- A set of a configuration that reads and that the rules allow answers HTTP 202.
 
@@ -225,23 +225,18 @@ theorem builderConfigCalls_post_nonObject {config : ClientConfig} {state : KeySt
   simp [SettingCalls.handle, builderConfigCalls, managed,
     readBuilderConfigSetting_nonObject notObject]
 
-/-- A delete answers HTTP 204, and a get then answers what a key never set gets.
+/-- A delete on a managed key answers HTTP 204.
 
-That is the empty configuration resolved, which is the configuration of the client. -/
+A get then answers as for a key never configured: the client's own configuration, resolved.
+
+It answers HTTP 500 if that configuration does not resolve. -/
 theorem builderConfigCalls_get_of_delete {config : ClientConfig} {state : KeyState}
     {pubkey : BLSPubkey} {body other : Json} (managed : state.isManaged pubkey = true) :
     (builderConfigCalls.handle config state "DELETE" pubkey body).1 = ⟨204, .null⟩ ∧
       (builderConfigCalls.handle config (builderConfigCalls.handle config state "DELETE" pubkey
-        body).2 "GET" pubkey other).1 = builderConfigGet config {} := by
-  have deleted := Setting.delete_of_isManaged (setting := builderConfigSetting) managed
-  have stillManaged : (builderConfigSetting.withMappings state
-      ((builderConfigSetting.mappings state).filter (·.1 != pubkey))).isManaged pubkey = true := by
-    simpa [builderConfigSetting, KeyState.isManaged, KeyState.isKnown, KeyState.isActive,
-      KeyState.isRemote] using managed
-  refine ⟨by simp [SettingCalls.handle, builderConfigCalls, managed, deleted], ?_⟩
-  simp [SettingCalls.handle, builderConfigCalls, managed, deleted, stillManaged,
-    Setting.get_of_delete builderConfigSetting_lawful deleted]
-  rfl
+        body).2 "GET" pubkey other).1 = builderConfigGet config {} :=
+  ⟨handle_delete_of_isManaged (calls := builderConfigCalls) managed,
+    handle_get_of_handle_delete (calls := builderConfigCalls) builderConfigSetting_lawful managed⟩
 
 /-- A get answers a resolved configuration with HTTP 200 and that configuration as its data. -/
 theorem builderConfigGet_toSetting (config : ClientConfig) (resolved : ResolvedBuilderConfig) :
