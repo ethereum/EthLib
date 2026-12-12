@@ -12,6 +12,10 @@ Not yet released.
 - In Lean, from Istanbul to BPO5, the writes of a transaction to one slot net to one price at most ([#6211](https://github.com/ethereum/EthLib/pull/6211)).
   It is the price to set or reset the slot, less a read, and they give back one refund to clear a slot at most.
   `Execution/Proofs/Evm/Instructions/StorageNetMetering.lean`: `sstore_net_of_lt_glamsterdam` (new) states it beyond a read for each write and the surcharge of each cold access, as `sstore_net` does from Glamsterdam.
+
+- In Lean, from Gloas, the step on the parent's payload sets only a full parent's bit of payload availability ([#6212](https://github.com/ethereum/EthLib/pull/6212)).
+  `processParentExecutionPayload_executionPayloadAvailability` (new, `Consensus/Proofs/Transition/PayloadInputs.lean`) gives every bit after the step; an empty parent keeps them all.
+  `getElem?_writeCircular_eq_ite` (new, `Consensus/Proofs/Accessors.lean`) gives the entry at every position of a circular buffer after a write, modulo its length.
   No existing statement changes.
 
 - In Lean, three new theorems in `Base/Proofs/Uint64.lean` give the exact errors of checked subtraction, division and conversion to a 64-bit integer ([#6201](https://github.com/ethereum/EthLib/pull/6201)).

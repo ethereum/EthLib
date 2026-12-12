@@ -18,6 +18,8 @@ From Gloas, the steps of a block after its withdrawals keep what it records for 
 The latest bid after a block from Gloas has a block hash other than its parent hash.
 
 A block from Gloas on an empty parent builds its bid on the latest block hash before it.
+
+From Gloas, the step on the parent's payload sets only the availability bit of a full parent.
 -/
 
 @[expose] public section
@@ -893,5 +895,66 @@ theorem processBlock_parentRoot {block : BeaconBlock preset fork}
   obtain ⟨atSlot, newer, -, parent, -⟩ := processBlockHeader_checks headedOk
   rw [header] at newer parent
   exact ⟨atSlot.trans slot, newer, parent⟩
+
+/-- A full parent's payload writes the bit of its slot; the payment and requests keep the record. -/
+private theorem applyParentExecutionPayload_writeAvailability
+    {requests : ExecutionRequests preset fork}
+    (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
+    writeCircular (state.executionPayloadAvailability gloas).bits
+      state.latestBlockHeader.slot true = .ok (after.executionPayloadAvailability gloas).bits := by
+  obtain ⟨settled, _, _, _, _, exited, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+    buildersOk, exitsOk, written, rfl⟩ := applyParentExecutionPayload_ok computed
+  let laws := KeptLaws.eq (σ := BeaconState preset fork) BeaconState.executionPayloadAvailability
+  -- A step that writes only the registry keeps the record of payload availability.
+  have viaRegistry : ∀ {s t : BeaconState preset fork}, WritesRegistry s t →
+      t.executionPayloadAvailability = s.executionPayloadAvailability :=
+    fun step => step.keeps (R := fun s t => t.executionPayloadAvailability =
+      s.executionPayloadAvailability) fun _ _ => rfl
+  -- The payment keeps the record, and so does each list of requests in turn.
+  have kept : exited.executionPayloadAvailability = state.executionPayloadAvailability :=
+    laws.trans (show settled.executionPayloadAvailability = state.executionPayloadAvailability by
+      rw [settleParentPayment_eq settledOk]) <|
+    laws.trans (laws.foldlM (fun _ _ _ s => viaRegistry (writesRegistry_processDepositRequest s))
+      depositsOk) <|
+    laws.trans (laws.foldlM (fun _ _ _ s => viaRegistry (writesRegistry_processWithdrawalRequest s))
+      withdrawalsOk) <|
+    laws.trans (laws.foldlM (fun _ _ _ s =>
+      viaRegistry (writesRegistry_processConsolidationRequest s)) consolidationsOk) <|
+    laws.trans (laws.foldlM (fun _ _ _ s => by
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders s; rfl) buildersOk)
+    (laws.foldlM (fun _ _ _ s => by
+      obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders s; rfl) exitsOk)
+  exact kept ▸ written
+
+/-- From Gloas, the step on the parent's payload sets the bit of a full parent's slot.
+
+Every other bit keeps its value, and an empty parent keeps all of them.
+
+A bit sits at its slot modulo the length of the record. -/
+theorem processParentExecutionPayload_executionPayloadAvailability
+    {body : BeaconBlockBody preset fork}
+    (computed : processParentExecutionPayload config checks state gloas body = .ok after)
+    (query : Slot) :
+    (after.executionPayloadAvailability gloas).bits[
+        (query % preset.SLOTS_PER_HISTORICAL_ROOT).toNat]? =
+      if (body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+          (state.latestExecutionPayloadBid gloas).blockHash ∧
+        state.latestBlockHeader.slot % preset.SLOTS_PER_HISTORICAL_ROOT =
+          query % preset.SLOTS_PER_HISTORICAL_ROOT then some true
+      else (state.executionPayloadAvailability gloas).bits[
+        (query % preset.SLOTS_PER_HISTORICAL_ROOT).toNat]? := by
+  unfold processParentExecutionPayload at computed
+  dsimp only at computed
+  split at computed
+  · next empty =>
+    obtain ⟨_, _, done⟩ := bind_ok_iff.mp computed
+    simp only [pure, Except.pure, Except.ok.injEq] at done
+    subst after
+    rw [ite_eq_right (fun agrees => empty agrees.1)]
+  · next notEmpty =>
+    simp only [bind_ok_iff, ensure_ok_iff] at computed
+    obtain ⟨_, _, _, _, applied⟩ := computed
+    rw [getElem?_writeCircular_eq_ite (applyParentExecutionPayload_writeAvailability applied)]
+    simp only [Decidable.of_not_not notEmpty, true_and]
 
 end EthLib.Consensus
