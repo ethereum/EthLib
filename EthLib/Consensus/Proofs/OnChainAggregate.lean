@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.HonestProposer
 public import EthLib.Consensus.Proofs.HonestAggregateSignatures
 public import EthLib.Consensus.Proofs.Gossip.Attestation
+public import EthLib.Consensus.Proofs.Transition.AttestationAccepted
 public import EthLib.Consensus.Proofs.Transition.SigningContextKept
 import EthLib.Base.Proofs.Forall2
 import EthLib.Consensus.Proofs.Accessors
@@ -23,6 +24,10 @@ The committees differ; with bounds on the state, no validator attests in two of 
 When each passes the indexed check at a state, so does that attestation.
 
 When each passes the committee check at a state, so does that attestation.
+
+The step of a later state of the same fork accepts it, under sufficient conditions.
+
+Gossip accepted the aggregates, runs keep committees and keys, and the data passes its checks there.
 
 The source is the on-chain aggregate of the Electra honest validator guide.
 -/
@@ -636,6 +641,24 @@ theorem onChainAggregate_checks_of_gossip (electra : .pectra ≤ fork)
   obtain ⟨-, -, _, -, pass⟩ := each aggregate member
   exact pass.valid
 
+/-- At every fork, accepted aggregates of one data, if any, have its slot's epoch as target. -/
+theorem slotEpoch_of_gossip {config : Config} {checks : SignatureChecks}
+    {signedAggregates : List (SignedAggregateAndProof preset fork)} {data : AttestationData}
+    -- Assume that the signed aggregates share one data.
+    (sameData : ∀ signed ∈ signedAggregates, signed.message.aggregate.data = data)
+    -- Assume that gossip accepts each of them.
+    (accepted : ∀ signed ∈ signedAggregates, ∃ (seen : Seen) (store : Store preset fork)
+      (statuses : PayloadStatuses) (currentTimeMs : UInt64),
+      validateAggregateAndProof config checks seen store statuses signed currentTimeMs =
+        .ok .accept)
+    -- Assume that there is one.
+    (nonempty : signedAggregates ≠ []) :
+    data.target.epoch = computeEpochAtSlot preset data.slot := by
+  obtain ⟨signed, member⟩ := List.exists_mem_of_ne_nil _ nonempty
+  obtain ⟨_, _, _, _, acceptedOne⟩ := accepted signed member
+  rw [← sameData signed member]
+  exact slotEpoch_of_validateAggregateAndProof_eq_accept acceptedOne
+
 /-- From Electra, within one fork, the on-chain aggregate passes two checks at a later state.
 
 The aggregates share one data, gossip accepts each of them, their committees differ, and they join.
@@ -689,20 +712,17 @@ theorem onChainAggregate_checks_of_gossip_of_runKept (electra : .pectra ≤ fork
   obtain ⟨checked, valid⟩ := onChainAggregate_checks_of_gossip electra sameData accepted
     within small distinct joined
   -- The attestation has the shared data, and gossip checked that its target is its slot's epoch.
-  obtain ⟨ordered, permuted, -, -, -, -, -, first, firstHead, firstData⟩ :=
-    computeOnChainAggregate_spec joined
-  obtain ⟨signed, signedMember, signedEq⟩ :=
-    List.mem_map.mp (permuted.mem_iff.mp (List.mem_map_of_mem (List.mem_of_head? firstHead)))
   have attestationData : attestation.data = data :=
-    firstData.trans (signedEq ▸ sameData signed signedMember)
-  obtain ⟨_, _, _, _, acceptedOne, -⟩ := accepted signed signedMember
-  obtain ⟨-, index, -, inCommittee⟩ :=
-    (validateAggregateAndProof_eq_accept_iff_of_electra electra).mp acceptedOne
-  obtain ⟨_, -, pass⟩ := AggregateChecksPass.of_accept inCommittee
+    computeOnChainAggregate_data (fun aggregate member => by
+      obtain ⟨signed, signedMember, rfl⟩ := List.mem_map.mp member
+      exact sameData signed signedMember) joined
   have slotEpoch : attestation.data.target.epoch =
       computeEpochAtSlot preset attestation.data.slot := by
-    rw [attestationData, ← sameData signed signedMember]
-    exact pass.slotEpoch
+    rw [attestationData]
+    exact slotEpoch_of_gossip sameData (fun signed member => by
+      obtain ⟨seen, store, statuses, time, acceptedOne, -⟩ := accepted signed member
+      exact ⟨seen, store, statuses, time, acceptedOne⟩)
+      (fun empty => by simp [empty, computeOnChainAggregate] at joined)
   -- The activity of that epoch is fixed in the common state.
   have fixed : computeEpochAtSlot preset data.slot ≤ activityFixedEpoch common := by
     rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
@@ -711,5 +731,122 @@ theorem onChainAggregate_checks_of_gossip_of_runKept (electra : .pectra ≤ fork
   rw [← attestationData] at final fixed voteInRing blockInRing
   exact voteRun.attestationChecks electra blockRun voteContext blockContext final fixed
     voteInRing blockInRing slotEpoch checked valid
+
+/-- **From Electra and one fork, the step accepts the on-chain aggregate of accepted aggregates.**
+
+Gossip and the step use the BLS checks.
+
+The vote and block states follow one common state by runs that keep the committees and keys.
+
+It takes the premises of the checks after gossip and of the step, less those that it proves.
+
+Each attester then holds the timely target flag in the epoch of the target, when the root matches.
+-/
+theorem processAttestation_onChainAggregate_of_gossip (electra : .pectra ≤ fork)
+    {config : Config} {signedAggregates : List (SignedAggregateAndProof preset fork)}
+    {data : AttestationData} {attestation : Attestation preset fork}
+    {common block : BeaconState preset fork} {budget scoreBound : Nat} (parentSlot : Slot)
+    -- Assume that the signed aggregates share one data.
+    (sameData : ∀ signed ∈ signedAggregates, signed.message.aggregate.data = data)
+    -- Assume that gossip accepts each of them, at a store whose state for their vote is `state`.
+    (accepted : ∀ signed ∈ signedAggregates, ∃ (seen : Seen) (store : Store preset fork)
+      (statuses : PayloadStatuses) (currentTimeMs : UInt64),
+      validateAggregateAndProof config .bls seen store statuses signed currentTimeMs =
+        .ok .accept ∧
+      store.blockStateAtEpoch config .bls data.beaconBlockRoot data.target.epoch = .ok state)
+    -- Assume that from Gloas the registry of `state` is within its limit.
+    --
+    -- Before Gloas its type bounds it.
+    (within : .glamsterdam ≤ fork → state.RegistryWithinLimit)
+    -- Assume that the preset allows fewer than `2^24` committees in an epoch.
+    --
+    -- Mainnet and minimal do.
+    (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)
+    -- Assume that their committees differ.
+    (distinct : ((signedAggregates.map (·.message.aggregate)).flatMap fun aggregate =>
+        getCommitteeIndices (aggregate.committeeBits electra)).Nodup)
+    -- Assume that they join into `attestation`.
+    (joined : computeOnChainAggregate electra (signedAggregates.map (·.message.aggregate)) =
+      .ok (some attestation))
+    -- Assume that `state` and `block` follow `common` by runs that keep the committees and keys.
+    (voteRun : RunKept common state) (blockRun : RunKept common block)
+    (voteContext : SigningContextKept common state)
+    (blockContext : SigningContextKept common block)
+    -- Assume that the epoch of the slot is within the lookahead of `common`.
+    --
+    -- Two branches that split earlier can read different mixes, and so different committees.
+    (final : (computeEpochAtSlot preset data.slot).toNat ≤
+      (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- Assume that the preset fixes activity at least as far ahead, as mainnet and minimal do.
+    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- Assume that each run ends before the mix that the seed of that epoch reads is written again.
+    (voteInRing : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
+      (computeEpochAtSlot preset data.slot).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (blockInRing : (getCurrentEpoch block).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
+      (computeEpochAtSlot preset data.slot).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Assume that the buffer of block roots reaches the previous epoch.
+    (roots : preset.RootsReachPreviousEpoch)
+    -- Assume that from Gloas it reaches the slot before the first slot of the previous epoch.
+    (gloasRoots : .glamsterdam ≤ fork →
+      2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- Assume that the slot of `block` plus the length of that buffer fits.
+    (slotRoom : block.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
+    -- Assume that the increment of effective balance is positive.
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- Assume that the product of that increment with the reward factor fits.
+    (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- Assume that `block` is within a budget, with room for the rewards of each validator.
+    (holds : WithinBudget budget scoreBound block)
+    (participation : ParticipationMatches block)
+    (room : budget + block.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
+    -- Assume that the target is the current or the previous epoch of `block`.
+    (recent : data.target.epoch = getPreviousEpoch block ∨
+      data.target.epoch = getCurrentEpoch block)
+    -- Assume that `block` comes after the slot of the data, by at least the inclusion delay.
+    (past : data.slot.toNat < block.slot.toNat)
+    (early : data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ block.slot.toNat)
+    -- Assume that the source is the justified checkpoint of the target epoch in `block`.
+    (source : data.source =
+      if data.target.epoch = getCurrentEpoch block then block.currentJustifiedCheckpoint
+      else block.previousJustifiedCheckpoint)
+    -- Assume that from Gloas a vote for the block of its own slot has index 0.
+    (payloadIndex : .glamsterdam ≤ fork →
+      isAttestationSameSlot block data = .ok true → data.index = 0)
+    -- Assume that from Gloas each pending payment has room for the validators that may weigh it.
+    (paid : PaymentRoom block)
+    -- Assume that the proposer of the slot of `block` is a validator of its registry.
+    (proposer : ∃ index, getBeaconProposerIndex block = .ok index ∧
+      index.toNat < block.validators.data.size) :
+    ∃ after, processAttestation config .bls block parentSlot attestation = .ok after ∧
+      ∀ attesters, getAttestingIndices block attestation = .ok attesters →
+        getBlockRoot block data.target.epoch = .ok data.target.root →
+        ∀ attester ∈ attesters, TargetFlagAt (recentParticipation after
+          (Nat.le_trans (by decide) electra) (data.target.epoch == getCurrentEpoch block))
+          attester.toNat := by
+  -- The on-chain aggregate has the shared data.
+  have aggregateData : attestation.data = data :=
+    computeOnChainAggregate_data (fun aggregate member => by
+      obtain ⟨signed, signedMember, rfl⟩ := List.mem_map.mp member
+      exact sameData signed signedMember) joined
+  -- Gossip and the runs give the committee check and the signature check at `block`.
+  obtain ⟨committees, valid⟩ := onChainAggregate_checks_of_gossip_of_runKept electra sameData
+    accepted within small distinct joined voteRun blockRun voteContext blockContext final
+    lookahead voteInRing blockInRing
+  -- From Electra the one-epoch slot limit does not apply: EIP-7045 removes it in Deneb.
+  --
+  -- The target must still be in the current or previous epoch, which `recent` gives.
+  have deadline : fork < .dencun →
+      block.slot.toNat ≤ data.slot.toNat + preset.SLOTS_PER_EPOCH.toNat := fun dencun =>
+    absurd (Nat.le_trans (by decide : Base.Fork.dencun ≤ .pectra) electra)
+      (Nat.not_le_of_lt dencun)
+  -- Gossip checked that the target is the epoch of the slot.
+  have slotEpoch := slotEpoch_of_gossip sameData (fun signed member => by
+    obtain ⟨seen, store, statuses, time, acceptedOne, -⟩ := accepted signed member
+    exact ⟨seen, store, statuses, time, acceptedOne⟩)
+    (fun empty => by simp [empty, computeOnChainAggregate] at joined)
+  subst aggregateData
+  exact processAttestation_exists_ok (Nat.le_trans (by decide) electra) parentSlot roots gloasRoots
+    slotRoom increment scaled holds participation room recent slotEpoch past early deadline
+    committees source payloadIndex paid valid proposer
 
 end EthLib.Consensus

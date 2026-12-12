@@ -538,6 +538,21 @@ theorem committeeBits_computeOnChainAggregate {electra : .pectra ≤ fork}
     · simp [throw, throwThe, MonadExceptOf.throw] at joined
   · simp [throw, throwThe, MonadExceptOf.throw] at joined
 
+/-- From Electra, the on-chain aggregate of network aggregates of one data has that data. -/
+theorem computeOnChainAggregate_data {electra : .pectra ≤ fork}
+    {networkAggregates : List (Attestation preset fork)} {attestation : Attestation preset fork}
+    {data : AttestationData}
+    -- Assume that the network aggregates share the data.
+    (sameData : ∀ aggregate ∈ networkAggregates, aggregate.data = data)
+    (joined : computeOnChainAggregate electra networkAggregates = .ok (some attestation)) :
+    attestation.data = data := by
+  obtain ⟨_, perm, -, -, -, -, -, first, firstHead, firstData⟩ :=
+    computeOnChainAggregate_spec joined
+  -- The first entry is one of the network aggregates.
+  have member : first.2 ∈ networkAggregates :=
+    perm.subset (List.mem_map_of_mem (List.mem_of_mem_head? firstHead))
+  rw [firstData, sameData _ member]
+
 /-! ## The sync aggregate -/
 
 /-- From Altair, the sync aggregate of contributions, from what it is built of.

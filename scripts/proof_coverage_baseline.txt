@@ -13256,6 +13256,11 @@ touched fusaka EthLib.Consensus.upgradeToGloas
 touched glamsterdam EthLib.Consensus.upgradeToGloas
 touched glamsterdam EthLib.Consensus.upgradeToHeze
 touched hegota EthLib.Consensus.upgradeToHeze
+touched phase0 EthLib.Consensus.validateAggregateAndProof
+touched altair EthLib.Consensus.validateAggregateAndProof
+touched bellatrix EthLib.Consensus.validateAggregateAndProof
+touched shapella EthLib.Consensus.validateAggregateAndProof
+touched dencun EthLib.Consensus.validateAggregateAndProof
 touched pectra EthLib.Consensus.validateAggregateAndProof
 touched fusaka EthLib.Consensus.validateAggregateAndProof
 touched glamsterdam EthLib.Consensus.validateAggregateAndProof

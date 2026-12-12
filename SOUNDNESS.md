@@ -86,11 +86,11 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1443 | 48 |
-| altair | 1459 | 48 |
-| bellatrix | 1468 | 48 |
-| shapella | 1478 | 48 |
-| dencun | 1492 | 48 |
+| phase0 | 1444 | 48 |
+| altair | 1460 | 48 |
+| bellatrix | 1469 | 48 |
+| shapella | 1479 | 48 |
+| dencun | 1493 | 48 |
 | pectra | 1518 | 48 |
 | fusaka | 1525 | 48 |
 | glamsterdam | 1642 | 51 |
@@ -6228,8 +6228,21 @@ The indexed-check theorem and the committee-check theorem go one way: an on-chai
 With the BLS checks, these two theorems give the hypotheses `committees` and `valid` of `processAttestation_exists_ok`, which shows from Altair that the attestation step accepts an attestation under its bounds on the state.
 Every other premise of that theorem reads the attestation only through its data.
 On the data they are the inclusion window, that the target epoch is the previous or the current epoch and is the epoch of the slot, the source checkpoint, and from Gloas the index of a vote for its own slot.
-The aggregate has the shared data, by `computeOnChainAggregate_spec`, so a caller states those premises on the shared data; no theorem states them for the aggregate.
-No theorem composes these results into one statement that the attestation step accepts the on-chain aggregate; a caller passes both to `processAttestation_exists_ok` with its premises on the state.
+The aggregate has the shared data (`computeOnChainAggregate_data`, `Consensus/Proofs/HonestProposer.lean`), so those premises on the shared data are premises on the aggregate.
+From Electra and within one fork, `processAttestation_onChainAggregate_of_gossip` (`Consensus/Proofs/OnChainAggregate.lean`) composes these results: under the premises below, the attestation step with the BLS checks accepts the on-chain aggregate of network aggregates that gossip accepted.
+It takes the premises of `onChainAggregate_checks_of_gossip_of_runKept` on the gossip and the runs, and those of `processAttestation_exists_ok` on the shared data and on the state of the block.
+It drops two of the premises of `processAttestation_exists_ok` on the data and the state.
+Gossip already checks that the target epoch is the epoch of the slot (`slotEpoch_of_gossip`, same file).
+At every fork, an aggregate that gossip accepts has the epoch of its slot as its target (`slotEpoch_of_validateAggregateAndProof_eq_accept`, `Consensus/Proofs/Gossip/Attestation.lean`).
+From Electra the theorem discharges the other itself, since EIP-7045 removes the one-epoch slot limit in Deneb.
+The target must still be in the current or previous epoch.
+Its premises are a sufficient condition for the one step, not an equivalence.
+Among them, the shared data must meet the source check and the other data checks of the state that includes the aggregate.
+From Gloas it keeps the premise that a vote for the block of its own slot has index 0, though gossip rejects such a vote with another index.
+Gossip reads the slot of the voted block in the store, and the step reads the roots of the block state; no theorem links the two for this pair.
+Its premise that the join succeeds excludes an aggregate signature at the point at infinity: `computeOnChainAggregate` returns no aggregate at that point, as `computeOnChainAggregate_spec` states.
+Each attester then holds the timely target flag in the epoch of the target, when the target root matches, as `processAttestation_exists_ok` gives.
+A vote and an inclusion on two sides of an upgrade stay open, as above.
 The BLS step is `fastAggregateVerify_aggregate_of_verified` (`Cryptography/Proofs/Bls/AggregatePerm.lean`).
 Signatures that each pass `fastAggregateVerify` on the same message under their own keys aggregate to a signature that passes under all of the keys, unless that aggregate is the point at infinity.
 It needs no condition on the keys, and so no proof of possession.
