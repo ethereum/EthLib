@@ -503,6 +503,12 @@ It assumes nothing about `b` beyond its acceptance, so the decoder accepts only 
 For a stream, `decodeItem_append` proves that the decoder reads the same item, and stops at the same position, when more bytes follow.
 `encode_of_decodeItem` proves that the bytes it read are the encoding of that item.
 
+`decodeItems_eq_ok_iff` treats the slice `[pos, stop)` as a list payload, without the list prefix.
+For `stop <= input.size`, the slice decodes to `xs` exactly when `joinEncodings xs` returns the bytes of that slice.
+For example, the slice `[1, 3)` of `c2 80 c0` holds the encodings of the empty byte string and the empty list.
+An empty slice, including one with `stop < pos`, decodes to the empty sequence.
+`joinEncodings_injective` (`Proofs/Rlp/RoundTrip.lean`) proves that two sequences of items with the same payload are equal.
+
 `Proofs/Rlp/Strict.lean` names the error of each of five non-canonical forms, in three groups, whatever bytes follow the form:
 
 - `81 x` with `x < 0x80` puts a prefix before a byte that is its own encoding, and fails with `singleByteWithPrefix` (`decodeItem_singleByteWithPrefix`).
