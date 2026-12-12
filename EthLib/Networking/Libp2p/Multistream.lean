@@ -70,12 +70,13 @@ def decode (bytes : List UInt8) : Except MultistreamError (ByteArray × List UIn
   let (length, rest) ← (Uvarint.decode bytes).mapError .length
   -- Not in the sources: a length of zero leaves no room for the newline, so it is refused.
   if length = 0 then throw .empty
-  -- The bytes that the length counts.
-  let (body, after) ← ByteReader.bytes (.truncated length) length rest
-  -- Messages are always followed by a newline, the last byte that the length counts.
-  if body[length - 1]? ≠ some newline then throw (.missingNewline (body[length - 1]?.getD 0))
+  -- Note 2: the length includes the newline, so the message has one fewer byte.
+  let (body, tail) ← ByteReader.bytes (.truncated length) (length - 1) rest
+  -- Without a final byte, the input ends after the body, one byte short.
+  let last :: after := tail | throw (.truncated length (length - 1))
+  if last ≠ newline then throw (.missingNewline last)
   -- Messages are sent as UTF-8, but the framing reads any bytes, and leaves the name to the caller.
-  return (⟨(body.take (length - 1)).toArray⟩, after)
+  return (⟨body.toArray⟩, after)
 
 /-- The answer to a proposed protocol: the protocol itself if supported, else `na`. -/
 def respond (supported : List ByteArray) (proposal : ByteArray) : ByteArray :=
