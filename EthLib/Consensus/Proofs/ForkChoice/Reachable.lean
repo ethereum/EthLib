@@ -638,7 +638,7 @@ def LinkedBids (store : Store preset fork) : Prop :=
           (parent.body.signedExecutionPayloadBid gloas).message.parentBlockHash
 
 /-- A store with the same blocks and states keeps the hashes of the bids of its states. -/
-private theorem StatesKeepBidHashes.of_maps (hashes : store.StatesKeepBidHashes)
+theorem StatesKeepBidHashes.of_maps (hashes : store.StatesKeepBidHashes)
     (blocks : after.blocks = store.blocks) (states : after.blockStates = store.blockStates) :
     after.StatesKeepBidHashes :=
   fun found => blocks ▸ hashes (states ▸ found)
@@ -653,7 +653,7 @@ theorem LinkedBids.mono (linked : store.LinkedBids)
     linked root block parent (kept _ _ found) (kept _ _ parentFound)
 
 /-- A store with the same blocks keeps the links of their bids. -/
-private theorem LinkedBids.of_blocks (linked : store.LinkedBids)
+theorem LinkedBids.of_blocks (linked : store.LinkedBids)
     (blocks : after.blocks = store.blocks) : after.LinkedBids :=
   linked.mono fun _ _ found => blocks ▸ found
 
@@ -774,9 +774,7 @@ private theorem bidParentHash_of_stateTransition (gloas : .glamsterdam ≤ fork)
 
 It assumes that a known block with an unknown parent has the parent root `orphanParent`.
 
-It assumes that the store after the block does not know `orphanParent`.
-
-So a block that the store takes is never the parent of a block it already holds. -/
+It assumes that the store after the block does not know `orphanParent`. -/
 theorem LinkedBids.onBlock {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
     (linked : store.LinkedBids) (hashes : store.StatesKeepBidHashes)
@@ -810,6 +808,8 @@ theorem LinkedBids.onBlock {checks : SignatureChecks}
   · simp only [isNew, ↓reduceIte] at found
     by_cases newParent : blockRoot = b.parentRoot
     · -- An old block whose parent is new had an unknown parent, so it names `orphanParent`.
+      --
+      -- So a block that the store takes is never the parent of a block it already holds.
       have orphaned := orphan r b found (by rw [← newParent]; exact new)
       exact absurd (newParent.trans orphaned) notOrphanParent
     · simp only [newParent, ↓reduceIte] at parentFound

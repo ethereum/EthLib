@@ -37,25 +37,13 @@ def importBlock (store : OptimisticStore preset fork) (root : Root)
     blocks := store.blocks.insert root block
     optimisticRoots := if optimistic then root :: store.optimisticRoots else store.optimisticRoots }
 
-/-- A valid payload keeps the blocks of the optimistic store, and keeps only optimistic roots. -/
-theorem onValidPayload_eq {store kept : OptimisticStore preset fork} {root : Root}
-    (validated : store.onValidPayload root = .ok kept) :
-    kept.blocks = store.blocks ∧ ∀ other ∈ kept.optimisticRoots, other ∈ store.optimisticRoots := by
-  unfold onValidPayload at validated
-  cases chained : store.payloadChain root with
-  | error e => simp [chained, bind, Except.bind] at validated
-  | ok ancestors =>
-    simp only [chained, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at validated
-    subst validated
-    exact ⟨rfl, fun _ member => (List.mem_filter.mp member).1⟩
-
 variable (config : Config) (anchorState : BeaconState preset fork)
   (anchorBlock : BeaconBlock preset fork) (gloas : .glamsterdam ≤ fork) in
 /-- From Gloas, an optimistic store and a fork choice store of one node, from an anchor.
 
 The fork choice store starts reachable from the anchor, with the blocks of the optimistic store.
 
-Each later step is a handler that keeps the blocks and states of the fork choice store.
+A later step gives the fork choice store any store with the same blocks and states.
 
 Or it imports a new block into both stores, or validates or invalidates a payload. -/
 inductive Interleaved : OptimisticStore preset fork → Store preset fork → Prop where
@@ -67,19 +55,19 @@ inductive Interleaved : OptimisticStore preset fork → Store preset fork → Pr
       store.blocks[anchorBlock.parentRoot]? = none → optimistic.blocks = store.blocks →
       (∀ root ∈ optimistic.optimisticRoots, store.blocks.contains root) →
       Interleaved optimistic store
-  /-- A handler that keeps the blocks and states of the fork choice store, such as a tick. -/
+  /-- Any fork choice store with the same blocks and states, such as the store after a tick. -/
   | frame {optimistic : OptimisticStore preset fork} {store after : Store preset fork} :
     Interleaved optimistic store → after.blocks = store.blocks →
       after.blockStates = store.blockStates → Interleaved optimistic after
   /-- A new block that both stores take at its root, its root optimistic or not.
 
-  The fork choice store after it must not know the parent root of the anchor. -/
+  Its root must differ from the parent root of the anchor. -/
   | importBlock {optimistic : OptimisticStore preset fork} {store after : Store preset fork}
       {checks : SignatureChecks} {sources : BlockSources preset fork}
       {signed : SignedBeaconBlock preset fork} {root : Root} (isOptimistic : Bool) :
     Interleaved optimistic store → SszType.hashTreeRoot signed.message = .ok root →
       store.blocks[root]? = none → store.onBlock config checks sources signed = .ok after →
-      after.blocks[anchorBlock.parentRoot]? = none →
+      root ≠ anchorBlock.parentRoot →
       Interleaved (optimistic.importBlock root signed.message isOptimistic) after
   /-- A payload that the execution layer finds valid. -/
   | validated {optimistic kept : OptimisticStore preset fork} {store : Store preset fork}
@@ -112,19 +100,19 @@ private theorem InterleavedHolds.importBlock {optimistic : OptimisticStore prese
     (isOptimistic : Bool) (holds : InterleavedHolds optimistic store orphanParent)
     (rooted : SszType.hashTreeRoot signed.message = .ok root) (fresh : store.blocks[root]? = none)
     (added : store.onBlock config checks sources signed = .ok after)
-    (unknown : after.blocks[orphanParent]? = none) :
+    (notOrphanParent : root ≠ orphanParent) :
     InterleavedHolds (optimistic.importBlock root signed.message isOptimistic) after
       orphanParent := by
-  obtain ⟨closed, linked, -, hashes, bids, tracked⟩ := holds
+  obtain ⟨closed, linked, unknownBefore, hashes, bids, tracked⟩ := holds
   have new : ¬ store.blocks.contains root := by
     simp [Std.TreeMap.contains_eq_isSome_getElem?, fresh]
   obtain ⟨blocks, pre, state, parentState, transition, states⟩ :=
     Store.onBlock_insert rooted new added
   obtain ⟨earlier, atSlot⟩ := stateTransition_slot transition
-  have notOrphanParent : root ≠ orphanParent := by
-    intro hits
-    rw [blocks, getElem?_insert_root] at unknown
-    simp [hits] at unknown
+  -- The store still does not know the orphan parent, which differs from the new root.
+  have unknown : after.blocks[orphanParent]? = none := by
+    rw [blocks, getElem?_insert_root]
+    simp [notOrphanParent, unknownBefore]
   -- The parent of the new block has a state, so both stores know it, with the same block.
   obtain ⟨parent, parentKnown, -⟩ := linked.stateAfter _ _ parentState
   have parentNe : signed.message.parentRoot ≠ root := fun same => by
@@ -193,17 +181,17 @@ private theorem Interleaved.holds' {optimistic : OptimisticStore preset fork}
     obtain ⟨closed, linked, unknown, hashes, bids, tracked⟩ := holds
     exact ⟨⟨fun r b found => closed.kept r b (blocks ▸ found),
         fun r b p found parentFound => blocks ▸ closed.parents r b p (blocks ▸ found) parentFound⟩,
-      linked.of_maps blocks states, blocks ▸ unknown,
-      fun found => blocks ▸ hashes (states ▸ found), bids.mono fun _ _ found => blocks ▸ found,
+      linked.of_maps blocks states, blocks ▸ unknown, hashes.of_maps blocks states,
+      bids.of_blocks blocks,
       fun r member => blocks ▸ tracked r member⟩
-  | importBlock isOptimistic _ rooted fresh added unknown holds =>
-    exact holds.importBlock isOptimistic rooted fresh added unknown
+  | importBlock isOptimistic _ rooted fresh added notAnchorParent holds =>
+    exact holds.importBlock isOptimistic rooted fresh added notAnchorParent
   | validated _ validated holds =>
     obtain ⟨closed, linked, unknown, hashes, bids, tracked⟩ := holds
-    obtain ⟨blocks, kept⟩ := onValidPayload_eq validated
+    obtain ⟨ancestors, -, stays, -, blocks⟩ := OptimisticStore.onValidPayload_spec _ validated
     exact ⟨⟨fun r b found => blocks ▸ closed.kept r b found,
         fun r b p found parentFound => closed.parents r b p found (blocks ▸ parentFound)⟩,
-      linked, unknown, hashes, bids, fun r member => tracked r (kept r member)⟩
+      linked, unknown, hashes, bids, fun r member => tracked r ((stays r).mp member).1⟩
   | @invalidated _ _ _ after _ _ invalidated removed holds =>
     obtain ⟨closed, linked, unknown, hashes, bids, tracked⟩ := holds
     obtain ⟨closed', bids', -, tracked'⟩ := closed.onInvalidatedPayload_removeFullDescendants gloas
