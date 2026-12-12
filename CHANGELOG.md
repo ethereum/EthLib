@@ -24,12 +24,12 @@ Not yet released.
 - In Lean, `processAttestation_onChainAggregate_of_gossip` (new, `Consensus/Proofs/OnChainAggregate.lean`) shows, from Electra and within one fork, that the attestation step with the BLS checks accepts the on-chain aggregate of network aggregates that gossip accepted ([#6154](https://github.com/ethereum/EthLib/pull/6154), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes the premises of `onChainAggregate_checks_of_gossip_of_runKept` on the gossip and the runs that keep the committees and keys.
   It takes those of `processAttestation_exists_ok` on the shared data and on the state of the block, and gives each attester the timely target flag when the target root matches.
-  It takes no premise that the target epoch is the epoch of the slot: `onChainAggregate_slotEpoch_of_gossip` (new, same file) derives it from the gossip acceptance.
+  It takes no premise that the target epoch is the epoch of the slot: `slotEpoch_of_gossip` (new, same file) derives it, at every fork, from the gossip acceptance of aggregates that share the data.
   `slotEpoch_of_validateAggregateAndProof_eq_accept` (new, `Consensus/Proofs/Gossip/Attestation.lean`) gives that fact for one aggregate that gossip accepts, at every fork.
   It takes no premise for the one-epoch slot limit, which EIP-7045 removes in Deneb.
   The target must still be in the current or previous epoch.
   `computeOnChainAggregate_data` (new, `Consensus/Proofs/HonestProposer.lean`) shows that the on-chain aggregate of network aggregates of one data has that data.
-  The proof of `onChainAggregate_checks_of_gossip_of_runKept` now reads `onChainAggregate_slotEpoch_of_gossip` and `computeOnChainAggregate_data`.
+  The proof of `onChainAggregate_checks_of_gossip_of_runKept` now reads `slotEpoch_of_gossip` and `computeOnChainAggregate_data`.
   No existing statement changes.
 
 - In Lean, `advanceSlotAcross_exists_ok_of_run_of_noExitAtBoundary` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) gives the slot step from the last state of a run with blocks, with a condition on the exits in place of the two hypotheses on the signers ([#6150](https://github.com/ethereum/EthLib/pull/6150), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

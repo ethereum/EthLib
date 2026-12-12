@@ -641,11 +641,9 @@ theorem onChainAggregate_checks_of_gossip (electra : .pectra ≤ fork)
   obtain ⟨-, -, _, -, pass⟩ := each aggregate member
   exact pass.valid
 
-/-- From Electra, accepted aggregates of one data that join have its slot's epoch as target. -/
-theorem onChainAggregate_slotEpoch_of_gossip (electra : .pectra ≤ fork)
-    {config : Config} {checks : SignatureChecks}
-    {signedAggregates : List (SignedAggregateAndProof preset fork)}
-    {data : AttestationData} {attestation : Attestation preset fork}
+/-- At every fork, accepted aggregates of one data, if any, have its slot's epoch as target. -/
+theorem slotEpoch_of_gossip {config : Config} {checks : SignatureChecks}
+    {signedAggregates : List (SignedAggregateAndProof preset fork)} {data : AttestationData}
     -- Assume that the signed aggregates share one data.
     (sameData : ∀ signed ∈ signedAggregates, signed.message.aggregate.data = data)
     -- Assume that gossip accepts each of them.
@@ -653,14 +651,10 @@ theorem onChainAggregate_slotEpoch_of_gossip (electra : .pectra ≤ fork)
       (statuses : PayloadStatuses) (currentTimeMs : UInt64),
       validateAggregateAndProof config checks seen store statuses signed currentTimeMs =
         .ok .accept)
-    (joined : computeOnChainAggregate electra (signedAggregates.map (·.message.aggregate)) =
-      .ok (some attestation)) :
+    -- Assume that there is one.
+    (nonempty : signedAggregates ≠ []) :
     data.target.epoch = computeEpochAtSlot preset data.slot := by
-  -- The on-chain aggregate exists, so some signed aggregate was accepted.
-  obtain ⟨signed, member⟩ : ∃ signed, signed ∈ signedAggregates := by
-    cases signedAggregates with
-    | nil => simp [computeOnChainAggregate] at joined
-    | cons signed _ => exact ⟨signed, List.mem_cons_self⟩
+  obtain ⟨signed, member⟩ := List.exists_mem_of_ne_nil _ nonempty
   obtain ⟨_, _, _, _, acceptedOne⟩ := accepted signed member
   rw [← sameData signed member]
   exact slotEpoch_of_validateAggregateAndProof_eq_accept acceptedOne
@@ -725,9 +719,10 @@ theorem onChainAggregate_checks_of_gossip_of_runKept (electra : .pectra ≤ fork
   have slotEpoch : attestation.data.target.epoch =
       computeEpochAtSlot preset attestation.data.slot := by
     rw [attestationData]
-    exact onChainAggregate_slotEpoch_of_gossip electra sameData (fun signed member => by
+    exact slotEpoch_of_gossip sameData (fun signed member => by
       obtain ⟨seen, store, statuses, time, acceptedOne, -⟩ := accepted signed member
-      exact ⟨seen, store, statuses, time, acceptedOne⟩) joined
+      exact ⟨seen, store, statuses, time, acceptedOne⟩)
+      (fun empty => by simp [empty, computeOnChainAggregate] at joined)
   -- The activity of that epoch is fixed in the common state.
   have fixed : computeEpochAtSlot preset data.slot ≤ activityFixedEpoch common := by
     rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
@@ -737,9 +732,11 @@ theorem onChainAggregate_checks_of_gossip_of_runKept (electra : .pectra ≤ fork
   exact voteRun.attestationChecks electra blockRun voteContext blockContext final fixed
     voteInRing blockInRing slotEpoch checked valid
 
-/-- **From Electra, the attestation step accepts the on-chain aggregate of accepted aggregates.**
+/-- **From Electra and one fork, the step accepts the on-chain aggregate of accepted aggregates.**
 
 Gossip and the step use the BLS checks.
+
+The vote and block states follow one common state by runs that keep the committees and keys.
 
 It takes the premises of the checks after gossip and of the step, less those that it proves.
 
@@ -768,6 +765,7 @@ theorem processAttestation_onChainAggregate_of_gossip (electra : .pectra ≤ for
     -- Assume that their committees differ.
     (distinct : ((signedAggregates.map (·.message.aggregate)).flatMap fun aggregate =>
         getCommitteeIndices (aggregate.committeeBits electra)).Nodup)
+    -- Assume that they join into `attestation`.
     (joined : computeOnChainAggregate electra (signedAggregates.map (·.message.aggregate)) =
       .ok (some attestation))
     -- Assume that `state` and `block` follow `common` by runs that keep the committees and keys.
@@ -842,9 +840,10 @@ theorem processAttestation_onChainAggregate_of_gossip (electra : .pectra ≤ for
     absurd (Nat.le_trans (by decide : Base.Fork.dencun ≤ .pectra) electra)
       (Nat.not_le_of_lt dencun)
   -- Gossip checked that the target is the epoch of the slot.
-  have slotEpoch := onChainAggregate_slotEpoch_of_gossip electra sameData (fun signed member => by
+  have slotEpoch := slotEpoch_of_gossip sameData (fun signed member => by
     obtain ⟨seen, store, statuses, time, acceptedOne, -⟩ := accepted signed member
-    exact ⟨seen, store, statuses, time, acceptedOne⟩) joined
+    exact ⟨seen, store, statuses, time, acceptedOne⟩)
+    (fun empty => by simp [empty, computeOnChainAggregate] at joined)
   subst aggregateData
   exact processAttestation_exists_ok (Nat.le_trans (by decide) electra) parentSlot roots gloasRoots
     slotRoom increment scaled holds participation room recent slotEpoch past early deadline

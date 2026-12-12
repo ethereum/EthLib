@@ -6231,8 +6231,8 @@ On the data they are the inclusion window, that the target epoch is the previous
 The aggregate has the shared data (`computeOnChainAggregate_data`, `Consensus/Proofs/HonestProposer.lean`), so those premises on the shared data are premises on the aggregate.
 From Electra and within one fork, `processAttestation_onChainAggregate_of_gossip` (`Consensus/Proofs/OnChainAggregate.lean`) composes these results: under the premises below, the attestation step with the BLS checks accepts the on-chain aggregate of network aggregates that gossip accepted.
 It takes the premises of `onChainAggregate_checks_of_gossip_of_runKept` on the gossip and the runs, and those of `processAttestation_exists_ok` on the shared data and on the state of the block.
-It drops two premises of `processAttestation_exists_ok`.
-Gossip already checks that the target epoch is the epoch of the slot (`onChainAggregate_slotEpoch_of_gossip`, same file).
+It drops two of the premises of `processAttestation_exists_ok` on the data and the state.
+Gossip already checks that the target epoch is the epoch of the slot (`slotEpoch_of_gossip`, same file).
 At every fork, an aggregate that gossip accepts has the epoch of its slot as its target (`slotEpoch_of_validateAggregateAndProof_eq_accept`, `Consensus/Proofs/Gossip/Attestation.lean`).
 From Electra the theorem discharges the other itself, since EIP-7045 removes the one-epoch slot limit in Deneb.
 The target must still be in the current or previous epoch.
