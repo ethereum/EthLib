@@ -189,12 +189,15 @@ theorem computeSubnetForDataColumnSidecar_lt {config : Config} {columnIndex : UI
     subst computed
     exact UInt64.mod_lt _ (UInt64.pos_iff_ne_zero.mpr zero)
 
-/-- The shuffle of the preset places every index below a count of at most `2^40` below it. -/
-theorem computeShuffledIndex_bounded (preset : Preset) :
+/-- The shuffle of the preset places every index below a count of at most `2^40` below it.
+
+The preset must have at most 256 rounds. -/
+theorem computeShuffledIndex_bounded (preset : Preset)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
     ∀ i n (seed : Bytes32), i < n → n.toNat ≤ 2 ^ 40 → ∃ p,
       computeShuffledIndex preset i n seed = .ok p ∧ p < n := by
   intro i n seed lt fits
-  refine ⟨_, computeShuffledIndex_eq lt fits, ?_⟩
+  refine ⟨_, computeShuffledIndex_eq lt fits rounds, ?_⟩
   have bound := Shuffle.shuffledIndex_lt (rounds := preset.SHUFFLE_ROUND_COUNT.toNat)
     (seed := seed) (UInt64.lt_iff_toNat_lt.mp lt)
   exact Base.Uint64.toUInt64_lt_of_lt bound
@@ -206,7 +209,7 @@ The counts must be positive, and the prefix must have at most 40 bits.
 
 The epoch must leave room for one subscription period.
 
-The subnets per node must be at most 2^63.
+The subnets per node must be at most 2^63, and the shuffle must have at most 256 rounds.
 -/
 theorem computeSubscribedSubnets_ok {preset : Preset} {config : Config}
     {nodeId : NodeID} {epoch : Epoch}
@@ -215,14 +218,15 @@ theorem computeSubscribedSubnets_ok {preset : Preset} {config : Config}
     (bits : Serialization.Ssz.depthFor config.ATTESTATION_SUBNET_COUNT.toNat +
       config.ATTESTATION_SUBNET_EXTRA_BITS.toNat ≤ 40)
     (period : epoch.toNat + config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat ≤ 2 ^ 64)
-    (perNode : config.SUBNETS_PER_NODE.toNat ≤ 2 ^ 63) :
+    (perNode : config.SUBNETS_PER_NODE.toNat ≤ 2 ^ 63)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
     ∃ subnets, computeSubscribedSubnets preset config nodeId epoch = .ok subnets ∧
       subnets.length = config.SUBNETS_PER_NODE.toNat ∧
       ∀ subnet ∈ subnets, subnet < config.ATTESTATION_SUBNET_COUNT := by
   obtain ⟨subnets, chosen⟩ := Networking.Proofs.Gossip.Subnet.computeSubscribedSubnets_exists
     (config := config.toSubnetParameters) (nodeId := nodeId) (epoch := epoch)
     count epochs (by omega) period
-    (fun i n seed lt fits => computeShuffledIndex_bounded preset i n seed lt
+    (fun i n seed lt fits => computeShuffledIndex_bounded preset rounds i n seed lt
       (Nat.le_trans fits (Nat.pow_le_pow_right (by decide) bits)))
     perNode
   exact ⟨subnets, chosen, Networking.Proofs.Gossip.Subnet.computeSubscribedSubnets_ok chosen⟩

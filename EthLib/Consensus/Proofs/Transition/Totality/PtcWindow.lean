@@ -52,6 +52,8 @@ structure PtcDrawable (state : BeaconState preset fork) (epoch : Epoch) : Prop w
   The bound is one more than the most committees of a slot, times the slots of an epoch. -/
   committeeRoom : state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
     preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64
+  /-- The shuffle has at most 256 rounds, so each round number fits in one byte. -/
+  rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256
 
 /-- Two states with the same registry and mixes have the same beacon committee members in a slot. -/
 theorem slotCommitteeMembers_eq_of_eq {fork' : Fork}
@@ -88,7 +90,7 @@ theorem PtcDrawable.of_eq {fork' : Fork}
     (electra : .pectra ≤ fork' ↔ .pectra ≤ fork)
     (drawable : PtcDrawable state epoch) : PtcDrawable other epoch :=
   ⟨drawable.ends.of_eq validators mixes electra, validators ▸ drawable.few,
-    validators ▸ drawable.committeeRoom⟩
+    validators ▸ drawable.committeeRoom, drawable.rounds⟩
 
 /-- The committees of a slot, one after the other, cut the range of their positions. -/
 private theorem size_foldlM_committees {slot : Slot} {perSlot : UInt64}
@@ -217,7 +219,7 @@ private theorem foldlM_committees_ok {slot : Slot} {perSlot : UInt64}
 
 The draws of the epoch of the slot must end.
 
-The registry holds at most `2^40` validators. -/
+The registry holds at most `2^40` validators, and the shuffle has at most 256 rounds. -/
 theorem computePtc_ok {state : BeaconState preset fork} {slot : Slot}
     -- The epoch of the slot plus the length of the history of mixes stays below `2^64`.
     (seedRoom : (computeEpochAtSlot preset slot).toNat +
@@ -232,7 +234,8 @@ theorem computePtc_ok {state : BeaconState preset fork} {slot : Slot}
     --
     -- The bound is one more than the most committees of a slot, times the slots of an epoch.
     (committeeRoom : state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
-      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
+      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
     ∃ committee, computePtc state slot = .ok committee := by
   have epochPos : 0 < preset.SLOTS_PER_EPOCH.toNat := by
     refine Nat.pos_of_ne_zero fun zero => perEpoch ?_
@@ -242,7 +245,7 @@ theorem computePtc_ok {state : BeaconState preset fork} {slot : Slot}
   obtain ⟨seed, seedOk⟩ := getSeed_ok (state := state) (epoch := computeEpochAtSlot preset slot)
     DOMAIN_PTC_ATTESTER seedRoom lookahead
   obtain ⟨shuffled, shuffleOk⟩ := attesterShuffle_ok_of_le (state := state)
-    (epoch := computeEpochAtSlot preset slot) seedRoom lookahead few
+    (epoch := computeEpochAtSlot preset slot) seedRoom lookahead few rounds
   obtain ⟨members, membersOk⟩ : ∃ members, slotCommitteeMembersOf preset slot
       (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot))
       (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).toArray shuffled =
@@ -353,6 +356,7 @@ theorem processPtcWindow_ok (gloas : .glamsterdam ≤ fork) {state : BeaconState
       obtain ⟨committee, ok⟩ := computePtc_ok (state := state) (slot := slot)
         (by rw [epochEq, epochNat]; omega) lookahead perEpoch
         (by rw [epochEq]; exact drawable.ends) drawable.few drawable.committeeRoom
+        drawable.rounds
       exact ⟨committee, by simp only [slotEq, bind, Except.bind, ok]⟩
     choose! out outOk using each
     refine ⟨Vector.ofFn fun i => out i.val, vector_mapM_eq_ok_iff.mpr fun i hi => ?_⟩
@@ -548,7 +552,7 @@ theorem initializePtcWindow_ok {state : BeaconState preset fork}
     rw [← epochEq] at drawn
     obtain ⟨committee, ok⟩ := computePtc_ok (state := state) (slot := slot)
       (by rw [epochEq, Base.Uint64.toNat_add_of_lt (by rw [quotNat]; omega), quotNat]; omega)
-      lookahead perEpoch drawn.ends drawn.few drawn.committeeRoom
+      lookahead perEpoch drawn.ends drawn.few drawn.committeeRoom drawn.rounds
     exact ⟨committee, by simp only [before, ↓reduceIte, slotEq, bind, Except.bind, ok]⟩
   choose! out outOk using each
   refine ⟨_, congrArg (Serialization.Ssz.RootedVector.ofVector <$> ·) (vector_mapM_eq_ok_iff

@@ -92,7 +92,9 @@ There must be at least one candidate, and each must name a validator.
 
 A shuffled draw takes the shuffled position of its candidate, which has no value above `2^40`.
 
-So a shuffled selection fails for more than `2^40` candidates, before its first draw. -/
+So a shuffled selection fails for more than `2^40` candidates, before its first draw.
+
+It fails there too for more than 256 rounds, since a round number is one byte. -/
 def computeBalanceWeightedSelection (state : BeaconState preset fork)
     (indices : Array ValidatorIndex) (seed : Bytes32) (size : UInt64) (shuffleIndices : Bool) :
     Except AccessorError (Vector ValidatorIndex size.toNat) := do
@@ -103,6 +105,9 @@ def computeBalanceWeightedSelection (state : BeaconState preset fork)
   let balances ← indices.mapM fun index => return (← getValidator state index).effectiveBalance
   if shuffleIndices ∧ size ≠ 0 ∧ 2 ^ 40 < indices.size then
     throw (.shuffle (.countTooLarge indices.size.toUInt64))
+  -- A shuffled draw needs at most 256 rounds, so that each round number fits in one byte.
+  if shuffleIndices ∧ size ≠ 0 ∧ 256 < preset.SHUFFLE_ROUND_COUNT.toNat then
+    throw (.shuffle (.roundCountTooLarge preset.SHUFFLE_ROUND_COUNT))
   -- Each draw shuffles only its own position, so a draw costs the same at any count.
   --
   -- The pivots depend only on the seed and the count, so the draws share them.

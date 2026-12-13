@@ -203,16 +203,19 @@ theorem flatMap_slices {α : Type} (list : List α) (bound : Nat → Nat) (zero 
 
 end Shuffle
 
-/-- A committee cut from at most `2^40` indices reads the batch of shuffled positions. -/
+/-- A committee cut from at most `2^40` indices reads the batch of shuffled positions.
+
+The preset must have at most 256 rounds. -/
 theorem computeCommittee_of_le {preset : Preset} {indices : Array ValidatorIndex}
-    {seed : Bytes32} {index count : UInt64} (small : indices.size ≤ 2 ^ 40) :
+    {seed : Bytes32} {index count : UInt64} (small : indices.size ≤ 2 ^ 40)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
     computeCommittee preset indices seed index count =
       shuffledCommittee indices
         (Shuffle.shuffledPositions preset.SHUFFLE_ROUND_COUNT.toNat seed indices.size) index
         count := by
   have sizeEq : (UInt64.ofNat indices.size).toNat = indices.size :=
     Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt small (by decide))
-  rw [computeCommittee, computeShuffledPermutation_eq (by rw [sizeEq]; exact small), sizeEq]
+  rw [computeCommittee, computeShuffledPermutation_eq (by rw [sizeEq]; exact small) rounds, sizeEq]
   rfl
 
 /-- A committee that has a value is cut from at most `2^40` indices.
@@ -229,9 +232,20 @@ theorem le_of_computeCommittee {preset : Preset} {indices : Array ValidatorIndex
     (by rw [sizeEq]; exact large)] at computed
   cases computed
 
+/-- A committee that has a value comes from a preset of at most 256 rounds. -/
+theorem rounds_of_computeCommittee {preset : Preset} {indices : Array ValidatorIndex}
+    {seed : Bytes32} {index count : UInt64} {committee : Array ValidatorIndex}
+    (computed : computeCommittee preset indices seed index count = .ok committee) :
+    preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256 := by
+  unfold computeCommittee at computed
+  cases shuffle : computeShuffledPermutation preset (UInt64.ofNat indices.size) seed with
+  | error e => simp [shuffle, bind, Except.bind] at computed
+  | ok shuffled => exact (computeShuffledPermutation_ok shuffle).2.1
+
 /-- Committee `index` of `count` is the slice of the shuffled indices between its bounds. -/
 theorem computeCommittee_eq {preset : Preset} {indices : Array ValidatorIndex} {seed : Bytes32}
     {index count : UInt64} (lt : index < count) (small : indices.size ≤ 2 ^ 40)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     (fits : indices.size * count.toNat < 2 ^ 64) :
     computeCommittee preset indices seed index count =
       .ok (((Shuffle.shuffledIndices preset indices seed).drop
@@ -247,7 +261,7 @@ theorem computeCommittee_eq {preset : Preset} {indices : Array ValidatorIndex} {
   have stopLe : indices.size * (index.toNat + 1) / count.toNat ≤ indices.size := by
     exact Nat.div_le_of_le_mul (Nat.le_trans bound (Nat.le_of_eq (Nat.mul_comm _ _)))
   have below : index.toNat + 1 < 2 ^ 64 := Nat.lt_of_le_of_lt natLt count.toNat_lt
-  rw [computeCommittee_of_le small]
+  rw [computeCommittee_of_le small rounds]
   simp only [shuffledCommittee, positive, below,
     Nat.lt_of_le_of_lt bound fits, and_self,
     Nat.not_lt.mpr stopLe, and_false, ↓reduceIte]
@@ -313,7 +327,8 @@ theorem size_of_shuffledCommittee {indices : Array ValidatorIndex}
 
 The error names the first such position, as the spec's bound check on the shuffle does. -/
 theorem computeCommittee_past_end {preset : Preset} {indices : Array ValidatorIndex}
-    {seed : Bytes32} {index count : UInt64} (small : indices.size ≤ 2 ^ 40) (positive : count ≠ 0)
+    {seed : Bytes32} {index count : UInt64} (small : indices.size ≤ 2 ^ 40)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) (positive : count ≠ 0)
     (below : index.toNat + 1 < 2 ^ 64) (fits : indices.size * (index.toNat + 1) < 2 ^ 64)
     (nonempty : indices.size * index.toNat / count.toNat <
       indices.size * (index.toNat + 1) / count.toNat)
@@ -322,18 +337,19 @@ theorem computeCommittee_past_end {preset : Preset} {indices : Array ValidatorIn
       .error (.indexOutOfRange
         (UInt64.ofNat (max (indices.size * index.toNat / count.toNat) indices.size))
         (UInt64.ofNat indices.size)) := by
-  rw [computeCommittee_of_le small]
+  rw [computeCommittee_of_le small rounds]
   simp only [shuffledCommittee, positive, below, fits, and_self, nonempty, past, ↓reduceIte]
   rfl
 
 /-- A committee with an empty range of positions is empty, wherever the range lies. -/
 theorem computeCommittee_empty {preset : Preset} {indices : Array ValidatorIndex}
-    {seed : Bytes32} {index count : UInt64} (small : indices.size ≤ 2 ^ 40) (positive : count ≠ 0)
+    {seed : Bytes32} {index count : UInt64} (small : indices.size ≤ 2 ^ 40)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) (positive : count ≠ 0)
     (below : index.toNat + 1 < 2 ^ 64) (fits : indices.size * (index.toNat + 1) < 2 ^ 64)
     (empty : indices.size * (index.toNat + 1) / count.toNat ≤
       indices.size * index.toNat / count.toNat) :
     computeCommittee preset indices seed index count = .ok #[] := by
-  rw [computeCommittee_of_le small]
+  rw [computeCommittee_of_le small rounds]
   simp only [shuffledCommittee, positive, below, fits, and_self,
     Nat.not_lt.mpr empty, false_and, ↓reduceIte, Nat.sub_eq_zero_of_le empty]
   rfl
@@ -350,9 +366,10 @@ end Shuffle
 
 /-- Each committee index below the count gives its slice.
 
-There must be at most `2^40` indices, and the bounds must fit in 64 bits. -/
+There must be at most `2^40` indices and 256 rounds, and the bounds must fit in 64 bits. -/
 theorem computeCommittee_of_mem {preset : Preset} {indices : Array ValidatorIndex}
     {seed : Bytes32} {count : UInt64} (small : indices.size ≤ 2 ^ 40)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     (fits : indices.size * count.toNat < 2 ^ 64) :
     ∀ index ∈ List.range count.toNat,
       computeCommittee preset indices seed (UInt64.ofNat index) count =
@@ -362,18 +379,19 @@ theorem computeCommittee_of_mem {preset : Preset} {indices : Array ValidatorInde
   have natEq : (UInt64.ofNat index).toNat = index :=
     Nat.mod_eq_of_lt (Nat.lt_trans lt count.toNat_lt)
   have ult : UInt64.ofNat index < count := Base.Uint64.toUInt64_lt_of_lt lt
-  rw [computeCommittee_eq ult small fits, natEq]
+  rw [computeCommittee_eq ult small rounds fits, natEq]
   rfl
 
-/-- All committees exist, when there are at most `2^40` indices and the bounds fit in 64 bits. -/
+/-- All committees exist, for at most `2^40` indices and 256 rounds, and bounds in 64 bits. -/
 theorem computeCommittee_mapM {preset : Preset} {indices : Array ValidatorIndex}
     {seed : Bytes32} {count : UInt64} (small : indices.size ≤ 2 ^ 40)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     (fits : indices.size * count.toNat < 2 ^ 64) :
     (List.range count.toNat).mapM
         (fun index => computeCommittee preset indices seed (UInt64.ofNat index) count) =
       .ok ((List.range count.toNat).map fun index =>
         (Shuffle.committeeSlice preset indices seed count.toNat index).toArray) :=
-  Base.mapM_eq_ok_map (computeCommittee_of_mem small fits)
+  Base.mapM_eq_ok_map (computeCommittee_of_mem small rounds fits)
 
 /-- The `count` committees cut from a list of indices partition it.
 
@@ -389,15 +407,18 @@ theorem computeCommittee_partition {preset : Preset} {indices : Array ValidatorI
     have : 1 ≤ count.toNat := UInt64.lt_iff_toNat_lt.mp positive
     exact Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ this) fits
   -- The first committee has a value, so the shuffle has one.
-  have small : indices.size ≤ 2 ^ 40 := by
+  obtain ⟨committee, first⟩ : ∃ committee,
+      computeCommittee preset indices seed 0 count = .ok committee := by
     obtain ⟨n, countEq⟩ : ∃ n, count.toNat = n + 1 :=
       ⟨_, (Nat.succ_pred_eq_of_pos (UInt64.lt_iff_toNat_lt.mp positive)).symm⟩
     rw [countEq, List.range_succ_eq_map, List.mapM_cons] at computed
     cases first : computeCommittee preset indices seed 0 count with
     | error e => simp [first, bind, Except.bind] at computed
-    | ok committee => exact le_of_computeCommittee sizeFits first
+    | ok committee => exact ⟨committee, rfl⟩
+  have small := le_of_computeCommittee sizeFits first
+  have rounds := rounds_of_computeCommittee first
   let bound := fun part => indices.size * part / count.toNat
-  have listed := computeCommittee_mapM (preset := preset) (seed := seed) small fits
+  have listed := computeCommittee_mapM (preset := preset) (seed := seed) small rounds fits
   rw [computed, Except.ok.injEq] at listed
   subst listed
   rw [List.flatMap_map]
@@ -431,7 +452,7 @@ theorem mem_of_computeCommittee {preset : Preset} {indices : Array ValidatorInde
   cases shuffle : computeShuffledPermutation preset (UInt64.ofNat indices.size) seed with
   | error e => simp [shuffle, bind, Except.bind] at computed
   | ok shuffled =>
-  obtain ⟨_, shuffledEq⟩ := computeShuffledPermutation_ok shuffle
+  obtain ⟨_, _, shuffledEq⟩ := computeShuffledPermutation_ok shuffle
   subst shuffledEq
   simp only [shuffle, bind, Except.bind] at computed
   unfold shuffledCommittee at computed
@@ -466,23 +487,24 @@ theorem mem_of_computeCommittee {preset : Preset} {indices : Array ValidatorInde
 
 /-- Each entry of a list of indices is in one of the `count` committees cut from it.
 
-There must be at most `2^40` indices.
+There must be at most `2^40` indices and 256 rounds.
 
 The bounds must fit in 64 bits, and the count must be positive. -/
 theorem exists_mem_computeCommittee {preset : Preset} {indices : Array ValidatorIndex}
     {seed : Bytes32} {count : UInt64} (small : indices.size ≤ 2 ^ 40)
-    (fits : indices.size * count.toNat < 2 ^ 64) (positive : 0 < count)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) (fits : indices.size * count.toNat < 2 ^ 64)
+    (positive : 0 < count)
     {member : ValidatorIndex} (mem : member ∈ indices) :
     ∃ index < count.toNat, ∃ committee,
       computeCommittee preset indices seed (UInt64.ofNat index) count = .ok committee ∧
         member ∈ committee := by
   have perm := computeCommittee_partition fits positive
-    (computeCommittee_mapM (preset := preset) (seed := seed) small fits)
+    (computeCommittee_mapM (preset := preset) (seed := seed) small rounds fits)
   have inFlat := perm.symm.mem_iff.mp (Array.mem_toList_iff.mpr mem)
   obtain ⟨committee, listed, inCommittee⟩ := List.mem_flatMap.mp inFlat
   obtain ⟨index, inRange, rfl⟩ := List.mem_map.mp listed
   exact ⟨index, List.mem_range.mp inRange, _,
-    computeCommittee_of_mem small fits index inRange, Array.mem_toList_iff.mp inCommittee⟩
+    computeCommittee_of_mem small rounds fits index inRange, Array.mem_toList_iff.mp inCommittee⟩
 
 /-- No entry of a list of indices without repeats is in two of the committees cut from it.
 
@@ -504,16 +526,19 @@ theorem eq_of_mem_computeCommittee {preset : Preset} {indices : Array ValidatorI
   have sizeFits : indices.size < 2 ^ 64 :=
     Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ (Nat.zero_lt_of_lt firstLt)) fits
   have small := le_of_computeCommittee sizeFits firstComputed
+  have rounds := rounds_of_computeCommittee firstComputed
   let slice := fun index =>
     (Shuffle.committeeSlice preset indices seed count.toNat index).toArray.toList
   -- The concatenated committees are a permutation of the list, so they have no repeat either.
   have perm := computeCommittee_partition fits positive
-    (computeCommittee_mapM (preset := preset) (seed := seed) small fits)
+    (computeCommittee_mapM (preset := preset) (seed := seed) small rounds fits)
   rw [List.flatMap_map] at perm
   have apart := (List.pairwise_flatMap.mp (perm.nodup_iff.mpr nodup)).2
-  have firstEq := computeCommittee_of_mem (preset := preset) (seed := seed) small fits first
+  have firstEq :=
+    computeCommittee_of_mem (preset := preset) (seed := seed) small rounds fits first
     (List.mem_range.mpr firstLt)
-  have secondEq := computeCommittee_of_mem (preset := preset) (seed := seed) small fits second
+  have secondEq :=
+    computeCommittee_of_mem (preset := preset) (seed := seed) small rounds fits second
     (List.mem_range.mpr secondLt)
   rw [firstComputed, Except.ok.injEq] at firstEq
   rw [secondComputed, Except.ok.injEq] at secondEq

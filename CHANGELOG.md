@@ -4247,6 +4247,21 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the shuffle fails with `ShuffleError.roundCountTooLarge` (new constructor, code 205, `Consensus/Shuffle.lean`) when the preset has more than 256 rounds, as the source does, where the one-byte round number wrapped so that round 256 repeated round 0 ([#PR](https://github.com/ethereum/EthLib/pull/PR), reported in [#6149](https://github.com/ethereum/EthLib/issues/6149)).
+  `computeShuffledPermutation` and `computeShuffledIndex` check it after the index and the count, before any round.
+  `computeProposerIndex` and a shuffled `computeBalanceWeightedSelection` fail with it at the same step as for more than `2^40` candidates.
+  Up to 256 rounds no result changes; mainnet has 90 rounds and minimal 10.
+  A committee fails with it even when empty, as above `2^40` indices.
+  An exhaustive match on `ShuffleError` gains the case `roundCountTooLarge`.
+  `computeShuffledPermutation_eq` and `computeShuffledIndex_eq` (`Consensus/Proofs/Shuffle.lean`) take the premise `rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256`, and `computeShuffledPermutation_ok` also concludes it.
+  So do `computeCommittee_of_le`, `computeCommittee_eq`, `computeCommittee_past_end`, `computeCommittee_empty`, `computeCommittee_of_mem`, `computeCommittee_mapM` and `exists_mem_computeCommittee` (`Consensus/Proofs/ShufflePermutation.lean`).
+  So do `attesterShuffle_ok_of_le`, `getBeaconCommittee_exists`, `getBeaconCommittees_exists` and `exists_mem_getBeaconCommittee` (`Consensus/Proofs/Accessors.lean`), `computeProposerIndex_eq_evalWithAnswerFn` (`Consensus/Proofs/Accessors/ProposerRandomOracle.lean`), `computeShuffledIndex_bounded` and `computeSubscribedSubnets_ok` (`Consensus/Proofs/Gossip/Topics.lean`), `getCommitteeAssignment_exists` (`Consensus/Proofs/HonestValidator.lean`), `dutiesResponse_attester_error` and `dutiesResponse_attester_error_code` (`Consensus/Proofs/BeaconApi/Duties.lean`), `computePtc_ok` (`Consensus/Proofs/Transition/Totality/PtcWindow.lean`) and `processEpoch_total_of_electra` (`Consensus/Proofs/Transition/Totality/EpochElectra.lean`).
+  `DrawFits` (`Consensus/Proofs/Accessors/DrawBounds.lean`) becomes the old bound and the round bound; `DrawFits.rounds` (new) reads the latter.
+  `Config.CommitteeWindowsFit`, `Preset.ContinuationCommitteesFit`, `PtcDrawable` and `RunConditions` gain the field `rounds`, so their callers take no new premise; the proofs that mainnet or minimal meets them prove it too.
+  `computeShuffledPermutation_roundCountTooLarge`, `computeShuffledIndex_of_roundCountTooLarge`, `computeShuffledPermutation_eq_roundCountTooLarge_iff`, `computeShuffledIndex_eq_roundCountTooLarge_iff` and `shuffleRoundCount_le_mainnet_minimal` (new, `Consensus/Proofs/Shuffle.lean`) state the new failure, exactly when the round count is above 256 and the other inputs are valid.
+  `rounds_of_computeCommittee` (new, `Consensus/Proofs/ShufflePermutation.lean`) and `rounds_le_of_attesterShuffle` (new, `Consensus/Proofs/Accessors.lean`) recover the bound from a result.
+  Migration: pass `rounds`, for example `by decide` for a named preset, or read it from a fit structure or a result.
+
 - In Lean, `Preset` (`Consensus/Preset.lean`) holds `UPDATE_TIMEOUT` as its own value, 8192 slots in `mainnet` and 64 in `minimal`, as the preset files of the source list it ([#6256](https://github.com/ethereum/EthLib/pull/6256)).
   It was a definition, the 64-bit product of the slots per epoch and the epochs per period, which wrapped on overflow and ignored a preset that lists another value.
   `Preset` also gains the fields `SLOTS_PER_EPOCH_ne_zero` and `EPOCHS_PER_SYNC_COMMITTEE_PERIOD_ne_zero`, so a preset can no longer hold 0 for either value.

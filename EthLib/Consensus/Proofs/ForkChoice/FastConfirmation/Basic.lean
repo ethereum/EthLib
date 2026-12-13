@@ -241,6 +241,8 @@ structure Config.CommitteeWindowsFit (config : Config) (preset : Preset) : Prop 
   lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat
   /-- An epoch has a slot. -/
   positive : 0 < preset.SLOTS_PER_EPOCH.toNat
+  /-- The shuffle has at most 256 rounds, so each round number fits in one byte. -/
+  rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256
 
 /-- The committee windows of mainnet fit. -/
 theorem Config.committeeWindowsFit_mainnet : Config.mainnet.CommitteeWindowsFit Preset.mainnet := by
@@ -456,6 +458,7 @@ private theorem getSlotCommittee_exists {head : Root} {headState : BeaconState p
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (few : headState.validators.data.size ≤ 2 ^ 40)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     (committeeRoom : headState.validators.data.size *
       (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) :
@@ -469,7 +472,7 @@ private theorem getSlotCommittee_exists {head : Root} {headState : BeaconState p
         getCommitteeCountPerSlot headState (computeEpochAtSlot preset slot) :=
       Base.Uint64.toUInt64_lt_of_lt indexLt
     obtain ⟨committee, committeeOk⟩ :=
-      getBeaconCommittee_exists seedRoom lookahead few committeeRoom positive below
+      getBeaconCommittee_exists seedRoom lookahead few rounds committeeRoom positive below
     exact ⟨committee.foldl (·.insert ·) acc,
       by simp only [committeeOk, Except.mapError, pure, Except.pure], trivial⟩
   · trivial
@@ -493,7 +496,7 @@ theorem getCommitteesBetweenSlots_exists_of_epoch_le {head : Root}
   refine getCommitteesBetweenSlots_ok_of_slots (Uint64.addChecked_of_lt (by
     simp only [UInt64.toNat_one]
     exact room)) fun slot _ high => getSlotCommittee_exists stateOk ?_ fit.lookahead
-      (Nat.le_trans registryLe fit.registry)
+      (Nat.le_trans registryLe fit.registry) fit.rounds
       (Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ registryLe))
         fit.committees) fit.positive
   -- The epoch of the slot is at most that of the current slot, so its seed fits.
@@ -697,6 +700,7 @@ theorem mem_getCommitteesBetweenSlots_of_active {head : Root} {startSlot endSlot
         preset.SLOTS_PER_EPOCH.toNat := Nat.mul_pos perPos positive
     exact Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ countPos) fits
   have small := (computeShuffledPermutation_ok permutedOk).1
+  have rounds := (computeShuffledPermutation_ok permutedOk).2.1
   simp only [List.size_toArray, UInt64.toNat_ofNat', Nat.mod_eq_of_lt lengthLt] at small
   have slotsFit : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64 := by omega
   -- The committees of the epoch hold the validator, at a slot of the epoch.
@@ -704,7 +708,7 @@ theorem mem_getCommitteesBetweenSlots_of_active {head : Root} {startSlot endSlot
     exists_mem_getBeaconCommittee indicesFit seedOk (by
       intro zero
       rw [zero] at positive
-      simp at positive) slotsFit small fits active
+      simp at positive) slotsFit small rounds fits active
   have slotNat := congrArg UInt64.toNat slotEpoch
   rw [epochOf] at slotNat
   have slotLow : epoch.toNat * preset.SLOTS_PER_EPOCH.toNat ≤ slot.toNat := by

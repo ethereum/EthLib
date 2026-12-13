@@ -28,6 +28,7 @@ def shuffleErrorText : ShuffleError → String
   | .overflow size index =>
     s!"a bound of committee {index} of {size} indices is 2^64 or more"
   | .countTooLarge count => s!"the index count {count} is above 2^40"
+  | .roundCountTooLarge rounds => s!"the round count {rounds} is above 256"
 
 /-- A shuffle error reaches Python with its code, and its message names the fault. -/
 instance : ExportError ShuffleError where

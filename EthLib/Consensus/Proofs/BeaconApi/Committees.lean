@@ -127,7 +127,8 @@ theorem epochCommittees_partition {state : BeaconState preset fork} {epoch : Epo
   have keepAll : ∀ {α : Type} (list : List α), list.filter (fun _ => true) = list :=
     fun _ => List.filter_eq_self.mpr fun _ _ => rfl
   simp only [Option.all_none, keepAll] at mapped
-  obtain ⟨seed, seedOk, _, rfl⟩ := attesterShuffle_ok shuffleOk
+  obtain ⟨seed, seedOk, permuted, rfl⟩ := attesterShuffle_ok shuffleOk
+  have rounds := (computeShuffledPermutation_ok permuted).2.1
   -- Each position of the epoch gives the committee that its place in the epoch numbers.
   have atPosition : ∀ x ∈ slots.flatMap (fun s =>
       ((List.range (getCommitteeCountPerSlot state epoch).toNat).map Nat.toUInt64).map (s, ·)),
@@ -214,8 +215,8 @@ theorem epochCommittees_partition {state : BeaconState preset fork} {epoch : Epo
         _ ≤ preset.SLOTS_PER_EPOCH.toNat * (getCommitteeCountPerSlot state epoch).toNat :=
           Nat.mul_le_mul_right _ modLt
         _ = _ := Nat.mul_comm _ _
-    have sliceOk := computeCommittee_of_mem (preset := preset) (seed := seed) small sliceFits _
-      (List.mem_range.mpr positionLt)
+    have sliceOk := computeCommittee_of_mem (preset := preset) (seed := seed) small rounds
+      sliceFits _ (List.mem_range.mpr positionLt)
     rw [UInt64.ofNat_toNat, committeeOk, Except.ok.injEq] at sliceOk
     rw [validatorsOk, ← positionEq, sliceOk]
     rfl
@@ -245,7 +246,7 @@ theorem epochCommittees_partition {state : BeaconState preset fork} {epoch : Epo
       UInt64.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_trans nLt perSmall)]
   have partition := computeCommittee_partition (preset := preset) (seed := seed) sliceFits
     (UInt64.lt_iff_toNat_lt.mpr (by rw [countEq]; exact Nat.mul_pos perPos lengthPos))
-    (computeCommittee_mapM small sliceFits)
+    (computeCommittee_mapM small rounds sliceFits)
   rw [List.flatMap_map, ← placesEq, List.flatMap_map] at partition
   simpa using partition
 

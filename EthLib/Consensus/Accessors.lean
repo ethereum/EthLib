@@ -504,13 +504,16 @@ The draw walks the indices in shuffled order, and each candidate passes a weight
 
 It shuffles only the positions that it reads, so no candidate costs more for more indices.
 
-It fails as the shuffle does, for more than `2^40` indices. -/
+It fails as the shuffle does, for more than `2^40` indices or more than 256 rounds. -/
 def computeProposerIndex (state : BeaconState preset fork) (indices : Array ValidatorIndex)
     (seed : Bytes32) : Except AccessorError ValidatorIndex := do
   -- There is at least one candidate, and the count is below `2^64` and at most `2^40`.
   if indices.size = 0 then throw .noCandidates
   unless indices.size < 2 ^ 64 do throw (.arith .overflow)
   if 2 ^ 40 < indices.size then throw (.shuffle (.countTooLarge indices.size.toUInt64))
+  -- At most 256 rounds, so that each round number fits in one byte.
+  if 256 < preset.SHUFFLE_ROUND_COUNT.toNat then
+    throw (.shuffle (.roundCountTooLarge preset.SHUFFLE_ROUND_COUNT))
   -- The pivots depend only on the preset, the seed and the count, so the candidates share them.
   let pivots := Shuffle.pivots preset.SHUFFLE_ROUND_COUNT.toNat seed indices.size
   proposerSearch preset fork state.validators.data indices

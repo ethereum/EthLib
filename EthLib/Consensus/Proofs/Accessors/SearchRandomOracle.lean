@@ -210,7 +210,7 @@ private theorem le_prEvent_drawAccepts {preset : Preset} {fork : Base.Fork}
     (capped : e.toNat ≤ drawCap preset fork) :
     (2 ^ drawBits fork : ℝ≥0∞)⁻¹ ≤
       Pr{let random ← $ᵗ Bytes32}[drawAccepts preset fork random i e = .ok true] := by
-  unfold DrawFits at fits
+  obtain ⟨fits, -⟩ := fits
   unfold drawCap at capped positive
   unfold drawBits
   by_cases electra : .pectra ≤ fork
