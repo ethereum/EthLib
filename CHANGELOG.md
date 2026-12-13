@@ -4208,7 +4208,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- The `block` event of a block whose epoch is before `GLOAS_FORK_EPOCH` carries no `builder_index` and no `block_hash`, in a store from Gloas too ([#6236](https://github.com/ethereum/EthLib/pull/6236), fixes [#6223](https://github.com/ethereum/EthLib/issues/6223)).
+- The `block` event of a block whose epoch is before `GLOAS_FORK_EPOCH` carries no `builder_index` and no `block_hash`, also in a store from Gloas ([#6236](https://github.com/ethereum/EthLib/pull/6236), fixes [#6223](https://github.com/ethereum/EthLib/issues/6223)).
   The event stream adds the two fields from Gloas onwards.
   `blockBid` (`Consensus/BeaconApi/ObjectEvents.lean`) decided by the fork of the store, so a store from Gloas gave them to such a block, also on the Python publish path of `api_post`.
   It now also reads the fork of the block by its epoch, `blockFork config block`, as the head event and the fork choice view do.

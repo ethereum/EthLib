@@ -15,7 +15,7 @@ An object that a publish endpoint integrates also gives the events of an import.
 
 A block event names a block that is new to the store, and that the store then holds.
 
-From Gloas it names the builder and the block hash of the bid of the block.
+When the store and the block are from Gloas, it names the builder and the block hash of its bid.
 
 An envelope is imported exactly when the envelope handler accepts it.
 
@@ -191,7 +191,7 @@ theorem isPendingOptimistic_eq_isExecutionOptimistic {root : Root}
       rfl
   · simp [gloas, bellatrix]
 
-/-- From Gloas, a block event names the builder and the block hash of the bid of its block.
+/-- A block event of a block from Gloas names the builder and the block hash of its bid.
 
 A block before Gloas names neither, even in a store from Gloas. -/
 theorem blockEvent_gloas {signed : SignedBeaconBlock preset fork}

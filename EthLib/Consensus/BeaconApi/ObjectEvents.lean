@@ -41,7 +41,7 @@ structure BlockEvent where
 
   From Gloas that node reads the payload that the block builds on, not its own payload. -/
   executionOptimistic : Bool
-  /-- From Gloas: the builder and the block hash that the bid of the block names. -/
+  /-- For a block from Gloas: the builder and the block hash that the bid of the block names. -/
   bid : Option (BuilderIndex × Hash32)
   deriving DecidableEq, Repr
 
@@ -296,7 +296,9 @@ def blockEvent? (config : Config) (store : Store preset fork)
   let root ← SszType.hashTreeRoot signed.message
   -- EthLib's reading: a block that the store already holds gives no block event.
   if store.blocks.contains root then return none
-  -- The slot, the root and the optimistic flag of the block, and from Gloas the fields of its bid.
+  -- The slot, the root and the optimistic flag of the block.
+  --
+  -- A block from Gloas, by its epoch, also gives the fields of its bid.
   --
   -- The source: a request for a block resolves to its pending node.
   return some ⟨signed.message.slot, root, optimistic.isPendingOptimistic root signed.message,

@@ -202,8 +202,9 @@ def test_published_block_before_the_gloas_fork_epoch() -> None:
     signed = read(case, message["message"])
     store = case_store("minimal", "gloas", case, meta)
     block = consensus.api_json("minimal", FORKS["gloas"], "SignedBeaconBlock", signed)["message"]
-    # The fork epoch moves past the epoch of the block, whose slot has 8 per epoch.
-    store["config"] = {**(store["config"] or {}), "GLOAS_FORK_EPOCH": int(block["slot"]) // 8 + 1}
+    # The fork epoch moves past the epoch of the block.
+    epoch = int(block["slot"]) // consensus.preset("minimal")["SLOTS_PER_EPOCH"]
+    store["config"] = {**(store["config"] or {}), "GLOAS_FORK_EPOCH": epoch + 1}
     answers = parsed(
         consensus.api_post(
             name="minimal",
