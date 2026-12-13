@@ -99,7 +99,7 @@ def recoverPolynomialcoeff
         else acc
 
   -- The values of `E`, put back from bit-reversed order to natural order.
-  let extended := bitReversalPermutation extendedRbo.toArray
+  let extended := bitReversalPermutation extendedRbo.toArray (by rw [Vector.size_toArray]; decide)
 
   -- The missing cells are the indices below 128 absent from the input.
   --

@@ -59,13 +59,14 @@ def RecoverySamplesMatch (p : PolynomialCoeff) (indices : Array CellIndex) (cell
 /-- Covered positions in the natural-order recovery array equal source evaluations. -/
 theorem recoveryFlatten_known
     {p : PolynomialCoeff} {indices : Array CellIndex} {cells : Array CosetEvals}
+    {hv : IsBitReversalSize (recoveryFlatten indices cells).size}
     (hmatch : RecoverySamplesMatch p indices cells)
     (i : Nat) (hi : i < FIELD_ELEMENTS_PER_EXT_BLOB)
     (hknown : ∃ k < indices.size,
       indices[k]! = reverseBits i FIELD_ELEMENTS_PER_EXT_BLOB / FIELD_ELEMENTS_PER_CELL) :
-    (bitReversalPermutation (recoveryFlatten indices cells))[i]! =
+    (bitReversalPermutation (recoveryFlatten indices cells) hv)[i]! =
       evalPolyAt p (domainRoot FIELD_ELEMENTS_PER_EXT_BLOB ^ i) := by
-  rw [getElem!_pos (bitReversalPermutation (recoveryFlatten indices cells)) i (by
+  rw [getElem!_pos (bitReversalPermutation (recoveryFlatten indices cells) hv) i (by
       rw [size_bitReversalPermutation, size_recoveryFlatten]; exact hi),
     getElem_bitReversalPermutation, size_recoveryFlatten]
   unfold recoveryFlatten
@@ -104,11 +105,12 @@ theorem recoveryMissing_of_not_known (indices : Array CellIndex) (i : Nat)
 /-- The executable masked evaluation array times the vanishing polynomial agrees with P·Z. -/
 theorem recovery_masked_product
     {p z : PolynomialCoeff} {indices : Array CellIndex} {cells : Array CosetEvals}
+    {hv : IsBitReversalSize (recoveryFlatten indices cells).size}
     (hz : constructVanishingPolynomial (recoveryMissing indices) = .ok z)
     (hmatch : RecoverySamplesMatch p indices cells)
     (i : Nat) (hi : i < FIELD_ELEMENTS_PER_EXT_BLOB) :
     evalPolyAt z (domainRoot FIELD_ELEMENTS_PER_EXT_BLOB ^ i) *
-      (bitReversalPermutation (recoveryFlatten indices cells))[i]! =
+      (bitReversalPermutation (recoveryFlatten indices cells) hv)[i]! =
     evalPolyAt p (domainRoot FIELD_ELEMENTS_PER_EXT_BLOB ^ i) *
       evalPolyAt z (domainRoot FIELD_ELEMENTS_PER_EXT_BLOB ^ i) := by
   by_cases hknown : ∃ k < indices.size,

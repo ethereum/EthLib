@@ -101,8 +101,9 @@ The coset has the shift `h`, and the values are in bit-reversed order.
 It returns the same polynomial as Lagrange interpolation. -/
 def interpolateCosetEvals (h : Fr) (evals : CosetEvals) : Except KzgError PolynomialCoeff := do
   -- There must be as many values as points, the 64 points of a coset.
-  if evals.size ≠ FIELD_ELEMENTS_PER_CELL then
+  if hsize : evals.size ≠ FIELD_ELEMENTS_PER_CELL then
     throw (.inputLengthMismatch "ys" FIELD_ELEMENTS_PER_CELL evals.size)
+  else
   -- The coset has the shift `h`, and it is a shifted FFT domain, in bit-reversed order.
   --
   -- - Point `j` is `h * v^(rev(j))`, for a 64-th root of unity `v` and the 6-bit reversal `rev`.
@@ -114,7 +115,8 @@ def interpolateCosetEvals (h : Fr) (evals : CosetEvals) : Except KzgError Polyno
   -- Lagrange needs `64 * 63` field inversions.
   --
   -- This needs one inverse FFT and one inversion.
-  let j := fftField (bitReversalPermutation evals) (computeRootsOfUnity FIELD_ELEMENTS_PER_CELL) (inv := true)
+  let brp := bitReversalPermutation evals (by rw [Decidable.of_not_not hsize]; decide)
+  let j := fftField brp (computeRootsOfUnity FIELD_ELEMENTS_PER_CELL) (inv := true)
   -- Then `I_i = J_i * h^(-i)`.
   return shiftVals j h.inverse
 
@@ -123,7 +125,8 @@ def interpolateCosetEvals (h : Fr) (evals : CosetEvals) : Except KzgError Polyno
 The values are the 64 of cell 0, then the 64 of cell 1, up to cell 127.
 
 The polynomial has at most 8192 coefficients. -/
-def extendedEvaluations (polynomialCoeff : PolynomialCoeff) : Array Fr :=
+def extendedEvaluations (polynomialCoeff : PolynomialCoeff)
+    (hsize : polynomialCoeff.size ≤ FIELD_ELEMENTS_PER_EXT_BLOB) : Array Fr :=
   let padded := polynomialCoeff ++
     Array.replicate (FIELD_ELEMENTS_PER_EXT_BLOB - polynomialCoeff.size) Fr.zero
   -- One FFT of size 8192 gives every value, in `O(n log n)` field operations.
@@ -134,6 +137,9 @@ def extendedEvaluations (polynomialCoeff : PolynomialCoeff) : Array Fr :=
   --
   -- That coset is the `i`-th block of 64 points of the bit-reversed domain.
   bitReversalPermutation (fftField padded (computeRootsOfUnity FIELD_ELEMENTS_PER_EXT_BLOB))
+    (by
+      rw [size_fftField, Array.size_append, Array.size_replicate, Nat.add_sub_of_le hsize]
+      decide)
 
 /-- The cells of the extended blob, cut from its values in bit-reversed order. -/
 def cellsOfExtendedEvaluations (evals : Array Fr) : Array Cell :=
@@ -147,14 +153,24 @@ def computeCells (blob : Blob) : Except KzgError (Array Cell) := do
   --
   -- The blob has 131072 bytes by its type.
   let polynomial ← blobToPolynomial blob
+  -- The decoding gives 4096 values, so this check never fails.
+  if hsize : polynomial.size ≠ FIELD_ELEMENTS_PER_BLOB then
+    throw (.badPolynomialSize polynomial.size)
+  else
   -- The values are converted to coefficient form.
   --
   -- One FFT evaluates the polynomial on every coset at once.
-  return cellsOfExtendedEvaluations (extendedEvaluations (polynomialEvalToCoeff polynomial))
+  let hsize := Decidable.of_not_not hsize
+  return cellsOfExtendedEvaluations (extendedEvaluations (polynomialEvalToCoeff polynomial hsize)
+    (by rw [size_polynomialEvalToCoeff, hsize]; decide))
 
 /-- Compute cells and proofs for a polynomial in coefficient form.
 
-The polynomial has at most 4096 coefficients, the size of the monomial setup.
+The quotient for a cell has 64 coefficients fewer than the polynomial.
+
+It must fit the 4096 points of the monomial setup.
+
+So the operation rejects a polynomial of more than 4160 coefficients.
 
 The proofs use the FK20 method.
 
@@ -163,10 +179,17 @@ def computeCellsAndKzgProofsPolynomialcoeff (setup : TrustedSetup)
     (polynomialCoeff : PolynomialCoeff) : Except KzgError (Array Cell × Array KZGProof) := do
   let n := FIELD_ELEMENTS_PER_CELL
   let size := polynomialCoeff.size
+  -- A longer quotient would have more coefficients than the setup has points.
+  if hsize : FIELD_ELEMENTS_PER_BLOB + n < size then
+    throw (.lincombLengthMismatch FIELD_ELEMENTS_PER_BLOB (size - n))
+  else
   -- The direct method computes and proves each cell on its own.
   --
   -- Here one FFT gives all the cells, and the FK20 method below gives all the proofs.
-  let cells := cellsOfExtendedEvaluations (extendedEvaluations polynomialCoeff)
+  let cells := cellsOfExtendedEvaluations
+    (extendedEvaluations polynomialCoeff (by
+      simp only [size, n, FIELD_ELEMENTS_PER_EXT_BLOB, FIELD_ELEMENTS_PER_BLOB,
+        FIELD_ELEMENTS_PER_CELL] at hsize ⊢; omega))
 
   -- The direct method divides the polynomial `f` by the cell's vanishing polynomial.
   --
@@ -220,7 +243,15 @@ def computeCellsAndKzgProofsPolynomialcoeff (setup : TrustedSetup)
     --
     -- The bit reversal puts the proofs in cell order.
     let padded := hs ++ Array.replicate (CELLS_PER_EXT_BLOB - hs.size) Bls.G1.zero
-    bitReversalPermutation (fftG1 padded (computeRootsOfUnity CELLS_PER_EXT_BLOB))).get
+    bitReversalPermutation (fftG1 padded (computeRootsOfUnity CELLS_PER_EXT_BLOB))
+      (by
+        have hshifts : shifts ≤ CELLS_PER_EXT_BLOB := by
+          simp only [shifts, size, n, CELLS_PER_EXT_BLOB, FIELD_ELEMENTS_PER_EXT_BLOB,
+            FIELD_ELEMENTS_PER_BLOB, FIELD_ELEMENTS_PER_CELL] at hsize ⊢
+          omega
+        simp only [padded, hs, tasks, size_fftG1, Array.size_append, Array.size_map,
+          Array.size_range, Array.size_replicate, Nat.add_sub_of_le hshifts]
+        decide)).get
   return (cells, proofs.map fun proof => ⟨compressG1 proof⟩)
 
 /-- Compute the cells of a blob and their proofs.
@@ -230,8 +261,12 @@ def computeCellsAndKzgProofs (setup : TrustedSetup)
     (blob : Blob) : Except KzgError (Array Cell × Array KZGProof) := do
   -- The blob is decoded into its 4096 values in `Fr`.
   let polynomial ← blobToPolynomial blob
+  -- The decoding gives 4096 values, so this check never fails.
+  if hsize : polynomial.size ≠ FIELD_ELEMENTS_PER_BLOB then
+    throw (.badPolynomialSize polynomial.size)
+  else
   -- The values are converted to coefficient form.
-  let polynomialCoeff := polynomialEvalToCoeff polynomial
+  let polynomialCoeff := polynomialEvalToCoeff polynomial (Decidable.of_not_not hsize)
   -- Every cell and every proof, computed from that polynomial.
   computeCellsAndKzgProofsPolynomialcoeff setup polynomialCoeff
 

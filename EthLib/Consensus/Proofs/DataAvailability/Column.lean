@@ -806,7 +806,8 @@ theorem computeCellsAndKzgProofs_ok_fk20 {setup : TrustedSetup} {blob : Blob}
     cases computed
   | ok poly =>
     rw [computeCellsAndKzgProofs_ok_eq setup decoded] at computed
-    refine ⟨polynomialEvalToCoeff poly, ?_, (Except.ok.inj computed).symm⟩
+    refine ⟨polynomialEvalToCoeff poly (size_blobToPolynomial blob poly decoded), ?_,
+      (Except.ok.inj computed).symm⟩
     rw [size_polynomialEvalToCoeff, size_blobToPolynomial blob poly decoded]
 
 /-- A computed row has the 128 cells and the 128 proofs of an extended blob. -/

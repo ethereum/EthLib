@@ -72,15 +72,6 @@ theorem getElem!_fftHalveG1 (xs : Array G1) (start i : Nat)
   rw [getElem!_pos (fftHalveG1 xs start) i (by rw [size_fftHalveG1]; exact h)]
   simp [fftHalveG1]
 
-/-- `fftG1` preserves input array length. -/
-@[simp] theorem size_fftG1 (vals : Array G1) (rootsOfUnity : Array Fr) :
-    (fftG1 vals rootsOfUnity).size = vals.size := by
-  rw [fftG1]
-  split
-  · rename_i h
-    exact (Vector.size_toArray _).trans h.1.symm
-  · rfl
-
 /-- On `2^k` points and `2^k` roots, the FFT is the one of the vectors. -/
 theorem fftG1_eq_fftG1Vector {k : Nat} (vals : Array G1) (roots : Array Fr)
     (hn : vals.size = 2 ^ k) (hr : roots.size = 2 ^ k) :

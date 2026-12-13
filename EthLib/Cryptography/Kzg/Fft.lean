@@ -102,7 +102,8 @@ def fftFieldIter (vals roots : Array Fr) : Array Fr :=
     --
     -- After stage `s`, each block of `2^s` values is the FFT of the values its indices select.
     (fftStages ⟨roots, h.2⟩ vals.size.log2
-      ⟨bitReversalPermutation vals, by simp [bitReversalPermutation]⟩ 1
+      ⟨bitReversalPermutation vals (by rw [h.1]; exact isBitReversalSize_two_pow _),
+        by simp [bitReversalPermutation]⟩ 1
       (by rw [Nat.mul_one]; exact h.1)).toArray
   else vals
 
@@ -128,6 +129,17 @@ def fftField
   else
     -- The forward transform, with the roots as given.
     fftFieldIter vals rootsOfUnity
+
+/-- Every transform keeps the number of values. -/
+@[simp] theorem size_fftField (vals rootsOfUnity : Array Fr) (inv : Bool) :
+    (fftField vals rootsOfUnity inv).size = vals.size := by
+  have hiter : ∀ roots, (fftFieldIter vals roots).size = vals.size := by
+    intro roots
+    unfold fftFieldIter
+    split
+    · exact Vector.size_toArray _
+    · rfl
+  cases inv <;> simp [fftField, hiter]
 
 /-- The FFT in `G1` of `2^k` points, by the Cooley-Tukey recursion.
 
@@ -171,6 +183,15 @@ def fftG1 (vals : Array Bls.G1) (rootsOfUnity : Array Fr) : Array Bls.G1 :=
   if h : vals.size = 2 ^ vals.size.log2 ∧ rootsOfUnity.size = vals.size then
     (fftG1Vector vals.size.log2 ⟨vals, h.1⟩ ⟨rootsOfUnity, h.2.trans h.1⟩).toArray
   else vals
+
+/-- The FFT in `G1` keeps the number of points. -/
+@[simp] theorem size_fftG1 (vals : Array Bls.G1) (rootsOfUnity : Array Fr) :
+    (fftG1 vals rootsOfUnity).size = vals.size := by
+  rw [fftG1]
+  split
+  · rename_i h
+    exact (Vector.size_toArray _).trans h.1.symm
+  · rfl
 
 /-- Multiply successive values by successive powers of `factor`, starting at `shift`. -/
 def shiftValsAux (factor : Fr) : Fr → List Fr → List Fr

@@ -89,7 +89,7 @@ def ofBytes (g1LagrangeBytes g1MonomialBytes g2MonomialBytes : Array ByteArray) 
       if h₃ : g2Monomial.size = KZG_SETUP_G2_LENGTH then
         -- The operations read the Lagrange points in bit-reversed order, so they are permuted here.
         return {
-          g1LagrangeBrp := ⟨BitReversal.bitReversalPermutation g1Lagrange,
+          g1LagrangeBrp := ⟨BitReversal.bitReversalPermutation g1Lagrange (by rw [h₁]; decide),
             (Array.size_ofFn ..).trans h₁⟩
           g1Monomial := ⟨g1Monomial, h₂⟩
           g2Monomial := ⟨g2Monomial, h₃⟩ }

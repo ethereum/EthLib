@@ -218,12 +218,13 @@ theorem stagesDone_fftStages {n k : Nat} (vals : Array Fr) (roots : Vector Fr n)
 
 /-- Before any stage, the values in bit-reversed order hold the invariant. -/
 theorem stagesDone_zero {n k : Nat} (vals roots : Array Fr) (hn : vals.size = 2 ^ k)
-    (x : Vector Fr n) (hx : x.toArray = bitReversalPermutation vals) :
+    {hv : IsBitReversalSize vals.size}
+    (x : Vector Fr n) (hx : x.toArray = bitReversalPermutation vals hv) :
     StagesDone vals roots k 0 x := by
   intro b j hb hj
   obtain rfl : j = 0 := by simpa using hj
   simp only [pow_zero, Nat.sub_zero] at hb ⊢
-  have hb' : b < (bitReversalPermutation vals).size := by
+  have hb' : b < (bitReversalPermutation vals hv).size := by
     rw [size_bitReversalPermutation, hn]; exact hb
   rw [one_mul, Nat.add_zero, hx, getElem!_pos _ b hb', getElem_bitReversalPermutation,
     stageModel, fftFieldAux, ite_eq_left (by simp), getElem!_sel _ _ _ _ _ (by decide), hn,
@@ -246,9 +247,11 @@ theorem fftFieldIter_eq {k : Nat} (vals roots : Array Fr) (hn : vals.size = 2 ^ 
     -- Run every stage from the values in bit-reversed order.
     have hlog : vals.size.log2 = k := by rw [hn, Nat.log2_two_pow]
     have h := stagesDone_fftStages vals ⟨roots, hshape.2⟩ vals.size.log2 0
-      ⟨bitReversalPermutation vals, by simp [size_bitReversalPermutation]⟩ 1
+      ⟨bitReversalPermutation vals (by rw [hn]; exact isBitReversalSize_two_pow _),
+        by simp [size_bitReversalPermutation]⟩ 1
       (by rw [Nat.mul_one]; exact hshape.1) (by omega) (by simp)
-      (stagesDone_zero vals roots hn _ rfl) 0 j (by simp) (by simpa [hn] using h2)
+      (stagesDone_zero vals roots hn (hv := by rw [hn]; exact isBitReversalSize_two_pow _)
+        _ rfl) 0 j (by simp) (by simpa [hn] using h2)
     simp only [mul_zero, Nat.zero_add] at h
     rw [h, stageModel, Nat.sub_self, pow_zero, show reverseBitsAux 0 0 0 = 0 from rfl,
       ← hn, sel_self, hn, ← hr, sel_self]

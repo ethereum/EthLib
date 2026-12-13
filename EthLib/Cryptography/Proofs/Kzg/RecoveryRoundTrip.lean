@@ -21,10 +21,14 @@ open EthLib.Cryptography.Kzg.Constants
 open EthLib.Cryptography.Kzg.BitReversal
 open scoped EthLib.Cryptography.Bls.Fr
 
-/-- The values of a polynomial on the coset of a cell, read from its extended evaluations. -/
+/-- The values of a polynomial on the coset of a cell, read from its extended evaluations.
+
+A polynomial of more than 8192 coefficients has no extended evaluations, and gives no values. -/
 def computedCosetEvals (p : PolynomialCoeff) (cellIndex : CellIndex) : CosetEvals :=
-  (extendedEvaluations p).extract (cellIndex * FIELD_ELEMENTS_PER_CELL)
-    ((cellIndex + 1) * FIELD_ELEMENTS_PER_CELL)
+  if hp : p.size ≤ FIELD_ELEMENTS_PER_EXT_BLOB then
+    (extendedEvaluations p hp).extract (cellIndex * FIELD_ELEMENTS_PER_CELL)
+      ((cellIndex + 1) * FIELD_ELEMENTS_PER_CELL)
+  else #[]
 
 private theorem size_computedCosetEvals {p : PolynomialCoeff} {cellIndex : CellIndex}
     (hp : p.size ≤ FIELD_ELEMENTS_PER_EXT_BLOB) (hci : cellIndex < CELLS_PER_EXT_BLOB) :
@@ -32,7 +36,8 @@ private theorem size_computedCosetEvals {p : PolynomialCoeff} {cellIndex : CellI
   have hstop : (cellIndex + 1) * FIELD_ELEMENTS_PER_CELL ≤ FIELD_ELEMENTS_PER_EXT_BLOB :=
     Nat.mul_le_mul_right FIELD_ELEMENTS_PER_CELL (Nat.succ_le_of_lt hci)
   unfold computedCosetEvals
-  rw [Array.size_extract, size_extendedEvaluations p hp, Nat.min_eq_left hstop, Nat.succ_mul]
+  rw [dite_eq_left hp, Array.size_extract, size_extendedEvaluations p hp, Nat.min_eq_left hstop,
+    Nat.succ_mul]
   omega
 
 /-- Each computed cell decodes to the values of the polynomial on its coset. -/
@@ -43,10 +48,10 @@ theorem cellToCosetEvals_fk20Cell (setup : TrustedSetup) {p : PolynomialCoeff}
       .ok (computedCosetEvals p cellIndex) := by
   have hcell : (fk20CellsAndProofs setup p).1[cellIndex]! =
       cosetEvalsToCell (computedCosetEvals p cellIndex) := by
-    change (cellsOfExtendedEvaluations (extendedEvaluations p))[cellIndex]! = _
-    unfold cellsOfExtendedEvaluations
-    rw [getElem!_pos _ cellIndex (by simp [hci]), Array.getElem_map, Array.getElem_range]
-    rfl
+    rw [fk20CellsAndProofs_fst setup hp]
+    unfold cellsOfExtendedEvaluations computedCosetEvals
+    rw [getElem!_pos _ cellIndex (by simp [hci]), Array.getElem_map, Array.getElem_range,
+      dite_eq_left hp]
   rw [hcell, cellToCosetEvals_cosetEvalsToCell _ (size_computedCosetEvals hp hci)]
 
 /-- Entry `j` of the computed values of a cell is the polynomial at its point of the domain. -/
@@ -65,6 +70,7 @@ theorem getElem!_computedCosetEvals {p : PolynomialCoeff} {cellIndex : CellIndex
   have hsize := size_computedCosetEvals hp hci
   rw [getElem!_pos _ j (by rw [hsize]; exact hj)]
   unfold computedCosetEvals
+  simp only [dite_eq_left hp]
   rw [Array.getElem_extract, ← getElem!_pos _ _ (by rw [size_extendedEvaluations p hp]; exact hm),
     getElem!_extendedEvaluations p hp _ hm, evaluatePolynomialcoeff_eq_evalPolyAt,
     rootsOfUnityBrp, getElem!_bitReversalPermutation _ _ (by

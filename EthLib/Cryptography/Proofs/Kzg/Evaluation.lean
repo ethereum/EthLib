@@ -51,7 +51,7 @@ theorem evalDomain_injective : Function.Injective evalDomain := by
 /-- Every domain point is a 4096th root of unity. -/
 theorem evalDomain_pow_width (i : Fin FIELD_ELEMENTS_PER_BLOB) :
     evalDomain i ^ FIELD_ELEMENTS_PER_BLOB = 1 := by
-  rw [← mem_rootsOfUnityBrp field_elements_per_blob_eq_two_pow
+  rw [← mem_rootsOfUnityBrp (hn := by decide) field_elements_per_blob_eq_two_pow
     field_elements_per_blob_dvd_modulus_sub_one]
   exact Array.mem_iff_getElem.mpr ⟨i.val, _, rfl⟩
 
