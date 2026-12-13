@@ -41,7 +41,7 @@ structure BlockEvent where
 
   From Gloas that node reads the payload that the block builds on, not its own payload. -/
   executionOptimistic : Bool
-  /-- From Gloas: the builder and the block hash that the bid of the block names. -/
+  /-- From Gloas, for store and block: the builder and the block hash that the bid names. -/
   bid : Option (BuilderIndex × Hash32)
   deriving DecidableEq, Repr
 
@@ -172,13 +172,16 @@ def toApiEvent (fork : Fork) (event : ObjectEvent preset fork) : Except Err ApiE
 
 end ObjectEvent
 
-/-- From Gloas: the builder and the block hash that the bid of a block names. -/
-def blockBid (block : BeaconBlock preset fork) : Option (BuilderIndex × Hash32) :=
-  if gloas : .glamsterdam ≤ fork then
+/-- From Gloas: the builder and the block hash that the bid of a block names.
+
+It gives none unless the store and the block, by the epoch of its slot, are from Gloas. -/
+def blockBid (config : Config) (block : BeaconBlock preset fork) :
+    Option (BuilderIndex × Hash32) :=
+  if gloas : .glamsterdam ≤ fork ∧ .glamsterdam ≤ blockFork config block then
     -- The source: the builder index and the block hash of the message of the signed bid.
-    let bid := (block.body.signedExecutionPayloadBid gloas).message
+    let bid := (block.body.signedExecutionPayloadBid gloas.1).message
     some (bid.builderIndex, bid.blockHash)
-  -- Before Gloas a block has no bid.
+  -- A block before Gloas has no bid, even in a store from Gloas.
   else none
 
 /-- From Gloas: the payload event of an envelope. -/
@@ -287,16 +290,19 @@ That includes the payload of Fulu that the first block of Gloas builds on.
 It reads as verified even when it is not, unlike the source, a choice of EthLib.
 
 It fails when the root of the block cannot be computed. -/
-def blockEvent? (store : Store preset fork) (optimistic : OptimisticStore preset fork)
-    (signed : SignedBeaconBlock preset fork) : Except Err (Option BlockEvent) := do
+def blockEvent? (config : Config) (store : Store preset fork)
+    (optimistic : OptimisticStore preset fork) (signed : SignedBeaconBlock preset fork) :
+    Except Err (Option BlockEvent) := do
   let root ← SszType.hashTreeRoot signed.message
   -- EthLib's reading: a block that the store already holds gives no block event.
   if store.blocks.contains root then return none
-  -- The slot, the root and the optimistic flag of the block, and from Gloas the fields of its bid.
+  -- The slot, the root and the optimistic flag of the block.
+  --
+  -- A block from Gloas, by its epoch, also gives the fields of its bid.
   --
   -- The source: a request for a block resolves to its pending node.
   return some ⟨signed.message.slot, root, optimistic.isPendingOptimistic root signed.message,
-    blockBid signed.message⟩
+    blockBid config signed.message⟩
 
 /-- The store after a block, and the block event when the block is new to the store. -/
 def eventsOfBlockImport (config : Config) (checks : SignatureChecks)
@@ -304,7 +310,7 @@ def eventsOfBlockImport (config : Config) (checks : SignatureChecks)
     (optimistic : OptimisticStore preset fork) (signed : SignedBeaconBlock preset fork) :
     Except ForkChoiceError (Store preset fork × List (ObjectEvent preset fork)) := do
   -- The event reads the store before the block.
-  let event ← (blockEvent? store optimistic signed).mapError .ssz
+  let event ← (blockEvent? config store optimistic signed).mapError .ssz
   -- The source: the event comes when the fork choice imports the block; a failed import gives none.
   let after ← store.onBlock config checks sources signed
   return (after, (event.map .block).toList)
@@ -349,7 +355,8 @@ def publishBlockEvents (context : SubmitContext preset fork) (seen : Seen)
   match outcome with
   -- An integrated block also gives its block event, when the store did not hold it.
   | .integrated =>
-    return gossip ++ ((← blockEvent? context.store optimistic signed).map .block).toList
+    let event ← blockEvent? context.config context.store optimistic signed
+    return gossip ++ (event.map .block).toList
   | _ => return gossip
 
 /-- From Gloas: the events of an envelope that a client publishes, given the answer of the node. -/
