@@ -52,7 +52,6 @@ The tests compare only the code of that error, since the source fixes the code o
 
 Some files name a block by an object of EIP-1898, or by a hash written as a string.
 The tests also check how the reader reads that block parameter.
-For a method that the view does not serve, they do not check the result of the request.
 
 ## Methods that are not vendored
 
