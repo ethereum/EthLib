@@ -132,7 +132,7 @@ def getAncestorRoots (root terminal : Root) (acc : List Root := []) :
   match _found : store.blocks[root]? with
   | none => throw (.unknownBlock root)
   | some block => do
-    -- A block at a slot no later than the terminal block: the terminal is not a strict ancestor.
+    -- The walk ends with no roots at a block whose slot is not above the terminal block.
     let terminalBlock ← store.block terminal
     if block.slot ≤ terminalBlock.slot then return []
     -- The block goes in front of the roots found so far.

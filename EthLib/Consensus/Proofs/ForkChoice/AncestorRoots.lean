@@ -112,13 +112,13 @@ theorem slot_lt_of_getAncestorRoots {root terminal : Root} {acc roots : List Roo
 
 /-- A walk from a known block fails when the store does not hold the terminal block. -/
 theorem getAncestorRoots_eq_error_of_unknown_terminal {root terminal : Root} {acc : List Root}
-    (rootKnown : (store.blocks[root]?).isSome) (terminalUnknown : store.blocks[terminal]? = none) :
+    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
+    (missing : store.blocks[terminal]? = none) :
     store.getAncestorRoots root terminal acc = .error (.unknownBlock terminal) := by
   unfold getAncestorRoots
   split
-  · rename_i found
-    simp [found] at rootKnown
-  · simp [Store.block, terminalUnknown, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+  · simp_all
+  · simp [Store.block, missing, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
 /-- The walk back to a root of a longer walk returns the roots after it, whatever roots it holds.
 
