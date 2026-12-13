@@ -10,10 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the fast confirmation walk from a known block back to a terminal block fails when the store does not hold the terminal block ([#6254](https://github.com/ethereum/EthLib/pull/6254), fixes [#6184](https://github.com/ethereum/EthLib/issues/6184)).
-  `Store.getAncestorRoots_of_unknown_terminal` (new, `Consensus/Proofs/ForkChoice/AncestorRoots.lean`) states that the walk returns the unknown block error for the terminal root.
-  The doc of the walk no longer says that the list is empty when the terminal block is not in the chain of the block.
-  It now says that the list is empty when the walk reaches a block at a slot no later than the terminal block.
-  It also says that the walk fails when the store does not hold a root that it reads.
+  `Store.getAncestorRoots_eq_error_of_unknown_terminal` (new, `Consensus/Proofs/ForkChoice/AncestorRoots.lean`) states that the walk returns the unknown block error for the terminal root.
+  The doc of the walk says that it fails when the store does not hold a root that it reads.
   No existing statement changes.
 
 - In Lean, the proofs about SSTORE share its successful walk ([#6250](https://github.com/ethereum/EthLib/pull/6250), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
