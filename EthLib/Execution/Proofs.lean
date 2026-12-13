@@ -12,7 +12,6 @@ public import EthLib.Execution.Proofs.History
 public import EthLib.Execution.Proofs.Network
 public import EthLib.Execution.Proofs.Rpc
 public import EthLib.Execution.Proofs.State
-public import EthLib.Execution.Proofs.SystemContracts
 public import EthLib.Execution.Proofs.Transactions
 public import EthLib.Execution.Proofs.Trie
 

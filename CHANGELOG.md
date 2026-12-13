@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the system contracts have distinct addresses, and none sits at the system address ([#6240](https://github.com/ethereum/EthLib/pull/6240)).
+  `Execution/Proofs/Blocks/SystemCall/Contract.lean`: `SystemContract.SYSTEM_CONTRACTS_addresses_nodup` and `SystemContract.systemContracts_addresses_nodup` (new) give the distinct addresses, in the table and at each fork.
+  `SystemContract.address_ne_SYSTEM_ADDRESS_of_mem_SYSTEM_CONTRACTS` (new) shows that no system contract is at the caller of the system calls.
+  No existing statement changes.
+
 - In Lean on the PQ branch, the refund of a frame transaction can save more than a fifth of its execution gas only through its state gas ([#6193](https://github.com/ethereum/EthLib/pull/6193)).
   The cap is a fifth of the gas used before the refund, state gas included.
   `Execution/Proofs/Transactions/FrameRefund.lean`: `lt_min_frameRefundCap_iff` (new) gives the three bounds under which the saved gas exceeds a fifth of the execution gas.
