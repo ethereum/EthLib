@@ -756,11 +756,11 @@ theorem servesReceipts_lastIncomplete {stored : Hash32 → Option (List Item)} {
   simp [servesReceipts, servesReceiptsFrom, h, List.isPrefixOf,
     show ¬EthVersion.eth70 < .eth70 by decide]
 
-/-- From eth/70 with the flag set, one list for a nonempty request passes the rule on the lists.
+/-- From eth/70, with the flag set, this states when one list answers a nonempty request.
 
-It passes exactly when the list is a proper prefix of the stored list of the first block.
+The list passes the rule on the lists exactly when it is a proper prefix of the first block's list.
 
-The stored list is read from the first index on.
+That list is the stored list of the first block, read from the first index on.
 
 The list may be empty, the cut tail may not, and the later blocks need not be known.
 
@@ -822,7 +822,11 @@ private theorem map_snd_prefix {full : List Item} {sizes : List Nat}
 
 /-- From eth/70, a node keeps its held receipts and one list that cuts its first requested block.
 
-The held receipts start the stored list of that block, and the request asks from the next one.
+The answer is one list with the flag set.
+
+It passes the rule on the lists for the request at the first index, the number of held receipts.
+
+The held receipts start the stored list of that block.
 
 The complete, held and returned receipts carry the sizes of their encodings.
 
