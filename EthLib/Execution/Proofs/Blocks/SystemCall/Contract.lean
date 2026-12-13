@@ -492,6 +492,10 @@ theorem address_ne_SYSTEM_ADDRESS_of_mem_SYSTEM_CONTRACTS {contract : SystemCont
 theorem SYSTEM_CONTRACTS_addresses_nodup : (SYSTEM_CONTRACTS.map (·.address)).Nodup := by
   decide
 
+/-- The system contracts have distinct names, the keys of the contracts in the chain config. -/
+theorem SYSTEM_CONTRACTS_names_nodup : (SYSTEM_CONTRACTS.map (·.name)).Nodup := by
+  decide
+
 /-- The system contracts of a fork have distinct addresses. -/
 theorem systemContracts_addresses_nodup (fork : Fork) :
     ((systemContracts fork).map (·.address)).Nodup :=
