@@ -151,7 +151,7 @@ Past the timeout, it also fails when applying the best update fails. -/
 theorem processLightClientStoreForceUpdate_eq_ok_iff
     {store after : LightClientStore preset fork} {currentSlot : Slot} :
     processLightClientStoreForceUpdate store currentSlot = .ok after ↔
-      -- The timeout is the finalized slot of the store plus the slots of one sync committee period.
+      -- The timeout is the finalized slot of the store plus the update timeout of the preset.
       let timeout := store.finalizedHeader.beacon.slot.toNat + preset.UPDATE_TIMEOUT.toNat
       .altair ≤ fork ∧ timeout < 2 ^ 64 ∧
         -- After the timeout, the store applies the best update that it kept, and then drops it.

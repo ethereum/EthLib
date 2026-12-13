@@ -24,7 +24,7 @@ The client checks the update against the committees that it knows, then applies 
 
 A header becomes finalized once at least two thirds of the committee sign an update that proves it.
 
-When no such update comes for a whole period, the client may force the best update it has seen.
+When no such update comes within the update timeout, the client may force the best update it has.
 
 The rules depend on the fork of the store, and on the fork of each header's slot.
 
@@ -685,7 +685,7 @@ def applyLightClientUpdate (store : LightClientStore preset fork)
     return store
   return store
 
-/-- The store after a forced update, when no finalized header came for a whole period.
+/-- The store after a forced update, when no finalized header came within the update timeout.
 
 The slot after which the update is forced is a 64-bit sum, which fails when it overflows. -/
 def processLightClientStoreForceUpdate (store : LightClientStore preset fork)
