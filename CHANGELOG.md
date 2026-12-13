@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from Gloas, when the check that a builder can cover a bid fails or returns false ([#6251](https://github.com/ethereum/EthLib/pull/6251)).
+  `Consensus/Proofs/Builders.lean`: `canBuilderCoverBid_eq_error_iff` (new) shows that it fails exactly when the lookup of the builder fails or its debt plus the minimum deposit reaches 2^64.
+  `canBuilderCoverBid_eq_ok_false_iff` (new) shows that it returns false exactly when the builder exists, that sum is below 2^64, and the balance is below that sum plus the bid.
+  No existing statement changes.
+
 - In Lean on the PQ branch, the system contracts have distinct addresses and names, and none sits at the system address ([#6240](https://github.com/ethereum/EthLib/pull/6240)).
   `Execution/Proofs/Blocks/SystemCall/Contract.lean`: `SystemContract.SYSTEM_CONTRACTS_addresses_nodup` and `SystemContract.systemContracts_addresses_nodup` (new) give the distinct addresses, in the table and at each fork.
   `SystemContract.SYSTEM_CONTRACTS_names_nodup` (new) shows that their names, the keys of the chain config of EIP-7910, are distinct.

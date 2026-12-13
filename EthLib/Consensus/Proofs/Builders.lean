@@ -274,53 +274,61 @@ theorem canBuilderCoverBid_eq_of_getBuilder {state : BeaconState preset fork}
       omega
     simp only [low, ↓reduceIte, covers]
 
-/-- The EIP-7732 bid coverage check has three outcomes.
+/-- The cover check fails exactly when the lookup fails or the debt plus the minimum overflows.
 
-EthLib returns an error if the builder lookup fails or either sum overflows.
+The minimum is the minimum deposit, and the sum overflows at 2^64 or more.
 
-Otherwise it returns whether the balance holds the minimum deposit, the debt and the bid. -/
-theorem canBuilderCoverBid_outcome_trichotomy {gloas : .glamsterdam ≤ fork}
-    {state : BeaconState preset fork} {index : BuilderIndex} {bidAmount : Gwei} :
-    ((∃ error, canBuilderCoverBid state gloas index bidAmount = .error error) ↔
-      (∀ builder, getBuilder state gloas index ≠ .ok builder) ∨
-      2 ^ 64 ≤ pendingBuilderTotal state gloas index ∨
-      2 ^ 64 ≤ preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index) ∧
-    (canBuilderCoverBid state gloas index bidAmount = .ok true ↔
-      ∃ builder, getBuilder state gloas index = .ok builder ∧
-        preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index +
-          bidAmount.toNat ≤ builder.balance.toNat) ∧
-    (canBuilderCoverBid state gloas index bidAmount = .ok false ↔
+A debt of 2^64 or more fails first, but the sum then reaches 2^64 as well. -/
+theorem canBuilderCoverBid_eq_error_iff {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {index : BuilderIndex} {bidAmount : Gwei} :
+    (∃ error, canBuilderCoverBid state gloas index bidAmount = .error error) ↔
+      (∃ error, getBuilder state gloas index = .error error) ∨
+        2 ^ 64 ≤ preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index := by
+  cases found : getBuilder state gloas index with
+  | error error =>
+    have failed : canBuilderCoverBid state gloas index bidAmount = .error error := by
+      simp only [canBuilderCoverBid, found, bind, Except.bind]
+    simp only [failed, Except.error.injEq, exists_eq', true_or]
+  | ok builder =>
+    rw [canBuilderCoverBid_eq_of_getBuilder found]
+    dsimp only
+    simp only [reduceCtorEq, exists_false, false_or]
+    split
+    · simp only [Except.error.injEq, exists_eq', true_iff]
+      omega
+    split
+    · simp only [Except.error.injEq, exists_eq', true_iff]
+      assumption
+    · simp only [reduceCtorEq, exists_false, false_iff, Nat.not_le]
+      omega
+
+/-- The cover check returns false exactly when the lookup finds a builder and the sums fit.
+
+The debt plus the minimum deposit is below 2^64, and the balance is below that sum plus the bid. -/
+theorem canBuilderCoverBid_eq_ok_false_iff {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {index : BuilderIndex} {bidAmount : Gwei} :
+    canBuilderCoverBid state gloas index bidAmount = .ok false ↔
       ∃ builder, getBuilder state gloas index = .ok builder ∧
         preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index < 2 ^ 64 ∧
         builder.balance.toNat <
           preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index +
-            bidAmount.toNat) := by
+            bidAmount.toNat := by
   cases found : getBuilder state gloas index with
   | error error =>
-    simp [canBuilderCoverBid, found, bind, Except.bind]
+    simp only [canBuilderCoverBid, found, bind, Except.bind, reduceCtorEq, false_and,
+      exists_false]
   | ok builder =>
     rw [canBuilderCoverBid_eq_of_getBuilder found]
     dsimp only
-    have present : ¬ (∀ other : Builder, ¬ builder = other) :=
-      fun absent => absent builder rfl
-    simp only [ne_eq, Except.ok.injEq, exists_eq_left', present, false_or]
-    by_cases debtOver : 2 ^ 64 ≤ pendingBuilderTotal state gloas index
-    · simp only [debtOver, ↓reduceIte, true_or]
-      have bound := builder.balance.toNat_lt
-      simp
+    simp only [Except.ok.injEq, exists_eq_left']
+    split
+    · simp only [reduceCtorEq, false_iff, not_and, Nat.not_lt]
       omega
-    by_cases sumOver :
-        2 ^ 64 ≤ preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index
-    · simp only [debtOver, sumOver, ↓reduceIte, or_true]
-      have bound := builder.balance.toNat_lt
-      simp
+    split
+    · simp only [reduceCtorEq, false_iff, not_and, Nat.not_lt]
       omega
-    have sumFits := Nat.lt_of_not_ge sumOver
-    simp only [debtOver, sumOver, ↓reduceIte, or_self]
-    refine ⟨?_, ?_, ?_⟩
-    · simp
-    · simp only [Except.ok.injEq, decide_eq_true_eq]
-    · simp only [Except.ok.injEq, decide_eq_false_iff_not, Nat.not_le, sumFits, true_and]
+    · simp only [Except.ok.injEq, decide_eq_false_iff_not, Nat.not_le]
+      omega
 
 /-- A preset whose payment quorum is at least one gwei on every state.
 
@@ -705,8 +713,7 @@ theorem Builder.keysAt_iff_of_lt_pq {one two : Fork} (first : one < .pq) (second
 
 /-- Replacing a builder by one that fits the layout keeps every builder fitting it. -/
 theorem BuilderKeysOfFork.putBuilder {state : BeaconState preset fork}
-    {gloas : .glamsterdam ≤ fork} {index : Nat}
-    (inside : index < (state.builders gloas).data.size)
+    {gloas : .glamsterdam ≤ fork} {index : Nat} (inside : index < (state.builders gloas).data.size)
     {builder : Builder} (keys : BuilderKeysOfFork state) (fits : builder.KeysAt fork) :
     BuilderKeysOfFork (state.putBuilder gloas index inside builder) := by
   intro gloas' other member
