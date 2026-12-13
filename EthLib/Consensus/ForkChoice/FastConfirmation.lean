@@ -122,7 +122,9 @@ def getCurrentTarget (head : Root) : Except ForkChoiceError Checkpoint := do
 
 /-- The roots from a block back to a terminal block, oldest first, without the terminal block.
 
-The list is empty when the terminal block is not in the chain of the block.
+The list is empty when the walk reaches a block at a slot no later than the terminal block.
+
+The walk fails when the store does not hold a root that it reads, the terminal block included.
 
 A parent at a slot no lower than its child is an error, so that the walk ends. -/
 def getAncestorRoots (root terminal : Root) (acc : List Root := []) :
