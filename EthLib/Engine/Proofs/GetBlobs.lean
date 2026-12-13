@@ -135,19 +135,21 @@ theorem toCellsAndProofsV1_eq_none_iff (p : PooledBlob) (indices : List (Fin CEL
 
 /-- A pool that holds only a blob and its blob proof can answer for it in version 1 alone. -/
 theorem exists_toV1_only :
-    ∃ p : PooledBlob, p.toV1.isSome ∧ p.toV2 = none ∧ ∀ indices, p.toV4 indices = none := by
+    ∃ p : PooledBlob,
+      p.toV1.isSome ∧ p.toV2 = none ∧ ∀ indices, p.toCellsAndProofsV1 indices = none := by
   let p : PooledBlob :=
     ⟨some (Vector.replicate _ 0), some ⟨Vector.replicate 48 0⟩, Vector.replicate _ none⟩
   refine ⟨p, rfl, (toV2_eq_none_iff p).mpr (.inr ⟨⟨0, by decide⟩, rfl⟩), fun indices => ?_⟩
-  exact (toV4_eq_none_iff p indices).mpr (by dsimp only [p]; decide)
+  exact (toCellsAndProofsV1_eq_none_iff p indices).mpr (by dsimp only [p]; decide)
 
 /-- A pool that holds only cells can answer for the blob in version 4 alone. -/
 theorem exists_toV4_only :
-    ∃ p : PooledBlob, (∀ indices, (p.toV4 indices).isSome) ∧ p.toV1 = none ∧ p.toV2 = none := by
+    ∃ p : PooledBlob,
+      (∀ indices, (p.toCellsAndProofsV1 indices).isSome) ∧ p.toV1 = none ∧ p.toV2 = none := by
   let p : PooledBlob :=
     ⟨none, none, Vector.replicate _ (some (Vector.replicate _ 0, ⟨Vector.replicate 48 0⟩))⟩
-  have holds : p.holdsCell = true := by dsimp only [p]; decide
-  exact ⟨p, fun indices => by simp [toV4, holds], rfl, rfl⟩
+  have holds : p.holdsAnyCell = true := by dsimp only [p]; decide
+  exact ⟨p, fun indices => by simp [toCellsAndProofsV1, holds], rfl, rfl⟩
 
 /-- A pool can answer in versions 2 and 3 with a blob and all its cells but no blob proof. -/
 theorem exists_toV2_isSome_toV1_eq_none :
@@ -162,8 +164,7 @@ end PooledBlob
 
 /-- From Fusaka, version 1 is an unsupported fork. -/
 theorem getBlobsV1_of_fusaka (pool : BlobPool) {fork : Fork} (hashes : List VersionedHash)
-    (h : .fusaka ≤ fork) :
-    getBlobsV1 pool fork hashes = .error (.unsupportedFork (some fork)) := by
+    (h : .fusaka ≤ fork) : getBlobsV1 pool fork hashes = .error (.unsupportedFork (some fork)) := by
   simp [getBlobsV1, h, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
 /-- Before Fusaka, version 1 answers each hash in turn, or fails on a too large request. -/
@@ -246,8 +247,7 @@ theorem getBlobsV2_eq (pool : BlobPool) (hashes : List VersionedHash) :
 /-- The list answer of version 2 is the pool's blob and cell proofs for each hash in turn. -/
 theorem getBlobsV2_eq_some {pool : BlobPool} {hashes : List VersionedHash}
     {l : List BlobAndProofV2} (h : getBlobsV2 pool hashes = .ok (some l)) :
-    pool.serving = true ∧
-      hashes.mapM (fun h => (pool.lookup h).bind PooledBlob.toV2) = some l := by
+    pool.serving = true ∧ hashes.mapM (fun h => (pool.lookup h).bind PooledBlob.toV2) = some l := by
   rw [getBlobsV2_eq] at h
   cases hc : checkRequestSize pool.maxRequest hashes.length <;> simp only [hc, Except.map] at h
   · cases h
@@ -729,8 +729,7 @@ theorem blobCellsOfJson_json (x : BlobCellsAndProofsV1) :
         (Serialization.JsonRpc.dataJson ·.toList)) (x.cells.map (·.map Prod.fst)) :=
     listJson_map_option _ _ _ (fun o => by cases o <;> rfl)
   have c2 : Serialization.JsonRpc.listJson
-      (Serialization.JsonRpc.optionJson (Serialization.JsonRpc.dataJson ·.2.bytes.toList))
-        x.cells =
+      (Serialization.JsonRpc.optionJson (Serialization.JsonRpc.dataJson ·.2.bytes.toList)) x.cells =
       Serialization.JsonRpc.listJson (Serialization.JsonRpc.optionJson
         (Serialization.JsonRpc.dataJson ·.bytes.toList)) (x.cells.map (·.map Prod.snd)) :=
     listJson_map_option _ _ _ (fun o => by cases o <;> rfl)
@@ -784,8 +783,7 @@ theorem blobCellsOfJson_nulls {j : Lean.Json} {x : BlobCellsAndProofsV1}
       fs.lookup "blob_cells" = some (.arr cells) ∧ fs.lookup "proofs" = some (.arr proofs) ∧
       cells.size = proofs.size ∧ x.cells.length = cells.size ∧
       (∀ i (hc : i < cells.size) (hp : i < proofs.size), cells[i].isNull = proofs[i].isNull) ∧
-      ∀ i (hx : i < x.cells.length) (hc : i < cells.size),
-        x.cells[i].isNone = cells[i].isNull := by
+      ∀ i (hx : i < x.cells.length) (hc : i < cells.size), x.cells[i].isNone = cells[i].isNull := by
   unfold blobCellsOfJson at h
   rcases hf : Serialization.JsonRpc.fields "blobCells" j with e | fs
   · simp [hf, bind, Except.bind] at h
