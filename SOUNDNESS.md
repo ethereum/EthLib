@@ -5129,6 +5129,7 @@ The excess is zero once the active stake reaches one increment, below which the 
 The bound holds for whatever shuffling the store reads the committees from, so it needs no agreement between the shuffling of the head and its pulled-up state.
 It needs the checked read of the active validators of the state that gives the balances to succeed, as the rule's read of the total active balance does.
 `Store.sub_computeCommitteeWeightBetweenSlots_le_remaining` (same file) bounds the same difference by the stake of the active validators in the committees from the slot after the range so far to a last slot, plus the same excess.
+It is a standalone bound: `TargetCountBounds.of_committees_to_come` now goes through the equivalence of the two stake bounds instead.
 It reads the committees from the head state, and the range and those slots must hold every slot of an epoch of at least one slot.
 Only a last slot at the end of that epoch gives the slots still to come; a later one adds committees of the next epoch.
 Each validator active in the source of balances must also be active in the head state in that epoch.
@@ -5465,7 +5466,8 @@ The honest unslashed validators outside those committees must hold the honest sh
 Neither Byzantine validators nor slashed honest validators contribute to the stake that meets this bound.
 The rule rounds the weight still to vote down to a whole percent, which only lowers its count, so the rounding adds no term.
 
-`TargetCountBounds.of_committees_to_come` (same file) derives the second assumption from Assumption 2 on the committees still to come.
+`TargetCountBounds.of_committees_to_come` (same file) derives the second assumption from a bound on the committees still to come.
+That bound adapts Assumption 2 of [arXiv 2405.00549v4](https://arxiv.org/abs/2405.00549v4) (§3.2) and is stronger than it by the excess and the margin.
 It reads those committees from the head state and the balances from the pulled-up state.
 Its stake sums the active stake in those committees and the same excess.
 Their honest unslashed members must hold the honest share of that sum, plus a third of the margin.
@@ -5484,8 +5486,10 @@ For slots of at least 2 ms, that is at most `2^63 - 1`, so adding up to `2^63` s
 `latest_slot_add_epoch_lt_minimal` proves it for minimal with 6000 ms per slot and 8 slots per epoch.
 
 `Store.remaining_stake_bound_iff_committees_to_come` (`Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) proves that the premises of the two theorems agree for the same reads.
-The two committee reads must succeed on the same head and split the current epoch, of at least one slot, at the current slot.
-So the current slot is not 0.
+The rule reads only the committees so far, and computes the weight still to vote as the total less their weight.
+The paper reads the committees still to come instead.
+The theorem takes both reads, on the same head, and they must split the current epoch at the current slot.
+The read of the slot before the current one must succeed, as in the rule, so the current slot is not 0.
 The size `N` of the head state's registry must stay within its limit and satisfy `N * (MAX_COMMITTEES_PER_SLOT + 1) * SLOTS_PER_EPOCH < 2^64`.
 Each validator active for that epoch in the head state then belongs to exactly one of the two reads (`Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_active`).
 The pulled-up state's epoch must be the store's, at most `MAX_SEED_LOOKAHEAD` epochs after the head state's.

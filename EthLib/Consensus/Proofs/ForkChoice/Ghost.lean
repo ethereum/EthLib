@@ -67,9 +67,8 @@ theorem computeProposerScore_exists {config : Config} {cap : ℕ}
   obtain ⟨active, activeOk⟩ := getTotalActiveBalance_exists within (by have := fits.total; omega)
   -- Each unslashed active index is an active index of the registry.
   have subset : ∀ v ∈ (unslashedActiveBalances state).map (·.1),
-      v ∈ getActiveValidatorIndices state (getCurrentEpoch state) := by
-    intro v member
-    exact mem_getActiveValidatorIndices_of_mem_unslashedActiveBalances member
+      v ∈ getActiveValidatorIndices state (getCurrentEpoch state) :=
+    fun _ member => mem_getActiveValidatorIndices_of_mem_unslashedActiveBalances member
   obtain ⟨total, totalOk⟩ :=
     getTotalBalance_exists_of_subset (getTotalActiveBalance_ok activeOk) subset
   obtain ⟨-, -, totalEq⟩ := getTotalBalance_ok_iff_stake.mp totalOk

@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the two premises on the honest stake still to vote for fast confirmation agree ([#6235](https://github.com/ethereum/EthLib/pull/6235)).
+  The rule reads the committees so far, and the paper those still to come.
+  The two reads split the current epoch at the current slot, on one head.
+  `Store.remaining_stake_bound_iff_committees_to_come` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) equates the two inequalities.
+  The pulled-up state must be at the store's epoch, and the store's epoch at most `MAX_SEED_LOOKAHEAD` epochs after the head state's.
+  The registry of the head state must stay within its limit, with `N * (MAX_COMMITTEES_PER_SLOT + 1) * SLOTS_PER_EPOCH < 2^64` for its size `N`.
+  `Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_active` and `Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp` (new, same file) place each validator active in the head state, or in the pulled-up state, in exactly one of the two reads.
+  `mem_getActiveValidatorIndices_of_mem_unslashedActiveBalances` (new, `Consensus/Proofs/ForkChoice/Supporters.lean`) shows that each unslashed active index is active.
+  `computeEpochAtSlot_of_add_one_eq` (new, `Consensus/Proofs/Time.lean`) places the slot just before the next epoch in the current one.
+  `slotsPerEpoch_pos_of_add_one_eq` (new, same file) shows that such a slot implies an epoch of at least one slot.
 - In Lean, the times at which the millisecond clock reads a slot, and when it fails ([#6232](https://github.com/ethereum/EthLib/pull/6232)).
   `Consensus/Proofs/Time.lean`: `computeSlotAtTimeMs_ok_iff` (new) gives the exact interval of milliseconds that maps to a slot.
   The start of the next slot need not fit in 64 bits, and the interval is empty for a zero slot duration.
@@ -1174,17 +1184,9 @@ Not yet released.
   It holds under the two assumptions of SOUNDNESS.md, A4, on the accepted checks of the run from genesis.
   `signedConflict_of_slashingEvidence` (new, same file) is the step from a slashing in a tail to those signatures, which `signedConflict_of_accountable` now reads; its statement is unchanged.
 
-- In Lean, the two premises on the honest stake still to vote for fast confirmation agree ([#6235](https://github.com/ethereum/EthLib/pull/6235)).
-  The two committee reads split the current epoch at the current slot, on one head.
-  `Store.remaining_stake_bound_iff_committees_to_come` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) equates the two inequalities.
-  The store's epoch must be at most `MAX_SEED_LOOKAHEAD` epochs after the head state's, and the registry and committee products must meet their bounds.
-  `Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_active` and `Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp` (new, same file) place each validator active in the head state, or in the pulled-up state, in exactly one of the two reads.
-  `mem_getActiveValidatorIndices_of_mem_unslashedActiveBalances` (new, `Consensus/Proofs/ForkChoice/Supporters.lean`) shows that each unslashed active index is active.
-  `computeEpochAtSlot_of_add_one_eq` (new, `Consensus/Proofs/Time.lean`) places the slot just before the next epoch in the current one.
-
 - In Lean, `TargetCountBounds.of_committees_to_come` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) derives the second bound of the fast confirmation target count from a bound on the honest unslashed stake in the remaining committees read from the head (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes the first bound, on the committees so far, as a premise.
-  It applies `TargetCountBounds.of_remaining` through the equivalence above, with balances from the pulled-up head state.
+  It applies `TargetCountBounds.of_remaining` through `Store.remaining_stake_bound_iff_committees_to_come`, with balances from the pulled-up head state.
   It holds when the store's epoch is at most `MAX_SEED_LOOKAHEAD` epochs after the head state's, and says nothing otherwise.
   It also asks that the latest slot of a 64-bit time, plus one epoch, fit in 64 bits.
   `Store.mem_getActiveValidatorIndices_of_getPulledUpHeadState` (new, same file) shows that the validators active in the pulled-up state are then active in the head state.

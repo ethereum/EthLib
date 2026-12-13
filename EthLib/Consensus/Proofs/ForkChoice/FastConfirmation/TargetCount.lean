@@ -21,7 +21,7 @@ It adds the honest share of the slots still to come.
 
 This file derives that honest count from a bound on the Byzantine stake.
 
-It relates the honest stake outside the committees so far to that in those still to come.
+It also derives the second bound from one on the committees still to come.
 -/
 
 @[expose] public section
@@ -178,7 +178,6 @@ section
 
 variable {head : Root} {headState : BeaconState preset fork}
   {slot epochStart lastSlot epochEnd : Slot} {earlier later : Std.TreeSet ValidatorIndex}
-  (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
   (headStateOk : store.blockState head = .ok headState) (within : headState.RegistryWithinLimit)
   (committeeRoom : headState.validators.data.size *
     (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
@@ -188,7 +187,7 @@ variable {head : Root} {headState : BeaconState preset fork}
   (endNat : epochEnd.toNat + 1 = epochStart.toNat + preset.SLOTS_PER_EPOCH.toNat)
   (earlierOk : store.getCommitteesBetweenSlots head epochStart lastSlot = .ok earlier)
   (laterOk : store.getCommitteesBetweenSlots head slot epochEnd = .ok later)
-include positive headStateOk within committeeRoom startOk lastOk endNat earlierOk laterOk
+include headStateOk within committeeRoom startOk lastOk endNat earlierOk laterOk
 
 /-- Each active validator belongs to exactly one of two adjacent reads of an entire epoch.
 
@@ -200,15 +199,15 @@ theorem not_mem_iff_mem_getCommitteesBetweenSlots_of_active {v : ValidatorIndex}
     v ∉ earlier ↔ v ∈ later := by
   have lastNat := subChecked_ok_iff.mp lastOk
   simp only [UInt64.toNat_one] at lastNat
+  have startNat := (computeStartSlotAtEpoch_ok_iff.mp startOk).2
+  have positive := slotsPerEpoch_pos_of_add_one_eq startOk endNat
   constructor
   · -- Together the reads cover every slot of the epoch.
-    have startNat := (computeStartSlotAtEpoch_ok_iff.mp startOk).2
     exact mem_getCommitteesBetweenSlots_of_not_mem positive headStateOk earlierOk (by omega)
       laterOk startNat.le (by rw [Nat.succ_mul]; omega) active
   · -- Distinct slots of one epoch have disjoint committees.
     intro inLater inEarlier
-    have endEpoch := computeEpochAtSlot_of_add_one_eq (UInt64.lt_iff_toNat_lt.mpr positive)
-      startOk endNat
+    have endEpoch := computeEpochAtSlot_of_add_one_eq startOk endNat
     have firstEpoch := computeEpochAtSlot_computeStartSlotAtEpoch
       (UInt64.lt_iff_toNat_lt.mpr positive) startOk
     exact not_mem_getCommitteesBetweenSlots_of_mem headStateOk within committeeRoom earlierOk
@@ -225,8 +224,9 @@ include stateOk slotOk stateEpoch near
 
 /-- Each validator active in the pulled-up state belongs to exactly one of the two reads.
 
-The pulled-up state is at the store's epoch, at most `MAX_SEED_LOOKAHEAD` after the head state's.
--/
+The pulled-up state must be at the store's epoch.
+
+That epoch must be at most `MAX_SEED_LOOKAHEAD` epochs after the head state's. -/
 theorem not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp {v : ValidatorIndex}
     (active : v ∈ getActiveValidatorIndices state (getCurrentEpoch state)) :
     v ∉ earlier ↔ v ∈ later := by
@@ -236,16 +236,20 @@ theorem not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp {v : ValidatorInde
   have headActive :=
     mem_getActiveValidatorIndices_of_getPulledUpHeadState stateOk headStateOk epochOk near active
   rw [stateEpoch] at headActive
-  exact not_mem_iff_mem_getCommitteesBetweenSlots_of_active positive headStateOk within
+  exact not_mem_iff_mem_getCommitteesBetweenSlots_of_active headStateOk within
     committeeRoom startOk lastOk endNat earlierOk laterOk headActive
 
 variable {J : Set ValidatorIndex} [DecidablePred (· ∈ J)]
 
 /-- The stake bound outside the earlier committees holds exactly when that on the later ones does.
 
-Both bounds read the same total, excess and margin, and `J` stands for the honest validators.
+Both bounds read the same total, excess and margin, over the honest set.
 
-Neither bound is proved: Assumption 2 of arXiv 2405.00549v4, §3.2, stays an assumption on the run.
+Neither bound is proved: both adapt Assumption 2 of [arXiv 2405.00549v4, §3.2][fcr] to the run.
+
+Limitation: silent when the head state is more than `MAX_SEED_LOOKAHEAD` epochs behind the store.
+
+[fcr]: https://arxiv.org/pdf/2405.00549v4#page=8
 -/
 theorem remaining_stake_bound_iff_committees_to_come (total : Gwei) (margin : ℕ) :
     let active := (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset
@@ -259,7 +263,7 @@ theorem remaining_stake_bound_iff_committees_to_come (total : Gwei) (margin : �
         300 * stake weight {v ∈ unslashed | v ∈ later ∧ v ∈ J} := by
   have same : ∀ v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset,
       v ∉ earlier ↔ v ∈ later := fun v member =>
-    not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp positive headStateOk within committeeRoom
+    not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp headStateOk within committeeRoom
       startOk lastOk endNat earlierOk laterOk stateOk slotOk stateEpoch near
       (List.mem_toFinset.mp member)
   -- Each unslashed active index is active, so the honest filters agree too.
@@ -523,8 +527,7 @@ theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
     simp only [epochEnd, UInt64.toNat_ofNat']
     rw [Nat.mod_eq_of_lt (by omega)]
     omega
-  have endEpoch :=
-    computeEpochAtSlot_of_add_one_eq (UInt64.lt_iff_toNat_lt.mpr positive) startOk endNat
+  have endEpoch := computeEpochAtSlot_of_add_one_eq startOk endNat
   -- The head state's registry is within the limit: by its type before Gloas, held from Gloas.
   have within : headState.RegistryWithinLimit := by
     by_cases gloas : .glamsterdam ≤ fork
@@ -537,7 +540,7 @@ theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
   obtain ⟨later, laterOk⟩ := Store.getCommitteesBetweenSlots_exists_of_epoch_le
     (first := slot) (last := epochEnd) fit headStateOk within slotOk (by omega) (by rw [endEpoch])
   -- The bound on the later committees is the bound outside the earlier ones for these reads.
-  exact (Store.remaining_stake_bound_iff_committees_to_come (J := J) positive headStateOk
+  exact (Store.remaining_stake_bound_iff_committees_to_come (J := J) headStateOk
     within committeeRoom startOk lastOk endNat participantsOk laterOk stateOk slotOk stateEpoch
     (near headState _ headStateOk epochOk) total margin).mpr
       (toCome state total slot epochStart epochEnd later stateOk totalOk slotOk startOk endNat
