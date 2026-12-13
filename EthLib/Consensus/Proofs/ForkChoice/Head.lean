@@ -10,7 +10,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.Store
 
 These proofs cover the children of a node, their weights, the boost and the walk to the head.
 
-The choice of the heaviest child keeps its root under any order of the children.
+The heaviest of a list of weighted nodes keeps its root under any order of the list.
 
 At every fork, the head descends from the justified block.
 
@@ -170,7 +170,7 @@ theorem chooseHeaviest_eq_of_perm {weighted reordered : List WeightedNode}
   simpa using chooseHeaviest_map_eq_of_perm id perm sameNode
 
 /-- Permuting the weighted nodes preserves the choice when a root and a tiebreaker name one node. -/
-theorem chooseHeaviest_eq_of_perm_of_tiebreaker_injective
+theorem chooseHeaviest_eq_of_perm_of_root_tiebreaker_injective
     {weighted reordered : List WeightedNode} (perm : weighted.Perm reordered)
     (injective : ∀ a ∈ weighted, ∀ b ∈ weighted,
       a.1.root = b.1.root → a.2.2 = b.2.2 → a.1 = b.1) :

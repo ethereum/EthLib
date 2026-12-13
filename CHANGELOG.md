@@ -9,10 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, LMD-GHOST picks the same block root among the weighted children of a node, whatever their order ([#6252](https://github.com/ethereum/EthLib/pull/6252)).
+- In Lean, the choice of the heaviest weighted node, the step that LMD-GHOST uses to pick a child, keeps its block root under any order of the list ([#6252](https://github.com/ethereum/EthLib/pull/6252)).
   `chooseHeaviest_root_eq_of_perm` (new, `Consensus/Proofs/ForkChoice/Head.lean`) states it for any permutation of the weighted nodes.
   `chooseHeaviest_eq_of_perm` (new, same file) keeps the whole chosen node when tied entries name the same node.
-  `chooseHeaviest_eq_of_perm_of_tiebreaker_injective` (new, same file) keeps it when a root and a tiebreaker name one node.
+  `chooseHeaviest_eq_of_perm_of_root_tiebreaker_injective` (new, same file) is its corollary for lists where a root and a tiebreaker name one node.
   `exists_perm_chooseHeaviest_eq_some_iff` (new, same file) shows that a node is chosen from some order exactly when it has a maximal entry.
   `compareWeighted_eq_eq_iff` and `foldl_heavier_eq_of_maximal` (new, same file) are the lemmas they use.
   No existing statement changes.
