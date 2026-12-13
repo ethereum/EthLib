@@ -24,14 +24,9 @@ namespace EthLib.Engine.Jwt
 
 open EthLib.Base
 
-private theorem encodeSextet_ne_dot (n : Nat) : Base64.encodeSextet n ≠ '.' := by
-  by_cases h : n < 64
-  · exact (by decide : ∀ i : Fin 64, Base64.encodeSextet i ≠ '.') ⟨n, h⟩
-  · simp [Base64.encodeSextet, show ¬n < 26 by omega, show ¬n < 52 by omega,
-      show ¬n < 62 by omega, show n ≠ 62 by omega]
-
-private theorem dot_ne_encodeSextet (n : Nat) : '.' ≠ Base64.encodeSextet n :=
-  Ne.symm (encodeSextet_ne_dot n)
+/-- No character of the alphabet is the compact-form separator `.`. -/
+private theorem dot_ne_encodeSextet : ∀ v : Fin 64, '.' ≠ Base64.encodeSextet v := by
+  decide
 
 private theorem dot_not_mem_encodeList :
     (bytes : List UInt8) → '.' ∉ Base64.encodeList bytes
