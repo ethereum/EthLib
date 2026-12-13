@@ -4664,7 +4664,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "ConsensusError",
    "docstring":
    "The JSON response of the finality or the optimistic update endpoint, as a `dict`.\n\nThe arguments are the name, the fork, the kind and the SSZ bytes of the latest update, or none."},
@@ -11001,7 +11002,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "The headers of a sync, step by step, from a bootstrap for a trusted block root.\n\nThe arguments are the names of the preset, the fork of the store and the fork of the bootstrap.\n\nThen come replacements of values of the configuration and the trusted block root.\n\nThen come the root of the genesis validators, the bootstrap in SSZ and the steps.\n\nA step is an update of a fork at a slot, an update forced at a slot, or an upgrade to a fork.\n\nEach step gives the finalized header, then the optimistic header, each a slot and two roots.\n\nEach update is checked with the BLS signature scheme."},
@@ -11035,7 +11037,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "The root of a block, given as bytes, and the bytes of its light client header, as a pair."},
@@ -11069,7 +11072,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "Whether the proofs of an update or a finality update, given as bytes, verify.\n\nThese are the checks of an update that read no store and no signature.\n\nThe attested header must be valid, and so must the finality branch.\n\nThe branch of the next sync committee must verify, or that committee must be zero."},
@@ -11103,7 +11107,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "Whether a new update, given as bytes, ranks above an old one for a forced update.\n\nThe first fork is that of the new update, and the second that of the old one.\n\nThe update of the earlier fork is first upgraded to the later fork."},
@@ -11136,7 +11141,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "The genesis block of a state, given as bytes, with a signature of zero bytes.\n\nNo proposer signs the genesis block, so its signature is 96 zero bytes."},
@@ -11170,7 +11176,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "The bootstrap that a full node serves for a block, from the block and its post state."},
@@ -11204,7 +11211,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "The update that a full node serves for a block, from the blocks and their post states.\n\nThe type names the update, the finality update or the optimistic update that it gives.\n\nThe first fork is that of the block, the second that of its parent, which the update takes.\n\nThe third is the fork of the finalized block, at or before the second, and can be Phase 0.\n\n`None` for the finalized block stands for a finalized block that the node does not know."},
@@ -11238,7 +11246,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "The SSZ bytes of a light client update, or of its finality or optimistic update.\n\nThe type names one of the three containers, and the update arrives in SSZ.\n\nThe arguments are the names of the preset, the fork and the type, and the update in SSZ."},
@@ -11271,7 +11280,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "The outcomes of light client messages at a full node, in turn.\n\nThe arguments are the names of the preset and the fork, and replacements of the configuration.\n\nThen come the time of genesis in milliseconds and the messages.\n\nA message is its topic, its time in milliseconds, its bytes and the latest update of the node."},
@@ -11305,7 +11315,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "The outcomes of light client messages at a light client, in turn.\n\nThe arguments are the names of the preset and the fork, and replacements of the configuration.\n\nThen come the time of genesis in ms, the trusted block root and the root of genesis validators.\n\nThen come the bootstrap in SSZ, whether the signature checks run, and the messages.\n\nA message is its topic, its time in milliseconds and its bytes.\n\nThe store processes every update, whatever its outcome."},

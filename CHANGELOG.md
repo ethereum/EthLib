@@ -4236,15 +4236,16 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `validateLightClientUpdate` and `applyLightClientUpdate` (`Consensus/LightClient/Sync.lean`) compare a period with the period of the store plus 1 in natural numbers (reported in [#6179](https://github.com/ethereum/EthLib/issues/6179)).
-  The sum was in `UInt64`, where it wrapped to 0 at the period `2^64 - 1`.
+- In Lean, `validateLightClientUpdate` and `applyLightClientUpdate` (`Consensus/LightClient/Sync.lean`) fail with `LightClientError.periodOverflow` (new constructor, code 22) when the store knows the next committee and its period is `2^64 - 1`, as the source does, where the sum of that period and 1 wrapped to 0 ([#6249](https://github.com/ethereum/EthLib/pull/6249), reported in [#6179](https://github.com/ethereum/EthLib/issues/6179)).
+  The source computes that sum in 64 bits, which fails on overflow, whatever the period of the update.
   That period needs one slot in each period, and then only a store at the last slot reaches it.
-  There `applyLightClientUpdate` keeps the committees of a store that knows the next committee, on an update of finalized period 0, where it moved them on.
-  `validateLightClientUpdate` accepts the same updates, since a signature period of 0 is a signature slot of 0, which fails the order of slots first.
-  Below that period the results do not change.
-  `applyLightClientUpdate_eq_ok_iff`, `processLightClientUpdate_eq_ok_iff`, `processLightClientUpdate_fields`, `processLightClientUpdate_maxActiveParticipants` and `validateLightClientUpdate_eq_ok_iff` (`Consensus/Proofs/LightClient/Sync.lean`) state the next period as `q.toNat = p.toNat + 1`, in place of `q = p + 1`.
-  `applyLightClientUpdate_currentSyncCommittee_of_period_le` (new, same file) shows that an update whose finalized period is not after that of the store keeps the current committee.
-  Migration: `q.toNat = p.toNat + 1` gives `q = p + 1` by `UInt64.toNat_inj`, `UInt64.toNat_add`, `simp` and `omega`, and the converse holds when `p.toNat < 2^64 - 1`.
+  `applyLightClientUpdate` succeeded there, and moved the committees on an update of finalized period 0; it now fails.
+  `validateLightClientUpdate` fails there with the new error once the earlier checks pass, where it failed with an unknown signature period or an irrelevant update.
+  Below that period the results do not change, and both now compare the next period in natural numbers.
+  `applyLightClientUpdate_eq_ok_iff` and `validateLightClientUpdate_eq_ok_iff` (`Consensus/Proofs/LightClient/Sync.lean`) add the condition that the period after that of the store fits in 64 bits when the store knows the next committee.
+  They, `processLightClientUpdate_eq_ok_iff` and `processLightClientUpdate_maxActiveParticipants` state the next period as `q.toNat = p.toNat + 1`, in place of `q = p + 1`.
+  Migration: a match on `LightClientError` handles `periodOverflow`.
+  `q.toNat = p.toNat + 1` gives `q = p + 1` by `UInt64.toNat_inj`, `UInt64.toNat_add`, `simp` and `omega`, and the converse holds when `p.toNat < 2^64 - 1`.
 
 - In Lean, `receiveReceiptsPart_held_of_servesReceipts` (`Execution/Proofs/Network/Receipts.lean`) takes a request `hash :: rest`, where it took `[hash]` ([#6247](https://github.com/ethereum/EthLib/pull/6247), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   From eth/70, with the flag set, a node that sends any nonempty request `hash :: rest` and gets back one list that passes the rule on the lists, `servesReceipts`, at `firstIndex = held.length`, keeps its held receipts followed by that list, with no completion and no root check.

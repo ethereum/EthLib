@@ -127,6 +127,10 @@ inductive LightClientError where
 
   The error gives the finalized root of the state, then the root of the given block. -/
   | finalizedNotOfState (stateFinalizedRoot blockRoot : Root)
+  /-- The period after that of the store leaves the 64-bit range.
+
+  The error gives the period of the store. -/
+  | periodOverflow (storePeriod : UInt64)
   deriving DecidableEq, Repr
 
 namespace LightClientError
@@ -154,6 +158,7 @@ def code : LightClientError → UInt32
   | .stateNotAtBlock .. => 19
   | .stateNotOfBlock .. => 20
   | .finalizedNotOfState .. => 21
+  | .periodOverflow _ => 22
 
 /-- The message of an error, with the values that its check compared. -/
 instance : ToString LightClientError where
@@ -209,6 +214,7 @@ instance : ToString LightClientError where
     | .finalizedNotOfState stateFinalized block =>
       s!"the finalized root of the state {hexString stateFinalized.toList} differs from " ++
         s!"{hexString block.toList}, the root of the given block"
+    | .periodOverflow store => s!"store period {store} plus 1 leaves the 64-bit range"
 
 end LightClientError
 
@@ -594,8 +600,9 @@ def validateLightClientUpdate (config : Config) (checks : SignatureChecks)
   let signaturePeriod := period update.signatureSlot
   -- When the store knows the next committee, `q` is `p` or `p + 1`.
   --
-  -- The sum `p + 1` is in natural numbers, so it does not wrap to 0 at `p = 2^64 - 1`.
+  -- The sum `p + 1` is a 64-bit sum, which fails when it overflows, whatever `q` is.
   if store.isNextSyncCommitteeKnown then
+    ensure (storePeriod.toNat + 1 < 2 ^ 64) (.periodOverflow storePeriod)
     ensure (signaturePeriod = storePeriod ∨ signaturePeriod.toNat = storePeriod.toNat + 1)
       (.unknownSignaturePeriod signaturePeriod storePeriod true)
   -- Otherwise `q = p`.
@@ -634,7 +641,9 @@ def validateLightClientUpdate (config : Config) (checks : SignatureChecks)
   ensure (checks.fastAggregateVerify keys (bytesOfVector signingRoot)
     aggregate.syncCommitteeSignature = true) (.invalidSignature signingRoot)
 
-/-- The store after it applies an update that it has checked. -/
+/-- The store after it applies an update that it has checked.
+
+For a store that knows the next committee, the next period is a 64-bit sum that can fail. -/
 def applyLightClientUpdate (store : LightClientStore preset fork)
     (update : LightClientUpdate preset fork) :
     Except LightClientError (LightClientStore preset fork) := do
@@ -651,21 +660,22 @@ def applyLightClientUpdate (store : LightClientStore preset fork)
       ensure (finalizedPeriod = storePeriod)
         (.finalizedPeriodMismatch finalizedPeriod storePeriod)
       pure { store with nextSyncCommittee := update.nextSyncCommittee }
-    -- When `q = p + 1`, the next committee becomes the current one.
-    --
-    -- The committee of the update becomes the next committee.
-    --
-    -- The current maximum of signers becomes the previous one, and the current one restarts at 0.
-    --
-    -- The sum `p + 1` is in natural numbers, so no period follows `2^64 - 1`.
-    else if finalizedPeriod.toNat = storePeriod.toNat + 1 then
-      pure { store with
-        currentSyncCommittee := store.nextSyncCommittee
-        nextSyncCommittee := update.nextSyncCommittee
-        previousMaxActiveParticipants := store.currentMaxActiveParticipants
-        currentMaxActiveParticipants := 0 }
-    -- Otherwise the committees stay.
-    else pure store
+    else do
+      -- Otherwise the sum `p + 1` is a 64-bit sum, which fails when it overflows, whatever `q` is.
+      ensure (storePeriod.toNat + 1 < 2 ^ 64) (.periodOverflow storePeriod)
+      -- When `q = p + 1`, the next committee becomes the current one.
+      --
+      -- The committee of the update becomes the next committee.
+      --
+      -- The current maximum of signers becomes the previous one, and the current one restarts at 0.
+      if finalizedPeriod.toNat = storePeriod.toNat + 1 then
+        pure { store with
+          currentSyncCommittee := store.nextSyncCommittee
+          nextSyncCommittee := update.nextSyncCommittee
+          previousMaxActiveParticipants := store.currentMaxActiveParticipants
+          currentMaxActiveParticipants := 0 }
+      -- Otherwise the committees stay.
+      else pure store
   -- A newer finalized header of the update replaces that of the store.
   if update.finalizedHeader.beacon.slot > store.finalizedHeader.beacon.slot then
     let store := { store with finalizedHeader := update.finalizedHeader }
