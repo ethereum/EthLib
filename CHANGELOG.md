@@ -9,10 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, when `engine_getBlobs` versions 2 to 4 answer `null`, and how the answers of versions 2 and 3 relate ([#6253](https://github.com/ethereum/EthLib/pull/6253)).
+  `Engine/Proofs/GetBlobs.lean`: `getBlobsV2_eq_ok_none_iff` (new) shows that version 2 answers `null` exactly when the request fits and the pool does not serve or lacks a requested blob with all its cell proofs.
+  `getBlobsV3_eq_ok_none_iff` and `getBlobsV4_eq_ok_none_iff` (new) show that versions 3 and 4 answer `null` exactly when the request fits and the pool does not serve.
+  `getBlobsV1_forall_eq_none_of_serving_eq_false` (new) shows that every entry of a version 1 answer is `null` when the pool does not serve.
+  `getBlobsV3_eq_ok_map_some_of_getBlobsV2` and `getBlobsV2_exists_eq_ok_some_iff_getBlobsV3` (new) show that version 2 answers a list exactly when version 3 answers the same list with every entry present.
+  `getBlobsV2_of_maxRequest_lt`, `getBlobsV3_of_maxRequest_lt`, `getBlobsV4_of_maxRequest_lt`, `getBlobsV2_nil`, `getBlobsV3_nil` and `getBlobsV4_nil` (new) give the answer to a too large and to an empty request.
+  `PooledBlob.exists_toV1_only`, `PooledBlob.exists_toCellsAndProofsV1_only` and `PooledBlob.exists_toV2_isSome_toV1_eq_none` (new) give pooled blobs that some versions answer and others do not.
+  No existing statement changes.
+
 - In Lean, the fast confirmation walk from a known block back to a terminal block fails when the store does not hold the terminal block ([#6254](https://github.com/ethereum/EthLib/pull/6254), fixes [#6184](https://github.com/ethereum/EthLib/issues/6184)).
   `Store.getAncestorRoots_eq_error_of_unknown_terminal` (new, `Consensus/Proofs/ForkChoice/AncestorRoots.lean`) states that the walk returns the unknown block error for the terminal root.
   The doc of the walk says that it fails when the store does not hold a root that it reads.
-  No existing statement changes.
 
 - In Lean, the proofs about SSTORE share its successful walk ([#6250](https://github.com/ethereum/EthLib/pull/6250), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   `sstoreStep_eq_ok` (new, `Execution/Proofs/Evm/Instructions/Storage.lean`) states what follows from a successful SSTORE: both of its checks passed, and it popped the key and the new value.
