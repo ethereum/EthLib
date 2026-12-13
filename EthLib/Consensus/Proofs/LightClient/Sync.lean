@@ -96,8 +96,8 @@ theorem applyLightClientUpdate_eq_ok_iff {store after : LightClientStore preset 
       --
       -- It does so when the new header opens the next period.
       let rotated := store.isNextSyncCommitteeKnown = true ∧
-        computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot =
-          computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot + 1
+        (computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot).toNat =
+          (computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot).toNat + 1
       let newer := store.finalizedHeader.beacon.slot < update.finalizedHeader.beacon.slot
       -- The store keeps its other fields.
       after = { store with
@@ -128,14 +128,33 @@ theorem applyLightClientUpdate_eq_ok_iff {store after : LightClientStore preset 
   · -- Split on each condition of the definition, then read the store that each branch builds.
     by_cases same : computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot =
       computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot <;>
-    by_cases next : computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot =
-      computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot + 1 <;>
+    by_cases next :
+      (computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot).toNat =
+        (computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot).toNat + 1 <;>
     by_cases newer : store.finalizedHeader.beacon.slot < update.finalizedHeader.beacon.slot <;>
     by_cases later : store.optimisticHeader.beacon.slot < update.finalizedHeader.beacon.slot <;>
     cases known : store.isNextSyncCommitteeKnown <;>
     simp [altair, same, next, newer, later] <;>
     exact eq_comm
   · simp [altair]
+
+/-- Applying an update keeps the current committee if its finalized period is not after the store's.
+
+So a store in the last period, `2^64 - 1`, keeps its current committee: no period follows it. -/
+theorem applyLightClientUpdate_currentSyncCommittee_of_period_le
+    {store after : LightClientStore preset fork} {update : LightClientUpdate preset fork}
+    (notAfter : computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot ≤
+      computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot)
+    (computed : applyLightClientUpdate store update = .ok after) :
+    after.currentSyncCommittee = store.currentSyncCommittee := by
+  obtain ⟨-, -, rfl⟩ := applyLightClientUpdate_eq_ok_iff.mp computed
+  -- The period of the update is not the period after the store's, so the store does not move on.
+  have notNext :
+      (computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot).toNat ≠
+        (computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot).toNat + 1 := by
+    rw [UInt64.le_iff_toNat_le] at notAfter
+    omega
+  simp [notNext]
 
 /-- A forced update fails at a fork without a light client, or when its timeout overflows 64 bits.
 
@@ -282,7 +301,7 @@ theorem processLightClientUpdate_eq_ok_iff {config : Config} {checks : Signature
           -- Its finalized header must then be in the period of its attested header.
           period finalized.beacon.slot = period update.attestedHeader.beacon.slot)
       let rotated := applied ∧ store.isNextSyncCommitteeKnown = true ∧
-        period finalized.beacon.slot = period store.finalizedHeader.beacon.slot + 1
+        (period finalized.beacon.slot).toNat = (period store.finalizedHeader.beacon.slot).toNat + 1
       -- The current count of signers takes the signers of the update, if they are more.
       let current := max store.currentMaxActiveParticipants active.toUInt64
       validateLightClientUpdate config checks store update currentSlot genesisValidatorsRoot =
@@ -782,8 +801,8 @@ private theorem processLightClientUpdate_fields {config : Config} {checks : Sign
       finalized.beacon.slot > store.finalizedHeader.beacon.slot
     -- If it opens the next period while the next committee is known, the counts move back a period.
     let rotated := newer ∧ store.isNextSyncCommitteeKnown = true ∧
-      computeSyncCommitteePeriodAtSlot preset finalized.beacon.slot =
-        computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot + 1
+      (computeSyncCommitteePeriodAtSlot preset finalized.beacon.slot).toNat =
+        (computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot).toNat + 1
     after.finalizedHeader = (if newer then finalized else store.finalizedHeader) ∧
       -- A newer finalized header also replaces the optimistic header if it is newer than that one.
       after.optimisticHeader =
@@ -871,8 +890,8 @@ theorem processLightClientUpdate_maxActiveParticipants {config : Config}
     let rotated := active * 3 ≥ preset.SYNC_COMMITTEE_SIZE.toNat * 2 ∧
       update.finalizedHeader.beacon.slot > store.finalizedHeader.beacon.slot ∧
       store.isNextSyncCommitteeKnown = true ∧
-      computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot =
-        computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot + 1
+      (computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot).toNat =
+        (computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot).toNat + 1
     after.currentMaxActiveParticipants.toNat = (if rotated then 0 else current) ∧
       after.previousMaxActiveParticipants.toNat =
         (if rotated then current else store.previousMaxActiveParticipants.toNat) := by
@@ -908,8 +927,8 @@ theorem validateLightClientUpdate_eq_ok_iff {config : Config} {checks : Signatur
           computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot ∨
         -- If the store knows a next committee, the signature period can also be the next period.
         store.isNextSyncCommitteeKnown = true ∧
-          computeSyncCommitteePeriodAtSlot preset update.signatureSlot =
-            computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot + 1) ∧
+          (computeSyncCommitteePeriodAtSlot preset update.signatureSlot).toNat =
+            (computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot).toNat + 1) ∧
       -- The attested slot is after the finalized slot of the store.
       (store.finalizedHeader.beacon.slot < update.attestedHeader.beacon.slot ∨
         -- Or the update brings a next committee.

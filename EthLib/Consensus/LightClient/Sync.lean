@@ -593,8 +593,10 @@ def validateLightClientUpdate (config : Config) (checks : SignatureChecks)
   let storePeriod := period store.finalizedHeader.beacon.slot
   let signaturePeriod := period update.signatureSlot
   -- When the store knows the next committee, `q` is `p` or `p + 1`.
+  --
+  -- The sum `p + 1` is in natural numbers, so it does not wrap to 0 at `p = 2^64 - 1`.
   if store.isNextSyncCommitteeKnown then
-    ensure (signaturePeriod = storePeriod ∨ signaturePeriod = storePeriod + 1)
+    ensure (signaturePeriod = storePeriod ∨ signaturePeriod.toNat = storePeriod.toNat + 1)
       (.unknownSignaturePeriod signaturePeriod storePeriod true)
   -- Otherwise `q = p`.
   else
@@ -654,7 +656,9 @@ def applyLightClientUpdate (store : LightClientStore preset fork)
     -- The committee of the update becomes the next committee.
     --
     -- The current maximum of signers becomes the previous one, and the current one restarts at 0.
-    else if finalizedPeriod = storePeriod + 1 then
+    --
+    -- The sum `p + 1` is in natural numbers, so no period follows `2^64 - 1`.
+    else if finalizedPeriod.toNat = storePeriod.toNat + 1 then
       pure { store with
         currentSyncCommittee := store.nextSyncCommittee
         nextSyncCommittee := update.nextSyncCommittee
