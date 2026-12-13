@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Containers.Forked
 public import EthLib.Consensus.Proofs.Builders
 public import EthLib.Consensus.Proofs.Transition.PqRegistrations
 public import EthLib.Consensus.Proofs.Transition.Preregistrations
@@ -104,6 +105,89 @@ theorem parentRequestsRoot_toFork_pq {parentBid : ExecutionPayloadBid preset .pq
     simp [ExecutionRequests.pqOnlyCount, ExecutionRequests.toFork,
       (by decide : ¬Fork.pq ≤ Fork.hegota)]
   simp only [none, ↓reduceIte, ExecutionRequests.toFork_pq_toFork_hegota]
+
+/-- The requests of Gloas, in the form of a later fork, give back the requests of Gloas. -/
+theorem ExecutionRequests.toFork_toFork_glamsterdam
+    (requests : ExecutionRequests preset .glamsterdam) (target : Base.Fork)
+    (gloas : .glamsterdam ≤ target) :
+    (requests.toFork target gloas).toFork .glamsterdam (by decide) = requests := by
+  cases requests
+  simp only [ExecutionRequests.toFork]
+  congr <;> funext since <;> first | exact absurd since (by decide) | simp [gloas, since]
+
+/-- Requests from before Heze, in the form of any fork, hold no PQ registration. -/
+theorem ExecutionRequests.pqCount_toFork_of_lt_hegota {source : Base.Fork}
+    (requests : ExecutionRequests preset source) (early : source < .hegota) (target : Base.Fork)
+    (gloas : .glamsterdam ≤ target) : (requests.toFork target gloas).pqCount = 0 := by
+  have notHeze : ¬Fork.hegota ≤ source := Nat.not_le_of_lt early
+  simp [ExecutionRequests.pqCount, ExecutionRequests.toFork, notHeze]
+
+/-- At Heze, the requests of a Gloas parent in the form of the fork take their Gloas root.
+
+So a proposer that converts the requests of a Gloas parent meets the root of the parent bid. -/
+theorem parentRequestsRoot_toFork_hegota {parentBid : ExecutionPayloadBid preset fork}
+    (heze : .hegota ≤ fork) (early : fork < .pq)
+    (requests : ExecutionRequests preset .glamsterdam)
+    (before : computeEpochAtSlot preset parentBid.slot < config.HEZE_FORK_EPOCH) :
+    parentRequestsRoot config parentBid (requests.toFork fork (Nat.le_trans (by decide) heze)) =
+      liftSsz (Serialization.Ssz.SszType.hashTreeRoot requests) := by
+  rw [parentRequestsRoot_of_before heze early before,
+    ExecutionRequests.pqCount_toFork_of_lt_hegota requests (by decide)]
+  simp only [↓reduceIte, ExecutionRequests.toFork_toFork_glamsterdam]
+
+/-- At Heze, the requests for a full parent of a slot from the fork on take their own root.
+
+That root is the root of all seven lists. -/
+theorem parentRequestsRoot_of_heze_parent {parentBid : ExecutionPayloadBid preset fork}
+    {requests : ExecutionRequests preset fork} (early : fork < .pq)
+    (late : config.HEZE_FORK_EPOCH ≤ computeEpochAtSlot preset parentBid.slot) :
+    parentRequestsRoot config parentBid requests =
+      liftSsz (Serialization.Ssz.SszType.hashTreeRoot requests) := by
+  have notPq : ¬Fork.pq ≤ fork := Nat.not_le_of_lt early
+  refine parentRequestsRoot_of_not_before ?_
+  simp only [notPq, ↓reduceIte, not_and]
+  exact fun _ before => absurd late (UInt64.not_le.mpr before)
+
+/-- From Gloas, the conversion of the requests to a fork is their form at that fork. -/
+theorem ExecutionRequests.convert_eq_toFork {source : Base.Fork}
+    (requests : ExecutionRequests preset source) (gloasSource : .glamsterdam ≤ source)
+    (target : Base.Fork) (gloas : .glamsterdam ≤ target) :
+    requests.convert gloasSource target gloas = requests.toFork target gloas := by
+  cases requests
+  simp only [ExecutionRequests.convert, ExecutionRequests.toFork]
+  congr <;> funext since <;> simp [gloasSource]
+
+/-- The requests of Gloas, converted to a later fork, keep their five lists.
+
+Each list that the later fork adds is empty. -/
+theorem ExecutionRequests.convert_of_glamsterdam (requests : ExecutionRequests preset .glamsterdam)
+    (target : Base.Fork) (gloas : .glamsterdam ≤ target) :
+    let converted := requests.convert (by decide) target gloas
+    converted.deposits.data = requests.deposits.data ∧
+      converted.withdrawals.data = requests.withdrawals.data ∧
+      converted.consolidations.data = requests.consolidations.data ∧
+      converted.builderDeposits gloas = requests.builderDeposits (by decide) ∧
+      converted.builderExits gloas = requests.builderExits (by decide) ∧
+      -- From Heze the two lists of PQ registrations are empty.
+      (∀ heze, (converted.validatorPqRegistrations heze).data = #[] ∧
+        (converted.builderPqRegistrations heze).data = #[]) ∧
+      -- From PQ the lists of preregistrations and voluntary exits are empty too.
+      ∀ pq, (converted.validatorPreregistrations pq).data = #[] ∧
+        (converted.builderPreregistrations pq).data = #[] ∧
+        (converted.voluntaryExits pq).data = #[] := by
+  simp [ExecutionRequests.convert, (by decide : ¬Fork.hegota ≤ Fork.glamsterdam),
+    (by decide : ¬Fork.pq ≤ Fork.glamsterdam)]
+
+/-- The requests of a Gloas envelope, at a later fork, are its requests converted to that fork. -/
+theorem ForkedExecutionPayloadEnvelope.executionRequestsAt_glamsterdam
+    (envelope : ExecutionPayloadEnvelope preset .glamsterdam) (target : Base.Fork)
+    (gloas : .glamsterdam ≤ target) :
+    ForkedExecutionPayloadEnvelope.executionRequestsAt ⟨.glamsterdam, envelope⟩ target gloas =
+      envelope.executionRequests.toFork target gloas := by
+  unfold ForkedExecutionPayloadEnvelope.executionRequestsAt
+  split
+  · exact ExecutionRequests.convert_eq_toFork _ _ _ _
+  · exact absurd (by decide) ‹¬Fork.glamsterdam ≤ Fork.glamsterdam›
 
 /-- The preregistration requests of a payload change only the two lists of records. -/
 theorem processParentPreregistrations_eq {requests : ExecutionRequests preset fork}
@@ -328,6 +412,86 @@ theorem processParentExecutionPayload_of_full_before_pq {body : BeaconBlockBody 
     exact h full
   simp only [hfull, ↓reduceIte, requestsRoot, ensure, bind, Except.bind]
   exact applied
+
+/-- A full parent gives the state of its payload when its requests take the root in its bid. -/
+theorem processParentExecutionPayload_of_full {body : BeaconBlockBody preset fork}
+    (full : (body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+      (state.latestExecutionPayloadBid gloas).blockHash)
+    (rooted : parentRequestsRoot config (state.latestExecutionPayloadBid gloas)
+        (body.parentExecutionRequests gloas) =
+      .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot) :
+    processParentExecutionPayload config checks state gloas body =
+      applyParentExecutionPayload config checks state gloas
+        (body.parentExecutionRequests gloas) := by
+  have notEmpty : ¬((body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
+      (state.latestExecutionPayloadBid gloas).blockHash) := fun empty => empty full
+  simp only [processParentExecutionPayload, notEmpty, ↓reduceIte, rooted, ensure, bind,
+    Except.bind]
+
+/-- At Heze, a full parent of a slot before the fork gives the state of its payload.
+
+Its requests hold no PQ registration.
+
+When their Gloas root is the root in the parent bid, the payload of the parent applies. -/
+theorem processParentExecutionPayload_of_full_before {body : BeaconBlockBody preset fork}
+    (heze : .hegota ≤ fork) (early : fork < .pq)
+    (full : (body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+      (state.latestExecutionPayloadBid gloas).blockHash)
+    (before : computeEpochAtSlot preset (state.latestExecutionPayloadBid gloas).slot <
+      config.HEZE_FORK_EPOCH)
+    (none : (body.parentExecutionRequests gloas).pqCount = 0)
+    (rooted : Serialization.Ssz.SszType.hashTreeRoot
+        ((body.parentExecutionRequests gloas).toFork .glamsterdam (by decide)) =
+      .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot) :
+    processParentExecutionPayload config checks state gloas body =
+      applyParentExecutionPayload config checks state gloas
+        (body.parentExecutionRequests gloas) := by
+  refine processParentExecutionPayload_of_full full ?_
+  rw [parentRequestsRoot_of_before heze early before, ite_eq_left none]
+  exact liftSsz_ok.mpr rooted
+
+/-- At Heze, a full parent of a slot from the fork on gives the state of its payload.
+
+When the root of all seven lists of its requests is the root in the parent bid, the payload of
+the parent applies. -/
+theorem processParentExecutionPayload_of_full_heze_parent {body : BeaconBlockBody preset fork}
+    (early : fork < .pq)
+    (full : (body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+      (state.latestExecutionPayloadBid gloas).blockHash)
+    (late : config.HEZE_FORK_EPOCH ≤
+      computeEpochAtSlot preset (state.latestExecutionPayloadBid gloas).slot)
+    (rooted : Serialization.Ssz.SszType.hashTreeRoot (body.parentExecutionRequests gloas) =
+      .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot) :
+    processParentExecutionPayload config checks state gloas body =
+      applyParentExecutionPayload config checks state gloas
+        (body.parentExecutionRequests gloas) := by
+  refine processParentExecutionPayload_of_full full ?_
+  rw [parentRequestsRoot_of_heze_parent early late]
+  exact liftSsz_ok.mpr rooted
+
+/-- At Heze, a block on a full Gloas parent gives the state of its payload.
+
+The block carries the requests of the envelope of the parent, converted to the fork.
+
+The root of the requests of that envelope is the root in the parent bid. -/
+theorem processParentExecutionPayload_of_gloas_envelope {body : BeaconBlockBody preset fork}
+    (heze : .hegota ≤ fork) (early : fork < .pq)
+    (full : (body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+      (state.latestExecutionPayloadBid gloas).blockHash)
+    (before : computeEpochAtSlot preset (state.latestExecutionPayloadBid gloas).slot <
+      config.HEZE_FORK_EPOCH)
+    (envelope : ExecutionPayloadEnvelope preset .glamsterdam)
+    (carried : body.parentExecutionRequests gloas =
+      ForkedExecutionPayloadEnvelope.executionRequestsAt ⟨.glamsterdam, envelope⟩ fork gloas)
+    (rooted : Serialization.Ssz.SszType.hashTreeRoot envelope.executionRequests =
+      .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot) :
+    processParentExecutionPayload config checks state gloas body =
+      applyParentExecutionPayload config checks state gloas
+        (body.parentExecutionRequests gloas) := by
+  refine processParentExecutionPayload_of_full full ?_
+  rw [carried, ForkedExecutionPayloadEnvelope.executionRequestsAt_glamsterdam,
+    parentRequestsRoot_toFork_hegota heze early _ before]
+  exact liftSsz_ok.mpr rooted
 
 /-- A full parent makes the hash of its bid the latest block hash. -/
 theorem applyParentExecutionPayload_latestBlockHash {requests : ExecutionRequests preset fork}
