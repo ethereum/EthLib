@@ -60,7 +60,7 @@ theorem getMaxEffectiveBalance_eq (preset : Preset) (validator : Validator) :
       simpa [← Bool.not_eq_true] using mt isCompoundingWithdrawalCredential_iff.mp compounding
     simp [compounding, notCompounding]
 
-/-- From Electra, the largest effective balance of a validator depends on its credentials. -/
+/-- From Electra, the largest effective balance of a validator is the one its credentials give. -/
 theorem maxEffectiveBalanceAtFork_of_electra (preset : Preset) {fork : Fork}
     (validator : Validator) (electra : .pectra ≤ fork) :
     maxEffectiveBalanceAtFork preset fork validator = getMaxEffectiveBalance preset validator := by
