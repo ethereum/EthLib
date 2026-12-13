@@ -4210,10 +4210,10 @@ Not yet released.
 
 - In Lean, `OptimisticStore.Interleaved` (`Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) now covers every fork, where it covered only Gloas and later ([#6242](https://github.com/ethereum/EthLib/pull/6242), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It steps the optimistic store and the fork choice store of a node.
-  The common history parameter is gone; `invalidated` now takes `gloas` explicitly.
+  The Gloas parameter of the history is gone; `invalidated` now takes `gloas` explicitly.
   The new `invalidatedBefore` step removes, before Gloas, the first invalid block and its descendants from the fork choice store.
-  Before Gloas the guide tracks an optimistically imported block by its root, and a fully validated import need not be marked.
-  An import followed at once by the step that marks its root models that marking for an eligible import.
+  From Bellatrix to Fulu the guide marks an optimistically imported block by its root, and never marks a fully validated one.
+  An import followed at once by the step that marks its root models an optimistic import.
   The history does not embed every trace of the guide: its start and its import step keep premises of their own.
   `OptimisticStore.Interleaved.premises` now holds at every fork.
   `OptimisticStore.Interleaved.onInvalidatedPayload_removeDescendants` (new, same file) shows that before Gloas, after any steps, an optimistic root stays exactly when its block stays.

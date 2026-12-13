@@ -6855,7 +6855,7 @@ Linked bids constrain only blocks from Gloas, so before Gloas every store has th
 A removal changes no block that it keeps, and linked bids read only known blocks and their known parents.
 So right after a first invalidation that succeeds, the fork choice store still meets this premise.
 `Reachable` has no step for a removal.
-From Gloas, the interleaved steps below keep linked bids for a store that takes blocks after a removal.
+At every fork, the interleaved steps below keep linked bids for a store that takes blocks after a removal.
 Equal maps of blocks would fail once the first removal has dropped a block, since the optimistic store keeps every block (`onInvalidatedPayload_spec`).
 Ancestor closure needs no such equality.
 From Gloas, both removals of one invalid payload keep the premises of the relation (`AncestorClosed.onInvalidatedPayload_removeFullDescendants`).
@@ -6873,17 +6873,19 @@ Before Gloas the fork choice side of an invalid payload removes the first invali
 From Gloas it removes the blocks built on the payload of that block.
 The store after a tick, an attestation, an attester slashing, a payload vote, an envelope or an inclusion list is such a store.
 The optimistic sync guide gives no rule that inserts a block into the optimistic store by block root, so the import step of `OptimisticStore.Interleaved` is a choice of EthLib.
-In it the store takes the block that the fork choice takes, at its root, and the root does not join the optimistic roots, since from Gloas only the payload of a block may be optimistic.
+In it the store takes the block that the fork choice takes, at its root, and the root does not join the optimistic roots: from Gloas only the payload of a block may be optimistic, and before Gloas a later step marks it.
 The root joins them at the optimistic import of the payload, a separate step at any time that the fork choice store holds the block.
-Before Gloas the guide tracks an optimistically imported block by its root, and a fully validated import need not be marked.
-An import step followed at once by this step models that marking for an eligible import, a modelling choice.
+From Bellatrix to Fulu the guide marks an optimistically imported block by its root, and never marks a fully validated one.
+An import step followed at once by this step models an optimistic import, a modelling choice.
 This is no embedding of every trace of the guide.
+The steps also admit histories that the guide rules out, such as a mark long after the import, a mark after validation, or any step before Bellatrix.
+The theorems hold for those histories too.
 The first store must not know the parent root of the anchor.
 It must also hold the blocks of the optimistic store and know each optimistic root.
-Each block import (`importBlock`) needs a fresh root other than that parent root and a successful `onBlock` call.
-The envelope that carries the payload is that step together with a step of the fork choice store to one with the same blocks and states.
+Each block import (`importBlock`) needs the hash tree root of the block as its root, fresh and other than that parent root, and a successful `onBlock` call.
+From Gloas, the envelope that carries the payload is that step together with a step of the fork choice store to one with the same blocks and states.
 `OptimisticStore.Interleaved` covers only the histories that these steps build, not every trace of events that the specification allows.
-Its invalid payload step takes both removals as successful.
+Its two invalid payload steps take both removals as successful.
 From Gloas, `OptimisticStore.Interleaved.removals_ok` shows that after any steps both removals succeed, for any root given as the first invalid block.
 It assumes that the anchor block sits at or before the slot of the anchor state, and that the anchor state names hashes of the bid of the anchor block.
 Before Gloas, `OptimisticStore.Interleaved.removals_ok_of_lt_glamsterdam` shows the same for the removal of descendants, and assumes only the first of these.
