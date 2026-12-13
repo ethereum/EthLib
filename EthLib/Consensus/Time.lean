@@ -14,8 +14,6 @@ A slot lasts a fixed number of milliseconds, and an epoch is a fixed number of s
 
 A conversion whose result leaves the 64-bit range fails there instead of wrapping.
 
-Each division assumes a nonzero divisor, as every preset and configuration has.
-
 A duty is due a fixed part of a slot after its start, given in basis points.
 
 From Gloas, EIP-7732 moves the attestation and aggregation deadlines earlier, and adds two.
@@ -57,7 +55,7 @@ def computeSlotAtTimeMs (config : Config) (genesisTimeMs timeMs : UInt64) :
     Except ArithError Slot := do
   -- `floor((t - g) / SLOT_DURATION_MS)`, for the time `t` and the genesis time `g`.
   --
-  -- It fails for `t < g`.
+  -- It fails for `t < g`, and for a slot duration of 0.
   divChecked (← subChecked timeMs genesisTimeMs) config.SLOT_DURATION_MS
 
 /-- The slot at a time in seconds, from the time of genesis. -/
@@ -67,14 +65,14 @@ def computeSlotAtTime (config : Config) (genesisTime time : UInt64) : Except Ari
 
 /-- The epoch that contains a slot. -/
 def computeEpochAtSlot (preset : Preset) (slot : Slot) : Epoch :=
-  -- `floor(s / SLOTS_PER_EPOCH)`, for the slot `s`.
+  -- `floor(s / SLOTS_PER_EPOCH)`, for the slot `s`, where a preset never has 0 slots per epoch.
   slot / preset.SLOTS_PER_EPOCH
 
 /-- From Altair: the period of the sync committees that contains an epoch.
 
 A period is a fixed number of epochs, and one sync committee serves through each. -/
 def computeSyncCommitteePeriod (preset : Preset) (epoch : Epoch) : UInt64 :=
-  -- `floor(e / EPOCHS_PER_SYNC_COMMITTEE_PERIOD)`.
+  -- `floor(e / EPOCHS_PER_SYNC_COMMITTEE_PERIOD)`, for the epoch `e`, never by 0 epochs per period.
   epoch / preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD
 
 /-- From Altair: the period of the sync committees that contains a slot. -/

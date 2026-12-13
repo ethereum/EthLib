@@ -4247,6 +4247,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Preset` (`Consensus/Preset.lean`) holds `UPDATE_TIMEOUT` as its own value, 8192 slots in `mainnet` and 64 in `minimal`, as the preset files of the source list it ([#6256](https://github.com/ethereum/EthLib/pull/6256)).
+  It was a definition, the 64-bit product of the slots per epoch and the epochs per period, which wrapped on overflow and ignored a preset that lists another value.
+  `Preset` also gains the fields `SLOTS_PER_EPOCH_ne_zero` and `EPOCHS_PER_SYNC_COMMITTEE_PERIOD_ne_zero`, so a preset can no longer hold 0 for either value.
+  The source fails on a division by 0, where a 64-bit division in Lean returns 0, so `computeEpochAtSlot` and `computeSyncCommitteePeriod` (`Consensus/Time.lean`) returned 0 for such a preset.
+  The results at `mainnet` and `minimal` do not change, and no statement changes.
+  Migration: a preset built by hand sets `UPDATE_TIMEOUT`, and a record update that changes either divisor restates its field, for example `SLOTS_PER_EPOCH_ne_zero := by decide`.
 - In Lean, `Base.Base64.encodeSextet` takes a `Fin 64`, one of the 64 values of Table 2 of [RFC 4648 §5](https://www.rfc-editor.org/rfc/rfc4648#section-5) ([#6255](https://github.com/ethereum/EthLib/pull/6255), reported in [#6237](https://github.com/ethereum/EthLib/issues/6237)).
   It took any natural number and wrote `_`, the character of 63, for every value from 64 up.
   `Base64.decodeSextet` returns an `Option (Fin 64)`, and `Base64.readSextet` still returns the value as a natural number.
