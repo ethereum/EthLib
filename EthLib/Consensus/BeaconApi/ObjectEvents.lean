@@ -41,7 +41,7 @@ structure BlockEvent where
 
   From Gloas that node reads the payload that the block builds on, not its own payload. -/
   executionOptimistic : Bool
-  /-- From Gloas: the builder and the block hash that the bid of the block names. -/
+  /-- From Gloas, for store and block: the builder and the block hash that the bid names. -/
   bid : Option (BuilderIndex × Hash32)
   deriving DecidableEq, Repr
 
@@ -172,13 +172,16 @@ def toApiEvent (fork : Fork) (event : ObjectEvent preset fork) : Except Err ApiE
 
 end ObjectEvent
 
-/-- From Gloas: the builder and the block hash that the bid of a block names. -/
-def blockBid (block : BeaconBlock preset fork) : Option (BuilderIndex × Hash32) :=
-  if gloas : .glamsterdam ≤ fork then
+/-- From Gloas: the builder and the block hash that the bid of a block names.
+
+It gives none unless the store and the block, by the epoch of its slot, are from Gloas. -/
+def blockBid (config : Config) (block : BeaconBlock preset fork) :
+    Option (BuilderIndex × Hash32) :=
+  if gloas : .glamsterdam ≤ fork ∧ .glamsterdam ≤ blockFork config block then
     -- The source: the builder index and the block hash of the message of the signed bid.
-    let bid := (block.body.signedExecutionPayloadBid gloas).message
+    let bid := (block.body.signedExecutionPayloadBid gloas.1).message
     some (bid.builderIndex, bid.blockHash)
-  -- Before Gloas a block has no bid.
+  -- A block before Gloas has no bid, even in a store from Gloas.
   else none
 
 /-- From Gloas: the payload event of an envelope. -/
@@ -293,11 +296,13 @@ def blockEvent? (config : Config) (store : Store preset fork)
   let root ← SszType.hashTreeRoot signed.message
   -- EthLib's reading: a block that the store already holds gives no block event.
   if store.blocks.contains root then return none
-  -- The slot, the root and the optimistic flag of the block, and from Gloas the fields of its bid.
+  -- The slot, the root and the optimistic flag of the block.
+  --
+  -- A block from Gloas, by its epoch, also gives the fields of its bid.
   --
   -- The source: a request for a block resolves to its pending node.
   return some ⟨signed.message.slot, root, optimistic.isPendingOptimistic config root signed.message,
-    blockBid signed.message⟩
+    blockBid config signed.message⟩
 
 /-- The store after a block, and the block event when the block is new to the store. -/
 def eventsOfBlockImport (config : Config) (checks : SignatureChecks)

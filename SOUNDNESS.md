@@ -7125,11 +7125,15 @@ These are the steps of `get_lc_execution_root` in the Gloas light client sync pr
 The body need not be of the fork of the slot: the bound is at node 25, the same from Capella to Fulu.
 
 The theorem takes the premise that the header is not the empty header, for which the rebuild returns the root of the empty payload header whatever the body.
-The other premises should imply it, by the argument below, which no theorem states.
-The empty header has slot zero, so the premise that the slot is from Capella rules it out when `CAPELLA_FORK_EPOCH` is above zero, as in `Config.mainnet`.
-When Capella starts at genesis, the header check rules it out: the zero block hash would climb by all-zero nodes to the zero body root, through 8 nodes at the Capella index and 9 at the Deneb index.
-That climb ends at the root of a zero subtree of depth 8 or 9, and neither of these roots is zero.
-That last fact is a computation of 9 SHA-256 steps, which no theorem in the library states, so the theorem keeps the premise.
+The empty header has slot zero, by `LightClientHeader.slot_eq_zero_of_sameSszValue_empty` (`Consensus/Proofs/LightClient/Sync.lean`).
+So when `CAPELLA_FORK_EPOCH` is above zero, as in `Config.mainnet`, the premise that the slot is from Capella rules the empty header out.
+`LightClientHeader.sameSszValue_empty_eq_false_of_capella_ne_zero` (same file) states it.
+`getLcExecutionRoot_payloadHeaderRoot_of_capella_ne_zero` states the theorem for that case, with no premise on the empty header.
+When Capella starts at genesis, the header check should still rule the empty header out.
+Its zero block hash would have to climb by its zero branch to its zero body root: 8 levels at the Capella index, 9 at the Deneb index.
+No theorem states that neither climb ends at zero.
+That fact is a known answer of SHA-256, and known answers stay out of the default build ([CONTRIBUTING.md, Known answers](CONTRIBUTING.md#known-answers)).
+So in that case only `getLcExecutionRoot_payloadHeaderRoot` applies, with its premise.
 
 No theorem proves the converse: that a header whose rebuilt root is the root of the payload header of a body is valid, or that its block hash is that of the payload.
 The other fields of the header, and the nodes of the branch in front of the climb, which the check requires to be zero, are not read.
@@ -10052,10 +10056,11 @@ The light client of the [source](https://github.com/ethereum/consensus-specs/blo
 Among the counted candidates of that period, earlier ones rank strictly lower and later ones rank at most as high.
 
 The last two fields of the rank break the remaining ties in favour of the earlier attested slot, then the earlier signature slot.
-So two updates of equal rank have the same attested slot and the same signature slot.
-This follows from the definition of the rank, but no theorem states it.
+`LightClientUpdate.slots_eq_of_updateRank_eq` (`Consensus/Proofs/LightClient/Sync.lean`) shows that two updates of equal rank have the same attested slot and the same signature slot, even at different forks.
+`bestUpdatesByPeriod_rank_eq_of_not_lt` shows that a counted candidate that does not rank below the update kept for its period has the rank of that update.
+`bestUpdatesByPeriod_slots_eq_of_not_lt` shows that such a candidate has the same attested and signature slots.
 If both pass `checkUpdateFork`, the attested slot also fixes their fork.
-On one chain, the same signature slot means the same signature block, from which a full node derives one update; no theorem states that either.
+On one chain, the same signature slot means the same signature block, from which a full node derives one update; no theorem states that.
 `bestUpdatesByPeriod_first` holds without assuming that two updates of equal rank are equal.
 
 The source asks for the best update at least for the periods of the epochs that a node keeps blocks for; the caller gives candidates that cover them.
@@ -10344,7 +10349,7 @@ An object from a peer and one from a client take the same path: the gossip dispa
 `receiveGossip_of_pass` and `publish_receiveGossip` show that a message which passes the gossip check of an endpoint, or which a publish endpoint does not refuse, gives the events that it gives from a peer.
 `itemEvents_singleton_of_pass` and `itemEvents_singleton_of_fail` show that the gossip event of an item of one message follows the same check.
 `eventsOfBlockImport_block` shows that a block event names a block that is new to the store and that the store then holds, and `eventsOfBlockImport_new` that such a block gives it.
-`blockEvent_gloas` shows that from Gloas a block event names the builder and the block hash of the bid of its block, and none before.
+`blockEvent_gloas` shows that a block event names the builder and the block hash of the bid of its block exactly when the store and the block, by the epoch of its slot, are from Gloas.
 `eventsOfEnvelopeImport_ok` and `eventsOfEnvelopeImport_of_accepted` show that an envelope is imported exactly when the envelope handler accepts it, and that the store then counts its payload as verified.
 `envelopeEvent?_eq_some` shows that it gives a payload event exactly when its payload is new to the store.
 `publishBlock_eventsOfBlockImport` and `publishEnvelope_eventsOfEnvelopeImport` show that an object that a publish endpoint integrates gives the store and the events of an import.

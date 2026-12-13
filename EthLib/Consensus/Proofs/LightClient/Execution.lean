@@ -1180,7 +1180,7 @@ theorem getLcExecutionRoot_payloadHeaderRoot {config : Config} (gloas : .glamste
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
     -- The rebuilt root of the empty header ignores the body.
     --
-    -- The other premises should rule it out, but no theorem shows it.
+    -- A slot from Capella rules it out when Capella starts after genesis.
     (full : sameSszValue header (LightClientHeader.empty preset fork) = false)
     {bodyFork : Fork} (bodyCapella : .shapella ≤ bodyFork) (bodyBefore : bodyFork < .glamsterdam)
     (body : BeaconBlockBody preset bodyFork)
@@ -1224,6 +1224,42 @@ theorem getLcExecutionRoot_payloadHeaderRoot {config : Config} (gloas : .glamste
     decide
   rw [four _ long] at bound
   exact ⟨leaf, payloadRoot, rebuilt, headerRooted, bound⟩
+
+/-- The execution root that a header from Gloas rebuilds, when Capella starts after genesis.
+
+The header is valid, at a slot from Capella and before Gloas.
+
+Take a body from Capella to Fulu whose root is the body root, with the header of its payload.
+
+The rebuilt root is the root of that payload header, or a search names a SHA-256 collision. -/
+theorem getLcExecutionRoot_payloadHeaderRoot_of_capella_ne_zero {config : Config}
+    (gloas : .glamsterdam ≤ fork) {header : LightClientHeader preset fork}
+    (valid : isValidLightClientHeader config header = .ok true)
+    (earlier : computeEpochAtSlot preset header.beacon.slot < config.GLOAS_FORK_EPOCH)
+    (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
+    -- Capella starts after genesis, as on mainnet.
+    (later : config.CAPELLA_FORK_EPOCH ≠ 0)
+    {bodyFork : Fork} (bodyCapella : .shapella ≤ bodyFork) (bodyBefore : bodyFork < .glamsterdam)
+    (body : BeaconBlockBody preset bodyFork)
+    (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
+    {payloadHeader : ExecutionPayloadHeader preset bodyFork}
+    (made : (body.executionPayload
+      ⟨Nat.le_trans (by decide) bodyCapella, bodyBefore⟩).header = .ok payloadHeader) :
+    ∃ leaf payloadRoot, getLcExecutionRoot config header = .ok leaf ∧
+      SszType.hashTreeRoot payloadHeader = .ok payloadRoot ∧
+      (leaf = payloadRoot ∨ ∃ honest a b,
+        computeMerkleProof body EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
+        -- The search is over the climbs of the last four nodes of the two branches.
+        findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨payloadRoot.toArray⟩
+            (((header.executionBranch (Nat.le_trans (by decide) gloas)).toList.drop
+              ((header.executionBranch (Nat.le_trans (by decide) gloas)).toList.length -
+                Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
+            ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
+              fun node => ⟨node.toArray⟩) = some (a, b) ∧
+        MessageCollision a b) :=
+  getLcExecutionRoot_payloadHeaderRoot gloas valid earlier started
+    (LightClientHeader.sameSszValue_empty_eq_false_of_capella_ne_zero later started) bodyCapella
+    bodyBefore body rooted made
 
 /-! ## The headers that the client checks -/
 

@@ -9,6 +9,20 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `LightClientUpdate.slots_eq_of_updateRank_eq` (new, `Consensus/Proofs/LightClient/Sync.lean`) shows that two light client updates of equal rank, even at different forks, have the same attested slot and the same signature slot ([#6245](https://github.com/ethereum/EthLib/pull/6245), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `bestUpdatesByPeriod_rank_eq_of_not_lt` (new, `Consensus/Proofs/LightClient/BestUpdates.lean`) shows that a counted candidate that does not rank below the update kept for its period has the rank of that update.
+  `bestUpdatesByPeriod_slots_eq_of_not_lt` (new, same file) shows that such a candidate has the same attested and signature slots as that update.
+  `bestUpdatesByPeriod_slots_of_not_lt` (new, `Consensus/Proofs/LightClient/BestUpdates.lean`) shows that a counted candidate of a period that does not rank below the update that `bestUpdatesByPeriod` keeps for that period has the attested and signature slots of that update.
+  `bestUpdatesByPeriod_slots_of_not_lt` (new, same file) shows that a considered candidate of a period that does not rank below the update that `bestUpdatesByPeriod` keeps for that period has the attested and signature slots of that update.
+- In Lean, when Capella starts after genesis, the execution root that a valid Gloas light client header rebuilds for a slot from Capella and before Gloas is the root of the payload header of its body, or a branch search names a SHA-256 collision ([#6243](https://github.com/ethereum/EthLib/pull/6243), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `getLcExecutionRoot_payloadHeaderRoot_of_capella_ne_zero` (new, `Consensus/Proofs/LightClient/Execution.lean`) states it for a body from Capella to Fulu whose root is the body root of the header.
+  It takes the premise `CAPELLA_FORK_EPOCH ≠ 0` in place of the premise that the header is not the empty header.
+  When Capella starts at genesis, only `getLcExecutionRoot_payloadHeaderRoot` applies, with the premise on the empty header.
+  `LightClientHeader.slot_eq_zero_of_sameSszValue_empty` (new, `Consensus/Proofs/LightClient/Sync.lean`) shows that a header with the SSZ value of the empty header has slot zero, at every fork, and two proofs in `Consensus/Proofs/LightClient/Accountable.lean` now read it.
+  `LightClientHeader.sameSszValue_empty_eq_false_of_capella_ne_zero` (new, same file) shows that, when Capella starts after genesis, a header at a slot from Capella is not the empty header.
+  `computeEpochAtSlot_zero` (new, `Consensus/Proofs/Time.lean`) shows that the epoch of slot zero is zero, and a proof in `Consensus/Proofs/Transition/Schedule.lean` now reads it.
+  No existing statement changes.
+
 - In Lean, if `eth_call` succeeds, the fork chosen for the resolved block supports every supplied field that can set the transaction kind ([#6233](https://github.com/ethereum/EthLib/pull/6233)).
   A zero fee or an empty list counts as a supplied field.
   `fields_active_of_prepareCallIn_eq_ok` (new, `Execution/Proofs/Rpc/Call.lean`) gives the fork bounds after preparation.
@@ -4194,6 +4208,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- The `block` event of a block whose epoch is before `GLOAS_FORK_EPOCH` carries no `builder_index` and no `block_hash`, also in a store from Gloas ([#6236](https://github.com/ethereum/EthLib/pull/6236), fixes [#6223](https://github.com/ethereum/EthLib/issues/6223)).
+  The event stream adds the two fields from Gloas onwards.
+  `blockBid` (`Consensus/BeaconApi/ObjectEvents.lean`) decided by the fork of the store, so a store from Gloas gave them to such a block, on import from a peer and on the Python publish path of `api_post`.
+  It now also reads the fork of the block by its epoch, `blockFork config block`, as the head event and the fork choice view do.
+  In Lean, `blockBid` and `blockEvent?` take the configuration as their first argument.
+  `eventsOfBlockImport_ok`, `eventsOfBlockImport_new`, `publishBlock_eventsOfBlockImport` and `publishBlockEvents_integrated` (`Consensus/Proofs/BeaconApi/ObjectEvents.lean`) name them with it.
+  `blockEvent_gloas` gives the bid exactly when both the store and the block, by its epoch, are from Gloas, and no bid otherwise.
+  Migration: pass the configuration to `blockBid` and `blockEvent?`, and expect no bid on the `block` event of a block before the Gloas fork epoch.
 - The Keymanager API reads the full query of `POST /eth/v1/validator/{pubkey}/voluntary_exit` ([#6199](https://github.com/ethereum/EthLib/pull/6199)).
   The first `?` starts the query and later ones are data, as [RFC 3986 §3.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.4) specifies.
   With a local validator key and a view of the chain, the client now rejects `?epoch=7?x` with HTTP 400.

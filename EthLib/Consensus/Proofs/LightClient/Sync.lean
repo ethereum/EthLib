@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.LightClient.Sync
 import EthLib.Serialization.Proofs.Ssz.Type.ValueEquality
 import EthLib.Base.Proofs.CodeInjective
+import EthLib.Consensus.Proofs.Time
 import Batteries.Data.UInt
 
 /-!
@@ -48,6 +49,24 @@ theorem LightClientHeader.beacon_eq_of_sameSszValue {preset : Preset} {fork : Fo
     Vector.toArray_inj]
     at slot proposer parent state body
   simp only [slot, proposer, parent, state, body]
+
+/-- A light client header with the SSZ value of the empty header has slot zero, at every fork. -/
+theorem LightClientHeader.slot_eq_zero_of_sameSszValue_empty {preset : Preset} {fork : Fork}
+    {header : LightClientHeader preset fork}
+    (same : sameSszValue header (LightClientHeader.empty preset fork) = true) :
+    header.beacon.slot = 0 :=
+  congrArg (·.slot) (LightClientHeader.beacon_eq_of_sameSszValue same)
+
+/-- When Capella starts after genesis, a header at a slot from Capella is not the empty header. -/
+theorem LightClientHeader.sameSszValue_empty_eq_false_of_capella_ne_zero {config : Config}
+    {preset : Preset} {fork : Fork} {header : LightClientHeader preset fork}
+    (later : config.CAPELLA_FORK_EPOCH ≠ 0)
+    (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot) :
+    sameSszValue header (LightClientHeader.empty preset fork) = false := by
+  -- The empty header has slot zero, whose epoch is zero, below the start of Capella.
+  refine Bool.eq_false_iff.mpr fun same => later ?_
+  rw [LightClientHeader.slot_eq_zero_of_sameSszValue_empty same, computeEpochAtSlot_zero] at started
+  exact UInt64.le_zero_iff.mp started
 
 /-- No update ranks above itself. -/
 theorem isBetterUpdate_self {preset : Preset} {fork : Fork}
@@ -348,6 +367,23 @@ def updateRank (update : LightClientUpdate preset fork) : List Nat :=
     active,
     (2 ^ 64 - 1) - update.attestedHeader.beacon.slot.toNat,
     (2 ^ 64 - 1) - update.signatureSlot.toNat]
+
+/-- Two updates of equal rank, even at different forks, have the same attested and signature slots.
+
+The last two keys of the rank reverse the two slots, and a slot is below `2^64`. -/
+theorem LightClientUpdate.slots_eq_of_updateRank_eq {pre post : Fork}
+    {first : LightClientUpdate preset pre} {second : LightClientUpdate preset post}
+    (same : updateRank first = updateRank second) :
+    first.attestedHeader.beacon.slot = second.attestedHeader.beacon.slot ∧
+      first.signatureSlot = second.signatureSlot := by
+  simp only [updateRank, List.cons.injEq] at same
+  -- The seventh and eighth keys are those of the attested slot and the signature slot.
+  obtain ⟨-, -, -, -, -, -, attested, signature, -⟩ := same
+  have firstAttested := first.attestedHeader.beacon.slot.toNat_lt
+  have secondAttested := second.attestedHeader.beacon.slot.toNat_lt
+  have firstSignature := first.signatureSlot.toNat_lt
+  have secondSignature := second.signatureSlot.toNat_lt
+  exact ⟨UInt64.toNat_inj.mp (by omega), UInt64.toNat_inj.mp (by omega)⟩
 
 /-- One step of the tiebreaker: a larger natural key wins, else the tail decides. -/
 private theorem step_nat (a b : Nat) (tail : Bool) {xs ys : List Nat}

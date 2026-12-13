@@ -58,6 +58,10 @@ theorem computeStartSlotAtEpoch_ok_iff {epoch : Epoch} {slot : Slot} :
         slot.toNat = epoch.toNat * preset.SLOTS_PER_EPOCH.toNat :=
   mulChecked_ok_iff
 
+/-- The epoch of slot zero is zero, at every preset. -/
+theorem computeEpochAtSlot_zero : computeEpochAtSlot preset 0 = 0 :=
+  UInt64.zero_div
+
 /-- The epoch of the first slot of an epoch is that epoch. -/
 theorem computeEpochAtSlot_computeStartSlotAtEpoch {epoch : Epoch} {slot : Slot}
     (positive : 0 < preset.SLOTS_PER_EPOCH)

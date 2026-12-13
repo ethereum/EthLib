@@ -15,7 +15,7 @@ An object that a publish endpoint integrates also gives the events of an import.
 
 A block event names a block that is new to the store, and that the store then holds.
 
-From Gloas it names the builder and the block hash of the bid of the block.
+When the store and the block are from Gloas, it names the builder and the block hash of its bid.
 
 An envelope is imported exactly when the envelope handler accepts it.
 
@@ -117,7 +117,8 @@ theorem eventsOfBlockImport_ok {signed : SignedBeaconBlock preset fork}
       store.onBlock config checks sources signed = .ok after ∧
       events = if store.blocks.contains root then [] else
         [.block ⟨signed.message.slot, root,
-          optimistic.isPendingOptimistic config root signed.message, blockBid signed.message⟩] := by
+          optimistic.isPendingOptimistic config root signed.message,
+          blockBid config signed.message⟩] := by
   unfold eventsOfBlockImport blockEvent? at imported
   rcases rooted : SszType.hashTreeRoot signed.message with error | root
   · simp [rooted, bind, Except.bind, Except.mapError] at imported
@@ -154,7 +155,7 @@ theorem eventsOfBlockImport_new {signed : SignedBeaconBlock preset fork} {root :
       .ok (after,
         [.block ⟨signed.message.slot, root,
           optimistic.isPendingOptimistic config root signed.message,
-          blockBid signed.message⟩]) := by
+          blockBid config signed.message⟩]) := by
   simp [eventsOfBlockImport, blockEvent?, rooted, handled, new, bind, Except.bind, Except.mapError,
     pure, Except.pure]
 
@@ -198,18 +199,19 @@ theorem isPendingOptimistic_eq_isExecutionOptimistic {root : Root}
       rfl
   · simp [gloas, bellatrix]
 
-/-- From Gloas, a block event names the builder and the block hash of the bid of its block.
+/-- A block event of a block from Gloas names the builder and the block hash of its bid.
 
-Before Gloas it names neither. -/
+A block before Gloas names neither, even in a store from Gloas. -/
 theorem blockEvent_gloas {signed : SignedBeaconBlock preset fork}
     {events : List (ObjectEvent preset fork)} {event : BlockEvent}
     (imported : eventsOfBlockImport config checks sources store optimistic signed =
       .ok (after, events))
     (emitted : .block event ∈ events) :
-    event.bid = if gloas : .glamsterdam ≤ fork then
-      some ((signed.message.body.signedExecutionPayloadBid gloas).message.builderIndex,
-        (signed.message.body.signedExecutionPayloadBid gloas).message.blockHash)
-    else none := by
+    event.bid =
+      if gloas : .glamsterdam ≤ fork ∧ .glamsterdam ≤ blockFork config signed.message then
+        some ((signed.message.body.signedExecutionPayloadBid gloas.1).message.builderIndex,
+          (signed.message.body.signedExecutionPayloadBid gloas.1).message.blockHash)
+      else none := by
   obtain ⟨root, -, -, rfl⟩ := eventsOfBlockImport_ok imported
   cases known : store.blocks.contains root
   · simp only [known, Bool.false_eq_true, ↓reduceIte, List.mem_singleton,
