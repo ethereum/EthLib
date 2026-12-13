@@ -5,6 +5,7 @@ public import EthLib.Consensus.Proofs.Builders
 public import EthLib.Consensus.Proofs.Transition.PqRegistrations
 public import EthLib.Consensus.Proofs.Transition.Preregistrations
 public import EthLib.Consensus.Proofs.Transition.Block
+public import EthLib.Consensus.Proofs.Transition.Payload
 public import EthLib.Consensus.Transition.ParentPayload
 
 /-!
@@ -13,6 +14,10 @@ public import EthLib.Consensus.Transition.ParentPayload
 These proofs state what the step on the payload of the parent checks and changes.
 
 They cover an empty parent and a full parent.
+
+At Heze and at PQ, they also cover a full parent from before the fork.
+
+At Heze, they tie the check of an envelope to the check of the next block.
 -/
 
 @[expose] public section
@@ -491,6 +496,53 @@ theorem processParentExecutionPayload_of_gloas_envelope {body : BeaconBlockBody 
   refine processParentExecutionPayload_of_full full ?_
   rw [carried, ForkedExecutionPayloadEnvelope.executionRequestsAt_glamsterdam,
     parentRequestsRoot_toFork_hegota heze early _ before]
+  exact liftSsz_ok.mpr rooted
+
+/-- At Heze, the requests are a container of seven lists, each of them active. -/
+theorem ExecutionRequests.activeFields_of_heze (heze : .hegota ≤ fork) (early : fork < .pq) :
+    ExecutionRequests.activeFields fork = List.replicate 7 true := by
+  have notPq : ¬Fork.pq ≤ fork := Nat.not_le_of_lt early
+  simp only [ExecutionRequests.activeFields, notPq, heze, ↓reduceIte]
+
+/-- At Heze, the requests hold the five lists of Gloas, then the two of PQ registrations. -/
+theorem ExecutionRequests.names_of_heze (heze : .hegota ≤ fork) (early : fork < .pq) :
+    ExecutionRequests.names fork = ["deposits", "withdrawals", "consolidations",
+      "builder_deposits", "builder_exits", "validator_pq_registrations",
+      "builder_pq_registrations"] := by
+  have gloas : Fork.glamsterdam ≤ fork := Nat.le_trans (by decide) heze
+  have notPq : ¬Fork.pq ≤ fork := Nat.not_le_of_lt early
+  simp only [ExecutionRequests.names, Serialization.Ssz.sinceNames, gloas, heze, notPq,
+    ↓reduceIte,
+    List.cons_append, List.nil_append, List.append_nil]
+
+/-- At Heze, an envelope that matches a bid of a slot from the fork meets the next block's check.
+
+The root of its requests is the root in the bid, as the next block checks for a full parent. -/
+theorem parentRequestsRoot_of_checkEnvelopeMatchesBlock
+    {envelope : ExecutionPayloadEnvelope preset fork} {blockRoot parentRoot : Root} {slot : Slot}
+    {parentBlockHash : Hash32} {bid : ExecutionPayloadBid preset fork} (early : fork < .pq)
+    (late : config.HEZE_FORK_EPOCH ≤ computeEpochAtSlot preset bid.slot)
+    (matched : checkEnvelopeMatchesBlock gloas envelope blockRoot slot parentRoot parentBlockHash
+      bid = .ok ()) :
+    parentRequestsRoot config bid envelope.executionRequests = .ok bid.executionRequestsRoot := by
+  obtain ⟨-, -, -, -, -, -, -, -, rooted⟩ := checkEnvelopeMatchesBlock_ok_iff.mp matched
+  rw [parentRequestsRoot_of_heze_parent early late]
+  exact liftSsz_ok.mpr rooted
+
+/-- At Heze, an envelope that passes its checks on a bid from the fork meets the next block's check.
+
+The root of its requests is the root in the latest bid, as the next block checks for a full
+parent. -/
+theorem parentRequestsRoot_of_verifyExecutionPayloadEnvelope {engine : ExecutionEngine preset fork}
+    {signed : SignedExecutionPayloadEnvelope preset fork} (early : fork < .pq)
+    (late : config.HEZE_FORK_EPOCH ≤
+      computeEpochAtSlot preset (state.latestExecutionPayloadBid gloas).slot)
+    (verified : verifyExecutionPayloadEnvelope config checks engine state gloas signed = .ok ()) :
+    parentRequestsRoot config (state.latestExecutionPayloadBid gloas)
+        signed.message.executionRequests =
+      .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot := by
+  obtain ⟨-, -, -, -, -, -, -, rooted, -⟩ := verifyExecutionPayloadEnvelope_ok_iff.mp verified
+  rw [parentRequestsRoot_of_heze_parent early late]
   exact liftSsz_ok.mpr rooted
 
 /-- A full parent makes the hash of its bid the latest block hash. -/
