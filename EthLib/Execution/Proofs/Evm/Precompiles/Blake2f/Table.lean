@@ -43,7 +43,7 @@ theorem run_eq {fork : Fork} (data : ByteArray) (gas : Nat)
     run fork 0x09 data gas = some ((blake2f data gas).mapError .blake2f) := by
   simp [run, active]
 
-/-- A call to `0x09` succeeds exactly from Istanbul, when BLAKE2F succeeds.
+/-- A call to `0x09` succeeds exactly when the fork is Istanbul or later and BLAKE2F succeeds.
 
 The input is then 213 bytes, the gas covers the price, and the flag byte is `0` or `1`. -/
 theorem run_eq_ok_iff (fork : Fork) (data : ByteArray) (gas : Nat) (out : ByteArray) :
@@ -61,7 +61,9 @@ theorem run_eq_ok_iff (fork : Fork) (data : ByteArray) (gas : Nat) (out : ByteAr
   · rw [run_eq_none_of_lt (address := 0x09) rfl (Nat.lt_of_not_le hf)]
     simp [hf]
 
-/-- A call to `0x09` fails exactly from Istanbul, with the first failed check of BLAKE2F.
+/-- A call to `0x09` fails exactly when the fork is Istanbul or later and a check of BLAKE2F fails.
+
+The error is that of the first failed check.
 
 The checks come in the order length, gas, flag. -/
 theorem run_eq_error_iff (fork : Fork) (data : ByteArray) (gas : Nat) (e : PrecompileError) :

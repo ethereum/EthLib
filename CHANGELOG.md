@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Istanbul, a call to address `0x09` succeeds or fails exactly as BLAKE2F does, by EIP-152 ([#6238](https://github.com/ethereum/EthLib/pull/6238)).
+- In Lean, from Istanbul, a call to address `0x09` succeeds or fails exactly as BLAKE2F does, by EIP-152 and EIP-1679 ([#6238](https://github.com/ethereum/EthLib/pull/6238)).
   `Execution/Proofs/Evm/Precompiles/Blake2f/Table.lean` (new): `Blake2f.isPrecompile_iff` (new) shows that the table has a precompile at `0x09` exactly from Istanbul.
   `Blake2f.price_eq` and `Blake2f.run_eq` (new) give the price and the call of the table there.
   `Blake2f.run_eq_ok_iff` and `Blake2f.run_eq_error_iff` (new) give every result of a call to `0x09`, at every fork.
