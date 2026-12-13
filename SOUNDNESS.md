@@ -6880,7 +6880,7 @@ An import step followed at once by this step models that marking for an eligible
 This is no embedding of every trace of the guide.
 The first store must not know the parent root of the anchor.
 It must also hold the blocks of the optimistic store and know each optimistic root.
-Each import needs a fresh root other than that parent root and a successful handler.
+Each block import (`importBlock`) needs a fresh root other than that parent root and a successful `onBlock` call.
 The envelope that carries the payload is that step together with a step of the fork choice store to one with the same blocks and states.
 `OptimisticStore.Interleaved` covers only the histories that these steps build, not every trace of events that the specification allows.
 Its invalid payload step takes both removals as successful.
