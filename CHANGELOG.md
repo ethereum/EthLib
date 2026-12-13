@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, when Capella starts after genesis, the execution root that a valid Gloas light client header rebuilds for a slot from Capella and before Gloas is the root of the payload header of its body, or a branch search names a SHA-256 collision ([#6243](https://github.com/ethereum/EthLib/pull/6243), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `getLcExecutionRoot_payloadHeaderRoot_of_capella_ne_zero` (new, `Consensus/Proofs/LightClient/Execution.lean`) states it for a body from Capella to Fulu whose root is the body root of the header.
+  It takes the premise `CAPELLA_FORK_EPOCH ≠ 0` in place of the premise that the header is not the empty header.
+  When Capella starts at genesis, only `getLcExecutionRoot_payloadHeaderRoot` applies, with the premise on the empty header.
+  `LightClientHeader.slot_eq_zero_of_sameSszValue_empty` (new, `Consensus/Proofs/LightClient/Sync.lean`) shows that a header with the SSZ value of the empty header has slot zero, at every fork, and two proofs in `Consensus/Proofs/LightClient/Accountable.lean` now read it.
+  `LightClientHeader.sameSszValue_empty_eq_false_of_capella_ne_zero` (new, same file) shows that, when Capella starts after genesis, a header at a slot from Capella is not the empty header.
+  `computeEpochAtSlot_zero` (new, `Consensus/Proofs/Time.lean`) shows that the epoch of slot zero is zero, and a proof in `Consensus/Proofs/Transition/Schedule.lean` now reads it.
+  No existing statement changes.
+
 - In Lean, if `eth_call` succeeds, the fork chosen for the resolved block supports every supplied field that can set the transaction kind ([#6233](https://github.com/ethereum/EthLib/pull/6233)).
   A zero fee or an empty list counts as a supplied field.
   `fields_active_of_prepareCallIn_eq_ok` (new, `Execution/Proofs/Rpc/Call.lean`) gives the fork bounds after preparation.

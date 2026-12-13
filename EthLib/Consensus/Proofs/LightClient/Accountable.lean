@@ -82,9 +82,8 @@ theorem processLightClientUpdate_isFinalityUpdate {config : Config}
   · -- Without a finality branch, the check holds the finalized header to the empty header.
     unfold validateFinality at checked
     simp only [finality, Bool.not_false, ↓reduceIte] at checked
-    have empty := LightClientHeader.beacon_eq_of_sameSszValue
-      (Base.ensure_ok_iff.mp checked)
-    rw [empty] at newer
+    rw [LightClientHeader.slot_eq_zero_of_sameSszValue_empty (Base.ensure_ok_iff.mp checked)]
+      at newer
     exact (UInt64.not_lt_zero newer).elim
   · rfl
 
@@ -220,7 +219,7 @@ theorem processLightClientUpdate_finalized_agree {config : Config} {checks : Sig
       (processLightClientUpdate_isFinalityUpdate computed moved)
     -- The finalized slot is above the slot of the store, so the header is not the empty one.
     rcases named with ⟨empty, -⟩ | ⟨-, rooted⟩
-    · rw [LightClientHeader.beacon_eq_of_sameSszValue empty] at newer
+    · rw [LightClientHeader.slot_eq_zero_of_sameSszValue_empty empty] at newer
       exact (UInt64.not_lt_zero newer).elim
     · exact ⟨gindex, root, indexed, rooted, valid⟩
   obtain ⟨gindex, root₁, indexed₁, rooted₁, valid₁⟩ :=
