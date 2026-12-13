@@ -525,13 +525,10 @@ theorem creditEther_balance {fork : Fork} {state state' : TransactionState}
     (address : Address) :
     amount < 2 ^ 256 ∧ (state'.getAccount address).balance.toNat =
       (state.getAccount address).balance.toNat + (if target = address then amount else 0) := by
-  by_cases hlt : amount < 2 ^ 256
-  · rw [creditEther_of_lt hlt] at h
-    refine ⟨hlt, ?_⟩
-    have := (TransactionState.getAccount_createEther h address).1
-    simpa [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt] using this
-  · rw [creditEther_of_le (Nat.not_lt.mp hlt)] at h
-    cases h
+  obtain ⟨hlt, hc⟩ := creditEther_eq_ok h
+  refine ⟨hlt, ?_⟩
+  have := (TransactionState.getAccount_createEther hc address).1
+  simpa [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt] using this
 
 /-- Settling the gas reports the gas used that the settlement counts. -/
 theorem settleGas_gasUsed {fork : Fork} {env : Evm.BlockEnvironment fork}

@@ -384,8 +384,8 @@ private theorem creditEther_values {state state' : State.TransactionState} {targ
       (∀ key, address ≠ target ∨ state'.getAccountOptional target ≠ none →
         state'.getStorage address key = state.getStorage address key) ∧
       (∀ codeHash, state'.getCode codeHash = state.getCode codeHash) := by
-  obtain ⟨hlt, hbal⟩ := creditEther_balance h address
-  rw [creditEther_of_lt hlt] at h
+  obtain ⟨-, hbal⟩ := creditEther_balance h address
+  replace h := (creditEther_eq_ok h).2
   obtain ⟨-, hnonce, hcode⟩ := getAccount_createEther h address
   refine ⟨hnonce, hcode, hbal, ?_, fun codeHash => by rw [getCode_modifyState h]⟩
   · intro key hkeep
