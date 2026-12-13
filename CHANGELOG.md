@@ -4210,7 +4210,7 @@ Not yet released.
 
 - The `block` event of a block whose epoch is before `GLOAS_FORK_EPOCH` carries no `builder_index` and no `block_hash`, also in a store from Gloas ([#6236](https://github.com/ethereum/EthLib/pull/6236), fixes [#6223](https://github.com/ethereum/EthLib/issues/6223)).
   The event stream adds the two fields from Gloas onwards.
-  `blockBid` (`Consensus/BeaconApi/ObjectEvents.lean`) decided by the fork of the store, so a store from Gloas gave them to such a block, also on the Python publish path of `api_post`.
+  `blockBid` (`Consensus/BeaconApi/ObjectEvents.lean`) decided by the fork of the store, so a store from Gloas gave them to such a block, on import from a peer and on the Python publish path of `api_post`.
   It now also reads the fork of the block by its epoch, `blockFork config block`, as the head event and the fork choice view do.
   In Lean, `blockBid` and `blockEvent?` take the configuration as their first argument.
   `eventsOfBlockImport_ok`, `eventsOfBlockImport_new`, `publishBlock_eventsOfBlockImport` and `publishBlockEvents_integrated` (`Consensus/Proofs/BeaconApi/ObjectEvents.lean`) name them with it.

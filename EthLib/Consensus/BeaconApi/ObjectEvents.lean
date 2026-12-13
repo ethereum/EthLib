@@ -41,7 +41,7 @@ structure BlockEvent where
 
   From Gloas that node reads the payload that the block builds on, not its own payload. -/
   executionOptimistic : Bool
-  /-- For a block from Gloas: the builder and the block hash that the bid of the block names. -/
+  /-- From Gloas, for store and block: the builder and the block hash that the bid names. -/
   bid : Option (BuilderIndex × Hash32)
   deriving DecidableEq, Repr
 
@@ -174,7 +174,7 @@ end ObjectEvent
 
 /-- From Gloas: the builder and the block hash that the bid of a block names.
 
-Both the store and the block, by the epoch of its slot, must be from Gloas onwards. -/
+It gives none unless the store and the block, by the epoch of its slot, are from Gloas. -/
 def blockBid (config : Config) (block : BeaconBlock preset fork) :
     Option (BuilderIndex × Hash32) :=
   if gloas : .glamsterdam ≤ fork ∧ .glamsterdam ≤ blockFork config block then
