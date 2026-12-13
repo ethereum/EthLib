@@ -4247,7 +4247,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the shuffle fails with `ShuffleError.roundCountTooLarge` (new constructor, code 205, `Consensus/Shuffle.lean`) when the preset has more than 256 rounds, as the source does, where the one-byte round number wrapped so that round 256 repeated round 0 ([#PR](https://github.com/ethereum/EthLib/pull/PR), reported in [#6149](https://github.com/ethereum/EthLib/issues/6149)).
+- In Lean, the shuffle fails with `ShuffleError.roundCountTooLarge` (new constructor, code 205, `Consensus/Shuffle.lean`) when the preset has more than 256 rounds, as the source does, where the one-byte round number wrapped so that round 256 repeated round 0 ([#6258](https://github.com/ethereum/EthLib/pull/6258), reported in [#6149](https://github.com/ethereum/EthLib/issues/6149)).
   `computeShuffledPermutation` and `computeShuffledIndex` check it after the index and the count, before any round.
   `computeProposerIndex` and a shuffled `computeBalanceWeightedSelection` fail with it at the same step as for more than `2^40` candidates.
   Up to 256 rounds no result changes; mainnet has 90 rounds and minimal 10.
