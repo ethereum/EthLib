@@ -6868,20 +6868,18 @@ It does when the anchor block sits at or before the slot of the anchor state and
 It also takes that the fork choice store knows each optimistic root, which `contains_of_onInvalidatedPayload` gives before the first invalidation when both stores hold the same blocks.
 At every fork, `OptimisticStore.Interleaved` (`ForkChoice/OptimisticInterleave.lean`) steps both stores of a node from a store that the handlers build.
 It starts from a reachable fork choice store that does not know the parent root of the anchor, with an optimistic store of the same blocks whose roots it knows.
-A step is an import of a new block into both stores, an optimistic import of the payload of a block that the fork choice store knows, a new head of the optimistic store, a valid payload, an invalid payload that both stores remove from the same first invalid block, or a step to any fork choice store with the same blocks and states.
+A step is an import of a new block into both stores, an optimistic mark of a block that the fork choice store knows (from Gloas, of its payload), a new head of the optimistic store, a valid payload, an invalid payload that both stores remove from the same first invalid block, or a step to any fork choice store with the same blocks and states.
 Before Gloas the fork choice side of an invalid payload removes the first invalid block and its descendants.
 From Gloas it removes the blocks built on the payload of that block.
 The store after a tick, an attestation, an attester slashing, a payload vote, an envelope or an inclusion list is such a store.
 The optimistic sync guide gives no rule that inserts a block into the optimistic store by block root, so the import step of `OptimisticStore.Interleaved` is a choice of EthLib.
-In it the store takes the block that the fork choice takes, at its root, and the root does not join the optimistic roots: from Gloas only the payload of a block may be optimistic, and before Gloas a later step marks it.
-The root joins them at the optimistic import of the payload, a separate step at any time that the fork choice store holds the block.
+In it the store takes the block that the fork choice takes, at its root, and the root does not join the optimistic roots: from Gloas only the payload of a block may be optimistic, and before Gloas a later step may mark it.
+The root joins them at the optimistic mark, a separate step at any time that the fork choice store holds the block.
 From Bellatrix to Fulu the guide marks an optimistically imported block by its root, and never marks a fully validated one.
 An import step followed at once by this step models an optimistic import, a modelling choice.
 This is no embedding of every trace of the guide.
 The steps also admit histories that the guide rules out, such as a mark long after the import, a mark after validation, or any step before Bellatrix.
 The theorems hold for those histories too.
-The first store must not know the parent root of the anchor.
-It must also hold the blocks of the optimistic store and know each optimistic root.
 Each block import (`importBlock`) needs the hash tree root of the block as its root, fresh and other than that parent root, and a successful `onBlock` call.
 From Gloas, the envelope that carries the payload is that step together with a step of the fork choice store to one with the same blocks and states.
 `OptimisticStore.Interleaved` covers only the histories that these steps build, not every trace of events that the specification allows.
@@ -6895,7 +6893,7 @@ An import also asks that the root of the new block differ from the parent root o
 The parent of the new block has a state in the store, so it descends from the anchor, and a root equal to the anchor's parent root would close a cycle of parent roots through the anchor.
 The proofs take this as a premise of the step and do not derive it from the hash of the block.
 `OptimisticStore.Interleaved.premises` shows that at every fork, after any number of steps, in any order, the fork choice store is ancestor closed in the optimistic store, with linked bids, each known parent below its child and each optimistic root known.
-It assumes that the anchor block sits at or before the slot of the anchor state, and that the anchor state names hashes of the bid of the anchor block.
+It assumes that the anchor block sits at or before the slot of the anchor state, and, from Gloas, that the anchor state names hashes of the bid of the anchor block.
 An anchor whose block names a zero bid meets the second only if its state names zero hashes too.
 From Gloas, `OptimisticStore.Interleaved.onInvalidatedPayload_removeFullDescendants` then gives the relation between the two removals of the next invalid payload, after any number of earlier steps.
 Before Gloas, `OptimisticStore.Interleaved.onInvalidatedPayload_removeDescendants` gives it with the removal of descendants: an optimistic root stays exactly when its block stays.

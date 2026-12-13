@@ -48,7 +48,7 @@ inductive Interleaved : OptimisticStore preset fork → Store preset fork → Pr
 
   The guide gives no rule that inserts a block by root, so this step is a choice of EthLib.
 
-  The root is not optimistic yet, and before Gloas a later step may mark it, a modelling choice.
+  The root is not optimistic yet; a later step may mark it, a modelling choice.
 
   Its root must differ from the parent root of the anchor. -/
   | importBlock {optimistic : OptimisticStore preset fork} {store after : Store preset fork}
@@ -218,7 +218,7 @@ private theorem InterleavedHolds.orphans_of_blocks {store after : Store preset f
         after.blocks[root]? = some block → after.blocks[block.parentRoot]? = none →
         after.blocks[other]? = some otherBlock → block.slot ≤ otherBlock.slot := by
   refine ⟨?_, fun r o b ob found orphan otherFound => ?_⟩
-  · -- A removal only drops blocks.
+  · -- The store after keeps only blocks of the store before.
     cases found : after.blocks[orphanParent]? with
     | none => rfl
     | some block =>
@@ -312,7 +312,7 @@ theorem Interleaved.premises {optimistic : OptimisticStore preset fork}
     --
     -- The state after a valid block sits at the slot of the block, so a genuine anchor meets that.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- Assume that the anchor state names hashes of the bid of the anchor block.
+    -- From Gloas, assume that the anchor state names hashes of the bid of the anchor block.
     --
     -- The state after the anchor block meets that, with no payload of the anchor applied.
     --
