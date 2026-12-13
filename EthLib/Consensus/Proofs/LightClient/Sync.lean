@@ -368,7 +368,7 @@ def updateRank (update : LightClientUpdate preset fork) : List Nat :=
     (2 ^ 64 - 1) - update.attestedHeader.beacon.slot.toNat,
     (2 ^ 64 - 1) - update.signatureSlot.toNat]
 
-/-- Two updates of equal rank share their attested slot and their signature slot, at any forks.
+/-- Two updates of equal rank, even at different forks, have the same attested and signature slots.
 
 The last two keys of the rank reverse the two slots, and a slot is below `2^64`. -/
 theorem LightClientUpdate.slots_eq_of_updateRank_eq {pre post : Fork}
