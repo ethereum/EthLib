@@ -756,12 +756,15 @@ theorem servesReceipts_lastIncomplete {stored : Hash32 → Option (List Item)} {
   simp [servesReceipts, servesReceiptsFrom, h, List.isPrefixOf,
     show ¬EthVersion.eth70 < .eth70 by decide]
 
-/-- From eth/70 with the flag set, an answer of one list cuts the first requested block short.
+/-- From eth/70 with the flag set, one list for a nonempty request passes the rule on the lists.
 
-The list is the stored list of that block from the first index, less a non-empty tail.
+It passes exactly when the list is a proper prefix of the stored list of the first block.
 
-The other requested blocks play no part, so the same list answers a request for that block alone.
--/
+The stored list is read from the first index on.
+
+The list may be empty, the cut tail may not, and the later blocks need not be known.
+
+The rule on the lists says nothing of the 10 MiB limit of a whole message. -/
 theorem servesReceipts_cons_cut_iff {version : EthVersion} (hv : .eth70 ≤ version)
     {stored : Hash32 → Option (List Item)} {firstIndex : Nat} {hash : Hash32}
     {rest : List Hash32} {part : List Item} :
@@ -817,13 +820,15 @@ private theorem map_snd_prefix {full : List Item} {sizes : List Nat}
       simp only [List.map_cons, List.cons_prefix_cons, ← size, size', true_and]
       exact ih (fun q mem => each q (by simp [mem])) items
 
-/-- From eth/70, a node keeps its held receipts and a part that an honest server cuts short.
+/-- From eth/70, a node keeps its held receipts and one list that cuts its first requested block.
 
-This assumes that the complete list of the block passes the checks of EIP-7975.
+The held receipts start the stored list of that block, and the request asks from the next one.
 
-The node asks for that block, from the receipt after those it holds, and may ask for later blocks.
+The complete, held and returned receipts carry the sizes of their encodings.
 
-The answer has one list, so the server cuts the first requested block short. -/
+The complete sizes pass the checks of EIP-7975 with the given gas limits.
+
+The node keeps the held receipts followed by the list, with no completion and no root check. -/
 theorem receiveReceiptsPart_held_of_servesReceipts {version : EthVersion} (hv : .eth70 ≤ version)
     {fork : Fork} {root : Hash32} {gasLimits : List Nat} {blockGasLimit : Nat}
     {stored : Hash32 → Option (List Item)} {hash : Hash32} {rest : List Hash32} {full : List Item}

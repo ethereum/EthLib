@@ -4233,8 +4233,10 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean, `receiveReceiptsPart_held_of_servesReceipts` (`Execution/Proofs/Network/Receipts.lean`) takes a request `hash :: rest`, where it took `[hash]` ([#6247](https://github.com/ethereum/EthLib/pull/6247), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  So a node that asks for several blocks keeps its held receipts and a part that an honest eth/70 server cuts short, when the answer has only that cut list.
-  `servesReceipts_cons_cut_iff` (new, same file) shows that such an answer, with the flag set, is the stored list of the first requested block from the first index less a non-empty tail, whatever blocks follow it.
+  From eth/70, with the flag set, a node that sends any nonempty request and gets back one list keeps its held receipts followed by that list, with no completion and no root check.
+  It assumes that the held receipts start the stored list of the first requested block, that the complete, held and returned receipts carry the sizes of their encodings, and that the complete sizes pass `checkPartialReceipts` with the given gas limits.
+  `servesReceipts_cons_cut_iff` (new, same file) shows that one list for a nonempty request passes the rule on the lists exactly when the first hash has a stored list and the list is a proper prefix of it after the first index.
+  The list may be empty, the later hashes need not be known, and the rule says nothing of the 10 MiB limit of a whole message.
   `receiveReceiptsPart_held_of_servesReceipts_last` now reads that lemma; its statement does not change.
   Migration: a call that lets Lean infer the implicit arguments needs no change, with `rest` inferred as `[]`.
   A call through `@…` adds `rest` after `hash`.

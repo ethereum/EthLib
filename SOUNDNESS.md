@@ -4429,13 +4429,14 @@ The theorem takes receipt 0 and nothing held, since the first index of the reque
 
 The two theorems on what the node keeps assume that each size is that of the encoding of its receipt.
 That holds in the complete list, in the part and, for `receiveReceiptsPart_held_of_servesReceipts`, in the held receipts.
+`receiveReceiptsPart_held_of_servesReceipts` also assumes that the held receipts start the stored list of the block, not only that they number as many as the first index.
 Both assume that the complete list of the block passes the checks of EIP-7975.
 The premise can fail for a valid block before London: the block counts its gas after refunds, which could reach half the gas used, while each byte of log data costs 8 gas before them.
 So the receipts of such a block can exceed its gas limit over 8 in total, and the node drops an honest part of them.
 Both rest on `checkPartialReceipts_of_prefix`, which states that the checks pass on every prefix of a list that passes them.
 
-None of the three theorems establishes that the complete list matches the receipts root.
-The rule on the lists leaves out the size condition of the flag, so all three hold even for a flag that `receiptsResponse` rejects.
+None of the four results on the rule on the lists and on what the node keeps establishes that the complete list matches the receipts root.
+The rule on the lists leaves out the size condition of the flag, so all four hold even for a flag that `receiptsResponse` rejects.
 The converse is not stated: the node also keeps a part that a server cut against the rule, when its sizes pass the checks.
 
 Three theorems of `Execution/Proofs/Network/ReceiptBinding.lean` discharge part of the premise that the complete list passes the checks of EIP-7975, for a block that passes its transition.
