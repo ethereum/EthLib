@@ -4208,6 +4208,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `OptimisticStore.Interleaved` (`Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) now covers every fork, where it covered only Gloas and later ([#6242](https://github.com/ethereum/EthLib/pull/6242), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It steps the optimistic store and the fork choice store of a node.
+  The Gloas parameter of the history is gone; `invalidated` now takes `gloas` explicitly.
+  The new `invalidatedBefore` step removes, before Gloas, the first invalid block and its descendants from the fork choice store.
+  From Bellatrix to Fulu the guide marks an optimistically imported block by its root, and never marks a fully validated one.
+  Before Gloas, an import followed at once by the step that marks its root models an optimistic import.
+  The history does not embed every trace of the guide: its start and its import step keep premises of their own.
+  `OptimisticStore.Interleaved.premises` now holds at every fork.
+  `OptimisticStore.Interleaved.onInvalidatedPayload_removeDescendants` (new, same file) shows that before Gloas, after any steps, an optimistic root stays exactly when its block stays.
+  `OptimisticStore.Interleaved.removals_ok_of_lt_glamsterdam` (new, same file) shows that before Gloas, after any steps, both removals succeed for any root given as the first invalid block.
+  It assumes only that the anchor block sits at or before the slot of the anchor state.
+  `Store.Linked.removeDescendants` and `Store.StatesKeepBidHashes.removeDescendants` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) show that the removal of descendants keeps a store linked and keeps the hashes of the bids.
+  Migration: drop the Gloas argument of `OptimisticStore.Interleaved` and of `OptimisticStore.Interleaved.premises`, pass it to the `invalidated` step, and pass it as the first explicit argument of `OptimisticStore.Interleaved.removals_ok` and `OptimisticStore.Interleaved.onInvalidatedPayload_removeFullDescendants`.
+  An exhaustive induction or case split on `OptimisticStore.Interleaved` needs a case for `invalidatedBefore`, even for a caller at Gloas only, whose `before` contradicts `gloas`.
 - The `block` event of a block whose epoch is before `GLOAS_FORK_EPOCH` carries no `builder_index` and no `block_hash`, also in a store from Gloas ([#6236](https://github.com/ethereum/EthLib/pull/6236), fixes [#6223](https://github.com/ethereum/EthLib/issues/6223)).
   The event stream adds the two fields from Gloas onwards.
   `blockBid` (`Consensus/BeaconApi/ObjectEvents.lean`) decided by the fork of the store, so a store from Gloas gave them to such a block, on import from a peer and on the Python publish path of `api_post`.
