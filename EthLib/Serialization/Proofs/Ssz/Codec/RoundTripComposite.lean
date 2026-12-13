@@ -386,4 +386,41 @@ theorem recovered_sequence_offset (element : Desc) (elements : List Value)
       deserializeEach_reads_back element elements parts encoded
         (fun value member => (facts value member).1)⟩
 
+/--
+A struct whose fields all vary in size begins with the offset four times its field count.
+
+Its fixed part is the table of four-byte offsets, and the first body starts right after it.
+-/
+theorem readUint_serializeStruct_of_variable {fields : List Desc} {values : List Value}
+    {data : Bytes} (varying : ∀ field ∈ fields, field.fixedSize = none)
+    (wrote : serializeStruct fields values = .ok data) :
+    readUint data 0 bytesPerOffset = fields.length * bytesPerOffset := by
+  simp only [serializeStruct, assembleStruct] at wrote
+  cases encoded : serializeFields fields values with
+  | error _ => simp [encoded, Bind.bind, Except.bind] at wrote
+  | ok parts =>
+    simp only [encoded, Bind.bind, Except.bind] at wrote
+    have paired := serializeFields_length fields values parts encoded
+    -- No field has a width, so every flag is false, one for each part.
+    have flags : fields.map Desc.isFixed = parts.map fun _ => false := by
+      apply List.ext_getElem (by simp [paired])
+      intro index _ _
+      simp [Desc.isFixed, varying _ (List.getElem_mem _)]
+    rw [flags] at wrote
+    have nameable := assemble_nameable (parts.map fun _ => false) parts data wrote
+    rw [show (parts.map fun _ => false).zip parts = offsetSlots parts from rfl,
+      headWidth_offset] at nameable
+    -- The bytes are the table of offsets, then the bodies.
+    rw [assemble_offset parts data wrote, ← paired]
+    cases parts with
+    -- With no field, the bytes are empty, and a byte past the end reads as zero.
+    | nil =>
+      rw [paired, show offsetSlots [] = [] from rfl, headOf_nil]
+      decide
+    | cons part rest =>
+      -- The first entry of the table names where the first body starts.
+      have read := readUint_headOf_offset (part :: rest) (fields.length * bytesPerOffset) .empty
+        (concatParts (part :: rest)) 0 (by simp) (by rw [paired]; exact nameable)
+      simpa [runningOffsets] using read
+
 end EthLib.Serialization.Ssz

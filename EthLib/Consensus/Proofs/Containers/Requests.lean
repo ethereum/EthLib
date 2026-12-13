@@ -7,6 +7,7 @@ public import EthLib.Consensus.Proofs.Containers.Misc
 public import EthLib.Consensus.Proofs.Containers.Preregistration
 import Batteries.Data.List.Lemmas
 import EthLib.Base.Proofs.MapM
+import EthLib.Serialization.Proofs.Ssz.Codec.RoundTripComposite
 import EthLib.Serialization.Proofs.Ssz.Typed.Bounds
 public import Mathlib.Data.List.Forall2
 
@@ -52,6 +53,38 @@ instance : LawfulSszType BuilderPQRegistrationRequest :=
 
 instance : LawfulSszType BuilderPQRegistration :=
   .container (by decide) (fun _ => rfl) (fun _ => rfl)
+
+/-- A validator PQ registration request serializes to 140 bytes: `20 + 48 + 72`. -/
+theorem ValidatorPQRegistrationRequest.size_serialize (request : ValidatorPQRegistrationRequest) :
+    ByteArray.size <$> SszType.serialize request = .ok 140 :=
+  SszType.size_serialize_of_fixedSize request (by decide) (by decide)
+
+/-- The PQ data of a validator PQ registration request serializes to 72 bytes. -/
+theorem ValidatorPQRegistrationRequest.size_serialize_pqData
+    (request : ValidatorPQRegistrationRequest) :
+    ByteArray.size <$> SszType.serialize request.pqData = .ok 72 :=
+  SszType.size_serialize_of_fixedSize request.pqData (by decide) (by decide)
+
+/-- The PQ registration of a validator in the state serializes to 80 bytes: `8 + 72`. -/
+theorem ValidatorPQRegistration.size_serialize (registration : ValidatorPQRegistration) :
+    ByteArray.size <$> SszType.serialize registration = .ok 80 :=
+  SszType.size_serialize_of_fixedSize registration (by decide) (by decide)
+
+/-- A builder PQ registration request serializes to 104 bytes: `20 + 48 + 36`. -/
+theorem BuilderPQRegistrationRequest.size_serialize (request : BuilderPQRegistrationRequest) :
+    ByteArray.size <$> SszType.serialize request = .ok 104 :=
+  SszType.size_serialize_of_fixedSize request (by decide) (by decide)
+
+/-- The PQ data of a builder PQ registration request serializes to 36 bytes. -/
+theorem BuilderPQRegistrationRequest.size_serialize_pqData
+    (request : BuilderPQRegistrationRequest) :
+    ByteArray.size <$> SszType.serialize request.pqData = .ok 36 :=
+  SszType.size_serialize_of_fixedSize request.pqData (by decide) (by decide)
+
+/-- The PQ registration of a builder in the state serializes to 84 bytes: `48 + 36`. -/
+theorem BuilderPQRegistration.size_serialize (registration : BuilderPQRegistration) :
+    ByteArray.size <$> SszType.serialize registration = .ok 84 :=
+  SszType.size_serialize_of_fixedSize registration (by decide) (by decide)
 
 namespace ExecutionRequests
 
@@ -135,6 +168,61 @@ theorem typedLists_increasing (requests : ExecutionRequests preset fork) :
   rw [show (fun list : TypedList => list.type[0]) = (fun type : Vector UInt8 1 => type[0]) ∘
     (·.type) from rfl, types]
   split <;> split <;> split <;> decide
+
+/-- The bytes of the requests begin with an offset of four times the number of their lists.
+
+There are three lists before Gloas, five at Gloas, seven at Heze and ten from PQ. -/
+theorem readUint_serialize {requests : ExecutionRequests preset fork} {data : ByteArray}
+    (wrote : SszType.serialize requests = .ok data) :
+    readUint data 0 bytesPerOffset = (names fork).length * bytesPerOffset := by
+  -- Each of the first three lists is a list or a progressive list, of no fixed size.
+  have forkList {α : Type} [SszType α] {limit : Nat} {progressive : Option Nat} :
+      (SszType.desc (ForkList .glamsterdam fork α limit progressive)).fixedSize = none := by
+    simp only [SszType.desc]
+    split <;> rfl
+  rw [SszType.serialize_ok_iff] at wrote
+  unfold SszType.desc SszType.toValue instSszType SszType.forkContainer at wrote
+  -- Every list varies in size, so the fixed part is a table of one offset per list.
+  by_cases gloas : Fork.glamsterdam ≤ fork
+  · simp only [gloas, ↓reduceIte, SszType.progressiveContainer,
+      serialize_progressiveContainer_seq] at wrote
+    rw [readUint_serializeStruct_of_variable ?_ wrote]
+    all_goals
+      by_cases pq : Fork.pq ≤ fork
+      · have heze : Fork.hegota ≤ fork := Nat.le_trans (by decide) pq
+        simp [names, sinceNames, SszFields.descs, Desc.fixedSize, forkList, gloas, heze, pq]
+      by_cases heze : Fork.hegota ≤ fork <;>
+        simp [names, sinceNames, SszFields.descs, Desc.fixedSize, forkList, gloas, heze, pq]
+  · have heze : ¬Fork.hegota ≤ fork := fun heze => gloas (Nat.le_trans (by decide) heze)
+    have pq : ¬Fork.pq ≤ fork := fun pq => gloas (Nat.le_trans (by decide) pq)
+    simp only [gloas, ↓reduceIte, SszType.container, serialize_container_seq] at wrote
+    rw [readUint_serializeStruct_of_variable ?_ wrote]
+    all_goals
+      simp [names, sinceNames, SszFields.descs, forkList, gloas, heze, pq]
+
+/-- Bytes of requests never decode at a fork with another number of lists.
+
+So a decoder at Heze refuses the bytes of requests of Gloas, and the other way round. -/
+theorem deserialize_ne_ok_of_length_ne {other : Fork}
+    (counts : (names fork).length ≠ (names other).length)
+    {requests : ExecutionRequests preset fork} {data : ByteArray}
+    (wrote : SszType.serialize requests = .ok data) (decoded : ExecutionRequests preset other) :
+    SszType.deserialize (ExecutionRequests preset other) data ≠ .ok decoded := by
+  intro read
+  -- Bytes that decode are the bytes of what they decode to, whose first offset differs.
+  have mine := readUint_serialize wrote
+  have theirs := readUint_serialize (SszType.serialize_deserialize read)
+  simp only [bytesPerOffset] at mine theirs
+  omega
+
+/-- At Heze, the bytes of requests of Gloas, with their five lists, never decode.
+
+Their first offset is 20, where requests of Heze, with seven lists, have 28. -/
+theorem deserialize_hegota_ne_ok_of_glamsterdam {requests : ExecutionRequests preset .glamsterdam}
+    {data : ByteArray} (wrote : SszType.serialize requests = .ok data)
+    (decoded : ExecutionRequests preset .hegota) :
+    SszType.deserialize (ExecutionRequests preset .hegota) data ≠ .ok decoded :=
+  deserialize_ne_ok_of_length_ne (by decide) wrote decoded
 
 end ExecutionRequests
 
