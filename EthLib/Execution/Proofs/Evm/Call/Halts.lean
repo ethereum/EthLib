@@ -167,7 +167,22 @@ private theorem errKept_storage {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} (hf : storageStep op = some f)
     {evm after : Evm fork Meter} (h : f evm = .ok after) : ErrKept evm after := by
   pick_tac storageStep
-  all_goals errkept_tac
+  case sload => errkept_tac
+  case sstore =>
+    obtain ⟨-, k, _, _, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
+    rcases h with ⟨_, _, _, h4, h5, -, -, rfl⟩ | ⟨e, keep, rfl⟩
+    · left
+      obtain ⟨_, -, h1⟩ := Base.bind_ok_iff.mp h1
+      cases h1
+      obtain ⟨_, -, h2⟩ := Base.bind_ok_iff.mp h2
+      cases h2
+      obtain ⟨_, -, h4⟩ := Base.bind_ok_iff.mp h4
+      cases h4
+      obtain ⟨_, -, h5⟩ := Base.bind_ok_iff.mp h5
+      cases h5
+      simp only [advance, refillStateGas, recordStorageRead, accessStorageKey]
+      split <;> rfl
+    · exact .inr ⟨e, rfl, keep⟩
 
 /-- TLOAD and TSTORE keep the error. -/
 private theorem errKept_transient {op : Op}
