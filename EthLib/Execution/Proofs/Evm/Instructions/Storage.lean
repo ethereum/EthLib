@@ -337,53 +337,6 @@ theorem sloadStep_cons {evm : Evm fork Meter} {word : U256} {rest : List U256}
   simp only [bind, Except.bind, pure, Except.pure, hacc]
   rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room] <;> rfl
 
-/-- A successful SSTORE passed both checks and popped two words, then wrote the slot or halted.
-
-The write paid, ran in a frame that may change the state, and set the slot.
-
-The halt keeps the reads, with an error that does not abort the run. -/
-theorem sstoreStep_eq_ok {evm after : Evm fork Meter} (h : sstoreStep evm = .ok after) :
-    ¬(fork ≥ .glamsterdam ∧ evm.message.isStatic) ∧
-    ∃ word e1 new e2, popWord evm = .ok (word, e1) ∧ popWord e1 = .ok (new, e2) ∧
-      ¬(fork ≥ .istanbul ∧ GasMeter.gasLeft e2.gas ≤ CALL_STIPEND) ∧
-      let address := e2.message.currentTarget
-      let key := U256.toBeBytes word
-      let original := e2.state.getStorageOriginal address key
-      let current := e2.state.getStorage address key
-      let e3 := recordStorageRead (accessStorageKey e2 address key).2 address key
-      let refund := sstoreRefund fork original current new
-      ((∃ e4 e5 state,
-          chargeGas (refillStateGas e3 (sstoreStateRefill fork original current new))
-            (sstoreCost fork original current new (accessStorageKey e2 address key).1) = .ok e4 ∧
-          chargeStateGas e4 (sstoreStateGas fork original current new) = .ok e5 ∧
-          e5.message.isStatic = false ∧
-          (e5.state.setStorage address key new).mapError EvmError.state = .ok state ∧
-          after = advance { e5 with state, substate := { e5.substate with
-            refundCounter := e5.substate.refundCounter + refund } }) ∨
-        ∃ e : EvmError, e.aborts = false ∧ after = exceptionalHalt e3 e) := by
-  unfold sstoreStep at h
-  split at h
-  · cases h
-  rename_i hstatic
-  obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨new, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · cases h
-  rename_i hstipend
-  refine ⟨hstatic, word, e1, new, e2, h1, h2, hstipend, ?_⟩
-  rcases keepReads_eq_ok_halt h with h | ⟨e, -, keep, rfl⟩
-  · left
-    obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · cases h
-    rename_i dynamic
-    obtain ⟨state, hstate, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact ⟨e4, e5, state, h4, h5, by simpa only [Bool.not_eq_true] using dynamic, hstate, rfl⟩
-  · exact .inr ⟨e, keep, rfl⟩
-
 /-- SSTORE never completes in a static frame, or when the current address has no account.
 
 It fails, or it halts with an error. -/
