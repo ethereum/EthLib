@@ -753,6 +753,16 @@ theorem Linked.removeBlocks {orphanParent : Root} {roots : List Root}
     exact linked.orphan r b found unknown
   · exact linked.parentsBelow.removeBlocks r b p found parentOf
 
+/-- The removal of a block and its descendants keeps a store linked. -/
+theorem Linked.removeDescendants {orphanParent : Root} {first : Root} {after : Store preset fork}
+    (linked : store.Linked orphanParent) (removed : store.removeDescendants first = .ok after) :
+    after.Linked orphanParent := by
+  rcases removeDescendants_eq removed with ⟨-, same⟩ | ⟨roots, -, member, rest⟩
+  · exact same ▸ linked
+  subst rest
+  exact linked.removeBlocks fun _ _ found parentRemoved =>
+    mem_of_parentRoot_mem linked.parentsBelow member found parentRemoved
+
 /-- From Gloas, the removal of the blocks built on the payload of a block keeps a store linked. -/
 theorem Linked.removeFullDescendants {orphanParent : Root} {gloas : .glamsterdam ≤ fork}
     {first : Root} {after : Store preset fork} (linked : store.Linked orphanParent)
@@ -778,6 +788,14 @@ theorem StatesKeepBidHashes.removeBlocks {roots : List Root} (hashes : store.Sta
     simp only [stays]
     exact hashes found
 
+/-- The removal of a block and its descendants keeps the hashes that each state names of its bid. -/
+theorem StatesKeepBidHashes.removeDescendants {first : Root} {after : Store preset fork}
+    (hashes : store.StatesKeepBidHashes) (removed : store.removeDescendants first = .ok after) :
+    after.StatesKeepBidHashes := by
+  rcases removeDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, rfl⟩
+  · exact hashes
+  · exact hashes.removeBlocks
+
 /-- From Gloas, the removal on a payload keeps the hashes that each state names of its bid. -/
 theorem StatesKeepBidHashes.removeFullDescendants {gloas : .glamsterdam ≤ fork} {first : Root}
     {after : Store preset fork} (hashes : store.StatesKeepBidHashes)
@@ -797,11 +815,7 @@ theorem Linked.onInvalidPayload {orphanParent : Root} {block : BeaconBlock prese
   rcases onInvalidPayload_eq invalidated with same | ⟨-, first, removed⟩ |
     ⟨gloas, first, removed⟩
   · exact same ▸ linked
-  · rcases removeDescendants_eq removed with ⟨-, same⟩ | ⟨roots, -, member, rest⟩
-    · exact same ▸ linked
-    subst rest
-    exact linked.removeBlocks fun _ _ found parentRemoved =>
-      mem_of_parentRoot_mem linked.parentsBelow member found parentRemoved
+  · exact linked.removeDescendants removed
   · exact linked.removeFullDescendants removed
 
 /-- A removal keeps linked bids. -/

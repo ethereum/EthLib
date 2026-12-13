@@ -5,7 +5,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.OptimisticSync
 /-!
 # Proofs: the two stores of optimistic sync through imports and invalidations
 
-From Gloas, a node keeps a store of the fork choice and an optimistic store.
+A node keeps a store of the fork choice and an optimistic store.
 
 This module steps both stores through handlers, imports, validations and invalidations.
 
@@ -27,8 +27,8 @@ variable {preset : Preset} {fork : Fork}
 namespace OptimisticStore
 
 variable (config : Config) (anchorState : BeaconState preset fork)
-  (anchorBlock : BeaconBlock preset fork) (gloas : .glamsterdam ≤ fork) in
-/-- From Gloas, an optimistic store and a fork choice store of one node, from an anchor.
+  (anchorBlock : BeaconBlock preset fork) in
+/-- An optimistic store and a fork choice store of one node, from an anchor, at every fork.
 
 Each step below changes one store or both, and the steps come in any order. -/
 inductive Interleaved : OptimisticStore preset fork → Store preset fork → Prop where
@@ -48,7 +48,7 @@ inductive Interleaved : OptimisticStore preset fork → Store preset fork → Pr
 
   The guide gives no rule that inserts a block by root, so this step is a choice of EthLib.
 
-  From Gloas only the payload of a block may be optimistic, so the root is not optimistic yet.
+  The root is not optimistic yet, and before Gloas the next step marks it, a modelling choice.
 
   Its root must differ from the parent root of the anchor. -/
   | importBlock {optimistic : OptimisticStore preset fork} {store after : Store preset fork}
@@ -62,7 +62,7 @@ inductive Interleaved : OptimisticStore preset fork → Store preset fork → Pr
 
   The root of the block joins the optimistic roots, where the guide tracks the payload hash.
 
-  The fork choice side of the envelope is a step with the same blocks and states. -/
+  From Gloas, the fork choice side of the envelope is a step with the same blocks and states. -/
   | importPayload {optimistic : OptimisticStore preset fork} {store : Store preset fork}
       {root : Root} :
     Interleaved optimistic store → store.blocks.contains root →
@@ -76,11 +76,16 @@ inductive Interleaved : OptimisticStore preset fork → Store preset fork → Pr
       {root : Root} :
     Interleaved optimistic store → optimistic.onValidPayload root = .ok kept →
       Interleaved kept store
-  /-- An invalid payload that both stores remove from one first invalid block. -/
+  /-- From Gloas, an invalid payload that both stores remove from one first invalid block. -/
   | invalidated {optimistic kept : OptimisticStore preset fork} {store after : Store preset fork}
-      {first : Root} :
+      {first : Root} (gloas : .glamsterdam ≤ fork) :
     Interleaved optimistic store → optimistic.onInvalidatedPayload first = .ok kept →
       store.removeFullDescendants gloas first = .ok after → Interleaved kept after
+  /-- Before Gloas, an invalid payload that both stores remove from one first invalid block. -/
+  | invalidatedBefore {optimistic kept : OptimisticStore preset fork}
+      {store after : Store preset fork} {first : Root} (before : fork < .glamsterdam) :
+    Interleaved optimistic store → optimistic.onInvalidatedPayload first = .ok kept →
+      store.removeDescendants first = .ok after → Interleaved kept after
 
 /-- The facts that the steps keep, with the parent root of the anchor as the orphan parent. -/
 private structure InterleavedHolds (optimistic : OptimisticStore preset fork)
@@ -96,7 +101,7 @@ private structure InterleavedHolds (optimistic : OptimisticStore preset fork)
     store.blocks[other]? = some otherBlock → block.slot ≤ otherBlock.slot
 
 variable {config : Config} {anchorState : BeaconState preset fork}
-  {anchorBlock : BeaconBlock preset fork} {gloas : .glamsterdam ≤ fork}
+  {anchorBlock : BeaconBlock preset fork}
 
 /-- A new block in both stores keeps the facts. -/
 private theorem InterleavedHolds.importBlock {optimistic : OptimisticStore preset fork}
@@ -196,7 +201,7 @@ private theorem InterleavedHolds.importBlock {optimistic : OptimisticStore prese
 /-- The steps keep the facts, with the parent root of the anchor as the orphan parent. -/
 private theorem Interleaved.holds {optimistic : OptimisticStore preset fork}
     {store : Store preset fork}
-    (interleaved : Interleaved config anchorState anchorBlock gloas optimistic store)
+    (interleaved : Interleaved config anchorState anchorBlock optimistic store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (anchorHashes : ∀ gloas : .glamsterdam ≤ fork,
       (anchorState.latestBlockHash gloas =
@@ -242,7 +247,7 @@ private theorem Interleaved.holds {optimistic : OptimisticStore preset fork}
         fun r b p found parentFound => closed.parents r b p found (blocks ▸ parentFound)⟩,
       linked, unknown, hashes, bids, fun r member => tracked r ((stays r).mp member).1,
       orphansLe⟩
-  | @invalidated _ _ _ after _ _ invalidated removed holds =>
+  | @invalidated _ _ _ after _ gloas _ invalidated removed holds =>
     obtain ⟨closed, linked, unknown, hashes, bids, tracked, orphansLe⟩ := holds
     obtain ⟨closedAfter, bidsAfter, -, trackedAfter⟩ :=
       closed.onInvalidatedPayload_removeFullDescendants gloas bids linked.parentsBelow tracked
@@ -260,8 +265,26 @@ private theorem Interleaved.holds {optimistic : OptimisticStore preset fork}
       have named := linkedAfter.orphan r b found orphan
       exact orphansLe r o b ob (Store.blocks_of_removeFullDescendants removed found)
         (named ▸ unknown) (Store.blocks_of_removeFullDescendants removed otherFound)
+  | @invalidatedBefore _ _ _ after _ before _ invalidated removed holds =>
+    obtain ⟨closed, linked, unknown, hashes, bids, tracked, orphansLe⟩ := holds
+    obtain ⟨closedAfter, -, trackedAfter⟩ :=
+      closed.onInvalidatedPayload_removeDescendants before linked.parentsBelow tracked
+        invalidated removed
+    have linkedAfter := linked.removeDescendants removed
+    refine ⟨closedAfter, linkedAfter, ?_, hashes.removeDescendants removed,
+      bids.removeDescendants removed, trackedAfter, fun r o b ob found orphan otherFound => ?_⟩
+    · -- A removal only drops blocks.
+      cases found : after.blocks[anchorBlock.parentRoot]? with
+      | none => rfl
+      | some block =>
+        rw [Store.blocks_of_removeDescendants removed found] at unknown
+        cases unknown
+    · -- An orphan after the removal names the orphan parent, so it was an orphan before.
+      have named := linkedAfter.orphan r b found orphan
+      exact orphansLe r o b ob (Store.blocks_of_removeDescendants removed found)
+        (named ▸ unknown) (Store.blocks_of_removeDescendants removed otherFound)
 
-/-- From Gloas, the stores of a node keep the premises of the relation between their removals.
+/-- The stores of a node keep the premises of the relation between their removals, at every fork.
 
 After any steps the fork choice store is ancestor closed in the optimistic store, with linked bids.
 
@@ -270,7 +293,7 @@ Each known parent of the fork choice store sits below its child.
 The fork choice store knows each optimistic root. -/
 theorem Interleaved.premises {optimistic : OptimisticStore preset fork}
     {store : Store preset fork}
-    (interleaved : Interleaved config anchorState anchorBlock gloas optimistic store)
+    (interleaved : Interleaved config anchorState anchorBlock optimistic store)
     -- Assume that the anchor block sits at or before the slot of the anchor state.
     --
     -- The state after a valid block sits at the slot of the block, so a genuine anchor meets that.
@@ -297,9 +320,9 @@ theorem Interleaved.premises {optimistic : OptimisticStore preset fork}
 /-- From Gloas, after any steps, the two removals of an invalid payload stay related.
 
 An optimistic root stays exactly when it is not the first invalid block and its block stays. -/
-theorem Interleaved.onInvalidatedPayload_removeFullDescendants
+theorem Interleaved.onInvalidatedPayload_removeFullDescendants (gloas : .glamsterdam ≤ fork)
     {optimistic kept : OptimisticStore preset fork} {store after : Store preset fork}
-    (interleaved : Interleaved config anchorState anchorBlock gloas optimistic store)
+    (interleaved : Interleaved config anchorState anchorBlock optimistic store)
     -- Assume that the anchor block sits at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- Assume that the anchor state names hashes of the bid of the anchor block.
@@ -325,9 +348,9 @@ theorem Interleaved.onInvalidatedPayload_removeFullDescendants
 The root given as the first invalid block may be any root, known or not.
 
 So a caller can derive the two success equations that the invalid payload step takes. -/
-theorem Interleaved.removals_ok {optimistic : OptimisticStore preset fork}
-    {store : Store preset fork}
-    (interleaved : Interleaved config anchorState anchorBlock gloas optimistic store)
+theorem Interleaved.removals_ok (gloas : .glamsterdam ≤ fork)
+    {optimistic : OptimisticStore preset fork} {store : Store preset fork}
+    (interleaved : Interleaved config anchorState anchorBlock optimistic store)
     -- Assume that the anchor block sits at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- Assume that the anchor state names hashes of the bid of the anchor block.
@@ -348,6 +371,41 @@ theorem Interleaved.removals_ok {optimistic : OptimisticStore preset fork}
     holds.closed.onInvalidatedPayload_ok holds.linked.parentsBelow holds.tracked first
   have ⟨after, forkChoiceOk⟩ :=
     Store.removeFullDescendants_ok gloas holds.linked.parentsBelow holds.orphansLe first
+  ⟨kept, after, optimisticOk, forkChoiceOk⟩
+
+/-- Before Gloas, after any steps, the two removals of an invalid payload stay related.
+
+An optimistic root stays exactly when its block stays. -/
+theorem Interleaved.onInvalidatedPayload_removeDescendants (before : fork < .glamsterdam)
+    {optimistic kept : OptimisticStore preset fork} {store after : Store preset fork}
+    (interleaved : Interleaved config anchorState anchorBlock optimistic store)
+    -- Assume that the anchor block sits at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    {first : Root} (invalidated : optimistic.onInvalidatedPayload first = .ok kept)
+    (removed : store.removeDescendants first = .ok after) {root : Root}
+    (member : root ∈ optimistic.optimisticRoots) :
+    root ∈ kept.optimisticRoots ↔ after.blocks.contains root :=
+  have holds := interleaved.holds anchorSlot fun gloas => absurd gloas (not_switch_of_lt before)
+  OptimisticStore.onInvalidatedPayload_removeDescendants_of_closed before holds.closed
+    invalidated removed member (holds.tracked root member)
+
+/-- Before Gloas, after any steps, both removals for an invalid payload succeed.
+
+The root given as the first invalid block may be any root, known or not.
+
+So a caller can derive the two success equations that the invalid payload step takes. -/
+theorem Interleaved.removals_ok_of_lt_glamsterdam (before : fork < .glamsterdam)
+    {optimistic : OptimisticStore preset fork} {store : Store preset fork}
+    (interleaved : Interleaved config anchorState anchorBlock optimistic store)
+    -- Assume that the anchor block sits at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (first : Root) :
+    ∃ kept after, optimistic.onInvalidatedPayload first = .ok kept ∧
+      store.removeDescendants first = .ok after :=
+  have holds := interleaved.holds anchorSlot fun gloas => absurd gloas (not_switch_of_lt before)
+  have ⟨kept, optimisticOk⟩ :=
+    holds.closed.onInvalidatedPayload_ok holds.linked.parentsBelow holds.tracked first
+  have ⟨after, forkChoiceOk⟩ :=
+    Store.removeDescendants_ok holds.linked.parentsBelow holds.orphansLe first
   ⟨kept, after, optimisticOk, forkChoiceOk⟩
 
 end OptimisticStore
