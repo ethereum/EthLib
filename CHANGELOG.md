@@ -4194,6 +4194,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- The Keymanager API reads the full query of `POST /eth/v1/validator/{pubkey}/voluntary_exit` ([#6199](https://github.com/ethereum/EthLib/pull/6199)).
+  The first `?` starts the query and later ones are data, as [RFC 3986 §3.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.4) specifies.
+  With a local validator key and a view of the chain, the client now rejects `?epoch=7?x` with HTTP 400.
+  With such a key and view, `?foo=a?b&epoch=9` now gets an exit signed for epoch 9, not the current epoch.
+  That needs a validator of the chain that holds the key, and a signing that succeeds.
+  Migration: end the value of `epoch` at the next `&` or at the end of the query, since a later `?` is now part of the value.
+  `handleRequest_voluntaryExit` and `handleRequest_voluntaryExit_of_noQuery` (new, `Consensus/Proofs/KeymanagerApi/Server.lean`) say that the call gets the whole query after the first `?`, and the empty query for a path without one.
+  `List.span_of_forall` (new, `Base/Proofs/List.lean`) says that a split keeps the whole list when every element passes.
+
 - In Lean, `getUnslashedParticipatingIndices` (`Consensus/Participation.lean`) fails with `AccessorError.flagIndexOutOfRange` (new constructor, `Consensus/Accessors.lean`) for a flag index of 8 or more, as the source does, where it read the flag at the index modulo 8 ([#6208](https://github.com/ethereum/EthLib/pull/6208), reported in [#6137](https://github.com/ethereum/EthLib/issues/6137)).
   It fails at the first active validator, after the flags of that validator are read.
   For a recent epoch with no active validators it returns the empty list, even at index 8 or above.
