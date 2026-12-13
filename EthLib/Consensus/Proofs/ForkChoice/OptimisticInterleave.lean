@@ -48,7 +48,7 @@ inductive Interleaved : OptimisticStore preset fork → Store preset fork → Pr
 
   The guide gives no rule that inserts a block by root, so this step is a choice of EthLib.
 
-  The root is not optimistic yet, and before Gloas the next step marks it, a modelling choice.
+  The root is not optimistic yet, and before Gloas a later step may mark it, a modelling choice.
 
   Its root must differ from the parent root of the anchor. -/
   | importBlock {optimistic : OptimisticStore preset fork} {store after : Store preset fork}
@@ -198,6 +198,32 @@ private theorem InterleavedHolds.importBlock {optimistic : OptimisticStore prese
         (UInt64.le_of_lt (linkedAfter.parentsBelow root _ parent newFound parentAfter))
     · exact orphansLe r o b ob before orphanBefore otherFound
 
+/-- A store that keeps only blocks of a store keeps its unknown orphan parent and its orphan order.
+
+The store after must be linked with that orphan parent. -/
+private theorem InterleavedHolds.orphans_of_blocks {store after : Store preset fork}
+    {orphanParent : Root} (unknown : store.blocks[orphanParent]? = none)
+    (orphansLe : ∀ (root other : Root) (block otherBlock : BeaconBlock preset fork),
+      store.blocks[root]? = some block → store.blocks[block.parentRoot]? = none →
+      store.blocks[other]? = some otherBlock → block.slot ≤ otherBlock.slot)
+    (kept : ∀ (root : Root) (block : BeaconBlock preset fork),
+      after.blocks[root]? = some block → store.blocks[root]? = some block)
+    (linked : after.Linked orphanParent) :
+    after.blocks[orphanParent]? = none ∧
+      ∀ (root other : Root) (block otherBlock : BeaconBlock preset fork),
+        after.blocks[root]? = some block → after.blocks[block.parentRoot]? = none →
+        after.blocks[other]? = some otherBlock → block.slot ≤ otherBlock.slot := by
+  refine ⟨?_, fun r o b ob found orphan otherFound => ?_⟩
+  · -- A removal only drops blocks.
+    cases found : after.blocks[orphanParent]? with
+    | none => rfl
+    | some block =>
+      rw [kept _ _ found] at unknown
+      cases unknown
+  · -- An orphan after the removal names the orphan parent, so it was an orphan before.
+    have named := linked.orphan r b found orphan
+    exact orphansLe r o b ob (kept _ _ found) (named ▸ unknown) (kept _ _ otherFound)
+
 /-- The steps keep the facts, with the parent root of the anchor as the orphan parent. -/
 private theorem Interleaved.holds {optimistic : OptimisticStore preset fork}
     {store : Store preset fork}
@@ -253,36 +279,20 @@ private theorem Interleaved.holds {optimistic : OptimisticStore preset fork}
       closed.onInvalidatedPayload_removeFullDescendants gloas bids linked.parentsBelow tracked
         invalidated removed
     have linkedAfter := linked.removeFullDescendants removed
-    refine ⟨closedAfter, linkedAfter, ?_, hashes.removeFullDescendants removed, bidsAfter,
-      trackedAfter, fun r o b ob found orphan otherFound => ?_⟩
-    · -- A removal only drops blocks.
-      cases found : after.blocks[anchorBlock.parentRoot]? with
-      | none => rfl
-      | some block =>
-        rw [Store.blocks_of_removeFullDescendants removed found] at unknown
-        cases unknown
-    · -- An orphan after the removal names the orphan parent, so it was an orphan before.
-      have named := linkedAfter.orphan r b found orphan
-      exact orphansLe r o b ob (Store.blocks_of_removeFullDescendants removed found)
-        (named ▸ unknown) (Store.blocks_of_removeFullDescendants removed otherFound)
+    obtain ⟨unknownAfter, orphansLeAfter⟩ := InterleavedHolds.orphans_of_blocks unknown orphansLe
+      (fun _ _ found => Store.blocks_of_removeFullDescendants removed found) linkedAfter
+    exact ⟨closedAfter, linkedAfter, unknownAfter, hashes.removeFullDescendants removed,
+      bidsAfter, trackedAfter, orphansLeAfter⟩
   | @invalidatedBefore _ _ _ after _ before _ invalidated removed holds =>
     obtain ⟨closed, linked, unknown, hashes, bids, tracked, orphansLe⟩ := holds
     obtain ⟨closedAfter, -, trackedAfter⟩ :=
       closed.onInvalidatedPayload_removeDescendants before linked.parentsBelow tracked
         invalidated removed
     have linkedAfter := linked.removeDescendants removed
-    refine ⟨closedAfter, linkedAfter, ?_, hashes.removeDescendants removed,
-      bids.removeDescendants removed, trackedAfter, fun r o b ob found orphan otherFound => ?_⟩
-    · -- A removal only drops blocks.
-      cases found : after.blocks[anchorBlock.parentRoot]? with
-      | none => rfl
-      | some block =>
-        rw [Store.blocks_of_removeDescendants removed found] at unknown
-        cases unknown
-    · -- An orphan after the removal names the orphan parent, so it was an orphan before.
-      have named := linkedAfter.orphan r b found orphan
-      exact orphansLe r o b ob (Store.blocks_of_removeDescendants removed found)
-        (named ▸ unknown) (Store.blocks_of_removeDescendants removed otherFound)
+    obtain ⟨unknownAfter, orphansLeAfter⟩ := InterleavedHolds.orphans_of_blocks unknown orphansLe
+      (fun _ _ found => Store.blocks_of_removeDescendants removed found) linkedAfter
+    exact ⟨closedAfter, linkedAfter, unknownAfter, hashes.removeDescendants removed,
+      bids.removeDescendants removed, trackedAfter, orphansLeAfter⟩
 
 /-- The stores of a node keep the premises of the relation between their removals, at every fork.
 

@@ -6882,8 +6882,8 @@ Its invalid payload step takes both removals as successful.
 From Gloas, `OptimisticStore.Interleaved.removals_ok` shows that after any steps both removals succeed, for any root given as the first invalid block.
 It assumes that the anchor block sits at or before the slot of the anchor state, and that the anchor state names hashes of the bid of the anchor block.
 Before Gloas, `OptimisticStore.Interleaved.removals_ok_of_lt_glamsterdam` shows the same for the removal of descendants, and assumes only the first of these.
-So, given an `Interleaved` history and both anchor conditions, a caller can derive the two success equations that the step takes, for any root it supplies.
-The second assumption, together with the first, keeps each optimistic root known to the fork choice store through a removal, which the proof of the optimistic removal reads.
+So, from Gloas, given an `Interleaved` history and both anchor conditions, a caller can derive the two success equations that the step takes, for any root it supplies.
+From Gloas, the second assumption, together with the first, keeps each optimistic root known to the fork choice store through a removal, which the proof of the optimistic removal reads.
 An import also asks that the root of the new block differ from the parent root of the anchor.
 The parent of the new block has a state in the store, so it descends from the anchor, and a root equal to the anchor's parent root would close a cycle of parent roots through the anchor.
 The proofs take this as a premise of the step and do not derive it from the hash of the block.
