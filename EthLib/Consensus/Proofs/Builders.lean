@@ -274,6 +274,62 @@ theorem canBuilderCoverBid_eq_of_getBuilder {state : BeaconState preset fork}
       omega
     simp only [low, ↓reduceIte, covers]
 
+/-- The cover check fails exactly when the lookup fails or the debt plus the minimum overflows.
+
+The minimum is the minimum deposit, and the sum overflows at 2^64 or more.
+
+A debt of 2^64 or more fails first, but the sum then reaches 2^64 as well. -/
+theorem canBuilderCoverBid_eq_error_iff {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {index : BuilderIndex} {bidAmount : Gwei} :
+    (∃ error, canBuilderCoverBid state gloas index bidAmount = .error error) ↔
+      (∃ error, getBuilder state gloas index = .error error) ∨
+        2 ^ 64 ≤ preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index := by
+  cases found : getBuilder state gloas index with
+  | error error =>
+    have failed : canBuilderCoverBid state gloas index bidAmount = .error error := by
+      simp only [canBuilderCoverBid, found, bind, Except.bind]
+    simp only [failed, Except.error.injEq, exists_eq', true_or]
+  | ok builder =>
+    rw [canBuilderCoverBid_eq_of_getBuilder found]
+    dsimp only
+    simp only [reduceCtorEq, exists_false, false_or]
+    split
+    · simp only [Except.error.injEq, exists_eq', true_iff]
+      omega
+    split
+    · simp only [Except.error.injEq, exists_eq', true_iff]
+      assumption
+    · simp only [reduceCtorEq, exists_false, false_iff, Nat.not_le]
+      omega
+
+/-- The cover check returns false exactly when the builder exists and its balance falls short.
+
+The debt plus the minimum deposit is below 2^64, and the balance is below that sum plus the bid. -/
+theorem canBuilderCoverBid_eq_ok_false_iff {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {index : BuilderIndex} {bidAmount : Gwei} :
+    canBuilderCoverBid state gloas index bidAmount = .ok false ↔
+      ∃ builder, getBuilder state gloas index = .ok builder ∧
+        preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index < 2 ^ 64 ∧
+        builder.balance.toNat <
+          preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index +
+            bidAmount.toNat := by
+  cases found : getBuilder state gloas index with
+  | error error =>
+    simp only [canBuilderCoverBid, found, bind, Except.bind, reduceCtorEq, false_and,
+      exists_false]
+  | ok builder =>
+    rw [canBuilderCoverBid_eq_of_getBuilder found]
+    dsimp only
+    simp only [Except.ok.injEq, exists_eq_left']
+    split
+    · simp only [reduceCtorEq, false_iff, not_and, Nat.not_lt]
+      omega
+    split
+    · simp only [reduceCtorEq, false_iff, not_and, Nat.not_lt]
+      omega
+    · simp only [Except.ok.injEq, decide_eq_false_iff_not, Nat.not_le]
+      omega
+
 /-- A preset whose payment quorum is at least one gwei on every state.
 
 Every total active balance is at least one effective balance increment.
