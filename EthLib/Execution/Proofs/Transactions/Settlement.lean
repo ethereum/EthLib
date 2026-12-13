@@ -223,9 +223,11 @@ theorem creditEther_eq_ok {fork : Fork} {state state' : TransactionState} {addre
 
 /-- The payment of the beneficiary succeeds in one of two ways.
 
-From Spurious Dragon to Paris, with a balance and a fee of 0, it deletes an empty beneficiary.
+From Spurious Dragon until Paris, with a balance and a fee of 0, it deletes an empty beneficiary.
 
-It otherwise keeps the state there, and in every other case it credits the fee. -/
+In that case, a beneficiary that is absent or not empty leaves the state as it is.
+
+In every other case, the payment succeeds exactly when the credit of the fee does. -/
 theorem payBeneficiary_eq_ok_iff {fork : Fork} {state state' : TransactionState}
     {coinbase : Address} {fee : Nat} :
     payBeneficiary fork state coinbase fee = .ok state' ↔
@@ -252,7 +254,7 @@ theorem payBeneficiary_of_paris {fork : Fork} (hfork : .paris ≤ fork) (state :
   unfold payBeneficiary
   exact ite_eq_right_of_eq_false _ _ (eq_false fun h => absurd h.2.1 (Nat.not_lt.mpr hfork))
 
-/-- The settlement of gas succeeds exactly when the refund and the payment of the fee succeed.
+/-- The settlement of gas succeeds exactly when the refund and the priority fee are paid.
 
 It then reports the gas used of the settlement. -/
 theorem settleGas_eq_ok_iff {fork : Fork} {env : BlockEnvironment fork}
