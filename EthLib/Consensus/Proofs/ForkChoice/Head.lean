@@ -102,6 +102,175 @@ theorem chooseHeaviest_eq_none {weighted : List WeightedNode} :
     chooseHeaviest weighted = none ↔ weighted = [] := by
   cases weighted <;> simp [chooseHeaviest]
 
+/-! ## Enumeration order in child choice -/
+
+
+-- SPDX-License-Identifier: CC0-1.0 OR MIT OR Apache-2.0
+
+/-- Two weighted nodes compare equal exactly when their weights, roots and tiebreakers agree. -/
+theorem compareWeighted_eq_iff {a b : WeightedNode} :
+    compareWeighted a b = .eq ↔
+      a.2.1 = b.2.1 ∧ a.1.root = b.1.root ∧ a.2.2 = b.2.2 := by
+  unfold compareWeighted compareLex compareOn
+  simp only [Ordering.then_eq_eq]
+  constructor
+  · rintro ⟨weight, root, tie⟩
+    exact ⟨Std.LawfulEqCmp.eq_of_compare weight, Std.LawfulEqCmp.eq_of_compare root,
+      Std.LawfulEqCmp.eq_of_compare tie⟩
+  · rintro ⟨weight, root, tie⟩
+    exact ⟨weight ▸ Std.ReflCmp.compare_self, root ▸ Std.ReflCmp.compare_self,
+      tie ▸ Std.ReflCmp.compare_self⟩
+
+/-- Two weighted nodes compare equal when each is at least as large as the other. -/
+private theorem compareWeighted_eq_of_isGE {a b : WeightedNode}
+    (left : (compareWeighted a b).isGE) (right : (compareWeighted b a).isGE) :
+    compareWeighted a b = .eq := by
+  have swapped := Std.OrientedCmp.eq_swap (cmp := compareWeighted) (a := b) (b := a)
+  rw [swapped] at right
+  have equal : ∀ order : Ordering, order.isGE → order.swap.isGE → order = .eq := by
+    intro order
+    cases order <;> decide
+  exact equal _ left right
+
+/-- A projection that agrees on tied entries gives the same result after a permutation. -/
+private theorem chooseHeaviest_map_eq_of_perm {α : Type} (project : ForkChoiceNode → α)
+    {weighted reordered : List WeightedNode} (perm : weighted.Perm reordered)
+    (agree : ∀ a ∈ weighted, ∀ b ∈ weighted, compareWeighted a b = .eq →
+      project a.1 = project b.1) :
+    (chooseHeaviest weighted).map project = (chooseHeaviest reordered).map project := by
+  cases left : chooseHeaviest weighted with
+  | none =>
+    have empty := chooseHeaviest_eq_none.mp left
+    have reorderedEmpty : reordered = [] := by
+      have length := perm.length_eq
+      rw [empty, List.length_nil] at length
+      exact List.length_eq_zero_iff.mp length.symm
+    rw [chooseHeaviest_eq_none.mpr reorderedEmpty]
+  | some a =>
+    cases right : chooseHeaviest reordered with
+    | none =>
+      have empty := chooseHeaviest_eq_none.mp right
+      have length := perm.length_eq
+      rw [empty, List.length_nil] at length
+      have noneLeft := chooseHeaviest_eq_none.mpr (List.length_eq_zero_iff.mp length)
+      rw [left] at noneLeft
+      cases noneLeft
+    | some b =>
+      obtain ⟨keyA, memA, maxA⟩ := chooseHeaviest_some left
+      obtain ⟨keyB, memB, maxB⟩ := chooseHeaviest_some right
+      have tied := compareWeighted_eq_of_isGE (maxA _ (perm.mem_iff.mpr memB))
+        (maxB _ (perm.mem_iff.mp memA))
+      exact congrArg some (agree _ memA _ (perm.mem_iff.mpr memB) tied)
+
+/-- Permuting the weighted children preserves the chosen block root. -/
+theorem chooseHeaviest_root_eq_of_perm {weighted reordered : List WeightedNode}
+    (perm : weighted.Perm reordered) :
+    (chooseHeaviest weighted).map ForkChoiceNode.root =
+      (chooseHeaviest reordered).map ForkChoiceNode.root :=
+  chooseHeaviest_map_eq_of_perm ForkChoiceNode.root perm
+    fun _ _ _ _ tied => (compareWeighted_eq_iff.mp tied).2.1
+
+/-- Permuting the weighted children preserves the choice when tied entries name the same node. -/
+theorem chooseHeaviest_eq_of_perm {weighted reordered : List WeightedNode}
+    (perm : weighted.Perm reordered)
+    (sameNode : ∀ a ∈ weighted, ∀ b ∈ weighted, compareWeighted a b = .eq → a.1 = b.1) :
+    chooseHeaviest weighted = chooseHeaviest reordered := by
+  simpa using chooseHeaviest_map_eq_of_perm id perm sameNode
+
+/-- Permuting the weighted children preserves the choice when they use payload status codes. -/
+theorem chooseHeaviest_eq_of_perm_of_code_tiebreaker {weighted reordered : List WeightedNode}
+    (perm : weighted.Perm reordered)
+    (code : ∀ a ∈ weighted, a.2.2 = a.1.payloadStatus.code) :
+    chooseHeaviest weighted = chooseHeaviest reordered := by
+  apply chooseHeaviest_eq_of_perm perm
+  intro a memA b memB tied
+  obtain ⟨⟨_, statusA⟩, _, _⟩ := a
+  obtain ⟨⟨_, statusB⟩, _, _⟩ := b
+  obtain ⟨-, sameRoot, sameTie⟩ := compareWeighted_eq_iff.mp tied
+  have sameCode : statusA.code = statusB.code :=
+    (code _ memA).symm.trans (sameTie.trans (code _ memB))
+  have statusOfCode : ∀ left right : PayloadStatus, left.code = right.code → left = right := by
+    intro left right
+    cases left <;> cases right <;> decide
+  simp only [ForkChoiceNode.mk.injEq]
+  exact ⟨sameRoot, statusOfCode _ _ sameCode⟩
+
+/-- The fold keeps its first entry when that entry is maximal. -/
+theorem foldl_heavier_of_maximal {first : WeightedNode} {rest : List WeightedNode}
+    (maximal : ∀ x ∈ rest, (compareWeighted first x).isGE) :
+    rest.foldl heavier first = first := by
+  induction rest with
+  | nil => rfl
+  | cons x rest ih =>
+    have keepsFirst : heavier first x = first := by
+      unfold heavier
+      split
+      · rename_i smaller
+        have ge := maximal x List.mem_cons_self
+        rw [smaller] at ge
+        exact absurd ge (by decide)
+      · rfl
+    rw [List.foldl_cons, keepsFirst]
+    exact ih fun y mem => maximal y (List.mem_cons_of_mem x mem)
+
+/-- A list can be permuted to put any of its entries first. -/
+private theorem weighted_perm_cons_of_mem {entry : WeightedNode} {weighted : List WeightedNode}
+    (member : entry ∈ weighted) : ∃ rest, (entry :: rest).Perm weighted := by
+  induction weighted with
+  | nil => cases member
+  | cons first tail ih =>
+    rcases List.mem_cons.mp member with same | member
+    · subst first
+      exact ⟨tail, List.Perm.refl _⟩
+    · obtain ⟨rest, perm⟩ := ih member
+      exact ⟨first :: rest, (List.Perm.swap first entry rest).trans (perm.cons first)⟩
+
+/-- A node can be chosen from a permutation exactly when it has a maximal entry in the list. -/
+theorem chooseHeaviest_some_perm_iff {weighted : List WeightedNode} {chosen : ForkChoiceNode} :
+    (∃ reordered, reordered.Perm weighted ∧ chooseHeaviest reordered = some chosen) ↔
+      ∃ key, (chosen, key) ∈ weighted ∧ ∀ x ∈ weighted, (compareWeighted (chosen, key) x).isGE := by
+  constructor
+  · rintro ⟨reordered, perm, found⟩
+    obtain ⟨key, member, maximal⟩ := chooseHeaviest_some found
+    exact ⟨key, perm.mem_iff.mp member, fun x mem => maximal x (perm.mem_iff.mpr mem)⟩
+  · rintro ⟨key, member, maximal⟩
+    obtain ⟨rest, perm⟩ := weighted_perm_cons_of_mem member
+    refine ⟨(chosen, key) :: rest, perm, ?_⟩
+    have keepsFirst : rest.foldl heavier (chosen, key) = (chosen, key) :=
+      foldl_heavier_of_maximal fun x mem =>
+        maximal x (perm.mem_iff.mp (List.mem_cons_of_mem _ mem))
+    rw [chooseHeaviest, keepsFirst]
+
+/-- Swapping two entries tied on every comparison key can change the chosen payload status. -/
+theorem chooseHeaviest_tie_order_example :
+    ∃ weighted reordered : List WeightedNode, weighted.Perm reordered ∧
+      chooseHeaviest weighted ≠ chooseHeaviest reordered ∧
+      (chooseHeaviest weighted).map ForkChoiceNode.root =
+        (chooseHeaviest reordered).map ForkChoiceNode.root ∧
+      ∀ a ∈ weighted, ∀ b ∈ weighted, compareWeighted a b = .eq := by
+  let pending : WeightedNode := (⟨default, .pending⟩, 0, 0)
+  let empty : WeightedNode := (⟨default, .empty⟩, 0, 0)
+  have tied : compareWeighted pending empty = .eq :=
+    compareWeighted_eq_iff.mpr ⟨rfl, rfl, rfl⟩
+  have tiedSwap : compareWeighted empty pending = .eq :=
+    compareWeighted_eq_iff.mpr ⟨rfl, rfl, rfl⟩
+  have perm : [pending, empty].Perm [empty, pending] := List.Perm.swap empty pending []
+  have choosePending : chooseHeaviest [pending, empty] = some pending.1 := by
+    simp [chooseHeaviest, heavier, tied]
+  have chooseEmpty : chooseHeaviest [empty, pending] = some empty.1 := by
+    simp [chooseHeaviest, heavier, tiedSwap]
+  refine ⟨_, _, perm, ?_, chooseHeaviest_root_eq_of_perm perm, ?_⟩
+  · rw [choosePending, chooseEmpty]
+    simp [pending, empty]
+  · intro a memA b memB
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at memA memB
+    rcases memA with rfl | rfl <;> rcases memB with rfl | rfl
+    · exact Std.ReflCmp.compare_self
+    · exact tied
+    · exact tiedSwap
+    · exact Std.ReflCmp.compare_self
+
+
 namespace Store
 
 variable {config : Config} {store : Store preset fork}
