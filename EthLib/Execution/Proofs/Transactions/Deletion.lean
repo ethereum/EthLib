@@ -216,18 +216,11 @@ theorem createdAccounts_settleGas {env : BlockEnvironment fork}
       creditEther fork state address amount = .ok state' →
         state'.createdAccounts = state.createdAccounts := by
     intro state state' address amount h
-    unfold creditEther at h
-    split at h
-    · exact State.TransactionState.createdAccounts_modifyState h
-    · cases h
-  obtain ⟨refunded, hrefund, h⟩ := bind_ok_iff.mp h
-  obtain ⟨paid, hpay, h⟩ := bind_ok_iff.mp h
-  cases h
+    exact State.TransactionState.createdAccounts_modifyState (creditEther_eq_ok h).2
+  obtain ⟨refunded, hrefund, hpay, rfl⟩ := settleGas_eq_ok_iff.mp h
   refine Eq.trans ?_ (credit hrefund)
-  unfold payBeneficiary at hpay
-  split at hpay
-  · cases hpay
-    split <;> rfl
+  rcases payBeneficiary_eq_ok_iff.mp hpay with ⟨-, -, -, rfl⟩ | ⟨-, hpay⟩
+  · split <;> rfl
   · exact credit hpay
 
 /-- The deletions at the end of a transaction first clear its accounts to delete.

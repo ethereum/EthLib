@@ -51,19 +51,13 @@ theorem readsLe_destroyAccount (tx : TransactionState) (address : Address) :
 /-- A credit of ether keeps every read. -/
 theorem readsLe_creditEther {tx tx' : TransactionState} {address : Address}
     {amount : Nat} (h : creditEther fork tx address amount = .ok tx') : tx.ReadsLe tx' := by
-  unfold creditEther at h
-  split at h
-  · exact readsLe_modifyState h
-  · cases h
+  exact readsLe_modifyState (creditEther_eq_ok h).2
 
 /-- A credit of ether reads the account it credits. -/
 private theorem mem_creditEther {tx tx' : TransactionState} {address : Address}
     {amount : Nat} (h : creditEther fork tx address amount = .ok tx') :
     address ∈ tx'.accountReads := by
-  unfold creditEther at h
-  split at h
-  · exact TransactionState.mem_accountReads_modifyState h
-  · cases h
+  exact TransactionState.mem_accountReads_modifyState (creditEther_eq_ok h).2
 
 /-- From Paris, the payment of the beneficiary is a credit of ether. -/
 private theorem payBeneficiary_of_paris (hfork : .paris ≤ fork) (tx : TransactionState)
@@ -79,11 +73,7 @@ private theorem reads_settleGas (hfork : .paris ≤ fork) {env : BlockEnvironmen
     {tx tx' : TransactionState} {sender : Address} {t : Transaction} {gasLeft refund used : Nat}
     (h : settleGas env tx sender t gasLeft refund = .ok (tx', used)) :
     tx.ReadsLe tx' ∧ sender ∈ tx'.accountReads ∧ env.coinbase ∈ tx'.accountReads := by
-  unfold settleGas at h
-  rw [paidBaseFee_empty] at h
-  obtain ⟨refunded, hrefund, h⟩ := bind_ok_iff.mp h
-  obtain ⟨paid, hpay, h⟩ := bind_ok_iff.mp h
-  cases h
+  obtain ⟨refunded, hrefund, hpay, rfl⟩ := settleGas_eq_ok_iff.mp h
   rw [payBeneficiary_of_paris hfork] at hpay
   exact ⟨(readsLe_creditEther hrefund).trans (readsLe_creditEther hpay),
     (readsLe_creditEther hpay).accountReads _ (mem_creditEther hrefund), mem_creditEther hpay⟩
@@ -174,12 +164,9 @@ private theorem creditEther_agrees {tx other tx' : TransactionState} {address : 
     (ha : account address) (h : creditEther fork tx address amount = .ok tx') :
     ∃ other', creditEther fork other address amount = .ok other' ∧
       AgreesOn account slot code tx' other' := by
-  unfold creditEther at h ⊢
-  split at h
-  · rename_i hlt
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-    exact exists_ok_of_exceptRel (hagree.createEther fork (.inr ha) _) h
-  · cases h
+  obtain ⟨hlt, h⟩ := creditEther_eq_ok h
+  rw [creditEther_of_lt hlt]
+  exact exists_ok_of_exceptRel (hagree.createEther fork (.inr ha) _) h
 
 /-- From Paris, the settlement of gas succeeds alike on an agreeing state.
 
@@ -191,20 +178,13 @@ private theorem settleGas_agrees (hfork : .paris ≤ fork) {env : BlockEnvironme
     (h : settleGas env tx sender t gasLeft refund = .ok (tx', used)) :
     ∃ other', settleGas env other sender t gasLeft refund = .ok (other', used) ∧
       AgreesOn account slot code tx' other' := by
-  unfold settleGas at h ⊢
-  rw [paidBaseFee_empty] at h ⊢
-  obtain ⟨refunded, hrefund, h⟩ := bind_ok_iff.mp h
-  obtain ⟨paid, hpay, h⟩ := bind_ok_iff.mp h
-  cases h
+  obtain ⟨refunded, hrefund, hpay, rfl⟩ := settleGas_eq_ok_iff.mp h
   rw [payBeneficiary_of_paris hfork] at hpay
   obtain ⟨refunded', hrefund', hagreeR⟩ := creditEther_agrees hagree hs hrefund
   obtain ⟨paid', hpay', hagreeP⟩ := creditEther_agrees hagreeR hc hpay
-  refine ⟨paid', ?_, hagreeP⟩
-  dsimp only
-  rw [hrefund']
-  dsimp only [bind, Except.bind]
-  rw [payBeneficiary_of_paris hfork, hpay']
-  rfl
+  refine ⟨paid', settleGas_eq_ok_iff.mpr ⟨refunded', hrefund', ?_, rfl⟩, hagreeP⟩
+  rw [payBeneficiary_of_paris hfork]
+  exact hpay'
 
 /-- The deletions at the end of a transaction succeed alike on an agreeing state.
 

@@ -212,6 +212,54 @@ theorem error_creditEther {fork : Fork} {state : TransactionState} {address : Ad
   · exact TransactionState.error_createEther h
   · exact (Except.error.inj h).symm
 
+/-- A successful credit of ether creates the amount, below `2^256`, at its address. -/
+theorem creditEther_eq_ok {fork : Fork} {state state' : TransactionState} {address : Address}
+    {amount : Nat} (h : creditEther fork state address amount = .ok state') :
+    amount < 2 ^ 256 ∧ state.createEther fork address (BitVec.ofNat 256 amount) = .ok state' := by
+  unfold creditEther at h
+  split at h
+  · exact ⟨‹_›, h⟩
+  · cases h
+
+/-- The payment of the beneficiary succeeds in one of two ways.
+
+From Spurious Dragon to Paris, with a balance and a fee of 0, it deletes an empty beneficiary.
+
+It otherwise keeps the state there, and in every other case it credits the fee. -/
+theorem payBeneficiary_eq_ok_iff {fork : Fork} {state state' : TransactionState}
+    {coinbase : Address} {fee : Nat} :
+    payBeneficiary fork state coinbase fee = .ok state' ↔
+      (fork ≥ .spuriousDragon ∧ fork < .paris ∧
+          (state.getAccount coinbase).balance.toNat + fee = 0 ∧
+          state' = if state.accountExistsAndIsEmpty coinbase then state.destroyAccount coinbase
+            else state) ∨
+        (¬(fork ≥ .spuriousDragon ∧ fork < .paris ∧
+            (state.getAccount coinbase).balance.toNat + fee = 0) ∧
+          creditEther fork state coinbase fee = .ok state') := by
+  unfold payBeneficiary
+  split
+  · rename_i hzero
+    simp only [Except.ok.injEq, hzero, true_and, not_true_eq_false, false_and, or_false]
+    exact eq_comm
+  · rename_i hzero
+    simp only [hzero, not_false_eq_true, true_and]
+    exact ⟨Or.inr, fun h => h.elim (fun ⟨h1, h2, h3, _⟩ => absurd ⟨h1, h2, h3⟩ hzero) id⟩
+
+/-- The settlement of gas succeeds when the refund of the sender and the payment of the fee do.
+
+It then reports the gas used of the settlement. -/
+theorem settleGas_eq_ok_iff {fork : Fork} {env : BlockEnvironment fork}
+    {state state' : TransactionState} {sender : Address} {tx : Transaction}
+    {gasLeft refundCounter used : Nat} {lifted : LiftedRules} :
+    settleGas env state sender tx gasLeft refundCounter lifted = .ok (state', used) ↔
+      let s := settlement fork (paidBaseFee env tx lifted) sender tx gasLeft refundCounter
+      ∃ refunded, creditEther fork state sender s.senderRefund = .ok refunded ∧
+        payBeneficiary fork refunded env.coinbase s.priorityFee = .ok state' ∧
+        used = s.gasUsed := by
+  simp only [settleGas, bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq]
+  exact exists_congr fun _ => and_congr_right fun _ =>
+    ⟨fun ⟨_, h, e1, e2⟩ => e1 ▸ e2 ▸ ⟨h, rfl⟩, fun ⟨h, e⟩ => ⟨_, h, rfl, e.symm⟩⟩
+
 /-- The purchase of gas fails only with a short balance of the sender. -/
 theorem error_buyGas {fork : Fork} {env : BlockEnvironment fork} {state : TransactionState}
     {sender : Address} {tx : Transaction} {lifted : LiftedRules} {e : State.StateError}
@@ -484,20 +532,8 @@ theorem settleGas_gasUsed {fork : Fork} {env : Evm.BlockEnvironment fork}
     {gasLeft refundCounter used : Nat}
     (h : settleGas env state sender tx gasLeft refundCounter = .ok (state', used)) :
     used = gasUsed fork sender tx gasLeft refundCounter := by
-  unfold settleGas at h
-  rw [paidBaseFee_empty] at h
-  cases h₁ : creditEther fork state sender
-      (settlement fork (baseFeeOf env) sender tx gasLeft refundCounter).senderRefund with
-  | error e => simp [h₁, bind, Except.bind] at h
-  | ok mid =>
-    cases h₂ : payBeneficiary fork mid env.coinbase
-        (settlement fork (baseFeeOf env) sender tx gasLeft refundCounter).priorityFee with
-    | error e => simp [h₁, h₂, bind, Except.bind] at h
-    | ok final =>
-      simp only [h₁, h₂, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
-        Prod.mk.injEq] at h
-      rw [← h.2]
-      rfl
+  obtain ⟨-, -, -, rfl⟩ := settleGas_eq_ok_iff.mp h
+  rfl
 
 /-- Buying the gas adds one to the nonce of the sender and takes exactly the fee from its balance.
 

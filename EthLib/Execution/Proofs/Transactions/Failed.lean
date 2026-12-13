@@ -272,19 +272,12 @@ theorem sameOutside_settleGas {env : BlockEnvironment fork}
   have credit : ∀ {state state' : State.TransactionState} {address : Address} {amount : Nat},
       creditEther fork state address amount = .ok state' → SameOutside [address] state state' := by
     intro state state' address amount h
-    unfold creditEther at h
-    split at h
-    · exact State.TransactionState.sameOutside_createEther h
-    · cases h
-  obtain ⟨refunded, hrefund, h⟩ := bind_ok_iff.mp h
-  obtain ⟨paid, hpay, h⟩ := bind_ok_iff.mp h
-  cases h
+    exact State.TransactionState.sameOutside_createEther (creditEther_eq_ok h).2
+  obtain ⟨refunded, hrefund, hpay, rfl⟩ := settleGas_eq_ok_iff.mp h
   refine ((credit hrefund).trans (?_ : SameOutside [env.coinbase] refunded state')).mono
     (by simp)
-  unfold payBeneficiary at hpay
-  split at hpay
-  · cases hpay
-    split
+  rcases payBeneficiary_eq_ok_iff.mp hpay with ⟨-, -, -, rfl⟩ | ⟨-, hpay⟩
+  · split
     · exact State.TransactionState.sameOutside_destroyAccount _ _
     · exact SameOutside.refl _ _
   · exact credit hpay
@@ -423,11 +416,8 @@ private theorem payBeneficiary_values {state state' : State.TransactionState}
         state'.getStorage address key = state.getStorage address key) ∧
       -- No code changes.
       (∀ codeHash, state'.getCode codeHash = state.getCode codeHash) := by
-  unfold payBeneficiary at h
-  split at h
-  · cases h
-    rename_i hcond
-    have hzero : (state.getAccount coinbase).balance.toNat = 0 ∧ fee = 0 := by omega
+  rcases payBeneficiary_eq_ok_iff.mp h with ⟨-, -, hcond, rfl⟩ | ⟨-, h⟩
+  · have hzero : (state.getAccount coinbase).balance.toNat = 0 ∧ fee = 0 := by omega
     split
     · rename_i hempty
       have hempty' := eq_empty_of_accountExistsAndIsEmpty hempty
@@ -475,12 +465,9 @@ theorem settleGas_accounts {env : BlockEnvironment fork} {state state' : State.T
         (address ≠ env.coinbase ∨ state'.getAccountOptional env.coinbase ≠ none) →
         state'.getStorage address key = state.getStorage address key) ∧
       (∀ codeHash, state'.getCode codeHash = state.getCode codeHash) := by
-  unfold settleGas at h
-  rw [paidBaseFee_empty] at h
-  dsimp only at h ⊢
-  obtain ⟨refunded, hrefund, h⟩ := bind_ok_iff.mp h
-  obtain ⟨paid, hpay, h⟩ := bind_ok_iff.mp h
-  cases h
+  obtain ⟨refunded, hrefund, hpay, rfl⟩ := settleGas_eq_ok_iff.mp h
+  rw [paidBaseFee_empty] at hrefund hpay
+  dsimp only
   obtain ⟨hnonce, hcode, hbal, hstore, hget⟩ := creditEther_values hrefund address
   obtain ⟨hnonce', hcode', hbal', hstore', hget'⟩ := payBeneficiary_values hpay address
   have hsum : (state'.getAccount address).balance.toNat = (state.getAccount address).balance.toNat +

@@ -134,19 +134,11 @@ theorem keptOrWiped_settleGas {env : BlockEnvironment fork} {state settled : Sta
   have credit : ∀ {s s' : State.TransactionState} {other : Address} {amount : Nat},
       creditEther fork s other amount = .ok s' → KeptOrWiped address s s' := by
     intro s s' other amount hc
-    unfold creditEther at hc
-    split at hc
-    · exact keptOrWiped_createEther hc
-    · cases hc
-  unfold settleGas at h
-  obtain ⟨mid, h1, h⟩ := bind_ok_iff.mp h
-  obtain ⟨paid, h2, h⟩ := bind_ok_iff.mp h
-  cases h
+    exact keptOrWiped_createEther (creditEther_eq_ok hc).2
+  obtain ⟨mid, h1, h2, rfl⟩ := settleGas_eq_ok_iff.mp h
   refine (credit h1).trans ?_
-  unfold payBeneficiary at h2
-  split at h2
-  · cases h2
-    split
+  rcases payBeneficiary_eq_ok_iff.mp h2 with ⟨-, -, -, rfl⟩ | ⟨-, h2⟩
+  · split
     · exact keptOrWiped_destroyAccount _
     · exact .refl _ _
   · exact credit h2
@@ -231,19 +223,11 @@ theorem keptOrWipedEmpty_settleGas {env : BlockEnvironment fork}
   have credit : ∀ {s s' : State.TransactionState} {other : Address} {amount : Nat},
       creditEther fork s other amount = .ok s' → KeptOrWipedEmpty address s s' := by
     intro s s' other amount hc
-    unfold creditEther at hc
-    split at hc
-    · exact keptOrWipedEmpty_createEther hc
-    · cases hc
-  unfold settleGas at h
-  obtain ⟨mid, h1, h⟩ := bind_ok_iff.mp h
-  obtain ⟨paid, h2, h⟩ := bind_ok_iff.mp h
-  cases h
+    exact keptOrWipedEmpty_createEther (creditEther_eq_ok hc).2
+  obtain ⟨mid, h1, h2, rfl⟩ := settleGas_eq_ok_iff.mp h
   refine (credit h1).trans ?_
-  unfold payBeneficiary at h2
-  split at h2
-  · cases h2
-    split
+  rcases payBeneficiary_eq_ok_iff.mp h2 with ⟨-, -, -, rfl⟩ | ⟨-, h2⟩
+  · split
     · rename_i hx
       exact keptOrWipedEmpty_destroyAccount fun ho => ho ▸ emptyAt_of_accountExistsAndIsEmpty hx
     · exact .refl _ _
@@ -288,15 +272,10 @@ theorem readsLe_settleGas {env : BlockEnvironment fork} {state settled : State.T
     {lifted : LiftedRules}
     (h : settleGas env state sender tx gasLeft refundCounter lifted = .ok (settled, gasUsed)) :
     state.ReadsLe settled := by
-  unfold settleGas at h
-  obtain ⟨mid, h1, h⟩ := bind_ok_iff.mp h
-  obtain ⟨paid, h2, h⟩ := bind_ok_iff.mp h
-  cases h
+  obtain ⟨mid, h1, h2, rfl⟩ := settleGas_eq_ok_iff.mp h
   refine (readsLe_creditEther h1).trans ?_
-  unfold payBeneficiary at h2
-  split at h2
-  · cases h2
-    split
+  rcases payBeneficiary_eq_ok_iff.mp h2 with ⟨-, -, -, rfl⟩ | ⟨-, h2⟩
+  · split
     · exact readsLe_destroyAccount _ _
     · exact .refl _
   · exact readsLe_creditEther h2
