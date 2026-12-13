@@ -4194,6 +4194,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- The Keymanager API reads the full query of `POST /eth/v1/validator/{pubkey}/voluntary_exit` ([#6199](https://github.com/ethereum/EthLib/pull/6199)).
+  The first `?` starts the query and later ones are data, as [RFC 3986 §3.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.4) specifies.
+  With a local validator key and a view of the chain, the client now rejects `?epoch=7?x` with HTTP 400.
+  When a validator of the chain holds the key, `?foo=a?b&epoch=9` now gets an exit signed for epoch 9, not the current epoch.
+  Supply the epoch in decimal digits with no leading zero, or omit it to use the current epoch.
+  The new theorem `handleRequest_voluntaryExit` (`Consensus/Proofs/KeymanagerApi/VoluntaryExit.lean`) says that the call gets the whole query after the first `?`.
+
 - In Lean, `getUnslashedParticipatingIndices` (`Consensus/Participation.lean`) fails with `AccessorError.flagIndexOutOfRange` (new constructor, `Consensus/Accessors.lean`) for a flag index of 8 or more, as the source does, where it read the flag at the index modulo 8 ([#6208](https://github.com/ethereum/EthLib/pull/6208), reported in [#6137](https://github.com/ethereum/EthLib/issues/6137)).
   It fails at the first active validator, after the flags of that validator are read.
   For a recent epoch with no active validators it returns the empty list, even at index 8 or above.
@@ -4440,13 +4447,6 @@ Not yet released.
   `Base.Json.exists_unescapes_of_string_eq_some` becomes `Base.Json.exists_chars_of_string_eq_some` (same file), with the same change.
   `Base.Json.escapePairs` is removed, since `Base.Models.Rfc8259.escapes` (new) is the same table.
   All four are new since 0.3.0.
-
-- The Keymanager API reads the full query of `POST /eth/v1/validator/{pubkey}/voluntary_exit` ([#6199](https://github.com/ethereum/EthLib/pull/6199)).
-  The first `?` starts the query and later ones are data, as [RFC 3986 §3.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.4) specifies.
-  With a local validator key and a view of the chain, the client now rejects `?epoch=7?x` with HTTP 400.
-  When a validator of the chain holds the key, `?foo=a?b&epoch=9` now gets an exit signed for epoch 9, not the current epoch.
-  Supply the epoch in decimal digits with no leading zero, or omit it to use the current epoch.
-  The new theorem `handleRequest_voluntaryExit` (`Consensus/Proofs/KeymanagerApi/VoluntaryExit.lean`) says that the call gets the whole query after the first `?`.
 
 - `POST /eth/v1/keystores` of the Keymanager API refuses a keystore whose `pubkey` field is missing, or is not the public key of its secret.
   Such a keystore gets the status `error`, with the message "the keystore does not hold the public key of its secret", and its key is not imported.
