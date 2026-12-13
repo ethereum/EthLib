@@ -756,13 +756,13 @@ theorem servesReceipts_lastIncomplete {stored : Hash32 → Option (List Item)} {
   simp [servesReceipts, servesReceiptsFrom, h, List.isPrefixOf,
     show ¬EthVersion.eth70 < .eth70 by decide]
 
-/-- From eth/70, with the flag set, this states when one list answers a nonempty request.
+/-- From eth/70, with the flag set, one list answers a nonempty request if it cuts the first block.
 
-The list passes the rule on the lists exactly when it is a proper prefix of the first block's list.
+It passes the rule on the lists exactly when it is a proper prefix of the first block's stored list.
 
-That list is the stored list of the first block, read from the first index on.
+That stored list is read from the first index on.
 
-The list may be empty, the cut tail may not, and the later blocks need not be known.
+It may be empty, the cut tail may not, and the later blocks need not be known.
 
 The rule on the lists says nothing of the 10 MiB limit of a whole message. -/
 theorem servesReceipts_cons_cut_iff {version : EthVersion} (hv : .eth70 ≤ version)
@@ -775,14 +775,7 @@ theorem servesReceipts_cons_cut_iff {version : EthVersion} (hv : .eth70 ≤ vers
   constructor
   · rintro ⟨before, last, missing, lists, nonempty, answered⟩
     -- The answer has one list, the part.
-    obtain ⟨rfl, rfl⟩ : before = [] ∧ last = part := by
-      cases before with
-      | nil =>
-        simp only [List.nil_append, List.cons.injEq, and_true] at lists
-        exact ⟨rfl, lists.symm⟩
-      | cons b bs =>
-        simp only [List.cons_append, List.cons.injEq] at lists
-        exact absurd lists.2.symm (List.append_ne_nil_of_right_ne_nil bs (List.cons_ne_nil last []))
+    obtain ⟨rfl, rfl⟩ := List.append_singleton_inj.mp (show [] ++ [part] = _ from lists)
     cases h : stored hash with
     | none =>
       simp only [List.nil_append, serveReceipts, h, List.prefix_nil, List.cons_ne_nil] at answered
@@ -822,17 +815,7 @@ private theorem map_snd_prefix {full : List Item} {sizes : List Nat}
 
 /-- From eth/70, a node keeps its held receipts and one list that cuts its first requested block.
 
-The answer is one list with the flag set.
-
-It passes the rule on the lists for the nonempty request `hash :: rest`.
-
-The first index of that request is the number of held receipts.
-
-The held receipts start the stored list of that block.
-
-The complete, held and returned receipts carry the sizes of their encodings.
-
-The complete sizes pass the checks of EIP-7975 with the given gas limits.
+This assumes that the complete list of the block passes the checks of EIP-7975.
 
 The node keeps the held receipts followed by the list, with no completion and no root check. -/
 theorem receiveReceiptsPart_held_of_servesReceipts {version : EthVersion} (hv : .eth70 ≤ version)
@@ -849,13 +832,16 @@ theorem receiveReceiptsPart_held_of_servesReceipts {version : EthVersion} (hv : 
     (heldSized : ∀ p ∈ held, ∃ e, encode p.1 = .ok e ∧ e.size = p.2)
     -- Each receipt of the part comes with the size of its encoding, as the answer gives it.
     (partSized : ∀ p ∈ part, ∃ e, encode p.1 = .ok e ∧ e.size = p.2)
-    -- The server answers by the rule, with the flag set.
+    -- The server answers a nonempty request with one list by the rule, with the flag set.
+    --
+    -- The first index of the request is the number of held receipts.
     (served : servesReceipts version stored held.length (hash :: rest) true
       [part.map (·.1)] = true) :
     receiveReceiptsPart version fork root gasLimits blockGasLimit held held.length part true =
       .held (held ++ part) := by
-  -- The part followed by a non-empty missing tail is the list after the held receipts.
-  obtain ⟨full', missing, stored', after, nonempty⟩ := (servesReceipts_cons_cut_iff hv).mp served
+  -- The part followed by a nonempty missing tail is the list after the held receipts.
+  obtain ⟨full', missing, stored', after, nonempty⟩ :=
+    (servesReceipts_cons_cut_iff hv).mp served
   obtain rfl := Option.some.inj (hstored.symm.trans stored')
   obtain ⟨tail, whole⟩ := heldItems
   have whole' : (held ++ part).map (·.1) ++ missing = full := by

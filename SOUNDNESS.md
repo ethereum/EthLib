@@ -4419,7 +4419,7 @@ With no part, the held receipts are not checked.
 Here an honest server answers by the rule on the lists, `servesReceipts`, with the flag set.
 The node asks first for the block of the part, from the receipt after those it holds, and may ask for later blocks.
 The answer has only the cut list.
-`servesReceipts_cons_cut_iff` shows that such an answer is the stored list of the first requested block from the first index, less a non-empty tail, whatever blocks follow it.
+`servesReceipts_cons_cut_iff` shows that such an answer is the stored list of the first requested block from the first index, less a nonempty tail, whatever blocks follow it.
 
 When an honest server returns several lists, `exists_stored_of_servesReceipts_last` identifies the last block in the answer.
 If `n` lists precede the last one, with `n ≥ 1`, its block hash is at index `n` in the request, which may contain more hashes.
