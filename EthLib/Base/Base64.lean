@@ -29,7 +29,8 @@ inductive Base64Error where
 /-- The character of a six-bit value, from Table 2 of RFC 4648 §5.
 
 The alphabet is `ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_`, value 0 first.
--/
+
+A numeral from 64 up is read modulo 64. -/
 def encodeSextet (v : Fin 64) : Char :=
   -- The 26 uppercase letters: `0` to `25` are `A` to `Z`.
   if v.val < 26 then Char.ofNat ('A'.toNat + v.val)
@@ -75,7 +76,7 @@ def encodeList : List UInt8 → List Char
   | b0 :: b1 :: b2 :: rest =>
     -- The 24 bits of the three bytes, `b0` highest.
     let n := b0.toNat * 2 ^ 16 + b1.toNat * 2 ^ 8 + b2.toNat
-    -- The four six-bit values of `n`, highest first, each `n` shifted right to its low six bits.
+    -- The four six-bit values: `n` shifted right by 18, 12, 6 and 0 bits, cut to six bits.
     encodeSextet (Fin.ofNat 64 (n / 2 ^ 18)) :: encodeSextet (Fin.ofNat 64 (n / 2 ^ 12)) ::
       encodeSextet (Fin.ofNat 64 (n / 2 ^ 6)) :: encodeSextet (Fin.ofNat 64 n) :: encodeList rest
   -- Two bytes left: 16 bits in three characters, with two zero bits at the end.
