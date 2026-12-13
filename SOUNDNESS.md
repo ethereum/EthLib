@@ -4498,8 +4498,8 @@ No export calls the cells check, so no test of the bindings runs it.
 
 ### The slot at a time in milliseconds
 
-Let `g` be the genesis time, `t` the clock time and `d` the slot duration, all in milliseconds.
-`computeSlotAtTimeMs_ok_iff` (`Consensus/Proofs/Time.lean`) says that the clock reads slot `s` exactly when `g + s*d <= t < g + (s+1)*d`.
+Let `g` be the genesis time, `t` the time read and `d` the slot duration, all in milliseconds.
+`computeSlotAtTimeMs_ok_iff` (`Consensus/Proofs/Time.lean`) says that the read of time `t` gives slot `s` exactly when `g + s*d <= t < g + (s+1)*d`.
 This interval is empty when `d = 0`, so a read implies a positive duration.
 The bounds use natural numbers, so the start time of the next slot need not fit in 64 bits.
 For example, with `g = 0` and `d = 1`, time `2^64 - 1` belongs to slot `2^64 - 1`, whose upper bound is `2^64`.

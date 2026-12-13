@@ -157,7 +157,9 @@ theorem computeSlotAtTimeMs_ok_iff {genesisTimeMs timeMs : UInt64} {slot : Slot}
       simp only [zero, Nat.mul_zero, Nat.add_zero]
       omega
 
-/-- Before genesis, subtraction underflows even if the slot duration is zero.
+/-- A read fails in exactly two ways.
+
+Before genesis, subtraction underflows even if the slot duration is zero.
 
 From genesis on, a read fails, with division by zero, exactly when the slot duration is zero. -/
 theorem computeSlotAtTimeMs_error_iff {genesisTimeMs timeMs : UInt64} {fault : ArithError} :
@@ -172,7 +174,8 @@ theorem computeSlotAtTimeMs_error_iff {genesisTimeMs timeMs : UInt64} {fault : A
   · rintro ⟨_, ⟨started, _⟩, error, zero⟩
     exact ⟨error, started, zero⟩
   · rintro ⟨error, started, zero⟩
-    exact ⟨timeMs - genesisTimeMs, ⟨started, UInt64.toNat_sub_of_le _ _ started⟩, error, zero⟩
+    exact ⟨timeMs - genesisTimeMs,
+      ⟨started, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr started)⟩, error, zero⟩
 
 /-- A time before the next slot maps to the slot whose start time it follows. -/
 theorem computeSlotAtTimeMs_inside {genesisTimeMs startTime timeMs due : UInt64} {slot : Slot}

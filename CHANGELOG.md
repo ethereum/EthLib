@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the times at which the millisecond clock reads a slot, and when it fails ([#6232](https://github.com/ethereum/EthLib/pull/6232)).
+  `Consensus/Proofs/Time.lean`: `computeSlotAtTimeMs_ok_iff` (new) gives the exact interval of milliseconds that maps to a slot.
+  The start of the next slot need not fit in 64 bits, and the interval is empty for a zero slot duration.
+  `computeSlotAtTimeMs_error_iff` (new) gives underflow before genesis, even with a zero duration.
+  From genesis on, the clock fails exactly when the duration is zero, with division by zero.
 - In Lean, from Istanbul, a call to address `0x09` succeeds or fails exactly as BLAKE2F does, by EIP-152 and EIP-1679 ([#6238](https://github.com/ethereum/EthLib/pull/6238)).
   `Execution/Proofs/Evm/Precompiles/Blake2f/Table.lean` (new): `Blake2f.isPrecompile_iff` (new) shows that the table has a precompile at `0x09` exactly from Istanbul.
   `Blake2f.price_eq` and `Blake2f.run_eq` (new) give the price and the call of the table there.
@@ -265,13 +270,6 @@ Not yet released.
   `swapnStep_twice` and `exchangeStep_twice` (new) state it for a step that follows a successful first step.
   The second frame holds the resulting stack, reads the same immediate byte and has a meter that pays for the step.
   The step then returns that frame with the original stack, its meter charged and its program counter moved by 2.
-
-- In Lean, the times at which the millisecond clock reads a slot, and when it fails ([#6232](https://github.com/ethereum/EthLib/pull/6232)).
-  `Consensus/Proofs/Time.lean`: `computeSlotAtTimeMs_ok_iff` (new) gives the exact interval of milliseconds that maps to a slot.
-  The start of the next slot need not fit in 64 bits, and the interval is empty for a zero slot duration.
-  `computeSlotAtTimeMs_error_iff` (new) gives underflow before genesis, even with a zero duration.
-  From genesis on, the clock fails exactly when the duration is zero, with division by zero.
-  No existing statement changes.
 
 - In Lean, the slot conversions in seconds when a time does not fit in milliseconds ([#6175](https://github.com/ethereum/EthLib/pull/6175)).
   `Consensus/Proofs/Time.lean`: `secondsToMilliseconds_eq_max_iff` (new) shows that a time converts to `2^64 - 1` milliseconds exactly when it is above `floor((2^64 - 1) / 1000)` seconds.
