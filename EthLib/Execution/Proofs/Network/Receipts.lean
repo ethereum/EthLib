@@ -824,7 +824,9 @@ private theorem map_snd_prefix {full : List Item} {sizes : List Nat}
 
 The answer is one list with the flag set.
 
-It passes the rule on the lists for the request at the first index, the number of held receipts.
+It passes the rule on the lists for the nonempty request `hash :: rest`.
+
+The first index of that request is the number of held receipts.
 
 The held receipts start the stored list of that block.
 
