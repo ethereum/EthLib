@@ -106,6 +106,7 @@ public import EthLib.Consensus.Proofs.KeymanagerApi.LocalKeys
 public import EthLib.Consensus.Proofs.KeymanagerApi.Move
 public import EthLib.Consensus.Proofs.KeymanagerApi.RemoteKeys
 public import EthLib.Consensus.Proofs.KeymanagerApi.Run
+public import EthLib.Consensus.Proofs.KeymanagerApi.Server
 public import EthLib.Consensus.Proofs.KeymanagerApi.Settings
 public import EthLib.Consensus.Proofs.KeymanagerApi.Types
 public import EthLib.Consensus.Proofs.KeymanagerApi.VoluntaryExit

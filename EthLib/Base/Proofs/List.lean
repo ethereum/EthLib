@@ -411,6 +411,22 @@ theorem _root_.List.span_append_cons {α : Type} {p : α → Bool} {l r : List �
   rw [span_loop_append_cons hc l [] hl]
   simp
 
+/-- The loop of a split keeps every element when all of them pass. -/
+private theorem span_loop_of_forall {α : Type} {p : α → Bool} :
+    ∀ (l acc : List α), (∀ a ∈ l, p a = true) → List.span.loop p l acc = (acc.reverse ++ l, [])
+  | [], acc, _ => by simp [List.span.loop]
+  | a :: l, acc, h => by
+    simp only [List.span.loop, h a List.mem_cons_self]
+    rw [span_loop_of_forall l (a :: acc) fun b hb => h b (List.mem_cons_of_mem _ hb)]
+    simp
+
+/-- A split keeps the whole list when every element passes the predicate. -/
+theorem _root_.List.span_of_forall {α : Type} {p : α → Bool} {l : List α}
+    (hl : ∀ a ∈ l, p a = true) : l.span p = (l, []) := by
+  unfold List.span
+  rw [span_loop_of_forall l [] hl]
+  simp
+
 /-- What a predicate drops from the front is the rest after the prefix it keeps. -/
 theorem _root_.List.dropWhile_eq_drop {α : Type} (p : α → Bool) :
     ∀ l : List α, l.dropWhile p = l.drop (l.takeWhile p).length
