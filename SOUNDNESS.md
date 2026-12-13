@@ -4435,8 +4435,8 @@ The premise can fail for a valid block before London: the block counts its gas a
 So the receipts of such a block can exceed its gas limit over 8 in total, and the node drops an honest part of them.
 Both rest on `checkPartialReceipts_of_prefix`, which states that the checks pass on every prefix of a list that passes them.
 
-None of the four results on the rule on the lists and on what the node keeps establishes that the complete list matches the receipts root.
-The rule on the lists leaves out the size condition of the flag, so all four hold even for a flag that `receiptsResponse` rejects.
+None of `servesReceipts_cons_cut_iff`, `exists_stored_of_servesReceipts_last` and the two theorems on what the node keeps establishes that the complete list matches the receipts root.
+The rule on the lists leaves out the size condition of the flag, so these four hold even for a flag that `receiptsResponse` rejects.
 The converse is not stated: the node also keeps a part that a server cut against the rule, when its sizes pass the checks.
 
 Three theorems of `Execution/Proofs/Network/ReceiptBinding.lean` discharge part of the premise that the complete list passes the checks of EIP-7975, for a block that passes its transition.

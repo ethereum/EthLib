@@ -756,11 +756,9 @@ theorem servesReceipts_lastIncomplete {stored : Hash32 → Option (List Item)} {
   simp [servesReceipts, servesReceiptsFrom, h, List.isPrefixOf,
     show ¬EthVersion.eth70 < .eth70 by decide]
 
-/-- From eth/70, with the flag set, one list answers a nonempty request if it cuts the first block.
+/-- From eth/70, one flagged list answers a nonempty request exactly when it cuts the first block.
 
-It passes the rule on the lists exactly when it is a proper prefix of the first block's stored list.
-
-That stored list is read from the first index on.
+It is then a proper prefix of the stored list of that block, read from the first index on.
 
 It may be empty, the cut tail may not, and the later blocks need not be known.
 
