@@ -6,7 +6,7 @@ public import EthLib.Base.Proofs.List
 /-!
 # Proofs: the path of a call of the Keymanager API
 
-The first question mark of a path starts its query, and the call that signs an exit reads all of it.
+The call that signs an exit reads all of the query after the first question mark of its path.
 -/
 
 @[expose] public section

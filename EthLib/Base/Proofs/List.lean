@@ -420,7 +420,9 @@ private theorem span_loop_of_forall {α : Type} {p : α → Bool} :
     rw [span_loop_of_forall l (a :: acc) fun b hb => h b (List.mem_cons_of_mem _ hb)]
     simp
 
-/-- A split keeps the whole list when every element passes the predicate. -/
+/-- A split keeps the whole list when every element passes the predicate.
+
+Mathlib states it too, and this module imports no Mathlib. -/
 theorem _root_.List.span_of_forall {α : Type} {p : α → Bool} {l : List α}
     (hl : ∀ a ∈ l, p a = true) : l.span p = (l, []) := by
   unfold List.span

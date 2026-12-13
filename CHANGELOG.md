@@ -4197,7 +4197,7 @@ Not yet released.
 - The Keymanager API reads the full query of `POST /eth/v1/validator/{pubkey}/voluntary_exit` ([#6199](https://github.com/ethereum/EthLib/pull/6199)).
   The first `?` starts the query and later ones are data, as [RFC 3986 §3.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.4) specifies.
   With a local validator key and a view of the chain, the client now rejects `?epoch=7?x` with HTTP 400.
-  With such a key and view, when a validator of the chain holds the key, `?foo=a?b&epoch=9` now gets an exit signed for epoch 9, not the current epoch.
+  With such a key and view, when a validator of the chain holds the key, `?foo=a?b&epoch=9` now gets an exit signed for epoch 9 when the signing succeeds, not the current epoch.
   Migration: end the value of `epoch` at the next `&` or at the end of the query, since a later `?` is now part of the value.
   `handleRequest_voluntaryExit` and `handleRequest_voluntaryExit_of_noQuery` (new, `Consensus/Proofs/KeymanagerApi/Server.lean`) say that the call gets the whole query after the first `?`, and the empty query for a path without one.
   `List.span_of_forall` (new, `Base/Proofs/List.lean`) says that a split keeps the whole list when every element passes.
