@@ -69,6 +69,22 @@ theorem LightClientUpdate.updateRank_upgrade {config : Config} {pre post : Fork}
     LightClientUpdate.isFinalityUpdate, attestedBeacon, finalizedBeacon, bne,
     normalizeMerkleBranchVector_beq_replicate]
 
+/-- Two updates of equal rank have one attested slot and one signature slot, at any two forks.
+
+The last two keys of the rank reverse the two slots, and a slot is below `2^64`. -/
+theorem LightClientUpdate.slots_eq_of_updateRank_eq {pre post : Fork}
+    {first : LightClientUpdate preset pre} {second : LightClientUpdate preset post}
+    (same : updateRank first = updateRank second) :
+    first.attestedHeader.beacon.slot = second.attestedHeader.beacon.slot ∧
+      first.signatureSlot = second.signatureSlot := by
+  simp only [updateRank, List.cons.injEq] at same
+  obtain ⟨-, -, -, -, -, -, attested, signature, -⟩ := same
+  have firstAttested := first.attestedHeader.beacon.slot.toNat_lt
+  have secondAttested := second.attestedHeader.beacon.slot.toNat_lt
+  have firstSignature := first.signatureSlot.toNat_lt
+  have secondSignature := second.signatureSlot.toNat_lt
+  exact ⟨UInt64.toNat_inj.mp (by omega), UInt64.toNat_inj.mp (by omega)⟩
+
 /-- The ranking of two updates of any forks is the order of their ranks. -/
 theorem isBetterAnyUpdate_eq {config : Config} {newUpdate oldUpdate : AnyLightClientUpdate preset}
     {better : Bool} (ranked : isBetterAnyUpdate config newUpdate oldUpdate = .ok better) :
@@ -447,6 +463,24 @@ theorem bestUpdatesByPeriod_not_better (ok : bestUpdatesByPeriod config candidat
     ¬ updateRank update.2 < updateRank other.2 :=
   List.not_lt.mpr <| ((bestOf_bestUpdatesByPeriod ok).1 period update found).rank_le
     mem considered otherPeriod
+
+/-- A considered candidate of a period that does not rank below its best update has its slots.
+
+The candidate and that update have one attested slot and one signature slot. -/
+theorem bestUpdatesByPeriod_slots_of_not_lt
+    (ok : bestUpdatesByPeriod config candidates = .ok best)
+    (found : best[period]? = some update) {other : AnyLightClientUpdate preset}
+    (mem : other ∈ candidates) (considered : other.2.isConsidered = true)
+    (otherPeriod : computeSyncCommitteePeriodAtSlot preset other.2.attestedHeader.beacon.slot =
+      period)
+    -- Assume the candidate does not rank below the best update.
+    (notLower : ¬ updateRank other.2 < updateRank update.2) :
+    other.2.attestedHeader.beacon.slot = update.2.attestedHeader.beacon.slot ∧
+      other.2.signatureSlot = update.2.signatureSlot :=
+  -- Neither ranks above the other, so the two ranks are equal.
+  LightClientUpdate.slots_eq_of_updateRank_eq (List.le_antisymm
+    (List.not_lt.mp (bestUpdatesByPeriod_not_better ok found mem considered otherPeriod))
+    (List.not_lt.mp notLower))
 
 /-- No considered candidate of a period ranks above the best update of that period. -/
 theorem bestUpdatesByPeriod_not_isBetterAnyUpdate
