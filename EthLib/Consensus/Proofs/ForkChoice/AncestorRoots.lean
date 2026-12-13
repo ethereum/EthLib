@@ -12,7 +12,7 @@ The list leaves out the terminal block.
 
 It is empty when the walk reaches a block whose slot is not above the slot of the terminal block.
 
-It fails when the store does not hold the terminal block.
+A walk from a known block fails when the store does not hold the terminal block.
 
 The block descends from each root of a walk, and each root descends from the terminal block.
 -/
