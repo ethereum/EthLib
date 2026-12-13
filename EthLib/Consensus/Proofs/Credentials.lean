@@ -5,7 +5,7 @@ public import EthLib.Consensus.Credentials
 /-!
 # Proofs: withdrawal credentials
 
-The first byte determines the kind of credentials.
+The first byte determines the kind of credentials, and `0x02` is a kind from Electra.
 
 The fork and the kind of credentials determine the largest effective balance.
 -/
@@ -16,7 +16,7 @@ namespace EthLib.Consensus
 
 open EthLib.Base
 
-/-- A validator has Eth1 withdrawal credentials exactly when their first byte is `0x01`. -/
+/-- A validator has Eth1 withdrawal credentials exactly when its credentials start with `0x01`. -/
 theorem hasEth1WithdrawalCredential_iff {validator : Validator} :
     hasEth1WithdrawalCredential validator = true ↔ validator.withdrawalCredentials[0] = 0x01 := by
   simp [hasEth1WithdrawalCredential, ETH1_ADDRESS_WITHDRAWAL_PREFIX]
@@ -26,28 +26,21 @@ theorem isCompoundingWithdrawalCredential_iff {credentials : Bytes32} :
     isCompoundingWithdrawalCredential credentials = true ↔ credentials[0] = 0x02 := by
   simp [isCompoundingWithdrawalCredential, COMPOUNDING_WITHDRAWAL_PREFIX]
 
-/-- A validator cannot have both Eth1 and compounding withdrawal credentials. -/
-theorem hasEth1_and_compoundingWithdrawalCredential_disjoint (validator : Validator) :
-    ¬ (hasEth1WithdrawalCredential validator = true ∧
-      hasCompoundingWithdrawalCredential validator = true) := by
-  intro ⟨eth1, compounding⟩
-  have firstByteEth1 := hasEth1WithdrawalCredential_iff.mp eth1
-  have firstByteCompounding := isCompoundingWithdrawalCredential_iff.mp compounding
-  have distinct : (0x01 : UInt8) ≠ 0x02 := by decide
-  exact distinct (firstByteEth1.symm.trans firstByteCompounding)
+/-- Eth1 withdrawal credentials are not compounding. -/
+theorem hasCompoundingWithdrawalCredential_eq_false_of_eth1 {validator : Validator}
+    (eth1 : hasEth1WithdrawalCredential validator = true) :
+    hasCompoundingWithdrawalCredential validator = false := by
+  rw [← Bool.not_eq_true, hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential_iff,
+    hasEth1WithdrawalCredential_iff.mp eth1]
+  decide
 
-/-- Eth1 and compounding credentials are the two kinds that name an execution address. -/
+/-- From Electra, credentials whose first byte is `0x01` or `0x02` name an execution address.
+
+No other first byte names one. -/
 theorem hasExecutionWithdrawalCredential_iff {validator : Validator} :
     hasExecutionWithdrawalCredential validator = true ↔
-      hasEth1WithdrawalCredential validator = true ∨
-        hasCompoundingWithdrawalCredential validator = true := by
-  simp only [hasExecutionWithdrawalCredential, Bool.or_eq_true]
-
-/-- Credentials name an execution address exactly when their first byte is `0x01` or `0x02`. -/
-theorem hasExecutionWithdrawalCredential_iff_prefix {validator : Validator} :
-    hasExecutionWithdrawalCredential validator = true ↔
       validator.withdrawalCredentials[0] = 0x01 ∨ validator.withdrawalCredentials[0] = 0x02 := by
-  rw [hasExecutionWithdrawalCredential_iff, hasEth1WithdrawalCredential_iff,
+  rw [hasExecutionWithdrawalCredential, Bool.or_eq_true, hasEth1WithdrawalCredential_iff,
     hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential_iff]
 
 /-- The largest effective balance of a validator, from Electra.
@@ -67,25 +60,16 @@ theorem getMaxEffectiveBalance_eq (preset : Preset) (validator : Validator) :
       simpa [← Bool.not_eq_true] using mt isCompoundingWithdrawalCredential_iff.mp compounding
     simp [compounding, notCompounding]
 
-/-- From Electra, a validator with compounding credentials uses the Electra maximum. -/
-theorem maxEffectiveBalanceAtFork_eq_electra_of_compounding
-    (preset : Preset) {fork : Fork} {validator : Validator} (atOrAfter : Fork.pectra ≤ fork)
-    (compounding : hasCompoundingWithdrawalCredential validator = true) :
-    maxEffectiveBalanceAtFork preset fork validator = preset.MAX_EFFECTIVE_BALANCE_ELECTRA := by
-  simp [maxEffectiveBalanceAtFork, atOrAfter, getMaxEffectiveBalance, compounding]
+/-- From Electra, the largest effective balance of a validator depends on its credentials. -/
+theorem maxEffectiveBalanceAtFork_of_electra (preset : Preset) {fork : Fork}
+    (validator : Validator) (electra : .pectra ≤ fork) :
+    maxEffectiveBalanceAtFork preset fork validator = getMaxEffectiveBalance preset validator := by
+  exact ite_eq_left electra
 
-/-- From Electra, a validator without compounding credentials uses the activation balance. -/
-theorem maxEffectiveBalanceAtFork_eq_activation_of_not_compounding
-    (preset : Preset) {fork : Fork} {validator : Validator} (atOrAfter : Fork.pectra ≤ fork)
-    (notCompounding : hasCompoundingWithdrawalCredential validator = false) :
-    maxEffectiveBalanceAtFork preset fork validator = preset.MIN_ACTIVATION_BALANCE := by
-  simp [maxEffectiveBalanceAtFork, atOrAfter, getMaxEffectiveBalance, notCompounding]
-
-/-- Before Electra, every validator uses the same maximum effective balance. -/
-theorem maxEffectiveBalanceAtFork_eq_of_lt_electra
-    (preset : Preset) {fork : Fork} (validator : Validator) (before : fork < Fork.pectra) :
+/-- Before Electra, the largest effective balance of every validator is the preset maximum. -/
+theorem maxEffectiveBalanceAtFork_of_lt_electra (preset : Preset) {fork : Fork}
+    (validator : Validator) (before : fork < .pectra) :
     maxEffectiveBalanceAtFork preset fork validator = preset.MAX_EFFECTIVE_BALANCE := by
-  have notAtOrAfter : ¬ (Fork.pectra ≤ fork) := Nat.not_le.mpr before
-  simp [maxEffectiveBalanceAtFork, notAtOrAfter]
+  exact ite_eq_right (Nat.not_le.mpr before)
 
 end EthLib.Consensus
