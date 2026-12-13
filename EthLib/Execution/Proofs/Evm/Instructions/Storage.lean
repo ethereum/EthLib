@@ -372,18 +372,8 @@ theorem sstoreStep_eq_ok {evm after : Evm fork Meter} (h : sstoreStep evm = .ok 
   · cases h
   rename_i hstipend
   refine ⟨hstatic, word, e1, new, e2, h1, h2, hstipend, ?_⟩
-  unfold keepReads at h
-  split at h
-  · -- The rest failed: an error that aborts stays an error, and any other halts the frame.
-    split at h
-    · cases h
-    · rename_i keep
-      cases h
-      exact .inr ⟨_, by simpa only [Bool.not_eq_true] using keep, rfl⟩
-  · rename_i rest
-    cases h
-    left
-    replace h := rest
+  rcases keepReads_eq_ok_halt h with h | ⟨e, -, keep, rfl⟩
+  · left
     obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
     split at h
@@ -392,6 +382,7 @@ theorem sstoreStep_eq_ok {evm after : Evm fork Meter} (h : sstoreStep evm = .ok 
     obtain ⟨state, hstate, h⟩ := Base.bind_ok_iff.mp h
     cases h
     exact ⟨e4, e5, state, h4, h5, by simpa only [Bool.not_eq_true] using dynamic, hstate, rfl⟩
+  · exact .inr ⟨e, keep, rfl⟩
 
 /-- SSTORE never completes in a static frame, or when the current address has no account.
 
