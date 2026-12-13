@@ -482,6 +482,25 @@ theorem isProtocolVerifier_of_mem_SYSTEM_CONTRACTS {contract : SystemContract}
       FrameTransactions.LEANSPHINCS_VERIFIER] <;>
     intro _ <;> refine ⟨?_, ?_⟩ <;> decide
 
+/-- No system contract sits at the system address, the caller of every system call. -/
+theorem address_ne_SYSTEM_ADDRESS_of_mem_SYSTEM_CONTRACTS {contract : SystemContract}
+    (h : contract ∈ SYSTEM_CONTRACTS) : contract.address ≠ SYSTEM_ADDRESS := by
+  simp only [SYSTEM_CONTRACTS, List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+
+/-- The system contracts have distinct addresses. -/
+theorem SYSTEM_CONTRACTS_addresses_nodup : (SYSTEM_CONTRACTS.map (·.address)).Nodup := by
+  decide
+
+/-- The system contracts have distinct names, the keys of the contracts in the chain config. -/
+theorem SYSTEM_CONTRACTS_names_nodup : (SYSTEM_CONTRACTS.map (·.name)).Nodup := by
+  decide
+
+/-- The system contracts of a fork have distinct addresses. -/
+theorem systemContracts_addresses_nodup (fork : Fork) :
+    ((systemContracts fork).map (·.address)).Nodup :=
+  (List.filter_sublist.map _).nodup SYSTEM_CONTRACTS_addresses_nodup
+
 /-- A system call to a system contract of the fork runs the code at its address to its end.
 
 The call meets `Q` when every frame that a system call starts on that code meets `Q`. -/
