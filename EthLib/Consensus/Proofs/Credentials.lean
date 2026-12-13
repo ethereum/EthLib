@@ -68,24 +68,24 @@ theorem getMaxEffectiveBalance_eq (preset : Preset) (validator : Validator) :
     simp [compounding, notCompounding]
 
 /-- From Electra, a validator with compounding credentials uses the Electra maximum. -/
-theorem withdrawalMaxEffectiveBalance_eq_electra_of_compounding
+theorem maxEffectiveBalanceAtFork_eq_electra_of_compounding
     (preset : Preset) {fork : Fork} {validator : Validator} (atOrAfter : Fork.pectra ≤ fork)
     (compounding : hasCompoundingWithdrawalCredential validator = true) :
-    withdrawalMaxEffectiveBalance preset fork validator = preset.MAX_EFFECTIVE_BALANCE_ELECTRA := by
-  simp [withdrawalMaxEffectiveBalance, atOrAfter, getMaxEffectiveBalance, compounding]
+    maxEffectiveBalanceAtFork preset fork validator = preset.MAX_EFFECTIVE_BALANCE_ELECTRA := by
+  simp [maxEffectiveBalanceAtFork, atOrAfter, getMaxEffectiveBalance, compounding]
 
 /-- From Electra, a validator without compounding credentials uses the activation balance. -/
-theorem withdrawalMaxEffectiveBalance_eq_activation_of_not_compounding
+theorem maxEffectiveBalanceAtFork_eq_activation_of_not_compounding
     (preset : Preset) {fork : Fork} {validator : Validator} (atOrAfter : Fork.pectra ≤ fork)
     (notCompounding : hasCompoundingWithdrawalCredential validator = false) :
-    withdrawalMaxEffectiveBalance preset fork validator = preset.MIN_ACTIVATION_BALANCE := by
-  simp [withdrawalMaxEffectiveBalance, atOrAfter, getMaxEffectiveBalance, notCompounding]
+    maxEffectiveBalanceAtFork preset fork validator = preset.MIN_ACTIVATION_BALANCE := by
+  simp [maxEffectiveBalanceAtFork, atOrAfter, getMaxEffectiveBalance, notCompounding]
 
 /-- Before Electra, every validator uses the same maximum effective balance. -/
-theorem withdrawalMaxEffectiveBalance_eq_of_lt_electra
+theorem maxEffectiveBalanceAtFork_eq_of_lt_electra
     (preset : Preset) {fork : Fork} (validator : Validator) (before : fork < Fork.pectra) :
-    withdrawalMaxEffectiveBalance preset fork validator = preset.MAX_EFFECTIVE_BALANCE := by
+    maxEffectiveBalanceAtFork preset fork validator = preset.MAX_EFFECTIVE_BALANCE := by
   have notAtOrAfter : ¬ (Fork.pectra ≤ fork) := Nat.not_le.mpr before
-  simp [withdrawalMaxEffectiveBalance, notAtOrAfter]
+  simp [maxEffectiveBalanceAtFork, notAtOrAfter]
 
 end EthLib.Consensus
