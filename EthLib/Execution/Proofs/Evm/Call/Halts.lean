@@ -70,14 +70,9 @@ private theorem ErrKept.noAbort {a b : Evm fork Meter} (h : ErrKept a b) (ha : N
 private theorem keepReads_ok {α : Type} {evm : Evm fork Meter} {halted : Evm fork Meter → α}
     {rest : Except EvmError α} {result : α} (h : keepReads evm halted rest = .ok result) :
     rest = .ok result ∨ ∃ e, e.aborts = false ∧ result = halted (exceptionalHalt evm e) := by
-  unfold keepReads at h
-  split at h
-  · split at h
-    · cases h
-    · cases h
-      exact .inr ⟨_, Bool.eq_false_iff.mpr ‹_›, rfl⟩
-  · cases h
-    exact .inl rfl
+  rcases keepReads_eq_ok_halt h with h | ⟨e, -, keep, rfl⟩
+  · exact .inl h
+  · exact .inr ⟨e, keep, rfl⟩
 
 omit [GasMeter Meter] in
 /-- The pops of the topics of a log keep the error. -/
