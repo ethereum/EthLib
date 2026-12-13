@@ -1181,6 +1181,8 @@ theorem getLcExecutionRoot_payloadHeaderRoot {config : Config} (gloas : .glamste
     -- The rebuilt root of the empty header ignores the body.
     --
     -- A slot from Capella rules it out when Capella starts after genesis.
+    --
+    -- The next theorem drops this premise in that case.
     (full : sameSszValue header (LightClientHeader.empty preset fork) = false)
     {bodyFork : Fork} (bodyCapella : .shapella ≤ bodyFork) (bodyBefore : bodyFork < .glamsterdam)
     (body : BeaconBlockBody preset bodyFork)
@@ -1256,14 +1258,9 @@ theorem getLcExecutionRoot_payloadHeaderRoot_of_capella_ne_zero {config : Config
                 Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
             ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
               fun node => ⟨node.toArray⟩) = some (a, b) ∧
-        MessageCollision a b) := by
-  -- The empty header has slot zero, whose epoch is zero, below the start of Capella.
-  have full : sameSszValue header (LightClientHeader.empty preset fork) = false := by
-    refine Bool.eq_false_iff.mpr fun same => later ?_
-    rw [LightClientHeader.slot_eq_zero_of_sameSszValue_empty same] at started
-    simp only [computeEpochAtSlot, UInt64.zero_div, UInt64.le_zero_iff] at started
-    exact started
-  exact getLcExecutionRoot_payloadHeaderRoot gloas valid earlier started full bodyCapella
+        MessageCollision a b) :=
+  getLcExecutionRoot_payloadHeaderRoot gloas valid earlier started
+    (LightClientHeader.sameSszValue_empty_eq_false_of_capella_ne_zero later started) bodyCapella
     bodyBefore body rooted made
 
 /-! ## The headers that the client checks -/

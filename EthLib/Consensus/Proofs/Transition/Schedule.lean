@@ -204,7 +204,7 @@ theorem onSchedule_iff_of_phase0 (ordered : config.ForkEpochsOrdered)
   subst phase0
   unfold OnSchedule
   dsimp only at zero ⊢
-  rw [zero, show computeEpochAtSlot preset 0 = 0 by simp [computeEpochAtSlot]]
+  rw [zero, computeEpochAtSlot_zero]
   constructor
   · -- Were Altair to start at epoch zero, the fork there would be Altair or later.
     intro same

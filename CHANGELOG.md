@@ -14,6 +14,8 @@ Not yet released.
   It takes the premise `CAPELLA_FORK_EPOCH ≠ 0` in place of the premise that the header is not the empty header.
   At a genesis Capella that premise stays.
   `LightClientHeader.slot_eq_zero_of_sameSszValue_empty` (new, `Consensus/Proofs/LightClient/Sync.lean`) shows that a header with the SSZ value of the empty header has slot zero, at every fork, and two proofs in `Consensus/Proofs/LightClient/Accountable.lean` now read it.
+  `LightClientHeader.sameSszValue_empty_eq_false_of_capella_ne_zero` (new, same file) shows that, when Capella starts after genesis, a header at a slot from Capella is not the empty header.
+  `computeEpochAtSlot_zero` (new, `Consensus/Proofs/Time.lean`) shows that the epoch of slot zero is zero, and a proof in `Consensus/Proofs/Transition/Schedule.lean` now reads it.
   No existing statement changes.
 
 - In Lean, if `eth_call` succeeds, the fork chosen for the resolved block supports every supplied field that can set the transaction kind ([#6233](https://github.com/ethereum/EthLib/pull/6233)).

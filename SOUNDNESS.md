@@ -7126,10 +7126,9 @@ The body need not be of the fork of the slot: the bound is at node 25, the same 
 
 The theorem takes the premise that the header is not the empty header, for which the rebuild returns the root of the empty payload header whatever the body.
 The empty header has slot zero, by `LightClientHeader.slot_eq_zero_of_sameSszValue_empty` (`Consensus/Proofs/LightClient/Sync.lean`).
-So when `CAPELLA_FORK_EPOCH` is above zero, as in `Config.mainnet`, the premise that the slot is from Capella rules the empty header out.
+So when `CAPELLA_FORK_EPOCH` is above zero, as in `Config.mainnet`, the premise that the slot is from Capella rules the empty header out, by `LightClientHeader.sameSszValue_empty_eq_false_of_capella_ne_zero` (same file).
 `getLcExecutionRoot_payloadHeaderRoot_of_capella_ne_zero` states the theorem for that case, with no premise on the empty header.
-When Capella starts at genesis, the header check should still rule the empty header out: its zero block hash would climb by its zero branch to its zero body root, by 8 levels at the Capella index and 9 at the Deneb index.
-Each level hashes the running node with a zero chunk, so from the second level on it hashes inputs that differ from those of the zero subtree roots.
+When Capella starts at genesis, the header check should still rule the empty header out: its zero block hash would have to climb by its zero branch, 8 levels at the Capella index and 9 at the Deneb index, to its zero body root.
 No theorem states that neither climb ends at zero, since that is a known answer of SHA-256 on fixed inputs, which the default build does not hold, so the theorem keeps the premise for that case.
 
 No theorem proves the converse: that a header whose rebuilt root is the root of the payload header of a body is valid, or that its block hash is that of the payload.
