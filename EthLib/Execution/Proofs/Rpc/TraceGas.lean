@@ -138,28 +138,15 @@ theorem gasHeld_sstoreStep {evm after : Evm fork StateGasMeter} {key new : U256}
         (evm.state.getStorage evm.message.currentTarget (U256.toBeBytes key)) new
         (accessStorageKey evm evm.message.currentTarget (U256.toBeBytes key)).1 =
       GasMeter.gasHeld evm.gas := by
-  unfold sstoreStep at h
-  split at h
-  · simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-  obtain ⟨⟨k, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨n, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨-, k, e1, n, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
   obtain ⟨rfl, s1, -, -⟩ := popWord_of_stack stack h1
   obtain ⟨rfl, -, -, -⟩ := popWord_of_stack s1 h2
   have c2 := (popWord_sameContext h1).trans (popWord_sameContext h2)
   have g2 : e2.gas = evm.gas := (gas_popWord h2).trans (gas_popWord h1)
-  dsimp only at h
-  split at h
-  · simp [throw, throwThe, MonadExceptOf.throw] at h
   -- A halt sets an error, so the write ran to its end.
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
+  rcases h with ⟨e4, e5, st, h4, h5, -, -, rfl⟩ | ⟨e, -, rfl⟩
   rotate_left
   · simp [exceptionalHalt] at ok
-  obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · simp [throw, throwThe, MonadExceptOf.throw] at h
-  obtain ⟨st, -, h⟩ := Base.bind_ok_iff.mp h
-  cases h
   obtain ⟨m4, hm4, rfl⟩ := chargeGas_eq_ok_iff_charge.mp h4
   obtain ⟨m5, hm5, h5'⟩ := Base.bind_ok_iff.mp h5
   cases h5'

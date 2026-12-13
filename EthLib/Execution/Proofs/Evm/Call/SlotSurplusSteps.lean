@@ -65,14 +65,7 @@ private theorem paysSlots_sstoreStep (hfork : .glamsterdam ≤ fork)
     {evm after : Evm fork StateGasMeter} (running : evm.running = true)
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (h : sstoreStep evm = .ok after) : PaysSlots evm after := by
-  unfold sstoreStep at h
-  split at h
-  · cases h
-  obtain ⟨⟨k, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨n, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · cases h
+  obtain ⟨-, k, _, n, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
   -- The pops, the access and the read keep the surplus, the message and every account.
   have c2 := (popWord_sameContext h1).trans (popWord_sameContext h2)
   have pre := (((surplusKept_popWord h1).trans (surplusKept_popWord h2)).trans
@@ -80,15 +73,10 @@ private theorem paysSlots_sstoreStep (hfork : .glamsterdam ≤ fork)
     (surplusKept_recordStorageRead _ e2.message.currentTarget (U256.toBeBytes k))
   -- The access to the slot changes only the substate.
   obtain ⟨keys, hk⟩ := accessStorageKey_snd e2 e2.message.currentTarget (U256.toBeBytes k)
+  dsimp only at h
   rw [hk] at h pre
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · cases h
-    obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    -- The refill lowers the net state gas, the charge keeps it, and the state gas raises it.
+  rcases h with ⟨e4, e5, st, h4, h5, -, hst, rfl⟩ | ⟨e, -, rfl⟩
+  · -- The refill lowers the net state gas, the charge keeps it, and the state gas raises it.
     have g4 := stateGasUsed_chargeGas h4
     have g5 := stateGasUsed_chargeStateGas h5
     have s5 := (chargeStateGas_sameContext h5).state.trans (chargeGas_sameContext h4).state

@@ -182,12 +182,8 @@ theorem reads_sstoreStep {evm after : Evm fork Meter} {key new : U256} {rest : L
         -- When it completes, its write adds the current account to the account reads.
         (after.state.accountReads = evm.state.accountReads.insert evm.message.currentTarget ∧
           after.error = evm.error)) := by
-  unfold sstoreStep at h
-  split at h
-  · cases h
-  obtain ⟨⟨w1, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨-, w1, e1, w2, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
   obtain ⟨rfl, r1, -⟩ := popWord_of_stack hs h1
-  obtain ⟨⟨w2, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨rfl, -⟩ := popWord_of_stack r1 h2
   have err1 : e1.error = evm.error := by
     obtain ⟨⟨_, _⟩, -, h1'⟩ := Base.bind_ok_iff.mp h1
@@ -198,9 +194,6 @@ theorem reads_sstoreStep {evm after : Evm fork Meter} {key new : U256} {rest : L
     cases h2'
     rfl
   have c2 := (popWord_sameContext h1).trans (popWord_sameContext h2)
-  dsimp only at h
-  split at h
-  · cases h
   let e3 := (accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes key)).2
   have s3 : e3.state = evm.state ∧ e3.error = evm.error := by
     have herr : e3.error = e2.error := by
@@ -208,14 +201,8 @@ theorem reads_sstoreStep {evm after : Evm fork Meter} {key new : U256} {rest : L
       show (accessStorageKey e2 _ _).2.error = _
       rw [hk]
     exact ⟨(state_accessStorageKey e2 _ _).trans c2.state, herr.trans (err2.trans err1)⟩
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · cases h
-    obtain ⟨state, hset, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    have err4 : e4.error = e3.error := by
+  rcases h with ⟨e4, e5, state, h4, h5, -, hset, rfl⟩ | ⟨e, -, rfl⟩
+  · have err4 : e4.error = e3.error := by
       obtain ⟨_, -, h4'⟩ := Base.bind_ok_iff.mp h4
       cases h4'
       rfl

@@ -134,24 +134,11 @@ theorem exceptionalHalt_keeps (rules : MeterRules Q) (evm : Evm fork Meter) (e :
 /-- SSTORE keeps the relation, when it pays and when it halts once it has read the slot. -/
 theorem sstoreStep_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
     (h : sstoreStep evm = .ok after) : Q evm.gas after.gas := by
-  unfold sstoreStep at h
-  split at h
-  · cases h
-  obtain ⟨⟨word, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨new, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · cases h
+  obtain ⟨-, word, _, new, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
   have pre := rules.trans (rules.trans (rules.popWord_keeps h1) (rules.popWord_keeps h2))
     (rules.accessStorageKey_keeps e2 e2.message.currentTarget (U256.toBeBytes word))
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  · obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · cases h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact (rules.trans pre (rules.trans (rules.refill _ _)
+  rcases h with ⟨_, _, _, h3, h4, -, -, rfl⟩ | ⟨e, -, rfl⟩
+  · exact (rules.trans pre (rules.trans (rules.refill _ _)
       (rules.trans (rules.chargeGas_keeps h3) (rules.chargeStateGas_keeps h4))) :)
   · exact (rules.trans pre (rules.exhaust _) :)
 

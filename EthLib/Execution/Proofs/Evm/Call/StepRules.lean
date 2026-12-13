@@ -140,35 +140,22 @@ theorem refl (rules : FrameStepRules fork R) (evm : Evm fork Meter) : R evm evm 
 /-- A successful SSTORE keeps the relation. -/
 theorem sstoreStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
     (h : sstoreStep evm = .ok after) : R evm after := by
-  unfold Evm.sstoreStep at h
-  split at h
-  · simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-  obtain ⟨⟨k, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨n, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨-, k, _, n, e2, h1, h2, -, h⟩ := Evm.sstoreStep_eq_ok h
   have c2 : StaticStep evm e2 :=
     .of_sameContext ((popWord_sameContext h1).trans (popWord_sameContext h2))
-  dsimp only at h
-  split at h
-  · simp [throw, throwThe, MonadExceptOf.throw] at h
-  · have ha := (staticStep_accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k)).trans
-      (staticStep_recordStorageRead _ e2.message.currentTarget (U256.toBeBytes k))
-    rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-    · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
-      have m5 : StaticStep e2 e5 :=
-        ha.trans (.of_sameContext ((sameContext_refillStateGas _ _).trans
-          ((chargeGas_sameContext h4).trans (chargeStateGas_sameContext h5))))
-      split at h
-      · simp [throw, throwThe, MonadExceptOf.throw] at h
-      · obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-        cases h
-        have hm : e2.message.currentTarget = e5.message.currentTarget := m5.message.symm ▸ rfl
-        rw [hm] at hst
-        -- The steps between the read of the slot and the write add only reads.
-        have hw := rules.sstore _ _ _ _ (Base.mapError_ok_iff.mp hst)
-        rw [m5.tracker.getStorage, m5.tracker.getStorageOriginal, ← hm] at hw
-        exact rules.trans (rules.static (c2.trans m5)) hw
-    · exact rules.static ((c2.trans ha).trans (staticStep_exceptionalHalt _ _))
+  have ha := (staticStep_accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k)).trans
+    (staticStep_recordStorageRead _ e2.message.currentTarget (U256.toBeBytes k))
+  rcases h with ⟨e4, e5, st, h4, h5, -, hst, rfl⟩ | ⟨e, -, rfl⟩
+  · have m5 : StaticStep e2 e5 :=
+      ha.trans (.of_sameContext ((sameContext_refillStateGas _ _).trans
+        ((chargeGas_sameContext h4).trans (chargeStateGas_sameContext h5))))
+    have hm : e2.message.currentTarget = e5.message.currentTarget := m5.message.symm ▸ rfl
+    rw [hm] at hst
+    -- The steps between the read of the slot and the write add only reads.
+    have hw := rules.sstore _ _ _ _ (Base.mapError_ok_iff.mp hst)
+    rw [m5.tracker.getStorage, m5.tracker.getStorageOriginal, ← hm] at hw
+    exact rules.trans (rules.static (c2.trans m5)) hw
+  · exact rules.static ((c2.trans ha).trans (staticStep_exceptionalHalt _ _))
 
 /-- A successful TSTORE keeps the relation. -/
 theorem tstoreStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
