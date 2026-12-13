@@ -287,15 +287,16 @@ That includes the payload of Fulu that the first block of Gloas builds on.
 It reads as verified even when it is not, unlike the source, a choice of EthLib.
 
 It fails when the root of the block cannot be computed. -/
-def blockEvent? (store : Store preset fork) (optimistic : OptimisticStore preset fork)
-    (signed : SignedBeaconBlock preset fork) : Except Err (Option BlockEvent) := do
+def blockEvent? (config : Config) (store : Store preset fork)
+    (optimistic : OptimisticStore preset fork) (signed : SignedBeaconBlock preset fork) :
+    Except Err (Option BlockEvent) := do
   let root ← SszType.hashTreeRoot signed.message
   -- EthLib's reading: a block that the store already holds gives no block event.
   if store.blocks.contains root then return none
   -- The slot, the root and the optimistic flag of the block, and from Gloas the fields of its bid.
   --
   -- The source: a request for a block resolves to its pending node.
-  return some ⟨signed.message.slot, root, optimistic.isPendingOptimistic root signed.message,
+  return some ⟨signed.message.slot, root, optimistic.isPendingOptimistic config root signed.message,
     blockBid signed.message⟩
 
 /-- The store after a block, and the block event when the block is new to the store. -/
@@ -304,7 +305,7 @@ def eventsOfBlockImport (config : Config) (checks : SignatureChecks)
     (optimistic : OptimisticStore preset fork) (signed : SignedBeaconBlock preset fork) :
     Except ForkChoiceError (Store preset fork × List (ObjectEvent preset fork)) := do
   -- The event reads the store before the block.
-  let event ← (blockEvent? store optimistic signed).mapError .ssz
+  let event ← (blockEvent? config store optimistic signed).mapError .ssz
   -- The source: the event comes when the fork choice imports the block; a failed import gives none.
   let after ← store.onBlock config checks sources signed
   return (after, (event.map .block).toList)
@@ -317,7 +318,8 @@ The flag reads the payload of the block of the envelope, by its bid.
 
 An optimistic store that does not know the block reads whether the root of the block is optimistic.
 -/
-def envelopeEvent? (store : Store preset fork) (optimistic : OptimisticStore preset fork)
+def envelopeEvent? (config : Config) (store : Store preset fork)
+    (optimistic : OptimisticStore preset fork)
     (gloas : .glamsterdam ≤ fork) (envelope : ExecutionPayloadEnvelope preset fork) :
     Option (ObjectEvent preset fork) :=
   let root := envelope.beaconBlockRoot
@@ -325,7 +327,7 @@ def envelopeEvent? (store : Store preset fork) (optimistic : OptimisticStore pre
   if (store.payloads gloas).contains root then none
   -- The source: a request for an envelope resolves to the full node of its block.
   else some (.executionPayload gloas (payloadEvent gloas envelope)
-    (isNodeExecutionOptimistic optimistic ⟨root, .full⟩))
+    (isNodeExecutionOptimistic config optimistic ⟨root, .full⟩))
 
 /-- From Gloas: the store after an envelope, and the payload event when its payload is new. -/
 def eventsOfEnvelopeImport (config : Config) (checks : SignatureChecks)
@@ -336,7 +338,7 @@ def eventsOfEnvelopeImport (config : Config) (checks : SignatureChecks)
   -- The source: the event comes when the fork choice imports the envelope.
   let after ← store.onExecutionPayloadEnvelope config checks sources gloas signed
   -- The event reads the store before the envelope.
-  return (after, (envelopeEvent? store optimistic gloas signed.message).toList)
+  return (after, (envelopeEvent? config store optimistic gloas signed.message).toList)
 
 /-! ## Publication -/
 
@@ -349,7 +351,8 @@ def publishBlockEvents (context : SubmitContext preset fork) (seen : Seen)
   match outcome with
   -- An integrated block also gives its block event, when the store did not hold it.
   | .integrated =>
-    return gossip ++ ((← blockEvent? context.store optimistic signed).map .block).toList
+    let event ← blockEvent? context.config context.store optimistic signed
+    return gossip ++ (event.map .block).toList
   | _ => return gossip
 
 /-- From Gloas: the events of an envelope that a client publishes, given the answer of the node. -/
@@ -362,7 +365,8 @@ def publishEnvelopeEvents (context : SubmitContext preset fork) (seen : Seen)
   match outcome with
   -- An integrated envelope also gives its payload event, when its payload is new to the store.
   | .integrated =>
-    return gossip ++ (envelopeEvent? context.store optimistic gloas signed.message).toList
+    return gossip ++
+      (envelopeEvent? context.config context.store optimistic gloas signed.message).toList
   | _ => return gossip
 
 end EthLib.Consensus.BeaconApi

@@ -215,4 +215,17 @@ theorem isFinalizedRoot_of_slot_le {store : Store preset fork} {head root : Root
     have same : ancestor.root = node.root := by simpa [Functor.map, Except.map] using rootEq
     simp [h, ← same, ancestorRoot]
 
+/-- A node of a block before Gloas reads whether the root of the block is optimistic.
+
+This holds at every fork of the store. -/
+theorem isNodeExecutionOptimistic_of_blockFork_lt {config : Config}
+    {optimistic : OptimisticStore preset fork} {node : ForkChoiceNode}
+    {block : BeaconBlock preset fork} (found : optimistic.blocks[node.root]? = some block)
+    -- The fork of the block is before Gloas, whatever the fork of the store.
+    (early : blockFork config block < .glamsterdam) :
+    isNodeExecutionOptimistic config optimistic node = optimistic.isOptimistic node.root := by
+  have below : ¬ .glamsterdam ≤ blockFork config block := Nat.not_le.mpr early
+  simp only [isNodeExecutionOptimistic, found, Option.all_some, below, decide_false,
+    Bool.false_eq_true, and_false, ↓reduceDIte]
+
 end EthLib.Consensus.BeaconApi

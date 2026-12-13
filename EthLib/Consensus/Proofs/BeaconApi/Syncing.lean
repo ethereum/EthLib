@@ -18,7 +18,7 @@ namespace EthLib.Consensus.BeaconApi
 
 open Base
 
-variable {preset : Preset} {fork : Fork}
+variable {preset : Preset} {fork : Fork} {config : Config}
 
 /-- The distance is the current slot minus the head slot, and 0 for a head not behind. -/
 theorem toNat_syncDistance (current head : Slot) :
@@ -52,7 +52,7 @@ theorem syncingStatus_eq {config : Config} {store : Store preset fork}
     (clock : store.getCurrentSlot config = .ok current) :
     syncingStatus config store optimistic isSyncing elOffline =
       .ok { headSlot := block.slot, syncDistance := syncDistance current block.slot, isSyncing,
-            isOptimistic := isNodeExecutionOptimistic optimistic head, elOffline } := by
+            isOptimistic := isNodeExecutionOptimistic config optimistic head, elOffline } := by
   simp [syncingStatus, headed, known, clock, Except.mapError, bind, Except.bind, pure,
     Except.pure]
 

@@ -9466,6 +9466,10 @@ That rests on the store, which checks the field of each block that it imports an
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_identifiers.py`) checks the resolvers against a Capella fork choice vector of the minimal preset, not by a proof.
 The `execution_optimistic` flag reads the optimistic store at the pending node of a block, the node that the source names from Gloas; the finalized checkpoint event reads it.
 From Gloas the check with code 503 reads the node of the fork choice that a request resolves to, a choice of EthLib, since the Beacon APIs name that node only for the flag.
+The fork of the block decides which rule the flag reads: the fork of the epoch of its slot.
+The fork of the store does not decide it, since the clock of the store may be past that fork.
+A node of a block before Gloas reads whether the root of the block is optimistic, in a store of any fork (`isNodeExecutionOptimistic_of_blockFork_lt`).
+So a request on such a block whose root is optimistic is refused with code 503 (`checkNodeVerified_of_blockFork_lt`).
 The attestation data reads the head node, and the sync committee contribution reads the pending node of its block.
 The aggregate reads the node that its data votes for: the full node for an index of 1 from Gloas, else the pending node, which reads the same payload as the empty node.
 A payload that no known block names counts as verified, as the debug endpoint reads it, and a node of a block that the store does not know reads its root.
@@ -10359,8 +10363,9 @@ The flags of the block and payload events read an optimistic store, an input, as
 EthLib applies to them the nodes that the source names for a request for a block and for an envelope (`eventsOfBlockImport_ok` and `envelopeEvent?_eq_some`).
 The block event reads the pending node of its block.
 Before Bellatrix it reads false.
-From Bellatrix to Fulu it reads whether the root of the block is optimistic, so the optimistic store must be the one after the import.
-From Gloas it reads the payload that the bid of the block builds on, so the optimistic store need not know the block.
+For a block from Bellatrix to Fulu it reads whether the root of the block is optimistic, so the optimistic store must be the one after the import.
+For a block from Gloas it reads the payload that the bid of the block builds on, so the optimistic store need not know the block.
+The fork of the block decides it, as for the flag of a request, in a store of any fork.
 A payload that no block of the optimistic store names reads as verified, as in the head event, the syncing answer and the debug endpoint.
 That covers the payload before an empty anchor, which optimistic sync may take as valid.
 It also covers the payload of Fulu that the first block of Gloas builds on, which a store of one fork never holds.

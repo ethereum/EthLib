@@ -116,8 +116,8 @@ theorem eventsOfBlockImport_ok {signed : SignedBeaconBlock preset fork}
     ∃ root, SszType.hashTreeRoot signed.message = .ok root ∧
       store.onBlock config checks sources signed = .ok after ∧
       events = if store.blocks.contains root then [] else
-        [.block ⟨signed.message.slot, root, optimistic.isPendingOptimistic root signed.message,
-          blockBid signed.message⟩] := by
+        [.block ⟨signed.message.slot, root,
+          optimistic.isPendingOptimistic config root signed.message, blockBid signed.message⟩] := by
   unfold eventsOfBlockImport blockEvent? at imported
   rcases rooted : SszType.hashTreeRoot signed.message with error | root
   · simp [rooted, bind, Except.bind, Except.mapError] at imported
@@ -152,7 +152,8 @@ theorem eventsOfBlockImport_new {signed : SignedBeaconBlock preset fork} {root :
     (handled : store.onBlock config checks sources signed = .ok after) :
     eventsOfBlockImport config checks sources store optimistic signed =
       .ok (after,
-        [.block ⟨signed.message.slot, root, optimistic.isPendingOptimistic root signed.message,
+        [.block ⟨signed.message.slot, root,
+          optimistic.isPendingOptimistic config root signed.message,
           blockBid signed.message⟩]) := by
   simp [eventsOfBlockImport, blockEvent?, rooted, handled, new, bind, Except.bind, Except.mapError,
     pure, Except.pure]
@@ -165,10 +166,16 @@ From Gloas both read a payload that no known block names as verified. -/
 theorem isPendingOptimistic_eq_isExecutionOptimistic {root : Root}
     {block : BeaconBlock preset fork} (bellatrix : .bellatrix ≤ fork)
     (known : optimistic.blocks[root]? = some block) :
-    optimistic.isPendingOptimistic root block = isExecutionOptimistic optimistic root := by
+    optimistic.isPendingOptimistic config root block =
+      isExecutionOptimistic config optimistic root := by
   unfold OptimisticStore.isPendingOptimistic isExecutionOptimistic isNodeExecutionOptimistic
-  by_cases gloas : .glamsterdam ≤ fork
-  · simp only [gloas, ↓reduceDIte, OptimisticStore.isNodeOptimistic, known]
+    blockFork
+  simp only [known, Option.all_some, decide_eq_true_eq]
+  -- Both read the fork of the block, so they take the same branch.
+  by_cases gloas : .glamsterdam ≤ fork ∧
+      .glamsterdam ≤ config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot)
+  · obtain ⟨gloas, late⟩ := gloas
+    simp only [gloas, late, and_self, ↓reduceDIte, OptimisticStore.isNodeOptimistic, known]
     cases knows : optimistic.knowsPayload gloas
         (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash
     · -- No known block names the payload, so no optimistic root does either.
@@ -222,7 +229,7 @@ theorem eventsOfEnvelopeImport_ok {gloas : .glamsterdam ≤ fork}
     (imported : eventsOfEnvelopeImport config checks sources store optimistic gloas signed =
       .ok (after, events)) :
     store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after ∧
-      events = (envelopeEvent? store optimistic gloas signed.message).toList ∧
+      events = (envelopeEvent? config store optimistic gloas signed.message).toList ∧
       after.isPayloadVerified gloas signed.message.beaconBlockRoot = true := by
   unfold eventsOfEnvelopeImport at imported
   rcases handled : store.onExecutionPayloadEnvelope config checks sources gloas signed with
@@ -239,7 +246,7 @@ theorem eventsOfEnvelopeImport_of_accepted {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork}
     (handled : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after) :
     eventsOfEnvelopeImport config checks sources store optimistic gloas signed =
-      .ok (after, (envelopeEvent? store optimistic gloas signed.message).toList) := by
+      .ok (after, (envelopeEvent? config store optimistic gloas signed.message).toList) := by
   simp [eventsOfEnvelopeImport, handled, bind, Except.bind, pure, Except.pure]
 
 /-- From Gloas, an envelope gives a payload event exactly when its payload is new to the store.
@@ -248,10 +255,10 @@ The event names the payload of the envelope and the optimistic flag of the full 
 -/
 theorem envelopeEvent?_eq_some {gloas : .glamsterdam ≤ fork}
     {envelope : ExecutionPayloadEnvelope preset fork} {event : ObjectEvent preset fork} :
-    envelopeEvent? store optimistic gloas envelope = some event ↔
+    envelopeEvent? config store optimistic gloas envelope = some event ↔
       (store.payloads gloas).contains envelope.beaconBlockRoot = false ∧
         event = .executionPayload gloas (payloadEvent gloas envelope)
-          (isNodeExecutionOptimistic optimistic ⟨envelope.beaconBlockRoot, .full⟩) := by
+          (isNodeExecutionOptimistic config optimistic ⟨envelope.beaconBlockRoot, .full⟩) := by
   unfold envelopeEvent?
   cases h : (store.payloads gloas).contains envelope.beaconBlockRoot
   · simp only [h, Bool.false_eq_true, ↓reduceIte, Option.some.injEq, true_and]
@@ -298,7 +305,7 @@ variable {context : SubmitContext preset fork} {seen : Seen} {level : BroadcastV
 theorem publishBlock_eventsOfBlockImport {signed : SignedBeaconBlock preset fork}
     {event : Option BlockEvent}
     (integrated : (publishBlock context sources seen level signed).1 = .integrated)
-    (found : blockEvent? context.store optimistic signed = .ok event) :
+    (found : blockEvent? context.config context.store optimistic signed = .ok event) :
     eventsOfBlockImport context.config context.checks sources context.store optimistic signed =
       .ok ((publishBlock context sources seen level signed).2.1, (event.map .block).toList) := by
   unfold eventsOfBlockImport
@@ -310,7 +317,7 @@ theorem publishBlock_eventsOfBlockImport {signed : SignedBeaconBlock preset fork
 theorem publishBlockEvents_integrated {signed : SignedBeaconBlock preset fork}
     {event : Option BlockEvent}
     (integrated : (publishBlock context sources seen level signed).1 = .integrated)
-    (found : blockEvent? context.store optimistic signed = .ok event) :
+    (found : blockEvent? context.config context.store optimistic signed = .ok event) :
     publishBlockEvents context seen optimistic signed
         (publishBlock context sources seen level signed).1 =
       (objectEventOf (.beaconBlock signed : GossipMessage preset fork)).map fun gossip =>
@@ -343,7 +350,7 @@ theorem publishEnvelope_eventsOfEnvelopeImport {gloas : .glamsterdam ≤ fork}
     eventsOfEnvelopeImport context.config context.checks sources context.store optimistic gloas
         signed =
       .ok ((publishEnvelope context sources seen level gloas signed).2.1,
-        (envelopeEvent? context.store optimistic gloas signed.message).toList) := by
+        (envelopeEvent? context.config context.store optimistic gloas signed.message).toList) := by
   unfold eventsOfEnvelopeImport
   simp only [bind, Except.bind, publishEnvelope_integrated integrated, pure, Except.pure]
 
@@ -356,7 +363,7 @@ theorem publishEnvelopeEvents_integrated {gloas : .glamsterdam ≤ fork}
         (publishEnvelope context sources seen level gloas signed).1 =
       (objectEventOf (.executionPayloadEnvelope gloas signed : GossipMessage preset fork)).map
         fun gossip => gossip.toList ++
-          (envelopeEvent? context.store optimistic gloas signed.message).toList := by
+          (envelopeEvent? context.config context.store optimistic gloas signed.message).toList := by
   have notRefused : ∀ reason,
       (publishEnvelope context sources seen level gloas signed).1 ≠ .refused reason := by
     intro reason refused

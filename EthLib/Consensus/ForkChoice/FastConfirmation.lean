@@ -376,7 +376,7 @@ def isOneConfirmed (optimistic : OptimisticStore preset fork) (head : Root)
   let threshold ← store.computeSafetyThreshold config head root balanceSource
   -- The pending node of the block is not optimistic.
   let block ← store.block root
-  return support > threshold && !optimistic.isPendingOptimistic root block
+  return support > threshold && !optimistic.isPendingOptimistic config root block
 
 /-- Whether every block of the confirmed chain is still safe, from the observed justified block.
 

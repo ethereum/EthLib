@@ -277,9 +277,9 @@ def isNodeOptimistic (gloas : .glamsterdam ≤ fork) (node : ForkChoiceNode) :
 
 Before Bellatrix no block is optimistic.
 
-Before Gloas the node reads the block itself, whose root must not be optimistic.
+For a block before Gloas the node reads the block itself, whose root must not be optimistic.
 
-From Gloas it reads the payload that the bid of the block builds on.
+For a block from Gloas it reads the payload that the bid of the block builds on.
 
 Unlike the check of a node, a payload that no known block names counts as not optimistic.
 
@@ -288,12 +288,14 @@ The anchor's parent payload is such a payload, and optimistic sync may take it a
 The payload of Fulu that the first block of Gloas builds on is another.
 
 It counts as not optimistic even when it is, unlike the source, a choice of EthLib. -/
-def isPendingOptimistic (root : Root) (block : BeaconBlock preset fork) : Bool :=
-  if gloas : .glamsterdam ≤ fork then
+def isPendingOptimistic (config : Config) (root : Root) (block : BeaconBlock preset fork) : Bool :=
+  -- The fork of the block decides, the fork of the epoch of its slot, not the fork of the store.
+  if gloas : .glamsterdam ≤ fork ∧
+      .glamsterdam ≤ config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) then
     -- From Gloas, the payload that the bid builds on.
-    store.isOptimisticPayload gloas
-      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash
-  -- From Bellatrix to Fulu, the block itself.
+    store.isOptimisticPayload gloas.1
+      (block.body.signedExecutionPayloadBid gloas.1).message.parentBlockHash
+  -- For a block from Bellatrix to Fulu, the block itself.
   else if .bellatrix ≤ fork then store.isOptimistic root
   -- Before Bellatrix, no block.
   else false

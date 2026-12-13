@@ -136,19 +136,21 @@ theorem Seen.executionPayloadGasLimitFor_eq_some_iff {seen : Seen} {blockHash : 
 
 namespace OptimisticStore
 
-variable {store : OptimisticStore preset fork}
+variable {store : OptimisticStore preset fork} {config : Config}
 
-/-- From Gloas, a block is pending optimistic exactly when the payload that its bid builds on is. -/
+/-- For a block from Gloas, it is pending optimistic exactly when its bid's parent payload is. -/
 theorem isPendingOptimistic_of_gloas (gloas : .glamsterdam ≤ fork) {root : Root}
-    {block : BeaconBlock preset fork} :
-    store.isPendingOptimistic root block = store.isOptimisticPayload gloas
+    {block : BeaconBlock preset fork}
+    -- The fork of the epoch of the block's slot is Gloas or later.
+    (late : .glamsterdam ≤ config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot)) :
+    store.isPendingOptimistic config root block = store.isOptimisticPayload gloas
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash := by
-  simp [isPendingOptimistic, gloas]
+  simp only [isPendingOptimistic, gloas, late, and_self, ↓reduceDIte]
 
 /-- Before Gloas, a block is pending optimistic exactly when it is from Bellatrix and optimistic. -/
 theorem isPendingOptimistic_of_lt (before : fork < .glamsterdam) {root : Root}
     {block : BeaconBlock preset fork} :
-    store.isPendingOptimistic root block =
+    store.isPendingOptimistic config root block =
       (decide (.bellatrix ≤ fork) && store.isOptimistic root) := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le.mpr before
   by_cases bellatrix : .bellatrix ≤ fork <;> simp [isPendingOptimistic, notGloas, bellatrix]

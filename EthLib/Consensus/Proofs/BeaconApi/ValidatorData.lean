@@ -5,6 +5,7 @@ public import EthLib.Consensus.Proofs.HonestAggregateSignatures
 public import EthLib.Consensus.Proofs.Transition.StateTransition
 public import EthLib.Consensus.Proofs.BeaconApi.Responses
 import EthLib.Consensus.Proofs.BeaconApi.Encoding
+import EthLib.Consensus.Proofs.BeaconApi.Identifiers
 import EthLib.Consensus.Proofs.Containers.Attestation
 import EthLib.Consensus.Proofs.Containers.Builder
 import EthLib.Consensus.Proofs.Containers.SyncCommittee
@@ -24,7 +25,7 @@ namespace EthLib.Consensus.BeaconApi
 
 open Base Cryptography.Bls
 
-variable {preset : Preset} {fork : Fork}
+variable {preset : Preset} {fork : Fork} {config : Config}
 
 /-! ## Errors -/
 
@@ -35,18 +36,34 @@ It refuses an optimistic node with code 503.
 For a verified node, it refuses with a code exactly when the rest of the answer does. -/
 theorem checkNodeVerified_bind_error_iff {α : Type} {optimistic : OptimisticStore preset fork}
     {node : ForkChoiceNode} {rest : Unit → Except ErrorMessage α} {code : Nat} :
-    (∃ error, (checkNodeVerified optimistic node >>= rest) = .error error ∧ error.code = code) ↔
-      isNodeExecutionOptimistic optimistic node = true ∧ code = 503 ∨
-        isNodeExecutionOptimistic optimistic node = false ∧
+    (∃ error, (checkNodeVerified config optimistic node >>= rest) = .error error ∧
+        error.code = code) ↔
+      isNodeExecutionOptimistic config optimistic node = true ∧ code = 503 ∨
+        isNodeExecutionOptimistic config optimistic node = false ∧
           ∃ error, rest () = .error error ∧ error.code = code := by
   unfold checkNodeVerified
-  cases isNodeExecutionOptimistic optimistic node <;>
+  cases isNodeExecutionOptimistic config optimistic node <;>
     simp [optimisticBlockError, bind, Except.bind, eq_comm]
+
+/-- A node of a block before Gloas whose root is optimistic is refused with code 503.
+
+This holds at every fork of the store. -/
+theorem checkNodeVerified_of_blockFork_lt {optimistic : OptimisticStore preset fork}
+    {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+    (found : optimistic.blocks[node.root]? = some block)
+    -- The fork of the block is before Gloas, whatever the fork of the store.
+    (early : blockFork config block < .glamsterdam)
+    -- The root of the block is optimistic.
+    (rooted : optimistic.isOptimistic node.root = true) :
+    ∃ error, checkNodeVerified config optimistic node = .error error ∧ error.code = 503 := by
+  refine ⟨optimisticBlockError node.root, ?_, rfl⟩
+  simp only [checkNodeVerified, isNodeExecutionOptimistic_of_blockFork_lt found early, rooted,
+    ↓reduceIte]
 
 /-- The check of a block reads whether the block is optimistic. -/
 theorem checkBlockVerified_eq {optimistic : OptimisticStore preset fork} {root : Root} :
-    checkBlockVerified optimistic root =
-      if isExecutionOptimistic optimistic root then .error (optimisticBlockError root)
+    checkBlockVerified config optimistic root =
+      if isExecutionOptimistic config optimistic root then .error (optimisticBlockError root)
       else .ok () :=
   rfl
 
@@ -57,9 +74,10 @@ It refuses an optimistic block with code 503.
 For a verified block, it refuses with a code exactly when the rest of the answer does. -/
 theorem checkBlockVerified_bind_error_iff {α : Type} {optimistic : OptimisticStore preset fork}
     {root : Root} {rest : Unit → Except ErrorMessage α} {code : Nat} :
-    (∃ error, (checkBlockVerified optimistic root >>= rest) = .error error ∧ error.code = code) ↔
-      isExecutionOptimistic optimistic root = true ∧ code = 503 ∨
-        isExecutionOptimistic optimistic root = false ∧
+    (∃ error, (checkBlockVerified config optimistic root >>= rest) = .error error ∧
+        error.code = code) ↔
+      isExecutionOptimistic config optimistic root = true ∧ code = 503 ∨
+        isExecutionOptimistic config optimistic root = false ∧
           ∃ error, rest () = .error error ∧ error.code = code :=
   checkNodeVerified_bind_error_iff
 
@@ -142,7 +160,7 @@ private theorem produceAttestationData_spec {config : Config} {store : Store pre
     (produced : produceAttestationData config store optimistic slot committeeIndex = .ok data) :
     ∃ (head : ForkChoiceNode) (blockSlot : Slot) (state : BeaconState preset fork),
       store.getHead config = .ok head ∧
-      isNodeExecutionOptimistic optimistic head = false ∧
+      isNodeExecutionOptimistic config optimistic head = false ∧
       getAttestationData state head.root blockSlot committeeIndex head.payloadStatus =
         .ok data ∧ state.slot = slot := by
   unfold produceAttestationData at produced
@@ -162,7 +180,7 @@ private theorem produceAttestationData_spec {config : Config} {store : Store pre
       obtain ⟨state, atSlot, built⟩ := produced
       refine ⟨head, block.slot, state, mapError_ok_iff.mp got, ?_, mapError_ok_iff.mp built,
         stateAtSlot_slot atSlot⟩
-      cases h : isNodeExecutionOptimistic optimistic head <;> simp [h] at checked ⊢
+      cases h : isNodeExecutionOptimistic config optimistic head <;> simp [h] at checked ⊢
 
 /-- The attestation data names the head of the store, at the requested slot.
 
@@ -172,7 +190,7 @@ theorem produceAttestationData_head {config : Config} {store : Store preset fork
     {data : AttestationData}
     (produced : produceAttestationData config store optimistic slot committeeIndex = .ok data) :
     ∃ head, store.getHead config = .ok head ∧ data.beaconBlockRoot = head.root ∧
-      isNodeExecutionOptimistic optimistic head = false ∧ data.slot = slot := by
+      isNodeExecutionOptimistic config optimistic head = false ∧ data.slot = slot := by
   obtain ⟨head, blockSlot, state, got, verified, made, same⟩ := produceAttestationData_spec produced
   obtain ⟨-, -, slotOf, rootOf, -⟩ := getAttestationData_eq_ok_iff.mp made
   exact ⟨head, got, rootOf, verified, by rw [slotOf, same]⟩
@@ -283,7 +301,7 @@ theorem produceAttestationData_internal_iff {config : Config} {store : Store pre
           ∃ block headState, store.blocks[head.root]? = some block ∧
             store.blockStates[head.root]? = some headState ∧
             -- The next step reads the current slot of the store, and needs a verified head block.
-            isNodeExecutionOptimistic optimistic head = false ∧
+            isNodeExecutionOptimistic config optimistic head = false ∧
             ((∃ fault, store.getCurrentSlot config = .error fault) ∨
               -- The later steps also need a requested slot not after the current slot.
               ∃ current, store.getCurrentSlot config = .ok current ∧ slot ≤ current ∧
@@ -311,7 +329,7 @@ theorem produceAttestationData_internal_iff {config : Config} {store : Store pre
       | some headState =>
         simp only [reduceCtorEq, false_or, Option.some.injEq, exists_and_left, exists_eq_left']
         unfold checkNodeVerified
-        cases isNodeExecutionOptimistic optimistic head with
+        cases isNodeExecutionOptimistic config optimistic head with
         | true => simp [optimisticBlockError]
         | false =>
           simp only [Bool.false_eq_true, ite_false, true_and]
@@ -369,10 +387,10 @@ private theorem aggregateAttestation_lt {state : BeaconState preset fork}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (before : fork < .pectra)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
     ∃ first, attestations.find? (matchesRequest · dataRoot slot committeeIndex) = some first ∧
-      isExecutionOptimistic optimistic first.data.beaconBlockRoot = false ∧
+      isExecutionOptimistic config optimistic first.data.beaconBlockRoot = false ∧
       constructAggregate state before first.data attestations = .ok aggregate := by
   unfold aggregateAttestation at built
   simp only [before, ↓reduceDIte] at built
@@ -383,7 +401,7 @@ private theorem aggregateAttestation_lt {state : BeaconState preset fork}
     simp only [bind_ok_iff, checkBlockVerified_eq] at built
     obtain ⟨_, checked, built⟩ := built
     refine ⟨first, rfl, ?_, mapError_ok_iff.mp built⟩
-    cases h : isExecutionOptimistic optimistic first.data.beaconBlockRoot <;>
+    cases h : isExecutionOptimistic config optimistic first.data.beaconBlockRoot <;>
       simp [h] at checked ⊢
 
 /-- From Electra, a built aggregate comes from the first matching single attestation. -/
@@ -392,10 +410,10 @@ private theorem aggregateAttestation_ge {state : BeaconState preset fork}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (electra : .pectra ≤ fork)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
     ∃ first, singles.find? (singleMatchesRequest · dataRoot slot committeeIndex) = some first ∧
-      isNodeExecutionOptimistic optimistic (attestationNode fork first.data) = false ∧
+      isNodeExecutionOptimistic config optimistic (attestationNode fork first.data) = false ∧
       constructAggregateOfSingleAttestations state first.data committeeIndex singles =
         .ok aggregate := by
   unfold aggregateAttestation at built
@@ -408,7 +426,7 @@ private theorem aggregateAttestation_ge {state : BeaconState preset fork}
     simp only [bind_ok_iff, checkNodeVerified] at built
     obtain ⟨_, checked, built⟩ := built
     refine ⟨first, rfl, ?_, mapError_ok_iff.mp built⟩
-    cases h : isNodeExecutionOptimistic optimistic (attestationNode fork first.data) <;>
+    cases h : isNodeExecutionOptimistic config optimistic (attestationNode fork first.data) <;>
       simp [h] at checked ⊢
 
 /-- An aggregate has the requested data root and slot, and the node it votes for is verified. -/
@@ -416,10 +434,11 @@ theorem aggregateAttestation_matching {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
     hasRoot aggregate.data dataRoot = true ∧ aggregate.data.slot = slot ∧
-      isNodeExecutionOptimistic optimistic (attestationNode fork aggregate.data) = false := by
+      isNodeExecutionOptimistic config optimistic (attestationNode fork aggregate.data) =
+        false := by
   by_cases before : fork < .pectra
   · obtain ⟨first, found, verified, made⟩ := aggregateAttestation_lt before built
     have matched := List.find?_some found
@@ -444,7 +463,7 @@ theorem aggregateAttestation_construct_of_lt_electra {state : BeaconState preset
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (before : fork < .pectra)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
     aggregate.data.index = committeeIndex ∧
       constructAggregate state before aggregate.data attestations = .ok aggregate := by
@@ -461,7 +480,7 @@ theorem aggregateAttestation_construct_of_electra {state : BeaconState preset fo
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (electra : .pectra ≤ fork)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
     constructAggregateOfSingleAttestations state aggregate.data committeeIndex singles =
       .ok aggregate := by
@@ -478,7 +497,7 @@ theorem aggregateAttestation_bits_of_lt_electra {state : BeaconState preset fork
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (before : fork < .pectra)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
     ∃ committee, getBeaconCommittee state aggregate.data.slot committeeIndex = .ok committee ∧
       (∀ attestation ∈ attestations, attestation.data = aggregate.data →
@@ -503,7 +522,7 @@ theorem aggregateAttestation_attesters_of_electra {state : BeaconState preset fo
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (electra : .pectra ≤ fork)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
     ∃ indices, getAttestingIndices state aggregate = .ok indices ∧
       ∀ validatorIndex, validatorIndex ∈ indices ↔
@@ -518,7 +537,7 @@ theorem aggregateAttestation_committeeBits_of_electra {state : BeaconState prese
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {aggregate : Attestation preset fork}
     (electra : .pectra ≤ fork)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate) :
     getCommitteeIndices (aggregate.committeeBits electra) = [committeeIndex] :=
   getCommitteeIndices_constructAggregateOfSingleAttestations electra
@@ -533,7 +552,7 @@ theorem aggregateAttestation_valid_of_lt_electra {config : Config}
     {dataRoot : Root} {slot : Slot} {committeeIndex : CommitteeIndex}
     {aggregate : Attestation preset fork} {signers : List ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} (before : fork < .pectra)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate)
     (honest : List.Forall₂ (fun index attestation =>
       constructAttestation config state before aggregate.data index (key index) = .ok attestation)
@@ -556,7 +575,7 @@ theorem aggregateAttestation_valid_of_electra {config : Config}
     {dataRoot : Root} {slot : Slot} {committeeIndex : CommitteeIndex}
     {aggregate : Attestation preset fork} {signers : List ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} (electra : .pectra ≤ fork)
-    (built : aggregateAttestation state optimistic attestations singles dataRoot slot
+    (built : aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .ok aggregate)
     (honest : List.Forall₂ (fun index single =>
       constructSingleAttestation config state aggregate.data committeeIndex index (key index) =
@@ -633,14 +652,14 @@ theorem aggregateAttestation_error_iff_of_lt_electra {state : BeaconState preset
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {code : Nat} (before : fork < .pectra)
     (notInternal : code ≠ 500) :
-    (∃ error, aggregateAttestation state optimistic attestations singles dataRoot slot
+    (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .error error ∧ error.code = code) ↔
       -- Code 404 when no attestation matches the data root, slot and committee.
       code = 404 ∧ (¬∃ attestation ∈ attestations, hasRoot attestation.data dataRoot = true ∧
         attestation.data.slot = slot ∧ attestation.data.index = committeeIndex) ∨
       -- Code 503 when the block of the first match is optimistic.
       ∃ first, attestations.find? (matchesRequest · dataRoot slot committeeIndex) = some first ∧
-        isExecutionOptimistic optimistic first.data.beaconBlockRoot = true ∧ code = 503 := by
+        isExecutionOptimistic config optimistic first.data.beaconBlockRoot = true ∧ code = 503 := by
   unfold aggregateAttestation
   simp only [before, ↓reduceDIte]
   have unmatched : (¬∃ attestation ∈ attestations, hasRoot attestation.data dataRoot = true ∧
@@ -663,21 +682,21 @@ theorem aggregateAttestation_error_iff_of_electra {state : BeaconState preset fo
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {code : Nat} (electra : .pectra ≤ fork)
     (notInternal : code ≠ 500) :
-    (∃ error, aggregateAttestation state optimistic attestations singles dataRoot slot
+    (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .error error ∧ error.code = code) ↔
       -- Code 404 when no single attestation matches the data root, slot and committee.
       code = 404 ∧ (¬∃ single ∈ singles, hasRoot single.data dataRoot = true ∧
         single.data.slot = slot ∧ single.committeeIndex = committeeIndex) ∨
       ∃ first, singles.find? (singleMatchesRequest · dataRoot slot committeeIndex) = some first ∧
         -- Code 503 when the node that the first match votes for is optimistic.
-        (isNodeExecutionOptimistic optimistic (attestationNode fork first.data) = true ∧
+        (isNodeExecutionOptimistic config optimistic (attestationNode fork first.data) = true ∧
             code = 503 ∨
           -- When that node is verified, code 400 for a committee index out of range.
           --
           -- That index is not below the most committees a slot can have.
           --
           -- A lower index never gives code 400, even when the epoch has fewer committees.
-          isNodeExecutionOptimistic optimistic (attestationNode fork first.data) = false ∧
+          isNodeExecutionOptimistic config optimistic (attestationNode fork first.data) = false ∧
             code = 400 ∧
             preset.MAX_COMMITTEES_PER_SLOT ≤ committeeIndex) := by
   unfold aggregateAttestation
@@ -704,10 +723,10 @@ theorem aggregateAttestation_internal_iff_of_lt_electra {state : BeaconState pre
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} (before : fork < .pectra) :
-    (∃ error, aggregateAttestation state optimistic attestations singles dataRoot slot
+    (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .error error ∧ error.code = 500) ↔
       ∃ first, attestations.find? (matchesRequest · dataRoot slot committeeIndex) = some first ∧
-        isExecutionOptimistic optimistic first.data.beaconBlockRoot = false ∧
+        isExecutionOptimistic config optimistic first.data.beaconBlockRoot = false ∧
         ∃ fault, constructAggregate state before first.data attestations = .error fault := by
   unfold aggregateAttestation
   simp only [before, ↓reduceDIte]
@@ -731,10 +750,10 @@ theorem aggregateAttestation_internal_iff_of_electra {state : BeaconState preset
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} (electra : .pectra ≤ fork) :
-    (∃ error, aggregateAttestation state optimistic attestations singles dataRoot slot
+    (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .error error ∧ error.code = 500) ↔
       ∃ first, singles.find? (singleMatchesRequest · dataRoot slot committeeIndex) = some first ∧
-        isNodeExecutionOptimistic optimistic (attestationNode fork first.data) = false ∧
+        isNodeExecutionOptimistic config optimistic (attestationNode fork first.data) = false ∧
         -- It also needs a committee index below the most committees a slot can have.
         committeeIndex < preset.MAX_COMMITTEES_PER_SLOT ∧
         ∃ fault, constructAggregateOfSingleAttestations state first.data committeeIndex singles =
@@ -798,10 +817,10 @@ theorem aggregateAttestation_internal_iff_faults_of_lt_electra {state : BeaconSt
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} (before : fork < .pectra) :
-    (∃ error, aggregateAttestation state optimistic attestations singles dataRoot slot
+    (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .error error ∧ error.code = 500) ↔
       ∃ first, attestations.find? (matchesRequest · dataRoot slot committeeIndex) = some first ∧
-        isExecutionOptimistic optimistic first.data.beaconBlockRoot = false ∧
+        isExecutionOptimistic config optimistic first.data.beaconBlockRoot = false ∧
         -- The committee of the requested slot and index has no value.
         ((∃ error, getBeaconCommittee state slot committeeIndex = .error error) ∨
           ∃ committee, getBeaconCommittee state slot committeeIndex = .ok committee ∧
@@ -838,10 +857,10 @@ theorem aggregateAttestation_internal_iff_faults_of_electra {state : BeaconState
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} (electra : .pectra ≤ fork) :
-    (∃ error, aggregateAttestation state optimistic attestations singles dataRoot slot
+    (∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
       committeeIndex = .error error ∧ error.code = 500) ↔
       ∃ first, singles.find? (singleMatchesRequest · dataRoot slot committeeIndex) = some first ∧
-        isNodeExecutionOptimistic optimistic (attestationNode fork first.data) = false ∧
+        isNodeExecutionOptimistic config optimistic (attestationNode fork first.data) = false ∧
         -- It also needs a committee index below the most committees a slot can have.
         committeeIndex < preset.MAX_COMMITTEES_PER_SLOT ∧
         -- The committee of the requested slot and index has no value.
@@ -884,11 +903,11 @@ theorem produceSyncCommitteeContribution_bits {state : BeaconState preset fork}
     {altair : .altair ≤ fork} {optimistic : OptimisticStore preset fork}
     {messages : List SyncCommitteeMessage} {slot : Slot} {subcommitteeIndex : UInt64}
     {root : Root} {contribution : SyncCommitteeContribution preset}
-    (produced : produceSyncCommitteeContribution state altair optimistic messages slot
+    (produced : produceSyncCommitteeContribution config state altair optimistic messages slot
       subcommitteeIndex root = .ok contribution) :
     ∃ committee, syncCommitteeAtSlot state altair slot = some committee ∧
       ∃ inRange : subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT,
-        isExecutionOptimistic optimistic root = false ∧
+        isExecutionOptimistic config optimistic root = false ∧
         contribution.slot = slot ∧ contribution.beaconBlockRoot = root ∧
         contribution.subcommitteeIndex = subcommitteeIndex ∧
         ∀ seat : Fin (syncSubcommitteeSize preset),
@@ -921,7 +940,7 @@ theorem produceSyncCommitteeContribution_bits {state : BeaconState preset fork}
     subst built
     obtain ⟨_, h1, h2, h3, h4⟩ := constructSyncCommitteeContribution_spec built'
     refine ⟨?_, h1, h2, h3, fun seat => (h4 seat).trans ⟨fun ⟨m, hm, rest⟩ => ?_, ?_⟩⟩
-    · cases h : isExecutionOptimistic optimistic root <;> simp [h] at checked ⊢
+    · cases h : isExecutionOptimistic config optimistic root <;> simp [h] at checked ⊢
     · exact ⟨m, (List.mem_filter.mp hm).1, rest⟩
     · rintro ⟨m, hm, hslot, hroot, validator, got, key⟩
       refine ⟨m, List.mem_filter.mpr ⟨hm, ?_⟩, hslot, hroot, validator, got, key⟩
@@ -1059,19 +1078,19 @@ theorem produceSyncCommitteeContribution_error_iff {state : BeaconState preset f
     {altair : .altair ≤ fork} {optimistic : OptimisticStore preset fork}
     {messages : List SyncCommitteeMessage} {slot : Slot} {subcommitteeIndex : UInt64}
     {root : Root} {code : Nat} (notInternal : code ≠ 500) :
-    (∃ error, produceSyncCommitteeContribution state altair optimistic messages slot
+    (∃ error, produceSyncCommitteeContribution config state altair optimistic messages slot
       subcommitteeIndex root = .error error ∧ error.code = code) ↔
       -- Code 400 when the slot is not that of the state, or the index names no subnet.
       code = 400 ∧ (slot ≠ state.slot ∨ SYNC_COMMITTEE_SUBNET_COUNT ≤ subcommitteeIndex) ∨
         slot = state.slot ∧ subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT ∧
           -- Else code 503 when the root is optimistic.
-          (isExecutionOptimistic optimistic root = true ∧ code = 503 ∨
+          (isExecutionOptimistic config optimistic root = true ∧ code = 503 ∨
             -- Else code 404 when no message of the slot on the root comes from a member.
             --
             -- A member is a known validator with a key of the subcommittee.
             --
             -- That refusal also needs the state to hold the sync committee of the slot.
-            isExecutionOptimistic optimistic root = false ∧ code = 404 ∧
+            isExecutionOptimistic config optimistic root = false ∧ code = 404 ∧
               ∃ committee, syncCommitteeAtSlot state altair slot = some committee ∧
                 ¬∃ message ∈ messages, message.slot = slot ∧ message.beaconBlockRoot = root ∧
                   ∃ validator, getValidator state message.validatorIndex = .ok validator ∧
@@ -1090,7 +1109,7 @@ theorem produceSyncCommitteeContribution_error_iff {state : BeaconState preset f
   simp only [inRange, notAbove, ↓reduceIte, ne_eq, not_true_eq_false, or_self, and_false,
     false_or, true_and]
   rw [checkBlockVerified_bind_error_iff]
-  cases isExecutionOptimistic optimistic root
+  cases isExecutionOptimistic config optimistic root
   swap
   · simp
   simp only [Bool.false_eq_true, false_and, false_or, true_and]
@@ -1143,13 +1162,13 @@ theorem produceSyncCommitteeContribution_internal_iff {state : BeaconState prese
     {altair : .altair ≤ fork} {optimistic : OptimisticStore preset fork}
     {messages : List SyncCommitteeMessage} {slot : Slot} {subcommitteeIndex : UInt64}
     {root : Root} :
-    (∃ error, produceSyncCommitteeContribution state altair optimistic messages slot
+    (∃ error, produceSyncCommitteeContribution config state altair optimistic messages slot
       subcommitteeIndex root = .error error ∧ error.code = 500) ↔
       -- Both refusals need a request at the slot of the state, and a root whose block is verified.
       --
       -- They also need an index that names a subnet.
       slot = state.slot ∧ subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT ∧
-        isExecutionOptimistic optimistic root = false ∧
+        isExecutionOptimistic config optimistic root = false ∧
         -- Code 500 when the state holds no sync committee of the slot.
         --
         -- That happens only at the largest 64-bit slot, whose next slot overflows.
@@ -1176,7 +1195,7 @@ theorem produceSyncCommitteeContribution_internal_iff {state : BeaconState prese
   · simp [inRange, constructionError, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
   simp only [inRange, ↓reduceIte, true_and]
   rw [checkBlockVerified_bind_error_iff]
-  cases isExecutionOptimistic optimistic root
+  cases isExecutionOptimistic config optimistic root
   swap
   · simp
   simp only [Bool.false_eq_true, false_and, false_or, true_and]
@@ -1204,9 +1223,9 @@ theorem aggregateAttestationResponse_error_iff {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
     {committeeIndex : CommitteeIndex} {code : Nat} (notInternal : code ≠ 500) :
-    (∃ error, aggregateAttestationResponse state optimistic attestations singles dataRoot slot
-      committeeIndex = .error error ∧ error.code = code) ↔
-      ∃ error, aggregateAttestation state optimistic attestations singles dataRoot slot
+    (∃ error, aggregateAttestationResponse config state optimistic attestations singles dataRoot
+      slot committeeIndex = .error error ∧ error.code = code) ↔
+      ∃ error, aggregateAttestation config state optimistic attestations singles dataRoot slot
         committeeIndex = .error error ∧ error.code = code := by
   unfold aggregateAttestationResponse versioned
   exact apiJsonOr500_bind_error_iff notInternal
@@ -1218,9 +1237,9 @@ theorem syncCommitteeContributionResponse_error_iff {state : BeaconState preset 
     (altair : .altair ≤ fork) {optimistic : OptimisticStore preset fork}
     {messages : List SyncCommitteeMessage} {slot : Slot} {subcommitteeIndex : UInt64}
     {root : Root} {code : Nat} (notInternal : code ≠ 500) :
-    (∃ error, syncCommitteeContributionResponse state optimistic messages slot
+    (∃ error, syncCommitteeContributionResponse config state optimistic messages slot
       subcommitteeIndex root = .error error ∧ error.code = code) ↔
-      ∃ error, produceSyncCommitteeContribution state altair optimistic messages slot
+      ∃ error, produceSyncCommitteeContribution config state altair optimistic messages slot
         subcommitteeIndex root = .error error ∧ error.code = code := by
   rw [syncCommitteeContributionResponse, dite_eq_left altair]
   exact apiJsonOr500_bind_error_iff notInternal
@@ -1231,7 +1250,7 @@ It needs a fork before Altair. -/
 theorem syncCommitteeContributionResponse_of_lt_altair {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {messages : List SyncCommitteeMessage}
     {slot : Slot} {subcommitteeIndex : UInt64} {root : Root} (early : fork < .altair) :
-    syncCommitteeContributionResponse state optimistic messages slot subcommitteeIndex root =
+    syncCommitteeContributionResponse config state optimistic messages slot subcommitteeIndex root =
       .error (beforeForkError "sync committee contribution" .altair) := by
   have notAltair : ¬ .altair ≤ fork := Nat.not_le.2 early
   simp [syncCommitteeContributionResponse, notAltair]
@@ -1270,10 +1289,10 @@ theorem aggregateAttestationResponse_eq_error_iff [NeZero preset.MAX_COMMITTEES_
     {state : BeaconState preset fork} {optimistic : OptimisticStore preset fork}
     {attestations : List (Attestation preset fork)} {singles : List SingleAttestation}
     {dataRoot : Root} {slot : Slot} {committeeIndex : CommitteeIndex} {error : ErrorMessage} :
-    aggregateAttestationResponse state optimistic attestations singles dataRoot slot
+    aggregateAttestationResponse config state optimistic attestations singles dataRoot slot
         committeeIndex = .error error ↔
-      aggregateAttestation state optimistic attestations singles dataRoot slot committeeIndex =
-        .error error := by
+      aggregateAttestation config state optimistic attestations singles dataRoot slot
+        committeeIndex = .error error := by
   unfold aggregateAttestationResponse
   exact versioned_eq_error_iff fun aggregate _ => toApiJson_total aggregate
 
@@ -1284,10 +1303,10 @@ theorem syncCommitteeContributionResponse_eq_error_iff [NeZero (syncSubcommittee
     {state : BeaconState preset fork} (altair : .altair ≤ fork)
     {optimistic : OptimisticStore preset fork} {messages : List SyncCommitteeMessage}
     {slot : Slot} {subcommitteeIndex : UInt64} {root : Root} {error : ErrorMessage} :
-    syncCommitteeContributionResponse state optimistic messages slot subcommitteeIndex root =
+    syncCommitteeContributionResponse config state optimistic messages slot subcommitteeIndex root =
         .error error ↔
-      produceSyncCommitteeContribution state altair optimistic messages slot subcommitteeIndex
-        root = .error error := by
+      produceSyncCommitteeContribution config state altair optimistic messages slot
+        subcommitteeIndex root = .error error := by
   rw [syncCommitteeContributionResponse, dite_eq_left altair]
   exact apiJsonOr500_bind_eq_error_iff fun contribution _ => toApiJson_total contribution
 
