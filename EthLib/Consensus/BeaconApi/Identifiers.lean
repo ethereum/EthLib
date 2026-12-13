@@ -229,30 +229,34 @@ def isFinalizedRoot (store : Store preset fork) (root : Root) : Bool :=
     -- A block with no such ancestor is not reported finalized.
     | .error _ => false
 
-/-- Whether a response resolved to a node of the fork choice references a payload not verified. -/
-def isNodeExecutionOptimistic (optimistic : OptimisticStore preset fork) (node : ForkChoiceNode) :
-    Bool :=
+/-- Whether a response resolved to a node of the fork choice references a payload not verified.
+
+The node reads the payload of its block by the fork of that block, from the epoch of its slot. -/
+def isNodeExecutionOptimistic (config : Config) (optimistic : OptimisticStore preset fork)
+    (node : ForkChoiceNode) : Bool :=
   -- The source: true if the response references an unverified execution payload.
   --
-  -- From Gloas, whether the node is optimistic.
-  if gloas : .glamsterdam ≤ fork then
-    match optimistic.isNodeOptimistic gloas node with
-    | .ok answer => answer
-    -- A payload that no known block names came before the anchor, which is trusted.
-    --
-    -- It is not in the set of optimistic payloads, so the node is not optimistic.
-    | .error (.payloadNotVerified _) => false
-    -- EthLib's choice: a node of a block that the store does not know reads its root.
-    | .error _ => optimistic.isOptimistic node.root
-  -- Before Gloas, whether the block of the node is optimistic.
-  else optimistic.isOptimistic node.root
+  -- Whether the node is optimistic, by the fork of its block.
+  match optimistic.isNodeOptimisticAtFork config node with
+  | .ok answer => answer
+  -- From Gloas, a payload that no known block names can be the one before the anchor.
+  --
+  -- That payload is trusted, so it is not in the set of optimistic payloads.
+  --
+  -- EthLib's choice: the payload of Fulu that the first block of Gloas builds on reads the same.
+  | .error (.payloadNotVerified _) => false
+  -- EthLib's choice: a node of a block that the store does not know reads its root.
+  | .error _ => optimistic.isOptimistic node.root
 
 /-- Whether a response that references a block references a payload not yet verified.
 
 From Gloas the source resolves a request for a block, a header or a state to its pending node.
 
-That node reads the payload that the block builds on, the one its state holds. -/
-def isExecutionOptimistic (optimistic : OptimisticStore preset fork) (root : Root) : Bool :=
-  isNodeExecutionOptimistic optimistic ⟨root, .pending⟩
+For a block from Gloas, that node reads the payload that the block builds on.
+
+That payload is the one that the state of the block holds. -/
+def isExecutionOptimistic (config : Config) (optimistic : OptimisticStore preset fork)
+    (root : Root) : Bool :=
+  isNodeExecutionOptimistic config optimistic ⟨root, .pending⟩
 
 end EthLib.Consensus.BeaconApi

@@ -88,7 +88,7 @@ private theorem headEvent_spec {config : Config} {store : Store preset fork}
         .ok event.currentEpochDependentRoot ∧
       dependentRoot state 0 (computeEpochAtSlot preset event.slot) genesisRoot =
         .ok event.nextEpochDependentRoot ∧
-      event.executionOptimistic = isNodeExecutionOptimistic optimistic head := by
+      event.executionOptimistic = isNodeExecutionOptimistic config optimistic head := by
   unfold headEvent at made
   rcases h1 : store.block head.root with _ | block <;>
     rcases h2 : store.blockState head.root with _ | state <;>
@@ -190,7 +190,7 @@ theorem chainEvents_head_optimistic {config : Config} {genesisRoot : Root}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : HeadEvent} (listed : .head event ∈ events) :
     ∃ head, after.getHead config = .ok head ∧
-      event.executionOptimistic = isNodeExecutionOptimistic optimistic head := by
+      event.executionOptimistic = isNodeExecutionOptimistic config optimistic head := by
   obtain ⟨head, previous, got, made⟩ := chainEvents_head_event made listed
   obtain ⟨-, -, -, -, -, -, -, flag⟩ := headEvent_spec made
   exact ⟨head, got, flag⟩
@@ -239,7 +239,7 @@ theorem chainEvents_reorg_optimistic {config : Config} {genesisRoot : Root}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : ChainReorgEvent} (listed : .chainReorg event ∈ events) :
     ∃ head, after.getHead config = .ok head ∧ event.newHeadBlock = head.root ∧
-      event.executionOptimistic = isNodeExecutionOptimistic optimistic head := by
+      event.executionOptimistic = isNodeExecutionOptimistic config optimistic head := by
   unfold chainEvents at made
   rcases h1 : before.getHead config with _ | old <;>
     rcases h2 : after.getHead config with _ | new <;>
@@ -358,7 +358,7 @@ theorem chainEvents_finalized_optimistic {config : Config}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : FinalizedCheckpointEvent} (listed : .finalizedCheckpoint event ∈ events) :
     event.executionOptimistic =
-      isExecutionOptimistic optimistic after.finalizedCheckpoint.root := by
+      isExecutionOptimistic config optimistic after.finalizedCheckpoint.root := by
   unfold chainEvents at made
   rcases h1 : before.getHead config with _ | old <;>
     rcases h2 : after.getHead config with _ | new <;>

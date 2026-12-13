@@ -80,7 +80,7 @@ def syncingStatus (config : Config) (store : Store preset fork)
            -- From Gloas that is the head node, with its payload status.
            --
            -- The flag reads that node, not the head that the optimistic store records.
-           isOptimistic := isNodeExecutionOptimistic optimistic head,
+           isOptimistic := isNodeExecutionOptimistic config optimistic head,
            -- The source: whether the execution client is offline, which the node itself knows.
            elOffline }
 

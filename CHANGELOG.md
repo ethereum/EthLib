@@ -4261,6 +4261,24 @@ Not yet released.
 
 ### Changes that break callers
 
+- `execution_optimistic` reads a block whose epoch is before `GLOAS_FORK_EPOCH` by its root, also in a store from Gloas ([#6260](https://github.com/ethereum/EthLib/pull/6260), fixes [#6248](https://github.com/ethereum/EthLib/issues/6248)).
+  The Gloas optimistic sync guide tracks the payload of such a block as its own, and the Bellatrix guide reads it by the root of the block.
+  EthLib decided by the fork of the store, so a store from Gloas read the bid field of such a block, where the source reads its payload.
+  That changed the flag of the `block`, `head`, `chain_reorg`, `finalized_checkpoint` and `execution_payload` events, the syncing answer, and code 503 of the validator data endpoints.
+  It also changed whether the head makes the node optimistic, in the validator rules and for a builder, and which such blocks the fast confirmation rule confirms.
+  A node of a block from Gloas still reads bids, also those of the blocks before Gloas that it builds on.
+  So the first block of Gloas still reads the payload of Fulu that it builds on as verified, as before.
+  `isPendingOptimistic` (`Consensus/ForkChoice/OptimisticSync.lean`) and `isNodeOptimisticAtFork` (new, the same file) now read the fork of the block by its epoch, `blockFork config block`.
+  `isHeadOptimistic` reads the head through `isNodeOptimisticAtFork`, and `isNodeExecutionOptimistic` (`Consensus/BeaconApi/Identifiers.lean`) reads any node through it.
+  `blockFork` moves from `Consensus/BeaconApi/Debug.lean` to `Consensus/ForkChoice/OptimisticSync.lean`, and from `EthLib.Consensus.BeaconApi` to `EthLib.Consensus`.
+  In Lean, `isPendingOptimistic`, `isHeadOptimistic`, `isNodeExecutionOptimistic`, `isExecutionOptimistic`, `checkNodeVerified`, `checkBlockVerified`, `aggregateAttestation`, `aggregateAttestationResponse`, `produceSyncCommitteeContribution`, `syncCommitteeContributionResponse` and `envelopeEvent?` take the configuration as a new argument, after the store for the methods of `OptimisticStore` and first for the others.
+  `isHeadOptimistic_of_full`, `isHeadOptimistic_of_not_full` and `isHeadOptimistic_of_not_full_of_unknown_payload` (`Consensus/Proofs/ForkChoice/OptimisticSync.lean`) also need the head block, by its epoch, to be from Gloas.
+  `isHeadOptimistic_of_blockFork_lt` (new) reads a head block before Gloas by its root, and `isNodeOptimisticAtFork_of_lt_glamsterdam`, `isNodeOptimisticAtFork_of_blockFork_lt`, `isNodeOptimisticAtFork_of_gloas` and `isNodeOptimisticAtFork_of_unknown` (new) state each case of the node rule.
+  `isPendingOptimistic_of_gloas` (`Consensus/Proofs/Gossip/PayloadGasLimits.lean`) also needs the block, by its epoch, to be from Gloas, and `isPendingOptimistic_of_lt` takes a store or a block before Gloas.
+  `isNodeExecutionOptimistic_of_blockFork_lt` (new, `Consensus/Proofs/BeaconApi/ObjectEvents.lean`) reads a node of a known block before Gloas by its root, at every fork of the store.
+  The aggregate and contribution exports of the Python bindings take the configuration of the preset.
+  Migration: pass the configuration to these functions, and expect a block before the Gloas fork epoch to be optimistic exactly when its root is.
+  A caller of the bindings with a store from Gloas passes a configuration whose `GLOAS_FORK_EPOCH` matches its blocks, as the default configuration puts every block before Gloas.
 - In Lean, the request limits for blob sidecars and column sidecars are exact products in natural numbers, where they wrapped modulo `2^64` ([#6257](https://github.com/ethereum/EthLib/pull/6257)).
   `computeMaxRequestBlobSidecars` (`Consensus/DataAvailability/Blob.lean`) and `computeMaxRequestDataColumnSidecars` (`Consensus/DataAvailability/Column.lean`) now return `Nat`, not `UInt64`.
   With `MAX_REQUEST_BLOCKS_DENEB = 2^63` and 6 blobs a block, the blob limit was 0, so a `BlobSidecarsByRootRequest` held no identifier; it is now `3 * 2^64`.

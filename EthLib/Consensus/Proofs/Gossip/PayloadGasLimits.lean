@@ -138,20 +138,29 @@ namespace OptimisticStore
 
 variable {store : OptimisticStore preset fork}
 
-/-- From Gloas, a block is pending optimistic exactly when the payload that its bid builds on is. -/
-theorem isPendingOptimistic_of_gloas (gloas : .glamsterdam ≤ fork) {root : Root}
-    {block : BeaconBlock preset fork} :
-    store.isPendingOptimistic root block = store.isOptimisticPayload gloas
-      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash := by
-  simp [isPendingOptimistic, gloas]
+/-- A block from Gloas is pending optimistic exactly when the payload that its bid builds on is.
 
-/-- Before Gloas, a block is pending optimistic exactly when it is from Bellatrix and optimistic. -/
-theorem isPendingOptimistic_of_lt (before : fork < .glamsterdam) {root : Root}
-    {block : BeaconBlock preset fork} :
-    store.isPendingOptimistic root block =
+The store and the block, by the epoch of its slot, are from Gloas. -/
+theorem isPendingOptimistic_of_gloas (gloas : .glamsterdam ≤ fork) {root : Root}
+    {block : BeaconBlock preset fork} (late : .glamsterdam ≤ blockFork config block) :
+    store.isPendingOptimistic config root block = store.isOptimisticPayload gloas
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash := by
+  simp [isPendingOptimistic, gloas, late]
+
+/-- A block before Gloas is pending optimistic exactly when it is from Bellatrix and optimistic.
+
+The store or the block, by the epoch of its slot, is before Gloas.
+
+Bellatrix is read from the fork of the store. -/
+theorem isPendingOptimistic_of_lt {root : Root} {block : BeaconBlock preset fork}
+    (before : fork < .glamsterdam ∨ blockFork config block < .glamsterdam) :
+    store.isPendingOptimistic config root block =
       (decide (.bellatrix ≤ fork) && store.isOptimistic root) := by
-  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le.mpr before
-  by_cases bellatrix : .bellatrix ≤ fork <;> simp [isPendingOptimistic, notGloas, bellatrix]
+  have notGloas : ¬ (.glamsterdam ≤ fork ∧ .glamsterdam ≤ blockFork config block) :=
+    fun ⟨gloas, late⟩ => before.elim (Nat.not_le.mpr · gloas) (Nat.not_le.mpr · late)
+  by_cases bellatrix : .bellatrix ≤ fork <;>
+    simp only [isPendingOptimistic, notGloas, bellatrix, ↓reduceDIte, ↓reduceIte, decide_true,
+      decide_false, Bool.true_and, Bool.false_and]
 
 end OptimisticStore
 
