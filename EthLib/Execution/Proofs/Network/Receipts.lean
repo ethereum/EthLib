@@ -774,10 +774,15 @@ theorem servesReceipts_cons_cut_iff {version : EthVersion} (hv : .eth70 ≤ vers
     -- The answer has one list, the part.
     obtain ⟨rfl, rfl⟩ : before = [] ∧ last = part := by
       cases before with
-      | nil => simpa using lists.symm
-      | cons b bs => simp at lists
+      | nil =>
+        simp only [List.nil_append, List.cons.injEq, and_true] at lists
+        exact ⟨rfl, lists.symm⟩
+      | cons b bs =>
+        simp only [List.cons_append, List.cons.injEq] at lists
+        exact absurd lists.2.symm (List.append_ne_nil_of_right_ne_nil bs (List.cons_ne_nil last []))
     cases h : stored hash with
-    | none => simp [serveReceipts, h] at answered
+    | none =>
+      simp only [List.nil_append, serveReceipts, h, List.prefix_nil, List.cons_ne_nil] at answered
     | some full =>
       simp only [List.nil_append, serveReceipts, h, List.cons_prefix_cons] at answered
       exact ⟨full, missing, rfl, answered.1, nonempty⟩
