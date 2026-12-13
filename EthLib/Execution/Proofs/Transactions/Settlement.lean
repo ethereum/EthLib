@@ -245,7 +245,14 @@ theorem payBeneficiary_eq_ok_iff {fork : Fork} {state state' : TransactionState}
     simp only [hzero, not_false_eq_true, true_and]
     exact ⟨Or.inr, fun h => h.elim (fun ⟨h1, h2, h3, _⟩ => absurd ⟨h1, h2, h3⟩ hzero) id⟩
 
-/-- The settlement of gas succeeds when the refund of the sender and the payment of the fee do.
+/-- From Paris, the payment of the beneficiary is a credit of the fee. -/
+theorem payBeneficiary_of_paris {fork : Fork} (hfork : .paris ≤ fork) (state : TransactionState)
+    (coinbase : Address) (fee : Nat) :
+    payBeneficiary fork state coinbase fee = creditEther fork state coinbase fee := by
+  unfold payBeneficiary
+  exact ite_eq_right_of_eq_false _ _ (eq_false fun h => absurd h.2.1 (Nat.not_lt.mpr hfork))
+
+/-- The settlement of gas succeeds exactly when the refund and the payment of the fee succeed.
 
 It then reports the gas used of the settlement. -/
 theorem settleGas_eq_ok_iff {fork : Fork} {env : BlockEnvironment fork}

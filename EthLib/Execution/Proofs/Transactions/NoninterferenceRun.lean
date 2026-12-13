@@ -59,13 +59,6 @@ private theorem mem_creditEther {tx tx' : TransactionState} {address : Address}
     address ∈ tx'.accountReads := by
   exact TransactionState.mem_accountReads_modifyState (creditEther_eq_ok h).2
 
-/-- From Paris, the payment of the beneficiary is a credit of ether. -/
-private theorem payBeneficiary_of_paris (hfork : .paris ≤ fork) (tx : TransactionState)
-    (coinbase : Address) (fee : Nat) :
-    payBeneficiary fork tx coinbase fee = creditEther fork tx coinbase fee := by
-  unfold payBeneficiary
-  exact ite_eq_right_of_eq_false _ _ (eq_false fun h => absurd h.2.1 (Nat.not_lt.mpr hfork))
-
 /-- From Paris, the settlement of gas keeps every read.
 
 It also reads the sender and the beneficiary. -/

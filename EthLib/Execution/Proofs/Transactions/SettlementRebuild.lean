@@ -66,9 +66,8 @@ theorem settleGas_rebuildState (paris : .paris ≤ fork) {block : BlockState}
     (h : settleGas env state sender tx gasLeft refundCounter = .ok (state', used)) :
     RebuildState block state' ∧ KeepsNonceOrCode state state' := by
   obtain ⟨refunded, refund, pay, rfl⟩ := settleGas_eq_ok_iff.mp h
-  have notBefore : ¬fork < .paris := Nat.not_lt_of_ge paris
   -- From Paris, settlement only credits the refund and the priority fee of the beneficiary.
-  simp only [payBeneficiary, notBefore, false_and, and_false, ↓reduceIte] at pay
+  rw [payBeneficiary_of_paris paris] at pay
   obtain ⟨refundedValid, refundedKeeps⟩ := creditEther_rebuildState valid refund
   obtain ⟨paidValid, paidKeeps⟩ := creditEther_rebuildState refundedValid pay
   exact ⟨paidValid, refundedKeeps.trans paidKeeps⟩
