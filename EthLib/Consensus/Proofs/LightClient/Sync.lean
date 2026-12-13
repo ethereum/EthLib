@@ -368,6 +368,23 @@ def updateRank (update : LightClientUpdate preset fork) : List Nat :=
     (2 ^ 64 - 1) - update.attestedHeader.beacon.slot.toNat,
     (2 ^ 64 - 1) - update.signatureSlot.toNat]
 
+/-- Two updates of equal rank, even at different forks, have the same attested and signature slots.
+
+The last two keys of the rank reverse the two slots, and a slot is below `2^64`. -/
+theorem LightClientUpdate.slots_eq_of_updateRank_eq {pre post : Fork}
+    {first : LightClientUpdate preset pre} {second : LightClientUpdate preset post}
+    (same : updateRank first = updateRank second) :
+    first.attestedHeader.beacon.slot = second.attestedHeader.beacon.slot ∧
+      first.signatureSlot = second.signatureSlot := by
+  simp only [updateRank, List.cons.injEq] at same
+  -- The seventh and eighth keys are those of the attested slot and the signature slot.
+  obtain ⟨-, -, -, -, -, -, attested, signature, -⟩ := same
+  have firstAttested := first.attestedHeader.beacon.slot.toNat_lt
+  have secondAttested := second.attestedHeader.beacon.slot.toNat_lt
+  have firstSignature := first.signatureSlot.toNat_lt
+  have secondSignature := second.signatureSlot.toNat_lt
+  exact ⟨UInt64.toNat_inj.mp (by omega), UInt64.toNat_inj.mp (by omega)⟩
+
 /-- One step of the tiebreaker: a larger natural key wins, else the tail decides. -/
 private theorem step_nat (a b : Nat) (tail : Bool) {xs ys : List Nat}
     (htail : tail = true ↔ ys < xs) :

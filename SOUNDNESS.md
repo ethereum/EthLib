@@ -10052,10 +10052,11 @@ The light client of the [source](https://github.com/ethereum/consensus-specs/blo
 Among the counted candidates of that period, earlier ones rank strictly lower and later ones rank at most as high.
 
 The last two fields of the rank break the remaining ties in favour of the earlier attested slot, then the earlier signature slot.
-So two updates of equal rank have the same attested slot and the same signature slot.
-This follows from the definition of the rank, but no theorem states it.
+`LightClientUpdate.slots_eq_of_updateRank_eq` (`Consensus/Proofs/LightClient/Sync.lean`) shows that two updates of equal rank have the same attested slot and the same signature slot, even at different forks.
+`bestUpdatesByPeriod_rank_eq_of_not_lt` shows that a counted candidate that does not rank below the update kept for its period has the rank of that update.
+`bestUpdatesByPeriod_slots_eq_of_not_lt` shows that such a candidate has the same attested and signature slots.
 If both pass `checkUpdateFork`, the attested slot also fixes their fork.
-On one chain, the same signature slot means the same signature block, from which a full node derives one update; no theorem states that either.
+On one chain, the same signature slot means the same signature block, from which a full node derives one update; no theorem states that.
 `bestUpdatesByPeriod_first` holds without assuming that two updates of equal rank are equal.
 
 The source asks for the best update at least for the periods of the epochs that a node keeps blocks for; the caller gives candidates that cover them.

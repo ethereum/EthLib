@@ -448,6 +448,37 @@ theorem bestUpdatesByPeriod_not_better (ok : bestUpdatesByPeriod config candidat
   List.not_lt.mpr <| ((bestOf_bestUpdatesByPeriod ok).1 period update found).rank_le
     mem considered otherPeriod
 
+/-- A counted candidate ranking at least as high as the best update of its period has its rank. -/
+theorem bestUpdatesByPeriod_rank_eq_of_not_lt
+    (ok : bestUpdatesByPeriod config candidates = .ok best)
+    (found : best[period]? = some update) {other : AnyLightClientUpdate preset}
+    (mem : other ∈ candidates) (considered : other.2.isConsidered = true)
+    (otherPeriod : computeSyncCommitteePeriodAtSlot preset other.2.attestedHeader.beacon.slot =
+      period)
+    -- The candidate does not rank below the best update.
+    (notLower : ¬ updateRank other.2 < updateRank update.2) :
+    updateRank other.2 = updateRank update.2 :=
+  -- Neither ranks above the other, so the two ranks are equal.
+  List.le_antisymm
+    (List.not_lt.mp (bestUpdatesByPeriod_not_better ok found mem considered otherPeriod))
+    (List.not_lt.mp notLower)
+
+/-- A counted candidate ranking at least as high as the best update of its period shares its slots.
+
+The candidate and that update have the same attested slot and the same signature slot. -/
+theorem bestUpdatesByPeriod_slots_eq_of_not_lt
+    (ok : bestUpdatesByPeriod config candidates = .ok best)
+    (found : best[period]? = some update) {other : AnyLightClientUpdate preset}
+    (mem : other ∈ candidates) (considered : other.2.isConsidered = true)
+    (otherPeriod : computeSyncCommitteePeriodAtSlot preset other.2.attestedHeader.beacon.slot =
+      period)
+    -- The candidate does not rank below the best update.
+    (notLower : ¬ updateRank other.2 < updateRank update.2) :
+    other.2.attestedHeader.beacon.slot = update.2.attestedHeader.beacon.slot ∧
+      other.2.signatureSlot = update.2.signatureSlot :=
+  LightClientUpdate.slots_eq_of_updateRank_eq
+    (bestUpdatesByPeriod_rank_eq_of_not_lt ok found mem considered otherPeriod notLower)
+
 /-- No considered candidate of a period ranks above the best update of that period. -/
 theorem bestUpdatesByPeriod_not_isBetterAnyUpdate
     (ok : bestUpdatesByPeriod config candidates = .ok best)

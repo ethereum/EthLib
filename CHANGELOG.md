@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `LightClientUpdate.slots_eq_of_updateRank_eq` (new, `Consensus/Proofs/LightClient/Sync.lean`) shows that two light client updates of equal rank, even at different forks, have the same attested slot and the same signature slot ([#6245](https://github.com/ethereum/EthLib/pull/6245), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `bestUpdatesByPeriod_rank_eq_of_not_lt` (new, `Consensus/Proofs/LightClient/BestUpdates.lean`) shows that a counted candidate that does not rank below the update kept for its period has the rank of that update.
+  `bestUpdatesByPeriod_slots_eq_of_not_lt` (new, same file) shows that such a candidate has the same attested and signature slots as that update.
+  `bestUpdatesByPeriod_slots_of_not_lt` (new, `Consensus/Proofs/LightClient/BestUpdates.lean`) shows that a counted candidate of a period that does not rank below the update that `bestUpdatesByPeriod` keeps for that period has the attested and signature slots of that update.
+  `bestUpdatesByPeriod_slots_of_not_lt` (new, same file) shows that a considered candidate of a period that does not rank below the update that `bestUpdatesByPeriod` keeps for that period has the attested and signature slots of that update.
 - In Lean, when Capella starts after genesis, the execution root that a valid Gloas light client header rebuilds for a slot from Capella and before Gloas is the root of the payload header of its body, or a branch search names a SHA-256 collision ([#6243](https://github.com/ethereum/EthLib/pull/6243), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `getLcExecutionRoot_payloadHeaderRoot_of_capella_ne_zero` (new, `Consensus/Proofs/LightClient/Execution.lean`) states it for a body from Capella to Fulu whose root is the body root of the header.
   It takes the premise `CAPELLA_FORK_EPOCH ≠ 0` in place of the premise that the header is not the empty header.
