@@ -1181,8 +1181,6 @@ theorem getLcExecutionRoot_payloadHeaderRoot {config : Config} (gloas : .glamste
     -- The rebuilt root of the empty header ignores the body.
     --
     -- A slot from Capella rules it out when Capella starts after genesis.
-    --
-    -- The next theorem drops this premise in that case.
     (full : sameSszValue header (LightClientHeader.empty preset fork) = false)
     {bodyFork : Fork} (bodyCapella : .shapella ≤ bodyFork) (bodyBefore : bodyFork < .glamsterdam)
     (body : BeaconBlockBody preset bodyFork)
@@ -1227,13 +1225,13 @@ theorem getLcExecutionRoot_payloadHeaderRoot {config : Config} (gloas : .glamste
   rw [four _ long] at bound
   exact ⟨leaf, payloadRoot, rebuilt, headerRooted, bound⟩
 
-/-- The same rebuild when Capella starts after genesis, with no premise on the empty header.
+/-- The execution root that a header from Gloas rebuilds, when Capella starts after genesis.
 
-The fork is from Gloas, and the header is valid at a slot from Capella and before Gloas.
+The header is valid, at a slot from Capella and before Gloas.
 
 Take a body from Capella to Fulu whose root is the body root, with the header of its payload.
 
-The rebuilt execution root is the root of that payload header, or a search names a collision. -/
+The rebuilt root is the root of that payload header, or a search names a SHA-256 collision. -/
 theorem getLcExecutionRoot_payloadHeaderRoot_of_capella_ne_zero {config : Config}
     (gloas : .glamsterdam ≤ fork) {header : LightClientHeader preset fork}
     (valid : isValidLightClientHeader config header = .ok true)
