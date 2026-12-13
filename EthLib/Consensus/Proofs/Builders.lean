@@ -302,7 +302,7 @@ theorem canBuilderCoverBid_eq_error_iff {state : BeaconState preset fork}
     · simp only [reduceCtorEq, exists_false, false_iff, Nat.not_le]
       omega
 
-/-- The cover check returns false exactly when the lookup finds a builder and the sums fit.
+/-- The cover check returns false exactly when the builder exists and its balance falls short.
 
 The debt plus the minimum deposit is below 2^64, and the balance is below that sum plus the bid. -/
 theorem canBuilderCoverBid_eq_ok_false_iff {state : BeaconState preset fork}

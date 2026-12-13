@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, from Gloas, when the check that a builder can cover a bid fails or returns false ([#6251](https://github.com/ethereum/EthLib/pull/6251)).
+- In Lean on the PQ branch, from Gloas, the conditions under which the check that a builder can cover a bid fails or returns false ([#6251](https://github.com/ethereum/EthLib/pull/6251)).
   `Consensus/Proofs/Builders.lean`: `canBuilderCoverBid_eq_error_iff` (new) shows that it fails exactly when the lookup of the builder fails or its debt plus the minimum deposit reaches 2^64.
   `canBuilderCoverBid_eq_ok_false_iff` (new) shows that it returns false exactly when the builder exists, that sum is below 2^64, and the balance is below that sum plus the bid.
   No existing statement changes.
