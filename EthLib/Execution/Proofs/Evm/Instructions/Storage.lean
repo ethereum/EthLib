@@ -351,6 +351,7 @@ theorem sstoreStep_eq_ok {evm after : Evm fork Meter} (h : sstoreStep evm = .ok 
       let original := e2.state.getStorageOriginal address key
       let current := e2.state.getStorage address key
       let e3 := recordStorageRead (accessStorageKey e2 address key).2 address key
+      let refund := sstoreRefund fork original current new
       ((∃ e4 e5 state,
           chargeGas (refillStateGas e3 (sstoreStateRefill fork original current new))
             (sstoreCost fork original current new (accessStorageKey e2 address key).1) = .ok e4 ∧
@@ -358,7 +359,7 @@ theorem sstoreStep_eq_ok {evm after : Evm fork Meter} (h : sstoreStep evm = .ok 
           e5.message.isStatic = false ∧
           (e5.state.setStorage address key new).mapError EvmError.state = .ok state ∧
           after = advance { e5 with state, substate := { e5.substate with
-            refundCounter := e5.substate.refundCounter + sstoreRefund fork original current new } }) ∨
+            refundCounter := e5.substate.refundCounter + refund } }) ∨
         ∃ e : EvmError, e.aborts = false ∧ after = exceptionalHalt e3 e) := by
   unfold sstoreStep at h
   split at h
