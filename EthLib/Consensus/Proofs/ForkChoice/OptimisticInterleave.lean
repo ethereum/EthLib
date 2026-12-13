@@ -60,7 +60,9 @@ inductive Interleaved : OptimisticStore preset fork → Store preset fork → Pr
       Interleaved { optimistic with blocks := optimistic.blocks.insert root signed.message } after
   /-- The payload of a block that the fork choice store knows, imported optimistically.
 
-  The root of the block joins the optimistic roots, where the guide tracks the payload hash.
+  The root of the block joins the optimistic roots.
+
+  The guide tracks such a block by its root before Gloas, and its payload hash from Gloas.
 
   From Gloas, the fork choice side of the envelope is a step with the same blocks and states. -/
   | importPayload {optimistic : OptimisticStore preset fork} {store : Store preset fork}

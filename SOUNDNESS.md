@@ -6875,7 +6875,12 @@ The store after a tick, an attestation, an attester slashing, a payload vote, an
 The optimistic sync guide gives no rule that inserts a block into the optimistic store by block root, so the import step of `OptimisticStore.Interleaved` is a choice of EthLib.
 In it the store takes the block that the fork choice takes, at its root, and the root does not join the optimistic roots, since from Gloas only the payload of a block may be optimistic.
 The root joins them at the optimistic import of the payload, a separate step at any time that the fork choice store holds the block.
-Before Gloas the guide marks a block optimistic when it imports it, and EthLib splits that import into these two steps, a modelling choice.
+Before Gloas the guide tracks an optimistically imported block by its root, and a fully validated import need not be marked.
+An import step followed at once by this step models that marking for an eligible import, a modelling choice.
+This is no embedding of every trace of the guide.
+The first store must not know the parent root of the anchor.
+It must also hold the blocks of the optimistic store and know each optimistic root.
+Each import needs a fresh root other than that parent root and a successful handler.
 The envelope that carries the payload is that step together with a step of the fork choice store to one with the same blocks and states.
 `OptimisticStore.Interleaved` covers only the histories that these steps build, not every trace of events that the specification allows.
 Its invalid payload step takes both removals as successful.
@@ -6904,11 +6909,14 @@ The fork choice removal has a separate sufficient condition, `Store.removeDescen
 `AncestorClosed.removeDescendants` keeps the ancestor closure at every fork, though from Gloas the fork choice removes with `Store.removeFullDescendants` instead.
 
 Before Gloas, `OptimisticStore.Interleaved` covers runs of invalidations with imports of blocks and payloads between them.
-Its steps keep the second condition of `Store.removeDescendants_ok`, so `OptimisticStore.Interleaved.removals_ok_of_lt_glamsterdam` derives the success of both removals from the history.
+`Reachable.orphans_le` gives the second condition of `Store.removeDescendants_ok` for a reachable store, and the steps keep it.
+So `OptimisticStore.Interleaved.removals_ok_of_lt_glamsterdam` derives the success of both removals from the history.
 A run of invalidations with no other step is such a history.
 So each invalidation of the run is related as the first one is.
 This covers runs that start from a store that the handlers build.
-For a run that starts from any two stores with the three properties above, no theorem states the induction over the run.
+A run can also start from any two stores with the three properties above.
+Those properties alone do not give the success of the fork choice removal, so such a run must assume that each fork choice removal succeeds.
+No theorem states the induction over such a run.
 
 Each block checks the parent hash of its bid against the latest block hash of the state that it runs on, and `Reachable.statesKeepBidHashes` names that hash.
 `Reachable.linkedBids` takes a condition on the anchor state and one on the final store, which are the caller's.
