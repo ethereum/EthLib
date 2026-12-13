@@ -1186,7 +1186,7 @@ Not yet released.
 
 - In Lean, `TargetCountBounds.of_committees_to_come` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) derives the second bound of the fast confirmation target count from a bound on the honest unslashed stake in the remaining committees read from the head (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes the first bound, on the committees so far, as a premise.
-  It applies `TargetCountBounds.of_remaining` through `Store.remaining_stake_bound_iff_committees_to_come`, with balances from the pulled-up head state.
+  Its balances come from the pulled-up head state.
   It holds when the store's epoch is at most `MAX_SEED_LOOKAHEAD` epochs after the head state's, and says nothing otherwise.
   It also asks that the latest slot of a 64-bit time, plus one epoch, fit in 64 bits.
   `Store.mem_getActiveValidatorIndices_of_getPulledUpHeadState` (new, same file) shows that the validators active in the pulled-up state are then active in the head state.
