@@ -270,7 +270,7 @@ def test_request_refused(request_: consensus.PostRequest, message: str) -> None:
 
 @pytest.mark.parametrize("too_short", [True, False], ids=["too short", "too long"])
 def test_request_field_count(too_short: bool) -> None:
-    """A request must have three fields or four if it includes the level of checks."""
+    """A request must have three fields, or four if it includes the level of checks."""
     time, block, store = _valid_block()
     request = (time, "blocks") if too_short else (time, "blocks", [block], None, "extra")
     with raises(consensus.ForkChoiceError, "a request is (time, endpoint, items, level)") as info:

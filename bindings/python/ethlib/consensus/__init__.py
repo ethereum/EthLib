@@ -1937,6 +1937,7 @@ def api_post(
     # A pool answer is 200, or 400 with the failed items and the reasons of gossip.
     # A publish answer is 200 if integrated, 202 if broadcast only, 400 if refused at position 0.
     # Each event is the name of its event stream topic and the text of its JSON data.
+
     inputs = []
     for request in requests:
         match request:
@@ -1945,7 +1946,7 @@ def api_post(
             case (time, endpoint, items, level):
                 inputs.append((time, endpoint, list(items), level))
             case _:
-                # Let Lean reject a request with the wrong number of fields.
+                # Let Lean reject a request that is not a sequence of three or four fields.
                 inputs.append(request)
     return _native.consensus_api_post(
         name,
