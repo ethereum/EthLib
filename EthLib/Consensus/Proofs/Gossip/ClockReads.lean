@@ -267,7 +267,7 @@ theorem isWithinEpoch_eq_error_iff {epoch : Epoch} {currentTimeMs : UInt64}
     simp [isWithinEpoch, computeStartSlotAtEpoch, overflow, fits, Nat.le_of_not_lt fits, bind,
       Except.bind, Except.mapError, eq_comm]
 
-/-- The two-epoch check succeeds when epoch `e + 1` fits and both epoch checks succeed.
+/-- The two-epoch check succeeds exactly when `e + 1` fits and both epoch checks succeed.
 
 It is then true when the clock is in either epoch. -/
 theorem isCurrentOrPreviousEpoch_eq_ok_iff {epoch : Epoch} {currentTimeMs : UInt64}
@@ -287,7 +287,7 @@ theorem isCurrentOrPreviousEpoch_eq_ok_iff {epoch : Epoch} {currentTimeMs : UInt
 
 /-- The two-epoch check fails with the first error of its steps, in order.
 
-They are the check of epoch `e`, the epoch `e + 1`, and the check of epoch `e + 1`.
+They are the check of epoch `e`, the sum `e + 1`, and the check of epoch `e + 1`.
 
 So an error of the second check wins even when the clock is in epoch `e`. -/
 theorem isCurrentOrPreviousEpoch_eq_error_iff {epoch : Epoch} {currentTimeMs : UInt64}
