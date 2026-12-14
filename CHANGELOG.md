@@ -4662,6 +4662,7 @@ Not yet released.
   Otherwise it fails with the error of a full list when the next epoch starts a span and the list is full.
   `processHistoricalRootsUpdate_eq` and `processHistoricalSummariesUpdate_eq` gain the conjunct `preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH ≠ 0`, between the bound on the next epoch and the result.
   Migration: pass `span`, for example `by decide` for a named preset, or `positive.historicalPeriod` from `Preset.DivisorsPositive`; drop `fits` from the two `_eq_error_iff` theorems and take the third disjunct; skip one more conjunct of the two `_eq` theorems.
+
 - In Lean, a committee cut from the shuffle checks its bounds first, and shuffles only when it reads a shuffled position, as the source does ([#6365](https://github.com/ethereum/EthLib/pull/6365)).
   Before, `computeCommittee` (`Consensus/Shuffle.lean`) shuffled every index first, so an empty committee failed above `2^40` indices or 256 rounds, and those errors came before the errors of the bounds.
   The cut, `shuffledCommittee`, now checks that `len * index` fits in 64 bits before the check of a zero count, as the source computes that product before it divides by the count.
