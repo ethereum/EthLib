@@ -425,6 +425,8 @@ public import EthLib.Consensus.Proofs.Transition.PqRegistrationInterchange
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationRefresh
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationSuppression
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationExits
+public import EthLib.Consensus.Proofs.Transition.PqRegistrationsLive
+public import EthLib.Consensus.Proofs.Transition.PqRegistrationsLiveRun
 public import EthLib.Consensus.Proofs.Transition.PreregistrationContracts
 public import EthLib.Consensus.Proofs.Transition.Preregistrations
 public import EthLib.Consensus.Proofs.Transition.RequestKeys
