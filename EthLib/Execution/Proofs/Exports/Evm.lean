@@ -9,13 +9,13 @@ import EthLib.Execution.Proofs.Evm.Op
 /-!
 # Proofs: `Execution.Exports.Evm`
 
-Each export that reads an address or a salt as bytes checks the length first.
+Each export checks the length of its byte arguments and the count of its operands first.
 
-Too many operands fail, and so does an opcode that pushes no word of its operands alone.
+Arguments of the right lengths or counts give the result that the operation computes from them.
 
-DUPN, SWAPN and EXCHANGE give the depths that their immediate byte encodes.
+Opcodes outside `0x01..0x0b` and `0x10..0x1e` push no word of their operands alone, and fail.
 
-Other opcodes, and immediate bytes that encode no depth, fail with code 0.
+DUPN, SWAPN and EXCHANGE give the depths of their immediate byte; any other input fails.
 
 Argument errors never share a code with an RLP error, so one Python class carries both.
 -/
@@ -74,7 +74,7 @@ theorem wordOpOf_eq_ok {opcode : UInt8} {operands : List U256} {op : Op} {w : U2
     wordOpOf (opcode, operands) = .ok w := by
   rw [wordOpOf_eq_of_length_le h, hop, Option.bind_some, hw]
 
-/-- At most three operands with an opcode in `0x01..0x0b` or `0x10..0x1e` give its word. -/
+/-- At most three operands with an opcode in `0x01..0x0b` or `0x10..0x1e` succeed with some word. -/
 theorem wordOpOf_exists_ok_of_mem {opcode : UInt8} {operands : List U256}
     (h : operands.length ≤ 3)
     (hb : (0x01 ≤ opcode ∧ opcode ≤ 0x0b) ∨ (0x10 ≤ opcode ∧ opcode ≤ 0x1e)) :
@@ -102,6 +102,22 @@ theorem wordOpOf_eq_error_of_not_mem {opcode : UInt8} {operands : List U256}
       have hs := (wordOp_isSome_iff op _ _ _).mp (by rw [hw]; rfl)
       rw [Op.toByte_of_decode hop] at hs
       exact (hb hs).elim
+
+/-- Exactly at most three operands and an opcode in `0x01..0x0b` or `0x10..0x1e` give a word. -/
+theorem wordOpOf_exists_ok_iff {opcode : UInt8} {operands : List U256} :
+    (∃ w, wordOpOf (opcode, operands) = .ok w) ↔
+      operands.length ≤ 3 ∧
+        ((0x01 ≤ opcode ∧ opcode ≤ 0x0b) ∨ (0x10 ≤ opcode ∧ opcode ≤ 0x1e)) := by
+  constructor
+  · rintro ⟨w, hw⟩
+    by_cases h : operands.length ≤ 3
+    · refine ⟨h, Classical.byContradiction fun hb => ?_⟩
+      rw [wordOpOf_eq_error_of_not_mem h hb] at hw
+      cases hw
+    · rw [wordOpOf_eq_error_of_length (by omega)] at hw
+      cases hw
+  · rintro ⟨h, hb⟩
+    exact wordOpOf_exists_ok_of_mem h hb
 
 /-! ## Immediate depths -/
 
