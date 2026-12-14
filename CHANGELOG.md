@@ -19,6 +19,8 @@ Not yet released.
   `Execution/Proofs/Evm/Precompiles/PointEvaluation/Table.lean` (new): `PointEvaluation.isPrecompile_iff` (new) shows that the table has a precompile at `0x0a` exactly from Dencun.
   `PointEvaluation.price_eq` and `PointEvaluation.run_eq` (new) give the price and the call of the table there.
   `PointEvaluation.run_eq_ok_iff` and `PointEvaluation.run_eq_error_iff` (new) give every success and every error of a call to `0x0a`, at every fork.
+  No existing statement changes.
+
 - In Lean, the number of slots of an epoch, which slots it lists, and the sync committee period of a slot as one division ([#6306](https://github.com/ethereum/EthLib/pull/6306)).
   `Consensus/Proofs/Time.lean`: `epochSlots_length` (new) shows that a successful enumeration lists `SLOTS_PER_EPOCH` slots.
   `mem_epochSlots_iff` (new) shows that it lists a slot exactly when `e * SLOTS_PER_EPOCH <= s < (e + 1) * SLOTS_PER_EPOCH`, for the epoch `e` and the slot `s`.
