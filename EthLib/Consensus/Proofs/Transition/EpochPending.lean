@@ -317,7 +317,7 @@ theorem processPendingDeposits_carries_available_of_exiting_prefix_below_limit
     -- Each deposit of the prefix does not wait, and its validator exits and is not withdrawn.
     (exiting : ∀ d ∈ lead, depositWaits state finalizedSlot d = false ∧
       depositTargetStatus state (getCurrentEpoch state + 1) d.pubkey = .ok (true, false))
-    -- The next deposit does not wait, and its validator neither exits nor is withdrawn.
+    -- The next deposit does not wait, and no validator of its key exits or is withdrawn.
     (ready : depositWaits state finalizedSlot deposit = false)
     (active : depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey =
       .ok (false, false))
