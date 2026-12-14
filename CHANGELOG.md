@@ -4639,9 +4639,10 @@ Not yet released.
   A request identifier with trailing zeros comes back as written: `1.0` where the printer of Lean wrote `1`.
   A zero with 11 places or more, such as `0.0000000000000`, was `0.e-3`, which is not JSON.
   A number with 10 to 20 zeros after the point is plain: `0.000000000001` where it was `0.0000000001e-2`.
+  So is a gas-used ratio of `eth_feeHistory` below 10^-10: `0.000000000099921323` where it was `0.00000000099921323e-1`.
   A number with more than 20 zeros after the point has an exponent in both, in another form: `0.1e-21` where it was `0.0000000001e-12`.
   `Engine.Jwt.headerPart` and `claimsPart` (`Engine/Jwt/Basic.lean`) write their JSON with the same writer, with the same bytes.
-  `Exports.PyValue.ofJson` writes a number that is not a natural number with it too; its callers pass only natural numbers.
+  `Exports.PyValue.ofJson` writes a number that is not a natural number with it too; its callers pass only JSON that the library writes, whose numbers are natural numbers.
   The statements of `Base.Json.jsonText_toText`, `read_toText` and `ofText_toText` do not change.
 - In Lean, every address of the starting accessed set stays warm in each frame that a transaction steps ([#6333](https://github.com/ethereum/EthLib/pull/6333)).
   `Execution/Proofs/Transactions/AccessListWarm.lean`: `accessAddress_fst_of_mem_startAccessedAddresses` (new) shows that each address of the starting set is warm in every reached frame.
