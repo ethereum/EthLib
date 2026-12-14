@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, when the ommer check of a block fails because the block holds too many ommers ([#6273](https://github.com/ethereum/EthLib/pull/6273)).
+  `validateOmmers_eq_tooManyOmmers_iff` (new, `Execution/Proofs/Blocks/Ommers.lean`) states that it fails with the count error exactly when there are more than two ommers and every earlier check passes.
+  The earlier checks are the ommers hash, and the number range and header checks of each ommer.
+  The error then gives the number of ommers.
+  `validateOmmers_ne_tooManyOmmers_of_number` and `validateOmmers_ne_tooManyOmmers_of_checkOmmerHeader` (new, same file) show that one ommer that fails its number range or its header checks prevents the count error.
+  `Base.exists_mem_of_forM_error` (new, `Base/Proofs/MapM.lean`) shows that a failed run of checks over a list fails with the error of one entry.
+  No existing statement changes.
+
 - In Lean, the lemma on a successful SSTORE moves beside the instruction, so that the termination measure of the step reads it ([#6268](https://github.com/ethereum/EthLib/pull/6268), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   `sstoreStep_eq_ok` moves from `Execution/Proofs/Evm/Instructions/Storage.lean` to `Execution/Evm/Instructions/Storage.lean`, with the same name and statement.
   The termination measure of SSTORE and the proof in `Execution/Proofs/Evm/Call/Halts.lean` that storage keeps the error, or records one that does not abort, read this lemma in place of unfolding the instruction.

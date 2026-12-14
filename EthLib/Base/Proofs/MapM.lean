@@ -71,6 +71,18 @@ theorem forM_ok_iff {xs : List α} {check : α → Except ε Unit} :
     simp only [List.forM, bind_unit_ok_iff, List.forall_mem_cons]
     exact and_congr_right fun _ => ih
 
+/-- A failed run of checks over a list fails with the error of the check on one of its entries. -/
+theorem exists_mem_of_forM_error {xs : List α} {check : α → Except ε Unit} {e : ε}
+    (h : xs.forM check = .error e) : ∃ x ∈ xs, check x = .error e := by
+  induction xs with
+  | nil => cases h
+  | cons x xs ih =>
+    simp only [List.forM] at h
+    rcases bind_eq_error h with h | ⟨_, -, h⟩
+    · exact ⟨x, List.mem_cons_self, h⟩
+    · obtain ⟨y, hy, h⟩ := ih h
+      exact ⟨y, List.mem_cons_of_mem _ hy, h⟩
+
 /-- A loop with no state passes exactly when each step passes.
 
 No step may stop the loop early. -/
