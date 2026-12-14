@@ -10,13 +10,27 @@ import EthLib.Consensus.Proofs.Transition.EpochPending
 /-!
 # Activation before exit
 
-Before PQ, a validator activates no later than it exits, and exits no later than it can withdraw.
+Every validator in a reachable state before PQ activates no later than it exits.
 
-At every fork, a validator with an assigned exit still to come has activated.
+It also exits no later than it can withdraw.
 
-Its exit follows activation by at least one epoch plus the seed lookahead.
+Before PQ, a new validator has no exit epoch.
 
-The proofs also cover activation eligibility, slashing and withdrawal delays.
+Before PQ, an exit is only assigned to a validator whose activation epoch has passed.
+
+Before PQ, an activation is only assigned to a validator whose exit is not yet assigned.
+
+At every fork, each validator activates no later than it exits, or its exit has passed.
+
+At every fork, an exit still to come belongs to a validator whose activation epoch has passed.
+
+At every fork, an exit still to come is at least the seed lookahead and one epoch after activation.
+
+At every fork, a slashed validator has an assigned activation epoch, and that epoch has passed.
+
+At every fork, an activation is only assigned to a validator eligible by the finalized epoch.
+
+At every fork, an assigned exit waits the withdrawal delay, when the two delays are ordered.
 -/
 
 @[expose] public section
@@ -72,11 +86,11 @@ private theorem gap_far {v : Validator} (gap : Gap preset v)
   rw [pending] at bound
   omega
 
-/-- An assigned exit has the seed lookahead gap, or the exit has already passed. -/
+/-- An assigned exit has the gap after the activation, or has passed by the epoch. -/
 private def GapOrPassed (preset : Preset) (epoch : Epoch) (v : Validator) : Prop :=
   Gap preset v ∨ v.exitEpoch ≤ epoch
 
-/-- Every validator with an assigned exit still to come has the gap after its activation. -/
+/-- Every validator has the gap after its activation, or its exit has passed. -/
 private def ExitGapOrPassed (s : BeaconState preset fork) : Prop :=
   ∀ v ∈ s.validators.data, GapOrPassed preset (getCurrentEpoch s) v
 
@@ -162,9 +176,27 @@ private abbrev EligibleStep (bound : Epoch) (old v : Validator) : Prop :=
   (old.activationEpoch ≠ FAR_FUTURE_EPOCH → old.activationEligibilityEpoch ≤ bound) →
     v.activationEpoch ≠ FAR_FUTURE_EPOCH → v.activationEligibilityEpoch ≤ bound
 
-/-- A step keeps the lifecycle invariants and never lowers the finalized epoch.
+/-- A step after which the ten properties hold.
 
-The last three invariants allow exits that have passed and hold at every fork. -/
+Each holds after it whenever it held before, and the step never lowers the finalized epoch.
+
+It keeps the eligibility, the unassigned withdrawals and the finalized epoch at every fork.
+
+When the second guard holds, the withdrawal delay needs two facts before the step.
+
+They are the ordered delays and the unassigned withdrawals.
+
+The rest, except the last three, needs the first guard.
+
+The first guard is false at PQ, where a validator without a PQ registration exits at the fork.
+
+The second guard holds for a step that reaches PQ, and is false before PQ.
+
+The activated validators need the gap before the step.
+
+An activation is only assigned to a validator whose exit is not yet assigned, or has passed.
+
+The last three properties allow an exit that has passed, and hold at every fork. -/
 private structure Kept (full delayed : Prop) (config : Config) {f g : Fork}
     (s : BeaconState preset f) (t : BeaconState preset g) : Prop where
   order : full → ActivationExitOrder s → ActivationExitOrder t
@@ -1587,9 +1619,17 @@ theorem Run.activationExitOrder {first last : ForkedBeaconState preset}
     ActivationExitOrder last.state :=
   (run.activationExitDelay genesis early).2.1
 
-/-- Before PQ, each assigned exit follows activation by at least one epoch plus the seed lookahead.
+/-- From genesis to a state before PQ, an assigned exit follows the activation by a fixed gap.
 
-The upgrade to PQ can shorten an unregistered validator's exit and break this bound. -/
+The gap is one epoch and the seed lookahead.
+
+The upgrade to PQ exits each validator without a PQ registration by the fork epoch.
+
+One whose exit falls to the fork epoch loses the gap.
+
+That is so if it activated fewer than `1 + MAX_SEED_LOOKAHEAD` epochs before that epoch.
+
+That is also so if it has not activated. -/
 theorem Run.exit_activation_gap {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
     (genesis : Genesis (config := config) (checks := checks) first) (early : last.fork < .pq) :
@@ -1621,9 +1661,17 @@ private theorem Run.withdrawals {first last : ForkedBeaconState preset}
     have kept := ActivationExitOrder.chainStep_kept (pre.invariant valid) step.chainStep
     exact ⟨kept.delay (fun late => ⟨delays late, held.2⟩) held.1, kept.unassigned held.2⟩
 
-/-- From genesis, each assigned exit waits the withdrawal delay at every fork.
+/-- From genesis, each assigned exit waits the withdrawal delay, at every fork.
 
-If the run reaches PQ, the delay for unregistered validators must be at least that delay. -/
+The upgrade to PQ lowers to the fork epoch the exit of an unregistered validator that exits later.
+
+Unless it is slashed, it caps its withdrawable epoch.
+
+The cap is the fork epoch plus `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY`.
+
+So a run that reaches PQ needs that delay to be at least `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
+
+The mainnet and minimal configs order them. -/
 theorem Run.exit_withdrawable_delay {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
     (genesis : Genesis (config := config) (checks := checks) first)
@@ -1635,9 +1683,15 @@ theorem Run.exit_withdrawable_delay {first last : ForkedBeaconState preset}
   intro i v found
   exact (run.withdrawals genesis delays).1 v (Array.mem_of_getElem? found)
 
-/-- Before PQ, an unslashed validator can withdraw exactly the withdrawal delay after its exit.
+/-- Before PQ, from genesis, a validator not slashed can withdraw exactly the delay after its exit.
 
-Its withdrawable epoch is unassigned until its exit is assigned. -/
+Before its exit is assigned it has no withdrawable epoch either.
+
+The upgrade to PQ makes an unregistered validator that is not slashed withdrawable.
+
+It is withdrawable by the fork epoch plus `UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY`.
+
+That differs from the delay after its lowered exit unless the two delays are equal. -/
 theorem Run.withdrawable_eq_exit_delay {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
     (genesis : Genesis (config := config) (checks := checks) first) (early : last.fork < .pq) :
@@ -1729,68 +1783,21 @@ private theorem Run.exitGapOrPassed {first last : ForkedBeaconState preset}
   | snoc pre step ih =>
     exact (ActivationExitOrder.chainStep_kept (pre.invariant valid) step.chainStep).gapOrPassed ih
 
-/-- Each validator with an assigned exit still to come has activated and meets the seed gap.
+/-- From genesis, at every fork, an assigned exit keeps a gap after the activation, or has passed.
 
-An assigned exit can fall short of the gap only if it has passed and the fork is PQ or later. -/
-theorem Run.exit_facts_across_pq {first last : ForkedBeaconState preset}
+The gap is at least the seed lookahead and one epoch.
+
+Before PQ the gap always holds; from PQ, an exit set by the upgrade or a legacy deposit can miss it.
+-/
+theorem Run.exit_activation_gap_or_passed {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
-    (genesis : Genesis (config := config) (checks := checks) first)
-    {i : Nat} {v : Validator} (found : last.state.validators.data[i]? = some v)
-    (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
-    (getCurrentEpoch last.state < v.exitEpoch →
-      v.activationEpoch ≤ getCurrentEpoch last.state ∧
-        v.activationEpoch.toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ v.exitEpoch.toNat) ∧
-    (v.activationEpoch ≤ getCurrentEpoch last.state ∨
-      .pq ≤ last.fork ∧ v.exitEpoch < v.activationEpoch ∧
-        v.exitEpoch ≤ getCurrentEpoch last.state) ∧
-    (v.activationEpoch.toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ v.exitEpoch.toNat ∨
-      .pq ≤ last.fork ∧ v.exitEpoch ≤ getCurrentEpoch last.state) := by
-  by_cases early : last.fork < .pq
-  · have active := run.exit_activated genesis early i v found assigned
-    have gap := run.exit_activation_gap genesis early i v found assigned
-    exact ⟨fun _ => ⟨active, gap⟩, .inl active, .inl gap⟩
-  have pq := Nat.le_of_not_lt early
-  have active := run.exit_activated_or_passed genesis i v found assigned
-  have gap : ActivationExitOrder.Gap preset v ∨ v.exitEpoch ≤ getCurrentEpoch last.state :=
-    run.exitGapOrPassed genesis v (Array.mem_of_getElem? found)
-  refine ⟨fun later => ?_, ?_, gap.imp (· assigned) (fun passed => ⟨pq, passed⟩)⟩
-  · have notPassed := UInt64.not_le.mpr later
-    exact ⟨active.resolve_right notPassed, (gap.resolve_right notPassed) assigned⟩
-  · by_cases activated : v.activationEpoch ≤ getCurrentEpoch last.state
-    · exact .inl activated
-    · have passed := active.resolve_left activated
-      exact .inr ⟨pq, UInt64.lt_of_le_of_lt passed (UInt64.not_le.mp activated), passed⟩
-
-/-- At the PQ upgrade, an unregistered validator with a later exit exits at the fork epoch.
-
-Its activation is unchanged, so the gap holds exactly when it already holds at the fork epoch. -/
-theorem upgradeToPq_exit_facts_of_unregistered {pre : BeaconState preset .hegota}
-    {post : BeaconState preset .pq} (ok : upgradeToPq config pre = .ok post)
-    {i : Nat} {v : Validator} (found : pre.validators.data[i]? = some v)
-    (unregistered : ∀ registration ∈ getValidatorPqRegistrations pre,
-      registration.validatorIndex ≠ i.toUInt64) (later : getCurrentEpoch pre < v.exitEpoch) :
-    ∃ w, post.validators.data[i]? = some w ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
-      w.exitEpoch = getCurrentEpoch post ∧
-      (w.activationEpoch ≤ getCurrentEpoch post ↔ v.activationEpoch ≤ getCurrentEpoch pre) ∧
-      (w.activationEpoch.toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ w.exitEpoch.toNat ↔
-        v.activationEpoch.toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
-          (getCurrentEpoch pre).toNat) := by
-  obtain ⟨w, read, exit, -⟩ := upgradeToPq_exit_of_unregistered ok found unregistered
-  obtain ⟨migrated, migratedRead, moved⟩ := upgradeToPq_validator ok found
-  have same := Option.some.inj (migratedRead.symm.trans read)
-  have activation : w.activationEpoch = v.activationEpoch := same ▸ moved.activationEpoch
-  have epoch : getCurrentEpoch post = getCurrentEpoch pre := by
-    simp only [getCurrentEpoch, (upgradeFrame_upgradeToPq ok).slot]
-  have lowered : w.exitEpoch = getCurrentEpoch pre := by
-    apply UInt64.toNat_inj.mp
-    rw [exit, UInt64.toNat_min, Nat.min_eq_right (Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp later))]
-  refine ⟨w, read, ?_, lowered.trans epoch.symm, ?_, ?_⟩
-  · intro far
-    rw [lowered] at far
-    rw [far] at later
-    exact (UInt64.not_lt.mpr (ActivationExitOrder.far_max _)) later
-  · rw [epoch, activation]
-  · rw [lowered, activation]
+    (genesis : Genesis (config := config) (checks := checks) first) :
+    ∀ (i : Nat) (v : Validator), last.state.validators.data[i]? = some v →
+      v.exitEpoch ≠ FAR_FUTURE_EPOCH →
+        v.activationEpoch.toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ v.exitEpoch.toNat ∨
+          v.exitEpoch ≤ getCurrentEpoch last.state := by
+  intro i v found assigned
+  exact (run.exitGapOrPassed genesis v (Array.mem_of_getElem? found)).imp (· assigned) id
 
 /-- From genesis, at every fork, a slashed validator has an activation at or before the epoch.
 
