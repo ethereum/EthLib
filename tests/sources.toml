@@ -141,6 +141,10 @@ directories = [
   "bindings/python/tests/trie/trietests",
 ]
 
+# The RLP tests add the malformed and long cases of its tests/test_rlp.py.
+[repositories."ethereum/ethereum-rlp"]
+commit = "a3cd3db0af816b26f63d216acf1de9d484e1d99b"
+
 [repositories."ethereum/legacytests"]
 commit = "1f581b8ccdc4c63acf5f2c5c1b155c690c32a8eb"
 directories = ["tests/execution/legacytests"]

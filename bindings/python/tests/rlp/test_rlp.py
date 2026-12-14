@@ -1,4 +1,4 @@
-"""RLP against the RLP tests of ethereum/tests, and the typed decoders against hand-built cases."""
+"""RLP against ethereum/tests and ethereum/ethereum-rlp, and the typed decoders by hand."""
 
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -127,6 +127,63 @@ def test_invalid_case(name: str) -> None:
         rlp.decode(_bytes(as_str(case, "out")))
 
 
+# From here to the end mark below, cases of tests/test_rlp.py in ethereum/ethereum-rlp.
+# Commit: a3cd3db0af816b26f63d216acf1de9d484e1d99b, by the Ethereum Foundation, under CC0 1.0.
+# Each malformed case breaks one rule of Appendix B of the Yellow Paper, and its comment names it.
+_MALFORMED = [
+    # A long string announces 1 length byte, and none follows.
+    pytest.param("b8", "inputTooShort 1 0", id="string-length-missing"),
+    # A long list announces 1 length byte, and none follows.
+    pytest.param("f8", "inputTooShort 1 0", id="list-length-missing"),
+    # A long list announces 2 length bytes, and 1 follows.
+    pytest.param("f901", "inputTooShort 2 1", id="list-length-cut"),
+    # A long string announces 8 length bytes, and 7 follow.
+    pytest.param("bf01" + "00" * 6, "inputTooShort 8 7", id="string-length-cut"),
+    # The inner string needs 1 byte past the end of its list.
+    pytest.param("c181", "inputTooShort 1 0", id="item-past-input"),
+    # The inner string of c1 needs 2 bytes past the end of c1, though the input holds them.
+    pytest.param("c4c1824142", "inputTooShort 2 0", id="string-past-parent"),
+    # The length byte of the inner long string lies past the end of c1.
+    pytest.param("c3c1b800", "inputTooShort 1 0", id="string-length-past-parent"),
+    # The length byte of the inner long list lies past the end of c1.
+    pytest.param("c3c1f800", "inputTooShort 1 0", id="list-length-past-parent"),
+    # A string of 55 bytes in the long form: 55 is the largest length of the short form.
+    # The first 57 bytes of the source case, which is b8 37 00 00 then 2^20 bytes 83.
+    pytest.param("b8370000" + "83" * 53, "longFormForShortLength 55", id="string-55-long-form"),
+    # A list of 55 bytes in the long form, here 55 items 00.
+    pytest.param("f837" + "00" * 55, "longFormForShortLength 55", id="list-55-long-form"),
+]
+
+
+@pytest.mark.parametrize(("data", "fault"), _MALFORMED)
+def test_malformed(data: str, fault: str) -> None:
+    with raises(ValueError, _REJECTED + fault):
+        rlp.decode(bytes.fromhex(data))
+
+
+@pytest.mark.parametrize(
+    ("size", "prefix"),
+    [
+        # The sizes of the source; each prefix is worked out from Appendix B.
+        # The length takes 1 byte up to 255, 2 bytes up to 65535, 3 bytes up to 2^24 - 1.
+        pytest.param(255, "b8ff", id="255"),
+        pytest.param(256, "b90100", id="256"),
+        pytest.param(65535, "b9ffff", id="65535"),
+        pytest.param(65536, "ba010000", id="65536"),
+        pytest.param(2**20, "ba100000", id="2^20"),
+    ],
+)
+def test_long_string(size: int, prefix: str) -> None:
+    # A string of 56 bytes or more is b7 plus the size of its length, then the length, then it.
+    item = bytes([0x22]) * size
+    out = bytes.fromhex(prefix) + item
+    assert rlp.encode(item) == out
+    assert rlp.decode(out) == item
+
+
+# End of the cases of ethereum/ethereum-rlp, but for the two typed cases that name it below.
+
+
 # Hand-built cases of the typed decoders, worked out from the rules of each type.
 
 
@@ -228,6 +285,20 @@ def test_recipient_short_rejected() -> None:
     # 81 ff is one byte, which is no address.
     with raises(ValueError, _REJECTED + "wrongLength 20 1"):
         rlp.decode_as("recipient", bytes.fromhex("81ff"))
+
+
+def test_list_as_address_rejected() -> None:
+    # c0 is a list, so it holds no byte string.
+    # Adapted to an address from decode_to(bytes, c0) at the same ethereum/ethereum-rlp pin.
+    with raises(ValueError, _REJECTED + "listAsBytes"):
+        rlp.decode_as("address", bytes.fromhex("c0"))
+
+
+def test_string_as_list_rejected() -> None:
+    # 80 is a byte string, so it holds no list.
+    # Adapted from test_decode_to__dataclass_bytes_not_sequence at the same pin.
+    with raises(ValueError, _REJECTED + "bytesAsList"):
+        rlp.decode_as("list_nat", bytes.fromhex("80"))
 
 
 def test_list_nat() -> None:
