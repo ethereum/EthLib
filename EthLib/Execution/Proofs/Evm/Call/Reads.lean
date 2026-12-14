@@ -230,22 +230,6 @@ theorem state_finishCall {kind : CallKind} {call : CallOperands} {callee : Calle
     exact same
   · exact state_genericCall h
 
-/-- The rest of an instruction that keeps its reads succeeds, or halts without an abort. -/
-theorem keepReads_eq_ok_halt {α : Type} {evm : Evm fork Meter}
-    {halted : Evm fork Meter → α} {rest : Except EvmError α} {result : α}
-    (h : keepReads evm halted rest = .ok result) :
-    rest = .ok result ∨
-      ∃ e, rest = .error e ∧ e.aborts = false ∧ result = halted (exceptionalHalt evm e) := by
-  unfold keepReads at h
-  split at h
-  · split at h
-    · cases h
-    · rename_i keep
-      cases h
-      exact .inr ⟨_, rfl, by simpa using keep, rfl⟩
-  · cases h
-    exact .inl rfl
-
 /-- A call records its target, a resolved delegate, and then the current account.
 
 Call preparation only adds account reads. -/

@@ -137,28 +137,13 @@ theorem logs_sloadStep {evm after : Evm fork Meter} (h : sloadStep evm = .ok aft
 /-- SSTORE keeps the logs. -/
 theorem logs_sstoreStep {evm after : Evm fork Meter} (h : sstoreStep evm = .ok after) :
     after.substate.logs = evm.substate.logs := by
-  unfold sstoreStep at h
-  split at h
-  · simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-  obtain ⟨⟨k, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨n, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨-, k, _, n, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
   have c2 := (popWord_sameContext h2).logs.trans (popWord_sameContext h1).logs
-  dsimp only at h
-  split at h
-  · simp [throw, throwThe, MonadExceptOf.throw] at h
-  · have ha := logs_accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k)
-    rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-    · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
-      have m5 : e5.substate.logs = evm.substate.logs :=
-        (chargeStateGas_sameContext h5).logs.trans ((chargeGas_sameContext h4).logs.trans
-          (ha.trans c2))
-      split at h
-      · simp [throw, throwThe, MonadExceptOf.throw] at h
-      · obtain ⟨st, -, h⟩ := Base.bind_ok_iff.mp h
-        cases h
-        exact m5
-    · exact ha.trans c2
+  have ha := logs_accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k)
+  rcases h with ⟨e4, e5, st, h4, h5, -, -, rfl⟩ | ⟨e, -, rfl⟩
+  · exact (chargeStateGas_sameContext h5).logs.trans ((chargeGas_sameContext h4).logs.trans
+      (ha.trans c2))
+  · exact ha.trans c2
 
 /-- Each instruction that uses storage keeps the logs. -/
 theorem logs_storageStep {op : Op} {step : Evm fork Meter → Except EvmError (Evm fork Meter)}

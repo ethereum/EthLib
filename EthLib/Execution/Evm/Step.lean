@@ -175,6 +175,22 @@ theorem keepReads_eq_ok {α : Type} {evm : Evm fork Meter} {halted : Evm fork Me
   · cases h
     exact .inl rfl
 
+/-- The rest of an instruction that keeps its reads succeeds, or halts without an abort. -/
+theorem keepReads_eq_ok_halt {α : Type} {evm : Evm fork Meter}
+    {halted : Evm fork Meter → α} {rest : Except EvmError α} {result : α}
+    (h : keepReads evm halted rest = .ok result) :
+    rest = .ok result ∨
+      ∃ e, rest = .error e ∧ e.aborts = false ∧ result = halted (exceptionalHalt evm e) := by
+  unfold keepReads at h
+  split at h
+  · split at h
+    · cases h
+    · rename_i keep
+      cases h
+      exact .inr ⟨_, rfl, by simpa using keep, rfl⟩
+  · cases h
+    exact .inl rfl
+
 /-- What one step of a frame gives. -/
 inductive StepResult (fork : Fork) (Meter : Type) where
   /-- The frame after the step. -/

@@ -337,16 +337,8 @@ theorem constantGas_sstore_le_stipend (h : fork ≥ .istanbul) :
 theorem sstoreStep_covers {evm after : Evm fork StateGasMeter} (h : sstoreStep evm = .ok after) :
     Op.constantGas fork .sstore ≤ GasMeter.gasLeft evm.gas ∨
       ∃ mid e, e.aborts = false ∧ after = exceptionalHalt mid e := by
-  unfold sstoreStep at h
-  split at h
-  · cases h
-  obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨new, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨-, word, _, new, e2, h1, h2, hstipend, h⟩ := sstoreStep_eq_ok h
   have g2 : e2.gas = evm.gas := (gas_popWord h2).trans (gas_popWord h1)
-  dsimp only at h
-  split at h
-  · cases h
-  rename_i hstipend
   by_cases hi : fork ≥ .istanbul
   · -- From Istanbul, the gas left is above the stipend.
     left
@@ -354,10 +346,9 @@ theorem sstoreStep_covers {evm after : Evm fork StateGasMeter} (h : sstoreStep e
     have : ¬GasMeter.gasLeft e2.gas ≤ CALL_STIPEND := fun hl => hstipend ⟨hi, hl⟩
     rw [← g2]
     omega
-  rcases keepReads_eq_ok_halt h with h | ⟨e, -, he, rfl⟩
+  rcases h with ⟨_, _, _, h3, -⟩ | ⟨e, he, rfl⟩
   · -- Before Istanbul, the refill gives back nothing, so the charge is within the gas left.
     left
-    obtain ⟨_, h3, -⟩ := Base.bind_ok_iff.mp h
     have hc := le_gasLeft_of_chargeGas charge_le_gasLeft_stateGas h3
     have hr : sstoreStateRefill fork (e2.state.getStorageOriginal e2.message.currentTarget
         (U256.toBeBytes word)) (e2.state.getStorage e2.message.currentTarget

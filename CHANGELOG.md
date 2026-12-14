@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the proofs about SSTORE share its successful walk ([#6250](https://github.com/ethereum/EthLib/pull/6250), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  `sstoreStep_eq_ok` (new, `Execution/Proofs/Evm/Instructions/Storage.lean`) states what follows from a successful SSTORE: both of its checks passed, and it popped the key and the new value.
+  It then either paid and wrote the slot, or halted after it read the slot with an error that does not abort the run.
+  The proofs in eleven files of `Execution/Proofs/Evm` and `Execution/Proofs/Rpc` read it in place of unfolding the instruction.
+  `keepReads_eq_ok_halt` moves from `Execution/Proofs/Evm/Call/Reads.lean` to `Execution/Evm/Step.lean`, so that the new lemma reads it.
+  No existing statement changes.
+
 - In Lean, the first byte of the withdrawal credentials gives their kind, and the fork and that kind give the largest effective balance ([#6239](https://github.com/ethereum/EthLib/pull/6239)).
   `Consensus/Proofs/Credentials.lean`: `hasEth1WithdrawalCredential_iff` (new) reads Eth1 credentials from the prefix `0x01`, and `hasExecutionWithdrawalCredential_iff` (new) reads credentials with an execution address from `0x01` or `0x02`.
   `hasCompoundingWithdrawalCredential_eq_false_of_eth1` (new) shows that Eth1 credentials are not compounding; it replaces a private copy in `Consensus/Proofs/Transition/Totality/PotentialSteps.lean`.
