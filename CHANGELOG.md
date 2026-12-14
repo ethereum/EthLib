@@ -20,6 +20,8 @@ Not yet released.
   `calculateBaseFeePerGas_foldl_lower_bound` and `calculateBaseFeePerGas_foldl_upper_bound` (new) show that over a run of blocks the fee keeps at least seven eighths of itself per block.
   If no parent uses more than twice its target, the fee plus 8 is multiplied by at most nine eighths per block.
   `calculateBaseFeePerGas_foldl_replicate_two_mul` (new) shows that `k` blocks at twice a positive target take a fee of `8 ^ k * c` to exactly `9 ^ k * c`, for `c > 0`.
+  No existing statement changes.
+
 - In Lean, the fewest bytes of an SSZ type are at most its most, and EthLib says exactly when the two are equal ([#6295](https://github.com/ethereum/EthLib/pull/6295)).
   `Serialization/Proofs/Ssz/Codec/Bounds.lean`: `minSize_le_of_maxSize_eq_some` (new) shows the order of the two bounds.
   `fieldsMinSize_le_of_fieldsMaxSize_eq_some` and `optionsMinSize_le_of_optionsMaxSize_eq_some` (new) show it for the fields of a struct and the options of a union.
