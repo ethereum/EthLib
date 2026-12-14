@@ -12,6 +12,8 @@ import EthLib.Base.Proofs.CodeInjective
 The theorems prove that the account and slot checks of an answer are sound.
 
 They also prove that the checks are complete.
+
+Others name the first check that fails.
 -/
 
 @[expose] public section
@@ -25,6 +27,12 @@ open EthLib.Serialization.Rlp
 namespace AccountProof
 
 variable {hash : ByteArray → Hash32}
+
+/-- The fields of an answer are those of a missing account exactly when all four are zero. -/
+theorem absentFields_eq_true_iff {p : AccountProof} :
+    p.absentFields = true ↔ p.nonce = 0 ∧ p.balance = 0 ∧
+      p.codeHash = Vector.replicate 32 0 ∧ p.storageHash = Vector.replicate 32 0 := by
+  simp only [absentFields, Bool.and_eq_true, beq_iff_eq, and_assoc]
 
 /-- The value that the account check reads, and the outcome that it gives on that value. -/
 theorem verifyAccount_eq_ok {stateRoot : Hash32} {p : AccountProof} {present : Bool}
@@ -179,6 +187,14 @@ theorem verifySlot_eq_slotMismatch {storageRoot : Hash32} {index : Nat} {s : Sto
     verifySlot hash storageRoot index s = .error (.slotMismatch index word s.value) := by
   simp [verifySlot, hv, hd, hne, Except.mapError, bind, Except.bind, throw, throwThe,
     MonadExceptOf.throw]
+
+/-- A slot that is not set, with a word other than `0` in the answer, fails with a mismatch. -/
+theorem verifySlot_eq_slotMismatch_absent {storageRoot : Hash32} {index : Nat} {s : StorageProof}
+    (hv : verifyProof hash storageRoot true ⟨s.key.slot.toArray⟩ s.proof = .ok none)
+    (hz : s.value ≠ 0) :
+    verifySlot hash storageRoot index s = .error (.slotMismatch index 0 s.value) := by
+  simp only [verifySlot, hv, Except.mapError, bind, Except.bind]
+  simp only [ite_eq_right hz, throw, throwThe, MonadExceptOf.throw]
 
 /-- The slot checks pass exactly when each slot passes its check at its own index.
 
@@ -370,12 +386,6 @@ theorem verifySlot_eq_error_iff {storageRoot : Hash32} {index : Nat} {s : Storag
             word ≠ s.value ∧ e = .slotMismatch index word s.value))) ∨
       (verifyProof hash storageRoot true ⟨s.key.slot.toArray⟩ s.proof =
           .ok none ∧ s.value ≠ 0 ∧ e = .slotMismatch index 0 s.value) := by
-  have absentMismatch (hv :
-      verifyProof hash storageRoot true ⟨s.key.slot.toArray⟩ s.proof = .ok none)
-      (hz : s.value ≠ 0) : verifySlot hash storageRoot index s =
-        .error (.slotMismatch index 0 s.value) := by
-    simp only [verifySlot, hv, Except.mapError, bind, Except.bind]
-    simp only [ite_eq_right hz, throw, throwThe, MonadExceptOf.throw]
   constructor
   · intro h
     cases hv : verifyProof hash storageRoot true ⟨s.key.slot.toArray⟩ s.proof with
@@ -392,7 +402,7 @@ theorem verifySlot_eq_error_iff {storageRoot : Hash32} {index : Nat} {s : Storag
             ⟨none, hv, hz, rfl⟩
           rw [hok] at h
           cases h
-        · rw [absentMismatch hv hz] at h
+        · rw [verifySlot_eq_slotMismatch_absent hv hz] at h
           exact .inr (.inr ⟨rfl, hz, (Except.error.inj h).symm⟩)
       | some bytes =>
         cases hd : (Codec.decode bytes : Except RlpError U256) with
@@ -415,17 +425,9 @@ theorem verifySlot_eq_error_iff {storageRoot : Hash32} {index : Nat} {s : Storag
     · rcases hdecode with ⟨re, hd, rfl⟩ | ⟨word, hd, hm, rfl⟩
       · simp only [verifySlot, hv, hd, Except.mapError, bind, Except.bind]
       · exact verifySlot_eq_slotMismatch hv hd hm
-    · exact absentMismatch hv hz
+    · exact verifySlot_eq_slotMismatch_absent hv hz
 
-/-- Mapping a successful value preserves the errors of an `Except` check. -/
-private theorem except_map_eq_error_iff {α β ε : Type} {x : Except ε α} {f : α → β}
-    {e : ε} :
-    x.map f = .error e ↔ x = .error e := by
-  cases x with
-  | error _ => simp [Except.map]
-  | ok _ => simp [Except.map]
-
-/-- After a passing head slot, the starting index increases by one. -/
+/-- The index after a slot and a prefix is the index after that prefix, starting one later. -/
 private theorem add_length_cons (index : Nat) (s : StorageProof) (pre : List StorageProof) :
     index + (s :: pre).length = index + 1 + pre.length := by
   simp only [List.length_cons]
@@ -465,12 +467,10 @@ theorem verifySlots_eq_error_iff {storageRoot : Hash32} :
           simp [verifySlots, hs, bind, Except.bind] at hpre
     | ok outcome =>
       have hstep : verifySlots hash storageRoot index (a :: rest) =
-          (verifySlots hash storageRoot (index + 1) rest).map (List.cons outcome) := by
+          List.cons outcome <$> verifySlots hash storageRoot (index + 1) rest := by
         simp only [verifySlots, hs, bind, Except.bind]
-        cases verifySlots hash storageRoot (index + 1) rest with
-        | error _ => simp [Except.map]
-        | ok _ => rfl
-      rw [hstep, except_map_eq_error_iff,
+        cases verifySlots hash storageRoot (index + 1) rest <;> rfl
+      rw [hstep, map_eq_error_iff,
         verifySlots_eq_error_iff (index := index + 1) (slots := rest)]
       constructor
       · rintro ⟨pre, s, post, outcomes, hslots, hpre, herr⟩
@@ -496,7 +496,7 @@ theorem verifySlots_eq_error_iff {storageRoot : Hash32} :
           exact ⟨pre, s, post, os, hrest, hos,
             by simpa only [add_length_cons] using herr⟩
 
-/-- The absent-account slot checks report the first invalid word or proof.
+/-- The absent-account slot checks report the first slot with a nonzero word or a proof node.
 
 The word is checked before the proof at each slot. -/
 theorem verifyAbsentSlots_eq_error_iff :
@@ -596,17 +596,15 @@ theorem verify_eq_error_present_iff {stateRoot : Hash32} {p : AccountProof}
         verifySlots hash p.storageHash 0 pre = .ok outcomes ∧
         verifySlot hash p.storageHash pre.length s = .error e := by
   have hstep : p.verify hash stateRoot =
-      (verifySlots hash p.storageHash 0 p.storageProof).map AccountOutcome.present := by
+      AccountOutcome.present <$> verifySlots hash p.storageHash 0 p.storageProof := by
     simp only [verify, h, bind, Except.bind, ↓reduceIte]
-    cases verifySlots hash p.storageHash 0 p.storageProof with
-    | error _ => simp [Except.map]
-    | ok _ => rfl
-  rw [hstep, except_map_eq_error_iff]
+    cases verifySlots hash p.storageHash 0 p.storageProof <;> rfl
+  rw [hstep, map_eq_error_iff]
   simpa only [Nat.zero_add] using
     (verifySlots_eq_error_iff (hash := hash) (storageRoot := p.storageHash)
       (index := 0) (slots := p.storageProof) (e := e))
 
-/-- For an absent account, the whole check reports the first invalid slot word or proof. -/
+/-- For an absent account, the whole check reports the first slot with a nonzero word or a node. -/
 theorem verify_eq_error_absent_iff {stateRoot : Hash32} {p : AccountProof}
     {e : AccountProofError} (h : p.verifyAccount hash stateRoot = .ok false) :
     p.verify hash stateRoot = .error e ↔
@@ -615,22 +613,19 @@ theorem verify_eq_error_absent_iff {stateRoot : Hash32} {p : AccountProof}
         ((s.value ≠ 0 ∧ e = .slotMismatch pre.length 0 s.value) ∨
           (s.value = 0 ∧ s.proof ≠ [] ∧ e = .absentSlotProof pre.length)) := by
   have hstep : p.verify hash stateRoot =
-      (verifyAbsentSlots 0 p.storageProof).map (fun _ => AccountOutcome.absent) := by
+      (fun _ => AccountOutcome.absent) <$> verifyAbsentSlots 0 p.storageProof := by
     simp only [verify, h, bind, Except.bind, Bool.false_eq_true, ↓reduceIte]
-    cases verifyAbsentSlots 0 p.storageProof with
-    | error _ => simp [Except.map]
-    | ok _ => rfl
-  rw [hstep, except_map_eq_error_iff]
+    cases verifyAbsentSlots 0 p.storageProof <;> rfl
+  rw [hstep, map_eq_error_iff]
   simpa only [Nat.zero_add] using
     (verifyAbsentSlots_eq_error_iff (index := 0) (slots := p.storageProof) (e := e))
 
-/-- Every slot index reported in an error is within the list of slots in the answer. -/
-theorem slotIndex_lt_length_of_verify_eq_error {stateRoot : Hash32} {p : AccountProof}
-    {e : AccountProofError} (h : p.verify hash stateRoot = .error e) :
-    match e with
-    | .slot i _ | .slotEncoding i | .slotMismatch i _ _ | .absentSlotProof i =>
-      i < p.storageProof.length
-    | .account _ | .accountEncoding | .accountMismatch => True := by
+/-- Every slot index in an error of the whole check is less than the number of slots. -/
+theorem lt_length_of_verify_eq_error {stateRoot : Hash32} {p : AccountProof}
+    {e : AccountProofError} {i : Nat} (h : p.verify hash stateRoot = .error e)
+    (hi : (∃ pe, e = .slot i pe) ∨ e = .slotEncoding i ∨
+      (∃ expected actual, e = .slotMismatch i expected actual) ∨ e = .absentSlotProof i) :
+    i < p.storageProof.length := by
   have prefix_lt {pre : List StorageProof} {s : StorageProof} {post : List StorageProof}
       (hslots : p.storageProof = pre ++ s :: post) : pre.length < p.storageProof.length := by
     rw [hslots]
@@ -641,49 +636,20 @@ theorem slotIndex_lt_length_of_verify_eq_error {stateRoot : Hash32} {p : Account
     rw [verify_eq_error_of_verifyAccount_eq_error ha] at h
     obtain rfl := Except.error.inj h
     rcases verifyAccount_eq_error_iff.mp ha with
-      ⟨_, -, rfl⟩ | ⟨_, -, ⟨_, -, rfl⟩ | ⟨_, _, -, -, rfl⟩⟩ | ⟨-, -, rfl⟩
-    · trivial
-    · trivial
-    · trivial
-    · trivial
+      ⟨_, -, rfl⟩ | ⟨_, -, ⟨_, -, rfl⟩ | ⟨_, _, -, -, rfl⟩⟩ | ⟨-, -, rfl⟩ <;>
+      simp at hi
   | ok present =>
     cases present with
     | true =>
       obtain ⟨_, _, _, _, hslots, -, herr⟩ := (verify_eq_error_present_iff ha).mp h
+      have hlt := prefix_lt hslots
       rcases verifySlot_eq_error_iff.mp herr with
-        ⟨_, -, rfl⟩ | ⟨_, -, ⟨_, -, rfl⟩ | ⟨_, -, -, rfl⟩⟩ | ⟨-, -, rfl⟩
-      · exact prefix_lt hslots
-      · exact prefix_lt hslots
-      · exact prefix_lt hslots
-      · exact prefix_lt hslots
+        ⟨_, -, rfl⟩ | ⟨_, -, ⟨_, -, rfl⟩ | ⟨_, -, -, rfl⟩⟩ | ⟨-, -, rfl⟩ <;>
+        simp at hi <;> omega
     | false =>
       obtain ⟨_, _, _, hslots, -, herr⟩ := (verify_eq_error_absent_iff ha).mp h
-      rcases herr with ⟨-, rfl⟩ | ⟨-, -, rfl⟩
-      · exact prefix_lt hslots
-      · exact prefix_lt hslots
-
-/-- A present result has one outcome for each slot in the answer. -/
-theorem length_eq_of_verify_eq_ok_present {stateRoot : Hash32} {p : AccountProof}
-    {slots : List SlotOutcome} (h : p.verify hash stateRoot = .ok (.present slots)) :
-    slots.length = p.storageProof.length := by
-  obtain ⟨hlen, -⟩ := verifySlots_eq_ok_iff.mp (verify_eq_ok_present_iff.mp h).2
-  exact hlen
-
-/-- An absent result requires zero account fields and zero words with empty slot proofs. -/
-theorem fields_eq_zero_of_verify_eq_ok_absent {stateRoot : Hash32} {p : AccountProof}
-    (h : p.verify hash stateRoot = .ok .absent) :
-    p.nonce = 0 ∧ p.balance = 0 ∧ p.codeHash = Vector.replicate 32 0 ∧
-      p.storageHash = Vector.replicate 32 0 ∧
-      ∀ s ∈ p.storageProof, s.value = 0 ∧ s.proof = [] := by
-  obtain ⟨haccount, hslots⟩ := verify_eq_ok_absent_iff.mp h
-  obtain ⟨value, -, hmatch⟩ := verifyAccount_eq_ok haccount
-  cases value with
-  | some _ => simp at hmatch
-  | none =>
-    have habsent : p.absentFields = true := hmatch.1
-    simp only [absentFields, Bool.and_eq_true, beq_iff_eq] at habsent
-    obtain ⟨⟨⟨hnonce, hbalance⟩, hcode⟩, hstorage⟩ := habsent
-    exact ⟨hnonce, hbalance, hcode, hstorage, hslots⟩
+      have hlt := prefix_lt hslots
+      rcases herr with ⟨-, rfl⟩ | ⟨-, -, rfl⟩ <;> simp at hi <;> omega
 
 /-! ## Soundness
 
@@ -845,8 +811,8 @@ end AccountProof
 /-! ## The codes of the errors -/
 
 /-- Two errors with one code come from one constructor. -/
-theorem AccountProofError.code_injective (e₁ e₂ : AccountProofError)
-    (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
+theorem AccountProofError.code_injective (e₁ e₂ : AccountProofError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
   code_injective AccountProofError.code
 
 /-- An account proof error never has the code of a proof error, so one Python class carries both.
