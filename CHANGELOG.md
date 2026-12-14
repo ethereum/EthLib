@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the first failed check of a point evaluation call, and from Dencun the call at address `0x0a`, by EIP-4844 ([#6308](https://github.com/ethereum/EthLib/pull/6308)).
+  `Execution/Proofs/Evm/Precompiles/PointEvaluation.lean`: `PointEvaluation.pointEvaluation_eq_error_iff` (new) gives every error of a call.
+  The checks come in the order length, gas, versioned hash, then the proof check, which can fail or reject.
+  `PointEvaluation.pointEvaluation_eq_invalidInputLength_iff`, `pointEvaluation_eq_outOfGas_iff`, `pointEvaluation_eq_versionedHashMismatch_iff` and `pointEvaluation_eq_proofRejected_iff` (new) give each of these errors on its own, and `pointEvaluation_versionedHashMismatch` (new) gives the hash error.
+  `PointEvaluation.verifyKzgProof_eq_invalidCommitment_iff`, `verifyKzgProof_eq_invalidFieldElement_iff`, `verifyKzgProof_eq_invalidProof_iff` and `verifyKzgProof_eq_invalidTrustedSetup_iff` (new) show that the proof check decodes the commitment, `z`, `y`, the proof and `[tau]_2` in that order, and reports the first that fails.
+  `PointEvaluation.verifyKzgProof_ne_invalidTrustedSetup` (new) shows that the setup error never happens when the embedded setup decodes.
+  `PointEvaluation.verifyKzgProof_eq_ok_iff_decode` (new) gives the result of the check as the pairing check on the decoded values, and `verifyKzgProof_error_cases` (new) lists the errors that the check can report.
+  `Execution/Proofs/Evm/Precompiles/PointEvaluation/Table.lean` (new): `PointEvaluation.isPrecompile_iff` (new) shows that the table has a precompile at `0x0a` exactly from Dencun.
+  `PointEvaluation.price_eq` and `PointEvaluation.run_eq` (new) give the price and the call of the table there.
+  `PointEvaluation.run_eq_ok_iff` and `PointEvaluation.run_eq_error_iff` (new) give every success and every error of a call to `0x0a`, at every fork.
+  No existing statement changes.
+
 - In Lean, the number of slots of an epoch, which slots it lists, and the sync committee period of a slot as one division ([#6306](https://github.com/ethereum/EthLib/pull/6306)).
   `Consensus/Proofs/Time.lean`: `epochSlots_length` (new) shows that a successful enumeration lists `SLOTS_PER_EPOCH` slots.
   `mem_epochSlots_iff` (new) shows that it lists a slot exactly when `e * SLOTS_PER_EPOCH <= s < (e + 1) * SLOTS_PER_EPOCH`, for the epoch `e` and the slot `s`.
