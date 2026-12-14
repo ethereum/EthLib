@@ -96,6 +96,21 @@ private theorem nextDigestEpoch_spec {config : Config} {epoch next : Epoch}
   have found := (Option.filter_eq_some_iff.mp hnext).1
   exact ⟨found, List.mem_of_find?_eq_some found, by simpa using List.find?_some found⟩
 
+/-- The next digest epoch stays the same at every epoch before it, starting at the given epoch. -/
+theorem nextDigestEpoch_eq_of_lt {config : Config} {epoch later next : Epoch}
+    (hnext : config.nextDigestEpoch epoch = some next)
+    (from_ : epoch ≤ later) (before : later < next) :
+    config.nextDigestEpoch later = some next := by
+  obtain ⟨found, _, _⟩ := nextDigestEpoch_spec hnext
+  unfold Config.nextDigestEpoch
+  rw [List.find?_congr (p₂ := fun start => decide (epoch < start)) fun start member => ?_]
+  · exact hnext
+  · simp only [decide_eq_decide]
+    refine ⟨UInt64.lt_of_le_of_lt from_, fun after => ?_⟩
+    -- Any epoch of the list after the given epoch is at or after the next digest epoch.
+    exact UInt64.lt_of_lt_of_le before
+      (le_of_find? Config.digestEpochs_sorted found member after)
+
 /-- Another epoch of the list is before the next digest epoch exactly when it is before the epoch.
 -/
 private theorem le_next_iff {config : Config} {epoch next : Epoch}
@@ -158,6 +173,30 @@ theorem nextForkVersion_of_nextDigestEpoch {config : Config} {genesisValidatorsR
   subst h
   -- The version reads only the fork, which is the same at both epochs.
   simp only [Config.computeForkVersion, consensusForkAtEpoch_nextDigestEpoch hnext notFork]
+
+/-! ## Stability before the next fork -/
+
+/-- The `eth2` value stays the same from the given epoch up to the next digest epoch. -/
+theorem enrForkId_eq_of_lt_nextDigestEpoch {config : Config} {genesisValidatorsRoot : Root}
+    {epoch later next : Epoch} (hnext : config.nextDigestEpoch epoch = some next)
+    (from_ : epoch ≤ later) (before : later < next) :
+    enrForkId config genesisValidatorsRoot later =
+      enrForkId config genesisValidatorsRoot epoch := by
+  obtain ⟨digest, digested⟩ := computeForkDigest_total config genesisValidatorsRoot epoch
+  have identified : enrForkId config genesisValidatorsRoot epoch =
+      .ok ⟨digest, config.computeForkVersion next, next⟩ := by
+    simp [enrForkId, digested, hnext, bind, Except.bind, pure, Except.pure]
+  have sameDigest := computeForkDigest_of_lt_nextForkEpoch identified from_ before
+  unfold enrForkId
+  rw [sameDigest, nextDigestEpoch_eq_of_lt hnext from_ before, hnext]
+
+/-- The `nfd` value stays the same from the given epoch up to the next digest epoch. -/
+theorem nextForkDigest_eq_of_lt_nextDigestEpoch {config : Config} {genesisValidatorsRoot : Root}
+    {epoch later next : Epoch} (hnext : config.nextDigestEpoch epoch = some next)
+    (from_ : epoch ≤ later) (before : later < next) :
+    nextForkDigest config genesisValidatorsRoot later =
+      nextForkDigest config genesisValidatorsRoot epoch := by
+  simp only [nextForkDigest, nextDigestEpoch_eq_of_lt hnext from_ before, hnext]
 
 /-! ## Reading back the written entries -/
 
