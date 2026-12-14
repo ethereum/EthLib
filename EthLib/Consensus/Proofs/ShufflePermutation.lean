@@ -664,6 +664,27 @@ theorem computeCommittee_mapM {preset : Preset} {indices : Array ValidatorIndex}
         (Shuffle.committeeSlice preset indices seed count.toNat index).toArray) :=
   Base.mapM_eq_ok_map (computeCommittee_of_mem small rounds fits)
 
+/-- For a positive count, all cuts succeed exactly when the shuffle and the last bound fit. -/
+theorem exists_computeCommittee_mapM_eq_ok_iff {preset : Preset} {indices : Array ValidatorIndex}
+    {seed : Bytes32} {count : UInt64} (positive : 0 < count) :
+    (∃ committees, (List.range count.toNat).mapM
+      (fun index => computeCommittee preset indices seed (UInt64.ofNat index) count) =
+        .ok committees) ↔
+      indices.size ≤ 2 ^ 40 ∧ preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256 ∧
+        indices.size * count.toNat < 2 ^ 64 := by
+  constructor
+  · rintro ⟨committees, computed⟩
+    -- The cut at the last index checks the product of the size and the full count.
+    have pos : 0 < count.toNat := UInt64.lt_iff_toNat_lt.mp positive
+    have last : count.toNat - 1 < count.toNat := by omega
+    have cut := mapM_ok_of_mem computed _ (List.mem_range.mpr last)
+    obtain ⟨small, rounds, _, ⟨_, fits⟩, _⟩ := exists_computeCommittee_eq_ok_iff.mp cut
+    rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_trans last count.toNat_lt),
+      Nat.sub_add_cancel pos] at fits
+    exact ⟨small, rounds, fits⟩
+  · rintro ⟨small, rounds, fits⟩
+    exact ⟨_, computeCommittee_mapM small rounds fits⟩
+
 /-- The `count` committees cut from a list of indices partition it.
 
 Their concatenation, in order, is a permutation of the list. -/
@@ -702,6 +723,17 @@ theorem computeCommittee_partition {preset : Preset} {indices : Array ValidatorI
     simp [Shuffle.shuffledIndices]
   rw [whole, ← length, List.take_length]
   exact Shuffle.shuffledIndices_perm preset seed sizeFits
+
+/-- For a positive count, the committees of a successful run together permute the indices. -/
+theorem computeCommittee_partition_of_mapM_eq_ok {preset : Preset}
+    {indices : Array ValidatorIndex} {seed : Bytes32} {count : UInt64}
+    {committees : List (Array ValidatorIndex)} (positive : 0 < count)
+    (computed : (List.range count.toNat).mapM
+      (fun index => computeCommittee preset indices seed (UInt64.ofNat index) count) =
+        .ok committees) :
+    List.Perm (committees.flatMap Array.toList) indices.toList := by
+  have fits := ((exists_computeCommittee_mapM_eq_ok_iff positive).mp ⟨_, computed⟩).2.2
+  exact computeCommittee_partition fits positive computed
 
 /-- Cutting each committee of a count in turn gives, in order, the sizes of their ranges. -/
 theorem map_size_of_computeCommittee_mapM {preset : Preset} {indices : Array ValidatorIndex}
