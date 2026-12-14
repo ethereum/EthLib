@@ -101,6 +101,288 @@ theorem checkAttestationSigning_eq_ok_iff {attestations : List SignedAttestation
   rw [checkAttestationSigning, bind_unit_ok_iff, ensure_ok_iff, bind_unit_ok_iff,
     checkSourceEpoch_eq_ok_iff, checkTargetEpoch_eq_ok_iff]
 
+private theorem block_conflicts_iff {block : SignedBlockRecord} {slot : Slot} {root : Root} :
+    block.conflictsWith slot root = true ↔
+      block.slot = slot ∧ block.signingRoot ≠ some root := by
+  simp [SignedBlockRecord.conflictsWith]
+
+private theorem attestation_slashable_iff {att : SignedAttestationRecord}
+    {source target : Epoch} {root : Root} :
+    att.isSlashableWith source target root = true ↔
+      ((att.targetEpoch = target ∧ att.signingRoot ≠ some root) ∨
+        (source < att.sourceEpoch ∧ att.targetEpoch < target)) ∨
+        (att.sourceEpoch < source ∧ target < att.targetEpoch) := by
+  simp [SignedAttestationRecord.isSlashableWith]
+
+private theorem no_block_conflict_iff {blocks : List SignedBlockRecord} {slot : Slot}
+    {root : Root} :
+    (∀ block ∈ blocks, block.conflictsWith slot root = false) ↔
+      ∀ block ∈ blocks, block.slot = slot → block.signingRoot = some root := by
+  simp only [← Bool.not_eq_true, block_conflicts_iff]
+  constructor
+  · intro clear block member sameSlot
+    by_cases sameRoot : block.signingRoot = some root
+    · exact sameRoot
+    · exact (clear block member ⟨sameSlot, sameRoot⟩).elim
+  · intro clear block member conflict
+    exact conflict.2 (clear block member conflict.1)
+
+private theorem min?_map_eq_some_iff {α : Type} (field : α → UInt64) {records : List α}
+    {minimum : UInt64} :
+    (records.map field).min? = some minimum ↔
+      (∃ record ∈ records, field record = minimum) ∧
+      ∀ record ∈ records, minimum ≤ field record := by
+  rw [List.min?_eq_some_iff]
+  refine ⟨fun ⟨member, least⟩ => ⟨List.mem_map.mp member, fun record kept => ?_⟩,
+    fun ⟨member, least⟩ => ⟨List.mem_map.mpr member, ?_⟩⟩
+  · exact least _ (List.mem_map.mpr ⟨record, kept, rfl⟩)
+  · intro value mapped
+    obtain ⟨record, kept, rfl⟩ := List.mem_map.mp mapped
+    exact least record kept
+
+private theorem forall_min?_map_iff {α : Type} (field : α → UInt64) {records : List α}
+    {passes : UInt64 → Prop} {exception : Prop}
+    (lower : ∀ {a b}, a ≤ b → passes b → passes a) :
+    (∀ minimum, (records.map field).min? = some minimum → passes minimum ∨ exception) ↔
+      records = [] ∨ (∃ record ∈ records, passes (field record)) ∨ exception := by
+  cases computed : (records.map field).min? with
+  | none =>
+    have empty : records = [] := by
+      simpa only [List.min?_eq_none_iff, List.map_eq_nil_iff] using computed
+    simp [empty]
+  | some minimum =>
+    obtain ⟨⟨first, member, same⟩, least⟩ := (min?_map_eq_some_iff field).mp computed
+    constructor
+    · intro checked
+      rcases checked minimum rfl with passed | repeated
+      · exact .inr (.inl ⟨first, member, same.symm ▸ passed⟩)
+      · exact .inr (.inr repeated)
+    · intro checked value selected
+      have equal : minimum = value := Option.some.inj selected
+      subst value
+      rcases checked with empty | ⟨record, kept, passed⟩ | repeated
+      · exact (List.ne_nil_of_mem member empty).elim
+      · exact .inl (lower (least record kept) passed)
+      · exact .inr repeated
+
+private theorem source_epoch_ok_iff {atts : List SignedAttestationRecord} {source : Epoch} :
+    checkSourceEpoch atts source = .ok () ↔
+      atts = [] ∨ ∃ att ∈ atts, att.sourceEpoch ≤ source := by
+  rw [checkSourceEpoch_eq_ok_iff, minSourceEpoch]
+  simpa only [or_false] using
+    (forall_min?_map_iff SignedAttestationRecord.sourceEpoch
+      (records := atts) (passes := fun epoch => epoch ≤ source) (exception := False)
+      (fun bound passed => UInt64.le_trans bound passed))
+
+/-- A block passes exactly when its slot has no conflicting record and meets the slot bound. -/
+theorem checkBlock_eq_ok_iff {interchange : Interchange} {pubkey : BLSPubkey}
+    {slot : Slot} {root : Root} :
+    interchange.checkBlock pubkey slot root = .ok () ↔
+      (∀ block ∈ interchange.blocksOf pubkey, block.slot = slot →
+        block.signingRoot = some root) ∧
+      (interchange.blocksOf pubkey = [] ∨
+        (∃ block ∈ interchange.blocksOf pubkey, block.slot < slot) ∨
+        isRepeatBlock (interchange.blocksOf pubkey) slot root = true) := by
+  rw [Interchange.checkBlock, checkBlockSigning_eq_ok_iff, no_block_conflict_iff]
+  exact and_congr_right fun _ =>
+    forall_min?_map_iff SignedBlockRecord.slot
+      (fun bound passed => UInt64.lt_of_le_of_lt bound passed)
+
+/-- A vote passes exactly when it avoids slashable pairs and meets both epoch bounds. -/
+theorem checkAttestation_eq_ok_iff {interchange : Interchange} {pubkey : BLSPubkey}
+    {source target : Epoch} {root : Root} :
+    interchange.checkAttestation pubkey source target root = .ok () ↔
+      (∀ att ∈ interchange.attestationsOf pubkey,
+        ¬(((att.targetEpoch = target ∧ att.signingRoot ≠ some root) ∨
+          (source < att.sourceEpoch ∧ att.targetEpoch < target)) ∨
+          (att.sourceEpoch < source ∧ target < att.targetEpoch))) ∧
+      (interchange.attestationsOf pubkey = [] ∨
+        ∃ att ∈ interchange.attestationsOf pubkey, att.sourceEpoch ≤ source) ∧
+      (interchange.attestationsOf pubkey = [] ∨
+        (∃ att ∈ interchange.attestationsOf pubkey, att.targetEpoch < target) ∨
+        isRepeatAttestation (interchange.attestationsOf pubkey) source target root = true) := by
+  rw [Interchange.checkAttestation, checkAttestationSigning_eq_ok_iff]
+  rw [← checkSourceEpoch_eq_ok_iff, source_epoch_ok_iff]
+  simp only [← Bool.not_eq_true, attestation_slashable_iff]
+  exact and_congr_right fun _ => and_congr_right fun _ =>
+    forall_min?_map_iff SignedAttestationRecord.targetEpoch
+      (fun bound passed => UInt64.lt_of_le_of_lt bound passed)
+
+private theorem slashing_bind_unit_error_iff {ε : Type} {first : Except ε Unit}
+    {next : Unit → Except ε Unit} {error : ε} :
+    first >>= next = .error error ↔
+      first = .error error ∨ (first = .ok () ∧ next () = .error error) := by
+  cases first with
+  | error value => simp [bind, Except.bind]
+  | ok value => cases value; simp [bind, Except.bind]
+
+private theorem not_all_clear_iff {α : Type} {records : List α} {conflicts : α → Bool} :
+    (¬∀ record ∈ records, conflicts record = false) ↔
+      ∃ record ∈ records, conflicts record = true := by
+  classical
+  simp only [← Bool.not_eq_true]
+  constructor
+  · intro rejected
+    by_cases found : ∃ record ∈ records, conflicts record = true
+    · exact found
+    · exact (rejected fun record member bad => found ⟨record, member, bad⟩).elim
+  · rintro ⟨record, member, bad⟩ clear
+    exact clear record member bad
+
+private theorem min_check_eq_error_iff {α ε : Type} (field : α → UInt64)
+    {records : List α} (passes : UInt64 → Prop) [∀ m, Decidable (passes m)]
+    (errorFor : UInt64 → ε) {error : ε} {res : Except ε Unit}
+    (habsent : (records.map field).min? = none → res = .ok ())
+    (hpresent : ∀ minimum, (records.map field).min? = some minimum →
+      res = ensure (passes minimum) (errorFor minimum)) :
+    res = .error error ↔
+      ∃ minimum, error = errorFor minimum ∧
+        (∃ record ∈ records, field record = minimum) ∧
+        (∀ record ∈ records, minimum ≤ field record) ∧ ¬passes minimum := by
+  cases computed : (records.map field).min? with
+  | none =>
+    rw [habsent computed]
+    constructor
+    · intro failed
+      cases failed
+    · rintro ⟨minimum, -, member, least, -⟩
+      have found := (min?_map_eq_some_iff field).mpr ⟨member, least⟩
+      rw [computed] at found
+      cases found
+  | some minimum =>
+    rw [hpresent minimum computed, ensure_eq_error_iff]
+    obtain ⟨member, least⟩ := (min?_map_eq_some_iff field).mp computed
+    constructor
+    · rintro ⟨rejected, sameError⟩
+      exact ⟨minimum, sameError, member, least, rejected⟩
+    · rintro ⟨other, sameError, member', least', rejected⟩
+      have huniq : other = minimum :=
+        Option.some.inj (((min?_map_eq_some_iff field).mpr ⟨member', least'⟩).symm.trans computed)
+      subst huniq
+      exact ⟨rejected, sameError⟩
+
+/-- The block check returns the error of the first failed condition for the key. -/
+theorem checkBlock_eq_error_iff {interchange : Interchange} {pubkey : BLSPubkey}
+    {slot : Slot} {root : Root} {e : SlashingProtectionError} :
+    interchange.checkBlock pubkey slot root = .error e ↔
+      (e = .slashableBlock slot ∧
+        ∃ block ∈ interchange.blocksOf pubkey,
+          block.slot = slot ∧ block.signingRoot ≠ some root) ∨
+      (∃ minimum, e = .blockSlotTooLow slot minimum ∧
+        (∀ block ∈ interchange.blocksOf pubkey, block.slot = slot →
+          block.signingRoot = some root) ∧
+        (∃ block ∈ interchange.blocksOf pubkey, block.slot = minimum) ∧
+        (∀ block ∈ interchange.blocksOf pubkey, minimum ≤ block.slot) ∧
+        slot ≤ minimum ∧ ¬(isRepeatBlock (interchange.blocksOf pubkey) slot root = true)) := by
+  have slotError : checkBlockSlot (interchange.blocksOf pubkey) slot root = .error e ↔
+      ∃ minimum, e = .blockSlotTooLow slot minimum ∧
+        (∃ block ∈ interchange.blocksOf pubkey, block.slot = minimum) ∧
+        (∀ block ∈ interchange.blocksOf pubkey, minimum ≤ block.slot) ∧
+        slot ≤ minimum ∧ ¬(isRepeatBlock (interchange.blocksOf pubkey) slot root = true) := by
+    rw [min_check_eq_error_iff (fun x : SignedBlockRecord => x.slot)
+      (records := interchange.blocksOf pubkey)
+      (fun minimum => minimum < slot ∨
+        isRepeatBlock (interchange.blocksOf pubkey) slot root = true)
+      (SlashingProtectionError.blockSlotTooLow slot)
+      (fun h => by simp [checkBlockSlot, minBlockSlot, h])
+      (fun _ h => by simp [checkBlockSlot, minBlockSlot, h])]
+    simp only [not_or, UInt64.not_lt]
+  simp only [Interchange.checkBlock, checkBlockSigning, slashing_bind_unit_error_iff,
+    ensure_eq_error_iff, ensure_ok_iff, not_all_clear_iff]
+  simp only [block_conflicts_iff, no_block_conflict_iff, slotError]
+  constructor
+  · rintro (⟨conflict, error⟩ | ⟨clear, minimum, error, bound⟩)
+    · exact .inl ⟨error, conflict⟩
+    · exact .inr ⟨minimum, error, clear, bound⟩
+  · rintro (⟨error, conflict⟩ | ⟨minimum, error, clear, bound⟩)
+    · exact .inl ⟨conflict, error⟩
+    · exact .inr ⟨clear, minimum, error, bound⟩
+
+/-- The vote check returns the error of the first failed condition for the key. -/
+theorem checkAttestation_eq_error_iff {interchange : Interchange} {pubkey : BLSPubkey}
+    {source target : Epoch} {root : Root} {e : SlashingProtectionError} :
+    interchange.checkAttestation pubkey source target root = .error e ↔
+      (e = .slashableAttestation source target ∧
+        ∃ att ∈ interchange.attestationsOf pubkey,
+          ((att.targetEpoch = target ∧ att.signingRoot ≠ some root) ∨
+            (source < att.sourceEpoch ∧ att.targetEpoch < target)) ∨
+            (att.sourceEpoch < source ∧ target < att.targetEpoch)) ∨
+      (∃ minimum, e = .sourceEpochTooLow source minimum ∧
+        (∀ att ∈ interchange.attestationsOf pubkey,
+          ¬(((att.targetEpoch = target ∧ att.signingRoot ≠ some root) ∨
+            (source < att.sourceEpoch ∧ att.targetEpoch < target)) ∨
+            (att.sourceEpoch < source ∧ target < att.targetEpoch))) ∧
+        (∃ att ∈ interchange.attestationsOf pubkey, att.sourceEpoch = minimum) ∧
+        (∀ att ∈ interchange.attestationsOf pubkey, minimum ≤ att.sourceEpoch) ∧
+        source < minimum) ∨
+      (∃ minimum, e = .targetEpochTooLow target minimum ∧
+        (∀ att ∈ interchange.attestationsOf pubkey,
+          ¬(((att.targetEpoch = target ∧ att.signingRoot ≠ some root) ∨
+            (source < att.sourceEpoch ∧ att.targetEpoch < target)) ∨
+            (att.sourceEpoch < source ∧ target < att.targetEpoch))) ∧
+        (interchange.attestationsOf pubkey = [] ∨
+          ∃ att ∈ interchange.attestationsOf pubkey, att.sourceEpoch ≤ source) ∧
+        (∃ att ∈ interchange.attestationsOf pubkey, att.targetEpoch = minimum) ∧
+        (∀ att ∈ interchange.attestationsOf pubkey, minimum ≤ att.targetEpoch) ∧
+        target ≤ minimum ∧
+        ¬(isRepeatAttestation (interchange.attestationsOf pubkey) source target root = true)) := by
+  let atts := interchange.attestationsOf pubkey
+  have sourceError : checkSourceEpoch atts source = .error e ↔
+      ∃ minimum, e = .sourceEpochTooLow source minimum ∧
+        (∃ att ∈ atts, att.sourceEpoch = minimum) ∧
+        (∀ att ∈ atts, minimum ≤ att.sourceEpoch) ∧ source < minimum := by
+    rw [min_check_eq_error_iff (fun x : SignedAttestationRecord => x.sourceEpoch)
+      (records := atts) (fun minimum => minimum ≤ source)
+      (SlashingProtectionError.sourceEpochTooLow source)
+      (fun h => by simp [checkSourceEpoch, minSourceEpoch, h])
+      (fun _ h => by simp [checkSourceEpoch, minSourceEpoch, h])]
+    simp only [UInt64.not_le]
+  have targetError : checkTargetEpoch atts source target root = .error e ↔
+      ∃ minimum, e = .targetEpochTooLow target minimum ∧
+        (∃ att ∈ atts, att.targetEpoch = minimum) ∧
+        (∀ att ∈ atts, minimum ≤ att.targetEpoch) ∧
+        target ≤ minimum ∧ ¬(isRepeatAttestation atts source target root = true) := by
+    rw [min_check_eq_error_iff (fun x : SignedAttestationRecord => x.targetEpoch)
+      (records := atts) (fun minimum => minimum < target ∨
+        isRepeatAttestation atts source target root = true)
+      (SlashingProtectionError.targetEpochTooLow target)
+      (fun h => by simp [checkTargetEpoch, minTargetEpoch, h])
+      (fun _ h => by simp [checkTargetEpoch, minTargetEpoch, h])]
+    simp only [not_or, UInt64.not_lt]
+  dsimp only [atts] at sourceError targetError
+  simp only [Interchange.checkAttestation, checkAttestationSigning, slashing_bind_unit_error_iff,
+    ensure_eq_error_iff, ensure_ok_iff, not_all_clear_iff, source_epoch_ok_iff]
+  simp only [← Bool.not_eq_true, attestation_slashable_iff, sourceError, targetError]
+  constructor
+  · rintro (⟨conflict, error⟩ | ⟨clear, ⟨minimum, error, bound⟩ | ⟨above, minimum, error, bound⟩⟩)
+    · exact .inl ⟨error, conflict⟩
+    · exact .inr (.inl ⟨minimum, error, clear, bound⟩)
+    · exact .inr (.inr ⟨minimum, error, clear, above, bound⟩)
+  · rintro (⟨error, conflict⟩ | ⟨minimum, error, clear, bound⟩ |
+      ⟨minimum, error, clear, above, bound⟩)
+    · exact .inl ⟨conflict, error⟩
+    · exact .inr ⟨clear, .inl ⟨minimum, error, bound⟩⟩
+    · exact .inr ⟨clear, .inr ⟨above, minimum, error, bound⟩⟩
+
+/-- A recorded block with the same slot and a different or missing root makes the check fail. -/
+theorem checkBlock_slashable_of_conflict {interchange : Interchange} {pubkey : BLSPubkey}
+    {slot : Slot} {root : Root} {block : SignedBlockRecord}
+    (hmem : block ∈ interchange.blocksOf pubkey) (hslot : block.slot = slot)
+    (hroot : block.signingRoot ≠ some root) :
+    interchange.checkBlock pubkey slot root = .error (.slashableBlock slot) :=
+  checkBlock_eq_error_iff.mpr (.inl ⟨rfl, block, hmem, hslot, hroot⟩)
+
+/-- A recorded double vote or a surround vote in either direction makes the check fail. -/
+theorem checkAttestation_slashable_of_slashable {interchange : Interchange} {pubkey : BLSPubkey}
+    {source target : Epoch} {root : Root} {att : SignedAttestationRecord}
+    (hmem : att ∈ interchange.attestationsOf pubkey)
+    (hbad : ((att.targetEpoch = target ∧ att.signingRoot ≠ some root) ∨
+      (source < att.sourceEpoch ∧ att.targetEpoch < target)) ∨
+      (att.sourceEpoch < source ∧ target < att.targetEpoch)) :
+    interchange.checkAttestation pubkey source target root =
+      .error (.slashableAttestation source target) :=
+  checkAttestation_eq_error_iff.mpr (.inl ⟨rfl, att, hmem, hbad⟩)
+
 /-! ## Reading back the file -/
 
 namespace Interchange
