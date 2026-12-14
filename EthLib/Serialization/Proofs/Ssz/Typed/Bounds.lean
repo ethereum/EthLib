@@ -26,6 +26,16 @@ theorem serialize_exists_ok_of_maxSize (a : α) {bound : Nat}
     serialize_fits_exists_ok_of_maxSize (LawfulSszType.fits a) largest small
   exact ⟨bytes, serialize_ok_iff.mpr wrote⟩
 
+/-- A value of a lawful type of a fixed width below `2^32` serializes to exactly that many bytes. -/
+theorem size_serialize_of_fixedSize (a : α) {width : Nat}
+    (fixed : (desc α).fixedSize = some width) (small : width < 2 ^ 32) :
+    ByteArray.size <$> serialize a = .ok width := by
+  -- A fixed width is also the largest encoding, so the value serializes.
+  obtain ⟨data, wrote⟩ :=
+    serialize_exists_ok_of_maxSize a (bounds_of_fixedSize _ fixed).2 small
+  rw [wrote]
+  exact congrArg Except.ok (serialize_size fixed wrote)
+
 /-- A value of a lawful type that has a size serializes. -/
 theorem serialize_exists_ok_of_representable {a : α} {size : Nat}
     (sized : Representable (desc α) (toValue a) size) : ∃ data, serialize a = .ok data := by
