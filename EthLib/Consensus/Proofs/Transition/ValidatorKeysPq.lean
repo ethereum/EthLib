@@ -64,6 +64,35 @@ theorem validatorPqData_getElem?_eq_some {pre : BeaconState preset .hegota}
   obtain ⟨i, small, rfl⟩ := Array.mem_iff_getElem.mp inside
   exact holds.2 i small same
 
+/-- If no two registrations name one validator, a registration gives its validator its data.
+
+Its key must not be the legacy key of any validator of the state. -/
+theorem validatorPqData_getElem?_of_mem {pre : BeaconState preset .hegota}
+    (owners : ((pre.validatorPqRegistrations ⟨Nat.le_refl _, by decide⟩).data.toList.map
+      (·.validatorIndex)).Nodup)
+    {registration : ValidatorPQRegistration}
+    (member : registration ∈ (pre.validatorPqRegistrations ⟨Nat.le_refl _, by decide⟩).data)
+    (fresh : ∀ validator ∈ pre.validators.data,
+      (computeLegacyXmssPubkey validator.pubkey.bytes).bytes ≠ pqKey registration.pqData) :
+    (validatorPqData pre)[registration.validatorIndex]? = some registration.pqData := by
+  cases found : (validatorPqData pre)[registration.validatorIndex]? with
+  | some data =>
+    -- The registration that gives the data names the same validator, so it is this one.
+    --
+    -- No two registrations name one validator.
+    obtain ⟨other, otherMember, index, rfl, -⟩ := validatorPqData_getElem?_eq_some found
+    rw [List.inj_on_of_nodup_map owners (Array.mem_toList_iff.mpr otherMember)
+      (Array.mem_toList_iff.mpr member) index]
+  | none =>
+    -- The registration survives the filter of legacy keys, so the lookup cannot miss it.
+    refine absurd rfl (validatorPqData_getElem?_eq_none.mp found registration ?_)
+    unfold getValidatorPqRegistrations
+    refine Array.mem_filter.mpr ⟨member, ?_⟩
+    simp only [Array.contains_map, Bool.not_eq_eq_eq_not, Bool.not_true, Array.any_eq_false,
+      beq_iff_eq]
+    intro i inside equal
+    exact fresh _ (Array.getElem_mem inside) (congrArg XMSSPubkey.bytes equal).symm
+
 /-- A migrated validator holds the request form of its registered key, or of its legacy key. -/
 private theorem PqMigrated.pubkey_cases {pre : BeaconState preset .hegota}
     {index : ValidatorIndex} {validator migrated : Validator}
