@@ -39,16 +39,17 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 /-- A precompile is a static step. -/
 theorem staticStep_runPrecompile {address : Nat} {evm after : Evm fork Meter}
     (h : runPrecompile fork address evm = some after) : StaticStep evm after := by
-  unfold runPrecompile at h
-  split at h
-  · cases h
-  · cases h
+  rcases runPrecompile_cases address evm with hn | hh | ⟨e, _, hh⟩ | ⟨_, _, _, hh⟩
+  · simp [hn] at h
+  · rw [hh] at h
+    cases h
     exact staticStep_exceptionalHalt _ _
-  · split at h
-    · cases h
-      exact staticStep_exceptionalHalt _ _
-    · cases h
-      exact ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl⟩
+  · rw [hh] at h
+    cases h
+    exact staticStep_exceptionalHalt _ e
+  · rw [hh] at h
+    cases h
+    exact ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl⟩
 
 omit [GasMeter Meter] in
 /-- The frame that starts a static message is a static frame. -/

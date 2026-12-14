@@ -170,19 +170,19 @@ private theorem frameRel_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork St
 private theorem paysSlots_runPrecompile {address : Nat} {evm after : Evm fork StateGasMeter}
     (herr : evm.error = none) (h : runPrecompile fork address evm = some after) :
     PaysSlots evm after := by
-  unfold runPrecompile at h
-  split at h
-  · cases h
-  · cases h
+  rcases runPrecompile_cases address evm with hn | hh | ⟨_, _, hh⟩ | ⟨_, _, hc, hh⟩
+  · simp [hn] at h
+  · rw [hh] at h
+    cases h
     exact paysSlots_exceptionalHalt _ _ _
-  · split at h
-    · cases h
-      exact paysSlots_exceptionalHalt _ _ _
-    · rename_i hc
-      cases h
-      -- A charge of execution gas keeps the net state gas.
-      exact Or.inr ⟨fun hf => hf.2.1 herr, fun _ =>
-        ⟨herr, by unfold slotSurplus; rw [StateGasMeter.stateGasUsed_charge hc]⟩⟩
+  · rw [hh] at h
+    cases h
+    exact paysSlots_exceptionalHalt _ _ _
+  · rw [hh] at h
+    cases h
+    -- A charge of execution gas keeps the net state gas.
+    exact Or.inr ⟨fun hf => hf.2.1 herr, fun _ =>
+      ⟨herr, by unfold slotSurplus; rw [StateGasMeter.stateGasUsed_charge hc]⟩⟩
 
 /-- The state that a message enters counts the slots of the state it is sent from. -/
 private theorem nonceOrCodeFreshSlots_entered {message : Message fork}

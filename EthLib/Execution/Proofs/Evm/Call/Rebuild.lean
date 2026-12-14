@@ -758,16 +758,17 @@ private theorem rebuildStep_skipCall {block : BlockState} {evm after : Evm fork 
 private theorem rebuildStep_runPrecompile {block : BlockState} {address : Nat}
     {evm after : Evm fork Meter} (h : runPrecompile fork address evm = some after) :
     RebuildStep block evm after := by
-  unfold runPrecompile at h
-  split at h
-  · cases h
-  · cases h
+  rcases runPrecompile_cases address evm with hn | hh | ⟨e, _, hh⟩ | ⟨_, _, _, hh⟩
+  · simp [hn] at h
+  · rw [hh] at h
+    cases h
     exact rebuildStep_exceptionalHalt evm _
-  · split at h
-    · cases h
-      exact rebuildStep_exceptionalHalt evm _
-    · cases h
-      exact RebuildStep.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl
+  · rw [hh] at h
+    cases h
+    exact rebuildStep_exceptionalHalt evm e
+  · rw [hh] at h
+    cases h
+    exact RebuildStep.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl
 
 private theorem rebuildStep_returnOpStep {block : BlockState} {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}

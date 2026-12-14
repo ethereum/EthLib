@@ -815,12 +815,17 @@ private theorem enterState_agrees {message : Message fork} {state other entry : 
 /-- A precompile keeps the state of the frame. -/
 private theorem state_runPrecompile {address : Nat} {evm after : Evm fork Meter}
     (h : runPrecompile fork address evm = some after) : after.state = evm.state := by
-  unfold runPrecompile at h
-  split at h
-  · cases h
-  · cases h
+  rcases runPrecompile_cases address evm with hn | hh | ⟨_, _, hh⟩ | ⟨_, _, _, hh⟩
+  · simp [hn] at h
+  · rw [hh] at h
+    cases h
     rfl
-  · split at h <;> cases h <;> rfl
+  · rw [hh] at h
+    cases h
+    rfl
+  · rw [hh] at h
+    cases h
+    rfl
 
 /-- The body of a message keeps every read of the state it starts from. -/
 private theorem readsLe_runBody [LawfulGasMeter Meter] {message : Message fork}

@@ -86,23 +86,47 @@ def runPrecompile (fork : Fork) (address : Nat) (evm : Evm fork Meter) : Option 
     | .error e => some (exceptionalHalt evm e)
     | .ok gas => some { evm with gas, output, running := false }
 
+/-- A precompile gives nothing, an exceptional halt, or a finished frame.
+
+Nothing means the address is no precompile. A failure or an unpaid price halts the frame. -/
+theorem runPrecompile_cases (address : Nat) (evm : Evm fork Meter) :
+    runPrecompile fork address evm = none ∨
+      runPrecompile fork address evm = some (exceptionalHalt evm (.precompile address)) ∨
+      (∃ e,
+        GasMeter.charge evm.gas ((Precompiles.price fork address evm.message.data).getD 0) =
+          .error e ∧
+        runPrecompile fork address evm = some (exceptionalHalt evm e)) ∨
+      (∃ gas output,
+        GasMeter.charge evm.gas ((Precompiles.price fork address evm.message.data).getD 0) =
+          .ok gas ∧
+        runPrecompile fork address evm = some { evm with gas, output, running := false }) := by
+  unfold runPrecompile
+  split
+  · exact .inl rfl
+  · exact .inr (.inl rfl)
+  · split
+    · rename_i e he
+      exact .inr (.inr (.inl ⟨e, he, rfl⟩))
+    · rename_i gas hc
+      exact .inr (.inr (.inr ⟨gas, _, hc, rfl⟩))
+
 /-- A precompile ends with no more gas than its frame. -/
 theorem gasHeld_runPrecompile_le [LawfulGasMeter Meter] {address : Nat}
     {evm after : Evm fork Meter} (h : runPrecompile fork address evm = some after) :
     GasMeter.gasHeld after.gas ≤ GasMeter.gasHeld evm.gas := by
-  unfold runPrecompile at h
-  split at h
-  · cases h
-  · cases h
+  rcases runPrecompile_cases address evm with hn | hh | ⟨_, _, hh⟩ | ⟨_, _, hc, hh⟩
+  · simp [hn] at h
+  · rw [hh] at h
+    cases h
     simp only [exceptionalHalt, LawfulGasMeter.gasHeld_exhaust]
     exact Nat.zero_le _
-  · split at h
-    · cases h
-      simp only [exceptionalHalt, LawfulGasMeter.gasHeld_exhaust]
-      exact Nat.zero_le _
-    · rename_i hc
-      cases h
-      exact Nat.le_trans (Nat.le_add_right _ _) (LawfulGasMeter.gasHeld_charge hc)
+  · rw [hh] at h
+    cases h
+    simp only [exceptionalHalt, LawfulGasMeter.gasHeld_exhaust]
+    exact Nat.zero_le _
+  · rw [hh] at h
+    cases h
+    exact Nat.le_trans (Nat.le_add_right _ _) (LawfulGasMeter.gasHeld_charge hc)
 
 /-- The address of the precompile that a message calls at fork `fork`, or none.
 
