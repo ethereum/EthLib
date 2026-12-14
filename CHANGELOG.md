@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, what the history storage contract returns after a run of writes, by EIP-2935 ([#6312](https://github.com/ethereum/EthLib/pull/6312)).
+  `Execution/Proofs/Blocks/SystemCall/HistoryReads.lean` (new): `HistoryStorage.systemCall_set_hash` (new) shows that from Pectra a system call with a hash as its data stores the word of that hash at the slot of the parent number.
+  `HistoryStorage.storage_at_height` (new) shows that after a run of writes the slot of each of the last 8191 numbers holds the hash of that number, and `storage_before_eviction` and `storage_after_eviction` (new) show which hash the next write replaces.
+  `HistoryStorage.processMessage_get_of_writes` and `processMessage_revert_of_invalid` (new) show that from Glamsterdam a lookup under the state gas meter returns that hash, or reverts with no output on an invalid input.
+  `Execution/Proofs/Blocks/SystemCall/Contract.lean`: `SystemContract.processMessage_answer` (new) carries the answer of a contract that reads to the state gas meter, and the proofs of the beacon roots contract use it.
 - In Lean, every error of a committee cut from the shuffle, and the sizes of the committees of a count ([#6311](https://github.com/ethereum/EthLib/pull/6311)).
   `Consensus/Proofs/ShufflePermutation.lean`: `computeCommittee_eq_countTooLarge_iff`, `computeCommittee_eq_roundCountTooLarge_iff`, `computeCommittee_eq_noCommittee_iff`, `computeCommittee_eq_overflow_iff` and `computeCommittee_eq_indexOutOfRange_iff` (new) give each error of a cut, in the order the definition checks them.
   The definition shuffles before it cuts, so the shuffle errors come first, unlike in the specification.
