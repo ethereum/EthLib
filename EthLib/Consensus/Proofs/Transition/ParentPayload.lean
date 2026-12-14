@@ -153,21 +153,12 @@ theorem parentRequestsRoot_of_heze_parent {parentBid : ExecutionPayloadBid prese
   simp only [notPq, ↓reduceIte, not_and]
   exact fun _ before => absurd late (UInt64.not_le.mpr before)
 
-/-- From Gloas, the conversion of the requests to a fork is their form at that fork. -/
-theorem ExecutionRequests.convert_eq_toFork {source : Base.Fork}
-    (requests : ExecutionRequests preset source) (gloasSource : .glamsterdam ≤ source)
-    (target : Base.Fork) (gloas : .glamsterdam ≤ target) :
-    requests.convert gloasSource target gloas = requests.toFork target gloas := by
-  cases requests
-  simp only [ExecutionRequests.convert, ExecutionRequests.toFork]
-  congr <;> funext since <;> simp [gloasSource]
-
 /-- The requests of Gloas, converted to a later fork, keep their five lists.
 
 Each list that the later fork adds is empty. -/
-theorem ExecutionRequests.convert_of_glamsterdam (requests : ExecutionRequests preset .glamsterdam)
+theorem ExecutionRequests.toFork_of_glamsterdam (requests : ExecutionRequests preset .glamsterdam)
     (target : Base.Fork) (gloas : .glamsterdam ≤ target) :
-    let converted := requests.convert (by decide) target gloas
+    let converted := requests.toFork target gloas
     converted.deposits.data = requests.deposits.data ∧
       converted.withdrawals.data = requests.withdrawals.data ∧
       converted.consolidations.data = requests.consolidations.data ∧
@@ -180,8 +171,8 @@ theorem ExecutionRequests.convert_of_glamsterdam (requests : ExecutionRequests p
       ∀ pq, (converted.validatorPreregistrations pq).data = #[] ∧
         (converted.builderPreregistrations pq).data = #[] ∧
         (converted.voluntaryExits pq).data = #[] := by
-  simp [ExecutionRequests.convert, (by decide : ¬Fork.hegota ≤ Fork.glamsterdam),
-    (by decide : ¬Fork.pq ≤ Fork.glamsterdam)]
+  simp [ExecutionRequests.toFork, (by decide : Fork.glamsterdam ≤ Fork.glamsterdam),
+    (by decide : ¬Fork.hegota ≤ Fork.glamsterdam), (by decide : ¬Fork.pq ≤ Fork.glamsterdam)]
 
 /-- The requests of a Gloas envelope, at a later fork, are its requests converted to that fork. -/
 theorem ForkedExecutionPayloadEnvelope.executionRequestsAt_glamsterdam
@@ -189,10 +180,8 @@ theorem ForkedExecutionPayloadEnvelope.executionRequestsAt_glamsterdam
     (gloas : .glamsterdam ≤ target) :
     ForkedExecutionPayloadEnvelope.executionRequestsAt ⟨.glamsterdam, envelope⟩ target gloas =
       envelope.executionRequests.toFork target gloas := by
-  unfold ForkedExecutionPayloadEnvelope.executionRequestsAt
-  split
-  · exact ExecutionRequests.convert_eq_toFork _ _ _ _
-  · exact absurd (by decide) ‹¬Fork.glamsterdam ≤ Fork.glamsterdam›
+  simp [ForkedExecutionPayloadEnvelope.executionRequestsAt,
+    (by decide : Fork.glamsterdam ≤ Fork.glamsterdam)]
 
 /-- The preregistration requests of a payload change only the two lists of records. -/
 theorem processParentPreregistrations_eq {requests : ExecutionRequests preset fork}
