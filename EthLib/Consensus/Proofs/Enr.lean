@@ -8,7 +8,7 @@ public import EthLib.Networking.Proofs.Enr.V4
 /-!
 # Proofs: the consensus entries that a node writes
 
-The digest stays the same at every epoch from the current one up to the next fork epoch.
+The digest and the whole `eth2` and `nfd` values stay the same up to the next fork epoch.
 
 At a BPO epoch, the fork does not change, so the next fork version is the current version.
 
@@ -96,6 +96,21 @@ private theorem nextDigestEpoch_spec {config : Config} {epoch next : Epoch}
   have found := (Option.filter_eq_some_iff.mp hnext).1
   exact ⟨found, List.mem_of_find?_eq_some found, by simpa using List.find?_some found⟩
 
+/-- The next digest epoch stays the same at every epoch from an epoch up to it. -/
+theorem nextDigestEpoch_eq_of_lt {config : Config} {epoch later next : Epoch}
+    (hnext : config.nextDigestEpoch epoch = some next)
+    (from_ : epoch ≤ later) (before : later < next) :
+    config.nextDigestEpoch later = some next := by
+  obtain ⟨found, _, _⟩ := nextDigestEpoch_spec hnext
+  unfold Config.nextDigestEpoch
+  rw [List.find?_congr (p₂ := fun start => decide (epoch < start)) fun start member => ?_]
+  · exact hnext
+  · simp only [decide_eq_decide]
+    refine ⟨UInt64.lt_of_le_of_lt from_, fun after => ?_⟩
+    -- Any epoch of the list after the given epoch is at or after the next digest epoch.
+    exact UInt64.lt_of_lt_of_le before
+      (le_of_find? Config.digestEpochs_sorted found member after)
+
 /-- Another epoch of the list is before the next digest epoch exactly when it is before the epoch.
 -/
 private theorem le_next_iff {config : Config} {epoch next : Epoch}
@@ -158,6 +173,110 @@ theorem nextForkVersion_of_nextDigestEpoch {config : Config} {genesisValidatorsR
   subst h
   -- The version reads only the fork, which is the same at both epochs.
   simp only [Config.computeForkVersion, consensusForkAtEpoch_nextDigestEpoch hnext notFork]
+
+/-! ## Stability before the next fork -/
+
+/-- The `eth2` value stays the same from an epoch up to its next digest epoch. -/
+theorem enrForkId_eq_of_lt_nextDigestEpoch {config : Config} {genesisValidatorsRoot : Root}
+    {epoch later next : Epoch} (hnext : config.nextDigestEpoch epoch = some next)
+    (from_ : epoch ≤ later) (before : later < next) :
+    enrForkId config genesisValidatorsRoot later =
+      enrForkId config genesisValidatorsRoot epoch := by
+  obtain ⟨digest, digested⟩ := computeForkDigest_total config genesisValidatorsRoot epoch
+  have identified : enrForkId config genesisValidatorsRoot epoch =
+      .ok ⟨digest, config.computeForkVersion next, next⟩ := by
+    simp [enrForkId, digested, hnext, bind, Except.bind, pure, Except.pure]
+  have sameDigest := computeForkDigest_of_lt_nextForkEpoch identified from_ before
+  unfold enrForkId
+  rw [sameDigest, nextDigestEpoch_eq_of_lt hnext from_ before, hnext]
+
+/-- The `nfd` value stays the same from an epoch up to its next digest epoch. -/
+theorem nextForkDigest_eq_of_lt_nextDigestEpoch {config : Config} {genesisValidatorsRoot : Root}
+    {epoch later next : Epoch} (hnext : config.nextDigestEpoch epoch = some next)
+    (from_ : epoch ≤ later) (before : later < next) :
+    nextForkDigest config genesisValidatorsRoot later =
+      nextForkDigest config genesisValidatorsRoot epoch := by
+  simp only [nextForkDigest, nextDigestEpoch_eq_of_lt hnext from_ before, hnext]
+
+/-- With no fork planned, no epoch of the list is after an epoch and at most a later epoch.
+
+The later epoch comes before the far future epoch. -/
+private theorem sameSide_of_nextDigestEpoch_eq_none {config : Config} {epoch later : Epoch}
+    (hnone : config.nextDigestEpoch epoch = none) (from_ : epoch ≤ later)
+    (before : later < FAR_FUTURE_EPOCH) :
+    ∀ start ∈ config.digestEpochs, start ≤ later ↔ start ≤ epoch := by
+  intro start member
+  refine ⟨fun early => Classical.byContradiction fun late => ?_,
+    fun early => UInt64.le_trans early from_⟩
+  have after := UInt64.not_le.mp late
+  unfold Config.nextDigestEpoch at hnone
+  cases hf : config.digestEpochs.find? (epoch < ·) with
+  | none =>
+    -- The start is an epoch of the list after the epoch, so the search finds one.
+    have := List.find?_eq_none.mp hf start member
+    simp [after] at this
+  | some first =>
+    -- The filter drops only the far future epoch, which comes after the later epoch.
+    have far : first = FAR_FUTURE_EPOCH := by
+      simpa [hf, Option.filter] using hnone
+    have hle := le_of_find? Config.digestEpochs_sorted hf member after
+    rw [far] at hle
+    exact UInt64.lt_irrefl _ (UInt64.lt_of_lt_of_le before (UInt64.le_trans hle early))
+
+/-- At the far future epoch, the last epoch, no fork is planned. -/
+private theorem nextDigestEpoch_farFuture (config : Config) :
+    config.nextDigestEpoch FAR_FUTURE_EPOCH = none := by
+  unfold Config.nextDigestEpoch
+  rw [List.find?_eq_none.mpr fun start _ => ?_]
+  · rfl
+  · have := start.toNat_lt
+    have : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
+    simp only [decide_eq_true_eq, UInt64.lt_iff_toNat_lt]
+    omega
+
+/-- With no fork planned, none is planned at any later epoch either. -/
+theorem nextDigestEpoch_eq_none_of_le {config : Config} {epoch later : Epoch}
+    (hnone : config.nextDigestEpoch epoch = none) (from_ : epoch ≤ later) :
+    config.nextDigestEpoch later = none := by
+  by_cases far : later = FAR_FUTURE_EPOCH
+  · rw [far]
+    exact nextDigestEpoch_farFuture config
+  have before : later < FAR_FUTURE_EPOCH := by
+    have := later.toNat_lt
+    have := UInt64.toNat_inj.not.mpr far
+    have : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
+    rw [UInt64.lt_iff_toNat_lt]
+    omega
+  have sameSide := sameSide_of_nextDigestEpoch_eq_none hnone from_ before
+  unfold Config.nextDigestEpoch at hnone ⊢
+  rw [List.find?_congr (p₂ := fun start => decide (epoch < start)) fun start member => ?_]
+  · exact hnone
+  · simp only [decide_eq_decide]
+    refine ⟨UInt64.lt_of_le_of_lt from_, fun after => UInt64.not_le.mp fun early => ?_⟩
+    -- An epoch of the list at or before the later epoch is at or before the epoch.
+    exact UInt64.not_le.mpr after ((sameSide start member).mp early)
+
+/-- With no fork planned, the `eth2` value stays the same up to the far future epoch.
+
+At the far future epoch itself, a fork left there starts, so the value can change. -/
+theorem enrForkId_eq_of_nextDigestEpoch_eq_none {config : Config} {genesisValidatorsRoot : Root}
+    {epoch later : Epoch} (hnone : config.nextDigestEpoch epoch = none)
+    (from_ : epoch ≤ later) (before : later < FAR_FUTURE_EPOCH) :
+    enrForkId config genesisValidatorsRoot later =
+      enrForkId config genesisValidatorsRoot epoch := by
+  have sameSide := sameSide_of_nextDigestEpoch_eq_none hnone from_ before
+  unfold enrForkId
+  -- The digest and the version read only the side of each epoch of the list.
+  rw [computeForkDigest_eq_of_sameSide sameSide, nextDigestEpoch_eq_none_of_le hnone from_, hnone]
+  simp only [Config.computeForkVersion, Config.consensusForkAtEpoch_eq_of_sameSide sameSide]
+
+/-- With no fork planned, the `nfd` value stays the same at every later epoch. -/
+theorem nextForkDigest_eq_of_nextDigestEpoch_eq_none {config : Config}
+    {genesisValidatorsRoot : Root} {epoch later : Epoch}
+    (hnone : config.nextDigestEpoch epoch = none) (from_ : epoch ≤ later) :
+    nextForkDigest config genesisValidatorsRoot later =
+      nextForkDigest config genesisValidatorsRoot epoch := by
+  simp only [nextForkDigest, nextDigestEpoch_eq_none_of_le hnone from_, hnone]
 
 /-! ## Reading back the written entries -/
 
