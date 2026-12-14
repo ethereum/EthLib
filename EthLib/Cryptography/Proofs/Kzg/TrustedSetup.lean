@@ -111,8 +111,10 @@ theorem TrustedSetup.ofBytes_valid {g1LagrangeBytes g1MonomialBytes g2MonomialBy
         refine ⟨fun i => ?_, fun i => ?_, fun i => ?_⟩
         · -- A bit-reversed point is a decoded point at a reversed index.
           have hsz : lagrange.size = 2 ^ 12 := hl
-          have key : ∀ j (hj : j < (bitReversalPermutation lagrange).size),
-              G1.Valid (bitReversalPermutation lagrange)[j] := by
+          have hv : IsBitReversalSize lagrange.size := by
+            rw [hsz]; exact isBitReversalSize_two_pow _
+          have key : ∀ j (hj : j < (bitReversalPermutation lagrange hv).size),
+              G1.Valid (bitReversalPermutation lagrange hv)[j] := by
             intro j hj
             rw [getElem_bitReversalPermutation, hsz]
             have hr : reverseBits j (2 ^ 12) < lagrange.size := by

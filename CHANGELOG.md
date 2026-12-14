@@ -4261,6 +4261,31 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the bit-reversal permutation takes a proof that the size is zero or a power of two ([#6259](https://github.com/ethereum/EthLib/pull/6259), reported in [#6163](https://github.com/ethereum/EthLib/issues/6163)).
+  So it can no longer return an array with lost and repeated entries.
+  At a size such as 3, the source raises, and the permutation returned `#[a, b, a]` for `#[a, b, c]`.
+  `bitReversalPermutation` (`Cryptography/Kzg/BitReversal.lean`) takes the premise `IsBitReversalSize seq.size` (new, same file), which holds exactly at zero and the powers of two.
+  `rootsOfUnityBrp` takes the same premise on its size, proved by `decide` when omitted, and `polynomialEvalToCoeff` takes `polynomial.size = FIELD_ELEMENTS_PER_BLOB` (both `Cryptography/Kzg/Polynomials.lean`).
+  `extendedEvaluations` (`Cryptography/Kzg/Cells.lean`) takes `polynomialCoeff.size ≤ FIELD_ELEMENTS_PER_EXT_BLOB`.
+  `computeCells` and `computeCellsAndKzgProofs` fail with `badPolynomialSize` unless the decoded blob has 4096 values.
+  The decoding always gives 4096 values, so their results do not change.
+  `computeCellsAndKzgProofsPolynomialcoeff` fails with `lincombLengthMismatch 4096 (n - 64)` for more than 4160 coefficients `n`, as the source does.
+  The quotient for a cell would then have more coefficients than the setup has points.
+  `size_fftField` and `size_fftG1` move to `Cryptography/Kzg/Fft.lean`, and `size_polynomialEvalToCoeff` to `Cryptography/Kzg/Polynomials.lean`, with the same names.
+  `size_polynomialEvalToCoeff` takes the size premise of `polynomialEvalToCoeff`.
+  `shifts_le_cells_per_ext_blob` moves to `Cryptography/Kzg/Cells.lean` and becomes public.
+  The lemmas on `rootsOfUnityBrp` in `Cryptography/Proofs/Kzg/Domain.lean`, and those in `RecoveryMasked.lean`, take the size premise as an implicit argument.
+  `stagesDone_zero` (`Cryptography/Proofs/Kzg/FftIter.lean`) and `getElem!_bitReversalPermutation` (`Cryptography/Proofs/Kzg/ExtendedCells.lean`) take it too.
+  `fk20CellsAndProofs`, `blobPolynomial` and `computedCosetEvals` return an empty or zero value outside their size bound.
+  `isBitReversalSize_iff` (new, `Cryptography/Proofs/Kzg/BitReversal.lean`) shows that the premise holds exactly at zero and the powers of two.
+  `bitReversalPermutation_perm` (new, same file) shows that the output is a permutation of the input.
+  `reverseBits_reverseBits_of_isBitReversalSize` (new, same file) shows that the reversal of an index is an involution at those sizes.
+  `bitReversalPermutation_congr` (new, same file) equates the permutations of equal inputs.
+  `Base.Toolchain.Nat.isPowerOfTwo_iff` (new, `Base/Proofs/Toolchain/NatPower2.lean`) unfolds `Nat.isPowerOfTwo`, whose body Lean does not expose.
+  `bitReversalPermutation_bitReversalPermutation` takes the size premise in place of `seq.size = 2 ^ k`.
+  `computeCellsAndKzgProofsPolynomialcoeff_eq` (`Cryptography/Proofs/Kzg/Fk20Proofs.lean`) takes the premise of at most 4160 coefficients.
+  `computeCellsAndKzgProofsPolynomialcoeff_eq_error` (new, same file) gives the failure above it.
+  `fk20CellsAndProofs_fst` (new, same file) gives the cells of `fk20CellsAndProofs`, and `blobPolynomial_of_size` (new, `Cryptography/Proofs/Kzg/PeerDasCodeword.lean`) unfolds `blobPolynomial` at 4096 values.
 - `execution_optimistic` reads a block whose epoch is before `GLOAS_FORK_EPOCH` by its root, also in a store from Gloas ([#6260](https://github.com/ethereum/EthLib/pull/6260), fixes [#6248](https://github.com/ethereum/EthLib/issues/6248)).
   The Gloas optimistic sync guide tracks the payload of such a block as its own, and the Bellatrix guide reads it by the root of the block.
   EthLib decided by the fork of the store, so a store from Gloas read the bid field of such a block, where the source reads its payload.

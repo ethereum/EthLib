@@ -305,7 +305,7 @@ theorem interpolateCosetEvals_ok {h : Fr} {evals : CosetEvals}
     (hsz : evals.size = FIELD_ELEMENTS_PER_CELL) :
     ∃ p, interpolateCosetEvals h evals = .ok p := by
   unfold interpolateCosetEvals
-  rw [ite_eq_right (not_not.mpr hsz)]
+  rw [dite_eq_right (not_not.mpr hsz)]
   exact ⟨_, rfl⟩
 
 /-- The sum of the interpolations succeeds when every cell has 64 values. -/

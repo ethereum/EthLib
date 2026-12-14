@@ -46,7 +46,8 @@ private theorem getElem!_ofFn_fr (n : Nat) (f : Fin n → Fr) (i : Nat) (hi : i 
 def recoveryNumerator (indices : Array CellIndex) (cells : Array CosetEvals) (z : PolynomialCoeff) : Array Fr :=
   Array.ofFn (n := FIELD_ELEMENTS_PER_EXT_BLOB) fun i =>
     (fftField z (computeRootsOfUnity FIELD_ELEMENTS_PER_EXT_BLOB))[i.val]! *
-      (bitReversalPermutation (recoveryFlatten indices cells))[i.val]!
+      (bitReversalPermutation (recoveryFlatten indices cells)
+        (by rw [size_recoveryFlatten]; decide))[i.val]!
 
 /-- The actual masked numerator is the FFT of the bounded product polynomial. -/
 theorem recoveryNumerator_eq_fft
@@ -227,9 +228,10 @@ theorem recoverPolynomialcoeff_eq_pipeline
   unfold recoverPolynomialcoeff
   rw [ite_eq_right (by omega : ¬ cells.size ≠ indices.size)]
   simp only [Bind.bind, Except.bind, hz, pure, Except.pure]
-  rw [toArray_foldl_flatten indices cells hlen,
-    zipWith_mul_eq_ofFn (fftField z (computeRootsOfUnity FIELD_ELEMENTS_PER_EXT_BLOB))
-      (bitReversalPermutation (recoveryFlatten indices cells)) FIELD_ELEMENTS_PER_EXT_BLOB
+  simp only [toArray_foldl_flatten indices cells hlen]
+  rw [zipWith_mul_eq_ofFn (fftField z (computeRootsOfUnity FIELD_ELEMENTS_PER_EXT_BLOB))
+      (bitReversalPermutation (recoveryFlatten indices cells)
+        (by rw [size_recoveryFlatten]; decide)) FIELD_ELEMENTS_PER_EXT_BLOB
       (by rw [size_fftField, hzs]) (by rw [size_bitReversalPermutation, size_recoveryFlatten]),
     zipWith_mul_eq_ofFn _ (Fr.batchInverse (cosetFftField z (computeRootsOfUnity _)))
       FIELD_ELEMENTS_PER_EXT_BLOB (by simp)
