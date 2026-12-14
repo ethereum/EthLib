@@ -270,7 +270,11 @@ def _make_extension() -> Extension:
             "bindings/python/pyvalue.c",
         ],
         include_dirs=["bindings/python"],
-        depends=["bindings/python/wrappers.h", "bindings/python/docstrings.h"],
+        depends=[
+            "bindings/python/wrappers.h",
+            "bindings/python/docstrings.h",
+            "bindings/python/constructor_tags.h",
+        ],
         extra_objects=[],
         libraries=libraries,
         extra_link_args=extra_link_args,

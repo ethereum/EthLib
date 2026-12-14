@@ -95,6 +95,12 @@ jobs:
       - name: exports
         run: bash scripts/build_timing_report.sh run exports_build "$BUILD_TIMING_RESULTS" -- lake build --wfail Exports
 
+      # Check the C constructor tags before any Python job uses the exports.
+      - name: binding contract
+        run: |
+          lake exe gen-bindings --check
+          lake env lean -DwarningAsError=true scripts/GenBindingsTest.lean
+
       - name: build the gas coverage runner
         run: |
           bash scripts/build_timing_report.sh run gas_coverage_build "$BUILD_TIMING_RESULTS" -- lake build --wfail gas-coverage
@@ -425,11 +431,6 @@ jobs:
       - name: exports
         id: exports
         run: bash scripts/build_timing_report.sh run exports_build "$BUILD_TIMING_RESULTS" -- lake build --wfail Exports
-
-      # The C docstrings, the contract and the type stub must match the Lean docstrings and codes.
-      - name: binding contract
-        if: ${{ !cancelled() }}
-        run: lake exe gen-bindings --check
 
       # The Unicode table in Lean must match the pinned UnicodeData.txt.
       - name: unicode table

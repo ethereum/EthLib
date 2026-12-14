@@ -174,14 +174,14 @@ lean_lib «KernelVectors» where
   srcDir := "tests/kernel"
   globs := #[.submodules `KernelVectors]
 
-/-- Writes the binding contract from the Lean docstrings and error codes.
-
-Run it after `lake build Exports` with `lake exe gen-bindings`.
+/-- Writes the binding contract and C constructor tags from the compiled exports.
 
 With `--check`, it fails when a generated file is stale. -/
 lean_exe «gen-bindings» where
   srcDir := "scripts"
   root := `GenBindings
+  -- The generator loads this module at run time, so its imports must be up to date.
+  needs := #[`+EthLib.Exports:olean]
   supportInterpreter := true
 
 /-- Declarations the check must catch, and one module it must pass.

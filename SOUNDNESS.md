@@ -12637,7 +12637,7 @@ The Python extension calls 583 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12281 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (518), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2836), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (248), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1489), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (431), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (128), `wrappers.h` (888), `x25519.c` (21).
+12263 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (518), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2836), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (248), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1489), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (204), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (128), `wrappers.h` (888), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.
@@ -12652,8 +12652,12 @@ Some wrong argument sizes are caught in C first, and raise `ValueError` with no 
 One generic converter in `pyvalue.c` passes typed values between Python and Lean.
 It knows the constructors of one Lean type of Python values, and the type of no export.
 Such an export needs only a short C wrapper that passes its Lean function and its arity to the generic caller, and no byte format of its own.
-The C code repeats the order of the constructors of the Lean type, and no theorem checks it.
-A change to that order needs the same change in C.
+
+The C converters distinguish constructors by their numeric tags.
+`lake exe gen-bindings` reads these tags from the Lean compiler for Python values, RLP items, lists, pairs and results.
+It checks the constructor names, field types and object slots that the converters expect.
+CI runs `lake exe gen-bindings --check` to reject a stale header.
+No theorem checks that the compiler gives the right layout or that C uses each tag and field correctly.
 
 On the Lean side, every typed export requires a theorem for the type of its result.
 That theorem says that reading back the value of a result gives that result, so two results never become one value of the Lean type.
