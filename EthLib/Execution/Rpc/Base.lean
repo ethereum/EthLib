@@ -80,7 +80,7 @@ def dropTrailingZeros (digits places : Nat) : Nat × Nat :=
   | places + 1 => if digits % 10 = 0 then dropTrailingZeros (digits / 10) places
     else (digits, places + 1)
 
-/-- The ratio `num / den` as a JSON number, rounded down to `places` decimal places.
+/-- The ratio `num / den` as a JSON number, rounded down to `places` places, no trailing zero.
 
 A numerator above the denominator counts as the denominator, so the number lies from 0 to 1.
 

@@ -324,7 +324,7 @@ def runExport (args : PyValue) : Result PyValue :=
 
 /-- A JSON object on one line, with its fields in the order given. -/
 def objectLine (fields : List (String × Lean.Json)) : String :=
-  -- EIP-3155, Output: clients SHOULD write the fields in its order, but the writer sorts members.
+  -- EIP-3155, Output: clients SHOULD write the fields in its order, but an object sorts its names.
   --
   -- So each name and value is written alone, and the members are joined in the order given.
   "{" ++ ",".intercalate (fields.map fun (k, v) =>
