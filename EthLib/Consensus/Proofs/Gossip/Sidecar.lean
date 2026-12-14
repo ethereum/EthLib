@@ -685,12 +685,6 @@ theorem validateDataColumnSidecar_index_lt
     sidecar.index < preset.NUMBER_OF_COLUMNS :=
   (verifyDataColumnSidecar_eq_true_iff.mp (validateDataColumnSidecar_accept accepted).2.1).1
 
-/-- Before Gloas the commitments of a sidecar are those that it carries. -/
-theorem DataColumnSidecar.commitments_of_lt (beforeGloas : fork < .glamsterdam)
-    {bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)} :
-    sidecar.commitments bidCommitments = sidecar.kzgCommitments beforeGloas :=
-  dite_eq_left beforeGloas
-
 end Column
 
 /-! ## Column sidecars from Gloas

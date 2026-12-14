@@ -264,13 +264,6 @@ theorem getAccount_selfdestructTransfer_self_of_glamsterdam (h : fork ≥ .glams
   rw [selfdestructTransfer_of_glamsterdam h] at ht
   exact (TransactionState.moveEther_self ht).1
 
-/-- From Glamsterdam, an account that names itself as beneficiary keeps its balance. -/
-theorem selfdestructTransfer_self_of_glamsterdam (h : fork ≥ .glamsterdam)
-    {state after : TransactionState} {originator : Address}
-    (ht : selfdestructTransfer fork state originator originator = .ok after) :
-    (after.getAccount originator).balance = (state.getAccount originator).balance :=
-  congrArg (·.balance) (getAccount_selfdestructTransfer_self_of_glamsterdam h ht)
-
 omit [GasMeter Meter] in
 /-- From Glamsterdam, the end of SELFDESTRUCT keeps the sum of two balances.
 

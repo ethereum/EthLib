@@ -28,12 +28,6 @@ namespace AccountProof
 
 variable {hash : ByteArray → Hash32}
 
-/-- The fields of an answer are those of a missing account exactly when all four are zero. -/
-theorem absentFields_eq_true_iff {p : AccountProof} :
-    p.absentFields = true ↔ p.nonce = 0 ∧ p.balance = 0 ∧
-      p.codeHash = Vector.replicate 32 0 ∧ p.storageHash = Vector.replicate 32 0 := by
-  simp only [absentFields, Bool.and_eq_true, beq_iff_eq, and_assoc]
-
 /-- The value that the account check reads, and the outcome that it gives on that value. -/
 theorem verifyAccount_eq_ok {stateRoot : Hash32} {p : AccountProof} {present : Bool}
     (h : p.verifyAccount hash stateRoot = .ok present) :

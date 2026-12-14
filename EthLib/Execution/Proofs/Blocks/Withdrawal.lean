@@ -142,16 +142,6 @@ theorem getAccountOptional_processWithdrawals_of_not_mem {fork : Fork}
     exact TransactionState.getAccountOptional_foldlM_createEther_of_not_mem _ _ withdrawals hnot
       hfold
 
-/-- Successful withdrawals keep whether an account exists at every address that none names. -/
-theorem accountExists_processWithdrawals_of_not_mem {fork : Fork}
-    {block block' : BlockState} {withdrawals : List Withdrawal} {address : Address}
-    (h : processWithdrawals fork block withdrawals = .ok block')
-    (hnot : address ∉ withdrawals.map (·.address)) :
-    (TransactionState.ofBlock block').accountExists address =
-      (TransactionState.ofBlock block).accountExists address := by
-  unfold TransactionState.accountExists
-  rw [getAccountOptional_processWithdrawals_of_not_mem h hnot]
-
 /-- From Paris, a recipient has an account afterwards exactly when it was nonempty or gets wei. -/
 theorem accountExists_processWithdrawals_iff_of_mem {fork : Fork} (hfork : fork ≥ .paris)
     {block block' : BlockState} {withdrawals : List Withdrawal} {address : Address}
