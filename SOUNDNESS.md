@@ -3424,6 +3424,13 @@ The [text of the method](https://github.com/ethereum/execution-apis/blob/1ca0818
 Its code hash and storage root are zero, and each slot has the word 0 and an empty proof.
 The check accepts only that answer, with a nonce and a balance of 0.
 
+The state root alone lets the client check the claims in the answer.
+To check that they answer its request, the client can also supply the address and the keys.
+`verifyAccountProofFor_eq_ok_iff` (`Execution/Proofs/Rpc/Proof.lean`) proves that this check succeeds exactly when the address and keys match and the proof check gives the same outcome.
+The keys must match in order, including repetitions and the [return form](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/state.yaml#L164-L168) of each key.
+`verifyAccountProofFor_eq_error_iff` gives the first failure among the address, the keys and the proof.
+The caller must trust the root of the chosen block.
+
 The node's side is `AccountProof.ofState`: the answer that a state gives, with the proofs of its own tries.
 For an address with no account it reads no storage, and gives the answer that the text fixes.
 Each slot gives back its key in the form of the request: 32 bytes for a key of 63 or 64 hex digits, and a number otherwise.
@@ -3439,6 +3446,8 @@ The theorem does not assume distinct key hashes.
 When the answer does not pass, the search `findAnswerCollision` returns two keys with one hash.
 It reads the address, the addresses of the state, the slots asked for and the storage keys of the address.
 `Valid.verify_accountProof` applies it to a canonical block of a valid view, against the state root of its header.
+`verifyAccountProofFor_accountProof` proves that, for the answer of a node, only the proof check can fail.
+Rewriting `Valid.verify_accountProof` with it gives the same result when the client also checks the request.
 An answer at the pending block or at a block off the canonical chain is not covered, since the view does not check their states.
 `accountProof_agree` proves that the balance and the nonce of the answer are those of `eth_getBalance` and `eth_getTransactionCount` at the same block.
 For an account in the state, it proves that the words are those of `eth_getStorageAt`.
@@ -12574,12 +12583,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 580 operations and 27 size constants.
-The Python extension calls 580 of the operations and 27 of the constants.
+Lean exports 581 operations and 27 size constants.
+The Python extension calls 581 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12240 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (518), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2816), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (248), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1484), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (431), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (115), `wrappers.h` (885), `x25519.c` (21).
+12255 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (518), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2816), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (248), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1485), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (431), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (128), `wrappers.h` (886), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

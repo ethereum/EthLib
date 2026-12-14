@@ -309,6 +309,7 @@ PyObject* py_trie_verify_proof                            (PyObject* self, PyObj
 PyObject* py_trie_hex_prefix                              (PyObject* self, PyObject* args);
 PyObject* py_trie_verify_range                            (PyObject* self, PyObject* args);
 PyObject* py_trie_verify_account_proof                    (PyObject* self, PyObject* args);
+PyObject* py_trie_verify_account_proof_for                (PyObject* self, PyObject* args);
 PyObject* py_crc32                                       (PyObject* self, PyObject* args);
 PyObject* py_crc32_number                                (PyObject* self, PyObject* args);
 PyObject* py_crc32c                                      (PyObject* self, PyObject* args);

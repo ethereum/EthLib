@@ -1998,6 +1998,31 @@
    "docstring":
    "Check an answer of `eth_getProof` against a 32-byte state root, with Keccak-256.\n\nThe arguments are the state root and the `result` object of the response.\n\n`None` means that the proof shows no account at the address.\n\nThe answer then has nonce and balance 0, zero hashes, and each slot the word 0 with no proof node.\n\nOtherwise each slot is true when it is set and holds its value, and false when it is not set.\n\nA field that is missing or out of its pattern, or a root that is not 32 bytes, has code 0.\n\nAn answer that does not hold has the code of its fault."},
   {"summary":
+   "Check an `eth_getProof` result against a trusted state root and the request.",
+   "signature":
+   "(root: bytes, address: str, keys: list[str] | tuple[str, ...], answer: dict[str, Any]) -> list[bool] | None",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Engine.Exports.verifyAccountProofForExport",
+   "method": "trie_verify_account_proof_for",
+   "errors":
+   [{"type": "EthLib.Execution.Rpc.ProofRequestError",
+     "codes":
+     [{"constructor": "addressMismatch", "code": 601},
+      {"constructor": "keysMismatch", "code": 602},
+      {"constructor": "proof", "code": null}]},
+    {"type": "EthLib.Execution.State.AccountProofError",
+     "codes":
+     [{"constructor": "account", "code": 501},
+      {"constructor": "accountEncoding", "code": 502},
+      {"constructor": "accountMismatch", "code": 503},
+      {"constructor": "slot", "code": 504},
+      {"constructor": "slotEncoding", "code": 505},
+      {"constructor": "slotMismatch", "code": 506},
+      {"constructor": "absentSlotProof", "code": 507}]}],
+   "error_class": "TrieError",
+   "docstring":
+   "Check an `eth_getProof` result against a trusted state root and the request.\n\nReturn `None` for an absent account, else whether each requested slot is set, in order.\n\nA malformed argument has code 0, another address 601, other keys 602, a failed proof its fault."},
+  {"summary":
    "The four digest bytes of CRC-32: the highest power of each byte at its least significant bit.",
    "signature": "(data: bytes) -> bytes",
    "sequence_reader": null,

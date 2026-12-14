@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Python, `execution.trie.verify_account_proof_for` checks an `eth_getProof` result against the requested address and storage keys as well as a trusted state root ([#6348](https://github.com/ethereum/EthLib/pull/6348)).
+  The caller supplies the address and keys as the hex strings of the request.
+  A different address raises `TrieError` with code 601, and different keys with code 602.
+  In Lean, `verifyAccountProofFor_eq_ok_iff` and `verifyAccountProofFor_eq_error_iff` (`Execution/Proofs/Rpc/Proof.lean`) give the exact conditions for success and failure.
+  `ChainView.verifyAccountProofFor_accountProof` proves that, for the answer of a node, only the proof check can fail.
+  `ProofRequestError.code_injective`, `code_ne_proof`, `code_ne_trie` and `code_ne_range` show that the new codes clash with no other code of `TrieError`.
+  No existing statement changes.
+
 - In Lean, the PeerDAS matrix of some blobs is computed exactly when their rows are, and it is those rows in turn ([#6339](https://github.com/ethereum/EthLib/pull/6339)).
   `computeMatrix_eq_ok_iff` (new, `Consensus/Proofs/DataAvailability/Column.lean`) states the whole result of the matrix, so `coverage/characterizes.txt` now claims it.
   The recovery round trip uses it instead of its own case split.

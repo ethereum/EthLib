@@ -305,6 +305,62 @@ private theorem ofState_spec {hash : ByteArray → Hash32} {state : State} {a : 
       obtain rfl := Except.ok.inj hy
       rfl
 
+/-- Success means that the answer echoes the request and the proof gives the same outcome. -/
+theorem verifyAccountProofFor_eq_ok_iff {hash : ByteArray → Hash32} {stateRoot : Hash32}
+    {a : Address} {keys : List StorageKey} {answer : AccountProof}
+    {outcome : State.AccountOutcome} :
+    verifyAccountProofFor hash stateRoot a keys answer = .ok outcome ↔
+      answer.address = a ∧ answer.storageProof.map (·.key) = keys ∧
+        answer.verify hash stateRoot = .ok outcome := by
+  unfold verifyAccountProofFor
+  split <;> rename_i ha
+  · split <;> rename_i hk
+    · cases answer.verify hash stateRoot <;> simp [ha, hk, Except.mapError]
+    · simp [hk]
+  · simp [ha]
+
+/-- Failure names the first check that fails: the address, then the keys, then the proof. -/
+theorem verifyAccountProofFor_eq_error_iff {hash : ByteArray → Hash32} {stateRoot : Hash32}
+    {a : Address} {keys : List StorageKey} {answer : AccountProof} {error : ProofRequestError} :
+    verifyAccountProofFor hash stateRoot a keys answer = .error error ↔
+      (answer.address ≠ a ∧ error = .addressMismatch) ∨
+      (answer.address = a ∧ answer.storageProof.map (·.key) ≠ keys ∧ error = .keysMismatch) ∨
+      (answer.address = a ∧ answer.storageProof.map (·.key) = keys ∧
+        ∃ e, answer.verify hash stateRoot = .error e ∧ error = .proof e) := by
+  unfold verifyAccountProofFor
+  split <;> rename_i ha
+  · split <;> rename_i hk
+    · cases answer.verify hash stateRoot <;> simp [ha, hk, Except.mapError, eq_comm]
+    · simp [ha, hk, eq_comm]
+  · simp [ha, eq_comm]
+
+/-- Two errors with one code come from one constructor. -/
+theorem ProofRequestError.code_injective (e₁ e₂ : ProofRequestError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  cases e₁ <;> cases e₂ <;> simp only [ProofRequestError.code] at h <;>
+    first | rfl | simp at h | (rename_i e; cases e <;> simp [State.AccountProofError.code] at h)
+
+/-- A request error never has the code of a proof error, so one Python class carries both. -/
+theorem ProofRequestError.code_ne_proof (e : ProofRequestError) (r : Trie.ProofError) :
+    e.code ≠ r.code := by
+  cases e with
+  | proof e => exact e.code_ne_proof r
+  | _ => cases r <;> simp only [ProofRequestError.code, Trie.ProofError.code] <;> decide
+
+/-- A request error never has the code of a trie error, so one Python class carries both. -/
+theorem ProofRequestError.code_ne_trie (e : ProofRequestError) (r : Trie.TrieError) :
+    e.code ≠ r.code := by
+  cases e with
+  | proof e => exact e.code_ne_trie r
+  | _ => cases r <;> simp only [ProofRequestError.code, Trie.TrieError.code] <;> decide
+
+/-- A request error never has the code of a range error, so one Python class carries both. -/
+theorem ProofRequestError.code_ne_range (e : ProofRequestError) (r : Trie.RangeError) :
+    e.code ≠ r.code := by
+  cases e with
+  | proof e => exact e.code_ne_range r
+  | _ => cases r <;> simp only [ProofRequestError.code, Trie.RangeError.code] <;> decide
+
 namespace ChainView
 
 /-- When the proof query answers, a block resolves and the answer is that of the builder. -/
@@ -394,6 +450,16 @@ theorem Valid.verify_accountProof {v : ChainView} {checkSeal : Bool} (hv : v.Val
   have hrr : r' = r := Option.some.inj (Except.ok.inj (hr'.symm.trans hres))
   rw [hrr] at hp
   exact AccountProof.verify_ofState (hv.stateRoot_eq hr) hp
+
+/-- The answer of a node always passes the request check, so only the proof check can fail. -/
+theorem verifyAccountProofFor_accountProof {v : ChainView} {a : Address}
+    {keys : List StorageKey} {p : BlockParam} {answer : AccountProof}
+    (h : v.accountProof a keys p = .ok answer) (hash : ByteArray → Hash32) (stateRoot : Hash32) :
+    verifyAccountProofFor hash stateRoot a keys answer =
+      (answer.verify hash stateRoot).mapError .proof := by
+  -- The node returns the requested address and each key in order.
+  obtain ⟨-, -, ha, hk, -⟩ := accountProof_agree h
+  simp [verifyAccountProofFor, ha, hk]
 
 end ChainView
 
