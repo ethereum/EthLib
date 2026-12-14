@@ -548,7 +548,7 @@ theorem getTotalActiveBalance_ok {state : BeaconState preset fork} {total : Gwei
   rw [getActiveValidatorIndicesChecked_ok checked] at computed
   exact computed
 
-/-- The total active balance succeeds exactly when the active validators fit in 64 bits.
+/-- The total active balance succeeds exactly when the active positions and balances fit in 64 bits.
 
 Every active position, and the sum of the active effective balances, must be below `2^64`.
 
@@ -577,6 +577,8 @@ theorem getTotalActiveBalance_eq_ok_iff {state : BeaconState preset fork} {total
 /-- The total active balance fails exactly in one of two cases, each with its own error.
 
 An active position of `2^64` or more fails first, by an overflow.
+
+Before Gloas the type of the registry keeps every position below `2^64`, so only from Gloas can it.
 
 Otherwise a sum of the active effective balances of `2^64` or more fails with that sum. -/
 theorem getTotalActiveBalance_eq_error_iff {state : BeaconState preset fork}
