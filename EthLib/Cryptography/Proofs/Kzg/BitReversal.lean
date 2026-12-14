@@ -133,9 +133,9 @@ theorem reverseBits_reverseBits_of_isBitReversalSize {n i : Nat} (hn : IsBitReve
 
 /-- The permutation is an involution: applied twice, it gives back the input. -/
 theorem bitReversalPermutation_bitReversalPermutation {α : Type _}
-    [Inhabited α] (seq : Array α) (hseq : IsBitReversalSize seq.size)
-    (hbrp : IsBitReversalSize (bitReversalPermutation seq hseq).size) :
-    bitReversalPermutation (bitReversalPermutation seq hseq) hbrp = seq := by
+    [Inhabited α] (seq : Array α) (hseq : IsBitReversalSize seq.size) :
+    bitReversalPermutation (bitReversalPermutation seq hseq)
+      (by rwa [size_bitReversalPermutation]) = seq := by
   apply Array.ext
   · rw [size_bitReversalPermutation, size_bitReversalPermutation]
   · intro i h1 h2

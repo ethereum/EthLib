@@ -555,7 +555,7 @@ private theorem shifts_le_cells_per_ext_blob {sz : Nat}
 
 Tasks reduce to the identity, so the operation returns this value.
 
-It is empty above 8192 coefficients, where the operation does not compute it.
+It is empty above 8192 coefficients; the operation uses it only up to 4160.
 -/
 def fk20CellsAndProofs (setup : TrustedSetup) (polynomialCoeff : PolynomialCoeff) :
     Array Cell × Array KZGProof :=

@@ -166,11 +166,7 @@ def computeCells (blob : Blob) : Except KzgError (Array Cell) := do
 
 /-- Compute cells and proofs for a polynomial in coefficient form.
 
-The quotient for a cell has 64 coefficients fewer than the polynomial.
-
-It must fit the 4096 points of the monomial setup.
-
-So the operation rejects a polynomial of more than 4160 coefficients.
+It rejects a polynomial of more than 4160 coefficients.
 
 The proofs use the FK20 method.
 
@@ -179,6 +175,10 @@ def computeCellsAndKzgProofsPolynomialcoeff (setup : TrustedSetup)
     (polynomialCoeff : PolynomialCoeff) : Except KzgError (Array Cell × Array KZGProof) := do
   let n := FIELD_ELEMENTS_PER_CELL
   let size := polynomialCoeff.size
+  -- The quotient for a cell has `size - 64` coefficients when `size` is at least 64.
+  --
+  -- It must fit the 4096 points of the monomial setup.
+  --
   -- A longer quotient would have more coefficients than the setup has points.
   if hsize : FIELD_ELEMENTS_PER_BLOB + n < size then
     throw (.lincombLengthMismatch FIELD_ELEMENTS_PER_BLOB (size - n))

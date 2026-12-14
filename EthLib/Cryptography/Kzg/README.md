@@ -156,6 +156,7 @@ Encoding a decoded string at its own length returns that string (`Base.ByteOrder
 **Bit reversal.**
 A blob stores its values in bit-reversed order of the roots of unity.
 So the code permutes indices by reversing their bits (`BitReversal.lean`).
+The permutation takes only arrays whose size is zero or a power of two (`IsBitReversalSize`).
 Reversing the bits of an index below `2^k` twice returns it (`reverseBits_reverseBits`).
 So the bit-reversal permutation of an array of `2^k` elements is its own inverse.
 The theorem is `bitReversalPermutation_bitReversalPermutation`.

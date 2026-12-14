@@ -132,7 +132,7 @@ theorem mem_rootsOfUnityBrp {n k : Nat} {hn : IsBitReversalSize n} (hnk : n = 2 
 
 If `idxOf?` answers `some i`, then `i` is in range and `z` is element `i` of the domain.
 
-Generic in the domain size (no power-of-two hypothesis needed). -/
+It holds at every size the bit-reversal permutation takes, with no root-of-unity hypothesis. -/
 theorem idxOf?_rootsOfUnityBrp_eq_some {n : Nat} {hn : IsBitReversalSize n} {z : Fr} {i : Nat}
     (h : (rootsOfUnityBrp n hn).idxOf? z = some i) :
     i < n ∧ (rootsOfUnityBrp n hn)[i]! = z := by
@@ -154,7 +154,7 @@ theorem pow_ne_one_of_idxOf?_eq_none {n k : Nat} {hn : IsBitReversalSize n} (hnk
 
 That is `z - D[i] ≠ 0` for every in-range `i`.
 
-The lemma is generic in the domain size. -/
+It holds at every size the bit-reversal permutation takes. -/
 theorem sub_getElem_ne_zero_of_idxOf?_eq_none {n : Nat} {hn : IsBitReversalSize n} {z : Fr}
     (h : (rootsOfUnityBrp n hn).idxOf? z = none) {i : Nat} (hi : i < n) :
     z - (rootsOfUnityBrp n hn)[i]! ≠ 0 := by

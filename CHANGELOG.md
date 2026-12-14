@@ -4273,7 +4273,7 @@ Not yet released.
   `isBitReversalSize_iff` (new, `Cryptography/Proofs/Kzg/BitReversal.lean`) shows that the premise holds exactly at zero and the powers of two.
   `bitReversalPermutation_perm` (new, same file) shows that the output is a permutation of the input.
   `reverseBits_reverseBits_of_isBitReversalSize` (new, same file) shows that the reversal of an index is an involution at those sizes.
-  `bitReversalPermutation_bitReversalPermutation` takes the size premise of both applications in place of `seq.size = 2 ^ k`.
+  `bitReversalPermutation_bitReversalPermutation` takes the size premise in place of `seq.size = 2 ^ k`.
   `computeCellsAndKzgProofsPolynomialcoeff_eq` (`Cryptography/Proofs/Kzg/Fk20Proofs.lean`) takes the premise of at most 4160 coefficients, and `computeCellsAndKzgProofsPolynomialcoeff_of_lt` (new, same file) gives the failure above it.
 - `execution_optimistic` reads a block whose epoch is before `GLOAS_FORK_EPOCH` by its root, also in a store from Gloas ([#6260](https://github.com/ethereum/EthLib/pull/6260), fixes [#6248](https://github.com/ethereum/EthLib/issues/6248)).
   The Gloas optimistic sync guide tracks the payload of such a block as its own, and the Bellatrix guide reads it by the root of the block.
