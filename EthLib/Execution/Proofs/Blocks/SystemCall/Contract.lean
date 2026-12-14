@@ -200,7 +200,9 @@ theorem returnWord {word : U256} (hfork : .shapella ≤ fork) (hlt : pc + 5 < co
       (Answer state (some word)) :=
   (returnWordG hfork hlt h0 h1 h2 h3 h4 h5 hgas).toSpec
 
-/-- From Glamsterdam, a message whose code gives an answer gives it with the state gas meter.
+/-- From Glamsterdam, a message gets the answer of its code with the state gas meter.
+
+The code gives that answer with the one-counter meter.
 
 The code must hold only instructions that both meters support.
 

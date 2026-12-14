@@ -5,9 +5,11 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryStorage
 /-!
 # Proofs: what the history storage contract of EIP-2935 returns after a run of writes
 
-Each write stores a hash at the slot of its block number modulo 8191.
+Each write stores the hash of a block at the slot of that block's number, modulo 8191.
 
-A read then returns the hash of each of the last 8191 numbers, until a write of the same slot.
+From Glamsterdam, a read returns the hash of each of the last 8191 numbers.
+
+The run of writes is a hypothesis: each block's system call makes one such write.
 
 Source: [EIP-2935][eip-2935-contract].
 
@@ -61,7 +63,7 @@ theorem systemCall_set_hash (hfork : .pectra ≤ fork) {env : BlockEnvironment f
 
 /-! ## Slots -/
 
-/-- Two numbers less than 8191 apart have distinct slots. -/
+/-- Two distinct numbers less than 8191 apart have distinct slots. -/
 theorem slot_ne_of_lt {height parent : Nat}
     (hlt : height < parent) (hwindow : parent < height + HISTORY_SERVE_WINDOW) :
     slot height ≠ slot parent := by
@@ -117,7 +119,7 @@ theorem storage_at_height {base count : Nat} (hash : Nat → Hash32) (read : Nat
     · rw [storage_unchanged_of_lt (hwrite i (Nat.lt_succ_self i)) (by omega) (by omega)]
       exact ih (fun j hj => hwrite j (by omega)) (by omega) (by omega)
 
-/-- After a run of at least 8191 writes, the next slot holds the hash of 8191 numbers before. -/
+/-- After a run of at least 8191 writes, the slot of the next write holds the hash 8191 below. -/
 theorem storage_before_eviction {base count : Nat} (hash : Nat → Hash32)
     (read : Nat → U256 → U256)
     (hwrite : ∀ i, i < count → ∀ s, read (i + 1) s =
@@ -172,6 +174,7 @@ A number before the run returns the word of the storage before the run.
 The caller is not the system address, the call sends no value, and it has at least 5,000 gas. -/
 theorem processMessage_get_of_writes {base count : Nat} (hash : Nat → Hash32)
     (read : Nat → U256 → U256)
+    -- Assumed: the write `i` stores the word of `hash (base + i)` at its slot, and nothing else.
     (hwrite : ∀ i, i < count → ∀ s, read (i + 1) s =
       if s = slot (base + i) then U256.fromBeBytes (hash (base + i)) else read i s)
     -- The storage of the contract is the storage after the run.
@@ -183,9 +186,11 @@ theorem processMessage_get_of_writes {base count : Nat} (hash : Nat → Hash32)
     (hprecompiles :
       message.txEnv.precompiles HISTORY_STORAGE_ADDRESS = some HISTORY_STORAGE_ADDRESS)
     (hcode : message.code = CODE) (hvalue : message.value = 0)
-    -- The gas fits in a word.
+    -- The call has at least 5,000 gas, and its gas fits in a word.
     (hgas : 5000 ≤ message.gas) (hfits : message.gas < 2 ^ 256)
-    -- The call runs in the block after the run, whose number is less than `2^256`.
+    -- The call runs in the block `base + count`, whose system call made the last write.
+    --
+    -- That number is less than `2^256`.
     (hnumber : message.blockEnv.number = base + count) (hbound : base + count < 2 ^ 256)
     -- The input is 32 bytes, the number `height`, one of the last 8191 before the block.
     (hsize : message.data.size = 32) {height : Nat}
@@ -194,7 +199,8 @@ theorem processMessage_get_of_writes {base count : Nat} (hash : Nat → Hash32)
     ∃ ended, processMessage (Meter := StateGasMeter) fork message state substate = .ok ended ∧
       TransactionState.ReadsAs ended.val.state state ∧
       ended.val.error = none ∧ ended.val.output =
-        if base ≤ height then ⟨(hash height).toArray⟩ else wordBytes (read 0 (slot height)) := by
+        if base ≤ height then ⟨(hash height).toArray⟩
+        else wordBytes (read 0 (slot height)) := by
   obtain ⟨ended, hrun, hreads, hanswer⟩ := processMessage_getHash (state := state)
     (substate := substate) hfork hcaller haddress hprecompiles hcode hvalue (by omega)
     (by omega) (by rw [hsize]; decide) hgas hfits
@@ -220,7 +226,7 @@ theorem processMessage_revert_of_invalid (hfork : .glamsterdam ≤ fork)
     (hprecompiles :
       message.txEnv.precompiles HISTORY_STORAGE_ADDRESS = some HISTORY_STORAGE_ADDRESS)
     (hcode : message.code = CODE) (hvalue : message.value = 0)
-    -- The gas fits in a word.
+    -- The call has at least 5,000 gas, and its gas fits in a word.
     (hgas : 5000 ≤ message.gas) (hfits : message.gas < 2 ^ 256)
     -- The block number is at least 1 and less than `2^256`.
     (hnumber : 1 ≤ message.blockEnv.number) (hbound : message.blockEnv.number < 2 ^ 256)
