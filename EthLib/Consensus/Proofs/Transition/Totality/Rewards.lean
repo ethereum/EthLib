@@ -346,7 +346,7 @@ private theorem addInactivityScorePenalty_exists_ok {config : Config} (altair : 
 
 Each validator must have a balance, a reward and a penalty.
 
-The registry has fewer than 2^64 validators. -/
+The registry must have fewer than 2^64 validators. -/
 theorem applyAllDeltas_exists_ok {rewards penalties : Array Gwei}
     (matched : BalancesMatch state) (small : state.validators.data.size < 2 ^ 64)
     (rewardSize : state.validators.data.size ≤ rewards.size)

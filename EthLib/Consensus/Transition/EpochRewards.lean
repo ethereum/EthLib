@@ -77,7 +77,7 @@ def getEligibleValidatorIndices (state : BeaconState preset fork) :
       return some (← liftAccessor (liftArith (ofNatChecked position)))
     else return none
 
-/-- An amount at a validator position; a missing entry is an error, not a zero. -/
+/-- The entry at a validator position; a missing entry is an error. -/
 def rewardEntry {α : Type} (entries : Array α) (position : Nat) : Except AccessorError α := do
   if inside : position < entries.size then return entries[position]
   throw (.indexOutOfRange (← liftArith (ofNatChecked position)))

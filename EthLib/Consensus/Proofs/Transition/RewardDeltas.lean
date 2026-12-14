@@ -1338,7 +1338,7 @@ theorem sumDeltas_size {size : Nat} {first second third fourth result : Array Gw
     at entry
   omega
 
-/-- Below the size, an entry of the sums is the sum of the four entries, without overflow. -/
+/-- Below the size an entry is the sum of the four entries, without overflow, and past it zero. -/
 theorem sumDeltas_getD {size : Nat} {first second third fourth result : Array Gwei}
     (computed : sumDeltas size first second third fourth = .ok result) (j : Nat) :
     (result.getD j 0).toNat = if j < size then (first.getD j 0).toNat +

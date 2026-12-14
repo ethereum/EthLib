@@ -4656,10 +4656,11 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the consensus reward helpers now reject a missing reward, penalty or balance where they read it as zero ([#6358](https://github.com/ethereum/EthLib/pull/6358)).
+- In Lean, the consensus reward helpers now reject a missing reward, penalty or balance, which they read as zero before ([#6358](https://github.com/ethereum/EthLib/pull/6358)).
   The source indexes those lists, and a missing entry raises there.
-  `applyDeltas` (`Consensus/Transition/EpochRewards.lean`) reads both amounts with `rewardEntry`, so `applyDeltas_eq_ok_iff` now includes both array bounds, and `applyAllDeltas_exists_ok` requires both arrays to cover the registry.
+  `applyDeltas` (`Consensus/Transition/EpochRewards.lean`) reads both amounts with `rewardEntry`, which fails on a missing entry, so `applyDeltas_eq_ok_iff` now includes both array bounds, and `applyAllDeltas_exists_ok` requires both arrays to cover the registry.
   `sumDeltas` (same file) now takes the number of positions to sum, the size of the registry, and fails when an array lacks an entry below it; entries past it are not read.
+  `sumDeltas_getD` (`Consensus/Proofs/Transition/RewardDeltas.lean`) takes the same size, and `blockRewards_ok` (`Consensus/Proofs/BeaconApi/Rewards.lean`) also returns the balance rise and its read.
   The participation marks still read a missing mark as not set, as the source tests membership in a set.
   In `Consensus/BeaconApi/Rewards.lean`, handle `Except TransitionError` from `netDelta`, which subtracts the penalty from the reward, and from `balanceRise`, which reads both balances with `getBalance`.
   The attestation reward theorems now give successful reads for the components and state their sums as differences of amounts.

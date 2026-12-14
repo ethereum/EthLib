@@ -9968,7 +9968,7 @@ These others are out of reach, or depend on what the node holds rather than on t
   So `2^40` new validators take at least `2^36` epochs, about `8 * 10^5` years, and `Run.registryWithinLimit` gives the bound that the head theorems take along a run whose start leaves room.
 - An overflow of the block rewards, which needs amounts that add up to `2^64` Gwei, about `1.8 * 10^10` ether.
 - A state at the slot of a block that lacks a balance for the proposer.
-  This is impossible when the balances cover the registry and the block header passes its checks.
+  `reachable_balancesMatch` (`Consensus/Proofs/Transition/ChainRoots.lean`) excludes it along a run from genesis, but no theorem carries it to a store that starts from an anchor.
 - Weights of the justified state above `2 * 10^17` Gwei, which is `2 * 10^8` ether, above the supply of ether; no theorem bounds the balances, though.
 - A fault in the construction of an aggregate, which depends on the attestations of the pool of the node.
 - An input that an answer takes from the node, such as the blobs of a block.
@@ -10368,7 +10368,7 @@ It assumes that the proposer has a balance, and that the block does not slash it
 It also assumes that the proposer holds no seat in the sync committee, whose reward or penalty its balance would add, and that the mixes span more than the seed lookahead plus two epochs, so that every step reads the same proposer.
 `blockRewards_error_of_processBlock` shows that, on a state where the block applies, only two errors can cause the block rewards to fail.
 The input state can lack a balance for the proposer, in which case the index of the proposer is out of range.
-With that balance present, the second case is excluded, and only an overflow remains.
+When the proposer has a balance, only an overflow remains.
 A slashing sum, the sync product or a sum of the total would have to reach `2^64` Gwei, about `1.8 * 10^10` ether.
 No theorem bounds the balances of the states that a reachable store holds, so that case stays without a theorem.
 `blockRewards_error_of_fromParents` gives the same two possible errors for each block that a store took, other than the anchor.
@@ -10379,8 +10379,8 @@ The export checks no signature and accepts every payload, and no theorem carries
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_block_rewards.py`) runs the blocks of the pinned random, finality and sanity vectors.
 It checks the total, the sync part against a share computed from the active balance, and, up to Fulu, the change of the proposer's balance less its withdrawals under the hypotheses above.
 On a Phase 0 block, `test_missing_proposer_balance` in the same suite checks both the rewards and the consensus value.
-It gives the proposer a balance of zero, then removes that entry while keeping the validator.
-Only the second case fails.
+It gives the proposer a balance of zero, then ends the balances just before the proposer's entry while keeping the registry.
+The zero balance gives a total of zero, and only the shortened balances make both answers fail.
 At each fork the suite also adds slashings to a pinned block, and checks each slashing part.
 The slashings slash the proposer itself, by a proposer slashing and by an attester slashing, and name again a validator that an earlier slashing of the block slashed.
 Each slashing part must be the sum of the whistleblower rewards of the validators slashed, each counted once.

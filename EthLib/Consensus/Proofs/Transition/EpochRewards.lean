@@ -49,7 +49,7 @@ theorem rewardEntry_ok_iff {α : Type} {entries : Array α} {i : Nat} {value : �
     simp [Array.getElem?_eq_none (Nat.le_of_not_lt outside), bind_ok_iff, throw, throwThe,
       MonadExceptOf.throw]
 
-/-- At a position of the array, a read gives the entry used by the balance formulas. -/
+/-- Inside the array, a read gives the entry, whatever default the lookup names. -/
 theorem rewardEntry_of_lt {α : Type} {entries : Array α} {i : Nat}
     (inside : i < entries.size) (d : α) : rewardEntry entries i = .ok (entries.getD i d) := by
   rw [rewardEntry_ok_iff, Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem inside]
@@ -917,7 +917,7 @@ private theorem foldlM_applyDeltas_balances {rewards penalties : Array Gwei} {co
 
 /-- Applying some deltas changes the balance of each validator.
 
-The step has read a reward and a penalty for every validator. -/
+A missing reward or penalty would have made the step fail. -/
 theorem applyAllDeltas_balances {rewards penalties : Array Gwei}
     (computed : applyAllDeltas state (rewards, penalties) = .ok after) (i : Nat) :
     -- It becomes the old balance plus the reward, minus the penalty.

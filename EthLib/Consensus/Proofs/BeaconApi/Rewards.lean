@@ -49,7 +49,7 @@ private theorem foldlM_toNat (i : Nat) :
   simp only [List.map_map, Function.comp_def] at equation
   omega
 
-/-- A net delta is defined when the reward and penalty both exist. -/
+/-- A net delta exists exactly when both entries exist, and it is the reward minus the penalty. -/
 theorem netDelta_ok_iff {deltas : Array Gwei × Array Gwei} {i : Nat} {value : Int} :
     netDelta deltas i = .ok value ↔ i < deltas.1.size ∧ i < deltas.2.size ∧
       value = (deltas.1.getD i 0).toNat - ((deltas.2.getD i 0).toNat : Int) := by
@@ -2568,7 +2568,7 @@ private theorem balanceRise_error {index : ValidatorIndex} {first second : Beaco
 
 /-- Where a block applies, its rewards fail only on overflow or a missing proposer balance.
 
-The block header checks the proposer in the registry, which need not have a balance for each key.
+The block header finds the proposer in the registry, but the balances can be shorter.
 
 The steps that the rewards rerun succeed, as the block ran them. -/
 theorem blockRewards_error_of_processBlock {config : Config} {checks : SignatureChecks}

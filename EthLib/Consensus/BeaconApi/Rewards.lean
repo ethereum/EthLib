@@ -131,7 +131,7 @@ def IdealAttestationRewards.toJson (rewards : IdealAttestationRewards) : Json :=
 
 /-! ## Rewards of the validators -/
 
-/-- The signed reward minus the penalty at a position that both arrays cover. -/
+/-- The reward minus the penalty at a position, as a signed amount; a missing entry is an error. -/
 def netDelta (deltas : Array Gwei × Array Gwei) (position : Nat) :
     Except TransitionError Int := liftAccessor do
   let reward ← rewardEntry deltas.1 position
