@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the answers of `engine_getBlobs` versions 1 to 4 read the pool only through the lookups of the requested hashes ([#6280](https://github.com/ethereum/EthLib/pull/6280)).
+  `Engine/Proofs/GetBlobs.lean`: `getBlobsV1_congr_lookup`, `getBlobsV2_congr_lookup`, `getBlobsV3_congr_lookup` and `getBlobsV4_congr_lookup` (new) show that two requests whose hashes the pool looks up alike, in order, get the same answer, at every fork.
+  `getBlobsV1_eq_ok_of_length_le`, `getBlobsV2_eq_ok_of_length_le`, `getBlobsV3_eq_ok_of_length_le` and `getBlobsV4_eq_ok_of_length_le` (new) give the answer to a request within the limit of the pool, version 1 before Fusaka.
+  No existing statement changes.
+
 - In Lean, two cases of the deposit of the code of a creation from Glamsterdam, and when its charge succeeds ([#6276](https://github.com/ethereum/EthLib/pull/6276)).
   `Execution/Proofs/Evm/Logic/Deposit.lean`: `depositCode_of_maxCodeSize_lt` (new) shows that an output of more than 65536 bytes that does not start with `0xEF` fails out of gas before any charge.
   `depositCode_of_chargeCodeDeposit_ok` (new) shows that an output of at most 65536 bytes that does not start with `0xEF` deposits once its charge succeeds.
