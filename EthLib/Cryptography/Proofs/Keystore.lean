@@ -185,6 +185,91 @@ theorem decryptWithKey_ne_shortKey_of_deriveKey {password key : ByteArray} {kdf 
     rw [hok]
     simp
 
+/-! ## Shorter derived keys -/
+
+/-- The requested key length in bytes, `dklen` in ERC-2335, "Decryption key". -/
+def Kdf.keyLength : Kdf → Nat
+  | .pbkdf2 _ length _ | .scrypt _ _ _ length _ => length
+
+/-- Change only the requested length of the derived key. -/
+def Kdf.withLength (kdf : Kdf) (length : Nat) : Kdf :=
+  match kdf with
+  | .pbkdf2 iterations _ salt => .pbkdf2 iterations length salt
+  | .scrypt n r p _ salt => .scrypt n r p length salt
+
+/-- A shorter key takes no more memory in the buffer model. -/
+theorem Kdf.memory_withLength_le (kdf : Kdf) {m : Nat} (le : m ≤ kdf.keyLength) :
+    (kdf.withLength m).memory ≤ kdf.memory := by
+  -- The only buffers that change hold the whole output blocks and the key cut from them.
+  cases kdf <;> simp only [keyLength, withLength, memory] at * <;> omega
+
+/-- A shorter key needs no more work in the model, for any password size. -/
+theorem Kdf.work_withLength_le (kdf : Kdf) (password : Nat) {m : Nat} (le : m ≤ kdf.keyLength) :
+    (kdf.withLength m).work password ≤ kdf.work password := by
+  -- Each output block costs the same, and fewer bytes need no more blocks.
+  have blocks := Nat.div_le_div_right (c := 32) (Nat.add_le_add_right le 31)
+  cases kdf <;> simp only [keyLength, withLength, work, pbkdf2Blocks] at *
+  · exact Nat.mul_le_mul_right _ blocks
+  · exact Nat.add_le_add_left (Nat.mul_le_mul_right _ blocks) _
+
+/-- The same limits admit a shorter key at the same password size. -/
+theorem KdfLimits.admits_withLength {limits : KdfLimits} {kdf : Kdf} {password m : Nat}
+    (admitted : limits.admits password kdf = true) (le : m ≤ kdf.keyLength) :
+    limits.admits password (kdf.withLength m) = true := by
+  simp only [KdfLimits.admits, Bool.and_eq_true, decide_eq_true_eq] at admitted ⊢
+  exact ⟨Nat.le_trans (kdf.memory_withLength_le le) admitted.1,
+    Nat.le_trans (kdf.work_withLength_le password le) admitted.2⟩
+
+/-- At a shorter length of at least 32 bytes, either derivation returns the key prefix. -/
+theorem deriveKey_withLength {password key : ByteArray} {kdf : Kdf} {m : Nat}
+    (derived : deriveKey password kdf = .ok key) (long : 32 ≤ m) (le : m ≤ kdf.keyLength) :
+    deriveKey password (kdf.withLength m) = .ok (key.extract 0 m) := by
+  have original := Nat.le_trans long le
+  have positive : 0 < m := by omega
+  cases kdf <;> simp only [Kdf.keyLength] at original le <;>
+    simp only [Kdf.withLength, deriveKey, Nat.not_lt.mpr long, Nat.not_lt.mpr original,
+      ↓reduceIte, Base.mapError_ok_iff] at derived ⊢
+  · exact Hash.Pbkdf2.pbkdf2Sha256_prefix derived positive le
+  · -- Only the last PBKDF2 call in scrypt uses the output length (RFC 7914 §6).
+    obtain ⟨_, _, h1, size, h2, h3⟩ := Hash.Scrypt.scrypt_steps derived
+    exact Hash.Scrypt.scrypt_eq_ok_of_steps h1 size h2
+      (Hash.Pbkdf2.pbkdf2Sha256_prefix h3 positive le)
+
+/-- ERC-2335 uses only the first 32 bytes of a key for verification and decryption. -/
+theorem decryptWithKey_extract (store : Store) {key : ByteArray} {m : Nat}
+    (size : 32 ≤ key.size) (long : 32 ≤ m) :
+    decryptWithKey store (key.extract 0 m) = decryptWithKey store key := by
+  have enough : 32 ≤ (key.extract 0 m).size := by rw [ByteArray.size_extract]; omega
+  -- ERC-2335, "Password verification", step 0: take bytes 16 through 31.
+  have checksum : passwordChecksum (key.extract 0 m) store.message =
+      passwordChecksum key store.message := by
+    simp only [passwordChecksum, ByteArray.extract_extract, Nat.zero_add, Nat.min_eq_left long]
+  -- ERC-2335, "Secret decryption": AES-128 uses bytes 0 through 15.
+  have same : aesKey (key.extract 0 m) enough = aesKey key size := by
+    ext i hi
+    simp only [aesKey, Vector.getElem_ofFn, ByteArray.getElem_extract, Nat.zero_add]
+  simp only [decryptWithKey, dite_eq_left enough, dite_eq_left size, checksum, same]
+
+/-- Shortening the derived key to at least 32 bytes preserves decryption under the same limits. -/
+theorem decryptStore_withLength {limits : KdfLimits} {store : Store} {password : String}
+    {secret : ByteArray} {m : Nat} (decrypted : decryptStore limits store password = .ok secret)
+    (long : 32 ≤ m) (le : m ≤ store.kdf.keyLength) :
+    decryptStore limits { store with kdf := store.kdf.withLength m } password = .ok secret := by
+  -- Both checks passed, first for an empty password and then for the prepared password.
+  cases fits : limits.admits 0 store.kdf with
+  | false => rw [decryptStore_of_not_admits_empty _ _ _ fits] at decrypted; cases decrypted
+  | true =>
+    cases admitted : limits.admits (passwordBytes password).size store.kdf with
+    | false => rw [decryptStore_of_not_admits _ _ _ fits admitted] at decrypted; cases decrypted
+    | true =>
+      simp [decryptStore, fits, admitted, Base.bind_ok_iff] at decrypted
+      obtain ⟨key, derived, ok⟩ := decrypted
+      -- The limit checks still pass, and the shorter key keeps both slices.
+      simp [decryptStore, KdfLimits.admits_withLength fits le,
+        KdfLimits.admits_withLength admitted le, deriveKey_withLength derived long le,
+        Base.ok_bind, decryptWithKey_extract _ (le_size_of_deriveKey derived) long]
+      exact ok
+
 /-! ## CTR undoes itself -/
 
 /-- Encrypting the decrypted secret again gives back the stored ciphertext.

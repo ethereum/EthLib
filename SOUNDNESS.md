@@ -1679,6 +1679,10 @@ Decryption takes the caller's limits on memory and work, and refuses a key deriv
 The model counts bytes of buffers and calls of 64-byte block functions; no theorem shows that it bounds the code.
 The Python binding sets default limits.
 
+If decryption of a parsed store succeeds, `decryptStore_withLength` proves that reducing only `dklen` to at least 32 bytes returns the same secret under the same limits.
+The modeled memory and work cannot increase.
+Both PBKDF2 and scrypt return a prefix of the original key, so AES still reads the same first 16 bytes and the checksum uses the same next 16 bytes.
+
 The writer of a keystore takes every random value as an input: the salt within the key derivation, the IV and the UUID.
 `decrypt_encrypt` shows that decrypting what it writes, with the same password and limits that admit its key derivation, gives the secret back.
 `readStore_encrypt` shows that the reader gives back its key derivation, its IV and its metadata.
