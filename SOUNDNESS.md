@@ -6841,6 +6841,10 @@ No theorem says what `ofJson` does on a document that another client wrote.
 The Python suite checks each condition and each malformed field against cases worked out from the EIP.
 With release archives enabled, it runs the 38 interchange tests of `eth-clients/slashing-protection-interchange-tests` against their flags for the minimal strategy.
 Its signer imports each file through the export, which refuses a file of another chain, and records each message it signs with its signing root.
+After each import, it checks that the record equals the maxima of the minimal strategy.
+After each signing, it checks that the record equals those maxima and each message signed since that import.
+It accepts a refused block only under condition 1 or 2, and a refused vote only under condition 3, 4 or 5.
+CI runs these tests on each change, in its suites job on Python 3.12.
 
 ### Slashers
 
