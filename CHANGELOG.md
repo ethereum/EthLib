@@ -9,11 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, from PQ, reading an aggregation committee from the window of the state fails with the error of its first failed step ([#6289](https://github.com/ethereum/EthLib/pull/6289)).
+- In Lean on the PQ branch, from PQ, reading an aggregation committee from the window of the state fails exactly when a step fails, with the error of the first ([#6289](https://github.com/ethereum/EthLib/pull/6289)).
   `Consensus/Proofs/AggregationWindowContracts.lean`: `getAggregationCommittee_eq_error_iff` and `windowAggregationCommittee_eq_error_iff` (new) pair with the `_eq_ok_iff` theorems.
   The position of the slot fails, its entry is missing, or the index is past its committees.
-  `committeeWindowPosition_eq_error` (new) shows that a position fails for an epoch outside the window, or by an overflow for an epoch in the window from the current epoch on.
-  `committeeWindowPosition_getElem?_isSome` (new) shows that, with at least one slot in an epoch, the window has an entry at the position of every slot, so that entry is never missing.
+  `committeeWindowPosition_eq_error_iff` (new) shows that a position fails exactly for an epoch outside the window, or by an overflow of one of its sums for an epoch in the window from the current epoch on.
+  `committeeWindowPosition_getElem?_isSome` (new) shows that the entry of a slot with a position is never missing when an epoch has a slot.
   `Base/Proofs/Uint64.lean`: `addChecked_error` and `mulChecked_error` (new) show that a checked sum or product fails only by an overflow.
   No existing statement changes.
 
