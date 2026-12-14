@@ -25,9 +25,8 @@ Not yet released.
   `Runs.reservoir_spill_eq` (new) shows that two runs from one meter with the same net state gas end with the same reservoir and spill, when the meter starts with its reservoir or its spill empty.
   `Runs.snoc_refill` (new) extends a run by a refill.
   `Execution/Proofs/Evm/Gas/StateGas.lean`: `gasLeft_lt_refill_iff` (new) shows that a refill of a positive amount raises the execution gas left exactly when the spill is not 0.
-  `Execution/Proofs/Evm/Gas/StateGas.lean`: `refill_reservoir_eq_iff_gasLeft_eq` (new) shows that the refill gives back the reservoir that the charge took exactly when it gives back the execution gas.
-  `gasLeft_lt_refill_iff` (new) shows that a refill of a positive amount raises the execution gas left exactly when the spill is not 0.
-  `gasLeft_lt_refill_iff` (new) shows that a refill raises the execution gas left exactly when the spill is not 0.
+  No existing statement changes.
+
 - In Lean, the answers of `engine_getBlobs` versions 1 to 4 read the pool only through its serving flag, its request limit and its lookups of the requested hashes ([#6280](https://github.com/ethereum/EthLib/pull/6280)).
   `Engine/Proofs/GetBlobs.lean`: `getBlobsV1_congr`, `getBlobsV2_congr`, `getBlobsV3_congr` and `getBlobsV4_congr` (new) show that two pools that serve alike and take as many hashes give the same answer to two requests whose hashes they look up alike, in order.
   `getBlobsV1_eq_ok_of_length_le`, `getBlobsV2_eq_ok_of_length_le`, `getBlobsV3_eq_ok_of_length_le` and `getBlobsV4_eq_ok_of_length_le` (new) give the answer to a request within the limit of the pool, before Fusaka for version 1.
