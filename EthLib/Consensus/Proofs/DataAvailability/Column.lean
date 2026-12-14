@@ -308,9 +308,7 @@ theorem size_of_ofGroupId_eq_some {group : PartialDataColumnGroupID fork} {bytes
     bytes.size = (if fork < .glamsterdam then 33 else 41) :=
   size_of_toGroupId_eq_ok (ofGroupId_eq_some_iff.mp named)
 
-/-- An ID minted at one fork names no group at a fork with another version byte.
-
-So an ID minted before Gloas names no group from Gloas on, and the reverse. -/
+/-- An ID minted at one fork names no group at a fork with another version byte. -/
 theorem ofGroupId_eq_none_of_version_ne {other : Fork} (separated : version other ≠ version fork)
     {group : PartialDataColumnGroupID fork} {bytes : ByteArray}
     (minted : group.toGroupId = .ok bytes) : ofGroupId other bytes = none :=

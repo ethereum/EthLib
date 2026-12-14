@@ -14,7 +14,7 @@ Not yet released.
   `exists_toGroupId_eq_ok`, `size_of_toGroupId_eq_ok` and `toGroupId_first_byte` (new, same file and namespace) show that minting an ID never fails, that the ID has 33 bytes before Gloas and 41 from Gloas, and that it starts with the version byte of the fork.
   `ofGroupId_eq_some_iff` (new) shows that decoding names a group exactly when the group mints the ID, and `size_of_ofGroupId_eq_some` (new) follows from it.
   `toGroupId_injective` (new) shows that two groups at one fork with the same ID are equal.
-  `ofGroupId_empty` and `ofGroupId_eq_none_of_version_ne` (new) show that the empty ID names no group, nor does an ID decoded at a fork whose version byte differs from that of the fork that minted it.
+  `ofGroupId_empty` and `ofGroupId_eq_none_of_version_ne` (new) show that the empty ID names no group, nor does an ID read at a fork with another version byte than the fork that minted it.
   `Base.byteArray_singleton_append_extract_one` (new, `Base/Proofs/Bytes.lean`) splits bytes into their first byte and the rest; `cons_append_extract_one` of `Consensus/Proofs/HonestProposer.lean` is deprecated in its favour.
   No existing statement changes.
 
