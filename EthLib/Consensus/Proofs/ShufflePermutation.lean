@@ -664,30 +664,25 @@ theorem computeCommittee_mapM {preset : Preset} {indices : Array ValidatorIndex}
         (Shuffle.committeeSlice preset indices seed count.toNat index).toArray) :=
   Base.mapM_eq_ok_map (computeCommittee_of_mem small rounds fits)
 
-/-- The `count` committees cut from a list of indices partition it.
-
-Their concatenation, in order, is a permutation of the list. -/
+/-- For a positive count, committees that all have a value, joined in order, permute the list. -/
 theorem computeCommittee_partition {preset : Preset} {indices : Array ValidatorIndex}
     {seed : Bytes32} {count : UInt64} {committees : List (Array ValidatorIndex)}
-    (fits : indices.size * count.toNat < 2 ^ 64) (positive : 0 < count)
+    (positive : 0 < count)
     (computed : (List.range count.toNat).mapM
       (fun index => computeCommittee preset indices seed (UInt64.ofNat index) count) =
         .ok committees) :
     List.Perm (committees.flatMap Array.toList) indices.toList := by
-  have sizeFits : indices.size < 2 ^ 64 := by
-    have : 1 ≤ count.toNat := UInt64.lt_iff_toNat_lt.mp positive
-    exact Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ this) fits
-  -- The first committee has a value, so the shuffle has one.
-  obtain ⟨committee, first⟩ : ∃ committee,
-      computeCommittee preset indices seed 0 count = .ok committee := by
-    obtain ⟨n, countEq⟩ : ∃ n, count.toNat = n + 1 :=
-      ⟨_, (Nat.succ_pred_eq_of_pos (UInt64.lt_iff_toNat_lt.mp positive)).symm⟩
-    rw [countEq, List.range_succ_eq_map, List.mapM_cons] at computed
-    cases first : computeCommittee preset indices seed 0 count with
-    | error e => simp [first, bind, Except.bind] at computed
-    | ok committee => exact ⟨committee, rfl⟩
-  have small := le_of_computeCommittee sizeFits first
-  have rounds := shuffleRoundCount_le_of_computeCommittee first
+  -- The last committee has a value, so the shuffle has one and the full product fits.
+  have natPositive : 0 < count.toNat := UInt64.lt_iff_toNat_lt.mp positive
+  have last : count.toNat - 1 < count.toNat := by omega
+  obtain ⟨small, rounds, _, ⟨_, fits⟩, _⟩ :=
+    exists_computeCommittee_eq_ok_iff.mp (mapM_ok_of_mem computed _ (List.mem_range.mpr last))
+  have lastEq : (UInt64.ofNat (count.toNat - 1)).toNat + 1 = count.toNat := by
+    rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_trans last count.toNat_lt)]
+    omega
+  rw [lastEq] at fits
+  have sizeFits : indices.size < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ natPositive) fits
   let bound := fun part => indices.size * part / count.toNat
   have listed := computeCommittee_mapM (preset := preset) (seed := seed) small rounds fits
   rw [computed, Except.ok.injEq] at listed
@@ -786,7 +781,7 @@ theorem exists_mem_computeCommittee {preset : Preset} {indices : Array Validator
     ∃ index < count.toNat, ∃ committee,
       computeCommittee preset indices seed (UInt64.ofNat index) count = .ok committee ∧
         member ∈ committee := by
-  have perm := computeCommittee_partition fits positive
+  have perm := computeCommittee_partition positive
     (computeCommittee_mapM (preset := preset) (seed := seed) small rounds fits)
   have inFlat := perm.symm.mem_iff.mp (Array.mem_toList_iff.mpr mem)
   obtain ⟨committee, listed, inCommittee⟩ := List.mem_flatMap.mp inFlat
@@ -818,7 +813,7 @@ theorem eq_of_mem_computeCommittee {preset : Preset} {indices : Array ValidatorI
   let slice := fun index =>
     (Shuffle.committeeSlice preset indices seed count.toNat index).toArray.toList
   -- The concatenated committees are a permutation of the list, so they have no repeat either.
-  have perm := computeCommittee_partition fits positive
+  have perm := computeCommittee_partition positive
     (computeCommittee_mapM (preset := preset) (seed := seed) small rounds fits)
   rw [List.flatMap_map] at perm
   have apart := (List.pairwise_flatMap.mp (perm.nodup_iff.mpr nodup)).2

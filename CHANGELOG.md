@@ -4610,6 +4610,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the committees of a positive count partition the indices without a 64-bit bound from the caller ([#6331](https://github.com/ethereum/EthLib/pull/6331)).
+  `Consensus/Proofs/ShufflePermutation.lean`: `computeCommittee_partition` drops its hypothesis that the number of indices times the count is below `2^64`.
+  The last committee has a value only when that bound holds, so a successful computation of every committee gives it.
+  Migration: drop the bound argument; the count and the computation stay in that order.
+  No other existing statement changes.
+
 - In Lean, the members of a successful committees answer without a filter, put end to end, are a permutation of the active validators of its epoch, with no other hypothesis ([#6332](https://github.com/ethereum/EthLib/pull/6332)).
   `epochCommittees_partition` (`Consensus/Proofs/BeaconApi/Committees.lean`) no longer takes a nonzero number of slots in an epoch, nor a 64-bit bound on the active validators times the committees of the epoch.
   Migration: drop those two arguments.
