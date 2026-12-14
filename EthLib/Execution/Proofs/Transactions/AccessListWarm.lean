@@ -9,7 +9,7 @@ public import EthLib.Execution.Proofs.Transactions.RefundStack
 /-!
 # Proofs: the initial addresses and storage keys stay warm through a transaction
 
-From Berlin, every reached frame keeps the addresses and storage keys warm at the start.
+From Berlin, the addresses and storage keys warm at the start stay warm in every reached frame.
 
 In a successful run this covers every frame that takes a step.
 
@@ -79,7 +79,7 @@ theorem accessesLe_of_runReaches {chainId : Nat} {message : Message fork}
 
 /-- Every address warm at the start stays warm in each reached frame of a call or creation.
 
-From Berlin this includes the sender, recipient or created address and active precompiles.
+From Berlin this includes the sender, the target, the precompiles and the access list addresses.
 
 From Shapella it also includes the beneficiary. -/
 theorem accessAddress_fst_of_mem_startAccessedAddresses {chainId : Nat}
@@ -265,15 +265,17 @@ theorem processTransactionWith_inv_of_accessListWarm (inv : σ → Prop)
       (fun refund => modify (authorize refund)) s = .ok r) :
     inv r.2 :=
   processTransactionWith_inv_of_firstFrameRuns inv f env block included tx precompiles lifted
-    authorize authorizes (fun _ _ _ _ _ _ prepared _ _ start h => h.elim
+    authorize authorizes (fun _ _ _ _ _ _ _ prepared _ _ start h => h.elim
       (processMessageWith_inv_of_accessListWarm prepared inv f keeps ends start)
       (processCreateMessageWith_inv_of_accessListWarm prepared inv f keeps ends start)) start run
 
-/-- Each observed step of a successful transaction keeps the initial addresses warm.
+/-- A record keeps an invariant when each step keeps it while the initial addresses are warm.
 
-The target is the recipient or the address derived from the sender before its nonce increases.
+It must also keep it at the end of each message and at any refund of the authorizations.
 
-This covers a call that reverts and the caller that resumes after it. -/
+For a creation, the target uses the sender's nonce before the transaction increments it.
+
+From Hegotá the transaction fails, so this says nothing there. -/
 theorem processTransactionWith_inv_of_startAddressesWarm (inv : σ → Prop)
     (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
     (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
@@ -290,24 +292,15 @@ theorem processTransactionWith_inv_of_startAddressesWarm (inv : σ → Prop)
     (run : processTransactionWith (M := StateT σ (Except EvmError))
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
-    inv r.2 := by
-  -- Both meters use the same starting set, computed before the authorizations.
-  refine processTransactionWith_inv_of_runTransactionWith inv f env block included tx
-    precompiles lifted authorize ?_ ?_ start run
-  all_goals
-    intro s r hs h
-    refine runTransactionWith_inv_of_firstFrameRuns_target inv f env block included tx
-      precompiles lifted authorize authorizes ?_ hs h
-    intro message state target first ht _ _ prepared _ _ initial runs
-    -- Every step is reached from this first frame, even after a nested call reverts.
-    rcases runs with call | create
-    · exact processMessageWith_inv_of_reaches inv f
-        (fun _ _ _ reach => keeps _ _ _ target ht fun _ mem =>
-          accessAddress_fst_of_mem_startAccessedAddresses prepared (.inl rfl) reach mem)
-        ends first.held initial call
-    · exact processCreateMessageWith_inv_of_reaches inv f
-        (fun _ _ _ reach => keeps _ _ _ target ht fun _ mem =>
-          accessAddress_fst_of_mem_startAccessedAddresses prepared (.inr rfl) reach mem)
-        ends first.held initial create
+    inv r.2 :=
+  -- Every step is reached from the first frame, even after a nested call reverts.
+  processTransactionWith_inv_of_firstFrameRuns inv f env block included tx precompiles lifted
+    authorize authorizes (fun _ _ target _ ht _ _ prepared _ _ start h => h.elim
+      (processMessageWith_inv_of_reaches inv f (fun _ _ _ reach => keeps _ _ _ target ht
+        fun _ mem => accessAddress_fst_of_mem_startAccessedAddresses prepared (.inl rfl) reach mem)
+        ends _ start)
+      (processCreateMessageWith_inv_of_reaches inv f (fun _ _ _ reach => keeps _ _ _ target ht
+        fun _ mem => accessAddress_fst_of_mem_startAccessedAddresses prepared (.inr rfl) reach mem)
+        ends _ start)) start run
 
 end EthLib.Execution.Transactions

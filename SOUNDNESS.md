@@ -3096,12 +3096,13 @@ From Hegotá `processTransactionWith` fails, so that theorem says nothing there.
 `processTransactionWith_inv_of_firstFrameRuns` (`Execution/Proofs/Transactions/Process.lean`) is the lift that it reads: an invariant that each run of the first frame keeps, and that the record of the refund of the authorizations keeps, holds for the transaction.
 These theorems say nothing of a run that fails with an error; a call that reverts or halts is a run that succeeds.
 
-`accessAddress_fst_of_mem_startAccessedAddresses` proves that every address in the initial set stays warm in each reached frame.
+`accessAddress_fst_of_mem_startAccessedAddresses` (`Execution/Proofs/Transactions/AccessListWarm.lean`) proves that every address in the initial set stays warm in each reached frame.
 From Berlin the set includes the sender, the recipient or created address, each active precompile and each address on the access list.
 From Shapella it also includes the beneficiary, by EIP-3651.
-`processTransactionWith_inv_of_startAddressesWarm` gives this guarantee at every step of a successful run of the transaction, at either gas meter.
+`processTransactionWith_inv_of_startAddressesWarm` gives this guarantee at every step of a successful run of the transaction, at both gas meters.
+From Hegotá `processTransactionWith` fails, so this theorem says nothing there.
 For a creation the target address uses the sender's nonce before the transaction increments it.
-The guarantee does not cover addresses added only during authorization.
+It does not cover the authorities or a delegate, which join the accessed addresses only when the first frame is prepared.
 
 `RunReaches.runStack` (`Execution/Proofs/Transactions/RefundStack.lean`) turns a reached frame into one reached with its callers.
 The reached frame has a warm access list by `accessListWarm_of_runReaches` through `RunStack.runReaches`, and `accessListWarm_caller_of_runStack` (`AccessListWarm.lean`) shows that each caller that waits for a message in that run has one too.

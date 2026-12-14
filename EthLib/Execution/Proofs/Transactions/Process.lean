@@ -1091,10 +1091,18 @@ theorem processMessageCallWith_inv_of_firstFrameRuns
       cases rest
       exact runs first hp start (Or.inl hrun)
 
-/-- The first frame uses the recipient or the address computed with the initial sender nonce.
+/-- An observed run of a transaction with one gas meter keeps an invariant.
 
-A step invariant for that target carries to the observed transaction at this meter. -/
-theorem runTransactionWith_inv_of_firstFrameRuns_target
+It does so when each run of a first frame prepared from the message of the transaction does.
+
+That message starts at depth 0, with the execution gas of the transaction.
+
+Its target is the recipient, or the address from the sender's nonce before the transaction.
+
+The first frame is prepared from the starting substate of the transaction and its authorizations.
+
+The record of the refund of the authorizations must keep the invariant at any refund. -/
+theorem runTransactionWith_inv_of_firstFrameRuns
     (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
     (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
     (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
@@ -1126,40 +1134,13 @@ theorem runTransactionWith_inv_of_firstFrameRuns_target
   cases run
   exact back
 
-/-- An observed run of a transaction with one gas meter keeps an invariant.
-
-It does so when each run of a first frame prepared from the message of the transaction does.
-
-That message starts at depth 0, with the execution gas of the transaction.
-
-The first frame is prepared from the starting substate of the transaction and its authorizations.
-
-The record of the refund of the authorizations must keep the invariant at any refund. -/
-theorem runTransactionWith_inv_of_firstFrameRuns
-    (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
-    (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
-    (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
-    (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
-    (runs : ∀ (message : Message fork) state target first, message.depth = 0 →
-      message.gas = (allocateGas fork tx included.intrinsicGas lifted).execution →
-      prepareFirstFrame (Meter := Meter) env.chainId.toNat message state
-        (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
-        (paidWrites included.sender target tx) = .ok first →
-      ∀ {s r}, inv s → FirstFrameRuns f first s r → inv r.2)
-    {s : σ} (start : inv s) {r : TransactionOutput × σ}
-    (run : runTransactionWith Meter (M := StateT σ (Except EvmError))
-      (fun event => modify (f event)) env block included tx precompiles lifted
-      (fun refund => modify (authorize refund)) s = .ok r) :
-    inv r.2 :=
-  runTransactionWith_inv_of_firstFrameRuns_target inv f env block included tx precompiles lifted
-    authorize authorizes (fun message state target first _ => runs message state target first)
-    start run
-
 /-- An observed run of a transaction keeps an invariant at every meter.
 
 It does so when each run of a first frame prepared from the message of the transaction does.
 
 That message starts at depth 0, with the execution gas of the transaction.
+
+Its target is the recipient, or the address from the sender's nonce before the transaction.
 
 The first frame is prepared from the starting substate of the transaction and its authorizations.
 
@@ -1172,7 +1153,10 @@ theorem processTransactionWith_inv_of_firstFrameRuns (inv : σ → Prop)
     (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
     (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
     (runs : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] (message : Message fork)
-      state target (first : FirstFrame fork Meter), message.depth = 0 →
+      state target (first : FirstFrame fork Meter),
+      messageTarget included.sender
+        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx = .ok target →
+      message.depth = 0 →
       message.gas = (allocateGas fork tx included.intrinsicGas lifted).execution →
       prepareFirstFrame (Meter := Meter) env.chainId.toNat message state
         (startSubstate fork env.coinbase included.sender target tx) tx.authorizations

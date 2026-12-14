@@ -92,7 +92,7 @@ private theorem runTransactionWith_inv [LawfulGasMeter Meter] {fork : Fork}
       (fun refund => modify (authorize refund)) s = .ok r) :
     inv r.2 := by
   refine runTransactionWith_inv_of_firstFrameRuns inv f env block included tx precompiles lifted
-    authorize authorizes (fun message _ _ first depth gas hp _ _ start h => ?_) start run
+    authorize authorizes (fun message _ _ first _ depth gas hp _ _ start h => ?_) start run
   -- The first frame keeps the depth of the message, and holds at most its gas.
   have first_holds : P first.message.depth first.message.gas := by
     rw [depth_prepareFirstFrame hp]
@@ -136,7 +136,7 @@ theorem processTransactionWith_inv_of_depth_le {fork : Fork} (inv : σ → Prop)
       (fun refund => modify (authorize refund)) s = .ok r) :
     inv r.2 := by
   refine processTransactionWith_inv_of_firstFrameRuns inv f env block included tx precompiles
-    lifted authorize authorizes (fun _ _ _ first depth _ hp _ _ start h => ?_) start run
+    lifted authorize authorizes (fun _ _ _ first _ depth _ hp _ _ start h => ?_) start run
   -- The first frame keeps the depth 0 of the message.
   have holds : first.message.depth ≤ STACK_DEPTH_LIMIT := by
     rw [depth_prepareFirstFrame hp, depth]
