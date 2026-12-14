@@ -14,7 +14,7 @@ A deposit adds its amount to the sum of the builder balances, or changes nothing
 
 It adds the amount only when its credentials carry the builder prefix.
 
-It then adds it when its key is known, or when its key is new and its signature is valid.
+It then adds it when its key is known, or when its key is new and its signature is accepted.
 
 An exit request either changes nothing, or starts the exit of one builder.
 
@@ -154,6 +154,25 @@ theorem initiateBuilderExit_buildersSize {index : BuilderIndex}
     (after.builders gloas).data.size = (state.builders gloas).data.size := by
   obtain ⟨inside, -, rfl⟩ := initiateBuilderExit_eq_ok_iff.mp exited
   simp [BeaconState.putBuilder]
+
+/-- From PQ, the exit of a builder in the registry sets its withdrawable epoch, or overflows.
+
+The epoch is the current epoch plus the delay, and it overflows at `2^64`. -/
+theorem initiateBuilderExit_eq_of_pq (pq : .pq ≤ fork) {index : BuilderIndex}
+    (inside : index.toNat < (state.builders gloas).data.size) :
+    initiateBuilderExit config state gloas index =
+      if (getCurrentEpoch state).toNat + config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat <
+          2 ^ 64 then
+        .ok (state.putBuilder gloas index.toNat inside
+          { (state.builders gloas).data[index.toNat] with
+            withdrawableEpoch := getCurrentEpoch state + config.MIN_BUILDER_WITHDRAWABILITY_DELAY })
+      else .error (.arith .overflow) := by
+  split
+  · rename_i fits
+    exact initiateBuilderExit_eq_ok_iff.mpr
+      ⟨inside, fits, (putBuilder_removeBuilderPqRegistration_of_pq pq).symm⟩
+  · rename_i overflows
+    exact initiateBuilderExit_eq_error_of_overflow inside (Nat.le_of_not_lt overflows)
 
 /-- The use of a preregistration changes only the preregistrations of builders. -/
 theorem useBuilderPreregistration_eq {request : BuilderDepositRequest}
@@ -596,6 +615,7 @@ theorem processBuilderDepositRequest_eq {request : BuilderDepositRequest}
       after = { state with builders := builders, builderPreregistrations := preregistrations } :=
   processBuilderDepositRequest_builders computed
 
+/-- From PQ, the exit of a new builder at a reused index, or the overflow of its epoch. -/
 private theorem initiateBuilderExit_newBuilder_reuse {index : Nat} {builder : Builder}
     (inside : index < (state.builders gloas).data.size)
     (small : index < 2 ^ 64) (pq : .pq ≤ fork) :
@@ -610,29 +630,14 @@ private theorem initiateBuilderExit_newBuilder_reuse {index : Nat} {builder : Bu
   have inAdded : index.toUInt64.toNat <
       ((state.putBuilder gloas index inside builder).builders gloas).data.size := by
     simpa [indexNat, BeaconState.putBuilder] using inside
+  have epoch : getCurrentEpoch (state.putBuilder gloas index inside builder) =
+      getCurrentEpoch state := rfl
+  rw [initiateBuilderExit_eq_of_pq pq inAdded, epoch]
   by_cases fits : (getCurrentEpoch state).toNat +
       config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64
-  · rw [ite_eq_left fits]
-    change liftAccessor (initiateBuilderExit config _ gloas _) = liftAccessor (.ok _)
-    apply congrArg liftAccessor
-    rw [initiateBuilderExit_eq_ok_iff]
-    refine ⟨inAdded, fits, ?_⟩
-    rw [putBuilder_removeBuilderPqRegistration_of_pq pq]
-    simp only [BeaconState.putBuilder, indexNat, Array.getElem_set_self]
-    apply congrArg (fun registry : Array Builder =>
-      ({ state with builders := fun _ => ⟨registry⟩ } : BeaconState preset fork))
-    apply Array.ext
-    · simp
-    · intro i _ _
-      by_cases same : i = index
-      · subst i
-        simp [getCurrentEpoch]
-      · simp [Array.getElem_set, Ne.symm same]
-  · have failed := initiateBuilderExit_eq_error_of_overflow (config := config)
-      (state := state.putBuilder gloas index inside builder) (gloas := gloas)
-      (index := index.toUInt64) inAdded (Nat.le_of_not_lt fits)
-    simp only [failed, fits, ↓reduceIte, liftAccessor, Except.mapError]
+  <;> simp [fits, liftAccessor, Except.mapError, BeaconState.putBuilder, indexNat]
 
+/-- From PQ, the exit of a new builder at the end of the registry, or the overflow of its epoch. -/
 private theorem initiateBuilderExit_newBuilder_append {builder : Builder}
     (small : (state.builders gloas).data.size < 2 ^ 64) (pq : .pq ≤ fork) :
     let registry := (state.builders gloas).data
@@ -651,35 +656,22 @@ private theorem initiateBuilderExit_newBuilder_append {builder : Builder}
       (({ state with builders := fun _ => ⟨(state.builders gloas).data.push builder⟩ } :
         BeaconState preset fork).builders gloas).data.size := by
     simp [indexNat]
+  have epoch : getCurrentEpoch ({ state with
+      builders := fun _ => ⟨(state.builders gloas).data.push builder⟩ } :
+        BeaconState preset fork) = getCurrentEpoch state := rfl
+  rw [initiateBuilderExit_eq_of_pq pq inAdded, epoch]
   by_cases fits : (getCurrentEpoch state).toNat +
       config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64
-  · rw [ite_eq_left fits]
-    change liftAccessor (initiateBuilderExit config _ gloas _) = liftAccessor (.ok _)
-    apply congrArg liftAccessor
-    rw [initiateBuilderExit_eq_ok_iff]
-    refine ⟨inAdded, fits, ?_⟩
-    rw [putBuilder_removeBuilderPqRegistration_of_pq pq]
-    simp only [BeaconState.putBuilder, indexNat, Array.getElem_push_eq]
-    apply congrArg (fun registry : Array Builder =>
-      ({ state with builders := fun _ => ⟨registry⟩ } : BeaconState preset fork))
-    apply Array.ext
-    · simp
-    · intro i hi _
-      by_cases same : i = (state.builders gloas).data.size
-      · subst i
-        simp [getCurrentEpoch]
-      · have inside : i < (state.builders gloas).data.size := by
-          simp only [Array.size_push] at hi
-          omega
-        simp [Array.getElem_push_lt inside, Array.getElem_set, Ne.symm same]
-  · have failed := initiateBuilderExit_eq_error_of_overflow (config := config)
-      (state := { state with builders := fun _ => ⟨(state.builders gloas).data.push builder⟩ })
-      (gloas := gloas) (index := (state.builders gloas).data.size.toUInt64)
-      inAdded (Nat.le_of_not_lt fits)
-    simp only [failed, fits, ↓reduceIte, liftAccessor, Except.mapError]
+  <;> simp [fits, liftAccessor, Except.mapError, BeaconState.putBuilder, indexNat, Array.set_push]
 
-/-- A builder deposit request has the following exact result, with checks in execution order. -/
-theorem processBuilderDepositRequest_normalForm {request : BuilderDepositRequest} :
+/-- A builder deposit, written out with each of its checks in the order that it makes them.
+
+A new key adds a builder at a reused index or at the end of the registry.
+
+A known key adds the amount to the balance of its builder.
+
+An index, an epoch or a balance that does not fit in 64 bits is an overflow. -/
+theorem processBuilderDepositRequest_spec {request : BuilderDepositRequest} :
     processBuilderDepositRequest config checks state gloas request =
       if isBuilderWithdrawalCredential request.withdrawalCredentials = false then .ok state
       else match useBuilderPreregistration state request with
@@ -699,6 +691,7 @@ theorem processBuilderDepositRequest_normalForm {request : BuilderDepositRequest
           | .ok false => .ok base
           | .ok true =>
             let index := getIndexForNewBuilder base gloas
+            -- From PQ, a legacy key starts the exit of its new builder at once.
             let legacy := .pq ≤ fork ∧ isLegacyPubkey request.pubkey.bytes = true
             if index < 2 ^ 64 then
               if legacy ∧ ¬ epochFits then .error overflow
@@ -708,12 +701,14 @@ theorem processBuilderDepositRequest_normalForm {request : BuilderDepositRequest
                     request.amount, computeEpochAtSlot preset base.slot,
                     if legacy then epoch + delay else FAR_FUTURE_EPOCH,
                     Builder.xmssPubkeyAt fork key⟩
+                -- A reused index takes the new builder in place, and else it goes at the end.
                 if inside : index < registry.size then
                   .ok (base.putBuilder gloas index inside builder)
                 else .ok { base with builders := fun _ => ⟨registry.push builder⟩ }
             else .error overflow
         | some index =>
           let builder := registry[index]
+          -- An exited builder with a balance of 0 gets a new withdrawable epoch.
           let reset := builder.withdrawableEpoch ≠ FAR_FUTURE_EPOCH ∧ builder.balance = 0
           if index.val < 2 ^ 64 then
             if reset ∧ ¬ epochFits then .error overflow
@@ -782,54 +777,5 @@ theorem processBuilderDepositRequest_normalForm {request : BuilderDepositRequest
         <;> simp [hw, hb, fits, balance, addChecked, pure, Except.pure, request.amount.toNat_lt]
       · rw [applyBuilderDeposit_error_of_le found (Nat.le_of_not_lt small)]
         simp only [small, ↓reduceIte]
-
-/-- A successful builder deposit filters preregistrations when the prefix and credentials match. -/
-theorem processBuilderDepositRequest_preregistrations {request : BuilderDepositRequest}
-    (computed : processBuilderDepositRequest config checks state gloas request = .ok after)
-    (pq : .pq ≤ fork) :
-    let records := (state.builderPreregistrations pq).data
-    let key := computeDepositPubkey request.pubkey.bytes
-    (after.builderPreregistrations pq).data =
-      if isBuilderWithdrawalCredential request.withdrawalCredentials = true ∧
-          ∃ record, records.find? (·.pubkey == key) = some record ∧
-            request.withdrawalCredentials = record.withdrawalCredentials then
-        records.filter (·.pubkey != key)
-      else records := by
-  dsimp only
-  cases credential : isBuilderWithdrawalCredential request.withdrawalCredentials
-  · rw [processBuilderDepositRequest_of_not_builder credential] at computed
-    cases computed
-    simp
-  cases used : useBuilderPreregistration state request with
-  | none =>
-    rw [processBuilderDepositRequest_of_unused used] at computed
-    cases computed
-    have noMatch : ¬ ∃ record, (state.builderPreregistrations pq).data.find?
-          (·.pubkey == computeDepositPubkey request.pubkey.bytes) = some record ∧
-        request.withdrawalCredentials = record.withdrawalCredentials := by
-      rintro ⟨record, found, credentials⟩
-      simp [useBuilderPreregistration, pq, found, credentials] at used
-    simp [noMatch]
-  | some base =>
-    rw [processBuilderDepositRequest_of_used credential used] at computed
-    obtain ⟨_, rfl, -⟩ := applyBuilderDeposit_builders computed
-    unfold useBuilderPreregistration at used
-    rw [dite_eq_left pq] at used
-    dsimp only at used
-    cases found : (state.builderPreregistrations pq).data.find?
-        (·.pubkey == computeDepositPubkey request.pubkey.bytes) with
-    | none =>
-      rw [found] at used
-      cases used
-      simp
-    | some record =>
-      rw [found] at used
-      dsimp only at used
-      by_cases credentials : request.withdrawalCredentials = record.withdrawalCredentials
-      · rw [ite_eq_left credentials] at used
-        cases used
-        simp [credentials]
-      · rw [ite_eq_right credentials] at used
-        cases used
 
 end EthLib.Consensus

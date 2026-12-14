@@ -14867,9 +14867,9 @@ touched fusaka EthLib.Consensus.processBlsToExecutionChanges
 touched glamsterdam EthLib.Consensus.processBlsToExecutionChanges
 touched hegota EthLib.Consensus.processBlsToExecutionChanges
 touched pq EthLib.Consensus.processBlsToExecutionChanges
-touched glamsterdam EthLib.Consensus.processBuilderDepositRequest
-touched hegota EthLib.Consensus.processBuilderDepositRequest
-touched pq EthLib.Consensus.processBuilderDepositRequest
+characterized glamsterdam EthLib.Consensus.processBuilderDepositRequest
+characterized hegota EthLib.Consensus.processBuilderDepositRequest
+characterized pq EthLib.Consensus.processBuilderDepositRequest
 touched glamsterdam EthLib.Consensus.processBuilderExitRequest
 touched hegota EthLib.Consensus.processBuilderExitRequest
 touched pq EthLib.Consensus.processBuilderExitRequest

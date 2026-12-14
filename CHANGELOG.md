@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a builder deposit is written out in full, with each check in the order that it makes them ([#6300](https://github.com/ethereum/EthLib/pull/6300)).
+  `Consensus/Proofs/Transition/BuilderRequests.lean`: `processBuilderDepositRequest_spec` (new) gives the state or the error for a new key, a top-up, an exited builder with a balance of 0 and each overflow.
+  `initiateBuilderExit_eq_of_pq` (new) states that from PQ a builder exit sets the withdrawable epoch of a builder in the registry, or overflows.
+  `Consensus/Proofs/Transition/PreregistrationContracts.lean`: `processBuilderDepositRequest_preregistrations` (new) shows that from PQ a successful builder deposit removes every preregistration of its key, or none.
+  It removes them when the credentials carry the builder prefix and match the first record of the key.
+  No existing statement changes.
+
 - In Lean on the PQ branch, from PQ, reading an aggregation committee from the window of the state fails exactly when a step fails, with the error of the first ([#6289](https://github.com/ethereum/EthLib/pull/6289)).
   `Consensus/Proofs/AggregationWindowContracts.lean`: `getAggregationCommittee_eq_error_iff` and `windowAggregationCommittee_eq_error_iff` (new) pair with the `_eq_ok_iff` theorems.
   The position of the slot fails, its entry is missing, or the index is past its committees.
