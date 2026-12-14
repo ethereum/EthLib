@@ -322,7 +322,7 @@ private theorem encode_wireReceipt_exists {r : WireReceipt fork}
     intro n hn
     have hb := bigEndian_size_le n 8 (by simpa using hn)
     obtain ⟨e, he⟩ := (encode_bytes_succeeds_iff (bigEndian n)).mpr (by omega)
-    exact ⟨e, he, by have := (encode_bytes_size_le _ e he).2 (by omega); omega⟩
+    exact ⟨e, he, encode_scalar_size_le (k := 8) (by simpa using hn) (by omega) he⟩
   obtain ⟨et, het, hets⟩ := scalarOk r.txType.toNat (by have := r.txType.toNat_lt; omega)
   replace het : encode (Codec.toItem r.txType) = .ok et := het
   obtain ⟨eo, heo, heos⟩ : ∃ e, encode (Codec.toItem r.outcome) = .ok e ∧ e.size ≤ 33 := by
