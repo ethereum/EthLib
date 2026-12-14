@@ -17,7 +17,7 @@ Too many operands, or an opcode that pushes no word of its operands alone, fail 
 
 DUPN, SWAPN and EXCHANGE give the depths that their immediate byte encodes.
 
-A byte that encodes none, or any other opcode, fails with code 0.
+An immediate byte that encodes none, or any other opcode byte, fails with code 0.
 
 Arguments of the right lengths or counts give the result that the operation computes from them.
 
@@ -64,7 +64,7 @@ theorem wordOpOf_eq_of_length_le {opcode : UInt8} {operands : List U256}
   simp only [wordOpOf, show ¬operands.length > 3 by omega, ite_false]
   rfl
 
-/-- Exactly the bytes `0x01..0x0b` and `0x10..0x1e` push a word of their operands alone. -/
+/-- Exactly the instructions of bytes `0x01..0x0b`, `0x10..0x1e` push a word of operands alone. -/
 theorem wordOp_isSome_iff (op : Op) (a b c : U256) :
     (wordOp op a b c).isSome = true ↔
       (0x01 ≤ op.toByte ∧ op.toByte ≤ 0x0b) ∨
@@ -78,6 +78,33 @@ theorem wordOpOf_eq_ok {opcode : UInt8} {operands : List U256} {op : Op} {w : U2
     (hw : wordOp op (operands.getD 0 0) (operands.getD 1 0) (operands.getD 2 0) = some w) :
     wordOpOf (opcode, operands) = .ok w := by
   rw [wordOpOf_eq_of_length_le h, hop, Option.bind_some, hw]
+
+/-- Each byte in `0x01..0x0b` or `0x10..0x1e` decodes to an instruction. -/
+theorem decode_isSome_of_mem {opcode : UInt8}
+    (hb : (0x01 ≤ opcode ∧ opcode ≤ 0x0b) ∨ (0x10 ≤ opcode ∧ opcode ≤ 0x1e)) :
+    (Op.decode opcode).isSome = true := by
+  -- Check each of the 256 bytes.
+  have all : ∀ n : Fin 256,
+      ((0x01 ≤ UInt8.ofNat n ∧ UInt8.ofNat n ≤ 0x0b) ∨
+        (0x10 ≤ UInt8.ofNat n ∧ UInt8.ofNat n ≤ 0x1e)) →
+      (Op.decode (UInt8.ofNat n)).isSome = true := by
+    set_option maxRecDepth 4096 in decide
+  have := all ⟨opcode.toNat, opcode.toNat_lt⟩
+  simp only [UInt8.ofNat_toNat] at this
+  exact this hb
+
+/-- At most three operands with an opcode in `0x01..0x0b` or `0x10..0x1e` give its word. -/
+theorem wordOpOf_exists_ok_of_mem {opcode : UInt8} {operands : List U256}
+    (h : operands.length ≤ 3)
+    (hb : (0x01 ≤ opcode ∧ opcode ≤ 0x0b) ∨ (0x10 ≤ opcode ∧ opcode ≤ 0x1e)) :
+    ∃ op w, Op.decode opcode = some op ∧
+      wordOp op (operands.getD 0 0) (operands.getD 1 0) (operands.getD 2 0) = some w ∧
+      wordOpOf (opcode, operands) = .ok w := by
+  obtain ⟨op, hop⟩ := Option.isSome_iff_exists.mp (decode_isSome_of_mem hb)
+  have hs := (wordOp_isSome_iff op (operands.getD 0 0) (operands.getD 1 0)
+    (operands.getD 2 0)).mpr (by rw [Op.toByte_of_decode hop]; exact hb)
+  obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hs
+  exact ⟨op, w, hop, hw, wordOpOf_eq_ok h hop hw⟩
 
 /-- An opcode outside `0x01..0x0b` and `0x10..0x1e` fails with code 0 for at most three operands. -/
 theorem wordOpOf_eq_error_of_not_mem {opcode : UInt8} {operands : List U256}
