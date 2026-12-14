@@ -4276,6 +4276,7 @@ Not yet released.
   `isHeadOptimistic_of_blockFork_lt` (new) reads a head block before Gloas by its root, and `isNodeOptimisticAtFork_of_lt_glamsterdam`, `isNodeOptimisticAtFork_of_blockFork_lt`, `isNodeOptimisticAtFork_of_gloas` and `isNodeOptimisticAtFork_of_unknown` (new) state each case of the node rule.
   `isPendingOptimistic_of_gloas` (`Consensus/Proofs/Gossip/PayloadGasLimits.lean`) also needs the block, by its epoch, to be from Gloas, and `isPendingOptimistic_of_lt` takes a store or a block before Gloas.
   `isNodeExecutionOptimistic_of_blockFork_lt` (new, `Consensus/Proofs/BeaconApi/ObjectEvents.lean`) reads a node of a known block before Gloas by its root, at every fork of the store.
+  `checkNodeVerified_of_blockFork_lt` (new, `Consensus/Proofs/BeaconApi/ValidatorData.lean`, from [#6265](https://github.com/ethereum/EthLib/pull/6265)) shows that the check of such a node refuses with code 503 when its root is optimistic.
   The aggregate and contribution exports of the Python bindings take the configuration of the preset.
   Migration: pass the configuration to these functions, and expect a block before the Gloas fork epoch to be optimistic exactly when its root is.
   A caller of the bindings with a store from Gloas passes a configuration whose `GLOAS_FORK_EPOCH` matches its blocks, as the default configuration puts every block before Gloas.

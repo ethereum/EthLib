@@ -5,6 +5,7 @@ public import EthLib.Consensus.Proofs.HonestAggregateSignatures
 public import EthLib.Consensus.Proofs.Transition.StateTransition
 public import EthLib.Consensus.Proofs.BeaconApi.Responses
 import EthLib.Consensus.Proofs.BeaconApi.Encoding
+import EthLib.Consensus.Proofs.BeaconApi.ObjectEvents
 import EthLib.Consensus.Proofs.Containers.Attestation
 import EthLib.Consensus.Proofs.Containers.Builder
 import EthLib.Consensus.Proofs.Containers.SyncCommittee
@@ -43,6 +44,21 @@ theorem checkNodeVerified_bind_error_iff {α : Type} {optimistic : OptimisticSto
   unfold checkNodeVerified
   cases isNodeExecutionOptimistic config optimistic node <;>
     simp [optimisticBlockError, bind, Except.bind, eq_comm]
+
+/-- A node of a known block before Gloas whose root is optimistic is refused with code 503.
+
+This holds at every fork of the store.
+
+The fork of the block is that of the epoch of its slot. -/
+theorem checkNodeVerified_of_blockFork_lt {optimistic : OptimisticStore preset fork}
+    {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+    (known : optimistic.blocks[node.root]? = some block)
+    (early : blockFork config block < .glamsterdam)
+    (rooted : optimistic.isOptimistic node.root = true) :
+    ∃ error, checkNodeVerified config optimistic node = .error error ∧ error.code = 503 := by
+  refine ⟨optimisticBlockError node.root, ?_, rfl⟩
+  rw [checkNodeVerified, isNodeExecutionOptimistic_of_blockFork_lt known early, rooted]
+  rfl
 
 /-- The check of a block reads whether the block is optimistic. -/
 theorem checkBlockVerified_eq {optimistic : OptimisticStore preset fork} {root : Root} :
