@@ -17,11 +17,6 @@ Each entry is read from the pool for the version of the method.
 
 Version 4 selects the cells that its bitarray sets.
 
-Version 2 answers `null` when it cannot answer in full, and versions 3 and 4 only when the pool
-does not serve.
-
-A list answer of version 2 is the list answer of version 3 with every entry present.
-
 The parameters and each answer read back from their JSON.
 -/
 
