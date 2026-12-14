@@ -208,16 +208,15 @@ theorem attesterInclusionRewards_split (before : fork < .altair)
     {rewards penalties parts : Array Gwei}
     (inclusion : getInclusionDelayDeltas state before = .ok (rewards, penalties))
     (own : attesterInclusionRewards state before = .ok parts) :
-    ∃ attestations signers attesters total table,
+    ∃ attestations signers attesters total,
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations ∧
       attestations.toList.mapM (getPendingAttestingIndices state) = .ok signers ∧
       unslashedAmong state signers = .ok attesters ∧
       getTotalActiveBalance state = .ok total ∧
-      earliestInclusions state.validators.data.size (attestations.zip signers.toArray) =
-        .ok table ∧
       ∃ shares : List (ValidatorIndex × PendingAttestation preset × Gwei),
         shares.map (·.1) = attesters ∧
-        (∀ share ∈ shares, table.getD share.1.toNat none = some share.2.1 ∧
+        (∀ share ∈ shares, (earliestInclusions state.validators.data.size
+            (attestations.zip signers.toArray)).getD share.1.toNat none = some share.2.1 ∧
           getBaseReward state total share.1 = .ok share.2.2 ∧ share.2.1.inclusionDelay ≠ 0) ∧
         ∀ j, (parts.getD j 0).toNat = (shares.map fun share =>
             if share.1.toNat = j then
@@ -226,17 +225,15 @@ theorem attesterInclusionRewards_split (before : fork < .altair)
           (rewards.getD j 0).toNat = (parts.getD j 0).toNat + (shares.map fun share =>
             if share.2.1.proposerIndex.toNat = j then
               share.2.2.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat else 0).sum := by
-  obtain ⟨_, attestations, signers, attesters, total, table, attestationsOk, signersOk,
-    attestersOk, totalOk, tableOk, shares, named, facts, sums⟩ :=
-    getInclusionDelayDeltas_getD before inclusion
+  obtain ⟨_, attestations, signers, attesters, total, attestationsOk, signersOk, attestersOk,
+    totalOk, shares, named, facts, sums⟩ := getInclusionDelayDeltas_getD before inclusion
   simp only [attesterInclusionRewards, bind_ok_iff, liftAccessor_ok] at own
   obtain ⟨attestations', attestationsOk', signers', signersOk', attesters', attestersOk',
-    total', totalOk', table', tableOk', folded⟩ := own
+    total', totalOk', folded⟩ := own
   obtain rfl := Except.ok.inj (attestationsOk.symm.trans attestationsOk')
   obtain rfl := Except.ok.inj (signersOk.symm.trans signersOk')
   obtain rfl := Except.ok.inj (attestersOk.symm.trans attestersOk')
   obtain rfl := Except.ok.inj (totalOk.symm.trans totalOk')
-  obtain rfl := Except.ok.inj (tableOk.symm.trans tableOk')
   rw [← named] at folded
   have own := foldlM_getD_sum (key := fun share => share.1) (fun share j =>
       if share.1.toNat = j then
@@ -244,7 +241,7 @@ theorem attesterInclusionRewards_split (before : fork < .altair)
           share.2.1.inclusionDelay.toNat else 0) shares _ parts
     (fun share member rewards next stepped j => by
       obtain ⟨found, based, nonzero⟩ := facts share member
-      simp only [inclusion_join, found, based, liftAccessor_ok, bind_ok_iff, Except.ok.injEq,
+      simp only [found, based, liftAccessor_ok, bind_ok_iff, Except.ok.injEq,
         exists_eq_left'] at stepped
       obtain ⟨reward, rewardOk, added⟩ := stepped
       obtain ⟨_, rfl⟩ := inclusionAttesterReward_ok_iff.mp rewardOk
@@ -253,8 +250,8 @@ theorem attesterInclusionRewards_split (before : fork < .altair)
       rw [addDelta_getD added, UInt64.toNat_div,
         UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe), proposerReward,
         UInt64.toNat_div]) folded
-  refine ⟨attestations, signers, attesters, total, table, attestationsOk, signersOk, attestersOk,
-    totalOk, tableOk, shares, named, facts, fun j => ⟨?_, ?_⟩⟩
+  refine ⟨attestations, signers, attesters, total, attestationsOk, signersOk, attestersOk,
+    totalOk, shares, named, facts, fun j => ⟨?_, ?_⟩⟩
   · rw [own j, replicate_getD_zero, UInt64.toNat_zero, Nat.zero_add]
   · rw [sums j, own j, replicate_getD_zero, UInt64.toNat_zero, Nat.zero_add, List.sum_map_add,
       Nat.add_comm]
@@ -275,7 +272,7 @@ theorem attestationRewards_inclusionDelay_le_of_lt_altair {config : Config}
   obtain ⟨-, -, -, inclusionPart, -⟩ :=
     attestationRewards_parts_of_lt_altair before answered sourceOk targetOk headOk partsOk
       inactivityOk member
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, splits⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, splits⟩ :=
     attesterInclusionRewards_split before included partsOk
   obtain ⟨_, split⟩ := splits entry.validatorIndex.toNat
   rw [inclusionPart, Option.getD_some, split]
@@ -616,29 +613,28 @@ An unslashed signer's part is its base reward less the proposer share.
 That difference is divided by the delay of its earliest inclusion, rounding down. -/
 private theorem attesterInclusionRewards_getD (before : fork < .altair) {parts : Array Gwei}
     (own : attesterInclusionRewards state before = .ok parts) :
-    ∃ attestations signers attesters total table,
+    ∃ attestations signers attesters total,
       -- The matching source attestations are those of the previous epoch.
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations ∧
       attestations.toList.mapM (getPendingAttestingIndices state) = .ok signers ∧
       unslashedAmong state signers = .ok attesters ∧
       getTotalActiveBalance state = .ok total ∧
-      earliestInclusions state.validators.data.size (attestations.zip signers.toArray) =
-        .ok table ∧
       -- A validator that is not an unslashed signer has no part.
       ∀ index : ValidatorIndex, (index ∉ attesters → parts.getD index.toNat 0 = 0) ∧
         -- An unslashed signer of them has an earliest inclusion.
         (index ∈ attesters → ∃ earliest base,
-          table.getD index.toNat none = some earliest ∧
+          (earliestInclusions state.validators.data.size
+            (attestations.zip signers.toArray)).getD index.toNat none = some earliest ∧
           getBaseReward state total index = .ok base ∧ earliest.inclusionDelay ≠ 0 ∧
           (parts.getD index.toNat 0).toNat =
             (base.toNat - base.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat) /
               earliest.inclusionDelay.toNat) := by
   simp only [attesterInclusionRewards, bind_ok_iff, liftAccessor_ok] at own
   obtain ⟨attestations, attestationsOk, signers, signersOk, attesters, attestersOk,
-    total, totalOk, table, tableOk, folded⟩ := own
+    total, totalOk, folded⟩ := own
   have distinct := unslashedAmong_nodup attestersOk
-  refine ⟨attestations, signers, attesters, total, table, attestationsOk, signersOk, attestersOk,
-    totalOk, tableOk, fun index => ?_⟩
+  refine ⟨attestations, signers, attesters, total, attestationsOk, signersOk, attestersOk,
+    totalOk, fun index => ?_⟩
   -- Only the step of the validator itself changes its entry, and it starts at zero.
   have entry := foldlM_entry (entry := fun rewards : Array Gwei => rewards.getD index.toNat 0)
     (j := index.toNat) (fun rewards other next stepped differs => by
@@ -658,7 +654,6 @@ private theorem attesterInclusionRewards_getD (before : fork < .altair) {parts :
       obtain ⟨nonzero, rfl⟩ := inclusionAttesterReward_ok_iff.mp rewardOk
       have shareLe : (proposerReward preset base).toNat ≤ base.toNat := by
         rw [proposerReward, UInt64.toNat_div]; exact Nat.div_le_self _ _
-      rw [inclusion_join] at found
       refine ⟨earliest, base, found, baseOk, nonzero, ?_⟩
       rw [result, addDelta_getD_self added, start, replicate_getD_zero, UInt64.toNat_zero,
         Nat.zero_add, UInt64.toNat_div,
@@ -884,12 +879,11 @@ theorem attestationRewards_ideal_of_lt_altair {config : Config} (before : fork <
       ∀ attestations attesters, matching (getPreviousEpoch state) = .ok attestations →
         getUnslashedAttestingIndices state attestations = .ok attesters →
         entry.validatorIndex ∈ attesters)
-    (prompt : ∀ attestations signers table earliest,
+    (prompt : ∀ attestations signers earliest,
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations →
       attestations.toList.mapM (getPendingAttestingIndices state) = .ok signers →
-      earliestInclusions state.validators.data.size (attestations.zip signers.toArray) =
-        .ok table →
-      table.getD entry.validatorIndex.toNat none = some earliest →
+      (earliestInclusions state.validators.data.size (attestations.zip signers.toArray)).getD
+        entry.validatorIndex.toNat none = some earliest →
       earliest.inclusionDelay = 1) :
     ∃ rates ∈ ideal, (state.validators.data[entry.validatorIndex.toNat]?.map
         (·.effectiveBalance)) = some rates.effectiveBalance ∧
@@ -941,8 +935,8 @@ theorem attestationRewards_ideal_of_lt_altair {config : Config} (before : fork <
       (fun attesters signed => matched matching listedMatching attestations attesters attested
         signed) idealOk
   -- The attester part of its inclusion reward is that of an inclusion one slot after the vote.
-  obtain ⟨attestations, signers, attesters, total', table, sourceListed'', signersOk, amongOk,
-    totalOk', tableOk, parted⟩ := attesterInclusionRewards_getD before partsOk
+  obtain ⟨attestations, signers, attesters, total', sourceListed'', signersOk, amongOk, totalOk',
+    parted⟩ := attesterInclusionRewards_getD before partsOk
   obtain rfl := Except.ok.inj (totalOk.symm.trans totalOk')
   have signed : getUnslashedAttestingIndices state attestations = .ok attesters := by
     unfold getUnslashedAttestingIndices
@@ -950,7 +944,7 @@ theorem attestationRewards_ideal_of_lt_altair {config : Config} (before : fork <
     exact amongOk
   obtain ⟨earliest, base', found', baseOk', -, partValue⟩ := (parted entry.validatorIndex).2
     (matched _ (by simp) attestations attesters sourceListed'' signed)
-  have delay := prompt attestations signers table earliest sourceListed'' signersOk tableOk found'
+  have delay := prompt attestations signers earliest sourceListed'' signersOk found'
   rw [getBaseReward_congr_of_getValidator firstRead read same, baseOk', Except.ok.injEq] at baseOk
   subst baseOk
   obtain ⟨-, rfl⟩ := inclusionAttesterReward_ok_iff.mp inclusionOk
@@ -1160,8 +1154,8 @@ private theorem attesterInclusionRewards_exists_ok (before : fork < .altair)
     ∃ parts, attesterInclusionRewards state before = .ok parts := by
   simp only [getInclusionDelayDeltas, bind_ok_iff, liftAccessor_ok] at inclusion
   obtain ⟨attestations, attestationsOk, signers, signersOk, attesters, attestersOk, total,
-    totalOk, table, tableOk, rewards, folded, -⟩ := inclusion
-  simp only [attesterInclusionRewards, attestationsOk, signersOk, attestersOk, totalOk, tableOk,
+    totalOk, rewards, folded, -⟩ := inclusion
+  simp only [attesterInclusionRewards, attestationsOk, signersOk, attestersOk, totalOk,
     liftAccessor, Except.mapError, bind, Except.bind]
   refine foldlM_exists_ok_of_le ?_ attesters _ _ rewards rfl (fun _ => le_refl _) folded
   intro low high index next sized below computed
@@ -1191,7 +1185,7 @@ private theorem attesterInclusionRewards_size {before : fork < .altair} {parts :
     (computed : attesterInclusionRewards state before = .ok parts) :
     parts.size = state.validators.data.size := by
   simp only [attesterInclusionRewards, bind_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, folded⟩ := computed
+  obtain ⟨_, _, _, _, _, _, _, _, folded⟩ := computed
   refine foldlM_ok_invariant (fun a : Array Gwei => a.size = state.validators.data.size)
     (fun _ _ _ size step => ?_) (by simp) folded
   split at step
@@ -2338,7 +2332,7 @@ theorem balanceRise_ok_iff {index : ValidatorIndex} {first second : BeaconState 
       ∃ earlier, first.balances.data[index.toNat]? = some earlier ∧
       ∃ later, second.balances.data[index.toNat]? = some later ∧
         Uint64.saturatingSub later earlier = rise := by
-  simp only [balanceRise, liftAccessor_ok, bind_ok_iff, rewardEntry_ok_iff, pure, Except.pure,
+  simp only [balanceRise, liftAccessor_ok, bind_ok_iff, getBalance_eq_ok_iff, pure, Except.pure,
     Except.ok.injEq]
 
 /-- Before Altair a block has no sync aggregate, and its attestations pay the proposer nothing. -/
@@ -2562,15 +2556,14 @@ private theorem balanceRise_error {index : ValidatorIndex} {first second : Beaco
     first.balances.data.size ≤ index.toNat ∧ error = .accessor (.indexOutOfRange index) := by
   by_cases inside : index.toNat < first.balances.data.size
   · have later : index.toNat < second.balances.data.size := by rwa [same.2]
-    simp only [balanceRise, rewardEntry_of_lt inside 0, rewardEntry_of_lt later 0,
-      liftAccessor, Except.mapError, ok_bind, pure, Except.pure] at failed
+    simp only [balanceRise, getBalance, Array.getElem?_eq_getElem inside,
+      Array.getElem?_eq_getElem later, liftAccessor, Except.mapError, bind, Except.bind, pure,
+      Except.pure] at failed
     cases failed
   · have past := Nat.le_of_not_lt inside
-    have read := rewardEntry_of_ge (entries := first.balances.data) past index.toNat_lt_size
-    rw [Nat.toUInt64_eq, UInt64.ofNat_toNat] at read
     refine ⟨past, ?_⟩
-    simp only [balanceRise, read, liftAccessor, bind, Except.bind, Except.mapError,
-      Except.error.injEq] at failed
+    simp only [balanceRise, getBalance, Array.getElem?_eq_none past, liftAccessor, bind,
+      Except.bind, Except.mapError, Except.error.injEq] at failed
     exact failed.symm
 
 /-- Where a block applies, its rewards fail only on overflow or a missing proposer balance.
@@ -2667,17 +2660,6 @@ theorem blockRewards_error_of_processBlock {config : Config} {checks : Signature
       exact .inl ((Except.error.inj failed).symm.trans overflow)
   · rw [proposersError] at failed
     exact .inl ((Except.error.inj failed).symm.trans overflow)
-
-/-- If a block applies and its proposer has a balance, the rewards fail only on overflow. -/
-theorem blockRewards_error_of_processBlock_of_balance {config : Config} {checks : SignatureChecks}
-    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
-    {after : BeaconState preset fork} {error : TransitionError}
-    (applied : processBlock config checks engine state block = .ok after)
-    (held : block.proposerIndex.toNat < state.balances.data.size)
-    (failed : blockRewards config checks engine state block = .error error) :
-    error = .accessor (.arith .overflow) :=
-  (blockRewards_error_of_processBlock applied failed).resolve_right fun missing =>
-    Nat.not_lt.mpr missing.1 held
 
 /-- The rewards of an imported block fail only on overflow or a missing proposer balance.
 

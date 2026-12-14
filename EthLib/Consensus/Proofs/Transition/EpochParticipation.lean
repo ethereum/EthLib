@@ -187,7 +187,7 @@ theorem updateInactivityScore_size {config : Config} {hit : Except TransitionErr
     (computed : updateInactivityScore config hit leaking scores index = .ok scores') :
     scores'.data.size = scores.data.size := by
   simp only [updateInactivityScore, bind_ok_iff] at computed
-  obtain ⟨_, _, _, _, computed⟩ := computed
+  obtain ⟨_, _, computed⟩ := computed
   split at computed
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, _, same⟩ := computed
@@ -284,16 +284,12 @@ private theorem updateInactivityScore_getElem? {config : Config}
       nextInactivityScore config (marks.getD index.toNat false) leaking score = .ok score' ∧
       scores'.data[index.toNat]? = some score') ∧
     ∀ j, j ≠ index.toNat → scores'.data[j]? = scores.data[j]? := by
-  simp only [updateInactivityScore, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨marks, marked, hit, read, computed⟩ := computed
+  simp only [updateInactivityScore, bind_ok_iff] at computed
+  obtain ⟨marks, marked, computed⟩ := computed
   split at computed
   · rename_i inside
     simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨score', next, rfl⟩ := computed
-    have found := rewardEntry_ok_iff.mp read
-    have value : marks.getD index.toNat false = hit := by
-      rw [Array.getD_eq_getD_getElem?, found, Option.getD_some]
-    rw [← value] at next
     refine ⟨⟨marks, scores.data[index.toNat], score', marked, by simp [inside], next, by simp⟩,
       fun j other => ?_⟩
     simp [Ne.symm other]

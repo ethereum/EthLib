@@ -79,20 +79,6 @@ theorem getEligibleValidatorIndices_ok {eligible : List ValidatorIndex}
       member.mpr ⟨inside, rfl⟩, by simp [ok, yes]⟩,
       toNat_eq (fits (state.validators.data[j], j) (member.mpr ⟨inside, rfl⟩) (by simp [ok, yes]))⟩
 
-/-- Before building the inclusion table, every signer has a registry position.
-
-The check also covers the signers that the filter removes for slashing. -/
-theorem signer_lt_of_unslashedAmong {signers : List (List ValidatorIndex)}
-    {attesters : List ValidatorIndex} (computed : unslashedAmong state signers = .ok attesters)
-    {indices : List ValidatorIndex} (listed : indices ∈ signers)
-    {index : ValidatorIndex} (signed : index ∈ indices) :
-    index.toNat < state.validators.data.size := by
-  unfold unslashedAmong at computed
-  obtain ⟨_, tested⟩ := filterM_ok_of_mem computed index
-    (mem_sortedSet.mpr (List.mem_flatten.mpr ⟨indices, listed, signed⟩))
-  obtain ⟨_, found, _⟩ := bind_ok_iff.mp tested
-  exact (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp found)).1
-
 /-- The unslashed attesters name each validator at most once. -/
 theorem unslashedAmong_nodup {signers : List (List ValidatorIndex)}
     {attesters : List ValidatorIndex} (computed : unslashedAmong state signers = .ok attesters) :
@@ -204,8 +190,7 @@ theorem addFlagDelta_getD_self {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.lengt
   refine ⟨addFlagDelta_reward computed (.inl unset), ?_⟩
   obtain ⟨rewards, penalties⟩ := deltas
   simp only [addFlagDelta, bind_ok_iff, liftAccessor_ok, baseOk, Except.ok.injEq,
-    exists_eq_left', exists_rewardEntry false, unset, Bool.false_eq_true, ↓reduceIte] at computed
-  obtain ⟨_, computed⟩ := computed
+    exists_eq_left', unset, Bool.false_eq_true, ↓reduceIte] at computed
   split at computed
   · rename_i head
     simp only [pure, Except.pure, Except.ok.injEq] at computed
@@ -227,8 +212,8 @@ theorem addFlagDelta_getD_of_ne {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.leng
       activeIncrements deltas index = .ok next) {j : Nat} (other : j ≠ index.toNat) :
     (next.1.getD j 0, next.2.getD j 0) = (deltas.1.getD j 0, deltas.2.getD j 0) := by
   obtain ⟨rewards, penalties⟩ := deltas
-  simp only [addFlagDelta, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, marked, _, computed⟩ := computed
+  simp only [addFlagDelta, bind_ok_iff] at computed
+  obtain ⟨_, _, computed⟩ := computed
   split at computed
   · simp only [bind_ok_iff] at computed
     obtain ⟨_, _, computed⟩ := computed
@@ -369,8 +354,8 @@ theorem addFlagDelta_getD_self_lt {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.le
       (next.2.getD index.toNat 0).toNat < (deltas.2.getD index.toNat 0).toNat + 2 ^ 58 := by
   have weight : WEIGHT_DENOMINATOR.toNat = 64 := rfl
   obtain ⟨rewards, penalties⟩ := deltas
-  simp only [addFlagDelta, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, marked, _, computed⟩ := computed
+  simp only [addFlagDelta, bind_ok_iff] at computed
+  obtain ⟨_, _, computed⟩ := computed
   split at computed
   · simp only [bind_ok_iff] at computed
     obtain ⟨_, _, computed⟩ := computed
@@ -444,8 +429,7 @@ theorem addInactivityScorePenalty_getD_of_ne {config : Config} {altair : .altair
     (computed : addInactivityScorePenalty config state altair targetMatched penalties index =
       .ok next)
     {j : Nat} (other : j ≠ index.toNat) : next.getD j 0 = penalties.getD j 0 := by
-  simp only [addInactivityScorePenalty, bind_ok_iff] at computed
-  obtain ⟨_, _, computed⟩ := computed
+  unfold addInactivityScorePenalty at computed
   split at computed
   · cases computed
     rfl
@@ -475,9 +459,8 @@ theorem addInactivityScorePenalty_getD_self {config : Config} {altair : .altair 
         validator.effectiveBalance.toNat * score.toNat / (config.INACTIVITY_SCORE_BIAS.toNat *
           (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat) := by
   unfold addInactivityScorePenalty at computed
-  simp only [missed, Bool.false_eq_true, ↓reduceIte, bind_ok_iff, liftAccessor_ok,
-    exists_rewardEntry false] at computed
-  obtain ⟨_, validator, validatorOk, computed⟩ := computed
+  simp only [missed, Bool.false_eq_true, ↓reduceIte, bind_ok_iff, liftAccessor_ok] at computed
+  obtain ⟨validator, validatorOk, computed⟩ := computed
   split at computed
   · rename_i score scoreOk
     simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff] at computed
@@ -570,8 +553,7 @@ private theorem addInactivityScorePenalty_getD_self_le {config : Config}
     (next.getD index.toNat 0).toNat ≤ (penalties.getD index.toNat 0).toNat +
       (2 ^ 64 - 1) / (config.INACTIVITY_SCORE_BIAS.toNat *
         (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat) := by
-  simp only [addInactivityScorePenalty, bind_ok_iff] at computed
-  obtain ⟨_, _, computed⟩ := computed
+  unfold addInactivityScorePenalty at computed
   split at computed
   -- A validator that hit the target pays nothing.
   · cases computed
@@ -698,7 +680,7 @@ theorem getAttestationComponentDeltas_getD {attestations : Array (PendingAttesta
       (deltas.1.getD j 0, deltas.2.getD j 0)) (j := j) (fun ⟨rewards, penalties⟩ index next step
         other => by
       simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
-      obtain ⟨_, _, _, _, ⟨_, _⟩, _, _, rewardsOk, _, penaltiesOk, rfl⟩ := step
+      obtain ⟨_, _, ⟨_, _⟩, _, _, rewardsOk, _, penaltiesOk, rfl⟩ := step
       rw [addDelta_getD_of_ne rewardsOk (Ne.symm other),
         addDelta_getD_of_ne penaltiesOk (Ne.symm other)]) distinct folded
   simp only [Array.getD_eq_getD_getElem?, Array.getElem?_replicate, inside, ↓reduceIte,
@@ -712,15 +694,15 @@ theorem getAttestationComponentDeltas_getD {attestations : Array (PendingAttesta
     obtain ⟨⟨lastRewards, lastPenalties⟩, next, start, step, result⟩ := entry.2 index member same
     obtain rfl : index = j.toUInt64 := UInt64.toNat_inj.mp (same.trans small.symm)
     simp only [Prod.mk.injEq] at start result
-    simp only [bind_ok_iff, liftAccessor_ok, exists_rewardEntry false, pure, Except.pure,
-      Except.ok.injEq] at step
-    obtain ⟨base, baseOk, _, ⟨reward, penalty⟩, delta, newRewards, rewardsOk, newPenalties,
+    simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at step
+    obtain ⟨base, baseOk, ⟨reward, penalty⟩, delta, newRewards, rewardsOk, newPenalties,
       penaltiesOk, rfl⟩ := step
     have rewardAdded := addDelta_getD_self rewardsOk
     have penaltyAdded := addDelta_getD_self penaltiesOk
     simp only [small, Array.getD_eq_getD_getElem?, start] at rewardAdded penaltyAdded
     refine ⟨base, baseOk, fun present => ?_, fun absent => ?_⟩
     · have marked := (markIndices_getD_iff indexable inside attesters).mpr present
+      rw [Array.getD_eq_getD_getElem?] at marked
       rw [small, marked] at delta
       obtain ⟨leak, leakOk, rfl, value⟩ := componentDelta_matched delta
       refine ⟨leak, leakOk, ?_, ?_⟩
@@ -731,6 +713,7 @@ theorem getAttestationComponentDeltas_getD {attestations : Array (PendingAttesta
         simp
     · have unmarked : (markIndices state.validators.data.size attesters).getD j false = false := by
         simpa using mt (markIndices_getD_iff indexable inside attesters).mp absent
+      rw [Array.getD_eq_getD_getElem?] at unmarked
       rw [small, unmarked, componentDelta_unmatched, Except.ok.injEq, Prod.mk.injEq] at delta
       obtain ⟨rfl, rfl⟩ := delta
       -- An absent signer earns nothing, by the merged theorem.
@@ -746,7 +729,7 @@ theorem addInactivityPenalty_getD_of_ne {total : Gwei} {delay : Epoch}
     (computed : addInactivityPenalty state total delay targetMatched penalties index = .ok next)
     {j : Nat} (other : j ≠ index.toNat) : next.getD j 0 = penalties.getD j 0 := by
   simp only [addInactivityPenalty, bind_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, paid, paidOk, _, _, computed⟩ := computed
+  obtain ⟨_, _, _, _, _, _, paid, paidOk, computed⟩ := computed
   rw [← addDelta_getD_of_ne paidOk other]
   split at computed
   · cases computed
@@ -778,8 +761,8 @@ theorem addInactivityPenalty_getD_self {total : Gwei} {delay : Epoch}
           validator.effectiveBalance.toNat * delay.toNat /
             (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat) := by
   simp only [addInactivityPenalty, bind_ok_iff, liftAccessor_ok, liftArith,
-    mapError_ok_iff, exists_rewardEntry false] at computed
-  obtain ⟨base, baseOk, full, fullOk, paidBack, paidBackOk, paid, paidOk, _, computed⟩ := computed
+    mapError_ok_iff] at computed
+  obtain ⟨base, baseOk, full, fullOk, paidBack, paidBackOk, paid, paidOk, computed⟩ := computed
   rw [mulChecked_ok_iff] at fullOk
   rw [subChecked_ok_iff] at paidBackOk
   have first := addDelta_getD_self paidOk
@@ -904,45 +887,40 @@ private theorem keepEarliest_keepEarliest (attestation : PendingAttestation pres
     · simp [keepEarliest, earlier]
 
 /-- The signers of one attestation each keep the earlier of their inclusion and this one. -/
-private theorem foldlM_signers_getElem? (attestation : PendingAttestation preset) (i : Nat) :
-    ∀ {signers : List ValidatorIndex} {best result : Array (Option (PendingAttestation preset))},
-      signers.foldlM (recordInclusion attestation) best = .ok result →
-        result[i]? = if signers.any (·.toNat == i) then
-          best[i]?.map (keepEarliest attestation) else best[i]?
-  | [], best, _, computed => by
-    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    simp
-  | index :: signers, best, result, computed => by
-    rw [List.foldlM_cons, bind_ok_iff] at computed
-    obtain ⟨middle, recorded, rest⟩ := computed
-    rw [foldlM_signers_getElem? attestation i rest]
+private theorem foldl_signers_getElem? (attestation : PendingAttestation preset) (i : Nat) :
+    ∀ (signers : List ValidatorIndex) (best : Array (Option (PendingAttestation preset))),
+      (signers.foldl (init := best) fun best index =>
+          match best.getD index.toNat none with
+          | some kept => if attestation.inclusionDelay < kept.inclusionDelay then
+              best.setIfInBounds index.toNat (some attestation) else best
+          | none => best.setIfInBounds index.toNat (some attestation))[i]? =
+        if signers.any (·.toNat == i) then best[i]?.map (keepEarliest attestation) else best[i]?
+  | [], best => by simp
+  | index :: signers, best => by
+    rw [List.foldl_cons, foldl_signers_getElem? attestation i signers]
     -- The step changes the entry of its own signer only, and keeps the earliest there.
-    have step : middle[i]? =
+    have step : (match best.getD index.toNat none with
+        | some kept => if attestation.inclusionDelay < kept.inclusionDelay then
+            best.setIfInBounds index.toNat (some attestation) else best
+        | none => best.setIfInBounds index.toNat (some attestation))[i]? =
         if index.toNat = i then best[i]?.map (keepEarliest attestation) else best[i]? := by
-      have inside := (recordInclusion_size recorded).1
-      rw [recordInclusion, dite_eq_left inside] at recorded
       by_cases same : index.toNat = i
       · subst same
-        rw [Array.getElem?_eq_getElem inside]
-        cases found : best[index.toNat] with
-        | none =>
-          rw [found] at recorded
-          cases recorded
-          simp [keepEarliest]
-        | some kept =>
-          rw [found] at recorded
-          by_cases earlier : attestation.inclusionDelay < kept.inclusionDelay
-          · simp only [earlier, ↓reduceIte, Except.ok.injEq] at recorded
-            subst recorded
-            simp [keepEarliest, earlier]
-          · simp only [earlier, ↓reduceIte, Except.ok.injEq] at recorded
-            subst recorded
-            simp [keepEarliest, earlier, Array.getElem?_eq_getElem inside, found]
-      · split at recorded
-        · split at recorded <;> cases recorded <;> simp [same]
-        · cases recorded
-          simp [same]
+        rw [Array.getD_eq_getD_getElem?]
+        by_cases inside : index.toNat < best.size
+        · rw [Array.getElem?_eq_getElem inside, Option.getD_some]
+          cases found : best[index.toNat] with
+          | none => simp [keepEarliest, inside]
+          | some kept =>
+            by_cases earlier : attestation.inclusionDelay < kept.inclusionDelay
+            · simp [keepEarliest, earlier, inside]
+            · simp [keepEarliest, earlier, Array.getElem?_eq_getElem inside, found]
+        · have outside : best[index.toNat]? = none := Array.getElem?_eq_none (by omega)
+          simp [Nat.le_of_not_lt inside]
+      · simp only [same, ↓reduceIte]
+        split
+        · split <;> simp [same]
+        · simp [same]
     rw [step]
     by_cases same : index.toNat = i
     · simp only [same, ↓reduceIte, List.any_cons, beq_self_eq_true, Bool.true_or]
@@ -1055,11 +1033,10 @@ Otherwise it has one of the attestations that list it, with the least inclusion 
 Every attestation before it in the list that lists the validator has a larger delay. -/
 theorem earliestInclusions_getD {size : Nat}
     {signed : Array (PendingAttestation preset × List ValidatorIndex)} {i : Nat}
-    {table : Array (Option (PendingAttestation preset))}
-    (computed : earliestInclusions size signed = .ok table) (inside : i < size) :
-    (table.getD i none = none ↔
+    (inside : i < size) :
+    ((earliestInclusions size signed).getD i none = none ↔
       ∀ pair ∈ signed.toList, ∀ signer ∈ pair.2, signer.toNat ≠ i) ∧
-    ∀ earliest, table.getD i none = some earliest →
+    ∀ earliest, (earliestInclusions size signed).getD i none = some earliest →
       ∃ k, ∃ listed : k < (attestationsListing signed.toList i).length,
         (attestationsListing signed.toList i)[k] = earliest ∧
         (∀ other ∈ attestationsListing signed.toList i,
@@ -1068,35 +1045,37 @@ theorem earliestInclusions_getD {size : Nat}
           (attestationsListing signed.toList i)[k'].inclusionDelay := by
   -- The entry of the validator keeps the earliest over the attestations that list it.
   have entry : ∀ (pairs : List (PendingAttestation preset × List ValidatorIndex))
-      (best result : Array (Option (PendingAttestation preset))),
-      (pairs.foldlM (init := best) fun best (attestation, signers) =>
-          signers.foldlM (recordInclusion attestation) best) = .ok result →
-        result[i]? = best[i]?.map fun kept => (attestationsListing pairs i).foldl
+      (best : Array (Option (PendingAttestation preset))),
+      (pairs.foldl (init := best) fun best (attestation, signers) =>
+          signers.foldl (init := best) fun best index =>
+            match best.getD index.toNat none with
+            | some kept => if attestation.inclusionDelay < kept.inclusionDelay then
+                best.setIfInBounds index.toNat (some attestation) else best
+            | none => best.setIfInBounds index.toNat (some attestation))[i]? =
+        best[i]?.map fun kept => (attestationsListing pairs i).foldl
           (fun kept attestation => keepEarliest attestation kept) kept := by
     intro pairs
     induction pairs with
     | nil =>
-      intro best result folded
-      simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at folded
-      subst folded
+      intro best
       simp [attestationsListing]
     | cons pair pairs ih =>
-      intro best result folded
+      intro best
       obtain ⟨attestation, signers⟩ := pair
-      rw [List.foldlM_cons, bind_ok_iff] at folded
-      obtain ⟨middle, step, rest⟩ := folded
-      rw [ih middle result rest, foldlM_signers_getElem? attestation i step]
+      rw [List.foldl_cons, ih, foldl_signers_getElem?]
       by_cases listed : signers.any (·.toNat == i)
       · simp only [listed, ↓reduceIte, Option.map_map, attestationsListing, List.filter_cons,
           List.map_cons, List.foldl_cons]
         rfl
       · simp only [listed, Bool.false_eq_true, ↓reduceIte, attestationsListing, List.filter_cons]
-  have kept : table[i]? =
+  have kept : (earliestInclusions size signed)[i]? =
       some ((attestationsListing signed.toList i).foldl
         (fun kept attestation => keepEarliest attestation kept) none) := by
-    refine (entry signed.toList (Array.replicate size none) table computed).trans ?_
+    unfold earliestInclusions
+    rw [← Array.foldl_toList]
+    refine (entry signed.toList (Array.replicate size none)).trans ?_
     simp [inside]
-  have found : table.getD i none =
+  have found : (earliestInclusions size signed).getD i none =
       (attestationsListing signed.toList i).foldl
         (fun kept attestation => keepEarliest attestation kept) none := by
     rw [Array.getD_eq_getD_getElem?, kept, Option.getD_some]
@@ -1143,7 +1122,7 @@ theorem addInclusionReward_getD {total : Gwei}
           if index.toNat = j then
             (base.toNat - base.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat) /
               attestation.inclusionDelay.toNat else 0) := by
-  simp only [addInclusionReward, inclusion_join] at computed
+  unfold addInclusionReward at computed
   split at computed
   · rename_i attestation found
     simp only [bind_ok_iff, liftAccessor_ok] at computed
@@ -1197,13 +1176,11 @@ theorem getInclusionDelayDeltas_getD (before : fork < .altair) {rewards penaltie
     (computed : getInclusionDelayDeltas state before = .ok (rewards, penalties)) :
     -- They hold no penalty.
     (∀ j, penalties.getD j 0 = 0) ∧
-    ∃ attestations signers attesters total table,
+    ∃ attestations signers attesters total,
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations ∧
       attestations.toList.mapM (getPendingAttestingIndices state) = .ok signers ∧
       unslashedAmong state signers = .ok attesters ∧
       getTotalActiveBalance state = .ok total ∧
-      earliestInclusions state.validators.data.size (attestations.zip signers.toArray) =
-        .ok table ∧
       ∃ shares : List (ValidatorIndex × PendingAttestation preset × Gwei),
         shares.map (·.1) = attesters ∧
         -- Each unslashed signer of the matching source attestations has an earliest inclusion.
@@ -1211,7 +1188,8 @@ theorem getInclusionDelayDeltas_getD (before : fork < .altair) {rewards penaltie
         -- That inclusion has a nonzero inclusion delay.
         --
         -- The signer has a base reward.
-        (∀ share ∈ shares, table.getD share.1.toNat none = some share.2.1 ∧
+        (∀ share ∈ shares, (earliestInclusions state.validators.data.size
+            (attestations.zip signers.toArray)).getD share.1.toNat none = some share.2.1 ∧
           getBaseReward state total share.1 = .ok share.2.2 ∧ share.2.1.inclusionDelay ≠ 0) ∧
         -- The proposer of that inclusion earns the proposer share of that base reward.
         --
@@ -1229,11 +1207,11 @@ theorem getInclusionDelayDeltas_getD (before : fork < .altair) {rewards penaltie
   simp only [getInclusionDelayDeltas, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
     Except.ok.injEq, Prod.mk.injEq] at computed
   obtain ⟨attestations, attestationsOk, signers, signersOk, attesters, attestersOk, total,
-    totalOk, table, tableOk, rewards, folded, rfl, rfl⟩ := computed
+    totalOk, rewards, folded, rfl, rfl⟩ := computed
   have zero := replicate_getD_zero state.validators.data.size
   obtain ⟨shares, named, facts, sums⟩ := foldlM_addInclusionReward_getD folded
-  refine ⟨zero, attestations, signers, attesters, total, table, attestationsOk, signersOk,
-    attestersOk, totalOk, tableOk, shares, named, facts, fun j => ?_⟩
+  refine ⟨zero, attestations, signers, attesters, total, attestationsOk, signersOk, attestersOk,
+    totalOk, shares, named, facts, fun j => ?_⟩
   rw [sums j, zero j]
   simp
 
@@ -1260,7 +1238,7 @@ theorem getAttestationComponentDeltas_size {attestations : Array (PendingAttesta
       deltas.1.size = state.validators.data.size ∧ deltas.2.size = state.validators.data.size)
     (fun ⟨rewards, penalties⟩ index next sizes step => ?_) (by simp) folded
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
-  obtain ⟨_, _, _, _, _, _, _, rewardsOk, _, penaltiesOk, rfl⟩ := step
+  obtain ⟨_, _, _, _, _, rewardsOk, _, penaltiesOk, rfl⟩ := step
   exact ⟨(addDelta_size rewardsOk).trans sizes.1, (addDelta_size penaltiesOk).trans sizes.2⟩
 
 /-- The deltas of each participation flag cover the registry. -/
@@ -1274,7 +1252,7 @@ theorem getFlagIndexDeltas_size {altair : .altair ≤ fork}
       d.1.size = state.validators.data.size ∧ d.2.size = state.validators.data.size)
     (fun ⟨rewards, penalties⟩ _ _ sizes step => ?_) (by simp) folded
   simp only [addFlagDelta, bind_ok_iff] at step
-  obtain ⟨_, _, _, _, step⟩ := step
+  obtain ⟨_, _, step⟩ := step
   split at step
   · obtain ⟨_, _, step⟩ := bind_ok_iff.mp step
     split at step
@@ -1301,8 +1279,7 @@ theorem getInactivityPenaltyDeltas_size {config : Config} {deltas : Array Gwei �
     obtain ⟨_, _, _, _, _, folded, rfl⟩ := computed
     refine ⟨by simp, foldlM_ok_invariant (fun a : Array Gwei => a.size = state.validators.data.size)
       (fun _ _ _ size step => ?_) (by simp) folded⟩
-    simp only [addInactivityScorePenalty, bind_ok_iff] at step
-    obtain ⟨_, _, step⟩ := step
+    unfold addInactivityScorePenalty at step
     split at step
     · cases step
       exact size
@@ -1320,7 +1297,7 @@ theorem getInactivityPenaltyDeltas_size {config : Config} {deltas : Array Gwei �
         (fun a : Array Gwei => a.size = state.validators.data.size)
         (fun _ _ _ size step => ?_) (by simp) folded⟩
       simp only [addInactivityPenalty, bind_ok_iff] at step
-      obtain ⟨_, _, _, _, _, _, _, paid, _, _, step⟩ := step
+      obtain ⟨_, _, _, _, _, _, _, paid, step⟩ := step
       split at step
       · cases step
         exact (addDelta_size paid).trans size
@@ -1335,7 +1312,7 @@ theorem getInclusionDelayDeltas_size {before : fork < .altair} {deltas : Array G
     (computed : getInclusionDelayDeltas state before = .ok deltas) :
     deltas.1.size = state.validators.data.size ∧ deltas.2.size = state.validators.data.size := by
   simp only [getInclusionDelayDeltas, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, rfl⟩ := computed
+  obtain ⟨_, _, _, _, _, _, _, _, _, folded, rfl⟩ := computed
   refine ⟨foldlM_ok_invariant (fun a : Array Gwei => a.size = state.validators.data.size)
     (fun _ _ _ size step => ?_) (by simp) folded, by simp⟩
   unfold addInclusionReward at step
@@ -1345,43 +1322,30 @@ theorem getInclusionDelayDeltas_size {before : fork < .altair} {deltas : Array G
     exact (addDelta_size added).trans ((addDelta_size paid).trans size)
   · cases step
 
-/-- The sum has the length of every input, including when it is empty. -/
-theorem sumDeltas_size {first second third fourth result : Array Gwei}
-    (computed : sumDeltas first second third fourth = .ok result) :
-    result.size = first.size ∧ first.size = second.size ∧ first.size = third.size ∧
-      first.size = fourth.size := by
-  unfold sumDeltas at computed
-  split at computed
-  · exact ⟨by simpa using (array_mapM_ok computed).1, by assumption⟩
-  · simp [liftAccessor_ok, bind_ok_iff, throw, throwThe, MonadExceptOf.throw] at computed
-
-/-- When lengths differ, the sum reports the first missing position if it fits in 64 bits. -/
-theorem sumDeltas_error_of_size_ne {first second third fourth : Array Gwei}
-    (different : ¬ (first.size = second.size ∧ first.size = third.size ∧
-      first.size = fourth.size))
-    (small : min (min first.size second.size) (min third.size fourth.size) < 2 ^ 64) :
-    sumDeltas first second third fourth = .error (.accessor (.indexOutOfRange
-      (min (min first.size second.size) (min third.size fourth.size)).toUInt64)) := by
-  rw [sumDeltas, ite_eq_right different]
-  simp only [liftAccessor, liftArith, ofNatChecked_of_lt small, Except.mapError, bind, Except.bind]
-  rfl
-
-/-- The sums of four lists of deltas, read at any index.
-
-Below the size of the first list, an entry is the sum of the four at its index, without overflow.
-
-Each of the other lists has an entry at that index.
-
-Past the end of the result, the formula reads the entry with a default of zero. -/
-theorem sumDeltas_getD {first second third fourth result : Array Gwei}
-    (computed : sumDeltas first second third fourth = .ok result) (j : Nat) :
-    (result.getD j 0).toNat = if j < first.size then (first.getD j 0).toNat +
-      (second.getD j 0).toNat + (third.getD j 0).toNat + (fourth.getD j 0).toNat else 0 := by
-  have sizesOk := (sumDeltas_size computed).2
-  rw [sumDeltas, ite_eq_left sizesOk] at computed
+/-- A successful sum has one entry per position, and each list covers those positions. -/
+theorem sumDeltas_size {size : Nat} {first second third fourth result : Array Gwei}
+    (computed : sumDeltas size first second third fourth = .ok result) :
+    result.size = size ∧ size ≤ first.size ∧ size ≤ second.size ∧ size ≤ third.size ∧
+      size ≤ fourth.size := by
   obtain ⟨sizes, entries⟩ := array_mapM_ok computed
   rw [Array.size_range] at sizes
-  by_cases inside : j < first.size
+  refine ⟨sizes, ?_⟩
+  -- The last position is read from each list.
+  rcases Nat.eq_zero_or_pos size with empty | positive
+  · simp [empty]
+  have entry := entries (size - 1) (by simp; omega) (by omega)
+  simp only [Array.getElem_range, liftAccessor_ok, bind_ok_iff, exists_rewardEntry (0 : Gwei)]
+    at entry
+  omega
+
+/-- Below the size, an entry of the sums is the sum of the four entries, without overflow. -/
+theorem sumDeltas_getD {size : Nat} {first second third fourth result : Array Gwei}
+    (computed : sumDeltas size first second third fourth = .ok result) (j : Nat) :
+    (result.getD j 0).toNat = if j < size then (first.getD j 0).toNat +
+      (second.getD j 0).toNat + (third.getD j 0).toNat + (fourth.getD j 0).toNat else 0 := by
+  obtain ⟨sizes, entries⟩ := array_mapM_ok computed
+  rw [Array.size_range] at sizes
+  by_cases inside : j < size
   · simp only [inside, ↓reduceIte]
     have entry := entries j (by simpa using inside) (sizes ▸ inside)
     simp only [Array.getElem_range, liftAccessor_ok, liftArith, mapError_ok_iff,
@@ -1419,18 +1383,12 @@ theorem getAttestationDeltas_getD {config : Config} (before : fork < .altair)
     summedPenalties, penaltiesOk, computed⟩ := computed
   simp only [Prod.mk.injEq] at computed
   obtain ⟨rfl, rfl⟩ := computed
-  -- The source deltas have one entry for each validator, so every validator has a sum.
-  have sizes : sourceRewards.size = state.validators.data.size ∧
-      sourcePenalties.size = state.validators.data.size := by
-    simp only [getSourceDeltas, bind_ok_iff] at sourceOk
-    obtain ⟨_, _, sourceOk⟩ := sourceOk
-    exact getAttestationComponentDeltas_size sourceOk
   refine ⟨_, _, _, _, _, sourceOk, targetOk, headOk, inclusionOk, inactivityOk,
     fun j inside => ⟨?_, ?_⟩⟩
   · rw [sumDeltas_getD rewardsOk j]
-    simp only [show j < sourceRewards.size from sizes.1 ▸ inside, ↓reduceIte]
+    simp only [inside, ↓reduceIte]
   · rw [sumDeltas_getD penaltiesOk j]
-    simp only [show j < sourcePenalties.size from sizes.2 ▸ inside, ↓reduceIte]
+    simp only [inside, ↓reduceIte]
 
 section
 

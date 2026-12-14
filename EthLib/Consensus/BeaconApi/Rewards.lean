@@ -151,9 +151,9 @@ def attesterInclusionRewards (state : BeaconState preset fork) (before : fork < 
   let attesters ← liftAccessor (unslashedAmong state signers)
   let total ← liftAccessor (getTotalActiveBalance state)
   -- For each attester, the first of its attestations with the least inclusion delay.
-  let earliest ← liftAccessor (earliestInclusions size (attestations.zip signers.toArray))
+  let earliest := earliestInclusions size (attestations.zip signers.toArray)
   attesters.foldlM (init := Array.replicate size 0) fun rewards index => do
-    let some attestation := earliest[index.toNat]?.join
+    let some attestation := earliest.getD index.toNat none
       | throw (.accessor (.indexOutOfRange index))
     let base ← liftAccessor (getBaseReward state total index)
     -- The attester's own part: (b - p) / d rounded down, with b its base reward and d that delay.
@@ -472,13 +472,11 @@ def BlockRewards.toJson (rewards : BlockRewards) : Json :=
     ("proposer_slashings", uintJson rewards.proposerSlashings),
     ("attester_slashings", uintJson rewards.attesterSlashings)]
 
-/-- The rise of a validator balance, or zero when the balance did not rise.
-
-The validator must have a balance in both states. -/
+/-- The rise of a validator balance, or zero if it did not rise; a missing balance is an error. -/
 def balanceRise (index : ValidatorIndex) (state after : BeaconState preset fork) :
     Except TransitionError Gwei := liftAccessor do
-  let old ← rewardEntry state.balances.data index.toNat
-  let new ← rewardEntry after.balances.data index.toNat
+  let old ← getBalance state index
+  let new ← getBalance after index
   return Uint64.saturatingSub new old
 
 /-- A proposer slashing of a block, with what the proposer earns for it added to a sum. -/

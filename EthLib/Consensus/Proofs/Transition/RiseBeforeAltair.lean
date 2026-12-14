@@ -255,9 +255,8 @@ theorem processRewardsAndPenalties_credit_le_of_lt_altair {state after : BeaconS
   obtain ⟨⟨sourceRewards, sourcePenalties⟩, ⟨targetRewards, targetPenalties⟩,
     ⟨headRewards, headPenalties⟩, ⟨inclusionRewards, inclusionPenalties⟩, inactivity, sourceOk,
     targetOk, headOk, inclusionOk, -, entries⟩ := getAttestationDeltas_getD before deltasOk
-  obtain ⟨-, attestations, signers, attesters, total', _, matching, signersOk, among, totalOk,
-    tableOk, shares, named, facts, inclusionEntries⟩ :=
-    getInclusionDelayDeltas_getD before inclusionOk
+  obtain ⟨-, attestations, signers, attesters, total', matching, signersOk, among, totalOk,
+    shares, named, facts, inclusionEntries⟩ := getInclusionDelayDeltas_getD before inclusionOk
   -- After the genesis epoch, the source votes of the previous epoch are its pending list.
   have distinctEpochs : getPreviousEpoch state ≠ getCurrentEpoch state := by
     intro same
@@ -388,7 +387,7 @@ theorem processRewardsAndPenalties_credit_le_of_lt_altair {state after : BeaconS
       obtain ⟨share, member, rfl⟩ := List.mem_map.mp held
       exact ite_eq_right fun same => none ⟨share, member, same⟩
     -- Its attestation is the earliest inclusion of its attester, a source vote.
-    obtain ⟨k, inRange, earliest, -, -⟩ := (earliestInclusions_getD tableOk
+    obtain ⟨k, inRange, earliest, -, -⟩ := (earliestInclusions_getD
       (registered _ (shareMember share member))).2 share.2.1 (facts share member).1
     have listing := earliest ▸ List.getElem_mem inRange
     unfold attestationsListing at listing

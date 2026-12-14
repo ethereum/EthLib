@@ -10274,15 +10274,10 @@ After the first epoch, `attestationRewards_ok` shows that the total rewards exis
 No theorem says the same of the ideal rewards.
 `netDelta_ok_iff` shows that each net amount requires both a reward and a penalty at the validator's index.
 `rewardEntry_ok_iff` and `applyDeltas_eq_ok_iff` (`Consensus/Proofs/Transition/EpochRewards.lean`) give the exact conditions for reading an entry and applying both amounts to a balance.
-Before Altair the transition adds four arrays of amounts at a time.
-`sumDeltas_size` and `sumDeltas_error_of_size_ne` (`Consensus/Proofs/Transition/RewardDeltas.lean`) show that the lengths must agree and that a mismatch reports the first missing position if it fits in 64 bits.
+Before Altair the transition adds four arrays of amounts at each position of the registry, as the source does.
+`sumDeltas_size` (`Consensus/Proofs/Transition/RewardDeltas.lean`) shows that a sum succeeds only when each array has an entry at each of those positions.
 `attestationRewards_parts_of_altair` and `attestationRewards_parts_of_lt_altair` show that each part is the reward minus the penalty of the deltas of its kind.
-Before Altair, `earliestInclusions_exists_ok_iff` (`Consensus/Proofs/Transition/EpochRewards.lean`) shows that the table of earliest inclusions exists exactly when every signer has a registry position.
-`signer_lt_of_unslashedAmong` (`Consensus/Proofs/Transition/RewardDeltas.lean`) supplies this bound even for signers that the filter removes for slashing.
-`earliestInclusions_getD` in that file shows that ties at the least delay go to the first attestation in order.
-The inclusion part is the attester's own reward.
-`attesterInclusionRewards_split` shows that the inclusion deltas are those parts plus the proposer shares.
-`attestationRewards_inclusionDelay_le_of_lt_altair` shows that the part is at most the deltas.
+Before Altair the inclusion part is the attester's own reward; `attesterInclusionRewards_split` shows that the inclusion deltas are those parts plus the proposer shares, and `attestationRewards_inclusionDelay_le_of_lt_altair` that the part is at most the deltas.
 `attestationRewards_sum_of_altair` and `attestationRewards_sum_of_lt_altair` show that the parts add up to what the transition applies; before Altair the inclusion deltas take the place of the inclusion part.
 `attestationRewards_balance_of_lt_altair` and `attestationRewards_balance_of_altair` show that the rewards step moves the balance of the validator by exactly that sum.
 Before Altair they assume that the balance plus the reward covers the penalty, and from Altair that the penalties do not exceed the balance: a balance stops at zero, so a larger penalty moves it by less.
@@ -10373,7 +10368,7 @@ It assumes that the proposer has a balance, and that the block does not slash it
 It also assumes that the proposer holds no seat in the sync committee, whose reward or penalty its balance would add, and that the mixes span more than the seed lookahead plus two epochs, so that every step reads the same proposer.
 `blockRewards_error_of_processBlock` shows that, on a state where the block applies, only two errors can cause the block rewards to fail.
 The input state can lack a balance for the proposer, in which case the index of the proposer is out of range.
-With that balance present, `blockRewards_error_of_processBlock_of_balance` shows that only an overflow can cause failure.
+With that balance present, the second case is excluded, and only an overflow remains.
 A slashing sum, the sync product or a sum of the total would have to reach `2^64` Gwei, about `1.8 * 10^10` ether.
 No theorem bounds the balances of the states that a reachable store holds, so that case stays without a theorem.
 `blockRewards_error_of_fromParents` gives the same two possible errors for each block that a store took, other than the anchor.

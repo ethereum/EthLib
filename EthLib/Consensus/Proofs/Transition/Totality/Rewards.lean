@@ -259,7 +259,6 @@ private theorem addFlagDelta_exists_ok {flagIndex : Fin PARTICIPATION_FLAG_WEIGH
     (weighted : base.toNat * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat < 2 ^ 64)
     (fits : base.toNat * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat *
       participatingIncrements.toNat < 2 ^ 64)
-    (marked : index.toNat < participated.size)
     (insideRewards : index.toNat < rewards.size) (insidePenalties : index.toNat < penalties.size)
     (zeroRewards : rewards.getD index.toNat 0 = 0)
     (zeroPenalties : penalties.getD index.toNat 0 = 0) :
@@ -286,8 +285,7 @@ private theorem addFlagDelta_exists_ok {flagIndex : Fin PARTICIPATION_FLAG_WEIGH
   obtain ⟨rewarded, rewardedOk⟩ := addDelta_exists_ok_of_zero
     (base * PARTICIPATION_FLAG_WEIGHTS[flagIndex] * participatingIncrements /
       (activeIncrements * WEIGHT_DENOMINATOR)) insideRewards zeroRewards
-  have read := rewardEntry_ok_iff.mpr (Array.getElem?_eq_getElem marked)
-  simp only [addFlagDelta, read, based, leaking, liftAccessor, liftArith, weightOk, numeratorOk,
+  simp only [addFlagDelta, based, leaking, liftAccessor, liftArith, weightOk, numeratorOk,
     denominatorOk, divChecked, nonzero, ite_false, Except.mapError, bind, Except.bind,
     rewardedOk, penalizedOk]
   split
@@ -324,7 +322,6 @@ private theorem addInactivityScorePenalty_exists_ok {config : Config} (altair : 
       (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat < 2 ^ 64)
     (biased : config.INACTIVITY_SCORE_BIAS ≠ 0)
     (positive : (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT ≠ 0)
-    (marked : index.toNat < targetMatched.size)
     (inside : index.toNat < penalties.size) (zero : penalties.getD index.toNat 0 = 0) :
     ∃ next, addInactivityScorePenalty config state altair targetMatched penalties index =
       .ok next ∧ next.size = penalties.size := by
@@ -337,13 +334,12 @@ private theorem addInactivityScorePenalty_exists_ok {config : Config} (altair : 
     (validator.effectiveBalance * score /
       (config.INACTIVITY_SCORE_BIAS * (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT))
     inside zero
-  have hit := rewardEntry_ok_iff.mpr (Array.getElem?_eq_getElem marked)
-  simp only [addInactivityScorePenalty, hit, liftAccessor,
-    Except.mapError, bind, Except.bind]
+  unfold addInactivityScorePenalty
   split
   · exact ⟨_, rfl, rfl⟩
-  · simp only [getValidator, found, read, liftArith, mulChecked_of_lt product,
-      mulChecked_of_lt quotient, divChecked, nonzero, ite_false, Except.mapError, penalizedOk]
+  · simp only [getValidator, found, read, liftAccessor, liftArith, mulChecked_of_lt product,
+      mulChecked_of_lt quotient, divChecked, nonzero, ite_false, Except.mapError, bind,
+      Except.bind, penalizedOk]
     exact ⟨_, rfl, addDelta_size penalizedOk⟩
 
 /-- Some deltas apply when each balance of the registry plus its reward fits in 64 bits.
@@ -515,8 +511,7 @@ private theorem getFlagIndexDeltas_exists_ok {config : Config} {budget scoreBoun
             numerator)
       obtain ⟨next, stepped, sizeRewards, sizePenalties⟩ := addFlagDelta_exists_ok
         (participated := markIndices state.validators.data.size participating) leakOk
-        activeFits activePos based weighted fits (by rw [markIndices_size]; exact lt)
-        insideRewards insidePenalties zeroRewards
+        activeFits activePos based weighted fits insideRewards insidePenalties zeroRewards
         zeroPenalties
       refine ⟨next, stepped, fun other ne ⟨lt', insideRewards', insidePenalties', zeroRewards',
         zeroPenalties'⟩ => ?_⟩
@@ -637,8 +632,7 @@ private theorem getInactivityPenaltyDeltas_exists_ok {config : Config} {budget s
         (targetMatched := markIndices state.validators.data.size matching)
         (Array.getElem?_eq_getElem lt) (capped _ (Array.getElem_mem lt))
         (Array.getElem?_eq_getElem scoreInside) (scored _ (Array.getElem_mem scoreInside))
-        fit.scorePenalty (fit.penaltyQuotient fork) biased quotientPos
-        (by rw [markIndices_size]; exact lt) insideLast zero
+        fit.scorePenalty (fit.penaltyQuotient fork) biased quotientPos insideLast zero
       refine ⟨next, stepped, fun other ne ⟨lt', inside', zero'⟩ => ⟨lt', ?_, ?_⟩⟩
       · rw [size]
         exact inside'

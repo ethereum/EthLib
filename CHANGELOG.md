@@ -4656,17 +4656,14 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, pass one mark, reward or penalty for each validator to the corresponding consensus reward helpers.
-  A missing entry now causes an error.
-  `sumDeltas` (`Consensus/Transition/EpochRewards.lean`) requires four arrays of equal length, even when the first is empty.
-  `earliestInclusions` (same file) now returns its table in `Except AccessorError`.
-  Handle `indexOutOfRange` when any signer lacks a registry position.
-  The inclusion theorems now name the table and its successful construction.
-  `applyDeltas_eq_ok_iff` now includes both array bounds, and `applyAllDeltas_exists_ok` requires both arrays to cover the registry.
-  In `Consensus/BeaconApi/Rewards.lean`, handle `Except TransitionError` from `netDelta`, which subtracts the penalty from the reward, and `balanceRise`, which compares two balances.
+- In Lean, the consensus reward helpers now reject a missing reward, penalty or balance where they read it as zero ([#6358](https://github.com/ethereum/EthLib/pull/6358)).
+  The source indexes those lists, and a missing entry raises there.
+  `applyDeltas` (`Consensus/Transition/EpochRewards.lean`) reads both amounts with `rewardEntry`, so `applyDeltas_eq_ok_iff` now includes both array bounds, and `applyAllDeltas_exists_ok` requires both arrays to cover the registry.
+  `sumDeltas` (same file) now takes the number of positions to sum, the size of the registry, and fails when an array lacks an entry below it; entries past it are not read.
+  The participation marks still read a missing mark as not set, as the source tests membership in a set.
+  In `Consensus/BeaconApi/Rewards.lean`, handle `Except TransitionError` from `netDelta`, which subtracts the penalty from the reward, and from `balanceRise`, which reads both balances with `getBalance`.
   The attestation reward theorems now give successful reads for the components and state their sums as differences of amounts.
-  The block rewards can fail with a missing proposer balance as well as an overflow when the block applies.
-  Use `blockRewards_error_of_processBlock_of_balance` for the overflow guarantee when the input has that balance.
+  The block rewards can fail with a missing proposer balance as well as an overflow when the block applies, and `blockRewards_error_of_processBlock` and its store forms now state both cases.
   In Python, `consensus.api_block_rewards` reports a missing proposer balance as `ConsensusError` with code 500.
   For the same failure, `consensus.api_consensus_block_value` raises `TransitionError` with code 1.
   The Python signatures and the JSON of successful answers stay the same.

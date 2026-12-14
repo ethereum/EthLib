@@ -77,9 +77,7 @@ def getEligibleValidatorIndices (state : BeaconState preset fork) :
       return some (← liftAccessor (liftArith (ofNatChecked position)))
     else return none
 
-/-- A mark or an amount at a validator position.
-
-A missing entry is an error even when the corresponding reward could be zero. -/
+/-- An amount at a validator position; a missing entry is an error, not a zero. -/
 def rewardEntry {α : Type} (entries : Array α) (position : Nat) : Except AccessorError α := do
   if inside : position < entries.size then return entries[position]
   throw (.indexOutOfRange (← liftArith (ofNatChecked position)))
@@ -133,8 +131,8 @@ def getAttestationComponentDeltas (state : BeaconState preset fork)
   (← getEligibleValidatorIndices state).foldlM (init := (zeros, zeros))
     fun (rewards, penalties) index => do
       let base ← liftAccessor (getBaseReward state total index)
-      let hit ← liftAccessor (rewardEntry matched index.toNat)
-      let (reward, penalty) ← componentDelta state hit base attestingBalance total
+      let (reward, penalty) ←
+        componentDelta state (matched.getD index.toNat false) base attestingBalance total
       return (← addDelta rewards index reward, ← addDelta penalties index penalty)
 
 /-- Before Altair: the rewards and penalties of each validator for its source vote. -/
@@ -158,25 +156,19 @@ def getHeadDeltas (state : BeaconState preset fork) (before : fork < .altair) :
   getAttestationComponentDeltas state
     (← getMatchingHeadAttestations state before (getPreviousEpoch state))
 
-/-- Record a signer's earlier inclusion, keeping the first one on a tie. -/
-def recordInclusion (attestation : PendingAttestation preset)
-    (best : Array (Option (PendingAttestation preset))) (index : ValidatorIndex) :
-    Except AccessorError (Array (Option (PendingAttestation preset))) :=
-  if inside : index.toNat < best.size then
-    match best[index.toNat] with
-    | some kept => if attestation.inclusionDelay < kept.inclusionDelay then
-        .ok (best.set index.toNat (some attestation)) else .ok best
-    | none => .ok (best.set index.toNat (some attestation))
-  else .error (.indexOutOfRange index)
-
-/-- The first included attestation with the least inclusion delay for each registry position.
-
-Every signer must have a position in the registry. -/
+/-- The first included attestation with the least inclusion delay, for each signer. -/
 def earliestInclusions (size : Nat)
     (signed : Array (PendingAttestation preset × List ValidatorIndex)) :
-    Except AccessorError (Array (Option (PendingAttestation preset))) :=
-  signed.toList.foldlM (init := Array.replicate size none) fun best (attestation, signers) =>
-    signers.foldlM (recordInclusion attestation) best
+    Array (Option (PendingAttestation preset)) :=
+  -- An attestation replaces the one kept for a signer only with a strictly smaller delay.
+  --
+  -- So among equal delays the first in the list stays, as the rule requires.
+  signed.foldl (init := Array.replicate size none) fun best (attestation, signers) =>
+    signers.foldl (init := best) fun best index =>
+      match best.getD index.toNat none with
+      | some kept => if attestation.inclusionDelay < kept.inclusionDelay then
+          best.setIfInBounds index.toNat (some attestation) else best
+      | none => best.setIfInBounds index.toNat (some attestation)
 
 /-- The part of an inclusion reward that goes to the attester, for some base reward and delay.
 
@@ -196,7 +188,7 @@ def addInclusionReward (state : BeaconState preset fork) (totalActiveBalance : G
     (earliest : Array (Option (PendingAttestation preset))) (rewards : Array Gwei)
     (index : ValidatorIndex) : Except TransitionError (Array Gwei) := do
   -- The attestation with the least inclusion delay among those the attester signed.
-  let some attestation := earliest[index.toNat]?.join
+  let some attestation := earliest.getD index.toNat none
     | throw (.accessor (.indexOutOfRange index))
   let base ← liftAccessor (getBaseReward state totalActiveBalance index)
   -- The proposer that included it earns the proposer share of the base reward of the attester.
@@ -218,7 +210,7 @@ def getInclusionDelayDeltas (state : BeaconState preset fork) (before : fork < .
   -- The signers of each vote are read once, and one pass keeps the earliest inclusion of each.
   --
   -- The source looks the signers up again for each attester, with the same result.
-  let earliest ← liftAccessor (earliestInclusions size (attestations.zip signers.toArray))
+  let earliest := earliestInclusions size (attestations.zip signers.toArray)
   -- Each of them earns its inclusion reward, and its includer the proposer share.
   let rewards ← attesters.foldlM (addInclusionReward state total earliest) (Array.replicate size 0)
   -- There are no penalties.
@@ -233,7 +225,7 @@ def addInactivityPenalty (state : BeaconState preset fork) (totalActiveBalance :
   let full ← liftAccessor (liftArith (mulChecked BASE_REWARDS_PER_EPOCH base))
   let paidBack ← liftAccessor (liftArith (subChecked full (proposerReward preset base)))
   let penalties ← addDelta penalties index paidBack
-  if ← liftAccessor (rewardEntry targetMatched index.toNat) then pure penalties
+  if targetMatched.getD index.toNat false then pure penalties
   else do
     -- One that missed the target also pays `floor(e * delay / INACTIVITY_PENALTY_QUOTIENT)`.
     --
@@ -245,9 +237,9 @@ def addInactivityPenalty (state : BeaconState preset fork) (totalActiveBalance :
 /-- From Altair: the inactivity penalty of one eligible validator that missed the target. -/
 def addInactivityScorePenalty (config : Config) (state : BeaconState preset fork)
     (altair : .altair ≤ fork) (targetMatched : Array Bool) (penalties : Array Gwei)
-    (index : ValidatorIndex) : Except TransitionError (Array Gwei) := do
+    (index : ValidatorIndex) : Except TransitionError (Array Gwei) :=
   -- A validator that hit the target pays nothing.
-  if ← liftAccessor (rewardEntry targetMatched index.toNat) then pure penalties
+  if targetMatched.getD index.toNat false then pure penalties
   else do
     -- It pays `floor(e * s / (INACTIVITY_SCORE_BIAS * INACTIVITY_PENALTY_QUOTIENT))`.
     --
@@ -304,7 +296,7 @@ def addFlagDelta (state : BeaconState preset fork)
   -- The weight `w` of the flag and the base reward `b` of the validator.
   let weight := PARTICIPATION_FLAG_WEIGHTS[flagIndex]
   let base ← liftAccessor (getBaseReward state totalActiveBalance index)
-  if ← liftAccessor (rewardEntry participated index.toNat) then
+  if participated.getD index.toNat false then
     -- A validator that set the flag earns nothing in a leak.
     if ← isInInactivityLeak state then return (rewards, penalties)
     else
@@ -342,21 +334,16 @@ def getFlagIndexDeltas (state : BeaconState preset fork) (altair : .altair ≤ f
     (addFlagDelta state flagIndex (markIndices size participating) total
       (participatingBalance / increment) (total / increment)) (zeros, zeros)
 
-/-- The sums of four equally long lists of deltas, index by index, from left to right.
-
-If their lengths differ, the first missing entry is an error. -/
-def sumDeltas (first second third fourth : Array Gwei) : Except TransitionError (Array Gwei) :=
-  if first.size = second.size ∧ first.size = third.size ∧ first.size = fourth.size then
-    -- Entry `i` is the sum of entry `i` of each list, and a 64-bit overflow is an error.
-    (Array.range first.size).mapM fun i => liftAccessor do
-      let a ← rewardEntry first i
-      let b ← rewardEntry second i
-      let c ← rewardEntry third i
-      let d ← rewardEntry fourth i
-      liftArith do addChecked (← addChecked (← addChecked a b) c) d
-  else liftAccessor do
-    let position := min (min first.size second.size) (min third.size fourth.size)
-    throw (.indexOutOfRange (← liftArith (ofNatChecked position)))
+/-- The sums of four lists of deltas at each position below a size; a missing entry is an error. -/
+def sumDeltas (size : Nat) (first second third fourth : Array Gwei) :
+    Except TransitionError (Array Gwei) :=
+  -- Entry `i` is the sum of entry `i` of each list, and a 64-bit overflow is an error.
+  (Array.range size).mapM fun i => liftAccessor do
+    let a ← rewardEntry first i
+    let b ← rewardEntry second i
+    let c ← rewardEntry third i
+    let d ← rewardEntry fourth i
+    liftArith do addChecked (← addChecked (← addChecked a b) c) d
 
 /-- Before Altair: the rewards and the penalties of each validator for the previous epoch. -/
 def getAttestationDeltas (config : Config) (state : BeaconState preset fork)
@@ -371,8 +358,11 @@ def getAttestationDeltas (config : Config) (state : BeaconState preset fork)
   -- The rewards and the penalties are summed apart.
   --
   -- Inclusion has no penalty and inactivity no reward, so their zero lists are left out.
-  let rewards ← sumDeltas sourceRewards targetRewards headRewards inclusionRewards
-  let penalties ← sumDeltas sourcePenalties targetPenalties headPenalties inactivityPenalties
+  --
+  -- Each sum runs over the positions of the registry.
+  let size := state.validators.data.size
+  let rewards ← sumDeltas size sourceRewards targetRewards headRewards inclusionRewards
+  let penalties ← sumDeltas size sourcePenalties targetPenalties headPenalties inactivityPenalties
   return (rewards, penalties)
 
 /-- The state with the reward and then the penalty of the validator at a position applied.
