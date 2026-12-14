@@ -165,6 +165,26 @@ theorem checkChunks_ok_iff (nodes : List Bytes) :
     by_cases width : node.size = bytesPerChunk <;>
       simp [checkChunks, checkChunk_eq, width, Bind.bind, Except.bind, ih]
 
+/-- Checking two node lists in turn is checking the two joined. -/
+theorem checkChunks_append (first second : List Bytes) :
+    checkChunks (first ++ second) = (do checkChunks first; checkChunks second) := by
+  induction first with
+  | nil => simp [checkChunks, bind, Except.bind]
+  | cons head rest ih =>
+    simp only [List.cons_append, checkChunks, ih]
+    cases checkChunk head <;> simp [bind, Except.bind]
+
+/-- The width check fails exactly with the width of the first node that is not 32 bytes. -/
+theorem checkChunks_eq_error_iff (nodes : List Bytes) (fault : Err) :
+    checkChunks nodes = .error fault ↔
+      ∃ node, nodes.find? (fun n => n.size != bytesPerChunk) = some node ∧
+        .count bytesPerChunk node.size = fault := by
+  induction nodes with
+  | nil => simp [checkChunks]
+  | cons head rest ih =>
+    by_cases good : head.size = bytesPerChunk <;>
+      simp_all [checkChunks, checkChunk_eq, bind, Except.bind]
+
 /-- Root calculation succeeds exactly when the width checks and the unchecked rebuild pass. -/
 theorem calculateMerkleRoot_eq_ok_iff_unchecked {leaf rebuilt : Bytes} {proof : List Bytes}
     {index : Nat} :
@@ -353,13 +373,12 @@ private theorem checkChunks_error_of_prefix {node : Bytes} {suffix : List Bytes}
     (pre : List Bytes) (widths : ∀ n ∈ pre, n.size = bytesPerChunk)
     (nodeWidth : node.size ≠ bytesPerChunk) :
     checkChunks (pre ++ node :: suffix) = .error (.count bytesPerChunk node.size) := by
-  induction pre with
-  | nil => simp [checkChunks, checkChunk_eq, nodeWidth, Bind.bind, Except.bind]
-  | cons head rest ih =>
-    have headWidth := widths head (List.mem_cons_self ..)
-    have restWidths : ∀ n ∈ rest, n.size = bytesPerChunk :=
-      fun n member => widths n (List.mem_cons_of_mem head member)
-    simp [checkChunks, checkChunk_eq, headWidth, ih restWidths, Bind.bind, Except.bind]
+  rw [checkChunks_eq_error_iff]
+  refine ⟨node, ?_, rfl⟩
+  -- Every node of the prefix is 32 bytes, so the search passes over it.
+  have full : pre.find? (fun n => n.size != bytesPerChunk) = none := by
+    rw [List.find?_eq_none]; intro x hx; simp [widths x hx]
+  simp [List.find?_append, full, nodeWidth]
 
 /-- Past the index, length and leaf checks, the first node of the wrong width gives the error. -/
 theorem calculateMerkleRoot_eq_error_of_node_size_ne {leaf node : Bytes}

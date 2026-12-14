@@ -128,4 +128,25 @@ theorem rejectRelated_eq (indices : List Nat) :
   · simp [rejectRelated, empty, nodup, scan, bind, Except.bind, throw, throwThe,
       MonadExceptOf.throw]
 
+/-- The index checks never report an incomplete reconstruction. -/
+theorem getHelperIndices_ne_proofIncomplete (indices : List Nat) :
+    getHelperIndices indices ≠ .error .proofIncomplete := by
+  -- Each path check rejects a bad index or a nested claim, or continues to the next claim.
+  have paths (rest : List Nat) : rejectClaimPaths indices rest ≠ .error .proofIncomplete := by
+    induction rest with
+    | nil => simp [rejectClaimPaths]
+    | cons claim rest ih =>
+      rw [rejectClaimPaths_cons]
+      repeat' split
+      all_goals simp [ih]
+  have valid : rejectRelated indices ≠ .error .proofIncomplete := by
+    rw [rejectRelated_eq]
+    split
+    · simp
+    split
+    · simp
+    exact paths indices
+  cases checked : rejectRelated indices <;>
+    simp_all [getHelperIndices, claimPositions, bind, Except.bind, pure, Except.pure]
+
 end EthLib.Serialization.Ssz
