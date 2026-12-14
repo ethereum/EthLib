@@ -646,7 +646,7 @@ def consensus_get_custody_groups(name: str, node_id: int, custody_group_count: i
     ...
 
 def consensus_get_sampling_columns(name: str, node_id: int, custody_group_count: int, /) -> list[int]:
-    """The columns that a node samples at each slot, in the order of their groups."""
+    """The columns that a node samples at least, at each slot, in the order of their groups."""
     ...
 
 def consensus_compute_columns_for_custody_group(name: str, custody_group: int, /) -> list[int]:

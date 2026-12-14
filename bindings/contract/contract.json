@@ -3701,7 +3701,7 @@
    "docstring":
    "The custody groups of a node ID, in increasing order, as a list.\n\nThe arguments are the name of the configuration, the node ID and the custody group count."},
   {"summary":
-   "The columns that a node samples at each slot, in the order of their groups.",
+   "The columns that a node samples at least, at each slot, in the order of their groups.",
    "signature":
    "(name: str, node_id: int, custody_group_count: int) -> list[int]",
    "sequence_reader": null,
@@ -3715,7 +3715,7 @@
       {"constructor": "outOfFuel", "code": 3}]}],
    "error_class": "ConsensusError",
    "docstring":
-   "The columns that a node samples at each slot, in the order of their groups.\n\nThe arguments are the configuration name, the node ID and the custody group count."},
+   "The columns that a node samples at least, at each slot, in the order of their groups.\n\nThe arguments are the configuration name, the node ID and the custody group count."},
   {"summary": "The columns of a custody group, as a list.",
    "signature": "(name: str, custody_group: int) -> list[int]",
    "sequence_reader": null,
@@ -10881,7 +10881,7 @@
       {"constructor": "supportDiscountAboveMaximum", "code": 53}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The handler outcomes of a Fulu fork choice case with the sampling columns of a node.\n\nThe node ID and custody group count precede the usual arguments of the replay.\n\nAn invalid selection fails the call with code 0."},
+   "The handler outcomes of a Fulu fork choice case with the sampling columns of a node.\n\nThe node ID and custody group count precede the usual arguments of the replay.\n\nA fork other than Fulu, or a failed selection, fails the call with code 0."},
   {"summary":
    "Validate the messages of a topic in turn, against the store of an anchor and later blocks.",
    "signature":

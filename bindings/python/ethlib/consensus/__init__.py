@@ -72,7 +72,7 @@ def get_custody_groups(node_id: int, custody_group_count: int, name: str = "main
 def get_sampling_columns(
     node_id: int, custody_group_count: int, name: str = "mainnet"
 ) -> list[int]:
-    """The columns a node samples at each slot, or ConsensusError if the search fails."""
+    """The columns a node samples at least, at each slot, or ConsensusError if the search fails."""
     return _native.consensus_get_sampling_columns(name, node_id, custody_group_count)
 
 

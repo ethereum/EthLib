@@ -2175,8 +2175,10 @@ The same sources give the indices of the columns that the node samples for the b
 EthLib does not check that this list is the sampling columns of the node: the theorems hold for every list, and a node that samples no column checks no column.
 
 `BlockSources.withSampling` (`Consensus/ForkChoice/Sampling.lean`) puts the sampling columns of a node in front of the list for each block.
-It takes the node ID, custody group count and search fuel, and computes the selection before the source returns any columns.
-`BlockSources.withSampling_eq_ok_iff` (`Consensus/Proofs/ForkChoice/Sampling.lean`) characterizes it, so the sampling columns are in the list and the theorems on the custody columns below apply.
+Its arguments are the configuration, the preset, the node ID, the custody group count and the search fuel.
+It computes the selection before the source returns any columns.
+`BlockSources.withSampling_eq_ok_iff` (`Consensus/Proofs/ForkChoice/Sampling.lean`) characterizes it.
+The list then includes the sampling columns, which is the hypothesis of the theorems on the custody columns below.
 
 At Fulu the check of a block runs `isSampledDataAvailable` with the commitments of its body, and from Gloas the check of a payload runs `isSampledPayloadDataAvailable` with those of the bid of its block.
 Both run `sampledColumnsAvailable` (`Consensus/ForkChoice/Handlers.lean`).

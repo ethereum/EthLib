@@ -444,7 +444,7 @@
   "The custody groups of a node ID, in increasing order, as a list."
 
 #define DOC_consensus_get_sampling_columns \
-  "The columns that a node samples at each slot, in the order of their groups."
+  "The columns that a node samples at least, at each slot, in the order of their groups."
 
 #define DOC_consensus_compute_columns_for_custody_group \
   "The columns of a custody group, as a list."

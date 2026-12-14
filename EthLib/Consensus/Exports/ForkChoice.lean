@@ -318,8 +318,6 @@ private def replayForNode (args : ForkChoiceArgs)
   let fork ← forkOf fork.toUTF8
   let config ← configWithValue name replacements
   let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
-  let anchorState ← decodeInput (BeaconState preset fork) anchorState
-  let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
   let adjust ← match node with
     | none => pure id
     | some (nodeId, count) => do
@@ -328,6 +326,8 @@ private def replayForNode (args : ForkChoiceArgs)
       -- An invalid selection is an error of the call, before any step can fail.
       toResult none ((BlockSources.withSampling (fork := fork) config preset nodeId count
         custodyFuel).mapError fun e => UnreadArgument.mk (custodyErrorText e))
+  let anchorState ← decodeInput (BeaconState preset fork) anchorState
+  let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
   return (← replayForkChoice config checks anchorState anchorBlock steps adjust).2
 
 /-- The handler outcomes of each step of a fork choice case, from an anchor state and block.

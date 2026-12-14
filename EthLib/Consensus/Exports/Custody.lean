@@ -56,12 +56,12 @@ The arguments are the name of the configuration, the node ID and the custody gro
 @[export eth_consensus_get_custody_groups]
 def getCustodyGroupsExport (args : PyValue) : Result PyValue := pyExport getCustodyGroupsOf args
 
-/-- The sampling columns of a node, in the order of their groups. -/
+/-- The columns that a node samples at least, in the order of their groups. -/
 def getSamplingColumnsOf (args : String × NodeID × UInt64) : Result (List ColumnIndex) := do
   let (name, id, count) := args
   toResult none (getSamplingColumns (← configOf name) (← presetOf name) id count custodyFuel)
 
-/-- The columns that a node samples at each slot, in the order of their groups.
+/-- The columns that a node samples at least, at each slot, in the order of their groups.
 
 The arguments are the configuration name, the node ID and the custody group count. -/
 @[export eth_consensus_get_sampling_columns]
