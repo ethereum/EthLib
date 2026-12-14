@@ -8,18 +8,15 @@ import EthLib.Base.Proofs.MapM
 /-!
 # Proofs: the static rules of a frame transaction
 
-A passing frame transaction has 1 to 64 frames, at most 16 increasing nonce keys, and KZG blobs.
+A frame transaction that passes the static rules has one to 64 frames and at most 16 nonce keys.
+
+Its blob hashes start with the KZG version byte, and the full check adds the chain ID.
 
 The intrinsic gas and the floor never fall below the gas that their side pays for any bytes.
 
-Proof frames come first, assertion frames come last, and at most one frame checks expiry.
+Proof frames come first, assertion frames come last, and the nonce keys increase strictly.
 
-No atomic batch holds a verify or assertion frame, and the chain check precedes the static rules.
-
-Source: [EIP-8141, constraints][eip-8141] and [EIP-4844][eip-4844].
-
-[eip-8141]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#constraints
-[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#parameters
+At most one frame checks expiry, and an atomic batch holds no verify or assertion frame.
 -/
 
 @[expose] public section
@@ -111,7 +108,7 @@ theorem validateFrameTransaction_fork_le {fork : Fork} {tx : FrameTransaction}
   · rw [same]
     exact hegota
 
-/-- The check of a frame transaction passes exactly when the chain and the static rules pass. -/
+/-- A frame transaction passes its check exactly when its chain and its static rules pass. -/
 theorem checkFrameTransaction_eq_ok_iff {fork : Fork} {chainId : UInt64} {tx : FrameTransaction}
     {v : FrameValidation} :
     checkFrameTransaction fork chainId tx = .ok v ↔
@@ -126,7 +123,7 @@ theorem checkFrameTransaction_eq_ok_iff {fork : Fork} {chainId : UInt64} {tx : F
 
 /-- The check of a frame transaction fails exactly when the chain or the static rules fail.
 
-The chain check runs first, and a static failure wraps its frame error. -/
+A wrong chain gives the wrong-chain error first, and a static failure wraps its frame error. -/
 theorem checkFrameTransaction_eq_error_iff {fork : Fork} {chainId : UInt64}
     {tx : FrameTransaction} {e : TransactionError} :
     checkFrameTransaction fork chainId tx = .error e ↔
@@ -454,7 +451,7 @@ theorem validateFrameTransaction_nonceKeys {fork : Fork} {tx : FrameTransaction}
 
 /-! ## The blob versioned hashes -/
 
-/-- The blob version check passes exactly when every versioned hash starts with the KZG byte. -/
+/-- The blob version check passes exactly when each versioned hash has the KZG version byte. -/
 theorem checkBlobVersions_eq_ok_iff (hashes : List Cryptography.Kzg.VersionedHash) (index : Nat) :
     checkBlobVersions hashes index = .ok () ↔
       ∀ hash ∈ hashes, hash.bytes[0] = Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG := by
@@ -465,51 +462,7 @@ theorem checkBlobVersions_eq_ok_iff (hashes : List Cryptography.Kzg.VersionedHas
     rw [bind_unit_ok_iff, ensure_ok_iff, ih]
     simp
 
-/-- The blob version check fails exactly when some hash lacks the KZG version byte.
-
-The error names the first such hash and its index, counted from the starting index. -/
-theorem checkBlobVersions_eq_error_iff (hashes : List Cryptography.Kzg.VersionedHash)
-    (index : Nat) (e : FrameError) :
-    checkBlobVersions hashes index = .error e ↔
-      ∃ (position : Nat) (inside : position < hashes.length),
-        e = .invalidBlobVersionedHash (index + position) hashes[position] ∧
-          hashes[position].bytes[0] ≠ Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG ∧
-          ∀ (earlier : Nat) (before : earlier < position),
-            (hashes[earlier]'(Nat.lt_trans before inside)).bytes[0] =
-              Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG := by
-  induction hashes generalizing index with
-  | nil => simp [checkBlobVersions]
-  | cons hash rest ih =>
-    unfold checkBlobVersions
-    by_cases hvalid : hash.bytes[0] = Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG
-    · simp only [ensure, hvalid, ↓reduceIte, bind, Except.bind, ih (index + 1)]
-      constructor
-      · rintro ⟨position, inside, herr, hbad, hearlier⟩
-        refine ⟨position + 1, Nat.succ_lt_succ inside, ?_, hbad, ?_⟩
-        · simpa [Nat.add_assoc, Nat.add_comm 1 position] using herr
-        · intro earlier before
-          cases earlier with
-          | zero => exact hvalid
-          | succ earlier => exact hearlier earlier (Nat.lt_of_succ_lt_succ before)
-      · rintro ⟨position, inside, herr, hbad, hearlier⟩
-        cases position with
-        | zero => exact absurd hvalid hbad
-        | succ position =>
-          refine ⟨position, Nat.lt_of_succ_lt_succ inside, ?_, hbad, ?_⟩
-          · simpa [Nat.add_assoc, Nat.add_comm 1 position] using herr
-          · intro earlier before
-            exact hearlier (earlier + 1) (Nat.succ_lt_succ before)
-    · simp only [ensure, hvalid, ↓reduceIte, bind, Except.bind, Except.error.injEq]
-      constructor
-      · intro herr
-        exact ⟨0, Nat.zero_lt_succ _, by simpa using herr.symm, hvalid,
-          fun _ before => absurd before (Nat.not_lt_zero _)⟩
-      · rintro ⟨position, inside, herr, hbad, hearlier⟩
-        cases position with
-        | zero => simpa using herr.symm
-        | succ position => exact absurd (hearlier 0 (Nat.zero_lt_succ _)) hvalid
-
-/-- In a frame transaction that passes the static rules, each blob hash starts with the KZG byte. -/
+/-- Passing the static rules makes each blob hash start with the KZG version byte. -/
 theorem validateFrameTransaction_blobVersions {fork : Fork} {tx : FrameTransaction}
     {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
     ∀ hash ∈ tx.blobVersionedHashes,

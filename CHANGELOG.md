@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a frame transaction passes its check exactly when its chain ID matches and its static rules pass.
+  Its blob versioned hashes then start with the KZG version byte `0x01` ([#6354](https://github.com/ethereum/EthLib/pull/6354)).
+  `Execution/Proofs/Transactions/FrameValidity.lean`: `checkFrameTransaction_eq_ok_iff` and `checkFrameTransaction_eq_error_iff` (new) characterize a pass and a failure: a wrong chain ID first, then the error of the static rules.
+  `checkBlobVersions_eq_ok_iff` (new) characterizes the blob version check.
+  `validateFrameTransaction_blobVersions` (new) gives the version byte of each blob versioned hash of a passing transaction.
+  `validateFrameTransaction_of_check` moves from `Execution/Proofs/Transactions/FrameGasBound.lean` to `FrameValidity.lean`, with the same statement.
+  No existing statement changes.
 - In Lean on the PQ branch, a frame transaction passes the checks before its frames run exactly when each check passes.
   Otherwise it fails with the error of the first check that fails ([#6353](https://github.com/ethereum/EthLib/pull/6353)).
   `Execution/Proofs/Transactions/FrameInclusion.lean`: `checkFrameInclusion_eq_ok_iff` and `checkFrameInclusion_eq_error_iff` (new) characterize a pass and a failure.
