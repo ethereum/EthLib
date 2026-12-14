@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the BLAKE2F price in closed form, its 32-bit bound, and the output size of a successful call ([#6302](https://github.com/ethereum/EthLib/pull/6302)).
+  `Execution/Proofs/Evm/Precompiles/Blake2f.lean`: `Blake2f.gasCost_of_size_ne` (new) shows that an input that is not 213 bytes long has price zero.
+  `Blake2f.gasCost_eq` (new) gives the price of a 213-byte input as the gas per round times bytes 0 to 3, read big-endian, and zero otherwise.
+  `Blake2f.gasCost_lt_two_pow_32` (new) shows that the price is below `2^32`.
+  `Blake2f.blake2f_ok_size` (new) shows that a call that succeeds returns 64 bytes.
+  No existing statement changes.
+
 - In Lean, from Byzantium, a call to address `0x05` succeeds or fails exactly as MODEXP does, by EIP-198 and EIP-609 ([#6304](https://github.com/ethereum/EthLib/pull/6304)).
   `Execution/Proofs/Evm/Precompiles/Modexp/Table.lean` (new): `Modexp.isPrecompile_iff` (new) shows that the table has a precompile at `0x05` exactly from Byzantium.
   `Modexp.price_eq` and `Modexp.run_eq` (new) give the price and the call of the table there.

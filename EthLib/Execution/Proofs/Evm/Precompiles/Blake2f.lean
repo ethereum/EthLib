@@ -1,10 +1,8 @@
 module
 
 public import EthLib.Execution.Evm.Precompiles.Blake2f
-public import EthLib.Execution.Evm.Precompiles.Table
 import EthLib.Base.Proofs.Bytes
 import EthLib.Base.Proofs.CodeInjective
-import EthLib.Base.Proofs.MapM
 
 /-!
 # Proofs: `Precompiles.Blake2f`
@@ -330,11 +328,12 @@ theorem Blake2fError.code_injective (e₁ e₂ : Blake2fError) (h : e₁.code = 
 
 /-! ## The rounds price -/
 
-/-- An input of the wrong length has price zero. -/
+/-- An input that is not 213 bytes long has price zero. -/
 theorem gasCost_of_size_ne (data : ByteArray) (h : data.size ≠ INPUT_BYTES) :
     gasCost data = 0 := by
   simp [gasCost, Base.exactBytes?_of_size_ne h]
 
+/-- A byte of a 213-byte input is that byte of its array, read with a default it never uses. -/
 private theorem input_getElem_eq_getD (data : ByteArray) (h : data.size = INPUT_BYTES)
     (i : Nat) (hi : i < INPUT_BYTES) :
     (⟨data.data, h⟩ : Input)[i]'hi = data.data.getD i 0 := by
@@ -343,138 +342,37 @@ private theorem input_getElem_eq_getD (data : ByteArray) (h : data.size = INPUT_
   rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hlt, Option.getD_some]
   rfl
 
-/-- The price reads bytes 0 to 3 in big-endian order for a 213-byte input. -/
+/-- The price of a 213-byte input is the gas per round times bytes 0 to 3, read big-endian.
+
+Any other input has price zero. -/
 theorem gasCost_eq (data : ByteArray) :
     gasCost data =
       if data.size = INPUT_BYTES then
-        2 ^ 24 * (data.data.getD 0 0).toNat + 2 ^ 16 * (data.data.getD 1 0).toNat +
-        2 ^ 8 * (data.data.getD 2 0).toNat + (data.data.getD 3 0).toNat
+        GAS_PER_ROUND * (2 ^ 24 * (data.data.getD 0 0).toNat +
+          2 ^ 16 * (data.data.getD 1 0).toNat + 2 ^ 8 * (data.data.getD 2 0).toNat +
+          (data.data.getD 3 0).toNat)
       else 0 := by
   by_cases h : data.size = INPUT_BYTES
   · rw [ite_eq_left h, gasCost_of_size data h, readRounds_toNat]
-    simp only [input_getElem_eq_getD, GAS_PER_ROUND, Nat.one_mul]
+    simp only [input_getElem_eq_getD]
   · rw [ite_eq_right h, gasCost_of_size_ne data h]
 
-/-- The price fits in an unsigned 32-bit word. -/
-theorem gasCost_le (data : ByteArray) : gasCost data ≤ 2 ^ 32 - 1 := by
+/-- The price fits in an unsigned 32-bit word.
+
+It does because the rounds field has 4 bytes and EIP-152 charges one gas per round. -/
+theorem gasCost_lt_two_pow_32 (data : ByteArray) : gasCost data < 2 ^ 32 := by
   by_cases h : data.size = INPUT_BYTES
   · rw [gasCost_of_size data h, GAS_PER_ROUND, Nat.one_mul]
-    have bound : (readRounds ⟨data.data, h⟩).toNat < 2 ^ 32 :=
-      (readRounds ⟨data.data, h⟩).toNat_lt
-    omega
+    exact (readRounds ⟨data.data, h⟩).toNat_lt
   · rw [gasCost_of_size_ne data h]
-    exact Nat.zero_le _
+    exact Nat.two_pow_pos _
 
-/-! ## Calls at address `0x09` -/
+/-! ## The output size -/
 
-open EthLib.Base (Fork)
-
-/-- The table gives the BLAKE2F price at `0x09` from Istanbul. -/
-theorem price_eq_ite (fork : Fork) (data : ByteArray) :
-    price fork 0x09 data = if Fork.istanbul ≤ fork then some (gasCost data) else none := by
-  by_cases hf : Fork.istanbul ≤ fork <;> simp [price, isPrecompile, addedAt, hf]
-
-/-- The table runs BLAKE2F at `0x09` from Istanbul and wraps its errors. -/
-theorem run_eq_ite (fork : Fork) (data : ByteArray) (gas : Nat) :
-    run fork 0x09 data gas =
-      if Fork.istanbul ≤ fork then some ((blake2f data gas).mapError .blake2f) else none := by
-  by_cases hf : Fork.istanbul ≤ fork <;> simp [run, isPrecompile, addedAt, hf]
-
-/-- The table has no call result at `0x09` before Istanbul. -/
-theorem run_eq_none_iff (fork : Fork) (data : ByteArray) (gas : Nat) :
-    run fork 0x09 data gas = none ↔ ¬ Fork.istanbul ≤ fork := by
-  rw [run_eq_ite]
-  by_cases hf : Fork.istanbul ≤ fork <;> simp [hf]
-
-/-- Any price quoted at `0x09` is the BLAKE2F price. -/
-theorem price_eq_some_iff (fork : Fork) (data : ByteArray) (cost : Nat) :
-    price fork 0x09 data = some cost ↔ Fork.istanbul ≤ fork ∧ gasCost data = cost := by
-  rw [price_eq_ite]
-  by_cases hf : Fork.istanbul ≤ fork <;> simp [hf]
-
-/-- The table price fits in an unsigned 32-bit word and is zero for a wrong length. -/
-theorem price_bounds {fork : Fork} {data : ByteArray} {cost : Nat}
-    (hprice : price fork 0x09 data = some cost) :
-    cost ≤ 2 ^ 32 - 1 ∧ (data.size ≠ INPUT_BYTES → cost = 0) := by
-  obtain ⟨-, rfl⟩ := (price_eq_some_iff fork data cost).mp hprice
-  exact ⟨gasCost_le data, gasCost_of_size_ne data⟩
-
-/-- A nonzero price at `0x09` requires a 213-byte input. -/
-theorem size_eq_of_price_ne_zero {fork : Fork} {data : ByteArray} {cost : Nat}
-    (hprice : price fork 0x09 data = some cost) (hne : cost ≠ 0) :
-    data.size = INPUT_BYTES := by
-  by_cases h : data.size = INPUT_BYTES
-  · exact h
-  · exact (hne ((price_bounds hprice).2 h)).elim
-
-/-- A budget covers the price at `0x09` exactly from Istanbul and at the BLAKE2F price or above. -/
-theorem exists_price_le_iff (fork : Fork) (data : ByteArray) (budget : Nat) :
-    (∃ cost, price fork 0x09 data = some cost ∧ cost ≤ budget) ↔
-      Fork.istanbul ≤ fork ∧ gasCost data ≤ budget := by
-  simp only [price_eq_some_iff]
-  constructor
-  · rintro ⟨cost, ⟨hf, rfl⟩, hle⟩
-    exact ⟨hf, hle⟩
-  · rintro ⟨hf, hle⟩
-    exact ⟨gasCost data, ⟨hf, rfl⟩, hle⟩
-
-/-- A successful call to `0x09` returns 64 bytes. -/
-theorem run_ok_size {fork : Fork} {data : ByteArray} {gas : Nat} {out : ByteArray}
-    (hrun : run fork 0x09 data gas = some (.ok out)) : out.size = 64 := by
-  by_cases hf : Fork.istanbul ≤ fork
-  · rw [run_eq_ite, ite_eq_left hf, Option.some.injEq, Base.mapError_ok_iff] at hrun
-    obtain ⟨_, _, _, _, rfl⟩ := (blake2f_eq_ok_iff data gas out).mp hrun
-    simp [ByteArray.size, OUTPUT_BYTES]
-  · rw [run_eq_ite, ite_eq_right hf] at hrun
-    nomatch hrun
-
-/-- A call succeeds exactly from Istanbul with 213 bytes, enough gas and a flag of `0` or `1`. -/
-theorem run_exists_ok_iff (fork : Fork) (data : ByteArray) (gas : Nat) :
-    (∃ out, run fork 0x09 data gas = some (.ok out)) ↔
-      Fork.istanbul ≤ fork ∧ data.size = INPUT_BYTES ∧ gasCost data ≤ gas ∧
-        (data.data.getD 212 0 = 0 ∨ data.data.getD 212 0 = 1) := by
-  by_cases hf : Fork.istanbul ≤ fork
-  · simp only [run_eq_ite, ite_eq_left hf, Option.some.injEq, Base.mapError_ok_iff,
-      blake2f_eq_ok_iff]
-    constructor
-    · rintro ⟨_, hsize, hgas, flag, hflag, _⟩
-      refine ⟨hf, hsize, hgas, ?_⟩
-      cases flag
-      · exact Or.inl hflag
-      · exact Or.inr hflag
-    · rintro ⟨_, hsize, hgas, hflag⟩
-      rcases hflag with hflag | hflag
-      · exact ⟨_, hsize, hgas, false, hflag, rfl⟩
-      · exact ⟨_, hsize, hgas, true, hflag, rfl⟩
-  · simp [run_eq_ite, hf]
-
-/-- From Istanbul, a 213-byte call with enough gas has the same result at its price. -/
-theorem run_eq_gasCost_of_le {fork : Fork} (hf : Fork.istanbul ≤ fork) (data : ByteArray)
-    (hsize : data.size = INPUT_BYTES) {gas : Nat} (hgas : gasCost data ≤ gas) :
-    run fork 0x09 data gas = run fork 0x09 data (gasCost data) := by
-  simp only [run_eq_ite, ite_eq_left hf, blake2f_of_gas data hsize hgas,
-    blake2f_of_gas data hsize (Nat.le_refl (gasCost data))]
-
-/-- From Istanbul, a 213-byte call below its price returns the exact out-of-gas error. -/
-theorem run_outOfGas_of_lt {fork : Fork} (hf : Fork.istanbul ≤ fork) (data : ByteArray)
-    (hsize : data.size = INPUT_BYTES) {gas : Nat} (hgas : gas < gasCost data) :
-    run fork 0x09 data gas = some (.error (.blake2f (.outOfGas (gasCost data) gas))) := by
-  simp only [run_eq_ite, ite_eq_left hf, blake2f_outOfGas data hsize hgas, Except.mapError]
-
-/-- A call error at `0x09` has table code 7 and a BLAKE2F code of 1, 2 or 3. -/
-theorem run_error_code {fork : Fork} {data : ByteArray} {gas : Nat} {e : PrecompileError}
-    (hrun : run fork 0x09 data gas = some (.error e)) :
-    e.code = 7 ∧
-      ∃ err, e = .blake2f err ∧ (err.code = 1 ∨ err.code = 2 ∨ err.code = 3) := by
-  by_cases hf : Fork.istanbul ≤ fork
-  · rw [run_eq_ite, ite_eq_left hf, Option.some.injEq, Base.mapError_eq_error_iff] at hrun
-    obtain ⟨err, -, rfl⟩ := hrun
-    refine ⟨rfl, err, rfl, ?_⟩
-    cases err
-    · exact Or.inl rfl
-    · exact Or.inr (Or.inl rfl)
-    · exact Or.inr (Or.inr rfl)
-  · rw [run_eq_ite, ite_eq_right hf] at hrun
-    nomatch hrun
+/-- A call that succeeds returns 64 bytes. -/
+theorem blake2f_ok_size {data : ByteArray} {gas : Nat} {out : ByteArray}
+    (h : blake2f data gas = .ok out) : out.size = OUTPUT_BYTES := by
+  obtain ⟨-, -, -, -, rfl⟩ := (blake2f_eq_ok_iff data gas out).mp h
+  simp [ByteArray.size]
 
 end EthLib.Execution.Evm.Precompiles.Blake2f
