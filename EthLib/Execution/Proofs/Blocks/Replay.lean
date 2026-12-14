@@ -412,24 +412,70 @@ inductive ChainRun : BlockChain → List ((fork : Fork) × Block fork Transactio
       (tail : ChainRun (chain.addBlock block post) rest) :
       ChainRun chain (⟨fork, block⟩ :: rest)
 
+/-- A run of the given blocks from one chain to another, with a seal choice at each step. -/
+inductive ChainRunTo : BlockChain → List ((fork : Fork) × Block fork Transaction) →
+    BlockChain → Prop
+  /-- An empty run leaves the chain unchanged. -/
+  | nil (chain : BlockChain) : ChainRunTo chain [] chain
+  /-- The next block passes its transition and the run continues from the resulting chain. -/
+  | cons {chain last : BlockChain} {fork : Fork} {block : Block fork Transaction}
+      {post : State} {rest : List ((fork : Fork) × Block fork Transaction)} (checkSeal : Bool)
+      (transition : stateTransition chain block checkSeal = .ok post)
+      (tail : ChainRunTo (chain.addBlock block post) rest last) :
+      ChainRunTo chain (⟨fork, block⟩ :: rest) last
+
+/-- Forget the final chain of the run. -/
+theorem ChainRunTo.chainRun {chain last : BlockChain}
+    {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRunTo chain blocks last) :
+    ChainRun chain blocks := by
+  induction run with
+  | nil => exact .nil _
+  | cons checkSeal transition _ ih => exact .cons checkSeal transition ih
+
+/-- A run of blocks ends at some chain. -/
+theorem ChainRun.exists_chainRunTo {chain : BlockChain}
+    {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks) :
+    ∃ last, ChainRunTo chain blocks last := by
+  induction run with
+  | nil chain => exact ⟨chain, .nil chain⟩
+  | cons checkSeal transition _ ih =>
+    obtain ⟨last, tail⟩ := ih
+    exact ⟨last, .cons checkSeal transition tail⟩
+
+/-- The first `i` blocks reach the chain on which the block at `i` passes its transition.
+
+The rest of the run starts from the chain after that block. -/
+theorem ChainRun.exists_split {chain : BlockChain}
+    {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
+    {i : Nat} {fork : Fork} {block : Block fork Transaction}
+    (hAt : blocks[i]? = some ⟨fork, block⟩) :
+    ∃ before checkSeal post, ChainRunTo chain (blocks.take i) before ∧
+      stateTransition before block checkSeal = .ok post ∧
+      ChainRun (before.addBlock block post) (blocks.drop (i + 1)) := by
+  induction run generalizing i with
+  | nil => simp at hAt
+  | @cons chain f b post rest checkSeal transition tail ih =>
+    cases i with
+    | zero =>
+      -- At the first position the prefix is empty and the tail is the entire suffix.
+      simp only [List.getElem?_cons_zero, Option.some.injEq, Sigma.mk.injEq] at hAt
+      obtain ⟨rfl, hBlock⟩ := hAt
+      cases eq_of_heq hBlock
+      exact ⟨chain, checkSeal, post, .nil _, transition, tail⟩
+    | succ j =>
+      -- Prepend this transition to the prefix of the tail, keeping the same endpoint.
+      obtain ⟨before, checkSeal', post', prefixRun, transition', suffixRun⟩ := ih (i := j) hAt
+      exact ⟨before, checkSeal', post', .cons checkSeal transition prefixRun, transition',
+        suffixRun⟩
+
 /-- Each block of a run passes its transition on some chain. -/
 theorem ChainRun.exists_stateTransition {chain : BlockChain}
     {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
     {i : Nat} {fork : Fork} {block : Block fork Transaction}
     (hAt : blocks[i]? = some ⟨fork, block⟩) :
-    ∃ chain' checkSeal post, stateTransition chain' block checkSeal = .ok post := by
-  induction run generalizing i with
-  | nil => simp at hAt
-  | @cons chain f₀ b₀ post rest checkSeal transition tail ih =>
-    cases i with
-    | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq, Sigma.mk.injEq] at hAt
-      obtain ⟨rfl, hBlock⟩ := hAt
-      cases eq_of_heq hBlock
-      exact ⟨chain, checkSeal, post, transition⟩
-    | succ j =>
-      simp only [List.getElem?_cons_succ] at hAt
-      exact ih hAt
+    ∃ chain' checkSeal post, stateTransition chain' block checkSeal = .ok post :=
+  let ⟨before, checkSeal, post, _, transition, _⟩ := run.exists_split hAt
+  ⟨before, checkSeal, post, transition⟩
 
 /-- The transaction at position `j` of the block at position `i`, with the fork of its block. -/
 def transactionAt (blocks : List ((fork : Fork) × Block fork Transaction)) (i j : Nat) :
