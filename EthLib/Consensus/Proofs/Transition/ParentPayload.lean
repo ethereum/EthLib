@@ -120,7 +120,7 @@ theorem ExecutionRequests.toFork_toFork_glamsterdam
   simp only [ExecutionRequests.toFork]
   congr <;> funext since <;> first | exact absurd since (by decide) | simp [gloas, since]
 
-/-- Requests from before Heze, in the form of any fork, hold no PQ registration. -/
+/-- Requests from before Heze, in the form of any fork from Gloas, hold no PQ registration. -/
 theorem ExecutionRequests.pqCount_toFork_of_lt_hegota {source : Base.Fork}
     (requests : ExecutionRequests preset source) (early : source < .hegota) (target : Base.Fork)
     (gloas : .glamsterdam ≤ target) : (requests.toFork target gloas).pqCount = 0 := by
@@ -140,9 +140,9 @@ theorem parentRequestsRoot_toFork_hegota {parentBid : ExecutionPayloadBid preset
     ExecutionRequests.pqCount_toFork_of_lt_hegota requests (by decide)]
   simp only [↓reduceIte, ExecutionRequests.toFork_toFork_glamsterdam]
 
-/-- At Heze, the requests for a full parent of a slot from the fork on take their own root.
+/-- Before PQ, the requests for a full parent of a slot from the Heze fork on take their own root.
 
-That root is the root of all seven lists. -/
+At Heze, that root is the root of all seven lists. -/
 theorem parentRequestsRoot_of_heze_parent {parentBid : ExecutionPayloadBid preset fork}
     {requests : ExecutionRequests preset fork} (early : fork < .pq)
     (late : config.HEZE_FORK_EPOCH ≤ computeEpochAtSlot preset parentBid.slot) :
@@ -455,10 +455,10 @@ theorem processParentExecutionPayload_of_full_before {body : BeaconBlockBody pre
   rw [parentRequestsRoot_of_before heze early before, ite_eq_left none]
   exact liftSsz_ok.mpr rooted
 
-/-- At Heze, a full parent of a slot from the fork on gives the state of its payload.
+/-- Before PQ, a full parent of a slot from the Heze fork on gives the state of its payload.
 
-When the root of all seven lists of its requests is the root in the parent bid, the payload of
-the parent applies. -/
+The payload applies when the root of the requests, all seven lists at Heze, is the root in its bid.
+-/
 theorem processParentExecutionPayload_of_full_heze_parent {body : BeaconBlockBody preset fork}
     (early : fork < .pq)
     (full : (body.signedExecutionPayloadBid gloas).message.parentBlockHash =
@@ -515,9 +515,9 @@ theorem ExecutionRequests.names_of_heze (heze : .hegota ≤ fork) (early : fork 
     ↓reduceIte,
     List.cons_append, List.nil_append, List.append_nil]
 
-/-- At Heze, an envelope that matches a bid of a slot from the fork meets the next block's check.
+/-- Before PQ, an envelope that matches a bid of a slot from the Heze fork commits to its requests.
 
-The root of its requests is the root in the bid, as the next block checks for a full parent. -/
+Checked against that bid as those of a full parent, its requests take the root in the bid. -/
 theorem parentRequestsRoot_of_checkEnvelopeMatchesBlock
     {envelope : ExecutionPayloadEnvelope preset fork} {blockRoot parentRoot : Root} {slot : Slot}
     {parentBlockHash : Hash32} {bid : ExecutionPayloadBid preset fork} (early : fork < .pq)
@@ -529,10 +529,10 @@ theorem parentRequestsRoot_of_checkEnvelopeMatchesBlock
   rw [parentRequestsRoot_of_heze_parent early late]
   exact liftSsz_ok.mpr rooted
 
-/-- At Heze, an envelope that passes its checks on a bid from the fork meets the next block's check.
+/-- Before PQ, an envelope that passes its checks on a bid from Heze on commits to its requests.
 
-The root of its requests is the root in the latest bid, as the next block checks for a full
-parent. -/
+Checked against the latest bid as those of a full parent, its requests take the root in that bid.
+-/
 theorem parentRequestsRoot_of_verifyExecutionPayloadEnvelope {engine : ExecutionEngine preset fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} (early : fork < .pq)
     (late : config.HEZE_FORK_EPOCH ≤
