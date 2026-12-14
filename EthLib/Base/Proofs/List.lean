@@ -346,6 +346,57 @@ theorem sum_map_ite_eq_sum_filter {α : Type} (test : α → Prop) [DecidablePre
   | nil => rfl
   | cons entry rest ih => by_cases passes : test entry <;> simp [passes, ih]
 
+/-- A sum of one at each entry that passes a test, and zero elsewhere, counts those entries. -/
+theorem sum_map_ite_one_zero_eq_countP {α : Type} (test : α → Bool) :
+    ∀ entries : List α, (entries.map fun entry => if test entry then 1 else 0).sum =
+      entries.countP test
+  | [] => rfl
+  | entry :: rest => by
+    cases passes : test entry <;>
+      simp [passes, sum_map_ite_one_zero_eq_countP test rest, Nat.add_comm]
+
+/-- Two sums over lists commute. -/
+theorem sum_map_sum_comm {α β : Type} (l : List α) (m : List β) (f : α → β → Nat) :
+    (l.map fun a => (m.map (f a)).sum).sum = (m.map fun b => (l.map fun a => f a b).sum).sum := by
+  induction m with
+  | nil => simp [List.map_const']
+  | cons b rest ih => simp only [List.map_cons, List.sum_cons, sum_map_add, ih]
+
+/-- The quotients by `k` of the `k` numbers from `n` to `n + k - 1` sum to `n`.
+
+This is Hermite's identity for a natural number. -/
+theorem sum_map_range_add_div {k : Nat} (positive : 0 < k) (n : Nat) :
+    ((List.range k).map fun i => (n + i) / k).sum = n := by
+  induction n with
+  | zero =>
+    rw [List.map_congr_left (g := fun _ => 0)
+      (fun i hi => by rw [Nat.zero_add, Nat.div_eq_of_lt (List.mem_range.mp hi)])]
+    simp [List.map_const']
+  | succ n ih =>
+    -- Moving the window up by one adds the quotient at its top and drops the one at its bottom.
+    have shifted : ((List.range (k + 1)).map fun i => (n + i) / k).sum = n + 1 + n / k := by
+      rw [List.range_succ, List.map_append, List.sum_append, ih]
+      have top : (n + k) / k = n / k + 1 := by simpa using Nat.add_mul_div_left n 1 positive
+      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, top]
+      omega
+    rw [List.range_succ_eq_map, List.map_cons, List.sum_cons, List.map_map] at shifted
+    simp only [Nat.add_zero] at shifted
+    rw [List.map_congr_left (l := List.range k) (g := fun i => (n + 1 + i) / k)
+      (fun i _ => by simp only [Function.comp_apply]; congr 1; omega)] at shifted
+    omega
+
+/-- The steps of a sequence that never decreases, plus its first term, sum to its last term. -/
+theorem sum_map_range_sub_add {f : Nat → Nat} :
+    ∀ {n : Nat}, (∀ j < n, f j ≤ f (j + 1)) →
+      ((List.range n).map fun j => f (j + 1) - f j).sum + f 0 = f n
+  | 0, _ => by simp
+  | n + 1, step => by
+    have before := sum_map_range_sub_add (n := n) fun j hj => step j (by omega)
+    have last := step n (by omega)
+    simp only [List.range_succ, List.map_append, List.sum_append, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, Nat.add_zero]
+    omega
+
 /-- A prefix that a predicate keeps is the first elements, as many as it keeps. -/
 theorem _root_.List.takeWhile_eq_take {α : Type} (p : α → Bool) :
     ∀ l : List α, l.takeWhile p = l.take (l.takeWhile p).length
