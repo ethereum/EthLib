@@ -711,6 +711,15 @@ jobs:
           ETHLIB_SKIP_LAKE: "1"
         run: bash scripts/build_timing_report.sh run bindings_build "$BUILD_TIMING_RESULTS" -- uv sync --frozen --extra test
 
+      # A checkout can hide files missing from the temporary directory used for wheel tests.
+      - name: check the wheel test inputs
+        if: matrix.python == '3.12'
+        env:
+          PYTEST_ADDOPTS: >-
+            bindings/python/tests/consensus/test_rejections.py
+            bindings/python/tests/kzg/test_trusted_setup.py::test_length
+        run: uv run --no-sync bash scripts/test_wheel.sh "$PWD"
+
       # One test process per core, and the 25 slowest tests in the log.
       # An idle process takes queued tests from a busy one, so a few long consensus cases do not run alone at the end.
       - name: vector suites
