@@ -986,6 +986,45 @@ theorem validateLightClientUpdate_eq_ok_iff {config : Config} {checks : Signatur
   intros
   split <;> rename_i same <;> simp [same, Base.bind_ok_iff, Base.ensure_ok_iff, unit]
 
+/-- Processing a light client update succeeds exactly when validation does.
+
+On failure, it returns the same error. -/
+theorem map_processLightClientUpdate_eq_validateLightClientUpdate
+    (config : Config) (checks : SignatureChecks) (store : LightClientStore preset fork)
+    (update : LightClientUpdate preset fork) (currentSlot : Slot) (genesisValidatorsRoot : Root) :
+    (fun _ => ()) <$> processLightClientUpdate config checks store update currentSlot
+        genesisValidatorsRoot =
+      validateLightClientUpdate config checks store update currentSlot genesisValidatorsRoot := by
+  cases valid : validateLightClientUpdate config checks store update currentSlot
+    genesisValidatorsRoot with
+  | error e =>
+    rw [processLightClientUpdate_eq_bind, valid]
+    rfl
+  | ok u =>
+    cases u
+    -- Only an applied update with an unknown next committee still needs a period check.
+    refine map_ok_iff.mpr ⟨_, processLightClientUpdate_eq_ok_iff.mpr ⟨valid, ?_, rfl⟩, rfl⟩
+    intro applied unknown
+    obtain ⟨_, _, _, _, signed, finalized, _, signaturePeriod, relevant, _⟩ :=
+      validateLightClientUpdate_eq_ok_iff.mp valid
+    have mono {a b : Slot} (le : a ≤ b) :
+        computeSyncCommitteePeriodAtSlot preset a ≤ computeSyncCommitteePeriodAtSlot preset b := by
+      rw [UInt64.le_iff_toNat_le, toNat_computeSyncCommitteePeriodAtSlot,
+        toNat_computeSyncCommitteePeriodAtSlot]
+      exact Nat.div_le_div_right (UInt64.le_iff_toNat_le.mp le)
+    -- The signature is in the store's period, so the attested header is no later.
+    have same := signaturePeriod.resolve_right fun next => by simp [unknown] at next
+    have upper := mono (UInt64.le_of_lt signed)
+    rw [same] at upper
+    apply UInt64.le_antisymm (UInt64.le_trans (mono finalized) upper)
+    rcases applied.2 with newer | learning
+    · exact mono (UInt64.le_of_lt newer)
+    -- An update that supplies the first next committee has both headers in the same period.
+    · rw [learning.2.2.2]
+      rcases relevant with later | committee
+      · exact mono (UInt64.le_of_lt later)
+      · exact UInt64.le_of_eq committee.2.2.symm
+
 end Checks
 
 end EthLib.Consensus

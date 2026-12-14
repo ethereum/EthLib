@@ -7301,6 +7301,9 @@ A store that knows the next committee moves both committees and both counts back
 It fails at a fork without a light client, when the timeout overflows 64 bits, or when applying the best update past the timeout fails.
 Past the timeout it applies the best update, whose attested header stands for a finalized header that is not newer than that of the store.
 `processLightClientUpdate_eq_ok_iff` states when processing an update succeeds, and the store that it returns, with its committees and its best update.
+`map_processLightClientUpdate_eq_validateLightClientUpdate` shows that ordinary processing succeeds exactly when validation succeeds and returns the same error on failure.
+When the next committee is unknown, validation puts the attested header in the period of the store.
+If the update is applied, its finalized header must be in that period too.
 Without a newer finalized header, the first next committee is applied only from a finality update whose finalized header is in the period of its attested header.
 `SyncAggregate.participants_le` bounds the signers by the size of the committee, so their count fits in 64 bits.
 
