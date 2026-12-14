@@ -1036,7 +1036,7 @@ theorem computeMatrixRow_eq_error_iff {setup : TrustedSetup} {blob : Blob} {row 
   | error e => simp [bind, Except.bind]
   | ok pair => simp [bind, Except.bind, pure, Except.pure]
 
-/-- The matrix of some blobs is computed exactly when their rows are, and it is those rows in turn. -/
+/-- The matrix of some blobs is computed exactly when their rows are, and is those rows in turn. -/
 theorem computeMatrix_eq_ok_iff {setup : TrustedSetup} {blobs : List Blob}
     {matrix : List MatrixEntry} :
     computeMatrix setup blobs = .ok matrix ↔
@@ -1241,9 +1241,20 @@ theorem rowIndex_eq_of_mem_computeMatrixRow {setup : TrustedSetup} {blob : Blob}
   obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
   rfl
 
-/-- Every entry of a computed matrix row names one of the 128 columns of an extended blob. -/
-theorem columnIndex_lt_of_mem_computeMatrixRow {setup : TrustedSetup} {blob : Blob} {row : Nat}
+/-- The columns of a computed matrix row are 0 to 127, in order. -/
+theorem map_toNat_columnIndex_computeMatrixRow {setup : TrustedSetup} {blob : Blob} {row : Nat}
     {entries : List MatrixEntry}
+    (computed : computeMatrixRow setup blob row = .ok entries) :
+    entries.map (fun e => e.columnIndex.toNat) = List.range CELLS_PER_EXT_BLOB := by
+  obtain ⟨_, _, _, _, rfl⟩ := computeMatrixRow_eq_finRange computed
+  apply List.ext_getElem (by simp)
+  intro i _ inside
+  -- A column below 128 keeps its value in 64 bits.
+  simpa using Uint64.toNat_toUInt64 (Nat.lt_trans (by simpa using inside) (by decide))
+
+/-- Every entry of a computed matrix row names one of the 128 columns of an extended blob. -/
+theorem toNat_columnIndex_lt_of_mem_computeMatrixRow {setup : TrustedSetup} {blob : Blob}
+    {row : Nat} {entries : List MatrixEntry}
     (computed : computeMatrixRow setup blob row = .ok entries)
     {entry : MatrixEntry} (member : entry ∈ entries) :
     entry.columnIndex.toNat < CELLS_PER_EXT_BLOB := by
@@ -1283,7 +1294,7 @@ theorem length_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
     Nat.mul_comm, count]
 
 /-- Every entry of a computed matrix has a row index below the number of blobs. -/
-theorem rowIndex_lt_of_mem_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
+theorem toNat_rowIndex_lt_of_mem_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
     {matrix : List MatrixEntry}
     (computed : computeMatrix setup blobs = .ok matrix)
     {entry : MatrixEntry} (member : entry ∈ matrix) :
@@ -1301,7 +1312,7 @@ theorem rowIndex_lt_of_mem_computeMatrix {setup : TrustedSetup} {blobs : List Bl
   exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) inside
 
 /-- Every entry of a computed matrix names one of the 128 columns of an extended blob. -/
-theorem columnIndex_lt_of_mem_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
+theorem toNat_columnIndex_lt_of_mem_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
     {matrix : List MatrixEntry}
     (computed : computeMatrix setup blobs = .ok matrix)
     {entry : MatrixEntry} (member : entry ∈ matrix) :
@@ -1309,7 +1320,7 @@ theorem columnIndex_lt_of_mem_computeMatrix {setup : TrustedSetup} {blobs : List
   obtain ⟨rows, computedRows, rfl⟩ := computeMatrix_eq_ok_iff.mp computed
   obtain ⟨entries, rowMember, entryMember⟩ := List.mem_flatten.mp member
   obtain ⟨⟨_, _⟩, _, computedRow⟩ := Base.mapM_ok_mem computedRows entries rowMember
-  exact columnIndex_lt_of_mem_computeMatrixRow computedRow entryMember
+  exact toNat_columnIndex_lt_of_mem_computeMatrixRow computedRow entryMember
 
 /-- The rows of blobs numbered from `start` share no row and column pair.
 
@@ -1317,7 +1328,7 @@ The last number must fit in 64 bits. -/
 private theorem nodup_rowIndex_columnIndex_rows {setup : TrustedSetup} :
     ∀ (blobs : List Blob) (start : Nat) (rows : List (List MatrixEntry)),
       (blobs.zipIdx start).mapM (fun (blob, row) => computeMatrixRow setup blob row) = .ok rows →
-      start + blobs.length < 2 ^ 64 →
+      start + blobs.length ≤ 2 ^ 64 →
       (rows.flatten.map fun e => (e.rowIndex, e.columnIndex)).Nodup := by
   intro blobs
   induction blobs with
@@ -1358,7 +1369,7 @@ theorem nodup_rowIndex_columnIndex_computeMatrix {setup : TrustedSetup} {blobs :
     (fits : blobs.length < 2 ^ 64) :
     (matrix.map fun e => (e.rowIndex, e.columnIndex)).Nodup := by
   obtain ⟨rows, computedRows, rfl⟩ := computeMatrix_eq_ok_iff.mp computed
-  exact nodup_rowIndex_columnIndex_rows blobs 0 rows computedRows (by simpa using fits)
+  exact nodup_rowIndex_columnIndex_rows blobs 0 rows computedRows (by omega)
 
 /-- **The check of the proofs of a sidecar is the batch check of its column.**
 
