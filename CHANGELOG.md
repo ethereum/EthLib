@@ -3446,6 +3446,19 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, the leanSPHINCS verifier of EIP-8141 checks proofs as EIP-8141 at [`2a8d5a46`](https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#protocol-verifiers) specifies, with the scheme of lean-sphincs at `e03316d` ([#6155](https://github.com/ethereum/EthLib/pull/6155)).
+  A proof is a 36-byte public key and a 5646-byte signature (`LEANSPHINCS_PROOF_LENGTH`, `LEANSPHINCS_PUBLIC_KEY_LENGTH`, new), the key of the claim is the Keccak-256 hash of that public key, and the verifier costs 21200 gas (`LEANSPHINCS_VERIFIER_GAS`).
+  The scheme signs the 32-byte message of the claim followed by four zero bytes (`leanSphincsMessage`, `LEANSPHINCS_MESSAGE_LENGTH`, new).
+  `ProofVerifiers.leanSphincs` takes the public key, the message and the signature as byte arrays, and `LEANSPHINCS_SIGNATURE_LENGTH` is now 5646.
+  `Execution/Exports/LeanSphincs.lean` imports `Scheme.Spec` of lean-sphincs, and its exports of blocks, of one transaction and of JSON-RPC pass `leanSphincsChecks` (new), which runs that scheme, in place of `ProofVerifiers.rejectAll`.
+  `eth_leansphincs_verify` takes a 36-byte key, a 36-byte message and a 5646-byte signature, and answers the scheme's verdict.
+  `leanSphincsVerifier_eq_true_iff`, `proveWithProtocolVerifier_size`, `proveClaim_leanSphincs_size`, `calldataFloor_ge_frames` and `processFrameTransaction_frames_le_gasUsed` state the new layout: 367808 gas of floor per frame of 5746 data bytes or more.
+  `sphincsSizedFrames_le_33` becomes `sphincsSizedFrames_le_45`.
+  `proveWithProtocolVerifier_leanSphincsChecks_iff` (new) characterizes a claim that the exported checks prove.
+  `proveWithProtocolVerifier_rejectAll_leanSphincs` moves from `Execution/Proofs/Evm/ProtocolVerifiers.lean` to `Execution/Proofs/Transactions/ProofFrame.lean`, with the same statement.
+  `Cryptography/Proofs/Hash/Keccak/LeanSphincs.lean` (new): `leanSphincs_keccakF1600_eq_keccakF` proves the Keccak-f[1600] of lean-sphincs equal to EthLib's.
+  Python: the cases of `tests/cryptography/leansphincs/` are now those of lean-sphincs's Python reference at `e03316d`, in place of leanVM's.
+
 - In Lean on the PQ branch, one definition converts execution requests to a fork from Gloas on, for the proposer, the block check and the builder exit check of a bid ([#6272](https://github.com/ethereum/EthLib/pull/6272)).
   `ExecutionRequests.toFork` moves from `Consensus/Transition/ParentPayload.lean` to `Consensus/Containers/Requests.lean`, and `ForkedExecutionPayloadEnvelope.executionRequestsAt` now calls it.
   `ExecutionRequests.convert`, added earlier in this release, is removed: on requests from Gloas it gave the same value, and it took no requests from before Gloas.

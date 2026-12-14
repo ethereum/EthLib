@@ -1,14 +1,14 @@
 # Test format: leanSPHINCS verification
 
-Check a signature of a 32-byte message under a public key.
+Check a signature of a 36-byte message under a public key.
 
 ## Test case format
 
 ```yaml
 input:
-  public_key: Bytes32 -- the public key, PK.seed then PK.root
-  message: Bytes32 -- the message
-  signature: Bytes7740 -- the signature
+  public_key: Bytes36 -- the public key, PK.seed then PK.root
+  message: Bytes36 -- the message
+  signature: Bytes5646 -- the signature
 output: bool | null -- whether the signature verifies, or null when the input is rejected
 ```
 
@@ -22,12 +22,28 @@ The message digest picks the FORS instance and its leaves, and the FORS openings
 A signature verifies when two conditions hold.
 Each layer's counter encodes what the layer signs as a codeword, and the top layer's path reaches `PK.root`.
 
-Each case named `tampered` flips one bit in the first value of one field, except `tampered_top_last_sibling`, which flips the last byte of the signature.
+## Source
+
+`generate.py` wrote the cases with `evm/sphincs.py` of `ethereum/lean-sphincs` at commit `e03316dff00781c6e11a9ddaba15d3f6b63a87d5`.
+That file follows the scheme of `formal/Scheme/Spec.lean` at the same commit, which EIP-8141 names.
+Its verdicts are the reference's, not EthLib's.
+
+To write the cases again, run the script with the `evm` directory of that commit:
+
+```sh
+python3 generate.py <lean-sphincs>/evm
+```
+
+## Cases
+
+`verify_valid_known_answer` is the known answer of `formal/Tests/Spec.lean`: the standard profile, the seed `80 81 … 9f` and the message `a0 a1 … c3`.
+The script signs it again, and checks that its public key is the one of that file.
+
+Each case named `tampered` flips the low bit of the first byte of one field of that signature.
+`tampered_top_last_sibling` flips the last byte of the signature instead.
 The counter is big-endian, so a `tampered` counter changes by `2^24`.
 
-The cases named `zeroed` set the secret of FORS tree 0, or the last sibling of the top layer, to zero.
+`wrong_message` and `wrong_padding` flip the first and the last byte of the message.
+`wrong_pk_seed` and `wrong_root` flip the first byte of `PK.seed` and of `PK.root`.
 
-`wrong_pk_seed` and `wrong_root` flip one bit of `PK.seed` and of `PK.root` in the public key.
-
-The valid cases come from the `sign` cases, and the public keys from the `key_gen` cases.
-The `zeroed` cases start from the known answer of an independent implementation, the same bytes as `verify_valid_known_answer`.
+The cases named `short` and `long` drop or add one byte, or keep only 32 bytes of the message.

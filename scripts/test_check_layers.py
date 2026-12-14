@@ -258,7 +258,7 @@ class Rules(unittest.TestCase):
         )
 
     def test_leanvm_exports(self):
-        # The exports of leanSPHINCS and leanXMSS may import leanVM's package.
+        # The export of leanSPHINCS may import lean-sphincs's scheme, and that of leanXMSS leanVM's.
         # Their root imports both, and the root of the stand-in exports imports that root.
         # Only a property imports any of the four otherwise.
         sphincs = "EthLib.Execution.Exports.LeanSphincs"
@@ -266,7 +266,7 @@ class Rules(unittest.TestCase):
         root = "EthLib.Engine.Exports.LeanVM"
         stand_in = "EthLib.Engine.Exports.PyspecStark"
         tree = with_imports("EthLib.Proofs", "EthLib.Execution.Proofs.V", "EthLib.Engine.Proofs.W")
-        tree[sphincs] = ["EthLib.Execution.A", "Statement.LeanSphincs"]
+        tree[sphincs] = ["EthLib.Execution.A", "Scheme.Spec"]
         tree[xmss] = ["EthLib.Cryptography.A", "Statement.LeanXmss"]
         tree[root] = [sphincs, xmss, "EthLib.Consensus.Exports.A"]
         tree[stand_in] = [root]
@@ -277,6 +277,17 @@ class Rules(unittest.TestCase):
             with_imports("EthLib.Execution.Exports.A", "Statement.LeanSphincs"),
             "a C export imports only EthLib",
         )
+        self.assert_fails(
+            with_imports("EthLib.Execution.Exports.A", "Scheme.Spec"),
+            "a C export imports only EthLib",
+        )
+        for module in ("Scheme.Keccak", "Statement.LeanSphincs"):
+            other = dict(tree)
+            other[sphincs] = ["EthLib.Execution.A", module]
+            self.assert_fails(other, "a C export imports only EthLib")
+        scheme = dict(tree)
+        scheme[xmss] = ["EthLib.Cryptography.A", "Scheme.Spec"]
+        self.assert_fails(scheme, "a C export imports only EthLib")
         statement = dict(tree)
         statement[root] = [sphincs, xmss, "Statement.LeanXmss"]
         self.assert_fails(statement, "a C export imports only EthLib")

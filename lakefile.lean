@@ -187,9 +187,9 @@ lean_lib «Exports» where
   platformIndependent := true
   defaultFacets := #[LeanLib.leanArtsFacet, LeanLib.staticExportFacet]
 
-/-- The C exports that import leanVM's statement package, and with it Mathlib and VCVio.
+/-- The C exports that import leanVM's statement package or lean-sphincs, and with them Mathlib.
 
-The leanXMSS exports use leanVM. The EIP-8141 exports use the separately pinned leanSPHINCS scheme.
+leanVM defines leanXMSS and lean-sphincs leanSPHINCS, so these exports take each verification there.
 
 One root imports the module of each scheme, and holds the consensus exports that check leanXMSS.
 

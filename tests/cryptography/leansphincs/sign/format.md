@@ -1,36 +1,35 @@
 # Test format: leanSPHINCS signing
 
-A signature of a 32-byte message under a secret key, made by leanVM's signer.
+A signature of a 36-byte message under a secret key, made by lean-sphincs's Python reference.
 
 ## Test case format
 
 ```yaml
 input:
-  seed: Bytes32 -- the secret key SK.seed
-  message: Bytes32 -- the message
+  seed: Bytes32 -- the secret seed of the key, for the standard profile
+  message: Bytes36 -- the message
 output:
-  public_key: Bytes32 -- the public key of the secret key, PK.seed then PK.root
-  signature: Bytes7740 -- the signature of the message
+  public_key: Bytes36 -- the public key of the secret key, PK.seed then PK.root
+  signature: Bytes5646 -- the signature of the message
 ```
 
 All bytes are hex strings prefixed with `0x`.
 
 ## Source
 
-`generate.py` wrote the case with `py-lean-pq` 0.22.0, leanVM's Python bindings to its `lean_sphincs` crate.
-The bindings were built from `bindings/python` of `leanEthereum/leanVM` at commit `7784c66c30b7dd8e06423058190a7cb4f73511ef`, the commit that `lakefile.lean` pins.
-The script verifies the signature with the same bindings before it writes the case.
+`generate.py` wrote the case with `evm/sphincs.py` of `ethereum/lean-sphincs` at commit `e03316dff00781c6e11a9ddaba15d3f6b63a87d5`.
+The script verifies the signature with the same file before it writes the case.
 
-To write the case again, build the wheel with `maturin build --release` in that directory, then run the script with it:
+To write the case again, run the script with the `evm` directory of that commit and the message in hex:
 
 ```sh
-uv run --no-project --with <wheel> python generate.py <message>
+python3 generate.py <lean-sphincs>/evm <message>
 ```
 
 The signer is deterministic, so the same seed and message give the same signature.
 
 ## Cases
 
-`sign_frame_signature_hash` signs the signature hash of the frame transaction of `bindings/python/tests/rpc/test_proof_frames.py`.
-That test checks the hash, and runs the signature as the proof of a leanSPHINCS proof frame.
-A change to the transaction needs a new case: the message is the new hash, given to `generate.py` as hex.
+`sign_frame_signature_hash` signs the signature hash of the frame transaction of `bindings/python/tests/rpc/test_proof_frames.py`, then four zero bytes.
+That test checks the hash, and runs the public key and the signature as the proof of a leanSPHINCS proof frame.
+A change to the transaction needs a new case: the message is the new hash and four zero bytes, given to `generate.py` as hex.

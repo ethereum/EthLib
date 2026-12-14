@@ -30,7 +30,7 @@ open OracleComp OracleSpec
 
 /-- The oracles of the scheme, with Keccak-f[1600] as the permutation.
 
-Its verification asks only for the permutation, so the answers to coins and inverses are never read. -/
+Its verification asks only for the permutation, so the answers to coins and inverses go unread. -/
 def keccakForward : QueryImpl leanSphincs.Model.RandomPermutationOracles Id
   | .inl n => (0 : Fin (n + 1))
   | .inr (.forward x) => leanSphincs.Keccak.keccakF1600 x

@@ -1,6 +1,5 @@
-"""The binding's EIP-8141 reference result and legacy length rejection."""
+"""EthLib's leanSPHINCS check against the verification cases of lean-sphincs's reference."""
 
-import json
 from collections import Counter
 from pathlib import Path
 
@@ -13,12 +12,15 @@ from ethlib.errors import BindingError
 from json_values import as_object, as_str
 from raising import raises
 
-# The cases come from leanEthereum/leanVM, at the commit that `tests/sources.toml` pins.
+# The cases come from ethereum/lean-sphincs, at the commit that `tests/sources.toml` pins.
 # `SHA256SUMS` pins their bytes, and this test writes nothing.
 #
 # A case is three byte strings and a verdict: true, false, or null for an input of a wrong length.
 
-ROOT = Path(__file__).resolve().parents[4] / "tests" / "cryptography" / "leansphincs" / "verify"
+CASES_DIR = Path(__file__).resolve().parents[4] / "tests" / "cryptography" / "leansphincs"
+ROOT = CASES_DIR / "verify"
+# The signing case: a second valid case, under another key and of another message.
+SIGNING_CASE = CASES_DIR / "sign" / "sign_frame_signature_hash" / "data.yaml"
 
 # The sizes come from the Lean constants, through the bindings.
 PUBLIC_KEY_LEN = leansphincs.PUBLIC_KEY_LEN
@@ -64,37 +66,45 @@ def rejection(public_key: bytes, message: bytes, signature: bytes) -> str:
     return f"signature is not {SIGNATURE_LEN} bytes"
 
 
+def signing_case() -> tuple[bytes, bytes, bytes]:
+    """The public key, the message and the signature of the signing case."""
+    case = yaml_values.load(SIGNING_CASE)
+    return (
+        b(as_str(case, "output", "public_key")),
+        b(as_str(case, "input", "message")),
+        b(as_str(case, "output", "signature")),
+    )
+
+
 CASES = documents()
-REFERENCE: JsonValue = json.loads(
-    Path(__file__).with_name("reference_vector.json").read_text(encoding="utf-8")
-)
-VALID = [inputs({"input": REFERENCE})]
+VALID = [inputs(case) for _, case in CASES if verdict(case) is True] + [signing_case()]
 
 
 def test_sizes_match_the_valid_cases() -> None:
+    # The scheme that EIP-8141 pins takes a 36-byte key, a 36-byte message and 5646 bytes.
     assert (PUBLIC_KEY_LEN, MESSAGE_LEN, SIGNATURE_LEN) == (36, 36, 5646)
     assert {tuple(map(len, case)) for case in VALID} == {
         (PUBLIC_KEY_LEN, MESSAGE_LEN, SIGNATURE_LEN)
     }
 
 
-def test_the_suite_has_its_26_cases() -> None:
-    # Three verify, nineteen are rejected signatures, and four have an input of the wrong length.
-    assert Counter(verdict(case) for _, case in CASES) == {True: 3, False: 19, None: 4}
+def test_the_suite_has_its_22_cases() -> None:
+    # One verifies, seventeen are rejected signatures, and four have an input of the wrong length.
+    assert Counter(verdict(case) for _, case in CASES) == {True: 1, False: 17, None: 4}
 
 
 @pytest.mark.parametrize(
     "case",
     [pytest.param(case, id=name) for name, case in CASES],
 )
-def test_rejects_legacy_lengths(case: JsonValue) -> None:
+def test_verify(case: JsonValue) -> None:
     public_key, message, signature = inputs(case)
-    with raises(BindingError, rejection(public_key, message, signature)):
-        leansphincs.verify(public_key, message, signature)
-
-
-def test_verifies_the_reference_signature() -> None:
-    assert leansphincs.verify(*VALID[0])
+    expected = verdict(case)
+    if expected is None:
+        with raises(BindingError, rejection(public_key, message, signature)):
+            leansphincs.verify(public_key, message, signature)
+    else:
+        assert leansphincs.verify(public_key, message, signature) is expected
 
 
 def flip(data: bytes, index: int) -> bytes:
@@ -102,7 +112,8 @@ def flip(data: bytes, index: int) -> bytes:
     return data[:index] + bytes([data[index] ^ 1]) + data[index + 1 :]
 
 
-@pytest.mark.parametrize("index", [0, 18, PUBLIC_KEY_LEN - 1])
+# The first byte of PK.seed, the first of PK.root, and the last of the key.
+@pytest.mark.parametrize("index", [0, PUBLIC_KEY_LEN // 2, PUBLIC_KEY_LEN - 1])
 def test_a_flipped_bit_of_a_valid_key_fails(index: int) -> None:
     # A check that rejected everything would pass the rejected cases, but not the valid ones.
     # So each valid case verifies, and fails once one bit of its key changes.

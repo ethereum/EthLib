@@ -65,8 +65,8 @@ theorem leanSphincsVerifier_eq_true_iff {verifiers : ProofVerifiers} {key msg : 
     leanSphincsVerifier verifiers key msg proof = true ↔
       proof.size = LEANSPHINCS_PROOF_LENGTH ∧
       key = Cryptography.Hash.Keccak.keccak256 (proof.extract 0 LEANSPHINCS_PUBLIC_KEY_LENGTH) ∧
-      verifiers.leanSphincs (proof.extract 0 LEANSPHINCS_PUBLIC_KEY_LENGTH)
-        (leanSphincsMessage msg) (proof.extract LEANSPHINCS_PUBLIC_KEY_LENGTH proof.size) = true := by
+      verifiers.leanSphincs (proof.extract 0 LEANSPHINCS_PUBLIC_KEY_LENGTH) (leanSphincsMessage msg)
+        (proof.extract LEANSPHINCS_PUBLIC_KEY_LENGTH proof.size) = true := by
   simp [leanSphincsVerifier, and_assoc]
   intro _ _
   exact beq_iff_eq

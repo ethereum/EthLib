@@ -254,7 +254,7 @@ A pull request that breaks one says why in its description.
   A specification never uses `meta import`, since an export may reach it later.
   The command that derives the Python conversions of an export runs while the export is elaborated, and its module meta-imports only the Lean toolchain.
 - A C export imports only EthLib and the Lean toolchain, and a property that it imports reaches nothing else, directly or through other properties.
-  There are two exceptions, and with them Mathlib and VCVio.
+  There are two exceptions, which reach Mathlib and VCVio through the packages that they import.
   `EthLib/Execution/Exports/LeanSphincs.lean` may also import the module `Scheme.Spec` of lean-sphincs, which defines the leanSPHINCS that EIP-8141 names.
   `EthLib/Cryptography/Exports/LeanXmss.lean` may also import leanVM's statement package, which defines leanXMSS, the signature scheme of the PQ fork of the consensus layer.
   So the bindings run those verifications, and EthLib writes no second implementation of either scheme.

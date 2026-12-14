@@ -1556,6 +1556,7 @@ The theorems below tie the code to the model, and only a reader who checks the m
 `digest_absorb_absorb` (`Proofs/Hash/Keccak/Hasher.lean`) proves that the incremental hasher gives Keccak-256 of the two pieces it absorbed, wherever the message is cut.
 `size_pending_lt` proves that every hasher reached from the empty one keeps fewer pending bytes than the rate, so its digest pads them into one block.
 `State.ofLeanVM_keccakF1600` and `toList_keccak256_eq_digestBytes` (`Proofs/Hash/Keccak/LeanVM.lean`) prove that leanVM's Keccak-f[1600] and Keccak-256 are those of the lane implementation, lane by lane and byte by byte.
+`leanSphincs_keccakF1600_eq_keccakF` (`Proofs/Hash/Keccak/LeanSphincs.lean`) proves the same of the Keccak-f[1600] of lean-sphincs, lane by lane.
 The Python tests (`bindings/python/tests/keccak`) check the hashes and the permutation against pinned vectors.
 
 `Proofs/Hash/Keccak/OneBlock.lean` bounds collisions and preimages of Keccak-256 on messages of at most 135 bytes.
@@ -11106,7 +11107,7 @@ The package requires VCVio, at `de1c84d`.
 The package requires leansphincs, at `e03316d`.
 The package requires statement, at `ae8153d`.
 The package requires «lean-xmss-security», at `ae8153d`.
-The proofs and dedicated native exports import these packages.
+Only the proofs, and the exports of leanXMSS and leanSPHINCS, import them.
 The Lean toolchain is `leanprover/lean4:v4.36.0`.
 <!-- end generated -->
 
@@ -11168,6 +11169,13 @@ Their verification runs over leanVM's own Keccak-f[1600].
 `State.ofLeanVM_keccakF1600` (`EthLib/Cryptography/Proofs/Hash/Keccak/LeanVM.lean`) proves that permutation equal to EthLib's `keccakF`, lane by lane.
 So `Xmss.verify_eq_verify_keccakF` and `Sphincs.verify_eq_verify_keccakF` (`EthLib/Cryptography/Proofs/HashSignatures/Keccak.lean`) prove each verification as deployed equal to the same verification over `keccakF`, read and written back on leanVM's lanes.
 `toList_keccak256_eq_digestBytes` also proves that leanVM's Keccak-256 returns the bytes of EthLib's `keccak256` on every input.
+
+lean-sphincs defines the leanSPHINCS that EIP-8141 takes, in `formal/Scheme/Spec.lean` at the pinned commit, and EthLib does not define it.
+The export `EthLib/Execution/Exports/LeanSphincs.lean` runs that definition's verification for the bindings, so their answer trusts it.
+It runs over lean-sphincs's own Keccak-f[1600], which `leanSphincs_keccakF1600_eq_keccakF` (`EthLib/Cryptography/Proofs/Hash/Keccak/LeanSphincs.lean`) proves equal to EthLib's `keccakF`.
+The scheme's oracles also answer coins and the inverse permutation, which its verification never asks for.
+The export answers both with fixed values, and no theorem proves that the verification asks for neither.
+The security of leanSPHINCS is stated in the random permutation model, and EthLib proves none of it.
 
 ### D3. The KZG trusted setup
 
