@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, which check of an answer of `eth_getProof` fails first, and with which error ([#6288](https://github.com/ethereum/EthLib/pull/6288)).
+  `Execution/Proofs/State/AccountProof.lean`: `verifyAccount_eq_error_iff` and `verifySlot_eq_error_iff` (new) give each way the account check and the check of one slot fail.
+  `verifySlots_eq_error_iff` and `verifyAbsentSlots_eq_error_iff` (new) show that the slot checks report the error of the first slot that fails, at its index.
+  `verify_eq_error_of_verifyAccount_eq_error`, `verify_eq_error_present_iff` and `verify_eq_error_absent_iff` (new) carry these errors to the whole check.
+  `lt_length_of_verify_eq_error` (new) shows that every slot index in an error of the whole check is less than the number of slots.
+  `verifySlot_eq_slotMismatch_absent` (new) shows that a slot that is not set, with a word other than 0 in the answer, fails with a mismatch.
+  `absentFields_eq_true_iff` (new) states that the fields of a missing account are the zero nonce, balance, code hash and storage root.
+  `Base/Proofs/Except.lean`: `map_eq_error_iff` (new) shows that a map fails exactly when the step under it fails, with the same error.
+  No existing statement changes.
+
 - In Lean, which commitments a column sidecar answers to before Gloas, and when it belongs to the block of a root ([#6283](https://github.com/ethereum/EthLib/pull/6283)).
   `Consensus/Proofs/Gossip/Sidecar.lean`: `DataColumnSidecar.commitments_of_lt` (new) shows that before Gloas they are the commitments that the sidecar carries.
   `Consensus/Proofs/ForkChoice/Handlers.lean`: `isDataColumnSidecarOfBlock_eq_true_iff_of_lt` (new) shows that before Gloas a sidecar belongs to the block of a root exactly when its header root is that root and its inclusion proof verifies.
