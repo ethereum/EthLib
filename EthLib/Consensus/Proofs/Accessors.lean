@@ -996,7 +996,7 @@ theorem length_getActiveValidatorIndices_le_of_attesterShuffle
   rwa [UInt64.toNat_ofNat_of_lt' fits, List.size_toArray] at bounded
 
 /-- A successful shuffle of an epoch has at most 256 rounds. -/
-theorem rounds_le_of_attesterShuffle {state : BeaconState preset fork} {epoch : Epoch}
+theorem shuffleRoundCount_le_of_attesterShuffle {state : BeaconState preset fork} {epoch : Epoch}
     {active : Array ValidatorIndex} {shuffled : Array UInt64}
     (computed : attesterShuffle state epoch = .ok (active, shuffled)) :
     preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256 := by
@@ -1275,7 +1275,7 @@ private theorem getBeaconCommittee_nodup {state : BeaconState preset fork}
     Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _
       (Nat.zero_lt_of_lt (UInt64.lt_iff_toNat_lt.mp positionLt))) countFits
   have small := le_of_computeCommittee sizeFits committeeOk
-  have rounds := rounds_of_computeCommittee committeeOk
+  have rounds := shuffleRoundCount_le_of_computeCommittee committeeOk
   rw [computeCommittee_eq positionLt small rounds countFits, Except.ok.injEq] at committeeOk
   subst committeeOk
   -- The committee is a slice of a permutation of the active indices.

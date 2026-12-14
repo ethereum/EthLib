@@ -172,7 +172,7 @@ No effective balance is above the cap, and the registry holds at most `2^40` val
 
 The size of a committee times the number of validators is below `2^64`.
 
-The products of the draw fit in 64 bits. -/
+The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds. -/
 theorem PtcDrawsEnd.of_atCap {state : BeaconState preset fork} {epoch : Epoch}
     (fits : DrawFits preset fork)
     (capped : ∀ validator ∈ state.validators.data,

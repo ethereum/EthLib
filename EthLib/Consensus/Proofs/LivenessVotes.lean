@@ -206,7 +206,7 @@ theorem targetIndices_of_votesGathered {fork : Fork} {state : BeaconState preset
     exact Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ (Nat.mul_pos countPos positive))
       shuffleRoom
   have small := le_of_computeCommittee sizeFits firstCommittee
-  have rounds := rounds_of_computeCommittee firstCommittee
+  have rounds := shuffleRoundCount_le_of_computeCommittee firstCommittee
   rw [List.size_toArray] at small
   -- The epoch ends at the slot of the state, so its slots fit in 64 bits.
   have slotsFit : ((getCurrentEpoch state).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64 := by

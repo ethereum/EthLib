@@ -198,6 +198,8 @@ The seed, the candidates, their balances and their order are fixed before the dr
 The bound holds for every order, so the shuffle that gives it is not modelled. -/
 theorem prEvent_queryProposerSearch_fails_le (preset : Preset) (fork : Base.Fork)
     -- The products of a draw must fit in 64 bits, and the cap must be positive.
+    --
+    -- The bound on the rounds of the shuffle comes with them, though no shuffle is modelled.
     (fits : DrawFits preset fork) (positive : 0 < drawCap preset fork)
     (indices : Array ValidatorIndex) (balances : Array Gwei) (order : Nat → Nat)
     (seed : Bytes32) (cache : (ByteArray →ₒ Bytes32).QueryCache)

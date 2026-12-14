@@ -210,7 +210,7 @@ private theorem le_prEvent_drawAccepts {preset : Preset} {fork : Base.Fork}
     (capped : e.toNat ≤ drawCap preset fork) :
     (2 ^ drawBits fork : ℝ≥0∞)⁻¹ ≤
       Pr{let random ← $ᵗ Bytes32}[drawAccepts preset fork random i e = .ok true] := by
-  obtain ⟨fits, -⟩ := fits
+  have fits := fits.products
   unfold drawCap at capped positive
   unfold drawBits
   by_cases electra : .pectra ≤ fork
@@ -234,6 +234,8 @@ The seed, the candidates, their balances and their order are fixed before the dr
 The bound holds for every order, so the shuffle that gives it is not modelled. -/
 theorem prEvent_querySearch_fails_le (preset : Preset) (fork : Base.Fork)
     -- The products of a draw must fit in 64 bits, and the cap must be positive.
+    --
+    -- The bound on the rounds of the shuffle comes with them, though no shuffle is modelled.
     (fits : DrawFits preset fork) (positive : 0 < drawCap preset fork)
     (indices : Array ValidatorIndex) (balances : Array Gwei) (order : Nat → Nat)
     (seed : Bytes32) (size : Nat) (cache : (ByteArray →ₒ Bytes32).QueryCache)
