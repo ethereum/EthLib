@@ -226,9 +226,9 @@ def shuffledCommittee (indices : Array ValidatorIndex) (shuffled : Array UInt64)
 
 It shuffles only for a nonempty committee inside the list, whose bounds fit in 64 bits.
 
-Any other committee reads no shuffled position, so the cut gives it an error or no member.
+Such a committee fails as the shuffle does, above 256 rounds, or above `2^40` indices with a round.
 
-So the bounds are checked before the shuffle, and an empty committee needs no shuffle. -/
+Any other committee reads no shuffled position, so the cut gives it an error or no member. -/
 def computeCommittee (preset : Preset) (indices : Array ValidatorIndex) (seed : Bytes32)
     (index count : UInt64) : Except ShuffleError (Array ValidatorIndex) := do
   -- The committee spans `floor(L * i / c)` up to, not including, `floor(L * (i + 1) / c)`.

@@ -90,11 +90,11 @@ A candidate may be drawn more than once.
 
 There must be at least one candidate, and each must name a validator.
 
-A shuffled draw takes the shuffled position of its candidate, which has no value above `2^40`.
+A shuffled draw hashes a 4-byte bucket number and a 1-byte round number in each round.
 
-So a shuffled selection with a round fails for more than `2^40` candidates, before its first draw.
+So a shuffled selection of at least one member fails before its first draw in two cases.
 
-It fails there too for more than 256 rounds, since a round number is one byte. -/
+It fails for more than `2^40` candidates with a round, or for more than 256 rounds. -/
 def computeBalanceWeightedSelection (state : BeaconState preset fork)
     (indices : Array ValidatorIndex) (seed : Bytes32) (size : UInt64) (shuffleIndices : Bool) :
     Except AccessorError (Vector ValidatorIndex size.toNat) := do

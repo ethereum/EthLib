@@ -216,9 +216,9 @@ theorem computeShuffledPermutation_eq {preset : Preset} {count : UInt64} {seed :
 
 /-- A count above `2^40` has no permutation, when the preset has a round. -/
 theorem computeShuffledPermutation_countTooLarge {preset : Preset} {count : UInt64}
-    {seed : Bytes32} (some : preset.SHUFFLE_ROUND_COUNT ≠ 0) (large : 2 ^ 40 < count.toNat) :
+    {seed : Bytes32} (shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0) (large : 2 ^ 40 < count.toNat) :
     computeShuffledPermutation preset count seed = .error (.countTooLarge count) := by
-  simp [computeShuffledPermutation, some, Nat.not_le.mpr large]
+  simp [computeShuffledPermutation, shuffles, Nat.not_le.mpr large]
 
 /-- The permutation fails for the round count exactly when the count fits and the rounds do not.
 
@@ -270,9 +270,10 @@ theorem computeShuffledIndex_eq {preset : Preset} {index count : UInt64} {seed :
 
 /-- An index below a count above `2^40` has no shuffled position, when the preset has a round. -/
 theorem computeShuffledIndex_of_large {preset : Preset} {index count : UInt64} {seed : Bytes32}
-    (lt : index < count) (some : preset.SHUFFLE_ROUND_COUNT ≠ 0) (large : 2 ^ 40 < count.toNat) :
+    (lt : index < count) (shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0)
+    (large : 2 ^ 40 < count.toNat) :
     computeShuffledIndex preset index count seed = .error (.countTooLarge count) := by
-  simp [computeShuffledIndex, lt, some, Nat.not_le.mpr large]
+  simp [computeShuffledIndex, lt, shuffles, Nat.not_le.mpr large]
 
 /-- The shuffled index fails for the round count exactly when the other inputs are valid.
 
