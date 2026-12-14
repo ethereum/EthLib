@@ -11,8 +11,8 @@ Not yet released.
 
 - In Lean, the lemma on a successful SSTORE moves beside the instruction, so that the termination measure of the step reads it ([#6268](https://github.com/ethereum/EthLib/pull/6268), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   `sstoreStep_eq_ok` moves from `Execution/Proofs/Evm/Instructions/Storage.lean` to `Execution/Evm/Instructions/Storage.lean`, with the same name and statement.
-  The termination measure of SSTORE and the proof in `Execution/Proofs/Evm/Call/Halts.lean` that storage keeps the error read this lemma in place of unfolding the instruction.
-  `keepReads_eq_ok` (`Execution/Evm/Step.lean`) follows from `keepReads_eq_ok_halt`, and a private copy of it in `Execution/Proofs/Evm/Call/Halts.lean` is gone.
+  The termination measure of SSTORE and the proof in `Execution/Proofs/Evm/Call/Halts.lean` that storage keeps the error, or records one that does not abort, read this lemma in place of unfolding the instruction.
+  `keepReads_eq_ok` (`Execution/Evm/Step.lean`) follows from `keepReads_eq_ok_halt`, and a private specialization of it in `Execution/Proofs/Evm/Call/Halts.lean` is gone, so its callers read `keepReads_eq_ok_halt` directly.
   No existing statement changes.
 
 - In Lean, when the blob sidecar builder succeeds, and which count error the blob and column sidecar builders return ([#6269](https://github.com/ethereum/EthLib/pull/6269)).
