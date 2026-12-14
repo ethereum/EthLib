@@ -299,6 +299,7 @@ def check_transition(
     error: TransitionError, case: object, check_pre: Callable[[], bytes] | None = None
 ) -> None:
     """Fail unless the helper of the source catches what it raises where EthLib rejects a case."""
+    # An input refused at decoding is a difference, once the state alone is shown to decode.
     # The state can exceed the same SSZ limit as the operation or block.
     if error.code == 0 and check_pre is not None:
         check_pre()

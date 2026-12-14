@@ -231,7 +231,7 @@ class ReorgScript:
                 None,
             )
             if outcome is None and kind == "newPayload":
-                # A resent payload may receive ACCEPTED where the case lists only VALID.
+                # An ACCEPTED answer where the case lists only VALID is a difference, not a crash.
                 block = as_str(step, "block")
                 valid = {"id": "valid", "status": "VALID", "latestValidHash": block}
                 accepted = {"status": "ACCEPTED", "latestValidHash": None, "validationError": None}

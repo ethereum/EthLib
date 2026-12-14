@@ -152,14 +152,15 @@ def run_case(preset: str, fork: str, group: str, case: Path) -> None:
     else:
         with pytest.raises(consensus.TransitionError) as rejected:
             advance(state)
-        if group == "sanity/blocks" and meta["blocks_count"] == 1:
-            rejections.check_transition(
-                rejected.value,
-                case,
-                lambda: consensus.state_transitions(preset, FORKS[fork], state, [], verify, config),
-            )
-        else:
-            rejections.check_transition(rejected.value, case)
+        # A decode error names no block, so only a single block can be its cause.
+        single = group == "sanity/blocks" and meta["blocks_count"] == 1
+        rejections.check_transition(
+            rejected.value,
+            case,
+            (lambda: consensus.state_transitions(preset, FORKS[fork], state, [], verify, config))
+            if single
+            else None,
+        )
 
 
 def _cases() -> list[pytest.ParameterSet]:

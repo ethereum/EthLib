@@ -122,10 +122,12 @@ def test_case(outcome, monkeypatch, request, record_property):
     )
     data = tmp_path / "data.json"
     result = subprocess.run(
-        [sys.executable, "-m", "pytest", "-p", "conftest", "-q", str(script)],
+        [sys.executable, "-m", "pytest", "-p", "conftest", "-p", "no:cacheprovider", "-q", "-rA"]
+        + [str(script)],
         cwd=Path(__file__).resolve().parents[1],
         env={
-            **os.environ,
+            # The options of the outer run, such as -x, would change the outcomes of the inner run.
+            **{key: value for key, value in os.environ.items() if key != "PYTEST_ADDOPTS"},
             "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
             "ETHLIB_PARITY_DATA": str(data),
             "ETHLIB_PARITY_REPORT": "",
@@ -139,6 +141,18 @@ def test_case(outcome, monkeypatch, request, record_property):
     assert result.returncode == pytest.ExitCode.TESTS_FAILED, (result.stdout, result.stderr)
     assert "unexpected runner failure" in result.stdout
     assert "XPASS(strict)" in result.stdout
+    # Each line of the summary starts with an outcome and the identifier of the test.
+    summary = {
+        words[1].rpartition("::")[2]: words[0]
+        for words in map(str.split, result.stdout.splitlines())
+        if len(words) > 1 and "::test_case[" in words[1]
+    }
+    # Only the listed difference is a disagreement, and only an unlisted case may pass.
+    assert summary == {
+        "test_case[0]": "XFAIL",
+        **{f"test_case[{outcome}]": "FAILED" for outcome in (1, 2, 3, 4, 6)},
+        "test_case[5]": "PASSED",
+    }
     assert as_object(load(data), "outcomes") == {
         "legacytests - Frontier legacy_header": {"disagreed": 1, "failed": 5, "passed": 1}
     }
@@ -183,3 +197,26 @@ def test_bad_pre_state(tmp_path: Path, operation: bool) -> None:
         (tmp_path / "blocks_0.ssz_snappy").write_bytes(snappy.compress(signed))
         with raises(consensus.TransitionError, LIMIT_ERROR):
             transition.run_case("minimal", "gloas", "sanity/blocks", tmp_path)
+
+
+def test_limit_in_one_of_two_messages(tmp_path: Path) -> None:
+    """A decode error in a case of two messages names no message, so it is no mismatch."""
+    case = shutil.copytree(LIMIT_CASE, tmp_path / "case")
+    # The same over-limit message twice: the error could come from either one.
+    head, _, messages = (case / "meta.yaml").read_text(encoding="utf-8").partition("messages:\n")
+    (case / "meta.yaml").write_text(f"{head}messages:\n{messages}{messages}", encoding="utf-8")
+    with raises(consensus.ForkChoiceError, LIMIT_ERROR):
+        gossip.run_case("minimal", "gloas", case)
+
+
+def test_limit_in_one_of_two_blocks(tmp_path: Path) -> None:
+    """A decode error in a case of two blocks names no block, so it is no mismatch."""
+    meta = gossip.gossip_meta(LIMIT_CASE)
+    signed = gossip.read(LIMIT_CASE, meta["messages"][0]["message"])
+    (tmp_path / "pre.ssz_snappy").write_bytes(snappy.compress(gossip.read(LIMIT_CASE, "state")))
+    (tmp_path / "meta.yaml").write_text("blocks_count: 2\n", encoding="utf-8")
+    for index in range(2):
+        (tmp_path / f"blocks_{index}.ssz_snappy").write_bytes(snappy.compress(signed))
+    # The table of rejections then names no constructor in the SSZ error.
+    with raises(LookupError, f"no constructor of an EthLib error in the message {LIMIT_ERROR!r}"):
+        transition.run_case("minimal", "gloas", "sanity/blocks", tmp_path)

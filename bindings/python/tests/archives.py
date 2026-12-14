@@ -2,7 +2,7 @@
 
 import importlib.util
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING
@@ -56,10 +56,10 @@ DISAGREEMENTS_FILE = REPO / "tests" / "parity" / "disagreements.toml"
 
 
 class MismatchError(AssertionError):
-    """A difference at a specific fixture check, with the values that differ."""
+    """A difference from a fixture, whose message a listed disagreement gives as its mismatch."""
 
 
-def expected_failure(entry: dict[str, str]) -> pytest.MarkDecorator:
+def expected_failure(entry: Mapping[str, str]) -> pytest.MarkDecorator:
     """Require the listed difference at its check, and fail on an unexpected pass."""
     return pytest.mark.xfail(
         strict=True, raises=raises(MismatchError, entry["mismatch"]), reason=entry["reason"]

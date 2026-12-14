@@ -1,7 +1,7 @@
 # The cases of the official test suites on which EthLib knowingly disagrees.
 #
 # The parity tests of bindings/python/tests/parity run every runnable case.
-# A listed case must fail at the specified check with the exact difference in "mismatch".
+# A listed case must fail with an error whose message is exactly its mismatch.
 # Every other runnable case must pass.
 # So a fixed disagreement fails until its entry is removed.
 # The archive cases of bindings/python/tests/consensus/test_fork_choice.py read this file too.
@@ -9,6 +9,7 @@
 #
 # Each entry gives the suite, the case, the reason, and the source that supports the reason.
 # It also gives a class, the command that reproduces it, and its state upstream.
+# Its mismatch is the whole message of the error that the runner raises where the case differs.
 # The class is one of:
 #   ethlib-defect        EthLib disagrees with the source, and EthLib is wrong.
 #   fixture-defect       The fixture or its generator disagrees with the source.
