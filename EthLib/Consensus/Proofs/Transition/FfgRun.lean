@@ -24,7 +24,9 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- The effective balances at the end of the checkpoint epoch or the next one on this run.
 
-The state must record the root of the checkpoint, and its slot step must belong to the run. -/
+The step after that state belongs to the run and moves the epoch.
+
+That state must record the root of the checkpoint. -/
 def Run.checkpointWeights (run : Run config checks g last) (block : Root → β)
     (c : Models.Ffg.Checkpoint β) : Set (ValidatorIndex → ℕ) :=
   {weights | ∃ before after, ∃ step : Step config checks before after,
@@ -38,6 +40,7 @@ def Run.checkpointWeights (run : Run config checks g last) (block : Root → β)
 /-- The votes of any block that leads from one state of this run to the next. -/
 def Run.stepVotes (run : Run config checks g last) :
     Set (ValidatorIndex × AttestationData) :=
+  -- A vote reads as signed by its validator only under the BLS checks and unforgeable aggregates.
   {vote | ∃ before after, ∃ step : Step config checks before after,
     run.Contains step ∧ vote ∈ blockStepVotes config checks before after}
 
@@ -70,7 +73,7 @@ theorem Run.slackFinalized [Preorder β] (run : Run config checks g last)
     (window : 3 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The seed lookahead must leave room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- Each step of the run must meet the bounds on the stake and the blocks.
+    -- Each step of the run must meet the bound on the stake and keep the root links in order.
     (meets : ∀ {u v} (step : Step config checks u v), run.Contains step →
       SlackStepBounds block u v) :
     SlackFinalized (fun c => activeSetAt last.state c.epoch)
