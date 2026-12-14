@@ -210,6 +210,110 @@ theorem committeeWindowPosition_lt {outOfRange : AccessorError}
       exact Nat.mul_le_mul_right _ (by omega)
     omega
 
+/-- A failed position is a slot outside the window, or an overflow from the current epoch on. -/
+private theorem committeeWindowPosition_error_cases {outOfRange error : AccessorError}
+    {state : BeaconState preset fork} {slot : Slot}
+    (failed : committeeWindowPosition outOfRange state slot = .error error) :
+    (error = outOfRange ∧
+        ((computeEpochAtSlot preset slot).toNat + 1 < (getCurrentEpoch state).toNat ∨
+          (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat <
+            (computeEpochAtSlot preset slot).toNat)) ∨
+      (error = .arith .overflow ∧
+        (getCurrentEpoch state).toNat ≤ (computeEpochAtSlot preset slot).toNat ∧
+        (computeEpochAtSlot preset slot).toNat ≤
+          (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat) := by
+  have stateLt := (getCurrentEpoch state).toNat_lt
+  by_cases before : computeEpochAtSlot preset slot < getCurrentEpoch state
+  · -- A slot before the current epoch fails only when its epoch is not the previous one.
+    have beforeNat := UInt64.lt_iff_toNat_lt.mp before
+    by_cases previous : computeEpochAtSlot preset slot + 1 = getCurrentEpoch state
+    · simp only [committeeWindowPosition, before, previous, ↓reduceIte] at failed
+      cases failed
+    · simp only [committeeWindowPosition, before, previous, ↓reduceIte] at failed
+      have one : (1 : UInt64).toNat = 1 := rfl
+      rw [← UInt64.toNat_inj, toNat_add_of_lt (by rw [one]; omega), one] at previous
+      exact Or.inl ⟨(Except.error.inj failed).symm, Or.inl (by omega)⟩
+  · -- From the current epoch on, the bound of the lookahead comes first, then the position.
+    have current := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp before)
+    simp only [committeeWindowPosition, before, ↓reduceIte, liftArith] at failed
+    rcases bind_eq_error failed with lastFailed | ⟨last, lastOk, rest⟩
+    · -- The last epoch of the lookahead does not fit, so every epoch is at most that sum.
+      obtain ⟨cause, lastError, rfl⟩ := mapError_eq_error lastFailed
+      obtain ⟨big, overflow⟩ := addChecked_eq_error_iff.mp lastError
+      have epochLt := (computeEpochAtSlot preset slot).toNat_lt
+      exact Or.inr ⟨by rw [overflow], current, by omega⟩
+    · by_cases within : computeEpochAtSlot preset slot ≤ last
+      · -- Inside the window, each step of the position fails only by an overflow.
+        simp only [within, ↓reduceIte] at rest
+        obtain ⟨-, lastNat⟩ := addChecked_ok_iff.mp (mapError_ok_iff.mp lastOk)
+        have withinNat := UInt64.le_iff_toNat_le.mp within
+        refine Or.inr ⟨?_, current, by omega⟩
+        rcases bind_eq_error rest with offsetFailed | ⟨offset, -, positionFailed⟩
+        · obtain ⟨cause, offsetError, rfl⟩ := mapError_eq_error offsetFailed
+          rcases bind_eq_error offsetError with spreadFailed | ⟨spread, -, productFailed⟩
+          · rw [(addChecked_eq_error_iff.mp spreadFailed).2]
+          · rw [(mulChecked_eq_error_iff.mp productFailed).2]
+        · obtain ⟨cause, positionError, rfl⟩ := mapError_eq_error positionFailed
+          rw [(addChecked_eq_error_iff.mp positionError).2]
+      · -- Past the last epoch of the lookahead, the slot is out of range.
+        simp only [within, ↓reduceIte] at rest
+        obtain ⟨-, lastNat⟩ := addChecked_ok_iff.mp (mapError_ok_iff.mp lastOk)
+        have past := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp within)
+        exact Or.inl ⟨(Except.error.inj rest).symm, Or.inr (by omega)⟩
+
+/-- A slot has no position in a window of committees exactly in two cases, each with its error.
+
+Its epoch is outside the window, or from the current epoch on, a sum or the product overflows. -/
+theorem committeeWindowPosition_eq_error_iff {outOfRange error : AccessorError}
+    {state : BeaconState preset fork} {slot : Slot} :
+    committeeWindowPosition outOfRange state slot = .error error ↔
+      (error = outOfRange ∧
+          ((computeEpochAtSlot preset slot).toNat + 1 < (getCurrentEpoch state).toNat ∨
+            (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat <
+              (computeEpochAtSlot preset slot).toNat)) ∨
+        (error = .arith .overflow ∧
+          (getCurrentEpoch state).toNat ≤ (computeEpochAtSlot preset slot).toNat ∧
+          (computeEpochAtSlot preset slot).toNat ≤
+            (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat ∧
+          (2 ^ 64 ≤ (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat ∨
+            2 ^ 64 ≤ ((computeEpochAtSlot preset slot).toNat - (getCurrentEpoch state).toNat + 1) *
+                preset.SLOTS_PER_EPOCH.toNat + slot.toNat % preset.SLOTS_PER_EPOCH.toNat)) := by
+  constructor
+  · intro failed
+    rcases committeeWindowPosition_error_cases failed with outside | ⟨overflow, current, within⟩
+    · exact Or.inl outside
+    -- With both sums below `2^64`, the slot of the window would have a position.
+    refine Or.inr ⟨overflow, current, within, ?_⟩
+    by_contra fits
+    rw [not_or, Nat.not_le, Nat.not_le] at fits
+    rw [(committeeWindowPosition_eq_ok_iff (position := UInt64.ofNatLT _ fits.2)).mpr
+      (Or.inr ⟨current, within, fits.1, fits.2, rfl⟩)] at failed
+    cases failed
+  · -- A position contradicts the description, and a failure has the error described.
+    intro described
+    cases computed : committeeWindowPosition outOfRange state slot with
+    | ok position =>
+      exfalso
+      rcases committeeWindowPosition_eq_ok_iff.mp computed with
+        ⟨previous, -⟩ | ⟨current, within, fits, positionFits, -⟩ <;>
+      rcases described with ⟨-, old | late⟩ | ⟨-, current', within', big | big⟩ <;> omega
+    | error other =>
+      rcases committeeWindowPosition_error_cases computed with
+        ⟨rfl, outside⟩ | ⟨rfl, current, within⟩ <;>
+      rcases described with ⟨rfl, old | late⟩ | ⟨rfl, current', within', -⟩ <;>
+      first | rfl | omega
+
+/-- A window of aggregation committees has an entry at the position of every slot that has one.
+
+An epoch must have at least one slot. -/
+theorem committeeWindowPosition_getElem?_isSome {outOfRange : AccessorError}
+    {state : BeaconState preset fork} {slot : Slot} {position : UInt64}
+    (window : AggregationCommitteeWindow preset) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    (computed : committeeWindowPosition outOfRange state slot = .ok position) :
+    window[position.toNat]?.isSome := by
+  rw [Vector.getElem?_eq_getElem (committeeWindowPosition_lt positive computed)]
+  rfl
+
 /-- The aggregation committee that a window gives for a slot and an index.
 
 It is the entry at the index, among the committees at the position of the slot. -/
@@ -240,6 +344,47 @@ theorem getAggregationCommittee_eq_ok_iff {state : BeaconState preset fork} (pq 
         ∃ committees, (state.aggregationCommitteeWindow pq)[position.toNat]? = some committees ∧
           committees.data[index.toNat]? = some committee :=
   windowAggregationCommittee_eq_ok_iff
+
+/-- A window gives no aggregation committee exactly when a step fails, with the error of the first.
+
+The steps are the position of the slot, its entry in the window, then the index. -/
+theorem windowAggregationCommittee_eq_error_iff {window : AggregationCommitteeWindow preset}
+    {state : BeaconState preset fork} {slot : Slot} {index : CommitteeIndex}
+    {error : AccessorError} :
+    windowAggregationCommittee window state slot index = .error error ↔
+      committeeWindowPosition (.aggregationSlotOutOfRange slot state.slot) state slot =
+          .error error ∨
+        ∃ position,
+          committeeWindowPosition (.aggregationSlotOutOfRange slot state.slot) state slot =
+            .ok position ∧
+          (window[position.toNat]? = none ∧ error = .aggregationSlotOutOfRange slot state.slot ∨
+            ∃ committees, window[position.toNat]? = some committees ∧
+              committees.data.size ≤ index.toNat ∧
+              error = .aggregationIndexOutOfRange index committees.data.size) := by
+  simp only [windowAggregationCommittee, bind_eq_error_iff]
+  refine or_congr_right (exists_congr fun position => and_congr_right fun _ => ?_)
+  cases found : window[position.toNat]? with
+  | none => simp [throw, throwThe, MonadExceptOf.throw, eq_comm]
+  | some committees => simp [aggregationCommitteeAt_eq_error_iff]
+
+/-- From PQ, the window of the state gives no aggregation committee exactly when a step fails.
+
+The error is that of the first step that fails: the position, the entry, then the index. -/
+theorem getAggregationCommittee_eq_error_iff {state : BeaconState preset fork} (pq : .pq ≤ fork)
+    {slot : Slot} {index : CommitteeIndex} {error : AccessorError} :
+    getAggregationCommittee state pq slot index = .error error ↔
+      committeeWindowPosition (.aggregationSlotOutOfRange slot state.slot) state slot =
+          .error error ∨
+        ∃ position,
+          committeeWindowPosition (.aggregationSlotOutOfRange slot state.slot) state slot =
+            .ok position ∧
+          ((state.aggregationCommitteeWindow pq)[position.toNat]? = none ∧
+              error = .aggregationSlotOutOfRange slot state.slot ∨
+            ∃ committees,
+              (state.aggregationCommitteeWindow pq)[position.toNat]? = some committees ∧
+              committees.data.size ≤ index.toNat ∧
+              error = .aggregationIndexOutOfRange index committees.data.size) :=
+  windowAggregationCommittee_eq_error_iff
 
 /-- A window of committees when it first appears.
 
