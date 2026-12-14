@@ -24,6 +24,78 @@ open EthLib.Cryptography.Hash.Keccak (keccak256)
 
 /-! ## The ranges of `r` and `s` -/
 
+/-- The valid range of `s` has an upper bound of `n / 2` from Homestead. -/
+theorem validS_eq_true_iff {fork : Fork} {s : Nat} :
+    validS fork s = true ↔
+      0 < s ∧ (if .homestead ≤ fork then s ≤ Fn.modulus / 2 else s < Fn.modulus) := by
+  by_cases hFork : Fork.homestead ≤ fork
+  · simp [validS, hFork, Ecdsa.isLowS]
+  · simp [validS, hFork]
+
+/-- From Homestead, exactly one of `s` and `n - s` passes the range check for `0 < s < n`. -/
+theorem validS_sub_eq_not {fork : Fork} (hFork : .homestead ≤ fork) {s : Nat}
+    (hs : 0 < s) (hn : s < Fn.modulus) :
+    validS fork (Fn.modulus - s) = !validS fork s := by
+  have hSub : 0 < Fn.modulus - s := by omega
+  simp [validS, hFork, hs, hSub, Ecdsa.isLowS_neg]
+
+/-- Before Homestead, both `s` and `n - s` pass the range check for `0 < s < n`. -/
+theorem validS_sub_of_lt_homestead {fork : Fork} (hFork : fork < .homestead) {s : Nat}
+    (hs : 0 < s) (hn : s < Fn.modulus) :
+    validS fork (Fn.modulus - s) = true := by
+  have hNot : ¬ Fork.homestead ≤ fork := Nat.not_le.mpr hFork
+  rw [validS_eq_true_iff]
+  simp only [hNot, ↓reduceIte]
+  omega
+
+/-- The two values `s` and `n - s` are distinct because `n` is odd. -/
+theorem s_ne_modulus_sub (s : Nat) : s ≠ Fn.modulus - s := by
+  have hOdd : Fn.modulus % 2 = 1 := by decide
+  omega
+
+/-- The upper endpoint `n / 2` passes the range check from Homestead. -/
+theorem validS_half {fork : Fork} (hFork : .homestead ≤ fork) :
+    validS fork (Fn.modulus / 2) = true := by
+  have hOrder : 2 < Fn.modulus := by decide
+  rw [validS_eq_true_iff]
+  simp only [hFork, ↓reduceIte]
+  omega
+
+/-- Values above `n / 2` fail the range check from Homestead. -/
+theorem validS_eq_false_of_half_lt {fork : Fork} (hFork : .homestead ≤ fork)
+    {s : Nat} (hs : Fn.modulus / 2 < s) : validS fork s = false := by
+  rw [← Bool.not_eq_true, validS_eq_true_iff]
+  simp [hFork, Nat.not_le.mpr hs]
+
+/-- Before Homestead, the upper endpoint `n - 1` passes the range check. -/
+theorem validS_modulus_sub_one {fork : Fork} (hFork : fork < .homestead) :
+    validS fork (Fn.modulus - 1) = true := by
+  have hNot : ¬ Fork.homestead ≤ fork := Nat.not_le.mpr hFork
+  have hOrder : 2 < Fn.modulus := by decide
+  rw [validS_eq_true_iff]
+  simp only [hNot, ↓reduceIte]
+  omega
+
+/-- A second integer of 0 fails the range check at every fork. -/
+theorem validS_zero (fork : Fork) : validS fork 0 = false := by
+  rw [← Bool.not_eq_true, validS_eq_true_iff]
+  simp
+
+/-- A second integer of `n` or more fails the range check at every fork. -/
+theorem validS_eq_false_of_modulus_le {fork : Fork} {s : Nat} (hs : Fn.modulus ≤ s) :
+    validS fork s = false := by
+  by_cases hFork : Fork.homestead ≤ fork
+  · have hOrder : 2 < Fn.modulus := by decide
+    exact validS_eq_false_of_half_lt hFork (by omega)
+  · rw [← Bool.not_eq_true, validS_eq_true_iff]
+    simp [hFork, Nat.not_lt.mpr hs]
+
+/-- An out-of-range signature integer makes sender recovery return an invalid signature error. -/
+theorem recoverSender_of_invalid_range {fork : Fork} {tx : Transaction}
+    (h : ¬ (0 < tx.r.toNat ∧ tx.r.toNat < Fn.modulus ∧ validS fork tx.s.toNat = true)) :
+    recoverSender fork tx = .error .invalidSignature := by
+  simp only [recoverSender, h, ↓reduceIte]
+
 /-- A first integer outside `[1, n - 1]` names no sender. -/
 theorem recoverSender_r_out {fork : Fork} {tx : Transaction}
     (h : tx.r.toNat = 0 ∨ Fn.modulus ≤ tx.r.toNat) :
@@ -103,6 +175,109 @@ theorem legacyRecovery_pre155 {fork : Fork} (hFork : fork < .spuriousDragon) {v 
     legacyRecovery fork v = .error .invalidSignature := by
   have : ¬ fork ≥ .spuriousDragon := fun h => absurd (Nat.lt_of_lt_of_le hFork h) (Nat.lt_irrefl _)
   simp [legacyRecovery, h27, h28, this]
+
+/-- Recovery returns no chain and id 0 exactly when `v` is 27. -/
+theorem legacyRecovery_eq_ok_none_zero_iff {fork : Fork} {v : U256} :
+    legacyRecovery fork v = .ok (none, 0) ↔ v.toNat = 27 := by
+  by_cases h27 : v.toNat = 27
+  · have hv : v = 27 := BitVec.eq_of_toNat_eq h27
+    rw [hv, legacyRecovery_27]
+    simp
+  · unfold legacyRecovery
+    split_ifs <;> simp_all
+
+/-- Recovery returns no chain and id 1 exactly when `v` is 28. -/
+theorem legacyRecovery_eq_ok_none_one_iff {fork : Fork} {v : U256} :
+    legacyRecovery fork v = .ok (none, 1) ↔ v.toNat = 28 := by
+  by_cases h28 : v.toNat = 28
+  · have hv : v = 28 := BitVec.eq_of_toNat_eq h28
+    rw [hv, legacyRecovery_28]
+    simp
+  · unfold legacyRecovery
+    split_ifs <;> simp_all
+
+/-- Recovery returns a chain and an id exactly when they match an accepted EIP-155 encoding. -/
+theorem legacyRecovery_eq_ok_some_iff {fork : Fork} {v c : U256} {id : Fin 2} :
+    legacyRecovery fork v = .ok (some c, id) ↔
+      .spuriousDragon ≤ fork ∧ 35 ≤ v.toNat ∧ (v.toNat - 35) / 2 < 2 ^ 64 ∧
+        c.toNat = (v.toNat - 35) / 2 ∧ id.val = (v.toNat - 35) % 2 := by
+  constructor
+  · intro h
+    unfold legacyRecovery at h
+    split at h
+    · have hChain := (Prod.mk.inj (Except.ok.inj h)).1
+      nomatch hChain
+    split at h
+    · have hChain := (Prod.mk.inj (Except.ok.inj h)).1
+      nomatch hChain
+    split at h
+    · rename_i hFork
+      split at h
+      · rename_i hRange
+        have hPair := Except.ok.inj h
+        have hChain := Option.some.inj (Prod.mk.inj hPair).1
+        have hId := (Prod.mk.inj hPair).2
+        have hBound : (v.toNat - 35) / 2 < 2 ^ 256 := by omega
+        refine ⟨hFork, hRange.1, hRange.2, ?_, ?_⟩
+        · rw [← hChain, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hBound]
+        · rw [← hId, Fin.val_ofNat, Nat.mod_mod]
+      · nomatch h
+    · nomatch h
+  · rintro ⟨hFork, h35, h64, hc, hid⟩
+    have hidLt := id.isLt
+    have he : v = BitVec.ofNat 256 (35 + 2 * c.toNat + id.val) := by
+      apply BitVec.eq_of_toNat_eq
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+      omega
+    have hc' : BitVec.ofNat 256 c.toNat = c := by
+      apply BitVec.eq_of_toNat_eq
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt c.isLt]
+    rw [he, legacyRecovery_eip155 hFork c.toNat id (by omega), hc']
+
+/-- Recovery rejects exactly the values outside both legacy forms. -/
+theorem legacyRecovery_eq_error_iff {fork : Fork} {v : U256} :
+    legacyRecovery fork v = .error .invalidSignature ↔
+      ¬ (v.toNat = 27 ∨ v.toNat = 28 ∨
+        (.spuriousDragon ≤ fork ∧ 35 ≤ v.toNat ∧ (v.toNat - 35) / 2 < 2 ^ 64)) := by
+  unfold legacyRecovery
+  split_ifs <;> simp_all
+
+/-- The values from 29 through 34 give an invalid signature at every fork. -/
+theorem legacyRecovery_gap {fork : Fork} {v : U256} (hLo : 29 ≤ v.toNat)
+    (hHi : v.toNat ≤ 34) : legacyRecovery fork v = .error .invalidSignature := by
+  rw [legacyRecovery_eq_error_iff]
+  rintro (h | h | ⟨_, h, _⟩) <;> omega
+
+/-- From Spurious Dragon, the largest accepted `v` gives chain `2^64 - 1` and id 1. -/
+theorem legacyRecovery_eip155_max {fork : Fork} (hFork : .spuriousDragon ≤ fork) :
+    legacyRecovery fork (.ofNat 256 (2 ^ 65 + 34)) =
+      .ok (some (.ofNat 256 (2 ^ 64 - 1)), 1) := by
+  have h := legacyRecovery_eip155 hFork (2 ^ 64 - 1) 1 (by decide)
+  exact h
+
+/-- Values from `2^65 + 35` upward give an invalid signature at every fork. -/
+theorem legacyRecovery_eq_error_of_v_ge {fork : Fork} {v : U256}
+    (hv : 2 ^ 65 + 35 ≤ v.toNat) : legacyRecovery fork v = .error .invalidSignature :=
+  legacyRecovery_chain_ge (by omega) (by omega) (by omega)
+
+/-- A successful recovery of a legacy `v` determines that `v`. -/
+theorem legacyRecovery_injective_of_ok {fork fork' : Fork} {v w : U256}
+    {result : Option U256 × Fin 2} (hv : legacyRecovery fork v = .ok result)
+    (hw : legacyRecovery fork' w = .ok result) : v = w := by
+  apply BitVec.eq_of_toNat_eq
+  obtain ⟨chain, id⟩ := result
+  cases chain with
+  | none =>
+    obtain ⟨_ | _ | n, hn⟩ := id
+    · exact (legacyRecovery_eq_ok_none_zero_iff.mp hv).trans
+        (legacyRecovery_eq_ok_none_zero_iff.mp hw).symm
+    · exact (legacyRecovery_eq_ok_none_one_iff.mp hv).trans
+        (legacyRecovery_eq_ok_none_one_iff.mp hw).symm
+    · omega
+  | some c =>
+    obtain ⟨_, hv35, _, hvc, hvi⟩ := legacyRecovery_eq_ok_some_iff.mp hv
+    obtain ⟨_, hw35, _, hwc, hwi⟩ := legacyRecovery_eq_ok_some_iff.mp hw
+    omega
 
 /-! ## The sender is the key that the signature recovers -/
 
@@ -264,6 +439,71 @@ theorem signingInput_legacy_of_checkChainId {fork : Fork} {chainId : UInt64}
         rw [heq, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := chainId.toNat_lt; omega)]
       exact .inr (hc' ▸ signingInput_legacy_chain h hc)
 
+/-! ## The chain of a typed transaction -/
+
+/-- A transaction of type 1 reports the chain id in its payload at every fork. -/
+theorem chainId_accessList (fork : Fork) (tx : AccessListTransaction) :
+    (Transaction.accessList tx).chainId fork = .ok (some (.ofNat 256 tx.chainId.toNat)) :=
+  rfl
+
+/-- A transaction of type 2 reports the chain id in its payload at every fork. -/
+theorem chainId_feeMarket (fork : Fork) (tx : FeeMarketTransaction) :
+    (Transaction.feeMarket tx).chainId fork = .ok (some (.ofNat 256 tx.chainId.toNat)) :=
+  rfl
+
+/-- A transaction of type 3 reports the chain id in its payload at every fork. -/
+theorem chainId_blob (fork : Fork) (tx : BlobTransaction) :
+    (Transaction.blob tx).chainId fork = .ok (some (.ofNat 256 tx.chainId.toNat)) :=
+  rfl
+
+/-- A transaction of type 4 reports the chain id in its payload at every fork. -/
+theorem chainId_setCode (fork : Fork) (tx : SetCodeTransaction) :
+    (Transaction.setCode tx).chainId fork = .ok (some (.ofNat 256 tx.chainId.toNat)) :=
+  rfl
+
+/-! ## The chain check -/
+
+/-- The chain check returns an error from reading the chain id. -/
+theorem checkChainId_eq_error_of_chainId {fork : Fork} {chainId : UInt64} {tx : Transaction}
+    {e : TransactionError} (h : tx.chainId fork = .error e) :
+    checkChainId fork chainId tx = .error e := by
+  simp only [checkChainId, h, bind, Except.bind]
+
+private theorem chainId_ne_wrongChainId (fork : Fork) (tx : Transaction) (a b : Nat) :
+    tx.chainId fork ≠ .error (.wrongChainId a b) := by
+  cases tx with
+  | legacy tx =>
+    simp only [Transaction.chainId, Functor.map, Except.map]
+    unfold legacyRecovery
+    split_ifs <;> simp
+  | accessList tx => simp [chainId_accessList]
+  | feeMarket tx => simp [chainId_feeMarket]
+  | blob tx => simp [chainId_blob]
+  | setCode tx => simp [chainId_setCode]
+
+/-- A wrong-chain error gives the network chain id and the different signed chain id. -/
+theorem checkChainId_eq_wrongChainId_iff {fork : Fork} {chainId : UInt64}
+    {tx : Transaction} {expected actual : Nat} :
+    checkChainId fork chainId tx = .error (.wrongChainId expected actual) ↔
+      expected = chainId.toNat ∧ ∃ c : U256, tx.chainId fork = .ok (some c) ∧
+        actual = c.toNat ∧ c.toNat ≠ chainId.toNat := by
+  cases hChain : tx.chainId fork with
+  | error e =>
+    rw [checkChainId_eq_error_of_chainId hChain]
+    constructor
+    · intro h
+      have he := Except.error.inj h
+      exact (chainId_ne_wrongChainId fork tx expected actual (he ▸ hChain)).elim
+    · rintro ⟨_, c, h, _, _⟩
+      nomatch h
+  | ok chain =>
+    cases chain with
+    | none => simp [checkChainId, hChain, bind, Except.bind]
+    | some c =>
+      by_cases h : c.toNat = chainId.toNat
+      · simp [checkChainId, hChain, bind, Except.bind, h]
+      · simp [checkChainId, hChain, bind, Except.bind, h, eq_comm]
+
 /-! ## The signing hashes
 
 The signature of a transaction is not part of what it signs.
@@ -320,6 +560,18 @@ theorem parityRecovery_eq_ok_iff {yParity : U256} {id : Fin 2} :
     · simp [show yParity.toNat = 0 from h]
     · simp [show yParity.toNat = 1 from h]
     · omega
+
+/-- Parity recovery rejects exactly the values of 2 or more. -/
+theorem parityRecovery_eq_error_iff {yParity : U256} :
+    parityRecovery yParity = .error .invalidSignature ↔ 2 ≤ yParity.toNat := by
+  by_cases h0 : yParity.toNat = 0
+  · rw [(parityRecovery_eq_ok_iff (id := 0)).mpr h0]
+    simp [h0]
+  by_cases h1 : yParity.toNat = 1
+  · rw [(parityRecovery_eq_ok_iff (id := 1)).mpr h1]
+    simp [h1]
+  simp only [parityRecovery, h0, h1, ↓reduceIte, true_iff]
+  omega
 
 /-! ## The hash and the sender of a typed transaction -/
 
