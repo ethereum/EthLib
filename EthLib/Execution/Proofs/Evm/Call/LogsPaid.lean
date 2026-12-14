@@ -308,12 +308,8 @@ private theorem potential_runPrecompile [LawfulGasMeter Meter] {address : Nat}
     {evm after : Evm fork Meter} (h : runPrecompile fork address evm = some after) :
     p.potential after ≤ p.potential evm := by
   refine p.potential_le_of_logs ?_ (gasHeld_runPrecompile_le h)
-  unfold runPrecompile at h
-  split at h
-  · cases h
-  · cases h
-    rfl
-  · split at h <;> cases h <;> rfl
+  rcases runPrecompile_eq_some_iff.mp h with
+    ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> rfl
 
 /-- The end of a message keeps the logs and holds no more gas, after a revert or a halt. -/
 private theorem potential_rollbackOnError [LawfulGasMeter Meter] (snapshot : TransactionState)

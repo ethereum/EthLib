@@ -432,24 +432,18 @@ private theorem noAbort_runFrame [LawfulGasMeter Meter] {bound : Nat}
 private theorem noAbort_runPrecompile [LawfulGasMeter Meter] {address : Nat}
     {evm after : Evm fork Meter} (h : runPrecompile fork address evm = some after)
     (start : NoAbort evm) : NoAbort after := by
-  -- A failed precompile halts its frame with its own error.
-  unfold runPrecompile at h
-  split at h
-  · cases h
-  · cases h
+  rcases runPrecompile_eq_some_iff.mp h with
+    ⟨_, _, rfl⟩ | ⟨_, _, _, hc, rfl⟩ | ⟨_, _, _, _, rfl⟩
+  · -- A failed precompile halts its frame with the precompile error of its address.
     intro e he
     cases he
     rfl
-  · split at h
-    · rename_i hc
-      cases h
-      intro e he
-      cases he
-      -- A lawful meter that cannot charge halts the frame for lack of gas.
-      rw [LawfulGasMeter.charge_error hc]
-      rfl
-    · cases h
-      exact start
+  · intro e he
+    cases he
+    -- A lawful meter that cannot charge halts the frame for lack of gas.
+    rw [LawfulGasMeter.charge_error hc]
+    rfl
+  · exact start
 
 /-- The rollback of a message keeps its error. -/
 private theorem noAbort_rollbackOnError {snapshot : TransactionState} {evm : Evm fork Meter}
