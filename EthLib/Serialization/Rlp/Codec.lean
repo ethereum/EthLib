@@ -24,6 +24,8 @@ A codec writes a value as an item, and reads an item back as a value.
 
 Decoding a value is strict: it accepts exactly the items that the codec writes.
 
+A value can also be read from the front of a byte string, with the bytes after it left unread.
+
 [paper]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 -/
 
@@ -52,6 +54,13 @@ def encode (x : α) : Except RlpError ByteArray := Rlp.encode (toItem x)
 It fails unless `input` is exactly the encoding of one item, and that item holds a value. -/
 def decode (input : ByteArray) : Except RlpError α := do
   ofItem (← Rlp.decode input)
+
+/-- The value whose encoding starts `input`, and the size of that encoding.
+
+The bytes after the encoding are not read, so a stream of values decodes one after another. -/
+def decodePrefix (input : ByteArray) : Except RlpError (α × Nat) := do
+  let (item, ⟨next, _⟩) ← decodeItem input 0 input.size
+  .ok (← ofItem item, next)
 
 end Codec
 

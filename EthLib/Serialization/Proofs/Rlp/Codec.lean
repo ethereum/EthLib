@@ -15,6 +15,8 @@ A lawful codec reads back each value it writes, and writes back each item it rea
 Every codec here is lawful.
 
 So a typed decoder accepts a byte string for a value exactly when it encodes that value.
+
+A value is read from the front of a byte string exactly when the front is that value's encoding.
 -/
 
 @[expose] public section
@@ -73,6 +75,87 @@ theorem encode_injective {x y : α} {b : ByteArray} (hx : encode x = .ok b)
 theorem ofItem_eq_ok_iff {item : Item} {x : α} :
     Codec.ofItem item = .ok x ↔ Codec.toItem x = item :=
   ⟨LawfulCodec.toItem_of_ofItem, fun h => h ▸ LawfulCodec.ofItem_toItem x⟩
+
+/-- The front of a byte string that is the encoding of a value reads as that value. -/
+private theorem decodePrefix_of_extract {input e : ByteArray} {x : α} (h : encode x = .ok e)
+    (hx : input.extract 0 e.size = e) : decodePrefix input = .ok (x, e.size) := by
+  -- The encoding is no longer than the input, since it is a slice of the input.
+  have hle : e.size ≤ input.size := by
+    have := congrArg ByteArray.size hx
+    simp only [ByteArray.size_extract] at this
+    omega
+  obtain ⟨_, hD⟩ := decodeItem_encode (toItem x) e h (input := input) (pos := 0)
+    (stop := input.size) (rest := (input.extract e.size input.size).data.toList) (Nat.le_refl _)
+    (by rw [extract_toList_split input 0 e.size input.size (by omega) hle, hx])
+  simp [decodePrefix, hD, LawfulCodec.ofItem_toItem, bind, Except.bind]
+
+/-- A value read from the front of a byte string has its encoding there. -/
+private theorem extract_of_decodePrefix {input : ByteArray} {x : α} {n : Nat}
+    (h : decodePrefix input = .ok (x, n)) :
+    ∃ e, encode x = .ok e ∧ e.size = n ∧ input.extract 0 n = e := by
+  unfold decodePrefix at h
+  cases hI : decodeItem input 0 input.size with
+  | error err => simp [hI, bind, Except.bind] at h
+  | ok res =>
+    obtain ⟨item, ⟨next, hNext⟩⟩ := res
+    simp only [hI, bind, Except.bind] at h
+    cases hO : (ofItem item : Except RlpError α) with
+    | error err => simp [hO] at h
+    | ok y =>
+      simp only [hO, Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      obtain ⟨e, hE, hBytes⟩ := encode_of_decodeItem (Nat.le_refl _) hI
+      have hLen := congrArg List.length hBytes
+      rw [length_extract_toList input 0 next hNext.2, Array.length_toList,
+        ByteArray.size_data] at hLen
+      refine ⟨e, ?_, by omega, ByteArray.ext (Array.toList_inj.mp hBytes)⟩
+      rw [encode, LawfulCodec.toItem_of_ofItem hO]
+      exact hE
+
+omit [LawfulCodec α] in
+/-- A whole byte string decodes to a value exactly when its front does and nothing is left. -/
+theorem decode_eq_ok_iff_decodePrefix (input : ByteArray) (x : α) :
+    decode input = .ok x ↔ decodePrefix input = .ok (x, input.size) := by
+  unfold decode decodePrefix Rlp.decode
+  cases hI : decodeItem input 0 input.size with
+  | error e => simp [bind, Except.bind]
+  | ok res =>
+    obtain ⟨item, ⟨next, hNext⟩⟩ := res
+    by_cases hn : next = input.size
+    · subst hn; cases hO : (ofItem item : Except RlpError α) <;> simp [bind, Except.bind, hO]
+    · cases hO : (ofItem item : Except RlpError α) <;> simp [bind, Except.bind, hn, hO]
+
+/-- The front of a byte string is a value exactly when it is that value's encoding. -/
+theorem decodePrefix_eq_ok_iff (input : ByteArray) (x : α) (n : Nat) :
+    decodePrefix input = .ok (x, n) ↔
+      ∃ e, encode x = .ok e ∧ e.size = n ∧ input.extract 0 n = e := by
+  refine ⟨extract_of_decodePrefix, ?_⟩
+  rintro ⟨e, hE, rfl, hX⟩
+  exact decodePrefix_of_extract hE hX
+
+/-- An encoding followed by any bytes decodes from the front to its value. -/
+theorem decodePrefix_encode_append {x : α} {e : ByteArray} (h : encode x = .ok e)
+    (rest : ByteArray) : decodePrefix (e ++ rest) = .ok (x, e.size) :=
+  decodePrefix_of_extract h (by simp)
+
+/-- Bytes after a value read from the front do not change what is read. -/
+theorem decodePrefix_append {input : ByteArray} {x : α} {n : Nat}
+    (h : decodePrefix input = .ok (x, n)) (rest : ByteArray) :
+    decodePrefix (input ++ rest) = .ok (x, n) := by
+  obtain ⟨e, hE, hSize, hX⟩ := extract_of_decodePrefix h
+  -- The slice up to `n` is the same in the longer input, because `n` is within the input.
+  have hle : n ≤ input.size := by
+    have := congrArg ByteArray.size hX
+    simp only [ByteArray.size_extract] at this
+    omega
+  have hSlice : (input ++ rest).extract 0 n = e := by
+    rw [← hX]
+    refine ByteArray.ext ?_
+    simp only [ByteArray.data_extract, ByteArray.data_append, Array.extract_append]
+    simp only [ByteArray.size_data] at hle ⊢
+    simp
+    omega
+  exact hSize ▸ decodePrefix_of_extract hE (hSize ▸ hSlice)
 
 end Codec
 
