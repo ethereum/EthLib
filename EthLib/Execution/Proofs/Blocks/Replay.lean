@@ -442,6 +442,12 @@ theorem ChainRun.exists_chainRunTo {chain : BlockChain}
     obtain ⟨last, tail⟩ := ih
     exact ⟨last, .cons checkSeal transition tail⟩
 
+/-- A run of blocks is a run to some final chain. -/
+theorem ChainRun.iff_exists_chainRunTo {chain : BlockChain}
+    {blocks : List ((fork : Fork) × Block fork Transaction)} :
+    ChainRun chain blocks ↔ ∃ last, ChainRunTo chain blocks last :=
+  ⟨ChainRun.exists_chainRunTo, fun ⟨_, run⟩ => run.chainRun⟩
+
 /-- The first `i` blocks reach a chain on which the block at position `i` passes its transition.
 
 The rest of the run goes from the chain after that block to the end of the run. -/

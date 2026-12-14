@@ -3121,10 +3121,11 @@ The bound on the state before the first block is a hypothesis: the genesis alloc
 From Glamsterdam, `stateTransition_rebuild_nonce` turns the 64-bit nonces that the block access list rebuilds into the nonces after the block, with no loss.
 
 For a block at position `i` of a run, `ChainRunTo.exists_split` (`Execution/Proofs/Blocks/Replay.lean`) gives a chain on which that block passes its transition.
-The first `i` blocks lead to this chain, and the remaining blocks run from the chain after the selected block to the end of the run.
+The first `i` blocks lead to this chain.
+The remaining blocks run from the chain after the selected block to the end of the run.
 Each block has its own choice of whether to check its seal.
-`ChainRunTo.noncesFit` and `ChainRunTo.hasCodes` (`Execution/Proofs/Blocks/ChainRunInvariants.lean`) carry the nonce bound and the code of every account from the start of a run to its end.
-Applied to the first `i` blocks, they give both facts before the selected block, if the initial state meets them.
+`BlockChain.Reaches.noncesFit` and `BlockChain.Reaches.hasCodes` (`Execution/Proofs/Blocks/ChainRunInvariants.lean`) carry the nonce bound and the code of every account to every reached chain.
+Applied through `ChainRunTo.reaches` to the first `i` blocks, they give both facts before the selected block, if the initial state meets them.
 `stateTransition_noncesFit` and `stateTransition_hasCodes` then give both facts after it.
 
 The block access list of EIP-7928 holds two numbers in fixed widths that EthLib computes as natural numbers and converts without a check.

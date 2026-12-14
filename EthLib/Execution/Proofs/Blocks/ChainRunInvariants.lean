@@ -7,9 +7,9 @@ public import EthLib.Execution.Proofs.Blocks.Reaches
 /-!
 # Proofs: nonce bounds and code availability along a run
 
-A run of blocks keeps every nonce within 64 bits and the code of every account available.
+Blocks that pass their transitions keep every nonce within 64 bits and every code available.
 
-Both must hold before the run.
+Both must hold before the first of them.
 -/
 
 @[expose] public section
@@ -20,24 +20,29 @@ open EthLib.Base (Fork)
 open EthLib.Execution.State (State)
 open EthLib.Execution.Transactions (Transaction)
 
-variable {chain last : BlockChain} {blocks : List ((fork : Fork) × Block fork Transaction)}
+variable {chain last : BlockChain}
 
 /-- A run witnesses reachability without a further restriction on the blocks. -/
-theorem ChainRunTo.reaches (run : ChainRunTo chain blocks last) :
+theorem ChainRunTo.reaches {blocks : List ((fork : Fork) × Block fork Transaction)}
+    (run : ChainRunTo chain blocks last) :
     chain.Reaches (fun _ _ _ => True) last := by
   induction run with
   | nil => exact .refl _
   | cons checkSeal transition _ ih => exact .step trivial checkSeal transition ih
 
-/-- After a run, every nonce is at most `2^64 - 1` if that held before the run. -/
-theorem ChainRunTo.noncesFit (run : ChainRunTo chain blocks last)
-    (hfit : chain.state.NoncesFit) : last.state.NoncesFit :=
-  run.reaches.invariant (P := State.NoncesFit) (fun _ h fit => stateTransition_noncesFit fit h) hfit
+/-- In a reached chain, every nonce is at most `2^64 - 1` if that held in the first chain. -/
+theorem BlockChain.Reaches.noncesFit
+    {allowed : BlockChain → (fork : Fork) → Block fork Transaction → Prop}
+    (reaches : chain.Reaches allowed last) (hfit : chain.state.NoncesFit) :
+    last.state.NoncesFit :=
+  reaches.invariant (P := State.NoncesFit) (fun _ h fit => stateTransition_noncesFit fit h) hfit
 
-/-- After a run, the state holds the code of every account if it did before the run. -/
-theorem ChainRunTo.hasCodes (run : ChainRunTo chain blocks last)
-    (available : chain.state.HasCodes) : last.state.HasCodes :=
-  run.reaches.invariant (P := State.HasCodes)
+/-- A reached chain holds the code of every account if the first chain did. -/
+theorem BlockChain.Reaches.hasCodes
+    {allowed : BlockChain → (fork : Fork) → Block fork Transaction → Prop}
+    (reaches : chain.Reaches allowed last) (available : chain.state.HasCodes) :
+    last.state.HasCodes :=
+  reaches.invariant (P := State.HasCodes)
     (fun _ h codes => stateTransition_hasCodes codes h) available
 
 end EthLib.Execution.Blocks
