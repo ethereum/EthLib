@@ -10,7 +10,9 @@ public import EthLib.Serialization.Proofs.Ssz.Typed.Since
 public import EthLib.Cryptography.Proofs.Kzg.RecoveryRoundTrip
 public import EthLib.Cryptography.Proofs.Kzg.PeerDasColumnGames
 import EthLib.Base.Proofs.Bytes
+import EthLib.Base.Proofs.Except
 import EthLib.Base.Proofs.Uint64
+import EthLib.Serialization.Proofs.Ssz.Typed.Bounds
 
 /-!
 # Proofs: the data column sidecars
@@ -22,6 +24,8 @@ So its bytes decode back to it.
 It also bounds the size of a sidecar, checks inclusion and builds the sidecars of a block.
 
 It relates the proof check to the batch check of a column.
+
+It shows that a gossip group ID decodes to exactly the group that mints it.
 -/
 
 @[expose] public section
@@ -225,6 +229,98 @@ theorem PartialDataColumnGroupID.ofGroupId_version {fork : Fork} {bytes : ByteAr
     (h : bytes.data[0]? ≠ some (PartialDataColumnGroupID.version fork)) :
     PartialDataColumnGroupID.ofGroupId fork bytes = none := by
   simp [PartialDataColumnGroupID.ofGroupId, h]
+
+namespace PartialDataColumnGroupID
+
+variable {fork : Fork}
+
+/-- A group has a fixed SSZ width of 32 bytes before Gloas and 40 bytes from Gloas. -/
+theorem desc_fixedSize :
+    (SszType.desc (PartialDataColumnGroupID fork)).fixedSize =
+      some (if fork < .glamsterdam then 32 else 40) := by
+  by_cases before : fork < .glamsterdam
+  · simp [SszType.desc, names, sinceNames, SszFields.descs, not_glamsterdam_le before, before]
+    rfl
+  · simp [SszType.desc, names, sinceNames, SszFields.descs, not_lt_glamsterdam before, before]
+    rfl
+
+/-- Minting the group ID of a group never fails. -/
+theorem exists_toGroupId_eq_ok (group : PartialDataColumnGroupID fork) :
+    ∃ bytes, group.toGroupId = .ok bytes := by
+  have small : (if fork < .glamsterdam then 32 else 40) < 2 ^ 32 := by
+    split
+    · decide
+    · decide
+  obtain ⟨data, wrote⟩ := SszType.serialize_exists_ok_of_maxSize group
+    (bounds_of_fixedSize _ desc_fixedSize).2 small
+  exact ⟨ByteArray.mk #[version fork] ++ data,
+    by simp only [toGroupId, wrote, bind, Except.bind, pure, Except.pure]⟩
+
+/-- A minted group ID has 33 bytes before Gloas and 41 bytes from Gloas. -/
+theorem size_of_toGroupId_eq_ok {group : PartialDataColumnGroupID fork} {bytes : ByteArray}
+    (minted : group.toGroupId = .ok bytes) :
+    bytes.size = (if fork < .glamsterdam then 33 else 41) := by
+  unfold toGroupId at minted
+  cases wrote : SszType.serialize group with
+  | error _ => simp [wrote, bind, Except.bind] at minted
+  | ok data =>
+    simp only [wrote, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at minted
+    subst minted
+    simp only [ByteArray.size_append, Base.byteArray_size_mk, Array.size_singleton,
+      SszType.serialize_size desc_fixedSize wrote]
+    split <;> rfl
+
+/-- The first byte of a minted group ID is the version byte of its fork. -/
+theorem toGroupId_first_byte {group : PartialDataColumnGroupID fork} {bytes : ByteArray}
+    (minted : group.toGroupId = .ok bytes) : bytes.data[0]? = some (version fork) := by
+  unfold toGroupId at minted
+  cases wrote : SszType.serialize group with
+  | error _ => simp [wrote, bind, Except.bind] at minted
+  | ok data =>
+    simp only [wrote, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at minted
+    subst minted
+    simp [ByteArray.data_append]
+
+/-- Decoding names a group exactly when the group mints the ID. -/
+theorem ofGroupId_eq_some_iff {group : PartialDataColumnGroupID fork} {bytes : ByteArray} :
+    ofGroupId fork bytes = some group ↔ group.toGroupId = .ok bytes := by
+  refine ⟨fun named => ?_, ofGroupId_toGroupId⟩
+  unfold ofGroupId at named
+  split at named
+  next first =>
+    have wrote := SszType.serialize_deserialize (Base.toOption_eq_some named)
+    calc
+      group.toGroupId = .ok (ByteArray.mk #[version fork] ++ bytes.extract 1 bytes.size) := by
+        simp only [toGroupId, wrote, bind, Except.bind, pure, Except.pure]
+      _ = .ok bytes := congrArg Except.ok (Base.byteArray_singleton_append_extract_one first)
+  next => cases named
+
+/-- Two groups at one fork with the same group ID are equal. -/
+theorem toGroupId_injective : Function.Injective (toGroupId (fork := fork)) := by
+  intro group other same
+  obtain ⟨bytes, minted⟩ := exists_toGroupId_eq_ok group
+  exact Option.some.inj
+    ((ofGroupId_toGroupId minted).symm.trans (ofGroupId_toGroupId (same ▸ minted)))
+
+/-- An accepted group ID has 33 bytes before Gloas and 41 bytes from Gloas. -/
+theorem size_of_ofGroupId_eq_some {group : PartialDataColumnGroupID fork} {bytes : ByteArray}
+    (named : ofGroupId fork bytes = some group) :
+    bytes.size = (if fork < .glamsterdam then 33 else 41) :=
+  size_of_toGroupId_eq_ok (ofGroupId_eq_some_iff.mp named)
+
+/-- An ID minted at one fork names no group at a fork with another version byte. -/
+theorem ofGroupId_eq_none_of_version_ne {other : Fork} (separated : version other ≠ version fork)
+    {group : PartialDataColumnGroupID fork} {bytes : ByteArray}
+    (minted : group.toGroupId = .ok bytes) : ofGroupId other bytes = none :=
+  ofGroupId_version (by
+    rw [toGroupId_first_byte minted]
+    exact fun equal => separated (Option.some.inj equal).symm)
+
+/-- The empty byte string names no group. -/
+theorem ofGroupId_empty : ofGroupId fork ByteArray.empty = none :=
+  ofGroupId_version (by simp)
+
+end PartialDataColumnGroupID
 
 /-- A bitmap with every bit set names every blob, in order. -/
 theorem PartialDataColumnSidecar.blobIndices_of_all {preset : Preset} {fork : Fork}

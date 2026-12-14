@@ -650,25 +650,11 @@ theorem extract_one_cons_append (type : UInt8) (data : ByteArray) :
   exact ByteArray.extract_append_eq_right (by rfl) ByteArray.size_append
 
 /-- Bytes with a first byte are that byte followed by the rest. -/
+@[deprecated Base.byteArray_singleton_append_extract_one (since := "2026-12-14")]
 theorem cons_append_extract_one {request : ByteArray} {type : UInt8}
     (first : request.data[0]? = some type) :
-    ByteArray.mk #[type] ++ request.extract 1 request.size = request := by
-  cases request with
-  | mk bytes =>
-    have positive : 0 < bytes.size := by
-      cases bytes with
-      | mk list => cases list with
-        | nil => simp at first
-        | cons _ _ => exact Nat.succ_pos _
-    have whole := firstByte_append_tail ⟨bytes⟩ positive
-    -- The first byte is the type, read through the array that holds the bytes.
-    have named : (ByteArray.mk bytes)[0]?.getD 0 = type := by
-      change bytes[0]? = some type at first
-      rw [getElem?_pos (ByteArray.mk bytes) 0 positive, getElem?_pos bytes 0 positive] at *
-      cases first
-      rfl
-    rw [named] at whole
-    exact whole
+    ByteArray.mk #[type] ++ request.extract 1 request.size = request :=
+  Base.byteArray_singleton_append_extract_one first
 
 /-- Two lists of bytes, each strictly increasing, with the same members are equal. -/
 theorem eq_of_pairwise_lt_of_mem_iff :
@@ -1059,7 +1045,7 @@ theorem getExecutionRequests_eq_ok_iff {list : List ByteArray}
     obtain ⟨type, first, -, -, -, count, -, slot⟩ := each request mem
     simp only [Function.comp, first, Option.getD_some, slot, bind, Except.bind, pure, Except.pure,
       id]
-    rw [cons_append_extract_one first]
+    rw [Base.byteArray_singleton_append_extract_one first]
   · intro wrote
     rw [getExecutionRequestsList_eq] at wrote
     generalize filtered : (requestTypes fork).filter

@@ -449,6 +449,18 @@ theorem byteArray_getElem?_append (a b : ByteArray) (i : Nat) :
   simp only [byteArray_getElem?_eq_data, ByteArray.data_append, Array.getElem?_append]
   rfl
 
+/-- Bytes whose first byte is `first` are that byte followed by the rest. -/
+theorem byteArray_singleton_append_extract_one {bytes : ByteArray} {first : UInt8}
+    (head : bytes.data[0]? = some first) :
+    ByteArray.mk #[first] ++ bytes.extract 1 bytes.size = bytes := by
+  obtain ⟨⟨list⟩⟩ := bytes
+  cases list with
+  | nil => simp at head
+  | cons byte rest =>
+    obtain rfl : byte = first := by simpa using head
+    apply ByteArray.ext
+    simp [List.extract]
+
 /-- The defaulting read of a byte array is its defaulting index read. -/
 private theorem get!_eq_getElem! (b : ByteArray) (i : Nat) : b.get! i = b[i]! := by
   change b.data[i]! = b[i]!
