@@ -72,6 +72,28 @@ theorem computeEpochAtSlot_computeStartSlotAtEpoch {epoch : Epoch} {slot : Slot}
   rw [computeEpochAtSlot, ← UInt64.toNat_inj, UInt64.toNat_div, value,
     Nat.mul_div_cancel _ positive]
 
+/-- A slot just before the first slot of the next epoch implies an epoch of at least one slot. -/
+theorem slotsPerEpoch_pos_of_add_one_eq {epoch : Epoch} {first last : Slot}
+    (start : computeStartSlotAtEpoch preset epoch = .ok first)
+    (next : last.toNat + 1 = first.toNat + preset.SLOTS_PER_EPOCH.toNat) :
+    0 < preset.SLOTS_PER_EPOCH.toNat := by
+  have startNat := (computeStartSlotAtEpoch_ok_iff.mp start).2
+  -- An epoch of no slots starts at 0, which leaves no slot before the next one.
+  rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | positive
+  · rw [zero, Nat.mul_zero] at startNat
+    omega
+  · exact positive
+
+/-- The slot just before the first slot of the next epoch is in this epoch. -/
+theorem computeEpochAtSlot_of_add_one_eq {epoch : Epoch} {first last : Slot}
+    (start : computeStartSlotAtEpoch preset epoch = .ok first)
+    (next : last.toNat + 1 = first.toNat + preset.SLOTS_PER_EPOCH.toNat) :
+    computeEpochAtSlot preset last = epoch := by
+  have startNat := (computeStartSlotAtEpoch_ok_iff.mp start).2
+  have positive := slotsPerEpoch_pos_of_add_one_eq start next
+  rw [← UInt64.toNat_inj, computeEpochAtSlot, UInt64.toNat_div]
+  exact Nat.div_eq_of_lt_le (by omega) (by rw [Nat.succ_mul]; omega)
+
 /-- The epoch of a slot has a first slot: the slot rounded down to a multiple of the epoch. -/
 theorem computeStartSlotAtEpoch_computeEpochAtSlot (slot : Slot) :
     computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) =
