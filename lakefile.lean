@@ -184,6 +184,13 @@ lean_exe «gen-bindings» where
   needs := #[`+EthLib.Exports:olean]
   supportInterpreter := true
 
+/-- Small types whose constructor tags the generator must accept or reject.
+
+Not a default target: CI builds it after `lake exe gen-bindings --check`. -/
+lean_lib «GenBindingsTest» where
+  srcDir := "scripts"
+  roots := #[`GenBindings, `GenBindingsTest]
+
 /-- Declarations the check must catch, and one module it must pass.
 
 Not a default target: `scripts/test_check_decls.sh` builds and checks it. -/

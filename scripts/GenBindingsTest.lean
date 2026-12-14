@@ -3,7 +3,7 @@ import GenBindings
 /-!
 Test the C constructor tags against the compiler's layout of small types.
 
-Run with `lake env lean scripts/GenBindingsTest.lean` after building `gen-bindings`.
+Run with `lake build GenBindingsTest`.
 -/
 
 open Lean Meta GenBindings

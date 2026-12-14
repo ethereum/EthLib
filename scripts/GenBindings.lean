@@ -254,10 +254,10 @@ def typeModules (types : List PyType) : List String :=
   types.foldl (fun acc t => if acc.contains t.pyModule then acc else acc ++ [t.pyModule]) []
 
 /-- The files that the generator writes, relative to the repository root. -/
-def tagsPath : System.FilePath := "bindings/python/constructor_tags.h"
 def docstringsPath : System.FilePath := "bindings/python/docstrings.h"
 def contractPath : System.FilePath := "bindings/contract/contract.json"
 def stubPath : System.FilePath := "bindings/python/ethlib/cryptography/_native.pyi"
+def tagsPath : System.FilePath := "bindings/python/constructor_tags.h"
 
 /-- The code of each constructor of an error type, read by reducing its `code` function.
 
