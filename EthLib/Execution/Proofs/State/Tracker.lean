@@ -258,7 +258,7 @@ theorem eq_empty_of_accountExistsAndIsEmpty {tx : TransactionState} {address : A
     simp_all [EMPTY_ACCOUNT]
   · cases h
 
-/-- With no empty account left at an address, it has an account exactly when it reads nonempty. -/
+/-- When an address holds no empty account, it has an account exactly when it reads nonempty. -/
 theorem accountExists_iff_getAccount_ne_empty {tx : TransactionState} {address : Address}
     (h : tx.accountExistsAndIsEmpty address = false) :
     tx.accountExists address = true ↔ tx.getAccount address ≠ EMPTY_ACCOUNT := by
@@ -1170,9 +1170,9 @@ theorem foldlM_createEther_isOk_iff {α : Type} {fork : Fork} (target : α → A
       rw [(getAccount_createEther hmid address).1]
       by_cases hsame : target x = address <;> simp [hsame] <;> omega
 
-/-- Creating ether for each item of a list fails only at an address whose balance would overflow.
+/-- Creating ether for each item of a list fails only at an address whose balance overflows.
 
-That balance, with the amounts of all the items for the address, reaches `2^256`. -/
+Its balance before, with the amounts of all its items, reaches `2^256`. -/
 theorem error_foldlM_createEther {α : Type} {fork : Fork} (target : α → Address)
     (amount : α → U256) (items : List α) :
     ∀ {tx : TransactionState} {e : StateError},
@@ -1206,7 +1206,7 @@ theorem error_foldlM_createEther {α : Type} {fork : Fork} (target : α → Addr
       rw [(getAccount_createEther hmid address).1] at hover
       by_cases hsame : target x = address <;> simp [hsame] at hover ⊢ <;> omega
 
-/-- Creating ether for a list of items keeps the account, or its absence, at every other address. -/
+/-- Creating ether for a list keeps the account, or its absence, of an address no item targets. -/
 theorem getAccountOptional_foldlM_createEther_of_not_mem {α : Type} {fork : Fork}
     (target : α → Address) (amount : α → U256) (items : List α) {address : Address}
     (hnot : address ∉ items.map target) :
@@ -1250,7 +1250,7 @@ theorem accountExistsAndIsEmpty_foldlM_createEther {α : Type} {fork : Fork} (hf
       rw [hmid] at h
       by_cases hrest : address ∈ rest.map target
       · exact ih hrest h
-      · -- The last item for the address is the first one, and the rest leave its account.
+      · -- Only the first item targets the address, and the rest leave its account unchanged.
         have hsame : address = target x := by
           simpa [hrest] using hmem
         unfold accountExistsAndIsEmpty
@@ -2012,7 +2012,7 @@ theorem getAccount_ofBlock_incorporateTxIntoBlock (tx : TransactionState) (addre
   rw [← getAccountOptional_incorporateTxIntoBlock tx address]
   rfl
 
-/-- The block that a transaction joins has the accounts, and the absences, that it left. -/
+/-- The block a transaction joins has the accounts, and the absences, that the transaction left. -/
 theorem getAccountOptional_ofBlock_incorporateTxIntoBlock (tx : TransactionState)
     (address : Address) :
     (ofBlock tx.incorporateTxIntoBlock.parent).getAccountOptional address =

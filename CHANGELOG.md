@@ -9,12 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the error of the withdrawals of a block, and which accounts exist after them ([#6287](https://github.com/ethereum/EthLib/pull/6287)).
+- In Lean, why the withdrawals of a block fail, and which accounts exist after them ([#6287](https://github.com/ethereum/EthLib/pull/6287)).
   `Execution/Proofs/Blocks/Withdrawal.lean`: `balanceOverflow_of_processWithdrawals_eq_error` (new) shows that a failure reports an address whose balance with all its withdrawals reaches `2^256`.
   `getAccount_processWithdrawals_of_withdrawnTo_eq_zero` (new) shows that an address that gets no wei reads the same account afterwards.
   `getAccountOptional_processWithdrawals_of_not_mem` and `accountExists_processWithdrawals_of_not_mem` (new) show that an address that no withdrawal names keeps its account or its absence.
-  `accountExists_processWithdrawals_iff_of_mem` (new) shows that, from Paris, a recipient has an account afterwards exactly when it read nonempty before or gets wei.
-  `Execution/Proofs/State/Tracker.lean`: `error_foldlM_createEther`, `getAccountOptional_foldlM_createEther_of_not_mem` and `accountExistsAndIsEmpty_foldlM_createEther` (new) give the same facts for ether created for any list of items.
+  `accountExists_processWithdrawals_iff_of_mem` (new) shows that, from Paris, a recipient has an account afterwards exactly when it was nonempty before or gets wei.
+  `Execution/Proofs/State/Tracker.lean`: `error_foldlM_createEther` and `getAccountOptional_foldlM_createEther_of_not_mem` (new) give the overflow and the unnamed-address facts for ether created for any list of items.
+  `accountExistsAndIsEmpty_foldlM_createEther` (new) shows that, from Paris, such a list leaves no empty account at any address it names.
   `accountExists_iff_getAccount_ne_empty` (new) shows that an address with no empty account has an account exactly when it reads nonempty.
   `getAccountOptional_ofBlock_incorporateTxIntoBlock` (new) shows that the block that a transaction joins has the accounts, and the absences, that it left.
 - In Lean, which check of an answer of `eth_getProof` fails first, and with which error ([#6288](https://github.com/ethereum/EthLib/pull/6288)).

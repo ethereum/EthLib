@@ -109,7 +109,7 @@ theorem balanceOverflow_of_processWithdrawals_eq_error {fork : Fork} {block : Bl
     exact TransactionState.error_foldlM_createEther _ _ withdrawals hfold
   · cases h
 
-/-- A successful list with zero wei for an address keeps the account that it reads.
+/-- When the withdrawals succeed and give an address no wei, it reads the same account afterwards.
 
 A missing account reads as the empty account. -/
 theorem getAccount_processWithdrawals_of_withdrawnTo_eq_zero {fork : Fork}
@@ -126,7 +126,7 @@ theorem getAccount_processWithdrawals_of_withdrawnTo_eq_zero {fork : Fork}
   simp only [Account.mk.injEq]
   exact ⟨hnonce, BitVec.eq_of_toNat_eq hbalance, hcode⟩
 
-/-- A successful list keeps the account, or its absence, at every address it does not name. -/
+/-- Successful withdrawals keep the account, or its absence, at every address that none names. -/
 theorem getAccountOptional_processWithdrawals_of_not_mem {fork : Fork}
     {block block' : BlockState} {withdrawals : List Withdrawal} {address : Address}
     (h : processWithdrawals fork block withdrawals = .ok block')
@@ -142,7 +142,7 @@ theorem getAccountOptional_processWithdrawals_of_not_mem {fork : Fork}
     exact TransactionState.getAccountOptional_foldlM_createEther_of_not_mem _ _ withdrawals hnot
       hfold
 
-/-- A successful list keeps whether an account exists at every address it does not name. -/
+/-- Successful withdrawals keep whether an account exists at every address that none names. -/
 theorem accountExists_processWithdrawals_of_not_mem {fork : Fork}
     {block block' : BlockState} {withdrawals : List Withdrawal} {address : Address}
     (h : processWithdrawals fork block withdrawals = .ok block')
@@ -152,8 +152,8 @@ theorem accountExists_processWithdrawals_of_not_mem {fork : Fork}
   unfold TransactionState.accountExists
   rw [getAccountOptional_processWithdrawals_of_not_mem h hnot]
 
-/-- From Paris, a recipient has an account afterwards exactly when it read nonempty or gets wei. -/
-theorem accountExists_processWithdrawals_iff_of_mem {fork : Fork} (hfork : .paris ≤ fork)
+/-- From Paris, a recipient has an account afterwards exactly when it was nonempty or gets wei. -/
+theorem accountExists_processWithdrawals_iff_of_mem {fork : Fork} (hfork : fork ≥ .paris)
     {block block' : BlockState} {withdrawals : List Withdrawal} {address : Address}
     (h : processWithdrawals fork block withdrawals = .ok block')
     (hmem : address ∈ withdrawals.map (·.address)) :
