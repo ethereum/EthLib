@@ -188,6 +188,59 @@ theorem calculateBaseFeePerGas_odd_full {parentGasLimit : Nat} (parentBaseFeePer
     omega
   rw [calculateBaseFeePerGas_of_gt _ (by omega), hdist, mul_succ_div h]
 
+/-! ## When the fee changes -/
+
+/-- The base fee rises exactly when the parent used more gas than its target. -/
+theorem lt_calculateBaseFeePerGas_iff {parentGasLimit parentGasUsed : Nat}
+    (parentBaseFeePerGas : Nat) :
+    parentBaseFeePerGas < calculateBaseFeePerGas parentGasLimit parentGasUsed parentBaseFeePerGas ↔
+      parentGasLimit / ELASTICITY_MULTIPLIER < parentGasUsed :=
+  ⟨fun hrise => Nat.lt_of_not_le fun hle =>
+      Nat.not_lt.mpr (calculateBaseFeePerGas_le_self _ hle) hrise,
+    lt_calculateBaseFeePerGas _⟩
+
+/-- The base fee falls exactly when use is below the target and the scaled distance is at least 8.
+
+Below 8, its eighth rounds down to 0. -/
+theorem calculateBaseFeePerGas_lt_self_iff {parentGasLimit parentGasUsed : Nat}
+    (parentBaseFeePerGas : Nat) :
+    calculateBaseFeePerGas parentGasLimit parentGasUsed parentBaseFeePerGas < parentBaseFeePerGas ↔
+      parentGasUsed < parentGasLimit / ELASTICITY_MULTIPLIER ∧
+        BASE_FEE_MAX_CHANGE_DENOMINATOR ≤
+          parentBaseFeePerGas * (parentGasLimit / ELASTICITY_MULTIPLIER - parentGasUsed)
+            / (parentGasLimit / ELASTICITY_MULTIPLIER) := by
+  rcases Nat.lt_trichotomy parentGasUsed (parentGasLimit / ELASTICITY_MULTIPLIER) with
+    hlt | heq | hgt
+  · rw [calculateBaseFeePerGas_of_lt _ hlt]
+    -- The scaled distance is at most the fee, so the subtraction does not stop at 0.
+    have hscaled := mul_div_le_of_le (fee := parentBaseFeePerGas)
+      (Nat.sub_le (parentGasLimit / ELASTICITY_MULTIPLIER) parentGasUsed)
+    unfold BASE_FEE_MAX_CHANGE_DENOMINATOR
+    omega
+  · rw [calculateBaseFeePerGas_of_eq _ heq, heq]
+    simp
+  · have hrise := lt_calculateBaseFeePerGas parentBaseFeePerGas hgt
+    omega
+
+/-- The base fee stays exactly when use is at most the target and the scaled distance is below 8. -/
+theorem calculateBaseFeePerGas_eq_self_iff {parentGasLimit parentGasUsed : Nat}
+    (parentBaseFeePerGas : Nat) :
+    calculateBaseFeePerGas parentGasLimit parentGasUsed parentBaseFeePerGas = parentBaseFeePerGas ↔
+      parentGasUsed ≤ parentGasLimit / ELASTICITY_MULTIPLIER ∧
+        parentBaseFeePerGas * (parentGasLimit / ELASTICITY_MULTIPLIER - parentGasUsed)
+          / (parentGasLimit / ELASTICITY_MULTIPLIER) < BASE_FEE_MAX_CHANGE_DENOMINATOR := by
+  -- The fee stays exactly when it neither rises nor falls.
+  have hrise := lt_calculateBaseFeePerGas_iff (parentGasLimit := parentGasLimit)
+    (parentGasUsed := parentGasUsed) parentBaseFeePerGas
+  have hfall := calculateBaseFeePerGas_lt_self_iff (parentGasLimit := parentGasLimit)
+    (parentGasUsed := parentGasUsed) parentBaseFeePerGas
+  -- At the target, the scaled distance is 0.
+  rcases Nat.lt_or_ge parentGasUsed (parentGasLimit / ELASTICITY_MULTIPLIER) with hlt | hge
+  · omega
+  · rw [Nat.sub_eq_zero_of_le hge, Nat.mul_zero, Nat.zero_div] at hfall ⊢
+    unfold BASE_FEE_MAX_CHANGE_DENOMINATOR at hfall ⊢
+    omega
+
 /-! ## Monotonicity and positivity -/
 
 /-- With the same gas limit and base fee, a parent that used more gas never gives a lower fee. -/
