@@ -302,6 +302,7 @@ def constructorTags (type : Expr) (stem : String) (cases : List (Name × Array E
     unless layout.size == fields.size && layout.usize == 0 && layout.ssize == 0 &&
         slots.size == fields.size do
       throwError "C expects {ctor} to hold {fields.size} object fields and nothing else"
+    -- The count above implies this order today; the loop guards against a change of layout.
     for slot in slots, index in [:slots.size] do
       let valid := match slot with
         | .object i _ => i == index

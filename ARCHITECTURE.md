@@ -569,7 +569,7 @@ They check which constructs the declarations use, which defaulting accessors the
 `gen-bindings` writes the binding contract and the C constructor tags from Lean, and `known-answers` runs pinned test vectors and checks the embedded trusted setup.
 The tag test cases are in the library `GenBindingsTest`, which CI builds after the check of `gen-bindings`.
 The library `KernelVectors`, in `tests/kernel/`, proves known answers in the kernel, and no default target imports it.
-Four more libraries hold test cases in `scripts/`: `CheckDeclsTest`, `CheckAccessorsTest`, `CheckTheoremsTest` and `CheckTheoremsAttributesTest`.
+Four other libraries hold test cases in `scripts/`: `CheckDeclsTest`, `CheckAccessorsTest`, `CheckTheoremsTest` and `CheckTheoremsAttributesTest`.
 They are not default targets.
 Their test scripts, `scripts/test_check_decls.sh`, `scripts/test_check_accessors.sh` and `scripts/test_check_theorems.sh`, build them.
 `CheckTheoremSupport` holds the source attribute inspection used by `check-theorems`.

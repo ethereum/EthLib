@@ -95,7 +95,7 @@ jobs:
       - name: exports
         run: bash scripts/build_timing_report.sh run exports_build "$BUILD_TIMING_RESULTS" -- lake build --wfail Exports
 
-      # Check every generated binding file, the C constructor tags among them, before any Python job.
+      # Check every generated binding file, the C constructor tags among them, before the extension builds.
       - name: binding contract
         run: |
           lake exe gen-bindings --check

@@ -190,6 +190,8 @@ Not a default target: CI builds it after `lake exe gen-bindings --check`. -/
 lean_lib «GenBindingsTest» where
   srcDir := "scripts"
   roots := #[`GenBindings, `GenBindingsTest]
+  -- The same needs as the generator, so both targets share one build of its module.
+  needs := #[`+EthLib.Exports:olean]
 
 /-- Declarations the check must catch, and one module it must pass.
 

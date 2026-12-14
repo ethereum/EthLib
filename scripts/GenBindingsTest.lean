@@ -38,7 +38,7 @@ run_meta do
   let value := mkConst ``Value
   let entry := (`entry, #[mkConst ``String, mkConst ``Nat])
   let empty := (`empty, #[])
-  -- The converter lists the cases in the reverse of their declaration order.
+  -- The cases are listed in the reverse of their declaration order.
   let tags ← constructorTags value "TEST" [empty, entry]
   unless tags.contains "TEST_ENTRY = 0," && tags.contains "TEST_EMPTY = 1," do
     throwError "wrong tags in {tags}"
