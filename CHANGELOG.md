@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the first byte of the withdrawal credentials gives their kind, and the fork and that kind give the largest effective balance ([#6239](https://github.com/ethereum/EthLib/pull/6239)).
+  `Consensus/Proofs/Credentials.lean`: `hasEth1WithdrawalCredential_iff` (new) reads Eth1 credentials from the prefix `0x01`, and `hasExecutionWithdrawalCredential_iff` (new) reads credentials with an execution address from `0x01` or `0x02`.
+  `hasCompoundingWithdrawalCredential_eq_false_of_eth1` (new) shows that Eth1 credentials are not compounding; it replaces a private copy in `Consensus/Proofs/Transition/Totality/PotentialSteps.lean`.
+  `maxEffectiveBalanceAtFork_of_electra` and `maxEffectiveBalanceAtFork_of_lt_electra` (new) give the largest effective balance from Electra and before it.
 - In Lean, the proofs about the settlement of the gas of a transaction share its successful steps ([#6244](https://github.com/ethereum/EthLib/pull/6244), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   `creditEther_eq_ok` (new, `Execution/Proofs/Transactions/Settlement.lean`) states what follows from a successful credit of ether: the amount is below `2^256`, and the credit creates it at its address.
   `payBeneficiary_eq_ok_iff` and `settleGas_eq_ok_iff` (new, same file) state exactly when the payment of the beneficiary and the settlement of gas succeed, and with what state; the settlement also gives its gas used.

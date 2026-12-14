@@ -5,6 +5,7 @@ public import EthLib.Consensus.Proofs.Transition.Totality.SupplyBlock
 public import EthLib.Consensus.Proofs.Transition.SlashedExit
 public import EthLib.Consensus.Proofs.Transition.ValidatorStep
 import EthLib.Consensus.Proofs.Accessors
+import EthLib.Consensus.Proofs.Credentials
 import EthLib.Consensus.Proofs.Mutators
 import EthLib.Consensus.Proofs.Transition.BalanceNotRaisedBlock
 import EthLib.Consensus.Proofs.Transition.Block
@@ -708,14 +709,6 @@ theorem potentialRise_withdrawalRequest {epoch : Nat} {s t : BeaconState preset 
     (CapStep.withdrawalRequest ok).1 delay (withdrawalRequest_potential ok epoch).1
     fun _ => (withdrawalRequest_potential ok epoch).2
 
-/-- Credentials with an address are not compounding. -/
-private theorem not_compounding_of_eth1 {validator : Validator}
-    (eth1 : hasEth1WithdrawalCredential validator = true) :
-    hasCompoundingWithdrawalCredential validator = false := by
-  simp only [hasEth1WithdrawalCredential, beq_iff_eq] at eth1
-  simp only [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, eth1]
-  decide
-
 /-- A queued consolidation starts the exit of its source, so it does not raise the potential. -/
 theorem queueConsolidation_potential {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
@@ -863,7 +856,7 @@ theorem consolidationRequest_potential {epoch : Nat} {s t : BeaconState preset f
     have small : validator.effectiveBalance.toNat ≤ preset.MIN_ACTIVATION_BALANCE.toNat := by
       have bound := shape.capped validator member
       simp only [maxEffectiveBalanceAtFork, electra, ↓reduceIte, getMaxEffectiveBalance,
-        not_compounding_of_eth1 eth1, Bool.false_eq_true] at bound
+        hasCompoundingWithdrawalCredential_eq_false_of_eth1 eth1, Bool.false_eq_true] at bound
       exact UInt64.le_iff_toNat_le.mp bound
     exact switchToCompounding_potential accepted.found unslashed far small switched epoch
   · exact queueConsolidation_potential accepted.sourceStays accepted.sourceAt queued epoch
