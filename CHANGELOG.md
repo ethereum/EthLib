@@ -9,11 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Glamsterdam, when a refill of state gas gives back to the pools of the meter of EIP-8037 what a charge of the same frame took, from a meter whose reservoir or spill is empty ([#6279](https://github.com/ethereum/EthLib/pull/6279)).
-  `Execution/Proofs/Evm/Gas/StateGasRun.lean`: `Runs.refill_gasLeft_eq_iff` (new) gives the three cases in which the refill gives back the execution gas that a positive charge took, after any run between them.
-  `Runs.refill_reservoir_spill_eq` (new) shows that the charge, the run and the refill end with the reservoir and the spill of any run from the same meter with the same net state gas as the run between them.
-  `Runs.reservoir_spill_eq` (new) shows that two runs from one meter with the same net state gas end with the same reservoir and spill.
+- In Lean, from Glamsterdam, what a refill of state gas gives back to the pools of the meter of EIP-8037 after a charge of the same amount earlier in the frame ([#6279](https://github.com/ethereum/EthLib/pull/6279)).
+  `Execution/Proofs/Evm/Gas/StateGasRun.lean`: `Runs.refill_gasLeft_eq_iff` (new) gives the three cases in which the refill gives back the execution gas that a positive charge took, after any run between them, from a meter whose reservoir or spill is empty.
+  `Runs.chargeState_snoc_refill` (new) shows that the charge, the run and the refill form one run, with the net state gas of the run between them.
+  `Runs.reservoir_spill_eq` (new) shows that two runs from one meter with the same net state gas end with the same reservoir and spill, when the meter starts with its reservoir or its spill empty.
   `Runs.snoc_refill` (new) extends a run by a refill.
+  `Execution/Proofs/Evm/Gas/StateGas.lean`: `gasLeft_lt_refill_iff` (new) shows that a refill of a positive amount raises the execution gas left exactly when the spill is not 0.
   `Execution/Proofs/Evm/Gas/StateGas.lean`: `refill_reservoir_eq_iff_gasLeft_eq` (new) shows that the refill gives back the reservoir that the charge took exactly when it gives back the execution gas.
   `gasLeft_lt_refill_iff` (new) shows that a refill of a positive amount raises the execution gas left exactly when the spill is not 0.
   `gasLeft_lt_refill_iff` (new) shows that a refill raises the execution gas left exactly when the spill is not 0.

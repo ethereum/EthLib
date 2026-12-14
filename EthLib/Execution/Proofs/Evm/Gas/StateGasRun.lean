@@ -11,7 +11,7 @@ Its reservoir and its spill then depend only on its net state gas, whatever the 
 
 So refills that undo every outstanding charge, in any order, put them back.
 
-A refill that undoes one charge gives back the execution gas it took in three cases.
+A refill that undoes a charge of the same frame gives back the execution gas it took in three cases.
 
 A child frame that fails leaves the meter of its caller as it found it, but for execution gas.
 
@@ -291,20 +291,14 @@ theorem Runs.snoc_refill {meter after : StateGasMeter} {net : Int} (h : Runs met
 
 /-! ## A charge undone in the same frame -/
 
-/-- A charge undone by a refill later in the frame leaves no trace on the reservoir and the spill.
+/-- A charge of state gas, a run, then a refill of the charge form one run.
 
-They end as after any run from the same meter with the same net state gas as the run between.
-
-The meter must start with its reservoir or its spill empty. -/
-theorem Runs.refill_reservoir_spill_eq {meter charged after other : StateGasMeter} {amount : Nat}
-    {net : Int} (run : Runs charged net after) (repaid : meter.Repaid)
-    (charge : meter.chargeState amount = .ok charged) (otherRun : Runs meter net other) :
-    (after.refill amount).reservoir = other.reservoir ∧
-      (after.refill amount).spill = other.spill := by
+Its net state gas is that of the run between: the charge and the refill cancel. -/
+theorem Runs.chargeState_snoc_refill {meter charged after : StateGasMeter} {amount : Nat}
+    {net : Int} (charge : meter.chargeState amount = .ok charged) (run : Runs charged net after) :
+    Runs meter net (after.refill amount) := by
   have whole := Runs.chargeState charge (run.snoc_refill amount)
-  -- The charge and its refill cancel in the net state gas.
-  rw [show (amount : Int) + (net - amount) = net by omega] at whole
-  exact whole.reservoir_spill_eq otherRun repaid
+  rwa [show (amount : Int) + (net - amount) = net by omega] at whole
 
 /-- A charge of a positive amount of state gas, a run, then a refill of that amount.
 
@@ -312,14 +306,14 @@ The refill gives back the execution gas that the charge took exactly in three ca
 
 The run has a net state gas of 0.
 
-Or the reservoir covers both the charge and the net state gas of the run.
+Or the reservoir is at least the charge, and at least the charge plus the net state gas of the run.
 
-Or the reservoir was empty, and the run refills, net, no more than the spill of the meter.
+Or the reservoir was empty, and the run refills, net, no more than the spill before the charge.
 
 The meter must start with its reservoir or its spill empty. -/
 theorem Runs.refill_gasLeft_eq_iff {meter charged after : StateGasMeter} {amount : Nat}
-    {net : Int} (run : Runs charged net after) (positive : 0 < amount) (repaid : meter.Repaid)
-    (charge : meter.chargeState amount = .ok charged) :
+    {net : Int} (charge : meter.chargeState amount = .ok charged) (run : Runs charged net after)
+    (positive : 0 < amount) (repaid : meter.Repaid) :
     (after.refill amount).gasLeft + charged.gasLeft = after.gasLeft + meter.gasLeft ↔
       net = 0 ∨ (amount ≤ meter.reservoir ∧ net ≤ (meter.reservoir : Int) - amount) ∨
         (meter.reservoir = 0 ∧ 0 ≤ (meter.spill : Int) + net) := by
