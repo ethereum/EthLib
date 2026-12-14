@@ -6,12 +6,17 @@ public import Lean.Data.Json.Basic
 /-!
 # JSON documents held as text
 
-A JSON text reads as a Lean JSON document, with the reader of RFC 8259 in this library.
+A JSON text, `JSON-text = ws value ws` of [RFC 8259 §2][text], reads as a Lean JSON document.
 
-A document prints as a text that reads back, each object with its names in increasing order.
+A number that scales by a power of ten above the limit is refused.
 
-[RFC 8259 §4][object] leaves a repeated name in an object unpredictable, and the reader refuses one.
+A document prints as a JSON text that reads back, with the names of each object in increasing order.
 
+[RFC 8259 §4][object] says the names within an object SHOULD be unique.
+
+It leaves the behavior on a repeated name unpredictable, and the reader refuses one.
+
+[text]: https://www.rfc-editor.org/rfc/rfc8259#section-2
 [object]: https://www.rfc-editor.org/rfc/rfc8259#section-4
 -/
 
@@ -23,152 +28,184 @@ open Lean
 
 /-! ## Reading -/
 
-/-- The largest power of ten that a number may scale its digits by.
+/-- The largest power of ten that a number may scale its digits by, RFC 8259 §9.
 
-[RFC 8259 §9][limits] lets a reader limit the range of numbers.
+[RFC 8259 §9][limits]: "An implementation may set limits on the range and precision of numbers."
 
 A negative power costs nothing to hold, so it has no bound.
 
 [limits]: https://www.rfc-editor.org/rfc/rfc8259#section-9
 -/
 def maxExponent : Nat :=
-  -- The power counts after the digits of the fraction, so `0.5e100001` scales by `10^100000`.
+  -- The power is the `exp` of §6 minus the count of `frac` digits.
   --
-  -- So a number has at most 100000 more digits than its text writes.
+  -- So `0.5e100001` scales `5` by `10^100000`, the largest power allowed.
+  --
+  -- A number then has at most 100000 more digits than its text writes.
   100000
 
-/-- A number as a Lean JSON number, `mantissa * 10^-exponent`.
+/-- An RFC 8259 §6 number as a Lean JSON number, `mantissa * 10^-exponent`, or nothing.
 
-A Lean JSON number has no positive power of ten, so the digits take it.
+A Lean JSON number has no positive power of ten, so a positive power multiplies the digits.
 
-A power of ten above the limit is refused, since its digits would grow without bound. -/
+A power above the limit that RFC 8259 §9 allows is refused: its digits would grow without bound. -/
 def Number.toJsonNumber (number : Number) : Option JsonNumber :=
   match number.exponent with
-  -- `m * 10^x` for `x >= 0` is the integer `m * 10^x` itself.
+  -- `m * 10^x` for `x >= 0` is the integer `m * 10^x`, when `x` is within the limit.
   | .ofNat x => if x ≤ maxExponent then some ⟨number.mantissa * (10 ^ x : Nat), 0⟩ else none
   -- `m * 10^-(x + 1)` is the mantissa `m` with the exponent `x + 1`.
   | .negSucc x => some ⟨number.mantissa, x + 1⟩
 
 mutual
 
-/-- The Lean JSON document of a value, or why there is none. -/
+/-- The Lean JSON document of a value of RFC 8259 §3, or why there is none. -/
 def Value.toJson (value : Value) : Except String Lean.Json :=
   match value with
+  -- The literal names `null`, `true` and `false`, §3.
   | .null => .ok .null
   | .bool b => .ok (.bool b)
+  -- A number, §6, within the limit that §9 allows.
   | .num number =>
     match number.toJsonNumber with
     | some number => .ok (.num number)
     | none => .error s!"a number scales by a power of ten above {maxExponent}"
+  -- A string, §7, with its escapes already decoded.
   | .str text => .ok (.str text)
+  -- An array, §5, with its values in order.
   | .arr items => do return .arr (← itemsToJson items #[])
+  -- An object, §4, with its members keyed by name.
   | .obj members => do return .obj (← membersToJson members ∅)
 termination_by structural value
 
-/-- The Lean JSON documents of the items of an array, after those already read. -/
+/-- The Lean JSON documents of the values of an array, RFC 8259 §5, after those already read. -/
 def itemsToJson (items : List Value) (acc : Array Lean.Json) : Except String (Array Lean.Json) :=
   match items with
+  -- No value left: the values read so far, in order.
   | [] => .ok acc
+  -- The next value, appended after those already read.
   | item :: rest => do itemsToJson rest (acc.push (← item.toJson))
 termination_by structural items
 
-/-- The members of an object, in the order of the text, inserted after those already read.
+/-- The members of an object, RFC 8259 §4, in text order, inserted after those already read.
 
 A name that comes twice is refused. -/
 def membersToJson (members : List (String × Value)) (acc : Std.TreeMap.Raw String Lean.Json) :
     Except String (Std.TreeMap.Raw String Lean.Json) :=
   match members with
+  -- No member left: the members read so far.
   | [] => .ok acc
   | (name, item) :: rest =>
-    -- RFC 8259 §4: the names within an object SHOULD be unique.
+    -- RFC 8259 §4: "The names within an object SHOULD be unique."
+    --
+    -- §4 leaves the behavior on a repeated name unpredictable, so the reader refuses one.
     if acc.contains name then .error s!"the name {name} appears twice in an object" else do
+    -- `member = string name-separator value`: the value is inserted under its name.
     membersToJson rest (acc.insert name (← item.toJson))
 termination_by structural members
 
 end
 
-/-- The document that a JSON text holds, or why it holds none. -/
+/-- The document of a JSON text, `JSON-text = ws value ws` of RFC 8259 §2, or why there is none. -/
 def ofText (text : String) : Except String Lean.Json :=
   match read text with
+  -- The text matches `JSON-text`: convert its value.
   | some value => value.toJson
+  -- The text does not match `JSON-text`, or it holds an unpaired surrogate escape.
   | none => .error "the text is not JSON"
 
 /-! ## Printing -/
 
-/-- A character of a string as the text writes it, RFC 8259 §7. -/
+/-- One `char` of a string, RFC 8259 §7, appended to the text already written. -/
 def escape (acc : String) (c : Char) : String :=
-  -- RFC 8259 §7: the quotation mark, the reverse solidus and the control characters are escaped.
+  -- RFC 8259 §7: the quotation mark, the reverse solidus and U+0000 to U+001F MUST be escaped.
+  --
+  -- `%x22`: the quotation mark as `\"`.
   if c = '"' then acc ++ "\\\""
+  -- `%x5C`: the reverse solidus as `\\`.
   else if c = '\\' then acc ++ "\\\\"
-  -- The line feed and the carriage return take their two-character escapes.
+  -- `%x6E`: the line feed U+000A as `\n`.
   else if c = '\n' then acc ++ "\\n"
+  -- `%x72`: the carriage return U+000D as `\r`.
   else if c = '\r' then acc ++ "\\r"
-  -- Any other control character, U+0000 to U+001F, takes `\u00` and two hex digits.
+  -- `%x75 4HEXDIG`: any other control character as `\u00` and two lowercase hex digits.
   else if h : c.toNat < 0x20 then
     acc ++ "\\u00" |>.push (hexDigitChar ⟨c.toNat / 16, by omega⟩)
       |>.push (hexDigitChar ⟨c.toNat % 16, Nat.mod_lt _ (by decide)⟩)
+  -- `unescaped`: every other character as itself.
   else acc.push c
 
-/-- A string as the text writes it, between quotation marks, after the text already written. -/
+/-- A string, `string = quotation-mark *char quotation-mark` of RFC 8259 §7, after the text. -/
 def writeString (text : String) (acc : String) : String :=
-  -- A string with no character to escape is copied at once.
+  -- Every character is `unescaped`: the string is copied at once between quotation marks.
   if plainEnd text.startPos = text.endPos then ((acc.push '"') ++ text).push '"'
+  -- Otherwise each character is written as one `char`.
   else (text.toList.foldl escape (acc.push '"')).push '"'
 
-/-- A number as the text writes it, after the text already written.
+/-- An RFC 8259 §6 number as `[ minus ] int [ exp ]`, with no `frac`, after the text written.
 
-The digits of the mantissa come first, then `e-` and the exponent when it is not zero. -/
+The `exp` is `e-` and the digits of the exponent, and is left out when the exponent is zero. -/
 def writeNumber (number : JsonNumber) (acc : String) : String :=
-  -- RFC 8259 §6: `m * 10^-e` is `m`, or `m` then `e-` and the decimal digits of `e`.
+  -- RFC 8259 §6: `m * 10^-x` is `[ minus ] int` for `m`, then `e-` and `x` when `x` is not zero.
+  --
+  -- No exponent: `[ minus ] int`.
   if number.exponent = 0 then acc ++ number.mantissa.repr
+  -- `[ minus ] int exp`, with `exp` as `e`, `minus` and the digits.
   else acc ++ number.mantissa.repr ++ "e-" ++ number.exponent.repr
 
 mutual
 
-/-- A document as the text writes it, after the text already written. -/
+/-- A document as the rule `value` of RFC 8259 §3, after the text already written. -/
 def write (document : Lean.Json) (acc : String) : String :=
   match document with
-  -- RFC 8259 §3: the three literal names, in lowercase.
+  -- RFC 8259 §3: the literal names `null`, `true` and `false`, in lowercase.
   | .null => acc ++ "null"
   | .bool true => acc ++ "true"
   | .bool false => acc ++ "false"
+  -- A number, §6.
   | .num number => writeNumber number acc
+  -- A string, §7.
   | .str text => writeString text acc
-  -- RFC 8259 §5: an array is its values between brackets, separated by commas.
+  -- RFC 8259 §5: `array = begin-array [ value *( value-separator value ) ] end-array`.
   | .arr ⟨items⟩ => (writeItems items (acc.push '[') true).push ']'
-  -- RFC 8259 §4: an object is its members between braces, separated by commas.
+  -- RFC 8259 §4: `object = begin-object [ member *( value-separator member ) ] end-object`.
   | .obj ⟨⟨members⟩⟩ => (writeMembers members (acc.push '{') true).1.push '}'
 termination_by structural document
 
-/-- The values of an array, each after a comma but the first. -/
+/-- The values of an array, RFC 8259 §5, each after a `value-separator` but the first. -/
 def writeItems (items : List Lean.Json) (acc : String) (first : Bool) : String :=
   match items with
+  -- No value left.
   | [] => acc
+  -- A `value-separator` before each value but the first, then the value.
   | item :: rest => writeItems rest (write item (if first then acc else acc.push ',')) false
 termination_by structural items
 
-/-- The members of an object in the order of its tree, each after a comma but the first.
+/-- The members of an object, RFC 8259 §4, each after a `value-separator` but the first.
 
-That order is increasing in the names when the tree is well formed.
+They come in the order of the tree, which is increasing in the names when the tree is well formed.
 
-The flag that comes back says whether no member came yet. -/
+The flag that comes back is true while no member has been written. -/
 def writeMembers (members : Std.DTreeMap.Internal.Impl String fun _ => Lean.Json) (acc : String)
     (first : Bool) : String × Bool :=
   match members with
+  -- An empty subtree writes no member.
   | .leaf => (acc, first)
   | .inner _ name item left right =>
+    -- The members of the left subtree, whose names come before this one.
     let (acc, first) := writeMembers left acc first
-    -- RFC 8259 §4: `member = string name-separator value`.
+    -- RFC 8259 §4: `member = string name-separator value`, after a `value-separator` if not first.
     let acc := writeString name (if first then acc else acc.push ',')
+    -- The `name-separator` and the value, then the members of the right subtree.
     writeMembers right (write item (acc.push ':')) false
 termination_by structural members
 
 end
 
-/-- The text of a document.
+/-- The JSON text of a document, `JSON-text = ws value ws` of RFC 8259 §2, with no `ws`.
 
-A document whose objects repeat no name reads back from it, rebuilt. -/
+A document whose objects repeat no name reads back from it as its rebuilt document. -/
 def toText (document : Lean.Json) : String :=
+  -- The `value` alone: both `ws` are empty.
   write document ""
 
 end EthLib.Base.Json

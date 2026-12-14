@@ -156,6 +156,22 @@ theorem exists_of_expect_bind_eq_some {α : Type} {p : text.Pos} {c : Char} {k :
     rw [read] at h
     exact ⟨q, after_of_expect read, h⟩
 
+/-- A character needs no escape exactly when it is from U+0020 and no quote or reverse solidus. -/
+theorem plain_eq_true_iff {c : Char} :
+    plain c = true ↔ 0x20 ≤ c.toNat ∧ c ≠ '"' ∧ c ≠ '\\' := by
+  -- A Lean character is at most U+10FFFF, the last Unicode code point.
+  have last : c.toNat ≤ 0x10FFFF := by
+    have := c.valid
+    simp only [Char.toNat, UInt32.isValidChar, Nat.isValidChar] at *
+    omega
+  -- A character is the quote or the reverse solidus exactly when its code point is.
+  have quote : c = '"' ↔ c.toNat = 0x22 := ⟨fun h => h ▸ rfl, fun h => Char.toNat_inj.mp h⟩
+  have solidus : c = '\\' ↔ c.toNat = 0x5C := ⟨fun h => h ▸ rfl, fun h => Char.toNat_inj.mp h⟩
+  -- The three ranges of the grammar are the code points from U+0020 without U+0022 and U+005C.
+  unfold plain
+  simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, ne_eq, quote, solidus]
+  omega
+
 /-- The characters a string holds without an escape run to the first one that needs it. -/
 theorem after_plainEnd (p : text.Pos) :
     after (plainEnd p) = (after p).dropWhile plain := by
