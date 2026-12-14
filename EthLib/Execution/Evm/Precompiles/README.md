@@ -523,6 +523,10 @@ Otherwise it returns F on the decoded fields (`blake2f_of_gas`, `output_ok`).
 A call succeeds exactly on a 213-byte input with enough gas and a flag byte of `0` or `1` (`blake2f_eq_ok_iff`).
 From Istanbul the table runs the call at `0x09`, with the same output and the errors wrapped
 (`run_eq_ok_iff`, `run_eq_error_iff`).
+The price is the gas per round times the rounds field for a 213-byte input, and zero otherwise
+(`gasCost_eq`).
+One gas per round keeps it below `2^32` (`gasCost_lt_two_pow_32`).
+A call that succeeds returns 64 bytes (`blake2f_ok_size`).
 Every field is decoded with its own byte order, and the output words keep the order of the input
 (`readRounds_toNat`, `readWord_toNat`, `writeState_word`).
 Each word of the initialization vector is the square root of its prime, and each row of the

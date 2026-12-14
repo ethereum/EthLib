@@ -326,4 +326,53 @@ theorem Blake2fError.code_injective (e₁ e₂ : Blake2fError) (h : e₁.code = 
     e₁.ctorIdx = e₂.ctorIdx := by
   code_injective Blake2fError.code
 
+/-! ## The rounds price -/
+
+/-- An input that is not 213 bytes long has price zero. -/
+theorem gasCost_of_size_ne (data : ByteArray) (h : data.size ≠ INPUT_BYTES) :
+    gasCost data = 0 := by
+  simp [gasCost, Base.exactBytes?_of_size_ne h]
+
+/-- A byte of a 213-byte input is that byte of its array, read with a default it never uses. -/
+private theorem input_getElem_eq_getD (data : ByteArray) (h : data.size = INPUT_BYTES)
+    (i : Nat) (hi : i < INPUT_BYTES) :
+    (⟨data.data, h⟩ : Input)[i]'hi = data.data.getD i 0 := by
+  have hlt : i < data.data.size := by
+    simpa only [ByteArray.size_data, h] using hi
+  rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hlt, Option.getD_some]
+  rfl
+
+/-- The price of a 213-byte input is the gas per round times bytes 0 to 3, read big-endian.
+
+Any other input has price zero. -/
+theorem gasCost_eq (data : ByteArray) :
+    gasCost data =
+      if data.size = INPUT_BYTES then
+        GAS_PER_ROUND * (2 ^ 24 * (data.data.getD 0 0).toNat +
+          2 ^ 16 * (data.data.getD 1 0).toNat + 2 ^ 8 * (data.data.getD 2 0).toNat +
+          (data.data.getD 3 0).toNat)
+      else 0 := by
+  by_cases h : data.size = INPUT_BYTES
+  · rw [ite_eq_left h, gasCost_of_size data h, readRounds_toNat]
+    simp only [input_getElem_eq_getD]
+  · rw [ite_eq_right h, gasCost_of_size_ne data h]
+
+/-- The price fits in an unsigned 32-bit word.
+
+It does because the rounds field has 4 bytes and EIP-152 charges one gas per round. -/
+theorem gasCost_lt_two_pow_32 (data : ByteArray) : gasCost data < 2 ^ 32 := by
+  by_cases h : data.size = INPUT_BYTES
+  · rw [gasCost_of_size data h, GAS_PER_ROUND, Nat.one_mul]
+    exact (readRounds ⟨data.data, h⟩).toNat_lt
+  · rw [gasCost_of_size_ne data h]
+    exact Nat.two_pow_pos _
+
+/-! ## The output size -/
+
+/-- A call that succeeds returns 64 bytes. -/
+theorem blake2f_ok_size {data : ByteArray} {gas : Nat} {out : ByteArray}
+    (h : blake2f data gas = .ok out) : out.size = OUTPUT_BYTES := by
+  obtain ⟨-, -, -, -, rfl⟩ := (blake2f_eq_ok_iff data gas out).mp h
+  simp [ByteArray.size]
+
 end EthLib.Execution.Evm.Precompiles.Blake2f
