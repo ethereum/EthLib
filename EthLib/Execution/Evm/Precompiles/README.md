@@ -388,7 +388,7 @@ With every length in bounds, a call fails exactly when the gas is below the pric
 A call succeeds exactly when, from Fusaka, every length is in bounds and the gas covers the price (`modexp_eq_ok_iff`).
 It fails exactly on the first oversized length, from Fusaka, or else on too little gas (`modexp_eq_error_iff`).
 From Byzantium, a call to `0x05` through the precompile table succeeds or fails exactly as MODEXP
-does (`run_eq_ok_iff`, `run_eq_error_iff`, in `Modexp/Table.lean`).
+does (`run_eq_ok_iff`, `run_eq_error_iff`, in `Table.lean` of that folder).
 
 The price of each fork has its theorem (`gasCost_of_lt_berlin`, `gasCost_of_berlin_le`,
 `gasCost_of_fusaka_le`).

@@ -80,6 +80,8 @@ theorem run_ok_size {fork : Fork} {data : ByteArray} {gas : Nat} {out : ByteArra
 
 From Fusaka, the first length above 1024 bytes fails, in the order base, exponent, modulus.
 
+EIP-7823 names no order, so the order fixes only which length the error reports.
+
 That check comes before the charge, so it fails whatever the gas.
 
 Otherwise the call fails when the gas is below the price. -/
