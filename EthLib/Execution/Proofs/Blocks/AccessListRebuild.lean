@@ -391,4 +391,58 @@ theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transac
   · rw [BlockState.getStorage_applyChanges]
     exact hT.storage_build address key
 
+/-- From Fusaka, the block checks leave a 32-bit position for the final system calls.
+
+The limit on the RLP size in [EIP-7934][size] bounds the number of transactions.
+
+[size]: https://eips.ethereum.org/EIPS/eip-7934#block-size-cap -/
+theorem length_transactions_lt_of_stateTransition {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    (hFork : .fusaka ≤ fork) (h : stateTransition chain block checkSeal = .ok post) :
+    block.transactions.length < 2 ^ 32 - 1 := by
+  obtain ⟨run, -⟩ := stateTransition_steps h
+  exact length_transactions_lt_of_checkBlock hFork run.checksOk
+
+/-- The body builds the list committed to by the header and the list gives the state after it.
+
+Each nonce here is read in 64 bits, the width of the field in the list. -/
+def RebuildsState (chain : BlockChain) (block : Block fork Transaction) (post : State)
+    (hFork : .glamsterdam ≤ fork) : Prop :=
+  ∃ hashes output,
+    recentHashes chain.recent = .ok hashes ∧
+    applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+      ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+    BlockAccessList.hash output.body.builder.build =
+      .ok (block.header.blockAccessListHash hFork) ∧
+    ∀ address,
+      ((post.getAccountOptional address).getD EMPTY_ACCOUNT).balance =
+        output.body.builder.build.balanceAfter address
+          ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).balance ∧
+      UInt64.ofNat ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
+        output.body.builder.build.nonceAfter address
+          (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce) ∧
+      ((post.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash =
+        output.body.builder.build.codeHashAfter address
+          ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash ∧
+      ∀ key, post.getStorage address key =
+        output.body.builder.build.storageAfter address key (chain.state.getStorage address key)
+
+/-- A successful transition gives reconstruction when the builder follows the calls and wipes.
+
+The block checks already bound every position of the list, including the last one. -/
+theorem rebuildsState_of_stateTransition {chain : BlockChain} {block : Block fork Transaction}
+    {checkSeal : Bool} {post : State} {P : BlockState → Prop} {W : Address → Prop}
+    (hFork : .glamsterdam ≤ fork)
+    (hkeep : ∀ hashes, recentHashes chain.recent = .ok hashes →
+      KeepsFollowable (blockEnvironment chain.config hashes block.header) P W)
+    (hstart : P ⟨chain.state, ∅, ∅, ∅, ∅⟩)
+    (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
+      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+        ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
+      ∀ address ∈ output.block.storageClears, W address)
+    (h : stateTransition chain block checkSeal = .ok post) :
+    RebuildsState chain block post hFork :=
+  stateTransition_rebuild hFork hkeep hstart
+    (length_transactions_lt_of_stateTransition (Nat.le_trans (by decide) hFork) h) hwipes h
+
 end EthLib.Execution.Blocks

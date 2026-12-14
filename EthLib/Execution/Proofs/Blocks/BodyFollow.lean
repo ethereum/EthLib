@@ -11,7 +11,7 @@ public import EthLib.Execution.Proofs.Transactions.Rebuild
 
 From Glamsterdam, the list that the header commits to rebuilds the state after the block.
 
-It needs codes that match their hashes, no delegation at nonce 0, and few enough transactions.
+It needs codes that match their hashes and no delegation at nonce 0.
 
 It also needs that the block wipes no storage of an account that had nonce 0, no code and storage.
 
@@ -215,6 +215,69 @@ theorem stateTransition_rebuild_nonce_of_rebuildableBlock {fork : Fork} {chain :
           UInt64.toNat (output.body.builder.build.nonceAfter address
             (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce)) :=
   stateTransition_rebuild_nonce_of_wipeAllowed hFork hstart.1.code hstart.2 hlength
+    (fun _ _ _ _ address _ => hstart.1.wipeAllowed address) hfit h
+
+/-- After a successful transition, the list gives the state if every wipe is allowed.
+
+Each code must match its hash and no account with nonce 0 may have a delegation's code hash. -/
+theorem rebuildsState_of_wipeAllowed {fork : Fork} {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    (hFork : .glamsterdam ≤ fork)
+    (hcode : ∀ hash code,
+      (TransactionState.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩).getCode hash = .ok code →
+        keccak256 code = hash)
+    (hdelegations : DelegationsHaveNonce (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
+    (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
+      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+        ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
+      ∀ address ∈ output.block.storageClears, WipeAllowed chain.state address)
+    (h : stateTransition chain block checkSeal = .ok post) :
+    RebuildsState chain block post hFork :=
+  rebuildsState_of_stateTransition hFork
+    (fun _ _ => keepsFollowable_rebuildReady (Nat.le_trans (by decide) hFork) chain.state _)
+    (RebuildReady.start hcode hdelegations) hwipes h
+
+/-- On a rebuildable state, a successful transition gives the state from the list. -/
+theorem rebuildsState_of_rebuildableBlock {fork : Fork} {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    (hFork : .glamsterdam ≤ fork) (hstart : RebuildableBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)
+    (h : stateTransition chain block checkSeal = .ok post) :
+    RebuildsState chain block post hFork :=
+  rebuildsState_of_wipeAllowed hFork hstart.1.code hstart.2
+    (fun _ _ _ _ address _ => hstart.1.wipeAllowed address) h
+
+/-- After a successful transition, the list gives the full nonces if every wipe is allowed.
+
+The initial nonces must fit in 64 bits.
+
+Each code must match its hash and no account with nonce 0 may have a delegation's code hash. -/
+theorem rebuildsNonces_of_wipeAllowed {fork : Fork} {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    (hFork : .glamsterdam ≤ fork)
+    (hcode : ∀ hash code,
+      (TransactionState.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩).getCode hash = .ok code →
+        keccak256 code = hash)
+    (hdelegations : DelegationsHaveNonce (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
+    (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
+      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+        ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
+      ∀ address ∈ output.block.storageClears, WipeAllowed chain.state address)
+    (hfit : chain.state.NoncesFit) (h : stateTransition chain block checkSeal = .ok post) :
+    RebuildsNonces chain block post hFork :=
+  rebuildsNonces_of_stateTransition hFork
+    (fun _ _ => keepsFollowable_rebuildReady (Nat.le_trans (by decide) hFork) chain.state _)
+    (RebuildReady.start hcode hdelegations) hwipes hfit h
+
+/-- On a rebuildable state, a successful transition gives the full nonces from the list.
+
+The initial nonces must fit in 64 bits. -/
+theorem rebuildsNonces_of_rebuildableBlock {fork : Fork} {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    (hFork : .glamsterdam ≤ fork) (hstart : RebuildableBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)
+    (hfit : chain.state.NoncesFit)
+    (h : stateTransition chain block checkSeal = .ok post) :
+    RebuildsNonces chain block post hFork :=
+  rebuildsNonces_of_wipeAllowed hFork hstart.1.code hstart.2
     (fun _ _ _ _ address _ => hstart.1.wipeAllowed address) hfit h
 
 end EthLib.Execution.Blocks

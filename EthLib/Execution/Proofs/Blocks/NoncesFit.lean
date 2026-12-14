@@ -385,4 +385,36 @@ theorem applyBody_nonceChanges_le {config : ChainConfig} {env : BlockEnvironment
   rw [show run.requested.builder = run.result.body.builder from rfl, hrecord]
   exact hnonce
 
+/-- The list built by the body matches the header and gives every nonce without truncation. -/
+def RebuildsNonces (chain : BlockChain) (block : Block fork Transaction) (post : State)
+    (hFork : .glamsterdam ≤ fork) : Prop :=
+  ∃ hashes output,
+    recentHashes chain.recent = .ok hashes ∧
+    applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+      ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+    BlockAccessList.hash output.body.builder.build =
+      .ok (block.header.blockAccessListHash hFork) ∧
+    ∀ address,
+      ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
+        UInt64.toNat (output.body.builder.build.nonceAfter address
+          (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce))
+
+/-- If the initial nonces fit, reconstruction gives the full nonces after a successful transition.
+
+The builder must follow the calls and the wipes. -/
+theorem rebuildsNonces_of_stateTransition {chain : BlockChain} {block : Block fork Transaction}
+    {checkSeal : Bool} {post : State} {P : BlockState → Prop} {W : Address → Prop}
+    (hFork : .glamsterdam ≤ fork)
+    (hkeep : ∀ hashes, recentHashes chain.recent = .ok hashes →
+      KeepsFollowable (blockEnvironment chain.config hashes block.header) P W)
+    (hstart : P ⟨chain.state, ∅, ∅, ∅, ∅⟩)
+    (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
+      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+        ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
+      ∀ address ∈ output.block.storageClears, W address)
+    (hfit : chain.state.NoncesFit) (h : stateTransition chain block checkSeal = .ok post) :
+    RebuildsNonces chain block post hFork :=
+  stateTransition_rebuild_nonce hFork hkeep hstart
+    (length_transactions_lt_of_stateTransition (Nat.le_trans (by decide) hFork) h) hwipes hfit h
+
 end EthLib.Execution.Blocks
