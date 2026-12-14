@@ -1349,7 +1349,9 @@ theorem exists_mem_getBeaconCommittee {state : BeaconState preset fork} {epoch :
     (small : (getActiveValidatorIndices state epoch).length ≤ 2 ^ 40)
     -- The shuffle must have at most 256 rounds.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
-    -- Their number times the number of committees of the epoch must fit in 64 bits.
+    -- The number of active validators times the number of committees of the epoch must fit.
+    --
+    -- The product must be below `2^64`.
     (fits : (getActiveValidatorIndices state epoch).length *
       ((getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {member : ValidatorIndex} (active : member ∈ getActiveValidatorIndices state epoch) :
