@@ -341,9 +341,7 @@ entries_to_py(
   return out;
 }
 
-/* An instance of the error class, from the code and the message of a failure.
- *
- * `Prod` is polymorphic, so the code is boxed. */
+/* An instance of the error class, from the boxed code and the message of a failure. */
 PyObject*
 failure_to_py(
   b_lean_obj_arg pair,
