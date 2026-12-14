@@ -4417,25 +4417,26 @@ With no part, the held receipts are not checked.
 
 `receiveReceiptsPart_held_of_servesReceipts` states that, from eth/70, a node keeps the receipts it held followed by a part that an honest server cuts short.
 Here an honest server answers by the rule on the lists, `servesReceipts`, with the flag set.
-The node asks for one block, from the receipt after those it holds.
+The node asks first for the block of the part, from the receipt after those it holds, and may ask for later blocks.
+The answer has only the cut list.
+`servesReceipts_cons_cut_iff` shows that such an answer is the stored list of the first requested block from the first index, less a nonempty tail, whatever blocks follow it.
 
 When an honest server returns several lists, `exists_stored_of_servesReceipts_last` identifies the last block in the answer.
 If `n` lists precede the last one, with `n ≥ 1`, its block hash is at index `n` in the request, which may contain more hashes.
 The last list is then a proper prefix of the list the server stores for that hash.
 `receiveReceiptsPart_held_of_servesReceipts_last` states that the node keeps that prefix, even when it is empty.
 The theorem takes receipt 0 and nothing held, since the first index of the request applies only to its first block.
-No theorem covers a request for several blocks whose answer has only the cut list.
-That happens whenever the server cuts the first requested block short, from receipt 0 or from a later first index.
 
 The two theorems on what the node keeps assume that each size is that of the encoding of its receipt.
-That holds in the complete list, in the part and, for the one-block theorem, in the held receipts.
+That holds in the complete list, in the part and, for `receiveReceiptsPart_held_of_servesReceipts`, in the held receipts.
+`receiveReceiptsPart_held_of_servesReceipts` also assumes that the held receipts start the stored list of the block, not only that they number as many as the first index.
 Both assume that the complete list of the block passes the checks of EIP-7975.
 The premise can fail for a valid block before London: the block counts its gas after refunds, which could reach half the gas used, while each byte of log data costs 8 gas before them.
 So the receipts of such a block can exceed its gas limit over 8 in total, and the node drops an honest part of them.
 Both rest on `checkPartialReceipts_of_prefix`, which states that the checks pass on every prefix of a list that passes them.
 
-None of the three theorems establishes that the complete list matches the receipts root.
-The rule on the lists leaves out the size condition of the flag, so all three hold even for a flag that `receiptsResponse` rejects.
+None of `servesReceipts_cons_cut_iff`, `exists_stored_of_servesReceipts_last` and the two theorems on what the node keeps establishes that the complete list matches the receipts root.
+The rule on the lists leaves out the size condition of the flag, so these four hold even for a flag that `receiptsResponse` rejects.
 The converse is not stated: the node also keeps a part that a server cut against the rule, when its sizes pass the checks.
 
 Three theorems of `Execution/Proofs/Network/ReceiptBinding.lean` discharge part of the premise that the complete list passes the checks of EIP-7975, for a block that passes its transition.

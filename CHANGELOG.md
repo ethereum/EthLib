@@ -4232,6 +4232,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `receiveReceiptsPart_held_of_servesReceipts` (`Execution/Proofs/Network/Receipts.lean`) takes a request `hash :: rest`, where it took `[hash]` ([#6247](https://github.com/ethereum/EthLib/pull/6247), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  From eth/70, with the flag set, a node that sends any nonempty request `hash :: rest` and gets back one list that passes the rule on the lists, `servesReceipts`, at `firstIndex = held.length`, keeps its held receipts followed by that list, with no completion and no root check.
+  It assumes that the held receipts start the stored list of the first requested block, that the complete, held and returned receipts carry the sizes of their encodings, and that the complete sizes pass `checkPartialReceipts` with the given gas limits.
+  `servesReceipts_cons_cut_iff` (new, same file) shows that, from eth/70 with the flag set, one list for a nonempty request passes the rule on the lists exactly when the first hash has a stored list and the list is a proper prefix of it after the first index.
+  The list may be empty, the later hashes need not be known, and the rule says nothing of the 10 MiB limit of a whole message.
+  `receiveReceiptsPart_held_of_servesReceipts_last` now reads that lemma; its statement does not change.
+  Migration: a call that lets Lean infer the implicit arguments needs no change, with `rest` inferred as `[]`.
+  A call through `@…` adds `rest` after `hash`.
 - In Lean, `OptimisticStore.Interleaved` (`Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) now covers every fork, where it covered only Gloas and later ([#6242](https://github.com/ethereum/EthLib/pull/6242), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It steps the optimistic store and the fork choice store of a node.
   The Gloas parameter of the history is gone; `invalidated` now takes `gloas` explicitly.

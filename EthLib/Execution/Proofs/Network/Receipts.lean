@@ -756,6 +756,35 @@ theorem servesReceipts_lastIncomplete {stored : Hash32 → Option (List Item)} {
   simp [servesReceipts, servesReceiptsFrom, h, List.isPrefixOf,
     show ¬EthVersion.eth70 < .eth70 by decide]
 
+/-- From eth/70, one flagged list answers a nonempty request exactly when it cuts the first block.
+
+It is then a proper prefix of the stored list of that block, read from the first index on.
+
+It may be empty, the cut tail may not, and the later blocks need not be known.
+
+The rule on the lists says nothing of the 10 MiB limit of a whole message. -/
+theorem servesReceipts_cons_cut_iff {version : EthVersion} (hv : .eth70 ≤ version)
+    {stored : Hash32 → Option (List Item)} {firstIndex : Nat} {hash : Hash32}
+    {rest : List Hash32} {part : List Item} :
+    servesReceipts version stored firstIndex (hash :: rest) true [part] = true ↔
+      ∃ full missing, stored hash = some full ∧ part ++ missing = full.drop firstIndex ∧
+        missing ≠ [] := by
+  rw [servesReceipts_true_iff hv]
+  constructor
+  · rintro ⟨before, last, missing, lists, nonempty, answered⟩
+    -- The answer has one list, the part.
+    obtain ⟨rfl, rfl⟩ := List.append_singleton_inj.mp (show [] ++ [part] = _ from lists)
+    cases h : stored hash with
+    | none =>
+      simp only [List.nil_append, serveReceipts, h, List.prefix_nil, List.cons_ne_nil] at answered
+    | some full =>
+      simp only [List.nil_append, serveReceipts, h, List.cons_prefix_cons] at answered
+      exact ⟨full, missing, rfl, answered.1, nonempty⟩
+  · rintro ⟨full, missing, h, whole, nonempty⟩
+    refine ⟨[], part, missing, rfl, nonempty, ?_⟩
+    simp only [List.nil_append, serveReceipts, h, whole, List.cons_prefix_cons, true_and]
+    exact List.nil_prefix
+
 /-! ## A part cut short by an honest server -/
 
 /-- Receipts that start a list, each with the size of its encoding, carry the first sizes. -/
@@ -782,14 +811,14 @@ private theorem map_snd_prefix {full : List Item} {sizes : List Nat}
       simp only [List.map_cons, List.cons_prefix_cons, ← size, size', true_and]
       exact ih (fun q mem => each q (by simp [mem])) items
 
-/-- From eth/70, a node keeps its held receipts and a part that an honest server cuts short.
+/-- From eth/70, a node keeps its held receipts and one list that cuts its first requested block.
 
 This assumes that the complete list of the block passes the checks of EIP-7975.
 
-The node asks for one block, from the receipt after those it holds. -/
+The node keeps the held receipts followed by the list, with no completion and no root check. -/
 theorem receiveReceiptsPart_held_of_servesReceipts {version : EthVersion} (hv : .eth70 ≤ version)
     {fork : Fork} {root : Hash32} {gasLimits : List Nat} {blockGasLimit : Nat}
-    {stored : Hash32 → Option (List Item)} {hash : Hash32} {full : List Item}
+    {stored : Hash32 → Option (List Item)} {hash : Hash32} {rest : List Hash32} {full : List Item}
     {sizes : List Nat} {held part : List (Item × Nat)}
     -- The server holds the complete list of the block.
     (hstored : stored hash = some full)
@@ -801,23 +830,20 @@ theorem receiveReceiptsPart_held_of_servesReceipts {version : EthVersion} (hv : 
     (heldSized : ∀ p ∈ held, ∃ e, encode p.1 = .ok e ∧ e.size = p.2)
     -- Each receipt of the part comes with the size of its encoding, as the answer gives it.
     (partSized : ∀ p ∈ part, ∃ e, encode p.1 = .ok e ∧ e.size = p.2)
-    -- The server answers by the rule, with the flag set.
-    (served : servesReceipts version stored held.length [hash] true [part.map (·.1)] = true) :
+    -- The server answers a nonempty request with one list by the rule, with the flag set.
+    --
+    -- The first index of the request is the number of held receipts.
+    (served : servesReceipts version stored held.length (hash :: rest) true
+      [part.map (·.1)] = true) :
     receiveReceiptsPart version fork root gasLimits blockGasLimit held held.length part true =
       .held (held ++ part) := by
-  obtain ⟨before, last, missing, lists, nonempty, answered⟩ :=
-    (servesReceipts_true_iff hv).mp served
-  -- The answer has one list, the part.
-  obtain ⟨rfl, rfl⟩ : before = [] ∧ last = part.map (·.1) := by
-    cases before with
-    | nil => simpa using lists.symm
-    | cons b bs => simp at lists
-  -- The part followed by the missing tail is the list after the held receipts.
-  have rest : part.map (·.1) ++ missing = full.drop held.length := by
-    simpa [serveReceipts, hstored] using answered
+  -- The part followed by a nonempty missing tail is the list after the held receipts.
+  obtain ⟨full', missing, stored', after, nonempty⟩ :=
+    (servesReceipts_cons_cut_iff hv).mp served
+  obtain rfl := Option.some.inj (hstored.symm.trans stored')
   obtain ⟨tail, whole⟩ := heldItems
   have whole' : (held ++ part).map (·.1) ++ missing = full := by
-    rw [List.map_append, List.append_assoc, rest, ← whole]
+    rw [List.map_append, List.append_assoc, after, ← whole]
     simp
   -- The held receipts followed by the part start the list, so their sizes pass the checks.
   have front := map_snd_prefix sized
@@ -894,9 +920,8 @@ theorem receiveReceiptsPart_held_of_servesReceipts_last {version : EthVersion}
     exists_stored_of_servesReceipts_last hv hbefore served
   rw [hhash, Option.bind_some] at hstored
   -- The same part answers a request for just this block from receipt 0.
-  have one : servesReceipts version stored 0 [hash] true [part.map (·.1)] = true := by
-    refine (servesReceipts_true_iff hv).mpr ⟨[], _, missing, rfl, nonempty, ?_⟩
-    simp [serveReceipts, whole]
+  have one : servesReceipts version stored 0 [hash] true [part.map (·.1)] = true :=
+    (servesReceipts_cons_cut_iff hv).mpr ⟨_, missing, whole, by rw [List.drop_zero], nonempty⟩
   exact receiveReceiptsPart_held_of_servesReceipts hv (held := [])
     hstored sized checked List.nil_prefix (by simp) partSized one
 
