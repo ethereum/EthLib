@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, when the blob sidecar builder succeeds, and the count errors of the blob and column sidecar builders ([#6269](https://github.com/ethereum/EthLib/pull/6269)).
+- In Lean, when the blob sidecar builder succeeds, and which count error the blob and column sidecar builders return ([#6269](https://github.com/ethereum/EthLib/pull/6269)).
   `Consensus/Proofs/DataAvailability/Blob.lean`: `getBlobSidecars_exists_ok_iff` (new) shows that, for both presets, the build succeeds exactly when each blob has a commitment and a proof.
   `getBlobSidecars_length_le_of_ok` (new) gives the direction from success to the counts for every preset, and `getBlobSidecars_index` (new) shows that sidecar `i` has index `i`.
   `getBlobSidecars_error_count` (new) gives the count error when commitments or proofs are too few, and `getBlobSidecars_nil` (new) gives the empty build.

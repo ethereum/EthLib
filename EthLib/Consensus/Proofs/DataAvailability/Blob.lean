@@ -20,7 +20,7 @@ Two sidecars whose branches verify for one blob of one block carry one commitmen
 
 Every sidecar built from a block passes the inclusion check.
 
-A block gives one sidecar per blob exactly when it has enough commitments and proofs.
+For both presets, a block gives sidecars exactly when it has enough commitments and proofs.
 
 The limit of a request is the exact product of the most blocks and the most blobs of a block.
 -/
