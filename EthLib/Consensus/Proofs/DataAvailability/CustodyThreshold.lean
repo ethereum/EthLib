@@ -8,9 +8,11 @@ import EthLib.Base.Proofs.List
 
 Two bounds limit how many of `G` custody groups at least `t` of `k` nodes hold.
 
-They read only the total number of groups that the nodes hold.
+They see the assignment only through the sum of the nodes' group counts.
 
-When each node holds `c` groups, some assignment reaches every count between the bounds.
+The upper bound needs `0 < t`.
+
+When `0 < t ≤ k` and each node holds `c` groups, some assignment reaches each count between them.
 
 A node whose groups come from a successful selection holds the number of groups it asked for.
 -/
@@ -83,12 +85,12 @@ private theorem custodyThreshold_mass_bounds (G k t : Nat) (assigned : Nat → N
     fun g _ => Nat.le_trans List.countP_le_length (Nat.le_of_eq List.length_range)
   simpa only [sum_custodyDegree, List.length_range, custodyGroupThresholdCount] using bounds
 
-/-- Let the first `k` nodes hold `S` slots in all, a slot being a node and a group it holds.
+/-- Let the first `k` nodes hold `S` slots, a slot being a node and a group below `G` it holds.
 
 Then at least `ceil((S - G * (t - 1)) / (k - t + 1))` groups below `G` have `t` or more holders.
 
 Each subtraction stops at 0. -/
-theorem le_custodyGroupThresholdCount (G k t : Nat) (assigned : Nat → Nat → Bool) :
+theorem le_custodyGroupThresholdCount {G k t : Nat} (assigned : Nat → Nat → Bool) :
     (custodySlotCount G k assigned - G * (t - 1) + (k - t + 1) - 1) / (k - t + 1) ≤
       custodyGroupThresholdCount G k t assigned := by
   have upper := (custodyThreshold_mass_bounds G k t assigned).2

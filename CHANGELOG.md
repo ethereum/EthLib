@@ -9,11 +9,19 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, how many PeerDAS custody groups at least `t` of `k` nodes hold ([#6315](https://github.com/ethereum/EthLib/pull/6315)).
-  `Consensus/Proofs/DataAvailability/CustodyThreshold.lean` (new module): `heldGroupCount`, `custodyDegree`, `custodySlotCount` and `custodyGroupThresholdCount` (new) count the groups of a node, the holders of a group, the pairs of a node and a group it holds, and the groups with at least `t` holders.
+- In Lean, how many custody groups at least `t` of `k` nodes hold, for any assignment of groups ([#6315](https://github.com/ethereum/EthLib/pull/6315)).
+  `Consensus/Proofs/DataAvailability/CustodyThreshold.lean` (new module) defines four counts (new).
+  `heldGroupCount` counts the groups of a node, and `custodyDegree` the holders of a group.
+  `custodySlotCount` counts the pairs of a node and a group it holds, and `custodyGroupThresholdCount` the groups with at least `t` holders.
   `le_custodyGroupThresholdCount` and `custodyGroupThresholdCount_le` (new) bound that count by `ceil((S - G * (t - 1)) / (k - t + 1))` and `min(G, floor(S / t))` for `S` such pairs, the second for `0 < t`.
-  `custodySlotCount_eq_mul` (new) gives `S = k * c` when each node holds `c` groups, and `exists_custodyGroupThresholdCount_eq` (new) shows that some such assignment reaches every count between the bounds, for `0 < t ≤ k`.
+  `custodySlotCount_eq_mul` (new) gives `S = k * c` when each node holds `c` groups.
+  `exists_custodyGroupThresholdCount_eq` (new) shows that some such assignment reaches every count between the bounds, for `0 < t ≤ k`.
   `heldGroupCount_of_getCustodyGroups_eq_ok` (new) shows that a node whose groups come from a successful selection holds the number it asked for.
+  `Base/Proofs/List.lean`: `sum_map_ite_one_zero_eq_countP` (new) counts with a sum of ones and zeros.
+  `sum_map_range_add_div` (new) sums `k` consecutive quotients by `k`, for `0 < k`.
+  `sum_map_range_sub_add` (new) telescopes the steps of a sequence that never decreases.
+  `sum_map_sum_comm` moves there from `DirectSafety.Internal`, with the same statement, so its full name becomes `EthLib.Base.sum_map_sum_comm`.
+  No other declaration moves, and no existing statement changes.
   `Base/Proofs/List.lean`: `sum_map_ite_one_zero_eq_countP`, `sum_map_range_add_div` and `sum_map_range_sub_add` (new) count with a sum of ones and zeros, sum `k` consecutive quotients by `k`, and telescope a sum; `sum_map_sum_comm` moves there from `DirectSafety.Internal`.
 - In Lean, the subset order and the count bounds of a cell bitmap ([#6314](https://github.com/ethereum/EthLib/pull/6314)).
   `Execution/Proofs/Network/Cells.lean`: `CellMask.subset_refl` and `CellMask.subset_trans` (new) show that the subset check is reflexive and transitive.
