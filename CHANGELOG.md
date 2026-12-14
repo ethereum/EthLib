@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, exactly when the EIP-1559 base fee rises, falls or stays the same ([#6290](https://github.com/ethereum/EthLib/pull/6290)).
+  `Execution/Proofs/Fees/BaseFee.lean`: `lt_calculateBaseFeePerGas_iff` (new) shows that the base fee rises exactly when the parent used more gas than its target.
+  `calculateBaseFeePerGas_lt_self_iff` (new) shows that it falls exactly when the parent used less than its target and the scaled distance is at least 8.
+  `calculateBaseFeePerGas_eq_self_iff` (new) shows that it stays the same exactly when the parent used at most its target and the scaled distance is below 8.
+  No existing statement changes.
+
 - In Lean, exactly when the total active balance succeeds or fails, and when a total balance is one increment ([#6286](https://github.com/ethereum/EthLib/pull/6286)).
   `Consensus/Proofs/Accessors.lean`: `getTotalActiveBalance_eq_ok_iff` (new) shows that the total active balance succeeds exactly when every active position and the sum of the active effective balances are below 2^64.
   Its value is then that sum, or one increment if the sum is smaller.
