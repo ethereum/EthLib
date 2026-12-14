@@ -273,13 +273,15 @@ def submittedEvents (context : SubmitContext preset fork) (seen : Seen) :
 
 The optimistic store tells which payloads are not yet verified.
 
-Before Bellatrix the flag is false.
+In a store before Bellatrix the flag is false.
 
-From Bellatrix to Fulu it reads the root of the block.
+In a later store, a block before Gloas reads its root, also in a store from Gloas.
+
+The fork of the block is that of the epoch of its slot.
 
 So the optimistic store must be the one after the import of the block.
 
-From Gloas it reads the payload that the bid of the block builds on.
+A block from Gloas reads the payload that its bid builds on.
 
 So the optimistic store need not know the block.
 
@@ -301,8 +303,8 @@ def blockEvent? (config : Config) (store : Store preset fork)
   -- A block from Gloas, by its epoch, also gives the fields of its bid.
   --
   -- The source: a request for a block resolves to its pending node.
-  return some ⟨signed.message.slot, root, optimistic.isPendingOptimistic root signed.message,
-    blockBid config signed.message⟩
+  return some ⟨signed.message.slot, root,
+    optimistic.isPendingOptimistic config root signed.message, blockBid config signed.message⟩
 
 /-- The store after a block, and the block event when the block is new to the store. -/
 def eventsOfBlockImport (config : Config) (checks : SignatureChecks)
@@ -323,15 +325,15 @@ The flag reads the payload of the block of the envelope, by its bid.
 
 An optimistic store that does not know the block reads whether the root of the block is optimistic.
 -/
-def envelopeEvent? (store : Store preset fork) (optimistic : OptimisticStore preset fork)
-    (gloas : .glamsterdam ≤ fork) (envelope : ExecutionPayloadEnvelope preset fork) :
-    Option (ObjectEvent preset fork) :=
+def envelopeEvent? (config : Config) (store : Store preset fork)
+    (optimistic : OptimisticStore preset fork) (gloas : .glamsterdam ≤ fork)
+    (envelope : ExecutionPayloadEnvelope preset fork) : Option (ObjectEvent preset fork) :=
   let root := envelope.beaconBlockRoot
   -- EthLib's reading: a payload that the store already holds gives no payload event.
   if (store.payloads gloas).contains root then none
   -- The source: a request for an envelope resolves to the full node of its block.
   else some (.executionPayload gloas (payloadEvent gloas envelope)
-    (isNodeExecutionOptimistic optimistic ⟨root, .full⟩))
+    (isNodeExecutionOptimistic config optimistic ⟨root, .full⟩))
 
 /-- From Gloas: the store after an envelope, and the payload event when its payload is new. -/
 def eventsOfEnvelopeImport (config : Config) (checks : SignatureChecks)
@@ -342,7 +344,7 @@ def eventsOfEnvelopeImport (config : Config) (checks : SignatureChecks)
   -- The source: the event comes when the fork choice imports the envelope.
   let after ← store.onExecutionPayloadEnvelope config checks sources gloas signed
   -- The event reads the store before the envelope.
-  return (after, (envelopeEvent? store optimistic gloas signed.message).toList)
+  return (after, (envelopeEvent? config store optimistic gloas signed.message).toList)
 
 /-! ## Publication -/
 
@@ -369,7 +371,8 @@ def publishEnvelopeEvents (context : SubmitContext preset fork) (seen : Seen)
   match outcome with
   -- An integrated envelope also gives its payload event, when its payload is new to the store.
   | .integrated =>
-    return gossip ++ (envelopeEvent? context.store optimistic gloas signed.message).toList
+    return gossip ++
+      (envelopeEvent? context.config context.store optimistic gloas signed.message).toList
   | _ => return gossip
 
 end EthLib.Consensus.BeaconApi

@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1471 | 73 |
-| altair | 1489 | 74 |
-| bellatrix | 1498 | 74 |
-| shapella | 1508 | 74 |
-| dencun | 1522 | 74 |
-| pectra | 1547 | 74 |
-| fusaka | 1554 | 74 |
-| glamsterdam | 1671 | 79 |
-| hegota | 1661 | 78 |
+| phase0 | 1472 | 73 |
+| altair | 1490 | 74 |
+| bellatrix | 1499 | 74 |
+| shapella | 1509 | 74 |
+| dencun | 1523 | 74 |
+| pectra | 1548 | 74 |
+| fusaka | 1555 | 74 |
+| glamsterdam | 1672 | 79 |
+| hegota | 1662 | 78 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -6999,13 +6999,17 @@ A block built on its parent without the payload of the parent does not hold that
 So its own optimistic payload stays when only the payload of the parent is invalid.
 From Gloas the head of the fork choice is a block with or without its payload, so the optimistic store keeps the status of the head.
 A full head reads the payload of its block, and an empty or pending head the payload its block builds on, each by its block hash; `isHeadOptimistic_of_full` and `isHeadOptimistic_of_not_full` state it.
+Both need the head block, by the epoch of its slot, to be from Gloas.
+A block before Gloas carries its own payload, so EthLib reads a head at such a block by its root, also in a store from Gloas (`isHeadOptimistic_of_blockFork_lt`).
+`isNodeOptimisticAtFork_of_blockFork_lt` and `isNodeOptimisticAtFork_of_gloas` state the same split for any node of a known block.
+A node of a block from Gloas still reads bids, also the bid that a store from Gloas holds for a block before Gloas.
 A pending head reads as an empty one, as the source states.
 A payload is optimistic when an optimistic root names a block whose bid has its block hash (`isOptimisticPayload_eq_true_iff`).
 That stands for the source's set of optimistic payload hashes under two assumptions: each optimistic root names a block whose payload was imported optimistically, and the hashes are those of payloads of this fork.
 The updates of the set act on roots along payload chains, so when two blocks carry one bid, a payload may stay optimistic after the source has cleared it, the cautious side.
 `isOptimisticPayload_eq_isOptimistic` shows that the read by block hash agrees with the read by root when no other optimistic root names the hash.
 `isHeadOptimistic_of_not_full_of_unknown_payload` shows that an empty or pending head fails with `payloadNotVerified` when no known block names the payload it builds on.
-That is the case of an empty first block of Gloas, whose bid builds on a payload of Fulu, which a store of one fork never holds, and of an empty anchor.
+That is the case of an empty first block of Gloas, whose bid builds on a payload of Fulu that no bid of the store names, and of an empty anchor.
 The rule fails there rather than call that payload verified, a choice of EthLib: the source reads the hash, which may name an optimistic payload of Fulu.
 `isHeadOptimistic_of_unknown` shows that from Gloas the rule fails at a head block that the store does not know.
 From Gloas the latest verified ancestor walks the nodes of the fork choice, as the source does, and returns a node.
@@ -9520,6 +9524,7 @@ That rests on the store, which checks the field of each block that it imports an
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_identifiers.py`) checks the resolvers against a Capella fork choice vector of the minimal preset, not by a proof.
 The `execution_optimistic` flag reads the optimistic store at the pending node of a block, the node that the source names from Gloas; the finalized checkpoint event reads it.
 From Gloas the check with code 503 reads the node of the fork choice that a request resolves to, a choice of EthLib, since the Beacon APIs name that node only for the flag.
+A node of a known block before Gloas, by the epoch of its slot, whose root is optimistic is refused with code 503 in a store of any fork (`checkNodeVerified_of_blockFork_lt`).
 The attestation data reads the head node, and the sync committee contribution reads the pending node of its block.
 The aggregate reads the node that its data votes for: the full node for an index of 1 from Gloas, else the pending node, which reads the same payload as the empty node.
 A payload that no known block names counts as verified, as the debug endpoint reads it, and a node of a block that the store does not know reads its root.
@@ -10414,11 +10419,12 @@ The flags of the block and payload events read an optimistic store, an input, as
 EthLib applies to them the nodes that the source names for a request for a block and for an envelope (`eventsOfBlockImport_ok` and `envelopeEvent?_eq_some`).
 The block event reads the pending node of its block.
 Before Bellatrix it reads false.
-From Bellatrix to Fulu it reads whether the root of the block is optimistic, so the optimistic store must be the one after the import.
-From Gloas it reads the payload that the bid of the block builds on, so the optimistic store need not know the block.
+From Bellatrix, a block before Gloas, by the epoch of its slot, reads whether its root is optimistic, also in a store from Gloas, so the optimistic store must be the one after the import.
+A block from Gloas reads the payload that its bid builds on, so the optimistic store need not know the block.
+`isNodeExecutionOptimistic_of_blockFork_lt` shows that every answer that reads a node of a known block before Gloas reads its root, at every fork of the store.
 A payload that no block of the optimistic store names reads as verified, as in the head event, the syncing answer and the debug endpoint.
 That covers the payload before an empty anchor, which optimistic sync may take as valid.
-It also covers the payload of Fulu that the first block of Gloas builds on, which a store of one fork never holds.
+It also covers the payload of Fulu that the first block of Gloas builds on, which no bid of the store names.
 The source tracks that payload by its block hash and reads it as optimistic when it is not verified.
 EthLib reads it as verified there, a choice of EthLib on the unsafe side, which the other answers of the API share; the head rule of the fork choice fails instead (`isHeadOptimistic_of_not_full_of_unknown_payload`).
 The payload event reads the full node of its block: the payload that the bid of the block names, or whether the root of the block is optimistic when the optimistic store does not know the block.

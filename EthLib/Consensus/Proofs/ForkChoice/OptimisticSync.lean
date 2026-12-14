@@ -1036,35 +1036,91 @@ theorem latestVerifiedNode_climb (gloas : .glamsterdam ≤ fork) {node : ForkCho
       subst otherFound
       simp only [lower, ↓reduceDIte]
 
-/-- Before Gloas, the head is optimistic exactly when its block is, whatever its status. -/
-theorem isHeadOptimistic_of_lt_glamsterdam (before : fork < .glamsterdam) :
-    store.isHeadOptimistic = .ok (store.isOptimistic store.head.root) := by
+/-- Before Gloas, a node is optimistic exactly when its block is, whatever its status. -/
+theorem isNodeOptimisticAtFork_of_lt_glamsterdam (config : Config) (before : fork < .glamsterdam)
+    (node : ForkChoiceNode) :
+    store.isNodeOptimisticAtFork config node = .ok (store.isOptimistic node.root) := by
   have notGloas : ¬(Fork.glamsterdam ≤ fork) := Nat.not_le_of_lt before
-  simp only [isHeadOptimistic, notGloas, ↓reduceDIte]
+  simp only [isNodeOptimisticAtFork, notGloas, ↓reduceDIte]
   rfl
 
-/-- From Gloas, a full head is optimistic exactly when the payload its bid names is. -/
-theorem isHeadOptimistic_of_full (gloas : .glamsterdam ≤ fork)
+/-- In a store from Gloas, a node of a known block before Gloas is optimistic iff its root is.
+
+That holds whatever the status of the node.
+
+The fork of the block is that of the epoch of its slot. -/
+theorem isNodeOptimisticAtFork_of_blockFork_lt {config : Config} (gloas : .glamsterdam ≤ fork)
+    {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+    (found : store.blocks[node.root]? = some block)
+    (early : blockFork config block < .glamsterdam) :
+    store.isNodeOptimisticAtFork config node = .ok (store.isOptimistic node.root) := by
+  simp only [isNodeOptimisticAtFork, gloas, ↓reduceDIte, found, Option.any_some,
+    decide_eq_true early, ↓reduceIte]
+  rfl
+
+/-- In a store from Gloas, a node of a known block from Gloas reads the payload of its node.
+
+The fork of the block is that of the epoch of its slot. -/
+theorem isNodeOptimisticAtFork_of_gloas {config : Config} (gloas : .glamsterdam ≤ fork)
+    {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+    (found : store.blocks[node.root]? = some block) (late : .glamsterdam ≤ blockFork config block) :
+    store.isNodeOptimisticAtFork config node = store.isNodeOptimistic gloas node := by
+  have notEarly : ¬ blockFork config block < .glamsterdam := Nat.not_lt.mpr late
+  simp only [isNodeOptimisticAtFork, gloas, ↓reduceDIte, found, Option.any_some, notEarly,
+    decide_false, Bool.false_eq_true, ↓reduceIte]
+
+/-- In a store from Gloas, a node of a block that the store does not know fails. -/
+theorem isNodeOptimisticAtFork_of_unknown {config : Config} (gloas : .glamsterdam ≤ fork)
+    {node : ForkChoiceNode} (missing : store.blocks[node.root]? = none) :
+    store.isNodeOptimisticAtFork config node = .error (.unknownBlock node.root) := by
+  simp only [isNodeOptimisticAtFork, isNodeOptimistic, gloas, ↓reduceDIte, missing,
+    Option.any_none, Bool.false_eq_true, ↓reduceIte]
+  rfl
+
+/-- Before Gloas, the head is optimistic exactly when its block is, whatever its status. -/
+theorem isHeadOptimistic_of_lt_glamsterdam (config : Config) (before : fork < .glamsterdam) :
+    store.isHeadOptimistic config = .ok (store.isOptimistic store.head.root) :=
+  store.isNodeOptimisticAtFork_of_lt_glamsterdam config before store.head
+
+/-- In a store from Gloas, a head block before Gloas is optimistic exactly when its root is.
+
+The fork of the block is that of the epoch of its slot. -/
+theorem isHeadOptimistic_of_blockFork_lt {config : Config} (gloas : .glamsterdam ≤ fork)
+    {block : BeaconBlock preset fork} (found : store.blocks[store.head.root]? = some block)
+    (early : blockFork config block < .glamsterdam) :
+    store.isHeadOptimistic config = .ok (store.isOptimistic store.head.root) :=
+  store.isNodeOptimisticAtFork_of_blockFork_lt gloas found early
+
+/-- From Gloas, a full head is optimistic exactly when the payload its bid names is.
+
+The store and the head block, by the epoch of its slot, are from Gloas. -/
+theorem isHeadOptimistic_of_full {config : Config} (gloas : .glamsterdam ≤ fork)
     (full : store.head.payloadStatus = .full) {block : BeaconBlock preset fork}
-    (found : store.blocks[store.head.root]? = some block) :
-    store.isHeadOptimistic = .ok (store.isOptimisticPayload gloas
+    (found : store.blocks[store.head.root]? = some block)
+    (late : .glamsterdam ≤ blockFork config block) :
+    store.isHeadOptimistic config = .ok (store.isOptimisticPayload gloas
       (block.body.signedExecutionPayloadBid gloas).message.blockHash) := by
-  simp only [isHeadOptimistic, isNodeOptimistic, gloas, ↓reduceDIte, found, full]
+  rw [isHeadOptimistic, store.isNodeOptimisticAtFork_of_gloas gloas found late]
+  simp only [isNodeOptimistic, found, full]
   rfl
 
 /-- From Gloas, an empty or pending head is optimistic exactly when the payload it builds on is.
 
 That payload is the one whose block hash is the parent block hash of the bid of the head.
 
-A known block must name it. -/
-theorem isHeadOptimistic_of_not_full (gloas : .glamsterdam ≤ fork)
+A known block must name it.
+
+The store and the head block, by the epoch of its slot, are from Gloas. -/
+theorem isHeadOptimistic_of_not_full {config : Config} (gloas : .glamsterdam ≤ fork)
     (notFull : store.head.payloadStatus ≠ .full) {block : BeaconBlock preset fork}
     (found : store.blocks[store.head.root]? = some block)
+    (late : .glamsterdam ≤ blockFork config block)
     (known : store.knowsPayload gloas
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = true) :
-    store.isHeadOptimistic = .ok (store.isOptimisticPayload gloas
+    store.isHeadOptimistic config = .ok (store.isOptimisticPayload gloas
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) := by
-  simp only [isHeadOptimistic, isNodeOptimistic, gloas, ↓reduceDIte, found]
+  rw [isHeadOptimistic, store.isNodeOptimisticAtFork_of_gloas gloas found late]
+  simp only [isNodeOptimistic, found]
   cases status : store.head.payloadStatus
   · simp [known]
     rfl
@@ -1074,14 +1130,18 @@ theorem isHeadOptimistic_of_not_full (gloas : .glamsterdam ≤ fork)
 
 /-- From Gloas, an empty or pending head fails when no known block names the payload it builds on.
 
-The store then cannot tell whether that payload is verified. -/
-theorem isHeadOptimistic_of_not_full_of_unknown_payload (gloas : .glamsterdam ≤ fork)
-    (notFull : store.head.payloadStatus ≠ .full) {block : BeaconBlock preset fork}
-    (found : store.blocks[store.head.root]? = some block)
+The store then cannot tell whether that payload is verified.
+
+The store and the head block, by the epoch of its slot, are from Gloas. -/
+theorem isHeadOptimistic_of_not_full_of_unknown_payload {config : Config}
+    (gloas : .glamsterdam ≤ fork) (notFull : store.head.payloadStatus ≠ .full)
+    {block : BeaconBlock preset fork} (found : store.blocks[store.head.root]? = some block)
+    (late : .glamsterdam ≤ blockFork config block)
     (unknown : store.knowsPayload gloas
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = false) :
-    store.isHeadOptimistic = .error (.payloadNotVerified store.head.root) := by
-  simp only [isHeadOptimistic, isNodeOptimistic, gloas, ↓reduceDIte, found]
+    store.isHeadOptimistic config = .error (.payloadNotVerified store.head.root) := by
+  rw [isHeadOptimistic, store.isNodeOptimisticAtFork_of_gloas gloas found late]
+  simp only [isNodeOptimistic, found]
   cases status : store.head.payloadStatus
   · simp [unknown]
     rfl
@@ -1090,11 +1150,10 @@ theorem isHeadOptimistic_of_not_full_of_unknown_payload (gloas : .glamsterdam �
     rfl
 
 /-- From Gloas, the head rule fails at a head block that the store does not know. -/
-theorem isHeadOptimistic_of_unknown (gloas : .glamsterdam ≤ fork)
+theorem isHeadOptimistic_of_unknown {config : Config} (gloas : .glamsterdam ≤ fork)
     (missing : store.blocks[store.head.root]? = none) :
-    store.isHeadOptimistic = .error (.unknownBlock store.head.root) := by
-  simp only [isHeadOptimistic, isNodeOptimistic, gloas, ↓reduceDIte, missing]
-  rfl
+    store.isHeadOptimistic config = .error (.unknownBlock store.head.root) :=
+  store.isNodeOptimisticAtFork_of_unknown gloas missing
 
 /-- From Gloas, a payload is optimistic exactly when an optimistic root names its block hash. -/
 theorem isOptimisticPayload_eq_true_iff (gloas : .glamsterdam ≤ fork) {hash : Hash32} :
@@ -1944,7 +2003,7 @@ end Store
 /-- A node whose head is optimistic is an optimistic node, whatever its tree, at every fork. -/
 theorem isOptimisticNode_of_isHeadOptimistic {config : Config}
     {optimistic : OptimisticStore preset fork} (store : Store preset fork)
-    (head : optimistic.isHeadOptimistic = .ok true) :
+    (head : optimistic.isHeadOptimistic config = .ok true) :
     isOptimisticNode config optimistic store = .ok true := by
   simp only [isOptimisticNode, head, bind, Except.bind, ↓reduceIte]
   rfl
@@ -1952,7 +2011,7 @@ theorem isOptimisticNode_of_isHeadOptimistic {config : Config}
 /-- A node fails, at every fork, as the optimism of its head fails. -/
 theorem isOptimisticNode_of_isHeadOptimistic_error {config : Config}
     {optimistic : OptimisticStore preset fork} (store : Store preset fork)
-    {error : ForkChoiceError} (failed : optimistic.isHeadOptimistic = .error error) :
+    {error : ForkChoiceError} (failed : optimistic.isHeadOptimistic config = .error error) :
     isOptimisticNode config optimistic store = .error error := by
   simp only [isOptimisticNode, failed, bind, Except.bind]
 
@@ -1961,7 +2020,7 @@ theorem isOptimisticNode_of_isHeadOptimistic_error {config : Config}
 That case needs a dropped block at or above the justified block, then no viable branch. -/
 theorem isOptimisticNode_of_not_isHeadOptimistic {config : Config}
     {optimistic : OptimisticStore preset fork} (store : Store preset fork)
-    (head : optimistic.isHeadOptimistic = .ok false)
+    (head : optimistic.isHeadOptimistic config = .ok false)
     {dropped : Bool} (found : optimistic.invalidatedAbove store = .ok dropped) :
     isOptimisticNode config optimistic store =
       if dropped then store.hasNoViableBranch config else .ok false := by
