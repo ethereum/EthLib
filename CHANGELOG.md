@@ -9,11 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, when the blob sidecar builder succeeds, and the count errors of the blob and column sidecar builders ([#6269](https://github.com/ethereum/EthLib/pull/6269)).
+  `Consensus/Proofs/DataAvailability/Blob.lean`: `getBlobSidecars_exists_ok_iff` (new) shows that, for both presets, the build succeeds exactly when each blob has a commitment and a proof.
+  `getBlobSidecars_length_le_of_ok` (new) gives the direction from success to the counts for every preset, and `getBlobSidecars_index` (new) shows that sidecar `i` has index `i`.
+  `getBlobSidecars_error_count` (new) gives the count error when commitments or proofs are too few, and `getBlobSidecars_nil` (new) gives the empty build.
+  `getDataColumnSidecars_error_count_of_ne` (new, `Consensus/Proofs/DataAvailability/Column.lean`) gives the count error before Gloas when the rows and commitments differ in count.
+  `Base.mapM_eq_error_of_getElem` (new, `Base/Proofs/MapM.lean`) shows that a map fails with the error of its first failing input.
+  No existing statement changes.
+
 - In Lean, a node with a larger or equal custody group count samples every column that the smaller count samples ([#6270](https://github.com/ethereum/EthLib/pull/6270)).
   `getSamplingColumns_mono` (new, `Consensus/Proofs/DataAvailability/Sampling.lean`) states it when both searches for groups succeed, whatever the fuel of each.
   `samplingSize_mono` (new, same file) shows that the sampling size grows with the custody group count.
   `getCustodyColumns_mono` (new, `Consensus/Proofs/DataAvailability/Custody.lean`) gives the same for the custody columns, and `custodyColumns_subset_samplingColumns` now follows from it.
-  No existing statement changes.
 - In Lean, before Altair, when the pending attestations with a matching source fail ([#6266](https://github.com/ethereum/EthLib/pull/6266)).
   `getMatchingSourceAttestations_eq_error_iff` (new, `Consensus/Proofs/Transition/EpochJustification.lean`) states that they fail exactly when the epoch is neither the previous nor the current one, and then with the error that names the epoch, the previous epoch and the current epoch.
 

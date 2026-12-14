@@ -452,6 +452,24 @@ theorem mapM_error {xs : List α} {e : ε} (h : xs.mapM f = .error e) :
         | zero => exact ⟨y, hx⟩
         | succ k => exact hbefore k (Nat.lt_of_succ_lt_succ hk)
 
+/-- A map fails with the error of its first failing input, when every input before it succeeds. -/
+theorem mapM_eq_error_of_getElem {xs : List α} {e : ε} {i : Nat} (hi : i < xs.length)
+    (hbefore : ∀ k (hk : k < i), ∃ y, f (xs[k]'(Nat.lt_trans hk hi)) = .ok y)
+    (hfail : f xs[i] = .error e) :
+    xs.mapM f = .error e := by
+  induction xs generalizing i with
+  | nil => exact absurd hi (Nat.not_lt_zero i)
+  | cons x xs ih =>
+    rw [List.mapM_cons]
+    cases i with
+    | zero => simp only [List.getElem_cons_zero] at hfail; simp [hfail, bind, Except.bind]
+    | succ i =>
+      obtain ⟨y, hx⟩ := hbefore 0 (Nat.succ_pos i)
+      have tail := ih (i := i) (Nat.lt_of_succ_lt_succ hi)
+        (fun k hk => hbefore (k + 1) (Nat.succ_lt_succ hk)) hfail
+      simp only [List.getElem_cons_zero] at hx
+      simp [hx, tail, bind, Except.bind]
+
 /-- A failed map fails with its error on one of its inputs. -/
 theorem exists_mem_of_mapM_error {xs : List α} {e : ε} (h : xs.mapM f = .error e) :
     ∃ x ∈ xs, f x = .error e := by
