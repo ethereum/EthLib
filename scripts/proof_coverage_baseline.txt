@@ -5940,15 +5940,6 @@ touched pectra EthLib.Consensus.Preset.NUMBER_OF_COLUMNS
 touched fusaka EthLib.Consensus.Preset.NUMBER_OF_COLUMNS
 touched glamsterdam EthLib.Consensus.Preset.NUMBER_OF_COLUMNS
 touched hegota EthLib.Consensus.Preset.NUMBER_OF_COLUMNS
-touched phase0 EthLib.Consensus.Preset.UPDATE_TIMEOUT
-touched altair EthLib.Consensus.Preset.UPDATE_TIMEOUT
-touched bellatrix EthLib.Consensus.Preset.UPDATE_TIMEOUT
-touched shapella EthLib.Consensus.Preset.UPDATE_TIMEOUT
-touched dencun EthLib.Consensus.Preset.UPDATE_TIMEOUT
-touched pectra EthLib.Consensus.Preset.UPDATE_TIMEOUT
-touched fusaka EthLib.Consensus.Preset.UPDATE_TIMEOUT
-touched glamsterdam EthLib.Consensus.Preset.UPDATE_TIMEOUT
-touched hegota EthLib.Consensus.Preset.UPDATE_TIMEOUT
 touched phase0 EthLib.Consensus.Preset.mainnet
 touched altair EthLib.Consensus.Preset.mainnet
 touched bellatrix EthLib.Consensus.Preset.mainnet

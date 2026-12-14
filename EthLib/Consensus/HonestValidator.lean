@@ -203,7 +203,7 @@ def getCommitteeAssignment (state : BeaconState preset fork) (epoch : Epoch)
   -- `e ≤ n`, since the committees of later epochs are not known yet.
   if epoch ≤ nextEpoch then
     match ← committeePositions state epoch with
-    -- Only a preset with no slot in an epoch lists no committee.
+    -- Only an epoch with no slot lists no committee, and no preset has such an epoch.
     --
     -- There a failing shuffle would turn the empty answer into an error, so it is not read.
     | [] => return none
