@@ -108,7 +108,7 @@ theorem validateFrameTransaction_fork_le {fork : Fork} {tx : FrameTransaction}
   · rw [same]
     exact hegota
 
-/-- A frame transaction passes its check exactly when its chain and its static rules pass. -/
+/-- The check passes exactly when the chain ID matches and the static rules pass. -/
 theorem checkFrameTransaction_eq_ok_iff {fork : Fork} {chainId : UInt64} {tx : FrameTransaction}
     {v : FrameValidation} :
     checkFrameTransaction fork chainId tx = .ok v ↔
@@ -121,7 +121,7 @@ theorem checkFrameTransaction_eq_ok_iff {fork : Fork} {chainId : UInt64} {tx : F
     intro h
     cases h
 
-/-- The check of a frame transaction fails exactly when the chain or the static rules fail.
+/-- A frame transaction fails its check exactly when its chain ID differs or its static rules fail.
 
 A wrong chain gives the wrong-chain error first, and a static failure wraps its frame error. -/
 theorem checkFrameTransaction_eq_error_iff {fork : Fork} {chainId : UInt64}
@@ -138,8 +138,9 @@ theorem checkFrameTransaction_eq_error_iff {fork : Fork} {chainId : UInt64}
   · simp [hchain, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, eq_comm]
 
 /-- A frame transaction that passes its checks passes its static rules, with the same validation. -/
-theorem validateFrameTransaction_of_check {fork : Fork} {chainId : UInt64} {tx : FrameTransaction}
-    {validation : FrameValidation} (h : checkFrameTransaction fork chainId tx = .ok validation) :
+theorem validateFrameTransaction_of_check {fork : Fork} {validation : FrameValidation}
+    {chainId : UInt64} {tx : FrameTransaction}
+    (h : checkFrameTransaction fork chainId tx = .ok validation) :
     validateFrameTransaction fork tx = .ok validation :=
   (checkFrameTransaction_eq_ok_iff.mp h).2
 
