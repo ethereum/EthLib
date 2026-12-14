@@ -72,7 +72,8 @@ theorem isWithinSlotRange_eq_ok_iff {slot : Slot} {slotRange currentTimeMs : UIn
       (store.isFutureSlot config slot currentTimeMs = .ok true ∧ within = false) ∨
       (store.isFutureSlot config slot currentTimeMs = .ok false ∧
         slot.toNat + slotRange.toNat + 1 < 2 ^ 64 ∧
-        ∃ stop, computeTimeAtSlotMs config store.genesisTimeMs (slot + slotRange + 1) = .ok stop ∧
+        ∃ stop,
+          computeTimeAtSlotMs config store.genesisTimeMs (slot + slotRange + 1) = .ok stop ∧
           stop.toNat + config.MAXIMUM_GOSSIP_CLOCK_DISPARITY.toNat < 2 ^ 64 ∧
           within = decide (currentTimeMs ≤ stop + config.MAXIMUM_GOSSIP_CLOCK_DISPARITY)) := by
   unfold isWithinSlotRange
@@ -95,6 +96,87 @@ theorem isWithinSlotRange_eq_ok_iff {slot : Slot} {slotRange currentTimeMs : UIn
       simpa using fits
   · simp [bind, Except.bind, pure, Except.pure, eq_comm]
 
+private theorem addChecked_error_iff {a b : UInt64} {fault : ArithError} :
+    addChecked a b = .error fault ↔ 2 ^ 64 ≤ a.toNat + b.toNat ∧ fault = .overflow := by
+  unfold addChecked
+  split
+  · simp [Nat.not_le.mpr (by assumption)]
+  · simp [Nat.le_of_not_lt (by assumption), eq_comm]
+
+/-- The slot after a range overflows exactly when its index is at least `2^64`. -/
+theorem slotRangeEnd_eq_error_iff {slot : Slot} {slotRange : UInt64} {fault : ArithError} :
+    (addChecked slot slotRange >>= (addChecked · 1)) = .error fault ↔
+      fault = .overflow ∧ 2 ^ 64 ≤ slot.toNat + slotRange.toNat + 1 := by
+  by_cases fits : slot.toNat + slotRange.toNat < 2 ^ 64
+  · rw [addChecked_of_lt fits, ok_bind, addChecked_error_iff,
+      toNat_add_of_lt fits, UInt64.toNat_one, and_comm]
+  · have overflow : 2 ^ 64 ≤ slot.toNat + slotRange.toNat := Nat.le_of_not_lt fits
+    rw [addChecked_error_iff.mpr ⟨overflow, rfl⟩]
+    have endOverflow : 2 ^ 64 ≤ slot.toNat + slotRange.toNat + 1 := by omega
+    simp [bind, Except.bind, endOverflow, eq_comm]
+
+/-- The range check returns the first error from the future check or the end of the range. -/
+theorem isWithinSlotRange_eq_error_iff {slot : Slot} {slotRange currentTimeMs : UInt64}
+    {error : ForkChoiceError} :
+    store.isWithinSlotRange config slot slotRange currentTimeMs = .error error ↔
+      store.isFutureSlot config slot currentTimeMs = .error error ∨
+      (store.isFutureSlot config slot currentTimeMs = .ok false ∧
+        ((∃ fault, (addChecked slot slotRange >>= (addChecked · 1)) = .error fault ∧
+            .arith fault = error) ∨
+          ∃ after, (addChecked slot slotRange >>= (addChecked · 1)) = .ok after ∧
+            ((∃ fault, computeTimeAtSlotMs config store.genesisTimeMs after = .error fault ∧
+                .arith fault = error) ∨
+              ∃ stop, computeTimeAtSlotMs config store.genesisTimeMs after = .ok stop ∧
+                ∃ fault, addChecked stop config.MAXIMUM_GOSSIP_CLOCK_DISPARITY = .error fault ∧
+                  .arith fault = error))) := by
+  unfold isWithinSlotRange
+  rcases store.isFutureSlot config slot currentTimeMs with fault | _ | _
+  · simp [bind, Except.bind]
+  · simp only [bind_eq_error_iff, mapError_eq_error_iff, mapError_ok_iff, Except.ok.injEq,
+      Bool.false_eq_true, ↓reduceIte, pure, Except.pure, reduceCtorEq, false_or,
+      true_and, exists_eq_left', and_false, exists_false, or_false]
+  · simp [bind, Except.bind, pure, Except.pure]
+
+/-- The past-slot check compares the slot start plus the disparity with the clock. -/
+theorem isPastSlot_eq_ok_iff {slot : Slot} {currentTimeMs : UInt64} {past : Bool} :
+    store.isPastSlot config slot currentTimeMs = .ok past ↔
+      (store.isFutureSlot config slot currentTimeMs = .ok true ∧ past = false) ∨
+      (store.isFutureSlot config slot currentTimeMs = .ok false ∧
+        ∃ start, computeTimeAtSlotMs config store.genesisTimeMs slot = .ok start ∧
+          start.toNat + config.MAXIMUM_GOSSIP_CLOCK_DISPARITY.toNat < 2 ^ 64 ∧
+          past = decide (start + config.MAXIMUM_GOSSIP_CLOCK_DISPARITY < currentTimeMs)) := by
+  unfold isPastSlot
+  rcases store.isFutureSlot config slot currentTimeMs with error | _ | _
+  · simp [bind, Except.bind]
+  · simp only [bind_ok_iff, mapError_ok_iff, addChecked_ok_iff_eq, Except.ok.injEq,
+      Bool.false_eq_true, ↓reduceIte, pure, Except.pure, false_and, true_and, false_or,
+      exists_eq_left']
+    constructor
+    · rintro ⟨start, time, _, ⟨fits, rfl⟩, rfl⟩
+      exact ⟨start, time, fits, rfl⟩
+    · rintro ⟨start, time, fits, rfl⟩
+      exact ⟨start, time, _, ⟨fits, rfl⟩, rfl⟩
+  · simp [bind, Except.bind, pure, Except.pure, eq_comm]
+
+/-- The past-slot check returns the first error from the future check or the adjusted start. -/
+theorem isPastSlot_eq_error_iff {slot : Slot} {currentTimeMs : UInt64}
+    {error : ForkChoiceError} :
+    store.isPastSlot config slot currentTimeMs = .error error ↔
+      store.isFutureSlot config slot currentTimeMs = .error error ∨
+      (store.isFutureSlot config slot currentTimeMs = .ok false ∧
+        ((∃ fault, computeTimeAtSlotMs config store.genesisTimeMs slot = .error fault ∧
+            .arith fault = error) ∨
+          ∃ start, computeTimeAtSlotMs config store.genesisTimeMs slot = .ok start ∧
+            ∃ fault, addChecked start config.MAXIMUM_GOSSIP_CLOCK_DISPARITY = .error fault ∧
+              .arith fault = error)) := by
+  unfold isPastSlot
+  rcases store.isFutureSlot config slot currentTimeMs with fault | _ | _
+  · simp [bind, Except.bind]
+  · simp only [bind_eq_error_iff, mapError_eq_error_iff, mapError_ok_iff, Except.ok.injEq,
+      Bool.false_eq_true, ↓reduceIte, pure, Except.pure, reduceCtorEq, false_or,
+      true_and, exists_eq_left', and_false, exists_false, or_false]
+  · simp [bind, Except.bind, pure, Except.pure]
+
 /-- Whether the clock is in an epoch `e` is the test of its range of slots.
 
 It runs from the first slot of `e` to `SLOTS_PER_EPOCH - 1` slots after it.
@@ -112,6 +194,56 @@ theorem isWithinEpoch_eq_ok_iff {epoch : Epoch} {currentTimeMs : UInt64} {within
     exact ⟨fits, nonzero, within⟩
   · rintro ⟨fits, nonzero, within⟩
     exact ⟨_, ⟨fits, rfl⟩, _, ⟨nonzero, rfl⟩, within⟩
+
+/-- Once the epoch bounds are available, the epoch check returns the slot-range result. -/
+theorem isWithinEpoch_eq_isWithinSlotRange {epoch : Epoch} {currentTimeMs : UInt64}
+    {start : Slot} {slotRange : UInt64}
+    (firstSlot : computeStartSlotAtEpoch preset epoch = .ok start)
+    (range : subChecked preset.SLOTS_PER_EPOCH 1 = .ok slotRange) :
+    store.isWithinEpoch config epoch currentTimeMs =
+      store.isWithinSlotRange config start slotRange currentTimeMs := by
+  simp only [isWithinEpoch, firstSlot, range, Except.mapError, ok_bind]
+
+/-- The epoch check returns the first error from computing its bounds or testing its range. -/
+theorem isWithinEpoch_eq_error_iff {epoch : Epoch} {currentTimeMs : UInt64}
+    {error : ForkChoiceError} :
+    store.isWithinEpoch config epoch currentTimeMs = .error error ↔
+      (∃ fault, computeStartSlotAtEpoch preset epoch = .error fault ∧ .arith fault = error) ∨
+        ∃ start, computeStartSlotAtEpoch preset epoch = .ok start ∧
+          ((∃ fault, subChecked preset.SLOTS_PER_EPOCH 1 = .error fault ∧
+              .arith fault = error) ∨
+            ∃ slotRange, subChecked preset.SLOTS_PER_EPOCH 1 = .ok slotRange ∧
+              store.isWithinSlotRange config start slotRange currentTimeMs = .error error) := by
+  simp only [isWithinEpoch, bind_eq_error_iff, mapError_eq_error_iff, mapError_ok_iff]
+
+/-- If both epoch checks succeed, the result is true when either check returns true. -/
+theorem isCurrentOrPreviousEpoch_eq_ok_iff {epoch : Epoch} {currentTimeMs : UInt64}
+    {within : Bool} :
+    store.isCurrentOrPreviousEpoch config epoch currentTimeMs = .ok within ↔
+      ∃ current next previous, store.isWithinEpoch config epoch currentTimeMs = .ok current ∧
+        addChecked epoch 1 = .ok next ∧
+        store.isWithinEpoch config next currentTimeMs = .ok previous ∧
+        (current || previous) = within := by
+  simp only [isCurrentOrPreviousEpoch, bind_ok_iff, mapError_ok_iff, pure, Except.pure,
+    Except.ok.injEq]
+  constructor
+  · rintro ⟨current, h1, next, h2, previous, h3, h4⟩
+    exact ⟨current, next, previous, h1, h2, h3, h4⟩
+  · rintro ⟨current, next, previous, h1, h2, h3, h4⟩
+    exact ⟨current, h1, next, h2, previous, h3, h4⟩
+
+/-- The two-epoch check propagates the first error, even if the first epoch returns true. -/
+theorem isCurrentOrPreviousEpoch_eq_error_iff {epoch : Epoch} {currentTimeMs : UInt64}
+    {error : ForkChoiceError} :
+    store.isCurrentOrPreviousEpoch config epoch currentTimeMs = .error error ↔
+      store.isWithinEpoch config epoch currentTimeMs = .error error ∨
+        ∃ current, store.isWithinEpoch config epoch currentTimeMs = .ok current ∧
+          ((2 ^ 64 ≤ epoch.toNat + 1 ∧ .arith .overflow = error) ∨
+            ∃ next, addChecked epoch 1 = .ok next ∧
+              store.isWithinEpoch config next currentTimeMs = .error error) := by
+  simp only [isCurrentOrPreviousEpoch, bind_eq_error_iff, mapError_eq_error_iff, mapError_ok_iff,
+    pure, Except.pure, reduceCtorEq, and_false, exists_false, or_false, addChecked_error_iff,
+    UInt64.toNat_one, and_assoc, exists_and_left, exists_eq_left]
 
 end Store
 
