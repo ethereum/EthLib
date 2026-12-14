@@ -56,6 +56,10 @@ theorem addChecked_of_lt {a b : UInt64} (h : a.toNat + b.toNat < 2 ^ 64) :
     addChecked a b = .ok (a + b) :=
   addChecked_ok_iff.mpr ⟨h, toNat_add_of_lt h⟩
 
+/-- A sum from zero succeeds, and it returns the other term. -/
+theorem addChecked_zero_left (a : UInt64) : addChecked 0 a = .ok a :=
+  addChecked_ok_iff.mpr ⟨by simpa using a.toNat_lt, by simp⟩
+
 /-- A 64-bit integer that is nonzero on naturals is nonzero. -/
 theorem ne_zero_of_neZero_toNat {n : UInt64} [NeZero n.toNat] : n ≠ 0 :=
   fun zero => NeZero.ne n.toNat (by rw [zero]; rfl)

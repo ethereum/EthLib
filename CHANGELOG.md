@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, what one epoch does with a ready pending deposit at the front of the queue that fits in the churn available ([#6292](https://github.com/ethereum/EthLib/pull/6292)).
+  `Consensus/Proofs/Transition/EpochPending.lean`: `processPendingDeposits_applies_head_of_fits` (new) shows that, when its target neither exits nor is withdrawn, the deposit applies and the epoch leaves one copy fewer of it in the queue.
+  `processPendingDeposits_eq_of_single_fits` (new) shows that a queue of only that deposit ends empty, and the epoch is the deposit applied with no churn carried over.
+  `processPendingDeposits_eq_error_of_available_overflow` (new) shows that the epoch fails with an overflow when the churn carried and the churn of deposits reach 2^64.
+  `Base/Proofs/Uint64.lean`: `addChecked_zero_left` (new) shows that a checked sum from zero returns the other term.
+  No existing statement changes.
+
 - In Lean, exactly when one SSZ Merkle proof verifies, answers false or fails, and which check fails first ([#6291](https://github.com/ethereum/EthLib/pull/6291)).
   `Serialization/Proofs/Ssz/Merkle/Authentication.lean`: `calculateMerkleRoot_eq_ok_iff` (new) shows that root calculation succeeds exactly at an index of at least 2, with one branch node per level and the leaf and every node 32 bytes wide.
   Its result is then the climb from the leaf.
