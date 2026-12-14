@@ -7659,6 +7659,10 @@ touched glamsterdam EthLib.Consensus.Store.isConfirmedChainSafe
 touched hegota EthLib.Consensus.Store.isConfirmedChainSafe
 touched glamsterdam EthLib.Consensus.Store.isCurrentOrNextSlot
 touched hegota EthLib.Consensus.Store.isCurrentOrNextSlot
+touched phase0 EthLib.Consensus.Store.isCurrentOrPreviousEpoch
+touched altair EthLib.Consensus.Store.isCurrentOrPreviousEpoch
+touched bellatrix EthLib.Consensus.Store.isCurrentOrPreviousEpoch
+touched shapella EthLib.Consensus.Store.isCurrentOrPreviousEpoch
 touched dencun EthLib.Consensus.Store.isCurrentOrPreviousEpoch
 touched pectra EthLib.Consensus.Store.isCurrentOrPreviousEpoch
 touched fusaka EthLib.Consensus.Store.isCurrentOrPreviousEpoch
@@ -7754,6 +7758,13 @@ touched pectra EthLib.Consensus.Store.isParentStrong
 touched fusaka EthLib.Consensus.Store.isParentStrong
 touched glamsterdam EthLib.Consensus.Store.isParentStrong
 touched hegota EthLib.Consensus.Store.isParentStrong
+touched phase0 EthLib.Consensus.Store.isPastSlot
+touched altair EthLib.Consensus.Store.isPastSlot
+touched bellatrix EthLib.Consensus.Store.isPastSlot
+touched shapella EthLib.Consensus.Store.isPastSlot
+touched dencun EthLib.Consensus.Store.isPastSlot
+touched pectra EthLib.Consensus.Store.isPastSlot
+touched fusaka EthLib.Consensus.Store.isPastSlot
 touched glamsterdam EthLib.Consensus.Store.isPastSlot
 touched hegota EthLib.Consensus.Store.isPastSlot
 touched hegota EthLib.Consensus.Store.isPayloadInclusionListSatisfied
