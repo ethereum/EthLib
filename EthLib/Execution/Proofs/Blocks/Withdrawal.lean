@@ -11,6 +11,10 @@ After the withdrawals of a block, each account holds its balance plus the wei wi
 Its nonce and its code stay the same.
 
 The withdrawals of a block succeed exactly when no balance would reach `2^256`.
+
+From Paris, a recipient has an account afterwards unless it ends empty.
+
+Every other address keeps its account or its absence.
 -/
 
 @[expose] public section
@@ -90,45 +94,6 @@ theorem processWithdrawals_isOk_iff {fork : Fork} {block : BlockState}
   simp only [processWithdrawals, withdrawalState, bind, Except.bind, pure, Except.pure]
   split <;> simp_all
 
-private theorem balanceOverflow_of_withdrawals_foldlM_eq_error {fork : Fork}
-    (withdrawals : List Withdrawal) {error : StateError} :
-    ∀ tx : TransactionState, withdrawals.foldlM (fun acc w => acc.createEther fork w.address
-      (BitVec.ofNat 256 (w.amount.toNat * GWEI_TO_WEI))) tx = .error error →
-      ∃ address, error = .balanceOverflow address ∧
-        2 ^ 256 ≤ (tx.getAccount address).balance.toNat + withdrawnTo withdrawals address := by
-  induction withdrawals with
-  | nil =>
-    intro _ h
-    cases h
-  | cons w rest ih =>
-    intro tx h
-    rw [List.foldlM_cons] at h
-    cases hcredit : tx.createEther fork w.address
-        (BitVec.ofNat 256 (w.amount.toNat * GWEI_TO_WEI)) with
-    | error creditError =>
-      rw [hcredit] at h
-      cases h
-      refine ⟨w.address, TransactionState.error_createEther hcredit, ?_⟩
-      have hbound : 2 ^ 256 ≤ (tx.getAccount w.address).balance.toNat +
-          (BitVec.ofNat 256 (w.amount.toNat * GWEI_TO_WEI)).toNat := by
-        apply Nat.le_of_not_gt
-        intro hfit
-        obtain ⟨next, hok⟩ := (TransactionState.createEther_isOk_iff (fork := fork)).mpr hfit
-        rw [hcredit] at hok
-        cases hok
-      rw [toNat_withdrawalWei] at hbound
-      rw [withdrawnTo_cons]
-      simp only [↓reduceIte]
-      omega
-    | ok next =>
-      rw [hcredit] at h
-      obtain ⟨address, herr, hbound⟩ := ih next h
-      refine ⟨address, herr, ?_⟩
-      have hbalance := (TransactionState.getAccount_createEther hcredit address).1
-      rw [toNat_withdrawalWei] at hbalance
-      rw [withdrawnTo_cons]
-      omega
-
 /-- A failure reports an address whose balance with all its withdrawals reaches `2^256`. -/
 theorem balanceOverflow_of_processWithdrawals_eq_error {fork : Fork} {block : BlockState}
     {withdrawals : List Withdrawal} {error : StateError}
@@ -138,81 +103,15 @@ theorem balanceOverflow_of_processWithdrawals_eq_error {fork : Fork} {block : Bl
         withdrawnTo withdrawals address := by
   simp only [processWithdrawals, withdrawalState, bind, Except.bind, pure, Except.pure] at h
   split at h
-  · rename_i creditError hfold
+  · rename_i hfold
     cases h
-    exact balanceOverflow_of_withdrawals_foldlM_eq_error withdrawals _ hfold
+    simp only [withdrawnTo_eq_sum]
+    exact TransactionState.error_foldlM_createEther _ _ withdrawals hfold
   · cases h
 
-/-- The withdrawals fail exactly when some balance with all its withdrawals reaches `2^256`. -/
-theorem processWithdrawals_eq_error_iff {fork : Fork} {block : BlockState}
-    {withdrawals : List Withdrawal} :
-    (∃ error, processWithdrawals fork block withdrawals = .error error) ↔
-      ∃ address, 2 ^ 256 ≤ ((TransactionState.ofBlock block).getAccount address).balance.toNat +
-        withdrawnTo withdrawals address := by
-  constructor
-  · rintro ⟨error, herror⟩
-    obtain ⟨address, _, hbound⟩ := balanceOverflow_of_processWithdrawals_eq_error herror
-    exact ⟨address, hbound⟩
-  · rintro ⟨address, hbound⟩
-    cases h : processWithdrawals fork block withdrawals with
-    | error error => exact ⟨error, rfl⟩
-    | ok next =>
-      have hfit := (processWithdrawals_isOk_iff.mp ⟨next, h⟩) address
-      omega
+/-- A successful list with zero wei for an address keeps the account that it reads.
 
-private theorem accounts_of_withdrawals_foldlM_eq_ok {fork : Fork}
-    (withdrawals : List Withdrawal) {next : TransactionState} (address : Address) :
-    ∀ tx : TransactionState, withdrawals.foldlM (fun acc w => acc.createEther fork w.address
-      (BitVec.ofNat 256 (w.amount.toNat * GWEI_TO_WEI))) tx = .ok next →
-      ((.paris ≤ fork) → (∃ w ∈ withdrawals, w.address = address) →
-        next.accountExistsAndIsEmpty address = false) ∧
-      ((∀ w ∈ withdrawals, w.address ≠ address) →
-        next.getAccountOptional address = tx.getAccountOptional address) := by
-  induction withdrawals with
-  | nil =>
-    intro tx h
-    cases h
-    exact ⟨fun _ ⟨_, hw, _⟩ => (by cases hw), fun _ => rfl⟩
-  | cons w rest ih =>
-    intro tx h
-    rw [List.foldlM_cons] at h
-    cases hcredit : tx.createEther fork w.address
-        (BitVec.ofNat 256 (w.amount.toNat * GWEI_TO_WEI)) with
-    | error creditError =>
-      rw [hcredit] at h
-      cases h
-    | ok mid =>
-      rw [hcredit] at h
-      obtain ⟨htouched, huntouched⟩ := ih mid h
-      refine ⟨?_, fun hnone => ?_⟩
-      · rintro hfork ⟨recipient, hmem, haddress⟩
-        by_cases hrest : ∃ x ∈ rest, x.address = address
-        · exact htouched hfork hrest
-        · have hnone : ∀ x ∈ rest, x.address ≠ address :=
-            fun x hx heq => hrest ⟨x, hx, heq⟩
-          have heq : w.address = address := by
-            rcases List.mem_cons.mp hmem with rfl | htail
-            · exact haddress
-            · exact False.elim (hnone recipient htail haddress)
-          subst address
-          have hsame : next.accountExistsAndIsEmpty recipient.address =
-              mid.accountExistsAndIsEmpty recipient.address := by
-            simp only [TransactionState.accountExistsAndIsEmpty, huntouched hnone]
-          rw [hsame, ← heq]
-          unfold TransactionState.createEther at hcredit
-          exact TransactionState.accountExistsAndIsEmpty_modifyState hfork hcredit
-      · refine (huntouched (fun x hx => hnone x (List.mem_cons_of_mem w hx))).trans ?_
-        exact TransactionState.getAccountOptional_modifyState_of_ne hcredit
-          (Ne.symm (hnone w (List.Mem.head rest)))
-
-private theorem account_eq_of_fields {a b : Account} (hbalance : a.balance.toNat = b.balance.toNat)
-    (hnonce : a.nonce = b.nonce) (hcode : a.codeHash = b.codeHash) : a = b := by
-  cases a
-  cases b
-  simp only [Account.mk.injEq]
-  exact ⟨hnonce, BitVec.eq_of_toNat_eq hbalance, hcode⟩
-
-/-- A successful list with zero total wei for an address preserves its account fields. -/
+A missing account reads as the empty account. -/
 theorem getAccount_processWithdrawals_of_withdrawnTo_eq_zero {fork : Fork}
     {block block' : BlockState} {withdrawals : List Withdrawal} {address : Address}
     (h : processWithdrawals fork block withdrawals = .ok block')
@@ -221,64 +120,17 @@ theorem getAccount_processWithdrawals_of_withdrawnTo_eq_zero {fork : Fork}
       (TransactionState.ofBlock block).getAccount address := by
   obtain ⟨hbalance, hnonce, hcode⟩ := getAccount_processWithdrawals h address
   rw [hzero, Nat.add_zero] at hbalance
-  exact account_eq_of_fields hbalance hnonce hcode
+  cases haccount : (TransactionState.ofBlock block').getAccount address
+  cases haccount' : (TransactionState.ofBlock block).getAccount address
+  simp only [haccount, haccount'] at hbalance hnonce hcode
+  simp only [Account.mk.injEq]
+  exact ⟨hnonce, BitVec.eq_of_toNat_eq hbalance, hcode⟩
 
-/-- From Paris, a withdrawal recipient exists afterwards exactly when its account is nonempty.
-
-A recipient has a nonempty account if it started with one or received positive wei. -/
-theorem accountExists_processWithdrawals_iff_of_mem {fork : Fork} (hfork : .paris ≤ fork)
-    {block block' : BlockState} {withdrawals : List Withdrawal} {address : Address}
-    (h : processWithdrawals fork block withdrawals = .ok block')
-    (htouched : ∃ w ∈ withdrawals, w.address = address) :
-    ((TransactionState.ofBlock block').accountExists address = true) ↔
-      (TransactionState.ofBlock block).getAccount address ≠ EMPTY_ACCOUNT ∨
-        0 < withdrawnTo withdrawals address := by
-  have hpruned : (TransactionState.ofBlock block').accountExistsAndIsEmpty address = false := by
-    simp only [processWithdrawals, withdrawalState, bind, Except.bind, pure, Except.pure] at h
-    split at h
-    · cases h
-    · rename_i tx hfold
-      cases h
-      have hread := TransactionState.getAccountOptional_incorporateTxIntoBlock tx address
-      change (TransactionState.ofBlock tx.incorporateTxIntoBlock.parent).getAccountOptional
-        address = tx.getAccountOptional address at hread
-      have hclear :=
-        (accounts_of_withdrawals_foldlM_eq_ok withdrawals address _ hfold).1 hfork htouched
-      simpa only [TransactionState.accountExistsAndIsEmpty, hread] using hclear
-  have hexists : ((TransactionState.ofBlock block').accountExists address = true) ↔
-      (TransactionState.ofBlock block').getAccount address ≠ EMPTY_ACCOUNT := by
-    let tx := TransactionState.ofBlock block'
-    change (tx.accountExists address = true) ↔ tx.getAccount address ≠ EMPTY_ACCOUNT
-    unfold TransactionState.accountExists TransactionState.getAccount
-    cases hopt : tx.getAccountOptional address with
-    | none => simp
-    | some account =>
-      constructor
-      · intro _ heq
-        have heq' : account = EMPTY_ACCOUNT := by simpa using heq
-        have htrue : tx.accountExistsAndIsEmpty address = true := by
-          simp [TransactionState.accountExistsAndIsEmpty, hopt, heq', EMPTY_ACCOUNT]
-        change tx.accountExistsAndIsEmpty address = false at hpruned
-        rw [htrue] at hpruned
-        cases hpruned
-      · intro _
-        rfl
-  rw [hexists]
-  by_cases hzero : withdrawnTo withdrawals address = 0
-  · rw [getAccount_processWithdrawals_of_withdrawnTo_eq_zero h hzero]
-    simp [hzero]
-  · have hpos := Nat.pos_of_ne_zero hzero
-    refine ⟨fun _ => Or.inr hpos, fun _ hempty => ?_⟩
-    have hbalance := (getAccount_processWithdrawals h address).1
-    rw [hempty] at hbalance
-    change 0 = _ at hbalance
-    omega
-
-/-- A successful list preserves the account or its absence at every address it does not name. -/
+/-- A successful list keeps the account, or its absence, at every address it does not name. -/
 theorem getAccountOptional_processWithdrawals_of_not_mem {fork : Fork}
     {block block' : BlockState} {withdrawals : List Withdrawal} {address : Address}
     (h : processWithdrawals fork block withdrawals = .ok block')
-    (huntouched : ∀ w ∈ withdrawals, w.address ≠ address) :
+    (hnot : address ∉ withdrawals.map (·.address)) :
     (TransactionState.ofBlock block').getAccountOptional address =
       (TransactionState.ofBlock block).getAccountOptional address := by
   simp only [processWithdrawals, withdrawalState, bind, Except.bind, pure, Except.pure] at h
@@ -286,37 +138,48 @@ theorem getAccountOptional_processWithdrawals_of_not_mem {fork : Fork}
   · cases h
   · rename_i tx hfold
     cases h
-    change tx.incorporateTxIntoBlock.getAccountOptional address = _
-    rw [TransactionState.getAccountOptional_incorporateTxIntoBlock]
-    exact (accounts_of_withdrawals_foldlM_eq_ok withdrawals address _ hfold).2 huntouched
+    rw [TransactionState.getAccountOptional_ofBlock_incorporateTxIntoBlock]
+    exact TransactionState.getAccountOptional_foldlM_createEther_of_not_mem _ _ withdrawals hnot
+      hfold
 
-/-- From Paris, a withdrawal recipient exists if it had a nonempty account or receives wei.
-
-Every other address keeps its account or its absence. -/
-theorem accountExists_processWithdrawals_iff {fork : Fork} (hfork : .paris ≤ fork)
+/-- A successful list keeps whether an account exists at every address it does not name. -/
+theorem accountExists_processWithdrawals_of_not_mem {fork : Fork}
     {block block' : BlockState} {withdrawals : List Withdrawal} {address : Address}
-    (h : processWithdrawals fork block withdrawals = .ok block') :
-    ((TransactionState.ofBlock block').accountExists address = true) ↔
-      ((∃ w ∈ withdrawals, w.address = address) ∧
-        ((TransactionState.ofBlock block).getAccount address ≠ EMPTY_ACCOUNT ∨
-          0 < withdrawnTo withdrawals address)) ∨
-      ((∀ w ∈ withdrawals, w.address ≠ address) ∧
-        (TransactionState.ofBlock block).accountExists address = true) := by
-  by_cases htouched : ∃ w ∈ withdrawals, w.address = address
-  · have huntouched : ¬ (∀ w ∈ withdrawals, w.address ≠ address) := by
-      intro hnone
-      obtain ⟨w, hw, haddress⟩ := htouched
-      exact hnone w hw haddress
-    simpa only [htouched, huntouched, true_and, false_and, or_false] using
-      accountExists_processWithdrawals_iff_of_mem hfork h htouched
-  · have huntouched : ∀ w ∈ withdrawals, w.address ≠ address :=
-      fun w hw heq => htouched ⟨w, hw, heq⟩
-    simp only [htouched, false_and, false_or]
-    have hsame : (TransactionState.ofBlock block').accountExists address =
-        (TransactionState.ofBlock block).accountExists address := by
-      unfold TransactionState.accountExists
-      rw [getAccountOptional_processWithdrawals_of_not_mem h huntouched]
-    rw [hsame]
-    exact ⟨fun hx => ⟨huntouched, hx⟩, And.right⟩
+    (h : processWithdrawals fork block withdrawals = .ok block')
+    (hnot : address ∉ withdrawals.map (·.address)) :
+    (TransactionState.ofBlock block').accountExists address =
+      (TransactionState.ofBlock block).accountExists address := by
+  unfold TransactionState.accountExists
+  rw [getAccountOptional_processWithdrawals_of_not_mem h hnot]
+
+/-- From Paris, a recipient has an account afterwards exactly when it read nonempty or gets wei. -/
+theorem accountExists_processWithdrawals_iff_of_mem {fork : Fork} (hfork : .paris ≤ fork)
+    {block block' : BlockState} {withdrawals : List Withdrawal} {address : Address}
+    (h : processWithdrawals fork block withdrawals = .ok block')
+    (hmem : address ∈ withdrawals.map (·.address)) :
+    (TransactionState.ofBlock block').accountExists address = true ↔
+      (TransactionState.ofBlock block).getAccount address ≠ EMPTY_ACCOUNT ∨
+        0 < withdrawnTo withdrawals address := by
+  -- No empty account is left at the recipient.
+  have hpruned : (TransactionState.ofBlock block').accountExistsAndIsEmpty address = false := by
+    simp only [processWithdrawals, withdrawalState, bind, Except.bind, pure, Except.pure] at h
+    split at h
+    · cases h
+    · rename_i tx hfold
+      cases h
+      unfold TransactionState.accountExistsAndIsEmpty
+      rw [TransactionState.getAccountOptional_ofBlock_incorporateTxIntoBlock]
+      exact TransactionState.accountExistsAndIsEmpty_foldlM_createEther hfork _ _ withdrawals
+        hmem hfold
+  rw [TransactionState.accountExists_iff_getAccount_ne_empty hpruned]
+  by_cases hzero : withdrawnTo withdrawals address = 0
+  · rw [getAccount_processWithdrawals_of_withdrawnTo_eq_zero h hzero]
+    simp only [hzero, Nat.lt_irrefl, or_false]
+  · -- The balance afterwards is positive, so the account is not the empty one.
+    refine ⟨fun _ => Or.inr (Nat.pos_of_ne_zero hzero), fun _ hempty => ?_⟩
+    have hbalance := (getAccount_processWithdrawals h address).1
+    have hzeroBalance : EMPTY_ACCOUNT.balance.toNat = 0 := rfl
+    rw [hempty, hzeroBalance] at hbalance
+    omega
 
 end EthLib.Execution.Blocks

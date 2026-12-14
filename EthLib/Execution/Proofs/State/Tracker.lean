@@ -258,6 +258,20 @@ theorem eq_empty_of_accountExistsAndIsEmpty {tx : TransactionState} {address : A
     simp_all [EMPTY_ACCOUNT]
   · cases h
 
+/-- With no empty account left at an address, it has an account exactly when it reads nonempty. -/
+theorem accountExists_iff_getAccount_ne_empty {tx : TransactionState} {address : Address}
+    (h : tx.accountExistsAndIsEmpty address = false) :
+    tx.accountExists address = true ↔ tx.getAccount address ≠ EMPTY_ACCOUNT := by
+  unfold accountExists getAccount
+  unfold accountExistsAndIsEmpty at h
+  cases hopt : tx.getAccountOptional address with
+  | none => simp
+  | some account =>
+    rw [hopt] at h
+    simp only [Option.isSome_some, Option.getD_some, true_iff]
+    rintro rfl
+    simp [EMPTY_ACCOUNT] at h
+
 /-- A deleted account reads as the empty account, and every other account is unchanged. -/
 theorem getAccount_destroyAccount (tx : TransactionState) (address other : Address) :
     (tx.destroyAccount address).getAccount other =
@@ -1156,6 +1170,93 @@ theorem foldlM_createEther_isOk_iff {α : Type} {fork : Fork} (target : α → A
       rw [(getAccount_createEther hmid address).1]
       by_cases hsame : target x = address <;> simp [hsame] <;> omega
 
+/-- Creating ether for each item of a list fails only at an address whose balance would overflow.
+
+That balance, with the amounts of all the items for the address, reaches `2^256`. -/
+theorem error_foldlM_createEther {α : Type} {fork : Fork} (target : α → Address)
+    (amount : α → U256) (items : List α) :
+    ∀ {tx : TransactionState} {e : StateError},
+      items.foldlM (fun tx x => tx.createEther fork (target x) (amount x)) tx = .error e →
+      ∃ address, e = .balanceOverflow address ∧ 2 ^ 256 ≤ (tx.getAccount address).balance.toNat +
+          ((items.filter (target · = address)).map fun x => (amount x).toNat).sum := by
+  induction items with
+  | nil =>
+    intro tx e h
+    cases h
+  | cons x rest ih =>
+    intro tx e h
+    rw [List.foldlM_cons] at h
+    cases hmid : tx.createEther fork (target x) (amount x) with
+    | error e' =>
+      rw [hmid] at h
+      cases h
+      refine ⟨target x, error_createEther hmid, ?_⟩
+      -- The first item already overflows the balance of its address.
+      have hover : ¬ (tx.getAccount (target x)).balance.toNat + (amount x).toNat < 2 ^ 256 :=
+        fun hfit => by
+          obtain ⟨tx', h⟩ := createEther_isOk_iff.mpr hfit
+          rw [hmid] at h
+          cases h
+      simp only [List.filter_cons, decide_true, ↓reduceIte, List.map_cons, List.sum_cons]
+      omega
+    | ok mid =>
+      rw [hmid] at h
+      obtain ⟨address, he, hover⟩ := ih h
+      refine ⟨address, he, ?_⟩
+      rw [(getAccount_createEther hmid address).1] at hover
+      by_cases hsame : target x = address <;> simp [hsame] at hover ⊢ <;> omega
+
+/-- Creating ether for a list of items keeps the account, or its absence, at every other address. -/
+theorem getAccountOptional_foldlM_createEther_of_not_mem {α : Type} {fork : Fork}
+    (target : α → Address) (amount : α → U256) (items : List α) {address : Address}
+    (hnot : address ∉ items.map target) :
+    ∀ {tx tx' : TransactionState},
+      items.foldlM (fun tx x => tx.createEther fork (target x) (amount x)) tx = .ok tx' →
+      tx'.getAccountOptional address = tx.getAccountOptional address := by
+  induction items with
+  | nil =>
+    intro tx tx' h
+    cases h
+    rfl
+  | cons x rest ih =>
+    intro tx tx' h
+    simp only [List.map_cons, List.mem_cons, not_or] at hnot
+    rw [List.foldlM_cons] at h
+    cases hmid : tx.createEther fork (target x) (amount x) with
+    | error e =>
+      rw [hmid] at h
+      cases h
+    | ok mid =>
+      rw [hmid] at h
+      exact (ih hnot.2 h).trans (getAccountOptional_modifyState_of_ne hmid hnot.1)
+
+/-- From Paris, creating ether for each item of a list leaves no empty account at any target. -/
+theorem accountExistsAndIsEmpty_foldlM_createEther {α : Type} {fork : Fork} (hfork : fork ≥ .paris)
+    (target : α → Address) (amount : α → U256) (items : List α) {address : Address}
+    (hmem : address ∈ items.map target) :
+    ∀ {tx tx' : TransactionState},
+      items.foldlM (fun tx x => tx.createEther fork (target x) (amount x)) tx = .ok tx' →
+      tx'.accountExistsAndIsEmpty address = false := by
+  induction items with
+  | nil => cases hmem
+  | cons x rest ih =>
+    intro tx tx' h
+    rw [List.foldlM_cons] at h
+    cases hmid : tx.createEther fork (target x) (amount x) with
+    | error e =>
+      rw [hmid] at h
+      cases h
+    | ok mid =>
+      rw [hmid] at h
+      by_cases hrest : address ∈ rest.map target
+      · exact ih hrest h
+      · -- The last item for the address is the first one, and the rest leave its account.
+        have hsame : address = target x := by
+          simpa [hrest] using hmem
+        unfold accountExistsAndIsEmpty
+        rw [getAccountOptional_foldlM_createEther_of_not_mem target amount rest hrest h, hsame]
+        exact accountExistsAndIsEmpty_modifyState hfork hmid
+
 /-- Moving ether keeps every code. -/
 theorem getCode_moveEther {fork : Fork} {tx tx' : TransactionState}
     {sender recipient : Address} {amount : U256}
@@ -1910,6 +2011,13 @@ theorem getAccount_ofBlock_incorporateTxIntoBlock (tx : TransactionState) (addre
   unfold getAccount
   rw [← getAccountOptional_incorporateTxIntoBlock tx address]
   rfl
+
+/-- The block that a transaction joins has the accounts, and the absences, that it left. -/
+theorem getAccountOptional_ofBlock_incorporateTxIntoBlock (tx : TransactionState)
+    (address : Address) :
+    (ofBlock tx.incorporateTxIntoBlock.parent).getAccountOptional address =
+      tx.getAccountOptional address :=
+  getAccountOptional_incorporateTxIntoBlock tx address
 
 /-- After the end of a transaction, each code reads as it did in the transaction. -/
 theorem getCode_incorporateTxIntoBlock (tx : TransactionState) (codeHash : Hash32) :
