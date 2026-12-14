@@ -1789,8 +1789,9 @@ Step 1 also gives the bounds on the sizes of the password and the salt.
 ROMix on that block gives `0 < r` and the cost bounds, and the final PBKDF2 call gives the bounds on the key length.
 The mixed buffer has exactly `p` blocks of `128 * r` bytes, so the block equations determine the entire salt for step 3.
 `scrypt_eq_ok_iff_steps` combines both directions.
-Only the final PBKDF2 call uses the requested key length.
-If scrypt returns a key of `n` bytes, `scrypt_prefix` proves that changing only the length to `m` returns the first `m` bytes whenever `0 < m ≤ n`.
+
+Apart from the range checks on the length, which every length from 1 to `(2^32 - 1) * 32` passes, only the final PBKDF2 call uses the requested key length.
+If scrypt returns a key of `length` bytes, `scrypt_prefix` proves that changing only the length to `m` returns the first `m` bytes whenever `0 < m ≤ length`.
 
 The theorems above state ROMix in terms of BlockMix as the code computes BlockMix.
 The theorems below compare Salsa20/8, BlockMix, ROMix and scrypt with a model.

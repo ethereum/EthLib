@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, if scrypt returns a key of `length` bytes, changing only the length to `m` gives its first `m` bytes for `0 < m ≤ length` ([#6327](https://github.com/ethereum/EthLib/pull/6327)).
+  `scrypt_prefix` (new, `Cryptography/Proofs/Hash/Scrypt.lean`) reuses the PBKDF2 prefix theorem on the final call, which is the only step after the range checks to read the length.
 - In Lean, that processing a light client update fails exactly when its validation fails, with the same error ([#6329](https://github.com/ethereum/EthLib/pull/6329)).
   `Consensus/Proofs/LightClient/Sync.lean`: `map_processLightClientUpdate_eq_validateLightClientUpdate` (new) shows that processing returns what validation returns, once its new store is discarded.
   `Consensus/Proofs/Time.lean`: `computeSyncCommitteePeriodAtSlot_le_of_le` (new) shows that a later slot is in the same sync committee period or a later one.
