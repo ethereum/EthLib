@@ -505,6 +505,25 @@ theorem getDataColumnSidecars_length_of_lt_glamsterdam {preset : Preset} {fork :
     exact Classical.not_not.mp same
 
 open Cryptography.Kzg in
+/-- Before Gloas, any difference between the row and commitment counts gives a count error. -/
+theorem getDataColumnSidecars_error_count_of_ne {preset : Preset} {fork : Fork}
+    {header : Until .glamsterdam fork SignedBeaconBlockHeader}
+    {commitments : Until .glamsterdam fork (BlobKZGCommitments preset fork)}
+    {branch : Until .glamsterdam fork
+      (Vector Bytes32 preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat)}
+    {root : Since .glamsterdam fork Root} {slot : Since .glamsterdam fork Slot}
+    {rows : List (Array Cell × Array KZGProof)} (beforeGloas : fork < .glamsterdam)
+    (different : rows.length ≠ (commitments beforeGloas).data.size) :
+    getDataColumnSidecars preset header commitments branch root slot rows =
+      .error (.count (commitments beforeGloas).data.size rows.length) := by
+  unfold getDataColumnSidecars
+  dsimp only
+  simp only [beforeGloas, ↓reduceDIte]
+  split
+  · rfl
+  · contradiction
+
+open Cryptography.Kzg in
 /-- The built sidecars of a block number one per column, or none with no row.
 
 Entry `i` holds column `i`.
