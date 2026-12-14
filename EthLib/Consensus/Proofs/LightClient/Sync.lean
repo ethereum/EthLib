@@ -92,12 +92,16 @@ theorem applyLightClientUpdate_eq_ok_iff {store after : LightClientStore preset 
       (store.isNextSyncCommitteeKnown = false →
         computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot =
           computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot) ∧
+      -- A store that knows the next committee needs the period after its own to fit in 64 bits.
+      (store.isNextSyncCommitteeKnown = true →
+        (computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot).toNat + 1 <
+          2 ^ 64) ∧
       -- A store that knows the next committee moves a period on.
       --
       -- It does so when the new header opens the next period.
       let rotated := store.isNextSyncCommitteeKnown = true ∧
-        computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot =
-          computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot + 1
+        (computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot).toNat =
+          (computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot).toNat + 1
       let newer := store.finalizedHeader.beacon.slot < update.finalizedHeader.beacon.slot
       -- The store keeps its other fields.
       after = { store with
@@ -128,12 +132,16 @@ theorem applyLightClientUpdate_eq_ok_iff {store after : LightClientStore preset 
   · -- Split on each condition of the definition, then read the store that each branch builds.
     by_cases same : computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot =
       computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot <;>
-    by_cases next : computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot =
-      computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot + 1 <;>
+    by_cases next :
+      (computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot).toNat =
+        (computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot).toNat + 1 <;>
+    by_cases fits :
+      (computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot).toNat + 1 <
+        2 ^ 64 <;>
     by_cases newer : store.finalizedHeader.beacon.slot < update.finalizedHeader.beacon.slot <;>
     by_cases later : store.optimisticHeader.beacon.slot < update.finalizedHeader.beacon.slot <;>
     cases known : store.isNextSyncCommitteeKnown <;>
-    simp [altair, same, next, newer, later] <;>
+    simp [altair, same, next, fits, newer, later] <;>
     exact eq_comm
   · simp [altair]
 
@@ -247,6 +255,21 @@ private theorem processLightClientUpdate_eq_bind {config : Config} {checks : Sig
       store.optimisticHeader.beacon.slot < update.attestedHeader.beacon.slot <;>
     simp [opt, kept, LightClientStore.isNextSyncCommitteeKnown, and_assoc]
 
+/-- An update passes its checks only if the period after the store's fits in 64 bits.
+
+This holds when the store knows the next committee. -/
+private theorem validateLightClientUpdate_period_lt {config : Config} {checks : SignatureChecks}
+    {store : LightClientStore preset fork} {update : LightClientUpdate preset fork}
+    {currentSlot : Slot} {genesisValidatorsRoot : Root}
+    (valid : validateLightClientUpdate config checks store update currentSlot
+      genesisValidatorsRoot = .ok ())
+    (known : store.isNextSyncCommitteeKnown = true) :
+    (computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot).toNat + 1 <
+      2 ^ 64 := by
+  by_contra overflow
+  unfold validateLightClientUpdate at valid
+  simp [known, overflow, Base.bind_ok_iff, Base.ensure_ok_iff] at valid
+
 /-- Processing an update succeeds exactly when it passes its checks and an applied update fits.
 
 An applied update moves the headers, the committees and the counts as applying an update does. -/
@@ -282,7 +305,7 @@ theorem processLightClientUpdate_eq_ok_iff {config : Config} {checks : Signature
           -- Its finalized header must then be in the period of its attested header.
           period finalized.beacon.slot = period update.attestedHeader.beacon.slot)
       let rotated := applied ∧ store.isNextSyncCommitteeKnown = true ∧
-        period finalized.beacon.slot = period store.finalizedHeader.beacon.slot + 1
+        (period finalized.beacon.slot).toNat = (period store.finalizedHeader.beacon.slot).toNat + 1
       -- The current count of signers takes the signers of the update, if they are more.
       let current := max store.currentMaxActiveParticipants active.toUInt64
       validateLightClientUpdate config checks store update currentSlot genesisValidatorsRoot =
@@ -332,10 +355,13 @@ theorem processLightClientUpdate_eq_ok_iff {config : Config} {checks : Signature
       simp only [applied, true_implies, true_and, and_true, Base.bind_ok_iff,
         applyLightClientUpdate_eq_ok_iff, altair, pure, Except.pure, Except.ok.injEq]
       constructor
-      · rintro ⟨-, kept, ⟨fits, rfl⟩, rfl⟩
+      · rintro ⟨-, kept, ⟨fits, -, rfl⟩, rfl⟩
         exact ⟨fits, by simp [LightClientStore.isNextSyncCommitteeKnown]⟩
       · rintro ⟨fits, rfl⟩
-        exact ⟨(), _, ⟨fits, rfl⟩, by simp [LightClientStore.isNextSyncCommitteeKnown]⟩
+        -- The checks already need the period after the store's to fit in 64 bits.
+        have next := validateLightClientUpdate_period_lt valid
+        exact ⟨(), _, ⟨fits, by simpa [LightClientStore.isNextSyncCommitteeKnown] using next, rfl⟩,
+          by simp [LightClientStore.isNextSyncCommitteeKnown]⟩
     · rename_i kept
       simp only [kept, false_and, false_or, ↓reduceIte, false_implies, true_and, pure, Except.pure,
         Except.ok.injEq, exists_const]
@@ -632,7 +658,7 @@ private theorem applyLightClientUpdate_slots {store after : LightClientStore pre
       store.optimisticHeader.beacon.slot ≤ after.optimisticHeader.beacon.slot ∧
       (store.finalizedHeader.beacon.slot ≤ store.optimisticHeader.beacon.slot →
         after.finalizedHeader.beacon.slot ≤ after.optimisticHeader.beacon.slot) := by
-  obtain ⟨-, -, rfl⟩ := applyLightClientUpdate_eq_ok_iff.mp computed
+  obtain ⟨-, -, -, rfl⟩ := applyLightClientUpdate_eq_ok_iff.mp computed
   -- Each header either stays or moves to a newer finalized header.
   clear computed
   dsimp only
@@ -782,8 +808,8 @@ private theorem processLightClientUpdate_fields {config : Config} {checks : Sign
       finalized.beacon.slot > store.finalizedHeader.beacon.slot
     -- If it opens the next period while the next committee is known, the counts move back a period.
     let rotated := newer ∧ store.isNextSyncCommitteeKnown = true ∧
-      computeSyncCommitteePeriodAtSlot preset finalized.beacon.slot =
-        computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot + 1
+      (computeSyncCommitteePeriodAtSlot preset finalized.beacon.slot).toNat =
+        (computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot).toNat + 1
     after.finalizedHeader = (if newer then finalized else store.finalizedHeader) ∧
       -- A newer finalized header also replaces the optimistic header if it is newer than that one.
       after.optimisticHeader =
@@ -871,8 +897,8 @@ theorem processLightClientUpdate_maxActiveParticipants {config : Config}
     let rotated := active * 3 ≥ preset.SYNC_COMMITTEE_SIZE.toNat * 2 ∧
       update.finalizedHeader.beacon.slot > store.finalizedHeader.beacon.slot ∧
       store.isNextSyncCommitteeKnown = true ∧
-      computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot =
-        computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot + 1
+      (computeSyncCommitteePeriodAtSlot preset update.finalizedHeader.beacon.slot).toNat =
+        (computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot).toNat + 1
     after.currentMaxActiveParticipants.toNat = (if rotated then 0 else current) ∧
       after.previousMaxActiveParticipants.toNat =
         (if rotated then current else store.previousMaxActiveParticipants.toNat) := by
@@ -903,13 +929,19 @@ theorem validateLightClientUpdate_eq_ok_iff {config : Config} {checks : Signatur
       update.attestedHeader.beacon.slot < update.signatureSlot ∧
       -- The finalized slot is at most the attested slot.
       update.finalizedHeader.beacon.slot ≤ update.attestedHeader.beacon.slot ∧
+      -- If the store knows a next committee, the period after its own fits in 64 bits.
+      --
+      -- The relevance check below already implies it, as a period is at most its slot.
+      (store.isNextSyncCommitteeKnown = true →
+        (computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot).toNat + 1 <
+          2 ^ 64) ∧
       -- The signature period is the period of the store.
       (computeSyncCommitteePeriodAtSlot preset update.signatureSlot =
           computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot ∨
         -- If the store knows a next committee, the signature period can also be the next period.
         store.isNextSyncCommitteeKnown = true ∧
-          computeSyncCommitteePeriodAtSlot preset update.signatureSlot =
-            computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot + 1) ∧
+          (computeSyncCommitteePeriodAtSlot preset update.signatureSlot).toNat =
+            (computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot).toNat + 1) ∧
       -- The attested slot is after the finalized slot of the store.
       (store.finalizedHeader.beacon.slot < update.attestedHeader.beacon.slot ∨
         -- Or the update brings a next committee.

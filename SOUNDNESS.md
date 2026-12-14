@@ -7082,6 +7082,7 @@ Beyond the checks above, the fork is Altair or later, and the attested header is
 An update without a committee branch carries the zero committee.
 The signature slot is at most the current slot and after the attested slot.
 The attested slot is at or after the finalized slot of the update.
+When the store knows the next committee, the period after its own fits in 64 bits.
 The signature period is the period of the store, or the next one when the store knows the next committee.
 The attested slot is after the finalized slot of the store, unless the update brings the first next committee of the period of the store.
 A carried committee from an attested slot in that period is the next committee that the store knows, if it knows one.
@@ -7263,6 +7264,7 @@ That needs two thirds of the committee, and a store that knows the next committe
 `applyLightClientUpdate_eq_ok_iff` states when applying an update succeeds, and the store that it returns.
 A store that does not know the next committee needs the finalized header of the update in its own period.
 Such a store then takes the next committee of the update.
+A store that knows the next committee needs the period after its own to fit in 64 bits.
 A store that knows the next committee moves both committees and both counts back a period when that header opens the next period.
 `processLightClientStoreForceUpdate_eq_ok_iff` states when a forced update succeeds, and the store that it returns.
 It fails at a fork without a light client, when the timeout overflows 64 bits, or when applying the best update past the timeout fails.

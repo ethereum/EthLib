@@ -209,7 +209,7 @@ theorem validateLightClientUpdate_proves {config : Config} {checks : SignatureCh
             update.syncAggregate.syncCommitteeBits)
           (bytesOfVector signingRoot) update.syncAggregate.syncCommitteeSignature =
           true := by
-  obtain ⟨-, participants, -, -, -, -, -, -, finality, empty, branch, signed⟩ :=
+  obtain ⟨-, participants, -, -, -, -, -, -, -, finality, empty, branch, signed⟩ :=
     validateLightClientUpdate_eq_ok_iff.mp accepted
   exact ⟨participants, finality, fun carried => (branch carried).2, empty, signed⟩
 
