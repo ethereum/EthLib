@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an ERC-2335 keystore that decrypts still decrypts to the same secret when only its `dklen` is lowered, to at least 32 bytes ([#6334](https://github.com/ethereum/EthLib/pull/6334)).
+  `Cryptography/Proofs/Keystore.lean`: `Kdf.keyLength` and `Kdf.withLength` (new) read and replace the requested key length.
+  `Kdf.memory_withLength_le`, `Kdf.work_withLength_le` and `KdfLimits.admits_withLength` (new) show that the same limits admit the shorter key.
+  `deriveKey_withLength` (new) shows that PBKDF2 and scrypt then return the prefix of the longer key.
+  `decryptWithKey_extract` (new) shows that verification and decryption read only the first 32 bytes of the key.
+  `decryptStore_withLength` (new) combines them.
+  No existing statement changes.
+
 - In Lean, the chain before each block of a run, and nonce bounds and code availability along a run ([#6335](https://github.com/ethereum/EthLib/pull/6335)).
   `Execution/Proofs/Blocks/Replay.lean`: `ChainRunTo` (new) is a run of blocks to a final chain.
   `ChainRunTo.exists_split` (new) cuts a run at the block at position `i`.
