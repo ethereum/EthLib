@@ -563,25 +563,27 @@ private theorem lastWrite_eq_none_iff (events : List (U256 × ByteArray)) (query
       · intro hall
         simp [hall first (by simp)]
 
-/-- One write, then a query for another timestamp with the same slots.
+/-- After one write, the root slot of another timestamp with the same slots holds that root. -/
+theorem writeTrace_singleton_rootSlot_of_collision (initial : U256 → U256)
+    (timestamp : U256) (rootInput : ByteArray) (query : U256)
+    (hcollision : timestampSlot timestamp = timestampSlot query) :
+    writeTrace initial [(timestamp, rootInput)] (rootSlot query) = inputWord rootInput := by
+  simp only [writeTrace, List.foldl_cons, List.foldl_nil]
+  rw [setRoot_rootSlot, ite_eq_left hcollision]
 
-The root slot of the query holds the written root, yet the query gets no root. -/
+/-- After one write, a query for another timestamp with the same slots gets no root. -/
 theorem getRoot_writeTrace_singleton_eq_none_of_collision (initial : U256 → U256)
     (timestamp : U256) (rootInput queryInput : ByteArray)
     (hcollision : timestampSlot timestamp = timestampSlot (inputWord queryInput))
     (hdifferent : timestamp ≠ inputWord queryInput) :
-    writeTrace initial [(timestamp, rootInput)] (rootSlot (inputWord queryInput)) =
-        inputWord rootInput ∧
-      getRoot (writeTrace initial [(timestamp, rootInput)]) queryInput = none := by
+    getRoot (writeTrace initial [(timestamp, rootInput)]) queryInput = none := by
   simp only [writeTrace, List.foldl_cons, List.foldl_nil]
-  constructor
-  · rw [setRoot_rootSlot, ite_eq_left hcollision]
-  · have htag : setRoot timestamp rootInput initial
-        (timestampSlot (inputWord queryInput)) = timestamp := by
-      rw [setRoot_timestampSlot, ite_eq_left hcollision]
-    unfold getRoot
-    rw [htag]
-    exact ite_eq_right (fun h => hdifferent h.2.2)
+  have htag : setRoot timestamp rootInput initial
+      (timestampSlot (inputWord queryInput)) = timestamp := by
+    rw [setRoot_timestampSlot, ite_eq_left hcollision]
+  unfold getRoot
+  rw [htag]
+  exact ite_eq_right (fun h => hdifferent h.2.2)
 
 /-- A query for a written timestamp gets its root unless a later write uses the same slots.
 
@@ -670,8 +672,8 @@ theorem getRoot_writeTrace_schedule (initial : U256 → U256)
     (earlier : List (U256 × ByteArray)) (rootInput queryInput : ByteArray)
     (origin first : Nat) (hfirst : origin + 12 * first < 2 ^ 256)
     (hpositive : origin + 12 * first ≠ 0) (later : List (Nat × ByteArray))
-    -- Each later write has a later slot number, and its timestamp fits in a word.
-    (hlater : ∀ event ∈ later, first < event.1 ∧ origin + 12 * event.1 < 2 ^ 256)
+    -- Each later write has another slot number, and its timestamp fits in a word.
+    (hlater : ∀ event ∈ later, event.1 ≠ first ∧ origin + 12 * event.1 < 2 ^ 256)
     (hsize : queryInput.size = 32)
     (hquery : inputWord queryInput = BitVec.ofNat 256 (origin + 12 * first)) :
     getRoot (writeTrace initial (earlier ++ (BitVec.ofNat 256 (origin + 12 * first), rootInput) ::
@@ -808,12 +810,14 @@ private theorem processMessage_query (hfork : .glamsterdam ≤ fork)
 
 -- The first frame is a large structure: checking its fields by unfolding needs a deeper recursion.
 set_option maxRecDepth 10000 in
-/-- From Glamsterdam, a call to the contract returns what the read of EIP-4788 gives.
+/-- From Glamsterdam to before Hegotá, a call to the contract returns the read of EIP-4788.
 
 The caller is not the system address, the call sends no value, and it has at least 5,100 gas.
 
-The call has no authorization list. -/
-theorem processMessageCall_query {chainId : Nat} (hfork : .glamsterdam ≤ fork)
+The call has no authorization list, and any set of paid writes. -/
+theorem processMessageCall_query {chainId : Nat} (paid : Std.ExtTreeSet Address)
+    -- The fork is Glamsterdam or later, before Hegotá, whose rules are not yet specified.
+    (hfork : .glamsterdam ≤ fork) (_hlate : fork < .hegota)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     (htarget : message.currentTarget = BEACON_ROOTS_ADDRESS)
     (hto : message.target = some BEACON_ROOTS_ADDRESS)
@@ -825,15 +829,15 @@ theorem processMessageCall_query {chainId : Nat} (hfork : .glamsterdam ≤ fork)
     (hvalue : message.value = 0) (hsize : message.data.size < 2 ^ 256)
     -- The gas fits in a word.
     (hgas : 5100 ≤ message.gas) (hfits : message.gas < 2 ^ 256) :
-    (Transactions.processMessageCall (Meter := StateGasMeter) chainId message state substate).map
-        (fun ended => (ended.error, ended.output)) =
+    (Transactions.processMessageCall (Meter := StateGasMeter) chainId message state substate
+        [] paid).map (fun ended => (ended.error, ended.output)) =
       .ok (queryResult
         (getRoot (storageOf state BEACON_ROOTS_ADDRESS) message.data)) := by
   let first := Transactions.FirstFrame.ofMeter (Meter := StateGasMeter)
     { message with code := CODE } (state.recordAccountRead BEACON_ROOTS_ADDRESS)
     substate 0 (StateGasMeter.commit (StateGasMeter.start message.gas message.reservoir))
   have hp := Transactions.prepareFirstFrame_of_value_eq_zero (Meter := StateGasMeter)
-    (chainId := chainId) (substate := substate) (paid := ∅) hto hvalue hcode
+    (chainId := chainId) (substate := substate) (paid := paid) hto hvalue hcode
     (fun _ => delegatedAddress_CODE)
   have hg : first.message.gas = message.gas := rfl
   have hq := processMessage_query (message := first.message) (state := first.state)

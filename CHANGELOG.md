@@ -15,8 +15,10 @@ Not yet released.
   `getRoot_writeTrace_cons` (new) shows that a query for a written timestamp gets its root unless a later write uses the same slots.
   `getRoot_writeTrace_eq_none` (new) shows that a timestamp that no event writes gets none, when the initial storage does not hold it.
   `getRoot_writeTrace_schedule` and `timestampSlot_ofNat_add_mul_eq_iff` (new) state this for timestamps 12 seconds apart: the root survives unless a later slot number agrees with its own modulo 8191.
-  `getRoot_writeTrace_singleton_eq_none_of_collision` (new) shows that a query for another timestamp with the same slots is rejected, though its root slot holds the written root.
-  `processMessageCall_query` (new) shows that from Glamsterdam a call with no value and at least 5,100 gas, from an address other than the system address, returns the read of EIP-4788, as `queryResult` (new) encodes it.
+  `getRoot_writeTrace_singleton_eq_none_of_collision` (new) shows that a query for another timestamp with the same slots is rejected.
+  `writeTrace_singleton_rootSlot_of_collision` (new) shows that its root slot still holds the written root.
+  `processMessageCall_query` (new) shows that from Glamsterdam to before Hegotá a call with no value and at least 5,100 gas, from an address other than the system address, returns the read of EIP-4788, as `queryResult` (new) encodes it.
+  It holds with no authorization list and any set of paid writes.
   `timestampSlot_ne_rootSlot'` (new) separates the slot of any timestamp from the root slot of any other.
 - In Lean, exact thresholds and bounds for the EIP-1559 base fee, and how it compounds over a run of blocks ([#6296](https://github.com/ethereum/EthLib/pull/6296)).
   `Execution/Proofs/Fees/BaseFee.lean`: `calculateBaseFeePerGas_add_mirror` (new) takes two parents with one gas limit and base fee, at the same distance below and above the target.
