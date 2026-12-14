@@ -10,7 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, what the pending deposits of an epoch do after a prefix of deposits to validators that exit and are not withdrawn ([#6275](https://github.com/ethereum/EthLib/pull/6275)).
-  `Consensus/Proofs/Transition/EpochPending.lean`: `processPendingDeposits_carries_available_of_exiting_prefix_below_limit` (new) shows that a deposit beyond the churn stops the pass after such a prefix shorter than the per-epoch limit, when the deposit does not wait and its validator neither exits nor is withdrawn.
+  `Consensus/Proofs/Transition/EpochPending.lean`: `processPendingDeposits_carries_available_of_exiting_prefix_below_limit` (new) shows that a deposit beyond the churn stops the pass after such a prefix shorter than the per-epoch limit.
+  The deposit does not wait, and its validator neither exits nor is withdrawn.
   The epoch then credits nothing, moves the prefix behind the rest of the queue and carries over all the churn available.
   `processPendingDeposits_carries_zero_of_exiting_prefix_at_limit` (new) shows that a prefix of exactly the per-epoch limit of such deposits moves behind the rest of the queue, credits nothing and carries over no churn.
   No existing statement changes.
