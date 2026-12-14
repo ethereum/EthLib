@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the Heze PQ registration containers have fixed wire sizes, and a Heze decoder refuses the requests of Gloas ([#6261](https://github.com/ethereum/EthLib/pull/6261)).
+  `Consensus/Proofs/Containers/Requests.lean`: `ValidatorPQRegistrationRequest.size_serialize`, `ValidatorPQRegistration.size_serialize`, `BuilderPQRegistrationRequest.size_serialize` and `BuilderPQRegistration.size_serialize` (new) show that every value encodes to 140, 80, 104 and 84 bytes.
+  The two `size_serialize_pqData` theorems (new) give the PQ data fields: 72 bytes for a validator, 36 for a builder.
+  `ExecutionRequests.readUint_serialize` (new) shows that the requests begin with an offset of four bytes per list.
+  `ExecutionRequests.deserialize_ne_ok_of_length_ne` (new) shows that bytes of requests never decode at a fork with another number of lists.
+  `ExecutionRequests.deserialize_hegota_ne_ok_of_glamsterdam` (new) applies it to Gloas and Heze.
+  `SszType.size_serialize_of_fixedSize` and `readUint_serializeStruct_of_variable` (new) are the generic SSZ lemmas behind them.
 - In Lean on the PQ branch, from Gloas, the conditions under which the check that a builder can cover a bid fails or returns false ([#6251](https://github.com/ethereum/EthLib/pull/6251)).
   `Consensus/Proofs/Builders.lean`: `canBuilderCoverBid_eq_error_iff` (new) shows that it fails exactly when the lookup of the builder fails or its debt plus the minimum deposit reaches 2^64.
   `canBuilderCoverBid_eq_ok_false_iff` (new) shows that it returns false exactly when the builder exists, that sum is below 2^64, and the balance is below that sum plus the bid.
