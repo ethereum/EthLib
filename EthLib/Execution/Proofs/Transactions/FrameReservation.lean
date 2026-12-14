@@ -7,13 +7,11 @@ public import EthLib.Execution.Proofs.Transactions.ProofFrame
 /-!
 # Proofs: the escrow that the validation prefix of a frame transaction reserves
 
-Take a run of proof frames and default `VERIFY` frames that sets a payer, like a validation prefix.
+A run of proof frames and default `VERIFY` frames splits off the front of a transaction's run.
 
-At another escrow, it succeeds again exactly when the payer's balance before the run covers it.
+When that prefix sets a payer, the run passes it at an escrow exactly when the payer covers it.
 
-Fix the blob base fee, and take the largest escrow over the base fees that the budget admits.
-
-The run succeeds in each block at such a base fee exactly when the balance covers that escrow.
+At a fixed blob base fee, the largest escrow over the admitted base fees decides every block.
 
 Sources: [EIP-8141, validation prefix][prefix] and [EIP-8141, fee budget][budget].
 
@@ -77,6 +75,11 @@ private def after (o : FrameOutcome) : FrameRun :=
     st := { o.run.st with refunds := ∅ }
     journal := { o.run.journal with refund := o.run.journal.refund + o.refund } }
 
+/-- The checkpoint at the end of the validation prefix after frame `i`, as the loop records it. -/
+private def nextEnd (pe : Option FrameCheckpoint) (i : Nat) (run : FrameRun) :
+    Option FrameCheckpoint :=
+  if pe.isNone ∧ run.st.payer.isSome then some ⟨i + 1, run⟩ else pe
+
 /-- One step of the loop at a proof or `VERIFY` frame outside an atomic batch. -/
 private theorem runFrames_step {be : BlockEnvironment fork} {env : FrameTxEnv} {gp : Nat}
     {pc : Address → Option Address} {f : Frame} {i : Nat} {run : FrameRun}
@@ -84,9 +87,9 @@ private theorem runFrames_step {be : BlockEnvironment fork} {env : FrameTxEnv} {
     (nb : f.flags.atomicBatch = false) :
     (∀ o, executeFrame fork be env gp pc i f
         { run with state := { run.state with transientStorage := ∅ } } = .ok o →
-      (o.receipt.status = .success →
-        ∃ pe', runFrames fork be env gp pc (f :: ys) i ⟨run, none, false, pe⟩ =
-          runFrames fork be env gp pc ys (i + 1) ⟨after o, none, false, pe'⟩) ∧
+      (o.receipt.status ≠ .failure →
+        runFrames fork be env gp pc (f :: ys) i ⟨run, none, false, pe⟩ =
+          runFrames fork be env gp pc ys (i + 1) ⟨after o, none, false, nextEnd pe i (after o)⟩) ∧
       (o.receipt.status = .failure → f.mode = .proof →
         runFrames fork be env gp pc (f :: ys) i ⟨run, none, false, pe⟩ =
           .error (.invalid (.claimFailed i))) ∧
@@ -102,8 +105,9 @@ private theorem runFrames_step {be : BlockEnvironment fork} {env : FrameTxEnv} {
   · rw [runFrames]
     simp only [nb, Bool.false_eq_true, Option.isNone_none, and_true, ↓reduceIte, ns,
       Bool.not_eq_eq_eq_not, Bool.not_true, false_and, bind, Except.bind, Except.mapError, hx, ok,
-      reduceCtorEq, and_false, na, and_self, Option.isNone_iff_eq_none]
-    split <;> exact ⟨_, rfl⟩
+      and_false, na, and_self, Option.isNone_iff_eq_none]
+    unfold nextEnd after
+    split <;> split <;> simp_all
   · exact runFrames_claimFailed rfl m hx bad
   · rw [runFrames]
     simp only [nb, Bool.false_eq_true, Option.isNone_none, and_true, ↓reduceIte, m, reduceCtorEq,
@@ -243,7 +247,7 @@ private theorem runFrames_verify {be : BlockEnvironment fork} {env : FrameTxEnv}
       exact nomatch ((loop.2 _ ((enough cost).2.2.2 e h)).symm.trans ok)
   · obtain ⟨o, ran, good, eq⟩ := (enough cost).1 state pool st h
     rw [← eq]
-    exact (loop.1 o ran).1 good
+    exact ⟨_, (loop.1 o ran).1 (by rw [good]; decide)⟩
   · obtain ⟨o, ran, bad⟩ := (enough cost).2.1 h
     exact (loop.1 o ran).2.2 bad mode
 
@@ -289,7 +293,7 @@ private theorem runFrames_proof {be1 be2 : BlockEnvironment fork}
   cases holds with
   | false =>
     nomatch (((l1 run1 pe1).2.1 rfl mode).symm.trans ok)
-  | true => exact ⟨_, fun run pe => ⟨(l1 run pe).1 rfl, (l2 run pe).1 rfl⟩⟩
+  | true => exact ⟨_, fun run pe => ⟨⟨_, (l1 run pe).1 (by simp)⟩, ⟨_, (l2 run pe).1 (by simp)⟩⟩⟩
 
 /-- A granted approval keeps every code hash. -/
 private theorem sameCodes_granted {s0 : TransactionState} {run : FrameRun} {env env' : FrameTxEnv}
@@ -489,15 +493,131 @@ private theorem runFrames_unpaid {be1 be2 : BlockEnvironment fork}
         rw [e2, next]
         exact (later s2 code2 q2).2
 
+/-! ## Splitting a run after its prefix -/
+
+/-- A run of proof and `VERIFY` frames outside atomic batches, followed by any frames. -/
+private theorem runFrames_append {be : BlockEnvironment fork} {env : FrameTxEnv} {gp : Nat}
+    {pc : Address → Option Address} (rest : List Frame) :
+    ∀ (pre : List Frame) (i : Nat) (run : FrameRun) (pe : Option FrameCheckpoint),
+      (∀ f ∈ pre, f.mode = .proof ∨ f.mode = .verify) →
+      (∀ f ∈ pre, f.flags.atomicBatch = false) →
+      (∀ r, runFrames fork be env gp pc pre i ⟨run, none, false, pe⟩ = .ok r →
+        ∃ pe', runFrames fork be env gp pc (pre ++ rest) i ⟨run, none, false, pe⟩ =
+          runFrames fork be env gp pc rest (i + pre.length) ⟨r, none, false, pe'⟩) ∧
+      (∀ e, runFrames fork be env gp pc pre i ⟨run, none, false, pe⟩ = .error e →
+        runFrames fork be env gp pc (pre ++ rest) i ⟨run, none, false, pe⟩ = .error e)
+  | [], i, run, pe, _, _ => by
+    refine ⟨fun r ok => ⟨pe, ?_⟩, fun e bad => ?_⟩
+    · rw [runFrames] at ok
+      cases ok
+      rfl
+    · rw [runFrames] at bad
+      cases bad
+  | f :: pre, i, run, pe, hmode, hnb => by
+    have mode := hmode f List.mem_cons_self
+    have nb := hnb f List.mem_cons_self
+    have ih := fun i run pe => runFrames_append (be := be) (env := env) (gp := gp) (pc := pc) rest
+      pre i run pe (fun g hg => hmode g (List.mem_cons_of_mem f hg))
+      (fun g hg => hnb g (List.mem_cons_of_mem f hg))
+    have alone := runFrames_step (be := be) (env := env) (gp := gp) (pc := pc) (i := i) (run := run)
+      (pe := pe) pre mode nb
+    have joined := runFrames_step (be := be) (env := env) (gp := gp) (pc := pc) (i := i)
+      (run := run) (pe := pe) (pre ++ rest) mode nb
+    rw [List.cons_append]
+    cases hx : executeFrame fork be env gp pc i f
+        { run with state := { run.state with transientStorage := ∅ } } with
+    | error e =>
+      rw [alone.2 e hx, joined.2 e hx]
+      exact ⟨fun _ bad => (nomatch bad), fun _ bad => bad⟩
+    | ok o =>
+      by_cases fails : o.receipt.status = .failure
+      · rcases mode with m | m
+        · rw [(alone.1 o hx).2.1 fails m, (joined.1 o hx).2.1 fails m]
+          exact ⟨fun _ bad => (nomatch bad), fun _ bad => bad⟩
+        · rw [(alone.1 o hx).2.2 fails m, (joined.1 o hx).2.2 fails m]
+          exact ⟨fun _ bad => (nomatch bad), fun _ bad => bad⟩
+      · rw [(alone.1 o hx).1 fails, (joined.1 o hx).1 fails, List.length_cons,
+          show i + (pre.length + 1) = i + 1 + pre.length by omega]
+        exact ih (i + 1) (after o) (nextEnd pe i (after o))
+
+/-- A failed `VERIFY` frame of a run is one of its frames, counted from the first index. -/
+private theorem runFrames_verifyFailed_index {be : BlockEnvironment fork} {env : FrameTxEnv}
+    {gp : Nat} {pc : Address → Option Address} :
+    ∀ (frames : List Frame) (k : Nat) (loop : FrameLoop) (j : Nat),
+      runFrames fork be env gp pc frames k loop = .error (.invalid (.verifyFailed j)) →
+      k ≤ j ∧ j < k + frames.length
+  | [], k, loop, j, h => by
+    rw [runFrames] at h
+    cases h
+  | f :: rest, k, loop, j, h => by
+    have ih := fun k loop => runFrames_verifyFailed_index (be := be) (env := env) (gp := gp)
+      (pc := pc) rest k loop j
+    rw [runFrames] at h
+    generalize (if f.flags.atomicBatch = true ∧ loop.batch.isNone = true then
+      { loop with batch := some ⟨k, loop.run⟩ } else loop) = L at h
+    simp only [bind, Except.bind, Except.mapError, pure, Except.pure, throw, throwThe,
+      MonadExceptOf.throw] at h
+    -- A frame of a failed batch is skipped, and the next frames run from `k + 1`.
+    by_cases hs : L.skip = true
+    · rw [ite_eq_left hs] at h
+      have := ih _ _ h
+      simp only [List.length_cons]
+      omega
+    rw [ite_eq_right hs] at h
+    by_cases hsend : f.mode = FrameMode.sender ∧ (!L.run.st.senderApproved) = true
+    · rw [ite_eq_left hsend] at h
+      cases h
+    rw [ite_eq_right hsend] at h
+    split at h
+    · -- An abort of the frame is no failed `VERIFY` frame.
+      rename_i heq
+      split at heq
+      · cases heq
+        cases h
+      · cases heq
+    · -- The frame fails at `k`, returns, or the next frames run from `k + 1`.
+      repeat' (first
+        | (have := ih _ _ h; simp only [List.length_cons]; omega)
+        | (cases h; done)
+        | (cases h; simp only [List.length_cons]; omega)
+        | split at h)
+
+/-- A run of proof and `VERIFY` frames outside atomic batches runs first, then the frames after.
+
+Without those conditions it fails: a failed `ASSERT` frame ends the run early.
+
+A batch can also cross the split, and the end of a run drops the loop state. -/
+theorem runFrames_append_of_ok {be : BlockEnvironment fork} {env : FrameTxEnv} {gp : Nat}
+    {pc : Address → Option Address} {pre : List Frame} (rest : List Frame)
+    (hmode : ∀ f ∈ pre, f.mode = .proof ∨ f.mode = .verify)
+    (hnb : ∀ f ∈ pre, f.flags.atomicBatch = false) {i : Nat} {run r : FrameRun}
+    {pe : Option FrameCheckpoint}
+    (ok : runFrames fork be env gp pc pre i ⟨run, none, false, pe⟩ = .ok r) :
+    ∃ pe', runFrames fork be env gp pc (pre ++ rest) i ⟨run, none, false, pe⟩ =
+      runFrames fork be env gp pc rest (i + pre.length) ⟨r, none, false, pe'⟩ :=
+  (runFrames_append rest pre i run pe hmode hnb).1 r ok
+
+/-- A run of proof and `VERIFY` frames outside atomic batches fails as they do, whatever follows. -/
+theorem runFrames_append_of_error {be : BlockEnvironment fork} {env : FrameTxEnv} {gp : Nat}
+    {pc : Address → Option Address} {pre : List Frame} (rest : List Frame)
+    (hmode : ∀ f ∈ pre, f.mode = .proof ∨ f.mode = .verify)
+    (hnb : ∀ f ∈ pre, f.flags.atomicBatch = false) {i : Nat} {run : FrameRun}
+    {pe : Option FrameCheckpoint} {e : FrameExecError}
+    (bad : runFrames fork be env gp pc pre i ⟨run, none, false, pe⟩ = .error e) :
+    runFrames fork be env gp pc (pre ++ rest) i ⟨run, none, false, pe⟩ = .error e :=
+  (runFrames_append rest pre i run pe hmode hnb).2 e bad
+
 /-! ## The escrow of the validation prefix -/
 
-/-- A run of frames that sets a payer runs again at an escrow that the payer's balance covers.
+/-- A transaction whose prefix sets a payer passes the prefix again at an escrow the payer covers.
 
-It keeps the approval context, the receipts and the journal.
+It keeps the approval context, the receipts and the journal at that point.
 
-The balance is the one before the run. -/
-theorem runFrames_escrow_replay_of_le {env : FrameTxEnv} {pre : List Frame}
-    -- No frame is in an atomic batch.
+The balance is the one before the frames run. -/
+theorem runFrames_escrow_replay_of_le {env : FrameTxEnv} {pre rest : List Frame}
+    -- The transaction's frames are the prefix, then the rest.
+    (hframes : env.tx.frames = pre ++ rest)
+    -- No frame of the prefix is in an atomic batch.
     (hnb : ∀ f ∈ pre, f.flags.atomicBatch = false)
     -- The second run can be in another block with the same verifiers and coinbase.
     {be1 be2 : BlockEnvironment fork}
@@ -506,29 +626,37 @@ theorem runFrames_escrow_replay_of_le {env : FrameTxEnv} {pre : List Frame}
     {gp1 : Nat} (gp2 : Nat) {pc1 : Address → Option Address} (pc2 : Address → Option Address)
     {s : TransactionState}
     -- A proof frame at a protocol verifier, or a `VERIFY` frame of the default code.
-    --
-    -- The frames can be any list, run alone.
-    --
-    -- For the validation prefix, they run up to and including the first frame that sets the payer.
     (hshape : ∀ f ∈ pre,
       (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
       (f.mode = .verify ∧ env.tx.resolveTarget f ∉ precompileAddresses fork ∧
         isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
         (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
+    -- The prefix runs to `r1` and sets the payer; the transaction's run passes through `r1`.
     {r1 : FrameRun} (hrun : runFrames fork be1 env gp1 pc1 pre 0 (.start env.tx s) = .ok r1)
     {P : Address} (hpayer : r1.st.payer = some P) {c : Nat}
     (enough : c ≤ (s.getAccount P).balance.toNat) :
-    ∃ r2, runFrames fork be2 { env with maxCost := c } gp2 pc2 pre 0 (.start env.tx s) = .ok r2 ∧
-      r2.st = r1.st ∧ r2.receipts = r1.receipts ∧ r2.journal = r1.journal :=
-  (runFrames_unpaid (be2 := be2) (gp2 := gp2) (pc2 := pc2) hver hcb c s pre 0
-    (FrameLoop.start env.tx s).run none none r1 hnb hshape rfl (fun _ => rfl) hrun P hpayer).1
-    enough
+    ∃ r2 pe', runFrames fork be2 { env with maxCost := c } gp2 pc2 env.tx.frames 0
+        (.start env.tx s) =
+        runFrames fork be2 { env with maxCost := c } gp2 pc2 rest pre.length
+          ⟨r2, none, false, pe'⟩ ∧
+      r2.st = r1.st ∧ r2.receipts = r1.receipts ∧ r2.journal = r1.journal := by
+  obtain ⟨r2, ok, same⟩ := (runFrames_unpaid (be2 := be2) (gp2 := gp2) (pc2 := pc2) hver hcb c s
+    pre 0 (FrameLoop.start env.tx s).run none none r1 hnb hshape rfl (fun _ => rfl) hrun P
+    hpayer).1 enough
+  obtain ⟨pe', split⟩ := runFrames_append_of_ok rest
+    (fun f hf => (hshape f hf).elim (fun h => .inl h.1) (fun h => .inr h.1)) hnb ok
+  refine ⟨r2, pe', ?_, same⟩
+  rw [show ({ env with maxCost := c } : FrameTxEnv).tx.frames = pre ++ rest from hframes,
+    ← Nat.zero_add pre.length]
+  exact split
 
-/-- At an escrow above the payer's balance, a `VERIFY` frame of a run that sets a payer fails.
+/-- At an escrow above the payer's balance, a transaction fails at a `VERIFY` frame of its prefix.
 
-The balance is the one before the run. -/
-theorem runFrames_escrow_replay_of_lt {env : FrameTxEnv} {pre : List Frame}
-    -- No frame is in an atomic batch.
+The prefix sets the payer, and the balance is the one before the frames run. -/
+theorem runFrames_escrow_replay_of_lt {env : FrameTxEnv} {pre rest : List Frame}
+    -- The transaction's frames are the prefix, then the rest.
+    (hframes : env.tx.frames = pre ++ rest)
+    -- No frame of the prefix is in an atomic batch.
     (hnb : ∀ f ∈ pre, f.flags.atomicBatch = false)
     -- The second run can be in another block with the same verifiers and coinbase.
     {be1 be2 : BlockEnvironment fork}
@@ -537,48 +665,48 @@ theorem runFrames_escrow_replay_of_lt {env : FrameTxEnv} {pre : List Frame}
     {gp1 : Nat} (gp2 : Nat) {pc1 : Address → Option Address} (pc2 : Address → Option Address)
     {s : TransactionState}
     -- A proof frame at a protocol verifier, or a `VERIFY` frame of the default code.
-    --
-    -- The frames can be any list, run alone.
-    --
-    -- For the validation prefix, they run up to and including the first frame that sets the payer.
     (hshape : ∀ f ∈ pre,
       (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
       (f.mode = .verify ∧ env.tx.resolveTarget f ∉ precompileAddresses fork ∧
         isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
         (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
+    -- The prefix runs to `r1` and sets the payer; the transaction's run passes through `r1`.
     {r1 : FrameRun} (hrun : runFrames fork be1 env gp1 pc1 pre 0 (.start env.tx s) = .ok r1)
     {P : Address} (hpayer : r1.st.payer = some P) {c : Nat}
     (short : (s.getAccount P).balance.toNat < c) :
-    ∃ i, runFrames fork be2 { env with maxCost := c } gp2 pc2 pre 0 (.start env.tx s) =
-      .error (.invalid (.verifyFailed i)) :=
-  (runFrames_unpaid (be2 := be2) (gp2 := gp2) (pc2 := pc2) hver hcb c s pre 0
+    ∃ i < pre.length, runFrames fork be2 { env with maxCost := c } gp2 pc2 env.tx.frames 0
+      (.start env.tx s) = .error (.invalid (.verifyFailed i)) := by
+  obtain ⟨i, bad⟩ := (runFrames_unpaid (be2 := be2) (gp2 := gp2) (pc2 := pc2) hver hcb c s pre 0
     (FrameLoop.start env.tx s).run none none r1 hnb hshape rfl (fun _ => rfl) hrun P hpayer).2
     short
+  have within := (runFrames_verifyFailed_index pre 0 _ i bad).2
+  refine ⟨i, by omega, ?_⟩
+  rw [show ({ env with maxCost := c } : FrameTxEnv).tx.frames = pre ++ rest from hframes]
+  exact runFrames_append_of_error rest
+    (fun f hf => (hshape f hf).elim (fun h => .inl h.1) (fun h => .inr h.1)) hnb bad
 
-/-- At a fixed blob base fee, a run that sets a payer succeeds in each block that admits its budget.
+/-- At a fixed blob base fee, a transaction passes its prefix in each block that admits its budget.
 
-Those blocks have the verifiers and coinbase of the first run.
+That holds exactly when the payer's balance before the frames run covers the largest escrow.
 
-That holds exactly when the payer's balance before the run covers the largest escrow.
-
-Each run takes the escrow and the gas price that the base fee of its block gives. -/
+Each block has the verifiers and coinbase of the first run, and gives its own escrow and gas price.
+-/
 theorem runFrames_all_baseFees_iff
     -- Blocks carry a blob base fee from Dencun.
-    (hfork : Fork.dencun ≤ fork) {env : FrameTxEnv} {pre : List Frame}
-    -- No frame is in an atomic batch.
+    (hfork : Fork.dencun ≤ fork) {env : FrameTxEnv} {pre rest : List Frame}
+    -- The transaction's frames are the prefix, then the rest.
+    (hframes : env.tx.frames = pre ++ rest)
+    -- No frame of the prefix is in an atomic batch.
     (hnb : ∀ f ∈ pre, f.flags.atomicBatch = false)
     {be1 : BlockEnvironment fork} {gp1 : Nat} {pc1 : Address → Option Address}
     (pc2 : Address → Option Address) {s : TransactionState}
     -- A proof frame at a protocol verifier, or a `VERIFY` frame of the default code.
-    --
-    -- The frames can be any list, run alone.
-    --
-    -- For the validation prefix, they run up to and including the first frame that sets the payer.
     (hshape : ∀ f ∈ pre,
       (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
       (f.mode = .verify ∧ env.tx.resolveTarget f ∉ precompileAddresses fork ∧
         isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
         (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
+    -- The prefix runs to `r1` and sets the payer; the transaction's run passes through `r1`.
     {r1 : FrameRun} (hrun : runFrames fork be1 env gp1 pc1 pre 0 (.start env.tx s) = .ok r1)
     {P : Address} (hpayer : r1.st.payer = some P) {maxGas blobBaseFee : Nat}
     -- With no gas, every base fee gives the blob fee as escrow, which the bound misses.
@@ -589,15 +717,19 @@ theorem runFrames_all_baseFees_iff
     (gas : 0 < maxGas) (blob : frameBlobGas env.tx * blobBaseFee ≤ env.tx.fees.maxFee) :
     -- Each block has the same verifiers and coinbase, and the fixed blob base fee.
     --
+    -- Past the prefix, the run goes on with the rest of the frames.
+    --
     -- The largest escrow is the maximum fee, less the gas budget's remainder at a zero tip.
     --
     -- That remainder is modulo the maximum gas.
     (∀ (be2 : BlockEnvironment fork) fees,
       be1.verifiers = be2.verifiers → be1.coinbase = be2.coinbase →
       blobGasPriceOf be2 = blobBaseFee →
-      frameFees env.tx maxGas (baseFeeOf be2) blobBaseFee = .ok fees → ∃ r2,
-        runFrames fork be2 { env with maxCost := fees.maxCost } fees.gasPrice pc2 pre 0
-          (.start env.tx s) = .ok r2) ↔
+      frameFees env.tx maxGas (baseFeeOf be2) blobBaseFee = .ok fees → ∃ r2 pe',
+        runFrames fork be2 { env with maxCost := fees.maxCost } fees.gasPrice pc2 env.tx.frames 0
+          (.start env.tx s) =
+          runFrames fork be2 { env with maxCost := fees.maxCost } fees.gasPrice pc2 rest
+            pre.length ⟨r2, none, false, pe'⟩) ↔
       env.tx.fees.maxFee - (if env.tx.fees.maxPriorityFeePerGas = 0 then
         (env.tx.fees.maxFee - frameBlobGas env.tx * blobBaseFee) % maxGas else 0) ≤
           (s.getAccount P).balance.toNat := by
@@ -618,13 +750,15 @@ theorem runFrames_all_baseFees_iff
     rw [← worst]
     apply Nat.not_lt.mp
     intro short
-    obtain ⟨r2, ok⟩ := all be2 fees rfl rfl blobPrice (base ▸ admitted)
-    obtain ⟨i, bad⟩ := runFrames_escrow_replay_of_lt hnb (be1 := be1) (be2 := be2) rfl rfl
-      fees.gasPrice pc2 hshape hrun hpayer short
-    nomatch ok.symm.trans bad
+    obtain ⟨r2, pe', past⟩ := all be2 fees rfl rfl blobPrice (base ▸ admitted)
+    obtain ⟨i, within, bad⟩ := runFrames_escrow_replay_of_lt hframes hnb (be1 := be1) (be2 := be2)
+      rfl rfl fees.gasPrice pc2 hshape hrun hpayer short
+    -- A failed `VERIFY` frame of the rest has an index of at least the length of the prefix.
+    have after := (runFrames_verifyFailed_index rest pre.length _ i (past.symm.trans bad)).1
+    omega
   · intro enough be2 fees hver hcb _ admitted
-    obtain ⟨r2, ok, -⟩ := runFrames_escrow_replay_of_le hnb hver hcb fees.gasPrice pc2 hshape hrun
-      hpayer (Nat.le_trans (maxCost_le_maxFee_sub_mod admitted) enough)
-    exact ⟨r2, ok⟩
+    obtain ⟨r2, pe', past, -⟩ := runFrames_escrow_replay_of_le hframes hnb hver hcb fees.gasPrice
+      pc2 hshape hrun hpayer (Nat.le_trans (maxCost_le_maxFee_sub_mod admitted) enough)
+    exact ⟨r2, pe', past⟩
 
 end EthLib.Execution.Transactions
