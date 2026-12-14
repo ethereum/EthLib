@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, exactly when the EIP-3076 checks of a block and of a vote pass, and which error a failure returns ([#6293](https://github.com/ethereum/EthLib/pull/6293)).
+  `Consensus/Proofs/SlashingProtection.lean`: `checkBlock_eq_ok_iff` and `checkAttestation_eq_ok_iff` (new) state the slot and epoch bounds through the recorded slots and epochs instead of their least values.
+  If no record conflicts with a block, it meets the slot bound exactly when its key has no recorded block, or a record at a slot at most its own.
+  `checkBlock_eq_error_iff` and `checkAttestation_eq_error_iff` (new) give the error of the first failed condition.
+  The block check returns the slot error only for a slot below every recorded slot.
+  `checkBlockSlot_eq_error_iff`, `checkSourceEpoch_eq_error_iff` and `checkTargetEpoch_eq_error_iff` (new) characterize the failure of each bound.
+  `checkBlock_eq_error_of_conflictsWith` and `checkAttestation_eq_error_of_isSlashableWith` (new) show that one conflicting record makes the check fail with the slashable error.
+  `SignedBlockRecord.conflictsWith_eq_true_iff` and `SignedAttestationRecord.isSlashableWith_eq_true_iff` (new) spell out a conflict and a slashable pair.
+  No existing statement changes.
+
 - In Lean, what one epoch does with a ready pending deposit at the front of the queue that fits in the churn available, and when the churn available overflows ([#6292](https://github.com/ethereum/EthLib/pull/6292)).
   `Consensus/Proofs/Transition/EpochPending.lean`: `processPendingDeposits_count_lt_of_head_fits` (new) shows that, when the epoch succeeds and no validator has its key or the first one with it neither exits nor is withdrawn, applying the deposit to the state before the epoch succeeds and fewer copies of it remain in the queue.
   `processPendingDeposits_eq_of_single_fits` (new) shows that a queue of only that deposit ends empty, and the epoch is the deposit applied with no churn carried over.
