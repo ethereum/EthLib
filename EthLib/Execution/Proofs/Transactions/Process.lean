@@ -1091,6 +1091,41 @@ theorem processMessageCallWith_inv_of_firstFrameRuns
       cases rest
       exact runs first hp start (Or.inl hrun)
 
+/-- The first frame uses the recipient or the address computed with the initial sender nonce.
+
+A step invariant for that target carries to the observed transaction at this meter. -/
+theorem runTransactionWith_inv_of_firstFrameRuns_target
+    (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
+    (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
+    (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
+    (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    (runs : ∀ (message : Message fork) state target first,
+      messageTarget included.sender
+        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx = .ok target →
+      message.depth = 0 →
+      message.gas = (allocateGas fork tx included.intrinsicGas lifted).execution →
+      prepareFirstFrame (Meter := Meter) env.chainId.toNat message state
+        (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
+        (paidWrites included.sender target tx) = .ok first →
+      ∀ {s r}, inv s → FirstFrameRuns f first s r → inv r.2)
+    {s : σ} (start : inv s) {r : TransactionOutput × σ}
+    (run : runTransactionWith Meter (M := StateT σ (Except EvmError))
+      (fun event => modify (f event)) env block included tx precompiles lifted
+      (fun refund => modify (authorize refund)) s = .ok r) :
+    inv r.2 := by
+  rw [runTransactionWith] at run
+  obtain ⟨target, ht, run⟩ := liftExcept_bind_eq_ok run
+  obtain ⟨state, -, run⟩ := liftExcept_bind_eq_ok run
+  obtain ⟨message, hm, run⟩ := liftExcept_bind_eq_ok run
+  obtain ⟨⟨output, s'⟩, hcall, run⟩ := Base.stateT_bind_eq_ok run
+  have back : inv s' := processMessageCallWith_inv_of_firstFrameRuns inv f authorize authorizes
+    (runs _ state target · ht (by simp only [depth_transactionMessage hm])
+      (by simp only [gas_transactionMessage hm])) start hcall
+  obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
+  obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
+  cases run
+  exact back
+
 /-- An observed run of a transaction with one gas meter keeps an invariant.
 
 It does so when each run of a first frame prepared from the message of the transaction does.
@@ -1115,19 +1150,10 @@ theorem runTransactionWith_inv_of_firstFrameRuns
     (run : runTransactionWith Meter (M := StateT σ (Except EvmError))
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
-    inv r.2 := by
-  rw [runTransactionWith] at run
-  obtain ⟨target, -, run⟩ := liftExcept_bind_eq_ok run
-  obtain ⟨state, -, run⟩ := liftExcept_bind_eq_ok run
-  obtain ⟨message, hm, run⟩ := liftExcept_bind_eq_ok run
-  obtain ⟨⟨output, s'⟩, hcall, run⟩ := Base.stateT_bind_eq_ok run
-  have back : inv s' := processMessageCallWith_inv_of_firstFrameRuns inv f authorize authorizes
-    (runs _ state target · (by simp only [depth_transactionMessage hm])
-      (by simp only [gas_transactionMessage hm])) start hcall
-  obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
-  obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
-  cases run
-  exact back
+    inv r.2 :=
+  runTransactionWith_inv_of_firstFrameRuns_target inv f env block included tx precompiles lifted
+    authorize authorizes (fun message state target first _ => runs message state target first)
+    start run
 
 /-- An observed run of a transaction keeps an invariant at every meter.
 
