@@ -306,8 +306,9 @@ private theorem passPendingDeposits_prepend_exiting
 
 Each deposit of the prefix goes to a validator that exits and is not withdrawn.
 
-The epoch credits nothing, moves the prefix behind the rest of the queue, and carries over all
-the churn available. -/
+The epoch credits nothing and moves the prefix behind the rest of the queue.
+
+It carries over all the churn available. -/
 theorem processPendingDeposits_carries_available_of_exiting_prefix_below_limit
     {electra : .pectra ≤ fork} {lead tail : List PendingDeposit} {deposit : PendingDeposit}
     (computed : processPendingDeposits config checks state electra = .ok after)
