@@ -163,43 +163,11 @@ theorem firstInclusionListSlot_none {slots : List Slot}
       exact unseated seated'
     · exact ih found slot later
 
-/-- The slots of an epoch, from its first slot, when the last one has no overflow, ascend. -/
-private theorem epochSlots_spec {start : Slot} {count : UInt64}
-    (fits : start.toNat + count.toNat < 2 ^ 64) :
-    ((List.range count.toNat).map fun k => start + k.toUInt64).Pairwise (· < ·) ∧
-      ∀ slot, slot ∈ (List.range count.toNat).map (fun k => start + k.toUInt64) ↔
-        start.toNat ≤ slot.toNat ∧ slot.toNat < start.toNat + count.toNat := by
-  have value : ∀ k < count.toNat, (start + k.toUInt64).toNat = start.toNat + k := by
-    intro k below
-    rw [UInt64.toNat_add, Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega),
-      Nat.mod_eq_of_lt (by omega)]
-  constructor
-  · rw [List.pairwise_map]
-    refine List.Pairwise.imp_of_mem ?_ (List.pairwise_lt_range)
-    intro a b aIn bIn less
-    rw [List.mem_range] at aIn bIn
-    rw [UInt64.lt_iff_toNat_lt, value a aIn, value b bIn]
-    omega
-  · intro slot
-    simp only [List.mem_map, List.mem_range]
-    constructor
-    · rintro ⟨k, below, rfl⟩
-      rw [value k below]
-      omega
-    · rintro ⟨low, high⟩
-      refine ⟨slot.toNat - start.toNat, by omega, ?_⟩
-      apply UInt64.toNat_inj.mp
-      rw [value _ (by omega)]
-      omega
-
-/-- A successful assignment is the search of the slots of its epoch, which end below `2 ^ 64`. -/
-private theorem firstInclusionListSlot_of_assignment {epoch : Epoch} {start : Slot}
-    {result : Option Slot} (first : computeStartSlotAtEpoch preset epoch = .ok start)
+/-- A successful assignment is the search of the slots of its epoch. -/
+private theorem firstInclusionListSlot_of_assignment {epoch : Epoch} {result : Option Slot}
     (found : getInclusionListCommitteeAssignment state epoch validator = .ok result) :
-    start.toNat + preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧
-      firstInclusionListSlot state validator
-        ((List.range preset.SLOTS_PER_EPOCH.toNat).map fun k => start + k.toUInt64) =
-        .ok result := by
+    ∃ slots, epochSlots preset epoch = .ok slots ∧
+      firstInclusionListSlot state validator slots = .ok result := by
   unfold getInclusionListCommitteeAssignment at found
   obtain ⟨_, -, found⟩ := bind_ok_iff.mp found
   dsimp only at found
@@ -207,8 +175,15 @@ private theorem firstInclusionListSlot_of_assignment {epoch : Epoch} {start : Sl
   · cases found
   obtain ⟨slots, listed, searched⟩ := bind_ok_iff.mp found
   rw [liftArith, mapError_ok_iff] at listed
-  obtain ⟨fits, rfl⟩ := epochSlots_eq_ok_of_start first listed
-  exact ⟨fits, searched⟩
+  exact ⟨slots, listed, searched⟩
+
+/-- The slots of an epoch are those from its first slot, for one epoch's worth of slots. -/
+private theorem mem_epochSlots_iff_of_start {epoch : Epoch} {start slot : Slot}
+    {slots : List Slot} (first : computeStartSlotAtEpoch preset epoch = .ok start)
+    (listed : epochSlots preset epoch = .ok slots) :
+    slot ∈ slots ↔
+      start.toNat ≤ slot.toNat ∧ slot.toNat < start.toNat + preset.SLOTS_PER_EPOCH.toNat := by
+  rw [mem_epochSlots_iff listed, (computeStartSlotAtEpoch_ok_iff.mp first).2]
 
 /-- An assignment names the first slot of the epoch whose committee seats the validator.
 
@@ -220,15 +195,14 @@ theorem getInclusionListCommitteeAssignment_some {epoch : Epoch} {slot start : S
       SeatedAt state validator slot ∧
       ∀ earlier : Slot, start.toNat ≤ earlier.toNat → earlier < slot →
         ¬SeatedAt state validator earlier := by
-  obtain ⟨fits, searched⟩ := firstInclusionListSlot_of_assignment first found
-  obtain ⟨ascending, range⟩ := epochSlots_spec fits
-  obtain ⟨member, seated, none⟩ := firstInclusionListSlot_some ascending searched
-  obtain ⟨low, high⟩ := (range slot).mp member
+  obtain ⟨slots, listed, searched⟩ := firstInclusionListSlot_of_assignment found
+  obtain ⟨member, seated, none⟩ := firstInclusionListSlot_some (epochSlots_pairwise listed) searched
+  obtain ⟨low, high⟩ := (mem_epochSlots_iff_of_start first listed).mp member
   refine ⟨low, high, seated, fun earlier above below => ?_⟩
   have high' : earlier.toNat < start.toNat + preset.SLOTS_PER_EPOCH.toNat := by
     have := UInt64.lt_iff_toNat_lt.mp below
     omega
-  exact none earlier ((range earlier).mpr ⟨above, high'⟩) below
+  exact none earlier ((mem_epochSlots_iff_of_start first listed).mpr ⟨above, high'⟩) below
 
 /-- No assignment means that no slot of the epoch has a committee that seats the validator. -/
 theorem getInclusionListCommitteeAssignment_none {epoch : Epoch} {start : Slot}
@@ -237,9 +211,10 @@ theorem getInclusionListCommitteeAssignment_none {epoch : Epoch} {start : Slot}
     ∀ slot : Slot, start.toNat ≤ slot.toNat →
       slot.toNat < start.toNat + preset.SLOTS_PER_EPOCH.toNat →
         ¬SeatedAt state validator slot := by
-  obtain ⟨fits, searched⟩ := firstInclusionListSlot_of_assignment first found
+  obtain ⟨slots, listed, searched⟩ := firstInclusionListSlot_of_assignment found
   intro slot low high
-  exact firstInclusionListSlot_none searched slot ((epochSlots_spec fits).2 slot |>.mpr ⟨low, high⟩)
+  exact firstInclusionListSlot_none searched slot
+    ((mem_epochSlots_iff_of_start first listed).mpr ⟨low, high⟩)
 
 /-- An epoch past the next epoch of the state has no assignment. -/
 theorem getInclusionListCommitteeAssignment_epochTooFar {epoch nextEpoch : Epoch}
