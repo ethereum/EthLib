@@ -47,6 +47,40 @@ theorem lengthPrefix_size_le (kind : PayloadKind) (length : Nat) (pre : ByteArra
     · rw [ite_eq_right hLong] at h
       cases h
 
+/-- A prefix that exists has 1 byte when the length is below 56, else 1 more than `BE(length)`. -/
+theorem lengthPrefix_size (kind : PayloadKind) (length : Nat) (pre : ByteArray)
+    (h : lengthPrefix kind length = .ok pre) :
+    pre.size = if length < 56 then 1 else 1 + Base.ByteOrder.byteLength length := by
+  unfold lengthPrefix at h
+  by_cases hShort : length < 56
+  · rw [ite_eq_left hShort] at h
+    cases h
+    rw [ite_eq_left hShort]
+    rfl
+  · rw [ite_eq_right hShort] at h
+    by_cases hLong : length < 2 ^ 64
+    · rw [ite_eq_left hLong] at h
+      cases h
+      rw [ite_eq_right hShort, ByteArray.size_append, ← size_bigEndian]
+      rfl
+    · rw [ite_eq_right hLong] at h
+      cases h
+
+/-- A byte string encodes to 1 byte when it is a single byte below `0x80`.
+
+Otherwise it encodes to its prefix and itself: 1 more byte below 56, else 1 more than `BE(size)`. -/
+theorem encode_bytes_size (data e : ByteArray) (h : encode (.bytes data) = .ok e) :
+    e.size = if isSingleLowByte data then 1
+      else (if data.size < 56 then 1 else 1 + Base.ByteOrder.byteLength data.size) + data.size := by
+  rw [encode] at h
+  rcases encodeBytes_ok data e h with ⟨hSingle, rfl⟩ | ⟨hSingle, pre, hPre, rfl⟩
+  · rw [ite_eq_left hSingle]
+    unfold isSingleLowByte at hSingle
+    split at hSingle
+    · omega
+    · cases hSingle
+  · rw [ite_eq_right (by simp [hSingle]), ByteArray.size_append, lengthPrefix_size _ _ _ hPre]
+
 /-- A byte string encodes to at most 9 more bytes, and at most 1 more when it has under 56. -/
 theorem encode_bytes_size_le (data e : ByteArray) (h : encode (.bytes data) = .ok e) :
     e.size ≤ data.size + 9 ∧ (data.size < 56 → e.size ≤ data.size + 1) := by
@@ -95,6 +129,18 @@ theorem encode_list_size_le (items : List Item) (payload e : ByteArray)
   cases hJoin'
   have := (lengthPrefix_size_le _ _ _ hPre).1
   simp only [ByteArray.size_append]; omega
+
+/-- A list encodes to its prefix and its payload: 1 more byte below 56, else 1 more than `BE(size)`.
+
+The payload is the encodings of its items, one after another. -/
+theorem encode_list_size (items : List Item) (payload e : ByteArray)
+    (hJoin : joinEncodings items = .ok payload) (h : encode (.list items) = .ok e) :
+    e.size = (if payload.size < 56 then 1 else 1 + Base.ByteOrder.byteLength payload.size) +
+      payload.size := by
+  obtain ⟨payload', pre, hJoin', hPre, rfl⟩ := encode_list_ok items e h
+  rw [hJoin] at hJoin'
+  cases hJoin'
+  rw [ByteArray.size_append, lengthPrefix_size _ _ _ hPre]
 
 /-- A prefix that exists has at least 1 byte. -/
 theorem one_le_lengthPrefix_size (kind : PayloadKind) (length : Nat) (pre : ByteArray)
