@@ -16,7 +16,7 @@ A node samples the sampling size's worth of columns, all distinct.
 
 On mainnet a node with the minimum custody of 4 groups samples 8 groups, so 8 columns.
 
-A node that custodies every group samples every column, whatever its ID and its fuel.
+On mainnet, a node that custodies every group samples every column, whatever its ID and its fuel.
 -/
 
 @[expose] public section
