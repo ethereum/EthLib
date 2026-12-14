@@ -141,6 +141,13 @@ theorem Item.eq_scalar_of_toScalarBelow {bits n : Nat} {item : Item}
       exact ⟨eq_scalar_of_toScalar item _ hs, by assumption⟩
     · cases h'
 
+/-- An item reads as `n` below `2 ^ bits` exactly when it is the item of `n` and `n < 2 ^ bits`. -/
+theorem Item.toScalarBelow_eq_ok_iff {bits n : Nat} {item : Item} :
+    item.toScalarBelow bits = .ok n ↔ item = .scalar n ∧ n < 2 ^ bits := by
+  refine ⟨Item.eq_scalar_of_toScalarBelow, ?_⟩
+  rintro ⟨rfl, h⟩
+  exact Item.toScalarBelow_scalar h
+
 /-- A structure reads back exactly when its item is a list of its fields and they read back. -/
 theorem Item.fields_bind_eq_ok {β : Type} {count : Nat} {item : Item}
     {f : List Item → Except RlpError β} {y : β} :
@@ -197,7 +204,7 @@ private theorem eq_scalar_of_map_toScalarBelow {β : Type} {bits : Nat} {f : Nat
   | error e => simp [hs, bind, Except.bind] at h
   | ok n =>
     simp only [hs, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
-    obtain ⟨rfl, hn⟩ := Item.eq_scalar_of_toScalarBelow hs
+    obtain ⟨rfl, hn⟩ := Item.toScalarBelow_eq_ok_iff.mp hs
     exact ⟨n, rfl, hn, h⟩
 
 instance : LawfulCodec U256 where

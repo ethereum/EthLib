@@ -176,6 +176,13 @@ theorem ofBE_cons (b : UInt8) (bytes : List UInt8) :
   rw [← List.singleton_append, ofBE_append]
   simp [ofBE_eq_foldl]
 
+/-- Zero bytes in front of big-endian bytes do not change their value. -/
+theorem ofBE_replicate_zero_append (k : Nat) (bytes : List UInt8) :
+    ofBE (List.replicate k 0 ++ bytes) = ofBE bytes := by
+  induction k with
+  | zero => simp
+  | succ k ih => simpa [List.replicate_succ, ofBE_cons] using ih
+
 /-- A last byte is the low digit of a big-endian number. -/
 @[simp] theorem ofBE_append_singleton (bytes : List UInt8) (b : UInt8) :
     ofBE (bytes ++ [b]) = 256 * ofBE bytes + b.toNat := by
