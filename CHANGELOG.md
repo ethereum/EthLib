@@ -15,6 +15,7 @@ Not yet released.
   `HistoryStorage.storage_at_height` (new) shows that after a run of writes, taken as a hypothesis, the slot of each of the last 8191 numbers holds the hash of that number, or for a number before the run the word before the run, and `storage_before_eviction` and `storage_after_eviction` (new) show which hash the next write replaces.
   `HistoryStorage.processMessage_get_of_writes` and `processMessage_revert_of_invalid` (new) show that from Glamsterdam a message that runs the code under the state gas meter returns the hash of each of the last 8191 numbers, or for a number before the run the word before the run, or reverts with no output on an invalid input.
   `Execution/Proofs/Blocks/SystemCall/Contract.lean`: `SystemContract.processMessage_answer` (new) shows that from Glamsterdam the answer that the code of a contract gives with the one-counter meter carries to the state gas meter, and the proofs of the beacon roots contract use it.
+
 - In Lean, every error of a committee cut from the shuffle, and the sizes of the committees of a count ([#6311](https://github.com/ethereum/EthLib/pull/6311)).
   `Consensus/Proofs/ShufflePermutation.lean`: `computeCommittee_eq_countTooLarge_iff`, `computeCommittee_eq_roundCountTooLarge_iff`, `computeCommittee_eq_noCommittee_iff`, `computeCommittee_eq_overflow_iff` and `computeCommittee_eq_indexOutOfRange_iff` (new) give each error of a cut, in the order the definition checks them.
   The definition shuffles before it cuts, so the shuffle errors come first, unlike in the specification.
