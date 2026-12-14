@@ -11,7 +11,8 @@ Not yet released.
 
 - In Lean on the PQ branch, a frame transaction passes the checks before its frames run exactly when each check passes.
   Otherwise it fails with the error of the first check that fails ([#6353](https://github.com/ethereum/EthLib/pull/6353)).
-  `Execution/Proofs/Transactions/FrameInclusion.lean`: `checkFrameInclusion_eq_ok_iff` and `checkFrameInclusion_eq_error_iff` (new) characterize the result in the order of the checks: the fork, the static rules, the gas left, the fee budget and the nonces.
+  `Execution/Proofs/Transactions/FrameInclusion.lean`: `checkFrameInclusion_eq_ok_iff` and `checkFrameInclusion_eq_error_iff` (new) characterize a pass and a failure.
+  A failure follows the order of the checks: the fork, the static rules, the gas left, the fee budget and the nonces.
   `checkGasCapacity_eq_error_iff` (new) gives the error of the capacity check: execution gas, then state gas, then blob gas.
   `checkFrameInclusion_checkNonceSet` (new) gives the nonce check of a passing transaction.
   `checkFrameInclusion_baseFee_le` (new), with `frameFees_baseFee_le` (new) in `Execution/Proofs/Transactions/FrameFees.lean`, shows that the price per gas of a frame transaction is at least the base fee.
