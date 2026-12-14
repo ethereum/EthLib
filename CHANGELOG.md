@@ -13,8 +13,8 @@ Not yet released.
   `Engine/Proofs/GetBlobs.lean`: `getBlobsV2_eq_ok_none_iff` (new) shows that version 2 answers `null` exactly when the request fits and the pool does not serve or lacks a requested blob with all its cell proofs.
   `getBlobsV3_eq_ok_none_iff` and `getBlobsV4_eq_ok_none_iff` (new) show that versions 3 and 4 answer `null` exactly when the request fits and the pool does not serve.
   `getBlobsV1_forall_eq_none_of_serving_eq_false` (new) shows that every entry of a version 1 answer is `null` when the pool does not serve.
-  `getBlobsV3_eq_ok_map_some_of_getBlobsV2` and `getBlobsV2_exists_eq_ok_some_iff_getBlobsV3` (new) show that version 2 answers a list exactly when version 3 answers the same list with every entry present.
-  `getBlobsV2_of_maxRequest_lt`, `getBlobsV3_of_maxRequest_lt`, `getBlobsV4_of_maxRequest_lt`, `getBlobsV2_nil`, `getBlobsV3_nil` and `getBlobsV4_nil` (new) give the answer to a too large and to an empty request.
+  `getBlobsV3_eq_ok_map_some_of_getBlobsV2` and `getBlobsV2_exists_eq_ok_some_iff_getBlobsV3` (new) show that version 3 answers each entry of a version 2 list as present, and that version 2 answers a list exactly when version 3 answers one with every entry present.
+  `getBlobsV2_of_maxRequest_lt`, `getBlobsV3_of_maxRequest_lt`, `getBlobsV4_of_maxRequest_lt`, `getBlobsV2_nil`, `getBlobsV3_nil` and `getBlobsV4_nil` (new) give the answer of versions 2 to 4 to a too large and to an empty request.
   `PooledBlob.exists_toV1_only`, `PooledBlob.exists_toCellsAndProofsV1_only` and `PooledBlob.exists_toV2_isSome_toV1_eq_none` (new) give pooled blobs that some versions answer and others do not.
   No existing statement changes.
 
