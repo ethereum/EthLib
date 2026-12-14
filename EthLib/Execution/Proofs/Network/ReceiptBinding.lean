@@ -228,13 +228,6 @@ theorem receiveReceiptsPart_binding_of_stateTransitionWith {chain : BlockChain}
 
 /-! ## The sizes of the wire forms -/
 
-/-- A scalar below `256^k`, for `k` below 56, encodes to at most `k + 1` bytes. -/
-private theorem encode_scalar_size_le {n k : Nat} {e : ByteArray} (hn : n < 256 ^ k) (hk : k < 56)
-    (h : encode (Item.scalar n) = .ok e) : e.size ≤ k + 1 := by
-  have hb := bigEndian_size_le n k hn
-  have := (encode_bytes_size_le _ e h).2 (by omega)
-  omega
-
 /-- Logs that join their encodings take at most the sum of their weights of eight in bytes. -/
 private theorem joinEncodings_logs_size_le :
     (logs : List Log) → (payload : ByteArray) →
