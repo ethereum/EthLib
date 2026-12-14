@@ -64,6 +64,28 @@ theorem mem_getSamplingColumns {preset : Preset} {nodeId : NodeID} {custodyGroup
         column ∈ groupColumns :=
   mem_getCustodyColumns sampling chosen column
 
+/-- If both searches succeed, increasing a node's custody group count keeps every sampled column.
+
+The two searches may run with different fuel. -/
+theorem getSamplingColumns_mono {preset : Preset} {nodeId : NodeID}
+    {custodyGroupCount custodyGroupCount' : UInt64} {fuel fuel' : Nat}
+    {sampled sampled' : List ColumnIndex} (leCount : custodyGroupCount ≤ custodyGroupCount')
+    (sampling : getSamplingColumns config preset nodeId custodyGroupCount fuel = .ok sampled)
+    (sampling' : getSamplingColumns config preset nodeId custodyGroupCount' fuel' = .ok sampled') :
+    ∀ column ∈ sampled, column ∈ sampled' := by
+  intro column member
+  obtain ⟨groups, chosen⟩ := getCustodyColumns_groups sampling
+  obtain ⟨groups', chosen'⟩ := getCustodyColumns_groups sampling'
+  obtain ⟨group, mem, groupColumns, found, inGroup⟩ :=
+    (mem_getSamplingColumns sampling chosen column).mp member
+  -- The larger sampling size is at least the sampling floor and the smaller custody count.
+  have leSize : samplingSize config custodyGroupCount ≤ samplingSize config custodyGroupCount' :=
+    Std.max_le_iff.mpr ⟨samplesPerSlot_le_samplingSize custodyGroupCount',
+      UInt64.le_trans leCount (le_samplingSize custodyGroupCount')⟩
+  have kept := getCustodyGroups_mono leSize chosen chosen' group mem
+  exact (mem_getSamplingColumns sampling' chosen' column).mpr
+    ⟨group, kept, groupColumns, found, inGroup⟩
+
 /-- A node samples `max(SAMPLES_PER_SLOT, custodyGroupCount)` groups' worth of columns.
 
 Each group has `floor(NUMBER_OF_COLUMNS / N)` columns, where `N` is the number of groups. -/
