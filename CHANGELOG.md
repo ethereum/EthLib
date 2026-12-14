@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from genesis, at every fork, an assigned exit comes at least the seed lookahead and one epoch after the activation, or has passed ([#6278](https://github.com/ethereum/EthLib/pull/6278)).
+  `Consensus/Proofs/Transition/ActivationExitOrder.lean`: `Run.exit_activation_gap_or_passed` (new) states it; before PQ, `Run.exit_activation_gap` gives the gap alone.
+  `Consensus/Proofs/Transition/UpgradePq.lean`: `upgradeToPq_exitEpoch_eq_of_unregistered` (new) explains the passed case.
+  It shows that the upgrade moves a later exit of a validator without a PQ registration to the fork epoch, and keeps its activation epoch.
+  No existing statement changes.
+
 - In Lean on the PQ branch, at the upgrade to PQ, when the registrations name distinct owners, a registration whose data is no legacy key of the state is the one selected for its owner ([#6274](https://github.com/ethereum/EthLib/pull/6274)).
   `Consensus/Proofs/Transition/ValidatorKeysPq.lean`: `validatorPqData_getElem?_of_mem` (new) shows that a validator registration whose key is not the legacy key of any validator gives its validator its data.
   Under distinct owners, it is the converse of `validatorPqData_getElem?_eq_some`.

@@ -407,6 +407,28 @@ theorem upgradeToPq_exit_of_unregistered {pre : BeaconState preset .hegota}
   simp only [slashed, Bool.false_eq_true, ↓reduceIte, UInt64.toNat_min,
     toNat_add_of_lt (fits slashed)]
 
+/-- The upgrade to PQ sets a later exit of a validator without a PQ registration to the fork epoch.
+
+That includes a validator not yet exiting, and its activation epoch does not change.
+
+So it keeps the seed lookahead and one epoch before its exit only if it activated that early. -/
+theorem upgradeToPq_exitEpoch_eq_of_unregistered {pre : BeaconState preset .hegota}
+    {after : BeaconState preset .pq} (computed : upgradeToPq config pre = .ok after)
+    {position : Nat} {validator : Validator}
+    (found : pre.validators.data[position]? = some validator)
+    (unregistered : ∀ registration ∈ getValidatorPqRegistrations pre,
+      registration.validatorIndex ≠ position.toUInt64)
+    (later : getCurrentEpoch pre < validator.exitEpoch) :
+    ∃ migrated, after.validators.data[position]? = some migrated ∧
+      migrated.exitEpoch = getCurrentEpoch pre ∧
+      migrated.activationEpoch = validator.activationEpoch := by
+  obtain ⟨migrated, read, exit, -⟩ := upgradeToPq_exit_of_unregistered computed found unregistered
+  obtain ⟨moved, movedRead, holds⟩ := upgradeToPq_validator computed found
+  obtain rfl := Option.some.inj (movedRead.symm.trans read)
+  refine ⟨moved, read, ?_, holds.activationEpoch⟩
+  apply UInt64.toNat_inj.mp
+  rw [exit, UInt64.toNat_min, Nat.min_eq_right (Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp later))]
+
 /-- After the upgrade to PQ, a position is active in an epoch exactly as the rule below says.
 
 It is active when it was active before.
