@@ -35,6 +35,12 @@ def Run.checkpointWeights (run : Run config checks g last) (block : Root → β)
       getBlockRoot before.state epoch = .ok root ∧ c = ⟨block root, epoch.toNat⟩ ∧
       weights = fun index => balanceAt before.state index.toNat}
 
+/-- The votes of any block that leads from one state of this run to the next. -/
+def Run.stepVotes (run : Run config checks g last) :
+    Set (ValidatorIndex × AttestationData) :=
+  {vote | ∃ before after, ∃ step : Step config checks before after,
+    run.Contains step ∧ vote ∈ blockStepVotes config checks before after}
+
 /-- A slot step at the end of an epoch moves to a later epoch, even across upgrades. -/
 private theorem epoch_lt_of_boundary {before after : ForkedBeaconState preset}
     (step : ChainStep config checks before after) (moves : after.state.slot ≠ before.state.slot)
@@ -56,25 +62,27 @@ private theorem epoch_lt_of_boundary {before after : ForkedBeaconState preset}
 
 /-- The finalized checkpoint of a run from genesis is slack-finalized with that run's weights.
 
-Only steps of the run need the stake and root order bounds.
-
-The votes still range over all paths between the endpoints. -/
+The votes are those of the run, and only its steps need the stake and root order bounds. -/
 theorem Run.slackFinalized [Preorder β] (run : Run config checks g last)
-    (genesis : Genesis config checks g) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    (genesis : Genesis config checks g)
+    -- An epoch must have at least one slot, and the buffer of roots must cover three epochs.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (window : 3 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The seed lookahead must leave room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Each step of the run must meet the bounds on the stake and the blocks.
     (meets : ∀ {u v} (step : Step config checks u v), run.Contains step →
       SlackStepBounds block u v) :
     SlackFinalized (fun c => activeSetAt last.state c.epoch)
       (fun c => activeSetAt last.state (c.epoch + 1)) (run.checkpointWeights block)
-      (block (Vector.replicate 32 0)) (ffgVotes block (runVotes config checks g last))
+      (block (Vector.replicate 32 0)) (ffgVotes block run.stepVotes)
       (last.state.finalizedCheckpoint.toFfg block) := by
   -- Keep the sets and weights of the whole run fixed as the prefix grows.
   suffices holds : ∀ {middle} (pre : Run config checks g middle),
       (∀ {u v} (step : Step config checks u v), pre.Contains step → run.Contains step) →
       SlackFinalityInvariant (fun c => activeSetAt last.state c.epoch)
         (fun c => activeSetAt last.state (c.epoch + 1)) (run.checkpointWeights block)
-        (block (Vector.replicate 32 0)) (runVotes config checks g last) block middle from
+        (block (Vector.replicate 32 0)) run.stepVotes block middle from
     (holds run (fun _ h => h)).finalized
   intro middle pre
   induction pre with
@@ -90,7 +98,8 @@ theorem Run.slackFinalized [Preorder β] (run : Run config checks g last)
       post.chainSteps (meets step here)
     apply (ih fun _ h => subset _ (.earlier h step)).of_chainStep positive window apart
       _ step.chainStep
-    refine ⟨meets step here, original.applied, fun moved ends current root read => ?_⟩
+    refine ⟨meets step here, fun _ cast => ⟨middle, next, step, here, cast⟩,
+      fun moved ends current root read => ?_⟩
     -- Keep the active sets and use this very step as the witness for its weight.
     obtain ⟨active, _, second⟩ := original.sets moved ends current root read
     refine ⟨active, ⟨middle, next, step, here, epoch_lt_of_boundary step.chainStep moved ends,

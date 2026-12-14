@@ -7953,12 +7953,12 @@ They need a buffer of roots of three epochs, which both presets have.
 `slackFinalized_of_chainSteps`, `slackFinalized_activeSetAt_of_chainSteps` and `slackFinalized_chainRoot_of_chainSteps` (`FfgFinalityChain.lean`) carry this along a chain from the genesis state built from deposits, with the sets, weights and votes of the theorems on justified checkpoints.
 The weights of a checkpoint then hold the effective balances of each state before a slot that ends its epoch or the next one, on a run between genesis and the last state, when that state records the root of the checkpoint for that epoch.
 That genesis state exists only before Altair, so a chain whose genesis is later is out of scope.
-`Run.slackFinalized` (`Consensus/Proofs/Transition/FfgRun.lean`) gives the same result for a validated run from that genesis state, with weights from that run only.
+`Run.slackFinalized` (`Consensus/Proofs/Transition/FfgRun.lean`) gives the same result for a validated run from that genesis state, with weights and votes from that run only.
 `Run.checkpointWeights` takes the effective balances just before a step of the run moves the epoch.
 That state must record the root of the checkpoint for its current or previous epoch.
-The chain theorems take weights from every chain between genesis and the last state, and these come from the run alone.
-It needs the stake and root order bounds of `SlackStepBounds` only on the steps of the run, not on every chain between genesis and the last state.
-The votes are still those of every chain between the two states.
+`Run.stepVotes` takes the votes of any block that leads from one state of the run to the next.
+The chain theorems take weights and votes from every chain between genesis and the last state.
+`Run.slackFinalized` needs the stake and root order bounds of `SlackStepBounds` only on the steps of the run.
 
 Adding votes and allowed weights keeps slack links, justification and finalization (`Consensus/Proofs/Models/Ffg/Monotonicity.lean`).
 `FfgFinalityMonotonicity.lean` puts the finalized checkpoint of a chain in such larger sets, with the same validator sets and second sets.
