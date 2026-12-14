@@ -319,7 +319,7 @@ theorem verifyAccountProofFor_eq_ok_iff {hash : ByteArray → Hash32} {stateRoot
     · simp [hk]
   · simp [ha]
 
-/-- The address check comes first, then the keys, then the proof against the root. -/
+/-- Failure names the first check that fails: the address, then the keys, then the proof. -/
 theorem verifyAccountProofFor_eq_error_iff {hash : ByteArray → Hash32} {stateRoot : Hash32}
     {a : Address} {keys : List StorageKey} {answer : AccountProof} {error : ProofRequestError} :
     verifyAccountProofFor hash stateRoot a keys answer = .error error ↔

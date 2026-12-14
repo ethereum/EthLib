@@ -3446,8 +3446,8 @@ The theorem does not assume distinct key hashes.
 When the answer does not pass, the search `findAnswerCollision` returns two keys with one hash.
 It reads the address, the addresses of the state, the slots asked for and the storage keys of the address.
 `Valid.verify_accountProof` applies it to a canonical block of a valid view, against the state root of its header.
-`verifyAccountProofFor_accountProof` proves that the answer of a node always passes the check of the request.
-With `Valid.verify_accountProof`, the same result follows when the client also checks the request.
+`verifyAccountProofFor_accountProof` proves that, for the answer of a node, only the proof check can fail.
+Rewriting `Valid.verify_accountProof` with it gives the same result when the client also checks the request.
 An answer at the pending block or at a block off the canonical chain is not covered, since the view does not check their states.
 `accountProof_agree` proves that the balance and the nonce of the answer are those of `eth_getBalance` and `eth_getTransactionCount` at the same block.
 For an account in the state, it proves that the words are those of `eth_getStorageAt`.
