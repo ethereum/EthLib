@@ -9,10 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the number of slots of an epoch, which slots it lists, and the period of a slot as one division ([#6306](https://github.com/ethereum/EthLib/pull/6306)).
+- In Lean, the number of slots of an epoch, which slots it lists, and the sync committee period of a slot as one division ([#6306](https://github.com/ethereum/EthLib/pull/6306)).
   `Consensus/Proofs/Time.lean`: `epochSlots_length` (new) shows that a successful enumeration lists `SLOTS_PER_EPOCH` slots.
   `mem_epochSlots_iff` (new) shows that it lists a slot exactly when `e * SLOTS_PER_EPOCH <= s < (e + 1) * SLOTS_PER_EPOCH`, for the epoch `e` and the slot `s`.
-  `toNat_computeSyncCommitteePeriodAtSlot` (new) gives the sync committee period of a slot `s` as `floor(s / (SLOTS_PER_EPOCH * EPOCHS_PER_SYNC_COMMITTEE_PERIOD))`, with no overflow.
+  `toNat_computeSyncCommitteePeriodAtSlot` (new) gives the sync committee period of a slot `s` as `floor(s / (SLOTS_PER_EPOCH * EPOCHS_PER_SYNC_COMMITTEE_PERIOD))`, even when that product reaches `2^64`.
 - In Lean, code is an EIP-7702 delegation indicator exactly when it is the indicator of an address, and reading it gives that address back ([#6307](https://github.com/ethereum/EthLib/pull/6307)).
   `Execution/Proofs/Evm/Call/Delegation.lean`: `isValidDelegation_eq_true_iff` (new) shows that code is valid exactly when it is the indicator of some address.
   `delegatedAddress_eq_some_iff` and `delegatedAddress_eq_none_iff` (new) give each result of reading code.

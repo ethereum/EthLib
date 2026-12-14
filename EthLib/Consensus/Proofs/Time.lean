@@ -62,7 +62,7 @@ theorem computeStartSlotAtEpoch_ok_iff {epoch : Epoch} {slot : Slot} :
 theorem computeEpochAtSlot_zero : computeEpochAtSlot preset 0 = 0 :=
   UInt64.zero_div
 
-/-- A slot's sync committee period is its slot number divided by the slots per period. -/
+/-- A slot's sync committee period is the slot divided by the slots per period, rounded down. -/
 theorem toNat_computeSyncCommitteePeriodAtSlot (slot : Slot) :
     (computeSyncCommitteePeriodAtSlot preset slot).toNat =
       slot.toNat / (preset.SLOTS_PER_EPOCH.toNat *
