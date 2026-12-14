@@ -73,7 +73,7 @@ A UDP or TCP port is 16 bits, as [RFC 768] and [RFC 9293] fix it, so a larger po
 [RFC 768]: https://www.rfc-editor.org/rfc/rfc768
 [RFC 9293]: https://www.rfc-editor.org/rfc/rfc9293#section-3.1 -/
 structure Endpoint where
-  /-- The IP address: 4 bytes for IPv4, 16 for IPv6. -/
+  /-- The IP address, read at any length: `discv4.md` does not fix 4 or 16 bytes. -/
   ip : ByteArray
   /-- The UDP port of discovery. -/
   udpPort : UInt16
