@@ -4872,7 +4872,11 @@ Before Gloas, `AccountableOrHashEvidence.apriori` bounds that drift from the che
 These updates keep the slot and the validators, so the churn stays fixed.
 Their sum fits the churn left at the start plus one full churn for each later epoch of the queue.
 The bounds also hold for an idle queue, whose earliest open epoch is before the first permitted epoch.
-The exact equalities require the first permitted epoch to be no later than the earliest open epoch at the start.
+The exact equalities of the spend require the first permitted epoch to be no later than the earliest open epoch at the start.
+Exits run in turn end at the epoch, and with the churn left, of one exit of their sum, from an idle queue too.
+If one exit of the sum succeeds, the exits of its parts give the same result.
+The converse fails at an idle queue with an even churn, where one exit of `2^64 - 1` Gwei overflows while two parts fit.
+No balance reaches that amount.
 In a block, other writes to the registry and to the pending queues come between these updates, and these theorems do not cover that interleaving.
 
 `departure_charges_le_window` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) covers it for the exits of a run, before Gloas.
