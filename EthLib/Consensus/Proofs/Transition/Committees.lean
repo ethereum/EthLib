@@ -1069,6 +1069,8 @@ private theorem keeps_processEth1DataReset {hegota : fork < .hegota}
   simp only [processEth1DataReset, bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨_, _, computed⟩ := computed
   split at computed
+  · cases computed
+  split at computed
   · simp only [pure, Except.pure, Except.ok.injEq] at computed
     subst computed
     exact Keeps.of_eq rfl rfl rfl rfl rfl

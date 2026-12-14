@@ -830,6 +830,8 @@ private theorem processEpochAltair_walk {altair : .altair ≤ fork}
     split at edge
     · simp only [processEth1DataReset, bind_ok_iff, liftAccessor_ok] at edge
       obtain ⟨_, _, edge⟩ := edge
+      split at edge
+      · cases edge
       split at edge <;>
         (simp only [pure, Except.pure, Except.ok.injEq] at edge
          subst edge

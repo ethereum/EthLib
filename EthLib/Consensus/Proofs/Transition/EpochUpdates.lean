@@ -1358,6 +1358,29 @@ private theorem liftArith_addChecked_one_error {epoch : Epoch}
   rw [addChecked_error_iff.mpr ⟨rfl, by simp; omega⟩]
   rfl
 
+/-- Before Heze, the reset of the deposit votes fails exactly on epoch overflow or a period of 0. -/
+theorem processEth1DataReset_eq_error_iff {before : fork < .hegota} {error : TransitionError} :
+    processEth1DataReset before state = .error error ↔
+      (error = .accessor (.arith .overflow) ∧ (getCurrentEpoch state).toNat + 1 = 2 ^ 64) ∨
+      (error = .accessor (.arith .divisionByZero) ∧
+        (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+        preset.EPOCHS_PER_ETH1_VOTING_PERIOD = 0) := by
+  by_cases fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64
+  · have noOverflow : ¬ (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by omega
+    unfold processEth1DataReset
+    rw [liftArith_addChecked_one_ok fits]
+    by_cases zero : preset.EPOCHS_PER_ETH1_VOTING_PERIOD = 0
+    · simp [bind, Except.bind, zero, noOverflow, fits, eq_comm, throw, throwThe,
+        MonadExceptOf.throw]
+    · simp only [bind, Except.bind, zero, ite_false]
+      split <;> simp [pure, Except.pure, noOverflow]
+  · have overflow : (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by
+      have := (getCurrentEpoch state).toNat_lt
+      omega
+    unfold processEth1DataReset
+    rw [liftArith_addChecked_one_error overflow]
+    simp [bind, Except.bind, overflow, eq_comm]
+
 /-- When the next epoch fits and the slashings buffer is nonempty, the reset zeroes its entry. -/
 private theorem processSlashingsReset_of_fits
     (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64)
@@ -1564,6 +1587,9 @@ theorem processEth1DataReset_frame {hegota : fork < .hegota}
     after = { state with eth1DataVotes := after.eth1DataVotes } := by
   simp only [processEth1DataReset, bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨_, _, computed⟩ := computed
+  -- A period of no epoch fails, so the step succeeds only with a period of some epoch.
+  split at computed
+  · cases computed
   split at computed
   · simp only [pure, Except.pure, Except.ok.injEq] at computed
     subst computed

@@ -4656,6 +4656,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, before Heze, the reset of the Eth1 data votes fails with a division-by-zero error when the preset has 0 epochs per Eth1 voting period, as the source does ([#6362](https://github.com/ethereum/EthLib/pull/6362)).
+  Before, `processEth1DataReset` (`Consensus/Transition/EpochUpdates.lean`) took the remainder of the next epoch by 0, which Lean defines as the next epoch, so the step succeeded.
+  It checks the period after the next epoch, so an overflow of the epoch still fails first.
+  The results at `mainnet` and `minimal` do not change.
+  `processEth1DataReset_total` (`Consensus/Proofs/Transition/Totality/Slot.lean`) takes the premise `period : preset.EPOCHS_PER_ETH1_VOTING_PERIOD ≠ 0`; the epoch totality theorems read it from `Preset.DivisorsPositive`, so their statements do not change.
+  `processEth1DataReset_eq_error_iff` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) states that the step fails exactly with the overflow error when the next epoch reaches `2^64`, and otherwise exactly with the division-by-zero error when the period is 0.
+  Migration: pass `period`, for example `by decide` for a named preset, or `positive.votingPeriod` from `Preset.DivisorsPositive`.
 - In Lean, the consensus reward helpers now reject a missing reward, penalty or balance, which they read as zero before ([#6358](https://github.com/ethereum/EthLib/pull/6358)).
   The source indexes those lists, and a missing entry raises there.
   `applyDeltas` (`Consensus/Transition/EpochRewards.lean`) reads both amounts with `rewardEntry`, which fails on a missing entry, so `applyDeltas_eq_ok_iff` now includes both array bounds, and `applyAllDeltas_exists_ok` requires both arrays to cover the registry.

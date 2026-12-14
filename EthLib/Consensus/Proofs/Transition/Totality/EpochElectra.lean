@@ -368,6 +368,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
         reset = { slashed with eth1DataVotes := reset.eth1DataVotes } := by
     by_cases hegota : fork < .hegota
     · obtain ⟨reset, ok⟩ := processEth1DataReset_total (state := slashed) hegota
+        positive.votingPeriod
         (by rw [frame5, slot4, slot3]; exact next)
       exact ⟨reset, action_cases.mpr (by simp only [Edge, hegota, ↓reduceDIte]; exact ok),
         processEth1DataReset_frame ok⟩

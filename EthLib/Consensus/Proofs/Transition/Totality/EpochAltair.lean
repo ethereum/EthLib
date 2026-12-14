@@ -265,6 +265,7 @@ theorem processEpoch_total_of_altair_of_lt_electra {config : Config} {checks : S
       exact ceilinged _ (by rw [← balances4]; exact Array.mem_of_getElem? past.symm)
   -- The reset of the deposit votes changes only those votes.
   obtain ⟨reset, resetOk⟩ := processEth1DataReset_total (state := slashed) hegota
+    positive.votingPeriod
     (by rw [frame5, slot4, slot3]; exact next)
   have frame6 := processEth1DataReset_frame resetOk
   have validators6 : reset.validators = registered.validators := by rw [frame6, frame5]

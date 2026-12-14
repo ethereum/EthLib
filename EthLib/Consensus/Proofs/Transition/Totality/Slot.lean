@@ -105,13 +105,15 @@ theorem processRandaoMixesReset_total [NeZero preset.EPOCHS_PER_HISTORICAL_VECTO
     Except.mapError, bind, Except.bind]
   exact ⟨_, rfl⟩
 
-/-- Before Heze: the reset of the votes on the deposit contract succeeds when a next slot exists. -/
+/-- Before Heze: the reset of the votes on the deposit contract succeeds when a next slot exists.
+
+A period of the votes must also have an epoch. -/
 theorem processEth1DataReset_total (before : fork < .hegota)
-    (fits : state.slot.toNat + 1 < 2 ^ 64) :
+    (period : preset.EPOCHS_PER_ETH1_VOTING_PERIOD ≠ 0) (fits : state.slot.toNat + 1 < 2 ^ 64) :
     ∃ after, processEth1DataReset before state = .ok after := by
   obtain ⟨next, ok⟩ := addChecked_getCurrentEpoch_one_total state fits
-  simp only [processEth1DataReset, liftAccessor, liftArith, ok, Except.mapError, bind,
-    Except.bind]
+  simp only [processEth1DataReset, liftAccessor, liftArith, ok, period, Except.mapError, bind,
+    Except.bind, ite_false]
   split <;> exact ⟨_, rfl⟩
 
 /-- Before Capella: the update of the historical roots succeeds while their list has room.
