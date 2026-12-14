@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.Transition.BuilderDebtOperations
 public import EthLib.Consensus.Proofs.Transition.BuilderDebtWithdrawals
 public import EthLib.Consensus.Proofs.Transition.ForkBoundary
 public import EthLib.Consensus.Proofs.Transition.TargetSlots
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: blocks and slots keep each builder's debt covered
@@ -576,5 +577,780 @@ theorem ForkedBuilderDebtCovered.stateTransitionAcross (positive : preset.Paymen
   have blockOk := run.processedOk
   exact fun gloas => (advancedHolds gloas).processBlock positive twoSlots (validatorsFit gloas)
     (buildersFit gloas) blockOk
+
+/-! ## The builder payment account -/
+
+variable {gloas : .glamsterdam ≤ fork}
+
+private abbrev epochSize (preset : Preset) := preset.SLOTS_PER_EPOCH.toNat
+
+private abbrev parentPosition (state : BeaconState preset fork) :=
+  (parentPaymentPosition state).map UInt64.toNat
+
+private abbrev paymentQueue (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) :=
+  (state.builderPendingWithdrawals gloas).data.toList
+
+private abbrev withdrawalValue (index : BuilderIndex) (withdrawal : BuilderPendingWithdrawal) :=
+  if withdrawal.builderIndex = index then withdrawal.amount.toNat else 0
+
+private abbrev paymentValue (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
+    (index : BuilderIndex) (position : Nat) :=
+  withdrawalValue index (paymentAt state gloas position).withdrawal
+
+private abbrev sumPositions (count : Nat) (value : Nat → Nat) :=
+  ((List.range count).map value).sum
+
+private abbrev pendingAccount (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
+    (index : BuilderIndex) (position : Nat) :=
+  if parentPosition state = some position then 0 else paymentValue state gloas index position
+
+/-- A builder's share of a bid is its value if the builder made it, and zero otherwise. -/
+def builderPaymentBidValue (index : BuilderIndex) (bid : ExecutionPayloadBid preset fork) : Nat :=
+  if bid.builderIndex = index then bid.value.toNat else 0
+
+/-- A builder's account sums its queued withdrawals, earlier pending payments and latest bid. -/
+def builderPaymentAccount (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
+    (index : BuilderIndex) : Nat :=
+  owedBy index (state.builderPendingWithdrawals gloas).data.toList +
+    ((List.range (2 * preset.SLOTS_PER_EPOCH.toNat)).map fun position =>
+      if (parentPaymentPosition state).map UInt64.toNat = some position then 0
+      else
+        let withdrawal := (paymentAt state gloas position).withdrawal
+        if withdrawal.builderIndex = index then withdrawal.amount.toNat else 0).sum +
+    builderPaymentBidValue index (state.latestExecutionPayloadBid gloas)
+
+/-- The latest bid matches the header and its pending payment is fresh.
+
+Later entries have zero weight and amount. -/
+structure BuilderPaymentAccountInvariant (state : BeaconState preset fork)
+    (gloas : .glamsterdam ≤ fork) : Prop where
+  bidSlot : (state.latestExecutionPayloadBid gloas).slot = state.latestBlockHeader.slot
+  -- The latest payment has no weight and can owe only the latest bid to its builder.
+  parent : ∀ position, (parentPaymentPosition state).map UInt64.toNat = some position →
+    (paymentAt state gloas position).weight = 0 ∧
+      ((paymentAt state gloas position).withdrawal.amount = 0 ∨
+        ((paymentAt state gloas position).withdrawal.amount =
+            (state.latestExecutionPayloadBid gloas).value ∧
+          (paymentAt state gloas position).withdrawal.builderIndex =
+            (state.latestExecutionPayloadBid gloas).builderIndex))
+  -- The late positions are in the current epoch, after the latest block.
+  later : ∀ offset < preset.SLOTS_PER_EPOCH.toNat,
+    (state.latestBlockHeader.slot.toNat / preset.SLOTS_PER_EPOCH.toNat =
+      state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat →
+      state.latestBlockHeader.slot.toNat % preset.SLOTS_PER_EPOCH.toNat < offset) →
+    (paymentAt state gloas (preset.SLOTS_PER_EPOCH.toNat + offset)).weight = 0 ∧
+      (paymentAt state gloas (preset.SLOTS_PER_EPOCH.toNat + offset)).withdrawal.amount = 0
+
+private theorem builderPaymentAccount_eq (state : BeaconState preset fork)
+    (gloas : .glamsterdam ≤ fork) (index : BuilderIndex) :
+    builderPaymentAccount state gloas index =
+      owedBy index (paymentQueue state gloas) +
+        sumPositions (2 * epochSize preset) (pendingAccount state gloas index) +
+          builderPaymentBidValue index (state.latestExecutionPayloadBid gloas) := rfl
+
+private theorem sumPositions_le {count : Nat} {f g : Nat → Nat}
+    (each : ∀ i < count, f i ≤ g i) : sumPositions count f ≤ sumPositions count g :=
+  sum_map_le_sum_map fun i member => each i (List.mem_range.mp member)
+
+private theorem sumPositions_congr {count : Nat} {f g : Nat → Nat}
+    (each : ∀ i < count, f i = g i) : sumPositions count f = sumPositions count g :=
+  Nat.le_antisymm (sumPositions_le fun i hi => Nat.le_of_eq (each i hi))
+    (sumPositions_le fun i hi => Nat.le_of_eq (each i hi).symm)
+
+private theorem sumPositions_halves (count : Nat) (f : Nat → Nat) :
+    sumPositions (2 * count) f = sumPositions count f +
+      sumPositions count (fun i => f (count + i)) := by
+  simp only [sumPositions, Nat.two_mul, List.range_add, List.map_append, List.sum_append,
+    List.map_map, Function.comp_def]
+
+private theorem owedBy_filter_positions (index : BuilderIndex)
+    (withdrawal : Nat → BuilderPendingWithdrawal) (keep : Nat → Prop) [DecidablePred keep]
+    (positions : List Nat) :
+    owedBy index ((positions.filter fun i => decide (keep i)).map withdrawal) =
+      (positions.map fun i => if keep i then withdrawalValue index (withdrawal i) else 0).sum := by
+  induction positions with
+  | nil => rfl
+  | cons i rest ih =>
+    by_cases kept : keep i <;> simp [owedBy, kept] at ih ⊢ <;> rw [ih]
+
+private theorem withdrawalValue_empty (index : BuilderIndex) :
+    withdrawalValue index BuilderPendingPayment.empty.withdrawal = 0 := by
+  simp [BuilderPendingPayment.empty]
+
+private theorem parentPosition_eq (positive : preset.PaymentQuorumPositive)
+    (state : BeaconState preset fork) :
+    parentPosition state =
+      if state.latestBlockHeader.slot.toNat / epochSize preset =
+          state.slot.toNat / epochSize preset then
+        some (epochSize preset + state.latestBlockHeader.slot.toNat % epochSize preset)
+      else if state.latestBlockHeader.slot.toNat / epochSize preset =
+          state.slot.toNat / epochSize preset - 1 then
+        some (state.latestBlockHeader.slot.toNat % epochSize preset)
+      else none :=
+  slotPaymentPosition_map_toNat positive.slotsPerEpoch_bounds state state.latestBlockHeader.slot
+
+private theorem account_same_epoch (positive : preset.PaymentQuorumPositive)
+    (header : after.latestBlockHeader.slot = state.latestBlockHeader.slot)
+    (bid : after.latestExecutionPayloadBid gloas = state.latestExecutionPayloadBid gloas)
+    (queue : paymentQueue after gloas = paymentQueue state gloas)
+    (payments : ∀ i, paymentAt after gloas i = paymentAt state gloas i)
+    (epoch : after.slot.toNat / epochSize preset = state.slot.toNat / epochSize preset)
+    (holds : BuilderPaymentAccountInvariant state gloas) :
+    BuilderPaymentAccountInvariant after gloas ∧
+      ∀ index, builderPaymentAccount after gloas index =
+        builderPaymentAccount state gloas index := by
+  have position : parentPosition after = parentPosition state := by
+    rw [parentPosition_eq positive after, parentPosition_eq positive state, header, epoch]
+  refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
+  · rw [bid, header]
+    exact holds.bidSlot
+  · intro i found
+    change parentPosition after = some i at found
+    rw [payments, bid]
+    exact holds.parent i (position.symm.trans found)
+  · intro i inside later
+    rw [payments]
+    apply holds.later i inside
+    simpa only [header, epoch] using later
+  · intro index
+    have sums : sumPositions (2 * epochSize preset) (pendingAccount after gloas index) =
+        sumPositions (2 * epochSize preset) (pendingAccount state gloas index) :=
+      sumPositions_congr fun i _ => by simp only [pendingAccount, paymentValue, position, payments]
+    simp only [builderPaymentAccount_eq, queue, bid, sums]
+
+private theorem account_next_epoch (positive : preset.PaymentQuorumPositive)
+    (header : after.latestBlockHeader.slot = state.latestBlockHeader.slot)
+    (bid : after.latestExecutionPayloadBid gloas = state.latestExecutionPayloadBid gloas)
+    {quorum : Gwei} (quorumPos : 0 < quorum)
+    (queue : paymentQueue after gloas = paymentQueue state gloas ++
+      releasedPayments (state.builderPendingPayments gloas).elements.toList
+        (epochSize preset) quorum)
+    (payments : after.builderPendingPayments gloas =
+      shiftPayments (state.builderPendingPayments gloas))
+    (epoch : after.slot.toNat / epochSize preset = state.slot.toNat / epochSize preset + 1)
+    (holds : BuilderPaymentAccountInvariant state gloas) :
+    BuilderPaymentAccountInvariant after gloas ∧
+      ∀ index, builderPaymentAccount after gloas index ≤
+        builderPaymentAccount state gloas index := by
+  let size := epochSize preset
+  let offset := state.latestBlockHeader.slot.toNat % size
+  let oldEpoch := state.slot.toNat / size
+  let headerEpoch := state.latestBlockHeader.slot.toNat / size
+  have offsetLt : offset < size := Nat.mod_lt _ positive.slotsPerEpoch_bounds.1
+  have oldPosition : parentPosition state =
+      if headerEpoch = oldEpoch then some (size + offset)
+      else if headerEpoch = oldEpoch - 1 then some offset else none :=
+    parentPosition_eq positive state
+  have nextPosition : parentPosition after =
+      if headerEpoch = oldEpoch + 1 then some (size + offset)
+      else if headerEpoch = oldEpoch then some offset else none := by
+    rw [parentPosition_eq positive after, header, epoch, Nat.add_sub_cancel]
+  have newFirst : headerEpoch = oldEpoch → parentPosition after = some offset := by
+    intro same
+    simp [nextPosition, same]
+  have late : ∀ i, size ≤ i → paymentAt after gloas i = .empty :=
+    fun _ beyond => paymentAt_shiftPayments_late payments beyond
+  refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
+  · rw [header, bid]
+    exact holds.bidSlot
+  · intro i found
+    change parentPosition after = some i at found
+    rw [nextPosition] at found
+    split at found
+    · have eq := Option.some.inj found
+      rw [← eq, late (size + offset) (Nat.le_add_right _ _)]
+      exact ⟨rfl, .inl rfl⟩
+    · split at found
+      · rename_i same
+        have eq := Option.some.inj found
+        rw [← eq, paymentAt_shiftPayments_early payments offsetLt, Nat.add_comm offset size, bid]
+        exact holds.parent (size + offset) (by simp [oldPosition, same])
+      · nomatch found
+  · intro i _ _
+    rw [late _ (by omega : size ≤ size + i)]
+    exact ⟨rfl, rfl⟩
+  · intro index
+    let release := fun i =>
+      if quorum ≤ (paymentAt state gloas i).weight then paymentValue state gloas index i else 0
+    have released : owedBy index
+        (releasedPayments (state.builderPendingPayments gloas).elements.toList size quorum) =
+        sumPositions size release := by
+      rw [releasedPayments_eq_map]
+      exact owedBy_filter_positions index _ _ _
+    have emptySecond : sumPositions size (fun i => pendingAccount after gloas index (size + i)) =
+        0 := by
+      rw [List.sum_eq_zero_iff_forall_eq_nat]
+      intro value member
+      obtain ⟨i, _, rfl⟩ := List.mem_map.mp member
+      simp only [pendingAccount, paymentValue, late _ (by omega : size ≤ size + i),
+        withdrawalValue_empty, ite_self]
+    have firstBound : sumPositions size release ≤
+        sumPositions size (pendingAccount state gloas index) := by
+      apply sumPositions_le
+      intro i _
+      by_cases parent : parentPosition state = some i
+      · -- The latest payment has no weight, so a positive quorum cannot release it.
+        have weight := (holds.parent i parent).1
+        simp [release, pendingAccount, weight, parent, UInt64.not_le.mpr quorumPos]
+      · simp only [pendingAccount, ite_eq_right parent, release]
+        split
+        · exact Nat.le_refl _
+        · exact Nat.zero_le _
+    have secondBound : sumPositions size (pendingAccount after gloas index) ≤
+        sumPositions size (fun i => pendingAccount state gloas index (size + i)) := by
+      apply sumPositions_le
+      intro i inside
+      have moved := paymentAt_shiftPayments_early payments inside
+      rw [Nat.add_comm i size] at moved
+      by_cases parent : parentPosition state = some (size + i)
+      · -- The shifted entry remains the latest payment and stays outside the pending sum.
+        have same : headerEpoch = oldEpoch := by
+          by_cases same : headerEpoch = oldEpoch
+          · exact same
+          · rw [oldPosition, ite_eq_right same] at parent
+            split at parent
+            · have := Option.some.inj parent
+              omega
+            · nomatch parent
+        have eq : offset = i := by
+          rw [oldPosition, ite_eq_left same] at parent
+          have := Option.some.inj parent
+          omega
+        simp [pendingAccount, parent, newFirst same, eq]
+      · simp only [pendingAccount, ite_eq_right parent, paymentValue, moved]
+        split
+        · exact Nat.zero_le _
+        · exact Nat.le_refl _
+    simp only [builderPaymentAccount_eq]
+    rw [queue, owedBy_append, released, bid,
+      sumPositions_halves size (pendingAccount after gloas index),
+      sumPositions_halves size (pendingAccount state gloas index), emptySecond]
+    omega
+
+private theorem account_advanceSlot (positive : preset.PaymentQuorumPositive)
+    (holds : BuilderPaymentAccountInvariant state gloas)
+    (computed : advanceSlot config checks state = .ok after) :
+    BuilderPaymentAccountInvariant after gloas ∧
+      ∀ index, builderPaymentAccount after gloas index ≤
+        builderPaymentAccount state gloas index := by
+  obtain ⟨next, cached, nextNat, -, cache, branch⟩ := advanceSlot_builderSplit (gloas := gloas)
+    computed
+  rcases branch with ⟨inside, rfl⟩ | ⟨boundary, pending, paid, -, before, paidOk, tail⟩
+  · have epoch := nextSlot_epoch_of_inside (preset := preset) nextNat inside
+    have result := account_same_epoch (after := { cached with slot := next }) positive
+      cache.headerSlot (congrFun cache.bid gloas)
+      (congrArg (fun f => (f gloas).data.toList) cache.withdrawals)
+      (cache.paymentAt gloas) epoch holds
+    exact ⟨result.1, fun index => Nat.le_of_eq (result.2 index)⟩
+  · have frame := cache.trans before
+    obtain ⟨quorum, found, queued, shifted⟩ := processBuilderPendingPayments_spec paidOk
+    have fields := processBuilderPendingPayments_eq paidOk
+    apply account_next_epoch positive (quorum := quorum)
+    · exact tail.headerSlot.trans ((congrArg (·.latestBlockHeader.slot) fields).trans
+        frame.headerSlot)
+    · exact (congrFun tail.bid gloas).trans
+        ((congrArg (·.latestExecutionPayloadBid gloas) fields).trans (congrFun frame.bid gloas))
+    · exact getBuilderPaymentQuorumThreshold_pos positive found
+    · change (after.builderPendingWithdrawals gloas).data.toList = _
+      rw [tail.withdrawals, queued, frame.withdrawals, frame.payments]
+    · rw [tail.payments, shifted, frame.payments]
+    · rw [tail.slot]
+      exact nextSlot_epoch_of_boundary (preset := preset) nextNat boundary
+    · exact holds
+
+private theorem account_processSlots (positive : preset.PaymentQuorumPositive)
+    {slot : Slot} (holds : BuilderPaymentAccountInvariant state gloas)
+    (computed : processSlots config checks state slot = .ok after) :
+    BuilderPaymentAccountInvariant after gloas ∧
+      ∀ index, builderPaymentAccount after gloas index ≤
+        builderPaymentAccount state gloas index := by
+  simp only [Consensus.processSlots, bind_ok_iff] at computed
+  obtain ⟨-, -, advanced⟩ := computed
+  generalize slot.toNat - state.slot.toNat = count at advanced
+  induction count generalizing state with
+  | zero =>
+    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at advanced
+    subst advanced
+    exact ⟨holds, fun _ => Nat.le_refl _⟩
+  | succ count step =>
+    simp only [advanceSlots, bind_ok_iff] at advanced
+    obtain ⟨next, nextOk, rest⟩ := advanced
+    obtain ⟨nextHolds, nextBound⟩ := account_advanceSlot positive holds nextOk
+    obtain ⟨endHolds, endBound⟩ := step nextHolds rest
+    exact ⟨endHolds, fun index => Nat.le_trans (endBound index) (nextBound index)⟩
+
+/-- From Gloas, processing slots keeps the builder payment account invariant. -/
+theorem BuilderPaymentAccountInvariant.processSlots (positive : preset.PaymentQuorumPositive)
+    {slot : Slot} (holds : BuilderPaymentAccountInvariant state gloas)
+    (computed : Consensus.processSlots config checks state slot = .ok after) :
+    BuilderPaymentAccountInvariant after gloas :=
+  (account_processSlots positive holds computed).1
+
+/-- From Gloas, processing slots never raises a builder's payment account. -/
+theorem builderPaymentAccount_processSlots_le (positive : preset.PaymentQuorumPositive)
+    {slot : Slot} (holds : BuilderPaymentAccountInvariant state gloas)
+    (computed : processSlots config checks state slot = .ok after) (index : BuilderIndex) :
+    builderPaymentAccount after gloas index ≤ builderPaymentAccount state gloas index :=
+  (account_processSlots positive holds computed).2 index
+
+private theorem owedBy_drop_le (index : BuilderIndex) (queue : List BuilderPendingWithdrawal)
+    (count : Nat) : owedBy index (queue.drop count) ≤ owedBy index queue := by
+  have parts := owedBy_append (index := index) (queue.take count) (queue.drop count)
+  rw [List.take_append_drop] at parts
+  omega
+
+private theorem parentPayment_value_le (holds : BuilderPaymentAccountInvariant state gloas)
+    {position : Nat} (found : parentPosition state = some position) (index : BuilderIndex) :
+    paymentValue state gloas index position ≤
+      builderPaymentBidValue index (state.latestExecutionPayloadBid gloas) := by
+  rcases (holds.parent position found).2 with zero | ⟨amount, builder⟩
+  · simp [paymentValue, withdrawalValue, zero]
+  · simp only [paymentValue, withdrawalValue, builderPaymentBidValue, builder, amount, Nat.le_refl]
+
+private theorem owedBy_optionalWithdrawal_le (index : BuilderIndex)
+    (withdrawal : BuilderPendingWithdrawal) :
+    owedBy index (if 0 < withdrawal.amount then [withdrawal] else []) ≤
+      withdrawalValue index withdrawal := by
+  split
+  · simp [owedBy, withdrawalValue]
+  · exact Nat.zero_le _
+
+private theorem account_settleParentPayment
+    (holds : BuilderPaymentAccountInvariant state gloas)
+    (computed : settleParentPayment state gloas = .ok after) (index : BuilderIndex) :
+    owedBy index (paymentQueue after gloas) +
+      sumPositions (2 * epochSize preset) (paymentValue after gloas index) ≤
+      builderPaymentAccount state gloas index := by
+  cases located : parentPaymentPosition state with
+  | none =>
+    have absent : parentPosition state = none := by simp [parentPosition, located]
+    have unchanged : after.builderPendingPayments = state.builderPendingPayments := by
+      unfold settleParentPayment at computed
+      rw [located] at computed
+      dsimp only at computed
+      split at computed <;> cases computed <;> rfl
+    have computesQueue : paymentQueue after gloas = paymentQueue state gloas ++
+        (if 0 < (state.latestExecutionPayloadBid gloas).value then
+          [latestBidWithdrawal state gloas] else []) := by
+      unfold settleParentPayment at computed
+      rw [located] at computed
+      dsimp only at computed
+      split at computed <;> rename_i paid
+      · cases computed
+        simp [paymentQueue, paid, latestBidWithdrawal, bidPayment]
+      · cases computed
+        simp [paid]
+    have pending : sumPositions (2 * epochSize preset) (paymentValue after gloas index) =
+        sumPositions (2 * epochSize preset) (pendingAccount state gloas index) :=
+      sumPositions_congr fun i _ => by
+        simp [pendingAccount, absent, paymentValue, paymentAt, unchanged]
+    have appended := owedBy_optionalWithdrawal_le index (latestBidWithdrawal state gloas)
+    change owedBy index (if 0 < (state.latestExecutionPayloadBid gloas).value then
+      [latestBidWithdrawal state gloas] else []) ≤
+        builderPaymentBidValue index (state.latestExecutionPayloadBid gloas) at appended
+    simp only [builderPaymentAccount_eq]
+    rw [computesQueue, owedBy_append, pending]
+    omega
+  | some position =>
+    have found : parentPosition state = some position.toNat := by simp [parentPosition, located]
+    have settled : settleBuilderPayment state gloas position = .ok after := by
+      simpa only [settleParentPayment, located, liftAccessor_ok] using computed
+    obtain ⟨inside, filled, queued⟩ := settleBuilderPayment_spec settled
+    have entry := paymentAt_of_lt (state := state) (gloas := gloas) inside
+    have appended := Nat.le_trans
+      (owedBy_optionalWithdrawal_le index (paymentAt state gloas position.toNat).withdrawal)
+      (parentPayment_value_le holds found index)
+    rw [entry] at appended
+    have here : paymentAt after gloas position.toNat = .empty := by
+      rw [paymentAt_set filled, ite_eq_left rfl]
+    have ledger := add_sum_map_range_le (count := 2 * epochSize preset)
+      (f := paymentValue after gloas index) (g := pendingAccount state gloas index)
+      (a := owedBy index (paymentQueue after gloas))
+      (c := owedBy index (paymentQueue state gloas) +
+        builderPaymentBidValue index (state.latestExecutionPayloadBid gloas))
+      inside (by
+        dsimp only [paymentQueue]
+        rw [queued, owedBy_append]
+        dsimp only
+        simp only [paymentValue, here, withdrawalValue_empty, pendingAccount, found, Nat.add_zero]
+        omega) (fun i _ apart => by
+        simp only [paymentValue, paymentAt_set filled, ite_eq_right apart, pendingAccount, found,
+          Option.some.injEq, ite_eq_right (Ne.symm apart), Nat.le_refl])
+    simp only [builderPaymentAccount_eq, sumPositions] at ledger ⊢
+    omega
+
+private theorem account_parentPayload (positive : preset.PaymentQuorumPositive)
+    {body : BeaconBlockBody preset fork} (holds : BuilderPaymentAccountInvariant state gloas)
+    (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
+    (∀ i, paymentAt after gloas i = paymentAt state gloas i ∨
+      paymentAt after gloas i = .empty) ∧
+      ∀ index, owedBy index (paymentQueue after gloas) +
+        sumPositions (2 * epochSize preset) (paymentValue after gloas index) ≤
+          builderPaymentAccount state gloas index := by
+  rcases processParentExecutionPayload_ok computed with ⟨-, -, same⟩ |
+    ⟨-, settled, _, _, _, _, exited, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, rfl⟩
+  · subst after
+    refine ⟨fun _ => .inl rfl, fun index => ?_⟩
+    cases located : parentPosition state with
+    | none =>
+      have kept : sumPositions (2 * epochSize preset) (pendingAccount state gloas index) =
+          sumPositions (2 * epochSize preset) (paymentValue state gloas index) :=
+        sumPositions_congr fun i _ => by simp [pendingAccount, located]
+      rw [builderPaymentAccount_eq, kept]
+      exact Nat.le_add_right _ _
+    | some position =>
+      have inside : position < 2 * epochSize preset := by
+        rw [parentPosition_eq positive state] at located
+        dsimp only [epochSize] at located ⊢
+        have offset := Nat.mod_lt state.latestBlockHeader.slot.toNat
+          positive.slotsPerEpoch_bounds.1
+        split at located
+        · have := Option.some.inj located
+          omega
+        · split at located
+          · have := Option.some.inj located
+            omega
+          · nomatch located
+      have ledger := add_sum_map_range_le (count := 2 * epochSize preset)
+        (f := paymentValue state gloas index) (g := pendingAccount state gloas index)
+        (a := owedBy index (paymentQueue state gloas))
+        (c := owedBy index (paymentQueue state gloas) +
+          builderPaymentBidValue index (state.latestExecutionPayloadBid gloas))
+        inside (by
+          simp only [pendingAccount, located, ↓reduceIte, Nat.add_zero]
+          exact Nat.add_le_add_left (parentPayment_value_le holds located index) _)
+        (fun i _ apart => by simp [pendingAccount, located, Ne.symm apart])
+      simp only [builderPaymentAccount_eq, sumPositions] at ledger ⊢
+      omega
+  · have validators := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
+    obtain ⟨-, payments, withdrawals, -⟩ := builderRequests_paymentFields buildersOk exitsOk
+    have read : ∀ i, paymentAt exited gloas i = paymentAt settled gloas i :=
+      fun i => by simp only [paymentAt, payments, validators.payments]
+    refine ⟨fun i => ?_, fun index => ?_⟩
+    · change paymentAt exited gloas i = _ ∨ paymentAt exited gloas i = _
+      rw [read]
+      exact paymentAt_settleParentPayment settledOk i
+    · change owedBy index (paymentQueue exited gloas) +
+        sumPositions _ (paymentValue exited gloas index) ≤ _
+      rw [show paymentQueue exited gloas = paymentQueue settled gloas by
+        simp only [paymentQueue, withdrawals, validators.withdrawals]]
+      have kept : sumPositions (2 * epochSize preset) (paymentValue exited gloas index) =
+          sumPositions (2 * epochSize preset) (paymentValue settled gloas index) :=
+        sumPositions_congr fun i _ => by simp only [paymentValue, read]
+      rw [kept]
+      exact account_settleParentPayment holds settledOk index
+
+private abbrev currentPaymentPosition (preset : Preset) (slot : Slot) : Nat :=
+  epochSize preset + slot.toNat % epochSize preset
+
+private theorem mod_lt_of_div_eq {first second size : Nat} (older : first < second)
+    (same : first / size = second / size) : first % size < second % size := by
+  have firstEq := Nat.div_add_mod first size
+  have secondEq := Nat.div_add_mod second size
+  rw [same] at firstEq
+  generalize size * (second / size) = start at firstEq secondEq
+  omega
+
+private structure AccountOperations (gloas : .glamsterdam ≤ fork)
+    (state after : BeaconState preset fork) : Prop where
+  slot : after.slot = state.slot
+  queue : paymentQueue after gloas = paymentQueue state gloas
+  each : ∀ i, paymentAt after gloas i = paymentAt state gloas i ∨
+    paymentAt after gloas i = .empty ∨
+    ((paymentAt after gloas i).withdrawal = (paymentAt state gloas i).withdrawal ∨
+      (paymentAt after gloas i).withdrawal = BuilderPendingPayment.empty.withdrawal) ∧
+      i < currentPaymentPosition preset state.slot
+
+private theorem AccountOperations.of_frame (frame : BuilderFrame state after) :
+    AccountOperations gloas state after :=
+  ⟨frame.slot, congrArg (fun f => (f gloas).data.toList) frame.withdrawals,
+    fun i => .inl (frame.paymentAt gloas i)⟩
+
+private theorem AccountOperations.trans {mid : BeaconState preset fork}
+    (first : AccountOperations gloas state mid) (second : AccountOperations gloas mid after) :
+    AccountOperations gloas state after := by
+  refine ⟨second.slot.trans first.slot, second.queue.trans first.queue, fun i => ?_⟩
+  rcases second.each i with same | empty | ⟨kept | emptyW, earlier⟩
+  · rw [same]
+    exact first.each i
+  · exact .inr (.inl empty)
+  · rw [first.slot] at earlier
+    rcases first.each i with same | empty | ⟨withdrawal | emptyW, -⟩
+    · rw [same] at kept
+      exact .inr (.inr ⟨.inl kept, earlier⟩)
+    · rw [empty] at kept
+      exact .inr (.inr ⟨.inr kept, earlier⟩)
+    · exact .inr (.inr ⟨.inl (kept.trans withdrawal), earlier⟩)
+    · exact .inr (.inr ⟨.inr (kept.trans emptyW), earlier⟩)
+  · rw [first.slot] at earlier
+    exact .inr (.inr ⟨.inr emptyW, earlier⟩)
+
+private theorem AccountOperations.slash {slashed : ValidatorIndex}
+    {whistleblower : Option ValidatorIndex}
+    (computed : slashValidator config state slashed whistleblower = .ok after) :
+    AccountOperations gloas state after := by
+  obtain ⟨last, proposer, frame, rfl⟩ :=
+    slashValidator_eq_cancelProposerPayments (gloas := gloas) computed
+  refine (AccountOperations.of_frame frame).trans ⟨rfl, rfl, fun i => ?_⟩
+  rw [paymentAt_cancelProposerPayments]
+  split
+  · exact .inr (.inl rfl)
+  · exact .inl rfl
+
+private theorem AccountOperations.attest (positive : preset.PaymentQuorumPositive)
+    {parentSlot : Slot} {attestation : Attestation preset fork}
+    (computed : processAttestation config checks state parentSlot attestation = .ok after) :
+    AccountOperations gloas state after := by
+  have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
+  rw [processAttestation_of_altair altair] at computed
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+  have flags := run.earnedOk
+  unfold getAttestationParticipationFlagIndices at flags
+  simp only [bind_ok_iff] at flags
+  obtain ⟨_, _, _, _, _, read, -⟩ := flags
+  have older := UInt64.lt_iff_toNat_lt.mp (getBlockRootAtSlot_read read).1
+  have positionLt : attestationPaymentPosition preset
+      (attestation.data.target.epoch == getCurrentEpoch state) attestation.data.slot <
+        currentPaymentPosition preset state.slot := by
+    have offset := Nat.mod_lt attestation.data.slot.toNat positive.slotsPerEpoch_bounds.1
+    unfold attestationPaymentPosition currentPaymentPosition epochSize
+    by_cases same : attestation.data.target.epoch = getCurrentEpoch state
+    · have epoch := congrArg UInt64.toNat (run.slotEpochOk.symm.trans same)
+      rw [computeEpochAtSlot, UInt64.toNat_div, getCurrentEpoch_toNat] at epoch
+      have offsetLt := mod_lt_of_div_eq older epoch
+      simp only [same, beq_self_eq_true, ↓reduceIte, UInt64.toNat_add, UInt64.toNat_mod]
+      exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (Nat.add_lt_add_left offsetLt _)
+    · have different : (attestation.data.target.epoch == getCurrentEpoch state) = false :=
+        Bool.eq_false_iff.mpr (fun equal => same (beq_iff_eq.mp equal))
+      simp only [different, Bool.false_eq_true, ↓reduceIte, UInt64.toNat_add,
+        UInt64.toNat_zero, Nat.zero_add, UInt64.toNat_mod]
+      exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (by omega)
+  have flagsFrame : BuilderFrame state (setEpochParticipation state
+      (attestation.data.target.epoch == getCurrentEpoch state) run.updated) := by
+    unfold setEpochParticipation
+    split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have frame := flagsFrame.trans (builderFrame_increaseBalance run.raisedOk)
+  have weighed := run.weighedOk gloas
+  have fields := recordPaymentWeight_eq weighed
+  refine ⟨(congrArg (·.slot) fields).trans frame.slot, ?_, fun i => ?_⟩
+  · change paymentQueue run.weighed gloas = _
+    have kept : run.weighed.builderPendingWithdrawals = state.builderPendingWithdrawals :=
+      (congrArg BeaconState.builderPendingWithdrawals fields).trans frame.withdrawals
+    exact congrArg (fun f => (f gloas).data.toList) kept
+  · rw [← frame.paymentAt gloas i]
+    by_cases same : i = attestationPaymentPosition preset
+        (attestation.data.target.epoch == getCurrentEpoch state) attestation.data.slot
+    · exact .inr (.inr ⟨.inl (paymentAt_recordPaymentWeight_withdrawal weighed i),
+        (by rwa [same])⟩)
+    · exact .inl (paymentAt_recordPaymentWeight_other weighed same)
+
+private theorem accountOperations_processOperations (positive : preset.PaymentQuorumPositive)
+    {body : BeaconBlockBody preset fork} {parentSlot : Slot}
+    (computed : processOperations config checks state body parentSlot = .ok after) :
+    AccountOperations gloas state after := by
+  obtain ⟨run, rfl⟩ := processOperations_steps_of_gloas gloas computed
+  rw [run.result_eq_changed]
+  have proposers := foldlM_ok_invariant (AccountOperations gloas state)
+    (fun _ _ _ kept ok =>
+      kept.trans (.slash (slashValidator_of_processProposerSlashing ok)))
+    (AccountOperations.of_frame (gloas := gloas) (BuilderFrame.refl state)) run.proposerSlashedOk
+  have attesters := foldlM_ok_invariant (AccountOperations gloas state)
+    (fun _ _ _ kept ok =>
+      kept.trans (foldlM_slashIfSlashable_rel (AccountOperations gloas)
+        (fun s => AccountOperations.of_frame (BuilderFrame.refl s)) AccountOperations.trans
+        (fun _ _ slashed => AccountOperations.slash slashed)
+        (foldlM_slashIfSlashable_of_processAttesterSlashing ok)))
+    proposers run.attesterSlashedOk
+  have attested := foldlM_ok_invariant (AccountOperations gloas state)
+    (fun _ _ _ kept ok => kept.trans (.attest positive ok)) attesters run.attestedOk
+  have exited := foldlM_ok_invariant (AccountOperations gloas state)
+    (fun _ _ _ kept ok => kept.trans (.of_frame
+      (builderFrame_initiateValidatorExit (processVoluntaryExit_initiates ok))))
+    attested run.exitedOk
+  exact foldlM_ok_invariant (AccountOperations gloas state)
+    (fun _ _ _ kept ok => by
+      obtain ⟨changed, rfl⟩ := processBlsToExecutionChange_ok ok
+      exact kept.trans (.of_frame (builderFrame_setValidator changed.nextOk)))
+    exited run.changedOk
+
+private theorem account_bid {signed : SignedExecutionPayloadBid preset fork}
+    (computed : processExecutionPayloadBid config checks state gloas signed = .ok after) :
+    signed.message.slot = state.slot ∧ paymentQueue after gloas = paymentQueue state gloas ∧
+      ∀ i, ∃ proposer, paymentAt after gloas i =
+        if i = currentPaymentPosition preset state.slot ∧ 0 < signed.message.value then
+          bidPayment signed.message proposer else paymentAt state gloas i := by
+  obtain ⟨checked, recorded, recordOk, rfl⟩ := processExecutionPayloadBid_ok computed
+  have slot := (checkExecutionPayloadBid_ok_iff.mp checked).2.2.1
+  by_cases paid : 0 < signed.message.value
+  · obtain ⟨proposer, position, -, placed, rfl⟩ := recordBidPayment_of_pos paid recordOk
+    rw [slot, UInt64.toNat_mod] at placed
+    refine ⟨slot, rfl, fun i => ⟨proposer, ?_⟩⟩
+    rw [paymentAt_set (state := state) rfl]
+    simp only [placed, paid, and_true]
+  · have free : signed.message.value = 0 :=
+      Classical.byContradiction fun nonzero => paid (UInt64.pos_iff_ne_zero.mpr nonzero)
+    rw [recordBidPayment_of_value_eq_zero free, Except.ok.injEq] at recordOk
+    subst recorded
+    exact ⟨slot, rfl, fun i => ⟨0, (by simp [paid, paymentAt])⟩⟩
+
+private theorem account_processBlock (positive : preset.PaymentQuorumPositive)
+    {block : BeaconBlock preset fork} (holds : BuilderPaymentAccountInvariant state gloas)
+    (computed : processBlock config checks engine state block = .ok after) :
+    BuilderPaymentAccountInvariant after gloas ∧
+      ∀ index, builderPaymentAccount after gloas index ≤
+        builderPaymentAccount state gloas index +
+          builderPaymentBidValue index (block.body.signedExecutionPayloadBid gloas).message := by
+  obtain ⟨parented, headed, withdrawn, bidded, voted, operated, _, parentOk, headedOk,
+    withdrawnOk, bidOk, votedFrame, operatedOk, syncedFrame, -, -⟩ :=
+    processBlock_gloas_steps gloas computed
+  have older := UInt64.lt_iff_toNat_lt.mp
+    (latestBlockHeader_slot_lt_of_processBlockHeader parentOk headedOk)
+  obtain ⟨parentPayments, parentBound⟩ := account_parentPayload positive holds parentOk
+  have parentInputs := payloadInputs_processParentExecutionPayload parentOk
+  have headerSlot := (processBlockHeader_checks headedOk).1.trans parentInputs.slot
+  obtain ⟨_, -, rfl⟩ := processBlockHeader_eq headedOk
+  have withdrawInputs := payloadInputs_processWithdrawals withdrawnOk
+  have withdrawPayments := processWithdrawals_payments gloas withdrawnOk
+  obtain ⟨dropped, dropEq⟩ := processWithdrawals_of
+    (fun s t => ∃ n, paymentQueue t gloas = (paymentQueue s gloas).drop n)
+    ⟨0, rfl⟩
+    (fun _ applied => ⟨_, (applyExpectedWithdrawals_builderQueues gloas applied).2⟩)
+    withdrawnOk
+  obtain ⟨slot, bidQueue, bidPayments⟩ := account_bid bidOk
+  have bidInputs := payloadInputs_processExecutionPayloadBid bidOk
+  have bidSlot : bidded.slot = withdrawn.slot := bidInputs.slot
+  have bidHeader : bidded.latestBlockHeader = withdrawn.latestBlockHeader :=
+    bidInputs.latestBlockHeader
+  have operations := accountOperations_processOperations (gloas := gloas) positive operatedOk
+  have opsInputs := payloadInputs_processOperations operatedOk
+  let bid := (block.body.signedExecutionPayloadBid gloas).message
+  let position := currentPaymentPosition preset state.slot
+  have withdrawSlot : withdrawn.slot = state.slot := withdrawInputs.slot.trans parentInputs.slot
+  have finalSlot : after.slot = state.slot :=
+    syncedFrame.slot.trans (operations.slot.trans
+      (votedFrame.slot.trans (bidSlot.trans withdrawSlot)))
+  have finalHeader : after.latestBlockHeader.slot = state.slot := by
+    refine syncedFrame.headerSlot.trans ?_
+    rw [opsInputs.latestBlockHeader, votedFrame.headerSlot]
+    exact (congrArg (·.slot) bidHeader).trans
+      ((congrArg (·.slot) withdrawInputs.latestBlockHeader).trans headerSlot)
+  have finalBid : after.latestExecutionPayloadBid gloas = bid := by
+    rw [syncedFrame.bid, opsInputs.latestExecutionPayloadBid, votedFrame.bid]
+    exact latestExecutionPayloadBid_processExecutionPayloadBid bidOk
+  have finalQueue : paymentQueue after gloas = (paymentQueue parented gloas).drop dropped := by
+    rw [show paymentQueue after gloas = paymentQueue operated gloas by
+      simp only [paymentQueue, syncedFrame.withdrawals], operations.queue,
+      show paymentQueue voted gloas = paymentQueue bidded gloas by
+        simp only [paymentQueue, votedFrame.withdrawals], bidQueue]
+    exact dropEq
+  have finalPosition : parentPosition after = some position := by
+    rw [parentPosition_eq positive after, finalHeader, finalSlot, ite_eq_left rfl]
+  have atVoted : ∀ i, ∃ proposer, paymentAt voted gloas i =
+      if i = position ∧ 0 < bid.value then bidPayment bid proposer
+      else paymentAt parented gloas i :=
+    fun i => by
+      obtain ⟨proposer, written⟩ := bidPayments i
+      rw [withdrawSlot] at written
+      refine ⟨proposer, ?_⟩
+      rw [votedFrame.paymentAt, written]
+      have kept : paymentAt withdrawn gloas i = paymentAt parented gloas i := by
+        unfold paymentAt
+        rw [withdrawPayments]
+      rw [kept]
+  have each : ∀ i, paymentAt after gloas i = paymentAt voted gloas i ∨
+      paymentAt after gloas i = .empty ∨
+      ((paymentAt after gloas i).withdrawal = (paymentAt voted gloas i).withdrawal ∨
+        (paymentAt after gloas i).withdrawal = BuilderPendingPayment.empty.withdrawal) ∧
+        i < position :=
+    fun i => by
+      have step := operations.each i
+      rw [votedFrame.slot, bidSlot, withdrawSlot] at step
+      simpa only [syncedFrame.paymentAt] using step
+  have parentLater : ∀ offset < epochSize preset,
+      state.slot.toNat % epochSize preset ≤ offset →
+      (paymentAt parented gloas (epochSize preset + offset)).weight = 0 ∧
+        (paymentAt parented gloas (epochSize preset + offset)).withdrawal.amount = 0 := by
+    intro offset inside past
+    rcases parentPayments (epochSize preset + offset) with same | empty
+    · rw [same]
+      exact holds.later offset inside (fun epoch =>
+        Nat.lt_of_lt_of_le (mod_lt_of_div_eq older epoch) past)
+    · rw [empty]
+      exact ⟨rfl, rfl⟩
+  have votedOther : ∀ i, i ≠ position →
+      paymentAt voted gloas i = paymentAt parented gloas i := by
+    intro i apart
+    obtain ⟨_, written⟩ := atVoted i
+    simpa [apart] using written
+  refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
+  · rw [finalBid, finalHeader, slot, withdrawSlot]
+  · intro i found
+    change parentPosition after = some i at found
+    rw [finalPosition] at found
+    have same := Option.some.inj found
+    subst i
+    rcases each position with kept | empty | ⟨-, earlier⟩
+    · obtain ⟨proposer, written⟩ := atVoted position
+      rw [kept, written, finalBid]
+      by_cases paid : 0 < bid.value
+      · simp only [paid, true_and, ↓reduceIte]
+        exact ⟨rfl, .inr ⟨rfl, rfl⟩⟩
+      · simp only [paid, and_false, ↓reduceIte]
+        obtain ⟨weight, amount⟩ := parentLater (state.slot.toNat % epochSize preset)
+          (Nat.mod_lt _ positive.slotsPerEpoch_bounds.1) (Nat.le_refl _)
+        exact ⟨weight, .inl amount⟩
+    · rw [empty]
+      exact ⟨rfl, .inl rfl⟩
+    · exact (Nat.lt_irrefl _ earlier).elim
+  · intro offset inside later
+    rw [finalHeader, finalSlot] at later
+    have beyond := later rfl
+    have apart : epochSize preset + offset ≠ position := by
+      dsimp only [position, currentPaymentPosition, epochSize]
+      omega
+    rcases each (epochSize preset + offset) with kept | empty | ⟨-, earlier⟩
+    · rw [kept, votedOther _ apart]
+      exact parentLater offset inside (Nat.le_of_lt beyond)
+    · rw [empty]
+      exact ⟨rfl, rfl⟩
+    · dsimp only [position, currentPaymentPosition, epochSize] at earlier ⊢
+      omega
+  · intro index
+    -- The new entry is already counted by the latest bid.
+    have pending : sumPositions (2 * epochSize preset) (pendingAccount after gloas index) ≤
+        sumPositions (2 * epochSize preset) (paymentValue parented gloas index) := by
+      apply sumPositions_le
+      intro i _
+      by_cases same : i = position
+      · subst i
+        simp [pendingAccount, finalPosition]
+      · simp only [pendingAccount, finalPosition, Option.some.injEq, ite_eq_right (Ne.symm same)]
+        rcases each i with kept | empty | ⟨withdrawal | emptyW, -⟩
+        · simp only [paymentValue, kept, votedOther i same, Nat.le_refl]
+        · simp only [paymentValue, empty, withdrawalValue_empty, Nat.zero_le]
+        · simp only [paymentValue, withdrawal, votedOther i same, Nat.le_refl]
+        · simp only [paymentValue, emptyW, withdrawalValue_empty, Nat.zero_le]
+    have queue := owedBy_drop_le index (paymentQueue parented gloas) dropped
+    have parent := parentBound index
+    simp only [builderPaymentAccount_eq] at parent ⊢
+    rw [finalQueue, finalBid]
+    dsimp only [bid]
+    omega
+
+/-- From Gloas, processing a block keeps the builder payment account invariant. -/
+theorem BuilderPaymentAccountInvariant.processBlock (positive : preset.PaymentQuorumPositive)
+    {block : BeaconBlock preset fork} (holds : BuilderPaymentAccountInvariant state gloas)
+    (computed : Consensus.processBlock config checks engine state block = .ok after) :
+    BuilderPaymentAccountInvariant after gloas :=
+  (account_processBlock positive holds computed).1
+
+/-- From Gloas, a block raises a builder's payment account by at most its share of the bid. -/
+theorem builderPaymentAccount_processBlock_le (positive : preset.PaymentQuorumPositive)
+    {block : BeaconBlock preset fork} (holds : BuilderPaymentAccountInvariant state gloas)
+    (computed : processBlock config checks engine state block = .ok after) (index : BuilderIndex) :
+    builderPaymentAccount after gloas index ≤ builderPaymentAccount state gloas index +
+      builderPaymentBidValue index (block.body.signedExecutionPayloadBid gloas).message :=
+  (account_processBlock positive holds computed).2 index
 
 end EthLib.Consensus
