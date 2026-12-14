@@ -122,7 +122,9 @@ def getCurrentTarget (head : Root) : Except ForkChoiceError Checkpoint := do
 
 /-- The roots from a block back to a terminal block, oldest first, without the terminal block.
 
-The list is empty when the terminal block is not in the chain of the block.
+The list is empty when the walk reaches a block at a slot no later than the terminal block.
+
+The walk fails when the store does not hold a root that it reads, the terminal block included.
 
 A parent at a slot no lower than its child is an error, so that the walk ends. -/
 def getAncestorRoots (root terminal : Root) (acc : List Root := []) :
@@ -130,7 +132,7 @@ def getAncestorRoots (root terminal : Root) (acc : List Root := []) :
   match _found : store.blocks[root]? with
   | none => throw (.unknownBlock root)
   | some block => do
-    -- A block at a slot no later than the terminal block: the terminal is off the chain, so none.
+    -- The walk ends with no roots at a block whose slot is not above the slot of the terminal.
     let terminalBlock ← store.block terminal
     if block.slot ≤ terminalBlock.slot then return []
     -- The block goes in front of the roots found so far.
