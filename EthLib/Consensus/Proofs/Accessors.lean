@@ -1614,19 +1614,91 @@ theorem sortedSet_sorted (indices : List ValidatorIndex) :
   rw [sortedSet, List.pairwise_reverse]
   exact (sortedSet_spec indices).1
 
+/-- Success returns the members with a set bit in committee order.
+
+Failure reports the first required bit outside the array. -/
+theorem committeeAttesters_exact (bits : Array Bool) (offset : Nat)
+    (committee : Array ValidatorIndex) :
+    (∀ attesters, committeeAttesters bits offset committee = .ok attesters ↔
+      ¬ (0 < committee.size ∧ bits.size < offset + committee.size) ∧
+      attesters = committee.toList.zipIdx.filterMap fun (member, seat) =>
+        if bits.getD (offset + seat) false then some member else none) ∧
+    (∀ e, committeeAttesters bits offset committee = .error e ↔
+      (0 < committee.size ∧ bits.size < offset + committee.size) ∧
+      e = .bitOutOfRange (max offset bits.size)) ∧
+    (∀ attesters, committeeAttesters bits offset committee = .ok attesters →
+      attesters.length ≤ committee.size ∧
+      (committee.size = 0 → attesters = []) ∧
+      ∀ validatorIndex, validatorIndex ∈ attesters ↔
+        ∃ (seat : Nat) (inside : seat < committee.size),
+          committee[seat]'inside = validatorIndex ∧
+          bits.getD (offset + seat) false = true) ∧
+    (∀ e, committeeAttesters bits offset committee = .error e →
+      ∃ position, e = .bitOutOfRange position ∧
+        offset ≤ position ∧ bits.size ≤ position ∧
+        (position = offset ∨ position = bits.size)) := by
+  by_cases short : 0 < committee.size ∧ bits.size < offset + committee.size
+  · have computed : committeeAttesters bits offset committee =
+        .error (.bitOutOfRange (max offset bits.size)) := by
+      simp [committeeAttesters, short]
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro attesters
+      rw [computed]
+      exact ⟨fun h => (by cases h), fun h => (h.1 short).elim⟩
+    · intro e
+      rw [computed]
+      exact ⟨fun h => ⟨short, by cases h; rfl⟩, fun h => by rw [h.2]⟩
+    · intro attesters h
+      rw [computed] at h
+      cases h
+    · intro e h
+      rw [computed] at h
+      cases h
+      exact ⟨max offset bits.size, rfl, Nat.le_max_left _ _, Nat.le_max_right _ _,
+        by omega⟩
+  · have computed : committeeAttesters bits offset committee =
+        .ok (committee.toList.zipIdx.filterMap fun (member, seat) =>
+          if bits.getD (offset + seat) false then some member else none) := by
+      simp [committeeAttesters, short]
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro attesters
+      rw [computed]
+      exact ⟨fun h => ⟨short, by cases h; rfl⟩, fun h => by rw [h.2]⟩
+    · intro e
+      rw [computed]
+      exact ⟨fun h => (by cases h), fun h => (short h.1).elim⟩
+    · intro attesters h
+      rw [computed] at h
+      cases h
+      refine ⟨Nat.le_trans (List.length_filterMap_le _ _) (by simp), fun empty => ?_,
+        fun validatorIndex => ?_⟩
+      · have emptyList : committee.toList = [] := by
+          rw [← Array.length_toList] at empty
+          exact List.length_eq_zero_iff.mp empty
+        simp [emptyList]
+      · simp only [List.mem_filterMap, Option.ite_none_right_eq_some, Option.some.injEq,
+          List.mem_zipIdx_iff_getElem?, Prod.exists]
+        constructor
+        · rintro ⟨member, seat, found, set, rfl⟩
+          rw [Array.getElem?_toList] at found
+          obtain ⟨inside, read⟩ := Array.getElem?_eq_some_iff.mp found
+          exact ⟨seat, inside, read, set⟩
+        · rintro ⟨seat, inside, rfl, set⟩
+          refine ⟨_, seat, ?_, set, rfl⟩
+          rw [Array.getElem?_toList]
+          exact Array.getElem?_eq_some_iff.mpr ⟨inside, rfl⟩
+    · intro e h
+      rw [computed] at h
+      cases h
+
 /-- Each attester of a committee is a member of it. -/
 theorem mem_of_committeeAttesters {bits : Array Bool} {offset : Nat}
     {committee : Array ValidatorIndex} {attesters : List ValidatorIndex}
     (computed : committeeAttesters bits offset committee = .ok attesters)
     {attester : ValidatorIndex} (mem : attester ∈ attesters) : attester ∈ committee := by
-  unfold committeeAttesters at computed
-  split at computed
-  · cases computed
-  cases computed
-  simp only [List.mem_filterMap, Option.ite_none_right_eq_some, Option.some.injEq,
-    List.mem_zipIdx_iff_getElem?, Prod.exists] at mem
-  obtain ⟨member, position, found, -, rfl⟩ := mem
-  exact Array.mem_toList_iff.mp (List.mem_of_getElem? found)
+  have spec := committeeAttesters_exact bits offset committee
+  obtain ⟨seat, inside, rfl, _⟩ := ((spec.2.2.1 attesters computed).2.2 attester).mp mem
+  exact Array.getElem_mem inside
 
 /-- The attesters of a committee whose bits sit as a block inside longer bits, from its offset.
 
@@ -2012,12 +2084,9 @@ theorem length_committeeAttesters {bits : Array Bool} {offset : Nat}
     (computed : committeeAttesters bits offset committee = .ok attesters) :
     attesters.length ≤ committee.size ∧
       (0 < committee.size → offset + committee.size ≤ bits.size) := by
-  unfold committeeAttesters at computed
-  split at computed
-  · cases computed
-  rename_i inRange
-  cases computed
-  refine ⟨Nat.le_trans (List.length_filterMap_le _ _) (by simp), fun nonempty => ?_⟩
+  have spec := committeeAttesters_exact bits offset committee
+  have inRange := ((spec.1 attesters).mp computed).1
+  refine ⟨(spec.2.2.1 attesters computed).1, fun nonempty => ?_⟩
   omega
 
 /-- From Electra: the attesters of a list of committees end before the last bit. -/
