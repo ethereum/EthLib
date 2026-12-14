@@ -57,6 +57,103 @@ theorem wordOpOf_eq_of_length_le {opcode : UInt8} {operands : List U256}
   simp only [wordOpOf, show ¬operands.length > 3 by omega, ite_false]
   rfl
 
+/-- An opcode has an operand-only word exactly for bytes in `0x01..0x0b` or `0x10..0x1e`. -/
+theorem wordOp_isSome_iff (op : Op) (a b c : U256) :
+    (wordOp op a b c).isSome = true ↔
+      (0x01 ≤ op.toByte ∧ op.toByte ≤ 0x0b) ∨
+      (0x10 ≤ op.toByte ∧ op.toByte ≤ 0x1e) := by
+  cases op <;> simp only [wordOp, Option.isSome_some, Option.isSome_none] <;>
+    first | decide | (rename_i n; revert n; decide)
+
+/-- At most three operands give the word of a decoded operand-only instruction. -/
+theorem wordOpOf_eq_ok {opcode : UInt8} {operands : List U256} {w : U256}
+    (h : operands.length ≤ 3)
+    (hword : (Op.decode opcode).bind
+        (fun op => wordOp op (operands.getD 0 0) (operands.getD 1 0) (operands.getD 2 0)) =
+      some w) :
+    wordOpOf (opcode, operands) = .ok w := by
+  simp only [wordOpOf_eq_of_length_le h, hword]
+
+/-- At most three operands fail with code 0 when the opcode pushes no operand-only word. -/
+theorem wordOpOf_eq_error_of_none {opcode : UInt8} {operands : List U256}
+    (h : operands.length ≤ 3)
+    (hword : (Op.decode opcode).bind
+        (fun op => wordOp op (operands.getD 0 0) (operands.getD 1 0) (operands.getD 2 0)) =
+      none) :
+    wordOpOf (opcode, operands) =
+      .error (0, s!"opcode {opcode} does not push a word of its operands alone") := by
+  simp only [wordOpOf_eq_of_length_le h, hword]
+
+/-! ## Immediate depths -/
+
+/-- DUPN with a valid immediate byte returns its decoded depth as one byte. -/
+theorem immediateDepthsExport_dupn_eq_ok {opcode immediate : UInt8} {n : Nat}
+    (hop : Op.decode opcode = some .dupn) (hd : decodeSingle immediate = some n) :
+    immediateDepthsExport opcode immediate = .ok ⟨#[n.toUInt8]⟩ := by
+  simp [immediateDepthsExport, hop, hd]
+
+/-- SWAPN with a valid immediate byte returns its decoded depth as one byte. -/
+theorem immediateDepthsExport_swapn_eq_ok {opcode immediate : UInt8} {n : Nat}
+    (hop : Op.decode opcode = some .swapn) (hd : decodeSingle immediate = some n) :
+    immediateDepthsExport opcode immediate = .ok ⟨#[n.toUInt8]⟩ := by
+  simp [immediateDepthsExport, hop, hd]
+
+/-- EXCHANGE with a valid immediate byte returns its two decoded depths as two bytes. -/
+theorem immediateDepthsExport_exchange_eq_ok {opcode immediate : UInt8} {n m : Nat}
+    (hop : Op.decode opcode = some .exchange) (hd : decodePair immediate = some (n, m)) :
+    immediateDepthsExport opcode immediate = .ok ⟨#[n.toUInt8, m.toUInt8]⟩ := by
+  simp [immediateDepthsExport, hop, hd]
+
+/-- DUPN with an invalid immediate byte fails with code 0. -/
+theorem immediateDepthsExport_dupn_eq_error {opcode immediate : UInt8}
+    (hop : Op.decode opcode = some .dupn) (hd : decodeSingle immediate = none) :
+    immediateDepthsExport opcode immediate =
+      .error (0, s!"byte {immediate} encodes no depth of opcode {opcode}") := by
+  simp [immediateDepthsExport, hop, hd, EthLib.Exports.rejectArgument, EthLib.Exports.toResult,
+    Except.mapError]
+  exact ⟨rfl, rfl⟩
+
+/-- SWAPN with an invalid immediate byte fails with code 0. -/
+theorem immediateDepthsExport_swapn_eq_error {opcode immediate : UInt8}
+    (hop : Op.decode opcode = some .swapn) (hd : decodeSingle immediate = none) :
+    immediateDepthsExport opcode immediate =
+      .error (0, s!"byte {immediate} encodes no depth of opcode {opcode}") := by
+  simp [immediateDepthsExport, hop, hd, EthLib.Exports.rejectArgument, EthLib.Exports.toResult,
+    Except.mapError]
+  exact ⟨rfl, rfl⟩
+
+/-- EXCHANGE with an invalid immediate byte fails with code 0. -/
+theorem immediateDepthsExport_exchange_eq_error {opcode immediate : UInt8}
+    (hop : Op.decode opcode = some .exchange) (hd : decodePair immediate = none) :
+    immediateDepthsExport opcode immediate =
+      .error (0, s!"byte {immediate} encodes no depth of opcode {opcode}") := by
+  simp [immediateDepthsExport, hop, hd, EthLib.Exports.rejectArgument, EthLib.Exports.toResult,
+    Except.mapError]
+  exact ⟨rfl, rfl⟩
+
+/-- Any opcode other than DUPN, SWAPN and EXCHANGE fails with code 0. -/
+theorem immediateDepthsExport_eq_error_of_ne {opcode immediate : UInt8}
+    (h₁ : Op.decode opcode ≠ some .dupn) (h₂ : Op.decode opcode ≠ some .swapn)
+    (h₃ : Op.decode opcode ≠ some .exchange) :
+    immediateDepthsExport opcode immediate =
+      .error (0, s!"byte {immediate} encodes no depth of opcode {opcode}") := by
+  have herr :
+      (EthLib.Exports.rejectArgument (α := ByteArray) none
+        s!"byte {immediate} encodes no depth of opcode {opcode}") =
+      .error (0, s!"byte {immediate} encodes no depth of opcode {opcode}") := by
+    simp [EthLib.Exports.rejectArgument, EthLib.Exports.toResult, Except.mapError]
+    exact ⟨rfl, rfl⟩
+  rw [← herr]
+  unfold immediateDepthsExport
+  cases h : Op.decode opcode with
+  | none => rfl
+  | some op =>
+    cases op with
+    | dupn => exact (h₁ h).elim
+    | swapn => exact (h₂ h).elim
+    | exchange => exact (h₃ h).elim
+    | _ => rfl
+
 /-! ## Ranges of a memory access -/
 
 /-- The price of growing a memory for some ranges, and the bytes it grows by, come from one step. -/
