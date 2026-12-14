@@ -22,13 +22,6 @@ noncomputable section
 
 namespace Internal
 
-/-- Two sums over lists commute. -/
-theorem sum_map_sum_comm {α β : Type} (l : List α) (m : List β) (f : α → β → Nat) :
-    (l.map fun a => (m.map (f a)).sum).sum = (m.map fun b => (l.map fun a => f a b).sum).sum := by
-  induction m with
-  | nil => simp
-  | cons b rest ih => simp only [List.map_cons, List.sum_cons, List.sum_map_add, ih]
-
 /-- A sum over the indices active at `x` is a sum over their positions. -/
 theorem active_sum_eq (x : ForkedBeaconState preset) (indexable : x.state.RegistryIndexable)
     (f : Nat → Nat) :

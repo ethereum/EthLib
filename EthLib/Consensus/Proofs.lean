@@ -148,6 +148,7 @@ public import EthLib.Consensus.Proofs.DataAvailability.Column
 public import EthLib.Consensus.Proofs.DataAvailability.ColumnReads
 public import EthLib.Consensus.Proofs.DataAvailability.ColumnShape
 public import EthLib.Consensus.Proofs.DataAvailability.Custody
+public import EthLib.Consensus.Proofs.DataAvailability.CustodyThreshold
 public import EthLib.Consensus.Proofs.DataAvailability.DataColumnRandomOracle
 public import EthLib.Consensus.Proofs.DataAvailability.PartialSidecarSize
 public import EthLib.Consensus.Proofs.DataAvailability.Sampling
