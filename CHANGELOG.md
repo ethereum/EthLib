@@ -9,6 +9,20 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, exactly when a transaction signature passes its range checks, and which chain and recovery id its `v` gives ([#6303](https://github.com/ethereum/EthLib/pull/6303)).
+  `Execution/Proofs/Transactions/Signature.lean`: `validS_eq_true_iff` (new) gives the range of `s`: `[1, n / 2]` from Homestead, and `[1, n - 1]` before.
+  `validS_zero`, `validS_eq_false_of_modulus_le`, `validS_eq_false_of_half_lt`, `validS_modulus_div_two` and `validS_modulus_sub_one` (new) give its boundary cases.
+  `validS_modulus_sub` (new) shows that from Homestead exactly one of `s` and `n - s` passes, and `validS_modulus_sub_of_lt_homestead` (new) that before Homestead `n - s` passes too.
+  `recoverSender_of_invalid_range` (new) shows that an `r` or an `s` out of range names no sender.
+  `legacyRecovery_eq_ok_none_iff`, `legacyRecovery_eq_ok_some_iff` and `legacyRecovery_eq_error_iff` (new) give each result of the legacy `v`.
+  `legacyRecovery_gap`, `legacyRecovery_eip155_max` and `legacyRecovery_eq_error_of_v_ge` (new) show that 29 to 34 are rejected, and that `2^65 + 34` is the largest accepted `v`.
+  `legacyRecovery_injective_of_ok` (new) shows that a result determines `v`, even across forks.
+  `Transaction.chainId_accessList`, `Transaction.chainId_feeMarket`, `Transaction.chainId_blob` and `Transaction.chainId_setCode` (new) give the chain of each typed transaction: the one in its payload.
+  `parityRecovery_eq_error_iff` (new) shows that a parity of 2 or more is rejected.
+  `Execution/Proofs/Transactions/Validity.lean`: `checkChainId_eq_error_of_chainId` (new) shows that a failed read of the chain fails the chain check with the same error.
+  `checkChainId_eq_wrongChainId_iff` (new) shows that the chain check fails with a wrong chain exactly when the transaction signs another chain.
+  No existing statement changes.
+
 - In Lean, when the gossip clock checks succeed, and with which error they fail ([#6298](https://github.com/ethereum/EthLib/pull/6298)).
   `Consensus/Proofs/Gossip/ClockReads.lean`: `Store.isWithinSlotRange_eq_error_iff` (new) gives the first error of the range check, from the future check, slot `s + r + 1`, its start time `e`, or `e` plus the disparity.
   `Store.isPastSlot_eq_ok_iff` and `Store.isPastSlot_eq_error_iff` (new) give the result and the first error of the past-slot check, which compares the start of the slot plus the disparity with the clock.
