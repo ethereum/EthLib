@@ -17,6 +17,8 @@ Each entry is read from the pool for the version of the method.
 
 Version 4 selects the cells that its bitarray sets.
 
+Each answer reads only the serving flag, the limit and the lookups of the requested hashes.
+
 The parameters and each answer read back from their JSON.
 -/
 
@@ -487,6 +489,110 @@ theorem getBlobsV4_nil (pool : BlobPool) (bits : CellBitarray) :
     getBlobsV4 pool [] bits = .ok (if pool.serving then some [] else none) := by
   have check := checkRequestSize_eq_ok_of_length_le pool [] (Nat.zero_le _)
   simp only [getBlobsV4_eq, check, Except.map, List.map_nil]
+
+/-- Before Fusaka, within the request limit, version 1 answers each hash from the pool.
+
+Each entry is `null` if the pool does not serve. -/
+theorem getBlobsV1_eq_ok_of_length_le {pool : BlobPool} {fork : Fork}
+    {hashes : List VersionedHash} (hf : fork < .fusaka)
+    (hlen : hashes.length ≤ pool.maxRequest) :
+    getBlobsV1 pool fork hashes = .ok (hashes.map fun hash =>
+      if pool.serving then (pool.lookup hash).bind PooledBlob.toV1 else none) := by
+  rewrite [getBlobsV1_of_lt_fusaka pool hashes hf, (checkRequestSize_eq_ok_iff _ _).2 hlen]
+  rfl
+
+/-- Within the request limit, version 2 answers every blob, or `null` alone.
+
+It answers `null` if the pool does not serve or lacks one of the blobs. -/
+theorem getBlobsV2_eq_ok_of_length_le {pool : BlobPool} {hashes : List VersionedHash}
+    (hlen : hashes.length ≤ pool.maxRequest) :
+    getBlobsV2 pool hashes = .ok (if pool.serving then
+      hashes.mapM fun hash => (pool.lookup hash).bind PooledBlob.toV2 else none) := by
+  rewrite [getBlobsV2_eq, (checkRequestSize_eq_ok_iff _ _).2 hlen]
+  rfl
+
+/-- Within the request limit, version 3 answers each blob or `null`, or `null` alone.
+
+It answers `null` alone if the pool does not serve. -/
+theorem getBlobsV3_eq_ok_of_length_le {pool : BlobPool} {hashes : List VersionedHash}
+    (hlen : hashes.length ≤ pool.maxRequest) :
+    getBlobsV3 pool hashes = .ok (if pool.serving then
+      some (hashes.map fun hash => (pool.lookup hash).bind PooledBlob.toV2) else none) := by
+  rewrite [getBlobsV3_eq, (checkRequestSize_eq_ok_iff _ _).2 hlen]
+  rfl
+
+/-- Within the request limit, version 4 selects cells from the pool's lookups.
+
+It answers `null` if the pool does not serve. -/
+theorem getBlobsV4_eq_ok_of_length_le {pool : BlobPool} {hashes : List VersionedHash}
+    (bits : CellBitarray) (hlen : hashes.length ≤ pool.maxRequest) :
+    getBlobsV4 pool hashes bits = .ok (if pool.serving then
+      some (hashes.map fun hash =>
+        (pool.lookup hash).bind (·.toCellsAndProofsV1 (selectedCells bits)))
+      else none) := by
+  rewrite [getBlobsV4_eq, (checkRequestSize_eq_ok_iff _ _).2 hlen]
+  rfl
+
+/-! ## Dependence on the pool -/
+
+/-- Version 1 answers two requests alike on two pools that serve alike and take as many hashes.
+
+The pools must look up the hashes of the two requests alike, in order. -/
+theorem getBlobsV1_congr {pool pool' : BlobPool} {fork : Fork}
+    {hashes hashes' : List VersionedHash} (serving : pool.serving = pool'.serving)
+    (maxRequest : pool.maxRequest = pool'.maxRequest)
+    (h : hashes.map pool.lookup = hashes'.map pool'.lookup) :
+    getBlobsV1 pool fork hashes = getBlobsV1 pool' fork hashes' := by
+  by_cases hf : .fusaka ≤ fork
+  · rw [getBlobsV1_of_fusaka pool hashes hf, getBlobsV1_of_fusaka pool' hashes' hf]
+  · have hlen : hashes.length = hashes'.length := by
+      simpa only [List.length_map] using congrArg List.length h
+    have entries := congrArg (List.map fun entry =>
+      if pool.serving then entry.bind PooledBlob.toV1 else none) h
+    simp only [List.map_map, Function.comp_def] at entries
+    rw [getBlobsV1_of_lt_fusaka pool hashes (Nat.not_le.1 hf),
+      getBlobsV1_of_lt_fusaka pool' hashes' (Nat.not_le.1 hf), hlen, maxRequest, entries,
+      serving]
+
+/-- Version 2 answers two requests alike on two pools that serve alike and take as many hashes.
+
+The pools must look up the hashes of the two requests alike, in order. -/
+theorem getBlobsV2_congr {pool pool' : BlobPool} {hashes hashes' : List VersionedHash}
+    (serving : pool.serving = pool'.serving) (maxRequest : pool.maxRequest = pool'.maxRequest)
+    (h : hashes.map pool.lookup = hashes'.map pool'.lookup) :
+    getBlobsV2 pool hashes = getBlobsV2 pool' hashes' := by
+  have hlen : hashes.length = hashes'.length := by
+    simpa only [List.length_map] using congrArg List.length h
+  have entries := congrArg (List.mapM (·.bind PooledBlob.toV2)) h
+  simp only [List.mapM_map, Function.comp_def] at entries
+  rw [getBlobsV2_eq, getBlobsV2_eq, hlen, maxRequest, serving, entries]
+
+/-- Version 3 answers two requests alike on two pools that serve alike and take as many hashes.
+
+The pools must look up the hashes of the two requests alike, in order. -/
+theorem getBlobsV3_congr {pool pool' : BlobPool} {hashes hashes' : List VersionedHash}
+    (serving : pool.serving = pool'.serving) (maxRequest : pool.maxRequest = pool'.maxRequest)
+    (h : hashes.map pool.lookup = hashes'.map pool'.lookup) :
+    getBlobsV3 pool hashes = getBlobsV3 pool' hashes' := by
+  have hlen : hashes.length = hashes'.length := by
+    simpa only [List.length_map] using congrArg List.length h
+  have entries := congrArg (List.map (·.bind PooledBlob.toV2)) h
+  simp only [List.map_map, Function.comp_def] at entries
+  rw [getBlobsV3_eq, getBlobsV3_eq, hlen, maxRequest, serving, entries]
+
+/-- Version 4 answers two requests alike on two pools that serve alike and take as many hashes.
+
+The pools must look up the hashes of the two requests alike, in order. -/
+theorem getBlobsV4_congr {pool pool' : BlobPool} {hashes hashes' : List VersionedHash}
+    (bits : CellBitarray) (serving : pool.serving = pool'.serving)
+    (maxRequest : pool.maxRequest = pool'.maxRequest)
+    (h : hashes.map pool.lookup = hashes'.map pool'.lookup) :
+    getBlobsV4 pool hashes bits = getBlobsV4 pool' hashes' bits := by
+  have hlen : hashes.length = hashes'.length := by
+    simpa only [List.length_map] using congrArg List.length h
+  have entries := congrArg (List.map (·.bind (·.toCellsAndProofsV1 (selectedCells bits)))) h
+  simp only [List.map_map, Function.comp_def] at entries
+  rw [getBlobsV4_eq, getBlobsV4_eq, hlen, maxRequest, serving, entries]
 
 /-! ## The parameters as JSON -/
 
