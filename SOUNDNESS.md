@@ -12062,9 +12062,9 @@ The root of an envelope (`getExecutionPayloadEnvelopeSignature_eq_of_requestSign
 The root of proposer preferences (`proposerPreferencesSigningRoot_eq_of_requestSigningRoot`) assumes that the fork info gives, at the proposal epoch, the version that the configuration gives; when that epoch is in the next fork, the two differ, and the source does not say which the signer uses.
 The root of a bid (`getExecutionPayloadBidSignature_eq_of_requestSigningRoot`) assumes the same at the epoch of the slot of the bid; a builder that sends the fork of its head state before a fork gets the version of the old fork ([remote-signing-api#37](https://github.com/ethereum/remote-signing-api/issues/37)).
 
-From Glamsterdam, the list that a block commits to rebuilds the state after the block (`rebuildsState_of_wipeAllowed`, `Execution/Proofs/Blocks/BodyFollow.lean`).
-The successful transition bounds the number of transactions, so the position of the final system calls fits in 32 bits.
+From Glamsterdam, the list that a block commits to rebuilds the state after the block (`stateTransition_rebuild_of_wipeAllowed`, `Execution/Proofs/Blocks/BodyFollow.lean`).
 Of the state before the block, the theorem assumes only that each code matches its hash and that no account with nonce 0 has the code hash of a delegation indicator.
+It needs no bound on the number of transactions: from Fusaka, a block that passes its transition has fewer than `2^32 - 1` (`length_transactions_lt_of_stateTransition`, `Execution/Proofs/Blocks/Transition.lean`), so each position of its list fits in 32 bits.
 It also assumes that the block wipes no storage of an account that had nonce 0, no code and storage before it (`WipeAllowed`, `Execution/Proofs/Evm/Call/Rebuild.lean`).
 A creation at such an account wipes its storage, and the list records no slot that the block does not touch, so the list cannot rebuild that state.
 This is an assumption on the run of the block: the theorem reads it on the wipes that the body leaves in its block state.
@@ -12072,7 +12072,7 @@ On mainnet, the accounts of that shape are the 28 of EIP-8253, and each holds a 
 Such an account loses ether only after it signs a transaction or an authorization, each of which raises its nonce, so none of the 28 becomes empty and is deleted as one.
 Only a creation at one of them wipes its storage, and a creation reaches none of them without a spent nonce or a Keccak-256 preimage, as the paragraph on EIP-7610 under A1 explains.
 So the assumption holds on every mainnet block where no creation lands on one of the 28 accounts.
-The version for a rebuildable state (`rebuildsState_of_rebuildableBlock`) assumes instead that no such account exists, which gives the assumption on the run at once, and covers no mainnet block until a fork applies EIP-8253.
+The earlier form (`stateTransition_rebuild_of_rebuildableBlock`) assumes instead that no such account exists, which gives the assumption on the run at once, and covers no mainnet block until a fork applies EIP-8253.
 
 Whatever those hypotheses leave unproved is part of what a reader trusts.
 
