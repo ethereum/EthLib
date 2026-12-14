@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, code is an EIP-7702 delegation indicator exactly when it is the indicator of an address, and reading it gives that address back ([#6307](https://github.com/ethereum/EthLib/pull/6307)).
+  `Execution/Proofs/Evm/Call/Delegation.lean`: `isValidDelegation_eq_true_iff` (new) shows that code is valid exactly when it is the indicator of some address.
+  `delegatedAddress_eq_some_iff` and `delegatedAddress_eq_none_iff` (new) give each result of reading code.
+  `delegationIndicator_injective` (new) shows that distinct addresses have distinct indicators.
+  `getElem_delegationIndicator_marker` and `getElem_delegationIndicator_address` (new) give each of the 23 bytes of an indicator.
+  `size_delegationMarker` and `extract_delegationIndicator_marker` (new) give the size of the marker and the first three bytes of an indicator.
+  No existing statement changes.
+
 - In Lean, the BLAKE2F price in closed form, its 32-bit bound, and the output size of a successful call ([#6302](https://github.com/ethereum/EthLib/pull/6302)).
   `Execution/Proofs/Evm/Precompiles/Blake2f.lean`: `Blake2f.gasCost_of_size_ne` (new) shows that an input that is not 213 bytes long has price zero.
   `Blake2f.gasCost_eq` (new) gives the price of a 213-byte input as the gas per round times bytes 0 to 3, read big-endian, and zero otherwise.
