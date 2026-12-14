@@ -17,6 +17,8 @@ Not yet released.
   `checkBlockSlot_eq_error_iff`, `checkSourceEpoch_eq_error_iff` and `checkTargetEpoch_eq_error_iff` (new) characterize the failure of each bound.
   `checkBlock_eq_error_of_conflictsWith` and `checkAttestation_eq_error_of_isSlashableWith` (new) show that one conflicting record makes the check fail with the slashable error.
   `SignedBlockRecord.conflictsWith_eq_true_iff` and `SignedAttestationRecord.isSlashableWith_eq_true_iff` (new) spell out a conflict and a slashable pair.
+  No existing statement changes.
+
 - In Lean, what one epoch does with a ready pending deposit at the front of the queue that fits in the churn available, and when the churn available overflows ([#6292](https://github.com/ethereum/EthLib/pull/6292)).
   `Consensus/Proofs/Transition/EpochPending.lean`: `processPendingDeposits_count_lt_of_head_fits` (new) shows that, when the epoch succeeds and no validator has its key or the first one with it neither exits nor is withdrawn, applying the deposit to the state before the epoch succeeds and fewer copies of it remain in the queue.
   `processPendingDeposits_eq_of_single_fits` (new) shows that a queue of only that deposit ends empty, and the epoch is the deposit applied with no churn carried over.
