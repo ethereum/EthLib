@@ -507,9 +507,9 @@ theorem runFrames_escrow_replay_of_le {env : FrameTxEnv} {pre : List Frame}
     {s : TransactionState}
     -- A proof frame at a protocol verifier, or a `VERIFY` frame of the default code.
     --
-    -- The frames can be any list.
+    -- The frames can be any list, run alone.
     --
-    -- For the validation prefix, they run up to the first frame that sets the payer.
+    -- For the validation prefix, they run up to and including the first frame that sets the payer.
     (hshape : ∀ f ∈ pre,
       (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
       (f.mode = .verify ∧ env.tx.resolveTarget f ∉ precompileAddresses fork ∧
@@ -524,7 +524,7 @@ theorem runFrames_escrow_replay_of_le {env : FrameTxEnv} {pre : List Frame}
     (FrameLoop.start env.tx s).run none none r1 hnb hshape rfl (fun _ => rfl) hrun P hpayer).1
     enough
 
-/-- A run of frames that sets a payer fails a `VERIFY` frame above the payer's balance as escrow.
+/-- At an escrow above the payer's balance, a `VERIFY` frame of a run that sets a payer fails.
 
 The balance is the one before the run. -/
 theorem runFrames_escrow_replay_of_lt {env : FrameTxEnv} {pre : List Frame}
@@ -537,6 +537,10 @@ theorem runFrames_escrow_replay_of_lt {env : FrameTxEnv} {pre : List Frame}
     {gp1 : Nat} (gp2 : Nat) {pc1 : Address → Option Address} (pc2 : Address → Option Address)
     {s : TransactionState}
     -- A proof frame at a protocol verifier, or a `VERIFY` frame of the default code.
+    --
+    -- The frames can be any list, run alone.
+    --
+    -- For the validation prefix, they run up to and including the first frame that sets the payer.
     (hshape : ∀ f ∈ pre,
       (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
       (f.mode = .verify ∧ env.tx.resolveTarget f ∉ precompileAddresses fork ∧
@@ -551,18 +555,25 @@ theorem runFrames_escrow_replay_of_lt {env : FrameTxEnv} {pre : List Frame}
     (FrameLoop.start env.tx s).run none none r1 hnb hshape rfl (fun _ => rfl) hrun P hpayer).2
     short
 
-/-- A run of frames that sets a payer succeeds in every block that admits its budget.
+/-- At a fixed blob base fee, a run that sets a payer succeeds in each block that admits its budget.
+
+Those blocks have the verifiers and coinbase of the first run.
 
 That holds exactly when the payer's balance before the run covers the largest escrow.
 
 Each run takes the escrow and the gas price that the base fee of its block gives. -/
-theorem runFrames_all_baseFees_iff (hfork : Fork.dencun ≤ fork) {env : FrameTxEnv}
-    {pre : List Frame}
+theorem runFrames_all_baseFees_iff
+    -- Blocks carry a blob base fee from Dencun.
+    (hfork : Fork.dencun ≤ fork) {env : FrameTxEnv} {pre : List Frame}
     -- No frame is in an atomic batch.
     (hnb : ∀ f ∈ pre, f.flags.atomicBatch = false)
     {be1 : BlockEnvironment fork} {gp1 : Nat} {pc1 : Address → Option Address}
     (pc2 : Address → Option Address) {s : TransactionState}
     -- A proof frame at a protocol verifier, or a `VERIFY` frame of the default code.
+    --
+    -- The frames can be any list, run alone.
+    --
+    -- For the validation prefix, they run up to and including the first frame that sets the payer.
     (hshape : ∀ f ∈ pre,
       (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
       (f.mode = .verify ∧ env.tx.resolveTarget f ∉ precompileAddresses fork ∧
@@ -570,9 +581,11 @@ theorem runFrames_all_baseFees_iff (hfork : Fork.dencun ≤ fork) {env : FrameTx
         (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
     {r1 : FrameRun} (hrun : runFrames fork be1 env gp1 pc1 pre 0 (.start env.tx s) = .ok r1)
     {P : Address} (hpayer : r1.st.payer = some P) {maxGas blobBaseFee : Nat}
-    -- With no gas, or a blob fee above the maximum fee, no base fee gives the escrow.
+    -- With no gas, every base fee gives the blob fee as escrow, which the bound misses.
     --
-    -- These rule both out.
+    -- A blob fee above the maximum fee admits no base fee.
+    --
+    -- A valid frame transaction has a maximum gas of at least 12475.
     (gas : 0 < maxGas) (blob : frameBlobGas env.tx * blobBaseFee ≤ env.tx.fees.maxFee) :
     -- Each block has the same verifiers and coinbase, and the fixed blob base fee.
     --
