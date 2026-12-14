@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, which parent gas limits admit a gas limit that the rule accepts ([#6310](https://github.com/ethereum/EthLib/pull/6310)).
+  `Execution/Proofs/Fees/GasLimit.lean`: `Fees.GasLimit.exists_checkGasLimit_iff` (new) shows that the rule accepts some gas limit exactly when the parent's is at least 4997, and `checkGasLimit_eq_false_of_lt` (new) that it rejects every gas limit below that.
+  `exists_checkGasLimitAcross_iff_of_first_london` (new) lowers that bound to 2499 at the first London block, where the rule reads twice the parent's limit, and `exists_checkGasLimitAcross_iff_of_not_first_london` (new) keeps 4997 at every other block.
+  No existing statement changes.
+
 - In Lean, the first failed check of a point evaluation call, and from Dencun the call at address `0x0a`, by EIP-4844 ([#6308](https://github.com/ethereum/EthLib/pull/6308)).
   `Execution/Proofs/Evm/Precompiles/PointEvaluation.lean`: `PointEvaluation.pointEvaluation_eq_error_iff` (new) gives every error of a call.
   The checks come in the order length, gas, versioned hash, then the proof check, which can fail or reject.
