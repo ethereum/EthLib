@@ -3990,6 +3990,8 @@ private theorem CapStep.epochEdge {f : Fork} {a b : BeaconState preset f} {k : E
          simp only [bind_ok_iff, liftAccessor_ok] at edge
          obtain ⟨_, _, edge⟩ := edge
          split at edge
+         · cases edge
+         split at edge
          · simp only [bind_ok_iff, liftSsz_ok, pure, Except.pure, Except.ok.injEq] at edge
            obtain ⟨_, _, _, _, rfl⟩ := edge
            rfl

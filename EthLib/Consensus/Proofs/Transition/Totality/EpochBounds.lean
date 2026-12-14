@@ -194,7 +194,7 @@ private theorem history_facts {config : Config} {checks : SignatureChecks}
   have edge := action_cases.mp computed
   simp only [Edge] at edge
   split at edge
-  · obtain ⟨_, kept⟩ := processHistoricalSummariesUpdate_eq edge
+  · obtain ⟨_, _, kept⟩ := processHistoricalSummariesUpdate_eq edge
     split at kept
     · obtain ⟨_, _, _, _, pushed, same⟩ := kept
       rw [← same]
@@ -203,7 +203,7 @@ private theorem history_facts {config : Config} {checks : SignatureChecks}
       simp
     · subst kept
       exact ⟨rfl, Nat.le_succ_of_le (Nat.le_refl _), fun _ => Nat.le_succ_of_le (Nat.le_refl _)⟩
-  · obtain ⟨_, kept⟩ := processHistoricalRootsUpdate_eq (Nat.lt_of_not_le (by assumption)) edge
+  · obtain ⟨_, _, kept⟩ := processHistoricalRootsUpdate_eq (Nat.lt_of_not_le (by assumption)) edge
     split at kept
     · obtain ⟨_, _, pushed, same⟩ := kept
       rw [← same]

@@ -1097,6 +1097,8 @@ private theorem keeps_processHistoricalRootsUpdate {before : fork < .shapella}
   simp only [bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨_, _, computed⟩ := computed
   split at computed
+  · cases computed
+  split at computed
   · simp only [bind_ok_iff, liftSsz_ok, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, _, _, _, rfl⟩ := computed
     exact Keeps.of_eq rfl rfl rfl rfl rfl
