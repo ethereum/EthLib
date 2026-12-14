@@ -257,7 +257,7 @@ upstream = "As of 2026-11-11, ethereum/tests#1218 is open. It reports that the t
 # The payload does not extend the canonical chain, so the source allows ACCEPTED.
 # EthLib answers ACCEPTED, and the case lists VALID only.
 # A later release with the merged fix replaces these cases.
-# The second submission of a4 is step 7, counting from 0, in all five pinned scripts.
+# The second submission of a4 is top-level step 7, counting from 0, in all five pinned scripts.
 
 [[disagreement]]
 suite = "execution-spec-tests"
@@ -1117,6 +1117,7 @@ upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expect
 # The pinned release still holds the cases of those checks, which the later rule removes.
 # Each case supplies one more item than its preset allows, including one deposit for a limit of 0.
 # See the Gloas generators and the mainnet and minimal presets in consensus-specs v1.7.0-beta.5.
+# The SSZ error gives the limit and the count, not the list, so lists of one limit share a mismatch.
 
 [[disagreement]]
 suite = "consensus-spec-tests"

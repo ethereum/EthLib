@@ -199,14 +199,17 @@ def test_bad_pre_state(tmp_path: Path, operation: bool) -> None:
             transition.run_case("minimal", "gloas", "sanity/blocks", tmp_path)
 
 
-def test_limit_in_one_of_two_messages(tmp_path: Path) -> None:
+@pytest.mark.parametrize("run", [gossip.run_case, publish.test_case], ids=["gossip", "publish"])
+def test_limit_in_one_of_two_messages(
+    tmp_path: Path, run: Callable[[str, str, Path], None]
+) -> None:
     """A decode error in a case of two messages names no message, so it is no mismatch."""
     case = shutil.copytree(LIMIT_CASE, tmp_path / "case")
     # The same over-limit message twice: the error could come from either one.
     head, _, messages = (case / "meta.yaml").read_text(encoding="utf-8").partition("messages:\n")
     (case / "meta.yaml").write_text(f"{head}messages:\n{messages}{messages}", encoding="utf-8")
     with raises(consensus.ForkChoiceError, LIMIT_ERROR):
-        gossip.run_case("minimal", "gloas", case)
+        run("minimal", "gloas", case)
 
 
 def test_limit_in_one_of_two_blocks(tmp_path: Path) -> None:

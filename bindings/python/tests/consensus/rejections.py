@@ -295,13 +295,17 @@ def kind_of_fork_choice(code: int, message: str) -> Kind:
     return kind_of_message(message) if kind is NESTED else kind
 
 
+# The start of the message of an input that an export refuses at decoding.
+DECODE_ERROR = "input rejected: "
+
+
 def check_transition(
     error: TransitionError, case: object, check_pre: Callable[[], bytes] | None = None
 ) -> None:
     """Fail unless the helper of the source catches what it raises where EthLib rejects a case."""
     # An input refused at decoding is a difference, once the state alone is shown to decode.
     # The state can exceed the same SSZ limit as the operation or block.
-    if error.code == 0 and check_pre is not None:
+    if error.code == 0 and str(error).startswith(DECODE_ERROR) and check_pre is not None:
         check_pre()
         raise MismatchError(f"transition {error}") from error
     check(kind_of_message(str(error)), CAUGHT, case, str(error))

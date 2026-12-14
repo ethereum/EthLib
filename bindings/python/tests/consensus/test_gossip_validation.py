@@ -17,6 +17,7 @@ from json_values import as_bool, as_int, as_list, as_object, as_str
 from raising import raises
 
 from .containers import FORKS
+from .rejections import DECODE_ERROR
 from .test_data_column import replacements
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "gossip"
@@ -319,7 +320,7 @@ def gossip_input(count: int, check_store: Callable[[], object]) -> Generator[Non
     try:
         yield
     except consensus.ForkChoiceError as error:
-        if error.code == 0 and count == 1:
+        if error.code == 0 and str(error).startswith(DECODE_ERROR) and count == 1:
             check_store()
             raise archives.MismatchError(f"gossip {error}") from error
         raise
