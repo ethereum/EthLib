@@ -1277,4 +1277,110 @@ theorem stateTransition_of_simulateBlock {chain chain' : BlockChain} {base : Rec
     · exact .inr ⟨i, s, hs, he⟩
     · exact absurd he (stateTransition_ne_invalidTransaction_missingCode _ _ _ available i c)
 
+/-! ## The overrides of zero slots -/
+
+section ZeroSlots
+
+open EthLib.Execution.State (State EMPTY_ACCOUNT)
+
+/-- A fold that keeps the entries of an address, drops them at the address, and keeps them out.
+
+It drops the empty account with the empty storage. -/
+private theorem foldl_drops {α : Type} {a : Address} (F : State → Address × α → State)
+    (keep : ∀ s x, x.1 ≠ a →
+      (F s x).accounts[a]? = s.accounts[a]? ∧ (F s x).storage[a]? = s.storage[a]?)
+    (stay : ∀ s x, s.accounts[a]? = none → s.storage[a]? = none →
+      (F s x).accounts[a]? = none ∧ (F s x).storage[a]? = none)
+    (drop : ∀ s x, x.1 = a → s.accounts[a]? = some EMPTY_ACCOUNT → s.storage[a]? = some ∅ →
+      (F s x).accounts[a]? = none ∧ (F s x).storage[a]? = none)
+    (l : List (Address × α)) (hl : a ∈ l.map (·.1)) (s : State)
+    (h0 : s.accounts[a]? = some EMPTY_ACCOUNT) (h1 : s.storage[a]? = some ∅) :
+    (l.foldl F s).accounts[a]? = none ∧ (l.foldl F s).storage[a]? = none := by
+  -- Once dropped, the entries stay out for the rest of the fold.
+  have out : ∀ (l : List (Address × α)) (s : State), s.accounts[a]? = none →
+      s.storage[a]? = none →
+      (l.foldl F s).accounts[a]? = none ∧ (l.foldl F s).storage[a]? = none := by
+    intro l
+    induction l with
+    | nil => exact fun s h0 h1 => ⟨h0, h1⟩
+    | cons x l ih =>
+      intro s h0 h1
+      obtain ⟨k0, k1⟩ := stay s x h0 h1
+      exact ih _ k0 k1
+  induction l generalizing s with
+  | nil => simp at hl
+  | cons x l ih =>
+    rw [List.foldl_cons]
+    by_cases hx : x.1 = a
+    · obtain ⟨k0, k1⟩ := drop s x hx h0 h1
+      exact out l _ k0 k1
+    · obtain ⟨k0, k1⟩ := keep s x hx
+      have hl' : a ∈ l.map (·.1) := by
+        simp only [List.map_cons, List.mem_cons] at hl
+        rcases hl with hl | hl
+        · exact absurd hl.symm hx
+        · exact hl
+      exact ih hl' _ (k0.trans h0) (k1.trans h1)
+
+/-- From Spurious Dragon, an override that sets only zero slots creates no account.
+
+The address has no account and no storage before, and the override sets no nonce, balance or code.
+
+The slots come from `state` or from `stateDiff`. -/
+theorem overrideState_zero_slots {fork : Fork} (hf : .spuriousDragon ≤ fork) {before : State}
+    {overrides : List (Address × AccountOverride)} (hnodup : (overrides.map (·.1)).Nodup)
+    {a : Address} {o : AccountOverride} (hmem : (a, o) ∈ overrides)
+    (hacc : before.accounts[a]? = none) (hsto : before.storage[a]? = none)
+    (hn : o.nonce = none) (hb : o.balance = none) (hc : o.code = none)
+    {slots : List (Bytes32 × U256)}
+    (hs : o.storage = some (.full slots) ∨ o.storage = some (.diff slots))
+    (hz : ∀ p ∈ slots, p.2 = 0) :
+    (overrideState fork before overrides).accounts[a]? = none ∧
+      (overrideState fork before overrides).storage[a]? = none := by
+  -- The override of the address alone creates the empty account, with the empty storage.
+  obtain ⟨st, hst, happly⟩ :
+      ∃ st, o.storage = some st ∧ st.apply (before.storage.getD a ∅) = ∅ := by
+    have he : before.storage.getD a ∅ = ∅ := by
+      simp [Std.ExtTreeMap.getD_eq_getD_getElem?, hsto]
+    rcases hs with h | h
+    · exact ⟨_, h, by rw [he]; exact (StorageOverride.apply_zero_slots hz).1⟩
+    · exact ⟨_, h, by rw [he]; exact (StorageOverride.apply_zero_slots hz).2⟩
+  have hchg : o.changesState = true := by simp [AccountOverride.changesState, hst]
+  obtain ⟨m0, m1⟩ := applyOverrides_mem_maps before hnodup hmem
+  have h0 : (applyOverrides before overrides).accounts[a]? = some EMPTY_ACCOUNT := by
+    rw [m0]
+    simp [applyAccountOverride, hchg, hn, hb, hc, State.getAccountOptional, hacc]
+    rfl
+  have h1 : (applyOverrides before overrides).storage[a]? = some ∅ := by
+    rw [m1]
+    simp [applyAccountOverride, hchg, hst, happly]
+  unfold overrideState
+  dsimp only
+  split
+  next hlt => exact absurd hlt (Std.not_lt.mpr hf)
+  refine foldl_drops _ ?_ ?_ ?_ overrides (List.mem_map_of_mem hmem) _ h0 h1
+  -- An entry of another address keeps the account and the storage of this one.
+  · rintro s ⟨a', o'⟩ ha'
+    dsimp only at ha' ⊢
+    split
+    · split
+      · simp [Std.ExtTreeMap.getElem?_erase, ha']
+      · exact ⟨rfl, rfl⟩
+    · exact ⟨rfl, rfl⟩
+  -- No entry brings back an account or a storage that is gone.
+  · rintro s ⟨a', o'⟩ hs0 hs1
+    dsimp only
+    split
+    · split
+      · simp [Std.ExtTreeMap.getElem?_erase, hs0, hs1]
+      · exact ⟨hs0, hs1⟩
+    · exact ⟨hs0, hs1⟩
+  -- The entry of this address removes the empty account that it created.
+  · rintro s ⟨a', o'⟩ ha' hs0 hs1
+    dsimp only at ha' ⊢
+    subst ha'
+    simp [hacc, hs0, hs1, EMPTY_ACCOUNT, Std.ExtTreeMap.getD_eq_getD_getElem?]
+
+end ZeroSlots
+
 end EthLib.Execution.Rpc

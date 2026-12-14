@@ -4660,6 +4660,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- An override in `eth_simulateV1` that sets a storage slot to zero leaves no entry for the slot.
+  A slot with no entry reads 0.
+  `StorageOverride.apply` (`Execution/Rpc/Simulate.lean`) inserted the zero word.
+  The state root drops it, but the removal of an empty account reads the storage.
+  From Spurious Dragon, an override removes an account that it creates and leaves empty.
+  So `{"state": {slot: 0}}` or `{"stateDiff": {slot: 0}}` on an address without an account left the empty account in the state.
+  The state root and the block hash then differed from those of `{"state": {}}`.
+  `debug_traceCall` applies the same overrides, so its call ran with that empty account too.
+  Migration: expect an override of only zero slots at an address without an account to leave no account there.
+  In Lean, `StorageOverride.apply_full_ne_zero` and `StorageOverride.apply_diff_ne_zero` (new, `Execution/Proofs/Rpc/Simulate.lean`) state that `state` produces a storage free of zero words, and that `stateDiff` preserves one.
+  `StorageOverride.getElem?_apply_full` and `StorageOverride.getElem?_apply_diff` (new, same file) give each slot after an override whose slots are named once.
+  `StorageOverride.apply_zero_slots` (new, same file) states that an override whose writes are all zero leaves the empty storage empty, and `applyOverrides_mem_maps` (same file) is public.
+  `overrideState_zero_slots` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) states that from Spurious Dragon such an override creates no account.
+
 - A GRAFT for a joined topic from a peer with a negative score adds the peer to no mesh ([#6372](https://github.com/ethereum/EthLib/pull/6372)).
   Under [gossipsub v1.1, "Score Thresholds"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds), the heartbeat prunes such a peer from the mesh.
   It also ignores the peer when looking for peers to graft, and emits no peer exchange towards it.

@@ -9245,6 +9245,12 @@ Once it is, a transaction whose fee cap is 0 pays at a base fee of 0 (`paidBaseF
 The check of the base fee, the purchase of the gas and the settlement read that base fee, by definition.
 The base fee of the block, which BASEFEE reads, stays unchanged, since the block environment is not modified.
 
+An override that sets a storage slot to zero leaves no entry for the slot, since a slot never written reads 0.
+So `state` stores no zero word, and `stateDiff` keeps a storage free of zero words (`StorageOverride.apply_full_ne_zero`, `StorageOverride.apply_diff_ne_zero`).
+With each slot named once, a slot that `state` or `stateDiff` sets to zero has no entry, whatever the storage before (`StorageOverride.getElem?_apply_full`, `StorageOverride.getElem?_apply_diff`).
+From Spurious Dragon, an override of only zero slots creates no account at an address without an account or storage (`overrideState_zero_slots`, `Proofs/Rpc/SimulateBlocks.lean`).
+The override must set no nonce, balance or code.
+
 Block times strictly increase, and a block without a time comes a block time after the block before it, as the notes and the [schema of the time](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml#L116-L119) say.
 The block time is 12 seconds by default, that of Mainnet.
 

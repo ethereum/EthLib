@@ -592,6 +592,34 @@ def test_override_creates_account() -> None:
     assert rpc.apply_overrides(state, moved) == _root(ALLOC)
 
 
+# An address that has no account on the test chain.
+ABSENT: Final = f"0x{0xC3:040x}"
+
+
+def _absent_override(override: Mapping[str, Any]) -> tuple[str, str]:
+    """The state root and the hash of a simulated block that overrides the absent account."""
+    payload = {"blockStateCalls": [{"stateOverrides": {ABSENT: override}}]}
+    (text,) = replay_chain().serve([_request(payload)])
+    assert text is not None
+    (block,) = json.loads(text)["result"]
+    root, hash_ = block["stateRoot"], block["hash"]
+    assert isinstance(root, str)
+    assert isinstance(hash_, str)
+    return root, hash_
+
+
+@pytest.mark.parametrize("field", ["state", "stateDiff"])
+def test_zero_slots_create_no_account(field: str) -> None:
+    """A slot set to zero holds no storage, so an override of only zero slots leaves no account.
+
+    From Spurious Dragon, an override removes an account that it creates and leaves empty.
+    """
+    untouched = _absent_override({})
+    # The empty storage creates the account, and the override removes it again.
+    assert _absent_override({"state": {}}) == untouched
+    assert _absent_override({field: {_slot(1): _slot(0), _slot(2): _slot(0)}}) == untouched
+
+
 REJECTED = [
     pytest.param(
         {ADDRESS: {"balance": "0x1", "bogusField": "0x1"}},
