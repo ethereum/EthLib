@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Evm.FrameApproval
+import EthLib.Execution.Proofs.State.Tracker
 
 /-!
 # Proofs: the authorization and payment rules of `APPROVE`
@@ -127,7 +128,8 @@ private theorem attemptApproval_approved_rules {fork : Fork} {state state1 : Tra
         nonceStateGas state view.env.tx ≤ pool ∧
         pool1 = pool - nonceStateGas state view.env.tx ∧
         ¬(view.env.tx.nonceKeys.isEmpty = true ∧
-          MAX_NONCE_SEQ ≤ (state.getAccount view.env.tx.sender).nonce)) ∧
+          MAX_NONCE_SEQ ≤ (state.getAccount view.env.tx.sender).nonce) ∧
+        ∃ consumed, consumeNonceSet fork state view.env.tx = .ok consumed) ∧
       (scope.testBit 0 = false →
         state1 = state ∧ pool1 = pool ∧
         st1 = { st with senderApproved := true }) := by
@@ -258,7 +260,7 @@ private theorem attemptApproval_approved_rules {fork : Fork} {state state1 : Tra
                     dsimp only at h
                     injection h with _ hpool1 hst1
                     refine ⟨hflag, hpayerNone, hord, hsolv, ?_, Nat.le_of_not_lt hpool,
-                      hpool1.symm, hnovf⟩
+                      hpool1.symm, hnovf, s1, rfl⟩
                     rw [← hst1]
           · intro hb0f
             have hb1 : scope.testBit 1 = true := testBit_one_of_bounds h1 h2 hb0f
@@ -553,5 +555,83 @@ theorem attemptApproval_eq_approved_of_payment {fork : Fork}
     ite_eq_right hnonceBad, ite_eq_right hpoolBad, hconsume]
   dsimp only
   rw [hsetBal]
+
+/-- An approval with payment is refused when the target's balance is below the escrow. -/
+theorem attemptApproval_eq_refused_of_balance_lt {fork : Fork} {state : TransactionState}
+    {view : FrameView} (pool : Nat) (st : FrameTxState) {scope : Nat} {frame : Frame}
+    (hframe : view.frame? = some frame) (hpay : scope.testBit 0 = true)
+    (hlow : (state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat <
+      view.env.maxCost) :
+    attemptApproval fork state view pool st scope = .refused := by
+  dsimp only [attemptApproval, Id.run, bind, pure]
+  rw [hframe]
+  simp only [hpay, hlow, or_true, and_self, ↓reduceIte, ite_self]
+
+/-- An accepted approval without payment holds again at another escrow, at any state.
+
+It reads neither the escrow nor the state, and takes the same state gas and approvals. -/
+theorem attemptApproval_withMaxCost_of_noPayment {fork : Fork} {state state1 : TransactionState}
+    {view : FrameView} {pool pool1 : Nat} {st st1 : FrameTxState} {scope : Nat}
+    (h : attemptApproval fork state view pool st scope = .approved state1 pool1 st1)
+    (noPayment : scope.testBit 0 = false) (cost : Nat) (other : TransactionState) :
+    attemptApproval fork other { view with env := { view.env with maxCost := cost } } pool st
+      scope = .approved other pool1 st1 := by
+  obtain ⟨frame, hframe, h1, h3, hexec, -, hnoPayment⟩ := attemptApproval_approved_rules h
+  obtain ⟨-, rfl, rfl⟩ := hnoPayment noPayment
+  have two : scope = 2 := by
+    rcases (show scope = 1 ∨ scope = 2 ∨ scope = 3 by omega) with rfl | rfl | rfl
+    · exact absurd noPayment (by decide)
+    · rfl
+    · exact absurd noPayment (by decide)
+  subst two
+  obtain ⟨flag, notYet, sender, -⟩ := hexec (by decide)
+  exact attemptApproval_eq_approved_of_noPayment hframe flag notYet sender
+
+/-- An accepted approval with payment holds again at an escrow that its target covers.
+
+It runs at the same state, and takes the same state gas and approvals. -/
+theorem attemptApproval_withMaxCost_of_le {fork : Fork} {state state1 : TransactionState}
+    {view : FrameView} {pool pool1 : Nat} {st st1 : FrameTxState} {scope : Nat} {frame : Frame}
+    (h : attemptApproval fork state view pool st scope = .approved state1 pool1 st1)
+    (hframe : view.frame? = some frame) (payment : scope.testBit 0 = true) {cost : Nat}
+    (enough : cost ≤ (state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat) :
+    ∃ state2, attemptApproval fork state { view with env := { view.env with maxCost := cost } }
+      pool st scope = .approved state2 pool1 st1 := by
+  have hframe' : ({ view with env := { view.env with maxCost := cost } } : FrameView).frame? =
+      some frame := hframe
+  obtain ⟨frame', hframe'', -, h3, hexec, hpayment, -⟩ := attemptApproval_approved_rules h
+  rw [hframe] at hframe''
+  cases hframe''
+  obtain ⟨flag, payerNone, order, solvent, -, fits, -, nonce, consumed, hconsume⟩ :=
+    hpayment payment
+  have hexec' : scope.testBit 1 = true → frame.flags.approveExecution = true ∧
+      st.senderApproved = false ∧ view.env.tx.resolveTarget frame = view.env.tx.sender :=
+    fun e => ⟨(hexec e).1, (hexec e).2.1, (hexec e).2.2.1⟩
+  have hnonce : view.env.tx.nonceKeys.isEmpty = true →
+      (state.getAccount view.env.tx.sender).nonce < MAX_NONCE_SEQ :=
+    fun e => Nat.lt_of_not_ge fun ge => nonce ⟨e, ge⟩
+  -- The escrow is collected by a balance write, which always succeeds.
+  obtain ⟨paid, hpaid⟩ := TransactionState.modifyState_isOk (fork := fork) (tx := consumed)
+    (address := view.env.tx.resolveTarget frame)
+    (f := fun account => .ok { account with
+      balance := BitVec.ofNat 256
+        ((state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat - cost) })
+    rfl
+  obtain ⟨paid1, hpaid1⟩ := TransactionState.modifyState_isOk (fork := fork) (tx := consumed)
+    (address := view.env.tx.resolveTarget frame)
+    (f := fun account => .ok { account with
+      balance := BitVec.ofNat 256
+        ((state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat -
+          view.env.maxCost) })
+    rfl
+  have again := attemptApproval_eq_approved_of_payment (pool := pool) (state2 := paid) hframe' h3
+    payment flag hexec' payerNone order enough hnonce fits hconsume hpaid
+  -- The first approval fixes the pool and the approvals that the replay records.
+  have before := attemptApproval_eq_approved_of_payment (view := view) (pool := pool)
+    (state2 := paid1) hframe h3 payment flag hexec' payerNone order solvent hnonce fits hconsume
+    hpaid1
+  rw [h] at before
+  cases before
+  exact ⟨paid, again⟩
 
 end EthLib.Execution.Evm
