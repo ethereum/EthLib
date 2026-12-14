@@ -95,9 +95,9 @@ The report itself also prints the number of rules at each fork.
 | dencun | 1650 | 139 |
 | pectra | 1676 | 139 |
 | fusaka | 1681 | 139 |
-| glamsterdam | 1804 | 146 |
-| hegota | 1801 | 151 |
-| pq | 1796 | 164 |
+| glamsterdam | 1803 | 146 |
+| hegota | 1800 | 151 |
+| pq | 1795 | 164 |
 <!-- end generated -->
 
 EthLib holds only some rules of PQ, and a rule it lacks reads PQ as Heze.

@@ -279,10 +279,12 @@ def empty (preset : Preset) (fork : Fork) : ExecutionRequests preset fork where
 
 /-- From Gloas: the requests in the form of a fork from Gloas on.
 
-A list that the fork lacks is dropped, and a list that the requests lack is empty. -/
+A list that the target fork lacks is dropped, and a list that the requests lack is empty. -/
 def toFork {preset : Preset} {fork : Fork} (requests : ExecutionRequests preset fork)
     (target : Fork) (gloas : .glamsterdam ≤ target) : ExecutionRequests preset target where
-  -- The lists of every fork keep their requests, within the limits that every fork shares.
+  -- The lists of every fork keep their requests.
+  --
+  -- From Gloas the deposits have no limit, and the other two lists keep the limits of every fork.
   deposits := ⟨requests.deposits.data,
     withinBound_forkLimit_none fun before => absurd gloas (Nat.not_le_of_lt before)⟩
   withdrawals :=

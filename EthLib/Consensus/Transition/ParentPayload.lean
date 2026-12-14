@@ -56,7 +56,6 @@ So a deposit never meets a preregistration of its key from its own payload.
 namespace EthLib.Consensus
 
 open Base Serialization.Ssz.SszType
-open Serialization.Ssz (withinBound_forkLimit_none withinBound_forkLimit_same)
 
 variable {preset : Preset} {fork : Base.Fork}
 

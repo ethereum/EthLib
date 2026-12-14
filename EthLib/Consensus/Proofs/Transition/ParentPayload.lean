@@ -153,9 +153,9 @@ theorem parentRequestsRoot_of_heze_parent {parentBid : ExecutionPayloadBid prese
   simp only [notPq, ↓reduceIte, not_and]
   exact fun _ before => absurd late (UInt64.not_le.mpr before)
 
-/-- The requests of Gloas, converted to a later fork, keep their five lists.
+/-- The requests of Gloas, converted to a fork from Gloas on, keep their five lists.
 
-Each list that the later fork adds is empty. -/
+Each list that a later fork adds is empty. -/
 theorem ExecutionRequests.toFork_of_glamsterdam (requests : ExecutionRequests preset .glamsterdam)
     (target : Base.Fork) (gloas : .glamsterdam ≤ target) :
     let converted := requests.toFork target gloas
