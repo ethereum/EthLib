@@ -9,11 +9,11 @@ public import EthLib.Execution.Proofs.Evm.Logic.Callee
 
 When a creation deposits the output of its init code as code, and what it pays.
 
-Before Glamsterdam, the rules here use one counter of gas.
+The rules from Glamsterdam hold for every gas meter, and the others for one counter of gas.
 
 Sources: [EIP-170][eip170], [EIP-3541][eip3541], [EIP-7954][eip7954] and [EIP-8037][eip8037].
 
-EIP-8037 is in Last Call.
+EIP-7954 and EIP-8037 are in Last Call.
 
 [eip170]: https://eips.ethereum.org/EIPS/eip-170#specification
 [eip3541]: https://eips.ethereum.org/EIPS/eip-3541#specification

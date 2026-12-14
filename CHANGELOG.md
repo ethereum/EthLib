@@ -9,10 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, when a creation deposits its code from Glamsterdam, and what the deposit charges ([#6276](https://github.com/ethereum/EthLib/pull/6276)).
-  `Execution/Proofs/Evm/Logic/Deposit.lean`: `depositCode_of_maxCodeSize_lt` (new) shows that an output of more than 65536 bytes fails out of gas before any charge.
-  `depositCode_of_chargeCodeDeposit_ok` (new) shows that an output of at most 65536 bytes deposits once its charge succeeds.
-  `chargeCodeDeposit_ok_iff` (new) shows that the charge succeeds exactly when the gas left pays 6 gas a word for the hash, and the reservoir with the rest of the gas left pays 1530 state gas a byte.
+- In Lean, two cases of the deposit of the code of a creation from Glamsterdam, and when its charge succeeds ([#6276](https://github.com/ethereum/EthLib/pull/6276)).
+  `Execution/Proofs/Evm/Logic/Deposit.lean`: `depositCode_of_maxCodeSize_lt` (new) shows that an output of more than 65536 bytes that does not start with `0xEF` fails out of gas before any charge.
+  `depositCode_of_chargeCodeDeposit_ok` (new) shows that an output of at most 65536 bytes that does not start with `0xEF` deposits once its charge succeeds.
+  `chargeCodeDeposit_ok_iff` (new) shows when that charge succeeds, on the meter of EIP-8037.
+  The gas left must pay 6 gas a word for the hash, and the reservoir with the rest of the gas left must pay 1530 state gas a byte.
   `maxCodeSize_eq` (new, `Execution/Proofs/Evm/Gas/Prices.lean`) gives the code-size limit of each fork.
   No existing statement changes.
 
