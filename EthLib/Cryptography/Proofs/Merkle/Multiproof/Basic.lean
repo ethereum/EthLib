@@ -22,7 +22,8 @@ namespace EthLib.Cryptography.Merkle
 /-- A lookup finds a key exactly when some entry has that key.
 
 So the nodes given to a rebuild are found by their positions. -/
-theorem lookup_isSome_iff_mem {β γ : Type} [BEq β] [LawfulBEq β] {l : List (β × γ)} {k : β} :
+theorem lookup_isSome_iff_mem {β γ : Type} [BEq β] [LawfulBEq β]
+    {l : List (β × γ)} {k : β} :
     (l.lookup k).isSome ↔ k ∈ l.map Prod.fst := by
   rw [List.lookup_isSome_iff, List.mem_map]
   -- A lawful equality test on keys is equality of keys.
@@ -61,7 +62,8 @@ theorem lookup_of_mem_nodup {β γ : Type} [BEq β] [LawfulBEq β] {l : List (β
 /-- A key with no repeat in a list of keys finds the value zipped with it.
 
 So each opened node, opened once, is read back with its own value. -/
-theorem lookup_zip_getElem {β γ : Type} [BEq β] [LawfulBEq β] {keys : List β} {values : List γ}
+theorem lookup_zip_getElem {β γ : Type} [BEq β] [LawfulBEq β]
+    {keys : List β} {values : List γ}
     (unique : keys.Nodup) (rest : List (β × γ)) {i : Nat} (hk : i < keys.length)
     (hv : i < values.length) :
     (keys.zip values ++ rest).lookup keys[i] = some values[i] := by
@@ -147,8 +149,8 @@ theorem filter_covers_isEmpty {L : List Position} {c : Position} :
 /-- A helper found below a node lies below it, with an opened node below its sibling only. -/
 theorem helpers_go_spec : ∀ (l j : Nat) (L : List Position) (q : Position),
     q ∈ helpers.go L l j →
-      q.level < l ∧ (⟨l, j⟩ : Position).IsAncestor q ∧ (∃ p ∈ L, q.sibling.IsAncestor p) ∧
-        ∀ p ∈ L, ¬ q.IsAncestor p := by
+      q.level < l ∧ (⟨l, j⟩ : Position).IsAncestor q ∧
+        (∃ p ∈ L, q.sibling.IsAncestor p) ∧ ∀ p ∈ L, ¬ q.IsAncestor p := by
   intro l
   induction l with
   | zero => intro j L q member; simp [helpers.go] at member
@@ -191,24 +193,23 @@ theorem helpers_go_spec : ∀ (l j : Nat) (L : List Position) (q : Position),
       · exact below _ (Position.isAncestor_left l j) inner
       · exact below _ (Position.isAncestor_right l j) inner
 
-/-- Under a node holding the opened nodes, each node opened only below its sibling is a helper. -/
-theorem mem_helpers_go : ∀ (l j : Nat) (L : List Position) (q : Position),
-    (∀ p ∈ L, (⟨l, j⟩ : Position).IsAncestor p) → q.level < l →
-      (⟨l, j⟩ : Position).IsAncestor q → (∃ p ∈ L, q.sibling.IsAncestor p) →
-        (∀ p ∈ L, ¬ q.IsAncestor p) → q ∈ helpers.go L l j := by
+/-- A node below the starting node is a helper if only its sibling has an opened node. -/
+private theorem mem_helpers_go_of_spec : ∀ (l j : Nat) (L : List Position) (q : Position),
+    q.level < l → (⟨l, j⟩ : Position).IsAncestor q →
+      (∃ p ∈ L, q.sibling.IsAncestor p) → (∀ p ∈ L, ¬ q.IsAncestor p) →
+        q ∈ helpers.go L l j := by
   intro l
   induction l with
-  | zero => intro j L q _ low; omega
+  | zero => intro j L q low; omega
   | succ l ih =>
-    intro j L q inside low under ⟨p, hp, sp⟩ none
+    intro j L q low under ⟨p, hp, sp⟩ none
     -- A child of the node on the side of `q`, and the other child.
-    have side : ∀ c c' : Position, c.level = l → c'.level = l → c.sibling = c' →
-        (⟨l + 1, j⟩ : Position).IsAncestor c → c.IsAncestor q →
+    have side : ∀ c c' : Position, c.level = l → c.sibling = c' → c.IsAncestor q →
         (q = c ∧ (L.filter fun p => c.covers p).isEmpty = true ∧
             (L.filter fun p => c'.covers p).isEmpty = false) ∨
           ((L.filter fun p => c.covers p).isEmpty = false ∧
             q ∈ helpers.go (L.filter fun p => c.covers p) l c.index) := by
-      intro c c' level level' sibling parent cq
+      intro c c' level sibling cq
       obtain ⟨cl, ci⟩ := c
       replace level : l = cl := level.symm
       subst level
@@ -223,27 +224,50 @@ theorem mem_helpers_go : ∀ (l j : Nat) (L : List Position) (q : Position),
         have cs := cq.sibling (by dsimp only; omega)
         have member := mem_filter_covers.mpr ⟨hp, cs.trans sp⟩
         refine .inr ⟨by simpa using List.ne_nil_of_mem member, ?_⟩
-        exact ih ci _ q (fun p hp => (mem_filter_covers.mp hp).2) (by omega) cq ⟨p, member, sp⟩
+        exact ih ci _ q (by omega) cq ⟨p, member, sp⟩
           (fun p hp => none p (mem_filter_covers.mp hp).1)
     simp only [helpers.go]
     rcases under.child (by omega) with left | right
-    · rcases side _ _ rfl rfl (Position.sibling_left l j) (Position.isAncestor_left l j) left with
+    · rcases side _ _ rfl (Position.sibling_left l j) left with
         ⟨rfl, empty, full⟩ | ⟨full, inner⟩
       · simp [empty, full]
-      · cases right : (L.filter fun p => (⟨l, 2 * j + 1⟩ : Position).covers p).isEmpty <;>
+      · cases (L.filter fun p => (⟨l, 2 * j + 1⟩ : Position).covers p).isEmpty <;>
           simp [full, inner]
-    · rcases side _ _ rfl rfl (Position.sibling_right l j) (Position.isAncestor_right l j)
-        right with ⟨rfl, empty, full⟩ | ⟨full, inner⟩
+    · rcases side _ _ rfl (Position.sibling_right l j) right with
+        ⟨rfl, empty, full⟩ | ⟨full, inner⟩
       · simp [empty, full]
-      · cases left : (L.filter fun p => (⟨l, 2 * j⟩ : Position).covers p).isEmpty <;>
+      · cases (L.filter fun p => (⟨l, 2 * j⟩ : Position).covers p).isEmpty <;>
           simp [full, inner]
+
+/-- Under a node holding the opened nodes, each node opened only below its sibling is a helper. -/
+theorem mem_helpers_go : ∀ (l j : Nat) (L : List Position) (q : Position),
+    (∀ p ∈ L, (⟨l, j⟩ : Position).IsAncestor p) → q.level < l →
+      (⟨l, j⟩ : Position).IsAncestor q → (∃ p ∈ L, q.sibling.IsAncestor p) →
+        (∀ p ∈ L, ¬ q.IsAncestor p) → q ∈ helpers.go L l j :=
+  fun l j L q _ => mem_helpers_go_of_spec l j L q
+
+/-- Below the starting node, a helper has an opened node below its sibling but none below itself. -/
+theorem helpers_go_iff {l j : Nat} {opened : List Position} {q : Position} :
+    q ∈ helpers.go opened l j ↔
+      q.level < l ∧ (⟨l, j⟩ : Position).IsAncestor q ∧
+        (∃ p ∈ opened, q.sibling.IsAncestor p) ∧ ∀ p ∈ opened, ¬ q.IsAncestor p :=
+  ⟨helpers_go_spec l j opened q,
+    fun ⟨low, under, sibling, absent⟩ =>
+      mem_helpers_go_of_spec l j opened q low under sibling absent⟩
+
+/-- Below the root, a helper has an opened node below its sibling but none below itself. -/
+theorem helpers_iff {h : Nat} {opened : List Position} {q : Position} :
+    q ∈ helpers h opened ↔
+      q.level < h ∧ (⟨h, 0⟩ : Position).IsAncestor q ∧
+        (∃ p ∈ opened, q.sibling.IsAncestor p) ∧ ∀ p ∈ opened, ¬ q.IsAncestor p := by
+  rw [helpers, List.mem_mergeSort, helpers_go_iff]
 
 /-- A helper sits below level `h`, has an opened node below its sibling, and none below itself. -/
 theorem helpers_spec {h : Nat} {opened : List Position} {q : Position}
     (member : q ∈ helpers h opened) :
-    q.level < h ∧ (∃ p ∈ opened, q.sibling.IsAncestor p) ∧ ∀ p ∈ opened, ¬ q.IsAncestor p := by
-  obtain ⟨low, -, sibling, none⟩ :=
-    helpers_go_spec h 0 opened q (List.mem_mergeSort.mp member)
+    q.level < h ∧ (∃ p ∈ opened, q.sibling.IsAncestor p) ∧
+      ∀ p ∈ opened, ¬ q.IsAncestor p := by
+  obtain ⟨low, -, sibling, none⟩ := helpers_iff.mp member
   exact ⟨low, sibling, none⟩
 
 /-- A path node of opened nodes in the tree is in the tree. -/
@@ -268,7 +292,8 @@ It needs every opened node in the tree of height `h`. -/
 theorem mem_helpers {h : Nat} {opened : List Position}
     (inside : ∀ p ∈ opened, (⟨h, 0⟩ : Position).IsAncestor p) {q : Position} :
     q ∈ helpers h opened ↔
-      q ∈ (opened.flatMap (pathTo h)).map Position.sibling ∧ q ∉ opened.flatMap (pathTo h) := by
+      q ∈ (opened.flatMap (pathTo h)).map Position.sibling ∧
+        q ∉ opened.flatMap (pathTo h) := by
   constructor
   · -- The sibling is a path node, and no opened node lies below the helper.
     intro member
@@ -282,8 +307,8 @@ theorem mem_helpers {h : Nat} {opened : List Position}
     obtain ⟨r, onPath, rfl⟩ := List.mem_map.mp sibling
     obtain ⟨p, hp, rp, low⟩ := mem_paths.mp onPath
     have root := (inside p hp).of_both rp (Nat.le_of_lt low)
-    refine List.mem_mergeSort.mpr (mem_helpers_go h 0 opened r.sibling inside (by simpa using low)
-      (root.sibling low) ⟨p, hp, by simpa using rp⟩ fun p' hp' above => outside ?_)
+    refine helpers_iff.mpr ⟨by simpa using low, root.sibling low,
+      ⟨p, hp, by simpa using rp⟩, fun p' hp' above => outside ?_⟩
     exact mem_paths.mpr ⟨p', hp', above, by simpa using low⟩
 
 /-- The helpers found below a node repeat no position. -/
@@ -342,7 +367,8 @@ theorem nodup_opened_helpers {h : Nat} {opened : List Position} (unique : opened
 So a rebuild reads every node given, and none hides another below it. -/
 theorem helpers_antichain {h : Nat} {opened : List Position}
     (antichain : ∀ a ∈ opened, ∀ b ∈ opened, a.IsAncestor b → a = b) :
-    ∀ a ∈ opened ++ helpers h opened, ∀ b ∈ opened ++ helpers h opened, a.IsAncestor b → a = b := by
+    ∀ a ∈ opened ++ helpers h opened, ∀ b ∈ opened ++ helpers h opened,
+      a.IsAncestor b → a = b := by
   -- A node strictly above a helper is above its sibling, so above an opened node.
   have climb : ∀ {a b : Position}, b ∈ helpers h opened → a.IsAncestor b → a ≠ b →
       ∃ p ∈ opened, a.IsAncestor p ∧ p.level ≤ b.level ∧ b.level < a.level := by
@@ -510,7 +536,8 @@ theorem rebuild_go_filter : ∀ (l j : Nat) (nodes : List (Position × α))
       -- The nodes below a child are below the node, so the filter keeps them.
       have keepLeft : ∀ e ∈ nodes, (⟨l, 2 * j⟩ : Position).IsAncestor e.1 → P e = true :=
         fun e he below => keep e he ((Position.isAncestor_left l j).trans below)
-      have keepRight : ∀ e ∈ nodes, (⟨l, 2 * j + 1⟩ : Position).IsAncestor e.1 → P e = true :=
+      have keepRight : ∀ e ∈ nodes,
+          (⟨l, 2 * j + 1⟩ : Position).IsAncestor e.1 → P e = true :=
         fun e he below => keep e he ((Position.isAncestor_right l j).trans below)
       -- Each child of the filtered rebuild reads the same nodes as the child of the other one.
       have left : (rebuild.go hash ((nodes.filter P).filter fun e =>
@@ -596,7 +623,8 @@ theorem rebuild_go_induction (P : Position → α → Prop) {nodes : List (Posit
 
 /-- A rebuild determines a region whose nodes are given or have both children in the region. -/
 theorem rebuild_go_isSome {nodes : List (Position × α)} (S : Position → Prop)
-    (frontier : ∀ r, S r → (nodes.lookup r).isSome ∨ (1 ≤ r.level ∧ S r.left ∧ S r.right)) :
+    (frontier : ∀ r, S r →
+      (nodes.lookup r).isSome ∨ (1 ≤ r.level ∧ S r.left ∧ S r.right)) :
     ∀ l j, S ⟨l, j⟩ → ((rebuild.go hash nodes l j).run).isSome
   | 0, j, inside => by
     -- At level 0 the node must be given, since it has no children.
@@ -643,6 +671,66 @@ theorem rebuild_go_agrees {h : Nat} {t : Position → α} (consistent : Consiste
   have right := above.trans (Position.isAncestor_of_parent (Position.right_parent (by omega)))
   rw [consistent p low above, ha left, hb right]
 
+/-- The opened nodes and their helpers determine their subtree. -/
+private theorem rebuild_go_isSome_of_opened {l j : Nat} {opened : List Position}
+    {nodes : List (Position × α)} (nonempty : opened ≠ [])
+    (inside : ∀ p ∈ opened, (⟨l, j⟩ : Position).IsAncestor p)
+    (given : ∀ p ∈ opened ++ helpers.go opened l j, (nodes.lookup p).isSome) :
+    ((rebuild.go hash nodes l j).run).isSome := by
+  let S : Position → Prop := fun r =>
+    (nodes.lookup r).isSome ∨ ∃ p ∈ opened, r.IsAncestor p ∧ r.level ≤ l
+  refine rebuild_go_isSome hash S (fun r inS => ?_) l j ?_
+  · rcases inS with found | ⟨p, hp, rp, top⟩
+    · exact .inl found
+    by_cases hr : r ∈ opened
+    · exact .inl (given r (List.mem_append_left _ hr))
+    -- A path node outside the opening sits strictly above its opened node.
+    have above : p.level < r.level :=
+      Nat.lt_of_not_le fun le => hr (rp.eq_of_level_le le ▸ hp)
+    obtain ⟨k, rfl⟩ := rp
+    obtain ⟨k, rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by simp at above; omega⟩
+    have low : (p.ancestor k).level < l := by simp at top ⊢; omega
+    have onPath : (p.ancestor k).IsAncestor p := ⟨k, rfl⟩
+    -- Each child is on a path or is a helper for the path through the other child.
+    have child : ∀ c : Position, c.parent = p.ancestor (k + 1) → S c := by
+      intro c parent
+      rcases Position.eq_or_eq_sibling_of_parent_eq (b := p.ancestor k) (by simpa using parent)
+        with rfl | rfl
+      · exact .inr ⟨p, hp, onPath, Nat.le_of_lt low⟩
+      · have siblingLow : (p.ancestor k).sibling.level < l := by
+          simpa only [Position.sibling_level] using low
+        by_cases path : ∃ p' ∈ opened, (p.ancestor k).sibling.IsAncestor p'
+        · obtain ⟨p', hp', qp'⟩ := path
+          exact .inr ⟨p', hp', qp', Nat.le_of_lt siblingLow⟩
+        · have under := (inside p hp).of_both onPath (Nat.le_of_lt low)
+          have helper : (p.ancestor k).sibling ∈ helpers.go opened l j :=
+            helpers_go_iff.mpr ⟨siblingLow, under.sibling low,
+              ⟨p, hp, by simpa only [Position.sibling_sibling] using onPath⟩,
+              fun p' hp' qp' => path ⟨p', hp', qp'⟩⟩
+          exact .inl (given _ (List.mem_append_right _ helper))
+    have nonzero : (p.ancestor (k + 1)).level ≠ 0 := by simp
+    exact .inr ⟨by simp; omega, child _ (Position.left_parent nonzero),
+      child _ (Position.right_parent nonzero)⟩
+  · obtain ⟨p, hp⟩ := List.exists_mem_of_ne_nil opened nonempty
+    exact .inr ⟨p, hp, inside p hp, Nat.le_refl l⟩
+
+/-- An honest node table that contains the opened nodes and their helpers rebuilds the subtree.
+
+The table can have repeated positions and entries outside the subtree. -/
+theorem rebuild_complete (leaves : Nat → Id α) {l j : Nat} {opened : List Position}
+    {nodes : List (Position × α)} (nonempty : opened ≠ [])
+    (inside : ∀ p ∈ opened, (⟨l, j⟩ : Position).IsAncestor p)
+    (agree : ∀ e ∈ nodes, e.2 = (node hash leaves e.1).run)
+    (given : ∀ p ∈ opened ++ helpers.go opened l j, p ∈ nodes.map Prod.fst) :
+    (rebuild.go hash nodes l j).run = some (node hash leaves ⟨l, j⟩).run := by
+  obtain ⟨v, rebuilt⟩ := Option.isSome_iff_exists.mp
+    (rebuild_go_isSome_of_opened (nodes := nodes) hash nonempty inside fun p hp =>
+      lookup_isSome_iff_mem.mpr (given p hp))
+  have eq := rebuild_go_induction hash (fun p v => v = (node hash leaves p).run) (nodes := nodes)
+    agree (fun p _ _ low ha hb => by
+      rw [ha, hb, node_children_run hash leaves (p := p) (by omega)]) l j v rebuilt
+  rw [rebuilt, eq]
+
 /-- Any values for one or more opened nodes in the tree and for their helpers rebuild a root. -/
 theorem multiproofRoot_isSome {h : Nat} {opened : List Position} {values helperValues : List α}
     (nonempty : opened ≠ []) (inside : ∀ p ∈ opened, (⟨h, 0⟩ : Position).IsAncestor p)
@@ -650,42 +738,14 @@ theorem multiproofRoot_isSome {h : Nat} {opened : List Position} {values helperV
     (helperCount : helperValues.length = (helpers h opened).length) :
     ((multiproofRoot hash h opened values helperValues).run).isSome := by
   let nodes := opened.zip values ++ (helpers h opened).zip helperValues
-  -- The zips keep every position, since the counts match.
   have keys : nodes.map Prod.fst = opened ++ helpers h opened := by
     simp [nodes, List.map_fst_zip, valueCount, helperCount]
-  -- The region: the nodes given, and every ancestor of an opened node up to the root.
-  let S : Position → Prop := fun r =>
-    r ∈ opened ++ helpers h opened ∨ ∃ p ∈ opened, r.IsAncestor p ∧ r.level ≤ h
-  refine rebuild_go_isSome hash S (fun r inS => ?_) h 0 ?_
-  · by_cases given : r ∈ opened ++ helpers h opened
-    · exact .inl (lookup_isSome_iff_mem.mpr (keys ▸ given))
-    obtain ⟨p, hp, rp, top⟩ := inS.resolve_left given
-    -- A path node that is not given sits strictly above its opened node.
-    have distinct : r ≠ p := fun same => given (List.mem_append_left _ (same ▸ hp))
-    have above : p.level < r.level :=
-      Nat.lt_of_not_le fun le => distinct (rp.eq_of_level_le le)
-    -- Its child on the side of the opened node is a path node below level `h`.
-    obtain ⟨k, rfl⟩ := rp
-    obtain ⟨k, rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by simp at above; omega⟩
-    have onPath : p.ancestor k ∈ opened.flatMap (pathTo h) :=
-      mem_paths.mpr ⟨p, hp, ⟨k, rfl⟩, by simp at top ⊢; omega⟩
-    -- Each child is that path node or its sibling, which is a path node or a helper.
-    have child : ∀ c : Position, c.parent = p.ancestor (k + 1) → S c := by
-      intro c parent
-      rcases Position.eq_or_eq_sibling_of_parent_eq (b := p.ancestor k) (by simpa using parent)
-        with rfl | rfl
-      · exact .inr ⟨p, hp, ⟨k, rfl⟩, by simp at top ⊢; omega⟩
-      · by_cases path : (p.ancestor k).sibling ∈ opened.flatMap (pathTo h)
-        · obtain ⟨q, hq, cq, low⟩ := mem_paths.mp path
-          exact .inr ⟨q, hq, cq, Nat.le_of_lt low⟩
-        · exact .inl (List.mem_append_right _
-            ((mem_helpers inside).mpr ⟨List.mem_map_of_mem onPath, path⟩))
-    have low : (p.ancestor (k + 1)).level ≠ 0 := by simp
-    exact .inr ⟨by simp; omega, child _ (Position.left_parent low),
-      child _ (Position.right_parent low)⟩
-  · -- The root is an ancestor of any opened node.
-    obtain ⟨p, hp⟩ := List.exists_mem_of_ne_nil opened nonempty
-    exact .inr ⟨p, hp, inside p hp, Nat.le_refl h⟩
+  refine rebuild_go_isSome_of_opened (nodes := nodes) hash nonempty inside fun p hp =>
+    lookup_isSome_iff_mem.mpr ?_
+  rw [keys]
+  rcases List.mem_append.mp hp with member | member
+  · exact List.mem_append_left _ member
+  · exact List.mem_append_right _ (List.mem_mergeSort.mpr member)
 
 /-- Completeness: an honest multiproof, read from a consistent tree, rebuilds its root.
 
@@ -711,6 +771,18 @@ theorem multiproofRoot_node (leaves : Nat → Id α) {h : Nat} {opened : List Po
         ((helpers h opened).map fun p => (node hash leaves p).run)).run =
       some (root hash leaves h).run :=
   multiproofRoot_complete hash (node_consistent hash leaves h) nonempty inside
+
+/-- An honest multiproof rebuilds the root when every opened position is within the tree bounds. -/
+theorem multiproofRoot_node_of_bounds (leaves : Nat → Id α) {h : Nat} {opened : List Position}
+    (nonempty : opened ≠ [])
+    (bounds : ∀ p ∈ opened, p.level ≤ h ∧ p.index < 2 ^ (h - p.level)) :
+    (multiproofRoot hash h opened (opened.map fun p => (node hash leaves p).run)
+        ((helpers h opened).map fun p => (node hash leaves p).run)).run =
+      some (root hash leaves h).run := by
+  apply multiproofRoot_node hash leaves nonempty
+  intro p hp
+  obtain ⟨low, index⟩ := bounds p hp
+  exact Position.isAncestor_iff.mpr ⟨low, (Nat.div_eq_of_lt index).symm⟩
 
 /-- A multiproof of one node in the tree, with one value per level above it, is its climb.
 
