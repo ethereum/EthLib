@@ -88,7 +88,7 @@ def runPrecompile (fork : Fork) (address : Nat) (evm : Evm fork Meter) : Option 
 
 /-- A precompile run gives a frame in one of three cases.
 
-A failure halts the frame, and a paid price stops it with the output of the precompile. -/
+A failed precompile and an unpaid price halt the frame; a paid price stops it with the output. -/
 theorem runPrecompile_eq_some_iff {address : Nat} {evm after : Evm fork Meter} :
     runPrecompile fork address evm = some after ↔
       -- A failed precompile halts the frame with the precompile error of its address.
