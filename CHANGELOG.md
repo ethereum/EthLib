@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a frame transaction enters its block exactly when its checks pass, and otherwise fails with the error of the first check that fails ([#6353](https://github.com/ethereum/EthLib/pull/6353)).
+  `Execution/Proofs/Transactions/FrameInclusion.lean`: `checkFrameInclusion_eq_ok_iff` and `checkFrameInclusion_eq_error_iff` (new) characterize the result in the order of the checks: the fork, the static rules, the gas capacity, the fees and the nonces.
+  `checkGasCapacity_eq_error_iff` (new) gives the error of the capacity check: execution gas, then state gas, then blob gas.
+  `checkFrameInclusion_checkNonceSet` (new) gives the nonce check of a passing transaction.
+  `checkFrameInclusion_baseFee_le` (new), with `frameFees_baseFee_le` (new) in `Execution/Proofs/Transactions/FrameFees.lean`, shows that the price per gas of a frame transaction is at least the base fee.
+  `checkFrameInclusion_frameFees` moves from `Execution/Proofs/Transactions/FrameGasBound.lean`, with the same statement.
+  No existing statement changes.
+
 - In Lean on the PQ branch, a frame transaction whose prefix sets a payer gets past it again at another escrow exactly when the payer covers it ([#6299](https://github.com/ethereum/EthLib/pull/6299)).
   `Execution/Proofs/Transactions/FrameReservation.lean`: `runFrames_append_of_ok` and `runFrames_append_of_error` (new) split a run after a prefix of proof and `VERIFY` frames outside atomic batches.
   `runFrames_escrow_replay_of_le` (new) states the replay on the run of all the frames; at an escrow above the payer's balance, `runFrames_escrow_replay_of_lt` (new) shows that a `VERIFY` frame of the prefix fails.

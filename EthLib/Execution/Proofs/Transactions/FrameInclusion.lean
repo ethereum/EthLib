@@ -13,9 +13,10 @@ A frame transaction enters its block when the fork, static rules, gas, fees and 
 
 When it fails, it reports the error of the first failing check in that order.
 
-Source: [EIP-8141][eip-8141] and [EIP-8250][eip-8250].
+Source: [EIP-8141, block-level gas accounting][gas], [fee budget][fee] and [EIP-8250][eip-8250].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#block-level-gas-accounting
+[gas]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#block-level-gas-accounting
+[fee]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#fee-budget
 [eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#stateful-validity
 -/
 
@@ -92,17 +93,18 @@ theorem checkGasCapacity_of_le {fork : Fork} {env : BlockEnvironment fork}
 
 /-! ## Passing inclusion -/
 
-/-- A frame transaction enters its block exactly when all five checks pass.
+/-- A frame transaction enters its block with a result exactly when its checks pass with it.
 
-The fork is Hegotá or later, and the static rules, gas capacity, fees and nonces pass.
+The static rules, the gas capacity, the fees and the nonces pass.
+
+The result holds the bound on the fork, so the fork needs no condition of its own.
 
 The result records the sender's legacy nonce and the post-check state. -/
 theorem checkFrameInclusion_eq_ok_iff {fork : Fork} {chainId : UInt64}
     {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
     {tx : FrameTransaction} {included : FrameIncluded fork} :
     checkFrameInclusion chainId env used state tx = .ok included ↔
-      Fork.hegota ≤ fork ∧
-        checkFrameTransaction fork chainId tx = .ok included.validation ∧
+      checkFrameTransaction fork chainId tx = .ok included.validation ∧
         (frameReservations included.validation tx).1 ≤ env.gasLimit - used.execution ∧
         (frameReservations included.validation tx).2 ≤ env.gasLimit - used.state ∧
         calculateTotalBlobGas (.frame tx) ≤ maxBlobGasPerBlock env - used.blob ∧
@@ -112,7 +114,7 @@ theorem checkFrameInclusion_eq_ok_iff {fork : Fork} {chainId : UInt64}
         checkNonceSet (state.recordAccountRead tx.sender) tx = .ok included.state := by
   unfold checkFrameInclusion
   by_cases hf : Fork.hegota ≤ fork
-  · simp only [hf, ↓reduceDIte, true_and]
+  · simp only [hf, ↓reduceDIte]
     constructor
     · intro h
       obtain ⟨validation, hv, h⟩ := bind_ok_iff.mp h
@@ -131,9 +133,7 @@ theorem checkFrameInclusion_eq_ok_iff {fork : Fork} {chainId : UInt64}
         bind_ok_iff.mpr ⟨(), checkGasCapacity_ok_iff.mpr ⟨h1, h2, h3⟩,
           bind_ok_iff.mpr ⟨fees, mapError_ok_iff.mpr hfee,
             bind_ok_iff.mpr ⟨checked, mapError_ok_iff.mpr hnonce, rfl⟩⟩⟩⟩
-  · simp only [hf, ↓reduceDIte, false_and, iff_false]
-    intro h
-    cases h
+  · exact absurd included.since hf
 
 /-- A frame transaction that may enter its block passes its static rules and fits in the block.
 
@@ -146,7 +146,7 @@ theorem checkFrameInclusion_ok {fork : Fork} {chainId : UInt64} {env : BlockEnvi
       (frameReservations included.validation tx).1 ≤ env.gasLimit - used.execution ∧
       (frameReservations included.validation tx).2 ≤ env.gasLimit - used.state ∧
       calculateTotalBlobGas (.frame tx) ≤ maxBlobGasPerBlock env - used.blob := by
-  obtain ⟨-, hv, h1, h2, h3, -⟩ := checkFrameInclusion_eq_ok_iff.mp h
+  obtain ⟨hv, h1, h2, h3, -⟩ := checkFrameInclusion_eq_ok_iff.mp h
   exact ⟨hv, h1, h2, h3⟩
 
 /-- The checks of a frame transaction compute its fees at the base fees of the block. -/
@@ -156,7 +156,15 @@ theorem checkFrameInclusion_frameFees {fork : Fork} {chainId : UInt64}
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
     frameFees tx included.validation.maxGas (baseFeeOf env) (blobGasPriceOf env) =
       .ok included.fees :=
-  (checkFrameInclusion_eq_ok_iff.mp h).2.2.2.2.2.1
+  (checkFrameInclusion_eq_ok_iff.mp h).2.2.2.2.1
+
+/-- The checks of a frame transaction end on the state that the nonce check returns. -/
+theorem checkFrameInclusion_checkNonceSet {fork : Fork} {chainId : UInt64}
+    {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
+    {tx : FrameTransaction} {included : FrameIncluded fork}
+    (h : checkFrameInclusion chainId env used state tx = .ok included) :
+    checkNonceSet (state.recordAccountRead tx.sender) tx = .ok included.state :=
+  (checkFrameInclusion_eq_ok_iff.mp h).2.2.2.2.2.2
 
 /-- A frame transaction that may enter its block pays at least the base fee per gas. -/
 theorem checkFrameInclusion_baseFee_le {fork : Fork} {chainId : UInt64}
@@ -176,9 +184,9 @@ theorem checkFrameInclusion_of_checkGasCapacity {fork : Fork} {chainId : UInt64}
     (hcapacity : checkGasCapacity env other (frameReservations included.validation tx).1
       (frameReservations included.validation tx).2 (calculateTotalBlobGas (.frame tx)) = .ok ()) :
     checkFrameInclusion chainId env other state tx = .ok included := by
-  obtain ⟨hf, hv, -, -, -, hfee, hleg, hnonce⟩ := checkFrameInclusion_eq_ok_iff.mp h
+  obtain ⟨hv, -, -, -, hfee, hleg, hnonce⟩ := checkFrameInclusion_eq_ok_iff.mp h
   obtain ⟨h1, h2, h3⟩ := checkGasCapacity_ok_iff.mp hcapacity
-  exact checkFrameInclusion_eq_ok_iff.mpr ⟨hf, hv, h1, h2, h3, hfee, hleg, hnonce⟩
+  exact checkFrameInclusion_eq_ok_iff.mpr ⟨hv, h1, h2, h3, hfee, hleg, hnonce⟩
 
 /-- A frame transaction that may enter its block may enter it, with the same result, after less gas.
 
@@ -254,14 +262,6 @@ theorem checkFrameInclusion_eq_error_iff {fork : Fork} {chainId : UInt64}
     simp only [hf, ↓reduceDIte, hlt, true_and, false_and, or_false, throw, throwThe,
       MonadExceptOf.throw, Except.error.injEq]
     exact eq_comm
-
-/-- Before Hegotá, a frame transaction fails its inclusion as an unsupported transaction type. -/
-theorem checkFrameInclusion_of_lt_hegota {fork : Fork} {chainId : UInt64}
-    {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
-    {tx : FrameTransaction} (hfork : fork < .hegota) :
-    checkFrameInclusion chainId env used state tx =
-      .error (.transaction (.unsupportedType FRAME_TX_TYPE)) :=
-  checkFrameInclusion_eq_error_iff.mpr (.inl ⟨hfork, rfl⟩)
 
 /-- A frame transaction fails its inclusion with a rule of the transaction, or for gas left. -/
 theorem checkFrameInclusion_error {fork : Fork} {chainId : UInt64} {env : BlockEnvironment fork}

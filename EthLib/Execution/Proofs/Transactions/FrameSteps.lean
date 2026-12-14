@@ -78,7 +78,7 @@ theorem checkFrameInclusion_sameWrites {chainId : UInt64} {env : BlockEnvironmen
     {included : FrameIncluded fork}
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
     SameWrites included.state state ∧ included.state.parent = state.parent := by
-  obtain ⟨hw, hp, -⟩ := sameWrites_checkNonceSet (checkFrameInclusion_eq_ok_iff.mp h).2.2.2.2.2.2.2
+  obtain ⟨hw, hp, -⟩ := sameWrites_checkNonceSet (checkFrameInclusion_checkNonceSet h)
   exact ⟨hw.trans (SameWrites.recordAccountRead _ _), hp⟩
 
 /-- The checks of a frame transaction keep the created accounts. -/
@@ -87,7 +87,7 @@ theorem checkFrameInclusion_createdAccounts {chainId : UInt64} {env : BlockEnvir
     {included : FrameIncluded fork}
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
     included.state.createdAccounts = state.createdAccounts :=
-  (sameWrites_checkNonceSet (checkFrameInclusion_eq_ok_iff.mp h).2.2.2.2.2.2.2).2.2
+  (sameWrites_checkNonceSet (checkFrameInclusion_checkNonceSet h)).2.2
 
 /-- Recording the reads of a list of keys of the nonce manager keeps the pending code hashes. -/
 theorem pendingCode_recordNonceReads (state : TransactionState) (sender : Address) :
@@ -103,7 +103,7 @@ theorem checkFrameInclusion_pendingCode {chainId : UInt64} {env : BlockEnvironme
     {included : FrameIncluded fork}
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
     included.state.pendingCode = state.pendingCode := by
-  have hc := (checkFrameInclusion_eq_ok_iff.mp h).2.2.2.2.2.2.2
+  have hc := checkFrameInclusion_checkNonceSet h
   unfold checkNonceSet at hc
   split at hc
   · obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
@@ -126,7 +126,7 @@ theorem checkFrameInclusion_readsMore {chainId : UInt64} {env : BlockEnvironment
     | nil => exact fun s => .refl s
     | cons key keys ih =>
       exact fun s => (TransactionState.ReadsMore.recordStorageRead _ _ _).trans (ih _)
-  have hc := (checkFrameInclusion_eq_ok_iff.mp h).2.2.2.2.2.2.2
+  have hc := checkFrameInclusion_checkNonceSet h
   refine (TransactionState.ReadsMore.recordAccountRead _ tx.sender).trans ?_
   unfold checkNonceSet at hc
   split at hc

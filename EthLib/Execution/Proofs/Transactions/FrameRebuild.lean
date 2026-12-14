@@ -56,7 +56,7 @@ theorem checkFrameInclusion_rebuildState {chainId : UInt64} {env : BlockEnvironm
     RebuildState fork block included.state := by
   have vread : RebuildState fork block (state.recordAccountRead tx.sender) :=
     valid.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
-  obtain ⟨hw, hp, hc⟩ := sameWrites_checkNonceSet (checkFrameInclusion_eq_ok_iff.mp h).2.2.2.2.2.2.2
+  obtain ⟨hw, hp, hc⟩ := sameWrites_checkNonceSet (checkFrameInclusion_checkNonceSet h)
   exact vread.of_sameWrites hw hp hc
 
 /-! ## The pending code hashes -/
