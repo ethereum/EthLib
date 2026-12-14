@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, for one claim, the multi-item verifier returns a Boolean verdict exactly when the single-item verifier returns the same one ([#6328](https://github.com/ethereum/EthLib/pull/6328)).
+  `Serialization/Proofs/Ssz/Merkle/Singleton.lean`: `verifyMerkleMultiproof_singleton_iff` (new) adds the converse of `verifyMerkleMultiproof_singleton`, for both verdicts.
+  The two verifiers can report different length errors.
+  No existing statement changes.
+
 - In Lean, when the EVM word export succeeds, and what the export of immediate depths returns ([#6324](https://github.com/ethereum/EthLib/pull/6324)).
   `Execution/Proofs/Exports/Evm.lean`: `wordOp_isSome_iff` (new) shows that an instruction has a word of its operands alone exactly when its byte is in `0x01..0x0b` or `0x10..0x1e`.
   `wordOpOf_exists_ok_iff` (new) shows that the word export succeeds exactly for at most three operands and an opcode in those ranges.

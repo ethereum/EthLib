@@ -134,9 +134,7 @@ theorem verifyMerkleMultiproof_singleton {leaf root : Bytes} {proof : List Bytes
     calculateMultiMerkleRootUnchecked_singleton rebuilt, single, Bind.bind, Except.bind, pure,
     Except.pure]
 
-/-- A multiproof with one claim gives a Boolean verdict exactly when the branch gives it.
-
-A length error can have a different name in the two verifiers. -/
+/-- With one claim, the multi-item and single-item verifiers give the same Boolean verdict. -/
 theorem verifyMerkleMultiproof_singleton_iff {leaf root : Bytes} {proof : List Bytes}
     {index : Nat} {verdict : Bool} :
     verifyMerkleMultiproof [leaf] proof [index] root = .ok verdict ↔
@@ -152,13 +150,14 @@ theorem verifyMerkleMultiproof_singleton_iff {leaf root : Bytes} {proof : List B
   have two := rejectRelated_valid (getHelperIndices_ok found).1 index (by simp)
   rw [getHelperIndices_singleton] at found
   obtain ⟨rfl, -, -⟩ := getBranchIndices_eq found
-  -- The one-way theorem fixes the branch verdict once the branch succeeds.
+  -- The index, length and width checks passed, so the branch rebuilds a root too.
   have single : calculateMerkleRoot leaf proof index = .ok (climbBranch index 0 leaf proof) :=
     calculateMerkleRoot_eq_ok_iff.mpr ⟨two, by simpa using count,
       (checkChunks_ok_iff _).mp leafWidth leaf (by simp), (checkChunks_ok_iff _).mp widths, rfl⟩
   have answer : verifyMerkleProof leaf proof index root =
       .ok (climbBranch index 0 leaf proof == root) := by
     simp [verifyMerkleProof, single, bind, Except.bind, pure, Except.pure]
+  -- The one-way theorem carries the branch verdict to the multiproof, which fixes it.
   exact answer.trans ((verifyMerkleMultiproof_singleton answer).symm.trans multi)
 
 end EthLib.Serialization.Ssz

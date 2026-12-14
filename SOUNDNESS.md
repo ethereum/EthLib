@@ -165,8 +165,8 @@ It rests on `climb_binding`, above.
 `climbBranchM_binding` states the binding of the climb for any node hash.
 `findBranchCollision_valid_of_width` states the collision for any hash with 32-byte digests.
 
-For one claim, the branch and multiproof verifiers return the same Boolean verdict whenever either gives one.
-`verifyMerkleMultiproof_singleton_iff` (`Proofs/Ssz/Merkle/Singleton.lean`) covers both verdicts.
+For one claim, the single-item and multi-item verifiers return the same Boolean verdict whenever either gives one (`verifyMerkleMultiproof_singleton_iff`, `Proofs/Ssz/Merkle/Singleton.lean`).
+So an accepted multiproof of one claim is an accepted branch, and branch binding applies to it.
 The two verifiers can report different length errors.
 
 Multiproof binding is `verifyMerkleMultiproof_binding` and `verifyMerkleMultiproof_overlap_binding` (`Proofs/Ssz/Merkle/MultiproofBinding.lean`).
