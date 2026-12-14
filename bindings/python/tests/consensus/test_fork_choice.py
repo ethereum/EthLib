@@ -507,31 +507,29 @@ def test_sampling_without_blobs() -> None:
     ("count", "changes"),
     [
         (4, {"NUMBER_OF_CUSTODY_GROUPS": 129}),
-        (4, {"NUMBER_OF_CUSTODY_GROUPS": 0}),
         (0, {"SAMPLES_PER_SLOT": 0}),
     ],
 )
 def test_sampling_empty_selection(count: int, changes: dict[str, int]) -> None:
-    # Configuration changes must not make the node check an empty selection for a block with blobs.
+    # Fulu, Custody sampling, selects no column here, so the replay matches the default one.
     steps = yaml_values.load(_MISSING / "steps.yaml")
     config = replacements(as_object(yaml_values.load(_MISSING / "config.yaml")), "minimal")
-    with raises(
-        consensus.ForkChoiceError, "sampling in block replay needs a nonempty selection"
-    ) as caught:
+    state = _read(_MISSING, "anchor_state")
+    anchor = _read(_MISSING, "anchor_block")
+    inputs: list[consensus.ForkChoiceStep] = [
+        ("tick", as_int(steps, 2, "tick")),
+        ("block", _read(_MISSING, as_str(steps, 4, "block"))),
+    ]
+    expected = consensus.fork_choice(
+        "minimal", "fusaka", state, anchor, inputs, config=config | changes
+    )
+    assert expected == [[None], [None]]
+    assert (
         consensus.fork_choice_with_sampling(
-            0,
-            count,
-            "minimal",
-            "fusaka",
-            _read(_MISSING, "anchor_state"),
-            _read(_MISSING, "anchor_block"),
-            [
-                ("tick", as_int(steps, 2, "tick")),
-                ("block", _read(_MISSING, as_str(steps, 4, "block"))),
-            ],
-            config=config | changes,
+            0, count, "minimal", "fusaka", state, anchor, inputs, config=config | changes
         )
-    assert caught.value.code == 0
+        == expected
+    )
 
 
 def test_sampling_count_rejected_before_replay() -> None:

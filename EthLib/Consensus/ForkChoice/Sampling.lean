@@ -6,9 +6,11 @@ public import EthLib.Consensus.ForkChoice.Handlers
 /-!
 # Sampling columns for fork choice
 
-From Fulu a node samples at least the columns of its selected groups at every slot.
+From Fulu, [EIP-7594] asks a node to sample at least the columns of its selected groups.
 
-[EIP-7594](https://eips.ethereum.org/EIPS/eip-7594#specification) describes the sampling rule.
+Added to the requests of a node, each of them must then be available for data with blobs.
+
+[EIP-7594]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-7594.md#specification
 -/
 
 @[expose] public section

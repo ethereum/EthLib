@@ -2172,13 +2172,11 @@ Both revisions state the sampling size and the success of sampling without a req
 
 The data check of the fork choice reads the columns of a block from a source that stands for the network.
 The same sources give the indices of the columns that the node samples for the block, since consensus-specs leaves the retrieval of the columns to the implementation.
-A caller that supplies this list directly must include the sampling columns of the node.
-An empty list checks no column.
+EthLib does not check that this list is the sampling columns of the node: the theorems hold for every list, and a node that samples no column checks no column.
 
-`BlockSources.withSampling` (`Consensus/ForkChoice/Sampling.lean`) adds the sampling columns of a node to the list for each block.
-It takes the node ID, custody group count and search fuel and computes the selection before the source returns any columns.
-`BlockSources.withSampling_eq_ok_iff` and `BlockSources.withSampling_eq_error_iff` (`Consensus/Proofs/ForkChoice/Sampling.lean`) show that it keeps the original requests after the selection and passes on any search error.
-The caller supplies the configuration and the advertised custody group count.
+`BlockSources.withSampling` (`Consensus/ForkChoice/Sampling.lean`) puts the sampling columns of a node in front of the list for each block.
+It takes the node ID, custody group count and search fuel, and computes the selection before the source returns any columns.
+`BlockSources.withSampling_eq_ok_iff` (`Consensus/Proofs/ForkChoice/Sampling.lean`) characterizes it, so the sampling columns are in the list and the theorems on the custody columns below apply.
 
 At Fulu the check of a block runs `isSampledDataAvailable` with the commitments of its body, and from Gloas the check of a payload runs `isSampledPayloadDataAvailable` with those of the bid of its block.
 Both run `sampledColumnsAvailable` (`Consensus/ForkChoice/Handlers.lean`).
@@ -2196,19 +2194,11 @@ Their default replay (`Consensus/Exports/ForkChoice.lean`) samples exactly the c
 This follows from the construction of the sources, which no theorem states.
 `sampledColumnsAvailable_of_indices`, `isDataAvailable_of_indices` and `validatePayloadData_of_indices` show that, when the list is the indices of the returned columns, the checks check every returned column, so the replay gives the outcomes of checking each column.
 
-The Python function `get_sampling_columns` gives the selection of a node under the named configuration.
-At Fulu, `fork_choice_with_sampling` adds that selection to the requests of each step, with the configuration of the replay.
-EthLib requires this replay to sample at least one group, even with a custom configuration.
-The total number of groups must be positive and must not exceed the number of columns.
-Otherwise a block with blobs could pass without a single sampled column.
-The replay accepts sidecars with a block only, so this entry point rejects forks that check them with a payload envelope.
-The test `test_missing_sampling_columns` passes a Fulu block with blobs and a source that returns no columns.
-The default replay accepts that block, and the replay for a node reports the missing columns and keeps the head at the anchor.
-
-With the selection added, `onBlock_samplingColumns` shows that at Fulu an accepted new block with blobs has a valid sidecar for each selected column.
-From Gloas, `onExecutionPayloadEnvelope_samplingColumns` gives the same guarantee for an accepted envelope when the block state in the store has a bid with blobs.
-From Heze it requires that the store holds no verified payload for the block yet.
-Neither theorem assumes that the original requests include the selection.
+The Python function `fork_choice_with_sampling` replays the same steps at Fulu with the sampling columns of a node added.
+It keeps one custody group count for the whole run.
+A Fulu block with blobs whose step lacks one of those columns then fails, where the default replay can accept it.
+The replay accepts sidecars with a block only, so this entry point rejects the other forks.
+No vector reaches the error on a missing sampled column; the theorems and the test `test_missing_sampling_columns` cover it.
 
 For a block with blobs, a passing check gives a valid sidecar for each custody column (`custodyColumns_available_of_sampled`).
 This assumes that both searches succeed and the checked list includes the sampling columns of the node.

@@ -66,14 +66,14 @@ def test_compute_columns_for_custody_group(preset, case):
 @pytest.mark.parametrize("count", [0, 4, 8])
 def test_sampling_minimum(preset: str, count: int) -> None:
     # Fulu, Custody sampling, selects at least eight groups, with one column per group.
-    # SHA-256 of IDs 0 to 7 as 32 little-endian bytes gives these groups before sorting.
+    # SHA-256 of IDs 0 to 7, first 8 bytes little-endian, modulo 128, gives these groups unsorted.
     groups = [102, 1, 87, 17, 75, 42, 19, 117]
     assert consensus.get_sampling_columns(0, count, preset) == sorted(groups)
 
 
 @pytest.mark.parametrize(("preset", "case"), _cases("get_custody_groups"))
 def test_sampling_columns(preset: str, case: Path) -> None:
-    # The Fulu vectors give the expected groups for every count at or above the minimum.
+    # The Fulu vectors give the groups, here equal to the columns, for counts of 8 or more.
     # For a smaller count, derive the eight groups independently from the same node ID.
     meta = _meta(case)
     node_id, count = as_int(meta, "node_id"), as_int(meta, "custody_group_count")

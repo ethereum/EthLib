@@ -325,13 +325,6 @@ private def replayForNode (args : ForkChoiceArgs)
     | some (nodeId, count) => do
       -- The replay can supply columns with a block, but not with a payload envelope.
       unless fork = .fusaka do rejectArgument none "sampling in block replay needs Fulu"
-      -- A replay for a node requires a nonempty selection, even with configuration changes.
-      --
-      -- Select at least one group, and require at least one column per group.
-      let groups := config.NUMBER_OF_CUSTODY_GROUPS
-      unless 0 < DataAvailability.samplingSize config count ∧
-          0 < groups ∧ groups ≤ preset.NUMBER_OF_COLUMNS do
-        rejectArgument none "sampling in block replay needs a nonempty selection"
       -- An invalid selection is an error of the call, before any step can fail.
       toResult none ((BlockSources.withSampling (fork := fork) config preset nodeId count
         custodyFuel).mapError fun e => UnreadArgument.mk (custodyErrorText e))
@@ -346,13 +339,14 @@ def forkChoice (args : ForkChoiceArgs) : Result (List (List StepOutcome)) :=
 /-- At Fulu, check the sampling columns of a node as well as each column a step supplies. -/
 def forkChoiceWithSampling (args : DataAvailability.NodeID × UInt64 × ForkChoiceArgs) :
     Result (List (List StepOutcome)) :=
-  replayForNode args.2.2 (some (args.1, args.2.1))
+  let (nodeId, count, rest) := args
+  replayForNode rest (some (nodeId, count))
 
 /-- The handler outcomes of a Fulu fork choice case with the sampling columns of a node.
 
 The node ID and custody group count precede the usual arguments of the replay.
 
-An invalid selection fails the call with code 0. -/
+A fork other than Fulu, or a failed selection, fails the call with code 0. -/
 @[export eth_consensus_fork_choice_with_sampling]
 def forkChoiceWithSamplingExport (args : PyValue) : Result PyValue :=
   pyExport forkChoiceWithSampling args

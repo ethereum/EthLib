@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `BlockSources.withSampling` (new, `Consensus/ForkChoice/Sampling.lean`) adds the sampling columns of a node to its fork choice requests, keeping any other requests ([#6347](https://github.com/ethereum/EthLib/pull/6347)).
+  `BlockSources.withSampling_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/Sampling.lean`) characterizes it.
+  In Python, `consensus.get_sampling_columns` (new) returns the selection, and `consensus.fork_choice_with_sampling` (new) requires it in a Fulu fork choice replay.
 - In Lean, the finalized checkpoint of a validated run from genesis is slack-finalized in the Casper FFG model, with weights from that run and the votes of the blocks between its consecutive states ([#6345](https://github.com/ethereum/EthLib/pull/6345)).
   `Run.checkpointWeights` (new, `Consensus/Proofs/Transition/FfgRun.lean`) takes the effective balances just before a step of the run moves the epoch, when that state records the checkpoint root for its current or previous epoch.
   `Run.stepVotes` (new, same file) takes the votes of any block that leads from one state of the run to the next.
@@ -379,12 +382,6 @@ Not yet released.
   `getDataColumnSidecars_error_count_of_ne` (new, `Consensus/Proofs/DataAvailability/Column.lean`) gives the count error before Gloas when the rows and commitments differ in count.
   `Base.mapM_eq_error_of_getElem` (new, `Base/Proofs/MapM.lean`) shows that a map fails with the error of its first failing input.
   No existing statement changes.
-
-- In Lean, `BlockSources.withSampling` adds a node's sampling columns to its fork choice requests, keeping any other requests.
-  At Fulu, `onBlock_samplingColumns` shows that an accepted new block with blobs then has a valid sidecar for each selected column.
-  From Gloas, `onExecutionPayloadEnvelope_samplingColumns` gives the same guarantee for a new payload whose bid has blobs.
-  In Python, `consensus.get_sampling_columns` returns the selection and `consensus.fork_choice_with_sampling` checks it during Fulu block replay.
-  Existing callers and theorem statements are unchanged.
 
 - In Lean, a node with a larger or equal custody group count samples every column that the smaller count samples ([#6270](https://github.com/ethereum/EthLib/pull/6270)).
   `getSamplingColumns_mono` (new, `Consensus/Proofs/DataAvailability/Sampling.lean`) states it when both searches for groups succeed, whatever the fuel of each.

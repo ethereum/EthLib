@@ -1064,13 +1064,7 @@ def fork_choice_with_sampling(
     # `Any`, because `dict` is invariant in its values.
     config: dict[str, Any] | None = None,
 ) -> list[list[StepRead | ForkChoiceError | None]]:
-    """
-    Run the steps of fork_choice at Fulu with the sampling columns of a node.
-
-    Each new block with blobs needs every selected column.
-    The node also checks any other columns the step supplies.
-    An empty or invalid selection raises ForkChoiceError with code 0 before the replay.
-    """
+    """Replay a Fulu fork choice case that also requires each sampling column of a node."""
     return _native.consensus_fork_choice_with_sampling(
         node_id,
         custody_group_count,
