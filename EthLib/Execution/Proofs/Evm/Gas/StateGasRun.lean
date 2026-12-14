@@ -11,7 +11,7 @@ Its reservoir and its spill then depend only on its net state gas, whatever the 
 
 So refills that undo every outstanding charge, in any order, put them back.
 
-A refill that undoes one charge gives back the execution gas it took only in some cases.
+A refill that undoes one charge gives back the execution gas it took in three cases.
 
 A child frame that fails leaves the meter of its caller as it found it, but for execution gas.
 
@@ -291,8 +291,9 @@ theorem Runs.snoc_refill {meter after : StateGasMeter} {net : Int} (h : Runs met
 
 /-! ## A charge undone in the same frame -/
 
-/-- A charge of state gas, a run, then a refill of the charge give the reservoir and the spill
-of any run with the same net state gas as that run.
+/-- A charge undone by a refill later in the frame leaves no trace on the reservoir and the spill.
+
+They end as after any run from the same meter with the same net state gas as the run between.
 
 The meter must start with its reservoir or its spill empty. -/
 theorem Runs.refill_reservoir_spill_eq {meter charged after other : StateGasMeter} {amount : Nat}
@@ -305,14 +306,15 @@ theorem Runs.refill_reservoir_spill_eq {meter charged after other : StateGasMete
   rw [show (amount : Int) + (net - amount) = net by omega] at whole
   exact whole.reservoir_spill_eq otherRun repaid
 
-/-- A charge of state gas, a run, then a refill of the charge: the refill gives back to the
-execution gas left what the charge took from it exactly in three cases.
+/-- A charge of a positive amount of state gas, a run, then a refill of that amount.
+
+The refill gives back the execution gas that the charge took exactly in three cases.
 
 The run has a net state gas of 0.
 
 Or the reservoir covers both the charge and the net state gas of the run.
 
-Or the reservoir was empty, and the run refills, net, at most the spill of the meter.
+Or the reservoir was empty, and the run refills, net, no more than the spill of the meter.
 
 The meter must start with its reservoir or its spill empty. -/
 theorem Runs.refill_gasLeft_eq_iff {meter charged after : StateGasMeter} {amount : Nat}

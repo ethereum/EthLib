@@ -200,8 +200,11 @@ theorem refill_chargeState {meter after : StateGasMeter} {amount : Nat}
       rcases repaid with rfl | rfl <;> refine ⟨?_, ?_, ?_⟩ <;> omega
     · simp only [low, covered, ↓reduceIte, reduceCtorEq] at h
 
-/-- A refill of a charge, on any meter, gives back the reservoir that the charge took exactly
-when it gives back the execution gas that the charge took.
+/-- A refill of a charge puts back both pools that the charge took, or neither.
+
+The pools are the reservoir and the execution gas left.
+
+The refill may apply to any meter, not only the one that the charge left.
 
 Both the charge and the refill move the whole amount between these two pools. -/
 theorem refill_reservoir_eq_iff_gasLeft_eq {meter charged : StateGasMeter} {amount : Nat}

@@ -9,11 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Glamsterdam, when a refill of state gas gives back to the pools of the meter of EIP-8037 what a charge of the same frame took ([#6279](https://github.com/ethereum/EthLib/pull/6279)).
-  `Execution/Proofs/Evm/Gas/StateGasRun.lean`: `Runs.refill_gasLeft_eq_iff` (new) gives the three cases in which the refill gives back the execution gas that the charge took, after any run between them.
-  `Runs.refill_reservoir_spill_eq` (new) shows that the charge, the run and the refill end with the reservoir and the spill of any run with the net state gas of the run between them.
-  `Runs.reservoir_spill_eq` (new) shows it for any two runs from one meter with the same net state gas, and `Runs.snoc_refill` (new) extends a run by a refill.
+- In Lean, from Glamsterdam, when a refill of state gas gives back to the pools of the meter of EIP-8037 what a charge of the same frame took, from a meter whose reservoir or spill is empty ([#6279](https://github.com/ethereum/EthLib/pull/6279)).
+  `Execution/Proofs/Evm/Gas/StateGasRun.lean`: `Runs.refill_gasLeft_eq_iff` (new) gives the three cases in which the refill gives back the execution gas that a positive charge took, after any run between them.
+  `Runs.refill_reservoir_spill_eq` (new) shows that the charge, the run and the refill end with the reservoir and the spill of any run from the same meter with the same net state gas as the run between them.
+  `Runs.reservoir_spill_eq` (new) shows that two runs from one meter with the same net state gas end with the same reservoir and spill.
+  `Runs.snoc_refill` (new) extends a run by a refill.
   `Execution/Proofs/Evm/Gas/StateGas.lean`: `refill_reservoir_eq_iff_gasLeft_eq` (new) shows that the refill gives back the reservoir that the charge took exactly when it gives back the execution gas.
+  `gasLeft_lt_refill_iff` (new) shows that a refill of a positive amount raises the execution gas left exactly when the spill is not 0.
   `gasLeft_lt_refill_iff` (new) shows that a refill raises the execution gas left exactly when the spill is not 0.
 - In Lean, the answers of `engine_getBlobs` versions 1 to 4 read the pool only through its serving flag, its request limit and its lookups of the requested hashes ([#6280](https://github.com/ethereum/EthLib/pull/6280)).
   `Engine/Proofs/GetBlobs.lean`: `getBlobsV1_congr`, `getBlobsV2_congr`, `getBlobsV3_congr` and `getBlobsV4_congr` (new) show that two pools that serve alike and take as many hashes give the same answer to two requests whose hashes they look up alike, in order.
