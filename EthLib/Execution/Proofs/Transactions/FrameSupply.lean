@@ -372,9 +372,10 @@ theorem processFrameTransaction_supply_of_inclusion {chainId : UInt64} {used : B
       (baseFeeOf blockEnv) (blobGasPriceOf blockEnv)).burned = state.supply := by
   have hfork : .glamsterdam ≤ fork := Nat.le_trans (by decide) included.since
   have fees := checkFrameInclusion_frameFees hinc
-  -- The gas used is at most the maximum gas, whose fee the escrow covers.
+  -- The escrow is at most the maximum fee, which fits in a word.
   have hcap := Nat.lt_of_le_of_lt (maxCost_le_maxFee fees)
     (checkFrameTransaction_maxFee_lt (checkFrameInclusion_ok hinc).1)
+  -- The gas used is at most the maximum gas, whose fee the escrow covers.
   have hburn :=
     frameDisbursement_burned_le fees (processFrameTransaction_gasUsed_le_of_inclusion hinc h)
   -- The checks only add reads, so they keep the supply.

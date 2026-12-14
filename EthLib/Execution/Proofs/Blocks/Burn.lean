@@ -7,9 +7,6 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall
 public import EthLib.Execution.Proofs.Blocks.Transition
 public import EthLib.Execution.Proofs.Blocks.Withdrawal
 public import EthLib.Execution.Proofs.Transactions.Burn
-public import EthLib.Execution.Proofs.Transactions.FrameFees
-public import EthLib.Execution.Proofs.Transactions.FrameGasBound
-public import EthLib.Execution.Proofs.Transactions.FrameInclusion
 public import EthLib.Execution.Proofs.Transactions.FrameSupply
 public import EthLib.Execution.Proofs.Blocks.Unfold
 
