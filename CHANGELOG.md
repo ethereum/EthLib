@@ -18,6 +18,7 @@ Not yet released.
   `Shuffle.sum_committeeSize` and `Shuffle.countP_div_lt_committeeSize` (new) show that the sizes add up to `L`, and that `L mod c` committees have the larger size.
   `Shuffle.countP_committeeSize_eq_zero` (new) shows that `c - L` committees are empty when `L < c`, and none otherwise.
   `map_size_of_computeCommittee_mapM` (new) gives the sizes of a successful batch of committees, in order.
+  No existing statement changes.
 
 - In Lean, which parent gas limits admit a gas limit that the rule accepts ([#6310](https://github.com/ethereum/EthLib/pull/6310)).
   `Execution/Proofs/Fees/GasLimit.lean`: `Fees.GasLimit.exists_checkGasLimit_iff` (new) shows that the rule accepts some gas limit exactly when the parent's is at least 4997.
