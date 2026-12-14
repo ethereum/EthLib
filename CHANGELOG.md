@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, exactly when the total active balance succeeds or fails, and when it is one increment ([#6286](https://github.com/ethereum/EthLib/pull/6286)).
+  `Consensus/Proofs/Accessors.lean`: `getTotalActiveBalance_eq_ok_iff` (new) shows that it succeeds exactly when every active position and the sum of the active effective balances are below 2^64.
+  Its value is then that sum, or one increment if the sum is smaller.
+  `getTotalActiveBalance_eq_error_iff` (new) shows that it fails otherwise, by an overflow when an active position is 2^64 or more, and else with the sum.
+  `getTotalActiveBalance_eq_increment_iff` (new) shows that a total is one increment exactly when the sum is at most one increment.
 - In Lean, why the withdrawals of a block fail, and which accounts exist after them ([#6287](https://github.com/ethereum/EthLib/pull/6287)).
   `Execution/Proofs/Blocks/Withdrawal.lean`: `balanceOverflow_of_processWithdrawals_eq_error` (new) shows that a failure reports an address whose balance with all its withdrawals reaches `2^256`.
   `getAccount_processWithdrawals_of_withdrawnTo_eq_zero` (new) shows that an address that gets no wei reads the same account afterwards.

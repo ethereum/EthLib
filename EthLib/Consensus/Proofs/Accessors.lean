@@ -520,95 +520,95 @@ theorem getTotalActiveBalance_ne_indexOutOfRange {state : BeaconState preset for
     · simp [big, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
     · simp [big, pure, Except.pure]
 
-/-- The total active balance returns the marked sum with a floor of one increment.
+/-- The total active balance succeeds exactly when the active validators fit in 64 bits.
 
-An active position overflow takes precedence over a balance sum overflow. -/
-theorem getTotalActiveBalance_exact (state : BeaconState preset fork) :
-    let epoch := getCurrentEpoch state
-    let indices := getActiveValidatorIndices state epoch
-    let balance := sumMarked state.validators.data (markIndices state.validators.data.size indices)
-    let positionsFit := ∀ position (inside : position < state.validators.data.size),
-      isActiveValidator (GetElem.getElem state.validators.data position inside) epoch = true →
+Every active position, and the sum of the active effective balances, must be below `2^64`.
+
+It is then that sum, or one increment if the sum is smaller. -/
+theorem getTotalActiveBalance_eq_ok_iff {state : BeaconState preset fork} {total : Gwei} :
+    getTotalActiveBalance state = .ok total ↔
+      (∀ position (inside : position < state.validators.data.size),
+        isActiveValidator state.validators.data[position] (getCurrentEpoch state) = true →
+          position < 2 ^ 64) ∧
+      sumMarked state.validators.data (markIndices state.validators.data.size
+        (getActiveValidatorIndices state (getCurrentEpoch state))) < 2 ^ 64 ∧
+      total = max preset.EFFECTIVE_BALANCE_INCREMENT
+        (sumMarked state.validators.data (markIndices state.validators.data.size
+          (getActiveValidatorIndices state (getCurrentEpoch state)))).toUInt64 := by
+  constructor
+  · intro computed
+    obtain ⟨indices, checked, -⟩ := bind_ok_iff.mp computed
+    rw [getActiveValidatorIndicesChecked_ok checked] at checked
+    obtain ⟨-, rest⟩ := getTotalBalance_ok_iff.mp (getTotalActiveBalance_ok computed)
+    exact ⟨getActiveValidatorIndicesChecked_eq_ok_iff.mp checked, rest⟩
+  · rintro ⟨fits, rest⟩
+    rw [getTotalActiveBalance, getActiveValidatorIndicesChecked_eq_ok_iff.mpr fits]
+    refine getTotalBalance_ok_iff.mpr ⟨fun _ member => ?_, rest⟩
+    exact lt_size_of_mem_getActiveValidatorIndices member
+
+/-- The total active balance fails exactly in one of two cases, each with its own error.
+
+An active position of `2^64` or more fails first, by an overflow.
+
+Otherwise a sum of the active effective balances of `2^64` or more fails with that sum. -/
+theorem getTotalActiveBalance_eq_error_iff {state : BeaconState preset fork}
+    {error : AccessorError} :
+    getTotalActiveBalance state = .error error ↔
+      (¬ (∀ position (inside : position < state.validators.data.size),
+          isActiveValidator state.validators.data[position] (getCurrentEpoch state) = true →
+            position < 2 ^ 64) ∧
+        error = .arith .overflow) ∨
+      ((∀ position (inside : position < state.validators.data.size),
+          isActiveValidator state.validators.data[position] (getCurrentEpoch state) = true →
+            position < 2 ^ 64) ∧
+        2 ^ 64 ≤ sumMarked state.validators.data (markIndices state.validators.data.size
+          (getActiveValidatorIndices state (getCurrentEpoch state))) ∧
+        error = .balanceOverflow (sumMarked state.validators.data
+          (markIndices state.validators.data.size
+            (getActiveValidatorIndices state (getCurrentEpoch state))))) := by
+  by_cases fits : ∀ position (inside : position < state.validators.data.size),
+      isActiveValidator state.validators.data[position] (getCurrentEpoch state) = true →
         position < 2 ^ 64
-    (∀ total, getTotalActiveBalance state = .ok total ↔
-      positionsFit ∧ balance < 2 ^ 64 ∧
-        total = max preset.EFFECTIVE_BALANCE_INCREMENT balance.toUInt64) ∧
-    (∀ error, getTotalActiveBalance state = .error error ↔
-      (¬ positionsFit ∧ error = .arith .overflow) ∨
-        (positionsFit ∧ 2 ^ 64 ≤ balance ∧ error = .balanceOverflow balance)) ∧
-    (∀ total, getTotalActiveBalance state = .ok total →
-      (total = preset.EFFECTIVE_BALANCE_INCREMENT ↔
-        balance ≤ preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ∧
-      total.toNat = max preset.EFFECTIVE_BALANCE_INCREMENT.toNat balance) := by
-  intro epoch indices balance positionsFit
-  have floor (total : Gwei) (computed : getTotalActiveBalance state = .ok total) :
-      (total = preset.EFFECTIVE_BALANCE_INCREMENT ↔
-        balance ≤ preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ∧
-      total.toNat = max preset.EFFECTIVE_BALANCE_INCREMENT.toNat balance := by
-    obtain ⟨-, small, result⟩ := getTotalBalance_ok_iff.mp (getTotalActiveBalance_ok computed)
-    change balance < 2 ^ 64 at small
-    change total = max preset.EFFECTIVE_BALANCE_INCREMENT balance.toUInt64 at result
-    subst total
-    have sumNat : balance.toUInt64.toNat = balance := by
-      rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' small]
-    have totalNat : (max preset.EFFECTIVE_BALANCE_INCREMENT balance.toUInt64).toNat =
-        max preset.EFFECTIVE_BALANCE_INCREMENT.toNat balance := by
-      rw [UInt64.toNat_max, sumNat]
-    refine ⟨?_, totalNat⟩
-    rw [← UInt64.toNat_inj, totalNat]
-    omega
-  by_cases fits : positionsFit
-  · have checked : getActiveValidatorIndicesChecked state epoch = .ok indices :=
-      getActiveValidatorIndicesChecked_eq_ok_iff.mpr fits
-    have reduced : getTotalActiveBalance state = getTotalBalance state indices := by
-      unfold getTotalActiveBalance
-      rewrite [checked]
-      rfl
-    have inside : ∀ index ∈ indices, index.toNat < state.validators.data.size :=
+  · have inside : ∀ index ∈ getActiveValidatorIndices state (getCurrentEpoch state),
+        index.toNat < state.validators.data.size :=
       fun _ member => lt_size_of_mem_getActiveValidatorIndices member
-    refine ⟨?_, ?_, floor⟩
-    · intro total
-      rw [reduced, getTotalBalance_ok_iff]
-      exact ⟨fun h => ⟨fits, h.2⟩, fun h => ⟨inside, h.2⟩⟩
-    · intro error
-      have none : indices.find? (state.validators.data.size ≤ ·.toNat) = none := by
-        apply List.find?_eq_none.mpr
-        intro index member outside
-        exact (Nat.not_le_of_lt (inside index member)) (decide_eq_true_eq.mp outside)
-      have balanceError : getTotalBalance state indices = .error error ↔
-          2 ^ 64 ≤ balance ∧ error = .balanceOverflow balance := by
-        unfold getTotalBalance
-        simp only [none]
-        split
-        · rename_i big
-          change (Except.error (.balanceOverflow balance) : Except AccessorError Gwei) =
-            Except.error error ↔ _
-          exact ⟨fun h => ⟨big, (Except.error.inj h).symm⟩,
-            fun ⟨_, h⟩ => congrArg Except.error h.symm⟩
-        · rename_i small
-          change Except.ok (max preset.EFFECTIVE_BALANCE_INCREMENT balance.toUInt64) =
-            Except.error error ↔ _
-          exact ⟨(fun h => nomatch h), fun h => (small h.1).elim⟩
-      rw [reduced, balanceError]
-      exact ⟨fun h => Or.inr ⟨fits, h⟩, fun h => h.elim (fun h => (h.1 fits).elim) And.right⟩
-  · have checked : getActiveValidatorIndicesChecked state epoch = .error (.arith .overflow) :=
-      getActiveValidatorIndicesChecked_eq_error fits
-    have reduced : getTotalActiveBalance state = .error (.arith .overflow) := by
-      unfold getTotalActiveBalance
-      rewrite [checked]
-      rfl
-    refine ⟨?_, ?_, floor⟩
-    · intro total
-      rw [reduced]
-      exact ⟨(fun h => nomatch h), fun h => (fits h.1).elim⟩
-    · intro error
-      rw [reduced]
-      constructor
-      · intro h
-        exact Or.inl ⟨fits, (Except.error.inj h).symm⟩
-      · rintro (⟨_, rfl⟩ | ⟨fit, _⟩)
-        · rfl
-        · exact (fits fit).elim
+    -- Every active index names a validator, so the search for one out of range finds none.
+    have none : (getActiveValidatorIndices state (getCurrentEpoch state)).find?
+        (state.validators.data.size ≤ ·.toNat) = none := by
+      apply List.find?_eq_none.mpr
+      intro index member outside
+      exact (Nat.not_le_of_lt (inside index member)) (decide_eq_true_eq.mp outside)
+    rw [getTotalActiveBalance, getActiveValidatorIndicesChecked_eq_ok_iff.mpr fits]
+    change getTotalBalance state _ = _ ↔ _
+    unfold getTotalBalance
+    simp only [none]
+    split
+    · rename_i big
+      refine ⟨fun h => .inr ⟨fits, big, (Except.error.inj h).symm⟩, ?_⟩
+      rintro (⟨large, -⟩ | ⟨-, -, rfl⟩)
+      · exact (large fits).elim
+      · rfl
+    · rename_i small
+      refine ⟨(fun h => nomatch h), ?_⟩
+      rintro (⟨large, -⟩ | ⟨-, big, -⟩)
+      · exact (large fits).elim
+      · exact (small big).elim
+  · rw [getTotalActiveBalance, getActiveValidatorIndicesChecked_eq_error fits]
+    refine ⟨fun h => .inl ⟨fits, (Except.error.inj h).symm⟩, ?_⟩
+    rintro (⟨-, rfl⟩ | ⟨small, -⟩)
+    · rfl
+    · exact (fits small).elim
+
+/-- A total active balance is one increment exactly when the active balances sum to at most that. -/
+theorem getTotalActiveBalance_eq_increment_iff {state : BeaconState preset fork} {total : Gwei}
+    (computed : getTotalActiveBalance state = .ok total) :
+    total = preset.EFFECTIVE_BALANCE_INCREMENT ↔
+      sumMarked state.validators.data (markIndices state.validators.data.size
+        (getActiveValidatorIndices state (getCurrentEpoch state))) ≤
+        preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
+  obtain ⟨-, small, rfl⟩ := getTotalActiveBalance_eq_ok_iff.mp computed
+  rw [← UInt64.toNat_inj, UInt64.toNat_max, Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' small]
+  omega
 
 /-- From Electra, the pending balance of a validator succeeds exactly when its sum is below `2^64`.
 
