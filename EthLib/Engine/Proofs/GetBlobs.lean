@@ -50,6 +50,19 @@ theorem checkRequestSize_eq_ok_of_length_le (pool : BlobPool) (hashes : List Ver
     checkRequestSize pool.maxRequest hashes.length = .ok () :=
   (checkRequestSize_eq_ok_iff _ _).2 (Nat.le_trans h pool.le_maxRequest)
 
+private theorem checkRequestSize_map_eq_ok_iff {α : Type} {maxRequest count : Nat}
+    {f : Unit → α} {r : α} :
+    (checkRequestSize maxRequest count).map f = .ok r ↔
+      count ≤ maxRequest ∧ f () = r := by
+  by_cases fits : count ≤ maxRequest
+  · rw [(checkRequestSize_eq_ok_iff _ _).mpr fits]
+    simp [Except.map, fits]
+  · have tooLarge :
+        checkRequestSize maxRequest count = .error (.tooLargeRequest count maxRequest) :=
+      (checkRequestSize_eq_error_iff _ _ _).mpr ⟨Nat.not_le.mp fits, rfl⟩
+    rw [tooLarge]
+    simp [Except.map, fits]
+
 /-! ## The entries of a pooled blob -/
 
 namespace PooledBlob
@@ -118,6 +131,35 @@ theorem toCellsAndProofsV1_eq_none_iff (p : PooledBlob) (indices : List (Fin CEL
   unfold toCellsAndProofsV1
   cases p.holdsAnyCell <;> simp
 
+/-! ### Availability witnesses -/
+
+/-- Some pooled blob answers in version 1 but not in versions 2 to 4.
+
+It holds a blob and its blob proof, and no cell. -/
+theorem exists_toV1_only :
+    ∃ p : PooledBlob,
+      p.toV1.isSome ∧ p.toV2 = none ∧ ∀ indices, p.toCellsAndProofsV1 indices = none := by
+  let p : PooledBlob :=
+    ⟨some (Vector.replicate _ 0), some ⟨Vector.replicate 48 0⟩, Vector.replicate _ none⟩
+  refine ⟨p, rfl, (toV2_eq_none_iff p).mpr (.inr ⟨⟨0, by decide⟩, rfl⟩), fun indices => ?_⟩
+  exact (toCellsAndProofsV1_eq_none_iff p indices).mpr (by dsimp only [p]; decide)
+
+/-- Some pooled blob answers in version 4 but not in versions 1 to 3: cells only, no blob. -/
+theorem exists_toCellsAndProofsV1_only :
+    ∃ p : PooledBlob,
+      (∀ indices, (p.toCellsAndProofsV1 indices).isSome) ∧ p.toV1 = none ∧ p.toV2 = none := by
+  let p : PooledBlob :=
+    ⟨none, none, Vector.replicate _ (some (Vector.replicate _ 0, ⟨Vector.replicate 48 0⟩))⟩
+  have holds : p.holdsAnyCell = true := by dsimp only [p]; decide
+  exact ⟨p, fun indices => by simp [toCellsAndProofsV1, holds], rfl, rfl⟩
+
+/-- Some pooled blob answers in versions 2 and 3 but not in version 1: all cells, no blob proof. -/
+theorem exists_toV2_isSome_toV1_eq_none :
+    ∃ p : PooledBlob, p.toV2.isSome ∧ p.toV1 = none := by
+  refine ⟨⟨some (Vector.replicate _ 0), none,
+    Vector.replicate _ (some (Vector.replicate _ 0, ⟨Vector.replicate 48 0⟩))⟩, ?_, rfl⟩
+  simp [toV2, cellProofs]
+
 end PooledBlob
 
 /-! ## Version 1 -/
@@ -156,6 +198,19 @@ theorem getBlobsV1_getElem? {pool : BlobPool} {fork : Fork} {hashes : List Versi
   · rw [getBlobsV1_of_lt_fusaka pool hashes (Nat.not_le.1 hf)] at h
     cases hc : checkRequestSize pool.maxRequest hashes.length <;> simp_all [Except.map]
     subst h; simp
+
+/-- Every entry of a successful version 1 answer is `null` when the pool does not serve. -/
+theorem getBlobsV1_forall_eq_none_of_serving_eq_false {pool : BlobPool} {fork : Fork}
+    {hashes : List VersionedHash} {r : List (Option BlobAndProofV1)}
+    (h : getBlobsV1 pool fork hashes = .ok r) (notServing : pool.serving = false) :
+    ∀ x ∈ r, x = none := by
+  by_cases fusaka : .fusaka ≤ fork
+  · rw [getBlobsV1_of_fusaka pool hashes fusaka] at h
+    cases h
+  · rw [getBlobsV1_of_lt_fusaka pool hashes (Nat.not_le.mp fusaka),
+      checkRequestSize_map_eq_ok_iff] at h
+    rw [← h.2]
+    simp [notServing]
 
 /-- An entry of version 1 that is not `null` holds the pool's blob and blob proof for its hash. -/
 theorem getBlobsV1_lookup_of_getElem? {pool : BlobPool} {fork : Fork} {hashes : List VersionedHash}
@@ -230,6 +285,24 @@ theorem getBlobsV2_isSome_iff {pool : BlobPool} {hashes : List VersionedHash}
       refine forall₂_congr fun hash _ => ?_
       cases pool.lookup hash <;> simp
 
+/-- Version 2 answers `null` exactly when the request fits and cannot be answered in full.
+
+Either the pool does not serve, or it lacks a requested blob with all its cell proofs. -/
+theorem getBlobsV2_eq_ok_none_iff {pool : BlobPool} {hashes : List VersionedHash} :
+    getBlobsV2 pool hashes = .ok none ↔
+      hashes.length ≤ pool.maxRequest ∧
+        (pool.serving = false ∨
+          ∃ hash ∈ hashes, (pool.lookup hash).bind PooledBlob.toV2 = none) := by
+  rw [getBlobsV2_eq, checkRequestSize_map_eq_ok_iff]
+  apply and_congr_right
+  intro _
+  cases pool.serving with
+  | false => simp
+  | true =>
+    simp only [ite_true, Bool.true_eq_false, false_or]
+    rw [← Option.not_isSome_iff_eq_none, isSome_mapM_iff]
+    simp
+
 /-! ## Version 3 -/
 
 /-- Version 3 answers each hash in turn when the pool serves, after the size check. -/
@@ -252,6 +325,13 @@ theorem getBlobsV3_isSome_iff {pool : BlobPool} {hashes : List VersionedHash}
     subst h
     cases hs : pool.serving <;> simp
 
+/-- Version 3 answers `null` exactly when the request fits and the pool does not serve. -/
+theorem getBlobsV3_eq_ok_none_iff {pool : BlobPool} {hashes : List VersionedHash} :
+    getBlobsV3 pool hashes = .ok none ↔
+      hashes.length ≤ pool.maxRequest ∧ pool.serving = false := by
+  rw [getBlobsV3_eq, checkRequestSize_map_eq_ok_iff]
+  cases pool.serving <;> simp
+
 /-- The list answer of version 3 is the pool's blob and cell proofs for each hash, or `null`. -/
 theorem getBlobsV3_eq_some {pool : BlobPool} {hashes : List VersionedHash}
     {l : List (Option BlobAndProofV2)} (h : getBlobsV3 pool hashes = .ok (some l)) :
@@ -269,6 +349,51 @@ theorem getBlobsV3_length {pool : BlobPool} {hashes : List VersionedHash}
     {l : List (Option BlobAndProofV2)} (h : getBlobsV3 pool hashes = .ok (some l)) :
     l.length = hashes.length := by
   simp [getBlobsV3_eq_some h]
+
+/-- A list answer of version 2 is also the list answer of version 3, with each entry present. -/
+theorem getBlobsV3_eq_ok_map_some_of_getBlobsV2 {pool : BlobPool} {hashes : List VersionedHash}
+    {l : List BlobAndProofV2} (h : getBlobsV2 pool hashes = .ok (some l)) :
+    getBlobsV3 pool hashes = .ok (some (l.map some)) := by
+  obtain ⟨serving, mapped⟩ := getBlobsV2_eq_some h
+  rw [getBlobsV2_eq, checkRequestSize_map_eq_ok_iff] at h
+  rw [getBlobsV3_eq, checkRequestSize_map_eq_ok_iff]
+  refine ⟨h.1, ?_⟩
+  simp only [serving, ↓reduceIte]
+  apply congrArg some
+  apply List.ext_getElem?
+  intro i
+  rw [List.getElem?_map, List.getElem?_map, mapM_some_getElem? mapped]
+  cases hi : hashes[i]? with
+  | none => rfl
+  | some hash =>
+    have avail : ((pool.lookup hash).bind PooledBlob.toV2).isSome :=
+      (isSome_mapM_iff.mp (by rw [mapped]; rfl)) hash (List.mem_of_getElem? hi)
+    obtain ⟨entry, hentry⟩ := Option.isSome_iff_exists.mp avail
+    simp [hentry]
+
+/-- Version 2 answers a list exactly when version 3 answers a list with every entry present. -/
+theorem getBlobsV2_exists_eq_ok_some_iff_getBlobsV3 {pool : BlobPool}
+    {hashes : List VersionedHash} :
+    (∃ l, getBlobsV2 pool hashes = .ok (some l)) ↔
+      ∃ l, getBlobsV3 pool hashes = .ok (some l) ∧ ∀ x ∈ l, x.isSome := by
+  constructor
+  · rintro ⟨l, h⟩
+    refine ⟨l.map some, getBlobsV3_eq_ok_map_some_of_getBlobsV2 h, ?_⟩
+    intro x member
+    obtain ⟨_, -, rfl⟩ := List.mem_map.mp member
+    rfl
+  · rintro ⟨l, h, complete⟩
+    have serving := (getBlobsV3_isSome_iff h).mp rfl
+    rw [getBlobsV3_eq_some h] at complete
+    rw [getBlobsV3_eq, checkRequestSize_map_eq_ok_iff] at h
+    have available : ∀ hash ∈ hashes, ((pool.lookup hash).bind PooledBlob.toV2).isSome :=
+      fun hash member => complete _ (List.mem_map.mpr ⟨hash, member, rfl⟩)
+    obtain ⟨entries, mapped⟩ := Option.isSome_iff_exists.mp (isSome_mapM_iff.mpr available)
+    refine ⟨entries, ?_⟩
+    rw [getBlobsV2_eq, checkRequestSize_map_eq_ok_iff]
+    refine ⟨h.1, ?_⟩
+    rw [serving]
+    exact mapped
 
 /-! ## Version 4 -/
 
@@ -293,6 +418,14 @@ theorem getBlobsV4_isSome_iff {pool : BlobPool} {hashes : List VersionedHash} {b
     subst h
     cases hs : pool.serving <;> simp
 
+/-- Version 4 answers `null` exactly when the request fits and the pool does not serve. -/
+theorem getBlobsV4_eq_ok_none_iff {pool : BlobPool} {hashes : List VersionedHash}
+    {bits : CellBitarray} :
+    getBlobsV4 pool hashes bits = .ok none ↔
+      hashes.length ≤ pool.maxRequest ∧ pool.serving = false := by
+  rw [getBlobsV4_eq, checkRequestSize_map_eq_ok_iff]
+  cases pool.serving <;> simp
+
 /-- The list answer of version 4 is, for each hash, the selected cells of what the pool holds.
 
 An entry is `null` when the pool holds nothing of that blob. -/
@@ -313,6 +446,49 @@ theorem getBlobsV4_length {pool : BlobPool} {hashes : List VersionedHash} {bits 
     {l : List (Option BlobCellsAndProofsV1)}
     (h : getBlobsV4 pool hashes bits = .ok (some l)) : l.length = hashes.length := by
   simp [getBlobsV4_eq_some h]
+
+/-! ## Shared request cases -/
+
+/-- Version 2 fails with a too large request when it names more hashes than the pool takes. -/
+theorem getBlobsV2_of_maxRequest_lt {pool : BlobPool} {hashes : List VersionedHash}
+    (h : pool.maxRequest < hashes.length) :
+    getBlobsV2 pool hashes = .error (.tooLargeRequest hashes.length pool.maxRequest) := by
+  have check := (checkRequestSize_eq_error_iff pool.maxRequest hashes.length _).mpr ⟨h, rfl⟩
+  simp only [getBlobsV2_eq, check, Except.map]
+
+/-- Version 3 fails with a too large request when it names more hashes than the pool takes. -/
+theorem getBlobsV3_of_maxRequest_lt {pool : BlobPool} {hashes : List VersionedHash}
+    (h : pool.maxRequest < hashes.length) :
+    getBlobsV3 pool hashes = .error (.tooLargeRequest hashes.length pool.maxRequest) := by
+  have check := (checkRequestSize_eq_error_iff pool.maxRequest hashes.length _).mpr ⟨h, rfl⟩
+  simp only [getBlobsV3_eq, check, Except.map]
+
+/-- Version 4 fails with a too large request when it names more hashes than the pool takes. -/
+theorem getBlobsV4_of_maxRequest_lt {pool : BlobPool} {hashes : List VersionedHash}
+    {bits : CellBitarray} (h : pool.maxRequest < hashes.length) :
+    getBlobsV4 pool hashes bits = .error (.tooLargeRequest hashes.length pool.maxRequest) := by
+  have check := (checkRequestSize_eq_error_iff pool.maxRequest hashes.length _).mpr ⟨h, rfl⟩
+  simp only [getBlobsV4_eq, check, Except.map]
+
+/-- Version 2 answers an empty request with an empty list if the pool serves, else `null`. -/
+theorem getBlobsV2_nil (pool : BlobPool) :
+    getBlobsV2 pool [] = .ok (if pool.serving then some [] else none) := by
+  have check := checkRequestSize_eq_ok_of_length_le pool [] (Nat.zero_le _)
+  simp only [getBlobsV2_eq, check, Except.map, List.mapM_nil, pure]
+
+/-- Version 3 answers an empty request with an empty list if the pool serves, else `null`. -/
+theorem getBlobsV3_nil (pool : BlobPool) :
+    getBlobsV3 pool [] = .ok (if pool.serving then some [] else none) := by
+  have check := checkRequestSize_eq_ok_of_length_le pool [] (Nat.zero_le _)
+  simp only [getBlobsV3_eq, check, Except.map, List.map_nil]
+
+/-- Version 4 answers an empty request with an empty list if the pool serves, else `null`. -/
+theorem getBlobsV4_nil (pool : BlobPool) (bits : CellBitarray) :
+    getBlobsV4 pool [] bits = .ok (if pool.serving then some [] else none) := by
+  have check := checkRequestSize_eq_ok_of_length_le pool [] (Nat.zero_le _)
+  simp only [getBlobsV4_eq, check, Except.map, List.map_nil]
+
+/-! ## The parameters as JSON -/
 
 /-- A JSON value reads as the parameters of a version exactly when it is the array below.
 
