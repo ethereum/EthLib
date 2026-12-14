@@ -13,6 +13,7 @@ Not yet released.
   `Consensus/Proofs/Gossip/Sidecar.lean`: `DataColumnSidecar.commitments_of_lt` (new) shows that before Gloas they are the commitments that the sidecar carries.
   `Consensus/Proofs/ForkChoice/Handlers.lean`: `isDataColumnSidecarOfBlock_eq_true_iff_of_lt` (new) shows that before Gloas a sidecar belongs to the block of a root exactly when its header root is that root and its inclusion proof verifies.
   No existing statement changes.
+
 - In Lean, exactly when the attesters of one committee have a value, and the error they report otherwise ([#6285](https://github.com/ethereum/EthLib/pull/6285)).
   `Consensus/Proofs/Accessors.lean`: `committeeAttesters_eq_ok_iff` (new) shows that they have a value exactly when the committee is empty or the bits reach its last member.
   That value is the members whose bit is set, in committee order.
