@@ -8,13 +8,18 @@ import EthLib.Base.Proofs.MapM
 /-!
 # Proofs: the static rules of a frame transaction
 
-A frame transaction that passes the static rules has one to 64 frames and at most 16 nonce keys.
+A passing frame transaction has 1 to 64 frames, at most 16 increasing nonce keys, and KZG blobs.
 
 The intrinsic gas and the floor never fall below the gas that their side pays for any bytes.
 
-Proof frames come first, assertion frames come last, and the nonce keys increase strictly.
+Proof frames come first, assertion frames come last, and at most one frame checks expiry.
 
-At most one frame checks expiry, and an atomic batch holds no verify or assertion frame.
+No atomic batch holds a verify or assertion frame, and the chain check precedes the static rules.
+
+Source: [EIP-8141, constraints][eip-8141] and [EIP-4844][eip-4844].
+
+[eip-8141]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#constraints
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#parameters
 -/
 
 @[expose] public section
@@ -106,23 +111,52 @@ theorem validateFrameTransaction_fork_le {fork : Fork} {tx : FrameTransaction}
   · rw [same]
     exact hegota
 
+/-- The check of a frame transaction passes exactly when the chain and the static rules pass. -/
+theorem checkFrameTransaction_eq_ok_iff {fork : Fork} {chainId : UInt64} {tx : FrameTransaction}
+    {v : FrameValidation} :
+    checkFrameTransaction fork chainId tx = .ok v ↔
+      tx.chainId = chainId ∧ validateFrameTransaction fork tx = .ok v := by
+  unfold checkFrameTransaction
+  by_cases hchain : tx.chainId = chainId
+  · simp only [hchain, ↓reduceIte, true_and]
+    exact mapError_ok_iff
+  · simp only [hchain, ↓reduceIte, false_and, iff_false]
+    intro h
+    cases h
+
+/-- The check of a frame transaction fails exactly when the chain or the static rules fail.
+
+The chain check runs first, and a static failure wraps its frame error. -/
+theorem checkFrameTransaction_eq_error_iff {fork : Fork} {chainId : UInt64}
+    {tx : FrameTransaction} {e : TransactionError} :
+    checkFrameTransaction fork chainId tx = .error e ↔
+      (tx.chainId ≠ chainId ∧ e = .wrongChainId chainId.toNat tx.chainId.toNat) ∨
+        (tx.chainId = chainId ∧
+          ∃ err, validateFrameTransaction fork tx = .error err ∧ e = .frame err) := by
+  unfold checkFrameTransaction
+  by_cases hchain : tx.chainId = chainId
+  · cases hv : validateFrameTransaction fork tx with
+    | error err => simp [hchain, Except.mapError, eq_comm]
+    | ok v => simp [hchain, Except.mapError]
+  · simp [hchain, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, eq_comm]
+
+/-- A frame transaction that passes its checks passes its static rules, with the same validation. -/
+theorem validateFrameTransaction_of_check {fork : Fork} {chainId : UInt64} {tx : FrameTransaction}
+    {validation : FrameValidation} (h : checkFrameTransaction fork chainId tx = .ok validation) :
+    validateFrameTransaction fork tx = .ok validation :=
+  (checkFrameTransaction_eq_ok_iff.mp h).2
+
 /-- From Hegotá, a frame transaction that passes its checks has a form that the fork has. -/
 theorem checkFrameTransaction_fork_le {fork : Fork} {chainId : UInt64} {tx : FrameTransaction}
     {v : FrameValidation} (h : checkFrameTransaction fork chainId tx = .ok v)
-    (hegota : .hegota ≤ fork) : tx.fork ≤ fork := by
-  unfold checkFrameTransaction at h
-  split at h
-  · exact validateFrameTransaction_fork_le (mapError_ok_iff.mp h) hegota
-  · cases h
+    (hegota : .hegota ≤ fork) : tx.fork ≤ fork :=
+  validateFrameTransaction_fork_le (validateFrameTransaction_of_check h) hegota
 
 /-- Before the provisional fork, a frame transaction that passes its checks has no nonce key. -/
 theorem checkFrameTransaction_nonceKeys {fork : Fork} {chainId : UInt64} {tx : FrameTransaction}
     {v : FrameValidation} (h : checkFrameTransaction fork chainId tx = .ok v)
-    (early : fork < .provisional) : tx.nonceKeys = [] := by
-  unfold checkFrameTransaction at h
-  split at h
-  · exact validateFrameTransaction_nonceKeys_eq_nil (mapError_ok_iff.mp h) early
-  · cases h
+    (early : fork < .provisional) : tx.nonceKeys = [] :=
+  validateFrameTransaction_nonceKeys_eq_nil (validateFrameTransaction_of_check h) early
 
 /-- What a frame transaction that passes the static rules satisfies, and what they return. -/
 theorem validateFrameTransaction_ok {fork : Fork} {tx : FrameTransaction} {v : FrameValidation}
@@ -417,6 +451,79 @@ theorem validateFrameTransaction_nonceKeys {fork : Fork} {tx : FrameTransaction}
   obtain ⟨_, noOverflow, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, keysOk, -⟩ := bind_ok_iff.mp h
   exact ⟨ensure_ok_iff.mp noOverflow, ((validateNonceKeys_eq_ok_iff _).mp keysOk).2⟩
+
+/-! ## The blob versioned hashes -/
+
+/-- The blob version check passes exactly when every versioned hash starts with the KZG byte. -/
+theorem checkBlobVersions_eq_ok_iff (hashes : List Cryptography.Kzg.VersionedHash) (index : Nat) :
+    checkBlobVersions hashes index = .ok () ↔
+      ∀ hash ∈ hashes, hash.bytes[0] = Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG := by
+  induction hashes generalizing index with
+  | nil => simp [checkBlobVersions]
+  | cons hash rest ih =>
+    unfold checkBlobVersions
+    rw [bind_unit_ok_iff, ensure_ok_iff, ih]
+    simp
+
+/-- The blob version check fails exactly when some hash lacks the KZG version byte.
+
+The error names the first such hash and its index, counted from the starting index. -/
+theorem checkBlobVersions_eq_error_iff (hashes : List Cryptography.Kzg.VersionedHash)
+    (index : Nat) (e : FrameError) :
+    checkBlobVersions hashes index = .error e ↔
+      ∃ (position : Nat) (inside : position < hashes.length),
+        e = .invalidBlobVersionedHash (index + position) hashes[position] ∧
+          hashes[position].bytes[0] ≠ Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG ∧
+          ∀ (earlier : Nat) (before : earlier < position),
+            (hashes[earlier]'(Nat.lt_trans before inside)).bytes[0] =
+              Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG := by
+  induction hashes generalizing index with
+  | nil => simp [checkBlobVersions]
+  | cons hash rest ih =>
+    unfold checkBlobVersions
+    by_cases hvalid : hash.bytes[0] = Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG
+    · simp only [ensure, hvalid, ↓reduceIte, bind, Except.bind, ih (index + 1)]
+      constructor
+      · rintro ⟨position, inside, herr, hbad, hearlier⟩
+        refine ⟨position + 1, Nat.succ_lt_succ inside, ?_, hbad, ?_⟩
+        · simpa [Nat.add_assoc, Nat.add_comm 1 position] using herr
+        · intro earlier before
+          cases earlier with
+          | zero => exact hvalid
+          | succ earlier => exact hearlier earlier (Nat.lt_of_succ_lt_succ before)
+      · rintro ⟨position, inside, herr, hbad, hearlier⟩
+        cases position with
+        | zero => exact absurd hvalid hbad
+        | succ position =>
+          refine ⟨position, Nat.lt_of_succ_lt_succ inside, ?_, hbad, ?_⟩
+          · simpa [Nat.add_assoc, Nat.add_comm 1 position] using herr
+          · intro earlier before
+            exact hearlier (earlier + 1) (Nat.succ_lt_succ before)
+    · simp only [ensure, hvalid, ↓reduceIte, bind, Except.bind, Except.error.injEq]
+      constructor
+      · intro herr
+        exact ⟨0, Nat.zero_lt_succ _, by simpa using herr.symm, hvalid,
+          fun _ before => absurd before (Nat.not_lt_zero _)⟩
+      · rintro ⟨position, inside, herr, hbad, hearlier⟩
+        cases position with
+        | zero => simpa using herr.symm
+        | succ position => exact absurd (hearlier 0 (Nat.zero_lt_succ _)) hvalid
+
+/-- In a frame transaction that passes the static rules, each blob hash starts with the KZG byte. -/
+theorem validateFrameTransaction_blobVersions {fork : Fork} {tx : FrameTransaction}
+    {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
+    ∀ hash ∈ tx.blobVersionedHashes,
+      hash.bytes[0] = Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG := by
+  unfold validateFrameTransaction at h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨⟨⟩, hblobs, -⟩ := bind_ok_iff.mp h
+  exact (checkBlobVersions_eq_ok_iff _ 0).mp hblobs
 
 /-! ## The assertion, expiry, batch and approval rules -/
 
