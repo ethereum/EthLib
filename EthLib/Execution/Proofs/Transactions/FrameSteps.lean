@@ -4,9 +4,9 @@ public import EthLib.Execution.Proofs.Evm.Call.MessageCall
 public import EthLib.Execution.Proofs.Evm.Instructions.FrameData
 public import EthLib.Execution.Proofs.Transactions.DefaultVerify
 public import EthLib.Execution.Proofs.Transactions.FirstFrame
+public import EthLib.Execution.Proofs.Transactions.FrameInclusion
 public import EthLib.Execution.Proofs.Transactions.Noninterference
 public import EthLib.Execution.Proofs.Transactions.SetDelegate
-public import EthLib.Execution.Transactions.FrameInclusion
 public import EthLib.Execution.Transactions.FrameProcess
 
 /-!
@@ -78,32 +78,16 @@ theorem checkFrameInclusion_sameWrites {chainId : UInt64} {env : BlockEnvironmen
     {included : FrameIncluded fork}
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
     SameWrites included.state state ∧ included.state.parent = state.parent := by
-  unfold checkFrameInclusion at h
-  split at h
-  · obtain ⟨validation, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨fees, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨checked, hcheck, h⟩ := bind_ok_iff.mp h
-    cases h
-    obtain ⟨hw, hp, -⟩ := sameWrites_checkNonceSet (mapError_ok_iff.mp hcheck)
-    exact ⟨hw.trans (SameWrites.recordAccountRead _ _), hp⟩
-  · cases h
+  obtain ⟨hw, hp, -⟩ := sameWrites_checkNonceSet (checkFrameInclusion_checkNonceSet h)
+  exact ⟨hw.trans (SameWrites.recordAccountRead _ _), hp⟩
 
 /-- The checks of a frame transaction keep the created accounts. -/
 theorem checkFrameInclusion_createdAccounts {chainId : UInt64} {env : BlockEnvironment fork}
     {used : BlockGas} {state : TransactionState} {tx : FrameTransaction}
     {included : FrameIncluded fork}
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
-    included.state.createdAccounts = state.createdAccounts := by
-  unfold checkFrameInclusion at h
-  split at h
-  · obtain ⟨validation, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨fees, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨checked, hcheck, h⟩ := bind_ok_iff.mp h
-    cases h
-    exact (sameWrites_checkNonceSet (mapError_ok_iff.mp hcheck)).2.2
-  · cases h
+    included.state.createdAccounts = state.createdAccounts :=
+  (sameWrites_checkNonceSet (checkFrameInclusion_checkNonceSet h)).2.2
 
 /-- Recording the reads of a list of keys of the nonce manager keeps the pending code hashes. -/
 theorem pendingCode_recordNonceReads (state : TransactionState) (sender : Address) :
@@ -119,23 +103,15 @@ theorem checkFrameInclusion_pendingCode {chainId : UInt64} {env : BlockEnvironme
     {included : FrameIncluded fork}
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
     included.state.pendingCode = state.pendingCode := by
-  unfold checkFrameInclusion at h
-  split at h
-  · obtain ⟨validation, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨fees, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨checked, hcheck, h⟩ := bind_ok_iff.mp h
-    cases h
-    have hc := mapError_ok_iff.mp hcheck
-    unfold checkNonceSet at hc
-    split at hc
-    · obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
-      cases hc
-      rfl
-    · obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
-      cases hc
-      exact pendingCode_recordNonceReads _ _ _
-  · cases h
+  have hc := checkFrameInclusion_checkNonceSet h
+  unfold checkNonceSet at hc
+  split at hc
+  · obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
+    rw [← Except.ok.inj hc]
+    rfl
+  · obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
+    rw [← Except.ok.inj hc]
+    exact pendingCode_recordNonceReads _ _ _
 
 /-- The checks of a frame transaction only add reads. -/
 theorem checkFrameInclusion_readsMore {chainId : UInt64} {env : BlockEnvironment fork}
@@ -150,24 +126,16 @@ theorem checkFrameInclusion_readsMore {chainId : UInt64} {env : BlockEnvironment
     | nil => exact fun s => .refl s
     | cons key keys ih =>
       exact fun s => (TransactionState.ReadsMore.recordStorageRead _ _ _).trans (ih _)
-  unfold checkFrameInclusion at h
-  split at h
-  · obtain ⟨validation, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨fees, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨checked, hcheck, h⟩ := bind_ok_iff.mp h
-    cases h
-    refine (TransactionState.ReadsMore.recordAccountRead _ tx.sender).trans ?_
-    have hc := mapError_ok_iff.mp hcheck
-    unfold checkNonceSet at hc
-    split at hc
-    · obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
-      cases hc
-      exact TransactionState.ReadsMore.recordAccountRead _ _
-    · obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
-      cases hc
-      exact nonces _ _
-  · cases h
+  have hc := checkFrameInclusion_checkNonceSet h
+  refine (TransactionState.ReadsMore.recordAccountRead _ tx.sender).trans ?_
+  unfold checkNonceSet at hc
+  split at hc
+  · obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
+    rw [← Except.ok.inj hc]
+    exact TransactionState.ReadsMore.recordAccountRead _ _
+  · obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
+    rw [← Except.ok.inj hc]
+    exact nonces _ _
 
 /-! ## The steps -/
 
