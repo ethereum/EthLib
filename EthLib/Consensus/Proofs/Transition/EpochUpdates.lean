@@ -1345,6 +1345,136 @@ theorem processParticipationRecordUpdates_eq (before : fork < .altair) :
         currentEpochAttestations := state.currentEpochAttestations } = state := by
   exact ⟨_, rfl, rfl, rfl, rfl⟩
 
+/-- Adding one to an epoch succeeds when the next epoch fits in 64 bits. -/
+private theorem liftArith_addChecked_one_ok {epoch : Epoch} (fits : epoch.toNat + 1 < 2 ^ 64) :
+    liftAccessor (liftArith (addChecked epoch 1)) = .ok (epoch + 1) := by
+  rw [addChecked_of_lt (by simpa using fits)]
+  rfl
+
+/-- Adding one to an epoch overflows when the epoch is the largest 64-bit value. -/
+private theorem liftArith_addChecked_one_error {epoch : Epoch}
+    (overflow : epoch.toNat + 1 = 2 ^ 64) :
+    liftAccessor (liftArith (addChecked epoch 1)) = .error (.accessor (.arith .overflow)) := by
+  rw [addChecked_error_iff.mpr ⟨rfl, by simp; omega⟩]
+  rfl
+
+/-- When the next epoch fits and the slashings buffer is nonempty, the reset zeroes its entry. -/
+private theorem processSlashingsReset_of_fits
+    (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64)
+    (nonzero : preset.EPOCHS_PER_SLASHINGS_VECTOR ≠ 0) :
+    processSlashingsReset state = .ok
+      { state with
+        slashings := state.slashings.set
+          ((getCurrentEpoch state + 1) % preset.EPOCHS_PER_SLASHINGS_VECTOR).toNat
+          0 (toNat_mod_lt nonzero) } := by
+  unfold processSlashingsReset
+  rw [liftArith_addChecked_one_ok fits]
+  simp only [bind, Except.bind]
+  rw [writeCircularRooted_of_ne_zero _ _ _ nonzero]
+  rfl
+
+/-- When the next epoch fits, the slashings reset of an empty buffer divides by zero. -/
+private theorem processSlashingsReset_of_zero
+    (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64)
+    (zero : preset.EPOCHS_PER_SLASHINGS_VECTOR = 0) :
+    processSlashingsReset state = .error (.accessor (.arith .divisionByZero)) := by
+  unfold processSlashingsReset
+  rw [liftArith_addChecked_one_ok fits]
+  simp only [bind, Except.bind]
+  rw [writeCircularRooted_of_eq_zero _ _ _ zero]
+  rfl
+
+/-- The slashings reset overflows at the largest 64-bit epoch. -/
+private theorem processSlashingsReset_of_overflow
+    (overflow : (getCurrentEpoch state).toNat + 1 = 2 ^ 64) :
+    processSlashingsReset state = .error (.accessor (.arith .overflow)) := by
+  unfold processSlashingsReset
+  rw [liftArith_addChecked_one_error overflow]
+  rfl
+
+/-- The slashings reset fails exactly on 64-bit epoch overflow or an empty slashings buffer. -/
+theorem processSlashingsReset_eq_error_iff {error : TransitionError} :
+    processSlashingsReset state = .error error ↔
+      (error = .accessor (.arith .overflow) ∧ (getCurrentEpoch state).toNat + 1 = 2 ^ 64) ∨
+      (error = .accessor (.arith .divisionByZero) ∧
+        (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+        preset.EPOCHS_PER_SLASHINGS_VECTOR = 0) := by
+  by_cases fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64
+  · have noOverflow : ¬ (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by omega
+    by_cases zero : preset.EPOCHS_PER_SLASHINGS_VECTOR = 0
+    · rw [processSlashingsReset_of_zero fits zero]
+      simp [noOverflow, fits, zero, eq_comm]
+    · rw [processSlashingsReset_of_fits fits zero]
+      simp [noOverflow, zero]
+  · have overflow : (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by
+      have := (getCurrentEpoch state).toNat_lt
+      omega
+    rw [processSlashingsReset_of_overflow overflow]
+    simp [overflow, eq_comm]
+
+/-- When the next epoch fits and the buffer of mixes is nonempty, the reset copies the mix. -/
+private theorem processRandaoMixesReset_of_fits
+    (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64)
+    (nonzero : preset.EPOCHS_PER_HISTORICAL_VECTOR ≠ 0) :
+    processRandaoMixesReset state = .ok
+      { state with
+        randaoMixes := state.randaoMixes.set
+          ((getCurrentEpoch state + 1) % preset.EPOCHS_PER_HISTORICAL_VECTOR).toNat
+          (state.randaoMixes.elements[
+            (getCurrentEpoch state % preset.EPOCHS_PER_HISTORICAL_VECTOR).toNat]'
+            (toNat_mod_lt nonzero))
+          (toNat_mod_lt nonzero) } := by
+  unfold processRandaoMixesReset getRandaoMix readCircular
+  dsimp only
+  rw [liftArith_addChecked_one_ok fits]
+  simp only [bind, Except.bind]
+  simp only [liftAccessor, Except.mapError]
+  rw [dite_eq_right nonzero]
+  dsimp only
+  rw [writeCircularRooted_of_ne_zero state.randaoMixes (getCurrentEpoch state + 1) _ nonzero]
+  rfl
+
+/-- When the next epoch fits, the RANDAO reset of an empty buffer of mixes divides by zero. -/
+private theorem processRandaoMixesReset_of_zero
+    (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64)
+    (zero : preset.EPOCHS_PER_HISTORICAL_VECTOR = 0) :
+    processRandaoMixesReset state = .error (.accessor (.arith .divisionByZero)) := by
+  unfold processRandaoMixesReset getRandaoMix readCircular
+  dsimp only
+  rw [liftArith_addChecked_one_ok fits]
+  simp only [bind, Except.bind]
+  rw [dite_eq_left zero]
+  rfl
+
+/-- The RANDAO mixes reset overflows at the largest 64-bit epoch. -/
+private theorem processRandaoMixesReset_of_overflow
+    (overflow : (getCurrentEpoch state).toNat + 1 = 2 ^ 64) :
+    processRandaoMixesReset state = .error (.accessor (.arith .overflow)) := by
+  unfold processRandaoMixesReset
+  dsimp only
+  rw [liftArith_addChecked_one_error overflow]
+  rfl
+
+/-- The RANDAO reset fails exactly on 64-bit epoch overflow or an empty buffer of mixes. -/
+theorem processRandaoMixesReset_eq_error_iff {error : TransitionError} :
+    processRandaoMixesReset state = .error error ↔
+      (error = .accessor (.arith .overflow) ∧ (getCurrentEpoch state).toNat + 1 = 2 ^ 64) ∨
+      (error = .accessor (.arith .divisionByZero) ∧
+        (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+        preset.EPOCHS_PER_HISTORICAL_VECTOR = 0) := by
+  by_cases fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64
+  · have noOverflow : ¬ (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by omega
+    by_cases zero : preset.EPOCHS_PER_HISTORICAL_VECTOR = 0
+    · rw [processRandaoMixesReset_of_zero fits zero]
+      simp [noOverflow, fits, zero, eq_comm]
+    · rw [processRandaoMixesReset_of_fits fits zero]
+      simp [noOverflow, zero]
+  · have overflow : (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by
+      have := (getCurrentEpoch state).toNat_lt
+      omega
+    rw [processRandaoMixesReset_of_overflow overflow]
+    simp [overflow, eq_comm]
+
 /-! ## Fields kept by four steps -/
 
 /-- The slashing penalties change only the balances. -/
