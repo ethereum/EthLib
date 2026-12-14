@@ -411,24 +411,12 @@ theorem processFrameTransaction_gasUsed_le
   rw [← hs] at hb
   omega
 
-/-- A frame transaction that passes its checks passes its static rules, with the same validation. -/
-theorem validateFrameTransaction_of_check {chainId : UInt64} {tx : FrameTransaction}
-    (h : checkFrameTransaction fork chainId tx = .ok validation) :
-    validateFrameTransaction fork tx = .ok validation := by
-  unfold checkFrameTransaction at h
-  split at h
-  · exact mapError_ok_iff.mp h
-  · cases h
-
 /-- The settlement anchor is the intrinsic gas plus all the gas limits of the frames. -/
 theorem checkFrameTransaction_standardGasLimit {chainId : UInt64} {tx : FrameTransaction}
     (h : checkFrameTransaction fork chainId tx = .ok validation) :
     validation.standardGasLimit =
-      validation.intrinsic.execution + executionLimits tx + stateLimits tx := by
-  unfold checkFrameTransaction at h
-  split at h
-  · exact (validateFrameTransaction_ok (mapError_ok_iff.mp h)).2.2.2.2.2.2.2.2.2.2.1
-  · cases h
+      validation.intrinsic.execution + executionLimits tx + stateLimits tx :=
+  (validateFrameTransaction_ok (validateFrameTransaction_of_check h)).2.2.2.2.2.2.2.2.2.2.1
 
 /-- The unused gas and the gas of the receipts add up to the gas limits of the frames. -/
 private theorem Capped.unused_eq {receipts : List FrameReceipt} {frames : List Frame}
@@ -542,10 +530,7 @@ theorem checkFrameTransaction_maxGas {chainId : UInt64} {tx : FrameTransaction}
 theorem checkFrameTransaction_maxFee_lt {chainId : UInt64}
     {tx : FrameTransactions.FrameTransaction} {validation : FrameValidation}
     (h : checkFrameTransaction fork chainId tx = .ok validation) :
-    tx.fees.maxFee < 2 ^ 256 := by
-  unfold checkFrameTransaction at h
-  split at h
-  · exact (validateFrameTransaction_ok (mapError_ok_iff.mp h)).2.2.2.1
-  · cases h
+    tx.fees.maxFee < 2 ^ 256 :=
+  (validateFrameTransaction_ok (validateFrameTransaction_of_check h)).2.2.2.1
 
 end EthLib.Execution.Transactions

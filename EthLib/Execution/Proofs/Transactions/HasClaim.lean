@@ -262,15 +262,8 @@ theorem checkFrameInclusion_hasClaim_of_isProtocolVerifier {fork : Fork} {chainI
         proveWithProtocolVerifier blockEnv.verifiers address key.toBeBytes msg.toBeBytes
           (frame.data.extract PROOF_CLAIM_LENGTH frame.data.size)
           (frame.limits.execution.toNat - accountAccessCost fork false) = true := by
-  have hcheck := (checkFrameInclusion_ok hinc).1
-  unfold checkFrameTransaction at hcheck
-  split at hcheck
-  rotate_left
-  · cases hcheck
-  have hval : validateFrameTransaction fork tx = .ok included.validation :=
-    mapError_ok_iff.mp hcheck
   exact processFrameTransaction_hasClaim_of_isProtocolVerifier (env := included.env tx)
-    hval hproc hver hclaim
+    (validateFrameTransaction_of_check (checkFrameInclusion_ok hinc).1) hproc hver hclaim
 
 /-- At the secp256k1 verifier, a `HASCLAIM` match has a proof that the verifier accepts.
 
