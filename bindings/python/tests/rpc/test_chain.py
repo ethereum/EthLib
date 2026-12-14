@@ -8,11 +8,14 @@ from typing import Any, Final
 
 import pytest
 
+import json_values
+from ethlib import JsonValue
 from ethlib.cryptography import ethash
 from ethlib.cryptography.keccak import keccak256
 from ethlib.execution import blocks, rpc, trie
 from ethlib.execution.pow import seal_hash
 from ethlib.serialization import rlp
+from json_values import as_object, as_str, parse
 from raising import raises
 from rlp_items import as_bytes, as_list
 
@@ -240,6 +243,7 @@ def _parametrized_requests() -> list[str]:
     """The request of each case of the parametrized tests that read `answers`."""
     return [
         *(_case_request(*case.values[:2]) for case in UNKNOWN),
+        *(_case_request(*case.values) for case in NOT_FOUND),
         *(_case_request("eth_getLogs", [case.values[0]]) for case in BAD_FILTERS),
         *(_case_request(*case.values[:2]) for case in BAD_ACCOUNT_QUERIES),
         *(
@@ -317,14 +321,14 @@ def test_chain_links() -> None:
     assert chain.forkchoice[0] == block_hash(chain.blocks[-1])
 
 
-def _answer(text: str) -> Any:
+def _answer(text: str) -> JsonValue:
     (response,) = replay_chain().serve([text])
     assert response is not None
-    return json.loads(response)
+    return parse(response)
 
 
 def _error(text: str) -> dict[str, Any]:
-    return _error_of(_answer(text))
+    return _error_of(as_object(_answer(text)))
 
 
 def _transaction_hash(block: rpc.ChainBlock, index: int) -> bytes:
@@ -335,58 +339,80 @@ def _transaction_hash(block: rpc.ChainBlock, index: int) -> bytes:
     return keccak256(rlp.encode(item) if isinstance(item, list) else item)
 
 
-def _call(method: str, params: list[object]) -> Any:
-    request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
-    answer = _answer(json.dumps(request))
+def _result_of(answer: dict[str, JsonValue]) -> JsonValue:
     assert set(answer) == {"jsonrpc", "id", "result"}
     return answer["result"]
+
+
+def _call(method: str, params: list[object]) -> Any:
+    (result,) = _results([request_text(method, params)])
+    return result
+
+
+def _results(requests: list[str]) -> list[JsonValue]:
+    """The results in request order, including duplicates, from one replay."""
+    responses = replay_chain().serve(requests)
+    results = []
+    for request, response in zip(requests, responses, strict=True):
+        assert response is not None, request
+        results.append(_result_of(as_object(parse(response))))
+    return results
 
 
 # The creation that block 1 holds, which the trace fixtures name.
 _TRACED: Final = "0xc1d605c6612a5fe84dc95810030bfe5b1d327652b381bc695e28f50d13b2b09e"
 
 
-def test_trace_limit_keeps_the_first_entries() -> None:
+@pytest.fixture(scope="module")
+def full_trace() -> dict[str, JsonValue]:
+    """The trace without options, shared by the configuration checks."""
+    return as_object(_call("debug_traceTransaction", [_TRACED]))
+
+
+def _entries(trace: JsonValue) -> list[dict[str, JsonValue]]:
+    return [as_object(entry) for entry in json_values.as_list(trace, "structLogs")]
+
+
+def test_trace_limit_keeps_the_first_entries(full_trace: dict[str, JsonValue]) -> None:
     """A limit keeps the first entries of the full trace, and the rest of the result."""
-    full = _call("debug_traceTransaction", [_TRACED])
     cut = _call("debug_traceTransaction", [_TRACED, {"limit": 2}])
-    assert len(full["structLogs"]) > 2
-    assert cut == {**full, "structLogs": full["structLogs"][:2]}
+    entries = _entries(full_trace)
+    assert len(entries) > 2
+    assert cut == {**full_trace, "structLogs": entries[:2]}
     # The refund counter of this trace stays zero, so no entry gives it, as the source requires.
-    assert not any("refund" in entry for entry in full["structLogs"])
+    assert not any("refund" in entry for entry in entries)
 
 
 @pytest.mark.parametrize("config", [{"limit": 0}, {"tracer": ""}], ids=["limit-0", "tracer-empty"])
-def test_trace_default_config(config: dict[str, object]) -> None:
+def test_trace_default_config(config: dict[str, object], full_trace: dict[str, JsonValue]) -> None:
     """A limit of 0 and an empty tracer name give the trace with no configuration."""
-    assert _call("debug_traceTransaction", [_TRACED, config]) == _call(
-        "debug_traceTransaction", [_TRACED]
-    )
+    assert _call("debug_traceTransaction", [_TRACED, config]) == full_trace
 
 
-def test_trace_flags() -> None:
+def test_trace_flags(full_trace: dict[str, JsonValue]) -> None:
     """The stack flag leaves out the stack, the memory flag adds the memory, and nothing else."""
-    full = _call("debug_traceTransaction", [_TRACED])
-    assert any("stack" in entry for entry in full["structLogs"])
-    bare = _call("debug_traceTransaction", [_TRACED, {"disableStack": True}])
-    assert bare["structLogs"] == [
-        {key: value for key, value in entry.items() if key != "stack"}
-        for entry in full["structLogs"]
+    entries = _entries(full_trace)
+    assert any("stack" in entry for entry in entries)
+    bare, with_memory = _results(
+        [
+            request_text("debug_traceTransaction", [_TRACED, {"disableStack": True}]),
+            request_text("debug_traceTransaction", [_TRACED, {"enableMemory": True}]),
+        ]
+    )
+    assert _entries(bare) == [
+        {key: value for key, value in entry.items() if key != "stack"} for entry in entries
     ]
-    with_memory = _call("debug_traceTransaction", [_TRACED, {"enableMemory": True}])
-    assert any("memory" in entry for entry in with_memory["structLogs"])
+    memory_entries = _entries(with_memory)
+    assert any("memory" in entry for entry in memory_entries)
     assert [
-        {key: value for key, value in entry.items() if key != "memory"}
-        for entry in with_memory["structLogs"]
-    ] == full["structLogs"]
+        {key: value for key, value in entry.items() if key != "memory"} for entry in memory_entries
+    ] == entries
 
 
-def test_opcode_logger_ignores_the_call_tracer_options() -> None:
+def test_opcode_logger_ignores_the_call_tracer_options(full_trace: dict[str, JsonValue]) -> None:
     """The options of the call tracer, and any tracerConfig, leave the opcode trace as it is."""
     config = {"tracerConfig": {"onlyTopCall": 1, "withLog": "yes"}}
-    assert _call("debug_traceTransaction", [_TRACED, config]) == _call(
-        "debug_traceTransaction", [_TRACED]
-    )
+    assert _call("debug_traceTransaction", [_TRACED, config]) == full_trace
 
 
 @pytest.mark.parametrize(
@@ -425,15 +451,19 @@ def test_trace_bad_config(config: dict[str, object], data: str) -> None:
     ],
     ids=["zero", "fraction", "negative-fraction"],
 )
-def test_trace_limit_with_a_huge_exponent(limit: str, error: str | None) -> None:
+def test_trace_limit_with_a_huge_exponent(
+    limit: str, error: str | None, full_trace: dict[str, JsonValue]
+) -> None:
     """A limit with a negative exponent of 2^32 reads at once: 0 is no limit, 1 is a fraction."""
     # JSON text, since a Python float of this size is zero.
     params = f'["{_TRACED}", {{"limit": {limit}}}]'
-    answer = _answer(
-        f'{{"jsonrpc": "2.0", "id": 1, "method": "debug_traceTransaction", "params": {params}}}'
+    answer = as_object(
+        _answer(
+            f'{{"jsonrpc": "2.0", "id": 1, "method": "debug_traceTransaction", "params": {params}}}'
+        )
     )
     if error is None:
-        assert answer["result"] == _call("debug_traceTransaction", [_TRACED])
+        assert answer["result"] == full_trace
     else:
         assert answer["error"] == {"code": -32602, "message": f"Invalid params: {error}"}
 
@@ -517,16 +547,19 @@ def test_transaction_at_index() -> None:
     chain = replay_chain()
     expected = "0x" + _transaction_hash(chain.blocks[1], 1).hex()
     by_hash = "0x" + block_hash(chain.blocks[1]).hex()
-    for method, block in [
-        ("eth_getTransactionByBlockNumberAndIndex", "0x1"),
-        ("eth_getTransactionByBlockHashAndIndex", by_hash),
-    ]:
-        result = _call(method, [block, "0x1"])
+    by_number, by_block_hash, by_transaction = _results(
+        [
+            request_text("eth_getTransactionByBlockNumberAndIndex", ["0x1", "0x1"]),
+            request_text("eth_getTransactionByBlockHashAndIndex", [by_hash, "0x1"]),
+            request_text("eth_getTransactionByHash", [expected]),
+        ]
+    )
+    for result in (as_object(by_number), as_object(by_block_hash)):
         assert result["hash"] == expected
         assert result["transactionIndex"] == "0x1"
         assert result["blockNumber"] == "0x1"
         # The lookup by hash returns the same object.
-        assert _call("eth_getTransactionByHash", [expected]) == result
+        assert by_transaction == result
 
 
 def test_headers() -> None:
@@ -655,11 +688,26 @@ def test_raw_unknown(
 def test_raw_tags() -> None:
     """The tags latest and earliest name the head and the lowest block."""
     chain = replay_chain()
-    assert _call("debug_getRawBlock", ["latest"]) == "0x" + chain.blocks[-1][1].hex()
-    assert _call("debug_getRawBlock", ["earliest"]) == "0x" + chain.blocks[0][1].hex()
+    latest, earliest = _results(
+        [request_text("debug_getRawBlock", [tag]) for tag in ("latest", "earliest")]
+    )
+    assert latest == "0x" + chain.blocks[-1][1].hex()
+    assert earliest == "0x" + chain.blocks[0][1].hex()
 
 
-def test_receipts() -> None:
+@pytest.fixture(scope="module")
+def block_receipts() -> list[list[dict[str, JsonValue]]]:
+    """The receipts in block order, shared by the receipt, log and account checks."""
+    blocks = _results(
+        [
+            request_text("eth_getBlockReceipts", [hex(number)])
+            for number in range(len(replay_chain().blocks))
+        ]
+    )
+    return [[as_object(receipt) for receipt in json_values.as_list(block)] for block in blocks]
+
+
+def test_receipts(block_receipts: list[list[dict[str, JsonValue]]]) -> None:
     """The receipts of each block number their logs, add up their gas, and match each lookup."""
     chain = replay_chain()
     hashes = [
@@ -667,44 +715,35 @@ def test_receipts() -> None:
         for block in chain.blocks
         for index in range(len(as_list(rlp.decode(block[1]), 1)))
     ]
-    calls = [("eth_getBlockReceipts", [hex(number)]) for number in range(len(chain.blocks))]
-    calls += [("eth_getTransactionReceipt", [transaction]) for transaction in hashes]
-    requests = [
-        json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
-        for method, params in calls
-    ]
-    texts = chain.serve(requests)
-    results = [json.loads(text)["result"] for text in texts if text is not None]
-    assert len(results) == len(calls)
-    blocks, singles = results[: len(chain.blocks)], results[len(chain.blocks) :]
-    flat = [receipt for receipts in blocks for receipt in receipts]
+    singles = _results([request_text("eth_getTransactionReceipt", [tx]) for tx in hashes])
+    flat = [receipt for receipts in block_receipts for receipt in receipts]
     # Each lookup by hash returns the object that the receipts of its block hold.
     assert singles == flat
     assert [receipt["transactionHash"] for receipt in flat] == hashes
-    for receipts in blocks:
-        logs = [log for receipt in receipts for log in receipt["logs"]]
-        assert [log["logIndex"] for log in logs] == [hex(index) for index in range(len(logs))]
-        gas = sum(int(receipt["gasUsed"], 16) for receipt in receipts)
-        assert gas == (int(receipts[-1]["cumulativeGasUsed"], 16) if receipts else 0)
+    for receipts in block_receipts:
+        logs = [log for receipt in receipts for log in json_values.as_list(receipt, "logs")]
+        assert [as_str(log, "logIndex") for log in logs] == [
+            hex(index) for index in range(len(logs))
+        ]
+        gas = sum(int(as_str(receipt, "gasUsed"), 16) for receipt in receipts)
+        assert gas == (int(as_str(receipts[-1], "cumulativeGasUsed"), 16) if receipts else 0)
 
 
-def test_logs_of_whole_chain() -> None:
+def test_logs_of_whole_chain(block_receipts: list[list[dict[str, JsonValue]]]) -> None:
     """A filter over the whole chain returns every log of every receipt, in block order."""
-    chain = replay_chain()
-    calls: list[tuple[str, list[object]]] = [
-        ("eth_getBlockReceipts", [hex(number)]) for number in range(len(chain.blocks))
-    ]
-    calls.append(("eth_getLogs", [{"fromBlock": "earliest", "toBlock": "latest"}]))
     # An empty list of addresses takes any address, as a filter with no topic position does.
-    calls.append(("eth_getLogs", [{"fromBlock": "earliest", "address": [], "topics": []}]))
-    requests = [
-        json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
-        for method, params in calls
+    logs, empty_lists = _results(
+        [
+            request_text("eth_getLogs", [{"fromBlock": "earliest", "toBlock": "latest"}]),
+            request_text("eth_getLogs", [{"fromBlock": "earliest", "address": [], "topics": []}]),
+        ]
+    )
+    expected = [
+        log
+        for receipts in block_receipts
+        for receipt in receipts
+        for log in json_values.as_list(receipt, "logs")
     ]
-    results = [json.loads(text)["result"] for text in chain.serve(requests) if text is not None]
-    assert len(results) == len(calls)
-    *blocks, logs, empty_lists = results
-    expected = [log for receipts in blocks for receipt in receipts for log in receipt["logs"]]
     assert expected
     assert logs == expected
     assert empty_lists == expected
@@ -712,23 +751,27 @@ def test_logs_of_whole_chain() -> None:
 
 def test_logs_need_a_topic_at_each_position() -> None:
     """A log needs a topic at each position of the filter, even one that takes any topic."""
-    logs = _call("eth_getLogs", [{"fromBlock": "earliest"}])
-    counts = {len(log["topics"]) for log in logs}
+    logs = json_values.as_list(_call("eth_getLogs", [{"fromBlock": "earliest"}]))
+    topics_by_log = [json_values.as_list(log, "topics") for log in logs]
+    counts = {len(topics) for topics in topics_by_log}
     # The chain has logs of several topic counts, so some request below drops some logs.
     assert len(counts) > 1
-    # Both null and an empty list take any topic at a position.
-    for wildcard in (None, []):
-        # A filter takes at most four positions.
-        for size in range(min(max(counts) + 2, 5)):
-            topics = [wildcard] * size
-            result = _call("eth_getLogs", [{"fromBlock": "earliest", "topics": topics}])
-            assert result == [log for log in logs if len(log["topics"]) >= size]
-    # A position after a concrete topic needs a second topic, though it takes any.
-    first = next(log["topics"][0] for log in logs if len(log["topics"]) == 1)
-    result = _call("eth_getLogs", [{"fromBlock": "earliest", "topics": [first, None]}])
-    assert result == [
-        log for log in logs if log["topics"][:1] == [first] and len(log["topics"]) > 1
+    # Both null and an empty list take any topic at a position, up to four positions.
+    filters = [
+        [wildcard] * size for wildcard in (None, []) for size in range(min(max(counts) + 2, 5))
     ]
+    first = next(as_str(topics, 0) for topics in topics_by_log if len(topics) == 1)
+    *wildcards, result = _results(
+        [
+            request_text("eth_getLogs", [{"fromBlock": "earliest", "topics": topics}])
+            for topics in [*filters, [first, None]]
+        ]
+    )
+    indexed = list(zip(logs, topics_by_log, strict=True))
+    for positions, matches in zip(filters, wildcards, strict=True):
+        assert matches == [log for log, topics in indexed if len(topics) >= len(positions)]
+    # A position after a concrete topic needs a second topic, though it takes any.
+    assert result == [log for log, topics in indexed if topics[:1] == [first] and len(topics) > 1]
 
 
 # Each filter that the method rejects, with the code of its error.
@@ -963,20 +1006,27 @@ def test_proof_key_limit() -> None:
     }
 
 
-def test_account_at_each_block() -> None:
+def test_account_at_each_block(block_receipts: list[list[dict[str, JsonValue]]]) -> None:
     """The nonce and the code of an account are those of the state after the named block."""
-    assert _call("eth_getTransactionCount", [SENDER, "0x0"]) == "0x0"
-    assert _call("eth_getTransactionCount", [SENDER, "latest"]) == "0x1"
-    # A contract that a transaction of the chain creates has no code before its block.
-    created = next(
-        (int(receipt["blockNumber"], 16), receipt["contractAddress"])
-        for number in range(len(replay_chain().blocks))
-        for receipt in _call("eth_getBlockReceipts", [hex(number)])
+    number, address = next(
+        (int(as_str(receipt, "blockNumber"), 16), as_str(receipt, "contractAddress"))
+        for receipts in block_receipts
+        for receipt in receipts
         if receipt["contractAddress"] is not None
     )
-    number, address = created
-    assert _call("eth_getCode", [address, hex(number - 1)]) == "0x"
-    assert _call("eth_getCode", [address, hex(number)]) != "0x"
+    initial, latest, before, after = _results(
+        [
+            request_text("eth_getTransactionCount", [SENDER, "0x0"]),
+            request_text("eth_getTransactionCount", [SENDER, "latest"]),
+            request_text("eth_getCode", [address, hex(number - 1)]),
+            request_text("eth_getCode", [address, hex(number)]),
+        ]
+    )
+    assert initial == "0x0"
+    assert latest == "0x1"
+    # A contract that a transaction of the chain creates has no code before its block.
+    assert before == "0x"
+    assert after != "0x"
 
 
 def test_storage_values_member_twice() -> None:
@@ -1213,9 +1263,11 @@ NOT_FOUND = [
 
 
 @pytest.mark.parametrize(("method", "params"), NOT_FOUND)
-def test_transaction_not_found(method: str, params: list[object]) -> None:
+def test_transaction_not_found(
+    method: str, params: list[object], answers: dict[str, dict[str, Any]]
+) -> None:
     """A block that the view does not hold, or an index past its end, gives null."""
-    assert _call(method, params) is None
+    assert _result_of(answers[request_text(method, params)]) is None
 
 
 def test_unknown_method() -> None:
@@ -1597,8 +1649,12 @@ def test_type_zero_with_access_list() -> None:
         "input": _GAS_LEFT_CODE,
     }
     expected = "0x" + "00" * 29 + "01572b"
-    assert _call("eth_call", [{**request, "type": "0x0"}, "latest"]) == expected
-    assert _call("eth_call", [request, "latest"]) == expected
+    assert _results(
+        [
+            request_text("eth_call", [{**request, "type": "0x0"}, "latest"]),
+            request_text("eth_call", [request, "latest"]),
+        ]
+    ) == [expected, expected]
 
 
 def test_type_zero_with_fee_fields() -> None:

@@ -11,10 +11,12 @@ import pytest
 
 from ethlib.execution import rpc
 from ethlib.state import state_root
+from json_values import as_int, as_list, as_object, as_str, parse
 from raising import raises
 
 from .chain import (
     FIXTURES,
+    answers_of,
     block_hash,
     fixture_answers,
     genesis_block,
@@ -39,9 +41,9 @@ def _answer_codes(requests: list[str]) -> list[int | None]:
     codes: list[int | None] = []
     for text in replay_chain().serve(requests):
         assert text is not None
-        response = json.loads(text)
+        response = as_object(parse(text))
         assert set(response) in ({"jsonrpc", "id", "error"}, {"jsonrpc", "id", "result"})
-        codes.append(response["error"]["code"] if "error" in response else RESULT)
+        codes.append(as_int(response, "error", "code") if "error" in response else RESULT)
     return codes
 
 
@@ -101,13 +103,10 @@ RETURN_42: Final = "0x602a60005260206000f3"
 WORD_42: Final = f"0x{42:064x}"
 
 
-def _return_data(overrides: Mapping[str, Any], targets: list[str]) -> list[str]:
-    """The data that a call with the input 0x1234 to each target returns, after the overrides."""
-    calls = [{"from": CALLER, "to": target, "input": "0x1234"} for target in targets]
-    payload = {"blockStateCalls": [{"stateOverrides": overrides, "calls": calls}]}
-    (text,) = replay_chain().serve([_request(payload)])
-    assert text is not None
-    return [call["returnData"] for call in json.loads(text)["result"][0]["calls"]]
+def _precompile_request(overrides: Mapping[str, Any]) -> str:
+    """Call the identity address and its destination with input 0x1234 after the overrides."""
+    calls = [{"from": CALLER, "to": target, "input": "0x1234"} for target in (IDENTITY, MOVED)]
+    return _request({"blockStateCalls": [{"stateOverrides": overrides, "calls": calls}]})
 
 
 # The state override schema moves a precompile before it sets code, and code replaces it.
@@ -131,9 +130,12 @@ PRECOMPILE_CODE = [
 
 
 @pytest.mark.parametrize(("overrides", "data"), PRECOMPILE_CODE)
-def test_precompile_code(overrides: Mapping[str, Any], data: list[str]) -> None:
+def test_precompile_code(
+    overrides: Mapping[str, Any], data: list[str], override_answers: dict[str, dict[str, Any]]
+) -> None:
     """Calls to the identity address and to its destination run the code or the precompile."""
-    assert _return_data(overrides, [IDENTITY, MOVED]) == data
+    calls = as_list(override_answers[_precompile_request(overrides)], "result", 0, "calls")
+    assert [as_str(call, "returnData") for call in calls] == data
 
 
 # An account that delegates to the SHA-256 precompile, and a proxy whose code calls that account.
@@ -146,8 +148,8 @@ CALL_DELEGATOR: Final = f"0x6000600060006000600073{DELEGATOR[2:]}5af1503d6000600
 SHA256_1234: Final = f"0x{hashlib.sha256(bytes.fromhex('1234')).hexdigest()}"
 
 
-def _delegation_data(overrides: list[Mapping[str, Any]]) -> list[list[str]]:
-    """The return data of calls to the delegator, to the proxy and to SHA-256 in each block.
+def _delegation_request(overrides: list[Mapping[str, Any]]) -> str:
+    """Call the delegator, the proxy and SHA-256 in each block.
 
     The first block also sets the delegation of the delegator and the code of the proxy.
     """
@@ -157,9 +159,7 @@ def _delegation_data(overrides: list[Mapping[str, Any]]) -> list[list[str]]:
         {"stateOverrides": {**(accounts if number == 0 else {}), **override}, "calls": calls}
         for number, override in enumerate(overrides)
     ]
-    (text,) = replay_chain().serve([_request({"blockStateCalls": blocks})])
-    assert text is not None
-    return [[call["returnData"] for call in block["calls"]] for block in json.loads(text)["result"]]
+    return _request({"blockStateCalls": blocks})
 
 
 # Code replaces a precompile only in its block, and the code stays in the state after it.
@@ -174,15 +174,35 @@ DELEGATION_TO_PRECOMPILE = [
 ]
 
 
+@pytest.fixture(scope="module")
+def override_answers() -> dict[str, dict[str, Any]]:
+    """The responses to both sets of precompile overrides, from one replay."""
+    requests = []
+    for case in PRECOMPILE_CODE:
+        accounts = case.values[0]
+        assert isinstance(accounts, dict)
+        requests.append(_precompile_request(accounts))
+    for case in DELEGATION_TO_PRECOMPILE:
+        blocks = case.values[0]
+        assert isinstance(blocks, list)
+        requests.append(_delegation_request(blocks))
+    return answers_of(requests)
+
+
 @pytest.mark.parametrize(("overrides", "data"), DELEGATION_TO_PRECOMPILE)
 def test_delegation_to_precompile(
-    overrides: list[Mapping[str, Any]], data: list[list[str]]
+    overrides: list[Mapping[str, Any]],
+    data: list[list[str]],
+    override_answers: dict[str, dict[str, Any]],
 ) -> None:
     """A delegation to a precompile runs the code that replaces it in its block, else empty code.
 
     This holds for the first frame and for an inner CALL, also when an earlier block set the code.
     """
-    assert _delegation_data(overrides) == data
+    blocks = as_list(override_answers[_delegation_request(overrides)], "result")
+    assert [
+        [as_str(call, "returnData") for call in as_list(block, "calls")] for block in blocks
+    ] == data
 
 
 # Requests that pass every check before the execution, and requests that fail one.
@@ -257,10 +277,23 @@ CHECKS = [
 ]
 
 
+@pytest.fixture(scope="module")
+def check_codes() -> dict[str, int | None]:
+    """The code of each validation case, by request text."""
+    requests = []
+    for case in CHECKS:
+        payload = case.values[0]
+        assert isinstance(payload, dict)
+        requests.append(_request(payload))
+    return dict(zip(requests, _answer_codes(requests), strict=True))
+
+
 @pytest.mark.parametrize(("payload", "code"), CHECKS)
-def test_checks(payload: Mapping[str, Any], code: int | None) -> None:
+def test_checks(
+    payload: Mapping[str, Any], code: int | None, check_codes: dict[str, int | None]
+) -> None:
     """A request on the head gets the code of the first check that it fails."""
-    assert _answer_codes([_request(payload)]) == [code]
+    assert check_codes[_request(payload)] == code
 
 
 def test_item_cap_with_validation() -> None:
@@ -487,12 +520,14 @@ def test_gap_block_times() -> None:
         ]
     )
     assert text is not None
-    time = int(json.loads(text)["result"]["timestamp"], 16)
+    time = int(as_str(parse(text), "result", "timestamp"), 16)
     # On block 59, block 61 leaves a gap of one block, 12 seconds after block 59.
-    for offset, code in ((12, -38021), (13, RESULT)):
+    requests = []
+    for offset in (12, 13):
         overrides = {"number": hex(HEAD_NUMBER + 1), "time": hex(time + offset)}
         payload = {"blockStateCalls": [{"blockOverrides": overrides}]}
-        assert _answer_codes([_request(payload, base)]) == [code]
+        requests.append(_request(payload, base))
+    assert _answer_codes(requests) == [-38021, RESULT]
 
 
 # An account with a nonce, a balance, code and two slots, and the address of another account.
