@@ -233,7 +233,7 @@ def processSlashings (state : BeaconState preset fork) :
 
 The step exists only before Heze, which removes the votes.
 
-It fails when the next epoch overflows, and then when a period has no epoch. -/
+It fails when the next epoch overflows, or else when a period has no epoch. -/
 def processEth1DataReset (_before : fork < .hegota) (state : BeaconState preset fork) :
     Except TransitionError (BeaconState preset fork) := do
   -- The next epoch `e + 1`, for the current epoch `e`.
