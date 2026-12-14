@@ -715,7 +715,9 @@ def test_receipts(block_receipts: list[list[dict[str, JsonValue]]]) -> None:
         for block in chain.blocks
         for index in range(len(as_list(rlp.decode(block[1]), 1)))
     ]
-    singles = _results([request_text("eth_getTransactionReceipt", [tx]) for tx in hashes])
+    singles = _results(
+        [request_text("eth_getTransactionReceipt", [transaction]) for transaction in hashes]
+    )
     flat = [receipt for receipts in block_receipts for receipt in receipts]
     # Each lookup by hash returns the object that the receipts of its block hold.
     assert singles == flat
@@ -731,10 +733,10 @@ def test_receipts(block_receipts: list[list[dict[str, JsonValue]]]) -> None:
 
 def test_logs_of_whole_chain(block_receipts: list[list[dict[str, JsonValue]]]) -> None:
     """A filter over the whole chain returns every log of every receipt, in block order."""
-    # An empty list of addresses takes any address, as a filter with no topic position does.
     logs, empty_lists = _results(
         [
             request_text("eth_getLogs", [{"fromBlock": "earliest", "toBlock": "latest"}]),
+            # An empty list of addresses takes any address, as a filter with no topic position does.
             request_text("eth_getLogs", [{"fromBlock": "earliest", "address": [], "topics": []}]),
         ]
     )
@@ -763,8 +765,8 @@ def test_logs_need_a_topic_at_each_position() -> None:
     first = next(as_str(topics, 0) for topics in topics_by_log if len(topics) == 1)
     *wildcards, result = _results(
         [
-            request_text("eth_getLogs", [{"fromBlock": "earliest", "topics": topics}])
-            for topics in [*filters, [first, None]]
+            request_text("eth_getLogs", [{"fromBlock": "earliest", "topics": positions}])
+            for positions in [*filters, [first, None]]
         ]
     )
     indexed = list(zip(logs, topics_by_log, strict=True))

@@ -104,7 +104,7 @@ WORD_42: Final = f"0x{42:064x}"
 
 
 def _precompile_request(overrides: Mapping[str, Any]) -> str:
-    """Call the identity address and its destination with input 0x1234 after the overrides."""
+    """The request that sends 0x1234 to the identity address and to its destination."""
     calls = [{"from": CALLER, "to": target, "input": "0x1234"} for target in (IDENTITY, MOVED)]
     return _request({"blockStateCalls": [{"stateOverrides": overrides, "calls": calls}]})
 
@@ -149,10 +149,8 @@ SHA256_1234: Final = f"0x{hashlib.sha256(bytes.fromhex('1234')).hexdigest()}"
 
 
 def _delegation_request(overrides: list[Mapping[str, Any]]) -> str:
-    """Call the delegator, the proxy and SHA-256 in each block.
-
-    The first block also sets the delegation of the delegator and the code of the proxy.
-    """
+    """The request that calls the delegator, the proxy and SHA-256 in each block."""
+    # The first block also sets the delegation of the delegator and the code of the proxy.
     accounts = {DELEGATOR: {"code": DELEGATION}, PROXY: {"code": CALL_DELEGATOR}}
     calls = [{"from": CALLER, "to": to, "input": "0x1234"} for to in (DELEGATOR, PROXY, SHA256)]
     blocks = [
@@ -279,7 +277,7 @@ CHECKS = [
 
 @pytest.fixture(scope="module")
 def check_codes() -> dict[str, int | None]:
-    """The code of each validation case, by request text."""
+    """The error code of each validation case, or None for a result, by request text."""
     requests = []
     for case in CHECKS:
         payload = case.values[0]
