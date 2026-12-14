@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, for one claim, the multi-item verifier returns a Boolean verdict exactly when the single-item verifier returns the same one ([#6328](https://github.com/ethereum/EthLib/pull/6328)).
-  `Serialization/Proofs/Ssz/Merkle/Singleton.lean`: `verifyMerkleMultiproof_singleton_iff` (new) adds the converse of `verifyMerkleMultiproof_singleton`, for both verdicts.
+  `Serialization/Proofs/Ssz/Merkle/Singleton.lean`: `verifyMerkleMultiproof_singleton_iff` (new) adds the converse of `verifyMerkleMultiproof_singleton`, so the verdicts agree in both directions.
   The two verifiers can report different length errors.
   No existing statement changes.
 

@@ -116,7 +116,7 @@ theorem calculateMultiMerkleRootUnchecked_singleton {leaf root : Bytes} {proof :
   exact (Nat.mod_eq_sub_mod this.1).symm
 
 /--
-A valid single-item proof also passes the multi-item verifier, with the same verdict.
+A single-item verdict, true or false, is also the multi-item verdict.
 
 The leaf and the index each become a list of one, and the proof is passed as it is.
 -/
@@ -134,7 +134,7 @@ theorem verifyMerkleMultiproof_singleton {leaf root : Bytes} {proof : List Bytes
     calculateMultiMerkleRootUnchecked_singleton rebuilt, single, Bind.bind, Except.bind, pure,
     Except.pure]
 
-/-- With one claim, the multi-item and single-item verifiers give the same Boolean verdict. -/
+/-- For one claim, both verifiers return the same Boolean verdict whenever either returns one. -/
 theorem verifyMerkleMultiproof_singleton_iff {leaf root : Bytes} {proof : List Bytes}
     {index : Nat} {verdict : Bool} :
     verifyMerkleMultiproof [leaf] proof [index] root = .ok verdict ↔
