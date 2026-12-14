@@ -20,6 +20,8 @@ Not yet released.
   `processMessageCall_query` (new) shows that from Glamsterdam to before Hegotá a call with no value and at least 5,100 gas, from an address other than the system address, returns the read of EIP-4788, as `queryResult` (new) encodes it.
   It holds with no authorization list and any set of paid writes.
   `timestampSlot_ne_rootSlot'` (new) separates the slot of any timestamp from the root slot of any other.
+  No existing statement changes.
+
 - In Lean, exact thresholds and bounds for the EIP-1559 base fee, and how it compounds over a run of blocks ([#6296](https://github.com/ethereum/EthLib/pull/6296)).
   `Execution/Proofs/Fees/BaseFee.lean`: `calculateBaseFeePerGas_add_mirror` (new) takes two parents with one gas limit and base fee, at the same distance below and above the target.
   Their next fees sum to twice the parent fee, plus 1 when the scaled distance is below 8.
