@@ -305,6 +305,35 @@ private theorem ofState_spec {hash : ByteArray → Hash32} {state : State} {a : 
       obtain rfl := Except.ok.inj hy
       rfl
 
+/-- Success means that the answer echoes the request and the proof gives the same outcome. -/
+theorem verifyAccountProofFor_eq_ok_iff {hash : ByteArray → Hash32} {stateRoot : Hash32}
+    {a : Address} {keys : List StorageKey} {answer : AccountProof}
+    {outcome : State.AccountOutcome} :
+    verifyAccountProofFor hash stateRoot a keys answer = .ok outcome ↔
+      answer.address = a ∧ answer.storageProof.map (·.key) = keys ∧
+        answer.verify hash stateRoot = .ok outcome := by
+  unfold verifyAccountProofFor
+  split <;> rename_i ha
+  · split <;> rename_i hk
+    · cases answer.verify hash stateRoot <;> simp [ha, hk, Except.mapError]
+    · simp [hk]
+  · simp [ha]
+
+/-- The address check comes first, then the keys, then the proof against the root. -/
+theorem verifyAccountProofFor_eq_error_iff {hash : ByteArray → Hash32} {stateRoot : Hash32}
+    {a : Address} {keys : List StorageKey} {answer : AccountProof} {error : ProofRequestError} :
+    verifyAccountProofFor hash stateRoot a keys answer = .error error ↔
+      (answer.address ≠ a ∧ error = .addressMismatch) ∨
+      (answer.address = a ∧ answer.storageProof.map (·.key) ≠ keys ∧ error = .keysMismatch) ∨
+      (answer.address = a ∧ answer.storageProof.map (·.key) = keys ∧
+        ∃ e, answer.verify hash stateRoot = .error e ∧ error = .proof e) := by
+  unfold verifyAccountProofFor
+  split <;> rename_i ha
+  · split <;> rename_i hk
+    · cases answer.verify hash stateRoot <;> simp [ha, hk, Except.mapError, eq_comm]
+    · simp [ha, hk, eq_comm]
+  · simp [ha, eq_comm]
+
 namespace ChainView
 
 /-- When the proof query answers, a block resolves and the answer is that of the builder. -/
@@ -394,6 +423,21 @@ theorem Valid.verify_accountProof {v : ChainView} {checkSeal : Bool} (hv : v.Val
   have hrr : r' = r := Option.some.inj (Except.ok.inj (hr'.symm.trans hres))
   rw [hrr] at hp
   exact AccountProof.verify_ofState (hv.stateRoot_eq hr) hp
+
+/-- At a canonical block of a valid view, the answer passes both checks or two keys collide. -/
+theorem Valid.verifyAccountProofFor_accountProof {v : ChainView} {checkSeal : Bool}
+    (hv : v.Valid checkSeal) {p : BlockParam} {r : BlockRecord}
+    (hres : v.resolve p = .ok (some r)) (hr : r ∈ v.canonical)
+    {a : Address} {keys : List StorageKey} {answer : AccountProof}
+    (h : v.accountProof a keys p = .ok answer) :
+    verifyAccountProofFor keccak256 r.block.header.stateRoot a keys answer =
+        .ok (AccountProof.outcomeOfState r.state a keys) ∨
+      ∃ pair, AccountProof.findAnswerCollision keccak256 r.state a keys = some pair ∧
+        IsCollision keccak256 pair := by
+  -- The node returns the requested address and each key in order.
+  obtain ⟨-, -, ha, hk, -⟩ := accountProof_agree h
+  exact (hv.verify_accountProof hres hr h).imp_left fun ok =>
+    verifyAccountProofFor_eq_ok_iff.mpr ⟨ha, hk, ok⟩
 
 end ChainView
 

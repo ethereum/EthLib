@@ -3424,6 +3424,13 @@ The [text of the method](https://github.com/ethereum/execution-apis/blob/1ca0818
 Its code hash and storage root are zero, and each slot has the word 0 and an empty proof.
 The check accepts only that answer, with a nonce and a balance of 0.
 
+The state root alone lets the client check the claims in the answer.
+To check that these are the claims it asked for, the client can also supply the requested address and storage keys.
+`verifyAccountProofFor_eq_ok_iff` (`Execution/Proofs/Rpc/Proof.lean`) proves that this check succeeds exactly when the address and keys match and the proof check gives the same outcome.
+The keys must match in order, including repetitions and the [return form](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/state.yaml#L164-L168) of each key.
+`verifyAccountProofFor_eq_error_iff` gives the first failure among the address, the keys and the proof.
+The caller must trust the root of the chosen block.
+
 The node's side is `AccountProof.ofState`: the answer that a state gives, with the proofs of its own tries.
 For an address with no account it reads no storage, and gives the answer that the text fixes.
 Each slot gives back its key in the form of the request: 32 bytes for a key of 63 or 64 hex digits, and a number otherwise.
@@ -3439,6 +3446,7 @@ The theorem does not assume distinct key hashes.
 When the answer does not pass, the search `findAnswerCollision` returns two keys with one hash.
 It reads the address, the addresses of the state, the slots asked for and the storage keys of the address.
 `Valid.verify_accountProof` applies it to a canonical block of a valid view, against the state root of its header.
+`Valid.verifyAccountProofFor_accountProof` gives the same result when the client also checks the address and keys of the request.
 An answer at the pending block or at a block off the canonical chain is not covered, since the view does not check their states.
 `accountProof_agree` proves that the balance and the nonce of the answer are those of `eth_getBalance` and `eth_getTransactionCount` at the same block.
 For an account in the state, it proves that the words are those of `eth_getStorageAt`.
@@ -12574,8 +12582,8 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 580 operations and 27 size constants.
-The Python extension calls 580 of the operations and 27 of the constants.
+Lean exports 581 operations and 27 size constants.
+The Python extension calls 581 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->

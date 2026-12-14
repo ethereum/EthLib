@@ -34,6 +34,11 @@ eth_trie_verify_account_proof(
   lean_object* args
 );
 
+extern lean_object*
+eth_trie_verify_account_proof_for(
+  lean_object* args
+);
+
 /* ---- Local helpers ---------------------------------------------------- */
 
 /* A Lean ByteArray copy of a Python `bytes`, or NULL with a TypeError set. */
@@ -112,4 +117,12 @@ py_trie_verify_account_proof(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_trie_verify_account_proof, args, 2, TRIE_ERROR);
+}
+
+PyObject*
+py_trie_verify_account_proof_for(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_trie_verify_account_proof_for, args, 4, TRIE_ERROR);
 }

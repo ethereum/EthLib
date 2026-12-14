@@ -284,6 +284,12 @@ Not yet released.
   `getAccountOptional_ofBlock_incorporateTxIntoBlock` (new) shows that the block that a transaction joins has the accounts, and the absences, that it left.
   No existing statement changes.
 
+- In Python, `execution.trie.verify_account_proof_for` checks an `eth_getProof` result against the requested address and storage keys as well as a trusted state root.
+  The caller supplies the address and keys as the hex strings of the request.
+  In Lean, `verifyAccountProofFor_eq_ok_iff` and `verifyAccountProofFor_eq_error_iff` (`Execution/Proofs/Rpc/Proof.lean`) give the exact conditions for success and failure.
+  At a canonical block of a valid view, `Valid.verifyAccountProofFor_accountProof` proves that the node's answer passes or two keys collide.
+  The existing verifier and theorem statements keep their signatures.
+
 - In Lean, which check of an answer of `eth_getProof` fails first, and with which error ([#6288](https://github.com/ethereum/EthLib/pull/6288)).
   `Execution/Proofs/State/AccountProof.lean`: `verifyAccount_eq_error_iff` and `verifySlot_eq_error_iff` (new) give each way the account check and the check of one slot fail.
   `verifySlots_eq_error_iff` and `verifyAbsentSlots_eq_error_iff` (new) show that the slot checks report the error of the first slot that fails, at its index.

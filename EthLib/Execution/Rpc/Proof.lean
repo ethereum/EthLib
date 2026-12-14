@@ -114,6 +114,37 @@ def accountProofJson (p : AccountProof) : Json :=
     ("storageHash", dataJson p.storageHash.toList),
     ("storageProof", listJson storageProofJson p.storageProof)]
 
+/-- Why an answer of `eth_getProof` fails the check against a request and a state root. -/
+inductive ProofRequestError where
+  /-- The answer names another address. -/
+  | addressMismatch
+  /-- The keys differ in number, order, slot or form. -/
+  | keysMismatch
+  /-- The answer matches the request but fails the proof check. -/
+  | proof (error : State.AccountProofError)
+  deriving DecidableEq, Repr
+
+/-- A mismatch has its own code above the proof errors, which keep their codes. -/
+def ProofRequestError.code : ProofRequestError → UInt32
+  | .addressMismatch => 508
+  | .keysMismatch => 509
+  | .proof error => error.code
+
+/-- Check an `eth_getProof` answer against the request and the state root of the chosen block.
+
+The caller supplies the trusted root. -/
+def verifyAccountProofFor (hash : ByteArray → Hash32) (stateRoot : Hash32) (a : Address)
+    (keys : List StorageKey) (answer : AccountProof) :
+    Except ProofRequestError State.AccountOutcome :=
+  -- The method asks for a proof of the requested address.
+  if answer.address = a then
+    -- One entry per key in request order, including duplicates and the return form of each key.
+    if answer.storageProof.map (·.key) = keys then
+      -- Check the account and every slot even when the request matches.
+      (answer.verify hash stateRoot).mapError .proof
+    else .error .keysMismatch
+  else .error .addressMismatch
+
 namespace ChainView
 
 /-- The most storage keys of one request of `eth_getProof`, an EthLib choice.

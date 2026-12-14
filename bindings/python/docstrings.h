@@ -164,6 +164,9 @@
 #define DOC_trie_verify_account_proof \
   "Check an answer of `eth_getProof` against a 32-byte state root, with Keccak-256."
 
+#define DOC_trie_verify_account_proof_for \
+  "Check an `eth_getProof` result against a trusted state root and the requested address and keys."
+
 #define DOC_crc32 \
   "The four digest bytes of CRC-32: the highest power of each byte at its least significant bit."
 

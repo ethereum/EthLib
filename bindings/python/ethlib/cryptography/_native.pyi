@@ -273,6 +273,10 @@ def trie_verify_account_proof(root: bytes, answer: dict[str, Any], /) -> list[bo
     """Check an answer of `eth_getProof` against a 32-byte state root, with Keccak-256."""
     ...
 
+def trie_verify_account_proof_for(root: bytes, address: str, keys: list[str] | tuple[str, ...], answer: dict[str, Any], /) -> list[bool] | None:
+    """Check an `eth_getProof` result against a trusted state root and the requested address and keys."""
+    ...
+
 def crc32(data: bytes, /) -> bytes:
     """The four digest bytes of CRC-32: the highest power of each byte at its least significant bit."""
     ...
