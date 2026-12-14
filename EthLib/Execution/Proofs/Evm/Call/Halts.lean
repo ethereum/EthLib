@@ -154,6 +154,15 @@ private theorem errKept_account {op : Op}
   pick_tac accountStep
   all_goals errkept_tac
 
+omit [GasMeter Meter] in
+/-- A pop keeps the error. -/
+private theorem error_popWord {evm : Evm fork Meter} {r : Base.U256 × Evm fork Meter}
+    (h : popWord evm = .ok r) : r.2.error = evm.error := by
+  simp only [popWord] at h
+  obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  rfl
+
 /-- SLOAD and SSTORE keep the error, or halt without abort. -/
 private theorem errKept_storage {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} (hf : storageStep op = some f)
@@ -165,16 +174,13 @@ private theorem errKept_storage {op : Op}
     obtain ⟨-, _, _, _, _, h1, h2, -, h⟩ := sstoreStep_eq_ok h
     rcases h with ⟨_, _, _, h4, h5, -, -, rfl⟩ | ⟨e, keep, rfl⟩
     · left
-      obtain ⟨_, -, h1⟩ := Base.bind_ok_iff.mp h1
-      cases h1
-      obtain ⟨_, -, h2⟩ := Base.bind_ok_iff.mp h2
-      cases h2
+      have pops := (error_popWord h2).trans (error_popWord h1)
       obtain ⟨_, -, h4⟩ := Base.bind_ok_iff.mp h4
       cases h4
       obtain ⟨_, -, h5⟩ := Base.bind_ok_iff.mp h5
       cases h5
       simp only [advance, refillStateGas, recordStorageRead, accessStorageKey]
-      split <;> rfl
+      split <;> exact pops
     · exact .inr ⟨e, rfl, keep⟩
 
 /-- TLOAD and TSTORE keep the error. -/
@@ -256,15 +262,6 @@ local macro "errkept_msg_tac" : tactic => `(tactic| (
          bind_assoc, pure_bind] at h
        repeat' (first | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h) | split at h)
        all_goals first | (cases h; done) | (cases h; exact .inl rfl))))
-
-omit [GasMeter Meter] in
-/-- A pop keeps the error. -/
-private theorem error_popWord {evm : Evm fork Meter} {r : Base.U256 × Evm fork Meter}
-    (h : popWord evm = .ok r) : r.2.error = evm.error := by
-  simp only [popWord] at h
-  obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  rfl
 
 omit [GasMeter Meter] in
 /-- The pops of the operands of a call keep the error. -/
