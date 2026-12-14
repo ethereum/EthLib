@@ -62,6 +62,14 @@ theorem computeStartSlotAtEpoch_ok_iff {epoch : Epoch} {slot : Slot} :
 theorem computeEpochAtSlot_zero : computeEpochAtSlot preset 0 = 0 :=
   UInt64.zero_div
 
+/-- A slot's sync committee period is its slot number divided by the slots per period. -/
+theorem computeSyncCommitteePeriodAtSlot_toNat (slot : Slot) :
+    (computeSyncCommitteePeriodAtSlot preset slot).toNat =
+      slot.toNat / (preset.SLOTS_PER_EPOCH.toNat *
+        preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) := by
+  simp only [computeSyncCommitteePeriodAtSlot, computeSyncCommitteePeriod, computeEpochAtSlot,
+    UInt64.toNat_div, Nat.div_div_eq_div_mul]
+
 /-- The epoch of the first slot of an epoch is that epoch. -/
 theorem computeEpochAtSlot_computeStartSlotAtEpoch {epoch : Epoch} {slot : Slot}
     (positive : 0 < preset.SLOTS_PER_EPOCH)
@@ -711,6 +719,12 @@ theorem epochSlots_eq_ok_iff {epoch : Epoch} {slots : List Slot} :
         2 ^ 64 := by omega
     simp only [mul, add, ite_false, bind, Except.bind, false_and, reduceCtorEq]
 
+/-- A successful enumeration has exactly the preset's number of slots per epoch. -/
+theorem epochSlots_length {epoch : Epoch} {slots : List Slot}
+    (listed : epochSlots preset epoch = .ok slots) :
+    slots.length = preset.SLOTS_PER_EPOCH.toNat := by
+  rw [(epochSlots_eq_ok_iff.mp listed).2, List.length_map, List.length_range]
+
 /-- An epoch whose first slot plus the length of an epoch reaches `2^64` has no slots.
 
 That sum, as a 64-bit integer, overflows there. -/
@@ -739,6 +753,29 @@ theorem toNat_epochSlot {epoch : Epoch}
   rw [UInt64.toNat_add, UInt64.toNat_mul, Nat.toUInt64_eq, UInt64.toNat_ofNat',
     Nat.mod_eq_of_lt offsetSmall, Nat.mod_eq_of_lt productSmall]
   exact Nat.mod_eq_of_lt (by omega)
+
+/-- A slot is listed exactly when it lies in the half-open interval of the epoch. -/
+theorem mem_epochSlots_iff {epoch : Epoch} {slots : List Slot} {slot : Slot}
+    (listed : epochSlots preset epoch = .ok slots) :
+    slot ∈ slots ↔
+      epoch.toNat * preset.SLOTS_PER_EPOCH.toNat ≤ slot.toNat ∧
+        slot.toNat < epoch.toNat * preset.SLOTS_PER_EPOCH.toNat +
+          preset.SLOTS_PER_EPOCH.toNat := by
+  obtain ⟨fits, rfl⟩ := epochSlots_eq_ok_iff.mp listed
+  simp only [List.mem_map, List.mem_range]
+  constructor
+  · rintro ⟨offset, offsetLt, rfl⟩
+    rw [toNat_epochSlot fits offsetLt]
+    omega
+  · rintro ⟨lower, upper⟩
+    let offset := slot.toNat - epoch.toNat * preset.SLOTS_PER_EPOCH.toNat
+    have offsetLt : offset < preset.SLOTS_PER_EPOCH.toNat := by
+      dsimp [offset]
+      omega
+    refine ⟨offset, offsetLt, UInt64.toNat_inj.mp ?_⟩
+    rw [toNat_epochSlot fits offsetLt]
+    dsimp [offset]
+    omega
 
 /-- Each slot of an epoch has that epoch. -/
 theorem mem_epochSlots {epoch : Epoch} {slots : List Slot} (h : epochSlots preset epoch = .ok slots)
