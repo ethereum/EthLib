@@ -54,18 +54,10 @@ theorem checkFrameInclusion_rebuildState {chainId : UInt64} {env : BlockEnvironm
     (valid : RebuildState fork block state)
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
     RebuildState fork block included.state := by
-  unfold checkFrameInclusion at h
-  split at h
-  · obtain ⟨validation, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨fees, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨checked, hcheck, h⟩ := bind_ok_iff.mp h
-    cases h
-    have vread : RebuildState fork block (state.recordAccountRead tx.sender) :=
-      valid.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
-    obtain ⟨hw, hp, hc⟩ := sameWrites_checkNonceSet (mapError_ok_iff.mp hcheck)
-    exact vread.of_sameWrites hw hp hc
-  · cases h
+  have vread : RebuildState fork block (state.recordAccountRead tx.sender) :=
+    valid.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
+  obtain ⟨hw, hp, hc⟩ := sameWrites_checkNonceSet (checkFrameInclusion_eq_ok_iff.mp h).2.2.2.2.2.2.2
+  exact vread.of_sameWrites hw hp hc
 
 /-! ## The pending code hashes -/
 

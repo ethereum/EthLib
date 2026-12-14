@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Execution.Proofs.Transactions.FrameFees
 public import EthLib.Execution.Transactions.FrameInclusion
 public import EthLib.Base.Except
 public import EthLib.Base.Proofs.MapM
@@ -8,9 +9,14 @@ public import EthLib.Base.Proofs.Except
 /-!
 # Proofs: the inclusion of a frame transaction
 
-A frame transaction that may enter its block fits in the gas that the block has left.
+A frame transaction enters its block when the fork, static rules, gas, fees and nonces pass.
 
-It fits in each dimension, by the exact reservations of EIP-8141.
+When it fails, it reports the error of the first failing check in that order.
+
+Source: [EIP-8141][eip-8141] and [EIP-8250][eip-8250].
+
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#block-level-gas-accounting
+[eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#stateful-validity
 -/
 
 @[expose] public section
@@ -22,6 +28,8 @@ open EthLib.Execution.Evm (BlockEnvironment)
 open EthLib.Execution.Fees.BlobBaseFee (calculateTotalBlobGas)
 open EthLib.Execution.FrameTransactions
 open EthLib.Execution.State (TransactionState)
+
+/-! ## Block gas capacity -/
 
 /-- A transaction fits in what its block has left exactly when each of its three gases fits. -/
 theorem checkGasCapacity_ok_iff {fork : Fork} {env : BlockEnvironment fork} {used : BlockGas}
@@ -35,6 +43,98 @@ theorem checkGasCapacity_ok_iff {fork : Fork} {env : BlockEnvironment fork} {use
     by_cases h3 : maxBlobGasPerBlock env - used.blob < blob <;>
     simp [h1, h2, h3, bind, Except.bind] <;> omega
 
+/-- A transaction fails its capacity check exactly when one of its three gases exceeds what is left.
+
+The check runs in order: execution gas, state gas, then blob gas. -/
+theorem checkGasCapacity_eq_error_iff {fork : Fork} {env : BlockEnvironment fork} {used : BlockGas}
+    {execution state blob : Nat} {e : InclusionError} :
+    checkGasCapacity env used execution state blob = .error e ↔
+      (env.gasLimit - used.execution < execution ∧
+          e = .gasAllowanceExceeded execution (env.gasLimit - used.execution)) ∨
+        (execution ≤ env.gasLimit - used.execution ∧
+          env.gasLimit - used.state < state ∧
+          e = .gasAllowanceExceeded state (env.gasLimit - used.state)) ∨
+        (execution ≤ env.gasLimit - used.execution ∧
+          state ≤ env.gasLimit - used.state ∧
+          maxBlobGasPerBlock env - used.blob < blob ∧
+          e = .blobGasLimitExceeded blob (maxBlobGasPerBlock env - used.blob)) := by
+  unfold checkGasCapacity failIf
+  by_cases h1 : env.gasLimit - used.execution < execution
+  · simp [h1, bind, Except.bind, Nat.not_le.mpr h1, eq_comm]
+  · have h1le : execution ≤ env.gasLimit - used.execution := Nat.le_of_not_lt h1
+    by_cases h2 : env.gasLimit - used.state < state
+    · simp [h1, h1le, h2, bind, Except.bind, Nat.not_le.mpr h2, eq_comm]
+    · have h2le : state ≤ env.gasLimit - used.state := Nat.le_of_not_lt h2
+      by_cases h3 : maxBlobGasPerBlock env - used.blob < blob
+      · simp [h1, h1le, h2, h2le, h3, bind, Except.bind, eq_comm]
+      · simp [h1, h1le, h2, h2le, h3, bind, Except.bind]
+
+/-- A transaction fails to fit in what its block has left only for its gas or its blob gas. -/
+theorem checkGasCapacity_error {fork : Fork} {env : BlockEnvironment fork} {used : BlockGas}
+    {execution state blob : Nat} {e : InclusionError}
+    (h : checkGasCapacity env used execution state blob = .error e) :
+    (∃ gas available, e = .gasAllowanceExceeded gas available) ∨
+      ∃ blob available, e = .blobGasLimitExceeded blob available := by
+  rcases checkGasCapacity_eq_error_iff.mp h with ⟨-, rfl⟩ | ⟨-, -, rfl⟩ | ⟨-, -, -, rfl⟩
+  · exact .inl ⟨_, _, rfl⟩
+  · exact .inl ⟨_, _, rfl⟩
+  · exact .inr ⟨_, _, rfl⟩
+
+/-- A transaction that fits in what its block has left still fits after no more gas of each kind. -/
+theorem checkGasCapacity_of_le {fork : Fork} {env : BlockEnvironment fork}
+    {used used' : BlockGas} {execution state blob : Nat}
+    (hx : used'.execution ≤ used.execution) (hs : used'.state ≤ used.state)
+    (hb : used'.blob ≤ used.blob)
+    (h : checkGasCapacity env used execution state blob = .ok ()) :
+    checkGasCapacity env used' execution state blob = .ok () := by
+  obtain ⟨h1, h2, h3⟩ := checkGasCapacity_ok_iff.mp h
+  exact checkGasCapacity_ok_iff.mpr ⟨by omega, by omega, by omega⟩
+
+/-! ## Passing inclusion -/
+
+/-- A frame transaction enters its block exactly when all five checks pass.
+
+The fork is Hegotá or later, and the static rules, gas capacity, fees and nonces pass.
+
+The result records the sender's legacy nonce and the post-check state. -/
+theorem checkFrameInclusion_eq_ok_iff {fork : Fork} {chainId : UInt64}
+    {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
+    {tx : FrameTransaction} {included : FrameIncluded fork} :
+    checkFrameInclusion chainId env used state tx = .ok included ↔
+      Fork.hegota ≤ fork ∧
+        checkFrameTransaction fork chainId tx = .ok included.validation ∧
+        (frameReservations included.validation tx).1 ≤ env.gasLimit - used.execution ∧
+        (frameReservations included.validation tx).2 ≤ env.gasLimit - used.state ∧
+        calculateTotalBlobGas (.frame tx) ≤ maxBlobGasPerBlock env - used.blob ∧
+        frameFees tx included.validation.maxGas (baseFeeOf env) (blobGasPriceOf env) =
+          .ok included.fees ∧
+        included.legacyNonce = (state.getAccount tx.sender).nonce ∧
+        checkNonceSet (state.recordAccountRead tx.sender) tx = .ok included.state := by
+  unfold checkFrameInclusion
+  by_cases hf : Fork.hegota ≤ fork
+  · simp only [hf, ↓reduceDIte, true_and]
+    constructor
+    · intro h
+      obtain ⟨validation, hv, h⟩ := bind_ok_iff.mp h
+      obtain ⟨u, hc, h⟩ := bind_ok_iff.mp h
+      obtain ⟨fees, hfee, h⟩ := bind_ok_iff.mp h
+      obtain ⟨checked, hnonce, h⟩ := bind_ok_iff.mp h
+      cases h
+      obtain ⟨h1, h2, h3⟩ := checkGasCapacity_ok_iff.mp hc
+      exact ⟨mapError_ok_iff.mp hv, h1, h2, h3, mapError_ok_iff.mp hfee, rfl,
+        mapError_ok_iff.mp hnonce⟩
+    · rintro ⟨hv, h1, h2, h3, hfee, hleg, hnonce⟩
+      obtain ⟨since, validation, fees, legacyNonce, checked⟩ := included
+      dsimp only at hv h1 h2 h3 hfee hleg hnonce
+      subst hleg
+      refine bind_ok_iff.mpr ⟨validation, mapError_ok_iff.mpr hv,
+        bind_ok_iff.mpr ⟨(), checkGasCapacity_ok_iff.mpr ⟨h1, h2, h3⟩,
+          bind_ok_iff.mpr ⟨fees, mapError_ok_iff.mpr hfee,
+            bind_ok_iff.mpr ⟨checked, mapError_ok_iff.mpr hnonce, rfl⟩⟩⟩⟩
+  · simp only [hf, ↓reduceDIte, false_and, iff_false]
+    intro h
+    cases h
+
 /-- A frame transaction that may enter its block passes its static rules and fits in the block.
 
 Each of its reservations fits in what the block has left, its blob gas too. -/
@@ -46,15 +146,25 @@ theorem checkFrameInclusion_ok {fork : Fork} {chainId : UInt64} {env : BlockEnvi
       (frameReservations included.validation tx).1 ≤ env.gasLimit - used.execution ∧
       (frameReservations included.validation tx).2 ≤ env.gasLimit - used.state ∧
       calculateTotalBlobGas (.frame tx) ≤ maxBlobGasPerBlock env - used.blob := by
-  unfold checkFrameInclusion at h
-  split at h
-  · obtain ⟨validation, hv, h⟩ := bind_ok_iff.mp h
-    obtain ⟨u, hc, h⟩ := bind_ok_iff.mp h
-    obtain ⟨fees, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨st, -, h⟩ := bind_ok_iff.mp h
-    cases h
-    exact ⟨mapError_ok_iff.mp hv, checkGasCapacity_ok_iff.mp hc⟩
-  · cases h
+  obtain ⟨-, hv, h1, h2, h3, -⟩ := checkFrameInclusion_eq_ok_iff.mp h
+  exact ⟨hv, h1, h2, h3⟩
+
+/-- The checks of a frame transaction compute its fees at the base fees of the block. -/
+theorem checkFrameInclusion_frameFees {fork : Fork} {chainId : UInt64}
+    {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
+    {tx : FrameTransaction} {included : FrameIncluded fork}
+    (h : checkFrameInclusion chainId env used state tx = .ok included) :
+    frameFees tx included.validation.maxGas (baseFeeOf env) (blobGasPriceOf env) =
+      .ok included.fees :=
+  (checkFrameInclusion_eq_ok_iff.mp h).2.2.2.2.2.1
+
+/-- A frame transaction that may enter its block pays at least the base fee per gas. -/
+theorem checkFrameInclusion_baseFee_le {fork : Fork} {chainId : UInt64}
+    {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
+    {tx : FrameTransaction} {included : FrameIncluded fork}
+    (h : checkFrameInclusion chainId env used state tx = .ok included) :
+    baseFeeOf env ≤ included.fees.gasPrice :=
+  frameFees_baseFee_le (checkFrameInclusion_frameFees h)
 
 /-- A frame transaction that may enter its block may enter it again on other gas counters.
 
@@ -66,69 +176,9 @@ theorem checkFrameInclusion_of_checkGasCapacity {fork : Fork} {chainId : UInt64}
     (hcapacity : checkGasCapacity env other (frameReservations included.validation tx).1
       (frameReservations included.validation tx).2 (calculateTotalBlobGas (.frame tx)) = .ok ()) :
     checkFrameInclusion chainId env other state tx = .ok included := by
-  unfold checkFrameInclusion at h ⊢
-  by_cases hf : Fork.hegota ≤ fork
-  · simp only [hf, ↓reduceDIte] at h ⊢
-    obtain ⟨validation, hv, h⟩ := bind_ok_iff.mp h
-    obtain ⟨unitResult, _, h⟩ := bind_ok_iff.mp h
-    cases unitResult
-    obtain ⟨fees, hfee, h⟩ := bind_ok_iff.mp h
-    obtain ⟨checked, hchecked, h⟩ := bind_ok_iff.mp h
-    cases h
-    -- The validation, the fees and the state checks do not read the counters.
-    exact bind_ok_iff.mpr ⟨validation, hv,
-      bind_ok_iff.mpr ⟨(), hcapacity,
-        bind_ok_iff.mpr ⟨fees, hfee, bind_ok_iff.mpr ⟨checked, hchecked, rfl⟩⟩⟩⟩
-  · simp only [hf, ↓reduceDIte] at h
-    cases h
-
-/-- A transaction fails to fit in what its block has left only for its gas or its blob gas. -/
-theorem checkGasCapacity_error {fork : Fork} {env : BlockEnvironment fork} {used : BlockGas}
-    {execution state blob : Nat} {e : InclusionError}
-    (h : checkGasCapacity env used execution state blob = .error e) :
-    (∃ gas available, e = .gasAllowanceExceeded gas available) ∨
-      ∃ blob available, e = .blobGasLimitExceeded blob available := by
-  unfold checkGasCapacity failIf at h
-  by_cases h1 : env.gasLimit - used.execution < execution <;>
-    by_cases h2 : env.gasLimit - used.state < state <;>
-    by_cases h3 : maxBlobGasPerBlock env - used.blob < blob <;>
-    simp [h1, h2, h3, bind, Except.bind] at h <;>
-    first | exact .inl ⟨_, _, h.symm⟩ | exact .inr ⟨_, _, h.symm⟩
-
-/-- A frame transaction fails its inclusion with a rule of the transaction, or for gas left. -/
-theorem checkFrameInclusion_error {fork : Fork} {chainId : UInt64} {env : BlockEnvironment fork}
-    {used : BlockGas} {state : TransactionState} {tx : FrameTransaction} {e : InclusionError}
-    (h : checkFrameInclusion chainId env used state tx = .error e) :
-    (∃ t, e = .transaction t) ∨ (∃ gas available, e = .gasAllowanceExceeded gas available) ∨
-      ∃ blob available, e = .blobGasLimitExceeded blob available := by
-  unfold checkFrameInclusion at h
-  by_cases hf : Fork.hegota ≤ fork
-  · simp only [hf, ↓reduceDIte] at h
-    rcases bind_eq_error h with h | ⟨validation, -, h⟩
-    · obtain ⟨_, -, rfl⟩ := mapError_eq_error h
-      exact .inl ⟨_, rfl⟩
-    rcases bind_eq_error h with h | ⟨_, -, h⟩
-    · exact .inr (checkGasCapacity_error h)
-    rcases bind_eq_error h with h | ⟨_, -, h⟩
-    · obtain ⟨_, -, rfl⟩ := mapError_eq_error h
-      exact .inl ⟨_, rfl⟩
-    rcases bind_eq_error h with h | ⟨_, -, h⟩
-    · obtain ⟨_, -, rfl⟩ := mapError_eq_error h
-      exact .inl ⟨_, rfl⟩
-    · cases h
-  · simp only [hf, ↓reduceDIte, throw, throwThe, MonadExceptOf.throw] at h
-    cases h
-    exact .inl ⟨_, rfl⟩
-
-/-- A transaction that fits in what its block has left still fits after no more gas of each kind. -/
-theorem checkGasCapacity_of_le {fork : Fork} {env : BlockEnvironment fork}
-    {used used' : BlockGas} {execution state blob : Nat}
-    (hx : used'.execution ≤ used.execution) (hs : used'.state ≤ used.state)
-    (hb : used'.blob ≤ used.blob)
-    (h : checkGasCapacity env used execution state blob = .ok ()) :
-    checkGasCapacity env used' execution state blob = .ok () := by
-  obtain ⟨h1, h2, h3⟩ := checkGasCapacity_ok_iff.mp h
-  exact checkGasCapacity_ok_iff.mpr ⟨by omega, by omega, by omega⟩
+  obtain ⟨hf, hv, -, -, -, hfee, hleg, hnonce⟩ := checkFrameInclusion_eq_ok_iff.mp h
+  obtain ⟨h1, h2, h3⟩ := checkGasCapacity_ok_iff.mp hcapacity
+  exact checkFrameInclusion_eq_ok_iff.mpr ⟨hf, hv, h1, h2, h3, hfee, hleg, hnonce⟩
 
 /-- A frame transaction that may enter its block may enter it, with the same result, after less gas.
 
@@ -143,5 +193,89 @@ theorem checkFrameInclusion_of_le_used {fork : Fork} {chainId : UInt64}
   obtain ⟨-, h1, h2, h3⟩ := checkFrameInclusion_ok h
   exact checkFrameInclusion_of_checkGasCapacity h
     (checkGasCapacity_of_le hx hs hb (checkGasCapacity_ok_iff.mpr ⟨h1, h2, h3⟩))
+
+/-! ## Failing inclusion -/
+
+/-- A frame transaction fails its inclusion exactly when one of its five checks fails.
+
+The checks run in order: the fork, the static rules, the gas left, the fees and the nonces.
+
+Each failing case reports the error of the first failing check. -/
+theorem checkFrameInclusion_eq_error_iff {fork : Fork} {chainId : UInt64}
+    {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
+    {tx : FrameTransaction} {e : InclusionError} :
+    checkFrameInclusion chainId env used state tx = .error e ↔
+      (fork < .hegota ∧ e = .transaction (.unsupportedType FRAME_TX_TYPE)) ∨
+        (Fork.hegota ≤ fork ∧
+          ∃ err, checkFrameTransaction fork chainId tx = .error err ∧ e = .transaction err) ∨
+        (Fork.hegota ≤ fork ∧
+          ∃ validation, checkFrameTransaction fork chainId tx = .ok validation ∧
+            checkGasCapacity env used (frameReservations validation tx).1
+              (frameReservations validation tx).2 (calculateTotalBlobGas (.frame tx)) =
+              .error e) ∨
+        (Fork.hegota ≤ fork ∧
+          ∃ validation, checkFrameTransaction fork chainId tx = .ok validation ∧
+            checkGasCapacity env used (frameReservations validation tx).1
+              (frameReservations validation tx).2 (calculateTotalBlobGas (.frame tx)) = .ok () ∧
+            ∃ err, frameFees tx validation.maxGas (baseFeeOf env) (blobGasPriceOf env) =
+                .error err ∧
+              e = .transaction (.frameFee err)) ∨
+        (Fork.hegota ≤ fork ∧
+          ∃ validation fees, checkFrameTransaction fork chainId tx = .ok validation ∧
+            checkGasCapacity env used (frameReservations validation tx).1
+              (frameReservations validation tx).2 (calculateTotalBlobGas (.frame tx)) = .ok () ∧
+            frameFees tx validation.maxGas (baseFeeOf env) (blobGasPriceOf env) = .ok fees ∧
+            ∃ err, checkNonceSet (state.recordAccountRead tx.sender) tx = .error err ∧
+              e = .transaction (.frameNonce err)) := by
+  unfold checkFrameInclusion
+  by_cases hf : Fork.hegota ≤ fork
+  · have hnotlt : ¬fork < .hegota := Nat.not_lt.mpr hf
+    simp only [hf, ↓reduceDIte, hnotlt, false_and, false_or, true_and]
+    cases hv : checkFrameTransaction fork chainId tx with
+    | error err =>
+      simp [Except.mapError, bind, Except.bind, eq_comm]
+    | ok validation =>
+      cases hc : checkGasCapacity env used (frameReservations validation tx).1
+          (frameReservations validation tx).2 (calculateTotalBlobGas (.frame tx)) with
+      | error cerr =>
+        simp [Except.mapError, bind, Except.bind, hc, eq_comm]
+      | ok u =>
+        cases u
+        cases hfee : frameFees tx validation.maxGas (baseFeeOf env) (blobGasPriceOf env) with
+        | error ferr =>
+          simp [Except.mapError, bind, Except.bind, hc, hfee, eq_comm]
+        | ok fees =>
+          cases hnonce : checkNonceSet (state.recordAccountRead tx.sender) tx with
+          | error nerr =>
+            simp [Except.mapError, bind, Except.bind, hc, hfee, eq_comm]
+          | ok checked =>
+            simp [Except.mapError, bind, Except.bind, pure, Except.pure, hc, hfee]
+  · have hlt : fork < .hegota := Nat.lt_of_not_ge hf
+    simp only [hf, ↓reduceDIte, hlt, true_and, false_and, or_false, throw, throwThe,
+      MonadExceptOf.throw, Except.error.injEq]
+    exact eq_comm
+
+/-- Before Hegotá, a frame transaction fails its inclusion as an unsupported transaction type. -/
+theorem checkFrameInclusion_of_lt_hegota {fork : Fork} {chainId : UInt64}
+    {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
+    {tx : FrameTransaction} (hfork : fork < .hegota) :
+    checkFrameInclusion chainId env used state tx =
+      .error (.transaction (.unsupportedType FRAME_TX_TYPE)) :=
+  checkFrameInclusion_eq_error_iff.mpr (.inl ⟨hfork, rfl⟩)
+
+/-- A frame transaction fails its inclusion with a rule of the transaction, or for gas left. -/
+theorem checkFrameInclusion_error {fork : Fork} {chainId : UInt64} {env : BlockEnvironment fork}
+    {used : BlockGas} {state : TransactionState} {tx : FrameTransaction} {e : InclusionError}
+    (h : checkFrameInclusion chainId env used state tx = .error e) :
+    (∃ t, e = .transaction t) ∨ (∃ gas available, e = .gasAllowanceExceeded gas available) ∨
+      ∃ blob available, e = .blobGasLimitExceeded blob available := by
+  rcases checkFrameInclusion_eq_error_iff.mp h with
+    ⟨-, rfl⟩ | ⟨-, _, -, rfl⟩ | ⟨-, _, -, hc⟩ | ⟨-, _, -, -, _, -, rfl⟩ |
+    ⟨-, _, _, -, -, -, _, -, rfl⟩
+  · exact .inl ⟨_, rfl⟩
+  · exact .inl ⟨_, rfl⟩
+  · exact .inr (checkGasCapacity_error hc)
+  · exact .inl ⟨_, rfl⟩
+  · exact .inl ⟨_, rfl⟩
 
 end EthLib.Execution.Transactions

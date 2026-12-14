@@ -538,23 +538,6 @@ theorem checkFrameTransaction_maxGas {chainId : UInt64} {tx : FrameTransaction}
       max validation.standardGasLimit (validation.intrinsic.calldataFloor + stateLimits tx) := by
   exact (validateFrameTransaction_ok (validateFrameTransaction_of_check h)).2.2.2.2.2.2.2.2.2.2.2
 
-/-- The checks of a frame transaction compute its fees at the base fees of the block. -/
-theorem checkFrameInclusion_frameFees {chainId : UInt64} {env : Evm.BlockEnvironment fork}
-    {used : BlockGas} {state : TransactionState} {tx : FrameTransactions.FrameTransaction}
-    {included : FrameIncluded fork}
-    (h : checkFrameInclusion chainId env used state tx = .ok included) :
-    frameFees tx included.validation.maxGas (baseFeeOf env) (blobGasPriceOf env) =
-      .ok included.fees := by
-  unfold checkFrameInclusion at h
-  split at h
-  · obtain ⟨validation, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨fees, hfees, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    cases h
-    exact mapError_ok_iff.mp hfees
-  · cases h
-
 /-- A frame transaction that passes its checks has a maximum fee below `2^256`. -/
 theorem checkFrameTransaction_maxFee_lt {chainId : UInt64}
     {tx : FrameTransactions.FrameTransaction} {validation : FrameValidation}
