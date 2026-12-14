@@ -298,38 +298,6 @@ theorem isValidNormalizedMerkleBranch_binding {leaf other root : Vector UInt8 32
   · obtain ⟨a, b, found, -, -, rest⟩ := collision
     exact .inr ⟨a, b, found, rest⟩
 
-/-- A branch over an index that names no node, or names the root, rebuilds nothing. -/
-private theorem calculateMerkleRootUnchecked_two {leaf root : Bytes} {proof : List Bytes}
-    {index : Nat} (built : calculateMerkleRootUnchecked leaf proof index = .ok root) :
-    2 ≤ index := by
-  -- The length check refuses the zero index and the root before any climb.
-  unfold calculateMerkleRootUnchecked at built
-  cases measured : gindexLength index with
-  | error fault => simp [measured, Bind.bind, Except.bind] at built
-  | ok depth =>
-    obtain ⟨depthIs, named, nonzero⟩ := gindexLength_ok measured
-    have upper := (gindexDepth_bounds named).2
-    rcases Nat.lt_or_ge index 2 with small | two
-    · have one : index = 1 := by omega
-      subst one
-      simp at depthIs
-      omega
-    · exact two
-
-/-- A branch as long as the depth of an index of at least two rebuilds the root it climbs to. -/
-private theorem calculateMerkleRootUnchecked_of_length {leaf : Bytes} {proof : List Bytes}
-    {index : Nat} (two : 2 ≤ index) (length : proof.length = Nat.log2 index) :
-    calculateMerkleRootUnchecked leaf proof index = .ok (climbBranch index 0 leaf proof) := by
-  -- An index of at least two has a nonzero depth, which the branch length matches.
-  have positive : Nat.log2 index ≠ 0 := by
-    intro zero
-    have upper := (gindexDepth_bounds (index := index) (by omega)).2
-    rw [zero] at upper
-    simp at upper
-    omega
-  simp [calculateMerkleRootUnchecked, gindexLength, gindexDepth, positive, length,
-    show ¬ index < 1 by omega, Bind.bind, Except.bind, pure, Except.pure]
-
 /-- Climbing from a raised level reads the index with its bottom turns dropped. -/
 private theorem climbBranch_shift (index shift : Nat) :
     ∀ (level : Nat) (node : Bytes) (branch : List Bytes),
@@ -395,8 +363,8 @@ theorem verifyMerkleProof_append {leaf middle root : Bytes} {inner outer : List 
   obtain ⟨-, outerWidths, outerBuilt⟩ := (verifyMerkleProof_eq_true_iff ..).mp second
   obtain ⟨innerLength, innerRoot⟩ := calculateMerkleRootUnchecked_shape innerBuilt
   obtain ⟨outerLength, outerRoot⟩ := calculateMerkleRootUnchecked_shape outerBuilt
-  have innerTwo := calculateMerkleRootUnchecked_two innerBuilt
-  have outerTwo := calculateMerkleRootUnchecked_two outerBuilt
+  have innerTwo := (calculateMerkleRootUnchecked_eq_ok_iff.mp innerBuilt).1
+  have outerTwo := (calculateMerkleRootUnchecked_eq_ok_iff.mp outerBuilt).1
   have indexDepth := gindexConcat_depth joined
   have indexTwo : 2 ≤ index := by
     obtain ⟨-, -, value⟩ := gindexConcat_facts joined
@@ -409,7 +377,7 @@ theorem verifyMerkleProof_append {leaf middle root : Bytes} {inner outer : List 
     · exact outerWidths _ outside
   · have length : (inner ++ outer).length = Nat.log2 index := by
       rw [List.length_append, innerLength, outerLength, indexDepth, Nat.add_comm]
-    rw [calculateMerkleRootUnchecked_of_length indexTwo length,
+    rw [calculateMerkleRootUnchecked_eq_ok_iff.mpr ⟨indexTwo, length, rfl⟩,
       climbBranch_append_joined joined innerTwo innerLength, innerRoot, outerRoot]
 
 /-- A climb by a nonempty branch ends at a combined node, one chunk wide. -/
@@ -465,7 +433,7 @@ theorem verifyMerkleProof_of_append {leaf root : Bytes} {inner outer : List Byte
     exact climbBranch_cons_size front
   rw [verifyMerkleProof_eq_true_iff]
   refine ⟨middleWidth, fun node mem => widths node (List.mem_append_right _ mem), ?_⟩
-  rw [calculateMerkleRootUnchecked_of_length outerTwo outerLength]
+  rw [calculateMerkleRootUnchecked_eq_ok_iff.mpr ⟨outerTwo, outerLength, rfl⟩]
   simpa using climbed
 
 end EthLib.Serialization.Ssz
