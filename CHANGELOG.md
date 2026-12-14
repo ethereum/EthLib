@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, that processing a light client update fails exactly when its validation fails, with the same error ([#6329](https://github.com/ethereum/EthLib/pull/6329)).
+  `Consensus/Proofs/LightClient/Sync.lean`: `map_processLightClientUpdate_eq_validateLightClientUpdate` (new) shows that processing returns what validation returns, once its new store is discarded.
+  `Consensus/Proofs/Time.lean`: `computeSyncCommitteePeriodAtSlot_le_of_le` (new) shows that a later slot is in the same sync committee period or a later one.
+  No existing statement changes.
+
 - In Lean, for one claim, the multi-item verifier returns a Boolean verdict exactly when the single-item verifier returns the same one ([#6328](https://github.com/ethereum/EthLib/pull/6328)).
   `Serialization/Proofs/Ssz/Merkle/Singleton.lean`: `verifyMerkleMultiproof_singleton_iff` (new) adds the converse of `verifyMerkleMultiproof_singleton`, so the verdicts agree in both directions.
   The two verifiers can report different length errors.

@@ -70,6 +70,13 @@ theorem toNat_computeSyncCommitteePeriodAtSlot (slot : Slot) :
   simp only [computeSyncCommitteePeriodAtSlot, computeSyncCommitteePeriod, computeEpochAtSlot,
     UInt64.toNat_div, Nat.div_div_eq_div_mul]
 
+/-- A later slot is in the same sync committee period or a later one. -/
+theorem computeSyncCommitteePeriodAtSlot_le_of_le {a b : Slot} (le : a ≤ b) :
+    computeSyncCommitteePeriodAtSlot preset a ≤ computeSyncCommitteePeriodAtSlot preset b := by
+  rw [UInt64.le_iff_toNat_le, toNat_computeSyncCommitteePeriodAtSlot,
+    toNat_computeSyncCommitteePeriodAtSlot]
+  exact Nat.div_le_div_right (UInt64.le_iff_toNat_le.mp le)
+
 /-- The epoch of the first slot of an epoch is that epoch. -/
 theorem computeEpochAtSlot_computeStartSlotAtEpoch {epoch : Epoch} {slot : Slot}
     (positive : 0 < preset.SLOTS_PER_EPOCH)
