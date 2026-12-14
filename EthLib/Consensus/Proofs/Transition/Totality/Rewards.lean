@@ -344,24 +344,29 @@ private theorem addInactivityScorePenalty_exists_ok {config : Config} (altair : 
 
 /-- Some deltas apply when each balance of the registry plus its reward fits in 64 bits.
 
-The registry must have one balance for each validator, and fewer than 2^64 validators. -/
+Each validator must have a balance, a reward and a penalty.
+
+The registry must have fewer than 2^64 validators. -/
 theorem applyAllDeltas_exists_ok {rewards penalties : Array Gwei}
     (matched : BalancesMatch state) (small : state.validators.data.size < 2 ^ 64)
+    (rewardSize : state.validators.data.size ≤ rewards.size)
+    (penaltySize : state.validators.data.size ≤ penalties.size)
     (fits : ∀ i (inside : i < state.balances.data.size),
       state.balances.data[i].toNat + (rewards.getD i 0).toNat < 2 ^ 64) :
     ∃ after, applyAllDeltas state (rewards, penalties) = .ok after := by
   unfold applyAllDeltas BalancesMatch at *
   refine foldlM_exists_ok_of_distinct id (fun (last : BeaconState preset fork) i =>
-      ∃ inside : i < last.balances.data.size, i < 2 ^ 64 ∧
-        last.balances.data[i].toNat + (rewards.getD i 0).toNat < 2 ^ 64)
-    (fun last i ⟨inside, lt, fit⟩ => ?_) _ state (by simpa using List.nodup_range) ?_
+      ∃ inside : i < last.balances.data.size, i < 2 ^ 64 ∧ i < rewards.size ∧
+        i < penalties.size ∧ last.balances.data[i].toNat + (rewards.getD i 0).toNat < 2 ^ 64)
+    (fun last i ⟨inside, lt, reward, penalty, fit⟩ => ?_) _ state
+    (by simpa using List.nodup_range) ?_
   · intro i member
     have lt := List.mem_range.mp member
-    exact ⟨by omega, by omega, fits i (by omega)⟩
-  · refine ⟨_, applyDeltas_eq_ok_iff.mpr ⟨lt, inside, fit, rfl⟩,
-      fun j other ⟨insideJ, ltJ, fitJ⟩ => ?_⟩
+    exact ⟨by omega, by omega, by omega, by omega, fits i (by omega)⟩
+  · refine ⟨_, applyDeltas_eq_ok_iff.mpr ⟨lt, reward, penalty, inside, fit, rfl⟩,
+      fun j other ⟨insideJ, ltJ, rj, pj, fitJ⟩ => ?_⟩
     have ne : i ≠ j := fun same => other same.symm
-    exact ⟨by simpa [BeaconState.putBalance] using insideJ, ltJ,
+    exact ⟨by simpa [BeaconState.putBalance] using insideJ, ltJ, rj, pj,
       by simpa [BeaconState.putBalance, Array.getElem_set, ne] using fitJ⟩
 
 /-- A list of deltas applies in turn when each balance plus all its rewards fits in 64 bits.
@@ -372,20 +377,25 @@ When each balance plus all its rewards is at most a bound, so is each balance af
 private theorem foldlM_applyAllDeltas_exists_ok {cap : Nat} :
     ∀ (deltas : List (Array Gwei × Array Gwei)) (state : BeaconState preset fork),
       BalancesMatch state → state.validators.data.size < 2 ^ 64 →
+      (∀ d ∈ deltas, d.1.size = state.validators.data.size ∧
+        d.2.size = state.validators.data.size) →
       (∀ i (inside : i < state.balances.data.size), state.balances.data[i].toNat +
         (deltas.map fun delta => (delta.1.getD i 0).toNat).sum < 2 ^ 64) →
       (∀ i (inside : i < state.balances.data.size), state.balances.data[i].toNat +
         (deltas.map fun delta => (delta.1.getD i 0).toNat).sum ≤ cap) →
       ∃ after, deltas.foldlM applyAllDeltas state = .ok after ∧
         ∀ balance ∈ after.balances.data, balance.toNat ≤ cap
-  | [], state, _, _, _, bounded =>
+  | [], state, _, _, _, _, bounded =>
     ⟨state, rfl, fun balance member => by
       obtain ⟨i, inside, rfl⟩ := Array.getElem_of_mem member
       simpa using bounded i inside⟩
-  | (rewards, penalties) :: rest, state, matched, small, fits, bounded => by
+  | (rewards, penalties) :: rest, state, matched, small, lengths, fits, bounded => by
+    obtain ⟨rs, ps⟩ := lengths _ List.mem_cons_self
     simp only [List.map_cons, List.sum_cons] at fits bounded
     obtain ⟨middle, applied⟩ := applyAllDeltas_exists_ok (rewards := rewards)
-      (penalties := penalties) matched small fun i inside => by have := fits i inside; omega
+      (penalties := penalties) matched small rs.ge ps.ge fun i inside => by
+        have := fits i inside
+        omega
     have sizes := sameSizes_applyAllDeltas applied
     have matchedMiddle := balancesMatch_of_sameSizes sizes matched
     have grown : ∀ i (old : i < state.balances.data.size) (new : i < middle.balances.data.size),
@@ -410,6 +420,7 @@ private theorem foldlM_applyAllDeltas_exists_ok {cap : Nat} :
       omega
     obtain ⟨out, folded, outBounded⟩ := foldlM_applyAllDeltas_exists_ok (cap := cap) rest middle
       matchedMiddle (by rw [sizes.1]; exact small)
+      (fun d mem => by rw [sizes.1]; exact lengths d (List.mem_cons_of_mem _ mem))
       (fun i inside => by
         have := fits i (inside_of i inside)
         have := grown i (inside_of i inside) inside
@@ -745,7 +756,13 @@ theorem processRewardsAndPenalties_total {config : Config} {budget scoreBound : 
       omega
   obtain ⟨after, applied, afterBounded⟩ := foldlM_applyAllDeltas_exists_ok
     (cap := preset.rewardsCeiling budget) (flagDeltas ++ [(inactivityRewards, inactivityPenalties)])
-    state matched small (fun i inside => Nat.lt_of_le_of_lt (ceiled i inside) fit.flagRewards)
+    state matched small (fun d mem => by
+      rcases List.mem_append.mp mem with flag | inactive
+      · obtain ⟨_, _, computed⟩ := mapM_ok_mem flagOk d flag
+        exact getFlagIndexDeltas_size computed
+      · obtain rfl := List.mem_singleton.mp inactive
+        exact getInactivityPenaltyDeltas_size inactivityOk)
+    (fun i inside => Nat.lt_of_le_of_lt (ceiled i inside) fit.flagRewards)
     ceiled
   refine ⟨after, ?_, afterBounded⟩
   simp only [processRewardsAndPenalties, genesis, altair, ↓reduceIte, ↓reduceDIte, flagOk,

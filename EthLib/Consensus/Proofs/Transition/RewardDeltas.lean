@@ -1241,25 +1241,116 @@ theorem getAttestationComponentDeltas_size {attestations : Array (PendingAttesta
   obtain ⟨_, _, _, _, _, rewardsOk, _, penaltiesOk, rfl⟩ := step
   exact ⟨(addDelta_size rewardsOk).trans sizes.1, (addDelta_size penaltiesOk).trans sizes.2⟩
 
-/-- The sums of four lists of deltas, read at any index.
+/-- The deltas of each participation flag cover the registry. -/
+theorem getFlagIndexDeltas_size {altair : .altair ≤ fork}
+    {flag : Fin PARTICIPATION_FLAG_WEIGHTS.length} {deltas : Array Gwei × Array Gwei}
+    (computed : getFlagIndexDeltas state altair flag = .ok deltas) :
+    deltas.1.size = state.validators.data.size ∧ deltas.2.size = state.validators.data.size := by
+  simp only [getFlagIndexDeltas, bind_ok_iff] at computed
+  obtain ⟨_, _, _, _, _, _, _, _, folded⟩ := computed
+  refine foldlM_ok_invariant (fun d : Array Gwei × Array Gwei =>
+      d.1.size = state.validators.data.size ∧ d.2.size = state.validators.data.size)
+    (fun ⟨rewards, penalties⟩ _ _ sizes step => ?_) (by simp) folded
+  simp only [addFlagDelta, bind_ok_iff] at step
+  obtain ⟨_, _, step⟩ := step
+  split at step
+  · obtain ⟨_, _, step⟩ := bind_ok_iff.mp step
+    split at step
+    · cases step
+      exact sizes
+    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
+      obtain ⟨_, _, _, _, _, _, _, added, rfl⟩ := step
+      exact ⟨(addDelta_size added).trans sizes.1, sizes.2⟩
+  · split at step
+    · cases step
+      exact sizes
+    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
+      obtain ⟨_, _, _, added, rfl⟩ := step
+      exact ⟨sizes.1, (addDelta_size added).trans sizes.2⟩
 
-Below the size of the first list, an entry is the sum of the four at its index, without overflow.
+/-- The inactivity deltas cover the registry at every fork. -/
+theorem getInactivityPenaltyDeltas_size {config : Config} {deltas : Array Gwei × Array Gwei}
+    (computed : getInactivityPenaltyDeltas config state = .ok deltas) :
+    deltas.1.size = state.validators.data.size ∧ deltas.2.size = state.validators.data.size := by
+  unfold getInactivityPenaltyDeltas at computed
+  dsimp only at computed
+  split at computed
+  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, _, _, _, _, folded, rfl⟩ := computed
+    refine ⟨by simp, foldlM_ok_invariant (fun a : Array Gwei => a.size = state.validators.data.size)
+      (fun _ _ _ size step => ?_) (by simp) folded⟩
+    unfold addInactivityScorePenalty at step
+    split at step
+    · cases step
+      exact size
+    · obtain ⟨_, _, step⟩ := bind_ok_iff.mp step
+      split at step
+      · simp only [bind_ok_iff] at step
+        obtain ⟨_, _, _, _, _, _, added⟩ := step
+        exact (addDelta_size added).trans size
+      · cases step
+  · obtain ⟨_, _, computed⟩ := bind_ok_iff.mp computed
+    split at computed
+    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, rfl⟩ := computed
+      refine ⟨by simp, foldlM_ok_invariant
+        (fun a : Array Gwei => a.size = state.validators.data.size)
+        (fun _ _ _ size step => ?_) (by simp) folded⟩
+      simp only [addInactivityPenalty, bind_ok_iff] at step
+      obtain ⟨_, _, _, _, _, _, _, paid, step⟩ := step
+      split at step
+      · cases step
+        exact (addDelta_size paid).trans size
+      · simp only [bind_ok_iff] at step
+        obtain ⟨_, _, _, _, added⟩ := step
+        exact (addDelta_size added).trans ((addDelta_size paid).trans size)
+    · cases computed
+      simp
 
-An entry past the end of one of the other lists counts as zero.
+/-- Inclusion rewards and their zero penalties cover the registry. -/
+theorem getInclusionDelayDeltas_size {before : fork < .altair} {deltas : Array Gwei × Array Gwei}
+    (computed : getInclusionDelayDeltas state before = .ok deltas) :
+    deltas.1.size = state.validators.data.size ∧ deltas.2.size = state.validators.data.size := by
+  simp only [getInclusionDelayDeltas, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+  obtain ⟨_, _, _, _, _, _, _, _, _, folded, rfl⟩ := computed
+  refine ⟨foldlM_ok_invariant (fun a : Array Gwei => a.size = state.validators.data.size)
+    (fun _ _ _ size step => ?_) (by simp) folded, by simp⟩
+  unfold addInclusionReward at step
+  split at step
+  · simp only [bind_ok_iff] at step
+    obtain ⟨_, _, _, paid, _, _, added⟩ := step
+    exact (addDelta_size added).trans ((addDelta_size paid).trans size)
+  · cases step
 
-Past the size of the first list, the entry is zero. -/
-theorem sumDeltas_getD {first second third fourth result : Array Gwei}
-    (computed : sumDeltas first second third fourth = .ok result) (j : Nat) :
-    (result.getD j 0).toNat = if j < first.size then (first.getD j 0).toNat +
+/-- A successful sum has one entry per position, and each list covers those positions. -/
+theorem sumDeltas_size {size : Nat} {first second third fourth result : Array Gwei}
+    (computed : sumDeltas size first second third fourth = .ok result) :
+    result.size = size ∧ size ≤ first.size ∧ size ≤ second.size ∧ size ≤ third.size ∧
+      size ≤ fourth.size := by
+  obtain ⟨sizes, entries⟩ := array_mapM_ok computed
+  rw [Array.size_range] at sizes
+  refine ⟨sizes, ?_⟩
+  -- The last position is read from each list.
+  rcases Nat.eq_zero_or_pos size with empty | positive
+  · simp [empty]
+  have entry := entries (size - 1) (by simp; omega) (by omega)
+  simp only [Array.getElem_range, liftAccessor_ok, bind_ok_iff, exists_rewardEntry (0 : Gwei)]
+    at entry
+  omega
+
+/-- Below the size an entry is the sum of the four entries, without overflow, and past it zero. -/
+theorem sumDeltas_getD {size : Nat} {first second third fourth result : Array Gwei}
+    (computed : sumDeltas size first second third fourth = .ok result) (j : Nat) :
+    (result.getD j 0).toNat = if j < size then (first.getD j 0).toNat +
       (second.getD j 0).toNat + (third.getD j 0).toNat + (fourth.getD j 0).toNat else 0 := by
   obtain ⟨sizes, entries⟩ := array_mapM_ok computed
   rw [Array.size_range] at sizes
-  by_cases inside : j < first.size
+  by_cases inside : j < size
   · simp only [inside, ↓reduceIte]
     have entry := entries j (by simpa using inside) (sizes ▸ inside)
     simp only [Array.getElem_range, liftAccessor_ok, liftArith, mapError_ok_iff,
-      bind_ok_iff] at entry
-    obtain ⟨pair, pairOk, triple, tripleOk, totalOk⟩ := entry
+      bind_ok_iff, exists_rewardEntry (0 : Gwei)] at entry
+    obtain ⟨_, _, _, _, pair, pairOk, triple, tripleOk, totalOk⟩ := entry
     rw [addChecked_ok_iff] at pairOk tripleOk totalOk
     rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (sizes ▸ inside),
       Option.getD_some, totalOk.2, tripleOk.2, pairOk.2]
@@ -1292,18 +1383,12 @@ theorem getAttestationDeltas_getD {config : Config} (before : fork < .altair)
     summedPenalties, penaltiesOk, computed⟩ := computed
   simp only [Prod.mk.injEq] at computed
   obtain ⟨rfl, rfl⟩ := computed
-  -- The source deltas have one entry for each validator, so every validator has a sum.
-  have sizes : sourceRewards.size = state.validators.data.size ∧
-      sourcePenalties.size = state.validators.data.size := by
-    simp only [getSourceDeltas, bind_ok_iff] at sourceOk
-    obtain ⟨_, _, sourceOk⟩ := sourceOk
-    exact getAttestationComponentDeltas_size sourceOk
   refine ⟨_, _, _, _, _, sourceOk, targetOk, headOk, inclusionOk, inactivityOk,
     fun j inside => ⟨?_, ?_⟩⟩
   · rw [sumDeltas_getD rewardsOk j]
-    simp only [show j < sourceRewards.size from sizes.1 ▸ inside, ↓reduceIte]
+    simp only [inside, ↓reduceIte]
   · rw [sumDeltas_getD penaltiesOk j]
-    simp only [show j < sourcePenalties.size from sizes.2 ▸ inside, ↓reduceIte]
+    simp only [inside, ↓reduceIte]
 
 section
 

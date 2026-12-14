@@ -6,11 +6,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from ruamel.yaml import YAML
 
 from ethlib import consensus
 from ethlib.networking import snappy
+from json_values import as_int, as_list, as_object, as_str
 from raising import raises
+from yaml_values import load
 
 from .containers import FORKS
 from .test_transition import FILES
@@ -93,16 +94,18 @@ def _credited(fork: str, state: dict[str, Any], body: dict[str, Any], proposer: 
 @cache
 def _blocks(fork: str, case: Path) -> list[tuple[bytes, bytes, dict[str, Any], bytes]]:
     """Each block of a case: the state at its slot, the block, its rewards and the state after."""
-    meta = YAML(typ="safe").load((case / "meta.yaml").read_text())
-    verify = meta.get("bls_setting", 0) != 2
+    meta = as_object(load(case / "meta.yaml"))
+    verify = "bls_setting" not in meta or as_int(meta, "bls_setting") != 2
     state = _read(case / "pre.ssz_snappy")
     blocks = []
-    for index in range(meta["blocks_count"]):
+    for index in range(as_int(meta, "blocks_count")):
         block = _read(case / f"blocks_{index}.ssz_snappy")
-        slot = int(_json(fork, "SignedBeaconBlock", block)["message"]["slot"])
-        gap = slot - int(_json(fork, "BeaconState", state)["slot"])
+        slot = int(as_str(_json(fork, "SignedBeaconBlock", block), "message", "slot"))
+        gap = slot - int(as_str(_json(fork, "BeaconState", state), "slot"))
         at_slot = consensus.process_slots("minimal", FORKS[fork], state, gap) if gap else state
-        rewards = consensus.api_block_rewards("minimal", FORKS[fork], at_slot, block)["data"]
+        rewards = as_object(
+            consensus.api_block_rewards("minimal", FORKS[fork], at_slot, block), "data"
+        )
         state = consensus.state_transition("minimal", FORKS[fork], state, block, verify)
         blocks.append((at_slot, block, rewards, state))
     return blocks
@@ -171,6 +174,37 @@ def test_block_of_another_slot():
     ) as info:
         consensus.api_block_rewards("minimal", FORKS[fork], at_slot, block)
     assert info.value.code == 500
+
+
+def test_missing_proposer_balance() -> None:
+    """The proposer can have a zero balance, but both answers require a balance entry."""
+    case = FILES / "minimal/phase0/sanity/blocks/pyspec_tests/attestation"
+    at_slot, block, _, _ = _blocks("phase0", case)[0]
+    signed = _json("phase0", "SignedBeaconBlock", block)
+    proposer = int(as_str(signed, "message", "proposer_index"))
+    state = _json("phase0", "BeaconState", at_slot)
+    balances = as_list(state, "balances")
+
+    # The block has no slashings and Phase 0 pays for attestations at the epoch transition.
+    balances[proposer] = "0"
+    zero = consensus.api_ssz("minimal", "phase0", "BeaconState", state)
+    rewards = consensus.api_block_rewards("minimal", "phase0", zero, block)
+    assert as_str(rewards, "data", "total") == "0"
+    assert consensus.api_consensus_block_value("minimal", "phase0", zero, block) == 0
+
+    # Keep the proposer in the registry and end the balances just before its entry.
+    state["balances"] = balances[:proposer]
+    missing = consensus.api_ssz("minimal", "phase0", "BeaconState", state)
+    with raises(consensus.ConsensusError, "Internal error: no block rewards") as info:
+        consensus.api_block_rewards("minimal", "phase0", missing, block)
+    assert info.value.code == 500
+    message = (
+        "EthLib.Consensus.TransitionError.accessor "
+        f"(EthLib.Consensus.AccessorError.indexOutOfRange {proposer})"
+    )
+    with raises(consensus.TransitionError, message) as failure:
+        consensus.api_consensus_block_value("minimal", "phase0", missing, block)
+    assert failure.value.code == 1
 
 
 @pytest.mark.parametrize("fork, case", _cases())

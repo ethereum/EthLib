@@ -77,6 +77,11 @@ def getEligibleValidatorIndices (state : BeaconState preset fork) :
       return some (← liftAccessor (liftArith (ofNatChecked position)))
     else return none
 
+/-- The entry at a validator position; a missing entry is an error. -/
+def rewardEntry {α : Type} (entries : Array α) (position : Nat) : Except AccessorError α := do
+  if inside : position < entries.size then return entries[position]
+  throw (.indexOutOfRange (← liftArith (ofNatChecked position)))
+
 /-- The deltas with an amount added at an index.
 
 An index past the end is an error, and so is a 64-bit overflow. -/
@@ -329,12 +334,16 @@ def getFlagIndexDeltas (state : BeaconState preset fork) (altair : .altair ≤ f
     (addFlagDelta state flagIndex (markIndices size participating) total
       (participatingBalance / increment) (total / increment)) (zeros, zeros)
 
-/-- The sums of four lists of deltas, index by index, from left to right. -/
-def sumDeltas (first second third fourth : Array Gwei) : Except TransitionError (Array Gwei) :=
+/-- The sums of four lists of deltas at each position below a size; a missing entry is an error. -/
+def sumDeltas (size : Nat) (first second third fourth : Array Gwei) :
+    Except TransitionError (Array Gwei) :=
   -- Entry `i` is the sum of entry `i` of each list, and a 64-bit overflow is an error.
-  (Array.range first.size).mapM fun i => liftAccessor (liftArith do
-    addChecked (← addChecked (← addChecked (first.getD i 0) (second.getD i 0)) (third.getD i 0))
-      (fourth.getD i 0))
+  (Array.range size).mapM fun i => liftAccessor do
+    let a ← rewardEntry first i
+    let b ← rewardEntry second i
+    let c ← rewardEntry third i
+    let d ← rewardEntry fourth i
+    liftArith do addChecked (← addChecked (← addChecked a b) c) d
 
 /-- Before Altair: the rewards and the penalties of each validator for the previous epoch. -/
 def getAttestationDeltas (config : Config) (state : BeaconState preset fork)
@@ -349,8 +358,11 @@ def getAttestationDeltas (config : Config) (state : BeaconState preset fork)
   -- The rewards and the penalties are summed apart.
   --
   -- Inclusion has no penalty and inactivity no reward, so their zero lists are left out.
-  let rewards ← sumDeltas sourceRewards targetRewards headRewards inclusionRewards
-  let penalties ← sumDeltas sourcePenalties targetPenalties headPenalties inactivityPenalties
+  --
+  -- Each sum runs over the positions of the registry.
+  let size := state.validators.data.size
+  let rewards ← sumDeltas size sourceRewards targetRewards headRewards inclusionRewards
+  let penalties ← sumDeltas size sourcePenalties targetPenalties headPenalties inactivityPenalties
   return (rewards, penalties)
 
 /-- The state with the reward and then the penalty of the validator at a position applied.
@@ -360,8 +372,8 @@ def applyDeltas (rewards penalties : Array Gwei) (state : BeaconState preset for
     (position : Nat) : Except TransitionError (BeaconState preset fork) := liftAccessor do
   let index ← liftArith (ofNatChecked position)
   -- The balance grows by the reward, then shrinks by the penalty, but not below 0.
-  let state ← increaseBalance state index (rewards.getD position 0)
-  decreaseBalance state index (penalties.getD position 0)
+  let state ← increaseBalance state index (← rewardEntry rewards position)
+  decreaseBalance state index (← rewardEntry penalties position)
 
 /-- The state with the rewards, then the penalties, of some deltas applied in order of position. -/
 def applyAllDeltas (state : BeaconState preset fork) (deltas : Array Gwei × Array Gwei) :

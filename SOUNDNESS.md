@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1477 | 78 |
-| altair | 1495 | 79 |
-| bellatrix | 1504 | 79 |
-| shapella | 1514 | 79 |
-| dencun | 1527 | 79 |
-| pectra | 1552 | 79 |
-| fusaka | 1559 | 79 |
-| glamsterdam | 1675 | 84 |
-| hegota | 1665 | 83 |
+| phase0 | 1479 | 82 |
+| altair | 1497 | 83 |
+| bellatrix | 1506 | 83 |
+| shapella | 1516 | 83 |
+| dencun | 1529 | 83 |
+| pectra | 1554 | 83 |
+| fusaka | 1561 | 83 |
+| glamsterdam | 1677 | 88 |
+| hegota | 1667 | 87 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -9967,6 +9967,8 @@ These others are out of reach, or depend on what the node holds rather than on t
   From Gloas only the epoch step adds validators, at most `MAX_PENDING_DEPOSITS_PER_EPOCH` in each epoch, 16 on mainnet, since blocks apply no deposit and builder deposits go to the builders.
   So `2^40` new validators take at least `2^36` epochs, about `8 * 10^5` years, and `Run.registryWithinLimit` gives the bound that the head theorems take along a run whose start leaves room.
 - An overflow of the block rewards, which needs amounts that add up to `2^64` Gwei, about `1.8 * 10^10` ether.
+- A state at the slot of a block that lacks a balance for the proposer.
+  `reachable_balancesMatch` (`Consensus/Proofs/Transition/ChainRoots.lean`) excludes it along a run from genesis, but no theorem carries it to a store that starts from an anchor.
 - Weights of the justified state above `2 * 10^17` Gwei, which is `2 * 10^8` ether, above the supply of ether; no theorem bounds the balances, though.
 - A fault in the construction of an aggregate, which depends on the attestations of the pool of the node.
 - An input that an answer takes from the node, such as the blobs of a block.
@@ -10267,7 +10269,13 @@ It checks code 404 for the latest finality and optimistic updates when the node 
 The answers that split the rewards of validators are in `Consensus/BeaconApi/Rewards.lean`: the attestation rewards of an epoch, and the ideal rewards of each effective balance.
 `attestationRewardsResponse_ok` (`Consensus/Proofs/BeaconApi/Rewards.lean`) shows that an answer comes from a state at the last slot of an epoch past the first, for the epoch before, and that both lists are read from the state that the rewards step of the epoch transition reads.
 `processEpoch_stateBeforeRewards` shows that the epoch transition runs its rewards step on that state, after justification and, from Altair, the inactivity scores.
-`attestationRewards_indices` shows that the answer names the requested validators, once each and in order of index, and `attestationRewards_ok` that the total rewards exist whenever the rewards step succeeds; no theorem says the same of the ideal rewards.
+`attestationRewards_indices` shows that the answer names the requested validators, once each and in order of index.
+After the first epoch, `attestationRewards_ok` shows that the total rewards exist whenever the rewards step succeeds.
+No theorem says the same of the ideal rewards.
+`netDelta_ok_iff` shows that each net amount requires both a reward and a penalty at the validator's index.
+`rewardEntry_ok_iff` and `applyDeltas_eq_ok_iff` (`Consensus/Proofs/Transition/EpochRewards.lean`) give the exact conditions for reading an entry and applying both amounts to a balance.
+Before Altair the transition adds four arrays of amounts at each position of the registry, as the source does.
+`sumDeltas_size` (`Consensus/Proofs/Transition/RewardDeltas.lean`) shows that a sum succeeds only when each array has an entry at each of those positions.
 `attestationRewards_parts_of_altair` and `attestationRewards_parts_of_lt_altair` show that each part is the reward minus the penalty of the deltas of its kind.
 Before Altair the inclusion part is the attester's own reward; `attesterInclusionRewards_split` shows that the inclusion deltas are those parts plus the proposer shares, and `attestationRewards_inclusionDelay_le_of_lt_altair` that the part is at most the deltas.
 `attestationRewards_sum_of_altair` and `attestationRewards_sum_of_lt_altair` show that the parts add up to what the transition applies; before Altair the inclusion deltas take the place of the inclusion part.
@@ -10336,6 +10344,8 @@ So `syncCommitteeRewardsResponse_of_syncCommitteeRewards` shows that, from Altai
 The block rewards are in the same module, read from the state at the slot of the block, before it.
 `blockRewards` runs the steps of the block before its operations, then the proposer slashings, the attester slashings and the attestations, as the block does.
 The attestation part is the rise of the proposer's balance over the attestations.
+`balanceRise_ok_iff` shows that the balance must exist both before and after the attestations.
+If the balance falls, the rise is zero.
 From Altair the sync aggregate part is the share of the proposer that the sync aggregate step computes, times the number of signatures.
 Each slashing part is what the slashings of its kind pay the proposer, which is the whistleblower of the slashings of its block.
 For each validator that they slash, that is the whole whistleblower reward, read in the state before its slashing.
@@ -10356,21 +10366,30 @@ Its proof reads each slashing exactly: by `balance_slashValidator_proposer` (`Co
 That theorem and `balance_slashValidator` both read the balances from `SlashValidatorRun.balance_result` (`Consensus/Proofs/Mutators.lean`).
 It assumes that the proposer has a balance, and that the block does not slash it, holds no deposit to its key before Electra and, from Electra to Fulu, no consolidation request from its key; the last three change the balance by other amounts.
 It also assumes that the proposer holds no seat in the sync committee, whose reward or penalty its balance would add, and that the mixes span more than the seed lookahead plus two epochs, so that every step reads the same proposer.
-`blockRewards_error_of_processBlock` shows that, on a state where the block applies, the block rewards fail only with the overflow error.
-The steps that they rerun succeed there, so their code 500 comes only from a sum of a slashing part, the product of the sync part or a sum of the total past 64 bits, which needs amounts that add up to `2^64` Gwei, about `1.8 * 10^10` ether.
+`blockRewards_error_of_processBlock` shows that, on a state where the block applies, only two errors can cause the block rewards to fail.
+The input state can lack a balance for the proposer, in which case the index of the proposer is out of range.
+When the proposer has a balance, only an overflow remains.
+A slashing sum, the sync product or a sum of the total would have to reach `2^64` Gwei, about `1.8 * 10^10` ether.
 No theorem bounds the balances of the states that a reachable store holds, so that case stays without a theorem.
-`blockRewards_error_of_fromParents` applies it to each block that a store took, other than the anchor, from the state of its parent advanced to the slot of the block.
-It holds with the checks and the execution engine of the transition that gave the state of the block, which it names; `blockRewards_error_of_reachable` and `blockRewards_error_of_forwardReachableWith` are its forms for a reachable store and for a store built with one setting of the checks.
+`blockRewards_error_of_fromParents` gives the same two possible errors for each block that a store took, other than the anchor.
+The rewards use the state of the parent advanced to the slot of the block.
+The theorem names the checks and execution engine of the transition that gave the state of the block.
+`blockRewards_error_of_reachable` covers a reachable store, and `blockRewards_error_of_forwardReachableWith` a store built with one setting of the checks.
 The export checks no signature and accepts every payload, and no theorem carries the result to that setting.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_block_rewards.py`) runs the blocks of the pinned random, finality and sanity vectors.
 It checks the total, the sync part against a share computed from the active balance, and, up to Fulu, the change of the proposer's balance less its withdrawals under the hypotheses above.
-At each fork it also adds slashings to a pinned block, and checks each slashing part.
+On a Phase 0 block, `test_missing_proposer_balance` in the same suite checks both the rewards and the consensus value.
+It gives the proposer a balance of zero, then ends the balances just before the proposer's entry while keeping the registry.
+The zero balance gives a total of zero, and only the shortened balances make both answers fail.
+At each fork the suite also adds slashings to a pinned block, and checks each slashing part.
 The slashings slash the proposer itself, by a proposer slashing and by an attester slashing, and name again a validator that an earlier slashing of the block slashed.
 Each slashing part must be the sum of the whistleblower rewards of the validators slashed, each counted once.
 
 The consensus value of a produced block is in `Consensus/BeaconApi/Produce.lean`: the total of its block rewards, at 10^9 Wei per Gwei, as the source describes the value "in Wei paid to the proposer".
 `consensusBlockValue_ok_iff` (`Consensus/Proofs/BeaconApi/Produce.lean`) shows that it is that total, and `consensusBlockValue_balance` that, under the hypotheses of `blockRewards_balance`, it is the rise of the proposer's balance over the operations and the sync aggregate, in Wei.
 One Gwei is 10^9 Wei through one constant that the execution layer shares, in `Base/Ether.lean`.
+`consensusBlockValue` passes on a failure of the block rewards, including a missing proposer balance.
+`apiConsensusBlockValueOf` (`Consensus/Exports/BeaconApiProduce.lean`) reports that missing balance to Python as `TransitionError` with code 1.
 Its export is tested against the block rewards of the pinned random, finality and sanity blocks.
 
 The choice between the local payload and a builder's payload is in the same module.
@@ -10709,7 +10728,9 @@ Points that remain open:
 - The source calls a slashing part the reward component due to the slashings that the block includes; EthLib reads it as what those slashings pay the proposer.
   The penalty of a slashing of the proposer itself is then no part, so the proposer's balance rises by less than the total, or falls.
 - The proposer is the whistleblower of the slashings of its block, so a slashing part holds the whole whistleblower reward, not only the share that the transition calls the proposer reward.
-- The source lists codes 400, 404 and 500 for the block rewards; EthLib answers a block that fails its steps with code 500, since the block was imported, and `blockRewards_error_of_fromParents` shows that such a block fails only by an overflow, under the checks of its import.
+- The source lists codes 400, 404 and 500 for the block rewards.
+  EthLib returns code 500 when their calculation fails.
+  Under the checks of import, `blockRewards_error_of_fromParents` limits failures to an overflow or a missing proposer balance at the slot of the block.
 - The block rewards run the block only up to its attestations, and from Altair its other operations; they do not run the sync aggregate step, so an aggregate that the step would refuse still gets a sync part.
 - From Gloas the block also records a payment to a builder; the source does not say whether the total includes it, and EthLib leaves it out, since it does not change the proposer's balance in the block.
 - The reward of a member that is also the proposer leaves out the proposer share of each signature, which the block rewards count.

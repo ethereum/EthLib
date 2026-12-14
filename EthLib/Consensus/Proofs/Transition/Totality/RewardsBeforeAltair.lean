@@ -783,14 +783,19 @@ private theorem getInactivityPenaltyDeltas_exists_le {config : Config} {ceiling 
           (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat = extra at scaled ⊢
       split <;> omega
 
-/-- The sums of four lists of deltas succeed when each sum below the size of the first fits. -/
-private theorem sumDeltas_exists_ok {first second third fourth : Array Gwei}
-    (fits : ∀ j < first.size, (first.getD j 0).toNat + (second.getD j 0).toNat +
+/-- The sums of four lists of deltas succeed when the lists cover the size and each sum fits. -/
+private theorem sumDeltas_exists_ok {size : Nat} {first second third fourth : Array Gwei}
+    (sizes : size ≤ first.size ∧ size ≤ second.size ∧ size ≤ third.size ∧ size ≤ fourth.size)
+    (fits : ∀ j < size, (first.getD j 0).toNat + (second.getD j 0).toNat +
       (third.getD j 0).toNat + (fourth.getD j 0).toNat < 2 ^ 64) :
-    ∃ result, sumDeltas first second third fourth = .ok result := by
-  unfold sumDeltas
+    ∃ result, sumDeltas size first second third fourth = .ok result := by
   refine array_mapM_exists_ok fun j member => ?_
-  have sum := fits j (by simpa using member)
+  have inside : j < size := by simpa using member
+  have a : j < first.size := by omega
+  have b : j < second.size := by omega
+  have c : j < third.size := by omega
+  have d : j < fourth.size := by omega
+  have sum := fits j inside
   have one : (first.getD j 0).toNat + (second.getD j 0).toNat < 2 ^ 64 := by omega
   have two : (first.getD j 0 + second.getD j 0).toNat + (third.getD j 0).toNat < 2 ^ 64 := by
     rw [toNat_add_of_lt one]
@@ -800,7 +805,8 @@ private theorem sumDeltas_exists_ok {first second third fourth : Array Gwei}
     rw [toNat_add_of_lt two, toNat_add_of_lt one]
     omega
   exact ⟨first.getD j 0 + second.getD j 0 + third.getD j 0 + fourth.getD j 0, by
-    simp only [liftAccessor, liftArith, addChecked_of_lt one, addChecked_of_lt two,
+    simp only [liftAccessor, liftArith, rewardEntry_of_lt a 0, rewardEntry_of_lt b 0,
+      rewardEntry_of_lt c 0, rewardEntry_of_lt d 0, addChecked_of_lt one, addChecked_of_lt two,
       addChecked_of_lt three, Except.mapError, bind, Except.bind]⟩
 
 /-- Before Altair, the rewards and penalties succeed under bounds on the state and the epoch.
@@ -901,18 +907,23 @@ theorem processRewardsAndPenalties_total_of_lt_altair {config : Config} {budget 
       capped finalized resolved totalOk baseOk (by omega)
   -- The sums of the rewards and of the penalties fit.
   have sizes := getAttestationComponentDeltas_size sourceDeltas
-  obtain ⟨rewards, rewardsOk⟩ := sumDeltas_exists_ok (first := sourceRewards)
-    (second := targetRewards) (third := headRewards) (fourth := inclusionRewards) fun j lt => by
-      rw [sizes.1] at lt
+  have targetSize := getAttestationComponentDeltas_size targetDeltas
+  have headSize := getAttestationComponentDeltas_size headDeltas
+  have inclusionSize := getInclusionDelayDeltas_size inclusionOk
+  have inactivitySize := getInactivityPenaltyDeltas_size inactivityOk
+  obtain ⟨rewards, rewardsOk⟩ := sumDeltas_exists_ok (size := state.validators.data.size)
+    (first := sourceRewards) (second := targetRewards) (third := headRewards)
+    (fourth := inclusionRewards)
+    ⟨sizes.1.ge, targetSize.1.ge, headSize.1.ge, inclusionSize.1.ge⟩ fun j lt => by
       have := (sourceLe j lt).1
       have := (targetLe j lt).1
       have := (headLe j lt).1
       have := inclusionLe j
       omega
-  obtain ⟨penalties, penaltiesOk⟩ := sumDeltas_exists_ok (first := sourcePenalties)
-    (second := targetPenalties) (third := headPenalties) (fourth := inactivityPenalties)
-    fun j lt => by
-      rw [sizes.2] at lt
+  obtain ⟨penalties, penaltiesOk⟩ := sumDeltas_exists_ok (size := state.validators.data.size)
+    (first := sourcePenalties) (second := targetPenalties) (third := headPenalties)
+    (fourth := inactivityPenalties)
+    ⟨sizes.2.ge, targetSize.2.ge, headSize.2.ge, inactivitySize.2.ge⟩ fun j lt => by
       have := (sourceLe j lt).2
       have := (targetLe j lt).2
       have := (headLe j lt).2
@@ -926,12 +937,13 @@ theorem processRewardsAndPenalties_total_of_lt_altair {config : Config} {budget 
   have small : state.validators.data.size < 2 ^ 64 :=
     Nat.lt_of_le_of_lt within preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
   obtain ⟨after, applied⟩ := applyAllDeltas_exists_ok (rewards := rewards)
-    (penalties := penalties) matched small fun i inside => by
+    (penalties := penalties) matched small
+    (sumDeltas_size rewardsOk).1.ge (sumDeltas_size penaltiesOk).1.ge fun i inside => by
       have inRegistry : i < state.validators.data.size := by
         unfold BalancesMatch at matched
         omega
       have entry := sumDeltas_getD rewardsOk i
-      simp only [show i < sourceRewards.size from sizes.1 ▸ inRegistry, ↓reduceIte] at entry
+      simp only [inRegistry, ↓reduceIte] at entry
       have := funded _ (Array.getElem_mem inside)
       have := (sourceLe i inRegistry).1
       have := (targetLe i inRegistry).1
@@ -951,7 +963,7 @@ theorem processRewardsAndPenalties_total_of_lt_altair {config : Config} {budget 
     rw [Array.getElem?_eq_getElem inside, Option.some.injEq] at raised
     rw [raised, toNat_saturatingSub, toNat_add_of_lt fits]
     have entry := sumDeltas_getD rewardsOk i
-    simp only [show i < sourceRewards.size from sizes.1 ▸ inRegistry, ↓reduceIte] at entry
+    simp only [inRegistry, ↓reduceIte] at entry
     have := funded old (Array.mem_of_getElem? found)
     have := (sourceLe i inRegistry).1
     have := (targetLe i inRegistry).1

@@ -4656,6 +4656,19 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the consensus reward helpers now reject a missing reward, penalty or balance, which they read as zero before ([#6358](https://github.com/ethereum/EthLib/pull/6358)).
+  The source indexes those lists, and a missing entry raises there.
+  `applyDeltas` (`Consensus/Transition/EpochRewards.lean`) reads both amounts with `rewardEntry`, which fails on a missing entry, so `applyDeltas_eq_ok_iff` now includes both array bounds, and `applyAllDeltas_exists_ok` requires both arrays to cover the registry.
+  `sumDeltas` (same file) now takes the number of positions to sum, the size of the registry, and fails when an array lacks an entry below it; entries past it are not read.
+  `sumDeltas_getD` (`Consensus/Proofs/Transition/RewardDeltas.lean`) takes the same size, and `blockRewards_ok` (`Consensus/Proofs/BeaconApi/Rewards.lean`) also returns the balance rise and its read.
+  The participation marks still read a missing mark as not set, as the source tests membership in a set.
+  In `Consensus/BeaconApi/Rewards.lean`, handle `Except TransitionError` from `netDelta`, which subtracts the penalty from the reward, and from `balanceRise`, which reads both balances with `getBalance`.
+  The attestation reward theorems now give successful reads for the components and state their sums as differences of amounts.
+  The block rewards can fail with a missing proposer balance as well as an overflow when the block applies, and `blockRewards_error_of_processBlock` and its store forms now state both cases.
+  In Python, `consensus.api_block_rewards` reports a missing proposer balance as `ConsensusError` with code 500.
+  For the same failure, `consensus.api_consensus_block_value` raises `TransitionError` with code 1.
+  The Python signatures and the JSON of successful answers stay the same.
+
 - In Lean, every export that returns JSON text now writes it with `Base.Json.toText` in place of `Lean.Json.compress` ([#6320](https://github.com/ethereum/EthLib/pull/6320)).
   The writer prints a number with decimal places as plain decimals, up to 20 zeros after the point.
   `Base.Json.writeNumber` (`Base/Json/Document.lean`) writes `m * 10^-x` with its `x` places after a decimal point, so `5 * 10^-1` is `0.5` where it was `5e-1`, and `10 * 10^-1` is `1.0`.

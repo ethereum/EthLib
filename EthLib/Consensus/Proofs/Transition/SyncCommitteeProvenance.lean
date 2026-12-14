@@ -317,7 +317,7 @@ private theorem applyDeltas {rewards penalties : Array Gwei} {index : Nat}
     (ok : Consensus.applyDeltas rewards penalties state index = .ok after) :
     SameSyncCommittees state after := by
   simp only [Consensus.applyDeltas, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, raised, lowered⟩ := ok
+  obtain ⟨_, _, _, _, _, raised, _, _, lowered⟩ := ok
   exact of_writes ((writesRegistry_increaseBalance raised).trans
     (writesRegistry_decreaseBalance lowered))
 

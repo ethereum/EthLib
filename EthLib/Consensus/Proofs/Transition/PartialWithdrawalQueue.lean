@@ -121,7 +121,7 @@ theorem allDeltas_departureQueues {fork : Fork} {s t : BeaconState preset fork}
     ?_ rfl ok
   intro a index b kept stepped
   simp only [applyDeltas, liftAccessor_ok, bind_ok_iff] at stepped
-  obtain ⟨_, _, raised, increase, decrease⟩ := stepped
+  obtain ⟨_, _, _, _, raised, increase, _, _, decrease⟩ := stepped
   exact (departureQueues_decrease electra decrease).trans
     ((departureQueues_increase electra increase).trans kept)
 
