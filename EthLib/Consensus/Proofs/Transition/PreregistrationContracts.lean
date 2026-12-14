@@ -159,7 +159,7 @@ theorem useBuilderPreregistration_eq_some_iff {state after : BeaconState preset 
 
 /-- From PQ, a successful builder deposit removes every preregistration of its key, or none.
 
-It removes them when its credentials carry the builder prefix and match the first such record. -/
+It removes them when its credentials carry the builder prefix and match the first of them. -/
 theorem processBuilderDepositRequest_preregistrations {config : Config}
     {checks : SignatureChecks} {state after : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {request : BuilderDepositRequest}

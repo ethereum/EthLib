@@ -9,8 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, a builder deposit is written out in full, with each check in the order that it makes them ([#6300](https://github.com/ethereum/EthLib/pull/6300)).
-  `Consensus/Proofs/Transition/BuilderRequests.lean`: `processBuilderDepositRequest_spec` (new) gives the state or the error for a new key, a top-up, an exited builder with a balance of 0 and each overflow.
+- In Lean on the PQ branch, a builder deposit is written out with each check in the order that it makes them ([#6300](https://github.com/ethereum/EthLib/pull/6300)).
+  `Consensus/Proofs/Transition/BuilderRequests.lean`: `processBuilderDepositRequest_spec` (new) gives the state or the error of each case.
+  The cases are a deposit that changes nothing, a new key, the exit of a new builder with a legacy key from PQ, a top-up, and each overflow.
+  The preregistration, the signature and the lookups stay as calls.
   `initiateBuilderExit_eq_of_pq` (new) states that from PQ a builder exit sets the withdrawable epoch of a builder in the registry, or overflows.
   `Consensus/Proofs/Transition/PreregistrationContracts.lean`: `processBuilderDepositRequest_preregistrations` (new) shows that from PQ a successful builder deposit removes every preregistration of its key, or none.
   It removes them when the credentials carry the builder prefix and match the first record of the key.

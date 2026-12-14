@@ -666,9 +666,11 @@ private theorem initiateBuilderExit_newBuilder_append {builder : Builder}
 
 /-- A builder deposit, written out with each of its checks in the order that it makes them.
 
-A new key adds a builder at a reused index or at the end of the registry.
+Without the builder prefix, or with credentials its preregistration rejects, nothing changes.
 
-A known key adds the amount to the balance of its builder.
+A new key with an accepted signature adds a builder; from PQ, one with a legacy key starts to exit.
+
+A known key tops up its builder, and an exited builder with a balance of 0 gets a new epoch.
 
 An index, an epoch or a balance that does not fit in 64 bits is an overflow. -/
 theorem processBuilderDepositRequest_spec {request : BuilderDepositRequest} :
