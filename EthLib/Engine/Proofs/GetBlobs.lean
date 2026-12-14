@@ -17,7 +17,8 @@ Each entry is read from the pool for the version of the method.
 
 Version 4 selects the cells that its bitarray sets.
 
-Each answer reads the pool only through its serving flag, its limit and its lookups.
+Each answer reads the pool only through its serving flag, its limit and its lookups of the
+requested hashes.
 
 The parameters and each answer read back from their JSON.
 -/
@@ -490,7 +491,9 @@ theorem getBlobsV4_nil (pool : BlobPool) (bits : CellBitarray) :
   have check := checkRequestSize_eq_ok_of_length_le pool [] (Nat.zero_le _)
   simp only [getBlobsV4_eq, check, Except.map, List.map_nil]
 
-/-- Before Fusaka, within the request limit, version 1 answers each hash from the serving pool. -/
+/-- Before Fusaka, within the request limit, version 1 answers each hash from the pool.
+
+Each entry is `null` if the pool does not serve. -/
 theorem getBlobsV1_eq_ok_of_length_le {pool : BlobPool} {fork : Fork}
     {hashes : List VersionedHash} (hf : fork < .fusaka)
     (hlen : hashes.length ≤ pool.maxRequest) :
@@ -499,7 +502,9 @@ theorem getBlobsV1_eq_ok_of_length_le {pool : BlobPool} {fork : Fork}
   rewrite [getBlobsV1_of_lt_fusaka pool hashes hf, (checkRequestSize_eq_ok_iff _ _).2 hlen]
   rfl
 
-/-- Within the request limit, version 2 answers every blob, or `null` alone if one is missing. -/
+/-- Within the request limit, version 2 answers every blob, or `null` alone.
+
+It answers `null` if the pool does not serve or lacks one of the blobs. -/
 theorem getBlobsV2_eq_ok_of_length_le {pool : BlobPool} {hashes : List VersionedHash}
     (hlen : hashes.length ≤ pool.maxRequest) :
     getBlobsV2 pool hashes = .ok (if pool.serving then
@@ -507,7 +512,9 @@ theorem getBlobsV2_eq_ok_of_length_le {pool : BlobPool} {hashes : List Versioned
   rewrite [getBlobsV2_eq, (checkRequestSize_eq_ok_iff _ _).2 hlen]
   rfl
 
-/-- Within the request limit, version 3 answers each blob or `null`, or `null` alone. -/
+/-- Within the request limit, version 3 answers each blob or `null`, or `null` alone.
+
+It answers `null` alone if the pool does not serve. -/
 theorem getBlobsV3_eq_ok_of_length_le {pool : BlobPool} {hashes : List VersionedHash}
     (hlen : hashes.length ≤ pool.maxRequest) :
     getBlobsV3 pool hashes = .ok (if pool.serving then
@@ -515,7 +522,9 @@ theorem getBlobsV3_eq_ok_of_length_le {pool : BlobPool} {hashes : List Versioned
   rewrite [getBlobsV3_eq, (checkRequestSize_eq_ok_iff _ _).2 hlen]
   rfl
 
-/-- Within the request limit, version 4 selects cells from the serving pool's lookups. -/
+/-- Within the request limit, version 4 selects cells from the pool's lookups.
+
+It answers `null` if the pool does not serve. -/
 theorem getBlobsV4_eq_ok_of_length_le {pool : BlobPool} {hashes : List VersionedHash}
     (bits : CellBitarray) (hlen : hashes.length ≤ pool.maxRequest) :
     getBlobsV4 pool hashes bits = .ok (if pool.serving then
@@ -527,8 +536,9 @@ theorem getBlobsV4_eq_ok_of_length_le {pool : BlobPool} {hashes : List Versioned
 
 /-! ## Dependence on the pool -/
 
-/-- Version 1 answers alike on two pools that serve alike, take as many hashes and look up the
-hashes alike, in order. -/
+/-- Version 1 answers two requests alike on two pools that serve alike and take as many hashes.
+
+The pools must look up the hashes of the two requests alike, in order. -/
 theorem getBlobsV1_congr {pool pool' : BlobPool} {fork : Fork}
     {hashes hashes' : List VersionedHash} (serving : pool.serving = pool'.serving)
     (maxRequest : pool.maxRequest = pool'.maxRequest)
@@ -545,8 +555,9 @@ theorem getBlobsV1_congr {pool pool' : BlobPool} {fork : Fork}
       getBlobsV1_of_lt_fusaka pool' hashes' (Nat.not_le.1 hf), hlen, maxRequest, entries,
       serving]
 
-/-- Version 2 answers alike on two pools that serve alike, take as many hashes and look up the
-hashes alike, in order. -/
+/-- Version 2 answers two requests alike on two pools that serve alike and take as many hashes.
+
+The pools must look up the hashes of the two requests alike, in order. -/
 theorem getBlobsV2_congr {pool pool' : BlobPool} {hashes hashes' : List VersionedHash}
     (serving : pool.serving = pool'.serving) (maxRequest : pool.maxRequest = pool'.maxRequest)
     (h : hashes.map pool.lookup = hashes'.map pool'.lookup) :
@@ -557,8 +568,9 @@ theorem getBlobsV2_congr {pool pool' : BlobPool} {hashes hashes' : List Versione
   simp only [List.mapM_map, Function.comp_def] at entries
   rw [getBlobsV2_eq, getBlobsV2_eq, hlen, maxRequest, serving, entries]
 
-/-- Version 3 answers alike on two pools that serve alike, take as many hashes and look up the
-hashes alike, in order. -/
+/-- Version 3 answers two requests alike on two pools that serve alike and take as many hashes.
+
+The pools must look up the hashes of the two requests alike, in order. -/
 theorem getBlobsV3_congr {pool pool' : BlobPool} {hashes hashes' : List VersionedHash}
     (serving : pool.serving = pool'.serving) (maxRequest : pool.maxRequest = pool'.maxRequest)
     (h : hashes.map pool.lookup = hashes'.map pool'.lookup) :
@@ -569,8 +581,9 @@ theorem getBlobsV3_congr {pool pool' : BlobPool} {hashes hashes' : List Versione
   simp only [List.map_map, Function.comp_def] at entries
   rw [getBlobsV3_eq, getBlobsV3_eq, hlen, maxRequest, serving, entries]
 
-/-- Version 4 answers alike on two pools that serve alike, take as many hashes and look up the
-hashes alike, in order. -/
+/-- Version 4 answers two requests alike on two pools that serve alike and take as many hashes.
+
+The pools must look up the hashes of the two requests alike, in order. -/
 theorem getBlobsV4_congr {pool pool' : BlobPool} {hashes hashes' : List VersionedHash}
     (bits : CellBitarray) (serving : pool.serving = pool'.serving)
     (maxRequest : pool.maxRequest = pool'.maxRequest)
