@@ -88,7 +88,9 @@ A denominator of 0 gives 0. -/
 def ratioJson (places num den : Nat) : Json :=
   -- The schema: a number from 0 to 1, with no count of digits, so the count is a parameter.
   let digits := min num den * 10 ^ places / den
-  -- The fraction ends at its last nonzero digit, so one half is `0.5`, and 0 and 1 have no point.
+  -- The writer keeps every place, so the trailing zeros go first.
+  --
+  -- One half is `0.5`, and 0 and 1 have no point.
   let (mantissa, exponent) := dropTrailingZeros digits places
   .num ⟨(mantissa : Nat), exponent⟩
 

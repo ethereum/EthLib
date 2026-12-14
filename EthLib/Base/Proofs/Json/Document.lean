@@ -228,7 +228,7 @@ private theorem writeString_toList (s acc : String) :
     simp [flatMap_esc_of_plain _ plainAll, String.toList_push, String.toList_append]
   · simp [foldl_escape_toList, String.toList_push]
 
-/-- The text of the magnitude of a number, from its mantissa and its count of decimal places. -/
+/-- The text of a natural number with a count of decimal places. -/
 private def numBody (k e : Nat) : List Char :=
   let ds := Nat.toDigits 10 k
   if e = 0 then ds
@@ -254,6 +254,7 @@ private theorem toList_pushn (s : String) (c : Char) (j : Nat) :
 private theorem writeNumber_toList (n : JsonNumber) (acc : String) :
     (writeNumber n acc).toList = acc.toList ++ numText n := by
   unfold writeNumber numText
+  -- The sign is written first, so the rest is the text of the magnitude.
   generalize hs : (if n.mantissa < 0 then acc.push '-' else acc) = a
   have ha : a.toList = acc.toList ++ if n.mantissa < 0 then ['-'] else [] := by
     rw [← hs]
@@ -469,13 +470,8 @@ private theorem chars_flatMap_esc : ∀ cs : List Char, Models.Rfc8259.Chars (cs
 /-- Leading zeros do not change the value of the digits of the model. -/
 private theorem decimal_replicate_zero (j : Nat) (ds : List Char) :
     Models.Rfc8259.decimal (List.replicate j '0' ++ ds) = Models.Rfc8259.decimal ds := by
-  have : ∀ j, (List.replicate j '0').foldl
-      (fun value c => 10 * value + (c.toNat - 0x30)) 0 = 0 := fun j => by
-    induction j with
-    | zero => rfl
-    | succ j ih => simp [List.replicate_succ', List.foldl_append, ih]
-  unfold Models.Rfc8259.decimal
-  rw [List.foldl_append, this]
+  simp only [Json.decimal_eq_ofDigitChars, Nat.ofDigitChars_append,
+    Nat.ofDigitChars_replicate_zero, Nat.mul_zero]
 
 /-- The magnitude of a number is written as an integer part, a fraction and an exponent. -/
 private theorem numBody_cases (k e : Nat) :
@@ -496,11 +492,13 @@ private theorem numBody_cases (k e : Nat) :
   have nonempty : ∀ k, (Nat.toDigits 10 k).length ≠ 0 := fun k => by
     simp
   unfold numBody
-  simp only []
+  dsimp only
+  -- No decimal places: the integer part is all the digits.
   by_cases h0 : e = 0
   · subst h0
     exact ⟨_, [], [], [], 0, isInt k, .none, .none, by simp, by simpa using decimalOf k, by simp⟩
   simp only [h0, ↓reduceIte]
+  -- The point falls inside the digits: the integer part is the digits before it.
   by_cases h1 : e < (Nat.toDigits 10 k).length
   · simp only [h1, ↓reduceIte]
     have hd := isDigits k
@@ -531,6 +529,7 @@ private theorem numBody_cases (k e : Nat) :
     · simp
       omega
   simp only [h1, ↓reduceIte]
+  -- Up to the limit of zeros: the integer part is `0`, and the zeros start the fraction.
   by_cases h2 : e - (Nat.toDigits 10 k).length ≤ maxFractionZeros
   · simp only [h2, ↓reduceIte]
     refine ⟨['0'],
@@ -550,6 +549,7 @@ private theorem numBody_cases (k e : Nat) :
       simp
       omega
   · simp only [h2, ↓reduceIte]
+    -- Past the limit: `0.`, the digits, then `e-` and the places beyond the digits.
     refine ⟨['0'], '.' :: Nat.toDigits 10 k, Nat.toDigits 10 k,
       'e' :: '-' :: Nat.toDigits 10 (e - (Nat.toDigits 10 k).length),
       -((e - (Nat.toDigits 10 k).length : Nat) : Int), .inl rfl, .some (isDigits k),
@@ -566,14 +566,15 @@ private theorem number_numText (n : JsonNumber) :
   obtain ⟨m, e⟩ := n
   obtain ⟨whole, frac, digits, exp, x, hi, hf, hx, hb, hd, hl⟩ := numBody_cases m.natAbs e
   unfold numText
-  simp only []
+  dsimp only
   rw [hb]
+  -- A negative mantissa puts a minus sign before the text of its magnitude.
   by_cases hm : m < 0
   · simp only [hm, ↓reduceIte]
     have := Models.Rfc8259.Number.negative hi hf hx
     rw [hd, hl] at this
     have e1 : m = -(m.natAbs : Int) := by omega
-    rw [e1] at ⊢
+    rw [e1]
     simpa using this
   · simp only [hm, ↓reduceIte]
     have := Models.Rfc8259.Number.positive hi hf hx

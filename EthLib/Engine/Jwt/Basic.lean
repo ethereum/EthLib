@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Base64
+public import EthLib.Base.Json.Document
 public import EthLib.Cryptography.Hash.Hmac
 public import EthLib.Engine.Jwt.Json
 
@@ -202,14 +203,14 @@ def headerPart : String :=
   -- RFC 7515 §5.1, steps 3 and 4: `BASE64URL(UTF8(JWS Protected Header))`.
   --
   -- The header has `alg` HS256 and `typ` JWT.
-  Base64.encode "{\"alg\":\"HS256\",\"typ\":\"JWT\"}".toUTF8
+  Base64.encode (Json.toText (.mkObj [("alg", "HS256"), ("typ", "JWT")])).toUTF8
 
 /-- The encoded claims of a built token: only the issued-at time, in decimal. -/
 def claimsPart (time : Nat) : String :=
   -- RFC 7519 §7.1, steps 1 and 2: the Message is the UTF-8 of a claims set with `iat` alone.
   --
   -- RFC 7515 §5.1, steps 1 and 2: it is the payload, encoded as `BASE64URL(JWS Payload)`.
-  Base64.encode ("{\"iat\":" ++ time.repr ++ "}").toUTF8
+  Base64.encode (Json.toText (.mkObj [("iat", .num ⟨time, 0⟩)])).toUTF8
 
 /-- Build a token for an integral issued-at time, then sign its compact header and claims. -/
 def build (secret : ByteArray) (time : Nat) : Except JwtError String := do

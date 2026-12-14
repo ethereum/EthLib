@@ -141,11 +141,11 @@ def writeString (text : String) (acc : String) : String :=
   -- Otherwise each character is written as one `char`.
   else (text.toList.foldl escape (acc.push '"')).push '"'
 
-/-- The most zeros that a number writes between the decimal point and the digits of its mantissa.
+/-- The most zeros that the writer puts between the decimal point and the digits of a mantissa.
 
-Past it, the number writes an exponent: a short text such as `1e-4294967296` stays short. -/
+Past it, the writer uses an exponent, so a short text such as `1e-4294967296` stays short. -/
 def maxFractionZeros : Nat :=
-  -- So every count of places up to 21 writes as plain decimals, whatever the mantissa.
+  -- Every count of places up to 21 writes as plain decimals, whatever the mantissa.
   --
   -- A mantissa of one digit at 21 places writes 20 zeros after the point, then that digit.
   20
@@ -154,7 +154,7 @@ def maxFractionZeros : Nat :=
 
 Without an exponent, the fraction has exactly `x` digits, so its trailing zeros stay.
 
-Past 20 zeros after the point, the text is `0.`, the digits and an exponent.
+Past the limit of zeros above, the text is `0.`, the digits and an exponent.
 
 Either way it reads back with the same mantissa and the same `x`. -/
 def writeNumber (number : JsonNumber) (acc : String) : String :=

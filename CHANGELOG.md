@@ -4628,16 +4628,19 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the JSON writer, `Base.Json.toText`, prints a number with decimal places as plain decimals, and every export that returns JSON text now uses it in place of the printer of Lean ([#6320](https://github.com/ethereum/EthLib/pull/6320)).
+- In Lean, every export that returns JSON text now writes it with `Base.Json.toText` in place of `Lean.Json.compress` ([#6320](https://github.com/ethereum/EthLib/pull/6320)).
+  The writer prints a number with decimal places as plain decimals.
   `Base.Json.writeNumber` (`Base/Json/Document.lean`) writes `m * 10^-x` with its `x` places after a decimal point, so `5 * 10^-1` is `0.5` where it was `5e-1`, and `10 * 10^-1` is `1.0`.
   Past 20 zeros after the point, given by `Base.Json.maxFractionZeros` (new), it writes `0.`, the digits and an exponent, so `1 * 10^-22` is `0.1e-21`.
   `Execution.Rpc.ratioJson` drops the trailing zeros of a ratio through `Execution.Rpc.dropTrailingZeros` (new), so a fee ratio of one half is `0.5`.
   The exports are `execution.rpc.serve`, `keystore.encrypt`, `engine.error_object`, `transactions.trace_eip3155`, and the texts of event data that the consensus API exports return.
-  Their text changes in `serve` only, in three cases.
+  Their text changes in `serve` only, in four cases.
   A request identifier with trailing zeros comes back as written: `1.0` where the printer of Lean wrote `1`.
-  A zero with 10 places or more, such as `0.0000000000000`, was `0.e-3`, which is not JSON.
+  A zero with 11 places or more, such as `0.0000000000000`, was `0.e-3`, which is not JSON.
   A number with 10 to 20 zeros after the point is plain: `0.000000000001` where it was `0.0000000001e-2`.
-  Past 20 zeros, both write an exponent, in different forms.
+  A number with more than 20 zeros after the point has an exponent in both, in another form: `0.1e-21` where it was `0.0000000001e-12`.
+  `Engine.Jwt.headerPart` and `claimsPart` (`Engine/Jwt/Basic.lean`) write their JSON with the same writer, with the same bytes.
+  `Exports.PyValue.ofJson` writes a number that is not a natural number with it too.
   The statements of `Base.Json.jsonText_toText`, `read_toText` and `ofText_toText` do not change.
 - In Lean, every address of the starting accessed set stays warm in each frame that a transaction steps ([#6333](https://github.com/ethereum/EthLib/pull/6333)).
   `Execution/Proofs/Transactions/AccessListWarm.lean`: `accessAddress_fst_of_mem_startAccessedAddresses` (new) shows that each address of the starting set is warm in every reached frame.
