@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, exits run in turn on one state end where one exit of their sum would, in unbounded arithmetic ([#6294](https://github.com/ethereum/EthLib/pull/6294)).
+  They give its exact result when that exit succeeds.
+  `Consensus/Proofs/Churn.lean`: `placeInChurnQueue_split_of_add` (new) shows that the churn queue places a sum below `2^64` as its two parts in turn.
+  `placeInChurnQueue_foldlM_of_add` (new) extends this to amounts queued in turn.
+  `placeInChurnQueue_foldlM_eq_count` (new) gives the last epoch and the churn left of at least one amount queued in turn, from any start.
+  `Consensus/Proofs/ChurnReservations.lean`: `computeExitEpochAndUpdateChurn_foldlM_eq_count` and `computeExitEpochAndUpdateChurn_foldlM_le_iff` (new) give the last epoch of exits run in turn, and exactly when it is at most a bound.
+  `computeExitEpochAndUpdateChurn_foldlM_of_add` (new) shows that if one exit of a sum below `2^64` succeeds, the exits of its parts give the same result.
+  `computeExitEpochAndUpdateChurn_eq_overflow_of_not_dvd` and `computeExitEpochAndUpdateChurn_split_ok` (new) show that the converse fails.
+  At an idle queue whose churn is nonzero and does not divide `2^64 - 1`, one exit of `2^64 - 1` Gwei overflows, while one full churn and then the rest succeed when the last epoch fits in 64 bits.
+  No existing statement changes.
+
 - In Lean, exactly when the EIP-3076 checks of a block and of a vote pass, and which error a failure returns ([#6293](https://github.com/ethereum/EthLib/pull/6293)).
   `Consensus/Proofs/SlashingProtection.lean`: `checkBlock_eq_ok_iff` and `checkAttestation_eq_ok_iff` (new) state the slot and epoch bounds through the recorded slots and epochs instead of their least values.
   If no record conflicts with a block, it meets the slot bound exactly when its key has no recorded block, or a record at a slot at most its own.

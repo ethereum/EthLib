@@ -456,6 +456,289 @@ theorem placeInChurnQueue_foldlM_le {firstEpoch perEpochChurn earliestEpoch chur
   rw [same] at spent
   omega
 
+/-- Two epoch counts that each hold an amount, and are each the fewest to do so, are equal. -/
+private theorem placeInChurnQueue_count_unique {x a C k k' : Nat}
+    (covers : x ≤ a + k * C) (least : ∀ j, j < k → a + j * C < x)
+    (covers' : x ≤ a + k' * C) (least' : ∀ j, j < k' → a + j * C < x) : k = k' := by
+  rcases Nat.lt_trichotomy k k' with fewer | same | more
+  · have := least' k fewer
+    omega
+  · exact same
+  · have := least k' more
+    omega
+
+/-- A larger amount needs at least as many added epochs. -/
+private theorem placeInChurnQueue_count_mono {A C : Nat} {K : Nat → Nat}
+    (count : ∀ x, K x = if x ≤ A then 0 else (x - A - 1) / C + 1) {x y : Nat} (le : x ≤ y) :
+    K x ≤ K y := by
+  rw [count x, count y]
+  by_cases fits : x ≤ A
+  · simp only [fits, ↓reduceIte]
+    omega
+  · have fits' : ¬ y ≤ A := by omega
+    simp only [fits, fits', ↓reduceIte]
+    have := Nat.div_le_div_right (c := C) (show x - A - 1 ≤ y - A - 1 by omega)
+    omega
+
+/-- The epochs added for a sum are those for its first part, then those for the second.
+
+The second part starts from the churn that the first leaves. -/
+private theorem placeInChurnQueue_count_add {A C S b : Nat} {K : Nat → Nat}
+    (count : ∀ x, K x = if x ≤ A then 0 else (x - A - 1) / C + 1)
+    (cov : S ≤ A + K S * C) (nonzero : C ≠ 0 ∨ b ≤ A + K S * C - S) :
+    K (S + b) =
+      K S + (if b ≤ A + K S * C - S then 0 else (b - (A + K S * C - S) - 1) / C + 1) := by
+  generalize leftEq : A + K S * C - S = L at nonzero ⊢
+  generalize secondEq : (if b ≤ L then 0 else (b - L - 1) / C + 1) = k2
+  by_cases zero : C = 0
+  · subst zero
+    have small : S ≤ A := by simpa using cov
+    have none : K S = 0 := by simp only [count S, small, ↓reduceIte]
+    have fits : b ≤ L := by
+      rcases nonzero with h | h
+      · exact absurd rfl h
+      · exact h
+    have none2 : k2 = 0 := by simp only [← secondEq, fits, ↓reduceIte]
+    have sumFits : S + b ≤ A := by
+      rw [none] at leftEq
+      omega
+    simp only [count (S + b), sumFits, ↓reduceIte, none, none2, Nat.add_zero]
+  · obtain ⟨c1, -, c3⟩ := placeInChurnQueue_cover (count S) (Or.inl zero)
+    obtain ⟨d1, -, d3⟩ := placeInChurnQueue_cover secondEq.symm (Or.inl zero)
+    obtain ⟨e1, -, e3⟩ := placeInChurnQueue_cover (count (S + b)) (Or.inl zero)
+    apply placeInChurnQueue_count_unique e1 e3
+    · rw [Nat.add_mul]
+      omega
+    · intro j hj
+      -- A smaller count fails either the first amount or the amount added after it.
+      by_cases early : j < K S
+      · have := c3 j early
+        omega
+      · have hi := d3 (j - K S) (by omega)
+        have split : j * C = K S * C + (j - K S) * C := by
+          rw [← Nat.add_mul]
+          congr 1
+          omega
+        omega
+
+/-- A churn of 64 bits is zero exactly when its value is. -/
+private theorem toNat_ne_zero_iff {churn : UInt64} : churn.toNat ≠ 0 ↔ churn ≠ 0 :=
+  ⟨fun nonzero zero => nonzero (by rw [zero]; rfl),
+    fun nonzero zero => nonzero (UInt64.toNat_inj.mp (zero.trans UInt64.toNat_zero.symm))⟩
+
+/-- If the queue places a sum, it places the first part, then the second where the first left.
+
+Both ways end at the same epoch, with the same churn left.
+
+The sum must stay below `2^64`. -/
+theorem placeInChurnQueue_split_of_add {earliest first churn left x y out rest : UInt64}
+    (small : x.toNat + y.toNat < 2 ^ 64)
+    (placed : placeInChurnQueue earliest first churn left (x + y) = .ok (out, rest)) :
+    ∃ epoch remaining : UInt64,
+      placeInChurnQueue earliest first churn left x = .ok (epoch, remaining) ∧
+        placeInChurnQueue epoch first churn remaining y = .ok (out, rest) := by
+  have sum : (x + y).toNat = x.toNat + y.toNat := toNat_add_of_lt small
+  obtain ⟨e0, openEq⟩ : ∃ e0, max earliest first = e0 := ⟨_, rfl⟩
+  obtain ⟨a, availableEq⟩ : ∃ a,
+      (if earliest < max earliest first then churn else left) = a := ⟨_, rfl⟩
+  -- The epochs that the queue adds above the churn available, for each amount.
+  obtain ⟨K, count⟩ : ∃ K : Nat → Nat, ∀ v,
+      K v = if v ≤ a.toNat then 0 else (v - a.toNat - 1) / churn.toNat + 1 := ⟨_, fun _ => rfl⟩
+  -- The sum is placed without error, so its conditions hold.
+  obtain ⟨sumZero, sumOver, sumOk⟩ := placeInChurnQueue_exact_aux (x := x + y)
+    (K := K (x + y).toNat) openEq availableEq (count _)
+  rw [sum] at sumZero sumOver sumOk
+  have sumNonzero : churn ≠ 0 ∨ x.toNat + y.toNat ≤ a.toNat := by
+    by_cases zero : churn = 0
+    · by_cases fits : x.toNat + y.toNat ≤ a.toNat
+      · exact .inr fits
+      · rw [sumZero zero (by omega)] at placed
+        cases placed
+    · exact .inl zero
+  have sumFits : e0.toNat + K (x.toNat + y.toNat) < 2 ^ 64 ∧
+      a.toNat + K (x.toNat + y.toNat) * churn.toNat < 2 ^ 64 := by
+    by_cases over : 2 ^ 64 ≤ e0.toNat + K (x.toNat + y.toNat) ∨
+        2 ^ 64 ≤ a.toNat + K (x.toNat + y.toNat) * churn.toNat
+    · rw [sumOver sumNonzero over] at placed
+      cases placed
+    · omega
+  obtain ⟨out', rest', sumPlaced, outValue, restValue, -, -⟩ :=
+    sumOk sumNonzero sumFits.1 sumFits.2
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj (sumPlaced.symm.trans placed))
+  -- The first part needs no more epochs than the sum, so it is placed too.
+  have fewer := placeInChurnQueue_count_mono count (Nat.le_add_right x.toNat y.toNat)
+  have fewerChurn := Nat.mul_le_mul_right churn.toNat fewer
+  have firstNonzero : churn ≠ 0 ∨ x.toNat ≤ a.toNat := by
+    rcases sumNonzero with h | h
+    · exact .inl h
+    · exact .inr (by omega)
+  obtain ⟨-, -, firstOk⟩ := placeInChurnQueue_exact_aux (x := x) (K := K x.toNat)
+    openEq availableEq (count _)
+  obtain ⟨e1, l1, firstPlaced, e1Value, l1Value, -, -⟩ :=
+    firstOk firstNonzero (by omega) (by omega)
+  refine ⟨e1, l1, firstPlaced, ?_⟩
+  -- The second part starts at the epoch of the first, which is already open.
+  have later : first.toNat ≤ e1.toNat := by
+    rw [e1Value, ← openEq, UInt64.toNat_max]
+    omega
+  have secondOpen : max e1 first = e1 := by
+    apply UInt64.toNat_inj.mp
+    rw [UInt64.toNat_max]
+    omega
+  have secondAvailable : (if e1 < max e1 first then churn else l1) = l1 := by
+    simp only [secondOpen, UInt64.lt_irrefl, ↓reduceIte]
+  obtain ⟨-, -, secondOk⟩ := placeInChurnQueue_exact_aux (x := y) secondOpen secondAvailable rfl
+  generalize secondCount :
+    (if y.toNat ≤ l1.toNat then 0 else (y.toNat - l1.toNat - 1) / churn.toNat + 1) = k2
+    at secondOk
+  -- The churn that the first part leaves.
+  have leftValue : l1.toNat = a.toNat + K x.toNat * churn.toNat - x.toNat := by omega
+  have covers : x.toNat ≤ a.toNat + K x.toNat * churn.toNat := by omega
+  have secondNonzero : churn.toNat ≠ 0 ∨ y.toNat ≤ l1.toNat := by
+    by_cases zero : churn = 0
+    · right
+      have fits : x.toNat + y.toNat ≤ a.toNat := by
+        rcases sumNonzero with h | h
+        · exact absurd zero h
+        · exact h
+      have none : K x.toNat = 0 := by simp only [count, show x.toNat ≤ a.toNat by omega,
+        ↓reduceIte]
+      rw [leftValue, none]
+      omega
+    · exact .inl (toNat_ne_zero_iff.mpr zero)
+  have added := placeInChurnQueue_count_add count covers (by rw [← leftValue]; exact secondNonzero)
+  rw [← leftValue, secondCount] at added
+  rw [added] at sumFits outValue restValue
+  rw [Nat.add_mul] at sumFits restValue
+  obtain ⟨e2, l2, secondPlaced, e2Value, l2Value, -, -⟩ := secondOk
+    (secondNonzero.imp toNat_ne_zero_iff.mp id) (by omega) (by omega)
+  rw [secondPlaced]
+  have sameEpoch : e2 = out' := UInt64.toNat_inj.mp (by omega)
+  have sameLeft : l2 = rest' := UInt64.toNat_inj.mp (by omega)
+  rw [sameEpoch, sameLeft]
+
+/-- If the queue places a sum of amounts and one more, placing them in turn gives that result.
+
+The sum must stay below `2^64`. -/
+theorem placeInChurnQueue_foldlM_of_add {first churn : UInt64} :
+    ∀ {amounts : List UInt64} {earliest left amount : UInt64} {placed : UInt64 × UInt64},
+      (amounts.map UInt64.toNat).sum + amount.toNat < 2 ^ 64 →
+      placeInChurnQueue earliest first churn left
+          (UInt64.ofNat ((amounts.map UInt64.toNat).sum + amount.toNat)) = .ok placed →
+      (amounts.foldlM (fun (queue : UInt64 × UInt64) amount =>
+          placeInChurnQueue queue.1 first churn queue.2 amount) (earliest, left) >>= fun queue =>
+        placeInChurnQueue queue.1 first churn queue.2 amount) = .ok placed
+  | [], earliest, left, amount, placed, _, computed => by
+    simp only [List.map_nil, List.sum_nil, Nat.zero_add, UInt64.ofNat_toNat] at computed
+    exact computed
+  | x :: rest, earliest, left, amount, ⟨out, remaining⟩, small, computed => by
+    simp only [List.map_cons, List.sum_cons] at small computed
+    have restSmall : (rest.map UInt64.toNat).sum + amount.toNat < 2 ^ 64 := by omega
+    have restValue := UInt64.toNat_ofNat_of_lt' restSmall
+    -- One amount of the sum is the first amount plus one amount of the rest.
+    have split : UInt64.ofNat (x.toNat + (rest.map UInt64.toNat).sum + amount.toNat) =
+        x + UInt64.ofNat ((rest.map UInt64.toNat).sum + amount.toNat) := by
+      apply UInt64.toNat_inj.mp
+      rw [UInt64.toNat_ofNat_of_lt' (by omega), toNat_add_of_lt (by omega), restValue]
+      omega
+    rw [split] at computed
+    obtain ⟨epoch, churnLeft, firstPlaced, restPlaced⟩ :=
+      placeInChurnQueue_split_of_add (by rw [restValue]; omega) computed
+    rw [List.foldlM_cons, firstPlaced]
+    exact placeInChurnQueue_foldlM_of_add restSmall restPlaced
+
+/-- Amounts queued from an open epoch leave less than one churn once the epoch has moved.
+
+It needs the same at the start: the epoch is the starting one, or less than one churn is left. -/
+private theorem placeInChurnQueue_foldlM_moved {first churn start : UInt64} :
+    ∀ {amounts : List UInt64} {earliest left epoch rest : UInt64}, first ≤ earliest →
+      (earliest = start ∨ left.toNat < churn.toNat) →
+      amounts.foldlM (fun (queue : UInt64 × UInt64) amount =>
+          placeInChurnQueue queue.1 first churn queue.2 amount) (earliest, left) =
+        .ok (epoch, rest) →
+      epoch = start ∨ rest.toNat < churn.toNat
+  | [], earliest, left, epoch, rest, _, before, computed => by
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj computed)
+    exact before
+  | amount :: amounts, earliest, left, epoch, rest, opened, before, computed => by
+    rw [List.foldlM_cons, bind_ok_iff] at computed
+    obtain ⟨⟨middle, middleLeft⟩, step, folded⟩ := computed
+    have openEq : max earliest first = earliest := by
+      rw [UInt64.max_def]
+      split
+      · exact UInt64.le_antisymm opened ‹_›
+      · rfl
+    obtain ⟨placed, spent, moved⟩ := placeInChurnQueue_spend step
+    rw [openEq] at placed spent moved
+    simp only [UInt64.lt_irrefl, ↓reduceIte] at spent
+    apply placeInChurnQueue_foldlM_moved (UInt64.le_trans opened placed) ?_ folded
+    rcases moved with same | below
+    · subst same
+      simp only [Nat.sub_self, Nat.zero_mul, Nat.add_zero] at spent
+      rcases before with h | h
+      · exact .inl h
+      · exact .inr (by omega)
+    · exact .inr below
+
+/-- Amounts queued in turn end where one amount of their sum would, in unbounded arithmetic.
+
+The queue adds the fewest epochs that hold the sum, each with one full churn.
+
+The churn left plus the sum is the churn up to the last epoch.
+
+At least one amount is queued. -/
+theorem placeInChurnQueue_foldlM_eq_count {earliest first churn left epoch rest : UInt64}
+    {amounts : List UInt64} (nonempty : amounts ≠ [])
+    (computed : amounts.foldlM (fun (queue : UInt64 × UInt64) amount =>
+        placeInChurnQueue queue.1 first churn queue.2 amount) (earliest, left) =
+      .ok (epoch, rest)) :
+    let start := max earliest first
+    let available := if earliest < start then churn else left
+    let total := (amounts.map UInt64.toNat).sum
+    let added := if total ≤ available.toNat then 0
+      else (total - available.toNat - 1) / churn.toNat + 1
+    epoch.toNat = start.toNat + added ∧
+      rest.toNat + total = available.toNat + added * churn.toNat := by
+  intro start available total added
+  -- The first amount reads the queue only through its open epoch and the churn available there.
+  have normalized : amounts.foldlM (fun (queue : UInt64 × UInt64) amount =>
+      placeInChurnQueue queue.1 first churn queue.2 amount) (start, available) =
+        .ok (epoch, rest) := by
+    obtain ⟨amount, amounts, rfl⟩ := List.exists_cons_of_ne_nil nonempty
+    rw [List.foldlM_cons] at computed ⊢
+    rw [placeInChurnQueue_normalize] at computed
+    exact computed
+  have opened : first ≤ start := by
+    rw [UInt64.le_iff_toNat_le, UInt64.toNat_max]
+    omega
+  have later := UInt64.le_iff_toNat_le.mp (placeInChurnQueue_foldlM_epoch opened normalized)
+  have spent : rest.toNat + total =
+      available.toNat + (epoch.toNat - start.toNat) * churn.toNat :=
+    placeInChurnQueue_foldlM_spend opened normalized
+  have moved := placeInChurnQueue_foldlM_moved opened (.inl rfl) normalized
+  generalize epochsEq : epoch.toNat - start.toNat = epochs at spent
+  have nonzero : churn.toNat ≠ 0 ∨ total ≤ available.toNat := by
+    by_cases zero : churn.toNat = 0
+    · right
+      rw [zero, Nat.mul_zero, Nat.add_zero] at spent
+      omega
+    · exact .inl zero
+  obtain ⟨covers, -, least⟩ := placeInChurnQueue_cover (x := total) (a := available.toNat)
+    (C := churn.toNat) (K := added) rfl nonzero
+  -- The queue moved past exactly the fewest epochs that hold the sum.
+  have sameCount : epochs = added := by
+    apply placeInChurnQueue_count_unique (x := total) (a := available.toNat) (C := churn.toNat)
+      (by omega) ?_ covers least
+    intro j fewer
+    rcases moved with same | below
+    · rw [same] at epochsEq
+      omega
+    · have scaled := Nat.mul_le_mul_right churn.toNat (show j + 1 ≤ epochs by omega)
+      rw [Nat.add_mul, Nat.one_mul] at scaled
+      omega
+  subst sameCount
+  exact ⟨by omega, spent⟩
+
 /-- From Electra, the churn of the epoch succeeds exactly with a total and a nonzero quotient.
 
 It is then the share of the total, raised to the least churn and rounded down to an increment. -/
