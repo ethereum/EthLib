@@ -21,7 +21,9 @@ def reverseBitsAux (x r : Nat) : Nat → Nat
 
 `order` must be a positive power of two, and `n` below it. -/
 def reverseBits (n order : Nat) : Nat :=
-  -- Every caller meets that domain: the permutation takes a proof that its size qualifies.
+  -- The permutation takes a proof that its size qualifies.
+  --
+  -- The other caller passes the constant 128.
   --
   -- The lowest `b - 1` bits of `n` are reversed, where `b` is the bit length of `order`.
   --
@@ -51,7 +53,7 @@ theorem reverseBits_lt (n : Nat) {order : Nat} (h : 0 < order) : reverseBits n o
 
 /-- The sizes the bit-reversal permutation takes: zero and the powers of two.
 
-At any other size, some entries would be lost and others repeated.
+At other sizes, such as 3, some entries would be lost and others repeated.
 
 A size `n` qualifies exactly when `n` and `n - 1` have no bit in common. -/
 def IsBitReversalSize (n : Nat) : Prop := n &&& (n - 1) = 0

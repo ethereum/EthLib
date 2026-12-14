@@ -4275,12 +4275,13 @@ Not yet released.
   `size_polynomialEvalToCoeff` takes the size premise of `polynomialEvalToCoeff`.
   `shifts_le_cells_per_ext_blob` moves to `Cryptography/Kzg/Cells.lean` and becomes public.
   The lemmas on `rootsOfUnityBrp` in `Cryptography/Proofs/Kzg/Domain.lean`, and those in `RecoveryMasked.lean`, take the size premise as an implicit argument.
+  `stagesDone_zero` (`Cryptography/Proofs/Kzg/FftIter.lean`) and `getElem!_bitReversalPermutation` (`Cryptography/Proofs/Kzg/ExtendedCells.lean`) take it too.
   `fk20CellsAndProofs`, `blobPolynomial` and `computedCosetEvals` return an empty or zero value outside their size bound.
   `isBitReversalSize_iff` (new, `Cryptography/Proofs/Kzg/BitReversal.lean`) shows that the premise holds exactly at zero and the powers of two.
   `bitReversalPermutation_perm` (new, same file) shows that the output is a permutation of the input.
-  `Base.Toolchain.Nat.isPowerOfTwo_iff` (new, `Base/Proofs/Toolchain/NatPower2.lean`) unfolds `Nat.isPowerOfTwo`, whose body Lean does not expose.
   `reverseBits_reverseBits_of_isBitReversalSize` (new, same file) shows that the reversal of an index is an involution at those sizes.
   `bitReversalPermutation_congr` (new, same file) equates the permutations of equal inputs.
+  `Base.Toolchain.Nat.isPowerOfTwo_iff` (new, `Base/Proofs/Toolchain/NatPower2.lean`) unfolds `Nat.isPowerOfTwo`, whose body Lean does not expose.
   `bitReversalPermutation_bitReversalPermutation` takes the size premise in place of `seq.size = 2 ^ k`.
   `computeCellsAndKzgProofsPolynomialcoeff_eq` (`Cryptography/Proofs/Kzg/Fk20Proofs.lean`) takes the premise of at most 4160 coefficients.
   `computeCellsAndKzgProofsPolynomialcoeff_eq_error` (new, same file) gives the failure above it.
