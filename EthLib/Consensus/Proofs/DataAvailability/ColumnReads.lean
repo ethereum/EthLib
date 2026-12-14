@@ -8,9 +8,7 @@ import EthLib.Consensus.Proofs.DataAvailability.Column
 import EthLib.Cryptography.Proofs.Kzg.VersionedHash
 
 /-!
-# Proofs: the rows of the matrix, the build of the column sidecars and the versioned hashes
-
-A row of the matrix holds the cells and the proofs of one extended blob, column by column.
+# Proofs: the build of the column sidecars and the versioned hashes
 
 The column sidecars of a block are built from the rows of its blobs.
 
@@ -40,31 +38,6 @@ theorem mulChecked_eq_ok_iff_computeMaxRequestDataColumnSidecars {preset : Prese
       computeMaxRequestDataColumnSidecars preset config < 2 ^ 64 ∧
         c.toNat = computeMaxRequestDataColumnSidecars preset config :=
   Uint64.mulChecked_ok_iff
-
-open Cryptography.Kzg in
-/-- The row of a blob is computed exactly when its cells and proofs are, and it is their row. -/
-theorem computeMatrixRow_eq_ok_iff {setup : TrustedSetup} {blob : Blob} {row : Nat}
-    {entries : List MatrixEntry} :
-    computeMatrixRow setup blob row = .ok entries ↔
-      ∃ cells proofs, computeCellsAndKzgProofs setup blob = .ok (cells, proofs) ∧
-        entries = matrixRowOfCells row.toUInt64 cells proofs := by
-  unfold computeMatrixRow
-  cases computeCellsAndKzgProofs setup blob with
-  | error e => simp [bind, Except.bind]
-  | ok pair =>
-    obtain ⟨cells, proofs⟩ := pair
-    simp [bind, Except.bind, pure, Except.pure, eq_comm]
-
-open Cryptography.Kzg in
-/-- The row of a blob fails exactly with the error of its cells and proofs. -/
-theorem computeMatrixRow_eq_error_iff {setup : TrustedSetup} {blob : Blob} {row : Nat}
-    {error : KzgError} :
-    computeMatrixRow setup blob row = .error error ↔
-      computeCellsAndKzgProofs setup blob = .error error := by
-  unfold computeMatrixRow
-  cases computeCellsAndKzgProofs setup blob with
-  | error e => simp [bind, Except.bind]
-  | ok pair => simp [bind, Except.bind, pure, Except.pure]
 
 open Cryptography.Kzg in
 /-- Two sidecars with the same fields, the cells and proofs read through their data, are equal. -/

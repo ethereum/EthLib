@@ -1013,6 +1013,40 @@ theorem matrixRowOfCells_append (row : RowIndex) (left right : Array Cell)
   simp only [Function.comp_apply, Nat.add_comm left.size column, Nat.toUInt64_eq,
     UInt64.ofNat_add]
 
+/-- The row of a blob is computed exactly when its cells and proofs are, and it is their row. -/
+theorem computeMatrixRow_eq_ok_iff {setup : TrustedSetup} {blob : Blob} {row : Nat}
+    {entries : List MatrixEntry} :
+    computeMatrixRow setup blob row = .ok entries ↔
+      ∃ cells proofs, computeCellsAndKzgProofs setup blob = .ok (cells, proofs) ∧
+        entries = matrixRowOfCells row.toUInt64 cells proofs := by
+  unfold computeMatrixRow
+  cases computeCellsAndKzgProofs setup blob with
+  | error e => simp [bind, Except.bind]
+  | ok pair =>
+    obtain ⟨cells, proofs⟩ := pair
+    simp [bind, Except.bind, pure, Except.pure, eq_comm]
+
+/-- The row of a blob fails exactly with the error of its cells and proofs. -/
+theorem computeMatrixRow_eq_error_iff {setup : TrustedSetup} {blob : Blob} {row : Nat}
+    {error : KzgError} :
+    computeMatrixRow setup blob row = .error error ↔
+      computeCellsAndKzgProofs setup blob = .error error := by
+  unfold computeMatrixRow
+  cases computeCellsAndKzgProofs setup blob with
+  | error e => simp [bind, Except.bind]
+  | ok pair => simp [bind, Except.bind, pure, Except.pure]
+
+/-- The matrix of some blobs is computed exactly when their rows are, and it is those rows in turn. -/
+theorem computeMatrix_eq_ok_iff {setup : TrustedSetup} {blobs : List Blob}
+    {matrix : List MatrixEntry} :
+    computeMatrix setup blobs = .ok matrix ↔
+      ∃ rows, blobs.zipIdx.mapM (fun (blob, row) => computeMatrixRow setup blob row) = .ok rows ∧
+        matrix = rows.flatten := by
+  unfold computeMatrix
+  cases blobs.zipIdx.mapM fun (blob, row) => computeMatrixRow setup blob row with
+  | error e => simp [bind, Except.bind]
+  | ok rows => simp [bind, Except.bind, pure, Except.pure, eq_comm]
+
 /-- The kept entries of a row that FK20 computes, read by column index. -/
 private theorem filter_matrixRowOfCells_fk20 (keep : DataAvailability.ColumnIndex → Bool)
     (row : RowIndex) (setup : TrustedSetup) {p : PolynomialCoeff}
@@ -1069,13 +1103,7 @@ theorem recoverMatrix_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
     (fits : blobs.length < 2 ^ 64) :
     recoverMatrix setup (matrix.filter fun e => keep e.columnIndex) blobs.length.toUInt64 =
       .ok matrix := by
-  cases computedRows : blobs.zipIdx.mapM fun (blob, row) => computeMatrixRow setup blob row with
-  | error e =>
-    rw [computeMatrix, computedRows] at computed
-    cases computed
-  | ok rows =>
-  rw [computeMatrix, computedRows] at computed
-  cases computed
+  obtain ⟨rows, computedRows, rfl⟩ := computeMatrix_eq_ok_iff.mp computed
   -- Each row of the matrix holds the cells and proofs of a polynomial of 4096 coefficients.
   have hlen : rows.length = blobs.length := by
     have := Base.mapM_ok_length computedRows
@@ -1180,8 +1208,8 @@ theorem recoverMatrix_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
     (ascending_check_false hsorted)]
   rfl
 
-/-- A computed matrix row is the 128-entry row built from its extended blob cells and proofs. -/
-private theorem computeMatrixRow_ok_eq_finRange {setup : TrustedSetup} {blob : Blob} {row : Nat}
+/-- A computed matrix row has one entry per column, from the 128 cells and proofs of its blob. -/
+private theorem computeMatrixRow_eq_finRange {setup : TrustedSetup} {blob : Blob} {row : Nat}
     {entries : List MatrixEntry}
     (computed : computeMatrixRow setup blob row = .ok entries) :
     ∃ (cells : Array Cell) (proofs : Array KZGProof)
@@ -1190,144 +1218,103 @@ private theorem computeMatrixRow_ok_eq_finRange {setup : TrustedSetup} {blob : B
       entries = (List.finRange CELLS_PER_EXT_BLOB).map fun c =>
         ⟨cells[c.val]'(by simp [cellsSize]), proofs[c.val]'(by simp [proofsSize]),
           c.val.toUInt64, row.toUInt64⟩ := by
-  unfold computeMatrixRow at computed
-  cases cp : computeCellsAndKzgProofs setup blob with
-  | error e =>
-    rw [cp] at computed
-    cases computed
-  | ok pair =>
-    obtain ⟨cells, proofs⟩ := pair
-    rw [cp] at computed
-    simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨cellsSize, proofsSize⟩ := size_computeCellsAndKzgProofs cp
-    exact ⟨cells, proofs, cellsSize, proofsSize,
-      computed.symm.trans (matrixRowOfCells_eq_finRange row.toUInt64 cellsSize proofsSize)⟩
+  obtain ⟨cells, proofs, cellsComputed, rfl⟩ := computeMatrixRow_eq_ok_iff.mp computed
+  obtain ⟨cellsSize, proofsSize⟩ := size_computeCellsAndKzgProofs cellsComputed
+  exact ⟨cells, proofs, cellsSize, proofsSize,
+    matrixRowOfCells_eq_finRange row.toUInt64 cellsSize proofsSize⟩
 
 /-- A computed matrix row has one entry for each of the 128 cells of an extended blob. -/
-theorem computeMatrixRow_length {setup : TrustedSetup} {blob : Blob} {row : Nat}
+theorem length_computeMatrixRow {setup : TrustedSetup} {blob : Blob} {row : Nat}
     {entries : List MatrixEntry}
     (computed : computeMatrixRow setup blob row = .ok entries) :
     entries.length = CELLS_PER_EXT_BLOB := by
-  obtain ⟨_, _, _, _, rfl⟩ := computeMatrixRow_ok_eq_finRange computed
+  obtain ⟨_, _, _, _, rfl⟩ := computeMatrixRow_eq_finRange computed
   simp
 
-/-- Every entry of a computed matrix row carries the 64-bit index of that row. -/
-theorem computeMatrixRow_mem_rowIndex {setup : TrustedSetup} {blob : Blob} {row : Nat}
+/-- Every entry of a computed matrix row carries the index of that row, converted to 64 bits. -/
+theorem rowIndex_eq_of_mem_computeMatrixRow {setup : TrustedSetup} {blob : Blob} {row : Nat}
     {entries : List MatrixEntry}
     (computed : computeMatrixRow setup blob row = .ok entries)
     {entry : MatrixEntry} (member : entry ∈ entries) :
     entry.rowIndex = row.toUInt64 := by
-  obtain ⟨_, _, _, _, rfl⟩ := computeMatrixRow_ok_eq_finRange computed
+  obtain ⟨_, _, _, _, rfl⟩ := computeMatrixRow_eq_finRange computed
   obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
   rfl
 
 /-- Every entry of a computed matrix row names one of the 128 columns of an extended blob. -/
-theorem computeMatrixRow_mem_columnIndex_lt {setup : TrustedSetup} {blob : Blob} {row : Nat}
+theorem columnIndex_lt_of_mem_computeMatrixRow {setup : TrustedSetup} {blob : Blob} {row : Nat}
     {entries : List MatrixEntry}
     (computed : computeMatrixRow setup blob row = .ok entries)
     {entry : MatrixEntry} (member : entry ∈ entries) :
     entry.columnIndex.toNat < CELLS_PER_EXT_BLOB := by
-  obtain ⟨_, _, _, _, rfl⟩ := computeMatrixRow_ok_eq_finRange computed
+  obtain ⟨_, _, _, _, rfl⟩ := computeMatrixRow_eq_finRange computed
   obtain ⟨c, _, rfl⟩ := List.mem_map.mp member
-  have small : c.val < 2 ^ 64 := Nat.lt_trans c.isLt (by decide)
-  dsimp only
-  rw [Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt small]
-  exact c.isLt
+  -- A column below 128 keeps its value in 64 bits.
+  simpa only [Uint64.toNat_toUInt64 (Nat.lt_trans c.isLt (by decide))] using c.isLt
 
-/-- The `(rowIndex, columnIndex)` coordinates of a computed matrix row are distinct. -/
-theorem computeMatrixRow_coords_nodup {setup : TrustedSetup} {blob : Blob} {row : Nat}
-    {entries : List MatrixEntry}
+/-- No two entries of a computed matrix row share both a row and a column. -/
+theorem nodup_rowIndex_columnIndex_computeMatrixRow {setup : TrustedSetup} {blob : Blob}
+    {row : Nat} {entries : List MatrixEntry}
     (computed : computeMatrixRow setup blob row = .ok entries) :
     (entries.map fun e => (e.rowIndex, e.columnIndex)).Nodup := by
-  obtain ⟨_, _, _, _, rfl⟩ := computeMatrixRow_ok_eq_finRange computed
+  obtain ⟨_, _, _, _, rfl⟩ := computeMatrixRow_eq_finRange computed
   rw [List.map_map]
-  have coords :
-      ((List.finRange CELLS_PER_EXT_BLOB).map fun c => (row.toUInt64, c.val.toUInt64)) =
-      (List.range CELLS_PER_EXT_BLOB).map fun c => (row.toUInt64, c.toUInt64) := by
-    have range : List.range CELLS_PER_EXT_BLOB = (List.finRange CELLS_PER_EXT_BLOB).map Fin.val :=
-      List.ext_getElem (by simp) (by simp)
-    rw [range, List.map_map]
-    rfl
-  change ((List.finRange CELLS_PER_EXT_BLOB).map fun c => (row.toUInt64, c.val.toUInt64)).Nodup
-  rw [coords]
-  refine List.Nodup.map_on (fun a ha b hb same => ?_) List.nodup_range
-  have col := congrArg (fun p : RowIndex × DataAvailability.ColumnIndex => p.2.toNat) same
-  dsimp only at col
-  have ha' : a < 2 ^ 64 := Nat.lt_trans (List.mem_range.mp ha) (by decide)
-  have hb' : b < 2 ^ 64 := Nat.lt_trans (List.mem_range.mp hb) (by decide)
-  rwa [Nat.toUInt64_eq, Nat.toUInt64_eq, UInt64.toNat_ofNat', UInt64.toNat_ofNat',
-    Nat.mod_eq_of_lt ha', Nat.mod_eq_of_lt hb'] at col
+  refine (List.nodup_finRange _).map fun a b same => Fin.ext ?_
+  -- Two columns below 128 with the same 64-bit index are equal.
+  have column := congrArg (fun p : RowIndex × DataAvailability.ColumnIndex => p.2.toNat) same
+  simpa only [Function.comp_apply, Uint64.toNat_toUInt64 (Nat.lt_trans a.isLt (by decide)),
+    Uint64.toNat_toUInt64 (Nat.lt_trans b.isLt (by decide))] using column
 
-/-- A computed matrix is the flattening of its computed rows. -/
-private theorem computeMatrix_ok_rows {setup : TrustedSetup} {blobs : List Blob}
-    {matrix : List MatrixEntry} (computed : computeMatrix setup blobs = .ok matrix) :
-    ∃ rows, blobs.zipIdx.mapM (fun (blob, row) => computeMatrixRow setup blob row) = .ok rows ∧
-      matrix = rows.flatten := by
-  unfold computeMatrix at computed
-  cases hrows : blobs.zipIdx.mapM fun (blob, row) => computeMatrixRow setup blob row with
-  | error e =>
-    rw [hrows] at computed
-    cases computed
-  | ok rows =>
-    rw [hrows] at computed
-    simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq] at computed
-    exact ⟨rows, rfl, computed.symm⟩
-
-/-- A computed PeerDAS matrix has 128 entries for each blob. -/
-theorem computeMatrix_length {setup : TrustedSetup} {blobs : List Blob}
+/-- A computed matrix has 128 entries for each blob. -/
+theorem length_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
     {matrix : List MatrixEntry}
     (computed : computeMatrix setup blobs = .ok matrix) :
     matrix.length = CELLS_PER_EXT_BLOB * blobs.length := by
-  obtain ⟨rows, hrows, rfl⟩ := computeMatrix_ok_rows computed
-  have hlen : rows.length = blobs.length := by
-    rw [Base.mapM_ok_length hrows, List.length_zipIdx]
-  have each : ∀ row ∈ rows, row.length = CELLS_PER_EXT_BLOB := by
+  obtain ⟨rows, computedRows, rfl⟩ := computeMatrix_eq_ok_iff.mp computed
+  -- One row per blob.
+  have count : rows.length = blobs.length := by
+    rw [Base.mapM_ok_length computedRows, List.length_zipIdx]
+  -- Each row has 128 entries.
+  have each : ∀ entries ∈ rows, entries.length = CELLS_PER_EXT_BLOB := by
     intro entries member
-    obtain ⟨⟨_, _⟩, _, computedRow⟩ := Base.mapM_ok_mem hrows entries member
-    exact computeMatrixRow_length computedRow
-  have flattenLen : ∀ (l : List (List MatrixEntry)),
-      (∀ r ∈ l, r.length = CELLS_PER_EXT_BLOB) →
-      l.flatten.length = CELLS_PER_EXT_BLOB * l.length := by
-    intro l
-    induction l with
-    | nil =>
-      intro _
-      simp
-    | cons r rs ih =>
-      intro hr
-      simp only [List.flatten_cons, List.length_append, List.length_cons,
-        hr r List.mem_cons_self, ih fun r' h' => hr r' (List.mem_cons_of_mem _ h'), Nat.mul_succ]
-      exact Nat.add_comm _ _
-  rw [flattenLen rows each, hlen]
+    obtain ⟨⟨_, _⟩, _, computedRow⟩ := Base.mapM_ok_mem computedRows entries member
+    exact length_computeMatrixRow computedRow
+  rw [List.length_flatten, List.map_congr_left each, List.map_const', List.sum_replicate_nat,
+    Nat.mul_comm, count]
 
-/-- Every entry of a computed PeerDAS matrix names one of the input blobs by its row index. -/
-theorem computeMatrix_mem_rowIndex_lt {setup : TrustedSetup} {blobs : List Blob}
+/-- Every entry of a computed matrix has a row index below the number of blobs. -/
+theorem rowIndex_lt_of_mem_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
     {matrix : List MatrixEntry}
     (computed : computeMatrix setup blobs = .ok matrix)
     {entry : MatrixEntry} (member : entry ∈ matrix) :
     entry.rowIndex.toNat < blobs.length := by
-  obtain ⟨rows, hrows, rfl⟩ := computeMatrix_ok_rows computed
-  obtain ⟨entries, rowMem, entryMem⟩ := List.mem_flatten.mp member
-  obtain ⟨⟨_, row⟩, zipMem, computedRow⟩ := Base.mapM_ok_mem hrows entries rowMem
+  obtain ⟨rows, computedRows, rfl⟩ := computeMatrix_eq_ok_iff.mp computed
+  obtain ⟨entries, rowMember, entryMember⟩ := List.mem_flatten.mp member
+  obtain ⟨⟨_, row⟩, zipMember, computedRow⟩ := Base.mapM_ok_mem computedRows entries rowMember
+  -- The row of a blob is its position in the list.
   have inside : row < blobs.length := by
-    have hzip := List.mem_zipIdx zipMem
+    have position := List.mem_zipIdx zipMember
     omega
-  rw [computeMatrixRow_mem_rowIndex computedRow entryMem, Nat.toUInt64_eq, UInt64.toNat_ofNat']
+  -- The 64-bit row index is at most the row, which wraps only past `2^64`.
+  rw [rowIndex_eq_of_mem_computeMatrixRow computedRow entryMember, Nat.toUInt64_eq,
+    UInt64.toNat_ofNat']
   exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) inside
 
-/-- Every entry of a computed PeerDAS matrix names one of the 128 columns of an extended blob. -/
-theorem computeMatrix_mem_columnIndex_lt {setup : TrustedSetup} {blobs : List Blob}
+/-- Every entry of a computed matrix names one of the 128 columns of an extended blob. -/
+theorem columnIndex_lt_of_mem_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
     {matrix : List MatrixEntry}
     (computed : computeMatrix setup blobs = .ok matrix)
     {entry : MatrixEntry} (member : entry ∈ matrix) :
     entry.columnIndex.toNat < CELLS_PER_EXT_BLOB := by
-  obtain ⟨rows, hrows, rfl⟩ := computeMatrix_ok_rows computed
-  obtain ⟨entries, rowMem, entryMem⟩ := List.mem_flatten.mp member
-  obtain ⟨⟨_, _⟩, _, computedRow⟩ := Base.mapM_ok_mem hrows entries rowMem
-  exact computeMatrixRow_mem_columnIndex_lt computedRow entryMem
+  obtain ⟨rows, computedRows, rfl⟩ := computeMatrix_eq_ok_iff.mp computed
+  obtain ⟨entries, rowMember, entryMember⟩ := List.mem_flatten.mp member
+  obtain ⟨⟨_, _⟩, _, computedRow⟩ := Base.mapM_ok_mem computedRows entries rowMember
+  exact columnIndex_lt_of_mem_computeMatrixRow computedRow entryMember
 
-/-- Distinct rows starting at `start` have distinct `(rowIndex, columnIndex)` coordinates. -/
-private theorem computeMatrix_rows_coords_nodup {setup : TrustedSetup} :
+/-- The rows of blobs numbered from `start` share no row and column pair.
+
+The last number must fit in 64 bits. -/
+private theorem nodup_rowIndex_columnIndex_rows {setup : TrustedSetup} :
     ∀ (blobs : List Blob) (start : Nat) (rows : List (List MatrixEntry)),
       (blobs.zipIdx start).mapM (fun (blob, row) => computeMatrixRow setup blob row) = .ok rows →
       start + blobs.length < 2 ^ 64 →
@@ -1335,41 +1322,43 @@ private theorem computeMatrix_rows_coords_nodup {setup : TrustedSetup} :
   intro blobs
   induction blobs with
   | nil =>
-    intro start rows h _
-    simp only [List.zipIdx_nil, List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h
-    subst h
+    intro start rows computedRows _
+    simp only [List.zipIdx_nil, List.mapM_nil, pure, Except.pure, Except.ok.injEq] at computedRows
+    subst computedRows
     simp
   | cons blob blobs ih =>
-    intro start rows h fits
-    rw [List.zipIdx_cons] at h
-    obtain ⟨entries, rest, head, tail, rfl⟩ := Base.mapM_cons_ok.mp h
+    intro start rows computedRows fits
+    rw [List.zipIdx_cons] at computedRows
+    obtain ⟨entries, rest, first, others, rfl⟩ := Base.mapM_cons_ok.mp computedRows
     simp only [List.length_cons] at fits
     rw [List.flatten_cons, List.map_append, List.nodup_append]
-    refine ⟨computeMatrixRow_coords_nodup head, ih (start + 1) rest tail (by omega), ?_⟩
-    intro x hx y hy hxy
-    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx
-    obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hy
-    obtain ⟨fRow, fRowMem, fMem⟩ := List.mem_flatten.mp hf
-    obtain ⟨⟨_, row⟩, zipMem, computedRow⟩ := Base.mapM_ok_mem tail fRow fRowMem
-    have hzip := List.mem_zipIdx zipMem
-    have hcoord : e.rowIndex = f.rowIndex := congrArg Prod.fst hxy
-    rw [computeMatrixRow_mem_rowIndex head he,
-      computeMatrixRow_mem_rowIndex computedRow fMem] at hcoord
-    have hnat := congrArg UInt64.toNat hcoord
-    rw [Nat.toUInt64_eq, Nat.toUInt64_eq, UInt64.toNat_ofNat', UInt64.toNat_ofNat',
-      Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hnat
+    refine ⟨nodup_rowIndex_columnIndex_computeMatrixRow first,
+      ih (start + 1) rest others (by omega), ?_⟩
+    -- An entry of the first row and an entry of a later row differ in their row index.
+    intro x xMember y yMember same
+    obtain ⟨e, eMember, rfl⟩ := List.mem_map.mp xMember
+    obtain ⟨f, fMember, rfl⟩ := List.mem_map.mp yMember
+    obtain ⟨fRow, fRowMember, fInRow⟩ := List.mem_flatten.mp fMember
+    obtain ⟨⟨_, row⟩, zipMember, computedRow⟩ := Base.mapM_ok_mem others fRow fRowMember
+    have position := List.mem_zipIdx zipMember
+    have rowSame : e.rowIndex = f.rowIndex := congrArg Prod.fst same
+    rw [rowIndex_eq_of_mem_computeMatrixRow first eMember,
+      rowIndex_eq_of_mem_computeMatrixRow computedRow fInRow] at rowSame
+    -- Both rows are below `2^64`, so their 64-bit indices are the rows themselves.
+    have rowNat := congrArg UInt64.toNat rowSame
+    rw [Uint64.toNat_toUInt64 (by omega), Uint64.toNat_toUInt64 (by omega)] at rowNat
     omega
 
-/-- The `(rowIndex, columnIndex)` coordinates of a computed PeerDAS matrix are distinct.
+/-- No two entries of a computed matrix share both a row and a column.
 
-The number of blobs must fit in 64 bits so distinct rows have distinct 64-bit row indices. -/
-theorem computeMatrix_coords_nodup {setup : TrustedSetup} {blobs : List Blob}
+The number of blobs must fit in 64 bits, so distinct rows have distinct 64-bit row indices. -/
+theorem nodup_rowIndex_columnIndex_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
     {matrix : List MatrixEntry}
     (computed : computeMatrix setup blobs = .ok matrix)
     (fits : blobs.length < 2 ^ 64) :
     (matrix.map fun e => (e.rowIndex, e.columnIndex)).Nodup := by
-  obtain ⟨rows, hrows, rfl⟩ := computeMatrix_ok_rows computed
-  exact computeMatrix_rows_coords_nodup blobs 0 rows hrows (by simpa using fits)
+  obtain ⟨rows, computedRows, rfl⟩ := computeMatrix_eq_ok_iff.mp computed
+  exact nodup_rowIndex_columnIndex_rows blobs 0 rows computedRows (by simpa using fits)
 
 /-- **The check of the proofs of a sidecar is the batch check of its column.**
 
