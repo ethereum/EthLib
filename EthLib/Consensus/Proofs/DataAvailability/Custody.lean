@@ -12,7 +12,7 @@ A successful selection returns `count` distinct groups, sorted, each below the n
 
 A request for every group returns all of them, and a request for more fails.
 
-A node that asks for more groups keeps every group it had, whatever the fuel of each search.
+A node that asks for more groups keeps its groups and custody columns, whatever each search's fuel.
 
 The groups split the columns: a column belongs to the group of its residue.
 
@@ -658,6 +658,23 @@ theorem mem_getCustodyColumns {preset : Preset} {nodeId : NodeID} {count : UInt6
     simp only [computeColumnsForCustodyGroup, inRange group mem, ↓reduceIte,
       Except.ok.injEq] at found
     exact ⟨_, List.mem_map.mpr ⟨group, mem, found⟩, member⟩
+
+/-- A node that asks for more groups keeps every custody column it had.
+
+The two searches for groups may run with different fuel. -/
+theorem getCustodyColumns_mono {preset : Preset} {nodeId : NodeID} {count count' : UInt64}
+    {fuel fuel' : Nat} {columns columns' : List ColumnIndex} (leCount : count ≤ count')
+    (computed : getCustodyColumns config preset nodeId count fuel = .ok columns)
+    (computed' : getCustodyColumns config preset nodeId count' fuel' = .ok columns') :
+    ∀ column ∈ columns, column ∈ columns' := by
+  intro column member
+  obtain ⟨groups, chosen⟩ := getCustodyColumns_groups computed
+  obtain ⟨groups', chosen'⟩ := getCustodyColumns_groups computed'
+  obtain ⟨group, mem, groupColumns, found, inGroup⟩ :=
+    (mem_getCustodyColumns computed chosen column).mp member
+  -- The search for more groups keeps every group that the search for fewer found.
+  exact (mem_getCustodyColumns computed' chosen' column).mpr
+    ⟨group, getCustodyGroups_mono leCount chosen chosen' group mem, groupColumns, found, inGroup⟩
 
 /-- A node has `count` groups' worth of custody columns, `floor(NUMBER_OF_COLUMNS / N)` each.
 
