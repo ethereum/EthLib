@@ -237,8 +237,9 @@ theorem legacyRecovery_gap {fork : Fork} {v : U256} (hLo : 29 ≤ v.toNat)
 /-- From Spurious Dragon, a `v` of `2^65 + 34` gives chain `2^64 - 1` and id 1. -/
 theorem legacyRecovery_eip155_max {fork : Fork} (hFork : .spuriousDragon ≤ fork) :
     legacyRecovery fork (.ofNat 256 (2 ^ 65 + 34)) =
-      .ok (some (.ofNat 256 (2 ^ 64 - 1)), 1) :=
-  legacyRecovery_eip155 hFork (2 ^ 64 - 1) 1 (by decide)
+      .ok (some (.ofNat 256 (2 ^ 64 - 1)), 1) := by
+  -- `exact` checks this much faster than a term proof does.
+  exact legacyRecovery_eip155 hFork (2 ^ 64 - 1) 1 (by decide)
 
 /-- Values from `2^65 + 35` upward give an invalid signature at every fork. -/
 theorem legacyRecovery_eq_error_of_v_ge {fork : Fork} {v : U256}
