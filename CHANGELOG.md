@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the fewest bytes of an SSZ type are at most its most, and exactly when the two are equal ([#6295](https://github.com/ethereum/EthLib/pull/6295)).
+  `Serialization/Proofs/Ssz/Codec/Bounds.lean`: `minSize_le_of_maxSize_eq_some` (new) shows the order of the two bounds.
+  `fieldsMinSize_le_of_fieldsMaxSize_eq_some` and `optionsMinSize_le_of_optionsMaxSize_eq_some` (new) show it for the fields of a struct and the options of a union.
+  `fieldsMaxSize_eq_none_iff` and `optionsMaxSize_eq_none_iff` (new) show that fields or options have no most bytes exactly when one of them has none.
+  The `maxSize_*_eq_some_minSize_iff` theorems (new) give exactly when the two bounds of a type are equal.
+  They cover byte lists, vectors and unions, and bitlists, lists and containers, progressive or not.
+  `fieldsMinSize_eq_fieldsMaxSize_iff` and `optionsMinSize_eq_optionsMaxSize_iff` (new) do so for bounded fields and options.
+  `offsetWidth_eq_zero_iff` and `offsetWidth_eq_bytesPerOffset_iff` (new) show that a type takes no offset exactly when its size is fixed, and four bytes otherwise.
+  No existing statement changes.
+
 - In Lean, exits run in turn on one state end where one exit of their sum would, in unbounded arithmetic ([#6294](https://github.com/ethereum/EthLib/pull/6294)).
   They give its exact result when that exit succeeds.
   `Consensus/Proofs/Churn.lean`: `placeInChurnQueue_split_of_add` (new) shows that the churn queue places a sum below `2^64` as its two parts in turn.
