@@ -9,7 +9,7 @@ import EthLib.Execution.Proofs.Evm.Op
 /-!
 # Proofs: `Execution.Exports.Evm`
 
-The exports that read an address, a salt or operands check the length first; a wrong one fails.
+An address or a salt of the wrong length fails, and so do more than three operands.
 
 Arguments of the right lengths or counts give the result that the operation computes from them.
 
