@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the successful SSTORE lemma sits beside the instruction, and the moved halt lemma of `keepReads` has a reader in the library ([#6268](https://github.com/ethereum/EthLib/pull/6268), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  `sstoreStep_eq_ok` moves from `Execution/Proofs/Evm/Instructions/Storage.lean` to `Execution/Evm/Instructions/Storage.lean`, and the termination measure of SSTORE and the proof in `Execution/Proofs/Evm/Call/Halts.lean` that storage keeps the error read it.
+  `keepReads_eq_ok` (`Execution/Evm/Step.lean`) now follows from `keepReads_eq_ok_halt`.
+  No existing statement changes.
+
 - In Lean, when the blob sidecar builder succeeds, and which count error the blob and column sidecar builders return ([#6269](https://github.com/ethereum/EthLib/pull/6269)).
   `Consensus/Proofs/DataAvailability/Blob.lean`: `getBlobSidecars_exists_ok_iff` (new) shows that, for both presets, the build succeeds exactly when each blob has a commitment and a proof.
   `getBlobSidecars_length_le_of_ok` (new) gives the direction from success to the counts for every preset, and `getBlobSidecars_index` (new) shows that sidecar `i` has index `i`.
