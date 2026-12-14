@@ -4644,6 +4644,7 @@ Not yet released.
   `Engine.Jwt.headerPart` and `claimsPart` (`Engine/Jwt/Basic.lean`) write their JSON with the same writer, with the same bytes.
   `Exports.PyValue.ofJson` writes a number that is not a natural number with it too; its callers pass only JSON that the library writes, whose numbers are natural numbers.
   The statements of `Base.Json.jsonText_toText`, `read_toText` and `ofText_toText` do not change.
+
 - In Lean, every address of the starting accessed set stays warm in each frame that a transaction steps ([#6333](https://github.com/ethereum/EthLib/pull/6333)).
   `Execution/Proofs/Transactions/AccessListWarm.lean`: `accessAddress_fst_of_mem_startAccessedAddresses` (new) shows that each address of the starting set is warm in every reached frame.
   From Berlin that set holds the sender, the target, the precompiles and the access list addresses, and from Shapella the beneficiary too.
