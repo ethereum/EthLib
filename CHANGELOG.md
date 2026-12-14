@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Byzantium, a call to address `0x05` succeeds or fails exactly as MODEXP does, by EIP-198 and EIP-609 ([#6304](https://github.com/ethereum/EthLib/pull/6304)).
+  `Execution/Proofs/Evm/Precompiles/Modexp/Table.lean` (new): `Modexp.isPrecompile_iff` (new) shows that the table has a precompile at `0x05` exactly from Byzantium.
+  `Modexp.price_eq` and `Modexp.run_eq` (new) give the price and the call of the table there.
+  `Modexp.run_eq_ok_iff` and `Modexp.run_eq_error_iff` (new) give every result of a call to `0x05`, at every fork.
+  From Fusaka, a length above 1024 bytes fails the call whatever the gas, while the table still quotes a price.
+  `Modexp.run_ok_size` (new) shows that a successful call returns as many bytes as the modulus length.
+  `Modexp.price_append_zeros`, `Modexp.run_append_zeros` and `Modexp.run_append_excess` (new) show that appended zero bytes, and bytes past the last field, change neither the price nor the call.
+  `Modexp.gasCost_of_fusaka_le` (new, `Modexp/Gas.lean`) gives the price of EIP-7883: the complexity times the iterations, at least 500.
 - In Lean, exactly when a transaction signature passes its range checks, and which chain and recovery id its `v` gives ([#6303](https://github.com/ethereum/EthLib/pull/6303)).
   `Execution/Proofs/Transactions/Signature.lean`: `validS_eq_true_iff` (new) gives the range of `s`: `[1, n / 2]` from Homestead, and `[1, n - 1]` before.
   `validS_zero`, `validS_eq_false_of_modulus_le`, `validS_eq_false_of_half_lt`, `validS_modulus_div_two` and `validS_modulus_sub_one` (new) give its boundary cases.
