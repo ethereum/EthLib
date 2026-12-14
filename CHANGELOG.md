@@ -12,7 +12,8 @@ Not yet released.
 - In Lean, when the gossip clock checks succeed, and with which error they fail ([#6298](https://github.com/ethereum/EthLib/pull/6298)).
   `Consensus/Proofs/Gossip/ClockReads.lean`: `Store.isWithinSlotRange_eq_error_iff` (new) gives the first error of the range check, from the future check, slot `s + r + 1`, its start time `e`, or `e` plus the disparity.
   `Store.isPastSlot_eq_ok_iff` and `Store.isPastSlot_eq_error_iff` (new) give the result and the first error of the past-slot check, which compares the start of the slot plus the disparity with the clock.
-  `Store.isWithinEpoch_eq_isWithinSlotRange` (new) shows that the epoch check is the range check of its slots when its first slot fits in 64 bits, and `Store.isWithinEpoch_eq_error_iff` (new) shows that it fails by overflow when that slot does not fit.
+  `Store.isWithinEpoch_eq_isWithinSlotRange` (new) shows that the epoch check is the range check of its slots when its first slot fits in 64 bits.
+  `Store.isWithinEpoch_eq_error_iff` (new) shows that the epoch check fails by overflow when its first slot does not fit, and otherwise as that range check.
   `Store.isCurrentOrPreviousEpoch_eq_ok_iff` and `Store.isCurrentOrPreviousEpoch_eq_error_iff` (new) show that both epoch checks always run, so an error of the second one wins even when the clock is in the first epoch.
   No existing statement changes.
 
