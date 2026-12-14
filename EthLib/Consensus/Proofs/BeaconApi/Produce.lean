@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.BeaconApi.Produce
 public import EthLib.Consensus.Proofs.BeaconApi.Rewards
+public import EthLib.Consensus.Proofs.BuilderApi
 public import EthLib.Consensus.Proofs.BuilderApi.GloasBid
 
 /-!
@@ -118,13 +119,13 @@ private theorem heaviestBid_mem : ∀ {l : List CandidateBid} {bid : CandidateBi
       · simp only [w, ite_false] at h; cases h; simp [this]
 
 /-- The heaviest bid of a list is none exactly when the list is empty. -/
-private theorem heaviestBid_eq_none : ∀ {l : List CandidateBid},
+theorem heaviestBid_eq_none_iff : ∀ {l : List CandidateBid},
     heaviestBid l = none ↔ l = []
   | [] => by simp [heaviestBid]
   | b :: rest => by
     unfold heaviestBid
     cases hr : heaviestBid rest with
-    | none => simp [heaviestBid_eq_none.mp hr]
+    | none => simp [heaviestBid_eq_none_iff.mp hr]
     | some o =>
       simp only
       by_cases w : bidWeight o ≤ bidWeight b <;> simp [w]
@@ -138,7 +139,7 @@ private theorem heaviestBid_max : ∀ {l : List CandidateBid} {bid : CandidateBi
     cases hr : heaviestBid rest with
     | none =>
       rw [hr] at h; cases h
-      have := heaviestBid_eq_none.mp hr
+      have := heaviestBid_eq_none_iff.mp hr
       subst this
       simp at listed; subst listed; exact Nat.le_refl _
     | some o =>
@@ -152,6 +153,64 @@ private theorem heaviestBid_max : ∀ {l : List CandidateBid} {bid : CandidateBi
         by_cases w : bidWeight o ≤ bidWeight b
         · simp only [w, ite_true] at h; cases h; omega
         · simp only [w, ite_false] at h; cases h; exact this
+
+/-- A bid heavier than every earlier one and at least as heavy as every later one is heaviest. -/
+private theorem heaviestBid_eq_of_first_max (pre : List CandidateBid) (bid : CandidateBid)
+    (post : List CandidateBid)
+    (before : ∀ other ∈ pre, bidWeight other < bidWeight bid)
+    (after : ∀ other ∈ post, bidWeight other ≤ bidWeight bid) :
+    heaviestBid (pre ++ bid :: post) = some bid := by
+  induction pre with
+  | nil =>
+    simp only [List.nil_append]
+    unfold heaviestBid
+    cases hr : heaviestBid post with
+    | none => rfl
+    | some other =>
+      simp only [after other (heaviestBid_mem hr), ite_true]
+  | cons a rest ih =>
+    simp only [List.cons_append]
+    unfold heaviestBid
+    have hrest := ih (fun other mem => before other (List.mem_cons_of_mem a mem))
+    rw [hrest]
+    have ha : bidWeight a < bidWeight bid := before a List.mem_cons_self
+    simp only [Nat.not_le.mpr ha, ite_false]
+
+/-- The heaviest bid of a list is the first one of largest weight, which is EthLib's tie-break. -/
+theorem heaviestBid_eq_some_iff {l : List CandidateBid} {bid : CandidateBid} :
+    heaviestBid l = some bid ↔
+      ∃ pre post, l = pre ++ bid :: post ∧
+        (∀ other ∈ pre, bidWeight other < bidWeight bid) ∧
+        (∀ other ∈ post, bidWeight other ≤ bidWeight bid) := by
+  constructor
+  · intro chosen
+    induction l generalizing bid with
+    | nil => simp [heaviestBid] at chosen
+    | cons a rest ih =>
+      unfold heaviestBid at chosen
+      cases hr : heaviestBid rest with
+      | none =>
+        simp only [hr] at chosen
+        cases chosen
+        obtain rfl := heaviestBid_eq_none_iff.mp hr
+        exact ⟨[], [], rfl, fun _ h => by simp at h, fun _ h => by simp at h⟩
+      | some other =>
+        simp only [hr] at chosen
+        by_cases w : bidWeight other ≤ bidWeight a
+        · simp only [w, ite_true] at chosen
+          cases chosen
+          refine ⟨[], rest, rfl, fun _ h => by simp at h, fun x mem => ?_⟩
+          exact Nat.le_trans (heaviestBid_max hr x mem) w
+        · simp only [w, ite_false] at chosen
+          cases chosen
+          obtain ⟨pre, post, split, before, after⟩ := ih hr
+          refine ⟨a :: pre, post, by rw [split]; rfl, ?_, after⟩
+          intro x mem
+          rcases List.mem_cons.mp mem with rfl | inPre
+          · omega
+          · exact before x inPre
+  · rintro ⟨pre, post, rfl, before, after⟩
+    exact heaviestBid_eq_of_first_max pre bid post before after
 
 /-- A map that keeps weights commutes with the heaviest bid. -/
 private theorem heaviestBid_map {change : CandidateBid → CandidateBid}
@@ -214,7 +273,7 @@ private theorem selectPayload_eq_none_iff_mem_filter {feeRecipient : ExecutionAd
     have inl := List.mem_filter.mpr ⟨listed, accepted⟩
     cases h : heaviestBid (fit.filter bidAccepted) with
     | none =>
-      simp [heaviestBid_eq_none] at h
+      simp [heaviestBid_eq_none_iff] at h
       rw [h other listed] at accepted
       cases accepted
     | some o =>
@@ -327,6 +386,29 @@ theorem selectPayload_eq_none_iff {feeRecipient : ExecutionAddress} {targetGasLi
     obtain ⟨listed, fits⟩ := List.mem_filter.mp eligible
     exact all bid listed fits accepted
 
+/-- A bid is chosen exactly when it is the first heaviest of the accepted bids that fit.
+
+It must also outweigh the local value, both in hundredths of a Wei, so the local payload wins a tie.
+-/
+theorem selectPayload_eq_some_iff {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
+    {localValue : Nat} {bids : List CandidateBid} {bid : CandidateBid} :
+    selectPayload feeRecipient targetGasLimit localValue bids = some bid ↔
+      (∃ pre post,
+        (bids.filter (bidEligible feeRecipient targetGasLimit)).filter bidAccepted =
+          pre ++ bid :: post ∧
+        (∀ other ∈ pre, bidWeight other < bidWeight bid) ∧
+        (∀ other ∈ post, bidWeight other ≤ bidWeight bid)) ∧
+      100 * localValue < bidWeight bid * GWEI_TO_WEI := by
+  constructor
+  · intro chosen
+    obtain ⟨heaviest, beats⟩ := selectPayload_some chosen
+    exact ⟨heaviestBid_eq_some_iff.mp heaviest, beats⟩
+  · rintro ⟨firstMax, beats⟩
+    have heaviest := heaviestBid_eq_some_iff.mpr firstMax
+    dsimp only [selectPayload]
+    rw [heaviest]
+    simp [Option.filter_some, beats]
+
 /-- A change of bids that keeps their signers, terms, values and fit keeps the choice. -/
 theorem selectPayload_map {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
     {localValue : Nat} {bids : List CandidateBid} {change : CandidateBid → CandidateBid}
@@ -422,5 +504,19 @@ theorem selectPayload_cap {feeRecipient : ExecutionAddress} {targetGasLimit : UI
     · rfl
   -- A new payment leaves the fee recipient and the two gas limits of a bid as they are.
   · simp only [raise]; split <;> rfl
+
+/-- Under gossip terms, a bid is accepted exactly when its payments sum to at least the minimum bid.
+
+Gossip validation also requires the execution payment to be zero. -/
+theorem bidAccepted_iff_of_gossipTerms {config : BuilderConfig} {bid : CandidateBid}
+    (gossip : bid.terms = config.gossipTerms) :
+    bidAccepted bid = true ↔
+      config.minBid.toNat ≤ bid.value.toNat + bid.executionPayment.toNat := by
+  have maxEq : UINT64_MAX.toNat = 2 ^ 64 - 1 := by decide
+  -- The minimum bid is below 2^64, so the cap of the sum at 2^64 - 1 never decides.
+  have floor := config.minBid.toNat_lt
+  simp only [bidAccepted, cappedBidValue, gossip, BuilderConfig.gossipTerms]
+  simp [builderBidValue_max_cap, maxEq]
+  omega
 
 end EthLib.Consensus.BeaconApi

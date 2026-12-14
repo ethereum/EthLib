@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, which bid the Gloas payload choice commits to, and how a bid is accepted under gossip terms ([#6338](https://github.com/ethereum/EthLib/pull/6338)).
+  `Consensus/Proofs/BeaconApi/Produce.lean`: `heaviestBid_eq_some_iff` (new) shows that the heaviest bid of a list is the first one of largest weight.
+  `heaviestBid_eq_none_iff`, private until now and renamed from `heaviestBid_eq_none`, shows that there is none exactly for the empty list.
+  `selectPayload_eq_some_iff` (new) shows that a bid is chosen exactly when it is the first heaviest of the accepted bids that fit and outweighs the local payload.
+  `bidAccepted_iff_of_gossipTerms` (new) shows that a bid under gossip terms is accepted exactly when its value and execution payment reach the minimum bid.
+  No existing statement changes.
+
 - In Lean, an ERC-2335 keystore that decrypts still decrypts to the same secret when only its `dklen` is lowered, to at least 32 bytes ([#6334](https://github.com/ethereum/EthLib/pull/6334)).
   `Cryptography/Proofs/Keystore.lean`: `Kdf.keyLength` and `Kdf.withLength` (new) read and replace the requested key length.
   `Kdf.memory_withLength_le`, `Kdf.work_withLength_le` and `KdfLimits.admits_withLength` (new) show that the same limits admit the shorter key.
