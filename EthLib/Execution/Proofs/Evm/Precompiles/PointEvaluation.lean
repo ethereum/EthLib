@@ -1,10 +1,13 @@
 module
 
 public import EthLib.Execution.Evm.Precompiles.PointEvaluation
+public import EthLib.Execution.Evm.Precompiles.Table
 public import EthLib.Cryptography.Proofs.Kzg.Binding
 public import EthLib.Cryptography.Proofs.Kzg.TrustedSetup
 import EthLib.Base.Proofs.Bytes
 import EthLib.Base.Proofs.CodeInjective
+import EthLib.Base.Proofs.Except
+import EthLib.Execution.Proofs.Evm.Precompiles.Table
 
 /-!
 # Proofs: `Evm.Precompiles.PointEvaluation`
@@ -223,5 +226,201 @@ theorem pointEvaluation_opening {s : TrustedSetup} {τ : Fr} (hs : TrustedSetup.
   obtain ⟨w, hrP⟩ := Cryptography.Kzg.represents_of_validateKzgG1Point hP
   exact ⟨fits, C, P, c, w, z, y, hC, hrC, hP, hrP, hz, hy,
     (Cryptography.Kzg.verifyKzgProofImpl_iff hw hrC hrP z y).mp hacc⟩
+
+/-! ## The first failed check -/
+
+open EthLib.Base (bind_eq_error_iff mapError_eq_error_iff)
+open EthLib.Cryptography.Bls (G2)
+open EthLib.Cryptography.Kzg (verifyKzgProofWith)
+
+section
+
+variable {commitment : Bytes48} {z y : Bytes32} {proof : Bytes48}
+
+/-- The verifier reports the commitment exactly when it fails validation. -/
+theorem verifyKzgProof_eq_invalidCommitment_iff {c : Bytes48} :
+    verifyKzgProof commitment z y proof = .error (.invalidCommitment c) ↔
+      ∃ e, validateKzgG1Point commitment = .error e ∧ commitment = c := by
+  simp [verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff, mapError_ok_iff,
+    pure, Except.pure]
+
+/-- After a valid commitment, the verifier reports the first scalar that fails to decode. -/
+theorem verifyKzgProof_eq_invalidFieldElement_iff {value : Nat} :
+    verifyKzgProof commitment z y proof = .error (.invalidFieldElement value) ↔
+      ∃ C : G1, validateKzgG1Point commitment = .ok C ∧
+        ((∃ e, Fr.fromBytesBE z = .error e ∧ EthLib.Base.ByteOrder.ofBE z.toList = value) ∨
+          ∃ zF : Fr, Fr.fromBytesBE z = .ok zF ∧
+            ∃ e, Fr.fromBytesBE y = .error e ∧
+              EthLib.Base.ByteOrder.ofBE y.toList = value) := by
+  simp [verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff, mapError_ok_iff,
+    pure, Except.pure]
+
+/-- The verifier reports the proof if it fails validation after the commitment and scalars pass. -/
+theorem verifyKzgProof_eq_invalidProof_iff {p : Bytes48} :
+    verifyKzgProof commitment z y proof = .error (.invalidProof p) ↔
+      ∃ C : G1, validateKzgG1Point commitment = .ok C ∧
+        ∃ zF : Fr, Fr.fromBytesBE z = .ok zF ∧
+          ∃ yF : Fr, Fr.fromBytesBE y = .ok yF ∧
+            ∃ e, validateKzgG1Point proof = .error e ∧ proof = p := by
+  simp [verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff, mapError_ok_iff,
+    pure, Except.pure]
+
+/-- After the input decodes, the verifier reports a setup error exactly when point 1 fails. -/
+theorem verifyKzgProof_eq_invalidTrustedSetup_iff :
+    verifyKzgProof commitment z y proof = .error .invalidTrustedSetup ↔
+      ∃ C : G1, validateKzgG1Point commitment = .ok C ∧
+        ∃ zF : Fr, Fr.fromBytesBE z = .ok zF ∧
+          ∃ yF : Fr, Fr.fromBytesBE y = .ok yF ∧
+            ∃ P : G1, validateKzgG1Point proof = .ok P ∧
+              ∃ e, TrustedSetup.g2MonomialOfHex 1 = .error e := by
+  simp [verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff, mapError_ok_iff,
+    pure, Except.pure]
+
+/-- When all decoders succeed, the verifier returns the pairing check on their values. -/
+theorem verifyKzgProof_eq_ok_iff_decode {b : Bool} :
+    verifyKzgProof commitment z y proof = .ok b ↔
+      ∃ C : G1, validateKzgG1Point commitment = .ok C ∧
+        ∃ zF : Fr, Fr.fromBytesBE z = .ok zF ∧
+          ∃ yF : Fr, Fr.fromBytesBE y = .ok yF ∧
+            ∃ P : G1, validateKzgG1Point proof = .ok P ∧
+              ∃ tau : G2, TrustedSetup.g2MonomialOfHex 1 = .ok tau ∧
+                verifyKzgProofWith tau C zF yF P = b := by
+  simp [verifyKzgProof, bind_ok_iff, mapError_ok_iff, pure, Except.pure]
+
+/-- Every verifier error comes from decoding an input field or the trusted setup point. -/
+theorem verifyKzgProof_error_cases {err : PointEvaluationError}
+    (h : verifyKzgProof commitment z y proof = .error err) :
+    (∃ c, err = .invalidCommitment c) ∨ (∃ v, err = .invalidFieldElement v) ∨
+      (∃ p, err = .invalidProof p) ∨ err = .invalidTrustedSetup := by
+  cases err <;> simp <;>
+    simp [verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff, mapError_ok_iff,
+      pure, Except.pure] at h
+
+end
+
+/-- With the right length and enough gas, a hash mismatch fails before commitment decoding. -/
+theorem pointEvaluation_versionedHashMismatch {data : ByteArray} {gas : Nat}
+    (fits : data.size = INPUT_BYTES) (enough : GAS_POINT_EVALUATION ≤ gas)
+    (mismatch : kzgCommitmentToVersionedHash
+        ⟨readBytes data 96 48 (by simp [fits, INPUT_BYTES])⟩ ≠
+        ⟨readBytes data 0 32 (by simp [fits, INPUT_BYTES])⟩) :
+    pointEvaluation data gas = .error (.versionedHashMismatch
+      (kzgCommitmentToVersionedHash ⟨readBytes data 96 48 (by simp [fits, INPUT_BYTES])⟩)
+      ⟨readBytes data 0 32 (by simp [fits, INPUT_BYTES])⟩) := by
+  simp [pointEvaluation, fits, Nat.not_lt.mpr enough, mismatch, bind, Except.bind,
+    throw, throwThe, MonadExceptOf.throw]
+
+/-- A call reports the first error from its length, gas, hash or proof check. -/
+theorem pointEvaluation_eq_error_iff (data : ByteArray) (gas : Nat)
+    (err : PointEvaluationError) :
+    pointEvaluation data gas = .error err ↔
+      (data.size ≠ INPUT_BYTES ∧ err = .invalidInputLength data.size) ∨
+      (data.size = INPUT_BYTES ∧ gas < GAS_POINT_EVALUATION ∧
+        err = .outOfGas GAS_POINT_EVALUATION gas) ∨
+      (∃ fits : data.size = INPUT_BYTES, GAS_POINT_EVALUATION ≤ gas ∧
+        let expected := kzgCommitmentToVersionedHash
+          ⟨readBytes data 96 48 (by simp [fits, INPUT_BYTES])⟩
+        let actual : VersionedHash := ⟨readBytes data 0 32 (by simp [fits, INPUT_BYTES])⟩
+        expected ≠ actual ∧ err = .versionedHashMismatch expected actual) ∨
+      (∃ fits : data.size = INPUT_BYTES, GAS_POINT_EVALUATION ≤ gas ∧
+        kzgCommitmentToVersionedHash ⟨readBytes data 96 48 (by simp [fits, INPUT_BYTES])⟩ =
+          ⟨readBytes data 0 32 (by simp [fits, INPUT_BYTES])⟩ ∧
+        let verified := verifyKzgProof (readBytes data 96 48 (by simp [fits, INPUT_BYTES]))
+          (readBytes data 32 32 (by simp [fits, INPUT_BYTES]))
+          (readBytes data 64 32 (by simp [fits, INPUT_BYTES]))
+          (readBytes data 144 48 (by simp [fits, INPUT_BYTES]))
+        verified = .error err ∨ (verified = .ok false ∧ err = .proofRejected)) := by
+  by_cases fits : data.size = INPUT_BYTES
+  · by_cases short : gas < GAS_POINT_EVALUATION
+    · rw [pointEvaluation_outOfGas fits short]
+      simp [fits, short, Nat.not_le.mpr short, eq_comm]
+    · have enough := Nat.le_of_not_gt short
+      by_cases hash : kzgCommitmentToVersionedHash
+          ⟨readBytes data 96 48 (by simp [fits, INPUT_BYTES])⟩ =
+          ⟨readBytes data 0 32 (by simp [fits, INPUT_BYTES])⟩
+      · unfold pointEvaluation
+        rw [dite_eq_left fits]
+        simp only [short, ↓reduceIte, bind, Except.bind,
+          throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
+        rw [ite_eq_right (not_not_intro hash)]
+        cases hv : verifyKzgProof (readBytes data 96 48 (by simp [fits, INPUT_BYTES]))
+            (readBytes data 32 32 (by simp [fits, INPUT_BYTES]))
+            (readBytes data 64 32 (by simp [fits, INPUT_BYTES]))
+            (readBytes data 144 48 (by simp [fits, INPUT_BYTES])) with
+        | error e => simp [fits, enough, hash, hv]
+        | ok b => cases b <;> simp [fits, enough, hash, hv, eq_comm]
+      · rw [pointEvaluation_versionedHashMismatch fits enough hash]
+        simp [fits, short, enough, hash, eq_comm]
+  · rw [pointEvaluation_invalidInputLength fits gas]
+    simp [fits, eq_comm]
+
+/-- The length error gives the size of the input and takes precedence over the gas check. -/
+theorem pointEvaluation_eq_invalidInputLength_iff {data : ByteArray} {gas n : Nat} :
+    pointEvaluation data gas = .error (.invalidInputLength n) ↔
+      data.size ≠ INPUT_BYTES ∧ n = data.size := by
+  simp [pointEvaluation_eq_error_iff, verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff,
+    mapError_ok_iff, pure, Except.pure]
+
+/-- The gas error gives the price and the gas supplied after the length check passes. -/
+theorem pointEvaluation_eq_outOfGas_iff {data : ByteArray} {gas cost supplied : Nat} :
+    pointEvaluation data gas = .error (.outOfGas cost supplied) ↔
+      data.size = INPUT_BYTES ∧ gas < GAS_POINT_EVALUATION ∧
+        cost = GAS_POINT_EVALUATION ∧ supplied = gas := by
+  simp [pointEvaluation_eq_error_iff, verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff,
+    mapError_ok_iff, pure, Except.pure]
+
+/-- The hash error gives both hashes if they differ after the length and gas checks pass. -/
+theorem pointEvaluation_eq_versionedHashMismatch_iff {data : ByteArray} {gas : Nat}
+    {expected actual : VersionedHash} :
+    pointEvaluation data gas = .error (.versionedHashMismatch expected actual) ↔
+      ∃ fits : data.size = INPUT_BYTES, GAS_POINT_EVALUATION ≤ gas ∧
+        let computed := kzgCommitmentToVersionedHash
+          ⟨readBytes data 96 48 (by simp [fits, INPUT_BYTES])⟩
+        let given : VersionedHash := ⟨readBytes data 0 32 (by simp [fits, INPUT_BYTES])⟩
+        computed ≠ given ∧ expected = computed ∧ actual = given := by
+  simp [pointEvaluation_eq_error_iff, verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff,
+    mapError_ok_iff, pure, Except.pure]
+
+/-- A call rejects the proof exactly when the earlier checks pass and the verifier returns false. -/
+theorem pointEvaluation_eq_proofRejected_iff {data : ByteArray} {gas : Nat} :
+    pointEvaluation data gas = .error .proofRejected ↔
+      ∃ fits : data.size = INPUT_BYTES, GAS_POINT_EVALUATION ≤ gas ∧
+        kzgCommitmentToVersionedHash ⟨readBytes data 96 48 (by simp [fits, INPUT_BYTES])⟩ =
+          ⟨readBytes data 0 32 (by simp [fits, INPUT_BYTES])⟩ ∧
+        verifyKzgProof (readBytes data 96 48 (by simp [fits, INPUT_BYTES]))
+          (readBytes data 32 32 (by simp [fits, INPUT_BYTES]))
+          (readBytes data 64 32 (by simp [fits, INPUT_BYTES]))
+          (readBytes data 144 48 (by simp [fits, INPUT_BYTES])) = .ok false := by
+  simp [pointEvaluation_eq_error_iff, verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff,
+    mapError_ok_iff, pure, Except.pure]
+
+/-! ## The precompile table -/
+
+open EthLib.Base (Fork)
+
+/-- Address `0x0a` has a precompile exactly from Dencun. -/
+theorem isPrecompile_iff (fork : Fork) : isPrecompile fork 0x0a = true ↔ .dencun ≤ fork := by
+  simp [isPrecompile, addedAt]
+
+/-- From Dencun, the table charges the point evaluation price at `0x0a`. -/
+theorem price_eq {fork : Fork} (active : .dencun ≤ fork) (data : ByteArray) :
+    price fork 0x0a data = some GAS_POINT_EVALUATION := by
+  simp [price, (isPrecompile_iff fork).mpr active]
+
+/-- From Dencun, the table runs point evaluation at `0x0a` and wraps its errors. -/
+theorem run_eq {fork : Fork} (active : .dencun ≤ fork) (data : ByteArray) (gas : Nat) :
+    run fork 0x0a data gas = some ((pointEvaluation data gas).mapError .pointEvaluation) := by
+  simp [run, (isPrecompile_iff fork).mpr active]
+
+/-- A call to `0x0a` reports a point evaluation error exactly when the active precompile fails. -/
+theorem run_eq_error_iff {fork : Fork} {data : ByteArray} {gas : Nat}
+    {err : PointEvaluationError} :
+    run fork 0x0a data gas = some (.error (.pointEvaluation err)) ↔
+      .dencun ≤ fork ∧ pointEvaluation data gas = .error err := by
+  by_cases active : Fork.dencun ≤ fork
+  · rw [run_eq active data gas, Option.some.injEq, mapError_eq_error_iff]
+    simp [active]
+  · rw [run_eq_none_of_lt (address := 0x0a) rfl (Nat.lt_of_not_le active)]
+    simp [active]
 
 end EthLib.Execution.Evm.Precompiles.PointEvaluation
