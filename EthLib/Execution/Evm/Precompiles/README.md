@@ -577,10 +577,19 @@ The errors are `invalidInputLength`, `outOfGas`, `versionedHashMismatch`, `inval
 
 ### Proofs
 
-The proofs are in `EthLib/Execution/Proofs/Evm/Precompiles/PointEvaluation.lean`.
+The proofs are in `EthLib/Execution/Proofs/Evm/Precompiles/PointEvaluation.lean` and
+`PointEvaluation/Table.lean` next to it.
 A call succeeds exactly when the call data has 192 bytes, the gas covers 50000, the versioned hash
 names the commitment and the proof verifies (`pointEvaluation_eq_ok_iff`).
 Every successful call returns the same 64 bytes (`successOutput_eq`).
+A call fails exactly on a wrong length, too little gas, a wrong versioned hash or a failed proof
+check, in that order (`pointEvaluation_eq_error_iff`).
+The proof check decodes the commitment, `z`, `y`, the proof and `[tau]_2` in that order, and
+reports the first that fails (`verifyKzgProof_eq_invalidCommitment_iff` and the lemmas after it).
+When the embedded setup decodes, the setup error never happens
+(`verifyKzgProof_ne_invalidTrustedSetup`).
+From Dencun the table runs the call at `0x0a`, with the same output and the errors wrapped
+(`run_eq_ok_iff`, `run_eq_error_iff`).
 
 ### Test vectors
 

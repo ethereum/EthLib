@@ -1,13 +1,12 @@
 module
 
 public import EthLib.Execution.Evm.Precompiles.PointEvaluation
-public import EthLib.Execution.Evm.Precompiles.Table
 public import EthLib.Cryptography.Proofs.Kzg.Binding
 public import EthLib.Cryptography.Proofs.Kzg.TrustedSetup
 import EthLib.Base.Proofs.Bytes
 import EthLib.Base.Proofs.CodeInjective
 import EthLib.Base.Proofs.Except
-import EthLib.Execution.Proofs.Evm.Precompiles.Table
+import EthLib.Base.Proofs.MapM
 
 /-!
 # Proofs: `Evm.Precompiles.PointEvaluation`
@@ -21,6 +20,7 @@ import EthLib.Execution.Proofs.Evm.Precompiles.Table
 - On the embedded setup, the check of the call is the KZG check of the cryptography layer.
 - An accepted proof satisfies the opening equation `c - y = w (τ - z)` of a well-formed setup.
 - A successful call reads `z` and `y` as integers below the BLS12-381 group order.
+- A failed call reports its first failed check: length, gas, hash, then the proof check.
 -/
 
 @[expose] public section
@@ -244,7 +244,7 @@ theorem verifyKzgProof_eq_invalidCommitment_iff {c : Bytes48} :
   simp [verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff, mapError_ok_iff,
     pure, Except.pure]
 
-/-- After a valid commitment, the verifier reports the first scalar that fails to decode. -/
+/-- After a valid commitment, the verifier reports the value of the first scalar out of range. -/
 theorem verifyKzgProof_eq_invalidFieldElement_iff {value : Nat} :
     verifyKzgProof commitment z y proof = .error (.invalidFieldElement value) ↔
       ∃ C : G1, validateKzgG1Point commitment = .ok C ∧
@@ -255,7 +255,7 @@ theorem verifyKzgProof_eq_invalidFieldElement_iff {value : Nat} :
   simp [verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff, mapError_ok_iff,
     pure, Except.pure]
 
-/-- The verifier reports the proof if it fails validation after the commitment and scalars pass. -/
+/-- After the commitment and scalars pass, the verifier reports the proof exactly when it fails. -/
 theorem verifyKzgProof_eq_invalidProof_iff {p : Bytes48} :
     verifyKzgProof commitment z y proof = .error (.invalidProof p) ↔
       ∃ C : G1, validateKzgG1Point commitment = .ok C ∧
@@ -265,7 +265,7 @@ theorem verifyKzgProof_eq_invalidProof_iff {p : Bytes48} :
   simp [verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff, mapError_ok_iff,
     pure, Except.pure]
 
-/-- After the input decodes, the verifier reports a setup error exactly when point 1 fails. -/
+/-- After the input decodes, a setup error means that `[tau]_2` fails to decode. -/
 theorem verifyKzgProof_eq_invalidTrustedSetup_iff :
     verifyKzgProof commitment z y proof = .error .invalidTrustedSetup ↔
       ∃ C : G1, validateKzgG1Point commitment = .ok C ∧
@@ -276,7 +276,14 @@ theorem verifyKzgProof_eq_invalidTrustedSetup_iff :
   simp [verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff, mapError_ok_iff,
     pure, Except.pure]
 
-/-- When all decoders succeed, the verifier returns the pairing check on their values. -/
+/-- When the embedded setup decodes, the verifier never reports a setup error. -/
+theorem verifyKzgProof_ne_invalidTrustedSetup {s : TrustedSetup} (hs : TrustedSetup.ofHex = .ok s) :
+    verifyKzgProof commitment z y proof ≠ .error .invalidTrustedSetup := by
+  rw [Ne, verifyKzgProof_eq_invalidTrustedSetup_iff,
+    TrustedSetup.g2MonomialOfHex_eq hs 1 (by decide)]
+  simp
+
+/-- The verifier returns a result exactly when all decoders succeed: their pairing check. -/
 theorem verifyKzgProof_eq_ok_iff_decode {b : Bool} :
     verifyKzgProof commitment z y proof = .ok b ↔
       ∃ C : G1, validateKzgG1Point commitment = .ok C ∧
@@ -287,7 +294,7 @@ theorem verifyKzgProof_eq_ok_iff_decode {b : Bool} :
                 verifyKzgProofWith tau C zF yF P = b := by
   simp [verifyKzgProof, bind_ok_iff, mapError_ok_iff, pure, Except.pure]
 
-/-- Every verifier error comes from decoding an input field or the trusted setup point. -/
+/-- Every verifier error comes from decoding an input or the trusted setup point. -/
 theorem verifyKzgProof_error_cases {err : PointEvaluationError}
     (h : verifyKzgProof commitment z y proof = .error err) :
     (∃ c, err = .invalidCommitment c) ∨ (∃ v, err = .invalidFieldElement v) ∨
@@ -298,7 +305,7 @@ theorem verifyKzgProof_error_cases {err : PointEvaluationError}
 
 end
 
-/-- With the right length and enough gas, a hash mismatch fails before commitment decoding. -/
+/-- With the right length and enough gas, a hash mismatch reports both hashes. -/
 theorem pointEvaluation_versionedHashMismatch {data : ByteArray} {gas : Nat}
     (fits : data.size = INPUT_BYTES) (enough : GAS_POINT_EVALUATION ≤ gas)
     (mismatch : kzgCommitmentToVersionedHash
@@ -331,13 +338,16 @@ theorem pointEvaluation_eq_error_iff (data : ByteArray) (gas : Nat)
           (readBytes data 144 48 (by simp [fits, INPUT_BYTES]))
         verified = .error err ∨ (verified = .ok false ∧ err = .proofRejected)) := by
   by_cases fits : data.size = INPUT_BYTES
+  -- The call data has 192 bytes.
   · by_cases short : gas < GAS_POINT_EVALUATION
+    -- The gas is below the price: the call runs out of gas.
     · rw [pointEvaluation_outOfGas fits short]
       simp [fits, short, Nat.not_le.mpr short, eq_comm]
     · have enough := Nat.le_of_not_gt short
       by_cases hash : kzgCommitmentToVersionedHash
           ⟨readBytes data 96 48 (by simp [fits, INPUT_BYTES])⟩ =
           ⟨readBytes data 0 32 (by simp [fits, INPUT_BYTES])⟩
+      -- The hash matches: the error, if any, comes from the proof check.
       · unfold pointEvaluation
         rw [dite_eq_left fits]
         simp only [short, ↓reduceIte, bind, Except.bind,
@@ -349,8 +359,10 @@ theorem pointEvaluation_eq_error_iff (data : ByteArray) (gas : Nat)
             (readBytes data 144 48 (by simp [fits, INPUT_BYTES])) with
         | error e => simp [fits, enough, hash, hv]
         | ok b => cases b <;> simp [fits, enough, hash, hv, eq_comm]
+      -- The hash differs: the call reports both hashes.
       · rw [pointEvaluation_versionedHashMismatch fits enough hash]
         simp [fits, short, enough, hash, eq_comm]
+  -- Any other length fails before the gas is charged.
   · rw [pointEvaluation_invalidInputLength fits gas]
     simp [fits, eq_comm]
 
@@ -369,7 +381,7 @@ theorem pointEvaluation_eq_outOfGas_iff {data : ByteArray} {gas cost supplied : 
   simp [pointEvaluation_eq_error_iff, verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff,
     mapError_ok_iff, pure, Except.pure]
 
-/-- The hash error gives both hashes if they differ after the length and gas checks pass. -/
+/-- After the length and gas checks, the hash error gives both hashes exactly when they differ. -/
 theorem pointEvaluation_eq_versionedHashMismatch_iff {data : ByteArray} {gas : Nat}
     {expected actual : VersionedHash} :
     pointEvaluation data gas = .error (.versionedHashMismatch expected actual) ↔
@@ -393,34 +405,5 @@ theorem pointEvaluation_eq_proofRejected_iff {data : ByteArray} {gas : Nat} :
           (readBytes data 144 48 (by simp [fits, INPUT_BYTES])) = .ok false := by
   simp [pointEvaluation_eq_error_iff, verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff,
     mapError_ok_iff, pure, Except.pure]
-
-/-! ## The precompile table -/
-
-open EthLib.Base (Fork)
-
-/-- Address `0x0a` has a precompile exactly from Dencun. -/
-theorem isPrecompile_iff (fork : Fork) : isPrecompile fork 0x0a = true ↔ .dencun ≤ fork := by
-  simp [isPrecompile, addedAt]
-
-/-- From Dencun, the table charges the point evaluation price at `0x0a`. -/
-theorem price_eq {fork : Fork} (active : .dencun ≤ fork) (data : ByteArray) :
-    price fork 0x0a data = some GAS_POINT_EVALUATION := by
-  simp [price, (isPrecompile_iff fork).mpr active]
-
-/-- From Dencun, the table runs point evaluation at `0x0a` and wraps its errors. -/
-theorem run_eq {fork : Fork} (active : .dencun ≤ fork) (data : ByteArray) (gas : Nat) :
-    run fork 0x0a data gas = some ((pointEvaluation data gas).mapError .pointEvaluation) := by
-  simp [run, (isPrecompile_iff fork).mpr active]
-
-/-- A call to `0x0a` reports a point evaluation error exactly when the active precompile fails. -/
-theorem run_eq_error_iff {fork : Fork} {data : ByteArray} {gas : Nat}
-    {err : PointEvaluationError} :
-    run fork 0x0a data gas = some (.error (.pointEvaluation err)) ↔
-      .dencun ≤ fork ∧ pointEvaluation data gas = .error err := by
-  by_cases active : Fork.dencun ≤ fork
-  · rw [run_eq active data gas, Option.some.injEq, mapError_eq_error_iff]
-    simp [active]
-  · rw [run_eq_none_of_lt (address := 0x0a) rfl (Nat.lt_of_not_le active)]
-    simp [active]
 
 end EthLib.Execution.Evm.Precompiles.PointEvaluation
