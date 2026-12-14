@@ -4261,7 +4261,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the bit-reversal permutation takes a proof that the size is zero or a power of two, so it can no longer return an array with lost and repeated entries ([#PR](https://github.com/ethereum/EthLib/pull/PR), reported in [#6163](https://github.com/ethereum/EthLib/issues/6163)).
+- In Lean, the bit-reversal permutation takes a proof that the size is zero or a power of two, so it can no longer return an array with lost and repeated entries ([#6259](https://github.com/ethereum/EthLib/pull/6259), reported in [#6163](https://github.com/ethereum/EthLib/issues/6163)).
   At a size such as 3, the source raises, and the permutation returned `#[a, b, a]` for `#[a, b, c]`.
   `bitReversalPermutation` (`Cryptography/Kzg/BitReversal.lean`) takes the premise `IsBitReversalSize seq.size` (new, same file), which holds exactly at zero and the powers of two.
   `rootsOfUnityBrp` takes the same premise on its size, proved by `decide` when omitted, and `polynomialEvalToCoeff` takes `polynomial.size = FIELD_ELEMENTS_PER_BLOB` (both `Cryptography/Kzg/Polynomials.lean`).
