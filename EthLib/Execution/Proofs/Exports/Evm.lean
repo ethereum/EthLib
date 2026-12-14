@@ -10,11 +10,15 @@ import EthLib.Base.Proofs.CodeInjective
 
 Each export that reads an address or a salt as bytes checks the length first.
 
-An argument of the wrong length gives the error of that argument, and too many operands fail.
+An argument of the wrong length gives the error of that argument.
+
+Too many operands, or an opcode that pushes no word of its operands alone, fail with code 0.
+
+DUPN, SWAPN and EXCHANGE give the depths that their immediate byte encodes, or fail with code 0.
 
 Arguments of the right lengths or counts give the result that the operation computes from them.
 
-The codes of these errors never meet the codes of an RLP error, so one Python class carries both.
+Length errors never share a code with an RLP error, so one Python class carries both.
 
 -/
 
@@ -57,8 +61,7 @@ theorem wordOpOf_eq_of_length_le {opcode : UInt8} {operands : List U256}
   simp only [wordOpOf, show ¬operands.length > 3 by omega, ite_false]
   rfl
 
-/-- An instruction pushes a word of its operands alone exactly when its byte is in `0x01..0x0b` or
-`0x10..0x1e`. -/
+/-- Exactly the bytes `0x01..0x0b` and `0x10..0x1e` push a word of their operands alone. -/
 theorem wordOp_isSome_iff (op : Op) (a b c : U256) :
     (wordOp op a b c).isSome = true ↔
       (0x01 ≤ op.toByte ∧ op.toByte ≤ 0x0b) ∨
@@ -73,7 +76,7 @@ theorem wordOpOf_eq_ok {opcode : UInt8} {operands : List U256} {op : Op} {w : U2
     wordOpOf (opcode, operands) = .ok w := by
   rw [wordOpOf_eq_of_length_le h, hop, Option.bind_some, hw]
 
-/-- At most three operands fail with code 0 when the opcode pushes no word of its operands. -/
+/-- With at most three operands, an opcode with no word of its operands alone fails with code 0. -/
 theorem wordOpOf_eq_error_of_wordOp_eq_none {opcode : UInt8} {operands : List U256}
     (h : operands.length ≤ 3)
     (hw : ∀ op, Op.decode opcode = some op →
@@ -87,21 +90,21 @@ theorem wordOpOf_eq_error_of_wordOp_eq_none {opcode : UInt8} {operands : List U2
 
 /-! ## Immediate depths -/
 
-/-- DUPN or SWAPN with a valid immediate byte returns its decoded depth as one byte. -/
+/-- DUPN or SWAPN with an immediate byte that encodes a depth returns that depth as one byte. -/
 theorem immediateDepthsExport_eq_ok_of_single {opcode immediate : UInt8} {n : Nat}
     (hop : Op.decode opcode = some .dupn ∨ Op.decode opcode = some .swapn)
     (hd : decodeSingle immediate = some n) :
     immediateDepthsExport opcode immediate = .ok ⟨#[n.toUInt8]⟩ := by
   rcases hop with hop | hop <;> simp only [immediateDepthsExport, hop, hd, Option.map_some] <;> rfl
 
-/-- EXCHANGE with a valid immediate byte returns its two decoded depths as two bytes. -/
+/-- EXCHANGE with an immediate byte that encodes two depths returns them as two bytes. -/
 theorem immediateDepthsExport_eq_ok_of_pair {opcode immediate : UInt8} {n m : Nat}
     (hop : Op.decode opcode = some .exchange) (hd : decodePair immediate = some (n, m)) :
     immediateDepthsExport opcode immediate = .ok ⟨#[n.toUInt8, m.toUInt8]⟩ := by
   simp only [immediateDepthsExport, hop, hd, Option.map_some]
   rfl
 
-/-- DUPN or SWAPN with an invalid immediate byte fails with code 0, naming the byte and opcode. -/
+/-- DUPN or SWAPN with a byte that encodes no depth fails with code 0, naming both bytes. -/
 theorem immediateDepthsExport_eq_error_of_single {opcode immediate : UInt8}
     (hop : Op.decode opcode = some .dupn ∨ Op.decode opcode = some .swapn)
     (hd : decodeSingle immediate = none) :
@@ -109,7 +112,7 @@ theorem immediateDepthsExport_eq_error_of_single {opcode immediate : UInt8}
       .error (0, s!"byte {immediate} encodes no depth of opcode {opcode}") := by
   rcases hop with hop | hop <;> simp only [immediateDepthsExport, hop, hd, Option.map_none] <;> rfl
 
-/-- EXCHANGE with an invalid immediate byte fails with code 0, naming the byte and opcode. -/
+/-- EXCHANGE with a byte that encodes no pair fails with code 0, naming both bytes. -/
 theorem immediateDepthsExport_eq_error_of_pair {opcode immediate : UInt8}
     (hop : Op.decode opcode = some .exchange) (hd : decodePair immediate = none) :
     immediateDepthsExport opcode immediate =
@@ -117,7 +120,7 @@ theorem immediateDepthsExport_eq_error_of_pair {opcode immediate : UInt8}
   simp only [immediateDepthsExport, hop, hd, Option.map_none]
   rfl
 
-/-- Any opcode other than DUPN, SWAPN and EXCHANGE fails with code 0, naming the byte and opcode. -/
+/-- Any opcode other than DUPN, SWAPN and EXCHANGE fails with code 0, naming both bytes. -/
 theorem immediateDepthsExport_eq_error_of_ne {opcode immediate : UInt8}
     (h₁ : Op.decode opcode ≠ some .dupn) (h₂ : Op.decode opcode ≠ some .swapn)
     (h₃ : Op.decode opcode ≠ some .exchange) :
