@@ -2021,7 +2021,7 @@
       {"constructor": "absentSlotProof", "code": 507}]}],
    "error_class": "TrieError",
    "docstring":
-   "Check an `eth_getProof` result against a trusted state root and the request.\n\nReturn `None` for an absent account, else whether each requested slot is set, in order.\n\nA malformed root, address, key or answer has code 0.\n\nAnother address has code 601, and other keys code 602.\n\nA proof that does not hold has the code of its fault."},
+   "Check an `eth_getProof` result against a trusted state root and the request.\n\nReturn `None` for an absent account, else whether each requested slot is set, in order.\n\nA malformed argument has code 0, another address 601, other keys 602, a failed proof its fault."},
   {"summary":
    "The four digest bytes of CRC-32: the highest power of each byte at its least significant bit.",
    "signature": "(data: bytes) -> bytes",

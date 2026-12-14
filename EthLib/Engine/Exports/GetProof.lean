@@ -93,11 +93,7 @@ def verifyAccountProofForOf (args : ByteArray × String × List String × PyValu
 
 Return `None` for an absent account, else whether each requested slot is set, in order.
 
-A malformed root, address, key or answer has code 0.
-
-Another address has code 601, and other keys code 602.
-
-A proof that does not hold has the code of its fault. -/
+A malformed argument has code 0, another address 601, other keys 602, a failed proof its fault. -/
 @[export eth_trie_verify_account_proof_for]
 def verifyAccountProofForExport (args : PyValue) : Result PyValue :=
   pyExport verifyAccountProofForOf args

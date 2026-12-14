@@ -334,6 +334,33 @@ theorem verifyAccountProofFor_eq_error_iff {hash : ByteArray → Hash32} {stateR
     · simp [ha, hk, eq_comm]
   · simp [ha, eq_comm]
 
+/-- Two errors with one code come from one constructor. -/
+theorem ProofRequestError.code_injective (e₁ e₂ : ProofRequestError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  cases e₁ <;> cases e₂ <;> simp only [ProofRequestError.code] at h <;>
+    first | rfl | simp at h | (rename_i e; cases e <;> simp [State.AccountProofError.code] at h)
+
+/-- A request error never has the code of a proof error, so one Python class carries both. -/
+theorem ProofRequestError.code_ne_proof (e : ProofRequestError) (r : Trie.ProofError) :
+    e.code ≠ r.code := by
+  cases e with
+  | proof e => exact e.code_ne_proof r
+  | _ => cases r <;> simp only [ProofRequestError.code, Trie.ProofError.code] <;> decide
+
+/-- A request error never has the code of a trie error, so one Python class carries both. -/
+theorem ProofRequestError.code_ne_trie (e : ProofRequestError) (r : Trie.TrieError) :
+    e.code ≠ r.code := by
+  cases e with
+  | proof e => exact e.code_ne_trie r
+  | _ => cases r <;> simp only [ProofRequestError.code, Trie.TrieError.code] <;> decide
+
+/-- A request error never has the code of a range error, so one Python class carries both. -/
+theorem ProofRequestError.code_ne_range (e : ProofRequestError) (r : Trie.RangeError) :
+    e.code ≠ r.code := by
+  cases e with
+  | proof e => exact e.code_ne_range r
+  | _ => cases r <;> simp only [ProofRequestError.code, Trie.RangeError.code] <;> decide
+
 namespace ChainView
 
 /-- When the proof query answers, a block resolves and the answer is that of the builder. -/
