@@ -161,10 +161,7 @@ theorem ForwardReachable.proposerBoostRoot_current
     obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
     exact holds boosted
   | envelope _ accepted holds =>
-    obtain ⟨_, _, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
-    exact holds boosted
-  | inclusionList _ accepted holds =>
-    obtain ⟨_, _, rfl⟩ := onInclusionList_ok ‹_› accepted
+    obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
     exact holds boosted
 
 end EthLib.Consensus.Store

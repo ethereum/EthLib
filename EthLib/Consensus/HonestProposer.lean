@@ -81,7 +81,7 @@ inductive ProposerError where
   | unknownPowBlock (hash : Hash32)
   /-- From Gloas: a step of the fork choice fails. -/
   | forkChoice (error : ForkChoiceError)
-  /-- From Heze: the inclusion lists of the payload cannot be read. -/
+  /-- A duty of a validator fails. -/
   | duty (error : ValidatorDutyError)
 
 /-- The code of an error at the C boundary, one for each constructor. -/

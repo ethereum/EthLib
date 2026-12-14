@@ -220,7 +220,7 @@ def test_gloas(status: int) -> None:
     assert attributes["timestamp"] == str(genesis_time + 2 * SECONDS_PER_SLOT)
 
 
-@pytest.mark.parametrize("fork", ["bellatrix", "fusaka", "heze"])
+@pytest.mark.parametrize("fork", ["bellatrix", "fusaka", "hegota"])
 def test_fork_without_this_event_on_a_store(fork: str) -> None:
     name = NAMES.get(fork, fork)
     with raises(engine.ProposerError, f"no payload attributes event on a store at {name}") as info:

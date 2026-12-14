@@ -4651,6 +4651,46 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python, the fork Hegotá no longer has the fork-choice enforced inclusion lists of EIP-7805.
+  On 2026-12-11, [EIP-8081](https://github.com/ethereum/EIPs/blob/b65a019600003b4dd7e8a4b39bc7961f7edecd95/EIPS/eip-8081.md), the meta EIP of Hegotá, moved EIP-7805 from Scheduled to Declined.
+  Heze now has the bid, the gossip topics and the req/resp protocols of Gloas.
+  - In Python, `consensus.inclusion_list_satisfaction`, `engine.get_inclusion_list` and the type `consensus.ResponseInclusionList` are removed.
+    `consensus.get_execution_payload_bid` and `consensus.get_self_built_execution_payload_bid` lose the argument `inclusion_list_bits`, and `consensus.reqresp_is_valid_response` loses the argument `committee`.
+  - The containers `InclusionList`, `SignedInclusionList` and `InclusionListBits` are removed, with the inclusion list committee, its domain `DOMAIN_INCLUSION_LIST_COMMITTEE` and the store of inclusion lists.
+    The presets `INCLUSION_LIST_COMMITTEE_SIZE` and `MAX_SIGNED_INCLUSION_LIST_SIZE` are removed.
+    The configurations `INCLUSION_LIST_DUE_BPS`, `MAX_REQUEST_INCLUSION_LIST`, `MIN_SLOTS_FOR_INCLUSION_LISTS_REQUESTS` and `MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST` are removed.
+  - `ExecutionPayloadBid` loses the field `inclusionListBits`, so it has the same twelve fields at Gloas and Heze.
+    `ExecutionPayloadBid.names` and `ExecutionPayloadBid.activeFields` no longer take a fork, and `upgradeBidToHeze_spec` no longer states that the upgrade clears the bits.
+    The gossip check of a bid no longer reads the inclusion lists, so `validateExecutionPayloadBid_eq`, `_eq_accept` and `_ignored` lose the hypothesis `lists`.
+  - The `inclusion_list` gossip topic and the `inclusion_lists_by_indices` protocol are removed.
+    `gossipTopics_gloas` loses the hypothesis `beforeHeze`, and the two theorems `sizeLimit_ne_none_iff` of the gossip and req/resp bounds and `responseDesc_eq_messageDesc` lose their inclusion list case.
+  - The fork choice store loses `inclusionLists` and `payloadInclusionListSatisfaction`.
+    `onInclusionList`, `checkInclusionList`, `recordPayloadInclusionListSatisfaction`, `isPayloadInclusionListSatisfied`, `recordValidatedInclusionListSatisfaction`, `OptimisticStore.onValidatedPayload` and `BlockSources.inclusionListSatisfied` are removed, with the `inclusionList` steps of the reachable store and of the network model, and the theorems on them.
+  - `onExecutionPayloadEnvelope` no longer returns early at Heze for a payload that the store holds, so it acts as at Gloas.
+    Its theorems `Store.onExecutionPayloadEnvelope_ok`, `_of_ok`, `_of_unknown`, `_of_data_error`, `_of_invalid`, `_of_missing`, `_sampled`, `_custody` and `Store.onExecutionPayloadEnvelope_ne_ok_of_invalidated` lose the hypothesis `fresh`.
+    `_changes` now says that only the map of payload envelopes changes.
+    The theorems of `shouldExtendPayload` and `isAncestor_full_getHead_of_timely` lose the hypothesis `satisfied`.
+  - `Execution.blocks_of_partiallySynchronous_of_anchorSlot` is renamed to `Execution.blocks_of_partiallySynchronous`.
+    It, `Execution.payloadVerified_of_partiallySynchronous`, `VoteAt.recorded_at_slot`, `VoteAt.recorded_at_next_slot` and `VoteAt.validatePayloadVote_or_collision` lose the hypothesis `anchorSlot`, which only the inclusion lists needed.
+    `Store.Reachable.payloadInclusionListSatisfaction_isSome` is removed.
+  - `ForkChoiceError` loses its nine inclusion list errors and `payloadNotOptimistic`, which only the inclusion lists raised.
+    Their codes 43 to 52 are retired and not reused, and code 53 keeps its meaning.
+    `ValidatorDutyError` loses `tooManyTransactions`, and its code 15 is retired.
+  - `getSignedInclusionList`, `getPayloadInclusionListTransactions`, `getBidInclusionListBits` and `isBidInclusionListInclusive` are removed.
+    `getExecutionPayloadBid` and `getSelfBuiltExecutionPayloadBid` lose the argument of the inclusion list bits, and so do their theorems.
+    The payload attributes of a Heze proposer carry no inclusion list, and `prepareExecutionPayloadGloas_eq_ok` loses that conjunct.
+  - The theorems that took an instance `NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat`, such as `bootstrapFor_valid` and `SigningRequest.ofJson_toJson`, no longer take it.
+  - In the Engine API, `engine_newPayloadV6`, `engine_forkchoiceUpdatedV5`, `PayloadAttributesV5`, `PayloadStatusV2` and `engine_getInclusionListV1` are removed: the Bogotá document of execution-apis defines them for EIP-7805 only.
+    EthLib defines versions 1 to 5 of `engine_newPayload` and versions 1 to 4 of `engine_forkchoiceUpdated`.
+    `exists_acceptsNewPayloadFork_iff`, `acceptsNewPayloadFork_eq_true_iff`, `attributesTakeFork_eq_true_iff` and `exists_attributesTakeFork_iff` now end before Hegotá: some version takes a fork exactly when the fork is from Paris to Glamsterdam.
+    No version takes a payload or attributes of Hegotá yet, so Heze calls no version of `engine_newPayload` (`newPayloadVersion .hegota = 0`).
+    So `exists_acceptsNewPayloadFork_newPayloadVersion` now needs a fork before Hegotá, and `executionEngine_accepts_iff_of_gloas` and `fork_of_payloadBlock_of_gloas` lose the hypothesis `before`.
+    `PayloadAttributes` loses `inclusionListTransactions`, `attributesForkAt` maps Hegotá to the structure of Glamsterdam, and the input of a payload ID loses its inclusion list part.
+    `newPayloadParams_json` loses the hypothesis `below`, and the theorems of the consensus route lose the argument `inclusionList`.
+  - The Heze vectors of consensus-specs v1.7.0-beta.5 encode the bid of EIP-7805.
+    So the vendored Heze cases that hold a state, a block, a body or a bid are removed, with the `ssz_static` Heze cases of those containers and of `InclusionList` and `SignedInclusionList`.
+  - Migration: drop the inclusion list arguments and calls, and any handling of the codes 43 to 52 of `ForkChoiceError` and 15 of `ValidatorDutyError`.
+
 - In Lean, gossip now rejects a vote from a future slot with a wrong committee index or subnet ([#6364](https://github.com/ethereum/EthLib/pull/6364)).
   Before, it ignored such a vote.
   consensus-specs checks the committee index, and on a subnet the subnet, against the head state before the clock, and EthLib now does the same.
@@ -4681,6 +4721,7 @@ Not yet released.
   `processEth1DataReset_total` (`Consensus/Proofs/Transition/Totality/Slot.lean`) takes the premise `period : preset.EPOCHS_PER_ETH1_VOTING_PERIOD ≠ 0`; the epoch totality theorems read it from `Preset.DivisorsPositive`, so their statements do not change.
   `processEth1DataReset_eq_error_iff` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) states that the step fails exactly with the overflow error when the next epoch reaches `2^64`, and otherwise exactly with the division-by-zero error when the period is 0.
   Migration: pass `period`, for example `by decide` for a named preset, or `positive.votingPeriod` from `Preset.DivisorsPositive`.
+
 - In Lean, the consensus reward helpers now reject a missing reward, penalty or balance, which they read as zero before ([#6358](https://github.com/ethereum/EthLib/pull/6358)).
   The source indexes those lists, and a missing entry raises there.
   `applyDeltas` (`Consensus/Transition/EpochRewards.lean`) reads both amounts with `rewardEntry`, which fails on a missing entry, so `applyDeltas_eq_ok_iff` now includes both array bounds, and `applyAllDeltas_exists_ok` requires both arrays to cover the registry.

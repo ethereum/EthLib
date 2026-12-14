@@ -14,8 +14,9 @@ from .containers import FORKS
 
 CASES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork" / "minimal"
 
-# The forks of the beacon chain in order.
-ORDER = tuple(FORKS)
+# The forks of the beacon chain in order, each with an upgrade case to read a state from.
+# The Heze cases of the release hold EIP-7805, which Heze dropped, so Heze has none.
+ORDER = tuple(fork for fork in FORKS if fork != "heze")
 
 # Each query that a fork adds, with that fork; the key of the field in the state is the query.
 SINCE = {
@@ -167,9 +168,7 @@ def test_randao_refuses_an_overwritten_epoch(fork: str) -> None:
 def test_field_of_a_later_fork(query: str, fork: str) -> None:
     field = _json(fork)[query]
     assert len(field) > 0
-    # The schema names no consensus version for Heze, so its answers carry none.
-    version = {} if fork == "heze" else {"version": fork}
-    assert _query(fork, query) == {**version, "data": field}
+    assert _query(fork, query) == {"version": fork, "data": field}
 
 
 @pytest.mark.parametrize(("query", "fork"), BEFORE)

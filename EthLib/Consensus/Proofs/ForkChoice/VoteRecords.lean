@@ -82,10 +82,7 @@ theorem Handles.latestMessages_rank {config : Config} {checks : SignatureChecks}
     obtain ⟨_, _, rfl⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes voted
     exact ⟨old, found, UInt64.le_refl _⟩
   | envelope _ accepted =>
-    obtain ⟨_, _, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
-    exact ⟨old, found, UInt64.le_refl _⟩
-  | inclusionList _ accepted =>
-    obtain ⟨_, _, rfl⟩ := Store.onInclusionList_ok _ accepted
+    obtain ⟨_, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
     exact ⟨old, found, UInt64.le_refl _⟩
 
 /-- Along an execution, a store keeps each latest vote, or holds one of a later rank.

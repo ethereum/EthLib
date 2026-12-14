@@ -37,8 +37,6 @@ def updateJson {fork : Fork} (update : ForkchoiceState) (attributes : PayloadAtt
   -- The withdrawals appear from Capella, and the parent beacon block root from Deneb.
   --
   -- From Gloas the slot number and the target gas limit appear.
-  --
-  -- From Heze the payload attributes also hold the transactions of the inclusion lists, in hex.
   Json.mkObj ([("forkchoiceState", forkchoiceStateJson update),
     ("payloadAttributes", payloadAttributesJson attributes)] ++ others)
 

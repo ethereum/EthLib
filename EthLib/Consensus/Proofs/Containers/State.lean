@@ -166,7 +166,6 @@ instance : NeZero (2 * Preset.mainnet.SLOTS_PER_EPOCH.toNat) := ⟨by decide⟩
 instance : NeZero
     ((Preset.mainnet.MIN_SEED_LOOKAHEAD.toNat + 2) * Preset.mainnet.SLOTS_PER_EPOCH.toNat) :=
   ⟨by decide⟩
-instance : NeZero Preset.mainnet.INCLUSION_LIST_COMMITTEE_SIZE.toNat := ⟨by decide⟩
 
 -- They are positive in the minimal preset too.
 
@@ -183,7 +182,6 @@ instance : NeZero (2 * Preset.minimal.SLOTS_PER_EPOCH.toNat) := ⟨by decide⟩
 instance : NeZero
     ((Preset.minimal.MIN_SEED_LOOKAHEAD.toNat + 2) * Preset.minimal.SLOTS_PER_EPOCH.toNat) :=
   ⟨by decide⟩
-instance : NeZero Preset.minimal.INCLUSION_LIST_COMMITTEE_SIZE.toNat := ⟨by decide⟩
 
 /-- Before Gloas, a state is sized, since the preset bounds every count in it. -/
 theorem BeaconState.sized_of_lt [LawfulSszType (BeaconState preset fork)]
@@ -215,7 +213,6 @@ variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTE
   [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat)]
   [NeZero preset.PTC_SIZE.toNat] [NeZero (2 * preset.SLOTS_PER_EPOCH.toNat)]
   [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)]
-  [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat]
 
 -- The fields of every fork make a tuple of forty-nine, beyond the default size of the search.
 set_option synthInstance.maxSize 512 in

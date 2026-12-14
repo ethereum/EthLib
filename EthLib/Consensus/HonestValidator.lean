@@ -44,10 +44,6 @@ The later forks, up to Heze, change none of these duties and only add others.
 
 Gloas adds the payload timeliness duties and the preferences of proposers.
 
-Heze adds the inclusion list committee and the signed inclusion list.
-
-It also adds the view of the lists that a proposer and a builder put in the payload and the bid.
-
 The steps that read the network or the execution layer are not specified here.
 
 The choice of a head is one of them.
@@ -97,12 +93,10 @@ inductive ValidatorDutyError where
   | pendingPayloadStatus (slot headSlot : Slot)
   /-- The aggregate signature is the point at infinity, so the aggregate is not broadcast. -/
   | aggregateAtInfinity
-  /-- From Heze: an inclusion list holds more transactions than a payload may.
 
-  The error gives the count of transactions, then the limit. -/
-  | tooManyTransactions (count limit : Nat)
+/-- The code of an error at the C boundary, one for each constructor.
 
-/-- The code of an error at the C boundary, one for each constructor. -/
+The code 15 is retired, and no constructor takes it again. -/
 def ValidatorDutyError.code : ValidatorDutyError → UInt32
   | .accessor _ => 1
   | .ssz _ => 2
@@ -118,7 +112,6 @@ def ValidatorDutyError.code : ValidatorDutyError → UInt32
   | .indexOutOfRange .. => 12
   | .pendingPayloadStatus .. => 13
   | .aggregateAtInfinity => 14
-  | .tooManyTransactions .. => 15
 
 /-- The message of an error, with the values that its check compared. -/
 instance : ToString ValidatorDutyError where
@@ -145,8 +138,6 @@ instance : ToString ValidatorDutyError where
       s!"the head block at slot {headSlot}, not the slot {slot} of the vote, " ++
         "has a pending payload status"
     | .aggregateAtInfinity => "the aggregate signature is the point at infinity"
-    | .tooManyTransactions count limit =>
-      s!"{count} inclusion list transactions exceed the limit {limit}"
 
 /-! ## Assignments -/
 
@@ -472,88 +463,5 @@ def getSignedProposerPreferences (config : Config) (store : Store preset fork)
   let message := { dependentRoot, proposalSlot, validatorIndex, feeRecipient, targetGasLimit }
   -- The preferences with their signature.
   return { message, signature := ← getProposerPreferencesSignature config state message key }
-
-/-! ## Inclusion lists -/
-
-/-- From Heze: the signed inclusion list of a committee member for a slot, on the chain of a head.
-
-The member sends it during that slot, by the deadline of inclusion lists.
-
-The dependent root is the block that fixes the committees of the epoch of the slot, on that chain.
-
-The transactions are those that the execution layer offers from its mempool.
-
-More of them than the limit of the transactions of a payload are an error. -/
-def getSignedInclusionList (config : Config) (store : Store preset fork)
-    (state : BeaconState preset fork) (headRoot : Root) (slot : Slot)
-    (validatorIndex : ValidatorIndex) (transactions : List InclusionListTransaction)
-    (key : Signatures.SecretKey) : Except ValidatorDutyError (SignedInclusionList preset) := do
-  -- The dependent root of the epoch of the slot, on the chain of the head.
-  let dependentRoot ← (store.getShufflingDependentRoot headRoot
-    (computeEpochAtSlot preset slot)).mapError .forkChoice
-  -- The list names the slot, the member, that root and the transactions.
-  --
-  -- More transactions than the limit of a payload are an error.
-  let limit := preset.MAX_TRANSACTIONS_PER_PAYLOAD.toNat
-  if within : transactions.toArray.size ≤ limit then
-    let message : InclusionList preset :=
-      { slot, validatorIndex, dependentRoot, transactions := ⟨transactions.toArray, within⟩ }
-    -- The signature of the list by the member.
-    let signature ← (getInclusionListSignature config state message key).mapError fun
-      | .root error => .ssz error
-      | .bls error => .bls error
-    return { message, signature }
-  else throw (.tooManyTransactions transactions.length limit)
-
-/-- From Heze: the key of the inclusion lists that a payload of a slot answers to.
-
-A slot 0 has no slot before it, and that is an error. -/
-def inclusionListKey (store : Store preset fork) (parentRoot : Root) (slot : Slot) :
-    Except ValidatorDutyError (Slot × Root) := do
-  -- The slot `s - 1` before the slot `s`.
-  let previous ← (subChecked slot 1).mapError .arith
-  -- The dependent root of the epoch of `s - 1`, on the chain of the parent block.
-  let dependentRoot ← (store.getShufflingDependentRoot parentRoot
-    (computeEpochAtSlot preset previous)).mapError .forkChoice
-  -- The key is `s - 1` with that root.
-  return (previous, dependentRoot)
-
-/-- From Heze: the transactions that a proposer asks its payload to include, on a head.
-
-The payload is for the slot of the state.
-
-They come from every valid list that the proposer saw, timely or not, without equivocators. -/
-def getPayloadInclusionListTransactions (store : Store preset fork) (heze : .hegota ≤ fork)
-    (state : BeaconState preset fork) (headRoot : Root) :
-    Except ValidatorDutyError (List InclusionListTransaction) := do
-  -- The key of the lists for the slot of the state, on the chain of the head.
-  let (previous, dependentRoot) ← inclusionListKey store headRoot state.slot
-  -- The transactions of the lists under that key, timely or not, without equivocators.
-  return (store.inclusionLists heze).transactions previous dependentRoot false
-
-/-- From Heze: the bits that a builder sets in its bid, from the lists it saw. -/
-def getBidInclusionListBits (store : Store preset fork) (heze : .hegota ≤ fork)
-    (state : BeaconState preset fork) (bid : ExecutionPayloadBid preset fork) :
-    Except ValidatorDutyError (InclusionListBits preset) := do
-  -- The key of the lists for the slot of the bid, on the chain of its parent block.
-  let (previous, dependentRoot) ← inclusionListKey store bid.parentBlockRoot bid.slot
-  -- The inclusion list committee of the slot before the bid.
-  let committee ← (getInclusionListCommittee state previous).mapError .accessor
-  -- A seat is set when its member sent a list that counts under the key, timely or not.
-  return (store.inclusionLists heze).bits committee previous dependentRoot false
-
-/-- From Heze: whether the bits of a bid cover every list that the proposer saw.
-
-A proposer includes only a bid whose bits set every seat whose member sent a list that counts. -/
-def isBidInclusionListInclusive (store : Store preset fork) (heze : .hegota ≤ fork)
-    (state : BeaconState preset fork) (bid : ExecutionPayloadBid preset fork) :
-    Except ValidatorDutyError Bool := do
-  -- The key of the lists for the slot of the bid, on the chain of its parent block.
-  let (previous, dependentRoot) ← inclusionListKey store bid.parentBlockRoot bid.slot
-  -- The inclusion list committee of the slot before the bid.
-  let committee ← (getInclusionListCommittee state previous).mapError .accessor
-  -- Each seat that the lists seen set, timely or not, is set in the bits of the bid.
-  return (store.inclusionLists heze).isInclusive committee previous dependentRoot
-    (bid.inclusionListBits heze) false
 
 end EthLib.Consensus

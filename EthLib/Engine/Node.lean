@@ -21,7 +21,6 @@ Sources, at commit `1ca0818` of execution-apis:
 - the method [`engine_getPayloadV1`][get] of Paris
 - the [payload building][building] of Paris, which the builds follow
 - the method [`engine_forkchoiceUpdatedV4`][fcu4] of Amsterdam, whose custody set the node adopts
-- the method [`engine_forkchoiceUpdatedV5`][fcu5] of Bogota, which follows version 4
 
 The custody set comes from the [Engine API extensions][eip8070] of EIP-8070, at commit `edba685`.
 
@@ -33,7 +32,6 @@ At that commit the EIP is in Last Call, so its text may still change.
 [get]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#engine_getpayloadv1
 [building]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#payload-building
 [fcu4]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#engine_forkchoiceupdatedv4
-[fcu5]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_forkchoiceupdatedv5
 [eip8070]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#engine-api-extensions
 -/
 

@@ -20,9 +20,7 @@ It refuses every other block.
 
 An invalid payload keeps the answer of each root whose block stays in the store.
 
-Recording whether a validated payload satisfies its inclusion lists keeps each bootstrap answer.
-
-So a bootstrap served after either step on a reachable store starts a light client too.
+So a bootstrap served after that step on a reachable store starts a light client too.
 -/
 
 @[expose] public section
@@ -44,7 +42,7 @@ It needs the sizes of the preset that the block and the state hold to be nonzero
 It needs the state type to be lawful. -/
 theorem bootstrapFor_valid_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
-    [NeZero preset.PTC_SIZE.toNat] [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat]
+    [NeZero preset.PTC_SIZE.toNat]
     [LawfulSszType (BeaconState preset fork)]
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
     {bootstrap : LightClientBootstrap preset fork}
@@ -80,7 +78,7 @@ It holds for a store of any fork from Altair.
 It holds under any schedule that puts Electra at or before Fulu, and Gloas at or before Heze. -/
 theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
-    [NeZero preset.PTC_SIZE.toNat] [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat]
+    [NeZero preset.PTC_SIZE.toNat]
     [LawfulSszType (BeaconState preset fork)]
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The anchor state sits at the slot of the anchor block.
@@ -132,7 +130,7 @@ That case is a block whose fork is not the fork that the schedule gives at its s
 It needs the state type to be lawful, and the sizes of the preset in the block to be nonzero. -/
 theorem bootstrapFor_error_iff_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
-    [NeZero preset.PTC_SIZE.toNat] [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat]
+    [NeZero preset.PTC_SIZE.toNat]
     [LawfulSszType (BeaconState preset fork)]
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The anchor state sits at the slot of the anchor block.
@@ -174,17 +172,6 @@ theorem bootstrapFor_onInvalidPayload {invalid : BeaconBlock preset fork}
     rw [blocks, states]
   · simp [Std.TreeMap.contains_eq_isSome_getElem?, gone] at kept
 
-/-- Recording whether a validated payload satisfies its inclusion lists keeps each bootstrap answer.
-
-Each root gets the same bootstrap or the same refusal as before. -/
-theorem bootstrapFor_recordValidatedInclusionListSatisfaction {heze : .hegota ≤ fork}
-    {validated : Root} {satisfied : Bool} {after : Store preset fork}
-    (recorded :
-      store.recordValidatedInclusionListSatisfaction heze validated satisfied = .ok after)
-    (root : Root) : bootstrapFor config after root = bootstrapFor config store root := by
-  obtain rfl := Store.recordValidatedInclusionListSatisfaction_eq recorded
-  rfl
-
 /-- A bootstrap served after an invalid payload on a reachable store starts a light client.
 
 That light client trusts the block of the bootstrap.
@@ -194,7 +181,7 @@ It needs the sizes of the preset that the block and the state hold to be nonzero
 It needs the state type to be lawful. -/
 theorem bootstrapFor_valid_of_onInvalidPayload [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
-    [NeZero preset.PTC_SIZE.toNat] [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat]
+    [NeZero preset.PTC_SIZE.toNat]
     [LawfulSszType (BeaconState preset fork)]
     (reachable : Store.Reachable config anchorState anchorBlock store)
     {invalid : BeaconBlock preset fork} {latestValidHash : Option Hash32}
@@ -216,33 +203,5 @@ theorem bootstrapFor_valid_of_onInvalidPayload [NeZero preset.BYTES_PER_LOGS_BLO
     cases served
   · exact bootstrapFor_valid_of_reachable reachable ordered
       ((bootstrapFor_onInvalidPayload invalidated kept).symm.trans served)
-
-/-- A bootstrap served after an inclusion list record on a reachable store starts a light client.
-
-That light client trusts the block of the bootstrap.
-
-It needs the sizes of the preset that the block and the state hold to be nonzero.
-
-It needs the state type to be lawful. -/
-theorem bootstrapFor_valid_of_recordValidatedInclusionListSatisfaction
-    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
-    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
-    [NeZero preset.PTC_SIZE.toNat] [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat]
-    [LawfulSszType (BeaconState preset fork)]
-    (reachable : Store.Reachable config anchorState anchorBlock store)
-    {heze : .hegota ≤ fork} {validated : Root} {satisfied : Bool} {after : Store preset fork}
-    (recorded :
-      store.recordValidatedInclusionListSatisfaction heze validated satisfied = .ok after)
-    {root : Root} {bootstrap : LightClientBootstrap preset fork}
-    -- The schedule puts the forks from Capella to Heze in order.
-    (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
-      config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
-      config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
-      config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
-      config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
-    (served : bootstrapFor config after root = .ok bootstrap) :
-    ∃ lightClient, initializeLightClientStore config root bootstrap = .ok lightClient :=
-  bootstrapFor_valid_of_reachable reachable ordered
-    ((bootstrapFor_recordValidatedInclusionListSatisfaction recorded root).symm.trans served)
 
 end EthLib.Consensus.BeaconApi

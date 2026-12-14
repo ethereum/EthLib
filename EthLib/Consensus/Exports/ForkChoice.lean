@@ -243,9 +243,7 @@ def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
       --
       -- The check of the sampled columns then passes or fails as the check of each column does.
       sampled := fun _ => returned.elim [] fun sidecars => sidecars.toList.map (·.index)
-      setup
-      -- The execution layer of the vectors finds that every payload satisfies its lists.
-      inclusionListSatisfied := fun _ _ => true }
+      setup }
     let mut outcome ← runForkChoiceStep config checks (adjust sources) store step
     -- The operations of a block run only once the store admits it, before any verdict on it.
     let mut carried : Array StepOutcome := #[]

@@ -96,6 +96,26 @@ CONTAINERS = {
     "SignedExecutionPayloadEnvelope": ("gloas", None),
     "ProposerPreferences": ("gloas", None),
     "SignedProposerPreferences": ("gloas", None),
-    "InclusionList": ("heze", None),
-    "SignedInclusionList": ("heze", None),
 }
+
+# The containers that hold a bid, whose Heze cases EthLib does not run.
+# The Heze cases of the pinned release still hold the inclusion list bits of EIP-7805 in the bid.
+# Heze dropped them after that release, so these cases wait for a later release.
+NO_HEZE_CASES = frozenset(
+    {
+        "BeaconBlockBody",
+        "BeaconBlock",
+        "SignedBeaconBlock",
+        "BeaconState",
+        "ExecutionPayloadBid",
+        "SignedExecutionPayloadBid",
+    }
+)
+
+
+def case_forks(container: str) -> tuple[str, ...]:
+    """The forks, as consensus-specs names them, whose cases of a container EthLib runs."""
+    first, dropped = CONTAINERS[container]
+    forks = list(FORKS)
+    held = forks[forks.index(first) : len(forks) if dropped is None else forks.index(dropped)]
+    return tuple(fork for fork in held if fork != "heze" or container not in NO_HEZE_CASES)

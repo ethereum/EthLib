@@ -271,12 +271,6 @@ def get_client_version(
     return _native.engine_get_client_version(code, name, version, commit, request)
 
 
-def get_inclusion_list(candidates: Sequence[bytes], method: str, params: Params) -> list[str]:
-    """The answer to an `engine_getInclusionListV1` call, from candidates in the node's order."""
-    request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
-    return _native.engine_get_inclusion_list(list(candidates), request)
-
-
 def run_node(
     config: dict[str, Any],
     state: bytes,
@@ -485,7 +479,6 @@ __all__ = [
     "exchange_transition_configuration",
     "exchange_capabilities",
     "get_client_version",
-    "get_inclusion_list",
     "run_node",
     "error_object",
     "WithdrawalEntry",

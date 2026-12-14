@@ -71,7 +71,7 @@ def test_every_group_has_a_runner_or_a_plan() -> None:
 # A mainnet fork choice or optimistic sync case holds an anchor state of that size too.
 # The mainnet archive has no reorg, withholding or deposit reorg case.
 # It has merge blocks only at Bellatrix.
-# At Gloas and Heze it has no proposer head, filtered tree or proposer boost case either.
+# At Gloas it has no proposer head, filtered tree or proposer boost case either.
 # A mainnet gossip case holds an anchor state of a few hundred kilobytes too.
 # The custody cases of Gloas and Heze repeat those of Fulu.
 # Only the fork name in their manifest differs, so only the Fulu cases are vendored.
@@ -91,7 +91,7 @@ NOT_VENDORED = (
     }
     | {
         f"mainnet/{fork}/fork/fork"
-        for fork in ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze")
+        for fork in ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas")
     }
     | {
         f"mainnet/{fork}/operations/{handler}"
@@ -119,13 +119,13 @@ NOT_VENDORED = (
         if handler not in ("deposit_with_reorg", "reorg", "withholding", "optimistic")
         and handler not in ("filter_node_tree_variants", "should_apply_proposer_boost")
         and (handler != "on_merge_block" or fork == "bellatrix")
-        and (handler != "get_proposer_head" or fork not in ("gloas", "heze"))
-        and (handler not in GLOAS_FORK_CHOICE or fork in ("gloas", "heze"))
+        and (handler != "get_proposer_head" or fork != "gloas")
+        and (handler not in GLOAS_FORK_CHOICE or fork == "gloas")
     }
     | {
         f"mainnet/{fork}/sync/optimistic"
         for fork in FORK_CHOICE_FORKS
-        if fork not in ("altair", "gloas", "heze")
+        if fork not in ("altair", "gloas")
     }
     | {
         f"mainnet/{fork}/networking/gossip_{topic}"

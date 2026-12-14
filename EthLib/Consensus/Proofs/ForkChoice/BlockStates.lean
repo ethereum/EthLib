@@ -84,10 +84,6 @@ theorem Store.Reachable.anchor_known
     obtain ⟨-, blocks, -⟩ := Store.onExecutionPayloadEnvelope_frame accepted
     obtain ⟨r, h, f⟩ := ih
     exact ⟨r, h, blocks ▸ f⟩
-  | inclusionList _ accepted ih =>
-    obtain ⟨-, blocks, -⟩ := Store.onInclusionList_frame accepted
-    obtain ⟨r, h, f⟩ := ih
-    exact ⟨r, h, blocks ▸ f⟩
 
 /-- A handler that keeps the blocks and the block states keeps the states from the parents. -/
 private theorem Store.BlockStatesFromParents.of_maps {allowed : SignatureChecks → Prop}
@@ -186,9 +182,6 @@ theorem Store.Reachable.blockStatesFromParents
     exact .of_maps blocks states ih
   | envelope _ accepted ih =>
     obtain ⟨-, blocks, states⟩ := Store.onExecutionPayloadEnvelope_frame accepted
-    exact .of_maps blocks states ih
-  | inclusionList _ accepted ih =>
-    obtain ⟨-, blocks, states⟩ := Store.onInclusionList_frame accepted
     exact .of_maps blocks states ih
 
 /-- A property holds at each held state when it holds at the anchor state and follows the blocks.
@@ -289,9 +282,6 @@ theorem Store.ForwardReachableWith.blockStatesFromParents {checks : SignatureChe
   | envelope _ accepted ih =>
     obtain ⟨-, blocks, states⟩ := Store.onExecutionPayloadEnvelope_frame accepted
     exact .of_maps blocks states ih
-  | inclusionList _ accepted ih =>
-    obtain ⟨-, blocks, states⟩ := Store.onInclusionList_frame accepted
-    exact .of_maps blocks states ih
 
 /-- A handler that changes neither the block states nor the clock keeps their slot bound. -/
 private theorem blockStates_le_of_same {after : Store preset fork}
@@ -367,9 +357,6 @@ theorem Store.ForwardReachable.slot_le_of_blockState_of_getCurrentSlot
   | envelope _ accepted ih =>
     exact blockStates_le_of_same (Store.onExecutionPayloadEnvelope_frame accepted).2.2
       (Store.onExecutionPayloadEnvelope_sameClock accepted) ih
-  | inclusionList _ accepted ih =>
-    exact blockStates_le_of_same (Store.onInclusionList_frame accepted).2.2
-      (Store.onInclusionList_sameClock accepted) ih
 
 /-- A forward store has a current slot no earlier than any held block or block state. -/
 theorem Store.ForwardReachable.slots_le_current

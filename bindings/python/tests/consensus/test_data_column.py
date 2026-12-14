@@ -221,7 +221,7 @@ def test_sidecars_from_column_sidecar(preset, case):
 
 def _valid_gloas_messages() -> list[pytest.ParameterSet]:
     params = []
-    for gloas in ("gloas", "heze"):
+    for gloas in ("gloas",):
         for case in _gossip_case_dirs(gloas):
             for message in as_list(yaml_values.load(case / "meta.yaml"), "messages"):
                 if as_str(message, "expected") == "valid":

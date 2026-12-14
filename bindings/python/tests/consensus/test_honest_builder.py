@@ -15,14 +15,10 @@ FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork_choi
 CASE = "fork_choice/on_execution_payload_envelope/pyspec_tests/on_execution_payload_envelope_valid"
 
 # The name of each fork in EthLib, by its name in the cases.
-NAMES = {"gloas": "glamsterdam", "heze": "hegota"}
+NAMES = {"gloas": "glamsterdam"}
 
 # The builder index of a proposer that builds its own payload.
 SELF_BUILD = 2**64 - 1
-
-# From Heze a bid has one bit for each of the 16 members of the inclusion list committee.
-# No member of the case sent a list.
-NO_BITS = {"gloas": None, "heze": bytes(2)}
 
 # The builder index sits after four 32-byte fields, an address and the gas limit of a bid.
 # The value sits after the builder index and the slot.
@@ -78,7 +74,7 @@ def fee_recipient(fork: str) -> bytes:
     return payload[32:52]
 
 
-def self_built(fork: str, bits: bytes | None = None) -> bytes:
+def self_built(fork: str) -> bytes:
     _, payload, requests = envelope(fork)
     return consensus.get_self_built_execution_payload_bid(
         "minimal",
@@ -88,13 +84,10 @@ def self_built(fork: str, bits: bytes | None = None) -> bytes:
         requests,
         b"",
         fee_recipient(fork),
-        bits,
     )
 
 
-def bid(
-    fork: str, builder_index: int, value: int, slot: int = 1, bits: bytes | None = None
-) -> bytes:
+def bid(fork: str, builder_index: int, value: int, slot: int = 1) -> bytes:
     _, payload, requests = envelope(fork)
     return consensus.get_execution_payload_bid(
         "minimal",
@@ -107,11 +100,10 @@ def bid(
         fee_recipient(fork),
         builder_index,
         value,
-        bits,
     )
 
 
-@pytest.mark.parametrize("fork", ["gloas", "heze"])
+@pytest.mark.parametrize("fork", ["gloas"])
 def test_envelope_of_the_case(fork: str):
     message, payload, requests = envelope(fork)
     built = consensus.get_execution_payload_envelope(
@@ -120,21 +112,20 @@ def test_envelope_of_the_case(fork: str):
     assert built == message
 
 
-@pytest.mark.parametrize("fork", ["gloas", "heze"])
+@pytest.mark.parametrize("fork", ["gloas"])
 def test_self_built_bid_of_the_case(fork: str):
     # The block of the case carries the self-built bid of its proposer.
-    signed = self_built(fork, NO_BITS[fork])
+    signed = self_built(fork)
     assert signed in signed_block(fork)
     # The signature is the signature at infinity.
     assert signed[4:SIGNED_BID_HEAD] == bytes([0xC0]) + bytes(95)
 
 
-@pytest.mark.parametrize("fork", ["gloas", "heze"])
+@pytest.mark.parametrize("fork", ["gloas"])
 def test_bid_of_a_builder(fork: str):
-    bits = NO_BITS[fork]
-    message = self_built(fork, bits)[SIGNED_BID_HEAD:]
-    assert bid(fork, SELF_BUILD, 0, bits=bits) == message
-    built = bid(fork, 7, 1_000, bits=bits)
+    message = self_built(fork)[SIGNED_BID_HEAD:]
+    assert bid(fork, SELF_BUILD, 0) == message
+    built = bid(fork, 7, 1_000)
     assert built[:BUILDER_AT] == message[:BUILDER_AT]
     assert built[BUILDER_AT : BUILDER_AT + 8] == (7).to_bytes(8, "little")
     assert built[BUILDER_AT + 8 : VALUE_AT] == message[BUILDER_AT + 8 : VALUE_AT]
@@ -165,59 +156,6 @@ def test_fork_without_a_bid(fork: str):
 def test_fork_without_an_envelope(fork: str):
     with raises(SszError, f"no execution payload envelope at {fork}") as info:
         consensus.get_execution_payload_envelope("minimal", fork, b"", b"", b"")
-    assert info.value.code == 0
-
-
-def test_inclusion_list_bits_before_heze():
-    with raises(SszError, "no inclusion list bits at glamsterdam") as info:
-        self_built("gloas", bytes(2))
-    assert info.value.code == 0
-    with raises(SszError, "no inclusion list bits at glamsterdam") as info:
-        bid("gloas", 7, 0, bits=bytes(2))
-    assert info.value.code == 0
-
-
-@pytest.mark.parametrize("bits", [None, b""], ids=["none", "empty"])
-def test_inclusion_list_bits_missing_from_heze(bits: bytes | None):
-    with raises(SszError, "inclusion list bits are required at hegota") as info:
-        self_built("heze", bits)
-    assert info.value.code == 0
-    with raises(SszError, "inclusion list bits are required at hegota") as info:
-        bid("heze", 7, 0, bits=bits)
-    assert info.value.code == 0
-
-
-def test_inclusion_list_bits_left_out_at_heze():
-    _, payload, requests = envelope("heze")
-    inputs = (builder_state("heze"), payload, requests, b"")
-    with raises(SszError, "inclusion list bits are required at hegota") as info:
-        consensus.get_self_built_execution_payload_bid(
-            "minimal", "hegota", *inputs, fee_recipient("heze")
-        )
-    assert info.value.code == 0
-    with raises(SszError, "inclusion list bits are required at hegota") as info:
-        consensus.get_execution_payload_bid(
-            "minimal", "hegota", *inputs, 1, fee_recipient("heze"), 7, 0
-        )
-    assert info.value.code == 0
-
-
-def test_inclusion_list_bits_in_the_bid():
-    # The bits are the last fixed field of the bid, and no blob commitment follows them.
-    bits = bytes([0x01, 0x80])
-    assert bid("heze", 7, 0, bits=bits).endswith(bits)
-    assert self_built("heze", bits).endswith(bits)
-
-
-# The bits of the 16 members take 2 bytes.
-@pytest.mark.parametrize("size", [1, 3], ids=["short", "long"])
-def test_inclusion_list_bits_of_the_wrong_length(size: int):
-    message = f"input rejected: EthLib.Serialization.Ssz.Err.scope 2 {size}"
-    with raises(SszError, message) as info:
-        self_built("heze", bytes(size))
-    assert info.value.code == 0
-    with raises(SszError, message) as info:
-        bid("heze", 7, 0, bits=bytes(size))
     assert info.value.code == 0
 
 

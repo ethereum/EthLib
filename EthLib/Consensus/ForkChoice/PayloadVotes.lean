@@ -111,18 +111,6 @@ def shouldBuildOnFull (gloas : .glamsterdam ≤ fork) (head : ForkChoiceNode) (s
   if ← store.payloadDataAvailability gloas head.root false then return false
   return true
 
-/-- From Heze: whether the payload of a block is verified and satisfied its inclusion lists.
-
-The store must hold the answer for the block, else it is an error. -/
-def isPayloadInclusionListSatisfied (heze : .hegota ≤ fork) (root : Root) :
-    Except ForkChoiceError Bool := do
-  -- The answer that the store recorded for the block.
-  let some satisfied := (store.payloadInclusionListSatisfaction heze)[root]?
-    | throw (.unknownInclusionListSatisfaction root)
-  -- A payload that is not verified does not count as satisfying them.
-  if !store.isPayloadVerified (Nat.le_trans (by decide) heze) root then return false
-  return satisfied
-
 /-- Whether to extend the payload of a block from the previous slot.
 
 The block must be from the previous slot. -/
@@ -135,9 +123,6 @@ def shouldExtendPayload (gloas : .glamsterdam ≤ fork) (root : Root) :
   if nextSlot ≠ currentSlot then throw (.notPreviousSlot root block.slot currentSlot)
   -- A payload that the store has not verified is not extended.
   if !store.isPayloadVerified gloas root then return false
-  -- From Heze, neither is a payload that did not satisfy its inclusion lists.
-  if heze : .hegota ≤ fork then
-    if !(← store.isPayloadInclusionListSatisfied heze root) then return false
   let proposerRoot := store.proposerBoostRoot
   -- A payload that the committee finds on time and with its data available is extended.
   let payloadIsTimely ← store.payloadTimeliness gloas root true

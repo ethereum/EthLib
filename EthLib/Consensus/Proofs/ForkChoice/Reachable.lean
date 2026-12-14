@@ -231,12 +231,6 @@ inductive Reachable (config : Config) (anchorState : BeaconState preset fork)
     Reachable config anchorState anchorBlock store →
       store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after →
       Reachable config anchorState anchorBlock after
-  /-- From Heze, the store after an inclusion list. -/
-  | inclusionList {store after : Store preset fork} {checks : SignatureChecks}
-      {heze : .hegota ≤ fork} {signed : SignedInclusionList preset} :
-    Reachable config anchorState anchorBlock store →
-      store.onInclusionList config checks heze signed = .ok after →
-      Reachable config anchorState anchorBlock after
 
 variable {config : Config} {anchorState : BeaconState preset fork}
   {anchorBlock : BeaconBlock preset fork}
@@ -260,7 +254,6 @@ theorem Reachable.root (reachable : Reachable config anchorState anchorBlock sto
     exact holds ((onPayloadAttestationMessage_onlyPtcVotes voted).frame.2.1 ▸ found)
   | envelope _ accepted holds =>
     exact holds ((onExecutionPayloadEnvelope_frame accepted).2.1 ▸ found)
-  | inclusionList _ accepted holds => exact holds ((onInclusionList_frame accepted).2.1 ▸ found)
   | @block before _ checks sources signed _ added holds =>
     rcases onBlock_same_or_insert added with same | ⟨blockRoot, hashed, -, blocks, -⟩
     · exact holds (same ▸ found)
@@ -307,11 +300,6 @@ theorem Reachable.known_of_blockState
     exact ih found
   | envelope _ accepted ih =>
     obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
-    rw [states] at found
-    rw [blocks]
-    exact ih found
-  | inclusionList _ accepted ih =>
-    obtain ⟨-, blocks, states⟩ := onInclusionList_frame accepted
     rw [states] at found
     rw [blocks]
     exact ih found
@@ -367,10 +355,6 @@ theorem Reachable.parentRoot_of_unknown_parent
     have blocks := (onExecutionPayloadEnvelope_frame accepted).2.1
     rw [blocks] at found unknown
     exact holds found unknown
-  | inclusionList _ accepted holds =>
-    have blocks := (onInclusionList_frame accepted).2.1
-    rw [blocks] at found unknown
-    exact holds found unknown
   | @block before after checks sources signed earlier added holds =>
     rcases onBlock_same_or_insert added with
       same | ⟨blockRoot, -, new, blocks, pre, state, parentState, -, -⟩
@@ -423,9 +407,6 @@ theorem Reachable.linked (reachable : Reachable config anchorState anchorBlock s
     exact holds.imp (·.of_maps blocks states) (blocks ▸ ·)
   | envelope _ accepted holds =>
     obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
-    exact holds.imp (·.of_maps blocks states) (blocks ▸ ·)
-  | inclusionList _ accepted holds =>
-    obtain ⟨-, blocks, states⟩ := onInclusionList_frame accepted
     exact holds.imp (·.of_maps blocks states) (blocks ▸ ·)
   | @block before after checks sources signed _ added holds =>
     rcases onBlock_same_or_insert added with same | ⟨blockRoot, -, new, blocks, inserted⟩
@@ -526,7 +507,6 @@ theorem Reachable.oneGenesisTime (reachable : Reachable config anchorState ancho
     exact holds.of_states (onPayloadAttestationMessage_onlyPtcVotes voted).frame.2.2
   | envelope _ accepted holds =>
     exact holds.of_states (onExecutionPayloadEnvelope_frame accepted).2.2
-  | inclusionList _ accepted holds => exact holds.of_states (onInclusionList_frame accepted).2.2
   | @block before after checks sources signed _ added holds =>
     rcases onBlock_same_or_insert added with
       same | ⟨blockRoot, -, -, -, pre, state, parentState, transition, states⟩
@@ -586,9 +566,6 @@ theorem Reachable.statesKeepBids (reachable : Reachable config anchorState ancho
     exact holds.of_maps blocks states
   | envelope _ accepted holds =>
     obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
-    exact holds.of_maps blocks states
-  | inclusionList _ accepted holds =>
-    obtain ⟨-, blocks, states⟩ := onInclusionList_frame accepted
     exact holds.of_maps blocks states
   | @block before after checks sources signed _ added holds =>
     rcases onBlock_same_or_insert added with
@@ -726,9 +703,6 @@ theorem Reachable.statesKeepBidHashes (reachable : Reachable config anchorState 
   | envelope _ accepted holds =>
     obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
     exact holds.of_maps blocks states
-  | inclusionList _ accepted holds =>
-    obtain ⟨-, blocks, states⟩ := onInclusionList_frame accepted
-    exact holds.of_maps blocks states
   | block _ added holds => exact holds.onBlock added
 
 /-- From Gloas, a block that runs on the state of its parent builds on a hash of the parent's bid.
@@ -863,9 +837,6 @@ theorem Reachable.linkedBids (reachable : Reachable config anchorState anchorBlo
   | envelope _ accepted holds =>
     have blocks := (onExecutionPayloadEnvelope_frame accepted).2.1
     exact LinkedBids.of_blocks (holds (blocks ▸ unknown)) blocks
-  | inclusionList _ accepted holds =>
-    have blocks := (onInclusionList_frame accepted).2.1
-    exact LinkedBids.of_blocks (holds (blocks ▸ unknown)) blocks
   | @block before after checks sources signed earlier added holds =>
     -- The store before the block does not know the parent root of the anchor either.
     have unknownBefore : before.blocks[anchorBlock.parentRoot]? = none := by
@@ -944,9 +915,6 @@ private theorem Reachable.orphansLow (reachable : Reachable config anchorState a
     exact holds.of_maps blocks states
   | envelope _ accepted holds =>
     obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
-    exact holds.of_maps blocks states
-  | inclusionList _ accepted holds =>
-    obtain ⟨-, blocks, states⟩ := onInclusionList_frame accepted
     exact holds.of_maps blocks states
   | @block before after checks sources signed _ added holds =>
     rcases onBlock_same_or_insert added with same | ⟨blockRoot, -, new, blocks, inserted⟩
