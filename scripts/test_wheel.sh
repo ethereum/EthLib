@@ -19,6 +19,7 @@ cp -R "$project/EthLib" "$work_dir/EthLib"
 # The contract tests compare the method table with the C wrappers.
 cp -R "$project/bindings/contract" "$work_dir/bindings/contract"
 cp "$project"/bindings/python/*.c "$work_dir/bindings/python/"
+# The archive helper of the tests and the vector check load the fetcher from the scripts folder.
 mkdir -p "$work_dir/scripts"
 cp "$project/scripts/fetch_archives.py" "$work_dir/scripts/"
 # The pytest settings of the project are in pyproject.toml.
