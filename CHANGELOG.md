@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, what the pending deposits of an epoch do after a prefix of deposits to validators that exit and are not withdrawn ([#6275](https://github.com/ethereum/EthLib/pull/6275)).
+  `Consensus/Proofs/Transition/EpochPending.lean`: `processPendingDeposits_carries_available_of_exiting_prefix_below_limit` (new) shows that, below the per-epoch limit, a deposit beyond the churn after such a prefix stops the epoch, which then credits nothing, moves the prefix behind the rest of the queue and carries over all the churn available.
+  `processPendingDeposits_carries_zero_of_exiting_prefix_at_limit` (new) shows that a prefix of exactly the per-epoch limit moves behind the rest of the queue, credits nothing and carries over no churn.
+  No existing statement changes.
+
 - In Lean, when the ommer check of a block fails because the block holds too many ommers ([#6273](https://github.com/ethereum/EthLib/pull/6273)).
   `validateOmmers_eq_tooManyOmmers_iff` (new, `Execution/Proofs/Blocks/Ommers.lean`) states that it fails with the count error exactly when there are more than two ommers and every earlier check passes.
   The earlier checks are the ommers hash, and the number range and header checks of each ommer.
