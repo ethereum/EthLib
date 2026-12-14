@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, what the end of SELFDESTRUCT keeps and stops, and what a self-destructing account that names itself keeps ([#6322](https://github.com/ethereum/EthLib/pull/6322)).
+  `Execution/Proofs/Evm/Instructions/SelfDestruct.lean`: `getAccount_selfdestructTransfer_self_of_glamsterdam` (new) shows that from Glamsterdam an account that names itself as beneficiary keeps its nonce, balance and code hash, and `selfdestructTransfer_self_of_glamsterdam` now follows from it.
+  `finishSelfdestruct_balance_of_glamsterdam` (new) shows that from Glamsterdam the end of SELFDESTRUCT keeps the sum of the balances of the current account and the beneficiary, and every other account.
+  `running_finishSelfdestruct` (new) shows that the end stops the frame, and `isStatic_eq_false_of_finishSelfdestruct` (new) that it succeeds only outside a static frame.
+  The proof that SELFDESTRUCT in a static frame only adds reads now uses it.
+  No existing statement changes.
+
 - In Lean, how many custody groups at least `t` of `k` nodes hold, for any assignment of groups ([#6315](https://github.com/ethereum/EthLib/pull/6315)).
   `Consensus/Proofs/DataAvailability/CustodyThreshold.lean` (new module) defines four counts (new).
   `heldGroupCount` counts the groups of a node, and `custodyDegree` the holders of a group.

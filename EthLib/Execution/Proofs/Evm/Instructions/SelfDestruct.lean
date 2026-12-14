@@ -87,6 +87,22 @@ theorem finishSelfdestruct_steps {beneficiary : Address} {refund : Nat}
     exact ⟨⟨Bool.eq_false_iff.mpr dynamic, state, Base.mapError_ok_iff.mp stateOk⟩, rfl⟩
 
 omit [GasMeter Meter] in
+/-- The end of SELFDESTRUCT stops the frame. -/
+theorem running_finishSelfdestruct {beneficiary : Address} {refund : Nat}
+    {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
+    after.running = false := by
+  obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
+  rfl
+
+omit [GasMeter Meter] in
+/-- The end of SELFDESTRUCT succeeds only outside a static frame. -/
+theorem isStatic_eq_false_of_finishSelfdestruct {beneficiary : Address} {refund : Nat}
+    {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
+    evm.message.isStatic = false := by
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact run.dynamicOk
+
+omit [GasMeter Meter] in
 /-- Given a run, the end of SELFDESTRUCT succeeds and returns its result. -/
 theorem finishSelfdestruct_eq_result {beneficiary : Address} {refund : Nat}
     {evm : Evm fork Meter} (run : FinishSelfdestructRun beneficiary refund evm) :
@@ -238,15 +254,9 @@ theorem selfdestructTransfer_balance_of_glamsterdam (h : fork ≥ .glamsterdam)
   rw [selfdestructTransfer_of_glamsterdam h] at ht
   exact TransactionState.moveEther_balance ht
 
-/-- From Glamsterdam, an account that names itself as beneficiary keeps its balance. -/
-theorem selfdestructTransfer_self_of_glamsterdam (h : fork ≥ .glamsterdam)
-    {state after : TransactionState} {originator : Address}
-    (ht : selfdestructTransfer fork state originator originator = .ok after) :
-    (after.getAccount originator).balance = (state.getAccount originator).balance := by
-  rw [selfdestructTransfer_of_glamsterdam h] at ht
-  exact congrArg (·.balance) (TransactionState.moveEther_self ht).1
+/-- From Glamsterdam, an account that names itself as beneficiary reads as before.
 
-/-- From Glamsterdam, an account that names itself as beneficiary keeps its whole account. -/
+That read covers its nonce, balance and code hash, but not its storage. -/
 theorem getAccount_selfdestructTransfer_self_of_glamsterdam (h : fork ≥ .glamsterdam)
     {state after : TransactionState} {originator : Address}
     (ht : selfdestructTransfer fork state originator originator = .ok after) :
@@ -254,8 +264,19 @@ theorem getAccount_selfdestructTransfer_self_of_glamsterdam (h : fork ≥ .glams
   rw [selfdestructTransfer_of_glamsterdam h] at ht
   exact (TransactionState.moveEther_self ht).1
 
+/-- From Glamsterdam, an account that names itself as beneficiary keeps its balance. -/
+theorem selfdestructTransfer_self_of_glamsterdam (h : fork ≥ .glamsterdam)
+    {state after : TransactionState} {originator : Address}
+    (ht : selfdestructTransfer fork state originator originator = .ok after) :
+    (after.getAccount originator).balance = (state.getAccount originator).balance :=
+  congrArg (·.balance) (getAccount_selfdestructTransfer_self_of_glamsterdam h ht)
+
 omit [GasMeter Meter] in
-/-- From Glamsterdam, the end of SELFDESTRUCT keeps the sum of the two balances.
+/-- From Glamsterdam, the end of SELFDESTRUCT keeps the sum of two balances.
+
+They are the balances of the current account and the beneficiary.
+
+When they are one account, its balance is counted once for each name.
 
 Every other account is unchanged. -/
 theorem finishSelfdestruct_balance_of_glamsterdam (h : fork ≥ .glamsterdam)
@@ -370,22 +391,6 @@ theorem error_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     after.error = evm.error := by
   obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
   rfl
-
-omit [GasMeter Meter] in
-/-- The end of SELFDESTRUCT stops the frame. -/
-theorem running_finishSelfdestruct {beneficiary : Address} {refund : Nat}
-    {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
-    after.running = false := by
-  obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
-  rfl
-
-omit [GasMeter Meter] in
-/-- The end of SELFDESTRUCT succeeds only outside a static frame. -/
-theorem isStatic_of_finishSelfdestruct {beneficiary : Address} {refund : Nat}
-    {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
-    evm.message.isStatic = false := by
-  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
-  exact run.dynamicOk
 
 /-- The transfer of SELFDESTRUCT adds the originator and the beneficiary to the account reads. -/
 theorem accountReads_selfdestructTransfer {tx tx' : State.TransactionState}
