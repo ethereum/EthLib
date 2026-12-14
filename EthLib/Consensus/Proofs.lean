@@ -341,6 +341,7 @@ public import EthLib.Consensus.Proofs.Transition.FfgFinalityMonotonicity
 public import EthLib.Consensus.Proofs.Transition.FfgFreshVotes
 public import EthLib.Consensus.Proofs.Transition.FfgJustification
 public import EthLib.Consensus.Proofs.Transition.FfgRoots
+public import EthLib.Consensus.Proofs.Transition.FfgRun
 public import EthLib.Consensus.Proofs.Transition.FfgSlack
 public import EthLib.Consensus.Proofs.Transition.FfgSlackActive
 public import EthLib.Consensus.Proofs.Transition.FfgSlackChain

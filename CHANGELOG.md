@@ -1459,6 +1459,13 @@ Not yet released.
   `forkVersions_ofConfig_of_genesis_chainSteps` now follows from the induction that these theorems use, instead of one of its own.
   No existing statement changes.
 
+- In Lean, Casper FFG checkpoint weights can now come from one validated run.
+  `Run.prefix_of_mem_checkpointWeights` (new, `Consensus/Proofs/Transition/FfgRun.lean`) gives a prefix to the state that records the checkpoint root and supplies the balances.
+  `Run.slackFinalized` (new, same file) uses these weights for the finalized checkpoint of a run from genesis under stake, root order and preset assumptions.
+  `accountable_safety_slack_of_run` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) derives the prefix for each weight in the bound from Electra on.
+  It assumes two conflicting model finalizations on those weights and keeps the bounds on churn, inherited exits, balance increases and slashed stake.
+  No existing statement changes.
+
 - In Lean, `accountable_safety_slack_of_runs` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives Casper FFG accountable safety along one chain, for a state `x` from Electra, Gloas included (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Two conflicting finalized checkpoints of the slack refinement have slashable validators, unslashed at `x`, of at least a third of the unslashed active stake of `x`, less two thirds of a bound, under the effective balances of `x`.
   The bound is the a priori drift of the window plus `slashed`, plus twice the queue terms at `x`, `inherited` and `rise`.
