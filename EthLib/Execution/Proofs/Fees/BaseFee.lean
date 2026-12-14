@@ -5,9 +5,9 @@ public import EthLib.Execution.Fees.BaseFee
 /-!
 # Proofs: `BaseFee`
 
-The theorems bound how far the base fee can move in one block.
+The theorems bound how far the base fee moves, in one block and over several.
 
-They also show which parents reach those bounds.
+They also show which parents reach those bounds, and how the fee depends on each input.
 
 The scaled distance is `base_fee * |used - target| / target`, and the fee moves by one eighth of it.
 -/
@@ -243,9 +243,11 @@ theorem calculateBaseFeePerGas_eq_self_iff {parentGasLimit parentGasUsed : Nat}
 
 /-! ## Symmetry and thresholds -/
 
-/-- Opposite gas distances give a sum of twice the parent fee plus a correction.
+/-- Take two parents with one gas limit and base fee.
 
-The correction is 1 when the scaled distance is below 8 and 0 otherwise. -/
+One is below the target, and the other is the same distance above it.
+
+Their next fees sum to twice the parent fee, plus 1 when the scaled distance is below 8. -/
 theorem calculateBaseFeePerGas_add_mirror {limit used : Nat} (fee : Nat)
     (h : used < limit / ELASTICITY_MULTIPLIER) :
     calculateBaseFeePerGas limit used fee
@@ -264,7 +266,11 @@ theorem calculateBaseFeePerGas_add_mirror {limit used : Nat} (fee : Nat)
     / (limit / ELASTICITY_MULTIPLIER) = s at hscaled ⊢
   split <;> omega
 
-/-- Below the target, a fall of at least `m` requires a scaled distance of at least `8 * m`. -/
+/-- Take a parent below its target.
+
+The fee falls by `m` or more exactly when the scaled distance is `8 * m` or more.
+
+For `m = 1`, this is when the fee falls at all. -/
 theorem calculateBaseFeePerGas_add_le_self_iff {limit used : Nat} (fee m : Nat)
     (h : used < limit / ELASTICITY_MULTIPLIER) :
     calculateBaseFeePerGas limit used fee + m ≤ fee ↔
@@ -280,51 +286,30 @@ theorem calculateBaseFeePerGas_add_le_self_iff {limit used : Nat} (fee m : Nat)
       omega
     _ ↔ _ := Nat.le_div_iff_mul_le (Nat.zero_lt_of_lt h)
 
-/-- Below the target, a fall of at most `m` requires a scaled distance below `8 * (m + 1)`. -/
-theorem self_le_calculateBaseFeePerGas_add_iff {limit used : Nat} (fee m : Nat)
-    (h : used < limit / ELASTICITY_MULTIPLIER) :
-    fee ≤ calculateBaseFeePerGas limit used fee + m ↔
-      fee * (limit / ELASTICITY_MULTIPLIER - used)
-        < BASE_FEE_MAX_CHANGE_DENOMINATOR * (m + 1) * (limit / ELASTICITY_MULTIPLIER) := by
-  have hscaled := mul_div_le_of_le (fee := fee)
-    (Nat.sub_le (limit / ELASTICITY_MULTIPLIER) used)
-  rw [calculateBaseFeePerGas_of_lt _ h]
-  calc
-    _ ↔ fee * (limit / ELASTICITY_MULTIPLIER - used) / (limit / ELASTICITY_MULTIPLIER)
-        < BASE_FEE_MAX_CHANGE_DENOMINATOR * (m + 1) := by
-      unfold BASE_FEE_MAX_CHANGE_DENOMINATOR
-      omega
-    _ ↔ _ := Nat.div_lt_iff_lt_mul (Nat.zero_lt_of_lt h)
+/-- Take a positive target and `m ≥ 2`.
 
-/-- Above a positive target, a rise of at most `m ≥ 1` needs a scaled distance below `8*(m+1)`. -/
-theorem calculateBaseFeePerGas_le_self_add_iff {limit used : Nat} (fee m : Nat)
-    (ht : 0 < limit / ELASTICITY_MULTIPLIER) (h : limit / ELASTICITY_MULTIPLIER < used)
-    (hm : 1 ≤ m) :
-    calculateBaseFeePerGas limit used fee ≤ fee + m ↔
-      fee * (used - limit / ELASTICITY_MULTIPLIER)
-        < BASE_FEE_MAX_CHANGE_DENOMINATOR * (m + 1) * (limit / ELASTICITY_MULTIPLIER) := by
-  rw [calculateBaseFeePerGas_of_gt _ h]
-  calc
-    _ ↔ fee * (used - limit / ELASTICITY_MULTIPLIER) / (limit / ELASTICITY_MULTIPLIER)
-        < BASE_FEE_MAX_CHANGE_DENOMINATOR * (m + 1) := by
-      unfold BASE_FEE_MAX_CHANGE_DENOMINATOR
-      omega
-    _ ↔ _ := Nat.div_lt_iff_lt_mul ht
+The fee rises by `m` or more exactly when the scaled distance above the target is `8 * m` or more.
 
-/-- Above a positive target, a rise of `m ≥ 2` or more needs a scaled distance of at least `8*m`. -/
+At or below the target, neither holds. -/
 theorem self_add_le_calculateBaseFeePerGas_iff {limit used : Nat} (fee m : Nat)
-    (ht : 0 < limit / ELASTICITY_MULTIPLIER) (h : limit / ELASTICITY_MULTIPLIER < used)
-    (hm : 2 ≤ m) :
+    (ht : 0 < limit / ELASTICITY_MULTIPLIER) (hm : 2 ≤ m) :
     fee + m ≤ calculateBaseFeePerGas limit used fee ↔
       BASE_FEE_MAX_CHANGE_DENOMINATOR * m * (limit / ELASTICITY_MULTIPLIER)
         ≤ fee * (used - limit / ELASTICITY_MULTIPLIER) := by
-  rw [calculateBaseFeePerGas_of_gt _ h]
-  calc
-    _ ↔ BASE_FEE_MAX_CHANGE_DENOMINATOR * m
-        ≤ fee * (used - limit / ELASTICITY_MULTIPLIER) / (limit / ELASTICITY_MULTIPLIER) := by
-      unfold BASE_FEE_MAX_CHANGE_DENOMINATOR
-      omega
-    _ ↔ _ := Nat.le_div_iff_mul_le ht
+  rcases Nat.lt_or_ge (limit / ELASTICITY_MULTIPLIER) used with h | h
+  · rw [calculateBaseFeePerGas_of_gt _ h]
+    calc
+      _ ↔ BASE_FEE_MAX_CHANGE_DENOMINATOR * m
+          ≤ fee * (used - limit / ELASTICITY_MULTIPLIER) / (limit / ELASTICITY_MULTIPLIER) := by
+        unfold BASE_FEE_MAX_CHANGE_DENOMINATOR
+        omega
+      _ ↔ _ := Nat.le_div_iff_mul_le ht
+  · -- At or below the target, the fee does not rise and the distance above it is 0.
+    have hle := calculateBaseFeePerGas_le_self (parentGasUsed := used) fee h
+    rw [Nat.sub_eq_zero_of_le h, Nat.mul_zero]
+    have hpos : 0 < BASE_FEE_MAX_CHANGE_DENOMINATOR * m * (limit / ELASTICITY_MULTIPLIER) :=
+      Nat.mul_pos (Nat.mul_pos (by decide) (by omega)) ht
+    omega
 
 /-! ## Monotonicity and positivity -/
 
@@ -356,6 +341,19 @@ theorem calculateBaseFeePerGas_mono (parentGasLimit : Nat) {parentGasUsed parent
       rw [calculateBaseFeePerGas_of_eq _ heq']
       exact calculateBaseFeePerGas_le_self _ (by omega)
 
+/-- Take a positive target and a distance at most the target.
+
+A higher fee raises the scaled distance by at most the difference of fees. -/
+private theorem scaled_distance_sub_le {fee fee' distance target : Nat}
+    (hf : fee ≤ fee') (hd : distance ≤ target) (ht : 0 < target) :
+    fee' * distance / target ≤ fee * distance / target + (fee' - fee) := by
+  calc
+    fee' * distance / target = (fee * distance + (fee' - fee) * distance) / target := by
+      rw [← Nat.add_mul, Nat.add_sub_cancel' hf]
+    _ ≤ (fee * distance + (fee' - fee) * target) / target :=
+      Nat.div_le_div_right (Nat.add_le_add_left (Nat.mul_le_mul_left _ hd) _)
+    _ = _ := Nat.add_mul_div_right _ _ ht
+
 /-- With the same gas limit and gas used, a parent with a higher base fee never gives a lower fee.
 
 Below the target, each extra unit of the parent's fee adds at most 1 to the scaled distance.
@@ -371,17 +369,7 @@ theorem calculateBaseFeePerGas_mono_baseFee (parentGasLimit parentGasUsed : Nat)
     generalize parentGasLimit / ELASTICITY_MULTIPLIER = target at hlt hpos ⊢
     have hdist : target - parentGasUsed ≤ target := Nat.sub_le _ _
     -- The scaled distance of the higher fee exceeds the other by at most the difference of fees.
-    have hstep : parentBaseFeePerGas' * (target - parentGasUsed) / target
-        ≤ parentBaseFeePerGas * (target - parentGasUsed) / target + (parentBaseFeePerGas' - parentBaseFeePerGas) := by
-      calc parentBaseFeePerGas' * (target - parentGasUsed) / target
-          = (parentBaseFeePerGas * (target - parentGasUsed)
-              + (parentBaseFeePerGas' - parentBaseFeePerGas) * (target - parentGasUsed)) / target := by
-            rw [← Nat.add_mul, Nat.add_sub_cancel' h]
-        _ ≤ (parentBaseFeePerGas * (target - parentGasUsed)
-              + (parentBaseFeePerGas' - parentBaseFeePerGas) * target) / target :=
-            Nat.div_le_div_right (Nat.add_le_add_left (Nat.mul_le_mul_left _ hdist) _)
-        _ = parentBaseFeePerGas * (target - parentGasUsed) / target + (parentBaseFeePerGas' - parentBaseFeePerGas) :=
-            Nat.add_mul_div_right _ _ hpos
+    have hstep := scaled_distance_sub_le h hdist hpos
     -- Each scaled distance is at most its fee.
     have hle := mul_div_le_of_le (fee := parentBaseFeePerGas) hdist
     have hle' := mul_div_le_of_le (fee := parentBaseFeePerGas') hdist
@@ -397,7 +385,7 @@ theorem calculateBaseFeePerGas_mono_baseFee (parentGasLimit parentGasUsed : Nat)
     · rw [calculateBaseFeePerGas_of_eq _ heq.symm, calculateBaseFeePerGas_of_eq _ heq.symm]
       exact h
 
-/-- Compare two quotients by multiplying each numerator by the other denominator. -/
+/-- With positive denominators, cross multiplication bounds one quotient by another. -/
 private theorem div_le_div_of_cross_mul_le {a b d e : Nat} (hd : 0 < d) (he : 0 < e)
     (h : a * e ≤ b * d) : a / d ≤ b / e := by
   rw [Nat.le_div_iff_mul_le he]
@@ -408,7 +396,7 @@ private theorem div_le_div_of_cross_mul_le {a b d e : Nat} (hd : 0 < d) (he : 0 
     _ ≤ b * d := h
 
 /-- Increasing the gas limit cannot raise the next fee if the smaller target is positive. -/
-theorem calculateBaseFeePerGas_antitone_gasLimit {limit limit' : Nat} (used fee : Nat)
+theorem calculateBaseFeePerGas_anti_gasLimit {limit limit' : Nat} (used fee : Nat)
     (ht : 0 < limit / ELASTICITY_MULTIPLIER) (h : limit ≤ limit') :
     calculateBaseFeePerGas limit' used fee ≤ calculateBaseFeePerGas limit used fee := by
   let target := limit / ELASTICITY_MULTIPLIER
@@ -443,56 +431,58 @@ theorem calculateBaseFeePerGas_antitone_gasLimit {limit limit' : Nat} (used fee 
     · exact Nat.le_trans (calculateBaseFeePerGas_le_self _ hle')
         (Nat.le_of_lt (lt_calculateBaseFeePerGas _ hgt))
 
-/-- A distance at most the target gives a scaled distance that grows by at most the fee increase. -/
-private theorem scaled_distance_sub_le {fee fee' distance target : Nat}
-    (hf : fee ≤ fee') (hd : distance ≤ target) (ht : 0 < target) :
-    fee' * distance / target ≤ fee * distance / target + (fee' - fee) := by
-  calc
-    fee' * distance / target = (fee * distance + (fee' - fee) * distance) / target := by
-      rw [← Nat.add_mul, Nat.add_sub_cancel' hf]
-    _ ≤ (fee * distance + (fee' - fee) * target) / target :=
-      Nat.div_le_div_right (Nat.add_le_add_left (Nat.mul_le_mul_left _ hd) _)
-    _ = _ := Nat.add_mul_div_right _ _ ht
+/-- Take a parent that used at most twice its target, and raise its fee by `d`.
 
-/-- Up to twice the target, `d = fee' - fee` bounds eight times the change in the next fee.
-
-The bounds are `7 * d - 7` and `9 * d + 7`. -/
-theorem calculateBaseFeePerGas_baseFee_bounds {limit used fee fee' : Nat}
+Eight times the next fee then rises by at most `9 * d + 7`. -/
+theorem calculateBaseFeePerGas_baseFee_upper_bound {limit used fee fee' : Nat}
     (hu : used ≤ 2 * (limit / ELASTICITY_MULTIPLIER)) (hf : fee ≤ fee') :
     8 * calculateBaseFeePerGas limit used fee' ≤
-        8 * calculateBaseFeePerGas limit used fee + 9 * (fee' - fee) + 7 ∧
-      8 * calculateBaseFeePerGas limit used fee + 7 * (fee' - fee) ≤
-        8 * calculateBaseFeePerGas limit used fee' + 7 := by
-  let target := limit / ELASTICITY_MULTIPLIER
-  change used ≤ 2 * target at hu
-  rcases Nat.lt_trichotomy used target with hlt | heq | hgt
-  · have hd : target - used ≤ target := Nat.sub_le _ _
+      8 * calculateBaseFeePerGas limit used fee + 9 * (fee' - fee) + 7 := by
+  rcases Nat.lt_trichotomy used (limit / ELASTICITY_MULTIPLIER) with hlt | heq | hgt
+  · rw [calculateBaseFeePerGas_of_lt fee' hlt, calculateBaseFeePerGas_of_lt fee hlt]
+    generalize limit / ELASTICITY_MULTIPLIER = target at hlt ⊢
+    have hd : target - used ≤ target := Nat.sub_le _ _
+    -- Each scaled distance is at most its fee, and they differ by at most `d`.
     have hscaled := scaled_distance_sub_le hf hd (Nat.zero_lt_of_lt hlt)
     have hmono : fee * (target - used) / target ≤ fee' * (target - used) / target :=
       Nat.div_le_div_right (Nat.mul_le_mul_right _ hf)
     have hle := mul_div_le_of_le (fee := fee) hd
     have hle' := mul_div_le_of_le (fee := fee') hd
-    rw [calculateBaseFeePerGas_of_lt (parentGasLimit := limit) fee' hlt,
-      calculateBaseFeePerGas_of_lt (parentGasLimit := limit) fee hlt]
-    change 8 * (fee' - fee' * (target - used) / target / 8) ≤
-        8 * (fee - fee * (target - used) / target / 8) + 9 * (fee' - fee) + 7 ∧
-      8 * (fee - fee * (target - used) / target / 8) + 7 * (fee' - fee) ≤
-        8 * (fee' - fee' * (target - used) / target / 8) + 7
+    unfold BASE_FEE_MAX_CHANGE_DENOMINATOR
     omega
-  · rw [calculateBaseFeePerGas_of_eq (parentGasLimit := limit) fee' heq,
-      calculateBaseFeePerGas_of_eq (parentGasLimit := limit) fee heq]
+  · rw [calculateBaseFeePerGas_of_eq fee' heq, calculateBaseFeePerGas_of_eq fee heq]
     omega
-  · have hd : used - target ≤ target := by omega
-    have ht : 0 < target := by omega
-    have hscaled := scaled_distance_sub_le hf hd ht
-    have hmono : fee * (used - target) / target ≤ fee' * (used - target) / target :=
-      Nat.div_le_div_right (Nat.mul_le_mul_right _ hf)
-    rw [calculateBaseFeePerGas_of_gt (parentGasLimit := limit) fee' hgt,
-      calculateBaseFeePerGas_of_gt (parentGasLimit := limit) fee hgt]
-    change 8 * (fee' + max (fee' * (used - target) / target / 8) 1) ≤
-        8 * (fee + max (fee * (used - target) / target / 8) 1) + 9 * (fee' - fee) + 7 ∧
-      8 * (fee + max (fee * (used - target) / target / 8) 1) + 7 * (fee' - fee) ≤
-        8 * (fee' + max (fee' * (used - target) / target / 8) 1) + 7
+  · rw [calculateBaseFeePerGas_of_gt fee' hgt, calculateBaseFeePerGas_of_gt fee hgt]
+    generalize limit / ELASTICITY_MULTIPLIER = target at hgt hu ⊢
+    -- The excess is at most the target, so the scaled distances differ by at most `d`.
+    have hd : used - target ≤ target := by omega
+    have hscaled := scaled_distance_sub_le hf hd (by omega)
+    unfold BASE_FEE_MAX_CHANGE_DENOMINATOR
+    omega
+
+/-- Raise the fee of a parent by `d`.
+
+Eight times the next fee then rises by at least `7 * d - 7`. -/
+theorem calculateBaseFeePerGas_baseFee_lower_bound {limit used fee fee' : Nat} (hf : fee ≤ fee') :
+    8 * calculateBaseFeePerGas limit used fee + 7 * (fee' - fee) ≤
+      8 * calculateBaseFeePerGas limit used fee' + 7 := by
+  rcases Nat.lt_trichotomy used (limit / ELASTICITY_MULTIPLIER) with hlt | heq | hgt
+  · rw [calculateBaseFeePerGas_of_lt fee' hlt, calculateBaseFeePerGas_of_lt fee hlt]
+    generalize limit / ELASTICITY_MULTIPLIER = target at hlt ⊢
+    have hd : target - used ≤ target := Nat.sub_le _ _
+    -- Each scaled distance is at most its fee, and they differ by at most `d`.
+    have hscaled := scaled_distance_sub_le hf hd (Nat.zero_lt_of_lt hlt)
+    have hle := mul_div_le_of_le (fee := fee) hd
+    have hle' := mul_div_le_of_le (fee := fee') hd
+    unfold BASE_FEE_MAX_CHANGE_DENOMINATOR
+    omega
+  · rw [calculateBaseFeePerGas_of_eq fee' heq, calculateBaseFeePerGas_of_eq fee heq]
+    omega
+  · -- Above the target, the higher fee gives the larger rise.
+    rw [calculateBaseFeePerGas_of_gt fee' hgt, calculateBaseFeePerGas_of_gt fee hgt]
+    have hrise := max_one_le_max_one (Nat.div_le_div_right (c := BASE_FEE_MAX_CHANGE_DENOMINATOR)
+      (Nat.div_le_div_right (c := limit / ELASTICITY_MULTIPLIER)
+        (Nat.mul_le_mul_right (used - limit / ELASTICITY_MULTIPLIER) hf)))
     omega
 
 /-- A positive base fee stays positive. -/
@@ -567,9 +557,14 @@ theorem calculateBaseFeePerGas_lt_two_pow_256
   unfold BASE_FEE_MAX_CHANGE_DENOMINATOR at rise
   omega
 
-/-! ## Compounding across blocks -/
+/-! ## Compounding across blocks
 
-/-- Over a sequence of parents, the fee retains at least seven eighths per update. -/
+A run of blocks is a list of parents, each a pair of its gas limit and gas used.
+
+Each block computes its base fee from the base fee of the block before.
+-/
+
+/-- Over a run of parents, each update keeps at least seven eighths of the fee. -/
 theorem calculateBaseFeePerGas_foldl_lower_bound (parents : List (Nat × Nat)) (fee : Nat) :
     7 ^ parents.length * fee ≤
       8 ^ parents.length *
@@ -593,7 +588,9 @@ theorem calculateBaseFeePerGas_foldl_lower_bound (parents : List (Nat × Nat)) (
         Nat.mul_le_mul_left 8 (ih nextFee)
       _ = _ := by rw [Nat.mul_left_comm, Nat.mul_assoc]
 
-/-- Up to twice each parent's target, the fee plus 8 grows by at most nine eighths per update. -/
+/-- Take parents that each used at most twice their target.
+
+Each update multiplies the fee plus 8 by at most 9/8. -/
 theorem calculateBaseFeePerGas_foldl_upper_bound (parents : List (Nat × Nat))
     (h : ∀ parent ∈ parents, parent.2 ≤ 2 * (parent.1 / ELASTICITY_MULTIPLIER)) (fee : Nat) :
     8 ^ parents.length *
@@ -619,7 +616,9 @@ theorem calculateBaseFeePerGas_foldl_upper_bound (parents : List (Nat × Nat))
       _ ≤ 9 ^ rest.length * (9 * (fee + 8)) := Nat.mul_le_mul_left _ hstep
       _ = _ := (Nat.mul_assoc _ _ _).symm
 
-/-- At twice a positive target, `k` updates take `8 ^ k * c` to `9 ^ k * c` for `c > 0`. -/
+/-- Take `k` parents with one gas limit, each at twice its positive target, and `c > 0`.
+
+They take the fee `8 ^ k * c` to exactly `9 ^ k * c`. -/
 theorem calculateBaseFeePerGas_foldl_replicate_two_mul {limit : Nat} (k c : Nat)
     (ht : 0 < limit / ELASTICITY_MULTIPLIER) (hc : 0 < c) :
     (List.replicate k (limit, 2 * (limit / ELASTICITY_MULTIPLIER))).foldl
@@ -629,7 +628,7 @@ theorem calculateBaseFeePerGas_foldl_replicate_two_mul {limit : Nat} (k c : Nat)
   | zero => simp
   | succ k ih =>
     rw [List.replicate_succ, List.foldl_cons]
-    -- The initial fee is divisible by 8, and its eighth reaches the minimum rise.
+    -- The fee is a multiple of 8, and its eighth is at least 1, so the rise is exactly that eighth.
     have hdiv : 8 ^ (k + 1) * c / 8 = 8 ^ k * c := by
       rw [Nat.pow_succ, Nat.mul_right_comm, Nat.mul_div_cancel _ (show 0 < 8 by decide)]
     have hpos : 1 ≤ 8 ^ k * c := Nat.mul_pos (Nat.pow_pos (by decide)) hc

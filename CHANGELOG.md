@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, exact thresholds and bounds for the EIP-1559 base fee, and how it compounds over a run of blocks ([#6296](https://github.com/ethereum/EthLib/pull/6296)).
+  `Execution/Proofs/Fees/BaseFee.lean`: `calculateBaseFeePerGas_add_mirror` (new) takes two parents with one gas limit and base fee, at the same distance below and above the target.
+  Their next fees sum to twice the parent fee, plus 1 when the scaled distance is below 8.
+  `calculateBaseFeePerGas_add_le_self_iff` (new) shows that, below the target, the fee falls by at least `m` exactly when the scaled distance reaches `8 * m`.
+  `self_add_le_calculateBaseFeePerGas_iff` (new) shows the same for a rise above the target, for a positive target and `m ≥ 2`.
+  `calculateBaseFeePerGas_anti_gasLimit` (new) shows that a higher gas limit never gives a higher fee, when the lower gas limit has a positive target.
+  `calculateBaseFeePerGas_baseFee_lower_bound` (new) shows that raising the parent fee by `d` raises eight times the next fee by at least `7 * d - 7`.
+  `calculateBaseFeePerGas_baseFee_upper_bound` (new) shows that this rise is at most `9 * d + 7` when the parent used at most twice its target.
+  `calculateBaseFeePerGas_foldl_lower_bound` and `calculateBaseFeePerGas_foldl_upper_bound` (new) show that over a run of blocks the fee keeps at least seven eighths of itself per block.
+  If no parent uses more than twice its target, the fee plus 8 is multiplied by at most nine eighths per block.
+  `calculateBaseFeePerGas_foldl_replicate_two_mul` (new) shows that `k` blocks at twice a positive target take a fee of `8 ^ k * c` to exactly `9 ^ k * c`, for `c > 0`.
 - In Lean, the fewest bytes of an SSZ type are at most its most, and EthLib says exactly when the two are equal ([#6295](https://github.com/ethereum/EthLib/pull/6295)).
   `Serialization/Proofs/Ssz/Codec/Bounds.lean`: `minSize_le_of_maxSize_eq_some` (new) shows the order of the two bounds.
   `fieldsMinSize_le_of_fieldsMaxSize_eq_some` and `optionsMinSize_le_of_optionsMaxSize_eq_some` (new) show it for the fields of a struct and the options of a union.
