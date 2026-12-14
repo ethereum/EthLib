@@ -18,6 +18,8 @@ Not yet released.
   `accountExistsAndIsEmpty_foldlM_createEther` (new) shows that, from Paris, such a list leaves no empty account at any address it names.
   `accountExists_iff_getAccount_ne_empty` (new) shows that an address with no empty account has an account exactly when it reads nonempty.
   `getAccountOptional_ofBlock_incorporateTxIntoBlock` (new) shows that the block that a transaction joins has the accounts, and the absences, that it left.
+  No existing statement changes.
+
 - In Lean, which check of an answer of `eth_getProof` fails first, and with which error ([#6288](https://github.com/ethereum/EthLib/pull/6288)).
   `Execution/Proofs/State/AccountProof.lean`: `verifyAccount_eq_error_iff` and `verifySlot_eq_error_iff` (new) give each way the account check and the check of one slot fail.
   `verifySlots_eq_error_iff` and `verifyAbsentSlots_eq_error_iff` (new) show that the slot checks report the error of the first slot that fails, at its index.
