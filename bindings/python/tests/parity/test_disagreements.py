@@ -1,10 +1,24 @@
-"""Check the fields of every listed disagreement, from the file alone, without an archive."""
+"""Check the listed disagreements and their pytest outcomes without an archive."""
 
-from collections.abc import Mapping
+import os
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable, Mapping
+from pathlib import Path
 
 import pytest
 
 import archives
+from consensus import (
+    test_beacon_api_publish as publish,
+    test_gossip_validation as gossip,
+    test_operations as operations,
+    test_transition as transition,
+)
+from ethlib import consensus
+from ethlib.networking import snappy
+from json_values import as_object, load
 from raising import raises
 
 from . import harness
@@ -18,6 +32,7 @@ ENTRY = {
     "case": "Constantinople/BlockchainTests/bcExample/example.json::example_Frontier",
     "group": "legacy_header",
     "reason": "a reason",
+    "mismatch": "header accepted gas limit 9223372036854775808",
     "source": "a source",
     "class": "fixture-defect",
     "reproduce": 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case'
@@ -34,6 +49,8 @@ WRONG = {
     "command without the mark": {"reproduce": ENTRY["reproduce"].replace("-m archive ", "")},
     "legacy case without its group": {"group": None},
     "no reason": {"reason": None},
+    "no mismatch": {"mismatch": None},
+    "empty mismatch": {"mismatch": ""},
     "no source": {"source": None},
     "unknown class": {"class": "unknown"},
     "no state upstream": {"upstream": None},
@@ -63,3 +80,146 @@ def test_wrong_entry(change: Mapping[str, str | None]) -> None:
     key = (entry["suite"], entry["case"], entry.get("group"))
     with raises(AssertionError, str(key)):
         harness.check_entry(entry)
+
+
+def test_report_counts_only_the_listed_failure(tmp_path: Path) -> None:
+    """Check the pytest outcomes and the counts that the parity hooks record."""
+    script = tmp_path / "test_outcomes.py"
+    script.write_text(
+        """
+import pytest
+
+from archives import MismatchError
+from parity import harness
+from parity.catalogue import Case
+
+expected = "header accepted gas limit 9223372036854775808"
+listed = {("case", "legacy_header"): {"reason": "gas limit", "mismatch": expected}}
+case = Case("legacytests", "", "Frontier", "legacy_header", "case", "case.json")
+
+
+def test_catalogue(record_property):
+    record_property("parity catalogue", harness.catalogue([case] * 7))
+
+
+@pytest.mark.parametrize("outcome", range(7))
+def test_case(outcome, monkeypatch, request, record_property):
+    def run(root, case):
+        if outcome == 0 or outcome == 6:
+            raise MismatchError(expected)
+        if outcome == 1:
+            raise MismatchError(expected + "0")
+        if outcome == 2:
+            raise AssertionError(expected)
+        if outcome == 3:
+            raise RuntimeError("unexpected runner failure")
+        # The listed case 4 and the unlisted case 5 both pass.
+
+    monkeypatch.setattr(harness, "runner", lambda _: run)
+    harness.run(None, case, listed if outcome < 5 else {}, request, record_property)
+""",
+        encoding="utf-8",
+    )
+    data = tmp_path / "data.json"
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "conftest", "-p", "no:cacheprovider", "-q", "-rA"]
+        + [str(script)],
+        cwd=Path(__file__).resolve().parents[1],
+        env={
+            # The options of the outer run, such as -x, would change the outcomes of the inner run.
+            **{key: value for key, value in os.environ.items() if key != "PYTEST_ADDOPTS"},
+            "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+            "ETHLIB_PARITY_DATA": str(data),
+            "ETHLIB_PARITY_REPORT": "",
+            "GITHUB_STEP_SUMMARY": "",
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == pytest.ExitCode.TESTS_FAILED, (result.stdout, result.stderr)
+    assert "unexpected runner failure" in result.stdout
+    assert "XPASS(strict)" in result.stdout
+    # Each line of the summary starts with an outcome and the identifier of the test.
+    summary = {
+        words[1].rpartition("::")[2]: words[0]
+        for words in map(str.split, result.stdout.splitlines())
+        if len(words) > 1 and "::test_case[" in words[1]
+    }
+    # Only the listed difference is a disagreement, and only an unlisted case may pass.
+    assert summary == {
+        "test_case[0]": "XFAIL",
+        **{f"test_case[{outcome}]": "FAILED" for outcome in (1, 2, 3, 4, 6)},
+        "test_case[5]": "PASSED",
+    }
+    assert as_object(load(data), "outcomes") == {
+        "legacytests - Frontier legacy_header": {"disagreed": 1, "failed": 5, "passed": 1}
+    }
+
+
+# Five payload attestations in the block and five withdrawals in the state give the same error.
+LIMIT_CASE = (
+    gossip.FILES
+    / "minimal/gloas/networking/gossip_beacon_block/pyspec_tests"
+    / "gossip_beacon_block__reject_too_many_payload_attestations"
+)
+LIMIT_ERROR = "input rejected: EthLib.Serialization.Ssz.Err.overLimit 4 5"
+
+
+@pytest.mark.parametrize("run", [gossip.run_case, publish.test_case], ids=["gossip", "publish"])
+def test_bad_anchor(tmp_path: Path, run: Callable[[str, str, Path], None]) -> None:
+    """An anchor with the same error as the message must fail the case."""
+    case = shutil.copytree(LIMIT_CASE, tmp_path / "case")
+    meta = gossip.gossip_meta(case)
+    anchor = meta["blocks"][0]["block"]
+    message = meta["messages"][0]["message"]
+    shutil.copyfile(case / f"{message}.ssz_snappy", case / f"{anchor}.ssz_snappy")
+    with raises(consensus.ForkChoiceError, LIMIT_ERROR):
+        run("minimal", "gloas", case)
+
+
+@pytest.mark.parametrize("operation", [False, True], ids=["blocks", "operation"])
+def test_bad_pre_state(tmp_path: Path, operation: bool) -> None:
+    """A state with the same error as the block must fail the case."""
+    meta = gossip.gossip_meta(LIMIT_CASE)
+    signed = gossip.read(LIMIT_CASE, meta["messages"][0]["message"])
+    # The last variable field of this state is an empty list of 44-byte withdrawals.
+    pre = gossip.read(LIMIT_CASE, "state") + bytes(44 * 5)
+    (tmp_path / "pre.ssz_snappy").write_bytes(snappy.compress(pre))
+    if operation:
+        # The operation takes the unsigned block, after its offset and signature.
+        (tmp_path / "block.ssz_snappy").write_bytes(snappy.compress(signed[100:]))
+        with raises(consensus.TransitionError, LIMIT_ERROR):
+            operations.run_case("minimal", "gloas", "parent_execution_payload", tmp_path)
+    else:
+        (tmp_path / "meta.yaml").write_text("blocks_count: 1\n", encoding="utf-8")
+        (tmp_path / "blocks_0.ssz_snappy").write_bytes(snappy.compress(signed))
+        with raises(consensus.TransitionError, LIMIT_ERROR):
+            transition.run_case("minimal", "gloas", "sanity/blocks", tmp_path)
+
+
+@pytest.mark.parametrize("run", [gossip.run_case, publish.test_case], ids=["gossip", "publish"])
+def test_limit_in_one_of_two_messages(
+    tmp_path: Path, run: Callable[[str, str, Path], None]
+) -> None:
+    """A decode error in a case of two messages names no message, so it is no mismatch."""
+    case = shutil.copytree(LIMIT_CASE, tmp_path / "case")
+    # The same over-limit message twice: the error could come from either one.
+    head, _, messages = (case / "meta.yaml").read_text(encoding="utf-8").partition("messages:\n")
+    (case / "meta.yaml").write_text(f"{head}messages:\n{messages}{messages}", encoding="utf-8")
+    with raises(consensus.ForkChoiceError, LIMIT_ERROR):
+        run("minimal", "gloas", case)
+
+
+def test_limit_in_one_of_two_blocks(tmp_path: Path) -> None:
+    """A decode error in a case of two blocks names no block, so it is no mismatch."""
+    meta = gossip.gossip_meta(LIMIT_CASE)
+    signed = gossip.read(LIMIT_CASE, meta["messages"][0]["message"])
+    (tmp_path / "pre.ssz_snappy").write_bytes(snappy.compress(gossip.read(LIMIT_CASE, "state")))
+    (tmp_path / "meta.yaml").write_text("blocks_count: 2\n", encoding="utf-8")
+    for index in range(2):
+        (tmp_path / f"blocks_{index}.ssz_snappy").write_bytes(snappy.compress(signed))
+    # The table of rejections then names no constructor in the SSZ error.
+    with raises(LookupError, f"no constructor of an EthLib error in the message {LIMIT_ERROR!r}"):
+        transition.run_case("minimal", "gloas", "sanity/blocks", tmp_path)

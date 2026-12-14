@@ -198,6 +198,7 @@ def _viable_leaves(
 
 
 def _check(
+    index: int,
     store: consensus.StoreRead | None,
     confirmation: consensus.FastConfirmationRead | None,
     checks: dict[str, JsonValue],
@@ -221,6 +222,13 @@ def _check(
             ):
                 assert confirmation is not None, key
                 assert confirmation[key] == _hex(as_str(want))
+            case "proposer_boost_root":
+                assert store is not None, key
+                actual, expected = store["proposer_boost_root"], _hex(as_str(want))
+                if actual != expected:
+                    raise archives.MismatchError(
+                        f"step {index} {key} expected {expected.hex()} got {actual.hex()}"
+                    )
             case _:
                 assert store is not None, key
                 _check_store(store, key, want, checks, gloas)
@@ -258,8 +266,6 @@ def _check_store(
             assert store["genesis_time_ms"] // 1000 == want
         case "justified_checkpoint" | "finalized_checkpoint":
             _check_checkpoint(store[key], want)
-        case "proposer_boost_root":
-            assert store["proposer_boost_root"] == _hex(as_str(want))
         case "get_proposer_head":
             assert store["proposer_head"] == _hex(as_str(want))
         case _:
@@ -313,6 +319,7 @@ def run_case(preset: str, fork: str, case: Path, compliance: bool = False) -> No
             )
             assert len(stores) <= 1 and len(confirmations) <= 1, (index, reads)
             _check(
+                index,
                 stores[0] if stores else None,
                 confirmations[0] if confirmations else None,
                 step["checks"],
@@ -384,11 +391,7 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                     (key, None)
                 )
                 if listed is not None:
-                    marks.append(
-                        pytest.mark.xfail(
-                            strict=True, raises=AssertionError, reason=listed["reason"]
-                        )
-                    )
+                    marks.append(archives.expected_failure(listed))
                 cases.append(pytest.param(preset, fork, case, id=path, marks=marks))
     # An empty list would skip the test in silence, so a wrong path in an archive fails here.
     if not cases:

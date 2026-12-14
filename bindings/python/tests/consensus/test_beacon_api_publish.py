@@ -18,6 +18,7 @@ from .test_gossip_validation import (
     GossipMeta,
     case_store,
     disagreement,
+    gossip_input,
     gossip_meta,
     read,
     runs,
@@ -91,11 +92,13 @@ def test_case(preset: str, fork: str, case: Path) -> None:
         # The publish endpoints take the gossip level; the pool endpoints take no level.
         level = "gossip" if endpoint in PUBLISH.values() else None
         requests.append((time, endpoint, item, level))
-    answers = parsed(
-        consensus.api_post(
-            name=preset, fork=FORKS[fork], requests=requests, **case_store(preset, fork, case, meta)
-        )
-    )
+    store = case_store(preset, fork, case, meta)
+    with gossip_input(
+        len(requests),
+        lambda: consensus.api_post(name=preset, fork=FORKS[fork], requests=[], **store),
+    ):
+        responses = consensus.api_post(name=preset, fork=FORKS[fork], requests=requests, **store)
+    answers = parsed(responses)
     for message, request, answer in zip(meta["messages"], requests, answers, strict=True):
         status, failures, events = answer
         topic, item = _topic(meta, message), request[2][0]

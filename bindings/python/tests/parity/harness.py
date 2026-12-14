@@ -119,11 +119,11 @@ def run(
     request: pytest.FixtureRequest,
     record_property: RecordProperty,
 ) -> None:
-    """Run one case, which must fail with the listed reason if it is a disagreement."""
+    """Run one case, which must raise the listed mismatch if it is a disagreement."""
     record_property("parity row", case.row)
     entry = disagreement(case, suite_disagreements)
     if entry is not None:
-        request.applymarker(pytest.mark.xfail(strict=True, reason=entry["reason"]))
+        request.applymarker(archives.expected_failure(entry))
     runner(case)(root, case)
 
 
@@ -193,13 +193,12 @@ def _given(entry: Mapping[str, str], name: str) -> bool:
 
 
 def check_entry(entry: Mapping[str, str]) -> None:
-    """A disagreement gives its reason, source, class, command and state upstream.
-
-    It reads the entry alone, so it runs without the archives.
-    """
+    """A disagreement gives its reason, mismatch, source, class, command and state upstream."""
+    # The check reads the entry alone, so it runs without the archives.
     key = (entry.get("suite"), entry.get("case"), entry.get("group"))
     assert entry.get("suite") in TESTS and _given(entry, "case"), key
     assert _given(entry, "reason") and _given(entry, "source"), key
+    assert _given(entry, "mismatch"), key
     assert entry.get("class") in CLASSES, key
     # The command of a legacy case needs its group.
     assert entry["suite"] != "legacytests" or _given(entry, "group"), key

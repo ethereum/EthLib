@@ -2,12 +2,14 @@
 
 import importlib.util
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING
 
 import pytest
+
+from raising import raises
 
 # The test of each wheel runs the suites on Python 3.10 too.
 if sys.version_info >= (3, 11):
@@ -51,6 +53,17 @@ def cache() -> Path:
 
 # The cases of the official suites on which EthLib knowingly disagrees.
 DISAGREEMENTS_FILE = REPO / "tests" / "parity" / "disagreements.toml"
+
+
+class MismatchError(AssertionError):
+    """A difference from a fixture, whose message a listed disagreement gives as its mismatch."""
+
+
+def expected_failure(entry: Mapping[str, str]) -> pytest.MarkDecorator:
+    """Require the listed difference at its check, and fail on an unexpected pass."""
+    return pytest.mark.xfail(
+        strict=True, raises=raises(MismatchError, entry["mismatch"]), reason=entry["reason"]
+    )
 
 
 # An entry is a dict of strings: a TypedDict would need the functional form for the `class` key.

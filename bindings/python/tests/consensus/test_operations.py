@@ -119,7 +119,11 @@ def run_case(preset: str, fork: str, handler: str, case: Path) -> None:
             consensus.process_operation(
                 preset, FORKS[fork], handler, pre, operation, setting != 2, config, valid
             )
-        rejections.check_transition(rejected.value, case)
+        rejections.check_transition(
+            rejected.value,
+            case,
+            lambda: consensus.state_transitions(preset, FORKS[fork], pre, [], setting != 2, config),
+        )
 
 
 def _cases() -> list[pytest.ParameterSet]:
