@@ -14,7 +14,7 @@ A deposit adds its amount to the sum of the builder balances, or changes nothing
 
 It adds the amount only when its credentials carry the builder prefix.
 
-It then adds it when its key is known, or when its key is new and its signature is valid.
+It then adds it when its key is known, or when its key is new and its signature is accepted.
 
 An exit request either changes nothing, or starts the exit of one builder.
 
@@ -154,6 +154,25 @@ theorem initiateBuilderExit_buildersSize {index : BuilderIndex}
     (after.builders gloas).data.size = (state.builders gloas).data.size := by
   obtain ⟨inside, -, rfl⟩ := initiateBuilderExit_eq_ok_iff.mp exited
   simp [BeaconState.putBuilder]
+
+/-- From PQ, the exit of a builder in the registry sets its withdrawable epoch, or overflows.
+
+The epoch is the current epoch plus the delay, and it overflows at `2^64`. -/
+theorem initiateBuilderExit_eq_of_pq (pq : .pq ≤ fork) {index : BuilderIndex}
+    (inside : index.toNat < (state.builders gloas).data.size) :
+    initiateBuilderExit config state gloas index =
+      if (getCurrentEpoch state).toNat + config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat <
+          2 ^ 64 then
+        .ok (state.putBuilder gloas index.toNat inside
+          { (state.builders gloas).data[index.toNat] with
+            withdrawableEpoch := getCurrentEpoch state + config.MIN_BUILDER_WITHDRAWABILITY_DELAY })
+      else .error (.arith .overflow) := by
+  split
+  · rename_i fits
+    exact initiateBuilderExit_eq_ok_iff.mpr
+      ⟨inside, fits, (putBuilder_removeBuilderPqRegistration_of_pq pq).symm⟩
+  · rename_i overflows
+    exact initiateBuilderExit_eq_error_of_overflow inside (Nat.le_of_not_lt overflows)
 
 /-- The use of a preregistration changes only the preregistrations of builders. -/
 theorem useBuilderPreregistration_eq {request : BuilderDepositRequest}
@@ -595,5 +614,170 @@ theorem processBuilderDepositRequest_eq {request : BuilderDepositRequest}
     ∃ builders preregistrations,
       after = { state with builders := builders, builderPreregistrations := preregistrations } :=
   processBuilderDepositRequest_builders computed
+
+/-- From PQ, the exit of a new builder at a reused index, or the overflow of its epoch. -/
+private theorem initiateBuilderExit_newBuilder_reuse {index : Nat} {builder : Builder}
+    (inside : index < (state.builders gloas).data.size)
+    (small : index < 2 ^ 64) (pq : .pq ≤ fork) :
+    liftAccessor (initiateBuilderExit config (state.putBuilder gloas index inside builder)
+        gloas index.toUInt64) =
+      if (getCurrentEpoch state).toNat + config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat <
+          2 ^ 64 then
+        .ok (state.putBuilder gloas index inside { builder with
+          withdrawableEpoch := getCurrentEpoch state + config.MIN_BUILDER_WITHDRAWABILITY_DELAY })
+      else .error (.accessor (.arith .overflow)) := by
+  have indexNat := toNat_toUInt64 small
+  have inAdded : index.toUInt64.toNat <
+      ((state.putBuilder gloas index inside builder).builders gloas).data.size := by
+    simpa [indexNat, BeaconState.putBuilder] using inside
+  have epoch : getCurrentEpoch (state.putBuilder gloas index inside builder) =
+      getCurrentEpoch state := rfl
+  rw [initiateBuilderExit_eq_of_pq pq inAdded, epoch]
+  by_cases fits : (getCurrentEpoch state).toNat +
+      config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64
+  <;> simp [fits, liftAccessor, Except.mapError, BeaconState.putBuilder, indexNat]
+
+/-- From PQ, the exit of a new builder at the end of the registry, or the overflow of its epoch. -/
+private theorem initiateBuilderExit_newBuilder_append {builder : Builder}
+    (small : (state.builders gloas).data.size < 2 ^ 64) (pq : .pq ≤ fork) :
+    let registry := (state.builders gloas).data
+    let added : BeaconState preset fork := { state with
+      builders := fun _ => ⟨registry.push builder⟩ }
+    liftAccessor (initiateBuilderExit config added gloas registry.size.toUInt64) =
+      if (getCurrentEpoch state).toNat + config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat <
+          2 ^ 64 then
+        .ok { state with builders := fun _ => ⟨registry.push { builder with
+          withdrawableEpoch := getCurrentEpoch state + config.MIN_BUILDER_WITHDRAWABILITY_DELAY
+          }⟩ }
+      else .error (.accessor (.arith .overflow)) := by
+  dsimp only
+  have indexNat := toNat_toUInt64 small
+  have inAdded : (state.builders gloas).data.size.toUInt64.toNat <
+      (({ state with builders := fun _ => ⟨(state.builders gloas).data.push builder⟩ } :
+        BeaconState preset fork).builders gloas).data.size := by
+    simp [indexNat]
+  have epoch : getCurrentEpoch ({ state with
+      builders := fun _ => ⟨(state.builders gloas).data.push builder⟩ } :
+        BeaconState preset fork) = getCurrentEpoch state := rfl
+  rw [initiateBuilderExit_eq_of_pq pq inAdded, epoch]
+  by_cases fits : (getCurrentEpoch state).toNat +
+      config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64
+  <;> simp [fits, liftAccessor, Except.mapError, BeaconState.putBuilder, indexNat, Array.set_push]
+
+/-- A builder deposit, written out with each of its checks in the order that it makes them.
+
+Without the builder prefix, or with credentials its preregistration rejects, nothing changes.
+
+A new key with an accepted signature adds a builder; from PQ, one with a legacy key starts to exit.
+
+A known key tops up its builder, and an exited builder with a balance of 0 gets a new epoch.
+
+An index, an epoch or a balance that does not fit in 64 bits is an overflow. -/
+theorem processBuilderDepositRequest_spec {request : BuilderDepositRequest} :
+    processBuilderDepositRequest config checks state gloas request =
+      if isBuilderWithdrawalCredential request.withdrawalCredentials = false then .ok state
+      else match useBuilderPreregistration state request with
+      | none => .ok state
+      | some base =>
+        let key := depositRegistryKey fork request.pubkey
+        let registry := (base.builders gloas).data
+        let epoch := getCurrentEpoch base
+        let delay := config.MIN_BUILDER_WITHDRAWABILITY_DELAY
+        let epochFits := epoch.toNat + delay.toNat < 2 ^ 64
+        let overflow : TransitionError := .accessor (.arith .overflow)
+        match findBuilderByPubkey base gloas key with
+        | none =>
+          match (if .pq ≤ fork then .ok true
+            else isValidBuilderDepositSignature config checks request) with
+          | .error error => .error error
+          | .ok false => .ok base
+          | .ok true =>
+            let index := getIndexForNewBuilder base gloas
+            -- From PQ, a legacy key starts the exit of its new builder at once.
+            let legacy := .pq ≤ fork ∧ isLegacyPubkey request.pubkey.bytes = true
+            if index < 2 ^ 64 then
+              if legacy ∧ ¬ epochFits then .error overflow
+              else
+                let builder : Builder :=
+                  ⟨key, PAYLOAD_BUILDER_VERSION, credentialAddress request.withdrawalCredentials,
+                    request.amount, computeEpochAtSlot preset base.slot,
+                    if legacy then epoch + delay else FAR_FUTURE_EPOCH,
+                    Builder.xmssPubkeyAt fork key⟩
+                -- A reused index takes the new builder in place, and else it goes at the end.
+                if inside : index < registry.size then
+                  .ok (base.putBuilder gloas index inside builder)
+                else .ok { base with builders := fun _ => ⟨registry.push builder⟩ }
+            else .error overflow
+        | some index =>
+          let builder := registry[index]
+          -- An exited builder with a balance of 0 gets a new withdrawable epoch.
+          let reset := builder.withdrawableEpoch ≠ FAR_FUTURE_EPOCH ∧ builder.balance = 0
+          if index.val < 2 ^ 64 then
+            if reset ∧ ¬ epochFits then .error overflow
+            else if builder.balance.toNat + request.amount.toNat < 2 ^ 64 then
+              .ok (base.putBuilder gloas index.val index.isLt { builder with
+                withdrawableEpoch := if reset then epoch + delay else builder.withdrawableEpoch
+                balance := builder.balance + request.amount })
+            else .error overflow
+          else .error overflow := by
+  cases credential : isBuilderWithdrawalCredential request.withdrawalCredentials
+  · exact processBuilderDepositRequest_of_not_builder credential
+  simp only [Bool.true_eq_false, ↓reduceIte]
+  cases used : useBuilderPreregistration state request with
+  | none => exact processBuilderDepositRequest_of_unused used
+  | some base =>
+    rw [processBuilderDepositRequest_of_used credential used]
+    dsimp only
+    cases found : findBuilderByPubkey base gloas (depositRegistryKey fork request.pubkey) with
+    | none =>
+      simp only [applyBuilderDeposit, found, pure, Except.pure]
+      cases signature : (if .pq ≤ fork then .ok true
+          else isValidBuilderDepositSignature config checks request) with
+      | error error => rfl
+      | ok accepted =>
+        cases accepted
+        · rfl
+        simp only [bind, Except.bind, ↓reduceIte]
+        by_cases small : getIndexForNewBuilder base gloas < 2 ^ 64
+        · have checked :
+              liftAccessor (liftArith (ofNatChecked (getIndexForNewBuilder base gloas))) =
+                .ok (getIndexForNewBuilder base gloas).toUInt64 := by
+            simp only [ofNatChecked_of_lt small, liftAccessor, liftArith, Except.mapError]
+          simp only [small, ↓reduceIte, addBuilderToRegistry, checked, bind, Except.bind]
+          by_cases inside : getIndexForNewBuilder base gloas < (base.builders gloas).data.size
+          <;> by_cases legacy : .pq ≤ fork ∧ isLegacyPubkey request.pubkey.bytes = true
+          · simp only [inside, ↓reduceDIte, pure, Except.pure, legacy, ↓reduceIte, true_and]
+            rw [initiateBuilderExit_newBuilder_reuse inside small legacy.1]
+            by_cases fits : (getCurrentEpoch base).toNat +
+                config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64
+            <;> simp only [fits, not_true_eq_false, not_false_eq_true, ↓reduceIte]
+          · simp only [inside, ↓reduceDIte, pure, Except.pure, legacy, ↓reduceIte, false_and]
+          · have atEnd : getIndexForNewBuilder base gloas = (base.builders gloas).data.size :=
+              Nat.le_antisymm (getIndexForNewBuilder_le_size base gloas) (Nat.le_of_not_lt inside)
+            simp only [inside, ↓reduceDIte, pure, Except.pure, legacy, ↓reduceIte, true_and]
+            have sizeSmall : (base.builders gloas).data.size < 2 ^ 64 := atEnd ▸ small
+            rw [atEnd, initiateBuilderExit_newBuilder_append sizeSmall legacy.1]
+            by_cases fits : (getCurrentEpoch base).toNat +
+                config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64
+            <;> simp only [fits, not_true_eq_false, not_false_eq_true, ↓reduceIte]
+          · simp only [inside, ↓reduceDIte, pure, Except.pure, legacy, ↓reduceIte, false_and]
+        · rw [addBuilderToRegistry_error_of_le (Nat.le_of_not_lt small)]
+          simp only [small, ↓reduceIte]
+    | some index =>
+      by_cases small : index.val < 2 ^ 64
+      · simp only [applyBuilderDeposit, found, ofNatChecked_of_lt small, liftAccessor, liftArith,
+          Except.mapError, bind, Except.bind, small, ↓reduceIte, Fin.getElem_fin]
+        by_cases hw :
+            ((base.builders gloas).data[index.val]'index.isLt).withdrawableEpoch ≠
+              FAR_FUTURE_EPOCH
+        <;> by_cases hb : ((base.builders gloas).data[index.val]'index.isLt).balance = 0
+        <;> by_cases fits : (getCurrentEpoch base).toNat +
+          config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64
+        <;> by_cases balance :
+          ((base.builders gloas).data[index.val]'index.isLt).balance.toNat +
+            request.amount.toNat < 2 ^ 64
+        <;> simp [hw, hb, fits, balance, addChecked, pure, Except.pure, request.amount.toNat_lt]
+      · rw [applyBuilderDeposit_error_of_le found (Nat.le_of_not_lt small)]
+        simp only [small, ↓reduceIte]
 
 end EthLib.Consensus

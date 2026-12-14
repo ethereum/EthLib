@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Transition.BuilderRequests
 public import EthLib.Consensus.Transition.ParentPayload
+import EthLib.Consensus.Proofs.Transition.BuilderRequests
 import EthLib.Consensus.Proofs.Transition.Preregistrations
 
 /-!
@@ -155,6 +156,50 @@ theorem useBuilderPreregistration_eq_some_iff {state after : BeaconState preset 
     unfold useBuilderPreregistration
     rw [dite_eq_right pq]
     exact ⟨fun h => (Option.some.inj h).symm, fun h => congrArg some h.symm⟩
+
+/-- From PQ, a successful builder deposit removes every preregistration of its key, or none.
+
+It removes them when its credentials carry the builder prefix and match the first of them. -/
+theorem processBuilderDepositRequest_preregistrations {config : Config}
+    {checks : SignatureChecks} {state after : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {request : BuilderDepositRequest}
+    (computed : processBuilderDepositRequest config checks state gloas request = .ok after)
+    (pq : .pq ≤ fork) :
+    let records := (state.builderPreregistrations pq).data
+    let key := computeDepositPubkey request.pubkey.bytes
+    (after.builderPreregistrations pq).data =
+      if isBuilderWithdrawalCredential request.withdrawalCredentials = true ∧
+          (records.find? (·.pubkey == key)).any
+            (request.withdrawalCredentials = ·.withdrawalCredentials) then
+        records.filter (·.pubkey != key)
+      else records := by
+  dsimp only
+  cases credential : isBuilderWithdrawalCredential request.withdrawalCredentials
+  · rw [processBuilderDepositRequest_of_not_builder credential] at computed
+    cases computed
+    simp
+  cases used : useBuilderPreregistration state request with
+  | none =>
+    -- The first record of the key has other credentials, so nothing changes.
+    rw [processBuilderDepositRequest_of_unused used] at computed
+    cases computed
+    split
+    · rename_i matched
+      obtain ⟨record, found, agree⟩ := (Option.any_eq_true _ _).mp matched.2
+      simp [useBuilderPreregistration, pq, found, of_decide_eq_true agree] at used
+    · rfl
+  | some base =>
+    rw [processBuilderDepositRequest_of_used credential used] at computed
+    obtain ⟨_, rfl, -⟩ := applyBuilderDeposit_builders computed
+    obtain ⟨agree, rfl⟩ := useBuilderPreregistration_eq_some_iff.mp used
+    cases found : (state.builderPreregistrations pq).data.find?
+        (·.pubkey == computeDepositPubkey request.pubkey.bytes) with
+    | none =>
+      -- Without a record of the key, the filter keeps every record.
+      simp only [Option.any_none, Bool.false_eq_true, and_false, ↓reduceIte]
+      exact Array.filter_eq_self.mpr fun record member => by
+        simpa using Array.find?_eq_none.mp found record member
+    | some record => simp [agree pq record found]
 
 /-! ## A deposit before or after the expiry -/
 
