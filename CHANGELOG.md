@@ -4617,7 +4617,8 @@ Not yet released.
   `runTransactionWith_inv_of_firstFrameRuns` and `processTransactionWith_inv_of_firstFrameRuns` (`Execution/Proofs/Transactions/Process.lean`) now also give their first frame the equation of the target of the transaction, computed with the sender's nonce before the transaction.
   It leaves out the authorities and a delegate, which join the accessed addresses only when the first frame is prepared.
   Migration: add one binder for that equation, after the first frame and before the depth, to the function passed to either theorem.
-  Migration: add one binder for that equation to the function passed to either theorem.
+  No other existing statement changes.
+
 - In Lean, the committees of a positive count partition the indices without a 64-bit bound from the caller ([#6331](https://github.com/ethereum/EthLib/pull/6331)).
   `Consensus/Proofs/ShufflePermutation.lean`: `computeCommittee_partition` drops its hypothesis that the number of indices times the count is below `2^64`.
   The last committee has a value only when that bound holds, so a successful computation of every committee gives it.
