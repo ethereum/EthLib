@@ -447,6 +447,28 @@ instance {α : Type} [Codec α] [LawfulCodec α] [NeverEmpty α] : LawfulCodec (
         subst h
         exact (LawfulCodec.toItem_of_ofItem hy : Codec.toItem y = item)
 
+/-- A lawful codec writes no value as the empty byte string exactly when it reads none from it. -/
+theorem neverEmpty_iff_ofItem_empty {α : Type} [Codec α] [LawfulCodec α] :
+    NeverEmpty α ↔ ∀ x : α, Codec.ofItem (.bytes .empty) ≠ .ok x := by
+  constructor
+  · -- A value read from the empty byte string would be written as it.
+    intro hne x hx
+    exact NeverEmpty.toItem_ne_empty x (LawfulCodec.toItem_of_ofItem hx)
+  · -- A value written as the empty byte string would be read back from it.
+    intro h
+    refine ⟨fun x hx => h x ?_⟩
+    rw [← hx]
+    exact LawfulCodec.ofItem_toItem x
+
+/-- A codec that writes every value as a list never writes the empty byte string. -/
+theorem neverEmpty_of_toItem_list {α : Type} [Codec α]
+    (h : ∀ x : α, ∃ l, Codec.toItem x = .list l) : NeverEmpty α where
+  toItem_ne_empty x hx := by
+    -- The item is a list, so it is not a byte string.
+    obtain ⟨l, hl⟩ := h x
+    rw [hl] at hx
+    cases hx
+
 /-- An integer has no optional form.
 
 The integer 0 is the empty byte string, so it would read back as none. -/
