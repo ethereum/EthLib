@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the subset order and the count bounds of a cell bitmap ([#6314](https://github.com/ethereum/EthLib/pull/6314)).
+  `Execution/Proofs/Network/Cells.lean`: `CellMask.subset_refl` and `CellMask.subset_trans` (new) show that the subset check is reflexive and transitive.
+  `CellMask.count_le` (new) shows that a bitmap marks at most 128 indices, and `CellMask.count_eq_zero_iff` (new) that its count is zero exactly when it marks no index.
+  No existing statement changes.
+
 - In Lean, what the history storage contract returns after a run of writes, by EIP-2935 ([#6312](https://github.com/ethereum/EthLib/pull/6312)).
   `Execution/Proofs/Blocks/SystemCall/HistoryReads.lean` (new): `HistoryStorage.systemCall_set_hash` (new) shows that from Pectra a system call with a hash as its data stores the word of that hash at the slot of the parent number, and keeps the code, so that each block's system call is one write of a run.
   `HistoryStorage.slot_ne_of_lt` and `slot_eq_sub_window` (new) show that two numbers less than 8191 apart have distinct slots, and that a number and the number 8191 below it share one; `storage_unchanged_of_lt` (new) shows that a write keeps the slots of the 8190 numbers below it.
