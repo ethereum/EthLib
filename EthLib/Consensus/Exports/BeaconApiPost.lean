@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Json.Document
 public import EthLib.Consensus.BeaconApi.ObjectEvents
 public import EthLib.Consensus.BeaconApi.Publish
 public import EthLib.Consensus.Exports.GossipValidation
@@ -178,7 +179,7 @@ def eventRecords {preset : Preset} {fork : Fork} (events : List (ObjectEvent pre
     Result (List (String × String)) :=
   events.mapM fun event => do
     let event ← toResult "fork choice" ((event.toApiEvent fork).mapError ForkChoiceError.ssz)
-    return (event.topic.name, event.data.compress)
+    return (event.topic.name, Base.Json.toText event.data)
 
 /-- The status code and the failed items of the answer to a pool request. -/
 def submitAnswer : SubmitOutcome → Nat × List (Nat × String)

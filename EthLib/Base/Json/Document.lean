@@ -141,16 +141,40 @@ def writeString (text : String) (acc : String) : String :=
   -- Otherwise each character is written as one `char`.
   else (text.toList.foldl escape (acc.push '"')).push '"'
 
-/-- An RFC 8259 §6 number as `[ minus ] int [ exp ]`, with no `frac`, after the text written.
+/-- The most zeros that the writer puts between the decimal point and the digits of a mantissa.
 
-The `exp` is `e-` and the digits of the exponent, and is left out when the exponent is zero. -/
-def writeNumber (number : JsonNumber) (acc : String) : String :=
-  -- RFC 8259 §6: `m * 10^-x` is `[ minus ] int` for `m`, then `e-` and `x` when `x` is not zero.
+Past it, the writer uses an exponent, so a short text such as `1e-4294967296` stays short. -/
+def maxFractionZeros : Nat :=
+  -- Every count of places up to 21 writes as plain decimals, whatever the mantissa.
   --
-  -- No exponent: `[ minus ] int`.
-  if number.exponent = 0 then acc ++ number.mantissa.repr
-  -- `[ minus ] int exp`, with `exp` as `e`, `minus` and the digits.
-  else acc ++ number.mantissa.repr ++ "e-" ++ number.exponent.repr
+  -- A mantissa of one digit at 21 places writes 20 zeros after the point, then that digit.
+  20
+
+/-- An RFC 8259 §6 number, `m * 10^-x`, as `[ minus ] int [ frac ] [ exp ]`, after the text.
+
+Without an exponent, the fraction has exactly `x` digits, so its trailing zeros stay.
+
+Past the limit of zeros above, the text is `0.`, the digits and an exponent.
+
+Either way it reads back with the same mantissa and the same `x`. -/
+def writeNumber (number : JsonNumber) (acc : String) : String :=
+  -- `[ minus ]`: a minus sign before a negative mantissa.
+  let acc := if number.mantissa < 0 then acc.push '-' else acc
+  -- The digits of the magnitude of the mantissa, and the count `x` of decimal places.
+  let digits := number.mantissa.natAbs.repr
+  let places := number.exponent
+  -- `int`: the number has no decimal places.
+  if places = 0 then acc ++ digits
+  -- `int frac`: the decimal point falls between two digits of the mantissa.
+  else if places < digits.length then
+    let whole := digits.length - places
+    (acc ++ String.ofList (digits.toList.take whole)).push '.' ++
+      String.ofList (digits.toList.drop whole)
+  -- `int frac` with `int` zero: zeros fill the places before the digits.
+  else if places - digits.length ≤ maxFractionZeros then
+    ((acc ++ "0.").pushn '0' (places - digits.length)) ++ digits
+  -- `int frac exp`: `0.` and the digits, then `e-` and the places beyond the digits.
+  else acc ++ "0." ++ digits ++ "e-" ++ (places - digits.length).repr
 
 mutual
 

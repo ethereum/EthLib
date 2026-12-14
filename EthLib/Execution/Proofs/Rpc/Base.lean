@@ -20,6 +20,8 @@ The 32-bit and 256-bit numbers read back from their quantities.
 A storage slot reads back from the hex digits of its 32 bytes.
 
 A hash reads exactly from `0x` and the lowercase hex digits of its 32 bytes.
+
+Dropping the trailing zeros of a fraction keeps its value and leaves no trailing zero.
 -/
 
 public section
@@ -400,5 +402,36 @@ theorem bytesMax32_dataJson (what : String) (v : Bytes32) :
       simp only [Char.toUInt8] at hv
       rw [hv]
       rfl
+
+/-- Dropping the trailing zeros keeps the value, with at most the places it was given. -/
+theorem dropTrailingZeros_value (digits places : Nat) :
+    (dropTrailingZeros digits places).2 ≤ places ∧
+      (dropTrailingZeros digits places).1 * 10 ^ (places - (dropTrailingZeros digits places).2) =
+        digits := by
+  induction places generalizing digits with
+  | zero => simp [dropTrailingZeros]
+  | succ places ih =>
+    unfold dropTrailingZeros
+    split
+    · next zero =>
+      obtain ⟨le, value⟩ := ih (digits / 10)
+      refine ⟨by omega, ?_⟩
+      -- One place more multiplies by ten, which the last digit of zero gives back.
+      rw [show places + 1 - (dropTrailingZeros (digits / 10) places).2 =
+        places - (dropTrailingZeros (digits / 10) places).2 + 1 by omega, Nat.pow_succ,
+        ← Nat.mul_assoc, value]
+      omega
+    · simp
+
+/-- What is left has no places, or a last digit that is not zero. -/
+theorem dropTrailingZeros_canonical (digits places : Nat) :
+    (dropTrailingZeros digits places).2 = 0 ∨ (dropTrailingZeros digits places).1 % 10 ≠ 0 := by
+  induction places generalizing digits with
+  | zero => simp [dropTrailingZeros]
+  | succ places ih =>
+    unfold dropTrailingZeros
+    split
+    · exact ih (digits / 10)
+    · next nonzero => exact .inr nonzero
 
 end EthLib.Execution.Rpc
