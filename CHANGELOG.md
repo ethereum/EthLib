@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, at Heze, an exit that starts earlier in a parent payload blocks a PQ registration later in it ([#6263](https://github.com/ethereum/EthLib/pull/6263)).
+  `Consensus/Proofs/Transition/PqRegistrationExits.lean` (new): `processParentRequests_exit_unregistered` (new) shows that a validator whose exit starts during the requests of a payload has no PQ registration after them.
+  `builderExits_unregistered` (new) shows the same for the key of a builder that the builder exit requests make exit.
+  `initiateValidatorExit_exiting` (new) shows that, with a nonzero withdrawability delay, the validator of an exit step has started to exit.
 - In Lean on the PQ branch, the Heze PQ registration containers have fixed wire sizes, and a Heze decoder refuses the requests of Gloas ([#6261](https://github.com/ethereum/EthLib/pull/6261)).
   `Consensus/Proofs/Containers/Requests.lean`: `ValidatorPQRegistrationRequest.size_serialize`, `ValidatorPQRegistration.size_serialize`, `BuilderPQRegistrationRequest.size_serialize` and `BuilderPQRegistration.size_serialize` (new) show that every value encodes to 140, 80, 104 and 84 bytes.
   The two `size_serialize_pqData` theorems (new) give the PQ data fields: 72 bytes for a validator, 36 for a builder.
