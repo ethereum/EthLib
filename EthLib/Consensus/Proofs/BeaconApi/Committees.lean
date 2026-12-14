@@ -11,6 +11,7 @@ public import EthLib.Serialization.Proofs.Ssz.Typed.Collections
 public import EthLib.Serialization.Proofs.Ssz.Typed.Container
 import EthLib.Consensus.Proofs.BeaconApi.Encoding
 import EthLib.Consensus.Proofs.BeaconApi.Registries
+import EthLib.Consensus.Proofs.Preset
 import EthLib.Serialization.Proofs.Ssz.Typed.Bounds
 
 /-!
@@ -111,15 +112,10 @@ theorem epochCommittees_mem {state : BeaconState preset fork} {epoch : Epoch}
     rw [committeeOk] at foundMem
     exact foundMem
 
-/-- Without a filter, the committees of an epoch hold each active validator exactly once. -/
+/-- Without a filter, the committees of a successful answer permute the active validators. -/
 theorem epochCommittees_partition {state : BeaconState preset fork} {epoch : Epoch}
     {committees : List Committee}
-    (computed : epochCommittees state epoch none none = .ok committees)
-    -- An epoch must have at least one slot.
-    (positive : preset.SLOTS_PER_EPOCH ≠ 0)
-    -- The number of active validators times the number of committees of the epoch fits in 64 bits.
-    (fits : (getActiveValidatorIndices state epoch).length *
-      ((getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64) :
+    (computed : epochCommittees state epoch none none = .ok committees) :
     -- The members of the committees, put end to end, are a permutation of the active validators.
     (committees.flatMap (·.validators.toList)).Perm (getActiveValidatorIndices state epoch) := by
   simp only [epochCommittees, bind_ok_iff, liftArith, mapError_ok_iff] at computed
@@ -158,8 +154,7 @@ theorem epochCommittees_partition {state : BeaconState preset fork} {epoch : Epo
     rw [xEpoch] at positionEq countEq committeeOk
     exact ⟨validators, position, count, validatorsOk, positionEq, countEq, committeeOk⟩
   obtain ⟨slotsFit, slotsEq⟩ := epochSlots_eq_ok_iff.mp slotsOk
-  have lengthPos : 0 < preset.SLOTS_PER_EPOCH.toNat :=
-    Nat.pos_of_ne_zero fun zero => positive (UInt64.toNat_inj.mp (by simpa using zero))
+  have lengthPos := preset.slotsPerEpoch_toNat_pos
   have perPos : 0 < (getCommitteeCountPerSlot state epoch).toNat :=
     UInt64.le_iff_toNat_le.mp (one_le_getCommitteeCountPerSlot state epoch)
   -- The first committee of the epoch fixes the count and bounds the active validators.
@@ -173,6 +168,30 @@ theorem epochCommittees_partition {state : BeaconState preset fork} {epoch : Epo
   obtain ⟨_, _, count, _, _, countEq, first⟩ := atPosition _ firstMem
   have countFits : (getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat <
       2 ^ 64 := countEq ▸ count.toNat_lt
+  -- The last committee of the epoch, one below the count, bounds the slices of the shuffle.
+  have offsetLt : preset.SLOTS_PER_EPOCH.toNat - 1 < preset.SLOTS_PER_EPOCH.toNat := by omega
+  have indexLt : (getCommitteeCountPerSlot state epoch).toNat - 1 <
+      (getCommitteeCountPerSlot state epoch).toNat := by omega
+  have lastMem : (epoch * preset.SLOTS_PER_EPOCH + (preset.SLOTS_PER_EPOCH.toNat - 1).toUInt64,
+      ((getCommitteeCountPerSlot state epoch).toNat - 1).toUInt64) ∈
+      slots.flatMap (fun s =>
+        ((List.range (getCommitteeCountPerSlot state epoch).toNat).map Nat.toUInt64).map
+          (s, ·)) := by
+    rw [slotsEq]
+    simp only [List.mem_flatMap, List.mem_map, List.mem_range, Prod.mk.injEq]
+    exact ⟨_, ⟨_, offsetLt, rfl⟩, _, ⟨_, indexLt, rfl⟩, rfl, rfl⟩
+  obtain ⟨_, position, _, _, positionEq, _, last⟩ := atPosition _ lastMem
+  have positionNext : position.toNat + 1 =
+      (getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat := by
+    rw [positionEq, UInt64.toNat_mod, toNat_epochSlot slotsFit offsetLt, Nat.mul_comm epoch.toNat,
+      Nat.mul_add_mod, Nat.mod_eq_of_lt offsetLt, Nat.toUInt64_eq, UInt64.toNat_ofNat',
+      Nat.mod_eq_of_lt (Nat.lt_trans indexLt (getCommitteeCountPerSlot state epoch).toNat_lt),
+      Nat.add_assoc, Nat.sub_add_cancel perPos, ← Nat.succ_mul, Nat.succ_eq_add_one,
+      Nat.sub_add_cancel lengthPos, Nat.mul_comm]
+  have fits : (getActiveValidatorIndices state epoch).length *
+      ((getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64 := by
+    obtain ⟨_, _, _, ⟨_, fits⟩, _⟩ := exists_computeCommittee_eq_ok_iff.mp ⟨_, last⟩
+    simpa [positionNext] using fits
   have sizeFits : (getActiveValidatorIndices state epoch).toArray.size < 2 ^ 64 := by
     have : 1 ≤ (getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat :=
       Nat.mul_pos perPos lengthPos
@@ -249,55 +268,6 @@ theorem epochCommittees_partition {state : BeaconState preset fork} {epoch : Epo
     (computeCommittee_mapM small rounds sliceFits)
   rw [List.flatMap_map, ← placesEq, List.flatMap_map] at partition
   simpa using partition
-
-/-- A successful unfiltered query partitions the active validators of the epoch.
-
-The final cut checks that the validator count times the committee count fits in 64 bits. -/
-theorem epochCommittees_partition_of_eq_ok {state : BeaconState preset fork} {epoch : Epoch}
-    {committees : List Committee}
-    (computed : epochCommittees state epoch none none = .ok committees) :
-    (committees.flatMap (·.validators.toList)).Perm (getActiveValidatorIndices state epoch) := by
-  apply epochCommittees_partition computed preset.SLOTS_PER_EPOCH_ne_zero
-  simp only [epochCommittees, bind_ok_iff, liftArith, mapError_ok_iff] at computed
-  obtain ⟨slots, slotsOk, ⟨active, shuffled⟩, shuffleOk, mapped⟩ := computed
-  obtain ⟨slotsFit, slotsEq⟩ := epochSlots_eq_ok_iff.mp slotsOk
-  -- The last slot and its last committee exist, even if no validators are active.
-  let perSlot := getCommitteeCountPerSlot state epoch
-  have lengthPos : 0 < preset.SLOTS_PER_EPOCH.toNat :=
-    Nat.pos_of_ne_zero fun zero => preset.SLOTS_PER_EPOCH_ne_zero
-      (UInt64.toNat_inj.mp (by simpa using zero))
-  have perPos : 0 < perSlot.toNat := UInt64.le_iff_toNat_le.mp
-    (one_le_getCommitteeCountPerSlot state epoch)
-  let offset := preset.SLOTS_PER_EPOCH.toNat - 1
-  let slot := epoch * preset.SLOTS_PER_EPOCH + offset.toUInt64
-  let index := perSlot.toNat - 1
-  have offsetLt : offset < preset.SLOTS_PER_EPOCH.toNat := Nat.sub_lt lengthPos (by decide)
-  have indexLt : index < perSlot.toNat := Nat.sub_lt perPos (by decide)
-  have slotMem : slot ∈ slots := by
-    rw [slotsEq]
-    exact List.mem_map.mpr ⟨offset, List.mem_range.mpr offsetLt, rfl⟩
-  -- Both filters are absent, so the query computed this committee.
-  obtain ⟨_, made⟩ := mapM_ok_of_mem mapped (slot, index.toUInt64) (by
-    simp only [List.mem_flatMap, List.mem_filter, List.mem_map, List.mem_range, Option.all_none,
-      and_true, Prod.mk.injEq]
-    exact ⟨_, slotMem, _, ⟨_, indexLt, rfl⟩, rfl, rfl⟩)
-  simp only [bind_ok_iff, pure, Except.pure] at made
-  obtain ⟨_, validatorsOk, _⟩ := made
-  have slotEpoch := mem_epochSlots slotsOk slotMem
-  rw [← getBeaconCommittee_of_shuffle shuffleOk slotEpoch] at validatorsOk
-  obtain ⟨_, position, _, _, positionEq, _, cut⟩ := getBeaconCommittee_ok validatorsOk
-  rw [slotEpoch] at positionEq cut
-  -- One past this position is the full count of committees in the epoch.
-  have last : position.toNat + 1 = perSlot.toNat * preset.SLOTS_PER_EPOCH.toNat := by
-    rw [positionEq, UInt64.toNat_mod, toNat_epochSlot slotsFit offsetLt, Nat.mul_comm epoch.toNat,
-      Nat.mul_add_mod, Nat.mod_eq_of_lt offsetLt, Nat.toUInt64_eq, UInt64.toNat_ofNat',
-      Nat.mod_eq_of_lt (Nat.lt_trans indexLt perSlot.toNat_lt)]
-    rw [Nat.add_assoc, Nat.sub_add_cancel perPos, ← Nat.succ_mul,
-      show offset.succ = preset.SLOTS_PER_EPOCH.toNat from Nat.sub_add_cancel lengthPos,
-      Nat.mul_comm]
-  obtain ⟨_, _, _, ⟨_, fits⟩, _⟩ := exists_computeCommittee_eq_ok_iff.mp ⟨_, cut⟩
-  rw [List.size_toArray, last] at fits
-  exact fits
 
 /-- An epoch after the next one gives the error with code 400. -/
 theorem committeesResponse_epoch_bound {state : BeaconState preset fork} {epoch : Epoch}
