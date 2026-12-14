@@ -685,14 +685,14 @@ theorem runFrames_escrow_replay_of_lt {env : FrameTxEnv} {pre rest : List Frame}
   exact runFrames_append_of_error rest
     (fun f hf => (hshape f hf).elim (fun h => .inl h.1) (fun h => .inr h.1)) hnb bad
 
-/-- At a fixed blob base fee, a transaction passes its prefix in each block that admits its budget.
+/-- At a fixed blob base fee, a transaction passes its prefix at each base fee its budget admits.
 
 That holds exactly when the payer's balance before the frames run covers the largest escrow.
 
-Each block has the verifiers and coinbase of the first run, and gives its own escrow and gas price.
+Each block environment has the verifiers and coinbase of the first run, and any admitted base fee.
 -/
 theorem runFrames_all_baseFees_iff
-    -- Blocks carry a blob base fee from Dencun.
+    -- Blocks carry a blob base fee from Dencun; frame transactions start later, at Hegotá.
     (hfork : Fork.dencun ≤ fork) {env : FrameTxEnv} {pre rest : List Frame}
     -- The transaction's frames are the prefix, then the rest.
     (hframes : env.tx.frames = pre ++ rest)
@@ -709,13 +709,15 @@ theorem runFrames_all_baseFees_iff
     -- The prefix runs to `r1` and sets the payer; the transaction's run passes through `r1`.
     {r1 : FrameRun} (hrun : runFrames fork be1 env gp1 pc1 pre 0 (.start env.tx s) = .ok r1)
     {P : Address} (hpayer : r1.st.payer = some P) {maxGas blobBaseFee : Nat}
-    -- With no gas, every base fee gives the blob fee as escrow, which the bound misses.
+    -- The maximum gas is any positive number.
+    --
+    -- With no gas, the escrow is the blob fee, which the bound exceeds when the tip is nonzero.
     --
     -- A blob fee above the maximum fee admits no base fee.
-    --
-    -- A valid frame transaction has a maximum gas of at least 12475.
     (gas : 0 < maxGas) (blob : frameBlobGas env.tx * blobBaseFee ≤ env.tx.fees.maxFee) :
-    -- Each block has the same verifiers and coinbase, and the fixed blob base fee.
+    -- Each block environment has the same verifiers and coinbase, and the fixed blob base fee.
+    --
+    -- Its base fee is any that the budget admits, not only one that a chain reaches.
     --
     -- Past the prefix, the run goes on with the rest of the frames.
     --

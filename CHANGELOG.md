@@ -10,10 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, a frame transaction whose prefix sets a payer gets past it again at another escrow exactly when the payer covers it ([#6299](https://github.com/ethereum/EthLib/pull/6299)).
-  `Execution/Proofs/Transactions/FrameReservation.lean`: `runFrames_append_of_ok` and `runFrames_append_of_error` (new) split a run after a prefix of proof frames and default `VERIFY` frames outside atomic batches.
-  `runFrames_escrow_replay_of_le` (new) states the replay on the run of all the frames; at a larger escrow, `runFrames_escrow_replay_of_lt` (new) shows that a `VERIFY` frame of the prefix fails.
-  `runFrames_all_baseFees_iff` (new) gives the least balance at which the run passes the prefix in every block whose base fee the budget admits.
-  Those blocks have the same verifiers and coinbase, and a fixed blob base fee.
+  `Execution/Proofs/Transactions/FrameReservation.lean`: `runFrames_append_of_ok` and `runFrames_append_of_error` (new) split a run after a prefix of proof and `VERIFY` frames outside atomic batches.
+  `runFrames_escrow_replay_of_le` (new) states the replay on the run of all the frames; at an escrow above the payer's balance, `runFrames_escrow_replay_of_lt` (new) shows that a `VERIFY` frame of the prefix fails.
+  `runFrames_all_baseFees_iff` (new) gives the least balance at which the run passes the prefix in every block environment whose base fee the budget admits, for any maximum gas.
+  Those environments have the same verifiers and coinbase, and a fixed blob base fee; their base fee need not be one a chain reaches.
   `Execution/Proofs/Transactions/FrameFees.lean`: `maxCost_le_maxFee_sub_mod` (new) bounds the escrow over the admitted base fees.
   `frameFees_maxCost_eq_maxFee_sub_mod` (new) shows that an admitted base fee reaches the bound.
   `Execution/Proofs/Evm/FrameApproval.lean`: `attemptApproval_withMaxCost_of_noPayment`, `attemptApproval_withMaxCost_of_le` and `attemptApproval_eq_refused_of_balance_lt` (new) show when an approval holds or is refused at another escrow.
