@@ -3381,6 +3381,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, one definition converts execution requests to a fork from Gloas on, for the proposer, the block check and the builder exit check of a bid ([#6272](https://github.com/ethereum/EthLib/pull/6272)).
+  `ExecutionRequests.toFork` moves from `Consensus/Transition/ParentPayload.lean` to `Consensus/Containers/Requests.lean`, and `ForkedExecutionPayloadEnvelope.executionRequestsAt` now calls it.
+  `ExecutionRequests.convert`, added earlier in this release, is removed: on requests from Gloas it gave the same value, and it took no requests from before Gloas.
+  `ExecutionRequests.convert_self` becomes `ExecutionRequests.toFork_self`, which takes one hypothesis on the fork instead of two.
+  `ExecutionRequests.convert_of_glamsterdam` becomes `ExecutionRequests.toFork_of_glamsterdam`, with the same conclusion.
+  `ExecutionRequests.convert_eq_toFork` is removed, as it now states nothing.
+
 - In Lean and Python on the PQ branch, leanXMSS and the VRF tree move to 144 bits, as consensus-specs `pq` at [`ba67f6b`](https://github.com/ethereum/consensus-specs/tree/ba67f6b06e2bfd082f0b70688c47b55c01b75a63) and leanVM at [`ae8153d`](https://github.com/leanEthereum/leanVM/tree/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0) define them (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   A leanXMSS key (`XMSS_PUBKEY_SIZE`) and a VRF root (`VRFRoot`, new) take 36 bytes, a signature (`XMSS_SIGNATURE_SIZE`) 1894 bytes, and a signed message 36 bytes: the 32-byte signing root followed by 4 zero bytes (`padToMessage`, new).
   `XMSSProver.sign`, `XMSSChecks.verify`, `XMSSAggregateStatement.message` and every theorem that states a leanXMSS signature take that 36-byte message.

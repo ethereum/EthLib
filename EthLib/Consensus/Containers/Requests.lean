@@ -277,35 +277,35 @@ def empty (preset : Preset) (fork : Fork) : ExecutionRequests preset fork where
   builderPreregistrations := fun _ => ⟨#[], Nat.zero_le _⟩
   voluntaryExits := fun _ => ⟨#[], Nat.zero_le _⟩
 
-/-- From Gloas: the requests at another fork from Gloas, with each list of both forks copied.
+/-- From Gloas: the requests of any fork in the form of a fork from Gloas on.
 
-A list that only the other fork has is empty.
-
-A list that only the fork of the requests has is dropped. -/
-def convert {preset : Preset} {fork : Fork} (requests : ExecutionRequests preset fork)
-    (gloas : .glamsterdam ≤ fork) (to : Fork) (gloasTo : .glamsterdam ≤ to) :
-    ExecutionRequests preset to where
-  -- From Gloas both forks share the limits of the first three lists.
+A list that the target fork lacks is dropped, and a list that the requests lack is empty. -/
+def toFork {preset : Preset} {fork : Fork} (requests : ExecutionRequests preset fork)
+    (target : Fork) (gloas : .glamsterdam ≤ target) : ExecutionRequests preset target where
+  -- The lists of every fork keep their requests.
+  --
+  -- From Gloas the deposits have no limit, and the other two lists keep the limits of every fork.
   deposits := ⟨requests.deposits.data,
-    forkLimit_eq_of_switch gloas gloasTo ▸ requests.deposits.bound⟩
-  withdrawals := ⟨requests.withdrawals.data,
-    forkLimit_eq_of_switch gloas gloasTo ▸ requests.withdrawals.bound⟩
+    withinBound_forkLimit_none fun before => absurd gloas (Nat.not_le_of_lt before)⟩
+  withdrawals :=
+    ⟨requests.withdrawals.data, withinBound_forkLimit_same requests.withdrawals.size_le_limit⟩
   consolidations := ⟨requests.consolidations.data,
-    forkLimit_eq_of_switch gloas gloasTo ▸ requests.consolidations.bound⟩
-  -- Both forks have the lists of builders.
-  builderDeposits := fun _ => requests.builderDeposits gloas
-  builderExits := fun _ => requests.builderExits gloas
-  -- A list from Heze or PQ is copied when the requests have it, else empty.
+    withinBound_forkLimit_same requests.consolidations.size_le_limit⟩
+  -- Each list from a later fork keeps its requests where the requests have it, else it is empty.
+  builderDeposits := fun _ =>
+    if since : .glamsterdam ≤ fork then requests.builderDeposits since else ⟨#[], Nat.zero_le _⟩
+  builderExits := fun _ =>
+    if since : .glamsterdam ≤ fork then requests.builderExits since else ⟨#[], Nat.zero_le _⟩
   validatorPqRegistrations := fun _ =>
-    if heze : .hegota ≤ fork then requests.validatorPqRegistrations heze else ⟨#[], Nat.zero_le _⟩
+    if since : .hegota ≤ fork then requests.validatorPqRegistrations since else ⟨#[], Nat.zero_le _⟩
   builderPqRegistrations := fun _ =>
-    if heze : .hegota ≤ fork then requests.builderPqRegistrations heze else ⟨#[], Nat.zero_le _⟩
+    if since : .hegota ≤ fork then requests.builderPqRegistrations since else ⟨#[], Nat.zero_le _⟩
   validatorPreregistrations := fun _ =>
-    if pq : .pq ≤ fork then requests.validatorPreregistrations pq else ⟨#[], Nat.zero_le _⟩
+    if since : .pq ≤ fork then requests.validatorPreregistrations since else ⟨#[], Nat.zero_le _⟩
   builderPreregistrations := fun _ =>
-    if pq : .pq ≤ fork then requests.builderPreregistrations pq else ⟨#[], Nat.zero_le _⟩
+    if since : .pq ≤ fork then requests.builderPreregistrations since else ⟨#[], Nat.zero_le _⟩
   voluntaryExits := fun _ =>
-    if pq : .pq ≤ fork then requests.voluntaryExits pq else ⟨#[], Nat.zero_le _⟩
+    if since : .pq ≤ fork then requests.voluntaryExits since else ⟨#[], Nat.zero_le _⟩
 
 /-- The names of the fields of the requests at a fork, in their order. -/
 def names (fork : Fork) : List String :=

@@ -128,8 +128,8 @@ The lists of both forks are copied, and a list that only the given fork has is e
 
 A list that only the fork of the payload has is dropped. -/
 def executionRequestsAt (to : Fork) (gloasTo : .glamsterdam ≤ to) : ExecutionRequests preset to :=
-  if gloas : .glamsterdam ≤ forked.fork then
-    forked.value.executionRequests.convert gloas to gloasTo
+  if .glamsterdam ≤ forked.fork then
+    forked.value.executionRequests.toFork to gloasTo
   -- EthLib's choice: an envelope before Gloas has no requests to convert, so they are empty.
   --
   -- The specification has no envelope before Gloas.

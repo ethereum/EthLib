@@ -56,7 +56,6 @@ So a deposit never meets a preregistration of its key from its own payload.
 namespace EthLib.Consensus
 
 open Base Serialization.Ssz.SszType
-open Serialization.Ssz (withinBound_forkLimit_none withinBound_forkLimit_same)
 
 variable {preset : Preset} {fork : Base.Fork}
 
@@ -100,34 +99,6 @@ def ExecutionRequests.count (requests : ExecutionRequests preset fork)
   requests.deposits.data.size + requests.withdrawals.data.size +
     requests.consolidations.data.size + (requests.builderDeposits gloas).data.size +
     (requests.builderExits gloas).data.size + requests.pqCount + requests.pqOnlyCount
-
-/-- From Gloas: the requests in the form of a fork from Gloas on.
-
-A list that the fork lacks is dropped, and a list that the requests lack is empty. -/
-def ExecutionRequests.toFork (requests : ExecutionRequests preset fork) (target : Base.Fork)
-    (gloas : .glamsterdam ≤ target) : ExecutionRequests preset target where
-  -- The lists of every fork keep their requests, within the limits that every fork shares.
-  deposits := ⟨requests.deposits.data,
-    withinBound_forkLimit_none fun before => absurd gloas (Nat.not_le_of_lt before)⟩
-  withdrawals :=
-    ⟨requests.withdrawals.data, withinBound_forkLimit_same requests.withdrawals.size_le_limit⟩
-  consolidations := ⟨requests.consolidations.data,
-    withinBound_forkLimit_same requests.consolidations.size_le_limit⟩
-  -- Each list from a later fork keeps its requests where the requests have it, else it is empty.
-  builderDeposits := fun _ =>
-    if since : .glamsterdam ≤ fork then requests.builderDeposits since else ⟨#[], Nat.zero_le _⟩
-  builderExits := fun _ =>
-    if since : .glamsterdam ≤ fork then requests.builderExits since else ⟨#[], Nat.zero_le _⟩
-  validatorPqRegistrations := fun _ =>
-    if since : .hegota ≤ fork then requests.validatorPqRegistrations since else ⟨#[], Nat.zero_le _⟩
-  builderPqRegistrations := fun _ =>
-    if since : .hegota ≤ fork then requests.builderPqRegistrations since else ⟨#[], Nat.zero_le _⟩
-  validatorPreregistrations := fun _ =>
-    if since : .pq ≤ fork then requests.validatorPreregistrations since else ⟨#[], Nat.zero_le _⟩
-  builderPreregistrations := fun _ =>
-    if since : .pq ≤ fork then requests.builderPreregistrations since else ⟨#[], Nat.zero_le _⟩
-  voluntaryExits := fun _ =>
-    if since : .pq ≤ fork then requests.voluntaryExits since else ⟨#[], Nat.zero_le _⟩
 
 /-- From Gloas: the position of the pending payment of the block at a slot, if it has one.
 

@@ -143,12 +143,12 @@ end ForkedBeaconState
 
 namespace ExecutionRequests
 
-/-- From Gloas the requests converted to their own fork are the requests. -/
+/-- From Gloas the requests in the form of their own fork are the requests. -/
 @[simp]
-theorem convert_self {preset : Preset} {fork : Fork} (requests : ExecutionRequests preset fork)
-    (gloas gloas' : .glamsterdam ≤ fork) : requests.convert gloas fork gloas' = requests := by
+theorem toFork_self {preset : Preset} {fork : Fork} (requests : ExecutionRequests preset fork)
+    (gloas : .glamsterdam ≤ fork) : requests.toFork fork gloas = requests := by
   rcases requests with ⟨⟨_, _⟩, ⟨_, _⟩, ⟨_, _⟩, _, _, _, _, _, _, _⟩
-  simp only [convert]
+  simp only [toFork]
   congr 1 <;> funext h <;> simp [h]
 
 end ExecutionRequests
@@ -194,7 +194,7 @@ theorem builderExits_executionRequestsAt {to : Fork}
     (gloas : .glamsterdam ≤ forked.fork) (gloasTo : .glamsterdam ≤ to) :
     (forked.executionRequestsAt to gloasTo).builderExits gloasTo =
       forked.value.executionRequests.builderExits gloas := by
-  simp [executionRequestsAt, gloas, ExecutionRequests.convert]
+  simp [executionRequestsAt, gloas, ExecutionRequests.toFork]
 
 end ForkedExecutionPayloadEnvelope
 
