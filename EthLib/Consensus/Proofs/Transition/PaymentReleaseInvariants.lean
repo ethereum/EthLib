@@ -140,7 +140,7 @@ private theorem WeightedPaymentsFunded.processOperations {gloas : .glamsterdam â
     (fun first second => WeightedPaymentsFunded first gloas â†’ WeightedPaymentsFunded second gloas)
     (fun one two kept => two (one kept)) (fun frame kept => kept.of_frame frame)
     (fun slashed kept => kept.of_writes (paymentWrites_slashValidator slashed))
-    (fun weighed kept => kept.recordPaymentWeight weighed) computed holds
+    (fun _ _ weighed kept => kept.recordPaymentWeight weighed) computed holds
 
 /-- The upgrade to Gloas starts with an amount for each payment with weight, as none has weight. -/
 theorem weightedPaymentsFunded_upgradeToGloas {pre : BeaconState preset .fusaka}
@@ -264,7 +264,7 @@ private theorem GenesisFirstHalfEmpty.processOperations {gloas : .glamsterdam â‰
     (fun first second => GenesisFirstHalfEmpty first gloas â†’ GenesisFirstHalfEmpty second gloas)
     (fun one two kept => two (one kept)) (fun frame kept => kept.of_frame frame)
     (fun slashed kept => kept.of_writes (paymentWrites_slashValidator slashed))
-    (fun weighed kept genesis position early =>
+    (fun _ _ weighed kept genesis position early =>
       paymentAt_recordPaymentWeight_empty weighed (kept (by
         rwa [getCurrentEpoch, congrArg BeaconState.slot (recordPaymentWeight_eq weighed)]
           at genesis) position early))

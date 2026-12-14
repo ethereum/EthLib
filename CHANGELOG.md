@@ -4575,6 +4575,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, from Gloas, slots never raise what a builder owes plus its reserve, and a block adds at most its bid ([#6316](https://github.com/ethereum/EthLib/pull/6316)).
+  `Consensus/Proofs/Transition/BuilderDebtGrowth.lean` (new): `pendingBuilderTotal_add_lateBidValue_processSlots_le` (new) shows that slots never raise that sum.
+  `pendingBuilderTotal_add_lateBidValue_processBlock_le` (new) shows that a block raises it by at most `builderPaymentBidValue` (new) of its bid.
+  That is the value of the bid if the builder made it, and zero otherwise.
+  Both assume a positive payment quorum, and that the parent payment is fresh, as `BuilderDebtCovered` gives.
+  The block also assumes that the payments after the parent payment are empty, as it gives too.
+  `processOperations_of_steps` (`Consensus/Proofs/Transition/BuilderDebtOperations.lean`) tells its weighing step more about the vote.
+  The vote is for a slot before that of the state, and of the current epoch if its target is.
+  Migration: a weighing step passed to it takes these two premises before the result of the weighing.
+  No other existing statement changes.
+
 - In Lean, which nodes are the helpers of a Merkle multiproof, and that an honest table of nodes rebuilds any subtree root ([#6277](https://github.com/ethereum/EthLib/pull/6277)).
   `Cryptography/Proofs/Merkle/Multiproof/Basic.lean`: `helpers_go_iff` and `helpers_iff` (new) state when a node is a helper.
   It must lie strictly below the starting node, with an opened node below its sibling and none below itself.
