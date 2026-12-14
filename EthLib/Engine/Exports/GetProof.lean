@@ -13,7 +13,7 @@ The answer crosses as the typed value of its JSON: the `result` object of the re
 
 It is read as the answer of the JSON-RPC method, each field in the pattern of its type.
 
-A field that is missing or out of its pattern, or a root that is not 32 bytes, has code 0.
+A malformed address or key, a field missing or out of its pattern, or a bad root has code 0.
 -/
 
 public section
@@ -32,10 +32,11 @@ instance : ExportError Execution.State.AccountProofError where
   code := Execution.State.AccountProofError.code
   message := oneLine
 
-/-- A proof error keeps its message when the caller also checks the request. -/
+/-- A request mismatch or a proof error reaches Python with its code, its message on one line. -/
 instance : ExportError ProofRequestError where
   code := ProofRequestError.code
   message
+    -- A proof error reaches Python as the account proof error alone, without the wrapper.
     | .proof error => oneLine error
     | error => oneLine error
 
@@ -79,18 +80,24 @@ def verifyAccountProofExport (args : PyValue) : Result PyValue :=
 def verifyAccountProofForOf (args : ByteArray × String × List String × PyValue) :
     Result (Option (List Bool)) := do
   let (root, address, keys, answer) := args
-  let (root, p) ← readProof root answer
   let a ← toResult none
     ((Serialization.JsonRpc.address "address" (.str address)).mapError UnreadArgument.mk)
   -- The request determines which slots the answer must give as quantities and which as bytes.
   let keys ← toResult none
     ((keys.mapM fun key => storageKey "storage key" (.str key)).mapError UnreadArgument.mk)
+  let (root, p) ← readProof root answer
   let outcome ← toResult "answer does not hold" (verifyAccountProofFor keccak256 root a keys p)
   return proofResult outcome
 
-/-- Check an `eth_getProof` result against a trusted state root and the requested address and keys.
+/-- Check an `eth_getProof` result against a trusted state root and the request.
 
-Return `None` for an absent account, else whether each requested slot is set, in order. -/
+Return `None` for an absent account, else whether each requested slot is set, in order.
+
+A malformed root, address, key or answer has code 0.
+
+Another address has code 601, and other keys code 602.
+
+A proof that does not hold has the code of its fault. -/
 @[export eth_trie_verify_account_proof_for]
 def verifyAccountProofForExport (args : PyValue) : Result PyValue :=
   pyExport verifyAccountProofForOf args

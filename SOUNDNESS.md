@@ -3425,7 +3425,7 @@ Its code hash and storage root are zero, and each slot has the word 0 and an emp
 The check accepts only that answer, with a nonce and a balance of 0.
 
 The state root alone lets the client check the claims in the answer.
-To check that these are the claims it asked for, the client can also supply the requested address and storage keys.
+To check that they answer its request, the client can also supply the address and the keys.
 `verifyAccountProofFor_eq_ok_iff` (`Execution/Proofs/Rpc/Proof.lean`) proves that this check succeeds exactly when the address and keys match and the proof check gives the same outcome.
 The keys must match in order, including repetitions and the [return form](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/state.yaml#L164-L168) of each key.
 `verifyAccountProofFor_eq_error_iff` gives the first failure among the address, the keys and the proof.
@@ -3446,7 +3446,8 @@ The theorem does not assume distinct key hashes.
 When the answer does not pass, the search `findAnswerCollision` returns two keys with one hash.
 It reads the address, the addresses of the state, the slots asked for and the storage keys of the address.
 `Valid.verify_accountProof` applies it to a canonical block of a valid view, against the state root of its header.
-`Valid.verifyAccountProofFor_accountProof` gives the same result when the client also checks the address and keys of the request.
+`verifyAccountProofFor_accountProof` proves that the answer of a node always passes the check of the request.
+So the same result holds when the client also checks the address and keys of the request.
 An answer at the pending block or at a block off the canonical chain is not covered, since the view does not check their states.
 `accountProof_agree` proves that the balance and the nonce of the answer are those of `eth_getBalance` and `eth_getTransactionCount` at the same block.
 For an account in the state, it proves that the words are those of `eth_getStorageAt`.

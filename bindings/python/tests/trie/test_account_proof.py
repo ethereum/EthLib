@@ -500,7 +500,7 @@ def test_request_address() -> None:
     """A valid answer for another address fails the address check before the key check."""
     with raises(TrieError, _REQUEST_ERROR + "addressMismatch") as error:
         trie.verify_account_proof_for(STATE_ROOT, _ADDRESS, [], _WITH_STORAGE)
-    assert error.value.code == 508
+    assert error.value.code == 601
 
 
 @pytest.mark.parametrize(
@@ -518,14 +518,14 @@ def test_request_keys(keys: list[str]) -> None:
     answer = _answer(_DIRECTORY / "get-storage-proof-duplicate-keys.io")
     with raises(TrieError, _REQUEST_ERROR + "keysMismatch") as error:
         trie.verify_account_proof_for(STATE_ROOT, _REQUEST_ADDRESS, keys, answer)
-    assert error.value.code == 509
+    assert error.value.code == 602
 
 
 def test_request_absent_account() -> None:
     """An absent account also needs an entry for each requested key."""
     with raises(TrieError, _REQUEST_ERROR + "keysMismatch") as error:
         trie.verify_account_proof_for(_EMPTY_ROOT, _REQUEST_ADDRESS, ["0x1"], _ABSENT)
-    assert error.value.code == 509
+    assert error.value.code == 602
 
 
 def test_request_matches() -> None:
@@ -562,7 +562,7 @@ def test_request_invalid(address: str, keys: list[str], message: str) -> None:
 
 
 def test_request_many_keys() -> None:
-    """The verifier accepts more than the minimum 1024 keys a node must serve."""
+    """The check takes more keys than the 1024 that a node must accept."""
     keys = ["0x"] * 1025
     answer = dict(_ABSENT, storageProof=[_SLOT] * len(keys))
     assert trie.verify_account_proof_for(_EMPTY_ROOT, _REQUEST_ADDRESS, keys, answer) is None

@@ -424,20 +424,15 @@ theorem Valid.verify_accountProof {v : ChainView} {checkSeal : Bool} (hv : v.Val
   rw [hrr] at hp
   exact AccountProof.verify_ofState (hv.stateRoot_eq hr) hp
 
-/-- At a canonical block of a valid view, the answer passes both checks or two keys collide. -/
-theorem Valid.verifyAccountProofFor_accountProof {v : ChainView} {checkSeal : Bool}
-    (hv : v.Valid checkSeal) {p : BlockParam} {r : BlockRecord}
-    (hres : v.resolve p = .ok (some r)) (hr : r ∈ v.canonical)
-    {a : Address} {keys : List StorageKey} {answer : AccountProof}
-    (h : v.accountProof a keys p = .ok answer) :
-    verifyAccountProofFor keccak256 r.block.header.stateRoot a keys answer =
-        .ok (AccountProof.outcomeOfState r.state a keys) ∨
-      ∃ pair, AccountProof.findAnswerCollision keccak256 r.state a keys = some pair ∧
-        IsCollision keccak256 pair := by
+/-- The answer of a node always passes the request check, so only the proof check can fail. -/
+theorem verifyAccountProofFor_accountProof {v : ChainView} {a : Address}
+    {keys : List StorageKey} {p : BlockParam} {answer : AccountProof}
+    (h : v.accountProof a keys p = .ok answer) (hash : ByteArray → Hash32) (stateRoot : Hash32) :
+    verifyAccountProofFor hash stateRoot a keys answer =
+      (answer.verify hash stateRoot).mapError .proof := by
   -- The node returns the requested address and each key in order.
   obtain ⟨-, -, ha, hk, -⟩ := accountProof_agree h
-  exact (hv.verify_accountProof hres hr h).imp_left fun ok =>
-    verifyAccountProofFor_eq_ok_iff.mpr ⟨ha, hk, ok⟩
+  simp [verifyAccountProofFor, ha, hk]
 
 end ChainView
 

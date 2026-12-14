@@ -58,17 +58,14 @@ def verify_account_proof(state_root: bytes, answer: dict[str, Any]) -> list[bool
 def verify_account_proof_for(
     state_root: bytes, address: str, keys: list[str] | tuple[str, ...], answer: dict[str, Any]
 ) -> list[bool] | None:
-    """
-    Check an `eth_getProof` result against a trusted state root and the requested address and keys.
-
-    Supply the address and storage keys as the hex strings of the request.
-    A key with 63 or 64 digits must come back as 32 bytes.
-    Any shorter key must come back as a minimal quantity.
-
-    Return None for an absent account, else whether each slot is set, in order.
-    """
-    # A different address raises TrieError with code 508.
-    # Different keys, including changes of order, repetitions or form, give code 509.
+    """Check an `eth_getProof` result against a trusted state root and the request."""
+    # The request is the address and the storage keys, as the hex strings it sent.
+    # A key with 63 or 64 digits must come back as 32 bytes.
+    # Any shorter key must come back as a minimal quantity.
+    # The result is None for an absent account, else whether each slot is set, in order.
+    # A malformed address or key, like a malformed answer, raises TrieError with code 0.
+    # A different address raises TrieError with code 601.
+    # Different keys, including changes of order, repetitions or form, give code 602.
     # A proof error has the same code as in verify_account_proof.
     return _native.trie_verify_account_proof_for(state_root, address, keys, answer)
 

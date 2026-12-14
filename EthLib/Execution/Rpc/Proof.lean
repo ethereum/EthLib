@@ -124,10 +124,10 @@ inductive ProofRequestError where
   | proof (error : State.AccountProofError)
   deriving DecidableEq, Repr
 
-/-- A mismatch has its own code above the proof errors, which keep their codes. -/
+/-- A mismatch takes a code from 601, above every code of an account proof error. -/
 def ProofRequestError.code : ProofRequestError → UInt32
-  | .addressMismatch => 508
-  | .keysMismatch => 509
+  | .addressMismatch => 601
+  | .keysMismatch => 602
   | .proof error => error.code
 
 /-- Check an `eth_getProof` answer against the request and the state root of the chosen block.
@@ -140,7 +140,7 @@ def verifyAccountProofFor (hash : ByteArray → Hash32) (stateRoot : Hash32) (a 
   if answer.address = a then
     -- One entry per key in request order, including duplicates and the return form of each key.
     if answer.storageProof.map (·.key) = keys then
-      -- Check the account and every slot even when the request matches.
+      -- A request that matches still needs the account and every slot to hold against the root.
       (answer.verify hash stateRoot).mapError .proof
     else .error .keysMismatch
   else .error .addressMismatch
