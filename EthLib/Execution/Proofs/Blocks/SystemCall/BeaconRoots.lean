@@ -763,50 +763,15 @@ private theorem processMessage_query (hfork : .glamsterdam ≤ fork)
   have hshap : .shapella ≤ fork := Nat.le_trans (by decide) hfork
   have hspec := spec_get (state := state) (substate := substate)
     (returnData := .empty) hshap hcaller hsize hgas
-  have hcovered := hspec.covered (fun low hat =>
-    hat.ready supportedCode_CODE (zero_boundary CODE)) (fun low hanswer => by
-    rcases hanswer with ⟨_, ha⟩
-    cases hr : getRoot (storageOf state message.currentTarget) message.data with
-    | none =>
-      rw [hr] at ha
-      exact Or.inr ha.1
-    | some _ =>
-      rw [hr] at ha
-      exact Or.inl ha.1)
-  have start : Covered (At CODE message 0 [] .empty message.gas state substate .empty)
-      (startFrame message state substate (StateGasMeter.start message.gas message.reservoir)) := by
-    refine ⟨startFrame message state substate message.gas, at_startFrame hcode _ _, ?_, ?_⟩
-    · exact ⟨_, Nat.le_refl _, rfl⟩
-    · exact hfits
-  obtain ⟨_, ran, low, answer, follows, -⟩ := hcovered.runFrame
-    (bound := message.gas) (runChild := processRunner fork message.gas) start (Nat.le_refl _)
-  rcases follows with ⟨meter, -, rfl⟩
-  have hparis : ¬ fork < .paris := Nat.not_lt.mpr (Nat.le_trans (by decide) hfork)
-  have hstart : startState fork message state = state := by simp [startState, hparis]
   have hpre : precompileAddress fork message = none := by
     simp [precompileAddress, haddress, hprecompiles, Precompiles.isPrecompile,
       addedAt_BEACON_ROOTS_ADDRESS]
-  have hmap := processMessage_map_val (Meter := StateGasMeter) (state := state)
-    (substate := substate) (meter := StateGasMeter.start message.gas message.reservoir)
-    (held := Nat.le_refl _)
-    (by simp [hvalue]) hpre (by simpa only [hstart] using ran)
-  have heffects :
-      ((rollbackOnError state (withStateGas low meter)).error,
-        (rollbackOnError state (withStateGas low meter)).output) =
-      queryResult (getRoot (storageOf state BEACON_ROOTS_ADDRESS) message.data) := by
-    rw [← htarget]
-    rcases answer with ⟨_, ha⟩
-    cases hr : getRoot (storageOf state message.currentTarget) message.data with
-    | none =>
-      simp only [hr] at ha
-      simp [queryResult, rollbackOnError, ha.1, ha.2]
-    | some word =>
-      simp only [hr] at ha
-      simp [queryResult, rollbackOnError, ha.1, ha.2]
-  have hpair := congrArg (fun x => x.map (fun evm => (evm.error, evm.output))) hmap
-  cases hp : processMessage fork message state substate
-      (StateGasMeter.start message.gas message.reservoir) (Nat.le_refl _) <;>
-    simpa only [hp, Except.map, heffects] using hpair
+  obtain ⟨ended, hrun, -, hanswer⟩ :=
+    processMessage_answer hfork supportedCode_CODE hcode hpre hvalue hfits hspec
+  rw [hrun, ← htarget]
+  revert hanswer
+  cases getRoot (storageOf state message.currentTarget) message.data <;>
+    exact fun hanswer => by simp [Except.map, queryResult, hanswer.1, hanswer.2]
 
 -- The first frame is a large structure: checking its fields by unfolding needs a deeper recursion.
 set_option maxRecDepth 10000 in
