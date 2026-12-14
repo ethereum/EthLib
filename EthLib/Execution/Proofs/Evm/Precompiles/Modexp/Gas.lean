@@ -193,7 +193,7 @@ theorem gasCost_of_berlin_le {fork : Fork} (h : fork ≥ .berlin) (before : fork
 
 /-- From Fusaka, the price is the complexity times the iterations, at least 500.
 
-EIP-7883 drops the division of EIP-2565. -/
+EIP-7883, Specification, `calculate_gas_cost`, drops the division by 3 of EIP-2565. -/
 theorem gasCost_of_fusaka_le {fork : Fork} (h : fork ≥ .fusaka) (b m e head : Nat) :
     gasCost fork b m e head = max MIN_GAS (complexity fork b m * iterations fork e head) := by
   simp [gasCost, h]

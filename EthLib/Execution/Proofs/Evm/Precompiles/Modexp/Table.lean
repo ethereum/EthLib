@@ -14,7 +14,7 @@ EIP-198 adds the precompile, and EIP-609 includes it at Byzantium.
 
 A call there succeeds or fails exactly as the precompile does.
 
-From Fusaka, a length above 1024 bytes fails the call whatever the gas.
+From Fusaka, EIP-7823 fails a length above 1024 bytes whatever the gas.
 
 The table still quotes a price for such a call.
 -/
@@ -51,7 +51,7 @@ theorem run_eq {fork : Fork} (data : ByteArray) (gas : Nat)
 
 From Fusaka, each length is then at most 1024 bytes.
 
-The gas covers the price, and the output is the computed one. -/
+The gas covers the price, and the output is the result that the precompile computes. -/
 theorem run_eq_ok_iff {fork : Fork} {data : ByteArray} {gas : Nat} {out : ByteArray} :
     run fork 0x05 data gas = some (.ok out) ↔
       fork ≥ .byzantium ∧
@@ -140,7 +140,7 @@ theorem run_append_zeros (fork : Fork) (data : ByteArray) (n gas : Nat) :
   · simp only [run_eq _ _ active, modexp_append_zeros]
   · simp [run, active]
 
-/-- Bytes appended after the last byte that the lengths describe leave a call unchanged. -/
+/-- Bytes appended past the last byte that the lengths describe leave a call to `0x05` unchanged. -/
 theorem run_append_excess (fork : Fork) (data extra : ByteArray) (gas : Nat)
     -- The call data holds every byte that the three lengths describe.
     (h : BASE_OFFSET + (parseLengths data).base + (parseLengths data).exponent +
