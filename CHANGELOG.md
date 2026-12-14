@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, why the withdrawals of a block fail, and which accounts exist after them ([#6287](https://github.com/ethereum/EthLib/pull/6287)).
+  `Execution/Proofs/Blocks/Withdrawal.lean`: `balanceOverflow_of_processWithdrawals_eq_error` (new) shows that a failure reports an address whose balance with all its withdrawals reaches `2^256`.
+  `getAccount_processWithdrawals_of_withdrawnTo_eq_zero` (new) shows that an address that gets no wei reads the same account afterwards.
+  `getAccountOptional_processWithdrawals_of_not_mem` and `accountExists_processWithdrawals_of_not_mem` (new) show that an address that no withdrawal names keeps its account or its absence.
+  `accountExists_processWithdrawals_iff_of_mem` (new) shows that, from Paris, a recipient has an account afterwards exactly when it was nonempty before or gets wei.
+  `Execution/Proofs/State/Tracker.lean`: `error_foldlM_createEther` and `getAccountOptional_foldlM_createEther_of_not_mem` (new) give the overflow and the unnamed-address facts for ether created for any list of items.
+  `accountExistsAndIsEmpty_foldlM_createEther` (new) shows that, from Paris, such a list leaves no empty account at any address it names.
+  `accountExists_iff_getAccount_ne_empty` (new) shows that an address with no empty account has an account exactly when it reads nonempty.
+  `getAccountOptional_ofBlock_incorporateTxIntoBlock` (new) shows that the block that a transaction joins has the accounts, and the absences, that it left.
+  No existing statement changes.
+
 - In Lean, which check of an answer of `eth_getProof` fails first, and with which error ([#6288](https://github.com/ethereum/EthLib/pull/6288)).
   `Execution/Proofs/State/AccountProof.lean`: `verifyAccount_eq_error_iff` and `verifySlot_eq_error_iff` (new) give each way the account check and the check of one slot fail.
   `verifySlots_eq_error_iff` and `verifyAbsentSlots_eq_error_iff` (new) show that the slot checks report the error of the first slot that fails, at its index.
