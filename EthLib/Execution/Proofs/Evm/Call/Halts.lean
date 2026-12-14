@@ -66,14 +66,6 @@ private theorem ErrKept.noAbort {a b : Evm fork Meter} (h : ErrKept a b) (ha : N
     cases he
     exact h'
 
-/-- The rest of an instruction that keeps its reads gives its result, or halts without abort. -/
-private theorem keepReads_ok {α : Type} {evm : Evm fork Meter} {halted : Evm fork Meter → α}
-    {rest : Except EvmError α} {result : α} (h : keepReads evm halted rest = .ok result) :
-    rest = .ok result ∨ ∃ e, e.aborts = false ∧ result = halted (exceptionalHalt evm e) := by
-  rcases keepReads_eq_ok_halt h with h | ⟨e, -, keep, rfl⟩
-  · exact .inl h
-  · exact .inr ⟨e, keep, rfl⟩
-
 omit [GasMeter Meter] in
 /-- The pops of the topics of a log keep the error. -/
 private theorem error_popTopics {evm : Evm fork Meter} {n : Nat}
@@ -103,7 +95,7 @@ local macro "errkept_tac" : tactic => `(tactic| (
     logStep, selfdestructStep, finishSelfdestruct, checkGas, bind_assoc, pure_bind] at h
   repeat' (first
     | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h)
-    | (rcases keepReads_ok h with h | ⟨_, _, rfl⟩)
+    | (rcases keepReads_eq_ok_halt h with h | ⟨_, -, _, rfl⟩)
     | split at h)
   all_goals first
     | (cases h; done)
@@ -169,7 +161,7 @@ private theorem errKept_storage {op : Op}
   pick_tac storageStep
   case sload => errkept_tac
   case sstore =>
-    obtain ⟨-, k, _, _, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
+    obtain ⟨-, _, _, _, _, h1, h2, -, h⟩ := sstoreStep_eq_ok h
     rcases h with ⟨_, _, _, h4, h5, -, -, rfl⟩ | ⟨e, keep, rfl⟩
     · left
       obtain ⟨_, -, h1⟩ := Base.bind_ok_iff.mp h1
@@ -252,7 +244,7 @@ local macro "errkept_msg_tac" : tactic => `(tactic| (
   repeat' (first
     | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h)
     | (obtain ⟨_, _, h⟩ := Base.map_ok_iff.mp h)
-    | (rcases keepReads_ok h with h | ⟨_, _, rfl⟩)
+    | (rcases keepReads_eq_ok_halt h with h | ⟨_, -, _, rfl⟩)
     | split at h)
   all_goals first
     | (cases h; done)
@@ -323,10 +315,10 @@ private theorem resultKept_callStep {kind : CallKind} {evm : Evm fork Meter}
     unfold accessAddress
     split <;> rfl
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  rcases keepReads_ok h with h | ⟨e, he, rfl⟩
+  rcases keepReads_eq_ok_halt h with h | ⟨e, -, he, rfl⟩
   · obtain ⟨p3, h3, h⟩ := Base.bind_ok_iff.mp h
     have err3 := error_accessDelegation h3
-    rcases keepReads_ok h with h | ⟨e, he, rfl⟩
+    rcases keepReads_eq_ok_halt h with h | ⟨e, -, he, rfl⟩
     · obtain ⟨p4, h4, h⟩ := Base.bind_ok_iff.mp h
       have err4 := error_payCall h4
       exact (resultKept_finishCall h).of_error_eq (err4.trans (err3.trans (err2.trans err1)))
