@@ -1018,6 +1018,18 @@ private theorem unless_ok_iff {ε : Type} {test : Except ε Bool} {e : ε} :
   · exact absurd gloas (not_glamsterdam_le ‹_›)
   · rfl
 
+/-- Before Gloas a sidecar belongs to the block of a root exactly when two checks pass.
+
+Its header has that root, and its branch climbs from its commitments to the body root of the header.
+-/
+theorem isDataColumnSidecarOfBlock_eq_true_iff_of_lt (beforeGloas : fork < .glamsterdam)
+    {sidecar : DataColumnSidecar preset fork} {root : Root} :
+    isDataColumnSidecarOfBlock preset sidecar root = true ↔
+      SszType.hashTreeRoot (sidecar.signedBlockHeader beforeGloas).message = .ok root ∧
+        verifyDataColumnSidecarInclusionProof preset beforeGloas sidecar = true := by
+  rw [isDataColumnSidecarOfBlock, dite_eq_left beforeGloas, Bool.and_eq_true]
+  split <;> simp_all
+
 /-- Some columns are valid exactly when each of them is.
 
 Each column must belong to the block, have a valid shape, and match the commitments by its proofs.

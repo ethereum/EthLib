@@ -685,6 +685,12 @@ theorem validateDataColumnSidecar_index_lt
     sidecar.index < preset.NUMBER_OF_COLUMNS :=
   (verifyDataColumnSidecar_eq_true_iff.mp (validateDataColumnSidecar_accept accepted).2.1).1
 
+/-- Before Gloas the commitments of a sidecar are those that it carries. -/
+theorem DataColumnSidecar.commitments_of_lt (beforeGloas : fork < .glamsterdam)
+    {bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)} :
+    sidecar.commitments bidCommitments = sidecar.kzgCommitments beforeGloas :=
+  dite_eq_left beforeGloas
+
 end Column
 
 /-! ## Column sidecars from Gloas
@@ -782,53 +788,6 @@ theorem validateGloasDataColumnSidecar_shape
   all_goals omega
 
 end GloasColumn
-
-/-! ## Column sidecar checks across Gloas -/
-
-open Serialization.Ssz (SszType) in
-/-- Before Gloas, column sidecars use their own commitments and signed header.
-
-From Gloas, the shape check uses bid commitments and the block binding check passes. -/
-theorem sidecar_validation_exact (sidecar : DataColumnSidecar preset fork)
-    (bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork))
-    (root : Root) :
-    (∀ before : fork < .glamsterdam,
-      sidecar.commitments bidCommitments = sidecar.kzgCommitments before) ∧
-    (∀ fromGloas : ¬ fork < .glamsterdam,
-      sidecar.commitments bidCommitments = bidCommitments (not_lt_glamsterdam fromGloas)) ∧
-    (verifyDataColumnSidecar preset config sidecar bidCommitments = true ↔
-      sidecar.index < preset.NUMBER_OF_COLUMNS ∧
-      (sidecar.commitments bidCommitments).data.size ≠ 0 ∧
-      (∀ before : fork < .glamsterdam,
-        (sidecar.commitments bidCommitments).data.size ≤
-          (config.getBlobParameters (computeEpochAtSlot preset
-            (sidecar.signedBlockHeader before).message.slot)).maxBlobsPerBlock.toNat) ∧
-      sidecar.column.data.size = (sidecar.commitments bidCommitments).data.size ∧
-      sidecar.column.data.size = sidecar.kzgProofs.data.size) ∧
-    (¬ fork < .glamsterdam → isDataColumnSidecarOfBlock preset sidecar root = true) ∧
-    (∀ before : fork < .glamsterdam,
-      isDataColumnSidecarOfBlock preset sidecar root = true ↔
-        (match SszType.hashTreeRoot (sidecar.signedBlockHeader before).message with
-         | .ok headerRoot => headerRoot == root
-         | .error _ => false) = true ∧
-        verifyDataColumnSidecarInclusionProof preset before sidecar = true) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · intro before
-    rw [DataColumnSidecar.commitments, dite_eq_left before]
-  · intro fromGloas
-    exact DataColumnSidecar.commitments_of_gloas (gloas := not_lt_glamsterdam fromGloas)
-  · rw [verifyDataColumnSidecar_eq_true_iff]
-    constructor
-    · rintro ⟨index, nonzero, limit, cells, proofs⟩
-      exact ⟨index, nonzero, limit, cells, cells.trans proofs.symm⟩
-    · rintro ⟨index, nonzero, limit, cells, proofs⟩
-      exact ⟨index, nonzero, limit, cells, proofs.symm.trans cells⟩
-  · intro fromGloas
-    rw [isDataColumnSidecarOfBlock, dite_eq_right fromGloas]
-  · intro before
-    rw [isDataColumnSidecarOfBlock, dite_eq_left before, Bool.and_eq_true]
-    exact Iff.rfl
-
 
 /-! ## Partial column sidecars, from Fulu
 
