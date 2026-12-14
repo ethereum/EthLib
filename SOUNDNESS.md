@@ -12182,7 +12182,6 @@ On mainnet, the accounts of that shape are the 28 of EIP-8253, and each holds a 
 Such an account loses ether only after it signs a transaction or an authorization, each of which raises its nonce, so none of the 28 becomes empty and is deleted as one.
 Only a creation at one of them wipes its storage, and a creation reaches none of them without a spent nonce or a Keccak-256 preimage, as the paragraph on EIP-7610 under A1 explains.
 So the assumption holds on every mainnet block where no creation lands on one of the 28 accounts.
-The earlier form (`stateTransition_rebuild_of_rebuildableBlock`) assumes instead that no such account exists, which gives the assumption on the run at once, and covers no mainnet block until a fork applies EIP-8253.
 
 Whatever those hypotheses leave unproved is part of what a reader trusts.
 

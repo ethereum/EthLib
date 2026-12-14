@@ -84,7 +84,7 @@ Not yet released.
   No existing statement changes.
 
 - In Lean, what the end of SELFDESTRUCT keeps and stops, and what a self-destructing account that names itself keeps ([#6322](https://github.com/ethereum/EthLib/pull/6322)).
-  `Execution/Proofs/Evm/Instructions/SelfDestruct.lean`: `getAccount_selfdestructTransfer_self_of_glamsterdam` (new) shows that from Glamsterdam an account that names itself as beneficiary keeps its nonce, balance and code hash, and `selfdestructTransfer_self_of_glamsterdam` now follows from it.
+  `Execution/Proofs/Evm/Instructions/SelfDestruct.lean`: `getAccount_selfdestructTransfer_self_of_glamsterdam` (new) shows that from Glamsterdam an account that names itself as beneficiary keeps its nonce, balance and code hash.
   `finishSelfdestruct_balance_of_glamsterdam` (new) shows that from Glamsterdam the end of SELFDESTRUCT keeps the sum of the balances of the current account and the beneficiary, and every other account.
   `running_finishSelfdestruct` (new) shows that the end stops the frame, and `isStatic_eq_false_of_finishSelfdestruct` (new) that it succeeds only outside a static frame.
   The proof that SELFDESTRUCT in a static frame only adds reads now uses it.
@@ -186,7 +186,6 @@ Not yet released.
   `legacyRecovery_gap`, `legacyRecovery_eip155_max` and `legacyRecovery_eq_error_of_v_ge` (new) show that 29 to 34 are rejected, and that from Spurious Dragon `2^65 + 34` is the largest accepted `v`.
   That limit comes from EthLib's own bound of `2^64` on the chain.
   `legacyRecovery_injective_of_ok` (new) shows that a result determines `v`, even across forks.
-  `Transaction.chainId_accessList`, `Transaction.chainId_feeMarket`, `Transaction.chainId_blob` and `Transaction.chainId_setCode` (new) give the chain of each typed transaction: the one in its payload.
   `parityRecovery_eq_error_iff` (new) shows that a parity of 2 or more is rejected.
   `Execution/Proofs/Transactions/Validity.lean`: `checkChainId_eq_error_of_chainId` (new) shows that a failed read of the chain fails the chain check with the same error.
   `checkChainId_eq_wrongChainId_iff` (new) shows that the chain check fails with a wrong chain exactly when the transaction signs another chain.
@@ -292,7 +291,7 @@ Not yet released.
 - In Lean, why the withdrawals of a block fail, and which accounts exist after them ([#6287](https://github.com/ethereum/EthLib/pull/6287)).
   `Execution/Proofs/Blocks/Withdrawal.lean`: `balanceOverflow_of_processWithdrawals_eq_error` (new) shows that a failure reports an address whose balance with all its withdrawals reaches `2^256`.
   `getAccount_processWithdrawals_of_withdrawnTo_eq_zero` (new) shows that an address that gets no wei reads the same account afterwards.
-  `getAccountOptional_processWithdrawals_of_not_mem` and `accountExists_processWithdrawals_of_not_mem` (new) show that an address that no withdrawal names keeps its account or its absence.
+  `getAccountOptional_processWithdrawals_of_not_mem` (new) shows that an address that no withdrawal names keeps its account or its absence.
   `accountExists_processWithdrawals_iff_of_mem` (new) shows that, from Paris, a recipient has an account afterwards exactly when it was nonempty before or gets wei.
   `Execution/Proofs/State/Tracker.lean`: `error_foldlM_createEther` and `getAccountOptional_foldlM_createEther_of_not_mem` (new) give the overflow and the unnamed-address facts for ether created for any list of items.
   `accountExistsAndIsEmpty_foldlM_createEther` (new) shows that, from Paris, such a list leaves no empty account at any address it names.
@@ -306,12 +305,10 @@ Not yet released.
   `verify_eq_error_of_verifyAccount_eq_error`, `verify_eq_error_present_iff` and `verify_eq_error_absent_iff` (new) carry these errors to the whole check.
   `lt_length_of_verify_eq_error` (new) shows that every slot index in an error of the whole check is less than the number of slots.
   `verifySlot_eq_slotMismatch_absent` (new) shows that a slot that is not set, with a word other than 0 in the answer, fails with a mismatch.
-  `absentFields_eq_true_iff` (new) states that the fields of a missing account are the zero nonce, balance, code hash and storage root.
   `Base/Proofs/Except.lean`: `map_eq_error_iff` (new) shows that a map fails exactly when the step under it fails, with the same error.
   No existing statement changes.
 
-- In Lean, which commitments a column sidecar answers to before Gloas, and when it belongs to the block of a root ([#6283](https://github.com/ethereum/EthLib/pull/6283)).
-  `Consensus/Proofs/Gossip/Sidecar.lean`: `DataColumnSidecar.commitments_of_lt` (new) shows that before Gloas they are the commitments that the sidecar carries.
+- In Lean, when a column sidecar belongs to the block of a root, before Gloas ([#6283](https://github.com/ethereum/EthLib/pull/6283)).
   `Consensus/Proofs/ForkChoice/Handlers.lean`: `isDataColumnSidecarOfBlock_eq_true_iff_of_lt` (new) shows that before Gloas a sidecar belongs to the block of a root exactly when its header root is that root and its inclusion proof verifies.
   No existing statement changes.
 
@@ -343,7 +340,6 @@ Not yet released.
 
 - In Lean, the answers of `engine_getBlobs` versions 1 to 4 read the pool only through its serving flag, its request limit and its lookups of the requested hashes ([#6280](https://github.com/ethereum/EthLib/pull/6280)).
   `Engine/Proofs/GetBlobs.lean`: `getBlobsV1_congr`, `getBlobsV2_congr`, `getBlobsV3_congr` and `getBlobsV4_congr` (new) show that two pools that serve alike and take as many hashes give the same answer to two requests whose hashes they look up alike, in order.
-  `getBlobsV1_eq_ok_of_length_le`, `getBlobsV2_eq_ok_of_length_le`, `getBlobsV3_eq_ok_of_length_le` and `getBlobsV4_eq_ok_of_length_le` (new) give the answer to a request within the limit of the pool, before Fusaka for version 1.
   No existing statement changes.
 
 - In Lean, two cases of the deposit of the code of a creation from Glamsterdam, and when its charge succeeds ([#6276](https://github.com/ethereum/EthLib/pull/6276)).
@@ -365,7 +361,6 @@ Not yet released.
   `validateOmmers_eq_tooManyOmmers_iff` (new, `Execution/Proofs/Blocks/Ommers.lean`) states that it fails with the count error exactly when there are more than two ommers and every earlier check passes.
   The earlier checks are the ommers hash, and the number range and header checks of each ommer.
   The error then gives the number of ommers.
-  `validateOmmers_ne_tooManyOmmers_of_number` and `validateOmmers_ne_tooManyOmmers_of_checkOmmerHeader` (new, same file) show that one ommer that fails its number range or its header checks prevents the count error.
   `Base.exists_mem_of_forM_error` (new, `Base/Proofs/MapM.lean`) shows that a failed run of checks over a list fails with the error of one entry.
   No existing statement changes.
 
@@ -396,7 +391,7 @@ Not yet released.
   `ofGroupId_eq_some_iff` (new) shows that decoding names a group exactly when the group mints the ID, and `size_of_ofGroupId_eq_some` (new) follows from it.
   `toGroupId_injective` (new) shows that two groups at one fork with the same ID are equal.
   `ofGroupId_empty` and `ofGroupId_eq_none_of_version_ne` (new) show that the empty ID names no group, nor does an ID read at a fork with another version byte than the fork that minted it.
-  `Base.byteArray_singleton_append_extract_one` (new, `Base/Proofs/Bytes.lean`) splits bytes into their first byte and the rest; `cons_append_extract_one` of `Consensus/Proofs/HonestProposer.lean` is deprecated in its favour.
+  `Base.byteArray_singleton_append_extract_one` (new, `Base/Proofs/Bytes.lean`) splits bytes into their first byte and the rest.
 
 - In Lean, the `eth2` and `nfd` values that a node writes stay the same up to the next epoch at which the digest can change ([#6271](https://github.com/ethereum/EthLib/pull/6271)).
   `Consensus/Proofs/Enr.lean`: `nextDigestEpoch_eq_of_lt` (new) shows that the next digest epoch is the same at every epoch from an epoch up to it.
@@ -4656,6 +4651,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, theorems that only unfold a definition, restate a neighbouring theorem in one step, or copy a stronger theorem are removed ([#6363](https://github.com/ethereum/EthLib/pull/6363)).
+  `selfdestructTransfer_self_of_glamsterdam` (`Execution/Proofs/Evm/Instructions/SelfDestruct.lean`) is gone; take the balance of `getAccount_selfdestructTransfer_self_of_glamsterdam`.
+  The others are new in this release, so their entries above no longer name them; each has a replacement.
+  `cons_append_extract_one`, deprecated in this release, is gone; use `Base.byteArray_singleton_append_extract_one`.
+  `stateTransition_rebuild_of_rebuildableBlock`, `stateTransition_rebuild_nonce_of_rebuildableBlock` and `RebuildableBlock` are gone; use the `_of_wipeAllowed` forms with `Rebuildable.wipeAllowed`.
+  `accountExists_processWithdrawals_of_not_mem` is gone; unfold `accountExists` and rewrite with `getAccountOptional_processWithdrawals_of_not_mem`.
+  `validateOmmers_ne_tooManyOmmers_of_number` and `validateOmmers_ne_tooManyOmmers_of_checkOmmerHeader` are gone; take the last conjunct of `validateOmmers_eq_tooManyOmmers_iff`.
+  `getBlobsV1_eq_ok_of_length_le` to `getBlobsV4_eq_ok_of_length_le` are gone; rewrite `getBlobsV1_of_lt_fusaka` or `getBlobsV2_eq` to `getBlobsV4_eq` with `checkRequestSize_eq_ok_iff`, then close with `rfl`.
+  `DataColumnSidecar.commitments_of_lt`, `AccountProof.absentFields_eq_true_iff` and the four `Transaction.chainId_*` theorems are gone; unfold the definition.
+  No kept statement changes.
+
 - In Lean, before Heze, the reset of the Eth1 data votes fails with a division-by-zero error when the preset has 0 epochs per Eth1 voting period, as the source does ([#6362](https://github.com/ethereum/EthLib/pull/6362)).
   Before, `processEth1DataReset` (`Consensus/Transition/EpochUpdates.lean`) took the remainder of the next epoch by 0, which Lean defines as the next epoch, so the step succeeded.
   It checks the period after the next epoch, so an overflow of the epoch still fails first.
@@ -4716,7 +4722,7 @@ Not yet released.
 - In Lean, the theorems that the block access list rebuilds the state after a block no longer assume a bound on its transactions ([#6326](https://github.com/ethereum/EthLib/pull/6326)).
   `length_transactions_lt_of_stateTransition` (new, `Execution/Proofs/Blocks/Transition.lean`) shows that from Fusaka a block that passes its transition has fewer than `2^32 - 1` transactions.
   `stateTransition_rebuild` (`Execution/Proofs/Blocks/AccessListRebuild.lean`) and `stateTransition_rebuild_nonce` (`Execution/Proofs/Blocks/NoncesFit.lean`) no longer assume that bound, since each assumes such a transition.
-  Nor do `stateTransition_rebuild_of_wipeAllowed`, `stateTransition_rebuild_of_rebuildableBlock`, `stateTransition_rebuild_nonce_of_wipeAllowed` and `stateTransition_rebuild_nonce_of_rebuildableBlock` (`Execution/Proofs/Blocks/BodyFollow.lean`).
+  Nor do `stateTransition_rebuild_of_wipeAllowed` and `stateTransition_rebuild_nonce_of_wipeAllowed` (`Execution/Proofs/Blocks/BodyFollow.lean`).
   Migration: drop the bound on the number of transactions from each call.
   No other existing statement changes.
 
@@ -7096,7 +7102,6 @@ Not yet released.
   The builder must follow a call only if `W` holds at each address whose storage the call wiped (`Blocks.KeepsIf`).
   `Blocks.applyBody_tracks`, `Blocks.stateTransition_rebuild` and `Blocks.stateTransition_rebuild_nonce` take the hypothesis that `W` holds at each address whose storage the body wiped.
   `Blocks.keepsFollowable_rebuildableBlock` (`Execution/Proofs/Blocks/BodyFollow.lean`) gives `KeepsFollowable` with `W` true everywhere, and each of its fields gives a `Blocks.KeepsIf` in place of a pair.
-  `Blocks.stateTransition_rebuild_of_rebuildableBlock` and `Blocks.stateTransition_rebuild_nonce_of_rebuildableBlock` keep their statements, with `W` true everywhere.
 
 - In Lean, the pairing check of BLS12-381 runs one Miller loop for all its pairs, which squares its accumulator once per bit ([#2478](https://github.com/ethereum/EthLib/issues/2478), [#2479](https://github.com/ethereum/EthLib/issues/2479)).
   `Bls.millerSteps` (`Cryptography/Bls/Pairing.lean`) now walks a list of `Bls.MillerState`, a new structure that holds a pair and its point `T`, and `Bls.millerLines` runs one bit for each pair.

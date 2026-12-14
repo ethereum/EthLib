@@ -10,7 +10,7 @@ public import EthLib.Serialization.Proofs.Rlp.Scalar
 
 The theorems say when a signature names a sender, and which sender it names.
 
-They give the chain and the recovery id that each transaction signs.
+They give the recovery id that each transaction signs, and the chain that a legacy one signs.
 
 They also say what each signing hash covers.
 -/
@@ -419,28 +419,6 @@ theorem signingInput_legacy_of_checkChainId {fork : Fork} {chainId : UInt64}
         apply BitVec.eq_of_toNat_eq
         rw [heq, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := chainId.toNat_lt; omega)]
       exact .inr (hc' ▸ signingInput_legacy_chain h hc)
-
-/-! ## The chain of a typed transaction -/
-
-/-- A transaction of type 1 reports the chain id in its payload at every fork. -/
-theorem Transaction.chainId_accessList (fork : Fork) (tx : AccessListTransaction) :
-    (Transaction.accessList tx).chainId fork = .ok (some (.ofNat 256 tx.chainId.toNat)) :=
-  rfl
-
-/-- A transaction of type 2 reports the chain id in its payload at every fork. -/
-theorem Transaction.chainId_feeMarket (fork : Fork) (tx : FeeMarketTransaction) :
-    (Transaction.feeMarket tx).chainId fork = .ok (some (.ofNat 256 tx.chainId.toNat)) :=
-  rfl
-
-/-- A transaction of type 3 reports the chain id in its payload at every fork. -/
-theorem Transaction.chainId_blob (fork : Fork) (tx : BlobTransaction) :
-    (Transaction.blob tx).chainId fork = .ok (some (.ofNat 256 tx.chainId.toNat)) :=
-  rfl
-
-/-- A transaction of type 4 reports the chain id in its payload at every fork. -/
-theorem Transaction.chainId_setCode (fork : Fork) (tx : SetCodeTransaction) :
-    (Transaction.setCode tx).chainId fork = .ok (some (.ofNat 256 tx.chainId.toNat)) :=
-  rfl
 
 /-! ## The signing hashes
 

@@ -267,20 +267,4 @@ theorem validateOmmers_eq_tooManyOmmers_iff {fork : Fork} {config : ChainConfig}
         ⟨ensure_ok_iff.mpr (by simpa using (hfirst ommer hm).1), (hfirst ommer hm).2⟩, ok_bind]
     exact bind_eq_error_iff.mpr (.inl (ensure_eq_error_iff.mpr ⟨Nat.not_le_of_lt hcount, rfl⟩))
 
-/-- An ommer whose number is out of range prevents the count error. -/
-theorem validateOmmers_ne_tooManyOmmers_of_number {fork : Fork} {config : ChainConfig}
-    {checkSeal : Bool} {recent : List RecentBlock} {header : Header fork}
-    {ommers : List ((f : Fork) × Header f)} {n : Nat} {ommer : (f : Fork) × Header f}
-    (hm : ommer ∈ ommers) (hbad : ¬ (1 ≤ ommer.2.number ∧ ommer.2.number < header.number)) :
-    validateOmmers config checkSeal recent header ommers ≠ .error (.tooManyOmmers n) :=
-  fun h => hbad ((validateOmmers_eq_tooManyOmmers_iff.mp h).2.2.2 ommer hm).1
-
-/-- An ommer whose header fails its own checks prevents the count error. -/
-theorem validateOmmers_ne_tooManyOmmers_of_checkOmmerHeader {fork : Fork} {config : ChainConfig}
-    {checkSeal : Bool} {recent : List RecentBlock} {header : Header fork}
-    {ommers : List ((f : Fork) × Header f)} {n : Nat} {ommer : (f : Fork) × Header f}
-    (hm : ommer ∈ ommers) (hbad : checkOmmerHeader config checkSeal recent ommer ≠ .ok ()) :
-    validateOmmers config checkSeal recent header ommers ≠ .error (.tooManyOmmers n) :=
-  fun h => hbad ((validateOmmers_eq_tooManyOmmers_iff.mp h).2.2.2 ommer hm).2
-
 end EthLib.Execution.Blocks
