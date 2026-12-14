@@ -94,12 +94,16 @@ theorem add_timestampSlot (t : U256) : add 8191#256 (timestampSlot t) = rootSlot
     BitVec.toNat_ofNat]
   omega
 
-/-- The slot of a timestamp is not the slot of its root. -/
-theorem timestampSlot_ne_rootSlot (t : U256) : timestampSlot t ≠ rootSlot t := by
+/-- The slot of a timestamp is not the slot of the root of any timestamp. -/
+theorem timestampSlot_ne_rootSlot' (s t : U256) : timestampSlot s ≠ rootSlot t := by
   intro h
   have := congrArg BitVec.toNat h
   simp only [timestampSlot, rootSlot, HISTORY_BUFFER_LENGTH, BitVec.toNat_ofNat] at this
   omega
+
+/-- The slot of a timestamp is not the slot of its root. -/
+theorem timestampSlot_ne_rootSlot (t : U256) : timestampSlot t ≠ rootSlot t :=
+  timestampSlot_ne_rootSlot' t t
 
 /-! ## A call that sets a root -/
 
@@ -438,16 +442,19 @@ theorem startSystemCalls_of_empty {env : BlockEnvironment fork} {body : BodyStat
     bind, Except.bind, BodyState.join_recordAccountRead, Except.mapError, pure, Except.pure]
   rfl
 
-/-! ## Ring history -/
+/-! ## A trace of writes -/
 
-open EthLib.Base (Hash32)
 open EthLib.Execution.State (BlockState)
 
-/-- Apply the paired writes in chronological order. -/
+/-- The storage after the writes of `events` in turn, from the storage `initial`.
+
+Each event is a timestamp and an input, which the system call writes.
+
+No theorem here shows that the rest of a block keeps the storage. -/
 def writeTrace (initial : U256 → U256) (events : List (U256 × ByteArray)) : U256 → U256 :=
   events.foldl (fun read event => setRoot event.1 event.2 read) initial
 
-/-- The last event whose timestamp has the queried residue, or no event. -/
+/-- The last event whose timestamp has the slot of the query, or none. -/
 private def lastWrite : List (U256 × ByteArray) → U256 → Option (U256 × ByteArray)
   | [], _ => none
   | event :: events, query =>
@@ -455,51 +462,33 @@ private def lastWrite : List (U256 × ByteArray) → U256 → Option (U256 × By
     | some later => some later
     | none => if timestampSlot event.1 = timestampSlot query then some event else none
 
-/-- The timestamp half and root half of the rings are disjoint. -/
-private theorem timestampSlot_ne_any_rootSlot (query timestamp : U256) :
-    timestampSlot query ≠ rootSlot timestamp := by
-  intro h
-  have := congrArg BitVec.toNat h
-  simp only [timestampSlot, rootSlot, HISTORY_BUFFER_LENGTH, BitVec.toNat_ofNat] at this
-  have hquery := Nat.mod_lt query.toNat (show 0 < 8191 by decide)
-  have htimestamp := Nat.mod_lt timestamp.toNat (show 0 < 8191 by decide)
-  omega
-
-/-- Two timestamps address the same root exactly when they address the same tag. -/
+/-- Two timestamps have the same root slot exactly when they have the same timestamp slot. -/
 private theorem rootSlot_eq_iff_timestampSlot_eq (first second : U256) :
     rootSlot first = rootSlot second ↔ timestampSlot first = timestampSlot second := by
   have hf := Nat.mod_lt first.toNat (show 0 < 8191 by decide)
   have hs := Nat.mod_lt second.toNat (show 0 < 8191 by decide)
-  constructor
-  · intro h
-    apply BitVec.eq_of_toNat_eq
-    have := congrArg BitVec.toNat h
-    simp only [rootSlot, timestampSlot, HISTORY_BUFFER_LENGTH, BitVec.toNat_ofNat] at *
-    omega
-  · intro h
-    apply BitVec.eq_of_toNat_eq
-    have := congrArg BitVec.toNat h
-    simp only [rootSlot, timestampSlot, HISTORY_BUFFER_LENGTH, BitVec.toNat_ofNat] at *
+  constructor <;> intro h <;> apply BitVec.eq_of_toNat_eq <;> have := congrArg BitVec.toNat h <;>
+    simp only [rootSlot, timestampSlot, HISTORY_BUFFER_LENGTH, BitVec.toNat_ofNat] at this ⊢ <;>
     omega
 
-/-- A system write changes a queried tag only when its residue matches. -/
+/-- A write changes the timestamp slot of a query only when the two slots agree. -/
 private theorem setRoot_timestampSlot (read : U256 → U256) (timestamp query : U256)
     (input : ByteArray) :
     setRoot timestamp input read (timestampSlot query) =
       if timestampSlot timestamp = timestampSlot query then timestamp
       else read (timestampSlot query) := by
-  have hdisjoint := timestampSlot_ne_any_rootSlot query timestamp
+  have hdisjoint := timestampSlot_ne_rootSlot' query timestamp
   by_cases h : timestampSlot timestamp = timestampSlot query
   · rw [setRoot, ite_eq_left h.symm, ite_eq_left h]
   · rw [setRoot, ite_eq_right (Ne.symm h), ite_eq_right hdisjoint, ite_eq_right h]
 
-/-- The root changes under the same residue test as its tag. -/
+/-- A write changes the root slot of a query only when their timestamp slots agree. -/
 private theorem setRoot_rootSlot (read : U256 → U256) (timestamp query : U256)
     (input : ByteArray) :
     setRoot timestamp input read (rootSlot query) =
       if timestampSlot timestamp = timestampSlot query then inputWord input
       else read (rootSlot query) := by
-  have hne := (timestampSlot_ne_any_rootSlot timestamp query).symm
+  have hne := (timestampSlot_ne_rootSlot' timestamp query).symm
   by_cases h : timestampSlot timestamp = timestampSlot query
   · have hs : rootSlot query = rootSlot timestamp :=
       (rootSlot_eq_iff_timestampSlot_eq query timestamp).mpr h.symm
@@ -508,7 +497,7 @@ private theorem setRoot_rootSlot (read : U256 → U256) (timestamp query : U256)
       h ((rootSlot_eq_iff_timestampSlot_eq query timestamp).mp heq).symm
     rw [setRoot, ite_eq_right hne, ite_eq_right hs, ite_eq_right h]
 
-/-- Every tag and root pair is the last write for that residue, or its initial pair. -/
+/-- The two slots of a query hold the last write to them, or their initial words. -/
 private theorem writeTrace_pair (events : List (U256 × ByteArray)) (initial : U256 → U256)
     (query : U256) :
     (writeTrace initial events (timestampSlot query), writeTrace initial events (rootSlot query)) =
@@ -529,7 +518,7 @@ private theorem writeTrace_pair (events : List (U256 × ByteArray)) (initial : U
       split
       all_goals rfl
 
-/-- The final matching event came from the trace and has the queried residue. -/
+/-- The last write to the slot of a query is one of the events, with that slot. -/
 private theorem lastWrite_some_mem {events : List (U256 × ByteArray)} {query : U256}
     {event : U256 × ByteArray} (h : lastWrite events query = some event) :
     event ∈ events ∧ timestampSlot event.1 = timestampSlot query := by
@@ -548,7 +537,7 @@ private theorem lastWrite_some_mem {events : List (U256 × ByteArray)} {query : 
         exact ⟨by simp, by assumption⟩
       · cases h
 
-/-- No matching event means that every timestamp has another residue. -/
+/-- No write reaches the slot of a query exactly when every event has another slot. -/
 private theorem lastWrite_eq_none_iff (events : List (U256 × ByteArray)) (query : U256) :
     lastWrite events query = none ↔
       ∀ event ∈ events, timestampSlot event.1 ≠ timestampSlot query := by
@@ -574,8 +563,10 @@ private theorem lastWrite_eq_none_iff (events : List (U256 × ByteArray)) (query
       · intro hall
         simp [hall first (by simp)]
 
-/-- A missed timestamp is rejected although its root cell still holds the old root. -/
-theorem unwritten_collision_rejected (initial : U256 → U256)
+/-- One write, then a query for another timestamp with the same slots.
+
+The root slot of the query holds the written root, yet the query gets no root. -/
+theorem getRoot_writeTrace_singleton_eq_none_of_collision (initial : U256 → U256)
     (timestamp : U256) (rootInput queryInput : ByteArray)
     (hcollision : timestampSlot timestamp = timestampSlot (inputWord queryInput))
     (hdifferent : timestamp ≠ inputWord queryInput) :
@@ -592,9 +583,10 @@ theorem unwritten_collision_rejected (initial : U256 → U256)
     rw [htag]
     exact ite_eq_right (fun h => hdifferent h.2.2)
 
-open Classical in
-/-- A written root survives until a later write uses the same slot. -/
-private theorem writeTrace_written_answer (initial : U256 → U256)
+/-- A query for a written timestamp gets its root unless a later write uses the same slots.
+
+The timestamp is not 0, the query is its 32 bytes, and no later write repeats it. -/
+theorem getRoot_writeTrace_cons (initial : U256 → U256)
     (timestamp : U256) (rootInput queryInput : ByteArray)
     (hsize : queryInput.size = 32) (hquery : inputWord queryInput = timestamp)
     (hpositive : timestamp ≠ 0) (later : List (U256 × ByteArray))
@@ -627,9 +619,12 @@ private theorem writeTrace_written_answer (initial : U256 → U256)
     rw [hquery]
     exact ite_eq_right (fun h => hne (htag.symm.trans h.2.2))
 
-/-- A trace rejects a timestamp absent from its writes when its initial tag is zero. -/
-private theorem writeTrace_missing (initial : U256 → U256) (events : List (U256 × ByteArray))
-    (input : ByteArray) (hzero : initial (timestampSlot (inputWord input)) = 0)
+/-- A query for a timestamp that no event writes gets no root.
+
+If the timestamp is not 0, the initial storage must not hold it in its slot. -/
+theorem getRoot_writeTrace_eq_none (initial : U256 → U256) (events : List (U256 × ByteArray))
+    (input : ByteArray)
+    (hinitial : inputWord input ≠ 0 → initial (timestampSlot (inputWord input)) ≠ inputWord input)
     (hmissed : ∀ event ∈ events, event.1 ≠ inputWord input) :
     getRoot (writeTrace initial events) input = none := by
   have hpair := writeTrace_pair events initial (inputWord input)
@@ -637,16 +632,20 @@ private theorem writeTrace_missing (initial : U256 → U256) (events : List (U25
   cases hlast : lastWrite events (inputWord input) with
   | none =>
     simp only [hlast] at hpair
-    have htag := (congrArg Prod.fst hpair).trans hzero
-    exact ite_eq_right (fun h => h.2.1 (h.2.2.symm.trans htag))
+    have htag := congrArg Prod.fst hpair
+    exact ite_eq_right (fun h => hinitial h.2.1 (htag.symm.trans h.2.2))
   | some event =>
     simp only [hlast] at hpair
     have htag := congrArg Prod.fst hpair
     exact ite_eq_right
       (fun h => hmissed event (lastWrite_some_mem hlast).1 (htag.symm.trans h.2.2))
 
-/-- A 12-second schedule maps equal slot residues to equal timestamp residues, and conversely. -/
-theorem timestampSlot_eq_iff_slotResidue_eq (origin first second : Nat)
+/-! ## Timestamps 12 seconds apart -/
+
+/-- On a 12-second schedule, the timestamps of two slot numbers can share a storage slot.
+
+They do exactly when the slot numbers agree modulo 8191. -/
+theorem timestampSlot_ofNat_add_mul_eq_iff (origin first second : Nat)
     (hfirst : origin + 12 * first < 2 ^ 256)
     (hsecond : origin + 12 * second < 2 ^ 256) :
     timestampSlot (BitVec.ofNat 256 (origin + 12 * first)) =
@@ -658,110 +657,95 @@ theorem timestampSlot_eq_iff_slotResidue_eq (origin first second : Nat)
     simp only [timestampSlot, HISTORY_BUFFER_LENGTH, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hn]
     exact Nat.mod_eq_of_lt
       (Nat.lt_trans (Nat.mod_lt _ (by decide : 0 < 8191)) (by decide))
-  -- 3413 is the inverse of 12 modulo 8191.
-  have inverse (n : Nat) :
-      (((origin + 12 * n) % 8191) * 3413) % 8191 = (origin * 3413 + n) % 8191 := by
-    rw [Nat.mod_mul_mod, Nat.add_mul]
-    have h : origin * 3413 + 12 * n * 3413 = (origin * 3413 + n) + (5 * n) * 8191 := by
-      omega
-    rw [h, Nat.add_mul_mod_self_right]
-  let offset := origin * 3413
-  have unshift (n : Nat) :
-      ((offset + n) % 8191 + (8191 - offset % 8191)) % 8191 = n % 8191 := by
-    have hlt : offset % 8191 < 8191 := Nat.mod_lt _ (by decide)
-    have h : offset % 8191 + (8191 - offset % 8191) = 8191 := by omega
-    rw [Nat.mod_add_mod, Nat.add_right_comm, Nat.add_assoc, ← Nat.mod_add_mod offset,
-      ← Nat.add_assoc, h]
-    rw [Nat.add_mod 8191 n 8191]
-    simp
-  constructor
-  · intro h
-    have heq := congrArg BitVec.toNat h
-    rw [hword first hfirst, hword second hsecond] at heq
-    have hshift := congrArg (fun r : Nat => (r * 3413) % 8191) heq
-    change (((origin + 12 * first) % 8191) * 3413) % 8191 =
-      (((origin + 12 * second) % 8191) * 3413) % 8191 at hshift
-    rw [inverse first, inverse second] at hshift
-    change (offset + first) % 8191 = (offset + second) % 8191 at hshift
-    exact (unshift first).symm.trans
-      ((congrArg (fun r => (r + (8191 - offset % 8191)) % 8191) hshift).trans (unshift second))
-  · intro h
-    apply BitVec.eq_of_toNat_eq
-    rw [hword first hfirst, hword second hsecond]
-    simp only [Nat.add_mod origin (12 * first) 8191, Nat.add_mod origin (12 * second) 8191,
-      Nat.mul_mod 12 first 8191, Nat.mul_mod 12 second 8191, h]
+  rw [← BitVec.toNat_inj, hword first hfirst, hword second hsecond]
+  -- 12 is invertible modulo the prime 8191.
+  omega
 
-/-! ## Committing the parent roots -/
+/-- On a 12-second schedule, a query gets its root unless a later write shares its slot number.
 
-/-- Run each block's beacon roots call and incorporate its writes before the next call. -/
-def runCommitted {f : Fork} (hfork : .dencun ≤ f) :
-    BlockState → List (BlockEnvironment f) → Except EvmError BlockState
-  | block, [] => .ok block
-  | block, env :: envs => do
-    let out ← systemCall env block BEACON_ROOTS_ADDRESS
-      ⟨(env.parentBeaconBlockRoot hfork).toArray⟩
-    runCommitted hfork out.block envs
+Slot numbers are compared modulo 8191.
 
-/-- Each call preserves the contract and writes its timestamp and parent beacon block root. -/
-theorem runCommitted_exact (hfork : .dencun ≤ fork) (initial : BlockState)
-    (envs : List (BlockEnvironment fork)) (hcode : codeAt initial BEACON_ROOTS_ADDRESS = .ok CODE) :
-    ∃ final, runCommitted hfork initial envs = .ok final ∧
-      codeAt final BEACON_ROOTS_ADDRESS = .ok CODE ∧
-      storageOf (.ofBlock final) BEACON_ROOTS_ADDRESS =
-        writeTrace (storageOf (.ofBlock initial) BEACON_ROOTS_ADDRESS)
-          (envs.map fun env => (env.timestamp, ⟨(env.parentBeaconBlockRoot hfork).toArray⟩)) := by
-  induction envs generalizing initial with
-  | nil => exact ⟨initial, rfl, hcode, rfl⟩
-  | cons env envs ih =>
-    let data : ByteArray := ⟨(env.parentBeaconBlockRoot hfork).toArray⟩
-    obtain ⟨out, hrun, -, -, hwrites⟩ := systemCall_set (env := env) (data := data) hfork hcode
-    have hnext : codeAt out.block BEACON_ROOTS_ADDRESS = .ok CODE := by
-      have ha : out.state.getAccount BEACON_ROOTS_ADDRESS =
-          (TransactionState.ofBlock initial).getAccount BEACON_ROOTS_ADDRESS := by
-        unfold TransactionState.getAccount
-        rw [hwrites.2.2.1]
-      unfold codeAt SystemCallOutput.block
-      dsimp only
-      rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
-      change (out.state.incorporateTxIntoBlock.getCode
-        (out.state.getAccount BEACON_ROOTS_ADDRESS).codeHash).mapError EvmError.state = _
-      rw [TransactionState.getCode_incorporateTxIntoBlock, ha, hwrites.2.2.2]
-      exact hcode
-    have hstorage : storageOf (.ofBlock out.block) BEACON_ROOTS_ADDRESS =
-        setRoot env.timestamp data (storageOf (.ofBlock initial) BEACON_ROOTS_ADDRESS) := by
-      funext slot
-      unfold storageOf SystemCallOutput.block
-      change out.state.incorporateTxIntoBlock.getStorage BEACON_ROOTS_ADDRESS
-        (U256.toBeBytes slot) = _
-      rw [TransactionState.getStorage_incorporateTxIntoBlock]
-      exact hwrites.1 slot
-    obtain ⟨final, hfinal, hcodeFinal, hstorageFinal⟩ := ih out.block hnext
-    refine ⟨final, ?_, hcodeFinal, ?_⟩
-    · dsimp only [data] at hrun
-      simp only [runCommitted, hrun, bind, Except.bind, hfinal]
-    · simpa only [hstorage, List.map_cons, writeTrace, List.foldl_cons] using hstorageFinal
+The timestamp is not 0, and the query is its 32 bytes. -/
+theorem getRoot_writeTrace_schedule (initial : U256 → U256)
+    (earlier : List (U256 × ByteArray)) (rootInput queryInput : ByteArray)
+    (origin first : Nat) (hfirst : origin + 12 * first < 2 ^ 256)
+    (hpositive : origin + 12 * first ≠ 0) (later : List (Nat × ByteArray))
+    -- Each later write has a later slot number, and its timestamp fits in a word.
+    (hlater : ∀ event ∈ later, first < event.1 ∧ origin + 12 * event.1 < 2 ^ 256)
+    (hsize : queryInput.size = 32)
+    (hquery : inputWord queryInput = BitVec.ofNat 256 (origin + 12 * first)) :
+    getRoot (writeTrace initial (earlier ++ (BitVec.ofNat 256 (origin + 12 * first), rootInput) ::
+        later.map fun event => (BitVec.ofNat 256 (origin + 12 * event.1), event.2)))
+        queryInput =
+      if ∀ event ∈ later, event.1 % 8191 ≠ first % 8191 then some (inputWord rootInput)
+      else none := by
+  have hword : (BitVec.ofNat 256 (origin + 12 * first)) ≠ 0 := fun h => by
+    have := congrArg BitVec.toNat h
+    simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hfirst] at this
+    exact hpositive this
+  rw [writeTrace, List.foldl_append, ← writeTrace, ← writeTrace,
+    getRoot_writeTrace_cons _ _ rootInput queryInput hsize hquery hword]
+  · simp only [List.forall_mem_map]
+    congr 1
+    apply propext
+    refine forall_congr' fun event => forall_congr' fun hmem => ?_
+    rw [ne_eq, ne_eq, timestampSlot_ofNat_add_mul_eq_iff origin event.1 first (hlater event hmem).2
+      hfirst]
+  · simp only [List.forall_mem_map]
+    intro event hmem heq
+    have hnat := congrArg BitVec.toNat heq
+    simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (hlater event hmem).2,
+      Nat.mod_eq_of_lt hfirst] at hnat
+    have := (hlater event hmem).1
+    omega
 
-private theorem writeTrace_append (initial : U256 → U256)
-    (earlier later : List (U256 × ByteArray)) :
-    writeTrace initial (earlier ++ later) = writeTrace (writeTrace initial earlier) later := by
-  simp only [writeTrace, List.foldl_append]
+/-! ## A system call extends the trace -/
 
-private theorem inputWord_parentRoot (root : Hash32) :
-    inputWord ⟨root.toArray⟩ = U256.fromBeBytes root := by
-  have h := loadWord_wordBytes (U256.fromBeBytes root)
-  rw [wordBytes, U256.toBeBytes_fromBeBytes] at h
-  exact h
+/-- From Dencun, the system call of a block succeeds and keeps the code of the contract.
 
-/-! ## Reading committed roots -/
+Its storage gains one write: the timestamp of the block and the data. -/
+theorem systemCall_writeTrace {env : BlockEnvironment fork} {block : BlockState}
+    {data : ByteArray} (hfork : .dencun ≤ fork)
+    -- The contract holds the code of EIP-4788.
+    (hcode : codeAt block BEACON_ROOTS_ADDRESS = .ok CODE) {initial : U256 → U256}
+    {events : List (U256 × ByteArray)}
+    (hstorage : storageOf (.ofBlock block) BEACON_ROOTS_ADDRESS = writeTrace initial events) :
+    ∃ out, systemCall env block BEACON_ROOTS_ADDRESS data = .ok out ∧
+      codeAt out.block BEACON_ROOTS_ADDRESS = .ok CODE ∧
+      storageOf (.ofBlock out.block) BEACON_ROOTS_ADDRESS =
+        writeTrace initial (events ++ [(env.timestamp, data)]) := by
+  obtain ⟨out, hrun, -, -, hwrites⟩ := systemCall_set (env := env) (data := data) hfork hcode
+  refine ⟨out, hrun, ?_, ?_⟩
+  · have ha : out.state.getAccount BEACON_ROOTS_ADDRESS =
+        (TransactionState.ofBlock block).getAccount BEACON_ROOTS_ADDRESS := by
+      unfold TransactionState.getAccount
+      rw [hwrites.2.2.1]
+    unfold codeAt SystemCallOutput.block
+    dsimp only
+    rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
+    change (out.state.incorporateTxIntoBlock.getCode
+      (out.state.getAccount BEACON_ROOTS_ADDRESS).codeHash).mapError EvmError.state = _
+    rw [TransactionState.getCode_incorporateTxIntoBlock, ha, hwrites.2.2.2]
+    exact hcode
+  · funext slot
+    unfold storageOf SystemCallOutput.block
+    change out.state.incorporateTxIntoBlock.getStorage BEACON_ROOTS_ADDRESS
+      (U256.toBeBytes slot) = _
+    rw [TransactionState.getStorage_incorporateTxIntoBlock]
+    refine (hwrites.1 slot).trans ?_
+    rw [hstorage]
+    simp only [writeTrace, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
-/-- The pair of error and return data specified by a beacon-root lookup. -/
-private def queryResult (word : Option U256) : Option EvmError × ByteArray :=
+/-! ## A call that reads a root under the state gas meter -/
+
+/-- The error and output of a call: the root as a 32-byte word, or a revert with no output. -/
+def queryResult (word : Option U256) : Option EvmError × ByteArray :=
   match word with
   | some root => (none, wordBytes root)
   | none => (some .revert, .empty)
 
-/-- The EIP-4788 read executes under the state gas meter and returns its specified result. -/
-private theorem query_state_gas (hfork : .glamsterdam ≤ fork)
+/-- From Glamsterdam, a message that runs the code returns what the read of EIP-4788 gives. -/
+private theorem processMessage_query (hfork : .glamsterdam ≤ fork)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     (htarget : message.currentTarget = BEACON_ROOTS_ADDRESS)
     (haddress : message.codeAddress = some BEACON_ROOTS_ADDRESS)
@@ -821,16 +805,25 @@ private theorem query_state_gas (hfork : .glamsterdam ≤ fork)
   cases hp : processMessage fork message state substate
       (StateGasMeter.start message.gas message.reservoir) (Nat.le_refl _) <;>
     simpa only [hp, Except.map, heffects] using hpair
+
+-- The first frame is a large structure: checking its fields by unfolding needs a deeper recursion.
 set_option maxRecDepth 10000 in
-/-- A prepared read uses the code stored at the beacon-roots address. -/
-private theorem query_call_state_gas {chainId : Nat} (hfork : .glamsterdam ≤ fork)
+/-- From Glamsterdam, a call to the contract returns what the read of EIP-4788 gives.
+
+The caller is not the system address, the call sends no value, and it has at least 5,100 gas.
+
+The call has no authorization list. -/
+theorem processMessageCall_query {chainId : Nat} (hfork : .glamsterdam ≤ fork)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     (htarget : message.currentTarget = BEACON_ROOTS_ADDRESS)
     (hto : message.target = some BEACON_ROOTS_ADDRESS)
     (haddress : message.codeAddress = some BEACON_ROOTS_ADDRESS)
+    -- The transaction maps the address to itself, as its default map of precompiles does.
     (hprecompiles : message.txEnv.precompiles BEACON_ROOTS_ADDRESS = some BEACON_ROOTS_ADDRESS)
+    -- The account at the address holds the code of EIP-4788.
     (hcode : state.getCode (state.getAccount BEACON_ROOTS_ADDRESS).codeHash = .ok CODE)
     (hvalue : message.value = 0) (hsize : message.data.size < 2 ^ 256)
+    -- The gas fits in a word.
     (hgas : 5100 ≤ message.gas) (hfits : message.gas < 2 ^ 256) :
     (Transactions.processMessageCall (Meter := StateGasMeter) chainId message state substate).map
         (fun ended => (ended.error, ended.output)) =
@@ -843,7 +836,7 @@ private theorem query_call_state_gas {chainId : Nat} (hfork : .glamsterdam ≤ f
     (chainId := chainId) (substate := substate) (paid := ∅) hto hvalue hcode
     (fun _ => delegatedAddress_CODE)
   have hg : first.message.gas = message.gas := rfl
-  have hq := query_state_gas (message := first.message) (state := first.state)
+  have hq := processMessage_query (message := first.message) (state := first.state)
     (substate := first.substate) hfork hcaller htarget haddress hprecompiles rfl hvalue
     hsize (hg.symm ▸ hgas) (hg.symm ▸ hfits)
   have hq' : (processMessage fork first.message first.state first.substate
@@ -869,107 +862,5 @@ private theorem query_call_state_gas {chainId : Nat} (hfork : .glamsterdam ≤ f
       cases he : ended.val.error <;> simp [Transactions.CallOutput.ofFrame, he]
     rw [he]
     exact hq'
-
-open Classical in
-/-- A committed parent root survives exactly when no later slot has the same residue. -/
-theorem runCommitted_sparse_canonical (hfork : .glamsterdam ≤ fork)
-    (initial : BlockState) (hcode : codeAt initial BEACON_ROOTS_ADDRESS = .ok CODE)
-    (earlier : List (BlockEnvironment fork)) (firstEnv : BlockEnvironment fork)
-    (origin first : Nat) (hfirst : origin + 12 * first < 2 ^ 256)
-    (hfirstEnv : firstEnv.timestamp = BitVec.ofNat 256 (origin + 12 * first))
-    (hpositive : firstEnv.timestamp ≠ 0) (later : List (Nat × BlockEnvironment fork))
-    (hslots : ∀ event ∈ later, first < event.1 ∧ origin + 12 * event.1 < 2 ^ 256 ∧
-      event.2.timestamp = BitVec.ofNat 256 (origin + 12 * event.1)) :
-    let hd : Fork.dencun ≤ fork := Nat.le_trans (by decide) hfork
-    ∃ final, runCommitted hd initial (earlier ++ firstEnv :: later.map Prod.snd) = .ok final ∧
-      codeAt final BEACON_ROOTS_ADDRESS = .ok CODE ∧
-      ∀ (msg : Message fork) (sub : Substate) (chainId : Nat),
-        msg.caller ≠ SYSTEM_ADDRESS → msg.currentTarget = BEACON_ROOTS_ADDRESS →
-        msg.target = some BEACON_ROOTS_ADDRESS →
-        msg.codeAddress = some BEACON_ROOTS_ADDRESS →
-        msg.txEnv.precompiles BEACON_ROOTS_ADDRESS = some BEACON_ROOTS_ADDRESS →
-        msg.value = 0 → msg.data.size = 32 → inputWord msg.data = firstEnv.timestamp →
-        5100 ≤ msg.gas → msg.gas < 2 ^ 256 →
-        (Transactions.processMessageCall (Meter := StateGasMeter) chainId msg
-          (.ofBlock final) sub).map (fun ended => (ended.error, ended.output)) =
-          .ok (if ∀ event ∈ later, event.1 % 8191 ≠ first % 8191 then
-            (none, wordBytes (U256.fromBeBytes (firstEnv.parentBeaconBlockRoot hd)))
-            else (some .revert, .empty)) := by
-  intro hd
-  let write (env : BlockEnvironment fork) : U256 × ByteArray :=
-    (env.timestamp, ⟨(env.parentBeaconBlockRoot hd).toArray⟩)
-  let writes := (later.map Prod.snd).map write
-  have hunique : ∀ event ∈ writes, event.1 ≠ firstEnv.timestamp := by
-    intro event hmem heq
-    obtain ⟨env, henv, rfl⟩ := List.mem_map.mp hmem
-    obtain ⟨entry, hentry, rfl⟩ := List.mem_map.mp henv
-    have hs := hslots entry hentry
-    change entry.2.timestamp = firstEnv.timestamp at heq
-    rw [hs.2.2, hfirstEnv] at heq
-    have hnat := congrArg BitVec.toNat heq
-    simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hs.2.1, Nat.mod_eq_of_lt hfirst] at hnat
-    omega
-  have hresidues : (∀ event ∈ writes, timestampSlot event.1 ≠ timestampSlot firstEnv.timestamp) ↔
-      ∀ event ∈ later, event.1 % 8191 ≠ first % 8191 := by
-    simp only [writes, List.forall_mem_map]
-    constructor <;> intro hall event hmem
-    · have h := hall event hmem
-      have hs := hslots event hmem
-      change timestampSlot event.2.timestamp ≠ timestampSlot firstEnv.timestamp at h
-      rw [hs.2.2, hfirstEnv, ne_eq,
-        timestampSlot_eq_iff_slotResidue_eq origin event.1 first hs.2.1 hfirst] at h
-      exact h
-    · have hs := hslots event hmem
-      change timestampSlot event.2.timestamp ≠ timestampSlot firstEnv.timestamp
-      rw [hs.2.2, hfirstEnv, ne_eq,
-        timestampSlot_eq_iff_slotResidue_eq origin event.1 first hs.2.1 hfirst]
-      exact hall event hmem
-  obtain ⟨final, hrun, hcodeFinal, hstorage⟩ :=
-    runCommitted_exact hd initial (earlier ++ firstEnv :: later.map Prod.snd) hcode
-  refine ⟨final, hrun, hcodeFinal, ?_⟩
-  intro msg sub chainId hcaller htarget hto haddress hpre hvalue hsize hquery hgas hfits
-  have hloaded := EthLib.Base.mapError_ok_iff.mp hcodeFinal
-  rw [query_call_state_gas hfork hcaller htarget hto haddress hpre hloaded hvalue
-    (by rw [hsize]; decide) hgas hfits, hstorage]
-  simp only [List.map_append, List.map_cons, writeTrace_append]
-  change Except.ok (queryResult (getRoot
-    (writeTrace (writeTrace _ (earlier.map write)) (write firstEnv :: writes)) msg.data)) = _
-  rw [writeTrace_written_answer _ firstEnv.timestamp
-    ⟨(firstEnv.parentBeaconBlockRoot hd).toArray⟩ msg.data hsize hquery hpositive writes hunique]
-  by_cases h : ∀ event ∈ later, event.1 % 8191 ≠ first % 8191
-  · simp only [ite_eq_left h, ite_eq_left (hresidues.mpr h), inputWord_parentRoot, queryResult]
-  · simp only [ite_eq_right h, ite_eq_right (fun hs => h (hresidues.mp hs)), queryResult]
-
-/-- A committed history reverts a query for a missed timestamp whose initial tag was zero. -/
-theorem runCommitted_missed_timestamp (hfork : .glamsterdam ≤ fork)
-    (initial : BlockState) (envs : List (BlockEnvironment fork))
-    (hcode : codeAt initial BEACON_ROOTS_ADDRESS = .ok CODE) :
-    ∃ final, runCommitted (Nat.le_trans (by decide) hfork) initial envs = .ok final ∧
-      codeAt final BEACON_ROOTS_ADDRESS = .ok CODE ∧
-      ∀ (msg : Message fork) (sub : Substate) (chainId : Nat),
-        msg.caller ≠ SYSTEM_ADDRESS → msg.currentTarget = BEACON_ROOTS_ADDRESS →
-        msg.target = some BEACON_ROOTS_ADDRESS →
-        msg.codeAddress = some BEACON_ROOTS_ADDRESS →
-        msg.txEnv.precompiles BEACON_ROOTS_ADDRESS = some BEACON_ROOTS_ADDRESS →
-        msg.value = 0 → msg.data.size < 2 ^ 256 → 5100 ≤ msg.gas → msg.gas < 2 ^ 256 →
-        storageOf (.ofBlock initial) BEACON_ROOTS_ADDRESS (timestampSlot (inputWord msg.data)) =
-          0 →
-        (∀ env ∈ envs, env.timestamp ≠ inputWord msg.data) →
-        (Transactions.processMessageCall (Meter := StateGasMeter) chainId msg
-          (.ofBlock final) sub).map (fun ended => (ended.error, ended.output)) =
-          .ok (some .revert, .empty) := by
-  obtain ⟨final, hrun, hcodeFinal, hstorage⟩ :=
-    runCommitted_exact (Nat.le_trans (by decide) hfork) initial envs hcode
-  refine ⟨final, hrun, hcodeFinal, ?_⟩
-  intro msg sub chainId hcaller htarget hto haddress hpre hvalue hsize hgas hfits hzero hmissed
-  have hloaded := EthLib.Base.mapError_ok_iff.mp hcodeFinal
-  let hd : Fork.dencun ≤ fork := Nat.le_trans (by decide) hfork
-  let writes : List (U256 × ByteArray) :=
-    envs.map fun env => (env.timestamp, ⟨(env.parentBeaconBlockRoot hd).toArray⟩)
-  have hmissedWrite : ∀ event ∈ writes, event.1 ≠ inputWord msg.data := by
-    simpa only [writes, List.forall_mem_map] using hmissed
-  have hanswer := writeTrace_missing _ writes msg.data hzero hmissedWrite
-  rw [query_call_state_gas hfork hcaller htarget hto haddress hpre hloaded hvalue hsize hgas hfits,
-    hstorage, hanswer, queryResult]
 
 end EthLib.Execution.Blocks.BeaconRoots
