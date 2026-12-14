@@ -167,6 +167,12 @@ theorem budget_refill (meter : StateGasMeter) (amount : Nat) :
   simp only [refill]
   omega
 
+/-- A refill of a positive amount raises the execution gas left exactly when the spill is not 0. -/
+theorem gasLeft_lt_refill_iff (meter : StateGasMeter) {amount : Nat} (positive : 0 < amount) :
+    meter.gasLeft < (meter.refill amount).gasLeft ↔ 0 < meter.spill := by
+  simp only [refill]
+  omega
+
 /-- A refill of state gas keeps the reservoir or the spill empty. -/
 theorem repaid_refill {meter : StateGasMeter} (repaid : meter.Repaid) (amount : Nat) :
     (meter.refill amount).Repaid := by
@@ -193,6 +199,20 @@ theorem refill_chargeState {meter after : StateGasMeter} {amount : Nat}
       simp only [refill, StateGasMeter.mk.injEq, and_true, true_and]
       rcases repaid with rfl | rfl <;> refine ⟨?_, ?_, ?_⟩ <;> omega
     · simp only [low, covered, ↓reduceIte, reduceCtorEq] at h
+
+/-- A refill of a charge, on any meter, gives back the reservoir that the charge took exactly
+when it gives back the execution gas that the charge took.
+
+Both the charge and the refill move the whole amount between these two pools. -/
+theorem refill_reservoir_eq_iff_gasLeft_eq {meter charged : StateGasMeter} {amount : Nat}
+    (after : StateGasMeter) (charge : meter.chargeState amount = .ok charged) :
+    (after.refill amount).reservoir + charged.reservoir = after.reservoir + meter.reservoir ↔
+      (after.refill amount).gasLeft + charged.gasLeft = after.gasLeft + meter.gasLeft := by
+  have totalCharge := total_chargeState charge
+  have usedCharge := stateGasUsed_chargeState charge
+  have totalRefill := total_refill after amount
+  have usedRefill := stateGasUsed_refill after amount
+  omega
 
 /-! ## Commits, rollbacks and repayments -/
 

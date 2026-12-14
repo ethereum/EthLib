@@ -11,6 +11,8 @@ Its reservoir and its spill then depend only on its net state gas, whatever the 
 
 So refills that undo every outstanding charge, in any order, put them back.
 
+A refill that undoes one charge gives back the execution gas it took only in some cases.
+
 A child frame that fails leaves the meter of its caller as it found it, but for execution gas.
 
 Source: [EIP-8037][eip8037], its reservoir model and its accounting for halts and reverts.
@@ -234,6 +236,17 @@ theorem Repaid.reservoir_spill_eq {a b : StateGasMeter} (ha : a.Repaid) (hb : b.
   rw [grant, committed] at used
   omega
 
+/-- Two runs from one meter with the same net state gas end with the same reservoir and spill.
+
+The meter must start with its reservoir or its spill empty. -/
+theorem Runs.reservoir_spill_eq {meter a b : StateGasMeter} {net : Int} (ha : Runs meter net a)
+    (hb : Runs meter net b) (repaid : meter.Repaid) :
+    a.reservoir = b.reservoir ∧ a.spill = b.spill := by
+  obtain ⟨-, ca, ga, ua⟩ := ha.keeps
+  obtain ⟨-, cb, gb, ub⟩ := hb.keeps
+  exact Repaid.reservoir_spill_eq (ha.repaid repaid) (hb.repaid repaid) (ga.trans gb.symm)
+    (ca.trans cb.symm) (ua.trans ub.symm)
+
 /-- A run whose net state gas is 0 puts the reservoir, the spill and the net state gas back.
 
 The charges and refills may come in any order, with any execution charge and child between them.
@@ -245,9 +258,9 @@ theorem Runs.eq_of_net_eq_zero {meter after : StateGasMeter} (h : Runs meter 0 a
     (repaid : meter.Repaid) :
     after.reservoir = meter.reservoir ∧ after.spill = meter.spill ∧
       after.stateGasUsed = meter.stateGasUsed := by
-  obtain ⟨-, c, g, u⟩ := h.keeps
+  obtain ⟨-, -, -, u⟩ := h.keeps
   rw [Int.add_zero] at u
-  have hrs := Repaid.reservoir_spill_eq (h.repaid repaid) repaid g c u
+  have hrs := h.reservoir_spill_eq (.done meter) repaid
   exact ⟨hrs.1, hrs.2, u⟩
 
 /-- A frame whose run has a net state gas of 0 ends as it started, but for execution gas.
@@ -259,51 +272,67 @@ theorem Runs.start_eq_of_net_eq_zero {gas reservoir : Nat} {after : StateGasMete
   have back := h.eq_of_net_eq_zero (Or.inr rfl)
   simpa [start, stateGasUsed] using back
 
-/-- After a same-frame undo, the reservoir and spill match a run with the same net state gas.
+/-- A run followed by a refill is a run, whose net state gas is lower by the refill. -/
+theorem Runs.snoc_refill {meter after : StateGasMeter} {net : Int} (h : Runs meter net after)
+    (amount : Nat) : Runs meter (net - amount) (after.refill amount) := by
+  induction h with
+  | done meter => exact .refill (.done _)
+  | charge hc _ ih => exact .charge hc ih
+  | @chargeState meter paid after charged net hc _ ih =>
+    have run := Runs.chargeState hc ih
+    rwa [← Int.add_sub_assoc] at run
+  | @refill meter after refilled net _ ih =>
+    have run := Runs.refill ih
+    rwa [show net - amount - refilled = net - refilled - amount by omega] at run
+  | @call meter paid child after cost gas inner net ending hc hchild _ _ ih =>
+    have run := Runs.call ending hc hchild ih
+    rwa [← Int.add_sub_assoc] at run
+  | skip hc _ ih => exact .skip hc ih
 
-The refill credits each pool exactly what the charge took in the stated cases.
+/-! ## A charge undone in the same frame -/
 
-The meter starts with its reservoir or spill empty. -/
-theorem Runs.undo_exact {meter charged after : StateGasMeter} {amount : Nat} {net : Int}
-    (run : Runs charged net after) (positive : 0 < amount) (repaid : meter.Repaid)
+/-- A charge of state gas, a run, then a refill of the charge give the reservoir and the spill
+of any run with the same net state gas as that run.
+
+The meter must start with its reservoir or its spill empty. -/
+theorem Runs.refill_reservoir_spill_eq {meter charged after other : StateGasMeter} {amount : Nat}
+    {net : Int} (run : Runs charged net after) (repaid : meter.Repaid)
+    (charge : meter.chargeState amount = .ok charged) (otherRun : Runs meter net other) :
+    (after.refill amount).reservoir = other.reservoir ∧
+      (after.refill amount).spill = other.spill := by
+  have whole := Runs.chargeState charge (run.snoc_refill amount)
+  -- The charge and its refill cancel in the net state gas.
+  rw [show (amount : Int) + (net - amount) = net by omega] at whole
+  exact whole.reservoir_spill_eq otherRun repaid
+
+/-- A charge of state gas, a run, then a refill of the charge: the refill gives back to the
+execution gas left what the charge took from it exactly in three cases.
+
+The run has a net state gas of 0.
+
+Or the reservoir covers both the charge and the net state gas of the run.
+
+Or the reservoir was empty, and the run refills, net, at most the spill of the meter.
+
+The meter must start with its reservoir or its spill empty. -/
+theorem Runs.refill_gasLeft_eq_iff {meter charged after : StateGasMeter} {amount : Nat}
+    {net : Int} (run : Runs charged net after) (positive : 0 < amount) (repaid : meter.Repaid)
     (charge : meter.chargeState amount = .ok charged) :
-    ((after.refill amount).gasLeft + charged.gasLeft = after.gasLeft + meter.gasLeft ↔
-      net = 0 ∨ (amount ≤ meter.reservoir ∧ net ≤ meter.reservoir - amount) ∨
-        (meter.reservoir = 0 ∧ 0 ≤ meter.spill + net)) ∧
-    ((after.refill amount).reservoir + charged.reservoir = after.reservoir + meter.reservoir ↔
-      (after.refill amount).gasLeft + charged.gasLeft = after.gasLeft + meter.gasLeft) ∧
-    (after.gasLeft < (after.refill amount).gasLeft ↔ 0 < after.spill) ∧
-    ∀ other : StateGasMeter, Runs meter net other →
-      (after.refill amount).reservoir = other.reservoir ∧
-        (after.refill amount).spill = other.spill := by
+    (after.refill amount).gasLeft + charged.gasLeft = after.gasLeft + meter.gasLeft ↔
+      net = 0 ∨ (amount ≤ meter.reservoir ∧ net ≤ (meter.reservoir : Int) - amount) ∨
+        (meter.reservoir = 0 ∧ 0 ≤ (meter.spill : Int) + net) := by
   have chargedRepaid := repaid_chargeState repaid charge
   have afterRepaid := run.repaid chargedRepaid
-  have refilledRepaid := repaid_refill afterRepaid amount
   obtain ⟨-, committed, grant, used⟩ := run.keeps
   have budgetCharge := budget_chargeState charge
   have totalCharge := total_chargeState charge
   have usedCharge := stateGasUsed_chargeState charge
+  have refilledRepaid := repaid_refill afterRepaid amount
   have budgetRefill := budget_refill after amount
   have totalRefill := total_refill after amount
   have usedRefill := stateGasUsed_refill after amount
-  obtain ⟨-, chargedCommitted, chargedGrant⟩ := chargeState_keeps charge
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · unfold stateGasUsed at used usedCharge usedRefill totalCharge totalRefill
-    unfold Repaid at repaid chargedRepaid afterRepaid refilledRepaid
-    omega
-  · unfold stateGasUsed at usedCharge usedRefill totalCharge totalRefill
-    omega
-  · unfold stateGasUsed at usedRefill totalRefill
-    unfold Repaid at afterRepaid refilledRepaid
-    omega
-  · intro other otherRun
-    obtain ⟨-, otherCommitted, otherGrant, otherUsed⟩ := otherRun.keeps
-    -- The charge and its refill cancel in the net state gas.
-    refine Repaid.reservoir_spill_eq refilledRepaid (otherRun.repaid repaid)
-      (grant.trans (chargedGrant.trans otherGrant.symm))
-      (committed.trans (chargedCommitted.trans otherCommitted.symm)) ?_
-    rw [usedRefill, used, usedCharge, otherUsed]
-    omega
+  simp only [stateGasUsed, Repaid] at *
+  omega
 
 /-! ## A child frame that fails -/
 
