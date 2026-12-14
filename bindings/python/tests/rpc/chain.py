@@ -12,6 +12,7 @@ from ethlib.cryptography.keccak import keccak256
 from ethlib.execution import blocks, rpc
 from ethlib.serialization import rlp
 from ethlib.serialization.rlp import Item
+from json_values import as_object, parse
 from rlp_items import as_int, as_list
 
 # `fixtures/README.md` gives the origin of the files and their licence.
@@ -266,7 +267,7 @@ def answers_of(texts: Iterable[str]) -> dict[str, dict[str, Any]]:
     answers: dict[str, dict[str, Any]] = {}
     for request, text in zip(requests, responses, strict=True):
         assert text is not None, request
-        answers[request] = json.loads(text)
+        answers[request] = as_object(parse(text))
     return answers
 
 

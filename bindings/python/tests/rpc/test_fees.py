@@ -402,17 +402,22 @@ def test_percentile_with_a_huge_exponent() -> None:
     request = (
         '{"jsonrpc": "2.0", "id": 1, "method": "eth_feeHistory", "params": ["0x1", "latest", %s]}'
     )
-    (tiny,) = replay_chain().serve([request % "[1e-4294967296, 1e-4294967295, 50]"])
-    (small,) = replay_chain().serve([request % "[1e-9, 1e-8, 50]"])
-    assert tiny is not None
-    assert json.loads(tiny) == json.loads(str(small))
+    tiny, small, equal, large = replay_chain().serve(
+        [
+            request % "[1e-4294967296, 1e-4294967295, 50]",
+            request % "[1e-9, 1e-8, 50]",
+            request % "[1e-4294967296, 1e-4294967296]",
+            request % "[1000e-4294967296]",
+        ]
+    )
+    assert tiny is not None and small is not None
+    assert json_values.parse(tiny) == json_values.parse(small)
     # Equal tiny percentiles still compare, and a large mantissa is still below 100.
-    (equal,) = replay_chain().serve([request % "[1e-4294967296, 1e-4294967296]"])
-    assert json.loads(str(equal))["error"] == with_detail(
+    assert equal is not None and large is not None
+    assert json_values.as_object(json_values.parse(equal), "error") == with_detail(
         INVALID_PARAMS, "rewardPercentiles: not strictly increasing"
     )
-    (large,) = replay_chain().serve([request % "[1000e-4294967296]"])
-    assert "result" in json.loads(str(large))
+    assert "result" in json_values.as_object(json_values.parse(large))
 
 
 INVALID_PARAMS: Final = {"code": -32602, "message": "Invalid params"}
