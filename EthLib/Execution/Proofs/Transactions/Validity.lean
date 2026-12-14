@@ -520,6 +520,52 @@ theorem checkChainId_eq_ok_iff {fork : Fork} {chainId : UInt64} {tx : Transactio
     | some c =>
       by_cases heq : c.toNat = chainId.toNat <;> simp [bind, Except.bind, heq]
 
+/-- When reading the chain of a transaction fails, the chain check fails with the same error. -/
+theorem checkChainId_eq_error_of_chainId {fork : Fork} {chainId : UInt64} {tx : Transaction}
+    {e : TransactionError} (h : tx.chainId fork = .error e) :
+    checkChainId fork chainId tx = .error e := by
+  simp only [checkChainId, h, bind, Except.bind]
+
+/-- Reading the chain of a transaction never fails with a wrong-chain error. -/
+private theorem chainId_ne_wrongChainId (fork : Fork) (tx : Transaction) (a b : Nat) :
+    tx.chainId fork ≠ .error (.wrongChainId a b) := by
+  cases tx
+  case legacy tx =>
+    simp only [Transaction.chainId, Functor.map, Except.map]
+    cases h : legacyRecovery fork tx.v with
+    | ok r => simp
+    | error e =>
+      unfold legacyRecovery at h
+      repeat' split at h
+      all_goals cases h
+      all_goals simp
+  all_goals simp [Transaction.chainId]
+
+/-- The chain check fails with a wrong chain exactly when the transaction signs another chain.
+
+The error holds the chain of the network, then the signed chain. -/
+theorem checkChainId_eq_wrongChainId_iff {fork : Fork} {chainId : UInt64}
+    {tx : Transaction} {expected actual : Nat} :
+    checkChainId fork chainId tx = .error (.wrongChainId expected actual) ↔
+      expected = chainId.toNat ∧ ∃ c : U256, tx.chainId fork = .ok (some c) ∧
+        actual = c.toNat ∧ c.toNat ≠ chainId.toNat := by
+  cases hChain : tx.chainId fork with
+  | error e =>
+    rw [checkChainId_eq_error_of_chainId hChain]
+    constructor
+    · intro h
+      have he := Except.error.inj h
+      exact (chainId_ne_wrongChainId fork tx expected actual (he ▸ hChain)).elim
+    · rintro ⟨_, c, h, _, _⟩
+      nomatch h
+  | ok chain =>
+    cases chain with
+    | none => simp [checkChainId, hChain, bind, Except.bind]
+    | some c =>
+      by_cases h : c.toNat = chainId.toNat
+      · simp [checkChainId, hChain, bind, Except.bind, h]
+      · simp [checkChainId, hChain, bind, Except.bind, h, eq_comm]
+
 open Cryptography.Kzg (VersionedHash VERSIONED_HASH_VERSION_KZG)
 
 private theorem checkVersions_eq_ok_iff (hashes : List VersionedHash) (start : Nat) :
