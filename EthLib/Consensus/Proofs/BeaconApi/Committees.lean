@@ -112,7 +112,7 @@ theorem epochCommittees_mem {state : BeaconState preset fork} {epoch : Epoch}
     rw [committeeOk] at foundMem
     exact foundMem
 
-/-- Without a filter, a successful answer lists a permutation of the active validators. -/
+/-- Without a filter, the committee members of a successful answer permute the active validators. -/
 theorem epochCommittees_partition {state : BeaconState preset fork} {epoch : Epoch}
     {committees : List Committee}
     (computed : epochCommittees state epoch none none = .ok committees) :

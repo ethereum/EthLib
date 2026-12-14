@@ -4612,7 +4612,6 @@ Not yet released.
 
 - In Lean, the members of a successful committees answer without a filter, put end to end, are a permutation of the active validators of its epoch, with no other hypothesis ([#6332](https://github.com/ethereum/EthLib/pull/6332)).
   `epochCommittees_partition` (`Consensus/Proofs/BeaconApi/Committees.lean`) no longer takes a nonzero number of slots in an epoch, nor a 64-bit bound on the active validators times the committees of the epoch.
-  Its proof reads that bound from the last committee of the epoch.
   Migration: drop those two arguments.
 - In Lean, the theorems that the block access list rebuilds the state after a block no longer assume a bound on its transactions ([#6326](https://github.com/ethereum/EthLib/pull/6326)).
   `length_transactions_lt_of_stateTransition` (new, `Execution/Proofs/Blocks/Transition.lean`) shows that from Fusaka a block that passes its transition has fewer than `2^32 - 1` transactions.
