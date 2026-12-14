@@ -204,20 +204,21 @@ theorem shuffledPositions_size (rounds : Nat) (seed : Bytes32) (count : Nat) :
 
 end Shuffle
 
-/-- A count of at most `2^40` has the batch of every round on each index below it.
+/-- A count of at most `2^40`, or any count with no round, has the batch of every round.
 
 The preset must have at most 256 rounds. -/
 theorem computeShuffledPermutation_eq {preset : Preset} {count : UInt64} {seed : Bytes32}
-    (fits : count.toNat ≤ 2 ^ 40) (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
+    (fits : preset.SHUFFLE_ROUND_COUNT = 0 ∨ count.toNat ≤ 2 ^ 40)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
     computeShuffledPermutation preset count seed =
       .ok (Shuffle.shuffledPositions preset.SHUFFLE_ROUND_COUNT.toNat seed count.toNat) := by
   simp [computeShuffledPermutation, fits, rounds]
 
-/-- A count above `2^40` has no permutation. -/
+/-- A count above `2^40` has no permutation, when the preset has a round. -/
 theorem computeShuffledPermutation_countTooLarge {preset : Preset} {count : UInt64}
-    {seed : Bytes32} (large : 2 ^ 40 < count.toNat) :
+    {seed : Bytes32} (shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0) (large : 2 ^ 40 < count.toNat) :
     computeShuffledPermutation preset count seed = .error (.countTooLarge count) := by
-  simp [computeShuffledPermutation, Nat.not_le.mpr large]
+  simp [computeShuffledPermutation, shuffles, Nat.not_le.mpr large]
 
 /-- The permutation fails for the round count exactly when the count fits and the rounds do not.
 
@@ -229,7 +230,8 @@ theorem computeShuffledPermutation_eq_roundCountTooLarge_iff {preset : Preset} {
       count.toNat ≤ 2 ^ 40 ∧ 256 < preset.SHUFFLE_ROUND_COUNT.toNat := by
   by_cases fits : count.toNat ≤ 2 ^ 40 <;>
     by_cases rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256 <;>
-    simp [computeShuffledPermutation, fits, rounds, Nat.lt_of_not_le]
+    by_cases none : preset.SHUFFLE_ROUND_COUNT = 0 <;>
+    simp [computeShuffledPermutation, fits, rounds, none] <;> omega
 
 /-- A preset of more than 256 rounds has no permutation of a count of at most `2^40`. -/
 theorem computeShuffledPermutation_roundCountTooLarge {preset : Preset} {count : UInt64}
@@ -239,38 +241,39 @@ theorem computeShuffledPermutation_roundCountTooLarge {preset : Preset} {count :
       .error (.roundCountTooLarge preset.SHUFFLE_ROUND_COUNT) :=
   computeShuffledPermutation_eq_roundCountTooLarge_iff.mpr ⟨fits, large⟩
 
-/-- A permutation that has a value comes from a count of at most `2^40` and at most 256 rounds. -/
+/-- A permutation that has a value has at most 256 rounds, and a count of at most `2^40`.
+
+The count may be larger only with no round. -/
 theorem computeShuffledPermutation_ok {preset : Preset} {count : UInt64} {seed : Bytes32}
     {shuffled : Array UInt64}
     (computed : computeShuffledPermutation preset count seed = .ok shuffled) :
-    count.toNat ≤ 2 ^ 40 ∧ preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256 ∧
+    (preset.SHUFFLE_ROUND_COUNT = 0 ∨ count.toNat ≤ 2 ^ 40) ∧
+      preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256 ∧
       shuffled = Shuffle.shuffledPositions preset.SHUFFLE_ROUND_COUNT.toNat seed count.toNat := by
-  by_cases fits : count.toNat ≤ 2 ^ 40
+  by_cases fits : preset.SHUFFLE_ROUND_COUNT = 0 ∨ count.toNat ≤ 2 ^ 40
   · by_cases rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256
     · rw [computeShuffledPermutation_eq fits rounds, Except.ok.injEq] at computed
       exact ⟨fits, rounds, computed.symm⟩
-    · rw [computeShuffledPermutation_roundCountTooLarge fits (Nat.lt_of_not_le rounds)]
-        at computed
-      cases computed
-  · rw [computeShuffledPermutation_countTooLarge (Nat.lt_of_not_le fits)] at computed
-    cases computed
+    · simp [computeShuffledPermutation, fits, rounds] at computed
+  · simp [computeShuffledPermutation, fits] at computed
 
 /-- The shuffled position of an index below the count is every round applied to it.
 
-The count must be at most `2^40`, and the preset must have at most 256 rounds. -/
+The count must be at most `2^40` when there is a round, and the preset at most 256 rounds. -/
 theorem computeShuffledIndex_eq {preset : Preset} {index count : UInt64} {seed : Bytes32}
-    (lt : index < count) (fits : count.toNat ≤ 2 ^ 40)
+    (lt : index < count) (fits : preset.SHUFFLE_ROUND_COUNT = 0 ∨ count.toNat ≤ 2 ^ 40)
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
     computeShuffledIndex preset index count seed =
       .ok (UInt64.ofNat
         (Shuffle.shuffledIndex preset.SHUFFLE_ROUND_COUNT.toNat seed count.toNat index.toNat)) := by
   simp [computeShuffledIndex, lt, fits, rounds]
 
-/-- An index below a count above `2^40` has no shuffled position. -/
+/-- An index below a count above `2^40` has no shuffled position, when the preset has a round. -/
 theorem computeShuffledIndex_of_large {preset : Preset} {index count : UInt64} {seed : Bytes32}
-    (lt : index < count) (large : 2 ^ 40 < count.toNat) :
+    (lt : index < count) (shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0)
+    (large : 2 ^ 40 < count.toNat) :
     computeShuffledIndex preset index count seed = .error (.countTooLarge count) := by
-  simp [computeShuffledIndex, lt, Nat.not_le.mpr large]
+  simp [computeShuffledIndex, lt, shuffles, Nat.not_le.mpr large]
 
 /-- The shuffled index fails for the round count exactly when the other inputs are valid.
 
@@ -282,7 +285,8 @@ theorem computeShuffledIndex_eq_roundCountTooLarge_iff {preset : Preset}
       index < count ∧ count.toNat ≤ 2 ^ 40 ∧ 256 < preset.SHUFFLE_ROUND_COUNT.toNat := by
   by_cases lt : index < count <;> by_cases fits : count.toNat ≤ 2 ^ 40 <;>
     by_cases rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256 <;>
-    simp [computeShuffledIndex, lt, fits, rounds, Nat.lt_of_not_le]
+    by_cases none : preset.SHUFFLE_ROUND_COUNT = 0 <;>
+    simp [computeShuffledIndex, lt, fits, rounds, none] <;> omega
 
 /-- A preset of more than 256 rounds gives no shuffled position to an index below the count.
 

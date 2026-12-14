@@ -525,11 +525,13 @@ theorem AggregateChecksPass.checkAttestationCommittees (electra : .pectra ≤ fo
 
 /-- The active validators of an aggregate that passes its checks, times its committees, fit 64 bits.
 
-It holds when the preset allows fewer than `2^24` committees in an epoch. -/
+It holds when the preset allows fewer than `2^24` committees in an epoch, and has a round. -/
 theorem AggregateChecksPass.length_mul_lt {config : Config} {checks : SignatureChecks}
     {aggregate : Attestation preset fork} {index : CommitteeIndex}
     -- The preset allows fewer than `2^24` committees in an epoch.
     (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)
+    -- The preset shuffles with at least one round, as mainnet and minimal do.
+    (shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0)
     (pass : AggregateChecksPass config checks state aggregate index) :
     (getActiveValidatorIndices state (computeEpochAtSlot preset aggregate.data.slot)).length *
       ((getCommitteeCountPerSlot state (computeEpochAtSlot preset aggregate.data.slot)).toNat *
@@ -537,7 +539,8 @@ theorem AggregateChecksPass.length_mul_lt {config : Config} {checks : SignatureC
   -- The shuffle that the committee is cut from has at most `2^40` active validators.
   obtain ⟨committee, committeeOk, -⟩ := pass.sized
   obtain ⟨active, shuffled, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee committeeOk
-  have few := length_getActiveValidatorIndices_le_of_attesterShuffle shuffleOk
+  have few :=
+    (length_getActiveValidatorIndices_le_of_attesterShuffle shuffleOk).resolve_left shuffles
   -- Each slot has at most the preset's committees.
   have perSlot := UInt64.le_iff_toNat_le.mp
     (getCommitteeCountPerSlot_le state (computeEpochAtSlot preset aggregate.data.slot))
@@ -566,6 +569,8 @@ theorem onChainAggregate_checks_of_gossip (electra : .pectra ≤ fork)
     (within : .glamsterdam ≤ fork → state.RegistryWithinLimit)
     -- The preset allows fewer than `2^24` committees in an epoch, as mainnet and minimal do.
     (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)
+    -- The preset shuffles with at least one round, as mainnet and minimal do.
+    (shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0)
     -- Their committees differ.
     (distinct : ((signedAggregates.map (·.message.aggregate)).flatMap fun aggregate =>
         getCommitteeIndices (aggregate.committeeBits electra)).Nodup)
@@ -625,7 +630,7 @@ theorem onChainAggregate_checks_of_gossip (electra : .pectra ≤ fork)
   obtain ⟨firstData, -, _, -, firstPass⟩ := each first firstMember
   have slotEpoch : data.target.epoch = computeEpochAtSlot preset data.slot :=
     firstData ▸ firstPass.slotEpoch
-  have fits := firstData ▸ firstPass.length_mul_lt small
+  have fits := firstData ▸ firstPass.length_mul_lt small shuffles
   have within : state.RegistryWithinLimit := by
     by_cases gloas : .glamsterdam ≤ fork
     · exact within gloas
@@ -685,6 +690,8 @@ theorem onChainAggregate_checks_of_gossip_of_runKept (electra : .pectra ≤ fork
     (within : .glamsterdam ≤ fork → state.RegistryWithinLimit)
     -- The preset allows fewer than `2^24` committees in an epoch, as mainnet and minimal do.
     (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)
+    -- The preset shuffles with at least one round, as mainnet and minimal do.
+    (shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0)
     -- Their committees differ.
     (distinct : ((signedAggregates.map (·.message.aggregate)).flatMap fun aggregate =>
         getCommitteeIndices (aggregate.committeeBits electra)).Nodup)
@@ -710,7 +717,7 @@ theorem onChainAggregate_checks_of_gossip_of_runKept (electra : .pectra ≤ fork
       ∃ indexed, getIndexedAttestation block attestation = .ok indexed ∧
         isValidIndexedAttestation config .bls block indexed = .ok true := by
   obtain ⟨checked, valid⟩ := onChainAggregate_checks_of_gossip electra sameData accepted
-    within small distinct joined
+    within small shuffles distinct joined
   -- The attestation has the shared data, and gossip checked that its target is its slot's epoch.
   have attestationData : attestation.data = data :=
     computeOnChainAggregate_data (fun aggregate member => by
@@ -762,6 +769,8 @@ theorem processAttestation_onChainAggregate_of_gossip (electra : .pectra ≤ for
     --
     -- Mainnet and minimal do.
     (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)
+    -- The preset shuffles with at least one round, as mainnet and minimal do.
+    (shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0)
     -- Assume that their committees differ.
     (distinct : ((signedAggregates.map (·.message.aggregate)).flatMap fun aggregate =>
         getCommitteeIndices (aggregate.committeeBits electra)).Nodup)
@@ -830,7 +839,7 @@ theorem processAttestation_onChainAggregate_of_gossip (electra : .pectra ≤ for
       exact sameData signed signedMember) joined
   -- Gossip and the runs give the committee check and the signature check at `block`.
   obtain ⟨committees, valid⟩ := onChainAggregate_checks_of_gossip_of_runKept electra sameData
-    accepted within small distinct joined voteRun blockRun voteContext blockContext final
+    accepted within small shuffles distinct joined voteRun blockRun voteContext blockContext final
     lookahead voteInRing blockInRing
   -- From Electra the one-epoch slot limit does not apply: EIP-7045 removes it in Deneb.
   --

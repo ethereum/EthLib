@@ -154,13 +154,15 @@ end Shuffle
 
 /-- The shuffled position of each index below the count, after every round of the preset.
 
-The count must be at most `2^40`, and the preset must have at most 256 rounds.
+The count must be at most `2^40` when there is a round, and the preset must have at most 256 rounds.
 
-The checks come before any round, the count first. -/
+The checks come before any round, the count first.
+
+With no round, no bucket number is hashed, and each index keeps its position at any count. -/
 def computeShuffledPermutation (preset : Preset) (count : UInt64) (seed : Bytes32) :
     Except ShuffleError (Array UInt64) :=
-  -- `N ≤ 2^40`, so that each bucket number fits in 4 bytes.
-  if count.toNat ≤ 2 ^ 40 then
+  -- `N ≤ 2^40` when a round runs, so that each bucket number fits in 4 bytes.
+  if preset.SHUFFLE_ROUND_COUNT = 0 ∨ count.toNat ≤ 2 ^ 40 then
     -- At most 256 rounds, so that each round number `0, ..., 255` fits in one byte.
     if preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256 then
       .ok (Shuffle.shuffledPositions preset.SHUFFLE_ROUND_COUNT.toNat seed count.toNat)
@@ -169,7 +171,7 @@ def computeShuffledPermutation (preset : Preset) (count : UInt64) (seed : Bytes3
 
 /-- The shuffled position of one index, which must be below the count.
 
-The count must be at most `2^40`, and the preset must have at most 256 rounds.
+The count must be at most `2^40` when there is a round, and the preset must have at most 256 rounds.
 
 The checks come before any round, in that order.
 
@@ -178,8 +180,8 @@ def computeShuffledIndex (preset : Preset) (index count : UInt64) (seed : Bytes3
     Except ShuffleError UInt64 :=
   -- The index is below the count `N`.
   if index < count then
-    -- `N ≤ 2^40`, so that each bucket number fits in 4 bytes.
-    if count.toNat ≤ 2 ^ 40 then
+    -- `N ≤ 2^40` when a round runs, so that each bucket number fits in 4 bytes.
+    if preset.SHUFFLE_ROUND_COUNT = 0 ∨ count.toNat ≤ 2 ^ 40 then
       -- At most 256 rounds, so that each round number `0, ..., 255` fits in one byte.
       if preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256 then
         .ok (UInt64.ofNat
@@ -203,7 +205,8 @@ It takes the shuffled positions as an argument, so the committees of an epoch ca
 It gives the committee of the rule when those positions are the shuffle of the list. -/
 def shuffledCommittee (indices : Array ValidatorIndex) (shuffled : Array UInt64)
     (index count : UInt64) : Except ShuffleError (Array ValidatorIndex) := do
-  -- There is at least one committee, and the bounds below fit in 64 bits.
+  -- The first bound fits in 64 bits, there is at least one committee, and the second bound fits.
+  unless indices.size * index.toNat < 2 ^ 64 do throw (.overflow indices.size index)
   if count = 0 then throw (.noCommittee index)
   unless index.toNat + 1 < 2 ^ 64 ∧ indices.size * (index.toNat + 1) < 2 ^ 64 do
     throw (.overflow indices.size index)
@@ -221,15 +224,22 @@ def shuffledCommittee (indices : Array ValidatorIndex) (shuffled : Array UInt64)
 
 /-- Committee `index` of `count`, cut from the shuffled list of indices.
 
-It fails as the shuffle does, before it cuts the committee.
+It shuffles only for a nonempty committee inside the list, whose bounds fit in 64 bits.
 
-Above `2^40` indices or 256 rounds, it fails even for an empty committee.
+Such a committee fails as the shuffle does, above 256 rounds, or above `2^40` indices with a round.
 
-The rule does not fail there, since it reads no shuffled position for that committee. -/
+Any other committee reads no shuffled position, so the cut gives it an error or no member. -/
 def computeCommittee (preset : Preset) (indices : Array ValidatorIndex) (seed : Bytes32)
     (index count : UInt64) : Except ShuffleError (Array ValidatorIndex) := do
-  -- The shuffle of all the indices with the seed, then the committee cut from it.
-  shuffledCommittee indices
-    (← computeShuffledPermutation preset (UInt64.ofNat indices.size) seed) index count
+  -- The committee spans `floor(L * i / c)` up to, not including, `floor(L * (i + 1) / c)`.
+  let start := indices.size * index.toNat / count.toNat
+  let stop := indices.size * (index.toNat + 1) / count.toNat
+  -- The shuffle of all the indices with the seed, when the committee reads a position of it.
+  let shuffled ← if start < stop ∧ stop ≤ indices.size ∧
+      indices.size * (index.toNat + 1) < 2 ^ 64 then
+    computeShuffledPermutation preset (UInt64.ofNat indices.size) seed
+  else pure #[]
+  -- The committee cut from it, after the checks of its bounds.
+  shuffledCommittee indices shuffled index count
 
 end EthLib.Consensus

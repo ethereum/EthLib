@@ -148,7 +148,8 @@ theorem computeProposerIndex_of_computeBalanceWeightedSelection
     split at computed
     · cases computed
     rename_i guard
-    have small : ¬2 ^ 40 < indices.size := fun large => guard (by simp [large])
+    have small : ¬(preset.SHUFFLE_ROUND_COUNT ≠ 0 ∧ 2 ^ 40 < indices.size) :=
+      fun large => guard (by simp [large])
     split at computed
     · cases computed
     rename_i roundsGuard

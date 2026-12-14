@@ -190,14 +190,16 @@ theorem epochCommittees_partition {state : BeaconState preset fork} {epoch : Epo
       Nat.sub_add_cancel lengthPos, Nat.mul_comm]
   have fits : (getActiveValidatorIndices state epoch).length *
       ((getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64 := by
-    obtain ⟨_, _, _, ⟨_, fits⟩, _⟩ := exists_computeCommittee_eq_ok_iff.mp ⟨_, last⟩
+    obtain ⟨_, ⟨_, fits⟩, _, _⟩ := exists_computeCommittee_eq_ok_iff.mp ⟨_, last⟩
     simpa [positionNext] using fits
   have sizeFits : (getActiveValidatorIndices state epoch).toArray.size < 2 ^ 64 := by
     have : 1 ≤ (getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat :=
       Nat.mul_pos perPos lengthPos
     simp only [List.size_toArray]
     exact Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ this) fits
-  have small := le_of_computeCommittee sizeFits first
+  -- The shuffle of the epoch has a value, so it bounds the active validators or has no round.
+  have small := (computeShuffledPermutation_ok permuted).1
+  rw [UInt64.toNat_ofNat_of_lt' sizeFits] at small
   have sliceFits : (getActiveValidatorIndices state epoch).toArray.size * count.toNat < 2 ^ 64 := by
     simpa [countEq] using fits
   -- Each committee is the slice of the shuffle at its place in the epoch.

@@ -4651,6 +4651,21 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a committee cut from the shuffle checks its bounds first, and shuffles only when it reads a shuffled position, as the source does ([#6365](https://github.com/ethereum/EthLib/pull/6365)).
+  Before, `computeCommittee` (`Consensus/Shuffle.lean`) shuffled every index first, so an empty committee failed above `2^40` indices or 256 rounds, and those errors came before the errors of the bounds.
+  The cut, `shuffledCommittee`, now checks that `len * index` fits in 64 bits before the check of a zero count, as the source computes that product before it divides by the count.
+  With no round, the shuffle no longer bounds the count by `2^40`, since it hashes no bucket number: `computeShuffledPermutation`, `computeShuffledIndex`, `computeProposerIndex` (`Consensus/Accessors.lean`) and a shuffled `computeBalanceWeightedSelection` (`Consensus/PayloadTimeliness.lean`) fail above `2^40` only with a round.
+  With at most `2^40` indices and from 1 to 256 rounds, the only change is that error: a zero count where `len * index` overflows; mainnet has 90 rounds and minimal 10.
+  `attesterShuffle` and `getBeaconCommittee` still shuffle every active validator of the epoch, so with a round they keep the old outcome, even for an empty committee.
+  With no round, they no longer fail above `2^40` active validators.
+  `computeShuffledPermutation_eq` and `computeShuffledIndex_eq` (`Consensus/Proofs/Shuffle.lean`) take `fits : preset.SHUFFLE_ROUND_COUNT = 0 ∨ count.toNat ≤ 2 ^ 40`, and `computeShuffledPermutation_ok` concludes it; `computeShuffledPermutation_countTooLarge` and `computeShuffledIndex_of_large` take `shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0`.
+  In `Consensus/Proofs/ShufflePermutation.lean`, `computeCommittee_of_le`, `computeCommittee_eq`, `computeCommittee_of_mem`, `computeCommittee_mapM` and `exists_mem_computeCommittee` take `small : preset.SHUFFLE_ROUND_COUNT = 0 ∨ indices.size ≤ 2 ^ 40`, and `computeCommittee_past_end` and `computeCommittee_empty` drop `small` and `rounds`.
+  `le_of_computeCommittee` and `shuffleRoundCount_le_of_computeCommittee` take `nonempty : 0 < committee.size`; the first drops `sizeFits` and concludes `preset.SHUFFLE_ROUND_COUNT = 0 ∨ indices.size ≤ 2 ^ 40`.
+  The error characterizations `computeCommittee_eq_overflow_iff`, `computeCommittee_eq_noCommittee_iff`, `computeCommittee_eq_indexOutOfRange_iff`, `computeCommittee_eq_countTooLarge_iff`, `computeCommittee_eq_roundCountTooLarge_iff` and `exists_computeCommittee_eq_ok_iff` state the new order: the shuffle conditions apply only to a nonempty committee below the count.
+  `computeCommittee_eq_shuffledCommittee` (new, same file) cuts a committee from any shuffle that the permutation of its indices gives.
+  In `Consensus/Proofs/Accessors.lean`, `length_getActiveValidatorIndices_le_of_attesterShuffle` concludes `preset.SHUFFLE_ROUND_COUNT = 0 ∨ …`, `exists_mem_getBeaconCommittee` takes that disjunction as `small`, and `length_getActiveValidatorIndices_lt_of_attesterShuffle` (new) bounds the active validators of a successful shuffle by `2^64`.
+  `AggregateChecksPass.length_mul_lt`, `onChainAggregate_checks_of_gossip`, `onChainAggregate_checks_of_gossip_of_runKept` and `processAttestation_onChainAggregate_of_gossip` (`Consensus/Proofs/OnChainAggregate.lean`), and `Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` and `Store.ForwardReachableWith.onChainAggregate_checks_of_gossip_of_target` (`Consensus/Proofs/OnChainAggregateStore.lean`), take `shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0`.
+  Migration: pass `.inr small` where a theorem takes the disjunction, `by decide` for `shuffles` at a named preset, and read the bound of a nonempty committee, or of the shuffle of its epoch, where a proof read it from any committee.
 - In Lean and Python, the fork Hegotá no longer has the fork-choice enforced inclusion lists of EIP-7805.
   On 2026-12-11, [EIP-8081](https://github.com/ethereum/EIPs/blob/b65a019600003b4dd7e8a4b39bc7961f7edecd95/EIPS/eip-8081.md), the meta EIP of Hegotá, moved EIP-7805 from Scheduled to Declined.
   Heze now has the bid, the gossip topics and the req/resp protocols of Gloas.

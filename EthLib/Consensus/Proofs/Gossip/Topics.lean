@@ -180,7 +180,7 @@ theorem computeShuffledIndex_bounded (preset : Preset)
     ∀ i n (seed : Bytes32), i < n → n.toNat ≤ 2 ^ 40 → ∃ p,
       computeShuffledIndex preset i n seed = .ok p ∧ p < n := by
   intro i n seed lt fits
-  refine ⟨_, computeShuffledIndex_eq lt fits rounds, ?_⟩
+  refine ⟨_, computeShuffledIndex_eq lt (.inr fits) rounds, ?_⟩
   have bound := Shuffle.shuffledIndex_lt (rounds := preset.SHUFFLE_ROUND_COUNT.toNat)
     (seed := seed) (UInt64.lt_iff_toNat_lt.mp lt)
   exact Base.Uint64.toUInt64_lt_of_lt bound

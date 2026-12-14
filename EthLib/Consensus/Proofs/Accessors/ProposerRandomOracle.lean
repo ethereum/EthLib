@@ -185,7 +185,8 @@ theorem computeProposerIndex_eq_evalWithAnswerFn {state : BeaconState preset for
   rw [evalWithAnswerFn_queryProposerSearch seed nonempty positions weights]
   unfold computeProposerIndex
   simp only [Nat.pos_iff_ne_zero.mp nonempty, show indices.size < 2 ^ 64 by omega,
-    show ¬2 ^ 40 < indices.size by omega, Nat.not_lt.mpr rounds, ↓reduceIte]
+    show ¬(preset.SHUFFLE_ROUND_COUNT ≠ 0 ∧ 2 ^ 40 < indices.size) by omega,
+    Nat.not_lt.mpr rounds, ↓reduceIte]
 
 /-- The proposer search fails with probability at most `(1 - 2^-b)^(2^64 - 1)`.
 
