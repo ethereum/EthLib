@@ -16,7 +16,7 @@ Not yet released.
   `getTotalBalance_eq_error_iff` (new) shows that a total balance fails exactly with the first index out of the registry, or else with a sum of 2^64 or more.
   `getTotalBalance_eq_increment_iff` (new) shows that a total balance is one increment exactly when its sum is at most one increment.
   `getTotalActiveBalance_ne_indexOutOfRange` keeps its statement and is now proved from `getTotalActiveBalance_eq_error_iff`.
-  `getTotalActiveBalance_eq_increment_iff` (new) shows that a total is one increment exactly when the sum is at most one increment.
+
 - In Lean, why the withdrawals of a block fail, and which accounts exist after them ([#6287](https://github.com/ethereum/EthLib/pull/6287)).
   `Execution/Proofs/Blocks/Withdrawal.lean`: `balanceOverflow_of_processWithdrawals_eq_error` (new) shows that a failure reports an address whose balance with all its withdrawals reaches `2^256`.
   `getAccount_processWithdrawals_of_withdrawnTo_eq_zero` (new) shows that an address that gets no wei reads the same account afterwards.
