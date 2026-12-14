@@ -69,6 +69,16 @@ theorem CellMask.subset_eq_true_iff {a b : CellMask} :
     · exact Or.inl rfl
     · exact Or.inr (H i hi)
 
+/-- Every bitmap is a subset of itself. -/
+theorem CellMask.subset_refl (mask : CellMask) : mask.subset mask = true :=
+  CellMask.subset_eq_true_iff.mpr fun _ h => h
+
+/-- The subset relation on bitmaps is transitive. -/
+theorem CellMask.subset_trans {a b c : CellMask} (hab : a.subset b = true)
+    (hbc : b.subset c = true) : a.subset c = true :=
+  CellMask.subset_eq_true_iff.mpr fun i hi =>
+    CellMask.subset_eq_true_iff.mp hbc i (CellMask.subset_eq_true_iff.mp hab i hi)
+
 /-- The count of a bitmap is the sum, over its 16 bytes, of the number of set bits of each. -/
 theorem CellMask.count_eq_sum {mask : CellMask} :
     mask.count =
@@ -100,6 +110,24 @@ theorem CellMask.count_le_count_of_subset {a b : CellMask} (h : a.subset b = tru
   unfold CellMask.count
   rw [← List.countP_eq_length_filter, ← List.countP_eq_length_filter]
   exact List.countP_mono_left fun i _ hi => CellMask.subset_eq_true_iff.mp h i hi
+
+/-- A bitmap marks at most 128 indices. -/
+theorem CellMask.count_le (mask : CellMask) : mask.count ≤ 128 := by
+  simpa only [CellMask.count, List.length_range, CELL_INDICES] using
+    List.length_filter_le mask.has (List.range CELL_INDICES)
+
+/-- The count is zero exactly when the bitmap marks no index. -/
+theorem CellMask.count_eq_zero_iff {mask : CellMask} :
+    mask.count = 0 ↔ ∀ i, mask.has i = false := by
+  unfold CellMask.count
+  rw [← List.countP_eq_length_filter, List.countP_eq_zero]
+  constructor
+  · intro h i
+    by_cases hi : i < 128
+    · exact Bool.eq_false_iff.mpr (h i (List.mem_range.mpr hi))
+    · exact CellMask.has_of_le (Nat.le_of_not_lt hi)
+  · intro h i _ hi
+    simp [h i] at hi
 
 /-- A response passes the check exactly when it keeps every rule of a Cells answer. -/
 theorem checkCells_eq_ok_iff {requested : List Hash32} {requestMask : CellMask}
