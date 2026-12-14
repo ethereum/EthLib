@@ -4651,7 +4651,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, a committee cut from the shuffle checks its bounds first, and shuffles only when it reads a shuffled position, as the source does (PRLINK).
+- In Lean, a committee cut from the shuffle checks its bounds first, and shuffles only when it reads a shuffled position, as the source does ([#6365](https://github.com/ethereum/EthLib/pull/6365)).
   Before, `computeCommittee` (`Consensus/Shuffle.lean`) shuffled every index first, so an empty committee failed above `2^40` indices or 256 rounds, and those errors came before the errors of the bounds.
   The cut, `shuffledCommittee`, now checks that `len * index` fits in 64 bits before the check of a zero count, as the source computes that product before it divides by the count.
   With no round, the shuffle no longer bounds the count by `2^40`, since it hashes no bucket number: `computeShuffledPermutation`, `computeShuffledIndex`, `computeProposerIndex` (`Consensus/Accessors.lean`) and a shuffled `computeBalanceWeightedSelection` (`Consensus/PayloadTimeliness.lean`) fail above `2^40` only with a round.
