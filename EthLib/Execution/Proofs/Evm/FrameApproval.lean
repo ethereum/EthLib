@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Evm.FrameApproval
+import EthLib.Execution.Proofs.State.Tracker
 
 /-!
 # Proofs: the authorization and payment rules of `APPROVE`
@@ -127,7 +128,8 @@ private theorem attemptApproval_approved_rules {fork : Fork} {state state1 : Tra
         nonceStateGas state view.env.tx ≤ pool ∧
         pool1 = pool - nonceStateGas state view.env.tx ∧
         ¬(view.env.tx.nonceKeys.isEmpty = true ∧
-          MAX_NONCE_SEQ ≤ (state.getAccount view.env.tx.sender).nonce)) ∧
+          MAX_NONCE_SEQ ≤ (state.getAccount view.env.tx.sender).nonce) ∧
+        ∃ consumed, consumeNonceSet fork state view.env.tx = .ok consumed) ∧
       (scope.testBit 0 = false →
         state1 = state ∧ pool1 = pool ∧
         st1 = { st with senderApproved := true }) := by
@@ -258,7 +260,7 @@ private theorem attemptApproval_approved_rules {fork : Fork} {state state1 : Tra
                     dsimp only at h
                     injection h with _ hpool1 hst1
                     refine ⟨hflag, hpayerNone, hord, hsolv, ?_, Nat.le_of_not_lt hpool,
-                      hpool1.symm, hnovf⟩
+                      hpool1.symm, hnovf, s1, rfl⟩
                     rw [← hst1]
           · intro hb0f
             have hb1 : scope.testBit 1 = true := testBit_one_of_bounds h1 h2 hb0f
@@ -553,5 +555,84 @@ theorem attemptApproval_eq_approved_of_payment {fork : Fork}
     ite_eq_right hnonceBad, ite_eq_right hpoolBad, hconsume]
   dsimp only
   rw [hsetBal]
+
+/-- An approval with payment is refused when the target's balance is below the escrow. -/
+theorem attemptApproval_eq_refused_of_balance_lt {fork : Fork} {state : TransactionState}
+    {view : FrameView} (pool : Nat) (st : FrameTxState) {scope : Nat} {frame : Frame}
+    (hframe : view.frame? = some frame) (hpay : scope.testBit 0 = true)
+    (hlow : (state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat <
+      view.env.maxCost) :
+    attemptApproval fork state view pool st scope = .refused := by
+  dsimp only [attemptApproval, Id.run, bind, pure]
+  rw [hframe]
+  simp only [hpay, hlow, or_true, and_self, ↓reduceIte, ite_self]
+
+/-- An accepted approval holds again at another escrow, as long as the payer covers it.
+
+Without payment, it holds at any state and leaves the state unchanged.
+
+With payment, at the same state, it holds when the target covers the new escrow, else is refused.
+
+Each replay takes the same state gas and records the same approvals. -/
+theorem attemptApproval_withMaxCost {fork : Fork} {state state1 : TransactionState}
+    {view : FrameView} {pool pool1 : Nat} {st st1 : FrameTxState} {scope : Nat} {frame : Frame}
+    (h : attemptApproval fork state view pool st scope = .approved state1 pool1 st1)
+    (hframe : view.frame? = some frame) (cost : Nat) :
+    let view' : FrameView := { view with env := { view.env with maxCost := cost } }
+    (scope.testBit 0 = false → state1 = state ∧
+      ∀ other, attemptApproval fork other view' pool st scope = .approved other pool1 st1) ∧
+    (scope.testBit 0 = true →
+      (cost ≤ (state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat →
+        ∃ state2, attemptApproval fork state view' pool st scope = .approved state2 pool1 st1) ∧
+      ((state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat < cost →
+        attemptApproval fork state view' pool st scope = .refused)) := by
+  intro view'
+  have hframe' : view'.frame? = some frame := hframe
+  obtain ⟨frame', hframe'', h1, h3, hexec, hpayment, hnoPayment⟩ :=
+    attemptApproval_approved_rules h
+  rw [hframe] at hframe''
+  cases hframe''
+  refine ⟨fun noPayment => ?_, fun payment => ⟨fun enough => ?_, fun short => ?_⟩⟩
+  · obtain ⟨same, rfl, rfl⟩ := hnoPayment noPayment
+    have two : scope = 2 := by
+      rcases (show scope = 1 ∨ scope = 2 ∨ scope = 3 by omega) with rfl | rfl | rfl
+      · exact absurd noPayment (by decide)
+      · rfl
+      · exact absurd noPayment (by decide)
+    subst two
+    obtain ⟨flag, notYet, sender, -⟩ := hexec (by decide)
+    exact ⟨same, fun other =>
+      attemptApproval_eq_approved_of_noPayment hframe' flag notYet sender⟩
+  · obtain ⟨flag, payerNone, order, solvent, -, fits, -, nonce, consumed, hconsume⟩ :=
+      hpayment payment
+    have hexec' : scope.testBit 1 = true → frame.flags.approveExecution = true ∧
+        st.senderApproved = false ∧ view.env.tx.resolveTarget frame = view.env.tx.sender :=
+      fun e => ⟨(hexec e).1, (hexec e).2.1, (hexec e).2.2.1⟩
+    have hnonce : view.env.tx.nonceKeys.isEmpty = true →
+        (state.getAccount view.env.tx.sender).nonce < MAX_NONCE_SEQ :=
+      fun e => Nat.lt_of_not_ge fun ge => nonce ⟨e, ge⟩
+    obtain ⟨paid, hpaid⟩ := TransactionState.modifyState_isOk (fork := fork) (tx := consumed)
+      (address := view.env.tx.resolveTarget frame)
+      (f := fun account => .ok { account with
+        balance := BitVec.ofNat 256
+          ((state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat - cost) })
+      rfl
+    obtain ⟨paid1, hpaid1⟩ := TransactionState.modifyState_isOk (fork := fork) (tx := consumed)
+      (address := view.env.tx.resolveTarget frame)
+      (f := fun account => .ok { account with
+        balance := BitVec.ofNat 256
+          ((state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat -
+            view.env.maxCost) })
+      rfl
+    have again := attemptApproval_eq_approved_of_payment (view := view') (pool := pool)
+      (state2 := paid) hframe' h3 payment flag hexec' payerNone order enough hnonce fits hconsume
+      hpaid
+    have before := attemptApproval_eq_approved_of_payment (view := view) (pool := pool)
+      (state2 := paid1) hframe h3 payment flag hexec' payerNone order solvent hnonce fits hconsume
+      hpaid1
+    rw [h] at before
+    cases before
+    exact ⟨paid, again⟩
+  · exact attemptApproval_eq_refused_of_balance_lt pool st hframe' payment short
 
 end EthLib.Execution.Evm

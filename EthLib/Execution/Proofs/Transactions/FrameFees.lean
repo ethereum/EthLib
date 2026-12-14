@@ -7,6 +7,8 @@ public import EthLib.Execution.Transactions.FrameFees
 
 The escrow covers the fee at the base fees and never exceeds the maximum fee.
 
+At a fixed blob base fee, the largest admitted base fee gives the largest escrow.
+
 Once the gas used is at most the maximum gas, the burn, the tip and the refund add up to the escrow.
 
 So the split of the escrow never pays out more than the payer escrowed.
@@ -40,6 +42,76 @@ theorem maxCost_le_maxFee {tx : FrameTransaction} {maxGas baseFee blobBaseFee : 
   · rename_i hle
     cases h
     simp only
+    omega
+
+/-- The escrow is at most the maximum fee, less the gas budget's remainder at a zero priority fee.
+
+The gas budget is the maximum fee less the blob fee, and the remainder is modulo the maximum gas. -/
+theorem maxCost_le_maxFee_sub_mod {tx : FrameTransaction} {maxGas baseFee blobBaseFee : Nat}
+    {fees : FrameFees} (h : frameFees tx maxGas baseFee blobBaseFee = .ok fees) :
+    fees.maxCost ≤ tx.fees.maxFee - (if tx.fees.maxPriorityFeePerGas = 0 then
+      (tx.fees.maxFee - frameBlobGas tx * blobBaseFee) % maxGas else 0) := by
+  unfold frameFees requiredMaxFee at h
+  dsimp only at h
+  generalize frameBlobGas tx * blobBaseFee = blob at h ⊢
+  generalize tx.fees.maxFee = F at h ⊢
+  generalize tx.fees.maxPriorityFeePerGas = tip at h ⊢
+  -- With no gas, the escrow is the blob fee, and the remainder is the whole gas budget.
+  rcases Nat.eq_zero_or_pos maxGas with zero | gas
+  · subst zero
+    by_cases over : F < 0 * baseFee + blob
+    · rw [ite_eq_left over] at h
+      cases h
+    rw [ite_eq_right over] at h
+    cases h
+    dsimp only
+    rw [Nat.mod_zero, Nat.mul_zero, Nat.zero_min]
+    split <;> omega
+  have split := Nat.div_add_mod (F - blob) maxGas
+  have small := Nat.mod_lt (F - blob) gas
+  by_cases over : F < maxGas * baseFee + blob
+  · rw [ite_eq_left over] at h
+    cases h
+  rw [ite_eq_right over] at h
+  cases h
+  dsimp only
+  by_cases zero : tip = 0
+  · rw [ite_eq_left zero, zero, Nat.zero_mul, Nat.zero_min, Nat.add_zero]
+    have le : baseFee ≤ (F - blob) / maxGas := by
+      rw [Nat.le_div_iff_mul_le gas, Nat.mul_comm]
+      omega
+    have := Nat.mul_le_mul_left maxGas le
+    omega
+  · rw [ite_eq_right zero]
+    have capped := Nat.min_le_right (tip * maxGas) (F - (maxGas * baseFee + blob))
+    omega
+
+/-- The gas budget divided by the maximum gas, rounded down, is a base fee that the budget admits.
+
+Its escrow is the maximum fee, less the gas budget's remainder at a zero priority fee. -/
+theorem frameFees_maxCost_eq_maxFee_sub_mod {tx : FrameTransaction} {maxGas blobBaseFee : Nat}
+    (gas : 0 < maxGas) (blob : frameBlobGas tx * blobBaseFee ≤ tx.fees.maxFee) :
+    ∃ fees, frameFees tx maxGas ((tx.fees.maxFee - frameBlobGas tx * blobBaseFee) / maxGas)
+        blobBaseFee = .ok fees ∧
+      fees.maxCost = tx.fees.maxFee - (if tx.fees.maxPriorityFeePerGas = 0 then
+        (tx.fees.maxFee - frameBlobGas tx * blobBaseFee) % maxGas else 0) := by
+  unfold frameFees requiredMaxFee
+  dsimp only
+  generalize frameBlobGas tx * blobBaseFee = blob' at blob ⊢
+  generalize tx.fees.maxFee = F at blob ⊢
+  generalize tx.fees.maxPriorityFeePerGas = tip
+  have split := Nat.div_add_mod (F - blob') maxGas
+  have small := Nat.mod_lt (F - blob') gas
+  refine ⟨_, ite_eq_right (by omega), ?_⟩
+  dsimp only
+  by_cases zero : tip = 0
+  · rw [ite_eq_left zero, zero, Nat.zero_mul, Nat.zero_min, Nat.add_zero]
+    omega
+  · rw [ite_eq_right zero]
+    have tipBudget : maxGas ≤ tip * maxGas := Nat.le_mul_of_pos_left _ (Nat.pos_of_ne_zero zero)
+    have fits : F - (maxGas * ((F - blob') / maxGas) + blob') ≤ tip * maxGas := by
+      omega
+    rw [Nat.min_eq_right fits]
     omega
 
 /-- A budget passes exactly when it covers the fee at the base fees. -/
