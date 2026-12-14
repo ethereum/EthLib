@@ -914,10 +914,13 @@ It would also need the pseudorandomness of RFC 6979, which no theorem states, an
 A forger of transactions only needs a key with the right address, so a bound for them also needs a term for the Keccak-256 hash of the key.
 The low-s rule of transactions only restricts the forger, so it needs no term.
 The model's encoding, the `x` coordinate as a 256-bit string, meets part (b) of Definition 2 of the source (`ecdsaScheme_semiInjective`), which their Lemma 2 proves.
-For secp256k1, `isEncodedPoint` tests whether a 256-bit integer `x` is below the field modulus `p` and `x^3 + 7` is a square modulo `p`.
-`isEncodedPoint_eq_encodesPoint` proves that this test agrees with the search over nonzero multiples of the generator.
-It supplies the image test for the bound without enumerating scalars.
-The theorem gives no running time.
+
+`isEncodedPoint` reads a 256-bit string as an integer `x`, and tests that `x` is below the field modulus `p`.
+It then tests that SEC 1 v2 §2.3.4 decompresses `x`, that is, that `x^3 + 7` is a square modulo `p`.
+`isEncodedPoint_eq_encodesPoint` proves that this test agrees with the search over the nonzero multiples of the base point.
+It decides membership by decompression instead of a search over the scalars.
+The bounds read the test only through its values, so none of them changes.
+No theorem states its running time, and no theorem passes it to the bound.
 
 `ecdh_eq_ok_iff` (`Proofs/Secp256k1/Ecdh.lean`) states ECDH in the group of the curve.
 It is the Diffie-Hellman primitive of SEC 1 v2 §3.3.1, with no key derivation function.

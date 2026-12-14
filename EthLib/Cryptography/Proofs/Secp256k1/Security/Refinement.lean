@@ -12,7 +12,11 @@ With `Π` the identity, its verification is the game's, for `r` and `s` below `n
 
 Applying a bound on the game to EthLib assumes the identity is a bijective random oracle.
 
-Source: [Fersch, Kiltz, Poettering][fkp], §1, §3.1 (ECDSA as GenDSA), Definition 2 (b), Lemma 2.
+Decompression, by SEC 1 v2 §2.3.4, decides the test of the image of Definition 2 (a).
+
+No theorem states the cost of the test, which (a) also asks to be efficient.
+
+Source: [Fersch, Kiltz, Poettering][fkp], §1, §3.1 (ECDSA as GenDSA), Definition 2, Lemma 2.
 
 [fkp]: https://doi.org/10.1145/2976749.2978413
 -/
@@ -110,17 +114,17 @@ theorem ecdsaScheme_normalizeSign : (ecdsaScheme H).NormalizeSign := by
   simp only [ecdsaScheme]
   split_ifs <;> simp
 
-/-- Test whether a 256-bit string is the x-coordinate of a point on secp256k1.
+/-- Test whether a 256-bit string is the `x` coordinate of a point on secp256k1.
 
-The encoding omits the parity bit, so either square root suffices. -/
+The encoding omits the parity of `y`, so asking for the even root loses nothing. -/
 def isEncodedPoint (α : Bits256) : Bool :=
   -- SEC 1 v2 §2.3.6: the coordinate must be below the field modulus.
   if h : α.val < Fp.modulus then
-    -- SEC 1 v2 §2.3.4, step 2.4.1 and SEC 2 v2 §2.4.1: test whether x^3 + 7 is a square.
-    (Fp.sqrt (ShortWeierstrass.Point.rhs (⟨α.val, h⟩ : Fp))).isSome
+    -- SEC 1 v2 §2.3.4, step 2.4.1: decompression fails only when `x^3 + 7` is not a square.
+    (decompress ⟨α.val, h⟩ false).isOk
   else false
 
-/-- The square-root test agrees with the search over nonzero multiples of the generator. -/
+/-- The decompression test agrees with the search over nonzero multiples of the base point. -/
 theorem isEncodedPoint_eq_encodesPoint (α : Bits256) :
     isEncodedPoint α = encodesPoint (ecdsaScheme H) α := by
   rw [Bool.eq_iff_iff, encodesPoint_iff]
@@ -129,21 +133,23 @@ theorem isEncodedPoint_eq_encodesPoint (α : Bits256) :
     unfold isEncodedPoint at test
     split at test
     · next bound =>
-      let x : Fp := ⟨α.val, bound⟩
-      obtain ⟨y, root⟩ := Option.isSome_iff_exists.mp test
-      have onCurve : (affine x y).isOnCurve = true :=
-        beq_iff_eq.mpr (isSqrt_sqrt.root root)
-      -- The generator spans the group, and an affine point is never the identity.
-      obtain ⟨k, hk⟩ := exists_eq_mul_generator onCurve
-      have point : Fn.toZMod k • (ecdsaScheme H).g = toPoint (affine x y) :=
-        (toPoint_mul' k isOnCurve_generator).symm.trans (congrArg toPoint hk.symm)
-      rw [toPoint_affine onCurve] at point
-      refine ⟨Fn.toZMod k, ?_, ?_⟩
-      · intro zero
-        rw [zero, zero_smul Scalar (ecdsaScheme H).g] at point
-        cases point
-      · rw [point]
-        rfl
+      cases hd : decompress ⟨α.val, bound⟩ false with
+      | error e =>
+        rw [hd] at test
+        cases test
+      | ok p =>
+        obtain ⟨y, rfl, onCurve, -⟩ := decompress_eq_ok_iff.mp hd
+        -- The generator spans the group, and an affine point is never the identity.
+        obtain ⟨k, hk⟩ := exists_eq_mul_generator onCurve
+        have point : Fn.toZMod k • (ecdsaScheme H).g = toPoint (affine ⟨α.val, bound⟩ y) :=
+          (toPoint_mul' k isOnCurve_generator).symm.trans (congrArg toPoint hk.symm)
+        rw [toPoint_affine onCurve] at point
+        refine ⟨Fn.toZMod k, ?_, ?_⟩
+        · intro zero
+          rw [zero, zero_smul Scalar (ecdsaScheme H).g] at point
+          cases point
+        · rw [point]
+          rfl
     · contradiction
   · rintro ⟨k, nonzero, rfl⟩
     -- The model assigns zero to the identity, which has no affine coordinates.
@@ -156,10 +162,13 @@ theorem isEncodedPoint_eq_encodesPoint (α : Bits256) :
       rw [toPoint_affine onCurve]
       change isEncodedPoint ⟨x.val, _⟩ = true
       rw [isEncodedPoint, dite_eq_left x.isLt]
-      -- The y-coordinate witnesses that the right side is a square.
-      cases hs : Fp.sqrt (ShortWeierstrass.Point.rhs x) with
-      | none => exact absurd (beq_iff_eq.mp onCurve) (isSqrt_sqrt.complete hs y)
-      | some _ => rfl
+      -- Of `y` and `-y`, the even one is the root that decompression returns.
+      by_cases even : y.val % 2 = 0
+      · rw [decompress_eq_ok_iff.mpr ⟨y, rfl, onCurve, decide_eq_false (by omega)⟩]
+        rfl
+      · have hneg := Fp.val_neg_mod_two (y := y) (by rintro rfl; exact even rfl)
+        rw [decompress_eq_ok_iff.mpr ⟨-y, rfl, isOnCurve_neg onCurve, decide_eq_false (by omega)⟩]
+        rfl
 
 /-- A nonzero group element whose `x` reduces to `r` is a point `(x, y)` with `x mod n = r`. -/
 private theorem xCoord_iff {r : Nat} (hr : r < Fn.modulus) (R : curve.Point) :

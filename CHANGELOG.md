@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a test that a 256-bit string is the `x` coordinate of a point of secp256k1, equal to the image test of the GenDSA bounds ([#6336](https://github.com/ethereum/EthLib/pull/6336)).
+  `Cryptography/Proofs/Secp256k1/Security/Refinement.lean`: `isEncodedPoint` (new) checks that the integer is below `p` and that SEC 1 decompression succeeds, and `isEncodedPoint_eq_encodesPoint` (new) proves the agreement for every string.
+  No theorem passes the test to a bound, and none states its running time.
+  No existing statement changes.
+
 - In Lean, if scrypt returns a key of `length` bytes, changing only the length to `m` gives its first `m` bytes for `0 < m ≤ length` ([#6327](https://github.com/ethereum/EthLib/pull/6327)).
   `scrypt_prefix` (new, `Cryptography/Proofs/Hash/Scrypt.lean`) reuses the PBKDF2 prefix theorem on the final call, which is the only step after the range checks to read the length.
   No existing statement changes.
