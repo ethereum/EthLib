@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Exports.PyValue
+public import EthLib.Base.Json.Document
 public import EthLib.Engine.Json
 
 /-!
@@ -41,7 +42,7 @@ def engineErrorOfCode (code : UInt32) : Option EngineError :=
 def errorObjectOf (code : UInt32) : Result String := do
   let some e := engineErrorOfCode code
     | rejectArgument none s!"no Engine API error has the code {code}"
-  return (rpcErrorJson e.toRpcError).compress
+  return Base.Json.toText (rpcErrorJson e.toRpcError)
 
 /-- The error object of the Engine API error with a code: its negative code, message and data.
 

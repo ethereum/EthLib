@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Exports.PyValue
+public import EthLib.Base.Json.Document
 public import EthLib.Base.Uint64
 public import EthLib.Execution.Exports.Blocks
 public import EthLib.Execution.Exports.State
@@ -323,8 +324,11 @@ def runExport (args : PyValue) : Result PyValue :=
 
 /-- A JSON object on one line, with its fields in the order given. -/
 def objectLine (fields : List (String × Lean.Json)) : String :=
-  "{" ++ ",".intercalate (fields.map fun (k, v) => (Lean.Json.str k).compress ++ ":" ++
-    v.compress) ++ "}"
+  -- EIP-3155 asks for the fields in its order, and the writer sorts the members of an object.
+  --
+  -- So each name and value is written alone, and the members are joined in the order given.
+  "{" ++ ",".intercalate (fields.map fun (k, v) =>
+    Base.Json.toText (.str k) ++ ":" ++ Base.Json.toText v) ++ "}"
 
 /-- The trace of one transaction in the lines of EIP-3155, run as the run export runs it.
 

@@ -306,7 +306,7 @@ def serveOf (args : ViewInputs × List Nat × List String) : Result (List (Optio
   -- Each text is read by the total reader of RFC 8259.
   --
   -- A notification, or a batch of notifications, gets none.
-  return args.2.2.map fun text => (view.serve (Base.Json.ofText text)).map (·.compress)
+  return args.2.2.map fun text => (view.serve (Base.Json.ofText text)).map Base.Json.toText
 
 /-- Answer requests of the execution JSON-RPC API from the chain that the arguments build.
 

@@ -228,14 +228,44 @@ private theorem writeString_toList (s acc : String) :
     simp [flatMap_esc_of_plain _ plainAll, String.toList_push, String.toList_append]
   · simp [foldl_escape_toList, String.toList_push]
 
+/-- The text of the magnitude of a number, from its mantissa and its count of decimal places. -/
+private def numBody (k e : Nat) : List Char :=
+  let ds := Nat.toDigits 10 k
+  if e = 0 then ds
+  else if e < ds.length then ds.take (ds.length - e) ++ '.' :: ds.drop (ds.length - e)
+  else if e - ds.length ≤ maxFractionZeros then
+    '0' :: '.' :: (List.replicate (e - ds.length) '0' ++ ds)
+  else '0' :: '.' :: ds ++ 'e' :: '-' :: Nat.toDigits 10 (e - ds.length)
+
 /-- The text of a number. -/
 private def numText (n : JsonNumber) : List Char :=
-  n.mantissa.repr.toList ++ if n.exponent = 0 then [] else 'e' :: '-' :: n.exponent.repr.toList
+  (if n.mantissa < 0 then ['-'] else []) ++ numBody n.mantissa.natAbs n.exponent
+
+/-- Pushing a character `j` times appends `j` copies of it. -/
+private theorem toList_pushn (s : String) (c : Char) (j : Nat) :
+    (s.pushn c j).toList = s.toList ++ List.replicate j c := by
+  induction j with
+  | zero => simp [String.pushn_eq_repeat_push, Nat.repeat]
+  | succ j ih =>
+    rw [String.pushn_eq_repeat_push] at ih ⊢
+    simp only [Nat.repeat, String.toList_push, ih]
+    simp [List.replicate_succ']
 
 private theorem writeNumber_toList (n : JsonNumber) (acc : String) :
     (writeNumber n acc).toList = acc.toList ++ numText n := by
   unfold writeNumber numText
-  split <;> simp_all [String.toList_append]
+  generalize hs : (if n.mantissa < 0 then acc.push '-' else acc) = a
+  have ha : a.toList = acc.toList ++ if n.mantissa < 0 then ['-'] else [] := by
+    rw [← hs]
+    split <;> simp [String.toList_push]
+  rw [← List.append_assoc, ← ha]
+  unfold numBody
+  have repr_length : ∀ k : Nat, k.repr.length = (Nat.toDigits 10 k).length := fun k => by
+    rw [← String.length_toList, Nat.toList_repr]
+  dsimp only
+  simp only [repr_length]
+  split <;> (try split) <;> (try split) <;>
+    simp [String.toList_append, String.toList_push, toList_pushn]
 
 /-- The members of a list as the text writes them, each after a comma but the first. -/
 private def wm : List (String × Lean.Json) → String → Bool → String
@@ -436,10 +466,22 @@ private theorem chars_flatMap_esc : ∀ cs : List Char, Models.Rfc8259.Chars (cs
     rw [List.flatMap_cons]
     exact chars_esc (chars_flatMap_esc cs)
 
-/-- The text of a number is a number of the model, with its mantissa and its negated exponent. -/
-private theorem number_numText (n : JsonNumber) :
-    Models.Rfc8259.Number (numText n) n.mantissa (-(n.exponent : Int)) := by
-  obtain ⟨m, e⟩ := n
+/-- Leading zeros do not change the value of the digits of the model. -/
+private theorem decimal_replicate_zero (j : Nat) (ds : List Char) :
+    Models.Rfc8259.decimal (List.replicate j '0' ++ ds) = Models.Rfc8259.decimal ds := by
+  have : ∀ j, (List.replicate j '0').foldl
+      (fun value c => 10 * value + (c.toNat - 0x30)) 0 = 0 := fun j => by
+    induction j with
+    | zero => rfl
+    | succ j ih => simp [List.replicate_succ', List.foldl_append, ih]
+  unfold Models.Rfc8259.decimal
+  rw [List.foldl_append, this]
+
+/-- The magnitude of a number is written as an integer part, a fraction and an exponent. -/
+private theorem numBody_cases (k e : Nat) :
+    ∃ whole frac digits exp x, Models.Rfc8259.IntPart whole ∧ Models.Rfc8259.Frac frac digits ∧
+      Models.Rfc8259.Exp exp x ∧ numBody k e = whole ++ frac ++ exp ∧
+      Models.Rfc8259.decimal (whole ++ digits) = k ∧ x - digits.length = -(e : Int) := by
   -- The digits of a natural number are digits of the model, with that number as their value.
   have isDigits : ∀ k, Models.Rfc8259.Digits (Nat.toDigits 10 k) := fun k =>
     ⟨Nat.toDigits_ne_nil, fun c mem => by
@@ -451,19 +493,94 @@ private theorem number_numText (n : JsonNumber) :
     rcases Nat.eq_zero_or_pos k with rfl | positive
     · exact .inl (Nat.toDigits_zero 10)
     · exact .inr ⟨isDigits k, head?_toDigits_ne_zero k positive⟩
-  -- The exponent, when it is not zero, is `e-` and its digits.
-  have isExp : Models.Rfc8259.Exp (if e = 0 then [] else 'e' :: '-' :: Nat.toDigits 10 e)
-      (-(e : Int)) := by
-    split
-    · next zero => simpa [zero] using Models.Rfc8259.Exp.none
-    · simpa [decimalOf] using Models.Rfc8259.Exp.minus (.inl rfl) (isDigits e)
-  simp only [numText, Nat.toList_repr]
-  rw [Int.repr_eq_ite]
-  by_cases hm : 0 ≤ m
-  · simpa [hm, decimalOf, Nat.toList_repr, Int.toNat_of_nonneg hm] using
-      Models.Rfc8259.Number.positive (isInt m.toNat) .none isExp
-  · simpa [hm, decimalOf, Nat.toList_repr, Int.toNat_of_nonneg (by omega : 0 ≤ -m)] using
-      Models.Rfc8259.Number.negative (isInt (-m).toNat) .none isExp
+  have nonempty : ∀ k, (Nat.toDigits 10 k).length ≠ 0 := fun k => by
+    simp
+  unfold numBody
+  simp only []
+  by_cases h0 : e = 0
+  · subst h0
+    exact ⟨_, [], [], [], 0, isInt k, .none, .none, by simp, by simpa using decimalOf k, by simp⟩
+  simp only [h0, ↓reduceIte]
+  by_cases h1 : e < (Nat.toDigits 10 k).length
+  · simp only [h1, ↓reduceIte]
+    have hd := isDigits k
+    have hk : k ≠ 0 := by
+      rintro rfl
+      have := nonempty 0
+      simp [Nat.toDigits_zero] at h1
+      omega
+    have hhead := head?_toDigits_ne_zero k (Nat.pos_of_ne_zero hk)
+    have hj : 0 < (Nat.toDigits 10 k).length - e := by omega
+    refine ⟨(Nat.toDigits 10 k).take ((Nat.toDigits 10 k).length - e),
+      '.' :: (Nat.toDigits 10 k).drop ((Nat.toDigits 10 k).length - e),
+      (Nat.toDigits 10 k).drop ((Nat.toDigits 10 k).length - e), [], 0, .inr ⟨⟨?_, ?_⟩, ?_⟩,
+      .some ⟨?_, ?_⟩, .none, by simp, ?_, ?_⟩
+    · intro h
+      have := congrArg List.length h
+      simp at this
+      omega
+    · exact fun c mem => hd.2 c (List.mem_of_mem_take mem)
+    · rw [List.head?_take]
+      simpa [show (Nat.toDigits 10 k).length - e ≠ 0 by omega] using hhead
+    · intro h
+      have := congrArg List.length h
+      simp at this
+      omega
+    · exact fun c mem => hd.2 c (List.mem_of_mem_drop mem)
+    · rw [List.take_append_drop, decimalOf]
+    · simp
+      omega
+  simp only [h1, ↓reduceIte]
+  by_cases h2 : e - (Nat.toDigits 10 k).length ≤ maxFractionZeros
+  · simp only [h2, ↓reduceIte]
+    refine ⟨['0'],
+      '.' :: (List.replicate (e - (Nat.toDigits 10 k).length) '0' ++ Nat.toDigits 10 k),
+      List.replicate (e - (Nat.toDigits 10 k).length) '0' ++ Nat.toDigits 10 k, [], 0,
+      .inl rfl, .some ⟨?_, ?_⟩, .none, by simp, ?_, ?_⟩
+    · simp [Nat.toDigits_ne_nil]
+    · intro c mem
+      rcases List.mem_append.1 mem with m | m
+      · rw [(List.eq_of_mem_replicate m)]
+        simp [Models.Rfc8259.Digit]
+      · exact (isDigits k).2 c m
+    · have := decimal_replicate_zero (e - (Nat.toDigits 10 k).length + 1) (Nat.toDigits 10 k)
+      rw [List.replicate_succ] at this
+      simpa [decimalOf] using this
+    · have := nonempty k
+      simp
+      omega
+  · simp only [h2, ↓reduceIte]
+    refine ⟨['0'], '.' :: Nat.toDigits 10 k, Nat.toDigits 10 k,
+      'e' :: '-' :: Nat.toDigits 10 (e - (Nat.toDigits 10 k).length),
+      -((e - (Nat.toDigits 10 k).length : Nat) : Int), .inl rfl, .some (isDigits k),
+      ?_, by simp, ?_, ?_⟩
+    · simpa [decimalOf] using Models.Rfc8259.Exp.minus (.inl rfl) (isDigits _)
+    · have := decimal_replicate_zero 1 (Nat.toDigits 10 k)
+      simpa [decimalOf] using this
+    · have := nonempty k
+      omega
+
+/-- The text of a number is a number of the model, with its mantissa and its negated exponent. -/
+private theorem number_numText (n : JsonNumber) :
+    Models.Rfc8259.Number (numText n) n.mantissa (-(n.exponent : Int)) := by
+  obtain ⟨m, e⟩ := n
+  obtain ⟨whole, frac, digits, exp, x, hi, hf, hx, hb, hd, hl⟩ := numBody_cases m.natAbs e
+  unfold numText
+  simp only []
+  rw [hb]
+  by_cases hm : m < 0
+  · simp only [hm, ↓reduceIte]
+    have := Models.Rfc8259.Number.negative hi hf hx
+    rw [hd, hl] at this
+    have e1 : m = -(m.natAbs : Int) := by omega
+    rw [e1] at ⊢
+    simpa using this
+  · simp only [hm, ↓reduceIte]
+    have := Models.Rfc8259.Number.positive hi hf hx
+    rw [hd, hl] at this
+    have e1 : m = (m.natAbs : Int) := by omega
+    rw [e1]
+    simpa using this
 
 /-- The model derives the text of a document with the value of the document. -/
 private def Derives (j : Lean.Json) : Prop :=
