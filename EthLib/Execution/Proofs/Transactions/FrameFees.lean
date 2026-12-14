@@ -7,7 +7,7 @@ public import EthLib.Execution.Transactions.FrameFees
 
 The escrow covers the fee at the base fees and never exceeds the maximum fee.
 
-At a fixed blob base fee, the largest admitted base fee gives the largest escrow.
+At a fixed blob base fee, the escrow has a bound, and some admitted base fee reaches it.
 
 Once the gas used is at most the maximum gas, the burn, the tip and the refund add up to the escrow.
 
@@ -44,9 +44,11 @@ theorem maxCost_le_maxFee {tx : FrameTransaction} {maxGas baseFee blobBaseFee : 
     simp only
     omega
 
-/-- The escrow is at most the maximum fee, less the gas budget's remainder at a zero priority fee.
+/-- The escrow is at most the maximum fee, less a remainder when the priority fee is zero.
 
-The gas budget is the maximum fee less the blob fee, and the remainder is modulo the maximum gas. -/
+That is the remainder of the gas budget modulo the maximum gas.
+
+The gas budget is the maximum fee less the blob fee. -/
 theorem maxCost_le_maxFee_sub_mod {tx : FrameTransaction} {maxGas baseFee blobBaseFee : Nat}
     {fees : FrameFees} (h : frameFees tx maxGas baseFee blobBaseFee = .ok fees) :
     fees.maxCost ≤ tx.fees.maxFee - (if tx.fees.maxPriorityFeePerGas = 0 then
@@ -88,7 +90,9 @@ theorem maxCost_le_maxFee_sub_mod {tx : FrameTransaction} {maxGas baseFee blobBa
 
 /-- The gas budget divided by the maximum gas, rounded down, is a base fee that the budget admits.
 
-Its escrow is the maximum fee, less the gas budget's remainder at a zero priority fee. -/
+Its escrow is the maximum fee, less a remainder when the priority fee is zero.
+
+That is the remainder of the gas budget modulo the maximum gas. -/
 theorem frameFees_maxCost_eq_maxFee_sub_mod {tx : FrameTransaction} {maxGas blobBaseFee : Nat}
     (gas : 0 < maxGas) (blob : frameBlobGas tx * blobBaseFee ≤ tx.fees.maxFee) :
     ∃ fees, frameFees tx maxGas ((tx.fees.maxFee - frameBlobGas tx * blobBaseFee) / maxGas)

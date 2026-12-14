@@ -11,9 +11,9 @@ Take a run of proof frames and default `VERIFY` frames that sets a payer, like a
 
 At another escrow, it succeeds again exactly when the payer's balance before the run covers it.
 
-Fix the blob base fee, and take the largest escrow over the admitted base fees.
+Fix the blob base fee, and take the largest escrow over the base fees that the budget admits.
 
-The run succeeds at every admitted base fee exactly when the balance covers that escrow.
+The run succeeds in each block at such a base fee exactly when the balance covers that escrow.
 
 Sources: [EIP-8141, validation prefix][prefix] and [EIP-8141, fee budget][budget].
 
@@ -148,19 +148,19 @@ private theorem defaultVerifyCode_escrow {state state' : TransactionState} {env 
     rw [frame] at approval
     cases approval
   | some g =>
-    have again := attemptApproval_withMaxCost approval frame c
     cases pay : (f.flags.toNat % 4).testBit 0 with
     | false =>
-      obtain ⟨same, other⟩ := again.1 pay
-      obtain ⟨-, -, rfl⟩ := attemptApproval_approved_noPayment approval pay
-      exact .inl ⟨rfl, same, fun s => replay (other s)⟩
+      obtain ⟨same, -, rfl⟩ := attemptApproval_approved_noPayment approval pay
+      exact .inl ⟨rfl, same, fun s =>
+        replay (attemptApproval_withMaxCost_of_noPayment approval pay c s)⟩
     | true =>
       obtain ⟨-, unpaid, -, solvent, payer, -⟩ :=
         attemptApproval_approved_payment approval frame pay
       refine .inr ⟨unpaid, _, payer, solvent, fun enough => ?_, fun short => ?_⟩
-      · obtain ⟨s2, ha⟩ := (again.2 pay).1 enough
+      · obtain ⟨s2, ha⟩ := attemptApproval_withMaxCost_of_le approval frame pay enough
         exact ⟨s2, replay ha⟩
-      · exact defaultVerifyCode_eq_refused_iff.mpr (.inr (.inr (.inr ((again.2 pay).2 short))))
+      · exact defaultVerifyCode_eq_refused_iff.mpr (.inr (.inr (.inr
+          (attemptApproval_eq_refused_of_balance_lt pool st frame pay short))))
 
 /-- What the loop holds after a `VERIFY` frame whose default code approved. -/
 private def granted (be : BlockEnvironment fork) (env : FrameTxEnv) (f : Frame) (run : FrameRun)
@@ -495,10 +495,8 @@ private theorem runFrames_unpaid {be1 be2 : BlockEnvironment fork}
 
 It keeps the approval context, the receipts and the journal.
 
-At a larger escrow, a `VERIFY` frame fails.
-
 The balance is the one before the run. -/
-theorem runFrames_escrow_replay {env : FrameTxEnv} {pre : List Frame}
+theorem runFrames_escrow_replay_of_le {env : FrameTxEnv} {pre : List Frame}
     -- No frame is in an atomic batch.
     (hnb : ∀ f ∈ pre, f.flags.atomicBatch = false)
     -- The second run can be in another block with the same verifiers and coinbase.
@@ -518,32 +516,25 @@ theorem runFrames_escrow_replay {env : FrameTxEnv} {pre : List Frame}
         isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
         (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
     {r1 : FrameRun} (hrun : runFrames fork be1 env gp1 pc1 pre 0 (.start env.tx s) = .ok r1)
-    {P : Address} (hpayer : r1.st.payer = some P) (c : Nat) :
-    (c ≤ (s.getAccount P).balance.toNat → ∃ r2,
-      runFrames fork be2 { env with maxCost := c } gp2 pc2 pre 0 (.start env.tx s) = .ok r2 ∧
-        r2.st = r1.st ∧ r2.receipts = r1.receipts ∧ r2.journal = r1.journal) ∧
-    ((s.getAccount P).balance.toNat < c → ∃ i,
-      runFrames fork be2 { env with maxCost := c } gp2 pc2 pre 0 (.start env.tx s) =
-        .error (.invalid (.verifyFailed i))) :=
-  runFrames_unpaid (be2 := be2) (gp2 := gp2) (pc2 := pc2) hver hcb c s pre 0
-    (FrameLoop.start env.tx s).run none none r1 hnb hshape rfl (fun _ => rfl) hrun P hpayer
+    {P : Address} (hpayer : r1.st.payer = some P) {c : Nat}
+    (enough : c ≤ (s.getAccount P).balance.toNat) :
+    ∃ r2, runFrames fork be2 { env with maxCost := c } gp2 pc2 pre 0 (.start env.tx s) = .ok r2 ∧
+      r2.st = r1.st ∧ r2.receipts = r1.receipts ∧ r2.journal = r1.journal :=
+  (runFrames_unpaid (be2 := be2) (gp2 := gp2) (pc2 := pc2) hver hcb c s pre 0
+    (FrameLoop.start env.tx s).run none none r1 hnb hshape rfl (fun _ => rfl) hrun P hpayer).1
+    enough
 
-/-- A run of frames that sets a payer succeeds at each admitted base fee, at a fixed blob base fee.
+/-- A run of frames that sets a payer fails a `VERIFY` frame above the payer's balance as escrow.
 
-That holds exactly when the payer's balance before the run covers the largest escrow.
-
-It is the maximum fee, less the gas budget's remainder at a zero priority fee.
-
-Each run takes the escrow and the gas price of its base fee. -/
-theorem runFrames_all_baseFees_iff {env : FrameTxEnv} {pre : List Frame}
+The balance is the one before the run. -/
+theorem runFrames_escrow_replay_of_lt {env : FrameTxEnv} {pre : List Frame}
     -- No frame is in an atomic batch.
     (hnb : ∀ f ∈ pre, f.flags.atomicBatch = false)
-    -- The second runs can be in another block with the same verifiers and coinbase.
-    --
-    -- The base fee of that block plays no part in these frames.
+    -- The second run can be in another block with the same verifiers and coinbase.
     {be1 be2 : BlockEnvironment fork}
     (hver : be1.verifiers = be2.verifiers) (hcb : be1.coinbase = be2.coinbase)
-    {gp1 : Nat} {pc1 : Address → Option Address} (pc2 : Address → Option Address)
+    -- It can also take another gas price and other precompiles.
+    {gp1 : Nat} (gp2 : Nat) {pc1 : Address → Option Address} (pc2 : Address → Option Address)
     {s : TransactionState}
     -- A proof frame at a protocol verifier, or a `VERIFY` frame of the default code.
     (hshape : ∀ f ∈ pre,
@@ -552,29 +543,75 @@ theorem runFrames_all_baseFees_iff {env : FrameTxEnv} {pre : List Frame}
         isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
         (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
     {r1 : FrameRun} (hrun : runFrames fork be1 env gp1 pc1 pre 0 (.start env.tx s) = .ok r1)
+    {P : Address} (hpayer : r1.st.payer = some P) {c : Nat}
+    (short : (s.getAccount P).balance.toNat < c) :
+    ∃ i, runFrames fork be2 { env with maxCost := c } gp2 pc2 pre 0 (.start env.tx s) =
+      .error (.invalid (.verifyFailed i)) :=
+  (runFrames_unpaid (be2 := be2) (gp2 := gp2) (pc2 := pc2) hver hcb c s pre 0
+    (FrameLoop.start env.tx s).run none none r1 hnb hshape rfl (fun _ => rfl) hrun P hpayer).2
+    short
+
+/-- A run of frames that sets a payer succeeds in every block that admits its budget.
+
+That holds exactly when the payer's balance before the run covers the largest escrow.
+
+Each run takes the escrow and the gas price that the base fee of its block gives. -/
+theorem runFrames_all_baseFees_iff (hfork : Fork.dencun ≤ fork) {env : FrameTxEnv}
+    {pre : List Frame}
+    -- No frame is in an atomic batch.
+    (hnb : ∀ f ∈ pre, f.flags.atomicBatch = false)
+    {be1 : BlockEnvironment fork} {gp1 : Nat} {pc1 : Address → Option Address}
+    (pc2 : Address → Option Address) {s : TransactionState}
+    -- A proof frame at a protocol verifier, or a `VERIFY` frame of the default code.
+    (hshape : ∀ f ∈ pre,
+      (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
+      (f.mode = .verify ∧ env.tx.resolveTarget f ∉ precompileAddresses fork ∧
+        isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
+        (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
+    {r1 : FrameRun} (hrun : runFrames fork be1 env gp1 pc1 pre 0 (.start env.tx s) = .ok r1)
     {P : Address} (hpayer : r1.st.payer = some P) {maxGas blobBaseFee : Nat}
-    -- The gas budget is the maximum fee less the blob fee, which these keep well defined.
-    (gas : 0 < maxGas)
-    (blob : frameBlobGas env.tx * blobBaseFee ≤ env.tx.fees.maxFee) :
-    (∀ baseFee fees, frameFees env.tx maxGas baseFee blobBaseFee = .ok fees → ∃ r2,
-      runFrames fork be2 { env with maxCost := fees.maxCost } fees.gasPrice pc2 pre 0
-        (.start env.tx s) = .ok r2) ↔
+    -- With no gas, or a blob fee above the maximum fee, no base fee gives the escrow.
+    --
+    -- These rule both out.
+    (gas : 0 < maxGas) (blob : frameBlobGas env.tx * blobBaseFee ≤ env.tx.fees.maxFee) :
+    -- Each block has the same verifiers and coinbase, and the fixed blob base fee.
+    --
+    -- The largest escrow is the maximum fee, less the gas budget's remainder at a zero tip.
+    --
+    -- That remainder is modulo the maximum gas.
+    (∀ (be2 : BlockEnvironment fork) fees,
+      be1.verifiers = be2.verifiers → be1.coinbase = be2.coinbase →
+      blobGasPriceOf be2 = blobBaseFee →
+      frameFees env.tx maxGas (baseFeeOf be2) blobBaseFee = .ok fees → ∃ r2,
+        runFrames fork be2 { env with maxCost := fees.maxCost } fees.gasPrice pc2 pre 0
+          (.start env.tx s) = .ok r2) ↔
       env.tx.fees.maxFee - (if env.tx.fees.maxPriorityFeePerGas = 0 then
         (env.tx.fees.maxFee - frameBlobGas env.tx * blobBaseFee) % maxGas else 0) ≤
           (s.getAccount P).balance.toNat := by
-  have replay := fun gp2 => runFrames_escrow_replay hnb hver hcb gp2 pc2 hshape hrun hpayer
   constructor
   · intro all
     obtain ⟨fees, admitted, worst⟩ := frameFees_maxCost_eq_maxFee_sub_mod gas blob
+    -- The block at the largest admitted base fee, with the fixed blob base fee.
+    let be2 : BlockEnvironment fork := { be1 with
+      baseFeePerGas := fun _ => (env.tx.fees.maxFee - frameBlobGas env.tx * blobBaseFee) / maxGas
+      blobGasPrice := some blobBaseFee }
+    have london : Fork.london ≤ fork := Nat.le_trans (by decide) hfork
+    have base : baseFeeOf be2 =
+        (env.tx.fees.maxFee - frameBlobGas env.tx * blobBaseFee) / maxGas := by
+      simp only [baseFeeOf, london, dite_true, be2]
+    have blobPrice : blobGasPriceOf be2 = blobBaseFee := by
+      simp only [blobGasPriceOf, hfork, dite_true, BlockEnvironment.blobBaseFee, be2,
+        Option.getD_some]
     rw [← worst]
     apply Nat.not_lt.mp
     intro short
-    obtain ⟨r2, ok⟩ := all _ fees admitted
-    obtain ⟨i, bad⟩ := (replay fees.gasPrice fees.maxCost).2 short
+    obtain ⟨r2, ok⟩ := all be2 fees rfl rfl blobPrice (base ▸ admitted)
+    obtain ⟨i, bad⟩ := runFrames_escrow_replay_of_lt hnb (be1 := be1) (be2 := be2) rfl rfl
+      fees.gasPrice pc2 hshape hrun hpayer short
     nomatch ok.symm.trans bad
-  · intro enough baseFee fees admitted
-    obtain ⟨r2, ok, -⟩ := (replay fees.gasPrice fees.maxCost).1
-      (Nat.le_trans (maxCost_le_maxFee_sub_mod admitted) enough)
+  · intro enough be2 fees hver hcb _ admitted
+    obtain ⟨r2, ok, -⟩ := runFrames_escrow_replay_of_le hnb hver hcb fees.gasPrice pc2 hshape hrun
+      hpayer (Nat.le_trans (maxCost_le_maxFee_sub_mod admitted) enough)
     exact ⟨r2, ok⟩
 
 end EthLib.Execution.Transactions
