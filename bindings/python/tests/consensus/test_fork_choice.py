@@ -511,7 +511,7 @@ def test_sampling_without_blobs() -> None:
     ],
 )
 def test_sampling_empty_selection(count: int, changes: dict[str, int]) -> None:
-    # Fulu, Custody sampling, selects no column here, so the replay matches the default one.
+    # Under these test-only configurations Custody sampling selects no column.
     steps = yaml_values.load(_MISSING / "steps.yaml")
     config = replacements(as_object(yaml_values.load(_MISSING / "config.yaml")), "minimal")
     state = _read(_MISSING, "anchor_state")
