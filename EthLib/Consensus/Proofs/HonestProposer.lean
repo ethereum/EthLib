@@ -649,6 +649,13 @@ theorem extract_one_cons_append (type : UInt8) (data : ByteArray) :
     (ByteArray.mk #[type] ++ data).extract 1 (ByteArray.mk #[type] ++ data).size = data := by
   exact ByteArray.extract_append_eq_right (by rfl) ByteArray.size_append
 
+/-- Bytes with a first byte are that byte followed by the rest. -/
+@[deprecated Base.byteArray_singleton_append_extract_one (since := "2026-12-14")]
+theorem cons_append_extract_one {request : ByteArray} {type : UInt8}
+    (first : request.data[0]? = some type) :
+    ByteArray.mk #[type] ++ request.extract 1 request.size = request :=
+  Base.byteArray_singleton_append_extract_one first
+
 /-- Two lists of bytes, each strictly increasing, with the same members are equal. -/
 theorem eq_of_pairwise_lt_of_mem_iff :
     ∀ {l₁ l₂ : List UInt8}, l₁.Pairwise (· < ·) → l₂.Pairwise (· < ·) →

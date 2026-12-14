@@ -24,6 +24,8 @@ So its bytes decode back to it.
 It also bounds the size of a sidecar, checks inclusion and builds the sidecars of a block.
 
 It relates the proof check to the batch check of a column.
+
+It shows that a gossip group ID decodes to exactly the group that mints it.
 -/
 
 @[expose] public section
@@ -268,7 +270,7 @@ theorem size_of_toGroupId_eq_ok {group : PartialDataColumnGroupID fork} {bytes :
       SszType.serialize_size desc_fixedSize wrote]
     split <;> rfl
 
-/-- The first byte of a minted group ID is the version of its fork. -/
+/-- The first byte of a minted group ID is the version byte of its fork. -/
 theorem toGroupId_first_byte {group : PartialDataColumnGroupID fork} {bytes : ByteArray}
     (minted : group.toGroupId = .ok bytes) : bytes.data[0]? = some (version fork) := by
   unfold toGroupId at minted
