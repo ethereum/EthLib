@@ -29,7 +29,7 @@ theorem ChainRunTo.reaches (run : ChainRunTo chain blocks last) :
   | nil => exact .refl _
   | cons checkSeal transition _ ih => exact .step trivial checkSeal transition ih
 
-/-- After a run, every nonce is at most `2^64 - 1` if every nonce was before it. -/
+/-- After a run, every nonce is at most `2^64 - 1` if that held before the run. -/
 theorem ChainRunTo.noncesFit (run : ChainRunTo chain blocks last)
     (hfit : chain.state.NoncesFit) : last.state.NoncesFit :=
   run.reaches.invariant (P := State.NoncesFit) (fun _ h fit => stateTransition_noncesFit fit h) hfit

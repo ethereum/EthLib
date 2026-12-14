@@ -442,7 +442,7 @@ theorem ChainRun.exists_chainRunTo {chain : BlockChain}
     obtain ⟨last, tail⟩ := ih
     exact ⟨last, .cons checkSeal transition tail⟩
 
-/-- The first `i` blocks reach the chain on which the block at `i` passes its transition.
+/-- The first `i` blocks reach the chain on which the block at position `i` passes its transition.
 
 The rest of the run starts from the chain after that block. -/
 theorem ChainRun.exists_split {chain : BlockChain}
