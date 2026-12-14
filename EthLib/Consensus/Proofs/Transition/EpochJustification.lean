@@ -49,7 +49,7 @@ theorem getMatchingSourceAttestations_epoch {before : fork < .altair} {epoch : E
 
 /-- The source match fails exactly when the epoch is neither the previous nor the current one.
 
-The error then names the epoch and the two recent epochs. -/
+The error then names the epoch, the previous epoch and the current epoch. -/
 theorem getMatchingSourceAttestations_eq_error_iff {before : fork < .altair} {epoch : Epoch}
     {error : TransitionError} :
     getMatchingSourceAttestations state before epoch = .error error ↔

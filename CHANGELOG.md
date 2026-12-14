@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, before Altair, when the pending attestations with a matching source fail ([#6266](https://github.com/ethereum/EthLib/pull/6266)).
-  `getMatchingSourceAttestations_eq_error_iff` (new, `Consensus/Proofs/Transition/EpochJustification.lean`) states that they fail exactly when the epoch is neither the previous nor the current one, and then with the error that names the three epochs.
+  `getMatchingSourceAttestations_eq_error_iff` (new, `Consensus/Proofs/Transition/EpochJustification.lean`) states that they fail exactly when the epoch is neither the previous nor the current one, and then with the error that names the epoch, the previous epoch and the current epoch.
   No existing statement changes.
 
 - In Lean, the gossip group ID of a partial column group is exactly what decoding accepts ([#6267](https://github.com/ethereum/EthLib/pull/6267)).
