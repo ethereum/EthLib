@@ -7301,10 +7301,14 @@ A store that knows the next committee moves both committees and both counts back
 It fails at a fork without a light client, when the timeout overflows 64 bits, or when applying the best update past the timeout fails.
 Past the timeout it applies the best update, whose attested header stands for a finalized header that is not newer than that of the store.
 `processLightClientUpdate_eq_ok_iff` states when processing an update succeeds, and the store that it returns, with its committees and its best update.
-`map_processLightClientUpdate_eq_validateLightClientUpdate` shows that ordinary processing succeeds exactly when validation succeeds and returns the same error on failure.
-When the next committee is unknown, validation puts the attested header in the period of the store.
-If the update is applied, its finalized header must be in that period too.
 Without a newer finalized header, the first next committee is applied only from a finality update whose finalized header is in the period of its attested header.
+`map_processLightClientUpdate_eq_validateLightClientUpdate` shows that processing an update succeeds exactly when validating it succeeds, and otherwise fails with the same error.
+When the next committee is unknown, validation puts the signature slot in the period of the store, so the attested header is in that period or an earlier one.
+Validation also makes the attested header newer than the finalized header of the store, or puts it in the period of the store.
+An applied update finalizes a header newer than that of the store, or has its finalized header in the period of its attested header.
+Either way, that finalized header is in the period of the store.
+Validation also checks the fork and, when the next committee is known, that the period after that of the store fits in 64 bits.
+So applying the update during processing cannot fail.
 `SyncAggregate.participants_le` bounds the signers by the size of the committee, so their count fits in 64 bits.
 
 `Consensus/Proofs/LightClient/Accountable.lean` compares two updates that each move the finalized header of their store.

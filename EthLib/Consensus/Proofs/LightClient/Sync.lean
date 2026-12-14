@@ -310,9 +310,11 @@ theorem processLightClientUpdate_eq_ok_iff {config : Config} {checks : Signature
       let current := max store.currentMaxActiveParticipants active.toUInt64
       validateLightClientUpdate config checks store update currentSlot genesisValidatorsRoot =
           .ok () ∧
-        -- Without a known next committee, an applied update fails outside the period of the store.
+        -- Take an applied update and a store that does not know the next committee.
         --
-        -- That is, the finalized header of the update must then be in the period of the store.
+        -- The finalized header of the update is then in the period of the store.
+        --
+        -- Validation already implies it, and it stays so that callers can read it here.
         (applied → store.isNextSyncCommitteeKnown = false →
           period finalized.beacon.slot = period store.finalizedHeader.beacon.slot) ∧
         after = { store with
@@ -986,9 +988,7 @@ theorem validateLightClientUpdate_eq_ok_iff {config : Config} {checks : Signatur
   intros
   split <;> rename_i same <;> simp [same, Base.bind_ok_iff, Base.ensure_ok_iff, unit]
 
-/-- Processing a light client update succeeds exactly when validation does.
-
-On failure, it returns the same error. -/
+/-- Processing an update and validating it succeed together, or fail with the same error. -/
 theorem map_processLightClientUpdate_eq_validateLightClientUpdate
     (config : Config) (checks : SignatureChecks) (store : LightClientStore preset fork)
     (update : LightClientUpdate preset fork) (currentSlot : Slot) (genesisValidatorsRoot : Root) :
@@ -1007,22 +1007,20 @@ theorem map_processLightClientUpdate_eq_validateLightClientUpdate
     intro applied unknown
     obtain ⟨_, _, _, _, signed, finalized, _, signaturePeriod, relevant, _⟩ :=
       validateLightClientUpdate_eq_ok_iff.mp valid
-    have mono {a b : Slot} (le : a ≤ b) :
-        computeSyncCommitteePeriodAtSlot preset a ≤ computeSyncCommitteePeriodAtSlot preset b := by
-      rw [UInt64.le_iff_toNat_le, toNat_computeSyncCommitteePeriodAtSlot,
-        toNat_computeSyncCommitteePeriodAtSlot]
-      exact Nat.div_le_div_right (UInt64.le_iff_toNat_le.mp le)
-    -- The signature is in the store's period, so the attested header is no later.
+    -- The signature is in the period of the store, so the attested header is no later.
     have same := signaturePeriod.resolve_right fun next => by simp [unknown] at next
-    have upper := mono (UInt64.le_of_lt signed)
+    have upper :=
+      computeSyncCommitteePeriodAtSlot_le_of_le (preset := preset) (UInt64.le_of_lt signed)
     rw [same] at upper
-    apply UInt64.le_antisymm (UInt64.le_trans (mono finalized) upper)
+    apply UInt64.le_antisymm
+      (UInt64.le_trans (computeSyncCommitteePeriodAtSlot_le_of_le finalized) upper)
+    -- The finalized header of an applied update is also no earlier than the period of the store.
     rcases applied.2 with newer | learning
-    · exact mono (UInt64.le_of_lt newer)
+    · exact computeSyncCommitteePeriodAtSlot_le_of_le (UInt64.le_of_lt newer)
     -- An update that supplies the first next committee has both headers in the same period.
     · rw [learning.2.2.2]
       rcases relevant with later | committee
-      · exact mono (UInt64.le_of_lt later)
+      · exact computeSyncCommitteePeriodAtSlot_le_of_le (UInt64.le_of_lt later)
       · exact UInt64.le_of_eq committee.2.2.symm
 
 end Checks
