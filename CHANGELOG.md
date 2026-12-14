@@ -18,6 +18,7 @@ Not yet released.
   `frameFees_maxCost_eq_maxFee_sub_mod` (new) shows that an admitted base fee reaches the bound.
   `Execution/Proofs/Evm/FrameApproval.lean`: `attemptApproval_withMaxCost_of_noPayment`, `attemptApproval_withMaxCost_of_le` and `attemptApproval_eq_refused_of_balance_lt` (new) show when an approval holds or is refused at another escrow.
   No public statement changes.
+
 - In Lean on the PQ branch, a builder deposit is written out with each check in the order that it makes them ([#6300](https://github.com/ethereum/EthLib/pull/6300)).
   `Consensus/Proofs/Transition/BuilderRequests.lean`: `processBuilderDepositRequest_spec` (new) gives the state or the error of each case.
   The cases are a deposit that changes nothing, a new key, the exit of a new builder with a legacy key from PQ, a top-up, and each overflow.
