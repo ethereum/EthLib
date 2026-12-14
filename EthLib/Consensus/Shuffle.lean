@@ -40,7 +40,7 @@ inductive ShuffleError where
   | overflow (size : Nat) (index : UInt64)
   /-- The count is above `2^40`, so a position has a bucket number of more than 4 bytes. -/
   | countTooLarge (count : UInt64)
-  /-- The preset has more than 256 rounds, so a round number does not fit in one byte. -/
+  /-- The preset has more than 256 rounds, so round 256 does not fit in one byte. -/
   | roundCountTooLarge (rounds : UInt64)
   deriving DecidableEq, Repr
 
@@ -62,7 +62,9 @@ def ShuffleError.code : ShuffleError → UInt32
 
 namespace Shuffle
 
-/-- The seed followed by the round number, as one byte. -/
+/-- The seed followed by the round number, as one byte.
+
+The round number must be below 256, which the checked shuffles ensure. -/
 def roundInput (seed : Bytes32) (round : Nat) : ByteArray :=
   -- `seed || r`, with the round number `r` as one byte.
   ⟨seed.toArray.push (UInt8.ofNat round)⟩
@@ -221,9 +223,9 @@ def shuffledCommittee (indices : Array ValidatorIndex) (shuffled : Array UInt64)
 
 It fails as the shuffle does, before it cuts the committee.
 
-So above `2^40` indices or 256 rounds, it fails even for an empty committee.
+Above `2^40` indices or 256 rounds, it fails even for an empty committee.
 
-The rule shuffles nothing for that committee. -/
+The rule does not fail there, since it reads no shuffled position for that committee. -/
 def computeCommittee (preset : Preset) (indices : Array ValidatorIndex) (seed : Bytes32)
     (index count : UInt64) : Except ShuffleError (Array ValidatorIndex) := do
   -- The shuffle of all the indices with the seed, then the committee cut from it.

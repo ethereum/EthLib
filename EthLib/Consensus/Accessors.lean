@@ -360,7 +360,7 @@ def beaconCommitteeOf (preset : Preset) (slot : Slot) (index : CommitteeIndex) (
 
 /-- The active validators of an epoch, and their shuffle for the beacon committees.
 
-It fails as the shuffle does, for more than `2^40` active validators or 256 rounds.
+It fails as the shuffle does, for more than `2^40` active validators or more than 256 rounds.
 
 Above 256 rounds it fails even with no active validator, where the rule shuffles nothing.
 
@@ -378,7 +378,7 @@ def attesterShuffle (state : BeaconState preset fork) (epoch : Epoch) :
 
 The committees of an epoch are numbered across its slots, in the order of the slots.
 
-It fails as the shuffle does, for more than `2^40` active validators or 256 rounds.
+It fails as the shuffle does, for more than `2^40` active validators or more than 256 rounds.
 
 Above 256 rounds it fails even for an empty committee, where the rule shuffles nothing. -/
 def getBeaconCommittee (state : BeaconState preset fork) (slot : Slot) (index : CommitteeIndex) :

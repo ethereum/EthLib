@@ -204,7 +204,9 @@ theorem shuffledPositions_size (rounds : Nat) (seed : Bytes32) (count : Nat) :
 
 end Shuffle
 
-/-- A count of at most `2^40` with at most 256 rounds has the batch of every round on each index. -/
+/-- A count of at most `2^40` has the batch of every round on each index below it.
+
+The preset must have at most 256 rounds. -/
 theorem computeShuffledPermutation_eq {preset : Preset} {count : UInt64} {seed : Bytes32}
     (fits : count.toNat ≤ 2 ^ 40) (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
     computeShuffledPermutation preset count seed =
@@ -219,7 +221,7 @@ theorem computeShuffledPermutation_countTooLarge {preset : Preset} {count : UInt
 
 /-- The permutation fails for the round count exactly when the count fits and the rounds do not.
 
-So the round count fails only where a round number reaches 256, and the count does not fail. -/
+So it fails for the rounds only when the count passes its check and some round is numbered 256. -/
 theorem computeShuffledPermutation_eq_roundCountTooLarge_iff {preset : Preset} {count : UInt64}
     {seed : Bytes32} :
     computeShuffledPermutation preset count seed =
@@ -284,7 +286,7 @@ theorem computeShuffledIndex_eq_roundCountTooLarge_iff {preset : Preset}
 
 /-- A preset of more than 256 rounds gives no shuffled position to an index below the count.
 
-The count must be at most `2^40`, or it fails first. -/
+The count must be at most `2^40`, since a larger count fails first for the count. -/
 theorem computeShuffledIndex_of_roundCountTooLarge {preset : Preset} {index count : UInt64}
     {seed : Bytes32} (lt : index < count) (fits : count.toNat ≤ 2 ^ 40)
     (large : 256 < preset.SHUFFLE_ROUND_COUNT.toNat) :
@@ -298,7 +300,7 @@ theorem computeShuffledIndex_of_le {preset : Preset} {index count : UInt64} {see
     computeShuffledIndex preset index count seed = .error (.indexOutOfRange index count) := by
   simp [computeShuffledIndex, UInt64.not_lt.mpr le]
 
-/-- The presets of the networks shuffle with at most 256 rounds. -/
+/-- The mainnet and minimal presets shuffle with at most 256 rounds. -/
 theorem shuffleRoundCount_le_presets :
     Preset.mainnet.SHUFFLE_ROUND_COUNT.toNat ≤ 256 ∧
       Preset.minimal.SHUFFLE_ROUND_COUNT.toNat ≤ 256 := by

@@ -35,7 +35,7 @@ open Base
 
 variable {preset : Preset} {fork : Base.Fork}
 
-/-- The draw fits for the mainnet and minimal presets, at every fork. -/
+/-- The draw bounds hold for the mainnet and minimal presets, at every fork. -/
 theorem drawFits_presets (fork : Base.Fork) :
     DrawFits Preset.mainnet fork ∧ DrawFits Preset.minimal fork := by
   constructor <;> refine ⟨?_, by decide⟩ <;> split <;> decide
@@ -154,11 +154,10 @@ Each candidate must name a validator whose effective balance is at most the cap.
 
 At most `2^40` candidates keep the shuffle in range; the bound is asked without a shuffle too.
 
-So is the bound of 256 rounds that comes with the products of the draw.
-
 The members times the candidates must stay below `2^64`, one pass for each member. -/
 theorem computeBalanceWeightedSelection_ok {state : BeaconState preset fork}
     {indices : Array ValidatorIndex} {seed : Bytes32} {size : UInt64} {shuffleIndices : Bool}
+    -- The draw bounds hold; their bound of 256 rounds is asked even without a shuffle.
     (fits : DrawFits preset fork)
     (known : ∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator ∧
       validator.effectiveBalance.toNat ≤ drawCap preset fork)

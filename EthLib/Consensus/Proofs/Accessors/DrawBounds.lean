@@ -19,7 +19,7 @@ def drawCap (preset : Preset) (fork : Base.Fork) : Nat :=
   if .pectra ≤ fork then preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
   else preset.MAX_EFFECTIVE_BALANCE.toNat
 
-/-- The products of the draw fit in 64 bits, and each round number of the shuffle fits in a byte. -/
+/-- The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds. -/
 structure DrawFits (preset : Preset) (fork : Base.Fork) : Prop where
   /-- The draw compares the cap times a random value with a balance times the largest such value.
 

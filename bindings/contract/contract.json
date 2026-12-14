@@ -12422,7 +12422,7 @@
       {"constructor": "roundCountTooLarge", "code": 205}]}],
    "error_class": "ConsensusError",
    "docstring":
-   "The shuffled position of every index below a count of at most `2^40`, as a list.\n\nThe arguments are the name of the preset, the count and the seed of 32 bytes."},
+   "The shuffled position of every index below a count of at most `2^40`, as a list.\n\nThe preset must have at most 256 rounds.\n\nThe arguments are the name of the preset, the count and the seed of 32 bytes."},
   {"summary":
    "The shuffled position of one index, which must be below the count.",
    "signature": "(name: str, index: int, count: int, seed: bytes) -> int",

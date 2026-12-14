@@ -110,8 +110,8 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     -- The seed lookahead is shorter than the history of mixes, and a sync committee is not empty.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (members : preset.SYNC_COMMITTEE_SIZE ≠ 0)
-    -- The shuffle has at most 256 rounds.
-    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
+    -- From Gloas, the shuffle has at most 256 rounds.
+    (rounds : .glamsterdam ≤ fork → preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     -- The step runs at the last slot of an epoch.
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     -- The slot plus the slots of the history of roots fits in 64 bits.
@@ -662,7 +662,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
           refine ⟨ptcEnd gloas moved (run_ok_iff.mpr movedTrace) ?_ fewMoved
             (Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ size) ptcFits), fewMoved,
             Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ size))
-              committeeFits, rounds⟩
+              committeeFits, rounds gloas⟩
           rw [validatorsMoved, validatorsSynced]
           exact capped10)
       exact ⟨windowed, action_cases.mpr (by simp only [Edge, gloas, ↓reduceDIte]; exact ok)⟩

@@ -438,7 +438,7 @@ theorem processEpoch_exists_ok_of_run [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
       have loadRoom := conditions.loadRoom
       exact processEpoch_total_of_electra electra conditions.positive conditions.configPositive
         conditions.roots conditions.bands fitted conditions.half
-        conditions.lookahead conditions.members conditions.rounds last room (by omega)
+        conditions.lookahead conditions.members (fun _ => conditions.rounds) last room (by omega)
         (by omega)
         (loadLe.trans load.1) shaped.balancesMatch shaped.participationMatches
         shaped.inactivityScoresMatch shaped.capped summedLe tripled funded (holds.scores _)
