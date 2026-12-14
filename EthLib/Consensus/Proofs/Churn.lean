@@ -456,142 +456,8 @@ theorem placeInChurnQueue_foldlM_le {firstEpoch perEpochChurn earliestEpoch chur
   rw [same] at spent
   omega
 
-private theorem churnQueue_cover {x a C K : Nat}
-    (hK : K = if x ≤ a then 0 else (x - a - 1) / C + 1) (hC : C ≠ 0 ∨ x ≤ a) :
-    x ≤ a + K * C ∧ (0 < K → a + K * C < x + C) ∧ (∀ j, j < K → a + j * C < x) := by
-  by_cases fits : x ≤ a
-  · simp only [fits, ↓reduceIte] at hK
-    subst hK
-    exact ⟨(by omega), (fun h => by omega), fun j h => by omega⟩
-  · simp only [fits, ↓reduceIte] at hK
-    have positive : 0 < C := by
-      rcases hC with h | h
-      · omega
-      · exact (fits h).elim
-    have below := Nat.div_mul_le_self (x - a - 1) C
-    have above := Nat.lt_div_mul_add (a := x - a - 1) positive
-    subst hK
-    rw [Nat.add_mul, Nat.one_mul]
-    refine ⟨(by omega), (fun _ => by omega), fun j hj => ?_⟩
-    have : j ≤ (x - a - 1) / C := by omega
-    have := Nat.mul_le_mul_right C this
-    omega
-
-/-- The added epochs give the queue result when the checked arithmetic succeeds.
-
-The queue fails on division by zero or on overflow of the epoch or total churn. -/
-theorem churnQueue_exact {earliest first C left x e0 a : UInt64} {K : Nat}
-    (he : max earliest first = e0)
-    (ha : (if earliest < max earliest first then C else left) = a)
-    (hk : K = if x.toNat ≤ a.toNat then 0 else (x.toNat - a.toNat - 1) / C.toNat + 1) :
-    (C = 0 → a.toNat < x.toNat →
-        churnQueue earliest first C left x = .error .divisionByZero) ∧
-    ((C ≠ 0 ∨ x.toNat ≤ a.toNat) →
-      (2 ^ 64 ≤ e0.toNat + K ∨ 2 ^ 64 ≤ a.toNat + K * C.toNat) →
-        churnQueue earliest first C left x = .error .overflow) ∧
-    ((C ≠ 0 ∨ x.toNat ≤ a.toNat) → e0.toNat + K < 2 ^ 64 →
-      a.toNat + K * C.toNat < 2 ^ 64 →
-      ∃ epoch rest : UInt64, churnQueue earliest first C left x = .ok (epoch, rest) ∧
-        epoch.toNat = e0.toNat + K ∧ rest.toNat = a.toNat + K * C.toNat - x.toNat) := by
-  unfold churnQueue
-  dsimp only
-  rw [ha, he]
-  have e0lt := e0.toNat_lt
-  have alt := a.toNat_lt
-  by_cases fits : x ≤ a
-  · have fits' := UInt64.le_iff_toNat_le.mp fits
-    have k0 : K = 0 := by simp only [hk, fits', ↓reduceIte]
-    subst k0
-    refine ⟨(fun _ lt => by omega), (fun _ over => by omega), fun _ _ _ => ?_⟩
-    simp only [fits, ↓reduceIte]
-    refine ⟨e0, a - x, rfl, (by omega), ?_⟩
-    rw [UInt64.toNat_sub_of_le _ _ fits]
-    omega
-  · have fits' : ¬ x.toNat ≤ a.toNat := fun h => fits (UInt64.le_iff_toNat_le.mpr h)
-    have kv : K = (x.toNat - a.toNat - 1) / C.toNat + 1 := by simp only [hk, fits', ↓reduceIte]
-    by_cases hC : C = 0
-    · subst hC
-      refine ⟨fun _ _ => ?_, fun h _ => ?_, fun h _ _ => ?_⟩
-      · simp only [fits, divChecked, eq_self, ↓reduceIte, bind, Except.bind]
-      · exact (h.elim (fun nonzero => nonzero rfl) fits').elim
-      · exact (h.elim (fun nonzero => nonzero rfl) fits').elim
-    · have rest : (x - a - 1).toNat = x.toNat - a.toNat - 1 := by
-        have difference : (x - a).toNat = x.toNat - a.toNat :=
-          UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))
-        have one : (1 : UInt64) ≤ x - a := by
-          rw [UInt64.le_iff_toNat_le, difference]
-          show 1 ≤ _
-          omega
-        rw [UInt64.toNat_sub_of_le _ _ one, difference]
-        rfl
-      have hd : divChecked (x - a - 1) C = .ok ((x - a - 1) / C) := by
-        simp only [divChecked, hC, ↓reduceIte]
-      have qv : ((x - a - 1) / C).toNat = (x.toNat - a.toNat - 1) / C.toNat := by
-        rw [UInt64.toNat_div, rest]
-      have qlt : ((x - a - 1) / C).toNat < x.toNat := by
-        rw [qv]
-        exact Nat.lt_of_le_of_lt (Nat.div_le_self _ _) (by omega)
-      have xlt := x.toNat_lt
-      have room : ((x - a - 1) / C).toNat + (1 : UInt64).toNat < 2 ^ 64 := by
-        change ((x - a - 1) / C).toNat + 1 < 2 ^ 64
-        omega
-      have nv : ((x - a - 1) / C + 1).toNat = K := by
-        rw [toNat_add_of_lt room, qv, kv]; rfl
-      have cover := churnQueue_cover (x := x.toNat) (a := a.toNat) (C := C.toNat) (K := K) hk
-        (Or.inl (fun h => hC (UInt64.toNat_inj.mp (by simp only [h, UInt64.toNat_zero]))))
-      simp only [fits, ↓reduceIte, hd]
-      dsimp only [bind, Except.bind]
-      generalize (x - a - 1) / C + 1 = n at nv ⊢
-      subst nv
-      refine ⟨fun h _ => (hC h).elim, fun _ over => ?_, fun _ h1 h2 => ?_⟩
-      · by_cases h1 : e0.toNat + n.toNat < 2 ^ 64
-        · by_cases h3 : n.toNat * C.toNat < 2 ^ 64
-          · have h2 : ¬ (a.toNat + (n * C).toNat < 2 ^ 64) := by
-              rw [UInt64.toNat_mul, Nat.mod_eq_of_lt h3]
-              omega
-            rw [addChecked_of_lt h1]
-            dsimp only [bind, Except.bind]
-            rw [mulChecked_of_lt h3]
-            dsimp only [bind, Except.bind]
-            have totalOverflow : addChecked a (n * C) = .error .overflow := by
-              unfold addChecked
-              split
-              · omega
-              · rfl
-            rw [totalOverflow]
-          · have e2 : mulChecked n C = .error .overflow := by
-              unfold mulChecked
-              split
-              · omega
-              · rfl
-            rw [addChecked_of_lt h1]
-            dsimp only [bind, Except.bind]
-            rw [e2]
-        · have e1 : addChecked e0 n = .error .overflow := by
-            unfold addChecked
-            split
-            · omega
-            · rfl
-          rw [e1]
-      · have h3 : n.toNat * C.toNat < 2 ^ 64 := by omega
-        have e3 : (n * C).toNat = n.toNat * C.toNat := by
-          rw [UInt64.toNat_mul, Nat.mod_eq_of_lt h3]
-        have h2' : a.toNat + (n * C).toNat < 2 ^ 64 := by
-          rw [e3]
-          omega
-        rw [addChecked_of_lt h1]
-        dsimp only [bind, Except.bind]
-        rw [mulChecked_of_lt h3]
-        dsimp only [bind, Except.bind]
-        rw [addChecked_of_lt h2']
-        dsimp only [bind, Except.bind, pure, Except.pure]
-        have fits2 : x ≤ a + n * C := by
-          rw [UInt64.le_iff_toNat_le, toNat_add_of_lt h2', e3]
-          omega
-        refine ⟨e0 + n, a + n * C - x, rfl, toNat_add_of_lt h1, ?_⟩
-        rw [UInt64.toNat_sub_of_le _ _ fits2, toNat_add_of_lt h2', e3]
-
-private theorem churnQueue_step_eq {E A S b KS KSb k2 C qe ql ep rest : Nat} (hqe : qe = E + KS)
+private theorem placeInChurnQueue_step_eq {E A S b KS KSb k2 C qe ql ep rest : Nat}
+    (hqe : qe = E + KS)
     (hql : ql = A + KS * C - S) (cov : S ≤ A + KS * C) (hadd : KSb = KS + k2) (hep : ep = qe + k2)
     (hrest : rest = ql + k2 * C - b) (d1 : b ≤ ql + k2 * C) :
     ep = E + KSb ∧ rest = A + KSb * C - (S + b) ∧ S + b ≤ A + KSb * C := by
@@ -599,7 +465,7 @@ private theorem churnQueue_step_eq {E A S b KS KSb k2 C qe ql ep rest : Nat} (hq
   rw [Nat.add_mul]
   omega
 
-private theorem churnQueue_step_bounds {E A S KS KSb KM k2 C qe ql : Nat} (hqe : qe = E + KS)
+private theorem placeInChurnQueue_step_bounds {E A S KS KSb KM k2 C qe ql : Nat} (hqe : qe = E + KS)
     (hql : ql = A + KS * C - S) (cov : S ≤ A + KS * C) (hadd : KSb = KS + k2) (mono : KSb ≤ KM)
     (mul : KSb * C ≤ KM * C) (hM2 : E + KM < 2 ^ 64) (hM3 : A + KM * C < 2 ^ 64) :
     qe + k2 < 2 ^ 64 ∧ ql + k2 * C < 2 ^ 64 := by
@@ -607,7 +473,7 @@ private theorem churnQueue_step_bounds {E A S KS KSb KM k2 C qe ql : Nat} (hqe :
   rw [Nat.add_mul] at mul
   omega
 
-private theorem churnQueue_count_unique {x a C k k' : Nat}
+private theorem placeInChurnQueue_count_unique {x a C k k' : Nat}
     (hk : x ≤ a + k * C) (mk : ∀ j, j < k → a + j * C < x)
     (hk' : x ≤ a + k' * C) (mk' : ∀ j, j < k' → a + j * C < x) : k = k' := by
   rcases Nat.lt_trichotomy k k' with h | h | h
@@ -617,7 +483,7 @@ private theorem churnQueue_count_unique {x a C k k' : Nat}
   · have := mk k' h
     omega
 
-private theorem churnQueue_count_mono {A C : Nat} {K : Nat → Nat}
+private theorem placeInChurnQueue_count_mono {A C : Nat} {K : Nat → Nat}
     (hK : ∀ x, K x = if x ≤ A then 0 else (x - A - 1) / C + 1) {x y : Nat} (le : x ≤ y) :
     K x ≤ K y := by
   rw [hK x, hK y]
@@ -629,7 +495,7 @@ private theorem churnQueue_count_mono {A C : Nat} {K : Nat → Nat}
     have := Nat.div_le_div_right (c := C) (show x - A - 1 ≤ y - A - 1 by omega)
     omega
 
-private theorem churnQueue_count_add {A C S b : Nat} {K : Nat → Nat}
+private theorem placeInChurnQueue_count_add {A C S b : Nat} {K : Nat → Nat}
     (hK : ∀ x, K x = if x ≤ A then 0 else (x - A - 1) / C + 1)
     (cov : S ≤ A + K S * C) (hb : C ≠ 0 ∨ b ≤ A + K S * C - S) :
     K (S + b) =
@@ -649,10 +515,10 @@ private theorem churnQueue_count_add {A C S b : Nat} {K : Nat → Nat}
       rw [hS0] at hL
       omega
     simp only [hK (S + b), hSb, ↓reduceIte, hS0, hk20, Nat.add_zero]
-  · obtain ⟨c1, -, c3⟩ := churnQueue_cover (hK S) (Or.inl hC)
-    obtain ⟨d1, -, d3⟩ := churnQueue_cover hk2.symm (Or.inl hC)
-    obtain ⟨e1, -, e3⟩ := churnQueue_cover (hK (S + b)) (Or.inl hC)
-    apply churnQueue_count_unique e1 e3
+  · obtain ⟨c1, -, c3⟩ := placeInChurnQueue_cover (hK S) (Or.inl hC)
+    obtain ⟨d1, -, d3⟩ := placeInChurnQueue_cover hk2.symm (Or.inl hC)
+    obtain ⟨e1, -, e3⟩ := placeInChurnQueue_cover (hK (S + b)) (Or.inl hC)
+    apply placeInChurnQueue_count_unique e1 e3
     · rw [Nat.add_mul]
       omega
     · intro j hj
@@ -667,12 +533,12 @@ private theorem churnQueue_count_add {A C S b : Nat} {K : Nat → Nat}
           omega
         omega
 
-private theorem churnQueue_prefix_step {first C qe ql b e' l' : UInt64}
+private theorem placeInChurnQueue_prefix_step {first C qe ql b e' l' : UInt64}
     {E A S : Nat} {K : Nat → Nat}
     (hK : ∀ x, K x = if x ≤ A then 0 else (x - A - 1) / C.toNat + 1)
     (hqe : qe.toNat = E + K S) (hql : ql.toNat = A + K S * C.toNat - S)
     (cov : S ≤ A + K S * C.toNat) (hfirst : first.toNat ≤ qe.toNat)
-    (computed : churnQueue qe first C ql b = .ok (e', l')) :
+    (computed : placeInChurnQueue qe first C ql b = .ok (e', l')) :
     e'.toNat = E + K (S + b.toNat) ∧ l'.toNat = A + K (S + b.toNat) * C.toNat - (S + b.toNat) ∧
       S + b.toNat ≤ A + K (S + b.toNat) * C.toNat := by
   have hmax : max qe first = qe := by
@@ -681,7 +547,7 @@ private theorem churnQueue_prefix_step {first C qe ql b e' l' : UInt64}
     omega
   have hav : (if qe < max qe first then C else ql) = ql := by
     simp only [hmax, UInt64.lt_irrefl, ↓reduceIte]
-  obtain ⟨Hdiv, Hover, Hok⟩ := churnQueue_exact (first := first) (C := C) (left := ql)
+  obtain ⟨Hdiv, Hover, Hok⟩ := placeInChurnQueue_exact_aux (first := first) (C := C) (left := ql)
     (x := b)
     (K := if b.toNat ≤ ql.toNat then 0 else (b.toNat - ql.toNat - 1) / C.toNat + 1) hmax hav rfl
   generalize hk2 : (if b.toNat ≤ ql.toNat then 0 else (b.toNat - ql.toNat - 1) / C.toNat + 1) = k2
@@ -706,14 +572,14 @@ private theorem churnQueue_prefix_step {first C qe ql b e' l' : UInt64}
   have heq : (epoch, rest) = (e', l') := Except.ok.inj (hq.symm.trans computed)
   simp only [Prod.mk.injEq] at heq
   obtain ⟨rfl, rfl⟩ := heq
-  obtain ⟨d1, -, -⟩ := churnQueue_cover hk2.symm hcond'
-  have hadd := churnQueue_count_add hK cov (by
+  obtain ⟨d1, -, -⟩ := placeInChurnQueue_cover hk2.symm hcond'
+  have hadd := placeInChurnQueue_count_add hK cov (by
     rw [← hql]
     exact hcond')
   rw [← hql, hk2] at hadd
-  exact churnQueue_step_eq hqe hql cov hadd hep hrest d1
+  exact placeInChurnQueue_step_eq hqe hql cov hadd hep (by have := hrest.1; omega) d1
 
-private theorem churnQueue_open_toNat (earliest first C left : UInt64) :
+private theorem placeInChurnQueue_open_toNat (earliest first C left : UInt64) :
     (max earliest first).toNat = max earliest.toNat first.toNat ∧
     (if earliest < max earliest first then C else left).toNat =
       (if earliest.toNat < first.toNat then C.toNat else left.toNat) := by
@@ -726,7 +592,7 @@ private theorem churnQueue_open_toNat (earliest first C left : UInt64) :
   · have notOpen : ¬ earliest < max earliest first := fun g => h (hlt.mp g)
     simp only [notOpen, h, ↓reduceIte]
 
-private theorem churnQueue_reverse_induction {α : Type} {motive : List α → Prop}
+private theorem placeInChurnQueue_reverse_induction {α : Type} {motive : List α → Prop}
     (nil : motive [])
     (append_singleton : ∀ (l : List α) (x : α), motive l → motive (l ++ [x]))
     (l : List α) : motive l := by
@@ -739,21 +605,22 @@ private theorem churnQueue_reverse_induction {α : Type} {motive : List α → P
       exact append_singleton _ x ih
   simpa only [List.reverse_reverse] using reversed l.reverse
 
-private theorem churnQueue_prefix_fold {earliest left first C : UInt64}
+private theorem placeInChurnQueue_prefix_fold {earliest left first C : UInt64}
     {E A : Nat} {K : Nat → Nat}
     (hE : E = max earliest.toNat first.toNat)
     (hA : A = if earliest.toNat < first.toNat then C.toNat else left.toNat)
     (hK : ∀ x, K x = if x ≤ A then 0 else (x - A - 1) / C.toNat + 1) :
     ∀ (pre : List UInt64) (q : UInt64 × UInt64),
-      pre.foldlM (fun (q : UInt64 × UInt64) b => churnQueue q.1 first C q.2 b) (earliest, left) =
-        .ok q →
-      ∃ qe ql : UInt64, (∀ b, churnQueue q.1 first C q.2 b = churnQueue qe first C ql b) ∧
+      pre.foldlM (fun (q : UInt64 × UInt64) b => placeInChurnQueue q.1 first C q.2 b)
+        (earliest, left) = .ok q →
+      ∃ qe ql : UInt64,
+        (∀ b, placeInChurnQueue q.1 first C q.2 b = placeInChurnQueue qe first C ql b) ∧
         qe.toNat = E + K (pre.map UInt64.toNat).sum ∧
         ql.toNat = A + K (pre.map UInt64.toNat).sum * C.toNat - (pre.map UInt64.toNat).sum ∧
         (pre.map UInt64.toNat).sum ≤ A + K (pre.map UInt64.toNat).sum * C.toNat ∧
         first.toNat ≤ qe.toNat := by
   intro pre
-  induction pre using churnQueue_reverse_induction with
+  induction pre using placeInChurnQueue_reverse_induction with
   | nil =>
     intro q computed
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
@@ -761,10 +628,10 @@ private theorem churnQueue_prefix_fold {earliest left first C : UInt64}
     have hK0 : K 0 = 0 := by simp only [hK 0, Nat.zero_le, ↓reduceIte]
     have hmax : (max earliest first).toNat = E := by rw [UInt64.toNat_max, hE]
     refine ⟨max earliest first, if earliest < max earliest first then C else left,
-      fun _ => churnQueue_normalize, ?_, ?_, ?_, ?_⟩
+      fun _ => placeInChurnQueue_normalize, ?_, ?_, ?_, ?_⟩
     · simp only [List.map_nil, List.sum_nil, hK0, hmax, Nat.add_zero]
     · simpa only [List.map_nil, List.sum_nil, hK0, Nat.zero_mul, Nat.add_zero, Nat.sub_zero, hA]
-        using (churnQueue_open_toNat earliest first C left).2
+        using (placeInChurnQueue_open_toNat earliest first C left).2
     · simp
     · rw [hmax, hE]
       omega
@@ -777,7 +644,7 @@ private theorem churnQueue_prefix_fold {earliest left first C : UInt64}
     obtain ⟨q1, h1, rfl⟩ := h1
     obtain ⟨qe, ql, same, hqe, hql, cov, hfirst⟩ := ih q0 h0
     rw [same] at h1
-    obtain ⟨e1, e2, e3⟩ := churnQueue_prefix_step hK hqe hql cov hfirst h1
+    obtain ⟨e1, e2, e3⟩ := placeInChurnQueue_prefix_step hK hqe hql cov hfirst h1
     have sum : ((init ++ [x]).map UInt64.toNat).sum = (init.map UInt64.toNat).sum + x.toNat := by
       simp [List.map_append, List.sum_append]
     refine ⟨q1.1, q1.2, fun _ => rfl, ?_, ?_, ?_, ?_⟩
@@ -788,21 +655,22 @@ private theorem churnQueue_prefix_fold {earliest left first C : UInt64}
     · rw [e1]
       omega
 
-private theorem churnQueue_prefix_step_ok {first C qe ql b : UInt64}
+private theorem placeInChurnQueue_prefix_step_ok {first C qe ql b : UInt64}
     {E A S M : Nat} {K : Nat → Nat}
     (hK : ∀ x, K x = if x ≤ A then 0 else (x - A - 1) / C.toNat + 1)
     (hqe : qe.toNat = E + K S) (hql : ql.toNat = A + K S * C.toNat - S)
     (cov : S ≤ A + K S * C.toNat) (hfirst : first.toNat ≤ qe.toNat)
     (hSb : S + b.toNat ≤ M) (hM1 : C.toNat ≠ 0 ∨ M ≤ A) (hM2 : E + K M < 2 ^ 64)
     (hM3 : A + K M * C.toNat < 2 ^ 64) :
-    ∃ r, churnQueue qe first C ql b = .ok r := by
+    ∃ r, placeInChurnQueue qe first C ql b = .ok r := by
   have hmax : max qe first = qe := by
     apply UInt64.toNat_inj.mp
     rw [UInt64.toNat_max]
     omega
   have hav : (if qe < max qe first then C else ql) = ql := by
     simp only [hmax, UInt64.lt_irrefl, ↓reduceIte]
-  obtain ⟨-, -, Hok⟩ := churnQueue_exact (earliest := qe) (first := first) (C := C) (left := ql)
+  obtain ⟨-, -, Hok⟩ := placeInChurnQueue_exact_aux (earliest := qe) (first := first) (C := C)
+    (left := ql)
     (x := b) (e0 := qe) (a := ql)
     (K := if b.toNat ≤ ql.toNat then 0 else (b.toNat - ql.toNat - 1) / C.toNat + 1) hmax hav rfl
   generalize hk2 : (if b.toNat ≤ ql.toNat then 0 else (b.toNat - ql.toNat - 1) / C.toNat + 1) = k2
@@ -823,27 +691,27 @@ private theorem churnQueue_prefix_step_ok {first C qe ql b : UInt64}
     rcases hcond' with h | h
     · exact Or.inl (fun z => h (by rw [z]; rfl))
     · exact Or.inr h
-  have hadd := churnQueue_count_add hK cov (by
+  have hadd := placeInChurnQueue_count_add hK cov (by
     rw [← hql]
     exact hcond')
   rw [← hql, hk2] at hadd
-  have mono := churnQueue_count_mono hK hSb
+  have mono := placeInChurnQueue_count_mono hK hSb
   have mul := Nat.mul_le_mul_right C.toNat mono
-  have fit := churnQueue_step_bounds hqe hql cov hadd mono mul hM2 hM3
+  have fit := placeInChurnQueue_step_bounds hqe hql cov hadd mono mul hM2 hM3
   obtain ⟨epoch, rest, hq, -, -⟩ := Hok hcond fit.1 fit.2
   exact ⟨_, hq⟩
 
-private theorem churnQueue_prefix_fold_ok {earliest left first C : UInt64}
+private theorem placeInChurnQueue_prefix_fold_ok {earliest left first C : UInt64}
     {E A M : Nat} {K : Nat → Nat}
     (hE : E = max earliest.toNat first.toNat)
     (hA : A = if earliest.toNat < first.toNat then C.toNat else left.toNat)
     (hK : ∀ x, K x = if x ≤ A then 0 else (x - A - 1) / C.toNat + 1)
     (hM1 : C.toNat ≠ 0 ∨ M ≤ A) (hM2 : E + K M < 2 ^ 64) (hM3 : A + K M * C.toNat < 2 ^ 64) :
     ∀ pre : List UInt64, (pre.map UInt64.toNat).sum ≤ M →
-      ∃ q, pre.foldlM (fun (q : UInt64 × UInt64) b => churnQueue q.1 first C q.2 b)
+      ∃ q, pre.foldlM (fun (q : UInt64 × UInt64) b => placeInChurnQueue q.1 first C q.2 b)
         (earliest, left) = .ok q := by
   intro pre
-  induction pre using churnQueue_reverse_induction with
+  induction pre using placeInChurnQueue_reverse_induction with
   | nil =>
     intro _
     exact ⟨_, rfl⟩
@@ -853,8 +721,9 @@ private theorem churnQueue_prefix_fold_ok {earliest left first C : UInt64}
       simp [List.map_append, List.sum_append]
     rw [sum] at le
     obtain ⟨q0, h0⟩ := ih (by omega)
-    obtain ⟨qe, ql, same, hqe, hql, cov, hfirst⟩ := churnQueue_prefix_fold hE hA hK init q0 h0
-    obtain ⟨r, hr⟩ := churnQueue_prefix_step_ok hK hqe hql cov hfirst le hM1 hM2 hM3
+    obtain ⟨qe, ql, same, hqe, hql, cov, hfirst⟩ :=
+      placeInChurnQueue_prefix_fold hE hA hK init q0 h0
+    obtain ⟨r, hr⟩ := placeInChurnQueue_prefix_step_ok hK hqe hql cov hfirst le hM1 hM2 hM3
     refine ⟨r, ?_⟩
     rw [List.foldlM_append, h0]
     simp only [bind, Except.bind, List.foldlM_cons, List.foldlM_nil, same, hr, pure, Except.pure]
@@ -1106,26 +975,25 @@ private theorem exitQueue_step_eq {config : Config}
     {s : BeaconState preset fork} {electra : .pectra ≤ fork}
     {first C : UInt64}
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch s) = .ok first)
-    (churnOk : exitChurnLimit config s = .ok C) (b : UInt64) :
+    (churnOk : exitChurnLimitAtFork config s = .ok C) (b : UInt64) :
     computeExitEpochAndUpdateChurn config s electra b =
-      (liftArith (churnQueue (s.earliestExitEpoch electra) first C
+      (liftArith (placeInChurnQueue (s.earliestExitEpoch electra) first C
         (s.exitBalanceToConsume electra) b) >>= fun r : UInt64 × UInt64 =>
           pure (({ s with
             exitBalanceToConsume := fun _ => r.2
             earliestExitEpoch := fun _ => r.1 } :
             BeaconState preset fork), r.1)) := by
-  have h1 : liftArith (computeActivationExitEpoch preset (getCurrentEpoch s)) = .ok first := by
-    rw [firstOk]; rfl
-  unfold computeExitEpochAndUpdateChurn
-  rw [h1, churnOk]; rfl
+  rw [computeExitEpochAndUpdateChurn_eq_queue firstOk churnOk]
+  cases placeInChurnQueue (s.earliestExitEpoch electra) first C
+    (s.exitBalanceToConsume electra) b <;> rfl
 
 private theorem exitQueue_fold_eq {config : Config}
     {electra : .pectra ≤ fork} {first C : UInt64} :
     ∀ (pre : List UInt64) (s : BeaconState preset fork),
       computeActivationExitEpoch preset (getCurrentEpoch s) = .ok first →
-      exitChurnLimit config s = .ok C →
+      exitChurnLimitAtFork config s = .ok C →
       pre.foldlM (fun s b => Prod.fst <$> computeExitEpochAndUpdateChurn config s electra b) s =
-        (liftArith (pre.foldlM (fun (q : UInt64 × UInt64) b => churnQueue q.1 first C q.2 b)
+        (liftArith (pre.foldlM (fun (q : UInt64 × UInt64) b => placeInChurnQueue q.1 first C q.2 b)
             (s.earliestExitEpoch electra, s.exitBalanceToConsume electra)) >>=
           fun q : UInt64 × UInt64 =>
             pure ({ s with
@@ -1141,7 +1009,8 @@ private theorem exitQueue_fold_eq {config : Config}
     intro s firstOk churnOk
     rw [List.foldlM_cons, List.foldlM_cons, exitQueue_step_eq firstOk churnOk]
     dsimp only
-    cases churnQueue (s.earliestExitEpoch electra) first C (s.exitBalanceToConsume electra) x with
+    cases placeInChurnQueue (s.earliestExitEpoch electra) first C
+        (s.exitBalanceToConsume electra) x with
     | error err => rfl
     | ok r =>
       exact ih ({ s with
@@ -1153,19 +1022,19 @@ private theorem exitQueue_last_eq {config : Config}
     {s : BeaconState preset fork} {electra : .pectra ≤ fork}
     {first C : UInt64}
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch s) = .ok first)
-    (churnOk : exitChurnLimit config s = .ok C) (pre : List UInt64) (b : UInt64) :
+    (churnOk : exitChurnLimitAtFork config s = .ok C) (pre : List UInt64) (b : UInt64) :
     (pre.foldlM (fun s b => Prod.fst <$> computeExitEpochAndUpdateChurn config s electra b) s >>=
         fun s => computeExitEpochAndUpdateChurn config s electra b) =
-      (liftArith (pre.foldlM (fun (q : UInt64 × UInt64) b => churnQueue q.1 first C q.2 b)
+      (liftArith (pre.foldlM (fun (q : UInt64 × UInt64) b => placeInChurnQueue q.1 first C q.2 b)
           (s.earliestExitEpoch electra, s.exitBalanceToConsume electra) >>=
-            fun q : UInt64 × UInt64 => churnQueue q.1 first C q.2 b) >>=
+            fun q : UInt64 × UInt64 => placeInChurnQueue q.1 first C q.2 b) >>=
         fun r : UInt64 × UInt64 =>
           pure (({ s with
             exitBalanceToConsume := fun _ => r.2
             earliestExitEpoch := fun _ => r.1 } :
             BeaconState preset fork), r.1)) := by
   rw [exitQueue_fold_eq pre s firstOk churnOk]
-  cases pre.foldlM (fun (q : UInt64 × UInt64) b => churnQueue q.1 first C q.2 b)
+  cases pre.foldlM (fun (q : UInt64 × UInt64) b => placeInChurnQueue q.1 first C q.2 b)
     (s.earliestExitEpoch electra, s.exitBalanceToConsume electra) with
   | error err => rfl
   | ok q =>
@@ -1180,7 +1049,7 @@ theorem exitQueue_prefix_sum {config : Config}
     {state : BeaconState preset fork} {electra : .pectra ≤ fork}
     {first C : UInt64}
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
-    (churnOk : exitChurnLimit config state = .ok C) {E A : Nat} {K : Nat → Nat}
+    (churnOk : exitChurnLimitAtFork config state = .ok C) {E A : Nat} {K : Nat → Nat}
     (hE : E = max (state.earliestExitEpoch electra).toNat first.toNat)
     (hA : A = if (state.earliestExitEpoch electra).toNat < first.toNat then C.toNat
       else (state.exitBalanceToConsume electra).toNat)
@@ -1200,23 +1069,23 @@ theorem exitQueue_prefix_sum {config : Config}
           ((pre.map UInt64.toNat).sum + b.toNat))
       earliestExitEpoch := fun _ => epoch } := by
   rw [exitQueue_last_eq firstOk churnOk] at h
-  cases hq : pre.foldlM (fun (q : UInt64 × UInt64) b => churnQueue q.1 first C q.2 b)
+  cases hq : pre.foldlM (fun (q : UInt64 × UInt64) b => placeInChurnQueue q.1 first C q.2 b)
     (state.earliestExitEpoch electra, state.exitBalanceToConsume electra) with
   | error err =>
     rw [hq] at h
     cases h
   | ok q =>
     rw [hq] at h
-    obtain ⟨qe, ql, same, hqe, hql, cov, hfirst⟩ := churnQueue_prefix_fold hE hA hK pre q hq
+    obtain ⟨qe, ql, same, hqe, hql, cov, hfirst⟩ := placeInChurnQueue_prefix_fold hE hA hK pre q hq
     generalize (pre.map UInt64.toNat).sum = S at hqe hql cov ⊢
-    have h' : (liftArith (churnQueue qe first C ql b) >>= fun r : UInt64 × UInt64 =>
+    have h' : (liftArith (placeInChurnQueue qe first C ql b) >>= fun r : UInt64 × UInt64 =>
         pure (({ state with
           exitBalanceToConsume := fun _ => r.2
           earliestExitEpoch := fun _ => r.1 } :
           BeaconState preset fork), r.1)) = .ok (after, epoch) := by
       rw [← same b]
       exact h
-    cases hc : churnQueue qe first C ql b with
+    cases hc : placeInChurnQueue qe first C ql b with
     | error err =>
       rw [hc] at h'
       cases h'
@@ -1230,14 +1099,14 @@ theorem exitQueue_prefix_sum {config : Config}
       obtain ⟨hafter, hepoch⟩ := Prod.mk.inj inj
       subst hepoch
       subst hafter
-      obtain ⟨ep, lp, cv⟩ := churnQueue_prefix_step hK hqe hql cov hfirst hc
+      obtain ⟨ep, lp, cv⟩ := placeInChurnQueue_prefix_step hK hqe hql cov hfirst hc
       have hC : C.toNat ≠ 0 ∨ S + b.toNat ≤ A := by
         by_cases hC : C.toNat = 0
         · right
           rw [hC, Nat.mul_zero, Nat.add_zero] at cv
           exact cv
         · exact Or.inl hC
-      refine ⟨ep, cv, (churnQueue_cover (hK _) hC).2.2, ?_⟩
+      refine ⟨ep, cv, (placeInChurnQueue_cover (hK _) hC).2.2, ?_⟩
       rw [← lp, UInt64.ofNat_toNat]
 
 /-- If one exit of the sum succeeds, queuing the parts gives the same result. -/
@@ -1245,7 +1114,7 @@ theorem exitQueue_prefix_sum_ok {config : Config}
     {state : BeaconState preset fork} {electra : .pectra ≤ fork}
     {first C : UInt64}
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
-    (churnOk : exitChurnLimit config state = .ok C) {E A : Nat} {K : Nat → Nat}
+    (churnOk : exitChurnLimitAtFork config state = .ok C) {E A : Nat} {K : Nat → Nat}
     (hE : E = max (state.earliestExitEpoch electra).toNat first.toNat)
     (hA : A = if (state.earliestExitEpoch electra).toNat < first.toNat then C.toNat
       else (state.exitBalanceToConsume electra).toNat)
@@ -1262,12 +1131,12 @@ theorem exitQueue_prefix_sum_ok {config : Config}
   obtain ⟨a, ha⟩ : ∃ a,
       (if state.earliestExitEpoch electra < max (state.earliestExitEpoch electra) first
         then C else state.exitBalanceToConsume electra) = a := ⟨_, rfl⟩
-  obtain ⟨o1, o2⟩ := churnQueue_open_toNat (state.earliestExitEpoch electra)
+  obtain ⟨o1, o2⟩ := placeInChurnQueue_open_toNat (state.earliestExitEpoch electra)
     first C (state.exitBalanceToConsume electra)
   rw [he, ← hE] at o1
   rw [ha, ← hA] at o2
   rw [exitQueue_step_eq firstOk churnOk] at hone
-  obtain ⟨Hdiv, Hover, Hok⟩ := churnQueue_exact (x := UInt64.ofNat M) (K := K M) he ha
+  obtain ⟨Hdiv, Hover, Hok⟩ := placeInChurnQueue_exact_aux (x := UInt64.ofNat M) (K := K M) he ha
     (by rw [hK M, hMv, o2])
   have hcond : C ≠ 0 ∨ (UInt64.ofNat M).toNat ≤ a.toNat := by
     by_cases hC : C = 0
@@ -1301,19 +1170,21 @@ theorem exitQueue_prefix_sum_ok {config : Config}
   have hM3 : A + K M * C.toNat < 2 ^ 64 := by
     rw [← o2]
     exact hfit.2
-  obtain ⟨q, hq'⟩ := churnQueue_prefix_fold_ok hE hA hK hM1 hM2 hM3 pre (by omega)
-  obtain ⟨qe, ql, same, hqe, hql, cov, hfirst⟩ := churnQueue_prefix_fold hE hA hK pre q hq'
+  obtain ⟨q, hq'⟩ := placeInChurnQueue_prefix_fold_ok hE hA hK hM1 hM2 hM3 pre (by omega)
+  obtain ⟨qe, ql, same, hqe, hql, cov, hfirst⟩ := placeInChurnQueue_prefix_fold hE hA hK pre q hq'
   have prefixLe : (pre.map UInt64.toNat).sum + b.toNat ≤ M := by omega
-  obtain ⟨r, hr⟩ := churnQueue_prefix_step_ok hK hqe hql cov hfirst prefixLe hM1 hM2 hM3
+  obtain ⟨r, hr⟩ := placeInChurnQueue_prefix_step_ok hK hqe hql cov hfirst prefixLe hM1 hM2 hM3
   obtain ⟨e', l'⟩ := r
-  obtain ⟨ep, lp, -⟩ := churnQueue_prefix_step hK hqe hql cov hfirst hr
+  obtain ⟨ep, lp, -⟩ := placeInChurnQueue_prefix_step hK hqe hql cov hfirst hr
   rw [hM] at ep lp
   have he' : e' = epoch := UInt64.toNat_inj.mp (by rw [ep, hep, o1])
-  have hl' : l' = rest := UInt64.toNat_inj.mp (by rw [lp, hrest, hMv, o2])
+  have spent := hrest.1
+  rw [hMv, o2] at spent
+  have hl' : l' = rest := UInt64.toNat_inj.mp (by rw [lp]; omega)
   subst he'
   subst hl'
   rw [exitQueue_last_eq firstOk churnOk, hq']
-  show (liftArith (churnQueue q.1 first C q.2 b) >>= _) = _
+  show (liftArith (placeInChurnQueue q.1 first C q.2 b) >>= _) = _
   rw [same b, hr]; rfl
 
 /-- Repeated exits meet an epoch bound exactly when their sum fits its churn. -/
@@ -1321,7 +1192,7 @@ theorem exitQueue_replicate_le_iff {config : Config}
     {state : BeaconState preset fork} {electra : .pectra ≤ fork}
     {first C : UInt64}
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
-    (churnOk : exitChurnLimit config state = .ok C) {E A : Nat} {K : Nat → Nat}
+    (churnOk : exitChurnLimitAtFork config state = .ok C) {E A : Nat} {K : Nat → Nat}
     (hE : E = max (state.earliestExitEpoch electra).toNat first.toNat)
     (hA : A = if (state.earliestExitEpoch electra).toNat < first.toNat then C.toNat
       else (state.exitBalanceToConsume electra).toNat)
@@ -1354,7 +1225,7 @@ theorem exitQueue_split_overflow {config : Config}
     {state : BeaconState preset fork} {electra : .pectra ≤ fork}
     {first C : UInt64}
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
-    (churnOk : exitChurnLimit config state = .ok C)
+    (churnOk : exitChurnLimitAtFork config state = .ok C)
     (pos : 0 < C.toNat) (nd : ¬ C.toNat ∣ 2 ^ 64 - 1)
     (idle : (state.earliestExitEpoch electra).toNat < first.toNat)
     (room : first.toNat + (2 ^ 64 - 1) / C.toNat < 2 ^ 64) :
@@ -1377,16 +1248,16 @@ theorem exitQueue_split_overflow {config : Config}
   obtain ⟨a, ha⟩ : ∃ a,
       (if state.earliestExitEpoch electra < max (state.earliestExitEpoch electra) first
         then C else state.exitBalanceToConsume electra) = a := ⟨_, rfl⟩
-  obtain ⟨o1, o2⟩ := churnQueue_open_toNat (state.earliestExitEpoch electra)
+  obtain ⟨o1, o2⟩ := placeInChurnQueue_open_toNat (state.earliestExitEpoch electra)
     first C (state.exitBalanceToConsume electra)
   rw [he, Nat.max_eq_right (Nat.le_of_lt idle)] at o1
   simp only [ha, idle, ↓reduceIte] at o2
   have above : ¬ 2 ^ 64 - 1 ≤ C.toNat := by omega
   constructor
-  · obtain ⟨-, Hover, -⟩ := churnQueue_exact (x := UInt64.ofNat (2 ^ 64 - 1))
+  · obtain ⟨-, Hover, -⟩ := placeInChurnQueue_exact_aux (x := UInt64.ofNat (2 ^ 64 - 1))
       (K := (2 ^ 64 - 1 - C.toNat - 1) / C.toNat + 1) he ha
       (by simp only [hn, o2, above, ↓reduceIte])
-    obtain ⟨c1, -, -⟩ := churnQueue_cover (x := 2 ^ 64 - 1) (a := C.toNat) (C := C.toNat)
+    obtain ⟨c1, -, -⟩ := placeInChurnQueue_cover (x := 2 ^ 64 - 1) (a := C.toNat) (C := C.toNat)
       (K := (2 ^ 64 - 1 - C.toNat - 1) / C.toNat + 1)
       (by simp only [above, ↓reduceIte]) (Or.inl (by omega))
     generalize (2 ^ 64 - 1 - C.toNat - 1) / C.toNat + 1 = k at Hover c1
@@ -1399,19 +1270,22 @@ theorem exitQueue_split_overflow {config : Config}
       rw [o2]
       omega
     rw [exitQueue_step_eq firstOk churnOk, Hover (Or.inl Cne0) (Or.inr overflow)]; rfl
-  · obtain ⟨-, -, Hok⟩ := churnQueue_exact (x := C) (K := 0) he ha
+  · obtain ⟨-, -, Hok⟩ := placeInChurnQueue_exact_aux (x := C) (K := 0) he ha
       (by simp only [o2, Nat.le_refl, ↓reduceIte])
     obtain ⟨e1, l1, hq1, he1, hl1⟩ := Hok (Or.inl Cne0)
       (by rw [o1, Nat.add_zero]; exact firstFits) (by omega)
     rw [o1, Nat.add_zero] at he1
-    rw [o2, Nat.zero_mul, Nat.add_zero, Nat.sub_self] at hl1
+    replace hl1 : l1.toNat = 0 := by
+      have spent := hl1.1
+      rw [o2] at spent
+      omega
     have hmax : max e1 first = e1 := by
       apply UInt64.toNat_inj.mp
       rw [UInt64.toNat_max]
       omega
     have hav : (if e1 < max e1 first then C else l1) = l1 := by
       simp only [hmax, UInt64.lt_irrefl, ↓reduceIte]
-    obtain ⟨-, -, Hok2⟩ := churnQueue_exact (x := UInt64.ofNat (2 ^ 64 - 1 - C.toNat))
+    obtain ⟨-, -, Hok2⟩ := placeInChurnQueue_exact_aux (x := UInt64.ofNat (2 ^ 64 - 1 - C.toNat))
       (K := (2 ^ 64 - 1 - 1) / C.toNat) hmax hav (by
         have remaining : ¬ 2 ^ 64 - 1 - C.toNat ≤ 0 := by omega
         simp only [hnc, hl1, remaining, ↓reduceIte]
@@ -1431,62 +1305,13 @@ theorem exitQueue_split_overflow {config : Config}
       earliestExitEpoch := fun _ => e2 } :
       BeaconState preset fork), e2), ?_⟩
     rw [exitQueue_last_eq firstOk churnOk]
-    show (liftArith ((churnQueue (state.earliestExitEpoch electra) first C
+    show (liftArith ((placeInChurnQueue (state.earliestExitEpoch electra) first C
       (state.exitBalanceToConsume electra) C >>= fun q => pure q) >>= fun q : UInt64 × UInt64 =>
-        churnQueue q.1 first C q.2 (UInt64.ofNat (2 ^ 64 - 1 - C.toNat))) >>= _) = _
+        placeInChurnQueue q.1 first C q.2 (UInt64.ofNat (2 ^ 64 - 1 - C.toNat))) >>= _) = _
     rw [hq1]
-    show (liftArith (churnQueue e1 first C l1 (UInt64.ofNat (2 ^ 64 - 1 - C.toNat))) >>= _) = _
+    show (liftArith (placeInChurnQueue e1 first C l1
+      (UInt64.ofNat (2 ^ 64 - 1 - C.toNat))) >>= _) = _
     rw [hq2]; rfl
-
-/-- At PQ, prefix sums give exit epochs, and a split can avoid churn overflow. -/
-theorem exitQueue_prefix_law {config : Config}
-    {state : BeaconState preset fork} (pq : .pq ≤ fork)
-    {first C : UInt64}
-    (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
-    (churnOk : exitChurnLimit config state = .ok C) :
-    let electra : .pectra ≤ fork := Nat.le_trans (by decide) pq
-    let E := max (state.earliestExitEpoch electra).toNat first.toNat
-    let A := if (state.earliestExitEpoch electra).toNat < first.toNat then C.toNat
-      else (state.exitBalanceToConsume electra).toNat
-    let K := fun S : Nat => if S ≤ A then 0 else (S - A - 1) / C.toNat + 1
-    let exit := fun (s : BeaconState preset fork) (b : Gwei) =>
-      computeExitEpochAndUpdateChurn config s electra b
-    let run := fun bs : List Gwei => bs.foldlM (fun s b => Prod.fst <$> exit s b) state
-    (∀ (pre : List Gwei) (b : Gwei) (after : BeaconState preset fork) (epoch : Epoch),
-      (run pre >>= fun s => exit s b) = .ok (after, epoch) →
-        epoch.toNat = E + K ((pre.map UInt64.toNat).sum + b.toNat) ∧
-        (pre.map UInt64.toNat).sum + b.toNat ≤
-          A + K ((pre.map UInt64.toNat).sum + b.toNat) * C.toNat ∧
-        (∀ j, j < K ((pre.map UInt64.toNat).sum + b.toNat) →
-          A + j * C.toNat < (pre.map UInt64.toNat).sum + b.toNat) ∧
-        after = { state with
-          exitBalanceToConsume := fun _ => UInt64.ofNat
-            (A + K ((pre.map UInt64.toNat).sum + b.toNat) * C.toNat -
-              ((pre.map UInt64.toNat).sum + b.toNat))
-          earliestExitEpoch := fun _ => epoch }) ∧
-    (∀ (pre : List Gwei) (b : Gwei) (out : BeaconState preset fork × Epoch),
-      (pre.map UInt64.toNat).sum + b.toNat < 2 ^ 64 →
-      exit state (UInt64.ofNat ((pre.map UInt64.toNat).sum + b.toNat)) = .ok out →
-        (run pre >>= fun s => exit s b) = .ok out) ∧
-    (∀ (b : Gwei) (j m : Nat) (after : BeaconState preset fork) (epoch : Epoch),
-      (run (List.replicate j b) >>= fun s => exit s b) = .ok (after, epoch) →
-        (epoch.toNat ≤ E + m ↔ (j + 1) * b.toNat ≤ A + m * C.toNat)) ∧
-    (0 < C.toNat → ¬ C.toNat ∣ 2 ^ 64 - 1 →
-      (state.earliestExitEpoch electra).toNat < first.toNat →
-      first.toNat + (2 ^ 64 - 1) / C.toNat < 2 ^ 64 →
-        exit state (UInt64.ofNat (2 ^ 64 - 1)) = .error (.arith .overflow) ∧
-        ∃ out, (run [C] >>= fun s => exit s (UInt64.ofNat (2 ^ 64 - 1 - C.toNat))) = .ok out) := by
-  intro electra E A K exit run
-  refine ⟨?_, ?_, ?_, exitQueue_split_overflow (electra := electra) firstOk churnOk⟩
-  · intro pre b after epoch computed
-    exact exitQueue_prefix_sum (electra := electra) firstOk churnOk
-      rfl rfl (fun _ => rfl) pre b after epoch computed
-  · intro pre b out fits computed
-    exact exitQueue_prefix_sum_ok (electra := electra) firstOk churnOk
-      rfl rfl (fun _ => rfl) pre b out fits computed
-  · intro b j m after epoch computed
-    exact exitQueue_replicate_le_iff (electra := electra) firstOk churnOk
-      rfl rfl (fun _ => rfl) b j m after epoch computed
 
 /-- From Electra: the values of a consolidation placed in the queue of consolidations. -/
 structure ConsolidationChurnRun (config : Config) (state : BeaconState preset fork)
