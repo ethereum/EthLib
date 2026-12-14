@@ -2506,6 +2506,19 @@ theorem writeCircularRooted_elements {α : Type} [SszType α] {n : UInt64}
   unfold writeCircularRooted writeCircular
   split <;> rfl
 
+/-- A write to a circular buffer of nonzero length that keeps its tree replaces entry `i mod n`. -/
+theorem writeCircularRooted_of_ne_zero {α : Type} [SszType α] {n : UInt64}
+    (buffer : RootedVector α n.toNat) (i : UInt64) (value : α) (nonzero : n ≠ 0) :
+    writeCircularRooted buffer i value =
+      .ok (buffer.set (i % n).toNat value (toNat_mod_lt nonzero)) := by
+  simp [writeCircularRooted, nonzero]
+
+/-- A write to a circular buffer of length zero that keeps its tree is a division-by-zero error. -/
+theorem writeCircularRooted_of_eq_zero {α : Type} [SszType α] {n : UInt64}
+    (buffer : RootedVector α n.toNat) (i : UInt64) (value : α) (zero : n = 0) :
+    writeCircularRooted buffer i value = .error (.arith .divisionByZero) := by
+  simp [writeCircularRooted, zero]
+
 /-- A read of a circular buffer of positive length succeeds. -/
 theorem readCircular_total {α : Type} {n : UInt64} [NeZero n.toNat] (buffer : Vector α n.toNat)
     (i : UInt64) : ∃ value, readCircular buffer i = .ok value :=

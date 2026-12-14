@@ -36,48 +36,6 @@ variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset 
 The effective balances are aligned when each is a whole number of increments.
 -/
 
-/-- The band test fails only with overflow, when a checked sum reaches `2^64`.
-
-The second sum is checked only when the first fits and is at least the effective balance. -/
-theorem leavesBand_eq_error_iff {balance effectiveBalance downward upward : Gwei}
-    {error : TransitionError} :
-    leavesBand balance effectiveBalance downward upward = .error error ↔
-      error = .accessor (.arith .overflow) ∧
-        (2 ^ 64 ≤ balance.toNat + downward.toNat ∨
-          (balance.toNat + downward.toNat < 2 ^ 64 ∧
-            effectiveBalance.toNat ≤ balance.toNat + downward.toNat ∧
-            2 ^ 64 ≤ effectiveBalance.toNat + upward.toNat)) := by
-  unfold leavesBand
-  simp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure, Except.pure,
-    addChecked]
-  by_cases fits : balance.toNat + downward.toNat < 2 ^ 64
-  · rw [ite_eq_left fits]
-    simp only [UInt64.lt_iff_toNat_lt, toNat_add_of_lt fits]
-    by_cases below : balance.toNat + downward.toNat < effectiveBalance.toNat
-    · simp only [below, ↓reduceIte, reduceCtorEq, false_iff, not_and]
-      intro _
-      omega
-    · simp only [below, ↓reduceIte]
-      by_cases fits' : effectiveBalance.toNat + upward.toNat < 2 ^ 64
-      · rw [ite_eq_left fits']
-        simp only [reduceCtorEq, false_iff, not_and]
-        intro _
-        omega
-      · rw [ite_eq_right fits']
-        simp only [Except.error.injEq]
-        constructor
-        · rintro rfl
-          exact ⟨rfl, .inr ⟨fits, Nat.le_of_not_lt below, Nat.le_of_not_lt fits'⟩⟩
-        · rintro ⟨rfl, _⟩
-          rfl
-  · rw [ite_eq_right fits]
-    simp only [Except.error.injEq]
-    constructor
-    · rintro rfl
-      exact ⟨rfl, .inl (Nat.le_of_not_lt fits)⟩
-    · rintro ⟨rfl, _⟩
-      rfl
-
 /-- An updated effective balance is the old one, or the balance rounded down and capped. -/
 theorem updatedEffectiveBalance_cases {largest balance effectiveBalance result : Gwei}
     (computed : updatedEffectiveBalance preset largest balance effectiveBalance = .ok result) :
@@ -1390,65 +1348,17 @@ theorem processParticipationRecordUpdates_eq (before : fork < .altair) :
 /-- Adding one to an epoch succeeds when the next epoch fits in 64 bits. -/
 private theorem liftArith_addChecked_one_ok {epoch : Epoch} (fits : epoch.toNat + 1 < 2 ^ 64) :
     liftAccessor (liftArith (addChecked epoch 1)) = .ok (epoch + 1) := by
-  unfold liftAccessor liftArith addChecked
-  rw [ite_eq_left (by simpa using fits)]
+  rw [addChecked_of_lt (by simpa using fits)]
   rfl
 
 /-- Adding one to an epoch overflows when the epoch is the largest 64-bit value. -/
 private theorem liftArith_addChecked_one_error {epoch : Epoch}
     (overflow : epoch.toNat + 1 = 2 ^ 64) :
     liftAccessor (liftArith (addChecked epoch 1)) = .error (.accessor (.arith .overflow)) := by
-  unfold liftAccessor liftArith addChecked
-  rw [ite_eq_right (by simpa using (by omega : ¬ epoch.toNat + 1 < 2 ^ 64))]
+  rw [addChecked_error_iff.mpr ⟨rfl, by simp; omega⟩]
   rfl
 
-/-- Writing to a zero-length circular rooted buffer fails with division by zero. -/
-private theorem writeCircularRooted_of_zero {α : Type} [SszType α] {n : UInt64}
-    (buffer : RootedVector α n.toNat) (i : UInt64) (value : α) (zero : n = 0) :
-    writeCircularRooted buffer i value = .error (.arith .divisionByZero) := by
-  simp [writeCircularRooted, zero]
-
-/-- Writing to a nonempty circular rooted buffer replaces the entry at the modular position. -/
-private theorem writeCircularRooted_of_ne_zero {α : Type} [SszType α] {n : UInt64}
-    (buffer : RootedVector α n.toNat) (i : UInt64) (value : α) (nonzero : n ≠ 0) :
-    writeCircularRooted buffer i value =
-      .ok (buffer.set (i % n).toNat value (toNat_mod_lt nonzero)) := by
-  simp [writeCircularRooted, nonzero]
-
-/-- Before Heze, the deposit vote reset succeeds whenever the next epoch fits in 64 bits. -/
-private theorem processEth1DataReset_of_fits (before : fork < .hegota)
-    (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64) :
-    processEth1DataReset before state =
-      if (getCurrentEpoch state + 1) % preset.EPOCHS_PER_ETH1_VOTING_PERIOD = 0
-      then .ok { state with eth1DataVotes := fun _ => ⟨#[], by simp⟩ }
-      else .ok state := by
-  unfold processEth1DataReset
-  rw [liftArith_addChecked_one_ok fits]
-  simp only [bind, Except.bind, pure, Except.pure]
-
-/-- Before Heze, the deposit vote reset overflows at the largest 64-bit epoch. -/
-private theorem processEth1DataReset_of_overflow (before : fork < .hegota)
-    (overflow : (getCurrentEpoch state).toNat + 1 = 2 ^ 64) :
-    processEth1DataReset before state = .error (.accessor (.arith .overflow)) := by
-  unfold processEth1DataReset
-  rw [liftArith_addChecked_one_error overflow]
-  rfl
-
-/-- Before Heze, the reset of the deposit votes fails only on 64-bit epoch overflow. -/
-theorem processEth1DataReset_eq_error_iff {hegota : fork < .hegota} {error : TransitionError} :
-    processEth1DataReset hegota state = .error error ↔
-      error = .accessor (.arith .overflow) ∧ (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by
-  by_cases fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64
-  · have noOverflow : ¬ (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by omega
-    rw [processEth1DataReset_of_fits hegota fits]
-    split <;> simp [noOverflow]
-  · have overflow : (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by
-      have := (getCurrentEpoch state).toNat_lt
-      omega
-    rw [processEth1DataReset_of_overflow hegota overflow]
-    simp [overflow, eq_comm]
-
-/-- The slashings reset succeeds when the next epoch fits and the buffer is nonempty. -/
+/-- When the next epoch fits and the slashings buffer is nonempty, the reset zeroes its entry. -/
 private theorem processSlashingsReset_of_fits
     (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64)
     (nonzero : preset.EPOCHS_PER_SLASHINGS_VECTOR ≠ 0) :
@@ -1463,7 +1373,7 @@ private theorem processSlashingsReset_of_fits
   rw [writeCircularRooted_of_ne_zero _ _ _ nonzero]
   rfl
 
-/-- The slashings reset fails with division by zero when the buffer length is zero. -/
+/-- When the next epoch fits, the slashings reset of an empty buffer divides by zero. -/
 private theorem processSlashingsReset_of_zero
     (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64)
     (zero : preset.EPOCHS_PER_SLASHINGS_VECTOR = 0) :
@@ -1471,7 +1381,7 @@ private theorem processSlashingsReset_of_zero
   unfold processSlashingsReset
   rw [liftArith_addChecked_one_ok fits]
   simp only [bind, Except.bind]
-  rw [writeCircularRooted_of_zero _ _ _ zero]
+  rw [writeCircularRooted_of_eq_zero _ _ _ zero]
   rfl
 
 /-- The slashings reset overflows at the largest 64-bit epoch. -/
@@ -1482,7 +1392,9 @@ private theorem processSlashingsReset_of_overflow
   rw [liftArith_addChecked_one_error overflow]
   rfl
 
-/-- The slashings reset fails only on 64-bit epoch overflow or a zero-length slashings buffer. -/
+/-- The slashings reset fails exactly on 64-bit epoch overflow or an empty slashings buffer.
+
+The overflow needs an epoch of one slot. -/
 theorem processSlashingsReset_eq_error_iff {error : TransitionError} :
     processSlashingsReset state = .error error ↔
       (error = .accessor (.arith .overflow) ∧ (getCurrentEpoch state).toNat + 1 = 2 ^ 64) ∨
@@ -1502,7 +1414,7 @@ theorem processSlashingsReset_eq_error_iff {error : TransitionError} :
     rw [processSlashingsReset_of_overflow overflow]
     simp [overflow, eq_comm]
 
-/-- The RANDAO mixes reset succeeds when the next epoch fits and the buffer is nonempty. -/
+/-- When the next epoch fits and the buffer of mixes is nonempty, the reset copies the mix. -/
 private theorem processRandaoMixesReset_of_fits
     (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64)
     (nonzero : preset.EPOCHS_PER_HISTORICAL_VECTOR ≠ 0) :
@@ -1524,7 +1436,7 @@ private theorem processRandaoMixesReset_of_fits
   rw [writeCircularRooted_of_ne_zero state.randaoMixes (getCurrentEpoch state + 1) _ nonzero]
   rfl
 
-/-- The RANDAO mixes reset fails with division by zero when the buffer length is zero. -/
+/-- When the next epoch fits, the RANDAO reset of an empty buffer of mixes divides by zero. -/
 private theorem processRandaoMixesReset_of_zero
     (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64)
     (zero : preset.EPOCHS_PER_HISTORICAL_VECTOR = 0) :
@@ -1545,7 +1457,9 @@ private theorem processRandaoMixesReset_of_overflow
   rw [liftArith_addChecked_one_error overflow]
   rfl
 
-/-- The RANDAO mixes reset fails only on 64-bit epoch overflow or a zero-length mixes buffer. -/
+/-- The RANDAO reset fails exactly on 64-bit epoch overflow or an empty buffer of mixes.
+
+The overflow needs an epoch of one slot. -/
 theorem processRandaoMixesReset_eq_error_iff {error : TransitionError} :
     processRandaoMixesReset state = .error error ↔
       (error = .accessor (.arith .overflow) ∧ (getCurrentEpoch state).toNat + 1 = 2 ^ 64) ∨

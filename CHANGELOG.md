@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, every error of the band test of the effective balances and of the slashings and RANDAO resets ([#6323](https://github.com/ethereum/EthLib/pull/6323)).
+  `Consensus/Proofs/Transition/HelperReads.lean`: `leavesBand_eq_error_iff` (new) shows that the band test fails exactly when a checked sum reaches `2^64`.
+  `Consensus/Proofs/Transition/EpochUpdates.lean`: `processSlashingsReset_eq_error_iff` and `processRandaoMixesReset_eq_error_iff` (new) show that each reset fails exactly on overflow of the next epoch, or else on a buffer of length zero.
+  `Consensus/Proofs/Accessors.lean`: `writeCircularRooted_of_ne_zero` and `writeCircularRooted_of_eq_zero` (new) give the result of a write to a circular buffer that keeps its tree.
 - In Lean, what the end of SELFDESTRUCT keeps and stops, and what a self-destructing account that names itself keeps ([#6322](https://github.com/ethereum/EthLib/pull/6322)).
   `Execution/Proofs/Evm/Instructions/SelfDestruct.lean`: `getAccount_selfdestructTransfer_self_of_glamsterdam` (new) shows that from Glamsterdam an account that names itself as beneficiary keeps its nonce, balance and code hash, and `selfdestructTransfer_self_of_glamsterdam` now follows from it.
   `finishSelfdestruct_balance_of_glamsterdam` (new) shows that from Glamsterdam the end of SELFDESTRUCT keeps the sum of the balances of the current account and the beneficiary, and every other account.
