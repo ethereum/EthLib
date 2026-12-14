@@ -3387,6 +3387,9 @@ touched fusaka EthLib.Consensus.BuilderBlobsBundle.names
 touched glamsterdam EthLib.Consensus.BuilderBlobsBundle.names
 touched hegota EthLib.Consensus.BuilderBlobsBundle.names
 touched pq EthLib.Consensus.BuilderBlobsBundle.names
+touched glamsterdam EthLib.Consensus.BuilderDepositRequests
+touched hegota EthLib.Consensus.BuilderDepositRequests
+touched pq EthLib.Consensus.BuilderDepositRequests
 characterized phase0 EthLib.Consensus.BuilderEntry.serves
 characterized altair EthLib.Consensus.BuilderEntry.serves
 characterized bellatrix EthLib.Consensus.BuilderEntry.serves
@@ -4624,6 +4627,7 @@ touched fusaka EthLib.Consensus.ExecutionPayloadHeader.upgrade
 touched glamsterdam EthLib.Consensus.ExecutionPayloadHeader.upgrade
 touched hegota EthLib.Consensus.ExecutionPayloadHeader.upgrade
 touched pq EthLib.Consensus.ExecutionPayloadHeader.upgrade
+touched hegota EthLib.Consensus.ExecutionRequests.activeFields
 touched glamsterdam EthLib.Consensus.ExecutionRequests.convert
 touched hegota EthLib.Consensus.ExecutionRequests.convert
 touched pq EthLib.Consensus.ExecutionRequests.convert
@@ -4676,6 +4680,14 @@ characterized fusaka EthLib.Consensus.ExecutionRequests.pqOnlyCount
 characterized glamsterdam EthLib.Consensus.ExecutionRequests.pqOnlyCount
 characterized hegota EthLib.Consensus.ExecutionRequests.pqOnlyCount
 characterized pq EthLib.Consensus.ExecutionRequests.pqOnlyCount
+touched phase0 EthLib.Consensus.ExecutionRequests.toFork
+touched altair EthLib.Consensus.ExecutionRequests.toFork
+touched bellatrix EthLib.Consensus.ExecutionRequests.toFork
+touched shapella EthLib.Consensus.ExecutionRequests.toFork
+touched dencun EthLib.Consensus.ExecutionRequests.toFork
+touched pectra EthLib.Consensus.ExecutionRequests.toFork
+touched fusaka EthLib.Consensus.ExecutionRequests.toFork
+touched glamsterdam EthLib.Consensus.ExecutionRequests.toFork
 touched hegota EthLib.Consensus.ExecutionRequests.toFork
 touched pq EthLib.Consensus.ExecutionRequests.toFork
 touched phase0 EthLib.Consensus.ExecutionRequests.typedLists
