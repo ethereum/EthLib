@@ -86,47 +86,59 @@ def runPrecompile (fork : Fork) (address : Nat) (evm : Evm fork Meter) : Option 
     | .error e => some (exceptionalHalt evm e)
     | .ok gas => some { evm with gas, output, running := false }
 
-/-- A precompile gives nothing, an exceptional halt, or a finished frame.
+/-- A precompile run gives a frame in one of three cases.
 
-Nothing means the address is no precompile. A failure or an unpaid price halts the frame. -/
-theorem runPrecompile_cases (address : Nat) (evm : Evm fork Meter) :
-    runPrecompile fork address evm = none ∨
-      runPrecompile fork address evm = some (exceptionalHalt evm (.precompile address)) ∨
-      (∃ e,
+A failure halts the frame, and a paid price stops it with the output of the precompile. -/
+theorem runPrecompile_eq_some_iff {address : Nat} {evm after : Evm fork Meter} :
+    runPrecompile fork address evm = some after ↔
+      -- A failed precompile halts the frame with the precompile error of its address.
+      (∃ e, Precompiles.run fork address evm.message.data (GasMeter.gasLeft evm.gas) =
+          some (.error e) ∧
+        after = exceptionalHalt evm (.precompile address)) ∨
+      -- A price that the meter cannot charge halts the frame with the error of the charge.
+      (∃ output e, Precompiles.run fork address evm.message.data (GasMeter.gasLeft evm.gas) =
+          some (.ok output) ∧
         GasMeter.charge evm.gas ((Precompiles.price fork address evm.message.data).getD 0) =
           .error e ∧
-        runPrecompile fork address evm = some (exceptionalHalt evm e)) ∨
-      (∃ gas output,
+        after = exceptionalHalt evm e) ∨
+      -- A paid price stops the frame with the charged meter and the output.
+      (∃ output gas, Precompiles.run fork address evm.message.data (GasMeter.gasLeft evm.gas) =
+          some (.ok output) ∧
         GasMeter.charge evm.gas ((Precompiles.price fork address evm.message.data).getD 0) =
           .ok gas ∧
-        runPrecompile fork address evm = some { evm with gas, output, running := false }) := by
+        after = { evm with gas, output, running := false }) := by
   unfold runPrecompile
-  split
-  · exact .inl rfl
-  · exact .inr (.inl rfl)
-  · split
-    · rename_i e he
-      exact .inr (.inr (.inl ⟨e, he, rfl⟩))
-    · rename_i gas hc
-      exact .inr (.inr (.inr ⟨gas, _, hc, rfl⟩))
+  constructor
+  · intro h
+    split at h
+    · cases h
+    · rename_i e hrun
+      cases h
+      exact .inl ⟨e, hrun, rfl⟩
+    · rename_i output hrun
+      split at h
+      · rename_i e hc
+        cases h
+        exact .inr (.inl ⟨output, e, hrun, hc, rfl⟩)
+      · rename_i gas hc
+        cases h
+        exact .inr (.inr ⟨output, gas, hrun, hc, rfl⟩)
+  · rintro (⟨_, hrun, rfl⟩ | ⟨_, _, hrun, hc, rfl⟩ | ⟨_, _, hrun, hc, rfl⟩)
+    · rw [hrun]
+    · simp only [hrun, hc]
+    · simp only [hrun, hc]
 
 /-- A precompile ends with no more gas than its frame. -/
 theorem gasHeld_runPrecompile_le [LawfulGasMeter Meter] {address : Nat}
     {evm after : Evm fork Meter} (h : runPrecompile fork address evm = some after) :
     GasMeter.gasHeld after.gas ≤ GasMeter.gasHeld evm.gas := by
-  rcases runPrecompile_cases address evm with hn | hh | ⟨_, _, hh⟩ | ⟨_, _, hc, hh⟩
-  · simp [hn] at h
-  · rw [hh] at h
-    cases h
-    simp only [exceptionalHalt, LawfulGasMeter.gasHeld_exhaust]
+  rcases runPrecompile_eq_some_iff.mp h with
+    ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, hc, rfl⟩
+  · rw [gasHeld_exceptionalHalt]
     exact Nat.zero_le _
-  · rw [hh] at h
-    cases h
-    simp only [exceptionalHalt, LawfulGasMeter.gasHeld_exhaust]
+  · rw [gasHeld_exceptionalHalt]
     exact Nat.zero_le _
-  · rw [hh] at h
-    cases h
-    exact Nat.le_trans (Nat.le_add_right _ _) (LawfulGasMeter.gasHeld_charge hc)
+  · exact Nat.le_trans (Nat.le_add_right _ _) (LawfulGasMeter.gasHeld_charge hc)
 
 /-- The address of the precompile that a message calls at fork `fork`, or none.
 

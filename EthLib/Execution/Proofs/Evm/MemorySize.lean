@@ -99,17 +99,8 @@ theorem size_runFrame_step_mod [LawfulGasMeter Meter] {bound : Nat}
 /-- A precompile keeps the memory of its frame. -/
 theorem memory_runPrecompile {address : Nat} {evm after : Evm fork Meter}
     (h : runPrecompile fork address evm = some after) : after.memory = evm.memory := by
-  rcases runPrecompile_cases address evm with hn | hh | ⟨_, _, hh⟩ | ⟨_, _, _, hh⟩
-  · simp [hn] at h
-  · rw [hh] at h
-    cases h
-    rfl
-  · rw [hh] at h
-    cases h
-    rfl
-  · rw [hh] at h
-    cases h
-    rfl
+  rcases runPrecompile_eq_some_iff.mp h with
+    ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> rfl
 
 /-- The deposit of the code keeps the memory of the frame that ends the init code. -/
 theorem memory_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}

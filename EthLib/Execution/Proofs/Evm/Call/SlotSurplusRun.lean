@@ -170,17 +170,11 @@ private theorem frameRel_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork St
 private theorem paysSlots_runPrecompile {address : Nat} {evm after : Evm fork StateGasMeter}
     (herr : evm.error = none) (h : runPrecompile fork address evm = some after) :
     PaysSlots evm after := by
-  rcases runPrecompile_cases address evm with hn | hh | ⟨_, _, hh⟩ | ⟨_, _, hc, hh⟩
-  · simp [hn] at h
-  · rw [hh] at h
-    cases h
-    exact paysSlots_exceptionalHalt _ _ _
-  · rw [hh] at h
-    cases h
-    exact paysSlots_exceptionalHalt _ _ _
-  · rw [hh] at h
-    cases h
-    -- A charge of execution gas keeps the net state gas.
+  rcases runPrecompile_eq_some_iff.mp h with
+    ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, hc, rfl⟩
+  · exact paysSlots_exceptionalHalt _ _ _
+  · exact paysSlots_exceptionalHalt _ _ _
+  · -- A charge of execution gas keeps the net state gas.
     exact Or.inr ⟨fun hf => hf.2.1 herr, fun _ =>
       ⟨herr, by unfold slotSurplus; rw [StateGasMeter.stateGasUsed_charge hc]⟩⟩
 
