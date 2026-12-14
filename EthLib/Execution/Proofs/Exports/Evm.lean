@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.Bytes
 public import EthLib.Execution.Exports.Evm
 import all EthLib.Base.Exports.Result
 import EthLib.Base.Proofs.CodeInjective
+import EthLib.Execution.Proofs.Evm.Op
 
 /-!
 # Proofs: `Execution.Exports.Evm`
@@ -14,7 +15,9 @@ An argument of the wrong length gives the error of that argument.
 
 Too many operands, or an opcode that pushes no word of its operands alone, fail with code 0.
 
-DUPN, SWAPN and EXCHANGE give the depths that their immediate byte encodes, or fail with code 0.
+DUPN, SWAPN and EXCHANGE give the depths that their immediate byte encodes.
+
+A byte that encodes none, or any other opcode, fails with code 0.
 
 Arguments of the right lengths or counts give the result that the operation computes from them.
 
@@ -76,17 +79,23 @@ theorem wordOpOf_eq_ok {opcode : UInt8} {operands : List U256} {op : Op} {w : U2
     wordOpOf (opcode, operands) = .ok w := by
   rw [wordOpOf_eq_of_length_le h, hop, Option.bind_some, hw]
 
-/-- With at most three operands, an opcode with no word of its operands alone fails with code 0. -/
-theorem wordOpOf_eq_error_of_wordOp_eq_none {opcode : UInt8} {operands : List U256}
+/-- An opcode outside `0x01..0x0b` and `0x10..0x1e` fails with code 0 for at most three operands. -/
+theorem wordOpOf_eq_error_of_not_mem {opcode : UInt8} {operands : List U256}
     (h : operands.length ≤ 3)
-    (hw : ∀ op, Op.decode opcode = some op →
-      wordOp op (operands.getD 0 0) (operands.getD 1 0) (operands.getD 2 0) = none) :
+    (hb : ¬((0x01 ≤ opcode ∧ opcode ≤ 0x0b) ∨ (0x10 ≤ opcode ∧ opcode ≤ 0x1e))) :
     wordOpOf (opcode, operands) =
       .error (0, s!"opcode {opcode} does not push a word of its operands alone") := by
   rw [wordOpOf_eq_of_length_le h]
   cases hop : Op.decode opcode with
   | none => rfl
-  | some op => rw [Option.bind_some, hw op hop]
+  | some op =>
+    -- The decoded instruction has the byte of the opcode, which lies outside both ranges.
+    cases hw : wordOp op (operands.getD 0 0) (operands.getD 1 0) (operands.getD 2 0) with
+    | none => rw [Option.bind_some, hw]
+    | some w =>
+      have hs := (wordOp_isSome_iff op _ _ _).mp (by rw [hw]; rfl)
+      rw [Op.toByte_of_decode hop] at hs
+      exact (hb hs).elim
 
 /-! ## Immediate depths -/
 
