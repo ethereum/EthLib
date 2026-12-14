@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the finalized checkpoint of a validated run from genesis is slack-finalized in the Casper FFG model, with weights from that run and the votes of the blocks between its consecutive states ([#6345](https://github.com/ethereum/EthLib/pull/6345)).
+  `Run.checkpointWeights` (new, `Consensus/Proofs/Transition/FfgRun.lean`) takes the effective balances just before a step of the run moves the epoch, when that state records the checkpoint root for its current or previous epoch.
+  `Run.stepVotes` (new, same file) takes the votes of any block that leads from one state of the run to the next.
+  `Run.slackFinalized` (new, same file) needs the stake and root order bounds only on the steps of the run.
+
 - In Python, `execution.trie.verify_account_proof_for` checks an `eth_getProof` result against the requested address and storage keys as well as a trusted state root ([#6348](https://github.com/ethereum/EthLib/pull/6348)).
   The caller supplies the address and keys as the hex strings of the request.
   A different address raises `TrieError` with code 601, and different keys with code 602.
