@@ -81,75 +81,76 @@ theorem setStorage_eq_error_iff (tx : TransactionState) (address : Address) (key
     simp only [Option.isNone_iff_eq_none] at hsome
     simp [reduceCtorEq, hsome]
 
+/-- A storage write succeeds exactly when the address has an account.
+
+It then records the read of the account and writes the word at the key. -/
+theorem setStorage_eq_ok_iff (tx tx' : TransactionState) (address : Address) (key : Bytes32)
+    (value : U256) :
+    tx.setStorage address key value = .ok tx' ↔
+      tx.getAccountOptional address ≠ none ∧
+        tx' = { tx.recordAccountRead address with
+          storageWrites := tx.storageWrites.insert address
+            ((tx.storageWrites.getD address ∅).insert key value) } := by
+  unfold setStorage
+  split
+  · rename_i hnone
+    simp [Option.isNone_iff_eq_none.mp hnone]
+  · rename_i hsome
+    simp only [Option.isNone_iff_eq_none] at hsome
+    simp only [Except.ok.injEq, ne_eq, hsome, not_false_eq_true, true_and]
+    exact eq_comm
+
 /-- A storage write keeps the block of the state. -/
 theorem parent_setStorage {tx tx' : TransactionState} {address : Address} {key : Bytes32}
     {value : U256} (h : tx.setStorage address key value = .ok tx') : tx'.parent = tx.parent := by
-  rcases setStorage_cases tx address key value with ⟨-, he⟩ | ⟨-, hw⟩
-  · simp [he] at h
-  · rw [hw] at h
-    cases h
-    rfl
+  obtain ⟨-, rfl⟩ := (setStorage_eq_ok_iff ..).1 h
+  rfl
 
 /-- A storage write keeps the code of every code hash. -/
 theorem getCode_setStorage {tx tx' : TransactionState} {address : Address} {key : Bytes32}
     {value : U256} (h : tx.setStorage address key value = .ok tx') (codeHash : Hash32) :
     tx'.getCode codeHash = tx.getCode codeHash := by
-  rcases setStorage_cases tx address key value with ⟨-, he⟩ | ⟨-, hw⟩
-  · simp [he] at h
-  · rw [hw] at h
-    cases h
-    rfl
+  obtain ⟨-, rfl⟩ := (setStorage_eq_ok_iff ..).1 h
+  rfl
 
 /-- Reading the word just written gives it. -/
 theorem getStorage_setStorage_self {tx tx' : TransactionState} {address : Address}
     {key : Bytes32} {value : U256} (h : tx.setStorage address key value = .ok tx') :
     tx'.getStorage address key = value := by
-  unfold setStorage at h
-  split at h
-  · cases h
-  · cases h
-    simp [getStorage, StorageMap.slot]
+  obtain ⟨-, rfl⟩ := (setStorage_eq_ok_iff ..).1 h
+  simp [getStorage, StorageMap.slot]
 
 /-- A storage write leaves every other key of every address. -/
 theorem getStorage_setStorage_of_ne {tx tx' : TransactionState} {address other : Address}
     {key otherKey : Bytes32} {value : U256} (h : tx.setStorage address key value = .ok tx')
     (hne : other ≠ address ∨ otherKey ≠ key) :
     tx'.getStorage other otherKey = tx.getStorage other otherKey := by
-  unfold setStorage at h
-  split at h
-  · cases h
-  · cases h
-    rcases hne with hne | hne
+  obtain ⟨-, rfl⟩ := (setStorage_eq_ok_iff ..).1 h
+  rcases hne with hne | hne
+  · simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
+      Ne.symm hne] <;> rfl
+  · by_cases haddress : other = address
+    · subst haddress
+      simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
+        Ne.symm hne, Std.ExtTreeMap.getD_eq_getD_getElem?] <;> try rfl
+      cases tx.storageWrites[other]? <;> simp <;> rfl
     · simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
-        Ne.symm hne] <;> rfl
-    · by_cases haddress : other = address
-      · subst haddress
-        simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
-          Ne.symm hne, Std.ExtTreeMap.getD_eq_getD_getElem?] <;> try rfl
-        cases tx.storageWrites[other]? <;> simp <;> rfl
-      · simp [getStorage, StorageMap.slot, recordAccountRead, Std.ExtTreeMap.getElem?_insert,
-          Ne.symm haddress] <;> rfl
+        Ne.symm haddress] <;> rfl
 
 /-- A storage write leaves every word of the transient storage. -/
 theorem getTransientStorage_setStorage {tx tx' : TransactionState} {address : Address}
     {key : Bytes32} {value : U256} (h : tx.setStorage address key value = .ok tx')
     (other : Address) (otherKey : Bytes32) :
     tx'.getTransientStorage other otherKey = tx.getTransientStorage other otherKey := by
-  rcases setStorage_cases tx address key value with ⟨-, he⟩ | ⟨-, hw⟩
-  · simp [he] at h
-  · rw [hw] at h
-    cases h
-    rfl
+  obtain ⟨-, rfl⟩ := (setStorage_eq_ok_iff ..).1 h
+  rfl
 
 /-- A storage write leaves the words before the transaction. -/
 theorem getStorageOriginal_setStorage {tx tx' : TransactionState} {address : Address}
     {key : Bytes32} {value : U256} (h : tx.setStorage address key value = .ok tx') :
     tx'.getStorageOriginal = tx.getStorageOriginal := by
-  rcases setStorage_cases tx address key value with ⟨-, he⟩ | ⟨-, hw⟩
-  · simp [he] at h
-  · rw [hw] at h
-    cases h
-    rfl
+  obtain ⟨-, rfl⟩ := (setStorage_eq_ok_iff ..).1 h
+  rfl
 
 /-- After a wipe, every word of the storage of the address is zero. -/
 theorem getStorage_destroyStorage (tx : TransactionState) (address : Address) (key : Bytes32) :
@@ -674,11 +675,8 @@ theorem createdAccounts_moveEther {fork : Fork} {tx tx' : TransactionState}
 theorem createdAccounts_setStorage {tx tx' : TransactionState} {address : Address}
     {key : Bytes32} {value : U256} (h : tx.setStorage address key value = .ok tx') :
     tx'.createdAccounts = tx.createdAccounts := by
-  rcases setStorage_cases tx address key value with ⟨-, he⟩ | ⟨-, hw⟩
-  · simp [he] at h
-  · rw [hw] at h
-    cases h
-    rfl
+  obtain ⟨-, rfl⟩ := (setStorage_eq_ok_iff ..).1 h
+  rfl
 
 /-- A new code keeps the record of the accounts that the transaction created. -/
 theorem createdAccounts_setCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
@@ -1325,11 +1323,8 @@ It keeps the storage reads. -/
 theorem reads_setStorage {tx tx' : TransactionState} {address : Address} {key : Bytes32}
     {value : U256} (h : tx.setStorage address key value = .ok tx') :
     tx'.accountReads = tx.accountReads.insert address ∧ tx'.storageReads = tx.storageReads := by
-  rcases setStorage_cases tx address key value with ⟨-, he⟩ | ⟨-, hw⟩
-  · simp [he] at h
-  · rw [hw] at h
-    cases h
-    exact ⟨rfl, rfl⟩
+  obtain ⟨-, rfl⟩ := (setStorage_eq_ok_iff ..).1 h
+  exact ⟨rfl, rfl⟩
 
 /-- A written account exists, so it is empty exactly when it is the empty account. -/
 private theorem accountExistsAndIsEmpty_setAccount_self (tx : TransactionState)
@@ -1772,20 +1767,15 @@ theorem reads_incorporateTxIntoBlock (tx : TransactionState) :
 /-- A storage write to an address with an account succeeds. -/
 theorem exists_setStorage {tx : TransactionState} {address : Address} (key : Bytes32)
     (value : U256) (h : (tx.getAccountOptional address).isSome = true) :
-    ∃ tx', tx.setStorage address key value = .ok tx' := by
-  unfold setStorage
-  rw [ite_eq_right (by simpa [Option.isNone_iff_eq_none, Option.isSome_iff_ne_none] using h)]
-  exact ⟨_, rfl⟩
+    ∃ tx', tx.setStorage address key value = .ok tx' :=
+  ⟨_, (setStorage_eq_ok_iff ..).2 ⟨Option.isSome_iff_ne_none.mp h, rfl⟩⟩
 
 /-- A storage write leaves the account of every address. -/
 theorem getAccountOptional_setStorage {tx tx' : TransactionState} {address other : Address}
     {key : Bytes32} {value : U256} (h : tx.setStorage address key value = .ok tx') :
     tx'.getAccountOptional other = tx.getAccountOptional other := by
-  rcases setStorage_cases tx address key value with ⟨-, he⟩ | ⟨-, hw⟩
-  · simp [he] at h
-  · rw [hw] at h
-    cases h
-    rfl
+  obtain ⟨-, rfl⟩ := (setStorage_eq_ok_iff ..).1 h
+  rfl
 
 /-- Recording a storage read twice records it once. -/
 theorem recordStorageRead_recordStorageRead (tx : TransactionState) (address : Address)

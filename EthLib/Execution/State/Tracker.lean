@@ -320,23 +320,6 @@ def setStorage (tx : TransactionState) (address : Address) (key : Bytes32) (valu
       storageWrites := tx.storageWrites.insert address
         ((tx.storageWrites.getD address ∅).insert key value) }
 
-/-- A storage write fails for an absent account, or records the read and writes the word. -/
-theorem setStorage_cases (tx : TransactionState) (address : Address) (key : Bytes32)
-    (value : U256) :
-    ((tx.getAccountOptional address).isNone = true ∧
-        tx.setStorage address key value = .error (.noAccount address)) ∨
-      ((tx.getAccountOptional address).isNone = false ∧
-        tx.setStorage address key value =
-          .ok { tx.recordAccountRead address with
-            storageWrites := (tx.recordAccountRead address).storageWrites.insert address
-              (((tx.recordAccountRead address).storageWrites.getD address ∅).insert key
-                value) }) := by
-  unfold setStorage
-  split
-  · exact .inl ⟨‹_›, rfl⟩
-  · rename_i h
-    exact .inr ⟨Bool.eq_false_iff.mpr h, rfl⟩
-
 /-- Wipe the storage of an address: drop its writes, and hide every earlier word.
 
 The keys it wrote become reads, so a wiped slot still counts as accessed. -/

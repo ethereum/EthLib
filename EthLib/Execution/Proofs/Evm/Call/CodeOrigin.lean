@@ -102,11 +102,8 @@ theorem codeWrites_touchAccount (tx : TransactionState) (address : Address) :
 theorem codeWrites_setStorage {tx tx' : TransactionState} {address : Address} {key : Bytes32}
     {value : U256} (h : tx.setStorage address key value = .ok tx') :
     tx'.codeWrites = tx.codeWrites := by
-  unfold TransactionState.setStorage at h
-  split at h
-  · cases h
-  · cases h
-    rfl
+  obtain ⟨-, rfl⟩ := (TransactionState.setStorage_eq_ok_iff ..).1 h
+  rfl
 
 /-- A write of code keeps the written codes, or adds the code under one hash. -/
 theorem codeWrites_setCode {tx tx' : TransactionState} {address : Address} {code : ByteArray}
@@ -187,11 +184,8 @@ private theorem KeepsCodeOrigin.selfdestructTransfer {tx tx' : TransactionState}
 private theorem KeepsCodeOrigin.setStorage {tx tx' : TransactionState} {address : Address}
     {key : Bytes32} {value : U256} (h : tx.setStorage address key value = .ok tx') :
     KeepsCodeOrigin tx tx' := by
-  unfold TransactionState.setStorage at h
-  split at h
-  · cases h
-  · cases h
-    exact KeepsCodeOrigin.refl tx
+  obtain ⟨-, rfl⟩ := (TransactionState.setStorage_eq_ok_iff ..).1 h
+  exact KeepsCodeOrigin.refl tx
 
 /-- A write of code keeps the origin of the code hashes.
 

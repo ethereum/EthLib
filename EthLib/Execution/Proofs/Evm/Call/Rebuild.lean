@@ -313,10 +313,7 @@ theorem RebuildState.setStorage {block : BlockState} {tx tx' : TransactionState}
     intro other
     simp only [TransactionState.getAccount, TransactionState.getAccountOptional_setStorage h]
   refine ⟨?_, keepsNonceOrCode_setStorage h⟩
-  unfold TransactionState.setStorage at h
-  split at h
-  · cases h
-  cases h
+  obtain ⟨-, rfl⟩ := (TransactionState.setStorage_eq_ok_iff ..).1 h
   refine ⟨⟨valid.parent, valid.code, fun other hnot => ?_, valid.clears,
     valid.delegations.congr hacc⟩, valid.created⟩
   have hnot' : ¬HasNonceOrCode tx other :=
@@ -324,9 +321,8 @@ theorem RebuildState.setStorage {block : BlockState} {tx tx' : TransactionState}
   have hne : other ≠ address := fun heq => hnot' (heq ▸ hnc)
   obtain ⟨hb0, hslot⟩ := valid.plain other hnot'
   refine ⟨hb0, fun slot => ?_⟩
-  simp only [StorageMap.slot, TransactionState.recordAccountRead,
-    Std.ExtTreeMap.getElem?_insert, Std.compare_eq_iff_eq, eq_comm (a := address),
-    hne, ↓reduceIte]
+  simp only [StorageMap.slot, Std.ExtTreeMap.getElem?_insert, Std.compare_eq_iff_eq,
+    eq_comm (a := address), hne, ↓reduceIte]
   exact hslot slot
 
 /-- Writing transient storage keeps the rebuild property. -/
