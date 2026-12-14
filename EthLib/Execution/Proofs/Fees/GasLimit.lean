@@ -12,6 +12,8 @@ The theorems bound how far the rule lets blocks move the gas limit.
 The highest limit after a parent's limit is the greatest that the rule accepts.
 
 They also show that a gas limit toward a target follows the rule.
+
+They give the parent limits after which the rule accepts some gas limit.
 -/
 
 @[expose] public section
@@ -29,6 +31,24 @@ theorem checkGasLimit_iff (gasLimit parentGasLimit : Nat) :
   simp only [Bool.and_eq_true, and_assoc]
   exact ⟨fun ⟨a, b, c⟩ => ⟨of_decide_eq_true a, of_decide_eq_true b, of_decide_eq_true c⟩,
     fun ⟨a, b, c⟩ => ⟨decide_eq_true a, decide_eq_true b, decide_eq_true c⟩⟩
+
+/-- The rule accepts some gas limit exactly when the parent's is at least 4997. -/
+theorem exists_checkGasLimit_iff (parentGasLimit : Nat) :
+    (∃ gasLimit, checkGasLimit gasLimit parentGasLimit = true) ↔ 4997 ≤ parentGasLimit := by
+  constructor
+  · rintro ⟨gasLimit, hCheck⟩
+    have hBounds := (checkGasLimit_iff gasLimit parentGasLimit).mp hCheck
+    -- Below 4997 the upper bound `p + p / 1024` is at most 5000, so the minimum is out of reach.
+    omega
+  · intro hParent
+    -- Use the parent's limit if it reaches the minimum, and the minimum otherwise.
+    exact ⟨max 5000 parentGasLimit, (checkGasLimit_iff _ _).mpr (by omega)⟩
+
+/-- The rule rejects every gas limit when the parent's is below 4997. -/
+theorem checkGasLimit_eq_false_of_lt {gasLimit parentGasLimit : Nat}
+    (hParent : parentGasLimit < 4997) : checkGasLimit gasLimit parentGasLimit = false :=
+  Bool.eq_false_iff.mpr fun hCheck =>
+    absurd ((exists_checkGasLimit_iff parentGasLimit).mp ⟨gasLimit, hCheck⟩) (by omega)
 
 /-- After a parent's limit of at least 5000, the rule accepts the highest limit. -/
 theorem checkGasLimit_of_maxGasLimitAfter {parent high : UInt64}
@@ -123,6 +143,8 @@ theorem le_pow_mul_of_checkGasLimit (limit : Nat → Nat) :
 
 The first London block may double a parent's gas limit of at least 2500.
 
+It admits a gas limit from a parent's limit of 2499, and the doubled one from 2500.
+
 No block after a London parent may double a positive gas limit.
 -/
 
@@ -141,6 +163,23 @@ theorem parentGasLimitForCheck_of_not_first_london
     (h : ¬(parentFork < .london ∧ .london ≤ fork)) (parentGasLimit : Nat) :
     parentGasLimitForCheck parentFork fork parentGasLimit = parentGasLimit := by
   simp only [parentGasLimitForCheck, h, ↓reduceIte]
+
+/-- The first London block admits a gas limit exactly when the parent's is at least 2499. -/
+theorem exists_checkGasLimitAcross_iff_of_first_london (hParent : parentFork < .london)
+    (hFork : .london ≤ fork) (parentGasLimit : Nat) :
+    (∃ gasLimit, checkGasLimitAcross parentFork fork gasLimit parentGasLimit = true) ↔
+      2499 ≤ parentGasLimit := by
+  simp only [checkGasLimitAcross, parentGasLimitForCheck_of_first_london hParent hFork,
+    exists_checkGasLimit_iff]
+  omega
+
+/-- Any other block admits a gas limit exactly when the parent's is at least 4997. -/
+theorem exists_checkGasLimitAcross_iff_of_not_first_london
+    (h : ¬(parentFork < .london ∧ .london ≤ fork)) (parentGasLimit : Nat) :
+    (∃ gasLimit, checkGasLimitAcross parentFork fork gasLimit parentGasLimit = true) ↔
+      4997 ≤ parentGasLimit := by
+  simpa only [checkGasLimitAcross, parentGasLimitForCheck_of_not_first_london h] using
+    exists_checkGasLimit_iff parentGasLimit
 
 /-- Once the parent is at London or later, the rule is the plain rule. -/
 theorem checkGasLimitAcross_of_london_le (h : .london ≤ parentFork)
