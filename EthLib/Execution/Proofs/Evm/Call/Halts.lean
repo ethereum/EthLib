@@ -161,6 +161,7 @@ private theorem errKept_storage {op : Op}
   pick_tac storageStep
   case sload => errkept_tac
   case sstore =>
+    -- SSTORE starts from its successful walk instead of unfolding the instruction.
     obtain ⟨-, _, _, _, _, h1, h2, -, h⟩ := sstoreStep_eq_ok h
     rcases h with ⟨_, _, _, h4, h5, -, -, rfl⟩ | ⟨e, keep, rfl⟩
     · left
