@@ -164,6 +164,13 @@ def computeCells (blob : Blob) : Except KzgError (Array Cell) := do
   return cellsOfExtendedEvaluations (extendedEvaluations (polynomialEvalToCoeff polynomial hsize)
     (by rw [size_polynomialEvalToCoeff, hsize]; decide))
 
+/-- With at most 8192 coefficients, FK20 needs no more shifts than the 128 cells. -/
+theorem shifts_le_cells_per_ext_blob {sz : Nat} (hsz : sz ≤ FIELD_ELEMENTS_PER_EXT_BLOB) :
+    (sz + FIELD_ELEMENTS_PER_CELL - 1) / FIELD_ELEMENTS_PER_CELL - 1 ≤ CELLS_PER_EXT_BLOB := by
+  have hbound : sz ≤ 8192 := hsz
+  show (sz + 64 - 1) / 64 - 1 ≤ 128
+  omega
+
 /-- Compute cells and proofs for a polynomial in coefficient form.
 
 It rejects a polynomial of more than 4160 coefficients.
@@ -177,9 +184,9 @@ def computeCellsAndKzgProofsPolynomialcoeff (setup : TrustedSetup)
   let size := polynomialCoeff.size
   -- The quotient for a cell has `size - 64` coefficients when `size` is at least 64.
   --
-  -- It must fit the 4096 points of the monomial setup.
+  -- The source combines it with the 4096 points of the monomial setup.
   --
-  -- A longer quotient would have more coefficients than the setup has points.
+  -- Its length check fails for a longer quotient.
   if hsize : FIELD_ELEMENTS_PER_BLOB + n < size then
     throw (.lincombLengthMismatch FIELD_ELEMENTS_PER_BLOB (size - n))
   else
@@ -245,10 +252,10 @@ def computeCellsAndKzgProofsPolynomialcoeff (setup : TrustedSetup)
     let padded := hs ++ Array.replicate (CELLS_PER_EXT_BLOB - hs.size) Bls.G1.zero
     bitReversalPermutation (fftG1 padded (computeRootsOfUnity CELLS_PER_EXT_BLOB))
       (by
-        have hshifts : shifts ≤ CELLS_PER_EXT_BLOB := by
-          simp only [shifts, size, n, CELLS_PER_EXT_BLOB, FIELD_ELEMENTS_PER_EXT_BLOB,
-            FIELD_ELEMENTS_PER_BLOB, FIELD_ELEMENTS_PER_CELL] at hsize ⊢
-          omega
+        have hshifts : shifts ≤ CELLS_PER_EXT_BLOB := shifts_le_cells_per_ext_blob (by
+          simp only [size, n, FIELD_ELEMENTS_PER_EXT_BLOB, FIELD_ELEMENTS_PER_BLOB,
+            FIELD_ELEMENTS_PER_CELL] at hsize ⊢
+          omega)
         simp only [padded, hs, tasks, size_fftG1, Array.size_append, Array.size_map,
           Array.size_range, Array.size_replicate, Nat.add_sub_of_le hshifts]
         decide)).get

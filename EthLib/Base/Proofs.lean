@@ -33,6 +33,7 @@ public import EthLib.Base.Proofs.Pow
 public import EthLib.Base.Proofs.Toolchain.ArrayBinSearch
 public import EthLib.Base.Proofs.Toolchain.JsonBasic
 public import EthLib.Base.Proofs.Toolchain.ListControl
+public import EthLib.Base.Proofs.Toolchain.NatPower2
 public import EthLib.Base.Proofs.U256
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Base.Proofs.Word32

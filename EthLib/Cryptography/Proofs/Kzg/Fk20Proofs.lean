@@ -543,20 +543,11 @@ theorem dividePolynomialcoeff_binomialVanishing {f : PolynomialCoeff} {n : Nat}
 The operation is stated through its body, a plain function of the setup and the coefficients.
 -/
 
-/-- With at most 8192 coefficients, FK20 needs at most 128 shifts. -/
-private theorem shifts_le_cells_per_ext_blob {sz : Nat}
-    (hsz : sz ≤ FIELD_ELEMENTS_PER_EXT_BLOB) :
-    (sz + FIELD_ELEMENTS_PER_CELL - 1) / FIELD_ELEMENTS_PER_CELL - 1 ≤ CELLS_PER_EXT_BLOB := by
-  have hbound : sz ≤ 8192 := hsz
-  show (sz + 64 - 1) / 64 - 1 ≤ 128
-  omega
-
 /-- The cells and proofs of a polynomial in coefficient form, as a plain value.
 
 Tasks reduce to the identity, so the operation returns this value.
 
-It is empty above 8192 coefficients; the operation uses it only up to 4160.
--/
+It is empty above 8192 coefficients; the operation uses it only up to 4160. -/
 def fk20CellsAndProofs (setup : TrustedSetup) (polynomialCoeff : PolynomialCoeff) :
     Array Cell × Array KZGProof :=
   if hp : polynomialCoeff.size ≤ FIELD_ELEMENTS_PER_EXT_BLOB then
@@ -595,7 +586,7 @@ theorem computeCellsAndKzgProofsPolynomialcoeff_eq (setup : TrustedSetup)
 /-- Above 4160 coefficients, the cell operation on coefficients fails.
 
 The quotient for a cell would have more coefficients than the setup has points. -/
-theorem computeCellsAndKzgProofsPolynomialcoeff_of_lt (setup : TrustedSetup)
+theorem computeCellsAndKzgProofsPolynomialcoeff_eq_error (setup : TrustedSetup)
     {polynomialCoeff : PolynomialCoeff}
     (hp : FIELD_ELEMENTS_PER_BLOB + FIELD_ELEMENTS_PER_CELL < polynomialCoeff.size) :
     computeCellsAndKzgProofsPolynomialcoeff setup polynomialCoeff =

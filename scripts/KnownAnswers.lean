@@ -156,6 +156,9 @@ def kzgTrustedSetup : IO Tally := do
     let raw := Cryptography.Kzg.fftG1 setup.g1Monomial.toArray invRoots
     let scaled := raw.map fun p => Cryptography.Bls.G1.mul p invN
     let expectedBrp := Cryptography.Kzg.BitReversal.bitReversalPermutation scaled
+      (by
+        simp only [scaled, raw, Array.size_map, Cryptography.Kzg.size_fftG1, Vector.size_toArray]
+        decide)
     for i in [:n] do
       let actual := Cryptography.Bls.G1.compress setup.g1LagrangeBrp.toArray[i]!
       let expected := Cryptography.Bls.G1.compress expectedBrp[i]!

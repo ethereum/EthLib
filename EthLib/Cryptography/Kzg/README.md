@@ -160,6 +160,7 @@ The permutation takes only arrays whose size is zero or a power of two (`IsBitRe
 Reversing the bits of an index below `2^k` twice returns it (`reverseBits_reverseBits`).
 So the bit-reversal permutation of an array of `2^k` elements is its own inverse.
 The theorem is `bitReversalPermutation_bitReversalPermutation`.
+At every such size the output is a permutation of the input (`bitReversalPermutation_perm`).
 
 **Evaluation.**
 A proof opens the polynomial at a point `z`.

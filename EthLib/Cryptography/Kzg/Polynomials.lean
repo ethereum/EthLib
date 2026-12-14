@@ -273,7 +273,7 @@ def blobToPolynomial (blob : Blob) : Except KzgError Polynomial :=
 
 The size is zero or a power of two, as the permutation needs.
 
-For a literal size, the call proves it when the proof is left out. -/
+When the proof is left out, `decide` supplies it, which works for a literal size. -/
 def rootsOfUnityBrp (size : Nat) (hsize : IsBitReversalSize size := by decide) : Array Fr :=
   bitReversalPermutation (computeRootsOfUnity size) (by rwa [size_computeRootsOfUnity])
 

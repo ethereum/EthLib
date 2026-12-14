@@ -1,7 +1,8 @@
 module
 
 public import EthLib.Cryptography.Kzg.BitReversal
-public import Mathlib.Data.List.FinRange
+import Mathlib.Data.List.FinRange
+import EthLib.Base.Proofs.Toolchain.NatPower2
 
 /-!
 # Proofs: bit reversal
@@ -74,34 +75,15 @@ theorem reverseBits_reverseBits {n k : Nat} (h : n < 2 ^ k) :
     exact (Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le h
       (Nat.pow_le_pow_right (by omega) (Nat.le_of_not_lt hi)))).symm
 
-/-- The sizes the permutation takes are exactly zero and the powers of two.
-
-At every other size the permutation has no value, as the reversal of a size-3 array has none. -/
+/-- The sizes the permutation takes are exactly zero and the powers of two. -/
 theorem isBitReversalSize_iff {n : Nat} :
     IsBitReversalSize n ↔ n = 0 ∨ ∃ k, n = 2 ^ k := by
-  constructor
-  · intro h
-    rcases Nat.eq_zero_or_pos n with h0 | hpos
-    · exact .inl h0
-    refine .inr ⟨n.log2, ?_⟩
-    have hle : 2 ^ n.log2 ≤ n := Nat.log2_self_le (Nat.ne_of_gt hpos)
-    have hlt : n < 2 ^ (n.log2 + 1) := Nat.lt_log2_self
-    refine (Nat.eq_or_lt_of_le hle).elim Eq.symm fun hgt => absurd h ?_
-    -- Both `n` and `n - 1` lie in `[2^k, 2^(k+1))`, so both have bit `k`, for `k = log2 n`.
-    have hbit : ∀ m, 2 ^ n.log2 ≤ m → m < 2 ^ (n.log2 + 1) → m.testBit n.log2 = true := by
-      intro m hm1 hm2
-      have hrest : m - 2 ^ n.log2 < 2 ^ n.log2 := by rw [Nat.pow_succ] at hm2; omega
-      rw [show m = 2 ^ n.log2 + (m - 2 ^ n.log2) by omega, Nat.testBit_two_pow_add_eq,
-        Nat.testBit_lt_two_pow hrest]
-      rfl
-    intro hand
-    have := congrArg (Nat.testBit · n.log2) hand
-    simp only [Nat.testBit_and, hbit n hle hlt, hbit (n - 1) (by omega) (by omega),
-      Nat.zero_testBit] at this
-    exact Bool.noConfusion this
-  · rintro (h0 | ⟨k, rfl⟩)
-    · subst h0; decide
-    · exact isBitReversalSize_two_pow k
+  by_cases h0 : n = 0
+  · subst h0
+    exact ⟨fun _ => .inl rfl, fun _ => by decide⟩
+  · rw [IsBitReversalSize, Nat.and_sub_one_eq_zero_iff_isPowerOfTwo h0,
+      Base.Toolchain.Nat.isPowerOfTwo_iff]
+    exact ⟨Or.inr, fun h => h.resolve_left h0⟩
 
 /-- The permutation keeps the size. -/
 theorem size_bitReversalPermutation {α : Type _} (seq : Array α)
