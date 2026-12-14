@@ -316,12 +316,12 @@ theorem processPendingDeposits_carries_available_of_exiting_prefix_below_limit
         depositTargetStatus state nextEpoch d.pubkey = .ok (true, false)) ∧
       depositWaits state finalizedSlot deposit = false ∧
       depositTargetStatus state nextEpoch deposit.pubkey = .ok (false, false))
-    (exceeds : ∀ churn available, depositChurnLimit config state = .ok churn →
+    (exceeds : ∀ churn available, depositChurnLimitAtFork config state = .ok churn →
       addChecked (state.depositBalanceToConsume electra) churn = .ok available →
       available < deposit.amount) :
     after.validators = state.validators ∧ after.balances = state.balances ∧
     (after.pendingDeposits electra).data = (deposit :: tail).toArray ++ lead.toArray ∧
-    ∃ churn available, depositChurnLimit config state = .ok churn ∧
+    ∃ churn available, depositChurnLimitAtFork config state = .ok churn ∧
       addChecked (state.depositBalanceToConsume electra) churn = .ok available ∧
       after.depositBalanceToConsume electra = available ∧ available < deposit.amount := by
   obtain ⟨nextEpoch, churn, available, finalizedSlot, pass, next, rate, budget, finalized,
