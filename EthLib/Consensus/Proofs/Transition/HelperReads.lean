@@ -147,9 +147,7 @@ theorem leavesBand_eq_ok_iff {balance effectiveBalance downward upward : Gwei} {
     simp only [fits, false_and]
     simp
 
-/-- The test of the band fails exactly when a checked sum reaches `2^64`, with overflow.
-
-It computes `E + U` only when `B + D` fits and is at least `E`. -/
+/-- The test of the band fails, with overflow, exactly when a sum it computes reaches `2^64`. -/
 theorem leavesBand_eq_error_iff {balance effectiveBalance downward upward : Gwei}
     {error : TransitionError} :
     leavesBand balance effectiveBalance downward upward = .error error ↔

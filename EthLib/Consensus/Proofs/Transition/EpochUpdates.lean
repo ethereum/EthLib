@@ -1392,9 +1392,7 @@ private theorem processSlashingsReset_of_overflow
   rw [liftArith_addChecked_one_error overflow]
   rfl
 
-/-- The slashings reset fails exactly on 64-bit epoch overflow or an empty slashings buffer.
-
-The overflow needs an epoch of one slot. -/
+/-- The slashings reset fails exactly on 64-bit epoch overflow or an empty slashings buffer. -/
 theorem processSlashingsReset_eq_error_iff {error : TransitionError} :
     processSlashingsReset state = .error error ↔
       (error = .accessor (.arith .overflow) ∧ (getCurrentEpoch state).toNat + 1 = 2 ^ 64) ∨
@@ -1457,9 +1455,7 @@ private theorem processRandaoMixesReset_of_overflow
   rw [liftArith_addChecked_one_error overflow]
   rfl
 
-/-- The RANDAO reset fails exactly on 64-bit epoch overflow or an empty buffer of mixes.
-
-The overflow needs an epoch of one slot. -/
+/-- The RANDAO reset fails exactly on 64-bit epoch overflow or an empty buffer of mixes. -/
 theorem processRandaoMixesReset_eq_error_iff {error : TransitionError} :
     processRandaoMixesReset state = .error error ↔
       (error = .accessor (.arith .overflow) ∧ (getCurrentEpoch state).toNat + 1 = 2 ^ 64) ∨
