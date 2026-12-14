@@ -9,11 +9,15 @@ public import EthLib.Base.Proofs.Except
 /-!
 # Proofs: the inclusion of a frame transaction
 
-A frame transaction enters its block when the fork, static rules, gas, fees and nonces pass.
+The inclusion checks of a frame transaction pass or fail, each case with its exact result.
 
-When it fails, it reports the error of the first failing check in that order.
+The checks run in order: the fork, the static rules, the gas left, the fee budget, the nonces.
 
-Source: [EIP-8141, block-level gas accounting][gas], [fee budget][fee] and [EIP-8250][eip-8250].
+When one fails, the result is the error of the first that fails.
+
+Source: EIP-8141, [block-level gas accounting][gas] and [fee budget][fee].
+
+The nonces follow [EIP-8250, stateful validity][eip-8250].
 
 [gas]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#block-level-gas-accounting
 [fee]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#fee-budget
@@ -93,13 +97,11 @@ theorem checkGasCapacity_of_le {fork : Fork} {env : BlockEnvironment fork}
 
 /-! ## Passing inclusion -/
 
-/-- A frame transaction enters its block with a result exactly when its checks pass with it.
-
-The static rules, the gas capacity, the fees and the nonces pass.
+/-- A frame transaction passes its inclusion checks with a result exactly when each check passes.
 
 The result holds the bound on the fork, so the fork needs no condition of its own.
 
-The result records the sender's legacy nonce and the post-check state. -/
+The result records the sender's nonce before the checks, and the state the nonce check returns. -/
 theorem checkFrameInclusion_eq_ok_iff {fork : Fork} {chainId : UInt64}
     {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
     {tx : FrameTransaction} {included : FrameIncluded fork} :
@@ -166,7 +168,7 @@ theorem checkFrameInclusion_checkNonceSet {fork : Fork} {chainId : UInt64}
     checkNonceSet (state.recordAccountRead tx.sender) tx = .ok included.state :=
   (checkFrameInclusion_eq_ok_iff.mp h).2.2.2.2.2.2
 
-/-- A frame transaction that may enter its block pays at least the base fee per gas. -/
+/-- The gas price that a passing frame transaction shows its frames is at least the base fee. -/
 theorem checkFrameInclusion_baseFee_le {fork : Fork} {chainId : UInt64}
     {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
     {tx : FrameTransaction} {included : FrameIncluded fork}
@@ -206,7 +208,7 @@ theorem checkFrameInclusion_of_le_used {fork : Fork} {chainId : UInt64}
 
 /-- A frame transaction fails its inclusion exactly when one of its five checks fails.
 
-The checks run in order: the fork, the static rules, the gas left, the fees and the nonces.
+The checks run in order: the fork, the static rules, the gas left, the fee budget, the nonces.
 
 Each failing case reports the error of the first failing check. -/
 theorem checkFrameInclusion_eq_error_iff {fork : Fork} {chainId : UInt64}

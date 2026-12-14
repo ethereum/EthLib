@@ -153,7 +153,7 @@ theorem frameDisbursement_sum {tx : FrameTransaction} {maxGas gasUsed baseFee bl
     d.burned + d.priorityFee + d.payerRefund = fees.maxCost :=
   frameDisbursement_sum_of_burned_le (frameDisbursement_burned_le h hUsed)
 
-/-- The price per unit of gas is at least the base fee. -/
+/-- When the fee budget passes, the price per unit of gas is at least the base fee. -/
 theorem frameFees_baseFee_le {tx : FrameTransaction} {maxGas baseFee blobBaseFee : Nat}
     {fees : FrameFees} (h : frameFees tx maxGas baseFee blobBaseFee = .ok fees) :
     baseFee ≤ fees.gasPrice := by
