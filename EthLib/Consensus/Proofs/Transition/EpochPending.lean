@@ -1149,7 +1149,7 @@ private theorem passPendingDeposits_single_of_fits {stop : PendingDeposit → Bo
     liftAccessor, liftArith, status, addChecked_zero_left, Except.mapError, bind,
     Except.bind, fits, pure, Except.pure, applied, passPendingDeposits]
 
-/-- An epoch overflows when the churn carried and the churn of deposits reach `2^64`. -/
+/-- The pending deposits overflow when the churn carried and the churn of deposits reach `2^64`. -/
 theorem processPendingDeposits_eq_error_of_available_overflow {electra : .pectra ≤ fork}
     {churn : Gwei}
     (rate : depositChurnLimitAtFork config state = .ok churn)
@@ -1168,9 +1168,11 @@ theorem processPendingDeposits_eq_error_of_available_overflow {electra : .pectra
 
 /-- When an epoch succeeds, a ready deposit at the front that fits in the churn leaves the queue.
 
-The first validator with its key neither exits nor is withdrawn.
+No validator has its key, or the first one with it neither exits nor is withdrawn.
 
-The deposit applies to the state before the epoch, and fewer copies of it remain in the queue. -/
+Applying the deposit to the state before the epoch succeeds.
+
+Fewer copies of the deposit remain in the queue. -/
 theorem processPendingDeposits_count_lt_of_head_fits {electra : .pectra ≤ fork}
     {deposit : PendingDeposit} {rest : List PendingDeposit} {churn : Gwei}
     {finalizedSlot : Slot}
@@ -1182,7 +1184,7 @@ theorem processPendingDeposits_count_lt_of_head_fits {electra : .pectra ≤ fork
     (start : computeStartSlotAtEpoch preset state.finalizedCheckpoint.epoch = .ok finalizedSlot)
     -- The deposit does not wait.
     --
-    -- The first validator with its key neither exits nor is withdrawn.
+    -- No validator has its key, or the first one with it neither exits nor is withdrawn.
     (ready : depositWaits state finalizedSlot deposit = false)
     (active : depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey =
       .ok (false, false))
@@ -1219,7 +1221,7 @@ theorem processPendingDeposits_count_lt_of_head_fits {electra : .pectra ≤ fork
 
 /-- A queue of one ready deposit that fits in the churn available ends empty.
 
-The first validator with its key neither exits nor is withdrawn.
+No validator has its key, or the first one with it neither exits nor is withdrawn.
 
 The epoch is the deposit applied, with no churn carried over. -/
 theorem processPendingDeposits_eq_of_single_fits {electra : .pectra ≤ fork}
@@ -1234,7 +1236,7 @@ theorem processPendingDeposits_eq_of_single_fits {electra : .pectra ≤ fork}
     (start : computeStartSlotAtEpoch preset state.finalizedCheckpoint.epoch = .ok finalizedSlot)
     -- The deposit does not wait.
     --
-    -- The first validator with its key neither exits nor is withdrawn.
+    -- No validator has its key, or the first one with it neither exits nor is withdrawn.
     (ready : depositWaits state finalizedSlot deposit = false)
     (active : depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey =
       .ok (false, false))

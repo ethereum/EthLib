@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, what one epoch does with a ready pending deposit at the front of the queue that fits in the churn available, and when the churn available overflows ([#6292](https://github.com/ethereum/EthLib/pull/6292)).
-  `Consensus/Proofs/Transition/EpochPending.lean`: `processPendingDeposits_count_lt_of_head_fits` (new) shows that, when the epoch succeeds and the first validator with its key neither exits nor is withdrawn, the deposit applies to the state before the epoch and fewer copies of it remain in the queue.
+  `Consensus/Proofs/Transition/EpochPending.lean`: `processPendingDeposits_count_lt_of_head_fits` (new) shows that, when the epoch succeeds and no validator has its key or the first one with it neither exits nor is withdrawn, applying the deposit to the state before the epoch succeeds and fewer copies of it remain in the queue.
   `processPendingDeposits_eq_of_single_fits` (new) shows that a queue of only that deposit ends empty, and the epoch is the deposit applied with no churn carried over.
   `processPendingDeposits_eq_error_of_available_overflow` (new) shows that the epoch fails with an overflow when the churn carried and the churn of deposits reach 2^64.
   `Base/Proofs/Uint64.lean`: `addChecked_zero_left` (new) shows that a checked sum from zero returns the other term.
