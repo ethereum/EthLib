@@ -251,20 +251,13 @@ mk_bytearray_array(
   return arr;
 }
 
-/* Raise the error of a failed result, and free the result.
- *
- * The error is the pair of a `UInt32` code and a `String` message.
- *
- * `Prod` is polymorphic, so the code is boxed. */
+/* Raise the error of a failed result, and free the result. */
 void
 raise_lean_error(
   lean_object* result,
   PyObject* error_class
 ) {
-  lean_object* pair = lean_ctor_get(result, 0);
-  uint32_t code = lean_unbox_uint32(lean_ctor_get(pair, 0));
-  const char* message = lean_string_cstr(lean_ctor_get(pair, 1));
-  PyObject* exc = PyObject_CallFunction(error_class, "Is", (unsigned int) code, message);
+  PyObject* exc = failure_to_py(lean_ctor_get(result, 0), error_class);
   if (exc) {
     PyErr_SetObject(error_class, exc);
     Py_DECREF(exc);

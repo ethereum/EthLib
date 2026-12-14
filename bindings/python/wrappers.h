@@ -54,6 +54,13 @@ mk_bytearray_array(
   size_t stride
 );
 
+/* Build an exception from a borrowed `UInt32 × String` pair, or return NULL on failure. */
+PyObject*
+failure_to_py(
+  b_lean_obj_arg pair,
+  PyObject* error_class
+);
+
 /* Each export that can fail returns a Lean `Except (UInt32 × String) α`.
  *
  * The helpers below consume that result.

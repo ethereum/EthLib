@@ -341,14 +341,17 @@ entries_to_py(
   return out;
 }
 
-/* An instance of the error class, from the code and the message of a failure. */
-static PyObject*
+/* An instance of the error class, from the code and the message of a failure.
+ *
+ * `Prod` is polymorphic, so the code is boxed. */
+PyObject*
 failure_to_py(
   b_lean_obj_arg pair,
   PyObject* error_class
 ) {
   uint32_t code = lean_unbox_uint32(lean_ctor_get(pair, 0));
   lean_object* message = lean_ctor_get(pair, 1);
+  /* Pass the UTF-8 byte count without the terminator to preserve embedded NUL bytes. */
   return PyObject_CallFunction(error_class, "Is#", (unsigned int) code,
     lean_string_cstr(message), (Py_ssize_t) lean_string_size(message) - 1);
 }
