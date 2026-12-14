@@ -4656,7 +4656,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, before Heze, the reset of the Eth1 data votes fails with a division-by-zero error when the preset has 0 epochs per Eth1 voting period, as the source does.
+- In Lean, before Heze, the reset of the Eth1 data votes fails with a division-by-zero error when the preset has 0 epochs per Eth1 voting period, as the source does ([#6362](https://github.com/ethereum/EthLib/pull/6362)).
   Before, `processEth1DataReset` (`Consensus/Transition/EpochUpdates.lean`) took the remainder of the next epoch by 0, which Lean defines as the next epoch, so the step succeeded.
   It checks the period after the next epoch, so an overflow of the epoch still fails first.
   The results at `mainnet` and `minimal` do not change.
