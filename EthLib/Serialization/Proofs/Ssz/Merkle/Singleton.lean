@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Serialization.Proofs.Ssz.Merkle.MultiproofAcceptance
+import EthLib.Base.Except
 import EthLib.Base.Proofs.List
 
 /-! A multiproof of one claim is the single-item proof of that claim. -/
@@ -115,7 +116,7 @@ theorem calculateMultiMerkleRootUnchecked_singleton {leaf root : Bytes} {proof :
   exact (Nat.mod_eq_sub_mod this.1).symm
 
 /--
-A valid single-item proof also passes the multi-item verifier, with the same verdict.
+A single-item verdict, true or false, is also the multi-item verdict.
 
 The leaf and the index each become a list of one, and the proof is passed as it is.
 -/
@@ -132,5 +133,31 @@ theorem verifyMerkleMultiproof_singleton {leaf root : Bytes} {proof : List Bytes
   simp [verifyMerkleMultiproof, calculateMultiMerkleRoot, checkChunks, leafWidth, proofWidths,
     calculateMultiMerkleRootUnchecked_singleton rebuilt, single, Bind.bind, Except.bind, pure,
     Except.pure]
+
+/-- For one claim, both verifiers return the same Boolean verdict whenever either returns one. -/
+theorem verifyMerkleMultiproof_singleton_iff {leaf root : Bytes} {proof : List Bytes}
+    {index : Nat} {verdict : Bool} :
+    verifyMerkleMultiproof [leaf] proof [index] root = .ok verdict ↔
+      verifyMerkleProof leaf proof index root = .ok verdict := by
+  refine ⟨fun multi => ?_, verifyMerkleMultiproof_singleton⟩
+  -- The multiproof passed the width checks and rebuilt a root, even for a false verdict.
+  obtain ⟨rebuilt, built, -⟩ := Base.bind_ok_iff.mp multi
+  simp only [calculateMultiMerkleRoot, Base.bind_ok_iff, pure, Except.pure,
+    Except.ok.injEq] at built
+  obtain ⟨_, unchecked, ⟨⟩, leafWidth, ⟨⟩, widths, rfl⟩ := built
+  -- For one claim the helper count is the branch depth.
+  obtain ⟨helpers, found, _, count, _⟩ := calculateMultiMerkleRootUnchecked_shape unchecked
+  have two := rejectRelated_valid (getHelperIndices_ok found).1 index (by simp)
+  rw [getHelperIndices_singleton] at found
+  obtain ⟨rfl, -, -⟩ := getBranchIndices_eq found
+  -- The index, length and width checks passed, so the branch rebuilds a root too.
+  have single : calculateMerkleRoot leaf proof index = .ok (climbBranch index 0 leaf proof) :=
+    calculateMerkleRoot_eq_ok_iff.mpr ⟨two, by simpa using count,
+      (checkChunks_ok_iff _).mp leafWidth leaf (by simp), (checkChunks_ok_iff _).mp widths, rfl⟩
+  have answer : verifyMerkleProof leaf proof index root =
+      .ok (climbBranch index 0 leaf proof == root) := by
+    simp [verifyMerkleProof, single, bind, Except.bind, pure, Except.pure]
+  -- The one-way theorem carries the branch verdict to the multiproof, which fixes it.
+  exact answer.trans ((verifyMerkleMultiproof_singleton answer).symm.trans multi)
 
 end EthLib.Serialization.Ssz

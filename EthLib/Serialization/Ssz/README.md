@@ -133,7 +133,8 @@ Take claims that all sit at one depth, and count the distinct nodes on their pat
 The helper count plus twice the claim count equals that node count plus two.
 Claiming a whole level therefore needs no helpers, and claiming any `k` nodes of a level of depth `d` needs at most `k * (d - log2 k)`.
 A run of `k` consecutive claims still needs at least `d - log2 k`.
-By [single claims](../Proofs/Ssz/Merkle/Singleton.lean), the helpers of one claim are its branch in the same order, and a single-item proof gets the same verdict from the multi-item verifier.
+By [single claims](../Proofs/Ssz/Merkle/Singleton.lean), the helpers of one claim are its branch in the same order.
+The single-item and multi-item verifiers then give the same Boolean verdict.
 
 [Type paths](../Proofs/Ssz/Codec/PathSelection.lean) shows that recursive selections through present fields and elements agree with the value walker across every supported type family.
 Packed elements select their containing chunk, reserved steps select mixing words, and descent into a union follows the active option.
