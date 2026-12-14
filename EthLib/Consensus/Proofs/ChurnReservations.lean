@@ -10,7 +10,7 @@ The churn updates of exits or consolidations run in turn on one state, from Elec
 
 Their reservations fit the churn left at the start, plus one full churn per later epoch.
 
-Exits end at the epoch and with the churn left of one exit of their sum.
+Exits end where one exit of their sum would, in unbounded arithmetic.
 
 In a block, other writes to the registry and the pending queues come between these updates.
 
@@ -134,11 +134,11 @@ private theorem exitReservations_foldlM_of_queue {config : Config} {electra : .p
 
 /-- From Electra: exits run in turn on one state end where one exit of their sum would.
 
+The arithmetic is unbounded, so this holds even where one exit of the sum overflows.
+
 The queue adds the fewest epochs that hold the sum, each with one full churn.
 
-The churn left plus the sum is the churn up to the last epoch.
-
-This also holds for an idle queue, whose earliest open epoch is before the first permitted one. -/
+At least one exit runs, and the queue may start idle. -/
 theorem computeExitEpochAndUpdateChurn_foldlM_eq_count {config : Config}
     {electra : .pectra ≤ fork} {state after : BeaconState preset fork} {amounts : List Gwei}
     {first churn : UInt64}
@@ -235,28 +235,20 @@ theorem computeExitEpochAndUpdateChurn_foldlM_of_add {config : Config}
   rw [last]
   rfl
 
-/-- From Electra: at an idle queue, one exit of `2^64 - 1` Gwei overflows, but in two parts it fits.
+/-- From Electra: at an idle queue, one exit of `2^64 - 1` Gwei overflows.
 
-The first part is one full churn, and the second is the rest.
+The churn must be nonzero and must not divide `2^64 - 1`, as no churn of even size does.
 
-No balance reaches that amount, so this is a limit of the 64-bit arithmetic of the queue.
-
-An even churn, such as a whole number of increments, never divides `2^64 - 1`. -/
-theorem computeExitEpochAndUpdateChurn_eq_overflow_of_split {config : Config}
+That amount is the largest 64-bit value, so this is a limit of the arithmetic of the queue. -/
+theorem computeExitEpochAndUpdateChurn_eq_overflow_of_not_dvd {config : Config}
     {electra : .pectra ≤ fork} {state : BeaconState preset fork} {first churn : UInt64}
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
     (churnOk : exitChurnLimitAtFork config state = .ok churn)
     (positive : 0 < churn.toNat) (uneven : ¬ churn.toNat ∣ 2 ^ 64 - 1)
-    (idle : (state.earliestExitEpoch electra).toNat < first.toNat)
-    (room : first.toNat + (2 ^ 64 - 1) / churn.toNat < 2 ^ 64) :
+    (idle : (state.earliestExitEpoch electra).toNat < first.toNat) :
     computeExitEpochAndUpdateChurn config state electra (UInt64.ofNat (2 ^ 64 - 1)) =
-        .error (.arith .overflow) ∧
-      ∃ result, ([churn].foldlM (fun s amount =>
-          Prod.fst <$> computeExitEpochAndUpdateChurn config s electra amount) state >>= fun s =>
-        computeExitEpochAndUpdateChurn config s electra (UInt64.ofNat (2 ^ 64 - 1 - churn.toNat))) =
-          .ok result := by
+      .error (.arith .overflow) := by
   have small : churn.toNat < 2 ^ 64 := churn.toNat_lt
-  have firstSmall : first.toNat < 2 ^ 64 := first.toNat_lt
   have nonzero : churn ≠ 0 := fun zero => by
     rw [zero] at positive
     exact Nat.lt_irrefl 0 positive
@@ -268,43 +260,74 @@ theorem computeExitEpochAndUpdateChurn_eq_overflow_of_split {config : Config}
   have isIdle : state.earliestExitEpoch electra < first := UInt64.lt_iff_toNat_lt.mpr idle
   have whole : (UInt64.ofNat (2 ^ 64 - 1)).toNat = 2 ^ 64 - 1 :=
     UInt64.toNat_ofNat_of_lt' (show 2 ^ 64 - 1 < 2 ^ 64 by omega)
-  have part : (UInt64.ofNat (2 ^ 64 - 1 - churn.toNat)).toNat = 2 ^ 64 - 1 - churn.toNat :=
-    UInt64.toNat_ofNat_of_lt' (show 2 ^ 64 - 1 - churn.toNat < 2 ^ 64 by omega)
-  -- A churn that divides no `2^64 - 1` is smaller than it.
+  -- A churn that does not divide `2^64 - 1` is smaller than it.
   have above : ¬ 2 ^ 64 - 1 ≤ churn.toNat := by
     intro le
     exact uneven (by rw [show churn.toNat = 2 ^ 64 - 1 by omega]; exact Nat.dvd_refl _)
-  constructor
-  · have over := @placeInChurnQueue_eq_overflow (state.earliestExitEpoch electra) first churn
-      (state.exitBalanceToConsume electra) (UInt64.ofNat (2 ^ 64 - 1))
-    simp only [opened, isIdle, ↓reduceIte, whole] at over
-    simp only [above, ↓reduceIte] at over
-    generalize addedEq : (2 ^ 64 - 1 - churn.toNat - 1) / churn.toNat = q at over
-    -- The added epochs hold the amount, but their churn is a multiple, so it passes `2^64 - 1`.
-    have covers := Nat.lt_div_mul_add (a := 2 ^ 64 - 1 - churn.toNat - 1) positive
-    rw [addedEq] at covers
-    have different : churn.toNat + (q + 1) * churn.toNat ≠ 2 ^ 64 - 1 := fun same =>
-      uneven ⟨q + 2, by
-        rw [Nat.add_mul, Nat.one_mul] at same
-        rw [Nat.mul_add, Nat.mul_comm churn.toNat q]
-        omega⟩
-    rw [computeExitEpochAndUpdateChurn_eq_queue firstOk churnOk,
-      over (.inl nonzero) (.inr (by rw [Nat.add_mul] at different ⊢; omega))]
-    rfl
-  · -- The first part takes exactly the churn available, at the first epoch.
-    have firstPart : placeInChurnQueue (state.earliestExitEpoch electra) first churn
-        (state.exitBalanceToConsume electra) churn = .ok (first, 0) := by
-      rw [placeInChurnQueue_of_le (by simp only [opened, isIdle, ↓reduceIte, UInt64.le_refl])]
-      simp only [opened, isIdle, ↓reduceIte, UInt64.sub_self]
-    -- The second part opens at that epoch with no churn left, and adds epochs that fit.
+  have over := @placeInChurnQueue_eq_overflow (state.earliestExitEpoch electra) first churn
+    (state.exitBalanceToConsume electra) (UInt64.ofNat (2 ^ 64 - 1))
+  simp only [opened, isIdle, ↓reduceIte, whole] at over
+  simp only [above, ↓reduceIte] at over
+  generalize addedEq : (2 ^ 64 - 1 - churn.toNat - 1) / churn.toNat = q at over
+  -- The added epochs hold the amount, with a multiple of the churn.
+  --
+  -- That multiple is not `2^64 - 1`, so it passes it.
+  have covers := Nat.lt_div_mul_add (a := 2 ^ 64 - 1 - churn.toNat - 1) positive
+  rw [addedEq] at covers
+  have different : churn.toNat + (q + 1) * churn.toNat ≠ 2 ^ 64 - 1 := fun same =>
+    uneven ⟨q + 2, by
+      rw [Nat.add_mul, Nat.one_mul] at same
+      rw [Nat.mul_add, Nat.mul_comm churn.toNat q]
+      omega⟩
+  rw [computeExitEpochAndUpdateChurn_eq_queue firstOk churnOk,
+    over (.inl nonzero) (.inr (by rw [Nat.add_mul] at different ⊢; omega))]
+  rfl
+
+/-- From Electra: at an idle queue, one full churn and then the rest of `2^64 - 1` Gwei exit.
+
+The churn must be nonzero, and the last epoch must fit in 64 bits. -/
+theorem computeExitEpochAndUpdateChurn_split_ok {config : Config}
+    {electra : .pectra ≤ fork} {state : BeaconState preset fork} {first churn : UInt64}
+    (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
+    (churnOk : exitChurnLimitAtFork config state = .ok churn) (positive : 0 < churn.toNat)
+    (idle : (state.earliestExitEpoch electra).toNat < first.toNat)
+    (room : first.toNat + (2 ^ 64 - 1) / churn.toNat < 2 ^ 64) :
+    ∃ result, ([churn].foldlM (fun s amount =>
+        Prod.fst <$> computeExitEpochAndUpdateChurn config s electra amount) state >>= fun s =>
+      computeExitEpochAndUpdateChurn config s electra (UInt64.ofNat (2 ^ 64 - 1 - churn.toNat))) =
+        .ok result := by
+  have small : churn.toNat < 2 ^ 64 := churn.toNat_lt
+  have nonzero : churn ≠ 0 := fun zero => by
+    rw [zero] at positive
+    exact Nat.lt_irrefl 0 positive
+  -- An idle queue opens at the first epoch, with one full churn available.
+  have opened : max (state.earliestExitEpoch electra) first = first := by
+    apply UInt64.toNat_inj.mp
+    rw [UInt64.toNat_max]
+    omega
+  have isIdle : state.earliestExitEpoch electra < first := UInt64.lt_iff_toNat_lt.mpr idle
+  have part : (UInt64.ofNat (2 ^ 64 - 1 - churn.toNat)).toNat = 2 ^ 64 - 1 - churn.toNat :=
+    UInt64.toNat_ofNat_of_lt' (show 2 ^ 64 - 1 - churn.toNat < 2 ^ 64 by omega)
+  -- The first part takes exactly the churn available, at the first epoch.
+  have firstPart : placeInChurnQueue (state.earliestExitEpoch electra) first churn
+      (state.exitBalanceToConsume electra) churn = .ok (first, 0) := by
+    rw [placeInChurnQueue_of_le (by simp only [opened, isIdle, ↓reduceIte, UInt64.le_refl])]
+    simp only [opened, isIdle, ↓reduceIte, UInt64.sub_self]
+  -- The second part opens at that epoch with no churn left, and adds epochs that fit.
+  have selfOpen : max first first = first := by
+    apply UInt64.toNat_inj.mp
+    rw [UInt64.toNat_max]
+    omega
+  obtain ⟨epoch, left, secondPart⟩ : ∃ epoch left, placeInChurnQueue first first churn 0
+      (UInt64.ofNat (2 ^ 64 - 1 - churn.toNat)) = .ok (epoch, left) := by
+    by_cases more : 2 ^ 64 - 1 - churn.toNat ≤ 0
+    · -- Nothing is left, so the second part fits the churn left.
+      refine ⟨_, _, placeInChurnQueue_of_le ?_⟩
+      simp only [selfOpen, UInt64.lt_irrefl, ↓reduceIte]
+      exact UInt64.le_iff_toNat_le.mpr (by rw [part, UInt64.toNat_zero]; omega)
     have rest := @placeInChurnQueue_eq_ok first first churn 0
       (UInt64.ofNat (2 ^ 64 - 1 - churn.toNat))
-    have selfOpen : max first first = first := by
-      apply UInt64.toNat_inj.mp
-      rw [UInt64.toNat_max]
-      omega
     simp only [selfOpen, UInt64.lt_irrefl, ↓reduceIte, part, UInt64.toNat_zero] at rest
-    have more : ¬ 2 ^ 64 - 1 - churn.toNat ≤ 0 := by omega
     simp only [more, ↓reduceIte, Nat.sub_zero, Nat.zero_add] at rest
     have shift :
         (2 ^ 64 - 1 - churn.toNat - 1) / churn.toNat + 1 = (2 ^ 64 - 2) / churn.toNat := by
@@ -315,18 +338,19 @@ theorem computeExitEpochAndUpdateChurn_eq_overflow_of_split {config : Config}
     have below := Nat.div_mul_le_self (2 ^ 64 - 2) churn.toNat
     have smaller := Nat.div_le_div_right (c := churn.toNat) (show 2 ^ 64 - 2 ≤ 2 ^ 64 - 1 by omega)
     obtain ⟨epoch, left, secondPart, -, -, -, -⟩ := rest (.inl nonzero) (by omega) (by omega)
-    have folded := exitReservations_foldlM_of_queue (amounts := [churn]) (electra := electra)
-      firstOk churnOk (by rw [List.foldlM_cons, firstPart]; rfl)
-    refine ⟨({ state with
-      exitBalanceToConsume := fun _ => left, earliestExitEpoch := fun _ => epoch }, epoch), ?_⟩
-    rw [folded]
-    refine (computeExitEpochAndUpdateChurn_eq_queue (state := { state with
-      exitBalanceToConsume := fun _ => 0, earliestExitEpoch := fun _ => first })
-        firstOk churnOk).trans ?_
-    show liftArith ((placeInChurnQueue first first churn 0
-      (UInt64.ofNat (2 ^ 64 - 1 - churn.toNat))).map _) = _
-    rw [secondPart]
-    rfl
+    exact ⟨epoch, left, secondPart⟩
+  have folded := exitReservations_foldlM_of_queue (amounts := [churn]) (electra := electra)
+    firstOk churnOk (by rw [List.foldlM_cons, firstPart]; rfl)
+  refine ⟨({ state with
+    exitBalanceToConsume := fun _ => left, earliestExitEpoch := fun _ => epoch }, epoch), ?_⟩
+  rw [folded]
+  refine (computeExitEpochAndUpdateChurn_eq_queue (state := { state with
+    exitBalanceToConsume := fun _ => 0, earliestExitEpoch := fun _ => first })
+      firstOk churnOk).trans ?_
+  show liftArith ((placeInChurnQueue first first churn 0
+    (UInt64.ofNat (2 ^ 64 - 1 - churn.toNat))).map _) = _
+  rw [secondPart]
+  rfl
 
 private theorem consolidationReservations_queue {config : Config} {electra : .pectra ≤ fork}
     {state after : BeaconState preset fork} {amounts : List Gwei} {first churn : UInt64}

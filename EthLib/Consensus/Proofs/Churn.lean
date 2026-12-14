@@ -617,7 +617,7 @@ theorem placeInChurnQueue_split_of_add {earliest first churn left x y out rest :
   have sameLeft : l2 = rest' := UInt64.toNat_inj.mp (by omega)
   rw [sameEpoch, sameLeft]
 
-/-- If the queue places the sum of some amounts and one more, it places them in turn the same way.
+/-- If the queue places a sum of amounts and one more, placing them in turn gives that result.
 
 The sum must stay below `2^64`. -/
 theorem placeInChurnQueue_foldlM_of_add {first churn : UInt64} :
@@ -647,9 +647,9 @@ theorem placeInChurnQueue_foldlM_of_add {first churn : UInt64} :
     rw [List.foldlM_cons, firstPlaced]
     exact placeInChurnQueue_foldlM_of_add restSmall restPlaced
 
-/-- Amounts queued in turn from an open epoch leave less than one full churn once it has moved.
+/-- Amounts queued from an open epoch leave less than one churn once the epoch has moved.
 
-The invariant holds at the start, either at the starting epoch or with less than a churn left. -/
+It needs the same at the start: the epoch is the starting one, or less than one churn is left. -/
 private theorem placeInChurnQueue_foldlM_moved {first churn start : UInt64} :
     ∀ {amounts : List UInt64} {earliest left epoch rest : UInt64}, first ≤ earliest →
       (earliest = start ∨ left.toNat < churn.toNat) →
@@ -684,7 +684,9 @@ private theorem placeInChurnQueue_foldlM_moved {first churn start : UInt64} :
 
 The queue adds the fewest epochs that hold the sum, each with one full churn.
 
-The churn left plus the sum is the churn up to the last epoch. -/
+The churn left plus the sum is the churn up to the last epoch.
+
+At least one amount is queued. -/
 theorem placeInChurnQueue_foldlM_eq_count {earliest first churn left epoch rest : UInt64}
     {amounts : List UInt64} (nonempty : amounts ≠ [])
     (computed : amounts.foldlM (fun (queue : UInt64 × UInt64) amount =>
