@@ -29,28 +29,41 @@ inductive Base64Error where
 /-- The character of a six-bit value, from Table 2 of RFC 4648 §5.
 
 The alphabet is `ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_`, value 0 first.
--/
-def encodeSextet (v : Nat) : Char :=
+
+A numeral from 64 up is read modulo 64. -/
+def encodeSextet (v : Fin 64) : Char :=
   -- The 26 uppercase letters: `0` to `25` are `A` to `Z`.
-  if v < 26 then Char.ofNat ('A'.toNat + v)
+  if v.val < 26 then Char.ofNat ('A'.toNat + v.val)
   -- The 26 lowercase letters: `26` to `51` are `a` to `z`.
-  else if v < 52 then Char.ofNat ('a'.toNat + (v - 26))
+  else if v.val < 52 then Char.ofNat ('a'.toNat + (v.val - 26))
   -- The 10 digits: `52` to `61` are `0` to `9`.
-  else if v < 62 then Char.ofNat ('0'.toNat + (v - 52))
+  else if v.val < 62 then Char.ofNat ('0'.toNat + (v.val - 52))
   -- The two URL-safe symbols: `62` is `-` and `63` is `_`.
-  else if v = 62 then '-'
+  else if v.val = 62 then '-'
   else '_'
 
 /-- The six-bit value of a character of the alphabet, or `none` for any other character.
 
 The padding character `=` and the symbols `+` and `/` of standard base64 are not in the alphabet. -/
-def decodeSextet (c : Char) : Option Nat :=
+def decodeSextet (c : Char) : Option (Fin 64) :=
   -- `A` to `Z` are the values 0 to 25.
-  if 'A'.toNat ≤ c.toNat ∧ c.toNat ≤ 'Z'.toNat then some (c.toNat - 'A'.toNat)
+  if h : 'A'.toNat ≤ c.toNat ∧ c.toNat ≤ 'Z'.toNat then
+    some ⟨c.toNat - 'A'.toNat, by
+      -- `Z` is 25 past `A`, so the value is below 64.
+      have : 'Z'.toNat - 'A'.toNat < 64 := by decide
+      omega⟩
   -- `a` to `z` are the values 26 to 51.
-  else if 'a'.toNat ≤ c.toNat ∧ c.toNat ≤ 'z'.toNat then some (c.toNat - 'a'.toNat + 26)
+  else if h : 'a'.toNat ≤ c.toNat ∧ c.toNat ≤ 'z'.toNat then
+    some ⟨c.toNat - 'a'.toNat + 26, by
+      -- `z` is 25 past `a`, so the value is at most 51.
+      have : 'z'.toNat - 'a'.toNat < 38 := by decide
+      omega⟩
   -- `0` to `9` are the values 52 to 61.
-  else if '0'.toNat ≤ c.toNat ∧ c.toNat ≤ '9'.toNat then some (c.toNat - '0'.toNat + 52)
+  else if h : '0'.toNat ≤ c.toNat ∧ c.toNat ≤ '9'.toNat then
+    some ⟨c.toNat - '0'.toNat + 52, by
+      -- `9` is 9 past `0`, so the value is at most 61.
+      have : '9'.toNat - '0'.toNat < 12 := by decide
+      omega⟩
   else if c = '-' then some 62
   else if c = '_' then some 63
   else none
@@ -63,24 +76,25 @@ def encodeList : List UInt8 → List Char
   | b0 :: b1 :: b2 :: rest =>
     -- The 24 bits of the three bytes, `b0` highest.
     let n := b0.toNat * 2 ^ 16 + b1.toNat * 2 ^ 8 + b2.toNat
-    -- The four six-bit values of `n`, highest first.
-    encodeSextet (n / 2 ^ 18) :: encodeSextet (n / 2 ^ 12 % 64) ::
-      encodeSextet (n / 2 ^ 6 % 64) :: encodeSextet (n % 64) :: encodeList rest
+    -- The four six-bit values: `n` shifted right by 18, 12, 6 and 0 bits, cut to six bits.
+    encodeSextet (Fin.ofNat 64 (n / 2 ^ 18)) :: encodeSextet (Fin.ofNat 64 (n / 2 ^ 12)) ::
+      encodeSextet (Fin.ofNat 64 (n / 2 ^ 6)) :: encodeSextet (Fin.ofNat 64 n) :: encodeList rest
   -- Two bytes left: 16 bits in three characters, with two zero bits at the end.
   | [b0, b1] =>
     let n := b0.toNat * 2 ^ 16 + b1.toNat * 2 ^ 8
-    [encodeSextet (n / 2 ^ 18), encodeSextet (n / 2 ^ 12 % 64), encodeSextet (n / 2 ^ 6 % 64)]
+    [encodeSextet (Fin.ofNat 64 (n / 2 ^ 18)), encodeSextet (Fin.ofNat 64 (n / 2 ^ 12)),
+      encodeSextet (Fin.ofNat 64 (n / 2 ^ 6))]
   -- One byte left: 8 bits in two characters, with four zero bits at the end.
   | [b0] =>
     let n := b0.toNat * 2 ^ 16
-    [encodeSextet (n / 2 ^ 18), encodeSextet (n / 2 ^ 12 % 64)]
+    [encodeSextet (Fin.ofNat 64 (n / 2 ^ 18)), encodeSextet (Fin.ofNat 64 (n / 2 ^ 12))]
   -- No bytes, no characters.
   | [] => []
 
 /-- The six-bit value of the character at a position, or an error outside the alphabet. -/
 def readSextet (position : Nat) (c : Char) : Except Base64Error Nat :=
   match decodeSextet c with
-  | some v => .ok v
+  | some v => .ok v.val
   | none => .error (.invalidChar position c)
 
 /-- The bytes of a list of characters, four characters at a time.
