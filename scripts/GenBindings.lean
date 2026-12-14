@@ -283,6 +283,11 @@ def constructorTags (type : Expr) (stem : String) (cases : List (Name × Array E
   let info ← getConstInfoInduct name
   unless info.ctors.length == cases.length do
     throwError "{name} has {info.ctors.length} constructors, but C handles {cases.length}"
+  -- The compiler passes a one-field wrapper as its field and an enumeration as a number.
+  let repr ← Compiler.LCNF.nameToImpureType name
+  if (← Compiler.LCNF.hasTrivialImpureStructure? name).isSome ||
+      !(repr == Compiler.LCNF.ImpureType.object || repr == Compiler.LCNF.ImpureType.tobject) then
+    throwError "{name} has no constructor objects at run time"
   let mut text := s!"/* {name} */\nenum \{\n"
   for ctor in info.ctors do
     let some (short, fields) := cases.find? (fun c => name ++ c.1 == ctor)

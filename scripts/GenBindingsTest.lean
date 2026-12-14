@@ -18,6 +18,13 @@ inductive Counter where
   | count (n : UInt32)
   | empty
 
+structure Wrapper where
+  name : String
+
+inductive Color where
+  | red
+  | blue
+
 /-- Check that generation stops for the expected reason. -/
 private def rejects (reason : String) (action : MetaM String) : MetaM Unit := do
   try
@@ -42,5 +49,10 @@ run_meta do
   -- A scalar field has the right Lean type here, but C expects an object slot.
   rejects "object fields" (constructorTags (mkConst ``Counter) "TEST"
     [empty, (`count, #[mkConst ``UInt32])])
+  -- At run time, a wrapper is its field and an enumeration is a number.
+  rejects "no constructor objects" (constructorTags (mkConst ``Wrapper) "TEST"
+    [(`mk, #[mkConst ``String])])
+  rejects "no constructor objects" (constructorTags (mkConst ``Color) "TEST"
+    [(`red, #[]), (`blue, #[])])
 
 end GenBindingsTest

@@ -99,7 +99,8 @@ py_of_item(
   stack[depth++] = (open_list) { top, lean_ctor_get(item, 0) };
   for (;;) {
     open_list* current = &stack[depth - 1];
-    if (lean_obj_tag(current->cell) == ETH_LIST_NIL) {
+    /* The empty list has no fields, so Lean passes it as a scalar. */
+    if (lean_is_scalar(current->cell)) {
       /* The list is whole: it becomes the last item of the list below it, or the result. */
       PyObject* whole = current->out;
       depth--;
