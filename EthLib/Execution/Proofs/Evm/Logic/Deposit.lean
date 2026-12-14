@@ -7,11 +7,9 @@ public import EthLib.Execution.Proofs.Evm.Logic.Callee
 /-!
 # Proofs: the deposit of the code of a creation
 
-The frame that ends the init code of a creation deposits its output as the code of the new account.
+These proofs describe when a creation deposits its init code output and how much gas it pays.
 
-The rules here hold from Berlin to the fork before Glamsterdam, with one counter of gas.
-
-Sources: EIP-170 and EIP-3541.
+Sources: EIP-170, EIP-3541, EIP-7954 and EIP-8037.
 -/
 
 @[expose] public section
@@ -23,6 +21,15 @@ open EthLib.Execution.State (TransactionState)
 open GasCosts
 
 variable {fork : Fork}
+
+/-- EIP-170 sets the code size limit at 24576 bytes from Spurious Dragon.
+
+EIP-7954 raises it to 65536 bytes at Glamsterdam. -/
+theorem maxCodeSize_eq (fork : Fork) :
+    maxCodeSize fork =
+      (if fork ≥ .glamsterdam then some 65536
+       else if fork ≥ .spuriousDragon then some 24576
+       else none) := rfl
 
 /-- From Berlin to before Glamsterdam, a frame with no error deposits its output as code.
 
@@ -50,7 +57,7 @@ theorem depositCode_of_ok (hfork : .berlin ≤ fork) (hglam : fork < .glamsterda
   refine ⟨state', hset, ?_⟩
   have hp : ¬(fork ≥ .london ∧ evm.output[0]? = some 0xef) := fun ⟨h1, h2⟩ => hprefix h1 h2
   simp [depositCode, herr, hp, hng, chargeCodeDeposit, GasMeter.charge, Nat.not_lt.mpr hgas,
-    maxCodeSize, gasSchedule, hsd, Nat.not_lt.mpr hsize, hset, Except.mapError, bind, Except.bind,
+    maxCodeSize_eq, hsd, Nat.not_lt.mpr hsize, hset, Except.mapError, bind, Except.bind,
     pure, Except.pure]
 
 /-- From London, an output that starts with `0xEF` fails to deposit.
@@ -64,6 +71,24 @@ theorem depositCode_of_prefix (hfork : .london ≤ fork) {snapshot : Transaction
       error := some .invalidContractPrefix } := by
   have hby : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hfork
   simp [depositCode, herr, hprefix, hfork, hby, GasMeter.exhaust]
+
+private theorem depositCode_of_outOfGas_of_byzantium (hby : .byzantium ≤ fork)
+    (hglam : fork < .glamsterdam) {snapshot : TransactionState} {evm : Evm fork Nat}
+    (herr : evm.error = none) (hprefix : .london ≤ fork → evm.output[0]? ≠ some 0xef)
+    (hbad : 24576 < evm.output.size ∨ evm.gas < evm.output.size * CODE_DEPOSIT_PER_BYTE) :
+    depositCode fork snapshot evm = .ok { evm with
+      state := evm.state.restoreTxState snapshot, gas := 0, output := .empty,
+      error := some .outOfGas } := by
+  have hng : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hglam
+  have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hby
+  have hho : Fork.homestead ≤ fork := Nat.le_trans (by decide) hby
+  have hp : ¬(fork ≥ .london ∧ evm.output[0]? = some 0xef) := fun ⟨h1, h2⟩ => hprefix h1 h2
+  by_cases hg : evm.gas < evm.output.size * CODE_DEPOSIT_PER_BYTE
+  · simp [depositCode, herr, hp, hng, chargeCodeDeposit, GasMeter.charge, hg, hby, hho,
+      GasMeter.exhaust]
+  · have hs : 24576 < evm.output.size := hbad.resolve_right hg
+    simp [depositCode, herr, hp, hng, chargeCodeDeposit, GasMeter.charge, hg, maxCodeSize_eq,
+      hsd, hs, hby, GasMeter.exhaust]
 
 /-- From Berlin to before Glamsterdam, an output too long or too dear fails to deposit.
 
@@ -81,18 +106,70 @@ theorem depositCode_of_outOfGas (hfork : .berlin ≤ fork) (hglam : fork < .glam
     (hbad : 24576 < evm.output.size ∨ evm.gas < evm.output.size * CODE_DEPOSIT_PER_BYTE) :
     depositCode fork snapshot evm = .ok { evm with
       state := evm.state.restoreTxState snapshot, gas := 0, output := .empty,
-      error := some .outOfGas } := by
-  have hng : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hglam
-  have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
-  have hby : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hfork
-  have hho : Fork.homestead ≤ fork := Nat.le_trans (by decide) hfork
-  have hp : ¬(fork ≥ .london ∧ evm.output[0]? = some 0xef) := fun ⟨h1, h2⟩ => hprefix h1 h2
-  by_cases hg : evm.gas < evm.output.size * CODE_DEPOSIT_PER_BYTE
-  · simp [depositCode, herr, hp, hng, chargeCodeDeposit, GasMeter.charge, hg, hby, hho,
-      GasMeter.exhaust]
-  · have hs : 24576 < evm.output.size := hbad.resolve_right hg
-    simp [depositCode, herr, hp, hng, chargeCodeDeposit, GasMeter.charge, hg, maxCodeSize,
-      gasSchedule, hsd, hs, hby, GasMeter.exhaust]
+      error := some .outOfGas } :=
+  depositCode_of_outOfGas_of_byzantium (Nat.le_trans (by decide) hfork) hglam herr hprefix hbad
+
+/-- From Byzantium to before Glamsterdam, code above 24576 bytes fails with out of gas.
+
+From London, this assumes that the output does not start with `0xEF`. -/
+theorem depositCode_pre_cap (hby : .byzantium ≤ fork) (hglam : fork < .glamsterdam)
+    {snapshot : TransactionState} {evm : Evm fork Nat} (herr : evm.error = none)
+    (hprefix : .london ≤ fork → evm.output[0]? ≠ some 0xef) (hsize : 24576 < evm.output.size) :
+    depositCode fork snapshot evm = .ok { evm with
+      state := evm.state.restoreTxState snapshot, gas := 0, output := .empty,
+      error := some .outOfGas } :=
+  depositCode_of_outOfGas_of_byzantium hby hglam herr hprefix (.inl hsize)
+
+/-- From Glamsterdam, code above 65536 bytes fails with out of gas before any charge.
+
+This assumes that the output does not start with `0xEF`. -/
+theorem depositCode_over_cap {Meter : Type} [GasMeter Meter] (hglam : .glamsterdam ≤ fork)
+    {snapshot : TransactionState} {evm : Evm fork Meter} (herr : evm.error = none)
+    (hprefix : evm.output[0]? ≠ some 0xef) (hsize : 65536 < evm.output.size) :
+    depositCode fork snapshot evm = .ok { evm with
+      state := evm.state.restoreTxState snapshot, gas := GasMeter.exhaust evm.gas,
+      output := .empty, error := some .outOfGas } := by
+  have hby : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hglam
+  have hp : ¬(fork ≥ .london ∧ evm.output[0]? = some 0xef) := fun h => hprefix h.2
+  have hoversize : (maxCodeSize fork).any (· < evm.output.size) = true := by
+    rw [maxCodeSize_eq, ite_eq_left hglam, Option.any_some, decide_eq_true_eq]
+    exact hsize
+  simp only [depositCode, herr, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+    ite_eq_right hp, ite_eq_left (And.intro hglam hoversize), ite_eq_left hby]
+
+/-- From Glamsterdam, code up to 65536 bytes deposits if its charge and code write succeed.
+
+This assumes that the output does not start with `0xEF`. -/
+theorem depositCode_fits {Meter : Type} [GasMeter Meter] (hglam : .glamsterdam ≤ fork)
+    {snapshot : TransactionState} {evm : Evm fork Meter} (herr : evm.error = none)
+    (hprefix : evm.output[0]? ≠ some 0xef) (hfit : evm.output.size ≤ 65536)
+    {gas' : Meter} (hcharge : chargeCodeDeposit fork evm.gas evm.output.size = .ok gas')
+    {state' : TransactionState}
+    (hset : evm.state.setCode fork evm.message.currentTarget evm.output = .ok state') :
+    depositCode fork snapshot evm = .ok { evm with gas := gas', state := state' } := by
+  have hp : ¬(fork ≥ .london ∧ evm.output[0]? = some 0xef) := fun h => hprefix h.2
+  have hfits : ¬((maxCodeSize fork).any (· < evm.output.size) = true) := by
+    rw [maxCodeSize_eq, ite_eq_left hglam, Option.any_some, decide_eq_true_eq]
+    exact Nat.not_lt.mpr hfit
+  have hskip : ¬(fork ≥ .glamsterdam ∧ (maxCodeSize fork).any (· < evm.output.size)) :=
+    fun h => hfits h.2
+  simp only [depositCode, herr, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+    ite_eq_right hp, ite_eq_right hskip, hcharge, ite_eq_right hfits, hset,
+    Except.mapError, bind, Except.bind, pure, Except.pure]
+
+/-- On a single gas counter, the Glamsterdam deposit charge pays for hashing first.
+
+It then pays the state gas charge from the remainder, and either charge can fail. -/
+theorem chargeCodeDeposit_nat (hglam : .glamsterdam ≤ fork) (gas size : Nat) :
+    chargeCodeDeposit fork gas size =
+      (if gas < OPCODE_KECCAK256_PER_WORD * wordCount size then .error .outOfGas
+       else if gas - OPCODE_KECCAK256_PER_WORD * wordCount size < size * CPSB then
+         .error .outOfGas
+       else .ok (gas - OPCODE_KECCAK256_PER_WORD * wordCount size - size * CPSB)) := by
+  simp only [chargeCodeDeposit, ite_eq_left hglam, GasMeter.charge, GasMeter.chargeState, bind]
+  by_cases hhash : gas < OPCODE_KECCAK256_PER_WORD * wordCount size
+  · simp only [ite_eq_left hhash, Except.bind]
+  · simp only [ite_eq_right hhash, Except.bind]
 
 /-- A creation with no value and no precompile ends as its init code ends, then deposits.
 
