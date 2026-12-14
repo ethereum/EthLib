@@ -9647,8 +9647,11 @@ The answers that list the committees of a state are in `Consensus/BeaconApi/Comm
 `epochCommittees_mem` (`Consensus/Proofs/BeaconApi/Committees.lean`) says which committees the committees answer lists.
 When the answer has a value, a committee is listed exactly when its slot is in the epoch, its index is below the count of committees of a slot, and it matches each filter.
 Its members must also be those that `getBeaconCommittee` gives for its slot and index.
-`epochCommittees_partition` shows that, without a filter, the members of the committees of an epoch are a permutation of its active validators, so each active validator is in exactly one committee.
-It needs at least one slot in an epoch, and the number of active validators times the number of committees of the epoch must fit in 64 bits.
+`epochCommittees_partition` shows that, without a filter, the members of the committees of a successful answer, put end to end, are a permutation of the active validators of its epoch.
+It needs no other hypothesis, because every preset has at least one slot in an epoch.
+The last committee of the epoch can be computed only when the number of active validators times the number of committees of the epoch fits in 64 bits.
+A successful answer has already checked that each active position fits in 64 bits, so the active indices increase strictly (`sorted_of_getActiveValidatorIndicesChecked_ok`, `Consensus/Proofs/Accessors.lean`).
+Each active validator is then in exactly one committee.
 `committeesResponse_epoch_bound` shows that an epoch after the next one gets code 400.
 `committeesResponse_epoch_old` shows that an epoch whose RANDAO mix the state no longer holds gets code 400 too.
 That is an epoch whose sum with the length of the buffer of mixes is at most the next epoch plus the lookahead of seeds.
