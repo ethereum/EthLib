@@ -148,4 +148,35 @@ theorem upgradeToPq_builders {config : Config} {pre : BeaconState preset .hegota
   rw [findRev?_getBuilderPqRegistrations] at entry
   split <;> rename_i selected <;> rw [selected] at entry <;> exact entry
 
+/-- A registration is the one selected for its key, if no other registration names that key.
+
+Its data must be the legacy key of no builder of the state. -/
+theorem findRev?_builderPqRegistrations_of_mem {pre : BeaconState preset .hegota}
+    (owners : ((pre.builderPqRegistrations (by decide)).data.toList.map
+      (·.builderPubkey)).Nodup)
+    {registration : BuilderPQRegistration}
+    (member : registration ∈ (pre.builderPqRegistrations (by decide)).data)
+    (fresh : ∀ builder ∈ (pre.builders (by decide)).data,
+      (computeLegacyXmssPubkey builder.pubkey.bytes).bytes ≠ registration.pqData) :
+    ((pre.builderPqRegistrations (by decide)).data.findRev? fun r =>
+      r.builderPubkey == registration.builderPubkey && !((pre.builders (by decide)).data.any
+        fun b => (computeLegacyXmssPubkey b.pubkey.bytes).bytes == r.pqData)) =
+      some registration := by
+  rw [Array.findRev?_eq_find?_reverse]
+  cases found : (pre.builderPqRegistrations (by decide)).data.reverse.find? _ with
+  | some other =>
+    -- The selected registration names the same key, so it is this one.
+    have key := Array.find?_some found
+    simp only [Bool.and_eq_true, beq_iff_eq] at key
+    have otherMember := Array.mem_reverse.mp (Array.mem_of_find?_eq_some found)
+    rw [List.inj_on_of_nodup_map owners (Array.mem_toList_iff.mpr otherMember)
+      (Array.mem_toList_iff.mpr member) key.1]
+  | none =>
+    -- The registration passes the test, so the search cannot miss it.
+    refine absurd ?_ (Array.find?_eq_none.mp found registration (Array.mem_reverse.mpr member))
+    simp only [beq_self_eq_true, Bool.true_and, Bool.not_eq_eq_eq_not, Bool.not_true,
+      Array.any_eq_false, beq_iff_eq]
+    intro i inside equal
+    exact fresh _ (Array.getElem_mem inside) equal
+
 end EthLib.Consensus

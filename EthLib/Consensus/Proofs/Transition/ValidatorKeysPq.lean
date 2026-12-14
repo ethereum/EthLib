@@ -5,20 +5,23 @@ public import EthLib.Consensus.Proofs.Transition.UpgradePq.Validators
 public import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 import EthLib.Consensus.Proofs.DepositPubkey
 import EthLib.Consensus.Proofs.Transition.ChainRoots
-import EthLib.Consensus.Proofs.Transition.UpgradePq.Builders
 
 /-!
-# Proofs: registration selection and distinct validator keys at PQ
+# Proofs: distinct validator keys across the upgrade to PQ
 
-The upgrade rewrites validator keys and selects the last eligible registration for each owner.
+The upgrade to PQ rewrites the key field of each validator.
+
+So the keys before it are no prefix of the keys after it.
+
+The keys stay distinct along a run from genesis at every fork.
+
+The only exception is two BLS keys that derive one legacy leanXMSS key.
+
+That is a collision of SHAKE256 at 36 bytes.
 
 Heze keeps the PQ registrations free of two equal keys.
 
 The upgrade drops a registration of the legacy key of a validator.
-
-Validator keys stay distinct along a run from genesis unless two BLS keys derive one legacy key.
-
-Those BLS keys give a collision in the 36-byte output of SHAKE256.
 -/
 
 @[expose] public section
@@ -28,121 +31,6 @@ namespace EthLib.Consensus
 open Base Cryptography.Bls Cryptography.Xmss
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
-
-/-! ## Selection of PQ registrations -/
-
-/-- Replacing an entry preserves the last match if a later entry matches or both entries fail. -/
-private theorem findRev?_eq_of_replace {α : Type} (p : α → Bool) (earlier suffix : List α)
-    (old new : α) (keep : (p old = false ∧ p new = false) ∨ ∃ x ∈ suffix, p x = true) :
-    (earlier ++ new :: suffix).findRev? p = (earlier ++ old :: suffix).findRev? p := by
-  cases found : suffix.reverse.find? p with
-  | some _ =>
-    simp [List.findRev?_eq_find?_reverse, List.reverse_append, List.find?_append, found]
-  | none =>
-    have misses : p old = false ∧ p new = false := by
-      rcases keep with misses | ⟨x, member, hit⟩
-      · exact misses
-      · have member' : x ∈ suffix.reverse := by simpa using member
-        exact False.elim ((List.find?_eq_none.mp found x member') hit)
-    simp [List.findRev?_eq_find?_reverse, List.reverse_append, List.find?_append, found,
-      misses.1, misses.2]
-
-/-- Changing a validator registration's data preserves every lookup if a later one supersedes it. -/
-theorem validatorPqData_getElem?_eq_of_shadowed {pre updated : BeaconState preset .hegota}
-    {earlier suffix : List ValidatorPQRegistration} {old : ValidatorPQRegistration}
-    {data : Vector UInt8 72}
-    (original : (pre.validatorPqRegistrations (by decide)).data =
-      (earlier ++ old :: suffix).toArray)
-    (shadowed : ∃ later ∈ suffix, later.validatorIndex = old.validatorIndex ∧
-      !(pre.validators.data.any fun v =>
-        (computeLegacyXmssPubkey v.pubkey.bytes).bytes == pqKey later.pqData))
-    (replaced : (updated.validatorPqRegistrations (by decide)).data =
-      (earlier ++ ⟨old.validatorIndex, data⟩ :: suffix).toArray)
-    (validators : updated.validators = pre.validators) (index : ValidatorIndex) :
-    (validatorPqData updated)[index]? = (validatorPqData pre)[index]? := by
-  obtain ⟨later, member, owner, eligible⟩ := shadowed
-  rw [validatorPqData_getElem?, validatorPqData_getElem?, replaced, original, validators]
-  simp only [Array.findRev?_eq_find?_reverse, ← Array.find?_toList, Array.toList_reverse,
-    ← List.findRev?_eq_find?_reverse]
-  congr 1
-  apply findRev?_eq_of_replace
-  by_cases same : old.validatorIndex = index
-  · exact .inr ⟨later, member, by simp [owner, same, eligible]⟩
-  · exact .inl ⟨by simp [same], by simp [same]⟩
-
-/-- Changing a builder registration's data preserves the builders if a later one supersedes it. -/
-theorem computeBuilders_eq_of_shadowed {pre updated : BeaconState preset .hegota}
-    {earlier suffix : List BuilderPQRegistration} {old : BuilderPQRegistration} {data : Bytes36}
-    (original : (pre.builderPqRegistrations (by decide)).data = (earlier ++ old :: suffix).toArray)
-    (shadowed : ∃ later ∈ suffix, later.builderPubkey = old.builderPubkey ∧
-      !((pre.builders (by decide)).data.any fun b =>
-        (computeLegacyXmssPubkey b.pubkey.bytes).bytes == later.pqData))
-    (replaced : (updated.builderPqRegistrations (by decide)).data =
-      (earlier ++ ⟨old.builderPubkey, data⟩ :: suffix).toArray)
-    (builders : updated.builders = pre.builders)
-    (epoch : getCurrentEpoch updated = getCurrentEpoch pre) :
-    computeBuilders updated = computeBuilders pre := by
-  obtain ⟨later, member, owner, eligible⟩ := shadowed
-  have selected (builder : Builder) :
-      (getBuilderPqRegistrations updated).findRev? (·.builderPubkey == builder.pubkey) =
-        (getBuilderPqRegistrations pre).findRev? (·.builderPubkey == builder.pubkey) := by
-    unfold getBuilderPqRegistrations
-    rw [replaced, original, builders]
-    simp only [Array.findRev?_eq_find?_reverse, ← Array.find?_toList, Array.toList_reverse,
-      Array.toList_filter, ← List.filter_reverse, List.find?_filter,
-      ← List.findRev?_eq_find?_reverse]
-    apply findRev?_eq_of_replace
-    by_cases same : old.builderPubkey = builder.pubkey
-    · refine .inr ⟨later, member, ?_⟩
-      simp only [owner, same, beq_self_eq_true, Array.contains_map]
-      simp only [Bool.not_eq_eq_eq_not, Bool.not_true, Array.any_eq_false, beq_iff_eq] at eligible
-      simp only [Bool.not_eq_eq_eq_not, Bool.not_true, Array.any_eq_false, beq_iff_eq,
-        decide_eq_true_eq, and_true]
-      intro i inside equal
-      exact eligible i inside (congrArg XMSSPubkey.bytes equal).symm
-    · exact .inl ⟨by simp [same], by simp [same]⟩
-  simp only [computeBuilders, builders, epoch]
-  congr 1
-  apply Array.map_congr_left
-  intro builder _
-  rw [selected builder]
-
-/-- The migrated leanXMSS keys are equal exactly when the selected keys are equal.
-
-Equal registered keys give equal request keys. -/
-theorem upgradeToPq_xmssPubkey_eq_iff_of_selected {pre : BeaconState preset .hegota}
-    {post : BeaconState preset .pq} {position i : Nat} {validator : Validator} {old : Builder}
-    {data : Vector UInt8 72} {registration : BuilderPQRegistration}
-    (upgraded : upgradeToPq config pre = .ok post)
-    (found : pre.validators.data[position]? = some validator)
-    (validatorSelected : (validatorPqData pre)[position.toUInt64]? = some data)
-    (builderFound : (pre.builders (by decide)).data[i]? = some old)
-    (builderSelected : ((pre.builderPqRegistrations (by decide)).data.findRev? fun r =>
-      r.builderPubkey == old.pubkey && !((pre.builders (by decide)).data.any fun b =>
-        (computeLegacyXmssPubkey b.pubkey.bytes).bytes == r.pqData)) = some registration) :
-    ∃ migrated builder, post.validators.data[position]? = some migrated ∧
-      (post.builders (by decide)).data[i]? = some builder ∧
-      (migrated.xmssPubkey = builder.xmssPubkey ↔ pqKey data = registration.pqData) ∧
-      (pqKey data = registration.pqData → migrated.pubkey = builder.pubkey) := by
-  obtain ⟨migrated, migratedFound, holds⟩ := upgradeToPq_validator upgraded found
-  obtain ⟨inside, entry⟩ := Array.getElem?_eq_some_iff.mp builderFound
-  have oldAt : (pre.builders (by decide)).data[(⟨i, inside⟩ : Fin _)] = old := entry
-  have selectedAt : ((pre.builderPqRegistrations (by decide)).data.findRev? fun r =>
-      r.builderPubkey == ((pre.builders (by decide)).data[(⟨i, inside⟩ : Fin _)]).pubkey &&
-        !((pre.builders (by decide)).data.any fun b =>
-          (computeLegacyXmssPubkey b.pubkey.bytes).bytes == r.pqData)) = some registration := by
-    rw [oldAt]
-    exact builderSelected
-  have builderAt := (upgradeToPq_builders upgraded).2 ⟨i, inside⟩
-  simp only [selectedAt] at builderAt
-  unfold PqMigrated at holds
-  rw [validatorSelected] at holds
-  subst holds
-  refine ⟨_, _, migratedFound, builderAt, ⟨?_, ?_⟩, ?_⟩
-  · exact congrArg XMSSPubkey.bytes
-  · exact congrArg XMSSPubkey.mk
-  · intro equal
-    exact congrArg (fun key => requestPubkey ⟨key⟩) equal
 
 /-! ## The keys after the upgrade to PQ -/
 
@@ -176,6 +64,33 @@ theorem validatorPqData_getElem?_eq_some {pre : BeaconState preset .hegota}
   obtain ⟨i, small, rfl⟩ := Array.mem_iff_getElem.mp inside
   exact holds.2 i small same
 
+/-- A registration gives its validator its data, if no other one names that validator.
+
+Its key must be the legacy key of no validator of the state. -/
+theorem validatorPqData_getElem?_of_mem {pre : BeaconState preset .hegota}
+    (owners : ((pre.validatorPqRegistrations ⟨Nat.le_refl _, by decide⟩).data.toList.map
+      (·.validatorIndex)).Nodup)
+    {registration : ValidatorPQRegistration}
+    (member : registration ∈ (pre.validatorPqRegistrations ⟨Nat.le_refl _, by decide⟩).data)
+    (fresh : ∀ validator ∈ pre.validators.data,
+      (computeLegacyXmssPubkey validator.pubkey.bytes).bytes ≠ pqKey registration.pqData) :
+    (validatorPqData pre)[registration.validatorIndex]? = some registration.pqData := by
+  cases found : (validatorPqData pre)[registration.validatorIndex]? with
+  | some data =>
+    -- The registration that gives the data names the same validator, so it is this one.
+    obtain ⟨other, otherMember, index, rfl, -⟩ := validatorPqData_getElem?_eq_some found
+    rw [List.inj_on_of_nodup_map owners (Array.mem_toList_iff.mpr otherMember)
+      (Array.mem_toList_iff.mpr member) index]
+  | none =>
+    -- The registration survives the filter of legacy keys, so it names the validator.
+    refine absurd rfl (validatorPqData_getElem?_eq_none.mp found registration ?_)
+    unfold getValidatorPqRegistrations
+    refine Array.mem_filter.mpr ⟨member, ?_⟩
+    simp only [Array.contains_map, Bool.not_eq_eq_eq_not, Bool.not_true, Array.any_eq_false,
+      beq_iff_eq]
+    intro i inside equal
+    exact fresh _ (Array.getElem_mem inside) (congrArg XMSSPubkey.bytes equal).symm
+
 /-- A migrated validator holds the request form of its registered key, or of its legacy key. -/
 private theorem PqMigrated.pubkey_cases {pre : BeaconState preset .hegota}
     {index : ValidatorIndex} {validator migrated : Validator}
@@ -193,13 +108,16 @@ private theorem PqMigrated.pubkey_cases {pre : BeaconState preset .hegota}
     obtain ⟨-, rfl⟩ := holds
     exact .inr ⟨found, rfl⟩
 
-/-- The PQ upgrade preserves distinct validator keys unless two BLS keys derive one legacy key.
+/-- After the upgrade to PQ, no two validators share a key, or two BLS keys collide.
 
-It assumes distinct validator keys before the upgrade and distinct keys in the registrations.
+It assumes that no two validators share a key before it.
 
-The proof uses only the distinct key condition from the registration hypothesis.
+It also assumes that the registrations hold distinct keys; only that part of the bundle is used.
 
-Two BLS keys that derive one legacy key give a SHAKE256 collision at 36 bytes. -/
+Otherwise two different keys before it derive one legacy key.
+
+That is a collision of SHAKE256 at 36 bytes.
+-/
 theorem upgradeToPq_pubkeysDistinct {pre : BeaconState preset .hegota}
     {after : BeaconState preset .pq} (computed : upgradeToPq config pre = .ok after)
     (distinct : PubkeysDistinct pre)
