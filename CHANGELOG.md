@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, every error of a committee cut from the shuffle, and the sizes of the committees of a count ([#6311](https://github.com/ethereum/EthLib/pull/6311)).
+  `Consensus/Proofs/ShufflePermutation.lean`: `computeCommittee_eq_countTooLarge_iff`, `computeCommittee_eq_roundCountTooLarge_iff`, `computeCommittee_eq_noCommittee_iff`, `computeCommittee_eq_overflow_iff` and `computeCommittee_eq_indexOutOfRange_iff` (new) give each error of a cut, in the order the definition checks them.
+  The definition shuffles before it cuts, so the shuffle errors come first, unlike in the specification.
+  Once the earlier checks pass, the range error happens exactly for a nonempty range of a committee at or past the count.
+  `exists_computeCommittee_eq_ok_iff` (new) gives when a cut succeeds, and `size_of_computeCommittee` (new) gives its size as `Shuffle.committeeSize` (new), `floor(L * (i + 1) / c) - floor(L * i / c)` for `L` indices, committee `i` and count `c`.
+  `Shuffle.committeeSize_eq_div_or_add_one` and `Shuffle.committeeSize_eq_div_add_one_iff` (new) show that each size is `floor(L / c)` or one more, and when it is one more.
+  `Shuffle.sum_committeeSize` and `Shuffle.countP_div_lt_committeeSize` (new) show that the sizes add up to `L`, and that `L mod c` committees have the larger size.
+  `Shuffle.countP_committeeSize_eq_zero` (new) shows that `c - L` committees are empty when `L < c`, and none otherwise.
+  `map_size_of_computeCommittee_mapM` (new) gives the sizes of a successful batch of committees, in order.
+  No existing statement changes.
+
 - In Lean, which parent gas limits admit a gas limit that the rule accepts ([#6310](https://github.com/ethereum/EthLib/pull/6310)).
   `Execution/Proofs/Fees/GasLimit.lean`: `Fees.GasLimit.exists_checkGasLimit_iff` (new) shows that the rule accepts some gas limit exactly when the parent's is at least 4997.
   `checkGasLimit_eq_false_of_lt` (new) shows that it rejects every gas limit after a parent's limit below 4997.
