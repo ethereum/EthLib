@@ -47,6 +47,24 @@ theorem getMatchingSourceAttestations_epoch {before : fork < .altair} {epoch : E
   obtain ⟨_, recent, _⟩ := computed
   exact recent
 
+/-- The source match fails exactly when the epoch is neither the previous nor the current one.
+
+The error then names the epoch, the previous epoch and the current epoch. -/
+theorem getMatchingSourceAttestations_eq_error_iff {before : fork < .altair} {epoch : Epoch}
+    {error : TransitionError} :
+    getMatchingSourceAttestations state before epoch = .error error ↔
+      epoch ≠ getPreviousEpoch state ∧ epoch ≠ getCurrentEpoch state ∧
+        error =
+          .accessor (.epochNotRecent epoch (getPreviousEpoch state) (getCurrentEpoch state)) := by
+  rw [getMatchingSourceAttestations, bind_eq_error_iff, ensure_eq_error_iff, not_or]
+  constructor
+  · -- The check fails with its own error; the return after a passed check cannot fail.
+    rintro (⟨⟨previous, current⟩, failed⟩ | ⟨_, _, failed⟩)
+    · exact ⟨previous, current, failed⟩
+    · cases failed
+  · rintro ⟨previous, current, failed⟩
+    exact .inl ⟨⟨previous, current⟩, failed⟩
+
 /-- Each attester of a pending attestation is in the registry.
 
 It is a member of a committee, so an active validator. -/
