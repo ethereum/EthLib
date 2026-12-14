@@ -112,7 +112,7 @@ theorem epochCommittees_mem {state : BeaconState preset fork} {epoch : Epoch}
     rw [committeeOk] at foundMem
     exact foundMem
 
-/-- Without a filter, the committees of a successful answer permute the active validators. -/
+/-- Without a filter, a successful answer lists a permutation of the active validators. -/
 theorem epochCommittees_partition {state : BeaconState preset fork} {epoch : Epoch}
     {committees : List Committee}
     (computed : epochCommittees state epoch none none = .ok committees) :
@@ -168,7 +168,7 @@ theorem epochCommittees_partition {state : BeaconState preset fork} {epoch : Epo
   obtain ⟨_, _, count, _, _, countEq, first⟩ := atPosition _ firstMem
   have countFits : (getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat <
       2 ^ 64 := countEq ▸ count.toNat_lt
-  -- The last committee of the epoch, one below the count, bounds the slices of the shuffle.
+  -- The last committee, at the last slot and index, bounds the slices of the shuffle.
   have offsetLt : preset.SLOTS_PER_EPOCH.toNat - 1 < preset.SLOTS_PER_EPOCH.toNat := by omega
   have indexLt : (getCommitteeCountPerSlot state epoch).toNat - 1 <
       (getCommitteeCountPerSlot state epoch).toNat := by omega
