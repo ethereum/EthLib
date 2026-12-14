@@ -105,7 +105,7 @@ def signature (secret : ByteArray) (header claims : String) : String :=
   Base64.encode (Cryptography.Hash.Hmac.hmacSha256Bytes secret (signingInput header claims))
 
 /-- Decode a base64url part to the fields of its UTF-8 JSON object. -/
-def objectFields (segment : String) : Option (List (String × Json.Value)) := do
+def objectFields (segment : String) : Option (List (String × Base.Json.Value)) := do
   -- RFC 7515 §5.2, step 2 for the header and step 6 for the payload: base64url-decode the part.
   --
   -- The decoder takes only the text its encoder writes, so no line break, space or other character.

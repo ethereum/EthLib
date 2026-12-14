@@ -242,7 +242,7 @@ theorem algorithm_headerPart : algorithm headerPart = .ok "HS256" := by
     exact ⟨q', by rw [step, close]; rfl, after_q'⟩
   rw [algorithm, headerPart, objectFields_encode]
   simp only [Json.fields, read]
-  simp [List.lookup, Json.scalar]
+  simp [List.lookup]
   rfl
 
 /-- The builder's claims read back as its integral issued-at time. -/
@@ -268,7 +268,7 @@ theorem issuedAt_claimsPart (time : Nat) :
     exact ⟨q, close, after_q⟩
   rw [issuedAt, algorithm_headerPart]
   simp only [claimsPart, objectFields_encode, Json.fields, read]
-  simp [List.lookup, Json.scalar, bind, Except.bind]
+  simp [List.lookup, bind, Except.bind]
   rfl
 
 /-- A 32-byte secret always builds the signed compact form of the builder's two parts. -/
@@ -588,7 +588,7 @@ theorem algorithm_eq_of_authenticate {secret : ByteArray} {token : String} {time
 
 /-- The header of an authenticated token has no critical-extension field. -/
 theorem crit_eq_none_of_authenticate {secret : ByteArray} {token : String} {time : Json.Number}
-    {p : Parts} {fields : List (String × Json.Value)} (hp : parts token = some p)
+    {p : Parts} {fields : List (String × Base.Json.Value)} (hp : parts token = some p)
     (h : authenticate secret token = .ok time) (hf : objectFields p.header = some fields) :
     fields.lookup "crit" = none := by
   have ha := algorithm_eq_of_authenticate hp h
