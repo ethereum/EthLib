@@ -277,7 +277,7 @@ def empty (preset : Preset) (fork : Fork) : ExecutionRequests preset fork where
   builderPreregistrations := fun _ => ⟨#[], Nat.zero_le _⟩
   voluntaryExits := fun _ => ⟨#[], Nat.zero_le _⟩
 
-/-- From Gloas: the requests in the form of a fork from Gloas on.
+/-- From Gloas: the requests of any fork in the form of a fork from Gloas on.
 
 A list that the target fork lacks is dropped, and a list that the requests lack is empty. -/
 def toFork {preset : Preset} {fork : Fork} (requests : ExecutionRequests preset fork)

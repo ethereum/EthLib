@@ -3381,9 +3381,9 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean on the PQ branch, one definition converts execution requests to another fork, for the proposer and the block check ([#6272](https://github.com/ethereum/EthLib/pull/6272)).
+- In Lean on the PQ branch, one definition converts execution requests to a fork from Gloas on, for the proposer, the block check and the builder exit check of a bid ([#6272](https://github.com/ethereum/EthLib/pull/6272)).
   `ExecutionRequests.toFork` moves from `Consensus/Transition/ParentPayload.lean` to `Consensus/Containers/Requests.lean`, and `ForkedExecutionPayloadEnvelope.executionRequestsAt` now calls it.
-  `ExecutionRequests.convert` is removed: on requests from Gloas it gave the same value, and it took no requests from before Gloas.
+  `ExecutionRequests.convert`, added earlier in this release, is removed: on requests from Gloas it gave the same value, and it took no requests from before Gloas.
   `ExecutionRequests.convert_self` becomes `ExecutionRequests.toFork_self`, which takes one hypothesis on the fork instead of two.
   `ExecutionRequests.convert_of_glamsterdam` becomes `ExecutionRequests.toFork_of_glamsterdam`, with the same conclusion.
   `ExecutionRequests.convert_eq_toFork` is removed, as it now states nothing.
