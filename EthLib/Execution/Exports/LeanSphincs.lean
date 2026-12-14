@@ -10,10 +10,15 @@ public import Scheme.Spec
 
 The check of leanSPHINCS for the protocol verifiers, and the C-ABI exports that pass it.
 
-The bindings evaluate the leanSPHINCS definition named by [EIP-8141][eip-8141] and supply it
-to block transitions, single transaction execution and JSON-RPC.
+[EIP-8141][eip-8141] takes leanSPHINCS from the scheme of lean-sphincs that the lakefile pins.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/2a8d5a46/EIPS/eip-8141.md#protocol-verifiers
+The check runs that scheme's verification, and EthLib writes no second implementation of it.
+
+The exports of blocks, of one transaction and of JSON-RPC pass it to proof frames.
+
+The Engine API exports keep the default checks: they take no payload from Hegotá, which adds proofs.
+
+[eip-8141]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#protocol-verifiers
 -/
 
 @[expose] public section
@@ -23,18 +28,20 @@ namespace EthLib.Execution.Evm.Exports
 open EthLib.Exports (Result rejectArgument)
 open OracleComp OracleSpec
 
-/-- The permutation oracle used by the pinned verifier, which only issues forward queries. -/
+/-- The oracles of the scheme, with Keccak-f[1600] as the permutation.
+
+Its verification asks only for the permutation, so the answers to coins and inverses are never read. -/
 def keccakForward : QueryImpl leanSphincs.Model.RandomPermutationOracles Id
   | .inl n => (0 : Fin (n + 1))
   | .inr (.forward x) => leanSphincs.Keccak.keccakF1600 x
   | .inr (.inverse y) => y
 
-/-- Run the EIP-8141 reference signature check over Keccak-f[1600]. -/
+/-- Whether a signature of a message verifies under a public key, by the scheme of EIP-8141. -/
 def verifyLeanSphincs (publicKey message signature : ByteArray) : Bool :=
   Id.run (simulateQ keccakForward
     (leanSphincs.Spec.verify publicKey.data.toList message.data.toList signature.data.toList))
 
-/-- The checks passed to the execution bindings. -/
+/-- The checks that the execution exports pass, with the leanSPHINCS check above. -/
 def leanSphincsChecks : ProofVerifiers where
   leanSphincs := verifyLeanSphincs
 
@@ -56,14 +63,16 @@ def constSignatureLen (_ : Unit) : UInt64 := UInt64.ofNat LEANSPHINCS_SIGNATURE_
 
 /-! ## Verification -/
 
-/-- leanSPHINCS verification of a signature of a message under a public key, as EIP-8141 sizes it.
+/-- leanSPHINCS verification of a signature of a message under a public key, by the scheme alone.
 
 The public key and the message are 36 bytes each, and the signature is 5646 bytes.
 
-A valid signature returns 1 and an invalid signature returns 0.
-An argument of the wrong length gives error code 0. -/
+It returns 1 for a valid signature and 0 for an invalid one.
+
+Bytes of any other length are rejected with code 0. -/
 @[export eth_leansphincs_verify]
 def leanSphincsVerifyExport (publicKey message signature : ByteArray) : Result UInt8 := do
+  -- No error type covers these lengths of the binding, so their code is 0.
   if publicKey.size = LEANSPHINCS_PUBLIC_KEY_LENGTH then
     if message.size = LEANSPHINCS_MESSAGE_LENGTH then
       if signature.size = LEANSPHINCS_SIGNATURE_LENGTH then

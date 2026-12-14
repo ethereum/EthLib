@@ -56,7 +56,10 @@ theorem proveWithProtocolVerifier_eq_true_iff {verifiers : ProofVerifiers} {addr
     simp [proveWithProtocolVerifier, protocolVerifierGas, d.symm]
   simp [proveWithProtocolVerifier, protocolVerifierGas, h1, h2]
 
-/-- A leanSPHINCS proof binds the claim key to its public key and verifies the extended message. -/
+/-- The leanSPHINCS verifier accepts exactly a proof of 5682 bytes whose first 36 are a public key:
+
+- the claim key is the Keccak-256 hash of that public key;
+- the block's check accepts the rest as a signature of the message and four zero bytes. -/
 theorem leanSphincsVerifier_eq_true_iff {verifiers : ProofVerifiers} {key msg : Bytes32}
     {proof : ByteArray} :
     leanSphincsVerifier verifiers key msg proof = true ↔
@@ -133,6 +136,16 @@ theorem proveWithProtocolVerifier_leanSphincs_iff {verifiers : ProofVerifiers} {
     · exact absurd other (by decide)
     · exact accepted
   · exact fun accepted => .inr ⟨rfl, accepted⟩
+
+/-- The checks that reject every proof prove no claim of the leanSPHINCS verifier. -/
+theorem proveWithProtocolVerifier_rejectAll_leanSphincs (key message : Bytes32)
+    (proof : ByteArray) (gas : Nat) :
+    proveWithProtocolVerifier .rejectAll LEANSPHINCS_VERIFIER key message proof gas = false := by
+  have hgas : protocolVerifierGas LEANSPHINCS_VERIFIER = some LEANSPHINCS_VERIFIER_GAS := by
+    decide
+  have h1 : ¬LEANSPHINCS_VERIFIER = SECP256K1_VERIFIER := by decide
+  simp only [proveWithProtocolVerifier, hgas, h1, ite_false, leanSphincsVerifier,
+    ProofVerifiers.rejectAll, Bool.and_false]
 
 /-! ## The pure context -/
 

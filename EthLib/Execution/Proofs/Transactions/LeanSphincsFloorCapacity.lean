@@ -10,15 +10,15 @@ import EthLib.Execution.Proofs.Transactions.FrameGas
 
 From Glamsterdam, each frame of 5746 data bytes or more adds at least 367808 gas to the floor.
 
-It encodes to at least 7805 bytes, and the floor prices each at 64 gas.
+It encodes to at least 5747 bytes, and the floor prices each at 64 gas.
 
-The floor must fit in the cap of EIP-7825, so a valid frame transaction has at most 33 of them.
+The floor must fit in the cap of EIP-7825, so a valid frame transaction has at most 45 of them.
 
 From Hegotá, a proof frame that the leanSPHINCS verifier proves has exactly that size.
 
 Sources: [EIP-8141][eip-8141], [EIP-7976][eip-7976] and [EIP-7825][eip-7825].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#gas-accounting
 [eip-7976]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-7976.md#specification
 [eip-7825]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-7825.md#gas-cap
 -/

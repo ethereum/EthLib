@@ -1,6 +1,5 @@
 module
 
-public import EthLib.Execution.Proofs.Evm.ProtocolVerifiers
 public import EthLib.Execution.Proofs.Transactions.ProofFrame
 public import EthLib.Execution.Transactions.FrameInclusion
 import EthLib.Base.Proofs.Address

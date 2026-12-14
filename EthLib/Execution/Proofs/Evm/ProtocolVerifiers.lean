@@ -8,9 +8,7 @@ import all EthLib.Base.Exports.Result
 
 The specification takes the check of leanSPHINCS from the block environment.
 
-The bindings pass the checks that `Exports.LeanSphincs` defines.
-
-The execution bindings supply the EIP-8141 reference verifier.
+The exports of blocks, of one transaction and of JSON-RPC pass the scheme that EIP-8141 pins.
 -/
 
 @[expose] public section
@@ -20,28 +18,23 @@ namespace EthLib.Execution.Evm
 open EthLib.Base
 open EthLib.Execution.FrameTransactions
 
-/-- The checks that reject every proof prove no claim of the leanSPHINCS verifier. -/
-theorem proveWithProtocolVerifier_rejectAll_leanSphincs (key message : Bytes32)
-    (proof : ByteArray) (gas : Nat) :
-    proveWithProtocolVerifier .rejectAll LEANSPHINCS_VERIFIER key message proof gas = false := by
-  have hgas : protocolVerifierGas LEANSPHINCS_VERIFIER = some LEANSPHINCS_VERIFIER_GAS := by
-    decide
-  have h1 : ¬LEANSPHINCS_VERIFIER = SECP256K1_VERIFIER := by decide
-  simp only [proveWithProtocolVerifier, hgas, h1, ite_false, leanSphincsVerifier,
-    ProofVerifiers.rejectAll, Bool.and_false]
+/-- The exported checks prove a leanSPHINCS claim exactly when:
 
-/-- The protocol verifier checks gas, length and key binding before calling the pinned scheme. -/
-theorem proveWithProtocolVerifier_leanSphincs_reference (key message : Bytes32)
+- the gas covers the price of the verifier;
+- the proof is a 36-byte public key and a 5646-byte signature;
+- the key is the Keccak-256 hash of that public key;
+- the scheme accepts the signature of the message and four zero bytes. -/
+theorem proveWithProtocolVerifier_leanSphincsChecks_iff (key message : Bytes32)
     (proof : ByteArray) (gas : Nat) :
     proveWithProtocolVerifier Exports.leanSphincsChecks LEANSPHINCS_VERIFIER
       key message proof gas = true ↔
     LEANSPHINCS_VERIFIER_GAS ≤ gas ∧ proof.size = LEANSPHINCS_PROOF_LENGTH ∧
     key = Cryptography.Hash.Keccak.keccak256 (proof.extract 0 LEANSPHINCS_PUBLIC_KEY_LENGTH) ∧
     Exports.verifyLeanSphincs (proof.extract 0 LEANSPHINCS_PUBLIC_KEY_LENGTH)
-      (leanSphincsMessage message) (proof.extract LEANSPHINCS_PUBLIC_KEY_LENGTH proof.size) = true := by
+      (leanSphincsMessage message)
+      (proof.extract LEANSPHINCS_PUBLIC_KEY_LENGTH proof.size) = true := by
   have h1 : LEANSPHINCS_VERIFIER ≠ SECP256K1_VERIFIER := by decide
-  have h2 : LEANSPHINCS_VERIFIER ≠ P256_VERIFIER := by decide
-  simp [proveWithProtocolVerifier, protocolVerifierGas, h1, h2, leanSphincsVerifier,
+  simp [proveWithProtocolVerifier, protocolVerifierGas, h1, leanSphincsVerifier,
     Exports.leanSphincsChecks, and_assoc]
   intro _ _ _
   exact beq_iff_eq
@@ -80,7 +73,8 @@ theorem runExport_eq :
 
 /-- The JSON-RPC export uses the reference leanSPHINCS check. -/
 theorem serveExport_eq :
-    Rpc.Exports.serveExport = EthLib.Exports.pyExport (Rpc.Exports.serveOf Exports.leanSphincsChecks) :=
+    Rpc.Exports.serveExport =
+      EthLib.Exports.pyExport (Rpc.Exports.serveOf Exports.leanSphincsChecks) :=
   rfl
 
 end EthLib.Execution.Evm

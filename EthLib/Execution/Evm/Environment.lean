@@ -47,13 +47,15 @@ open EthLib.Base (Address BlobSchedule Bytes32 Fork Hash32 Since U256)
 
 /-- The checks of the protocol verifiers that the specification takes from outside.
 
-The execution bindings supply the leanSPHINCS signature check defined by EIP-8141.
+leanSPHINCS is the scheme of lean-sphincs, which the specification cannot import.
+
+The bindings pass that scheme's check to runs of blocks and transactions.
 
 The Engine API takes no payload from Hegotá, which adds proofs, so it keeps the default. -/
 structure ProofVerifiers where
   /-- Whether a leanSPHINCS signature of a message verifies under a public key.
 
-  The public key and message are 36 bytes each, and the signature is 5646 bytes. -/
+  The verifier passes a 36-byte key, a 36-byte message and a 5646-byte signature. -/
   leanSphincs : ByteArray → ByteArray → ByteArray → Bool
 
 /-- The checks that reject every proof, for a chain whose bindings supply none. -/

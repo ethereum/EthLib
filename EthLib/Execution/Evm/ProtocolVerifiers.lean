@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Cryptography.Secp256k1.Address
 public import EthLib.Cryptography.Secp256k1.Recovery
 public import EthLib.Execution.Evm.Environment
@@ -47,10 +48,10 @@ def LEANSPHINCS_MESSAGE_LENGTH : Nat := 36
 /-- The bytes of a leanSPHINCS signature. -/
 def LEANSPHINCS_SIGNATURE_LENGTH : Nat := 5646
 
-/-- The bytes of the public key followed by the signature. -/
+/-- The bytes of a leanSPHINCS proof: the public key, then the signature. -/
 def LEANSPHINCS_PROOF_LENGTH : Nat := LEANSPHINCS_PUBLIC_KEY_LENGTH + LEANSPHINCS_SIGNATURE_LENGTH
 
-/-- Run the scheme on the 32-byte frame message followed by four zero bytes. -/
+/-- The 36 bytes that leanSPHINCS signs for a claim: its 32-byte message, then four zero bytes. -/
 def leanSphincsMessage (msg : Bytes32) : ByteArray :=
   packBytes msg ++ ByteArray.mk #[0, 0, 0, 0]
 
@@ -80,7 +81,13 @@ def secp256k1Verifier (key msg : Bytes32) (proof : ByteArray) : Bool :=
       | _ => false
     else false
 
-/-- Check the public key hash and verify the signature over the extended frame message. -/
+/-- The leanSPHINCS verifier: whether `proof` is a public key and a signature of `msg` under it.
+
+The proof is the 36-byte public key, then the 5646-byte signature.
+
+The key of the claim is the Keccak-256 hash of that public key.
+
+The block environment gives the check of the signature, on the message and four zero bytes. -/
 def leanSphincsVerifier (verifiers : ProofVerifiers) (key msg : Bytes32) (proof : ByteArray) :
     Bool :=
   let publicKey := proof.extract 0 LEANSPHINCS_PUBLIC_KEY_LENGTH
