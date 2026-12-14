@@ -4311,6 +4311,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, which nodes are the helpers of a Merkle multiproof, and that an honest table of nodes rebuilds any subtree root ([#6277](https://github.com/ethereum/EthLib/pull/6277)).
+  `Cryptography/Proofs/Merkle/Multiproof/Basic.lean`: `helpers_go_iff` and `helpers_iff` (new) state when a node is a helper.
+  It must lie strictly below the starting node, with an opened node below its sibling and none below itself.
+  `rebuild_go_node` (new, same file) shows that a rebuild at any node returns that node of the tree built from the leaves.
+  It needs one or more opened nodes, all below that node, in the table with their helpers.
+  Every entry of the table must be honest, including repeated entries and entries outside the subtree.
+  `mem_helpers_go` (same file) no longer assumes that every opened node lies below the starting node, since the proof never needed it.
+  Migration: drop the first hypothesis from each call.
+  No other existing statement changes.
+
 - In Lean, the bit-reversal permutation takes a proof that the size is zero or a power of two ([#6259](https://github.com/ethereum/EthLib/pull/6259), reported in [#6163](https://github.com/ethereum/EthLib/issues/6163)).
   So it can no longer return an array with lost and repeated entries.
   At a size such as 3, the source raises, and the permutation returned `#[a, b, a]` for `#[a, b, c]`.
