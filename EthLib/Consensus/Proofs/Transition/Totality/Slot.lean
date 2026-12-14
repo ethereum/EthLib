@@ -118,68 +118,48 @@ theorem processEth1DataReset_total (before : fork < .hegota)
 
 /-- Before Capella: the update of the historical roots succeeds while their list has room.
 
-A next slot must exist. -/
+A next slot must exist, and a span of the history must have an epoch. -/
 theorem processHistoricalRootsUpdate_total (before : fork < .shapella)
+    (span : preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH ≠ 0)
     (fits : state.slot.toNat + 1 < 2 ^ 64)
     (room : state.historicalRoots.data.size < preset.HISTORICAL_ROOTS_LIMIT.toNat) :
     ∃ after, processHistoricalRootsUpdate state before = .ok after := by
   obtain ⟨next, ok⟩ := addChecked_getCurrentEpoch_one_total state fits
-  have nextPos : next ≠ 0 := by
-    intro zero
-    have grown := (addChecked_ok_iff.mp ok).2
-    rw [zero] at grown
-    have : (getCurrentEpoch state).toNat + 1 = 0 := by simpa using grown.symm
-    omega
-  by_cases empty : preset.SLOTS_PER_HISTORICAL_ROOT = 0
-  · have noSpan : ¬ next % (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH) = 0 := by
-      rw [empty]
-      simpa using nextPos
-    simp only [processHistoricalRootsUpdate, liftAccessor, liftArith, ok, Except.mapError, bind,
-      Except.bind, noSpan]
+  -- A span of some epoch has some slot, so the buffers of roots have a positive length.
+  haveI : NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat := ⟨fun zero => span (by
+    rw [show preset.SLOTS_PER_HISTORICAL_ROOT = 0 from UInt64.toNat_inj.mp (by simpa using zero)]
+    simp)⟩
+  simp only [processHistoricalRootsUpdate, liftAccessor, liftArith, ok, span, Except.mapError,
+    bind, Except.bind, ite_false]
+  split
+  · obtain ⟨root, hr⟩ :=
+      hashTreeRoot_total
+        (sized_of_countsBounded rfl (HistoricalBatch.mk state.blockRoots state.stateRoots))
+    simp only [liftSsz, hr, appendHistoricalRoot, room, Except.mapError]
     exact ⟨_, rfl⟩
-  · haveI : NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat :=
-      ⟨fun zero => empty (UInt64.toNat_inj.mp (by simpa using zero))⟩
-    simp only [processHistoricalRootsUpdate, liftAccessor, liftArith, ok, Except.mapError, bind,
-      Except.bind]
-    split
-    · obtain ⟨root, hr⟩ :=
-        hashTreeRoot_total
-          (sized_of_countsBounded rfl (HistoricalBatch.mk state.blockRoots state.stateRoots))
-      simp only [liftSsz, hr, appendHistoricalRoot, room, Except.mapError]
-      exact ⟨_, rfl⟩
-    · exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
 
 /-- From Capella: the update of the historical summaries succeeds while their list has room.
 
-A next slot must exist. -/
+A next slot must exist, and a span of the history must have an epoch. -/
 theorem processHistoricalSummariesUpdate_total (capella : .shapella ≤ fork)
+    (span : preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH ≠ 0)
     (fits : state.slot.toNat + 1 < 2 ^ 64)
     (room : (state.historicalSummaries capella).data.size < preset.HISTORICAL_ROOTS_LIMIT.toNat) :
     ∃ after, processHistoricalSummariesUpdate state capella = .ok after := by
   obtain ⟨next, ok⟩ := addChecked_getCurrentEpoch_one_total state fits
-  have nextPos : next ≠ 0 := by
-    intro zero
-    have grown := (addChecked_ok_iff.mp ok).2
-    rw [zero] at grown
-    have : (getCurrentEpoch state).toNat + 1 = 0 := by simpa using grown.symm
-    omega
-  by_cases empty : preset.SLOTS_PER_HISTORICAL_ROOT = 0
-  · have noSpan : ¬ next % (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH) = 0 := by
-      rw [empty]
-      simpa using nextPos
-    simp only [processHistoricalSummariesUpdate, liftAccessor, liftArith, ok, Except.mapError,
-      bind, Except.bind, noSpan]
+  -- A span of some epoch has some slot, so the buffers of roots have a positive length.
+  haveI : NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat := ⟨fun zero => span (by
+    rw [show preset.SLOTS_PER_HISTORICAL_ROOT = 0 from UInt64.toNat_inj.mp (by simpa using zero)]
+    simp)⟩
+  simp only [processHistoricalSummariesUpdate, liftAccessor, liftArith, ok, span, Except.mapError,
+    bind, Except.bind, ite_false]
+  split
+  · obtain ⟨blocks, hb⟩ := hashTreeRoot_total (sized_of_countsBounded rfl state.blockRoots)
+    obtain ⟨states, hs⟩ := hashTreeRoot_total (sized_of_countsBounded rfl state.stateRoots)
+    simp only [liftSsz, hb, hs, Except.mapError]
     exact ⟨_, rfl⟩
-  · haveI : NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat :=
-      ⟨fun zero => empty (UInt64.toNat_inj.mp (by simpa using zero))⟩
-    simp only [processHistoricalSummariesUpdate, liftAccessor, liftArith, ok, Except.mapError,
-      bind, Except.bind]
-    split
-    · obtain ⟨blocks, hb⟩ := hashTreeRoot_total (sized_of_countsBounded rfl state.blockRoots)
-      obtain ⟨states, hs⟩ := hashTreeRoot_total (sized_of_countsBounded rfl state.stateRoots)
-      simp only [liftSsz, hb, hs, Except.mapError]
-      exact ⟨_, rfl⟩
-    · exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
 
 /-- One slot succeeds when a next slot exists and, at the end of an epoch, the epoch succeeds.
 

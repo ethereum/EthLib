@@ -561,11 +561,12 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     (by rw [frame11]; exact slot10 ▸ next)
   obtain ⟨_, _, _, _, _, _, frame12⟩ := processRandaoMixesReset_eq mixedOk
   obtain ⟨rooted, rootedOk⟩ := processHistoricalSummariesUpdate_total (state := mixed) capella
+    positive.historicalPeriod
     (by rw [frame12, frame11]; exact slot10 ▸ next)
     (by rw [frame12, frame11, summaries10]; exact summariesRoom)
   obtain ⟨slot13, validators13⟩ : rooted.slot = state.slot ∧
       rooted.validators = updated.validators := by
-    obtain ⟨-, kept⟩ := processHistoricalSummariesUpdate_eq rootedOk
+    obtain ⟨-, -, kept⟩ := processHistoricalSummariesUpdate_eq rootedOk
     split at kept
     · obtain ⟨_, _, _, _, _, rest⟩ := kept
       have slot : rooted.slot = mixed.slot := by rw [← rest]

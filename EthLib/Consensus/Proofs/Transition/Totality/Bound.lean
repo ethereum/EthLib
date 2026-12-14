@@ -54,8 +54,11 @@ structure Preset.DivisorsPositive (preset : Preset) : Prop where
   --
   -- So a proof that the reset succeeds needs the period positive.
   votingPeriod : preset.EPOCHS_PER_ETH1_VOTING_PERIOD ≠ 0
-  -- The run also starts the periods of history and of sync committees.
+  -- The update of the history fails on a span of no epoch, as the specification does.
+  --
+  -- So a proof that the update succeeds needs the span positive.
   historicalPeriod : preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH ≠ 0
+  -- The run also starts the periods of sync committees.
   syncPeriod : preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0
   -- The count of committees is the active validators of a slot over the target committee size.
   committeeSize : preset.TARGET_COMMITTEE_SIZE ≠ 0

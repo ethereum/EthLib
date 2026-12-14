@@ -506,6 +506,8 @@ private theorem processHistoricalRootsUpdate {before : fork < .shapella}
   simp only [bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨_, _, ok⟩ := ok
   split at ok
+  · cases ok
+  split at ok
   · simp only [bind_ok_iff, liftSsz_ok, pure, Except.pure, Except.ok.injEq] at ok
     obtain ⟨_, _, _, _, rfl⟩ := ok
     exact ⟨rfl, rfl, rfl, rfl⟩

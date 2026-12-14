@@ -297,11 +297,12 @@ theorem processEpoch_total_of_altair_of_lt_electra {config : Config} {checks : S
         rooted.validators = mixed.validators := by
     by_cases capella : Fork.shapella ≤ fork
     · obtain ⟨rooted, ok⟩ := processHistoricalSummariesUpdate_total (state := mixed) capella
+        positive.historicalPeriod
         (by rw [frame9, frame8]; exact slot7 ▸ next)
         (by rw [frame9, frame8, summaries7]; exact summariesRoom capella)
       refine ⟨rooted, action_cases.mpr (by simp only [Edge, capella, ↓reduceDIte]; exact ok),
         ?_⟩
-      obtain ⟨-, kept⟩ := processHistoricalSummariesUpdate_eq ok
+      obtain ⟨-, -, kept⟩ := processHistoricalSummariesUpdate_eq ok
       split at kept
       · obtain ⟨_, _, _, _, _, rest⟩ := kept
         exact ⟨by rw [← rest], by rw [← rest]⟩
@@ -309,11 +310,12 @@ theorem processEpoch_total_of_altair_of_lt_electra {config : Config} {checks : S
         exact ⟨rfl, rfl⟩
     · have older : fork < .shapella := Nat.lt_of_not_le capella
       obtain ⟨rooted, ok⟩ := processHistoricalRootsUpdate_total (state := mixed) older
+        positive.historicalPeriod
         (by rw [frame9, frame8]; exact slot7 ▸ next)
         (by rw [frame9, frame8, roots7]; exact rootsRoom older)
       refine ⟨rooted, action_cases.mpr (by simp only [Edge, capella, ↓reduceDIte]; exact ok),
         ?_⟩
-      obtain ⟨-, kept⟩ := processHistoricalRootsUpdate_eq older ok
+      obtain ⟨-, -, kept⟩ := processHistoricalRootsUpdate_eq older ok
       split at kept
       · obtain ⟨_, _, _, rest⟩ := kept
         exact ⟨by rw [← rest], by rw [← rest]⟩

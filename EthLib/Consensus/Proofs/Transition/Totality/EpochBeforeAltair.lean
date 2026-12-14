@@ -382,6 +382,7 @@ theorem processEpoch_total_of_lt_altair {config : Config} {checks : SignatureChe
     (by rw [frame7]; exact slot6 ▸ next)
   obtain ⟨_, _, _, _, _, _, frame8⟩ := processRandaoMixesReset_eq mixedOk
   obtain ⟨recorded, recordedOk⟩ := processHistoricalRootsUpdate_total (state := mixed) capella
+    positive.historicalPeriod
     (by rw [frame8, frame7]; exact slot6 ▸ next)
     (by rw [frame8, frame7]; exact roots6 ▸ history)
   obtain ⟨rotated, rotatedOk, -⟩ := processParticipationRecordUpdates_eq (state := recorded) before

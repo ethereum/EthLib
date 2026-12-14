@@ -1017,7 +1017,7 @@ private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
       -- The historical roots change no validator.
       refine ⟨StepKeeps.of_step (frame_processHistoricalRootsUpdate edge).registryGrows
         (activeStep_processHistoricalRootsUpdate edge), fun _ => ExitsStart.of_data ?_⟩
-      obtain ⟨-, written⟩ := processHistoricalRootsUpdate_eq (Nat.lt_of_not_le early) edge
+      obtain ⟨-, -, written⟩ := processHistoricalRootsUpdate_eq (Nat.lt_of_not_le early) edge
       split at written
       · obtain ⟨_, _, _, same⟩ := written
         exact congrArg (fun s => s.validators.data) same

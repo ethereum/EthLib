@@ -2668,7 +2668,7 @@ theorem processPendingConsolidations {electra : .pectra ≤ fork}
 theorem processHistoricalSummariesUpdate {capella : .shapella ≤ fork}
     (computed : Consensus.processHistoricalSummariesUpdate state capella = .ok after) :
     R state after := by
-  obtain ⟨-, summaries⟩ := processHistoricalSummariesUpdate_eq computed
+  obtain ⟨-, -, summaries⟩ := processHistoricalSummariesUpdate_eq computed
   split at summaries
   · obtain ⟨-, -, -, -, -, kept⟩ := summaries
     rw [← kept]
@@ -2682,6 +2682,8 @@ theorem processHistoricalRootsUpdate {before : fork < .shapella}
   unfold Consensus.processHistoricalRootsUpdate at computed
   simp only [bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨_, _, computed⟩ := computed
+  split at computed
+  · cases computed
   split at computed
   · simp only [bind_ok_iff, liftSsz_ok, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, _, _, _, rfl⟩ := computed

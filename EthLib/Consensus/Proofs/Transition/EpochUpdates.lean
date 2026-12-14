@@ -1685,7 +1685,7 @@ private theorem spanLength_pos {current next : Epoch} (sum : next.toNat = curren
 
 /-- Before Capella, a successful update of the historical roots changes only them.
 
-The next epoch fits in 64 bits.
+The next epoch fits in 64 bits, and a span has an epoch.
 
 When it starts a span of slots, the root of the block roots and state roots joins the list.
 
@@ -1693,6 +1693,7 @@ Otherwise the state is unchanged. -/
 theorem processHistoricalRootsUpdate_eq (before : fork < .shapella)
     (computed : processHistoricalRootsUpdate state before = .ok after) :
     (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+      preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH ≠ 0 ∧
       if ((getCurrentEpoch state).toNat + 1) %
           (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH).toNat = 0 then
         ∃ root, SszType.hashTreeRoot (HistoricalBatch.mk state.blockRoots state.stateRoots) =
@@ -1707,9 +1708,13 @@ theorem processHistoricalRootsUpdate_eq (before : fork < .shapella)
   | ok nextEpoch =>
     obtain ⟨fits, sum⟩ := addChecked_ok_iff.mp next
     have boundary := nextEpoch_span_iff (preset := preset) (by simpa using sum)
-    refine ⟨by simpa using fits, ?_⟩
     simp only [processHistoricalRootsUpdate, next, liftAccessor, liftArith, Except.mapError, bind,
       Except.bind] at computed
+    -- A span of no epoch fails, so the step succeeds only with a span of some epoch.
+    split at computed
+    · cases computed
+    rename_i span
+    refine ⟨by simpa using fits, span, ?_⟩
     split at computed
     · rename_i span
       simp only [boundary.mp span, ↓reduceIte]
@@ -1728,42 +1733,61 @@ theorem processHistoricalRootsUpdate_eq (before : fork < .shapella)
       simp only [mt boundary.mpr span, ↓reduceIte]
       simpa [pure, Except.pure] using computed.symm
 
-/-- Before Capella, with a next epoch, the update of the historical roots fails only on a full list.
+/-- Before Capella, the update of the historical roots fails exactly in three cases.
 
-It fails exactly when the next epoch starts a span of slots and the list is full.
+The next epoch overflows, or else a span has no epoch.
 
-It then fails with the error of a full list. -/
+Otherwise it fails when the next epoch starts a span and the list is full. -/
 theorem processHistoricalRootsUpdate_eq_error_iff (before : fork < .shapella)
-    (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64) {error : TransitionError} :
+    {error : TransitionError} :
     processHistoricalRootsUpdate state before = .error error ↔
-      ((getCurrentEpoch state).toNat + 1) %
+      (error = .accessor (.arith .overflow) ∧ (getCurrentEpoch state).toNat + 1 = 2 ^ 64) ∨
+      (error = .accessor (.arith .divisionByZero) ∧
+        (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+        preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH = 0) ∨
+      (error = .historicalRootsFull preset.HISTORICAL_ROOTS_LIMIT.toNat ∧
+        (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+        ((getCurrentEpoch state).toNat + 1) %
           (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH).toNat = 0 ∧
-        preset.HISTORICAL_ROOTS_LIMIT.toNat ≤ state.historicalRoots.data.size ∧
-        error = .historicalRootsFull preset.HISTORICAL_ROOTS_LIMIT.toNat := by
-  obtain ⟨nextEpoch, next, sum⟩ := addChecked_getCurrentEpoch_one_ok fits
-  have boundary := nextEpoch_span_iff (preset := preset) sum
-  simp only [processHistoricalRootsUpdate, next, liftAccessor, liftArith, Except.mapError, bind,
-    Except.bind]
-  by_cases span : nextEpoch % (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH) = 0
-  · haveI := spanLength_pos sum span
-    obtain ⟨root, rooted⟩ :=
-      SszType.hashTreeRoot_total
-        (SszType.sized_of_countsBounded rfl (HistoricalBatch.mk state.blockRoots state.stateRoots))
-    simp only [span, ↓reduceIte, boundary.mp span, true_and, liftSsz, rooted, Except.mapError]
-    cases appended : appendHistoricalRoot state.historicalRoots root with
-    | error fault =>
-      obtain ⟨full, rfl⟩ := appendHistoricalRoot_eq_error_iff.mp appended
-      simp [full, eq_comm]
-    | ok roots =>
-      have room := (appendHistoricalRoot_ok_iff.mp appended).1
-      simp [pure, Except.pure]
+        preset.HISTORICAL_ROOTS_LIMIT.toNat ≤ state.historicalRoots.data.size) := by
+  by_cases fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64
+  · have noOverflow : ¬ (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by omega
+    obtain ⟨nextEpoch, next, sum⟩ := addChecked_getCurrentEpoch_one_ok fits
+    have boundary := nextEpoch_span_iff (preset := preset) sum
+    simp only [processHistoricalRootsUpdate, next, liftAccessor, liftArith, Except.mapError, bind,
+      Except.bind]
+    by_cases zero : preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH = 0
+    · simp [zero, noOverflow, fits, eq_comm, throw, throwThe, MonadExceptOf.throw]
+    by_cases span : nextEpoch % (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH) = 0
+    · haveI := spanLength_pos sum span
+      obtain ⟨root, rooted⟩ :=
+        SszType.hashTreeRoot_total
+          (SszType.sized_of_countsBounded rfl
+            (HistoricalBatch.mk state.blockRoots state.stateRoots))
+      simp only [zero, span, ↓reduceIte, boundary.mp span, liftSsz, rooted, Except.mapError,
+        noOverflow, fits, and_false, true_and, false_or]
+      cases appended : appendHistoricalRoot state.historicalRoots root with
+      | error fault =>
+        obtain ⟨full, rfl⟩ := appendHistoricalRoot_eq_error_iff.mp appended
+        simp [full, eq_comm]
+      | ok roots =>
+        have room := (appendHistoricalRoot_ok_iff.mp appended).1
+        simp [pure, Except.pure]
+        omega
+    · simp only [zero, span, ↓reduceIte, pure, Except.pure, reduceCtorEq, false_iff, not_or,
+        not_and]
+      exact ⟨fun _ => noOverflow, fun _ _ none => none,
+        fun _ _ inSpan => absurd (boundary.mpr inSpan) span⟩
+  · have overflow : (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by
+      have := (getCurrentEpoch state).toNat_lt
       omega
-  · simp only [span, ↓reduceIte, pure, Except.pure, reduceCtorEq, false_iff, not_and]
-    exact fun inSpan => absurd (boundary.mpr inSpan) span
+    unfold processHistoricalRootsUpdate
+    rw [liftArith_addChecked_one_error overflow]
+    simp [bind, Except.bind, overflow, eq_comm]
 
 /-- From Capella, a successful update of the historical summaries changes only them.
 
-The next epoch fits in 64 bits.
+The next epoch fits in 64 bits, and a span has an epoch.
 
 When it starts a span of slots, one summary joins the list.
 
@@ -1773,6 +1797,7 @@ Otherwise the state is unchanged. -/
 theorem processHistoricalSummariesUpdate_eq {capella : .shapella ≤ fork}
     (computed : processHistoricalSummariesUpdate state capella = .ok after) :
     (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+      preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH ≠ 0 ∧
       if ((getCurrentEpoch state).toNat + 1) %
           (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH).toNat = 0 then
         -- The summary holds the root of the block roots, then the root of the state roots.
@@ -1790,9 +1815,13 @@ theorem processHistoricalSummariesUpdate_eq {capella : .shapella ≤ fork}
   | ok nextEpoch =>
     obtain ⟨fits, sum⟩ := addChecked_ok_iff.mp next
     have boundary := nextEpoch_span_iff (preset := preset) (by simpa using sum)
-    refine ⟨by simpa using fits, ?_⟩
     simp only [processHistoricalSummariesUpdate, next, liftAccessor, liftArith, Except.mapError,
       bind, Except.bind] at computed
+    -- A span of no epoch fails, so the step succeeds only with a span of some epoch.
+    split at computed
+    · cases computed
+    rename_i span
+    refine ⟨by simpa using fits, span, ?_⟩
     split at computed
     · rename_i span
       simp only [boundary.mp span, ↓reduceIte]
@@ -1812,39 +1841,56 @@ theorem processHistoricalSummariesUpdate_eq {capella : .shapella ≤ fork}
       simp only [mt boundary.mpr span, ↓reduceIte]
       simpa [pure, Except.pure] using computed.symm
 
-/-- From Capella, with a next epoch, the update of the summaries fails only on a full list.
+/-- From Capella, the update of the historical summaries fails exactly in three cases.
 
-It fails exactly when the next epoch starts a span of slots and the list is full.
+The next epoch overflows, or else a span has no epoch.
 
-It then fails with the error of a full list of summaries. -/
+Otherwise it fails when the next epoch starts a span and the list is full. -/
 theorem processHistoricalSummariesUpdate_eq_error_iff {capella : .shapella ≤ fork}
-    (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64) {error : TransitionError} :
+    {error : TransitionError} :
     processHistoricalSummariesUpdate state capella = .error error ↔
-      ((getCurrentEpoch state).toNat + 1) %
+      (error = .accessor (.arith .overflow) ∧ (getCurrentEpoch state).toNat + 1 = 2 ^ 64) ∨
+      (error = .accessor (.arith .divisionByZero) ∧
+        (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+        preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH = 0) ∨
+      (error = .historicalSummariesFull preset.HISTORICAL_ROOTS_LIMIT.toNat ∧
+        (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+        ((getCurrentEpoch state).toNat + 1) %
           (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH).toNat = 0 ∧
-        preset.HISTORICAL_ROOTS_LIMIT.toNat ≤ (state.historicalSummaries capella).data.size ∧
-        error = .historicalSummariesFull preset.HISTORICAL_ROOTS_LIMIT.toNat := by
-  obtain ⟨nextEpoch, next, sum⟩ := addChecked_getCurrentEpoch_one_ok fits
-  have boundary := nextEpoch_span_iff (preset := preset) sum
-  simp only [processHistoricalSummariesUpdate, next, liftAccessor, liftArith, Except.mapError,
-    bind, Except.bind]
-  by_cases span : nextEpoch % (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH) = 0
-  · haveI := spanLength_pos sum span
-    obtain ⟨blocks, blocksRooted⟩ :=
-      SszType.hashTreeRoot_total (SszType.sized_of_countsBounded rfl state.blockRoots)
-    obtain ⟨states, statesRooted⟩ :=
-      SszType.hashTreeRoot_total (SszType.sized_of_countsBounded rfl state.stateRoots)
-    simp only [span, ↓reduceIte, boundary.mp span, true_and, liftSsz, blocksRooted,
-      statesRooted, Except.mapError]
-    split
-    · rename_i room
-      simp [pure, Except.pure]
+        preset.HISTORICAL_ROOTS_LIMIT.toNat ≤ (state.historicalSummaries capella).data.size) := by
+  by_cases fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64
+  · have noOverflow : ¬ (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by omega
+    obtain ⟨nextEpoch, next, sum⟩ := addChecked_getCurrentEpoch_one_ok fits
+    have boundary := nextEpoch_span_iff (preset := preset) sum
+    simp only [processHistoricalSummariesUpdate, next, liftAccessor, liftArith, Except.mapError,
+      bind, Except.bind]
+    by_cases zero : preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH = 0
+    · simp [zero, noOverflow, fits, eq_comm, throw, throwThe, MonadExceptOf.throw]
+    by_cases span : nextEpoch % (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH) = 0
+    · haveI := spanLength_pos sum span
+      obtain ⟨blocks, blocksRooted⟩ :=
+        SszType.hashTreeRoot_total (SszType.sized_of_countsBounded rfl state.blockRoots)
+      obtain ⟨states, statesRooted⟩ :=
+        SszType.hashTreeRoot_total (SszType.sized_of_countsBounded rfl state.stateRoots)
+      simp only [zero, span, ↓reduceIte, boundary.mp span, liftSsz, blocksRooted, statesRooted,
+        Except.mapError, noOverflow, fits, and_false, true_and, false_or]
+      split
+      · rename_i room
+        simp [pure, Except.pure]
+        omega
+      · rename_i full
+        simp [throw, throwThe, MonadExceptOf.throw, eq_comm]
+        omega
+    · simp only [zero, span, ↓reduceIte, pure, Except.pure, reduceCtorEq, false_iff, not_or,
+        not_and]
+      exact ⟨fun _ => noOverflow, fun _ _ none => none,
+        fun _ _ inSpan => absurd (boundary.mpr inSpan) span⟩
+  · have overflow : (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by
+      have := (getCurrentEpoch state).toNat_lt
       omega
-    · rename_i full
-      simp [throw, throwThe, MonadExceptOf.throw, eq_comm]
-      omega
-  · simp only [span, ↓reduceIte, pure, Except.pure, reduceCtorEq, false_iff, not_and]
-    exact fun inSpan => absurd (boundary.mpr inSpan) span
+    unfold processHistoricalSummariesUpdate
+    rw [liftArith_addChecked_one_error overflow]
+    simp [bind, Except.bind, overflow, eq_comm]
 
 /-! ## Hysteresis after the update of the effective balances -/
 
