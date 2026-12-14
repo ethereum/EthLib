@@ -2132,6 +2132,7 @@ They are the columns of `max(SAMPLES_PER_SLOT, custody_group_count)` custody gro
 `getCustodyColumns` gives the columns of the custody groups, and the custody column bits of Gloas read that list.
 When both searches succeed, `custodyColumns_subset_samplingColumns` (`Consensus/Proofs/DataAvailability/Sampling.lean`) shows that every custody column of a node is among the columns that it samples.
 `getCustodyGroups_mono` (`Consensus/Proofs/DataAvailability/Custody.lean`) lets the two searches run with different fuel, since a search that succeeds returns the same groups whatever its fuel (`collectGroups_fuel`).
+A node with a larger or equal custody group count samples every column that the smaller count samples (`getSamplingColumns_mono`, from `getCustodyColumns_mono` and `samplingSize_mono`), again whatever the fuel of each search.
 `getSamplingColumns_length` and `getSamplingColumns_nodup` show that a node samples that many groups' worth of columns, all distinct.
 On mainnet a node with the minimum custody of 4 groups samples 8 groups, so 8 columns (`getSamplingColumns_mainnet_length`).
 These theorems assume that the search for groups succeeds within its fuel, which hashes the node ID.

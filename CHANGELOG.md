@@ -9,9 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a node with a larger or equal custody group count samples every column that the smaller count samples ([#6270](https://github.com/ethereum/EthLib/pull/6270)).
+  `getSamplingColumns_mono` (new, `Consensus/Proofs/DataAvailability/Sampling.lean`) states it when both searches for groups succeed, whatever the fuel of each.
+  `samplingSize_mono` (new, same file) shows that the sampling size grows with the custody group count.
+  `getCustodyColumns_mono` (new, `Consensus/Proofs/DataAvailability/Custody.lean`) gives the same for the custody columns, and `custodyColumns_subset_samplingColumns` now follows from it.
+  No existing statement changes.
 - In Lean, before Altair, when the pending attestations with a matching source fail ([#6266](https://github.com/ethereum/EthLib/pull/6266)).
   `getMatchingSourceAttestations_eq_error_iff` (new, `Consensus/Proofs/Transition/EpochJustification.lean`) states that they fail exactly when the epoch is neither the previous nor the current one, and then with the error that names the epoch, the previous epoch and the current epoch.
-  No existing statement changes.
 
 - In Lean, the gossip group ID of a partial column group is exactly what decoding accepts ([#6267](https://github.com/ethereum/EthLib/pull/6267)).
   `Consensus/Proofs/DataAvailability/Column.lean`: `PartialDataColumnGroupID.desc_fixedSize` (new) gives the SSZ width of a group, 32 bytes before Gloas and 40 from Gloas.
