@@ -15,6 +15,8 @@ Not yet released.
   `deriveKey_withLength` (new) shows that PBKDF2 and scrypt then return the prefix of the longer key.
   `decryptWithKey_extract` (new) shows that verification and decryption read only the first 32 bytes of the key.
   `decryptStore_withLength` (new) combines them.
+  No existing statement changes.
+
 - In Lean, the chain before each block of a run, and nonce bounds and code availability along a run ([#6335](https://github.com/ethereum/EthLib/pull/6335)).
   `Execution/Proofs/Blocks/Replay.lean`: `ChainRunTo` (new) is a run of blocks to a final chain.
   `ChainRunTo.exists_split` (new) cuts a run at the block at position `i`.
