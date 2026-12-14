@@ -162,19 +162,6 @@ def keepReads {α : Type} (evm : Evm fork Meter) (halted : Evm fork Meter → α
   | .error e => if e.aborts then .error e else .ok (halted (exceptionalHalt evm e))
   | .ok result => .ok result
 
-/-- The rest of an instruction that keeps its reads gives its own result, or a halted frame. -/
-theorem keepReads_eq_ok {α : Type} {evm : Evm fork Meter} {halted : Evm fork Meter → α}
-    {rest : Except EvmError α} {result : α} (h : keepReads evm halted rest = .ok result) :
-    rest = .ok result ∨ ∃ e, result = halted (exceptionalHalt evm e) := by
-  unfold keepReads at h
-  split at h
-  · split at h
-    · cases h
-    · cases h
-      exact .inr ⟨_, rfl⟩
-  · cases h
-    exact .inl rfl
-
 /-- The rest of an instruction that keeps its reads succeeds, or halts without an abort. -/
 theorem keepReads_eq_ok_halt {α : Type} {evm : Evm fork Meter}
     {halted : Evm fork Meter → α} {rest : Except EvmError α} {result : α}
@@ -190,6 +177,14 @@ theorem keepReads_eq_ok_halt {α : Type} {evm : Evm fork Meter}
       exact .inr ⟨_, rfl, by simpa using keep, rfl⟩
   · cases h
     exact .inl rfl
+
+/-- The rest of an instruction that keeps its reads gives its own result, or a halted frame. -/
+theorem keepReads_eq_ok {α : Type} {evm : Evm fork Meter} {halted : Evm fork Meter → α}
+    {rest : Except EvmError α} {result : α} (h : keepReads evm halted rest = .ok result) :
+    rest = .ok result ∨ ∃ e, result = halted (exceptionalHalt evm e) := by
+  rcases keepReads_eq_ok_halt h with h | ⟨e, -, -, rfl⟩
+  · exact .inl h
+  · exact .inr ⟨e, rfl⟩
 
 /-- What one step of a frame gives. -/
 inductive StepResult (fork : Fork) (Meter : Type) where

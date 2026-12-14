@@ -66,19 +66,6 @@ private theorem ErrKept.noAbort {a b : Evm fork Meter} (h : ErrKept a b) (ha : N
     cases he
     exact h'
 
-/-- The rest of an instruction that keeps its reads gives its result, or halts without abort. -/
-private theorem keepReads_ok {α : Type} {evm : Evm fork Meter} {halted : Evm fork Meter → α}
-    {rest : Except EvmError α} {result : α} (h : keepReads evm halted rest = .ok result) :
-    rest = .ok result ∨ ∃ e, e.aborts = false ∧ result = halted (exceptionalHalt evm e) := by
-  unfold keepReads at h
-  split at h
-  · split at h
-    · cases h
-    · cases h
-      exact .inr ⟨_, Bool.eq_false_iff.mpr ‹_›, rfl⟩
-  · cases h
-    exact .inl rfl
-
 omit [GasMeter Meter] in
 /-- The pops of the topics of a log keep the error. -/
 private theorem error_popTopics {evm : Evm fork Meter} {n : Nat}
@@ -104,11 +91,11 @@ local macro "errkept_tac" : tactic => `(tactic| (
     stopStep, jumpStep, jumpiStep, jumpdestStep, mloadStep, mstoreStep, mstore8Step, mcopyStep,
     calldataloadStep, copyToMemory, returndatacopyStep, haltWithOutput, returnStep, revertStep,
     blockhashStep, blobhashStep, balanceStep, extcodesizeStep, extcodecopyStep, extcodehashStep,
-    accessAddress, accessStorageKey, accountCode, sloadStep, sstoreStep, tloadStep, tstoreStep,
+    accessAddress, accessStorageKey, accountCode, sloadStep, tloadStep, tstoreStep,
     logStep, selfdestructStep, finishSelfdestruct, checkGas, bind_assoc, pure_bind] at h
   repeat' (first
     | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h)
-    | (rcases keepReads_ok h with h | ⟨_, _, rfl⟩)
+    | (rcases keepReads_eq_ok_halt h with h | ⟨_, -, _, rfl⟩)
     | split at h)
   all_goals first
     | (cases h; done)
@@ -167,12 +154,34 @@ private theorem errKept_account {op : Op}
   pick_tac accountStep
   all_goals errkept_tac
 
+omit [GasMeter Meter] in
+/-- A pop keeps the error. -/
+private theorem error_popWord {evm : Evm fork Meter} {r : Base.U256 × Evm fork Meter}
+    (h : popWord evm = .ok r) : r.2.error = evm.error := by
+  simp only [popWord] at h
+  obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  rfl
+
 /-- SLOAD and SSTORE keep the error, or halt without abort. -/
 private theorem errKept_storage {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} (hf : storageStep op = some f)
     {evm after : Evm fork Meter} (h : f evm = .ok after) : ErrKept evm after := by
   pick_tac storageStep
-  all_goals errkept_tac
+  case sload => errkept_tac
+  case sstore =>
+    -- SSTORE starts from its successful walk instead of unfolding the instruction.
+    obtain ⟨-, _, _, _, _, h1, h2, -, h⟩ := sstoreStep_eq_ok h
+    rcases h with ⟨_, _, _, h4, h5, -, -, rfl⟩ | ⟨e, keep, rfl⟩
+    · left
+      have pops := (error_popWord h2).trans (error_popWord h1)
+      obtain ⟨_, -, h4⟩ := Base.bind_ok_iff.mp h4
+      cases h4
+      obtain ⟨_, -, h5⟩ := Base.bind_ok_iff.mp h5
+      cases h5
+      simp only [advance, refillStateGas, recordStorageRead, accessStorageKey]
+      split <;> exact pops
+    · exact .inr ⟨e, rfl, keep⟩
 
 /-- TLOAD and TSTORE keep the error. -/
 private theorem errKept_transient {op : Op}
@@ -242,7 +251,7 @@ local macro "errkept_msg_tac" : tactic => `(tactic| (
   repeat' (first
     | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h)
     | (obtain ⟨_, _, h⟩ := Base.map_ok_iff.mp h)
-    | (rcases keepReads_ok h with h | ⟨_, _, rfl⟩)
+    | (rcases keepReads_eq_ok_halt h with h | ⟨_, -, _, rfl⟩)
     | split at h)
   all_goals first
     | (cases h; done)
@@ -253,15 +262,6 @@ local macro "errkept_msg_tac" : tactic => `(tactic| (
          bind_assoc, pure_bind] at h
        repeat' (first | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h) | split at h)
        all_goals first | (cases h; done) | (cases h; exact .inl rfl))))
-
-omit [GasMeter Meter] in
-/-- A pop keeps the error. -/
-private theorem error_popWord {evm : Evm fork Meter} {r : Base.U256 × Evm fork Meter}
-    (h : popWord evm = .ok r) : r.2.error = evm.error := by
-  simp only [popWord] at h
-  obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  rfl
 
 omit [GasMeter Meter] in
 /-- The pops of the operands of a call keep the error. -/
@@ -313,10 +313,10 @@ private theorem resultKept_callStep {kind : CallKind} {evm : Evm fork Meter}
     unfold accessAddress
     split <;> rfl
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  rcases keepReads_ok h with h | ⟨e, he, rfl⟩
+  rcases keepReads_eq_ok_halt h with h | ⟨e, -, he, rfl⟩
   · obtain ⟨p3, h3, h⟩ := Base.bind_ok_iff.mp h
     have err3 := error_accessDelegation h3
-    rcases keepReads_ok h with h | ⟨e, he, rfl⟩
+    rcases keepReads_eq_ok_halt h with h | ⟨e, -, he, rfl⟩
     · obtain ⟨p4, h4, h⟩ := Base.bind_ok_iff.mp h
       have err4 := error_payCall h4
       exact (resultKept_finishCall h).of_error_eq (err4.trans (err3.trans (err2.trans err1)))
