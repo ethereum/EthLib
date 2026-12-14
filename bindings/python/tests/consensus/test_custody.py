@@ -62,6 +62,41 @@ def test_compute_columns_for_custody_group(preset, case):
     assert columns == meta["result"]
 
 
+@pytest.mark.parametrize("preset", PRESETS)
+@pytest.mark.parametrize("count", [0, 4, 8])
+def test_sampling_minimum(preset: str, count: int) -> None:
+    # Fulu, Custody sampling, selects at least eight groups, with one column per group.
+    # SHA-256 of IDs 0 to 7 as 32 little-endian bytes gives these groups before sorting.
+    groups = [102, 1, 87, 17, 75, 42, 19, 117]
+    assert consensus.get_sampling_columns(0, count, preset) == sorted(groups)
+
+
+@pytest.mark.parametrize(("preset", "case"), _cases("get_custody_groups"))
+def test_sampling_columns(preset: str, case: Path) -> None:
+    # The Fulu vectors give the expected groups for every count at or above the minimum.
+    # For a smaller count, derive the eight groups independently from the same node ID.
+    meta = _meta(case)
+    node_id, count = as_int(meta, "node_id"), as_int(meta, "custody_group_count")
+    expected = meta["result"]
+    if count < 8:
+        groups: set[int] = set()
+        candidate = node_id
+        while len(groups) < 8:
+            digest = hashlib.sha256(candidate.to_bytes(32, "little")).digest()
+            groups.add(int.from_bytes(digest[:8], "little") % 128)
+            candidate = (candidate + 1) % (2**256)
+        expected = sorted(groups)
+    assert consensus.get_sampling_columns(node_id, count, preset) == expected
+
+
+def test_sampling_too_many_groups() -> None:
+    with raises(
+        consensus.ConsensusError, "custody group count 129 exceeds the number of groups"
+    ) as caught:
+        consensus.get_sampling_columns(0, 129)
+    assert caught.value.code == 1
+
+
 def test_too_many_groups():
     with raises(
         consensus.ConsensusError, "custody group count 129 exceeds the number of groups"

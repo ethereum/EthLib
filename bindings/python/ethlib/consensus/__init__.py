@@ -69,6 +69,13 @@ def get_custody_groups(node_id: int, custody_group_count: int, name: str = "main
     return _native.consensus_get_custody_groups(name, node_id, custody_group_count)
 
 
+def get_sampling_columns(
+    node_id: int, custody_group_count: int, name: str = "mainnet"
+) -> list[int]:
+    """The columns a node samples at each slot, or ConsensusError if the search fails."""
+    return _native.consensus_get_sampling_columns(name, node_id, custody_group_count)
+
+
 def compute_columns_for_custody_group(custody_group: int, name: str = "mainnet") -> list[int]:
     """The columns of a custody group, or ConsensusError for a group out of range."""
     return _native.consensus_compute_columns_for_custody_group(name, custody_group)
@@ -1042,6 +1049,38 @@ def fork_choice(
     # A "fast_confirmation" step, with data None, runs the fast confirmation of the slot.
     return _native.consensus_fork_choice(
         name, fork, anchor_state, anchor_block, list(steps), verify, config
+    )
+
+
+def fork_choice_with_sampling(
+    node_id: int,
+    custody_group_count: int,
+    name: str,
+    fork: str,
+    anchor_state: bytes,
+    anchor_block: bytes,
+    steps: Sequence[ForkChoiceStep],
+    verify: bool = True,
+    # `Any`, because `dict` is invariant in its values.
+    config: dict[str, Any] | None = None,
+) -> list[list[StepRead | ForkChoiceError | None]]:
+    """
+    Run the steps of fork_choice at Fulu with the sampling columns of a node.
+
+    Each new block with blobs needs every selected column.
+    The node also checks any other columns the step supplies.
+    An empty or invalid selection raises ForkChoiceError with code 0 before the replay.
+    """
+    return _native.consensus_fork_choice_with_sampling(
+        node_id,
+        custody_group_count,
+        name,
+        fork,
+        anchor_state,
+        anchor_block,
+        list(steps),
+        verify,
+        config,
     )
 
 
@@ -2556,6 +2595,7 @@ __all__ = [
     "parameters",
     "ConsensusError",
     "get_custody_groups",
+    "get_sampling_columns",
     "get_custody_column_bits",
     "compute_columns_for_custody_group",
     "ssz_static",
@@ -2704,6 +2744,7 @@ __all__ = [
     "ForkChoiceError",
     "ForkChoiceStep",
     "fork_choice",
+    "fork_choice_with_sampling",
     "ApiQuery",
     "ApiAnswer",
     "ApiRead",

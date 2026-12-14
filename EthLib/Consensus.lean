@@ -73,6 +73,7 @@ public import EthLib.Consensus.ForkChoice.Optimistic
 public import EthLib.Consensus.ForkChoice.OptimisticSync
 public import EthLib.Consensus.ForkChoice.PayloadVotes
 public import EthLib.Consensus.ForkChoice.ProposerHead
+public import EthLib.Consensus.ForkChoice.Sampling
 public import EthLib.Consensus.ForkChoice.Store
 public import EthLib.Consensus.Enr
 public import EthLib.Consensus.ForkDigest

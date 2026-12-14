@@ -380,6 +380,12 @@ Not yet released.
   `Base.mapM_eq_error_of_getElem` (new, `Base/Proofs/MapM.lean`) shows that a map fails with the error of its first failing input.
   No existing statement changes.
 
+- In Lean, `BlockSources.withSampling` adds a node's sampling columns to its fork choice requests, keeping any other requests.
+  At Fulu, `onBlock_samplingColumns` shows that an accepted new block with blobs then has a valid sidecar for each selected column.
+  From Gloas, `onExecutionPayloadEnvelope_samplingColumns` gives the same guarantee for a new payload whose bid has blobs.
+  In Python, `consensus.get_sampling_columns` returns the selection and `consensus.fork_choice_with_sampling` checks it during Fulu block replay.
+  Existing callers and theorem statements are unchanged.
+
 - In Lean, a node with a larger or equal custody group count samples every column that the smaller count samples ([#6270](https://github.com/ethereum/EthLib/pull/6270)).
   `getSamplingColumns_mono` (new, `Consensus/Proofs/DataAvailability/Sampling.lean`) states it when both searches for groups succeed, whatever the fuel of each.
   `samplingSize_mono` (new, same file) shows that the sampling size grows with the custody group count.

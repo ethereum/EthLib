@@ -407,6 +407,7 @@ PyObject* py_consensus_preset                             (PyObject* self, PyObj
 PyObject* py_consensus_config                             (PyObject* self, PyObject* args);
 PyObject* py_consensus_parameters                         (PyObject* self, PyObject* args);
 PyObject* py_consensus_get_custody_groups                 (PyObject* self, PyObject* args);
+PyObject* py_consensus_get_sampling_columns (PyObject* self, PyObject* args);
 PyObject* py_consensus_get_custody_column_bits            (PyObject* self, PyObject* args);
 PyObject* py_consensus_compute_columns_for_custody_group  (PyObject* self, PyObject* args);
 PyObject* py_consensus_ssz_static                         (PyObject* self, PyObject* args);
@@ -510,6 +511,7 @@ PyObject* py_consensus_state_transition_across (PyObject* self, PyObject* args);
 PyObject* py_consensus_state_transitions (PyObject* self, PyObject* args);
 PyObject* py_consensus_state_transitions_across (PyObject* self, PyObject* args);
 PyObject* py_consensus_fork_choice (PyObject* self, PyObject* args);
+PyObject* py_consensus_fork_choice_with_sampling (PyObject* self, PyObject* args);
 PyObject* py_consensus_gossip_validation (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_post (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_gossip_event (PyObject* self, PyObject* args);

@@ -1,13 +1,13 @@
 module
 
-public import EthLib.Consensus.DataAvailability.CustodyColumns
+public import EthLib.Consensus.DataAvailability.Sampling
 public import EthLib.Consensus.Exports.Parameters
 public import EthLib.Serialization.Exports.Ssz
 
 /-!
 # `Exports.Custody`
 
-C-ABI exports of the custody groups of a node, the columns of a group and the custody bits.
+C-ABI exports of the groups and columns that a node custodies or samples.
 
 Each one takes typed Python values, and comes back as a list of integers or as an error.
 
@@ -55,6 +55,17 @@ def getCustodyGroupsOf (args : String × NodeID × UInt64) : Result (List UInt64
 The arguments are the name of the configuration, the node ID and the custody group count. -/
 @[export eth_consensus_get_custody_groups]
 def getCustodyGroupsExport (args : PyValue) : Result PyValue := pyExport getCustodyGroupsOf args
+
+/-- The sampling columns of a node, in the order of their groups. -/
+def getSamplingColumnsOf (args : String × NodeID × UInt64) : Result (List ColumnIndex) := do
+  let (name, id, count) := args
+  toResult none (getSamplingColumns (← configOf name) (← presetOf name) id count custodyFuel)
+
+/-- The columns that a node samples at each slot, in the order of their groups.
+
+The arguments are the configuration name, the node ID and the custody group count. -/
+@[export eth_consensus_get_sampling_columns]
+def getSamplingColumnsExport (args : PyValue) : Result PyValue := pyExport getSamplingColumnsOf args
 
 /-- The columns of a custody group. -/
 def computeColumnsForCustodyGroupOf (args : String × UInt64) : Result (List UInt64) := do

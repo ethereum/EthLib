@@ -443,6 +443,9 @@
 #define DOC_consensus_get_custody_groups \
   "The custody groups of a node ID, in increasing order, as a list."
 
+#define DOC_consensus_get_sampling_columns \
+  "The columns that a node samples at each slot, in the order of their groups."
+
 #define DOC_consensus_compute_columns_for_custody_group \
   "The columns of a custody group, as a list."
 
@@ -916,6 +919,9 @@
 
 #define DOC_consensus_fork_choice \
   "The handler outcomes of each step of a fork choice case, from an anchor state and block."
+
+#define DOC_consensus_fork_choice_with_sampling \
+  "The handler outcomes of a Fulu fork choice case with the sampling columns of a node."
 
 #define DOC_consensus_gossip_validation \
   "Validate the messages of a topic in turn, against the store of an anchor and later blocks."

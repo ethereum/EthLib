@@ -1,11 +1,12 @@
 module
 
+public import EthLib.Consensus.Exports.Custody
 public import EthLib.Consensus.Exports.ForkChoiceValues
 public import EthLib.Consensus.Exports.Transition
 public import EthLib.Consensus.ForkChoice.FastConfirmation
-public import EthLib.Consensus.ForkChoice.Handlers
 public import EthLib.Consensus.ForkChoice.Optimistic
 public import EthLib.Consensus.ForkChoice.ProposerHead
+public import EthLib.Consensus.ForkChoice.Sampling
 public import EthLib.Cryptography.Exports.Kzg
 
 /-!
@@ -304,11 +305,14 @@ def replayForkChoice {preset : Preset} {fork : Fork} (config : Config) (checks :
     replayForkChoiceConfirming config checks anchorState anchorBlock steps adjust
   return (store, outcomes)
 
-/-- The handler outcomes of each step of a fork choice case, from an anchor state and block.
+/-- The arguments of a fork choice replay, from the preset name to the configuration changes. -/
+abbrev ForkChoiceArgs :=
+  String × String × ByteArray × ByteArray × List ForkChoiceStep × Bool × Option PyValue
 
-A step that the store rejects gives the error as its outcome, and the run goes on. -/
-def forkChoice (args : String × String × ByteArray × ByteArray × List ForkChoiceStep × Bool ×
-    Option PyValue) : Result (List (List StepOutcome)) := do
+/-- Replay a fork choice case, optionally adding the sampling columns of a node. -/
+private def replayForNode (args : ForkChoiceArgs)
+    (node : Option (DataAvailability.NodeID × UInt64)) :
+    Result (List (List StepOutcome)) := do
   let (name, fork, anchorState, anchorBlock, steps, verify, replacements) := args
   let preset ← presetOf name
   let fork ← forkOf fork.toUTF8
@@ -316,7 +320,42 @@ def forkChoice (args : String × String × ByteArray × ByteArray × List ForkCh
   let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
-  return (← replayForkChoice config checks anchorState anchorBlock steps).2
+  let adjust ← match node with
+    | none => pure id
+    | some (nodeId, count) => do
+      -- The replay can supply columns with a block, but not with a payload envelope.
+      unless fork = .fusaka do rejectArgument none "sampling in block replay needs Fulu"
+      -- A replay for a node requires a nonempty selection, even with configuration changes.
+      --
+      -- Select at least one group, and require at least one column per group.
+      let groups := config.NUMBER_OF_CUSTODY_GROUPS
+      unless 0 < DataAvailability.samplingSize config count ∧
+          0 < groups ∧ groups ≤ preset.NUMBER_OF_COLUMNS do
+        rejectArgument none "sampling in block replay needs a nonempty selection"
+      -- An invalid selection is an error of the call, before any step can fail.
+      toResult none ((BlockSources.withSampling (fork := fork) config preset nodeId count
+        custodyFuel).mapError fun e => UnreadArgument.mk (custodyErrorText e))
+  return (← replayForkChoice config checks anchorState anchorBlock steps adjust).2
+
+/-- The handler outcomes of each step of a fork choice case, from an anchor state and block.
+
+A step that the store rejects gives the error as its outcome, and the run goes on. -/
+def forkChoice (args : ForkChoiceArgs) : Result (List (List StepOutcome)) :=
+  replayForNode args none
+
+/-- At Fulu, check the sampling columns of a node as well as each column a step supplies. -/
+def forkChoiceWithSampling (args : DataAvailability.NodeID × UInt64 × ForkChoiceArgs) :
+    Result (List (List StepOutcome)) :=
+  replayForNode args.2.2 (some (args.1, args.2.1))
+
+/-- The handler outcomes of a Fulu fork choice case with the sampling columns of a node.
+
+The node ID and custody group count precede the usual arguments of the replay.
+
+An invalid selection fails the call with code 0. -/
+@[export eth_consensus_fork_choice_with_sampling]
+def forkChoiceWithSamplingExport (args : PyValue) : Result PyValue :=
+  pyExport forkChoiceWithSampling args
 
 /-- The handler outcomes of each step of a fork choice case, from an anchor state and block.
 
