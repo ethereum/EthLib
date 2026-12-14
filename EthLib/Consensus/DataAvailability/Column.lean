@@ -261,10 +261,16 @@ def isDataColumnSidecarOfBlock (preset : Preset) {fork : Fork}
       verifyDataColumnSidecarInclusionProof preset beforeGloas sidecar
   else true
 
-/-- The largest number of column sidecars in one request: every column of the most blocks. -/
-def computeMaxRequestDataColumnSidecars (preset : Preset) (config : Config) : UInt64 :=
-  -- `MAX_REQUEST_BLOCKS_DENEB * NUMBER_OF_COLUMNS`.
-  config.MAX_REQUEST_BLOCKS_DENEB * preset.NUMBER_OF_COLUMNS
+/-- The largest number of column sidecars in one request: every column of the most blocks.
+
+It is the exact product, in natural numbers.
+
+As a 64-bit integer the product fails from `2^64` on, so it has no value there.
+
+Here the limit stays the exact product, a value that the 64-bit rule does not have. -/
+def computeMaxRequestDataColumnSidecars (preset : Preset) (config : Config) : Nat :=
+  -- `MAX_REQUEST_BLOCKS_DENEB * NUMBER_OF_COLUMNS`, in natural numbers.
+  config.MAX_REQUEST_BLOCKS_DENEB.toNat * preset.NUMBER_OF_COLUMNS.toNat
 
 /-- The entries of one row: each cell with its proof, in the order of the columns.
 

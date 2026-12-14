@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1471 | 72 |
-| altair | 1489 | 73 |
-| bellatrix | 1498 | 73 |
-| shapella | 1508 | 73 |
-| dencun | 1522 | 73 |
-| pectra | 1547 | 73 |
-| fusaka | 1554 | 73 |
-| glamsterdam | 1671 | 78 |
-| hegota | 1661 | 77 |
+| phase0 | 1471 | 73 |
+| altair | 1489 | 74 |
+| bellatrix | 1498 | 74 |
+| shapella | 1508 | 74 |
+| dencun | 1522 | 74 |
+| pectra | 1547 | 74 |
+| fusaka | 1554 | 74 |
+| glamsterdam | 1671 | 79 |
+| hegota | 1661 | 78 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -4582,6 +4582,14 @@ When a gossip topic carries the same object, that type is the message type of th
 `responseDesc_eq_messageDesc` states it for blocks, finality and optimistic light client updates, sidecars, payload envelopes and inclusion lists, with the size limit of the topic.
 `responseBounds_snd_eq_topicPayloadBound` draws the consequence: at a fork that lists the topic, the largest length of such a chunk is the bound of the topic.
 `responseDesc_eq_messageDesc_phase0` states that version 1 of blocks by range and by root sends a Phase 0 block at every fork, since that version has no context bytes.
+
+### The request limits for sidecars
+
+The request limits for blob sidecars and column sidecars are exact products in natural numbers.
+In the source each limit is a 64-bit product, which fails once it reaches `2^64`, so such a config has no limit there.
+EthLib keeps the exact product, so the request type for blob sidecars by root is defined for every config.
+`mulChecked_eq_ok_iff_computeMaxRequestBlobSidecars` (`Consensus/Proofs/DataAvailability/Blob.lean`) and `mulChecked_eq_ok_iff_computeMaxRequestDataColumnSidecars` (`Consensus/Proofs/DataAvailability/ColumnReads.lean`) show that the checked 64-bit product succeeds exactly below `2^64`, with the value of the limit.
+No published config reaches that bound: mainnet gives 768, 1152 and 16384.
 
 ### Serving blocks by range, and backfill
 

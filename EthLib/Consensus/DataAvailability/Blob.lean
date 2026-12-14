@@ -104,10 +104,16 @@ def maxBlobSidecarsPerBlock (config : Config) (fork : Fork) : UInt64 :=
   -- From Electra `MAX_BLOBS_PER_BLOCK_ELECTRA`, and before it `MAX_BLOBS_PER_BLOCK`.
   if .pectra ≤ fork then config.MAX_BLOBS_PER_BLOCK_ELECTRA else config.MAX_BLOBS_PER_BLOCK
 
-/-- The largest number of blob sidecars in one request: the most blobs of the most blocks. -/
-def computeMaxRequestBlobSidecars (config : Config) (fork : Fork) : UInt64 :=
-  -- `MAX_REQUEST_BLOCKS_DENEB` times the blob limit of the fork.
-  config.MAX_REQUEST_BLOCKS_DENEB * maxBlobSidecarsPerBlock config fork
+/-- The largest number of blob sidecars in one request: the most blobs of the most blocks.
+
+It is the exact product, in natural numbers.
+
+As a 64-bit integer the product fails from `2^64` on, so it has no value there.
+
+Here the limit stays the exact product, a value that the 64-bit rule does not have. -/
+def computeMaxRequestBlobSidecars (config : Config) (fork : Fork) : Nat :=
+  -- `MAX_REQUEST_BLOCKS_DENEB` times the blob limit of the fork, in natural numbers.
+  config.MAX_REQUEST_BLOCKS_DENEB.toNat * (maxBlobSidecarsPerBlock config fork).toNat
 
 /-- The header of a signed block, with the signature of the block. -/
 def SignedBeaconBlock.signedHeader {preset : Preset} {fork : Fork}
