@@ -175,6 +175,12 @@ That search is the Merkle multiproof search over the two rebuilds, and returns t
 Each input is one its own verifier hashes, in the record of `verifiedMultiproofMessages` (`findMultiproofCollision_recorded`, `Proofs/Merkle/Multiproof/Trace.lean`).
 It rests on `rebuild_go_binding` (`Proofs/Merkle/Multiproof/Binding.lean`).
 
+A multiproof returns false exactly when all leaves and helpers have 32 bytes and the proof reconstructs a different root.
+`verifyMerkleMultiproof_eq_false_iff` in `Proofs/Ssz/Merkle/MultiproofAcceptance.lean` puts no width condition on the expected root.
+`verifyMerkleMultiproof_eq_false_of_root_size_ne` proves that an expected root of the wrong width gives false when the counts, indices and nodes are valid.
+`verifyMerkleMultiproof_eq_error_iff` gives the first failure in the checks of the leaf count, indices, helper count and node widths.
+`verifyMerkleMultiproof_ne_proofIncomplete` rules out an incomplete reconstruction for every input.
+
 Whole-value binding is `hashTreeRoot_binding` (`Proofs/Ssz/Codec/Binding.lean`).
 Two values of one type with one root are equal, or `findMessageCollision` returns a collision between the hash inputs of the two root computations.
 It has three hypotheses on each value.
