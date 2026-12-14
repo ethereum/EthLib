@@ -84,6 +84,8 @@ theorem mem_of_computeBalanceWeightedSelection {state : BeaconState preset fork}
     · cases computed
     split at computed
     · cases computed
+    split at computed
+    · cases computed
     refine mem_of_balanceWeightedSearch (Nat.pos_of_ne_zero empty) ?_ (by simp) computed
     intro place lt
     split
@@ -989,11 +991,21 @@ theorem computeBalanceWeightedSelection_take {state : BeaconState preset fork}
     split at computed
     · cases computed
     rename_i shuffleFree
+    split at computed
+    · cases computed
+    rename_i roundsFree
     -- A shuffled selection that fails for fewer validators fails for more.
     split
     · rename_i guard
       obtain ⟨shuffled, nonzero, large⟩ := guard
       refine absurd ⟨shuffled, fun zero => nonzero ?_, large⟩ shuffleFree
+      apply UInt64.toNat_inj.mp
+      simp only [zero, UInt64.toNat_zero] at le ⊢
+      omega
+    split
+    · rename_i guard
+      obtain ⟨shuffled, nonzero, many⟩ := guard
+      refine absurd ⟨shuffled, fun zero => nonzero ?_, many⟩ roundsFree
       apply UInt64.toNat_inj.mp
       simp only [zero, UInt64.toNat_zero] at le ⊢
       omega

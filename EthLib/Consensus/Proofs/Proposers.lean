@@ -149,6 +149,11 @@ theorem computeProposerIndex_of_computeBalanceWeightedSelection
     · cases computed
     rename_i guard
     have small : ¬2 ^ 40 < indices.size := fun large => guard (by simp [large])
+    split at computed
+    · cases computed
+    rename_i roundsGuard
+    have rounds : ¬256 < preset.SHUFFLE_ROUND_COUNT.toNat := fun many =>
+      roundsGuard (by simp [many])
     have onList := congrArg (Array.toList <$> ·) read
     rw [Array.toList_mapM] at onList
     change _ = Except.ok balances.toList at onList
@@ -156,7 +161,7 @@ theorem computeProposerIndex_of_computeBalanceWeightedSelection
       simpa using mapM_ok_length onList
     -- Both read the shuffled position of each draw, from the same pivots.
     unfold computeProposerIndex
-    simp only [empty, fits, small, ↓reduceIte]
+    simp only [empty, fits, small, rounds, ↓reduceIte]
     refine proposerSearch_of_balanceWeightedSearch (Nat.pos_of_ne_zero empty)
       (fun place lt => Shuffle.shuffledIndex_lt lt) (fun k lt => ?_) computed
     · have entry := mapM_ok_getElem onList k (by simpa using lt)

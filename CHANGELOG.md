@@ -4247,6 +4247,27 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the shuffle fails with `ShuffleError.roundCountTooLarge` (new constructor, code 205, `Consensus/Shuffle.lean`) when the preset has more than 256 rounds, as the source does ([#6258](https://github.com/ethereum/EthLib/pull/6258), reported in [#6149](https://github.com/ethereum/EthLib/issues/6149)).
+  Before, the one-byte round number wrapped, so round 256 repeated round 0.
+  `computeShuffledIndex` checks it after the index and the count, and `computeShuffledPermutation` after the count, before any round.
+  `computeProposerIndex` and a shuffled `computeBalanceWeightedSelection` of at least one member fail with it at the same step as for more than `2^40` candidates.
+  Up to 256 rounds no result changes; mainnet has 90 rounds and minimal 10.
+  A committee fails with it even when empty, as above `2^40` indices.
+  An exhaustive match on `ShuffleError` gains the case `roundCountTooLarge`.
+  `computeShuffledPermutation_eq` and `computeShuffledIndex_eq` (`Consensus/Proofs/Shuffle.lean`) take the premise `rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256`, and `computeShuffledPermutation_ok` also concludes it.
+  The same premise joins `computeCommittee_of_le`, `computeCommittee_eq`, `computeCommittee_past_end`, `computeCommittee_empty`, `computeCommittee_of_mem`, `computeCommittee_mapM` and `exists_mem_computeCommittee` (`Consensus/Proofs/ShufflePermutation.lean`).
+  It also joins `attesterShuffle_ok_of_le`, `getBeaconCommittee_exists`, `getBeaconCommittees_exists` and `exists_mem_getBeaconCommittee` (`Consensus/Proofs/Accessors.lean`), `computeProposerIndex_eq_evalWithAnswerFn` (`Consensus/Proofs/Accessors/ProposerRandomOracle.lean`), `computeShuffledIndex_bounded` and `computeSubscribedSubnets_ok` (`Consensus/Proofs/Gossip/Topics.lean`), `getCommitteeAssignment_exists` (`Consensus/Proofs/HonestValidator.lean`), `dutiesResponse_attester_error` and `dutiesResponse_attester_error_code` (`Consensus/Proofs/BeaconApi/Duties.lean`), and `computePtc_ok` (`Consensus/Proofs/Transition/Totality/PtcWindow.lean`).
+  `processEpoch_total_of_electra` (`Consensus/Proofs/Transition/Totality/EpochElectra.lean`) takes it from Gloas, as `rounds : .glamsterdam ≤ fork → …`.
+  `DrawFits` (`Consensus/Proofs/Accessors/DrawBounds.lean`) becomes a structure with the fields `products`, the old bound, and `rounds`.
+  Migration for `DrawFits`: read the old bound as `fits.products`, and build it as `⟨products, rounds⟩`.
+  `Config.CommitteeWindowsFit`, `Preset.ContinuationCommitteesFit`, `PtcDrawable` and `RunConditions` gain the field `rounds`, so their callers take no new premise; the proofs that mainnet or minimal meets them prove it too.
+  Every theorem that takes `DrawFits` now needs the round bound, including the random-oracle bounds, which model no shuffle.
+  Code that builds one of these structures, or `DrawFits`, must supply `rounds`.
+  `computeShuffledPermutation_roundCountTooLarge`, `computeShuffledIndex_of_roundCountTooLarge`, `computeShuffledPermutation_eq_roundCountTooLarge_iff` and `computeShuffledIndex_eq_roundCountTooLarge_iff` (new, `Consensus/Proofs/Shuffle.lean`) state the new failure, exactly when the round count is above 256 and the other inputs are valid.
+  `shuffleRoundCount_le_presets` (new, same file) proves that mainnet and minimal have at most 256 rounds.
+  `shuffleRoundCount_le_of_computeCommittee` (new, `Consensus/Proofs/ShufflePermutation.lean`) and `shuffleRoundCount_le_of_attesterShuffle` (new, `Consensus/Proofs/Accessors.lean`) recover the bound from a result.
+  Migration: pass `rounds`, for example `by decide` for a named preset, or read it from a fit structure or a result.
+
 - In Lean, `Preset` (`Consensus/Preset.lean`) holds `UPDATE_TIMEOUT` as its own value, 8192 slots in `mainnet` and 64 in `minimal`, as the preset files of the source list it ([#6256](https://github.com/ethereum/EthLib/pull/6256)).
   It was a definition, the 64-bit product of the slots per epoch and the epochs per period, which wrapped on overflow and ignored a preset that lists another value.
   `Preset` also gains the fields `SLOTS_PER_EPOCH_ne_zero` and `EPOCHS_PER_SYNC_COMMITTEE_PERIOD_ne_zero`, so a preset can no longer hold 0 for either value.

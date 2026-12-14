@@ -40,6 +40,8 @@ inductive ShuffleError where
   | overflow (size : Nat) (index : UInt64)
   /-- The count is above `2^40`, so a position has a bucket number of more than 4 bytes. -/
   | countTooLarge (count : UInt64)
+  /-- The preset has more than 256 rounds, so round 256 does not fit in one byte. -/
+  | roundCountTooLarge (rounds : UInt64)
   deriving DecidableEq, Repr
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -56,10 +58,13 @@ def ShuffleError.code : ShuffleError → UInt32
   | .noCommittee _ => 202
   | .overflow .. => 203
   | .countTooLarge _ => 204
+  | .roundCountTooLarge _ => 205
 
 namespace Shuffle
 
-/-- The seed followed by the round number, as one byte. -/
+/-- The seed followed by the round number, as one byte.
+
+The round number must be below 256, which the checked shuffles ensure. -/
 def roundInput (seed : Bytes32) (round : Nat) : ByteArray :=
   -- `seed || r`, with the round number `r` as one byte.
   ⟨seed.toArray.push (UInt8.ofNat round)⟩
@@ -149,34 +154,37 @@ end Shuffle
 
 /-- The shuffled position of each index below the count, after every round of the preset.
 
-The count must be at most `2^40`.
+The count must be at most `2^40`, and the preset must have at most 256 rounds.
 
-A shuffle of more indices reaches a position whose bucket number does not fit in 4 bytes.
-
-The check comes before any round. -/
+The checks come before any round, the count first. -/
 def computeShuffledPermutation (preset : Preset) (count : UInt64) (seed : Bytes32) :
     Except ShuffleError (Array UInt64) :=
   -- `N ≤ 2^40`, so that each bucket number fits in 4 bytes.
   if count.toNat ≤ 2 ^ 40 then
-    .ok (Shuffle.shuffledPositions preset.SHUFFLE_ROUND_COUNT.toNat seed count.toNat)
+    -- At most 256 rounds, so that each round number `0, ..., 255` fits in one byte.
+    if preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256 then
+      .ok (Shuffle.shuffledPositions preset.SHUFFLE_ROUND_COUNT.toNat seed count.toNat)
+    else .error (.roundCountTooLarge preset.SHUFFLE_ROUND_COUNT)
   else .error (.countTooLarge count)
 
 /-- The shuffled position of one index, which must be below the count.
 
-The count must be at most `2^40`.
+The count must be at most `2^40`, and the preset must have at most 256 rounds.
 
-A shuffle of more indices reaches a position whose bucket number does not fit in 4 bytes.
-
-Both checks come before any round.
+The checks come before any round, in that order.
 
 It runs the rounds on that index alone, so its cost does not grow with the count. -/
 def computeShuffledIndex (preset : Preset) (index count : UInt64) (seed : Bytes32) :
     Except ShuffleError UInt64 :=
-  -- The index is below the count `N`, and `N ≤ 2^40`.
+  -- The index is below the count `N`.
   if index < count then
+    -- `N ≤ 2^40`, so that each bucket number fits in 4 bytes.
     if count.toNat ≤ 2 ^ 40 then
-      .ok (UInt64.ofNat
-        (Shuffle.shuffledIndex preset.SHUFFLE_ROUND_COUNT.toNat seed count.toNat index.toNat))
+      -- At most 256 rounds, so that each round number `0, ..., 255` fits in one byte.
+      if preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256 then
+        .ok (UInt64.ofNat
+          (Shuffle.shuffledIndex preset.SHUFFLE_ROUND_COUNT.toNat seed count.toNat index.toNat))
+      else .error (.roundCountTooLarge preset.SHUFFLE_ROUND_COUNT)
     else .error (.countTooLarge count)
   else .error (.indexOutOfRange index count)
 
@@ -215,7 +223,9 @@ def shuffledCommittee (indices : Array ValidatorIndex) (shuffled : Array UInt64)
 
 It fails as the shuffle does, before it cuts the committee.
 
-So above `2^40` indices it fails even for an empty committee, where the rule shuffles nothing. -/
+Above `2^40` indices or 256 rounds, it fails even for an empty committee.
+
+The rule does not fail there, since it reads no shuffled position for that committee. -/
 def computeCommittee (preset : Preset) (indices : Array ValidatorIndex) (seed : Bytes32)
     (index count : UInt64) : Except ShuffleError (Array ValidatorIndex) := do
   -- The shuffle of all the indices with the seed, then the committee cut from it.

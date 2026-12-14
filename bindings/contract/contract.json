@@ -12418,10 +12418,11 @@
      [{"constructor": "indexOutOfRange", "code": 201},
       {"constructor": "noCommittee", "code": 202},
       {"constructor": "overflow", "code": 203},
-      {"constructor": "countTooLarge", "code": 204}]}],
+      {"constructor": "countTooLarge", "code": 204},
+      {"constructor": "roundCountTooLarge", "code": 205}]}],
    "error_class": "ConsensusError",
    "docstring":
-   "The shuffled position of every index below a count of at most `2^40`, as a list.\n\nThe arguments are the name of the preset, the count and the seed of 32 bytes."},
+   "The shuffled position of every index below a count of at most `2^40`, as a list.\n\nThe preset must have at most 256 rounds.\n\nThe arguments are the name of the preset, the count and the seed of 32 bytes."},
   {"summary":
    "The shuffled position of one index, which must be below the count.",
    "signature": "(name: str, index: int, count: int, seed: bytes) -> int",
@@ -12434,10 +12435,11 @@
      [{"constructor": "indexOutOfRange", "code": 201},
       {"constructor": "noCommittee", "code": 202},
       {"constructor": "overflow", "code": 203},
-      {"constructor": "countTooLarge", "code": 204}]}],
+      {"constructor": "countTooLarge", "code": 204},
+      {"constructor": "roundCountTooLarge", "code": 205}]}],
    "error_class": "ConsensusError",
    "docstring":
-   "The shuffled position of one index, which must be below the count.\n\nThe count must be at most `2^40`.\n\nA shuffle of more indices reaches a position whose bucket number does not fit in 4 bytes.\n\nBoth checks come before any round.\n\nIt runs the rounds on that index alone, so its cost does not grow with the count."},
+   "The shuffled position of one index, which must be below the count.\n\nThe count must be at most `2^40`, and the preset must have at most 256 rounds.\n\nThe checks come before any round, in that order.\n\nIt runs the rounds on that index alone, so its cost does not grow with the count."},
   {"summary":
    "The protocol IDs of a fork: each protocol with each version that the fork defines.",
    "signature": "(fork: str) -> list[str]",

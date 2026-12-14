@@ -125,6 +125,8 @@ structure RunConditions (preset : Preset) (config : Config) (start : RunStart)
   /-- The last epoch plus the lookahead and the buffers of mixes and slashings fits in 64 bits. -/
   epochRoom : lastEpoch + preset.MIN_SEED_LOOKAHEAD.toNat + 1 +
     preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat < 2 ^ 64
+  /-- The shuffle has at most 256 rounds, so each round number fits in one byte. -/
+  rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256
 
 /-! ## The facts that the conditions and the bounds give on a state of the run -/
 
@@ -436,7 +438,8 @@ theorem processEpoch_exists_ok_of_run [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
       have loadRoom := conditions.loadRoom
       exact processEpoch_total_of_electra electra conditions.positive conditions.configPositive
         conditions.roots conditions.bands fitted conditions.half
-        conditions.lookahead conditions.members last room (by omega) (by omega)
+        conditions.lookahead conditions.members (fun _ => conditions.rounds) last room (by omega)
+        (by omega)
         (loadLe.trans load.1) shaped.balancesMatch shaped.participationMatches
         shaped.inactivityScoresMatch shaped.capped summedLe tripled funded (holds.scores _)
         scoreRoom active (fun flagIndex => ⟨indices flagIndex, listed flagIndex, weighed flagIndex⟩)
@@ -671,7 +674,7 @@ theorem UpgradeReady.of_run {start : RunStart} {budget epochs lastEpoch elapsed 
         (sizeLe.trans load.2.2) (Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ sizeLe) loadRoom.2.1),
         sizeLe.trans load.2.2,
         Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ sizeLe))
-          loadRoom.2.2⟩, by omega⟩
+          loadRoom.2.2, conditions.rounds⟩, by omega⟩
   | glamsterdam => exact draws
   | _ => simp [upgradeDue, Config.nextConsensusFork] at due
 
@@ -756,6 +759,7 @@ theorem runConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 40)
     history := by dsimp only [RunStart.mainnet]; decide
     load := by dsimp only [RunStart.mainnet]; decide
     loadRoom := by dsimp only [RunStart.mainnet]; decide
+    rounds := by decide
     slotRoom := by
       have a : Preset.mainnet.MIN_SEED_LOOKAHEAD.toNat = 1 := by decide
       have b : Preset.mainnet.SLOTS_PER_EPOCH.toNat = 32 := by decide

@@ -37,7 +37,7 @@ private theorem size_proposerCandidates_le (state : BeaconState preset fork)
 
 Each candidate must name a validator whose effective balance is at most that cap.
 
-The products of the draw must fit in 64 bits.
+The products of the draw must fit in 64 bits, and the shuffle must have at most 256 rounds.
 
 At most `2^40` candidates keep the shuffle in range. -/
 theorem computeSlotProposer_ok {state : BeaconState preset fork}
@@ -83,7 +83,7 @@ From Gloas that validator is not slashed, since a slashed one is no candidate.
 
 No effective balance is above the cap, and the registry holds at most `2^40` validators.
 
-The products of the draw fit in 64 bits. -/
+The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds. -/
 theorem ProposersDrawEnd.of_atCap {state : BeaconState preset fork} {epoch : Epoch}
     (fits : DrawFits preset fork)
     (capped : ∀ validator ∈ state.validators.data,

@@ -360,7 +360,9 @@ def beaconCommitteeOf (preset : Preset) (slot : Slot) (index : CommitteeIndex) (
 
 /-- The active validators of an epoch, and their shuffle for the beacon committees.
 
-It fails as the shuffle does, for more than `2^40` active validators.
+It fails as the shuffle does, for more than `2^40` active validators or more than 256 rounds.
+
+Above 256 rounds it fails even with no active validator, where the rule shuffles nothing.
 
 It also fails at an active position or an active count of `2^64` or more. -/
 def attesterShuffle (state : BeaconState preset fork) (epoch : Epoch) :
@@ -376,7 +378,9 @@ def attesterShuffle (state : BeaconState preset fork) (epoch : Epoch) :
 
 The committees of an epoch are numbered across its slots, in the order of the slots.
 
-It fails as the shuffle does, for more than `2^40` active validators. -/
+It fails as the shuffle does, for more than `2^40` active validators or more than 256 rounds.
+
+Above 256 rounds it fails even for an empty committee, where the rule shuffles nothing. -/
 def getBeaconCommittee (state : BeaconState preset fork) (slot : Slot) (index : CommitteeIndex) :
     Except AccessorError (Array ValidatorIndex) := do
   -- The shuffle of the epoch of the slot, then the committee cut from it.
@@ -504,13 +508,16 @@ The draw walks the indices in shuffled order, and each candidate passes a weight
 
 It shuffles only the positions that it reads, so no candidate costs more for more indices.
 
-It fails as the shuffle does, for more than `2^40` indices. -/
+It fails as the shuffle does, for more than `2^40` indices or more than 256 rounds. -/
 def computeProposerIndex (state : BeaconState preset fork) (indices : Array ValidatorIndex)
     (seed : Bytes32) : Except AccessorError ValidatorIndex := do
   -- There is at least one candidate, and the count is below `2^64` and at most `2^40`.
   if indices.size = 0 then throw .noCandidates
   unless indices.size < 2 ^ 64 do throw (.arith .overflow)
   if 2 ^ 40 < indices.size then throw (.shuffle (.countTooLarge indices.size.toUInt64))
+  -- At most 256 rounds, so that each round number fits in one byte.
+  if 256 < preset.SHUFFLE_ROUND_COUNT.toNat then
+    throw (.shuffle (.roundCountTooLarge preset.SHUFFLE_ROUND_COUNT))
   -- The pivots depend only on the preset, the seed and the count, so the candidates share them.
   let pivots := Shuffle.pivots preset.SHUFFLE_ROUND_COUNT.toNat seed indices.size
   proposerSearch preset fork state.validators.data indices

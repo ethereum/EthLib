@@ -35,11 +35,10 @@ open Base
 
 variable {preset : Preset} {fork : Base.Fork}
 
-/-- The products of the draw fit in 64 bits for the mainnet and minimal presets, at every fork. -/
+/-- The draw bounds hold for the mainnet and minimal presets, at every fork. -/
 theorem drawFits_presets (fork : Base.Fork) :
     DrawFits Preset.mainnet fork ∧ DrawFits Preset.minimal fork := by
-  unfold DrawFits
-  constructor <;> split <;> decide
+  constructor <;> refine ⟨?_, by decide⟩ <;> split <;> decide
 
 /-- The seed lookahead is shorter than the history of mixes for the mainnet and minimal presets. -/
 theorem seedLookahead_lt_presets :
@@ -158,6 +157,7 @@ At most `2^40` candidates keep the shuffle in range; the bound is asked without 
 The members times the candidates must stay below `2^64`, one pass for each member. -/
 theorem computeBalanceWeightedSelection_ok {state : BeaconState preset fork}
     {indices : Array ValidatorIndex} {seed : Bytes32} {size : UInt64} {shuffleIndices : Bool}
+    -- The draw bounds hold; their bound of 256 rounds is asked even without a shuffle.
     (fits : DrawFits preset fork)
     (known : ∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator ∧
       validator.effectiveBalance.toNat ≤ drawCap preset fork)
@@ -189,7 +189,9 @@ theorem computeBalanceWeightedSelection_ok {state : BeaconState preset fork}
     rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (sizeEq ▸ lt), Option.getD_some]
     exact (Except.ok.inj step).symm
   have notLarge : ¬(shuffleIndices = true ∧ size ≠ 0 ∧ 2 ^ 40 < indices.size) := by omega
-  simp only [notLarge, ↓reduceIte]
+  have notMany : ¬(shuffleIndices = true ∧ size ≠ 0 ∧ 256 < preset.SHUFFLE_ROUND_COUNT.toNat) :=
+    by have := fits.rounds; omega
+  simp only [notLarge, notMany, ↓reduceIte]
   obtain ⟨p, pLt, pEq⟩ := Array.getElem_of_mem member
   -- Any order that permutes the positions reaches the validator at the cap.
   have search : ∀ order : Nat → Nat, (∀ k < indices.size, order k < indices.size) →
@@ -344,7 +346,7 @@ No effective balance is above the cap, and the registry holds at most `2^40` val
 
 The committee size times the number of validators is below `2^64`.
 
-The products of the draw fit in 64 bits. -/
+The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds. -/
 theorem SyncDrawEnds.of_atCap {state : BeaconState preset fork} {epoch : Epoch}
     (fits : DrawFits preset fork)
     (capped : ∀ validator ∈ state.validators.data,
