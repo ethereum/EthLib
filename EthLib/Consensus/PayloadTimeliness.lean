@@ -92,7 +92,7 @@ There must be at least one candidate, and each must name a validator.
 
 A shuffled draw takes the shuffled position of its candidate, which has no value above `2^40`.
 
-So a shuffled selection fails for more than `2^40` candidates, before its first draw.
+So a shuffled selection with a round fails for more than `2^40` candidates, before its first draw.
 
 It fails there too for more than 256 rounds, since a round number is one byte. -/
 def computeBalanceWeightedSelection (state : BeaconState preset fork)
@@ -103,7 +103,8 @@ def computeBalanceWeightedSelection (state : BeaconState preset fork)
   unless indices.size < 2 ^ 64 do throw (.arith .overflow)
   -- The effective balance of each candidate.
   let balances ← indices.mapM fun index => return (← getValidator state index).effectiveBalance
-  if shuffleIndices ∧ size ≠ 0 ∧ 2 ^ 40 < indices.size then
+  -- A shuffled draw needs at most `2^40` candidates when a round runs, for 4-byte bucket numbers.
+  if shuffleIndices ∧ size ≠ 0 ∧ preset.SHUFFLE_ROUND_COUNT ≠ 0 ∧ 2 ^ 40 < indices.size then
     throw (.shuffle (.countTooLarge indices.size.toUInt64))
   -- A shuffled draw needs at most 256 rounds, so that each round number fits in one byte.
   if shuffleIndices ∧ size ≠ 0 ∧ 256 < preset.SHUFFLE_ROUND_COUNT.toNat then

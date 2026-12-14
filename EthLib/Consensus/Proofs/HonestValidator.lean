@@ -524,7 +524,7 @@ theorem getCommitteeAssignment_ne_none {state : BeaconState preset fork} {epoch 
     rw [firstEpoch] at shuffleOk
     have indicesFit := getActiveValidatorIndicesChecked_of_attesterShuffle shuffleOk
     obtain ⟨slot, index, committee, slotEpoch, indexLt, computed, mem⟩ :=
-      exists_mem_getBeaconCommittee indicesFit seedOk positive slotsFit small
+      exists_mem_getBeaconCommittee indicesFit seedOk positive slotsFit (.inr small)
         (shuffleRoundCount_le_of_attesterShuffle shuffleOk) fits active
     have step := forall_of_findSomeM?_eq_ok_none found (slot, index)
       (mem_committeePositions_of_epoch positive positioned slotEpoch indexLt)

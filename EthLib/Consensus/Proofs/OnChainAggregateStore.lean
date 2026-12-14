@@ -114,6 +114,8 @@ theorem Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor (electra :
     --
     -- Mainnet and minimal do.
     (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)
+    -- The preset shuffles with at least one round, as mainnet and minimal do.
+    (shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0)
     -- Assume that their committees differ.
     (distinct : ((signedAggregates.map (·.message.aggregate)).flatMap fun aggregate =>
         getCommitteeIndices (aggregate.committeeBits electra)).Nodup)
@@ -183,7 +185,7 @@ theorem Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor (electra :
   -- Gossip checked that the target epoch is the epoch of the slot.
   have slotEpoch := slotEpoch_of_joined electra sameData accepted joined
   rw [slotEpoch] at final voteInRing blockInRing
-  exact onChainAggregate_checks_of_gossip_of_runKept electra sameData accepted within small
+  exact onChainAggregate_checks_of_gossip_of_runKept electra sameData accepted within small shuffles
     distinct joined toVote.1 toBlock.1 toVote.2 toBlock.2 final lookahead voteInRing blockInRing
 
 /-- **From Electra, if the two blocks share a target checkpoint, the aggregate passes two checks.**
@@ -218,6 +220,8 @@ theorem Store.ForwardReachableWith.onChainAggregate_checks_of_gossip_of_target
     --
     -- Mainnet and minimal do.
     (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)
+    -- The preset shuffles with at least one round, as mainnet and minimal do.
+    (shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0)
     -- Assume that their committees differ.
     (distinct : ((signedAggregates.map (·.message.aggregate)).flatMap fun aggregate =>
         getCommitteeIndices (aggregate.committeeBits electra)).Nodup)
@@ -329,7 +333,7 @@ theorem Store.ForwardReachableWith.onChainAggregate_checks_of_gossip_of_target
       rw [slotEpoch, computeEpochAtSlot, UInt64.toNat_div, zero, Nat.div_zero]
       exact Nat.zero_le _
   rw [slotEpoch] at final voteInRing blockInRing
-  exact onChainAggregate_checks_of_gossip_of_runKept electra sameData accepted within small
+  exact onChainAggregate_checks_of_gossip_of_runKept electra sameData accepted within small shuffles
     distinct joined toVote.1 toBlock.1 toVote.2 toBlock.2 (by omega) lookahead voteInRing
     blockInRing
 

@@ -960,11 +960,8 @@ theorem committeeCount_fits {state : BeaconState preset fork} (epoch : Epoch)
 /-- A committee that has a value comes from a positive count. -/
 theorem count_ne_zero_of_computeCommittee {indices : Array ValidatorIndex} {seed : Bytes32}
     {index count : UInt64} {committee : Array ValidatorIndex}
-    (computed : computeCommittee preset indices seed index count = .ok committee) : count ≠ 0 := by
-  intro zero
-  cases shuffle : computeShuffledPermutation preset (UInt64.ofNat indices.size) seed <;>
-    simp [computeCommittee, shuffledCommittee, shuffle, zero, bind, Except.bind, throw, throwThe,
-      MonadExcept.throw, MonadExceptOf.throw] at computed
+    (computed : computeCommittee preset indices seed index count = .ok committee) : count ≠ 0 :=
+  (exists_computeCommittee_eq_ok_iff.mp ⟨_, computed⟩).1
 
 /-- The seed of an epoch exists when the epoch plus the length of the history of mixes fits.
 
@@ -1088,21 +1085,29 @@ theorem getCommitteeCountPerSlotChecked_of_attesterShuffle {state : BeaconState 
   obtain ⟨-, value⟩ := ofNatChecked_ok_iff.mp (mapError_ok_iff.mp countOk)
   rw [← value, Nat.toUInt64_eq, UInt64.ofNat_toNat]
 
-/-- A successful shuffle of an epoch has at most `2^40` active validators. -/
-theorem length_getActiveValidatorIndices_le_of_attesterShuffle
+/-- A successful shuffle of an epoch has fewer than `2^64` active validators. -/
+theorem length_getActiveValidatorIndices_lt_of_attesterShuffle
     {state : BeaconState preset fork} {epoch : Epoch} {active : Array ValidatorIndex}
     {shuffled : Array UInt64} (computed : attesterShuffle state epoch = .ok (active, shuffled)) :
-    (getActiveValidatorIndices state epoch).length ≤ 2 ^ 40 := by
+    (getActiveValidatorIndices state epoch).length < 2 ^ 64 := by
   have checked := getActiveValidatorIndicesChecked_of_attesterShuffle computed
-  obtain ⟨_, -, permuted, -⟩ := attesterShuffle_ok computed
   simp only [attesterShuffle, bind_ok_iff] at computed
   obtain ⟨_, _, indices, indicesOk, count, countOk, -⟩ := computed
   rw [checked, Except.ok.injEq] at indicesOk
   subst indicesOk
-  -- The count fits 64 bits, so the shuffle bounds the count itself.
   obtain ⟨fits, -⟩ := ofNatChecked_ok_iff.mp (mapError_ok_iff.mp countOk)
+  simpa using fits
+
+/-- A successful shuffle of an epoch has at most `2^40` active validators, or no round. -/
+theorem length_getActiveValidatorIndices_le_of_attesterShuffle
+    {state : BeaconState preset fork} {epoch : Epoch} {active : Array ValidatorIndex}
+    {shuffled : Array UInt64} (computed : attesterShuffle state epoch = .ok (active, shuffled)) :
+    preset.SHUFFLE_ROUND_COUNT = 0 ∨ (getActiveValidatorIndices state epoch).length ≤ 2 ^ 40 := by
+  have fits := length_getActiveValidatorIndices_lt_of_attesterShuffle computed
+  obtain ⟨_, -, permuted, -⟩ := attesterShuffle_ok computed
+  -- The count fits 64 bits, so the shuffle bounds the count itself.
   have bounded := (computeShuffledPermutation_ok permuted).1
-  rwa [UInt64.toNat_ofNat_of_lt' fits, List.size_toArray] at bounded
+  rwa [List.size_toArray, UInt64.toNat_ofNat_of_lt' fits] at bounded
 
 /-- A successful shuffle of an epoch has at most 256 rounds. -/
 theorem shuffleRoundCount_le_of_attesterShuffle {state : BeaconState preset fork} {epoch : Epoch}
@@ -1137,7 +1142,7 @@ theorem getBeaconCommittee_ok {state : BeaconState preset fork} {slot : Slot}
   obtain ⟨position, ⟨product, ⟨_, productEq⟩, _, positionEq⟩,
     count, ⟨_, countEq⟩, committeeOk⟩ := rest
   refine ⟨seed, position, count, seedOk, by rw [positionEq, productEq], countEq, ?_⟩
-  rw [computeCommittee, shuffleOk]
+  rw [computeCommittee_eq_shuffledCommittee shuffleOk]
   exact committeeOk
 
 /-- A beacon committee is cut when its position is below the count of the epoch.
@@ -1383,8 +1388,11 @@ private theorem getBeaconCommittee_nodup {state : BeaconState preset fork}
       (computeEpochAtSlot preset slot)).toArray.size < 2 ^ 64 :=
     Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _
       (Nat.zero_lt_of_lt (UInt64.lt_iff_toNat_lt.mp positionLt))) countFits
-  have small := le_of_computeCommittee sizeFits committeeOk
-  have rounds := shuffleRoundCount_le_of_computeCommittee committeeOk
+  -- An empty committee has no repeat, and a nonempty one read the shuffle.
+  rcases Nat.eq_zero_or_pos committee.size with empty | nonempty
+  · simp [Array.size_eq_zero_iff.mp empty]
+  have small := le_of_computeCommittee committeeOk nonempty
+  have rounds := shuffleRoundCount_le_of_computeCommittee committeeOk nonempty
   rw [computeCommittee_eq positionLt small rounds countFits, Except.ok.injEq] at committeeOk
   subst committeeOk
   -- The committee is a slice of a permutation of the active indices.
@@ -1454,8 +1462,9 @@ theorem exists_mem_getBeaconCommittee {state : BeaconState preset fork} {epoch :
     (positive : preset.SLOTS_PER_EPOCH ≠ 0)
     -- The slots of the epoch must fit in 64 bits.
     (slotsFit : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
-    -- There must be at most `2^40` active validators.
-    (small : (getActiveValidatorIndices state epoch).length ≤ 2 ^ 40)
+    -- There must be at most `2^40` active validators, or no round of the shuffle.
+    (small : preset.SHUFFLE_ROUND_COUNT = 0 ∨
+      (getActiveValidatorIndices state epoch).length ≤ 2 ^ 40)
     -- The shuffle must have at most 256 rounds.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     -- The number of active validators times the number of committees of the epoch must fit.
@@ -1471,6 +1480,9 @@ theorem exists_mem_getBeaconCommittee {state : BeaconState preset fork} {epoch :
     Nat.pos_of_ne_zero fun zero => positive (UInt64.toNat_inj.mp (by simpa using zero))
   have perPos : 0 < (getCommitteeCountPerSlot state epoch).toNat :=
     UInt64.le_iff_toNat_le.mp (one_le_getCommitteeCountPerSlot state epoch)
+  -- The active validators number below `2^64`, since the epoch has a committee.
+  have sizeLt : (getActiveValidatorIndices state epoch).length < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ (Nat.mul_pos perPos lengthPos)) fits
   have countFits : (getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat <
       2 ^ 64 :=
     Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ (List.length_pos_of_mem active)) fits
@@ -1543,14 +1555,14 @@ theorem exists_mem_getBeaconCommittee {state : BeaconState preset fork} {epoch :
       indexNat, split, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
   have activeSize : (UInt64.ofNat (getActiveValidatorIndices state epoch).toArray.size).toNat =
       (getActiveValidatorIndices state epoch).toArray.size :=
-    Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (by simpa using small) (by decide))
+    Nat.mod_eq_of_lt (by simpa using sizeLt)
   have shuffleOk := computeShuffledPermutation_eq (preset := preset) (seed := seed)
     (count := UInt64.ofNat (getActiveValidatorIndices state epoch).toArray.size)
     (by rw [activeSize]; simpa using small) rounds
   rw [computeCommittee_of_le (by simpa using small) rounds] at computed
   have lengthOk : ofNatChecked (getActiveValidatorIndices state epoch).toArray.size =
       .ok (UInt64.ofNat (getActiveValidatorIndices state epoch).toArray.size) := by
-    rw [ofNatChecked_of_lt (Nat.lt_of_le_of_lt (by simpa using small) (by decide)),
+    rw [ofNatChecked_of_lt (by simpa using sizeLt),
       Nat.toUInt64_eq]
   simp only [getBeaconCommittee, attesterShuffle, beaconCommitteeOf, epochEq, seedOk, indicesFit,
     lengthOk, shuffleOk, activeSize, liftArith, productOk, sumOk, countOk, bind, Except.bind,
@@ -1960,10 +1972,9 @@ theorem size_le_of_getBeaconCommittee_of_length_le {state : BeaconState preset f
       preset.SLOTS_PER_EPOCH.toNat * preset.MAX_COMMITTEES_PER_SLOT.toNat * bound)
     (computed : getBeaconCommittee state slot index = .ok committee) :
     committee.size ≤ bound := by
-  -- The shuffle of the committee has a value, so at most `2^40` validators are active.
+  -- The shuffle of the committee has a value, so fewer than `2^64` validators are active.
   obtain ⟨_, _, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee computed
-  have small := Nat.lt_of_le_of_lt
-    (length_getActiveValidatorIndices_le_of_attesterShuffle shuffleOk) (by decide : 2 ^ 40 < 2 ^ 64)
+  have small := length_getActiveValidatorIndices_lt_of_attesterShuffle shuffleOk
   exact size_le_of_getBeaconCommittee computed
     (length_getActiveValidatorIndices_le_committeeCount_mul small target twice few)
 
@@ -2330,8 +2341,9 @@ theorem mem_of_computeProposerIndex {state : BeaconState preset fork}
   · simp [empty, bind, Except.bind, throw, throwThe, MonadExcept.throw,
       MonadExceptOf.throw] at computed
   by_cases fits : indices.size < 2 ^ 64
-  · by_cases large : 2 ^ 40 < indices.size
-    · simp [empty, fits, large, bind, Except.bind, throw, throwThe, MonadExcept.throw,
+  · by_cases large : preset.SHUFFLE_ROUND_COUNT ≠ 0 ∧ 2 ^ 40 < indices.size
+    · simp only [empty, fits, large, ↓reduceIte] at computed
+      simp [large.1, bind, Except.bind, throw, throwThe, MonadExcept.throw,
         MonadExceptOf.throw] at computed
     by_cases many : 256 < preset.SHUFFLE_ROUND_COUNT.toNat
     · simp [empty, fits, large, many, bind, Except.bind, throw, throwThe, MonadExcept.throw,
@@ -2380,18 +2392,25 @@ theorem computeProposerIndex_eq (state : BeaconState preset fork) (indices : Arr
   by_cases fits : indices.size < 2 ^ 64
   · have sizeEq : indices.size.toUInt64.toNat = indices.size := by
       rw [Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt fits]
-    by_cases large : 2 ^ 40 < indices.size
-    · rw [computeShuffledPermutation_countTooLarge (by rw [sizeEq]; exact large)]
-      simp [empty, fits, large, Except.mapError, bind, Except.bind, throw, throwThe,
-        MonadExcept.throw, MonadExceptOf.throw]
+    by_cases large : preset.SHUFFLE_ROUND_COUNT ≠ 0 ∧ 2 ^ 40 < indices.size
+    · rw [computeShuffledPermutation_countTooLarge large.1 (by rw [sizeEq]; exact large.2)]
+      simp only [empty, fits, large, ↓reduceIte]
+      simp [large.1, Except.mapError, bind, Except.bind, throw, throwThe, MonadExcept.throw,
+        MonadExceptOf.throw]
+    -- The count passes the check of the shuffle, which runs it only with a round.
+    have small : preset.SHUFFLE_ROUND_COUNT = 0 ∨ indices.size.toUInt64.toNat ≤ 2 ^ 40 := by
+      rw [sizeEq]
+      by_cases none : preset.SHUFFLE_ROUND_COUNT = 0
+      · exact .inl none
+      · exact .inr (Nat.le_of_not_lt fun more => large ⟨none, more⟩)
     by_cases many : 256 < preset.SHUFFLE_ROUND_COUNT.toNat
-    · rw [computeShuffledPermutation_roundCountTooLarge
-        (by rw [sizeEq]; exact Nat.le_of_not_lt large) many]
+    · rw [computeShuffledPermutation_eq_roundCountTooLarge_iff.mpr ⟨small.resolve_left
+        (fun none => by simp [none] at many), many⟩]
       simp [empty, fits, large, many, Except.mapError, bind, Except.bind, throw, throwThe,
         MonadExcept.throw, MonadExceptOf.throw]
     simp only [empty, fits, large, many, ↓reduceIte,
-      computeShuffledPermutation_eq (by rw [sizeEq]; exact Nat.le_of_not_lt large)
-        (Nat.le_of_not_lt many), sizeEq, Except.mapError, bind, Except.bind]
+      computeShuffledPermutation_eq small (Nat.le_of_not_lt many), sizeEq, Except.mapError, bind,
+      Except.bind]
     -- Both read the shuffled position of each candidate.
     refine proposerSearch_congr (Nat.pos_of_ne_zero empty) fun place lt => ?_
     change Shuffle.shuffledIndex preset.SHUFFLE_ROUND_COUNT.toNat seed indices.size place = _

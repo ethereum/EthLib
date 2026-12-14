@@ -792,10 +792,8 @@ theorem mem_getCommitteesBetweenSlots_of_active {head : Root} {startSlot endSlot
   have indicesFit := getActiveValidatorIndicesChecked_of_attesterShuffle shuffleOk
   obtain ⟨seed, position, count, seedOk, positionEq, countEq, cut⟩ :=
     getBeaconCommittee_ok committeeOk
-  rw [lastEpoch] at indicesFit seedOk positionEq countEq cut perPos
-  simp only [computeCommittee, bind_ok_iff] at cut
-  obtain ⟨permuted, permutedOk, sliced⟩ := cut
-  have bound := fits_of_shuffledCommittee sliced
+  rw [lastEpoch] at shuffleOk indicesFit seedOk positionEq countEq cut perPos
+  obtain ⟨_, ⟨_, bound⟩, _, _⟩ := exists_computeCommittee_eq_ok_iff.mp ⟨_, cut⟩
   simp only [List.size_toArray] at bound
   have countLt := (getCommitteeCountPerSlot headState epoch).toNat_lt
   rw [positionEq, lastPlace, Nat.toUInt64_eq, UInt64.toNat_ofNat',
@@ -822,9 +820,8 @@ theorem mem_getCommitteesBetweenSlots_of_active {head : Root} {startSlot endSlot
     have countPos : 1 ≤ (getCommitteeCountPerSlot headState epoch).toNat *
         preset.SLOTS_PER_EPOCH.toNat := Nat.mul_pos perPos positive
     exact Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ countPos) fits
-  have small := (computeShuffledPermutation_ok permutedOk).1
-  have rounds := (computeShuffledPermutation_ok permutedOk).2.1
-  simp only [List.size_toArray, UInt64.toNat_ofNat', Nat.mod_eq_of_lt lengthLt] at small
+  have small := length_getActiveValidatorIndices_le_of_attesterShuffle shuffleOk
+  have rounds := shuffleRoundCount_le_of_attesterShuffle shuffleOk
   have slotsFit : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64 := by omega
   -- The committees of the epoch hold the validator, at a slot of the epoch.
   obtain ⟨slot, index, found, slotEpoch, below, foundOk, member⟩ :=

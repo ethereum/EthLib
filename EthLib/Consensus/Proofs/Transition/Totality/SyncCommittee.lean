@@ -188,7 +188,8 @@ theorem computeBalanceWeightedSelection_ok {state : BeaconState preset fork}
     rw [read] at step
     rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (sizeEq ▸ lt), Option.getD_some]
     exact (Except.ok.inj step).symm
-  have notLarge : ¬(shuffleIndices = true ∧ size ≠ 0 ∧ 2 ^ 40 < indices.size) := by omega
+  have notLarge : ¬(shuffleIndices = true ∧ size ≠ 0 ∧ preset.SHUFFLE_ROUND_COUNT ≠ 0 ∧
+      2 ^ 40 < indices.size) := by omega
   have notMany : ¬(shuffleIndices = true ∧ size ≠ 0 ∧ 256 < preset.SHUFFLE_ROUND_COUNT.toNat) :=
     by have := fits.rounds; omega
   simp only [notLarge, notMany, ↓reduceIte]
