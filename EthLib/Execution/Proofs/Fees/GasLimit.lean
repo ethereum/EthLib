@@ -30,6 +30,27 @@ theorem checkGasLimit_iff (gasLimit parentGasLimit : Nat) :
   exact ⟨fun ⟨a, b, c⟩ => ⟨of_decide_eq_true a, of_decide_eq_true b, of_decide_eq_true c⟩,
     fun ⟨a, b, c⟩ => ⟨decide_eq_true a, decide_eq_true b, decide_eq_true c⟩⟩
 
+/-- The plain rule accepts some child gas limit exactly when the parent limit is at least 4997. -/
+theorem exists_checkGasLimit_iff (parentGasLimit : Nat) :
+    (∃ gasLimit, checkGasLimit gasLimit parentGasLimit = true) ↔ 4997 ≤ parentGasLimit := by
+  constructor
+  · rintro ⟨gasLimit, hCheck⟩
+    have hBounds := (checkGasLimit_iff gasLimit parentGasLimit).mp hCheck
+    omega
+  · intro hParent
+    -- Use the parent's limit if it reaches the minimum, and the minimum otherwise.
+    refine ⟨max 5000 parentGasLimit, (checkGasLimit_iff _ _).mpr ⟨?_, ?_, ?_⟩⟩
+    all_goals omega
+
+/-- The plain rule rejects every child gas limit when the parent limit is below 4997. -/
+theorem checkGasLimit_eq_false_of_lt {gasLimit parentGasLimit : Nat}
+    (hParent : parentGasLimit < 4997) : checkGasLimit gasLimit parentGasLimit = false := by
+  cases hCheck : checkGasLimit gasLimit parentGasLimit with
+  | false => rfl
+  | true =>
+    have hMin := (exists_checkGasLimit_iff parentGasLimit).mp ⟨gasLimit, hCheck⟩
+    exact (Nat.not_le_of_lt hParent hMin).elim
+
 /-- After a parent's limit of at least 5000, the rule accepts the highest limit. -/
 theorem checkGasLimit_of_maxGasLimitAfter {parent high : UInt64}
     (hParent : LIMIT_MINIMUM ≤ parent.toNat) (hMax : Base.maxGasLimitAfter parent = .ok high) :
@@ -141,6 +162,23 @@ theorem parentGasLimitForCheck_of_not_first_london
     (h : ¬(parentFork < .london ∧ .london ≤ fork)) (parentGasLimit : Nat) :
     parentGasLimitForCheck parentFork fork parentGasLimit = parentGasLimit := by
   simp only [parentGasLimitForCheck, h, ↓reduceIte]
+
+/-- The first London block has an allowed gas limit iff the parent limit is at least 2499. -/
+theorem exists_checkGasLimitAcross_iff_of_first_london (hParent : parentFork < .london)
+    (hFork : .london ≤ fork) (parentGasLimit : Nat) :
+    (∃ gasLimit, checkGasLimitAcross parentFork fork gasLimit parentGasLimit = true) ↔
+      2499 ≤ parentGasLimit := by
+  simp only [checkGasLimitAcross, parentGasLimitForCheck_of_first_london hParent hFork,
+    exists_checkGasLimit_iff]
+  omega
+
+/-- Outside the first London block, a child gas limit exists exactly from a parent limit of 4997. -/
+theorem exists_checkGasLimitAcross_iff_of_not_first_london
+    (h : ¬(parentFork < .london ∧ .london ≤ fork)) (parentGasLimit : Nat) :
+    (∃ gasLimit, checkGasLimitAcross parentFork fork gasLimit parentGasLimit = true) ↔
+      4997 ≤ parentGasLimit := by
+  simpa only [checkGasLimitAcross, parentGasLimitForCheck_of_not_first_london h] using
+    exists_checkGasLimit_iff parentGasLimit
 
 /-- Once the parent is at London or later, the rule is the plain rule. -/
 theorem checkGasLimitAcross_of_london_le (h : .london ≤ parentFork)
