@@ -353,7 +353,7 @@ theorem deltasRaise_supply :
     DeltasRaise (preset := preset) (fork := fork) fun s => balanceSum s + pendingDepositSum s :=
   fun {_ _ _ state _} computed => by
     have raised := deltasRaise_balanceSum computed
-    obtain ⟨_, inside, _, rfl⟩ := applyDeltas_eq_ok_iff.mp computed
+    obtain ⟨_, _, _, inside, _, rfl⟩ := applyDeltas_eq_ok_iff.mp computed
     -- A new balance keeps the queue.
     have same (balance : Gwei) :
         pendingDepositSum (state.putBalance _ inside balance) = pendingDepositSum state := rfl

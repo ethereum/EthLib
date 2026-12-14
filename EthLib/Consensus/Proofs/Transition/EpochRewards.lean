@@ -38,6 +38,58 @@ open Base Uint64 Serialization.Ssz
 
 variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset fork}
 
+/-- A reward entry can be read exactly at a position of the array. -/
+theorem rewardEntry_ok_iff {α : Type} {entries : Array α} {i : Nat} {value : α} :
+    rewardEntry entries i = .ok value ↔ entries[i]? = some value := by
+  unfold rewardEntry
+  split
+  · rename_i inside
+    simp [Array.getElem?_eq_getElem inside, pure, Except.pure]
+  · rename_i outside
+    simp [Array.getElem?_eq_none (Nat.le_of_not_lt outside), bind_ok_iff, throw, throwThe,
+      MonadExceptOf.throw]
+
+/-- A read outside the array fails with the missing index if that index fits in 64 bits. -/
+theorem rewardEntry_of_ge {α : Type} {entries : Array α} {i : Nat}
+    (past : entries.size ≤ i) (small : i < 2 ^ 64) :
+    rewardEntry entries i = .error (.indexOutOfRange i.toUInt64) := by
+  simp [rewardEntry, Nat.not_lt.mpr past, liftArith, ofNatChecked_of_lt small, Except.mapError,
+    bind, Except.bind]
+  rfl
+
+/-- At a position of the array, a read gives the entry used by the balance formulas. -/
+theorem rewardEntry_of_lt {α : Type} {entries : Array α} {i : Nat}
+    (inside : i < entries.size) (d : α) : rewardEntry entries i = .ok (entries.getD i d) := by
+  rw [rewardEntry_ok_iff, Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem inside]
+  rfl
+
+/-- Reading a reward entry and continuing requires an entry at that position. -/
+theorem exists_rewardEntry {α : Type} {entries : Array α} {i : Nat}
+    {P : α → Prop} (d : α) :
+    (∃ x, rewardEntry entries i = .ok x ∧ P x) ↔ i < entries.size ∧ P (entries.getD i d) := by
+  constructor
+  · rintro ⟨x, ok, holds⟩
+    have lt := (Array.getElem?_eq_some_iff.mp (rewardEntry_ok_iff.mp ok)).1
+    rw [rewardEntry_of_lt lt d] at ok
+    exact ⟨lt, Except.ok.inj ok ▸ holds⟩
+  · exact fun ⟨lt, holds⟩ => ⟨_, rewardEntry_of_lt lt d, holds⟩
+
+/-- The table of marks has one entry for each validator. -/
+theorem markIndices_size (size : Nat) (indices : List ValidatorIndex) :
+    (markIndices size indices).size = size := by
+  by_contra differs
+  rcases Nat.lt_or_gt_of_ne differs with lt | gt
+  · have h := getElem?_markIndices size indices (markIndices size indices).size
+    simp [lt] at h
+  · have h := getElem?_markIndices size indices size
+    simp [gt] at h
+
+/-- Reading the optional attestation requires both an entry and an attestation in it. -/
+theorem inclusion_join (entries : Array (Option (PendingAttestation preset))) (i : Nat) :
+    entries[i]?.join = entries.getD i none := by
+  rw [Array.getD_eq_getD_getElem?]
+  cases entries[i]? <;> rfl
+
 /-- Adding a delta keeps the entries at the other indices. -/
 theorem addDelta_getD_of_ne {deltas result : Array Gwei} {index : ValidatorIndex}
     {amount : Gwei} (computed : addDelta deltas index amount = .ok result) {j : Nat}
@@ -111,8 +163,9 @@ theorem getAttestationComponentDeltas_absent {attestations : Array (PendingAttes
     split <;> rfl
   have holds := foldlM_ok_invariant P (fun deltas index next before step => by
     obtain ⟨rewards, penalties⟩ := deltas
-    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
-    obtain ⟨_, _, ⟨reward, penalty⟩, delta, newRewards, rewardsOk, _, _, rfl⟩ := step
+    simp only [bind_ok_iff, liftAccessor_ok, exists_rewardEntry false, pure, Except.pure,
+      Except.ok.injEq] at step
+    obtain ⟨_, _, _, ⟨reward, penalty⟩, delta, newRewards, rewardsOk, _, _, rfl⟩ := step
     intro j unmarkedJ
     by_cases same : j = index.toNat
     · subst same
@@ -154,13 +207,13 @@ theorem addFlagDelta_reward {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
     {j : Nat} (kept : participated.getD j false = false ∨ j ≠ index.toNat) :
     next.1.getD j 0 = deltas.1.getD j 0 := by
   obtain ⟨rewards, penalties⟩ := deltas
-  simp only [addFlagDelta, bind_ok_iff] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · rename_i set
-    have other : j ≠ index.toNat := by
+  simp only [addFlagDelta, bind_ok_iff, liftAccessor_ok, exists_rewardEntry false] at computed
+  obtain ⟨_, _, _, computed⟩ := computed
+  by_cases marked : participated.getD index.toNat false = true <;>
+    simp only [marked, Bool.false_eq_true, ↓reduceIte] at computed
+  · have other : j ≠ index.toNat := by
       rcases kept with unset | other
-      · exact fun same => by rw [same, set] at unset; cases unset
+      · exact fun same => by rw [same, marked] at unset; cases unset
       · exact other
     simp only [bind_ok_iff] at computed
     obtain ⟨_, _, computed⟩ := computed
@@ -191,9 +244,10 @@ theorem addFlagDelta_penalty {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
       flagIndex.val.toUInt64 = TIMELY_HEAD_FLAG_INDEX) :
     next.2.getD j 0 = deltas.2.getD j 0 := by
   obtain ⟨rewards, penalties⟩ := deltas
-  simp only [addFlagDelta, bind_ok_iff] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
+  simp only [addFlagDelta, bind_ok_iff, liftAccessor_ok, exists_rewardEntry false] at computed
+  obtain ⟨_, _, _, computed⟩ := computed
+  by_cases marked : participated.getD index.toNat false = true <;>
+    simp only [marked, Bool.false_eq_true, ↓reduceIte] at computed
   · simp only [bind_ok_iff] at computed
     obtain ⟨_, _, computed⟩ := computed
     split at computed
@@ -203,8 +257,7 @@ theorem addFlagDelta_penalty {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
     · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
       obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := computed
       rfl
-  · rename_i unset
-    split at computed
+  · split at computed
     · simp only [pure, Except.pure, Except.ok.injEq] at computed
       subst computed
       rfl
@@ -214,7 +267,7 @@ theorem addFlagDelta_penalty {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
       refine addDelta_getD_of_ne ok fun same => ?_
       rcases exempt with set | head
       · rw [same] at set
-        exact unset set
+        exact marked set
       · exact notHead head
 
 /-- From Altair, a validator that did not set a flag in the previous epoch earns no reward for it.
@@ -293,9 +346,10 @@ theorem addFlagDelta_leak {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
     ∃ leak, isInInactivityLeak state = .ok leak := by
   obtain ⟨base, based⟩ := addFlagDelta_base computed
   obtain ⟨rewards, penalties⟩ := deltas
-  simp only [addFlagDelta, bind_ok_iff, liftAccessor_ok, based, set, Except.ok.injEq,
+  simp only [addFlagDelta, bind_ok_iff, liftAccessor_ok, exists_rewardEntry false,
+    based, set, Except.ok.injEq,
     exists_eq_left', ↓reduceIte] at computed
-  obtain ⟨leak, leaked, -⟩ := computed
+  obtain ⟨_, leak, leaked, -⟩ := computed
   exact ⟨leak, leaked⟩
 
 /-- One step of the flag deltas at a validator that set the flag adds what it earns to its reward.
@@ -315,8 +369,10 @@ theorem addFlagDelta_reward_of_set {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.l
       base.toNat * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * participatingIncrements.toNat /
         (activeIncrements.toNat * WEIGHT_DENOMINATOR.toNat) := by
   obtain ⟨rewards, penalties⟩ := deltas
-  simp only [addFlagDelta, bind_ok_iff, liftAccessor_ok, based, set, leaking, Except.ok.injEq,
+  simp only [addFlagDelta, bind_ok_iff, liftAccessor_ok, exists_rewardEntry false,
+    based, set, leaking, Except.ok.injEq,
     exists_eq_left', ↓reduceIte] at computed
+  obtain ⟨_, computed⟩ := computed
   cases leak
   · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok_iff, liftAccessor_ok, liftArith,
       mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
@@ -605,17 +661,19 @@ theorem addInactivityScorePenalty_matched {config : Config} {altair : .altair �
       .ok next)
     {j : Nat} (matched : targetMatched.getD j false = true) :
     next.getD j 0 = penalties.getD j 0 := by
-  unfold addInactivityScorePenalty at computed
-  split at computed
+  simp only [addInactivityScorePenalty, bind_ok_iff, liftAccessor_ok, exists_rewardEntry false]
+    at computed
+  obtain ⟨_, computed⟩ := computed
+  by_cases marked : targetMatched.getD index.toNat false = true <;>
+    simp only [marked, Bool.false_eq_true, ↓reduceIte] at computed
   · cases computed
     rfl
-  · rename_i unmatched
-    simp only [bind_ok_iff] at computed
+  · simp only [bind_ok_iff] at computed
     obtain ⟨_, _, computed⟩ := computed
     split at computed
     · simp only [bind_ok_iff] at computed
       obtain ⟨_, _, _, _, _, _, ok⟩ := computed
-      exact addDelta_getD_of_ne ok fun same => unmatched (same ▸ matched)
+      exact addDelta_getD_of_ne ok fun same => marked (same ▸ matched)
     · cases computed
 
 /-- From Altair, a validator with a timely target in the previous epoch pays no inactivity penalty.
@@ -653,7 +711,7 @@ theorem processRewardsAndPenalties_genesis (config : Config)
 theorem sameSizes_applyDeltas {rewards penalties : Array Gwei} {index : Nat}
     (computed : applyDeltas rewards penalties state index = .ok after) : SameSizes state after := by
   simp only [applyDeltas, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, raised, raisedOk, lowered⟩ := computed
+  obtain ⟨_, _, _, _, raised, raisedOk, _, _, lowered⟩ := computed
   exact (sameSizes_increaseBalance raisedOk).trans (sameSizes_decreaseBalance lowered)
 
 /-- Applying some deltas to every validator keeps the sizes. -/
@@ -708,57 +766,115 @@ theorem isInInactivityLeak_ok_iff {leak : Bool} :
 
 /-! ## The earliest inclusion of each signer -/
 
+/-- Recording one signer rejects an index outside the registry. -/
+theorem recordInclusion_error_of_ge {attestation : PendingAttestation preset}
+    {best : Array (Option (PendingAttestation preset))} {index : ValidatorIndex}
+    (past : best.size ≤ index.toNat) :
+    recordInclusion attestation best index = .error (.indexOutOfRange index) := by
+  rw [recordInclusion, dite_eq_right (Nat.not_lt.mpr past)]
+
+/-- A recorded signer has a position in the table, and the table keeps its size. -/
+theorem recordInclusion_size {attestation : PendingAttestation preset}
+    {best next : Array (Option (PendingAttestation preset))} {index : ValidatorIndex}
+    (recorded : recordInclusion attestation best index = .ok next) :
+    index.toNat < best.size ∧ next.size = best.size := by
+  unfold recordInclusion at recorded
+  split at recorded
+  · rename_i inside
+    refine ⟨inside, ?_⟩
+    split at recorded
+    · split at recorded <;> cases recorded <;> simp
+    · cases recorded
+      simp
+  · cases recorded
+
+/-- The table exists exactly when every signer has a registry position. -/
+theorem earliestInclusions_exists_ok_iff {size : Nat}
+    {signed : Array (PendingAttestation preset × List ValidatorIndex)} :
+    (∃ table, earliestInclusions size signed = .ok table) ↔
+      ∀ pair ∈ signed.toList, ∀ index ∈ pair.2, index.toNat < size := by
+  unfold earliestInclusions
+  let Sized (table : Array (Option (PendingAttestation preset))) := table.size = size
+  have keeps (a : PendingAttestation preset) {signers : List ValidatorIndex} {best next}
+      (sized : Sized best) (folded : signers.foldlM (recordInclusion a) best = .ok next) :
+      Sized next :=
+    foldlM_ok_invariant Sized (fun _ _ _ prior step =>
+      (recordInclusion_size step).2.trans prior) sized folded
+  constructor
+  · rintro ⟨table, computed⟩ ⟨a, signers⟩ member index listed
+    obtain ⟨_, _, before, _, _, priorPairs, recorded⟩ := foldlM_ok_of_mem member computed
+    have beforeSize : Sized before := foldlM_ok_invariant Sized
+      (fun _ pair _ sized step => keeps pair.1 sized step) (by simp [Sized]) priorPairs
+    obtain ⟨_, _, best, _, _, earlier, step⟩ := foldlM_ok_of_mem listed recorded
+    have bestSize : best.size = size := keeps a beforeSize earlier
+    exact bestSize ▸ (recordInclusion_size step).1
+  · intro valid
+    refine foldlM_exists_ok_of_invariant Sized ?_ _ (by simp [Sized])
+    rintro best ⟨a, signers⟩ member sized
+    have success : ∃ next, signers.foldlM (recordInclusion a) best = .ok next := by
+      refine foldlM_exists_ok_of_invariant Sized ?_ best sized
+      intro current index listed currentSize
+      have inside : index.toNat < current.size := by
+        rw [show current.size = size from currentSize]
+        exact valid (a, signers) member index listed
+      rw [recordInclusion, dite_eq_left inside]
+      split
+      · split <;> exact ⟨_, rfl, by simpa [Sized] using currentSize⟩
+      · exact ⟨_, rfl, by simpa [Sized] using currentSize⟩
+    obtain ⟨next, recorded⟩ := success
+    exact ⟨next, recorded, keeps a sized recorded⟩
+
 /-- The earliest inclusions have one entry for each validator.
 
 An entry that holds an attestation holds the attestation of one of the signed pairs. -/
 theorem earliestInclusions_size_and_mem {size : Nat}
-    {signed : Array (PendingAttestation preset × List ValidatorIndex)} :
-    (earliestInclusions size signed).size = size ∧
-      ∀ (i : Nat) (a : PendingAttestation preset),
-        (earliestInclusions size signed)[i]? = some (some a) →
-          ∃ signers, (a, signers) ∈ signed.toList := by
+    {signed : Array (PendingAttestation preset × List ValidatorIndex)}
+    {table : Array (Option (PendingAttestation preset))}
+    (computed : earliestInclusions size signed = .ok table) :
+    table.size = size ∧ ∀ (i : Nat) (a : PendingAttestation preset),
+      table[i]? = some (some a) → ∃ signers, (a, signers) ∈ signed.toList := by
   let Inv (best : Array (Option (PendingAttestation preset))) : Prop :=
     best.size = size ∧ ∀ (i : Nat) (a : PendingAttestation preset), best[i]? = some (some a) →
       ∃ signers, (a, signers) ∈ signed.toList
-  suffices h : Inv (earliestInclusions size signed) from h
-  unfold earliestInclusions
-  rw [← Array.foldl_toList]
+  unfold earliestInclusions at computed
   -- The start holds no attestation.
-  refine List.foldlRecOn (motive := Inv) _ _ ⟨by simp, fun i a found => ?_⟩ ?_
-  · rw [Array.getElem?_replicate] at found
+  have start : Inv (Array.replicate size none) := by
+    refine ⟨by simp, fun i a found => ?_⟩
+    rw [Array.getElem?_replicate] at found
     split at found <;> cases found
-  rintro best ⟨sized, kept⟩ ⟨attestation, signers⟩ pair
-  refine List.foldlRecOn (motive := Inv) signers _ ⟨sized, kept⟩
-    fun best ⟨sized, kept⟩ index _ => ?_
+  refine foldlM_ok_invariant_of_mem Inv ?_ start computed
+  rintro best ⟨attestation, signers⟩ next pair prior recorded
+  refine foldlM_ok_invariant Inv ?_ prior recorded
+  rintro best index result ⟨sized, kept⟩ step
   -- Each way of updating the entry of a signer keeps the size and the origin of the entries.
-  have put : ∀ i, Inv (best.setIfInBounds i (some attestation)) := by
-    intro i
+  have put (inside : index.toNat < best.size) :
+      Inv (best.set index.toNat (some attestation) inside) := by
     refine ⟨by simpa using sized, fun j a found => ?_⟩
-    rw [Array.getElem?_setIfInBounds] at found
+    rw [Array.getElem?_set] at found
     split at found
-    · split at found
-      · exact ⟨signers, by cases found; exact pair⟩
-      · cases found
+    · exact ⟨signers, by cases found; exact pair⟩
     · exact kept j a found
-  show Inv (match best.getD index.toNat none with
-    | some kept => if attestation.inclusionDelay < kept.inclusionDelay then
-        best.setIfInBounds index.toNat (some attestation) else best
-    | none => best.setIfInBounds index.toNat (some attestation))
-  split
-  · split
-    · exact put _
-    · exact ⟨sized, kept⟩
-  · exact put _
+  unfold recordInclusion at step
+  split at step
+  · rename_i inside
+    split at step
+    · split at step
+      · cases step
+        exact put inside
+      · cases step
+        exact ⟨sized, kept⟩
+    · cases step
+      exact put inside
+  · cases step
 
 /-! ## Balances after the rewards and penalties -/
 
-/-- The deltas of one validator apply exactly when three conditions hold.
-
-A reward or penalty past the end of its array counts as zero. -/
+/-- The deltas apply exactly at a valid position with both entries and no overflow. -/
 theorem applyDeltas_eq_ok_iff {rewards penalties : Array Gwei} {position : Nat} :
     applyDeltas rewards penalties state position = .ok after ↔
       -- Its position is below `2^64`, and it names a balance.
-      position < 2 ^ 64 ∧ ∃ inside : position < state.balances.data.size,
+      position < 2 ^ 64 ∧ position < rewards.size ∧ position < penalties.size ∧
+      ∃ inside : position < state.balances.data.size,
         -- That balance plus the reward stays below `2^64`.
         state.balances.data[position].toNat + (rewards.getD position 0).toNat < 2 ^ 64 ∧
           -- The new balance is the old one plus the reward, minus the penalty.
@@ -768,26 +884,27 @@ theorem applyDeltas_eq_ok_iff {rewards penalties : Array Gwei} {position : Nat} 
             (saturatingSub (state.balances.data[position] + rewards.getD position 0)
               (penalties.getD position 0)) := by
   simp only [applyDeltas, liftAccessor_ok, bind_ok_iff, increaseBalance_eq_ok_iff,
-    decreaseBalance_eq_ok_iff]
+    decreaseBalance_eq_ok_iff, exists_rewardEntry (0 : Gwei)]
   constructor
-  · rintro ⟨converted, convertedOk, _, ⟨inside, fits, rfl⟩, again, rfl⟩
+  · rintro ⟨converted, convertedOk, reward, _, ⟨inside, fits, rfl⟩, penalty, again, rfl⟩
     obtain ⟨small, same⟩ := ofNatChecked_ok_iff.mp (mapError_ok_iff.mp convertedOk)
     subst same
-    exact ⟨small, inside, fits, by simp [BeaconState.putBalance]⟩
-  · rintro ⟨small, inside, fits, rfl⟩
+    exact ⟨small, reward, penalty, inside, fits, by simp [BeaconState.putBalance]⟩
+  · rintro ⟨small, reward, penalty, inside, fits, rfl⟩
     -- Below `2^64` the position is its own validator position.
     have same : position.toUInt64.toNat = position := by
       rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' small]
     have inside' : position.toUInt64.toNat < state.balances.data.size := by rw [same]; exact inside
-    refine ⟨position.toUInt64, by rw [liftArith, ofNatChecked_of_lt small]; rfl, _,
-      ⟨inside', by simpa [same] using fits, rfl⟩, by simpa [BeaconState.putBalance] using inside',
+    refine ⟨position.toUInt64, by rw [liftArith, ofNatChecked_of_lt small]; rfl, reward, _,
+      ⟨inside', by simpa [same] using fits, rfl⟩, penalty,
+      by simpa [BeaconState.putBalance] using inside',
       by simp [BeaconState.putBalance, same]⟩
 
 /-- Applying the deltas of one validator changes only the balances. -/
 theorem applyDeltas_frame {rewards penalties : Array Gwei} {index : Nat}
     (computed : applyDeltas rewards penalties state index = .ok after) :
     after = { state with balances := after.balances } := by
-  obtain ⟨_, _, _, rfl⟩ := applyDeltas_eq_ok_iff.mp computed
+  obtain ⟨_, _, _, _, _, rfl⟩ := applyDeltas_eq_ok_iff.mp computed
   rfl
 
 /-- Applying some deltas to every validator changes only the balances. -/
@@ -881,7 +998,7 @@ private theorem foldlM_applyDeltas_balances {rewards penalties : Array Gwei} {co
     balance.toNat + (rewards.getD i 0).toNat < 2 ^ 64 ∧
     new = some (saturatingSub (balance + rewards.getD i 0) (penalties.getD i 0)))
     (fun {middle final j} lt _ step => ?_) trivial computed).2
-  obtain ⟨_, inside, fits, rfl⟩ := applyDeltas_eq_ok_iff.mp step
+  obtain ⟨_, _, _, inside, fits, rfl⟩ := applyDeltas_eq_ok_iff.mp step
   refine ⟨trivial, ⟨middle.balances.data[j], Array.getElem?_eq_getElem inside, fits, ?_⟩,
     fun k ne => ?_⟩
   · simp [BeaconState.putBalance, inside]
@@ -889,7 +1006,7 @@ private theorem foldlM_applyDeltas_balances {rewards penalties : Array Gwei} {co
 
 /-- Applying some deltas changes the balance of each validator.
 
-A reward or penalty past the end of its array counts as zero. -/
+The step has read a reward and a penalty for every validator. -/
 theorem applyAllDeltas_balances {rewards penalties : Array Gwei}
     (computed : applyAllDeltas state (rewards, penalties) = .ok after) (i : Nat) :
     -- It becomes the old balance plus the reward, minus the penalty.
@@ -1265,7 +1382,7 @@ def DeltasRaise (measure : BeaconState preset fork → Nat) : Prop :=
 /-- Applying the deltas of one validator raises the sum of the balances by at most its reward. -/
 theorem deltasRaise_balanceSum : DeltasRaise (preset := preset) (fork := fork) balanceSum := by
   intro rewards penalties index state after computed
-  obtain ⟨_, inside, fits, rfl⟩ := applyDeltas_eq_ok_iff.mp computed
+  obtain ⟨_, _, _, inside, fits, rfl⟩ := applyDeltas_eq_ok_iff.mp computed
   unfold balanceSum BeaconState.putBalance
   simp only [Array.toList_set, List.map_set]
   have replaced := sum_set_add (l := state.balances.data.toList.map (·.toNat))

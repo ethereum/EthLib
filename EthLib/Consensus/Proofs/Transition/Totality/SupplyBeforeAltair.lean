@@ -236,8 +236,8 @@ private theorem four_mul_inclusionRewards_le (before : fork < .altair)
       (attesters.map fun index => ((state.validators.data[index.toNat]?).map
         (·.effectiveBalance.toNat)).getD 0 * preset.BASE_REWARD_FACTOR.toNat /
           Nat.sqrt total.toNat).sum := by
-  obtain ⟨-, attestations', signers, attesters', total', matching', signersOk, among, active',
-    shares, named, facts, entries⟩ := getInclusionDelayDeltas_getD before computed
+  obtain ⟨-, attestations', signers, attesters', total', _, matching', signersOk, among, active',
+    _, shares, named, facts, entries⟩ := getInclusionDelayDeltas_getD before computed
   obtain rfl : attestations = attestations' := Except.ok.inj (matching.symm.trans matching')
   obtain rfl : total = total' := Except.ok.inj (active.symm.trans active')
   have listed' : getUnslashedAttestingIndices state attestations = .ok attesters' := by

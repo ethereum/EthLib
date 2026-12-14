@@ -4656,6 +4656,21 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, pass one mark, reward or penalty for each validator to the corresponding consensus reward helpers.
+  A missing entry now causes an error.
+  `sumDeltas` (`Consensus/Transition/EpochRewards.lean`) requires four arrays of equal length, even when the first is empty.
+  `earliestInclusions` (same file) now returns its table in `Except AccessorError`.
+  Handle `indexOutOfRange` when any signer lacks a registry position.
+  The inclusion theorems now name the table and its successful construction.
+  `applyDeltas_eq_ok_iff` now includes both array bounds, and `applyAllDeltas_exists_ok` requires both arrays to cover the registry.
+  In `Consensus/BeaconApi/Rewards.lean`, handle `Except TransitionError` from `netDelta`, which subtracts the penalty from the reward, and `balanceRise`, which compares two balances.
+  The attestation reward theorems now give successful reads for the components and state their sums as differences of amounts.
+  The block rewards can fail with a missing proposer balance as well as an overflow when the block applies.
+  Use `blockRewards_error_of_processBlock_of_balance` for the overflow guarantee when the input has that balance.
+  In Python, `consensus.api_block_rewards` reports a missing proposer balance as `ConsensusError` with code 500.
+  For the same failure, `consensus.api_consensus_block_value` raises `TransitionError` with code 1.
+  The Python signatures and the JSON of successful answers stay the same.
+
 - In Lean, every export that returns JSON text now writes it with `Base.Json.toText` in place of `Lean.Json.compress` ([#6320](https://github.com/ethereum/EthLib/pull/6320)).
   The writer prints a number with decimal places as plain decimals, up to 20 zeros after the point.
   `Base.Json.writeNumber` (`Base/Json/Document.lean`) writes `m * 10^-x` with its `x` places after a decimal point, so `5 * 10^-1` is `0.5` where it was `5e-1`, and `10 * 10^-1` is `1.0`.

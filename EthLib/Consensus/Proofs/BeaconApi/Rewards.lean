@@ -49,18 +49,22 @@ private theorem foldlM_toNat (i : Nat) :
   simp only [List.map_map, Function.comp_def] at equation
   omega
 
-/-- Summed over some deltas, the net rewards are the rewards minus the penalties. -/
-private theorem sum_netDelta (i : Nat) :
-    ∀ deltas : List (Array Gwei × Array Gwei),
-      (deltas.map fun delta => netDelta delta i).sum =
-        ((deltas.map fun delta => (delta.1.getD i 0).toNat).sum : Nat) -
-          ((deltas.map fun delta => (delta.2.getD i 0).toNat).sum : Nat)
-  | [] => by simp
-  | delta :: rest => by
-    simp only [List.map_cons, List.sum_cons]
-    rw [sum_netDelta i rest]
-    simp only [netDelta, Int.natCast_add]
-    omega
+/-- A net delta is defined when the reward and penalty both exist. -/
+theorem netDelta_ok_iff {deltas : Array Gwei × Array Gwei} {i : Nat} {value : Int} :
+    netDelta deltas i = .ok value ↔ i < deltas.1.size ∧ i < deltas.2.size ∧
+      value = (deltas.1.getD i 0).toNat - ((deltas.2.getD i 0).toNat : Int) := by
+  simp only [netDelta, liftAccessor_ok, bind_ok_iff, exists_rewardEntry (0 : Gwei),
+    pure, Except.pure, Except.ok.injEq]
+  rw [eq_comm (a := value)]
+
+private theorem netDelta_value {deltas : Array Gwei × Array Gwei} {i : Nat} {value : Int}
+    (computed : netDelta deltas i = .ok value) :
+    value = (deltas.1.getD i 0).toNat - ((deltas.2.getD i 0).toNat : Int) :=
+  (netDelta_ok_iff.mp computed).2.2
+
+private theorem rewardEntry_value {entries : Array Gwei} {i : Nat} {value : Gwei}
+    (computed : rewardEntry entries i = .ok value) : entries.getD i 0 = value := by
+  rw [Array.getD_eq_getD_getElem?, rewardEntry_ok_iff.mp computed, Option.getD_some]
 
 /-! ## The validators of the answer
 
@@ -74,12 +78,22 @@ theorem attestationRewards_indices {config : Config} {ids : List ValidatorId}
     entries.map (·.validatorIndex) = selectValidators state ids := by
   unfold attestationRewards at answered
   by_cases altair : .altair ≤ fork
-  · simp only [altair, ↓reduceDIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at answered
-    obtain ⟨_, _, _, _, rfl⟩ := answered
-    simp [Function.comp_def]
-  · simp only [altair, ↓reduceDIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at answered
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := answered
-    simp [Function.comp_def]
+  · simp only [altair, ↓reduceDIte, bind_ok_iff] at answered
+    obtain ⟨_, _, _, _, mapped⟩ := answered
+    refine (map_of_mapM_ok (p := AttestationRewards.validatorIndex) (q := id) ?_ mapped).trans
+      (List.map_id _)
+    intro index entry row
+    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at row
+    obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := row
+    rfl
+  · simp only [altair, ↓reduceDIte, bind_ok_iff] at answered
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, mapped⟩ := answered
+    refine (map_of_mapM_ok (p := AttestationRewards.validatorIndex) (q := id) ?_ mapped).trans
+      (List.map_id _)
+    intro index entry row
+    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at row
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := row
+    rfl
 
 /-- Each validator of the answer is one that the request selects. -/
 private theorem mem_selectValidators_of_answered {config : Config} {ids : List ValidatorId}
@@ -110,20 +124,25 @@ theorem attestationRewards_parts_of_altair {config : Config} (altair : .altair �
       (getFlagIndexDeltas state altair) = .ok flags)
     (penalized : getInactivityPenaltyDeltas config state = .ok inactivity)
     {entry : AttestationRewards} (member : entry ∈ entries) :
-    entry.source = netDelta (flags.getD 0 (#[], #[])) entry.validatorIndex.toNat ∧
-      entry.target = netDelta (flags.getD 1 (#[], #[])) entry.validatorIndex.toNat ∧
-      entry.head = netDelta (flags.getD 2 (#[], #[])) entry.validatorIndex.toNat ∧
+    netDelta (flags.getD 0 (#[], #[])) entry.validatorIndex.toNat = .ok entry.source ∧
+      netDelta (flags.getD 1 (#[], #[])) entry.validatorIndex.toNat = .ok entry.target ∧
+      netDelta (flags.getD 2 (#[], #[])) entry.validatorIndex.toNat = .ok entry.head ∧
       entry.inclusionDelay = none ∧
-      entry.inactivity = netDelta inactivity entry.validatorIndex.toNat := by
-  simp only [attestationRewards, altair, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at answered
-  obtain ⟨inactivity', inactivityOk, flags', flagsOk, rfl⟩ := answered
+      netDelta inactivity entry.validatorIndex.toNat = .ok entry.inactivity := by
+  simp only [attestationRewards, altair, ↓reduceDIte, bind_ok_iff] at answered
+  obtain ⟨inactivity', inactivityOk, flags', flagsOk, mapped⟩ := answered
   obtain rfl := Except.ok.inj (inactivityOk.symm.trans penalized)
-  obtain rfl := Except.ok.inj (flagsOk.symm.trans flagged)
-  obtain ⟨index, _, rfl⟩ := List.mem_map.mp member
-  have noReward := getInactivityPenaltyDeltas_rewards penalized index.toNat
-  refine ⟨rfl, rfl, rfl, rfl, ?_⟩
-  simp [netDelta, noReward]
+  obtain rfl := Except.ok.inj (flagged.symm.trans flagsOk)
+  have length : flags.length = 3 := by
+    rw [mapM_ok_length flagged]
+    simp [PARTICIPATION_FLAG_WEIGHTS]
+  obtain ⟨source, target, head, rfl⟩ : ∃ source target head, flags = [source, target, head] := by
+    match flags, length with
+    | [source, target, head], _ => exact ⟨source, target, head, rfl⟩
+  obtain ⟨index, _, row⟩ := mapM_ok_mem mapped entry member
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at row
+  obtain ⟨_, headOk, _, targetOk, _, sourceOk, _, inactivityOk, rfl⟩ := row
+  exact ⟨sourceOk, targetOk, headOk, rfl, inactivityOk⟩
 
 /-- Before Altair, each part of the rewards of a validator is the net delta of its kind.
 
@@ -138,25 +157,24 @@ theorem attestationRewards_parts_of_lt_altair {config : Config} (before : fork <
     (included : attesterInclusionRewards state before = .ok inclusion)
     (penalized : getInactivityPenaltyDeltas config state = .ok inactivity)
     {entry : AttestationRewards} (member : entry ∈ entries) :
-    entry.source = netDelta source entry.validatorIndex.toNat ∧
-      entry.target = netDelta target entry.validatorIndex.toNat ∧
-      entry.head = netDelta head entry.validatorIndex.toNat ∧
+    netDelta source entry.validatorIndex.toNat = .ok entry.source ∧
+      netDelta target entry.validatorIndex.toNat = .ok entry.target ∧
+      netDelta head entry.validatorIndex.toNat = .ok entry.head ∧
       entry.inclusionDelay = some (inclusion.getD entry.validatorIndex.toNat 0) ∧
-      entry.inactivity = netDelta inactivity entry.validatorIndex.toNat := by
+      netDelta inactivity entry.validatorIndex.toNat = .ok entry.inactivity := by
   have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
-  simp only [attestationRewards, notAltair, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at answered
+  simp only [attestationRewards, notAltair, ↓reduceDIte, bind_ok_iff] at answered
   obtain ⟨inactivity', inactivityOk, source', sourceOk, target', targetOk, head', headOk,
-    inclusion', inclusionOk, rfl⟩ := answered
+    inclusion', inclusionOk, mapped⟩ := answered
   obtain rfl := Except.ok.inj (inactivityOk.symm.trans penalized)
   obtain rfl := Except.ok.inj (sourceOk.symm.trans sourced)
   obtain rfl := Except.ok.inj (targetOk.symm.trans targeted)
   obtain rfl := Except.ok.inj (headOk.symm.trans headed)
   obtain rfl := Except.ok.inj (inclusionOk.symm.trans included)
-  obtain ⟨index, _, rfl⟩ := List.mem_map.mp member
-  have noReward := getInactivityPenaltyDeltas_rewards penalized index.toNat
-  refine ⟨rfl, rfl, rfl, rfl, ?_⟩
-  simp [netDelta, noReward]
+  obtain ⟨index, _, row⟩ := mapM_ok_mem mapped entry member
+  simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at row
+  obtain ⟨_, headOk, _, targetOk, _, sourceOk, _, read, _, inactivityOk, rfl⟩ := row
+  exact ⟨sourceOk, targetOk, headOk, congrArg some (rewardEntry_value read).symm, inactivityOk⟩
 
 /-- A fold whose steps each add an amount to the entries adds the sum of those amounts. -/
 private theorem foldlM_getD_sum {α : Type} {step : Array Gwei → ValidatorIndex →
@@ -190,15 +208,16 @@ theorem attesterInclusionRewards_split (before : fork < .altair)
     {rewards penalties parts : Array Gwei}
     (inclusion : getInclusionDelayDeltas state before = .ok (rewards, penalties))
     (own : attesterInclusionRewards state before = .ok parts) :
-    ∃ attestations signers attesters total,
+    ∃ attestations signers attesters total table,
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations ∧
       attestations.toList.mapM (getPendingAttestingIndices state) = .ok signers ∧
       unslashedAmong state signers = .ok attesters ∧
       getTotalActiveBalance state = .ok total ∧
+      earliestInclusions state.validators.data.size (attestations.zip signers.toArray) =
+        .ok table ∧
       ∃ shares : List (ValidatorIndex × PendingAttestation preset × Gwei),
         shares.map (·.1) = attesters ∧
-        (∀ share ∈ shares, (earliestInclusions state.validators.data.size
-            (attestations.zip signers.toArray)).getD share.1.toNat none = some share.2.1 ∧
+        (∀ share ∈ shares, table.getD share.1.toNat none = some share.2.1 ∧
           getBaseReward state total share.1 = .ok share.2.2 ∧ share.2.1.inclusionDelay ≠ 0) ∧
         ∀ j, (parts.getD j 0).toNat = (shares.map fun share =>
             if share.1.toNat = j then
@@ -207,15 +226,17 @@ theorem attesterInclusionRewards_split (before : fork < .altair)
           (rewards.getD j 0).toNat = (parts.getD j 0).toNat + (shares.map fun share =>
             if share.2.1.proposerIndex.toNat = j then
               share.2.2.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat else 0).sum := by
-  obtain ⟨_, attestations, signers, attesters, total, attestationsOk, signersOk, attestersOk,
-    totalOk, shares, named, facts, sums⟩ := getInclusionDelayDeltas_getD before inclusion
+  obtain ⟨_, attestations, signers, attesters, total, table, attestationsOk, signersOk,
+    attestersOk, totalOk, tableOk, shares, named, facts, sums⟩ :=
+    getInclusionDelayDeltas_getD before inclusion
   simp only [attesterInclusionRewards, bind_ok_iff, liftAccessor_ok] at own
   obtain ⟨attestations', attestationsOk', signers', signersOk', attesters', attestersOk',
-    total', totalOk', folded⟩ := own
+    total', totalOk', table', tableOk', folded⟩ := own
   obtain rfl := Except.ok.inj (attestationsOk.symm.trans attestationsOk')
   obtain rfl := Except.ok.inj (signersOk.symm.trans signersOk')
   obtain rfl := Except.ok.inj (attestersOk.symm.trans attestersOk')
   obtain rfl := Except.ok.inj (totalOk.symm.trans totalOk')
+  obtain rfl := Except.ok.inj (tableOk.symm.trans tableOk')
   rw [← named] at folded
   have own := foldlM_getD_sum (key := fun share => share.1) (fun share j =>
       if share.1.toNat = j then
@@ -223,7 +244,7 @@ theorem attesterInclusionRewards_split (before : fork < .altair)
           share.2.1.inclusionDelay.toNat else 0) shares _ parts
     (fun share member rewards next stepped j => by
       obtain ⟨found, based, nonzero⟩ := facts share member
-      simp only [found, based, liftAccessor_ok, bind_ok_iff, Except.ok.injEq,
+      simp only [inclusion_join, found, based, liftAccessor_ok, bind_ok_iff, Except.ok.injEq,
         exists_eq_left'] at stepped
       obtain ⟨reward, rewardOk, added⟩ := stepped
       obtain ⟨_, rfl⟩ := inclusionAttesterReward_ok_iff.mp rewardOk
@@ -232,8 +253,8 @@ theorem attesterInclusionRewards_split (before : fork < .altair)
       rw [addDelta_getD added, UInt64.toNat_div,
         UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe), proposerReward,
         UInt64.toNat_div]) folded
-  refine ⟨attestations, signers, attesters, total, attestationsOk, signersOk, attestersOk,
-    totalOk, shares, named, facts, fun j => ⟨?_, ?_⟩⟩
+  refine ⟨attestations, signers, attesters, total, table, attestationsOk, signersOk, attestersOk,
+    totalOk, tableOk, shares, named, facts, fun j => ⟨?_, ?_⟩⟩
   · rw [own j, replicate_getD_zero, UInt64.toNat_zero, Nat.zero_add]
   · rw [sums j, own j, replicate_getD_zero, UInt64.toNat_zero, Nat.zero_add, List.sum_map_add,
       Nat.add_comm]
@@ -249,13 +270,12 @@ theorem attestationRewards_inclusionDelay_le_of_lt_altair {config : Config}
       (inclusionRewards.getD entry.validatorIndex.toNat 0).toNat := by
   have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
   have answered' := answered
-  simp only [attestationRewards, notAltair, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at answered'
+  simp only [attestationRewards, notAltair, ↓reduceDIte, bind_ok_iff] at answered'
   obtain ⟨_, inactivityOk, _, sourceOk, _, targetOk, _, headOk, parts, partsOk, _⟩ := answered'
   obtain ⟨-, -, -, inclusionPart, -⟩ :=
     attestationRewards_parts_of_lt_altair before answered sourceOk targetOk headOk partsOk
       inactivityOk member
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, splits⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, splits⟩ :=
     attesterInclusionRewards_split before included partsOk
   obtain ⟨_, split⟩ := splits entry.validatorIndex.toNat
   rw [inclusionPart, Option.getD_some, split]
@@ -382,10 +402,10 @@ private theorem idealFlagReward_eq {altair : .altair ≤ fork}
           base.toNat * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat *
             (participatingBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat /
             ((total / preset.EFFECTIVE_BALANCE_INCREMENT).toNat * WEIGHT_DENOMINATOR.toNat) := by
-  simp only [idealFlagReward, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
+  simp only [idealFlagReward, bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨participating, flagged, participatingBalance, weighed, total, active, ⟨rewards, _⟩,
-    stepped, rfl⟩ := computed
+    stepped, read⟩ := computed
+  obtain rfl := rewardEntry_value read
   have set : (Array.replicate state.validators.data.size true).getD index.toNat false = true := by
     simp [Array.getD_eq_getD_getElem?, inside]
   obtain ⟨base, based⟩ := addFlagDelta_base stepped
@@ -504,7 +524,8 @@ private theorem idealFlagReward_eq_netDelta {altair : .altair ≤ fork}
       flagIndex.val.toUInt64 (getPreviousEpoch state) = .ok participating →
         index ∈ participating)
     {reward : Gwei} (idealed : idealFlagReward state altair flagIndex first = .ok reward) :
-    (reward.toNat : Int) = netDelta deltas index.toNat := by
+    (reward.toNat : Int) =
+      (deltas.1.getD index.toNat 0).toNat - ((deltas.2.getD index.toNat 0).toNat : Int) := by
   obtain ⟨rewards, penalties⟩ := deltas
   have inside := (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp read)).1
   have firstInside := (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp firstRead)).1
@@ -521,7 +542,7 @@ private theorem idealFlagReward_eq_netDelta {altair : .altair ≤ fork}
   rw [getBaseReward_congr_of_getValidator firstRead read same, based, Except.ok.injEq] at based'
   subst based'
   have penalty := getFlagIndexDeltas_present computed flagged member inside
-  simp only [netDelta, penalty, UInt64.toNat_zero, Int.natCast_zero, Int.sub_zero]
+  simp only [penalty, UInt64.toNat_zero, Int.natCast_zero, Int.sub_zero]
   rw [idealSum, rewardSum]
 
 /-- From Altair, a validator that set every flag earns the ideal rewards of its effective balance.
@@ -544,8 +565,7 @@ theorem attestationRewards_ideal_of_altair {config : Config} (altair : .altair �
       rates.head = entry.head ∧ rates.target = entry.target ∧ rates.source = entry.source ∧
       rates.inactivity = entry.inactivity := by
   have answered' := answered
-  simp only [attestationRewards, altair, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at answered'
+  simp only [attestationRewards, altair, ↓reduceDIte, bind_ok_iff] at answered'
   obtain ⟨inactivity, penalized, flags, flagged, -⟩ := answered'
   obtain ⟨sourced, targeted, headed, -, inactive⟩ :=
     attestationRewards_parts_of_altair altair answered flagged penalized member
@@ -583,11 +603,11 @@ theorem attestationRewards_ideal_of_altair {config : Config} (altair : .altair �
     (full ⟨1, by decide⟩ matching timely) inside
   have noReward := getInactivityPenaltyDeltas_rewards penalized entry.validatorIndex.toNat
   refine ⟨_, ratesMember, by rw [found, Option.map_some], ?_, ?_, ?_, ?_⟩
-  · rw [part _ headOk, headed]; rfl
-  · rw [part _ targetOk, targeted]; rfl
-  · rw [part _ sourceOk, sourced]; rfl
-  · rw [inactive]
-    simp [netDelta, noPenalty, noReward]
+  · rw [part _ headOk, netDelta_value headed]; rfl
+  · rw [part _ targetOk, netDelta_value targeted]; rfl
+  · rw [part _ sourceOk, netDelta_value sourced]; rfl
+  · rw [netDelta_value inactive]
+    simp [noPenalty, noReward]
 
 /-- Before Altair, the attester part of the inclusion rewards of each validator.
 
@@ -596,28 +616,29 @@ An unslashed signer's part is its base reward less the proposer share.
 That difference is divided by the delay of its earliest inclusion, rounding down. -/
 private theorem attesterInclusionRewards_getD (before : fork < .altair) {parts : Array Gwei}
     (own : attesterInclusionRewards state before = .ok parts) :
-    ∃ attestations signers attesters total,
+    ∃ attestations signers attesters total table,
       -- The matching source attestations are those of the previous epoch.
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations ∧
       attestations.toList.mapM (getPendingAttestingIndices state) = .ok signers ∧
       unslashedAmong state signers = .ok attesters ∧
       getTotalActiveBalance state = .ok total ∧
+      earliestInclusions state.validators.data.size (attestations.zip signers.toArray) =
+        .ok table ∧
       -- A validator that is not an unslashed signer has no part.
       ∀ index : ValidatorIndex, (index ∉ attesters → parts.getD index.toNat 0 = 0) ∧
         -- An unslashed signer of them has an earliest inclusion.
         (index ∈ attesters → ∃ earliest base,
-          (earliestInclusions state.validators.data.size
-            (attestations.zip signers.toArray)).getD index.toNat none = some earliest ∧
+          table.getD index.toNat none = some earliest ∧
           getBaseReward state total index = .ok base ∧ earliest.inclusionDelay ≠ 0 ∧
           (parts.getD index.toNat 0).toNat =
             (base.toNat - base.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat) /
               earliest.inclusionDelay.toNat) := by
   simp only [attesterInclusionRewards, bind_ok_iff, liftAccessor_ok] at own
   obtain ⟨attestations, attestationsOk, signers, signersOk, attesters, attestersOk,
-    total, totalOk, folded⟩ := own
+    total, totalOk, table, tableOk, folded⟩ := own
   have distinct := unslashedAmong_nodup attestersOk
-  refine ⟨attestations, signers, attesters, total, attestationsOk, signersOk, attestersOk,
-    totalOk, fun index => ?_⟩
+  refine ⟨attestations, signers, attesters, total, table, attestationsOk, signersOk, attestersOk,
+    totalOk, tableOk, fun index => ?_⟩
   -- Only the step of the validator itself changes its entry, and it starts at zero.
   have entry := foldlM_entry (entry := fun rewards : Array Gwei => rewards.getD index.toNat 0)
     (j := index.toNat) (fun rewards other next stepped differs => by
@@ -637,6 +658,7 @@ private theorem attesterInclusionRewards_getD (before : fork < .altair) {parts :
       obtain ⟨nonzero, rfl⟩ := inclusionAttesterReward_ok_iff.mp rewardOk
       have shareLe : (proposerReward preset base).toNat ≤ base.toNat := by
         rw [proposerReward, UInt64.toNat_div]; exact Nat.div_le_self _ _
+      rw [inclusion_join] at found
       refine ⟨earliest, base, found, baseOk, nonzero, ?_⟩
       rw [result, addDelta_getD_self added, start, replicate_getD_zero, UInt64.toNat_zero,
         Nat.zero_add, UInt64.toNat_div,
@@ -659,7 +681,8 @@ private theorem idealComponentReward_eq_netDelta
     (present : ∀ attesters, getUnslashedAttestingIndices state attestations = .ok attesters →
       index ∈ attesters)
     {reward : Gwei} (idealed : idealComponentReward state attestations first = .ok reward) :
-    (reward.toNat : Int) = netDelta deltas index.toNat := by
+    (reward.toNat : Int) =
+      (deltas.1.getD index.toNat 0).toNat - ((deltas.2.getD index.toNat 0).toNat : Int) := by
   obtain ⟨rewards, penalties⟩ := deltas
   have inside := (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp read)).1
   have named : index.toNat.toUInt64 = index :=
@@ -684,7 +707,7 @@ private theorem idealComponentReward_eq_netDelta
   subst baseOk'
   obtain ⟨leak', leakOk', -, value⟩ := componentDelta_matched delta
   obtain rfl := Except.ok.inj (leakOk.symm.trans leakOk')
-  simp only [netDelta, penaltyZero, UInt64.toNat_zero, Int.natCast_zero, Int.sub_zero]
+  simp only [penaltyZero, UInt64.toNat_zero, Int.natCast_zero, Int.sub_zero]
   rw [value, rewardSum]
 
 /-- Before Altair, an eligible validator with a timely target pays the ideal inactivity penalty.
@@ -702,7 +725,8 @@ private theorem idealInactivityPenalty_eq_netDelta {config : Config} (before : f
       getMatchingTargetAttestations state before (getPreviousEpoch state) = .ok attestations →
       getUnslashedAttestingIndices state attestations = .ok attesters → index ∈ attesters)
     {penalty : Gwei} (idealed : idealInactivityPenalty state first = .ok penalty) :
-    -(penalty.toNat : Int) = netDelta deltas index.toNat := by
+    -(penalty.toNat : Int) =
+      (deltas.1.getD index.toNat 0).toNat - ((deltas.2.getD index.toNat 0).toNat : Int) := by
   obtain ⟨rewards, penalties⟩ := deltas
   have inside := (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp read)).1
   have firstInside := (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp firstRead)).1
@@ -716,7 +740,7 @@ private theorem idealInactivityPenalty_eq_netDelta {config : Config} (before : f
   cases leak
   · simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at idealed
     subst idealed
-    simp [netDelta, noReward, calm rfl]
+    simp [noReward, calm rfl]
   · obtain ⟨attestations, attesters, total, delay, attestationsOk, attestersOk, totalOk, delayOk,
       entries⟩ := leaking rfl
     obtain ⟨decided, decidedOk, -, eligibleCase⟩ := entries index.toNat inside
@@ -727,9 +751,9 @@ private theorem idealInactivityPenalty_eq_netDelta {config : Config} (before : f
     rw [named] at baseOk value
     simp only [present attestations attesters attestationsOk attestersOk, ↓reduceIte,
       Nat.add_zero] at value
-    simp only [↓reduceIte, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-      Except.ok.injEq] at idealed
-    obtain ⟨total', totalOk', delay', delayOk', penalties', added, rfl⟩ := idealed
+    simp only [↓reduceIte, bind_ok_iff, liftAccessor_ok] at idealed
+    obtain ⟨total', totalOk', delay', delayOk', penalties', added, readPenalty⟩ := idealed
+    obtain rfl := rewardEntry_value readPenalty
     obtain rfl := Except.ok.inj (totalOk.symm.trans totalOk')
     obtain ⟨base', baseOk', timely, -⟩ := addInactivityPenalty_getD_self added
     rw [getBaseReward_congr_of_getValidator firstRead read same, baseOk, Except.ok.injEq] at baseOk'
@@ -738,7 +762,7 @@ private theorem idealInactivityPenalty_eq_netDelta {config : Config} (before : f
         true := by
       simp [Array.getD_eq_getD_getElem?, firstInside]
     rw [timely set, replicate_getD_zero, UInt64.toNat_zero, Nat.zero_add] at *
-    simp only [netDelta, noReward, UInt64.toNat_zero, Int.natCast_zero, Int.zero_sub, value]
+    simp only [noReward, UInt64.toNat_zero, Int.natCast_zero, Int.zero_sub, value]
 
 /-- Before Altair, the ideal rewards read at a validator, from its base reward. -/
 theorem idealRewardsOf_parts_of_lt_altair (before : fork < .altair) {balance : Gwei}
@@ -828,9 +852,9 @@ theorem idealRewardsOf_parts_of_lt_altair (before : fork < .altair) {balance : G
         at penaltyIdeal
       subst penaltyIdeal
       simp
-    · simp only [↓reduceIte, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-        Except.ok.injEq] at penaltyIdeal
-      obtain ⟨total', totalOk', delay, -, penalties, added, rfl⟩ := penaltyIdeal
+    · simp only [↓reduceIte, bind_ok_iff, liftAccessor_ok] at penaltyIdeal
+      obtain ⟨total', totalOk', delay, -, penalties, added, readPenalty⟩ := penaltyIdeal
+      obtain rfl := rewardEntry_value readPenalty
       obtain rfl := Except.ok.inj (totalOk.symm.trans totalOk')
       obtain ⟨base', baseOk', timely, -⟩ := addInactivityPenalty_getD_self added
       obtain rfl := Except.ok.inj (baseOk.symm.trans baseOk')
@@ -860,11 +884,12 @@ theorem attestationRewards_ideal_of_lt_altair {config : Config} (before : fork <
       ∀ attestations attesters, matching (getPreviousEpoch state) = .ok attestations →
         getUnslashedAttestingIndices state attestations = .ok attesters →
         entry.validatorIndex ∈ attesters)
-    (prompt : ∀ attestations signers earliest,
+    (prompt : ∀ attestations signers table earliest,
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations →
       attestations.toList.mapM (getPendingAttestingIndices state) = .ok signers →
-      (earliestInclusions state.validators.data.size (attestations.zip signers.toArray)).getD
-        entry.validatorIndex.toNat none = some earliest →
+      earliestInclusions state.validators.data.size (attestations.zip signers.toArray) =
+        .ok table →
+      table.getD entry.validatorIndex.toNat none = some earliest →
       earliest.inclusionDelay = 1) :
     ∃ rates ∈ ideal, (state.validators.data[entry.validatorIndex.toNat]?.map
         (·.effectiveBalance)) = some rates.effectiveBalance ∧
@@ -875,8 +900,7 @@ theorem attestationRewards_ideal_of_lt_altair {config : Config} (before : fork <
   have within : state.RegistryWithinLimit :=
     state.validators.size_le (Nat.lt_trans before (by decide))
   have answered' := answered
-  simp only [attestationRewards, notAltair, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at answered'
+  simp only [attestationRewards, notAltair, ↓reduceDIte, bind_ok_iff] at answered'
   obtain ⟨inactivity, penalized, source, sourceOk, target, targetOk, head, headOk, parts,
     partsOk, -⟩ := answered'
   obtain ⟨sourced, targeted, headed, included, inactive⟩ :=
@@ -917,8 +941,8 @@ theorem attestationRewards_ideal_of_lt_altair {config : Config} (before : fork <
       (fun attesters signed => matched matching listedMatching attestations attesters attested
         signed) idealOk
   -- The attester part of its inclusion reward is that of an inclusion one slot after the vote.
-  obtain ⟨attestations, signers, attesters, total', sourceListed'', signersOk, amongOk, totalOk',
-    parted⟩ := attesterInclusionRewards_getD before partsOk
+  obtain ⟨attestations, signers, attesters, total', table, sourceListed'', signersOk, amongOk,
+    totalOk', tableOk, parted⟩ := attesterInclusionRewards_getD before partsOk
   obtain rfl := Except.ok.inj (totalOk.symm.trans totalOk')
   have signed : getUnslashedAttestingIndices state attestations = .ok attesters := by
     unfold getUnslashedAttestingIndices
@@ -926,22 +950,22 @@ theorem attestationRewards_ideal_of_lt_altair {config : Config} (before : fork <
     exact amongOk
   obtain ⟨earliest, base', found', baseOk', -, partValue⟩ := (parted entry.validatorIndex).2
     (matched _ (by simp) attestations attesters sourceListed'' signed)
-  have delay := prompt attestations signers earliest sourceListed'' signersOk found'
+  have delay := prompt attestations signers table earliest sourceListed'' signersOk tableOk found'
   rw [getBaseReward_congr_of_getValidator firstRead read same, baseOk', Except.ok.injEq] at baseOk
   subst baseOk
   obtain ⟨-, rfl⟩ := inclusionAttesterReward_ok_iff.mp inclusionOk
   have shareLe : (proposerReward preset base').toNat ≤ base'.toNat := by
     rw [proposerReward, UInt64.toNat_div]; exact Nat.div_le_self _ _
   refine ⟨_, ratesMember, by rw [found, Option.map_some], ?_, ?_, ?_, ?_, ?_⟩
-  · rw [part _ (by simp) headListed headOk headIdeal, headed]
-  · rw [part _ (by simp) targetListed targetOk targetIdeal, targeted]
-  · rw [part _ (by simp) sourceListed sourceOk sourceIdeal, sourced]
+  · rw [part _ (by simp) headListed headOk headIdeal, netDelta_value headed]
+  · rw [part _ (by simp) targetListed targetOk targetIdeal, netDelta_value targeted]
+  · rw [part _ (by simp) sourceListed sourceOk sourceIdeal, netDelta_value sourced]
   · rw [included, Option.some.injEq]
     apply UInt64.toNat_inj.mp
     rw [partValue, delay, UInt64.toNat_div, UInt64.toNat_one, Nat.div_one, Nat.div_one,
       UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe), proposerReward,
       UInt64.toNat_div]
-  · rw [inactive]
+  · rw [netDelta_value inactive]
     exact idealInactivityPenalty_eq_netDelta before within penalized listed eligibleMember read
       firstRead same (fun attestations attesters attested signed =>
         matched _ (by simp) attestations attesters attested signed) penaltyIdeal
@@ -967,15 +991,15 @@ theorem attestationRewards_sum_of_lt_altair {config : Config} (before : fork < .
     {entry : AttestationRewards} (member : entry ∈ entries) :
     entry.head + entry.target + entry.source + entry.inactivity +
         ((inclusionRewards.getD entry.validatorIndex.toNat 0).toNat : Int) =
-      netDelta (rewards, penalties) entry.validatorIndex.toNat := by
+      (rewards.getD entry.validatorIndex.toNat 0).toNat -
+        ((penalties.getD entry.validatorIndex.toNat 0).toNat : Int) := by
   have indexMem := mem_selectValidators_of_answered answered member
   obtain ⟨source, target, head, inclusion, inactivity, sourceOk, targetOk, headOk,
     inclusionOk, inactivityOk, sums⟩ := getAttestationDeltas_getD before deltas
   obtain rfl := Except.ok.inj (inclusionOk.symm.trans included)
   have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
   have answered' := answered
-  simp only [attestationRewards, notAltair, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at answered'
+  simp only [attestationRewards, notAltair, ↓reduceDIte, bind_ok_iff] at answered'
   obtain ⟨_, _, _, _, _, _, _, _, parts, partsOk, _⟩ := answered'
   obtain ⟨sourced, targeted, headed, -, inactive⟩ :=
     attestationRewards_parts_of_lt_altair before answered sourceOk targetOk headOk partsOk
@@ -983,8 +1007,9 @@ theorem attestationRewards_sum_of_lt_altair {config : Config} (before : fork < .
   obtain ⟨rewardSum, penaltySum⟩ :=
     sums _ (lt_of_mem_selectValidators indexMem)
   have noReward := getInactivityPenaltyDeltas_rewards inactivityOk entry.validatorIndex.toNat
-  rw [sourced, targeted, headed, inactive]
-  simp only [netDelta, noReward, UInt64.toNat_zero] at rewardSum penaltySum ⊢
+  rw [netDelta_value sourced, netDelta_value targeted, netDelta_value headed,
+    netDelta_value inactive]
+  simp only [noReward, UInt64.toNat_zero] at rewardSum penaltySum ⊢
   omega
 
 /-- From Altair, the parts of the rewards of a validator add up to its deltas for the epoch.
@@ -999,8 +1024,10 @@ theorem attestationRewards_sum_of_altair {config : Config} (altair : .altair ≤
     (penalized : getInactivityPenaltyDeltas config state = .ok inactivity)
     {entry : AttestationRewards} (member : entry ∈ entries) :
     entry.head + entry.target + entry.source + entry.inactivity =
-      ((flags ++ [inactivity]).map fun deltas =>
-        netDelta deltas entry.validatorIndex.toNat).sum := by
+      (((flags ++ [inactivity]).map fun d => (d.1.getD entry.validatorIndex.toNat 0).toNat).sum :
+        Nat) -
+      (((flags ++ [inactivity]).map fun d => (d.2.getD entry.validatorIndex.toNat 0).toNat).sum :
+        Nat) := by
   have length : flags.length = 3 := by
     rw [mapM_ok_length flagged]
     simp [PARTICIPATION_FLAG_WEIGHTS]
@@ -1009,9 +1036,10 @@ theorem attestationRewards_sum_of_altair {config : Config} (altair : .altair ≤
   obtain ⟨source, target, head, rfl⟩ : ∃ source target head, flags = [source, target, head] := by
     match flags, length with
     | [source, target, head], _ => exact ⟨source, target, head, rfl⟩
-  rw [sourced, targeted, headed, inactive]
+  rw [netDelta_value sourced, netDelta_value targeted, netDelta_value headed,
+    netDelta_value inactive]
   simp only [List.cons_append, List.nil_append, List.map_cons, List.map_nil, List.sum_cons,
-    List.sum_nil, List.getD_cons_zero, List.getD_cons_succ]
+    List.sum_nil, List.getD_cons_zero, List.getD_cons_succ, Int.natCast_add, Int.natCast_zero]
   omega
 
 /-! ## Balances
@@ -1056,7 +1084,6 @@ theorem attestationRewards_balance_of_lt_altair {config : Config} (before : fork
     rw [UInt64.toNat_add]
     exact Nat.mod_eq_of_lt (by simpa [UInt64.size] using noWrap)
   rw [Uint64.toNat_saturatingSub, added]
-  simp only [netDelta] at total
   omega
 
 /-- From Altair, the rewards and penalties step moves a balance by the parts of its rewards.
@@ -1090,7 +1117,6 @@ theorem attestationRewards_balance_of_altair {config : Config} (altair : .altair
     (covered flags inactivity flagged penalized)
   rw [stepped inside, held, Option.map_some]
   refine ⟨_, rfl, ?_⟩
-  have sum := sum_netDelta entry.validatorIndex.toNat (flags ++ [inactivity])
   omega
 
 /-! ## The state and the response
@@ -1134,8 +1160,8 @@ private theorem attesterInclusionRewards_exists_ok (before : fork < .altair)
     ∃ parts, attesterInclusionRewards state before = .ok parts := by
   simp only [getInclusionDelayDeltas, bind_ok_iff, liftAccessor_ok] at inclusion
   obtain ⟨attestations, attestationsOk, signers, signersOk, attesters, attestersOk, total,
-    totalOk, rewards, folded, -⟩ := inclusion
-  simp only [attesterInclusionRewards, attestationsOk, signersOk, attestersOk, totalOk,
+    totalOk, table, tableOk, rewards, folded, -⟩ := inclusion
+  simp only [attesterInclusionRewards, attestationsOk, signersOk, attestersOk, totalOk, tableOk,
     liftAccessor, Except.mapError, bind, Except.bind]
   refine foldlM_exists_ok_of_le ?_ attesters _ _ rewards rfl (fun _ => le_refl _) folded
   intro low high index next sized below computed
@@ -1160,6 +1186,25 @@ private theorem attesterInclusionRewards_exists_ok (before : fork < .altair)
       split <;> split <;> omega
   · cases computed
 
+/-- Attesters' own inclusion rewards cover every validator. -/
+private theorem attesterInclusionRewards_size {before : fork < .altair} {parts : Array Gwei}
+    (computed : attesterInclusionRewards state before = .ok parts) :
+    parts.size = state.validators.data.size := by
+  simp only [attesterInclusionRewards, bind_ok_iff] at computed
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, folded⟩ := computed
+  refine foldlM_ok_invariant (fun a : Array Gwei => a.size = state.validators.data.size)
+    (fun _ _ _ size step => ?_) (by simp) folded
+  split at step
+  · simp only [bind_ok_iff] at step
+    obtain ⟨_, _, _, _, added⟩ := step
+    exact (addDelta_size added).trans size
+  · cases step
+
+private theorem netDelta_of_lt {deltas : Array Gwei × Array Gwei} {i n : Nat}
+    (inside : i < n) (sized : deltas.1.size = n ∧ deltas.2.size = n) :
+    ∃ value, netDelta deltas i = .ok value :=
+  ⟨_, netDelta_ok_iff.mpr ⟨by rwa [sized.1], by rwa [sized.2], rfl⟩⟩
+
 /-- Whenever the rewards step succeeds after the first epoch, so does the answer. -/
 theorem attestationRewards_ok {config : Config} (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
     {after : BeaconState preset fork}
@@ -1168,16 +1213,50 @@ theorem attestationRewards_ok {config : Config} (later : getCurrentEpoch state �
   by_cases altair : .altair ≤ fork
   · obtain ⟨flags, inactivity, flagged, penalized, _⟩ :=
       processRewardsAndPenalties_balances_of_altair altair later applied
-    exact ⟨_, by simp only [attestationRewards, altair, ↓reduceDIte, penalized, flagged, bind,
-      Except.bind, pure, Except.pure]; rfl⟩
+    have length : flags.length = 3 := by
+      rw [mapM_ok_length flagged]
+      simp [PARTICIPATION_FLAG_WEIGHTS]
+    obtain ⟨source, target, head, rfl⟩ : ∃ source target head, flags = [source, target, head] := by
+      match flags, length with
+      | [source, target, head], _ => exact ⟨source, target, head, rfl⟩
+    simp only [attestationRewards, altair, ↓reduceDIte, penalized, flagged, bind_ok_iff,
+      Except.ok.injEq, exists_eq_left']
+    apply mapM_exists_ok
+    intro index selected
+    have inside := lt_of_mem_selectValidators selected
+    have flag (delta) (mem : delta ∈ [source, target, head]) : ∃ value,
+        netDelta delta index.toNat = .ok value := by
+      obtain ⟨_, _, computed⟩ := mapM_ok_mem flagged delta mem
+      exact netDelta_of_lt inside (getFlagIndexDeltas_size computed)
+    obtain ⟨_, sourceOk⟩ := flag source (by simp)
+    obtain ⟨_, targetOk⟩ := flag target (by simp)
+    obtain ⟨_, headOk⟩ := flag head (by simp)
+    obtain ⟨_, inactivityOk⟩ := netDelta_of_lt inside (getInactivityPenaltyDeltas_size penalized)
+    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq]
+    exact ⟨_, _, headOk, _, targetOk, _, sourceOk, _, inactivityOk, rfl⟩
   · have before := Nat.lt_of_not_le altair
     obtain ⟨rewards, penalties, deltas, _⟩ :=
       processRewardsAndPenalties_balances_of_lt_altair before later applied
     obtain ⟨source, target, head, inclusion, inactivity, sourceOk, targetOk, headOk,
       inclusionOk, inactivityOk, _⟩ := getAttestationDeltas_getD before deltas
     obtain ⟨parts, partsOk⟩ := attesterInclusionRewards_exists_ok before inclusionOk
-    exact ⟨_, by simp only [attestationRewards, altair, ↓reduceDIte, inactivityOk, sourceOk,
-      targetOk, headOk, partsOk, bind, Except.bind, pure, Except.pure]; rfl⟩
+    simp only [attestationRewards, altair, ↓reduceDIte, inactivityOk, sourceOk, targetOk,
+      headOk, partsOk, bind_ok_iff, Except.ok.injEq, exists_eq_left']
+    apply mapM_exists_ok
+    intro index selected
+    have inside := lt_of_mem_selectValidators selected
+    obtain ⟨_, sourceRead⟩ := netDelta_of_lt inside
+      (getAttestationComponentDeltas_size (bind_ok_iff.mp sourceOk).choose_spec.2)
+    obtain ⟨_, targetRead⟩ := netDelta_of_lt inside
+      (getAttestationComponentDeltas_size (bind_ok_iff.mp targetOk).choose_spec.2)
+    obtain ⟨_, headRead⟩ := netDelta_of_lt inside
+      (getAttestationComponentDeltas_size (bind_ok_iff.mp headOk).choose_spec.2)
+    obtain ⟨_, inactivityRead⟩ := netDelta_of_lt inside
+      (getInactivityPenaltyDeltas_size inactivityOk)
+    have partInside : index.toNat < parts.size := by rwa [attesterInclusionRewards_size partsOk]
+    simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq]
+    exact ⟨_, _, headRead, _, targetRead, _, sourceRead, _, rewardEntry_of_lt partInside 0,
+      _, inactivityRead, rfl⟩
 
 /-- The epoch transition runs its rewards step on the state that the answer reads.
 
@@ -1298,29 +1377,27 @@ theorem attestationRewards_flags_lt_of_altair {config : Config} (altair : .altai
     -2 ^ 58 < entry.head ∧ entry.head < 2 ^ 58 ∧ -2 ^ 58 < entry.target ∧
       entry.target < 2 ^ 58 ∧ -2 ^ 58 < entry.source ∧ entry.source < 2 ^ 58 := by
   have parts := answered
-  simp only [attestationRewards, altair, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at parts
+  simp only [attestationRewards, altair, ↓reduceDIte, bind_ok_iff] at parts
   obtain ⟨_, penalized, flags, flagged, -⟩ := parts
   obtain ⟨sourced, targeted, headed, -, -⟩ :=
     attestationRewards_parts_of_altair altair answered flagged penalized member
-  -- Each part is the net delta of the deltas of a flag, or of none past the end of the list.
-  have bound (k : Nat) :
-      -2 ^ 58 < netDelta (flags.getD k (#[], #[])) entry.validatorIndex.toNat ∧
-        netDelta (flags.getD k (#[], #[])) entry.validatorIndex.toNat < 2 ^ 58 := by
-    rw [List.getD_eq_getElem?_getD]
-    cases found : flags[k]? with
-    | none =>
-      simp only [Option.getD_none, netDelta, Array.getD_eq_getD_getElem?, Array.getElem?_empty,
-        UInt64.toNat_zero]
-      omega
-    | some deltas =>
-      obtain ⟨flagIndex, -, computed⟩ := mapM_ok_mem flagged deltas (List.mem_of_getElem? found)
-      obtain ⟨rewards, penalties⟩ := deltas
-      have := getFlagIndexDeltas_getD_lt computed entry.validatorIndex.toNat
-      simp only [Option.getD_some, netDelta]
-      omega
-  rw [headed, targeted, sourced]
-  exact ⟨(bound 2).1, (bound 2).2, (bound 1).1, (bound 1).2, (bound 0).1, (bound 0).2⟩
+  -- A reported component comes from one of the three computed flag deltas.
+  have bound {amount : Int} (k : Nat) (inside : k < 3)
+      (read : netDelta (flags.getD k (#[], #[])) entry.validatorIndex.toNat = .ok amount) :
+      -2 ^ 58 < amount ∧ amount < 2 ^ 58 := by
+    have length : flags.length = 3 := by
+      rw [mapM_ok_length flagged]
+      simp [PARTICIPATION_FLAG_WEIGHTS]
+    have ok : k < flags.length := by omega
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ok, Option.getD_some] at read
+    obtain ⟨flagIndex, -, computed⟩ := mapM_ok_mem flagged flags[k] (List.getElem_mem ok)
+    have := getFlagIndexDeltas_getD_lt computed entry.validatorIndex.toNat
+    rw [netDelta_value read]
+    simp only [List.get_eq_getElem] at this
+    omega
+  exact ⟨(bound 2 (by decide) headed).1, (bound 2 (by decide) headed).2,
+    (bound 1 (by decide) targeted).1, (bound 1 (by decide) targeted).2,
+    bound 0 (by decide) sourced⟩
 
 /-- For a state from Altair, each computed inactivity part lies from minus a bound to zero.
 
@@ -1333,8 +1410,7 @@ theorem attestationRewards_inactivity_le_of_altair {config : Config} (altair : .
         (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat) : Nat) : Int) ≤
       entry.inactivity ∧ entry.inactivity ≤ 0 := by
   have parts := answered
-  simp only [attestationRewards, altair, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at parts
+  simp only [attestationRewards, altair, ↓reduceDIte, bind_ok_iff] at parts
   obtain ⟨_, penalized, _, flagged, -⟩ := parts
   obtain ⟨-, -, -, -, inactive⟩ :=
     attestationRewards_parts_of_altair altair answered flagged penalized member
@@ -1342,8 +1418,8 @@ theorem attestationRewards_inactivity_le_of_altair {config : Config} (altair : .
   have bound := getInactivityPenaltyDeltas_getD_le_of_altair altair penalized
     entry.validatorIndex.toNat
   have noReward := getInactivityPenaltyDeltas_rewards penalized entry.validatorIndex.toNat
-  rw [inactive]
-  simp only [netDelta, noReward, UInt64.toNat_zero]
+  rw [netDelta_value inactive]
+  simp only [noReward, UInt64.toNat_zero]
   omega
 
 /-- From Altair, the ideal reward of a flag is below `2^58`. -/
@@ -1351,9 +1427,9 @@ private theorem idealFlagReward_lt {altair : .altair ≤ fork}
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {index : ValidatorIndex} {reward : Gwei}
     (computed : idealFlagReward state altair flagIndex index = .ok reward) :
     reward.toNat < 2 ^ 58 := by
-  simp only [idealFlagReward, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, -, _, -, _, -, ⟨rewards, _⟩, stepped, rfl⟩ := computed
+  simp only [idealFlagReward, bind_ok_iff, liftAccessor_ok] at computed
+  obtain ⟨_, -, _, -, _, -, ⟨rewards, _⟩, stepped, read⟩ := computed
+  obtain rfl := rewardEntry_value read
   -- One step of the flag deltas from zero entries adds less than `2^58`.
   have bound := (addFlagDelta_getD_self_lt stepped).1
   simp only [replicate_getD_zero, UInt64.toNat_zero, Nat.zero_add] at bound
@@ -2131,7 +2207,7 @@ private theorem blockRewards_ok {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     {rewards : BlockRewards}
     (answered : blockRewards config checks engine state block = .ok rewards) :
-    ∃ start slashed caught attested proposerPart attesterPart sync total,
+    ∃ start slashed caught attested proposerPart attesterPart sync rise total,
       stateBeforeOperations config checks engine state block = .ok start ∧
       block.body.proposerSlashings.data.foldlM (proposerSlashingReward config checks) (start, 0) =
         .ok (slashed, proposerPart) ∧
@@ -2147,12 +2223,12 @@ private theorem blockRewards_ok {config : Config} {checks : SignatureChecks}
           let signed := (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray.countP id
           liftAccessor (liftArith (Uint64.mulChecked share signed.toUInt64))
         else pure (0 : Gwei)) = .ok sync ∧
+      balanceRise block.proposerIndex caught attested = .ok rise ∧
       (∃ first second,
-        Uint64.addChecked (balanceRise block.proposerIndex caught attested) sync = .ok first ∧
+        Uint64.addChecked rise sync = .ok first ∧
         Uint64.addChecked first proposerPart = .ok second ∧
         Uint64.addChecked second attesterPart = .ok total) ∧
-      rewards = ⟨block.proposerIndex, total, balanceRise block.proposerIndex caught attested, sync,
-        proposerPart, attesterPart⟩ := by
+      rewards = ⟨block.proposerIndex, total, rise, sync, proposerPart, attesterPart⟩ := by
   simp only [blockRewards, bind_ok_iff] at answered
   obtain ⟨start, startOk, ⟨slashed, proposerPart⟩, slashedOk, answered⟩ := answered
   simp only at answered
@@ -2163,15 +2239,15 @@ private theorem blockRewards_ok {config : Config} {checks : SignatureChecks}
   by_cases altair : Fork.altair ≤ fork
   · simp only [altair, ↓reduceDIte, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
       pure, Except.pure, Except.ok.injEq] at rest ⊢
-    obtain ⟨operated, operatedOk, reward, rewardOk, share, shareOk, sync, syncOk, total,
-      ⟨first, firstOk, second, secondOk, totalOk⟩, rfl⟩ := rest
-    exact ⟨sync, total, startOk, slashedOk, caughtOk, attestedOk,
-      ⟨operated, operatedOk, reward, rewardOk, share, shareOk, syncOk⟩,
+    obtain ⟨operated, operatedOk, reward, rewardOk, share, shareOk, sync, syncOk, rise,
+      riseOk, total, ⟨first, firstOk, second, secondOk, totalOk⟩, rfl⟩ := rest
+    exact ⟨sync, rise, total, startOk, slashedOk, caughtOk, attestedOk,
+      ⟨operated, operatedOk, reward, rewardOk, share, shareOk, syncOk⟩, riseOk,
       ⟨first, second, firstOk, secondOk, totalOk⟩, rfl⟩
   · simp only [altair, ↓reduceDIte, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
       pure, Except.pure, Except.ok.injEq] at rest ⊢
-    obtain ⟨_, rfl, total, ⟨first, firstOk, second, secondOk, totalOk⟩, rfl⟩ := rest
-    exact ⟨0, total, startOk, slashedOk, caughtOk, attestedOk, rfl,
+    obtain ⟨_, rfl, rise, riseOk, total, ⟨first, firstOk, second, secondOk, totalOk⟩, rfl⟩ := rest
+    exact ⟨0, rise, total, startOk, slashedOk, caughtOk, attestedOk, rfl, riseOk,
       ⟨first, second, firstOk, secondOk, totalOk⟩, rfl⟩
 
 /-- The slashing parts of the block rewards are the sums that the slashings of the block add.
@@ -2187,8 +2263,8 @@ theorem blockRewards_slashings {config : Config} {checks : SignatureChecks}
         .ok (slashed, rewards.proposerSlashings) ∧
       block.body.attesterSlashings.data.foldlM (attesterSlashingReward config checks)
         (slashed, 0) = .ok (caught, rewards.attesterSlashings) := by
-  obtain ⟨start, slashed, caught, _, _, _, _, _, startOk, slashedOk, caughtOk, -, -, -, rfl⟩ :=
-    blockRewards_ok answered
+  obtain ⟨start, slashed, caught, _, _, _, _, _, _, startOk, slashedOk, caughtOk, -, -, -, -,
+    rfl⟩ := blockRewards_ok answered
   exact ⟨start, slashed, caught, startOk, slashedOk, caughtOk⟩
 
 /-- The proposer slashings part of a block with one proposer slashing is the reward of it.
@@ -2219,8 +2295,8 @@ theorem blockRewards_total {config : Config} {checks : SignatureChecks}
     rewards.proposerIndex = block.proposerIndex ∧
       rewards.total.toNat = rewards.attestations.toNat + rewards.syncAggregate.toNat +
         rewards.proposerSlashings.toNat + rewards.attesterSlashings.toNat := by
-  obtain ⟨_, _, _, _, _, _, _, _, -, -, -, -, -, ⟨first, second, firstOk, secondOk, totalOk⟩,
-    rfl⟩ := blockRewards_ok answered
+  obtain ⟨_, _, _, _, _, _, _, _, _, -, -, -, -, -, -, ⟨first, second, firstOk, secondOk,
+    totalOk⟩, rfl⟩ := blockRewards_ok answered
   rw [Uint64.addChecked_ok_iff] at firstOk secondOk totalOk
   refine ⟨rfl, ?_⟩
   dsimp only
@@ -2240,7 +2316,7 @@ theorem blockRewards_syncAggregate {config : Config} {checks : SignatureChecks}
       syncParticipantReward operated = .ok reward ∧ syncProposerReward reward = .ok share ∧
       rewards.syncAggregate.toNat = share.toNat *
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray.countP id := by
-  obtain ⟨start, _, _, _, _, _, sync, _, startOk, -, -, -, syncOk, -, rfl⟩ :=
+  obtain ⟨start, _, _, _, _, _, sync, _, _, startOk, -, -, -, syncOk, -, -, rfl⟩ :=
     blockRewards_ok answered
   simp only [altair, ↓reduceDIte, bind_ok_iff, liftAccessor_ok, liftArith,
     mapError_ok_iff] at syncOk
@@ -2255,6 +2331,16 @@ theorem blockRewards_syncAggregate {config : Config} {checks : SignatureChecks}
   rw [syncOk.2]
   simp only [Nat.toUInt64, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt small fits)]
 
+/-- A balance rise reads both balances and subtracts the earlier one, stopping at zero. -/
+theorem balanceRise_ok_iff {index : ValidatorIndex} {first second : BeaconState preset fork}
+    {rise : Gwei} :
+    balanceRise index first second = .ok rise ↔
+      ∃ earlier, first.balances.data[index.toNat]? = some earlier ∧
+      ∃ later, second.balances.data[index.toNat]? = some later ∧
+        Uint64.saturatingSub later earlier = rise := by
+  simp only [balanceRise, liftAccessor_ok, bind_ok_iff, rewardEntry_ok_iff, pure, Except.pure,
+    Except.ok.injEq]
+
 /-- Before Altair a block has no sync aggregate, and its attestations pay the proposer nothing. -/
 theorem blockRewards_of_lt_altair {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
@@ -2262,8 +2348,8 @@ theorem blockRewards_of_lt_altair {config : Config} {checks : SignatureChecks}
     (answered : blockRewards config checks engine state block = .ok rewards) :
     rewards.syncAggregate = 0 ∧ rewards.attestations = 0 := by
   have not : ¬.altair ≤ fork := Nat.not_le_of_lt before
-  obtain ⟨_, _, caught, attested, _, _, sync, _, -, -, -, attestedOk, syncOk, -, rfl⟩ :=
-    blockRewards_ok answered
+  obtain ⟨_, _, caught, attested, _, _, sync, rise, _, -, -, -, attestedOk, syncOk, riseOk, -,
+    rfl⟩ := blockRewards_ok answered
   simp only [not, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at syncOk
   refine ⟨syncOk.symm, ?_⟩
   -- Before Altair an attestation only records itself, so no balance moves.
@@ -2277,15 +2363,21 @@ theorem blockRewards_of_lt_altair {config : Config} {checks : SignatureChecks}
     split at kept <;>
     · obtain ⟨_, rest⟩ := kept
       exact congrArg (·.balances) rest
-  simp [balanceRise, same, Uint64.saturatingSub]
+  rw [balanceRise_ok_iff] at riseOk
+  simp only [same] at riseOk
+  obtain ⟨old, atOld, new, atNew, rfl⟩ := riseOk
+  obtain rfl := Option.some.inj (atOld.symm.trans atNew)
+  simp [Uint64.saturatingSub]
 
 /-- The rise of a balance that does not fall is the difference of the two balances. -/
 private theorem balanceRise_toNat {index : ValidatorIndex} {first second : BeaconState preset fork}
-    {earlier later : Gwei} (atFirst : first.balances.data[index.toNat]? = some earlier)
+    {earlier later rise : Gwei} (computed : balanceRise index first second = .ok rise)
+    (atFirst : first.balances.data[index.toNat]? = some earlier)
     (atSecond : second.balances.data[index.toNat]? = some later) (low : earlier ≤ later) :
-    (balanceRise index first second).toNat = later.toNat - earlier.toNat := by
-  simp only [balanceRise, Array.getD_eq_getD_getElem?, atFirst, atSecond, Option.getD_some,
-    Uint64.saturatingSub]
+    rise.toNat = later.toNat - earlier.toNat := by
+  simp only [balanceRise_ok_iff, atFirst, atSecond, Option.some.injEq] at computed
+  obtain ⟨_, rfl, _, rfl, rfl⟩ := computed
+  unfold Uint64.saturatingSub
   rw [UInt64.le_iff_toNat_le] at low
   split
   · rename_i less
@@ -2342,8 +2434,9 @@ theorem blockRewards_balance {config : Config} {checks : SignatureChecks}
       final.toNat = balance.toNat + rewards.total.toNat := by
   obtain ⟨start, operated, startOk, operatedOk, synced⟩ :=
     processBlock_stateBeforeOperations applied
-  obtain ⟨start', slashed, caught, attested, proposerPart, attesterPart, sync, total, startOk',
-    slashedOk, caughtOk, attestedOk, -, ⟨first, second, firstOk, secondOk, totalOk⟩, rfl⟩ :=
+  obtain ⟨start', slashed, caught, attested, proposerPart, attesterPart, sync, rise, total,
+    startOk', slashedOk, caughtOk, attestedOk, -, riseOk, ⟨first, second, firstOk, secondOk,
+      totalOk⟩, rfl⟩ :=
     blockRewards_ok answered
   rw [startOk, Except.ok.injEq] at startOk'
   subst startOk'
@@ -2384,7 +2477,7 @@ theorem blockRewards_balance {config : Config} {checks : SignatureChecks}
   subst attestedOk'
   obtain ⟨three, atThree, lowThree⟩ := attestations two atTwo
   have atOperated := stays three atThree
-  have riseThree := balanceRise_toNat atTwo atThree lowThree
+  have riseThree := balanceRise_toNat riseOk atTwo atThree lowThree
   rw [UInt64.le_iff_toNat_le] at lowThree
   rw [Uint64.addChecked_ok_iff] at firstOk secondOk totalOk
   refine ⟨start, balance, ?_⟩
@@ -2444,24 +2537,74 @@ private theorem lift_error {α : Type} {step : Except ArithError α} {error : Tr
   obtain ⟨fault, faulted, rfl⟩ := mapError_eq_error lifted
   rw [only fault faulted]
 
-/-- On a state where the block applies, the block rewards fail only by an overflow.
+/-- The steps before the operations keep a balance at every position that had one. -/
+private theorem balance_at_operationsInput {config : Config} {checks : SignatureChecks}
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    {start : BeaconState preset fork} {i : Nat}
+    (started : OperationsInput config checks engine state block start) :
+    i < state.balances.data.size → i < start.balances.data.size := by
+  have kept {u v : BeaconState preset fork} (down : BalanceDown i u v)
+      (inside : i < u.balances.data.size) : i < v.balances.data.size := by
+    obtain ⟨_, found, _⟩ := down _ (Array.getElem?_eq_getElem inside)
+    exact (Array.getElem?_eq_some_iff.mp found).1
+  exact started.step_of (fun u v => i < u.balances.data.size → i < v.balances.data.size)
+    (fun _ => id) (fun one two => two ∘ one)
+    (fun _ ok => kept (down_processParentExecutionPayload ok).1)
+    (fun ok => by rw [(sameSizes_processBlockHeader ok).2]; exact id)
+    (fun _ ok => kept (down_processBlockExecution ok).1)
+    (fun ok => by rw [(sameSizes_processRandao ok).2]; exact id)
+    (fun _ ok => by rw [(sameSizes_processEth1Data ok).2]; exact id)
 
-The steps that the rewards rerun succeed, as the block ran them.
+/-- Reading a rise across a step that keeps the size can fail only on a missing balance. -/
+private theorem balanceRise_error {index : ValidatorIndex} {first second : BeaconState preset fork}
+    {error : TransitionError} (same : SameSizes first second)
+    (failed : balanceRise index first second = .error error) :
+    first.balances.data.size ≤ index.toNat ∧ error = .accessor (.indexOutOfRange index) := by
+  by_cases inside : index.toNat < first.balances.data.size
+  · have later : index.toNat < second.balances.data.size := by rwa [same.2]
+    simp only [balanceRise, rewardEntry_of_lt inside 0, rewardEntry_of_lt later 0,
+      liftAccessor, Except.mapError, ok_bind, pure, Except.pure] at failed
+    cases failed
+  · have past := Nat.le_of_not_lt inside
+    have read := rewardEntry_of_ge (entries := first.balances.data) past index.toNat_lt_size
+    rw [Nat.toUInt64_eq, UInt64.ofNat_toNat] at read
+    refine ⟨past, ?_⟩
+    simp only [balanceRise, read, liftAccessor, bind, Except.bind, Except.mapError,
+      Except.error.injEq] at failed
+    exact failed.symm
 
-So a failure comes from a sum of a slashing part, the product of the sync part or the total.
+/-- Where a block applies, its rewards fail only on overflow or a missing proposer balance.
 
-Each of these fails only past 64 bits. -/
+The block header checks the proposer in the registry, which need not have a balance for each key.
+
+The steps that the rewards rerun succeed, as the block ran them. -/
 theorem blockRewards_error_of_processBlock {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     {after : BeaconState preset fork} {error : TransitionError}
     (applied : processBlock config checks engine state block = .ok after)
     (failed : blockRewards config checks engine state block = .error error) :
-    error = .accessor (.arith .overflow) := by
+    error = .accessor (.arith .overflow) ∨
+      state.balances.data.size ≤ block.proposerIndex.toNat ∧
+        error = .accessor (.indexOutOfRange block.proposerIndex) := by
   obtain ⟨start, operated, startOk, operatedOk, synced⟩ :=
     processBlock_stateBeforeOperations applied
   -- The operations ran the three folds that the rewards rerun.
   obtain ⟨slashed, caught, attested, slashedOk, caughtOk, attestedOk, -⟩ :=
     processOperations_folds operatedOk
+  -- The slashings and attestations keep the number of balances.
+  have missing (bad : balanceRise block.proposerIndex caught attested = .error error) :
+      state.balances.data.size ≤ block.proposerIndex.toNat ∧
+        error = .accessor (.indexOutOfRange block.proposerIndex) := by
+    have same := foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+      (fun _ _ _ ok => sameSizes_processAttestation ok) attestedOk
+    obtain ⟨past, exactError⟩ := balanceRise_error same bad
+    have one := foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+      (fun _ _ _ ok => sameSizes_processProposerSlashing ok) slashedOk
+    have two := foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+      (fun _ _ _ ok => sameSizes_processAttesterSlashing ok) caughtOk
+    rw [two.2, one.2] at past
+    exact ⟨Nat.le_of_not_lt fun inside => Nat.not_lt.mpr past
+      (balance_at_operationsInput (stateBeforeOperations_ok_iff.mp startOk) inside), exactError⟩
   -- Each slashing adds to its part only a sum, which fails only by an overflow.
   have proposersPaired := foldlM_paired_of_fst (γ := Gwei)
     (step := processProposerSlashing config checks)
@@ -2500,7 +2643,7 @@ theorem blockRewards_error_of_processBlock {config : Config} {checks : Signature
     · rw [attestersOk, ok_bind] at failed
       simp only at failed
       rw [← Array.foldlM_toList, attestedOk, ok_bind] at failed
-      -- What is left is the sync part from Altair, then the sums.
+      -- The sync part from Altair comes before the balance reads and the sums.
       split at failed
       · rename_i altair
         simp only [altair, ↓reduceDIte] at synced
@@ -2508,20 +2651,35 @@ theorem blockRewards_error_of_processBlock {config : Config} {checks : Signature
         obtain ⟨run, -⟩ := processSyncAggregate_ok synced
         rw [operatedOk, ok_bind, run.rewardOk, ok_bind, run.proposerRewardOk, ok_bind] at failed
         rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
-        · exact lift_error (fun _ product => (Uint64.mulChecked_error_iff.mp product).1) failed
+        · exact .inl (lift_error (fun _ p => (Uint64.mulChecked_error_iff.mp p).1) failed)
         rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
-        · exact lift_error (fun _ sums => sums_error sums) failed
+        · exact .inr (missing failed)
+        rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
+        · exact .inl (lift_error (fun _ sums => sums_error sums) failed)
         · cases failed
       · rw [pure_bind] at failed
         rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
-        · exact lift_error (fun _ sums => sums_error sums) failed
+        · exact .inr (missing failed)
+        rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
+        · exact .inl (lift_error (fun _ sums => sums_error sums) failed)
         · cases failed
     · rw [attestersError] at failed
-      exact (Except.error.inj failed).symm.trans overflow
+      exact .inl ((Except.error.inj failed).symm.trans overflow)
   · rw [proposersError] at failed
-    exact (Except.error.inj failed).symm.trans overflow
+    exact .inl ((Except.error.inj failed).symm.trans overflow)
 
-/-- The block rewards of a block that a store imported fail only by an overflow.
+/-- If a block applies and its proposer has a balance, the rewards fail only on overflow. -/
+theorem blockRewards_error_of_processBlock_of_balance {config : Config} {checks : SignatureChecks}
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    {after : BeaconState preset fork} {error : TransitionError}
+    (applied : processBlock config checks engine state block = .ok after)
+    (held : block.proposerIndex.toNat < state.balances.data.size)
+    (failed : blockRewards config checks engine state block = .error error) :
+    error = .accessor (.arith .overflow) :=
+  (blockRewards_error_of_processBlock applied failed).resolve_right fun missing =>
+    Nat.not_lt.mpr missing.1 held
+
+/-- The rewards of an imported block fail only on overflow or a missing proposer balance.
 
 They read the state of the parent, advanced to the slot of the block.
 
@@ -2538,7 +2696,9 @@ theorem blockRewards_error_of_fromParents {config : Config}
       stateTransition config checks engine parentState signed true = .ok state ∧
       processSlots config checks parentState block.slot = .ok advanced ∧
       ∀ error, blockRewards config checks engine advanced block = .error error →
-        error = .accessor (.arith .overflow) := by
+        error = .accessor (.arith .overflow) ∨
+          advanced.balances.data.size ≤ block.proposerIndex.toNat ∧
+            error = .accessor (.indexOutOfRange block.proposerIndex) := by
   -- The store took the block by a transition from the state of its parent.
   obtain ⟨state, stateFound, -, fromParent⟩ := imports found
   obtain ⟨parentState, checks, engine, signed, permitted, message, parentFound, transition⟩ :=
@@ -2549,7 +2709,7 @@ theorem blockRewards_error_of_fromParents {config : Config}
     parentFound, transition, run.advancedOk,
     fun _ failed => blockRewards_error_of_processBlock run.block.processedOk failed⟩
 
-/-- The block rewards of a block that a reachable store imported fail only by an overflow.
+/-- The same two possible errors for a block that a reachable store imported.
 
 They run with the checks and the engine of the transition that gave the state of the block. -/
 theorem blockRewards_error_of_reachable {config : Config} {anchorState : BeaconState preset fork}
@@ -2563,14 +2723,16 @@ theorem blockRewards_error_of_reachable {config : Config} {anchorState : BeaconS
       stateTransition config checks engine parentState signed true = .ok state ∧
       processSlots config checks parentState block.slot = .ok advanced ∧
       ∀ error, blockRewards config checks engine advanced block = .error error →
-        error = .accessor (.arith .overflow) := by
+        error = .accessor (.arith .overflow) ∨
+          advanced.balances.data.size ≤ block.proposerIndex.toNat ∧
+            error = .accessor (.indexOutOfRange block.proposerIndex) := by
   obtain ⟨parentState, checks, engine, advanced, state, signed, -, rest⟩ :=
     blockRewards_error_of_fromParents reachable.blockStatesFromParents found imported
   exact ⟨parentState, checks, engine, advanced, state, signed, rest⟩
 
 /-- The block rewards of a block that a store built with one setting of the checks imported.
 
-They fail only by an overflow, under that setting and the engine of the import. -/
+Only overflow or a missing proposer balance can fail under those checks and that engine. -/
 theorem blockRewards_error_of_forwardReachableWith {config : Config} {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
@@ -2583,7 +2745,9 @@ theorem blockRewards_error_of_forwardReachableWith {config : Config} {checks : S
       stateTransition config checks engine parentState signed true = .ok state ∧
       processSlots config checks parentState block.slot = .ok advanced ∧
       ∀ error, blockRewards config checks engine advanced block = .error error →
-        error = .accessor (.arith .overflow) := by
+        error = .accessor (.arith .overflow) ∨
+          advanced.balances.data.size ≤ block.proposerIndex.toNat ∧
+            error = .accessor (.indexOutOfRange block.proposerIndex) := by
   obtain ⟨parentState, used, engine, advanced, state, signed, same, rest⟩ :=
     blockRewards_error_of_fromParents reached.blockStatesFromParents found imported
   subst same

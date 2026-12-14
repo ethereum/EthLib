@@ -60,7 +60,7 @@ theorem readsSupply_shared (epoch : Nat) :
 theorem deltasRaise_shared (epoch : Nat) :
     DeltasRaise (preset := preset) (fork := fork) (sharedPotential · epoch) :=
   fun {rewards penalties index state _} computed => by
-    obtain ⟨_, inside, fits, rfl⟩ := applyDeltas_eq_ok_iff.mp computed
+    obtain ⟨_, _, _, inside, fits, rfl⟩ := applyDeltas_eq_ok_iff.mp computed
     have bound := supplyPotential_putBalance state inside
       (Uint64.saturatingSub (state.balances.data[index] + rewards.getD index 0)
         (penalties.getD index 0)) epoch

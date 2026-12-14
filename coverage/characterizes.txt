@@ -96,3 +96,7 @@ EthLib.Consensus.maxBlobsPerBlock EthLib.Consensus.maxBlobsPerBlock_of_pectra
 EthLib.Consensus.Store.isWithinEpoch EthLib.Consensus.Store.isWithinEpoch_eq_ok_iff
 EthLib.Consensus.Store.isWithinSlotRange EthLib.Consensus.Store.isWithinSlotRange_eq_ok_iff
 EthLib.Consensus.recordBestUpdate EthLib.Consensus.recordBestUpdate_eq
+EthLib.Consensus.rewardEntry EthLib.Consensus.rewardEntry_ok_iff
+EthLib.Consensus.applyDeltas EthLib.Consensus.applyDeltas_eq_ok_iff
+EthLib.Consensus.BeaconApi.netDelta EthLib.Consensus.BeaconApi.netDelta_ok_iff
+EthLib.Consensus.BeaconApi.balanceRise EthLib.Consensus.BeaconApi.balanceRise_ok_iff

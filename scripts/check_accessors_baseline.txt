@@ -17,36 +17,19 @@
 # Remove or lower an entry in the pull request that removes its sites.
 # Never add one: a new site is fixed, not listed.
 
-Array.getD EthLib.Consensus.BeaconApi.attestationRewards 3
-List.getD EthLib.Consensus.BeaconApi.attestationRewards 1
-Array.getD EthLib.Consensus.BeaconApi.attesterInclusionRewards 1
-Array.getD EthLib.Consensus.BeaconApi.balanceRise 2
-Array.getD EthLib.Consensus.BeaconApi.idealFlagReward 1
-Array.getD EthLib.Consensus.BeaconApi.idealInactivityPenalty 1
-Array.getD EthLib.Consensus.BeaconApi.netDelta 2
 Option.getD EthLib.Consensus.DepositMerkleTree.zeroNode 1
 Array.getD EthLib.Consensus.Shuffle.round 1
 Array.getD EthLib.Consensus.Shuffle.shuffledIndexBy 1
-Array.getD EthLib.Consensus.addFlagDelta 1
-Array.getD EthLib.Consensus.addInactivityPenalty 1
-Array.getD EthLib.Consensus.addInactivityScorePenalty 1
-Array.getD EthLib.Consensus.addInclusionReward 1
 List.headD EthLib.Consensus.aggregateKeyCommittee 1
-Array.getD EthLib.Consensus.applyDeltas 2
 Array.getD EthLib.Consensus.balanceWeightedSearch 2
 Array.getD EthLib.Consensus.committeeAttesters 1
 Array.getD EthLib.Consensus.constructAggregate 1
-Array.getD EthLib.Consensus.earliestInclusions 1
-Array.setIfInBounds EthLib.Consensus.earliestInclusions 2
-Array.getD EthLib.Consensus.getAttestationComponentDeltas 1
 Option.getD EthLib.Consensus.getEth1Vote 1
 Array.setIfInBounds EthLib.Consensus.markIndices 1
 Array.getD EthLib.Consensus.processSyncCommitteeContributions 1
 Array.getD EthLib.Consensus.proposerSearch 1
 Array.getD EthLib.Consensus.shuffledCommittee 2
-Array.getD EthLib.Consensus.sumDeltas 4
 Array.getD EthLib.Consensus.syncParticipantPubkeys 1
-Array.getD EthLib.Consensus.updateInactivityScore 1
 Array.getD EthLib.Cryptography.Aes.Gcm.preCounter 1
 Array.getD EthLib.Cryptography.Aes.keyExpansion 3
 Array.getD EthLib.Cryptography.Bip39.wordsOf 1

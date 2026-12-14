@@ -58,7 +58,7 @@ private theorem nextInactivityScore_exists_ok (config : Config) (hit leaking : B
 /-- A score update at an index with room succeeds, and touches only its own entry. -/
 private theorem updateInactivityScore_exists_ok (config : Config) {hit : Array Bool}
     {leaking : Bool} (scores : InactivityScores preset fork) (index : ValidatorIndex)
-    (inside : index.toNat < scores.data.size)
+    (inside : index.toNat < scores.data.size) (marked : index.toNat < hit.size)
     (fits : scores.data[index.toNat].toNat + config.INACTIVITY_SCORE_BIAS.toNat < 2 ^ 64) :
     ∃ next, updateInactivityScore config (.ok hit) (.ok leaking) scores index = .ok next ∧
       next.data.size = scores.data.size ∧
@@ -70,7 +70,7 @@ private theorem updateInactivityScore_exists_ok (config : Config) {hit : Array B
     by simpa using scores.bound⟩, ?_, by simp,
     fun j h h' ne => by simp [Array.getElem_set, Ne.symm ne]⟩
   simp only [updateInactivityScore, bind_ok_iff]
-  refine ⟨_, rfl, ?_⟩
+  refine ⟨_, rfl, _, liftAccessor_ok.mpr (rewardEntry_of_lt marked false), ?_⟩
   simp only [inside, ↓reduceDIte]
   simp only [pure, Except.pure, bind, Except.bind, scored]
 
@@ -78,20 +78,20 @@ private theorem updateInactivityScore_exists_ok (config : Config) {hit : Array B
 private theorem foldlM_updateInactivityScore_exists_ok (config : Config) {hit : Array Bool}
     {leaking : Bool} :
     ∀ (indices : List ValidatorIndex) (scores : InactivityScores preset fork),
-      (indices.map UInt64.toNat).Nodup →
+      (indices.map UInt64.toNat).Nodup → hit.size = scores.data.size →
       (∀ index ∈ indices, ∃ inside : index.toNat < scores.data.size,
         scores.data[index.toNat].toNat + config.INACTIVITY_SCORE_BIAS.toNat < 2 ^ 64) →
       ∃ out, indices.foldlM (updateInactivityScore config (.ok hit) (.ok leaking)) scores =
         .ok out
-  | [], scores, _, _ => ⟨scores, rfl⟩
-  | first :: rest, scores, distinct, room => by
+  | [], scores, _, _, _ => ⟨scores, rfl⟩
+  | first :: rest, scores, distinct, sized, room => by
     rw [List.map_cons, List.nodup_cons] at distinct
     obtain ⟨inside, fits⟩ := room first List.mem_cons_self
     obtain ⟨next, stepped, same, keeps⟩ :=
       updateInactivityScore_exists_ok config (hit := hit) (leaking := leaking) scores first inside
-        fits
+        (sized.symm ▸ inside) fits
     obtain ⟨out, folded⟩ := foldlM_updateInactivityScore_exists_ok config rest next distinct.2
-      (fun index member => by
+      (sized.trans same.symm) (fun index member => by
         have ne : index.toNat ≠ first.toNat := fun eq =>
           distinct.1 (eq ▸ List.mem_map_of_mem member)
         obtain ⟨insideOld, fitsOld⟩ := room index (List.mem_cons_of_mem _ member)
@@ -215,7 +215,8 @@ theorem processInactivityUpdates_total (config : Config) (altair : .altair ≤ f
   -- A score grows only then, so the bound on each score plus the bias is enough.
   obtain ⟨scores, folded⟩ := foldlM_updateInactivityScore_exists_ok config
     (hit := markIndices state.validators.data.size hits) (leaking := _) eligible
-    (state.inactivityScores altair) distinct fun index member =>
+    (state.inactivityScores altair) distinct
+    (by rw [markIndices_size, scored altair]) fun index member =>
       ⟨by rw [scored altair]; exact inRange index member,
         fits _ (Array.getElem_mem _)⟩
   refine ⟨{ state with inactivityScores := fun _ => scores }, ?_⟩

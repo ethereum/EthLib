@@ -45,10 +45,10 @@ The marks of the validators that hit the target are read first, then the score. 
 def updateInactivityScore (config : Config) (hit : Except TransitionError (Array Bool))
     (leaking : Except TransitionError Bool) (scores : InactivityScores preset fork)
     (index : ValidatorIndex) : Except TransitionError (InactivityScores preset fork) := do
-  let hit ← hit
+  let hit ← liftAccessor (rewardEntry (← hit) index.toNat)
   -- The score of the validator is replaced by its new score; an index past the list is an error.
   if inside : index.toNat < scores.data.size then
-    let score ← nextInactivityScore config (hit.getD index.toNat false) leaking
+    let score ← nextInactivityScore config hit leaking
       scores.data[index.toNat]
     return ⟨scores.data.set index.toNat score inside, by simpa using scores.bound⟩
   else throw (.accessor (.indexOutOfRange index))
