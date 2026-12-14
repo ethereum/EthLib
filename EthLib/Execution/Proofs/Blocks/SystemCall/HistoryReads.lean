@@ -187,7 +187,7 @@ private theorem processMessage_getHash (hfork : .glamsterdam ≤ fork)
 
 /-- From Glamsterdam, a message that runs the code after a run of writes returns a hash.
 
-It returns the hash of the number of its input.
+For a 32-byte input that names one of the last 8191 numbers, it returns the hash of that number.
 
 A number before the run returns the word of the storage before the run.
 
