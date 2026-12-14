@@ -488,6 +488,114 @@ theorem getBlobsV4_nil (pool : BlobPool) (bits : CellBitarray) :
   have check := checkRequestSize_eq_ok_of_length_le pool [] (Nat.zero_le _)
   simp only [getBlobsV4_eq, check, Except.map, List.map_nil]
 
+/-- Before Fusaka, version 1 answers a request within the limit using the pool lookups. -/
+theorem getBlobsV1_eq_ok_of_length_le {pool : BlobPool} {fork : Fork}
+    {hashes : List VersionedHash} (hf : fork < .fusaka)
+    (hlen : hashes.length ≤ pool.maxRequest) :
+    getBlobsV1 pool fork hashes = .ok (hashes.map fun hash =>
+      if pool.serving then (pool.lookup hash).bind PooledBlob.toV1 else none) := by
+  rewrite [getBlobsV1_of_lt_fusaka pool hashes hf, (checkRequestSize_eq_ok_iff _ _).2 hlen]
+  rfl
+
+/-- Within the request limit, version 2 answers with the serving pool's lookups or `null`. -/
+theorem getBlobsV2_eq_ok_of_length_le {pool : BlobPool} {hashes : List VersionedHash}
+    (hlen : hashes.length ≤ pool.maxRequest) :
+    getBlobsV2 pool hashes = .ok (if pool.serving then
+      hashes.mapM fun hash => (pool.lookup hash).bind PooledBlob.toV2 else none) := by
+  rewrite [getBlobsV2_eq, (checkRequestSize_eq_ok_iff _ _).2 hlen]
+  rfl
+
+/-- Within the request limit, version 3 answers with the serving pool's lookups or `null`. -/
+theorem getBlobsV3_eq_ok_of_length_le {pool : BlobPool} {hashes : List VersionedHash}
+    (hlen : hashes.length ≤ pool.maxRequest) :
+    getBlobsV3 pool hashes = .ok (if pool.serving then
+      some (hashes.map fun hash => (pool.lookup hash).bind PooledBlob.toV2) else none) := by
+  rewrite [getBlobsV3_eq, (checkRequestSize_eq_ok_iff _ _).2 hlen]
+  rfl
+
+/-- Within the request limit, version 4 selects cells from the serving pool's lookups. -/
+theorem getBlobsV4_eq_ok_of_length_le {pool : BlobPool} {hashes : List VersionedHash}
+    (bits : CellBitarray) (hlen : hashes.length ≤ pool.maxRequest) :
+    getBlobsV4 pool hashes bits = .ok (if pool.serving then
+      some (hashes.map fun hash => (pool.lookup hash).bind (·.toCellsAndProofsV1 (selectedCells bits)))
+      else none) := by
+  rewrite [getBlobsV4_eq, (checkRequestSize_eq_ok_iff _ _).2 hlen]
+  rfl
+
+/-! ## Dependence on pool lookups -/
+
+/-- All four versions give equal singleton answers when the pool lookups agree before Fusaka. -/
+theorem getBlobs_singleton_eq_of_lookup_eq (pool : BlobPool) {fork : Fork}
+    (hf : fork < .fusaka) (bits : CellBitarray) {hash1 hash2 : VersionedHash}
+    (h : pool.lookup hash1 = pool.lookup hash2) :
+    getBlobsV1 pool fork [hash1] = getBlobsV1 pool fork [hash2] ∧
+    getBlobsV2 pool [hash1] = getBlobsV2 pool [hash2] ∧
+    getBlobsV3 pool [hash1] = getBlobsV3 pool [hash2] ∧
+    getBlobsV4 pool [hash1] bits = getBlobsV4 pool [hash2] bits := by
+  have hlen : 1 ≤ pool.maxRequest :=
+    Nat.le_trans (show 1 ≤ MIN_BLOBS_REQUEST_LIMIT by decide) pool.le_maxRequest
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rewrite [getBlobsV1_eq_ok_of_length_le (hashes := [hash1]) hf hlen,
+      getBlobsV1_eq_ok_of_length_le (hashes := [hash2]) hf hlen]
+    simp only [List.map_cons, h]
+  · rewrite [getBlobsV2_eq_ok_of_length_le (hashes := [hash1]) hlen,
+      getBlobsV2_eq_ok_of_length_le (hashes := [hash2]) hlen]
+    simp only [List.mapM_cons, h]
+  · rewrite [getBlobsV3_eq_ok_of_length_le (hashes := [hash1]) hlen,
+      getBlobsV3_eq_ok_of_length_le (hashes := [hash2]) hlen]
+    simp only [List.map_cons, h]
+  · rewrite [getBlobsV4_eq_ok_of_length_le (hashes := [hash1]) bits hlen,
+      getBlobsV4_eq_ok_of_length_le (hashes := [hash2]) bits hlen]
+    simp only [List.map_cons, h]
+
+private theorem cellProofs_eq_some_replicate (blob : Blob) (proof : KZGProof) (cell : Cell) :
+    PooledBlob.cellProofs ⟨some blob, some proof,
+      Vector.replicate CELLS_PER_EXT_BLOB (some (cell, proof))⟩ =
+      some (Vector.replicate CELLS_PER_EXT_BLOB proof) := by
+  unfold PooledBlob.cellProofs
+  rw [dite_eq_left (fun i => by simp)]
+  apply congrArg some
+  apply Vector.ext
+  intro i hi
+  simp
+
+/-- A serving pool with one complete entry for every hash returns its data for any pair. -/
+theorem getBlobs_pair_eq_ok_of_constant_pool (blob : Blob) (proof : KZGProof) (cell : Cell)
+    (hash1 hash2 : VersionedHash) (bits : CellBitarray) :
+    let p : PooledBlob :=
+      ⟨some blob, some proof, Vector.replicate CELLS_PER_EXT_BLOB (some (cell, proof))⟩
+    let pool : BlobPool :=
+      ⟨fun _ => some p, true, MIN_BLOBS_REQUEST_LIMIT, Nat.le_refl _⟩
+    let v1 : BlobAndProofV1 := ⟨blob, proof⟩
+    let v2 : BlobAndProofV2 := ⟨blob, Vector.replicate CELLS_PER_EXT_BLOB proof⟩
+    let v4 : BlobCellsAndProofsV1 := ⟨(selectedCells bits).map fun _ => some (cell, proof)⟩
+    getBlobsV1 pool .dencun [hash1, hash2] = .ok [some v1, some v1] ∧
+    getBlobsV2 pool [hash1, hash2] = .ok (some [v2, v2]) ∧
+    getBlobsV3 pool [hash1, hash2] = .ok (some [some v2, some v2]) ∧
+    getBlobsV4 pool [hash1, hash2] bits = .ok (some [some v4, some v4]) := by
+  intro p pool v1 v2 v4
+  have hlen : [hash1, hash2].length ≤ pool.maxRequest := by
+    change 2 ≤ MIN_BLOBS_REQUEST_LIMIT
+    decide
+  have hv2 : p.toV2 = some v2 :=
+    (PooledBlob.toV2_eq_some_iff p v2).2 ⟨rfl, cellProofs_eq_some_replicate blob proof cell⟩
+  have hv4 : p.toCellsAndProofsV1 (selectedCells bits) = some v4 := by
+    apply (PooledBlob.toCellsAndProofsV1_eq_some_iff _ _ _).2
+    constructor
+    · simp [PooledBlob.holdsAnyCell, p]; decide
+    · dsimp only [v4, p, PooledBlob.cellsAt]
+      simp
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rewrite [getBlobsV1_eq_ok_of_length_le (fork := .dencun) (by decide) hlen]
+    simp [pool, p, PooledBlob.toV1, v1]
+  · rewrite [getBlobsV2_eq_ok_of_length_le hlen]
+    simp only [pool, ↓reduceIte, List.mapM_cons, List.mapM_nil, hv2,
+      bind, Option.bind, pure]
+  · rewrite [getBlobsV3_eq_ok_of_length_le hlen]
+    simp only [pool, ↓reduceIte, Option.bind_some, List.map_cons, List.map_nil, hv2]
+  · rewrite [getBlobsV4_eq_ok_of_length_le bits hlen]
+    simp only [pool, ↓reduceIte, Option.bind_some, List.map_cons, List.map_nil, hv4]
+
 /-! ## The parameters as JSON -/
 
 /-- A JSON value reads as the parameters of a version exactly when it is the array below.
@@ -496,9 +604,7 @@ Its first item is the array of the versioned hashes in order, each `0x` and 64 l
 
 Before version 4 it has no other item.
 
-From version 4 its second and last item is the bitarray, `0x` and 32 lowercase hex digits.
-
-The bitarray is returned exactly from version 4. -/
+From version 4 its last item is the returned bitarray, `0x` and 32 lowercase hex digits. -/
 theorem getBlobsParams_eq_ok_iff {version : Nat} {params : Lean.Json} {hashes : List VersionedHash}
     {bits : Option CellBitarray} :
     getBlobsParams version params = .ok (hashes, bits) ↔
@@ -643,11 +749,9 @@ theorem blobAndProofV1OfJson_eq_ok_iff {j : Lean.Json} {x : BlobAndProofV1} :
   -- Any other set of members fails, never with a blob.
   · simp [hex, bind, Except.bind, Serialization.JsonRpc.reject]
 
-/-- A JSON value reads as a blob and its cell proofs exactly when it is an object of the form below.
+/-- A JSON object gives a blob and its cell proofs through one `blob` and one `proofs` member.
 
-A member whose value is `null` counts as absent.
-
-Its other members are `blob` and `proofs`, each once.
+Any extra member must have value `null`, which counts as absent.
 
 The blob is `0x` and two lowercase hex digits for each of its bytes.
 
