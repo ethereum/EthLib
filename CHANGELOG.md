@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the gossip group ID of a partial column group is exactly what decoding accepts ([#6267](https://github.com/ethereum/EthLib/pull/6267)).
+  `Consensus/Proofs/DataAvailability/Column.lean`: `PartialDataColumnGroupID.desc_fixedSize` (new) gives the SSZ width of a group, 32 bytes before Gloas and 40 from Gloas.
+  `exists_toGroupId_eq_ok`, `size_of_toGroupId_eq_ok` and `toGroupId_first_byte` (new, same namespace) show that minting an ID never fails, that the ID has 33 bytes before Gloas and 41 from Gloas, and that it starts with the version byte of the fork.
+  `ofGroupId_eq_some_iff` (new) shows that decoding names a group exactly when the group mints the ID, and `toGroupId_injective` and `size_of_ofGroupId_eq_some` (new) follow from it.
+  `ofGroupId_eq_none_of_version_ne` and `ofGroupId_empty` (new) show that an ID minted at a fork with another version byte, and the empty ID, name no group.
+  `Base.byteArray_singleton_append_extract_one` (new, `Base/Proofs/Bytes.lean`) splits bytes into their first byte and the rest; it replaces `cons_append_extract_one` of `Consensus/Proofs/HonestProposer.lean`, which is removed.
+  No other existing statement changes.
+
 - In Lean, the `eth2` and `nfd` values that a node writes stay the same up to the next epoch at which the digest can change ([#6271](https://github.com/ethereum/EthLib/pull/6271)).
   `Consensus/Proofs/Enr.lean`: `nextDigestEpoch_eq_of_lt` (new) shows that the next digest epoch is the same at every epoch from an epoch up to it.
   `enrForkId_eq_of_lt_nextDigestEpoch` and `nextForkDigest_eq_of_lt_nextDigestEpoch` (new, same file) show that the two values are the same at every such epoch, BPO epochs included.

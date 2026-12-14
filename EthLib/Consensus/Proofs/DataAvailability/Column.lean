@@ -236,107 +236,85 @@ variable {fork : Fork}
 theorem desc_fixedSize :
     (SszType.desc (PartialDataColumnGroupID fork)).fixedSize =
       some (if fork < .glamsterdam then 32 else 40) := by
-  cases fork
-  all_goals decide +kernel
+  by_cases before : fork < .glamsterdam
+  · simp [SszType.desc, names, sinceNames, SszFields.descs, not_glamsterdam_le before, before]
+    rfl
+  · simp [SszType.desc, names, sinceNames, SszFields.descs, not_lt_glamsterdam before, before]
+    rfl
 
-/-- Every group mints an ID of 33 bytes before Gloas and 41 bytes from Gloas. -/
-theorem toGroupId_total_size (group : PartialDataColumnGroupID fork) :
-    ∃ bytes, group.toGroupId = .ok bytes ∧
-      bytes.size = (if fork < .glamsterdam then 33 else 41) ∧
-      bytes.data[0]? = some (version fork) := by
-  have fixed := desc_fixedSize (fork := fork)
+/-- Minting the group ID of a group never fails. -/
+theorem exists_toGroupId_eq_ok (group : PartialDataColumnGroupID fork) :
+    ∃ bytes, group.toGroupId = .ok bytes := by
   have small : (if fork < .glamsterdam then 32 else 40) < 2 ^ 32 := by
     split
     · decide
     · decide
-  obtain ⟨data, wrote⟩ :=
-    SszType.serialize_exists_ok_of_maxSize group (bounds_of_fixedSize _ fixed).2 small
-  have sized := SszType.serialize_size fixed wrote
-  refine ⟨ByteArray.mk #[version fork] ++ data, ?_, ?_, ?_⟩
-  · simp only [toGroupId, wrote, bind, Except.bind, pure, Except.pure]
-  · simp only [ByteArray.size_append, Base.byteArray_size_mk, Array.size_singleton, sized]
-    by_cases before : fork < .glamsterdam
-    · rw [ite_eq_left before, ite_eq_left before]
-    · rw [ite_eq_right before, ite_eq_right before]
-  · simp [ByteArray.data_append]
+  obtain ⟨data, wrote⟩ := SszType.serialize_exists_ok_of_maxSize group
+    (bounds_of_fixedSize _ desc_fixedSize).2 small
+  exact ⟨ByteArray.mk #[version fork] ++ data,
+    by simp only [toGroupId, wrote, bind, Except.bind, pure, Except.pure]⟩
+
+/-- A minted group ID has 33 bytes before Gloas and 41 bytes from Gloas. -/
+theorem size_of_toGroupId_eq_ok {group : PartialDataColumnGroupID fork} {bytes : ByteArray}
+    (minted : group.toGroupId = .ok bytes) :
+    bytes.size = (if fork < .glamsterdam then 33 else 41) := by
+  unfold toGroupId at minted
+  cases wrote : SszType.serialize group with
+  | error _ => simp [wrote, bind, Except.bind] at minted
+  | ok data =>
+    simp only [wrote, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at minted
+    subst minted
+    simp only [ByteArray.size_append, Base.byteArray_size_mk, Array.size_singleton,
+      SszType.serialize_size desc_fixedSize wrote]
+    split <;> rfl
 
 /-- The first byte of a minted group ID is the version of its fork. -/
 theorem toGroupId_first_byte {group : PartialDataColumnGroupID fork} {bytes : ByteArray}
     (minted : group.toGroupId = .ok bytes) : bytes.data[0]? = some (version fork) := by
-  obtain ⟨_, mintedOther, _, first⟩ := toGroupId_total_size group
-  rw [Except.ok.inj (minted.symm.trans mintedOther)]
-  exact first
+  unfold toGroupId at minted
+  cases wrote : SszType.serialize group with
+  | error _ => simp [wrote, bind, Except.bind] at minted
+  | ok data =>
+    simp only [wrote, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at minted
+    subst minted
+    simp [ByteArray.data_append]
 
-private theorem eq_singleton_append_extract {bytes : ByteArray} {v : UInt8}
-    (first : bytes.data[0]? = some v) :
-    bytes = ByteArray.mk #[v] ++ bytes.extract 1 bytes.size := by
-  obtain ⟨⟨list⟩⟩ := bytes
-  cases list with
-  | nil => simp at first
-  | cons _ _ =>
-    simp at first
-    cases first
-    apply ByteArray.ext
-    simp [List.extract]
-
-/-- Decoding names a group exactly when the ID has the fork version and the group mints it. -/
+/-- Decoding names a group exactly when the group mints the ID. -/
 theorem ofGroupId_eq_some_iff {group : PartialDataColumnGroupID fork} {bytes : ByteArray} :
-    ofGroupId fork bytes = some group ↔
-      bytes.data[0]? = some (version fork) ∧ group.toGroupId = .ok bytes := by
-  constructor
-  · intro named
-    unfold ofGroupId at named
-    split at named
-    next first =>
-      refine ⟨first, ?_⟩
-      have wrote := SszType.serialize_deserialize (Base.toOption_eq_some named)
-      calc
-        group.toGroupId = .ok (ByteArray.mk #[version fork] ++ bytes.extract 1 bytes.size) := by
-          simp only [toGroupId, wrote, bind, Except.bind, pure, Except.pure]
-        _ = .ok bytes := congrArg Except.ok (eq_singleton_append_extract first).symm
-    next => cases named
-  · intro ⟨_, minted⟩
-    exact ofGroupId_toGroupId minted
+    ofGroupId fork bytes = some group ↔ group.toGroupId = .ok bytes := by
+  refine ⟨fun named => ?_, ofGroupId_toGroupId⟩
+  unfold ofGroupId at named
+  split at named
+  next first =>
+    have wrote := SszType.serialize_deserialize (Base.toOption_eq_some named)
+    calc
+      group.toGroupId = .ok (ByteArray.mk #[version fork] ++ bytes.extract 1 bytes.size) := by
+        simp only [toGroupId, wrote, bind, Except.bind, pure, Except.pure]
+      _ = .ok bytes := congrArg Except.ok (Base.byteArray_singleton_append_extract_one first)
+  next => cases named
 
-/-- Two groups at the same fork that mint the same group ID are equal. -/
-theorem toGroupId_injective {group other : PartialDataColumnGroupID fork} {bytes : ByteArray}
-    (left : group.toGroupId = .ok bytes) (right : other.toGroupId = .ok bytes) : group = other :=
-  Option.some.inj ((ofGroupId_toGroupId left).symm.trans (ofGroupId_toGroupId right))
+/-- Two groups at one fork with the same group ID are equal. -/
+theorem toGroupId_injective : Function.Injective (toGroupId (fork := fork)) := by
+  intro group other same
+  obtain ⟨bytes, minted⟩ := exists_toGroupId_eq_ok group
+  exact Option.some.inj
+    ((ofGroupId_toGroupId minted).symm.trans (ofGroupId_toGroupId (same ▸ minted)))
 
-/-- An accepted group ID has the exact width for its fork. -/
-theorem size_of_ofGroupId {group : PartialDataColumnGroupID fork} {bytes : ByteArray}
+/-- An accepted group ID has 33 bytes before Gloas and 41 bytes from Gloas. -/
+theorem size_of_ofGroupId_eq_some {group : PartialDataColumnGroupID fork} {bytes : ByteArray}
     (named : ofGroupId fork bytes = some group) :
-    bytes.size = (if fork < .glamsterdam then 33 else 41) := by
-  obtain ⟨_, minted, size, _⟩ := toGroupId_total_size group
-  have canonical := (ofGroupId_eq_some_iff.mp named).2
-  rw [Except.ok.inj (canonical.symm.trans minted)]
-  exact size
+    bytes.size = (if fork < .glamsterdam then 33 else 41) :=
+  size_of_toGroupId_eq_ok (ofGroupId_eq_some_iff.mp named)
 
-/-- An ID minted at one fork names no group at a fork with a different version byte. -/
-theorem ofGroupId_none_of_version_ne {other : Fork} (separated : version other ≠ version fork)
+/-- An ID minted at one fork names no group at a fork with another version byte.
+
+So an ID minted before Gloas names no group from Gloas on, and the reverse. -/
+theorem ofGroupId_eq_none_of_version_ne {other : Fork} (separated : version other ≠ version fork)
     {group : PartialDataColumnGroupID fork} {bytes : ByteArray}
     (minted : group.toGroupId = .ok bytes) : ofGroupId other bytes = none :=
   ofGroupId_version (by
     rw [toGroupId_first_byte minted]
-    exact fun equal => Ne.symm separated (Option.some.inj equal))
-
-/-- A group ID minted before Gloas names no group from Gloas onward. -/
-theorem ofGroupId_none_of_lt_glamsterdam_of_glamsterdam_le {other : Fork}
-    (before : fork < .glamsterdam) (after : .glamsterdam ≤ other)
-    {group : PartialDataColumnGroupID fork} {bytes : ByteArray}
-    (minted : group.toGroupId = .ok bytes) : ofGroupId other bytes = none :=
-  ofGroupId_none_of_version_ne (by
-    rw [version_of_glamsterdam_le after, version_of_lt_glamsterdam before]
-    decide) minted
-
-/-- A group ID minted from Gloas onward names no group before Gloas. -/
-theorem ofGroupId_none_of_glamsterdam_le_of_lt_glamsterdam {other : Fork}
-    (after : .glamsterdam ≤ fork) (before : other < .glamsterdam)
-    {group : PartialDataColumnGroupID fork} {bytes : ByteArray}
-    (minted : group.toGroupId = .ok bytes) : ofGroupId other bytes = none :=
-  ofGroupId_none_of_version_ne (by
-    rw [version_of_lt_glamsterdam before, version_of_glamsterdam_le after]
-    decide) minted
+    exact fun equal => separated (Option.some.inj equal).symm)
 
 /-- The empty byte string names no group. -/
 theorem ofGroupId_empty : ofGroupId fork ByteArray.empty = none :=
@@ -528,6 +506,8 @@ theorem getDataColumnSidecars_length_of_lt_glamsterdam {preset : Preset} {fork :
 
 open Cryptography.Kzg in
 /-- The built sidecars of a block number one per column, or none with no row.
+
+Entry `i` holds column `i`.
 
 Entry `i` has index `i`, with the cell and the proof at position `i` of every row, in row order.
 
@@ -806,13 +786,19 @@ theorem blobKzgCommitmentsInclusionProof_ok (named : preset = .mainnet ∨ prese
   simp only [blobKzgCommitmentsField_gindex deneb, proved, mapM_toChunk, bind, Except.bind]
   exact ⟨_, Base.exactArray_of_size_eq _ (by simpa using length)⟩
 
-/-- A sidecar that passes its inclusion check yields equal commitment roots or a hash collision.
+/-- A column sidecar whose inclusion check passes carries the root of the commitments of a body.
 
-The body root must match the root in the sidecar header.
+Take a body whose root is the body root of the header of the sidecar.
 
-The collision consists of two different 64-byte messages in the branch climbs.
+Take the branch that the full node builds for the list of commitments of that body.
 
-This holds at Fulu and the BPO forks. -/
+That list has the root of the sidecar's list.
+
+Otherwise the search over the two climbs names two different 64-byte messages with one hash.
+
+This holds at Fulu and the BPO forks.
+
+The full node builds the branch at both presets. -/
 theorem verifyDataColumnSidecarInclusionProof_body (fulu : .fusaka ≤ fork)
     (beforeGloas : fork < .glamsterdam) {sidecar : DataColumnSidecar preset fork}
     (valid : verifyDataColumnSidecarInclusionProof preset beforeGloas sidecar = true)
@@ -832,7 +818,6 @@ theorem verifyDataColumnSidecarInclusionProof_body (fulu : .fusaka ≤ fork)
         a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) := by
   have deneb : .dencun ≤ fork ∧ fork < .glamsterdam := ⟨Nat.le_trans (by decide) fulu, beforeGloas⟩
-  -- The full node builds the branch from the body's commitments at both presets.
   obtain ⟨other, root, otherRooted, bodyRoot, depth, honest⟩ :=
     blobKzgCommitmentsInclusionProof_valid deneb built
   rw [rooted] at bodyRoot
@@ -1178,6 +1163,8 @@ theorem recoverMatrix_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
 
 /-- **The check of the proofs of a sidecar is the batch check of its column.**
 
+The column holds the commitments of the sidecar, its index, its cells and its proofs.
+
 Before Gloas, the type of the commitments allows at most `MAX_BLOB_COMMITMENTS_PER_BLOCK` of them.
 
 A check that returns a verdict has as many cells as commitments, so the column has at most as many.
@@ -1191,7 +1178,6 @@ theorem verifyDataColumnSidecarKzgProofs_eq_verify {preset : Preset} {fork : For
       (ColumnBatch.verify setup ⟨(sidecar.commitments bidCommitments).data.map (·.bytes),
         sidecar.index.toNat, sidecar.column.data,
         sidecar.kzgProofs.data.map (·.bytes)⟩).toOption.getD false :=
-  -- The column takes the sidecar's commitments, index, cells and proofs.
   rfl
 
 /-- A column whose cells do not number its commitments fails its proof check.
