@@ -12,11 +12,8 @@ Not yet released.
 - In Lean, the PeerDAS matrix of some blobs is computed exactly when their rows are, and it is those rows in turn ([#6339](https://github.com/ethereum/EthLib/pull/6339)).
   `computeMatrix_eq_ok_iff` (new, `Consensus/Proofs/DataAvailability/Column.lean`) states the whole result of the matrix, so `coverage/characterizes.txt` now claims it.
   The recovery round trip uses it instead of its own case split.
-- In Lean, the shape of a computed PeerDAS matrix: its length, the bounds of its row and column indices, and that no two entries share a position ([#6339](https://github.com/ethereum/EthLib/pull/6339)).
-  `Consensus/Proofs/DataAvailability/Column.lean`: `length_computeMatrixRow`, `rowIndex_eq_of_mem_computeMatrixRow`, `toNat_columnIndex_lt_of_mem_computeMatrixRow`, `map_toNat_columnIndex_computeMatrixRow` and `nodup_map_rowIndex_columnIndex_computeMatrixRow` (new) show that a computed row has 128 entries, each carrying its row converted to 64 bits, with the columns 0 to 127 in order, and no repeated pair.
-  `length_computeMatrix`, `toNat_rowIndex_lt_of_mem_computeMatrix`, `toNat_columnIndex_lt_of_mem_computeMatrix` and `nodup_map_rowIndex_columnIndex_computeMatrix` (new) show that the matrix of `n` blobs has `128 * n` entries, with row indices below `n`, columns below 128, and no repeated pair when `n < 2^64`.
-  `computeMatrix_eq_ok_iff` (new) gives the matrix as its computed rows in turn.
-  `computeMatrixRow_eq_ok_iff` and `computeMatrixRow_eq_error_iff` move from `ColumnReads.lean` to `Column.lean`, unchanged.
+  No existing statement changes.
+
 - In Lean, which bid the Gloas payload choice commits to, and how a bid is accepted under gossip terms ([#6338](https://github.com/ethereum/EthLib/pull/6338)).
   `Consensus/Proofs/BeaconApi/Produce.lean`: `heaviestBid_eq_some_iff` (new) shows that the heaviest bid of a list is the first one of largest weight.
   `heaviestBid_eq_none_iff`, private until now and renamed from `heaviestBid_eq_none`, shows that there is none exactly for the empty list.
