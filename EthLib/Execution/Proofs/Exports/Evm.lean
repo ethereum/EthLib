@@ -9,7 +9,7 @@ import EthLib.Execution.Proofs.Evm.Op
 /-!
 # Proofs: `Execution.Exports.Evm`
 
-Each export checks the length of its byte arguments and the count of its operands first.
+The exports that read an address, a salt or operands check the length first; a wrong one fails.
 
 Arguments of the right lengths or counts give the result that the operation computes from them.
 
@@ -103,7 +103,7 @@ theorem wordOpOf_eq_error_of_not_mem {opcode : UInt8} {operands : List U256}
       rw [Op.toByte_of_decode hop] at hs
       exact (hb hs).elim
 
-/-- Exactly at most three operands and an opcode in `0x01..0x0b` or `0x10..0x1e` give a word. -/
+/-- A word comes back exactly for at most 3 operands and an opcode in `0x01..0x0b`, `0x10..0x1e`. -/
 theorem wordOpOf_exists_ok_iff {opcode : UInt8} {operands : List U256} :
     (∃ w, wordOpOf (opcode, operands) = .ok w) ↔
       operands.length ≤ 3 ∧
