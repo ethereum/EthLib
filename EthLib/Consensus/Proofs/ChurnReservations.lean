@@ -164,7 +164,7 @@ theorem computeExitEpochAndUpdateChurn_foldlM_le_iff {config : Config}
     {electra : .pectra ≤ fork} {state after : BeaconState preset fork} {amounts : List Gwei}
     {first churn : UInt64}
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
-    (churnOk : exitChurnLimitAtFork config state = .ok churn) (nonempty : amounts ≠ [])
+    (churnOk : exitChurnLimitAtFork config state = .ok churn)
     (computed : amounts.foldlM (fun s amount =>
       Prod.fst <$> computeExitEpochAndUpdateChurn config s electra amount) state = .ok after)
     (epochs : Nat) :
@@ -173,6 +173,13 @@ theorem computeExitEpochAndUpdateChurn_foldlM_le_iff {config : Config}
       else state.exitBalanceToConsume electra
     (after.earliestExitEpoch electra).toNat ≤ start.toNat + epochs ↔
       (amounts.map UInt64.toNat).sum ≤ available.toNat + epochs * churn.toNat := by
+  -- With no exit the state stays, and both sides hold.
+  by_cases nonempty : amounts = []
+  · subst nonempty
+    cases Except.ok.inj computed
+    dsimp only
+    rw [UInt64.toNat_max, List.map_nil, List.sum_nil]
+    exact ⟨fun _ => Nat.zero_le _, fun _ => by omega⟩
   obtain ⟨epoch, spent⟩ :=
     computeExitEpochAndUpdateChurn_foldlM_eq_count firstOk churnOk nonempty computed
   dsimp only at epoch spent ⊢
@@ -237,7 +244,7 @@ theorem computeExitEpochAndUpdateChurn_foldlM_of_add {config : Config}
 
 /-- From Electra: at an idle queue, one exit of `2^64 - 1` Gwei overflows.
 
-The churn must be nonzero and must not divide `2^64 - 1`, as no churn of even size does.
+The churn must be nonzero and must not divide `2^64 - 1`; an even churn never does.
 
 That amount is the largest 64-bit value, so this is a limit of the arithmetic of the queue. -/
 theorem computeExitEpochAndUpdateChurn_eq_overflow_of_not_dvd {config : Config}
@@ -291,7 +298,7 @@ theorem computeExitEpochAndUpdateChurn_split_ok {config : Config}
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
     (churnOk : exitChurnLimitAtFork config state = .ok churn) (positive : 0 < churn.toNat)
     (idle : (state.earliestExitEpoch electra).toNat < first.toNat)
-    (room : first.toNat + (2 ^ 64 - 1) / churn.toNat < 2 ^ 64) :
+    (room : first.toNat + (2 ^ 64 - 2) / churn.toNat < 2 ^ 64) :
     ∃ result, ([churn].foldlM (fun s amount =>
         Prod.fst <$> computeExitEpochAndUpdateChurn config s electra amount) state >>= fun s =>
       computeExitEpochAndUpdateChurn config s electra (UInt64.ofNat (2 ^ 64 - 1 - churn.toNat))) =
@@ -336,7 +343,6 @@ theorem computeExitEpochAndUpdateChurn_split_ok {config : Config}
       omega
     rw [shift] at rest
     have below := Nat.div_mul_le_self (2 ^ 64 - 2) churn.toNat
-    have smaller := Nat.div_le_div_right (c := churn.toNat) (show 2 ^ 64 - 2 ≤ 2 ^ 64 - 1 by omega)
     obtain ⟨epoch, left, secondPart, -, -, -, -⟩ := rest (.inl nonzero) (by omega) (by omega)
     exact ⟨epoch, left, secondPart⟩
   have folded := exitReservations_foldlM_of_queue (amounts := [churn]) (electra := electra)
