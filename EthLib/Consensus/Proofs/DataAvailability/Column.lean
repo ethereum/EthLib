@@ -1208,6 +1208,8 @@ theorem recoverMatrix_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
     (ascending_check_false hsorted)]
   rfl
 
+/-! ## The shape of a computed matrix -/
+
 /-- A computed matrix row has one entry per column, from the 128 cells and proofs of its blob. -/
 private theorem computeMatrixRow_eq_finRange {setup : TrustedSetup} {blob : Blob} {row : Nat}
     {entries : List MatrixEntry}
@@ -1258,23 +1260,19 @@ theorem toNat_columnIndex_lt_of_mem_computeMatrixRow {setup : TrustedSetup} {blo
     (computed : computeMatrixRow setup blob row = .ok entries)
     {entry : MatrixEntry} (member : entry ∈ entries) :
     entry.columnIndex.toNat < CELLS_PER_EXT_BLOB := by
-  obtain ⟨_, _, _, _, rfl⟩ := computeMatrixRow_eq_finRange computed
-  obtain ⟨c, _, rfl⟩ := List.mem_map.mp member
-  -- A column below 128 keeps its value in 64 bits.
-  simpa only [Uint64.toNat_toUInt64 (Nat.lt_trans c.isLt (by decide))] using c.isLt
+  -- The column is one of 0 to 127.
+  have column := map_toNat_columnIndex_computeMatrixRow computed ▸ List.mem_map_of_mem member
+  exact List.mem_range.mp column
 
 /-- No two entries of a computed matrix row share both a row and a column. -/
-theorem nodup_rowIndex_columnIndex_computeMatrixRow {setup : TrustedSetup} {blob : Blob}
+theorem nodup_map_rowIndex_columnIndex_computeMatrixRow {setup : TrustedSetup} {blob : Blob}
     {row : Nat} {entries : List MatrixEntry}
     (computed : computeMatrixRow setup blob row = .ok entries) :
     (entries.map fun e => (e.rowIndex, e.columnIndex)).Nodup := by
-  obtain ⟨_, _, _, _, rfl⟩ := computeMatrixRow_eq_finRange computed
-  rw [List.map_map]
-  refine (List.nodup_finRange _).map fun a b same => Fin.ext ?_
-  -- Two columns below 128 with the same 64-bit index are equal.
-  have column := congrArg (fun p : RowIndex × DataAvailability.ColumnIndex => p.2.toNat) same
-  simpa only [Function.comp_apply, Uint64.toNat_toUInt64 (Nat.lt_trans a.isLt (by decide)),
-    Uint64.toNat_toUInt64 (Nat.lt_trans b.isLt (by decide))] using column
+  -- The columns alone are 0 to 127, with no repeat.
+  have columns := map_toNat_columnIndex_computeMatrixRow computed ▸ List.nodup_range
+  refine List.Nodup.of_map (fun p : RowIndex × DataAvailability.ColumnIndex => p.2.toNat) ?_
+  simpa [List.map_map, Function.comp_def] using columns
 
 /-- A computed matrix has 128 entries for each blob. -/
 theorem length_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
@@ -1325,7 +1323,7 @@ theorem toNat_columnIndex_lt_of_mem_computeMatrix {setup : TrustedSetup} {blobs 
 /-- The rows of blobs numbered from `start` share no row and column pair.
 
 The last number must fit in 64 bits. -/
-private theorem nodup_rowIndex_columnIndex_rows {setup : TrustedSetup} :
+private theorem nodup_map_rowIndex_columnIndex_rows {setup : TrustedSetup} :
     ∀ (blobs : List Blob) (start : Nat) (rows : List (List MatrixEntry)),
       (blobs.zipIdx start).mapM (fun (blob, row) => computeMatrixRow setup blob row) = .ok rows →
       start + blobs.length ≤ 2 ^ 64 →
@@ -1343,7 +1341,7 @@ private theorem nodup_rowIndex_columnIndex_rows {setup : TrustedSetup} :
     obtain ⟨entries, rest, first, others, rfl⟩ := Base.mapM_cons_ok.mp computedRows
     simp only [List.length_cons] at fits
     rw [List.flatten_cons, List.map_append, List.nodup_append]
-    refine ⟨nodup_rowIndex_columnIndex_computeMatrixRow first,
+    refine ⟨nodup_map_rowIndex_columnIndex_computeMatrixRow first,
       ih (start + 1) rest others (by omega), ?_⟩
     -- An entry of the first row and an entry of a later row differ in their row index.
     intro x xMember y yMember same
@@ -1363,13 +1361,13 @@ private theorem nodup_rowIndex_columnIndex_rows {setup : TrustedSetup} :
 /-- No two entries of a computed matrix share both a row and a column.
 
 The number of blobs must fit in 64 bits, so distinct rows have distinct 64-bit row indices. -/
-theorem nodup_rowIndex_columnIndex_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
+theorem nodup_map_rowIndex_columnIndex_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
     {matrix : List MatrixEntry}
     (computed : computeMatrix setup blobs = .ok matrix)
     (fits : blobs.length < 2 ^ 64) :
     (matrix.map fun e => (e.rowIndex, e.columnIndex)).Nodup := by
   obtain ⟨rows, computedRows, rfl⟩ := computeMatrix_eq_ok_iff.mp computed
-  exact nodup_rowIndex_columnIndex_rows blobs 0 rows computedRows (by omega)
+  exact nodup_map_rowIndex_columnIndex_rows blobs 0 rows computedRows (by omega)
 
 /-- **The check of the proofs of a sidecar is the batch check of its column.**
 
