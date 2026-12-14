@@ -199,7 +199,7 @@ theorem lt_calculateBaseFeePerGas_iff {parentGasLimit parentGasUsed : Nat}
       Nat.not_lt.mpr (calculateBaseFeePerGas_le_self _ hle) hrise,
     lt_calculateBaseFeePerGas _⟩
 
-/-- The base fee falls exactly when gas use is below target and the scaled distance is at least 8.
+/-- The base fee falls exactly when use is below the target and the scaled distance is at least 8.
 
 Below 8, its eighth rounds down to 0. -/
 theorem calculateBaseFeePerGas_lt_self_iff {parentGasLimit parentGasUsed : Nat}
@@ -222,9 +222,7 @@ theorem calculateBaseFeePerGas_lt_self_iff {parentGasLimit parentGasUsed : Nat}
   · have hrise := lt_calculateBaseFeePerGas parentBaseFeePerGas hgt
     omega
 
-/-- The base fee stays the same exactly when gas use is at most the target.
-
-The scaled distance must also be below 8. -/
+/-- The base fee stays exactly when use is at most the target and the scaled distance is below 8. -/
 theorem calculateBaseFeePerGas_eq_self_iff {parentGasLimit parentGasUsed : Nat}
     (parentBaseFeePerGas : Nat) :
     calculateBaseFeePerGas parentGasLimit parentGasUsed parentBaseFeePerGas = parentBaseFeePerGas ↔
