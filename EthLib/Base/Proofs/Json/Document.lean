@@ -201,8 +201,8 @@ private theorem foldl_escape_toList :
   | c :: cs, acc => by simp [foldl_escape_toList cs, escape_toList]
 
 private theorem esc_of_plain {c : Char} (h : plain c = true) : esc c = [c] := by
-  simp only [plain, Bool.not_eq_true', Bool.or_eq_false_iff, decide_eq_false_iff_not] at h
-  obtain ⟨⟨h1, h2⟩, h3⟩ := h
+  obtain ⟨low, h1, h2⟩ := plain_eq_true_iff.1 h
+  have h3 : ¬c.toNat < 32 := by omega
   have h4 : c ≠ '\n' := by rintro rfl; exact h3 (by decide)
   have h5 : c ≠ '\r' := by rintro rfl; exact h3 (by decide)
   simp [esc, escape, h1, h2, h3, h4, h5]
@@ -426,7 +426,7 @@ private theorem chars_esc {c : Char} {cs ds : List Char} (rest : Models.Rfc8259.
     rw [e]
     simpa [Char.ofNat_toNat] using escaped
   · -- It writes every other character as itself, which the rule `unescaped` of the model admits.
-    rw [esc_of_plain (by simp [plain, h1, h2, h5])]
+    rw [esc_of_plain (plain_eq_true_iff.2 ⟨by omega, h1, h2⟩)]
     exact .unescaped (by omega) h1 h2 rest
 
 /-- The text of the characters of a string stands for those characters in the model. -/

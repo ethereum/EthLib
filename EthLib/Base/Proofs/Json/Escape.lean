@@ -265,12 +265,6 @@ private theorem hexDigits_iff {a b c d : Char} {n : Nat} :
     obtain ⟨vd, hd, rfl⟩ := hex_iff.mpr md
     exact ⟨va, vb, vc, vd, ha, hb, hc, hd, rfl⟩
 
-/-- A character needs no escape exactly when it is from U+0020 and no quote or reverse solidus. -/
-private theorem plain_eq_true_iff {c : Char} :
-    plain c = true ↔ 0x20 ≤ c.toNat ∧ c ≠ '"' ∧ c ≠ '\\' := by
-  unfold plain
-  by_cases h1 : c = '"' <;> by_cases h2 : c = '\\' <;> simp [h1, h2]
-
 /-- A two-character escape is read as the character that the table of the grammar gives. -/
 private theorem shortEscape_eq_some_iff {e d : Char} :
     shortEscape e = some d ↔ (e, d) ∈ Rfc8259.escapes := by
