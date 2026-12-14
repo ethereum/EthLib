@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, exactly when the attesters of one committee have a value, and the error they report otherwise ([#6285](https://github.com/ethereum/EthLib/pull/6285)).
+  `Consensus/Proofs/Accessors.lean`: `committeeAttesters_eq_ok_iff` (new) shows that they have a value exactly when the committee is empty or the bits reach its last member.
+  That value is the members whose bit is set, in committee order.
+  `committeeAttesters_eq_error_iff` (new) shows that they fail exactly in the other case, with the first bit position of the committee that the bits do not reach.
+  `mem_committeeAttesters_iff` moves from `Consensus/Proofs/HonestAggregation.lean` to `Consensus/Proofs/Accessors.lean`, with the same name and statement.
+  `mem_of_committeeAttesters` keeps its statement and is now proved from `mem_committeeAttesters_iff`.
+  `length_committeeAttesters` keeps its statement and is now proved from `committeeAttesters_eq_ok_iff`.
+
 - In Lean, when the fast confirmation rule finds that a range of slots holds a whole epoch ([#6281](https://github.com/ethereum/EthLib/pull/6281)).
   `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`: `isFullValidatorSetCovered_eq_ok_true_iff` (new) shows that the test says yes exactly when some epoch lies within the slots and the end plus one fits in 64 bits.
   `isFullValidatorSetCovered_eq_ok_false_iff` (new) shows that it says no exactly when two sums fit and no epoch lies within the slots.
