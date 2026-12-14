@@ -107,7 +107,7 @@ theorem processRandaoMixesReset_total [NeZero preset.EPOCHS_PER_HISTORICAL_VECTO
 
 /-- Before Heze: the reset of the votes on the deposit contract succeeds when a next slot exists.
 
-A period of the votes must have an epoch. -/
+A period of the votes must also have an epoch. -/
 theorem processEth1DataReset_total (before : fork < .hegota)
     (period : preset.EPOCHS_PER_ETH1_VOTING_PERIOD ≠ 0) (fits : state.slot.toNat + 1 < 2 ^ 64) :
     ∃ after, processEth1DataReset before state = .ok after := by

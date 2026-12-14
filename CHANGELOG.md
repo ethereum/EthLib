@@ -4661,6 +4661,7 @@ Not yet released.
   It checks the period after the next epoch, so an overflow of the epoch still fails first.
   The results at `mainnet` and `minimal` do not change.
   `processEth1DataReset_total` (`Consensus/Proofs/Transition/Totality/Slot.lean`) takes the premise `period : preset.EPOCHS_PER_ETH1_VOTING_PERIOD ≠ 0`; the epoch totality theorems read it from `Preset.DivisorsPositive`, so their statements do not change.
+  `processEth1DataReset_eq_error_iff` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) states that the step fails exactly with the overflow error when the next epoch reaches `2^64`, and otherwise exactly with the division-by-zero error when the period is 0.
   Migration: pass `period`, for example `by decide` for a named preset, or `positive.votingPeriod` from `Preset.DivisorsPositive`.
 - In Lean, the consensus reward helpers now reject a missing reward, penalty or balance, which they read as zero before ([#6358](https://github.com/ethereum/EthLib/pull/6358)).
   The source indexes those lists, and a missing entry raises there.
