@@ -6500,6 +6500,13 @@ They are exactly the bits that its contributions set, each at the seat of its su
 When the signatures of the contributions aggregate to the point at infinity, the sync aggregate sets no bit instead, with that point as its signature.
 It also shows that the contributions name distinct subcommittees below the number of subnets.
 
+`validateBeaconAttestation`, `validateSingleAttestation` and `validateAggregateInCommittee` (`Consensus/Gossip/Attestation.lean`) read the head state before the clock, as consensus-specs does.
+There they reject a committee index that is not below the head state's count of committees for the target epoch, and the two vote topics also reject a wrong subnet.
+They read the committee, its members and the signatures in the voted block's state, advanced to the target epoch (`Store.blockStateAtEpoch`), where consensus-specs reads the head state.
+After the clock and target checks, they also reject an index that is not below the count of that state, a check that consensus-specs does not have.
+That check can fail only when the two states give different counts for the target epoch.
+The subnet is checked only against the head state's count, as consensus-specs does, so when the voted block's state gives another count, its committee may map to another subnet.
+
 `isValidIndexedAttestation_of_computeOnChainAggregate` (`Consensus/Proofs/OnChainAggregate.lean`) shows that, from Electra, the on-chain aggregate of network aggregates passes `isValidIndexedAttestation` with the BLS checks at a state when each of them passes it at that state.
 Every check reads that one state: the shuffle of the epoch of the slot, the committees at the slot, the keys of the registry and the domain of the target epoch.
 The network aggregates share one data, and each names exactly one committee of its slot, with one aggregation bit per member of it.

@@ -4651,6 +4651,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, gossip now rejects a vote from a future slot with a wrong committee index or subnet ([#6364](https://github.com/ethereum/EthLib/pull/6364)).
+  Before, it ignored such a vote.
+  consensus-specs checks the committee index, and on a subnet the subnet, against the head state before the clock, and EthLib now does the same.
+  `validateBeaconAttestation`, `validateSingleAttestation` and `validateAggregateInCommittee` (`Consensus/Gossip/Attestation.lean`) read the count of committees of the target epoch from `Store.headState` before `voteTimeOutcome`.
+  After the clock and target checks they still check the index against the voted block's state, whose committee the later checks read.
+  An error of the head computation now fails these checks even for a vote that the clock would ignore.
+  In `Consensus/Proofs/Gossip/Attestation.lean`, the `_eq`, `_eq_accept` and `_ignored` theorems of the three checks and `validateBeaconAttestation_recordAttestation` take a new hypothesis `atHead`, the head state.
+  They compute the subnet from its count, and list the checks in the new order.
+  Five new theorems, `validateSingleAttestation_of_index_out_of_range`, `validateSingleAttestation_of_wrong_subnet`, `validateBeaconAttestation_of_index_out_of_range`, `validateBeaconAttestation_of_wrong_subnet` and `validateAggregateInCommittee_of_index_out_of_range`, state the rejection at every clock.
+  The two honest aggregate theorems of `Consensus/Proofs/HonestAggregateSignatures.lean` take `atHead` too, and include the index check at the head.
+  In Python, `consensus.gossip_validation` gives `("reject", "committee index out of range")` or `("reject", "attestation is for wrong subnet")` for such a vote.
+
 - In Lean, theorems that only unfold a definition, restate a neighbouring theorem in one step, or copy a stronger theorem are removed ([#6363](https://github.com/ethereum/EthLib/pull/6363)).
   `selfdestructTransfer_self_of_glamsterdam` (`Execution/Proofs/Evm/Instructions/SelfDestruct.lean`) is gone; take the balance of `getAccount_selfdestructTransfer_self_of_glamsterdam`.
   The others are new in this release, so their entries above no longer name them; each has a replacement.
