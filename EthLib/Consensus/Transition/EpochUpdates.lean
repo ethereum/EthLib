@@ -231,12 +231,16 @@ def processSlashings (state : BeaconState preset fork) :
 
 /-- The state after the reset of the votes on the deposit contract.
 
-The step exists only before Heze, which removes the votes. -/
+The step exists only before Heze, which removes the votes.
+
+It fails when a period has no epoch. -/
 def processEth1DataReset (_before : fork < .hegota) (state : BeaconState preset fork) :
     Except TransitionError (BeaconState preset fork) := do
   -- The votes restart when `(e + 1) mod EPOCHS_PER_ETH1_VOTING_PERIOD = 0`, for the epoch `e`.
   let nextEpoch ← liftAccessor (liftArith (addChecked (getCurrentEpoch state) 1))
-  if nextEpoch % preset.EPOCHS_PER_ETH1_VOTING_PERIOD = 0 then
+  -- A period of no epoch is a division by zero.
+  if preset.EPOCHS_PER_ETH1_VOTING_PERIOD = 0 then throw (.accessor (.arith .divisionByZero))
+  else if nextEpoch % preset.EPOCHS_PER_ETH1_VOTING_PERIOD = 0 then
     return { state with eth1DataVotes := fun _ => ⟨#[], by simp⟩ }
   else return state
 

@@ -1564,6 +1564,9 @@ theorem processEth1DataReset_frame {hegota : fork < .hegota}
     after = { state with eth1DataVotes := after.eth1DataVotes } := by
   simp only [processEth1DataReset, bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨_, _, computed⟩ := computed
+  -- A period of no epoch fails, so the step succeeds only with a period of some epoch.
+  split at computed
+  · cases computed
   split at computed
   · simp only [pure, Except.pure, Except.ok.injEq] at computed
     subst computed

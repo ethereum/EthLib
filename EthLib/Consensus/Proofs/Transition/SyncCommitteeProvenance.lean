@@ -485,6 +485,8 @@ private theorem processEth1DataReset {before : fork < .hegota}
     SameSyncCommittees state after := by
   simp only [Consensus.processEth1DataReset, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨_, _, ok⟩ := ok
+  split at ok
+  · cases ok
   split at ok <;> cases ok <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem processSlashingsReset (ok : Consensus.processSlashingsReset state = .ok after) :
