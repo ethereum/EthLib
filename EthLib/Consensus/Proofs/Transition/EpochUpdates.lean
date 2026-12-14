@@ -1415,25 +1415,6 @@ private theorem writeCircularRooted_of_ne_zero {α : Type} [SszType α] {n : UIn
       .ok (buffer.set (i % n).toNat value (toNat_mod_lt nonzero)) := by
   simp [writeCircularRooted, nonzero]
 
-/-- Replaying a successful circular rooted write with the same index and value keeps the buffer. -/
-private theorem writeCircularRooted_idem {α : Type} [SszType α] {n : UInt64}
-    {buffer written : RootedVector α n.toNat} {i : UInt64} {value : α}
-    (wrote : writeCircularRooted buffer i value = .ok written) :
-    writeCircularRooted written i value = .ok written ∧ n ≠ 0 := by
-  by_cases zero : n = 0
-  · rw [writeCircularRooted_of_zero _ _ _ zero] at wrote
-    cases wrote
-  · rw [writeCircularRooted_of_ne_zero _ _ _ zero] at wrote
-    cases wrote
-    refine ⟨?_, zero⟩
-    rw [writeCircularRooted_of_ne_zero _ _ _ zero]
-    congr 1
-    apply RootedVector.ext
-    show (buffer.elements.set (i % n).toNat value (toNat_mod_lt zero)).set
-        (i % n).toNat value (toNat_mod_lt zero) =
-      buffer.elements.set (i % n).toNat value (toNat_mod_lt zero)
-    rw [Vector.set_set]
-
 /-- Before Heze, the deposit vote reset succeeds whenever the next epoch fits in 64 bits. -/
 private theorem processEth1DataReset_of_fits (before : fork < .hegota)
     (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64) :
@@ -1452,31 +1433,6 @@ private theorem processEth1DataReset_of_overflow (before : fork < .hegota)
   unfold processEth1DataReset
   rw [liftArith_addChecked_one_error overflow]
   rfl
-
-/-- Before Heze, a successful reset of the deposit votes is idempotent. -/
-theorem processEth1DataReset_idem {hegota : fork < .hegota}
-    (computed : processEth1DataReset hegota state = .ok after) :
-    processEth1DataReset hegota after = .ok after := by
-  by_cases fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64
-  · rw [processEth1DataReset_of_fits hegota fits] at computed
-    by_cases boundary :
-        (getCurrentEpoch state + 1) % preset.EPOCHS_PER_ETH1_VOTING_PERIOD = 0
-    · rw [ite_eq_left boundary] at computed
-      cases computed
-      rw [processEth1DataReset_of_fits hegota
-          (show (getCurrentEpoch
-            { state with eth1DataVotes := fun _ => ⟨#[], by simp⟩ }).toNat + 1 < 2 ^ 64 from fits),
-        ite_eq_left (show (getCurrentEpoch
-            { state with eth1DataVotes := fun _ => ⟨#[], by simp⟩ } + 1) %
-          preset.EPOCHS_PER_ETH1_VOTING_PERIOD = 0 from boundary)]
-    · rw [ite_eq_right boundary] at computed
-      cases computed
-      rw [processEth1DataReset_of_fits hegota fits, ite_eq_right boundary]
-  · have overflow : (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by
-      have := (getCurrentEpoch state).toNat_lt
-      omega
-    rw [processEth1DataReset_of_overflow hegota overflow] at computed
-    cases computed
 
 /-- Before Heze, the reset of the deposit votes fails only on 64-bit epoch overflow. -/
 theorem processEth1DataReset_eq_error_iff {hegota : fork < .hegota} {error : TransitionError} :
@@ -1524,26 +1480,6 @@ private theorem processSlashingsReset_of_overflow
     processSlashingsReset state = .error (.accessor (.arith .overflow)) := by
   unfold processSlashingsReset
   rw [liftArith_addChecked_one_error overflow]
-  rfl
-
-/-- A successful slashings reset is idempotent. -/
-theorem processSlashingsReset_idem (computed : processSlashingsReset state = .ok after) :
-    processSlashingsReset after = .ok after := by
-  obtain ⟨next, slashings, nextNat, wrote, rfl⟩ := processSlashingsReset_eq computed
-  obtain ⟨wrote2, -⟩ := writeCircularRooted_idem wrote
-  have fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64 := by
-    rw [← nextNat]
-    exact next.toNat_lt
-  have nextOk : liftAccessor (liftArith
-      (addChecked (getCurrentEpoch { state with slashings }) 1)) = .ok next := by
-    show liftAccessor (liftArith (addChecked (getCurrentEpoch state) 1)) = .ok next
-    unfold liftAccessor liftArith
-    rw [addChecked_ok_iff.mpr ⟨by simpa using fits, by simpa using nextNat⟩]
-    rfl
-  unfold processSlashingsReset
-  rw [nextOk]
-  simp only [bind, Except.bind]
-  rw [wrote2]
   rfl
 
 /-- The slashings reset fails only on 64-bit epoch overflow or a zero-length slashings buffer. -/
@@ -1609,46 +1545,6 @@ private theorem processRandaoMixesReset_of_overflow
   rw [liftArith_addChecked_one_error overflow]
   rfl
 
-/-- A successful RANDAO mixes reset is idempotent. -/
-theorem processRandaoMixesReset_idem (computed : processRandaoMixesReset state = .ok after) :
-    processRandaoMixesReset after = .ok after := by
-  obtain ⟨next, mix, randaoMixes, nextNat, readMix, wrote, rfl⟩ :=
-    processRandaoMixesReset_eq computed
-  obtain ⟨wrote2, nonzero⟩ := writeCircularRooted_idem wrote
-  have fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64 := by
-    rw [← nextNat]
-    exact next.toNat_lt
-  have nextOk : liftAccessor (liftArith
-      (addChecked (getCurrentEpoch { state with randaoMixes }) 1)) = .ok next := by
-    show liftAccessor (liftArith (addChecked (getCurrentEpoch state) 1)) = .ok next
-    unfold liftAccessor liftArith
-    rw [addChecked_ok_iff.mpr ⟨by simpa using fits, by simpa using nextNat⟩]
-    rfl
-  have readMix2 : getRandaoMix { state with randaoMixes }
-      (getCurrentEpoch { state with randaoMixes }) = .ok mix := by
-    show readCircular randaoMixes.elements (getCurrentEpoch state) = .ok mix
-    rw [writeCircularRooted_of_ne_zero _ _ _ nonzero] at wrote
-    cases wrote
-    simp only [getRandaoMix, readCircular, nonzero, ↓reduceDIte, Except.ok.injEq] at readMix
-    simp only [readCircular, nonzero, ↓reduceDIte, Except.ok.injEq]
-    show (state.randaoMixes.elements.set
-        (next % preset.EPOCHS_PER_HISTORICAL_VECTOR).toNat mix (toNat_mod_lt nonzero))[
-        (getCurrentEpoch state % preset.EPOCHS_PER_HISTORICAL_VECTOR).toNat]'
-        (toNat_mod_lt nonzero) = mix
-    by_cases samePos : (next % preset.EPOCHS_PER_HISTORICAL_VECTOR).toNat =
-        (getCurrentEpoch state % preset.EPOCHS_PER_HISTORICAL_VECTOR).toNat
-    · rw [Vector.getElem_set (toNat_mod_lt nonzero) (toNat_mod_lt nonzero), ite_eq_left samePos]
-    · rw [Vector.getElem_set (toNat_mod_lt nonzero) (toNat_mod_lt nonzero), ite_eq_right samePos]
-      exact readMix
-  unfold processRandaoMixesReset
-  dsimp only
-  rw [nextOk]
-  simp only [bind, Except.bind]
-  rw [readMix2]
-  simp only [liftAccessor, Except.mapError]
-  rw [wrote2]
-  rfl
-
 /-- The RANDAO mixes reset fails only on 64-bit epoch overflow or a zero-length mixes buffer. -/
 theorem processRandaoMixesReset_eq_error_iff {error : TransitionError} :
     processRandaoMixesReset state = .error error ↔
@@ -1668,20 +1564,6 @@ theorem processRandaoMixesReset_eq_error_iff {error : TransitionError} :
       omega
     rw [processRandaoMixesReset_of_overflow overflow]
     simp [overflow, eq_comm]
-
-/-- Before Altair, rotating pending attestations twice empties both attestation lists. -/
-theorem processParticipationRecordUpdates_twice (before : fork < .altair)
-    (computed : processParticipationRecordUpdates state before = .ok after) :
-    ∃ after2, processParticipationRecordUpdates after before = .ok after2 ∧
-      (after2.previousEpochAttestations before).data = #[] ∧
-      (after2.currentEpochAttestations before).data = #[] := by
-  have step : processParticipationRecordUpdates state before =
-      .ok { state with
-        previousEpochAttestations := state.currentEpochAttestations,
-        currentEpochAttestations := fun _ => ⟨#[], by simp⟩ } := rfl
-  rw [step] at computed
-  cases computed
-  exact ⟨_, rfl, rfl, rfl⟩
 
 /-! ## Fields kept by four steps -/
 
