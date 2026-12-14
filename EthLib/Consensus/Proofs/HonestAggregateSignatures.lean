@@ -360,7 +360,7 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
     {signed : SignedAggregateAndProof preset fork} {index : CommitteeIndex}
     {currentTimeMs : UInt64} {root : Root} {committee : Array ValidatorIndex}
     {participants : List ValidatorIndex} {aggregator : Validator} {selected byAggregator : Bool}
-    {time ancestry : ValidationResult}
+    {time ancestry : ValidationResult} {current : BeaconState preset fork}
     (honest : List.Forall₂ (fun validatorIndex attestation =>
       constructAttestation config state before data validatorIndex (key validatorIndex) =
         .ok attestation) signers (attestations.filter (·.data = data)))
@@ -371,6 +371,7 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
     (sum : ((signers.map key).map (·.val)).sum ≠ 0)
     (built : constructAggregate state before data attestations = .ok signed.message.aggregate)
     (rootOf : SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
+    (atHead : store.headState config = .ok current)
     (head : store.blockStateAtEpoch config .bls signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
     (clock : voteTimeOutcome config store signed.message.aggregate.data.slot currentTimeMs
@@ -395,17 +396,18 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
           seen.aggregatorEpochs ∧
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blocks ∧
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blockStates ∧
-        index < getCommitteeCountPerSlot state signed.message.aggregate.data.target.epoch ∧
+        index < getCommitteeCountPerSlot current signed.message.aggregate.data.target.epoch ∧
         time = accept ∧
         signed.message.aggregate.data.target.epoch =
           computeEpochAtSlot preset signed.message.aggregate.data.slot ∧
+        index < getCommitteeCountPerSlot state signed.message.aggregate.data.target.epoch ∧
         signed.message.aggregate.aggregationBits.bits.size = committee.size ∧
         participants ≠ [] ∧ isAggregator committee.size signed.message.selectionProof = true ∧
         signed.message.aggregatorIndex ∈ committee ∧ selected = true ∧ byAggregator = true ∧
         ancestry = accept := by
   obtain ⟨indexed, indexedOf, signature⟩ :=
     isValidIndexedAttestation_constructAggregate honest distinct registered sum built
-  simpa using validateAggregateInCommittee_eq_accept rootOf head clock committeeOf
+  simpa using validateAggregateInCommittee_eq_accept rootOf atHead head clock committeeOf
     participantsOf found selectedOf signedOf indexedOf signature ancestryOf
 
 /-- The topic's committee check accepts an honest aggregate exactly when its other checks pass.
@@ -423,7 +425,7 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
     {signed : SignedAggregateAndProof preset fork} {index : CommitteeIndex}
     {currentTimeMs : UInt64} {root : Root} {committee : Array ValidatorIndex}
     {participants : List ValidatorIndex} {aggregator : Validator} {selected byAggregator : Bool}
-    {time ancestry : ValidationResult}
+    {time ancestry : ValidationResult} {current : BeaconState preset fork}
     (honest : List.Forall₂ (fun validatorIndex single =>
       constructSingleAttestation config state data committeeIndex validatorIndex
         (key validatorIndex) = .ok single) signers (singles.filter fun single =>
@@ -436,6 +438,7 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
     (built : constructAggregateOfSingleAttestations state data committeeIndex singles =
       .ok signed.message.aggregate)
     (rootOf : SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
+    (atHead : store.headState config = .ok current)
     (head : store.blockStateAtEpoch config .bls signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
     (clock : voteTimeOutcome config store signed.message.aggregate.data.slot currentTimeMs
@@ -460,10 +463,11 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
           seen.aggregatorEpochs ∧
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blocks ∧
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blockStates ∧
-        index < getCommitteeCountPerSlot state signed.message.aggregate.data.target.epoch ∧
+        index < getCommitteeCountPerSlot current signed.message.aggregate.data.target.epoch ∧
         time = accept ∧
         signed.message.aggregate.data.target.epoch =
           computeEpochAtSlot preset signed.message.aggregate.data.slot ∧
+        index < getCommitteeCountPerSlot state signed.message.aggregate.data.target.epoch ∧
         signed.message.aggregate.aggregationBits.bits.size = committee.size ∧
         participants ≠ [] ∧ isAggregator committee.size signed.message.selectionProof = true ∧
         signed.message.aggregatorIndex ∈ committee ∧ selected = true ∧ byAggregator = true ∧
@@ -471,7 +475,7 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
   obtain ⟨indexed, indexedOf, signature⟩ :=
     isValidIndexedAttestation_constructAggregateOfSingleAttestations electra honest distinct
       registered sum built
-  simpa using validateAggregateInCommittee_eq_accept rootOf head clock committeeOf
+  simpa using validateAggregateInCommittee_eq_accept rootOf atHead head clock committeeOf
     participantsOf found selectedOf signedOf indexedOf signature ancestryOf
 
 end EthLib.Consensus

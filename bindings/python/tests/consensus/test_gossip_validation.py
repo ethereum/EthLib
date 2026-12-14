@@ -521,6 +521,70 @@ def test_far_future_slot(fork: str, topic: str, kind: str, reason: str) -> None:
     ) == [("ignore", reason)] * len(messages)
 
 
+# The committee index and subnet checks run before the clock check, so a future vote fails them.
+# These cases start at genesis time 0, so at time 0 every later slot is a future slot.
+@pytest.mark.parametrize("fork", ["altair", "deneb", "electra"])
+@pytest.mark.parametrize(
+    "handler, check",
+    [
+        ("gossip_beacon_attestation", "reject_committee_index_out_of_range"),
+        ("gossip_beacon_attestation", "reject_wrong_subnet"),
+        ("gossip_beacon_aggregate_and_proof", "reject_committee_index_out_of_range"),
+    ],
+)
+def test_committee_checks_before_clock(fork: str, handler: str, check: str) -> None:
+    case = (
+        FILES / "minimal" / fork / "networking" / handler / "pyspec_tests" / f"{handler}__{check}"
+    )
+    meta = gossip_meta(case)
+    first = meta["messages"][0]
+    message = (0, first.get("subnet_id", 0), read(case, first["message"]))
+    assert consensus.gossip_validation(
+        name="minimal",
+        fork=FORKS[fork],
+        topic=meta["topic"],
+        messages=[message],
+        **case_store("minimal", fork, case, meta),
+    ) == [("reject", first.get("reason"))]
+
+
+# At time 0 a valid vote is ignored, but rejected with a committee index of 2^64 - 1.
+# On another subnet it is rejected too.
+@pytest.mark.parametrize(
+    "fork, kind, future",
+    [
+        ("phase0", "Attestation", "attestation slot not within propagation range"),
+        ("gloas", "SingleAttestation", "attestation slot is from a future slot"),
+    ],
+)
+def test_future_vote_with_wrong_committee(fork: str, kind: str, future: str) -> None:
+    handler = "gossip_beacon_attestation"
+    case = FILES / "minimal" / fork / "networking" / handler / "pyspec_tests" / f"{handler}__valid"
+    meta = gossip_meta(case)
+    first = meta["messages"][0]
+    subnet = first["subnet_id"]
+    data = read(case, first["message"])
+    vote = consensus.api_json("minimal", FORKS[fork], kind, data)
+    if kind == "Attestation":
+        vote["data"]["index"] = str(2**64 - 1)
+    else:
+        vote["committee_index"] = str(2**64 - 1)
+    out_of_range = consensus.api_ssz("minimal", FORKS[fork], kind, vote)
+    # ATTESTATION_SUBNET_COUNT is 64.
+    messages = [(0, subnet, data), (0, subnet, out_of_range), (0, (subnet + 1) % 64, data)]
+    assert consensus.gossip_validation(
+        name="minimal",
+        fork=FORKS[fork],
+        topic=meta["topic"],
+        messages=messages,
+        **case_store("minimal", fork, case, meta),
+    ) == [
+        ("ignore", future),
+        ("reject", "committee index out of range"),
+        ("reject", "attestation is for wrong subnet"),
+    ]
+
+
 @pytest.mark.parametrize("topic", ["beacon_block", "voluntary_exit"])
 def test_genesis_clock_disparity(topic: str) -> None:
     handler = "gossip_beacon_block"
