@@ -7405,8 +7405,7 @@ Those are the validators that already exit at that epoch at `x`, the cap `MAX_PE
 No churn bounds the first part: with `x` the state of the weight it holds the whole slack, so the bound says something only for an `x` from before those exits were queued.
 The `_of_run` theorems and `slack_le_of_mem_justifyingBalances` take the state of the weight before Gloas, at least two slots per epoch, a seed lookahead of at least one epoch, the cap `cap` on the consolidation churn at each site of the run and the bound `big` on each charge.
 The caller supplies the run from `x`: the weights come from any chain of steps, whose blocks need not be validated, while a run takes validated blocks with no upgrade due.
-The endpoints in `justifyingBalances` do not select a path.
-For a caller with a validated run, `Run.checkpointWeights` below keeps the steps that supply its weights.
+No theorem gives a run to the state of a weight, even when the chain comes from a run, since `Run.chainSteps` goes only one way; a caller with only the chain cannot yet discharge this premise.
 `stake_sdiff_getActiveValidatorIndices_le_of_run` gives that bound for any epoch and the next one, when the next one is not the far future; `churnTerm_le` follows from it.
 `slack_le_of_mem_justifyingBalances_of_rates`, `stake_sdiff_activeSetAt_le_of_rates` and `stake_sdiff_getActiveValidatorIndices_le_of_rates` (same files) give the same bounds for a run from Electra that ends at any fork, Gloas included, with a cap `exitCap` on the exit churn in place of `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`; `Run.departureAllowance` takes that cap.
 They take that the exit churn at the start of each step of the run is at most `exitCap`.
@@ -7429,7 +7428,7 @@ It takes the premises of that theorem on the preset: its parameters, its cap ord
 It also takes them on the window: at most `2^40` keys from Gloas on, the state of the weight by epoch `high + 1` and the guard `forkGuardAt` of the window at `x`.
 Last, it requires the epoch of the checkpoint to be at least the current epoch of `x`.
 It also returns that epoch as the current or the previous epoch of the state of the weight, so a caller can meet the window premise from the epochs of the checkpoints.
-For weights from `justifyingBalances`, the run to the state of the weight remains a premise.
+The run to the state of the weight is a premise for the same reason as above: no theorem gives it from the chain.
 `change_le_stateDrift` (same file) is the step: the joins, twice the leaves and the change of weights, in Gwei of effective balances, are at most `stateDrift` from `x` to the state of the weight, plus the two terms.
 The reference weights are zero outside the reference set, so the joins weigh zero, and the weight of a validator that joins counts as a gain.
 `stateDrift` charges, by public key, each loss of weight of an unslashed reference validator twice, each gain or join once, and twice the boundary stake, the unslashed validators active at the previous epoch of the state of the weight and not at its current one.
@@ -7465,23 +7464,12 @@ The caller supplies three bounds, each for every such state of the window.
 `slashed` bounds the two terms of the validators slashed at the state of the weight, which no theorem bounds.
 The theorem takes the two checkpoints from the current epoch of `x` to `high`, and the premises of both bounds for the state of each weight.
 It assumes a run from `x` to each state of the chain at the last slot of an epoch, followed by a slot step, from the lower checkpoint epoch to one past the higher one.
-Even if one run connects the endpoints, `justifyingBalances` can take weights from other paths between them.
+No theorem gives that run from the chain, even for a chain that comes from a run, since `Run.chainSteps` goes one way.
+No run from `x` can reach such a state that comes before `x` on the chain: slots never fall along a run (`Run.slot_le`, `Consensus/Proofs/DirectSafety/Hashes.lean`), and the step after such a state moves the slot.
+No theorem derives that fact.
+The assumption can hold when `x` is a state of the chain whose epoch is at most the lower one, since every such state is then `x` or comes after it.
+Each block step of the chain after `x` must also be validated with no upgrade due, as a step of a run requires.
 For a checkpoint of the previous epoch of the state of the weight, its slack holds the boundary stake, which the drift already charges twice, so the bound counts that stake twice more.
-
-`Run.checkpointWeights` (`Consensus/Proofs/Transition/FfgRun.lean`) takes the effective balances just before a step of one validated run changes the epoch.
-The state must record the checkpoint root for its current or previous epoch.
-For a run from genesis, `Run.slackFinalized` proves that the finalized checkpoint of its last state is slack-finalized with these weights.
-It assumes a positive epoch length, a root history of at least three epochs, the seed lookahead bound and the stake and root order bounds of `SlackStepBounds` on the run.
-The votes in `runVotes` still range over paths between the endpoints.
-
-Split that run at a state `x` whose epoch is at most the checkpoint epoch.
-Then `Run.prefix_of_mem_checkpointWeights` gives the prefix from `x` to the state of the weight, the step and the rest of the run.
-If the step came before `x`, its new epoch would already exceed the checkpoint epoch, and epochs cannot decrease.
-The prefix can be empty.
-`accountable_safety_slack_of_run` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) uses this prefix for both the change and the slack.
-It gives the same stake bound from Electra for two conflicting model finalizations with these weights and a common vote set.
-The caller still supplies the drift hypotheses and the bounds in `WeightBounds` on the relevant prefixes, including `inherited`, `rise` and `slashed`.
-The result concerns one run and assumes both finalizations and the conflict.
 
 `accountable_safety_dynamic` (`AccountableSafety.lean`) is Gasper Theorem 8.3.
 It takes two finalized checkpoints whose blocks conflict.
@@ -7965,6 +7953,12 @@ They need a buffer of roots of three epochs, which both presets have.
 `slackFinalized_of_chainSteps`, `slackFinalized_activeSetAt_of_chainSteps` and `slackFinalized_chainRoot_of_chainSteps` (`FfgFinalityChain.lean`) carry this along a chain from the genesis state built from deposits, with the sets, weights and votes of the theorems on justified checkpoints.
 The weights of a checkpoint then hold the effective balances of each state before a slot that ends its epoch or the next one, on a run between genesis and the last state, when that state records the root of the checkpoint for that epoch.
 That genesis state exists only before Altair, so a chain whose genesis is later is out of scope.
+`Run.slackFinalized` (`Consensus/Proofs/Transition/FfgRun.lean`) gives the same result for a validated run from that genesis state, with weights from that run only.
+`Run.checkpointWeights` takes the effective balances just before a step of the run moves the epoch.
+That state must record the root of the checkpoint for its current or previous epoch.
+The chain theorems take weights from every chain between genesis and the last state, and these come from the run alone.
+It needs the stake and root order bounds of `SlackStepBounds` only on the steps of the run, not on every chain between genesis and the last state.
+The votes are still those of every chain between the two states.
 
 Adding votes and allowed weights keeps slack links, justification and finalization (`Consensus/Proofs/Models/Ffg/Monotonicity.lean`).
 `FfgFinalityMonotonicity.lean` puts the finalized checkpoint of a chain in such larger sets, with the same validator sets and second sets.

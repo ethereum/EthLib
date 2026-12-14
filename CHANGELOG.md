@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the finalized checkpoint of a validated run from genesis is slack-finalized in the Casper FFG model, with weights read from that run alone ([#6345](https://github.com/ethereum/EthLib/pull/6345)).
+  `Run.checkpointWeights` (new, `Consensus/Proofs/Transition/FfgRun.lean`) takes the effective balances just before a step of the run moves the epoch, when that state records the checkpoint root.
+  `Run.slackFinalized` (new, same file) needs the stake and root order bounds only on the steps of the run.
 - In Python, `execution.trie.verify_account_proof_for` checks an `eth_getProof` result against the requested address and storage keys as well as a trusted state root ([#6348](https://github.com/ethereum/EthLib/pull/6348)).
   The caller supplies the address and keys as the hex strings of the request.
   A different address raises `TrieError` with code 601, and different keys with code 602.
@@ -1457,13 +1460,6 @@ Not yet released.
   `ForkVersions.versionAt_eq_or_eq` (new, same file) shows that the fork version of an epoch is one of the two stored versions, for any fork versions.
   The theorems compare versions, and none assumes that two forks of the config have different versions.
   `forkVersions_ofConfig_of_genesis_chainSteps` now follows from the induction that these theorems use, instead of one of its own.
-  No existing statement changes.
-
-- In Lean, Casper FFG checkpoint weights can now come from one validated run.
-  `Run.prefix_of_mem_checkpointWeights` (new, `Consensus/Proofs/Transition/FfgRun.lean`) gives a prefix to the state that records the checkpoint root and supplies the balances.
-  `Run.slackFinalized` (new, same file) uses these weights for the finalized checkpoint of a run from genesis under stake, root order and preset assumptions.
-  `accountable_safety_slack_of_run` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) derives the prefix for each weight in the bound from Electra on.
-  It assumes two conflicting model finalizations on those weights and keeps the bounds on churn, inherited exits, balance increases and slashed stake.
   No existing statement changes.
 
 - In Lean, `accountable_safety_slack_of_runs` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives Casper FFG accountable safety along one chain, for a state `x` from Electra, Gloas included (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

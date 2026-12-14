@@ -2,7 +2,6 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.FfgFinalityChain
 public import EthLib.Consensus.Proofs.Transition.Trace
-import EthLib.Consensus.Proofs.Transition.Operations
 
 /-!
 # Proofs: the weights of Casper FFG checkpoints on one validated run
@@ -21,7 +20,7 @@ namespace EthLib.Consensus
 open Base Models Models.Ffg
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
-  {g x last : ForkedBeaconState preset} {β : Type*} {block : Root → β}
+  {g last : ForkedBeaconState preset} {β : Type*} {block : Root → β}
 
 /-- The effective balances at the end of the checkpoint epoch or the next one on this run.
 
@@ -30,6 +29,7 @@ def Run.checkpointWeights (run : Run config checks g last) (block : Root → β)
     (c : Models.Ffg.Checkpoint β) : Set (ValidatorIndex → ℕ) :=
   {weights | ∃ before after, ∃ step : Step config checks before after,
     run.Contains step ∧
+    -- Only a slot step that ends an epoch moves the epoch, as in the weights of any chain.
     getCurrentEpoch before.state < getCurrentEpoch after.state ∧
     ∃ epoch root, (epoch = getCurrentEpoch before.state ∨ epoch = getPreviousEpoch before.state) ∧
       getBlockRoot before.state epoch = .ok root ∧ c = ⟨block root, epoch.toNat⟩ ∧
@@ -53,34 +53,6 @@ private theorem epoch_lt_of_boundary {before after : ForkedBeaconState preset}
     rw [UInt64.lt_iff_toNat_lt, getCurrentEpoch_toNat, getCurrentEpoch_toNat,
       processUpgrades_slot upgrades, nextSlot_epoch_of_boundary next (eq.symm ▸ ends)]
     exact Nat.lt_succ_self _
-
-/-- Each checkpoint weight from the epoch of `x` on comes from the run after `x`.
-
-The prefix from `x` ends at the state that records the root, just before its epoch changes. -/
-theorem Run.prefix_of_mem_checkpointWeights (shared : Run config checks g x)
-    (run : Run config checks x last) {c : Models.Ffg.Checkpoint β} {w : ValidatorIndex → ℕ}
-    (member : w ∈ (shared.append run).checkpointWeights block c)
-    (later : (getCurrentEpoch x.state).toNat ≤ c.epoch) :
-    ∃ (before after : ForkedBeaconState preset) (pre : Run config checks x before)
-      (step : Step config checks before after) (post : Run config checks after last),
-      run = (pre.snoc step).append post ∧
-      getCurrentEpoch before.state < getCurrentEpoch after.state ∧
-      w = (fun i => balanceAt before.state i.toNat) ∧ ∃ epoch : Epoch,
-        (epoch = getCurrentEpoch before.state ∨ epoch = getPreviousEpoch before.state) ∧
-        c.epoch = epoch.toNat ∧ ∃ root, getBlockRoot before.state epoch = .ok root ∧
-          c.block = block root := by
-  obtain ⟨before, after, step, contains, crosses, epoch, root, recent, read, rfl, rfl⟩ := member
-  rcases (shared.contains_append run step).mp contains with earlier | here
-  · -- If the step preceded `x`, the epoch of `x` would already exceed the checkpoint epoch.
-    obtain ⟨_, post, _⟩ := shared.contains_split step earlier
-    have le := currentEpoch_le_of_chainSteps post.chainSteps
-    rw [UInt64.le_iff_toNat_le] at le
-    rw [UInt64.lt_iff_toNat_lt] at crosses
-    have previous := getPreviousEpoch_toNat before.state
-    change (getCurrentEpoch x.state).toNat ≤ epoch.toNat at later
-    rcases recent with rfl | rfl <;> omega
-  · obtain ⟨pre, post, split⟩ := run.contains_split step here
-    exact ⟨before, after, pre, step, post, split, crosses, rfl, epoch, recent, rfl, root, read, rfl⟩
 
 /-- The finalized checkpoint of a run from genesis is slack-finalized with that run's weights.
 
