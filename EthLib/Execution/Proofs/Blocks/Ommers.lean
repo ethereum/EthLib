@@ -193,9 +193,9 @@ private theorem headerHash_ne_tooManyOmmers {fork : Fork} {header : Header fork}
   obtain ⟨_, -, h⟩ := mapError_eq_error h
   cases h
 
-/-- The ommers fail with the count error exactly when there are more than two of them.
+/-- The count error comes exactly when every earlier check passes and there are over two ommers.
 
-Every check that runs before the count passes, and the error gives the number of ommers. -/
+The error gives the number of ommers. -/
 theorem validateOmmers_eq_tooManyOmmers_iff {fork : Fork} {config : ChainConfig} {checkSeal : Bool}
     {recent : List RecentBlock} {header : Header fork} {ommers : List ((f : Fork) × Header f)}
     {n : Nat} :
