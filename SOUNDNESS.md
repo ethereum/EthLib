@@ -7776,11 +7776,10 @@ When either bound on the preset is dropped, some preset has a committee of more 
 Take one slot in an epoch, a target size of zero, at most two committees in a slot and a largest size of one: the division by the target gives zero, so two active validators form one committee of two.
 Take two slots in an epoch, a target size of one, at most two committees in a slot and a largest size of one: three active validators form one committee in each slot, of one and of two.
 
-`exists_computeCommittee_mapM_eq_ok_iff` (`Consensus/Proofs/ShufflePermutation.lean`) states when all `c` committees can be cut from `n` indices, for `c > 0`.
-The conditions are `n <= 2^40`, at most 256 shuffle rounds and `n * c < 2^64`.
-The last cut checks the full product.
-`computeCommittee_partition_of_mapM_eq_ok` shows that concatenating the results of a successful run with `c > 0` gives a permutation of the input.
-When `c = 0`, the run returns an empty list without checking the input.
+`computeCommittee_partition` (`Consensus/Proofs/ShufflePermutation.lean`) shows that when each of `c > 0` committees cut from `n` indices has a value, their concatenation is a permutation of the indices.
+It needs no bound of its own.
+The last committee has a value only if `n * c < 2^64`, since its end divides the product `n * c`, which must fit in 64 bits, by `c`.
+With `c = 0` the list of committees is empty, and it permutes only an empty list of indices, so the count must be positive.
 
 `targetIndices_of_votesGathered` (`Consensus/Proofs/LivenessVotes.lean`) reads those flags in the justification test, from Altair.
 The committees of an epoch hold each of its active validators, so an active honest validator sits in a committee of some slot of the epoch.

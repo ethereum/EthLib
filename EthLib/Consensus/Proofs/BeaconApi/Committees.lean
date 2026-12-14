@@ -263,7 +263,7 @@ theorem epochCommittees_partition {state : BeaconState preset fork} {epoch : Epo
     simp only [Function.comp_apply, UInt64.toNat_mod, toNat_epochSlot slotsFit offsetLt,
       Nat.mul_comm epoch.toNat, Nat.mul_add_mod, Nat.mod_eq_of_lt offsetLt, Nat.toUInt64_eq,
       UInt64.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_trans nLt perSmall)]
-  have partition := computeCommittee_partition (preset := preset) (seed := seed) sliceFits
+  have partition := computeCommittee_partition (preset := preset) (seed := seed)
     (UInt64.lt_iff_toNat_lt.mpr (by rw [countEq]; exact Nat.mul_pos perPos lengthPos))
     (computeCommittee_mapM small rounds sliceFits)
   rw [List.flatMap_map, ← placesEq, List.flatMap_map] at partition
