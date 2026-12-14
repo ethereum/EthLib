@@ -10,7 +10,7 @@ public import EthLib.Consensus.Preset
 
 namespace EthLib.Consensus
 
-/-- An epoch has at least one slot, as every preset requires. -/
+/-- An epoch has at least one slot, which EthLib requires of every preset. -/
 theorem Preset.slotsPerEpoch_toNat_pos (preset : Preset) : 0 < preset.SLOTS_PER_EPOCH.toNat :=
   Nat.pos_of_ne_zero fun zero => preset.SLOTS_PER_EPOCH_ne_zero (UInt64.toNat_inj.mp zero)
 

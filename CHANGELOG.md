@@ -10,9 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean, when the fast confirmation rule finds that a range of slots holds a whole epoch ([#6281](https://github.com/ethereum/EthLib/pull/6281)).
-  `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`: `isFullValidatorSetCovered_eq_ok_true_iff` (new) shows that the test says yes exactly when its two sums fit in 64 bits and some epoch lies within the slots.
+  `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`: `isFullValidatorSetCovered_eq_ok_true_iff` (new) shows that the test says yes exactly when some epoch lies within the slots and the end plus one fits in 64 bits.
+  `isFullValidatorSetCovered_eq_ok_false_iff` (new) shows that it says no exactly when two sums fit and no epoch lies within the slots.
   The sums are the start plus the slots of an epoch, and the end plus one.
-  `isFullValidatorSetCovered_eq_ok_false_iff` (new) gives the answer no in the same terms, and `exists_isFullValidatorSetCovered_eq_error_iff` (new) shows that the test fails exactly when one of the sums overflows.
+  `exists_isFullValidatorSetCovered_eq_error_iff` (new) shows that the test fails exactly when one of these two sums overflows.
   `add_le_of_isFullValidatorSetCovered` (new) shows that a covered range holds at least as many slots as an epoch.
   `isFullValidatorSetCovered_of_le` (new) shows that a wider range stays covered when its end plus one fits.
   `Preset.slotsPerEpoch_toNat_pos` (new, `Consensus/Proofs/Preset.lean`) states that every preset has a slot in an epoch.
