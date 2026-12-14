@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the answers of `engine_getBlobs` versions 1 to 4 read the pool only through the lookups of the requested hashes ([#6280](https://github.com/ethereum/EthLib/pull/6280)).
-  `Engine/Proofs/GetBlobs.lean`: `getBlobsV1_congr_lookup`, `getBlobsV2_congr_lookup`, `getBlobsV3_congr_lookup` and `getBlobsV4_congr_lookup` (new) show that two requests whose hashes the pool looks up alike, in order, get the same answer, at every fork.
-  `getBlobsV1_eq_ok_of_length_le`, `getBlobsV2_eq_ok_of_length_le`, `getBlobsV3_eq_ok_of_length_le` and `getBlobsV4_eq_ok_of_length_le` (new) give the answer to a request within the limit of the pool, version 1 before Fusaka.
+- In Lean, the answers of `engine_getBlobs` versions 1 to 4 read the pool only through its serving flag, its request limit and its lookups of the requested hashes ([#6280](https://github.com/ethereum/EthLib/pull/6280)).
+  `Engine/Proofs/GetBlobs.lean`: `getBlobsV1_congr`, `getBlobsV2_congr`, `getBlobsV3_congr` and `getBlobsV4_congr` (new) show that two pools that serve alike and take as many hashes give the same answer to two requests whose hashes they look up alike, in order.
+  `getBlobsV1_eq_ok_of_length_le`, `getBlobsV2_eq_ok_of_length_le`, `getBlobsV3_eq_ok_of_length_le` and `getBlobsV4_eq_ok_of_length_le` (new) give the answer to a request within the limit of the pool, before Fusaka for version 1.
   No existing statement changes.
 
 - In Lean, two cases of the deposit of the code of a creation from Glamsterdam, and when its charge succeeds ([#6276](https://github.com/ethereum/EthLib/pull/6276)).
