@@ -6,6 +6,7 @@ public import EthLib.Base.Proofs.MapM
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.ForkChoice.FastConfirmation
 public import EthLib.Consensus.Proofs.ForkChoice.Store
+public import EthLib.Consensus.Proofs.Preset
 public import EthLib.Consensus.Proofs.Transition.Committees
 
 /-!
@@ -252,6 +253,143 @@ theorem Config.committeeWindowsFit_mainnet : Config.mainnet.CommitteeWindowsFit 
 theorem Config.committeeWindowsFit_minimal : Config.minimal.CommitteeWindowsFit Preset.minimal := by
   constructor <;> decide
 
+/-- The coverage test returns a value exactly when both sums fit and that value is the comparison.
+
+It compares the epochs of slots `a + P - 1` and `b + 1`, for the start `a` and the end `b`. -/
+private theorem isFullValidatorSetCovered_eq_ok_iff {first last : Slot} {value : Bool} :
+    isFullValidatorSetCovered preset first last = .ok value ↔
+      first.toNat + preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧ last.toNat + 1 < 2 ^ 64 ∧
+        decide ((first.toNat + preset.SLOTS_PER_EPOCH.toNat - 1) /
+          preset.SLOTS_PER_EPOCH.toNat < (last.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat) =
+          value := by
+  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := preset.slotsPerEpoch_toNat_pos
+  simp only [isFullValidatorSetCovered, bind_ok_iff, mapError_ok_iff]
+  constructor
+  · rintro ⟨_, firstOk, _, subOk, _, lastOk, result⟩
+    obtain ⟨firstFits, firstNat⟩ := Uint64.addChecked_ok_iff.mp firstOk
+    obtain ⟨-, subNat⟩ := Uint64.subChecked_ok_iff.mp subOk
+    obtain ⟨lastFits, lastNat⟩ := Uint64.addChecked_ok_iff.mp lastOk
+    simp only [UInt64.toNat_one, firstNat] at subNat
+    simp only [UInt64.toNat_one] at lastFits lastNat
+    refine ⟨firstFits, lastFits, ?_⟩
+    simpa only [pure, Except.pure, Except.ok.injEq, computeEpochAtSlot,
+      UInt64.lt_iff_toNat_lt, UInt64.toNat_div, subNat, lastNat] using result
+  · rintro ⟨firstFits, lastFits, result⟩
+    have firstNat := Uint64.toNat_add_of_lt firstFits
+    -- The epoch has a slot, so the subtraction of one does not underflow.
+    have oneLe : (1 : UInt64) ≤ first + preset.SLOTS_PER_EPOCH :=
+      UInt64.le_iff_toNat_le.mpr (by simp only [UInt64.toNat_one, firstNat]; omega)
+    have subNat := UInt64.toNat_sub_of_le _ _ oneLe
+    have lastFits' : last.toNat + (1 : UInt64).toNat < 2 ^ 64 := lastFits
+    have lastNat := Uint64.toNat_add_of_lt lastFits'
+    refine ⟨_, Uint64.addChecked_of_lt firstFits, _, Uint64.subChecked_ok_iff.mpr
+      ⟨UInt64.le_iff_toNat_le.mp oneLe, subNat⟩, _, Uint64.addChecked_of_lt lastFits', ?_⟩
+    simpa only [pure, Except.pure, Except.ok.injEq, computeEpochAtSlot,
+      UInt64.lt_iff_toNat_lt, UInt64.toNat_div, subNat, firstNat, lastNat, UInt64.toNat_one]
+      using result
+
+/-- The epoch of `a + p - 1` is below that of `b + 1` exactly when `[a, b]` holds a whole epoch.
+
+An epoch here is `p` slots, with `p` positive. -/
+private theorem div_lt_div_iff_exists_epoch {a b p : Nat} (positive : 0 < p) :
+    (a + p - 1) / p < (b + 1) / p ↔ ∃ epoch : Nat, a ≤ epoch * p ∧ (epoch + 1) * p ≤ b + 1 := by
+  constructor
+  · intro earlier
+    -- The first epoch that starts at or after `a` is `(a + p - 1) / p`.
+    have remainder := Nat.mod_lt (a + p - 1) positive
+    have decomp := Nat.div_add_mod (a + p - 1) p
+    refine ⟨(a + p - 1) / p, ?_, (Nat.le_div_iff_mul_le positive).mp earlier⟩
+    generalize (a + p - 1) / p = q at decomp ⊢
+    generalize (a + p - 1) % p = r at remainder decomp
+    rw [Nat.mul_comm p q] at decomp
+    omega
+  · rintro ⟨epoch, low, high⟩
+    have first : (a + p - 1) / p < epoch + 1 := by
+      rw [Nat.div_lt_iff_lt_mul positive, Nat.add_mul, Nat.one_mul]
+      omega
+    exact Nat.lt_of_lt_of_le first ((Nat.le_div_iff_mul_le positive).mpr high)
+
+/-- The coverage test returns a value exactly when both sums fit and the value is correct.
+
+The value is true exactly when the slots hold a whole epoch. -/
+private theorem isFullValidatorSetCovered_eq_ok_iff_exists {first last : Slot} {value : Bool} :
+    isFullValidatorSetCovered preset first last = .ok value ↔
+      first.toNat + preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧ last.toNat + 1 < 2 ^ 64 ∧
+        ((∃ epoch : Nat, first.toNat ≤ epoch * preset.SLOTS_PER_EPOCH.toNat ∧
+          (epoch + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ last.toNat + 1) ↔ value = true) := by
+  rw [isFullValidatorSetCovered_eq_ok_iff, Bool.eq_iff_iff, decide_eq_true_eq,
+    div_lt_div_iff_exists_epoch preset.slotsPerEpoch_toNat_pos]
+
+/-- The test says yes exactly when the slots hold a whole epoch and the end plus one fits.
+
+The slots run from the start to the end, both included.
+
+The start plus an epoch then fits in 64 bits as well. -/
+theorem isFullValidatorSetCovered_eq_ok_true_iff {first last : Slot} :
+    isFullValidatorSetCovered preset first last = .ok true ↔
+      last.toNat + 1 < 2 ^ 64 ∧
+        ∃ epoch : Nat, first.toNat ≤ epoch * preset.SLOTS_PER_EPOCH.toNat ∧
+          (epoch + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ last.toNat + 1 := by
+  rw [isFullValidatorSetCovered_eq_ok_iff_exists]
+  simp only [iff_true]
+  constructor
+  · rintro ⟨-, lastFits, epoch⟩
+    exact ⟨lastFits, epoch⟩
+  · rintro ⟨lastFits, epoch, low, high⟩
+    -- The epoch ends within the range, so the start plus an epoch fits too.
+    have high' := high
+    rw [Nat.add_mul, Nat.one_mul] at high'
+    exact ⟨by omega, lastFits, epoch, low, high⟩
+
+/-- The test says no exactly when both sums fit and the slots hold no whole epoch.
+
+The two sums are the start plus an epoch and the end plus one, and each must stay below `2^64`. -/
+theorem isFullValidatorSetCovered_eq_ok_false_iff {first last : Slot} :
+    isFullValidatorSetCovered preset first last = .ok false ↔
+      first.toNat + preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧ last.toNat + 1 < 2 ^ 64 ∧
+        ¬ ∃ epoch : Nat, first.toNat ≤ epoch * preset.SLOTS_PER_EPOCH.toNat ∧
+          (epoch + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ last.toNat + 1 := by
+  simpa using isFullValidatorSetCovered_eq_ok_iff_exists (preset := preset) (first := first)
+    (last := last) (value := false)
+
+/-- The test fails exactly when at least one of its two sums overflows. -/
+theorem exists_isFullValidatorSetCovered_eq_error_iff {first last : Slot} :
+    (∃ error, isFullValidatorSetCovered preset first last = .error error) ↔
+      2 ^ 64 ≤ first.toNat + preset.SLOTS_PER_EPOCH.toNat ∨ 2 ^ 64 ≤ last.toNat + 1 := by
+  cases outcome : isFullValidatorSetCovered preset first last with
+  | ok _ =>
+    obtain ⟨firstFits, lastFits, _⟩ := isFullValidatorSetCovered_eq_ok_iff.mp outcome
+    constructor
+    · rintro ⟨_, ⟨⟩⟩
+    · omega
+  | error error =>
+    refine ⟨fun _ => ?_, fun _ => ⟨error, rfl⟩⟩
+    -- If neither sum overflows, the test succeeds, which contradicts the error.
+    refine Classical.byContradiction fun fits => ?_
+    have success := (isFullValidatorSetCovered_eq_ok_iff (preset := preset) (first := first)
+      (last := last) (value := _)).mpr ⟨by omega, by omega, rfl⟩
+    rw [outcome] at success
+    cases success
+
+/-- A covered range holds at least as many slots as an epoch. -/
+theorem add_le_of_isFullValidatorSetCovered {first last : Slot}
+    (covered : isFullValidatorSetCovered preset first last = .ok true) :
+    first.toNat + preset.SLOTS_PER_EPOCH.toNat ≤ last.toNat + 1 := by
+  obtain ⟨-, epoch, low, high⟩ := isFullValidatorSetCovered_eq_ok_true_iff.mp covered
+  rw [Nat.add_mul, Nat.one_mul] at high
+  omega
+
+/-- A range of slots that holds a covered range is covered, when its end plus one fits. -/
+theorem isFullValidatorSetCovered_of_le {first last first' last' : Slot}
+    (covered : isFullValidatorSetCovered preset first last = .ok true)
+    (firstLe : first' ≤ first) (lastLe : last ≤ last') (lastFits : last'.toNat + 1 < 2 ^ 64) :
+    isFullValidatorSetCovered preset first' last' = .ok true := by
+  obtain ⟨-, epoch, low, high⟩ := isFullValidatorSetCovered_eq_ok_true_iff.mp covered
+  have firstLe := UInt64.le_iff_toNat_le.mp firstLe
+  have lastLe := UInt64.le_iff_toNat_le.mp lastLe
+  exact isFullValidatorSetCovered_eq_ok_true_iff.mpr
+    ⟨lastFits, epoch, Nat.le_trans firstLe low, by omega⟩
+
 namespace Store
 
 variable {config : Config} {store : Store preset fork} {optimistic : OptimisticStore preset fork}
@@ -270,25 +408,10 @@ theorem computeCommitteeWeightBetweenSlots_of_covered {head : Root}
     (covered : isFullValidatorSetCovered preset startSlot endSlot = .ok true) :
     store.computeCommitteeWeightBetweenSlots head balanceSource startSlot endSlot =
       (getTotalActiveBalance balanceSource).mapError .accessor := by
-  -- A covered range ends in a later epoch than its first slot, so it is not empty.
+  -- A covered range holds at least an epoch of slots, so it is not empty.
   have ordered : startSlot ≤ endSlot := by
-    have steps := covered
-    simp only [isFullValidatorSetCovered, bind_ok_iff, mapError_ok_iff] at steps
-    obtain ⟨afterFirst, first, lastOfFirst, last, afterEnd, after, later⟩ := steps
-    have one : (1 : UInt64).toNat = 1 := rfl
-    rw [Uint64.addChecked_ok_iff] at first after
-    rw [Uint64.subChecked_ok_iff] at last
-    rw [one] at last after
-    have later : (lastOfFirst / preset.SLOTS_PER_EPOCH).toNat <
-        (afterEnd / preset.SLOTS_PER_EPOCH).toNat := by
-      simpa [pure, Except.pure, computeEpochAtSlot, UInt64.lt_iff_toNat_lt] using later
-    rw [UInt64.toNat_div, UInt64.toNat_div] at later
-    have below : lastOfFirst.toNat < afterEnd.toNat :=
-      Nat.lt_of_not_ge fun ge => absurd later (Nat.not_lt.mpr (Nat.div_le_div_right ge))
-    have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
-      rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | positive
-      · simp [zero] at later
-      · exact positive
+    have span := add_le_of_isFullValidatorSetCovered covered
+    have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := preset.slotsPerEpoch_toNat_pos
     rw [UInt64.le_iff_toNat_le]
     omega
   have notGt : ¬ endSlot < startSlot := UInt64.not_lt.mpr ordered

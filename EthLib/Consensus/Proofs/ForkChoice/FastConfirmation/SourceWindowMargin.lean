@@ -841,23 +841,6 @@ private theorem increment_le_weight {store : Store preset fork} {head : Root}
     rw [(getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok totalOk)).2.2]
     exact le_max_left _ _
 
-/-- A range that covers a whole epoch still covers one when it ends later. -/
-private theorem covered_of_le {first finish last after : Slot}
-    (covered : isFullValidatorSetCovered preset first finish = .ok true)
-    (finishLe : finish ≤ last) (afterOk : addChecked last 1 = .ok after) :
-    isFullValidatorSetCovered preset first last = .ok true := by
-  simp only [isFullValidatorSetCovered, bind_ok_iff, mapError_ok_iff] at covered ⊢
-  obtain ⟨afterFirst, firstOk, lastOfFirst, lastOfFirstOk, afterFinish, afterFinishOk,
-    later⟩ := covered
-  refine ⟨afterFirst, firstOk, lastOfFirst, lastOfFirstOk, after, afterOk, ?_⟩
-  simp only [pure, Except.pure, Except.ok.injEq, decide_eq_true_eq] at later ⊢
-  have finishNat := (addChecked_ok_iff.mp afterFinishOk).2
-  have lastNat := (addChecked_ok_iff.mp afterOk).2
-  have le := UInt64.le_iff_toNat_le.mp finishLe
-  rw [UInt64.lt_iff_toNat_lt] at later ⊢
-  simp only [computeEpochAtSlot, UInt64.toNat_div, UInt64.toNat_one] at later finishNat lastNat ⊢
-  exact Nat.lt_of_lt_of_le later (Nat.div_le_div_right (by omega))
-
 /-- The active members of a window inside another are active members of the other. -/
 private theorem activeMembers_mono_of_window {store : Store preset fork} {head : Root}
     {source : BeaconState preset fork} {lowA highA lowB highB : Slot}
@@ -2355,9 +2338,11 @@ private theorem window_reserves_and_weight [DecidablePred (· ∈ J)] {n : ℕ}
         omega
     · -- Both windows cover a whole epoch, so both weigh the source's total active balance.
       rw [Store.computeCommitteeWeightBetweenSlots_of_covered
-        (covered_of_le covered finishLast slotNext)] at maximumOk
+        (isFullValidatorSetCovered_of_le covered (UInt64.le_refl first) finishLast
+          (by simpa using (addChecked_ok_iff.mp slotNext).1))] at maximumOk
       rw [Store.computeCommitteeWeightBetweenSlots_of_covered
-        (covered_of_le covered finishLe currentNext)] at sourceMaximumOk
+        (isFullValidatorSetCovered_of_le covered (UInt64.le_refl first) finishLe
+          (by simpa using (addChecked_ok_iff.mp currentNext).1))] at sourceMaximumOk
       have same : sourceMaximum = maximum := Except.ok.inj (sourceMaximumOk.symm.trans maximumOk)
       subst same
       omega

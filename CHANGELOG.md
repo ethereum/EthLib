@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, when the fast confirmation rule finds that a range of slots holds a whole epoch ([#6281](https://github.com/ethereum/EthLib/pull/6281)).
+  `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`: `isFullValidatorSetCovered_eq_ok_true_iff` (new) shows that the test says yes exactly when some epoch lies within the slots and the end plus one fits in 64 bits.
+  `isFullValidatorSetCovered_eq_ok_false_iff` (new) shows that it says no exactly when two sums fit and no epoch lies within the slots.
+  The sums are the start plus the slots of an epoch, and the end plus one.
+  `exists_isFullValidatorSetCovered_eq_error_iff` (new) shows that the test fails exactly when one of these two sums overflows.
+  `add_le_of_isFullValidatorSetCovered` (new) shows that a covered range holds at least as many slots as an epoch.
+  `isFullValidatorSetCovered_of_le` (new) shows that a wider range stays covered when its end plus one fits.
+  `Preset.slotsPerEpoch_toNat_pos` (new, `Consensus/Proofs/Preset.lean`) states that every preset has a slot in an epoch.
+  No existing statement changes.
+
 - In Lean, from Glamsterdam, what a refill of state gas gives back to the pools of the meter of EIP-8037 after a charge of the same amount earlier in the frame ([#6279](https://github.com/ethereum/EthLib/pull/6279)).
   `Execution/Proofs/Evm/Gas/StateGasRun.lean`: `Runs.refill_gasLeft_eq_iff` (new) gives the three cases in which the refill gives back the execution gas that a positive charge took, after any run between them, from a meter whose reservoir or spill is empty.
   `Runs.chargeState_snoc_refill` (new) shows that the charge, the run and the refill form one run, with the net state gas of the run between them.
