@@ -4610,6 +4610,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, every address of the starting accessed set stays warm in each frame that a transaction steps ([#6333](https://github.com/ethereum/EthLib/pull/6333)).
+  `Execution/Proofs/Transactions/AccessListWarm.lean`: `accessAddress_fst_of_mem_startAccessedAddresses` (new) shows that each address of the starting set is warm in every reached frame.
+  From Berlin that set holds the sender, the target, the precompiles and the access list addresses, and from Shapella the beneficiary too.
+  `processTransactionWith_inv_of_startAddressesWarm` (new) lifts this to every observed step of a transaction that runs without an error, at both gas meters.
+  `runTransactionWith_inv_of_firstFrameRuns` and `processTransactionWith_inv_of_firstFrameRuns` (`Execution/Proofs/Transactions/Process.lean`) now also give their first frame the equation of the target of the transaction, computed with the sender's nonce before the transaction.
+  It leaves out the authorities and a delegate, which join the accessed addresses only when the first frame is prepared.
+  Migration: add one binder for that equation, after the first frame and before the depth, to the function passed to either theorem.
+  No other existing statement changes.
+
 - In Lean, the committees of a positive count partition the indices without a 64-bit bound from the caller ([#6331](https://github.com/ethereum/EthLib/pull/6331)).
   `Consensus/Proofs/ShufflePermutation.lean`: `computeCommittee_partition` drops its hypothesis that the number of indices times the count is below `2^64`.
   The last committee has a value only when that bound holds, so a successful computation of every committee gives it.

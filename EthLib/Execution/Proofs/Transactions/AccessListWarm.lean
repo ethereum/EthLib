@@ -7,21 +7,23 @@ public import EthLib.Execution.Proofs.Transactions.Process
 public import EthLib.Execution.Proofs.Transactions.RefundStack
 
 /-!
-# Proofs: the access list of a transaction stays warm in every frame of its message
+# Proofs: the initial addresses and storage keys stay warm through a transaction
 
-From Berlin, the access list starts accessed, and every frame that the message reaches keeps it.
+From Berlin, the addresses and storage keys warm at the start stay warm in every reached frame.
 
-In a run that succeeds, so does every frame that the run of the message steps.
+In a successful run this covers every frame that takes a step.
 
-So does each caller that waits for a message, and the result carries to the whole transaction.
+Each waiting caller also keeps the access list warm.
 
 Sources:
 
 - [EIP-2929, Specification][eip2929]: the price of a cold and of a warm access, and the revert.
 - [EIP-2930, Specification][eip2930]: the access list starts accessed.
+- [EIP-3651, Specification][eip3651]: the beneficiary starts warm from Shapella.
 
 [eip2929]: https://eips.ethereum.org/EIPS/eip-2929#specification
 [eip2930]: https://eips.ethereum.org/EIPS/eip-2930#specification
+[eip3651]: https://eips.ethereum.org/EIPS/eip-3651#specification
 -/
 
 @[expose] public section
@@ -74,6 +76,25 @@ theorem accessesLe_of_runReaches {chainId : Nat} {message : Message fork}
     substate.AccessesLe reached.substate := by
   refine (accessesLe_prepareFirstFrame prepared).trans ?_
   rcases starts with rfl | rfl <;> exact reach.accessesLe
+
+/-- Every address warm at the start stays warm in each reached frame of a call or creation.
+
+From Berlin this includes the sender, the target, the precompiles and the access list addresses.
+
+From Shapella it also includes the beneficiary. -/
+theorem accessAddress_fst_of_mem_startAccessedAddresses {chainId : Nat}
+    {message : Message fork} {state : State.TransactionState}
+    {coinbase sender target : Address} {tx : Transaction}
+    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    {start : BurnStart fork Meter} {reached : Evm fork Meter} {address : Address}
+    (prepared : prepareFirstFrame (Meter := Meter) chainId message state
+      (startSubstate fork coinbase sender target tx) auths paid = .ok first)
+    (starts : start = .call first.message first.state first.substate first.meter ∨
+      start = .create first.message first.state first.substate first.meter)
+    (reach : RunReaches fork Meter start reached)
+    (mem : address ∈ startAccessedAddresses fork coinbase sender target tx) :
+    (accessAddress reached address).1 = false :=
+  accessAddress_fst_of_mem ((accessesLe_of_runReaches prepared starts reach).addresses _ mem)
 
 omit [GasMeter Meter] in
 /-- A storage key that the access list names is warm in a frame that holds the starting accesses. -/
@@ -244,8 +265,42 @@ theorem processTransactionWith_inv_of_accessListWarm (inv : σ → Prop)
       (fun refund => modify (authorize refund)) s = .ok r) :
     inv r.2 :=
   processTransactionWith_inv_of_firstFrameRuns inv f env block included tx precompiles lifted
-    authorize authorizes (fun _ _ _ _ _ _ prepared _ _ start h => h.elim
+    authorize authorizes (fun _ _ _ _ _ _ _ prepared _ _ start h => h.elim
       (processMessageWith_inv_of_accessListWarm prepared inv f keeps ends start)
       (processCreateMessageWith_inv_of_accessListWarm prepared inv f keeps ends start)) start run
+
+/-- A record keeps an invariant when each step keeps it while the initial addresses are warm.
+
+It must also keep it at the end of each message and at any refund of the authorizations.
+
+For a creation, the target uses the sender's nonce before the transaction increments it.
+
+From Hegotá the transaction fails, so this says nothing there. -/
+theorem processTransactionWith_inv_of_startAddressesWarm (inv : σ → Prop)
+    (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
+    (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
+    (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
+    (keeps : ∀ {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) result s target,
+      messageTarget included.sender
+        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx = .ok target →
+      (∀ a ∈ startAccessedAddresses fork env.coinbase included.sender target tx,
+        (accessAddress evm a).1 = false) → inv s → inv (f (.step evm result) s))
+    (ends : ∀ {Meter : Type} [GasMeter Meter] (child : Evm fork Meter) s, inv s →
+      inv (f (.ended child) s))
+    (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    {s : σ} (start : inv s) {r : TransactionOutput × σ}
+    (run : processTransactionWith (M := StateT σ (Except EvmError))
+      (fun event => modify (f event)) env block included tx precompiles lifted
+      (fun refund => modify (authorize refund)) s = .ok r) :
+    inv r.2 :=
+  -- Every step is reached from the first frame, even after a nested call reverts.
+  processTransactionWith_inv_of_firstFrameRuns inv f env block included tx precompiles lifted
+    authorize authorizes (fun _ _ target _ ht _ _ prepared _ _ start h => h.elim
+      (processMessageWith_inv_of_reaches inv f (fun _ _ _ reach => keeps _ _ _ target ht
+        fun _ mem => accessAddress_fst_of_mem_startAccessedAddresses prepared (.inl rfl) reach mem)
+        ends _ start)
+      (processCreateMessageWith_inv_of_reaches inv f (fun _ _ _ reach => keeps _ _ _ target ht
+        fun _ mem => accessAddress_fst_of_mem_startAccessedAddresses prepared (.inr rfl) reach mem)
+        ends _ start)) start run
 
 end EthLib.Execution.Transactions

@@ -1097,6 +1097,8 @@ It does so when each run of a first frame prepared from the message of the trans
 
 That message starts at depth 0, with the execution gas of the transaction.
 
+Its target is the recipient, or the address from the sender's nonce before the transaction.
+
 The first frame is prepared from the starting substate of the transaction and its authorizations.
 
 The record of the refund of the authorizations must keep the invariant at any refund. -/
@@ -1105,7 +1107,10 @@ theorem runTransactionWith_inv_of_firstFrameRuns
     (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
     (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
     (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
-    (runs : ∀ (message : Message fork) state target first, message.depth = 0 →
+    (runs : ∀ (message : Message fork) state target first,
+      messageTarget included.sender
+        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx = .ok target →
+      message.depth = 0 →
       message.gas = (allocateGas fork tx included.intrinsicGas lifted).execution →
       prepareFirstFrame (Meter := Meter) env.chainId.toNat message state
         (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
@@ -1117,12 +1122,12 @@ theorem runTransactionWith_inv_of_firstFrameRuns
       (fun refund => modify (authorize refund)) s = .ok r) :
     inv r.2 := by
   rw [runTransactionWith] at run
-  obtain ⟨target, -, run⟩ := liftExcept_bind_eq_ok run
+  obtain ⟨target, ht, run⟩ := liftExcept_bind_eq_ok run
   obtain ⟨state, -, run⟩ := liftExcept_bind_eq_ok run
   obtain ⟨message, hm, run⟩ := liftExcept_bind_eq_ok run
   obtain ⟨⟨output, s'⟩, hcall, run⟩ := Base.stateT_bind_eq_ok run
   have back : inv s' := processMessageCallWith_inv_of_firstFrameRuns inv f authorize authorizes
-    (runs _ state target · (by simp only [depth_transactionMessage hm])
+    (runs _ state target · ht (by simp only [depth_transactionMessage hm])
       (by simp only [gas_transactionMessage hm])) start hcall
   obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
   obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
@@ -1135,6 +1140,8 @@ It does so when each run of a first frame prepared from the message of the trans
 
 That message starts at depth 0, with the execution gas of the transaction.
 
+Its target is the recipient, or the address from the sender's nonce before the transaction.
+
 The first frame is prepared from the starting substate of the transaction and its authorizations.
 
 The record of the refund of the authorizations must keep the invariant at any refund.
@@ -1146,7 +1153,10 @@ theorem processTransactionWith_inv_of_firstFrameRuns (inv : σ → Prop)
     (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
     (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
     (runs : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] (message : Message fork)
-      state target (first : FirstFrame fork Meter), message.depth = 0 →
+      state target (first : FirstFrame fork Meter),
+      messageTarget included.sender
+        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx = .ok target →
+      message.depth = 0 →
       message.gas = (allocateGas fork tx included.intrinsicGas lifted).execution →
       prepareFirstFrame (Meter := Meter) env.chainId.toNat message state
         (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
