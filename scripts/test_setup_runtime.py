@@ -17,8 +17,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parent.parent
 
 
-# The script tests run without setuptools.
-# Stop before the compiler would run.
+# Stands in for setuptools' build_ext, which the script tests lack, and skips the compiler.
 class BuildExt(SimpleNamespace):
     def run(self) -> None:
         pass
@@ -33,8 +32,21 @@ class SetupRuntimeTests(unittest.TestCase):
         self.lean = self.root / ".lake/build/lib/lean"
         tree = ast.parse((ROOT / "setup.py").read_text(encoding="utf-8"))
         helpers: list[ast.stmt] = [
-            node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+            node
+            for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+            and node.name
+            in (
+                "_collect_lean_objects",
+                "_should_run_lake",
+                "_enable_parallel_compile",
+                "_native_link_args",
+                "_lean_runtime_link",
+                "LakeThenBuild",
+                "_make_extension",
+            )
         ]
+        self.assertEqual(len(helpers), 7)
         self.namespace: dict[str, Any] = {
             "json": json,
             "os": os,
@@ -86,34 +98,22 @@ class SetupRuntimeTests(unittest.TestCase):
         self.write_module("EthLib.Base.Proofs.Other")
         self.assertEqual(self.collect(), sorted(map(str, [root, probe, value])))
 
-    def test_rebuild_depends_on_headers_runtime_objects_and_archives(self) -> None:
-        root = self.write_module(
-            "EthLib.Exports",
-            [
-                ["EthLib.Base.Exports.Probe", False, False, False],
-                ["EthLib.Base.Proofs.Laws", False, False, True],
-            ],
-        )
-        probe = self.write_module(
-            "EthLib.Base.Exports.Probe", [["EthLib.Base.Value", False, False, False]]
-        )
+    def test_depends_lists_headers_runtime_objects_and_archives(self) -> None:
+        root = self.write_module("EthLib.Exports", [["EthLib.Base.Value", False, False, False]])
         value = self.write_module("EthLib.Base.Value")
-        self.write_module("EthLib.Base.Proofs.Laws")
-        self.write_module("EthLib.Base.Unreachable")
         archive = self.root / "lib/libgmp.a"
         archive.parent.mkdir()
         archive.touch()
 
         self.namespace["_lean_sysroot"] = lambda: self.root
         ext = self.namespace["_make_extension"]()
-        ext.depends = getattr(ext, "depends", [])
         ext.library_dirs = []
         ext.runtime_library_dirs = []
         build = self.namespace["LakeThenBuild"](extensions=[ext], build_temp=self.root / "build")
         with patch.dict(os.environ, {"ETHLIB_SKIP_LAKE": "1"}):
             build.run()
 
-        objects = [*sorted(map(str, [root, probe, value])), str(archive)]
+        objects = [*sorted(map(str, [root, value])), str(archive)]
         self.assertEqual(ext.extra_objects, objects)
         self.assertCountEqual(
             ext.depends, ["bindings/python/wrappers.h", "bindings/python/docstrings.h", *objects]

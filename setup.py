@@ -181,7 +181,7 @@ class LakeThenBuild(build_ext):
             if str(sysroot / "include") not in ext.include_dirs:
                 ext.include_dirs.append(str(sysroot / "include"))
             ext.extra_objects = _collect_lean_objects() + runtime_objs
-            # setuptools 84.2.1, build_ext.build_extension, checks only sources and depends.
+            # setuptools 84.2.1, _distutils build_ext: only sources and depends decide a rebuild.
             ext.depends.extend(ext.extra_objects)
             ext.extra_link_args = list(ext.extra_link_args or []) + native_link_args
             for d in library_dirs:

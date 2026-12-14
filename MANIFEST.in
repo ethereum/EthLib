@@ -1,5 +1,4 @@
-# A wheel built from the source distribution needs the Lean sources and
-# build descriptors for Lake and both headers for the C extension.
+# Files the sdist needs that setuptools leaves out; the extension's depends adds both headers.
 
 include lakefile.lean
 include lake-manifest.json
@@ -7,8 +6,6 @@ include lean-toolchain
 include uv.lock
 include .python-version
 include EthLib/Cryptography/Unicode/LICENSE
-include bindings/python/wrappers.h
-include bindings/python/docstrings.h
 
 recursive-include EthLib *.lean
 include EthLib.lean
