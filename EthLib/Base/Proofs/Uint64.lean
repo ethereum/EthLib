@@ -44,13 +44,18 @@ theorem addChecked_of_lt {a b : UInt64} (h : a.toNat + b.toNat < 2 ^ 64) :
     addChecked a b = .ok (a + b) :=
   addChecked_ok_iff.mpr ⟨h, toNat_add_of_lt h⟩
 
-/-- A sum fails only by an overflow. -/
-theorem addChecked_error {a b : UInt64} {error : ArithError}
-    (failed : addChecked a b = .error error) : error = .overflow := by
-  unfold addChecked at failed
-  split at failed
-  · cases failed
-  · exact (Except.error.inj failed).symm
+/-- The sum fails exactly when it is at least `2^64`, and then by an overflow. -/
+theorem addChecked_eq_error_iff {a b : UInt64} {error : ArithError} :
+    addChecked a b = .error error ↔ 2 ^ 64 ≤ a.toNat + b.toNat ∧ error = .overflow := by
+  unfold addChecked
+  split
+  · rename_i fits
+    simp only [reduceCtorEq, false_iff, not_and]
+    intro big
+    omega
+  · rename_i big
+    simp only [Except.error.injEq, eq_comm (a := ArithError.overflow)]
+    exact ⟨fun same => ⟨by omega, same⟩, fun held => held.2⟩
 
 /-- A 64-bit integer that is nonzero on naturals is nonzero. -/
 theorem ne_zero_of_neZero_toNat {n : UInt64} [NeZero n.toNat] : n ≠ 0 :=
@@ -197,13 +202,18 @@ theorem mulChecked_of_lt {a b : UInt64} (h : a.toNat * b.toNat < 2 ^ 64) :
     mulChecked a b = .ok (a * b) :=
   mulChecked_ok_iff.mpr ⟨h, by rw [UInt64.toNat_mul, Nat.mod_eq_of_lt h]⟩
 
-/-- A product fails only by an overflow. -/
-theorem mulChecked_error {a b : UInt64} {error : ArithError}
-    (failed : mulChecked a b = .error error) : error = .overflow := by
-  unfold mulChecked at failed
-  split at failed
-  · cases failed
-  · exact (Except.error.inj failed).symm
+/-- The product fails exactly when it is at least `2^64`, and then by an overflow. -/
+theorem mulChecked_eq_error_iff {a b : UInt64} {error : ArithError} :
+    mulChecked a b = .error error ↔ 2 ^ 64 ≤ a.toNat * b.toNat ∧ error = .overflow := by
+  unfold mulChecked
+  split
+  · rename_i fits
+    simp only [reduceCtorEq, false_iff, not_and]
+    intro big
+    omega
+  · rename_i big
+    simp only [Except.error.injEq, eq_comm (a := ArithError.overflow)]
+    exact ⟨fun same => ⟨by omega, same⟩, fun held => held.2⟩
 
 /-- The quotient succeeds exactly when `b ≠ 0`, and then it is the quotient on `Nat`. -/
 theorem divChecked_ok_iff {a b c : UInt64} :

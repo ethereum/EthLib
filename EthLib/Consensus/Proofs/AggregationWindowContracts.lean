@@ -239,10 +239,9 @@ private theorem committeeWindowPosition_error_cases {outOfRange error : Accessor
     rcases bind_eq_error failed with lastFailed | ⟨last, lastOk, rest⟩
     · -- The last epoch of the lookahead does not fit, so every epoch is at most that sum.
       obtain ⟨cause, lastError, rfl⟩ := mapError_eq_error lastFailed
-      have big : ¬(getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64 :=
-        fun fits => by rw [addChecked_of_lt fits] at lastError; cases lastError
+      obtain ⟨big, overflow⟩ := addChecked_eq_error_iff.mp lastError
       have epochLt := (computeEpochAtSlot preset slot).toNat_lt
-      exact Or.inr ⟨by rw [addChecked_error lastError], current, by omega⟩
+      exact Or.inr ⟨by rw [overflow], current, by omega⟩
     · by_cases within : computeEpochAtSlot preset slot ≤ last
       · -- Inside the window, each step of the position fails only by an overflow.
         simp only [within, ↓reduceIte] at rest
@@ -252,19 +251,19 @@ private theorem committeeWindowPosition_error_cases {outOfRange error : Accessor
         rcases bind_eq_error rest with offsetFailed | ⟨offset, -, positionFailed⟩
         · obtain ⟨cause, offsetError, rfl⟩ := mapError_eq_error offsetFailed
           rcases bind_eq_error offsetError with spreadFailed | ⟨spread, -, productFailed⟩
-          · rw [addChecked_error spreadFailed]
-          · rw [mulChecked_error productFailed]
+          · rw [(addChecked_eq_error_iff.mp spreadFailed).2]
+          · rw [(mulChecked_eq_error_iff.mp productFailed).2]
         · obtain ⟨cause, positionError, rfl⟩ := mapError_eq_error positionFailed
-          rw [addChecked_error positionError]
+          rw [(addChecked_eq_error_iff.mp positionError).2]
       · -- Past the last epoch of the lookahead, the slot is out of range.
         simp only [within, ↓reduceIte] at rest
         obtain ⟨-, lastNat⟩ := addChecked_ok_iff.mp (mapError_ok_iff.mp lastOk)
         have past := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp within)
         exact Or.inl ⟨(Except.error.inj rest).symm, Or.inr (by omega)⟩
 
-/-- A slot has no position in a window of committees exactly when a check of the position fails.
+/-- A slot has no position in a window of committees exactly in two cases, each with its error.
 
-Either its epoch is outside the window, or it is from the current epoch on and a sum overflows. -/
+Its epoch is outside the window, or from the current epoch on, a sum or the product overflows. -/
 theorem committeeWindowPosition_eq_error_iff {outOfRange error : AccessorError}
     {state : BeaconState preset fork} {slot : Slot} :
     committeeWindowPosition outOfRange state slot = .error error ↔
