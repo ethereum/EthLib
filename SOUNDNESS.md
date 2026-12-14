@@ -4651,6 +4651,10 @@ So it counts the epochs of the blob schedule.
 `mayDisconnect` says when a node may leave a peer for its fork entries.
 
 `computeForkDigest_of_lt_nextForkEpoch` (`Consensus/Proofs/Enr.lean`) states that the digest is the same at every epoch from the current one up to the next fork epoch.
+`enrForkId_eq_of_lt_nextDigestEpoch` and `nextForkDigest_eq_of_lt_nextDigestEpoch` state that the whole `eth2` and `nfd` values are the same from an epoch up to its next digest epoch, BPO epochs included.
+With no fork planned, `nextForkDigest_eq_of_nextDigestEpoch_eq_none` states that the `nfd` value stays the same at every later epoch.
+`enrForkId_eq_of_nextDigestEpoch_eq_none` states that the `eth2` value stays the same up to the far future epoch.
+That bound is needed: at the far future epoch, a fork left at that epoch starts, and the digest and the version read it.
 A next digest epoch that is the first epoch of no consensus fork is a BPO epoch.
 `nextForkVersion_of_nextDigestEpoch` states that before such an epoch, the next version is the current one.
 `readConsensusEntries_consensusPairs` states that a node reading a record built from these pairs, at the writer's fork and with the count of attestation subnets of the writer's configuration, gets back the values written.

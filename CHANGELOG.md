@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the `eth2` and `nfd` values that a node writes stay the same up to the next epoch at which the digest can change ([#6271](https://github.com/ethereum/EthLib/pull/6271)).
+  `Consensus/Proofs/Enr.lean`: `nextDigestEpoch_eq_of_lt` (new) shows that the next digest epoch is the same at every epoch from an epoch up to it.
+  `enrForkId_eq_of_lt_nextDigestEpoch` and `nextForkDigest_eq_of_lt_nextDigestEpoch` (new, same file) show that the two values are the same at every such epoch, BPO epochs included.
+  With no fork planned, `nextDigestEpoch_eq_none_of_le` and `nextForkDigest_eq_of_nextDigestEpoch_eq_none` (new, same file) show that none is planned and the `nfd` value stays the same at every later epoch.
+  `enrForkId_eq_of_nextDigestEpoch_eq_none` (new, same file) shows that the `eth2` value then stays the same up to the far future epoch.
 - In Lean, the choice of the heaviest weighted node, the step that LMD-GHOST uses to pick a child, keeps its block root under any order of the list ([#6252](https://github.com/ethereum/EthLib/pull/6252)).
   `chooseHeaviest_root_eq_of_perm` (new, `Consensus/Proofs/ForkChoice/Head.lean`) states it for any permutation of the weighted nodes.
   `chooseHeaviest_eq_of_perm` (new, same file) keeps the whole chosen node when tied entries name the same node.
