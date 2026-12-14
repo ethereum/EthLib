@@ -10,7 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the first failed check of a point evaluation call, and from Dencun the call at address `0x0a`, by EIP-4844 ([#6308](https://github.com/ethereum/EthLib/pull/6308)).
-  `Execution/Proofs/Evm/Precompiles/PointEvaluation.lean`: `PointEvaluation.pointEvaluation_eq_error_iff` (new) gives every error of a call: a wrong length, then too little gas, then a versioned hash that does not name the commitment, then an error or a rejection of the proof check.
+  `Execution/Proofs/Evm/Precompiles/PointEvaluation.lean`: `PointEvaluation.pointEvaluation_eq_error_iff` (new) gives every error of a call.
+  The checks come in the order length, gas, versioned hash, then the proof check, which can fail or reject.
   `PointEvaluation.pointEvaluation_eq_invalidInputLength_iff`, `pointEvaluation_eq_outOfGas_iff`, `pointEvaluation_eq_versionedHashMismatch_iff` and `pointEvaluation_eq_proofRejected_iff` (new) give each of these errors on its own, and `pointEvaluation_versionedHashMismatch` (new) gives the hash error.
   `PointEvaluation.verifyKzgProof_eq_invalidCommitment_iff`, `verifyKzgProof_eq_invalidFieldElement_iff`, `verifyKzgProof_eq_invalidProof_iff` and `verifyKzgProof_eq_invalidTrustedSetup_iff` (new) show that the proof check decodes the commitment, `z`, `y`, the proof and `[tau]_2` in that order, and reports the first that fails.
   `PointEvaluation.verifyKzgProof_ne_invalidTrustedSetup` (new) shows that the setup error never happens when the embedded setup decodes.

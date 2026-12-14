@@ -265,7 +265,7 @@ theorem verifyKzgProof_eq_invalidProof_iff {p : Bytes48} :
   simp [verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff, mapError_ok_iff,
     pure, Except.pure]
 
-/-- After the input decodes, a setup error means that `[tau]_2` fails to decode. -/
+/-- After the input decodes, the verifier reports a setup error exactly when `[tau]_2` fails. -/
 theorem verifyKzgProof_eq_invalidTrustedSetup_iff :
     verifyKzgProof commitment z y proof = .error .invalidTrustedSetup ↔
       ∃ C : G1, validateKzgG1Point commitment = .ok C ∧
@@ -276,7 +276,9 @@ theorem verifyKzgProof_eq_invalidTrustedSetup_iff :
   simp [verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff, mapError_ok_iff,
     pure, Except.pure]
 
-/-- When the embedded setup decodes, the verifier never reports a setup error. -/
+/-- The verifier never reports a setup error.
+
+It assumes that the embedded setup decodes, as the other theorems about that setup do. -/
 theorem verifyKzgProof_ne_invalidTrustedSetup {s : TrustedSetup} (hs : TrustedSetup.ofHex = .ok s) :
     verifyKzgProof commitment z y proof ≠ .error .invalidTrustedSetup := by
   rw [Ne, verifyKzgProof_eq_invalidTrustedSetup_iff,
@@ -294,7 +296,9 @@ theorem verifyKzgProof_eq_ok_iff_decode {b : Bool} :
                 verifyKzgProofWith tau C zF yF P = b := by
   simp [verifyKzgProof, bind_ok_iff, mapError_ok_iff, pure, Except.pure]
 
-/-- Every verifier error comes from decoding an input or the trusted setup point. -/
+/-- Every verifier error comes from decoding an input or the trusted setup point.
+
+It sums up the four characterizations of the decoding errors. -/
 theorem verifyKzgProof_error_cases {err : PointEvaluationError}
     (h : verifyKzgProof commitment z y proof = .error err) :
     (∃ c, err = .invalidCommitment c) ∨ (∃ v, err = .invalidFieldElement v) ∨
