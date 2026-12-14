@@ -2406,6 +2406,10 @@ After a creation with no error the return data is empty, and otherwise it is the
 It needs the output to hold at most 24576 bytes (EIP-170), and from London not to start with `0xEF` (EIP-3541).
 `Logic.depositCode_of_prefix` proves that from London an output that starts with `0xEF` fails with all the gas taken, the state put back and no output.
 `Logic.depositCode_of_outOfGas` proves that an output too long or too dear fails the same way, out of gas.
+From Glamsterdam, `Logic.depositCode_of_maxCodeSize_lt` proves that an output of more than 65536 bytes (EIP-7954) that does not start with `0xEF` fails out of gas before any charge.
+`Logic.depositCode_of_chargeCodeDeposit_ok` proves that an output of at most 65536 bytes that does not start with `0xEF` deposits once its charge succeeds.
+`Logic.chargeCodeDeposit_ok_iff` proves when this charge succeeds, on the meter of EIP-8037.
+The gas left must pay the hash of the code, and the reservoir with the rest of the gas left must pay its state gas.
 These rules hold beyond one deposit, at each fork where they apply.
 A call or a creation writes only code that meets the code-size cap of its fork and, from London, the `0xEF` rule (`keepsCodeRules_processMessage`, `Proofs/Evm/Call/CodeRules.lean`).
 A transaction whose type exists at its fork writes only such code, or from Pectra a delegation indicator of EIP-7702 (`codeRules_processTransaction`, `Proofs/Transactions/CodeRules.lean`).

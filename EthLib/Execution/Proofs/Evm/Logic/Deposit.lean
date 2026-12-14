@@ -7,11 +7,18 @@ public import EthLib.Execution.Proofs.Evm.Logic.Callee
 /-!
 # Proofs: the deposit of the code of a creation
 
-The frame that ends the init code of a creation deposits its output as the code of the new account.
+When a creation deposits the output of its init code as code, and what it pays.
 
-The rules here hold from Berlin to the fork before Glamsterdam, with one counter of gas.
+The rules from Glamsterdam hold for every gas meter, and the others for one counter of gas.
 
-Sources: EIP-170 and EIP-3541.
+Sources: [EIP-170][eip170], [EIP-3541][eip3541], [EIP-7954][eip7954] and [EIP-8037][eip8037].
+
+EIP-7954 and EIP-8037 are in Last Call.
+
+[eip170]: https://eips.ethereum.org/EIPS/eip-170#specification
+[eip3541]: https://eips.ethereum.org/EIPS/eip-3541#specification
+[eip7954]: https://eips.ethereum.org/EIPS/eip-7954#specification
+[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#parameter-changes
 -/
 
 @[expose] public section
@@ -50,7 +57,7 @@ theorem depositCode_of_ok (hfork : .berlin ≤ fork) (hglam : fork < .glamsterda
   refine ⟨state', hset, ?_⟩
   have hp : ¬(fork ≥ .london ∧ evm.output[0]? = some 0xef) := fun ⟨h1, h2⟩ => hprefix h1 h2
   simp [depositCode, herr, hp, hng, chargeCodeDeposit, GasMeter.charge, Nat.not_lt.mpr hgas,
-    maxCodeSize, gasSchedule, hsd, Nat.not_lt.mpr hsize, hset, Except.mapError, bind, Except.bind,
+    maxCodeSize_eq, hsd, Nat.not_lt.mpr hsize, hset, Except.mapError, bind, Except.bind,
     pure, Except.pure]
 
 /-- From London, an output that starts with `0xEF` fails to deposit.
@@ -91,8 +98,80 @@ theorem depositCode_of_outOfGas (hfork : .berlin ≤ fork) (hglam : fork < .glam
   · simp [depositCode, herr, hp, hng, chargeCodeDeposit, GasMeter.charge, hg, hby, hho,
       GasMeter.exhaust]
   · have hs : 24576 < evm.output.size := hbad.resolve_right hg
-    simp [depositCode, herr, hp, hng, chargeCodeDeposit, GasMeter.charge, hg, maxCodeSize,
-      gasSchedule, hsd, hs, hby, GasMeter.exhaust]
+    simp [depositCode, herr, hp, hng, chargeCodeDeposit, GasMeter.charge, hg, maxCodeSize_eq,
+      hsd, hs, hby, GasMeter.exhaust]
+
+/-- From Glamsterdam, an output of more than 65536 bytes fails to deposit, before any charge.
+
+The output does not start with `0xEF`.
+
+The frame halts out of gas, with the state from before the creation and no output. -/
+theorem depositCode_of_maxCodeSize_lt {Meter : Type} [GasMeter Meter]
+    (hglam : .glamsterdam ≤ fork) {snapshot : TransactionState} {evm : Evm fork Meter}
+    (herr : evm.error = none) (hprefix : evm.output[0]? ≠ some 0xef)
+    -- The limit of 65536 bytes is from EIP-7954.
+    (hsize : 65536 < evm.output.size) :
+    depositCode fork snapshot evm = .ok { evm with
+      state := evm.state.restoreTxState snapshot, gas := GasMeter.exhaust evm.gas,
+      output := .empty, error := some .outOfGas } := by
+  have hby : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hglam
+  have hp : ¬(fork ≥ .london ∧ evm.output[0]? = some 0xef) := fun h => hprefix h.2
+  have hoversize : (maxCodeSize fork).any (· < evm.output.size) = true := by
+    rw [maxCodeSize_eq, ite_eq_left hglam, Option.any_some, decide_eq_true_eq]
+    exact hsize
+  simp only [depositCode, herr, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+    ite_eq_right hp, ite_eq_left (And.intro hglam hoversize), ite_eq_left hby]
+
+/-- From Glamsterdam, an output of at most 65536 bytes deposits once its charge succeeds.
+
+The output does not start with `0xEF`.
+
+The deposit takes the meter after the charge and sets the code of the current account. -/
+theorem depositCode_of_chargeCodeDeposit_ok {Meter : Type} [GasMeter Meter]
+    (hglam : .glamsterdam ≤ fork) {snapshot : TransactionState} {evm : Evm fork Meter}
+    (herr : evm.error = none) (hprefix : evm.output[0]? ≠ some 0xef)
+    (hfit : evm.output.size ≤ 65536) {gas' : Meter}
+    (hcharge : chargeCodeDeposit fork evm.gas evm.output.size = .ok gas') :
+    ∃ state', evm.state.setCode fork evm.message.currentTarget evm.output = .ok state' ∧
+      depositCode fork snapshot evm = .ok { evm with gas := gas', state := state' } := by
+  obtain ⟨state', hset⟩ := State.TransactionState.setCode_isOk fork evm.state
+    evm.message.currentTarget evm.output
+  refine ⟨state', hset, ?_⟩
+  have hp : ¬(fork ≥ .london ∧ evm.output[0]? = some 0xef) := fun h => hprefix h.2
+  have hfits : ¬((maxCodeSize fork).any (· < evm.output.size) = true) := by
+    rw [maxCodeSize_eq, ite_eq_left hglam, Option.any_some, decide_eq_true_eq]
+    exact Nat.not_lt.mpr hfit
+  have hskip : ¬(fork ≥ .glamsterdam ∧ (maxCodeSize fork).any (· < evm.output.size)) :=
+    fun h => hfits h.2
+  simp only [depositCode, herr, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+    ite_eq_right hp, ite_eq_right hskip, hcharge, ite_eq_right hfits, hset,
+    Except.mapError, bind, Except.bind, pure, Except.pure]
+
+/-- From Glamsterdam, the deposit charge succeeds exactly when the meter can pay both parts.
+
+The gas left pays 6 gas a word to hash the code.
+
+The reservoir, then the rest of the gas left, pays 1530 state gas a byte. -/
+theorem chargeCodeDeposit_ok_iff (hglam : .glamsterdam ≤ fork) (meter : StateGasMeter)
+    (size : Nat) :
+    (∃ after, chargeCodeDeposit fork meter size = .ok after) ↔
+      OPCODE_KECCAK256_PER_WORD * wordCount size ≤ meter.gasLeft ∧
+        size * CPSB ≤
+          meter.reservoir + (meter.gasLeft - OPCODE_KECCAK256_PER_WORD * wordCount size) := by
+  simp only [chargeCodeDeposit, ite_eq_left hglam, GasMeter.charge, GasMeter.chargeState,
+    StateGasMeter.charge, StateGasMeter.chargeState]
+  by_cases h1 : meter.gasLeft < OPCODE_KECCAK256_PER_WORD * wordCount size
+  · simp [h1, bind, Except.bind]
+    omega
+  · simp only [h1, ↓reduceIte, bind, Except.bind]
+    by_cases h2 : size * CPSB ≤ meter.reservoir
+    · simp [h2]
+      omega
+    · by_cases h3 : size * CPSB ≤
+          meter.reservoir + (meter.gasLeft - OPCODE_KECCAK256_PER_WORD * wordCount size)
+      · simp [h2, h3]
+        omega
+      · simp [h2, h3]
 
 /-- A creation with no value and no precompile ends as its init code ends, then deposits.
 

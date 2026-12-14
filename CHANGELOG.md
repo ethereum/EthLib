@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two cases of the deposit of the code of a creation from Glamsterdam, and when its charge succeeds ([#6276](https://github.com/ethereum/EthLib/pull/6276)).
+  `Execution/Proofs/Evm/Logic/Deposit.lean`: `depositCode_of_maxCodeSize_lt` (new) shows that an output of more than 65536 bytes that does not start with `0xEF` fails out of gas before any charge.
+  `depositCode_of_chargeCodeDeposit_ok` (new) shows that an output of at most 65536 bytes that does not start with `0xEF` deposits once its charge succeeds.
+  `chargeCodeDeposit_ok_iff` (new) shows when that charge succeeds, on the meter of EIP-8037.
+  The gas left must pay 6 gas a word for the hash, and the reservoir with the rest of the gas left must pay 1530 state gas a byte.
+  `maxCodeSize_eq` (new, `Execution/Proofs/Evm/Gas/Prices.lean`) gives the code-size limit of each fork.
+  No existing statement changes.
+
 - In Lean, what the pending deposits of an epoch do after a prefix of deposits to validators that exit and are not withdrawn ([#6275](https://github.com/ethereum/EthLib/pull/6275)).
   `Consensus/Proofs/Transition/EpochPending.lean`: `processPendingDeposits_carries_available_of_exiting_prefix_below_limit` (new) shows that a deposit beyond the churn stops the pass after such a prefix shorter than the per-epoch limit.
   The deposit does not wait, and its validator neither exits nor is withdrawn.
