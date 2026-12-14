@@ -10,6 +10,8 @@ public import EthLib.Consensus.Proofs.ForkChoice.Store
 
 These proofs cover the children of a node, their weights, the boost and the walk to the head.
 
+The heaviest of a list of weighted nodes keeps its root under any order of the list.
+
 At every fork, the head descends from the justified block.
 
 The head has no child among the viable nodes, so the walk stops only at a leaf.
@@ -86,6 +88,24 @@ theorem foldl_heavier_ge (first : WeightedNode) (rest : List WeightedNode) :
     · exact Std.TransCmp.isGE_trans (step _ List.mem_cons_self) (heavier_ge_right _ _)
     · exact step x (List.mem_cons_of_mem _ mem)
 
+/-- The fold keeps its first entry when no element of the list is above it. -/
+theorem foldl_heavier_eq_of_maximal {first : WeightedNode} {rest : List WeightedNode}
+    (maximal : ∀ x ∈ rest, (compareWeighted first x).isGE) :
+    rest.foldl heavier first = first := by
+  induction rest with
+  | nil => rfl
+  | cons x rest ih =>
+    have keepsFirst : heavier first x = first := by
+      unfold heavier
+      split
+      · rename_i smaller
+        have ge := maximal x List.mem_cons_self
+        rw [smaller] at ge
+        exact absurd ge (by decide)
+      · rfl
+    rw [List.foldl_cons, keepsFirst]
+    exact ih fun y mem => maximal y (List.mem_cons_of_mem x mem)
+
 /-- The choice returns the node of an element of the list, and no element is above it. -/
 theorem chooseHeaviest_some {weighted : List WeightedNode} {chosen : ForkChoiceNode}
     (found : chooseHeaviest weighted = some chosen) :
@@ -101,6 +121,78 @@ theorem chooseHeaviest_some {weighted : List WeightedNode} {chosen : ForkChoiceN
 theorem chooseHeaviest_eq_none {weighted : List WeightedNode} :
     chooseHeaviest weighted = none ↔ weighted = [] := by
   cases weighted <;> simp [chooseHeaviest]
+
+/-! ## The order of the weighted nodes -/
+
+/-- Two weighted nodes compare equal exactly when their weights, roots and tiebreakers agree. -/
+theorem compareWeighted_eq_eq_iff {a b : WeightedNode} :
+    compareWeighted a b = .eq ↔
+      a.2.1 = b.2.1 ∧ a.1.root = b.1.root ∧ a.2.2 = b.2.2 := by
+  simp only [compareWeighted, compareLex, compareOn, Ordering.then_eq_eq,
+    Std.LawfulEqCmp.compare_eq_iff_eq]
+
+/-- A projection that agrees on tied entries gives the same result after a permutation. -/
+private theorem chooseHeaviest_map_eq_of_perm {α : Type} (project : ForkChoiceNode → α)
+    {weighted reordered : List WeightedNode} (perm : weighted.Perm reordered)
+    (agree : ∀ a ∈ weighted, ∀ b ∈ weighted, compareWeighted a b = .eq →
+      project a.1 = project b.1) :
+    (chooseHeaviest weighted).map project = (chooseHeaviest reordered).map project := by
+  cases left : chooseHeaviest weighted with
+  | none =>
+    rw [chooseHeaviest_eq_none.mp left] at perm
+    rw [chooseHeaviest_eq_none.mpr perm.nil_eq.symm]
+  | some a =>
+    cases right : chooseHeaviest reordered with
+    | none =>
+      rw [chooseHeaviest_eq_none.mp right] at perm
+      rw [chooseHeaviest_eq_none.mpr perm.eq_nil] at left
+      cases left
+    | some b =>
+      obtain ⟨keyA, memA, maxA⟩ := chooseHeaviest_some left
+      obtain ⟨keyB, memB, maxB⟩ := chooseHeaviest_some right
+      have tied := Std.OrientedCmp.isGE_antisymm (maxA _ (perm.mem_iff.mpr memB))
+        (maxB _ (perm.mem_iff.mp memA))
+      exact congrArg some (agree _ memA _ (perm.mem_iff.mpr memB) tied)
+
+/-- Permuting the weighted nodes preserves the chosen block root. -/
+theorem chooseHeaviest_root_eq_of_perm {weighted reordered : List WeightedNode}
+    (perm : weighted.Perm reordered) :
+    (chooseHeaviest weighted).map ForkChoiceNode.root =
+      (chooseHeaviest reordered).map ForkChoiceNode.root :=
+  chooseHeaviest_map_eq_of_perm ForkChoiceNode.root perm
+    fun _ _ _ _ tied => (compareWeighted_eq_eq_iff.mp tied).2.1
+
+/-- Permuting the weighted nodes preserves the choice when tied entries name the same node. -/
+theorem chooseHeaviest_eq_of_perm {weighted reordered : List WeightedNode}
+    (perm : weighted.Perm reordered)
+    (sameNode : ∀ a ∈ weighted, ∀ b ∈ weighted, compareWeighted a b = .eq → a.1 = b.1) :
+    chooseHeaviest weighted = chooseHeaviest reordered := by
+  simpa using chooseHeaviest_map_eq_of_perm id perm sameNode
+
+/-- Permuting the weighted nodes preserves the choice when a root and a tiebreaker name one node. -/
+theorem chooseHeaviest_eq_of_perm_of_root_tiebreaker_injective
+    {weighted reordered : List WeightedNode} (perm : weighted.Perm reordered)
+    (injective : ∀ a ∈ weighted, ∀ b ∈ weighted,
+      a.1.root = b.1.root → a.2.2 = b.2.2 → a.1 = b.1) :
+    chooseHeaviest weighted = chooseHeaviest reordered :=
+  chooseHeaviest_eq_of_perm perm fun a memA b memB tied =>
+    have ⟨_, sameRoot, sameTie⟩ := compareWeighted_eq_eq_iff.mp tied
+    injective a memA b memB sameRoot sameTie
+
+/-- A node is chosen from some permutation exactly when it has a maximal entry in the list. -/
+theorem exists_perm_chooseHeaviest_eq_some_iff {weighted : List WeightedNode}
+    {chosen : ForkChoiceNode} :
+    (∃ reordered, reordered.Perm weighted ∧ chooseHeaviest reordered = some chosen) ↔
+      ∃ key, (chosen, key) ∈ weighted ∧ ∀ x ∈ weighted, (compareWeighted (chosen, key) x).isGE := by
+  constructor
+  · rintro ⟨reordered, perm, found⟩
+    obtain ⟨key, member, maximal⟩ := chooseHeaviest_some found
+    exact ⟨key, perm.mem_iff.mp member, fun x mem => maximal x (perm.mem_iff.mpr mem)⟩
+  · rintro ⟨key, member, maximal⟩
+    have perm := (List.perm_cons_erase member).symm
+    refine ⟨_, perm, ?_⟩
+    rw [chooseHeaviest, foldl_heavier_eq_of_maximal fun x mem =>
+      maximal x (perm.mem_iff.mp (List.mem_cons_of_mem _ mem))]
 
 namespace Store
 

@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the choice of the heaviest weighted node, the step that LMD-GHOST uses to pick a child, keeps its block root under any order of the list ([#6252](https://github.com/ethereum/EthLib/pull/6252)).
+  `chooseHeaviest_root_eq_of_perm` (new, `Consensus/Proofs/ForkChoice/Head.lean`) states it for any permutation of the weighted nodes.
+  `chooseHeaviest_eq_of_perm` (new, same file) keeps the whole chosen node when tied entries name the same node.
+  `chooseHeaviest_eq_of_perm_of_root_tiebreaker_injective` (new, same file) is its corollary for lists where a root and a tiebreaker name one node.
+  `exists_perm_chooseHeaviest_eq_some_iff` (new, same file) shows that a node is chosen from some order exactly when it has a maximal entry.
+  `compareWeighted_eq_eq_iff` and `foldl_heavier_eq_of_maximal` (new, same file) are the lemmas they use.
+  No existing statement changes.
 - In Lean, when `engine_getBlobs` versions 2 to 4 answer `null`, and how the answers of versions 2 and 3 relate ([#6253](https://github.com/ethereum/EthLib/pull/6253)).
   `Engine/Proofs/GetBlobs.lean`: `getBlobsV2_eq_ok_none_iff` (new) shows that version 2 answers `null` exactly when the request fits and the pool does not serve or lacks a requested blob with all its cell proofs.
   `getBlobsV3_eq_ok_none_iff` and `getBlobsV4_eq_ok_none_iff` (new) show that versions 3 and 4 answer `null` exactly when the request fits and the pool does not serve.
@@ -16,7 +23,6 @@ Not yet released.
   `getBlobsV3_eq_ok_map_some_of_getBlobsV2` and `getBlobsV2_exists_eq_ok_some_iff_getBlobsV3` (new) show that version 3 answers each entry of a version 2 list as present, and that version 2 answers a list exactly when version 3 answers one with every entry present.
   `getBlobsV2_of_maxRequest_lt`, `getBlobsV3_of_maxRequest_lt`, `getBlobsV4_of_maxRequest_lt`, `getBlobsV2_nil`, `getBlobsV3_nil` and `getBlobsV4_nil` (new) give the answer of versions 2 to 4 to a too large and to an empty request.
   `PooledBlob.exists_toV1_only`, `PooledBlob.exists_toCellsAndProofsV1_only` and `PooledBlob.exists_toV2_isSome_toV1_eq_none` (new) give pooled blobs that some versions answer and others do not.
-  No existing statement changes.
 
 - In Lean, the fast confirmation walk from a known block back to a terminal block fails when the store does not hold the terminal block ([#6254](https://github.com/ethereum/EthLib/pull/6254), fixes [#6184](https://github.com/ethereum/EthLib/issues/6184)).
   `Store.getAncestorRoots_eq_error_of_unknown_terminal` (new, `Consensus/Proofs/ForkChoice/AncestorRoots.lean`) states that the walk returns the unknown block error for the terminal root.
