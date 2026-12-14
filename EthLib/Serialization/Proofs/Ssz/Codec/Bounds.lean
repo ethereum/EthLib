@@ -11,7 +11,7 @@ The size of every encoding lies within the bounds of its type, which need not be
 
 A value that fits a type whose largest encoding stays below `2^32` bytes always encodes.
 
-The fewest bytes of a type are at most its most, and the file says when the two are equal.
+The fewest bytes of a type are at most its most, and each kind of type says when they are equal.
 -/
 
 @[expose] public section
@@ -100,13 +100,6 @@ theorem offsetWidth_eq_zero_iff (shape : Desc) :
   cases fixed : shape.isFixed with
   | false => simp [offsetWidth, fixed, bytesPerOffset]
   | true => simp [offsetWidth, fixed]
-
-/-- A type takes a four-byte offset exactly when its size can vary. -/
-theorem offsetWidth_eq_bytesPerOffset_iff (shape : Desc) :
-    offsetWidth shape = bytesPerOffset ↔ shape.isFixed = false := by
-  cases fixed : shape.isFixed with
-  | false => simp [offsetWidth, fixed]
-  | true => simp [offsetWidth, fixed, bytesPerOffset]
 
 /-- A static type has both bounds equal to its fixed size. -/
 theorem bounds_of_fixedSize (shape : Desc) :
@@ -566,7 +559,7 @@ theorem maxSize_bitList_eq_some_minSize_iff (limit : Nat) :
   simp only [Desc.minSize, Desc.maxSize, Option.some.injEq]
   omega
 
-/-- A progressive bitlist with a limit has equal bounds exactly when it is below eight bits. -/
+/-- A bounded progressive bitlist has equal bounds exactly when its limit is below eight bits. -/
 theorem maxSize_progressiveBitList_eq_some_minSize_iff (limit : Nat) :
     (Desc.progressiveBitList (some limit)).maxSize =
       some (Desc.progressiveBitList (some limit)).minSize ↔ limit < 8 := by
@@ -611,7 +604,7 @@ theorem maxSize_progressiveList_eq_some_minSize_iff {element : Desc} {size : Nat
     Option.pure_def, Option.some.injEq, Nat.mul_eq_zero]
 
 /-- Bounded fields have equal bounds in all exactly when each field has equal bounds. -/
-theorem fieldsMinSize_eq_fieldsMaxSize_iff :
+theorem fieldsMinSize_eq_iff_of_fieldsMaxSize_eq_some :
     ∀ {fields : List Desc} {bound : Nat}, Desc.fieldsMaxSize fields = some bound →
       (Desc.fieldsMinSize fields = bound ↔
         ∀ field ∈ fields, field.maxSize = some field.minSize)
@@ -625,7 +618,7 @@ theorem fieldsMinSize_eq_fieldsMaxSize_iff :
     obtain ⟨size, hsize, remaining, hremaining, rfl⟩ := largest
     have headLe := minSize_le_of_maxSize_eq_some field hsize
     have restLe := fieldsMinSize_le_of_fieldsMaxSize_eq_some hremaining
-    have ih := fieldsMinSize_eq_fieldsMaxSize_iff (fields := rest) hremaining
+    have ih := fieldsMinSize_eq_iff_of_fieldsMaxSize_eq_some (fields := rest) hremaining
     simp only [Desc.fieldsMinSize, List.mem_cons]
     constructor
     · intro equal f member
@@ -646,13 +639,13 @@ theorem maxSize_container_eq_some_minSize_iff (names : List String) (fields : Li
   simp only [Desc.maxSize, Desc.minSize]
   constructor
   · intro equal
-    exact (fieldsMinSize_eq_fieldsMaxSize_iff equal).mp rfl
+    exact (fieldsMinSize_eq_iff_of_fieldsMaxSize_eq_some equal).mp rfl
   · intro each
     cases largest : Desc.fieldsMaxSize fields with
     | none =>
       obtain ⟨field, member, absent⟩ := (fieldsMaxSize_eq_none_iff fields).mp largest
       simp [each field member] at absent
-    | some bound => rw [(fieldsMinSize_eq_fieldsMaxSize_iff largest).mpr each]
+    | some bound => rw [(fieldsMinSize_eq_iff_of_fieldsMaxSize_eq_some largest).mpr each]
 
 /-- A progressive container has equal bounds exactly when each field has equal bounds. -/
 theorem maxSize_progressiveContainer_eq_some_minSize_iff (active : List Bool)
@@ -685,7 +678,7 @@ private theorem optionsMaxSize_eq_of_each {bound : Nat} (option : Desc) (rest : 
     simp
 
 /-- Bounded options have equal bounds in all exactly when each has both bounds at their most. -/
-theorem optionsMinSize_eq_optionsMaxSize_iff {options : List Desc} {bound : Nat}
+theorem optionsMinSize_eq_iff_of_optionsMaxSize_eq_some {options : List Desc} {bound : Nat}
     (largest : Desc.optionsMaxSize options = some bound) :
     Desc.optionsMinSize options = bound ↔
       ∀ option ∈ options, option.minSize = bound ∧ option.maxSize = some bound := by
@@ -713,13 +706,13 @@ theorem maxSize_compatibleUnion_eq_some_minSize_iff (selectors : List Nat)
   · intro equal
     simp only [Desc.maxSize, Desc.minSize, Option.map_eq_some_iff] at equal
     obtain ⟨size, largest, sum⟩ := equal
-    exact ⟨size, (optionsMinSize_eq_optionsMaxSize_iff largest).mp (by omega)⟩
+    exact ⟨size, (optionsMinSize_eq_iff_of_optionsMaxSize_eq_some largest).mp (by omega)⟩
   · rintro ⟨size, each⟩
     cases options with
     | nil => simp [Desc.maxSize, Desc.minSize, Desc.optionsMaxSize, Desc.optionsMinSize]
     | cons option rest =>
       have largest := optionsMaxSize_eq_of_each option rest (fun o member => (each o member).2)
-      have equal := (optionsMinSize_eq_optionsMaxSize_iff largest).mpr each
+      have equal := (optionsMinSize_eq_iff_of_optionsMaxSize_eq_some largest).mpr each
       simp only [Desc.maxSize, Desc.minSize, largest, equal, Option.map_some]
 
 end EthLib.Serialization.Ssz
