@@ -47,35 +47,23 @@ theorem getMatchingSourceAttestations_epoch {before : fork < .altair} {epoch : E
   obtain ⟨_, recent, _⟩ := computed
   exact recent
 
-/-- The source match selects a recent epoch's attestations, with priority for the current epoch.
+/-- The source match fails exactly when the epoch is neither the previous nor the current one.
 
-It fails with `epochNotRecent` exactly when the epoch is neither current nor previous. -/
-theorem getMatchingSourceAttestations_exact
-    (state : BeaconState preset fork) (before : fork < .altair)
-    (epoch : Epoch) (e : TransitionError) :
-    (getMatchingSourceAttestations state before epoch = .error e ↔
+The error then names the epoch and the two recent epochs. -/
+theorem getMatchingSourceAttestations_eq_error_iff {before : fork < .altair} {epoch : Epoch}
+    {error : TransitionError} :
+    getMatchingSourceAttestations state before epoch = .error error ↔
       epoch ≠ getPreviousEpoch state ∧ epoch ≠ getCurrentEpoch state ∧
-      e = .accessor (.epochNotRecent epoch (getPreviousEpoch state) (getCurrentEpoch state))) ∧
-    (epoch = getCurrentEpoch state →
-      getMatchingSourceAttestations state before epoch =
-        .ok (state.currentEpochAttestations before).data) ∧
-    (epoch = getPreviousEpoch state → epoch ≠ getCurrentEpoch state →
-      getMatchingSourceAttestations state before epoch =
-        .ok (state.previousEpochAttestations before).data) := by
-  refine ⟨?_, ?_, ?_⟩
-  · rw [getMatchingSourceAttestations, bind_eq_error_iff, ensure_eq_error_iff, not_or]
-    constructor
-    · rintro (⟨⟨previous, current⟩, error⟩ | ⟨_, _, failed⟩)
-      · exact ⟨previous, current, error⟩
-      · cases failed
-    · rintro ⟨previous, current, error⟩
-      exact .inl ⟨⟨previous, current⟩, error⟩
-  · intro current
-    refine bind_unit_ok_iff.mpr ⟨ensure_ok_iff.mpr (.inr current), ?_⟩
-    simp only [pure, Except.pure, current, ↓reduceIte]
-  · intro previous notCurrent
-    refine bind_unit_ok_iff.mpr ⟨ensure_ok_iff.mpr (.inl previous), ?_⟩
-    simp only [pure, Except.pure, notCurrent, ↓reduceIte]
+        error =
+          .accessor (.epochNotRecent epoch (getPreviousEpoch state) (getCurrentEpoch state)) := by
+  rw [getMatchingSourceAttestations, bind_eq_error_iff, ensure_eq_error_iff, not_or]
+  constructor
+  · -- The check fails with its own error; the return after a passed check cannot fail.
+    rintro (⟨⟨previous, current⟩, failed⟩ | ⟨_, _, failed⟩)
+    · exact ⟨previous, current, failed⟩
+    · cases failed
+  · rintro ⟨previous, current, failed⟩
+    exact .inl ⟨⟨previous, current⟩, failed⟩
 
 /-- Each attester of a pending attestation is in the registry.
 
@@ -157,7 +145,13 @@ theorem weighJustificationAndFinalization_currentJustified
     subst weightOk
     exact UInt64.not_le.mp (of_decide_eq_false failedCurrent)
 
-/-- Weighing the votes sets the checkpoints and justification bits. -/
+/-- The checkpoints that weighing the votes sets.
+
+- The old current justified checkpoint becomes the previous one.
+- The new current justified checkpoint is the old one, or that of the previous or current epoch.
+- The new finalized checkpoint is the old one, or one of the two old justified checkpoints.
+
+Nothing else changes but the bits of justification. -/
 theorem weighJustificationAndFinalization_checkpoints {total previous current : Gwei}
     (computed : weighJustificationAndFinalization state total previous current = .ok after) :
     -- The old current justified checkpoint becomes the previous one.
@@ -246,8 +240,7 @@ theorem weighJustificationAndFinalization_finalized {total previousBalance curre
   unfold FinalizationStepRule
   simp only [weighJustificationAndFinalization, bind_ok_iff, liftAccessor_ok, pure,
     Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, b₃, h₃, b₂, h₂, c₂, hc₂, c₁, hc₁, eq⟩ :=
-    computed
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, b₃, h₃, b₂, h₂, c₂, hc₂, c₁, hc₁, eq⟩ := computed
   subst eq
   dsimp only
   split
@@ -276,7 +269,16 @@ theorem weighJustificationAndFinalization_finalized {total previousBalance curre
         exact .inr ⟨rule.1.1, rule.1.2, rule.2⟩
     · exact .inl rfl
 
-/-- Weighing the votes sets the four justification bits and the finalized checkpoint. -/
+/-- What weighing the votes does to the four bits and to the finalized checkpoint.
+
+- A set bit 0 means that the test of the current epoch passed.
+- A set bit 1 means that the test of the previous epoch passed, or that the old bit 0 was set.
+- Bits 2 and 3 are the old bits 1 and 2.
+
+The new finalized checkpoint is the old one, or an old justified one by one of these rules:
+
+- The old current justified checkpoint needs at least bit 0, and also bit 1 when two back.
+- The old previous justified checkpoint needs at least bit 1, and also bit 2 when three back. -/
 theorem weighJustificationAndFinalization_bits {total previousBalance currentBalance : Gwei}
     (computed : weighJustificationAndFinalization state total previousBalance currentBalance =
       .ok after) :
@@ -306,8 +308,7 @@ theorem weighJustificationAndFinalization_bits {total previousBalance currentBal
           after.justificationBits.bits[0] = true ∧
           (state.currentJustifiedCheckpoint.epoch.toNat + 1 = (getCurrentEpoch state).toNat ∨
             (after.justificationBits.bits[1] = true ∧
-              state.currentJustifiedCheckpoint.epoch.toNat + 2 =
-                (getCurrentEpoch state).toNat))) ∨
+              state.currentJustifiedCheckpoint.epoch.toNat + 2 = (getCurrentEpoch state).toNat))) ∨
         -- The old previous justified checkpoint needs at least bit 1, and bit 2 when three back.
         (after.finalizedCheckpoint = state.previousJustifiedCheckpoint ∧
           after.justificationBits.bits[1] = true ∧
@@ -320,10 +321,9 @@ theorem weighJustificationAndFinalization_bits {total previousBalance currentBal
     mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
   obtain ⟨previousWeight, previousOk, threshold, thresholdOk, first, firstOk, currentWeight,
     currentOk, second, secondOk, a, aOk, b, bOk, c, cOk, d, dOk, afterEq⟩ := computed
-  obtain ⟨bits, bitsEq⟩ : ∃ bits, bits =
-      ((shiftJustificationBits state.justificationBits).set 1
-        (decide (threshold ≤ previousWeight) || (shiftJustificationBits state.justificationBits)[1])
-        (by decide)).set 0 (decide (threshold ≤ currentWeight)) (by decide) := ⟨_, rfl⟩
+  obtain ⟨bits, bitsEq⟩ : ∃ bits, bits = ((shiftJustificationBits state.justificationBits).set 1
+      (decide (threshold ≤ previousWeight) || (shiftJustificationBits state.justificationBits)[1])
+      (by decide)).set 0 (decide (threshold ≤ currentWeight)) (by decide) := ⟨_, rfl⟩
   have bitsAfter : after.justificationBits.bits = bits := by rw [bitsEq, ← afterEq]
   rw [← bitsEq] at aOk bOk cOk dOk
   have bit0 : bits[0] = decide (threshold ≤ currentWeight) := by
@@ -416,8 +416,7 @@ Before Altair they come from the unslashed attesters of the matching target atte
 theorem targetIndices_ok {epoch : Epoch} {indices : List ValidatorIndex}
     (computed : targetIndices state epoch = .ok indices) :
     (∃ altair : .altair ≤ fork,
-      getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX epoch =
-        .ok indices) ∨
+      getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX epoch = .ok indices) ∨
       ∃ (before : fork < .altair) (pending : _),
         getMatchingTargetAttestations state before epoch = .ok pending ∧
         getUnslashedAttestingIndices state pending = .ok indices := by
