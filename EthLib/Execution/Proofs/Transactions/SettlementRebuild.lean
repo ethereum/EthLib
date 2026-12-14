@@ -32,10 +32,7 @@ private theorem creditEther_rebuildState {block : BlockState} {state state' : Tr
     {address : Address} {amount : Nat} (valid : RebuildState block state)
     (h : creditEther fork state address amount = .ok state') :
     RebuildState block state' ∧ KeepsNonceOrCode state state' := by
-  unfold creditEther at h
-  split at h
-  · exact valid.createEther h
-  · cases h
+  exact valid.createEther (creditEther_eq_ok h).2
 
 /-- Buying gas keeps the rebuild property and leaves the sender with a nonce. -/
 theorem buyGas_rebuildState {block : BlockState} {state state' : TransactionState}
@@ -68,14 +65,9 @@ theorem settleGas_rebuildState (paris : .paris ≤ fork) {block : BlockState}
     (valid : RebuildState block state)
     (h : settleGas env state sender tx gasLeft refundCounter = .ok (state', used)) :
     RebuildState block state' ∧ KeepsNonceOrCode state state' := by
-  unfold settleGas at h
-  rw [paidBaseFee_empty] at h
-  obtain ⟨refunded, refund, h⟩ := bind_ok_iff.mp h
-  obtain ⟨paid, pay, h⟩ := bind_ok_iff.mp h
-  cases h
-  have notBefore : ¬fork < .paris := Nat.not_lt_of_ge paris
+  obtain ⟨refunded, refund, pay, rfl⟩ := settleGas_eq_ok_iff.mp h
   -- From Paris, settlement only credits the refund and the priority fee of the beneficiary.
-  simp only [payBeneficiary, notBefore, false_and, and_false, ↓reduceIte] at pay
+  rw [payBeneficiary_of_paris paris] at pay
   obtain ⟨refundedValid, refundedKeeps⟩ := creditEther_rebuildState valid refund
   obtain ⟨paidValid, paidKeeps⟩ := creditEther_rebuildState refundedValid pay
   exact ⟨paidValid, refundedKeeps.trans paidKeeps⟩

@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the proofs about the settlement of the gas of a transaction share its successful steps ([#6244](https://github.com/ethereum/EthLib/pull/6244), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  `creditEther_eq_ok` (new, `Execution/Proofs/Transactions/Settlement.lean`) states what follows from a successful credit of ether: the amount is below `2^256`, and the credit creates it at its address.
+  `payBeneficiary_eq_ok_iff` and `settleGas_eq_ok_iff` (new, same file) state exactly when the payment of the beneficiary and the settlement of gas succeed, and with what state; the settlement also gives its gas used.
+  `payBeneficiary_of_paris` moves from `Execution/Proofs/Transactions/NoninterferenceRun.lean` to the same file and is now public: from Paris, the payment of the beneficiary is a credit of the fee.
+  The proofs in twelve files of `Execution/Proofs/Transactions` and `Execution/Proofs/Blocks` read them in place of unfolding the three definitions.
 - In Lean, the two premises on the honest stake still to vote for fast confirmation agree ([#6235](https://github.com/ethereum/EthLib/pull/6235)).
   The rule reads the committees so far, and the paper those still to come.
   The two reads split the current epoch at the current slot, on one head.

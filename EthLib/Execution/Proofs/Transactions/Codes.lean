@@ -169,11 +169,9 @@ private theorem allCodes_buyGas {env : BlockEnvironment fork} {state state' : Tr
 /-- A credit of ether keeps every code. -/
 private theorem allCodes_creditEther {tx tx' : TransactionState} {address : Address}
     {amount : Nat} (available : AllCodes tx) (h : creditEther fork tx address amount = .ok tx') :
-    AllCodes tx' := by
-  unfold creditEther at h
-  split at h
-  · exact available.modifyState (fun updated hupd => by rw [Account.credit_frame hupd]) h
-  · cases h
+    AllCodes tx' :=
+  available.modifyState (fun updated hupd => by rw [Account.credit_frame hupd])
+    (creditEther_eq_ok h).2
 
 /-- Settling gas keeps every code.
 
@@ -183,16 +181,10 @@ private theorem allCodes_settleGas {env : BlockEnvironment fork}
     {gasLeft refundCounter used : Nat} (available : AllCodes state)
     (h : settleGas env state sender tx gasLeft refundCounter = .ok (state', used)) :
     AllCodes state' := by
-  unfold settleGas at h
-  rw [paidBaseFee_empty] at h
-  obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨paid, h2, h⟩ := Base.bind_ok_iff.mp h
-  cases h
+  obtain ⟨mid, h1, h2, rfl⟩ := settleGas_eq_ok_iff.mp h
   have vmid := allCodes_creditEther available h1
-  unfold payBeneficiary at h2
-  split at h2
-  · cases h2
-    split
+  rcases payBeneficiary_eq_ok_iff.mp h2 with ⟨-, -, -, rfl⟩ | ⟨-, h2⟩
+  · split
     · exact vmid.destroyAccount _
     · exact vmid
   · exact allCodes_creditEther vmid h2

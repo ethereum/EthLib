@@ -164,10 +164,7 @@ theorem codeWrites_buyGas {env : BlockEnvironment fork}
 theorem codeWrites_creditEther {tx tx' : TransactionState} {address : Address}
     {amount : Nat} (h : creditEther fork tx address amount = .ok tx') :
     tx'.codeWrites = tx.codeWrites := by
-  unfold creditEther at h
-  split at h
-  · exact codeWrites_modifyState h
-  · cases h
+  exact codeWrites_modifyState (creditEther_eq_ok h).2
 
 /-- Settling gas keeps the written codes. -/
 theorem codeWrites_settleGas {env : BlockEnvironment fork}
@@ -175,15 +172,10 @@ theorem codeWrites_settleGas {env : BlockEnvironment fork}
     {gasLeft refundCounter used : Nat} {lifted : LiftedRules}
     (h : settleGas env state sender tx gasLeft refundCounter lifted = .ok (state', used)) :
     state'.codeWrites = state.codeWrites := by
-  unfold settleGas at h
-  obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨paid, h2, h⟩ := Base.bind_ok_iff.mp h
-  cases h
+  obtain ⟨mid, h1, h2, rfl⟩ := settleGas_eq_ok_iff.mp h
   refine Eq.trans ?_ (codeWrites_creditEther h1)
-  unfold payBeneficiary at h2
-  split at h2
-  · cases h2
-    split <;> rfl
+  rcases payBeneficiary_eq_ok_iff.mp h2 with ⟨-, -, -, rfl⟩ | ⟨-, h2⟩
+  · split <;> rfl
   · exact codeWrites_creditEther h2
 
 /-- The deletion of empty touched accounts keeps the written codes. -/

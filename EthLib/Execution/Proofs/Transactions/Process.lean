@@ -892,11 +892,7 @@ theorem runTransaction_gasUsed_le {env : BlockEnvironment fork} {block : State.B
   cases h
   have hUsed : used = gasUsed fork included.sender tx (output.gasLeft + output.reservoir)
       output.refund := by
-    have hs := Base.mapError_ok_iff.mp hSettle
-    unfold settleGas at hs
-    obtain ⟨_, -, hs⟩ := Base.bind_ok_iff.mp hs
-    obtain ⟨_, -, hs⟩ := Base.bind_ok_iff.mp hs
-    cases hs
+    obtain ⟨-, -, -, rfl⟩ := settleGas_eq_ok_iff.mp (Base.mapError_ok_iff.mp hSettle)
     rfl
   rw [hUsed]
   exact gasUsed_le_gasUsed_zero _ _ _ _ _

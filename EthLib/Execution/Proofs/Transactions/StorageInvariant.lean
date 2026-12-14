@@ -174,19 +174,11 @@ theorem keepsAt_settleGas (hyp : CodeHyp code) {env : BlockEnvironment fork}
   have credit : ∀ {s s' : TransactionState} {other : Address} {amount : Nat},
       creditEther fork s other amount = .ok s' → KeepsAt address code s s' := by
     intro s s' other amount hc
-    unfold creditEther at hc
-    split at hc
-    · exact keepsAt_createEther hyp hc
-    · cases hc
-  unfold settleGas at h
-  obtain ⟨mid, h1, h⟩ := bind_ok_iff.mp h
-  obtain ⟨paid, h2, h⟩ := bind_ok_iff.mp h
-  cases h
+    exact keepsAt_createEther hyp (creditEther_eq_ok hc).2
+  obtain ⟨mid, h1, h2, rfl⟩ := settleGas_eq_ok_iff.mp h
   refine (credit h1).trans ?_
-  unfold payBeneficiary at h2
-  split at h2
-  · cases h2
-    intro hold
+  rcases payBeneficiary_eq_ok_iff.mp h2 with ⟨-, -, -, rfl⟩ | ⟨-, h2⟩
+  · intro hold
     split
     · rename_i hempty
       have hne : address ≠ env.coinbase := by

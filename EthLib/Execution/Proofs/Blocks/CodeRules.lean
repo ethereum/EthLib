@@ -147,11 +147,8 @@ private theorem keepsCodeOrigin_buyGas {env : BlockEnvironment fork}
 /-- A credit of ether keeps the origin of the code hashes. -/
 private theorem keepsCodeOrigin_creditEther {tx tx' : TransactionState} {address : Address}
     {amount : Nat} (h : Transactions.creditEther fork tx address amount = .ok tx') :
-    KeepsCodeOrigin tx tx' := by
-  unfold Transactions.creditEther at h
-  split at h
-  · exact (keeps_createEther h).1
-  · cases h
+    KeepsCodeOrigin tx tx' :=
+  (keeps_createEther (Transactions.creditEther_eq_ok h).2).1
 
 /-- Settling gas keeps the origin of the code hashes. -/
 private theorem keepsCodeOrigin_settleGas {env : BlockEnvironment fork}
@@ -160,15 +157,10 @@ private theorem keepsCodeOrigin_settleGas {env : BlockEnvironment fork}
     (h : Transactions.settleGas env state sender tx gasLeft refundCounter lifted =
       .ok (state', used)) :
     KeepsCodeOrigin state state' := by
-  unfold Transactions.settleGas at h
-  obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨paid, h2, h⟩ := Base.bind_ok_iff.mp h
-  cases h
+  obtain ⟨mid, h1, h2, rfl⟩ := Transactions.settleGas_eq_ok_iff.mp h
   refine (keepsCodeOrigin_creditEther h1).trans ?_
-  unfold Transactions.payBeneficiary at h2
-  split at h2
-  · cases h2
-    split
+  rcases Transactions.payBeneficiary_eq_ok_iff.mp h2 with ⟨-, -, -, rfl⟩ | ⟨-, h2⟩
+  · split
     · exact keepsCodeOrigin_destroyAccount _ _
     · exact .refl _
   · exact keepsCodeOrigin_creditEther h2
