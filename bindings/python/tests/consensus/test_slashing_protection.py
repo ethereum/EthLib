@@ -491,20 +491,21 @@ GENERATED = f"{ARCHIVE_ROOT}/tests/generated"
 
 
 def _archive_cases() -> list[pytest.ParameterSet]:
-    """One test per generated file of the pinned release."""
+    """One test per generated file of the pinned release, or a placeholder that the marker skips."""
     if archives.CACHE is None:
         # Let the archive marker report why the suite did not run.
         return [pytest.param(None, id="no archive")]
     paths = sorted((archives.unpack(ARCHIVE, GENERATED) / GENERATED).glob("*.json"))
-    # An empty parameter list would skip the test.
+    # An empty list would skip the test in silence, and SOUNDNESS.md names the 38 cases.
     if len(paths) != 38:
         raise LookupError(f"expected 38 interchange cases in {ARCHIVE}, found {len(paths)}")
     return [pytest.param(path, id=path.stem) for path in paths]
 
 
 def _minimal(records: list[JsonValue]) -> list[JsonValue]:
-    """The limits after an import, from the fixture and the earlier successful signings."""
-    # EIP-3076, Advice for Minimal Databases. Each key keeps three independent maxima.
+    """The limits after an import: the maxima of the record held and of the file."""
+    # EIP-3076, Advice for Minimal Databases.
+    # Each key keeps three independent maxima.
     limits: list[JsonValue] = []
     for key in sorted({as_str(record, "pubkey") for record in records}):
         own = [record for record in records if as_str(record, "pubkey") == key]
@@ -525,12 +526,12 @@ def _minimal(records: list[JsonValue]) -> list[JsonValue]:
 @pytest.mark.archive(ARCHIVE, GENERATED)
 @archives.parametrize("path", _archive_cases)
 def test_interchange_tests(path: Path | None) -> None:
-    """Run one case using the minimal strategy and its `should_succeed` flags."""
+    """Run one case against its flags, and check the minimal record after each step."""
     assert path is not None
     case = load(path)
     name, genesis_root = as_str(case, "name"), as_str(case, "genesis_validators_root")
     assert name == path.stem
-    held = interchange([], root=genesis_root)
+    held = interchange([], genesis_root)
     records: list[JsonValue] = []
 
     def check_record() -> None:
@@ -575,7 +576,7 @@ def test_interchange_tests(path: Path | None) -> None:
             try:
                 consensus.check_attestation_signing(held, key, source, target, root)
             except ERROR as error:
-                # A vote must fail under condition 3, 4 or 5.
+                # Only a refusal under condition 3, 4 or 5 counts as a rejected vote.
                 assert not expected and error.code in (5, 6, 7), (name, signing, error)
                 continue
             assert expected, (name, signing)
