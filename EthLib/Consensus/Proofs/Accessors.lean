@@ -1614,19 +1614,60 @@ theorem sortedSet_sorted (indices : List ValidatorIndex) :
   rw [sortedSet, List.pairwise_reverse]
   exact (sortedSet_spec indices).1
 
-/-- Each attester of a committee is a member of it. -/
-theorem mem_of_committeeAttesters {bits : Array Bool} {offset : Nat}
+/-- The attesters of a committee have a value exactly when the bits reach each of its members.
+
+That value is then the members whose bit is set, in the order of the committee. -/
+theorem committeeAttesters_eq_ok_iff {bits : Array Bool} {offset : Nat}
+    {committee : Array ValidatorIndex} {attesters : List ValidatorIndex} :
+    committeeAttesters bits offset committee = .ok attesters ↔
+      (0 < committee.size → offset + committee.size ≤ bits.size) ∧
+        attesters = committee.toList.zipIdx.filterMap fun (member, seat) =>
+          if bits.getD (offset + seat) false then some member else none := by
+  unfold committeeAttesters
+  split
+  · exact ⟨nofun, fun ⟨reach, _⟩ => by omega⟩
+  · exact ⟨fun computed => ⟨by omega, by cases computed; rfl⟩, fun ⟨_, listed⟩ => by rw [listed]⟩
+
+/-- The attesters of a committee fail exactly when it is nonempty and the bits miss a member.
+
+The error names the first bit position of the committee that the bits do not reach. -/
+theorem committeeAttesters_eq_error_iff {bits : Array Bool} {offset : Nat}
+    {committee : Array ValidatorIndex} {error : AccessorError} :
+    committeeAttesters bits offset committee = .error error ↔
+      (0 < committee.size ∧ bits.size < offset + committee.size) ∧
+        error = .bitOutOfRange (max offset bits.size) := by
+  unfold committeeAttesters
+  split
+  · exact ⟨fun computed => ⟨‹_›, by cases computed; rfl⟩, fun ⟨_, named⟩ => by rw [named]⟩
+  · exact ⟨nofun, fun ⟨short, _⟩ => by omega⟩
+
+/-- The attesters of a committee are its members whose bit is set, from the offset. -/
+theorem mem_committeeAttesters_iff {bits : Array Bool} {offset : Nat}
     {committee : Array ValidatorIndex} {attesters : List ValidatorIndex}
     (computed : committeeAttesters bits offset committee = .ok attesters)
-    {attester : ValidatorIndex} (mem : attester ∈ attesters) : attester ∈ committee := by
+    {validatorIndex : ValidatorIndex} :
+    validatorIndex ∈ attesters ↔ ∃ (seat : Nat) (inside : seat < committee.size),
+      committee[seat] = validatorIndex ∧ bits.getD (offset + seat) false = true := by
   unfold committeeAttesters at computed
   split at computed
   · cases computed
   cases computed
   simp only [List.mem_filterMap, Option.ite_none_right_eq_some, Option.some.injEq,
-    List.mem_zipIdx_iff_getElem?, Prod.exists] at mem
-  obtain ⟨member, position, found, -, rfl⟩ := mem
-  exact Array.mem_toList_iff.mp (List.mem_of_getElem? found)
+    List.mem_zipIdx_iff_getElem?, Prod.exists]
+  constructor
+  · rintro ⟨member, seat, found, set, rfl⟩
+    obtain ⟨inside, read⟩ := List.getElem?_eq_some_iff.mp found
+    exact ⟨seat, by simpa using inside, by simpa using read, set⟩
+  · rintro ⟨seat, inside, rfl, set⟩
+    exact ⟨_, seat, by simp [inside], set, rfl⟩
+
+/-- Each attester of a committee is a member of it. -/
+theorem mem_of_committeeAttesters {bits : Array Bool} {offset : Nat}
+    {committee : Array ValidatorIndex} {attesters : List ValidatorIndex}
+    (computed : committeeAttesters bits offset committee = .ok attesters)
+    {attester : ValidatorIndex} (mem : attester ∈ attesters) : attester ∈ committee := by
+  obtain ⟨seat, inside, rfl, -⟩ := (mem_committeeAttesters_iff computed).mp mem
+  exact Array.getElem_mem inside
 
 /-- The attesters of a committee whose bits sit as a block inside longer bits, from its offset.
 
@@ -2012,13 +2053,8 @@ theorem length_committeeAttesters {bits : Array Bool} {offset : Nat}
     (computed : committeeAttesters bits offset committee = .ok attesters) :
     attesters.length ≤ committee.size ∧
       (0 < committee.size → offset + committee.size ≤ bits.size) := by
-  unfold committeeAttesters at computed
-  split at computed
-  · cases computed
-  rename_i inRange
-  cases computed
-  refine ⟨Nat.le_trans (List.length_filterMap_le _ _) (by simp), fun nonempty => ?_⟩
-  omega
+  obtain ⟨reach, rfl⟩ := committeeAttesters_eq_ok_iff.mp computed
+  exact ⟨Nat.le_trans (List.length_filterMap_le _ _) (by simp), reach⟩
 
 /-- From Electra: the attesters of a list of committees end before the last bit. -/
 theorem length_committeesAttestersOf {slot : Slot} {bits : Array Bool} {perSlot : UInt64}
