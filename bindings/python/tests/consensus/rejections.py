@@ -1,6 +1,10 @@
 """The Python exception that the source of the consensus vectors raises where EthLib rejects."""
 
 import re
+from collections.abc import Callable
+
+from archives import MismatchError
+from ethlib.errors import TransitionError
 
 # The source writes an invalid case only when the helper of its test catches the failure.
 # That helper catches `AssertionError`, a failed assert, and `IndexError`, a read past a list end.
@@ -291,8 +295,14 @@ def kind_of_fork_choice(code: int, message: str) -> Kind:
     return kind_of_message(message) if kind is NESTED else kind
 
 
-def check_transition(error: Exception, case: object) -> None:
+def check_transition(
+    error: TransitionError, case: object, check_pre: Callable[[], bytes] | None = None
+) -> None:
     """Fail unless the helper of the source catches what it raises where EthLib rejects a case."""
+    # The state can exceed the same SSZ limit as the operation or block.
+    if error.code == 0 and check_pre is not None:
+        check_pre()
+        raise MismatchError(f"transition {error}") from error
     check(kind_of_message(str(error)), CAUGHT, case, str(error))
 
 

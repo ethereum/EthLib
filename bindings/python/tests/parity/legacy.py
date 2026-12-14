@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from archives import MismatchError
 from ethlib import JsonValue
 from ethlib.cryptography.keccak import keccak256
 from ethlib.errors import BlockError
@@ -220,6 +221,10 @@ def _header_error(
     # The header of the block is valid, so the exception names an ommer.
     with pytest.raises(BlockError) as error:
         validate_ommers(chain_forks(network), recent(chain, parent), block.block, sealed(test))
+        if expected == "InvalidGasLimit":
+            # Both the header and the ommers passed. Field 9 holds the gas limit.
+            limit = as_int(as_list(rlp.decode(block.header))[9])
+            raise MismatchError(f"header accepted gas limit {limit}")
     message = str(error.value)
     if error.value.code == OMMER_NUMBER_OUT_OF_RANGE:
         # An ommer numbered 0 or not below the block fails before its header is read.
@@ -744,9 +749,19 @@ def run_blockchain(root: Path, case: Case, *, transition: BlockTransition = adva
         if expected is not None:
             with pytest.raises(BlockError) as error:
                 blocks.state_transition(config, state, recent_blocks, fork, raw, sealed(test))
+                if expected == "InvalidGasLimit":
+                    raise MismatchError(f"block accepted gas limit {as_int(header[9])}")
             assert names(expected, str(error.value)), (expected, str(error.value))
             continue
-        state = transition(config, state, recent_blocks, fork, raw, sealed(test), receipts(entry))
+        try:
+            state = transition(
+                config, state, recent_blocks, fork, raw, sealed(test), receipts(entry)
+            )
+        except BlockError as error:
+            # The storage collision cases disagree on the gas used by a valid block.
+            if error.code == 244:
+                raise MismatchError(str(error)) from error
+            raise
         block_hash = keccak256(rlp.encode(header))
         recent_blocks = recent_blocks + [
             (fork, rlp.encode(header), [rlp.encode(o) for o in ommers])

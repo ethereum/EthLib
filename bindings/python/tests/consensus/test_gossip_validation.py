@@ -1,6 +1,8 @@
 """The gossip validation of EthLib against the gossip validation vectors."""
 
 import hashlib
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
 from typing import Any, TypedDict
@@ -10,7 +12,6 @@ import pytest
 import archives
 import yaml_values
 from ethlib import JsonValue, consensus
-from ethlib.errors import EthLibError
 from ethlib.networking import snappy
 from json_values import as_bool, as_int, as_list, as_object, as_str
 from raising import raises
@@ -312,6 +313,18 @@ def case_store(preset: str, fork: str, case: Path, meta: GossipMeta) -> CaseStor
     }
 
 
+@contextmanager
+def gossip_input(count: int, check_store: Callable[[], object]) -> Generator[None, None, None]:
+    """Attribute a decode error to a single message only if the store alone succeeds."""
+    try:
+        yield
+    except consensus.ForkChoiceError as error:
+        if error.code == 0 and count == 1:
+            check_store()
+            raise archives.MismatchError(f"gossip {error}") from error
+        raise
+
+
 def run_case(preset: str, fork: str, case: Path) -> None:
     """Validate the messages of a case in turn, and compare each outcome and reason."""
     meta = gossip_meta(case)
@@ -327,13 +340,16 @@ def run_case(preset: str, fork: str, case: Path) -> None:
             )
             for message in meta["messages"]
         ]
-    outcomes = consensus.gossip_validation(
-        name=preset,
-        fork=FORKS[fork],
-        topic=meta["topic"],
-        messages=messages,
-        **case_store(preset, fork, case, meta),
-    )
+    store = case_store(preset, fork, case, meta)
+    with gossip_input(
+        len(messages),
+        lambda: consensus.gossip_validation(
+            name=preset, fork=FORKS[fork], topic=meta["topic"], messages=[], **store
+        ),
+    ):
+        outcomes = consensus.gossip_validation(
+            name=preset, fork=FORKS[fork], topic=meta["topic"], messages=messages, **store
+        )
     expected = [(message["expected"], message.get("reason")) for message in meta["messages"]]
     assert outcomes == expected
 
@@ -349,10 +365,7 @@ def disagreement(path: str) -> list[pytest.MarkDecorator]:
     listed = _disagreements().get((f"tests/{path}", None))
     if listed is None:
         return []
-    # A case of a check that a later rule moved into decoding fails there, with an EthLib error.
-    # Its error then names no constructor that the table of rejections knows, a LookupError.
-    raised = (AssertionError, EthLibError, LookupError)
-    return [pytest.mark.xfail(strict=True, raises=raised, reason=listed["reason"])]
+    return [archives.expected_failure(listed)]
 
 
 def _cases() -> list[pytest.ParameterSet]:

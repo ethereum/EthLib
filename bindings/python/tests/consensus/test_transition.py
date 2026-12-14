@@ -152,7 +152,14 @@ def run_case(preset: str, fork: str, group: str, case: Path) -> None:
     else:
         with pytest.raises(consensus.TransitionError) as rejected:
             advance(state)
-        rejections.check_transition(rejected.value, case)
+        if group == "sanity/blocks" and meta["blocks_count"] == 1:
+            rejections.check_transition(
+                rejected.value,
+                case,
+                lambda: consensus.state_transitions(preset, FORKS[fork], state, [], verify, config),
+            )
+        else:
+            rejections.check_transition(rejected.value, case)
 
 
 def _cases() -> list[pytest.ParameterSet]:

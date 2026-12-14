@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 import pytest
 
+from archives import MismatchError
 from ethlib import JsonValue, engine
 from ethlib.cryptography.keccak import keccak256
 from ethlib.execution.blocks import RecentBlock
@@ -229,6 +230,15 @@ class ReorgScript:
                 ),
                 None,
             )
+            if outcome is None and kind == "newPayload":
+                # A resent payload may receive ACCEPTED where the case lists only VALID.
+                block = as_str(step, "block")
+                valid = {"id": "valid", "status": "VALID", "latestValidHash": block}
+                accepted = {"status": "ACCEPTED", "latestValidHash": None, "validationError": None}
+                if step["expect"] == [valid] and answer == {"result": accepted}:
+                    raise MismatchError(
+                        f"newPayload step {i} block {block} expected VALID got ACCEPTED"
+                    )
             assert outcome is not None, (step, answer)
             branches = as_object(step.get("branches", {}))
             self.run(as_list(branches.get(as_str(outcome, "id"), [])))

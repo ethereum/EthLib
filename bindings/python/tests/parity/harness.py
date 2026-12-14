@@ -123,7 +123,7 @@ def run(
     record_property("parity row", case.row)
     entry = disagreement(case, suite_disagreements)
     if entry is not None:
-        request.applymarker(pytest.mark.xfail(strict=True, reason=entry["reason"]))
+        request.applymarker(archives.expected_failure(entry))
     runner(case)(root, case)
 
 
@@ -200,6 +200,7 @@ def check_entry(entry: Mapping[str, str]) -> None:
     key = (entry.get("suite"), entry.get("case"), entry.get("group"))
     assert entry.get("suite") in TESTS and _given(entry, "case"), key
     assert _given(entry, "reason") and _given(entry, "source"), key
+    assert _given(entry, "mismatch"), key
     assert entry.get("class") in CLASSES, key
     # The command of a legacy case needs its group.
     assert entry["suite"] != "legacytests" or _given(entry, "group"), key

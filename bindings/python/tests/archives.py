@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from raising import raises
+
 # The test of each wheel runs the suites on Python 3.10 too.
 if sys.version_info >= (3, 11):
     import tomllib
@@ -51,6 +53,17 @@ def cache() -> Path:
 
 # The cases of the official suites on which EthLib knowingly disagrees.
 DISAGREEMENTS_FILE = REPO / "tests" / "parity" / "disagreements.toml"
+
+
+class MismatchError(AssertionError):
+    """A difference at a specific fixture check, with the values that differ."""
+
+
+def expected_failure(entry: dict[str, str]) -> pytest.MarkDecorator:
+    """Require the listed difference at its check, and fail on an unexpected pass."""
+    return pytest.mark.xfail(
+        strict=True, raises=raises(MismatchError, entry["mismatch"]), reason=entry["reason"]
+    )
 
 
 # An entry is a dict of strings: a TypedDict would need the functional form for the `class` key.
