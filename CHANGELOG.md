@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, when the EVM word export succeeds, and what the export of immediate depths returns ([#6324](https://github.com/ethereum/EthLib/pull/6324)).
+  `Execution/Proofs/Exports/Evm.lean`: `wordOp_isSome_iff` (new) shows that an instruction has a word of its operands alone exactly when its byte is in `0x01..0x0b` or `0x10..0x1e`.
+  `wordOpOf_exists_ok_iff` (new) shows that the word export succeeds exactly for at most three operands and an opcode in those ranges.
+  `wordOpOf_eq_ok` and `wordOpOf_eq_error_of_not_mem` (new) give its result and its error.
+  `immediateDepthsExport_eq_ok_of_single`, `immediateDepthsExport_eq_ok_of_pair` and three error lemmas (new) give the depths of DUPN, SWAPN and EXCHANGE, or the error with code 0.
+  `Execution/Proofs/Evm/Op.lean`: `decode_isSome_of_mem` (new) shows that each byte in those ranges decodes to an instruction.
+  No existing statement changes.
+
 - In Lean, every error of the band test of the effective balances and of the slashings and RANDAO resets ([#6323](https://github.com/ethereum/EthLib/pull/6323)).
   `Consensus/Proofs/Transition/HelperReads.lean`: `leavesBand_eq_error_iff` (new) shows that the band test fails exactly when a checked sum reaches `2^64`.
   `Consensus/Proofs/Transition/EpochUpdates.lean`: `processSlashingsReset_eq_error_iff` and `processRandaoMixesReset_eq_error_iff` (new) show that each reset fails exactly on overflow of the next epoch, or else on a buffer of length zero.
