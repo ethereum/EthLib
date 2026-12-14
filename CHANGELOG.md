@@ -22,7 +22,7 @@ Not yet released.
   `sum_map_range_sub_add` (new) telescopes the steps of a sequence that never decreases.
   `sum_map_sum_comm` moves there from `DirectSafety.Internal`, with the same statement, so its full name becomes `EthLib.Base.sum_map_sum_comm`.
   No other declaration moves, and no existing statement changes.
-  `Base/Proofs/List.lean`: `sum_map_ite_one_zero_eq_countP`, `sum_map_range_add_div` and `sum_map_range_sub_add` (new) count with a sum of ones and zeros, sum `k` consecutive quotients by `k`, and telescope a sum; `sum_map_sum_comm` moves there from `DirectSafety.Internal`.
+
 - In Lean, the subset order and the count bounds of a cell bitmap ([#6314](https://github.com/ethereum/EthLib/pull/6314)).
   `Execution/Proofs/Network/Cells.lean`: `CellMask.subset_refl` and `CellMask.subset_trans` (new) show that the subset check is reflexive and transitive.
   `CellMask.count_le` (new) shows that a bitmap marks at most 128 indices, and `CellMask.count_eq_zero_iff` (new) that its count is zero exactly when it marks no index.
