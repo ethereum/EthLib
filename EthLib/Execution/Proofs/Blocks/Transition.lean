@@ -1244,4 +1244,14 @@ theorem length_transactions_lt_of_checkBlock {fork : Fork} {config : ChainConfig
     simp only [MAX_RLP_BLOCK_SIZE] at hle
     omega
 
+/-- From Fusaka, a block that passes its transition has fewer than `2^32 - 1` transactions.
+
+The transition checks the block before its body runs. -/
+theorem length_transactions_lt_of_stateTransition {fork : Fork} {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    (hFork : .fusaka ≤ fork) (h : stateTransition chain block checkSeal = .ok post) :
+    block.transactions.length < 2 ^ 32 - 1 := by
+  obtain ⟨run, -⟩ := stateTransition_steps h
+  exact length_transactions_lt_of_checkBlock hFork run.checksOk
+
 end EthLib.Execution.Blocks

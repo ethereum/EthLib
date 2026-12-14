@@ -4596,6 +4596,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the theorems that the block access list rebuilds the state after a block no longer assume a bound on its transactions ([#6326](https://github.com/ethereum/EthLib/pull/6326)).
+  `length_transactions_lt_of_stateTransition` (new, `Execution/Proofs/Blocks/Transition.lean`) shows that from Fusaka a block that passes its transition has fewer than `2^32 - 1` transactions.
+  `stateTransition_rebuild` (`Execution/Proofs/Blocks/AccessListRebuild.lean`) and `stateTransition_rebuild_nonce` (`Execution/Proofs/Blocks/NoncesFit.lean`) no longer assume that bound, since each assumes such a transition.
+  Nor do `stateTransition_rebuild_of_wipeAllowed`, `stateTransition_rebuild_of_rebuildableBlock`, `stateTransition_rebuild_nonce_of_wipeAllowed` and `stateTransition_rebuild_nonce_of_rebuildableBlock` (`Execution/Proofs/Blocks/BodyFollow.lean`).
+  Migration: drop the bound on the number of transactions from each call.
+  No other existing statement changes.
+
 - In Lean, from Gloas, slots never raise what a builder owes plus its reserve, and a block adds at most its bid ([#6316](https://github.com/ethereum/EthLib/pull/6316)).
   `Consensus/Proofs/Transition/BuilderDebtGrowth.lean` (new): `pendingBuilderTotal_add_lateBidValue_processSlots_le` (new) shows that slots never raise that sum.
   `pendingBuilderTotal_add_lateBidValue_processBlock_le` (new) shows that a block raises it by at most `builderPaymentBidValue` (new) of its bid.

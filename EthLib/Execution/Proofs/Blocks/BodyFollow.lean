@@ -11,7 +11,7 @@ public import EthLib.Execution.Proofs.Transactions.Rebuild
 
 From Glamsterdam, the list that the header commits to rebuilds the state after the block.
 
-It needs codes that match their hashes, no delegation at nonce 0, and few enough transactions.
+It needs codes that match their hashes and no delegation at nonce 0.
 
 It also needs that the block wipes no storage of an account that had nonce 0, no code and storage.
 
@@ -85,8 +85,6 @@ theorem stateTransition_rebuild_of_wipeAllowed {fork : Fork} {chain : BlockChain
         keccak256 code = hash)
     -- No account with nonce 0 there has the code hash of a delegation indicator.
     (hdelegations : DelegationsHaveNonce (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
-    -- The block has fewer than 2^32 - 1 transactions.
-    (hlength : block.transactions.length < 2 ^ 32 - 1)
     -- Each account whose storage the body wipes had a nonce or code, or no storage, before it.
     --
     -- A creation wipes the storage at its address.
@@ -120,7 +118,7 @@ theorem stateTransition_rebuild_of_wipeAllowed {fork : Fork} {chain : BlockChain
             (chain.state.getStorage address key) :=
   stateTransition_rebuild hFork
     (fun _ _ => keepsFollowable_rebuildReady (Nat.le_trans (by decide) hFork) chain.state _)
-    (RebuildReady.start hcode hdelegations) hlength hwipes h
+    (RebuildReady.start hcode hdelegations) hwipes h
 
 /-- From Glamsterdam, the list that the header commits to rebuilds the state after the block.
 
@@ -133,8 +131,6 @@ theorem stateTransition_rebuild_of_rebuildableBlock {fork : Fork} {chain : Block
     --
     -- No account with nonce 0 there has the code hash of a delegation indicator.
     (hFork : .glamsterdam ≤ fork) (hstart : RebuildableBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)
-    -- The block has fewer than 2^32 - 1 transactions.
-    (hlength : block.transactions.length < 2 ^ 32 - 1)
     (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
@@ -157,7 +153,7 @@ theorem stateTransition_rebuild_of_rebuildableBlock {fork : Fork} {chain : Block
         ∀ key, post.getStorage address key =
           output.body.builder.build.storageAfter address key
             (chain.state.getStorage address key) :=
-  stateTransition_rebuild_of_wipeAllowed hFork hstart.1.code hstart.2 hlength
+  stateTransition_rebuild_of_wipeAllowed hFork hstart.1.code hstart.2
     (fun _ _ _ _ address _ => hstart.1.wipeAllowed address) h
 
 /-- From Glamsterdam, the list that the header commits to gives each nonce after the block.
@@ -172,7 +168,6 @@ theorem stateTransition_rebuild_nonce_of_wipeAllowed {fork : Fork} {chain : Bloc
       (TransactionState.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩).getCode hash = .ok code →
         keccak256 code = hash)
     (hdelegations : DelegationsHaveNonce (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
-    (hlength : block.transactions.length < 2 ^ 32 - 1)
     (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
@@ -190,19 +185,17 @@ theorem stateTransition_rebuild_nonce_of_wipeAllowed {fork : Fork} {chain : Bloc
             (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce)) :=
   stateTransition_rebuild_nonce hFork
     (fun _ _ => keepsFollowable_rebuildReady (Nat.le_trans (by decide) hFork) chain.state _)
-    (RebuildReady.start hcode hdelegations) hlength hwipes hfit h
+    (RebuildReady.start hcode hdelegations) hwipes hfit h
 
 /-- From Glamsterdam, the list that the header commits to gives each nonce after the block.
 
 The state before the block must be rebuildable, and hold every nonce at most 2^64 - 1.
 
-No account with nonce 0 there has the code hash of a delegation indicator.
-
-The block has fewer than 2^32 - 1 transactions. -/
+No account with nonce 0 there has the code hash of a delegation indicator. -/
 theorem stateTransition_rebuild_nonce_of_rebuildableBlock {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     (hFork : .glamsterdam ≤ fork) (hstart : RebuildableBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)
-    (hlength : block.transactions.length < 2 ^ 32 - 1) (hfit : chain.state.NoncesFit)
+    (hfit : chain.state.NoncesFit)
     (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
@@ -214,7 +207,7 @@ theorem stateTransition_rebuild_nonce_of_rebuildableBlock {fork : Fork} {chain :
         ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
           UInt64.toNat (output.body.builder.build.nonceAfter address
             (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce)) :=
-  stateTransition_rebuild_nonce_of_wipeAllowed hFork hstart.1.code hstart.2 hlength
+  stateTransition_rebuild_nonce_of_wipeAllowed hFork hstart.1.code hstart.2
     (fun _ _ _ _ address _ => hstart.1.wipeAllowed address) hfit h
 
 end EthLib.Execution.Blocks

@@ -326,9 +326,7 @@ theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transac
     (hkeep : ∀ hashes, recentHashes chain.recent = .ok hashes →
       KeepsFollowable (blockEnvironment chain.config hashes block.header) P W)
     -- The state before the block has that property.
-    --
-    -- The block has fewer than 2^32 - 1 transactions.
-    (hstart : P ⟨chain.state, ∅, ∅, ∅, ∅⟩) (hlength : block.transactions.length < 2 ^ 32 - 1)
+    (hstart : P ⟨chain.state, ∅, ∅, ∅, ∅⟩)
     -- `W` holds at each address whose storage the body wipes.
     (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
@@ -365,6 +363,8 @@ theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transac
         ∀ key, post.getStorage address key =
           output.body.builder.build.storageAfter address key
             (chain.state.getStorage address key) := by
+  -- The checks of the block bound its transactions, so each position fits in 32 bits.
+  have hlength := length_transactions_lt_of_stateTransition (Nat.le_trans (by decide) hFork) h
   obtain ⟨run, rfl⟩ := stateTransition_steps h
   obtain ⟨hashes, hHashes, hOutput, -⟩ := runBody_eq_ok.mp run.bodyOk
   obtain ⟨value, hValue, hHash⟩ := applyBody_accessListHash hOutput hFork

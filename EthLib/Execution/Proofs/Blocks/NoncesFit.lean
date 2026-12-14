@@ -204,7 +204,7 @@ theorem stateTransition_rebuild_nonce {chain : BlockChain} {block : Block fork T
     (hFork : .glamsterdam ≤ fork)
     (hkeep : ∀ hashes, recentHashes chain.recent = .ok hashes →
       KeepsFollowable (blockEnvironment chain.config hashes block.header) P W)
-    (hstart : P ⟨chain.state, ∅, ∅, ∅, ∅⟩) (hlength : block.transactions.length < 2 ^ 32 - 1)
+    (hstart : P ⟨chain.state, ∅, ∅, ∅, ∅⟩)
     (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
@@ -221,7 +221,7 @@ theorem stateTransition_rebuild_nonce {chain : BlockChain} {block : Block fork T
           UInt64.toNat (output.body.builder.build.nonceAfter address
             (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce)) :=
   let ⟨hashes, output, hHashes, hOutput, hHash, hall⟩ :=
-    stateTransition_rebuild hFork hkeep hstart hlength hwipes h
+    stateTransition_rebuild hFork hkeep hstart hwipes h
   ⟨hashes, output, hHashes, hOutput, hHash, fun address =>
     (toNat_ofNat_nonce (stateTransition_noncesFit hfit h) address).trans
       (congrArg UInt64.toNat (hall address).2.1)⟩

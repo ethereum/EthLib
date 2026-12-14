@@ -12064,6 +12064,7 @@ The root of a bid (`getExecutionPayloadBidSignature_eq_of_requestSigningRoot`) a
 
 From Glamsterdam, the list that a block commits to rebuilds the state after the block (`stateTransition_rebuild_of_wipeAllowed`, `Execution/Proofs/Blocks/BodyFollow.lean`).
 Of the state before the block, the theorem assumes only that each code matches its hash and that no account with nonce 0 has the code hash of a delegation indicator.
+It needs no bound on the number of transactions: from Fusaka, a block that passes its transition has fewer than `2^32 - 1` (`length_transactions_lt_of_stateTransition`, `Execution/Proofs/Blocks/Transition.lean`), so each position of its list fits in 32 bits.
 It also assumes that the block wipes no storage of an account that had nonce 0, no code and storage before it (`WipeAllowed`, `Execution/Proofs/Evm/Call/Rebuild.lean`).
 A creation at such an account wipes its storage, and the list records no slot that the block does not touch, so the list cannot rebuild that state.
 This is an assumption on the run of the block: the theorem reads it on the wipes that the body leaves in its block state.
