@@ -21,8 +21,6 @@ At the end, the payer gets back what the fee leaves of the escrow, and the coinb
 
 So the supply goes down by the fee at the base fees, by [EIP-8141][eip-8141].
 
-A transaction that passes the checks to enter its block meets the conditions of that result.
-
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
 -/
 
@@ -348,11 +346,21 @@ theorem processFrameTransaction_supply (hfork : .glamsterdam ≤ fork)
     omega
   · cases h
 
-/-- A frame transaction that enters its block and settles lowers the supply by what it burns.
+/-- A frame transaction that passes the checks to enter its block uses at most its maximum gas. -/
+theorem processFrameTransaction_gasUsed_le_of_inclusion {chainId : UInt64} {used : BlockGas}
+    {state : TransactionState} {tx : FrameTransaction} {included : FrameIncluded fork}
+    {out : FrameTxOutput}
+    (hinc : checkFrameInclusion chainId blockEnv used state tx = .ok included)
+    (h : processFrameTransaction fork blockEnv included.validation (included.env tx)
+      included.fees (baseFeeOf blockEnv) (blobGasPriceOf blockEnv) included.state precompiles =
+        .ok out) :
+    out.settlement.gasUsed ≤ included.validation.maxGas := by
+  rw [checkFrameTransaction_maxGas (checkFrameInclusion_ok hinc).1]
+  exact processFrameTransaction_gasUsed_le h
 
-The supply is the one before the checks, which only add reads.
+/-- A frame transaction that passes the checks to enter its block lowers the supply by its burn.
 
-Its burn, tip and refund sum to its escrow, and its gas used is within its maximum gas. -/
+The supply is the one before the checks, which only add reads. -/
 theorem processFrameTransaction_supply_of_inclusion {chainId : UInt64} {used : BlockGas}
     {state : TransactionState} {tx : FrameTransaction} {included : FrameIncluded fork}
     {out : FrameTxOutput}
@@ -360,26 +368,20 @@ theorem processFrameTransaction_supply_of_inclusion {chainId : UInt64} {used : B
     (h : processFrameTransaction fork blockEnv included.validation (included.env tx)
       included.fees (baseFeeOf blockEnv) (blobGasPriceOf blockEnv) included.state precompiles =
         .ok out) :
-    let split := frameDisbursement tx included.fees.maxCost out.settlement.gasUsed
-      (baseFeeOf blockEnv) (blobGasPriceOf blockEnv)
-    out.state.supply + split.burned = state.supply ∧
-      split.burned + split.priorityFee + split.payerRefund = included.fees.maxCost ∧
-      out.settlement.gasUsed ≤ included.validation.maxGas := by
+    out.state.supply + (frameDisbursement tx included.fees.maxCost out.settlement.gasUsed
+      (baseFeeOf blockEnv) (blobGasPriceOf blockEnv)).burned = state.supply := by
   have hfork : .glamsterdam ≤ fork := Nat.le_trans (by decide) included.since
   have fees := checkFrameInclusion_frameFees hinc
-  have valid := (checkFrameInclusion_ok hinc).1
   -- The gas used is at most the maximum gas, whose fee the escrow covers.
-  have hused : out.settlement.gasUsed ≤ included.validation.maxGas := by
-    rw [checkFrameTransaction_maxGas valid]
-    exact processFrameTransaction_gasUsed_le h
-  have hcap := Nat.lt_of_le_of_lt (maxCost_le_maxFee fees) (checkFrameTransaction_maxFee_lt valid)
-  have hburn := frameDisbursement_burned_le fees hused
+  have hcap := Nat.lt_of_le_of_lt (maxCost_le_maxFee fees)
+    (checkFrameTransaction_maxFee_lt (checkFrameInclusion_ok hinc).1)
+  have hburn :=
+    frameDisbursement_burned_le fees (processFrameTransaction_gasUsed_le_of_inclusion hinc h)
   -- The checks only add reads, so they keep the supply.
   have checked : included.state.supply = state.supply :=
     TransactionState.supply_eq_of_getAccountOptional
       ((checkFrameInclusion_sameWrites hinc).1.getAccountOptional
         (checkFrameInclusion_sameWrites hinc).2)
-  refine ⟨?_, frameDisbursement_sum_of_burned_le hburn, hused⟩
   rw [← checked]
   exact processFrameTransaction_supply hfork h hcap hburn
 

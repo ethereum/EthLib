@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, a frame transaction that passes the checks to enter its block and settles lowers the supply by exactly what it burns ([#6284](https://github.com/ethereum/EthLib/pull/6284)).
-  `Execution/Proofs/Transactions/FrameSupply.lean`: `processFrameTransaction_supply_of_inclusion` (new) discharges the two conditions of `processFrameTransaction_supply` from `checkFrameInclusion`.
-  It also gives the exact split of the escrow into burn, tip and refund, and the bound of the gas used by the maximum gas.
+- In Lean on the PQ branch, a frame transaction that passes the checks to enter its block lowers the supply by exactly what it burns ([#6284](https://github.com/ethereum/EthLib/pull/6284)).
+  `Execution/Proofs/Transactions/FrameSupply.lean`: `processFrameTransaction_supply_of_inclusion` (new) discharges the hypotheses of `processFrameTransaction_supply` from `checkFrameInclusion`.
+  `processFrameTransaction_gasUsed_le_of_inclusion` (new) bounds the gas used by the maximum gas; with `frameDisbursement_sum`, the burn, the tip and the refund then sum to the escrow.
   `Execution/Proofs/Blocks/Burn.lean`: `applyFrameTransaction_supply` now uses it.
   No existing statement changes.
 

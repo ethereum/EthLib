@@ -345,7 +345,7 @@ theorem applyFrameTransaction_supply {env : BlockEnvironment fork} {index : Nat}
       (TransactionState.ofBlock before.block).supply + burnedWei env before := by
   obtain ⟨included, out, inclusion, run, join, gas, cumulative, -⟩ :=
     applyFrameTransaction_eq_ok h
-  have supply := (processFrameTransaction_supply_of_inclusion inclusion run).1
+  have supply := processFrameTransaction_supply_of_inclusion inclusion run
   have joined := BodyState.supply_join join
   change (TransactionState.ofBlock after.body.block).supply = out.state.supply at joined
   change (TransactionState.ofBlock after.body.block).supply + burnedWei env after =
