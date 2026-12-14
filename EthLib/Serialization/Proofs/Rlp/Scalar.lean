@@ -18,6 +18,8 @@ The bytes `b` decode to the scalar `n` exactly when `b` is the encoding of `n`.
 Every scalar below `2^256` has an encoding, so every 256-bit word does.
 
 A scalar below 128 encodes to 1 byte, and one below `2^440` to 1 more than its big-endian bytes.
+
+Under 56 bytes, a scalar's encoding has a closed form and a size bound from its byte width.
 -/
 
 @[expose] public section
@@ -132,5 +134,54 @@ theorem encode_scalar_size (n : Nat) (h : Base.ByteOrder.byteLength n < 56) (e :
     · simp
     · rw [ite_eq_right (fun h128 => hlow ⟨hpos, h128⟩)]
       simp
+
+/-- A scalar below `256^k`, for `k` below 56, encodes to at most `k + 1` bytes. -/
+theorem encode_scalar_size_le {n k : Nat} {e : ByteArray} (hn : n < 256 ^ k) (hk : k < 56)
+    (h : encode (Item.scalar n) = .ok e) : e.size ≤ k + 1 := by
+  have hb := bigEndian_size_le n k hn
+  have := (encode_bytes_size_le _ e h).2 (by omega)
+  omega
+
+/-- A scalar `n` under 56 bytes encodes to `n` if `0 < n < 128`, else `0x80 + ‖BE(n)‖ ++ BE(n)`. -/
+theorem encode_scalar_eq (n : Nat) (h : Base.ByteOrder.byteLength n < 56) :
+    encode (Item.scalar n) =
+      .ok (if 0 < n ∧ n < 128 then ⟨#[n.toUInt8]⟩
+        else ⟨#[(128 + Base.ByteOrder.byteLength n).toUInt8]⟩ ++ bigEndian n) := by
+  have hsz : (bigEndian n).size < 2 ^ 64 := by
+    have : (56 : Nat) < 2 ^ 64 := by decide
+    rw [size_bigEndian]
+    omega
+  obtain ⟨e, he⟩ := (encode_scalar_succeeds_iff n).2 hsz
+  rw [he]
+  congr 1
+  have hs := he
+  simp only [Item.scalar, encode] at hs
+  rcases encodeBytes_ok _ e hs with ⟨hSingle, rfl⟩ | ⟨hSingle, pre, hPre, rfl⟩
+  · have hi := (isSingleLowByte_bigEndian n).1 hSingle
+    rw [ite_eq_left hi]
+    have hv := bigEndian_value n
+    have hs1 := size_bigEndian n
+    have hs2 : (bigEndian n).size = 1 := by
+      have := Base.ByteOrder.byteLength_pos (x := n) (by omega)
+      have := Base.ByteOrder.byteLength_le_of_lt (x := n) (k := 1) (by omega)
+      omega
+    generalize bigEndian n = d at hv hs2
+    obtain ⟨⟨l⟩⟩ := d
+    match l with
+    | [b] =>
+      have h1 := Base.ByteOrder.ofBE_cons b []
+      simp only [List.length_nil, Base.ByteOrder.ofBE_nil] at h1
+      simp only [Nat.pow_zero, Nat.mul_one, Nat.add_zero] at hv h1
+      subst hv
+      simp [h1]
+    | [] => simp [ByteArray.size] at hs2
+    | b :: c :: t => simp [ByteArray.size] at hs2
+  · have hnot : ¬ (0 < n ∧ n < 128) := fun hh =>
+      by simp [(isSingleLowByte_bigEndian n).2 hh] at hSingle
+    unfold lengthPrefix at hPre
+    rw [size_bigEndian, ite_eq_left h] at hPre
+    cases hPre
+    rw [ite_eq_right hnot]
+    rfl
 
 end EthLib.Serialization.Rlp

@@ -389,6 +389,31 @@ theorem joinEncodings_size_congr : (xs ys : List Item) →
         simp only [Except.map, Except.error.injEq, Except.ok.injEq, reduceCtorEq] at ih <;>
         simp [ih, hxy, bind, Except.bind, pure, Except.pure, Except.map, ByteArray.size_append]
 
+/-- Joined item encodings are as long as the encodings together, or both fail with one error. -/
+theorem joinEncodings_map_size : (items : List Item) →
+    (joinEncodings items).map ByteArray.size =
+      (items.mapM encode).map (fun es => (es.map ByteArray.size).sum)
+  | [] => rfl
+  | x :: xs => by
+    have ih := joinEncodings_map_size xs
+    rw [joinEncodings_cons, List.mapM_cons]
+    cases hx : encode x with
+    | error err => rfl
+    | ok head =>
+      cases hxs : joinEncodings xs with
+      | error err =>
+        rw [hxs] at ih
+        cases hm : xs.mapM encode <;> rw [hm] at ih <;>
+          simp only [Except.map, reduceCtorEq] at ih
+        simp only [bind, Except.bind, Except.map]
+        exact ih
+      | ok tail =>
+        rw [hxs] at ih
+        cases hm : xs.mapM encode <;> rw [hm] at ih <;>
+          simp only [Except.map, reduceCtorEq, Except.ok.injEq] at ih
+        simp only [bind, Except.bind, pure, Except.pure, Except.map, ByteArray.size_append,
+          List.map_cons, List.sum_cons, ih]
+
 /-- Two lists of items whose encodings have the same lengths, in order, encode to one length. -/
 theorem encode_list_size_congr {xs ys : List Item}
     (h : xs.map (fun x => (encode x).map ByteArray.size) =
