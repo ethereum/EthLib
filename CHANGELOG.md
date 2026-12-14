@@ -11,9 +11,11 @@ Not yet released.
 
 - In Lean, the chain before each block of a run, and nonce bounds and code availability along a run ([#6335](https://github.com/ethereum/EthLib/pull/6335)).
   `Execution/Proofs/Blocks/Replay.lean`: `ChainRunTo` (new) is a run of blocks with its final chain.
+  `ChainRunTo.exists_split` (new) gives, for the block at position `i`, a chain after the first `i` blocks, its transition there and the rest of the run to the same end.
+  `ChainRunTo.chainRun` and `ChainRun.exists_chainRunTo` (new) relate the two kinds of run, and `ChainRun.exists_stateTransition` now follows from them and the split.
+  `Execution/Proofs/Blocks/ChainRunInvariants.lean`: `ChainRunTo.reaches` (new) turns a run into reachability.
+  `ChainRunTo.noncesFit` and `ChainRunTo.hasCodes` (new) carry the nonce bound and the code of every account from the start of a run to its end.
   `ChainRun.exists_split` (new) gives, for the block at position `i`, the chain after the first `i` blocks, its transition there and the rest of the run.
-  `ChainRunTo.chainRun` and `ChainRun.exists_chainRunTo` (new) relate the two kinds of run, and `ChainRun.exists_stateTransition` now follows from the split.
-  `Execution/Proofs/Blocks/ChainRunInvariants.lean`: `ChainRunTo.reaches` (new) turns a run into reachability, and `ChainRunTo.noncesFit` and `ChainRunTo.hasCodes` (new) carry the nonce bound and the code of every account from the start of a run to its end.
 - In Lean, if scrypt returns a key of `length` bytes, changing only the length to `m` gives its first `m` bytes for `0 < m ≤ length` ([#6327](https://github.com/ethereum/EthLib/pull/6327)).
   `scrypt_prefix` (new, `Cryptography/Proofs/Hash/Scrypt.lean`) reuses the PBKDF2 prefix theorem on the final call, which is the only step after the range checks to read the length.
   No existing statement changes.

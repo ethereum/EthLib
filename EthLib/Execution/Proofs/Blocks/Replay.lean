@@ -442,19 +442,19 @@ theorem ChainRun.exists_chainRunTo {chain : BlockChain}
     obtain ⟨last, tail⟩ := ih
     exact ⟨last, .cons checkSeal transition tail⟩
 
-/-- The first `i` blocks reach the chain on which the block at position `i` passes its transition.
+/-- The first `i` blocks reach a chain on which the block at position `i` passes its transition.
 
-The rest of the run starts from the chain after that block. -/
-theorem ChainRun.exists_split {chain : BlockChain}
-    {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
+The rest of the run goes from the chain after that block to the end of the run. -/
+theorem ChainRunTo.exists_split {chain last : BlockChain}
+    {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRunTo chain blocks last)
     {i : Nat} {fork : Fork} {block : Block fork Transaction}
     (hAt : blocks[i]? = some ⟨fork, block⟩) :
     ∃ before checkSeal post, ChainRunTo chain (blocks.take i) before ∧
       stateTransition before block checkSeal = .ok post ∧
-      ChainRun (before.addBlock block post) (blocks.drop (i + 1)) := by
+      ChainRunTo (before.addBlock block post) (blocks.drop (i + 1)) last := by
   induction run generalizing i with
   | nil => simp at hAt
-  | @cons chain f b post rest checkSeal transition tail ih =>
+  | @cons chain _ f b post rest checkSeal transition tail ih =>
     cases i with
     | zero =>
       -- At the first position the prefix is empty and the tail is the entire suffix.
@@ -474,7 +474,8 @@ theorem ChainRun.exists_stateTransition {chain : BlockChain}
     {i : Nat} {fork : Fork} {block : Block fork Transaction}
     (hAt : blocks[i]? = some ⟨fork, block⟩) :
     ∃ chain' checkSeal post, stateTransition chain' block checkSeal = .ok post :=
-  let ⟨before, checkSeal, post, _, transition, _⟩ := run.exists_split hAt
+  let ⟨_, full⟩ := run.exists_chainRunTo
+  let ⟨before, checkSeal, post, _, transition, _⟩ := full.exists_split hAt
   ⟨before, checkSeal, post, transition⟩
 
 /-- The transaction at position `j` of the block at position `i`, with the fork of its block. -/
