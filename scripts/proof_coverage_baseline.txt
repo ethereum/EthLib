@@ -2518,6 +2518,15 @@ touched pectra EthLib.Consensus.BlockSources.withPayloadStatus
 touched fusaka EthLib.Consensus.BlockSources.withPayloadStatus
 touched glamsterdam EthLib.Consensus.BlockSources.withPayloadStatus
 touched hegota EthLib.Consensus.BlockSources.withPayloadStatus
+characterized phase0 EthLib.Consensus.BlockSources.withSampling
+characterized altair EthLib.Consensus.BlockSources.withSampling
+characterized bellatrix EthLib.Consensus.BlockSources.withSampling
+characterized shapella EthLib.Consensus.BlockSources.withSampling
+characterized dencun EthLib.Consensus.BlockSources.withSampling
+characterized pectra EthLib.Consensus.BlockSources.withSampling
+characterized fusaka EthLib.Consensus.BlockSources.withSampling
+characterized glamsterdam EthLib.Consensus.BlockSources.withSampling
+characterized hegota EthLib.Consensus.BlockSources.withSampling
 touched phase0 EthLib.Consensus.BoundsError.code
 touched altair EthLib.Consensus.BoundsError.code
 touched bellatrix EthLib.Consensus.BoundsError.code

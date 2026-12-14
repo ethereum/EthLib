@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `BlockSources.withSampling` (new, `Consensus/ForkChoice/Sampling.lean`) adds the sampling columns of a node to its fork choice requests, keeping any other requests ([#6347](https://github.com/ethereum/EthLib/pull/6347)).
+  `BlockSources.withSampling_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/Sampling.lean`) characterizes it.
+  In Python, `consensus.get_sampling_columns` (new) returns the selection, and `consensus.fork_choice_with_sampling` (new) requires it in a Fulu fork choice replay.
 - In Lean, the finalized checkpoint of a validated run from genesis is slack-finalized in the Casper FFG model, with weights from that run and the votes of the blocks between its consecutive states ([#6345](https://github.com/ethereum/EthLib/pull/6345)).
   `Run.checkpointWeights` (new, `Consensus/Proofs/Transition/FfgRun.lean`) takes the effective balances just before a step of the run moves the epoch, when that state records the checkpoint root for its current or previous epoch.
   `Run.stepVotes` (new, same file) takes the votes of any block that leads from one state of the run to the next.

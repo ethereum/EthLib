@@ -8,6 +8,7 @@ import pytest
 from ruamel.yaml import YAML
 
 import archives
+import yaml_values
 from ethlib import JsonValue, consensus
 from ethlib.cryptography.kzg import BYTES_PER_BLOB
 from ethlib.networking import snappy
@@ -442,6 +443,128 @@ def test_viable_leaves_from_gloas():
     assert found != wanted
     found, wanted = _viable_leaves([{**_LEAF, "payload_status": 1}], want, gloas=True)
     assert found == wanted
+
+
+_FULU = FILES / "minimal" / "fulu" / "fork_choice"
+_MISSING = _FULU / "on_block" / "pyspec_tests" / "on_block_peerdas__not_available"
+
+
+def test_missing_sampling_columns() -> None:
+    # The pinned Fulu step gives an unavailable source with (block, []).
+    # Send the block alone to make the source answer successfully with zero sidecars.
+    # Under Fulu, Custody sampling, node 0 needs eight columns of this block with blobs.
+    steps = yaml_values.load(_MISSING / "steps.yaml")
+    name = as_str(steps, 4, "block")
+    state = _read(_MISSING, "anchor_state")
+    anchor = _read(_MISSING, "anchor_block")
+    config = replacements(as_object(yaml_values.load(_MISSING / "config.yaml")), "minimal")
+    inputs: list[consensus.ForkChoiceStep] = [
+        ("tick", as_int(steps, 2, "tick")),
+        ("block", _read(_MISSING, name)),
+        ("checks", False),
+    ]
+    # Without a node, replay samples only the columns the step gives.
+    assert consensus.fork_choice("minimal", "fusaka", state, anchor, inputs[:2], config=config) == [
+        [None],
+        [None],
+    ]
+    tick, rejected, reads = consensus.fork_choice_with_sampling(
+        0, 4, "minimal", "fusaka", state, anchor, inputs, config=config
+    )
+    assert tick == [None]
+    (error,) = rejected
+    assert isinstance(error, consensus.ForkChoiceError)
+    assert error.code == 32
+    root = name.removeprefix("block_")
+    assert str(error) == f"the sampled columns of the block {root} are not available"
+    # A failed block leaves the head at the anchor.
+    (read,) = reads
+    assert isinstance(read, dict) and consensus.is_store_read(read)
+    assert read["head"]["root"] == _hex(as_str(steps, 3, "checks", "head", "root"))
+
+
+def test_sampling_without_blobs() -> None:
+    # In this Fulu vector the first block has no blobs, so an empty answer suffices.
+    case = _FULU / "get_proposer_head" / "pyspec_tests" / "basic_is_head_root"
+    steps = yaml_values.load(case / "steps.yaml")
+    inputs: list[consensus.ForkChoiceStep] = [
+        ("tick", as_int(steps, 2, "tick")),
+        ("block", _read(case, as_str(steps, 4, "block"))),
+    ]
+    assert consensus.fork_choice_with_sampling(
+        0,
+        4,
+        "minimal",
+        "fusaka",
+        _read(case, "anchor_state"),
+        _read(case, "anchor_block"),
+        inputs,
+        config=replacements(as_object(yaml_values.load(case / "config.yaml")), "minimal"),
+    ) == [[None], [None]]
+
+
+@pytest.mark.parametrize(
+    ("count", "changes"),
+    [
+        (4, {"NUMBER_OF_CUSTODY_GROUPS": 129}),
+        (0, {"SAMPLES_PER_SLOT": 0}),
+    ],
+)
+def test_sampling_empty_selection(count: int, changes: dict[str, int]) -> None:
+    # Under these test-only configurations Custody sampling selects no column.
+    steps = yaml_values.load(_MISSING / "steps.yaml")
+    config = replacements(as_object(yaml_values.load(_MISSING / "config.yaml")), "minimal")
+    state = _read(_MISSING, "anchor_state")
+    anchor = _read(_MISSING, "anchor_block")
+    inputs: list[consensus.ForkChoiceStep] = [
+        ("tick", as_int(steps, 2, "tick")),
+        ("block", _read(_MISSING, as_str(steps, 4, "block"))),
+    ]
+    expected = consensus.fork_choice(
+        "minimal", "fusaka", state, anchor, inputs, config=config | changes
+    )
+    assert expected == [[None], [None]]
+    assert (
+        consensus.fork_choice_with_sampling(
+            0, count, "minimal", "fusaka", state, anchor, inputs, config=config | changes
+        )
+        == expected
+    )
+
+
+def test_sampling_count_rejected_before_replay() -> None:
+    with raises(
+        consensus.ForkChoiceError, "custody group count 129 exceeds the number of groups"
+    ) as caught:
+        consensus.fork_choice_with_sampling(
+            0,
+            129,
+            "minimal",
+            "fusaka",
+            _read(_MISSING, "anchor_state"),
+            _read(_MISSING, "anchor_block"),
+            [],
+        )
+    assert caught.value.code == 0
+
+
+@pytest.mark.parametrize(
+    ("fork", "case"),
+    [("electra", "genesis"), ("gloas", "chain_no_attestations")],
+)
+def test_sampling_only_at_fulu(fork: str, case: str) -> None:
+    path = FILES / "minimal" / fork / "fork_choice" / "get_head" / "pyspec_tests" / case
+    with raises(consensus.ForkChoiceError, "sampling in block replay needs Fulu") as caught:
+        consensus.fork_choice_with_sampling(
+            0,
+            4,
+            "minimal",
+            FORKS[fork],
+            _read(path, "anchor_state"),
+            _read(path, "anchor_block"),
+            [],
+        )
+    assert caught.value.code == 0
 
 
 def test_anchor_state_mismatch():

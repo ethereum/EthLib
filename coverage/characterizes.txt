@@ -12,6 +12,7 @@ EthLib.Consensus.BeaconApi.bidEligible EthLib.Consensus.BeaconApi.bidEligible_eq
 EthLib.Consensus.BeaconApi.heaviestBid EthLib.Consensus.BeaconApi.heaviestBid_eq_some_iff
 EthLib.Consensus.BeaconApi.proposerSlashingReward EthLib.Consensus.BeaconApi.proposerSlashingReward_eq_ok_iff
 EthLib.Consensus.BeaconApi.selectPayload EthLib.Consensus.BeaconApi.selectPayload_eq_some_iff
+EthLib.Consensus.BlockSources.withSampling EthLib.Consensus.BlockSources.withSampling_eq_ok_iff
 EthLib.Consensus.checkAttestationSigning EthLib.Consensus.checkAttestationSigning_eq_ok_iff
 EthLib.Consensus.checkBlockSignature EthLib.Consensus.checkBlockSignature_eq_ok_iff
 EthLib.Consensus.checkBlockSigning EthLib.Consensus.checkBlockSigning_eq_ok_iff

@@ -1163,6 +1163,9 @@ def bindings : List Binding := [
   ⟨"consensus_get_custody_groups", `EthLib.Consensus.Exports.getCustodyGroupsExport,
     "(name: str, node_id: int, custody_group_count: int) -> list[int]",
     [`EthLib.Consensus.DataAvailability.CustodyError], some "ConsensusError"⟩,
+  ⟨"consensus_get_sampling_columns", `EthLib.Consensus.Exports.getSamplingColumnsExport,
+    "(name: str, node_id: int, custody_group_count: int) -> list[int]",
+    [`EthLib.Consensus.DataAvailability.CustodyError], some "ConsensusError"⟩,
   ⟨"consensus_compute_columns_for_custody_group",
     `EthLib.Consensus.Exports.computeColumnsForCustodyGroupExport,
     "(name: str, custody_group: int) -> list[int]",
@@ -1785,6 +1788,11 @@ def bindings : List Binding := [
     "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
       "steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None) " ++
       "-> list[list[StepRead | ForkChoiceError | None]]",
+    [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
+  ⟨"consensus_fork_choice_with_sampling", `EthLib.Consensus.Exports.forkChoiceWithSamplingExport,
+    "(node_id: int, custody_group_count: int, name: str, fork: str, anchor_state: bytes, " ++
+      "anchor_block: bytes, steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] " ++
+      "| None) -> list[list[StepRead | ForkChoiceError | None]]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_gossip_validation", `EthLib.Engine.Exports.gossipValidationExport,
     "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++

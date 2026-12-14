@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1476 | 77 |
-| altair | 1494 | 78 |
-| bellatrix | 1503 | 78 |
-| shapella | 1513 | 78 |
-| dencun | 1526 | 78 |
-| pectra | 1551 | 78 |
-| fusaka | 1558 | 78 |
-| glamsterdam | 1674 | 83 |
-| hegota | 1664 | 82 |
+| phase0 | 1477 | 78 |
+| altair | 1495 | 79 |
+| bellatrix | 1504 | 79 |
+| shapella | 1514 | 79 |
+| dencun | 1527 | 79 |
+| pectra | 1552 | 79 |
+| fusaka | 1559 | 79 |
+| glamsterdam | 1675 | 84 |
+| hegota | 1665 | 83 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -2173,6 +2173,14 @@ Both revisions state the sampling size and the success of sampling without a req
 The data check of the fork choice reads the columns of a block from a source that stands for the network.
 The same sources give the indices of the columns that the node samples for the block, since consensus-specs leaves the retrieval of the columns to the implementation.
 EthLib does not check that this list is the sampling columns of the node: the theorems hold for every list, and a node that samples no column checks no column.
+
+`BlockSources.withSampling` (`Consensus/ForkChoice/Sampling.lean`) puts the sampling columns of a node in front of the list for each block.
+Its arguments are the configuration, the preset, the node ID, the custody group count and the search fuel.
+It computes the selection before the source returns any columns.
+`BlockSources.withSampling_eq_ok_iff` (`Consensus/Proofs/ForkChoice/Sampling.lean`) characterizes it.
+The list then includes the sampling columns, the hypothesis of the theorems on the custody columns below.
+This follows in one step from the characterization; no theorem states it.
+
 At Fulu the check of a block runs `isSampledDataAvailable` with the commitments of its body, and from Gloas the check of a payload runs `isSampledPayloadDataAvailable` with those of the bid of its block.
 Both run `sampledColumnsAvailable` (`Consensus/ForkChoice/Handlers.lean`).
 For a block with blobs, a sampled column that the source does not return makes the columns unavailable (`columnsUnavailable`), as a source that cannot answer does.
@@ -2183,9 +2191,18 @@ Each returned column at a sampled index must also be valid (`columnsValid`), and
 `validateDataAvailability_ok_of_fulu` and `validatePayloadData_ok_iff` characterize the checks of the handlers, and `validateDataAvailability_of_missing` and `validatePayloadData_of_missing` give their error on a missing sampled column.
 `onBlock_sampled` shows that, at Fulu, a new block with blobs that the handler accepts has every sampled column among the returned columns, each valid, and `onBlock_of_missing` shows that the handler rejects it without one.
 `onExecutionPayloadEnvelope_sampled` and `onExecutionPayloadEnvelope_of_missing` state the same for the envelope of a new payload whose bid has blobs, with the exact error.
-The fork choice vectors give each block the columns that the node samples, so their replay (`Consensus/Exports/ForkChoice.lean`) samples exactly the columns that a step gives, by the construction of its sources; no theorem states that construction.
+
+The fork choice vectors give each block the columns that the node samples.
+Their default replay (`Consensus/Exports/ForkChoice.lean`) samples exactly the columns that a step gives.
+This follows from the construction of the sources, which no theorem states.
 `sampledColumnsAvailable_of_indices`, `isDataAvailable_of_indices` and `validatePayloadData_of_indices` show that, when the list is the indices of the returned columns, the checks check every returned column, so the replay gives the outcomes of checking each column.
-No vector reaches the error on a missing sampled column; only the theorems cover it.
+
+The Python function `fork_choice_with_sampling` replays the same steps at Fulu with the sampling columns of a node added.
+It keeps one custody group count for the whole run.
+A Fulu block with blobs whose step lacks one of those columns then fails, where the default replay can accept it.
+An empty selection, possible only under configuration changes, gives the default replay.
+The replay accepts sidecars with a block only, so this entry point rejects the other forks.
+No vector reaches the error on a missing sampled column; the theorems and the test `test_missing_sampling_columns` cover it.
 
 For a block with blobs, a passing check gives a valid sidecar for each custody column (`custodyColumns_available_of_sampled`).
 This assumes that both searches succeed and the checked list includes the sampling columns of the node.
@@ -12590,12 +12607,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 581 operations and 27 size constants.
-The Python extension calls 581 of the operations and 27 of the constants.
+Lean exports 583 operations and 27 size constants.
+The Python extension calls 583 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12255 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (518), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2816), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (248), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1485), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (431), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (128), `wrappers.h` (886), `x25519.c` (21).
+12281 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (518), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2836), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (248), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1489), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (431), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (128), `wrappers.h` (888), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.
