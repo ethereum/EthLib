@@ -192,7 +192,7 @@ The multiproof verifier also has an exact map of its answers (`Proofs/Ssz/Merkle
 It answers false exactly when every leaf and helper is 32 bytes and they rebuild a root other than the expected one (`verifyMerkleMultiproof_eq_false_iff`).
 A root rebuilt from 32-byte nodes is 32 bytes wide (`calculateMultiMerkleRootUnchecked_size`).
 The expected root is only compared, so a root of another width gives false, not an error, once the counts, indices and nodes are valid (`verifyMerkleMultiproof_eq_false_of_root_size_ne`).
-Otherwise the verifier reports the first failed check: the leaf count, the indices, the proof length, then the node widths, every leaf before any helper (`verifyMerkleMultiproof_eq_error_iff`).
+When it refuses its input, the verifier reports the first failed check: the leaf count, the indices, the proof length, then the node widths, every leaf before any helper (`verifyMerkleMultiproof_eq_error_iff`).
 Its error for an incomplete reconstruction is never raised, for any input (`verifyMerkleMultiproof_ne_proofIncomplete`).
 
 `prEvent_multiproofWins_le`, below, bounds the probability that two different lists of leaves of one multiproof request rebuild one root, with the node hash a random oracle.
