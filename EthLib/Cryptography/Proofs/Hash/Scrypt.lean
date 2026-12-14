@@ -483,6 +483,14 @@ theorem scrypt_eq_ok_iff_steps {password salt key : ByteArray} {n r p length : N
         Pbkdf2.pbkdf2Sha256 password mixed 1 length = .ok key :=
   ⟨scrypt_steps, fun ⟨_, _, h1, size, h2, h3⟩ => scrypt_eq_ok_of_steps h1 size h2 h3⟩
 
+/-- With the other inputs kept, a shorter or equal positive length gives that many first bytes. -/
+theorem scrypt_prefix {password salt key : ByteArray} {n r p length m : Nat}
+    (h : scrypt password salt n r p length = .ok key) (positive : 0 < m) (le : m ≤ length) :
+    scrypt password salt n r p m = .ok (key.extract 0 m) := by
+  -- Past the range checks, only step 3 of RFC 7914 §6 reads the requested length.
+  obtain ⟨_, _, h1, size, h2, h3⟩ := scrypt_steps h
+  exact scrypt_eq_ok_of_steps h1 size h2 (Pbkdf2.pbkdf2Sha256_prefix h3 positive le)
+
 /-! ## Error codes -/
 
 /-- Two errors with one code come from one constructor. -/
