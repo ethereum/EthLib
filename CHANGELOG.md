@@ -4212,6 +4212,21 @@ Not yet released.
 
 ### Changes that break callers
 
+- The `execution_optimistic` flag of a block before Gloas that the optimistic store holds reads whether the root of the block is optimistic, in a store of any fork ([#6265](https://github.com/ethereum/EthLib/pull/6265), fixes [#6248](https://github.com/ethereum/EthLib/issues/6248)).
+  `isNodeExecutionOptimistic` (`Consensus/BeaconApi/Identifiers.lean`) and `OptimisticStore.isPendingOptimistic` (`Consensus/ForkChoice/OptimisticSync.lean`) decided by the fork of the store.
+  A store from Gloas that holds a block before Gloas read that block's flag from the parent hash of its bid.
+  So an optimistic block before Gloas read as verified.
+  The attestation data, aggregate and sync committee contribution endpoints then answered for it where the Beacon APIs ask for code 503.
+  The head, reorganization, finalized checkpoint and block events and the syncing answer read the same flag.
+  Both functions now decide by the fork of the block, the fork of the epoch of its slot.
+  The payload status of the head event and the debug view already decide that way.
+  `blockFork` moves from `Consensus/BeaconApi/Debug.lean` to `Consensus/BeaconApi/Identifiers.lean`, with the same name.
+  In Lean, `isNodeExecutionOptimistic_of_blockFork_lt` (new, `Consensus/Proofs/BeaconApi/Identifiers.lean`) shows that a node of a block before Gloas that the optimistic store holds reads whether its root is optimistic, at every fork of the store.
+  `checkNodeVerified_of_blockFork_lt` (new, `Consensus/Proofs/BeaconApi/ValidatorData.lean`) shows that the check of such a node refuses with code 503 when its root is optimistic.
+  `OptimisticStore.isPendingOptimistic_of_gloas` now also assumes that the fork of the block is Gloas or later.
+  Migration: pass the configuration as the first explicit argument of `isNodeExecutionOptimistic`, `isExecutionOptimistic`, `checkNodeVerified`, `checkBlockVerified`, `aggregateAttestation`, `aggregateAttestationResponse`, `produceSyncCommitteeContribution`, `syncCommitteeContributionResponse`, `blockEvent?` and `envelopeEvent?`, and after the store to `OptimisticStore.isPendingOptimistic`.
+  The signatures of the Python exports do not change.
+
 - In Lean, `OptimisticStore.Interleaved` (`Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) now covers every fork, where it covered only Gloas and later ([#6242](https://github.com/ethereum/EthLib/pull/6242), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It steps the optimistic store and the fork choice store of a node.
   The Gloas parameter of the history is gone; `invalidated` now takes `gloas` explicitly.
