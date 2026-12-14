@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from PQ, reading an aggregation committee from the window of the state fails with the error of its first failed step ([#6289](https://github.com/ethereum/EthLib/pull/6289)).
+  `Consensus/Proofs/AggregationWindowContracts.lean`: `getAggregationCommittee_eq_error_iff` and `windowAggregationCommittee_eq_error_iff` (new) pair with the `_eq_ok_iff` theorems.
+  The position of the slot fails, its entry is missing, or the index is past its committees.
+  `committeeWindowPosition_eq_error` (new) shows that a position fails for an epoch outside the window, or by an overflow for an epoch in the window from the current epoch on.
+  `committeeWindowPosition_getElem?_isSome` (new) shows that, with at least one slot in an epoch, the window has an entry at the position of every slot, so that entry is never missing.
+  `Base/Proofs/Uint64.lean`: `addChecked_error` and `mulChecked_error` (new) show that a checked sum or product fails only by an overflow.
+  No existing statement changes.
+
 - In Lean on the PQ branch, a frame transaction that passes the checks to enter its block lowers the supply by exactly what it burns ([#6284](https://github.com/ethereum/EthLib/pull/6284)).
   `Execution/Proofs/Transactions/FrameSupply.lean`: `processFrameTransaction_supply_of_inclusion` (new) discharges the hypotheses of `processFrameTransaction_supply` from `checkFrameInclusion`.
   `processFrameTransaction_gasUsed_le_of_inclusion` (new) bounds the gas used by the maximum gas; with `checkFrameInclusion_frameFees` and `frameDisbursement_sum`, the burn, the tip and the refund sum to the escrow.
