@@ -102,6 +102,7 @@ theorem storage_unchanged_of_lt {height parent : Nat} {before after : U256 → U
 
 A number before the run keeps the word of the storage before the run. -/
 theorem storage_at_height {base count : Nat} (hash : Nat → Hash32) (read : Nat → U256 → U256)
+    -- Assumed: the write `i` stores the word of `hash (base + i)` at its slot, and nothing else.
     (hwrite : ∀ i, i < count → ∀ s, read (i + 1) s =
       if s = slot (base + i) then U256.fromBeBytes (hash (base + i)) else read i s)
     {height : Nat} (hlt : height < base + count)
@@ -122,6 +123,7 @@ theorem storage_at_height {base count : Nat} (hash : Nat → Hash32) (read : Nat
 /-- After a run of at least 8191 writes, the slot of the next write holds the hash 8191 below. -/
 theorem storage_before_eviction {base count : Nat} (hash : Nat → Hash32)
     (read : Nat → U256 → U256)
+    -- Assumed: the write `i` stores the word of `hash (base + i)` at its slot, and nothing else.
     (hwrite : ∀ i, i < count → ∀ s, read (i + 1) s =
       if s = slot (base + i) then U256.fromBeBytes (hash (base + i)) else read i s)
     (hfull : HISTORY_SERVE_WINDOW ≤ count) :
@@ -167,7 +169,9 @@ private theorem processMessage_getHash (hfork : .glamsterdam ≤ fork)
   exact processMessage_answer hfork supportedCode_CODE hcode hpre hvalue hfits
     (spec_get (Nat.le_trans (by decide) hfork) hcaller hnumber hbound hsize (by exact hgas))
 
-/-- From Glamsterdam, a lookup after a run of writes returns the hash of its number.
+/-- From Glamsterdam, a message that runs the code after a run of writes returns a hash.
+
+It returns the hash of the number of its input.
 
 A number before the run returns the word of the storage before the run.
 
@@ -214,9 +218,9 @@ theorem processMessage_get_of_writes {base count : Nat} (hash : Nat → Hash32)
   · rw [wordBytes, U256.toBeBytes_fromBeBytes]
   · rfl
 
-/-- From Glamsterdam, a lookup reverts with no output when the read of EIP-2935 gives no hash.
+/-- From Glamsterdam, a message that runs the code reverts with no output on an invalid input.
 
-The input is then not 32 bytes, or its number is not one of the last 8191 before the block.
+An input is invalid when it is not 32 bytes, or its number is not one of the last 8191.
 
 The caller is not the system address, the call sends no value, and it has at least 5,000 gas. -/
 theorem processMessage_revert_of_invalid (hfork : .glamsterdam ≤ fork)
