@@ -25,14 +25,6 @@ theorem log2_small (index : Nat) (small : index ≤ 1) : Nat.log2 index = 0 := b
   -- The definition stops at once below two.
   simp [show ¬ 2 ≤ index by omega]
 
-/-- An index of two or more has its level as its branch length. -/
-theorem gindexLength_of_two {index : Nat} (two : 2 ≤ index) : gindexLength index = .ok (Nat.log2 index) := by
-  -- Neither refusal applies: the index names a node, and that node is below the root.
-  have half := log2_half index two
-  simp only [gindexLength, gindexDepth, show ¬ index < 1 by omega, ite_false, bind, Except.bind]
-  simp only [show (Nat.log2 index == 0) = false by simp; omega]
-  rfl
-
 /-- An index and its ancestors below the root, the deepest first. -/
 def pathOf (index : Nat) : List Nat :=
   (List.range (Nat.log2 index)).map fun step => index >>> step

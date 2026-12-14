@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, exactly when one SSZ Merkle proof verifies, answers false or fails, and which check fails first ([#6291](https://github.com/ethereum/EthLib/pull/6291)).
+  `Serialization/Proofs/Ssz/Merkle/Authentication.lean`: `calculateMerkleRoot_eq_ok_iff` (new) shows that root calculation succeeds exactly at an index of at least 2, with one branch node per level and the leaf and every node 32 bytes wide.
+  Its result is then the climb from the leaf.
+  `verifyMerkleProof_eq_false_iff` (new) shows that verification answers false exactly under those conditions when the climb misses the root.
+  `verifyMerkleProof_eq_error_iff` (new) shows that verification fails exactly with the error of root calculation.
+  `calculateMerkleRoot_zero`, `calculateMerkleRoot_one`, `calculateMerkleRoot_eq_error_of_length_ne`, `calculateMerkleRoot_eq_error_of_leaf_size_ne` and `calculateMerkleRoot_eq_error_of_node_size_ne` (new) give the order of the errors: the index, then the branch length, then the leaf width, then the first branch node of the wrong width.
+  `calculateMerkleRootUnchecked_eq_ok_iff` and `calculateMerkleRoot_eq_ok_iff_unchecked` (new) describe the rebuild without and with the width checks, and `verifyMerkleProof_eq_true_iff` keeps its statement and is now proved from the second.
+  `gindexLength_of_two` moves from `Serialization/Proofs/Ssz/Merkle/ClaimChecks.lean` to `Serialization/Proofs/Ssz/Merkle/Gindex.lean`, with the same name and statement.
+  No existing statement changes.
+
 - In Lean, exactly when the EIP-1559 base fee rises, falls or stays the same ([#6290](https://github.com/ethereum/EthLib/pull/6290)).
   `Execution/Proofs/Fees/BaseFee.lean`: `lt_calculateBaseFeePerGas_iff` (new) shows that the base fee rises exactly when the parent used more gas than its target.
   `calculateBaseFeePerGas_lt_self_iff` (new) shows that it falls exactly when the parent used less than its target and the scaled distance is at least 8.
