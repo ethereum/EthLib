@@ -239,11 +239,11 @@ def exports(root: Path) -> str:
 def c_lines(root: Path) -> str:
     """The line count of each hand-written C file of the bindings, and their total."""
     bindings = root / "bindings" / "python"
-    # `docstrings.h` is written by `lake exe gen-bindings`, so it is not hand-written C.
+    # The binding generator writes these headers.
     files = sorted(
         p
         for p in list(bindings.glob("*.c")) + list(bindings.glob("*.h"))
-        if p.name != "docstrings.h"
+        if p.name not in {"docstrings.h", "constructor_tags.h"}
     )
     counts = [(p.name, len(p.read_text().splitlines())) for p in files]
     total = sum(n for _, n in counts)

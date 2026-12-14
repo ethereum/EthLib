@@ -13,20 +13,7 @@
  * A failure inside a result becomes an instance of the error class of the method.
  */
 #include "wrappers.h"
-
-/* The constructors of `PyValue`, in their order of declaration. */
-enum {
-  PV_NONE,
-  PV_FALSE,
-  PV_TRUE,
-  PV_INT,
-  PV_BYTES,
-  PV_STR,
-  PV_LIST,
-  PV_TUPLE,
-  PV_DICT,
-  PV_FAILURE,
-};
+#include "constructor_tags.h"
 
 /* The deepest nesting that Python may pass.
  *
@@ -187,7 +174,7 @@ entries_of_py(
     if (!utf8 || !take_bytes(budget, (size_t) len)) goto fail;
     lean_object* item = of_py(PyTuple_GET_ITEM(pair, 1), depth + 1, budget);
     if (!item) goto fail;
-    lean_object* entry = lean_alloc_ctor(0, 2, 0);
+    lean_object* entry = lean_alloc_ctor(ETH_PROD_MK, 2, 0);
     lean_ctor_set(entry, 0, lean_mk_string_from_bytes(utf8, (size_t) len));
     lean_ctor_set(entry, 1, item);
     out = lean_array_push(out, entry);
@@ -395,7 +382,7 @@ except_into_pyvalue(
   lean_object* result,
   PyObject* error_class
 ) {
-  if (lean_obj_tag(result) == 0) {
+  if (lean_obj_tag(result) == ETH_EXCEPT_ERROR) {
     raise_lean_error(result, error_class);
     return NULL;
   }

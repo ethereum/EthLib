@@ -116,7 +116,13 @@ class SetupRuntimeTests(unittest.TestCase):
         objects = [*sorted(map(str, [root, value])), str(archive)]
         self.assertEqual(ext.extra_objects, objects)
         self.assertCountEqual(
-            ext.depends, ["bindings/python/wrappers.h", "bindings/python/docstrings.h", *objects]
+            ext.depends,
+            [
+                "bindings/python/wrappers.h",
+                "bindings/python/docstrings.h",
+                "bindings/python/constructor_tags.h",
+                *objects,
+            ],
         )
 
     def test_ordinary_proof_import_is_selected_so_the_boundary_check_can_reject_it(self) -> None:

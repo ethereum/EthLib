@@ -95,6 +95,12 @@ jobs:
       - name: exports
         run: bash scripts/build_timing_report.sh run exports_build "$BUILD_TIMING_RESULTS" -- lake build --wfail Exports
 
+      # Check every generated binding file, the C constructor tags among them, before the extension builds.
+      - name: binding contract
+        run: |
+          lake exe gen-bindings --check
+          lake build --wfail GenBindingsTest
+
       - name: build the gas coverage runner
         run: |
           bash scripts/build_timing_report.sh run gas_coverage_build "$BUILD_TIMING_RESULTS" -- lake build --wfail gas-coverage
@@ -425,11 +431,6 @@ jobs:
       - name: exports
         id: exports
         run: bash scripts/build_timing_report.sh run exports_build "$BUILD_TIMING_RESULTS" -- lake build --wfail Exports
-
-      # The C docstrings, the contract and the type stub must match the Lean docstrings and codes.
-      - name: binding contract
-        if: ${{ !cancelled() }}
-        run: lake exe gen-bindings --check
 
       # The Unicode table in Lean must match the pinned UnicodeData.txt.
       - name: unicode table

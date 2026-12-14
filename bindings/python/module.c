@@ -4,6 +4,7 @@
  * per-domain wrappers.
  */
 #include "wrappers.h"
+#include "constructor_tags.h"
 #include "docstrings.h"
 
 /* ---- Spec sizes (populated in `PyInit__native`) ---------------------- */
@@ -265,12 +266,11 @@ raise_lean_error(
   lean_dec(result);
 }
 
-/* `Except.error` is the first constructor of `Except`, so its tag is 0. */
 static int
 is_error(
   lean_object* result
 ) {
-  return lean_obj_tag(result) == 0;
+  return lean_obj_tag(result) == ETH_EXCEPT_ERROR;
 }
 
 /* The value of `Except.ok` is borrowed, so only the result is freed. */

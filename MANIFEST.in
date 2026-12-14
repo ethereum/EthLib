@@ -1,4 +1,4 @@
-# Files the sdist needs that setuptools leaves out; the extension's depends adds both headers.
+# Files the sdist needs that setuptools leaves out; the extension's depends adds the headers.
 
 include lakefile.lean
 include lake-manifest.json
