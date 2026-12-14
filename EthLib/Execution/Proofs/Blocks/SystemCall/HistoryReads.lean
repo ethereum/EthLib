@@ -7,9 +7,11 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryStorage
 
 Each write stores the hash of a block at the slot of that block's number, modulo 8191.
 
-From Glamsterdam, a read returns the hash of each of the last 8191 numbers.
+From Glamsterdam, a read returns the hash of each of the last 8191 numbers that the run wrote.
 
-The run of writes is a hypothesis: each block's system call makes one such write.
+The run of writes is a hypothesis.
+
+The system call of each block makes one such write, and the theorems assume no other.
 
 Source: [EIP-2935][eip-2935-contract].
 
@@ -38,7 +40,9 @@ private theorem inputWord_hash (hash : Hash32) :
 
 /-- From Pectra, a system call with a hash as its data stores the word of that hash.
 
-It stores it at the slot of the parent number. -/
+It stores it at the slot of the parent number, and keeps the code of the contract.
+
+So the storage of the block after the call is one write of a run. -/
 theorem systemCall_set_hash (hfork : .pectra ≤ fork) {env : BlockEnvironment fork}
     {block : BlockState}
     -- The account at the history storage address must hold the code of EIP-2935.
@@ -47,19 +51,31 @@ theorem systemCall_set_hash (hfork : .pectra ≤ fork) {env : BlockEnvironment f
     (hnumber : 1 ≤ env.number) (hbound : env.number < 2 ^ 256) :
     ∃ out, systemCall env block HISTORY_STORAGE_ADDRESS ⟨hash.toArray⟩ = .ok out ∧
       out.error = none ∧ out.output = .empty ∧
-      WritesStorage HISTORY_STORAGE_ADDRESS
-        (fun s => if s = slot (env.number - 1) then U256.fromBeBytes hash
-          else storageOf (.ofBlock block) HISTORY_STORAGE_ADDRESS s)
-        (.ofBlock block) out.state := by
+      codeAt out.block HISTORY_STORAGE_ADDRESS = .ok CODE ∧
+      ∀ s, storageOf (.ofBlock out.block) HISTORY_STORAGE_ADDRESS s =
+        if s = slot (env.number - 1) then U256.fromBeBytes hash
+        else storageOf (.ofBlock block) HISTORY_STORAGE_ADDRESS s := by
   obtain ⟨out, hrun, herr, houtput, hwrites⟩ :=
     systemCall_set (data := ⟨hash.toArray⟩) hfork hcode hnumber hbound
-  refine ⟨out, hrun, herr, houtput, ?_⟩
-  have hset : setHash env.number ⟨hash.toArray⟩
-      (storageOf (.ofBlock block) HISTORY_STORAGE_ADDRESS) = fun s =>
-        if s = slot (env.number - 1) then U256.fromBeBytes hash
-        else storageOf (.ofBlock block) HISTORY_STORAGE_ADDRESS s :=
-    funext fun s => by rw [setHash, inputWord_hash]
-  exact hset ▸ hwrites
+  refine ⟨out, hrun, herr, houtput, ?_, fun s => ?_⟩
+  · have ha : out.state.getAccount HISTORY_STORAGE_ADDRESS =
+        (TransactionState.ofBlock block).getAccount HISTORY_STORAGE_ADDRESS := by
+      unfold TransactionState.getAccount
+      rw [hwrites.2.2.1]
+    unfold codeAt SystemCallOutput.block
+    dsimp only
+    rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
+    change (out.state.incorporateTxIntoBlock.getCode
+      (out.state.getAccount HISTORY_STORAGE_ADDRESS).codeHash).mapError EvmError.state = _
+    rw [TransactionState.getCode_incorporateTxIntoBlock, ha, hwrites.2.2.2]
+    exact hcode
+  · unfold storageOf SystemCallOutput.block
+    change out.state.incorporateTxIntoBlock.getStorage HISTORY_STORAGE_ADDRESS
+      (U256.toBeBytes s) = _
+    rw [TransactionState.getStorage_incorporateTxIntoBlock]
+    refine (hwrites.1 s).trans ?_
+    rw [setHash, inputWord_hash]
+    rfl
 
 /-! ## Slots -/
 
@@ -192,7 +208,7 @@ theorem processMessage_get_of_writes {base count : Nat} (hash : Nat → Hash32)
     (hcode : message.code = CODE) (hvalue : message.value = 0)
     -- The call has at least 5,000 gas, and its gas fits in a word.
     (hgas : 5000 ≤ message.gas) (hfits : message.gas < 2 ^ 256)
-    -- The call runs in the block `base + count`, whose system call made the last write.
+    -- The call runs in the block `base + count`, whose system call made the last write, if any.
     --
     -- That number is less than `2^256`.
     (hnumber : message.blockEnv.number = base + count) (hbound : base + count < 2 ^ 256)
