@@ -88,13 +88,6 @@ theorem preferLocalV3_zero (localValue builderValue : Nat) :
     preferLocalV3 localValue builderValue 0 = true := by
   simp [preferLocalV3]
 
-/-- Through Fulu, the choice reads only the whole hundreds of Wei of the builder value. -/
-theorem preferLocalV3_congr_div_hundred {localValue builderValue other : Nat} {boost : UInt64}
-    (same : builderValue / 100 = other / 100) :
-    preferLocalV3 localValue builderValue boost = preferLocalV3 localValue other boost := by
-  unfold preferLocalV3
-  rw [same]
-
 /-- The capped value of a bid is below 2^64. -/
 private theorem cappedBidValue_lt (bid : CandidateBid) : cappedBidValue bid < 2 ^ 64 := by
   have : UINT64_MAX.toNat = 2 ^ 64 - 1 := by decide
@@ -512,39 +505,6 @@ theorem selectPayload_cap {feeRecipient : ExecutionAddress} {targetGasLimit : UI
   -- A new payment leaves the fee recipient and the two gas limits of a bid as they are.
   · simp only [raise]; split <;> rfl
 
-/-- With the largest cap, a bid counts its value and its whole execution payment, up to 2^64 - 1. -/
-theorem cappedBidValue_max_cap {bid : CandidateBid}
-    (cap : bid.terms.maxExecutionPayment = MAX_EXECUTION_PAYMENT) :
-    cappedBidValue bid =
-      min (bid.value.toNat + bid.executionPayment.toNat) (2 ^ 64 - 1) := by
-  have maxEq : UINT64_MAX.toNat = 2 ^ 64 - 1 := by decide
-  unfold cappedBidValue
-  rw [cap, builderBidValue_max_cap, maxEq]
-
-/-- A bid with no execution payment counts its value alone, whatever its cap. -/
-theorem cappedBidValue_of_executionPayment_eq_zero {bid : CandidateBid}
-    (zero : bid.executionPayment = 0) :
-    cappedBidValue bid = bid.value.toNat := by
-  have maxEq : UINT64_MAX.toNat = 2 ^ 64 - 1 := by decide
-  have lt := bid.value.toNat_lt
-  unfold cappedBidValue
-  rw [builderBidValue_of_le_cap (by simp [zero]), zero, maxEq]
-  simp only [UInt64.toNat_zero, Nat.add_zero]
-  omega
-
-/-- A bid with no execution payment weighs its boost factor times its value. -/
-theorem bidWeight_of_executionPayment_eq_zero {bid : CandidateBid}
-    (zero : bid.executionPayment = 0) :
-    bidWeight bid = bid.terms.builderBoostFactor.toNat * bid.value.toNat := by
-  unfold bidWeight
-  rw [cappedBidValue_of_executionPayment_eq_zero zero]
-
-/-- When the terms of a bid name no builder, any signer passes and only the minimum bid counts. -/
-theorem bidAccepted_eq_of_builderPubkeys_eq_nil {bid : CandidateBid}
-    (anyone : bid.terms.builderPubkeys = []) :
-    bidAccepted bid = decide (bid.terms.minBid.toNat ≤ cappedBidValue bid) := by
-  simp [bidAccepted, anyone]
-
 /-- Under gossip terms, a bid is accepted exactly when its payments sum to at least the minimum bid.
 
 Gossip validation also requires the execution payment to be zero. -/
@@ -552,12 +512,11 @@ theorem bidAccepted_iff_of_gossipTerms {config : BuilderConfig} {bid : Candidate
     (gossip : bid.terms = config.gossipTerms) :
     bidAccepted bid = true ↔
       config.minBid.toNat ≤ bid.value.toNat + bid.executionPayment.toNat := by
-  have anyone : bid.terms.builderPubkeys = [] := by rw [gossip]; rfl
-  have cap : bid.terms.maxExecutionPayment = MAX_EXECUTION_PAYMENT := by rw [gossip]; rfl
+  have maxEq : UINT64_MAX.toNat = 2 ^ 64 - 1 := by decide
   -- The minimum bid is below 2^64, so the cap of the sum at 2^64 - 1 never decides.
   have floor := config.minBid.toNat_lt
-  rw [bidAccepted_eq_of_builderPubkeys_eq_nil anyone, cappedBidValue_max_cap cap, gossip]
-  simp [BuilderConfig.gossipTerms]
+  simp only [bidAccepted, cappedBidValue, gossip, BuilderConfig.gossipTerms]
+  simp [builderBidValue_max_cap, maxEq]
   omega
 
 end EthLib.Consensus.BeaconApi
