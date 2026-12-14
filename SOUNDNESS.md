@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1472 | 71 |
-| altair | 1490 | 72 |
-| bellatrix | 1499 | 72 |
-| shapella | 1509 | 72 |
-| dencun | 1523 | 72 |
-| pectra | 1548 | 72 |
-| fusaka | 1555 | 72 |
-| glamsterdam | 1672 | 77 |
-| hegota | 1662 | 76 |
+| phase0 | 1472 | 72 |
+| altair | 1490 | 73 |
+| bellatrix | 1499 | 73 |
+| shapella | 1509 | 73 |
+| dencun | 1523 | 73 |
+| pectra | 1548 | 73 |
+| fusaka | 1555 | 73 |
+| glamsterdam | 1672 | 78 |
+| hegota | 1662 | 77 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -4495,6 +4495,18 @@ The caller gives the number of blobs of each transaction, and the check trusts i
 `CellMask.count_le_count_of_subset` states that a subset counts no more indices than the bitmap that holds it.
 Together, `checkCells_eq_ok_iff` and `CellMask.count_le_count_of_subset` give that a response that passes has no more cells for each blob than the request asks for.
 No export calls the cells check, so no test of the bindings runs it.
+
+### The slot at a time in milliseconds
+
+Let `g` be the genesis time, `t` the time read and `d` the slot duration, all in milliseconds.
+`computeSlotAtTimeMs_ok_iff` (`Consensus/Proofs/Time.lean`) says that the read of time `t` gives slot `s` exactly when `g + s*d <= t < g + (s+1)*d`.
+This interval is empty when `d = 0`, so a read implies a positive duration.
+The bounds use natural numbers, so the start time of the next slot need not fit in 64 bits.
+For example, with `g = 0` and `d = 1`, time `2^64 - 1` belongs to slot `2^64 - 1`, whose upper bound is `2^64`.
+
+`computeSlotAtTimeMs_error_iff` gives the two possible errors.
+Before genesis, subtracting `g` from `t` underflows even if `d = 0`.
+At or after genesis, the clock reports division by zero exactly when `d = 0`.
 
 ### The schedules of a configuration
 

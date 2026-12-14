@@ -1024,14 +1024,18 @@ theorem Store.getCurrentSlot_of_before_genesis {config : Config} {store : Store 
     (before : store.timeMs < store.genesisTimeMs) :
     store.getCurrentSlot config =
       .error (.arith (.underflow store.timeMs store.genesisTimeMs)) := by
-  simp [Store.getCurrentSlot, computeSlotAtTimeMs, Uint64.subChecked, UInt64.not_le.mpr before,
-    Except.mapError, bind, Except.bind]
+  have read : computeSlotAtTimeMs config store.genesisTimeMs store.timeMs =
+      .error (.underflow store.timeMs store.genesisTimeMs) :=
+    computeSlotAtTimeMs_error_iff.mpr (.inl ⟨rfl, before⟩)
+  simp [Store.getCurrentSlot, read, Except.mapError]
 
 /-- From genesis on, a zero slot duration is a division by zero of the clock. -/
 theorem Store.getCurrentSlot_of_zero_duration {config : Config} {store : Store preset fork}
     (started : store.genesisTimeMs ≤ store.timeMs) (zero : config.SLOT_DURATION_MS = 0) :
     store.getCurrentSlot config = .error (.arith .divisionByZero) := by
-  simp [Store.getCurrentSlot, computeSlotAtTimeMs, Uint64.subChecked, Uint64.divChecked, started,
-    zero, Except.mapError, bind, Except.bind]
+  have read :
+      computeSlotAtTimeMs config store.genesisTimeMs store.timeMs = .error .divisionByZero :=
+    computeSlotAtTimeMs_error_iff.mpr (.inr ⟨rfl, started, zero⟩)
+  simp [Store.getCurrentSlot, read, Except.mapError]
 
 end EthLib.Consensus
