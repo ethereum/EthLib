@@ -175,12 +175,6 @@ That search is the Merkle multiproof search over the two rebuilds, and returns t
 Each input is one its own verifier hashes, in the record of `verifiedMultiproofMessages` (`findMultiproofCollision_recorded`, `Proofs/Merkle/Multiproof/Trace.lean`).
 It rests on `rebuild_go_binding` (`Proofs/Merkle/Multiproof/Binding.lean`).
 
-A multiproof returns false exactly when all leaves and helpers have 32 bytes and the proof reconstructs a different root.
-`verifyMerkleMultiproof_eq_false_iff` in `Proofs/Ssz/Merkle/MultiproofAcceptance.lean` puts no width condition on the expected root.
-`verifyMerkleMultiproof_eq_false_of_root_size_ne` proves that an expected root of the wrong width gives false when the counts, indices and nodes are valid.
-`verifyMerkleMultiproof_eq_error_iff` gives the first failure in the checks of the leaf count, indices, helper count and node widths.
-`verifyMerkleMultiproof_ne_proofIncomplete` rules out an incomplete reconstruction for every input.
-
 Whole-value binding is `hashTreeRoot_binding` (`Proofs/Ssz/Codec/Binding.lean`).
 Two values of one type with one root are equal, or `findMessageCollision` returns a collision between the hash inputs of the two root computations.
 It has three hypotheses on each value.
@@ -193,6 +187,13 @@ Layout separation is `hashTreeRoot_progressiveContainer_layouts_separate` (`Proo
 Two legal progressive containers with one root have one layout, or `findMixinCollision` returns the inputs of the two last hashes.
 `hashTreeRootM_progressiveContainer_layouts_separate` states the same for any hash with 32-byte digests.
 It computes the roots of the all-zero subtrees with that hash too.
+
+The multiproof verifier also has an exact map of its answers (`Proofs/Ssz/Merkle/MultiproofAcceptance.lean`).
+It answers false exactly when every leaf and helper is 32 bytes and they rebuild a root other than the expected one (`verifyMerkleMultiproof_eq_false_iff`).
+A root rebuilt from 32-byte nodes is 32 bytes wide (`calculateMultiMerkleRootUnchecked_size`).
+The expected root is only compared, so a root of another width gives false, not an error, once the counts, indices and nodes are valid (`verifyMerkleMultiproof_eq_false_of_root_size_ne`).
+Otherwise the verifier reports the first failed check: the leaf count, the indices, the proof length, then the node widths, every leaf before any helper (`verifyMerkleMultiproof_eq_error_iff`).
+Its error for an incomplete reconstruction is never raised, for any input (`verifyMerkleMultiproof_ne_proofIncomplete`).
 
 `prEvent_multiproofWins_le`, below, bounds the probability that two different lists of leaves of one multiproof request rebuild one root, with the node hash a random oracle.
 

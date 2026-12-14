@@ -165,6 +165,26 @@ theorem checkChunks_ok_iff (nodes : List Bytes) :
     by_cases width : node.size = bytesPerChunk <;>
       simp [checkChunks, checkChunk_eq, width, Bind.bind, Except.bind, ih]
 
+/-- Checking two node lists in turn is checking the two joined. -/
+theorem checkChunks_append (first second : List Bytes) :
+    checkChunks (first ++ second) = (do checkChunks first; checkChunks second) := by
+  induction first with
+  | nil => simp [checkChunks, bind, Except.bind]
+  | cons head rest ih =>
+    simp only [List.cons_append, checkChunks, ih]
+    cases checkChunk head <;> simp [bind, Except.bind]
+
+/-- The width check fails exactly with the width of the first node that is not 32 bytes. -/
+theorem checkChunks_eq_error_iff (nodes : List Bytes) (fault : Err) :
+    checkChunks nodes = .error fault ↔
+      ∃ node, nodes.find? (fun n => n.size != bytesPerChunk) = some node ∧
+        .count bytesPerChunk node.size = fault := by
+  induction nodes with
+  | nil => simp [checkChunks]
+  | cons head rest ih =>
+    by_cases good : head.size = bytesPerChunk <;>
+      simp_all [checkChunks, checkChunk_eq, bind, Except.bind]
+
 /-- Root calculation succeeds exactly when the width checks and the unchecked rebuild pass. -/
 theorem calculateMerkleRoot_eq_ok_iff_unchecked {leaf rebuilt : Bytes} {proof : List Bytes}
     {index : Nat} :
