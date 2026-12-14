@@ -63,7 +63,7 @@ theorem computeEpochAtSlot_zero : computeEpochAtSlot preset 0 = 0 :=
   UInt64.zero_div
 
 /-- A slot's sync committee period is its slot number divided by the slots per period. -/
-theorem computeSyncCommitteePeriodAtSlot_toNat (slot : Slot) :
+theorem toNat_computeSyncCommitteePeriodAtSlot (slot : Slot) :
     (computeSyncCommitteePeriodAtSlot preset slot).toNat =
       slot.toNat / (preset.SLOTS_PER_EPOCH.toNat *
         preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) := by
@@ -768,13 +768,9 @@ theorem mem_epochSlots_iff {epoch : Epoch} {slots : List Slot} {slot : Slot}
     rw [toNat_epochSlot fits offsetLt]
     omega
   · rintro ⟨lower, upper⟩
-    let offset := slot.toNat - epoch.toNat * preset.SLOTS_PER_EPOCH.toNat
-    have offsetLt : offset < preset.SLOTS_PER_EPOCH.toNat := by
-      dsimp [offset]
-      omega
-    refine ⟨offset, offsetLt, UInt64.toNat_inj.mp ?_⟩
-    rw [toNat_epochSlot fits offsetLt]
-    dsimp [offset]
+    refine ⟨slot.toNat - epoch.toNat * preset.SLOTS_PER_EPOCH.toNat, by omega,
+      UInt64.toNat_inj.mp ?_⟩
+    rw [toNat_epochSlot fits (by omega)]
     omega
 
 /-- Each slot of an epoch has that epoch. -/
