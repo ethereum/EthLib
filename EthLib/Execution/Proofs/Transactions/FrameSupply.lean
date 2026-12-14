@@ -4,6 +4,9 @@ public import EthLib.Execution.Proofs.Evm.Call.Escrow
 public import EthLib.Execution.Proofs.Transactions.FrameFees
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
 public import EthLib.Execution.Proofs.Transactions.ProofFrame
+public import EthLib.Execution.Transactions.FrameInclusion
+import EthLib.Execution.Proofs.Transactions.FrameGasBound
+import EthLib.Execution.Proofs.Transactions.FrameInclusion
 
 /-!
 # Proofs: a frame transaction burns exactly its fee at the base fees
@@ -342,5 +345,45 @@ theorem processFrameTransaction_supply (hfork : .glamsterdam ≤ fork)
       Nat.mod_eq_of_lt (by omega)]
     omega
   · cases h
+
+/-- A frame transaction that passes the checks to enter its block uses at most its maximum gas. -/
+theorem processFrameTransaction_gasUsed_le_of_inclusion {chainId : UInt64} {used : BlockGas}
+    {state : TransactionState} {tx : FrameTransaction} {included : FrameIncluded fork}
+    {out : FrameTxOutput}
+    (hinc : checkFrameInclusion chainId blockEnv used state tx = .ok included)
+    (h : processFrameTransaction fork blockEnv included.validation (included.env tx)
+      included.fees (baseFeeOf blockEnv) (blobGasPriceOf blockEnv) included.state precompiles =
+        .ok out) :
+    out.settlement.gasUsed ≤ included.validation.maxGas := by
+  rw [checkFrameTransaction_maxGas (checkFrameInclusion_ok hinc).1]
+  exact processFrameTransaction_gasUsed_le h
+
+/-- A frame transaction that passes the checks to enter its block lowers the supply by its burn.
+
+The supply is the one before the checks, which only add reads. -/
+theorem processFrameTransaction_supply_of_inclusion {chainId : UInt64} {used : BlockGas}
+    {state : TransactionState} {tx : FrameTransaction} {included : FrameIncluded fork}
+    {out : FrameTxOutput}
+    (hinc : checkFrameInclusion chainId blockEnv used state tx = .ok included)
+    (h : processFrameTransaction fork blockEnv included.validation (included.env tx)
+      included.fees (baseFeeOf blockEnv) (blobGasPriceOf blockEnv) included.state precompiles =
+        .ok out) :
+    out.state.supply + (frameDisbursement tx included.fees.maxCost out.settlement.gasUsed
+      (baseFeeOf blockEnv) (blobGasPriceOf blockEnv)).burned = state.supply := by
+  have hfork : .glamsterdam ≤ fork := Nat.le_trans (by decide) included.since
+  have fees := checkFrameInclusion_frameFees hinc
+  -- The escrow is at most the maximum fee, which fits in a word.
+  have hcap := Nat.lt_of_le_of_lt (maxCost_le_maxFee fees)
+    (checkFrameTransaction_maxFee_lt (checkFrameInclusion_ok hinc).1)
+  -- The gas used is at most the maximum gas, whose fee the escrow covers.
+  have hburn :=
+    frameDisbursement_burned_le fees (processFrameTransaction_gasUsed_le_of_inclusion hinc h)
+  -- The checks only add reads, so they keep the supply.
+  have checked : included.state.supply = state.supply :=
+    TransactionState.supply_eq_of_getAccountOptional
+      ((checkFrameInclusion_sameWrites hinc).1.getAccountOptional
+        (checkFrameInclusion_sameWrites hinc).2)
+  rw [← checked]
+  exact processFrameTransaction_supply hfork h hcap hburn
 
 end EthLib.Execution.Transactions

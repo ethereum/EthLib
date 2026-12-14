@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a frame transaction that passes the checks to enter its block lowers the supply by exactly what it burns ([#6284](https://github.com/ethereum/EthLib/pull/6284)).
+  `Execution/Proofs/Transactions/FrameSupply.lean`: `processFrameTransaction_supply_of_inclusion` (new) discharges the hypotheses of `processFrameTransaction_supply` from `checkFrameInclusion`.
+  `processFrameTransaction_gasUsed_le_of_inclusion` (new) bounds the gas used by the maximum gas; with `checkFrameInclusion_frameFees` and `frameDisbursement_sum`, the burn, the tip and the refund sum to the escrow.
+  `Execution/Proofs/Blocks/Burn.lean`: `applyFrameTransaction_supply` now uses it.
+  No existing statement changes.
+
 - In Lean on the PQ branch, from genesis, at every fork, an assigned exit comes at least the seed lookahead and one epoch after the activation, or has passed ([#6278](https://github.com/ethereum/EthLib/pull/6278)).
   `Consensus/Proofs/Transition/ActivationExitOrder.lean`: `Run.exit_activation_gap_or_passed` (new) states it; before PQ, `Run.exit_activation_gap` gives the gap alone.
   `Consensus/Proofs/Transition/UpgradePq.lean`: `upgradeToPq_exitEpoch_eq_of_unregistered` (new) explains the passed case.
