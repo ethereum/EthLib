@@ -345,28 +345,14 @@ theorem applyFrameTransaction_supply {env : BlockEnvironment fork} {index : Nat}
       (TransactionState.ofBlock before.block).supply + burnedWei env before := by
   obtain ⟨included, out, inclusion, run, join, gas, cumulative, -⟩ :=
     applyFrameTransaction_eq_ok h
-  have hfork : .glamsterdam ≤ fork := Nat.le_trans (by decide) included.since
-  have fees := checkFrameInclusion_frameFees inclusion
-  have valid := (checkFrameInclusion_ok inclusion).1
-  -- The gas used is at most the maximum gas, whose fee the escrow covers.
-  have hused : out.settlement.gasUsed ≤ included.validation.maxGas := by
-    rw [checkFrameTransaction_maxGas valid]
-    exact Transactions.processFrameTransaction_gasUsed_le run
-  have hcap := Nat.lt_of_le_of_lt (maxCost_le_maxFee fees) (checkFrameTransaction_maxFee_lt valid)
-  have supply := processFrameTransaction_supply hfork run hcap
-    (frameDisbursement_burned_le fees hused)
-  -- The checks only add reads, so they keep the supply.
-  have checked : included.state.supply = (TransactionState.ofBlock before.block).supply :=
-    TransactionState.supply_eq_of_getAccountOptional
-      ((checkFrameInclusion_sameWrites inclusion).1.getAccountOptional
-        (checkFrameInclusion_sameWrites inclusion).2)
+  have supply := (processFrameTransaction_supply_of_inclusion inclusion run).1
   have joined := BodyState.supply_join join
   change (TransactionState.ofBlock after.body.block).supply = out.state.supply at joined
   change (TransactionState.ofBlock after.body.block).supply + burnedWei env after =
     (TransactionState.ofBlock before.body.block).supply + burnedWei env before
   change out.state.supply + (out.settlement.gasUsed * baseFeeOf env +
-    frameBlobGas tx * blobGasPriceOf env) = included.state.supply at supply
-  change included.state.supply = (TransactionState.ofBlock before.body.block).supply at checked
+    frameBlobGas tx * blobGasPriceOf env) =
+      (TransactionState.ofBlock before.body.block).supply at supply
   simp only [burnedWei, gas, cumulative, BlockGas.add, frameBlobGas, Nat.add_mul] at supply ⊢
   omega
 
