@@ -3120,6 +3120,11 @@ That check makes the nonce of the transaction equal that of its sender, and belo
 The bound on the state before the first block is a hypothesis: the genesis allocation must meet it.
 From Glamsterdam, `stateTransition_rebuild_nonce` turns the 64-bit nonces that the block access list rebuilds into the nonces after the block, with no loss.
 
+For a block at position `i` of a run, `ChainRun.split_at` (`Execution/Proofs/Blocks/ChainRun.lean`) gives the chain on which that block passes its transition.
+The first `i` blocks lead to this chain, and the remaining blocks run from the chain after the selected block.
+Each block has its own choice of whether to check its seal.
+If the initial state meets the nonce bound and holds the code of every account, `ChainRun.noncesFit_hasCodes` proves both facts before and after the selected block.
+
 The block access list of EIP-7928 holds two numbers in fixed widths that EthLib computes as natural numbers and converts without a check.
 A new nonce is a 64-bit integer there, and execution-specs fails when a nonce of `2^64` or more is converted.
 `applyBody_nonceChanges_le` (`Execution/Proofs/Blocks/NoncesFit.lean`) proves that the body records no nonce above `2^64 - 1` when the state before it meets the bound, so the conversion never wraps.
