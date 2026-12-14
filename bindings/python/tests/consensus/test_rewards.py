@@ -15,6 +15,7 @@ from .containers import FORKS
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "rewards"
 
 # The forks at which EthLib runs the cases.
+# No case runs at Heze: the Heze states of the pinned release hold EIP-7805, which Heze dropped.
 SPECIFIED = (
     "phase0",
     "altair",
@@ -24,7 +25,6 @@ SPECIFIED = (
     "electra",
     "fulu",
     "gloas",
-    "heze",
 )
 
 # The groups of cases of the vectors.

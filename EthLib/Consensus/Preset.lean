@@ -14,8 +14,6 @@ The parameters at a fork take, for each such value, the field in force at that f
 
 The values of Gloas come from EIP-7732 and EIP-8282, in Last Call on 2026-11-03.
 
-The values of Heze come from EIP-7805, a Draft then.
-
 From Gloas the list types declare their limits, so no preset bounds the size of a message for them.
 -/
 
@@ -197,14 +195,6 @@ structure Preset where
   MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD : UInt64
   /-- From Gloas: the most builders that one sweep for withdrawals reads. -/
   MAX_BUILDERS_PER_WITHDRAWALS_SWEEP : UInt64
-  /-- From Heze: the number of members of the inclusion list committee of a slot.
-
-  [EIP-7805][eip7805-preset] defines it.
-
-  [eip7805-preset]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#preset -/
-  INCLUSION_LIST_COMMITTEE_SIZE : UInt64
-  /-- From Heze: the most bytes of a signed inclusion list, before compression. -/
-  MAX_SIGNED_INCLUSION_LIST_SIZE : UInt64
   /-- EthLib requires at least one slot in an epoch, which its sources do not state.
 
   So the epoch of a slot never divides by 0. -/
@@ -304,8 +294,6 @@ def mainnet : Preset where
   MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD := 2 ^ 6
   MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD := 2 ^ 4
   MAX_BUILDERS_PER_WITHDRAWALS_SWEEP := 2 ^ 14
-  INCLUSION_LIST_COMMITTEE_SIZE := 2 ^ 4
-  MAX_SIGNED_INCLUSION_LIST_SIZE := 41112
 
 /-- The minimal preset, which shrinks the mainnet preset for tests. -/
 def minimal : Preset :=

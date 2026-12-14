@@ -446,10 +446,7 @@ private theorem Store.Reachable.storeBelow {store : Store preset fork}
     obtain ⟨_, _, rfl⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes voted
     exact ih
   | envelope _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
-    exact ih
-  | inclusionList _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := Store.onInclusionList_ok _ accepted
+    obtain ⟨_, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
     exact ih
 
 /-- A reachable store finalizes at the anchor's epoch or earlier, or before its justified epoch.
@@ -541,10 +538,7 @@ theorem Store.Reachable.justified_epoch_le_unrealized {store : Store preset fork
     obtain ⟨_, _, rfl⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes voted
     exact ih
   | envelope _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
-    exact ih
-  | inclusionList _ accepted ih =>
-    obtain ⟨_, _, rfl⟩ := Store.onInclusionList_ok _ accepted
+    obtain ⟨_, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
     exact ih
 
 /-- A stored unrealized justification is at most the store's unrealized justified checkpoint.

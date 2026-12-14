@@ -4,7 +4,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from ruamel.yaml import YAML
 
 from ethlib import consensus, engine
 from ethlib.consensus import ForkChoiceStep
@@ -28,7 +27,7 @@ GAS_LIMIT = 60_000_000
 EMPTY, FULL, PENDING = 0, 1, 2
 
 # The name of each fork in EthLib, by its name in the cases.
-NAMES = {"gloas": "glamsterdam", "heze": "hegota"}
+NAMES = {"gloas": "glamsterdam"}
 
 
 def _read(fork: str, name: str) -> bytes:
@@ -146,7 +145,7 @@ def check_update(fork: str, update: dict[str, Any], head: bytes) -> None:
     assert update["custodyColumns"] is None
 
 
-@pytest.mark.parametrize("fork", ["gloas", "heze"])
+@pytest.mark.parametrize("fork", ["gloas"])
 def test_full_parent(fork: str) -> None:
     # The payload of the block of the previous slot is verified.
     # No member of the payload timeliness committee voted against it.
@@ -154,7 +153,7 @@ def test_full_parent(fork: str) -> None:
     check_update(fork, prepare(fork, FULL), block_hash)
 
 
-@pytest.mark.parametrize("fork", ["gloas", "heze"])
+@pytest.mark.parametrize("fork", ["gloas"])
 def test_empty_parent(fork: str) -> None:
     parent_hash, _ = payload_hashes(fork)
     check_update(fork, prepare(fork, EMPTY), parent_hash)
@@ -163,12 +162,6 @@ def test_empty_parent(fork: str) -> None:
 def test_custody_columns() -> None:
     bits = consensus.get_custody_column_bits(1, 4, "minimal")
     assert prepare("gloas", FULL, custody_columns=bits)["custodyColumns"] == _hex(bits)
-
-
-def test_inclusion_lists_from_heze() -> None:
-    # The node received no inclusion list.
-    assert prepare("heze", FULL)["payloadAttributes"]["inclusionListTransactions"] == []
-    assert "inclusionListTransactions" not in prepare("gloas", FULL)["payloadAttributes"]
 
 
 def test_pending_head() -> None:
@@ -193,17 +186,6 @@ def test_full_head_without_its_payload() -> None:
             "gloas", FULL, proposer_state("gloas", 3), steps("gloas", False, 3 * SECONDS_PER_SLOT)
         )
     assert info.value.code == 15
-
-
-def test_inclusion_lists_at_slot_0() -> None:
-    # The proposer builds on the anchor, at slot 0, which has no slot before it.
-    checks = YAML(typ="safe").load((FILES / "heze" / CASE / "steps.yaml").read_text())[1]["checks"]
-    anchor_root = bytes.fromhex(checks["head"]["root"][2:])
-    # The inclusion lists of the slot before slot 0 need 0 - 1, which underflows.
-    message = "validator duty: arithmetic: EthLib.Base.ArithError.underflow 0 1"
-    with raises(PROPOSER_ERROR, message) as info:
-        prepare("heze", EMPTY, _read("heze", "anchor_state"), [], anchor_root)
-    assert info.value.code == 16
 
 
 @pytest.mark.parametrize("fork", ["bellatrix", "fusaka"])

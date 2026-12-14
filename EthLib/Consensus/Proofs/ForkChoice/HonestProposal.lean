@@ -265,7 +265,6 @@ theorem Handles.blockTimeliness_of_contains
   | attesterSlashing _ step => rw [Store.onAttesterSlashing_blockTimeliness step]
   | payloadAttestation _ step => rw [Store.onPayloadAttestationMessage_blockTimeliness step]
   | envelope _ step => rw [Store.onExecutionPayloadEnvelope_blockTimeliness step]
-  | inclusionList _ step => rw [Store.onInclusionList_blockTimeliness step]
 
 variable {config}
 
@@ -298,7 +297,6 @@ private theorem Handles.clock (handles : Handles config checks sources time view
   | attesterSlashing _ step => exact same (Store.onAttesterSlashing_sameClock step)
   | payloadAttestation _ step => exact same (Store.onPayloadAttestationMessage_sameClock step)
   | envelope _ step => exact same (Store.onExecutionPayloadEnvelope_sameClock step)
-  | inclusionList _ step => exact same (Store.onInclusionList_sameClock step)
 
 /-- A move of the store that keeps it in one slot keeps a boost that a block holds. -/
 theorem Handles.proposerBoostRoot_of_ne_zero
@@ -326,10 +324,7 @@ theorem Handles.proposerBoostRoot_of_ne_zero
     obtain ⟨_, _, rfl⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes step
     rfl
   | envelope _ step =>
-    obtain ⟨_, _, rfl⟩ := Store.onExecutionPayloadEnvelope_changes step
-    rfl
-  | inclusionList _ step =>
-    obtain ⟨_, _, rfl⟩ := Store.onInclusionList_ok ‹_› step
+    obtain ⟨_, rfl⟩ := Store.onExecutionPayloadEnvelope_changes step
     rfl
 
 /-- A move of the store keeps its blocks, or is a block that the block handler accepts. -/
@@ -347,7 +342,6 @@ private theorem Handles.blocks_or_onBlock
   | payloadAttestation _ step =>
     exact .inl (Store.onPayloadAttestationMessage_onlyPtcVotes step).frame.2.1
   | envelope _ step => exact .inl (Store.onExecutionPayloadEnvelope_frame step).2.1
-  | inclusionList _ step => exact .inl (Store.onInclusionList_frame step).2.1
 
 /-- A move of the store keeps each block that the store holds. -/
 private theorem Handles.blocks_of_found

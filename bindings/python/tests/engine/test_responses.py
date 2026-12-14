@@ -13,8 +13,7 @@ from .cases import Case, Example, config, new_payload_cases, openrpc_examples
 PAYLOADS = new_payload_cases()
 EXAMPLES = openrpc_examples()
 
-# The methods whose result holds a payload status of version 1, before Bogota.
-# The bindings read no status of version 2, the one of engine_newPayloadV6 and of V5 of the update.
+# The methods whose result holds a payload status of version 1.
 STATUS_METHODS = {f"engine_newPayloadV{v}" for v in range(1, 6)}
 RESPONSE_METHODS = {f"engine_forkchoiceUpdatedV{v}" for v in range(1, 5)}
 STATUS_EXAMPLES = [c for c in EXAMPLES if c.method in STATUS_METHODS]

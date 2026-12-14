@@ -137,27 +137,6 @@ def builderMayExit (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
   -- The requests of that envelope ask the builder to exit.
   return envelope.executionRequests.exitsBuilder gloas builder
 
-/-- From Heze: whether the bits of a bid cover the timely inclusion lists that the node holds.
-
-A bid at slot 0 has no slot before it, and that is an error. -/
-def bidInclusionListOutcome (store : Store preset fork) (state : BeaconState preset fork)
-    (bid : ExecutionPayloadBid preset fork) : Except ForkChoiceError ValidationResult :=
-  if heze : .hegota ≤ fork then do
-    -- The slot `s - 1` before the slot `s` of the bid.
-    let previous ← (subChecked bid.slot 1).mapError .arith
-    -- The inclusion list committee of `s - 1`, in the given state, advanced to `s` by the caller.
-    let committee ← (getInclusionListCommittee state previous).mapError .accessor
-    -- The dependent root of the epoch of `s - 1`, on the chain of the parent block.
-    let dependentRoot ←
-      store.getShufflingDependentRoot bid.parentBlockRoot (computeEpochAtSlot preset previous)
-    -- IGNORE unless the bits of the bid set each member whose timely list the node holds.
-    --
-    -- Those lists are for `s - 1` and that root.
-    return ignoreUnless ((store.inclusionLists heze).isInclusive committee previous dependentRoot
-      (bid.inclusionListBits heze) true) "bid's inclusion list bits is not inclusive"
-  -- Before Heze a bid has no such bits, and the check accepts.
-  else return .accept
-
 /-! ## The topic -/
 
 /-- From Gloas: the checks of a signed bid on its topic, at a time in ms.
@@ -267,8 +246,6 @@ def validateExecutionPayloadBid (config : Config) (checks : SignatureChecks) (se
   -- IGNORE when the parent payload asks to exit the builder.
   let exiting ← builderMayExit store gloas state bid builder
   (ignoreUnless (!exiting) "builder may exit").andThenM fun _ => do
-  -- From Heze, IGNORE unless the inclusion list bits of the bid cover the timely lists.
-  (← bidInclusionListOutcome store state bid).andThenM fun _ => do
   -- REJECT unless the builder signed the bid.
   let valid ←
     (verifyExecutionPayloadBidSignature config checks state gloas signed).mapError .transition

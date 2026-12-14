@@ -267,7 +267,6 @@ theorem signedHeader_eq_ok_iff {signed : SignedBeaconBlock preset fork}
 
 variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
-  [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat]
 
 /-- The generic branch of commitment `index` of a body climbs from its root to that of the body. -/
 private theorem inclusion_branch (deneb : .dencun ≤ fork ∧ fork < .glamsterdam)
@@ -464,8 +463,7 @@ theorem getBlobSidecars_ok (named : preset = .mainnet ∨ preset = .minimal)
   exact ⟨_, rfl⟩
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
-  [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
 /-- A successful build had a commitment and a proof for blob `i`, and gave its sidecar index `i`. -/
 private theorem getBlobSidecars_ok_getElem (deneb : .dencun ≤ fork ∧ fork < .glamsterdam)
     {signed : SignedBeaconBlock preset fork} {blobs : List Blob} {proofs : List KZGProof}
@@ -495,8 +493,7 @@ private theorem getBlobSidecars_ok_getElem (deneb : .dencun ≤ fork ∧ fork < 
   rw [← step]
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
-  [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
 /-- A successful build had a commitment and a proof for each blob.
 
 This holds from Deneb to the forks before Gloas, for every preset. -/
@@ -514,8 +511,7 @@ theorem getBlobSidecars_length_le_of_ok (deneb : .dencun ≤ fork ∧ fork < .gl
     exact ⟨commitment, proof⟩
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
-  [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat] in
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
 /-- Sidecar `i` of a successful build has index `i`. -/
 theorem getBlobSidecars_index (deneb : .dencun ≤ fork ∧ fork < .glamsterdam)
     {signed : SignedBeaconBlock preset fork} {blobs : List Blob} {proofs : List KZGProof}

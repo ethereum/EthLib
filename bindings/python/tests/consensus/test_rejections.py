@@ -153,6 +153,5 @@ def test_uncaught_constructors():
         "ForkChoiceError.tickNotAdvancing",
         "ForkChoiceError.forkNotYetSpecified",
         "ForkChoiceError.unknownPowBlock",
-        "ForkChoiceError.payloadNotOptimistic",
         "ForkChoiceError.supportDiscountAboveMaximum",
     }

@@ -9,7 +9,7 @@ from typing import TypedDict
 
 import pytest
 
-from consensus.containers import CONTAINERS, FORKS as CONSENSUS_FORK
+from consensus.containers import CONTAINERS, FORKS as CONSENSUS_FORK, case_forks
 from consensus.test_epoch_processing import HANDLERS as EPOCH_STEPS, runs as runs_epoch_step
 from consensus.test_fork import runs as runs_upgrade
 from consensus.test_fork_choice import (
@@ -22,6 +22,7 @@ from consensus.test_fork_choice import (
 from consensus.test_genesis import HANDLERS as GENESIS, runs as runs_genesis
 from consensus.test_gossip_validation import TOPICS as GOSSIP_TOPICS, runs as runs_gossip
 from consensus.test_light_client_data_collection import runs_data_collection
+from consensus.test_light_client_proofs import SPECIFIED as LIGHT_CLIENT_PROOF_FORKS
 from consensus.test_light_client_sync import SPECIFIED as LIGHT_CLIENT_FORKS, runs_sync
 from consensus.test_operations import HANDLERS as OPERATIONS, runs as runs_operation
 from consensus.test_rewards import HANDLERS as REWARDS, runs as runs_rewards
@@ -65,7 +66,28 @@ NOT_YET = {
 # A key is a runner, a runner and a handler, or a format, as in NOT_YET.
 # At these forks an entry here comes before the entry of NOT_YET.
 _GLOAS: dict[str, str] = {}
-_HEZE: dict[str, str] = {}
+# The Heze states, blocks and bids of the pinned release hold EIP-7805, which Heze dropped after it.
+_DROPPED_7805 = "a release whose Heze cases no longer hold EIP-7805"
+_HEZE: dict[str, str] = dict.fromkeys(
+    (
+        "epoch_processing",
+        "fast_confirmation",
+        "finality",
+        "fork",
+        "fork_choice",
+        "fork_choice_compliance",
+        "light_client",
+        "networking",
+        "operations",
+        "random",
+        "rewards",
+        "sanity",
+        "ssz_static",
+        "sync",
+        "transition",
+    ),
+    _DROPPED_7805,
+)
 # The plan for the Bogota networks of each devnet, whose EIPs differ.
 # The steps wait for a merge into the Bogota fork branch, or a release of Bogota.
 _BOGOTA = {
@@ -718,18 +740,6 @@ def _custody_columns(root: Path, case: Case) -> None:
     )
 
 
-def _gossip_data_column_sidecar(root: Path, case: Case) -> None:
-    from consensus.test_data_column import run_gossip_case
-    from consensus.test_gossip_validation import run_case
-
-    # Where the store is specified, the whole validation runs.
-    # Elsewhere only the sidecar checks that read no store do.
-    if runs_gossip(case.fork, "gossip_data_column_sidecar"):
-        run_case(case.preset, case.fork, root / case.path)
-    else:
-        run_gossip_case(root / case.path, case.preset)
-
-
 def _gossip(root: Path, case: Case) -> None:
     from consensus.test_gossip_validation import run_case
 
@@ -832,14 +842,6 @@ def _upgrade(root: Path, case: Case) -> None:
     run_case(case.preset, case.fork, root / case.path)
 
 
-def _container_forks(container: str) -> tuple[str, ...]:
-    first, dropped = CONTAINERS[container]
-    forks = list(CONSENSUS_FORK)
-    return tuple(
-        forks[forks.index(first) : len(forks) if dropped is None else forks.index(dropped)]
-    )
-
-
 # The runner of each format of execution-spec-tests.
 FORMAT_RUNNERS = {
     "transaction_test": _transaction,
@@ -856,13 +858,7 @@ RUNNERS = {
     "shuffling/core": _shuffle,
     "networking/get_custody_groups": _custody_groups,
     "networking/compute_columns_for_custody_group": _custody_columns,
-    # The whole validation before Gloas; from Gloas the checks of the sidecar alone.
-    "networking/gossip_data_column_sidecar": _gossip_data_column_sidecar,
-    **{
-        f"networking/gossip_{topic}": _gossip
-        for topic in GOSSIP_TOPICS
-        if topic != "data_column_sidecar"
-    },
+    **{f"networking/gossip_{topic}": _gossip for topic in GOSSIP_TOPICS},
     **{f"ssz_static/{container}": _ssz_static for container in CONTAINERS},
     "light_client/single_merkle_proof": _single_merkle_proof,
     "merkle_proof/single_merkle_proof": _merkle_proof,
@@ -895,9 +891,11 @@ def runner(case: Case):
     if case.fork in BOGOTA_NETWORKS:
         return None
     run = RUNNERS.get(case.group)
-    if run is _ssz_static and case.fork not in _container_forks(case.group.split("/")[1]):
+    if run is _ssz_static and case.fork not in case_forks(case.group.split("/")[1]):
         return None
     if run is _operation and not runs_operation(case.fork, case.group.split("/")[1]):
+        return None
+    if run is _single_merkle_proof and case.fork not in LIGHT_CLIENT_PROOF_FORKS:
         return None
     if run is _light_client_sync and not runs_sync(case.fork, Path(case.path).name):
         return None

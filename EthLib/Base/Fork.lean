@@ -168,11 +168,9 @@ inductive Fork where
 
   [EIP-8081][8081] lists its EIPs.
 
-  It schedules EIP-7805 and EIP-8141.
+  On 2026-12-11 it schedules EIP-8015, EIP-8141, EIP-8365 and EIP-8483, and declines EIP-7805.
 
-  Heze also holds EIP-8015 and EIP-8365, which EIP-8081 only considers or proposes.
-
-  On 2026-11-03 all of these EIPs are Drafts, and so is EIP-8081.
+  On that date all of these EIPs are Drafts, and so is EIP-8081.
 
   EthLib holds only some of its rules.
 

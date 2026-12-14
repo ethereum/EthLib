@@ -30,8 +30,7 @@ def ProtocolId.sendsDigest (id : ProtocolId) : Bool :=
   | .lightClientFinalityUpdate | .lightClientOptimisticUpdate
   | .blobSidecarsByRange | .blobSidecarsByRoot
   | .dataColumnSidecarsByRange | .dataColumnSidecarsByRoot
-  | .executionPayloadEnvelopesByRange | .executionPayloadEnvelopesByRoot
-  | .inclusionListsByIndices => true
+  | .executionPayloadEnvelopesByRange | .executionPayloadEnvelopesByRoot => true
 
 /-- The number of context bytes in a successful chunk of a protocol version: 4 or 0. -/
 def ProtocolId.contextBytes (id : ProtocolId) : Nat :=
@@ -52,7 +51,6 @@ def ReqRespProtocol.firstChunkFork : ReqRespProtocol → Fork
   | .blobSidecarsByRange | .blobSidecarsByRoot => .dencun
   | .dataColumnSidecarsByRange | .dataColumnSidecarsByRoot => .fusaka
   | .executionPayloadEnvelopesByRange | .executionPayloadEnvelopesByRoot => .glamsterdam
-  | .inclusionListsByIndices => .hegota
 
 /-- Why a response chunk does not decode. -/
 inductive ResponseChunkError where

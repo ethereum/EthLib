@@ -17,8 +17,6 @@ A constant that a fork adds names that fork.
 The constants of Gloas come from EIP-7732 and EIP-8282, both in Last Call on 2026-11-03.
 
 They can change until the EIPs are final.
-
-The constant of Heze comes from EIP-7805, a Draft on 2026-11-03.
 -/
 
 @[expose] public section
@@ -251,12 +249,5 @@ def BUILDER_DEPOSIT_REQUEST_TYPE : Vector UInt8 1 := #v[0x03]
 
 [EIP-8282](https://eips.ethereum.org/EIPS/eip-8282#constants) defines it. -/
 def BUILDER_EXIT_REQUEST_TYPE : Vector UInt8 1 := #v[0x04]
-
-/-- From Heze: the domain type of an inclusion list.
-
-[EIP-7805][eip7805-constants] defines it.
-
-[eip7805-constants]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#constants -/
-def DOMAIN_INCLUSION_LIST_COMMITTEE : DomainType := #v[0x10, 0x00, 0x00, 0x00]
 
 end EthLib.Consensus

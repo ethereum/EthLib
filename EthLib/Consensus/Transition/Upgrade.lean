@@ -51,12 +51,9 @@ The Heze state keeps every Gloas field but those that [EIP-8015] removes.
 
 These are the deposit contract data, its votes and the two deposit indices.
 
-The latest bid stays, with the inclusion list bits of [EIP-7805] all unset.
-
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#specification
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#fork-transition-onboarding
 [EIP-8015]: https://eips.ethereum.org/EIPS/eip-8015#beaconstate-modifications
-[EIP-7805]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#consensus-layer
 -/
 
 @[expose] public section
@@ -430,8 +427,7 @@ def upgradeBidToGloas (pre : BeaconState preset .fusaka) (requestsRoot : Root) :
     value := 0
     executionPayment := 0
     blobKzgCommitments := ⟨#[], withinBound_zero _⟩
-    executionRequestsRoot := requestsRoot
-    inclusionListBits := fun later => absurd later (by decide) }
+    executionRequestsRoot := requestsRoot }
 
 /-- The Gloas state of a Fulu state, with its fields carried over and the new fields added.
 
@@ -522,7 +518,7 @@ def toHezeList {α : Type} {limit : Nat} {progressive : Option Nat}
     rw [forkLimit_eq_of_switch (fork' := .glamsterdam) (by decide) (by decide)]
     exact list.bound⟩
 
-/-- The latest bid of a fresh Heze state: the Gloas bid, with no inclusion list seen. -/
+/-- The latest bid of a fresh Heze state: the Gloas bid, field by field. -/
 def upgradeBidToHeze (bid : ExecutionPayloadBid preset .glamsterdam) :
     ExecutionPayloadBid preset .hegota :=
   { parentBlockHash := bid.parentBlockHash
@@ -536,12 +532,11 @@ def upgradeBidToHeze (bid : ExecutionPayloadBid preset .glamsterdam) :
     value := bid.value
     executionPayment := bid.executionPayment
     blobKzgCommitments := toHezeList bid.blobKzgCommitments
-    executionRequestsRoot := bid.executionRequestsRoot
-    inclusionListBits := fun _ => ⟨Vector.replicate _ false⟩ }
+    executionRequestsRoot := bid.executionRequestsRoot }
 
 /-- The Heze state of a Gloas state, with the fields of the deposit contract removed.
 
-Every other field carries over, and the latest bid has no inclusion list bit set. -/
+Every other field carries over. -/
 def upgradeHezeFields (config : Config) (pre : BeaconState preset .glamsterdam) :
     BeaconState preset .hegota :=
   { genesisTime := pre.genesisTime

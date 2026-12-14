@@ -84,8 +84,7 @@ decreasing_by
 The votes for those blocks and their boost are dropped too.
 
 So is every record kept by block root, such as the payloads and the votes of the payload committee.
-
-The inclusion lists, kept by slot, stay. -/
+-/
 def removeBlocks (roots : List Root) : Store preset fork :=
   -- A root is kept when it is not among the roots given.
   let kept (root : Root) := !roots.contains root
@@ -105,9 +104,7 @@ def removeBlocks (roots : List Root) : Store preset fork :=
     payloadTimelinessVote := fun gloas =>
       (store.payloadTimelinessVote gloas).filter fun root _ => kept root
     payloadDataAvailabilityVote := fun gloas =>
-      (store.payloadDataAvailabilityVote gloas).filter fun root _ => kept root
-    payloadInclusionListSatisfaction := fun heze =>
-      (store.payloadInclusionListSatisfaction heze).filter fun root _ => kept root }
+      (store.payloadDataAvailabilityVote gloas).filter fun root _ => kept root }
 
 /-- The store without a known block and every known block that descends from it.
 
@@ -164,8 +161,6 @@ Those blocks, and every block that descends from one of them, leave the store wi
 The votes for the block with its payload are dropped, so their weight reaches no ancestor.
 
 The block itself stays, without its payload, since its state does not depend on it.
-
-From Heze its record of the inclusion lists stays, but it is read only with its payload.
 
 An unknown root removes nothing. -/
 def removeFullDescendants (gloas : .glamsterdam ≤ fork) (first : Root) :

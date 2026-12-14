@@ -29,18 +29,14 @@ variable {preset : Preset} {config : Config} {fork : Base.Fork} {topic : GossipT
 /-- Before Gloas, no topic has a size limit. -/
 theorem sizeLimit_of_lt_gloas (early : ¬ .glamsterdam ≤ fork) :
     topic.sizeLimit preset config fork = none := by
-  have notHeze : ¬ .hegota ≤ fork := fun heze => early (Nat.le_trans (by decide) heze)
-  cases topic <;> simp [GossipTopic.sizeLimit.eq_def, early, notHeze]
+  cases topic <;> simp [GossipTopic.sizeLimit.eq_def, early]
 
-/-- Only the topics of two kinds of message have a size limit.
-
-Data column sidecars have one from Gloas, and inclusion lists from Heze. -/
+/-- Only the topic of data column sidecars has a size limit, from Gloas. -/
 theorem sizeLimit_ne_none_iff :
     topic.sizeLimit preset config fork ≠ none ↔
-      .glamsterdam ≤ fork ∧ (∃ subnet, topic = .dataColumnSidecar subnet) ∨
-        .hegota ≤ fork ∧ topic = .inclusionList := by
-  cases topic <;> by_cases gloas : .glamsterdam ≤ fork <;> by_cases heze : .hegota ≤ fork <;>
-    simp [GossipTopic.sizeLimit.eq_def, gloas, heze]
+      .glamsterdam ≤ fork ∧ ∃ subnet, topic = .dataColumnSidecar subnet := by
+  cases topic <;> by_cases gloas : .glamsterdam ≤ fork <;>
+    simp [GossipTopic.sizeLimit.eq_def, gloas]
 
 /-- From Gloas, the size limit of a data column sidecar topic is the largest size of a sidecar. -/
 theorem sizeLimit_dataColumnSidecar {subnet : Networking.Gossip.SubnetID}
@@ -228,11 +224,5 @@ theorem decodePayload_message {α : Type} [SszType α] [LawfulSszType α] {a : �
   apply (Networking.Proofs.Gossip.Payload.decodePayload_compress_eq_ok_iff hcap).mpr
   rw [UInt64.min_def]
   split <;> omega
-
-/-- From Heze, the topic of inclusion lists carries a signed inclusion list. -/
-theorem topicMessageDesc_inclusionList (heze : .hegota ≤ fork) :
-    topicMessageDesc preset config fork .inclusionList =
-      some (SszType.desc (SignedInclusionList preset)) := by
-  simp [topicMessageDesc, Topics.gossipTopics_heze heze, GossipTopic.messageDesc]
 
 end EthLib.Consensus.Proofs.Gossip.Bounds

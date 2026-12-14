@@ -8,7 +8,7 @@ from ethlib import consensus
 from json_values import as_str
 from raising import raises
 
-from .test_parameters import FORKS, NOT_IN_CONFIG, PRESETS, REMOVED_AFTER_PIN, _load
+from .test_parameters import NOT_IN_CONFIG, PRESET_FORKS, PRESETS, REMOVED_AFTER_PIN, _load
 
 # The version and epoch names of each fork from Altair, in the order of the schedule.
 SCHEDULED = ("ALTAIR", "BELLATRIX", "CAPELLA", "DENEB", "ELECTRA", "FULU", "GLOAS", "HEZE")
@@ -26,7 +26,7 @@ def _api_form(value):
 @pytest.mark.parametrize("name", PRESETS)
 def test_spec_map_is_the_files(name: str) -> None:
     expected = {}
-    for fork in FORKS:
+    for fork in PRESET_FORKS:
         expected.update(_load(f"presets/{name}/{fork}.yaml"))
     for key in REMOVED_AFTER_PIN:
         del expected[key]

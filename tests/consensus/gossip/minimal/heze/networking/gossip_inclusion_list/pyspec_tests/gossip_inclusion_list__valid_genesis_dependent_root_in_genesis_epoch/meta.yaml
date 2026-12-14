@@ -1,8 +1,0 @@
-topic: inclusion_list
-blocks:
-- {block: 
-    block_0xa571ebd8a51f50fcb998488a43db9fecd4c5b65d7b09ed1e3df653db2b61df2a}
-messages:
-- {current_time_ms: 100, message: 
-    inclusion_list_0x7364c7166afe7652b4ccac253ba7156e5ae5f29b428a869f9507ff1ba6a5eecd,
-  expected: valid}
