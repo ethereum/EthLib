@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the PeerDAS matrix of some blobs is computed exactly when their rows are, and it is those rows in turn ([#6339](https://github.com/ethereum/EthLib/pull/6339)).
+  `computeMatrix_eq_ok_iff` (new, `Consensus/Proofs/DataAvailability/Column.lean`) states the whole result of the matrix, so `coverage/characterizes.txt` now claims it.
+  The recovery round trip uses it instead of its own case split.
+  No existing statement changes.
+
 - In Lean, which bid the Gloas payload choice commits to, and how a bid is accepted under gossip terms ([#6338](https://github.com/ethereum/EthLib/pull/6338)).
   `Consensus/Proofs/BeaconApi/Produce.lean`: `heaviestBid_eq_some_iff` (new) shows that the heaviest bid of a list is the first one of largest weight.
   `heaviestBid_eq_none_iff`, private until now and renamed from `heaviestBid_eq_none`, shows that there is none exactly for the empty list.

@@ -1013,6 +1013,17 @@ theorem matrixRowOfCells_append (row : RowIndex) (left right : Array Cell)
   simp only [Function.comp_apply, Nat.add_comm left.size column, Nat.toUInt64_eq,
     UInt64.ofNat_add]
 
+/-- The matrix of some blobs is computed exactly when their rows are, and is those rows in turn. -/
+theorem computeMatrix_eq_ok_iff {setup : TrustedSetup} {blobs : List Blob}
+    {matrix : List MatrixEntry} :
+    computeMatrix setup blobs = .ok matrix ↔
+      ∃ rows, blobs.zipIdx.mapM (fun (blob, row) => computeMatrixRow setup blob row) = .ok rows ∧
+        matrix = rows.flatten := by
+  unfold computeMatrix
+  cases blobs.zipIdx.mapM fun (blob, row) => computeMatrixRow setup blob row with
+  | error e => simp [bind, Except.bind]
+  | ok rows => simp [bind, Except.bind, pure, Except.pure, eq_comm]
+
 /-- The kept entries of a row that FK20 computes, read by column index. -/
 private theorem filter_matrixRowOfCells_fk20 (keep : DataAvailability.ColumnIndex → Bool)
     (row : RowIndex) (setup : TrustedSetup) {p : PolynomialCoeff}
@@ -1069,13 +1080,7 @@ theorem recoverMatrix_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
     (fits : blobs.length < 2 ^ 64) :
     recoverMatrix setup (matrix.filter fun e => keep e.columnIndex) blobs.length.toUInt64 =
       .ok matrix := by
-  cases computedRows : blobs.zipIdx.mapM fun (blob, row) => computeMatrixRow setup blob row with
-  | error e =>
-    rw [computeMatrix, computedRows] at computed
-    cases computed
-  | ok rows =>
-  rw [computeMatrix, computedRows] at computed
-  cases computed
+  obtain ⟨rows, computedRows, rfl⟩ := computeMatrix_eq_ok_iff.mp computed
   -- Each row of the matrix holds the cells and proofs of a polynomial of 4096 coefficients.
   have hlen : rows.length = blobs.length := by
     have := Base.mapM_ok_length computedRows
