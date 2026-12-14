@@ -17,8 +17,7 @@ Each entry is read from the pool for the version of the method.
 
 Version 4 selects the cells that its bitarray sets.
 
-Each answer reads the pool only through its serving flag, its limit and its lookups of the
-requested hashes.
+Each answer reads only the serving flag, the limit and the lookups of the requested hashes.
 
 The parameters and each answer read back from their JSON.
 -/
