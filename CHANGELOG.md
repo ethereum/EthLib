@@ -4247,6 +4247,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the request limits for blob sidecars and column sidecars are exact products in natural numbers, where they wrapped modulo `2^64` ([#6257](https://github.com/ethereum/EthLib/pull/6257)).
+  `computeMaxRequestBlobSidecars` (`Consensus/DataAvailability/Blob.lean`) and `computeMaxRequestDataColumnSidecars` (`Consensus/DataAvailability/Column.lean`) now return `Nat`, not `UInt64`.
+  With `MAX_REQUEST_BLOCKS_DENEB = 2^63` and 6 blobs a block, the blob limit was 0, so a `BlobSidecarsByRootRequest` held no identifier; it is now `3 * 2^64`.
+  The source has no 64-bit value there, since its product overflows; `SOUNDNESS.md` records the difference.
+  Below `2^64` the limits do not change, so no published config is affected.
+  Migration: drop the `.toNat` after either limit; apply `UInt64.ofNat` only where the product is known to be below `2^64`.
+  `toNat_computeMaxRequestDataColumnSidecars` (`Consensus/Proofs/DataAvailability/ColumnReads.lean`) is removed; `computeMaxRequestDataColumnSidecars_eq` (new, same file) states the exact product.
+  `computeMaxRequestBlobSidecars_eq` (new, `Consensus/Proofs/DataAvailability/Blob.lean`) states it for blobs.
+  `mulChecked_eq_ok_iff_computeMaxRequestBlobSidecars` and `mulChecked_eq_ok_iff_computeMaxRequestDataColumnSidecars` (new, same files) show that the checked 64-bit product succeeds exactly when the limit is below `2^64`, and then gives the limit.
+  The by-range response checks in `Consensus/ReqResp/Validity.lean` read both limits; the values and the statements of their theorems do not change.
 - In Lean, the shuffle fails with `ShuffleError.roundCountTooLarge` (new constructor, code 205, `Consensus/Shuffle.lean`) when the preset has more than 256 rounds, as the source does ([#6258](https://github.com/ethereum/EthLib/pull/6258), reported in [#6149](https://github.com/ethereum/EthLib/issues/6149)).
   Before, the one-byte round number wrapped, so round 256 repeated round 0.
   `computeShuffledIndex` checks it after the index and the count, and `computeShuffledPermutation` after the count, before any round.

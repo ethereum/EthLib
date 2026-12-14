@@ -11,6 +11,7 @@ public import EthLib.Serialization.Proofs.Ssz.Typed.Gindex
 public import EthLib.Serialization.Proofs.Ssz.Codec.PathValues
 public import EthLib.Serialization.Proofs.Ssz.Typed.ForkKind
 import EthLib.Base.Proofs.Bytes
+import EthLib.Base.Proofs.Uint64
 
 /-!
 # Proofs: the blob sidecars
@@ -18,6 +19,8 @@ import EthLib.Base.Proofs.Bytes
 Two sidecars whose branches verify for one blob of one block carry one commitment root.
 
 Every sidecar built from a block passes the inclusion check.
+
+The limit of a request is the exact product of the most blocks and the most blobs of a block.
 -/
 
 @[expose] public section
@@ -34,6 +37,21 @@ instance {preset : Preset} [NeZero preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.t
   .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
 
 instance : LawfulSszType BlobIdentifier := .container (by decide) (fun _ => rfl) (fun _ => rfl)
+
+/-- The limit of a request is the exact product of the most blocks and the most blobs of a block. -/
+theorem computeMaxRequestBlobSidecars_eq {config : Config} {fork : Fork} :
+    computeMaxRequestBlobSidecars config fork =
+      config.MAX_REQUEST_BLOCKS_DENEB.toNat * (maxBlobSidecarsPerBlock config fork).toNat :=
+  rfl
+
+/-- The checked 64-bit product gives `c` exactly when the limit is below `2^64` and equals `c`. -/
+theorem mulChecked_eq_ok_iff_computeMaxRequestBlobSidecars {config : Config} {fork : Fork}
+    {c : UInt64} :
+    Uint64.mulChecked config.MAX_REQUEST_BLOCKS_DENEB (maxBlobSidecarsPerBlock config fork) =
+        .ok c ↔
+      computeMaxRequestBlobSidecars config fork < 2 ^ 64 ∧
+        c.toNat = computeMaxRequestBlobSidecars config fork :=
+  Uint64.mulChecked_ok_iff
 
 /-- Two sidecars that verify for one blob index and one body root have one commitment root.
 

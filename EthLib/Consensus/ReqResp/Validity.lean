@@ -418,9 +418,8 @@ def isValidBlobSidecarsByRangeResponse (config : Config) (fork : Fork)
   --
   -- At most `n * m` sidecars, in natural numbers.
   sidecars.length ≤ request.count.toNat * (maxBlobSidecarsPerBlock config fork).toNat &&
-    -- At most `MAX_REQUEST_BLOCKS_DENEB * m` sidecars, in natural numbers.
-    sidecars.length ≤
-      config.MAX_REQUEST_BLOCKS_DENEB.toNat * (maxBlobSidecarsPerBlock config fork).toNat &&
+    -- At most `MAX_REQUEST_BLOCKS_DENEB * m` sidecars, the request limit for blob sidecars.
+    sidecars.length ≤ computeMaxRequestBlobSidecars config fork &&
     -- Each sidecar lies in the requested slots, with an index below `m`.
     sidecars.all (fun sidecar =>
       decide (InCountRange request.startSlot request.count sidecar.slot) &&
@@ -455,7 +454,7 @@ def isValidDataColumnSidecarsByRangeResponse (preset : Preset) (config : Config)
   --
   -- At most `n * N` sidecars, and at most `MAX_REQUEST_BLOCKS_DENEB * N`, in natural numbers.
   sidecars.length ≤ request.count.toNat * preset.NUMBER_OF_COLUMNS.toNat &&
-    sidecars.length ≤ config.MAX_REQUEST_BLOCKS_DENEB.toNat * preset.NUMBER_OF_COLUMNS.toNat &&
+    sidecars.length ≤ computeMaxRequestDataColumnSidecars preset config &&
     -- Each sidecar lies in the requested slots, with an index below `N` that the request names.
     sidecars.all (fun sidecar =>
       decide (InCountRange request.startSlot request.count sidecar.slot) &&

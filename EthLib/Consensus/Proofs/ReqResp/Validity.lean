@@ -406,6 +406,7 @@ theorem isValidBlobSidecarsByRangeResponse_iff (config : Config) (fork : Base.Fo
         (sidecars[i].slot < sidecars[i + 1].slot ∧ sidecars[i + 1].index = 0)) := by
   simp only [isValidBlobSidecarsByRangeResponse, Bool.and_eq_true, decide_eq_true_eq,
     List.all_eq_true, allAdjacent_iff, nextBlob_iff, and_assoc]
+  unfold computeMaxRequestBlobSidecars
   simp only [InCountRange, and_assoc]
   cases sidecars with
   | nil => simp
@@ -449,6 +450,7 @@ theorem isValidDataColumnSidecarsByRangeResponse_iff (preset : Preset) (config :
   simp only [isValidDataColumnSidecarsByRangeResponse, Bool.and_eq_true, decide_eq_true_eq,
     List.all_eq_true, allAdjacent_iff, nextColumn_iff, Array.contains_iff_mem,
     Array.all_eq_true', List.any_eq_true, beq_iff_eq, and_assoc]
+  unfold computeMaxRequestDataColumnSidecars
   simp only [InCountRange, and_assoc]
 
 /-- In a valid response to a request for column sidecars by range, each sidecar precedes later ones.

@@ -327,7 +327,7 @@ instance : SszType BlobSidecarsByRangeRequest :=
 
 From Electra the limit grows with the blobs of a block. -/
 abbrev BlobSidecarsByRootRequest (config : Config) (fork : Fork) :=
-  SszList BlobIdentifier (computeMaxRequestBlobSidecars config fork).toNat
+  SszList BlobIdentifier (computeMaxRequestBlobSidecars config fork)
 
 /-- A request for the sidecars of some columns in a range of slots. -/
 structure DataColumnSidecarsByRangeRequest (preset : Preset) where
