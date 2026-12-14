@@ -9,11 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, at the upgrade to PQ, a registration selects its own data when no other registration names its owner ([#6274](https://github.com/ethereum/EthLib/pull/6274)).
-  `Consensus/Proofs/Transition/ValidatorKeysPq.lean`: `validatorPqData_getElem?_of_mem` (new) shows that a validator registration whose key is the legacy key of no validator gives its validator its data.
-  It is the converse of `validatorPqData_getElem?_eq_some`.
-  `Consensus/Proofs/Transition/UpgradePq/Builders.lean`: `findRev?_builderPqRegistrations_of_mem` (new) shows the same for a builder registration whose data is the legacy key of no builder.
-  Both assume distinct owners, which `Run.pqRegistrationsDistinct` gives along every run from genesis.
+- In Lean on the PQ branch, at the upgrade to PQ, when the registrations name distinct owners, a registration whose data is no legacy key of the state is the one selected for its owner ([#6274](https://github.com/ethereum/EthLib/pull/6274)).
+  `Consensus/Proofs/Transition/ValidatorKeysPq.lean`: `validatorPqData_getElem?_of_mem` (new) shows that a validator registration whose key is not the legacy key of any validator gives its validator its data.
+  Under distinct owners, it is the converse of `validatorPqData_getElem?_eq_some`.
+  `Consensus/Proofs/Transition/UpgradePq/Builders.lean`: `findRev?_builderPqRegistrations_of_mem` (new) shows that the search of the upgrade selects a builder registration whose data is not the legacy key of any builder.
+  Both assume distinct owners, which `Run.pqRegistrationsDistinct` gives at every Heze state reached from genesis.
   No existing statement changes.
 
 - In Lean on the PQ branch, at Heze, each PQ registration of a state reached from genesis names an owner that has not started to exit ([#6264](https://github.com/ethereum/EthLib/pull/6264)).
