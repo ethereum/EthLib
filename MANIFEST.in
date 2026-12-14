@@ -1,6 +1,5 @@
-# Include the Lean source tree, build descriptors, and the C-extension
-# header — none of which setuptools picks up by default. The wheel build
-# inside `setup.py` shells out to `lake build` over these files.
+# A wheel built from the source distribution needs the Lean sources and
+# build descriptors for Lake and both headers for the C extension.
 
 include lakefile.lean
 include lake-manifest.json
