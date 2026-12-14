@@ -186,6 +186,17 @@ theorem TX_DATA_TOKEN_FLOOR_of_glamsterdam_le {fork : Fork} (h : fork ≥ .glams
 theorem createAccess_eq : CREATE_ACCESS = 12000 := by
   decide
 
+/-- EIP-170 limits code to 24576 bytes from Spurious Dragon.
+
+EIP-7954 raises the limit to 65536 bytes at Glamsterdam.
+
+Before Spurious Dragon, code has no limit. -/
+theorem maxCodeSize_eq (fork : Fork) :
+    maxCodeSize fork =
+      if fork ≥ .glamsterdam then some 65536
+      else if fork ≥ .spuriousDragon then some 24576
+      else none := rfl
+
 /-- At every fork with a limit of code, the limit of init code is twice that limit.
 
 EIP-3860 sets that ratio from Shapella on.
