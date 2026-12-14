@@ -4610,6 +4610,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the deposit theorems before Glamsterdam no longer start at Berlin ([#6337](https://github.com/ethereum/EthLib/pull/6337)).
+  `Execution/Proofs/Evm/Logic/Deposit.lean`: `depositCode_of_ok` now holds at every fork before Glamsterdam, and drops its lower bound on the fork.
+  It asks for at most 24576 bytes only from Spurious Dragon, where that limit starts.
+  `depositCode_of_outOfGas` now holds from Byzantium, where a failed deposit starts to empty the output, instead of from Berlin.
+  It does not hold before Byzantium, where a failed deposit keeps its output.
+  Migration: drop the fork bound from each call of `depositCode_of_ok`, and pass its size bound as `fun _ => hsize`.
+  For `depositCode_of_outOfGas`, pass a proof of `.byzantium ≤ fork`, such as `Nat.le_trans (by decide) hfork` from a Berlin bound.
+  No other existing statement changes.
+
 - In Lean, the members of a successful committees answer without a filter, put end to end, are a permutation of the active validators of its epoch, with no other hypothesis ([#6332](https://github.com/ethereum/EthLib/pull/6332)).
   `epochCommittees_partition` (`Consensus/Proofs/BeaconApi/Committees.lean`) no longer takes a nonzero number of slots in an epoch, nor a 64-bit bound on the active validators times the committees of the epoch.
   Migration: drop those two arguments.

@@ -2416,10 +2416,10 @@ It needs the new address to hold no code and a nonce of 0, as EIP-684 asks.
 `Logic.resumeCreate_eq` proves that the creator pushes the new address, or 0 when the frame that ends the creation has an error.
 After a creation with no error the return data is empty, and otherwise it is the output of that frame.
 `Logic.createMessageGas_of_tangerineWhistle` proves that from Tangerine Whistle a creation passes on all but one 64th of the gas left.
-`Logic.depositCode_of_ok` proves that from Berlin to before Glamsterdam a frame with no error deposits its output as code, at 200 gas a byte.
-It needs the output to hold at most 24576 bytes (EIP-170), and from London not to start with `0xEF` (EIP-3541).
+`Logic.depositCode_of_ok` proves that before Glamsterdam a frame with no error deposits its output as code, at 200 gas a byte.
+It needs the output to hold at most 24576 bytes from Spurious Dragon (EIP-170), and from London not to start with `0xEF` (EIP-3541).
 `Logic.depositCode_of_prefix` proves that from London an output that starts with `0xEF` fails with all the gas taken, the state put back and no output.
-`Logic.depositCode_of_outOfGas` proves that an output too long or too dear fails the same way, out of gas.
+`Logic.depositCode_of_outOfGas` proves that from Byzantium to before Glamsterdam an output too long or too dear fails the same way, out of gas.
 From Glamsterdam, `Logic.depositCode_of_maxCodeSize_lt` proves that an output of more than 65536 bytes (EIP-7954) that does not start with `0xEF` fails out of gas before any charge.
 `Logic.depositCode_of_chargeCodeDeposit_ok` proves that an output of at most 65536 bytes that does not start with `0xEF` deposits once its charge succeeds.
 `Logic.chargeCodeDeposit_ok_iff` proves when this charge succeeds, on the meter of EIP-8037.
