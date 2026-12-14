@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, at Heze, each PQ registration of a state reached from genesis names an owner that has not started to exit ([#6264](https://github.com/ethereum/EthLib/pull/6264)).
+  `Consensus/Proofs/Transition/PqRegistrationsLive.lean` (new): `PqRegistrationsLive` (new) says that each validator registration names a validator of the registry whose exit epoch is the far future.
+  It also says that each builder registration has a key whose first builder has the far future as withdrawable epoch, and that the registrations hold distinct keys and owners.
+  The step lemmas there show that each exit, consolidation, slashing, registration request, builder exit, builder deposit and withdrawal keeps it, and that the upgrade to Heze gives it.
+  `Consensus/Proofs/Transition/PqRegistrationsLiveRun.lean` (new): `Run.pqRegistrationsLive` and `reachable_pqRegistrationsLive` (new) carry it along every run of slots, blocks and upgrades.
+  They assume at least two slots in an epoch, which keeps the current epoch below the far future when a new builder takes the index of an old one.
+  No existing statement changes.
+
 - In Lean on the PQ branch, at Heze, an exit that starts earlier in a parent payload blocks a PQ registration later in it ([#6263](https://github.com/ethereum/EthLib/pull/6263)).
   `Consensus/Proofs/Transition/PqRegistrationExits.lean` (new): `processParentRequests_exit_unregistered` (new) shows that a validator whose exit starts during the requests of a payload has no PQ registration after them.
   `builderExits_unregistered` (new) shows the same for the key of a builder that the builder exit requests make exit.
