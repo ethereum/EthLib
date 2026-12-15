@@ -306,9 +306,15 @@ def check_state_test_receipt(
 
 
 def _state_test(root: Path, case: Case) -> None:
+    check_state_test(*state_test_input(root, case))
+
+
+def check_state_test(
+    args: tuple[str, int, bytes, bytes, bytes], post: dict[str, JsonValue]
+) -> None:
+    """Run the transaction of a state test and check its result against the fixture."""
     from ethlib.execution import transactions
 
-    args, post = state_test_input(root, case)
     if "expectException" in post:
         with pytest.raises(ValueError) as error:
             transactions.run(*args)
