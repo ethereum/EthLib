@@ -9221,6 +9221,12 @@ So each block of the request in a plan has a number and a time below `2^64` (`pl
 An account override sets each field that it gives, and keeps the others (`applyAccountOverride_nonce` and the lemmas after it).
 `stateDiff` keeps the slots that it does not name, and `state` clears them (`applyAccountOverride_stateDiff`, `applyAccountOverride_state`).
 The overrides of a block keep every account that they do not name (`applyOverrides_not_mem`), and act on each account they name as its override alone (`applyOverrides_mem`).
+A slot that an override sets to zero has no entry, since a slot never written reads 0.
+Hence `state` stores no zero word, and `stateDiff` keeps a storage free of zero words (`StorageOverride.apply_full_ne_zero`, `StorageOverride.apply_diff_ne_zero`).
+With each slot named once, `state` and `stateDiff` give the word of every slot, with no entry for a zero word (`StorageOverride.getElem?_apply_full`, `StorageOverride.getElem?_apply_diff`).
+From Spurious Dragon, an override of only zero slots that leaves an account empty creates no account and no storage at an address without an account (`overrideState_zero_slots`, `Proofs/Rpc/SimulateBlocks.lean`).
+The slots come from `state`, or from `stateDiff` over an empty storage.
+A nonce or a balance that the override sets must be 0, and a code must have the hash of the empty code.
 A call fills its defaults: its type, its nonce, its gas and the zero address as sender.
 Filling them keeps every field that the call gives, and changes no other field (`GenericTransaction.withDefaults_type` and the lemmas after it).
 The nonce is that of the sender after the earlier calls, and the gas is what the block has left.
