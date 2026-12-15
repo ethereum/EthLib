@@ -120,79 +120,132 @@ namespace Header
 
 /-- The count of fields of a header at `fork`: the 15 of Frontier, and those added since. -/
 def fieldCount (fork : Fork) : Nat :=
-  -- The 15 fields `H_p` to `H_n` of Frontier, with the mix hash `H_m` for `H_a` before Paris.
+  -- A London header holds 16 items, a Pectra header 21 and a Glamsterdam header 23.
   --
-  -- Then `H_f` from London and `H_w` from Shapella.
-  --
-  -- Then three fields from Dencun, one from Pectra and two from Glamsterdam.
-  --
-  -- So a London header is a list of 16 items, and a Pectra header a list of 21.
-  15 + Item.sinceCount .london fork + Item.sinceCount .shapella fork
-    + 3 * Item.sinceCount .dencun fork + Item.sinceCount .pectra fork
+  -- `H_p` to `H_n` of Frontier, with the mix hash `H_m` for `H_a` before Paris.
+  15
+    -- `H_f`, from London.
+    + Item.sinceCount .london fork
+    -- `H_w`, from Shapella.
+    + Item.sinceCount .shapella fork
+    -- From Dencun: the two blob gas fields of EIP-4844, the parent beacon block root of EIP-4788.
+    + 3 * Item.sinceCount .dencun fork
+    -- The requests hash of EIP-7685, from Pectra.
+    + Item.sinceCount .pectra fork
+    -- The block access list hash of EIP-7928 and the slot of EIP-7843, from Glamsterdam.
     + 2 * Item.sinceCount .glamsterdam fork
 
 variable {fork : Fork}
 
 /-- The item of a header: the list of the fields that it holds, in order. -/
 def toItem (h : Header fork) : Item :=
-  -- Yellow Paper §4.4.3: `L_H(H)` lists `H_p, H_o, H_c, H_r, H_t, H_e, H_b, H_d`.
-  --
-  -- Then `H_i, H_l, H_g, H_s, H_x, H_a, H_n`, and `H_f` from London and `H_w` from Shapella.
-  --
-  -- Then the blob gas used and the excess blob gas of EIP-4844, from Dencun.
-  --
-  -- Then the parent beacon block root of EIP-4788, from Dencun.
-  --
-  -- Then the requests hash of EIP-7685, from Pectra.
-  --
-  -- Then the block access list hash of EIP-7928 and the slot of EIP-7843, from Glamsterdam.
-  --
-  -- EIP-8159 places the block access list hash right after the requests hash.
-  --
-  -- EIP-7685 and EIP-7843 do not place their fields: each is appended last, in order.
-  .list ([Codec.toItem h.parentHash, Codec.toItem h.ommersHash,
-    Codec.toItem h.coinbase, Codec.toItem h.stateRoot, Codec.toItem h.transactionsRoot,
-    Codec.toItem h.receiptRoot, Codec.toItem h.bloom, Codec.toItem h.difficulty,
-    Codec.toItem h.number, Codec.toItem h.gasLimit, Codec.toItem h.gasUsed,
-    Codec.toItem h.timestamp, Codec.toItem h.extraData, Codec.toItem h.prevRandao,
-    Codec.toItem h.nonce] ++ Item.ofSince h.baseFeePerGas ++ Item.ofSince h.withdrawalsRoot
-    ++ Item.ofSince h.blobGasUsed ++ Item.ofSince h.excessBlobGas
-    ++ Item.ofSince h.parentBeaconBlockRoot ++ Item.ofSince h.requestsHash
-    ++ Item.ofSince h.blockAccessListHash ++ Item.ofSince h.slotNumber)
+  -- The fields of `L_H(H)` in the Yellow Paper, §4.4.3, then each added field, in order.
+  .list ([
+    -- `H_p`.
+    Codec.toItem h.parentHash,
+    -- `H_o`.
+    Codec.toItem h.ommersHash,
+    -- `H_c`.
+    Codec.toItem h.coinbase,
+    -- `H_r`.
+    Codec.toItem h.stateRoot,
+    -- `H_t`.
+    Codec.toItem h.transactionsRoot,
+    -- `H_e`.
+    Codec.toItem h.receiptRoot,
+    -- `H_b`.
+    Codec.toItem h.bloom,
+    -- `H_d`.
+    Codec.toItem h.difficulty,
+    -- `H_i`.
+    Codec.toItem h.number,
+    -- `H_l`.
+    Codec.toItem h.gasLimit,
+    -- `H_g`.
+    Codec.toItem h.gasUsed,
+    -- `H_s`.
+    Codec.toItem h.timestamp,
+    -- `H_x`.
+    Codec.toItem h.extraData,
+    -- `H_a`, the mix hash `H_m` before Paris.
+    Codec.toItem h.prevRandao,
+    -- `H_n`.
+    Codec.toItem h.nonce]
+    -- `H_f`, from London.
+    ++ Item.ofSince h.baseFeePerGas
+    -- `H_w`, from Shapella.
+    ++ Item.ofSince h.withdrawalsRoot
+    -- The blob gas used, from Dencun (EIP-4844).
+    ++ Item.ofSince h.blobGasUsed
+    -- The excess blob gas, from Dencun (EIP-4844).
+    ++ Item.ofSince h.excessBlobGas
+    -- The parent beacon block root, from Dencun (EIP-4788).
+    ++ Item.ofSince h.parentBeaconBlockRoot
+    -- The requests hash, from Pectra (EIP-7685), which gives no position: appended at Pectra.
+    ++ Item.ofSince h.requestsHash
+    -- The block access list hash, from Glamsterdam (EIP-7928), after the requests hash (EIP-8159).
+    ++ Item.ofSince h.blockAccessListHash
+    -- The slot, from Glamsterdam (EIP-7843), which gives no position: appended last.
+    ++ Item.ofSince h.slotNumber)
 
 /-- The header that an item holds: a list of the fields of the fork, in order. -/
 def ofItem (item : Item) : Except RlpError (Header fork) := do
   let n := fieldCount fork
   -- A list with exactly the fields of the fork, read in the order of `L_H`.
   let items ← item.fields n
+  -- `H_p`.
   let (parentHash, items) ← Item.readField (α := Hash32) n items
+  -- `H_o`.
   let (ommersHash, items) ← Item.readField (α := Hash32) n items
+  -- `H_c`.
   let (coinbase, items) ← Item.readField (α := Address) n items
+  -- `H_r`.
   let (stateRoot, items) ← Item.readField (α := Hash32) n items
+  -- `H_t`.
   let (transactionsRoot, items) ← Item.readField (α := Hash32) n items
+  -- `H_e`.
   let (receiptRoot, items) ← Item.readField (α := Hash32) n items
+  -- `H_b`.
   let (bloom, items) ← Item.readField (α := Bytes256) n items
+  -- `H_d`.
   let (difficulty, items) ← Item.readField (α := Nat) n items
+  -- `H_i`.
   let (number, items) ← Item.readField (α := Nat) n items
+  -- `H_l`.
   let (gasLimit, items) ← Item.readField (α := Nat) n items
+  -- `H_g`.
   let (gasUsed, items) ← Item.readField (α := Nat) n items
+  -- `H_s`.
   let (timestamp, items) ← Item.readField (α := U256) n items
+  -- `H_x`.
   let (extraData, items) ← Item.readField (α := ByteArray) n items
+  -- `H_a`, the mix hash `H_m` before Paris.
   let (prevRandao, items) ← Item.readField (α := Bytes32) n items
+  -- `H_n`.
   let (nonce, items) ← Item.readField (α := Bytes8) n items
-  -- Each later field is read only from the fork that adds it.
+  -- Each field from here on is read only from the fork that adds it.
+  --
+  -- `H_f`, from London.
   let (baseFeePerGas, items) ← Item.readSince (f := .london) (α := Nat) n items
+  -- `H_w`, from Shapella.
   let (withdrawalsRoot, items) ← Item.readSince (f := .shapella) (α := Hash32) n items
+  -- The blob gas used, from Dencun (EIP-4844).
   let (blobGasUsed, items) ← Item.readSince (f := .dencun) (α := UInt64) n items
+  -- The excess blob gas, from Dencun (EIP-4844).
   let (excessBlobGas, items) ← Item.readSince (f := .dencun) (α := UInt64) n items
+  -- The parent beacon block root, from Dencun (EIP-4788).
   let (parentBeaconBlockRoot, items) ← Item.readSince (f := .dencun) (α := Hash32) n items
+  -- The requests hash, from Pectra (EIP-7685).
   let (requestsHash, items) ← Item.readSince (f := .pectra) (α := Hash32) n items
+  -- The block access list hash, from Glamsterdam (EIP-7928).
   let (blockAccessListHash, items) ← Item.readSince (f := .glamsterdam) (α := Hash32) n items
+  -- The slot, from Glamsterdam (EIP-7843).
   let (slotNumber, _) ← Item.readSince (f := .glamsterdam) (α := UInt64) n items
-  return ⟨parentHash, ommersHash, coinbase, stateRoot, transactionsRoot, receiptRoot, bloom,
+  return {
+    parentHash, ommersHash, coinbase, stateRoot, transactionsRoot, receiptRoot, bloom,
     difficulty, number, gasLimit, gasUsed, timestamp, extraData, prevRandao, nonce,
     baseFeePerGas, withdrawalsRoot, blobGasUsed, excessBlobGas, parentBeaconBlockRoot,
-    requestsHash, blockAccessListHash, slotNumber⟩
+    requestsHash, blockAccessListHash, slotNumber }
 
 end Header
 
