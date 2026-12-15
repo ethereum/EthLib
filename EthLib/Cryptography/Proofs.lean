@@ -94,6 +94,8 @@ public import EthLib.Cryptography.Proofs.Xmss
 public import EthLib.Cryptography.Proofs.Hash.Keccak.LeanVM
 -- The Keccak-f[1600] of lean-sphincs equals EthLib's.
 public import EthLib.Cryptography.Proofs.Hash.Keccak.LeanSphincs
+-- The leanSPHINCS verifier of EIP-8141 queries only the forward permutation.
+public import EthLib.Cryptography.Proofs.LeanSphincsForward
 -- leanVM's verifications of leanXMSS and leanSPHINCS, over EthLib's Keccak-f[1600].
 public import EthLib.Cryptography.Proofs.HashSignatures.Keccak
 

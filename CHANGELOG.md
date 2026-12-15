@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- On the PQ branch, the leanSPHINCS verifier of EIP-8141 never asks for a random draw or the inverse permutation (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `verify_only_forward` (`Cryptography/Proofs/LeanSphincsForward.lean`) proves this for every public key, message and signature, including malformed inputs.
+  `simulateQ_verify_eq_of_forward_eq` proves that two oracles in the same lawful monad give the same result if they agree on forward queries.
+  `verifyLeanSphincs_eq_of_forward_eq` (`Execution/Proofs/Evm/ProtocolVerifiers.lean`) applies this to the Boolean check that the bindings use.
+
 - In Lean, an entry of an `engine_getBlobsV4` list answer is `null` exactly when the pool holds no cell of its blob ([#6370](https://github.com/ethereum/EthLib/pull/6370)).
   So the bitarray does not change which entries are `null`.
   `getBlobsV4_map_isSome` (new, `Engine/Proofs/GetBlobs.lean`) states which entries are `null`.

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Exports.LeanSphincs
 import all EthLib.Base.Exports.Result
+import EthLib.Cryptography.Proofs.LeanSphincsForward
 
 /-!
 # The leanSPHINCS verifier under the checks of the exports
@@ -17,6 +18,18 @@ namespace EthLib.Execution.Evm
 
 open EthLib.Base
 open EthLib.Execution.FrameTransactions
+
+/-- Any oracle that uses Keccak-f[1600] for forward queries gives the same Boolean verdict. -/
+theorem verifyLeanSphincs_eq_of_forward_eq
+    (other : QueryImpl leanSphincs.Model.RandomPermutationOracles Id)
+    (h : ∀ x, other (.inr (.forward x)) = leanSphincs.Keccak.keccakF1600 x)
+    (publicKey message signature : ByteArray) :
+    Exports.verifyLeanSphincs publicKey message signature =
+      Id.run (simulateQ other (leanSphincs.Spec.verify publicKey.data.toList
+        message.data.toList signature.data.toList)) := by
+  unfold Exports.verifyLeanSphincs
+  exact congrArg Id.run (Cryptography.LeanSphincs.simulateQ_verify_eq_of_forward_eq
+    (left := Exports.keccakForward) (right := other) (fun x => (h x).symm) _ _ _)
 
 /-- The exported checks prove a leanSPHINCS claim exactly when:
 

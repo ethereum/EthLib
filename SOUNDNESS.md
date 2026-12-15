@@ -13183,6 +13183,7 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Cryptography/Proofs/Indifferentiability.lean`
 - `EthLib/Cryptography/Proofs/Kzg/`
 - `EthLib/Cryptography/Proofs/LazyPermutation.lean`
+- `EthLib/Cryptography/Proofs/LeanSphincsForward.lean`
 - `EthLib/Cryptography/Proofs/Merkle/`
 - `EthLib/Cryptography/Proofs/OneCallPermutation.lean`
 - `EthLib/Cryptography/Proofs/ProgrammedPermutation.lean`
@@ -13196,6 +13197,7 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Cryptography/Proofs/TaggedLazyPermutation.lean`
 - `EthLib/Cryptography/Proofs/UniformReads.lean`
 - `EthLib/Execution/Proofs/Blocks/`
+- `EthLib/Execution/Proofs/Evm/`
 - `EthLib/Execution/Proofs/Network/`
 - `EthLib/Execution/Proofs/State/`
 - `EthLib/Execution/Proofs/Trie/`
@@ -13215,8 +13217,9 @@ So `Xmss.verify_eq_verify_keccakF` and `Sphincs.verify_eq_verify_keccakF` (`EthL
 lean-sphincs defines the leanSPHINCS that EIP-8141 takes, in `formal/Scheme/Spec.lean` at the pinned commit, and EthLib does not define it.
 The export `EthLib/Execution/Exports/LeanSphincs.lean` runs that definition's verification for the bindings, so their answer trusts it.
 It runs over lean-sphincs's own Keccak-f[1600], which `leanSphincs_keccakF1600_eq_keccakF` (`EthLib/Cryptography/Proofs/Hash/Keccak/LeanSphincs.lean`) proves equal to EthLib's `keccakF`.
-The scheme's oracles also answer coins and the inverse permutation, which its verification, as written, never asks for.
-The export answers a coin with zero and an inverse query with its input, and no theorem proves that the verification asks for neither.
+The export answers a request for a random draw with zero and an inverse query with its input.
+`verify_only_forward` (`EthLib/Cryptography/Proofs/LeanSphincsForward.lean`) proves that the verifier asks only for the forward permutation, even on malformed inputs.
+`verifyLeanSphincs_eq_of_forward_eq` (`EthLib/Execution/Proofs/Evm/ProtocolVerifiers.lean`) proves that changing those two answers leaves the Boolean verdict unchanged.
 The security of leanSPHINCS is stated in the random permutation model, and EthLib proves none of it.
 
 ### D3. The KZG trusted setup
