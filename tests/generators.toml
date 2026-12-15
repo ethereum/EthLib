@@ -246,7 +246,7 @@ source = "_info of each fixture"
 
 [generators."EELS 2.19.0, hegota devnet 0"]
 computes = "EELS, run as the transition tool by the execution-specs filler"
-version = "ethereum-execution 2.19.0 at execution-specs 58942c65b3, as recorded in the release notes"
+version = "ethereum-execution 2.19.0, read from _info of the fixtures, at execution-specs 58942c65b3, as the release notes record"
 source = "https://github.com/ethereum/execution-specs/releases/tag/tests-hegota-devnet%40v0.1.0, and _info of the state fixtures"
 
 [generators."execution-specs filler, no transition tool"]
