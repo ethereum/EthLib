@@ -780,14 +780,23 @@ jobs:
           name: ethlib-gas-coverage
           path: .lake/build/bin
 
-      - name: gas coverage fixtures
+      # Collect the gas, block and transaction tests together so pytest unpacks
+      # the execution archive in one pass. Some gas tests have no archive marker.
+      - name: gas coverage and execution fixtures
         if: matrix.python == '3.12'
         env:
           ETHLIB_ARCHIVES: ${{ runner.temp }}/archives
           ETHLIB_REQUIRE_GAS_COVERAGE: '1'
         run: |
           chmod +x .lake/build/bin/gas-coverage
-          uv run --no-sync pytest bindings/python/tests/parity/test_gas_coverage.py
+          uv run --no-sync pytest \
+            bindings/python/tests/parity/test_gas_coverage.py \
+            bindings/python/tests/blocks/test_blob_schedules.py::test_headers_of_every_fixture \
+            bindings/python/tests/blocks/test_block_size_archive.py \
+            bindings/python/tests/blocks/test_header_archive.py \
+            bindings/python/tests/blocks/test_receipts_archive.py \
+            bindings/python/tests/transactions/test_inclusion_archive.py \
+            bindings/python/tests/transactions/test_settlement_archive.py
 
       - name: verify the legacy archive before saving
         id: verify-legacy-archive
@@ -814,15 +823,17 @@ jobs:
           key: ethlib-legacy-archive-${{ steps.legacy-pin.outputs.sha256 }}
 
       # The pinned history files check the layout that the format documents leave open.
-      - name: pinned history files
+      # The body checks use the same era1 file. Fork identifiers and digests use mainnet genesis.
+      - name: pinned mainnet files
         if: matrix.python == '3.12'
         env:
           ETHLIB_ARCHIVES: ${{ runner.temp }}/archives
-        # The body checks use the same era1 file as the history tests.
         run: >-
           uv run --no-sync pytest -m archive
           bindings/python/tests/history
           bindings/python/tests/eth
+          bindings/python/tests/consensus/test_enr_fork_id.py
+          bindings/python/tests/consensus/test_fork_digest.py
 
       # The embedded KZG trusted setup, against its pinned setup file of under 1 MB.
       - name: pinned KZG trusted setup
