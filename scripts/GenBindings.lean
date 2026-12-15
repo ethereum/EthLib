@@ -333,7 +333,7 @@ def checkReader (symbol reader : String) (actual : Expr) : MetaM Unit := do
     | "lean_string_cstr" => [mkConst ``String]
     | _ => []
   if expected.isEmpty then
-    -- A total export needs no reader of an Except, but an unknown use cannot hide one.
+    -- An unknown use of a fallible export fails, and one of a total export is not followed.
     if (← whnf actual).isAppOf ``Except then
       let use := if reader.isEmpty then "a use the check cannot follow" else reader
       throwError "{symbol} returns {actual}, but C passes it to {use}, no known C result reader"
@@ -365,7 +365,7 @@ def checkReaders (uses : List (String × String)) : MetaM Unit := do
           throwError "{symbol} has type {info.type}, but {reader} passes one {value}"
       checkReader symbol reader actual
 
-/-- Read the C uses of exported symbols, with comments, literals and declarations removed. -/
+/-- Read each C use of an `eth_` name, with comments, literals and `extern` declarations removed. -/
 def readCReaders : IO (List (String × String)) := do
   let text ← IO.Process.run { cmd := "uv", args := #["run", "--no-project", "--python", "3.12",
     "python", "scripts/binding_readers.py"] }

@@ -99,7 +99,7 @@ run_meta do
     (checkReaders [("eth_test_bytes_value", "call_pyvalue_export")])
   rejects "but call_pyvalue_export passes one"
     (checkReaders [("eth_test_pair_value", "call_pyvalue_export")])
-  -- A total export may meet a reader that the check does not know, but a fallible one may not.
+  -- An unknown use of a total export passes, and one of a fallible export fails.
   checkReaders [("eth_test_digest", ""), ("eth_test_digest", "lean_dec"),
     ("eth_test_digest", "lean_sarray_size")]
   rejects "no known C result reader" (checkReaders [(buffer.1, "lean_dec")])

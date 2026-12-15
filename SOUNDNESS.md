@@ -12637,12 +12637,13 @@ The C converters distinguish constructors by their numeric tags.
 It checks the constructor names, field types and object slots that the converters expect.
 CI runs `lake exe gen-bindings --check` to reject a stale header.
 
-The same check compares each export that C calls with the function that reads its result.
+The same check compares each fallible export that C calls with the function that reads its result.
 The C symbol identifies the compiled Lean declaration.
 The reader of a fallible result expects a pair of error code and message on failure.
 On success it expects bytes, a 64-bit unsigned integer, a flag (`Bool` or `UInt8`), an RLP item or a Python value.
 The generic converter must call an export that takes one Python value.
-A total export that C reads as bytes or as a string must return `ByteArray` or `String`, and any other use of it is allowed.
+A total export that C passes directly to a bytes or string reader must return `ByteArray` or `String`.
+The check follows no other use of a total export, such as an alias or a variable declared earlier.
 The check follows direct calls, calls through the generic converter and results that initialize a local `lean_object*`.
 It rejects every other use of a fallible result.
 Such a use can be an alias, an argument of an unknown function or an assignment to a variable declared earlier.
