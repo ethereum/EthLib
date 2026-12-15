@@ -9,8 +9,9 @@ The methods `eth_feeHistory`, `eth_baseFee` and `eth_blobBaseFee`.
 
 The source leaves some points open, and the definitions below say how the methods decide them.
 
-Sources: [`fee_market.yaml`][fees] for `eth_feeHistory` and `eth_baseFee`,
-and [`fee_market.yaml`][blobfees] for `eth_blobBaseFee`.
+Source for `eth_feeHistory` and `eth_baseFee`: [`fee_market.yaml`][fees].
+
+Source for `eth_blobBaseFee`: [`fee_market.yaml`][blobfees].
 
 [fees]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/fee_market.yaml
 [blobfees]: https://github.com/ethereum/execution-apis/blob/4fb731382ac31e9eddd4c37e2ed0251166355052/src/eth/fee_market.yaml
