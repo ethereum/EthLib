@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1452 | 87 |
-| altair | 1471 | 88 |
-| bellatrix | 1480 | 88 |
-| shapella | 1490 | 88 |
-| dencun | 1503 | 88 |
-| pectra | 1528 | 88 |
-| fusaka | 1535 | 88 |
-| glamsterdam | 1653 | 93 |
-| hegota | 1637 | 92 |
+| phase0 | 1452 | 88 |
+| altair | 1471 | 89 |
+| bellatrix | 1480 | 89 |
+| shapella | 1490 | 89 |
+| dencun | 1503 | 89 |
+| pectra | 1528 | 89 |
+| fusaka | 1535 | 89 |
+| glamsterdam | 1653 | 94 |
+| hegota | 1637 | 93 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -11205,6 +11205,17 @@ It also takes a slot that the lookahead of that state covers, at or after the sl
 The last state then names the same proposer at the position of that slot.
 `Run.getBeaconProposerIndex_of_proposerLookahead` adds that the state that the run reaches at that slot computes that proposer.
 The epoch step moves each kept entry back by one epoch, blocks keep the lookahead, and the upgrades to Gloas and to Heze copy it.
+
+The upgrade from Electra to Fulu fills the initial lookahead, on the state that it carries over.
+`initializeProposerLookahead_eq_ok_iff` (`Consensus/Proofs/Proposers.lean`) states the whole result of that fill: the draws of the current epoch and of the next `MIN_SEED_LOOKAHEAD` epochs, in order.
+Each of these epochs must fit in 64 bits, and each draw must succeed.
+`getBeaconProposerIndices_fusaka_eq_pectra` (`Consensus/Proofs/Transition/Totality/ProposerLookahead.lean`) shows that Electra and Fulu draw the same proposers from the same validators and RANDAO mixes.
+So `upgradeToFulu_proposerLookahead` gives each epoch of the initial lookahead, position by position, as the proposers that the Electra state draws.
+
+`Run.getBeaconProposerIndex_of_upgradeToFulu` takes a run that contains a slot step from Electra to Fulu or later, and ends at a slot that the initial lookahead covers.
+The last state of the run then computes the proposer that the Electra state draws for that slot.
+That Electra state is the result of the slot under the rules of Electra, epoch transition included, before any upgrade.
+Upgrades to Gloas and to Heze at the same slot copy the lookahead, so the result also holds when they follow.
 
 The data API lists the payloads that a relay delivered to proposers and the bids from builders that it received and verified ([`proposer_payload_delivered.yaml`](https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/apis/relay/data/proposer_payload_delivered.yaml), [`builder_blocks_received.yaml`](https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/apis/relay/data/builder_blocks_received.yaml)).
 A delivered payload is a bid trace with `block_number` and `num_tx`, and a received bid adds `timestamp` and `timestamp_ms` ([`bids.yaml`](https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/types/bids.yaml)).

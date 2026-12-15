@@ -210,6 +210,33 @@ theorem getBeaconProposerIndices_active {epoch : Epoch}
   exact (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp (List.mem_toArray.mp
     (mem_of_mem_proposerCandidates (mem_of_computeProposerIndices drawn proposer member)))
 
+/-- The initial lookahead concatenates the draws from the current epoch through the seed lookahead.
+
+Each epoch must fit in 64 bits and its draw must succeed. -/
+theorem initializeProposerLookahead_eq_ok_iff
+    {lookahead : Vector ValidatorIndex
+      ((preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat)} :
+    initializeProposerLookahead state = .ok lookahead ↔
+      ∃ epochs : Vector (Vector ValidatorIndex preset.SLOTS_PER_EPOCH.toNat)
+          (preset.MIN_SEED_LOOKAHEAD.toNat + 1),
+        (∀ offset (inside : offset < preset.MIN_SEED_LOOKAHEAD.toNat + 1),
+          ∃ epoch : Epoch, epoch.toNat = (getCurrentEpoch state).toNat + offset ∧
+            getBeaconProposerIndices state epoch = .ok epochs[offset]) ∧
+        epochs.flatten = lookahead := by
+  -- Read the vector of draws one epoch at a time.
+  simp only [initializeProposerLookahead, bind_ok_iff, pure, Except.pure,
+    Except.ok.injEq, vector_mapM_eq_ok_iff, Vector.getElem_range, liftArith, mapError_ok_iff]
+  refine exists_congr fun epochs => and_congr_left' ?_
+  refine forall_congr' fun offset => forall_congr' fun inside => ?_
+  -- Each offset fits in 64 bits because the seed lookahead does.
+  have small : offset < 2 ^ 64 := by
+    have := preset.MIN_SEED_LOOKAHEAD.toNat_lt
+    omega
+  refine exists_congr fun epoch => and_congr_left' ?_
+  -- The epoch itself witnesses that the sum fits in 64 bits.
+  rw [Uint64.addChecked_ok_iff, Uint64.toNat_toUInt64 small]
+  exact ⟨And.right, fun eq => ⟨eq ▸ epoch.toNat_lt, eq⟩⟩
+
 /-- Each entry of a lookahead drawn from a state is a proposer that the state draws for its epoch.
 
 Entry `k` belongs to the epoch that is `k / SLOTS_PER_EPOCH` epochs after the current one. -/
@@ -220,22 +247,11 @@ theorem initializeProposerLookahead_drawn {lookahead : Vector ValidatorIndex
     ∃ epoch proposers, epoch.toNat =
         (getCurrentEpoch state).toNat + k / preset.SLOTS_PER_EPOCH.toNat ∧
       getBeaconProposerIndices state epoch = .ok proposers ∧ lookahead[k] ∈ proposers.toList := by
-  simp only [initializeProposerLookahead, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨epochs, mapped, rfl⟩ := computed
+  obtain ⟨epochs, each, rfl⟩ := initializeProposerLookahead_eq_ok_iff.mp computed
   have div : k / preset.SLOTS_PER_EPOCH.toNat < preset.MIN_SEED_LOOKAHEAD.toNat + 1 :=
     Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact inside)
-  have drawn := vector_mapM_ok_getElem mapped (k / preset.SLOTS_PER_EPOCH.toNat) div
-  simp only [Vector.getElem_range, bind_ok_iff, liftArith, mapError_ok_iff] at drawn
-  obtain ⟨epoch, counted, drawn⟩ := drawn
-  have sum := Uint64.addChecked_ok_iff.mp counted
-  have small : (k / preset.SLOTS_PER_EPOCH.toNat).toUInt64.toNat =
-      k / preset.SLOTS_PER_EPOCH.toNat := by
-    refine UInt64.toNat_ofNat_of_lt' ?_
-    have := preset.MIN_SEED_LOOKAHEAD.toNat_lt
-    have : UInt64.size = 2 ^ 64 := rfl
-    omega
-  refine ⟨epoch, _, by rw [sum.2, small], drawn, ?_⟩
+  obtain ⟨epoch, counted, drawn⟩ := each _ div
+  refine ⟨epoch, _, counted, drawn, ?_⟩
   simp [Vector.getElem_flatten]
 
 /-- Moving the lookahead shifts every proposer back by one epoch.

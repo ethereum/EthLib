@@ -178,6 +178,19 @@ private theorem proposerCandidates_eq_of_eq {fork' : Fork}
     proposerCandidates other active = proposerCandidates state active := by
   simp only [proposerCandidates, gloas, validators]
 
+/-- Electra and Fulu draw the same proposers from the same validators and RANDAO mixes. -/
+theorem getBeaconProposerIndices_fusaka_eq_pectra {pre : BeaconState preset .pectra}
+    {post : BeaconState preset .fusaka} (epoch : Epoch)
+    (validators : post.validators.data = pre.validators.data)
+    (mixes : post.randaoMixes.elements = pre.randaoMixes.elements) :
+    getBeaconProposerIndices post epoch = getBeaconProposerIndices pre epoch := by
+  -- Both forks use the Electra draw and apply no filter for slashing.
+  have electra : Fork.pectra ≤ .fusaka ↔ Fork.pectra ≤ .pectra := by decide
+  have gloas : Fork.glamsterdam ≤ .fusaka ↔ Fork.glamsterdam ≤ .pectra := by decide
+  simp only [getBeaconProposerIndices, getActiveValidatorIndicesChecked, validators,
+    getSeed_eq_of_eq mixes, computeProposerIndices, proposerCandidates_eq_of_eq validators gloas,
+    computeSlotProposer_eq_of_eq validators electra gloas]
+
 /-- The draws of the proposers still end on a state with the same validators and mixes.
 
 The two forks must be on the same side of Electra, and on the same side of Gloas. -/
