@@ -171,7 +171,7 @@ theorem exists_rebuildReady_systemCall {fork : Fork} (hfork : .paris ≤ fork)
     · simp only [hempty, ↓reduceIte, hnone] at hread
       cases hread
   have hpre : Precompiles.addedAt BEACON_ROOTS_ADDRESS.toU256.toNat = none := by
-    rw [BEACON_ROOTS_ADDRESS, EthLib.Base.toNat_toU256_toAddressMasked]
+    rw [BEACON_ROOTS_ADDRESS, EthLib.Base.Address.toNat_toU256_ofNat]
     rfl
   have hcode : codeAt block BEACON_ROOTS_ADDRESS = .ok .empty := by
     unfold codeAt TransactionState.getAccount TransactionState.getAccountOptional

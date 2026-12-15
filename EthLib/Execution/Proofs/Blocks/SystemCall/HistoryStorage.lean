@@ -437,7 +437,7 @@ theorem spec_get (hfork : .shapella ≤ fork)
 /-- The history storage address is not a precompile. -/
 theorem addedAt_HISTORY_STORAGE_ADDRESS :
     Precompiles.addedAt HISTORY_STORAGE_ADDRESS.toU256.toNat = none := by
-  rw [HISTORY_STORAGE_ADDRESS, EthLib.Base.toNat_toU256_toAddressMasked]
+  rw [HISTORY_STORAGE_ADDRESS, EthLib.Base.Address.toNat_toU256_ofNat]
   rfl
 
 /-- The code is not a delegation indicator: it has 83 bytes, not 23. -/

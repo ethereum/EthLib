@@ -28,6 +28,11 @@ The opening of Appendix H of the Yellow Paper converts an address to a word this
 Twenty bytes write a value below 2^160, so the reduction modulo 2^256 never applies. -/
 def Address.toU256 (a : Address) : U256 := BitVec.ofNat 256 (ByteOrder.ofBE a.toList)
 
+/-- The address that a 160-bit number spells, the most significant byte first.
+
+A larger number keeps only its value modulo 2^160. -/
+def Address.ofNat (n : Nat) : Address := ByteOrder.toBE 20 n
+
 /-- The address in a word: the last 20 of its 32 big-endian bytes.
 
 The opening of Appendix H of the Yellow Paper converts a word to an address this way.

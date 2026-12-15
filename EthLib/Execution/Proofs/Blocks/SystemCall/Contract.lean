@@ -75,7 +75,7 @@ theorem WritesStorage.recordStorageRead (target : Address) (S : TransactionState
 private theorem toU256_SYSTEM_ADDRESS :
     SYSTEM_ADDRESS.toU256 = BitVec.ofNat 256 0xfffffffffffffffffffffffffffffffffffffffe := by
   apply BitVec.eq_of_toNat_eq
-  rw [SYSTEM_ADDRESS, EthLib.Base.toNat_toU256_toAddressMasked]
+  rw [SYSTEM_ADDRESS, EthLib.Base.Address.toNat_toU256_ofNat]
   rfl
 
 /-- The caller check gives 1 for the system address. -/
@@ -484,7 +484,7 @@ theorem addedAt_of_mem_SYSTEM_CONTRACTS {contract : SystemContract}
       CONSOLIDATION_REQUEST_CONTRACT, BUILDER_DEPOSIT_CONTRACT, BUILDER_EXIT_CONTRACT,
       BEACON_ROOTS_ADDRESS, HISTORY_STORAGE_ADDRESS, WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS,
       CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS, BUILDER_DEPOSIT_CONTRACT_ADDRESS,
-      BUILDER_EXIT_CONTRACT_ADDRESS, EthLib.Base.toNat_toU256_toAddressMasked] <;> rfl
+      BUILDER_EXIT_CONTRACT_ADDRESS, EthLib.Base.Address.toNat_toU256_ofNat] <;> rfl
 
 /-- A system call to a system contract of the fork runs the code at its address to its end.
 
