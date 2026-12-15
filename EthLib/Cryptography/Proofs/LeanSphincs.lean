@@ -1,14 +1,15 @@
 module
 
 public import Scheme.Spec
+import VCVio.OracleComp.QueryTracking.Iter
 import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 
 /-!
 # The oracle queries of leanSPHINCS verification
 
-For any input and any replies, the verifier queries only the forward permutation.
+For any input and any answers, the verifier queries only the forward permutation.
 
-[EIP-8141, Protocol Verifiers][eip] specifies the [verifier][spec] at e03316d.
+[EIP-8141, Protocol Verifiers][eip] takes the [verifier][spec] of lean-sphincs at e03316d.
 
 [eip]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#protocol-verifiers
 [spec]: https://github.com/ethereum/lean-sphincs/blob/e03316dff00781c6e11a9ddaba15d3f6b63a87d5/formal/Scheme/Spec.lean#L274-L293
@@ -31,20 +32,18 @@ private theorem forward_map {α β : Type} {p : Spec.Perm α} (f : α → β) (h
 
 private theorem forward_mapM {α β : Type} {f : α → Spec.Perm β} (xs : List α)
     (h : ∀ x, Forward (f x)) : Forward (xs.mapM f) := by
-  induction xs with
-  | nil => rw [List.mapM_nil]; exact allQueriesSatisfy_pure _ _
-  | cons x xs ih =>
-    rw [List.mapM_cons]
-    exact allQueriesSatisfy_bind (h x) fun _ =>
-      allQueriesSatisfy_bind ih fun _ => allQueriesSatisfy_pure _ _
+  classical
+  -- Only forward queries means a budget of zero for every other query.
+  rw [Forward, ← isQueryBoundP_zero_iff]
+  simpa using isQueryBoundP_listMapM (k := fun _ => 0)
+    (fun x => (isQueryBoundP_zero_iff _ _).mpr (h x)) xs
 
 private theorem forward_foldlM {α β : Type} {f : β → α → Spec.Perm β} (xs : List α) (b : β)
     (h : ∀ acc x, Forward (f acc x)) : Forward (xs.foldlM f b) := by
-  induction xs generalizing b with
-  | nil => rw [List.foldlM_nil]; exact allQueriesSatisfy_pure _ _
-  | cons x xs ih =>
-    rw [List.foldlM_cons]
-    exact allQueriesSatisfy_bind (h b x) ih
+  classical
+  rw [Forward, ← isQueryBoundP_zero_iff]
+  simpa using isQueryBoundP_listFoldlM (k := fun _ => 0)
+    (fun acc x => (isQueryBoundP_zero_iff _ _).mpr (h acc x)) b xs
 
 /-! ## Keccak-256 -/
 
@@ -123,7 +122,7 @@ private theorem forward_digest {r p root m : Bytes} : Forward (digest r p root m
   exact allQueriesSatisfy_bind forward_keccak256 fun _ => allQueriesSatisfy_pure _ _
 
 /-- On all byte strings, the verifier makes neither random draws nor inverse queries. -/
-theorem verify_only_forward (pk message sig : Bytes) :
+theorem allQueriesSatisfy_verify (pk message sig : Bytes) :
     AllQueriesSatisfy (Spec.verify pk message sig) (fun q => ∃ x, q = .inr (.forward x)) := by
   unfold Spec.verify
   -- The verifier rejects inputs of the wrong length before any query.
@@ -142,13 +141,13 @@ theorem verify_only_forward (pk message sig : Bytes) :
   refine allQueriesSatisfy_bind forward_layer ?_
   rintro (_ | m2) <;> exact allQueriesSatisfy_pure _ _
 
-/-- In a lawful monad, two interpreters that agree on forward queries agree on verification. -/
+/-- In a lawful monad, two oracles that agree on forward queries agree on verification. -/
 theorem simulateQ_verify_eq_of_forward_eq {m : Type → Type} [Monad m] [LawfulMonad m]
     {left right : QueryImpl RandomPermutationOracles m}
     (agree : ∀ x, left (.inr (.forward x)) = right (.inr (.forward x)))
     (pk message sig : Bytes) :
     simulateQ left (Spec.verify pk message sig) = simulateQ right (Spec.verify pk message sig) := by
-  refine (verify_only_forward pk message sig).simulateQ_eq_of_query_eq ?_
+  refine (allQueriesSatisfy_verify pk message sig).simulateQ_eq_of_query_eq ?_
   rintro _ ⟨x, rfl⟩
   exact agree x
 

@@ -13183,7 +13183,7 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Cryptography/Proofs/Indifferentiability.lean`
 - `EthLib/Cryptography/Proofs/Kzg/`
 - `EthLib/Cryptography/Proofs/LazyPermutation.lean`
-- `EthLib/Cryptography/Proofs/LeanSphincsForward.lean`
+- `EthLib/Cryptography/Proofs/LeanSphincs.lean`
 - `EthLib/Cryptography/Proofs/Merkle/`
 - `EthLib/Cryptography/Proofs/OneCallPermutation.lean`
 - `EthLib/Cryptography/Proofs/ProgrammedPermutation.lean`
@@ -13218,8 +13218,10 @@ lean-sphincs defines the leanSPHINCS that EIP-8141 takes, in `formal/Scheme/Spec
 The export `EthLib/Execution/Exports/LeanSphincs.lean` runs that definition's verification for the bindings, so their answer trusts it.
 It runs over lean-sphincs's own Keccak-f[1600], which `leanSphincs_keccakF1600_eq_keccakF` (`EthLib/Cryptography/Proofs/Hash/Keccak/LeanSphincs.lean`) proves equal to EthLib's `keccakF`.
 The export answers a request for a random draw with zero and an inverse query with its input.
-`verify_only_forward` (`EthLib/Cryptography/Proofs/LeanSphincsForward.lean`) proves that the verifier asks only for the forward permutation, even on malformed inputs.
-`verifyLeanSphincs_eq_of_forward_eq` (`EthLib/Execution/Proofs/Evm/ProtocolVerifiers.lean`) proves that changing those two answers leaves the Boolean verdict unchanged.
+`allQueriesSatisfy_verify` (`EthLib/Cryptography/Proofs/LeanSphincs.lean`) proves that the verifier asks only for the forward permutation, even on malformed inputs.
+`simulateQ_verify_eq_verifyLeanSphincs` (`EthLib/Execution/Proofs/Evm/ProtocolVerifiers.lean`) proves that any oracle, in any lawful monad, that deterministically answers forward queries with Keccak-f[1600] gives the export's verdict.
+So `simulateQ_permutationImpl_verify_eq_verifyLeanSphincs` (same file) proves the export's verdict equal to the scheme's verification with the model's oracles answered by the fixed permutation Keccak-f[1600].
+The random permutation model draws that permutation uniformly instead, and replacing it by Keccak-f[1600] is a heuristic, not a theorem.
 The security of leanSPHINCS is stated in the random permutation model, and EthLib proves none of it.
 
 ### D3. The KZG trusted setup
