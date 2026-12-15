@@ -5,10 +5,9 @@ import pytest
 from ethlib.cryptography import kzg
 from raising import raises
 
-# The inputs are all zero.
-# Every case fails on a count or an index.
-# The checks of the counts and of the indices come before the checks of the points.
-# So the zero bytes never reach a point check.
+from . import fixtures
+
+# Every case fails on a count or an index, before any point check.
 COMMITMENT = bytes(kzg.BYTES_PER_COMMITMENT)
 CELL = bytes(kzg.BYTES_PER_CELL)
 PROOF = bytes(kzg.BYTES_PER_PROOF)
@@ -51,7 +50,7 @@ def test_verify_cell_index_out_of_bounds() -> None:
 )
 def test_verify_cell_index_past_signed_range(index: int) -> None:
     """An index that a signed 64-bit integer cannot hold is out of bounds, not negative."""
-    infinity = bytes([0xC0]) + bytes(kzg.BYTES_PER_COMMITMENT - 1)
+    infinity = fixtures.G1_POINT_AT_INFINITY
     with raises(kzg.KzgError, f"cell index out of bounds: {index}") as info:
         kzg.verify_cell_kzg_proof_batch([infinity], [index], [CELL], [infinity])
     assert info.value.code == 12
@@ -116,20 +115,21 @@ def test_recover_first_out_of_bounds_index() -> None:
 # ckzg 2.1.7, the Python binding of c-kzg-4844, rejects each of these counts.
 # The binding checks the counts before Lean runs, so the error is a ValueError.
 @pytest.mark.parametrize(
-    ("blobs", "commitments"),
+    ("blobs", "commitments", "proofs"),
     [
-        pytest.param(0, 1, id="no-blob-one-commitment"),
-        pytest.param(1, 0, id="one-blob-no-commitment"),
-        pytest.param(1, 2, id="one-blob-two-commitments"),
+        pytest.param(0, 1, 1, id="no-blob-one-commitment"),
+        pytest.param(1, 0, 0, id="one-blob-no-commitment"),
+        pytest.param(1, 2, 2, id="one-blob-two-commitments"),
+        pytest.param(1, 1, 0, id="one-blob-no-proof"),
     ],
 )
-def test_short_blob_batch_counts_differ(blobs: int, commitments: int) -> None:
+def test_short_blob_batch_counts_differ(blobs: int, commitments: int, proofs: int) -> None:
     """A batch of zero or one blob fails on the counts, as a longer batch does."""
     blob = bytes(kzg.BYTES_PER_BLOB)
-    infinity = bytes([0xC0]) + bytes(kzg.BYTES_PER_COMMITMENT - 1)
+    infinity = fixtures.G1_POINT_AT_INFINITY
     with raises(ValueError, "blobs/commitments/proofs must have equal length"):
         kzg.verify_blob_kzg_proof_batch(
-            [blob] * blobs, [infinity] * commitments, [infinity] * commitments
+            [blob] * blobs, [infinity] * commitments, [infinity] * proofs
         )
 
 
@@ -144,8 +144,7 @@ def test_blob_batch_counts_differ() -> None:
 
 def test_challenge_commitment_index_out_of_bounds() -> None:
     """The commitment index 1 names no commitment when only one is given."""
-    # 0xc0 then zeros is the compressed point at infinity, a valid commitment.
-    infinity = bytes([0xC0]) + bytes(kzg.BYTES_PER_COMMITMENT - 1)
+    infinity = fixtures.G1_POINT_AT_INFINITY
     coset = [bytes(kzg.BYTES_PER_FIELD_ELEMENT)] * kzg.FIELD_ELEMENTS_PER_CELL
     message = "out-of-bounds commitment index: 1, expected below 1"
     with raises(kzg.KzgError, message) as info:

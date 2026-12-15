@@ -10,11 +10,12 @@ from ethlib.cryptography import kzg
 from . import fixtures
 
 # The digests come from the recovery of the consensus-specs Python specification.
-# It ran at the release v1.7.0-alpha.12, on the same inputs, with py_arkworks_bls12381 0.5.0.
+# It ran at v1.7.0-alpha.12 (84454a9d), on the same inputs, with py_arkworks_bls12381 0.5.0.
 #
 # The reference interpolates the given cells and keeps the first 4096 coefficients.
 # It then recomputes every cell and every proof from that polynomial.
 # In both cases below, the altered cell does not come back as it was given.
+# ckzg 2.1.7 instead returns the given cells unchanged; only its proofs agree with the reference.
 
 # The SHA-256 of the 128 cells of the blob 2^(256 + i) mod r, by the reference.
 BLOB_CELLS = "ad36824e971fecdf2991eeafbb60d79e6b6f66173f136d60989402203fa4d222"

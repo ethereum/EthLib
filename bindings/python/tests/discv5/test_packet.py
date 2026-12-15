@@ -162,7 +162,7 @@ def test_whoareyou_with_a_message():
 
 # Two ping packets whose masking IV has its low 64 bits near 2^64 - 1.
 # The masked header is 55 bytes, so AES-CTR runs its counter over four blocks from the IV.
-# discv5-wire.md gives the IV as a uint128, so the counter carries into the high 64 bits.
+# The whole 128-bit block is the counter (NIST SP 800-38A, standard increment), so it carries.
 # The packets come from AES-CTR and AES-GCM of the `cryptography` package 46.0.3.
 # They mask the header of the ping packet above, and seal its message under the zero key.
 CARRY_PACKETS = [
