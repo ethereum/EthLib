@@ -1094,9 +1094,9 @@ theorem sampledColumnsAvailable_ok_iff {sources : BlockSources preset fork} {roo
       · rintro ⟨covers, _⟩
         exact absurd (covered.mpr covers) all
 
-/-- The sampled column check passes for any subset of a passing list.
+/-- The sampled column check passes for every list whose indices all lie in a passing list.
 
-The configuration, source, root, and commitments are fixed. -/
+The configuration, source, root and commitments are the same in both checks. -/
 theorem sampledColumnsAvailable_ok_of_subset {sources : BlockSources preset fork} {root : Root}
     {commitments : BlobKZGCommitments preset fork}
     {smaller larger : List DataAvailability.ColumnIndex} (subset : smaller ⊆ larger)
@@ -1105,7 +1105,7 @@ theorem sampledColumnsAvailable_ok_of_subset {sources : BlockSources preset fork
   obtain ⟨sidecars, found, covered, valid⟩ := sampledColumnsAvailable_ok_iff.mp available
   refine sampledColumnsAvailable_ok_iff.mpr ⟨sidecars, found, ?_, ?_⟩
   · exact covered.imp_right fun covers column member => covers column (subset member)
-  · exact fun sidecar member sampled => valid sidecar member (subset sampled)
+  · exact fun sidecar member chosen => valid sidecar member (subset chosen)
 
 /-- A block with blobs whose sampled check passes has every sampled column, each valid.
 
@@ -1213,9 +1213,9 @@ theorem custodyColumns_available_of_sampled {sources : BlockSources preset fork}
         isDataColumnSidecarOfBlock preset sidecar root = true ∧
         verifyDataColumnSidecar preset config sidecar (fun _ => commitments) = true ∧
           verifyDataColumnSidecarKzgProofs sources.setup sidecar (fun _ => commitments) = true := by
-  obtain ⟨sidecars, found, all⟩ := sampledColumnsAvailable_sampled blobs available
-  exact ⟨sidecars, found, fun column member => all column (covers column
-    (DataAvailability.custodyColumns_subset_samplingColumns custodied computed column member))⟩
+  refine sampledColumnsAvailable_sampled blobs (sampledColumnsAvailable_ok_of_subset ?_ available)
+  exact fun column member => covers column
+    (DataAvailability.custodyColumns_subset_samplingColumns custodied computed column member)
 
 /-- Suppose the minimum sample count is below the number of custody groups, and the block has blobs.
 
