@@ -15782,7 +15782,7 @@ touched fusaka EthLib.Consensus.processVoluntaryExit
 touched glamsterdam EthLib.Consensus.processVoluntaryExit
 touched hegota EthLib.Consensus.processVoluntaryExit
 touched pq EthLib.Consensus.processVoluntaryExit
-touched pq EthLib.Consensus.processVoluntaryExitRequest
+characterized pq EthLib.Consensus.processVoluntaryExitRequest
 touched pectra EthLib.Consensus.processWithdrawalRequest
 touched fusaka EthLib.Consensus.processWithdrawalRequest
 touched glamsterdam EthLib.Consensus.processWithdrawalRequest
