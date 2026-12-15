@@ -61,10 +61,13 @@ noncomputable def entryFunding (config : Config) (x : ForkedBeaconState preset)
     (high : Nat) : Nat :=
   unassignedPreStake x + fundingCarry x + depositCapFor config true * driftHorizon x high
 
-/-- The stake neither active nor exited: that at `x`, the deposit carry and the cap per epoch. -/
+/-- The stake neither active nor exited: that at `x`, the deposit carry and the cap per epoch.
+
+The cap counts once for each epoch after that of `x`, through `high + 1`. -/
 noncomputable def entryPreActive (config : Config) (x : ForkedBeaconState preset)
     (high : Nat) : Nat :=
-  preActiveStake x + fundingCarry x + depositCapFor config true * driftHorizon x high
+  preActiveStake x + fundingCarry x +
+    depositCapFor config true * (high + 1 - (getCurrentEpoch x.state).toNat)
 
 /-- The exit carry: the larger of the carry at `x` and the exit churn at the last ceiling. -/
 noncomputable def entryExitCarry (config : Config) (x : ForkedBeaconState preset)
@@ -317,7 +320,9 @@ theorem pqEntryRecord_bounds {g x s t : ForkedBeaconState preset}
   -- The pre-active stake grows from `x` by the deposits that the carry and the cap pay for.
   have preActiveT : preActiveStake t ≤ entryPreActive config x high := by
     have grown := preActiveStake_add_fundingCarry_le_of_enterPq shared first genesis caps aligned
-      twoSlots electra settled ok early entered window
+      twoSlots electra settled ok early entered
+    have scaled := Nat.mul_le_mul_left (depositCapFor config true)
+      (Nat.sub_le_sub_right window (getCurrentEpoch x.state).toNat)
     unfold entryPreActive
     omega
   -- The Heze state has the slashed stake, the unassigned stake and the schedule of `t`.
@@ -326,9 +331,20 @@ theorem pqEntryRecord_bounds {g x s t : ForkedBeaconState preset}
     rw [slashedLockedStake_upgradeToPq upgraded, ← same]
     exact slashedT
   have preActivePre : preActiveStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) ≤
-      entryPreActive config x high :=
-    preActiveStake_heze_le_of_enterPq shared first genesis caps aligned twoSlots electra settled ok
-      early entered window slot
+      entryPreActive config x high := by
+    have grown := preActiveStake_add_fundingCarry_le_of_run (shared.withoutPq twoSlots before)
+      ((first.withoutPq twoSlots early).snoc (.slot slot)) genesis.withoutPq
+      (show Fork.hegota < .pq by decide) caps aligned twoSlots electra settled
+    have cap : depositCapFor config.withoutPq true = depositCapFor config true := rfl
+    rw [cap] at grown
+    dsimp only at grown
+    have epoch : (getCurrentEpoch pre).toNat ≤ high + 1 := by
+      subst same
+      simpa only [getCurrentEpoch, (upgradeFrame_upgradeToPq upgraded).slot] using window
+    have scaled := Nat.mul_le_mul_left (depositCapFor config true)
+      (Nat.sub_le_sub_right epoch (getCurrentEpoch x.state).toNat)
+    unfold entryPreActive
+    omega
   -- The moved stake is within the unregistered stake, the drift and the two stakes above.
   have movedPre : upgradeMovedStake pre ≤ entryMoved config x high s0 := by
     have moved := upgradeMovedStake_le pre holdsPre.registryIndexable holdsPre.exitsOrdered
