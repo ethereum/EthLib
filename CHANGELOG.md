@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a fork choice that adds the sampling columns of a node gets a valid sidecar for each of them ([#6388](https://github.com/ethereum/EthLib/pull/6388)).
+  This holds when it accepts a block or a payload with blobs.
+  `Consensus/Proofs/ForkChoice/Sampling.lean`: `Store.onBlock_sampling_of_withSampling` (new) proves this for a new Fulu block with blobs.
+  `Store.onExecutionPayloadEnvelope_sampling_of_withSampling` (new) proves it from Gloas for an envelope whose stored bid has blobs.
+  Each custody column that the custody search finds is among the sampling columns, so it is covered too.
+  No existing statement changes.
+
 - In Lean, an entry of an `engine_getBlobsV4` list answer is `null` exactly when the pool holds no cell of its blob ([#6370](https://github.com/ethereum/EthLib/pull/6370)).
   So the bitarray does not change which entries are `null`.
   `getBlobsV4_map_isSome` (new, `Engine/Proofs/GetBlobs.lean`) states which entries are `null`.

@@ -2209,10 +2209,14 @@ For a block with blobs, a passing check gives a valid sidecar for each custody c
 This assumes that both searches succeed and the checked list includes the sampling columns of the node.
 At Fulu, `onBlock_custody` gives the same guarantee when the handler accepts a new block with blobs.
 From Gloas, `onExecutionPayloadEnvelope_custody` gives it for an accepted envelope when the stored block state has a bid with blobs.
-From Heze, it also requires that the store holds no verified payload for the block yet.
 
 Under `SAMPLES_PER_SLOT < NUMBER_OF_CUSTODY_GROUPS`, `exists_custodyColumns_available_of_sampled` derives the success of the custody search from the sampling search with the same fuel.
 It still requires a block with blobs and a passing check that covers all the sampling columns.
+
+With `BlockSources.withSampling`, `onBlock_sampling_of_withSampling` and `onExecutionPayloadEnvelope_sampling_of_withSampling` (`Consensus/Proofs/ForkChoice/Sampling.lean`) give a valid sidecar for each sampling column of the node, with no bound on the configuration.
+Their other hypotheses are those of `onBlock_sampled` and `onExecutionPayloadEnvelope_sampled`, and the sidecars come from the source before the node adds its requests.
+The custody columns are among the sampling columns (`custodyColumns_subset_samplingColumns`), so each custody column that the custody search finds also has one.
+These theorems say nothing about whether other nodes can get the data, or whether the node keeps it.
 
 `getDataColumnSidecars_spec` (`Consensus/Proofs/DataAvailability/Column.lean`) shows that a build of the sidecars of a block that succeeds gives one sidecar per column, or none when there is no row.
 EthLib builds none for a block with no blob, as consensus-specs does from its release `v1.7.0-beta.5`.
