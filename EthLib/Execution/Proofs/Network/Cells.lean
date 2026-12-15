@@ -111,6 +111,37 @@ theorem CellMask.count_le_count_of_subset {a b : CellMask} (h : a.subset b = tru
   rw [← List.countP_eq_length_filter, ← List.countP_eq_length_filter]
   exact List.countP_mono_left fun i _ hi => CellMask.subset_eq_true_iff.mp h i hi
 
+/-- A subset with the same count as its containing bitmap equals that bitmap. -/
+theorem CellMask.eq_of_subset_of_count_eq {a b : CellMask} (hsub : a.subset b = true)
+    (hcount : a.count = b.count) : a = b := by
+  -- Filtering the indices marked by `a` through `b` keeps every index.
+  have hfilter : ((List.range CELL_INDICES).filter a.has).filter b.has =
+      (List.range CELL_INDICES).filter a.has :=
+    List.filter_eq_self.mpr fun i hi =>
+      CellMask.subset_eq_true_iff.mp hsub i (List.mem_filter.mp hi).2
+  have hsublist := (List.filter_sublist (p := a.has) (l := List.range CELL_INDICES)).filter b.has
+  rw [hfilter] at hsublist
+  have hindices := hsublist.eq_of_length hcount
+  have hhas (i : Nat) (hi : i < CELL_INDICES) : a.has i = b.has i := by
+    have hmem : i ∈ (List.range CELL_INDICES).filter a.has ↔
+        i ∈ (List.range CELL_INDICES).filter b.has := by rw [hindices]
+    apply Bool.eq_iff_iff.mpr
+    simpa only [List.mem_filter, List.mem_range, hi, true_and] using hmem
+  -- Bit `j` of byte `k` has cell index `8 * k + j`.
+  apply Vector.ext
+  intro k hk
+  apply UInt8.toBitVec_inj.mp
+  apply BitVec.eq_of_getElem_eq
+  intro j hj
+  have hdiv : (8 * k + j) / 8 = k := by omega
+  have hmod : (8 * k + j) % 8 = j := by omega
+  have has_bit (mask : CellMask) : mask.has (8 * k + j) = mask[k].toNat.testBit j := by
+    simp only [CellMask.has, hdiv, hmod, hk, ↓reduceDIte, shift_and_one _ hj]
+  simp only [BitVec.getElem_eq_testBit_toNat, UInt8.toNat_toBitVec, ← has_bit]
+  refine hhas (8 * k + j) ?_
+  unfold CELL_INDICES
+  omega
+
 /-- A bitmap marks at most 128 indices. -/
 theorem CellMask.count_le (mask : CellMask) : mask.count ≤ 128 := by
   simpa only [CellMask.count, List.length_range, CELL_INDICES] using
@@ -194,6 +225,13 @@ theorem of_checkCells {requested : List Hash32} {requestMask : CellMask} {blobs 
     mask.subset requestMask ∧ hashes.Sublist requested ∧ groups.length = hashes.length :=
   let ⟨hm, hs, hg, _⟩ := checkCells_eq_ok_iff.mp h
   ⟨hm, hs, hg⟩
+
+/-- A checked response with the same index count as the request has the same bitmap. -/
+theorem mask_eq_of_checkCells_of_count_eq {requested : List Hash32} {requestMask : CellMask}
+    {blobs : List Nat} {hashes : List Hash32} {groups : List (List ByteArray)} {mask : CellMask}
+    (h : checkCells requested requestMask blobs hashes groups mask = .ok ())
+    (hcount : mask.count = requestMask.count) : mask = requestMask :=
+  CellMask.eq_of_subset_of_count_eq (checkCells_eq_ok_iff.mp h).1 hcount
 
 /-- Two errors with one code come from one constructor. -/
 theorem CellsError.code_injective (e₁ e₂ : CellsError) (h : e₁.code = e₂.code) :
