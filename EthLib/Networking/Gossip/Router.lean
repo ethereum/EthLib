@@ -67,7 +67,9 @@ A client without scoring passes every flag false.
 
 The router of one RPC reads the graylist, negative and gossip flags.
 
-The heartbeat and joins also read the negative flag, and publishing reads the publish flag. -/
+Joins read the negative flag, and publishing reads the publish flag.
+
+The heartbeat reads the negative, gossip and publish flags. -/
 structure Standing where
   /-- The score is below zero. -/
   negative : Bool := false
@@ -311,9 +313,11 @@ def receiveGraft (p : GossipsubParameters) (pruneBackoffS : UInt64) (backoffMs n
           if src ∈ mesh then [(src, .prune t)] else [] })
   -- A peer already in `mesh[topic]` stays there.
   else if src ∈ mesh then (s, out)
-  -- Score Thresholds: a peer with a negative score is removed from the mesh.
+  -- Score Thresholds: the heartbeat prunes a peer with a negative score from the mesh.
   --
-  -- It is also ignored when looking for peers to graft, so EthLib does not add it to `mesh[topic]`.
+  -- It also ignores such a peer when it looks for peers to graft.
+  --
+  -- EthLib's choice: such a peer does not join `mesh[topic]`, since the heartbeat would prune it.
   --
   -- EthLib's choice: a PRUNE answers the GRAFT, with the pruning backoff and no peers.
   --
@@ -526,7 +530,7 @@ def receiveRpc (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBac
     --
     -- First the GRAFTs, then the PRUNEs.
     --
-    -- A GRAFT reads the pruning backoff of the client choices, and whether the sender is negative.
+    -- A GRAFT reads the pruning backoff of the choices, and whether the sender scores below zero.
     let (s, out) := rpc.control.graft.foldl
       (receiveGraft p c.pruneBackoffS backoffMs now src (standing src).negative) acc
     let (s, pruned) := rpc.control.prune.foldl (receivePrune pruneBackoffMs now src) (s, [])

@@ -167,7 +167,7 @@ section Graft
 variable (p : GossipsubParameters) (pruneBackoffS : UInt64) (backoffMs now : Nat) (src : PeerId)
   (negative : Bool) (s : RouterState) (out : RouterOutput) (g : Graft)
 
-/-- The five things that a GRAFT does: answer a PRUNE, extend a backoff, nothing, join, refuse. -/
+/-- The five cases of a GRAFT: three kinds of PRUNE, nothing, or a join. -/
 private theorem graft_cases :
     (src ∈ s.explicit ∧ receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g =
       (s, { out with control := out.control ++ [(src, pruneOf g.topicId 0)] })) ∨
@@ -407,7 +407,7 @@ The peer is not explicit, out of its backoff, and outside the mesh, where the GR
 The PRUNE carries the pruning backoff, and the backoff of the peer ends at now plus it or later.
 
 The GRAFT names no event. -/
-theorem receiveGraft_negative (hn : negative = true) (hx : src ∉ s.explicit)
+private theorem receiveGraft_negative (hn : negative = true) (hx : src ∉ s.explicit)
     (ht : g.topicId ∈ s.topics) (hb : backoffEnd s.backoff g.topicId src ≤ now)
     (hm : src ∉ peersOf s.mesh g.topicId) :
     receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g =
@@ -716,13 +716,13 @@ private theorem graft_fold_backoff_mono (t : String) (l : List Graft)
       Nat.le_trans h (graft_backoff_mono p pruneBackoffS backoffMs now src negative s o g t))
     (Nat.le_refl _)
 
-/-- The first GRAFT of a topic from a peer with a negative score gets a PRUNE, with the backoff.
+/-- The first GRAFT of a topic from a negative-score peer gets a PRUNE with the pruning backoff.
 
 The topic is joined, and the peer is not explicit, out of its backoff, and outside the mesh.
 
-That backoff is the pruning backoff, and the backoff of the peer then ends at now plus it or later.
+The PRUNE carries the pruning backoff.
 
-So it does after the fold. -/
+After the fold, the backoff of the peer for the topic ends at now plus that backoff or later. -/
 private theorem graft_fold_negative {t : String} (l : List Graft) (hg : ∃ g ∈ l, g.topicId = t)
     (acc : RouterState × RouterOutput) (hn : negative = true) (hx : src ∉ acc.1.explicit)
     (ht : t ∈ acc.1.topics) (hb : backoffEnd acc.1.backoff t src ≤ now)
@@ -1734,11 +1734,11 @@ theorem receiveRpc_graft_prune {g : Graft} (hg : g ∈ rpc.control.graft)
 
 /-- A GRAFT from a peer with a negative score, for a joined topic, gets a PRUNE with a backoff.
 
-The peer is neither explicit nor graylisted, out of its backoff for the topic, and outside its mesh.
+The peer is not explicit or graylisted, and is in neither its backoff nor the mesh of the topic.
 
-That backoff is the pruning backoff, and the backoff of the peer then ends at now plus it or later.
+The PRUNE carries the pruning backoff of the client choices.
 
-So it does after the RPC. -/
+After the RPC, the backoff of the peer for the topic ends at now plus that backoff or later. -/
 theorem receiveRpc_graft_negative_prune {g : Graft} (hg : g ∈ rpc.control.graft)
     (hn : (standing src).negative = true) (hl : (standing src).belowGraylist = false)
     (hx : src ∉ s.explicit) (ht : g.topicId ∈ s.topics)

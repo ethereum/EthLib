@@ -3883,13 +3883,13 @@ The theorems state these properties.
 - Only a message of the RPC, on a joined topic, unseen before the RPC and accepted, is forwarded or delivered.
 - A peer joins a mesh only by a GRAFT for a joined topic, when it is not explicit and its backoff has ended.
   Its score must also not be negative, and the outbound quota must allow it.
-- So a peer within its backoff, or with a negative score, never joins a mesh.
+- So a peer within its backoff, or with a negative score, never joins a mesh (`receiveRpc_graft_negative`).
 - Every IWANT goes to the sender, for unseen IDs that an IHAVE on a joined topic named.
 - A peer below the gossip threshold that is not explicit gets no IWANT and no IWANT answer.
 - A GRAFT from an explicit peer, or within the backoff for a joined topic, gets a PRUNE.
 - A GRAFT for a joined topic from a peer with a negative score gets a PRUNE (`receiveRpc_graft_negative_prune`).
   The PRUNE carries the pruning backoff of the client choices.
-  This holds for a peer that is neither explicit nor graylisted, out of its backoff for the topic, and outside its mesh.
+  This holds for a peer that is neither explicit nor graylisted, out of its backoff for the topic, and outside the mesh of the topic.
   The backoff of the peer for the topic then ends at now plus the pruning backoff or later.
 - An RPC from a peer with a negative score names no arrival in a mesh (`receiveRpc_graft_negative_event`).
 - No explicit peer enters a mesh.
@@ -3964,13 +3964,15 @@ The sources leave these points open, and the router takes one reading of each.
   The cost is that a router that rejoins a topic within such a backoff may GRAFT that peer too early.
 - A GRAFT from an explicit peer gets a PRUNE whatever its topic, since v1.1 rejects it with a PRUNE.
 - A GRAFT within the backoff also removes its sender from the mesh, since v1.1 prunes it at once.
-- Under [gossipsub v1.1, "Score Thresholds"](https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds), the router removes a peer with a negative score from the mesh.
+- Under [gossipsub v1.1, "Score Thresholds"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds), the heartbeat prunes a peer with a negative score from the mesh.
   It also ignores the peer when looking for peers to graft, and emits no peer exchange towards it.
-  So a GRAFT adds such a peer to no mesh, and the source does not say how to answer the GRAFT.
+  The source does not say how to answer a GRAFT from such a peer.
+  By EthLib's choice, the GRAFT adds the peer to no mesh, since the heartbeat would prune it.
   By EthLib's choice, the GRAFT gets a PRUNE with the pruning backoff.
+  The router of [go-libp2p-pubsub](https://github.com/libp2p/go-libp2p-pubsub/blob/1ea9b5857a04af60ccfa3aee4d937be5142058d8/gossipsub.go#L1119-L1130) answers the same way, and also raises the backoff.
   The PRUNE offers no peers, since the source emits no peer exchange towards such a peer.
   Also by EthLib's choice, the backoff of the peer for the topic then ends at now plus the pruning backoff or later.
-  So a second GRAFT within that backoff gets the PRUNE and the penalty of a GRAFT within the backoff.
+  So a second GRAFT within that backoff gets a PRUNE with what remains of the extended backoff, and the penalty of a GRAFT within the backoff.
   Both choices apply to a peer that is neither explicit nor graylisted, out of its backoff for the topic, and outside the mesh.
   If the peer is already in the mesh instead, its GRAFT leaves the mesh unchanged.
 - v1.0 never forwards a message back to its source or to the peer that forwarded it; under `StrictNoSign` a message names no source, so the router skips the sender only (`receiveRpc_forward_ne_src`).
