@@ -1098,17 +1098,6 @@ theorem length_getActiveValidatorIndices_lt_of_attesterShuffle
   obtain ⟨fits, -⟩ := ofNatChecked_ok_iff.mp (mapError_ok_iff.mp countOk)
   simpa using fits
 
-/-- An attester shuffle has a valid position for each active validator. -/
-theorem inBounds_of_attesterShuffle {state : BeaconState preset fork} {epoch : Epoch}
-    {active : Array ValidatorIndex} {shuffled : Array UInt64}
-    (computed : attesterShuffle state epoch = .ok (active, shuffled)) :
-    Shuffle.InBounds active.size shuffled := by
-  have fits := length_getActiveValidatorIndices_lt_of_attesterShuffle computed
-  obtain ⟨seed, _, permuted, rfl⟩ := attesterShuffle_ok computed
-  rw [(computeShuffledPermutation_ok permuted).2.2, List.size_toArray,
-    UInt64.toNat_ofNat_of_lt' fits]
-  exact Shuffle.shuffledPositions_inBounds _ _ _
-
 /-- A successful shuffle of an epoch has at most `2^40` active validators, or no round. -/
 theorem length_getActiveValidatorIndices_le_of_attesterShuffle
     {state : BeaconState preset fork} {epoch : Epoch} {active : Array ValidatorIndex}
@@ -1119,6 +1108,17 @@ theorem length_getActiveValidatorIndices_le_of_attesterShuffle
   -- The count fits 64 bits, so the shuffle bounds the count itself.
   have bounded := (computeShuffledPermutation_ok permuted).1
   rwa [List.size_toArray, UInt64.toNat_ofNat_of_lt' fits] at bounded
+
+/-- An attester shuffle has an in-range position at each place below the active count. -/
+theorem inBounds_of_attesterShuffle {state : BeaconState preset fork} {epoch : Epoch}
+    {active : Array ValidatorIndex} {shuffled : Array UInt64}
+    (computed : attesterShuffle state epoch = .ok (active, shuffled)) :
+    Shuffle.InBounds active.size shuffled := by
+  have fits := length_getActiveValidatorIndices_lt_of_attesterShuffle computed
+  obtain ⟨seed, _, permuted, rfl⟩ := attesterShuffle_ok computed
+  rw [(computeShuffledPermutation_ok permuted).2.2, List.size_toArray,
+    UInt64.toNat_ofNat_of_lt' fits]
+  exact Shuffle.shuffledPositions_inBounds _ _ _
 
 /-- A successful shuffle of an epoch has at most 256 rounds. -/
 theorem shuffleRoundCount_le_of_attesterShuffle {state : BeaconState preset fork} {epoch : Epoch}

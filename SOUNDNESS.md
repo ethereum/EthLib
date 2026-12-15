@@ -7845,7 +7845,7 @@ With `c = 0` the list of committees is empty, and it permutes only an empty list
 
 A caller can also supply the shuffled positions to `shuffledCommittee`.
 Its success theorem `shuffledCommittee_eq_ok_iff` (`Consensus/Proofs/ShufflePermutation.lean`) gives the exact bounds and the two reads for each member.
-For committee `i < c` with `n * (i + 1) < 2^64`, `shuffledCommittee_eq_error_iff` (same file) identifies the first missing position or validator.
+For committee `i < c` with `n * (i + 1) < 2^64`, `shuffledCommittee_eq_error_iff` (same file) identifies the first place with no position, or the first position past the indices.
 The reads can succeed even if two positions are equal, so a successful cut alone does not show that the supplied shuffle is a permutation.
 
 `targetIndices_of_votesGathered` (`Consensus/Proofs/LivenessVotes.lean`) reads those flags in the justification test, from Altair.

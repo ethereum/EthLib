@@ -200,8 +200,10 @@ Every position read must exist and point into the indices.
 The result agrees with the rule when the positions are the shuffle of the list.
 
 After the arithmetic checks, an empty range gives an empty committee, even past the end. -/
-def shuffledCommittee (indices : Array ValidatorIndex) (shuffled : Array UInt64)
-    (index count : UInt64) : Except ShuffleError (Array ValidatorIndex) := do
+def shuffledCommittee (indices : Array ValidatorIndex)
+    -- The shuffle is an argument, so the committees of an epoch can share one.
+    (shuffled : Array UInt64) (index count : UInt64) :
+    Except ShuffleError (Array ValidatorIndex) := do
   -- The first bound fits in 64 bits, there is at least one committee, and the second bound fits.
   ensure (indices.size * index.toNat < 2 ^ 64) (.overflow indices.size index)
   ensure (count ≠ 0) (.noCommittee index)
@@ -217,8 +219,6 @@ def shuffledCommittee (indices : Array ValidatorIndex) (shuffled : Array UInt64)
   -- Report its first position outside the indices before reading any shuffled position.
   ensure (¬ (start < stop ∧ indices.size < stop))
     (.indexOutOfRange (UInt64.ofNat (max start indices.size)) (UInt64.ofNat indices.size))
-  -- The committees of an epoch can share one shuffle.
-  --
   -- Member `j` of the committee is the index at shuffled position `floor(L * i / c) + j`.
   List.toArray <$> (List.range (stop - start)).mapM fun i => do
     -- A caller can supply too few positions, or one that points past the indices.

@@ -386,19 +386,19 @@ private theorem past_iff {size index count : Nat} (positive : 0 < count) :
   · rintro ⟨past, nonempty⟩
     exact ⟨nonempty, Nat.lt_of_le_of_lt (le_div_of_le positive past) nonempty⟩
 
-end Shuffle
-
-/-- Every place below the length has a shuffled position below the same length. -/
-def Shuffle.InBounds (size : Nat) (shuffled : Array UInt64) : Prop :=
+/-- Every place below a size has a shuffled position, and that position is below the size. -/
+def InBounds (size : Nat) (shuffled : Array UInt64) : Prop :=
   ∀ place < size, ∃ position, shuffled[place]? = some position ∧ position.toNat < size
 
 /-- The batch shuffle supplies an in-range position at every place below its count. -/
-theorem Shuffle.shuffledPositions_inBounds (rounds : Nat) (seed : Bytes32) (count : Nat) :
+theorem shuffledPositions_inBounds (rounds : Nat) (seed : Bytes32) (count : Nat) :
     InBounds count (shuffledPositions rounds seed count) := by
   intro place lt
   refine ⟨_, shuffledPositions_getElem lt, ?_⟩
   rw [UInt64.toNat_ofNat']
   exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (shuffledIndex_lt lt)
+
+end Shuffle
 
 /-- A cut returns a committee exactly when its bounds and reads are valid.
 
@@ -449,7 +449,7 @@ theorem shuffledCommittee_eq_ok_iff {indices : Array ValidatorIndex}
       obtain ⟨position, found, read⟩ := each i (by omega)
       simp [found, read, pure, Except.pure]
 
--- A committee below the count with a high bound that fits passes all four checks.
+-- A committee below the count whose upper product fits passes all four checks.
 private theorem cut_bounds {size : Nat} {index count : UInt64} (inside : index < count)
     (fits : size * (index.toNat + 1) < 2 ^ 64) :
     size * index.toNat < 2 ^ 64 ∧ count ≠ 0 ∧ index.toNat + 1 < 2 ^ 64 ∧
@@ -467,12 +467,14 @@ private theorem cut_bounds {size : Nat} {index count : UInt64} (inside : index <
     Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ (Nat.le_succ _)) fits
   exact ⟨low, positive, below, stopLe⟩
 
-/-- A committee below the count is cut from a shuffle with all its positions in range.
+/-- A committee below the count is cut when the shuffle is in range at every place.
 
-The number of indices times one more than the committee position must be below `2^64`. -/
+That suffices, though the cut reads only the places of its own range. -/
 theorem shuffledCommittee_ok {indices : Array ValidatorIndex} {shuffled : Array UInt64}
     {index count : UInt64} (inside : index < count)
+    -- The number of indices times one more than the committee position is below `2^64`.
     (fits : indices.size * (index.toNat + 1) < 2 ^ 64)
+    -- The shared shuffle of an epoch has this form, whichever committee is cut.
     (bounded : Shuffle.InBounds indices.size shuffled) :
     ∃ committee, shuffledCommittee indices shuffled index count = .ok committee := by
   obtain ⟨low, positive, below, stopLe⟩ := cut_bounds inside fits
@@ -487,25 +489,25 @@ theorem shuffledCommittee_ok {indices : Array ValidatorIndex} {shuffled : Array 
     bounded (indices.size * index.toNat / count.toNat + i) (by omega)
   exact ⟨indices[position.toNat], by simp [found, valid, pure, Except.pure]⟩
 
-/-- A committee below the count fails at its first failed read if the upper product fits.
+/-- A committee below the count whose upper product fits fails exactly at its first bad read.
 
-The error gives the place in the shuffle or the position in the indices, and the length.
-
-The upper product is the number of indices times one more than the committee position. -/
+The error names the missing place or the position past the indices, and the length it missed. -/
 theorem shuffledCommittee_eq_error_iff {indices : Array ValidatorIndex}
-    {shuffled : Array UInt64} {index count : UInt64} {error : ShuffleError}
-    (inside : index < count) (fits : indices.size * (index.toNat + 1) < 2 ^ 64) :
+    {shuffled : Array UInt64} {index count : UInt64} {error : ShuffleError} (inside : index < count)
+    -- The upper product is the number of indices times one more than the committee position.
+    (fits : indices.size * (index.toNat + 1) < 2 ^ 64) :
     shuffledCommittee indices shuffled index count = .error error ↔
       ∃ i, i < Shuffle.committeeSize indices.size count.toNat index.toNat ∧
         (∀ k < i, ∃ position,
           shuffled[indices.size * index.toNat / count.toNat + k]? = some position ∧
             position.toNat < indices.size) ∧
         ∃ first length, error = .indexOutOfRange first length ∧
-          match shuffled[indices.size * index.toNat / count.toNat + i]? with
-          | none => first.toNat = indices.size * index.toNat / count.toNat + i ∧
-              length.toNat = shuffled.size
-          | some position => indices.size ≤ position.toNat ∧ first = position ∧
-              length.toNat = indices.size := by
+          ((shuffled[indices.size * index.toNat / count.toNat + i]? = none ∧
+              first.toNat = indices.size * index.toNat / count.toNat + i ∧
+              length.toNat = shuffled.size) ∨
+            ∃ position, shuffled[indices.size * index.toNat / count.toNat + i]? = some position ∧
+              indices.size ≤ position.toNat ∧ first = position ∧
+              length.toNat = indices.size) := by
   obtain ⟨low, positive, below, stopLe⟩ := cut_bounds inside fits
   simp only [shuffledCommittee, ensure, low, ne_eq, positive, below, fits, and_self,
     Nat.not_lt.mpr stopLe, and_false, not_false_eq_true, ↓reduceIte, ok_bind, map_eq_error_iff]
@@ -536,16 +538,16 @@ theorem shuffledCommittee_eq_error_iff {indices : Array ValidatorIndex}
         have placeFits : indices.size * index.toNat / count.toNat + i < 2 ^ 64 := by omega
         rw [found] at bad
         cases bad
-        exact ⟨_, _, rfl, UInt64.toNat_ofNat_of_lt' placeFits,
-          UInt64.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt short placeFits)⟩
+        exact ⟨_, _, rfl, .inl ⟨rfl, UInt64.toNat_ofNat_of_lt' placeFits,
+          UInt64.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt short placeFits)⟩⟩
       | some position =>
         simp only [found] at bad
         cases read : indices[position.toNat]? with
         | none =>
           rw [read] at bad
           cases bad
-          exact ⟨_, _, rfl, Array.getElem?_eq_none_iff.mp read, rfl,
-            UInt64.toNat_ofNat_of_lt' sizeFits⟩
+          exact ⟨_, _, rfl, .inr ⟨position, rfl, Array.getElem?_eq_none_iff.mp read, rfl,
+            UInt64.toNat_ofNat_of_lt' sizeFits⟩⟩
         | some member => rw [read] at bad; cases bad
   · rintro ⟨i, here, earlier, first, length, rfl, bad⟩
     refine mapM_eq_error_of_getElem (i := i) (by rw [List.length_range]; exact here) ?_ ?_
@@ -553,14 +555,11 @@ theorem shuffledCommittee_eq_error_iff {indices : Array ValidatorIndex}
       obtain ⟨position, found, valid⟩ := earlier k lt
       exact ⟨indices[position.toNat], by simp [found, valid, pure, Except.pure]⟩
     · rw [List.getElem_range]
-      split at bad
-      · rename_i missing
-        rw [missing]
-        simp only [← bad.1, ← bad.2, UInt64.ofNat_toNat]
+      rcases bad with ⟨missing, place, size⟩ | ⟨position, found, past, rfl, size⟩
+      · rw [missing]
+        simp only [← place, ← size, UInt64.ofNat_toNat]
         rfl
-      · rename_i position found
-        obtain ⟨past, rfl, size⟩ := bad
-        simp only [found, Array.getElem?_eq_none past]
+      · simp only [found, Array.getElem?_eq_none past]
         rw [← size, UInt64.ofNat_toNat]
         rfl
 
@@ -996,17 +995,6 @@ theorem computeCommittee_partition {preset : Preset} {indices : Array ValidatorI
     simp [Shuffle.shuffledIndices]
   rw [whole, ← length, List.take_length]
   exact Shuffle.shuffledIndices_perm preset seed sizeFits
-
-/-- The shuffled position read at a place below the count is below the count.
-
-The count must be below `2^64`, so that each position fits in 64 bits. -/
-theorem Shuffle.shuffledPositions_getD_lt {rounds : Nat} {seed : Bytes32} {count place : Nat}
-    (countFits : count < 2 ^ 64) (lt : place < count) :
-    ((Shuffle.shuffledPositions rounds seed count).getD place 0).toNat < count := by
-  have below := Shuffle.shuffledIndex_lt (rounds := rounds) (seed := seed) lt
-  rw [Array.getD_eq_getD_getElem?, Shuffle.shuffledPositions_getElem lt, Option.getD_some,
-    UInt64.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_trans below countFits)]
-  exact below
 
 /-- Every member of a successful cut is one of the indices, even for a caller's own shuffle. -/
 theorem mem_of_shuffledCommittee {indices : Array ValidatorIndex} {shuffled : Array UInt64}
