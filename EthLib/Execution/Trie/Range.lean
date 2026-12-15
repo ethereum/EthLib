@@ -46,23 +46,7 @@ inductive RangeError where
   | branchValue
   /-- The entries do not build the trie of the root that the proof shows. -/
   | mismatch
-  deriving DecidableEq
-
-/-- A constructor of the error, named in full, applied to its arguments. -/
-def rangeErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.Trie.RangeError." ++ name) args prec
-
-/-- The form of the error in Lean syntax, with each value named. -/
-def RangeError.reprPrec : RangeError → Nat → Std.Format
-  | .unsorted index, p => rangeErrorFormat "unsorted" [namedArg "index" index] p
-  | .beforeStart index, p => rangeErrorFormat "beforeStart" [namedArg "index" index] p
-  | .emptyValue index, p => rangeErrorFormat "emptyValue" [namedArg "index" index] p
-  | .proof error, p => rangeErrorFormat "proof" [reprArg error] p
-  | .rlp error, p => rangeErrorFormat "rlp" [reprArg error] p
-  | .branchValue, p => rangeErrorFormat "branchValue" [] p
-  | .mismatch, p => rangeErrorFormat "mismatch" [] p
-
-instance : Repr RangeError := ⟨RangeError.reprPrec⟩
+  deriving DecidableEq, ErrorRepr
 
 /-- The stable code of an error, one per constructor.
 

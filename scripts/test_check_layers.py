@@ -300,22 +300,35 @@ class Rules(unittest.TestCase):
         self.assert_fails(
             tree,
             "EthLib/Execution/A.lean:5: meta-imports EthLib.Base.A, "
-            "but a specification never uses `meta import`",
+            "but a specification that imports beyond the toolchain never uses `meta import`",
         )
 
     def test_specification_that_no_export_reaches_meta_imports(self):
         tree = with_modules({"EthLib.Networking.B": []})
-        tree["EthLib.Networking.B"] = "module\n\nmeta import Lean.Elab.Command\n"
+        tree["EthLib.Networking.B"] = (
+            "module\n\nimport EthLib.Base.A\nmeta import Lean.Elab.Command\n"
+        )
         self.assert_fails(
             tree,
-            "EthLib/Networking/B.lean:3: meta-imports Lean.Elab.Command, "
-            "but a specification never uses `meta import`",
+            "EthLib/Networking/B.lean:4: meta-imports Lean.Elab.Command, "
+            "but a specification that imports beyond the toolchain never uses `meta import`",
         )
 
-    def test_specification_meta_imports_the_toolchain(self):
+    def test_specification_that_imports_the_specification_meta_imports_the_toolchain(self):
+        tree: dict[str, list[str] | str] = dict(GOOD)
+        tree["EthLib.Execution.A"] = (
+            "module\n\npublic import EthLib.Networking.A\npublic import EthLib.Base.A\n"
+            "public meta import Lean.Elab.Command\n"
+        )
+        self.assert_fails(
+            tree, "a specification that imports beyond the toolchain never uses `meta import`"
+        )
+
+    def test_toolchain_only_specification_meta_imports_the_toolchain(self):
+        # It runs only toolchain code while it is elaborated, as a deriving handler does.
         tree: dict[str, list[str] | str] = dict(GOOD)
         tree["EthLib.Base.A"] = "module\n\npublic meta import Lean.Elab.Command\n"
-        self.assert_fails(tree, "a specification never uses `meta import`")
+        self.assertEqual(Tree(tree).problems(), [])
 
     def test_export_meta_imports_a_property_that_reaches_the_specification(self):
         tree: dict[str, list[str] | str] = dict(with_imports("EthLib.Exports"))

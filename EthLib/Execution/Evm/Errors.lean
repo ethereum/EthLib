@@ -64,41 +64,7 @@ inductive EvmError where
 
   Only a node that answers a query, with fewer blocks than the chain, stops a run so. -/
   | unknownBlockHash (number : Nat)
-  deriving DecidableEq
-
-/-- A constructor of the error, named in full, applied to its arguments. -/
-def evmErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.Evm.EvmError." ++ name) args prec
-
-/-- The form of the error in Lean syntax, with each value named and each address in hex. -/
-def EvmError.reprPrec : EvmError → Nat → Std.Format
-  | .stackUnderflow, p => evmErrorFormat "stackUnderflow" [] p
-  | .stackOverflow, p => evmErrorFormat "stackOverflow" [] p
-  | .outOfGas, p => evmErrorFormat "outOfGas" [] p
-  | .invalidOpcode code, p => evmErrorFormat "invalidOpcode" [namedArg "code" code] p
-  | .invalidJumpDest destination, p =>
-    evmErrorFormat "invalidJumpDest" [namedArg "destination" destination] p
-  | .writeInStaticContext, p => evmErrorFormat "writeInStaticContext" [] p
-  | .outOfBoundsRead offset size available, p =>
-    evmErrorFormat "outOfBoundsRead"
-      [namedArg "offset" offset, namedArg "size" size, namedArg "available" available] p
-  | .invalidParameter immediate, p =>
-    evmErrorFormat "invalidParameter" [namedArg "immediate" immediate] p
-  | .invalidContractPrefix, p => evmErrorFormat "invalidContractPrefix" [] p
-  | .addressCollision address, p =>
-    evmErrorFormat "addressCollision" [namedArg "address" address] p
-  | .precompile address, p => evmErrorFormat "precompile" [namedArg "address" address] p
-  | .revert, p => evmErrorFormat "revert" [] p
-  | .state e, p => evmErrorFormat "state" [reprArg e] p
-  | .unspecifiedOpcode code, p => evmErrorFormat "unspecifiedOpcode" [namedArg "code" code] p
-  | .encoding e, p => evmErrorFormat "encoding" [reprArg e] p
-  | .forkNotYetSpecified fork, p =>
-    evmErrorFormat "forkNotYetSpecified" [namedArg "fork" fork] p
-  | .wordOverflow value, p => evmErrorFormat "wordOverflow" [namedArg "value" value] p
-  | .unknownBlockHash number, p =>
-    evmErrorFormat "unknownBlockHash" [namedArg "number" number] p
-
-instance : Repr EvmError := ⟨EvmError.reprPrec⟩
+  deriving DecidableEq, ErrorRepr
 
 /-- Whether an error aborts the whole execution, instead of halting one frame.
 

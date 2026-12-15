@@ -130,38 +130,7 @@ inductive Era1Error where
   | ssz (e : Ssz.Err)
   /-- The accumulator `actual` of the file is not `expected`, the root of its header records. -/
   | accumulator (expected actual : Bytes32)
-
-/-- A constructor of the error, named in full, applied to its arguments. -/
-def era1ErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.History.Era1Error." ++ name) args prec
-
-/-- The form of the error in Lean syntax, with each value named and each hash in hex. -/
-def Era1Error.reprPrec : Era1Error → Nat → Std.Format
-  | .e2store e, p => era1ErrorFormat "e2store" [reprArg e] p
-  | .noTrailer, p => era1ErrorFormat "noTrailer" [] p
-  | .misplacedRecord type, p => era1ErrorFormat "misplacedRecord" [namedArg "type" type] p
-  | .tooManyBlocks count, p => era1ErrorFormat "tooManyBlocks" [namedArg "count" count] p
-  | .wrongSize type size, p =>
-    era1ErrorFormat "wrongSize" [namedArg "type" type, namedArg "size" size] p
-  | .blockCount counted held, p =>
-    era1ErrorFormat "blockCount" [namedArg "counted" counted, namedArg "held" held] p
-  | .blockOffset i, p => era1ErrorFormat "blockOffset" [namedArg "i" i] p
-  | .frame i e, p => era1ErrorFormat "frame" [namedArg "i" i, reprArg e] p
-  | .rlp i e, p => era1ErrorFormat "rlp" [namedArg "i" i, reprArg e] p
-  | .blockNumber i expected actual, p =>
-    era1ErrorFormat "blockNumber"
-      [namedArg "i" i, namedArg "expected" expected, namedArg "actual" actual] p
-  | .parentHash i expected actual, p =>
-    era1ErrorFormat "parentHash"
-      [namedArg "i" i, namedArg "expected" expected, namedArg "actual" actual] p
-  | .totalDifficulty i expected actual, p =>
-    era1ErrorFormat "totalDifficulty"
-      [namedArg "i" i, namedArg "expected" expected, namedArg "actual" actual] p
-  | .ssz e, p => era1ErrorFormat "ssz" [reprArg e] p
-  | .accumulator expected actual, p =>
-    era1ErrorFormat "accumulator" [namedArg "expected" expected, namedArg "actual" actual] p
-
-instance : Repr Era1Error := ⟨Era1Error.reprPrec⟩
+  deriving ErrorRepr
 
 /-- The stable code of an error, one per constructor.
 

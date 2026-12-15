@@ -103,32 +103,7 @@ inductive E2hsError where
   | blockNumber (i expected actual : Nat)
   /-- The header of the block `i` names the parent `actual`, not `expected`, the block before. -/
   | parentHash (i : Nat) (expected actual : Hash32)
-
-/-- A constructor of the error, named in full, applied to its arguments. -/
-def e2hsErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.History.E2hsError." ++ name) args prec
-
-/-- The form of the error in Lean syntax, with each value named and each hash in hex. -/
-def E2hsError.reprPrec : E2hsError → Nat → Std.Format
-  | .e2store e, p => e2hsErrorFormat "e2store" [reprArg e] p
-  | .noIndex, p => e2hsErrorFormat "noIndex" [] p
-  | .misplacedRecord type, p => e2hsErrorFormat "misplacedRecord" [namedArg "type" type] p
-  | .blockTotal count, p => e2hsErrorFormat "blockTotal" [namedArg "count" count] p
-  | .blockCount counted held, p =>
-    e2hsErrorFormat "blockCount" [namedArg "counted" counted, namedArg "held" held] p
-  | .startingNumber number, p => e2hsErrorFormat "startingNumber" [namedArg "number" number] p
-  | .blockOffset i, p => e2hsErrorFormat "blockOffset" [namedArg "i" i] p
-  | .frame i e, p => e2hsErrorFormat "frame" [namedArg "i" i, reprArg e] p
-  | .ssz i e, p => e2hsErrorFormat "ssz" [namedArg "i" i, reprArg e] p
-  | .rlp i e, p => e2hsErrorFormat "rlp" [namedArg "i" i, reprArg e] p
-  | .blockNumber i expected actual, p =>
-    e2hsErrorFormat "blockNumber"
-      [namedArg "i" i, namedArg "expected" expected, namedArg "actual" actual] p
-  | .parentHash i expected actual, p =>
-    e2hsErrorFormat "parentHash"
-      [namedArg "i" i, namedArg "expected" expected, namedArg "actual" actual] p
-
-instance : Repr E2hsError := ⟨E2hsError.reprPrec⟩
+  deriving ErrorRepr
 
 /-- The stable code of an error, one per constructor.
 

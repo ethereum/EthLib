@@ -180,54 +180,7 @@ inductive EreError where
   | difficultyAfterMerge (i : Nat)
   /-- The file holds history before the Merge, but no total difficulty. -/
   | totalDifficultyMissing
-
-/-- A constructor of the error, named in full, applied to its arguments. -/
-def ereErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.History.EreError." ++ name) args prec
-
-/-- The form of the error in Lean syntax, with each value named and each hash in hex. -/
-def EreError.reprPrec : EreError → Nat → Std.Format
-  | .e2store e, p => ereErrorFormat "e2store" [reprArg e] p
-  | .noIndex, p => ereErrorFormat "noIndex" [] p
-  | .misplacedRecord type, p => ereErrorFormat "misplacedRecord" [namedArg "type" type] p
-  | .noBlocks, p => ereErrorFormat "noBlocks" [] p
-  | .tooManyBlocks count, p => ereErrorFormat "tooManyBlocks" [namedArg "count" count] p
-  | .partCount type count blocks, p =>
-    ereErrorFormat "partCount"
-      [namedArg "type" type, namedArg "count" count, namedArg "blocks" blocks] p
-  | .indexSize size, p => ereErrorFormat "indexSize" [namedArg "size" size] p
-  | .componentRange count, p => ereErrorFormat "componentRange" [namedArg "count" count] p
-  | .componentCount counted held, p =>
-    ereErrorFormat "componentCount" [namedArg "counted" counted, namedArg "held" held] p
-  | .blockCount counted held, p =>
-    ereErrorFormat "blockCount" [namedArg "counted" counted, namedArg "held" held] p
-  | .startingNumber number, p => ereErrorFormat "startingNumber" [namedArg "number" number] p
-  | .componentOffset i k, p =>
-    ereErrorFormat "componentOffset" [namedArg "i" i, namedArg "k" k] p
-  | .wrongSize type size, p =>
-    ereErrorFormat "wrongSize" [namedArg "type" type, namedArg "size" size] p
-  | .frame i e, p => ereErrorFormat "frame" [namedArg "i" i, reprArg e] p
-  | .rlp i e, p => ereErrorFormat "rlp" [namedArg "i" i, reprArg e] p
-  | .proofType i type, p => ereErrorFormat "proofType" [namedArg "i" i, namedArg "type" type] p
-  | .blockNumber i expected actual, p =>
-    ereErrorFormat "blockNumber"
-      [namedArg "i" i, namedArg "expected" expected, namedArg "actual" actual] p
-  | .parentHash i expected actual, p =>
-    ereErrorFormat "parentHash"
-      [namedArg "i" i, namedArg "expected" expected, namedArg "actual" actual] p
-  | .totalDifficulty i expected actual, p =>
-    ereErrorFormat "totalDifficulty"
-      [namedArg "i" i, namedArg "expected" expected, namedArg "actual" actual] p
-  | .totalDifficultyAfterMerge, p => ereErrorFormat "totalDifficultyAfterMerge" [] p
-  | .accumulatorWithoutTotalDifficulty, p =>
-    ereErrorFormat "accumulatorWithoutTotalDifficulty" [] p
-  | .ssz e, p => ereErrorFormat "ssz" [reprArg e] p
-  | .accumulator expected actual, p =>
-    ereErrorFormat "accumulator" [namedArg "expected" expected, namedArg "actual" actual] p
-  | .difficultyAfterMerge i, p => ereErrorFormat "difficultyAfterMerge" [namedArg "i" i] p
-  | .totalDifficultyMissing, p => ereErrorFormat "totalDifficultyMissing" [] p
-
-instance : Repr EreError := ⟨EreError.reprPrec⟩
+  deriving ErrorRepr
 
 /-- The stable code of an error, one per constructor.
 

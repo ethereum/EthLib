@@ -248,7 +248,9 @@ A pull request that breaks one says why in its description.
 - No export runs specification code while it is elaborated.
   No export, and no module that an export reaches through its imports, meta-imports a module that reaches a specification.
   A specification module whose own imports are all in the Lean toolchain does not count, since it runs no other specification code.
-  A specification never uses `meta import`, since an export may reach it later.
+  A specification uses `meta import` only if its own imports are all in the toolchain.
+  Then it runs no specification code, even if an export reaches it later.
+  The handler that derives the message form of an execution error is such a module.
   The command that derives the Python conversions of an export runs while the export is elaborated, and its module meta-imports only the Lean toolchain.
 - A C export imports only EthLib and the Lean toolchain, and a property that it imports reaches nothing else, directly or through other properties.
 - A construction shared by two modules is written once, in the lowest layer both can import.

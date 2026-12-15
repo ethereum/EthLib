@@ -43,23 +43,7 @@ inductive AltBn128Error where
 
   It holds the bytes `point` read from the call data, with zeros past its end. -/
   | notInSubgroup (point : ByteArray)
-  deriving DecidableEq
-
-/-- A constructor of the error, named in full, applied to its arguments. -/
-def altBn128ErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.Evm.Precompiles.AltBn128.AltBn128Error." ++ name) args prec
-
-/-- The form of the error in Lean syntax, with each value named and each byte string in hex. -/
-def AltBn128Error.reprPrec : AltBn128Error → Nat → Std.Format
-  | .outOfGas cost gas, p =>
-    altBn128ErrorFormat "outOfGas" [namedArg "cost" cost, namedArg "gas" gas] p
-  | .invalidFieldElement value, p =>
-    altBn128ErrorFormat "invalidFieldElement" [namedArg "value" value] p
-  | .notOnCurve point, p => altBn128ErrorFormat "notOnCurve" [namedArg "point" point] p
-  | .invalidInputLength size, p => altBn128ErrorFormat "invalidInputLength" [namedArg "size" size] p
-  | .notInSubgroup point, p => altBn128ErrorFormat "notInSubgroup" [namedArg "point" point] p
-
-instance : Repr AltBn128Error := ⟨AltBn128Error.reprPrec⟩
+  deriving DecidableEq, ErrorRepr
 
 /-- The stable code of an error, one per constructor.
 

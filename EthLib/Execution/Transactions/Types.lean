@@ -337,42 +337,7 @@ inductive TransactionError where
   | emptyAuthorizationList
   /-- The intrinsic gas or the floor, `gas`, is above the limit of the gas of a transaction. -/
   | intrinsicGasAboveLimit (gas : Nat)
-  deriving DecidableEq
-
-/-- A transaction error constructor, named in full, applied to its arguments. -/
-def transactionErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.Transactions.TransactionError." ++ name) args prec
-
-/-- The form of a transaction error in Lean syntax, with its arguments.
-
-Each value has its name, and each hash is in hex. -/
-def TransactionError.reprPrec : TransactionError → Nat → Std.Format
-  | .emptyTransaction, p => transactionErrorFormat "emptyTransaction" [] p
-  | .unsupportedType type, p => transactionErrorFormat "unsupportedType" [namedArg "type" type] p
-  | .decoding error, p => transactionErrorFormat "decoding" [reprArg error] p
-  | .encoding error, p => transactionErrorFormat "encoding" [reprArg error] p
-  | .invalidSignature, p => transactionErrorFormat "invalidSignature" [] p
-  | .insufficientGas needed gas, p =>
-    transactionErrorFormat "insufficientGas" [namedArg "needed" needed, namedArg "gas" gas] p
-  | .initCodeTooLarge size, p => transactionErrorFormat "initCodeTooLarge" [namedArg "size" size] p
-  | .gasLimitExceeded gas, p => transactionErrorFormat "gasLimitExceeded" [namedArg "gas" gas] p
-  | .nonceOverflow nonce, p => transactionErrorFormat "nonceOverflow" [namedArg "nonce" nonce] p
-  | .priorityFeeGreaterThanMaxFee priorityFee maxFee, p =>
-    transactionErrorFormat "priorityFeeGreaterThanMaxFee"
-      [namedArg "priorityFee" priorityFee, namedArg "maxFee" maxFee] p
-  | .wrongChainId expected actual, p =>
-    transactionErrorFormat "wrongChainId" [namedArg "expected" expected, namedArg "actual" actual] p
-  | .noBlobData, p => transactionErrorFormat "noBlobData" [] p
-  | .blobCountExceeded count, p =>
-    transactionErrorFormat "blobCountExceeded" [namedArg "count" count] p
-  | .invalidBlobVersionedHash index hash, p =>
-    transactionErrorFormat "invalidBlobVersionedHash"
-      [namedArg "index" index, namedArg "hash" hash.bytes] p
-  | .emptyAuthorizationList, p => transactionErrorFormat "emptyAuthorizationList" [] p
-  | .intrinsicGasAboveLimit gas, p =>
-    transactionErrorFormat "intrinsicGasAboveLimit" [namedArg "gas" gas] p
-
-instance : Repr TransactionError := ⟨TransactionError.reprPrec⟩
+  deriving DecidableEq, ErrorRepr
 
 /-- The stable code of an error, one per constructor, for the C exports.
 

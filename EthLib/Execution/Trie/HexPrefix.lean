@@ -82,20 +82,7 @@ inductive HexPrefixError where
   | invalidFirstNibble (nibble : Nat)
   /-- The path is even, and the padding nibble `nibble` after the first is not 0. -/
   | nonZeroPadding (nibble : Nat)
-  deriving DecidableEq
-
-/-- A constructor of the error, named in full, applied to its arguments. -/
-def hexPrefixErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.Trie.HexPrefixError." ++ name) args prec
-
-/-- The form of the error in Lean syntax, with each value named. -/
-def HexPrefixError.reprPrec : HexPrefixError → Nat → Std.Format
-  | .empty, p => hexPrefixErrorFormat "empty" [] p
-  | .invalidFirstNibble nibble, p =>
-    hexPrefixErrorFormat "invalidFirstNibble" [namedArg "nibble" nibble] p
-  | .nonZeroPadding nibble, p => hexPrefixErrorFormat "nonZeroPadding" [namedArg "nibble" nibble] p
-
-instance : Repr HexPrefixError := ⟨HexPrefixError.reprPrec⟩
+  deriving DecidableEq, ErrorRepr
 
 /-- The path and the leaf flag that `compact` encodes: the inverse of the encoding.
 

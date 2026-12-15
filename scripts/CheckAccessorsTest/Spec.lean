@@ -15,6 +15,9 @@ namespace CheckAccessorsTest.Spec
 /-- `GetElem?.getElem!`, once. -/
 def first (xs : Array Nat) : Nat := xs[0]!
 
+/-- No entry: a `meta` definition runs only while a module elaborates. -/
+meta def metaFirst (xs : Array Nat) : Nat := xs[0]!
+
 /-- `ByteArray.get!` and `ByteArray.set!`, once each. -/
 def bump (b : ByteArray) : ByteArray := b.set! 0 (b.get! 0 + 1)
 

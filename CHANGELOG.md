@@ -4674,6 +4674,19 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, 23 execution error types derive their message form with `deriving ErrorRepr` (new, `Execution/ErrorFormat.lean`), in place of a hand-written `Repr` instance ([#6407](https://github.com/ethereum/EthLib/pull/6407)).
+  Every message stays the same, byte for byte, and each instance keeps its name, such as `instReprEvmError`.
+  The handler names each explicit argument after its field, except a nested error.
+  A field named `error` or `e` holds a nested error, which names itself in full, so it shows alone.
+  The `reprPrec` function of each of the 23 types is removed, such as `EvmError.reprPrec`.
+  So are the constructor formats that they call, such as `evmErrorFormat`.
+  Call `Repr.reprPrec` instead.
+  `ErrorArg` shows a versioned hash in hex, as its bytes (`instErrorArgVersionedHash`, new).
+  `scripts/check_layers.py` lets a specification whose imports are all in the Lean toolchain meta-import the toolchain, as the handler (`Execution/ErrorFormat/Derive.lean`, new) does.
+  `lake exe check-decls` lets a `meta` definition reach `IO`, since it runs only while a module elaborates.
+  `lake exe check-accessors` skips a `meta` definition for the same reason, so the handler may index with `!`.
+  The block and ommer errors keep their hand-written instances, which a later change derives.
+
 - In Lean, the committee of a slot and an index shuffles only when it has a member, and checks its position in the epoch first, as the source does ([#6399](https://github.com/ethereum/EthLib/pull/6399)).
   Before, `getBeaconCommittee` (`Consensus/Accessors.lean`) shuffled every active validator of the epoch first.
   So above 256 rounds, or above `2^40` active validators with a round, an empty committee failed where the source returns an empty list.
