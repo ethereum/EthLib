@@ -205,8 +205,23 @@ theorem targetIndices_of_votesGathered {fork : Fork} {state : BeaconState preset
     rw [List.size_toArray]
     exact Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ (Nat.mul_pos countPos positive))
       shuffleRoom
-  -- The shuffle of the epoch has a value, so it bounds the active validators or has no round.
-  obtain ⟨_, _, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee firstOk
+  -- The last committee of the slot is nonempty, so the shuffle of the epoch has a value.
+  --
+  -- That shuffle bounds the active validators, or has no round.
+  have lastOk := each ((getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat - 1)
+    (by simp only [List.length_range]; omega)
+  simp only [List.getElem_range] at lastOk
+  have lastIndex : ((getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat - 1).toUInt64 =
+      getCommitteeCountPerSlot state (getCurrentEpoch state) - 1 := by
+    apply UInt64.toNat_inj.mp
+    rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt'
+        (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (UInt64.toNat_lt _)),
+      UInt64.toNat_sub_of_le _ _ (one_le_getCommitteeCountPerSlot _ _)]
+    rfl
+  rw [lastIndex] at lastOk
+  have nonempty := size_pos_of_getBeaconCommittee_last (slot := state.slot) lastOk last
+    (List.length_pos_of_mem epochActive)
+  obtain ⟨_, _, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee lastOk nonempty
   have small := length_getActiveValidatorIndices_le_of_attesterShuffle shuffleOk
   have rounds := shuffleRoundCount_le_of_attesterShuffle shuffleOk
   -- The epoch ends at the slot of the state, so its slots fit in 64 bits.
@@ -274,11 +289,8 @@ private theorem eq_of_mem_committees {fork : Fork} {state : BeaconState preset f
   -- So each active position fits in 64 bits, and no index is active twice.
   have nodup : (getActiveValidatorIndices state
       (computeEpochAtSlot preset firstSlot)).toArray.toList.Nodup := by
-    obtain ⟨active, shuffled, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee first
-    simp only [attesterShuffle, bind_ok_iff] at shuffleOk
-    obtain ⟨_, -, indices, checked, -⟩ := shuffleOk
+    have checked := getActiveValidatorIndicesChecked_of_getBeaconCommittee first
     have sorted := sorted_of_getActiveValidatorIndicesChecked_ok checked
-    rw [getActiveValidatorIndicesChecked_ok checked] at sorted
     simpa [List.Nodup] using sorted.imp UInt64.ne_of_lt
   obtain ⟨firstSeed, firstPosition, firstCount, firstSeedOk, firstPositionEq, firstCountEq,
     firstOk⟩ := getBeaconCommittee_ok first

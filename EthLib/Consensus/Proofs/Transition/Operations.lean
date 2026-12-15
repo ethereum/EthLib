@@ -412,14 +412,14 @@ theorem attestationCommitteesSize_cons (data : AttestationData) (bits : Array Bo
   | ok count =>
     have same := getCommitteeCountPerSlotChecked_ok countOk
     subst count
-    rw [getBeaconCommittee_eq]
-    -- A committee reads the shuffle after its index is checked, so both sides fail in one order.
+    -- Without the shuffle, the left side cuts each committee alone, as the right side does.
     cases shuffleOk : attesterShuffle state (computeEpochAtSlot preset data.slot) with
     | error e =>
       simp only [attestationCommitteesSize, countOk, shuffleOk, liftAccessor, Except.mapError, bind,
         Except.bind]
     | ok pair =>
       obtain ⟨active, shuffled⟩ := pair
+      rw [getBeaconCommittee_eq_of_attesterShuffle shuffleOk]
       simp only [attestationCommitteesSize_of_attesterShuffle shuffleOk countOk,
         attestationCommitteesSizeOf, liftAccessor, Except.mapError, bind, Except.bind]
 

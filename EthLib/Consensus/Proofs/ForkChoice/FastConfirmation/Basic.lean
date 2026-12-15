@@ -788,10 +788,24 @@ theorem mem_getCommitteesBetweenSlots_of_active {head : Root} {startSlot endSlot
     ((getCommitteeCountPerSlot headState (computeEpochAtSlot preset lastSlot)).toNat - 1)
     (List.mem_range.mpr (by simp only [UInt64.toNat_one] at perPos; omega))
   -- Its checked cut gives the bound on the active validators times the committees.
-  obtain ⟨active', shuffled, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee committeeOk
-  have indicesFit := getActiveValidatorIndicesChecked_of_attesterShuffle shuffleOk
+  have indicesFit := getActiveValidatorIndicesChecked_of_getBeaconCommittee committeeOk
   obtain ⟨seed, position, count, seedOk, positionEq, countEq, cut⟩ :=
     getBeaconCommittee_ok committeeOk
+  -- It is the last committee of the epoch, which holds at least one active validator.
+  have lastEnd : (lastSlot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
+    rw [lastNat, Nat.add_assoc, Nat.sub_add_cancel positive, ← Nat.succ_mul, Nat.mul_mod_left]
+  have lastIndex : ((getCommitteeCountPerSlot headState
+      (computeEpochAtSlot preset lastSlot)).toNat - 1).toUInt64 =
+        getCommitteeCountPerSlot headState (computeEpochAtSlot preset lastSlot) - 1 := by
+    apply UInt64.toNat_inj.mp
+    rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt'
+        (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (UInt64.toNat_lt _)),
+      UInt64.toNat_sub_of_le _ _ (one_le_getCommitteeCountPerSlot _ _)]
+    rfl
+  have nonempty := size_pos_of_getBeaconCommittee_last (lastIndex ▸ committeeOk) lastEnd
+    (by rw [lastEpoch]; exact List.length_pos_of_mem active)
+  obtain ⟨active', shuffled, shuffleOk⟩ :=
+    attesterShuffle_ok_of_getBeaconCommittee committeeOk nonempty
   rw [lastEpoch] at shuffleOk indicesFit seedOk positionEq countEq cut perPos
   obtain ⟨_, ⟨_, bound⟩, _, _⟩ := exists_computeCommittee_eq_ok_iff.mp ⟨_, cut⟩
   simp only [List.size_toArray] at bound

@@ -272,9 +272,8 @@ theorem Store.ForwardReachableWith.active_or_newlyActive_of_voteOrigin {checks :
   rw [targetFound, Option.some.injEq] at storedFound
   subst storedFound
   have activeAtTarget := mem_getActiveValidatorIndices_of_getBeaconCommittee committeeOk member
-  obtain ⟨_, _, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee committeeOk
   obtain ⟨voter, voterFound, isActive⟩ := (mem_iff_of_getActiveValidatorIndicesChecked_ok
-    (getActiveValidatorIndicesChecked_of_attesterShuffle shuffleOk)).mp activeAtTarget
+    (getActiveValidatorIndicesChecked_of_getBeaconCommittee committeeOk)).mp activeAtTarget
   rw [← origin.targetEpoch] at isActive
   by_cases fresh : voter.activationEpoch = attestation.data.target.epoch
   · exact .inr ⟨voter, voterFound, fresh⟩

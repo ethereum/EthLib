@@ -311,7 +311,9 @@ From Electra the committee comes from the committee bits, and before from the da
 
 From Gloas the payload it sees is checked with the statuses of payloads.
 
-The committee and the participants share one shuffle of the epoch of its slot, computed once. -/
+The committee and the participants share one shuffle of the epoch of its slot when it has one.
+
+Otherwise each is read alone. -/
 def validateAggregateInCommittee (config : Config) (checks : SignatureChecks) (seen : Seen)
     (store : Store preset fork) (statuses : PayloadStatuses)
     (signed : SignedAggregateAndProof preset fork)
@@ -346,18 +348,23 @@ def validateAggregateInCommittee (config : Config) (checks : SignatureChecks) (s
   (rejectUnless (index < getCommitteeCountPerSlot state data.target.epoch)
     "committee index out of range").andThenM fun _ => do
   let epoch := computeEpochAtSlot preset data.slot
-  -- The active validators and the shuffle of the epoch of the slot.
-  --
-  -- The committee alone would read this shuffle first, so sharing it changes no error.
-  let (active, shuffled) ← (attesterShuffle state epoch).mapError .accessor
   let perSlot := getCommitteeCountPerSlot state epoch
+  -- The committee at the slot and the participants, each read where its check needs it.
+  --
+  -- They share one shuffle of the epoch of the slot when it has a value.
+  --
+  -- Without it each is read alone, since an empty committee reads no shuffle.
+  let (committeeRead, participantsRead) := match attesterShuffle state epoch with
+    | .ok (active, shuffled) =>
+      (beaconCommitteeOf preset data.slot index perSlot active shuffled,
+        attestingIndicesOf aggregate perSlot active shuffled)
+    | .error _ => (getBeaconCommittee state data.slot index, getAttestingIndices state aggregate)
   -- REJECT unless there is one bit for each member of the committee at the slot.
-  let committee ← (beaconCommitteeOf preset data.slot index perSlot active shuffled).mapError
-    .accessor
+  let committee ← committeeRead.mapError .accessor
   (rejectUnless (bits.size == committee.size)
     "aggregation bits length does not match committee size").andThenM fun _ => do
   -- REJECT unless the aggregate has one participant at least.
-  let participants ← (attestingIndicesOf aggregate perSlot active shuffled).mapError .accessor
+  let participants ← participantsRead.mapError .accessor
   (rejectUnless (!participants.isEmpty) "aggregate has no participants").andThenM fun _ =>
   -- REJECT unless the selection proof selects the aggregator, for the size of the committee.
   (rejectUnless (isAggregator committee.size proof.selectionProof)

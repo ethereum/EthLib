@@ -199,15 +199,18 @@ def getCommitteeAssignment (state : BeaconState preset fork) (epoch : Epoch)
     -- There a failing shuffle would turn the empty answer into an error, so it is not read.
     | [] => return none
     -- The listed slots are all in the epoch, so their committees come from its shuffle.
-    --
-    -- The first committee alone reads the same shuffle before its cut.
-    --
-    -- So reading the shuffle first changes no error.
     | positions@(_ :: _) =>
-      let (active, shuffled) ← (attesterShuffle state epoch).mapError .accessor
+      match attesterShuffle state epoch with
       -- The first committee of `e` that holds the validator, slot by slot and index by index.
-      findCommitteeOf preset validatorIndex (getCommitteeCountPerSlot state epoch) active shuffled
-        positions
+      | .ok (active, shuffled) =>
+        findCommitteeOf preset validatorIndex (getCommitteeCountPerSlot state epoch) active
+          shuffled positions
+      -- Without that shuffle each committee is computed alone, since an empty one reads none.
+      | .error _ =>
+        positions.findSomeM? fun position => do
+          let committee ← (getBeaconCommittee state position.1 position.2).mapError .accessor
+          return if validatorIndex ∈ committee then some (committee, position.2, position.1)
+            else none
   -- An epoch after `n` is an error.
   else throw (.epochTooFar epoch nextEpoch)
 
