@@ -3,7 +3,7 @@ module
 public import EthLib.Execution.Proofs.Blocks.BaseFeeBound
 public import EthLib.Execution.Proofs.Blocks.Replay
 import EthLib.Execution.Proofs.Blocks.Header
-import EthLib.Execution.Proofs.Blocks.Validate
+import EthLib.Execution.Proofs.Blocks.Validity
 
 /-!
 # Proofs: the base fee along a run of blocks

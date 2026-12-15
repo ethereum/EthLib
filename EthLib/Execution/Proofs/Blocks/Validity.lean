@@ -1,8 +1,7 @@
 module
 
-public import EthLib.Execution.Blocks.Validate
-public import EthLib.Execution.Proofs.Blocks.Receipt
-import EthLib.Base.Proofs.CodeInjective
+public import EthLib.Base.Proofs.Except
+public import EthLib.Execution.Blocks.Validity
 
 /-!
 # Proofs: the checks of a header
@@ -15,8 +14,6 @@ So a valid header meets these rules:
 - from London, it has the base fee that its parent gives, or the initial one at the first block;
 - from Dencun, it has the excess blob gas that its parent gives under its blob schedule;
 - before Paris, it has the difficulty that its parent gives, and a valid proof of work.
-
-From Fusaka, a block passes the size check exactly when its RLP form fits in the limit.
 -/
 
 @[expose] public section
@@ -31,15 +28,6 @@ theorem keccak256_encode_nil :
     (Serialization.Rlp.encode (.list [])).map Cryptography.Hash.Keccak.keccak256 =
       .ok EMPTY_OMMER_HASH :=
   rfl
-
-/-- The checks pass exactly when every condition holds. -/
-theorem firstFailure_eq_ok_iff (checks : List (Bool × BlockError)) :
-    firstFailure checks = .ok () ↔ ∀ c ∈ checks, c.1 = true := by
-  induction checks with
-  | nil => simp [firstFailure]
-  | cons c rest ih =>
-    obtain ⟨condition, error⟩ := c
-    cases condition <;> simp [firstFailure, ih]
 
 variable {parentFork fork : Fork} {hFork : parentFork ≤ fork} {parent : Header parentFork}
   {header : Header fork} {schedule : Since .dencun fork BlobSchedule}
@@ -235,45 +223,5 @@ theorem validateHeader_eq_ok_iff :
     by_cases h : fork < .paris
     · simp [h, hp h, Except.mapError, bind, Except.bind]
     · simp [h, bind, Except.bind, pure, Except.pure]
-
-/-- A block passes the size check exactly when its fork is before Fusaka, or its RLP form fits.
-
-The RLP form fits when it has at most 8 MiB, that is 8,388,608 bytes. -/
-theorem validateBlockSize_eq_ok_iff {fork : Fork} {Tx : Type} [Serialization.Rlp.Codec Tx]
-    (block : Block fork Tx) :
-    validateBlockSize block = .ok () ↔
-      fork < .fusaka ∨ ∃ bytes, block.encode = .ok bytes ∧
-        bytes.size ≤ MAX_RLP_BLOCK_SIZE := by
-  unfold validateBlockSize
-  by_cases hfork : fork ≥ .fusaka
-  · have hnot : ¬ fork < .fusaka := fun hlt => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le hlt hfork)
-    simp only [hfork, ↓reduceIte, hnot, false_or]
-    cases block.encode with
-    | error e => simp [Except.mapError, bind, Except.bind]
-    | ok bytes => simp [Except.mapError, bind, Except.bind, firstFailure_eq_ok_iff]
-  · have hlt : fork < .fusaka := Nat.lt_of_not_le hfork
-    simp [hfork, hlt]
-
-/-- Two errors with one code come from one constructor. -/
-theorem BlockError.code_injective (e₁ e₂ : BlockError) (h : e₁.code = e₂.code) :
-    e₁.ctorIdx = e₂.ctorIdx := by
-  code_injective BlockError.code
-
-/-- A block error never has the code of an RLP error. -/
-theorem BlockError.code_ne_rlp (e : BlockError) (r : Serialization.Rlp.RlpError) :
-    e.code ≠ r.code := by
-  cases e <;> cases r <;> simp only [BlockError.code, Serialization.Rlp.RlpError.code] <;> decide
-
-/-- A block error never has the code of a proof-of-work error, which shares its Python class. -/
-theorem BlockError.code_ne_pow (e : BlockError) (p : PowError) : e.code ≠ p.code := by
-  cases e <;> cases p <;> simp only [BlockError.code, PowError.code] <;> decide
-
-/-- A block error never has the code of an ommer error, which shares its Python class. -/
-theorem BlockError.code_ne_ommer (e : BlockError) (o : OmmerError) : e.code ≠ o.code := by
-  cases e <;> cases o <;> simp only [BlockError.code, OmmerError.code] <;> decide
-
-/-- A block error never has the code of a receipt error. -/
-theorem BlockError.code_ne_receipt (e : BlockError) (r : ReceiptError) : e.code ≠ r.code := by
-  cases e <;> cases r <;> simp only [BlockError.code, ReceiptError.code] <;> decide
 
 end EthLib.Execution.Blocks

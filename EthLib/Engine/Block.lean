@@ -2,10 +2,11 @@ module
 
 public import EthLib.Base.Uint64
 public import EthLib.Engine.Payload
+public import EthLib.Execution.Blocks.Block
 public import EthLib.Execution.Blocks.BlockAccessList
 public import EthLib.Execution.Blocks.Requests
 public import EthLib.Execution.Blocks.Roots
-public import EthLib.Execution.Blocks.Validate
+public import EthLib.Execution.Blocks.Validity
 public import EthLib.Execution.Transactions.Envelope
 
 /-!

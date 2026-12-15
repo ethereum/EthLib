@@ -2,7 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Blocks.BodyGas
 public import EthLib.Execution.Proofs.Blocks.Supply
-public import EthLib.Execution.Proofs.Blocks.Validate
+public import EthLib.Execution.Proofs.Blocks.Validity
 public import EthLib.Execution.Proofs.Fees.BaseFee
 
 /-!

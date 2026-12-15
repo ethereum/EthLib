@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Rpc.Methods
+public import EthLib.Execution.Proofs.Blocks.Size
 public import EthLib.Execution.Proofs.Rpc.Header
 public import EthLib.Execution.Proofs.Rpc.TransactionInfo
 public import EthLib.Serialization.Proofs.Ssz.Codec.JsonLaws

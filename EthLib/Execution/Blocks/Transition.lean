@@ -4,6 +4,7 @@ public import EthLib.Execution.Blocks.DaoFork
 public import EthLib.Execution.Blocks.Ommers
 public import EthLib.Execution.Blocks.Rewards
 public import EthLib.Execution.Blocks.Roots
+public import EthLib.Execution.Blocks.Size
 public import EthLib.Execution.Blocks.SystemCall
 
 /-!

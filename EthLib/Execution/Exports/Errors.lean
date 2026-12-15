@@ -2,7 +2,7 @@ module
 
 public import EthLib.Base.Exports.Result
 public import EthLib.Base.Hex
-public import EthLib.Execution.Blocks.Validate
+public import EthLib.Execution.Blocks.Errors
 
 /-!
 # `Exports.Errors`

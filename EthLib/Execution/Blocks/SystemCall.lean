@@ -2,7 +2,7 @@ module
 
 public import EthLib.Execution.Blocks.AccessListBuilder
 public import EthLib.Execution.Blocks.Requests
-public import EthLib.Execution.Blocks.Validate
+public import EthLib.Execution.Blocks.Errors
 public import EthLib.Execution.Transactions.Process
 
 /-!

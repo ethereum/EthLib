@@ -5,6 +5,7 @@ public import EthLib.Base.Hex
 public import EthLib.Serialization.JsonRpc
 public import EthLib.Execution.Rpc.Json
 public import EthLib.Engine.Payload
+public import EthLib.Execution.Blocks.Validity
 
 /-!
 # `Engine.Json`
