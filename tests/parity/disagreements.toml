@@ -156,6 +156,39 @@ upstream = "As of 2026-11-11, ethereum/tests#1218 is open. It reports that the t
 
 [[disagreement]]
 suite = "legacytests"
+case = "Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::LegacyTests/Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::GasLimitHigherThan2p63m1_Paris"
+group = "legacy_header"
+mismatch = "header accepted gas limit 9223372036854775808"
+reason = "EthLib accepts a gas limit of 2^63, as execution-specs does, since no activated rule bounds it"
+source = "Yellow Paper, Shanghai version, sections 4.4.3 and 4.4.4: the gas limit is a natural number. execution-specs 391d8a0: forks/frontier/blocks.py line 121 and forks/london/blocks.py line 130 type it as Uint, check_gas_limit at frontier/fork.py line 705 bounds it only by the parent and the minimum, and tests/json_loader/helpers/exceptional_test_patterns.py line 85 lists GasLimitHigherThan2p63m1 as expected_fail. EIP-1985 is Stagnant"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_header:Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::LegacyTests/Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::GasLimitHigherThan2p63m1_Paris]"'
+upstream = "As of 2026-12-15, ethereum/tests#1218 is open. It reports that the transition tool accepts the block, and its reply says that the program that fills the tests adds the check. No report says that no activated rule bounds the gas limit"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::LegacyTests/Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::GasLimitHigherThan2p63m1_Shanghai"
+group = "legacy_header"
+mismatch = "header accepted gas limit 9223372036854775808"
+reason = "EthLib accepts a gas limit of 2^63, as execution-specs does, since no activated rule bounds it"
+source = "Yellow Paper, Shanghai version, sections 4.4.3 and 4.4.4: the gas limit is a natural number. execution-specs 391d8a0: forks/frontier/blocks.py line 121 and forks/london/blocks.py line 130 type it as Uint, check_gas_limit at frontier/fork.py line 705 bounds it only by the parent and the minimum, and tests/json_loader/helpers/exceptional_test_patterns.py line 85 lists GasLimitHigherThan2p63m1 as expected_fail. EIP-1985 is Stagnant"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_header:Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::LegacyTests/Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::GasLimitHigherThan2p63m1_Shanghai]"'
+upstream = "As of 2026-12-15, ethereum/tests#1218 is open. It reports that the transition tool accepts the block, and its reply says that the program that fills the tests adds the check. No report says that no activated rule bounds the gas limit"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::LegacyTests/Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::GasLimitHigherThan2p63m1_Cancun"
+group = "legacy_header"
+mismatch = "header accepted gas limit 9223372036854775808"
+reason = "EthLib accepts a gas limit of 2^63, as execution-specs does, since no activated rule bounds it"
+source = "Yellow Paper, Shanghai version, sections 4.4.3 and 4.4.4: the gas limit is a natural number. execution-specs 391d8a0: forks/frontier/blocks.py line 121 and forks/london/blocks.py line 130 type it as Uint, check_gas_limit at frontier/fork.py line 705 bounds it only by the parent and the minimum, and tests/json_loader/helpers/exceptional_test_patterns.py line 85 lists GasLimitHigherThan2p63m1 as expected_fail. EIP-1985 is Stagnant"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_header:Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::LegacyTests/Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::GasLimitHigherThan2p63m1_Cancun]"'
+upstream = "As of 2026-12-15, ethereum/tests#1218 is open. It reports that the transition tool accepts the block, and its reply says that the program that fills the tests adds the check. No report says that no activated rule bounds the gas limit"
+
+[[disagreement]]
+suite = "legacytests"
 case = "Constantinople/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::GasLimitHigherThan2p63m1_Frontier"
 group = "legacy_blockchain"
 mismatch = "block accepted gas limit 9223372036854775808"
@@ -252,6 +285,39 @@ source = "Yellow Paper, Shanghai version, sections 4.4.3 and 4.4.4: the gas limi
 class = "fixture-defect"
 reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::LegacyTests/Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::GasLimitHigherThan2p63m1_London]"'
 upstream = "As of 2026-11-11, ethereum/tests#1218 is open. It reports that the transition tool accepts the block, and its reply says that the program that fills the tests adds the check. No report says that no activated rule bounds the gas limit"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::LegacyTests/Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::GasLimitHigherThan2p63m1_Paris"
+group = "legacy_blockchain"
+mismatch = "block accepted gas limit 9223372036854775808"
+reason = "EthLib accepts a gas limit of 2^63, as execution-specs does, since no activated rule bounds it"
+source = "Yellow Paper, Shanghai version, sections 4.4.3 and 4.4.4: the gas limit is a natural number. execution-specs 391d8a0: forks/frontier/blocks.py line 121 and forks/london/blocks.py line 130 type it as Uint, check_gas_limit at frontier/fork.py line 705 bounds it only by the parent and the minimum, and tests/json_loader/helpers/exceptional_test_patterns.py line 85 lists GasLimitHigherThan2p63m1 as expected_fail. EIP-1985 is Stagnant"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::LegacyTests/Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::GasLimitHigherThan2p63m1_Paris]"'
+upstream = "As of 2026-12-15, ethereum/tests#1218 is open. It reports that the transition tool accepts the block, and its reply says that the program that fills the tests adds the check. No report says that no activated rule bounds the gas limit"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::LegacyTests/Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::GasLimitHigherThan2p63m1_Shanghai"
+group = "legacy_blockchain"
+mismatch = "block accepted gas limit 9223372036854775808"
+reason = "EthLib accepts a gas limit of 2^63, as execution-specs does, since no activated rule bounds it"
+source = "Yellow Paper, Shanghai version, sections 4.4.3 and 4.4.4: the gas limit is a natural number. execution-specs 391d8a0: forks/frontier/blocks.py line 121 and forks/london/blocks.py line 130 type it as Uint, check_gas_limit at frontier/fork.py line 705 bounds it only by the parent and the minimum, and tests/json_loader/helpers/exceptional_test_patterns.py line 85 lists GasLimitHigherThan2p63m1 as expected_fail. EIP-1985 is Stagnant"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::LegacyTests/Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::GasLimitHigherThan2p63m1_Shanghai]"'
+upstream = "As of 2026-12-15, ethereum/tests#1218 is open. It reports that the transition tool accepts the block, and its reply says that the program that fills the tests adds the check. No report says that no activated rule bounds the gas limit"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::LegacyTests/Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::GasLimitHigherThan2p63m1_Cancun"
+group = "legacy_blockchain"
+mismatch = "block accepted gas limit 9223372036854775808"
+reason = "EthLib accepts a gas limit of 2^63, as execution-specs does, since no activated rule bounds it"
+source = "Yellow Paper, Shanghai version, sections 4.4.3 and 4.4.4: the gas limit is a natural number. execution-specs 391d8a0: forks/frontier/blocks.py line 121 and forks/london/blocks.py line 130 type it as Uint, check_gas_limit at frontier/fork.py line 705 bounds it only by the parent and the minimum, and tests/json_loader/helpers/exceptional_test_patterns.py line 85 lists GasLimitHigherThan2p63m1 as expected_fail. EIP-1985 is Stagnant"
+class = "fixture-defect"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::LegacyTests/Cancun/BlockchainTests/InvalidBlocks/bcInvalidHeaderTest/GasLimitHigherThan2p63m1.json::GasLimitHigherThan2p63m1_Cancun]"'
+upstream = "As of 2026-12-15, ethereum/tests#1218 is open. It reports that the transition tool accepts the block, and its reply says that the program that fills the tests adds the check. No report says that no activated rule bounds the gas limit"
 
 # A payload sent again once its parent is valid, while the head is still the grandparent.
 # The payload does not extend the canonical chain, so the source allows ACCEPTED.
@@ -506,6 +572,39 @@ upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expect
 
 [[disagreement]]
 suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stCreate2/RevertInCreateInInitCreate2Paris.json::RevertInCreateInInitCreate2Paris_d0g0v0_Paris"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 42949672960) (actual := 132186)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stCreate2/RevertInCreateInInitCreate2Paris.json::RevertInCreateInInitCreate2Paris_d0g0v0_Paris]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stCreate2/RevertInCreateInInitCreate2Paris.json::RevertInCreateInInitCreate2Paris_d0g0v0_Shanghai"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 42949672960) (actual := 132192)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stCreate2/RevertInCreateInInitCreate2Paris.json::RevertInCreateInInitCreate2Paris_d0g0v0_Shanghai]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stCreate2/RevertInCreateInInitCreate2Paris.json::RevertInCreateInInitCreate2Paris_d0g0v0_Cancun"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 42949672960) (actual := 132192)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stCreate2/RevertInCreateInInitCreate2Paris.json::RevertInCreateInInitCreate2Paris_d0g0v0_Cancun]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
 case = "Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorage.json::create2collisionStorage_d0g0v0_Berlin"
 group = "legacy_blockchain"
 mismatch = "block invalid: wrongGasUsed (expected := 395080) (actual := 85112)"
@@ -638,6 +737,39 @@ upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expect
 
 [[disagreement]]
 suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d0g0v0_Paris"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 395080) (actual := 85112)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d0g0v0_Paris]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d0g0v0_Shanghai"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 395080) (actual := 85114)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d0g0v0_Shanghai]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d0g0v0_Cancun"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 395080) (actual := 85114)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d0g0v0_Cancun]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
 case = "Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d1g0v0_Berlin"
 group = "legacy_blockchain"
 mismatch = "block invalid: wrongGasUsed (expected := 395083) (actual := 107392)"
@@ -671,6 +803,39 @@ upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expect
 
 [[disagreement]]
 suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d1g0v0_Paris"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 395083) (actual := 107392)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d1g0v0_Paris]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d1g0v0_Shanghai"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 395083) (actual := 107396)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d1g0v0_Shanghai]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d1g0v0_Cancun"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 395083) (actual := 107396)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d1g0v0_Cancun]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
 case = "Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d2g0v0_Berlin"
 group = "legacy_blockchain"
 mismatch = "block invalid: wrongGasUsed (expected := 395085) (actual := 86436)"
@@ -701,6 +866,39 @@ source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Sh
 class = "sources-disagree"
 reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d2g0v0_London]"'
 upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d2g0v0_Paris"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 395085) (actual := 86436)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d2g0v0_Paris]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d2g0v0_Shanghai"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 395085) (actual := 86440)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d2g0v0_Shanghai]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d2g0v0_Cancun"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 395085) (actual := 86440)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d2g0v0_Cancun]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
 
 [[disagreement]]
 suite = "legacytests"
@@ -770,6 +968,39 @@ upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expect
 
 [[disagreement]]
 suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty_Paris.json::dynamicAccountOverwriteEmpty_Paris_d0g0v0_Paris"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 400000) (actual := 241619)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty_Paris.json::dynamicAccountOverwriteEmpty_Paris_d0g0v0_Paris]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty_Paris.json::dynamicAccountOverwriteEmpty_Paris_d0g0v0_Shanghai"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 400000) (actual := 241623)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty_Paris.json::dynamicAccountOverwriteEmpty_Paris_d0g0v0_Shanghai]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty_Paris.json::dynamicAccountOverwriteEmpty_Paris_d0g0v0_Cancun"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 400000) (actual := 241623)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty_Paris.json::dynamicAccountOverwriteEmpty_Paris_d0g0v0_Cancun]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
 case = "Cancun/BlockchainTests/GeneralStateTests/stRevertTest/RevertInCreateInInit.json::RevertInCreateInInit_d0g0v0_Berlin"
 group = "legacy_blockchain"
 mismatch = "block invalid: wrongGasUsed (expected := 42907729921) (actual := 129920)"
@@ -833,6 +1064,39 @@ source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Sh
 class = "sources-disagree"
 reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stRevertTest/RevertInCreateInInit_Paris.json::RevertInCreateInInit_Paris_d0g0v0_London]"'
 upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stRevertTest/RevertInCreateInInit_Paris.json::RevertInCreateInInit_Paris_d0g0v0_Paris"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 42907729921) (actual := 129920)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stRevertTest/RevertInCreateInInit_Paris.json::RevertInCreateInInit_Paris_d0g0v0_Paris]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stRevertTest/RevertInCreateInInit_Paris.json::RevertInCreateInInit_Paris_d0g0v0_Shanghai"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 42907729921) (actual := 129926)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stRevertTest/RevertInCreateInInit_Paris.json::RevertInCreateInInit_Paris_d0g0v0_Shanghai]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stRevertTest/RevertInCreateInInit_Paris.json::RevertInCreateInInit_Paris_d0g0v0_Cancun"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 42907729921) (actual := 129926)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stRevertTest/RevertInCreateInInit_Paris.json::RevertInCreateInInit_Paris_d0g0v0_Cancun]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
 
 [[disagreement]]
 suite = "legacytests"
@@ -1001,6 +1265,39 @@ upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expect
 
 [[disagreement]]
 suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d0g0v0_Paris"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 200000) (actual := 75364)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d0g0v0_Paris]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d0g0v0_Shanghai"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 200000) (actual := 75366)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d0g0v0_Shanghai]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d0g0v0_Cancun"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 200000) (actual := 75366)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d0g0v0_Cancun]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
 case = "Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d1g0v0_Berlin"
 group = "legacy_blockchain"
 mismatch = "block invalid: wrongGasUsed (expected := 200000) (actual := 107634)"
@@ -1031,6 +1328,39 @@ source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Sh
 class = "sources-disagree"
 reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d1g0v0_London]"'
 upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d1g0v0_Paris"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 200000) (actual := 107634)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d1g0v0_Paris]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d1g0v0_Shanghai"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 200000) (actual := 107638)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d1g0v0_Shanghai]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d1g0v0_Cancun"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 200000) (actual := 107638)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d1g0v0_Cancun]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
 
 [[disagreement]]
 suite = "legacytests"
@@ -1067,6 +1397,39 @@ upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expect
 
 [[disagreement]]
 suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d2g0v0_Paris"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 200000) (actual := 107696)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d2g0v0_Paris]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d2g0v0_Shanghai"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 200000) (actual := 107702)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d2g0v0_Shanghai]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d2g0v0_Cancun"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 200000) (actual := 107702)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d2g0v0_Cancun]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
 case = "Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d3g0v0_Berlin"
 group = "legacy_blockchain"
 mismatch = "block invalid: wrongGasUsed (expected := 200000) (actual := 198605)"
@@ -1098,3 +1461,36 @@ class = "sources-disagree"
 reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d3g0v0_London]"'
 upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
 
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d3g0v0_Paris"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 200000) (actual := 198605)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d3g0v0_Paris]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d3g0v0_Shanghai"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 200000) (actual := 198605)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d3g0v0_Shanghai]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d3g0v0_Cancun"
+group = "legacy_blockchain"
+mismatch = "block invalid: wrongGasUsed (expected := 200000) (actual := 198605)"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stSStoreTest/InitCollisionParis.json::InitCollisionParis_d3g0v0_Cancun]"'
+upstream = "As of 2026-12-15, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"

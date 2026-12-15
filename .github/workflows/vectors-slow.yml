@@ -70,7 +70,7 @@ jobs:
           # A suite whose run nears the time limit runs in shards, as `k/n`.
           # On GitHub runners in November 2026, the execution cases took about 18 hours in all.
           # A later harness change cut their local time by 43 percent.
-          # The consensus cases took about 2.9 hours, and the legacy cases about 5.3 hours.
+          # The consensus cases took about 2.9 hours, and the legacy cases to London about 5.3 hours.
           # The slowest shard of a suite took up to 1.25 times its mean.
           # So each shard aims at about 1.5 hours.
           - suite: parity-execution
@@ -119,22 +119,39 @@ jobs:
           - suite: parity-devnets
             bindings: true
             run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_devnets.py
-          # Every legacy blockchain test from Frontier to London, with the proof of work of each
+          # Every legacy blockchain test from Frontier to Cancun, with the proof of work of each
           # sealed block.
+          # The networks from Paris on add almost as many cases again, so the suite runs in 8 shards.
           - suite: parity-legacy
-            shard: 1/4
+            shard: 1/8
             bindings: true
             run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_legacy.py
           - suite: parity-legacy
-            shard: 2/4
+            shard: 2/8
             bindings: true
             run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_legacy.py
           - suite: parity-legacy
-            shard: 3/4
+            shard: 3/8
             bindings: true
             run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_legacy.py
           - suite: parity-legacy
-            shard: 4/4
+            shard: 4/8
+            bindings: true
+            run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_legacy.py
+          - suite: parity-legacy
+            shard: 5/8
+            bindings: true
+            run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_legacy.py
+          - suite: parity-legacy
+            shard: 6/8
+            bindings: true
+            run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_legacy.py
+          - suite: parity-legacy
+            shard: 7/8
+            bindings: true
+            run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_legacy.py
+          - suite: parity-legacy
+            shard: 8/8
             bindings: true
             run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_legacy.py
           # Every AES-GCM case of the NIST CAVP files, of which ci.yml runs an excerpt.
