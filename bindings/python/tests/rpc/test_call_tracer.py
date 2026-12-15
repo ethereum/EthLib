@@ -117,7 +117,18 @@ def _collision_with_no_gas_left_request(block: str, gas: int) -> str:
     return _trace_request(overrides, block=block)
 
 
-COLLISION_CASES: Final = [(OSAKA, 32009), ("latest", 12009)]
+CALL_WITHOUT_THE_VALUE_REQUEST: Final = _call_without_the_value_request()
+CREATE_AT_THE_GREATEST_NONCE_REQUEST: Final = _create_at_the_greatest_nonce_request()
+CREATE_AT_AN_ADDRESS_WITH_A_NONCE_REQUEST: Final = _create_at_an_address_with_a_nonce_request()
+PANIC_REVERT_REASON_REQUEST: Final = _panic_revert_reason_request()
+LOGS_OF_A_HALTED_FRAME_REQUEST: Final = _logs_of_a_halted_frame_request()
+EMPTY_ERROR_STRING_REQUEST: Final = _empty_error_string_request()
+LOGS_UNDER_A_REVERTED_FRAME_REQUEST: Final = _logs_under_a_reverted_frame_request()
+
+COLLISION_REQUESTS: Final = (
+    _collision_with_no_gas_left_request(OSAKA, 32009),
+    _collision_with_no_gas_left_request("latest", 12009),
+)
 
 
 @pytest.fixture(scope="module")
@@ -125,21 +136,21 @@ def answers() -> dict[str, dict[str, Any]]:
     """The answers to the call tracer requests, with one replay of the chain."""
     return answers_of(
         [
-            _call_without_the_value_request(),
-            _create_at_the_greatest_nonce_request(),
-            _create_at_an_address_with_a_nonce_request(),
-            _panic_revert_reason_request(),
-            _logs_of_a_halted_frame_request(),
-            _empty_error_string_request(),
-            _logs_under_a_reverted_frame_request(),
-            *(_collision_with_no_gas_left_request(block, gas) for block, gas in COLLISION_CASES),
+            CALL_WITHOUT_THE_VALUE_REQUEST,
+            CREATE_AT_THE_GREATEST_NONCE_REQUEST,
+            CREATE_AT_AN_ADDRESS_WITH_A_NONCE_REQUEST,
+            PANIC_REVERT_REASON_REQUEST,
+            LOGS_OF_A_HALTED_FRAME_REQUEST,
+            EMPTY_ERROR_STRING_REQUEST,
+            LOGS_UNDER_A_REVERTED_FRAME_REQUEST,
+            *COLLISION_REQUESTS,
         ]
     )
 
 
 def test_call_without_the_value(answers: dict[str, dict[str, Any]]) -> None:
     """A CALL whose caller lacks the value has a frame with its grant and stipend, using none."""
-    (frame,) = _trace(answers, _call_without_the_value_request())["calls"]
+    (frame,) = _trace(answers, CALL_WITHOUT_THE_VALUE_REQUEST)["calls"]
     error = frame.pop("error")
     assert isinstance(error, str) and error
     # The grant of 0x1000 with the stipend of 2300 comes back, so the frame uses none.
@@ -156,7 +167,7 @@ def test_call_without_the_value(answers: dict[str, dict[str, Any]]) -> None:
 
 def test_create_at_the_greatest_nonce(answers: dict[str, dict[str, Any]]) -> None:
     """Before Glamsterdam, a CREATE stopped by the nonce of EIP-2681 has a frame using no gas."""
-    (frame,) = _trace(answers, _create_at_the_greatest_nonce_request())["calls"]
+    (frame,) = _trace(answers, CREATE_AT_THE_GREATEST_NONCE_REQUEST)["calls"]
     error = frame.pop("error")
     assert isinstance(error, str) and error
     # The three pushes cost 9 gas; a failed creation names no account.
@@ -172,7 +183,7 @@ def test_create_at_the_greatest_nonce(answers: dict[str, dict[str, Any]]) -> Non
 
 def test_create_at_an_address_with_a_nonce(answers: dict[str, dict[str, Any]]) -> None:
     """A CREATE whose address collides, by EIP-684, has a frame that uses all its gas."""
-    (frame,) = _trace(answers, _create_at_an_address_with_a_nonce_request())["calls"]
+    (frame,) = _trace(answers, CREATE_AT_AN_ADDRESS_WITH_A_NONCE_REQUEST)["calls"]
     error = frame.pop("error")
     assert isinstance(error, str) and error
     assert frame == {
@@ -187,7 +198,7 @@ def test_create_at_an_address_with_a_nonce(answers: dict[str, dict[str, Any]]) -
 
 def test_panic_revert_reason(answers: dict[str, dict[str, Any]]) -> None:
     """A revert with the data of Panic(uint256) has a revert reason, whose text is free."""
-    root = _trace(answers, _panic_revert_reason_request())
+    root = _trace(answers, PANIC_REVERT_REASON_REQUEST)
     assert root["error"] == "execution reverted"
     assert root["output"] == "0x4e487b71" + "11".rjust(64, "0")
     reason = root["revertReason"]
@@ -196,7 +207,7 @@ def test_panic_revert_reason(answers: dict[str, dict[str, Any]]) -> None:
 
 def test_logs_of_a_halted_frame(answers: dict[str, dict[str, Any]]) -> None:
     """A frame that halts with an error other than a revert keeps no log, nor takes an index."""
-    root = _trace(answers, _logs_of_a_halted_frame_request())
+    root = _trace(answers, LOGS_OF_A_HALTED_FRAME_REQUEST)
     (frame,) = root["calls"]
     assert "logs" not in frame
     assert frame["gasUsed"] == frame["gas"] == "0x1000"
@@ -208,7 +219,7 @@ def test_logs_of_a_halted_frame(answers: dict[str, dict[str, Any]]) -> None:
 
 def test_empty_error_string(answers: dict[str, dict[str, Any]]) -> None:
     """A revert with the data of Error(string) for an empty string has no revert reason."""
-    root = _trace(answers, _empty_error_string_request())
+    root = _trace(answers, EMPTY_ERROR_STRING_REQUEST)
     assert root["error"] == "execution reverted"
     assert root["output"] == "0x08c379a0" + "20".rjust(64, "0") + "0" * 64
     assert "revertReason" not in root
@@ -216,7 +227,7 @@ def test_empty_error_string(answers: dict[str, dict[str, Any]]) -> None:
 
 def test_logs_under_a_reverted_frame(answers: dict[str, dict[str, Any]]) -> None:
     """A frame that succeeds keeps no log when a frame that made it reverts."""
-    root = _trace(answers, _logs_under_a_reverted_frame_request())
+    root = _trace(answers, LOGS_UNDER_A_REVERTED_FRAME_REQUEST)
     (frame,) = root["calls"]
     (child,) = frame["calls"]
     assert frame["error"] == "execution reverted"
@@ -226,12 +237,10 @@ def test_logs_under_a_reverted_frame(answers: dict[str, dict[str, Any]]) -> None
     assert "logs" not in child
 
 
-@pytest.mark.parametrize(("block", "gas"), COLLISION_CASES, ids=["osaka", "latest"])
-def test_collision_with_no_gas_left(
-    answers: dict[str, dict[str, Any]], block: str, gas: int
-) -> None:
+@pytest.mark.parametrize("trace_request", COLLISION_REQUESTS, ids=["osaka", "latest"])
+def test_collision_with_no_gas_left(answers: dict[str, dict[str, Any]], trace_request: str) -> None:
     """A collision that leaves no gas to pass on still has its frame, at every fork."""
-    (frame,) = _trace(answers, _collision_with_no_gas_left_request(block, gas))["calls"]
+    (frame,) = _trace(answers, trace_request)["calls"]
     (create,) = frame["calls"]
     error = create.pop("error")
     assert isinstance(error, str) and error
