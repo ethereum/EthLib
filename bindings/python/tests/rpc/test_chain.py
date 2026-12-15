@@ -37,6 +37,7 @@ from .chain import (
 # Some of those objects have their own check of the schema, further below.
 RESULT_SCHEMAS: Final[dict[str, rpc.Schema | None]] = {
     "eth_blockNumber": "uint",
+    "eth_blobBaseFee": "uint",
     "eth_chainId": "uint",
     "eth_config": None,
     "net_version": "uintDecimal",
