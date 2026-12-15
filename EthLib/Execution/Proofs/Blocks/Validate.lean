@@ -26,6 +26,12 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Execution.Fees
 
+/-- The hash of no ommers is the Keccak-256 hash of the RLP form of the empty list. -/
+theorem keccak256_encode_nil :
+    (Serialization.Rlp.encode (.list [])).map Cryptography.Hash.Keccak.keccak256 =
+      .ok EMPTY_OMMER_HASH :=
+  rfl
+
 /-- The checks pass exactly when every condition holds. -/
 theorem firstFailure_eq_ok_iff (checks : List (Bool × BlockError)) :
     firstFailure checks = .ok () ↔ ∀ c ∈ checks, c.1 = true := by

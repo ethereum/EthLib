@@ -67,73 +67,56 @@ structure GenesisParams where
   /-- The slot number, from Glamsterdam. -/
   slotNumber : UInt64 := 0
 
-/-- The genesis header at `fork` whose state has the root `root`.
-
-The chain chooses the beneficiary, the difficulty, the gas limit and the time.
-
-It also chooses the extra data, the mix hash and the nonce.
-
-From London it also chooses the base fee, and from Dencun the excess blob gas.
-
-From Glamsterdam it also chooses the slot number.
-
-Every other field holds the value of a block with no parent and an empty body:
-
-- the parent hash, the Bloom filter, the number and the gas used are zero
-- the ommers hash and the roots of the transactions and the receipts are those of empty lists
-- from Shapella, the withdrawals root is that of an empty list
-- from Dencun, the blob gas used and the parent beacon block root are zero
-- from Pectra, the requests hash is that of no request
-- from Glamsterdam, the block access list hash is that of an empty list -/
+/-- The genesis header at `fork` over the state root `root`: no parent, an empty body. -/
 def genesisHeader (fork : Fork) (params : GenesisParams) (root : Hash32) :
     Except BlockError (Header fork) := do
-  -- `TRIE(∅)` of an empty body, as §4.3.2 gives, where Appendix I writes 0.
-  --
-  -- The mainnet genesis block holds these two roots too.
-  --
-  -- The withdrawals root is `TRIE(∅)` too, by EIP-4895.
-  let emptyRoot ← (transactionsRoot []).mapError .trie
-  let emptyReceipts ← (receiptsRoot (fork := fork) []).mapError .trie
-  let emptyWithdrawals ← (withdrawalsRoot []).mapError .trie
-  let emptyAccessList ← (BlockAccessList.hash []).mapError .encoding
+  -- Appendix I of the Yellow Paper gives values to the chosen fields for its own chain only.
   return {
-    -- Appendix I: `H_p = 0`, and `H_o = KEC(RLP(()))`, the hash of no ommers.
+    -- Appendix I: `H_p = 0_256`, no parent.
     parentHash := 0
+    -- Appendix I: `H_o = KEC(RLP(()))`, the hash of no ommers.
     ommersHash := EMPTY_OMMER_HASH
     -- The chain chooses `H_c`, where Appendix I has `0_160`.
     coinbase := params.coinbase
-    -- `H_r`, the root of the allocation.
+    -- `H_r`: the root of the allocation.
     stateRoot := root
-    transactionsRoot := emptyRoot
-    receiptRoot := emptyReceipts
-    -- `H_b = 0`, `H_i = 0` and `H_g = 0`.
-    --
-    -- The chain chooses `H_d`, `H_l`, `H_s`, `H_x`, `H_m` and `H_n`.
-    --
-    -- The values of Appendix I, such as the gas limit and the nonce, are those of its chain only.
+    -- §4.3.2: `H_t = TRIE(∅)`, no transaction, where Appendix I writes 0.
+    transactionsRoot := ← (transactionsRoot []).mapError .trie
+    -- §4.3.2: `H_e = TRIE(∅)`, no receipt, where Appendix I writes 0.
+    receiptRoot := ← (receiptsRoot (fork := fork) []).mapError .trie
+    -- Appendix I: `H_b = 0_2048`, no log.
     bloom := 0
+    -- The chain chooses `H_d`, where Appendix I has `2^34`.
     difficulty := params.difficulty
+    -- Appendix I: `H_i = 0`.
     number := 0
+    -- The chain chooses `H_l`.
     gasLimit := params.gasLimit
+    -- Appendix I, in its prose: `H_g = 0`, no gas used.
     gasUsed := 0
+    -- The chain chooses `H_s`.
     timestamp := params.timestamp
+    -- The chain chooses `H_x`.
     extraData := params.extraData
+    -- The chain chooses `H_m`.
     prevRandao := params.prevRandao
+    -- The chain chooses `H_n`, where Appendix I has `KEC((42))`.
     nonce := params.nonce
-    -- EIP-1559: the chain chooses the base fee.
+    -- EIP-1559, from London: the chain chooses the base fee.
     baseFeePerGas := fun _ => params.baseFeePerGas
-    -- EIP-4895: `TRIE(∅)`, no withdrawal.
-    withdrawalsRoot := fun _ => emptyWithdrawals
-    -- EIP-4844: no blob gas used; the chain chooses the excess blob gas.
+    -- EIP-4895, from Shapella: `TRIE(∅)`, no withdrawal.
+    withdrawalsRoot := Function.const _ (← (withdrawalsRoot []).mapError .trie)
+    -- EIP-4844, from Dencun: no blob gas used.
     blobGasUsed := fun _ => 0
+    -- EIP-4844, from Dencun: the chain chooses the excess blob gas.
     excessBlobGas := fun _ => params.excessBlobGas
-    -- EIP-4788: no parent beacon block, so 0.
+    -- EIP-4788, from Dencun: no parent beacon block, so 0.
     parentBeaconBlockRoot := fun _ => 0
-    -- EIP-7685: the hash of no request.
+    -- EIP-7685, from Pectra: the hash of no request.
     requestsHash := fun _ => requestsHash []
-    -- EIP-7928: the hash of an empty block access list.
-    blockAccessListHash := fun _ => emptyAccessList
-    -- EIP-7843: the chain chooses the slot number.
+    -- EIP-7928, from Glamsterdam: the hash of an empty block access list.
+    blockAccessListHash := Function.const _ (← (BlockAccessList.hash []).mapError .encoding)
+    -- EIP-7843, from Glamsterdam: the chain chooses the slot number.
     slotNumber := fun _ => params.slotNumber
   }
 
