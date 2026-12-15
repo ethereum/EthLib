@@ -327,12 +327,12 @@ def AccountOverride.changesState (o : AccountOverride) : Bool :=
 /-- The storage of an account after an override of its slots. -/
 def StorageOverride.apply (storage : Std.ExtTreeMap Bytes32 U256) :
     StorageOverride → Std.ExtTreeMap Bytes32 U256
-  -- A full override replaces the whole storage.
+  -- The slots are written as a block writes them: a slot set to zero leaves the storage.
   --
-  -- A slot set to zero is no entry of the storage, since a slot never written reads 0.
-  | .full slots => slots.foldl (fun m (k, v) => if v = 0 then m.erase k else m.insert k v) ∅
-  -- A diff override sets its slots and keeps the others, and a slot set to zero leaves it.
-  | .diff slots => slots.foldl (fun m (k, v) => if v = 0 then m.erase k else m.insert k v) storage
+  -- A full override replaces the whole storage.
+  | .full slots => State.BlockState.applySlots ∅ (.ofList slots compare)
+  -- A diff override sets its slots and keeps the others.
+  | .diff slots => State.BlockState.applySlots storage (.ofList slots compare)
 
 /-- The state after the override of the account at an address.
 

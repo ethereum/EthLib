@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Rpc.Simulate
+import EthLib.Execution.Proofs.State.Tracker
 import EthLib.Serialization.Proofs.JsonRpc
 
 /-!
@@ -393,86 +394,58 @@ theorem checkOrder_error_of_two_pow_le {blockTime number time : Nat} {bs : List 
 
 /-! ## The overrides of the state -/
 
-/-- Setting slots one by one: a slot set to zero leaves the map, and any other is inserted. -/
-private abbrev setSlot (m : Std.ExtTreeMap Bytes32 U256) (p : Bytes32 × U256) :
-    Std.ExtTreeMap Bytes32 U256 :=
-  if p.2 = 0 then m.erase p.1 else m.insert p.1 p.2
+/-- Distinct slots as a map: each slot reads the word that the list gives it. -/
+private theorem getElem?_ofList_slots {slots : List (Bytes32 × U256)}
+    (hslots : (slots.map (·.1)).Nodup) (k : Bytes32) :
+    (Std.ExtTreeMap.ofList slots compare)[k]? = slots.lookup k := by
+  cases h : slots.lookup k with
+  | none =>
+    apply Std.ExtTreeMap.getElem?_ofList_of_contains_eq_false
+    simp only [List.lookup_eq_none_iff] at h
+    simpa using fun x hx => h (k, x) hx
+  | some v =>
+    have hmem : (k, v) ∈ slots := by
+      obtain ⟨l₁, l₂, rfl, -⟩ := List.lookup_eq_some_iff.mp h
+      simp
+    refine Std.ExtTreeMap.getElem?_ofList_of_mem (k := k) (by simp) ?_ hmem
+    have := List.pairwise_map.mp hslots
+    exact this.imp fun hne heq => hne (by simpa using heq)
 
-private theorem foldl_setSlot_get (slots : List (Bytes32 × U256))
-    (hslots : (slots.map (·.1)).Nodup) (m0 : Std.ExtTreeMap Bytes32 U256) (k : Bytes32) :
-    (slots.foldl setSlot m0)[k]? =
-      match slots.lookup k with
-      | some v => if v = 0 then none else some v
-      | none => m0[k]? := by
-  induction slots generalizing m0 with
-  | nil => simp
-  | cons p rest ih =>
-    obtain ⟨k', v'⟩ := p
-    simp only [List.map_cons, List.nodup_cons, List.mem_map] at hslots
-    simp only [List.foldl_cons]
-    rw [ih hslots.2]
-    by_cases hk : k' = k
-    · subst hk
-      have : rest.lookup k' = none := by
-        rw [List.lookup_eq_none_iff]
-        intro q hq
-        simp only [bne_iff_ne, ne_eq]
-        intro h
-        exact hslots.1 ⟨q, hq, h.symm⟩
-      by_cases hv : v' = 0#256 <;> simp [this, hv, setSlot]
-    · have hk' : (k == k') = false := by simpa using Ne.symm hk
-      by_cases hv : v' = 0#256
-      · simp [List.lookup_cons, Std.ExtTreeMap.getElem?_erase, hk, hk', hv, setSlot]
-      · simp [List.lookup_cons, Std.ExtTreeMap.getElem?_insert, hk, hk', hv, setSlot]
-
-/-- Setting slots one by one keeps a map free of zero words. -/
-private theorem foldl_setSlot_ne_zero (slots : List (Bytes32 × U256))
-    {m0 : Std.ExtTreeMap Bytes32 U256} (h : ∀ k : Bytes32, m0[k]? ≠ some (0 : U256))
-    (k : Bytes32) : (slots.foldl setSlot m0)[k]? ≠ some (0 : U256) := by
-  induction slots generalizing m0 with
-  | nil => exact h k
-  | cons p rest ih =>
-    rw [List.foldl_cons]
-    refine ih fun k' => ?_
-    obtain ⟨k0, v0⟩ := p
-    unfold setSlot
-    split
-    next =>
-      rw [Std.ExtTreeMap.getElem?_erase]
-      split
-      next => simp
-      next => exact h k'
-    next hv =>
-      rw [Std.ExtTreeMap.getElem?_insert]
-      split
-      next => exact fun heq => hv (Option.some.inj heq)
-      next => exact h k'
-
-/-- Setting only zero slots, one by one, keeps the empty map empty. -/
-private theorem foldl_setSlot_zero (slots : List (Bytes32 × U256)) (hz : ∀ p ∈ slots, p.2 = 0) :
-    slots.foldl setSlot ∅ = ∅ := by
+/-- Each word of a map built from a list is a word of the list. -/
+private theorem mem_of_getElem?_ofList {slots : List (Bytes32 × U256)} {k : Bytes32} {v : U256}
+    (h : (Std.ExtTreeMap.ofList slots compare)[k]? = some v) : (k, v) ∈ slots := by
+  rw [Std.ExtTreeMap.ofList_eq_foldl] at h
+  suffices ∀ (m : Std.ExtTreeMap Bytes32 U256),
+      (slots.foldl (fun acc p => acc.insert p.1 p.2) m)[k]? = some v → (k, v) ∈ slots ∨ m[k]? = some v
+    from (this ∅ h).resolve_right (by simp)
+  clear h
   induction slots with
-  | nil => rfl
+  | nil => exact fun m hm => .inr hm
   | cons p rest ih =>
-    have hp : setSlot ∅ p = ∅ := by
-      unfold setSlot
-      split
-      next => exact Std.ExtTreeMap.erase_empty
-      next hne => exact absurd (hz p List.mem_cons_self) hne
-    rw [List.foldl_cons, hp]
-    exact ih fun q hq => hz q (List.mem_cons_of_mem _ hq)
+    intro m hm
+    rw [List.foldl_cons] at hm
+    rcases ih _ hm with hr | hr
+    · exact .inl (List.mem_cons_of_mem _ hr)
+    · rw [Std.ExtTreeMap.getElem?_insert] at hr
+      split at hr
+      next he =>
+        obtain rfl := Option.some.inj hr
+        exact .inl (by simp [← (by simpa using he : p.1 = k)])
+      next => exact .inr hr
 
 /-- `state` stores no zero word: a slot set to zero is no entry of the storage. -/
 theorem StorageOverride.apply_full_ne_zero (slots : List (Bytes32 × U256))
     (storage : Std.ExtTreeMap Bytes32 U256) (k : Bytes32) :
-    ((StorageOverride.full slots).apply storage)[k]? ≠ some (0 : U256) :=
-  foldl_setSlot_ne_zero slots (by simp) k
+    ((StorageOverride.full slots).apply storage)[k]? ≠ some (0 : U256) := by
+  simp only [StorageOverride.apply, State.BlockState.getElem?_applySlots]
+  split <;> simp_all
 
 /-- `stateDiff` keeps a storage free of zero words: a slot set to zero leaves it. -/
 theorem StorageOverride.apply_diff_ne_zero (slots : List (Bytes32 × U256))
     {storage : Std.ExtTreeMap Bytes32 U256} (h : ∀ k : Bytes32, storage[k]? ≠ some (0 : U256))
-    (k : Bytes32) : ((StorageOverride.diff slots).apply storage)[k]? ≠ some (0 : U256) :=
-  foldl_setSlot_ne_zero slots h k
+    (k : Bytes32) : ((StorageOverride.diff slots).apply storage)[k]? ≠ some (0 : U256) := by
+  simp only [StorageOverride.apply, State.BlockState.getElem?_applySlots]
+  split <;> simp_all
 
 /-- `state` sets each slot that it names, with no entry for a zero slot, and clears the rest.
 
@@ -483,11 +456,9 @@ theorem StorageOverride.getElem?_apply_full {slots : List (Bytes32 × U256)}
       match slots.lookup k with
       | some v => if v = 0 then none else some v
       | none => none := by
-  show (slots.foldl setSlot ∅)[k]? = _
-  rw [foldl_setSlot_get _ hslots]
-  cases slots.lookup k with
-  | none => simp
-  | some v => rfl
+  simp only [StorageOverride.apply, State.BlockState.getElem?_applySlots,
+    getElem?_ofList_slots hslots]
+  cases slots.lookup k <;> simp
 
 /-- `stateDiff` sets each slot that it names, with no entry for a zero slot, and keeps the rest.
 
@@ -498,17 +469,24 @@ theorem StorageOverride.getElem?_apply_diff {slots : List (Bytes32 × U256)}
       match slots.lookup k with
       | some v => if v = 0 then none else some v
       | none => storage[k]? := by
-  show (slots.foldl setSlot storage)[k]? = _
-  rw [foldl_setSlot_get _ hslots]
-  cases slots.lookup k with
-  | none => rfl
-  | some v => rfl
+  simp only [StorageOverride.apply, State.BlockState.getElem?_applySlots,
+    getElem?_ofList_slots hslots]
+  cases slots.lookup k <;> rfl
 
-/-- An override of only zero slots leaves the empty storage empty. -/
-theorem StorageOverride.apply_zero_slots {slots : List (Bytes32 × U256)}
-    (hz : ∀ p ∈ slots, p.2 = 0) :
-    (StorageOverride.full slots).apply ∅ = ∅ ∧ (StorageOverride.diff slots).apply ∅ = ∅ :=
-  ⟨foldl_setSlot_zero slots hz, foldl_setSlot_zero slots hz⟩
+/-- `state` with only zero slots leaves an empty storage, whatever the storage before. -/
+theorem StorageOverride.apply_full_zero_slots {slots : List (Bytes32 × U256)}
+    (hz : ∀ p ∈ slots, p.2 = 0) (storage : Std.ExtTreeMap Bytes32 U256) :
+    (StorageOverride.full slots).apply storage = ∅ := by
+  refine Std.ExtTreeMap.ext_getElem? fun k => ?_
+  simp only [StorageOverride.apply, State.BlockState.getElem?_applySlots]
+  split
+  next v hv => simpa using hz _ (mem_of_getElem?_ofList hv)
+  next => simp
+
+/-- `stateDiff` with only zero slots keeps the empty storage empty. -/
+theorem StorageOverride.apply_diff_zero_slots {slots : List (Bytes32 × U256)}
+    (hz : ∀ p ∈ slots, p.2 = 0) : (StorageOverride.diff slots).apply ∅ = ∅ :=
+  StorageOverride.apply_full_zero_slots hz ∅
 
 /-- The account at an address, the empty account when there is none. -/
 abbrev accountAt (s : State) (a : Address) : Account :=
@@ -586,8 +564,8 @@ theorem applyAccountOverride_stateDiff (s : State) (a : Address) {o : AccountOve
     (applyAccountOverride s a o).getStorage a k = (slots.lookup k).getD (s.getStorage a k) := by
   have hc : o.changesState = true := by simp [AccountOverride.changesState, h]
   simp only [State.getStorage, StorageMap.slot, applyAccountOverride, hc, ite_true, h,
-    StorageOverride.apply, Std.ExtTreeMap.getElem?_insert_self, Option.bind_some]
-  rw [foldl_setSlot_get _ hslots]
+    Std.ExtTreeMap.getElem?_insert_self, Option.bind_some]
+  rw [StorageOverride.getElem?_apply_diff hslots]
   cases hl : slots.lookup k with
   | none => cases hs : s.storage[a]? <;> simp [Std.ExtTreeMap.getD_eq_getD_getElem?, hs]
   | some v => by_cases hv : v = 0#256 <;> simp [hv]
@@ -599,8 +577,8 @@ theorem applyAccountOverride_state (s : State) (a : Address) {o : AccountOverrid
     (applyAccountOverride s a o).getStorage a k = (slots.lookup k).getD 0 := by
   have hc : o.changesState = true := by simp [AccountOverride.changesState, h]
   simp only [State.getStorage, StorageMap.slot, applyAccountOverride, hc, ite_true, h,
-    StorageOverride.apply, Std.ExtTreeMap.getElem?_insert_self, Option.bind_some]
-  rw [foldl_setSlot_get _ hslots]
+    Std.ExtTreeMap.getElem?_insert_self, Option.bind_some]
+  rw [StorageOverride.getElem?_apply_full hslots]
   cases hl : slots.lookup k with
   | none => simp
   | some v => by_cases hv : v = 0#256 <;> simp [hv]

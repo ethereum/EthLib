@@ -1282,10 +1282,11 @@ theorem stateTransition_of_simulateBlock {chain chain' : BlockChain} {base : Rec
 section ZeroSlots
 
 open EthLib.Execution.State (State EMPTY_ACCOUNT)
+open EthLib.Cryptography.Hash.Keccak (keccak256)
 
-/-- A fold that keeps the entries of an address, drops them at the address, and keeps them out.
+/-- A fold removes the account and the storage of an address that start empty.
 
-It drops the empty account with the empty storage. -/
+Other addresses leave them, the entry of the address removes them, and none restores them. -/
 private theorem foldl_drops {α : Type} {a : Address} (F : State → Address × α → State)
     (keep : ∀ s x, x.1 ≠ a →
       (F s x).accounts[a]? = s.accounts[a]? ∧ (F s x).storage[a]? = s.storage[a]?)
@@ -1322,35 +1323,40 @@ private theorem foldl_drops {α : Type} {a : Address} (F : State → Address × 
         · exact hl
       exact ih hl' _ (k0.trans h0) (k1.trans h1)
 
-/-- From Spurious Dragon, an override that sets only zero slots creates no account.
+/-- From Spurious Dragon, an override of only zero slots that leaves an account empty creates none.
 
-The address has no account and no storage before, and the override sets no nonce, balance or code.
+The address has no account before.
 
-The slots come from `state` or from `stateDiff`. -/
+A nonce, a balance or a code that the override sets is 0, 0 or a code with the empty hash.
+
+The slots come from `state`, or from `stateDiff` over an empty storage. -/
 theorem overrideState_zero_slots {fork : Fork} (hf : .spuriousDragon ≤ fork) {before : State}
     {overrides : List (Address × AccountOverride)} (hnodup : (overrides.map (·.1)).Nodup)
     {a : Address} {o : AccountOverride} (hmem : (a, o) ∈ overrides)
-    (hacc : before.accounts[a]? = none) (hsto : before.storage[a]? = none)
-    (hn : o.nonce = none) (hb : o.balance = none) (hc : o.code = none)
-    {slots : List (Bytes32 × U256)}
-    (hs : o.storage = some (.full slots) ∨ o.storage = some (.diff slots))
+    (hacc : before.accounts[a]? = none) (hn : o.nonce.getD 0 = 0) (hb : o.balance.getD 0 = 0)
+    (hc : ∀ c ∈ o.code, keccak256 c = State.EMPTY_CODE_HASH) {slots : List (Bytes32 × U256)}
+    (hs : o.storage = some (.full slots) ∨
+      o.storage = some (.diff slots) ∧ before.storage.getD a ∅ = ∅)
     (hz : ∀ p ∈ slots, p.2 = 0) :
     (overrideState fork before overrides).accounts[a]? = none ∧
       (overrideState fork before overrides).storage[a]? = none := by
   -- The override of the address alone creates the empty account, with the empty storage.
   obtain ⟨st, hst, happly⟩ :
       ∃ st, o.storage = some st ∧ st.apply (before.storage.getD a ∅) = ∅ := by
-    have he : before.storage.getD a ∅ = ∅ := by
-      simp [Std.ExtTreeMap.getD_eq_getD_getElem?, hsto]
-    rcases hs with h | h
-    · exact ⟨_, h, by rw [he]; exact (StorageOverride.apply_zero_slots hz).1⟩
-    · exact ⟨_, h, by rw [he]; exact (StorageOverride.apply_zero_slots hz).2⟩
+    rcases hs with h | ⟨h, he⟩
+    · exact ⟨_, h, StorageOverride.apply_full_zero_slots hz _⟩
+    · exact ⟨_, h, by rw [he]; exact StorageOverride.apply_diff_zero_slots hz⟩
   have hchg : o.changesState = true := by simp [AccountOverride.changesState, hst]
   obtain ⟨m0, m1⟩ := applyOverrides_mem_maps before hnodup hmem
   have h0 : (applyOverrides before overrides).accounts[a]? = some EMPTY_ACCOUNT := by
     rw [m0]
-    simp [applyAccountOverride, hchg, hn, hb, hc, State.getAccountOptional, hacc]
-    rfl
+    have hcode : (o.code.map keccak256).getD State.EMPTY_CODE_HASH = State.EMPTY_CODE_HASH := by
+      cases hco : o.code with
+      | none => rfl
+      | some c => exact hc c hco
+    simp only [applyAccountOverride, hchg, ite_true, State.getAccountOptional, hacc,
+      Option.getD_none, Std.ExtTreeMap.getElem?_insert_self]
+    cases hno : o.nonce <;> cases hba : o.balance <;> simp_all [EMPTY_ACCOUNT]
   have h1 : (applyOverrides before overrides).storage[a]? = some ∅ := by
     rw [m1]
     simp [applyAccountOverride, hchg, hst, happly]
