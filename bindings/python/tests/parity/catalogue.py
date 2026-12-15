@@ -14,8 +14,6 @@ EXECUTION = "execution-specs/tests@v21.0.3/fixtures"
 # The devnet pre-releases of execution-spec-tests, by the suite name of their report.
 HEZE_DEVNET = "tests-heze-devnet"
 BOGOTA_DEVNET = "tests-bogota-devnet"
-# The Hegotá archive has a separate smoke test and is not in the full devnet catalogue.
-HEGOTA_DEVNET = "tests-hegota-devnet"
 DEVNETS = {
     HEZE_DEVNET: "execution-specs/tests-heze-devnet@v3.0.0/fixtures",
     BOGOTA_DEVNET: "execution-specs/tests-bogota-devnet@v2.0.0/fixtures",

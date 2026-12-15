@@ -51,7 +51,7 @@ from transactions.test_transactions import CHAIN_ID, FORK_OF_NETWORK
 from yaml_values import load as load_yaml
 
 from . import legacy, reorg
-from .catalogue import BOGOTA_DEVNET, BOGOTA_NETWORKS, HEGOTA_DEVNET, HEZE_DEVNET, Case
+from .catalogue import BOGOTA_DEVNET, BOGOTA_NETWORKS, HEZE_DEVNET, Case
 
 # The groups that no runner covers yet, with the pull requests of the plan that bring them.
 # A key is a runner, or a runner and a handler, of consensus-spec-tests.
@@ -282,11 +282,8 @@ def state_test_input(
     fixture = _fixture(root, case)
     (post,) = as_json_list(fixture, "post", case.fork)
     post = as_object(post)
-    fork = _STATE_TEST_FORK_OVERRIDES.get((case.suite, case.fork))
-    if fork is None:
-        fork = _NETWORK_FORK[case.fork]
     args = (
-        fork,
+        _NETWORK_FORK[case.fork],
         int(as_str(fixture, "config", "chainid"), 16),
         _hex(as_str(post, "txbytes")),
         pre_state(as_object(fixture, "pre")),
@@ -309,9 +306,15 @@ def check_state_test_receipt(
 
 
 def _state_test(root: Path, case: Case) -> None:
+    check_state_test(*state_test_input(root, case))
+
+
+def check_state_test(
+    args: tuple[str, int, bytes, bytes, bytes], post: dict[str, JsonValue]
+) -> None:
+    """Run the transaction of a state test and check its result against the fixture."""
     from ethlib.execution import transactions
 
-    args, post = state_test_input(root, case)
     if "expectException" in post:
         with pytest.raises(ValueError) as error:
             transactions.run(*args)
@@ -367,9 +370,6 @@ _NETWORK_FORK = {
     "BPO4": "bpo4",
     "Bogota": "provisional",
 }
-
-# Only the Hegotá state smoke tests use this override. The Bogota devnet keeps its provisional fork.
-_STATE_TEST_FORK_OVERRIDES = {(HEGOTA_DEVNET, "Bogota"): "hegota"}
 
 # The block exceptions of the blockchain tests, by the error of the state transition.
 _BLOCK_EXCEPTIONS = {
