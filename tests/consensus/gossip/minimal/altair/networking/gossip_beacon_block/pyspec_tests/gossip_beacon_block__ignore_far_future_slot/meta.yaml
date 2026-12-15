@@ -1,0 +1,11 @@
+topic: beacon_block
+blocks:
+- {block: 
+    block_0x33570af1c055639caaff25701b98e8468cde61cb8c8d38531f51aa3971a97605}
+messages:
+- {current_time_ms: 0, message: 
+    block_0xb92ac50c34932b23c366a53769c0e110661431f40fcc156c5a87c37902d83aa7, 
+    expected: ignore, reason: block is from a future slot}
+- {current_time_ms: 0, message: 
+    block_0xe165f06e1c626eae037843d8c09473b47500d23ccd68b637d73deac74856053e, 
+    expected: ignore, reason: block is from a future slot}

@@ -15,7 +15,8 @@ from .containers import FORKS
 CASES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork" / "minimal"
 
 # The forks of the beacon chain in order, each with an upgrade case to read a state from.
-# The Heze cases of the release hold EIP-7805, which Heze dropped, so Heze has none.
+# The Heze states of the release hold the PQ registrations of EIP-8483, which EthLib leaves out.
+# So the directory keeps no Heze upgrade case.
 ORDER = tuple(fork for fork in FORKS if fork != "heze")
 
 # Each query that a fork adds, with that fork; the key of the field in the state is the query.

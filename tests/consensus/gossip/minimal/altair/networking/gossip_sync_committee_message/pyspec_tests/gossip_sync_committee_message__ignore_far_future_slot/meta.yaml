@@ -1,0 +1,11 @@
+topic: sync_committee
+blocks:
+- {block: 
+    block_0x33570af1c055639caaff25701b98e8468cde61cb8c8d38531f51aa3971a97605}
+messages:
+- {current_time_ms: 0, subnet_id: 3, message: 
+    sync_committee_message_0x7e7df7db4966b5ee33a12e678d6eb3a1f5fe5b4f60b3161e1691101223bd5b9f,
+  expected: ignore, reason: message is not for the current slot}
+- {current_time_ms: 0, subnet_id: 3, message: 
+    sync_committee_message_0x782ff76fc7a615e226cbf1b7cf64ef0dae484ff54385e210404e0724c5f259ee,
+  expected: ignore, reason: message is not for the current slot}

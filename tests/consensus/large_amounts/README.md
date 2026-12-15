@@ -25,14 +25,18 @@ A step whose uint64 passes 2^64 - 1 is invalid, so such a case has no post state
 
 EthLib rejects each invalid case as an arithmetic overflow, and `bindings/python/tests/consensus/test_large_amounts.py` checks that.
 
+The directory keeps only the Deneb cases.
+The Heze states of the pinned release hold the PQ registrations of [EIP-8483](https://eips.ethereum.org/EIPS/eip-8483), which EthLib leaves out of Heze until [#2011](https://github.com/ethereum/EthLib/issues/2011) is decided.
+So EthLib cannot decode a Heze case yet, and the directory leaves out the Heze cases that the generator writes.
+
 ## How the cases were produced
 
 The test functions in `generator/large_amounts/` run on the executable specification of consensus-specs.
 The specification writes each case in the format of its operations and epoch processing tests.
 
 - Repository: [`ethereum/consensus-specs`](https://github.com/ethereum/consensus-specs)
-- Release: `v1.7.0-beta.5`
-- Commit: `36888ee87b0faa6ad7804b017a0184e8e6e6a1c6`
+- Release: `v1.7.0-beta.6`
+- Commit: `dbc6c68e3607c217009fcec8ef56db3461978ff7`
 
 In a checkout of that commit, link the generator in as a test package, build the specification and run the tests with reference output.
 Below, `$ETHLIB` is the root of an EthLib checkout and `$OUT` an empty directory.
@@ -45,6 +49,6 @@ PYTHONDONTWRITEBYTECODE=1 uv run pytest -p no:cacheprovider --preset=minimal \
   --reftests --reftests-output="$OUT" tests/core/pyspec/eth_consensus_specs/test/large_amounts
 ```
 
-Then copy the `minimal` directory of `$OUT` here; two runs give the same bytes.
+Then copy `minimal/deneb` of `$OUT` to `minimal/deneb` here; two runs give the same bytes.
 Each test function also checks its claim: its results are odd and above 2^53, or the step fails because a uint64 passes 2^64 - 1.
 The generator does not import EthLib.

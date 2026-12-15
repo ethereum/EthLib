@@ -16,7 +16,7 @@ from ethlib.networking import snappy
 from json_values import as_bool, as_int, as_list, as_object, as_str
 from raising import raises
 
-from .containers import FORKS
+from .containers import FORKS, PQ_DATA_XFAIL, holds_pq_data
 from .rejections import DECODE_ERROR
 from .test_data_column import replacements
 
@@ -50,17 +50,16 @@ SPECIFIED = (
     "electra",
     "fulu",
     "gloas",
+    "heze",
 )
-# The cases of Heze in the release still hold the inclusion lists of EIP-7805, which Heze dropped.
-#
-# So no case runs at Heze yet, and a topic's cases stop at Gloas or at their last fork below.
+# The topics whose cases stop before Heze, with their last fork.
 # Blob sidecars travel only at Deneb and Electra.
 LAST = {"blob_sidecar": "electra"}
 
 # The release archives that hold the cases.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.0-beta.5/minimal",
-    "mainnet": "consensus-specs/v1.7.0-beta.5/mainnet",
+    "minimal": "consensus-specs/v1.7.0-beta.6/minimal",
+    "mainnet": "consensus-specs/v1.7.0-beta.6/mainnet",
 }
 
 
@@ -83,7 +82,7 @@ def runs(fork: str, handler: str) -> bool:
         and topic in TOPICS
         and SPECIFIED.index(TOPICS[topic])
         <= SPECIFIED.index(fork)
-        <= SPECIFIED.index(LAST.get(topic, "gloas"))
+        <= SPECIFIED.index(LAST.get(topic, "heze"))
     )
 
 
@@ -394,7 +393,11 @@ def _archive_cases() -> list[pytest.ParameterSet]:
             fork, _, handler = case.relative_to(base).parts[:3]
             if runs(fork, handler):
                 path = f"{preset}/{case.relative_to(base).as_posix()}"
-                marks = [pytest.mark.archive(name), *disagreement(path)]
+                marks = [
+                    pytest.mark.archive(name),
+                    *disagreement(path),
+                    *([PQ_DATA_XFAIL] if holds_pq_data(fork, None) else []),
+                ]
                 cases.append(pytest.param(preset, fork, case, id=path, marks=marks))
     # An empty list would skip the test in silence, so a wrong path in an archive fails here.
     if not cases:
@@ -454,7 +457,7 @@ def test_unknown_topic():
     assert info.value.code == 0
 
 
-# The v1.7.0-beta.5 minimal fixtures supply the anchor states, blocks and valid gossip messages.
+# The v1.7.0-beta.6 minimal fixtures supply the anchor states, blocks and valid gossip messages.
 # The expected outcomes follow the untagged rule and tests in consensus-specs#5895.
 # The two slots are its far-future slots, whose start times do not fit in 64 bits.
 @pytest.mark.parametrize(

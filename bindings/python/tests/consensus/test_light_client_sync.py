@@ -174,16 +174,16 @@ def test_ranking_case(preset, fork, case):
 
 
 def test_every_fork_has_cases():
-    # Each fork to Gloas has its four single-fork sync cases, and the earlier ones add upgrades.
+    # Each fork to Gloas has its five single-fork sync cases, and the earlier ones add upgrades.
     # Heze has no case of its own.
     counts = {
-        "altair": 8,
-        "bellatrix": 11,
-        "capella": 10,
-        "deneb": 8,
-        "electra": 5,
-        "fulu": 6,
-        "gloas": 4,
+        "altair": 9,
+        "bellatrix": 12,
+        "capella": 11,
+        "deneb": 9,
+        "electra": 6,
+        "fulu": 7,
+        "gloas": 5,
         "heze": 0,
     }
     rankings = {**dict.fromkeys(SPECIFIED, 1), "heze": 0}

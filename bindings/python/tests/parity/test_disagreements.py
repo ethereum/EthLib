@@ -158,19 +158,46 @@ def test_case(outcome, monkeypatch, request, record_property):
     }
 
 
+# A valid Gloas block, which the tests below push one payload attestation past the limit.
 # Five payload attestations in the block and five withdrawals in the state give the same error.
-LIMIT_CASE = (
+VALID_CASE = (
     gossip.FILES
     / "minimal/gloas/networking/gossip_beacon_block/pyspec_tests"
-    / "gossip_beacon_block__reject_too_many_payload_attestations"
+    / "gossip_beacon_block__valid_block"
 )
 LIMIT_ERROR = "input rejected: EthLib.Serialization.Ssz.Err.overLimit 4 5"
+
+
+def _over_limit(signed: bytes) -> bytes:
+    """The signed Gloas block with zero payload attestations added up to five."""
+    # The block starts at byte 100, and its body at byte 84 of the block.
+    body = 184
+    # The last two offsets of the body start its payload attestations and its execution requests.
+    start, end = (int.from_bytes(signed[body + at : body + at + 4], "little") for at in (328, 332))
+    # A payload attestation holds 2 bytes of bits, 42 bytes of data and a signature of 96 bytes.
+    added = 5 * 140 - (end - start)
+    return (
+        signed[: body + 332]
+        + (end + added).to_bytes(4, "little")
+        + signed[body + 336 : body + end]
+        + bytes(added)
+        + signed[body + end :]
+    )
+
+
+def _limit_case(tmp_path: Path) -> Path:
+    """A copy of the valid case whose message holds five payload attestations."""
+    case = shutil.copytree(VALID_CASE, tmp_path / "case")
+    message = gossip.gossip_meta(case)["messages"][0]["message"]
+    signed = _over_limit(gossip.read(case, message))
+    (case / f"{message}.ssz_snappy").write_bytes(snappy.compress(signed))
+    return case
 
 
 @pytest.mark.parametrize("run", [gossip.run_case, publish.test_case], ids=["gossip", "publish"])
 def test_bad_anchor(tmp_path: Path, run: Callable[[str, str, Path], None]) -> None:
     """An anchor with the same error as the message must fail the case."""
-    case = shutil.copytree(LIMIT_CASE, tmp_path / "case")
+    case = _limit_case(tmp_path)
     meta = gossip.gossip_meta(case)
     anchor = meta["blocks"][0]["block"]
     message = meta["messages"][0]["message"]
@@ -182,10 +209,10 @@ def test_bad_anchor(tmp_path: Path, run: Callable[[str, str, Path], None]) -> No
 @pytest.mark.parametrize("operation", [False, True], ids=["blocks", "operation"])
 def test_bad_pre_state(tmp_path: Path, operation: bool) -> None:
     """A state with the same error as the block must fail the case."""
-    meta = gossip.gossip_meta(LIMIT_CASE)
-    signed = gossip.read(LIMIT_CASE, meta["messages"][0]["message"])
+    meta = gossip.gossip_meta(VALID_CASE)
+    signed = _over_limit(gossip.read(VALID_CASE, meta["messages"][0]["message"]))
     # The last variable field of this state is an empty list of 44-byte withdrawals.
-    pre = gossip.read(LIMIT_CASE, "state") + bytes(44 * 5)
+    pre = gossip.read(VALID_CASE, "state") + bytes(44 * 5)
     (tmp_path / "pre.ssz_snappy").write_bytes(snappy.compress(pre))
     if operation:
         # The operation takes the unsigned block, after its offset and signature.
@@ -204,7 +231,7 @@ def test_limit_in_one_of_two_messages(
     tmp_path: Path, run: Callable[[str, str, Path], None]
 ) -> None:
     """A decode error in a case of two messages names no message, so it is no mismatch."""
-    case = shutil.copytree(LIMIT_CASE, tmp_path / "case")
+    case = _limit_case(tmp_path)
     # The same over-limit message twice: the error could come from either one.
     head, _, messages = (case / "meta.yaml").read_text(encoding="utf-8").partition("messages:\n")
     (case / "meta.yaml").write_text(f"{head}messages:\n{messages}{messages}", encoding="utf-8")
@@ -214,9 +241,9 @@ def test_limit_in_one_of_two_messages(
 
 def test_limit_in_one_of_two_blocks(tmp_path: Path) -> None:
     """A decode error in a case of two blocks names no block, so it is no mismatch."""
-    meta = gossip.gossip_meta(LIMIT_CASE)
-    signed = gossip.read(LIMIT_CASE, meta["messages"][0]["message"])
-    (tmp_path / "pre.ssz_snappy").write_bytes(snappy.compress(gossip.read(LIMIT_CASE, "state")))
+    meta = gossip.gossip_meta(VALID_CASE)
+    signed = _over_limit(gossip.read(VALID_CASE, meta["messages"][0]["message"]))
+    (tmp_path / "pre.ssz_snappy").write_bytes(snappy.compress(gossip.read(VALID_CASE, "state")))
     (tmp_path / "meta.yaml").write_text("blocks_count: 2\n", encoding="utf-8")
     for index in range(2):
         (tmp_path / f"blocks_{index}.ssz_snappy").write_bytes(snappy.compress(signed))

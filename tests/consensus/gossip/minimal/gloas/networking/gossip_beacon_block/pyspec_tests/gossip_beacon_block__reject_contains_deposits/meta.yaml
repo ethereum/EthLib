@@ -1,8 +1,0 @@
-topic: beacon_block
-blocks:
-- {block: 
-    block_0x918b7ca270ce21670d51e686aeee56e658e58f920b5fdaa4ba38a892059d173b}
-messages:
-- {current_time_ms: 6500, message: 
-    block_0xf287b81359a47f0c74c05f0d99a823af56fafd50d6dec39e154cdd02b05ad8a7, 
-    expected: reject, reason: block must not contain deposits}
