@@ -16,6 +16,8 @@ from raising import raises
 # The BLS cases come from `ethereum/bls12-381-tests` v0.1.2.
 # They are `sign`, `verify`, `aggregate`, `fast_aggregate_verify` and `aggregate_verify`.
 # They also cover `deserialization_G1`, `deserialization_G2` and `hash_to_G2`.
+# The `eth_aggregate_pubkeys` and `eth_fast_aggregate_verify` cases have another source.
+# They come from the general tests of `ethereum/consensus-specs` v1.7.0-beta.6.
 # The `hash_to_curve` cases come from RFC 9380, Appendices J.10.1, K.1 and K.2.
 #
 # These tests write nothing, so the digests keep their upstream provenance.
@@ -81,6 +83,43 @@ def test_aggregate_verify(case: JsonValue) -> None:
     pks = [b(as_str(pk)) for pk in as_list(i, "pubkeys")]
     msgs = [b(as_str(m)) for m in as_list(i, "messages")]
     assert bls.aggregate_verify(pks, msgs, b(as_str(i, "signature"))) == as_bool(case, "output")
+
+
+# The error of each aggregation case without an output.
+# The list is empty, or its one key fails key validation: a bad encoding or the point at infinity.
+AGGREGATE_PUBKEYS_ERRORS = {
+    "eth_aggregate_pubkeys_empty_list": ("empty pubkey list", 1),
+    "eth_aggregate_pubkeys_infinity_pubkey": ("invalid pubkey at index 0", 3),
+    "eth_aggregate_pubkeys_x40_pubkey": ("invalid pubkey at index 0", 3),
+    "eth_aggregate_pubkeys_zero_pubkey": ("invalid pubkey at index 0", 3),
+}
+
+
+@pytest.mark.parametrize(
+    "name, case",
+    [
+        pytest.param(name, document, id=name)
+        for name, document in documents("bls", "eth_aggregate_pubkeys")
+    ],
+)
+def test_eth_aggregate_pubkeys(name: str, case: JsonValue) -> None:
+    pubkeys = [b(as_str(pk)) for pk in as_list(case, "input")]
+    if as_object(case)["output"] is None:
+        message, code = AGGREGATE_PUBKEYS_ERRORS[name]
+        with raises(bls.BlsError, message) as error:
+            bls.eth_aggregate_pubkeys(pubkeys)
+        assert error.value.code == code
+    else:
+        assert bls.eth_aggregate_pubkeys(pubkeys) == b(as_str(case, "output"))
+
+
+@pytest.mark.parametrize("case", cases("bls", "eth_fast_aggregate_verify"))
+def test_eth_fast_aggregate_verify(case: JsonValue) -> None:
+    # Unlike the plain verification, an empty key list accepts the G2 point at infinity.
+    i = as_object(case, "input")
+    pks = [b(as_str(pk)) for pk in as_list(i, "pubkeys")]
+    message, signature = b(as_str(i, "message")), b(as_str(i, "signature"))
+    assert bls.eth_fast_aggregate_verify(pks, message, signature) == as_bool(case, "output")
 
 
 @pytest.mark.parametrize("case", cases("hash_to_curve", "expand_message_xmd"))
