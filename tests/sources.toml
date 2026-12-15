@@ -284,6 +284,13 @@ url = "https://github.com/ethereum/execution-specs/releases/download/tests-bogot
 size = 1541726145
 sha256 = "ce07656975fdd80bd2308453ab0910487ec452e380f2562b54aec2cff988c441"
 
+[archives."execution-specs/tests-hegota-devnet@v0.1.0/fixtures"]
+repository = "ethereum/execution-specs"
+release = "tests-hegota-devnet@v0.1.0"
+url = "https://github.com/ethereum/execution-specs/releases/download/tests-hegota-devnet%40v0.1.0/fixtures_hegota-devnet.tar.gz"
+size = 1863606261
+sha256 = "481361a8c4e6accde005a3bf47bd14576a31c9dc331aa5d7bc9533c41a6e1f39"
+
 [archives."nist-cavp/gcmtestvectors"]
 source = "NIST CAVP"
 url = "https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/mac/gcmtestvectors.zip"
