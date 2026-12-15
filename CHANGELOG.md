@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a fork choice that adds the sampling columns of a node has a valid sidecar for each of them when it accepts a block or a payload with blobs ([#6388](https://github.com/ethereum/EthLib/pull/6388)).
+- In Lean, a fork choice that adds the sampling columns of a node gets a valid sidecar for each of them ([#6388](https://github.com/ethereum/EthLib/pull/6388)).
+  This holds when it accepts a block or a payload with blobs.
   `Consensus/Proofs/ForkChoice/Sampling.lean`: `Store.onBlock_sampling_of_withSampling` (new) proves this for a new Fulu block with blobs.
   `Store.onExecutionPayloadEnvelope_sampling_of_withSampling` (new) proves it from Gloas for an envelope whose stored bid has blobs.
   Each custody column that the custody search finds is among the sampling columns, so it is covered too.
