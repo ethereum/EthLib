@@ -579,6 +579,15 @@ def graftOf (topic : String) : Control :=
 def topicPeers (s : RouterState) (topic : String) : List PeerId :=
   (s.peerTopics.filter fun e => topic ∈ e.2).map (·.1)
 
+/-- The peers of a fanout entry that still announce the topic, in the order of the entry.
+
+v1.0 does not say when a peer that unsubscribes leaves `fanout[topic]`.
+
+By EthLib's choice, a join, a publish to the fanout and a heartbeat check the cached peers. -/
+def subscribedFanout (s : RouterState) (topic : String) (peers : List PeerId) : List PeerId :=
+  let members := topicPeers s topic
+  peers.filter (· ∈ members)
+
 /-- Whether this node may GRAFT a peer on a topic.
 
 The peer is not explicit, its score is not negative, and its backoff has ended. -/
@@ -598,7 +607,9 @@ def join (p : GossipsubParameters) (sel : Select) (standing : PeerId → Standin
   -- EthLib allows the join, and skips the peers in a backoff, so the mesh may be smaller.
   let ok := graftable standing now s topic
   -- Topic Membership, JOIN(topic): up to `D` peers, from `fanout[topic]` first.
-  let fromFanout := sel p.D ((peersOf s.fanout topic).filter ok)
+  --
+  -- By EthLib's choice, a fanout peer that does not announce the topic stays out of the mesh.
+  let fromFanout := sel p.D ((subscribedFanout s topic (peersOf s.fanout topic)).filter ok)
   -- With fewer than `D` of them, the mesh is filled from the other peers of the topic.
   let fromTopic := sel (p.D - fromFanout.length)
     ((topicPeers s topic).filter fun q => ok q && q ∉ fromFanout)
@@ -635,7 +646,9 @@ def leave (c : ClientChoices) (now : Nat) (topic : String) (s : RouterState) :
 
 /-- The peers that a message this node publishes goes to, before the explicit peers.
 
-The router keeps the fanout, and the time of this publish, only when it publishes to the fanout. -/
+The router keeps the fanout, and the time of this publish, only when it publishes to the fanout.
+
+By EthLib's choice, a fanout with no peer that still announces the topic counts as empty. -/
 def publishPeers (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
     (standing : PeerId → Standing) (now : Nat) (topic : String) (s : RouterState) :
     RouterState × List PeerId :=
@@ -656,9 +669,17 @@ def publishPeers (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
   else if topic ∈ s.topics then (s, mesh.filter ok)
   -- Otherwise the peers of `fanout[topic]`.
   --
+  -- By EthLib's choice, the peers that do not announce the topic leave it first.
+  --
   -- When it is empty, the router first chooses up to `D` peers of the topic and adds them to it.
+  --
+  -- By EthLib's choice, it counts as empty when none of its peers still announces the topic.
+  --
+  -- A peer below the publish threshold still counts.
+  --
+  -- It gets no message unless it is explicit.
   else
-    let fanout := match peersOf s.fanout topic with
+    let fanout := match subscribedFanout s topic (peersOf s.fanout topic) with
       | [] => sel p.D ((topicPeers s topic).filter ok)
       | peers => peers
     -- Fanout Maintenance: the router keeps the time of the last publish to the topic.
@@ -772,8 +793,10 @@ def fanoutAfter (p : GossipsubParameters) (sel : Select) (standing : PeerId → 
     -- A topic published to exactly the lifetime ago stays.
     if lastPublished s topic + p.fanout_ttl * 1000 < now then none
     else
-      -- EthLib drops the peers below the publish threshold, since a publish skips them.
-      let kept := peers.filter fun q => !(standing q).belowPublish
+      -- By EthLib's choice, the peers that do not announce the topic leave the fanout here.
+      --
+      -- EthLib also drops the peers below the publish threshold, since a publish skips them.
+      let kept := (subscribedFanout s topic peers).filter fun q => !(standing q).belowPublish
       -- If `|fanout[topic]| < D`, select `D - |fanout[topic]|` other peers of the topic to add.
       --
       -- EthLib takes neither explicit peers nor peers below the publish threshold, each once.

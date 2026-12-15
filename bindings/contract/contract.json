@@ -16344,7 +16344,7 @@
    "errors": [],
    "error_class": "GossipError",
    "docstring":
-   "The router after this node publishes a message, and where the message goes.\n\nThe arguments come in this order.\n\n- The name of a fork, whose rule gives the ID of the message, whatever the digest of its topic.\n- The payload cap, which the ID of the message takes.\n- The parameters, the client choices and the standing of some peers.\n- The time in milliseconds, the message and the state.\n\nOn a topic not joined, without flood publishing, an empty fanout takes the first peers.\n\nThey are peers of the topic, neither explicit nor below the publish threshold.\n\nClient choices outside the bounds of gossipsub v1.1 are rejected."},
+   "The router after this node publishes a message, and where the message goes.\n\nThe arguments come in this order.\n\n- The name of a fork, whose rule gives the ID of the message, whatever the digest of its topic.\n- The payload cap, which the ID of the message takes.\n- The parameters, the client choices and the standing of some peers.\n- The time in milliseconds, the message and the state.\n\nFor an unseen message on a topic not joined, with flood publishing off, EthLib uses the fanout.\n\nIt checks the cached peers, and keeps those that still announce the topic.\n\nIf none does, it selects the first eligible peers of the topic, up to `D`, if there are any.\n\nBy EthLib's choice, that selection follows the order of the peers in the state.\n\nAn eligible peer is neither explicit nor below the publish threshold.\n\nClient choices outside the bounds of gossipsub v1.1 are rejected."},
   {"summary":
    "The router after one heartbeat, and the control messages it sends.",
    "signature":

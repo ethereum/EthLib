@@ -76,11 +76,12 @@ It needs a lawful choice. -/
 theorem join_mesh_length (hsel : sel.Lawful) (h : topic ∉ s.topics) :
     (peersOf (join p sel standing now topic s).1.mesh topic).length ≤ p.D := by
   simp only [join, h, ↓reduceIte, Router.peersOf_setPeers]
-  have h1 := (hsel p.D ((peersOf s.fanout topic).filter (graftable standing now s topic))).2
-  have h2 := (hsel (p.D - (sel p.D ((peersOf s.fanout topic).filter
+  have h1 := (hsel p.D ((subscribedFanout s topic (peersOf s.fanout topic)).filter
+    (graftable standing now s topic))).2
+  have h2 := (hsel (p.D - (sel p.D ((subscribedFanout s topic (peersOf s.fanout topic)).filter
     (graftable standing now s topic))).length) ((topicPeers s topic).filter fun q =>
-      graftable standing now s topic q && decide (q ∉ sel p.D ((peersOf s.fanout topic).filter
-        (graftable standing now s topic))))).2
+      graftable standing now s topic q && decide (q ∉ sel p.D ((subscribedFanout s topic
+        (peersOf s.fanout topic)).filter (graftable standing now s topic))))).2
   rw [List.length_append]
   omega
 
@@ -98,6 +99,17 @@ theorem join_graftable (hsel : sel.Lawful) (h : topic ∉ s.topics) {q : PeerId}
     have := (List.mem_filter.mp this).2
     simpa using (Bool.and_eq_true_iff.mp this).1
 
+/-- Each peer of the mesh of a newly joined topic announces that topic.
+
+It needs a lawful choice. -/
+theorem join_mesh_topicPeers (hsel : sel.Lawful) (h : topic ∉ s.topics) {q : PeerId}
+    (hq : q ∈ peersOf (join p sel standing now topic s).1.mesh topic) : q ∈ topicPeers s topic := by
+  simp only [join, h, ↓reduceIte, Router.peersOf_setPeers] at hq
+  rcases List.mem_append.mp hq with hq | hq
+  · have := List.mem_filter.mp ((hsel _ _).1.subset hq)
+    simpa using (List.mem_filter.mp this.1).2
+  · exact (List.mem_filter.mp ((hsel _ _).1.subset hq)).1
+
 /-- Joining a topic keeps each mesh free of a repeated peer.
 
 It needs a lawful choice, and no mesh holding a peer twice before.
@@ -111,7 +123,7 @@ theorem join_mesh_nodup (hsel : sel.Lawful) (hf : (peersOf s.fanout topic).Nodup
   · simp only [join, hj, ↓reduceIte, Router.peersOf_setPeers]
     split
     · rw [List.nodup_append]
-      refine ⟨(hsel _ _).1.nodup (hf.filter _), (hsel _ _).1.nodup (ht.filter _),
+      refine ⟨(hsel _ _).1.nodup ((hf.filter _).filter _), (hsel _ _).1.nodup (ht.filter _),
         fun a ha b hb hab => ?_⟩
       subst hab
       have := (List.mem_filter.mp ((hsel _ _).1.subset hb)).2
@@ -280,8 +292,8 @@ private theorem publishPeers_fanout_nodup (hsel : sel.Lawful)
   · simpa [h1] using h t
   · by_cases h2 : topic ∈ s.topics
     · simpa [h1, h2] using h t
-    · have hq := h topic
-      generalize peersOf s.fanout topic = q at hq ⊢
+    · have hq : (subscribedFanout s topic (peersOf s.fanout topic)).Nodup := (h topic).filter _
+      generalize subscribedFanout s topic (peersOf s.fanout topic) = q at hq ⊢
       simp only [h1, h2, Bool.false_eq_true, ↓reduceIte, Router.peersOf_setPeers]
       split
       · cases q with
@@ -303,6 +315,53 @@ theorem publish_fanout_nodup (hsel : sel.Lawful) {m : Message} (ht : (topicPeers
     simp only [publish, hn', Bool.false_eq_true, ↓reduceIte]
     exact publishPeers_fanout_nodup p c sel standing now m.topic
       { s with seen := s.seen.insert now (msgId m), mcache := s.mcache.put (msgId m) m } hsel ht h t
+
+/-- What a publish to the fanout keeps in the fanout, and the peers it sends the message to.
+
+It needs a lawful choice, a message not in the seen cache, and a topic not joined.
+
+It also needs flood publishing to be off. -/
+theorem publish_fanout (hsel : sel.Lawful) {m : Message}
+    (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
+    (hf : c.floodPublish = false) (ht : m.topic ∉ s.topics) :
+    -- The fanout peers of the topic that still announce it, before the publish.
+    let cached := subscribedFanout s m.topic (peersOf s.fanout m.topic)
+    -- The peers of the topic that are neither explicit nor below the publish threshold.
+    let eligible := (topicPeers s m.topic).filter fun q =>
+      q ∉ s.explicit && !(standing q).belowPublish
+    -- The fanout peers of the topic after the publish.
+    let after := peersOf (publish p c sel standing msgId now m s).1.fanout m.topic
+    -- When some fanout peer still announces the topic, the fanout keeps exactly those peers.
+    (cached ≠ [] → after = cached) ∧
+    -- When none does, the fanout takes eligible peers, up to the target.
+    (cached = [] → after.Sublist eligible ∧ after.length = min p.D eligible.length) ∧
+    -- The message goes to the explicit peers, and to the fanout peers not below the threshold.
+    ∀ q, (q, m) ∈ (publish p c sel standing msgId now m s).2.forward ↔
+      q ∈ s.explicit ∨ q ∈ after ∧ (standing q).belowPublish = false := by
+  intro cached eligible after
+  -- The fanout that the publish keeps.
+  have hafter : after = match cached with
+      | [] => sel p.D eligible
+      | peers => peers := by
+    simp only [after, publish, hn, publishPeers, hf, ht, Bool.false_eq_true, ↓reduceIte,
+      Router.peersOf_setPeers]
+    rfl
+  refine ⟨fun hc => ?_, fun hc => ?_, fun q => ?_⟩
+  · rw [hafter]
+    clear_value cached
+    cases cached with
+    | nil => exact absurd rfl hc
+    | cons _ _ => rfl
+  · rw [hafter, hc]
+    exact hsel _ _
+  · have hfwd : (publish p c sel standing msgId now m s).2.forward =
+        (after.filter (fun q => q ∉ s.explicit && !(standing q).belowPublish) ++
+          s.explicit).map (·, m) := by
+      rw [hafter]
+      simp only [publish, hn, publishPeers, hf, ht, Bool.false_eq_true, ↓reduceIte]
+      rfl
+    rw [hfwd]
+    by_cases hx : q ∈ s.explicit <;> simp [hx]
 
 /-- A publish forwards only the message it publishes. -/
 theorem publish_forward_message {m m' : Message} {q : PeerId}
