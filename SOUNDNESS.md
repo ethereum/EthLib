@@ -11173,8 +11173,8 @@ So `Xmss.verify_eq_verify_keccakF` and `Sphincs.verify_eq_verify_keccakF` (`EthL
 lean-sphincs defines the leanSPHINCS that EIP-8141 takes, in `formal/Scheme/Spec.lean` at the pinned commit, and EthLib does not define it.
 The export `EthLib/Execution/Exports/LeanSphincs.lean` runs that definition's verification for the bindings, so their answer trusts it.
 It runs over lean-sphincs's own Keccak-f[1600], which `leanSphincs_keccakF1600_eq_keccakF` (`EthLib/Cryptography/Proofs/Hash/Keccak/LeanSphincs.lean`) proves equal to EthLib's `keccakF`.
-The scheme's oracles also answer coins and the inverse permutation, which its verification never asks for.
-The export answers both with fixed values, and no theorem proves that the verification asks for neither.
+The scheme's oracles also answer coins and the inverse permutation, which its verification, as written, never asks for.
+The export answers a coin with zero and an inverse query with its input, and no theorem proves that the verification asks for neither.
 The security of leanSPHINCS is stated in the random permutation model, and EthLib proves none of it.
 
 ### D3. The KZG trusted setup

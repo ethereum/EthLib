@@ -36,7 +36,7 @@ LEANVM_ROOT = "EthLib.Engine.Exports.LeanVM"
 # The second root of that library, the exports with the STARK stand-in of the PQ vectors.
 # It imports the first root, and only a property imports it.
 LEANVM_TEST_ROOT = "EthLib.Engine.Exports.PyspecStark"
-# Each export that imports leanVM, and the only export that may import it, if any.
+# Each post-quantum export, and the only export that may import it, if any.
 LEANVM_SOLE_IMPORTER: Final[Mapping[str, str | None]] = {
     module: LEANVM_ROOT for module in LEANVM_EXPORTS
 } | {

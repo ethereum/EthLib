@@ -85,8 +85,9 @@ public import EthLib.Cryptography.Proofs.HashSignatures
 public import EthLib.Cryptography.Proofs.Xmss
 -- leanVM's Keccak-f[1600] and Keccak-256 equal EthLib's.
 public import EthLib.Cryptography.Proofs.Hash.Keccak.LeanVM
+-- The Keccak-f[1600] of lean-sphincs equals EthLib's.
 public import EthLib.Cryptography.Proofs.Hash.Keccak.LeanSphincs
--- Each verification of leanXMSS and leanSPHINCS as deployed, over EthLib's Keccak-f[1600].
+-- leanVM's verifications of leanXMSS and leanSPHINCS, over EthLib's Keccak-f[1600].
 public import EthLib.Cryptography.Proofs.HashSignatures.Keccak
 
 /-!

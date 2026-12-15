@@ -81,7 +81,7 @@ VALID = [inputs(case) for _, case in CASES if verdict(case) is True] + [signing_
 
 
 def test_sizes_match_the_valid_cases() -> None:
-    # The scheme that EIP-8141 pins takes a 36-byte key, a 36-byte message and 5646 bytes.
+    # EIP-8141's scheme takes a 36-byte public key, a 36-byte message and a 5646-byte signature.
     assert (PUBLIC_KEY_LEN, MESSAGE_LEN, SIGNATURE_LEN) == (36, 36, 5646)
     assert {tuple(map(len, case)) for case in VALID} == {
         (PUBLIC_KEY_LEN, MESSAGE_LEN, SIGNATURE_LEN)

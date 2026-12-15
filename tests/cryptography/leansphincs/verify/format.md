@@ -40,7 +40,7 @@ python3 generate.py <lean-sphincs>/evm
 The script signs it again, and checks that its public key is the one of that file.
 
 Each case named `tampered` flips the low bit of the first byte of one field of that signature.
-`tampered_top_last_sibling` flips the last byte of the signature instead.
+`tampered_top_last_sibling` flips the low bit of the last byte of the signature instead.
 The counter is big-endian, so a `tampered` counter changes by `2^24`.
 
 `wrong_message` and `wrong_padding` flip the first and the last byte of the message.

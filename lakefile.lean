@@ -75,7 +75,7 @@ require «lean-xmss-security» from git "https://github.com/leanEthereum/leanVM"
 --
 -- It imports Mathlib, VCVio, Batteries and cslib.
 --
--- So only a module of the properties, or the leanSPHINCS export of `LeanVMExports`, may import it.
+-- So only a module of the properties, or the leanSPHINCS export for its scheme, may import it.
 --
 -- It pins older commits of VCVio and PolyFun, and Lake builds it against EthLib's two pins.
 require leansphincs from git "https://github.com/ethereum/lean-sphincs" @
@@ -189,7 +189,7 @@ lean_lib «Exports» where
 
 /-- The C exports that import leanVM's statement package or lean-sphincs, and with them Mathlib.
 
-leanVM defines leanXMSS and lean-sphincs leanSPHINCS, so these exports take each verification there.
+leanVM defines leanXMSS, lean-sphincs defines leanSPHINCS, and these exports run both.
 
 One root imports the module of each scheme, and holds the consensus exports that check leanXMSS.
 

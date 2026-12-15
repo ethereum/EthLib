@@ -55,7 +55,7 @@ The Engine API takes no payload from Hegotá, which adds proofs, so it keeps the
 structure ProofVerifiers where
   /-- Whether a leanSPHINCS signature of a message verifies under a public key.
 
-  The verifier passes a 36-byte key, a 36-byte message and a 5646-byte signature. -/
+  The verifier passes a 36-byte public key, a 36-byte message and a 5646-byte signature. -/
   leanSphincs : ByteArray → ByteArray → ByteArray → Bool
 
 /-- The checks that reject every proof, for a chain whose bindings supply none. -/

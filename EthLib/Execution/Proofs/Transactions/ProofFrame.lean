@@ -56,10 +56,11 @@ theorem proveWithProtocolVerifier_eq_true_iff {verifiers : ProofVerifiers} {addr
     simp [proveWithProtocolVerifier, protocolVerifierGas, d.symm]
   simp [proveWithProtocolVerifier, protocolVerifierGas, h1, h2]
 
-/-- The leanSPHINCS verifier accepts exactly a proof of 5682 bytes whose first 36 are a public key:
+/-- The leanSPHINCS verifier accepts a proof exactly when:
 
+- the proof is 5682 bytes, a 36-byte public key then a signature;
 - the claim key is the Keccak-256 hash of that public key;
-- the block's check accepts the rest as a signature of the message and four zero bytes. -/
+- the block's check accepts the signature of the message and four zero bytes. -/
 theorem leanSphincsVerifier_eq_true_iff {verifiers : ProofVerifiers} {key msg : Bytes32}
     {proof : ByteArray} :
     leanSphincsVerifier verifiers key msg proof = true ↔

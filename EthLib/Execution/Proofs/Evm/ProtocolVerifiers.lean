@@ -8,7 +8,7 @@ import all EthLib.Base.Exports.Result
 
 The specification takes the check of leanSPHINCS from the block environment.
 
-The exports of blocks, of one transaction and of JSON-RPC pass the scheme that EIP-8141 pins.
+The exports of blocks, of one transaction and of JSON-RPC pass the leanSPHINCS check of EIP-8141.
 -/
 
 @[expose] public section
@@ -59,19 +59,19 @@ theorem leanSphincsVerifyExport_error_of_size (publicKey message signature : Byt
     exact ⟨_, by simp [EthLib.Exports.rejectArgument, EthLib.Exports.toResult,
         Except.mapError]; exact ⟨rfl, rfl⟩⟩
 
-/-- The state transition export uses the reference leanSPHINCS check. -/
+/-- The state transition export uses the leanSPHINCS check of EIP-8141. -/
 theorem stateTransitionExport_eq :
     Blocks.Exports.stateTransitionExport =
       EthLib.Exports.pyExport (Blocks.Exports.stateTransitionOf Exports.leanSphincsChecks) :=
   rfl
 
-/-- The transaction run export uses the reference leanSPHINCS check. -/
+/-- The transaction run export uses the leanSPHINCS check of EIP-8141. -/
 theorem runExport_eq :
     Transactions.Exports.runExport =
       EthLib.Exports.pyExport (Transactions.Exports.runOf Exports.leanSphincsChecks) :=
   rfl
 
-/-- The JSON-RPC export uses the reference leanSPHINCS check. -/
+/-- The JSON-RPC export uses the leanSPHINCS check of EIP-8141. -/
 theorem serveExport_eq :
     Rpc.Exports.serveExport =
       EthLib.Exports.pyExport (Rpc.Exports.serveOf Exports.leanSphincsChecks) :=

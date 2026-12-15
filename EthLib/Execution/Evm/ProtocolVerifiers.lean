@@ -85,7 +85,7 @@ def secp256k1Verifier (key msg : Bytes32) (proof : ByteArray) : Bool :=
 
 The proof is the 36-byte public key, then the 5646-byte signature.
 
-The key of the claim is the Keccak-256 hash of that public key.
+It also checks that the claim key is the Keccak-256 hash of that public key.
 
 The block environment gives the check of the signature, on the message and four zero bytes. -/
 def leanSphincsVerifier (verifiers : ProofVerifiers) (key msg : Bytes32) (proof : ByteArray) :

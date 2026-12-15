@@ -3452,6 +3452,9 @@ Not yet released.
   `ProofVerifiers.leanSphincs` takes the public key, the message and the signature as byte arrays, and `LEANSPHINCS_SIGNATURE_LENGTH` is now 5646.
   `Execution/Exports/LeanSphincs.lean` imports `Scheme.Spec` of lean-sphincs, and its exports of blocks, of one transaction and of JSON-RPC pass `leanSphincsChecks` (new), which runs that scheme, in place of `ProofVerifiers.rejectAll`.
   `eth_leansphincs_verify` takes a 36-byte key, a 36-byte message and a 5646-byte signature, and answers the scheme's verdict.
+  `verifyLeanSphincs` and `keccakForward` (new) run that scheme with Keccak-f[1600] as its permutation.
+  `leanSphincsVerifyExport_error_of_size` takes the new sizes, and `stateTransitionExport_eq`, `runExport_eq` and `serveExport_eq` state `leanSphincsChecks`.
+  `Execution/Proofs/Transactions/HasClaim.lean` no longer imports `Execution/Proofs/Evm/ProtocolVerifiers.lean`.
   `leanSphincsVerifier_eq_true_iff`, `proveWithProtocolVerifier_size`, `proveClaim_leanSphincs_size`, `calldataFloor_ge_frames` and `processFrameTransaction_frames_le_gasUsed` state the new layout: 367808 gas of floor per frame of 5746 data bytes or more.
   `sphincsSizedFrames_le_33` becomes `sphincsSizedFrames_le_45`.
   `proveWithProtocolVerifier_leanSphincsChecks_iff` (new) characterizes a claim that the exported checks prove.

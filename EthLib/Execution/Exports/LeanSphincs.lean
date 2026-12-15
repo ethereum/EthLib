@@ -10,7 +10,7 @@ public import Scheme.Spec
 
 The check of leanSPHINCS for the protocol verifiers, and the C-ABI exports that pass it.
 
-[EIP-8141][eip-8141] takes leanSPHINCS from the scheme of lean-sphincs that the lakefile pins.
+[EIP-8141][eip-8141] takes leanSPHINCS from lean-sphincs at e03316d, which the lakefile pins.
 
 The check runs that scheme's verification, and EthLib writes no second implementation of it.
 
@@ -30,7 +30,7 @@ open OracleComp OracleSpec
 
 /-- The oracles of the scheme, with Keccak-f[1600] as the permutation.
 
-Its verification asks only for the permutation, so the answers to coins and inverses go unread. -/
+The scheme's verification asks only for the forward permutation, so coins and inverses go unread. -/
 def keccakForward : QueryImpl leanSphincs.Model.RandomPermutationOracles Id
   | .inl n => (0 : Fin (n + 1))
   | .inr (.forward x) => leanSphincs.Keccak.keccakF1600 x
@@ -41,7 +41,7 @@ def verifyLeanSphincs (publicKey message signature : ByteArray) : Bool :=
   Id.run (simulateQ keccakForward
     (leanSphincs.Spec.verify publicKey.data.toList message.data.toList signature.data.toList))
 
-/-- The checks that the execution exports pass, with the leanSPHINCS check above. -/
+/-- The checks that the execution exports pass, with the verification of lean-sphincs. -/
 def leanSphincsChecks : ProofVerifiers where
   leanSphincs := verifyLeanSphincs
 
@@ -63,7 +63,7 @@ def constSignatureLen (_ : Unit) : UInt64 := UInt64.ofNat LEANSPHINCS_SIGNATURE_
 
 /-! ## Verification -/
 
-/-- leanSPHINCS verification of a signature of a message under a public key, by the scheme alone.
+/-- leanSPHINCS verification of a 36-byte message, with no claim key and no padding.
 
 The public key and the message are 36 bytes each, and the signature is 5646 bytes.
 
