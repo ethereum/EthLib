@@ -1,4 +1,4 @@
-"""The catalogue that a parity test records, read back for the report."""
+"""The catalogue, shard counts and case identities that the parity tests record."""
 
 import dataclasses
 import json

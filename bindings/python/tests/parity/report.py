@@ -44,7 +44,7 @@ class Counts(TypedDict):
 # The outcomes that a run case can have.
 OUTCOMES: Final = ("passed", "disagreed", "failed")
 
-# Each case and its outcome, and the catalogue of each suite, as the tests record them.
+# The outcome counts and case identities of each row, and the catalogue of each suite.
 _outcomes: dict[str, Counter[str]] = defaultdict(Counter)
 _catalogue: dict[str, Row] = {}
 _identities: dict[str, list[str]] = defaultdict(list)
