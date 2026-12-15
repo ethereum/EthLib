@@ -12644,7 +12644,8 @@ On success it expects bytes, a 64-bit unsigned integer, a flag (`Bool` or `UInt8
 The generic converter must call an export that takes one Python value.
 A total export that C reads as bytes or as a string must return `ByteArray` or `String`, and any other use of it is allowed.
 The check follows direct calls, calls through the generic converter and results that initialize a local `lean_object*`.
-It rejects every other use of a fallible result, such as an alias, an argument of an unknown function or an assignment to a variable declared earlier.
+It rejects every other use of a fallible result.
+Such a use can be an alias, an argument of an unknown function or an assignment to a variable declared earlier.
 It reads the `eth_` names in the `.c` files of `bindings/python`, without headers and without expanding macros.
 It checks neither the body of the reader nor the use of each tag and field in C, and no theorem checks the compiler's layout.
 

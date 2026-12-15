@@ -11,9 +11,7 @@ It writes C constructor tags and docstrings, the contract as JSON and the extens
 
 It also writes the modules of the Python type aliases and records, which the stub imports.
 
-With `--check`, it writes nothing, and fails when a file differs from what it would write.
-
-It then also checks the C readers of results against the export types.
+With `--check`, it writes nothing, rejects stale files and checks C readers against export types.
 -/
 
 open Lean Meta
