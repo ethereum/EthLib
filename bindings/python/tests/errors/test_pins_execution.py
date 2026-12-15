@@ -499,10 +499,7 @@ ACCOUNT_ANSWER = {
         pytest.param(
             ChainError,
             0,
-            (
-                "a blob schedule needs target ≤ max, 0 < max, "
-                "0 < update fraction and a blob gas of max below 2^64"
-            ),
+            "a blob schedule breaks a bound: EthLib.Base.BlobScheduleError.targetAboveMax",
             lambda: chain.active_fork({**CONFIG, "blobSchedules": [["time", 0, 7, 6, 1]]}, 0, 0),
             id="chain-schedule-bounds",
         ),
@@ -616,7 +613,7 @@ ACCOUNT_ANSWER = {
         pytest.param(
             ChainError,
             1,
-            "execution config: EthLib.Base.ExecutionConfig.ConfigError.notObject",
+            "execution config: EthLib.Base.ChainConfig.File.Error.configNotObject",
             # A wrong type on purpose: the test asserts the runtime rejection.
             lambda: chain.execution_blob_schedule(CONFIG, 5, 0, 0),  # ty: ignore[invalid-argument-type]
             id="chain-execution-config",

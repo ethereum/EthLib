@@ -45,19 +45,19 @@ private theorem QuietStep.blsChange {fork : Fork} {electra : .pectra ≤ fork}
       (run.validator.withdrawalCredentials[0] == COMPOUNDING_WITHDRAWAL_PREFIX[0]) = false := by
     rw [bls]
     decide
-  have first : (executionCredentials signed.message.toExecutionAddress)[0] =
+  have first : (eth1WithdrawalCredentials signed.message.toExecutionAddress)[0] =
       ETH1_ADDRESS_WITHDRAWAL_PREFIX[0] := by
-    simp [executionCredentials]
-  have new : ((executionCredentials signed.message.toExecutionAddress)[0] ==
+    simp [eth1WithdrawalCredentials]
+  have new : ((eth1WithdrawalCredentials signed.message.toExecutionAddress)[0] ==
       COMPOUNDING_WITHDRAWAL_PREFIX[0]) = false := by
     rw [first]
     decide
   -- An opaque name for the new credentials keeps unification from computing them.
-  generalize executionCredentials signed.message.toExecutionAddress = credentials at set new
-  have cap : withdrawalMaxEffectiveBalance preset fork
+  generalize eth1WithdrawalCredentials signed.message.toExecutionAddress = credentials at set new
+  have cap : maxEffectiveBalanceAtFork preset fork
         { run.validator with withdrawalCredentials := credentials } =
-      withdrawalMaxEffectiveBalance preset fork run.validator := by
-    simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance,
+      maxEffectiveBalanceAtFork preset fork run.validator := by
+    simp only [maxEffectiveBalanceAtFork, getMaxEffectiveBalance,
       hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, old, new]
   have registry := RegistryStep.set read set rfl rfl cap id ⟨fun _ => rfl, fun _ => rfl⟩
     (.inl rfl) (fun _ _ => rfl) (ordered run.validator (Array.mem_of_getElem? read)) ordered
@@ -133,13 +133,12 @@ theorem runFacts_blsChanges {x : ForkedBeaconState preset} {fork : Fork}
     (ok : processBlsToExecutionChanges config checks a body = .ok b) :
     getCurrentEpoch b = getCurrentEpoch a ∧
     (BalancesMatch a → ExitsOrdered a → RegistryLifecycle x.state a →
-      BalancesMatch b ∧ ExitsOrdered b ∧ RegistryLifecycle x.state b) := by
-  unfold processBlsToExecutionChanges at ok
-  rw [← Array.foldlM_toList] at ok
-  exact runFacts_of_frame
-      (BlockFrame.foldlM (fun _ _ _ one => frame_processBlsToExecutionChange one) ok)
-    (RegistryLifecycle.foldlM (fun _ _ _ one => registryLifecycle_processBlsToExecutionChange one)
-          ok)
+      BalancesMatch b ∧ ExitsOrdered b ∧ RegistryLifecycle x.state b) :=
+  runFacts_of_frame
+    (processBlsToExecutionChanges_step_of BlockFrame BlockFrame.refl
+      (fun one two => one.trans two) frame_processBlsToExecutionChange ok)
+    (processBlsToExecutionChanges_step_of RegistryLifecycle RegistryLifecycle.refl
+      (fun one two => one.trans two) registryLifecycle_processBlsToExecutionChange ok)
 
 theorem runFacts_consolidationRequest {x : ForkedBeaconState preset} {fork : Fork}
     {electra : .pectra ≤ fork} {a b : BeaconState preset fork} {request : ConsolidationRequest}
@@ -279,7 +278,7 @@ private theorem epochInput_facts {g x u : ForkedBeaconState preset}
           v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
             v.withdrawableEpoch.toNat) ∧
       (∀ v ∈ s.validators.data,
-        v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset u.fork v) ∧
+        v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset u.fork v) ∧
       (∀ electra : .pectra ≤ u.fork, ∀ c ∈ (s.pendingConsolidations electra).data.toList,
         c.sourceIndex ≠ c.targetIndex) ∧
       RegistryLifecycle x.state s ∧ getCurrentEpoch x.state ≤ getCurrentEpoch s ∧
@@ -353,7 +352,7 @@ private theorem reservedReplay_slot_inside {x u v : ForkedBeaconState preset} {h
   have notLast := nonlast run.next run.nextOk
   -- Inside an epoch the epoch step keeps the cached state.
   have epochedEq := run.epochedOk
-  rw [epochIfLast_of_inside notLast, Except.ok.injEq] at epochedEq
+  rw [processEpochIfLastSlot_of_inside notLast, Except.ok.injEq] at epochedEq
   rw [AdvanceSlotRun.result, ← epochedEq] at advancedEq
   -- No upgrade is due off the first slot of an epoch.
   have notDue : upgradeDue config (⟨fork, advanced⟩ : ForkedBeaconState preset) = false := by
@@ -506,7 +505,7 @@ private theorem reservedReplay_slot_last {g x : ForkedBeaconState preset} {fork 
   -- The queue is the actual pending queue, so it inherits the run's queue facts.
   have queueEq : queue.map (·.entry) = (cached.pendingConsolidations electra).data.toList := by
     rw [cachedErasure]
-    simp only [pendingQueue, electra, ↓reduceDIte]
+    simp only [pendingQueue, fundingSources, electra, ↓reduceDIte]
   have entryOf : ∀ tag ∈ queue, tag.entry ∈ (cached.pendingConsolidations electra).data.toList :=
     fun tag member => queueEq ▸ List.mem_map_of_mem member
   have unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup := by
@@ -704,7 +703,7 @@ private theorem reservedReplay_slotStep :
   obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
   have sum : run.next.toNat = s.slot.toNat + 1 := run.next_toNat
   have checked : addChecked s.slot 1 = .ok run.next := run.nextOk
-  obtain ⟨last, epochedOk⟩ | ⟨last, _⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨last, epochedOk⟩ | ⟨last, _⟩ := processEpochIfLastSlot_cases run.epochedOk
   · obtain ⟨middle, headTrace, _⟩ := processEpoch_suffix_framePath epochedOk
     have middleOk : epochBeforePayments config checks run.cached = .ok middle :=
       (epochBeforePayments_eq_run config checks run.cached).trans
@@ -891,7 +890,7 @@ theorem reservedReplay_switchToCompounding {fork : Fork} {s t : BeaconState pres
   -- The pending consolidations, and so the tagged queue, are unchanged.
   have sameQueue :
       pendingQueue (⟨fork, t⟩ : ForkedBeaconState preset) = pendingQueue ⟨fork, s⟩ := by
-    simp only [pendingQueue, electra, ↓reduceDIte,
+    simp only [pendingQueue, fundingSources, electra, ↓reduceDIte,
       (switchToCompoundingValidator_consolidationQueues ok).1]
   have erasureT : QueueErasure queue (pendingQueue ⟨fork, t⟩) := by
     rw [sameQueue]
@@ -1164,10 +1163,7 @@ private theorem processDeposit_electra_shape {fork : Fork} {a b : BeaconState pr
   · exact ⟨rfl, rfl, rfl, rfl, .inl ⟨rfl, rfl⟩⟩
   -- A new key with a valid signature: one validator is appended, with no balance.
   · obtain ⟨validators, balances⟩ := addValidatorToRegistry_push added matched
-    have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
-    simp only [addValidatorToRegistry, altair, ↓reduceDIte, addValidatorToRegistryAltair,
-      liftAccessor_ok, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at added
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := added
+    obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok added
     refine ⟨rfl, rfl, rfl, rfl, .inr ⟨_, validators, balances, ?_, rfl, rfl, rfl, rfl⟩⟩
     -- The new validator is built from an amount of 0.
     apply UInt64.toNat_inj.mp
@@ -1280,7 +1276,7 @@ theorem operationReplay_deposit {x : ForkedBeaconState preset} {high : Nat}
     exact reserveA
   have queueSame : pendingQueue (⟨fork, b⟩ : ForkedBeaconState preset) =
       pendingQueue ⟨fork, a⟩ := by
-    simp only [pendingQueue, electra, ↓reduceDIte, pending]
+    simp only [pendingQueue, fundingSources, electra, ↓reduceDIte, pending]
   have erasureT : QueueErasure queue (pendingQueue ⟨fork, b⟩) := by
     rw [queueSame]
     exact erasure

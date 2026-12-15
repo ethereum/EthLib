@@ -474,21 +474,21 @@ private theorem pending_of_apply {remote : Bool} {id : UInt32} {s s' : Stream} {
 
 /-- An accepted frame keeps the backlog within its bound. -/
 theorem step_backlog {remote : Bool} {session after : Session} {frame : Frame}
-    (h : step remote session frame = .ok after) (hb : session.backlog ≤ ackBacklog) :
-    after.backlog ≤ ackBacklog := by
+    (h : step remote session frame = .ok after) (hb : session.backlog ≤ maxAckBacklog) :
+    after.backlog ≤ maxAckBacklog := by
   rcases (step_spec h).2 with ⟨_, _, _, hb', _⟩ | ⟨s, s', hkind, _, _, _, hap, rfl⟩ |
       ⟨s', hkind, _, _, hsyn, _, _, hap, ⟨_, _, rfl⟩ | ⟨hnr, rfl⟩⟩
   · rw [hb']; exact hb
   · rw [put_eq]
-    show session.backlog - pendingOne (some s) + _ ≤ ackBacklog
+    show session.backlog - pendingOne (some s) + _ ≤ maxAckBacklog
     have hmono := pending_of_apply hkind hap
     unfold pendingOne
     cases hp : s'.pending
     · simp; omega
-    · simp [hmono hp, ackBacklog] at hb ⊢; split <;> omega
+    · simp [hmono hp, maxAckBacklog] at hb ⊢; split <;> omega
   · rw [(opened_fields ..).2.2]; exact hb
   · rw [put_eq, (opened_fields ..).2.2]
-    show session.backlog - pendingOne none + _ ≤ ackBacklog
+    show session.backlog - pendingOne none + _ ≤ maxAckBacklog
     cases hp : s'.pending
     · simp [pendingOne]; omega
     · -- A stream that waits for an answer was opened by the peer, without RST.
@@ -510,17 +510,17 @@ theorem step_backlog {remote : Bool} {session after : Session} {frame : Frame}
       split <;> omega
 
 /-- A stream is closed iff its ID is nonzero, out of the table, and at most its mark. -/
-theorem closed_eq_true {session : Session} {id : UInt32} :
-    session.closed id = true ↔ id ≠ 0 ∧ session.find? id = none ∧ id ≤ session.mark id := by
-  unfold Session.closed Session.find?
+theorem isClosedId_eq_true {session : Session} {id : UInt32} :
+    session.isClosedId id = true ↔ id ≠ 0 ∧ session.find? id = none ∧ id ≤ session.mark id := by
+  unfold Session.isClosedId Session.find?
   rw [Std.TreeMap.contains_eq_isSome_getElem?]
   cases session.streams[id]? <;> simp
 
 /-- A finished stream put under a nonzero ID at most its mark is closed. -/
-theorem closed_put_of_finished {session : Session} {id : UInt32} {old : Option Stream}
+theorem isClosedId_put_of_finished {session : Session} {id : UInt32} {old : Option Stream}
     {s : Stream} (hz : id ≠ 0) (hle : id ≤ session.mark id) (hfin : s.finished = true) :
-    (session.put id old s).closed id = true := by
-  rw [closed_eq_true, find?_put_self, mark_put, hfin]
+    (session.put id old s).isClosedId id = true := by
+  rw [isClosedId_eq_true, find?_put_self, mark_put, hfin]
   exact ⟨hz, rfl, hle⟩
 
 /-- Every stream of the table is unfinished, with a nonzero ID at most its mark. -/
@@ -528,11 +528,11 @@ def TableOpen (session : Session) : Prop :=
   ∀ id s, session.find? id = some s → s.finished = false ∧ id ≠ 0 ∧ id ≤ session.mark id
 
 /-- An accepted frame keeps every closed stream closed. -/
-theorem step_closed {remote : Bool} {session after : Session} {frame : Frame}
-    (h : step remote session frame = .ok after) {id : UInt32} (hc : session.closed id = true) :
-    after.closed id = true := by
-  obtain ⟨hz, hn, hle⟩ := closed_eq_true.1 hc
-  refine closed_eq_true.2 ⟨hz, ?_, UInt32.le_trans hle (step_mark h id)⟩
+theorem step_isClosedId {remote : Bool} {session after : Session} {frame : Frame}
+    (h : step remote session frame = .ok after) {id : UInt32} (hc : session.isClosedId id = true) :
+    after.isClosedId id = true := by
+  obtain ⟨hz, hn, hle⟩ := isClosedId_eq_true.1 hc
+  refine isClosedId_eq_true.2 ⟨hz, ?_, UInt32.le_trans hle (step_mark h id)⟩
   by_cases hne : id ≠ frame.streamId
   · rw [step_find?_of_ne h hne, hn]
   rw [Classical.not_not] at hne
@@ -549,7 +549,7 @@ Then the frame took the stream of the table, or a new one that it opened. -/
 theorem step_on {remote : Bool} {session after : Session} {frame : Frame} {id : UInt32}
     (h : step remote session frame = .ok after) (hinv : TableOpen session)
     (hon : (frame.kind = .data ∨ frame.kind = .windowUpdate) ∧ frame.streamId = id) :
-    after.closed id = true ∨ ∃ s0 s', (session.find? id = some s0 ∨
+    after.isClosedId id = true ∨ ∃ s0 s', (session.find? id = some s0 ∨
       (session.find? id = none ∧ s0 = { localOpened := !remote })) ∧
       s0.apply remote id frame = .ok s' ∧ s'.finished = false ∧ after.find? id = some s' := by
   obtain ⟨hkind, rfl⟩ := hon
@@ -561,21 +561,21 @@ theorem step_on {remote : Bool} {session after : Session} {frame : Frame} {id : 
     have hc : after.isClient = session.isClient := (step_spec h).1
     have hmark : after.mark frame.streamId = session.mark frame.streamId := by
       simp [Session.mark, Session.ownsId, hc, hl, hr]
-    refine closed_eq_true.2 ⟨hz, ?_, hmark ▸ hle⟩
+    refine isClosedId_eq_true.2 ⟨hz, ?_, hmark ▸ hle⟩
     simp [Session.find?, hstr] at hf ⊢; exact hf
   · cases hfin : s'.finished
     · right
       refine ⟨s, s', Or.inl hf, hap, hfin, ?_⟩
       rw [find?_put_self, hfin]; rfl
-    · exact Or.inl (closed_put_of_finished hz (hinv _ s hf).2.2 hfin)
+    · exact Or.inl (isClosedId_put_of_finished hz (hinv _ s hf).2.2 hfin)
   · left
-    refine closed_eq_true.2 ⟨hz, by rw [find?_opened, hf], ?_⟩
+    refine isClosedId_eq_true.2 ⟨hz, by rw [find?_opened, hf], ?_⟩
     rw [mark_opened hpar]; simp
   · cases hfin : s'.finished
     · right
       refine ⟨_, s', Or.inr ⟨hf, rfl⟩, hap, hfin, ?_⟩
       rw [find?_put_self, hfin]; rfl
-    · refine Or.inl (closed_put_of_finished hz ?_ hfin)
+    · refine Or.inl (isClosedId_put_of_finished hz ?_ hfin)
       rw [mark_opened hpar]; simp
 
 /-- An accepted frame that is not on a stream leaves that stream as it was. -/
@@ -596,7 +596,7 @@ theorem step_find?_of_not_on {remote : Bool} {session after : Session} {frame : 
 theorem step_rst {remote : Bool} {session after : Session} {frame : Frame} {id : UInt32}
     (h : step remote session frame = .ok after) (hinv : TableOpen session)
     (hon : (frame.kind = .data ∨ frame.kind = .windowUpdate) ∧ frame.streamId = id)
-    (hr : frame.hasFlag rst = true) : after.closed id = true := by
+    (hr : frame.hasFlag rst = true) : after.isClosedId id = true := by
   rcases step_on h hinv hon with hc | ⟨s0, s', _, hap, hfin, _⟩
   · exact hc
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, r1, r2, _⟩ := apply_spec hon.1 hap
@@ -610,10 +610,10 @@ theorem step_flag_keep {remote : Bool} {session after : Session} {frame : Frame}
     (flag : Stream → Bool)
     (hmono : (frame.kind = .data ∨ frame.kind = .windowUpdate) →
       ∀ s s', s.apply remote id frame = .ok s' → flag s = true → flag s' = true)
-    (hs : session.closed id = true ∨ ∃ s, session.find? id = some s ∧ flag s = true) :
-    after.closed id = true ∨ ∃ s, after.find? id = some s ∧ flag s = true := by
+    (hs : session.isClosedId id = true ∨ ∃ s, session.find? id = some s ∧ flag s = true) :
+    after.isClosedId id = true ∨ ∃ s, after.find? id = some s ∧ flag s = true := by
   rcases hs with hc | ⟨s, hf, hfl⟩
-  · exact Or.inl (step_closed h hc)
+  · exact Or.inl (step_isClosedId h hc)
   by_cases hon : (frame.kind = .data ∨ frame.kind = .windowUpdate) ∧ frame.streamId = id
   · rcases step_on h hinv hon with hc | ⟨s0, s', hs0, hap, _, hf'⟩
     · exact Or.inl hc
@@ -629,7 +629,7 @@ A stream out of the table counts with the first window, or with none once it is 
 def sendRoom (session : Session) (id : UInt32) : Nat :=
   match session.find? id with
   | some s => s.sendWindow
-  | none => if session.closed id then 0 else initialWindow
+  | none => if session.isClosedId id then 0 else initialWindow
 
 /-- A frame that leaves a stream as it was leaves at most the room it had. -/
 private theorem sendRoom_le_of_find? {remote : Bool} {session after : Session} {frame : Frame}
@@ -640,9 +640,9 @@ private theorem sendRoom_le_of_find? {remote : Bool} {session after : Session} {
   cases session.find? id with
   | some s => exact Nat.le_refl _
   | none =>
-    cases hc : session.closed id
+    cases hc : session.isClosedId id
     · simp only [Bool.false_eq_true, ite_false]; split <;> simp [initialWindow]
-    · simp [step_closed h hc]
+    · simp [step_isClosedId h hc]
 
 /-- An accepted frame leaves the room of a stream at most its old value plus a delta.
 
@@ -677,22 +677,22 @@ theorem step_window {remote : Bool} {session after : Session} {frame : Frame}
       rw [find?_put_self]
       cases hfin : s'.finished
       · simp
-      · simp [closed_put_of_finished hz (hinv _ s hf).2.2 hfin]
+      · simp [isClosedId_put_of_finished hz (hinv _ s hf).2.2 hfin]
     rw [hb]
     simp only [and_true, true_and] at hw ⊢
     omega
   · have ha : sendRoom (opened session remote frame.streamId) frame.streamId = 0 := by
-      have hc : (opened session remote frame.streamId).closed frame.streamId = true :=
-        closed_eq_true.2 ⟨hz, by rw [find?_opened, hf], by rw [mark_opened hpar]; simp⟩
+      have hc : (opened session remote frame.streamId).isClosedId frame.streamId = true :=
+        isClosedId_eq_true.2 ⟨hz, by rw [find?_opened, hf], by rw [mark_opened hpar]; simp⟩
       simp [sendRoom, find?_opened, hf, hc]
     rw [ha, hrem]
     simp
   · have hw := (apply_spec hkind hap).2.2.2.2.2.2.2.2.2.2.2.2.2
     have hb : sendRoom session frame.streamId = initialWindow := by
-      have hc : session.closed frame.streamId = false := by
-        cases hc : session.closed frame.streamId
+      have hc : session.isClosedId frame.streamId = false := by
+        cases hc : session.isClosedId frame.streamId
         · rfl
-        · obtain ⟨_, _, hle⟩ := closed_eq_true.1 hc
+        · obtain ⟨_, _, hle⟩ := isClosedId_eq_true.1 hc
           rw [UInt32.lt_iff_toNat_lt] at hlt; rw [UInt32.le_iff_toNat_le] at hle; omega
       simp [sendRoom, hf, hc]
     have ha : sendRoom ((opened session remote frame.streamId).put frame.streamId none s')
@@ -704,7 +704,7 @@ theorem step_window {remote : Bool} {session after : Session} {frame : Frame}
       · have hle :
             frame.streamId ≤ (opened session remote frame.streamId).mark frame.streamId := by
           rw [mark_opened hpar]; simp
-        simp [closed_put_of_finished hz hle hfin]
+        simp [isClosedId_put_of_finished hz hle hfin]
     rw [hb]
     simp only [and_true, true_and] at hw ⊢
     simp only [initialWindow] at hw ⊢
@@ -719,7 +719,7 @@ theorem step_fin {remote : Bool} {session after : Session} {frame : Frame} {id :
     (h : step remote session frame = .ok after) (hinv : TableOpen session)
     (hon : (frame.kind = .data ∨ frame.kind = .windowUpdate) ∧ frame.streamId = id)
     (hf : frame.hasFlag fin = true) :
-    after.closed id = true ∨ ∃ s, after.find? id = some s ∧ finFlag remote s = true := by
+    after.isClosedId id = true ∨ ∃ s, after.find? id = some s ∧ finFlag remote s = true := by
   rcases step_on h hinv hon with hc | ⟨s0, s', _, hap, _, hs'⟩
   · exact Or.inl hc
   · obtain ⟨_, _, _, _, _, _, _, _, _, f1, f2, _⟩ := apply_spec hon.1 hap
@@ -850,10 +850,10 @@ theorem run_counted (events : List (Bool × Frame)) :
   run_induct _ (fun _ _ _ _ hs hp => step_counted hs hp) events
 
 /-- A run of accepted frames keeps every closed stream closed. -/
-theorem run_closed (events : List (Bool × Frame)) {id : UInt32} :
+theorem run_isClosedId (events : List (Bool × Frame)) {id : UInt32} :
     ∀ {session after : Session}, run session events = .ok after →
-    session.closed id = true → after.closed id = true :=
-  run_induct _ (fun _ _ _ _ hs hp => step_closed hs hp) events
+    session.isClosedId id = true → after.isClosedId id = true :=
+  run_induct _ (fun _ _ _ _ hs hp => step_isClosedId hs hp) events
 
 /-- The table of a new session has no stream. -/
 theorem find?_empty (isClient : Bool) (id : UInt32) :
@@ -870,11 +870,11 @@ theorem tableOpen_empty (isClient : Bool) : TableOpen { isClient } := by
 theorem counted_empty (isClient : Bool) : ({ isClient } : Session).Counted := rfl
 
 /-- A new session has no closed stream. -/
-theorem closed_empty (isClient : Bool) (id : UInt32) :
-    ({ isClient } : Session).closed id = false := by
-  cases hc : ({ isClient } : Session).closed id
+theorem isClosedId_empty (isClient : Bool) (id : UInt32) :
+    ({ isClient } : Session).isClosedId id = false := by
+  cases hc : ({ isClient } : Session).isClosedId id
   · rfl
-  · obtain ⟨hz, _, hle⟩ := closed_eq_true.1 hc
+  · obtain ⟨hz, _, hle⟩ := isClosedId_eq_true.1 hc
     have h0 : ({ isClient } : Session).mark id = 0 := by
       unfold Session.mark; split <;> rfl
     rw [h0, UInt32.le_iff_toNat_le] at hle
@@ -980,16 +980,17 @@ theorem send_window {isClient : Bool} {events : List (Bool × Frame)} {after : S
     sentData id events ≤ initialWindow + receivedDeltas id events := by
   have h1 := run_window events id h (tableOpen_empty isClient)
   have h0 : sendRoom { isClient } id = initialWindow := by
-    simp [sendRoom, find?_empty, closed_empty]
+    simp [sendRoom, find?_empty, isClosedId_empty]
   omega
 
 /-- Along accepted frames from an empty session, a frame with RST on a stream leaves it closed. -/
-theorem closed_of_rst {isClient : Bool} {events : List (Bool × Frame)} {after : Session}
+theorem isClosedId_of_rst {isClient : Bool} {events : List (Bool × Frame)} {after : Session}
     (h : run { isClient } events = .ok after) {id : UInt32}
-    (hex : ∃ e ∈ events, OnStream id e.2 ∧ e.2.hasFlag rst = true) : after.closed id = true := by
+    (hex : ∃ e ∈ events, OnStream id e.2 ∧ e.2.hasFlag rst = true) :
+    after.isClosedId id = true := by
   suffices ∀ (events : List (Bool × Frame)) (session : Session), run session events = .ok after →
       TableOpen session → (∃ e ∈ events, OnStream id e.2 ∧ e.2.hasFlag rst = true) →
-      after.closed id = true from this events _ h (tableOpen_empty isClient) hex
+      after.isClosedId id = true from this events _ h (tableOpen_empty isClient) hex
   intro events
   induction events with
   | nil => intro _ _ _ hex; simp at hex
@@ -997,7 +998,7 @@ theorem closed_of_rst {isClient : Bool} {events : List (Bool × Frame)} {after :
     intro session h hinv hex
     obtain ⟨s1, hs1, ht⟩ := run_cons h
     by_cases hf : OnStream id e.2 ∧ e.2.hasFlag rst = true
-    · exact run_closed t ht (step_rst hs1 hinv hf.1 hf.2)
+    · exact run_isClosedId t ht (step_rst hs1 hinv hf.1 hf.2)
     · refine ih s1 ht (step_open hs1 hinv) ?_
       obtain ⟨e', hm, hon, hr⟩ := hex
       rcases List.mem_cons.1 hm with rfl | hm
@@ -1008,7 +1009,7 @@ theorem closed_of_rst {isClient : Bool} {events : List (Bool × Frame)} {after :
 theorem run_fin (side : Bool) (events : List (Bool × Frame)) {id : UInt32} :
     ∀ {session after : Session}, run session events = .ok after → TableOpen session →
     (∃ f, (side, f) ∈ events ∧ OnStream id f ∧ f.hasFlag fin = true) →
-    after.closed id = true ∨ ∃ s, after.find? id = some s ∧ finFlag side s = true := by
+    after.isClosedId id = true ∨ ∃ s, after.find? id = some s ∧ finFlag side s = true := by
   induction events with
   | nil => intro _ _ _ _ hex; simp at hex
   | cons e t ih =>
@@ -1019,7 +1020,7 @@ theorem run_fin (side : Bool) (events : List (Bool × Frame)) {id : UInt32} :
     by_cases hh : r = side ∧ f' = f
     · obtain ⟨rfl, rfl⟩ := hh
       have hstart := step_fin hs1 hinv hon hf
-      exact run_induct (fun s => TableOpen s ∧ (s.closed id = true ∨
+      exact run_induct (fun s => TableOpen s ∧ (s.isClosedId id = true ∨
           ∃ st, s.find? id = some st ∧ finFlag r st = true))
         (fun _ _ _ _ hs hp => ⟨step_open hs hp.1,
           step_flag_keep hs hp.1 (finFlag r) (fun hk => finFlag_mono r hk) hp.2⟩)
@@ -1031,11 +1032,11 @@ theorem run_fin (side : Bool) (events : List (Bool × Frame)) {id : UInt32} :
       · exact h'
 
 /-- Along accepted frames from an empty session, a stream with FIN from both sides is closed. -/
-theorem closed_of_fin {isClient : Bool} {events : List (Bool × Frame)} {after : Session}
+theorem isClosedId_of_fin {isClient : Bool} {events : List (Bool × Frame)} {after : Session}
     (h : run { isClient } events = .ok after) {id : UInt32}
     (hsent : ∃ f, (false, f) ∈ events ∧ OnStream id f ∧ f.hasFlag fin = true)
     (hrecv : ∃ f, (true, f) ∈ events ∧ OnStream id f ∧ f.hasFlag fin = true) :
-    after.closed id = true := by
+    after.isClosedId id = true := by
   rcases run_fin false events h (tableOpen_empty isClient) hsent with hc | ⟨s, hs, hl⟩
   · exact hc
   rcases run_fin true events h (tableOpen_empty isClient) hrecv with hc | ⟨s2, hs2, hr⟩
@@ -1086,15 +1087,15 @@ theorem run_syn_mark (events : List (Bool × Frame)) :
 /-- After accepted frames from an empty session, the closed streams are exactly these.
 
 Each has a nonzero ID out of the table, at most the ID of a SYN of its parity among the events. -/
-theorem closed_iff {isClient : Bool} {events : List (Bool × Frame)} {after : Session}
+theorem isClosedId_iff {isClient : Bool} {events : List (Bool × Frame)} {after : Session}
     (h : run { isClient } events = .ok after) (id : UInt32) :
-    after.closed id = true ↔ id ≠ 0 ∧ after.find? id = none ∧
+    after.isClosedId id = true ↔ id ≠ 0 ∧ after.find? id = none ∧
       ∃ e ∈ events, (e.2.kind = .data ∨ e.2.kind = .windowUpdate) ∧ e.2.hasFlag syn = true ∧
         e.2.streamId.toNat % 2 = id.toNat % 2 ∧ id ≤ e.2.streamId := by
   have hc : after.isClient = isClient := run_isClient events h
   constructor
   · intro hcl
-    obtain ⟨hz, hn, hle⟩ := closed_eq_true.1 hcl
+    obtain ⟨hz, hn, hle⟩ := isClosedId_eq_true.1 hcl
     refine ⟨hz, hn, ?_⟩
     rcases run_mark_witness events id h with h0 | ⟨e, he, hk, hs, hid, hp⟩
     · have hm0 : ({ isClient } : Session).mark id = 0 := by
@@ -1103,7 +1104,7 @@ theorem closed_iff {isClient : Bool} {events : List (Bool × Frame)} {after : Se
       exact absurd (UInt32.toNat_inj.1 (by simp at hle ⊢; omega)) hz
     · exact ⟨e, he, hk, hs, hp, hid ▸ hle⟩
   · rintro ⟨hz, hn, e, he, hk, hs, hp, hle⟩
-    refine closed_eq_true.2 ⟨hz, hn, ?_⟩
+    refine isClosedId_eq_true.2 ⟨hz, hn, ?_⟩
     have h1 := run_syn_mark events h e he hk hs
     have hsame : after.mark e.2.streamId = after.mark id := by
       unfold Session.mark
@@ -1114,15 +1115,15 @@ theorem closed_iff {isClient : Bool} {events : List (Bool × Frame)} {after : Se
 
 The backlog need not count the streams of the table at the start. -/
 theorem run_backlog {session after : Session} {events : List (Bool × Frame)}
-    (h : run session events = .ok after) (start : session.backlog ≤ ackBacklog) :
-    after.backlog ≤ ackBacklog :=
-  run_induct (fun s => s.backlog ≤ ackBacklog) (fun _ _ _ _ hs hp => step_backlog hs hp)
+    (h : run session events = .ok after) (start : session.backlog ≤ maxAckBacklog) :
+    after.backlog ≤ maxAckBacklog :=
+  run_induct (fun s => s.backlog ≤ maxAckBacklog) (fun _ _ _ _ hs hp => step_backlog hs hp)
     events h start
 
 /-- Along accepted frames from an empty session, the backlog stays at most 256. -/
 theorem run_backlog_empty {isClient : Bool} {events : List (Bool × Frame)} {after : Session}
-    (h : run { isClient } events = .ok after) : after.backlog ≤ ackBacklog :=
-  run_backlog h (by simp [ackBacklog])
+    (h : run { isClient } events = .ok after) : after.backlog ≤ maxAckBacklog :=
+  run_backlog h (by simp [maxAckBacklog])
 
 /-- After accepted frames from an empty session, the backlog counts the waiting streams. -/
 theorem backlog_eq {isClient : Bool} {events : List (Bool × Frame)} {after : Session}

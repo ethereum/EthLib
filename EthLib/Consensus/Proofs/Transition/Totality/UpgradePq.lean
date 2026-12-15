@@ -228,6 +228,8 @@ structure PqUpgradeReady (config : Config) (pre : BeaconState preset .hegota) : 
   slots : 6 ≤ preset.SLOTS_PER_EPOCH.toNat
   /-- The registry holds at most `2^40` validators. -/
   few : pre.validators.data.size ≤ 2 ^ 40
+  /-- The shuffle has at most 256 rounds. -/
+  rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256
   /-- The validator registry is within its limit. -/
   within : pre.RegistryWithinLimit
   /-- Let `n` be the number of validators and `c` the most committees of a slot at PQ.
@@ -258,7 +260,7 @@ structure PqUpgradeReady (config : Config) (pre : BeaconState preset .hegota) : 
 /-- The upgrade to PQ succeeds under its conditions. -/
 theorem upgradeToPq_exists_ok {pre : BeaconState preset .hegota}
     (ready : PqUpgradeReady config pre) : ∃ post, upgradeToPq config pre = .ok post := by
-  obtain ⟨valid, seedRoom, lookahead, slotRoom, slots, few, within, committeeRoom, summed,
+  obtain ⟨valid, seedRoom, lookahead, slotRoom, slots, few, rounds, within, committeeRoom, summed,
     delayRoom, cut, paid, ends⟩ := ready
   obtain ⟨validators, validatorsOk⟩ := computeValidators_exists_ok few delayRoom
   obtain ⟨payments, paymentsOk⟩ := computeBuilderPendingPayments_exists_ok paid
@@ -277,7 +279,7 @@ theorem upgradeToPq_exists_ok {pre : BeaconState preset .hegota}
       rw [zero] at slots
       exact absurd slots (by decide))
     (ends validators payments withdrawals _ validatorsOk paymentsOk withdrawalsOk cutOk)
-    (by simpa [upgradePqFields, size] using few)
+    (by simpa [upgradePqFields, size] using few) rounds
     (by simpa [upgradePqFields, size] using committeeRoom)
   exact ⟨_, upgradeToPq_ok_iff.mpr ⟨validators, payments, withdrawals, _, window, validatorsOk,
     paymentsOk, withdrawalsOk, cutOk, windowOk, rfl⟩⟩

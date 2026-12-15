@@ -27,6 +27,10 @@ An aggregate then names its committee by its committee bits.
 
 The checks run in a fixed order, and the first check that fails gives the outcome.
 
+The committee index, and on a subnet the subnet, are checked before the clock, in the head state.
+
+So a vote for a known and valid block, from a future slot, with a wrong one is rejected.
+
 The checks that read the committee read the voted block's state, advanced to the vote's epoch.
 
 So the committee is the vote's own, on its branch, even after empty epochs since the head.
@@ -207,7 +211,7 @@ def isAggregator (committeeSize : Nat) (selectionProof : BLSSignature) : Bool :=
   -- The modulus is `max(1, floor(n / TARGET_AGGREGATORS_PER_COMMITTEE))`.
   let modulo := max 1 (committeeSize.toUInt64 / TARGET_AGGREGATORS_PER_COMMITTEE)
   -- Let `h` be the SHA-256 hash of the proof.
-  let hash := Cryptography.Hash.Sha256.hash32 (packBytes selectionProof)
+  let hash := Cryptography.Hash.Sha256.hash32 (bytesOfVector selectionProof)
   -- The integer of the first 8 bytes of `h`, read little-endian, is a multiple of the modulus.
   UInt64.ofNat (ByteOrder.ofLE (Vector.ofFn fun i : Fin 8 => hash[i.val])) % modulo == 0
 
@@ -221,27 +225,28 @@ def validateBeaconAttestation (config : Config) (checks : SignatureChecks) (seen
   let bits := attestation.aggregationBits.bits
   -- IGNORE unless the block voted for is known, and REJECT unless it passed validation.
   (votedBlockOutcome store data.beaconBlockRoot).andThenM fun _ => do
-  -- IGNORE unless the clock allows the slot of the vote.
-  --
-  -- The clock and target checks come before the state is read, so a far slot is not advanced to.
-  (← voteTimeOutcome config fork store data.slot currentTimeMs
-    "attestation slot is from a future slot"
-    "attestation epoch is not current or previous epoch").andThenM fun _ =>
-  -- REJECT unless the target epoch is the epoch of the slot.
-  (rejectUnless (data.target.epoch == computeEpochAtSlot preset data.slot)
-    "attestation epoch does not match target epoch").andThenM fun _ => do
-  -- The checks that follow read the state of the voted block, advanced to the target epoch.
-  --
-  -- So the committee is the committee of the vote's epoch on its branch, not the head's.
-  let state ← store.blockStateAtEpoch config fork checks data.beaconBlockRoot data.target.epoch
-  -- REJECT unless the committee index is below the committee count per slot of the target epoch.
-  let committees := getCommitteeCountPerSlot config state data.target.epoch
+  -- The count of committees per slot of the target epoch, in the head state.
+  let committees :=
+    getCommitteeCountPerSlot config (← store.headState config fork checks) data.target.epoch
+  -- REJECT unless the committee index is below that count.
   (rejectUnless (data.index < committees) "committee index out of range").andThenM fun _ => do
   -- REJECT unless the subnet of the topic is that of the committee at the slot of the vote.
   let subnet ←
     (computeSubnetForAttestation preset config fork committees data.slot data.index).mapError
       SubnetError.toForkChoice
   (rejectUnless (subnet == subnetId) "attestation is for wrong subnet").andThenM fun _ => do
+  -- IGNORE unless the clock allows the slot of the vote.
+  (← voteTimeOutcome config fork store data.slot currentTimeMs
+    "attestation slot is from a future slot"
+    "attestation epoch is not current or previous epoch").andThenM fun _ =>
+  -- REJECT unless the target epoch is the epoch of the slot.
+  (rejectUnless (data.target.epoch == computeEpochAtSlot preset data.slot)
+    "attestation epoch does not match target epoch").andThenM fun _ => do
+  -- The checks that follow read the voted block's state, advanced to the target epoch.
+  let state ← store.blockStateAtEpoch config fork checks data.beaconBlockRoot data.target.epoch
+  -- REJECT unless the committee index is below the count of that state too.
+  (rejectUnless (data.index < getCommitteeCountPerSlot config state data.target.epoch)
+    "committee index out of range").andThenM fun _ => do
   -- REJECT unless exactly one bit is set.
   (rejectUnless (bits.count true == 1) "attestation is not unaggregated").andThenM fun _ => do
   -- REJECT unless there is one bit for each member of the committee.
@@ -303,28 +308,29 @@ def validateSingleAttestation (config : Config) (checks : SignatureChecks) (seen
     "attestation data index must be 0 or 1").andThenM fun _ =>
   -- IGNORE unless the block voted for is known, and REJECT unless it passed validation.
   (votedBlockOutcome store data.beaconBlockRoot).andThenM fun _ => do
+  -- The count of committees per slot of the target epoch, in the head state.
+  let committees :=
+    getCommitteeCountPerSlot config (← store.headState config fork checks) data.target.epoch
+  -- REJECT unless the committee index is below that count.
+  (rejectUnless (index < committees) "committee index out of range").andThenM fun _ => do
+  -- REJECT unless the subnet of the topic is that of the committee at the slot of the vote.
+  let subnet ← (computeSubnetForAttestation preset config fork committees data.slot index).mapError
+    SubnetError.toForkChoice
+  (rejectUnless (subnet == subnetId) "attestation is for wrong subnet").andThenM fun _ => do
   -- IGNORE unless the clock allows the slot of the vote.
-  --
-  -- The clock and target checks come before the state is read, so a far slot is not advanced to.
   (← voteTimeOutcome config fork store data.slot currentTimeMs
     "attestation slot is from a future slot"
     "attestation epoch is not current or previous epoch").andThenM fun _ =>
   -- REJECT unless the target epoch is the epoch of the slot.
   (rejectUnless (data.target.epoch == computeEpochAtSlot preset data.slot)
     "attestation epoch does not match target epoch").andThenM fun _ => do
-  -- The checks that follow read the state of the voted block, advanced to the target epoch.
-  --
-  -- So the committee is the committee of the vote's epoch on its branch, not the head's.
+  -- The checks that follow read the voted block's state, advanced to the target epoch.
   --
   -- From PQ the state advances only when the target epoch is past its lookahead.
   let state ← store.voteState config fork checks data.beaconBlockRoot data.target.epoch
-  -- REJECT unless the committee index is below the committee count per slot of the target epoch.
-  let committees := getCommitteeCountPerSlot config state data.target.epoch
-  (rejectUnless (index < committees) "committee index out of range").andThenM fun _ => do
-  -- REJECT unless the subnet of the topic is that of the committee at the slot of the vote.
-  let subnet ← (computeSubnetForAttestation preset config fork committees data.slot index).mapError
-    SubnetError.toForkChoice
-  (rejectUnless (subnet == subnetId) "attestation is for wrong subnet").andThenM fun _ => do
+  -- REJECT unless the committee index is below the count of that state too.
+  (rejectUnless (index < getCommitteeCountPerSlot config state data.target.epoch)
+    "committee index out of range").andThenM fun _ => do
   -- REJECT unless the attester is a member of the committee, as EIP-7549 specifies.
   let committee ← (getBeaconCommittee config state data.slot index).mapError .accessor
   (rejectUnless (committee.contains attestation.attesterIndex)
@@ -449,22 +455,21 @@ def validateAggregateInCommittee (config : Config) (checks : SignatureChecks) (s
     "already seen aggregate for this epoch and aggregator").andThenM fun _ =>
   -- IGNORE unless the block voted for is known, and REJECT unless it passed validation.
   (votedBlockOutcome store data.beaconBlockRoot).andThenM fun _ => do
+  -- REJECT unless the committee index is below the head state's count for the target epoch.
+  (rejectUnless (index < getCommitteeCountPerSlot config (← store.headState config fork checks)
+    data.target.epoch) "committee index out of range").andThenM fun _ => do
   -- IGNORE unless the clock allows the slot of the vote.
-  --
-  -- The clock and target checks come before the state is read, so a far slot is not advanced to.
   (← voteTimeOutcome config fork store data.slot currentTimeMs
     "aggregate slot is from a future slot"
     "aggregate epoch is not current or previous epoch").andThenM fun _ =>
   -- REJECT unless the target epoch is the epoch of the slot.
   (rejectUnless (data.target.epoch == computeEpochAtSlot preset data.slot)
     "attestation epoch does not match target epoch").andThenM fun _ => do
-  -- The checks that follow read the state of the voted block, advanced to the target epoch.
-  --
-  -- So the committee is the committee of the vote's epoch on its branch, not the head's.
+  -- The checks that follow read the voted block's state, advanced to the target epoch.
   --
   -- From PQ the state advances only when the target epoch is past its lookahead.
   let state ← store.voteState config fork checks data.beaconBlockRoot data.target.epoch
-  -- REJECT unless the committee index is below the committee count per slot of the target epoch.
+  -- REJECT unless the committee index is below the count of that state too.
   (rejectUnless (index < getCommitteeCountPerSlot config state data.target.epoch)
     "committee index out of range").andThenM fun _ => do
   let epoch := computeEpochAtSlot preset data.slot

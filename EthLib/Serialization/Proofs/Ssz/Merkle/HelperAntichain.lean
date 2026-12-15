@@ -100,7 +100,7 @@ theorem rejectRelated_antichain {indices : List Nat} (accepted : rejectRelated i
   have same := congrArg (positionGindex (gindexHeight indices)) hk
   rw [positionGindex_gindexPosition (by omega) deepA,
     positionGindex_gindexPosition (by omega)
-      (Nat.le_trans (levelOf_mono (by omega) (shiftRight_le gb k)) deepB)] at same
+      (Nat.le_trans (gindexDepthOf_mono (by omega) (shiftRight_le gb k)) deepB)] at same
   exact absurd (same ▸ claimedA)
     (rejectRelated_strict_shift accepted claimedB (by omega) short)
 

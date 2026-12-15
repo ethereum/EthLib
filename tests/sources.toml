@@ -50,7 +50,7 @@ commit = "ba67f6b06e2bfd082f0b70688c47b55c01b75a63"
 directories = ["tests/consensus/heze_pq_registration", "tests/consensus/pq"]
 
 [repositories."ethereum/beacon-APIs"]
-commit = "9341b5ce809aeff0d62ca3bbdd3f591fe020238a"
+commit = "64763d44e4ed09eef432c5b94d9688a444064b13"
 directories = ["tests/consensus/beacon_api"]
 
 [repositories."ethereum/builder-specs"]
@@ -109,7 +109,7 @@ commit = "946606459314e55d029c85f9a8c46f8809467f0f"
 commit = "09453d5c20b769042492a7a19bca9d73ada3d5ad"
 
 [repositories."ethereum/devp2p"]
-commit = "277ceb399c15df86efb17d51eb58200c26879784"
+commit = "9a2eb4d5b9f652063eb28e55753fb877a311e07d"
 
 # A mainnet block after Shapella, which the check of a received body reads.
 [repositories."ethereum/portal-spec-tests"]
@@ -159,6 +159,10 @@ directories = [
   "bindings/python/tests/state/genesis",
   "bindings/python/tests/trie/trietests",
 ]
+
+# The RLP tests add the malformed and long cases of its tests/test_rlp.py.
+[repositories."ethereum/ethereum-rlp"]
+commit = "a3cd3db0af816b26f63d216acf1de9d484e1d99b"
 
 [repositories."ethereum/legacytests"]
 commit = "1f581b8ccdc4c63acf5f2c5c1b155c690c32a8eb"
@@ -346,4 +350,5 @@ sha256 = "f8e44a31ebf0a6d0734dcb301b0716e2c77f3ae18ed0cab0870fbcc2ca55616f"
 "bindings/python/tests/keccak/kat" = "KeccakKAT-3.zip of the Keccak team"
 "bindings/python/tests/sha256/cavp" = "shabytetestvectors.zip of NIST CAVP"
 "bindings/python/tests/sha512/cavp" = "shabytetestvectors.zip of NIST CAVP"
+"bindings/python/tests/shake256/cavp" = "shakebytetestvectors.zip of NIST CAVP"
 "tests/serialization/ssz_generic" = "general.tar.gz of the consensus-specs release v1.7.0-alpha.13"

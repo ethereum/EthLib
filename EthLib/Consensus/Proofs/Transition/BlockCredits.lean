@@ -213,8 +213,7 @@ private theorem attestation_credit {attestation : Attestation preset fork}
     run.proposerOk, ⟨run.total, run.totalOk⟩, ?_, fun base count big reads => ?_⟩
   · have kept : (setEpochParticipation s (attestation.data.target.epoch == getCurrentEpoch s)
         run.updated).balances = s.balances := by
-      unfold setEpochParticipation
-      split <;> rfl
+      rw [setEpochParticipation_eq]
     have sizes := (sameSizes_increaseBalance run.raisedOk).2
     rw [kept] at sizes
     refine Ledger.of_rise (by rw [registry]) fun v => ?_
@@ -374,11 +373,6 @@ section KeptSteps
 
 variable {fork : Fork} {s t : BeaconState preset fork}
 
-private theorem Kept.foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
-    (each : ∀ a x b, step a x = .ok b → Kept a b) {items : List α}
-    (computed : items.foldlM step s = .ok t) : Kept s t :=
-  foldlM_ok_rel Kept Kept.refl Kept.trans each computed
-
 private theorem kept_processProposerSlashing {slashing : ProposerSlashing _}
     (computed : processProposerSlashing config checks s slashing = .ok t) : Kept s t :=
   ⟨(frame_processProposerSlashing computed).toFrame, payloadInputs_processProposerSlashing computed,
@@ -413,15 +407,14 @@ private theorem kept_processVoluntaryExit {signed : SignedVoluntaryExit}
     registryLifecycle_processVoluntaryExit computed, lives_processVoluntaryExit computed⟩
 
 private theorem kept_processBlsToExecutionChanges {body : BeaconBlockBody preset fork}
-    (computed : processBlsToExecutionChanges config checks s body = .ok t) : Kept s t := by
-  unfold processBlsToExecutionChanges at computed
-  rw [← Array.foldlM_toList] at computed
-  exact Kept.foldlM (fun _ _ _ ok => ⟨(frame_processBlsToExecutionChange ok).toFrame,
-    payloadInputsLaws.processBlsToExecutionChange ok, stepKeeps_processBlsToExecutionChange ok,
-    effectiveKept_blsChange ok, registryLifecycle_processBlsToExecutionChange ok,
-    (by obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
-        exact Lives.setValidator run.validatorOk run.nextOk
-          ⟨rfl, fun _ => ⟨UInt64.le_refl _, .inr rfl⟩⟩)⟩)
+    (computed : processBlsToExecutionChanges config checks s body = .ok t) : Kept s t :=
+  processBlsToExecutionChanges_step_of Kept Kept.refl Kept.trans (fun ok =>
+    ⟨(frame_processBlsToExecutionChange ok).toFrame,
+      payloadInputsLaws.processBlsToExecutionChange ok, stepKeeps_processBlsToExecutionChange ok,
+      effectiveKept_blsChange ok, registryLifecycle_processBlsToExecutionChange ok,
+      (by obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+          exact Lives.setValidator run.validatorOk run.nextOk
+            ⟨rfl, fun _ => ⟨UInt64.le_refl _, .inr rfl⟩⟩)⟩)
     computed
 
 private theorem kept_processExecutionRequests {body : BeaconBlockBody preset fork}
@@ -816,13 +809,12 @@ private theorem credited_processVoluntaryExit {signed : SignedVoluntaryExit}
 private theorem credited_processBlsToExecutionChanges {body : BeaconBlockBody preset fork}
     (computed : processBlsToExecutionChanges config checks s body = .ok t) :
     ∃ p c sl o sh, Credited s t p c sl ∅ o sh ∅ 0 := by
-  have both : FlagKeeps s t ∧ IndexKept s t := by
-    unfold processBlsToExecutionChanges at computed
-    rw [← Array.foldlM_toList] at computed
-    exact ⟨growsLaws.foldlM (fun _ _ _ ok => growsLaws.processBlsToExecutionChange ok)
-        computed,
-      indexKeptLaws.foldlM (fun _ _ _ ok => indexKeptLaws.processBlsToExecutionChange ok)
-        computed⟩
+  have both : FlagKeeps s t ∧ IndexKept s t :=
+    processBlsToExecutionChanges_step_of (fun a b => FlagKeeps a b ∧ IndexKept a b)
+      (fun a => ⟨FlagKeeps.refl a, IndexKept.refl a⟩)
+      (fun one two => ⟨one.1.trans two.1, one.2.trans two.2⟩)
+      (fun ok => ⟨growsLaws.processBlsToExecutionChange ok,
+        indexKeptLaws.processBlsToExecutionChange ok⟩) computed
   exact ⟨_, _, _, _, _, Credited.of_ledger (ledger_processBlsToExecutionChanges computed)
     (kept_processBlsToExecutionChanges computed) both.1 both.2⟩
 
@@ -1035,7 +1027,7 @@ theorem _root_.EthLib.Consensus.processOperations_floor {fork : Fork}
     (computed : processOperations config checks s body parentSlot = .ok t)
     {v : ValidatorIndex} {val : Validator} (found : s.validators.data[v.toNat]? = some val)
     -- Its effective balance is within its largest.
-    (capped : val.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork val)
+    (capped : val.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork val)
     (unslashed : ∀ w, t.validators.data[v.toNat]? = some w → w.slashed = false) :
     min (actualBalanceAt ⟨fork, s⟩ v.toNat) val.effectiveBalance.toNat ≤
       actualBalanceAt ⟨fork, t⟩ v.toNat := by
@@ -1061,7 +1053,7 @@ theorem _root_.EthLib.Consensus.processOperations_floor {fork : Fork}
     have lowered := ops.ledger.lowered v converted (Finset.notMem_empty v)
     have fresh := ops.ledger.fresh v converted val found
     have cap := UInt64.le_iff_toNat_le.mp capped
-    simp only [withdrawalMaxEffectiveBalance, electra, ↓reduceIte, getMaxEffectiveBalance,
+    simp only [maxEffectiveBalanceAtFork, electra, ↓reduceIte, getMaxEffectiveBalance,
       fresh, Bool.false_eq_true] at cap
     simp only [Pi.zero_apply, noSlash] at lowered
     omega

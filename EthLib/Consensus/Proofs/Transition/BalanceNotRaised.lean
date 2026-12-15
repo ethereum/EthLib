@@ -237,7 +237,7 @@ private theorem kept_initiateValidatorExit {config : Config} {index : ValidatorI
   obtain ⟨validator, found, ⟨_, rfl⟩ | ⟨_, queued, _, _, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok computed
   · exact Kept.refl _
-  obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+  obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
   obtain ⟨inside, rfl⟩ := setValidator_ok set
   rw [getValidator_eq_getValidatorAt, getValidatorAt_eq_ok_iff] at found
   exact (Kept.refl state).trans (kept_putValidator (old := validator) inside
@@ -247,14 +247,8 @@ private theorem kept_initiateValidatorExit {config : Config} {index : ValidatorI
 private theorem same_queueForActivation {validator queued : Validator}
     (computed : queueForActivation state validator = .ok queued) :
     ValidatorSame validator queued := by
-  unfold queueForActivation at computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, rfl⟩ := computed
-    exact ⟨rfl, rfl, rfl, rfl⟩
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact ⟨rfl, rfl, rfl, rfl⟩
+  obtain ⟨_, rfl, -⟩ := queueForActivation_ok computed
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The registry updates keep each validator's key, effective balance and credentials.
 
@@ -471,17 +465,14 @@ theorem addValidatorToRegistry_keeps {pubkey : Cryptography.Bls.BLSPubkey}
     have below := (Array.getElem?_eq_some_iff.mp found).1
     rw [pushed, Array.getElem?_push, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
     exact found
-  unfold addValidatorToRegistry at computed
-  simp only [altair, ↓reduceDIte, addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff,
-    pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, indexOk, _, _, _, balancesOk, _, _, _, _, _, scoresOk, rfl⟩ := computed
-  have atEnd := (getIndexForNewValidator_ok_iff.mp indexOk).2
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
   refine ⟨kept, rfl, fun index inside => ⟨?_, fun _ => ?_⟩, fun i v found => ?_⟩
-  · rw [setOrAppendList_getElem? balancesOk, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
+  · rw [run.balancesOk index, run.positionOk altair,
+      ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
   · show _ = _
-    rw [setOrAppendList_getElem? scoresOk, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
+    rw [run.scoresOk altair index, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
   · simp only at found
-    rw [setOrAppendList_getElem? scoresOk] at found
+    rw [run.scoresOk altair i] at found
     split at found
     · exact .inr (Option.some.inj found).symm
     · exact .inl found
@@ -845,7 +836,7 @@ private theorem processEpochAltair_walk {altair : .altair ≤ fork}
       justified.pendingConsolidations = state.pendingConsolidations := by
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok justifiedEq
     · exact ⟨rfl, rfl, rfl, rfl⟩
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    · have rest := weighJustificationAndFinalization_frame weighed
       exact ⟨by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest]⟩
   -- The scores and the rewards keep the registry and both queues.
   have scoredFrame := processInactivityUpdates_frame scoredEq
@@ -868,6 +859,8 @@ private theorem processEpochAltair_walk {altair : .altair ≤ fork}
     split at edge
     · simp only [processEth1DataReset, bind_ok_iff, liftAccessor_ok] at edge
       obtain ⟨_, _, edge⟩ := edge
+      split at edge
+      · cases edge
       split at edge <;>
         (simp only [pure, Except.pure, Except.ok.injEq] at edge
          subst edge

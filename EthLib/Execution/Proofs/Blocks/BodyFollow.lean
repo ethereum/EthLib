@@ -14,7 +14,7 @@ import EthLib.Execution.Proofs.Transactions.FrameValidity
 
 From Glamsterdam, the list that the header commits to rebuilds the state after the block.
 
-It needs codes that match their hashes, no delegation at nonce 0, and few enough transactions.
+It needs codes that match their hashes and no delegation at nonce 0.
 
 It also needs that the block wipes no storage of an account that had nonce 0, no code and storage.
 
@@ -32,14 +32,6 @@ open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Execution.Evm
 open EthLib.Execution.State
 open EthLib.Execution.Transactions
-
-/-- A block state that can be rebuilt, where no account with nonce 0 holds a delegation.
-
-Each code read has its hash, and no account with nonce 0 and no code holds storage.
-
-From Hegotá, the state also stores the code of each account with nonce 0. -/
-def RebuildableBlock (fork : Fork) (block : BlockState) : Prop :=
-  Rebuildable block ∧ DelegationsHaveNonce fork (.ofBlock block)
 
 /-- From Hegotá, no code that a transaction of the block finds collides with an indicator it lists.
 
@@ -205,8 +197,6 @@ theorem stateTransition_rebuild_of_wipeAllowed {fork : Fork} {chain : BlockChain
         keccak256 code = hash)
     -- No account with nonce 0 there holds a delegation indicator.
     (hdelegations : DelegationsHaveNonce fork (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
-    -- The block has fewer than 2^32 - 1 transactions.
-    (hlength : block.transactions.length < 2 ^ 32 - 1)
     -- Each account whose storage the body wipes had a nonce or code, or no storage, before it.
     --
     -- A creation wipes the storage at its address.
@@ -244,68 +234,7 @@ theorem stateTransition_rebuild_of_wipeAllowed {fork : Fork} {chain : BlockChain
     (fun _ _ => keepsFollowable_rebuildReady (Nat.le_trans (by decide) hFork) chain.state _
       nonempty)
     (apart.meet_nonceManager nonceManager)
-    (RebuildReady.start hcode hdelegations) hlength hwipes h
-
-/-- From Glamsterdam, the list that the header commits to rebuilds the state after the block.
-
-From the provisional fork, a keyed frame transaction needs a nonce or code at the nonce manager.
-
-The state before the block must hold it.
-
-From Hegotá, no code that a transaction finds may collide with an indicator that it lists.
-
-Mainnet breaks its hypothesis with 28 accounts of nonce 0 and no code that hold storage.
-
-From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
-theorem stateTransition_rebuild_of_rebuildableBlock {fork : Fork} {chain : BlockChain}
-    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
-    (hFork : .glamsterdam ≤ fork)
-    -- From the provisional fork, a keyed frame transaction needs a nonce or code at the manager.
-    --
-    -- The state before the block must hold it.
-    --
-    -- Keyed nonces write its slots outside its code, by EIP-8250.
-    --
-    -- An approval of EIP-8141 triggers those writes.
-    (nonceManager : .provisional ≤ fork →
-      (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
-      NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩)
-    -- From Hegotá, no code that a transaction finds collides with an indicator it lists.
-    (apart : IndicatorsApartIn chain block)
-    -- From Hegotá, no indicator of EIP-7851 has the hash of the empty code.
-    (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty)
-    -- The state before the block must be rebuildable.
-    --
-    -- No account with nonce 0 there holds a delegation indicator.
-    (hstart : RebuildableBlock fork ⟨chain.state, ∅, ∅, ∅, ∅⟩)
-    -- The block has fewer than 2^32 - 1 transactions.
-    (hlength : block.transactions.length < 2 ^ 32 - 1)
-    (h : stateTransition chain block checkSeal = .ok post) :
-    ∃ hashes output,
-      recentHashes chain.recent = .ok hashes ∧
-      applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork none chain.verifiers) block
-        ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
-      BlockAccessList.hash output.body.builder.build =
-        .ok (block.header.blockAccessListHash hFork) ∧
-      -- An account missing from a state reads as the empty account.
-      ∀ address,
-        ((post.getAccountOptional address).getD EMPTY_ACCOUNT).balance =
-          output.body.builder.build.balanceAfter address
-            ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).balance ∧
-        -- The nonce is in 64 bits, as the list holds it.
-        UInt64.ofNat ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
-          output.body.builder.build.nonceAfter address
-            (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce) ∧
-        ((post.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash =
-          output.body.builder.build.codeHashAfter address
-            ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash ∧
-        ∀ key, post.getStorage address key =
-          output.body.builder.build.storageAfter address key
-            (chain.state.getStorage address key) :=
-  stateTransition_rebuild_of_wipeAllowed hFork nonceManager apart nonempty hstart.1.code hstart.2
-    hlength
-    (fun _ _ _ _ address _ => hstart.1.wipeAllowed address) h
+    (RebuildReady.start hcode hdelegations) hwipes h
 
 /-- From Glamsterdam, the list that the header commits to gives each nonce after the block.
 
@@ -335,7 +264,6 @@ theorem stateTransition_rebuild_nonce_of_wipeAllowed {fork : Fork} {chain : Bloc
       (TransactionState.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩).getCode hash = .ok code →
         keccak256 code = hash)
     (hdelegations : DelegationsHaveNonce fork (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
-    (hlength : block.transactions.length < 2 ^ 32 - 1)
     (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
       applyBody chain.config (blockEnvironment chain.config hashes block.header
           chain.parentFork none chain.verifiers) block
@@ -357,56 +285,6 @@ theorem stateTransition_rebuild_nonce_of_wipeAllowed {fork : Fork} {chain : Bloc
     (fun _ _ => keepsFollowable_rebuildReady (Nat.le_trans (by decide) hFork) chain.state _
       nonempty)
     (apart.meet_nonceManager nonceManager)
-    (RebuildReady.start hcode hdelegations) hlength hwipes hfit h
-
-/-- From Glamsterdam, the list that the header commits to gives each nonce after the block.
-
-The state before the block must be rebuildable, and hold every nonce at most 2^64 - 1.
-
-No account with nonce 0 there holds a delegation indicator.
-
-The block has fewer than 2^32 - 1 transactions.
-
-From the provisional fork, a keyed frame transaction needs a nonce or code at the nonce manager.
-
-The state before the block must hold it.
-
-From Hegotá, no code that a transaction finds may collide with an indicator that it lists.
-
-From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
-theorem stateTransition_rebuild_nonce_of_rebuildableBlock {fork : Fork} {chain : BlockChain}
-    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
-    (hFork : .glamsterdam ≤ fork)
-    -- From the provisional fork, a keyed frame transaction needs a nonce or code at the manager.
-    --
-    -- The state before the block must hold it.
-    --
-    -- Keyed nonces write its slots outside its code, by EIP-8250.
-    --
-    -- An approval of EIP-8141 triggers those writes.
-    (nonceManager : .provisional ≤ fork →
-      (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
-      NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩)
-    -- From Hegotá, no code that a transaction finds collides with an indicator it lists.
-    (apart : IndicatorsApartIn chain block)
-    -- From Hegotá, no indicator of EIP-7851 has the hash of the empty code.
-    (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty)
-    (hstart : RebuildableBlock fork ⟨chain.state, ∅, ∅, ∅, ∅⟩)
-    (hlength : block.transactions.length < 2 ^ 32 - 1) (hfit : chain.state.NoncesFit)
-    (h : stateTransition chain block checkSeal = .ok post) :
-    ∃ hashes output,
-      recentHashes chain.recent = .ok hashes ∧
-      applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork none chain.verifiers) block
-        ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
-      BlockAccessList.hash output.body.builder.build =
-        .ok (block.header.blockAccessListHash hFork) ∧
-      ∀ address,
-        ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
-          UInt64.toNat (output.body.builder.build.nonceAfter address
-            (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce)) :=
-  stateTransition_rebuild_nonce_of_wipeAllowed hFork nonceManager apart nonempty hstart.1.code
-    hstart.2
-    hlength (fun _ _ _ _ address _ => hstart.1.wipeAllowed address) hfit h
+    (RebuildReady.start hcode hdelegations) hwipes hfit h
 
 end EthLib.Execution.Blocks

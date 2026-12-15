@@ -123,7 +123,7 @@ private theorem keepsCodeRules_prepareFirstFrame {chainId : Nat} {message : Mess
     KeepsCodeRules (TxCodeRules fork) state first.state := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact .of_codeWrites rfl
   | some target =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
@@ -195,10 +195,7 @@ theorem codeWrites_buyGas {env : BlockEnvironment fork}
 theorem codeWrites_creditEther {tx tx' : TransactionState} {address : Address}
     {amount : Nat} (h : creditEther fork tx address amount = .ok tx') :
     tx'.codeWrites = tx.codeWrites := by
-  unfold creditEther at h
-  split at h
-  · exact codeWrites_modifyState h
-  · cases h
+  exact codeWrites_modifyState (creditEther_eq_ok h).2
 
 /-- Settling gas keeps the written codes. -/
 theorem codeWrites_settleGas {env : BlockEnvironment fork}
@@ -206,15 +203,10 @@ theorem codeWrites_settleGas {env : BlockEnvironment fork}
     {gasLeft refundCounter used : Nat} {lifted : LiftedRules}
     (h : settleGas env state sender tx gasLeft refundCounter lifted = .ok (state', used)) :
     state'.codeWrites = state.codeWrites := by
-  unfold settleGas at h
-  obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨paid, h2, h⟩ := Base.bind_ok_iff.mp h
-  cases h
+  obtain ⟨mid, h1, h2, rfl⟩ := settleGas_eq_ok_iff.mp h
   refine Eq.trans ?_ (codeWrites_creditEther h1)
-  unfold payBeneficiary at h2
-  split at h2
-  · cases h2
-    split <;> rfl
+  rcases payBeneficiary_eq_ok_iff.mp h2 with ⟨-, -, -, rfl⟩ | ⟨-, h2⟩
+  · split <;> rfl
   · exact codeWrites_creditEther h2
 
 /-- The deletion of empty touched accounts keeps the written codes. -/
@@ -300,7 +292,7 @@ The type of the transaction must exist at that fork, as the block checks. -/
 theorem codeRules_processTransaction {fork : Fork} {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction}
     {precompiles : Address → Option Address} {lifted : LiftedRules}
-    {output : TransactionOutput} (hfork : tx.fork ≤ fork)
+    {output : TransactionOutput} (hfork : tx.typeAddedAt ≤ fork)
     (h : processTransaction env block included tx precompiles lifted = .ok output) :
     ∀ (codeHash : Hash32) (code : ByteArray), output.state.codeWrites[codeHash]? = some code →
       TxCodeRules fork code := by

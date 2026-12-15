@@ -34,7 +34,7 @@ def DIGEST_BYTES : Nat := 20
 def output (data : ByteArray) : ByteArray :=
   -- `o[0..11] = 0` and `o[12..31] = RIPEMD160(I_d)`.
   ⟨Array.replicate (OUTPUT_BYTES - DIGEST_BYTES) 0⟩ ++
-    Base.packBytes (Cryptography.Hash.ripemd160 data)
+    Base.bytesOfVector (Cryptography.Hash.ripemd160 data)
 
 /-- The price of every call, from Appendix E of the Yellow Paper. -/
 def GAS_BASE : Nat := 600

@@ -1,0 +1,154 @@
+module
+
+public import EthLib.Cryptography.Hash.Keccak.Shake
+public import EthLib.Cryptography.Proofs.Hash.Keccak.State
+
+/-!
+# Proofs: SHAKE256
+
+SHAKE256 absorbs the padded message of Keccak-256 with one padding byte changed.
+
+That byte goes from `0x01` to `0x1F`, the padding of `M || 1111` in FIPS 202 Appendix B.2.
+
+SHAKE256 also returns exactly as many bytes as it is asked for.
+
+For one message, a longer output starts with every shorter one, as FIPS 202 Appendix A.2 states.
+-/
+
+@[expose] public section
+
+namespace EthLib.Cryptography.Hash.Keccak
+
+/-! ## The suffix byte -/
+
+open Internal in
+/-- XORing two bytes into one byte of a block XORs their sum into it. -/
+theorem xorBlockByte_xorBlockByte (rate : Nat) (S : State) (p : Nat) (a b : UInt8) :
+    xorBlockByte rate (xorBlockByte rate S p a) p b = xorBlockByte rate S p (a ^^^ b) := by
+  unfold xorBlockByte
+  split
+  · rw [State.xorLane_xorLane, ← UInt64.shiftLeft_xor, ← UInt8.toUInt64_xor]
+  · rfl
+
+open Internal in
+/-- XORs into two bytes of a block commute. -/
+theorem xorBlockByte_comm (rate : Nat) (S : State) (p q : Nat) (a b : UInt8) :
+    xorBlockByte rate (xorBlockByte rate S p a) q b =
+      xorBlockByte rate (xorBlockByte rate S q b) p a := by
+  unfold xorBlockByte
+  split <;> split <;> first | rfl | exact State.xorLane_comm _ _ _ _ _
+
+open Internal in
+/-- For any suffix byte, the state before the last permutation is Keccak's, with one byte changed.
+
+Byte `len mod r` of the last block gets `suffix ^^^ 0x01`, so it holds `suffix`, not `0x01`. -/
+theorem stateBeforeLastPermutation_suffix {m : Type → Type} [Monad m] [LawfulMonad m]
+    (f : State → m State) (rate : Nat) (suffix : UInt8) (len : Nat) (read : Nat → UInt64) :
+    stateBeforeLastPermutation f rate suffix len read =
+      (fun S => xorBlockByte rate S (len % rate) (suffix ^^^ 0x01)) <$>
+        stateBeforeLastPermutation f rate 0x01 len read := by
+  simp only [stateBeforeLastPermutation, map_bind, map_pure]
+  refine congrArg _ (funext fun S => congrArg pure ?_)
+  rw [xorBlockByte_comm _ _ (rate - 1), xorBlockByte_xorBlockByte, UInt8.xor_comm 0x01,
+    UInt8.xor_assoc, UInt8.xor_self, UInt8.xor_zero]
+
+/-- SHAKE256 squeezes the state of the sponge of Keccak-256, run with the suffix byte `0x1F`.
+
+It is Keccak-256's state before the last permutation, with `0x1E` XORed into byte `len mod r`.
+
+That turns the padding byte `0x01` there into `0x1F`. -/
+theorem shake256_eq (msg : ByteArray) (length : Nat) :
+    shake256 msg length =
+      Internal.squeezeBytes keccakF RATE_256 length
+        (keccakF (Internal.xorBlockByte RATE_256
+          (Id.run (Internal.stateBeforeLastPermutation (fun S => pure (keccakF S)) RATE_256 0x01
+            msg.size (Internal.laneAt msg)))
+          (msg.size % RATE_256) 0x1E))
+        0 (ByteArray.emptyWithCapacity length) := by
+  rw [shake256, Internal.spongeAbsorb, stateBeforeLastPermutation_suffix]
+  rfl
+
+/-! ## The output length -/
+
+/-- Squeezing `n` bytes appends exactly `n` bytes to the output. -/
+theorem squeezeBytes_size (f : State → State) (rate n : Nat) (S : State) (p : Nat)
+    (out : ByteArray) : (Internal.squeezeBytes f rate n S p out).size = out.size + n := by
+  induction n generalizing S p out with
+  | zero => rfl
+  | succ n ih =>
+    rw [Internal.squeezeBytes]
+    -- Each step pushes one byte, then either goes on or stops with no byte left to squeeze.
+    split
+    · rw [ih, ByteArray.size_push]
+      omega
+    · split
+      · rename_i h
+        rw [ByteArray.size_push, h]
+      · rw [ih, ByteArray.size_push]
+        omega
+
+/-- SHAKE256 with `length` bytes of output returns `length` bytes. -/
+theorem shake256_size (msg : ByteArray) (length : Nat) : (shake256 msg length).size = length := by
+  -- The output starts empty, whatever room it was made with.
+  rw [shake256, squeezeBytes_size, show (ByteArray.emptyWithCapacity length).size = 0 from rfl,
+    Nat.zero_add]
+
+/-! ## Prefixes of the output -/
+
+open Internal in
+/-- Squeezing one more byte appends one byte to the output. -/
+private theorem exists_squeezeBytes_succ_eq_push (f : State → State) (rate n : Nat) (S : State)
+    (p : Nat) (out : ByteArray) :
+    ∃ b, squeezeBytes f rate (n + 1) S p out = (squeezeBytes f rate n S p out).push b := by
+  induction n generalizing S p out with
+  | zero =>
+    -- One byte comes from the current state even at the end of a block.
+    use S.byte p
+    unfold squeezeBytes
+    split <;> rfl
+  | succ n ih =>
+    unfold squeezeBytes
+    split
+    · exact ih _ _ _
+    · -- At the block boundary the shorter request stops here exactly when `n = 0`.
+      cases n <;> exact ih (f S) 0 (out.push (S.byte p))
+
+open Internal in
+/-- Squeezing fewer bytes gives a prefix of squeezing more, from the same state and output. -/
+theorem squeezeBytes_prefix (f : State → State) (rate : Nat) (S : State) (p : Nat)
+    (out : ByteArray) {m n : Nat} (h : m ≤ n) :
+    squeezeBytes f rate m S p out = (squeezeBytes f rate n S p out).extract 0 (out.size + m) := by
+  induction h with
+  | refl =>
+    rw [← squeezeBytes_size f rate m S p out, ByteArray.extract_zero_size]
+  | @step n h ih =>
+    obtain ⟨b, hb⟩ := exists_squeezeBytes_succ_eq_push f rate n S p out
+    -- The new byte lies outside the first `out.size + m` bytes.
+    apply ByteArray.ext
+    rw [hb, ByteArray.data_extract, ByteArray.data_push,
+      Array.extract_push_of_le (by simpa [squeezeBytes_size] using h), ← ByteArray.data_extract,
+      ← ih]
+
+/-- For one message, a SHAKE256 output starts with every shorter one.
+
+FIPS 202 Appendix A.2 states this property. -/
+theorem shake256_prefix (msg : ByteArray) {m n : Nat} (h : m ≤ n) :
+    shake256 msg m = (shake256 msg n).extract 0 m := by
+  have short := squeezeBytes_prefix keccakF RATE_256
+    (Id.run (Internal.spongeAbsorb (fun S => pure (keccakF S)) RATE_256 0x1F msg.size
+      (Internal.laneAt msg))) 0 ByteArray.empty h
+  rw [show ByteArray.empty.size = 0 from rfl, Nat.zero_add] at short
+  -- Both outputs start empty, whatever room they were made with.
+  exact short
+
+/-- The vector form of SHAKE256 holds the bytes of the output, in order. -/
+theorem toArray_shake256Vector (msg : ByteArray) (length : Nat) :
+    (shake256Vector msg length).toArray = (shake256 msg length).data := by
+  apply Array.ext
+  · have := shake256_size msg length
+    simp only [Vector.size_toArray]
+    exact this.symm
+  · intro i inVector inOutput
+    simp [shake256Vector, Array.getElem?_eq_getElem inOutput]
+
+end EthLib.Cryptography.Hash.Keccak

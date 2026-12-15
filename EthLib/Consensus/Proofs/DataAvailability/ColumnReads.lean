@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.DataAvailability.Column
 public import EthLib.Consensus.Transition.Execution
 import EthLib.Base.Proofs.MapM
+import EthLib.Base.Proofs.Uint64
 import EthLib.Consensus.Proofs.DataAvailability.Column
 import EthLib.Cryptography.Proofs.Kzg.VersionedHash
 
@@ -15,7 +16,7 @@ The column sidecars of a block are built from the rows of its blobs.
 
 A build succeeds when the rows match the commitments and each row reaches every column.
 
-A request may ask for every column of the most blocks of a request.
+The limit of a request is every column of the most blocks, as an exact product.
 
 The versioned hash of a commitment is the version of KZG, then 31 bytes of its SHA-256 hash.
 -/
@@ -26,11 +27,19 @@ namespace EthLib.Consensus
 
 open Base
 
-/-- The limit of a request is the product of its two factors, modulo `2^64`. -/
-theorem toNat_computeMaxRequestDataColumnSidecars {preset : Preset} {config : Config} :
-    (computeMaxRequestDataColumnSidecars preset config).toNat =
-      config.MAX_REQUEST_BLOCKS_DENEB.toNat * preset.NUMBER_OF_COLUMNS.toNat % 2 ^ 64 := by
-  simp [computeMaxRequestDataColumnSidecars, UInt64.toNat_mul]
+/-- The limit of a request is the exact product of its two factors. -/
+theorem computeMaxRequestDataColumnSidecars_eq {preset : Preset} {config : Config} :
+    computeMaxRequestDataColumnSidecars preset config =
+      config.MAX_REQUEST_BLOCKS_DENEB.toNat * preset.NUMBER_OF_COLUMNS.toNat :=
+  rfl
+
+/-- The checked 64-bit product gives `c` exactly when the limit is below `2^64` and equals `c`. -/
+theorem mulChecked_eq_ok_iff_computeMaxRequestDataColumnSidecars {preset : Preset}
+    {config : Config} {c : UInt64} :
+    Uint64.mulChecked config.MAX_REQUEST_BLOCKS_DENEB preset.NUMBER_OF_COLUMNS = .ok c ↔
+      computeMaxRequestDataColumnSidecars preset config < 2 ^ 64 ∧
+        c.toNat = computeMaxRequestDataColumnSidecars preset config :=
+  Uint64.mulChecked_ok_iff
 
 open Cryptography.Kzg in
 /-- The row of a blob is computed exactly when its cells and proofs are, and it is their row. -/
@@ -38,7 +47,7 @@ theorem computeMatrixRow_eq_ok_iff {setup : TrustedSetup} {blob : Blob} {row : N
     {entries : List MatrixEntry} :
     computeMatrixRow setup blob row = .ok entries ↔
       ∃ cells proofs, computeCellsAndKzgProofs setup blob = .ok (cells, proofs) ∧
-        entries = matrixRow row.toUInt64 cells proofs := by
+        entries = matrixRowOfCells row.toUInt64 cells proofs := by
   unfold computeMatrixRow
   cases computeCellsAndKzgProofs setup blob with
   | error e => simp [bind, Except.bind]
@@ -193,7 +202,7 @@ theorem getElem_commitmentVersionedHash (commitment : Cryptography.Kzg.KZGCommit
     (inside : i < 32) :
     (commitmentVersionedHash commitment).bytes[i] =
       if i = 0 then Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG
-      else (Cryptography.Hash.Sha256.hash32 (Base.packBytes commitment.bytes))[i] := by
+      else (Cryptography.Hash.Sha256.hash32 (Base.bytesOfVector commitment.bytes))[i] := by
   unfold commitmentVersionedHash
   split
   · subst_vars

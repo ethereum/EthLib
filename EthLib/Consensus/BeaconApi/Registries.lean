@@ -386,6 +386,6 @@ def buildersResponse (state : BeaconState preset fork) (ids : List BuilderId)
       (entry.toJson fork).mapError fun _ => internalError "no JSON of an entry"
     return { data := .arr entries.toArray }
   -- The builders endpoint: 400 for a state before Gloas.
-  else .error (beforeFork "builders" .glamsterdam)
+  else .error (beforeForkError "builders" .glamsterdam)
 
 end EthLib.Consensus.BeaconApi

@@ -152,26 +152,21 @@ private theorem queueCompoundingExcess_load {fork : Fork} {state after : BeaconS
           excessCount preset count state.balances.data := by
   have sizes := (electraKept_queueCompoundingExcess computed).1.1
   refine ⟨sizes.trans sized, ?_⟩
-  unfold queueCompoundingExcess at computed
-  split at computed
-  · split at computed
-    · obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps (liftAccessor_ok.mp computed)
-      rw [run.balances_result, run.pendingDeposits_result]
-      by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
-      -- With an excess one more deposit waits, and one fewer balance has an excess.
-      · obtain ⟨inside, lowered⟩ := setBalance_ok (run.loweredOk above)
-        have within := lt_of_getValidator (run.validatorOk above)
-        have read := getElem?_of_getBalance run.balanceOk
-        have fewer := excessCount_set (preset := preset) inside (sized ▸ within) read above
-        simp only [above, ↓reduceIte, lowered, BeaconState.putBalance,
-          appendWithinLimit_data (run.pendingOk above), Array.size_push]
-        omega
-      · simp only [above, ↓reduceIte]
-        exact Nat.le_refl _
-    · cases computed
+  rcases queueCompoundingExcess_cases computed with rfl | ⟨_, -, -, queueOk⟩
+  · exact Nat.le_refl _
+  · obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps queueOk
+    rw [run.balances_result, run.pendingDeposits_result]
+    by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+    -- With an excess one more deposit waits, and one fewer balance has an excess.
+    · obtain ⟨inside, lowered⟩ := setBalance_ok (run.loweredOk above)
+      have within := lt_of_getValidator (run.validatorOk above)
+      have read := getElem?_of_getBalance run.balanceOk
+      have fewer := excessCount_set (preset := preset) inside (sized ▸ within) read above
+      simp only [above, ↓reduceIte, lowered, BeaconState.putBalance,
+        appendWithinLimit_data (run.pendingOk above), Array.size_push]
+      omega
+    · simp only [above, ↓reduceIte]
       exact Nat.le_refl _
-  · cases computed
-    exact Nat.le_refl _
 
 /-- The queueing of the excess balances never raises the pending deposits.
 

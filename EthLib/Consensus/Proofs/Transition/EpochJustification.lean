@@ -48,6 +48,24 @@ theorem getMatchingSourceAttestations_epoch {before : fork < .altair} {epoch : E
   obtain ⟨_, recent, _⟩ := computed
   exact recent
 
+/-- The source match fails exactly when the epoch is neither the previous nor the current one.
+
+The error then names the epoch, the previous epoch and the current epoch. -/
+theorem getMatchingSourceAttestations_eq_error_iff {before : fork < .altair} {epoch : Epoch}
+    {error : TransitionError} :
+    getMatchingSourceAttestations state before epoch = .error error ↔
+      epoch ≠ getPreviousEpoch state ∧ epoch ≠ getCurrentEpoch state ∧
+        error =
+          .accessor (.epochNotRecent epoch (getPreviousEpoch state) (getCurrentEpoch state)) := by
+  rw [getMatchingSourceAttestations, bind_eq_error_iff, ensure_eq_error_iff, not_or]
+  constructor
+  · -- The check fails with its own error; the return after a passed check cannot fail.
+    rintro (⟨⟨previous, current⟩, failed⟩ | ⟨_, _, failed⟩)
+    · exact ⟨previous, current, failed⟩
+    · cases failed
+  · rintro ⟨previous, current, failed⟩
+    exact .inl ⟨⟨previous, current⟩, failed⟩
+
 /-- Each attester of a pending attestation is in the registry.
 
 It is a member of a committee, so an active validator. -/
@@ -169,6 +187,19 @@ theorem weighJustificationAndFinalization_checkpoints {total previous current : 
     · split
       · exact .inr (.inl rfl)
       · exact .inl rfl
+
+/-- Weighing the votes changes nothing but the bits of justification and the three checkpoints.
+
+They are the previous justified, the current justified and the finalized checkpoint. -/
+theorem weighJustificationAndFinalization_frame {total previous current : Gwei}
+    (computed : weighJustificationAndFinalization state total previous current = .ok after) :
+    { after with
+      previousJustifiedCheckpoint := state.previousJustifiedCheckpoint,
+      currentJustifiedCheckpoint := state.currentJustifiedCheckpoint,
+      justificationBits := state.justificationBits,
+      finalizedCheckpoint := state.finalizedCheckpoint } = state :=
+  -- The frame is the last fact of the contract of the weighing.
+  (weighJustificationAndFinalization_checkpoints computed).2.2.2
 
 /-- A rule of finalization applies only when its epochs are justified and its gap matches. -/
 theorem finalizes_eq_true {justified : Bool} {source gap currentEpoch : Epoch}
@@ -473,7 +504,7 @@ theorem processJustificationAndFinalization_eq
       finalizedCheckpoint := after.finalizedCheckpoint } := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
   · rfl
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     rw [← rest]
 
 /-- Justification and finalization keep the slot. -/
@@ -482,7 +513,7 @@ theorem processJustificationAndFinalization_slot
     after.slot = state.slot := by
   rcases processJustificationAndFinalization_ok computed with rfl | ⟨_, _, _, weighed⟩
   · rfl
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     rw [← rest]
 
 /-- Justification and finalization keep the current justified checkpoint, or justify a recent one.
@@ -545,7 +576,7 @@ theorem sameSizes_processJustificationAndFinalization
   obtain same | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
   · subst same
     exact SameSizes.refl _
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     rw [← rest]
     exact SameSizes.refl _
 

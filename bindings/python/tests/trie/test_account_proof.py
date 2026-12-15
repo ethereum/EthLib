@@ -1,6 +1,5 @@
 """The check of whole `eth_getProof` answers of ethereum/execution-apis against a state root."""
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +9,7 @@ from ethlib.cryptography.keccak import keccak256
 from ethlib.errors import TrieError
 from ethlib.execution import trie
 from ethlib.serialization import rlp
+from json_values import as_list as json_list, as_str, parse
 from raising import raises
 from rlp_items import as_bytes, as_int, as_list
 from rpc.chain import FIXTURES, block_hash, read_fixture, replay_chain
@@ -97,9 +97,13 @@ def test_every_file() -> None:
 def test_answer_holds(stem: str, expected: list[bool] | None) -> None:
     """Each answer holds against the state root of the block of its request."""
     (exchange,) = read_fixture(_DIRECTORY / f"{stem}.io").exchanges
-    params = json.loads(exchange.request)["params"]
+    params = json_list(parse(exchange.request), "params")
     root = _state_root(params[2] if len(params) > 2 else None)
-    assert trie.verify_account_proof(root, exchange.response["result"]) == expected
+    answer = exchange.response["result"]
+    assert trie.verify_account_proof(root, answer) == expected
+    address = as_str(params, 0)
+    keys = [as_str(key) for key in json_list(params, 1)]
+    assert trie.verify_account_proof_for(root, address, keys, answer) == expected
 
 
 @pytest.mark.parametrize("key", ["0x" + "00" * 32, "0x0"], ids=len)
@@ -485,3 +489,88 @@ def test_slot_no_node_with_storage() -> None:
         f"(EthLib.Execution.Trie.ProofError.missingNode (hash := some {storage_root}))",
     ):
         trie.verify_account_proof(STATE_ROOT, dict(_WITH_STORAGE, storageProof=[slot]))
+
+
+# The request in get-account-proof-with-storage.io names this address and slot zero.
+_REQUEST_ADDRESS = "0x7dcd17433742f4c0ca53122ab541d0ba67fc27df"
+_REQUEST_ERROR = "answer does not hold: EthLib.Execution.Rpc.ProofRequestError."
+
+
+def test_request_address() -> None:
+    """A valid answer for another address fails the address check before the key check."""
+    with raises(TrieError, _REQUEST_ERROR + "addressMismatch") as error:
+        trie.verify_account_proof_for(STATE_ROOT, _ADDRESS, [], _WITH_STORAGE)
+    assert error.value.code == 601
+
+
+@pytest.mark.parametrize(
+    "keys",
+    [
+        ["0x1", "0x2", "0x1"],  # Reordered.
+        ["0x2", "0x1"],  # Extra proof.
+        ["0x2", "0x1", "0x1", "0x1"],  # Missing proof.
+        ["0x2", "0x1", "0x3"],  # Another slot.
+        ["0x2", "0x1", "0x" + "0" * 62 + "1"],  # Same slot, wrong return form.
+    ],
+)
+def test_request_keys(keys: list[str]) -> None:
+    """The fixture proves slots 2, 1 and 1 as quantities in this order."""
+    answer = _answer(_DIRECTORY / "get-storage-proof-duplicate-keys.io")
+    with raises(TrieError, _REQUEST_ERROR + "keysMismatch") as error:
+        trie.verify_account_proof_for(STATE_ROOT, _REQUEST_ADDRESS, keys, answer)
+    assert error.value.code == 602
+
+
+def test_request_absent_account() -> None:
+    """An absent account also needs an entry for each requested key."""
+    with raises(TrieError, _REQUEST_ERROR + "keysMismatch") as error:
+        trie.verify_account_proof_for(_EMPTY_ROOT, _REQUEST_ADDRESS, ["0x1"], _ABSENT)
+    assert error.value.code == 602
+
+
+def test_request_matches() -> None:
+    """Address case is immaterial and a tuple of two request keys gives both outcomes."""
+    address = _REQUEST_ADDRESS.upper().replace("0X", "0x")
+    answer = _with_unset_slot("0x0")
+    keys = ("0x" + "0" * 62, "0x6")
+    assert trie.verify_account_proof_for(STATE_ROOT, address, keys, answer) == [True, False]
+
+
+def test_request_bad_proof() -> None:
+    """The right address and keys still need a proof against the supplied root."""
+    answer = dict(_WITH_STORAGE, balance="0x6c")
+    with raises(
+        TrieError, "answer does not hold: EthLib.Execution.State.AccountProofError.accountMismatch"
+    ) as error:
+        trie.verify_account_proof_for(STATE_ROOT, _REQUEST_ADDRESS, ["0x00"], answer)
+    assert error.value.code == 503
+
+
+@pytest.mark.parametrize(
+    ("address", "keys", "message"),
+    [
+        ("0x01", [], "address: 1 bytes, not 20"),
+        (_REQUEST_ADDRESS, ["0xA"], "storage key: not a hex digit"),
+        (_REQUEST_ADDRESS, ["0x" + "0" * 65], "storage key: more than 64 hex digits"),
+    ],
+)
+def test_request_invalid(address: str, keys: list[str], message: str) -> None:
+    """Read the address and keys as RPC parameters before comparing them to the answer."""
+    with raises(TrieError, message) as error:
+        trie.verify_account_proof_for(STATE_ROOT, address, keys, _WITH_STORAGE)
+    assert error.value.code == 0
+
+
+def test_request_many_keys() -> None:
+    """The check takes more keys than the 1024 that a node must accept."""
+    keys = ["0x"] * 1025
+    answer = dict(_ABSENT, storageProof=[_SLOT] * len(keys))
+    assert trie.verify_account_proof_for(_EMPTY_ROOT, _REQUEST_ADDRESS, keys, answer) is None
+
+
+def test_request_bare_string() -> None:
+    """A string is no list of storage keys."""
+    with raises(TrieError, "expected a list or a tuple") as error:
+        # A wrong type on purpose to check the extension at runtime.
+        trie.verify_account_proof_for(STATE_ROOT, _REQUEST_ADDRESS, "0x0", _WITH_STORAGE)  # ty: ignore[invalid-argument-type]
+    assert error.value.code == 0

@@ -133,8 +133,9 @@ private theorem applyTransaction_hasCodes {env : BlockEnvironment fork} {index :
     (available : HasCodes (.ofBlock before.block))
     (h : applyTransaction env index before tx = .ok after) :
     HasCodes (.ofBlock after.block) := by
-  obtain ⟨included, out, -, hout, -, -, hjoin⟩ := applyTransaction_eq_ok h
-  exact BodyState.hasCodes_join hjoin (Transactions.processTransaction_hasCodes hout available).1
+  obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
+  exact BodyState.hasCodes_join txRun.bodyOk
+    (Transactions.processTransaction_hasCodes txRun.outOk available).1
 
 /-- A frame transaction that enters the body keeps the code of each account available. -/
 private theorem applyFrameTransaction_hasCodes {env : BlockEnvironment fork} {index : Nat}
@@ -227,11 +228,11 @@ private theorem blockRequests_hasCodes {depositContract : Address} {env : BlockE
     exact available
 
 /-- A step whose result holds every code gives a block state that holds every code. -/
-private theorem onBlock_hasCodes {block block' : BlockState}
+private theorem runAsTransaction_hasCodes {block block' : BlockState}
     {step : TransactionState → Except State.StateError TransactionState}
     (keeps : ∀ tx, step (.ofBlock block) = .ok tx → HasCodes tx)
-    (h : onBlock block step = .ok block') : HasCodes (.ofBlock block') := by
-  obtain ⟨tx, htx, rfl⟩ := onBlock_eq_ok h
+    (h : runAsTransaction block step = .ok block') : HasCodes (.ofBlock block') := by
+  obtain ⟨tx, htx, rfl⟩ := runAsTransaction_eq_ok h
   exact Transactions.hasCodes_incorporateTxIntoBlock (keeps tx htx)
 
 /-- The DAO transfer keeps the code of each account available. -/
@@ -241,7 +242,7 @@ private theorem daoTransfer_hasCodes {config : ChainConfig} {number : Nat}
   -- The DAO transfer changes only balances.
   unfold daoTransfer at h
   split at h
-  · refine onBlock_hasCodes (fun tx hdao => ?_) h
+  · refine runAsTransaction_hasCodes (fun tx hdao => ?_) h
     exact foldlM_ok_invariant HasCodes
       (fun _ _ _ fit step => Transactions.hasCodes_moveEther step fit) available hdao
   · cases h
@@ -277,7 +278,7 @@ theorem applyBody_hasCodes {config : ChainConfig} {env : BlockEnvironment fork}
         (fun _ _ _ fit step => Transactions.hasCodes_createEther step fit) codesTxs htx)
     · rw [run.withdrawnBefore hShapella]
       exact codesTxs
-  exact onBlock_hasCodes (fun _ hp => payRewards_hasCodes
+  exact runAsTransaction_hasCodes (fun _ hp => payRewards_hasCodes
     (blockRequests_hasCodes (result := (run.requested, _)) codesWithdrawn run.requestedOk) hp)
     run.rewardedOk
 

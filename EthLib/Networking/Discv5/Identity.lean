@@ -13,7 +13,7 @@ public import EthLib.Networking.Discv5.Distance
 The cryptography of the discv5 handshake for the identity scheme v4.
 
 The source is `discv5-theory.md` in `ethereum/devp2p`:
-<https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-theory.md>
+<https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-theory.md>
 
 Its sections are Identity-Specific Cryptography in the Handshake, and Steps 3 and 4 of it.
 
@@ -89,7 +89,7 @@ def idSign (sk : Fn) (challengeData ephemeralPubkey : ByteArray) (nodeIdB : Node
   -- The source fixes neither the nonce nor `s`: EthLib takes RFC 6979 nonces and `s ≤ n / 2`.
   let (r, s, _) ← Ecdsa.sign sk (idSignatureHash challengeData ephemeralPubkey nodeIdB)
   -- The signature is encoded as the 64-byte array `r || s`.
-  return Base.packBytes (Cryptography.Ecdsa.toBytes r.val s.val)
+  return Base.bytesOfVector (Cryptography.Ecdsa.toBytes r.val s.val)
 
 /-- Whether an ID signature of 64 bytes `r || s` verifies under the public key of node A. -/
 def idVerify (pk : Point) (challengeData ephemeralPubkey : ByteArray) (nodeIdB : NodeId)

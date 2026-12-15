@@ -73,16 +73,6 @@ decreasing_by all_goals (simp [fftHalve]; omega)
   · rfl
   · simp
 
-@[simp] theorem size_fftField (vals rootsOfUnity : Array Fr) (inv : Bool) :
-    (fftField vals rootsOfUnity inv).size = vals.size := by
-  have hiter : ∀ roots, (fftFieldIter vals roots).size = vals.size := by
-    intro roots
-    unfold fftFieldIter
-    split
-    · exact Vector.size_toArray _
-    · rfl
-  cases inv <;> simp [fftField, hiter]
-
 /-! ## One step of the Cooley–Tukey recursion
 
 One output of the model, for more than one value, is a butterfly of the two half transforms.

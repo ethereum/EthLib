@@ -298,16 +298,33 @@ theorem Run.contains_split {g a x y : ForkedBeaconState preset}
     obtain ⟨pre, post, same⟩ := ih
     exact ⟨pre, post.snoc next, congrArg (fun run => run.snoc next) same⟩
 
+/-- Each step of a run starts with 64-bit registry positions when the run ends with them.
+
+The registry only grows along a run. -/
+theorem Run.steps_indexable {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (indexable : y.state.RegistryIndexable) :
+    ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), tail.Contains step →
+      u.state.RegistryIndexable := fun step member =>
+  let ⟨_, post, _⟩ := tail.contains_split step member
+  Nat.le_trans (registryGrows_of_chainSteps (.head step.chainStep post.chainSteps)) indexable
+
+/-- Each step of a run starts at the fork of the first state of the run or a later one. -/
+theorem Run.fork_le_of_contains {x y u w : ForkedBeaconState preset}
+    (run : Run config checks x y) {step : Step config checks u w} (member : run.Contains step) :
+    x.fork ≤ u.fork :=
+  let ⟨pre, _, _⟩ := run.contains_split step member
+  fork_le_of_chainSteps pre.chainSteps
+
 /-- A step of a run starts at a fork no later than the fork of the last state of the run. -/
-theorem Run.fork_le_of_contains {g a x y : ForkedBeaconState preset}
+theorem Run.fork_le_last_of_contains {g a x y : ForkedBeaconState preset}
     (run : Run config checks g a) {step : Step config checks x y} (member : run.Contains step) :
     x.fork ≤ a.fork := by
   obtain ⟨-, post, -⟩ := run.contains_split step member
   exact Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)
 
-/-- Two steps of a run are one step, or one of them comes strictly before the other.
+/-- Two steps of a run are one step, or one of them comes before the other.
 
-The one before is followed by a run that leads to the first state of the other. -/
+A run then leads from the last state of the earlier step to the first state of the later one. -/
 theorem Run.contains_same_or_before {x y u₁ v₁ u₂ v₂ : ForkedBeaconState preset}
     {run : Run config checks x y} {one : Step config checks u₁ v₁}
     {two : Step config checks u₂ v₂} (first : run.Contains one) (second : run.Contains two) :
@@ -392,6 +409,95 @@ theorem Run.blockCount_append {a b c : ForkedBeaconState preset}
   | snoc tail step ih =>
     cases step <;> simp only [Run.append, Run.blockCount, ih, Nat.add_assoc]
 
+/-- The values that `f` gives at each step of a run, in the order of the steps. -/
+def Run.stepList {γ : Type}
+    (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ)
+    {first : ForkedBeaconState preset} :
+    {last : ForkedBeaconState preset} → Run config checks first last → List γ
+  | _, .nil => []
+  | _, .snoc pre step => pre.stepList f ++ f step
+
+/-- The values of two runs in sequence are the values of each, in order. -/
+theorem Run.stepList_append {γ : Type}
+    (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ)
+    {a b c : ForkedBeaconState preset} (pre : Run config checks a b)
+    (tail : Run config checks b c) :
+    (pre.append tail).stepList f = pre.stepList f ++ tail.stepList f := by
+  induction tail with
+  | nil => simp [Run.append, Run.stepList]
+  | snoc tail step ih => simp [Run.append, Run.stepList, ih]
+
+/-- The values that `f` gives at a step that a run contains are values of the run. -/
+theorem Run.mem_stepList_of_contains {γ : Type}
+    (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ)
+    {first last before after : ForkedBeaconState preset} {run : Run config checks first last}
+    {step : Step config checks before after} (member : run.Contains step) {value : γ}
+    (inStep : value ∈ f step) : value ∈ run.stepList f := by
+  induction member with
+  | last pre step => exact List.mem_append_right _ inStep
+  | earlier member next ih => exact List.mem_append_left _ (ih inStep)
+
+/-- Each value of a run is a value that `f` gives at some step of the run. -/
+theorem Run.exists_of_mem_stepList {γ : Type}
+    (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ)
+    {first : ForkedBeaconState preset} :
+    ∀ {last : ForkedBeaconState preset} {run : Run config checks first last} {value : γ},
+      value ∈ run.stepList f →
+        ∃ (x y : ForkedBeaconState preset) (step : Step config checks x y),
+          run.Contains step ∧ value ∈ f step
+  | _, .nil, _, member => by simp [Run.stepList] at member
+  | _, .snoc pre step, _, member => by
+    rcases List.mem_append.mp member with earlier | last
+    · obtain ⟨x, y, earlierStep, contained, inStep⟩ := Run.exists_of_mem_stepList f earlier
+      exact ⟨x, y, earlierStep, .earlier contained step, inStep⟩
+    · exact ⟨_, _, step, .last pre step, last⟩
+
+/-- Each value of a run's list has a property, when `f` gives no value at a slot.
+
+This holds when each value that `f` gives at a block has it. -/
+theorem Run.of_mem_stepList {γ : Type}
+    (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ) {P : γ → Prop}
+    -- Assume that `f` gives no value at a slot.
+    (slot : ∀ {x y : ForkedBeaconState preset} (ok : advanceSlotAcross config checks x = .ok y),
+      f (.slot ok) = [])
+    -- Assume that each value that `f` gives at a block has the property.
+    (each : ∀ {fork : Fork} {before after : BeaconState preset fork}
+      (engine : ExecutionEngine preset fork) (signed : SignedBeaconBlock preset fork)
+      (due : upgradeDue config ⟨fork, before⟩ = false)
+      (ok : applySignedBlock config checks engine before signed true = .ok after),
+      ∀ value ∈ f (.block engine signed due ok), P value)
+    {first last : ForkedBeaconState preset} {run : Run config checks first last} {value : γ}
+    (member : value ∈ run.stepList f) : P value := by
+  obtain ⟨_, _, step, -, inStep⟩ := Run.exists_of_mem_stepList f member
+  cases step with
+  | slot ok => simp [slot ok] at inStep
+  | block engine signed due ok => exact each engine signed due ok _ inStep
+
+/-- A run gives at most `bound` values for each of its blocks, when `f` gives none at a slot. -/
+theorem Run.length_stepList_le {γ : Type}
+    (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ) (bound : Nat)
+    -- Assume that `f` gives no value at a slot.
+    (slot : ∀ {x y : ForkedBeaconState preset} (ok : advanceSlotAcross config checks x = .ok y),
+      f (.slot ok) = [])
+    -- Assume that `f` gives at most `bound` values at each block.
+    (each : ∀ {fork : Fork} {before after : BeaconState preset fork}
+      (engine : ExecutionEngine preset fork) (signed : SignedBeaconBlock preset fork)
+      (due : upgradeDue config ⟨fork, before⟩ = false)
+      (ok : applySignedBlock config checks engine before signed true = .ok after),
+      (f (.block engine signed due ok)).length ≤ bound)
+    {first : ForkedBeaconState preset} :
+    ∀ {last : ForkedBeaconState preset} (run : Run config checks first last),
+      (run.stepList f).length ≤ run.blockCount * bound
+  | _, .nil => by simp [Run.stepList]
+  | _, .snoc pre step => by
+    have earlier := Run.length_stepList_le f bound slot each pre
+    cases step with
+    | slot ok => simpa [Run.stepList, Run.blockCount, slot ok] using earlier
+    | block engine signed due ok =>
+      have here := each engine signed due ok
+      simp only [Run.stepList, Run.blockCount, List.length_append, Nat.add_mul, Nat.one_mul]
+      omega
+
 /-- A run of empty slots, when the last of them stays before the next fork.
 
 The run has no block step.
@@ -400,7 +506,7 @@ It contains the slot step from each state on the way, so an epoch call can name 
 private theorem run_of_advanceSlots {fork : Fork} (count : Nat)
     {state after : BeaconState preset fork}
     (advanced : advanceSlots config checks count state = .ok after)
-    (before : ∀ next ∈ config.nextFork fork,
+    (before : ∀ next ∈ config.nextConsensusFork fork,
       after.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     ∃ run : Run config checks ⟨fork, state⟩ ⟨fork, after⟩, run.blockCount = 0 ∧
       ∀ k < count, ∀ {mid : BeaconState preset fork},
@@ -418,8 +524,8 @@ private theorem run_of_advanceSlots {fork : Fork} (count : Nat)
     have nextSlot := advanceSlot_slot stepped
     -- No upgrade is due at the slot the step reaches, so the step stays in the fork.
     have across : advanceSlotAcross config checks ⟨fork, state⟩ = .ok ⟨fork, next⟩ := by
-      rw [advanceSlotAcross_of_before (fun nextFork scheduled => by
-        have := before nextFork scheduled
+      rw [advanceSlotAcross_of_before (fun nextConsensusFork scheduled => by
+        have := before nextConsensusFork scheduled
         omega), stepped]
       rfl
     obtain ⟨tail, none, slots⟩ := ih rest
@@ -441,7 +547,7 @@ private theorem run_of_advanceSlots {fork : Fork} (count : Nat)
 /-- A run from a state to the state at a later slot, when the slot stays before the next fork. -/
 theorem run_of_processSlots {fork : Fork} {state after : BeaconState preset fork} {slot : Slot}
     (processed : processSlots config checks state slot = .ok after)
-    (before : ∀ next ∈ config.nextFork fork,
+    (before : ∀ next ∈ config.nextConsensusFork fork,
       slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     Nonempty (Run config checks ⟨fork, state⟩ ⟨fork, after⟩) := by
   have lastSlot := (processSlots_slot processed).2
@@ -474,7 +580,7 @@ No upgrade is due at that state, so the block is one step of a run after them. -
 theorem run_of_stateTransition {fork : Fork} {state after : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     (transitioned : stateTransition config checks engine state signed true = .ok after)
-    (before : ∀ next ∈ config.nextFork fork,
+    (before : ∀ next ∈ config.nextConsensusFork fork,
       signed.message.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     ∃ (advanced : BeaconState preset fork) (slots : Run config checks ⟨fork, state⟩
       ⟨fork, advanced⟩) (_ : upgradeDue config ⟨fork, advanced⟩ = false)
@@ -496,16 +602,19 @@ theorem run_of_stateTransition {fork : Fork} {state after : BeaconState preset f
 
 /-- Each block spends its state's free slot, and each slot step supplies at most one more.
 
-A slot is free when the latest block header is before it. -/
-private theorem Run.blockCount_le {first last : ForkedBeaconState preset}
+A slot is free when the latest block header is before it.
+
+The count takes the free slot of the last state, and the bound that of the first. -/
+theorem Run.blockCount_add_le {first last : ForkedBeaconState preset}
     (run : Run config checks first last) :
     run.blockCount +
       (if last.state.latestBlockHeader.slot < last.state.slot then 1 else 0) +
-        first.state.slot.toNat ≤ last.state.slot.toNat + 1 := by
+        first.state.slot.toNat ≤ last.state.slot.toNat +
+          (if first.state.latestBlockHeader.slot < first.state.slot then 1 else 0) := by
   induction run with
   | nil =>
     simp only [Run.blockCount]
-    split <;> omega
+    omega
   | @snoc middle last pre step ih =>
     cases step with
     | slot ok =>
@@ -534,8 +643,8 @@ private theorem Run.blockCount_le {first last : ForkedBeaconState preset}
 theorem Run.blocks_le_slots {first last : ForkedBeaconState preset}
     (run : Run config checks first last) {a b : Nat} (low : a ≤ first.state.slot.toNat)
     (high : last.state.slot.toNat ≤ b) : run.blockCount ≤ b - a + 1 := by
-  have := run.blockCount_le
-  split at this <;> omega
+  have := run.blockCount_add_le
+  split at this <;> split at this <;> omega
 
 /-- A run has at most one block for each slot of the epochs that it touches. -/
 theorem Run.blockCount_le_epochs {x y : ForkedBeaconState preset}

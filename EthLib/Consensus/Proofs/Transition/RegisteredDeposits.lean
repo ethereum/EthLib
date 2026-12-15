@@ -1,5 +1,7 @@
 module
 
+public import EthLib.Consensus.Proofs.Transition.DepositKeys
+public import EthLib.Consensus.Proofs.Transition.Operations
 public import EthLib.Consensus.Proofs.Transition.Trace
 import EthLib.Consensus.Proofs.Transition.EpochUpdates
 import EthLib.Consensus.Proofs.Transition.Genesis
@@ -17,6 +19,12 @@ Each key of its registry is the key of a deposit of the run.
 The deposit check accepts that deposit, with the signature that the deposit carries.
 
 From Electra each queued deposit is such a deposit, or it is for a key of the registry.
+
+With the BLS checks, each key of the registry therefore passes key validation.
+
+The same holds at a state that a slot reaches from a state of the run.
+
+It holds too at a state that stages of an epoch reach, once the roots of the slot are cached.
 -/
 
 @[expose] public section
@@ -249,7 +257,16 @@ private theorem Kept.processDepositRequest {electra : .pectra ≤ fork} {request
     {state after : BeaconState preset fork}
     (computed : Consensus.processDepositRequest state electra request = .ok after)
     (source : inputs request.depositData) : Kept config checks inputs state after := by
-  obtain ⟨pushed | ⟨-, kept⟩, validators, -, -⟩ := processDepositRequest_ok computed
+  obtain ⟨run, shape⟩ := processDepositRequest_ok computed
+  -- The deposit joins the queue, or from PQ a rejected one keeps it.
+  have added : (after.pendingDeposits electra).data = (state.pendingDeposits electra).data.push
+        ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
+          state.slot⟩ ∨
+      .pq ≤ fork ∧ after.pendingDeposits = state.pendingDeposits := by
+    subst shape
+    exact run.pendingOk.imp id fun ⟨pq, kept⟩ => ⟨pq, funext fun _ => kept⟩
+  have validators : after.validators = state.validators := by rw [shape]
+  rcases added with pushed | ⟨-, kept⟩
   · exact .push (by unfold validatorKeys; rw [validators]) electra pushed (.inl source)
   -- From PQ a deposit that its preregistration rejects keeps the queue.
   · exact .of_same (by unfold validatorKeys; rw [validators]) kept
@@ -483,19 +500,17 @@ private theorem Kept.processPendingDeposits {electra : .pectra ≤ fork} (early 
   refine ⟨next.keys, fun early deposit member => ?_⟩
   exact (held.queued electra deposit (kept deposit member)).imp_right (grows _)
 
-/-- An epoch keeps the relation. -/
-private theorem Kept.processEpoch {state after : BeaconState preset fork} (early : fork < .pq)
-    (computed : Consensus.processEpoch config checks state = .ok after) :
+/-- Each stage of an epoch keeps the relation. -/
+private theorem Kept.epochStage {stage : EpochStage} {state after : BeaconState preset fork}
+    (early : fork < .pq) (ok : EpochStage.action config checks stage state = .ok after) :
     Kept config checks inputs state after := by
-  refine (processEpoch_trace computed).transport (Kept config checks inputs) Kept.refl
-    (fun one two => one.trans two) fun stage _ _ _ ok => ?_
   have edge := EpochStage.action_cases.mp ok
   cases stage
   case justification =>
     simp only [EpochStage.Edge] at edge
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok edge
     · exact .refl _
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    · have rest := weighJustificationAndFinalization_frame weighed
       exact .of_validators (by rw [← rest]) (by rw [← rest])
   case pendingDeposits =>
     simp only [EpochStage.Edge] at edge
@@ -518,6 +533,13 @@ private theorem Kept.processEpoch {state after : BeaconState preset fork} (early
     have kept := keptLaws.epochEdge (by simp) ok
     exact .of_frame ⟨kept.1.toFrame, kept.2⟩
 
+/-- An epoch keeps the relation. -/
+private theorem Kept.processEpoch {state after : BeaconState preset fork} (early : fork < .pq)
+    (computed : Consensus.processEpoch config checks state = .ok after) :
+    Kept config checks inputs state after :=
+  (processEpoch_trace computed).transport (Kept config checks inputs) Kept.refl
+    (fun one two => one.trans two) fun _ _ _ _ ok => .epochStage early ok
+
 /-- A slot keeps the relation. -/
 private theorem Kept.advanceSlot {state after : BeaconState preset fork} (early : fork < .pq)
     (computed : Consensus.advanceSlot config checks state = .ok after) :
@@ -528,7 +550,7 @@ private theorem Kept.advanceSlot {state after : BeaconState preset fork} (early 
     rw [cachedEq]
     exact .of_validators
   have second : Kept config checks inputs run.cached run.epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · exact .processEpoch early epochedOk
     · rw [same]
       exact .refl _
@@ -555,14 +577,9 @@ private theorem Kept.queueCompoundingExcess {electra : .pectra ≤ fork} {index 
     {state after : BeaconState preset fork}
     (computed : Consensus.queueCompoundingExcess state electra index = .ok after) :
     Kept config checks inputs state after := by
-  unfold Consensus.queueCompoundingExcess at computed
-  split at computed
-  · split at computed
-    · exact .queueExcessActiveBalance (liftAccessor_ok.mp computed)
-    · cases computed
-      exact .refl _
-  · cases computed
-    exact .refl _
+  rcases queueCompoundingExcess_cases computed with rfl | ⟨_, -, -, queued⟩
+  · exact .refl _
+  · exact .queueExcessActiveBalance queued
 
 /-- The Electra upgrade queues deposits only for keys of the registry. -/
 private theorem Kept.upgradeToElectra {pre : BeaconState preset .dencun}
@@ -744,5 +761,82 @@ theorem Run.depositsWitnessed {g last : ForkedBeaconState preset} {eth1BlockHash
       (fun data => (∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) last.state :=
   (Kept.run run early fun _ => .inr).2
     ((depositsWitnessed_genesis initialized).mono fun _ => .inl)
+
+/-! ## Valid keys -/
+
+/-- With the BLS checks, each key of a state whose keys are witnessed passes validation. -/
+theorem DepositsWitnessed.keysValid {state : BeaconState preset fork}
+    (held : DepositsWitnessed config .bls inputs state) : KeysValid state := by
+  intro validator member
+  obtain ⟨_, -, key, accepted⟩ := held.keys validator.pubkey
+    (List.mem_map_of_mem (Array.mem_toList_iff.mpr member))
+  rw [← key]
+  exact keyValidatePoint_of_isValidDepositSignature accepted
+
+/-- With the BLS checks, each key of a state kept from the last state of a run passes validation.
+
+The run starts from a Phase 0 genesis of deposits, and ends before PQ. -/
+private theorem Run.keysValid_of_kept {g x : ForkedBeaconState preset} {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit} {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config .bls eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    (run : Run config .bls g x) (early : x.fork < .pq) {f : Fork} {after : BeaconState preset f}
+    (step : Kept config .bls
+      (fun data => (∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) x.state after) :
+    KeysValid after :=
+  -- The run's state has its keys witnessed, and the step carries the witnesses over.
+  (step.2 (run.depositsWitnessed initialized early)).keysValid
+
+/-- With the BLS checks, each key of the state that a run reaches passes validation.
+
+The run starts from a Phase 0 genesis of deposits, and ends before PQ. -/
+theorem Run.keysValid {g last : ForkedBeaconState preset} {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit} {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config .bls eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    (run : Run config .bls g last) (early : last.fork < .pq) : KeysValid last.state :=
+  run.keysValid_of_kept initialized early (.refl _)
+
+/-- With the BLS checks, each key of a state that stages of an epoch reach passes validation.
+
+The stages start from a state before PQ of a run from a Phase 0 genesis of deposits.
+
+The roots of the slot of that state are cached first. -/
+theorem Run.keysValid_of_epochTrace {g x : ForkedBeaconState preset} {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit} {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config .bls eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    (run : Run config .bls g x) (early : x.fork < .pq) {cached : BeaconState preset x.fork}
+    (cachedOk : processSlot x.state = .ok cached) {stages : List EpochStage}
+    {reached : BeaconState preset x.fork}
+    (trace : EpochTrace (EpochStage.action config .bls) stages cached reached) :
+    KeysValid reached := by
+  let inputs := fun data => (∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data
+  -- Caching the roots of the slot keeps the registry and the queue.
+  have first : Kept config .bls inputs x.state cached := by
+    obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
+    rw [cachedEq]
+    exact .of_validators
+  have second : Kept config .bls inputs cached reached :=
+    trace.transport (Kept config .bls inputs) Kept.refl (fun one two => one.trans two)
+      fun _ _ _ _ ok => .epochStage early ok
+  exact run.keysValid_of_kept initialized early (first.trans second)
+
+/-- With the BLS checks, each key of a state that a slot reaches passes validation.
+
+The slot starts from the last state of a run.
+
+The run starts from a Phase 0 genesis of deposits, and ends before PQ. -/
+theorem Run.keysValid_of_advanceSlot {g x : ForkedBeaconState preset} {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit} {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config .bls eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    (tail : Run config .bls g x) (early : x.fork < .pq) {advanced : BeaconState preset x.fork}
+    (advancedOk : advanceSlot config .bls x.state = .ok advanced) : KeysValid advanced :=
+  tail.keysValid_of_kept initialized early (.advanceSlot early advancedOk)
 
 end EthLib.Consensus

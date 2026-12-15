@@ -61,11 +61,13 @@ def readImportKeystoresRequest (text : JsonText) (document : Json) :
 
 /-- The status of one keystore of a request. -/
 inductive ImportStatus where
-  /-- The keystore decrypted to a key that was not active, and the key is now active. -/
+  /-- The keystore decoded to a key that was not known to the client, which now holds it. -/
   | imported
-  /-- The keystore decrypted to a key that was already active. -/
+  /-- The keystore decoded to a key already known to the client, as a local or a remote key. -/
   | duplicate
-  /-- The keystore was not imported: it did not decrypt, or its data failed to load. -/
+  /-- The keystore was not imported: it did not decode to a key, or its data failed to load.
+
+  A keystore decodes when it decrypts to a BLS secret key whose public key it holds. -/
   | error (message : String)
   deriving DecidableEq, Repr
 
@@ -79,20 +81,30 @@ inductive ImportKeystoresError where
 
 /-- The key that a keystore holds, decrypted with its password.
 
-The public key is derived from the secret key.
-
-Decryption checks only the form of the `pubkey` field of the keystore. -/
+The public key is derived from the secret key, and the `pubkey` field of the keystore must hold it.
+-/
 def decodeKeystore (text : JsonText) (limits : Keystore.KdfLimits) (keystore password : String) :
     Except String LocalKey := do
   -- The schema: a keystore is the JSON of an ERC-2335 keystore, serialized in a string.
   let .ok document := readKeystore text "" (.str keystore) | throw "the keystore is not JSON"
   -- Flow, step 4: decode and verify the keystore and password combination, else status error.
-  let secret ← (Keystore.decrypt limits document password).mapError fun e =>
+  --
+  -- The keystore is read once, and its metadata is kept for the check of its public key below.
+  let undecrypted (e : Keystore.KeystoreError) :=
     s!"the keystore did not decrypt, with code {e.code}"
+  let store ← (Keystore.readStore document).mapError undecrypted
+  let secret ← (Keystore.decryptStore limits store password).mapError undecrypted
   -- EthLib reads the verify of step 4 as: the secret is a BLS secret key, else status error.
   let secretKey ← (Signatures.SecretKey.fromBytes secret).mapError fun _ =>
     "the secret is not a BLS secret key"
-  -- Decryption has checked that the path is a string: an ERC-2334 path, or empty.
+  -- ERC-2335, PubKey: the field is required when the secret is a private key.
+  --
+  -- EthLib reads the verify of step 4 as checking it too: the field holds the key of the secret.
+  --
+  -- A field that is missing, or that holds another key, gives status error.
+  unless Keystore.checkPubkey secret store.metadata do
+    throw "the keystore does not hold the public key of its secret"
+  -- The read of the keystore has checked that the path is a string: an ERC-2334 path, or empty.
   let derivationPath := ((document.getObjVal? "path").bind Json.getStr?).toOption.getD ""
   -- The public key comes from the secret key; EthLib's choice: an imported key is not read-only.
   return { pubkey := Signatures.skToPk secretKey, secretKey, derivationPath, readonly := false }
@@ -120,15 +132,21 @@ def loadProtection (file : Option Interchange) (pubkey : BLSPubkey) (held : Inte
 def importKeystore (text : JsonText) (limits : Keystore.KdfLimits) (file : Option Interchange)
     (state : KeyState) (keystore password : String) : ImportStatus × KeyState :=
   match decodeKeystore text limits keystore password with
-  -- Flow, step 4: a keystore that does not decrypt to a key gets status error.
+  -- Flow, step 4: a keystore that does not decode to a key gets status error.
   | .error message => (.error message, state)
   | .ok key =>
     -- Flow, step 4: verify that the key is not active, else status duplicate.
     --
+    -- The schema: duplicate means a key already known to the keymanager.
+    --
+    -- EthLib reads a remote key as known, as the remote import does.
+    --
+    -- So an import never makes a key held both ways.
+    --
     -- A key imported earlier in the request is active, so it is a duplicate, as the use cases say.
     --
-    -- The data of a duplicate is not loaded: step 4 loads it only for a key that is not active.
-    if state.isActive key.pubkey then (.duplicate, state)
+    -- The data of a duplicate is not loaded: step 4 loads it only for a key that passes this check.
+    if state.isKnown key.pubkey then (.duplicate, state)
     -- Flow, step 4: data that fails to load gives status error, and the key is not imported.
     --
     -- EthLib's reading: data of another chain fails to load, whether or not it names the key.
@@ -136,7 +154,7 @@ def importKeystore (text : JsonText) (limits : Keystore.KdfLimits) (file : Optio
     -- Neither source compares the roots; the schema of EIP-3076 says the root names the chain.
     --
     -- The import of a file alone refuses another chain by the same test.
-    else if !file.all state.protection.sameChain then
+    else if !file.all state.slashingProtection.sameChain then
       (.error "the slashing protection data is of another chain", state)
     else
       -- Flow, step 4: the key enters the active keys, after the data that names it.
@@ -144,16 +162,17 @@ def importKeystore (text : JsonText) (limits : Keystore.KdfLimits) (file : Optio
       -- Storage, and its failures, are left to each client.
       (.imported, { state with
         localKeys := state.localKeys ++ [key]
-        protection := loadProtection file key.pubkey state.protection })
+        slashingProtection := loadProtection file key.pubkey state.slashingProtection })
 
 /-- The statuses of keystores and their passwords, in order, and the state after the last. -/
-def importAll (text : JsonText) (limits : Keystore.KdfLimits) (file : Option Interchange) :
+def importKeystorePairs (text : JsonText) (limits : Keystore.KdfLimits)
+    (file : Option Interchange) :
     KeyState → List (String × String) → List ImportStatus × KeyState
   | state, [] => ([], state)
   -- Flow, step 4: each keystore in turn, and a failure does not stop the batch.
   | state, (keystore, password) :: rest =>
     let (status, state) := importKeystore text limits file state keystore password
-    let (statuses, state) := importAll text limits file state rest
+    let (statuses, state) := importKeystorePairs text limits file state rest
     -- Flow, step 5: the statuses in the order of the keystores.
     (status :: statuses, state)
 
@@ -178,7 +197,7 @@ def importKeystores (text : JsonText) (limits : Keystore.KdfLimits) (state : Key
     | some (.error error) => throw (.slashingProtection error)
     | none => pure none
   -- Flow, step 4: the batch over the pairs of a keystore and its password.
-  return importAll text limits file state (request.keystores.zip request.passwords)
+  return importKeystorePairs text limits file state (request.keystores.zip request.passwords)
 
 /-! ## The response -/
 

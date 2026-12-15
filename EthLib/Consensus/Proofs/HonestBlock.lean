@@ -153,7 +153,7 @@ private theorem syncParticipantReward_exists {budget scoreBound : Nat}
     simpa [effectiveBalanceSum] using Base.sum_map_le (xs := state.validators.data.toList)
       (f := (·.effectiveBalance.toNat)) fun validator inside =>
         (UInt64.le_iff_toNat_le.mp (holds.capped validator (by simpa using inside))).trans
-          (withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset fork validator)
+          (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork validator)
   -- The whole increments of the total are at most two for each validator and cap ratio.
   have incrementsLe : total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
       2 * (state.validators.data.size *
@@ -219,7 +219,8 @@ private theorem syncParticipantPubkeys_none [NeZero preset.SYNC_COMMITTEE_SIZE.t
     refine Array.filter_eq_empty_iff.mpr fun pair member => ?_
     have := none pair.2 (by simpa using (Array.of_mem_zip member).2)
     simp [this]
-  simp only [counted, empty, Ne.symm size, Nat.not_lt_zero, ↓reduceIte, Array.map_empty]
+  simp only [counted, SyncCommittee.participantKeys, empty, Ne.symm size, Nat.not_lt_zero,
+    ↓reduceIte, Array.map_empty]
   rfl
 
 /-- Each member that did not sign loses the participant reward.
@@ -749,8 +750,8 @@ private theorem processAttestation_shape {checks : SignatureChecks} {parentSlot 
   obtain ⟨inside, -, raised⟩ := increaseBalance_eq_ok_iff.mp run.raisedOk
   -- The state after the proposer reward is the state with the new flags and one balance set.
   rw [run.result_writes, raised]
-  unfold setEpochParticipation
-  split <;> exact ⟨_, _, _, _, rfl⟩
+  simp only [setEpochParticipation_eq]
+  exact ⟨_, _, _, _, rfl⟩
 
 /-- From Altair, the attestation steps change only balances, flags and pending payments. -/
 private theorem foldlM_processAttestation_shape {checks : SignatureChecks} {parentSlot : Slot}
@@ -995,12 +996,7 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
       refine ⟨attested, processOperations_honest honestBlock counted attestedOk starkA
         (fun before => ?_) (fun _ => rfl), BlockFrame.refl attested,
         ParticipationKeptBelow.refl attested, rfl, ?_⟩
-      · have count := counted before
-        rw [expectedDepositCount_of_fusaka (Nat.le_trans (by decide) gloas),
-          Except.ok.injEq] at count
-        have empty : (block.body.deposits before).data.toList = [] := by
-          simpa using count.symm
-        rw [empty]
+      · rw [honestBlock.deposits_eq_empty_of_fusaka (Nat.le_trans (by decide) gloas) before]
         rfl
       · unfold BeaconState.RegistryWithinLimit
         rw [validatorsA]
@@ -2104,7 +2100,7 @@ theorem applySignedBlock_of_processBlock [LawfulSszProjection (BeaconState prese
     else sized (Nat.le_of_not_lt before)
   obtain ⟨root, domain, signingRoot, rooted, domained, signingOk⟩ :=
     exists_signingRoot_of_processBlock processed afterSized
-  obtain ⟨signature, made⟩ := Signatures.sign_ok key (packBytes signingRoot)
+  obtain ⟨signature, made⟩ := Signatures.sign_ok key (bytesOfVector signingRoot)
   have signatureOk : getBlockSignature config state { block with stateRoot := root } key =
       .ok signature := by
     rw [getBlockSignature, signAtEpoch, domained, mapError_ok_bind, signingOk, mapError_ok_bind,

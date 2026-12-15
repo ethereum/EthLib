@@ -11,6 +11,8 @@ from ethlib import consensus
 from ethlib.networking import snappy
 from raising import raises
 
+from .test_data_column import replacements
+
 ERROR = consensus.ForkChoiceError
 FORK = "bellatrix"
 ZERO = bytes(32)
@@ -462,6 +464,12 @@ BLOCK_1 = bytes.fromhex("9e730e250edfb8e490bf2aa43d8b5d0b82203a624cfb72ac0fedc4c
 BLOCK_2 = bytes.fromhex("3e8ac25638193767a244f325d88d77cb796749ca03275e1fb4da4f91126c72fe")
 
 
+# The configuration of the case: its blocks are from Gloas, by the epochs of their slots.
+GLOAS_CONFIG = replacements(
+    YAML(typ="safe").load((GLOAS_CASE / "config.yaml").read_text()), "minimal"
+)
+
+
 def _pinned_file(name: str) -> bytes:
     """The SSZ bytes of a file of the pinned case, without the Snappy framing."""
     return snappy.decompress((GLOAS_CASE / f"{name}.ssz_snappy").read_bytes())
@@ -493,6 +501,7 @@ def _gloas_optimistic_node(roots: list[bytes], status: int, head: bytes = BLOCK_
         roots,
         head,
         verify=False,
+        config=GLOAS_CONFIG,
         head_payload_status=status,
     )
 
@@ -609,6 +618,7 @@ def test_gloas_dropped_block_leaves_a_viable_branch():
         [],
         BLOCK_2,
         verify=False,
+        config=GLOAS_CONFIG,
         head_payload_status=FULL,
     )
     assert node is False

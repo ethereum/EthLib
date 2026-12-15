@@ -103,7 +103,7 @@ theorem ForwardReachable.proposerBoostRoot_current
     -- A tick reads the slot of the clock first.
     obtain ⟨old, oldOk⟩ : ∃ old, prior.getCurrentSlot config = .ok old := by
       obtain ⟨_, _, -, caughtOk, -⟩ := onTick_ok ticked
-      rw [catchUp.eq_1, bind_ok_iff] at caughtOk
+      rw [tickToSlot.eq_1, bind_ok_iff] at caughtOk
       obtain ⟨old, oldOk, -⟩ := caughtOk
       exact ⟨old, oldOk⟩
     -- Each tick in one slot keeps the boost and the blocks, and a tick to a new slot drops it.
@@ -219,7 +219,7 @@ theorem boosted_leaf_of_proposal {anchor : Store preset}
     (headed : ∀ m ≤ k₀, ((e.world m).state u).blocks[root]? = none →
       ((e.world m).state u).getCurrentSlot config = .ok slot →
       (∃ head dependent, ((e.world m).state u).getHead config
-            (config.forkAtEpoch (computeEpochAtSlot preset slot)) = .ok head ∧
+            (config.consensusForkAtEpoch (computeEpochAtSlot preset slot)) = .ok head ∧
           ((e.world m).state u).getShufflingDependentRoot fork head.root
             (computeEpochAtSlot preset slot) = .ok dependent ∧
           ((e.world m).state u).getShufflingDependentRoot fork signed.message.parentRoot
@@ -341,7 +341,7 @@ theorem getHead_eq_of_proposal (before : fork < .glamsterdam) {anchor : Store pr
     (headed : ∀ m ≤ k₀, ((e.world m).state u).blocks[root]? = none →
       ((e.world m).state u).getCurrentSlot config = .ok slot →
       (∃ head dependent, ((e.world m).state u).getHead config
-            (config.forkAtEpoch (computeEpochAtSlot preset slot)) = .ok head ∧
+            (config.consensusForkAtEpoch (computeEpochAtSlot preset slot)) = .ok head ∧
           ((e.world m).state u).getShufflingDependentRoot fork head.root
             (computeEpochAtSlot preset slot) = .ok dependent ∧
           ((e.world m).state u).getShufflingDependentRoot fork signed.message.parentRoot
@@ -396,7 +396,7 @@ theorem getHead_root_eq_of_proposal_of_gloas (gloas : .glamsterdam ≤ fork)
     (headed : ∀ m ≤ k₀, ((e.world m).state u).blocks[root]? = none →
       ((e.world m).state u).getCurrentSlot config = .ok slot →
       (∃ head dependent, ((e.world m).state u).getHead config
-            (config.forkAtEpoch (computeEpochAtSlot preset slot)) = .ok head ∧
+            (config.consensusForkAtEpoch (computeEpochAtSlot preset slot)) = .ok head ∧
           ((e.world m).state u).getShufflingDependentRoot fork head.root
             (computeEpochAtSlot preset slot) = .ok dependent ∧
           ((e.world m).state u).getShufflingDependentRoot fork signed.message.parentRoot
@@ -524,7 +524,7 @@ theorem getHead_eq_of_synchronous_proposal (before : fork < .glamsterdam)
     (onDependent : ∀ m ≤ k₀, ((e.world m).state u).blocks[root]? = none →
       ((e.world m).state u).getCurrentSlot config = .ok slot →
       ∃ head dependent, ((e.world m).state u).getHead config
-          (config.forkAtEpoch (computeEpochAtSlot preset slot)) = .ok head ∧
+          (config.consensusForkAtEpoch (computeEpochAtSlot preset slot)) = .ok head ∧
         ((e.world m).state u).getShufflingDependentRoot fork head.root
           (computeEpochAtSlot preset slot) = .ok dependent ∧
         ((e.world m).state u).getShufflingDependentRoot fork signed.message.parentRoot
@@ -601,7 +601,7 @@ theorem getHead_root_eq_of_synchronous_proposal_of_gloas (gloas : .glamsterdam �
     (onDependent : ∀ m ≤ k₀, ((e.world m).state u).blocks[root]? = none →
       ((e.world m).state u).getCurrentSlot config = .ok slot →
       ∃ head dependent, ((e.world m).state u).getHead config
-          (config.forkAtEpoch (computeEpochAtSlot preset slot)) = .ok head ∧
+          (config.consensusForkAtEpoch (computeEpochAtSlot preset slot)) = .ok head ∧
         ((e.world m).state u).getShufflingDependentRoot fork head.root
           (computeEpochAtSlot preset slot) = .ok dependent ∧
         ((e.world m).state u).getShufflingDependentRoot fork signed.message.parentRoot

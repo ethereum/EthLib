@@ -28,8 +28,8 @@ open Lean Base Cryptography.Bls
 
 /-- Whether the client manages a key: it holds it, or signs with it through a remote signer. -/
 def KeyState.isManaged (state : KeyState) (pubkey : BLSPubkey) : Bool :=
-  -- EthLib reads the keys that the server manages as its local and its remote keys.
-  state.isActive pubkey || state.remoteKeys.any (·.pubkey == pubkey)
+  -- EthLib reads the keys that the server manages as the keys that it knows, local or remote.
+  state.isKnown pubkey
 
 /-- A setting of each key: where the state keeps its mappings, and its default. -/
 structure Setting (α : Type) where
@@ -193,7 +193,7 @@ def builderConfigSetting : Setting BuilderConfigSetting where
 
 A configuration that does not resolve, from a client whose own one does not, gives HTTP 500. -/
 def builderConfigGet (config : ClientConfig) (value : BuilderConfigSetting) : Response :=
-  match value.resolve config.builder with
+  match value.resolve config.defaultBuilderConfig with
   -- The source: the configuration in effect for the key, with omitted values resolved.
   | .ok resolved => dataResponse (resolvedBuilderConfigJson resolved)
   -- EthLib's choice: a fault of the configuration of the client is an internal error.

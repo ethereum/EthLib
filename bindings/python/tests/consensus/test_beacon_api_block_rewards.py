@@ -6,11 +6,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from ruamel.yaml import YAML
 
 from ethlib import consensus
 from ethlib.networking import snappy
+from json_values import as_int, as_list, as_object, as_str
 from raising import raises
+from yaml_values import load
 
 from .containers import FORKS
 from .test_transition import FILES
@@ -93,16 +94,18 @@ def _credited(fork: str, state: dict[str, Any], body: dict[str, Any], proposer: 
 @cache
 def _blocks(fork: str, case: Path) -> list[tuple[bytes, bytes, dict[str, Any], bytes]]:
     """Each block of a case: the state at its slot, the block, its rewards and the state after."""
-    meta = YAML(typ="safe").load((case / "meta.yaml").read_text())
-    verify = meta.get("bls_setting", 0) != 2
+    meta = as_object(load(case / "meta.yaml"))
+    verify = "bls_setting" not in meta or as_int(meta, "bls_setting") != 2
     state = _read(case / "pre.ssz_snappy")
     blocks = []
-    for index in range(meta["blocks_count"]):
+    for index in range(as_int(meta, "blocks_count")):
         block = _read(case / f"blocks_{index}.ssz_snappy")
-        slot = int(_json(fork, "SignedBeaconBlock", block)["message"]["slot"])
-        gap = slot - int(_json(fork, "BeaconState", state)["slot"])
+        slot = int(as_str(_json(fork, "SignedBeaconBlock", block), "message", "slot"))
+        gap = slot - int(as_str(_json(fork, "BeaconState", state), "slot"))
         at_slot = consensus.process_slots("minimal", FORKS[fork], state, gap) if gap else state
-        rewards = consensus.api_block_rewards("minimal", FORKS[fork], at_slot, block)["data"]
+        rewards = as_object(
+            consensus.api_block_rewards("minimal", FORKS[fork], at_slot, block), "data"
+        )
         state = consensus.state_transition("minimal", FORKS[fork], state, block, verify)
         blocks.append((at_slot, block, rewards, state))
     return blocks
@@ -173,9 +176,191 @@ def test_block_of_another_slot():
     assert info.value.code == 500
 
 
+def test_missing_proposer_balance() -> None:
+    """The proposer can have a zero balance, but both answers require a balance entry."""
+    case = FILES / "minimal/phase0/sanity/blocks/pyspec_tests/attestation"
+    at_slot, block, _, _ = _blocks("phase0", case)[0]
+    signed = _json("phase0", "SignedBeaconBlock", block)
+    proposer = int(as_str(signed, "message", "proposer_index"))
+    state = _json("phase0", "BeaconState", at_slot)
+    balances = as_list(state, "balances")
+
+    # The block has no slashings and Phase 0 pays for attestations at the epoch transition.
+    balances[proposer] = "0"
+    zero = consensus.api_ssz("minimal", "phase0", "BeaconState", state)
+    rewards = consensus.api_block_rewards("minimal", "phase0", zero, block)
+    assert as_str(rewards, "data", "total") == "0"
+    assert consensus.api_consensus_block_value("minimal", "phase0", zero, block) == 0
+
+    # Keep the proposer in the registry and end the balances just before its entry.
+    state["balances"] = balances[:proposer]
+    missing = consensus.api_ssz("minimal", "phase0", "BeaconState", state)
+    with raises(consensus.ConsensusError, "Internal error: no block rewards") as info:
+        consensus.api_block_rewards("minimal", "phase0", missing, block)
+    assert info.value.code == 500
+    message = (
+        "EthLib.Consensus.TransitionError.accessor "
+        f"(EthLib.Consensus.AccessorError.indexOutOfRange {proposer})"
+    )
+    with raises(consensus.TransitionError, message) as failure:
+        consensus.api_consensus_block_value("minimal", "phase0", missing, block)
+    assert failure.value.code == 1
+
+
 @pytest.mark.parametrize("fork, case", _cases())
 def test_consensus_block_value(fork, case):
     # The block production endpoints give the proposer's rewards of the block in Wei.
     for at_slot, block, rewards, _ in _blocks(fork, case):
         value = consensus.api_consensus_block_value("minimal", FORKS[fork], at_slot, block)
         assert value == int(rewards["total"]) * 10**9
+
+
+# The forks before Electra, whose slashings pay the whistleblower reward of Phase 0.
+# They also take up to two attester slashings in a block, where Electra takes one.
+BEFORE_ELECTRA = ("phase0", "altair", "bellatrix", "capella", "deneb")
+
+ZERO_SIGNATURE = "0x" + "00" * 96
+
+
+def _plain_cases() -> list[pytest.ParameterSet]:
+    """For each fork, a vendored case whose first block holds no slashing, sanity cases first."""
+    order = list(reversed(GROUPS))
+    cases = sorted(
+        _vendored_cases(), key=lambda item: order.index(f"{item[1].parts[-4]}/{item[1].parts[-3]}")
+    )
+    chosen: dict[str, Path] = {}
+    for fork, case in cases:
+        first = case / "blocks_0.ssz_snappy"
+        if fork in chosen or not first.exists():
+            continue
+        body = _json(fork, "SignedBeaconBlock", _read(first))["message"]["body"]
+        if not body["proposer_slashings"] and not body["attester_slashings"]:
+            chosen[fork] = case
+    return [pytest.param(fork, case, id=fork) for fork, case in chosen.items()]
+
+
+def _whistleblower_reward(fork: str, validator: dict[str, Any]) -> int:
+    """What the proposer earns for the slashing of a validator: the whole whistleblower reward."""
+    # From Electra the quotient is WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA, as EIP-7251 sets it.
+    key = "WHISTLEBLOWER_REWARD_QUOTIENT"
+    if fork not in BEFORE_ELECTRA:
+        key += "_ELECTRA"
+    return int(validator["effective_balance"]) // consensus.preset("minimal")[key]
+
+
+def _proposer_slashing(message: dict[str, Any], index: str) -> dict[str, Any]:
+    """Two headers of one slot by one proposer that differ in their body root."""
+    header = {
+        "slot": message["slot"],
+        "proposer_index": index,
+        "parent_root": message["parent_root"],
+        "state_root": message["state_root"],
+        "body_root": "0x" + "00" * 32,
+    }
+    other = dict(header, body_root="0x" + "11" * 32)
+    return {
+        "signed_header_1": {"message": header, "signature": ZERO_SIGNATURE},
+        "signed_header_2": {"message": other, "signature": ZERO_SIGNATURE},
+    }
+
+
+def _attester_slashing(indices: list[int]) -> dict[str, Any]:
+    """A double vote of some validators: two attestations of one target with different data."""
+    checkpoint = {"epoch": "0", "root": "0x" + "00" * 32}
+    data = {
+        "slot": "0",
+        "index": "0",
+        "beacon_block_root": "0x" + "00" * 32,
+        "source": checkpoint,
+        "target": checkpoint,
+    }
+    other = dict(data, beacon_block_root="0x" + "11" * 32)
+    attesting = [str(index) for index in sorted(indices)]
+    return {
+        "attestation_1": {
+            "attesting_indices": attesting,
+            "data": data,
+            "signature": ZERO_SIGNATURE,
+        },
+        "attestation_2": {
+            "attesting_indices": attesting,
+            "data": other,
+            "signature": ZERO_SIGNATURE,
+        },
+    }
+
+
+def _slashable_others(state: dict[str, Any], proposer: int, count: int) -> list[int]:
+    """The first validators other than the proposer that the state can slash."""
+    epoch = int(state["slot"]) // consensus.preset("minimal")["SLOTS_PER_EPOCH"]
+    return [
+        index
+        for index, validator in enumerate(state["validators"])
+        if index != proposer
+        and not validator["slashed"]
+        and int(validator["activation_epoch"]) <= epoch < int(validator["withdrawable_epoch"])
+    ][:count]
+
+
+def _rewards_with(
+    fork: str, case: Path, proposer_slashings: list[str], attester_slashings: list[list[int]]
+) -> tuple[dict[str, Any], dict[str, Any], bytes, bytes]:
+    """The block rewards of the first block of a case, with the given slashings in its body."""
+    at_slot, block, _, _ = _blocks(fork, case)[0]
+    signed = _json(fork, "SignedBeaconBlock", block)
+    message = signed["message"]
+    message["body"]["proposer_slashings"] = [
+        _proposer_slashing(message, index) for index in proposer_slashings
+    ]
+    message["body"]["attester_slashings"] = [
+        _attester_slashing(indices) for indices in attester_slashings
+    ]
+    data = consensus.api_ssz("minimal", FORKS[fork], "SignedBeaconBlock", signed)
+    rewards = consensus.api_block_rewards("minimal", FORKS[fork], at_slot, data)["data"]
+    return rewards, _json(fork, "BeaconState", at_slot), at_slot, data
+
+
+@pytest.mark.parametrize("fork, case", _plain_cases())
+def test_proposer_slashing_of_the_proposer(fork, case):
+    _, block, _, _ = _blocks(fork, case)[0]
+    proposer = _json(fork, "SignedBeaconBlock", block)["message"]["proposer_index"]
+    rewards, state, at_slot, data = _rewards_with(fork, case, [proposer], [])
+    # The proposer earns the whole whistleblower reward, though the slashing also takes its penalty.
+    reward = _whistleblower_reward(fork, state["validators"][int(proposer)])
+    assert reward > 0
+    assert int(rewards["proposer_slashings"]) == reward
+    assert int(rewards["total"]) == sum(int(rewards[part]) for part in PARTS)
+    value = consensus.api_consensus_block_value("minimal", FORKS[fork], at_slot, data)
+    assert value == int(rewards["total"]) * 10**9
+
+
+@pytest.mark.parametrize("fork, case", _plain_cases())
+def test_attester_slashing_of_the_proposer_and_another(fork, case):
+    at_slot, block, _, _ = _blocks(fork, case)[0]
+    proposer = int(_json(fork, "SignedBeaconBlock", block)["message"]["proposer_index"])
+    (other,) = _slashable_others(_json(fork, "BeaconState", at_slot), proposer, 1)
+    rewards, state, _, _ = _rewards_with(fork, case, [], [[proposer, other]])
+    # Each validator slashed pays the proposer its reward, and the proposer's penalty is no part.
+    validators = state["validators"]
+    expected = _whistleblower_reward(fork, validators[proposer])
+    expected += _whistleblower_reward(fork, validators[other])
+    assert int(rewards["attester_slashings"]) == expected
+    assert int(rewards["total"]) == sum(int(rewards[part]) for part in PARTS)
+
+
+@pytest.mark.parametrize("fork, case", _plain_cases())
+def test_validator_slashed_already_in_the_block_earns_nothing_again(fork, case):
+    at_slot, block, _, _ = _blocks(fork, case)[0]
+    proposer = int(_json(fork, "SignedBeaconBlock", block)["message"]["proposer_index"])
+    # A proposer slashing slashes the proposer, then attester slashings name it with others.
+    # Before Electra a block takes two attester slashings, and both name the proposer.
+    others = _slashable_others(_json(fork, "BeaconState", at_slot), proposer, 2)
+    count = 2 if fork in BEFORE_ELECTRA else 1
+    attester_slashings = [[proposer, other] for other in others[:count]]
+    rewards, state, _, _ = _rewards_with(fork, case, [str(proposer)], attester_slashings)
+    validators = state["validators"]
+    assert int(rewards["proposer_slashings"]) == _whistleblower_reward(fork, validators[proposer])
+    # The attester slashings slash only the others, so the proposer counts once, in its own part.
+    assert int(rewards["attester_slashings"]) == sum(
+        _whistleblower_reward(fork, validators[other]) for other in others[:count]
+    )

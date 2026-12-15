@@ -36,7 +36,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 private theorem DepartureQueueCall.left_add_of_open (call : DepartureQueueCall) {E : Nat}
     (opened : call.earliest.toNat = E) (exits : call.epoch.toNat = E) :
     call.left.toNat + call.amount.toNat = call.available.toNat := by
-  obtain ⟨placed, spent, -⟩ := churnQueue_spend call.computed
+  obtain ⟨placed, spent, -⟩ := placeInChurnQueue_spend call.computed
   have placed := UInt64.le_iff_toNat_le.mp placed
   rw [UInt64.toNat_max] at placed
   have kept : ¬ call.earliest < max call.earliest call.first := by
@@ -51,7 +51,7 @@ private theorem DepartureQueueCall.left_add_of_open (call : DepartureQueueCall) 
 private theorem DepartureQueueCall.left_le_rate_of_later (call : DepartureQueueCall) {E : Nat}
     (opened : call.earliest.toNat < E) (exits : call.epoch.toNat = E) :
     call.left.toNat ≤ call.rate.toNat := by
-  obtain ⟨-, spent, last⟩ := churnQueue_spend call.computed
+  obtain ⟨-, spent, last⟩ := placeInChurnQueue_spend call.computed
   rcases last with same | below
   · have moved : call.earliest < max call.earliest call.first := by
       rw [← same, UInt64.lt_iff_toNat_lt]

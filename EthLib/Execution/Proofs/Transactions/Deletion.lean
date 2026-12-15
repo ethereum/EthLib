@@ -51,7 +51,7 @@ theorem substate_prepareFirstFrame {chainId : Nat} {message : Message fork}
       first.message.currentTarget = message.currentTarget := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact ⟨rfl, rfl, htarget, rfl⟩
   | some _ =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
@@ -67,7 +67,7 @@ theorem refundCounter_prepareFirstFrame {chainId : Nat} {message : Message fork}
     first.substate.refundCounter = substate.refundCounter := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     rfl
   | some _ =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
@@ -83,12 +83,12 @@ theorem frame_prepareFirstFrame {chainId : Nat} {message : Message fork}
     first.substate.frame = substate.frame := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     rfl
   | some _ =>
-    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h <;>
-    rfl
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    -- With or without a delegate, the frame keeps the approval context.
+    exact run.result_of (fun _ => rfl) fun _ _ _ => rfl
 
 /-- The output of a frame has the state of that frame.
 
@@ -263,18 +263,11 @@ theorem createdAccounts_settleGas {env : BlockEnvironment fork}
       creditEther fork state address amount = .ok state' →
         state'.createdAccounts = state.createdAccounts := by
     intro state state' address amount h
-    unfold creditEther at h
-    split at h
-    · exact State.TransactionState.createdAccounts_modifyState h
-    · cases h
-  obtain ⟨refunded, hrefund, h⟩ := bind_ok_iff.mp h
-  obtain ⟨paid, hpay, h⟩ := bind_ok_iff.mp h
-  cases h
+    exact State.TransactionState.createdAccounts_modifyState (creditEther_eq_ok h).2
+  obtain ⟨refunded, hrefund, hpay, rfl⟩ := settleGas_eq_ok_iff.mp h
   refine Eq.trans ?_ (credit hrefund)
-  unfold payBeneficiary at hpay
-  split at hpay
-  · cases hpay
-    split <;> rfl
+  rcases payBeneficiary_eq_ok_iff.mp hpay with ⟨-, -, -, rfl⟩ | ⟨-, hpay⟩
+  · split <;> rfl
   · exact credit hpay
 
 /-! ## The deletion of the marked accounts -/

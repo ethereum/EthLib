@@ -35,11 +35,10 @@ open Base
 
 variable {preset : Preset} {fork : Base.Fork}
 
-/-- The products of the draw fit in 64 bits for the mainnet and minimal presets, at every fork. -/
+/-- The draw bounds hold for the mainnet and minimal presets, at every fork. -/
 theorem drawFits_presets (fork : Base.Fork) :
     DrawFits Preset.mainnet fork ∧ DrawFits Preset.minimal fork := by
-  unfold DrawFits
-  constructor <;> split <;> decide
+  constructor <;> refine ⟨?_, by decide⟩ <;> split <;> decide
 
 /-- The seed lookahead is shorter than the history of mixes for the mainnet and minimal presets. -/
 theorem seedLookahead_lt_presets :
@@ -158,6 +157,7 @@ At most `2^40` candidates keep the shuffle in range; the bound is asked without 
 The members times the candidates must stay below `2^64`, one pass for each member. -/
 theorem computeBalanceWeightedSelection_ok {state : BeaconState preset fork}
     {indices : Array ValidatorIndex} {seed : Bytes32} {size : UInt64} {shuffleIndices : Bool}
+    -- The draw bounds hold; their bound of 256 rounds is asked even without a shuffle.
     (fits : DrawFits preset fork)
     (known : ∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator ∧
       validator.effectiveBalance.toNat ≤ drawCap preset fork)
@@ -188,8 +188,11 @@ theorem computeBalanceWeightedSelection_ok {state : BeaconState preset fork}
     rw [read] at step
     rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (sizeEq ▸ lt), Option.getD_some]
     exact (Except.ok.inj step).symm
-  have notLarge : ¬(shuffleIndices = true ∧ size ≠ 0 ∧ 2 ^ 40 < indices.size) := by omega
-  simp only [notLarge, ↓reduceIte]
+  have notLarge : ¬(shuffleIndices = true ∧ size ≠ 0 ∧ preset.SHUFFLE_ROUND_COUNT ≠ 0 ∧
+      2 ^ 40 < indices.size) := by omega
+  have notMany : ¬(shuffleIndices = true ∧ size ≠ 0 ∧ 256 < preset.SHUFFLE_ROUND_COUNT.toNat) :=
+    by have := fits.rounds; omega
+  simp only [notLarge, notMany, ↓reduceIte]
   obtain ⟨p, pLt, pEq⟩ := Array.getElem_of_mem member
   -- Any order that permutes the positions reaches the validator at the cap.
   have search : ∀ order : Nat → Nat, (∀ k < indices.size, order k < indices.size) →
@@ -213,11 +216,11 @@ theorem computeBalanceWeightedSelection_ok {state : BeaconState preset fork}
 /-- A draw reads the same bytes and compares the same products at two forks.
 
 The two forks must be on the same side of Electra. -/
-theorem proposerDraw_eq_of_electra_iff {fork' : Base.Fork}
+theorem proposerDrawAccepts_eq_of_electra_iff {fork' : Base.Fork}
     (electra : .pectra ≤ fork' ↔ .pectra ≤ fork) :
-    proposerDraw preset fork' = proposerDraw preset fork := by
+    proposerDrawAccepts preset fork' = proposerDrawAccepts preset fork := by
   funext seed i balance
-  simp only [proposerDraw, drawHash, drawsPerHash, drawAccepts, electra]
+  simp only [proposerDrawAccepts, drawHash, drawsPerHash, drawAccepts, electra]
 
 /-- The search of a balance-weighted selection is the same at two forks.
 
@@ -313,6 +316,33 @@ theorem getActiveValidatorIndices_eq_of_eq {fork' : Base.Fork}
     getActiveValidatorIndices other epoch = getActiveValidatorIndices state epoch := by
   simp only [getActiveValidatorIndices, validators]
 
+/-- Two states with the same slot, validators and mixes draw the same next sync committee indices.
+
+The two forks must be on the same side of Electra. -/
+theorem getNextSyncCommitteeIndices_eq_of_eq {fork' : Base.Fork}
+    {state : BeaconState preset fork} {other : BeaconState preset fork'}
+    (slot : other.slot = state.slot) (validators : other.validators.data = state.validators.data)
+    (mixes : other.randaoMixes.elements = state.randaoMixes.elements)
+    (electra : .pectra ≤ fork' ↔ .pectra ≤ fork) :
+    getNextSyncCommitteeIndices other = getNextSyncCommitteeIndices state := by
+  have checked : ∀ epoch : Epoch, getActiveValidatorIndicesChecked other epoch =
+      getActiveValidatorIndicesChecked state epoch := fun _ => by
+    simp only [getActiveValidatorIndicesChecked, validators]
+  simp only [getNextSyncCommitteeIndices, getCurrentEpoch, slot, getSeed_eq_of_eq mixes, checked,
+    computeBalanceWeightedSelection_eq_of_eq validators electra]
+
+/-- Two states with the same slot, validators and mixes draw the same next sync committee.
+
+The two forks must be on the same side of Electra. -/
+theorem getNextSyncCommittee_eq_of_eq {fork' : Base.Fork}
+    {state : BeaconState preset fork} {other : BeaconState preset fork'}
+    (slot : other.slot = state.slot) (validators : other.validators.data = state.validators.data)
+    (mixes : other.randaoMixes.elements = state.randaoMixes.elements)
+    (electra : .pectra ≤ fork' ↔ .pectra ≤ fork) :
+    getNextSyncCommittee other = getNextSyncCommittee state := by
+  simp only [getNextSyncCommittee, getNextSyncCommitteeIndices_eq_of_eq slot validators mixes
+    electra, getValidator, validators]
+
 /-! ## The draw of a sync committee ends -/
 
 /-- The draw of a sync committee for an epoch ends, at the seed of that epoch.
@@ -335,7 +365,7 @@ No effective balance is above the cap, and the registry holds at most `2^40` val
 
 The committee size times the number of validators is below `2^64`.
 
-The products of the draw fit in 64 bits. -/
+The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds. -/
 theorem SyncDrawEnds.of_atCap {state : BeaconState preset fork} {epoch : Epoch}
     (fits : DrawFits preset fork)
     (capped : ∀ validator ∈ state.validators.data,

@@ -126,7 +126,7 @@ private theorem advanceSlot_finalized {state after : BeaconState preset fork}
       after.finalizedCheckpoint = state.currentJustifiedCheckpoint := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   have cachedFrame := frame_processSlot run.cachedOk
-  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     dsimp only
     rw [frame.finalized]
@@ -789,7 +789,7 @@ theorem Run.block_slot_lt {fork₁ fork₂ : Fork}
     signed₁.message.slot.toNat < signed₂.message.slot.toNat :=
   block_slot_lt_of_chainSteps first between.chainSteps second
 
-/-- Two block steps of a run start at one state with one block, or come in order at two slots.
+/-- Two block steps of a run start at one state with one signed block, or come in order.
 
 The earlier step is followed by a run to the first state of the later one.
 

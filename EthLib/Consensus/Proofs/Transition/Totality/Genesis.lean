@@ -474,7 +474,7 @@ theorem initializeBeaconStateFromEth1_withinBudget {eth1BlockHash : Hash32}
       unfold BalancesMatch at depositedMatch
       rw [balances]
       omega
-    simp only [withdrawalMaxEffectiveBalance, notElectra, ↓reduceIte]
+    simp only [maxEffectiveBalanceAtFork, notElectra, ↓reduceIte]
     exact (bounded i inside _ (Array.getElem?_eq_getElem balanceInside)).1
   · change stakeSum activated + pendingDepositSum activated ≤ budget
     have zero : pendingDepositSum activated = 0 := by

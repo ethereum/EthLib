@@ -205,7 +205,7 @@ private theorem mem_committees_of_voteOrigin {checks : SignatureChecks}
     (above : (Store.blockTree lower).Ancestor (some child)
       (some attestation.data.beaconBlockRoot))
     -- The next fork, if any, starts after the current epoch.
-    (forkWindow : ∀ next ∈ config.nextFork fork,
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork,
       (computeEpochAtSlot preset currentSlot).toNat < next.2.toNat) :
     v ∈ participants := by
   obtain ⟨low, high⟩ := Store.slot_mem_range_of_voteOrigin lower parentFound childFound childParent
@@ -513,7 +513,7 @@ theorem Store.ForwardReachableWith.weight_add_weight_add_stake_le_withBoost
     (neither : ∀ v ∈ N, v.toNat ∉ supporters (voters state) (view lower nodes) (some root) ∧
       v.toNat ∉ supporters (voters state) (view lower nodes) sibling)
     -- The next fork, if any, starts after the current epoch.
-    (forkWindow : ∀ next ∈ config.nextFork fork,
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork,
       (computeEpochAtSlot preset currentSlot).toNat < next.2.toNat) :
     weight (voters state).insertNone (boostStake (balanceAt state) score)
         ((view lower nodes).withBoost boosted) (some root) +
@@ -622,7 +622,7 @@ theorem Store.ForwardReachableWith.weight_add_weight_le_withBoost
     (discountOk : store.computeEmptySlotSupportDiscount config fork head state
         root = .ok discount)
     -- The next fork, if any, starts after the current epoch.
-    (forkWindow : ∀ next ∈ config.nextFork fork,
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork,
       (computeEpochAtSlot preset currentSlot).toNat < next.2.toNat) :
     weight (voters state).insertNone (boostStake (balanceAt state) score)
         ((view lower nodes).withBoost boosted) (some root) +

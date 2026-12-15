@@ -70,7 +70,7 @@ theorem feeHistory_baseFeePerGas {v : ChainView} {count : Nat} {newest : BlockPa
     (hok : v.feeHistory count newest ps = .ok h) (hlast : v.resolve newest = .ok (some last)) :
     h.baseFeePerGas = (v.feeHistoryBlocks count last).map
         (fun r => if hl : .london ≤ r.fork then r.block.header.baseFeePerGas hl else 0) ++
-      [if .london ≤ last.historyFork v.config then expectedBaseFeeAcross last.block.header
+      [if .london ≤ last.feeHistoryFork v.config then expectedBaseFeeAcross last.block.header
         else 0] := by
   obtain ⟨-, last', hr, rfl⟩ := feeHistory_eq_ok.mp hok
   rw [hlast] at hr
@@ -98,16 +98,16 @@ Let the next block and the fork that the history gives it both be from London on
 
 The header rule gives the next block the base fee in the header of that next block. -/
 theorem Valid.nextBaseFee {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal) {i : Nat}
-    (hi : i + 1 < v.canonical.length) (hNext : .london ≤ v.canonical[i].historyFork v.config)
+    (hi : i + 1 < v.canonical.length) (hNext : .london ≤ v.canonical[i].feeHistoryFork v.config)
     (hl1 : .london ≤ v.canonical[i + 1].fork) :
     -- This holds for the first London block too, which takes the initial base fee.
     v.canonical[i].nextBaseFee v.config = v.canonical[i + 1].baseFee := by
   obtain ⟨hst, -⟩ := hv.follows i hi
   obtain ⟨run, -⟩ := stateTransition_steps hst
-  obtain ⟨parent, hlast, _hFork, hch⟩ := checkBlock_checkHeader run.checksOk
+  obtain ⟨parent, hlast, _hFork, hch⟩ := checkBlock_checkHeaderWithoutSeal run.checksOk
   rw [chainAt_getLast] at hlast
   cases hlast
-  have hbf := (checkHeader_eq_ok_iff.mp hch).2.2.2.2.2.1 hl1
+  have hbf := (checkHeaderWithoutSeal_eq_ok_iff.mp hch).2.2.2.2.2.1 hl1
   simp only [BlockRecord.nextBaseFee, BlockRecord.baseFee, hNext, hl1, ↓reduceIte, ↓reduceDIte,
     hbf]
   rfl
@@ -117,10 +117,10 @@ theorem Valid.nextBaseFee {v : ChainView} {checkSeal : Bool} (hv : v.Valid check
 So is the fork that the history gives it. -/
 theorem Valid.london_le_next {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal) {i : Nat}
     (hi : i + 1 < v.canonical.length) (hLondon : .london ≤ v.canonical[i].fork) :
-    .london ≤ v.canonical[i].historyFork v.config ∧ .london ≤ v.canonical[i + 1].fork := by
+    .london ≤ v.canonical[i].feeHistoryFork v.config ∧ .london ≤ v.canonical[i + 1].fork := by
   obtain ⟨hst, -⟩ := hv.follows i hi
   obtain ⟨run, -⟩ := stateTransition_steps hst
-  obtain ⟨parent, hlast, hFork, -⟩ := checkBlock_checkHeader run.checksOk
+  obtain ⟨parent, hlast, hFork, -⟩ := checkBlock_checkHeaderWithoutSeal run.checksOk
   rw [chainAt_getLast] at hlast
   cases hlast
   exact ⟨Nat.le_trans hLondon (forkAfter_ge _ _ _), Nat.le_trans hLondon hFork⟩
@@ -134,7 +134,7 @@ Let the blob schedule that the chain sets at the next number be the same at both
 The last blob base fee of the history is then the blob base fee of that next block. -/
 theorem Valid.nextBlobBaseFee {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
     {i : Nat} (hi : i + 1 < v.canonical.length)
-    (hFork : v.canonical[i].historyFork v.config = v.canonical[i + 1].fork)
+    (hFork : v.canonical[i].feeHistoryFork v.config = v.canonical[i + 1].fork)
     (hSched : v.config.blobScheduleAt v.canonical[i + 1].block.header.number
         v.canonical[i].block.header.timestamp.toNat =
       v.config.blobScheduleAt v.canonical[i + 1].block.header.number
@@ -147,17 +147,17 @@ theorem Valid.nextBlobBaseFee {v : ChainView} {checkSeal : Bool} (hv : v.Valid c
       Transactions.blobGasPriceOf]
   obtain ⟨hst, -⟩ := hv.follows i hi
   obtain ⟨run, -⟩ := stateTransition_steps hst
-  obtain ⟨parent, hlast, _hFork, hch⟩ := checkBlock_checkHeader run.checksOk
+  obtain ⟨parent, hlast, _hFork, hch⟩ := checkBlock_checkHeaderWithoutSeal run.checksOk
   rw [chainAt_getLast] at hlast
   cases hlast
-  have hcheck := checkHeader_eq_ok_iff.mp hch
+  have hcheck := checkHeaderWithoutSeal_eq_ok_iff.mp hch
   have hParis : .paris ≤ v.canonical[i + 1].fork := Nat.le_trans (by decide) hd
   have hLondon : .london ≤ v.canonical[i].fork := hcheck.1 hParis
   have hex := hcheck.2.2.1 hd hLondon
   have hNum : v.canonical[i + 1].block.header.number = v.canonical[i].block.header.number + 1 :=
     hcheck.2.2.2.2.2.2.2.1
   unfold BlockRecord.nextBlobBaseFee BlockRecord.blobGasPrice
-  generalize v.canonical[i].historyFork v.config = f at hFork ⊢
+  generalize v.canonical[i].feeHistoryFork v.config = f at hFork ⊢
   subst hFork
   have hschedEq :
       Fees.BlobBaseFee.chainBlobSchedule v.config v.canonical[i + 1].fork
@@ -209,8 +209,6 @@ theorem scaledLt_eq (a x b y : Nat) : scaledLt a x b y = decide (a * 10 ^ x < b 
         simp [hb, this]
     · rfl
 
-namespace BlockRecord
-
 /-- The tip at a percentile of two or more entries: the first one's, or one of the rest. -/
 private theorem tipAt_cons_cons (p : Percentile) (total before tip gas : Nat) (b : Nat × Nat)
     (rest : List (Nat × Nat)) :
@@ -219,6 +217,45 @@ private theorem tipAt_cons_cons (p : Percentile) (total before tip gas : Nat) (b
       else tipAt p total (before + gas) (b :: rest) := by
   simp only [tipAt, scaledLt_eq, Nat.mul_one, Nat.pow_zero, Bool.not_eq_true',
     decide_eq_false_iff_not, Nat.not_lt]
+
+/-- For a nonempty list and a percentile from 0 to 100, the tip ends the first prefix to reach it.
+
+The total counts the gas before the list and the gas of every entry in the list.
+
+The entries can be in any order. -/
+theorem tipAt_eq_first_reaching {p : Percentile} {total : Nat}
+    (hp : p.num ≤ 100 * 10 ^ p.exponent) :
+    ∀ {before : Nat} {xs : List (Nat × Nat)}, xs ≠ [] → total = before + (xs.map Prod.snd).sum →
+      ∃ (i : Nat) (hi : i < xs.length), tipAt p total before xs = xs[i].1 ∧
+        p.num * total ≤ (before + ((xs.take (i + 1)).map Prod.snd).sum) * 100 * 10 ^ p.exponent ∧
+        ∀ j < i,
+          (before + ((xs.take (j + 1)).map Prod.snd).sum) * 100 * 10 ^ p.exponent < p.num * total
+  | _, [], h, _ => absurd rfl h
+  | before, [(tip, gas)], _, htotal => by
+    refine ⟨0, by simp, rfl, ?_, by simp⟩
+    -- The last entry brings the gas to the total, so it reaches even 100 percent.
+    have h : p.num * total ≤ total * 100 * 10 ^ p.exponent := by
+      rw [Nat.mul_assoc, Nat.mul_comm total]
+      exact Nat.mul_le_mul_right _ hp
+    simpa [htotal] using h
+  | before, (tip, gas) :: b :: rest, _, htotal => by
+    rw [tipAt_cons_cons]
+    split
+    · rename_i h
+      exact ⟨0, by simp, rfl, by simpa using h, by simp⟩
+    · rename_i h
+      -- The first entry falls short, so count its gas before every prefix of the tail.
+      have htail : total = before + gas + ((b :: rest).map Prod.snd).sum := by
+        simpa [Nat.add_assoc] using htotal
+      obtain ⟨i, hi, htip, hreach, hearlier⟩ := tipAt_eq_first_reaching hp (by simp) htail
+      refine ⟨i + 1, Nat.succ_lt_succ hi, htip, ?_, ?_⟩
+      · simpa [Nat.add_assoc] using hreach
+      · intro j hj
+        cases j with
+        | zero => simpa using Nat.lt_of_not_ge h
+        | succ j => simpa [Nat.add_assoc] using hearlier j (Nat.lt_of_succ_lt_succ hj)
+
+namespace BlockRecord
 
 /-- The tip at a percentile of a nonempty list is the tip of one of its entries. -/
 private theorem tipAt_mem (p : Percentile) (total : Nat) :
@@ -319,6 +356,25 @@ theorem rewards_sorted (r : BlockRecord) {ps : List Percentile}
       (fun _ _ _ h1 h2 => by simp only [decide_eq_true_eq] at *; omega)
       (fun a b => by simpa using Nat.le_total a.1 b.1) r.tips).imp (by simp)
   exact pairwise_of_increasing (fun p q hpq => tipAt_mono hpq _ 0 _ hs) ps hps
+
+/-- Each reward is the tip of the first sorted transaction at which the gas reaches its share.
+
+The block has a transaction with a receipt, and the percentile is from 0 to 100.
+
+The share is of the gas of all the sorted transactions. -/
+theorem getElem_rewards_eq_first_reaching {r : BlockRecord} {ps : List Percentile} {k : Nat}
+    (hk : k < ps.length) (hp : ps[k].num ≤ 100 * 10 ^ ps[k].exponent)
+    (hne : r.sortedTips ≠ []) :
+    ∃ (i : Nat) (hi : i < r.sortedTips.length),
+      (r.rewards ps)[k]'(by simpa [rewards] using hk) = r.sortedTips[i].1 ∧
+      ps[k].num * (r.sortedTips.map Prod.snd).sum ≤
+        ((r.sortedTips.take (i + 1)).map Prod.snd).sum * 100 * 10 ^ ps[k].exponent ∧
+      ∀ j < i, ((r.sortedTips.take (j + 1)).map Prod.snd).sum * 100 * 10 ^ ps[k].exponent <
+        ps[k].num * (r.sortedTips.map Prod.snd).sum := by
+  obtain ⟨i, hi, htip, hreach, hearlier⟩ :=
+    tipAt_eq_first_reaching (before := 0) hp hne (Nat.zero_add _).symm
+  exact ⟨i, hi, by simpa [rewards] using htip, by simpa using hreach,
+    fun j hj => by simpa using hearlier j hj⟩
 
 end BlockRecord
 

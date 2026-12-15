@@ -5,18 +5,20 @@ import pytest
 from ethlib.errors import DnsDiscError
 from ethlib.networking import dnsdisc, enr
 from raising import raises
+from records import conforms
 
 # The zone of "DNS Record Structure" in dnsdisc.md, which is the maintained text of EIP-1459.
 #
-# File: dnsdisc.md
+# File: discovery/dnsdisc.md
 # Repository: ethereum/devp2p
-# Commit: 277ceb399c15df86efb17d51eb58200c26879784
+# Commit: 9a2eb4d5b9f652063eb28e55753fb877a311e07d
 # Licence: CC0-1.0
 
 ROOT = (
     "enrtree-root:v1 e=JWXYDBPXYWG6FX3GMDIBFA6CJ4 l=C7HRFPF3BLGF3YR4DY5KX3SMBE seq=1 "
     "sig=o908WmNp7LibOfPsr4btQwatZJ5URBr2ZAuxvK4UWHlsB9sUOTJQaGAlLPVAhM__XJesCHxLISo94z5Z2a463gA"
 )
+EXAMPLE_URL = "enrtree://AKPYQIUQIL7PSIACI32J7FGZW56E5FKHEFCCOFHILBIMW3M6LWXS2@nodes.example.org"
 LINK = "enrtree://AM5FCQLWIZX2QFPNJAP7VUERCCRNGRHWZG3YYHIUV7BVDQ5FDPRT2@morenodes.example.org"
 BRANCH = (
     "enrtree-branch:2XS2367YHAXJFGLZHVAWLQD4ZY,H4FHT4B454P6UXFD7JCYQ5PWDY,"
@@ -60,8 +62,13 @@ def test_root_is_signed_by_the_named_key() -> None:
     assert dnsdisc.verify_root(SIGNER, ROOT)
 
 
-def test_root_is_not_signed_by_the_key_of_the_example_url() -> None:
-    # The example URL decodes to another key than the one that signed the root.
+def test_example_url_names_the_key_that_signed_the_root() -> None:
+    key, domain = dnsdisc.parse_url(EXAMPLE_URL)
+    assert domain == "nodes.example.org"
+    assert key == SIGNER
+
+
+def test_link_names_the_key_of_another_list() -> None:
     key, domain = dnsdisc.parse_url(LINK)
     assert domain == "morenodes.example.org"
     assert key.hex().startswith("033a5141")
@@ -75,7 +82,9 @@ def test_root_fields() -> None:
     assert len(root["signature"]) == 65
     # The two roots are the hashes that the branch and the link entries name.
     branch = dnsdisc.parse_entry(f"enrtree-branch:{dnsdisc.subdomain(BRANCH)}")
+    assert branch["type"] == "branch"
     link = dnsdisc.parse_entry(f"enrtree-branch:{dnsdisc.subdomain(LINK)}")
+    assert link["type"] == "branch"
     assert branch["hashes"] == [root["enr_root"]]
     assert link["hashes"] == [root["link_root"]]
 
@@ -103,6 +112,19 @@ def test_link_entry() -> None:
 
 def test_empty_branch() -> None:
     assert dnsdisc.parse_entry("enrtree-branch:") == {"type": "branch", "hashes": []}
+
+
+@pytest.mark.parametrize(
+    ("text", "record"),
+    [
+        pytest.param(ROOT, dnsdisc.RootEntry, id="root"),
+        pytest.param(BRANCH, dnsdisc.BranchEntry, id="branch"),
+        pytest.param(LINK, dnsdisc.LinkEntry, id="link"),
+        pytest.param(RECORD, dnsdisc.EnrEntry, id="enr"),
+    ],
+)
+def test_entry_has_the_keys_and_types_of_its_record(text: str, record: type) -> None:
+    assert conforms(dnsdisc.parse_entry(text), record)
 
 
 @pytest.mark.parametrize(

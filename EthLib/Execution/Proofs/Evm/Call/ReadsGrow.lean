@@ -115,23 +115,18 @@ theorem readsLe_setStorage {tx tx' : TransactionState} {address : Address}
 theorem readsLe_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') : tx.ReadsLe tx' := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (readsLe_moveEther h1).trans (readsLe_modifyState h)
-    · cases h
-      exact readsLe_moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (readsLe_modifyState h1).trans (readsLe_modifyState h)
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (readsLe_moveEther h1).trans (readsLe_modifyState h)
+  · exact readsLe_moveEther h1
+  · exact (readsLe_modifyState h1).trans (readsLe_modifyState h)
 
 omit [GasMeter Meter] in
 /-- The end of a successful SELFDESTRUCT keeps every read. -/
 theorem readsLe_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     evm.state.ReadsLe after.state := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  exact readsLe_selfdestructTransfer hst
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact readsLe_selfdestructTransfer run.stateOk
 
 /-- Each write of a step keeps every read of the state. -/
 theorem stepRules_readsLe :
@@ -171,8 +166,7 @@ theorem readsLe_runFrame [LawfulGasMeter Meter] {bound : Nat}
 /-- A rollback keeps every read of the frame that it undoes. -/
 theorem readsLe_rollbackOnError (snapshot : TransactionState) (evm : Evm fork Meter) :
     evm.state.ReadsLe (rollbackOnError snapshot evm).state := by
-  unfold rollbackOnError
-  split
+  rcases rollbackOnError_cases snapshot evm with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   · exact ⟨fun _ h => h, fun _ _ h => h⟩
   · exact .refl _
 
@@ -181,8 +175,7 @@ theorem readsLe_entered {message : Message fork} {state entry : TransactionState
     {substate entrySubstate : Substate}
     (h : Entered fork message state substate entry entrySubstate) : state.ReadsLe entry := by
   have start : state.ReadsLe (startState fork message state) := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · obtain ⟨hacc, hst⟩ := TransactionState.reads_touchAccount state message.currentTarget
       exact ⟨fun x hx => hacc ▸ hx, fun x k hk => hst ▸ hk⟩
     · exact .refl _
@@ -195,11 +188,9 @@ theorem readsLe_prepareCreation {tx tx' : TransactionState} {address : Address}
     (h : prepareCreation fork tx address = .ok tx') : tx.ReadsLe tx' := by
   have wiped : tx.ReadsLe ((tx.destroyStorage address).markAccountCreated address) :=
     ⟨fun _ h => h, fun _ _ h => TransactionState.mem_storageReads_destroyStorage_of_mem h⟩
-  unfold prepareCreation at h
-  split at h
-  · exact wiped.trans (readsLe_modifyState (Base.mapError_ok_iff.mp h))
-  · cases h
-    exact wiped
+  rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
+  · exact wiped.trans (readsLe_modifyState h)
+  · exact wiped
 
 /-- A successful deposit of code keeps every read of the frame that ends the init code. -/
 theorem readsLe_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}

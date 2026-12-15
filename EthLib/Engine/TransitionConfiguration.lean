@@ -104,7 +104,7 @@ def transitionConfigurationOfJson (j : Json) : Decode TransitionConfiguration :=
     terminalTotalDifficulty := BitVec.ofNat 256
       (← quantity "terminalTotalDifficulty" 256 (← get "terminalTotalDifficulty"))
     -- `terminalBlockHash`, `DATA` of 32 bytes.
-    terminalBlockHash := ← fixed "terminalBlockHash" 32 (← get "terminalBlockHash")
+    terminalBlockHash := ← fixedBytes "terminalBlockHash" 32 (← get "terminalBlockHash")
     -- `terminalBlockNumber`, a `QUANTITY` of 64 bits.
     --
     -- Step 6: the consensus node may send `0`, and the decoder accepts it.

@@ -419,3 +419,9 @@ def test_typed_arguments() -> None:
     # A negative number never reaches Lean.
     with raises(ValueError, "cannot pass a negative int to Lean"):
         forkid.mainnet_fork_id(-1, 0)
+
+
+def test_validate_rejects_non_bytes() -> None:
+    with raises(TypeError, "remote must be bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
+        forkid.validate(b"", 0, 0, "remote")  # ty: ignore[invalid-argument-type]

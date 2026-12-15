@@ -1,11 +1,12 @@
 module
 
+public import EthLib.Consensus.Exports.Custody
 public import EthLib.Consensus.Exports.ForkChoiceValues
 public import EthLib.Consensus.Exports.Transition
 public import EthLib.Consensus.ForkChoice.FastConfirmation
-public import EthLib.Consensus.ForkChoice.Handlers
 public import EthLib.Consensus.ForkChoice.Optimistic
 public import EthLib.Consensus.ForkChoice.ProposerHead
+public import EthLib.Consensus.ForkChoice.Sampling
 public import EthLib.Cryptography.Exports.Kzg
 
 /-!
@@ -41,7 +42,7 @@ instance : ExportError ForkChoiceError where
 
 /-- The little-endian bytes of a number, in a given width. -/
 def littleEndian (width value : Nat) : ByteArray :=
-  Base.packBytes (ByteOrder.toLE width value)
+  Base.bytesOfVector (ByteOrder.toLE width value)
 
 /-- The leaves of the filtered tree, which the vectors check with their weights.
 
@@ -222,7 +223,7 @@ def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
       continue
     | _ => pure ()
     -- The blobs, the columns and the verdict of a block serve only that block.
-    let (held, sampled) ← match step with
+    let (held, returned) ← match step with
       | .block (.withBlobs _ blobs proofs) => do
         let held ← heldBlobs blobs proofs
         pure (held, some #[])
@@ -243,7 +244,11 @@ def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
       engine := .constant invalid.isNone
       powBlock := fun hash => known.find? (·.blockHash = hash)
       blobsAndProofs := fun _ => some held
-      columns := fun _ => sampled
+      columns := fun _ => returned
+      -- The vectors give the columns that the node samples, so it samples exactly their indices.
+      --
+      -- The check of the sampled columns then passes or fails as the check of each column does.
+      sampled := fun _ => returned.elim [] fun sidecars => sidecars.toList.map (·.index)
       setup }
     let mut outcome ← runForkChoiceStep config checks (adjust sources) store step
     -- The operations of a block run only once the store admits it, before any verdict on it.
@@ -311,19 +316,52 @@ def replayForkChoice {preset : Preset} {fork : Fork} (config : Config) (checks :
     replayForkChoiceConfirming config checks anchorState anchorBlock steps adjust
   return (store, outcomes)
 
-/-- The handler outcomes of each step of a fork choice case, from an anchor state and block.
+/-- The arguments of a fork choice replay, from the preset name to the configuration changes. -/
+abbrev ForkChoiceArgs :=
+  String × String × ByteArray × ByteArray × List ForkChoiceStep × Bool × Option PyValue
 
-A step that the store rejects gives the error as its outcome, and the run goes on. -/
-def forkChoice (checks : SignatureChecks)
-    (args : String × String × ByteArray × ByteArray × List ForkChoiceStep × Bool ×
-    Option PyValue) : Result (List (List StepOutcome)) := do
+/-- Replay a fork choice case under some checks, with the sampling columns of a node if given. -/
+private def replayForNode (checks : SignatureChecks) (args : ForkChoiceArgs)
+    (node : Option (DataAvailability.NodeID × UInt64)) :
+    Result (List (List StepOutcome)) := do
   let (name, fork, anchorState, anchorBlock, steps, verify, replacements) := args
   let preset ← presetOf name
   let fork ← forkOf fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let checks := if verify then checks else SignatureChecks.acceptAll
+  let adjust ← match node with
+    | none => pure id
+    | some (nodeId, count) => do
+      -- The replay can supply columns with a block, but not with a payload envelope.
+      unless fork = .fusaka do rejectArgument none "sampling in block replay needs Fulu"
+      -- An invalid selection is an error of the call, before any step can fail.
+      toResult none ((BlockSources.withSampling (fork := fork) config preset nodeId count
+        custodyFuel).mapError fun e => UnreadArgument.mk (custodyErrorText e))
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
-  return (← replayForkChoice config checks anchorState anchorBlock steps).2
+  return (← replayForkChoice config checks anchorState anchorBlock steps adjust).2
+
+/-- The handler outcomes of each step of a fork choice case, from an anchor state and block.
+
+A step that the store rejects gives the error as its outcome, and the run goes on. -/
+def forkChoice (checks : SignatureChecks) (args : ForkChoiceArgs) :
+    Result (List (List StepOutcome)) :=
+  replayForNode checks args none
+
+/-- At Fulu, check the sampling columns of a node as well as each column a step supplies. -/
+def forkChoiceWithSampling (args : DataAvailability.NodeID × UInt64 × ForkChoiceArgs) :
+    Result (List (List StepOutcome)) :=
+  let (nodeId, count, rest) := args
+  -- Fulu signs with BLS only.
+  replayForNode SignatureChecks.bls rest (some (nodeId, count))
+
+/-- The handler outcomes of a Fulu fork choice case with the sampling columns of a node.
+
+The node ID and custody group count precede the usual arguments of the replay.
+
+A fork other than Fulu, or a failed selection, fails the call with code 0. -/
+@[export eth_consensus_fork_choice_with_sampling]
+def forkChoiceWithSamplingExport (args : PyValue) : Result PyValue :=
+  pyExport forkChoiceWithSampling args
 
 end EthLib.Consensus.Exports

@@ -65,10 +65,12 @@ private theorem consolidationKept_setBalance {s t : BeaconState preset fork}
   obtain ⟨_, rfl⟩ := setBalance_ok ok
   rfl
 
-private theorem consolidationKept_exitQueue {config : Config} {s t : BeaconState preset fork}
-    {amount : Gwei} {epoch : Epoch} (ok : exitQueue config s amount = .ok (t, epoch)) :
+private theorem consolidationKept_exitEpochAndUpdateChurnAtFork {config : Config}
+    {s t : BeaconState preset fork}
+    {amount : Gwei} {epoch : Epoch}
+      (ok : exitEpochAndUpdateChurnAtFork config s amount = .ok (t, epoch)) :
     ConsolidationKept s t := by
-  unfold exitQueue at ok
+  unfold exitEpochAndUpdateChurnAtFork at ok
   split at ok
   · -- The result is a pair, so the equation is taken apart by its components.
     obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps ok
@@ -83,21 +85,15 @@ private theorem consolidationKept_exit {config : Config} {s t : BeaconState pres
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok ok
   · rfl
   · exact ((consolidationKept_setValidatorAt (by rwa [← setValidator_eq_setValidatorAt])).trans
-      (consolidationKept_exitQueue queue) :)
+      (consolidationKept_exitEpochAndUpdateChurnAtFork queue) :)
 
 private theorem consolidationKept_addValidator {s t : BeaconState preset fork}
     {pubkey : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}
     {extras : DepositExtras}
     (computed : addValidatorToRegistry s pubkey credentials amount extras = .ok t) :
     ConsolidationKept s t := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, bind_ok_iff, liftAccessor_ok,
-      pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    rfl
-  · split at computed <;> cases computed
-    rfl
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok computed
+  rfl
 
 /-- Every write that an epoch step makes keeps the end of the consolidation queue. -/
 private theorem consolidationLaws : EpochFrameLaws (fork := fork) (preset := preset)
@@ -142,7 +138,7 @@ theorem processEpoch_earliestConsolidationEpoch {config : Config} {checks : Sign
   case justification =>
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok edge
     · rfl
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    · have rest := weighJustificationAndFinalization_frame weighed
       rw [← rest]
   case payments =>
     split at edge
@@ -342,7 +338,7 @@ theorem processEpoch_exits_of_electra {config : Config} {checks : SignatureCheck
     obtain _ | ⟨deposits, -⟩ := rest
     simp only [action, electra, ↓reduceDIte] at deposits
     obtain ⟨_, _, _, _, _, _, churnOk, -⟩ := processPendingDeposits_pass deposits
-    exact churnQuotient_ne_zero_of_depositChurnLimit churnOk
+    exact churnQuotient_ne_zero_of_depositChurnLimitAtFork churnOk
   have costSame : exitCost preset before = exitCost preset state := by
     unfold exitCost
     rw [validators]

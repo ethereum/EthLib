@@ -9,7 +9,7 @@ public import EthLib.Consensus.Proofs.KeymanagerApi.Types
 
 A set, then a get, gives the configuration set, resolved.
 
-A delete, then a get, gives what a key never set gets: the configuration of the client.
+A delete, then a get, answers as for a key never configured: the client's configuration, resolved.
 -/
 
 @[expose] public section
@@ -120,10 +120,11 @@ private theorem readBuilderEntrySetting_resolvedBuilderEntryJson (path : String)
       (Interchange.bytesJson ·.bytes)
       (fun path key => by
         simp [Interchange.readBytes_bytesJson, Functor.map, Except.map]) keys
-    simp [readBuilderPubkeys, readPubkeys, arr, ofProtection, fewKeys, bind, Except.bind]
+    simp [readBuilderPubkeys, readPubkeys, arr, liftProtectionError, fewKeys, bind, Except.bind]
   simp (disch := simp) [readBuilderEntrySetting, resolvedBuilderEntryJson, requiredField,
-    optionalField, Interchange.field, getObjVal?_mkObj_eq, List.lookup, readUrl,
-    readAuthData_authDataJson _ authLow authHigh, readKeys, readUint64_uint64Json, ofProtection,
+    optionalField_mkObj, Interchange.field, getObjVal?_mkObj_eq, List.lookup, readUrl,
+    readAuthData_authDataJson _ authLow authHigh, readKeys, readUint64_uint64Json,
+        liftProtectionError,
     bind, Except.bind, pure, Except.pure, ResolvedBuilderEntry.toSetting]
 
 /-- At most 64 resolved entries within the bounds of the schema read back in their stored form. -/
@@ -154,10 +155,18 @@ theorem readBuilderConfigSetting_resolvedBuilderConfigJson (config : ResolvedBui
     (few : config.builders.length ≤ MAX_BUILDER_ENTRIES)
     (bounded : ∀ entry ∈ config.builders, entry.WithinBounds) :
     readBuilderConfigSetting (resolvedBuilderConfigJson config) = .ok config.toSetting := by
-  simp (disch := simp) [readBuilderConfigSetting, resolvedBuilderConfigJson, optionalField,
+  simp (disch := simp) [readBuilderConfigSetting, resolvedBuilderConfigJson, optionalField_mkObj,
     getObjVal?_mkObj_eq, List.lookup, readUint64_uint64Json,
     readBuilderEntries_arr _ config.builders few bounded, bind, Except.bind, pure,
     Except.pure, ResolvedBuilderConfig.toSetting]
+
+/-- A document that is no object does not read as a configuration, though no field is required.
+
+It fails at the path of the document, the empty path. -/
+theorem readBuilderConfigSetting_nonObject {document : Json}
+    (notObject : ∀ fields, document ≠ .obj fields) :
+    readBuilderConfigSetting document = .error (.field "") := by
+  simp [readBuilderConfigSetting, optionalField_nonObject notObject, bind, Except.bind]
 
 /-! ## The calls -/
 
@@ -184,8 +193,8 @@ private theorem refusal_toSetting (resolved : ResolvedBuilderConfig)
 theorem builderConfigCalls_get {config : ClientConfig} {state : KeyState} {pubkey : BLSPubkey}
     {body : Json} (managed : state.isManaged pubkey = true) :
     builderConfigCalls.handle config state "GET" pubkey body =
-      (builderConfigGet config (builderConfigSetting.get config state pubkey), state) := by
-  simp [SettingCalls.handle, builderConfigCalls, managed]
+      (builderConfigGet config (builderConfigSetting.get config state pubkey), state) :=
+  SettingCalls.handle_get_of_isManaged managed
 
 /-- A set of a configuration that reads and that the rules allow answers HTTP 202.
 
@@ -196,7 +205,7 @@ theorem builderConfigCalls_get_of_set {config : ClientConfig} {state : KeyState}
     {pubkey : BLSPubkey} {body other : Json} {value : BuilderConfigSetting}
     {resolved : ResolvedBuilderConfig} (managed : state.isManaged pubkey = true)
     (read : readBuilderConfigSetting body = .ok value) (allowed : value.refusal = none)
-    (resolves : value.resolve config.builder = .ok resolved) :
+    (resolves : value.resolve config.defaultBuilderConfig = .ok resolved) :
     (builderConfigCalls.handle config state "POST" pubkey body).1 = ⟨202, .null⟩ ∧
       (builderConfigCalls.handle config (builderConfigCalls.handle config state "POST" pubkey
         body).2 "GET" pubkey other).1 = dataResponse (resolvedBuilderConfigJson resolved) := by
@@ -205,22 +214,29 @@ theorem builderConfigCalls_get_of_set {config : ClientConfig} {state : KeyState}
     read allowed other]
   simp [builderConfigCalls, builderConfigGet, resolves]
 
-/-- A delete answers HTTP 204, and a get then answers what a key never set gets.
+/-- A set whose body is no object answers HTTP 400, and keeps the state.
 
-That is the empty configuration resolved, which is the configuration of the client. -/
+So a key that the client manages keeps its stored configuration. -/
+theorem builderConfigCalls_post_nonObject {config : ClientConfig} {state : KeyState}
+    {pubkey : BLSPubkey} {body : Json} (managed : state.isManaged pubkey = true)
+    (notObject : ∀ fields, body ≠ .obj fields) :
+    builderConfigCalls.handle config state "POST" pubkey body =
+      (badRequest "the request does not read", state) := by
+  simp [SettingCalls.handle, builderConfigCalls, managed,
+    readBuilderConfigSetting_nonObject notObject]
+
+/-- A delete on a managed key answers HTTP 204.
+
+A get then answers as for a key never configured: the client's own configuration, resolved.
+
+It answers HTTP 500 if that configuration does not resolve. -/
 theorem builderConfigCalls_get_of_delete {config : ClientConfig} {state : KeyState}
     {pubkey : BLSPubkey} {body other : Json} (managed : state.isManaged pubkey = true) :
     (builderConfigCalls.handle config state "DELETE" pubkey body).1 = ⟨204, .null⟩ ∧
       (builderConfigCalls.handle config (builderConfigCalls.handle config state "DELETE" pubkey
-        body).2 "GET" pubkey other).1 = builderConfigGet config {} := by
-  have deleted := Setting.delete_of_isManaged (setting := builderConfigSetting) managed
-  have stillManaged : (builderConfigSetting.withMappings state
-      ((builderConfigSetting.mappings state).filter (·.1 != pubkey))).isManaged pubkey = true := by
-    simpa [builderConfigSetting, KeyState.isManaged, KeyState.isActive] using managed
-  refine ⟨by simp [SettingCalls.handle, builderConfigCalls, managed, deleted], ?_⟩
-  simp [SettingCalls.handle, builderConfigCalls, managed, deleted, stillManaged,
-    Setting.get_of_delete builderConfigSetting_lawful deleted]
-  rfl
+        body).2 "GET" pubkey other).1 = builderConfigGet config {} :=
+  ⟨handle_delete_of_isManaged (calls := builderConfigCalls) managed,
+    handle_get_of_handle_delete (calls := builderConfigCalls) builderConfigSetting_lawful managed⟩
 
 /-- A get answers a resolved configuration with HTTP 200 and that configuration as its data. -/
 theorem builderConfigGet_toSetting (config : ClientConfig) (resolved : ResolvedBuilderConfig) :
@@ -246,6 +262,6 @@ theorem builderConfigCalls_get_of_set_resolved {config : ClientConfig} {state : 
   exact (builderConfigCalls_get_of_set (other := other) managed
     (readBuilderConfigSetting_resolvedBuilderConfigJson resolved few bounded)
     (refusal_toSetting resolved distinct)
-    (ResolvedBuilderConfig.resolve_toSetting config.builder resolved)).2
+    (ResolvedBuilderConfig.resolve_toSetting config.defaultBuilderConfig resolved)).2
 
 end EthLib.Consensus.KeymanagerApi

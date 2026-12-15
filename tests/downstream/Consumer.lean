@@ -60,7 +60,7 @@ example (value : Serialization.Ssz.Value) :
 -- A transaction decoder is checked against the specification through this equivalence.
 example (fork : Base.Fork) (bytes : ByteArray) (t : Execution.Transactions.Transaction) :
     Execution.Transactions.decodeTransaction fork bytes = .ok t ↔
-      Execution.Transactions.encodeTransaction t = .ok bytes ∧ t.fork ≤ fork :=
+      Execution.Transactions.encodeTransaction t = .ok bytes ∧ t.typeAddedAt ≤ fork :=
   Execution.Transactions.decodeTransaction_eq_ok_iff fork bytes t
 
 -- A proof that its own hex encoder is right reads its output back through this theorem.

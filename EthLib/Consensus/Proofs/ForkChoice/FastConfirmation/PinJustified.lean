@@ -193,7 +193,7 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
         preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
           (horizon.toNat + 1 - (getCurrentEpoch anchorState).toNat) ≤
         preset.VALIDATOR_REGISTRY_LIMIT.toNat)
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (bands : preset.IncrementWithinUpwardBand) (caps : CapOrder preset)
     (exitWindow : preset.SeedLookaheadAtLeastThree)
     (maxAligned : MaxEffectiveBalancesAligned preset)
@@ -224,9 +224,9 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
   · exact .inr collision
   left
   obtain ⟨node, nodeOk, rfl⟩ := headRead
-  obtain ⟨anchorRoot, -, -, -, anchorJustified, -⟩ := getForkchoiceStore_anchor anchored
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
   have anchorEpochEq : getCurrentEpoch anchorState = anchorEpoch := by
-    rw [← anchorEpochOk, anchorJustified]
+    rw [← anchorEpochOk, anchorRun.justifiedCheckpointOk]
   have later : getCurrentEpoch anchorState <
       ((e.world k).state w).justifiedCheckpoint.epoch := by
     rw [anchorEpochEq, justifiedEpoch]
@@ -370,7 +370,7 @@ variable [DecidablePred (· ∈ J)] {anchor : Store preset} {g : ForkedBeaconSta
       preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
         (horizon.toNat + 1 - (getCurrentEpoch anchorState).toNat) ≤
       preset.VALIDATOR_REGISTRY_LIMIT.toNat)
-  (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+  (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
 
 include bls anchored start anchorSlot anchorEpochOk anchorHeader anchorZero genesis pre roots
   absent bounded enough terminal unslashed finality guarded altair beforePq room forkWindow
@@ -502,7 +502,7 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setti
         preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
           (horizon.toNat + 1 - (getCurrentEpoch anchorState).toNat) ≤
         preset.VALIDATOR_REGISTRY_LIMIT.toNat)
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     -- The facts of the preset that the pin reads.
     (bands : preset.IncrementWithinUpwardBand) (caps : CapOrder preset)
     (exitWindow : preset.SeedLookaheadAtLeastThree)

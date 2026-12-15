@@ -66,6 +66,23 @@ theorem PubkeysDistinct.index_eq {state : BeaconState preset fork}
   exact unique.eq_of_getElem_eq (by simpa [validatorKeys] using hi)
     (by simpa [validatorKeys] using hj) (by simpa [validatorKeys] using key)
 
+/-- Every key of the registry passes validation. -/
+def KeysValid (state : BeaconState preset fork) : Prop :=
+  ∀ validator ∈ state.validators.data,
+    ∃ point, Cryptography.Bls.G1.keyValidatePoint validator.pubkey.bytes = .ok point
+
+/-- A state with the same keys keeps their validity. -/
+theorem KeysValid.of_keys {post : Fork} {state : BeaconState preset fork}
+    {after : BeaconState preset post} (same : validatorKeys after = validatorKeys state)
+    (valid : KeysValid state) : KeysValid after := by
+  intro validator member
+  have key : validator.pubkey ∈ validatorKeys after :=
+    List.mem_map_of_mem (Array.mem_toList_iff.mpr member)
+  rw [same] at key
+  obtain ⟨other, otherMember, otherKey⟩ := List.mem_map.mp key
+  rw [← otherKey]
+  exact valid other (Array.mem_toList_iff.mp otherMember)
+
 theorem balancesMatch_of_sameSizes (sizes : SameSizes state after)
     (holds : BalancesMatch state) : BalancesMatch after := by
   unfold BalancesMatch at holds ⊢
@@ -296,13 +313,26 @@ theorem processAttestation_records {attestation : Attestation preset fork}
   subst validTrue
   exact ⟨_, rfl, rfl, rfl, proposerOk, recorded, indexed, indexedOk, validOk⟩
 
+/-- Writing the flags of an epoch changes only the flags of that epoch, the current or the previous.
+
+The field of the epoch written gets the new flags, and the other field keeps its flags. -/
+theorem setEpochParticipation_eq (state : BeaconState preset fork) (current : Bool)
+    (participation : EpochParticipation preset fork) :
+    setEpochParticipation state current participation =
+      { state with
+        currentEpochParticipation :=
+          if current then fun _ => participation else state.currentEpochParticipation
+        previousEpochParticipation :=
+          if current then state.previousEpochParticipation else fun _ => participation } := by
+  cases current <;> rfl
+
 /-- From Altair, writing the flags of an epoch keeps the sizes of the registry and the balances.
 -/
 theorem sameSizes_setEpochParticipation (current : Bool)
     (participation : EpochParticipation preset fork) :
     SameSizes state (setEpochParticipation state current participation) := by
-  unfold setEpochParticipation
-  split <;> exact SameSizes.refl _
+  rw [setEpochParticipation_eq]
+  exact SameSizes.refl _
 
 /-- Before Deneb, the inclusion deadline passes exactly when two facts hold.
 
@@ -401,6 +431,61 @@ theorem attestationCommitteesSize_cons {rulesFork : Base.Fork} (data : Attestati
       simp only [attestationCommitteesSize_of_attesterShuffle shuffleOk countOk,
         attestationCommitteesSizeOf, liftAccessor, Except.mapError, bind, Except.bind]
 
+/-- The walk over committees whose bits sit as blocks one after the other reaches the bit count.
+
+Each block, read alone with its one committee, passes the walk with its own size. -/
+theorem attestationCommitteesSize_blocks {rulesFork : Base.Fork} {data : AttestationData}
+    {bits : Array Bool} (blocks : List (CommitteeIndex × Array Bool))
+    (good : ∀ block ∈ blocks,
+      attestationCommitteesSize config state data block.2 rulesFork [block.1] 0 =
+        .ok block.2.size)
+    {before : List Bool} (split : bits.toList = before ++ blocks.flatMap (·.2.toList)) :
+    attestationCommitteesSize config state data bits rulesFork (blocks.map (·.1)) before.length =
+      .ok bits.size := by
+  induction blocks generalizing before with
+  | nil =>
+    have lengths := congrArg List.length split
+    simp only [Array.length_toList, List.flatMap_nil, List.append_nil] at lengths
+    rw [List.map_nil, attestationCommitteesSize_nil, lengths]
+  | cons block rest ih =>
+    have alone := good block List.mem_cons_self
+    rw [attestationCommitteesSize_cons] at alone
+    obtain ⟨count, countOk, alone⟩ := bind_ok_iff.mp alone
+    obtain ⟨⟨⟩, belowOk, alone⟩ := bind_ok_iff.mp alone
+    obtain ⟨committee, committeeOk, alone⟩ := bind_ok_iff.mp alone
+    obtain ⟨here, hereOk, alone⟩ := bind_ok_iff.mp alone
+    obtain ⟨⟨⟩, someOk, alone⟩ := bind_ok_iff.mp alone
+    rw [attestationCommitteesSize_nil, Except.ok.injEq, Nat.zero_add] at alone
+    rw [List.flatMap_cons, ← List.append_assoc] at split
+    -- The block sits inside the bits, so its committee has the same attesters there.
+    have inBits := committeeAttesters_block split alone.symm
+    have rest' := ih (fun other member => good other (List.mem_cons_of_mem _ member)) split
+    simp only [List.length_append, Array.length_toList, ← alone] at rest'
+    rw [List.map_cons, attestationCommitteesSize_cons]
+    simp only [bind, Except.bind] at countOk belowOk committeeOk hereOk someOk ⊢
+    simp only [countOk, belowOk, committeeOk, inBits, hereOk, someOk, rest']
+
+/-- From Electra, an attestation passes the committee check exactly when two checks pass.
+
+Its data index is 0 before Gloas and 0 or 1 from Gloas.
+
+The walk over its committees reaches its bit count. -/
+theorem checkAttestationCommittees_eq_ok_iff_of_electra
+    {stateFork : Base.Fork} {state : BeaconState preset stateFork}
+    {attestation : Attestation preset fork} (electra : .pectra ≤ fork) :
+    checkAttestationCommittees config state attestation = .ok () ↔
+      (if .glamsterdam ≤ fork then attestation.data.index < 2
+        else attestation.data.index = 0) ∧
+      attestationCommitteesSize config state attestation.data attestation.aggregationBits.bits
+          fork (getCommitteeIndices (attestation.committeeBits electra)) 0 =
+        .ok attestation.aggregationBits.bits.size := by
+  unfold checkAttestationCommittees
+  rw [dite_eq_left electra]
+  -- The check is the index check, then the walk, then the length of the bits.
+  by_cases gloas : Fork.glamsterdam ≤ fork
+  all_goals
+    simp only [gloas, ↓reduceIte, ensure_ok_iff, bind_ok_iff, exists_const, exists_eq_right']
+
 /-- Each committee that a checked attestation names has an index below the count.
 
 The count is that of the committees in each slot of the target epoch. -/
@@ -437,14 +522,7 @@ theorem lt_getCommitteeCountPerSlot_of_checkAttestationCommittees
       · exact ih sized later
   by_cases electra : .pectra ≤ fork
   · simp only [electra, ↓reduceDIte] at named
-    simp only [checkAttestationCommittees, electra, ↓reduceDIte] at checked
-    obtain ⟨size, sizeOk⟩ : ∃ size, attestationCommitteesSize config state attestation.data
-        attestation.aggregationBits.bits fork
-        (getCommitteeIndices (attestation.committeeBits electra)) 0 = .ok size := by
-      split at checked <;>
-      · obtain ⟨size, sizeOk, -⟩ := bind_ok_iff.mp (bind_unit_ok_iff.mp checked).2
-        exact ⟨size, sizeOk⟩
-    exact walk sizeOk named
+    exact walk ((checkAttestationCommittees_eq_ok_iff_of_electra electra).mp checked).2 named
   · simp only [electra, ↓reduceDIte] at named
     subst named
     simp only [checkAttestationCommittees, electra, ↓reduceDIte] at checked
@@ -1390,6 +1468,42 @@ theorem setOrAppendList_getElem? {switch : Base.Fork} {α : Type} {limit : Nat}
       simp only [Array.getElem?_set, eq_comm]
     · cases computed
 
+/-- A list with the value at the index and every other entry kept is what a set or append gives.
+
+Such a list has no gap, so the index is at most the size of the list before the write. -/
+theorem setOrAppendList_eq_ok_of_getElem? {switch : Base.Fork} {α : Type} {limit : Nat}
+    {progressive : Option Nat} {list list' : ForkList switch fork α limit progressive}
+    {index : UInt64} {value : α}
+    (written : ∀ i, list'.data[i]? = if i = index.toNat then some value else list.data[i]?) :
+    setOrAppendList list index value = .ok list' := by
+  obtain ⟨data, bound⟩ := list'
+  -- The new list holds the value at the index, so the index is below its size.
+  have atIndex := written index.toNat
+  rw [ite_eq_left rfl] at atIndex
+  have below := (Array.getElem?_eq_some_iff.mp atIndex).1
+  unfold setOrAppendList
+  by_cases atEnd : index.toNat = list.data.size
+  · -- At the size of the list, the new list is the list with the value pushed.
+    have pushed : data = list.data.push value :=
+      Array.ext_getElem? fun i => by rw [written, Array.getElem?_push, atEnd]
+    subst pushed
+    rw [Array.size_push] at bound
+    rw [ite_eq_left atEnd, appendWithinLimit, dite_eq_left bound]
+  · by_cases inside : index.toNat < list.data.size
+    · -- Below the size, the new list is the list with the entry at the index replaced.
+      have replaced : data = list.data.set index.toNat value inside :=
+        Array.ext_getElem? fun i => by
+          rw [written, Array.getElem?_set]
+          by_cases same : i = index.toNat
+          · simp [same]
+          · simp [same, Ne.symm same]
+      subst replaced
+      simp only [atEnd, ↓reduceIte, inside, ↓reduceDIte]
+    · -- Past the size, the old list has no entry at its size, but the new list has one.
+      have missing := written list.data.size
+      rw [ite_eq_right (Ne.symm atEnd), Array.getElem?_eq_none (Nat.le_refl _)] at missing
+      exact absurd (Array.getElem?_eq_none_iff.mp missing) (by omega)
+
 /-- A set or an append on a rooted list adds one entry exactly when the index is its size. -/
 theorem setOrAppendRooted_size {switch : Base.Fork} {α : Type} {codec : SszType α}
     {limit : Nat}
@@ -1451,6 +1565,203 @@ theorem getIndexForNewValidator_ok_iff {index : ValidatorIndex} :
       state.validators.data.size < 2 ^ 64 ∧ index.toNat = state.validators.data.size := by
   rw [getIndexForNewValidator, liftArith, mapError_ok_iff, ofNatChecked_ok_iff]
 
+/-- The index of a new validator, and each list that it writes with the fact of the write.
+
+The validator joins the end of the registry, and its balance goes at one position.
+
+From Altair its flags and its score are zero. -/
+structure AddValidatorRun (state : BeaconState preset fork) (pubkey : BLSPubkey)
+    (withdrawalCredentials : Bytes32) (amount : Gwei) (extras : DepositExtras) where
+  /-- The index of the new validator, which the step computes from Altair.
+
+  Before Altair the step computes no index, and the balance may sit at another position. -/
+  index : ValidatorIndex
+  /-- The index is the size of the registry before the deposit. -/
+  indexOk : index.toNat = state.validators.data.size
+  /-- The registry after the deposit. -/
+  validators : Validators preset fork
+  /-- The validator that the deposit gives joins the end of the registry. -/
+  validatorsOk : validators.data = state.validators.data.push
+    (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount extras)
+  /-- The position of the new balance. -/
+  position : Nat
+  /-- From Altair, the position is the size of the registry before the deposit. -/
+  positionOk : .altair ≤ fork → position = state.validators.data.size
+  /-- Before Altair, the position is the size of the balances before the deposit. -/
+  positionBefore : fork < .altair → position = state.balances.data.size
+  /-- The balances after the deposit. -/
+  balances : Balances preset fork
+  /-- The amount goes at the position, and every other balance stays. -/
+  balancesOk : ∀ i : Nat,
+    balances.data[i]? = if i = position then some amount else state.balances.data[i]?
+  /-- From Altair, the participation flags of the previous epoch after the deposit. -/
+  previous : Since .altair fork (EpochParticipation preset fork)
+  /-- From Altair, the new validator has no flag in the previous epoch, and each other entry stays.
+  -/
+  previousOk : ∀ altair : .altair ≤ fork, ∀ i : Nat,
+    (previous altair).data[i]? = if i = state.validators.data.size then some 0
+      else (state.previousEpochParticipation altair).data[i]?
+  /-- From Altair, the participation flags of the current epoch after the deposit. -/
+  current : Since .altair fork (EpochParticipation preset fork)
+  /-- From Altair, the new validator has no flag in the current epoch, and each other entry stays.
+  -/
+  currentOk : ∀ altair : .altair ≤ fork, ∀ i : Nat,
+    (current altair).data[i]? = if i = state.validators.data.size then some 0
+      else (state.currentEpochParticipation altair).data[i]?
+  /-- From Altair, the inactivity scores after the deposit. -/
+  scores : Since .altair fork (InactivityScores preset fork)
+  /-- From Altair, the new validator has a score of 0, and every other score stays. -/
+  scoresOk : ∀ altair : .altair ≤ fork, ∀ i : Nat,
+    (scores altair).data[i]? = if i = state.validators.data.size then some 0
+      else (state.inactivityScores altair).data[i]?
+
+/-- The state after the deposit: the state before it, with the five lists of the run. -/
+abbrev AddValidatorRun.result {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
+    {amount : Gwei} {extras : DepositExtras}
+    (run : AddValidatorRun state pubkey withdrawalCredentials amount extras) :
+    BeaconState preset fork :=
+  { state with
+    validators := run.validators, balances := run.balances
+    -- The flags of both epochs and the scores, which hold a value from Altair.
+    previousEpochParticipation := run.previous
+    currentEpochParticipation := run.current
+    inactivityScores := run.scores }
+
+/-- The new balance goes at the end of the registry or at the end of the balances. -/
+theorem AddValidatorRun.position_cases {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
+    {amount : Gwei} {extras : DepositExtras}
+    (run : AddValidatorRun state pubkey withdrawalCredentials amount extras) :
+    run.position = state.validators.data.size ∨ run.position = state.balances.data.size := by
+  by_cases altair : .altair ≤ fork
+  · exact .inl (run.positionOk altair)
+  · exact .inr (run.positionBefore (Nat.lt_of_not_le altair))
+
+/-- With one balance for each validator, the new balance goes at the end of the registry. -/
+theorem AddValidatorRun.position_eq_size {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
+    {amount : Gwei} {extras : DepositExtras}
+    (run : AddValidatorRun state pubkey withdrawalCredentials amount extras)
+    (holds : BalancesMatch state) : run.position = state.validators.data.size := by
+  rcases run.position_cases with position | position
+  · exact position
+  · rw [position, holds]
+
+/-- With the position at the size of the balances, the amount is pushed onto the balances. -/
+theorem AddValidatorRun.balances_eq_push {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
+    {amount : Gwei} {extras : DepositExtras}
+    (run : AddValidatorRun state pubkey withdrawalCredentials amount extras)
+    (atEnd : run.position = state.balances.data.size) :
+    run.balances.data = state.balances.data.push amount :=
+  Array.ext_getElem? fun i => by rw [run.balancesOk, Array.getElem?_push, atEnd]
+
+/-- A new validator gives a run whose result is the state it returns. -/
+theorem addValidatorToRegistry_ok {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
+    {amount : Gwei} {extras : DepositExtras}
+    (computed :
+      addValidatorToRegistry state pubkey withdrawalCredentials amount extras = .ok after) :
+    ∃ run : AddValidatorRun state pubkey withdrawalCredentials amount extras,
+      after = run.result := by
+  unfold addValidatorToRegistry at computed
+  split at computed
+  · rename_i altair
+    simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at computed
+    obtain ⟨index, indexOk, validators, validatorsOk, balances, balancesOk, previous, previousOk,
+      current, currentOk, scores, scoresOk, rfl⟩ := computed
+    -- The index of the new validator is the size of the registry.
+    have atEnd := (getIndexForNewValidator_ok_iff.mp indexOk).2
+    -- Each list after the deposit is the one that its set or append gives, at that index.
+    refine ⟨⟨index, atEnd, validators, ?_, index.toNat, fun _ => atEnd,
+      fun early => absurd altair (Nat.not_le_of_lt early), balances,
+      setOrAppendList_getElem? balancesOk, fun _ => previous, fun _ i => ?_, fun _ => current,
+      fun _ i => ?_, fun _ => scores, fun _ i => ?_⟩, rfl⟩
+    · simp only [setOrAppendRooted, atEnd, ↓reduceIte] at validatorsOk
+      split at validatorsOk
+      · cases validatorsOk
+        rfl
+      · cases validatorsOk
+    · rw [setOrAppendList_getElem? previousOk, atEnd]
+    · rw [setOrAppendList_getElem? currentOk, atEnd]
+    · rw [setOrAppendList_getElem? scoresOk, atEnd]
+  · rename_i notAltair
+    split at computed
+    · rename_i fits
+      cases computed
+      -- The registry is below its limit, so its size fits a validator index.
+      have small : state.validators.data.size < 2 ^ 64 :=
+        Nat.lt_trans fits.1 preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
+      -- Before Altair the validator and the balance are pushed, and the lists of Altair stay.
+      exact ⟨⟨state.validators.data.size.toUInt64, by simpa using small, _, rfl,
+        state.balances.data.size, fun altair => absurd altair notAltair, fun _ => rfl, _,
+        fun _ => Array.getElem?_push, state.previousEpochParticipation,
+        fun altair => absurd altair notAltair, state.currentEpochParticipation,
+        fun altair => absurd altair notAltair, state.inactivityScores,
+        fun altair => absurd altair notAltair⟩, rfl⟩
+    · cases computed
+
+/-- Given a run, a new validator succeeds and returns the result of the run. -/
+theorem addValidatorToRegistry_eq_result {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
+    {amount : Gwei} {extras : DepositExtras}
+    (run : AddValidatorRun state pubkey withdrawalCredentials amount extras) :
+    addValidatorToRegistry state pubkey withdrawalCredentials amount extras = .ok run.result := by
+  obtain ⟨index, indexOk, validators, validatorsOk, position, positionOk, positionBefore,
+    balances, balancesOk, previous, previousOk, current, currentOk, scores, scoresOk⟩ := run
+  -- The registry after the deposit has one more validator, within its limit.
+  have room := validators.bound
+  rw [validatorsOk, Array.size_push] at room
+  unfold addValidatorToRegistry
+  split
+  · rename_i altair
+    -- From Altair the step computes the index of the run, the size of the registry.
+    have indexStep : getIndexForNewValidator state = .ok index :=
+      getIndexForNewValidator_ok_iff.mpr ⟨indexOk ▸ index.toNat_lt, indexOk⟩
+    -- The validator joins the end of the registry, which has room for it.
+    have validatorsStep : setOrAppendRooted state.validators index
+        (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount extras) =
+          .ok validators := by
+      simp only [setOrAppendRooted, indexOk, ↓reduceIte, dite_eq_left room]
+      exact congrArg Except.ok (RootedForkList.ext (by simp [validatorsOk]))
+    -- Each other list of the run is what its set or append gives at the index.
+    have balancesStep : setOrAppendList state.balances index amount = .ok balances :=
+      setOrAppendList_eq_ok_of_getElem? fun i => by rw [balancesOk, positionOk altair, indexOk]
+    have previousStep : setOrAppendList (state.previousEpochParticipation altair) index 0 =
+        .ok (previous altair) :=
+      setOrAppendList_eq_ok_of_getElem? fun i => by rw [previousOk altair, indexOk]
+    have currentStep : setOrAppendList (state.currentEpochParticipation altair) index 0 =
+        .ok (current altair) :=
+      setOrAppendList_eq_ok_of_getElem? fun i => by rw [currentOk altair, indexOk]
+    have scoresStep : setOrAppendList (state.inactivityScores altair) index 0 =
+        .ok (scores altair) :=
+      setOrAppendList_eq_ok_of_getElem? fun i => by rw [scoresOk altair, indexOk]
+    -- Each step gives the value of the run, so the steps return its result.
+    simp only [addValidatorToRegistryAltair, indexStep, validatorsStep, balancesStep,
+      previousStep, currentStep, scoresStep, liftAccessor, bind, Except.bind, pure, Except.pure,
+      Except.mapError]
+  · rename_i notAltair
+    have early := Nat.lt_of_not_le notAltair
+    -- The balances after the deposit are those before, with the amount pushed.
+    have pushed : balances.data = state.balances.data.push amount :=
+      Array.ext_getElem? fun i => by rw [balancesOk, positionBefore early, Array.getElem?_push]
+    -- Before Altair both lists are below the registry limit, since each fits it after the push.
+    have fits : state.validators.data.size < preset.VALIDATOR_REGISTRY_LIMIT.toNat ∧
+        state.balances.data.size < preset.VALIDATOR_REGISTRY_LIMIT.toNat := by
+      have validatorsBelow := validators.size_le (Nat.lt_trans early (by decide))
+      have balancesBelow := balances.size_le (Nat.lt_trans early (by decide))
+      rw [validatorsOk, Array.size_push] at validatorsBelow
+      rw [pushed, Array.size_push] at balancesBelow
+      omega
+    rw [dite_eq_left fits]
+    obtain ⟨data, bound⟩ := balances
+    subst pushed
+    -- Before Altair the three lists of Altair hold no value, so the run holds those of the state.
+    have previousKept : previous = state.previousEpochParticipation :=
+      funext fun altair => absurd altair notAltair
+    have currentKept : current = state.currentEpochParticipation :=
+      funext fun altair => absurd altair notAltair
+    have scoresKept : scores = state.inactivityScores :=
+      funext fun altair => absurd altair notAltair
+    subst previousKept currentKept scoresKept
+    exact congrArg Except.ok (by congr 1; exact RootedForkList.ext (by simp [validatorsOk]))
+
 /-- From Altair, a new validator keeps the deposit data and the next deposit index. -/
 theorem addValidatorToRegistryAltair_eth1 {altair : .altair ≤ fork} {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
@@ -1459,10 +1770,25 @@ theorem addValidatorToRegistryAltair_eth1 {altair : .altair ≤ fork} {pubkey : 
       addValidatorToRegistryAltair state altair pubkey withdrawalCredentials amount extras =
         .ok after) :
     after.eth1DepositIndex = state.eth1DepositIndex ∧ after.eth1Data = state.eth1Data := by
-  unfold addValidatorToRegistryAltair at computed
-  simp only [liftAccessor_ok, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
+  -- From Altair the new-validator step is the Altair step, so its run applies.
+  have lifted :
+      addValidatorToRegistry state pubkey withdrawalCredentials amount extras = .ok after :=
+    (dite_eq_left altair).trans computed
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok lifted
   exact ⟨rfl, rfl⟩
+
+/-- A new validator keeps one balance for each validator. -/
+theorem balancesMatch_addValidatorToRegistry {pubkey : BLSPubkey}
+    {withdrawalCredentials : Bytes32} {amount : Gwei}
+    {extras : DepositExtras}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras = .ok after)
+    (holds : BalancesMatch state) : BalancesMatch after := by
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
+  -- The new balance goes at the size of the registry, which is the size of the balances.
+  have pushed := run.balances_eq_push ((run.position_eq_size holds).trans holds.symm)
+  unfold BalancesMatch at holds ⊢
+  -- The registry and the balances each gain one entry.
+  rw [pushed, run.validatorsOk, Array.size_push, Array.size_push, holds]
 
 /-- From Altair, a new validator keeps one balance for each validator. -/
 theorem balancesMatch_addValidatorToRegistryAltair {altair : .altair ≤ fork} {pubkey : BLSPubkey}
@@ -1471,27 +1797,9 @@ theorem balancesMatch_addValidatorToRegistryAltair {altair : .altair ≤ fork} {
     (computed :
       addValidatorToRegistryAltair state altair pubkey withdrawalCredentials amount extras =
         .ok after)
-    (holds : BalancesMatch state) : BalancesMatch after := by
-  unfold addValidatorToRegistryAltair at computed
-  simp only [liftAccessor_ok, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, _, validators, validatorsOk, balances, balancesOk, _, _, _, _, _, _, rfl⟩ := computed
-  unfold BalancesMatch at holds ⊢
-  rw [setOrAppendRooted_size validatorsOk, setOrAppendList_size balancesOk, holds]
-
-/-- A new validator keeps one balance for each validator. -/
-theorem balancesMatch_addValidatorToRegistry {pubkey : BLSPubkey}
-    {withdrawalCredentials : Bytes32} {amount : Gwei}
-    {extras : DepositExtras}
-    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras = .ok after)
-    (holds : BalancesMatch state) : BalancesMatch after := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · exact balancesMatch_addValidatorToRegistryAltair computed holds
-  · split at computed
-    · cases computed
-      unfold BalancesMatch at holds ⊢
-      simp only [Array.size_push, RootedForkList.data_push, holds]
-    · cases computed
+    (holds : BalancesMatch state) : BalancesMatch after :=
+  -- From Altair the new-validator step is the Altair step.
+  balancesMatch_addValidatorToRegistry ((dite_eq_left altair).trans computed) holds
 
 /-- A new validator joins the end of the registry. -/
 theorem addValidatorToRegistry_validators_eq_push {pubkey : BLSPubkey}
@@ -1501,21 +1809,8 @@ theorem addValidatorToRegistry_validators_eq_push {pubkey : BLSPubkey}
       .ok after) :
     after.validators.data = state.validators.data.push
       (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount extras) := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, indexOk, _, validatorsOk, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    have atEnd := (getIndexForNewValidator_ok_iff.mp indexOk).2
-    simp only [setOrAppendRooted, atEnd, ↓reduceIte] at validatorsOk
-    split at validatorsOk
-    · cases validatorsOk
-      rfl
-    · cases validatorsOk
-  · split at computed
-    · cases computed
-      rfl
-    · cases computed
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
+  exact run.validatorsOk
 
 /-- A new validator keeps the queue of pending deposits. -/
 theorem addValidatorToRegistry_pendingDeposits {pubkey : BLSPubkey}
@@ -1524,14 +1819,8 @@ theorem addValidatorToRegistry_pendingDeposits {pubkey : BLSPubkey}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
       .ok after) :
     after.pendingDeposits = state.pendingDeposits := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    rfl
-  · split at computed <;> cases computed
-    rfl
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok computed
+  rfl
 
 /-- Adding a validator keeps the slot. -/
 theorem addValidatorToRegistry_slot {pubkey : BLSPubkey}
@@ -1540,16 +1829,8 @@ theorem addValidatorToRegistry_slot {pubkey : BLSPubkey}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
       .ok after) :
     after.slot = state.slot := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    rfl
-  split at computed
-  · cases computed
-    rfl
-  · cases computed
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok computed
+  rfl
 
 /-- A new validator joins a registry of fewer than `2^64` validators.
 
@@ -1560,15 +1841,9 @@ theorem addValidatorToRegistry_size_lt {pubkey : BLSPubkey}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
       .ok after) :
     state.validators.data.size < 2 ^ 64 := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff] at computed
-    obtain ⟨_, indexOk, _⟩ := computed
-    exact (getIndexForNewValidator_ok_iff.mp indexOk).1
-  · split at computed
-    · rename_i fits
-      exact Nat.lt_trans fits.1 preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
-    · cases computed
+  obtain ⟨run, -⟩ := addValidatorToRegistry_ok computed
+  -- The size of the registry is the index of the new validator, a 64-bit number.
+  exact run.indexOk ▸ run.index.toNat_lt
 
 /-- A new validator joins the end of the registry, and its balance joins the end of the balances.
 
@@ -1581,58 +1856,47 @@ theorem addValidatorToRegistry_push {pubkey : BLSPubkey}
     after.validators.data = state.validators.data.push
         (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount extras) ∧
       after.balances.data = state.balances.data.push amount := by
-  refine ⟨addValidatorToRegistry_validators_eq_push computed, ?_⟩
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨index, indexOk, _, _, _, balancesOk, _, _, _, _, _, _, rfl⟩ := computed
-    -- The index is the size of the registry, and so the size of the balances.
-    have atBalances : index.toNat = state.balances.data.size := by
-      rw [(getIndexForNewValidator_ok_iff.mp indexOk).2, holds]
-    simp only [setOrAppendList, atBalances, ↓reduceIte, appendWithinLimit] at balancesOk
-    split at balancesOk
-    · cases balancesOk
-      rfl
-    · cases balancesOk
-  · split at computed
-    · cases computed
-      rfl
-    · cases computed
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
+  -- The balance goes at the size of the registry, which is the size of the balances.
+  exact ⟨run.validatorsOk, run.balances_eq_push ((run.position_eq_size holds).trans holds.symm)⟩
 
 /-- A new validator raises the sum of the balances by at most its amount. -/
-private theorem balanceSum_addValidatorToRegistry_le {pubkey : BLSPubkey}
+theorem balanceSum_addValidatorToRegistry_le {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
     {extras : DepositExtras}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
       .ok after) :
     balanceSum after ≤ balanceSum state + amount.toNat := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨index, _, _, _, balances, balancesOk, _, _, _, _, _, _, rfl⟩ := computed
-    unfold setOrAppendList at balancesOk
-    split at balancesOk
-    · simp only [appendWithinLimit] at balancesOk
-      split at balancesOk
-      · cases balancesOk
-        simp [balanceSum]
-      · cases balancesOk
-    · split at balancesOk
-      · rename_i inside
-        cases balancesOk
-        -- Overwriting one balance raises the sum by at most the amount.
-        unfold balanceSum
-        simp only [Array.toList_set, List.map_set]
-        have := sum_set_add (l := state.balances.data.toList.map (·.toNat))
-          (i := index.toNat) (by simpa using inside) amount.toNat
-        omega
-      · cases balancesOk
-  · split at computed
-    · cases computed
-      simp [balanceSum]
-    · cases computed
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
+  -- The sum after is the sum of the balances of the run.
+  show (run.balances.data.toList.map (·.toNat)).sum ≤
+    (state.balances.data.toList.map (·.toNat)).sum + amount.toNat
+  by_cases inside : run.position < state.balances.data.size
+  · -- Below the size of the balances, the amount replaces the balance at the position.
+    have replaced : run.balances.data = state.balances.data.set run.position amount inside :=
+      Array.ext_getElem? fun i => by
+        rw [run.balancesOk, Array.getElem?_set]
+        by_cases same : i = run.position
+        · simp [same]
+        · simp [same, Ne.symm same]
+    simp only [replaced, Array.toList_set, List.map_set]
+    -- Overwriting one balance raises the sum by at most the amount.
+    have := sum_set_add (l := state.balances.data.toList.map (·.toNat))
+      (i := run.position) (by simpa using inside) amount.toNat
+    omega
+  · have atEnd : run.position = state.balances.data.size := by
+      refine Nat.le_antisymm (Nat.le_of_not_lt fun past => ?_) (Nat.le_of_not_lt inside)
+      -- The balances after hold the amount at the position, so the position is below their size.
+      have held := run.balancesOk run.position
+      rw [ite_eq_left rfl] at held
+      have below := (Array.getElem?_eq_some_iff.mp held).1
+      -- The balances before have no entry at their size, so neither do the balances after.
+      have missing := run.balancesOk state.balances.data.size
+      rw [ite_eq_right (Nat.ne_of_lt past), Array.getElem?_eq_none (Nat.le_refl _)] at missing
+      have := Array.getElem?_eq_none_iff.mp missing
+      omega
+    -- At the size of the balances the amount is pushed, so the sum grows by the amount.
+    simp [run.balances_eq_push atEnd]
 
 /-- A new validator keeps the deposit data and the next deposit index. -/
 theorem addValidatorToRegistry_eth1 {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
@@ -1641,13 +1905,8 @@ theorem addValidatorToRegistry_eth1 {pubkey : BLSPubkey} {withdrawalCredentials 
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
       .ok after) :
     after.eth1DepositIndex = state.eth1DepositIndex ∧ after.eth1Data = state.eth1Data := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · exact addValidatorToRegistryAltair_eth1 computed
-  · split at computed
-    · cases computed
-      exact ⟨rfl, rfl⟩
-    · cases computed
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok computed
+  exact ⟨rfl, rfl⟩
 
 /-- Before Altair, a deposit to a new key with a valid signature adds a validator and its balance.
 -/
@@ -1663,18 +1922,16 @@ theorem applyDeposit_new_valid {pubkey : BLSPubkey} {withdrawalCredentials : Byt
       after.balances.data = state.balances.data.push amount := by
   have notElectra : ¬Fork.pectra ≤ fork := fun le =>
     Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (Nat.lt_trans before (by decide)) le)
-  have notAltair : ¬Fork.altair ≤ fork := fun le => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le before le)
   have notHeze : ¬Fork.hegota ≤ fork := fun le =>
     Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (Nat.lt_trans before (by decide)) le)
   have early : fork < .pq := Nat.lt_trans before (by decide)
   simp only [applyDeposit, notElectra, ↓reduceDIte, applyPendingDeposit,
     depositRegistryKey_of_lt_pq early, new, depositSignatureAccepted_of_lt_pq early, valid,
     checkDepositExtras_of_lt_pq early, depositExtras_of_lt_pq early, bind, Except.bind,
-    ↓reduceIte, addValidatorToRegistry, notAltair, notHeze, false_and] at computed
-  split at computed
-  · cases computed
-    exact ⟨rfl, rfl⟩
-  · cases computed
+    ↓reduceIte, notHeze, false_and] at computed
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
+  -- Before Altair the new balance goes at the size of the balances.
+  exact ⟨run.validatorsOk, run.balances_eq_push (run.positionBefore before)⟩
 
 /-- Before Electra, a deposit to a new key with an invalid signature changes nothing. -/
 theorem applyDeposit_new_invalid {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
@@ -1700,22 +1957,11 @@ theorem addValidatorToRegistry_validator {pubkey : BLSPubkey} {withdrawalCredent
     state.validators.data[i]? = some validator ∨
       validator =
         getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount extras := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · unfold addValidatorToRegistryAltair at computed
-    simp only [liftAccessor_ok, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, validators, validatorsOk, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    rw [setOrAppendRooted_getElem? validatorsOk] at found
-    split at found
-    · exact .inr (Option.some.inj found).symm
-    · exact .inl found
-  · split at computed
-    · cases computed
-      rw [RootedForkList.data_push, Array.getElem?_push] at found
-      split at found
-      · exact .inr (Option.some.inj found).symm
-      · exact .inl found
-    · cases computed
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
+  rw [show _ = _ from run.validatorsOk, Array.getElem?_push] at found
+  split at found
+  · exact .inr (Option.some.inj found).symm
+  · exact .inl found
 
 /-- A pending deposit changes nothing, raises a balance, or adds a fresh key. -/
 theorem applyPendingDeposit_cases {deposit : PendingDeposit}
@@ -2157,6 +2403,143 @@ theorem processDepositRequest_of_fusaka {electra : .pectra ≤ fork} (fulu : .fu
   rw [processDepositRequest, recordDepositRequestsStart_of_fusaka fulu]
   rfl
 
+/-- From Electra: the values of a successful deposit request, each value with its fact.
+
+Before Fulu the request may record the start index, then its deposit joins the pending deposits.
+
+From PQ the deposit first meets the preregistration of its key. -/
+structure DepositRequestRun (state : BeaconState preset fork) (electra : .pectra ≤ fork)
+    (request : DepositRequest) where
+  /-- The start index of the deposit requests after the request, from Electra to Gloas. -/
+  start : During .pectra .hegota fork UInt64
+  /-- Before Fulu, an unset start index becomes the index of the request, and a set one stays. -/
+  startBefore : fork < .fusaka → ∀ during,
+    start during =
+      if state.depositRequestsStartIndex during = UNSET_DEPOSIT_REQUESTS_START_INDEX then
+        request.index
+      else state.depositRequestsStartIndex during
+  /-- From Fulu, the start index stays. -/
+  startOk : .fusaka ≤ fork → start = state.depositRequestsStartIndex
+  /-- From PQ, the preregistrations of validators after the request. -/
+  records : Since .pq fork ValidatorPreregistrations
+  /-- The pending deposits after the request. -/
+  pending : PendingDeposits preset fork
+  /-- The deposit of the request joins the end of the pending deposits, at the current slot.
+
+  From PQ a deposit that its preregistration rejects keeps the pending deposits instead. -/
+  pendingOk : pending.data = (state.pendingDeposits electra).data.push
+      ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
+        state.slot⟩ ∨
+    .pq ≤ fork ∧ pending = state.pendingDeposits electra
+
+/-- The state after the deposit request: the state before it, with the three values of the run. -/
+abbrev DepositRequestRun.result {electra : .pectra ≤ fork} {request : DepositRequest}
+    (run : DepositRequestRun state electra request) : BeaconState preset fork :=
+  -- The start index exists from Electra to Gloas, the preregistrations from PQ.
+  --
+  -- The pending deposits exist from Electra.
+  { state with
+    depositRequestsStartIndex := run.start
+    validatorPreregistrations := run.records
+    pendingDeposits := fun _ => run.pending }
+
+/-- From Electra, a deposit request gives a run whose result is the state it returns. -/
+theorem processDepositRequest_ok {electra : .pectra ≤ fork} {request : DepositRequest}
+    (computed : processDepositRequest state electra request = .ok after) :
+    ∃ run : DepositRequestRun state electra request, after = run.result := by
+  -- The record writes no field but the start index.
+  obtain ⟨start, recorded⟩ :=
+    recordDepositRequestsStart_eq (state := state) (index := request.index)
+  -- The start index of the run is the one that the record gives.
+  have startEq :
+      start = (recordDepositRequestsStart state request.index).depositRequestsStartIndex := by
+    rw [recorded]
+  -- Before Fulu the record runs, and sets the start index only if it was unset.
+  have startBefore : fork < .fusaka → ∀ during,
+      start during =
+        if state.depositRequestsStartIndex during = UNSET_DEPOSIT_REQUESTS_START_INDEX then
+          request.index
+        else state.depositRequestsStartIndex during := by
+    intro before during
+    rw [startEq, recordDepositRequestsStart, dite_eq_left ⟨electra, before⟩]
+    split <;> rfl
+  -- From Fulu the record keeps the state.
+  have startOk : .fusaka ≤ fork → start = state.depositRequestsStartIndex := by
+    intro fulu
+    rw [startEq, recordDepositRequestsStart_of_fusaka fulu]
+  simp only [processDepositRequest, recorded] at computed
+  split at computed
+  · -- From PQ a rejected deposit keeps the recorded state.
+    rename_i rejected
+    cases computed
+    exact ⟨⟨start, startBefore, startOk, state.validatorPreregistrations,
+      state.pendingDeposits electra, .inr ⟨pq_le_of_usePreregistration_eq_none rejected, rfl⟩⟩,
+      rfl⟩
+  · -- Otherwise the step appends the deposit to the state with the preregistration used.
+    rename_i used
+    obtain ⟨records, rfl⟩ := usePreregistration_eq used
+    simp only [liftAccessor_ok, addPendingDeposit, bind_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at computed
+    obtain ⟨pending, appended, rfl⟩ := computed
+    exact ⟨⟨start, startBefore, startOk, records, pending,
+      .inl (appendWithinLimit_data appended)⟩, rfl⟩
+
+/-- Before PQ, given a run, a deposit request succeeds and returns the result of the run. -/
+theorem processDepositRequest_eq_result (early : fork < .pq) {electra : .pectra ≤ fork}
+    {request : DepositRequest} (run : DepositRequestRun state electra request) :
+    processDepositRequest state electra request = .ok run.result := by
+  obtain ⟨start, startBefore, startOk, records, pending, pendingOk⟩ := run
+  -- Before PQ the deposit joins the pending deposits, and there is no preregistration.
+  replace pendingOk := pendingOk.resolve_right fun ⟨pq, _⟩ => Nat.not_le_of_lt early pq
+  have kept : records = state.validatorPreregistrations :=
+    funext fun pq => absurd pq (Nat.not_le_of_lt early)
+  subst kept
+  -- The record gives the start index of the run.
+  have recorded : recordDepositRequestsStart state request.index =
+      { state with depositRequestsStartIndex := start } := by
+    by_cases before : fork < .fusaka
+    · rw [recordDepositRequestsStart, dite_eq_left ⟨electra, before⟩]
+      split <;> rename_i unset
+      · -- An unset start index becomes the index of the request, as in the run.
+        congr 1
+        funext during
+        rw [startBefore before during, ite_eq_left unset]
+      · -- A start index already set stays, so the run holds the start index of the state.
+        have kept : start = state.depositRequestsStartIndex :=
+          funext fun during => by rw [startBefore before during, ite_eq_right unset]
+        subst kept
+        rfl
+    · -- From Fulu the record keeps the state, and the run keeps the start index.
+      rw [recordDepositRequestsStart_of_fusaka (Nat.le_of_not_lt before),
+        startOk (Nat.le_of_not_lt before)]
+  -- The pending deposits of the run hold one more deposit, so the append has room for it.
+  have appended : appendWithinLimit (state.pendingDeposits electra) ⟨request.pubkey,
+      request.withdrawalCredentials, request.amount, request.signature, state.slot⟩ =
+        .ok pending := by
+    have fits := pending.bound
+    rw [pendingOk, Array.size_push] at fits
+    obtain ⟨data, bound⟩ := pending
+    subst pendingOk
+    -- The append pushes the deposit, which gives the list of the run.
+    exact appendWithinLimit_of_fits fits _
+  -- The record and the append give the values of the run, so the step returns its result.
+  simp only [processDepositRequest, recorded, usePreregistration_of_lt_pq early, liftAccessor,
+    addPendingDeposit, appended, bind, Except.bind, pure, Except.pure, Except.mapError]
+
+/-- From Electra, a deposit request keeps the registry. -/
+theorem validators_processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
+    (computed : processDepositRequest state electra request = .ok after) :
+    after.validators = state.validators := by
+  obtain ⟨_, rfl⟩ := processDepositRequest_ok computed
+  rfl
+
+/-- From Electra, a deposit request keeps the balances. -/
+theorem balances_processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
+    (computed : processDepositRequest state electra request = .ok after) :
+    after.balances = state.balances := by
+  obtain ⟨_, rfl⟩ := processDepositRequest_ok computed
+  rfl
+
 /-- From Fulu, a deposit request keeps the start index of the deposit requests.
 
 From Heze the state holds no start index, so both sides hold nothing. -/
@@ -2164,54 +2547,8 @@ theorem depositRequestsStartIndex_processDepositRequest_of_fusaka {electra : .pe
     (fulu : .fusaka ≤ fork) {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     after.depositRequestsStartIndex = state.depositRequestsStartIndex := by
-  rw [processDepositRequest_of_fusaka fulu] at computed
-  split at computed
-  · cases computed
-    rfl
-  · rename_i used
-    obtain ⟨records, rfl⟩ := usePreregistration_eq used
-    simp only [liftAccessor_ok, addPendingDeposit, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, _, rfl⟩ := computed
-    rfl
-
-/-- From Electra, a deposit request joins the end of the pending deposits, at the current slot.
-
-From PQ a deposit that its preregistration rejects keeps the pending deposits instead.
-
-The registry and the balances stay.
-
-Every other field stays too.
-
-The exceptions are the start index of the deposit requests.
-
-The preregistrations of validators change too. -/
-theorem processDepositRequest_ok {electra : .pectra ≤ fork} {request : DepositRequest}
-    (computed : processDepositRequest state electra request = .ok after) :
-    ((after.pendingDeposits electra).data = (state.pendingDeposits electra).data.push
-        ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
-          state.slot⟩ ∨
-      .pq ≤ fork ∧ after.pendingDeposits = state.pendingDeposits) ∧
-      after.validators = state.validators ∧ after.balances = state.balances ∧
-      ∃ start records pending, after = { state with
-        depositRequestsStartIndex := start
-        validatorPreregistrations := records
-        pendingDeposits := pending } := by
-  obtain ⟨start, recorded⟩ :=
-    recordDepositRequestsStart_eq (state := state) (index := request.index)
-  simp only [processDepositRequest, recorded] at computed
-  split at computed
-  · rename_i rejected
-    cases computed
-    exact ⟨.inr ⟨pq_le_of_usePreregistration_eq_none rejected, rfl⟩, rfl, rfl, start,
-      state.validatorPreregistrations, state.pendingDeposits, rfl⟩
-  · rename_i used
-    obtain ⟨records, rfl⟩ := usePreregistration_eq used
-    simp only [liftAccessor_ok, addPendingDeposit, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨pending, appended, rfl⟩ := computed
-    exact ⟨.inl (appendWithinLimit_data appended), rfl, rfl, start, records, fun _ => pending,
-      rfl⟩
+  obtain ⟨run, rfl⟩ := processDepositRequest_ok computed
+  exact run.startOk fulu
 
 /-- Before PQ, a deposit request joins the end of the pending deposits, at the current slot. -/
 theorem processDepositRequest_pendingDeposits_of_lt_pq (early : fork < .pq)
@@ -2220,7 +2557,9 @@ theorem processDepositRequest_pendingDeposits_of_lt_pq (early : fork < .pq)
     (after.pendingDeposits electra).data = (state.pendingDeposits electra).data.push
       ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
         state.slot⟩ := by
-  rcases (processDepositRequest_ok computed).1 with pushed | ⟨pq, -⟩
+  obtain ⟨run, rfl⟩ := processDepositRequest_ok computed
+  -- From PQ alone a rejected deposit keeps the pending deposits.
+  rcases run.pendingOk with pushed | ⟨pq, -⟩
   · exact pushed
   · exact absurd pq (Nat.not_le_of_lt early)
 
@@ -2403,7 +2742,7 @@ theorem processVoluntaryExit_checks {signed : SignedVoluntaryExit}
       ∃ domain signingRoot,
         voluntaryExitDomain config state signed.message.epoch = .ok domain ∧
         computeSigningRoot signed.message domain = .ok signingRoot ∧
-        checks.verify validator.pubkey (packBytes signingRoot) signed.signature = true := by
+        checks.verify validator.pubkey (bytesOfVector signingRoot) signed.signature = true := by
   unfold processVoluntaryExit at computed
   simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok, liftArith, mapError_ok_iff,
     addChecked_ok_iff] at computed

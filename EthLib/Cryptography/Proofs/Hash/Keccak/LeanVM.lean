@@ -251,7 +251,7 @@ theorem toList_keccak256_eq_digestBytes (data : ByteArray) :
     (Vector.replicate 25 0) (by rw [List.drop_zero]) rfl (Nat.zero_le _)
   rw [List.drop_zero] at absorbed
   have unfolded : keccak256 data = Internal.squeeze256
-      (Id.run (Internal.spongeAbsorb (fun S => pure (keccakF S)) RATE_256 data.size
+      (Id.run (Internal.spongeAbsorb (fun S => pure (keccakF S)) RATE_256 0x01 data.size
         (Internal.laneAt data))) := rfl
   rw [unfolded, spongeAbsorb_eq]
   -- Both squeeze the first four lanes of the state, least significant byte first.

@@ -78,21 +78,22 @@ theorem _root_.EthLib.Consensus.BoundsError.code_gt (e : BoundsError) : 300 < e.
 
 /-- A digest whose first epoch is below the far future one names the fork of that epoch. -/
 theorem forkOfScheduledDigest_of_found {genesisValidatorsRoot : Root} {digest : ForkDigest}
-    {start : Epoch} (found : forkOfDigest config genesisValidatorsRoot digest = some start)
+    {start : Epoch} (found : firstEpochOfDigest config genesisValidatorsRoot digest = some start)
     (scheduled : start ≠ FAR_FUTURE_EPOCH) :
-    forkOfScheduledDigest config genesisValidatorsRoot digest = .ok (config.forkAtEpoch start) := by
+    forkOfScheduledDigest config genesisValidatorsRoot digest = .ok
+      (config.consensusForkAtEpoch start) := by
   simp [forkOfScheduledDigest, found, scheduled, pure, Except.pure]
 
 /-- A digest that only the far future epoch has is refused, with the digest. -/
 theorem forkOfScheduledDigest_unscheduled {genesisValidatorsRoot : Root} {digest : ForkDigest}
-    (found : forkOfDigest config genesisValidatorsRoot digest = some FAR_FUTURE_EPOCH) :
+    (found : firstEpochOfDigest config genesisValidatorsRoot digest = some FAR_FUTURE_EPOCH) :
     forkOfScheduledDigest config genesisValidatorsRoot digest =
       .error (.unscheduledDigest digest) := by
   simp [forkOfScheduledDigest, found, throw, throwThe, MonadExceptOf.throw]
 
 /-- A digest that no epoch has is refused, with the digest. -/
 theorem forkOfScheduledDigest_unknown {genesisValidatorsRoot : Root} {digest : ForkDigest}
-    (found : forkOfDigest config genesisValidatorsRoot digest = none) :
+    (found : firstEpochOfDigest config genesisValidatorsRoot digest = none) :
     forkOfScheduledDigest config genesisValidatorsRoot digest = .error (.unknownDigest digest) := by
   simp [forkOfScheduledDigest, found, throw, throwThe, MonadExceptOf.throw]
 
@@ -100,9 +101,9 @@ theorem forkOfScheduledDigest_unknown {genesisValidatorsRoot : Root} {digest : F
 theorem forkOfScheduledDigest_eq_ok {genesisValidatorsRoot : Root} {digest : ForkDigest}
     {found : Base.Fork}
     (h : forkOfScheduledDigest config genesisValidatorsRoot digest = .ok found) :
-    ∃ start, forkOfDigest config genesisValidatorsRoot digest = some start ∧
-      start ≠ FAR_FUTURE_EPOCH ∧ config.forkAtEpoch start = found := by
-  cases hf : forkOfDigest config genesisValidatorsRoot digest with
+    ∃ start, firstEpochOfDigest config genesisValidatorsRoot digest = some start ∧
+      start ≠ FAR_FUTURE_EPOCH ∧ config.consensusForkAtEpoch start = found := by
+  cases hf : firstEpochOfDigest config genesisValidatorsRoot digest with
   | none => simp [forkOfScheduledDigest_unknown hf] at h
   | some start =>
     by_cases far : start = FAR_FUTURE_EPOCH
@@ -118,11 +119,13 @@ theorem forkOfScheduledDigest_computed {genesisValidatorsRoot : Root} {epoch : E
     {digest : ForkDigest} (identify : digestsIdentify config genesisValidatorsRoot = true)
     (computed : computeForkDigest config genesisValidatorsRoot epoch = .ok digest)
     (scheduled : epoch ≠ FAR_FUTURE_EPOCH) :
-    forkOfScheduledDigest config genesisValidatorsRoot digest = .ok (config.forkAtEpoch epoch) := by
-  obtain ⟨start, found⟩ := Option.isSome_iff_exists.mp (forkOfDigest_isSome computed)
-  have recovers := forkOfDigest_recovers identify computed
+    forkOfScheduledDigest config genesisValidatorsRoot digest = .ok
+      (config.consensusForkAtEpoch epoch) := by
+  obtain ⟨start, found⟩ := Option.isSome_iff_exists.mp (firstEpochOfDigest_isSome computed)
+  have recovers := firstEpochOfDigest_recovers identify computed
   rw [found, Option.map_some, Option.some.injEq] at recovers
-  rw [forkOfScheduledDigest_of_found found (forkOfDigest_ne_farFuture computed scheduled found),
+  rw [forkOfScheduledDigest_of_found found
+    (firstEpochOfDigest_ne_farFuture computed scheduled found),
     recovers]
 
 /-- On a chain whose digests identify their forks, the fork of an epoch's digest is its fork. -/
@@ -131,9 +134,9 @@ theorem forkOfScheduledDigest_eq_ok_of_computed {genesisValidatorsRoot : Root} {
     (identify : digestsIdentify config genesisValidatorsRoot = true)
     (computed : computeForkDigest config genesisValidatorsRoot epoch = .ok digest)
     (h : forkOfScheduledDigest config genesisValidatorsRoot digest = .ok found) :
-    found = config.forkAtEpoch epoch := by
+    found = config.consensusForkAtEpoch epoch := by
   obtain ⟨start, hf, -, rfl⟩ := forkOfScheduledDigest_eq_ok h
-  have recovers := forkOfDigest_recovers identify computed
+  have recovers := firstEpochOfDigest_recovers identify computed
   rw [hf, Option.map_some, Option.some.injEq] at recovers
   exact recovers
 

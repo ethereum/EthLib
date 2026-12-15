@@ -4,6 +4,8 @@ public import EthLib.Execution.Proofs.Evm.OpTables.Parts
 public import EthLib.Execution.Proofs.Evm.Gas.Prices
 public import EthLib.Execution.Proofs.Evm.Call.Reads
 public import EthLib.Execution.Proofs.Evm.Instructions.SetSelfDelegate
+import EthLib.Execution.Proofs.Evm.Instructions.SelfDestruct
+import EthLib.Execution.Proofs.Evm.Instructions.Storage
 
 /-!
 # Proofs: the instructions on accounts, storage, logs and code follow the tables
@@ -123,25 +125,12 @@ theorem sloadStep_moves {evm after : Evm fork Meter} (h : sloadStep evm = .ok af
 /-- SSTORE takes two words and pays at least its price, or halts once it has read the slot. -/
 theorem sstoreStep_follows {evm after : Evm fork Meter} (h : sstoreStep evm = .ok after) :
     FollowsTables 2 0 (Op.constantGas fork .sstore) evm after := by
-  unfold sstoreStep at h
-  split at h
-  · cases h
-  obtain ⟨⟨word, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨new, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · cases h
+  obtain ⟨-, word, _, new, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
   have m := (((popWord_moves h1).trans (popWord_moves h2)).trans
     (accessStorageKey_moves e2 e2.message.currentTarget (U256.toBeBytes word))).trans
     (recordStorageRead_moves _ e2.message.currentTarget (U256.toBeBytes word))
-  rcases keepReads_eq_ok_halt h with h | ⟨e, -, he, rfl⟩
-  · obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · cases h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    refine (((((m.trans (refillSlotStateGas_moves _ _ _ _)).trans (chargeGas_moves h3)).trans
+  rcases h with ⟨_, _, _, h3, h4, -, -, rfl⟩ | ⟨e, he, rfl⟩
+  · refine (((((m.trans (refillSlotStateGas_moves _ _ _ _)).trans (chargeGas_moves h3)).trans
       (chargeSlotStateGas_moves h4)).weaken (t' := 2) (l' := 0) (p' := Op.constantGas fork .sstore)
       (hp := ?_)).follows rfl rfl rfl rfl)
     simp only [Nat.add_zero, Nat.zero_add]
@@ -222,14 +211,11 @@ theorem selfdestructStep_follows {evm after : Evm fork Meter}
   rcases keepReads_eq_ok_halt h with h | ⟨e, -, he, rfl⟩
   · obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    unfold finishSelfdestruct at h
-    split at h
-    · cases h
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact ((((m.trans (chargeGas_moves h2)).trans (chargeStateGas_moves h3)).weaken (t' := 1)
-        (l' := 0) (p' := (gasSchedule fork).OPCODE_SELFDESTRUCT_BASE)
-        (hp := by simp only [selfdestructCost]; omega)).follows rfl rfl rfl rfl)
+    -- The end of SELFDESTRUCT returns a run, whose result keeps the stack, gas, code and jumps.
+    obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
+    exact ((((m.trans (chargeGas_moves h2)).trans (chargeStateGas_moves h3)).weaken (t' := 1)
+      (l' := 0) (p' := (gasSchedule fork).OPCODE_SELFDESTRUCT_BASE)
+      (hp := by simp only [selfdestructCost]; omega)).follows rfl rfl rfl rfl)
   · exact .halt m (Nat.le_refl _) he
 
 /-! ## SETSELFDELEGATE -/

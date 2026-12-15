@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.KeymanagerApi.LocalKeys
 public import EthLib.Consensus.Proofs.SlashingProtection
+public import EthLib.Cryptography.Proofs.Keystore
 
 /-!
 # Proofs: importing keystores through the Keymanager API
@@ -25,16 +26,108 @@ open Lean Base Cryptography Cryptography.Bls
 
 variable {text : JsonText} {limits : Keystore.KdfLimits} {file : Option Interchange}
 
+/-! ## The public key of a keystore -/
+
+/-- A keystore that decodes to a key passes each step of the decoding.
+
+It reads and decrypts, and its secret is a BLS secret key.
+
+Its `pubkey` field holds the public key of that secret key.
+
+The key that it gives holds that secret key and its public key. -/
+theorem steps_of_decodeKeystore {keystore password : String} {key : LocalKey}
+    (decoded : decodeKeystore text limits keystore password = .ok key) :
+    ∃ document store secret secretKey, readKeystore text "" (.str keystore) = .ok document ∧
+      Keystore.readStore document = .ok store ∧
+      Keystore.decryptStore limits store password = .ok secret ∧
+      Signatures.SecretKey.fromBytes secret = .ok secretKey ∧
+      store.metadata.pubkey = some (Signatures.skToPk secretKey) ∧
+      key.secretKey = secretKey ∧ key.pubkey = Signatures.skToPk secretKey := by
+  unfold decodeKeystore at decoded
+  split at decoded
+  · rename_i document read
+    -- Each step that fails gives an error, so each one succeeds.
+    cases stored : Keystore.readStore document with
+    | error _ => simp [stored, Except.mapError, bind, Except.bind] at decoded
+    | ok store =>
+      cases decrypted : Keystore.decryptStore limits store password with
+      | error _ => simp [stored, decrypted, Except.mapError, bind, Except.bind] at decoded
+      | ok secret =>
+        cases isKey : Signatures.SecretKey.fromBytes secret with
+        | error _ =>
+          simp [stored, decrypted, isKey, Except.mapError, bind, Except.bind] at decoded
+        | ok secretKey =>
+          cases check : Keystore.checkPubkey secret store.metadata
+          · simp [stored, decrypted, isKey, check, Except.mapError, bind, Except.bind] at decoded
+          · simp only [stored, decrypted, isKey, check, Except.mapError, bind, Except.bind,
+              ↓reduceIte, pure, Except.pure, Except.ok.injEq] at decoded
+            subst decoded
+            -- The check holds, so the field is the public key of the secret key.
+            exact ⟨document, store, secret, secretKey, read, stored, decrypted, isKey,
+              (Keystore.checkPubkey_eq_true_iff isKey).mp check, rfl, rfl⟩
+  · simp [throw, throwThe, MonadExceptOf.throw] at decoded
+
+/-- A keystore that decodes to a key holds the public key of that key in its `pubkey` field. -/
+theorem pubkey_eq_of_decodeKeystore {keystore password : String} {key : LocalKey}
+    (decoded : decodeKeystore text limits keystore password = .ok key) :
+    ∃ document store, readKeystore text "" (.str keystore) = .ok document ∧
+      Keystore.readStore document = .ok store ∧ store.metadata.pubkey = some key.pubkey := by
+  obtain ⟨document, store, _, _, read, stored, _, _, held, _, pubkey⟩ :=
+    steps_of_decodeKeystore decoded
+  exact ⟨document, store, read, stored, pubkey ▸ held⟩
+
+/-- A keystore whose `pubkey` field is missing or holds another key gets the error that says so.
+
+It assumes that the keystore reads and decrypts, and that its secret is a BLS secret key. -/
+theorem decodeKeystore_eq_error_of_pubkey_ne {keystore password : String} {document : Json}
+    {store : Keystore.Store} {secret : ByteArray} {secretKey : Signatures.SecretKey}
+    (read : readKeystore text "" (.str keystore) = .ok document)
+    (stored : Keystore.readStore document = .ok store)
+    (decrypted : Keystore.decryptStore limits store password = .ok secret)
+    (isKey : Signatures.SecretKey.fromBytes secret = .ok secretKey)
+    (other : store.metadata.pubkey ≠ some (Signatures.skToPk secretKey)) :
+    decodeKeystore text limits keystore password =
+      .error "the keystore does not hold the public key of its secret" := by
+  -- The check of the field fails: it is missing, or its key differs from that of the secret.
+  have check : Keystore.checkPubkey secret store.metadata = false := by
+    rw [← Bool.not_eq_true, Keystore.checkPubkey_eq_true_iff isKey]
+    exact other
+  simp [decodeKeystore, read, stored, decrypted, isKey, check, Except.mapError, bind,
+    Except.bind, throw, throwThe, MonadExceptOf.throw]
+
+/-- A keystore written with the public key of its secret key decodes to that secret key.
+
+It assumes that the secret is a BLS secret key, and that the key derivation fits the limits. -/
+theorem decodeKeystore_of_encrypt {keystore password : String} {kdf : Keystore.Kdf}
+    {iv : Aes.Block} {metadata : Keystore.Metadata} {secret : ByteArray} {json : Json}
+    {secretKey : Signatures.SecretKey}
+    (isKey : Signatures.SecretKey.fromBytes secret = .ok secretKey)
+    (written : Keystore.encrypt kdf iv
+      { metadata with pubkey := some (Signatures.skToPk secretKey) } password secret = .ok json)
+    (admitted : limits.admits (Keystore.passwordBytes password).size kdf = true)
+    (read : readKeystore text "" (.str keystore) = .ok json) :
+    ∃ key, decodeKeystore text limits keystore password = .ok key ∧ key.secretKey = secretKey := by
+  obtain ⟨store, stored, check⟩ := Keystore.checkPubkey_encrypt isKey written
+  -- Decryption reads the same store, then decrypts the secret.
+  have decrypted : Keystore.decryptStore limits store password = .ok secret := by
+    simpa [Keystore.decrypt, stored, bind, Except.bind] using
+      Keystore.decrypt_encrypt written admitted
+  refine ⟨⟨Signatures.skToPk secretKey, secretKey,
+    ((json.getObjVal? "path").bind Json.getStr?).toOption.getD "", false⟩, ?_, rfl⟩
+  simp only [decodeKeystore, read, stored, decrypted, isKey, check, Except.mapError, bind,
+    Except.bind, pure, Except.pure]
+  rfl
+
 /-! ## One keystore after another -/
 
 /-- One status for each keystore. -/
-theorem length_importAll (state : KeyState) (pairs : List (String × String)) :
-    (importAll text limits file state pairs).1.length = pairs.length := by
+theorem length_importKeystorePairs (state : KeyState) (pairs : List (String × String)) :
+    (importKeystorePairs text limits file state pairs).1.length = pairs.length := by
   induction pairs generalizing state with
   | nil => rfl
   | cons pair rest ih =>
     obtain ⟨keystore, password⟩ := pair
-    simp [importAll, ih]
+    simp [importKeystorePairs, ih]
 
 /-- The keys held before one keystore are held after it, in the same order, first. -/
 theorem localKeys_prefix_importKeystore (state : KeyState) (keystore password : String) :
@@ -49,37 +142,48 @@ theorem localKeys_prefix_importKeystore (state : KeyState) (keystore password : 
       · exact List.prefix_append _ _
 
 /-- The keys held before the keystores are held after them, in the same order, first. -/
-theorem localKeys_prefix_importAll (state : KeyState) (pairs : List (String × String)) :
-    state.localKeys <+: (importAll text limits file state pairs).2.localKeys := by
+theorem localKeys_prefix_importKeystorePairs (state : KeyState) (pairs : List (String × String)) :
+    state.localKeys <+: (importKeystorePairs text limits file state pairs).2.localKeys := by
   induction pairs generalizing state with
   | nil => exact List.prefix_refl _
   | cons pair rest ih =>
     obtain ⟨keystore, password⟩ := pair
     exact (localKeys_prefix_importKeystore state keystore password).trans (ih _)
 
+/-- An import of one keystore leaves the remote keys as they were. -/
+theorem remoteKeys_importKeystore (state : KeyState) (keystore password : String) :
+    (importKeystore text limits file state keystore password).2.remoteKeys = state.remoteKeys := by
+  unfold importKeystore
+  split
+  · rfl
+  · split
+    · rfl
+    · split <;> rfl
+
+/-- An import of one keystore keeps the remote keys, so each key is remote as before. -/
+theorem isRemote_importKeystore (state : KeyState) (keystore password : String)
+    (pubkey : BLSPubkey) :
+    (importKeystore text limits file state keystore password).2.isRemote pubkey =
+      state.isRemote pubkey := by
+  simp [KeyState.isRemote, remoteKeys_importKeystore]
+
 /-- An import of keystores leaves the remote keys as they were. -/
-theorem remoteKeys_importAll (state : KeyState) (pairs : List (String × String)) :
-    (importAll text limits file state pairs).2.remoteKeys = state.remoteKeys := by
+theorem remoteKeys_importKeystorePairs (state : KeyState) (pairs : List (String × String)) :
+    (importKeystorePairs text limits file state pairs).2.remoteKeys = state.remoteKeys := by
   induction pairs generalizing state with
   | nil => rfl
   | cons head rest ih =>
     obtain ⟨keystore, password⟩ := head
-    simp only [importAll]
-    rw [ih]
-    unfold importKeystore
-    split
-    · rfl
-    · split
-      · rfl
-      · split <;> rfl
+    simp only [importKeystorePairs]
+    rw [ih, remoteKeys_importKeystore]
 
-/-- The status of one keystore is imported exactly when it decrypts to a key not active.
+/-- The status of one keystore is imported exactly when it decrypts to a key not known.
 
 The data, when sent, must also be of the chain of the record. -/
 theorem importKeystore_eq_imported_iff {state : KeyState} {keystore password : String} :
     (importKeystore text limits file state keystore password).1 = .imported ↔
       ∃ key, decodeKeystore text limits keystore password = .ok key ∧
-        state.isActive key.pubkey = false ∧ file.all state.protection.sameChain = true := by
+        state.isKnown key.pubkey = false ∧ file.all state.slashingProtection.sameChain = true := by
   unfold importKeystore
   split
   · simp_all
@@ -88,21 +192,21 @@ theorem importKeystore_eq_imported_iff {state : KeyState} {keystore password : S
     · simp_all
     · split <;> simp_all
 
-/-- A keystore of a key not active, with data of another chain, has the status error.
+/-- A keystore of a key not known, with data of another chain, has the status error.
 
 The state is left as it was. -/
 theorem importKeystore_of_sameChain_eq_false {state : KeyState} {keystore password : String}
     {key : LocalKey} (decoded : decodeKeystore text limits keystore password = .ok key)
-    (inactive : state.isActive key.pubkey = false)
-    (other : file.all state.protection.sameChain = false) :
+    (unknown : state.isKnown key.pubkey = false)
+    (other : file.all state.slashingProtection.sameChain = false) :
     importKeystore text limits file state keystore password =
       (.error "the slashing protection data is of another chain", state) := by
-  simp [importKeystore, decoded, inactive, other]
+  simp [importKeystore, decoded, unknown, other]
 
 /-- With data of another chain, the keystores leave the state as it was. -/
-theorem importAll_of_sameChain_eq_false {state : KeyState}
-    (other : file.all state.protection.sameChain = false) (pairs : List (String × String)) :
-    (importAll text limits file state pairs).2 = state := by
+theorem importKeystorePairs_of_sameChain_eq_false {state : KeyState}
+    (other : file.all state.slashingProtection.sameChain = false) (pairs : List (String × String)) :
+    (importKeystorePairs text limits file state pairs).2 = state := by
   induction pairs with
   | nil => rfl
   | cons head rest ih =>
@@ -114,12 +218,13 @@ theorem importAll_of_sameChain_eq_false {state : KeyState}
       · split
         · rfl
         · simp_all
-    simp only [importAll, same, ih]
+    simp only [importKeystorePairs, same, ih]
 
 /-- A keystore keeps the genesis validators root of the record. -/
 theorem genesisValidatorsRoot_importKeystore (state : KeyState) (keystore password : String) :
-    (importKeystore text limits file state keystore password).2.protection.genesisValidatorsRoot =
-      state.protection.genesisValidatorsRoot := by
+    (importKeystore text limits file state
+        keystore password).2.slashingProtection.genesisValidatorsRoot =
+      state.slashingProtection.genesisValidatorsRoot := by
   unfold importKeystore loadProtection
   split
   · rfl
@@ -135,21 +240,22 @@ theorem genesisValidatorsRoot_importKeystore (state : KeyState) (keystore passwo
 /-- The keystores keep the genesis validators root of the record.
 
 So each keystore of a call is checked against the root that the record had before the call. -/
-theorem genesisValidatorsRoot_importAll (state : KeyState) (pairs : List (String × String)) :
-    (importAll text limits file state pairs).2.protection.genesisValidatorsRoot =
-      state.protection.genesisValidatorsRoot := by
+theorem genesisValidatorsRoot_importKeystorePairs (state : KeyState)
+    (pairs : List (String × String)) :
+    (importKeystorePairs text limits file state pairs).2.slashingProtection.genesisValidatorsRoot =
+      state.slashingProtection.genesisValidatorsRoot := by
   induction pairs generalizing state with
   | nil => rfl
   | cons head rest ih =>
     obtain ⟨keystore, password⟩ := head
-    simp only [importAll]
+    simp only [importKeystorePairs]
     rw [ih, genesisValidatorsRoot_importKeystore]
 
-/-- The status of one keystore is a duplicate exactly when it decrypts to a key already active. -/
+/-- The status of one keystore is a duplicate exactly when it decrypts to a key already known. -/
 theorem importKeystore_eq_duplicate_iff {state : KeyState} {keystore password : String} :
     (importKeystore text limits file state keystore password).1 = .duplicate ↔
       ∃ key, decodeKeystore text limits keystore password = .ok key ∧
-        state.isActive key.pubkey = true := by
+        state.isKnown key.pubkey = true := by
   unfold importKeystore
   split
   · simp_all
@@ -175,19 +281,39 @@ theorem isActive_importKeystore {state : KeyState} {keystore password : String}
       · simp_all
       · simp_all [KeyState.isActive, List.any_append]
 
+/-- A key is known after one keystore exactly when it was before, or that keystore imported it. -/
+theorem isKnown_importKeystore {state : KeyState} {keystore password : String}
+    {pubkey : BLSPubkey} :
+    (importKeystore text limits file state keystore password).2.isKnown pubkey = true ↔
+      state.isKnown pubkey = true ∨
+        ((importKeystore text limits file state keystore password).1 = .imported ∧
+          ∃ key, decodeKeystore text limits keystore password = .ok key ∧ key.pubkey = pubkey) := by
+  -- The remote keys stay, so only the local keys can make the key known.
+  simp only [KeyState.isKnown, KeyState.isRemote, remoteKeys_importKeystore, Bool.or_eq_true,
+    isActive_importKeystore]
+  constructor
+  · rintro ((active | imported) | remote)
+    · exact .inl (.inl active)
+    · exact .inr imported
+    · exact .inl (.inr remote)
+  · rintro ((active | remote) | imported)
+    · exact .inl (.inl active)
+    · exact .inr remote
+    · exact .inl (.inr imported)
+
 /-- A key is active after the keystores exactly when it was before, or one of them imported it. -/
-theorem isActive_importAll (state : KeyState) (pairs : List (String × String))
+theorem isActive_importKeystorePairs (state : KeyState) (pairs : List (String × String))
     (pubkey : BLSPubkey) :
-    (importAll text limits file state pairs).2.isActive pubkey = true ↔
+    (importKeystorePairs text limits file state pairs).2.isActive pubkey = true ↔
       state.isActive pubkey = true ∨
         ∃ (i : Nat) (pair : String × String) (key : LocalKey), pairs[i]? = some pair ∧
-          (importAll text limits file state pairs).1[i]? = some ImportStatus.imported ∧
+          (importKeystorePairs text limits file state pairs).1[i]? = some ImportStatus.imported ∧
           decodeKeystore text limits pair.1 pair.2 = .ok key ∧ key.pubkey = pubkey := by
   induction pairs generalizing state with
-  | nil => simp [importAll]
+  | nil => simp [importKeystorePairs]
   | cons pair rest ih =>
     obtain ⟨keystore, password⟩ := pair
-    simp only [importAll]
+    simp only [importKeystorePairs]
     rw [ih, isActive_importKeystore]
     constructor
     · rintro ((held | ⟨imported, key, decoded, rfl⟩) | ⟨i, pair, key, found, status, decoded, rfl⟩)
@@ -204,16 +330,17 @@ theorem isActive_importAll (state : KeyState) (pairs : List (String × String))
         | succ i =>
           exact .inr ⟨i, pair, key, by simpa using found, by simpa using status, decoded, rfl⟩
 
-/-- A keystore is a duplicate exactly when its key was active before the keystores.
+/-- A keystore is a duplicate exactly when its key was known before the keystores.
 
 The other case is that a keystore before it imported that key. -/
-theorem duplicate_iff_importAll (state : KeyState) (pairs : List (String × String)) (i : Nat)
+theorem duplicate_iff_importKeystorePairs (state : KeyState)
+    (pairs : List (String × String)) (i : Nat)
     (pair : String × String) (found : pairs[i]? = some pair) :
-    (importAll text limits file state pairs).1[i]? = some .duplicate ↔
+    (importKeystorePairs text limits file state pairs).1[i]? = some .duplicate ↔
       ∃ key, decodeKeystore text limits pair.1 pair.2 = .ok key ∧
-        (state.isActive key.pubkey = true ∨
+        (state.isKnown key.pubkey = true ∨
           ∃ j < i, ∃ earlier other, pairs[j]? = some earlier ∧
-            (importAll text limits file state pairs).1[j]? = some .imported ∧
+            (importKeystorePairs text limits file state pairs).1[j]? = some .imported ∧
             decodeKeystore text limits earlier.1 earlier.2 = .ok other ∧
             other.pubkey = key.pubkey) := by
   induction pairs generalizing state i with
@@ -224,16 +351,16 @@ theorem duplicate_iff_importAll (state : KeyState) (pairs : List (String × Stri
     | zero =>
       simp only [List.getElem?_cons_zero, Option.some.injEq] at found
       subst found
-      simp only [importAll, List.getElem?_cons_zero, Option.some.injEq,
+      simp only [importKeystorePairs, List.getElem?_cons_zero, Option.some.injEq,
         importKeystore_eq_duplicate_iff, Nat.not_lt_zero, false_and, exists_false, or_false]
     | succ i =>
       simp only [List.getElem?_cons_succ] at found
-      simp only [importAll, List.getElem?_cons_succ]
+      simp only [importKeystorePairs, List.getElem?_cons_succ]
       rw [ih _ i found]
       constructor
       · rintro ⟨key, decoded, active | ⟨j, lt, earlier, other, at_j, status, decodedOther, same⟩⟩
         · refine ⟨key, decoded, ?_⟩
-          rcases isActive_importKeystore.mp active with held | ⟨imported, other, decodedOther, same⟩
+          rcases isKnown_importKeystore.mp active with held | ⟨imported, other, decodedOther, same⟩
           · exact .inl held
           · exact .inr ⟨0, Nat.zero_lt_succ _, (keystore, password), other, rfl,
               by simp [imported], decodedOther, same⟩
@@ -241,23 +368,24 @@ theorem duplicate_iff_importAll (state : KeyState) (pairs : List (String × Stri
             by simpa using at_j,
             by simpa using status, decodedOther, same⟩⟩
       · rintro ⟨key, decoded, active | ⟨j, lt, earlier, other, at_j, status, decodedOther, same⟩⟩
-        · refine ⟨key, decoded, .inl (isActive_importKeystore.mpr (.inl active))⟩
+        · refine ⟨key, decoded, .inl (isKnown_importKeystore.mpr (.inl active))⟩
         · cases j with
           | zero =>
             simp only [List.getElem?_cons_zero, Option.some.injEq] at at_j status
             subst at_j
-            exact ⟨key, decoded, .inl (isActive_importKeystore.mpr
+            exact ⟨key, decoded, .inl (isKnown_importKeystore.mpr
               (.inr ⟨status, other, decodedOther, same⟩))⟩
           | succ j =>
             exact ⟨key, decoded, .inr ⟨j, Nat.lt_of_succ_lt_succ lt, earlier, other,
               by simpa using at_j, by simpa using status, decodedOther, same⟩⟩
 
 /-- A keystore of the request with the status imported holds a key that is active afterwards. -/
-theorem exists_mem_localKeys_importAll (state : KeyState) (pairs : List (String × String)) (i : Nat)
+theorem exists_mem_localKeys_importKeystorePairs (state : KeyState)
+    (pairs : List (String × String)) (i : Nat)
     (pair : String × String) (found : pairs[i]? = some pair)
-    (imported : (importAll text limits file state pairs).1[i]? = some .imported) :
+    (imported : (importKeystorePairs text limits file state pairs).1[i]? = some .imported) :
     ∃ key, decodeKeystore text limits pair.1 pair.2 = .ok key ∧
-      key ∈ (importAll text limits file state pairs).2.localKeys := by
+      key ∈ (importKeystorePairs text limits file state pairs).2.localKeys := by
   induction pairs generalizing state i with
   | nil => simp at found
   | cons first rest ih =>
@@ -266,13 +394,13 @@ theorem exists_mem_localKeys_importAll (state : KeyState) (pairs : List (String 
     | zero =>
       simp only [List.getElem?_cons_zero, Option.some.injEq] at found
       subst found
-      simp only [importAll, List.getElem?_cons_zero, Option.some.injEq] at imported
-      obtain ⟨key, decoded, inactive, same⟩ := importKeystore_eq_imported_iff.mp imported
-      refine ⟨key, decoded, (localKeys_prefix_importAll _ rest).subset ?_⟩
-      simp [decoded, inactive, same]
+      simp only [importKeystorePairs, List.getElem?_cons_zero, Option.some.injEq] at imported
+      obtain ⟨key, decoded, unknown, same⟩ := importKeystore_eq_imported_iff.mp imported
+      refine ⟨key, decoded, (localKeys_prefix_importKeystorePairs _ rest).subset ?_⟩
+      simp [decoded, unknown, same]
     | succ i =>
       simp only [List.getElem?_cons_succ] at found
-      simp only [importAll, List.getElem?_cons_succ] at imported ⊢
+      simp only [importKeystorePairs, List.getElem?_cons_succ] at imported ⊢
       exact ih _ i found imported
 
 /-! ## The record -/
@@ -304,12 +432,13 @@ theorem checkAttestation_of_loadProtection {held : Interchange} {owner pubkey : 
     · exact EthLib.Consensus.checkAttestation_of_importFile passed
 
 /-- The record after one keystore is the record before it, or that record after a key's import. -/
-theorem protection_importKeystore (state : KeyState) (keystore password : String) :
-    (importKeystore text limits file state keystore password).2.protection = state.protection ∨
+theorem slashingProtection_importKeystore (state : KeyState) (keystore password : String) :
+    (importKeystore text limits file state keystore password).2.slashingProtection =
+        state.slashingProtection ∨
       ∃ key, (importKeystore text limits file state keystore password).1 = .imported ∧
         decodeKeystore text limits keystore password = .ok key ∧
-        (importKeystore text limits file state keystore password).2.protection =
-          loadProtection file key.pubkey state.protection := by
+        (importKeystore text limits file state keystore password).2.slashingProtection =
+          loadProtection file key.pubkey state.slashingProtection := by
   unfold importKeystore
   split
   · exact .inl rfl
@@ -321,12 +450,13 @@ theorem protection_importKeystore (state : KeyState) (keystore password : String
       · exact .inr ⟨key, rfl, decoded, rfl⟩
 
 /-- The record after a keystore with the status imported is the record after its key's import. -/
-theorem protection_importKeystore_of_imported {state : KeyState} {keystore password : String}
+theorem slashingProtection_importKeystore_of_imported {state : KeyState}
+    {keystore password : String}
     {key : LocalKey}
     (imported : (importKeystore text limits file state keystore password).1 = .imported)
     (decoded : decodeKeystore text limits keystore password = .ok key) :
-    (importKeystore text limits file state keystore password).2.protection =
-      loadProtection file key.pubkey state.protection := by
+    (importKeystore text limits file state keystore password).2.slashingProtection =
+      loadProtection file key.pubkey state.slashingProtection := by
   simp only [importKeystore, decoded] at imported ⊢
   split at imported
   · simp_all
@@ -335,51 +465,55 @@ theorem protection_importKeystore_of_imported {state : KeyState} {keystore passw
 /-- A property of records that each import of a key keeps backwards holds before the keystores.
 
 It holds there whenever it holds after them. -/
-theorem accepts_of_importAll {accepts : Interchange → Prop}
+theorem accepts_of_importKeystorePairs {accepts : Interchange → Prop}
     (back : ∀ owner held, accepts (loadProtection file owner held) → accepts held)
     {state : KeyState} {pairs : List (String × String)}
-    (passed : accepts (importAll text limits file state pairs).2.protection) :
-    accepts state.protection := by
+    (passed : accepts (importKeystorePairs text limits file state pairs).2.slashingProtection) :
+    accepts state.slashingProtection := by
   induction pairs generalizing state with
   | nil => exact passed
   | cons first rest ih =>
     obtain ⟨keystore, password⟩ := first
     have earlier := ih (state := (importKeystore text limits file state keystore password).2) passed
-    rcases protection_importKeystore (text := text) (limits := limits) (file := file) state
+    rcases slashingProtection_importKeystore (text := text) (limits := limits) (file := file) state
       keystore password with same | ⟨key, -, -, loaded⟩
     · rwa [same] at earlier
     · rw [loaded] at earlier
       exact back _ _ earlier
 
 /-- After the keystores, the record accepts a block only if the record before accepts it. -/
-theorem checkBlock_of_importAll {state : KeyState} {pairs : List (String × String)}
+theorem checkBlock_of_importKeystorePairs {state : KeyState} {pairs : List (String × String)}
     {pubkey : BLSPubkey} {slot : Slot} {root : Root}
-    (passed : (importAll text limits file state pairs).2.protection.checkBlock pubkey slot root =
-      .ok ()) :
-    state.protection.checkBlock pubkey slot root = .ok () :=
-  accepts_of_importAll (accepts := fun record => record.checkBlock pubkey slot root = .ok ())
+    (passed : (importKeystorePairs text limits file state pairs).2.slashingProtection.checkBlock
+      pubkey slot root = .ok ()) :
+    state.slashingProtection.checkBlock pubkey slot root = .ok () :=
+  accepts_of_importKeystorePairs
+    (accepts := fun record => record.checkBlock pubkey slot root = .ok ())
     (fun _ _ accepted => checkBlock_of_loadProtection accepted) passed
 
 /-- After the keystores, the record accepts a vote only if the record before accepts it. -/
-theorem checkAttestation_of_importAll {state : KeyState} {pairs : List (String × String)}
+theorem checkAttestation_of_importKeystorePairs {state : KeyState} {pairs : List (String × String)}
     {pubkey : BLSPubkey} {source target : Epoch} {root : Root}
-    (passed : (importAll text limits file state pairs).2.protection.checkAttestation pubkey source
-      target root = .ok ()) :
-    state.protection.checkAttestation pubkey source target root = .ok () :=
-  accepts_of_importAll
+    (passed :
+      (importKeystorePairs text limits file state pairs).2.slashingProtection.checkAttestation
+        pubkey source target root = .ok ()) :
+    state.slashingProtection.checkAttestation pubkey source target root = .ok () :=
+  accepts_of_importKeystorePairs
     (accepts := fun record => record.checkAttestation pubkey source target root = .ok ())
     (fun _ _ accepted => checkAttestation_of_loadProtection accepted) passed
 
 /-- A property that each import of a key keeps backwards holds after each imported key's import.
 
 It must hold after the keystores. -/
-theorem exists_loadProtection_of_importAll {accepts : Interchange → Prop} {data : Interchange}
+theorem exists_loadProtection_of_importKeystorePairs {accepts : Interchange → Prop}
+    {data : Interchange}
     (back : ∀ owner held, accepts (loadProtection (some data) owner held) → accepts held)
     {state : KeyState} {pairs : List (String × String)} {i : Nat} {pair : String × String}
     {key : LocalKey} (found : pairs[i]? = some pair)
-    (imported : (importAll text limits (some data) state pairs).1[i]? = some .imported)
+    (imported : (importKeystorePairs text limits (some data) state pairs).1[i]? = some .imported)
     (decoded : decodeKeystore text limits pair.1 pair.2 = .ok key)
-    (passed : accepts (importAll text limits (some data) state pairs).2.protection) :
+    (passed : accepts
+        (importKeystorePairs text limits (some data) state pairs).2.slashingProtection) :
     ∃ held, accepts (loadProtection (some data) key.pubkey held) := by
   induction pairs generalizing state i with
   | nil => simp at found
@@ -389,13 +523,13 @@ theorem exists_loadProtection_of_importAll {accepts : Interchange → Prop} {dat
     | zero =>
       simp only [List.getElem?_cons_zero, Option.some.injEq] at found
       subst found
-      simp only [importAll, List.getElem?_cons_zero, Option.some.injEq] at imported passed
-      have earlier := accepts_of_importAll back passed
-      rw [protection_importKeystore_of_imported imported decoded] at earlier
+      simp only [importKeystorePairs, List.getElem?_cons_zero, Option.some.injEq] at imported passed
+      have earlier := accepts_of_importKeystorePairs back passed
+      rw [slashingProtection_importKeystore_of_imported imported decoded] at earlier
       exact ⟨_, earlier⟩
     | succ i =>
       simp only [List.getElem?_cons_succ] at found
-      simp only [importAll, List.getElem?_cons_succ] at imported passed
+      simp only [importKeystorePairs, List.getElem?_cons_succ] at imported passed
       exact ih found imported passed
 
 /-- After a key is imported with data, the record limits the blocks of that key.
@@ -497,11 +631,11 @@ theorem importKeystores_eq_error_of_length_ne
 /-- A call that succeeds had lists of equal length, and processed each keystore in order.
 
 The data that it loads is the slashing protection data of the request, when a keystore is sent. -/
-private theorem importKeystores_eq_ok
+theorem importKeystores_eq_ok
     (call : importKeystores text limits state request = .ok (statuses, new)) :
     request.keystores.length = request.passwords.length ∧
       ∃ file, (statuses, new) =
-          importAll text limits file state (request.keystores.zip request.passwords) ∧
+          importKeystorePairs text limits file state (request.keystores.zip request.passwords) ∧
         (request.keystores ≠ [] → ∀ data, request.slashingProtection = some (.ok data) →
           file = some data) := by
   unfold importKeystores at call
@@ -511,7 +645,7 @@ private theorem importKeystores_eq_ok
     · have noPasswords : request.passwords.length = 0 := by simpa [empty] using equal.symm
       simp [empty, noPasswords, pure, Except.pure] at call
       obtain ⟨rfl, rfl⟩ := call
-      exact ⟨none, by simp [empty, importAll], fun nonempty => absurd empty nonempty⟩
+      exact ⟨none, by simp [empty, importKeystorePairs], fun nonempty => absurd empty nonempty⟩
     · cases sent : request.slashingProtection with
       | none =>
         simp [equal, empty, sent, bind, Except.bind, pure, Except.pure] at call
@@ -533,7 +667,7 @@ theorem length_of_importKeystores
     (call : importKeystores text limits state request = .ok (statuses, new)) :
     statuses.length = request.keystores.length := by
   obtain ⟨equal, file, eq, -⟩ := importKeystores_eq_ok call
-  have := length_importAll (text := text) (limits := limits) (file := file) state
+  have := length_importKeystorePairs (text := text) (limits := limits) (file := file) state
     (request.keystores.zip request.passwords)
   rw [← eq] at this
   simpa [List.length_zip, equal] using this
@@ -543,7 +677,8 @@ theorem localKeys_prefix_of_importKeystores
     (call : importKeystores text limits state request = .ok (statuses, new)) :
     state.localKeys <+: new.localKeys := by
   obtain ⟨-, file, eq, -⟩ := importKeystores_eq_ok call
-  have := localKeys_prefix_importAll (text := text) (limits := limits) (file := file) state
+  have := localKeys_prefix_importKeystorePairs (text := text) (limits := limits)
+      (file := file) state
     (request.keystores.zip request.passwords)
   rwa [← eq] at this
 
@@ -553,15 +688,17 @@ So the client holds no new key, and its record does not change. -/
 theorem eq_of_importKeystores_of_genesisValidatorsRoot_ne {data : Interchange}
     (call : importKeystores text limits state request = .ok (statuses, new))
     (sent : request.slashingProtection = some (.ok data))
-    (other : data.genesisValidatorsRoot ≠ state.protection.genesisValidatorsRoot) :
+    (other : data.genesisValidatorsRoot ≠ state.slashingProtection.genesisValidatorsRoot) :
     new = state := by
   obtain ⟨-, file, eq, loaded⟩ := importKeystores_eq_ok call
-  have kept : (importAll text limits file state (request.keystores.zip request.passwords)).2 =
+  have kept :
+      (importKeystorePairs text limits file state (request.keystores.zip request.passwords)).2 =
       state := by
     by_cases empty : request.keystores = []
-    · simp [empty, importAll]
+    · simp [empty, importKeystorePairs]
     · rw [loaded empty data sent]
-      exact importAll_of_sameChain_eq_false (by simpa [Interchange.sameChain] using other) _
+      exact importKeystorePairs_of_sameChain_eq_false
+          (by simpa [Interchange.sameChain] using other) _
   rw [← eq] at kept
   exact kept
 
@@ -575,12 +712,13 @@ theorem mem_localKeys_of_importKeystores {i : Nat} {keystore password : String}
   obtain ⟨-, file, eq, -⟩ := importKeystores_eq_ok call
   have found : (request.keystores.zip request.passwords)[i]? = some (keystore, password) := by
     simp [List.getElem?_zip_eq_some, atKeystore, atPassword]
-  have := exists_mem_localKeys_importAll (text := text) (limits := limits) (file := file) state _ i
+  have := exists_mem_localKeys_importKeystorePairs (text := text) (limits := limits)
+      (file := file) state _ i
     _ found
   rw [← eq] at this
   exact this imported
 
-/-- A keystore is a duplicate exactly when its key was held before the call.
+/-- A keystore is a duplicate exactly when its key was known before the call, local or remote.
 
 The other case is that a keystore before it in the request imported that key. -/
 theorem duplicate_iff_of_importKeystores {i : Nat} {keystore password : String}
@@ -589,7 +727,7 @@ theorem duplicate_iff_of_importKeystores {i : Nat} {keystore password : String}
     (atPassword : request.passwords[i]? = some password) :
     statuses[i]? = some .duplicate ↔
       ∃ key, decodeKeystore text limits keystore password = .ok key ∧
-        (state.isActive key.pubkey = true ∨
+        (state.isKnown key.pubkey = true ∨
           ∃ j < i, ∃ earlierKeystore earlierPassword other,
             request.keystores[j]? = some earlierKeystore ∧
             request.passwords[j]? = some earlierPassword ∧ statuses[j]? = some .imported ∧
@@ -598,7 +736,8 @@ theorem duplicate_iff_of_importKeystores {i : Nat} {keystore password : String}
   obtain ⟨-, file, eq, -⟩ := importKeystores_eq_ok call
   have found : (request.keystores.zip request.passwords)[i]? = some (keystore, password) := by
     simp [List.getElem?_zip_eq_some, atKeystore, atPassword]
-  have := duplicate_iff_importAll (text := text) (limits := limits) (file := file) state _ i _ found
+  have := duplicate_iff_importKeystorePairs (text := text) (limits := limits) (file := file)
+      state _ i _ found
   rw [← eq] at this
   rw [this]
   simp only [List.getElem?_zip_eq_some, Prod.exists]
@@ -617,24 +756,26 @@ theorem duplicate_iff_of_importKeystores {i : Nat} {keystore password : String}
 /-- After a call that succeeds, the record refuses every block that it refused before. -/
 theorem checkBlock_of_importKeystores {pubkey : BLSPubkey} {slot : Slot} {root : Root}
     (call : importKeystores text limits state request = .ok (statuses, new))
-    (passed : new.protection.checkBlock pubkey slot root = .ok ()) :
-    state.protection.checkBlock pubkey slot root = .ok () := by
+    (passed : new.slashingProtection.checkBlock pubkey slot root = .ok ()) :
+    state.slashingProtection.checkBlock pubkey slot root = .ok () := by
   obtain ⟨-, file, eq, -⟩ := importKeystores_eq_ok call
-  have : new = (importAll text limits file state (request.keystores.zip request.passwords)).2 := by
+  have : new =
+      (importKeystorePairs text limits file state (request.keystores.zip request.passwords)).2 := by
     rw [← eq]
   subst this
-  exact checkBlock_of_importAll passed
+  exact checkBlock_of_importKeystorePairs passed
 
 /-- After a call that succeeds, the record refuses every vote that it refused before. -/
 theorem checkAttestation_of_importKeystores {pubkey : BLSPubkey} {source target : Epoch}
     {root : Root} (call : importKeystores text limits state request = .ok (statuses, new))
-    (passed : new.protection.checkAttestation pubkey source target root = .ok ()) :
-    state.protection.checkAttestation pubkey source target root = .ok () := by
+    (passed : new.slashingProtection.checkAttestation pubkey source target root = .ok ()) :
+    state.slashingProtection.checkAttestation pubkey source target root = .ok () := by
   obtain ⟨-, file, eq, -⟩ := importKeystores_eq_ok call
-  have : new = (importAll text limits file state (request.keystores.zip request.passwords)).2 := by
+  have : new =
+      (importKeystorePairs text limits file state (request.keystores.zip request.passwords)).2 := by
     rw [← eq]
   subst this
-  exact checkAttestation_of_importAll passed
+  exact checkAttestation_of_importKeystorePairs passed
 
 /-- After a call, a property that each import of a key keeps backwards holds after an import.
 
@@ -648,7 +789,7 @@ private theorem exists_loadProtection_of_importKeystores {accepts : Interchange 
     (imported : statuses[i]? = some .imported)
     (sent : request.slashingProtection = some (.ok data))
     (decoded : decodeKeystore text limits keystore password = .ok key)
-    (passed : accepts new.protection) :
+    (passed : accepts new.slashingProtection) :
     ∃ held, accepts (loadProtection (some data) key.pubkey held) := by
   obtain ⟨-, file, eq, loads⟩ := importKeystores_eq_ok call
   have nonempty : request.keystores ≠ [] := by
@@ -658,9 +799,10 @@ private theorem exists_loadProtection_of_importKeystores {accepts : Interchange 
   subst this
   have found : (request.keystores.zip request.passwords)[i]? = some (keystore, password) := by
     simp [List.getElem?_zip_eq_some, atKeystore, atPassword]
-  rw [show statuses = (importAll text limits (some data) state _).1 by rw [← eq]] at imported
-  rw [show new = (importAll text limits (some data) state _).2 by rw [← eq]] at passed
-  exact exists_loadProtection_of_importAll back found imported decoded passed
+  rw [show statuses = (importKeystorePairs text limits (some data) state _).1 by rw [← eq]]
+    at imported
+  rw [show new = (importKeystorePairs text limits (some data) state _).2 by rw [← eq]] at passed
+  exact exists_loadProtection_of_importKeystorePairs back found imported decoded passed
 
 /-- After a call, a block that the record accepts, of a key imported with data, meets two rules.
 
@@ -673,7 +815,7 @@ theorem checkBlockSigning_of_importKeystores {i : Nat} {keystore password : Stri
     (imported : statuses[i]? = some .imported)
     (sent : request.slashingProtection = some (.ok data))
     (decoded : decodeKeystore text limits keystore password = .ok key)
-    (passed : new.protection.checkBlock key.pubkey slot root = .ok ()) :
+    (passed : new.slashingProtection.checkBlock key.pubkey slot root = .ok ()) :
     checkBlockSigning (data.blocksOf key.pubkey) slot root = .ok () := by
   obtain ⟨_, accepted⟩ := exists_loadProtection_of_importKeystores
     (accepts := fun record => record.checkBlock key.pubkey slot root = .ok ())
@@ -692,7 +834,7 @@ theorem lt_slot_of_importKeystores {i : Nat} {keystore password : String}
     (imported : statuses[i]? = some .imported)
     (sent : request.slashingProtection = some (.ok data))
     (decoded : decodeKeystore text limits keystore password = .ok key)
-    (passed : new.protection.checkBlock key.pubkey slot root = .ok ()) :
+    (passed : new.slashingProtection.checkBlock key.pubkey slot root = .ok ()) :
     ∀ old ∈ data.blocksOf key.pubkey, old.slot < slot := by
   obtain ⟨_, accepted⟩ := exists_loadProtection_of_importKeystores
     (accepts := fun record => record.checkBlock key.pubkey slot root = .ok ())
@@ -711,7 +853,7 @@ theorem checkAttestationSigning_of_importKeystores {i : Nat} {keystore password 
     (imported : statuses[i]? = some .imported)
     (sent : request.slashingProtection = some (.ok data))
     (decoded : decodeKeystore text limits keystore password = .ok key)
-    (passed : new.protection.checkAttestation key.pubkey source target root = .ok ()) :
+    (passed : new.slashingProtection.checkAttestation key.pubkey source target root = .ok ()) :
     checkAttestationSigning (data.attestationsOf key.pubkey) source target root = .ok () := by
   obtain ⟨_, accepted⟩ := exists_loadProtection_of_importKeystores
     (accepts := fun record => record.checkAttestation key.pubkey source target root = .ok ())
@@ -730,7 +872,7 @@ theorem sourceEpoch_targetEpoch_of_importKeystores {i : Nat} {keystore password 
     (imported : statuses[i]? = some .imported)
     (sent : request.slashingProtection = some (.ok data))
     (decoded : decodeKeystore text limits keystore password = .ok key)
-    (passed : new.protection.checkAttestation key.pubkey source target root = .ok ()) :
+    (passed : new.slashingProtection.checkAttestation key.pubkey source target root = .ok ()) :
     ∀ old ∈ data.attestationsOf key.pubkey,
       old.sourceEpoch ≤ source ∧ old.targetEpoch < target := by
   obtain ⟨_, accepted⟩ := exists_loadProtection_of_importKeystores
@@ -768,6 +910,6 @@ theorem remoteKeys_postKeystores (state : KeyState) (body : Json) :
     · rename_i call
       obtain ⟨-, file, eq, -⟩ := importKeystores_eq_ok call
       rw [show _ = _ from congrArg Prod.snd eq]
-      exact remoteKeys_importAll state _
+      exact remoteKeys_importKeystorePairs state _
 
 end EthLib.Consensus.KeymanagerApi

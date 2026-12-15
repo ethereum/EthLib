@@ -268,7 +268,7 @@ theorem bodiesByHashParams_eq_ok_iff {params : Lean.Json} {hashes : List Hash32}
     | [] => simp [bind, Except.bind, pure, Except.pure]
     | [h] =>
       simp only [Lean.Json.arr.injEq, Array.mk.injEq, List.cons.injEq, and_true,
-        ← Serialization.JsonRpc.array_fixed_false_eq_ok_iff (what := "hashes")
+        ← Serialization.JsonRpc.array_fixedBytes_false_eq_ok_iff (what := "hashes")
           (w := "block hash")]
       simp [bind, Except.bind, pure, Except.pure]
     | _ :: _ :: _ => simp [bind, Except.bind, pure, Except.pure]

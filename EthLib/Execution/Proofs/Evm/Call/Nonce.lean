@@ -169,35 +169,28 @@ theorem nonceLe_touchAccount (tx : TransactionState) (address : Address) :
 theorem nonceLe_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') : NonceLe tx tx' := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (nonceLe_moveEther h1).trans (nonceLe_setAccountBalance h)
-    · cases h
-      exact nonceLe_moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (nonceLe_createEther h1).trans (nonceLe_setAccountBalance h)
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (nonceLe_moveEther h1).trans (nonceLe_setAccountBalance h)
+  · exact nonceLe_moveEther h1
+  · exact (nonceLe_createEther h1).trans (nonceLe_setAccountBalance h)
 
 /-- A successful preparation of a creation keeps or raises every nonce. -/
 theorem nonceLe_prepareCreation {tx tx' : TransactionState} {address : Address}
     (h : prepareCreation fork tx address = .ok tx') : NonceLe tx tx' := by
-  unfold prepareCreation at h
   have h0 : NonceLe tx ((tx.destroyStorage address).markAccountCreated address) :=
     NonceLe.of_getAccountOptional fun _ => rfl
-  split at h
+  rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
   -- From Spurious Dragon, a creation raises the nonce of the new account.
-  · exact h0.trans (nonceLe_incrementNonce (Base.mapError_ok_iff.mp h))
-  · cases h
-    exact h0
+  · exact h0.trans (nonceLe_incrementNonce h)
+  · exact h0
 
 omit [GasMeter Meter] in
 /-- The end of a successful SELFDESTRUCT lowers no nonce. -/
 theorem nonceLe_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     NonceLe evm.state after.state := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  exact nonceLe_selfdestructTransfer hst
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact nonceLe_selfdestructTransfer run.stateOk
 
 /-! ## A step -/
 
@@ -278,8 +271,7 @@ theorem nonceLe_depositCode {snapshot : TransactionState} {evm after : Evm fork 
 /-- The state that a message starts its frame from has every nonce of the state it is sent from. -/
 theorem nonceLe_startState (message : Message fork) (state : TransactionState) :
     NonceLe state (startState fork message state) := by
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · exact nonceLe_touchAccount _ _
   · exact NonceLe.refl _
 
@@ -302,8 +294,7 @@ theorem nonceLe_rollbackOnError {message : Message fork} {state entry : Transact
   obtain ⟨hle, hpar⟩ := hrun
   have hp : ended.state.parent = state.parent := hpar.trans h1.2
   refine ⟨?_, (parent_rollbackOnError state ended).trans hp⟩
-  unfold rollbackOnError
-  split
+  rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   -- A frame that fails rolls back to its snapshot, whose nonces are those at its start.
   · exact nonceLe_restoreTxState hp
   · exact h1.1.trans hle

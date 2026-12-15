@@ -8,8 +8,13 @@ public import EthLib.Serialization.Proofs.Ssz.Codec.Canonical
 
 namespace EthLib.Serialization.Ssz
 
+/-- The highest set bit of a byte sits below position 8. -/
+theorem highestBit_lt (byte : UInt8) : highestBit byte < 8 := by
+  unfold highestBit
+  repeat' split
+  all_goals omega
+
 private theorem highestBit_spec (byte : UInt8) (nonzero : byte ≠ 0) :
-    highestBit byte < 8 ∧
     ((byte >>> UInt8.ofNat (highestBit byte)) &&& 1 == 1) = true ∧
     ∀ offset : Fin 8, highestBit byte < offset.val →
       ((byte >>> UInt8.ofNat offset.val) &&& 1 == 1) = false := by
@@ -55,7 +60,8 @@ theorem packBitsDelimited_unpackDelimited {limit : Option Nat} {data : Bytes}
     cases limit <;> simp [unpackDelimited, nonempty, nonzero, throw_error, Bind.bind, Except.bind,
       pure, Except.pure] at read <;> (try split at read) <;> simp_all [count]
   -- The highest set bit supplies both the delimiter and the clear padding above it.
-  obtain ⟨small, set, high⟩ := highestBit_spec _ nonzero
+  obtain ⟨set, high⟩ := highestBit_spec _ nonzero
+  have small := highestBit_lt (data[data.size - 1]?.getD 0)
   -- Locate the delimiter in the final byte and recover its position within that byte.
   have quotient : count / 8 = data.size - 1 := by dsimp [count]; omega
   have remainder : count % 8 = highestBit (data[data.size - 1]?.getD 0) := by dsimp [count]; omega

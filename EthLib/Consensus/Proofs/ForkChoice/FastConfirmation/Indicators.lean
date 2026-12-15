@@ -481,6 +481,101 @@ theorem stake_le_computeCommitteeWeightBetweenSlots {head : Root}
   rw [participantsOk, Except.ok.injEq] at readOk
   exact readOk ▸ (inside v member).1
 
+/-- A total less the store's weight of the committees of a range is at most a stake plus an excess.
+
+The state that gives the balances also gives the active validators, at its current epoch.
+
+The checked read of those validators must succeed.
+
+The stake is of those validators outside the committees.
+
+The excess is what the total exceeds the stake of all of them by.
+-/
+theorem sub_computeCommitteeWeightBetweenSlots_le {head : Root}
+    {stateFork : Fork} {balanceSource : BeaconState preset stateFork} {startSlot endSlot : Slot}
+    {participants : Std.TreeSet ValidatorIndex} {weight : Gwei} {indices : List ValidatorIndex}
+    (total : ℕ)
+    -- The checked read lists the active validators, so each of them has a 64-bit index.
+    (checked : getActiveValidatorIndicesChecked balanceSource (getCurrentEpoch balanceSource) =
+      .ok indices)
+    (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot endSlot =
+      .ok participants)
+    (weightOk :
+      store.computeCommitteeWeightBetweenSlots config fork head balanceSource startSlot endSlot =
+        .ok weight) :
+    total - weight.toNat ≤
+      stake (fun v => balanceAt balanceSource v.toNat)
+          {v ∈ (getActiveValidatorIndices balanceSource (getCurrentEpoch balanceSource)).toFinset |
+            v ∉ participants} +
+        (total - stake (fun v => balanceAt balanceSource v.toNat)
+          (getActiveValidatorIndices balanceSource (getCurrentEpoch balanceSource)).toFinset) := by
+  -- The weight covers the active validators inside the committees, whatever the shuffling.
+  have inside := stake_le_computeCommitteeWeightBetweenSlots
+    (W := {v ∈ (getActiveValidatorIndices balanceSource (getCurrentEpoch balanceSource)).toFinset |
+      v ∈ participants}) participantsOk weightOk fun v member => by
+    obtain ⟨active, inParticipants⟩ := Finset.mem_filter.mp member
+    exact ⟨inParticipants,
+      (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp
+        (by rw [getActiveValidatorIndicesChecked_ok checked]; exact List.mem_toFinset.mp active)⟩
+  -- The active validators are those inside the committees and those outside.
+  have split := Finset.sum_filter_add_sum_filter_not
+    (getActiveValidatorIndices balanceSource (getCurrentEpoch balanceSource)).toFinset
+    (· ∈ participants) (fun v => balanceAt balanceSource v.toNat)
+  simp only [stake] at inside split ⊢
+  omega
+
+/-- A total less the store's weight of the committees so far is at most a stake plus an excess.
+
+The stake is of the active members of the committees from the slot after the range to a last slot.
+
+The committees come from the head state, and the range and those slots cover an epoch.
+
+The excess is what the total exceeds the stake of all active validators by. -/
+theorem sub_computeCommitteeWeightBetweenSlots_le_remaining {head : Root}
+    {headState : BeaconState preset fork} {stateFork : Fork}
+    {balanceSource : BeaconState preset stateFork} {epoch : Epoch}
+    {startSlot endSlot nextSlot lastSlot : Slot}
+    {participants remaining : Std.TreeSet ValidatorIndex} {weight : Gwei}
+    {indices : List ValidatorIndex} (total : ℕ)
+    (valid : config.CommitteeCountsValid preset)
+    (stateOk : store.blockState fork head = .ok headState)
+    -- The checked read lists the active validators, so each of them has a 64-bit index.
+    (checked : getActiveValidatorIndicesChecked balanceSource (getCurrentEpoch balanceSource) =
+      .ok indices)
+    -- Each validator active in the source of balances is active in the head state in the epoch.
+    --
+    -- With the head state as the source and its current epoch, this holds outright.
+    (activeIn : ∀ v ∈ getActiveValidatorIndices balanceSource (getCurrentEpoch balanceSource),
+      v ∈ getActiveValidatorIndices headState epoch)
+    (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot endSlot =
+      .ok participants)
+    (weightOk :
+      store.computeCommitteeWeightBetweenSlots config fork head balanceSource startSlot endSlot =
+        .ok weight)
+    -- The slots still to come follow the range up to a last slot.
+    --
+    -- The rule does not read their committees, so their read is a hypothesis.
+    (next : nextSlot.toNat = endSlot.toNat + 1)
+    (remainingOk : store.getCommitteesBetweenSlots config fork head nextSlot lastSlot =
+      .ok remaining)
+    -- The epoch has at least one slot, and the range and the slots to come hold all of them.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    (low : startSlot.toNat ≤ epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    (high : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ lastSlot.toNat + 1) :
+    total - weight.toNat ≤
+      stake (fun v => balanceAt balanceSource v.toNat)
+          {v ∈ (getActiveValidatorIndices balanceSource (getCurrentEpoch balanceSource)).toFinset |
+            v ∈ remaining} +
+        (total - stake (fun v => balanceAt balanceSource v.toNat)
+          (getActiveValidatorIndices balanceSource (getCurrentEpoch balanceSource)).toFinset) := by
+  refine (sub_computeCommitteeWeightBetweenSlots_le total checked participantsOk weightOk).trans
+    (Nat.add_le_add_right (stake_mono fun v member => ?_) _)
+  obtain ⟨active, outside⟩ := Finset.mem_filter.mp member
+  -- An active validator outside the committees so far is in a committee of a slot to come.
+  exact Finset.mem_filter.mpr ⟨active, mem_getCommitteesBetweenSlots_of_not_mem valid positive
+    stateOk participantsOk next remainingOk low high (activeIn v (List.mem_toFinset.mp active))
+    outside⟩
+
 /-- The store's votes for any of a list of nodes from the committees of a range are a stake.
 
 With the nodes of the parent, this is the observed weight of arXiv 2405.00549v4, Definition 5. -/

@@ -35,7 +35,7 @@ theorem requests_of_checkNewPayload {config : ChainConfig} {version : Nat} {para
     of_checkNewPayload_ok hDecode h
   -- From Pectra the requests are given, and they are the lists of the block.
   have hSome : requests = some (lists hf) := by
-    rw [← Json.sinceValue_of_since hLists]
+    rw [← Json.sinceValue_of_sinceOfOption hLists]
     simp [sinceValue, hf]
   exact ⟨lists hf, hSome, hValid _ hSome, ExecutionPayload.toBlock_requestsHash hBlock hf⟩
 

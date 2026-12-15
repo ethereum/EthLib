@@ -514,9 +514,9 @@ theorem Valid.baseFee_le_maxFeePerGas {v : ChainView} {checkSeal : Bool}
   obtain ⟨index, hindex, hget⟩ := List.getElem_of_mem htx
   obtain ⟨hashes, -, -, before, next, -, -, -, -, hnext⟩ :=
     hv.applyTransaction_at hi (List.getElem?_eq_some_iff.mpr ⟨hindex, hget⟩) regular
-  obtain ⟨inc, -, hinc, -⟩ := Blocks.applyTransaction_eq_ok hnext
-  have h1 := checkInclusion_baseFee_le hinc
-  have h2 := checkInclusion_gasPrice_le hinc
+  obtain ⟨txRun, -⟩ := Blocks.applyTransaction_steps hnext
+  have h1 := checkInclusion_baseFee_le txRun.includedOk
+  have h2 := checkInclusion_gasPrice_le txRun.includedOk
   have hbf := BlockRecord.baseFee_eq_baseFeeOf v.canonical[i + 1] v.config hashes
     (v.chainAt i (by omega)).parentFork none v.verifiers
   rw [hbf]
@@ -620,11 +620,12 @@ theorem Valid.buyGas_receiptInfos {v : ChainView} {checkSeal : Bool}
   dsimp only at hsender
   obtain ⟨hashes, state, body, before, next, hrec, hdao, hstart, hbefore, hnext⟩ :=
     hv.applyTransaction_at hi htx (.inr (Transactions.recoverSender_not_frame hs))
-  obtain ⟨inc, out, hinc, hout, -⟩ := Blocks.applyTransaction_eq_ok hnext
-  have hincs : inc.sender = sender := by
-    obtain ⟨run, rfl⟩ := checkInclusion_steps hinc
+  obtain ⟨txRun, -⟩ := Blocks.applyTransaction_steps hnext
+  have hincs : txRun.included.sender = sender := by
+    obtain ⟨run, hrun⟩ := checkInclusion_steps txRun.includedOk
+    rw [hrun]
     exact Except.ok.inj (run.senderOk.symm.trans hs)
-  obtain ⟨bought, hbought⟩ := processTransaction_buyGas hout
+  obtain ⟨bought, hbought⟩ := processTransaction_buyGas txRun.outOk
   rw [hincs] at hbought
   rw [hsender]
   refine ⟨hashes, state, body, before, bought, hrec, hdao, hstart, hbefore, hbought, ?_⟩
@@ -636,7 +637,7 @@ theorem Valid.buyGas_receiptInfos {v : ChainView} {checkSeal : Bool}
         v.canonical[i + 1].block.header (v.chainAt i (by omega)).parentFork none v.verifiers)) tx +
       Fees.BlobBaseFee.calculateTotalBlobGas tx * blobGasPriceOf (blockEnvironment v.config hashes
         v.canonical[i + 1].block.header (v.chainAt i (by omega)).parentFork none v.verifiers) := by
-    obtain ⟨run, -⟩ := checkInclusion_steps hinc
+    obtain ⟨run, -⟩ := checkInclusion_steps txRun.includedOk
     have hnf := validateTransaction_not_frame run.intrinsicGasOk
     rw [hprice, hbase, hblob]
     rcases tx with t | t | t | t | t | t

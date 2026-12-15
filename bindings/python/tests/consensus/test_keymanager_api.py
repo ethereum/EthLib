@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Final
 
 import pytest
+from py_ecc.bls import G2ProofOfPossession as RefBls
 from ruamel.yaml import YAML
 
 from ethlib import consensus
@@ -233,6 +234,19 @@ def test_required_field():
     assert info.value.code == FIELD
 
 
+# JSON values that are no object: an array, null, a number, a string and a Boolean.
+NOT_OBJECTS: Final = [[], None, 42, "invalid", True]
+
+
+@pytest.mark.parametrize("name", ["FeeRecipient", "GasLimit"])
+@pytest.mark.parametrize("document", NOT_OBJECTS)
+def test_optional_field_of_not_object(name: str, document: Any):
+    """A value that is no object is refused at its own path, before any field is read."""
+    with raises(ERROR, f'{KEYMANAGER}.field ""') as info:
+        consensus.keymanager_json(name, document)
+    assert info.value.code == FIELD
+
+
 def test_keystore_not_json():
     """A keystore whose text is not JSON is refused with its own code."""
     with raises(ERROR, f'{KEYMANAGER}.notJson ""') as info:
@@ -291,28 +305,38 @@ DEFAULTS = (bytes.fromhex(DEFAULT_FEE_RECIPIENT[2:]), DEFAULT_GAS_LIMIT, DEFAULT
 SECRETS = [bytes(31) + bytes([n]) for n in (1, 2, 3)]
 
 
-def _keystore(secret: bytes, password: str) -> str:
+def _pubkey(secret: bytes) -> str:
+    """The public key of a secret key, from the reference BLS implementation, as bare hex."""
+    return RefBls.SkToPk(int.from_bytes(secret, "big")).hex()
+
+
+def _keystore_document(secret: bytes, password: str) -> dict[str, Any]:
     """An ERC-2335 keystore of a secret key under a password, with PBKDF2 and AES-128-CTR."""
     key = hashlib.pbkdf2_hmac("sha256", keystore.password_bytes(password), SALT, ROUNDS, 32)
     message = aes.ctr(key[:16], IV, secret)
     checksum = hashlib.sha256(key[16:32] + message).digest()
     kdf = {"dklen": 32, "c": ROUNDS, "prf": "hmac-sha256", "salt": SALT.hex()}
-    return json.dumps(
-        {
-            "version": 4,
-            "uuid": "00000000-0000-4000-8000-000000000000",
-            "path": PATH,
-            "crypto": {
-                "kdf": {"function": "pbkdf2", "params": kdf, "message": ""},
-                "checksum": {"function": "sha256", "params": {}, "message": checksum.hex()},
-                "cipher": {
-                    "function": "aes-128-ctr",
-                    "params": {"iv": IV.hex()},
-                    "message": message.hex(),
-                },
+    return {
+        "version": 4,
+        "uuid": "00000000-0000-4000-8000-000000000000",
+        "path": PATH,
+        # ERC-2335 requires the public key of a private key; its vectors write it without 0x.
+        "pubkey": _pubkey(secret),
+        "crypto": {
+            "kdf": {"function": "pbkdf2", "params": kdf, "message": ""},
+            "checksum": {"function": "sha256", "params": {}, "message": checksum.hex()},
+            "cipher": {
+                "function": "aes-128-ctr",
+                "params": {"iv": IV.hex()},
+                "message": message.hex(),
             },
-        }
-    )
+        },
+    }
+
+
+def _keystore(secret: bytes, password: str) -> str:
+    """The text of an ERC-2335 keystore of a secret key under a password."""
+    return json.dumps(_keystore_document(secret, password))
 
 
 def _interchange(entries: list[dict[str, Any]], root: str = GENESIS) -> str:
@@ -491,6 +515,24 @@ def test_failure_does_not_stop_the_others():
     assert ["0x" + key.hex() for key in pubkeys] == [_pubkeys()[1]]
 
 
+@pytest.mark.parametrize("declared", [None, SECRETS[1]], ids=["missing", "another key"])
+def test_public_key_of_the_keystore(declared: bytes | None):
+    """A keystore without the public key of its secret gets an error, and the next one imports."""
+    document = _keystore_document(SECRETS[0], "pass")
+    if declared is None:
+        del document["pubkey"]
+    else:
+        document["pubkey"] = _pubkey(declared)
+    keystores = [json.dumps(document), _keystore(SECRETS[2], "pass")]
+    responses, _, pubkeys = _run([_import(keystores, ["pass", "pass"])])
+    error = {
+        "status": "error",
+        "message": "the keystore does not hold the public key of its secret",
+    }
+    assert responses == [(200, {"data": [error, {"status": "imported"}]})]
+    assert ["0x" + key.hex() for key in pubkeys] == [_pubkeys()[2]]
+
+
 def test_example_keystore_of_the_source():
     """The keystore example of the source reads, but the password example does not unlock it."""
     example = _load("types/keystore.yaml")["example"]
@@ -643,6 +685,32 @@ def test_remote_key_held_locally():
     assert responses[1] == (200, {"data": [{"status": "duplicate"}]})
 
 
+def test_local_import_of_a_remote_key():
+    """A key that the client signs with remotely is known, so its local import is a duplicate."""
+    remote = _pubkeys()[0]
+    responses, state = _calls(_remote(remote), _import([_keystore(SECRETS[0], "pass")], ["pass"]))
+    assert responses[1] == (200, {"data": [{"status": "duplicate"}]})
+    assert state["local_keys"] == []
+
+
+def test_local_delete_of_a_remote_key():
+    """A local delete of a remote key gets an error, and no data, even when the record names it."""
+    a = _pubkeys()[0]
+    delete = ("DELETE", "/eth/v1/keystores", {"pubkeys": [a]})
+    responses, _ = _calls(
+        _import([_keystore(SECRETS[0], "pass")], ["pass"], _interchange([_entry(a, 100, 9, 10)])),
+        delete,
+        _remote(a),
+        delete,
+    )
+    assert _statuses(responses[1]) == ["deleted"]
+    assert responses[2] == (200, {"data": [{"status": "imported"}]})
+    code, body = responses[3]
+    assert code == 200
+    assert body["data"] == [{"status": "error", "message": "the key is held by a remote signer"}]
+    assert json.loads(body["slashing_protection"])["data"] == []
+
+
 def test_remote_bad_request():
     """A remote call whose body does not read gets HTTP 400."""
     responses, _ = _calls(
@@ -778,6 +846,11 @@ EXIT_CASES = Path(__file__).resolve().parents[4] / "tests/consensus/operations/m
 UINT64 = 8
 SLOT = slice(40, 48)
 SLOTS_PER_EPOCH_MINIMAL = 8
+# The place of the genesis validators root in the bytes of a state, after the genesis time.
+GENESIS_VALIDATORS_ROOT = slice(8, 40)
+# Both cases sign exits with the minimal Capella version: Capella's own, and Deneb's by EIP-7044.
+CAPELLA_FORK_VERSION_MINIMAL = bytes.fromhex("03000001")
+DOMAIN_VOLUNTARY_EXIT = bytes.fromhex("04000000")
 
 
 def _exit_case(name: str) -> tuple[bytes, int, int, bytes]:
@@ -811,6 +884,10 @@ def test_voluntary_exit_matches_consensus_specs(fork: str, name: str):
             ("POST", f"{path}?epoch={epoch}", {}),
             ("POST", path, {}),
             ("POST", f"{path}?epoch=x", {}),
+            # RFC 3986 §3.4 allows '?' in the query, but the Keymanager Uint64 schema rejects 7?x.
+            ("POST", f"{path}?epoch=7?x", {}),
+            # A '?' inside another parameter must not hide the epoch that follows it.
+            ("POST", f"{path}?foo=a?b&epoch=9", {}),
             _remote(REMOTE_C),
             ("POST", f"/eth/v1/validator/{REMOTE_C}/voluntary_exit", {}),
         ],
@@ -826,8 +903,22 @@ def test_voluntary_exit_matches_consensus_specs(fork: str, name: str):
         "epoch": str(current),
         "validator_index": str(index),
     }
-    assert responses[3] == (400, {"message": "the epoch of the query does not read"})
-    assert responses[5] == (404, {"message": "The key was not found on the server"})
+    assert responses[3:5] == [(400, {"message": "the epoch of the query does not read"})] * 2
+    # The epoch after the unrelated parameter must be the one signed.
+    fork_data = CAPELLA_FORK_VERSION_MINIMAL + bytes(28) + state[GENESIS_VALIDATORS_ROOT]
+    domain = DOMAIN_VOLUNTARY_EXIT + hashlib.sha256(fork_data).digest()[:28]
+    exit_root = hashlib.sha256((9).to_bytes(32, "little") + index.to_bytes(32, "little")).digest()
+    root = hashlib.sha256(exit_root + domain).digest()
+    assert responses[5] == (
+        200,
+        {
+            "data": {
+                "message": {"epoch": "9", "validator_index": str(index)},
+                "signature": "0x" + RefBls.Sign(index + 1, root).hex(),
+            }
+        },
+    )
+    assert responses[7] == (404, {"message": "The key was not found on the server"})
 
 
 def test_voluntary_exit_without_chain():
@@ -989,6 +1080,23 @@ def test_builder_config_refused(body: dict[str, Any], message: str):
     responses = _builder_calls(NO_BUILDER, ("POST", path, body), ("GET", path, {}))
     empty = {"data": {"min_bid": "0", "builder_boost_factor": "100", "builders": []}}
     assert responses == [(400, {"message": message}), (200, empty)]
+
+
+@pytest.mark.parametrize("body", NOT_OBJECTS)
+def test_builder_config_not_object(body: Any):
+    """A set whose body is no object is refused with 400, and the stored configuration stays."""
+    path = _builder_path()
+    stored = {"builder_boost_factor": "120", "builders": [{"url": "https://b.example"}]}
+    responses = _builder_calls(
+        NO_BUILDER,
+        ("POST", path, stored),
+        ("GET", path, {}),
+        ("POST", path, body),
+        ("GET", path, {}),
+    )
+    assert responses[0] == (202, None)
+    assert responses[1][1]["data"]["builder_boost_factor"] == "120"
+    assert responses[2:] == [(400, {"message": "the request does not read"}), responses[1]]
 
 
 def test_builder_config_same_url_other_data():

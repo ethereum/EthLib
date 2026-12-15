@@ -251,7 +251,7 @@ def ofJson (document : Json) : Except SlashingProtectionError Interchange := do
     data := ← readArray ".data" readEntry (← field "" "data" document) }
 
 /-- A 64-bit integer as the file writes it. -/
-def uint64Json (value : UInt64) : Json := Serialization.Ssz.decimal value.toNat
+def uint64Json (value : UInt64) : Json := Serialization.Ssz.decimalJson value.toNat
 
 /-- Bytes as the file writes them, in lowercase hex. -/
 def bytesJson {size : Nat} (bytes : Vector UInt8 size) : Json :=

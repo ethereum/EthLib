@@ -97,12 +97,12 @@ def int64Fits (n : Int) : Bool :=
   decide (-2 ^ 63 ≤ n ∧ n < 2 ^ 63)
 
 /-- Whether each signed amount of the rewards of one validator fits 64 bits. -/
-def AttestationRewards.fits (rewards : AttestationRewards) : Bool :=
+def AttestationRewards.fitsInt64 (rewards : AttestationRewards) : Bool :=
   int64Fits rewards.head && int64Fits rewards.target && int64Fits rewards.source &&
     int64Fits rewards.inactivity
 
 /-- Whether each signed amount of the ideal rewards of one balance fits 64 bits. -/
-def IdealAttestationRewards.fits (rewards : IdealAttestationRewards) : Bool :=
+def IdealAttestationRewards.fitsInt64 (rewards : IdealAttestationRewards) : Bool :=
   int64Fits rewards.head && int64Fits rewards.target && int64Fits rewards.source &&
     int64Fits rewards.inactivity
 
@@ -131,10 +131,12 @@ def IdealAttestationRewards.toJson (rewards : IdealAttestationRewards) : Json :=
 
 /-! ## Rewards of the validators -/
 
-/-- The reward minus the penalty at a position of some deltas. -/
-def netDelta (deltas : Array Gwei × Array Gwei) (position : Nat) : Int :=
-  -- `reward - penalty` as an integer, with 0 at a position past the end.
-  ((deltas.1.getD position 0).toNat : Int) - (deltas.2.getD position 0).toNat
+/-- The reward minus the penalty at a position, as a signed amount; a missing entry is an error. -/
+def netDelta (deltas : Array Gwei × Array Gwei) (position : Nat) :
+    Except TransitionError Int := liftAccessor do
+  let reward ← rewardEntry deltas.1 position
+  let penalty ← rewardEntry deltas.2 position
+  return (reward.toNat : Int) - penalty.toNat
 
 /-- Before Altair: the inclusion reward of each attester of the previous epoch, at its position.
 
@@ -171,21 +173,23 @@ def attestationRewards (config : Config) (state : BeaconState preset fork)
   --
   -- An identifier that names no validator gives no entry.
   let indices := selectValidators state ids
-  -- The inactivity part is minus the penalty of the inactivity deltas, which hold no reward.
+  -- The inactivity deltas hold no reward, so their net change is minus the penalty.
   let inactivity ← getInactivityPenaltyDeltas config state
   if altair : .altair ≤ fork then
-    -- From Altair: the deltas of the three flags, in the order the transition applies them.
+    -- From Altair the transition applies the source, target and head flags in this order.
     let flags ← (List.finRange PARTICIPATION_FLAG_WEIGHTS.length).mapM
       (getFlagIndexDeltas state altair)
-    -- Each part is the reward minus the penalty of its flag.
-    let flag (flagIndex : UInt64) (position : Nat) :=
-      netDelta (flags.getD flagIndex.toNat (#[], #[])) position
-    -- No inclusion part from Altair, as the types say: Phase 0 only.
-    return indices.map fun index =>
-      { validatorIndex := index, head := flag TIMELY_HEAD_FLAG_INDEX index.toNat,
-        target := flag TIMELY_TARGET_FLAG_INDEX index.toNat,
-        source := flag TIMELY_SOURCE_FLAG_INDEX index.toNat, inclusionDelay := none,
-        inactivity := -((inactivity.2.getD index.toNat 0).toNat : Int) }
+    let flag (flagIndex : UInt64) (position : Nat) : Except TransitionError Int := do
+      let some deltas := flags[flagIndex.toNat]?
+        | throw (.accessor (.flagIndexOutOfRange flagIndex))
+      netDelta deltas position
+    -- Only Phase 0 has an inclusion part.
+    indices.mapM fun index => do
+      return {
+        validatorIndex := index, head := ← flag TIMELY_HEAD_FLAG_INDEX index.toNat,
+        target := ← flag TIMELY_TARGET_FLAG_INDEX index.toNat,
+        source := ← flag TIMELY_SOURCE_FLAG_INDEX index.toNat, inclusionDelay := none,
+        inactivity := ← netDelta inactivity index.toNat }
   else
     have before := Nat.lt_of_not_le altair
     -- Before Altair: the deltas of the source, target and head votes.
@@ -194,12 +198,12 @@ def attestationRewards (config : Config) (state : BeaconState preset fork)
     let head ← getHeadDeltas config state before
     -- The inclusion part: the attester's own part of the inclusion deltas.
     let inclusion ← attesterInclusionRewards config state before
-    -- Each vote part is the reward minus the penalty of its deltas.
-    return indices.map fun index =>
-      { validatorIndex := index, head := netDelta head index.toNat,
-        target := netDelta target index.toNat, source := netDelta source index.toNat,
-        inclusionDelay := some (inclusion.getD index.toNat 0),
-        inactivity := -((inactivity.2.getD index.toNat 0).toNat : Int) }
+    indices.mapM fun index => do
+      return {
+        validatorIndex := index, head := ← netDelta head index.toNat,
+        target := ← netDelta target index.toNat, source := ← netDelta source index.toNat,
+        inclusionDelay := some (← liftAccessor (rewardEntry inclusion index.toNat)),
+        inactivity := ← netDelta inactivity index.toNat }
 
 /-! ## Ideal rewards -/
 
@@ -243,7 +247,7 @@ def idealFlagReward (state : BeaconState preset fork) (altair : .altair ≤ fork
   let (rewards, _) ← addFlagDelta state flagIndex (Array.replicate size true) total
     (participatingBalance / increment) (total / increment) (zeros, zeros) index
   -- Its reward; a validator that set the flag pays no penalty for it.
-  return rewards.getD index.toNat 0
+  liftAccessor (rewardEntry rewards index.toNat)
 
 /-- Before Altair: the reward of one kind of vote for an eligible validator whose vote matched. -/
 def idealComponentReward (config : Config) (state : BeaconState preset fork)
@@ -263,7 +267,7 @@ def idealInactivityPenalty (state : BeaconState preset fork) (index : ValidatorI
     -- In a leak: the penalty that the transition gives a validator whose target vote matched.
     let penalties ← addInactivityPenalty state total (← getFinalityDelay state)
       (Array.replicate size true) (Array.replicate size 0) index
-    return penalties.getD index.toNat 0
+    liftAccessor (rewardEntry penalties index.toNat)
   -- Outside a leak there is none.
   else return 0
 
@@ -343,7 +347,7 @@ def attestationRewardsResponse (config : Config) (state : BeaconState preset for
   -- The response types give each signed amount 64 bits.
   --
   -- An answer with a larger one fails with code 500.
-  ensure (ideal.all (·.fits) && total.all (·.fits)) rewardOutOfRange
+  ensure (ideal.all (·.fitsInt64) && total.all (·.fitsInt64)) rewardOutOfRange
   -- The types: the ideal rewards, then the total rewards.
   return { data := .mkObj [("ideal_rewards", .arr (ideal.map (·.toJson)).toArray),
     ("total_rewards", .arr (total.map (·.toJson)).toArray)] }
@@ -363,7 +367,7 @@ structure SyncCommitteeReward where
   deriving DecidableEq, Repr
 
 /-- Whether the reward of one member fits 64 bits. -/
-def SyncCommitteeReward.fits (entry : SyncCommitteeReward) : Bool :=
+def SyncCommitteeReward.fitsInt64 (entry : SyncCommitteeReward) : Bool :=
   int64Fits entry.reward
 
 /-- The JSON of the reward of one member, as the API writes it. -/
@@ -434,7 +438,7 @@ def syncCommitteeRewardsResponse (state : BeaconState preset fork)
     -- The response types give each reward 64 bits.
     --
     -- No reward leaves that range, so this check never fails.
-    ensure (entries.all (·.fits)) rewardOutOfRange
+    ensure (entries.all (·.fitsInt64)) rewardOutOfRange
     return { data := .arr (entries.map (·.toJson)).toArray }
   -- Before Altair and from PQ a block has no sync aggregate: code 400 with the source's example.
   --
@@ -453,9 +457,13 @@ structure BlockRewards where
   attestations : Gwei
   /-- What the sync aggregate of the block paid the proposer. -/
   syncAggregate : Gwei
-  /-- What the proposer slashings of the block paid the proposer. -/
+  /-- The whistleblower rewards that the proposer slashings of the block paid the proposer.
+
+  A penalty of the proposer itself is no part of them. -/
   proposerSlashings : Gwei
-  /-- What the attester slashings of the block paid the proposer. -/
+  /-- The whistleblower rewards that the attester slashings of the block paid the proposer.
+
+  A penalty of the proposer itself is no part of them. -/
   attesterSlashings : Gwei
   deriving DecidableEq, Repr
 
@@ -467,11 +475,50 @@ def BlockRewards.toJson (rewards : BlockRewards) : Json :=
     ("proposer_slashings", uintJson rewards.proposerSlashings),
     ("attester_slashings", uintJson rewards.attesterSlashings)]
 
-/-- How much the balance of a validator rose from one state to another, or zero if it did not. -/
-def balanceRise (index : ValidatorIndex) (state after : BeaconState preset fork) : Gwei :=
-  -- `max(after - before, 0)`, with a balance of 0 at an index past the end.
-  Uint64.saturatingSub (after.balances.data.getD index.toNat 0)
-    (state.balances.data.getD index.toNat 0)
+/-- The rise of a validator balance, or zero if it did not rise; a missing balance is an error. -/
+def balanceRise (index : ValidatorIndex) (state after : BeaconState preset fork) :
+    Except TransitionError Gwei := liftAccessor do
+  let old ← getBalance state index
+  let new ← getBalance after index
+  return Uint64.saturatingSub new old
+
+/-- A proposer slashing of a block, with what the proposer earns for it added to a sum. -/
+def proposerSlashingReward (config : Config) (checks : SignatureChecks)
+    (step : BeaconState preset fork × Gwei) (slashing : ProposerSlashing fork) :
+    Except TransitionError (BeaconState preset fork × Gwei) := do
+  let (state, earned) := step
+  let after ← processProposerSlashing config checks state slashing
+  -- The slashing slashes the proposer of its two headers, which it found slashable.
+  --
+  -- That validator is read in the state before the slashing.
+  let validator ← liftAccessor (getValidator state slashing.signedHeader1.message.proposerIndex)
+  -- The proposer is the whistleblower of the slashings of its block, so it earns the whole reward.
+  let earned ←
+    liftAccessor (liftArith (addChecked earned (whistleblowerReward preset fork validator)))
+  return (after, earned)
+
+/-- A sum of what the proposer earned, with what it earns for a validator of an attester slashing.
+
+The state is the one before the slashing, which slashes the validator if it can. -/
+def attesterSlashingIndexReward (state : BeaconState preset fork) (earned : Gwei)
+    (index : ValidatorIndex) : Except TransitionError Gwei := do
+  let validator ← liftAccessor (getValidator state index)
+  -- A validator that the state cannot slash, such as one already slashed, earns nothing.
+  if isSlashableValidator validator (getCurrentEpoch state) then
+    liftAccessor (liftArith (addChecked earned (whistleblowerReward preset fork validator)))
+  else pure earned
+
+/-- An attester slashing of a block, with what the proposer earns for it added to a sum. -/
+def attesterSlashingReward (config : Config) (checks : SignatureChecks)
+    (step : BeaconState preset fork × Gwei) (slashing : AttesterSlashing preset fork) :
+    Except TransitionError (BeaconState preset fork × Gwei) := do
+  let (state, earned) := step
+  let after ← processAttesterSlashing config checks state slashing
+  -- The slashing slashes each validator in both attestations that it can slash, once.
+  --
+  -- Slashing one of them keeps the record of the others, so each is read in the state before.
+  let earned ← (slashingIndices slashing).foldlM (attesterSlashingIndexReward state) earned
+  return (after, earned)
 
 /-- What the proposer of a block earned in it, from the state of the slot of the block.
 
@@ -486,8 +533,14 @@ def blockRewards (config : Config) (checks : SignatureChecks)
   -- The steps of the block before its operations.
   let start ← stateBeforeOperations config checks engine state block
   -- Then the proposer slashings, the attester slashings and the attestations, each in block order.
-  let slashed ← body.proposerSlashings.data.foldlM (processProposerSlashing config checks) start
-  let caught ← body.attesterSlashings.data.foldlM (processAttesterSlashing config checks) slashed
+  --
+  -- Each slashing part is what the proposer earns for the validators that its slashings slash.
+  --
+  -- The penalty of a slashing of the proposer itself is no part of it.
+  let (slashed, proposerSlashings) ←
+    body.proposerSlashings.data.foldlM (proposerSlashingReward config checks) (start, 0)
+  let (caught, attesterSlashings) ←
+    body.attesterSlashings.data.foldlM (attesterSlashingReward config checks) (slashed, 0)
   let attested ←
     body.attestations.data.foldlM (processAttestation config checks · parentSlot ·) caught
   -- From Altair to Heze: the proposer's share of the participant reward times the signatures.
@@ -505,14 +558,12 @@ def blockRewards (config : Config) (checks : SignatureChecks)
       let signed := (body.syncAggregate altair).syncCommitteeBits.bits.toArray.countP id
       liftAccessor (liftArith (mulChecked share signed.toUInt64))
     else pure 0
-  -- Each other part is the rise of the proposer's balance over the operations of its kind.
+  -- The attestation part is the rise of the proposer's balance over the attestations.
   --
   -- EthLib's choice: before Altair the attestation part is zero.
   --
   -- The proposer's share for included votes is then paid at the epoch transition, not in the block.
-  let proposerSlashings := balanceRise proposer start slashed
-  let attesterSlashings := balanceRise proposer slashed caught
-  let attestations := balanceRise proposer caught attested
+  let attestations ← balanceRise proposer caught attested
   -- The types: total = attestations + sync aggregate + proposer slashings + attester slashings.
   let total ← liftAccessor (liftArith do
     addChecked (← addChecked (← addChecked attestations syncAggregate) proposerSlashings)

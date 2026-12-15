@@ -456,7 +456,7 @@ def SignatureChecks.verifyAt (checks : SignatureChecks) {fork : Fork}
     (bls : Until .pq fork Cryptography.Bls.BLSSignature) (xmss : Since .pq fork XMSSSignature) :
     Bool :=
   -- Before PQ: the BLS check of the bytes of the signing root.
-  if before : fork < .pq then checks.verify blsKey (packBytes signingRoot) (bls before)
+  if before : fork < .pq then checks.verify blsKey (bytesOfVector signingRoot) (bls before)
   -- From PQ: the leanXMSS check of the signing root, padded to 36 bytes.
   else checks.xmss.verify xmssKey (padToMessage signingRoot) (xmss (Nat.le_of_not_lt before))
 

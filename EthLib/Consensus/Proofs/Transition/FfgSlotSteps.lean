@@ -61,7 +61,7 @@ private theorem advanceSlotAcross_justification {forked after : ForkedBeaconStat
     simpa [UInt64.toNat_mod, run.next_toNat] using lastSlot
   obtain ⟨writes, cachedEq⟩ := processSlot_ok run.cachedOk
   have epochedOk := run.epochedOk
-  rw [epochIfLast_of_boundary boundary, cachedEq] at epochedOk
+  rw [processEpochIfLastSlot_of_boundary boundary, cachedEq] at epochedOk
   obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
   -- The rest of the epoch transition and the upgrades keep the checkpoints and the bits.
   have current := (processUpgrades_justified upgraded).2

@@ -120,7 +120,7 @@ def toV2 (p : PooledBlob) : Option BlobAndProofV2 := do
   return ⟨← p.blob, ← p.cellProofs⟩
 
 /-- Whether the pool holds one of the cells of the blob. -/
-def holdsCell (p : PooledBlob) : Bool :=
+def holdsAnyCell (p : PooledBlob) : Bool :=
   -- With the cell sampling of Amsterdam, a pool may hold only some cells of a blob.
   p.cells.toList.any Option.isSome
 
@@ -133,7 +133,7 @@ def cellsAt (p : PooledBlob) (indices : List (Fin CELLS_PER_EXT_BLOB)) :
   indices.map fun i => p.cells[i]
 
 /-- The cells at the indices, if the pool holds one of the cells of the blob. -/
-def toV4 (p : PooledBlob) (indices : List (Fin CELLS_PER_EXT_BLOB)) :
+def toCellsAndProofsV1 (p : PooledBlob) (indices : List (Fin CELLS_PER_EXT_BLOB)) :
     Option BlobCellsAndProofsV1 :=
   -- Version 4, step 4 keeps `null` cells for an otherwise available blob.
   --
@@ -142,7 +142,7 @@ def toV4 (p : PooledBlob) (indices : List (Fin CELLS_PER_EXT_BLOB)) :
   -- EthLib reads available as holding a cell, and a blob of which the pool holds none is missing.
   --
   -- So a blob held with only its blob proof is missing, as in version 2.
-  if p.holdsCell then some ⟨p.cellsAt indices⟩ else none
+  if p.holdsAnyCell then some ⟨p.cellsAt indices⟩ else none
 
 end PooledBlob
 
@@ -177,7 +177,7 @@ def getBlobsParams (version : Nat) (params : Json) :
   -- Version 4, request: that array, then the bitarray of cell indices, `DATA` of 16 bytes.
   | [hashes, bits], true =>
     return (← array "hashes" (versionedHash "versioned hash") hashes,
-      some (← fixed "indices_bitarray" CELL_BITARRAY_BYTES bits))
+      some (← fixedBytes "indices_bitarray" CELL_BITARRAY_BYTES bits))
   -- The source names no error for other parameters, and EthLib gives `-32602`, invalid params.
   | _, _ => invalid s!"params: got {params.length}, expected {count}"
 
@@ -251,7 +251,8 @@ def getBlobsV4 (pool : BlobPool) (hashes : List VersionedHash) (bits : CellBitar
     -- Step 3: `null` only at the position of each missing blob.
     --
     -- Step 7: a pruned blob is missing.
-    return some (hashes.map fun h => (pool.lookup h).bind (·.toV4 (selectedCells bits)))
+    return some (hashes.map fun h => (pool.lookup h).bind
+        (·.toCellsAndProofsV1 (selectedCells bits)))
   -- Step 6: `null` when the pool does not serve.
   else return none
 
@@ -285,7 +286,7 @@ def blobCellsJson (x : BlobCellsAndProofsV1) : Json :=
 
 /-- A KZG proof: 48 bytes, not yet checked as a point. -/
 def proofOfJson (j : Json) : Read KZGProof :=
-  KZGProof.mk <$> fixed "proof" 48 j
+  KZGProof.mk <$> fixedBytes "proof" 48 j
 
 /-- A blob and its proof: exactly the two fields. -/
 def blobAndProofV1OfJson (j : Json) : Read BlobAndProofV1 := do
@@ -296,7 +297,7 @@ def blobAndProofV1OfJson (j : Json) : Read BlobAndProofV1 := do
   unless hasExactly fs ["blob", "proof"] do reject "blobAndProof: not the fields of version 1"
   return {
     -- The blob is `FIELD_ELEMENTS_PER_BLOB * BYTES_PER_FIELD_ELEMENT = 4096 * 32 = 131072` bytes.
-    blob := ← fixed "blob" BYTES_PER_BLOB (← field "blobAndProof" fs "blob")
+    blob := ← fixedBytes "blob" BYTES_PER_BLOB (← field "blobAndProof" fs "blob")
     -- The proof is a `KZGProof` of 48 bytes.
     proof := ← proofOfJson (← field "blobAndProof" fs "proof") }
 
@@ -308,7 +309,7 @@ def blobAndProofV2OfJson (j : Json) : Read BlobAndProofV2 := do
   -- Not in the source: EthLib rejects any other member.
   unless hasExactly fs ["blob", "proofs"] do reject "blobAndProof: not the fields of version 2"
   -- The blob is `4096 * 32 = 131072` bytes.
-  let blob ← fixed "blob" BYTES_PER_BLOB (← field "blobAndProof" fs "blob")
+  let blob ← fixedBytes "blob" BYTES_PER_BLOB (← field "blobAndProof" fs "blob")
   -- Each proof is a `KZGProof` of 48 bytes.
   let proofs ← array "proofs" proofOfJson (← field "blobAndProof" fs "proofs")
   -- `proofs` contains exactly `CELLS_PER_EXT_BLOB` cell proofs.
@@ -336,7 +337,7 @@ def blobCellsOfJson (j : Json) : Read BlobCellsAndProofsV1 := do
   -- The structure gives each cell 64 field elements of 32 bytes, that is 2048 bytes.
   --
   -- That is the size of the cells of the KZG cell proofs of EthLib.
-  let cells ← array "blob_cells" (nullable (fixed "cell" BYTES_PER_CELL))
+  let cells ← array "blob_cells" (nullable (fixedBytes "cell" BYTES_PER_CELL))
     (← field "blobCells" fs "blob_cells")
   -- Each proof is a `KZGProof` of 48 bytes, or `null`.
   let proofs ← array "proofs" (nullable proofOfJson) (← field "blobCells" fs "proofs")

@@ -83,13 +83,13 @@ private theorem headEvent_spec {config : Config} {store : Store preset}
     {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
     (made : headEvent config store optimistic genesisRoot previous head = .ok event) :
     ∃ state, store.forkedBlockState head.root = .ok state ∧ event.block = head.root ∧
-      event.fork = config.forkAtEpoch (computeEpochAtSlot preset event.slot) ∧
+      event.fork = config.consensusForkAtEpoch (computeEpochAtSlot preset event.slot) ∧
       event.payloadStatus = viewStatus store config fork head ∧
       dependentRoot state.state 1 (computeEpochAtSlot preset event.slot) genesisRoot =
         .ok event.currentEpochDependentRoot ∧
       dependentRoot state.state 0 (computeEpochAtSlot preset event.slot) genesisRoot =
         .ok event.nextEpochDependentRoot ∧
-      event.executionOptimistic = isNodeExecutionOptimistic optimistic head := by
+      event.executionOptimistic = isNodeExecutionOptimistic config optimistic head := by
   unfold headEvent at made
   rcases h1 : store.block head.root with _ | block <;>
     rcases h2 : store.forkedBlockState head.root with _ | ⟨stateFork, state⟩ <;>
@@ -125,7 +125,7 @@ private theorem headEvent_block {config : Config} {store : Store preset}
 theorem headEvent_fork {config : Config} {store : Store preset}
     {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
     (made : headEvent config store optimistic genesisRoot previous head = .ok event) :
-    event.fork = config.forkAtEpoch (computeEpochAtSlot preset event.slot) := by
+    event.fork = config.consensusForkAtEpoch (computeEpochAtSlot preset event.slot) := by
   obtain ⟨-, -, -, fork, -⟩ := headEvent_spec made
   exact fork
 
@@ -134,7 +134,7 @@ theorem headEvent_fork {config : Config} {store : Store preset}
 theorem headEvent_full_before_gloas {config : Config} {store : Store preset}
     {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
     (made : headEvent config store optimistic genesisRoot previous head = .ok event)
-    (early : config.forkAtEpoch (computeEpochAtSlot preset event.slot) < .glamsterdam) :
+    (early : config.consensusForkAtEpoch (computeEpochAtSlot preset event.slot) < .glamsterdam) :
     event.payloadStatus = .full := by
   obtain ⟨-, -, -, -, status, -⟩ := headEvent_spec made
   obtain ⟨block, found, slot⟩ := headEvent_block made
@@ -151,7 +151,7 @@ The head node can be empty or pending there: the event still reads full. -/
 theorem headEvent_fulu_head {config : Config} {store : Store preset}
     {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
     (made : headEvent config store optimistic genesisRoot previous head = .ok event)
-    (fulu : config.forkAtEpoch (computeEpochAtSlot preset event.slot) = .fusaka) :
+    (fulu : config.consensusForkAtEpoch (computeEpochAtSlot preset event.slot) = .fusaka) :
     event.payloadStatus = .full ∧
       (ChainEvent.head event).data =
         { version := some .fulu, data := ChainEvent.headFields event : ApiEnvelope }.toJson := by
@@ -179,7 +179,7 @@ theorem chainEvents_head {config : Config} {genesisRoot : Root}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : HeadEvent} (listed : .head event ∈ events) :
     ∃ head, after.getHead config fork = .ok head ∧ event.block = head.root ∧
-      event.fork = config.forkAtEpoch (computeEpochAtSlot preset event.slot) ∧
+      event.fork = config.consensusForkAtEpoch (computeEpochAtSlot preset event.slot) ∧
       event.payloadStatus = viewStatus after config fork head := by
   obtain ⟨head, previous, got, made⟩ := chainEvents_head_event made listed
   obtain ⟨-, -, block, fork, status, -⟩ := headEvent_spec made
@@ -191,7 +191,7 @@ theorem chainEvents_head_optimistic {config : Config} {genesisRoot : Root}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : HeadEvent} (listed : .head event ∈ events) :
     ∃ head, after.getHead config fork = .ok head ∧
-      event.executionOptimistic = isNodeExecutionOptimistic optimistic head := by
+      event.executionOptimistic = isNodeExecutionOptimistic config optimistic head := by
   obtain ⟨head, previous, got, made⟩ := chainEvents_head_event made listed
   obtain ⟨-, -, -, -, -, -, -, flag⟩ := headEvent_spec made
   exact ⟨head, got, flag⟩
@@ -242,7 +242,7 @@ theorem chainEvents_reorg_optimistic {config : Config} {genesisRoot : Root}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : ChainReorgEvent} (listed : .chainReorg event ∈ events) :
     ∃ head, after.getHead config fork = .ok head ∧ event.newHeadBlock = head.root ∧
-      event.executionOptimistic = isNodeExecutionOptimistic optimistic head := by
+      event.executionOptimistic = isNodeExecutionOptimistic config optimistic head := by
   unfold chainEvents at made
   rcases h1 : before.getHead config fork with _ | old <;>
     rcases h2 : after.getHead config fork with _ | new <;>
@@ -361,7 +361,7 @@ theorem chainEvents_finalized_optimistic {config : Config}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : FinalizedCheckpointEvent} (listed : .finalizedCheckpoint event ∈ events) :
     event.executionOptimistic =
-      isExecutionOptimistic optimistic after.finalizedCheckpoint.root := by
+      isExecutionOptimistic config optimistic after.finalizedCheckpoint.root := by
   unfold chainEvents at made
   rcases h1 : before.getHead config fork with _ | old <;>
     rcases h2 : after.getHead config fork with _ | new <;>

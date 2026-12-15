@@ -130,7 +130,7 @@ def block (key : Key) (counter : UInt32) (nonce : Nonce) : Vector UInt8 64 :=
 def keyStream (key : Key) (counter : UInt32) (nonce : Nonce) (blocks : Nat) : ByteArray :=
   -- §2.4.1: key stream block `j` is the ChaCha20 block of the key, `counter + j` and the nonce.
   (List.range blocks).foldl (fun bytes i =>
-    bytes ++ packBytes (block key (counter + UInt32.ofNat i) nonce)) .empty
+    bytes ++ bytesOfVector (block key (counter + UInt32.ofNat i) nonce)) .empty
 
 /-- Encrypt or decrypt, rejecting counter wrap, RFC 8439 §§2.4 and 2.8. -/
 def crypt (key : Key) (counter : UInt32) (nonce : Nonce) (input : ByteArray) :
@@ -193,7 +193,7 @@ def macData (aad ciphertext : ByteArray) : ByteArray :=
   --
   -- Then come the byte lengths of the AAD and of the ciphertext, as 8 little-endian bytes each.
   aad ++ pad16 aad ++ ciphertext ++ pad16 ciphertext ++
-    packBytes (ByteOrder.toLE 8 aad.size) ++ packBytes (ByteOrder.toLE 8 ciphertext.size)
+    bytesOfVector (ByteOrder.toLE 8 aad.size) ++ bytesOfVector (ByteOrder.toLE 8 ciphertext.size)
 
 /-- AEAD admits at most `2^32 - 1` blocks and `2^64 - 1` AAD bytes, RFC 8439 §2.8. -/
 def checkLengths (aadLength textLength : Nat) : Except ChaCha20Poly1305Error Unit :=

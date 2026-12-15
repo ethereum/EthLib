@@ -143,7 +143,7 @@ theorem poolPayloadAttestationsResponse_of_gloas (gloas : .glamsterdam ≤ fork)
 theorem poolPayloadAttestationsResponse_of_lt (early : fork < .glamsterdam)
     (pool : List (PayloadAttestation preset)) (slot : Option Slot) :
     poolPayloadAttestationsResponse (fork := fork) pool slot =
-      .error (beforeFork "payload attestations" .glamsterdam) := by
+      .error (beforeForkError "payload attestations" .glamsterdam) := by
   have : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   simp [poolPayloadAttestationsResponse, this]
 

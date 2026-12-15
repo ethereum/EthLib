@@ -26,7 +26,7 @@ SOUNDNESS.md records how this module reads the points that the source leaves ope
 [`params/index.yaml`]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/params/index.yaml
 [`validator.yaml`]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/states/validator.yaml
 [the PQ validator ID text]: https://github.com/barnabasbusa/beacon-APIs/blob/e20171e840de95fe00df0964ade75c6da017d209/apis/beacon/states/validator.yaml
-[`types/primitive.yaml`]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/types/primitive.yaml
+[`types/primitive.yaml`]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/types/primitive.yaml
 -/
 
 @[expose] public section
@@ -214,7 +214,8 @@ def blockOfStateRoot (store : Store preset) (stateRoot : Root) : Option Root :=
   (store.blocks.toList.find? fun (_, block) => block.stateRoot = stateRoot).map (·.1)
 
 /-- The root of a block and the state after it, with its fork, when the store holds that state. -/
-def stateAfter (store : Store preset) (root : Root) : Option (Root × ForkedBeaconState preset) :=
+def stateAfterBlock (store : Store preset) (root : Root) :
+    Option (Root × ForkedBeaconState preset) :=
   store.blockStates[root]?.map (root, ·)
 
 /-- The state that an identifier names, with its fork and the root of the block it follows.
@@ -225,18 +226,18 @@ The state keeps its own fork, which can version the answer. -/
 def resolveStateId (config : Config) (fork : Base.Fork) (store : Store preset) :
     StateId → Option (Root × ForkedBeaconState preset)
   -- A word names the state after the block that the same block identifier names.
-  | .head => (resolveBlockId config fork store .head).bind (stateAfter store)
-  | .genesis => (resolveBlockId config fork store .genesis).bind (stateAfter store)
+  | .head => (resolveBlockId config fork store .head).bind (stateAfterBlock store)
+  | .genesis => (resolveBlockId config fork store .genesis).bind (stateAfterBlock store)
   -- EthLib's choice: the state after the checkpoint block, not the checkpoint state.
-  | .finalized => (resolveBlockId config fork store .finalized).bind (stateAfter store)
+  | .finalized => (resolveBlockId config fork store .finalized).bind (stateAfterBlock store)
   -- EthLib's choice: the state after the block of the justified checkpoint, as for finalized.
-  | .justified => stateAfter store store.justifiedCheckpoint.root
+  | .justified => stateAfterBlock store store.justifiedCheckpoint.root
   -- EthLib's choice: the state after the block at the slot, so a slot with no block names none.
-  | .slot slot => (resolveBlockId config fork store (.slot slot)).bind (stateAfter store)
+  | .slot slot => (resolveBlockId config fork store (.slot slot)).bind (stateAfterBlock store)
   -- EthLib's choice: the state after the first block whose state root field is the root.
   --
   -- So the root of a state after empty slots names none.
-  | .root root => (blockOfStateRoot store root).bind (stateAfter store)
+  | .root root => (blockOfStateRoot store root).bind (stateAfterBlock store)
 
 /-- The index of the entry that an identifier names in a registry at a fork, or none.
 
@@ -278,30 +279,34 @@ def isFinalizedRoot (fork : Base.Fork) (store : Store preset) (root : Root) : Bo
     -- A block with no such ancestor is not reported finalized.
     | .error _ => false
 
-/-- Whether a response resolved to a node of the fork choice references a payload not verified. -/
-def isNodeExecutionOptimistic (optimistic : OptimisticStore preset fork) (node : ForkChoiceNode) :
-    Bool :=
+/-- Whether a response resolved to a node of the fork choice references a payload not verified.
+
+The node reads the payload of its block by the fork of that block, from the epoch of its slot. -/
+def isNodeExecutionOptimistic (config : Config) (optimistic : OptimisticStore preset fork)
+    (node : ForkChoiceNode) : Bool :=
   -- The source: true if the response references an unverified execution payload.
   --
-  -- From Gloas, whether the node is optimistic.
-  if gloas : .glamsterdam ≤ fork then
-    match optimistic.isNodeOptimistic gloas node with
-    | .ok answer => answer
-    -- A payload that no known block names came before the anchor, which is trusted.
-    --
-    -- It is not in the set of optimistic payloads, so the node is not optimistic.
-    | .error (.payloadNotVerified _) => false
-    -- EthLib's choice: a node of a block that the store does not know reads its root.
-    | .error _ => optimistic.isOptimistic node.root
-  -- Before Gloas, whether the block of the node is optimistic.
-  else optimistic.isOptimistic node.root
+  -- Whether the node is optimistic, by the fork of its block.
+  match optimistic.isNodeOptimisticAtFork config node with
+  | .ok answer => answer
+  -- From Gloas, a payload that no known block names can be the one before the anchor.
+  --
+  -- That payload is trusted, so it is not in the set of optimistic payloads.
+  --
+  -- EthLib's choice: the payload of Fulu that the first block of Gloas builds on reads the same.
+  | .error (.payloadNotVerified _) => false
+  -- EthLib's choice: a node of a block that the store does not know reads its root.
+  | .error _ => optimistic.isOptimistic node.root
 
 /-- Whether a response that references a block references a payload not yet verified.
 
-From Gloas a request for a block resolves to its pending node, a choice of EthLib.
+From Gloas the source resolves a request for a block, a header or a state to its pending node.
 
-That node reads the payload that the block builds on, the one its state holds. -/
-def isExecutionOptimistic (optimistic : OptimisticStore preset fork) (root : Root) : Bool :=
-  isNodeExecutionOptimistic optimistic ⟨root, .pending⟩
+For a block from Gloas, that node reads the payload that the block builds on.
+
+That payload is the one that the state of the block holds. -/
+def isExecutionOptimistic (config : Config) (optimistic : OptimisticStore preset fork)
+    (root : Root) : Bool :=
+  isNodeExecutionOptimistic config optimistic ⟨root, .pending⟩
 
 end EthLib.Consensus.BeaconApi

@@ -24,7 +24,7 @@ The client checks the update against the committees that it knows, then applies 
 
 A header becomes finalized once at least two thirds of the committee sign an update that proves it.
 
-When no such update comes for a whole period, the client may force the best update it has seen.
+When no such update comes within the update timeout, the client may force the best update it has.
 
 The rules depend on the fork of the store, and on the fork of each header's slot.
 
@@ -127,6 +127,10 @@ inductive LightClientError where
 
   The error gives the finalized root of the state, then the root of the given block. -/
   | finalizedNotOfState (stateFinalizedRoot blockRoot : Root)
+  /-- The period after that of the store leaves the 64-bit range.
+
+  The error gives the period of the store. -/
+  | periodOverflow (storePeriod : UInt64)
   deriving DecidableEq, Repr
 
 namespace LightClientError
@@ -154,6 +158,7 @@ def code : LightClientError → UInt32
   | .stateNotAtBlock .. => 19
   | .stateNotOfBlock .. => 20
   | .finalizedNotOfState .. => 21
+  | .periodOverflow _ => 22
 
 /-- The message of an error, with the values that its check compared. -/
 instance : ToString LightClientError where
@@ -209,6 +214,7 @@ instance : ToString LightClientError where
     | .finalizedNotOfState stateFinalized block =>
       s!"the finalized root of the state {hexString stateFinalized.toList} differs from " ++
         s!"{hexString block.toList}, the root of the given block"
+    | .periodOverflow store => s!"store period {store} plus 1 leaves the 64-bit range"
 
 end LightClientError
 
@@ -331,7 +337,7 @@ def getLcExecutionRoot (config : Config) (header : LightClientHeader preset fork
 
 /-- Whether a light client header is valid for the fork of its slot.
 
-A header of a fork before Capella is always valid. -/
+A header of Altair or Bellatrix is always valid, and a header of an earlier fork gives an error. -/
 def isValidLightClientHeader (config : Config) (header : LightClientHeader preset fork) :
     Except LightClientError Bool := do
   -- The fork is Altair or later, the first with a light client; an earlier fork fails.
@@ -507,12 +513,6 @@ def initializeLightClientStore (config : Config) (trustedBlockRoot : Root)
     previousMaxActiveParticipants := 0
     currentMaxActiveParticipants := 0 }
 
-/-- The keys of the members of a committee whose bit is set, in committee order. -/
-def SyncCommittee.participantKeys (committee : SyncCommittee preset)
-    (aggregate : SyncAggregate preset) : Array BLSPubkey :=
-  ((aggregate.syncCommitteeBits.bits.toList.zip committee.pubkeys.toList).filterMap
-    fun (bit, key) => if bit then some key else none).toArray
-
 /-- The finality check of an update, which reads no store.
 
 The finalized root of the empty header is zero. -/
@@ -605,8 +605,11 @@ def validateLightClientUpdate (config : Config) (checks : SignatureChecks)
   let storePeriod := period store.finalizedHeader.beacon.slot
   let signaturePeriod := period update.signatureSlot
   -- When the store knows the next committee, `q` is `p` or `p + 1`.
+  --
+  -- The sum `p + 1` is a 64-bit sum, which fails when it overflows, whatever `q` is.
   if store.isNextSyncCommitteeKnown then
-    ensure (signaturePeriod = storePeriod ∨ signaturePeriod = storePeriod + 1)
+    ensure (storePeriod.toNat + 1 < 2 ^ 64) (.periodOverflow storePeriod)
+    ensure (signaturePeriod = storePeriod ∨ signaturePeriod.toNat = storePeriod.toNat + 1)
       (.unknownSignaturePeriod signaturePeriod storePeriod true)
   -- Otherwise `q = p`.
   else
@@ -637,14 +640,16 @@ def validateLightClientUpdate (config : Config) (checks : SignatureChecks)
     -- The next committee climbs to the attested state root by its branch.
     validateNextSyncCommitteeBranch config update
   -- The keys of the signers, in the current committee for `q = p`, and else in the next one.
-  let keys := (store.signatureCommittee update).participantKeys aggregate
+  let keys := (store.signatureCommittee update).participantKeys aggregate.syncCommitteeBits
   -- The root of the attested beacon header, at the fork version of slot `max(s, 1) - 1`.
   let signingRoot ← syncCommitteeSigningRoot config update genesisValidatorsRoot
   -- The aggregate signature verifies for those keys and that root.
-  ensure (checks.fastAggregateVerify keys (packBytes signingRoot)
+  ensure (checks.fastAggregateVerify keys (bytesOfVector signingRoot)
     aggregate.syncCommitteeSignature = true) (.invalidSignature signingRoot)
 
-/-- The store after it applies an update that it has checked. -/
+/-- The store after it applies an update that it has checked.
+
+For a store that knows the next committee, the next period is a 64-bit sum that can fail. -/
 def applyLightClientUpdate (store : LightClientStore preset fork)
     (update : LightClientUpdate preset fork) :
     Except LightClientError (LightClientStore preset fork) := do
@@ -661,19 +666,22 @@ def applyLightClientUpdate (store : LightClientStore preset fork)
       ensure (finalizedPeriod = storePeriod)
         (.finalizedPeriodMismatch finalizedPeriod storePeriod)
       pure { store with nextSyncCommittee := update.nextSyncCommittee }
-    -- When `q = p + 1`, the next committee becomes the current one.
-    --
-    -- The committee of the update becomes the next committee.
-    --
-    -- The current maximum of signers becomes the previous one, and the current one restarts at 0.
-    else if finalizedPeriod = storePeriod + 1 then
-      pure { store with
-        currentSyncCommittee := store.nextSyncCommittee
-        nextSyncCommittee := update.nextSyncCommittee
-        previousMaxActiveParticipants := store.currentMaxActiveParticipants
-        currentMaxActiveParticipants := 0 }
-    -- Otherwise the committees stay.
-    else pure store
+    else do
+      -- Otherwise the sum `p + 1` is a 64-bit sum, which fails when it overflows, whatever `q` is.
+      ensure (storePeriod.toNat + 1 < 2 ^ 64) (.periodOverflow storePeriod)
+      -- When `q = p + 1`, the next committee becomes the current one.
+      --
+      -- The committee of the update becomes the next committee.
+      --
+      -- The current maximum of signers becomes the previous one, and the current one restarts at 0.
+      if finalizedPeriod.toNat = storePeriod.toNat + 1 then
+        pure { store with
+          currentSyncCommittee := store.nextSyncCommittee
+          nextSyncCommittee := update.nextSyncCommittee
+          previousMaxActiveParticipants := store.currentMaxActiveParticipants
+          currentMaxActiveParticipants := 0 }
+      -- Otherwise the committees stay.
+      else pure store
   -- A newer finalized header of the update replaces that of the store.
   if update.finalizedHeader.beacon.slot > store.finalizedHeader.beacon.slot then
     let store := { store with finalizedHeader := update.finalizedHeader }
@@ -683,7 +691,7 @@ def applyLightClientUpdate (store : LightClientStore preset fork)
     return store
   return store
 
-/-- The store after a forced update, when no finalized header came for a whole period.
+/-- The store after a forced update, when no finalized header came within the update timeout.
 
 The slot after which the update is forced is a 64-bit sum, which fails when it overflows. -/
 def processLightClientStoreForceUpdate (store : LightClientStore preset fork)

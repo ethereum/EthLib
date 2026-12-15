@@ -108,7 +108,7 @@ theorem SignatureChecks.verifyAt_of_lt_pq (checks : SignatureChecks) {fork : For
     (signingRoot : Root) (bls : Until .pq fork Cryptography.Bls.BLSSignature)
     (xmss : Since .pq fork XMSSSignature) :
     checks.verifyAt blsKey xmssKey signingRoot bls xmss =
-      checks.verify blsKey (packBytes signingRoot) (bls before) := by
+      checks.verify blsKey (bytesOfVector signingRoot) (bls before) := by
   simp [SignatureChecks.verifyAt, before]
 
 /-- From PQ, the check of a signature at a fork is the leanXMSS check of the root. -/

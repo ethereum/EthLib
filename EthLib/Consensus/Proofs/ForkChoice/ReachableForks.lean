@@ -175,7 +175,7 @@ private theorem onTick_sameMaps {a after : Store preset} {timeMs : UInt64}
     (ticked : a.onTick config timeMs = .ok after) : SameMaps a after := by
   obtain ⟨_, caught, -, caughtUp, ticked⟩ := onTick_ok ticked
   have caughtSame : SameMaps a caught :=
-    catchUp_preserves (P := fun s => SameMaps a s)
+    tickToSlot_preserves (P := fun s => SameMaps a s)
       (fun same tick => same.trans (onTickPerSlot_sameMaps tick)) (.refl a) caughtUp
   exact caughtSame.trans (onTickPerSlot_sameMaps ticked)
 

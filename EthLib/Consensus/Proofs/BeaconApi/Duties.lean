@@ -175,7 +175,7 @@ theorem attesterDuties_epoch_bound {state : BeaconState preset fork} {epoch : Ep
 
 /-- An attester request with no index gets the error of an empty request, code 400. -/
 theorem attesterDuties_nil {state : BeaconState preset fork} {epoch : Epoch} :
-    attesterDuties config state epoch [] = .error emptyIndices := by
+    attesterDuties config state epoch [] = .error emptyIndicesError := by
   simp [attesterDuties, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
 /-- An attester epoch whose seed is gone gets the error of an invalid epoch, code 400.
@@ -201,7 +201,7 @@ theorem ptcDuties_eq {config : Config} {state : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {indices : List ValidatorIndex} :
     ptcDuties config state gloas epoch indices =
       -- An empty request gets the error of an empty request, code 400.
-      if indices = [] then .error emptyIndices
+      if indices = [] then .error emptyIndicesError
       -- The epoch must be from the previous epoch to the next one.
       else if (getCurrentEpoch state).toNat ≤ epoch.toNat + 1 ∧
           epoch.toNat ≤ (getCurrentEpoch state).toNat + 1 ∧
@@ -298,7 +298,7 @@ private theorem advanceSlots_kept {config : Config} {checks : SignatureChecks} :
       rw [UInt64.toNat_mod, run.next_toNat] at natural
       exact inside 1 le_rfl (by omega) natural
     have epochedEq := run.epochedOk
-    rw [epochIfLast_of_inside noEpoch, Except.ok.injEq] at epochedEq
+    rw [processEpochIfLastSlot_of_inside noEpoch, Except.ok.injEq] at epochedEq
     obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
     have middleSlot : middle.slot.toNat = state.slot.toNat + 1 := by
       rw [middleEq]
@@ -493,7 +493,7 @@ theorem syncDuties_seats {state : BeaconState preset fork} {altair : .altair ≤
 /-- From Altair, a sync request with no index gets the error of an empty request, code 400. -/
 theorem syncDuties_nil {state : BeaconState preset fork} {altair : .altair ≤ fork}
     {epoch : Epoch} :
-    syncDuties state altair epoch [] = .error emptyIndices := by
+    syncDuties state altair epoch [] = .error emptyIndicesError := by
   simp [syncDuties, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
 /-- In the first two epochs, the dependent root of a lag of one is the genesis root. -/
@@ -613,7 +613,7 @@ theorem dutiesResponse_sync_of_lt_altair {config : Config} {state : BeaconState 
     {epoch : Epoch} {indices : List ValidatorIndex} {genesisRoot : Root}
     (early : fork < .altair) :
     dutiesResponse config state .sync epoch indices genesisRoot =
-      .error (beforeFork "sync duties" .altair) := by
+      .error (beforeForkError "sync duties" .altair) := by
   have notAltair : ¬.altair ≤ fork := Nat.not_le.2 early
   simp [dutiesResponse, notAltair]
 
@@ -624,7 +624,7 @@ theorem dutiesResponse_ptc_of_lt_gloas {config : Config} {state : BeaconState pr
     {epoch : Epoch} {indices : List ValidatorIndex} {genesisRoot : Root}
     (early : fork < .glamsterdam) :
     dutiesResponse config state .ptc epoch indices genesisRoot =
-      .error (beforeFork "PTC duties" .glamsterdam) := by
+      .error (beforeForkError "PTC duties" .glamsterdam) := by
   have notGloas : ¬.glamsterdam ≤ fork := Nat.not_le.2 early
   simp [dutiesResponse, notGloas]
 
@@ -657,13 +657,13 @@ theorem dutiesResponse_nil {config : Config} {state : BeaconState preset fork}
     ∃ error, dutiesResponse config state kind epoch [] genesisRoot = .error error ∧
       error.code = 400 := by
   rcases indexed with rfl | rfl | rfl
-  · exact ⟨emptyIndices, by simp [dutiesResponse, attesterDuties_nil, bind, Except.bind], rfl⟩
+  · exact ⟨emptyIndicesError, by simp [dutiesResponse, attesterDuties_nil, bind, Except.bind], rfl⟩
   · by_cases altair : .altair ≤ fork
-    · exact ⟨emptyIndices, by simp [dutiesResponse, altair, syncDuties_nil, bind, Except.bind],
+    · exact ⟨emptyIndicesError, by simp [dutiesResponse, altair, syncDuties_nil, bind, Except.bind],
         rfl⟩
     · exact ⟨_, dutiesResponse_sync_of_lt_altair (Nat.lt_of_not_le altair), rfl⟩
   · by_cases gloas : .glamsterdam ≤ fork
-    · exact ⟨emptyIndices, by simp [dutiesResponse, gloas, ptcDuties_eq, bind, Except.bind],
+    · exact ⟨emptyIndicesError, by simp [dutiesResponse, gloas, ptcDuties_eq, bind, Except.bind],
         rfl⟩
     · exact ⟨_, dutiesResponse_ptc_of_lt_gloas (Nat.lt_of_not_le gloas), rfl⟩
 
@@ -815,7 +815,7 @@ The fourth is the error of a requested index that names no validator of the stat
 theorem dutiesResponse_sync_error {config : Config} {state : BeaconState preset fork}
     {epoch : Epoch} {indices : List ValidatorIndex} {genesisRoot : Root} {error : ErrorMessage}
     (failed : dutiesResponse config state .sync epoch indices genesisRoot = .error error) :
-    error = beforeFork "sync duties" .altair ∨ error = emptyIndices ∨
+    error = beforeForkError "sync duties" .altair ∨ error = emptyIndicesError ∨
       error = { code := 400,
                 message := "Epoch is outside the sync committee period of the state" } ∨
       ∃ index ∈ indices, error = invalidIndex index := by
@@ -1534,7 +1534,7 @@ Past the check, they fail with the error of the duty of a requested index. -/
 private theorem attesterDuties_error {state : BeaconState preset fork} {epoch : Epoch}
     {indices : List ValidatorIndex} {error : ErrorMessage}
     (failed : attesterDuties config state epoch indices = .error error) :
-    error = emptyIndices ∨ error = invalidEpoch epoch ∨
+    error = emptyIndicesError ∨ error = invalidEpoch epoch ∨
       checkDutyEpoch state epoch = .ok () ∧
         ∃ index ∈ indices, attesterDuty config state epoch index = .error error := by
   unfold attesterDuties at failed
@@ -1576,7 +1576,7 @@ theorem dutiesResponse_attester_internal_iff {config : Config} {state : BeaconSt
     simp only [dutiesResponse] at failed
     rcases bind_eq_error failed with refused | ⟨_, dutiesOk, failed⟩
     · rcases attesterDuties_error refused with rfl | rfl | ⟨passed, index, member, step⟩
-      · simp [emptyIndices] at code
+      · simp [emptyIndicesError] at code
       · simp [invalidEpoch] at code
       obtain ⟨near, seeded⟩ := checkDutyEpoch_bounds passed
       rcases attesterDuty_error step with ⟨-, rfl⟩ | ⟨fault, assigned, -⟩
@@ -1636,8 +1636,10 @@ theorem dutiesResponse_attester_error {config : Config} (valid : config.Committe
     -- The bound is one more than the most committees of a slot, times the slots of an epoch.
     (committeeRoom : (state.validators.data.size + 1) *
       ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- The shuffle has at most 256 rounds.
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     (failed : dutiesResponse config state .attester epoch indices genesisRoot = .error error) :
-    error = emptyIndices ∨ error = invalidEpoch epoch ∨
+    error = emptyIndicesError ∨ error = invalidEpoch epoch ∨
       ∃ index ∈ indices, error = invalidIndex index := by
   simp only [dutiesResponse] at failed
   rcases bind_eq_error failed with refused | ⟨_, dutiesOk, failed⟩
@@ -1649,7 +1651,7 @@ theorem dutiesResponse_attester_error {config : Config} (valid : config.Committe
     · exact .inr (.inr ⟨index, member, rfl⟩)
     -- The check leaves a seed lookahead shorter than the history, and a next epoch that fits.
     obtain ⟨_, assignedOk⟩ := getCommitteeAssignment_exists valid (validatorIndex := index)
-      (by omega) near slotsFit seedRoom (by omega) few committeeRoom
+      (by omega) near slotsFit seedRoom (by omega) few committeeRoom rounds
     rw [assignedOk] at assigned
     cases assigned
   rcases bind_eq_error failed with refused | ⟨_, -, failed⟩
@@ -1676,9 +1678,12 @@ theorem dutiesResponse_attester_error_code {config : Config}
     -- The bound is one more than the most committees of a slot, times the slots of an epoch.
     (committeeRoom : (state.validators.data.size + 1) *
       ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- The shuffle has at most 256 rounds.
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     (failed : dutiesResponse config state .attester epoch indices genesisRoot = .error error) :
     error.code = 400 := by
-  rcases dutiesResponse_attester_error valid slotsFit seedRoom room few committeeRoom failed with
+  rcases dutiesResponse_attester_error valid slotsFit seedRoom room few committeeRoom rounds
+    failed with
     rfl | rfl | ⟨_, -, rfl⟩ <;> rfl
 
 /-- From Gloas, PTC duties that succeed come from an epoch at most the next one. -/
@@ -1762,7 +1767,7 @@ In that window and with no repeat, they fail with the error of the duty of a req
 private theorem ptcDuties_error {config : Config} {state : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {indices : List ValidatorIndex}
     {error : ErrorMessage} (failed : ptcDuties config state gloas epoch indices = .error error) :
-    error = emptyIndices ∨ error = invalidEpoch epoch ∨
+    error = emptyIndicesError ∨ error = invalidEpoch epoch ∨
       error = { code := 400, message := "Repeated validator index" } ∨
       ((getCurrentEpoch state).toNat ≤ epoch.toNat + 1 ∧
         epoch.toNat ≤ (getCurrentEpoch state).toNat + 1 ∧
@@ -1821,7 +1826,7 @@ theorem dutiesResponse_ptc_internal_iff {config : Config} {state : BeaconState p
     simp only [dutiesResponse, gloas, ↓reduceDIte] at failed
     rcases bind_eq_error failed with refused | ⟨_, dutiesOk, failed⟩
     · rcases ptcDuties_error refused with rfl | rfl | rfl | ⟨window, distinct, index, member, step⟩
-      · simp [emptyIndices] at code
+      · simp [emptyIndicesError] at code
       · simp [invalidEpoch] at code
       · simp at code
       rcases ptcDuty_error step with ⟨-, rfl⟩ | ⟨fault, assigned, rfl⟩
@@ -1883,7 +1888,7 @@ theorem dutiesResponse_ptc_error {config : Config} {state : BeaconState preset f
     -- The slot of the state plus the length of the buffer of roots is at most `2^64`.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ 2 ^ 64)
     (failed : dutiesResponse config state .ptc epoch indices genesisRoot = .error error) :
-    error = beforeFork "PTC duties" .glamsterdam ∨ error = emptyIndices ∨
+    error = beforeForkError "PTC duties" .glamsterdam ∨ error = emptyIndicesError ∨
       error = invalidEpoch epoch ∨
       error = { code := 400, message := "Repeated validator index" } ∨
       ∃ index ∈ indices, error = invalidIndex index := by

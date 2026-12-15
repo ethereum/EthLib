@@ -29,12 +29,12 @@ open EthLib.Cryptography.Kzg.BitReversal
 open scoped EthLib.Cryptography.Bls.Fr
 
 /-- Element `i` of `bitReversalPermutation seq` is element `reverseBits i seq.size` of `seq`. -/
-theorem getElem!_bitReversalPermutation {α : Type _} [Inhabited α] (seq : Array α) (i : Nat)
-    (hi : i < seq.size) :
-    (bitReversalPermutation seq)[i]! = seq[reverseBits i seq.size]! := by
-  have hi' : i < (bitReversalPermutation seq).size := by
+theorem getElem!_bitReversalPermutation {α : Type _} [Inhabited α] (seq : Array α)
+    {hseq : IsBitReversalSize seq.size} (i : Nat) (hi : i < seq.size) :
+    (bitReversalPermutation seq hseq)[i]! = seq[reverseBits i seq.size]! := by
+  have hi' : i < (bitReversalPermutation seq hseq).size := by
     rwa [size_bitReversalPermutation]
-  rw [getElem!_pos (bitReversalPermutation seq) i hi',
+  rw [getElem!_pos (bitReversalPermutation seq hseq) i hi',
     getElem_bitReversalPermutation]
 
 /-! ## Horner's rule equals monomial evaluation -/
@@ -108,16 +108,16 @@ theorem append_replicate_zero_eq_padCoefficients (n : Nat) (p : PolynomialCoeff)
 /-- `extendedEvaluations` produces `FIELD_ELEMENTS_PER_EXT_BLOB` values. -/
 @[simp] theorem size_extendedEvaluations (polynomialCoeff : PolynomialCoeff)
     (hp : polynomialCoeff.size ≤ FIELD_ELEMENTS_PER_EXT_BLOB) :
-    (extendedEvaluations polynomialCoeff).size = FIELD_ELEMENTS_PER_EXT_BLOB := by
+    (extendedEvaluations polynomialCoeff hp).size = FIELD_ELEMENTS_PER_EXT_BLOB := by
   unfold extendedEvaluations
-  rw [append_replicate_zero_eq_padCoefficients FIELD_ELEMENTS_PER_EXT_BLOB polynomialCoeff hp,
-    size_bitReversalPermutation, size_fftField, size_padCoefficients]
+  rw [size_bitReversalPermutation, size_fftField, Array.size_append, Array.size_replicate]
+  omega
 
 /-- Entry `m` of `extendedEvaluations` evaluates `polynomialCoeff` at `(rootsOfUnityBrp 8192)[m]!`. -/
 theorem getElem!_extendedEvaluations (polynomialCoeff : PolynomialCoeff)
     (hp : polynomialCoeff.size ≤ FIELD_ELEMENTS_PER_EXT_BLOB)
     (m : Nat) (hm : m < FIELD_ELEMENTS_PER_EXT_BLOB) :
-    (extendedEvaluations polynomialCoeff)[m]! =
+    (extendedEvaluations polynomialCoeff hp)[m]! =
       evaluatePolynomialcoeff polynomialCoeff (rootsOfUnityBrp FIELD_ELEMENTS_PER_EXT_BLOB)[m]! := by
   let f := fftField (padCoefficients FIELD_ELEMENTS_PER_EXT_BLOB polynomialCoeff)
     (computeRootsOfUnity FIELD_ELEMENTS_PER_EXT_BLOB) false
@@ -125,9 +125,11 @@ theorem getElem!_extendedEvaluations (polynomialCoeff : PolynomialCoeff)
     simp [f]
   have hrev_lt : reverseBits m FIELD_ELEMENTS_PER_EXT_BLOB < FIELD_ELEMENTS_PER_EXT_BLOB :=
     reverseBits_lt_two_pow m 13
-  have hbeq : (extendedEvaluations polynomialCoeff)[m]! = (bitReversalPermutation f)[m]! := by
+  have hbeq : (extendedEvaluations polynomialCoeff hp)[m]! =
+      (bitReversalPermutation f (by rw [hfsz]; decide))[m]! := by
     unfold extendedEvaluations
-    rw [append_replicate_zero_eq_padCoefficients FIELD_ELEMENTS_PER_EXT_BLOB polynomialCoeff hp]
+    rw [bitReversalPermutation_congr (congrArg (fftField · _ false)
+      (append_replicate_zero_eq_padCoefficients FIELD_ELEMENTS_PER_EXT_BLOB polynomialCoeff hp))]
   rw [hbeq, getElem!_bitReversalPermutation f m (by rwa [hfsz]), hfsz]
   -- Evaluate the forward FFT entry at the bit-reversed index.
   have hfft := getElem!_fftField_extended
@@ -151,7 +153,7 @@ theorem extract_extendedEvaluations_eq_coset_map
     {polynomialCoeff : PolynomialCoeff} {cellIndex : CellIndex} {coset : Coset}
     (hp : polynomialCoeff.size ≤ FIELD_ELEMENTS_PER_EXT_BLOB)
     (hcoset : cosetForCell cellIndex = .ok coset) :
-    (extendedEvaluations polynomialCoeff).extract
+    (extendedEvaluations polynomialCoeff hp).extract
         (cellIndex * FIELD_ELEMENTS_PER_CELL)
         ((cellIndex + 1) * FIELD_ELEMENTS_PER_CELL) =
       coset.map (evaluatePolynomialcoeff polynomialCoeff) := by
@@ -160,7 +162,7 @@ theorem extract_extendedEvaluations_eq_coset_map
   obtain ⟨c', hc', hcsz, hcelem⟩ := cosetForCell_ok_of_lt hci
   have hceq : coset = c' := Except.ok.inj (hcoset.symm.trans hc')
   subst hceq
-  have hext_sz : (extendedEvaluations polynomialCoeff).size = FIELD_ELEMENTS_PER_EXT_BLOB :=
+  have hext_sz : (extendedEvaluations polynomialCoeff hp).size = FIELD_ELEMENTS_PER_EXT_BLOB :=
     size_extendedEvaluations polynomialCoeff hp
   have hstop_le : (cellIndex + 1) * FIELD_ELEMENTS_PER_CELL ≤ FIELD_ELEMENTS_PER_EXT_BLOB :=
     Nat.mul_le_mul_right FIELD_ELEMENTS_PER_CELL (Nat.succ_le_of_lt hci)
@@ -174,9 +176,10 @@ theorem extract_extendedEvaluations_eq_coset_map
     have hm_lt : cellIndex * FIELD_ELEMENTS_PER_CELL + j < FIELD_ELEMENTS_PER_EXT_BLOB :=
       Nat.lt_of_lt_of_le (Nat.add_lt_add_left hj (cellIndex * FIELD_ELEMENTS_PER_CELL))
         (Nat.succ_mul cellIndex FIELD_ELEMENTS_PER_CELL ▸ hstop_le)
-    have hm_sz : cellIndex * FIELD_ELEMENTS_PER_CELL + j < (extendedEvaluations polynomialCoeff).size := by
+    have hm_sz : cellIndex * FIELD_ELEMENTS_PER_CELL + j <
+        (extendedEvaluations polynomialCoeff hp).size := by
       rwa [hext_sz]
-    rw [← getElem!_pos (extendedEvaluations polynomialCoeff) _ hm_sz,
+    rw [← getElem!_pos (extendedEvaluations polynomialCoeff hp) _ hm_sz,
       getElem!_extendedEvaluations polynomialCoeff hp _ hm_lt]
     have hc_pos : coset[j]' (by rwa [Array.size_map] at hj2) = coset[j]! :=
       (getElem!_pos coset j (by rw [hcsz]; exact hj)).symm
@@ -194,18 +197,13 @@ theorem getElem!_cellsOfExtendedEvaluations_extendedEvaluations
     {polynomialCoeff : PolynomialCoeff} {cellIndex : CellIndex} {coset : Coset}
     (hp : polynomialCoeff.size ≤ FIELD_ELEMENTS_PER_EXT_BLOB)
     (hcoset : cosetForCell cellIndex = .ok coset) :
-    (cellsOfExtendedEvaluations (extendedEvaluations polynomialCoeff))[cellIndex]! =
+    (cellsOfExtendedEvaluations (extendedEvaluations polynomialCoeff hp))[cellIndex]! =
       cosetEvalsToCell (coset.map (evaluatePolynomialcoeff polynomialCoeff)) := by
   have hci : cellIndex < CELLS_PER_EXT_BLOB :=
     cosetForCell_ok_iff.mp ⟨coset, hcoset⟩
   unfold cellsOfExtendedEvaluations
   rw [getElem!_pos _ cellIndex (by simp [hci]), Array.getElem_map, Array.getElem_range]
   rw [extract_extendedEvaluations_eq_coset_map hp hcoset]
-
-/-- `polynomialEvalToCoeff` preserves array length. -/
-@[simp] theorem size_polynomialEvalToCoeff (poly : Polynomial) :
-    (polynomialEvalToCoeff poly).size = poly.size := by
-  simp [polynomialEvalToCoeff, size_bitReversalPermutation]
 
 /-- On a valid blob, `computeCells` returns 128 cells matching the per-cell Horner encoding. -/
 theorem computeCells_ok_spec {blob : Blob} {poly : Polynomial}
@@ -215,15 +213,17 @@ theorem computeCells_ok_spec {blob : Blob} {poly : Polynomial}
       cells.size = CELLS_PER_EXT_BLOB ∧
       ∀ cellIndex coset, cosetForCell cellIndex = .ok coset →
         cells[cellIndex]! =
-          cosetEvalsToCell (coset.map (evaluatePolynomialcoeff (polynomialEvalToCoeff poly))) := by
-  have hp_le : (polynomialEvalToCoeff poly).size ≤ FIELD_ELEMENTS_PER_EXT_BLOB := by
-    rw [size_polynomialEvalToCoeff, size_blobToPolynomial blob poly hblob]
+          cosetEvalsToCell (coset.map (evaluatePolynomialcoeff
+            (polynomialEvalToCoeff poly (size_blobToPolynomial blob poly hblob)))) := by
+  have hsz := size_blobToPolynomial blob poly hblob
+  have hp_le : (polynomialEvalToCoeff poly hsz).size ≤ FIELD_ELEMENTS_PER_EXT_BLOB := by
+    rw [size_polynomialEvalToCoeff, hsz]
     decide
-  refine ⟨cellsOfExtendedEvaluations (extendedEvaluations (polynomialEvalToCoeff poly)),
+  refine ⟨cellsOfExtendedEvaluations (extendedEvaluations (polynomialEvalToCoeff poly hsz) hp_le),
     ?_, size_cellsOfExtendedEvaluations _, fun cellIndex coset hcoset =>
       getElem!_cellsOfExtendedEvaluations_extendedEvaluations hp_le hcoset⟩
   unfold computeCells
   rw [hblob]
-  rfl
+  simp only [bind, Except.bind, hsz, ne_eq, not_true_eq_false, dite_false]
 
 end EthLib.Cryptography.Kzg

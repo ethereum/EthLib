@@ -258,9 +258,9 @@ theorem decodeFramesList_streamIdentifier (rest : List UInt8) :
   cases decodeChunks rest (rest.length + 9) <;> rfl
 
 /-- The encoder's stream decodes back to the data. -/
-theorem decodeFrames_encodeFramesLiteral (d : ByteArray) :
-    decodeFrames (encodeFramesLiteral d) = .ok d := by
-  simp only [decodeFrames, encodeFramesLiteral, decodeFramesList_streamIdentifier]
+theorem decodeFrames_encodeFramesUncompressed (d : ByteArray) :
+    decodeFrames (encodeFramesUncompressed d) = .ok d := by
+  simp only [decodeFrames, encodeFramesUncompressed, decodeFramesList_streamIdentifier]
   -- The data length is the byte array's size.
   have hn : d.data.toList.length ≤ d.size := Nat.le_of_eq Array.length_toList
   rw [decodeChunks_encodeChunks (chunk := uncompressedChunk) (fun _ h => uncompressedChunk_spec h) _

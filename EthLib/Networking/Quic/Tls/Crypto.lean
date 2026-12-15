@@ -108,7 +108,7 @@ def keyShare (group : Wire.CodePoint) (privateKey : Vector UInt8 32) :
     -- §7.4.2: the scalar multiplication of the standard base point, u = 9 (RFC 7748 §4.1).
     --
     -- §4.3.8.2: the public value is the value K_A of RFC 7748 §6, of 32 bytes.
-    return packBytes (X25519.publicKey privateKey)
+    return bytesOfVector (X25519.publicKey privateKey)
   -- secp256r1, 0x0017.
   else if group.val = 0x0017 then
     -- SEC 1 v2 §3.2.1: the secret key `d` lies in `[1, n - 1]`.

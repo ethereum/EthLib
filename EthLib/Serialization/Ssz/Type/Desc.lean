@@ -47,7 +47,7 @@ inductive Desc where
 
   EIP-7916 gives a progressive bitlist no limit; [the reference][bitfields] admits an optional one.
 
-  [bitfields]: https://github.com/ethereum/ssz-specs/blob/8bdebc44a091bd19a6e33df6cddea14aeb623aa9/src/ssz/bitfields.py#L612
+  [bitfields]: https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/src/ssz/bitfields.py#L612
   -/
   | progressiveBitList (limit : Option Nat)
   /-- A fixed number of elements. -/
@@ -58,7 +58,7 @@ inductive Desc where
 
   EIP-7916 gives a progressive list no limit; [the reference][collections] admits an optional one.
 
-  [collections]: https://github.com/ethereum/ssz-specs/blob/8bdebc44a091bd19a6e33df6cddea14aeb623aa9/src/ssz/collections.py#L678
+  [collections]: https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/src/ssz/collections.py#L678
   -/
   | progressiveList (element : Desc) (limit : Option Nat)
   /-- A fixed sequence of named fields. -/

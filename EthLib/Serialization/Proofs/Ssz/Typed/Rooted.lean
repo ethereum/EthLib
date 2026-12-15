@@ -240,7 +240,9 @@ theorem extract_concatParts_run {width : Nat} :
         have ih := extract_concatParts_run rest restWidths 0 take
         simp only [Nat.zero_mul, Nat.zero_add, Nat.zero_sub, List.drop_zero] at ih ⊢
         rw [show (take + 1) * width - width = take * width by rw [Nat.succ_mul]; omega, ih,
-          Base.byteArray_extract_eq_self_of_le (by rw [sized, Nat.succ_mul]; omega)]
+          ← Nat.max_eq_left
+            (show part.size ≤ (take + 1) * width by rw [sized, Nat.succ_mul]; omega),
+          ByteArray.extract_zero_max_size]
         simp [concatParts]
 
 section Packed

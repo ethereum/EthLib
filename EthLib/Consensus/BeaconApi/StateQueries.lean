@@ -84,7 +84,7 @@ def holdsRandaoMix (state : BeaconState preset fork) (epoch : Epoch) : Bool :=
 /-- The error of a query on a state before the fork that adds its field, with code 400.
 
 The message names the fork by its consensus version, or by its own name without one. -/
-def beforeFork (query : String) (first : Fork) : ErrorMessage :=
+def beforeForkError (query : String) (first : Fork) : ErrorMessage :=
   let name := (first.consensusVersion?.map (·.name)).getD first.name
   -- The source gives code 400 and no message, so the message is EthLib's.
   { code := 400, message := s!"{query} is not in a state before {name}" }
@@ -93,7 +93,7 @@ def beforeFork (query : String) (first : Fork) : ErrorMessage :=
 def sinceFork {α : Type} (query : String) (first : Fork) (field : Since first fork α) :
     Except ErrorMessage α :=
   -- The endpoints: code 400 for a state before the fork that adds the field.
-  if since : first ≤ fork then .ok (field since) else .error (beforeFork query first)
+  if since : first ≤ fork then .ok (field since) else .error (beforeForkError query first)
 
 /-- The deposits that wait in a state, from Electra. -/
 def pendingDeposits (state : BeaconState preset fork) :

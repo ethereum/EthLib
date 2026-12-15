@@ -304,7 +304,7 @@ private theorem ReachableAt.boostHeld {anchorState : BeaconState preset fork}
     rfl
   | tick _ ticked ih =>
     obtain ⟨tickSlot, caught, -, caughtUp, last⟩ := onTick_ok ticked
-    have caughtHolds := catchUp_preserves (P := fun s : Store preset =>
+    have caughtHolds := tickToSlot_preserves (P := fun s : Store preset =>
         s.proposerBoostRoot = Vector.replicate 32 0 ∨ ∃ block parent,
           s.blocks[s.proposerBoostRoot]? = some block ∧ s.blocks[block.parentRoot]? = some parent)
       (fun holds tick => by
@@ -476,13 +476,10 @@ private theorem nextSlot_of_held {anchorState : BeaconState preset fork}
   obtain ⟨current, currentOk, blocksLe, -⟩ :=
     forward.slots_le_current (UInt64.lt_trans (by decide) slots) anchorSlot
   have below := blocksLe root block found
-  have bound := computeSlotAtTimeMs_le (mapError_ok_iff.mp currentOk)
-  have fits : block.slot.toNat + (1 : UInt64).toNat < 2 ^ 64 := by
-    have := UInt64.le_iff_toNat_le.mp below
-    have : (2 ^ 64 - 1) / config.SLOT_DURATION_MS.toNat ≤ (2 ^ 64 - 1) / 2 :=
-      Nat.div_le_div_left (by simp at long; omega) (by omega)
-    simp only [UInt64.toNat_one]
-    omega
+  -- Slots of at least 2 ms leave room for one more slot after the latest one.
+  have fits : block.slot.toNat + (1 : UInt64).toNat < 2 ^ 64 :=
+    slot_add_window_lt_of_le_slotAtTime (mapError_ok_iff.mp currentOk)
+      (UInt64.le_iff_toNat_le.mp below) (two_pow_64_sub_one_div_add_lt long (by decide))
   exact ⟨current, currentOk, below, addChecked_of_lt fits⟩
 
 /-- The decision on the payload of a held node can be computed. -/
@@ -706,7 +703,7 @@ private theorem isHeadWeak_exists {anchorState : BeaconState preset fork}
       fun i mem => by
       have lt := List.mem_range.mp mem
       refine getBeaconCommittee_exists fit.valid seedRoom fit.lookahead
-        (Nat.le_trans headWithin fit.registry) committeeRoom fit.positive
+        (Nat.le_trans headWithin fit.registry) fit.rounds committeeRoom fit.positive
           (Base.Uint64.toUInt64_lt_of_lt lt)
   -- Each equivocating member is active in the block's state, so the justified state holds it.
   have known : ∀ v ∈ committees.flatMap Array.toList,

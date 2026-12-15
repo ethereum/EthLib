@@ -337,7 +337,6 @@ theorem sloadStep_cons {evm : Evm fork Meter} {word : U256} {rest : List U256}
   simp only [bind, Except.bind, pure, Except.pure, hacc]
   rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room] <;> rfl
 
-
 /-- SSTORE never completes in a static frame, or when the current address has no account.
 
 It fails, or it halts with an error. -/
@@ -345,43 +344,35 @@ theorem sstoreStep_halts {evm after : Evm fork Meter}
     (bad : evm.message.isStatic = true ∨
       evm.state.getAccountOptional evm.message.currentTarget = none)
     (h : sstoreStep evm = .ok after) : after.running = false ∧ after.error.isSome := by
-  unfold sstoreStep at h
-  split at h
-  · simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-  obtain ⟨⟨k, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨n, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨-, k, _, n, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
   have c2 := (popWord_sameContext h1).trans (popWord_sameContext h2)
-  simp only [] at h
-  split at h
-  · simp [throw, throwThe, MonadExceptOf.throw] at h
-  · rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-    · obtain ⟨keys, hacc⟩ := accessStorageKey_snd e2 e2.message.currentTarget (U256.toBeBytes k)
-      obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨e5', _, h5', rfl⟩ := chargeSlotStateGas_eq_ok h5
-      have c5 := (chargeGas_sameContext h4).trans (chargeStateGas_sameContext h5')
-      have m5 : e5'.message = evm.message := by
-        rw [c5.message, message_refillSlotStateGas, hacc]
-        exact c2.message
-      have s5 : e5'.state = evm.state.recordStorageRead evm.message.currentTarget
-          (U256.toBeBytes k) := by
-        rw [c5.state, state_refillSlotStateGas, hacc]
-        simp only [recordStorageRead]
-        rw [c2.state, c2.message]
-      split at h
-      · simp [throw, throwThe, MonadExceptOf.throw] at h
-      · rename_i dynamic
-        obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-        rw [m5] at dynamic
-        rcases bad with static | none
-        · exact absurd static dynamic
-        · rw [s5, c2.message] at hst
-          have absent : ((evm.state.recordStorageRead evm.message.currentTarget
-              (U256.toBeBytes k)).getAccountOptional evm.message.currentTarget).isNone := by
-            simpa [State.TransactionState.recordStorageRead,
-              State.TransactionState.getAccountOptional] using none
-          simp [State.TransactionState.setStorage, absent, Except.mapError] at hst
-    · exact ⟨rfl, rfl⟩
+  rcases h with ⟨e4, e5, st, h4, h5, dynamic, hst, -⟩ | ⟨e, -, rfl⟩
+  · obtain ⟨keys, hacc⟩ := accessStorageKey_snd e2 e2.message.currentTarget (U256.toBeBytes k)
+    -- From Hegotá, the charge of state gas also records the slot that paid it.
+    obtain ⟨e5', _, h5', he5⟩ := chargeSlotStateGas_eq_ok h5
+    have c5 := (chargeGas_sameContext h4).trans (chargeStateGas_sameContext h5')
+    have m5 : e5.message = evm.message := by
+      rw [he5]
+      show e5'.message = evm.message
+      rw [c5.message, message_refillSlotStateGas, hacc]
+      exact c2.message
+    have s5 : e5.state = evm.state.recordStorageRead evm.message.currentTarget
+        (U256.toBeBytes k) := by
+      rw [he5]
+      show e5'.state = _
+      rw [c5.state, state_refillSlotStateGas, hacc]
+      simp only [recordStorageRead]
+      rw [c2.state, c2.message]
+    rw [m5] at dynamic
+    rcases bad with static | none
+    · simp only [static, Bool.true_eq_false] at dynamic
+    · rw [s5, c2.message] at hst
+      have absent : ((evm.state.recordStorageRead evm.message.currentTarget
+          (U256.toBeBytes k)).getAccountOptional evm.message.currentTarget).isNone := by
+        simpa [State.TransactionState.recordStorageRead,
+          State.TransactionState.getAccountOptional] using none
+      simp [State.TransactionState.setStorage, absent, Except.mapError] at hst
+  · exact ⟨rfl, rfl⟩
 
 /-- SSTORE never completes in a static frame: it fails, or it halts with an error. -/
 theorem sstoreStep_halts_of_isStatic {evm after : Evm fork Meter}
@@ -435,27 +426,14 @@ theorem memory_storageStep {op : Op}
     simp only [advance, memory_pushWord h4, recordStorageRead, memory_chargeGas h3]
     exact m2
   case sstore =>
-    unfold sstoreStep at h
-    split at h
-    · simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-    obtain ⟨⟨k, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨n, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨-, k, _, n, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
     have m2 : e2.memory = evm.memory := (popWord_eq_ok h2).2.1.trans (popWord_eq_ok h1).2.1
-    simp only [] at h
-    split at h
-    · simp [throw, throwThe, MonadExceptOf.throw] at h
-    · have m3 := (memory_accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k)).trans m2
-      rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-      · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-        obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
-        split at h
-        · simp [throw, throwThe, MonadExceptOf.throw] at h
-        · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-          cases h
-          obtain ⟨_, _, h5', rfl⟩ := chargeSlotStateGas_eq_ok h5
-          simp only [advance]
-          rw [memory_chargeStateGas h5', memory_chargeGas h4, memory_refillSlotStateGas]
-          exact m3
-      · exact m3
+    have m3 := (memory_accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k)).trans m2
+    rcases h with ⟨e4, e5, _, h4, h5, -, -, rfl⟩ | ⟨e, -, rfl⟩
+    · obtain ⟨_, _, h5', rfl⟩ := chargeSlotStateGas_eq_ok h5
+      simp only [advance]
+      rw [memory_chargeStateGas h5', memory_chargeGas h4, memory_refillSlotStateGas]
+      exact m3
+    · exact m3
 
 end EthLib.Execution.Evm

@@ -34,6 +34,18 @@ theorem addChecked_ok_iff {a b c : UInt64} :
     simp only [reduceCtorEq, false_iff, not_and]
     omega
 
+/-- A checked sum fails exactly when the sum on `Nat` is at least `2^64`.
+
+Its only error is overflow. -/
+theorem addChecked_error_iff {a b : UInt64} {fault : ArithError} :
+    addChecked a b = .error fault ↔ fault = .overflow ∧ 2 ^ 64 ≤ a.toNat + b.toNat := by
+  unfold addChecked
+  split
+  · rename_i fits
+    simp only [reduceCtorEq, Nat.not_le_of_lt fits, and_false]
+  · rename_i tooLarge
+    simp only [Except.error.injEq, Nat.le_of_not_lt tooLarge, and_true, eq_comm]
+
 /-- A wrapping sum below `2^64` is the sum on `Nat`. -/
 theorem toNat_add_of_lt {a b : UInt64} (h : a.toNat + b.toNat < 2 ^ 64) :
     (a + b).toNat = a.toNat + b.toNat := by
@@ -44,18 +56,9 @@ theorem addChecked_of_lt {a b : UInt64} (h : a.toNat + b.toNat < 2 ^ 64) :
     addChecked a b = .ok (a + b) :=
   addChecked_ok_iff.mpr ⟨h, toNat_add_of_lt h⟩
 
-/-- The sum fails exactly when it is at least `2^64`, and then by an overflow. -/
-theorem addChecked_eq_error_iff {a b : UInt64} {error : ArithError} :
-    addChecked a b = .error error ↔ 2 ^ 64 ≤ a.toNat + b.toNat ∧ error = .overflow := by
-  unfold addChecked
-  split
-  · rename_i fits
-    simp only [reduceCtorEq, false_iff, not_and]
-    intro big
-    omega
-  · rename_i big
-    simp only [Except.error.injEq, eq_comm (a := ArithError.overflow)]
-    exact ⟨fun same => ⟨by omega, same⟩, fun held => held.2⟩
+/-- A sum from zero succeeds, and it returns the other term. -/
+theorem addChecked_zero_left (a : UInt64) : addChecked 0 a = .ok a :=
+  addChecked_ok_iff.mpr ⟨by simpa using a.toNat_lt, by simp⟩
 
 /-- A 64-bit integer that is nonzero on naturals is nonzero. -/
 theorem ne_zero_of_neZero_toNat {n : UInt64} [NeZero n.toNat] : n ≠ 0 :=
@@ -109,6 +112,12 @@ theorem ofNatChecked_ok_iff {n : Nat} {a : UInt64} :
     simp only [reduceCtorEq, false_iff, not_and]
     have := ofNat?_eq_none_iff.mp converted
     omega
+
+/-- The checked conversion overflows exactly when the number is at least `2^64`. -/
+theorem ofNatChecked_error_iff {n : Nat} {fault : ArithError} :
+    ofNatChecked n = .error fault ↔ fault = .overflow ∧ 2 ^ 64 ≤ n := by
+  rw [← ofNat?_eq_none_iff, ofNatChecked]
+  cases ofNat? n <;> simp [eq_comm]
 
 /-- A number below `2^64` keeps its value as a 64-bit integer. -/
 theorem toNat_toUInt64 {n : Nat} (h : n < 2 ^ 64) : n.toUInt64.toNat = n := by
@@ -166,10 +175,7 @@ theorem mapM_ofNatChecked_eq_ok_iff {entries : List Nat} {values : List UInt64} 
 theorem mapM_ofNatChecked_error {entries : List Nat} {error : ArithError}
     (failed : entries.mapM ofNatChecked = .error error) : error = .overflow := by
   obtain ⟨i, _, converted, -⟩ := mapM_error failed
-  unfold ofNatChecked at converted
-  split at converted
-  · cases converted
-  · exact (Except.error.inj converted).symm
+  exact (ofNatChecked_error_iff.mp converted).1
 
 /-- The difference succeeds exactly when `b ≤ a`, and then it is the difference on `Nat`. -/
 theorem subChecked_ok_iff {a b c : UInt64} :
@@ -184,6 +190,14 @@ theorem subChecked_ok_iff {a b c : UInt64} :
     intro h'
     exact absurd (UInt64.le_iff_toNat_le.mpr h') h
 
+/-- A checked difference fails exactly when `a < b`.
+
+The underflow records the two operands in order. -/
+theorem subChecked_error_iff {a b : UInt64} {fault : ArithError} :
+    subChecked a b = .error fault ↔ fault = .underflow a b ∧ a.toNat < b.toNat := by
+  rw [← Nat.not_le, ← UInt64.le_iff_toNat_le]
+  by_cases h : b ≤ a <;> simp [subChecked, h, eq_comm]
+
 /-- The product succeeds exactly when it is below `2^64`, and then it is the product on `Nat`. -/
 theorem mulChecked_ok_iff {a b c : UInt64} :
     mulChecked a b = .ok c ↔ a.toNat * b.toNat < 2 ^ 64 ∧ c.toNat = a.toNat * b.toNat := by
@@ -197,23 +211,22 @@ theorem mulChecked_ok_iff {a b c : UInt64} :
     simp only [reduceCtorEq, false_iff, not_and]
     omega
 
+/-- A checked product fails exactly when the product on `Nat` is at least `2^64`.
+
+Its only error is overflow. -/
+theorem mulChecked_error_iff {a b : UInt64} {fault : ArithError} :
+    mulChecked a b = .error fault ↔ fault = .overflow ∧ 2 ^ 64 ≤ a.toNat * b.toNat := by
+  unfold mulChecked
+  split
+  · rename_i fits
+    simp only [reduceCtorEq, Nat.not_le_of_lt fits, and_false]
+  · rename_i tooLarge
+    simp only [Except.error.injEq, Nat.le_of_not_lt tooLarge, and_true, eq_comm]
+
 /-- A product below `2^64` succeeds, and it returns the wrapping product. -/
 theorem mulChecked_of_lt {a b : UInt64} (h : a.toNat * b.toNat < 2 ^ 64) :
     mulChecked a b = .ok (a * b) :=
   mulChecked_ok_iff.mpr ⟨h, by rw [UInt64.toNat_mul, Nat.mod_eq_of_lt h]⟩
-
-/-- The product fails exactly when it is at least `2^64`, and then by an overflow. -/
-theorem mulChecked_eq_error_iff {a b : UInt64} {error : ArithError} :
-    mulChecked a b = .error error ↔ 2 ^ 64 ≤ a.toNat * b.toNat ∧ error = .overflow := by
-  unfold mulChecked
-  split
-  · rename_i fits
-    simp only [reduceCtorEq, false_iff, not_and]
-    intro big
-    omega
-  · rename_i big
-    simp only [Except.error.injEq, eq_comm (a := ArithError.overflow)]
-    exact ⟨fun same => ⟨by omega, same⟩, fun held => held.2⟩
 
 /-- The quotient succeeds exactly when `b ≠ 0`, and then it is the quotient on `Nat`. -/
 theorem divChecked_ok_iff {a b c : UInt64} :
@@ -224,6 +237,13 @@ theorem divChecked_ok_iff {a b c : UInt64} :
   · rename_i h
     simp only [Except.ok.injEq, ne_eq, h, not_false_eq_true, true_and]
     rw [← UInt64.toNat_inj, UInt64.toNat_div, eq_comm]
+
+/-- Checked division fails exactly when the divisor is zero.
+
+Its only error is division by zero. -/
+theorem divChecked_error_iff {a b : UInt64} {fault : ArithError} :
+    divChecked a b = .error fault ↔ fault = .divisionByZero ∧ b = 0 := by
+  by_cases h : b = 0 <;> simp [divChecked, h, eq_comm]
 
 /-- No 64-bit integer is above the largest one, `2^64 - 1`. -/
 theorem eq_of_le_max {a : UInt64} (le : UInt64.ofNat (2 ^ 64 - 1) ≤ a) :

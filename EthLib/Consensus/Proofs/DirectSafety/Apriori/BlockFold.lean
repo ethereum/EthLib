@@ -235,7 +235,7 @@ private theorem operationReplay_execution {x : ForkedBeaconState preset} {high :
   have notTransfer : e.source ≠ .consolidations := fun same => by cases same
   have queueSame : pendingQueue (⟨fork, t⟩ : ForkedBeaconState preset) =
       pendingQueue ⟨fork, s⟩ := by
-    simp only [pendingQueue, electra, ↓reduceDIte, pending]
+    simp only [pendingQueue, fundingSources, electra, ↓reduceDIte, pending]
   have decreases : ∀ i, actualBalanceAt (⟨fork, t⟩ : ForkedBeaconState preset) i ≤
       actualBalanceAt ⟨fork, s⟩ i := by
     intro i
@@ -308,7 +308,7 @@ private theorem operationReplay_credit {x : ForkedBeaconState preset} {high : Na
   have epoch : getCurrentEpoch t = getCurrentEpoch s := by simp only [getCurrentEpoch, slot]
   have queueSame : pendingQueue (⟨fork, t⟩ : ForkedBeaconState preset) =
       pendingQueue ⟨fork, s⟩ := by
-    simp only [pendingQueue, electra, ↓reduceDIte, pending]
+    simp only [pendingQueue, fundingSources, electra, ↓reduceDIte, pending]
   have matched : t.validators.data.size = t.balances.data.size := (sizes matchedS).symm
   have frame := reservedFrame_refl (config := config) (checks := checks)
     (rounding := rounding) reserve assignment erasure
@@ -429,8 +429,8 @@ private theorem processAttestation_kept {fork : Fork}
   -- The state after the proposer reward is the state with the new flags and one balance set.
   obtain ⟨_, raised⟩ := setBalance_ok set
   rw [raised]
-  unfold setEpochParticipation
-  split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  simp only [setEpochParticipation_eq]
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The attestations of a block replay as one operation, one rewards event each. -/
 private theorem guardedReplay_attestations {guard : Ownership → Prop}
@@ -1358,7 +1358,7 @@ private theorem deposit_churn_le_exits {gloas : Bool} {g x a : ForkedBeaconState
     (trace : EpochTrace (EpochStage.action config checks)
       [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] cached reset)
     -- So that churn reads the total active balance at `a`, which the ceiling bounds.
-    (churnOk : depositChurnLimit config reset = .ok churn) :
+    (churnOk : depositChurnLimitAtFork config reset = .ok churn) :
     -- From Electra the flow of an epoch is the exit churn envelope of the ceiling.
     churn.toNat ≤ exitFlowAtWith (config := config) gloas x high
       ((getCurrentEpoch a.state).toNat - (getCurrentEpoch x.state).toNat) := by

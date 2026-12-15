@@ -360,7 +360,7 @@ def processMessageCallWith {fork : Fork} [LawfulGasMeter Meter] {M : Type → Ty
     [MonadExceptOf EvmError M] (observe : RunObserver M fork Meter) (chainId : Nat)
     (message : Message fork) (state : TransactionState) (substate : Substate)
     (auths : List Authorization := []) (paidWrites : Std.ExtTreeSet Address := ∅)
-    (authorized : Nat → M Unit := fun _ => pure ()) : M CallOutput :=
+    (onAuthorizationRefund : Nat → M Unit := fun _ => pure ()) : M CallOutput :=
   -- The first frame.
   --
   -- Its preparation reads the code of a call, whose message starts with none.
@@ -372,10 +372,10 @@ def processMessageCallWith {fork : Fork} [LawfulGasMeter Meter] {M : Type → Ty
     -- An error that aborts the whole execution, such as missing code, propagates instead.
     if e.aborts then throw e else pure (.ofHalt (state.withReadsOf read) message.reservoir e)
   | .ok first => do
-    -- Before the first frame runs, `authorized` sees the refund that the authorizations give.
+    -- Before the first frame runs, `onAuthorizationRefund` sees the refund of the authorizations.
     --
     -- That refund is in the counter of the transaction from here on.
-    authorized first.refund
+    onAuthorizationRefund first.refund
     match message.target with
     -- A creation runs its init code.
     | none => do
@@ -509,7 +509,7 @@ def runTransactionWith {fork : Fork} (Meter : Type) [GasMeter Meter] [LawfulGasM
     {M : Type → Type} [Monad M] [MonadExceptOf EvmError M] (observe : RunObserver M fork Meter)
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address := some) (lifted : LiftedRules := {})
-    (authorized : Nat → M Unit := fun _ => pure ()) : M TransactionOutput := do
+    (onAuthorizationRefund : Nat → M Unit := fun _ => pure ()) : M TransactionOutput := do
   -- The state of the transaction starts from the block state.
   let state := TransactionState.ofBlock block
   let sender := included.sender
@@ -531,11 +531,11 @@ def runTransactionWith {fork : Fork} (Meter : Type) [GasMeter Meter] [LawfulGasM
   let message ← liftExcept (transactionMessage env txEnv sender target gas.execution tx)
   -- Its run, the paper's `Lambda_4` or `Theta_4`, from the accesses `A*`.
   --
-  -- `authorized` sees the refund of the authorizations before the first frame runs.
+  -- `onAuthorizationRefund` sees the refund of the authorizations before the first frame runs.
   let output ← processMessageCallWith (Meter := Meter) observe env.chainId.toNat
     { message with reservoir := gas.reservoir } state
     (startSubstate fork env.coinbase sender target tx) tx.authorizations
-    (paidWrites sender target tx) authorized
+    (paidWrites sender target tx) onAuthorizationRefund
   -- The gas left `g'`, with the state gas left in the reservoir from Glamsterdam.
   let gasLeft := output.gasLeft + output.reservoir
   -- The gas that the transaction adds to its block, and its state gas from Glamsterdam.
@@ -584,16 +584,18 @@ A simulation can move a precompile to another address, and lift the cap on the e
 def processTransactionWith {fork : Fork} {M : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     (observe : TransactionObserver M fork) (env : BlockEnvironment fork) (block : BlockState)
     (included : Included) (tx : Transaction) (precompiles : Address → Option Address := some)
-    (lifted : LiftedRules := {}) (authorized : Nat → M Unit := fun _ => pure ()) :
+    (lifted : LiftedRules := {}) (onAuthorizationRefund : Nat → M Unit := fun _ => pure ()) :
     M TransactionOutput :=
   -- The gas meter of EIP-8037, with state gas, from Glamsterdam.
   --
   -- Up to BPO5, the meter is one counter of the gas left.
   --
-  -- `authorized` sees the refund of the authorizations before the first frame runs.
+  -- `onAuthorizationRefund` sees the refund of the authorizations before the first frame runs.
   if fork ≥ .glamsterdam then
-    runTransactionWith StateGasMeter observe env block included tx precompiles lifted authorized
-  else runTransactionWith Nat observe env block included tx precompiles lifted authorized
+    runTransactionWith StateGasMeter observe env block included tx precompiles lifted
+      onAuthorizationRefund
+  else
+    runTransactionWith Nat observe env block included tx precompiles lifted onAuthorizationRefund
 
 /-- Run a transaction that may enter its block, on the block state `block` at `fork`.
 

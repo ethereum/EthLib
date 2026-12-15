@@ -440,7 +440,9 @@ Recovery returns the key `Q` exactly when these hold:
 - `R` lies on the curve, and the parity of `y` is the recovery id;
 - `R = (e / s) G + (r / s) Q`, the point that verification rebuilds.
 
-So `R` has `x = r`, not only `x mod n = r`, as verification asks.
+So `R` has `x = r`, where verification asks only `x mod n = r`.
+
+The recovery ids are 0 and 1, so the case `x = r + n` of SEC 1 is left out.
 
 The scalars `e / s` and `r / s` are taken modulo `n`. -/
 theorem recover_eq_ok_iff_verify {hash : Vector UInt8 32} {r s : Nat} {id : Fin 2} {q : Point} :

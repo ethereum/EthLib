@@ -72,9 +72,14 @@ theorem FrameGasMeter.charge_eq_ok {meter after : FrameGasMeter} {amount : Nat}
 /-- Each part of an instruction that charges only execution gas spends only execution gas. -/
 theorem gasSpent_chargeRules : ChargeRules (fork := fork) GasSpent where
   trans := GasSpent.trans
-  static h gas error := .of_eq gas error h.message h.payer
+  static h gas error _ := .of_eq gas error h.message h.payer
   charge h := by
     obtain ⟨-, rfl⟩ := FrameGasMeter.charge_eq_ok h
+    exact ⟨rfl, rfl, rfl, rfl, rfl, Nat.sub_le _ _⟩
+  chargeMemory h := by
+    -- The charge of execution gas spends only execution gas, and the growth of memory nothing.
+    obtain ⟨_, hm, rfl⟩ := chargeGasAndMemory_eq_ok_iff.mp h
+    obtain ⟨-, rfl⟩ := FrameGasMeter.charge_eq_ok hm
     exact ⟨rfl, rfl, rfl, rfl, rfl, Nat.sub_le _ _⟩
   tstore _ _ _ _ := gasSpent_refl _
   log _ _ := gasSpent_refl _

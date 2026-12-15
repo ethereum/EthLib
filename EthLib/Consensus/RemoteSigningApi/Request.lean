@@ -113,7 +113,7 @@ instance : ApiSpelling DepositSigningData := .unmarked
 /-- The name of a consensus version in a request: the Beacon API name in upper case.
 
 The discriminators of the versioned bodies in the schemas spell the versions so. -/
-def versionName : ConsensusVersion → String
+def upperCaseVersionName : ConsensusVersion → String
   -- The schemas: the values of the version discriminator, PHASE0 to GLOAS.
   | .phase0 => "PHASE0"
   | .altair => "ALTAIR"
@@ -129,7 +129,7 @@ def versionName : ConsensusVersion → String
 The schemas fix each name exactly, so no other spelling names a version. -/
 def versionOfName? (name : String) : Option ConsensusVersion :=
   -- The schemas: a version is one of these values, matched exactly.
-  ConsensusVersion.all.find? (versionName · == name)
+  ConsensusVersion.all.find? (upperCaseVersionName · == name)
 
 /-! ## The requests -/
 
@@ -348,7 +348,7 @@ def signingFields (signing : Signing) : Except Err (List (String × Json)) := do
 /-- A versioned body: its version, and its data under a key. -/
 def versionedJson (version : ConsensusVersion) (key : String) (data : Json) : Json :=
   -- The schemas: a versioned body has the version and the data, both required.
-  .mkObj [("version", .str (versionName version)), (key, data)]
+  .mkObj [("version", .str (upperCaseVersionName version)), (key, data)]
 
 /-- The JSON of the block of a request of the second block kind. -/
 def BlockV2Body.toJson {preset : Preset} : BlockV2Body preset → Except Err Json
@@ -451,7 +451,7 @@ def RequestError.code : RequestError → UInt32
   | .emptyAuthData => 6
 
 /-- The value under a key of an object, which must be present. -/
-def field (document : Json) (key : String) : Except RequestError Json :=
+def readRequiredField (document : Json) (key : String) : Except RequestError Json :=
   -- The schema: a required property is present.
   match document.getObjVal? key with
   | .ok value => .ok value
@@ -461,7 +461,7 @@ def field (document : Json) (key : String) : Except RequestError Json :=
 def readValue (α : Type) [SszType α] [ApiSpelling α] (document : Json) (key : String) :
     Except RequestError α := do
   -- The value in the JSON mapping of SSZ that the schemas write: integers in decimal, bytes as hex.
-  match ofApiJson α (← field document key) with
+  match ofApiJson α (← readRequiredField document key) with
   | .ok x => .ok x
   | .error fault => .error (.badField key fault)
 
@@ -478,7 +478,7 @@ def readSigning (document : Json) : Except RequestError Signing := do
 
 /-- The object under a key, which must be an object. -/
 def readObject (document : Json) (key : String) : Except RequestError Json := do
-  let body ← field document key
+  let body ← readRequiredField document key
   -- The schema: the value under the key is a JSON object.
   let .obj _ := body | throw (.notAnObject key)
   return body
@@ -486,7 +486,7 @@ def readObject (document : Json) (key : String) : Except RequestError Json := do
 /-- The version that the versioned body under a key names. -/
 def readVersion (body : Json) (key : String) : Except RequestError ConsensusVersion := do
   -- The schemas: the version is required, a string.
-  let .str name ← field body "version" | throw (.badField "version" .typeMismatch)
+  let .str name ← readRequiredField body "version" | throw (.badField "version" .typeMismatch)
   -- The schemas: a value of the version discriminator.
   let some version := versionOfName? name | throw (.unknownVersion key name)
   return version
@@ -497,14 +497,14 @@ def readGloasData (α : Type) [SszType α] [ApiSpelling α] (document : Json) (k
   let body ← readObject document key
   let version ← readVersion body key
   -- The schemas: GLOAS is the one version of the kinds that Gloas adds.
-  unless version = .gloas do throw (.unknownVersion key (versionName version))
+  unless version = .gloas do throw (.unknownVersion key (upperCaseVersionName version))
   -- The schemas: the data is required.
   readValue α body "data"
 
 /-- The kind of request that the field `type` names. -/
-def readType (document : Json) : Except RequestError RequestType := do
+def readRequestType (document : Json) : Except RequestError RequestType := do
   -- The schemas: the type is required, a string.
-  let .str name ← field document "type" | throw (.badField "type" .typeMismatch)
+  let .str name ← readRequiredField document "type" | throw (.badField "type" .typeMismatch)
   -- The sign endpoint: a value of the discriminator type.
   let some type := RequestType.ofName? name | throw (.unknownType name)
   return type
@@ -534,7 +534,7 @@ def SigningRequest.ofJson (preset : Preset) (document : Json) :
   -- The sign endpoint: the type decides the schema of the request.
   --
   -- Each schema requires the type and the body under the key of its kind.
-  match ← readType document with
+  match ← readRequestType document with
   | .aggregationSlot =>
     return .aggregationSlot (← readSigning document)
       (← readValue AggregationSlot document "aggregation_slot")

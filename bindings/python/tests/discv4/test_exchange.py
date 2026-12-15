@@ -116,7 +116,7 @@ def test_enr_request_after_the_proof() -> None:
     request = _packet(KEY_A, 5, _int(1020))
     assert _receive(1000, NO_PEER, request)[1] == []
     _, replies = _receive(1000, _proof_at_1000(), request)
-    # The ENRResponse holds the hash of the whole ENRRequest packet, then the record.
+    # The ENRResponse holds the `hash` field of the ENRRequest header, then the record.
     assert replies == [bytes([6]) + rlp.encode([request[:32], rlp.decode(RECORD)])]
 
 

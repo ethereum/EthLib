@@ -60,14 +60,14 @@ def fieldSpelling (shape : Desc) (marks : List (String × Spelling)) : Spelling 
   match shape with
   -- Each named field takes its mark, and every other field the spelling that marks nothing.
   | .container names _ | .progressiveContainer _ names _ =>
-    .plain (names.map fun name => (marks.lookup name).getD .opaque)
-  | _ => .opaque
+    .plain (names.map fun name => (marks.lookup name).getD .unmarked)
+  | _ => .unmarked
 
 namespace ApiSpelling
 
 /-- The spelling that marks nothing: bytes as hex, and integers as decimal strings. -/
 @[instance_reducible]
-def unmarked {α : Type} : ApiSpelling α := ⟨.opaque⟩
+def unmarked {α : Type} : ApiSpelling α := ⟨.unmarked⟩
 
 /-- The spelling of a container, from the spelling of each named field. -/
 @[instance_reducible]

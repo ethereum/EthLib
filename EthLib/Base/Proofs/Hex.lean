@@ -86,14 +86,13 @@ private theorem hexDigitChar_toUpper_val (digit : Fin 16) :
   revert digit
   decide
 
-/-- A character that decodes is the lowercase digit of its value.
-
-When uppercase is allowed, it may also be the uppercase form of that digit.
-
-So the decoder accepts no character outside the digits of the letter case it is given. -/
+/-- A decoded character is the lowercase digit of its value, or uppercase if allowed. -/
 theorem hexValue?_eq_some {c : Char} {upper : Bool} {n : UInt8}
+    -- The character `c` reads as the value `n`, with uppercase allowed when `upper` holds.
     (read : hexValue? c upper = some n) :
+    -- Then `n` is the value of some digit below 16.
     ∃ digit : Fin 16, digit.val.toUInt8 = n ∧
+      -- The character is that digit in lowercase, or in uppercase when uppercase is allowed.
       (c = hexDigitChar digit ∨ upper = true ∧ c = (hexDigitChar digit).toUpper) := by
   have e0 : ('0' : Char).val.toNat = 48 := rfl
   have e9 : ('9' : Char).val.toNat = 57 := rfl
@@ -157,15 +156,17 @@ theorem hexBytesFrom?_map_toUpper :
   | high :: low :: rest, out => by
     simp only [List.map_cons, hexBytesFrom?, hexValue?_toUpper, hexBytesFrom?_map_toUpper rest]
 
-/-- Decoding succeeds exactly on pairs of hex digits, and appends the byte of each pair.
-
-Byte `i` is sixteen times the digit at `2 i` plus the digit at `2 i + 1`. -/
+/-- Decoding succeeds exactly on pairs of hex digits, and appends the byte of each pair. -/
 theorem hexBytesFrom?_eq_some_iff :
     ∀ {cs : List Char} {out r : ByteArray},
+      -- Decoding the digits `cs` onto the bytes `out` gives `r` exactly when the rest holds.
       hexBytesFrom? cs out = some r ↔
+        -- Some bytes `xs` take two digits each, and `r` is `out` followed by them.
         ∃ xs : List UInt8, cs.length = 2 * xs.length ∧ r = out ++ ⟨xs.toArray⟩ ∧
+          -- Byte `i` reads its digits at `2 i` and `2 i + 1`, in either letter case.
           ∀ (i : Nat) (hi : i < xs.length), ∃ u v : UInt8,
             cs[2 * i]?.bind (hexValue? ·) = some u ∧ cs[2 * i + 1]?.bind (hexValue? ·) = some v ∧
+              -- The byte is sixteen times its first digit plus its second.
               xs[i] = 16 * u + v
   | [], out, r => by
     simp only [hexBytesFrom?, Option.some.injEq, List.length_nil]

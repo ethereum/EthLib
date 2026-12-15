@@ -116,7 +116,8 @@ theorem prepareFirstFrame_keepsAt (hyp : CodeHyp code) {chainId : Nat} {message 
   cases htarget : message.target with
   | none =>
     -- A creation runs at its new address, which holds no code.
-    obtain ⟨hdep, _, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
+    have hdep := run.deployable
     refine ⟨keepsAt_recordAccountRead _ _, fun hold hat => ?_, fun _ => rfl⟩
     rw [hcur] at hat
     subst hat
@@ -179,19 +180,11 @@ theorem keepsAt_settleGas (hyp : CodeHyp code) {env : BlockEnvironment fork}
   have credit : ∀ {s s' : TransactionState} {other : Address} {amount : Nat},
       creditEther fork s other amount = .ok s' → KeepsAt address code s s' := by
     intro s s' other amount hc
-    unfold creditEther at hc
-    split at hc
-    · exact keepsAt_createEther hyp hc
-    · cases hc
-  unfold settleGas at h
-  obtain ⟨mid, h1, h⟩ := bind_ok_iff.mp h
-  obtain ⟨paid, h2, h⟩ := bind_ok_iff.mp h
-  cases h
+    exact keepsAt_createEther hyp (creditEther_eq_ok hc).2
+  obtain ⟨mid, h1, h2, rfl⟩ := settleGas_eq_ok_iff.mp h
   refine (credit h1).trans ?_
-  unfold payBeneficiary at h2
-  split at h2
-  · cases h2
-    intro hold
+  rcases payBeneficiary_eq_ok_iff.mp h2 with ⟨-, -, -, rfl⟩ | ⟨-, h2⟩
+  · intro hold
     split
     · rename_i hempty
       have hne : address ≠ env.coinbase := by

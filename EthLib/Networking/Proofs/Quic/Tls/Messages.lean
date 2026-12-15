@@ -53,7 +53,7 @@ theorem readExtensions_encode {minimum : Nat} {extensions : List Extension}
   simp only [encodeExtensions, bind_ok_iff] at written
   obtain ⟨u, unique, encoded⟩ := written
   have hu := EthLib.Base.ensure_ok_iff.mp unique
-  simp [readExtensions, items_encodeItems encodeExtension readExtension
+  simp [readExtensions, prefixedEntries_encodePrefixedEntries encodeExtension readExtension
     (fun _ _ rest h => readExtension_encode h rest)
     (fun _ _ h => length_encodeExtension h) encoded rest, hu]
 
@@ -61,9 +61,10 @@ theorem readExtensions_encode {minimum : Nat} {extensions : List Extension}
 theorem codePoints_encode {width minimum maximum : Nat} {values : List CodePoint}
     {encoded : List UInt8} (written : encodeCodePoints width minimum maximum values = .ok encoded)
     (rest : List UInt8) :
-    items width minimum maximum codePoint (encoded ++ rest) = .ok (values, rest) := by
+    prefixedEntries width minimum maximum codePoint (encoded ++ rest) = .ok (values, rest) := by
   unfold encodeCodePoints at written
-  apply items_encodeItems (fun (n : CodePoint) => .ok ((Base.ByteOrder.toBE 2 n.val).toList))
+  apply prefixedEntries_encodePrefixedEntries
+    (fun (n : CodePoint) => .ok ((Base.ByteOrder.toBE 2 n.val).toList))
     codePoint _ _ written rest
   · intro value data rest h
     cases h
@@ -92,10 +93,10 @@ theorem length_encodeCertificateEntry {entry : CertificateEntry} {encoded : List
 
 /-- A certificate list retains every entry, including its order, and may be empty. -/
 theorem certificateEntries_encode {values : List CertificateEntry} {encoded : List UInt8}
-    (written : encodeItems 3 0 (2 ^ 24 - 1) encodeCertificateEntry values = .ok encoded)
+    (written : encodePrefixedEntries 3 0 (2 ^ 24 - 1) encodeCertificateEntry values = .ok encoded)
     (rest : List UInt8) :
-    items 3 0 (2 ^ 24 - 1) readCertificateEntry (encoded ++ rest) = .ok (values, rest) :=
-  items_encodeItems encodeCertificateEntry readCertificateEntry
+    prefixedEntries 3 0 (2 ^ 24 - 1) readCertificateEntry (encoded ++ rest) = .ok (values, rest) :=
+  prefixedEntries_encodePrefixedEntries encodeCertificateEntry readCertificateEntry
     (fun _ _ rest h => readCertificateEntry_encode h rest)
     (fun _ _ h => length_encodeCertificateEntry h) written rest
 
@@ -237,25 +238,26 @@ theorem encodeExtensions_of_readExtensions {minimum : Nat} {input rest : List UI
     {extensions : List Extension}
     (parsed : readExtensions minimum input = .ok (extensions, rest)) :
     ∃ encoded, encodeExtensions minimum extensions = .ok encoded ∧ input = encoded ++ rest := by
-  change (items 2 minimum 65535 readExtension input >>= fun (values, suffix) =>
+  change (prefixedEntries 2 minimum 65535 readExtension input >>= fun (values, suffix) =>
     require (uniqueExtensions values = true) (.duplicateExtension (repeatedKind values)) suffix >>=
       fun (_, trailing) =>
       .ok (values, trailing)) = .ok (extensions, rest) at parsed
   simp only [bind_ok_iff, Except.ok.injEq, Prod.mk.injEq] at parsed
   obtain ⟨⟨values, suffix⟩, valuesRead, ⟨u, trailing⟩, checked, rfl, rfl⟩ := parsed
   obtain ⟨unique, rfl⟩ := (Encoding.ByteReader.require_ok_iff ..).mp checked
-  obtain ⟨encoded, written, same⟩ := encodeItems_of_items encodeExtension readExtension
+  obtain ⟨encoded, written, same⟩ :=
+    encodePrefixedEntries_of_prefixedEntries encodeExtension readExtension
     (fun _ _ _ accepted => encodeExtension_of_readExtension accepted) valuesRead
   refine ⟨encoded, ?_, same⟩
   simp [encodeExtensions, Base.ensure, unique, written]
 
 /-- Every accepted vector of identifiers reconstructs its exact length-prefixed encoding. -/
-theorem encodeCodePoints_of_items {width minimum maximum : Nat} {input rest : List UInt8}
+theorem encodeCodePoints_of_prefixedEntries {width minimum maximum : Nat} {input rest : List UInt8}
     {values : List CodePoint}
-    (parsed : items width minimum maximum codePoint input = .ok (values, rest)) :
+    (parsed : prefixedEntries width minimum maximum codePoint input = .ok (values, rest)) :
     ∃ encoded, encodeCodePoints width minimum maximum values = .ok encoded ∧
       input = encoded ++ rest := by
-  apply encodeItems_of_items
+  apply encodePrefixedEntries_of_prefixedEntries
     (fun value : CodePoint => .ok ((Base.ByteOrder.toBE 2 value.val).toList))
     codePoint _ parsed
   intro data value trailing read
@@ -313,7 +315,7 @@ theorem encodeBody_of_readBody {hashLength : Nat} {kind : UInt8} {input rest : L
       require (version = 0x0303) .legacyVersion a >>= fun (_, b) =>
       vector 32 b >>= fun (random, c) =>
       blob 1 0 32 c >>= fun (session, d) =>
-      items 2 2 65534 codePoint d >>= fun (suites, e) =>
+      prefixedEntries 2 2 65534 codePoint d >>= fun (suites, e) =>
       bytes 2 e >>= fun (compression, f) =>
       require (compression = [1, 0]) .constant f >>= fun (_, g) =>
       readExtensions 7 g >>= fun (extensions, h) =>
@@ -327,7 +329,8 @@ theorem encodeBody_of_readBody {hashLength : Nat} {kind : UInt8} {input rest : L
     obtain ⟨rfl, rfl⟩ := (Encoding.ByteReader.require_ok_iff ..).mp versionCheck
     obtain ⟨rfl, rfl⟩ := (Encoding.ByteReader.require_ok_iff ..).mp compressionCheck
     obtain ⟨encodedSession, sessionWritten, sessionSame⟩ := encodeBlob_of_blob sessionRead
-    obtain ⟨encodedSuites, suitesWritten, suitesSame⟩ := encodeCodePoints_of_items suitesRead
+    obtain ⟨encodedSuites, suitesWritten, suitesSame⟩ :=
+      encodeCodePoints_of_prefixedEntries suitesRead
     obtain ⟨encodedExtensions, extensionsWritten, extensionsSame⟩ :=
       encodeExtensions_of_readExtensions extensionsRead
     refine ⟨rfl, [3, 3] ++ random.toList ++ encodedSession ++ encodedSuites ++
@@ -401,14 +404,14 @@ theorem encodeBody_of_readBody {hashLength : Nat} {kind : UInt8} {input rest : L
     have sameKind : kind = 11 := UInt8.toNat_inj.mp tag
     subst kind
     change (blob 1 0 255 input >>= fun (context, suffix) =>
-      items 3 0 (2 ^ 24 - 1) readCertificateEntry suffix >>= fun (entries, trailing) =>
+      prefixedEntries 3 0 (2 ^ 24 - 1) readCertificateEntry suffix >>= fun (entries, trailing) =>
         .ok (.certificate ⟨context.toByteArray, entries⟩, trailing)) = .ok (message, rest) at parsed
     simp only [bind_ok_iff, Except.ok.injEq, Prod.mk.injEq] at parsed
     obtain ⟨⟨context, suffix⟩, contextRead, ⟨entries, trailing⟩, entriesRead, rfl, rfl⟩ := parsed
     dsimp only at entriesRead ⊢
     obtain ⟨encodedContext, contextWritten, contextSame⟩ := encodeBlob_of_blob contextRead
     obtain ⟨encodedEntries, entriesWritten, entriesSame⟩ :=
-      encodeItems_of_items encodeCertificateEntry readCertificateEntry
+      encodePrefixedEntries_of_prefixedEntries encodeCertificateEntry readCertificateEntry
         (fun _ _ _ accepted => encodeCertificateEntry_of_readCertificateEntry accepted) entriesRead
     refine ⟨rfl, encodedContext ++ encodedEntries, ?_, ?_⟩
     · simp [encodeBody, contextWritten, entriesWritten]

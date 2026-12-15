@@ -42,7 +42,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.6"
           enable-cache: false
@@ -162,6 +162,12 @@ jobs:
           path: .lake/build/lib/libEthLib_LeanVMDeps.a
           key: ethlib-leanvm-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Cryptography/Exports/LeanXmss.lean', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py', 'scripts/mathlib_cache.py') }}
 
+      # Check every generated binding file, the C constructor tags among them, before the extension builds.
+      - name: binding contract
+        run: |
+          lake exe gen-bindings --check
+          lake build --wfail GenBindingsTest
+
       - name: build the gas coverage runner
         run: |
           bash scripts/build_timing_report.sh run gas_coverage_build "$BUILD_TIMING_RESULTS" -- lake build --wfail gas-coverage
@@ -270,7 +276,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.6"
           enable-cache: false
@@ -411,7 +417,7 @@ jobs:
           fetch-depth: 2
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.6"
           enable-cache: false
@@ -516,11 +522,6 @@ jobs:
         run: >-
           bash scripts/build_timing_report.sh run exports_build "$BUILD_TIMING_RESULTS" --
           lake build --wfail Exports LeanVMExports
-
-      # The C docstrings, the contract and the type stub must match the Lean docstrings and codes.
-      - name: binding contract
-        if: ${{ !cancelled() }}
-        run: lake exe gen-bindings --check
 
       # The Unicode table in Lean must match the pinned UnicodeData.txt.
       - name: unicode table
@@ -784,7 +785,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.6"
           enable-cache: false
@@ -818,6 +819,15 @@ jobs:
         env:
           ETHLIB_SKIP_LAKE: "1"
         run: bash scripts/build_timing_report.sh run bindings_build "$BUILD_TIMING_RESULTS" -- uv sync --frozen --extra test
+
+      # A checkout can hide files missing from the temporary directory used for wheel tests.
+      - name: check the wheel test inputs
+        if: matrix.python == '3.12'
+        env:
+          PYTEST_ADDOPTS: >-
+            bindings/python/tests/consensus/test_rejections.py
+            bindings/python/tests/kzg/test_trusted_setup.py::test_length
+        run: uv run --no-sync bash scripts/test_wheel.sh "$PWD"
 
       # One test process per core, and the 25 slowest tests in the log.
       # An idle process takes queued tests from a busy one, so a few long consensus cases do not run alone at the end.
@@ -925,6 +935,13 @@ jobs:
           ETHLIB_ARCHIVES: ${{ runner.temp }}/archives
         run: uv run --no-sync pytest -m archive bindings/python/tests/kzg/test_trusted_setup.py
 
+      # The 38 EIP-3076 interchange tests of eth-clients, against their flags for the minimal strategy.
+      - name: slashing protection interchange
+        if: matrix.python == '3.12'
+        env:
+          ETHLIB_ARCHIVES: ${{ runner.temp }}/archives
+        run: uv run --no-sync pytest -m archive bindings/python/tests/consensus/test_slashing_protection.py
+
       # The generators rewrite every case, so a changed vector shows up as a diff.
       - name: unchanged vectors
         run: git diff --exit-code -- tests/cryptography
@@ -964,7 +981,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.6"
           enable-cache: false
@@ -1003,7 +1020,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.6"
           enable-cache: false
@@ -1069,7 +1086,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.6"
           enable-cache: false
@@ -1094,7 +1111,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.6"
           enable-cache: false
@@ -1156,7 +1173,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.6"
           enable-cache: false

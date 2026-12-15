@@ -536,11 +536,11 @@ private theorem Tracked.onTickPerSlot {config : Config} {timeMs : UInt64}
       (by rw [states, updateCheckpoints_blockStates])
 
 /-- The catch-up loop keeps the store tracked. -/
-private theorem Tracked.catchUp {config : Config} {tickSlot : Slot} {start : Store preset}
+private theorem Tracked.tickToSlot {config : Config} {tickSlot : Slot} {start : Store preset}
     (tracked : start.Tracked config anchorState anchorBlock)
-    (caught : Store.catchUp config start tickSlot = .ok after) :
+    (caught : Store.tickToSlot config start tickSlot = .ok after) :
     after.Tracked config anchorState anchorBlock :=
-  catchUp_preserves (P := fun s => s.Tracked config anchorState anchorBlock)
+  tickToSlot_preserves (P := fun s => s.Tracked config anchorState anchorBlock)
     (fun tracked tick => tracked.onTickPerSlot tick) tracked caught
 
 /-- A tick keeps the store tracked. -/
@@ -549,7 +549,7 @@ private theorem Tracked.onTick {config : Config} {timeMs : UInt64}
     (ticked : store.onTick config timeMs =
       .ok after) : after.Tracked config anchorState anchorBlock := by
   obtain ⟨_, caught, -, caughtUp, ticked⟩ := onTick_ok ticked
-  exact (tracked.catchUp caughtUp).onTickPerSlot ticked
+  exact (tracked.tickToSlot caughtUp).onTickPerSlot ticked
 
 end Store
 
@@ -648,23 +648,24 @@ private theorem Store.ReachableAt.tracked
     store.Tracked config anchorState anchorBlock := by
   induction reachable with
   | @anchor st made =>
-    obtain ⟨anchorRoot, hashed, -, stateHeld, justified, finalized, unrealizedJustified,
-      unrealizedFinalized⟩ := getForkchoiceStore_anchor made
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok made
     obtain ⟨anchorRoot', hashed', justifications⟩ :=
       getForkchoiceStore_unrealizedJustifications made
     have anchored : ∀ (field : BeaconState preset fork → Checkpoint) (checkpoint : Checkpoint),
-        checkpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩ →
+        checkpoint = ⟨getCurrentEpoch anchorState, anchorRun.anchorRoot⟩ →
         st.Traced config anchorState anchorBlock field checkpoint := by
       rintro field checkpoint rfl
-      exact .inl ⟨rfl, hashed⟩
-    refine ⟨anchored _ _ justified, anchored _ _ finalized, anchored _ _ unrealizedJustified,
-      anchored _ _ unrealizedFinalized, ?_⟩
+      exact .inl ⟨rfl, anchorRun.anchorRootOk⟩
+    refine ⟨anchored _ _ anchorRun.justifiedCheckpointOk,
+      anchored _ _ anchorRun.finalizedCheckpointOk,
+      anchored _ _ anchorRun.unrealizedJustifiedCheckpointOk,
+      anchored _ _ anchorRun.unrealizedFinalizedCheckpointOk, ?_⟩
     intro root checkpoint found
     rw [justifications, getElem?_insert_root] at found
     by_cases same : anchorRoot' = root
     · simp only [same, ↓reduceIte, Option.some.injEq] at found
-      have rootEq : anchorRoot = root := Except.ok.inj (hashed.symm.trans (same ▸ hashed'))
-      exact .inl ⟨by rw [← found], rootEq ▸ stateHeld⟩
+      have rootEq : anchorRun.anchorRoot = root := anchorRun.anchorRoot_eq (same ▸ hashed')
+      exact .inl ⟨by rw [← found], rootEq ▸ anchorRun.blockStatesOk⟩
     · simp [same] at found
   | tick _ ticked ih => exact ih.onTick ticked
   | block previous added ih => exact ih.onBlock previous added
@@ -1099,7 +1100,7 @@ private theorem finalized_advance_bound {state after : BeaconState preset fork} 
       after.finalizedCheckpoint.epoch.toNat + 2 ≤ (getCurrentEpoch after).toNat := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps advanced
   have frame := frame_processSlot run.cachedOk
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · -- Crossing the boundary adds the second epoch of age to the pull-up bound.
     obtain ⟨justified, pulled, rest⟩ := processEpoch_frame epochedOk
     have cachedBound : run.cached.finalizedCheckpoint.epoch.toNat ≤ base ∨
@@ -1343,10 +1344,10 @@ private theorem resetAge_forward {store : Store preset}
       ResetAge (getCurrentEpoch anchorState).toNat store (computeEpochAtSlot preset current) := by
   induction forward with
   | anchor made =>
-    obtain ⟨r, _, _, _, _, hf, _, hu⟩ := getForkchoiceStore_anchor made
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok made
     refine ⟨anchorState.slot, getCurrentSlot_getForkchoiceStore positive made, ?_⟩
     unfold ResetAge
-    rw [hf, hu]
+    rw [anchorRun.finalizedCheckpointOk, anchorRun.unrealizedFinalizedCheckpointOk]
     exact ⟨.inl (Nat.le_refl _), .inl (Nat.le_refl _)⟩
   | tick _ le tick ih =>
     obtain ⟨current, clock, h⟩ := ih
@@ -1451,13 +1452,13 @@ theorem Store.ForwardReachable.finalized_epoch_add_two_le
       rootEpoch.toNat ≤ store.finalizedCheckpoint.epoch.toNat ∧
       store.finalizedCheckpoint.epoch.toNat + 2 ≤ epoch.toNat := by
   have reached := forward.reachable
-  obtain ⟨anchorRoot, anchorHash, -, -, -, anchorFinal, -⟩ := getForkchoiceStore_anchor anchored
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
   -- At or below the anchor epoch the finality is the anchor's.
   have later : getCurrentEpoch anchorState < store.finalizedCheckpoint.epoch := by
     refine UInt64.not_le.mp fun atAnchor => other ?_
     obtain ⟨epochEq, rootHash⟩ := reached.finalized_eq_anchor_of_epoch_le atAnchor
-    rw [anchorHash, Except.ok.injEq] at rootHash
-    rw [anchorFinal]
+    have rootEq := anchorRun.anchorRoot_eq rootHash
+    rw [anchorRun.finalizedCheckpointOk]
     cases h : store.finalizedCheckpoint
     simp_all
   have lagged := (forward.finalized_add_two_le_or_anchor sound slots epochOk).resolve_right
@@ -1548,7 +1549,8 @@ theorem Store.ForwardReachable.pulledUpHeadState_fork {store : Store preset}
     (epochOk : store.getCurrentStoreEpoch config = .ok epoch)
     -- Every slot up to the current epoch comes before the next fork epoch.
     (before : ∀ slot : Slot, slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ epoch.toNat →
-      ∀ next ∈ config.nextFork fork, slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+      ∀ next ∈ config.nextConsensusFork fork,
+        slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (stateOk : store.getPulledUpHeadState config head = .ok state) :
     state.fork = fork := by
   simp only [Store.getPulledUpHeadState, epochOk, bind_ok_iff] at stateOk
@@ -1572,7 +1574,7 @@ theorem Store.ForwardReachable.pulledUpHeadState_fork_of_horizon {store : Store 
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) {horizon : Epoch}
     -- The next fork, if any, starts after the horizon.
-    (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (window : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     -- The epoch of the store is within the horizon.
     (bounded : ∀ epoch, store.getCurrentStoreEpoch config = .ok epoch → epoch ≤ horizon)
     {head : Root} {state : ForkedBeaconState preset}
@@ -1597,7 +1599,7 @@ theorem Store.ForwardReachable.pulledUpHeadState_fork_of_epoch {store : Store pr
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) {epoch : Epoch}
     -- The next fork, if any, starts after the epoch.
-    (window : ∀ next ∈ config.nextFork fork, epoch.toNat < next.2.toNat)
+    (window : ∀ next ∈ config.nextConsensusFork fork, epoch.toNat < next.2.toNat)
     (epochOk : store.getCurrentStoreEpoch config = .ok epoch)
     {head : Root} {state : ForkedBeaconState preset}
     (stateOk : store.getPulledUpHeadState config head = .ok state) :
@@ -1759,8 +1761,10 @@ private theorem origins_forward {store : Store preset}
   induction forward with
   | anchor made =>
     refine ⟨anchorState.slot, getCurrentSlot_getForkchoiceStore slots made, ?_⟩
-    obtain ⟨root, hashed, _, _, justified, _, pending, _⟩ := getForkchoiceStore_anchor made
-    exact ⟨.inl ⟨root, hashed, justified⟩, .inl ⟨root, hashed, pending⟩⟩
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok made
+    exact ⟨.inl ⟨anchorRun.anchorRoot, anchorRun.anchorRootOk, anchorRun.justifiedCheckpointOk⟩,
+      .inl ⟨anchorRun.anchorRoot, anchorRun.anchorRootOk,
+        anchorRun.unrealizedJustifiedCheckpointOk⟩⟩
   | tick _ le tick ih =>
     obtain ⟨old, clock, oldJ, oldU⟩ := ih
     obtain ⟨current, currentOk, slotLe, same, justified, _⟩ :=

@@ -5,12 +5,16 @@ public import EthLib.Cryptography.Proofs.Bls.Security.DepositGame
 public import EthLib.Cryptography.Proofs.Bls.Security.DepositReduction
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiDeposit
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiDepositBytes
+public import EthLib.Cryptography.Proofs.Bls.Security.MultiDepositLog
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiKey
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiKeyBytes
+public import EthLib.Cryptography.Proofs.Bls.Security.MultiKeyLog
 public import EthLib.Cryptography.Proofs.Bls.Security.PopBound
 public import EthLib.Cryptography.Proofs.Bls.Security.PopByteGame
 public import EthLib.Cryptography.Proofs.Bls.Security.PopEager
 public import EthLib.Cryptography.Proofs.Bls.Security.PopExtract
+public import EthLib.Cryptography.Proofs.Bls.Security.PopMulti
+public import EthLib.Cryptography.Proofs.Bls.Security.PopMultiBytes
 public import EthLib.Cryptography.Proofs.Bls.Security.PopReduction
 public import EthLib.Cryptography.Proofs.Bls.Security.PopRefinement
 public import EthLib.Cryptography.Proofs.Bls.Security.PopWins

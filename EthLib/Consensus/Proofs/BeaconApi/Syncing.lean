@@ -52,7 +52,7 @@ theorem syncingStatus_eq {config : Config} {store : Store preset}
     (clock : store.getCurrentSlot config = .ok current) :
     syncingStatus config store optimistic isSyncing elOffline =
       .ok { headSlot := block.slot, syncDistance := syncDistance current block.slot, isSyncing,
-            isOptimistic := isNodeExecutionOptimistic optimistic head, elOffline } := by
+            isOptimistic := isNodeExecutionOptimistic config optimistic head, elOffline } := by
   simp [syncingStatus, headed, known, clock, Except.mapError, bind, Except.bind, pure,
     Except.pure]
 

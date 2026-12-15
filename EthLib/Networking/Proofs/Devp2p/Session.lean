@@ -31,45 +31,45 @@ theorem DisconnectReason.toNat_of_ofNat? {n : Nat} {reason : DisconnectReason}
   split at h <;> cases h <;> rfl
 
 /-- Before the peer's Hello, a frame whose ID is neither Hello nor Disconnect is rejected. -/
-theorem receive_beforeHello {length : Capability → Nat} {ours : Hello}
+theorem receiveFrame_beforeHello {length : Capability → Nat} {ours : Hello}
     {remote : Cryptography.Secp256k1.Point} {frameData rest : ByteArray} {id : Nat}
     (split : splitFrame frameData = .ok (id, rest)) (notHello : id ≠ 0x00)
     (notDisconnect : id ≠ 0x01) :
-    receive length ours (.awaitHello remote) frameData = .error (.beforeHello id) := by
+    receiveFrame length ours (.awaitHello remote) frameData = .error (.beforeHello id) := by
   have hc : (id != 0x00 && id != 0x01) = true := by simpa using ⟨notHello, notDisconnect⟩
-  simp only [receive, split, Except.mapError, bind, Except.bind, hc, ↓reduceIte]
+  simp only [receiveFrame, split, Except.mapError, bind, Except.bind, hc, ↓reduceIte]
   rfl
 
 /-- Before the peer's Hello, a Hello with the key of the handshake opens the session.
 
 The session holds the shared capabilities with their IDs, and the Snappy flag of both versions. -/
-theorem receive_hello_active {length : Capability → Nat} {ours theirs : Hello}
+theorem receiveFrame_hello_active {length : Capability → Nat} {ours theirs : Hello}
     {remote : Cryptography.Secp256k1.Point} {data frame : ByteArray}
     (encoded : encode (Message.hello theirs).toItem = .ok data)
     (framed : encodeMessage false (.hello theirs) = .ok frame)
     (named : theirs.nodeId = Rlpx.encodePublicKey remote) :
-    receive length ours (.awaitHello remote) frame =
+    receiveFrame length ours (.awaitHello remote) frame =
       .ok (.active ours theirs (snappyEnabled ours.protocolVersion theirs.protocolVersion)
-        (negotiate length ours.capabilities theirs.capabilities),
+        (sharedMessageOffsets length ours.capabilities theirs.capabilities),
         some (.p2p (.hello theirs)), []) := by
   obtain ⟨rest, hs, hb⟩ := decodeBody_encodeMessage_false encoded framed
   simp only [Message.id] at hs hb
-  simp only [receive, hs, hb, Except.mapError, bind, Except.bind, named]
+  simp only [receiveFrame, hs, hb, Except.mapError, bind, Except.bind, named]
   rfl
 
 /-- Before the peer's Hello, a Hello that names another key than the handshake's closes the session.
 
 The session sends a Disconnect for an unexpected identity, `0x09`, and reports no message. -/
-theorem receive_hello_unexpectedIdentity {length : Capability → Nat} {ours theirs : Hello}
+theorem receiveFrame_hello_unexpectedIdentity {length : Capability → Nat} {ours theirs : Hello}
     {remote : Cryptography.Secp256k1.Point} {data frame : ByteArray}
     (encoded : encode (Message.hello theirs).toItem = .ok data)
     (framed : encodeMessage false (.hello theirs) = .ok frame)
     (other : theirs.nodeId ≠ Rlpx.encodePublicKey remote) :
-    receive length ours (.awaitHello remote) frame =
+    receiveFrame length ours (.awaitHello remote) frame =
       .ok (.closed (some 0x09), none, [.sendDisconnect .unexpectedIdentity]) := by
   obtain ⟨rest, hs, hb⟩ := decodeBody_encodeMessage_false encoded framed
   simp only [Message.id] at hs hb
-  simp only [receive, hs, hb, Except.mapError, bind, Except.bind, other]
+  simp only [receiveFrame, hs, hb, Except.mapError, bind, Except.bind, other]
   rfl
 
 /-- After the recipient's handshake, a Hello that names another key than `auth` closes the session.
@@ -77,7 +77,7 @@ theorem receive_hello_unexpectedIdentity {length : Capability → Nat} {ours the
 The key that the session keeps is the one that `initiator-pubk` of `auth` encodes.
 
 The session sends a Disconnect for an unexpected identity, `0x09`. -/
-theorem receive_hello_of_respond {length : Capability → Nat} {ours theirs : Hello}
+theorem receiveFrame_hello_of_respond {length : Capability → Nat} {ours theirs : Hello}
     {keys : Rlpx.Keys} {sealing : Rlpx.Sealing} {auth ack data frame : ByteArray}
     {remote : Cryptography.Secp256k1.Point} {secrets : Rlpx.Secrets}
     (responded : Rlpx.respond keys sealing auth = .ok (ack, remote, secrets))
@@ -86,11 +86,11 @@ theorem receive_hello_of_respond {length : Capability → Nat} {ours theirs : He
     ∃ msg remoteEphemeral,
       Rlpx.readAuth keys.staticKey auth = .ok (msg, remote, remoteEphemeral) ∧
       (theirs.nodeId ≠ msg.initiatorPubkey →
-        receive length ours (.awaitHello remote) frame =
+        receiveFrame length ours (.awaitHello remote) frame =
           .ok (.closed (some 0x09), none, [.sendDisconnect .unexpectedIdentity])) := by
   obtain ⟨msg, remoteEphemeral, read, named, -⟩ := Rlpx.exists_readAuth_of_respond responded
   exact ⟨msg, remoteEphemeral, read, fun other =>
-    receive_hello_unexpectedIdentity encoded framed (named ▸ other)⟩
+    receiveFrame_hello_unexpectedIdentity encoded framed (named ▸ other)⟩
 
 /-- Among ID blocks that do not overlap, the search for an ID finds the block that holds it. -/
 private theorem find?_of_pairwise {length : Capability → Nat} :
@@ -109,19 +109,20 @@ private theorem find?_of_pairwise {length : Capability → Nat} :
       exact find?_of_pairwise disjoint.2 member low high
 
 /-- An ID that a shared capability holds routes to that capability, at its relative ID. -/
-theorem route_negotiate {length : Capability → Nat} {ours theirs : List Capability}
+theorem route_sharedMessageOffsets {length : Capability → Nat} {ours theirs : List Capability}
     {capability : Capability} {base i : Nat}
-    (member : (capability, base) ∈ negotiate length ours theirs) (within : i < length capability) :
-    route length (negotiate length ours theirs) (base + i) = some (capability, i) := by
-  rw [route, find?_of_pairwise (pairwise_negotiate length ours theirs) member (by simp)
+    (member : (capability, base) ∈ sharedMessageOffsets length ours theirs)
+    (within : i < length capability) :
+    route length (sharedMessageOffsets length ours theirs) (base + i) = some (capability, i) := by
+  rw [route, find?_of_pairwise (pairwise_sharedMessageOffsets length ours theirs) member (by simp)
     (by simpa using within)]
   simp
 
 /-- Two IDs that route to one capability and relative ID are equal. -/
 theorem route_injective {length : Capability → Nat} {ours theirs : List Capability}
     {first second : Nat} {target : Capability × Nat}
-    (routedFirst : route length (negotiate length ours theirs) first = some target)
-    (routedSecond : route length (negotiate length ours theirs) second = some target) :
+    (routedFirst : route length (sharedMessageOffsets length ours theirs) first = some target)
+    (routedSecond : route length (sharedMessageOffsets length ours theirs) second = some target) :
     first = second := by
   simp only [route, Option.map_eq_some_iff] at routedFirst routedSecond
   obtain ⟨e₁, h₁, rfl⟩ := routedFirst
@@ -133,8 +134,8 @@ theorem route_injective {length : Capability → Nat} {ours theirs : List Capabi
   simp only [Bool.and_eq_true, decide_eq_true_eq] at p₁ p₂
   simp only [Prod.mk.injEq] at he
   -- The negotiated capabilities are distinct, so one capability names one entry.
-  have nodup : ((negotiate length ours theirs).map Prod.fst).Nodup := by
-    rw [map_fst_negotiate]
+  have nodup : ((sharedMessageOffsets length ours theirs).map Prod.fst).Nodup := by
+    rw [map_fst_sharedMessageOffsets]
     exact (pairwise_sharedCapabilities ours theirs).imp fun {a b} hab (e : a = b) =>
       List.lt_irrefl _ (e ▸ hab)
   have := List.inj_on_of_nodup_map nodup m₂ m₁ he.1
@@ -143,34 +144,36 @@ theorem route_injective {length : Capability → Nat} {ours theirs : List Capabi
 
 /-- Both peers route every ID the same way, since both negotiate the same IDs. -/
 theorem route_comm (length : Capability → Nat) (ours theirs : List Capability) :
-    route length (negotiate length ours theirs) = route length (negotiate length theirs ours) := by
-  rw [negotiate_comm]
+    route length (sharedMessageOffsets length ours theirs) =
+      route length (sharedMessageOffsets length theirs ours) := by
+  rw [sharedMessageOffsets_comm]
 
 /-- No ID below `0x10` routes to a shared capability. -/
-theorem route_negotiate_of_lt {length : Capability → Nat} {ours theirs : List Capability} {id : Nat}
+theorem route_sharedMessageOffsets_of_lt {length : Capability → Nat}
+    {ours theirs : List Capability} {id : Nat}
     (below : id < BASE_PROTOCOL_LENGTH) :
-    route length (negotiate length ours theirs) id = none := by
+    route length (sharedMessageOffsets length ours theirs) id = none := by
   simp only [route, Option.map_eq_none_iff, List.find?_eq_none, Bool.and_eq_true,
     decide_eq_true_eq, not_and, Nat.not_lt]
   intro p hp hle
-  have := base_le_of_mem_negotiate hp
+  have := base_le_of_mem_sharedMessageOffsets hp
   omega
 
 /-- In an active session, a Ping yields exactly one Pong and leaves the session as it was. -/
-theorem receive_ping {length : Capability → Nat} {ours mine theirs : Hello} {snappy : Bool}
+theorem receiveFrame_ping {length : Capability → Nat} {ours mine theirs : Hello} {snappy : Bool}
     {offsets : List (Capability × Nat)} {frame : ByteArray}
     (framed : encodeMessage snappy .ping = .ok frame) :
-    receive length ours (.active mine theirs snappy offsets) frame =
+    receiveFrame length ours (.active mine theirs snappy offsets) frame =
       .ok (.active mine theirs snappy offsets, some (.p2p .ping), [.sendPong]) := by
   obtain ⟨rest, hs, hb⟩ := decodeBody_encodeMessage (data := ⟨#[0xc0]⟩) rfl (by decide) framed
   simp only [Message.id] at hs hb
-  simp only [receive, hs, hb, Except.mapError, bind, Except.bind]
+  simp only [receiveFrame, hs, hb, Except.mapError, bind, Except.bind]
   rfl
 
 /-- After a Disconnect, every frame is rejected. -/
-theorem receive_closed (length : Capability → Nat) (ours : Hello) (reason : Option Nat)
+theorem receiveFrame_closed (length : Capability → Nat) (ours : Hello) (reason : Option Nat)
     (frameData : ByteArray) :
-    receive length ours (.closed reason) frameData = .error .closed := by
+    receiveFrame length ours (.closed reason) frameData = .error .closed := by
   rfl
 
 /-- Two errors with one code come from one constructor. -/

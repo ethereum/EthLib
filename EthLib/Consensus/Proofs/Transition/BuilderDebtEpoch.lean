@@ -25,26 +25,7 @@ private theorem owedBy_shiftPayments {index : BuilderIndex}
     owedBy index ((shiftPayments payments).elements.toList.map (·.withdrawal)) =
       owedBy index ((payments.elements.toList.drop preset.SLOTS_PER_EPOCH.toNat).map
         (·.withdrawal)) := by
-  have split : (shiftPayments payments).elements.toList =
-      payments.elements.toList.drop preset.SLOTS_PER_EPOCH.toNat ++
-        List.replicate preset.SLOTS_PER_EPOCH.toNat BuilderPendingPayment.empty := by
-    apply List.ext_getElem (by simp; omega)
-    intro position inside _
-    simp only [Vector.length_toList] at inside
-    rw [Vector.getElem_toList, List.getElem_append]
-    split
-    · rename_i early
-      simp only [List.length_drop, Vector.length_toList] at early
-      have := getElem_shiftPayments_early payments
-        (by omega : position < preset.SLOTS_PER_EPOCH.toNat)
-      simp only [List.getElem_drop, Vector.getElem_toList,
-        Nat.add_comm preset.SLOTS_PER_EPOCH.toNat position]
-      exact this
-    · rename_i late
-      simp only [List.length_drop, Vector.length_toList] at late
-      simp only [List.getElem_replicate]
-      exact getElem_shiftPayments_late payments (by omega) inside
-  rw [split, List.map_append, owedBy_append]
+  rw [shiftPayments_elements_toList, List.map_append, owedBy_append]
   simp [owedBy, BuilderPendingPayment.empty]
 
 private theorem saturatingSub_succ {epoch : UInt64} (noWrap : epoch + 1 ≠ 0) :

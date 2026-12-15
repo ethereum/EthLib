@@ -53,7 +53,8 @@ theorem output_invalidInputLength (data : ByteArray) (h : data.size ≠ INPUT_BY
   simp [output, Base.exactBytes_of_size_ne _ h, bind, Except.bind]
 
 /-- A flag byte above `1` is rejected. -/
-theorem readFlag_invalid (flag : UInt8) (hf : 1 < flag) : readFlag flag = .error (.invalidFlag flag) := by
+theorem readFlag_invalid (flag : UInt8) (hf : 1 < flag) :
+    readFlag flag = .error (.invalidFlag flag) := by
   unfold readFlag
   split
   -- A flag of `0` or `1` contradicts `1 < flag`.
@@ -161,11 +162,13 @@ private theorem foldr_bytes_toNat (l : List UInt8) (hl : l.length ≤ 8) :
 theorem readWord_toNat (input : Input) (offset : Nat) (h : offset + 8 ≤ INPUT_BYTES) :
     (readWord input offset h).toNat =
       input[offset].toNat + 2 ^ 8 * input[offset + 1].toNat + 2 ^ 16 * input[offset + 2].toNat +
-      2 ^ 24 * input[offset + 3].toNat + 2 ^ 32 * input[offset + 4].toNat + 2 ^ 40 * input[offset + 5].toNat +
+      2 ^ 24 * input[offset + 3].toNat + 2 ^ 32 * input[offset + 4].toNat +
+      2 ^ 40 * input[offset + 5].toNat +
       2 ^ 48 * input[offset + 6].toNat + 2 ^ 56 * input[offset + 7].toNat := by
   -- The 8 bytes as a list, with plain indices.
-  have key : readWord input offset h = [input[offset], input[offset + 1], input[offset + 2], input[offset + 3],
-      input[offset + 4], input[offset + 5], input[offset + 6], input[offset + 7]].foldr
+  have key : readWord input offset h =
+      [input[offset], input[offset + 1], input[offset + 2], input[offset + 3],
+        input[offset + 4], input[offset + 5], input[offset + 6], input[offset + 7]].foldr
       (fun (b : UInt8) (acc : UInt64) => b.toUInt64 ||| acc <<< 8) 0 := rfl
   rw [key, (foldr_bytes_toNat _ (by simp)).1]
   simp only [List.foldr]
@@ -184,7 +187,8 @@ private theorem shiftLeft_or_byte_toNat (acc : UInt32) (x : UInt8) (hacc : acc.t
 /-- The rounds field is read big-endian, EIP-152 Specification. -/
 theorem readRounds_toNat (input : Input) :
     (readRounds input).toNat =
-      2 ^ 24 * input[0].toNat + 2 ^ 16 * input[1].toNat + 2 ^ 8 * input[2].toNat + input[3].toNat := by
+      2 ^ 24 * input[0].toNat + 2 ^ 16 * input[1].toNat +
+      2 ^ 8 * input[2].toNat + input[3].toNat := by
   have key : readRounds input = [input[0], input[1], input[2], input[3]].foldl
       (fun (acc : UInt32) (b : UInt8) => (acc <<< 8) ||| b.toUInt32) 0 := rfl
   have := input[0].toNat_lt
@@ -200,7 +204,8 @@ theorem readRounds_toNat (input : Input) :
       2 ^ 8 * input[0].toNat + input[1].toNat := by
     rw [shiftLeft_or_byte_toNat _ _ (by omega), r0]
   have r2 : ((((0 : UInt32) <<< 8 ||| input[0].toUInt32) <<< 8 ||| input[1].toUInt32) <<< 8 |||
-      input[2].toUInt32).toNat = 2 ^ 16 * input[0].toNat + 2 ^ 8 * input[1].toNat + input[2].toNat := by
+      input[2].toUInt32).toNat =
+      2 ^ 16 * input[0].toNat + 2 ^ 8 * input[1].toNat + input[2].toNat := by
     rw [shiftLeft_or_byte_toNat _ _ (by omega), r1]
     omega
   rw [shiftLeft_or_byte_toNat _ _ (by omega), r2]
@@ -257,7 +262,8 @@ theorem writeState_word (h : Vector UInt64 8) (i : Fin 8) :
   omega
 
 /-- The flag byte decodes to `f` exactly when it is `1` for true or `0` for false. -/
-theorem readFlag_ok_iff (flag : UInt8) (f : Bool) : readFlag flag = .ok f ↔ flag = if f then 1 else 0 := by
+theorem readFlag_ok_iff (flag : UInt8) (f : Bool) :
+    readFlag flag = .ok f ↔ flag = if f then 1 else 0 := by
   constructor
   · intro h
     unfold readFlag at h
@@ -319,5 +325,54 @@ theorem blake2f_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArray) :
 theorem Blake2fError.code_injective (e₁ e₂ : Blake2fError) (h : e₁.code = e₂.code) :
     e₁.ctorIdx = e₂.ctorIdx := by
   code_injective Blake2fError.code
+
+/-! ## The rounds price -/
+
+/-- An input that is not 213 bytes long has price zero. -/
+theorem gasCost_of_size_ne (data : ByteArray) (h : data.size ≠ INPUT_BYTES) :
+    gasCost data = 0 := by
+  simp [gasCost, Base.exactBytes?_of_size_ne h]
+
+/-- A byte of a 213-byte input is that byte of its array, read with a default it never uses. -/
+private theorem input_getElem_eq_getD (data : ByteArray) (h : data.size = INPUT_BYTES)
+    (i : Nat) (hi : i < INPUT_BYTES) :
+    (⟨data.data, h⟩ : Input)[i]'hi = data.data.getD i 0 := by
+  have hlt : i < data.data.size := by
+    simpa only [ByteArray.size_data, h] using hi
+  rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hlt, Option.getD_some]
+  rfl
+
+/-- The price of a 213-byte input is the gas per round times bytes 0 to 3, read big-endian.
+
+Any other input has price zero. -/
+theorem gasCost_eq (data : ByteArray) :
+    gasCost data =
+      if data.size = INPUT_BYTES then
+        GAS_PER_ROUND * (2 ^ 24 * (data.data.getD 0 0).toNat +
+          2 ^ 16 * (data.data.getD 1 0).toNat + 2 ^ 8 * (data.data.getD 2 0).toNat +
+          (data.data.getD 3 0).toNat)
+      else 0 := by
+  by_cases h : data.size = INPUT_BYTES
+  · rw [ite_eq_left h, gasCost_of_size data h, readRounds_toNat]
+    simp only [input_getElem_eq_getD]
+  · rw [ite_eq_right h, gasCost_of_size_ne data h]
+
+/-- The price fits in an unsigned 32-bit word.
+
+It does because the rounds field has 4 bytes and EIP-152 charges one gas per round. -/
+theorem gasCost_lt_two_pow_32 (data : ByteArray) : gasCost data < 2 ^ 32 := by
+  by_cases h : data.size = INPUT_BYTES
+  · rw [gasCost_of_size data h, GAS_PER_ROUND, Nat.one_mul]
+    exact (readRounds ⟨data.data, h⟩).toNat_lt
+  · rw [gasCost_of_size_ne data h]
+    exact Nat.two_pow_pos _
+
+/-! ## The output size -/
+
+/-- A call that succeeds returns 64 bytes. -/
+theorem blake2f_ok_size {data : ByteArray} {gas : Nat} {out : ByteArray}
+    (h : blake2f data gas = .ok out) : out.size = OUTPUT_BYTES := by
+  obtain ⟨-, -, -, -, rfl⟩ := (blake2f_eq_ok_iff data gas out).mp h
+  simp [ByteArray.size]
 
 end EthLib.Execution.Evm.Precompiles.Blake2f

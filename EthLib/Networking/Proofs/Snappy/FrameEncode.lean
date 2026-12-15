@@ -82,9 +82,9 @@ theorem length_encodeChunks_le (data : List UInt8) (fuel : Nat) :
 
 /-- The stream of the encoder is no longer than the stream of uncompressed chunks. -/
 theorem size_encodeFrames_le (d : ByteArray) :
-    (encodeFrames d).size ≤ (encodeFramesLiteral d).size := by
+    (encodeFrames d).size ≤ (encodeFramesUncompressed d).size := by
   have := length_encodeChunks_le d.data.toList d.size
-  simp only [encodeFrames, encodeFramesLiteral, ByteArray.size, List.size_toArray,
+  simp only [encodeFrames, encodeFramesUncompressed, ByteArray.size, List.size_toArray,
     List.length_append] at this ⊢
   omega
 

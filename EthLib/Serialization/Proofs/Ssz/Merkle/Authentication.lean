@@ -10,7 +10,9 @@ The collision sits at the lowest node where the two branches meet.
 
 Each of the two messages is one its own branch hashes, not an arbitrary hash input.
 
-The climb and the search also take another node hash, such as the answer table of an oracle. -/
+The climb and the search also take another node hash, such as the answer table of an oracle.
+
+It also gives when a root rebuilt from one branch succeeds, answers false or fails, and why. -/
 
 @[expose] public section
 
@@ -163,16 +165,47 @@ theorem checkChunks_ok_iff (nodes : List Bytes) :
     by_cases width : node.size = bytesPerChunk <;>
       simp [checkChunks, checkChunk_eq, width, Bind.bind, Except.bind, ih]
 
+/-- Checking two node lists in turn is checking the two joined. -/
+theorem checkChunks_append (first second : List Bytes) :
+    checkChunks (first ++ second) = (do checkChunks first; checkChunks second) := by
+  induction first with
+  | nil => simp [checkChunks, bind, Except.bind]
+  | cons head rest ih =>
+    simp only [List.cons_append, checkChunks, ih]
+    cases checkChunk head <;> simp [bind, Except.bind]
+
+/-- The width check fails exactly with the width of the first node that is not 32 bytes. -/
+theorem checkChunks_eq_error_iff (nodes : List Bytes) (fault : Err) :
+    checkChunks nodes = .error fault ↔
+      ∃ node, nodes.find? (fun n => n.size != bytesPerChunk) = some node ∧
+        .count bytesPerChunk node.size = fault := by
+  induction nodes with
+  | nil => simp [checkChunks]
+  | cons head rest ih =>
+    by_cases good : head.size = bytesPerChunk <;>
+      simp_all [checkChunks, checkChunk_eq, bind, Except.bind]
+
+/-- Root calculation succeeds exactly when the width checks and the unchecked rebuild pass. -/
+theorem calculateMerkleRoot_eq_ok_iff_unchecked {leaf rebuilt : Bytes} {proof : List Bytes}
+    {index : Nat} :
+    calculateMerkleRoot leaf proof index = .ok rebuilt ↔
+      leaf.size = bytesPerChunk ∧ (∀ node ∈ proof, node.size = bytesPerChunk) ∧
+        calculateMerkleRootUnchecked leaf proof index = .ok rebuilt := by
+  -- The width checks either report an error or return the root from the unchecked rebuild.
+  simp only [calculateMerkleRoot, ← checkChunks_ok_iff]
+  cases checkChunks proof <;> cases calculateMerkleRootUnchecked leaf proof index <;>
+    by_cases leafWidth : leaf.size = bytesPerChunk <;>
+    simp_all [checkChunk_eq, Bind.bind, Except.bind, pure, Except.pure]
+
 /-- Acceptance requires complete nodes and reconstruction of exactly the expected root. -/
 theorem verifyMerkleProof_eq_true_iff (leaf : Bytes) (proof : List Bytes) (index : Nat) (root : Bytes) :
     verifyMerkleProof leaf proof index root = .ok true ↔
       leaf.size = bytesPerChunk ∧
       (∀ node ∈ proof, node.size = bytesPerChunk) ∧ calculateMerkleRootUnchecked leaf proof index = .ok root := by
-  -- A successful answer requires all width checks and equality with the reconstructed root.
-  simp only [verifyMerkleProof, calculateMerkleRoot, ← checkChunks_ok_iff]
-  cases checkChunks proof <;> cases calculateMerkleRootUnchecked leaf proof index <;>
-    by_cases leafWidth : leaf.size = bytesPerChunk <;>
-    simp_all [checkChunk_eq, Bind.bind, Except.bind, pure, Except.pure]
+  -- A successful answer is a root calculation that returns the expected root.
+  rw [← calculateMerkleRoot_eq_ok_iff_unchecked]
+  unfold verifyMerkleProof
+  cases calculateMerkleRoot leaf proof index <;> simp [Bind.bind, Except.bind, pure, Except.pure]
 
 /-- A branch that rebuilds a root has the depth of its index, and climbs to that root. -/
 theorem calculateMerkleRootUnchecked_shape {leaf root : Bytes} {proof : List Bytes} {index : Nat}
@@ -219,5 +252,144 @@ theorem verifyMerkleProof_binding {left right root : Bytes} {leftProof rightProo
     obtain ⟨aIn, bIn⟩ := findBranchCollision_mem hab
     exact .inr ⟨a, b, hab, aIn, bIn,
       findBranchCollision_valid leftWidth rightWidth leftWidths rightWidths hab⟩
+
+/-- A branch over an index that names no node, or names the root, rebuilds nothing. -/
+private theorem calculateMerkleRootUnchecked_two {leaf root : Bytes} {proof : List Bytes}
+    {index : Nat} (built : calculateMerkleRootUnchecked leaf proof index = .ok root) :
+    2 ≤ index := by
+  -- The length check refuses the zero index and the root before any climb.
+  unfold calculateMerkleRootUnchecked at built
+  cases measured : gindexLength index with
+  | error fault => simp [measured, Bind.bind, Except.bind] at built
+  | ok depth =>
+    obtain ⟨depthIs, named, nonzero⟩ := gindexLength_ok measured
+    have upper := (gindexDepth_bounds named).2
+    rcases Nat.lt_or_ge index 2 with small | two
+    · have one : index = 1 := by omega
+      subst one
+      simp at depthIs
+      omega
+    · exact two
+
+/--
+The unchecked rebuild succeeds exactly at an index below the root, with one node per level.
+
+Its result is then the climb from the leaf.
+-/
+theorem calculateMerkleRootUnchecked_eq_ok_iff {leaf rebuilt : Bytes}
+    {proof : List Bytes} {index : Nat} :
+    calculateMerkleRootUnchecked leaf proof index = .ok rebuilt ↔
+      2 ≤ index ∧ proof.length = Nat.log2 index ∧ climbBranch index 0 leaf proof = rebuilt := by
+  constructor
+  · intro built
+    exact ⟨calculateMerkleRootUnchecked_two built, calculateMerkleRootUnchecked_shape built⟩
+  · rintro ⟨two, length, rfl⟩
+    -- An index of at least two has a nonzero depth, which the branch length matches.
+    simp [calculateMerkleRootUnchecked, gindexLength_of_two two, length, Bind.bind, Except.bind,
+      pure, Except.pure]
+
+/--
+Root calculation succeeds exactly at an index below the root, with one branch node per level.
+
+The leaf and every branch node must also be 32 bytes wide.
+
+Its result is then the climb from the leaf.
+-/
+theorem calculateMerkleRoot_eq_ok_iff {leaf rebuilt : Bytes} {proof : List Bytes}
+    {index : Nat} :
+    calculateMerkleRoot leaf proof index = .ok rebuilt ↔
+      2 ≤ index ∧ proof.length = Nat.log2 index ∧ leaf.size = bytesPerChunk ∧
+      (∀ node ∈ proof, node.size = bytesPerChunk) ∧ climbBranch index 0 leaf proof = rebuilt := by
+  rw [calculateMerkleRoot_eq_ok_iff_unchecked, calculateMerkleRootUnchecked_eq_ok_iff]
+  constructor
+  · rintro ⟨leafWidth, widths, two, length, climbed⟩
+    exact ⟨two, length, leafWidth, widths, climbed⟩
+  · rintro ⟨two, length, leafWidth, widths, climbed⟩
+    exact ⟨leafWidth, widths, two, length, climbed⟩
+
+/--
+Verification returns false exactly at an index below the root, with one branch node per level.
+
+The leaf and every branch node must also be 32 bytes wide, and the climb must miss the root.
+-/
+theorem verifyMerkleProof_eq_false_iff {leaf root : Bytes} {proof : List Bytes} {index : Nat} :
+    verifyMerkleProof leaf proof index root = .ok false ↔
+      2 ≤ index ∧ proof.length = Nat.log2 index ∧ leaf.size = bytesPerChunk ∧
+      (∀ node ∈ proof, node.size = bytesPerChunk) ∧ climbBranch index 0 leaf proof ≠ root := by
+  constructor
+  · intro verified
+    cases built : calculateMerkleRoot leaf proof index with
+    | error fault =>
+      simp [verifyMerkleProof, built, Bind.bind, Except.bind] at verified
+    | ok rebuilt =>
+      have different : rebuilt ≠ root := by
+        simpa [verifyMerkleProof, built, Bind.bind, Except.bind, pure, Except.pure,
+          beq_eq_false_iff_ne] using verified
+      obtain ⟨two, length, leafWidth, widths, climbed⟩ := calculateMerkleRoot_eq_ok_iff.mp built
+      exact ⟨two, length, leafWidth, widths, fun same => different (climbed.symm.trans same)⟩
+  · rintro ⟨two, length, leafWidth, widths, different⟩
+    have built : calculateMerkleRoot leaf proof index = .ok (climbBranch index 0 leaf proof) :=
+      calculateMerkleRoot_eq_ok_iff.mpr ⟨two, length, leafWidth, widths, rfl⟩
+    simp [verifyMerkleProof, built, Bind.bind, Except.bind, pure, Except.pure,
+      beq_eq_false_iff_ne, different]
+
+/-- Verification fails exactly with the error of root calculation. -/
+theorem verifyMerkleProof_eq_error_iff {leaf root : Bytes} {proof : List Bytes} {index : Nat}
+    {fault : Err} :
+    verifyMerkleProof leaf proof index root = .error fault ↔
+      calculateMerkleRoot leaf proof index = .error fault := by
+  unfold verifyMerkleProof
+  cases calculateMerkleRoot leaf proof index <;>
+    simp [Bind.bind, Except.bind, pure, Except.pure]
+
+/-- Index zero is refused as naming no node, before any length or width check. -/
+theorem calculateMerkleRoot_zero (leaf : Bytes) (proof : List Bytes) :
+    calculateMerkleRoot leaf proof 0 = .error (.notAGindex 0) :=
+  rfl
+
+/-- The root index is refused as having no branch, before any length or width check. -/
+theorem calculateMerkleRoot_one (leaf : Bytes) (proof : List Bytes) :
+    calculateMerkleRoot leaf proof 1 = .error .rootHasNoBranch :=
+  rfl
+
+/-- Below the root, a branch of the wrong length is refused before any width check. -/
+theorem calculateMerkleRoot_eq_error_of_length_ne {leaf : Bytes} {proof : List Bytes}
+    {index : Nat} (two : 2 ≤ index) (length : proof.length ≠ Nat.log2 index) :
+    calculateMerkleRoot leaf proof index =
+      .error (.branchLength (Nat.log2 index) proof.length) := by
+  simp [calculateMerkleRoot, calculateMerkleRootUnchecked, gindexLength_of_two two, length,
+    Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+
+/-- Past the index and length checks, a leaf of the wrong width is refused before any node. -/
+theorem calculateMerkleRoot_eq_error_of_leaf_size_ne {leaf : Bytes} {proof : List Bytes}
+    {index : Nat} (two : 2 ≤ index) (length : proof.length = Nat.log2 index)
+    (leafWidth : leaf.size ≠ bytesPerChunk) :
+    calculateMerkleRoot leaf proof index = .error (.count bytesPerChunk leaf.size) := by
+  simp [calculateMerkleRoot, calculateMerkleRootUnchecked_eq_ok_iff.mpr ⟨two, length, rfl⟩,
+    checkChunk_eq, leafWidth, Bind.bind, Except.bind]
+
+/-- The width checks of a branch report the first node of the wrong width. -/
+private theorem checkChunks_error_of_prefix {node : Bytes} {suffix : List Bytes}
+    (pre : List Bytes) (widths : ∀ n ∈ pre, n.size = bytesPerChunk)
+    (nodeWidth : node.size ≠ bytesPerChunk) :
+    checkChunks (pre ++ node :: suffix) = .error (.count bytesPerChunk node.size) := by
+  rw [checkChunks_eq_error_iff]
+  refine ⟨node, ?_, rfl⟩
+  -- Every node of the prefix is 32 bytes, so the search passes over it.
+  have full : pre.find? (fun n => n.size != bytesPerChunk) = none := by
+    rw [List.find?_eq_none]; intro x hx; simp [widths x hx]
+  simp [List.find?_append, full, nodeWidth]
+
+/-- Past the index, length and leaf checks, the first node of the wrong width gives the error. -/
+theorem calculateMerkleRoot_eq_error_of_node_size_ne {leaf node : Bytes}
+    {pre suffix : List Bytes} {index : Nat}
+    (two : 2 ≤ index) (length : (pre ++ node :: suffix).length = Nat.log2 index)
+    (leafWidth : leaf.size = bytesPerChunk)
+    (widths : ∀ n ∈ pre, n.size = bytesPerChunk) (nodeWidth : node.size ≠ bytesPerChunk) :
+    calculateMerkleRoot leaf (pre ++ node :: suffix) index =
+      .error (.count bytesPerChunk node.size) := by
+  simp [calculateMerkleRoot, calculateMerkleRootUnchecked_eq_ok_iff.mpr ⟨two, length, rfl⟩,
+    checkChunk_eq, leafWidth, checkChunks_error_of_prefix pre widths nodeWidth, Bind.bind,
+    Except.bind]
 
 end EthLib.Serialization.Ssz

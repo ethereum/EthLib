@@ -1,18 +1,26 @@
-"""Check the native build's runtime import selection."""
+"""Check the inputs to the native build."""
 
 import ast
 import json
 import os
+import platform
 import re
 import tempfile
 import unittest
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+# Stands in for setuptools' build_ext, which the script tests lack, and skips the compiler.
+class BuildExt(SimpleNamespace):
+    def run(self) -> None:
+        pass
 
 
 class SetupRuntimeTests(unittest.TestCase):
@@ -26,20 +34,27 @@ class SetupRuntimeTests(unittest.TestCase):
         helpers: list[ast.stmt] = [
             node
             for node in tree.body
-            if isinstance(node, ast.FunctionDef)
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef))
             and node.name
             in (
                 "_collect_lean_objects",
                 "_should_run_lake",
                 "_with_test_exports",
                 "_enable_parallel_compile",
+                "_native_link_args",
+                "_lean_runtime_link",
+                "LakeThenBuild",
+                "_make_extension",
             )
         ]
-        self.assertEqual(len(helpers), 4)
+        self.assertEqual(len(helpers), 8)
         self.namespace: dict[str, Any] = {
             "json": json,
             "os": os,
+            "platform": platform,
+            "build_ext": BuildExt,
             "Any": Any,
+            "Extension": SimpleNamespace,
             "ThreadPoolExecutor": ThreadPoolExecutor,
             "Path": Path,
             "REPO_ROOT": self.root,
@@ -83,6 +98,40 @@ class SetupRuntimeTests(unittest.TestCase):
         )
         self.write_module("EthLib.Base.Proofs.Other")
         self.assertEqual(self.collect(), sorted(map(str, [root, probe, value])))
+
+    def test_depends_lists_headers_runtime_objects_and_archives(self) -> None:
+        root = self.write_module("EthLib.Exports", [["EthLib.Base.Value", False, False, False]])
+        value = self.write_module("EthLib.Base.Value")
+        archive = self.root / "lib/libgmp.a"
+        archive.parent.mkdir()
+        archive.touch()
+
+        leanvm = self.write_module("EthLib.Engine.Exports.LeanVM")
+        deps = self.root / "lib/libEthLib_LeanVMDeps.a"
+        deps.touch()
+
+        self.namespace["_lean_sysroot"] = lambda: self.root
+        self.namespace["LEANVM_ROOT"] = "EthLib.Engine.Exports.LeanVM"
+        self.namespace["LEANVM_DEPS"] = deps
+        self.namespace["_leanvm_deps_link"] = lambda archive: ([str(archive)], [])
+        ext = self.namespace["_make_extension"]()
+        ext.library_dirs = []
+        ext.runtime_library_dirs = []
+        build = self.namespace["LakeThenBuild"](extensions=[ext], build_temp=self.root / "build")
+        with patch.dict(os.environ, {"ETHLIB_SKIP_LAKE": "1"}):
+            build.run()
+
+        objects = [*sorted(map(str, [root, value, leanvm])), str(deps), str(archive)]
+        self.assertEqual(ext.extra_objects, objects)
+        self.assertCountEqual(
+            ext.depends,
+            [
+                "bindings/python/wrappers.h",
+                "bindings/python/docstrings.h",
+                "bindings/python/constructor_tags.h",
+                *objects,
+            ],
+        )
 
     def test_ordinary_proof_import_is_selected_so_the_boundary_check_can_reject_it(self) -> None:
         root = self.write_module(

@@ -45,7 +45,7 @@ The compiler makes one copy for each limb count, with the code unrolled. -/
 The compiler makes one copy for each limb count, with the code unrolled. -/
 @[specialize] def addCore (a b : Limbs.T n) (p : @& Limbs.T n) : Limbs.T n :=
   let s := Words.mac (Words.load (n := n) (Limbs.get a) 0) (Limbs.get b) 1 0 0
-  reduce (Limbs.get p) s.1 s.2 Limbs.pack
+  finalSubtract (Limbs.get p) s.1 s.2 Limbs.pack
 
 /-- The sum of the limbs `a` and `b`, below the limbs `p`, is `a + b mod p`. -/
 theorem addCore_val {a b p : Limbs.T n} (ha : Limbs.val a < Limbs.val p)
@@ -62,9 +62,9 @@ theorem addCore_val {a b p : Limbs.T n} (ha : Limbs.val a < Limbs.val p)
     simp only [value]
     unfold Limbs.val at ha hb
     omega
-  obtain ⟨fr, er⟩ := reduce_spec (Limbs.fits p 0)
+  obtain ⟨fr, er⟩ := finalSubtract_spec (Limbs.fits p 0)
     (top := (Words.mac (Words.load (n := n) (Limbs.get a) 0) (Limbs.get b) 1 0 0).2) fs hv
-  rw [addCore, reduce_out, Limbs.val_pack fr, er]
+  rw [addCore, finalSubtract_out, Limbs.val_pack fr, er]
   simp only [value]
   unfold Limbs.val
   rw [es]

@@ -15,6 +15,8 @@ A parent within the maximum of that schedule raises it by at most `GAS_PER_BLOB 
 So along headers that each pass the header check, the excess grows at most that much per header.
 
 Along blocks that pass their transitions, the same holds when no blob maximum falls.
+
+A block that passes its transition records the blob gas of its versioned hashes.
 -/
 
 @[expose] public section
@@ -49,12 +51,12 @@ theorem excessBlobGasGrowth_succ {forks : Nat → Fork} (dencun : ∀ i, .dencun
 Header `i + 1` passes the header check against header `i`, under its own blob schedule.
 
 Each parent uses at most the blob gas of the maximum of its child's schedule. -/
-theorem excessBlobGas_le_of_checkHeader {forks : Nat → Fork} {k : Nat}
+theorem excessBlobGas_le_of_checkHeaderWithoutSeal {forks : Nat → Fork} {k : Nat}
     (mono : ∀ i < k, forks i ≤ forks (i + 1)) (dencun : ∀ i, .dencun ≤ forks i)
     {headers : (i : Nat) → Header (forks i)}
     {schedules : (i : Nat) → Since .dencun (forks i) BlobSchedule}
     (valid : ∀ i (hi : i < k),
-      checkHeader (mono i hi) (headers i) (headers (i + 1)) (schedules (i + 1)) = .ok ())
+      checkHeaderWithoutSeal (mono i hi) (headers i) (headers (i + 1)) (schedules (i + 1)) = .ok ())
     (used : ∀ i < k, ((headers i).blobGasUsed (dencun i)).toNat ≤
       GAS_PER_BLOB * (schedules (i + 1) (dencun (i + 1))).max.toNat) :
     ((headers k).excessBlobGas (dencun k)).toNat ≤
@@ -64,7 +66,7 @@ theorem excessBlobGas_le_of_checkHeader {forks : Nat → Fork} {k : Nat}
   | succ k ih =>
     have hk := valid k (Nat.lt_succ_self k)
     have hLondon : .london ≤ forks k := Nat.le_trans (by decide) (dencun k)
-    have hExcess := excessBlobGas_of_checkHeader hLondon (dencun (k + 1)) hk
+    have hExcess := excessBlobGas_of_checkHeaderWithoutSeal hLondon (dencun (k + 1)) hk
     have hUsed := used k (Nat.lt_succ_self k)
     -- The parent's excess and blob gas used are its fields, since it is from Dencun.
     have hStep : ((headers (k + 1)).excessBlobGas (dencun (k + 1))).toNat ≤
@@ -111,18 +113,43 @@ theorem blobGasUsed_le_of_stateTransition {fork : Fork} (h : .dencun ≤ fork)
   have := applyTransactions_blob_le bodyRun.txsOk
   simpa [Transactions.maxBlobGasPerBlock, h, blockEnvironment] using this
 
+/-- From Dencun, a block that passes its transition records the blob gas of its versioned hashes.
+
+It is `GAS_PER_BLOB` for each versioned hash of its transactions, repeats included.
+
+Source: [Gas accounting][e4844-gas] and [Execution layer validation][e4844-el] in EIP-4844.
+
+[e4844-gas]: https://eips.ethereum.org/EIPS/eip-4844#gas-accounting
+[e4844-el]: https://eips.ethereum.org/EIPS/eip-4844#execution-layer-validation -/
+theorem blobGasUsed_eq_of_stateTransition {fork : Fork} (hFork : .dencun ≤ fork)
+    {chain : BlockChain} {block : Block fork Transactions.Transaction} {checkSeal : Bool}
+    {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
+    (block.header.blobGasUsed hFork).toNat =
+      GAS_PER_BLOB * block.blobVersionedHashes.length := by
+  obtain ⟨transitionRun, -⟩ := stateTransition_steps h
+  obtain ⟨_, -, hApply, -⟩ := runBody_eq_ok.mp transitionRun.bodyOk
+  obtain ⟨bodyRun, hOutput⟩ := applyBody_steps hApply
+  -- The output checks equate the header field with the gas accumulated during the transactions.
+  rw [← blobGasUsed_of_outputChecks hFork transitionRun.outputChecksOk, hOutput,
+    show bodyRun.result.gas = bodyRun.txs.gas from rfl, applyTransactions_blob_eq_sum bodyRun.txsOk]
+  have hCharge : BlobBaseFee.calculateTotalBlobGas =
+      (fun tx : Transactions.Transaction => GAS_PER_BLOB * tx.blobHashes.length) := by
+    funext tx
+    cases tx <;> rfl
+  rw [hCharge, sum_map_mul_left, Block.blobVersionedHashes, List.length_flatMap]
+
 /-- A block that passes its transition on the chain after its parent passes the header check.
 
 The check is against the parent, under the schedule that the chain gives the block. -/
-private theorem checkHeader_of_addBlock {fork parentFork : Fork} {chain : BlockChain}
+private theorem checkHeaderWithoutSeal_of_addBlock {fork parentFork : Fork} {chain : BlockChain}
     {parent : Block parentFork Transactions.Transaction} {post : State.State}
     {block : Block fork Transactions.Transaction} {checkSeal : Bool} {post' : State.State}
     (applied : stateTransition (chain.addBlock parent post) block checkSeal = .ok post') :
-    ∃ hFork : parentFork ≤ fork, checkHeader hFork parent.header block.header
+    ∃ hFork : parentFork ≤ fork, checkHeaderWithoutSeal hFork parent.header block.header
       (chainBlobSchedule chain.config fork block.header.number
         block.header.timestamp.toNat) = .ok () := by
   obtain ⟨run, -⟩ := stateTransition_steps applied
-  obtain ⟨p, hp, hFork, hc⟩ := checkBlock_checkHeader run.checksOk
+  obtain ⟨p, hp, hFork, hc⟩ := checkBlock_checkHeaderWithoutSeal run.checksOk
   rw [BlockChain.addBlock_getLast?, Option.some.injEq] at hp
   subst hp
   exact ⟨hFork, hc⟩
@@ -165,14 +192,14 @@ theorem excessBlobGas_le_of_stateTransition {forks : Nat → Fork} (dencun : ∀
   have hConfig := config_eq_of_next next
   -- Each step gives the header check of block `i + 1` against block `i`.
   have step : ∀ i (hi : i < k), ∃ hFork : forks i ≤ forks (i + 1),
-      checkHeader hFork (blocks i).header (blocks (i + 1)).header
+      checkHeaderWithoutSeal hFork (blocks i).header (blocks (i + 1)).header
         (chainBlobSchedule (chains 0).config (forks (i + 1)) (blocks (i + 1)).header.number
           (blocks (i + 1)).header.timestamp.toNat) = .ok () := by
     intro i hi
     have h := applied (i + 1) hi
     rw [next i hi] at h
     rw [← hConfig i (Nat.le_of_lt hi)]
-    exact checkHeader_of_addBlock h
+    exact checkHeaderWithoutSeal_of_addBlock h
   have used : ∀ i < k, ((blocks i).header.blobGasUsed (dencun i)).toNat ≤
       GAS_PER_BLOB * (chainBlobSchedule (chains 0).config (forks (i + 1))
         (blocks (i + 1)).header.number (blocks (i + 1)).header.timestamp.toNat
@@ -181,7 +208,7 @@ theorem excessBlobGas_le_of_stateTransition {forks : Nat → Fork} (dencun : ∀
     have h1 := blobGasUsed_le_of_stateTransition (dencun i) (applied i (Nat.le_of_lt hi))
     rw [hConfig i (Nat.le_of_lt hi)] at h1
     exact Nat.le_trans h1 (Nat.mul_le_mul_left _ (UInt64.le_iff_toNat_le.mp (grows i hi)))
-  exact excessBlobGas_le_of_checkHeader (headers := fun i => (blocks i).header)
+  exact excessBlobGas_le_of_checkHeaderWithoutSeal (headers := fun i => (blocks i).header)
     (schedules := fun i => chainBlobSchedule (chains 0).config (forks i)
       (blocks i).header.number (blocks i).header.timestamp.toNat)
     (fun i hi => (step i hi).1) dencun (fun i hi => (step i hi).2) used

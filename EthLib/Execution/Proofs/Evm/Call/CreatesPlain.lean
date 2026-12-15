@@ -58,11 +58,9 @@ theorem createsPlain_prepareCreation {state prepared : TransactionState}
     (h : prepareCreation fork state address = .ok prepared) : CreatesPlain state prepared := by
   -- The start records the address as created, and creates no other account.
   have hc : prepared.createdAccounts = state.createdAccounts.insert address := by
-    unfold prepareCreation at h
-    split at h
-    · exact (TransactionState.createdAccounts_modifyState (Base.mapError_ok_iff.mp h)).trans rfl
-    · cases h
-      rfl
+    rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
+    · exact (TransactionState.createdAccounts_modifyState h).trans rfl
+    · rfl
   refine ⟨fun x hx => hc ▸ Std.ExtTreeSet.mem_insert.mpr (.inr hx), fun x hx hxs => ?_⟩
   rw [hc] at hx
   rcases Std.ExtTreeSet.mem_insert.mp hx with heq | hx

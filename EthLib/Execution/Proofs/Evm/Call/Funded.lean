@@ -110,7 +110,7 @@ private theorem funded_createStep {create2 : Bool} {evm caller : Evm fork Meter}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : createStep create2 evm = .ok (.child caller message resume)) :
     Funded message caller.state := by
-  obtain ⟨_, _, _, _, _, _, -, -, -, -, -, launched⟩ := createStep_eq_ok h
+  obtain ⟨_, launched⟩ := createStepUsing_run h
   exact funded_launchCreate launched
 
 /-- An instruction that may send a message sends only a funded one. -/
@@ -207,12 +207,10 @@ private theorem balance_startState (message : Message fork) (state : Transaction
     (other : Address) :
     ((startState fork message state).getAccount other).balance =
       (state.getAccount other).balance := by
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · by_cases same : other = message.currentTarget
     · rw [same, State.TransactionState.getAccount_touchAccount_self]
     · rw [State.TransactionState.getAccount_touchAccount same]
-  · rfl
 
 /-- The preparation of a creation keeps the balance of every account. -/
 private theorem balance_prepareCreation {state prepared : TransactionState} {address : Address}
@@ -220,17 +218,14 @@ private theorem balance_prepareCreation {state prepared : TransactionState} {add
     (prepared.getAccount other).balance = (state.getAccount other).balance := by
   have marked : ((state.destroyStorage address).markAccountCreated address).getAccount other =
       state.getAccount other := rfl
-  unfold prepareCreation at h
-  split at h
-  · have hinc := Base.mapError_ok_iff.mp h
-    by_cases same : other = address
+  rcases prepareCreation_eq_ok h with ⟨-, hinc⟩ | ⟨-, rfl⟩
+  · by_cases same : other = address
     · subst same
       rw [(State.TransactionState.getAccount_incrementNonce hinc).1, marked]
     · unfold State.TransactionState.getAccount
       rw [(State.TransactionState.getAccount_incrementNonce hinc).2 other same]
       rfl
-  · cases h
-    rw [marked]
+  · rw [marked]
 
 /-- A write of the state that succeeds gives the frame no error of the state. -/
 theorem mapError_ne_of_isOk {α : Type} {x : Except State.StateError α}
@@ -334,10 +329,7 @@ theorem processMessage_ne_insufficientBalance_of_gas [LawfulGasMeter Meter] (n :
     refine ⟨call, fun message state substate meter held hn funded address h => ?_⟩
     rw [processCreateMessage_unfold] at h
     rcases Base.bind_eq_error h with hp | ⟨prepared, hprep, h⟩
-    · unfold prepareCreation at hp
-      split at hp
-      · exact mapError_ne_of_isOk (State.TransactionState.incrementNonce_isOk _ _ _) _ hp
-      · cases hp
+    · exact absurd hp prepareCreation_ne_error
     -- A creation prepares its new address, and that keeps every balance.
     have ready : Funded message prepared := fun transfers => by
       rw [balance_prepareCreation hprep]

@@ -52,7 +52,7 @@ def normalizeMerkleBranch (branch : List Bytes32) (gindex : Nat) : List Bytes32 
   List.replicate (Nat.log2 gindex - branch.length) ZERO_HASH ++ branch
 
 /-- A branch of a depth, with zero nodes in front up to the depth of a deeper index. -/
-def normalizeBranch {depth : Nat} (branch : Vector Bytes32 depth) (gindex : Nat)
+def normalizeMerkleBranchVector {depth : Nat} (branch : Vector Bytes32 depth) (gindex : Nat)
     (deeper : depth ≤ Nat.log2 gindex) : Vector Bytes32 (Nat.log2 gindex) :=
   -- The branch with zero nodes in front, of length exactly the depth of the index.
   ⟨(normalizeMerkleBranch branch.toList gindex).toArray, by
@@ -200,7 +200,7 @@ def LightClientBootstrap.upgrade (config : Config) {pre : Fork} (post : Fork)
   return {
     header := ← bootstrap.header.upgrade config post later
     currentSyncCommittee := bootstrap.currentSyncCommittee
-    currentSyncCommitteeBranch := normalizeBranch bootstrap.currentSyncCommitteeBranch _
+    currentSyncCommitteeBranch := normalizeMerkleBranchVector bootstrap.currentSyncCommitteeBranch _
       (currentSyncCommitteeGindex_depth_le later) }
 
 /-- An update of a later fork: its headers upgraded, and its branches normalized. -/
@@ -217,10 +217,11 @@ def LightClientUpdate.upgrade (config : Config) {pre : Fork} (post : Fork) (late
   return {
     attestedHeader := ← update.attestedHeader.upgrade config post later
     nextSyncCommittee := update.nextSyncCommittee
-    nextSyncCommitteeBranch := normalizeBranch update.nextSyncCommitteeBranch _
+    nextSyncCommitteeBranch := normalizeMerkleBranchVector update.nextSyncCommitteeBranch _
       (nextSyncCommitteeGindex_depth_le later)
     finalizedHeader := ← update.finalizedHeader.upgrade config post later
-    finalityBranch := normalizeBranch update.finalityBranch _ (finalizedRootGindex_depth_le later)
+    finalityBranch := normalizeMerkleBranchVector update.finalityBranch _
+        (finalizedRootGindex_depth_le later)
     syncAggregate := update.syncAggregate
     signatureSlot := update.signatureSlot }
 
@@ -236,7 +237,8 @@ def LightClientFinalityUpdate.upgrade (config : Config) {pre : Fork} (post : For
   return {
     attestedHeader := ← update.attestedHeader.upgrade config post later
     finalizedHeader := ← update.finalizedHeader.upgrade config post later
-    finalityBranch := normalizeBranch update.finalityBranch _ (finalizedRootGindex_depth_le later)
+    finalityBranch := normalizeMerkleBranchVector update.finalityBranch _
+        (finalizedRootGindex_depth_le later)
     syncAggregate := update.syncAggregate
     signatureSlot := update.signatureSlot }
 

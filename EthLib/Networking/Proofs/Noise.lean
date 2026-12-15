@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.ByteOrder
 public import EthLib.Cryptography.Proofs.Hash.Hkdf
 public import EthLib.Networking.Noise
 public import EthLib.Cryptography.Proofs.ChaCha20Poly1305
+import EthLib.Base.Except
 import EthLib.Base.Proofs.CodeInjective
 
 /-!
@@ -11,9 +12,9 @@ import EthLib.Base.Proofs.CodeInjective
 
 These theorems are about the XX handshake of [Noise revision 34, §7.5][noise].
 
-They cover HKDF, the handshake errors and messages, the cipher state and the transcript.
+They cover HKDF, the handshake errors and messages, the cipher state and the key schedule.
 
-They also cover the frame of a transport message.
+They also cover the transcript and the frame of a transport message.
 
 [noise]: https://noiseprotocol.org/noise_rev34.pdf
 -/
@@ -36,13 +37,15 @@ Its note calls this function HKDF of [RFC 5869][hkdf].
 [hkdf]: https://www.rfc-editor.org/rfc/rfc5869#section-2
 -/
 theorem hkdf_eq_hkdf2 (chainingKey : ChainingKey) (input : ByteArray) :
-    Hkdf.hkdf (packBytes chainingKey.bytes) input .empty 64 =
-      .ok (packBytes (hkdf2 chainingKey input).1 ++ packBytes (hkdf2 chainingKey input).2) := by
-  have hprk : Hkdf.HASH_LEN ≤ (Hkdf.extract (packBytes chainingKey.bytes) input).size := by
+    Hkdf.hkdf (bytesOfVector chainingKey.bytes) input .empty 64 =
+      .ok (bytesOfVector (hkdf2 chainingKey input).1 ++
+          bytesOfVector (hkdf2 chainingKey input).2) := by
+  have hprk : Hkdf.HASH_LEN ≤ (Hkdf.extract (bytesOfVector chainingKey.bytes) input).size := by
     simp [Hkdf.extract, Hkdf.HASH_LEN, Hash.Sha256.DIGEST_SIZE_BYTES]
   rw [Hkdf.hkdf, Hkdf.expand_eq hprk (by decide)]
   simp only [show (64 + Hkdf.HASH_LEN - 1) / Hkdf.HASH_LEN = 2 from rfl]
-  rw [show 64 = (Hkdf.blocks (Hkdf.extract (packBytes chainingKey.bytes) input) .empty 2).size by
+  rw [show 64 = (Hkdf.blocks (Hkdf.extract (bytesOfVector chainingKey.bytes) input)
+      .empty 2).size by
     rw [Hkdf.blocks_size]; rfl, ByteArray.extract_zero_size]
   -- The two blocks of RFC 5869 are the two outputs, with the empty info dropped.
   congr 1
@@ -135,22 +138,51 @@ theorem keys_of_readMessage {s next : HandshakeState} {message payload : ByteArr
   cases h
   split at hv <;> (repeat' split at hv) <;> cases hv <;> exact ⟨rfl, rfl⟩
 
+/-- Reading message 1 or 2 stores its first 32 bytes as the remote ephemeral key.
+
+This is the token `e` of Noise revision 34, §5.3.
+
+The responder reads message 1 at step 0, and the initiator reads message 2 at step 1. -/
+theorem remoteEphemeral_readMessage {s next : HandshakeState}
+    {message payload : ByteArray} (h : readMessage s message = .ok (next, payload))
+    (hs : s.step = 0 ∨ s.step = 1) :
+    ∃ hm : 32 ≤ message.size, next.remoteEphemeral = some (readBytes message 0 32 hm) := by
+  rcases hs with hs | hs <;> simp only [readMessage, hs] at h <;>
+    split at h <;> try contradiction
+  -- Both the token pass and the payload operation succeeded.
+  all_goals
+    obtain ⟨⟨_, _⟩, tokens, rest⟩ := bind_ok_iff.mp h
+    obtain ⟨⟨_, _⟩, -, result⟩ := bind_ok_iff.mp rest
+    -- The other role throws, and so does a failed length check.
+    split at tokens <;> try contradiction
+    split at tokens <;> try contradiction
+    cases result
+  -- Message 1: the token `e` is the whole token pass.
+  · rename_i hm
+    cases tokens
+    exact ⟨hm, rfl⟩
+  -- Message 2: the token `e` comes before the static key and its decryption.
+  · obtain ⟨⟨_, _⟩, -, tokens⟩ := bind_ok_iff.mp tokens
+    obtain ⟨_, -, tokens⟩ := bind_ok_iff.mp tokens
+    cases tokens
+    exact ⟨by omega, rfl⟩
+
 private theorem size_append_tag (c : ByteArray) (t : ChaCha20Poly1305.Tag) :
-    (c ++ packBytes t).size = c.size + 16 := by
-  rw [ByteArray.size_append, size_packBytes]
+    (c ++ bytesOfVector t).size = c.size + 16 := by
+  rw [ByteArray.size_append, size_bytesOfVector]
 
 private theorem extract_append_tag (c : ByteArray) (t : ChaCha20Poly1305.Tag) :
-    (c ++ packBytes t).extract 0 c.size = c :=
+    (c ++ bytesOfVector t).extract 0 c.size = c :=
   ByteArray.extract_append_eq_left rfl
 
 private theorem readBytes_append_tag (c : ByteArray) (t : ChaCha20Poly1305.Tag)
-    (h : c.size + 16 ≤ (c ++ packBytes t).size) :
-    readBytes (c ++ packBytes t) c.size 16 h = t := by
+    (h : c.size + 16 ≤ (c ++ bytesOfVector t).size) :
+    readBytes (c ++ bytesOfVector t) c.size 16 h = t := by
   apply Vector.ext
   intro i hi
   simp only [readBytes_eq_ofFn_data, Vector.getElem_ofFn, ByteArray.data_append]
   rw [Array.getElem_append_right (by simp)]
-  simp [packBytes]
+  simp [bytesOfVector]
 
 /-! ## The cipher state
 
@@ -207,7 +239,7 @@ theorem encryptWithAd_eq_ok_of_encrypt {s : CipherState} {aad plaintext cipherte
     (he : ChaCha20Poly1305.encrypt key (cipherNonce s.nonce) aad plaintext =
       .ok (ciphertext, tag)) :
     encryptWithAd s aad plaintext =
-      .ok (⟨some key, s.nonce + 1⟩, ciphertext ++ packBytes tag) := by
+      .ok (⟨some key, s.nonce + 1⟩, ciphertext ++ bytesOfVector tag) := by
   simp [encryptWithAd, hk, hs, hn, he, Except.mapError, Functor.map, Except.map]
 
 /-- A ciphertext above 65535 bytes is refused, with or without a key. -/
@@ -239,12 +271,12 @@ theorem decryptWithAd_eq_error_of_lt {s : CipherState} {aad ciphertext : ByteArr
 /-- An accepted ciphertext and tag decrypt to the plaintext, and the nonce advances by one. -/
 theorem decryptWithAd_eq_ok_of_decrypt {s : CipherState} {aad ciphertext plaintext : ByteArray}
     {key : ChaCha20Poly1305.Key} {tag : ChaCha20Poly1305.Tag} (hk : s.key = some key)
-    (hs : ¬(ciphertext ++ packBytes tag).size > 65535) (hn : ¬s.nonce = 2 ^ 64 - 1)
+    (hs : ¬(ciphertext ++ bytesOfVector tag).size > 65535) (hn : ¬s.nonce = 2 ^ 64 - 1)
     (hd : ChaCha20Poly1305.decrypt key (cipherNonce s.nonce) aad ciphertext tag = .ok plaintext) :
-    decryptWithAd s aad (ciphertext ++ packBytes tag) =
+    decryptWithAd s aad (ciphertext ++ bytesOfVector tag) =
       .ok (⟨some key, s.nonce + 1⟩, plaintext) := by
-  have h16 : 16 ≤ (ciphertext ++ packBytes tag).size := by rw [size_append_tag]; omega
-  have hcut : (ciphertext ++ packBytes tag).size - 16 = ciphertext.size := by
+  have h16 : 16 ≤ (ciphertext ++ bytesOfVector tag).size := by rw [size_append_tag]; omega
+  have hcut : (ciphertext ++ bytesOfVector tag).size - 16 = ciphertext.size := by
     rw [size_append_tag]; omega
   simp only [decryptWithAd, hs, ↓reduceIte, hk, hn, h16, hcut, readBytes_append_tag,
     extract_append_tag, hd, Except.mapError, bind, Except.bind,
@@ -257,16 +289,48 @@ The refusal returns no cipher state, so the nonce of the caller does not advance
 theorem decryptWithAd_eq_error_of_decrypt {s : CipherState} {aad ciphertext : ByteArray}
     {key : ChaCha20Poly1305.Key} {tag : ChaCha20Poly1305.Tag}
     {error : ChaCha20Poly1305.ChaCha20Poly1305Error} (hk : s.key = some key)
-    (hs : ¬(ciphertext ++ packBytes tag).size > 65535) (hn : ¬s.nonce = 2 ^ 64 - 1)
+    (hs : ¬(ciphertext ++ bytesOfVector tag).size > 65535) (hn : ¬s.nonce = 2 ^ 64 - 1)
     (hd : ChaCha20Poly1305.decrypt key (cipherNonce s.nonce) aad ciphertext tag = .error error) :
-    decryptWithAd s aad (ciphertext ++ packBytes tag) = .error (.cipher error) := by
-  have h16 : 16 ≤ (ciphertext ++ packBytes tag).size := by rw [size_append_tag]; omega
-  have hcut : (ciphertext ++ packBytes tag).size - 16 = ciphertext.size := by
+    decryptWithAd s aad (ciphertext ++ bytesOfVector tag) = .error (.cipher error) := by
+  have h16 : 16 ≤ (ciphertext ++ bytesOfVector tag).size := by rw [size_append_tag]; omega
+  have hcut : (ciphertext ++ bytesOfVector tag).size - 16 = ciphertext.size := by
     rw [size_append_tag]; omega
   simp only [decryptWithAd, hs, ↓reduceIte, hk, hn, h16, hcut, readBytes_append_tag,
     extract_append_tag, hd, Except.mapError, bind, Except.bind,
     throw, throwThe, MonadExceptOf.throw]
   simp
+
+/-- A keyed decryption that succeeds ran the AEAD on all but the last 16 bytes, with those as tag.
+
+The AEAD returned the plaintext, and the nonce advanced by one, Noise §5.1. -/
+theorem decrypt_of_decryptWithAd_eq_ok {s next : CipherState} {aad ciphertext plaintext : ByteArray}
+    {key : ChaCha20Poly1305.Key} (hk : s.key = some key)
+    (h : decryptWithAd s aad ciphertext = .ok (next, plaintext)) :
+    ∃ h16 : 16 ≤ ciphertext.size,
+      ChaCha20Poly1305.decrypt key (cipherNonce s.nonce) aad
+        (ciphertext.extract 0 (ciphertext.size - 16))
+        (readBytes ciphertext (ciphertext.size - 16) 16 (by omega)) = .ok plaintext ∧
+      next = ⟨some key, s.nonce + 1⟩ := by
+  by_cases hs : ciphertext.size > 65535
+  · rw [decryptWithAd_eq_error_of_size hs] at h
+    cases h
+  by_cases hn : s.nonce = 2 ^ 64 - 1
+  · rw [decryptWithAd_eq_error_of_nonce_max hk hs hn] at h
+    cases h
+  by_cases h16 : 16 ≤ ciphertext.size
+  · refine ⟨h16, ?_⟩
+    simp only [decryptWithAd, hs, ↓reduceIte, hk, hn, h16, ↓reduceDIte, bind, Except.bind,
+      pure, Except.pure] at h
+    cases hd : ChaCha20Poly1305.decrypt key (cipherNonce s.nonce) aad
+        (ciphertext.extract 0 (ciphertext.size - 16))
+        (readBytes ciphertext (ciphertext.size - 16) 16 (by omega)) with
+    | error e => simp [hd, Except.mapError] at h
+    | ok p =>
+      simp only [hd, Except.mapError, Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨rfl, rfl⟩
+  · rw [decryptWithAd_eq_error_of_lt hk hs hn (by omega)] at h
+    cases h
 
 /-! ## Decrypting undoes encrypting -/
 
@@ -312,7 +376,7 @@ theorem decryptAndHash_encryptAndHash {s next : SymmetricState} {plaintext messa
     decryptAndHash s message = .ok (next, plaintext) := by
   unfold encryptAndHash at h
   unfold decryptAndHash
-  cases hc : encryptWithAd s.cipher (packBytes s.hash.bytes) plaintext with
+  cases hc : encryptWithAd s.cipher (bytesOfVector s.hash.bytes) plaintext with
   | error e => simp [hc, bind, Except.bind] at h
   | ok r =>
     obtain ⟨cipher, ciphertext⟩ := r
@@ -320,6 +384,123 @@ theorem decryptAndHash_encryptAndHash {s next : SymmetricState} {plaintext messa
     cases h
     rw [decryptWithAd_encryptWithAd hc]
     rfl
+
+/-! ## One step of the symmetric state
+
+A successful encryption or decryption and hash reads back its output and next state.
+-/
+
+/-- A keyed decryption and hash that succeeds ran the AEAD with the handshake hash as AAD.
+
+The nonce advanced by one, and the ciphertext is then mixed into that hash, Noise §§5.1 and 5.2. -/
+theorem decrypt_of_decryptAndHash_eq_ok {s next : SymmetricState}
+    {ciphertext plaintext : ByteArray} {key : ChaCha20Poly1305.Key} (hk : s.cipher.key = some key)
+    (h : decryptAndHash s ciphertext = .ok (next, plaintext)) :
+    ∃ h16 : 16 ≤ ciphertext.size,
+      ChaCha20Poly1305.decrypt key (cipherNonce s.cipher.nonce) (bytesOfVector s.hash.bytes)
+        (ciphertext.extract 0 (ciphertext.size - 16))
+        (readBytes ciphertext (ciphertext.size - 16) 16 (by omega)) = .ok plaintext ∧
+      next = mixHash { s with cipher := ⟨some key, s.cipher.nonce + 1⟩ } ciphertext := by
+  unfold decryptAndHash at h
+  obtain ⟨⟨cipher, p⟩, hd, result⟩ := bind_ok_iff.mp h
+  cases result
+  obtain ⟨h16, hdec, rfl⟩ := decrypt_of_decryptWithAd_eq_ok hk hd
+  exact ⟨h16, hdec, rfl⟩
+
+/-- An unkeyed decryption and hash returns the ciphertext and mixes it into the hash, Noise §5.2. -/
+theorem mixHash_of_decryptAndHash_eq_ok_of_key_eq_none {s next : SymmetricState}
+    {ciphertext plaintext : ByteArray}
+    (hk : s.cipher.key = none) (h : decryptAndHash s ciphertext = .ok (next, plaintext)) :
+    next = mixHash s ciphertext ∧ plaintext = ciphertext := by
+  by_cases hs : ciphertext.size > 65535
+  · simp [decryptAndHash, decryptWithAd_eq_error_of_size hs, bind, Except.bind] at h
+  simp only [decryptAndHash, decryptWithAd_eq_ok_of_key_eq_none hk hs, bind, Except.bind, pure,
+    Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  exact ⟨rfl, rfl⟩
+
+/-- An unkeyed encryption and hash that succeeds sends the plaintext and mixes it into the hash. -/
+theorem mixHash_of_encryptAndHash_eq_ok_of_key_eq_none {s next : SymmetricState}
+    {plaintext ciphertext : ByteArray}
+    (hk : s.cipher.key = none) (h : encryptAndHash s plaintext = .ok (next, ciphertext)) :
+    next = mixHash s ciphertext ∧ ciphertext = plaintext := by
+  by_cases hs : plaintext.size > 65535
+  · simp [encryptAndHash, encryptWithAd_eq_error_of_key_eq_none_of_size hk hs, bind,
+      Except.bind] at h
+  simp only [encryptAndHash, encryptWithAd_eq_ok_of_key_eq_none hk hs, bind, Except.bind, pure,
+    Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  exact ⟨rfl, rfl⟩
+
+/-- A keyed encryption and hash that succeeds sends 16 more bytes than the plaintext.
+
+It mixes them into the hash and advances the nonce by one, Noise §§5.1 and 5.2. -/
+theorem mixHash_of_encryptAndHash_eq_ok_of_key_eq_some {s next : SymmetricState}
+    {plaintext ciphertext : ByteArray} {key : ChaCha20Poly1305.Key} (hk : s.cipher.key = some key)
+    (h : encryptAndHash s plaintext = .ok (next, ciphertext)) :
+    next = mixHash { s with cipher := ⟨some key, s.cipher.nonce + 1⟩ } ciphertext ∧
+      ciphertext.size = plaintext.size + 16 := by
+  by_cases hs : plaintext.size + 16 > 65535
+  · simp [encryptAndHash, encryptWithAd_eq_error_of_size hk hs, bind, Except.bind] at h
+  by_cases hn : s.cipher.nonce = 2 ^ 64 - 1
+  · simp [encryptAndHash, encryptWithAd_eq_error_of_nonce_max hk hs hn, bind, Except.bind] at h
+  cases he : ChaCha20Poly1305.encrypt key (cipherNonce s.cipher.nonce)
+      (bytesOfVector s.hash.bytes) plaintext with
+  | error e =>
+    simp [encryptAndHash, encryptWithAd_eq_error_of_encrypt hk hs hn he, bind, Except.bind] at h
+  | ok r =>
+    obtain ⟨c, t⟩ := r
+    simp only [encryptAndHash, encryptWithAd_eq_ok_of_encrypt hk hs hn he, bind, Except.bind,
+      pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    refine ⟨rfl, ?_⟩
+    rw [ByteArray.size_append, size_bytesOfVector, ChaCha20Poly1305.encrypt_size _ _ _ _ _ _ he]
+
+/-! ## The key schedule
+
+The chaining key starts as the protocol name, and each key mix of Noise revision 34, §5.2 is HKDF.
+
+At step 3, the transport ciphers are the two HKDF outputs of the chaining key.
+-/
+
+/-- The first chaining key is the protocol name itself, Noise revision 34, §5.2.
+
+That name has exactly 32 bytes, so it is neither padded nor hashed. -/
+theorem chainingKey_initializeSymmetric :
+    bytesOfVector initializeSymmetric.chainingKey.bytes = protocolName := by
+  decide
+
+/-- Mixing a key sets the chaining key to the first HKDF output of the chaining key and that key.
+
+This is `MixKey` of Noise revision 34, §5.2. -/
+theorem chainingKey_mixKey (s : SymmetricState) (input : Key) :
+    (mixKey s input).chainingKey = ⟨(hkdf2 s.chainingKey (bytesOfVector input)).1⟩ := rfl
+
+/-- Mixing a key installs the second HKDF output as the cipher key, with nonce 0.
+
+This is `MixKey` of Noise revision 34, §5.2. -/
+theorem mixKey_cipher (s : SymmetricState) (input : Key) :
+    (mixKey s input).cipher = ⟨some (hkdf2 s.chainingKey (bytesOfVector input)).2, 0⟩ := rfl
+
+/-- The transport succeeds exactly at step 3, with the two HKDF outputs at nonce 0.
+
+They are the outputs of the chaining key and empty input, by `Split` of §5.2.
+
+By §5, the initiator sends with the first and receives with the second.
+
+The responder does the reverse. -/
+theorem transport_eq_ok_iff {s : HandshakeState} {send receive : CipherState} :
+    transport s = .ok (send, receive) ↔ s.step = 3 ∧
+      (send, receive) = (if s.initiator then
+        (⟨some (hkdf2 s.symmetric.chainingKey .empty).1, 0⟩,
+          ⟨some (hkdf2 s.symmetric.chainingKey .empty).2, 0⟩)
+      else (⟨some (hkdf2 s.symmetric.chainingKey .empty).2, 0⟩,
+          ⟨some (hkdf2 s.symmetric.chainingKey .empty).1, 0⟩)) := by
+  unfold transport split
+  by_cases hs : s.step = 3
+  · simp only [hs, ↓reduceIte, Except.ok.injEq, true_and]
+    cases s.initiator <;> exact eq_comm
+  · simp [hs]
 
 /-! ## The transcript of the handshake
 
@@ -350,14 +531,14 @@ Otherwise the two inputs to SHA-256, each an old hash and the bytes mixed, colli
 theorem eq_or_collision_of_hash_mixHash_eq {s t : SymmetricState} {a b : ByteArray}
     (h : (mixHash s a).hash = (mixHash t b).hash) :
     (s.hash = t.hash ∧ a = b) ∨
-      (packBytes s.hash.bytes ++ a ≠ packBytes t.hash.bytes ++ b ∧
-        Hash.Sha256.hash32 (packBytes s.hash.bytes ++ a)
-          = Hash.Sha256.hash32 (packBytes t.hash.bytes ++ b)) := by
-  by_cases he : packBytes s.hash.bytes ++ a = packBytes t.hash.bytes ++ b
+      (bytesOfVector s.hash.bytes ++ a ≠ bytesOfVector t.hash.bytes ++ b ∧
+        Hash.Sha256.hash32 (bytesOfVector s.hash.bytes ++ a)
+          = Hash.Sha256.hash32 (bytesOfVector t.hash.bytes ++ b)) := by
+  by_cases he : bytesOfVector s.hash.bytes ++ a = bytesOfVector t.hash.bytes ++ b
   · -- Both transcripts are 32 bytes, so equal inputs split into equal parts.
     have hp := ByteArray.append_inj_left he (by simp)
     rw [hp, ByteArray.append_right_inj] at he
-    exact .inl ⟨congrArg HandshakeHash.mk (packBytes_injective hp), he⟩
+    exact .inl ⟨congrArg HandshakeHash.mk (bytesOfVector_injective hp), he⟩
   · exact .inr ⟨he, congrArg HandshakeHash.bytes h⟩
 
 /-! ## The frame of a transport message

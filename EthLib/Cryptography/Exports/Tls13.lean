@@ -33,6 +33,6 @@ def labelExport (args : PyValue) : Result PyValue :=
 @[export eth_tls13_expand_label]
 def expandExport (args : PyValue) : Result PyValue :=
   pyExport (fun (secret, label, context, length) =>
-    toResult none ((expandLabel secret label context length).map Base.packBytes)) args
+    toResult none ((expandLabel secret label context length).map Base.bytesOfVector)) args
 
 end EthLib.Cryptography.Hash.Tls13.Exports

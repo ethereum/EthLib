@@ -298,7 +298,7 @@ def viewOf (verifiers : Evm.ProofVerifiers) (inputs : ViewInputs) : Result Chain
       networkId := networkId
       genesis := genesis
       mergeForkBlock := mergeForkBlock
-      setup := setup
+      kzgSetup := setup
       verifiers := verifiers }
     return view
 
@@ -314,7 +314,7 @@ def serveOf (verifiers : Evm.ProofVerifiers) (args : ViewInputs × List Nat × L
   -- Each text is read by the total reader of RFC 8259.
   --
   -- A notification, or a batch of notifications, gets none.
-  return args.2.2.map fun text => (view.serve (Base.Json.ofText text)).map (·.compress)
+  return args.2.2.map fun text => (view.serve (Base.Json.ofText text)).map Base.Json.toText
 
 
 /-- Encode a JSON access list with the same reader and RLP codec as the query methods. -/

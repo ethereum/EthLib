@@ -9,7 +9,7 @@ The logarithmic distance of discv5 is an ultrametric.
 
 Section [Node Table][node-table] of `discv5-theory.md` groups the nodes of a table by this distance.
 
-[node-table]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-theory.md#node-table
+[node-table]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-theory.md#node-table
 -/
 
 @[expose] public section

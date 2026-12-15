@@ -137,6 +137,10 @@ instance : CommRing Fp2 where
 theorem i_sq : (i : Fp2) * i = -1 := by
   apply ext <;> apply Fp.toZMod.injective <;> simp
 
+/-- An element is `c0 + c1 i`, with both parts in `Fp`. -/
+theorem ofFp_c0_add_ofFp_c1_mul_i (a : Fp2) : ofFp a.c0 + ofFp a.c1 * i = a := by
+  ext <;> simp
+
 /-- The element `xi = 1 + i`.
 
 It is not a cube in `Fp2`, so `Fp6` adjoins a cube root of it.

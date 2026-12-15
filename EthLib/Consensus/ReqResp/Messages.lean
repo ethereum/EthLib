@@ -167,8 +167,8 @@ The version is written in decimal with no leading zero, and is positive.
 -/
 def ProtocolId.parse? (text : String) : Option ProtocolId := do
   -- The text is `/eth2/beacon_chain/req/`, then a body, then `/ssz_snappy`.
-  let rest ← Base.dropPrefix? "/eth2/beacon_chain/req/".toList text.toList
-  let body ← Base.dropSuffix? "/ssz_snappy".toList rest
+  let rest ← List.isPrefixOf? "/eth2/beacon_chain/req/".toList text.toList
+  let body ← List.isSuffixOf? "/ssz_snappy".toList rest
   -- The body starts with the name of a protocol, then `/`.
   --
   -- No name holds `/`, so at most one protocol matches.
@@ -204,7 +204,7 @@ instance {fork : Fork} : SszType (Status fork) :=
     (fun (d, fr, fe, hr, hs, e) => ⟨d, fr, fe, hr, hs, e⟩)
 
 /-- The fork whose status a version of the status protocol carries. -/
-def statusFork : Nat → Option Fork
+def statusForkOfVersion : Nat → Option Fork
   -- Version 1 carries the status of Phase 0, and version 2 that of Fulu.
   | 1 => some .phase0
   | 2 => some .fusaka
@@ -229,7 +229,7 @@ instance {config : Config} {fork : Fork} : SszType (MetaData config fork) :=
     (fun (s, a, y, c) => ⟨s, a, y, c⟩)
 
 /-- The fork whose metadata a version of the metadata protocol carries. -/
-def metadataFork : Nat → Option Fork
+def metadataForkOfVersion : Nat → Option Fork
   -- Version 1 carries the metadata of Phase 0, 2 that of Altair, 3 that of Fulu, and 4 that of PQ.
   | 1 => some .phase0
   | 2 => some .altair
@@ -342,7 +342,7 @@ instance : SszType BlobSidecarsByRangeRequest :=
 
 From Electra the limit grows with the blobs of a block. -/
 abbrev BlobSidecarsByRootRequest (config : Config) (fork : Fork) :=
-  SszList BlobIdentifier (computeMaxRequestBlobSidecars config fork).toNat
+  SszList BlobIdentifier (computeMaxRequestBlobSidecars config fork)
 
 /-- A request for the sidecars of some columns in a range of slots. -/
 structure DataColumnSidecarsByRangeRequest (preset : Preset) where

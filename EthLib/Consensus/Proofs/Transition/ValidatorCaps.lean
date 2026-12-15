@@ -42,7 +42,7 @@ theorem processEpoch_validatorCap_mono {f : Fork} {s t : BeaconState preset f}
     (ok : processEpoch config checks s = .ok t)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
     ∃ w, t.validators.data[i]? = some w ∧
-      withdrawalMaxEffectiveBalance preset f v ≤ withdrawalMaxEffectiveBalance preset f w :=
+      maxEffectiveBalanceAtFork preset f v ≤ maxEffectiveBalanceAtFork preset f w :=
   (CapStep.epoch ok).1.monotone i v found
 
 /-- The cap at an existing index cannot decrease in a proposer slashing. -/
@@ -51,7 +51,7 @@ theorem processProposerSlashing_validatorCap_mono {f : Fork} {s t : BeaconState 
     (ok : processProposerSlashing config checks s slashing = .ok t)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
     ∃ w, t.validators.data[i]? = some w ∧
-      withdrawalMaxEffectiveBalance preset f v ≤ withdrawalMaxEffectiveBalance preset f w :=
+      maxEffectiveBalanceAtFork preset f v ≤ maxEffectiveBalanceAtFork preset f w :=
   (CapStep.proposerSlashing ok).1.monotone i v found
 
 /-- The cap at an existing index cannot decrease in an attester slashing. -/
@@ -60,7 +60,7 @@ theorem processAttesterSlashing_validatorCap_mono {f : Fork} {s t : BeaconState 
     (ok : processAttesterSlashing config checks s slashing = .ok t)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
     ∃ w, t.validators.data[i]? = some w ∧
-      withdrawalMaxEffectiveBalance preset f v ≤ withdrawalMaxEffectiveBalance preset f w :=
+      maxEffectiveBalanceAtFork preset f v ≤ maxEffectiveBalanceAtFork preset f w :=
   (CapStep.attesterSlashing ok).1.monotone i v found
 
 /-- The cap at an existing index cannot decrease in a deposit. -/
@@ -69,7 +69,7 @@ theorem processDeposit_validatorCap_mono {f : Fork} {s t : BeaconState preset f}
     (ok : processDeposit config checks before s deposit = .ok t)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
     ∃ w, t.validators.data[i]? = some w ∧
-      withdrawalMaxEffectiveBalance preset f v ≤ withdrawalMaxEffectiveBalance preset f w :=
+      maxEffectiveBalanceAtFork preset f v ≤ maxEffectiveBalanceAtFork preset f w :=
   (CapStep.processDeposit ok).1.monotone i v found
 
 /-- The cap at an existing index cannot decrease in a voluntary exit. -/
@@ -78,7 +78,7 @@ theorem processVoluntaryExit_validatorCap_mono {f : Fork} {s t : BeaconState pre
     (ok : processVoluntaryExit config checks s signed = .ok t)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
     ∃ w, t.validators.data[i]? = some w ∧
-      withdrawalMaxEffectiveBalance preset f v ≤ withdrawalMaxEffectiveBalance preset f w :=
+      maxEffectiveBalanceAtFork preset f v ≤ maxEffectiveBalanceAtFork preset f w :=
   (CapStep.exit (processVoluntaryExit_initiates ok)).1.monotone i v found
 
 /-- The cap at an existing index cannot decrease in a change of BLS credentials. -/
@@ -87,7 +87,7 @@ theorem processBlsToExecutionChange_validatorCap_mono {f : Fork} {s t : BeaconSt
     (ok : processBlsToExecutionChange config checks s signed = .ok t)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
     ∃ w, t.validators.data[i]? = some w ∧
-      withdrawalMaxEffectiveBalance preset f v ≤ withdrawalMaxEffectiveBalance preset f w :=
+      maxEffectiveBalanceAtFork preset f v ≤ maxEffectiveBalanceAtFork preset f w :=
   (CapStep.blsChange ok).1.monotone i v found
 
 /-- The cap at an existing index cannot decrease in a withdrawal request. -/
@@ -96,7 +96,7 @@ theorem processWithdrawalRequest_validatorCap_mono {f : Fork} {s t : BeaconState
     (ok : processWithdrawalRequest config s electra request = .ok t)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
     ∃ w, t.validators.data[i]? = some w ∧
-      withdrawalMaxEffectiveBalance preset f v ≤ withdrawalMaxEffectiveBalance preset f w :=
+      maxEffectiveBalanceAtFork preset f v ≤ maxEffectiveBalanceAtFork preset f w :=
   (CapStep.withdrawalRequest ok).1.monotone i v found
 
 /-- From PQ, the cap at an existing index cannot decrease in a voluntary exit request. -/
@@ -105,7 +105,7 @@ theorem processVoluntaryExitRequest_validatorCap_mono {f : Fork} {s t : BeaconSt
     (ok : processVoluntaryExitRequest config s pq request = .ok t)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
     ∃ w, t.validators.data[i]? = some w ∧
-      withdrawalMaxEffectiveBalance preset f v ≤ withdrawalMaxEffectiveBalance preset f w := by
+      maxEffectiveBalanceAtFork preset f v ≤ maxEffectiveBalanceAtFork preset f w := by
   rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, _, exited⟩
   · exact ⟨v, found, UInt64.le_refl _⟩
   · exact (CapStep.exit exited).1.monotone i v found
@@ -119,7 +119,7 @@ theorem processConsolidationRequest_validatorCap_mono {f : Fork} {s t : BeaconSt
     (ok : processConsolidationRequest config s electra request = .ok t)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
     ∃ w, t.validators.data[i]? = some w ∧
-      withdrawalMaxEffectiveBalance preset f v ≤ withdrawalMaxEffectiveBalance preset f w :=
+      maxEffectiveBalanceAtFork preset f v ≤ maxEffectiveBalanceAtFork preset f w :=
   (CapStep.consolidationRequest compounding ok).1.monotone i v found
 
 /-- One epoch keeps each effective balance at most the largest one of its validator. -/
@@ -166,8 +166,8 @@ theorem upgradeNext_validatorCap_mono {s : ForkedBeaconState preset}
     (caps : CapOrder preset) (ok : upgradeNext config checks s = .ok t)
     (i : Nat) (v : Validator) (found : s.state.validators.data[i]? = some v) :
     ∃ w, t.val.state.validators.data[i]? = some w ∧
-      withdrawalMaxEffectiveBalance preset s.fork v ≤
-        withdrawalMaxEffectiveBalance preset t.val.fork w :=
+      maxEffectiveBalanceAtFork preset s.fork v ≤
+        maxEffectiveBalanceAtFork preset t.val.fork w :=
   (CapStep.upgrade caps ok).1.monotone i v found
 
 /-- The fork upgrades of a slot lower no cap of an existing validator. -/
@@ -177,11 +177,11 @@ theorem processUpgrades_validatorCap_mono {s t : ForkedBeaconState preset}
     (i : Nat) (u : Validator)
     (found : s.state.validators.data[i]? = some u) :
     ∃ w, t.state.validators.data[i]? = some w ∧
-      withdrawalMaxEffectiveBalance preset s.fork u ≤
-        withdrawalMaxEffectiveBalance preset t.fork w :=
+      maxEffectiveBalanceAtFork preset s.fork u ≤
+        maxEffectiveBalanceAtFork preset t.fork w :=
   processUpgrades_induction (property := fun r => ∃ w, r.state.validators.data[i]? = some w ∧
-      withdrawalMaxEffectiveBalance preset s.fork u ≤
-        withdrawalMaxEffectiveBalance preset r.fork w)
+      maxEffectiveBalanceAtFork preset s.fork u ≤
+        maxEffectiveBalanceAtFork preset r.fork w)
     (fun held stepOk => by
       obtain ⟨w, read, le⟩ := held
       obtain ⟨z, read', le'⟩ := upgradeNext_validatorCap_mono caps stepOk i w read
@@ -195,8 +195,8 @@ theorem Run.validatorCap_mono {x y : ForkedBeaconState preset}
     (i : Nat) (v : Validator)
     (found : x.state.validators.data[i]? = some v) :
     ∃ w, y.state.validators.data[i]? = some w ∧
-      withdrawalMaxEffectiveBalance preset x.fork v ≤
-        withdrawalMaxEffectiveBalance preset y.fork w := by
+      maxEffectiveBalanceAtFork preset x.fork v ≤
+        maxEffectiveBalanceAtFork preset y.fork w := by
   induction run with
   | nil => exact ⟨v, found, UInt64.le_refl _⟩
   | @snoc middle last pre step ih =>
@@ -212,8 +212,8 @@ theorem Run.validatorCap_mono {x y : ForkedBeaconState preset}
       obtain ⟨m, readM, second⟩ := (CapStep.advanceSlot slotOk).monotone i u read
       obtain ⟨w, read', third⟩ := processUpgrades_induction (forked := ⟨middle.fork, advanced⟩)
         (property := fun z => ∃ w, z.state.validators.data[i]? = some w ∧
-          withdrawalMaxEffectiveBalance preset middle.fork m ≤
-            withdrawalMaxEffectiveBalance preset z.fork w)
+          maxEffectiveBalanceAtFork preset middle.fork m ≤
+            maxEffectiveBalanceAtFork preset z.fork w)
         (fun ⟨w, readW, le⟩ computed =>
           let ⟨z, readZ, le'⟩ := upgradeNext_validatorCap_mono caps computed i w readW
           ⟨z, readZ, UInt64.le_trans le le'⟩)
@@ -232,7 +232,7 @@ theorem Run.effectiveBalance_capped {g x : ForkedBeaconState preset}
     (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) :
     ∀ v ∈ x.state.validators.data,
-      v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset x.fork v := by
+      v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset x.fork v := by
   induction run with
   | nil => exact genesis.effectiveBalance_capped
   | snoc pre step ih =>
@@ -252,9 +252,9 @@ theorem capped_epochBeforePayments
     {fork : Fork} {s t : BeaconState preset fork}
     (ok : epochBeforePayments config checks s = .ok t)
     (capped : ∀ v ∈ s.validators.data,
-      v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork v) :
+      v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork v) :
     ∀ v ∈ t.validators.data,
-      v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork v := by
+      v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork v := by
   rw [epochBeforePayments_eq_run] at ok
   exact (CapStep.epochTrace (EpochTrace.run_ok_iff.mp ok)).capped capped
 
@@ -265,7 +265,7 @@ theorem processBlock_validatorCap_mono {f : Fork} {s t : BeaconState preset f}
     (ok : processBlock config checks engine s block = .ok t)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
     ∃ w, t.validators.data[i]? = some w ∧
-      withdrawalMaxEffectiveBalance preset f v ≤ withdrawalMaxEffectiveBalance preset f w :=
+      maxEffectiveBalanceAtFork preset f v ≤ maxEffectiveBalanceAtFork preset f w :=
   (CapStep.block order ok).1.monotone i v found
 
 end EthLib.Consensus

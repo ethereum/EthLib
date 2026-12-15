@@ -119,7 +119,7 @@ structure ChainView where
   /-- The KZG trusted setup against which the proofs of a submitted blob transaction are checked.
 
   The exports pass the embedded setup. -/
-  setup : Cryptography.Kzg.TrustedSetup
+  kzgSetup : Cryptography.Kzg.TrustedSetup
   /-- The checks of the protocol verifiers that the node runs, by default rejecting leanSPHINCS.
 
   The JSON-RPC export passes the leanSPHINCS check of EIP-8141.

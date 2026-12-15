@@ -126,7 +126,7 @@ private theorem run_boundaryState {g : ForkedBeaconState preset}
 private def RunsTo (config : Config) (checks : SignatureChecks)
     (first second : BeaconState preset fork) : Prop :=
   first.slot ≤ second.slot ∧
-    ((∀ next ∈ config.nextFork fork,
+    ((∀ next ∈ config.nextConsensusFork fork,
       second.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) →
       Nonempty (Run config checks ⟨fork, first⟩ ⟨fork, second⟩))
 
@@ -137,7 +137,7 @@ private theorem RunsTo.trans {first second third : BeaconState preset fork}
     (one : RunsTo config checks first second) (two : RunsTo config checks second third) :
     RunsTo config checks first third := by
   refine ⟨UInt64.le_trans one.1 two.1, fun before => ?_⟩
-  have middle : (∀ next ∈ config.nextFork fork,
+  have middle : (∀ next ∈ config.nextConsensusFork fork,
       second.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) := fun next member =>
     Nat.lt_of_le_of_lt (UInt64.le_iff_toNat_le.mp two.1) (before next member)
   obtain ⟨left⟩ := one.2 middle
@@ -203,7 +203,7 @@ private theorem RunsTo.ofReach {first second : BeaconState preset fork}
 private theorem run_of_held (forward : Store.ForwardReachableWith config checks anchorState
       anchorBlock store)
     (before : ∀ (root : Root) (state : BeaconState preset fork),
-      store.blockStates[root]? = some ⟨fork, state⟩ → (∀ next ∈ config.nextFork fork,
+      store.blockStates[root]? = some ⟨fork, state⟩ → (∀ next ∈ config.nextConsensusFork fork,
         state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat))
     {root : Root} {state : BeaconState preset fork}
     (stored : store.blockStates[root]? = some ⟨fork, state⟩) :
@@ -265,10 +265,10 @@ private theorem lookahead_runsTo (anchorSlot : anchorBlock.slot = anchorState.sl
     · have reached := (processSlots_slot processed).2
       rcases UInt64.lt_or_eq_of_le (reached ▸ later) with lower | same
       · obtain ⟨middle, firstOk, restOk⟩ := processSlots_split baseBelow lower processed
-        exact ⟨middle, by simp [lookaheadState, baseBelow, firstOk, Except.mapError],
+        exact ⟨middle, lookaheadState_eq_ok_iff.mpr (.inl ⟨baseBelow, firstOk⟩),
           RunsTo.ofProcessSlots restOk⟩
       · subst same
-        exact ⟨state, by simp [lookaheadState, baseBelow, processed, Except.mapError],
+        exact ⟨state, lookaheadState_eq_ok_iff.mpr (.inl ⟨baseBelow, processed⟩),
           RunsTo.refl _⟩
 
 /-- The lookahead of a held state to the start of an epoch follows a boundary state there. -/
@@ -278,7 +278,7 @@ private theorem boundary_of_lookahead {g : ForkedBeaconState preset}
     (caps : CapOrder preset) (activation : ActivationWithinMaxEffective preset)
     {start : Slot} {base middle : BeaconState preset fork}
     (atStart : start % preset.SLOTS_PER_EPOCH = 0)
-    (startBefore : (∀ next ∈ config.nextFork fork,
+    (startBefore : (∀ next ∈ config.nextConsensusFork fork,
       start.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat))
     -- The held state is at the start or before it, and a run from the anchor reaches it.
     (baseRun : Run config checks ⟨fork, anchorState⟩ ⟨fork, base⟩) (baseLe : base.slot ≤ start)
@@ -295,8 +295,9 @@ private theorem boundary_of_lookahead {g : ForkedBeaconState preset}
   rcases UInt64.lt_or_eq_of_le baseLe with below | same
   · -- Slots reach the start, and the last of them runs the epoch transition.
     have processed : processSlots config checks base start = .ok middle := by
-      simp only [lookaheadState, below, ↓reduceIte] at lookOk
-      exact mapError_ok_iff.mp lookOk
+      rcases lookaheadState_eq_ok_iff.mp lookOk with ⟨-, processed⟩ | ⟨late, -⟩
+      · exact processed
+      · exact absurd below (UInt64.not_lt.mpr late)
     have atSlot := (processSlots_slot processed).2
     obtain ⟨slotRun⟩ := run_of_processSlots processed startBefore
     exact ⟨atSlot, middle, atSlot, hysteresis_of_processSlots bands processed atStart,
@@ -304,8 +305,9 @@ private theorem boundary_of_lookahead {g : ForkedBeaconState preset}
       fun electra => processSlots_pendingPartialWithdrawals (Nat.le_trans (by decide) electra)
         processed electra⟩
   · -- The held state is at the start, after its own block; the boundary state is before it.
-    obtain rfl : base = middle := by
-      simpa [lookaheadState, same, UInt64.lt_irrefl, pure, Except.pure] using lookOk
+    rcases lookaheadState_eq_ok_iff.mp lookOk with ⟨early, -⟩ | ⟨-, kept⟩
+    · exact absurd (same ▸ early) (UInt64.lt_irrefl _)
+    subst middle
     obtain ⟨boundary, atSlot, banded, first, ⟨edge⟩⟩ :=
       run_boundaryState genesis bands caps activation (history.append baseRun)
         (show base.slot % preset.SLOTS_PER_EPOCH = 0 from same ▸ atStart)
@@ -317,11 +319,9 @@ private theorem boundary_of_lookahead {g : ForkedBeaconState preset}
 private theorem reach_of_lookahead {base middle : BeaconState preset fork} {start : Slot}
     (lookOk : lookaheadState config checks base start = .ok middle) :
     middle = base ∨ ∃ slot, processSlots config checks base slot = .ok middle := by
-  unfold lookaheadState at lookOk
-  split at lookOk
-  · exact .inr ⟨start, mapError_ok_iff.mp lookOk⟩
-  · simp only [pure, Except.pure, Except.ok.injEq] at lookOk
-    exact .inl lookOk.symm
+  rcases lookaheadState_eq_ok_iff.mp lookOk with ⟨-, lookOk⟩ | ⟨-, rfl⟩
+  · exact .inr ⟨start, lookOk⟩
+  · exact .inl rfl
 
 /-- A successful current-target read implies a slot duration above zero. -/
 private theorem slotDuration_pos_of_target {store : Store preset} {head : Root}
@@ -340,7 +340,7 @@ private theorem call_lookahead_run
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (window : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} (callTime : (e.world n).time ≤ limit)
     {head : Root} {pulled anc : BeaconState preset fork} {target : Checkpoint}
@@ -349,7 +349,7 @@ private theorem call_lookahead_run
     (held : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩) :
     getCurrentEpoch pulled = target.epoch ∧
       (∀ slot : Slot, slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ target.epoch.toNat →
-        (∀ next ∈ config.nextFork fork,
+        (∀ next ∈ config.nextConsensusFork fork,
           slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)) ∧
       ∃ start : Slot, computeStartSlotAtEpoch preset target.epoch = .ok start ∧ anc.slot ≤ start ∧
       ∃ middle, lookaheadState config .bls anc start = .ok middle ∧
@@ -401,7 +401,7 @@ private theorem call_lookahead_run
     (checkpoint := ⟨current, checkpoint⟩) boundaryOk held headStored checkpointOk pulledReach
     pulledLater
   have epochBoundaryOk : ∀ slot : Slot, slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤
-      current.toNat → (∀ next ∈ config.nextFork fork,
+      current.toNat → (∀ next ∈ config.nextConsensusFork fork,
       slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :=
     epochBefore current epochOk
   obtain ⟨tail⟩ := toPulled.2
@@ -419,7 +419,7 @@ private theorem call_runs
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     {g : ForkedBeaconState preset} (genesis : Genesis config .bls g)
     (history : Run config .bls g ⟨fork, anchorState⟩)
-    (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (window : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
     (bands : preset.IncrementWithinUpwardBand)
     (caps : CapOrder preset) (activation : ActivationWithinMaxEffective preset)
@@ -430,7 +430,7 @@ private theorem call_runs
     (held : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩) :
     getCurrentEpoch pulled = target.epoch ∧
       (∀ slot : Slot, slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ target.epoch.toNat →
-        (∀ next ∈ config.nextFork fork,
+        (∀ next ∈ config.nextConsensusFork fork,
           slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)) ∧
       ∃ start : Slot, computeStartSlotAtEpoch preset target.epoch = .ok start ∧ anc.slot ≤ start ∧
       ∃ boundary middle : BeaconState preset fork,
@@ -473,7 +473,7 @@ private theorem runs_of_call
     (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     {g : ForkedBeaconState preset} (genesis : Genesis config .bls g)
     (history : Run config .bls g ⟨fork, anchorState⟩)
-    (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (window : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
       ∀ (r : Root) (left right : ForkedBeaconBlock preset),
@@ -552,7 +552,7 @@ private theorem runs_of_call
   obtain ⟨-, heldBeforeW⟩ := held_beforeFork window positive slots anchorSlot
     forward.forwardReachable (fun epoch ok => bounded w receiver k epoch receiveTime ok)
   obtain ⟨ancRun⟩ := run_of_held forward heldBeforeW heldW
-  have middleBefore : (∀ next ∈ config.nextFork fork,
+  have middleBefore : (∀ next ∈ config.nextConsensusFork fork,
       middle.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :=
     epochBefore _ (by rw [middleSlot, startNat, Nat.mul_div_cancel _ positive])
   obtain ⟨ancToMiddle⟩ :=
@@ -582,7 +582,7 @@ theorem setting_runs_of_call
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     {g : ForkedBeaconState preset} (genesis : Genesis config .bls g)
     (history : Run config .bls g ⟨fork, anchorState⟩)
-    (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (window : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} (callTime : (e.world n).time ≤ limit)
     {head : Root} {pulled anc fin : BeaconState preset fork} {target : Checkpoint}
@@ -636,10 +636,10 @@ theorem setting_runs_of_call
       getCurrentEpoch s = epoch := by
     simp only [getCurrentEpoch, atSlot]
     exact computeEpochAtSlot_computeStartSlotAtEpoch (UInt64.lt_iff_toNat_lt.mpr positive) startOk
-  have middleBefore : (∀ next ∈ config.nextFork fork,
+  have middleBefore : (∀ next ∈ config.nextConsensusFork fork,
       middleE.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :=
     epochBefore _ (by rw [middleSlot, startENat, Nat.mul_div_cancel _ positive])
-  have countedBefore : (∀ next ∈ config.nextFork fork,
+  have countedBefore : (∀ next ∈ config.nextConsensusFork fork,
       counted.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :=
     beforeFork_of_epoch window positive
       (by rw [← getCurrentEpoch_toNat]; exact UInt64.le_iff_toNat_le.mp inside)
@@ -756,7 +756,7 @@ theorem Execution.quorumDriftWithin
     -- An assumption on the run: the stores stay before the next fork through the horizon.
     --
     -- It keeps every run inside one fork, and says nothing about a run that crosses a fork.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     -- An assumption on the run: every honest store's current epoch stays within the horizon.
     --
     -- It ties the horizon to the time bound, and says nothing about stores past it.
@@ -922,7 +922,7 @@ theorem Execution.justifiedRun_of_sourceOnParentChain {anchor : Store preset}
     (epochOk : ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch)
     (near : epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2)
     -- The justified epoch is before the next fork.
-    (forkWindow : ∀ next ∈ config.nextFork fork,
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork,
       ((e.world k).state w).justifiedCheckpoint.epoch.toNat < next.2.toNat) :
     -- Both states start their epochs, at most four epochs apart, and a run joins them.
     (getCurrentEpoch source = checkpoint.epoch ∧

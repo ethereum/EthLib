@@ -156,8 +156,6 @@ def ActualPaymentCoverage (events : List (BalanceEvent preset))
 
 def initialTags (queue : List PendingConsolidation) : List TaggedEntry :=
   (queue.zipIdx).map fun (entry, position) => ⟨entry, .initial position, 0, 0⟩
-def pendingQueue (s : ForkedBeaconState preset) : List PendingConsolidation :=
-  if electra : .pectra ≤ s.fork then (s.state.pendingConsolidations electra).data.toList else []
 inductive TaggedPass {fork : Fork} (next : Epoch) :
     BeaconState preset fork → List TaggedEntry → BeaconState preset fork →
     List TaggedEntry → List TaggedEntry → List (TaggedEntry × Payment preset) → Prop where
@@ -428,7 +426,7 @@ def initialPot (x : ForkedBeaconState preset) (high pot index : Nat) : Nat × Na
         if v.withdrawableEpoch.toNat ≤ horizonEnd x high then
           if pot = 2 then min (actualBalanceAt x i) v.effectiveBalance.toNat
           else if pot = 3 && !isActiveValidator v (getCurrentEpoch x.state) then
-            min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat -
+            min (actualBalanceAt x i) (maxEffectiveBalanceAtFork preset x.fork v).toNat -
               v.effectiveBalance.toNat
           else 0
         else 0).getD 0)
@@ -473,17 +471,17 @@ def ReserveCut (x : ForkedBeaconState preset) (high : Nat)
       initial.exitEpoch ≠ FAR_FUTURE_EPOCH → u.state.validators.data[i]? = some v →
       (∃ epoch, demandEpoch ≤ epoch ∧ SupportedAt epoch v) →
       max (effectiveAt u i)
-        (min (actualBalanceAt u i) (withdrawalMaxEffectiveBalance preset u.fork v).toNat) ≤
+        (min (actualBalanceAt u i) (maxEffectiveBalanceAtFork preset u.fork v).toNat) ≤
           effectiveAt x i + (held o i ∩ o.endpoint).card) ∧
     (∀ i, InitialPending x high i → i ∉ o.retired →
       FundingRelevant u demandEpoch suffix i → ∀ v,
       u.state.validators.data[i]? = some v →
-      min (actualBalanceAt u i) (withdrawalMaxEffectiveBalance preset u.fork v).toNat ≤
+      min (actualBalanceAt u i) (maxEffectiveBalanceAtFork preset u.fork v).toNat ≤
         (held o i).card) ∧
     (∀ c ∈ suffix, ∀ v, u.state.validators.data[c.sourceIndex.toNat]? = some v →
       v.withdrawableEpoch ≤ demandEpoch → ¬ NewReference x c.sourceIndex.toNat →
       min (actualBalanceAt u c.sourceIndex.toNat)
-        (withdrawalMaxEffectiveBalance preset u.fork v).toNat ≤
+        (maxEffectiveBalanceAtFork preset u.fork v).toNat ≤
           (held o c.sourceIndex.toNat).card) ∧
     (∀ i v, u.state.validators.data[i]? = some v → ¬ NewReference x i →
       (¬ ∃ c ∈ pendingQueue x, c.sourceIndex.toNat = i) →
@@ -494,13 +492,13 @@ def ReserveCut (x : ForkedBeaconState preset) (high : Nat)
         (∃ c ∈ suffix, c.sourceIndex.toNat = i) ∧
           (¬ ∃ c ∈ pendingQueue x, c.sourceIndex.toNat = i)) →
       max (effectiveAt u i)
-        (min (actualBalanceAt u i) (withdrawalMaxEffectiveBalance preset u.fork v).toNat) ≤
+        (min (actualBalanceAt u i) (maxEffectiveBalanceAtFork preset u.fork v).toNat) ≤
           (held o i).card) ∧
     (∀ i, InitialPending x high i → ∀ v initial,
       u.state.validators.data[i]? = some v → x.state.validators.data[i]? = some initial →
       isActiveValidator initial (getCurrentEpoch x.state) → i ∉ o.retired →
       FundingRelevant u demandEpoch suffix i →
-      min (actualBalanceAt u i) (withdrawalMaxEffectiveBalance preset u.fork v).toNat ≤
+      min (actualBalanceAt u i) (maxEffectiveBalanceAtFork preset u.fork v).toNat ≤
         effectiveAt x i + (held o i ∩ o.endpoint).card ∧
       effectiveAt u i ≤ effectiveAt x i + (held o i ∩ o.endpoint).card) ∧
     (∀ i v, u.state.validators.data[i]? = some v → SupportedAt demandEpoch v →
@@ -748,7 +746,8 @@ theorem ReservedFrame.trans
 private theorem reserveCut_slot {fork : Fork} {s : BeaconState preset fork}
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch suffix owned) :
     ReserveCut x high ⟨fork, { s with slot := next }⟩ epoch suffix owned := by
-  simpa only [ReserveCut, potential, FundingRelevant, effectiveAt, actualBalanceAt, pendingQueue]
+  simpa only [ReserveCut, potential, FundingRelevant, effectiveAt, actualBalanceAt, pendingQueue,
+    fundingSources]
     using reserve
 theorem reservedFrame_slot {fork : Fork} {s : BeaconState preset fork}
     (checked : addChecked s.slot 1 = .ok next)
@@ -768,17 +767,17 @@ private theorem reserveCut_cache {fork : Fork} {s t : BeaconState preset fork}
     ReserveCut x high ⟨fork, t⟩ epoch suffix owned := by
   obtain ⟨_, rfl⟩ := processSlot_ok ok
   simpa only [ReserveCut, potential, FundingRelevant, effectiveAt, actualBalanceAt,
-    getCurrentEpoch, pendingQueue] using reserve
+    getCurrentEpoch, pendingQueue, fundingSources] using reserve
 private theorem reserveCut_justification {fork : Fork} {s t : BeaconState preset fork}
     (ok : processJustificationAndFinalization config s = .ok t)
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch suffix owned) :
     ReserveCut x high ⟨fork, t⟩ epoch suffix owned := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok ok
   · exact reserve
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     rw [← rest] at reserve
     simpa only [ReserveCut, potential, FundingRelevant, effectiveAt, actualBalanceAt,
-      getCurrentEpoch, pendingQueue] using reserve
+      getCurrentEpoch, pendingQueue, fundingSources] using reserve
 private theorem reserveCut_inactivity {fork : Fork} {s t : BeaconState preset fork}
     {altair : .altair ≤ fork} (ok : processInactivityUpdates config s altair = .ok t)
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch suffix owned) :
@@ -790,7 +789,7 @@ private theorem reserveCut_inactivity {fork : Fork} {s t : BeaconState preset fo
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
     obtain ⟨_, _, _, _, rfl⟩ := ok
     simpa only [ReserveCut, potential, FundingRelevant, effectiveAt, actualBalanceAt,
-      getCurrentEpoch, pendingQueue] using reserve
+      getCurrentEpoch, pendingQueue, fundingSources] using reserve
 theorem reservedFrame_cache {fork : Fork} {s t : BeaconState preset fork}
     (ok : processSlot s = .ok t)
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch (queue.map (·.entry)) owned)
@@ -818,7 +817,7 @@ private theorem reservedFrame_advanceSlot_nonlast {fork : Fork} {s t : BeaconSta
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
   -- Inside an epoch the epoch step keeps the cached state.
   have epochedEq := run.epochedOk
-  rw [epochIfLast_of_inside (nonlast run.next run.nextOk), Except.ok.injEq] at epochedEq
+  rw [processEpochIfLastSlot_of_inside (nonlast run.next run.nextOk), Except.ok.injEq] at epochedEq
   have checked : addChecked run.cached.slot 1 = .ok run.next := by
     rw [processSlot_slot run.cachedOk]
     exact run.nextOk
@@ -854,7 +853,7 @@ theorem reservedFrame_justification {fork : Fork} {s t : BeaconState preset fork
   have sameQueue : pendingQueue ⟨fork, t⟩ = pendingQueue ⟨fork, s⟩ := by
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok ok
     · rfl
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    · have rest := weighJustificationAndFinalization_frame weighed
       rw [← rest]
       rfl
   have identity : OwnedFrame owned owned :=

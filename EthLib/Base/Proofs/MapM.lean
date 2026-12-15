@@ -71,6 +71,18 @@ theorem forM_ok_iff {xs : List α} {check : α → Except ε Unit} :
     simp only [List.forM, bind_unit_ok_iff, List.forall_mem_cons]
     exact and_congr_right fun _ => ih
 
+/-- A failed run of checks over a list fails with the error of the check on one of its entries. -/
+theorem exists_mem_of_forM_error {xs : List α} {check : α → Except ε Unit} {e : ε}
+    (h : xs.forM check = .error e) : ∃ x ∈ xs, check x = .error e := by
+  induction xs with
+  | nil => cases h
+  | cons x xs ih =>
+    simp only [List.forM] at h
+    rcases bind_eq_error h with h | ⟨_, -, h⟩
+    · exact ⟨x, List.mem_cons_self, h⟩
+    · obtain ⟨y, hy, h⟩ := ih h
+      exact ⟨y, List.mem_cons_of_mem _ hy, h⟩
+
 /-- A loop with no state passes exactly when each step passes.
 
 No step may stop the loop early. -/
@@ -452,6 +464,24 @@ theorem mapM_error {xs : List α} {e : ε} (h : xs.mapM f = .error e) :
         | zero => exact ⟨y, hx⟩
         | succ k => exact hbefore k (Nat.lt_of_succ_lt_succ hk)
 
+/-- A map fails with the error of its first failing input, when every input before it succeeds. -/
+theorem mapM_eq_error_of_getElem {xs : List α} {e : ε} {i : Nat} (hi : i < xs.length)
+    (hbefore : ∀ k (hk : k < i), ∃ y, f (xs[k]'(Nat.lt_trans hk hi)) = .ok y)
+    (hfail : f xs[i] = .error e) :
+    xs.mapM f = .error e := by
+  induction xs generalizing i with
+  | nil => exact absurd hi (Nat.not_lt_zero i)
+  | cons x xs ih =>
+    rw [List.mapM_cons]
+    cases i with
+    | zero => simp only [List.getElem_cons_zero] at hfail; simp [hfail, bind, Except.bind]
+    | succ i =>
+      obtain ⟨y, hx⟩ := hbefore 0 (Nat.succ_pos i)
+      have tail := ih (i := i) (Nat.lt_of_succ_lt_succ hi)
+        (fun k hk => hbefore (k + 1) (Nat.succ_lt_succ hk)) hfail
+      simp only [List.getElem_cons_zero] at hx
+      simp [hx, tail, bind, Except.bind]
+
 /-- A failed map fails with its error on one of its inputs. -/
 theorem exists_mem_of_mapM_error {xs : List α} {e : ε} (h : xs.mapM f = .error e) :
     ∃ x ∈ xs, f x = .error e := by
@@ -551,6 +581,65 @@ theorem foldlM_ok_invariant_of_visits {g : β → α → Except ε β} (P : β �
     refine ⟨x :: pre, post, by rw [hxs]; rfl, ?_⟩
     rw [List.foldlM_cons, first]
     exact hpre
+
+/-- What `c` gives at each element of `xs`, at the value that a fold of `g` reaches there.
+
+The collection stops at the first step of `g` that fails, after that step's own values. -/
+def foldlMCollect {γ : Type} (g : β → α → Except ε β) (c : β → α → List γ) :
+    β → List α → List γ
+  | _, [] => []
+  | b, x :: rest => c b x ++
+    match g b x with
+    | .ok next => foldlMCollect g c next rest
+    | .error _ => []
+
+/-- A value that `c` gives where the fold visits an element is one of the collected values. -/
+theorem mem_foldlMCollect_of_visits {γ : Type} {g : β → α → Except ε β} {c : β → α → List γ}
+    {y : γ} : ∀ {xs : List α} {init before : β} {x : α},
+      FoldVisits g init xs before x → y ∈ c before x → y ∈ foldlMCollect g c init xs
+  | [], _, _, _, ⟨pre, post, split, _⟩, _ => by simp at split
+  | z :: rest, init, before, x, ⟨pre, post, split, reached⟩, member => by
+    cases pre with
+    | nil =>
+      simp only [List.nil_append, List.cons.injEq] at split
+      obtain ⟨rfl, -⟩ := split
+      simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at reached
+      subst reached
+      exact List.mem_append_left _ member
+    | cons w pre =>
+      simp only [List.cons_append, List.cons.injEq] at split
+      obtain ⟨rfl, tail⟩ := split
+      rw [List.foldlM_cons, bind_ok_iff] at reached
+      obtain ⟨next, first, rest'⟩ := reached
+      refine List.mem_append_right _ ?_
+      rw [first]
+      exact mem_foldlMCollect_of_visits ⟨pre, post, tail, rest'⟩ member
+
+/-- The collection has at most the sum over `xs` of a bound on what `c` gives at each element. -/
+theorem length_foldlMCollect_le {γ : Type} {g : β → α → Except ε β} {c : β → α → List γ}
+    (bound : α → Nat) (each : ∀ b x, (c b x).length ≤ bound x) :
+    ∀ (init : β) (xs : List α), (foldlMCollect g c init xs).length ≤ (xs.map bound).sum
+  | _, [] => by simp [foldlMCollect]
+  | b, x :: rest => by
+    simp only [foldlMCollect, List.length_append, List.map_cons, List.sum_cons]
+    refine Nat.add_le_add (each b x) ?_
+    split
+    · exact length_foldlMCollect_le bound each _ rest
+    · exact Nat.zero_le _
+
+/-- Each collected value is one that `c` gives at some value and some element of `xs`. -/
+theorem exists_of_mem_foldlMCollect {γ : Type} {g : β → α → Except ε β} {c : β → α → List γ}
+    {y : γ} : ∀ {init : β} {xs : List α}, y ∈ foldlMCollect g c init xs →
+      ∃ b, ∃ x ∈ xs, y ∈ c b x
+  | _, [], member => by simp [foldlMCollect] at member
+  | b, x :: rest, member => by
+    simp only [foldlMCollect, List.mem_append] at member
+    rcases member with here | later
+    · exact ⟨b, x, List.mem_cons_self, here⟩
+    · split at later
+      · obtain ⟨b', x', inRest, inCall⟩ := exists_of_mem_foldlMCollect later
+        exact ⟨b', x', List.mem_cons_of_mem _ inRest, inCall⟩
+      · simp at later
 
 /-- A fold reads the same result when its two steps agree on every element of the list. -/
 theorem foldlM_congr_mem {α β ε : Type} {f g : β → α → Except ε β} :
@@ -938,7 +1027,7 @@ theorem mapM_bind_congr_length {m : Type → Type} [Monad m] [LawfulMonad m] {α
     exact bind_congr fun y => ih fun ys count => same (y :: ys) (by simp [count])
 
 /-- A successful indexed map over a list appends one image for each input, at its index. -/
-theorem mapIdxM_go_ok {ε α β : Type} {g : Nat → α → Except ε β} :
+private theorem mapIdxM_go_ok {ε α β : Type} {g : Nat → α → Except ε β} :
     ∀ (inputs : List α) (acc : Array β) (outputs : List β),
       List.mapIdxM.go g inputs acc = .ok outputs →
         outputs.length = acc.size + inputs.length ∧

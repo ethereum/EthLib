@@ -49,7 +49,7 @@ private theorem unassignedPreStake_le_resources {g x u : ForkedBeaconState prese
         ((u.state.validators.data[i]?).map fun v =>
           max v.effectiveBalance.toNat
             (min ((u.state.balances.data[i]?.map UInt64.toNat).getD 0)
-              (withdrawalMaxEffectiveBalance preset u.fork v).toNat)).getD 0
+              (maxEffectiveBalanceAtFork preset u.fork v).toNat)).getD 0
       else 0 := by
   have order := (shared.append head).activationExitOrder genesis early
   have life := head.registryLifecycle (.inl early)

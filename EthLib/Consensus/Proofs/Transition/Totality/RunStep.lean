@@ -142,6 +142,8 @@ structure RunConditions (preset : Preset) (config : Config) (start : RunStart)
       config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
   /-- The committee counts of the configuration are valid. -/
   valid : config.CommitteeCountsValid preset
+  /-- The shuffle has at most 256 rounds, so each round number fits in one byte. -/
+  rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256
 
 /-! ## The facts that the conditions and the bounds give on a state of the run -/
 
@@ -227,7 +229,7 @@ private theorem Shaped.le_largest (shaped : Shaped state) :
     ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance := fun validator member =>
   (UInt64.le_iff_toNat_le.mp (shaped.capped validator member)).trans
-    (withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset fork validator)
+    (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork validator)
 
 /-- Before Electra, each effective balance of a shaped state is at most the cap of the draw. -/
 private theorem Shaped.le_drawCap_of_lt_electra (shaped : Shaped state) (before : fork < .pectra) :
@@ -236,7 +238,7 @@ private theorem Shaped.le_drawCap_of_lt_electra (shaped : Shaped state) (before 
   intro validator member
   have := UInt64.le_iff_toNat_le.mp (shaped.capped validator member)
   have electra : ¬ Fork.pectra ≤ fork := Nat.not_le_of_lt before
-  simpa only [withdrawalMaxEffectiveBalance, drawCap, electra, ↓reduceIte] using this
+  simpa only [maxEffectiveBalanceAtFork, drawCap, electra, ↓reduceIte] using this
 
 /-- Before Electra, each effective balance in increments, times their sum, fits in 64 bits. -/
 private theorem RunBounded.product (holds : RunBounded config start budget elapsed state)
@@ -315,7 +317,7 @@ private theorem Shaped.le_drawCap_of_electra (shaped : Shaped state) (electra : 
   intro validator member
   have := UInt64.le_iff_toNat_le.mp (shaped.capped validator member)
   have ordered := UInt64.le_iff_toNat_le.mp compounding
-  simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance, electra, ↓reduceIte] at this
+  simp only [maxEffectiveBalanceAtFork, getMaxEffectiveBalance, electra, ↓reduceIte] at this
   simp only [drawCap, electra, ↓reduceIte]
   split at this <;> omega
 
@@ -416,6 +418,7 @@ theorem processEpoch_exists_ok_of_run [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
         rcases totalLe with rfl | totalLe <;> omega
       choose indices listed inside using fun flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length =>
         getUnslashedParticipatingIndices_exists_ok within altair flagIndex.val.toUInt64
+        (flagIndex_lt_eight flagIndex)
           (Or.inl rfl) shaped.participationMatches
       choose participatingBalance weighed _ using fun flagIndex =>
         getTotalBalance_exists_ok (inside flagIndex) (by omega)
@@ -461,7 +464,8 @@ theorem processEpoch_exists_ok_of_run [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR
       exact processEpoch_total_of_electra conditions.valid electra
         conditions.positive
         conditions.configPositive conditions.roots conditions.bands fitted conditions.half
-        conditions.lookahead (fun _ => conditions.members) last room (by omega) (by omega)
+        conditions.lookahead (fun _ => conditions.members) (fun _ => conditions.rounds) last room
+        (by omega) (by omega)
         (loadLe.trans load.1) shaped.balancesMatch shaped.participationMatches
         shaped.inactivityScoresMatch shaped.capped summedLe tripled funded (holds.scores _)
         scoreRoom active (fun flagIndex => ⟨indices flagIndex, listed flagIndex, weighed flagIndex⟩)
@@ -605,7 +609,8 @@ theorem ForkedPaymentsInside.of_lt_pq {forked : ForkedBeaconState preset}
   obtain ⟨fork, pre⟩ := forked
   cases fork
   case hegota =>
-    simp only [upgradeDue, Config.nextFork, Bool.and_eq_true, Option.any_some, beq_iff_eq] at due
+    simp only [upgradeDue, Config.nextConsensusFork, Bool.and_eq_true, Option.any_some,
+      beq_iff_eq] at due
     have epoch : getCurrentEpoch pre = config.PQ_FORK_EPOCH := due.2
     dsimp only at before
     rw [epoch] at before
@@ -721,7 +726,8 @@ theorem UpgradeReady.of_run {start : RunStart} {budget epochs lastEpoch elapsed 
         (Nat.lt_of_le_of_lt (Nat.mul_le_mul (le_max_left _ _) sizeLe) loadRoom.2.1),
         sizeLe.trans load.2.2,
         Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul (Nat.succ_le_succ sizeLe)
-          (Nat.succ_le_succ toNat_maxCommitteesPerSlot_le))) loadRoom.2.2, conditions.valid⟩,
+          (Nat.succ_le_succ toNat_maxCommitteesPerSlot_le))) loadRoom.2.2, conditions.valid,
+          conditions.rounds⟩,
         by omega⟩
   | glamsterdam => exact draws
   | hegota =>
@@ -733,7 +739,7 @@ theorem UpgradeReady.of_run {start : RunStart} {budget epochs lastEpoch elapsed 
     have delayRoom := conditions.unregisteredRoom
     -- The upgrade is due at the fork epoch of PQ, which is then within the run.
     have atFork : (getCurrentEpoch pre).toNat = config.PQ_FORK_EPOCH.toNat := by
-      simp only [upgradeDue, Config.nextFork, Option.any_some, Bool.and_eq_true,
+      simp only [upgradeDue, Config.nextConsensusFork, Option.any_some, Bool.and_eq_true,
         beq_iff_eq] at due
       exact congrArg UInt64.toNat due.2
     have ptcCut := conditions.ptcCut (by omega)
@@ -744,6 +750,7 @@ theorem UpgradeReady.of_run {start : RunStart} {budget epochs lastEpoch elapsed 
       slotRoom := by omega
       slots := conditions.slots
       few := few
+      rounds := conditions.rounds
       within := sizeLe.trans load.1
       committeeRoom := Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul
         (Nat.succ_le_succ sizeLe) (Nat.succ_le_succ toNat_maxCommitteesPerSlot_le))) loadRoom.2.2
@@ -755,7 +762,7 @@ theorem UpgradeReady.of_run {start : RunStart} {budget epochs lastEpoch elapsed 
       paid := paid
       ends := draws.ends (capEq ▸ shaped.le_drawCap_of_electra (by decide)
         conditions.caps.compounding) few }
-  | _ => simp [upgradeDue, Config.nextFork] at due
+  | _ => simp [upgradeDue, Config.nextConsensusFork] at due
 
 /-- A payload committee at PQ is no larger than before, for the mainnet and minimal presets. -/
 theorem ptcSizePq_le_presets :
@@ -851,6 +858,7 @@ theorem runConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 40)
       omega
     ptcCut := fun _ => ptcSizePq_le_presets.1
     delays := fun _ => by decide
+    rounds := by decide
     slotRoom := by
       have a : Preset.mainnet.MIN_SEED_LOOKAHEAD.toNat = 1 := by decide
       have b : Preset.mainnet.SLOTS_PER_EPOCH.toNat = 32 := by decide

@@ -51,7 +51,7 @@ theorem answerJson_of_unstructured_params (v : ChainView) {kvs : Std.TreeMap.Raw
     · exact absurd (Option.some.inj (hp.symm.trans hgiven)) (harr _)
 
 /-- A request of a method that the view does not serve fails with the code of a method not found. -/
-theorem call_unknown (v : ChainView) {method : String} (params : List Json)
+theorem dispatchMethod_unknown (v : ChainView) {method : String} (params : List Json)
     (h : method ∉ ["eth_blockNumber", "eth_chainId", "eth_config", "net_version",
       "eth_getTransactionByHash",
       "eth_getTransactionByBlockHashAndIndex", "eth_getTransactionByBlockNumberAndIndex",
@@ -65,9 +65,9 @@ theorem call_unknown (v : ChainView) {method : String} (params : List Json)
       "eth_getBlockAccessList", "debug_getRawBlockAccessList", "eth_simulateV1",
       "debug_traceTransaction", "debug_traceBlockByNumber", "debug_traceBlockByHash",
       "debug_traceCall"]) :
-    v.call method params = .error (methodNotFound.toRpcError (some method)) := by
+    v.dispatchMethod method params = .error (methodNotFound.toRpcError (some method)) := by
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
-  unfold call
+  unfold dispatchMethod
   split <;> first | rfl | simp_all
 
 /-- The header of the tag `pending` is `null`. -/
@@ -101,9 +101,10 @@ theorem Valid.headerJson_eq {v : ChainView} {checkSeal : Bool} (hv : v.Valid che
   · exact headerJson_eq_headerObject (hv.pending r hr).1
 
 /-- A request that its reader rejects gets the code of invalid parameters, `-32602`. -/
-theorem call_simulate_rejected (v : ChainView) {s : Json} {rest : List Json} {reason : String}
+theorem dispatchMethod_simulate_rejected (v : ChainView) {s : Json} {rest : List Json}
+    {reason : String}
     (h : simulatePayload s = .error reason) :
-    v.call "eth_simulateV1" (s :: rest) = .error (RpcError.invalidParams reason) := by
-  simp [call, readParam, h, Except.mapError, bind, Except.bind]
+    v.dispatchMethod "eth_simulateV1" (s :: rest) = .error (RpcError.invalidParams reason) := by
+  simp [dispatchMethod, readParam, h, Except.mapError, bind, Except.bind]
 
 end EthLib.Execution.Rpc.ChainView

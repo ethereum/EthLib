@@ -165,7 +165,7 @@ private theorem keepsIndicators_prepareFirstFrame {Meter : Type} [GasMeter Meter
     KeepsIndicators state first.state := by
   cases htgt : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htgt h
+    obtain ⟨_, rfl⟩ := prepareFirstFrame_create_steps htgt h
     exact fun _ h => h
   | some target =>
     obtain ⟨done, hdone, s1, _, code, hs1, -, -, hframe⟩ :=
@@ -234,11 +234,13 @@ private theorem holdsIndicator_processMessageCall {Meter : Type} [GasMeter Meter
     obtain ⟨⟨evm, _⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
     -- The address of a creation has no code, so it holds no indicator.
-    obtain ⟨hdep, _, _, hfirst'⟩ := prepareFirstFrame_create_eq_ok hnone hfirst
+    obtain ⟨run, hfirst'⟩ := prepareFirstFrame_create_steps hnone hfirst
+    have hdep := run.deployable
     have target : ¬HoldsIndicator first.state first.message.currentTarget := by
       rintro ⟨delegate, hh, -⟩
       rw [hfirst'] at hh
-      simp only [FirstFrame.ofMeter, TransactionState.accountDeployable] at hh hdep
+      simp only [FirstFrameCreateRun.result, FirstFrame.ofMeter,
+        TransactionState.accountDeployable] at hh hdep
       rw [hh] at hdep
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hdep
       exact nonempty delegate hdep.2
@@ -487,7 +489,7 @@ private theorem indicatorsStored_prepareFirstFrame {Meter : Type} [GasMeter Mete
     IndicatorsStored first.state := by
   cases htgt : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htgt h
+    obtain ⟨_, rfl⟩ := prepareFirstFrame_create_steps htgt h
     exact indicatorsStored_of_getCode (fun _ => rfl) stored
   | some target =>
     obtain ⟨done, hdone, s1, _, code, hs1, -, -, hframe⟩ :=

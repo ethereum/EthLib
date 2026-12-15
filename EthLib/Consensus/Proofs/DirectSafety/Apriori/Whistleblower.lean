@@ -323,10 +323,10 @@ private theorem slashing_credits_le_newly_slashed {config : Config} {checks : Si
     | some v =>
       have bounded := (shared.append pre).effectiveBalance_capped genesis caps
         v (Array.mem_of_getElem? found)
-      have largest : withdrawalMaxEffectiveBalance preset a.fork v ≤
+      have largest : maxEffectiveBalanceAtFork preset a.fork v ≤
           (if .pectra ≤ x.fork then preset.MAX_EFFECTIVE_BALANCE_ELECTRA
             else preset.MAX_EFFECTIVE_BALANCE) := by
-        unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance
+        unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance
         by_cases electra : .pectra ≤ x.fork
         · simp only [sameRegime.mpr electra, electra, ↓reduceIte]
           split
@@ -529,24 +529,6 @@ private theorem slashableBase_eq (u : ForkedBeaconState preset) :
   | none => simp [pooled, found]
   | some v =>
     simp only [pooled, found, Option.map_some, Option.getD_some]
-
-/-- The balance at the end of a path is at most the balance at its start and its increases. -/
-theorem balance_le_pathCredits (i : Nat) :
-    ∀ (path : List (ForkedBeaconState preset)) (a b : ForkedBeaconState preset),
-      path.head? = some a → path.getLast? = some b →
-        actualBalanceAt b i ≤ actualBalanceAt a i + pathCredits i path
-  | [], _, _, first, _ => by simp at first
-  | [c], a, b, first, last => by
-    simp only [List.head?_cons, Option.some.injEq, List.getLast?_singleton] at first last
-    subst first last
-    omega
-  | c :: d :: rest, a, b, first, last => by
-    simp only [List.head?_cons, Option.some.injEq] at first
-    subst first
-    have tail := balance_le_pathCredits i (d :: rest) d b rfl
-      (by simpa [List.getLast?_cons_cons] using last)
-    simp only [pathCredits]
-    omega
 
 /-- The events of one step, read as the events of the one-step run. -/
 theorem single_balanceEvents {u v : ForkedBeaconState preset}
@@ -1527,7 +1509,7 @@ private theorem scheduled_reserve_le_pre {g x : ForkedBeaconState preset}
     simpa only [selected, ↓reduceIte, inactive, Bool.not_false, live, decide_true,
       Bool.true_and, effectiveAt, actualBalanceAt, found, Option.map_some, Option.getD_some] using
       reserve.trans (Nat.le_max_left v.effectiveBalance.toNat
-        (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat))
+        (min (actualBalanceAt x i) (maxEffectiveBalanceAtFork preset x.fork v).toNat))
   · simp [selected]
 
 private theorem key_gain_envelope {α : Type} [DecidableEq α]

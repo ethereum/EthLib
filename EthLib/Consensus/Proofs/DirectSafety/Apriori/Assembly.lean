@@ -1488,12 +1488,12 @@ private theorem upgrades_reserved_facts {x u v : ForkedBeaconState preset} {high
   dsimp only at electra target registry balances pending slot ⊢
   have epoch : getCurrentEpoch t = getCurrentEpoch s := by
     simp only [getCurrentEpoch, slot]
-  have cap : ∀ w : Validator, withdrawalMaxEffectiveBalance preset g w =
-      withdrawalMaxEffectiveBalance preset f w := by
+  have cap : ∀ w : Validator, maxEffectiveBalanceAtFork preset g w =
+      maxEffectiveBalanceAtFork preset f w := by
     intro w
-    simp only [withdrawalMaxEffectiveBalance, electra, target, ↓reduceIte]
+    simp only [maxEffectiveBalanceAtFork, electra, target, ↓reduceIte]
   have queueSame : pendingQueue (⟨g, t⟩ : ForkedBeaconState preset) = pendingQueue ⟨f, s⟩ := by
-    simp only [pendingQueue, electra, target, ↓reduceDIte, pending]
+    simp only [pendingQueue, fundingSources, electra, target, ↓reduceDIte, pending]
   refine ⟨epoch, ?_, queueSame ▸ erasure, ?_, ?_, ?_⟩
   · simpa only [ReserveCut, potential, FundingRelevant, effectiveAt, actualBalanceAt, registry,
       balances, cap, epoch] using reserve
@@ -1629,7 +1629,8 @@ theorem ReservedReplay.fresh_not_initial {g x y : ForkedBeaconState preset} {hig
     intro tag member
     obtain ⟨⟨entry, position⟩, inside, rfl⟩ := List.mem_map.mp member
     refine ⟨fun _ _ => ?_, fun _ kind => by cases kind⟩
-    simpa only [pendingQueue, electra, ↓reduceDIte] using List.fst_mem_of_mem_zipIdx inside
+    simpa only [pendingQueue, fundingSources, electra, ↓reduceDIte] using
+      List.fst_mem_of_mem_zipIdx inside
   obtain ⟨-, members⟩ := history.counters_original.2.2.2.2.2.2.1 lifecycle initialKnown
   intro pair member
   obtain ⟨known, source⟩ := members pair member
@@ -1637,7 +1638,7 @@ theorem ReservedReplay.fresh_not_initial {g x y : ForkedBeaconState preset} {hig
   cases kind : pair.1.tag with
   | initial p =>
     have inside := tagKnown.1 p kind
-    simp only [pendingQueue, electra, ↓reduceDIte] at inside
+    simp only [pendingQueue, fundingSources, electra, ↓reduceDIte] at inside
     have found : (x.state.pendingConsolidations electra).data.toList.any
         (fun c => c.sourceIndex.toNat == pair.2.source) = true :=
       List.any_eq_true.mpr ⟨_, inside, by rw [source, beq_self_eq_true]⟩
@@ -2067,8 +2068,8 @@ theorem RegistryStep.set {fork : Fork} {s t : BeaconState preset fork}
     (read : s.validators.data[index.toNat]? = some v)
     (set : s.setValidator index w = .ok t)
     (key : w.pubkey = v.pubkey) (effective : w.effectiveBalance = v.effectiveBalance)
-    (credentials : withdrawalMaxEffectiveBalance preset fork w =
-      withdrawalMaxEffectiveBalance preset fork v)
+    (credentials : maxEffectiveBalanceAtFork preset fork w =
+      maxEffectiveBalanceAtFork preset fork v)
     (clean : w.slashed = false → v.slashed = false) (life : ValidatorLifecycle v w)
     (withdrawable : w.withdrawableEpoch = v.withdrawableEpoch ∨
       (getCurrentEpoch s < v.withdrawableEpoch ∧ getCurrentEpoch s < w.withdrawableEpoch))
@@ -2153,7 +2154,7 @@ private theorem QuietStep.initiateValidatorExit {fork : Fork} {electra : .pectra
   · exact .refl ordered
   · have later := exitQueue_lt_removed queue
     have sum := (addChecked_ok_iff.mp summed).2
-    obtain ⟨left, earliest, shape⟩ := exitQueue_eq queue
+    obtain ⟨left, earliest, shape⟩ := exitEpochAndUpdateChurnAtFork_eq queue
     have data : queued.validators.data = s.validators.data := by rw [shape]
     have read : s.validators.data[index.toNat]? = some v := getValidator_eq_ok_iff.mp found
     have readQ : queued.validators.data[index.toNat]? = some v := by rw [data]; exact read
@@ -2271,7 +2272,7 @@ theorem operationReplay_quiet {x : ForkedBeaconState preset} {high : Nat}
   obtain ⟨kept, _, _, slot, step, _, _⟩ := id registry
   have epoch : getCurrentEpoch t = getCurrentEpoch s := by simp only [getCurrentEpoch, slot]
   have pending : pendingQueue (⟨fork, t⟩ : ForkedBeaconState preset) = pendingQueue ⟨fork, s⟩ := by
-    simp only [pendingQueue, sameQueue]
+    simp only [pendingQueue, fundingSources, sameQueue]
   have reserveT : ReserveCut x high ⟨fork, t⟩ (getCurrentEpoch t) (queue.map (·.entry)) owned := by
     rw [epoch]
     exact reserveCut_of_kept retired.assigned
@@ -2431,7 +2432,7 @@ private theorem operationReplay_slashing {x : ForkedBeaconState preset} {high : 
   obtain ⟨kept, _, _, slot, lifecycle, size, _⟩ := id registry
   have epoch : getCurrentEpoch t = getCurrentEpoch s := by simp only [getCurrentEpoch, slot]
   have pending : pendingQueue (⟨fork, t⟩ : ForkedBeaconState preset) = pendingQueue ⟨fork, s⟩ := by
-    simp only [pendingQueue, sameQueue]
+    simp only [pendingQueue, fundingSources, sameQueue]
   -- The registry part is read first.
   --
   -- It is read in the state with the validators after and the balances before.

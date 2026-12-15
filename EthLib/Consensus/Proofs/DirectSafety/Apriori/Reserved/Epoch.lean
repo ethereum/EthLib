@@ -184,7 +184,7 @@ private theorem processEffectiveBalanceUpdates_lookup {fork : Fork}
       u.validators.data[i]? = some w₀ ∧ u.balances.data[i]? = some balance ∧
         w = { w₀ with effectiveBalance := effective } ∧
         (effective = w₀.effectiveBalance ∨
-          effective ≤ balance ∧ effective ≤ withdrawalMaxEffectiveBalance preset fork w₀) := by
+          effective ≤ balance ∧ effective ≤ maxEffectiveBalanceAtFork preset fork w₀) := by
   have sizes := (sameSizes_processEffectiveBalanceUpdates ok).1
   intro i w found
   have insideV := (Array.getElem?_eq_some_iff.mp found).1
@@ -218,10 +218,10 @@ private theorem endpointCover_effective {x : ForkedBeaconState preset} {fork : F
   have balanceEq : actualBalanceAt (⟨fork, v⟩ : ForkedBeaconState preset) i =
       actualBalanceAt ⟨fork, u⟩ i := by
     simp only [actualBalanceAt, balances]
-  have capEq : withdrawalMaxEffectiveBalance preset fork
+  have capEq : maxEffectiveBalanceAtFork preset fork
       { w₀ with effectiveBalance := e } =
-      withdrawalMaxEffectiveBalance preset fork w₀ := rfl
-  show min _ (withdrawalMaxEffectiveBalance preset fork _).toNat ≤ _
+      maxEffectiveBalanceAtFork preset fork w₀ := rfl
+  show min _ (maxEffectiveBalanceAtFork preset fork _).toNat ≤ _
   rw [balanceEq, capEq]
 
 /-- The effective-balance updates keep the future cover, given the endpoint cover before them. -/
@@ -258,7 +258,7 @@ private theorem futureCover_effective {x : ForkedBeaconState preset} {fork : For
       simp [actualBalanceAt, owned]
     have toBalance := UInt64.le_iff_toNat_le.mp lowBalance
     have toCap := UInt64.le_iff_toNat_le.mp lowCap
-    change min _ (withdrawalMaxEffectiveBalance preset fork w₀).toNat ≤ _ at bound
+    change min _ (maxEffectiveBalanceAtFork preset fork w₀).toNat ≤ _ at bound
     rw [actual] at bound
     dsimp only
     omega
@@ -281,7 +281,7 @@ private theorem TaggedPass.reserved_of_pass {x : ForkedBeaconState preset} {high
     (delay : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
       w.exitEpoch ≠ FAR_FUTURE_EPOCH → w.exitEpoch.toNat + 2 ≤ w.withdrawableEpoch.toNat)
     (caps : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
-      w.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork w)
+      w.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork w)
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
     (initialZero : ∀ tag ∈ queue, ∀ n, tag.tag = .initial n →
@@ -480,7 +480,7 @@ private theorem processPendingConsolidations_erasure {fork : Fork}
     UInt64.toNat_inj.mp (sum.2.trans (Uint64.toNat_add_of_lt sum.1).symm)
   have drop := pass.suffix_drop.2.2
   unfold QueueErasure at incoming ⊢
-  simp only [pendingQueue, electra, ↓reduceDIte] at incoming ⊢
+  simp only [pendingQueue, fundingSources, electra, ↓reduceDIte] at incoming ⊢
   rw [processPendingConsolidations_queue ok, drop, incoming, nextEq]
 
 /-- A successful step of the pending consolidations over an erased tagged queue is a tagged pass.
@@ -505,7 +505,7 @@ private theorem processPendingConsolidations_reserved {x : ForkedBeaconState pre
     (delay : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
       w.exitEpoch ≠ FAR_FUTURE_EPOCH → w.exitEpoch.toNat + 2 ≤ w.withdrawableEpoch.toNat)
     (caps : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
-      w.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork w)
+      w.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork w)
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
     (initialZero : ∀ tag ∈ queue, ∀ n, tag.tag = .initial n →
@@ -539,7 +539,7 @@ private theorem processPendingConsolidations_reserved {x : ForkedBeaconState pre
   have nextEq : next = getCurrentEpoch s + 1 :=
     UInt64.toNat_inj.mp (sum.2.trans (Uint64.toNat_add_of_lt sum.1).symm)
   have actual : queue.map (·.entry) = (s.pendingConsolidations electra).data.toList := by
-    simpa only [QueueErasure, pendingQueue, electra, ↓reduceDIte] using incoming
+    simpa only [QueueErasure, pendingQueue, fundingSources, electra, ↓reduceDIte] using incoming
   rw [← nextEq, ← actual] at passOk
   obtain ⟨suffix, consumed, payments, allocations, after, tagged, _, history, cut, assigned,
       counted, covered, activated, owned, baselines, slot, future'⟩ :=
@@ -585,7 +585,7 @@ private theorem reservedEvent_consolidations {x : ForkedBeaconState preset} {hig
     (delay : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
       w.exitEpoch ≠ FAR_FUTURE_EPOCH → w.exitEpoch.toNat + 2 ≤ w.withdrawableEpoch.toNat)
     (caps : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
-      w.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork w)
+      w.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork w)
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
     (initialZero : ∀ tag ∈ queue, ∀ n, tag.tag = .initial n →
@@ -773,7 +773,7 @@ private theorem reservedFrame_records_stage {x : ForkedBeaconState preset} {high
       ⟨fork, s⟩ ⟨fork, t⟩ epoch epoch queue owned owned := by
   obtain ⟨validators, balances, sameQueue, _, _⟩ := (EpochStage.action_cases.mp ok).records other
   have queueEq : pendingQueue ⟨fork, t⟩ = pendingQueue ⟨fork, s⟩ := by
-    simp only [pendingQueue, sameQueue]
+    simp only [pendingQueue, fundingSources, sameQueue]
   exact ⟨.cons (.epoch silent ok) .nil, UInt64.le_refl _, OwnedFrame.refl reserve.1, assignment,
     assignment, erasure, queueEq ▸ erasure, reserve, reserveCut_records validators balances reserve⟩
 
@@ -786,7 +786,7 @@ private theorem reserveCut_effective {x : ForkedBeaconState preset} {high : Nat}
     -- The endpoint clause bounds only the effective balance, so this hypothesis covers a raise.
     (endpointBalance : ∀ i v, s.validators.data[i]? = some v → SupportedAt epoch v →
       v.pubkey ∉ previousOnly x →
-      min (actualBalanceAt ⟨fork, s⟩ i) (withdrawalMaxEffectiveBalance preset fork v).toNat ≤
+      min (actualBalanceAt ⟨fork, s⟩ i) (maxEffectiveBalanceAtFork preset fork v).toNat ≤
         Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey +
           (held owned i ∩ owned.endpoint).card)
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch suffix owned) :
@@ -796,8 +796,8 @@ private theorem reserveCut_effective {x : ForkedBeaconState preset} {high : Nat}
   -- Every clause but the endpoint one already bounds the capped balance.
   have balancesEq := processEffectiveBalanceUpdates_balances ok
   have capS : ∀ v,
-      withdrawalMaxEffectiveBalance preset (⟨fork, s⟩ : ForkedBeaconState preset).fork v =
-        withdrawalMaxEffectiveBalance preset fork v := fun _ => rfl
+      maxEffectiveBalanceAtFork preset (⟨fork, s⟩ : ForkedBeaconState preset).fork v =
+        maxEffectiveBalanceAtFork preset fork v := fun _ => rfl
   have balance : ∀ i, actualBalanceAt (⟨fork, t⟩ : ForkedBeaconState preset) i =
       actualBalanceAt ⟨fork, s⟩ i := by
     intro i
@@ -809,7 +809,7 @@ private theorem reserveCut_effective {x : ForkedBeaconState preset} {high : Nat}
       s.validators.data[i]? = some v ∧ w = { v with effectiveBalance := e } ∧
       (e.toNat = v.effectiveBalance.toNat ∨
         e.toNat ≤ min (actualBalanceAt ⟨fork, s⟩ i)
-          (withdrawalMaxEffectiveBalance preset fork v).toNat) := by
+          (maxEffectiveBalanceAtFork preset fork v).toNat) := by
     intro i w found
     have inside : i < s.validators.data.size :=
       (sameSizes_processEffectiveBalanceUpdates ok).1 ▸ (Array.getElem?_eq_some_iff.mp found).1
@@ -849,8 +849,8 @@ private theorem reserveCut_effective {x : ForkedBeaconState preset} {high : Nat}
     have old := reference i ref notRetired (relevant i support)
     obtain ⟨w, found, _⟩ := support
     obtain ⟨v, e, foundS, rfl, bound⟩ := lookup i w found
-    have cap : withdrawalMaxEffectiveBalance preset fork { v with effectiveBalance := e } =
-        withdrawalMaxEffectiveBalance preset fork v := rfl
+    have cap : maxEffectiveBalanceAtFork preset fork { v with effectiveBalance := e } =
+        maxEffectiveBalanceAtFork preset fork v := rfl
     simp only [potential, found, foundS, Option.map_some, Option.getD_some] at old ⊢
     rw [cap, balance]
     omega
@@ -900,12 +900,12 @@ private theorem endpointCover_records {x : ForkedBeaconState preset} {fork : For
     (validators : t.validators = s.validators) (balances : t.balances = s.balances)
     (cover : ∀ i v, s.validators.data[i]? = some v → SupportedAt epoch v →
       v.pubkey ∉ previousOnly x →
-      min (actualBalanceAt ⟨fork, s⟩ i) (withdrawalMaxEffectiveBalance preset fork v).toNat ≤
+      min (actualBalanceAt ⟨fork, s⟩ i) (maxEffectiveBalanceAtFork preset fork v).toNat ≤
         Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey +
           (held owned i ∩ owned.endpoint).card) :
     ∀ i v, t.validators.data[i]? = some v → SupportedAt epoch v →
       v.pubkey ∉ previousOnly x →
-      min (actualBalanceAt ⟨fork, t⟩ i) (withdrawalMaxEffectiveBalance preset fork v).toNat ≤
+      min (actualBalanceAt ⟨fork, t⟩ i) (maxEffectiveBalanceAtFork preset fork v).toNat ≤
         Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey +
           (held owned i ∩ owned.endpoint).card := by
   intro i v found
@@ -919,7 +919,7 @@ private theorem reservedFrame_effective {x : ForkedBeaconState preset} {high : N
     (ok : EpochStage.action config checks .effectiveBalances s = .ok t)
     (endpointBalance : ∀ i v, s.validators.data[i]? = some v → SupportedAt epoch v →
       v.pubkey ∉ previousOnly x →
-      min (actualBalanceAt ⟨fork, s⟩ i) (withdrawalMaxEffectiveBalance preset fork v).toNat ≤
+      min (actualBalanceAt ⟨fork, s⟩ i) (maxEffectiveBalanceAtFork preset fork v).toNat ≤
         Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey +
           (held owned i ∩ owned.endpoint).card)
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch (queue.map (·.entry)) owned)
@@ -930,7 +930,8 @@ private theorem reservedFrame_effective {x : ForkedBeaconState preset} {high : N
   have edge := EpochStage.action_cases.mp ok
   have sameQueue : SamePendingQueue s t := edge.samePendingQueue nofun
   have queueEq : pendingQueue ⟨fork, t⟩ = pendingQueue ⟨fork, s⟩ := by
-    simp only [pendingQueue, show t.pendingConsolidations = s.pendingConsolidations from sameQueue]
+    simp only [pendingQueue, fundingSources,
+      show t.pendingConsolidations = s.pendingConsolidations from sameQueue]
   exact ⟨.cons (.epoch .effectiveBalances ok) .nil, UInt64.le_refl _, OwnedFrame.refl reserve.1,
     assignment, assignment, erasure, queueEq ▸ erasure, reserve,
     reserveCut_effective (show processEffectiveBalanceUpdates s = .ok t from edge)
@@ -961,7 +962,7 @@ private theorem reservedFrame_epochSuffix_lifecycle {x : ForkedBeaconState prese
     -- That update needs the endpoint balance cover at the start, which the payments stage keeps.
     (endpointBalance : ∀ i v, s.validators.data[i]? = some v → SupportedAt epoch v →
       v.pubkey ∉ previousOnly x →
-      min (actualBalanceAt ⟨fork, s⟩ i) (withdrawalMaxEffectiveBalance preset fork v).toNat ≤
+      min (actualBalanceAt ⟨fork, s⟩ i) (maxEffectiveBalanceAtFork preset fork v).toNat ≤
         Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey +
           (held owned i ∩ owned.endpoint).card)
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch (queue.map (·.entry)) owned)
@@ -1076,7 +1077,7 @@ private theorem reservedEvent_consolidations_suffix_retired {x : ForkedBeaconSta
     (delay : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
       w.exitEpoch ≠ FAR_FUTURE_EPOCH → w.exitEpoch.toNat + 2 ≤ w.withdrawableEpoch.toNat)
     (caps : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
-      w.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork w)
+      w.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork w)
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
     (initialZero : ∀ tag ∈ queue, ∀ n, tag.tag = .initial n →
@@ -1138,7 +1139,7 @@ private theorem reservedEvent_consolidations_suffix_retired {x : ForkedBeaconSta
   -- A validator supported at `next` exits after the current epoch, hence after the start epoch.
   have endpointBalance : ∀ i v, t.validators.data[i]? = some v → SupportedAt next v →
       v.pubkey ∉ previousOnly x →
-      min (actualBalanceAt ⟨fork, t⟩ i) (withdrawalMaxEffectiveBalance preset fork v).toNat ≤
+      min (actualBalanceAt ⟨fork, t⟩ i) (maxEffectiveBalanceAtFork preset fork v).toNat ≤
         Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey +
           (held after i ∩ after.endpoint).card := by
     intro i v found supported _
@@ -1389,7 +1390,7 @@ private theorem reservedReplay_consolidations_suffix {x : ForkedBeaconState pres
     (delay : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
       w.exitEpoch ≠ FAR_FUTURE_EPOCH → w.exitEpoch.toNat + 2 ≤ w.withdrawableEpoch.toNat)
     (caps : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
-      w.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork w)
+      w.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork w)
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
     (initialZero : ∀ tag ∈ queue, ∀ n, tag.tag = .initial n →
@@ -1476,7 +1477,7 @@ private theorem reservedReplay_epoch_facts {fork : Fork}
     (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (caps : ∀ (i : Nat) (w : Validator), deposited.validators.data[i]? = some w →
-      w.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork w)
+      w.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork w)
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
     (sources : ∀ tag ∈ queue, ∃ w, s.validators.data[tag.entry.sourceIndex.toNat]? = some w ∧
@@ -1608,7 +1609,7 @@ private theorem reservedReplay_epochReserved {fork : Fork}
     (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (caps : ∀ v ∈ s.validators.data,
-      v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork v)
+      v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork v)
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
     (sources : ∀ tag ∈ queue, ∃ w, s.validators.data[tag.entry.sourceIndex.toNat]? = some w ∧
@@ -1686,7 +1687,7 @@ private theorem reservedReplay_epochReserved {fork : Fork}
     (processPendingConsolidations_kept
       (by simpa only [EpochStage.Edge, electra, ↓reduceDIte] using consolidationsOk)).1
   have capsD : ∀ (i : Nat) (w : Validator), deposited.validators.data[i]? = some w →
-      w.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork w := by
+      w.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork w := by
     intro i w found
     apply capped_epochBeforePayments before caps
     rw [kept]
@@ -1890,13 +1891,14 @@ private theorem reserveCut_next_of_provenance {x : ForkedBeaconState preset} {fo
   --
   -- A source of the start's queue that is due by `next` is initially pending.
   · intro q _ ⟨p, queued, sameIndex⟩ v found ready
-    unfold pendingQueue at queued
+    unfold pendingQueue fundingSources at queued
     split at queued
     case isFalse => simp at queued
     rename_i electra
     obtain ⟨initial, initialAt, _, _, assigned⟩ := (ordered.1 electra).2 p queued
     rw [sameIndex] at initialAt
-    refine ⟨p, by simpa only [pendingQueue, electra, ↓reduceDIte] using queued, sameIndex, ?_⟩
+    refine ⟨p, by simpa only [pendingQueue, fundingSources, electra, ↓reduceDIte] using queued,
+      sameIndex, ?_⟩
     rw [← sameIndex, show p.sourceIndex.toNat = q.sourceIndex.toNat from sameIndex, initialAt]
     simp only [Option.map_some, Option.getD_some]
     have readyNat := UInt64.le_iff_toNat_le.mp ready
@@ -1963,7 +1965,7 @@ theorem reservedReplay_epochNext {fork : Fork}
     (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (caps : ∀ v ∈ s.validators.data,
-      v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork v)
+      v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork v)
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
     (sources : ∀ tag ∈ queue, ∃ w, s.validators.data[tag.entry.sourceIndex.toNat]? = some w ∧
@@ -2062,7 +2064,7 @@ theorem run_queue_provenance_any_fork {g x outer : ForkedBeaconState preset}
   intro c member
   left
   simp only [initialTags, List.map_map] at member
-  simpa only [pendingQueue, electraX, ↓reduceDIte] using
+  simpa only [pendingQueue, fundingSources, electraX, ↓reduceDIte] using
     (by simpa [Function.comp_def] using member : c ∈
           (x.state.pendingConsolidations electraX).data.toList)
 

@@ -176,7 +176,7 @@ theorem AttestationCheck.voteSignedIn {g e : ForkedBeaconState preset}
     have keysV := frame.keysOfFork (reachable_keysOfFork pre genesis) v member
     -- Both states are at PQ or later, and one BLS key field names one leanXMSS key there.
     obtain ⟨r, heldR, heldKey⟩ := held
-    have refLater := upgraded (Nat.le_trans later (run.fork_le_of_contains c.member))
+    have refLater := upgraded (Nat.le_trans later (run.fork_le_last_of_contains c.member))
     have same := Validator.xmssPubkey_eq_of_keysAt later refLater keysV (keysRef r heldR)
       (keyEq.trans heldKey.symm)
     rw [same] at signs
@@ -234,7 +234,7 @@ theorem _root_.EthLib.Consensus.Run.voteSignedIn_of_accepted {g e : ForkedBeacon
     rw [read] at signs
     -- Both states are at PQ or later, and one BLS key field names one leanXMSS key there.
     obtain ⟨r, heldR, heldKey⟩ := held
-    have refLater := upgraded (Nat.le_trans later (run.fork_le_of_contains member))
+    have refLater := upgraded (Nat.le_trans later (run.fork_le_last_of_contains member))
     have same := Validator.xmssPubkey_eq_of_keysAt later refLater
       (reachable_keysOfFork pre genesis v (Array.mem_of_getElem? found)) (keysRef r heldR)
       (keyEq.trans heldKey.symm)
@@ -417,7 +417,7 @@ private theorem signedConflict_of_accountable_of_distinct {g x a b : ForkedBeaco
           have keysU := frame.keysOfFork (reachable_keysOfFork (shared.append pre) genesis) u
             (Array.mem_of_getElem? uFound)
           -- Both states are at PQ or later, and one BLS key field names one leanXMSS key there.
-          have refLater := upgradedZ (Nat.le_trans later (tail.fork_le_of_contains c.member))
+          have refLater := upgradedZ (Nat.le_trans later (tail.fork_le_last_of_contains c.member))
           have same := Validator.xmssPubkey_eq_of_keysAt later refLater keysU
             (keysX v (Array.mem_of_getElem? found)) (uKey.trans keyEq.symm)
           rw [← uXmss, same] at first second

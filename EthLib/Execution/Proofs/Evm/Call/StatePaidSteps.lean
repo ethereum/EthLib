@@ -329,7 +329,7 @@ theorem stateRel_selfdestructStep {evm after : Evm fork FrameGasMeter} (he : evm
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨-, _, -, rfl⟩ := finishSelfdestruct_eq_ok h
+    obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
     obtain ⟨m3, r3, p3, b3, g3, q3⟩ := chargeGas_facts h3
     obtain ⟨m4, r4, p4, b4, g4, q4⟩ := chargeStateGas_facts h4
     have hle := selfdestructStateGas_le fork cold

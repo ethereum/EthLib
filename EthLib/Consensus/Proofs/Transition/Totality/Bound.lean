@@ -50,9 +50,15 @@ structure Preset.DivisorsPositive (preset : Preset) : Prop where
   increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0
   -- The update of an effective balance divides the increment by the hysteresis quotient.
   hysteresis : preset.HYSTERESIS_QUOTIENT ≠ 0
-  -- The run also starts the periods of deposit votes, of history and of sync committees.
+  -- The reset of the deposit votes fails on a period of no epoch, as the specification does.
+  --
+  -- So a proof that the reset succeeds needs the period positive.
   votingPeriod : preset.EPOCHS_PER_ETH1_VOTING_PERIOD ≠ 0
+  -- The update of the history fails on a span of no epoch, as the specification does.
+  --
+  -- So a proof that the update succeeds needs the span positive.
   historicalPeriod : preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH ≠ 0
+  -- The run also starts the periods of sync committees.
   syncPeriod : preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0
   -- The count of committees is the active validators of a slot over the target committee size.
   committeeSize : preset.TARGET_COMMITTEE_SIZE ≠ 0
@@ -273,7 +279,7 @@ def InactivityScoresMatch (state : BeaconState preset fork) : Prop :=
 /-- Each effective balance is at most the largest one of its validator, at the fork of the state. -/
 def EffectiveBalancesCapped (state : BeaconState preset fork) : Prop :=
   ∀ validator ∈ state.validators.data,
-    validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork validator
+    validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator
 
 /-- From Electra, each queued consolidation names two validators of the registry. -/
 def ConsolidationsInside (state : BeaconState preset fork) : Prop :=
@@ -343,7 +349,7 @@ structure WithinBudget (budget scoreBound : Nat) (state : BeaconState preset for
   matched : BalancesMatch state
   -- Each effective balance is at most the largest one of its validator.
   capped : ∀ validator ∈ state.validators.data,
-    validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork validator
+    validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator
   -- The budget covers the pending deposits.
   --
   -- It also covers the larger of each balance and its effective balance.

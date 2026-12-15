@@ -15,6 +15,8 @@ From Fulu, each node stores the columns of a few custody groups, chosen by its n
 The node hashes its ID, then the next IDs, until it has hit enough distinct groups.
 
 A group holds the columns that are congruent to it modulo the number of groups.
+
+It holds only those below the largest multiple of the group count that fits in the column count.
 -/
 
 @[expose] public section
@@ -103,7 +105,11 @@ def getCustodyGroups (config : Config) (nodeId : NodeID) (count : UInt64) (fuel 
   -- Else the groups that the search from the node ID finds, in increasing order.
   else (collectGroups config count.toNat fuel nodeId []).map List.mergeSort
 
-/-- The columns of one custody group: those congruent to it modulo the number of groups. -/
+/-- The columns of one custody group: those congruent to it modulo the number of groups.
+
+It keeps those below the largest multiple of the group count that fits in the column count.
+
+So when the group count does not divide the column count, the last columns are in no group. -/
 def computeColumnsForCustodyGroup (config : Config) (preset : Preset) (group : CustodyIndex) :
     Except CustodyError (List ColumnIndex) :=
   -- Let `G` be `NUMBER_OF_CUSTODY_GROUPS`, and `g` the group.

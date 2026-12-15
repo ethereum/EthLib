@@ -17,7 +17,7 @@ Distance 0 asks for the record of that node itself.
 
 Topic discovery, with REGTOPIC and TOPICQUERY, is not covered here.
 
-[the wire spec]: https://github.com/ethereum/devp2p/blob/88f1c80800d622cc3a542a2125bbe33cc18c9f9c/discv5/discv5-wire.md#L156-L239
+[the wire spec]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#L158-L241
 -/
 
 @[expose] public section

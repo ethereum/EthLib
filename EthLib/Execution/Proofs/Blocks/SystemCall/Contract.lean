@@ -200,6 +200,74 @@ theorem returnWord {word : U256} (hfork : .shapella ≤ fork) (hlt : pc + 5 < co
       (Answer state (some word)) :=
   (returnWordG hfork hlt h0 h1 h2 h3 h4 h5 hgas).toSpec
 
+/-- From Glamsterdam, a message gets the answer of its code with the state gas meter.
+
+The code gives that answer with the one-counter meter.
+
+The code must hold only instructions that both meters support.
+
+The message sends no value, its gas fits in a word, and it does not run a precompile.
+
+Its code address is no protocol verifier, whose message runs no code. -/
+theorem processMessage_answer {result : Option U256} (hfork : .glamsterdam ≤ fork)
+    (hsupported : SupportedCode code = true) (hcode : message.code = code)
+    (hpre : precompileAddress fork message = none)
+    (hplain : message.codeAddress.filter (isProtocolVerifier fork) = none)
+    (hvalue : message.value = 0)
+    (hfits : message.gas < 2 ^ 256)
+    (hspec : Spec fork (At code message 0 [] .empty message.gas state substate .empty)
+      (Answer state result)) :
+    ∃ ended, processMessage fork message state substate
+        (StateGasMeter.start message.gas message.reservoir) (Nat.le_refl _) = .ok ended ∧
+      TransactionState.ReadsAs ended.val.state state ∧
+      match (generalizing := false) result with
+      | some word => ended.val.error = none ∧ ended.val.output = wordBytes word
+      | none => ended.val.error = some .revert ∧ ended.val.output = .empty := by
+  -- Both outcomes of the answer carry from the one-counter run.
+  have hcovered := hspec.covered (fun _ hat =>
+    hat.ready hsupported (zero_boundary code) (start_of_supportedCode hsupported)) (by
+      intro low answer
+      cases result with
+      | none => exact .inr answer.2.1
+      | some _ => exact .inl answer.2.1)
+  let meter := StateGasMeter.start message.gas message.reservoir
+  have hstart : Covered (At code message 0 [] .empty message.gas state substate .empty)
+      (startFrame message state substate meter) :=
+    ⟨_, at_startFrame hcode _ _, ⟨meter, Nat.le_refl _, rfl⟩, hfits⟩
+  obtain ⟨stopped, hrun, low, answer, follows, -⟩ := hcovered.runFrame
+    (bound := message.gas) (runChild := processRunner fork message.gas) hstart (Nat.le_refl _)
+  have hparis : ¬ fork < .paris := Nat.not_lt.mpr (Nat.le_trans (by decide) hfork)
+  have hstate : startState fork message state = state := by simp [startState, hparis]
+  have hmap := processMessage_map_val (Meter := StateGasMeter) (state := state)
+    (substate := substate) (meter := meter) (held := Nat.le_refl _)
+    (by simp [hvalue]) hplain hpre (by simpa only [hstate] using hrun)
+  change ∃ ended,
+    processMessage fork message state substate meter (Nat.le_refl _) = .ok ended ∧ _
+  cases hok : processMessage fork message state substate meter (Nat.le_refl _) with
+  | error _ =>
+    rw [hok] at hmap
+    exact nomatch hmap
+  | ok ended =>
+    rw [hok] at hmap
+    have heq : ended.val = rollbackOnError state stopped := Except.ok.inj hmap
+    rcases follows with ⟨last, -, rfl⟩
+    refine ⟨ended, rfl, ?_⟩
+    obtain ⟨hreads, houtcome⟩ := answer
+    cases result with
+    | none =>
+      have herr : ended.val.error = some .revert := by
+        rw [heq]
+        simp [rollbackOnError, houtcome.1]
+      refine ⟨processMessage_reads_of_error hok (by simp [herr]), herr, ?_⟩
+      rw [heq]
+      simp [rollbackOnError, houtcome.1, houtcome.2]
+    | some word =>
+      have herr : low.error = none := houtcome.1
+      have hrollback : rollbackOnError state (withStateGas low last) = withStateGas low last := by
+        simp [rollbackOnError, herr]
+      rw [heq, hrollback]
+      exact ⟨hreads, houtcome⟩
+
 /-! ## The system call
 
 A successful conservative run of code that does not observe gas gives the same state and output.
@@ -263,9 +331,9 @@ private theorem processSystemMessage_of_run (Meter : Type) [GasMeter Meter]
     (state := .ofBlock block) (substate := systemSubstate env target) (paid := ∅) rfl rfl
     (EthLib.Base.mapError_ok_iff.mp hcode) (fun _ => hdelegate)
   generalize hF : Transactions.FirstFrame.ofMeter (Meter := Meter) _ _ _ _ _ = first at hfirst
-  have hstart : startState fork first.message first.state = first.state := by
-    have hnot : ¬fork < .paris := Nat.not_lt.mpr hparis
-    simp only [startState, hnot, ↓reduceIte]
+  have hstart : startState fork first.message first.state = first.state :=
+    ((startState_cases first.message first.state).resolve_left
+      fun h => absurd hparis (Nat.not_le.mpr h.1)).2
   have hpre' : precompileAddress fork first.message = none := by
     subst hF
     simp [Transactions.FirstFrame.ofMeter, precompileAddress, systemMessage,

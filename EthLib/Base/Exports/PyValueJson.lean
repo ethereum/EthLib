@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Exports.PyValueCore
+public import EthLib.Base.Json.Document
 public import EthLib.Base.Hex
 public import Lean.Data.Json
 
@@ -68,7 +69,9 @@ Any other number becomes its text, and an object becomes a `dict` in the order o
 def ofJson : Json → PyValue
   | .null => .none
   | .bool b => if b then .true else .false
-  | .num n => if n.exponent = 0 ∧ 0 ≤ n.mantissa then .int n.mantissa.toNat else .str n.toString
+  | .num n =>
+    if n.exponent = 0 ∧ 0 ≤ n.mantissa then .int n.mantissa.toNat
+    else .str (Base.Json.toText (.num n))
   | .str s => .str s
   | .arr items => .list (ofJsonArray items)
   | .obj entries => .dict (ofJsonTree entries.inner.inner #[])

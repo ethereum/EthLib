@@ -304,7 +304,7 @@ theorem pqRegistrationsLive_initiateValidatorExit {index : ValidatorIndex}
     initiateValidatorExit_ok computed
   · exact live
   -- The queue writes only its churn, and the write of the validator only its own position.
-  obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+  obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
   obtain ⟨inside, rfl⟩ := setValidator_ok set
   refine live.of_removed (index := index) rfl rfl rfl fun position current other at_ far => ?_
   simp only [BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set]

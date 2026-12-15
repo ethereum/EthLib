@@ -20,6 +20,12 @@ Signed direct safety finds keys that signed two conflicting attestation data.
 It does not show that a state could slash them.
 
 This module builds that slashing for a key that signed each data alone.
+
+When the validator of the key is already slashed, that slashing fails, and so does its block.
+
+Two aggregates that runs accepted can serve too, where their signers keep their keys.
+
+Their slashing fails at its last check exactly when none in both is slashable.
 -/
 
 @[expose] public section
@@ -75,9 +81,9 @@ theorem processAttesterSlashing_single_eq_slashValidator {config : Config}
     -- The two signatures are by the key alone, and each verifies on its signing root.
     (firstSignature secondSignature : BLSSignature)
     (firstVerified :
-      checks.fastAggregateVerify #[key] (packBytes firstRoot) firstSignature = true)
+      checks.fastAggregateVerify #[key] (bytesOfVector firstRoot) firstSignature = true)
     (secondVerified :
-      checks.fastAggregateVerify #[key] (packBytes secondRoot) secondSignature = true)
+      checks.fastAggregateVerify #[key] (bytesOfVector secondRoot) secondSignature = true)
     -- The state has the genesis validators root of the signatures.
     (rooted : state.genesisValidatorsRoot = genesisRoot)
     -- The state reads the fork version of each signature at the target epoch of its data.
@@ -127,9 +133,9 @@ theorem processAttesterSlashing_single_eq_slashValidator_run {config : Config}
     (secondRooted : computeSigningRoot second secondDomain = .ok secondRoot)
     (firstSignature secondSignature : BLSSignature)
     (firstVerified :
-      checks.fastAggregateVerify #[key] (packBytes firstRoot) firstSignature = true)
+      checks.fastAggregateVerify #[key] (bytesOfVector firstRoot) firstSignature = true)
     (secondVerified :
-      checks.fastAggregateVerify #[key] (packBytes secondRoot) secondSignature = true)
+      checks.fastAggregateVerify #[key] (bytesOfVector secondRoot) secondSignature = true)
     (windowFirst :
       y.state.forkVersions.versionAt first.target.epoch = config.forkVersion firstFork)
     (windowSecond :
@@ -145,6 +151,101 @@ theorem processAttesterSlashing_single_eq_slashValidator_run {config : Config}
   processAttesterSlashing_single_eq_slashValidator before conflict firstDomained firstRooted
     secondDomained secondRooted firstSignature secondSignature firstVerified secondVerified
     run.genesisValidatorsRoot windowFirst windowSecond found keyEq slashable attesters
+
+/-- Two attestations valid in states of their own forks, carried to a slashing at another state.
+
+That slashing fails at its last check exactly when no validator in both is slashable.
+
+Each signer must keep its key there.
+
+That state must read their fork versions at the target epochs, and their genesis validators root. -/
+theorem processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys_atFork {config : Config}
+    {checks : SignatureChecks} {fork1 fork2 post : Base.Fork} {one : BeaconState preset fork1}
+    {two : BeaconState preset fork2} {state : BeaconState preset post}
+    {attestation1 : IndexedAttestation preset fork1}
+    {attestation2 : IndexedAttestation preset fork2}
+    -- All three forks come before PQ, while attestations carry a BLS signature.
+    (before1 : fork1 < .pq) (before2 : fork2 < .pq) (postBefore : post < .pq)
+    -- Each attestation fits the bound on the indices at the fork of the slashing state.
+    (fits1 : attestation1.attestingIndices.data.size ≤ maxAttesters preset post)
+    (fits2 : attestation2.attestingIndices.data.size ≤ maxAttesters preset post)
+    -- The two data are a double or surround vote.
+    (conflict : isSlashableAttestationData attestation1.data attestation2.data = true)
+    -- Each attestation is valid in its own state, as an accepted check of a run is.
+    (valid1 : isValidIndexedAttestation config checks one attestation1 = .ok true)
+    (valid2 : isValidIndexedAttestation config checks two attestation2 = .ok true)
+    -- Each signer names in the slashing state the key that it names in its own state.
+    (keys1 : ∀ index ∈ attestation1.attestingIndices.data.toList, ∀ validator,
+      getValidator one index = .ok validator →
+        ∃ current, getValidator state index = .ok current ∧ current.pubkey = validator.pubkey)
+    (keys2 : ∀ index ∈ attestation2.attestingIndices.data.toList, ∀ validator,
+      getValidator two index = .ok validator →
+        ∃ current, getValidator state index = .ok current ∧ current.pubkey = validator.pubkey)
+    -- The slashing state reads the fork version of each state at the target epoch of its data.
+    (version1 : state.forkVersions.versionAt attestation1.data.target.epoch =
+      one.forkVersions.versionAt attestation1.data.target.epoch)
+    (version2 : state.forkVersions.versionAt attestation2.data.target.epoch =
+      two.forkVersions.versionAt attestation2.data.target.epoch)
+    -- It has the genesis validators root of both states.
+    (root1 : state.genesisValidatorsRoot = one.genesisValidatorsRoot)
+    (root2 : state.genesisValidatorsRoot = two.genesisValidatorsRoot) :
+    processAttesterSlashing config checks state
+        ⟨attestation1.atFork fits1 (iff_of_true before1 postBefore),
+          attestation2.atFork fits2 (iff_of_true before2 postBefore)⟩ =
+        .error (.noneSlashed (slashingIndices
+          ⟨attestation1.atFork fits1 (iff_of_true before1 postBefore),
+            attestation2.atFork fits2 (iff_of_true before2 postBefore)⟩).length) ↔
+      ∀ index ∈ slashingIndices ⟨attestation1.atFork fits1 (iff_of_true before1 postBefore),
+          attestation2.atFork fits2 (iff_of_true before2 postBefore)⟩,
+        ∀ validator, getValidator state index = .ok validator →
+          isSlashableValidator validator (getCurrentEpoch state) = false :=
+  processAttesterSlashing_eq_noneSlashed_iff conflict
+    (isValidIndexedAttestation_atFork_of_signerKeys before1 postBefore fits1 valid1 keys1
+      version1 root1)
+    (isValidIndexedAttestation_atFork_of_signerKeys before2 postBefore fits2 valid2 keys2
+      version2 root2)
+
+/-- A slashing of two attestations, each valid in its own state, at another state.
+
+Each signer must name there the key that it named in its state.
+
+That state must read their fork versions at the target epochs, and their genesis validators root.
+
+The slashing then fails at its last check exactly when no validator in both is slashable. -/
+theorem processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys {config : Config}
+    {checks : SignatureChecks} {one two state : BeaconState preset fork}
+    {slashing : AttesterSlashing preset fork}
+    -- The fork comes before PQ, while attestations carry a BLS signature.
+    (before : fork < .pq)
+    -- The two data are a double or surround vote.
+    (conflict :
+      isSlashableAttestationData slashing.attestation1.data slashing.attestation2.data = true)
+    -- Each attestation is valid in its own state, as an accepted check of a run is.
+    (valid1 : isValidIndexedAttestation config checks one slashing.attestation1 = .ok true)
+    (valid2 : isValidIndexedAttestation config checks two slashing.attestation2 = .ok true)
+    -- Each signer names in the slashing state the key that it names in its own state.
+    (keys1 : ∀ index ∈ slashing.attestation1.attestingIndices.data.toList, ∀ validator,
+      getValidator one index = .ok validator →
+        ∃ current, getValidator state index = .ok current ∧ current.pubkey = validator.pubkey)
+    (keys2 : ∀ index ∈ slashing.attestation2.attestingIndices.data.toList, ∀ validator,
+      getValidator two index = .ok validator →
+        ∃ current, getValidator state index = .ok current ∧ current.pubkey = validator.pubkey)
+    -- The slashing state reads the fork version of each state at the target epoch of its data.
+    (version1 : state.forkVersions.versionAt slashing.attestation1.data.target.epoch =
+      one.forkVersions.versionAt slashing.attestation1.data.target.epoch)
+    (version2 : state.forkVersions.versionAt slashing.attestation2.data.target.epoch =
+      two.forkVersions.versionAt slashing.attestation2.data.target.epoch)
+    -- It has the genesis validators root of both states.
+    (root1 : state.genesisValidatorsRoot = one.genesisValidatorsRoot)
+    (root2 : state.genesisValidatorsRoot = two.genesisValidatorsRoot) :
+    processAttesterSlashing config checks state slashing =
+        .error (.noneSlashed (slashingIndices slashing).length) ↔
+      ∀ index ∈ slashingIndices slashing, ∀ validator, getValidator state index = .ok validator →
+        isSlashableValidator validator (getCurrentEpoch state) = false :=
+  processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys_atFork before before before
+    slashing.attestation1.attestingIndices.size_le_limit
+    slashing.attestation2.attestingIndices.size_le_limit conflict valid1 valid2 keys1 keys2 version1
+    version2 root1 root2
 
 /-! ## A slashing in a block of a key activated and not yet withdrawable -/
 
@@ -461,8 +562,8 @@ private theorem attesterSlashing_accepted_of_lifetime {config : Config} {checks 
     (sameFork1 : z1.fork = x.fork) (sameFork2 : z2.fork = x.fork)
     -- A pair of votes has a signature on each signing root that verifies for its key alone.
     (s1 s2 : BLSSignature)
-    (verified1 : checks.fastAggregateVerify #[validator.pubkey] (packBytes r1) s1 = true)
-    (verified2 : checks.fastAggregateVerify #[validator.pubkey] (packBytes r2) s2 = true)
+    (verified1 : checks.fastAggregateVerify #[validator.pubkey] (bytesOfVector r1) s1 = true)
+    (verified2 : checks.fastAggregateVerify #[validator.pubkey] (bytesOfVector r2) s2 = true)
     (attesters : 1 ≤ maxAttesters preset x.fork)
     -- The block is applied at `x` at a later slot, at the fork of `x`.
     {engine : ExecutionEngine preset x.fork} {block : BeaconBlock preset x.fork}
@@ -669,6 +770,8 @@ private theorem processAttesterSlashing_single_slashed {config : Config}
 
 At the state before its slashing, the slashing succeeds, or the validator is already slashed.
 
+In the second case the slashing fails there, and so does the block.
+
 The theorem says nothing about the state after the block.
 
 Nothing is said when that inclusion or that success fails. -/
@@ -716,8 +819,8 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
     (sameFork1 : z1.fork = x.fork) (sameFork2 : z2.fork = x.fork)
     -- A pair of votes has a signature on each signing root that verifies for that key alone.
     (s1 s2 : BLSSignature)
-    (verified1 : checks.fastAggregateVerify #[key] (packBytes r1) s1 = true)
-    (verified2 : checks.fastAggregateVerify #[key] (packBytes r2) s2 = true)
+    (verified1 : checks.fastAggregateVerify #[key] (bytesOfVector r1) s1 = true)
+    (verified2 : checks.fastAggregateVerify #[key] (bytesOfVector r2) s2 = true)
     -- An attester slashing of one validator fits at the fork of `x`.
     (attesters : 1 ≤ maxAttesters preset x.fork) :
     -- The validator is chosen before the block.
@@ -779,10 +882,14 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
           some (singleAttesterSlashing index d1 d2 s1 s2 attesters beforePq) →
         -- At the state that those steps reach, the validator still has the key.
         ∃ later, getValidator turn index = .ok later ∧ later.pubkey = key ∧
-          -- The slashing succeeds there, or else the validator is already slashed there.
-          (later.slashed = true ∨ ∃ after slashed, processAttesterSlashing config checks turn
-            (singleAttesterSlashing index d1 d2 s1 s2 attesters beforePq) =
-              .ok after ∧
+          -- Either the validator is already slashed there, and the slashing and the block fail,
+          ((later.slashed = true ∧
+              (∀ after, processAttesterSlashing config checks turn
+                (singleAttesterSlashing index d1 d2 s1 s2 attesters beforePq) ≠ .ok after) ∧
+              ∀ after, processBlock config checks engine advanced block ≠ .ok after) ∨
+            -- or the slashing succeeds there.
+            ∃ after slashed, processAttesterSlashing config checks turn
+            (singleAttesterSlashing index d1 d2 s1 s2 attesters beforePq) = .ok after ∧
               -- Right after that operation, the validator still has the key and is slashed.
               getValidator after index = .ok slashed ∧ slashed.pubkey = key ∧
                 slashed.slashed = true) := by
@@ -801,7 +908,18 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
   have found : getValidator turn i.toUInt64 = .ok current :=
     getValidator_eq_ok_iff.mpr (by rwa [numeric])
   -- After a successful slashing, the validator at that index is slashed and keeps the key.
-  refine ⟨current, found, currentKey, outcome.imp id fun ⟨after, accepted⟩ => ?_⟩
+  refine ⟨current, found, currentKey, outcome.imp (fun already => ?_) fun ⟨after, accepted⟩ => ?_⟩
+  · -- An accepted slashing needs a slashable validator in both lists, and the one there is slashed.
+    have rejected : ∀ after, processAttesterSlashing config checks turn
+        (singleAttesterSlashing i.toUInt64 d1 d2 s1 s2 attesters beforePq) ≠ .ok after := by
+      intro after accepted
+      obtain ⟨named, member, validator, read, slashable⟩ :=
+        processAttesterSlashing_slashable_of_ok accepted
+      rw [slashingIndices, mem_sortedSet, List.mem_filter] at member
+      obtain rfl : named = i.toUInt64 := by simpa [singleAttesterSlashing] using member.1
+      obtain rfl := Except.ok.inj (read.symm.trans found)
+      simp [isSlashableValidator, already] at slashable
+    exact ⟨already, rejected, processBlock_ne_ok_of_processAttesterSlashing turned atJ rejected⟩
   obtain ⟨slashed, read, slashedKey, flag⟩ := processAttesterSlashing_single_slashed found accepted
   exact ⟨after, slashed, accepted, read, slashedKey.trans currentKey, flag⟩
 

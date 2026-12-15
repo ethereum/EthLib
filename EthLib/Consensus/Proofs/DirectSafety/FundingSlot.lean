@@ -76,37 +76,32 @@ private theorem funding_queuePreActivation {s t : BeaconState preset .pectra}
 private theorem funding_queueCompoundingExcess {s t : BeaconState preset .pectra} {index : Nat}
     (ok : queueCompoundingExcess s (by decide) index = .ok t) :
     fundedStake ⟨.pectra, t⟩ ≤ fundedStake ⟨.pectra, s⟩ := by
-  unfold queueCompoundingExcess at ok
-  split at ok
-  · split at ok
-    · obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps (liftAccessor_ok.mp ok)
-      have frame := run.result_writes
-      have old := getBalance_eq_ok_iff.mp run.balanceOk
-      refine funding_lowered (by rw [frame]) (.of_data (by rw [frame])) (by rw [frame])
-        (by rw [frame]) fun i => ?_
-      have effective : effectiveAt ⟨.pectra, run.result⟩ i = effectiveAt ⟨.pectra, s⟩ i := by
-        rw [frame]
-        rfl
-      rw [effective]
-      apply max_le_max_left
-      -- The balance at the index becomes `min b MIN_ACTIVATION_BALANCE`, and every other stays.
-      simp only [actualBalanceAt, run.getElem?_balances_result]
+  rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
+  · exact Nat.le_refl _
+  · obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps queueOk
+    have frame := run.result_writes
+    have old := getBalance_eq_ok_iff.mp run.balanceOk
+    refine funding_lowered (by rw [frame]) (.of_data (by rw [frame])) (by rw [frame])
+      (by rw [frame]) fun i => ?_
+    have effective : effectiveAt ⟨.pectra, run.result⟩ i = effectiveAt ⟨.pectra, s⟩ i := by
+      rw [frame]
+      rfl
+    rw [effective]
+    apply max_le_max_left
+    -- The balance at the index becomes `min b MIN_ACTIVATION_BALANCE`, and every other stays.
+    simp only [actualBalanceAt, run.getElem?_balances_result]
+    split
+    · rename_i same
+      subst same
+      rw [old]
+      simp only [Option.map_some, Option.getD_some]
+      apply UInt64.le_iff_toNat_le.mp
+      rw [UInt64.min_def]
       split
-      · rename_i same
-        subst same
-        rw [old]
-        simp only [Option.map_some, Option.getD_some]
-        apply UInt64.le_iff_toNat_le.mp
-        rw [UInt64.min_def]
-        split
-        · exact UInt64.le_refl _
-        · rename_i notLe
-          exact UInt64.le_of_lt (UInt64.not_le.mp notLe)
-      · exact Nat.le_refl _
-    · cases ok
-      exact Nat.le_refl _
-  · cases ok
-    exact Nat.le_refl _
+      · exact UInt64.le_refl _
+      · rename_i notLe
+        exact UInt64.le_of_lt (UInt64.not_le.mp notLe)
+    · exact Nat.le_refl _
 
 /-- The upgrade to Electra does not raise the funded stake.
 
@@ -247,7 +242,7 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
     rw [cachedEq]; rfl
   have cachedSlot : run.cached.slot = x.state.slot := by rw [cachedEq]
   have epochedSlot : run.epoched.slot = run.cached.slot := by
-    obtain ⟨_, epochOk⟩ | ⟨_, same⟩ := epochIfLast_cases epochOk
+    obtain ⟨_, epochOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases epochOk
     · obtain ⟨_, justifiedOk, frame⟩ := processEpoch_frame epochOk
       exact frame.slot.trans (processJustificationAndFinalization_slot justifiedOk)
     · exact congrArg BeaconState.slot same
@@ -259,7 +254,7 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
     exact Nat.add_le_add_right increment _
   apply finalBound.trans
   -- Only a boundary slot spends one epoch's churn allowance.
-  obtain ⟨last, epochOk⟩ | ⟨_, same⟩ := epochIfLast_cases epochOk
+  obtain ⟨last, epochOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases epochOk
   · obtain ⟨middle, updated, added, replay, _⟩ :=
       epochBalanceReplay_result run.cached run.epoched epochOk
     have epochNext : (getCurrentEpoch y.state).toNat = (getCurrentEpoch run.cached).toNat + 1 := by

@@ -24,7 +24,7 @@ theorem getElem_kzgCommitmentToVersionedHash_zero (commitment : KZGCommitment) :
 theorem getElem_kzgCommitmentToVersionedHash_of_ne_zero (commitment : KZGCommitment) {i : Nat}
     (h : i < 32) (nonzero : i ≠ 0) :
     (kzgCommitmentToVersionedHash commitment).bytes[i]
-      = (Hash.Sha256.hash32 (Base.packBytes commitment.bytes))[i] := by
+      = (Hash.Sha256.hash32 (Base.bytesOfVector commitment.bytes))[i] := by
   simp [kzgCommitmentToVersionedHash, Ne.symm nonzero]
 
 end EthLib.Cryptography.Kzg

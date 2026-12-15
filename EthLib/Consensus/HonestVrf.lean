@@ -41,7 +41,7 @@ def computeVrfSecret (vrfSeed : Bytes32) (index : UInt64) : Bytes36 :=
   let batch := index / VRF_SECRET_BATCH_SIZE
   let offset := 36 * (index % VRF_SECRET_BATCH_SIZE).toNat
   -- `SHAKE256("VRF_SECRET" || seed || LE_8(b))`, read to the end of the secret.
-  let secrets := Cryptography.Hash.Keccak.shake256
+  let secrets := Cryptography.Hash.Keccak.shake256Vector
     (VRF_SECRET_DOMAIN ++ ⟨vrfSeed.toArray⟩ ++ ⟨(ByteOrder.toLE 8 batch.toNat).toArray⟩)
     (offset + 36)
   -- The 36 bytes from the offset on.

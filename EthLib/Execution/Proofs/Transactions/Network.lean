@@ -48,7 +48,7 @@ theorem checkFrameForm_of_fork_le {fork : Fork} {tx : FrameTransactions.FrameTra
 
 /-- A transaction with blobs has a network form at each fork that has the transaction. -/
 theorem BlobCarrier.hasNetworkForm_of_fork_le {fork : Fork} {c : BlobCarrier}
-    (h : c.toTransaction.fork ≤ fork) : hasNetworkForm fork c.type = true := by
+    (h : c.toTransaction.typeAddedAt ≤ fork) : hasNetworkForm fork c.type = true := by
   rw [hasNetworkForm_iff]
   cases c with
   | blob tx => exact .inl ⟨rfl, h⟩
@@ -58,7 +58,7 @@ theorem BlobCarrier.hasNetworkForm_of_fork_le {fork : Fork} {c : BlobCarrier}
 
 That holds at each fork that has the transaction. -/
 theorem BlobCarrier.ofItem_toItem {fork : Fork} {c : BlobCarrier}
-    (hFork : c.toTransaction.fork ≤ fork) :
+    (hFork : c.toTransaction.typeAddedAt ≤ fork) :
     BlobCarrier.ofItem fork c.type c.toItem = .ok c := by
   cases c with
   | blob tx =>
@@ -130,7 +130,7 @@ theorem NetworkBlobTransaction.toItem_of_sidecarOfItems {b c p : Item} {blobs : 
 
 That holds at each fork that has its transaction. -/
 theorem NetworkBlobTransaction.ofItem_toItem {fork : Fork} {w : NetworkBlobTransaction}
-    (hFork : w.tx.toTransaction.fork ≤ fork) :
+    (hFork : w.tx.toTransaction.typeAddedAt ≤ fork) :
     NetworkBlobTransaction.ofItem fork w.tx.type (w.toItem fork) = .ok w := by
   unfold NetworkBlobTransaction.ofItem NetworkBlobTransaction.toItem
   by_cases h : fork ≥ .fusaka
@@ -204,7 +204,7 @@ theorem NetworkBlobTransaction.checkFrameForm_of_ofItem {fork : Fork} {type : UI
 
 /-- The network form reads back from its bytes, at each fork that has its transaction. -/
 theorem decodeNetwork_encodeNetwork {fork : Fork} {w : NetworkBlobTransaction} {bytes : ByteArray}
-    (hFork : w.tx.toTransaction.fork ≤ fork) (h : encodeNetwork fork w = .ok bytes) :
+    (hFork : w.tx.toTransaction.typeAddedAt ≤ fork) (h : encodeNetwork fork w = .ok bytes) :
     decodeNetwork fork bytes = .ok w := by
   simp only [encodeNetwork, Functor.map, Except.map] at h
   split at h
@@ -258,7 +258,7 @@ theorem hasNetworkForm_of_decodeNetwork {fork : Fork} {bytes : ByteArray}
 /-- Bytes that decode to a network form are at a fork that has its transaction. -/
 theorem fork_le_of_decodeNetwork {fork : Fork} {bytes : ByteArray}
     {w : NetworkBlobTransaction} (h : decodeNetwork fork bytes = .ok w) :
-    w.tx.toTransaction.fork ≤ fork := by
+    w.tx.toTransaction.typeAddedAt ≤ fork := by
   have hn := hasNetworkForm_of_decodeNetwork h
   rw [hasNetworkForm_iff] at hn
   cases hw : w.tx with
@@ -286,7 +286,7 @@ theorem fork_le_of_decodeNetwork {fork : Fork} {bytes : ByteArray}
 That is a blob transaction from Dencun, and a frame transaction from the fork of its form. -/
 theorem decodeNetwork_eq_ok_iff (fork : Fork) (bytes : ByteArray) (w : NetworkBlobTransaction) :
     decodeNetwork fork bytes = .ok w ↔
-      encodeNetwork fork w = .ok bytes ∧ w.tx.toTransaction.fork ≤ fork :=
+      encodeNetwork fork w = .ok bytes ∧ w.tx.toTransaction.typeAddedAt ≤ fork :=
   ⟨fun h => ⟨encodeNetwork_of_decodeNetwork h, fork_le_of_decodeNetwork h⟩,
     fun ⟨h, hFork⟩ => decodeNetwork_encodeNetwork hFork h⟩
 

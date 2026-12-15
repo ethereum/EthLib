@@ -20,7 +20,7 @@ from rlp_items import as_list
 # The receipts come from tests/execution/blocks/receipts.json, pinned as its README says.
 # Each one is sent as eth/68 and eth/69 send it.
 # Each one is checked against the root of a block that holds it alone.
-# The messages are RLP built here, from caps/eth.md, EIP-7642 and EIP-7975.
+# The messages are RLP built here, from execution/eth.md, EIP-7642 and EIP-7975.
 
 
 def _p(n: int) -> bytes:

@@ -243,7 +243,7 @@ theorem decodePayload_lengthBelowMinimum
   simp [hv, bind, Except.bind, Except.mapError, UInt64.not_lt.mpr hle, hlt, throw, throwThe,
     MonadExceptOf.throw]
 
-/-! ## The literal encoder -/
+/-! ## The uncompressed encoder -/
 
 /-- Uncompressed chunks add eight bytes to each block of up to 65536 bytes. -/
 theorem length_encodeChunks_uncompressedChunk_le (data : List UInt8) (fuel : Nat) :
@@ -261,30 +261,30 @@ theorem length_encodeChunks_uncompressedChunk_le (data : List UInt8) (fuel : Nat
         Snappy.maxChunkLength] at this ⊢
       omega
 
-/-- The literal frames of `n` bytes fit in the bound `32 + n + n / 6`. -/
-theorem size_encodeFramesLiteral_le (d : ByteArray) :
-    (Snappy.encodeFramesLiteral d).size ≤ 32 + d.size + d.size / 6 := by
+/-- The uncompressed frames of `n` bytes fit in the bound `32 + n + n / 6`. -/
+theorem size_encodeFramesUncompressed_le (d : ByteArray) :
+    (Snappy.encodeFramesUncompressed d).size ≤ 32 + d.size + d.size / 6 := by
   have := length_encodeChunks_uncompressedChunk_le d.data.toList d.data.size
   simp only [Array.length_toList] at this
-  simp only [Snappy.encodeFramesLiteral, ByteArray.size, List.size_toArray, List.length_append,
+  simp only [Snappy.encodeFramesUncompressed, ByteArray.size, List.size_toArray, List.length_append,
     Snappy.streamIdentifier, List.length_cons, List.length_nil]
   omega
 
-/-- A payload of the literal encoder decodes back, when it fits the bounds. -/
-theorem decodePayload_encodePayloadLiteral {maxPayloadSize typeMin typeBound : UInt64}
+/-- A payload of the uncompressed encoder decodes back, when it fits the bounds. -/
+theorem decodePayload_encodePayloadUncompressed {maxPayloadSize typeMin typeBound : UInt64}
     {d : ByteArray}
     (hcap : maxPayloadSize.toNat < 2 ^ 63) (hp : d.size ≤ maxPayloadSize.toNat)
     (ht : d.size ≤ typeBound.toNat)
     (hm : typeMin.toNat ≤ d.size) :
-    decodePayload maxPayloadSize typeMin typeBound (encodePayloadLiteral d) = .ok d := by
+    decodePayload maxPayloadSize typeMin typeBound (encodePayloadUncompressed d) = .ok d := by
   refine (decodePayload_eq_ok_iff hcap).mpr
-    ⟨?_, hm, (Snappy.encodeFramesLiteral d).data.toList, ?_, ?_, ?_⟩
+    ⟨?_, hm, (Snappy.encodeFramesUncompressed d).data.toList, ?_, ?_, ?_⟩
   · rw [UInt64.min_def]
     split <;> omega
-  · simp [encodePayloadLiteral]
+  · simp [encodePayloadUncompressed]
   · rw [Array.length_toList]
-    exact size_encodeFramesLiteral_le d
-  · exact readFrames_encodeFramesLiteral d
+    exact size_encodeFramesUncompressed_le d
+  · exact readFrames_encodeFramesUncompressed d
 
 /-- A payload of the encoder that compresses decodes back, when it fits the bounds. -/
 theorem decodePayload_encodePayload {maxPayloadSize typeMin typeBound : UInt64} {d : ByteArray}
@@ -298,7 +298,8 @@ theorem decodePayload_encodePayload {maxPayloadSize typeMin typeBound : UInt64} 
     split <;> omega
   · simp [encodePayload]
   · rw [Array.length_toList]
-    exact Nat.le_trans (Snappy.FrameEncode.size_encodeFrames_le d) (size_encodeFramesLiteral_le d)
+    exact Nat.le_trans (Snappy.FrameEncode.size_encodeFrames_le d)
+      (size_encodeFramesUncompressed_le d)
   · exact readFrames_encodeFrames d
 
 /-! ## Response codes and chunks -/
@@ -374,14 +375,14 @@ private theorem decodeResponseChunk_append {contextBytes : Nat}
     | success => contradiction
     | _ => simp [hd, bind, Except.bind, pure, Except.pure]
 
-/-- A response chunk of the literal encoder decodes back.
+/-- A response chunk of the uncompressed encoder decodes back.
 
 Its code must be the code of its own byte, which excludes a reserved code outside 4 to 127.
 
 A success carries the context bytes of the method, and an error carries none.
 
 The payload fits the bounds of its code. -/
-theorem decodeResponseChunk_encodeResponseChunkLiteral {contextBytes : Nat}
+theorem decodeResponseChunk_encodeResponseChunkUncompressed {contextBytes : Nat}
     {maxPayloadSize typeMin typeBound : UInt64} {c : ResponseChunk}
     (hcap : maxPayloadSize.toNat < 2 ^ 63)
     (hc : ResponseCode.ofByte c.code.toByte = c.code)
@@ -391,8 +392,8 @@ theorem decodeResponseChunk_encodeResponseChunkLiteral {contextBytes : Nat}
       (if c.code = .success then typeBound else MAX_ERROR_MESSAGE_SIZE).toNat)
     (hm : c.code = .success → typeMin.toNat ≤ c.payload.size) :
     decodeResponseChunk maxPayloadSize contextBytes typeMin typeBound
-      (encodeResponseChunkLiteral c) = .ok c := by
-  refine decodeResponseChunk_append hc hctx (decodePayload_encodePayloadLiteral hcap hp ht ?_)
+      (encodeResponseChunkUncompressed c) = .ok c := by
+  refine decodeResponseChunk_append hc hctx (decodePayload_encodePayloadUncompressed hcap hp ht ?_)
   split
   · exact hm ‹_›
   · exact Nat.zero_le _

@@ -62,30 +62,20 @@ private theorem hasCodes_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') (available : HasCodes tx) :
     HasCodes tx' := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact hasCodes_setAccountBalance h (hasCodes_moveEther h1 available)
-    · cases h
-      exact hasCodes_moveEther h1 available
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact hasCodes_setAccountBalance h (hasCodes_createEther h1 available)
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact hasCodes_setAccountBalance h (hasCodes_moveEther h1 available)
+  · exact hasCodes_moveEther h1 available
+  · exact hasCodes_setAccountBalance h (hasCodes_createEther h1 available)
 
 /-- A successful move of the balance of a destroyed account keeps every pre-transaction code. -/
 private theorem hasPreCodes_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx')
     (available : HasPreCodes tx) : HasPreCodes tx' := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact hasPreCodes_modifyState h (hasPreCodes_moveEther h1 available)
-    · cases h
-      exact hasPreCodes_moveEther h1 available
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact hasPreCodes_modifyState h (hasPreCodes_modifyState h1 available)
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact hasPreCodes_modifyState h (hasPreCodes_moveEther h1 available)
+  · exact hasPreCodes_moveEther h1 available
+  · exact hasPreCodes_modifyState h (hasPreCodes_modifyState h1 available)
 
 /-- A successful move of the balance of a destroyed account keeps the pending code hashes valid. -/
 private theorem pendingCodesValid_selfdestructTransfer {tx tx' : TransactionState}
@@ -107,9 +97,10 @@ omit [GasMeter Meter] in
 private theorem hasCodes_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     CodesKept fork evm.state after.state := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  exact codesKept_of (parent_finishSelfdestruct h) (hasCodes_selfdestructTransfer hst)
-    (hasPreCodes_selfdestructTransfer hst) (pendingCodesValid_selfdestructTransfer hst)
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact codesKept_of (parent_finishSelfdestruct h) (hasCodes_selfdestructTransfer run.stateOk)
+    (hasPreCodes_selfdestructTransfer run.stateOk)
+    (pendingCodesValid_selfdestructTransfer run.stateOk)
 
 /-- The record of an indicator of EIP-7851 keeps the code under every hash available. -/
 private theorem exists_getCode_selfDelegateState (state : TransactionState)
@@ -228,8 +219,7 @@ private theorem hasCodes_entered {message : Message fork} {state entry : Transac
   have start : (HasCodes state → HasCodes (startState fork message state)) ∧
       (HasPreCodes state → HasPreCodes (startState fork message state)) ∧
       (PendingCodesValid state → PendingCodesValid (startState fork message state)) := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · exact ⟨hasCodes_touchAccount _, hasPreCodes_touchAccount _,
         pendingCodesValid_touchAccount _⟩
     · exact ⟨fun h => h, fun h => h, fun h => h⟩
@@ -254,14 +244,11 @@ private theorem hasCodes_prepareCreation {state prepared : TransactionState} {ad
         PendingCodesValid ((state.destroyStorage address).markAccountCreated address)) :=
     ⟨hasCodes_of_getCode (fun _ => rfl) fun _ => .inl rfl,
       hasPreCodes_of_getCode (fun _ => rfl) rfl, fun h => h⟩
-  unfold prepareCreation at h
-  split at h
-  · have hn := Base.mapError_ok_iff.mp h
-    exact ⟨fun h => hasCodes_incrementNonce hn (marked.1 h),
+  rcases prepareCreation_eq_ok h with ⟨-, hn⟩ | ⟨-, rfl⟩
+  · exact ⟨fun h => hasCodes_incrementNonce hn (marked.1 h),
       fun h => hasPreCodes_modifyState hn (marked.2.1 h),
       fun h => pendingCodesValid_modifyState hn (marked.2.2 h)⟩
-  · cases h
-    exact marked
+  · exact marked
 
 omit [GasMeter Meter] in
 /-- A rollback to a snapshot of the same block keeps the block and the codes of the snapshot.
@@ -298,14 +285,14 @@ theorem processMessage_hasCodes [LawfulGasMeter Meter] (n : Nat) :
   (stepRules_hasCodes (fork := fork) (Meter := Meter)).processMessage_of_approve
     codesKept_approveStep
     (M := fun _ state _ _ ended => CodesKept fork state ended.state)
-    (fun {message state _ _ _ _ _} hentry hrun => by
+    (fun {message state _ _ _ _ ended} hentry hrun => by
       obtain ⟨codes, preCodes, valid⟩ := hasCodes_entered hentry
       have entered : CodesKept fork state _ :=
         (codesKept_of (parent_entered hentry) codes preCodes valid).trans hrun
-      unfold rollbackOnError
-      split
-      · exact hasCodes_rollback (.inl rfl) entered
-      · exact hasCodes_rollback (.inr rfl) entered)
+      refine hasCodes_rollback ?_ entered
+      rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
+      · exact .inl rfl
+      · exact .inr rfl)
     (fun {message state _ _ _ _ _} hp hm hd => by
       obtain ⟨codes, preCodes, valid⟩ := hasCodes_prepareCreation hp
       have ran : CodesKept fork state _ :=

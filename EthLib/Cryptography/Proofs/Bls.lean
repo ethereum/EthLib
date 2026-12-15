@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Bls.Fp2
+public import EthLib.Cryptography.Proofs.Bls.Fp2GaloisField
 public import EthLib.Cryptography.Proofs.Bls.BaseFieldMap
 public import EthLib.Cryptography.Proofs.Bls.CurveMap
 public import EthLib.Cryptography.Proofs.Bls.PairingMap
@@ -29,6 +30,7 @@ public import EthLib.Cryptography.Proofs.Bls.G2Subgroup
 public import EthLib.Cryptography.Proofs.Bls.G2Compress
 public import EthLib.Cryptography.Proofs.Bls.SqrtRatio
 public import EthLib.Cryptography.Proofs.Bls.HashToCurve
+public import EthLib.Cryptography.Proofs.Bls.SimpleSwuModel
 public import EthLib.Cryptography.Proofs.Bls.ExpandMessage
 public import EthLib.Cryptography.Proofs.Bls.Isogeny
 public import EthLib.Cryptography.Proofs.Bls.HashToCurveValidity

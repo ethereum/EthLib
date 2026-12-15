@@ -34,7 +34,7 @@ theorem getExecutionPayloadEnvelopeSignature_eq_ok_iff {config : Config}
     getExecutionPayloadEnvelopeSignature config state envelope key = .ok signature ↔
       ∃ domain root, getDomain config state DOMAIN_BEACON_BUILDER = .ok domain ∧
         computeSigningRoot envelope domain = .ok root ∧
-        Signatures.sign key (packBytes root) = .ok signature := by
+        Signatures.sign key (bytesOfVector root) = .ok signature := by
   unfold getExecutionPayloadEnvelopeSignature builderSigningRoot
   simp only [bind_ok_iff, mapError_ok_iff, liftAccessor_ok, liftSsz_ok]
   constructor
@@ -58,7 +58,7 @@ theorem getProposerPreferencesSignature_eq_ok_iff {config : Config}
           (config.computeForkVersion (computeEpochAtSlot preset preferences.proposalSlot))
           state.genesisValidatorsRoot = .ok domain ∧
         computeSigningRoot preferences domain = .ok root ∧
-        Signatures.sign key (packBytes root) = .ok signature := by
+        Signatures.sign key (bytesOfVector root) = .ok signature := by
   unfold getProposerPreferencesSignature proposerPreferencesSigningRoot
   simp only [bind_ok_iff, mapError_ok_iff]
   constructor

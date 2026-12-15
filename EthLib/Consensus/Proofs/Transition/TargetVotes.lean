@@ -178,8 +178,7 @@ private theorem voteFrame_processAttestationAltair {attestation : Attestation pr
   generalize (attestation.data.target.epoch == getCurrentEpoch state) = same at kept
   refine ⟨frame, ?_, fun altair' current position flagged => ?_⟩
   · rw [kept.blockRoots]
-    unfold setEpochParticipation
-    split <;> rfl
+    rw [setEpochParticipation_eq]
   · rcases flagsOf current position flagged with old | ⟨other, otherOk, -, member, link⟩
     · exact .inl old
     · rw [run.attestersOk, Except.ok.injEq] at otherOk

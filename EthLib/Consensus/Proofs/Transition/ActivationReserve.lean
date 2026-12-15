@@ -63,7 +63,7 @@ theorem Run.unassigned_assignment_resources_of_pending_law {g x u : ForkedBeacon
       ((s.state.validators.data[i]?).map fun v =>
         max v.effectiveBalance.toNat
           (min ((s.state.balances.data[i]?.map UInt64.toNat).getD 0)
-            (withdrawalMaxEffectiveBalance preset s.fork v).toNat)).getD 0
+            (maxEffectiveBalanceAtFork preset s.fork v).toNat)).getD 0
     preset.MAX_EFFECTIVE_BALANCE.toNat *
         ((Finset.range u.state.validators.data.size).filter fun i =>
           candidate i ∧ assigned i ∧ ordered i).card +
@@ -89,7 +89,7 @@ theorem Run.unassigned_assignment_resources_of_pending_law {g x u : ForkedBeacon
             FAR_FUTURE_EPOCH then
           ((x.state.validators.data[i]?).map fun v => max v.effectiveBalance.toNat
             (min ((x.state.balances.data[i]?.map UInt64.toNat).getD 0)
-              (withdrawalMaxEffectiveBalance preset x.fork v).toNat)).getD 0
+              (maxEffectiveBalanceAtFork preset x.fork v).toNat)).getD 0
         else 0 := by
     apply Finset.sum_le_sum
     intro i _
@@ -115,7 +115,7 @@ theorem Run.unassigned_assignment_resources_of_pending_law {g x u : ForkedBeacon
               decide (v.activationEpoch ≤ v.exitEpoch) || v.slashed) = true then
           ((u.state.validators.data[i]?).map fun v => max v.effectiveBalance.toNat
             (min ((u.state.balances.data[i]?.map UInt64.toNat).getD 0)
-              (withdrawalMaxEffectiveBalance preset u.fork v).toNat)).getD 0
+              (maxEffectiveBalanceAtFork preset u.fork v).toNat)).getD 0
         else 0) ≤
       ∑ i ∈ Finset.range u.state.validators.data.size, preKeyCharge candidate u.state i := by
     rw [Nat.mul_comm preset.MAX_EFFECTIVE_BALANCE.toNat,

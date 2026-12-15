@@ -9,7 +9,8 @@ public import EthLib.Execution.Proofs.Transactions.Overrides
 public import EthLib.Execution.Proofs.Transactions.Process
 public import EthLib.Execution.Proofs.Transactions.StateGas
 public import EthLib.Execution.Proofs.Transactions.Unsigned
-import EthLib.Base.Proofs.ChainConfig
+import EthLib.Base.Proofs.ChainConfig.Basic
+import EthLib.Execution.Proofs.Blocks.BodyGas
 public import EthLib.Execution.Proofs.Blocks.Unfold
 
 /-!
@@ -810,7 +811,7 @@ The simulation must keep the cap on the items of the block access list, as a rea
 private theorem applyBody_signed {fork : Fork} {config : ChainConfig}
     {env : Evm.BlockEnvironment fork} {header : Header fork} {txs : List Transaction}
     {ws : Since .shapella fork (List Withdrawal)} {start : State.BlockState}
-    {overrides : BodyOverrides} {output : BlockOutput fork} (hCap : overrides.itemCap = true)
+    {overrides : BodyOverrides} {output : BlockOutput fork} (hCap : overrides.enforceItemCap = true)
     (hT : ∀ body out, applyTransactions env body (txs.map Transaction.unsigned) overrides =
       .ok out → applyTransactions env body txs = .ok out ∨
         ∃ i e, applyTransactions env body txs = .error (.invalidTransaction i e) ∧
@@ -872,24 +873,6 @@ private theorem simulateBlock_valid_spec {chain chain' : BlockChain} {base : Rec
     exact ⟨_, filled.1, result, hash, hResult, rfl⟩
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
-/-- The blob gas of transactions that run is the sum of the blob gas of each, from the index `n`. -/
-private theorem foldlM_blob {fork : Fork} {env : Evm.BlockEnvironment fork} :
-    ∀ (txs : List Transaction) (n : Nat) (init out : BodyOutput fork),
-    (txs.zipIdx n).foldlM (fun before (tx, index) => applyTransaction env index before tx) init =
-      .ok out →
-    out.gas.blob = init.gas.blob + (txs.map Fees.BlobBaseFee.calculateTotalBlobGas).sum
-  | [], _, _, _, h => by
-    cases h
-    simp
-  | tx :: txs, n, init, out, h => by
-    simp only [List.zipIdx_cons, List.foldlM_cons] at h
-    obtain ⟨mid, hMid, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, run, -, hRun, hGas, -⟩ := applyTransaction_eq_ok hMid
-    rw [foldlM_blob txs (n + 1) mid out h, hGas, BlockGas.add,
-      processTransaction_blockGas_blob hRun]
-    simp only [List.map_cons, List.sum_cons]
-    omega
-
 /-- Other transactions with the root `root` give the roots of an output with that root. -/
 private theorem outputRoots_of_transactionsRoot {fork : Fork} {txs txs' : List Transaction}
     {ws : Since .shapella fork (List Withdrawal)} {output : BlockOutput fork}
@@ -942,18 +925,18 @@ private theorem applyTransaction_simulated_gas {fork : Fork} {env : Evm.BlockEnv
     (hExecution : before.gas.execution ≤ env.gasLimit) (hState : before.gas.state ≤ env.gasLimit)
     (h : applyTransaction env index before tx overrides = .ok after) :
     after.gas.execution ≤ env.gasLimit ∧ after.gas.state ≤ env.gasLimit := by
-  rw [applyTransaction_unfold] at h
-  rw [hs, hl, hp, checkInclusion_totalGasCap hGas] at h
-  simp only [processTransaction_totalGasCap] at h
-  obtain ⟨included, hIncluded, h⟩ := bind_ok_iff.mp h
-  obtain ⟨out, hOut, h⟩ := bind_ok_iff.mp h
-  obtain ⟨body, -, h⟩ := bind_ok_iff.mp h
-  have hAfter : after.gas = before.gas.add out.blockGas := by
-    split at h <;> (obtain ⟨_, -, h⟩ := bind_ok_iff.mp h; cases h; rfl)
-  obtain ⟨hValid, hBlock⟩ := checkInclusion_some_ok (mapError_ok_iff.mp hIncluded)
+  obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
+  have hIncluded := txRun.includedOk
+  -- The simulation gives the sender, and lifts only the cap on gas, which the transaction meets.
+  rw [hs, hl, checkInclusion_totalGasCap hGas] at hIncluded
+  have hRun := txRun.outOk
+  -- The simulation lifts only the cap on gas, and keeps each precompile.
+  rw [hl, hp, processTransaction_totalGasCap] at hRun
+  obtain ⟨hValid, hBlock⟩ := checkInclusion_some_ok hIncluded
   obtain ⟨hFits, hStateFits, -⟩ := checkBlockGas_ok_iff.mp hBlock
-  have hRun := mapError_ok_iff.mp hOut
-  rw [hAfter, BlockGas.add]
+  -- The gas counts after the run are those before it, with those of the run added.
+  dsimp only [ApplyTransactionRun.result]
+  rw [BlockGas.add]
   dsimp only
   by_cases hGlam : .glamsterdam ≤ fork
   · have h1 := processTransaction_blockGas_execution_le_of_glamsterdam hGlam hValid hRun
@@ -1036,12 +1019,12 @@ private theorem simulateBlock_valid_header {chain chain' : BlockChain} {base : R
 Its parent is the last recent block, at a fork no later than its own.
 
 Its header must pass the checks against that parent. -/
-private theorem checkBlock_of_checkHeader {fork : Fork} {config : ChainConfig}
+private theorem checkBlock_of_checkHeaderWithoutSeal {fork : Fork} {config : ChainConfig}
     {recent : List RecentBlock} {block : Block fork Transaction} {parent : RecentBlock}
     (hSize : (do validateBlockSize (← bodyItems block)) = .ok ())
     (hParent : recent.getLast? = some parent) (hFork : parent.fork ≤ fork)
     (hParis : .paris ≤ fork)
-    (hHeader : checkHeader hFork parent.header block.header
+    (hHeader : checkHeaderWithoutSeal hFork parent.header block.header
       (Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
         block.header.timestamp.toNat) = .ok ())
     (hOmmers : block.ommers = []) :
@@ -1113,8 +1096,8 @@ theorem checkBlock_simulateBlock {chain chain' : BlockChain} {base parent : Rece
     dsimp only
     rw [hGasEq, BlockGas.gasUsed]
     exact Nat.max_le.mpr ⟨hE, hS⟩
-  refine checkBlock_of_checkHeader hSize hParent hParentFork hParis ?_ rfl
-  rw [checkHeader_eq_ok_iff]
+  refine checkBlock_of_checkHeaderWithoutSeal hSize hParent hParentFork hParis ?_ rfl
+  rw [checkHeaderWithoutSeal_eq_ok_iff]
   dsimp only [SimulatedBlock.withTransactions, fillHeader, simulatedHeader]
   have hT : (BitVec.ofNat 256 time).toNat = time := by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hTimeBits]
@@ -1239,12 +1222,11 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
       simp only [hHashes, hReal, outputRoots_of_transactionsRoot hRoots hRoot, bind, Except.bind,
         pure, Except.pure]
     obtain ⟨run, hOutput⟩ := applyBody_steps hReal
-    have hApply := run.txsOk
-    rw [applyTransactions_eq_of_regular hall] at hApply
     have hb : output.gas.blob < 2 ^ 64 := by
       -- The gas counts of the output are those of its transactions.
-      rw [hOutput, show run.result.gas = run.txs.gas from rfl, foldlM_blob txs 0 _ run.txs hApply]
-      simpa [BlockGas.zero] using hBlob
+      rw [hOutput, show run.result.gas = run.txs.gas from rfl,
+        applyTransactions_blob_eq_sum run.txsOk]
+      exact hBlob
     have hw : .shapella ≤ fork → roots.withdrawals.isSome := fun hs => by
       obtain ⟨r, -, hr⟩ := outputRoots_withdrawals hs hRoots
       simp [hr]
@@ -1327,5 +1309,116 @@ theorem stateTransition_of_simulateBlock {chain chain' : BlockChain} {base : Rec
     · exact .inr ⟨i, s, hs, he⟩
     · exact absurd he
         (stateTransition_ne_invalidTransaction_missingCode _ _ _ available i c)
+
+/-! ## The overrides of zero slots -/
+
+section ZeroSlots
+
+open EthLib.Execution.State (State EMPTY_ACCOUNT)
+open EthLib.Cryptography.Hash.Keccak (keccak256)
+
+/-- A fold removes the account and the storage of an address that start empty.
+
+Other addresses leave them, the entry of the address removes them, and none restores them. -/
+private theorem foldl_drops {α : Type} {a : Address} (F : State → Address × α → State)
+    (keep : ∀ s x, x.1 ≠ a →
+      (F s x).accounts[a]? = s.accounts[a]? ∧ (F s x).storage[a]? = s.storage[a]?)
+    (stay : ∀ s x, s.accounts[a]? = none → s.storage[a]? = none →
+      (F s x).accounts[a]? = none ∧ (F s x).storage[a]? = none)
+    (drop : ∀ s x, x.1 = a → s.accounts[a]? = some EMPTY_ACCOUNT → s.storage[a]? = some ∅ →
+      (F s x).accounts[a]? = none ∧ (F s x).storage[a]? = none)
+    (l : List (Address × α)) (hl : a ∈ l.map (·.1)) (s : State)
+    (h0 : s.accounts[a]? = some EMPTY_ACCOUNT) (h1 : s.storage[a]? = some ∅) :
+    (l.foldl F s).accounts[a]? = none ∧ (l.foldl F s).storage[a]? = none := by
+  -- Once dropped, the entries stay out for the rest of the fold.
+  have out : ∀ (l : List (Address × α)) (s : State), s.accounts[a]? = none →
+      s.storage[a]? = none →
+      (l.foldl F s).accounts[a]? = none ∧ (l.foldl F s).storage[a]? = none := by
+    intro l
+    induction l with
+    | nil => exact fun s h0 h1 => ⟨h0, h1⟩
+    | cons x l ih =>
+      intro s h0 h1
+      obtain ⟨k0, k1⟩ := stay s x h0 h1
+      exact ih _ k0 k1
+  induction l generalizing s with
+  | nil => simp at hl
+  | cons x l ih =>
+    rw [List.foldl_cons]
+    by_cases hx : x.1 = a
+    · obtain ⟨k0, k1⟩ := drop s x hx h0 h1
+      exact out l _ k0 k1
+    · obtain ⟨k0, k1⟩ := keep s x hx
+      have hl' : a ∈ l.map (·.1) := by
+        simp only [List.map_cons, List.mem_cons] at hl
+        rcases hl with hl | hl
+        · exact absurd hl.symm hx
+        · exact hl
+      exact ih hl' _ (k0.trans h0) (k1.trans h1)
+
+/-- From Spurious Dragon, an override of only zero slots creates no account and no storage.
+
+The address has no account before, and the override leaves the account empty.
+
+The slots come from `state`, or from `stateDiff` over an empty storage. -/
+theorem overrideState_zero_slots {fork : Fork} (hf : .spuriousDragon ≤ fork) {before : State}
+    {overrides : List (Address × AccountOverride)} (hnodup : (overrides.map (·.1)).Nodup)
+    {a : Address} {o : AccountOverride} (hmem : (a, o) ∈ overrides)
+    (hacc : before.accounts[a]? = none) (hn : o.nonce.getD 0 = 0) (hb : o.balance.getD 0 = 0)
+    (hc : ∀ c ∈ o.code, keccak256 c = State.EMPTY_CODE_HASH) {slots : List (Bytes32 × U256)}
+    (hs : o.storage = some (.full slots) ∨
+      o.storage = some (.diff slots) ∧ before.storage.getD a ∅ = ∅)
+    (hz : ∀ p ∈ slots, p.2 = 0) :
+    (overrideState fork before overrides).accounts[a]? = none ∧
+      (overrideState fork before overrides).storage[a]? = none := by
+  -- The override of the address alone creates the empty account, with the empty storage.
+  obtain ⟨st, hst, happly⟩ :
+      ∃ st, o.storage = some st ∧ st.apply (before.storage.getD a ∅) = ∅ := by
+    rcases hs with h | ⟨h, he⟩
+    · exact ⟨_, h, StorageOverride.apply_full_zero_slots hz _⟩
+    -- Over the empty storage, `stateDiff` writes as `state` does.
+    · exact ⟨_, h, by rw [he]; exact StorageOverride.apply_full_zero_slots hz ∅⟩
+  have hchg : o.changesState = true := by simp [AccountOverride.changesState, hst]
+  obtain ⟨m0, m1⟩ := applyOverrides_mem_maps before hnodup hmem
+  have h0 : (applyOverrides before overrides).accounts[a]? = some EMPTY_ACCOUNT := by
+    rw [m0]
+    have hcode : (o.code.map keccak256).getD State.EMPTY_CODE_HASH = State.EMPTY_CODE_HASH := by
+      cases hco : o.code with
+      | none => rfl
+      | some c => exact hc c hco
+    simp only [applyAccountOverride, hchg, ite_true, State.getAccountOptional, hacc,
+      Option.getD_none, Std.ExtTreeMap.getElem?_insert_self]
+    cases hno : o.nonce <;> cases hba : o.balance <;> simp_all [EMPTY_ACCOUNT]
+  have h1 : (applyOverrides before overrides).storage[a]? = some ∅ := by
+    rw [m1]
+    simp [applyAccountOverride, hchg, hst, happly]
+  unfold overrideState
+  dsimp only
+  split
+  next hlt => exact absurd hlt (Std.not_lt.mpr hf)
+  refine foldl_drops _ ?_ ?_ ?_ overrides (List.mem_map_of_mem hmem) _ h0 h1
+  -- An entry of another address keeps the account and the storage of this one.
+  · rintro s ⟨a', o'⟩ ha'
+    dsimp only at ha' ⊢
+    split
+    · split
+      · simp [Std.ExtTreeMap.getElem?_erase, ha']
+      · exact ⟨rfl, rfl⟩
+    · exact ⟨rfl, rfl⟩
+  -- No entry brings back an account or a storage that is gone.
+  · rintro s ⟨a', o'⟩ hs0 hs1
+    dsimp only
+    split
+    · split
+      · simp [Std.ExtTreeMap.getElem?_erase, hs0, hs1]
+      · exact ⟨hs0, hs1⟩
+    · exact ⟨hs0, hs1⟩
+  -- The entry of this address removes the empty account that it created.
+  · rintro s ⟨a', o'⟩ ha' hs0 hs1
+    dsimp only at ha' ⊢
+    subst ha'
+    simp [hacc, hs0, hs1, EMPTY_ACCOUNT, Std.ExtTreeMap.getD_eq_getD_getElem?]
+
+end ZeroSlots
 
 end EthLib.Execution.Rpc

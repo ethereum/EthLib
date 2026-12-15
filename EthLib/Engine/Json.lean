@@ -98,12 +98,12 @@ def anyPayload (j : Json) : Decode AnyPayload := do
   let get := field "payload" fs
   -- `ExecutionPayloadV1`: each field is `DATA` or `QUANTITY`, of the size that the structure sets.
   let common : ExecutionPayload .paris := {
-    parentHash := ← fixed "parentHash" 32 (← get "parentHash")
+    parentHash := ← fixedBytes "parentHash" 32 (← get "parentHash")
     feeRecipient := ← address "feeRecipient" (← get "feeRecipient")
-    stateRoot := ← fixed "stateRoot" 32 (← get "stateRoot")
-    receiptsRoot := ← fixed "receiptsRoot" 32 (← get "receiptsRoot")
-    logsBloom := ← fixed "logsBloom" 256 (← get "logsBloom")
-    prevRandao := ← fixed "prevRandao" 32 (← get "prevRandao")
+    stateRoot := ← fixedBytes "stateRoot" 32 (← get "stateRoot")
+    receiptsRoot := ← fixedBytes "receiptsRoot" 32 (← get "receiptsRoot")
+    logsBloom := ← fixedBytes "logsBloom" 256 (← get "logsBloom")
+    prevRandao := ← fixedBytes "prevRandao" 32 (← get "prevRandao")
     blockNumber := ← uint64 "blockNumber" (← get "blockNumber")
     gasLimit := ← uint64 "gasLimit" (← get "gasLimit")
     gasUsed := ← uint64 "gasUsed" (← get "gasUsed")
@@ -113,7 +113,7 @@ def anyPayload (j : Json) : Decode AnyPayload := do
     -- That is also the bound of the extra data of a block header.
     extraData := ← bytesMax "extraData" MAX_EXTRA_DATA_BYTES (← get "extraData")
     baseFeePerGas := BitVec.ofNat 256 (← quantity "baseFeePerGas" 256 (← get "baseFeePerGas"))
-    blockHash := ← fixed "blockHash" 32 (← get "blockHash")
+    blockHash := ← fixedBytes "blockHash" 32 (← get "blockHash")
     -- `transactions`: an `Array of DATA`, each entry a byte list.
     transactions := ← array "transactions" (bytes "transaction") (← get "transactions")
     -- Paris has none of the fields that later versions add.
@@ -155,7 +155,7 @@ def payloadV4 (j : Json) : Decode (AnyPayload × ByteArray × UInt64) := do
   return (any, blockAccessList, slotNumber)
 
 /-- A field from fork `f`, which must be present exactly when the fork has it. -/
-def since {α : Type} {f fork : Fork} (what : String) : Option α → Decode (Since f fork α)
+def sinceOfOption {α : Type} {f fork : Fork} (what : String) : Option α → Decode (Since f fork α)
   | some x => if f ≤ fork then pure fun _ => x else invalid s!"{what}: present before its fork"
   | none =>
     if h : f ≤ fork then invalid s!"{what}: absent at its fork" else pure fun h' => absurd h' h
@@ -172,9 +172,9 @@ def AnyPayload.atFork (p : AnyPayload) (fork : Fork) : Decode (ExecutionPayload 
     -- `engine_newPayloadV2`, request: the structure must be the version of the fork of the payload.
     --
     -- The wrong version of the structure is `-32602`, invalid params.
-    withdrawals := ← since "withdrawals" p.withdrawals
-    blobGasUsed := ← since "blobGasUsed" p.blobGasUsed
-    excessBlobGas := ← since "excessBlobGas" p.excessBlobGas }
+    withdrawals := ← sinceOfOption "withdrawals" p.withdrawals
+    blobGasUsed := ← sinceOfOption "blobGasUsed" p.blobGasUsed
+    excessBlobGas := ← sinceOfOption "excessBlobGas" p.excessBlobGas }
 
 /-- The fields of an execution payload that versions 1 to 3 hold, those of its fork only.
 
@@ -266,7 +266,7 @@ def payloadStatusOfJson (j : Json) : Decode (PayloadStatus × Option String) := 
   let name ← string "status" (← field "payloadStatus" fs "status")
   let some status := statusOfName name | invalid s!"payloadStatus: no status {name}"
   -- `latestValidHash`: `DATA|null`, 32 bytes.
-  let latestValidHash ← lift ((fs.lookup "latestValidHash").mapM (fixed "latestValidHash" 32))
+  let latestValidHash ← lift ((fs.lookup "latestValidHash").mapM (fixedBytes "latestValidHash" 32))
   -- `validationError`: `String|null`.
   let validationError ← lift ((fs.lookup "validationError").mapM (string "validationError"))
   return (⟨status, latestValidHash⟩, validationError)

@@ -346,6 +346,62 @@ theorem committeeOfAggregate_eq_ok_iff {electra : .pectra ≤ fork}
   · rename_i none_
     simp [none_]
 
+/-- The indices of the set bits from a start increase strictly, and are at least the start. -/
+theorem filterMap_zipIdx_increasing (bits : List Bool) (start : Nat)
+    (small : start + bits.length ≤ 2 ^ 64) :
+    ((bits.zipIdx start).filterMap fun (bit, index) =>
+        if bit then some index.toUInt64 else none).Pairwise (· < ·) ∧
+      ∀ index ∈ (bits.zipIdx start).filterMap (fun (bit, index) =>
+        if bit then some index.toUInt64 else none), start ≤ index.toNat := by
+  induction bits generalizing start with
+  | nil => simp
+  | cons bit rest ih =>
+    obtain ⟨increasing, above⟩ := ih (start + 1) (by simp at small; omega)
+    have startNat : start.toUInt64.toNat = start := by
+      have lt : start < 2 ^ 64 := by simp at small; omega
+      rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' lt]
+    rw [List.zipIdx_cons, List.filterMap_cons]
+    cases bit with
+    | false =>
+      refine ⟨increasing, fun index member => ?_⟩
+      have := above index member
+      omega
+    | true =>
+      refine ⟨List.pairwise_cons.mpr ⟨fun index member => ?_, increasing⟩, fun index member => ?_⟩
+      · rw [UInt64.lt_iff_toNat_lt, startNat]
+        have := above index member
+        omega
+      · rcases List.mem_cons.mp member with rfl | member
+        · rw [startNat]
+        · have := above index member
+          omega
+
+/-- Joining arrays from an accumulator gives the accumulator, then each array in turn. -/
+theorem foldl_append_toList {α β : Type} (f : α → Array β) (l : List α) (acc : Array β) :
+    ((l.map f).foldl (· ++ ·) acc).toList = acc.toList ++ l.flatMap fun x => (f x).toList := by
+  induction l generalizing acc with
+  | nil => simp
+  | cons x rest ih => simp [ih]
+
+/-- From Electra, the committees that committee bits name are below their number. -/
+theorem lt_of_mem_getCommitteeIndices {count : Nat}
+    {bits : Serialization.Ssz.Bitvector count} {index : CommitteeIndex}
+    (member : index ∈ getCommitteeIndices bits) : index.toNat < count := by
+  unfold getCommitteeIndices at member
+  simp only [List.mem_filterMap, Option.ite_none_right_eq_some, Option.some.injEq,
+    List.mem_zipIdx_iff_getElem?, Prod.exists] at member
+  obtain ⟨bit, position, found, -, rfl⟩ := member
+  have inside := (List.getElem?_eq_some_iff.mp found).1
+  simp only [Vector.length_toList] at inside
+  rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']
+  exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) inside
+
+/-- The committees that committee bits name increase strictly. -/
+theorem getCommitteeIndices_sorted {count : Nat} (bits : Serialization.Ssz.Bitvector count)
+    (small : count ≤ 2 ^ 64) : (getCommitteeIndices bits).Pairwise (· < ·) := by
+  unfold getCommitteeIndices
+  exact (filterMap_zipIdx_increasing _ 0 (by simpa using small)).1
+
 /-- The order of the aggregates by their committee is transitive. -/
 theorem committee_le_trans (a b c : CommitteeIndex × Attestation preset fork)
     (ab : decide (a.1 ≤ b.1) = true) (bc : decide (b.1 ≤ c.1) = true) : decide (a.1 ≤ c.1) = true :=
@@ -516,6 +572,21 @@ theorem committeeBits_computeOnChainAggregate {electra : .pectra ≤ fork}
     · simp [throw, throwThe, MonadExceptOf.throw] at joined
   · simp [throw, throwThe, MonadExceptOf.throw] at joined
 
+/-- From Electra, the on-chain aggregate of network aggregates of one data has that data. -/
+theorem computeOnChainAggregate_data {electra : .pectra ≤ fork}
+    {networkAggregates : List (Attestation preset fork)} {attestation : Attestation preset fork}
+    {data : AttestationData}
+    -- Assume that the network aggregates share the data.
+    (sameData : ∀ aggregate ∈ networkAggregates, aggregate.data = data)
+    (joined : computeOnChainAggregate electra networkAggregates = .ok (some attestation)) :
+    attestation.data = data := by
+  obtain ⟨_, perm, -, -, -, -, first, firstHead, firstData⟩ :=
+    computeOnChainAggregate_spec joined
+  -- The first entry is one of the network aggregates.
+  have member : first.2 ∈ networkAggregates :=
+    perm.subset (List.mem_map_of_mem (List.mem_of_mem_head? firstHead))
+  rw [firstData, sameData _ member]
+
 /-! ## The sync aggregate -/
 
 /-- From Altair, the sync aggregate of contributions, from what it is built of.
@@ -611,27 +682,6 @@ theorem getElem?_zero_cons_append (type : UInt8) (data : ByteArray) :
 theorem extract_one_cons_append (type : UInt8) (data : ByteArray) :
     (ByteArray.mk #[type] ++ data).extract 1 (ByteArray.mk #[type] ++ data).size = data := by
   exact ByteArray.extract_append_eq_right (by rfl) ByteArray.size_append
-
-/-- Bytes with a first byte are that byte followed by the rest. -/
-theorem cons_append_extract_one {request : ByteArray} {type : UInt8}
-    (first : request.data[0]? = some type) :
-    ByteArray.mk #[type] ++ request.extract 1 request.size = request := by
-  cases request with
-  | mk bytes =>
-    have positive : 0 < bytes.size := by
-      cases bytes with
-      | mk list => cases list with
-        | nil => simp at first
-        | cons _ _ => exact Nat.succ_pos _
-    have whole := firstByte_append_tail ⟨bytes⟩ positive
-    -- The first byte is the type, read through the array that holds the bytes.
-    have named : (ByteArray.mk bytes)[0]?.getD 0 = type := by
-      change bytes[0]? = some type at first
-      rw [getElem?_pos (ByteArray.mk bytes) 0 positive, getElem?_pos bytes 0 positive] at *
-      cases first
-      rfl
-    rw [named] at whole
-    exact whole
 
 /-- Two lists of bytes, each strictly increasing, with the same members are equal. -/
 theorem eq_of_pairwise_lt_of_mem_iff :
@@ -1374,7 +1424,7 @@ theorem getExecutionRequests_eq_ok_iff {list : List ByteArray}
     obtain ⟨type, first, -, -, -, count, -, slot⟩ := each request mem
     simp only [Function.comp, first, Option.getD_some, slot, bind, Except.bind, pure, Except.pure,
       id]
-    rw [cons_append_extract_one first]
+    rw [Base.byteArray_singleton_append_extract_one first]
   · intro wrote
     rw [getExecutionRequestsList_eq] at wrote
     generalize filtered : (requestTypes fork).filter
@@ -1488,9 +1538,9 @@ private theorem foldlM_addEffectiveBalance {state : BeaconState preset fork} :
 It is then that sum.
 
 An index outside the registry adds nothing, and a repeated index is counted again. -/
-theorem totalEffectiveBalance_eq_ok_iff {state : BeaconState preset fork}
+theorem sumEffectiveBalances_eq_ok_iff {state : BeaconState preset fork}
     {validatorIndices : List ValidatorIndex} {total : Gwei} :
-    totalEffectiveBalance state validatorIndices = .ok total ↔
+    sumEffectiveBalances state validatorIndices = .ok total ↔
       (validatorIndices.map fun index =>
           ((state.validators.data[index.toNat]?).map (·.effectiveBalance.toNat)).getD 0).sum <
             2 ^ 64 ∧
@@ -1506,7 +1556,7 @@ It succeeds when the sum of the effective balances has a value and the increment
 theorem getValidatorsCustodyRequirement_eq_ok_iff {config : Config}
     {state : BeaconState preset fork} {validatorIndices : List ValidatorIndex} {count : UInt64} :
     getValidatorsCustodyRequirement config state validatorIndices = .ok count ↔
-      ∃ total, totalEffectiveBalance state validatorIndices = .ok total ∧
+      ∃ total, sumEffectiveBalances state validatorIndices = .ok total ∧
         config.BALANCE_PER_ADDITIONAL_CUSTODY_GROUP ≠ 0 ∧
         count = min (max (total / config.BALANCE_PER_ADDITIONAL_CUSTODY_GROUP)
           config.VALIDATOR_CUSTODY_REQUIREMENT) config.NUMBER_OF_CUSTODY_GROUPS := by
@@ -1648,8 +1698,10 @@ theorem lookup_cgc_of_advertiseCustody {metadata' : MetaData config fork}
     {status' : Status fork}
     (advertised :
       advertiseCustody metadata status fulu requirement slot = .ok (metadata', status'))
-    {genesisValidatorsRoot : Root} {epoch : Epoch} {count : UInt64}
-    {attnets : Networking.Enr.Attnets count} {syncnets : Networking.Enr.Syncnets}
+    {genesisValidatorsRoot : Root} {epoch : Epoch}
+    {attnets : Networking.Enr.Attnets
+      (config.attestationSubnetCount (config.consensusForkAtEpoch epoch))}
+    {syncnets : Networking.Enr.Syncnets}
     {pairs : List (ByteArray × Serialization.Rlp.Item)} {nfd : ForkDigest}
     {sk : Cryptography.Secp256k1.Fn} {seq : UInt64} {record : Networking.Enr.Enr}
     (written : consensusPairs config genesisValidatorsRoot epoch attnets syncnets

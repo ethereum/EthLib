@@ -741,28 +741,15 @@ theorem sloadStep_pays {evm after : Evm fork Meter} (h : sloadStep evm = .ok aft
 /-- SSTORE lowers the measure: it pays at least 1 gas, or it halts once it has read the slot. -/
 theorem sstoreStep_measure_lt {evm after : Evm fork Meter} (h : sstoreStep evm = .ok after)
     (running : evm.running = true) : measure after < measure evm := by
-  unfold sstoreStep at h
-  split at h
-  · cases h
-  obtain ⟨⟨word, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨new, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · cases h
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  · obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · cases h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    refine ((((((((popWord_pays h1).trans (popWord_pays h2)).trans
+  obtain ⟨-, _, _, _, _, h1, h2, -, h⟩ := sstoreStep_eq_ok h
+  rcases h with ⟨_, _, _, h3, h4, -, -, rfl⟩ | ⟨e, -, rfl⟩
+  · refine ((((((((popWord_pays h1).trans (popWord_pays h2)).trans
       (accessStorageKey_pays _ _ _)).trans (recordStorageRead_pays _ _ _)).trans
       (refillSlotStateGas_pays _ _ _ _)).trans (chargeGas_pays h3)).trans
       (chargeSlotStateGas_pays h4)).mono (m := 1) ?_).congr rfl rfl |>.measure_lt running
     simp only [Nat.zero_add, Nat.add_zero]
     exact one_le_sstoreCost _ _ _ _ _
-  · simp only [id, measure_exceptionalHalt]
+  · simp only [measure_exceptionalHalt]
     simp [measure, running]
 
 /-- SLOAD and SSTORE lower the measure. -/

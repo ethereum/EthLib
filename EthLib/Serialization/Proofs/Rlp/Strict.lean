@@ -31,7 +31,6 @@ Each one could be read as an item, but the encoding writes that item with fewer 
 
 namespace EthLib.Serialization.Rlp
 
-open EthLib.Base (byteArray_getElem_eq_get!)
 
 /-- A whole input whose first item fails fails with the same error.
 
@@ -51,7 +50,7 @@ theorem decodeItem_singleByteWithPrefix (x : UInt8) (hx : x < 0x80) {input : Byt
   obtain ⟨hPos, hFirst, hTail⟩ := extract_toList_eq_cons hStop h
   obtain ⟨hPos', hSecond, -⟩ := extract_toList_eq_cons hStop hTail
   rw [decodeItem_eq]
-  simp [byteArray_getElem_eq_get!, hPos, hFirst, readPrefix, hx, bind, Except.bind, hSecond,
+  simp [← getElem!_pos, hPos, hFirst, readPrefix, hx, bind, Except.bind, hSecond,
     show pos + 1 + 1 ≤ stop by omega, show pos + 1 < input.size by omega]
 
 /-- `b7 + k`, then `k` length bytes of which the first is zero, for `1 <= k <= 8`.
@@ -72,7 +71,7 @@ theorem decodeItem_leadingZero_bytes (k : Nat) (hk1 : 1 ≤ k) (hk8 : k ≤ 8) (
   obtain ⟨hPos, hFirst, hTail⟩ := extract_toList_eq_cons hStop h
   obtain ⟨-, hZero, -⟩ := extract_toList_eq_cons hStop (by rw [hTail]; rfl)
   rw [decodeItem_eq]
-  simp [byteArray_getElem_eq_get!, hPos, hFirst, hZero, readPrefix, readPrefix.readLongLength,
+  simp [← getElem!_pos, hPos, hFirst, hZero, readPrefix, readPrefix.readLongLength,
     UInt8.lt_iff_toNat_lt,
     UInt8.toNat_ofNat', hMod,
     show ¬ 0xb7 + (lengthTail.length + 1) < 0x80 by omega,
@@ -99,7 +98,7 @@ theorem decodeItem_leadingZero_list (k : Nat) (hk1 : 1 ≤ k) (hk8 : k ≤ 8) (l
   obtain ⟨hPos, hFirst, hTail⟩ := extract_toList_eq_cons hStop h
   obtain ⟨-, hZero, -⟩ := extract_toList_eq_cons hStop (by rw [hTail]; rfl)
   rw [decodeItem_eq]
-  simp [byteArray_getElem_eq_get!, hPos, hFirst, hZero, readPrefix, readPrefix.readLongLength,
+  simp [← getElem!_pos, hPos, hFirst, hZero, readPrefix, readPrefix.readLongLength,
     UInt8.lt_iff_toNat_lt,
     UInt8.toNat_ofNat', hMod,
     show ¬ 0xf7 + (lengthTail.length + 1) < 0x80 by omega,
@@ -120,7 +119,7 @@ theorem decodeItem_longFormForShortLength_bytes (l : UInt8) (h0 : 0 < l) (h56 : 
   obtain ⟨hPos', hSecond, -⟩ := extract_toList_eq_cons hStop hTail
   rw [decodeItem_eq]
   simp only [UInt8.lt_iff_toNat_lt] at h0 h56
-  simp [byteArray_getElem_eq_get!, hPos, hFirst, hSecond, readPrefix, readPrefix.readLongLength,
+  simp [← getElem!_pos, hPos, hFirst, hSecond, readPrefix, readPrefix.readLongLength,
     readBigEndian,
     UInt8.lt_iff_toNat_lt, bind, Except.bind, show l ≠ 0 from fun h => by simp [h] at h0,
     show l.toNat < 56 from h56, show ¬ stop - (pos + 1) < 1 by omega]
@@ -136,7 +135,7 @@ theorem decodeItem_longFormForShortLength_list (l : UInt8) (h0 : 0 < l) (h56 : l
   obtain ⟨hPos', hSecond, -⟩ := extract_toList_eq_cons hStop hTail
   rw [decodeItem_eq]
   simp only [UInt8.lt_iff_toNat_lt] at h0 h56
-  simp [byteArray_getElem_eq_get!, hPos, hFirst, hSecond, readPrefix, readPrefix.readLongLength,
+  simp [← getElem!_pos, hPos, hFirst, hSecond, readPrefix, readPrefix.readLongLength,
     readBigEndian,
     UInt8.lt_iff_toNat_lt, bind, Except.bind, show l ≠ 0 from fun h => by simp [h] at h0,
     show l.toNat < 56 from h56, show ¬ stop - (pos + 1) < 1 by omega]
@@ -166,12 +165,12 @@ theorem decodeItem_inputTooShort_length (kind : PayloadKind) (k : Nat) (hk8 : k 
   -- The first byte is from `b8` to `bf`, or from `f8` to `ff`, so `k` length bytes must follow.
   cases kind
   · have hMod : (128 + 55 + k) % 256 = 183 + k := Nat.mod_eq_of_lt (by omega)
-    simp [byteArray_getElem_eq_get!, hPos, hFirst, readPrefix, readPrefix.readLongLength,
+    simp [← getElem!_pos, hPos, hFirst, readPrefix, readPrefix.readLongLength,
       PayloadKind.offset, UInt8.lt_iff_toNat_lt, UInt8.toNat_ofNat', hMod,
       show ¬ 183 + k < 128 by omega, show ¬ 183 + k < 184 by omega,
       show 183 + k < 192 by omega, hLeft, hShort, bind, Except.bind]
   · have hMod : (192 + 55 + k) % 256 = 247 + k := Nat.mod_eq_of_lt (by omega)
-    simp [byteArray_getElem_eq_get!, hPos, hFirst, readPrefix, readPrefix.readLongLength,
+    simp [← getElem!_pos, hPos, hFirst, readPrefix, readPrefix.readLongLength,
       PayloadKind.offset, UInt8.lt_iff_toNat_lt, UInt8.toNat_ofNat', hMod,
       show ¬ 247 + k < 128 by omega, show ¬ 247 + k < 184 by omega,
       show ¬ 247 + k < 192 by omega, show ¬ 247 + k < 248 by omega, hLeft, hShort, bind,
@@ -197,7 +196,7 @@ theorem decodeItem_inputTooShort_payload (kind : PayloadKind) (length : Nat) {pr
     omega
   rw [decodeItem_eq]
   -- The prefix reads back as its kind and length, and the payload would end past the input.
-  simp only [byteArray_getElem_eq_get!, hPos, dite_true, hGet, hHigh, ite_false,
+  simp only [← getElem!_pos, hPos, dite_true, hGet, hHigh, ite_false,
     hRead input (pos + 1) stop rest (by omega) hStop hTail, bind, Except.bind,
     show ¬ pos + 1 + lengthBytes.length + length ≤ stop by omega, dite_false, hLeft]
 

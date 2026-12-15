@@ -227,13 +227,8 @@ private theorem cohorts_updateEntry {i : Nat}
   simp only [updateRegistryEntry, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨v, found, queued, queue, marked, set, rest⟩ := ok
   have epochs : queued.activationEpoch = v.activationEpoch ∧ queued.exitEpoch = v.exitEpoch := by
-    unfold queueForActivation at queue
-    split at queue
-    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queue
-      obtain ⟨_, _, rfl⟩ := queue
-      exact ⟨rfl, rfl⟩
-    · cases queue
-      exact ⟨rfl, rfl⟩
+    obtain ⟨_, rfl, -⟩ := queueForActivation_ok queue
+    exact ⟨rfl, rfl⟩
   have kept := CohortsKept.setValidatorAt found set epochs.1
   have step := activeStep_setValidatorAt found
     (fun _ _ => by simp only [isActiveValidator, epochs.1, epochs.2]) set
@@ -470,7 +465,7 @@ private theorem cohorts_epoch (early : fork < .pectra)
       refine ⟨edge.validators_eq ⟨nofun, nofun, nofun⟩, ?_⟩
       obtain same | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok edge
       · subst same; rfl
-      · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+      · have rest := weighJustificationAndFinalization_frame weighed
         rw [← rest]
     case inactivity =>
       refine ⟨edge.validators_eq ⟨nofun, nofun, nofun⟩, ?_⟩
@@ -583,7 +578,7 @@ private theorem activationCohortBound_advanceSlot (early : fork < .pectra)
     · simpa only [validatorCohort, cachedData] using bounded.count
     · simpa only [scheduledActivationEpoch, getCurrentEpoch, cachedData, cachedSlot]
         using bounded.scheduled
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · have result := activationCohortBound_processEpoch early epochedOk atCached
     constructor
     · exact result.1
@@ -831,7 +826,7 @@ private theorem assigned_advanceSlot (early : fork < .pectra)
         assignedCount after ≤ assignedCount state + cap) := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
-  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · right
     rw [cachedEq] at epochedOk
     obtain ⟨before, registered, head, registeredOk, tail, beforeSlot, -, -, beforeValidators⟩ :=
@@ -1130,7 +1125,7 @@ theorem effectiveWeight_le_cap {g x : ForkedBeaconState preset}
     have member := List.mem_of_find?_eq_some found
     have bound := capped v (by simpa using member)
     have noElectra : ¬ Fork.pectra ≤ x.fork := Nat.not_le_of_lt early
-    simpa [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance, noElectra] using
+    simpa [maxEffectiveBalanceAtFork, getMaxEffectiveBalance, noElectra] using
       (UInt64.le_iff_toNat_le.mp bound)
 
 private theorem count_epoch_window (vs : List Validator) (field : Validator → Epoch)

@@ -160,7 +160,7 @@ def syncCommitteesResponse (state : BeaconState preset fork) (epoch : Option Epo
     -- The source: the epoch of the state when no epoch is present.
     let committee ← epochSyncCommittees state altair (epoch.getD (getCurrentEpoch state))
     return { data := committee.toJson }
-  else .error (beforeFork "sync_committees" .altair)
+  else .error (beforeForkError "sync_committees" .altair)
 
 /-! ## Payload timeliness committees -/
 
@@ -194,7 +194,7 @@ def statePtc (config : Config) (state : BeaconState preset fork) (slot : Option 
     -- Here c is the epoch of the state and the lookahead is that of seeds.
     | .error _ => throw { code := 400, message := "Slot is outside the PTC window of the state" }
   -- The source: code 400 for a state before Gloas.
-  else throw (beforeFork "ptc" .glamsterdam)
+  else throw (beforeForkError "ptc" .glamsterdam)
 
 /-- The response of the PTC endpoint, without the two flags that come from the store. -/
 def ptcResponse (config : Config) (state : BeaconState preset fork) (slot : Option Slot) :

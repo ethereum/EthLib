@@ -42,20 +42,22 @@ theorem length_encodeKeyShare {share : KeyShareEntry} {encoded : List UInt8}
 
 /-- A vector of client key shares preserves their order and may be empty. -/
 theorem keyShares_encode {values : List KeyShareEntry} {encoded : List UInt8}
-    (written : encodeItems 2 0 65535 encodeKeyShare values = .ok encoded)
+    (written : encodePrefixedEntries 2 0 65535 encodeKeyShare values = .ok encoded)
     (rest : List UInt8) :
-    items 2 0 65535 readKeyShare (encoded ++ rest) = .ok (values, rest) :=
-  items_encodeItems encodeKeyShare readKeyShare
+    prefixedEntries 2 0 65535 readKeyShare (encoded ++ rest) = .ok (values, rest) :=
+  prefixedEntries_encodePrefixedEntries encodeKeyShare readKeyShare
     (fun _ _ rest h => readKeyShare_encode h rest)
     (fun _ _ h => length_encodeKeyShare h) written rest
 
 /-- An ALPN vector retains every opaque protocol name without truncating it. -/
 theorem alpn_encode {values : List ByteArray} {encoded : List UInt8}
-    (written : encodeItems 2 2 65535 (fun data => encodeBlob 1 1 255 data.data.toList) values =
+    (written : encodePrefixedEntries 2 2 65535
+      (fun data => encodeBlob 1 1 255 data.data.toList) values =
       .ok encoded)
     (rest : List UInt8) :
-    items 2 2 65535 readAlpnName (encoded ++ rest) = .ok (values, rest) := by
-  apply items_encodeItems (fun (data : ByteArray) => encodeBlob 1 1 255 data.data.toList)
+    prefixedEntries 2 2 65535 readAlpnName (encoded ++ rest) = .ok (values, rest) := by
+  apply prefixedEntries_encodePrefixedEntries
+    (fun (data : ByteArray) => encodeBlob 1 1 255 data.data.toList)
     readAlpnName _ _ written rest
   · intro value data rest h
     simp [readAlpnName, blob_encode_of_encode h rest]
@@ -149,11 +151,11 @@ theorem encodePayloadBody_of_readPayload {form : PayloadForm} {input : List UInt
     payload.form = form ∧ encodePayloadBody payload = .ok input := by
   cases form with
   | supportedVersions =>
-    change (items 1 2 254 codePoint input >>= fun (values, suffix) =>
+    change (prefixedEntries 1 2 254 codePoint input >>= fun (values, suffix) =>
       .ok (.supportedVersions values, suffix)) = .ok (payload, []) at parsed
     simp only [bind_ok_iff, Except.ok.injEq, Prod.mk.injEq] at parsed
     obtain ⟨⟨values, suffix⟩, valuesRead, rfl, rfl⟩ := parsed
-    obtain ⟨encoded, written, same⟩ := encodeCodePoints_of_items valuesRead
+    obtain ⟨encoded, written, same⟩ := encodeCodePoints_of_prefixedEntries valuesRead
     simp only [List.append_nil] at same
     exact ⟨rfl, by simpa only [encodePayloadBody, same] using written⟩
   | selectedVersion =>
@@ -165,27 +167,28 @@ theorem encodePayloadBody_of_readPayload {form : PayloadForm} {input : List UInt
     simp only [List.append_nil] at same
     exact ⟨rfl, by simp [encodePayloadBody, same]⟩
   | supportedGroups =>
-    change (items 2 2 65535 codePoint input >>= fun (values, suffix) =>
+    change (prefixedEntries 2 2 65535 codePoint input >>= fun (values, suffix) =>
       .ok (.supportedGroups values, suffix)) = .ok (payload, []) at parsed
     simp only [bind_ok_iff, Except.ok.injEq, Prod.mk.injEq] at parsed
     obtain ⟨⟨values, suffix⟩, valuesRead, rfl, rfl⟩ := parsed
-    obtain ⟨encoded, written, same⟩ := encodeCodePoints_of_items valuesRead
+    obtain ⟨encoded, written, same⟩ := encodeCodePoints_of_prefixedEntries valuesRead
     simp only [List.append_nil] at same
     exact ⟨rfl, by simpa only [encodePayloadBody, same] using written⟩
   | signatureAlgorithms =>
-    change (items 2 2 65534 codePoint input >>= fun (values, suffix) =>
+    change (prefixedEntries 2 2 65534 codePoint input >>= fun (values, suffix) =>
       .ok (.signatureAlgorithms values, suffix)) = .ok (payload, []) at parsed
     simp only [bind_ok_iff, Except.ok.injEq, Prod.mk.injEq] at parsed
     obtain ⟨⟨values, suffix⟩, valuesRead, rfl, rfl⟩ := parsed
-    obtain ⟨encoded, written, same⟩ := encodeCodePoints_of_items valuesRead
+    obtain ⟨encoded, written, same⟩ := encodeCodePoints_of_prefixedEntries valuesRead
     simp only [List.append_nil] at same
     exact ⟨rfl, by simpa only [encodePayloadBody, same] using written⟩
   | clientKeyShare =>
-    change (items 2 0 65535 readKeyShare input >>= fun (values, suffix) =>
+    change (prefixedEntries 2 0 65535 readKeyShare input >>= fun (values, suffix) =>
       .ok (.clientKeyShare values, suffix)) = .ok (payload, []) at parsed
     simp only [bind_ok_iff, Except.ok.injEq, Prod.mk.injEq] at parsed
     obtain ⟨⟨values, suffix⟩, valuesRead, rfl, rfl⟩ := parsed
-    obtain ⟨encoded, written, same⟩ := encodeItems_of_items encodeKeyShare readKeyShare
+    obtain ⟨encoded, written, same⟩ :=
+      encodePrefixedEntries_of_prefixedEntries encodeKeyShare readKeyShare
       (fun _ _ _ accepted => encodeKeyShare_of_readKeyShare accepted) valuesRead
     simp only [List.append_nil] at same
     exact ⟨rfl, by simpa only [encodePayloadBody, same] using written⟩
@@ -206,11 +209,11 @@ theorem encodePayloadBody_of_readPayload {form : PayloadForm} {input : List UInt
     simp only [List.append_nil] at same
     exact ⟨rfl, by simp [encodePayloadBody, same]⟩
   | alpn =>
-    change (items 2 2 65535 readAlpnName input >>= fun (values, suffix) =>
+    change (prefixedEntries 2 2 65535 readAlpnName input >>= fun (values, suffix) =>
       .ok (.alpn values, suffix)) = .ok (payload, []) at parsed
     simp only [bind_ok_iff, Except.ok.injEq, Prod.mk.injEq] at parsed
     obtain ⟨⟨values, suffix⟩, valuesRead, rfl, rfl⟩ := parsed
-    obtain ⟨encoded, written, same⟩ := encodeItems_of_items
+    obtain ⟨encoded, written, same⟩ := encodePrefixedEntries_of_prefixedEntries
       (fun name : ByteArray => encodeBlob 1 1 255 name.data.toList) readAlpnName
       (fun _ _ _ accepted => encodeBlob_of_readAlpnName accepted) valuesRead
     simp only [List.append_nil] at same

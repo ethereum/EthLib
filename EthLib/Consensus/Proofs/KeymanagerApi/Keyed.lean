@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.KeymanagerApi.Server
 public import EthLib.Consensus.Proofs.KeymanagerApi.BuilderConfig
+public import EthLib.Consensus.Proofs.KeymanagerApi.LocalKeys
 public import EthLib.Consensus.Proofs.KeymanagerApi.Run
 public import EthLib.Consensus.Proofs.KeymanagerApi.VoluntaryExit
 
@@ -36,13 +37,9 @@ theorem pubkey_of_decodeKeystore {text : JsonText} {limits : Keystore.KdfLimits}
     {keystore password : String} {key : LocalKey}
     (h : decodeKeystore text limits keystore password = .ok key) :
     key.pubkey = Signatures.skToPk key.secretKey := by
-  -- The key is built with the public key of its secret key; only the early exits remain.
-  unfold decodeKeystore at h
-  simp only [bind, Except.bind] at h
-  split at h <;> try (cases h)
-  split at h <;> try (cases h)
-  split at h <;> cases h
-  rfl
+  -- The key is built with the public key of its secret key.
+  obtain ⟨_, _, _, _, _, _, _, _, _, held, pubkey⟩ := steps_of_decodeKeystore h
+  rw [pubkey, held]
 
 /-- Importing one keystore keeps a client keyed. -/
 private theorem keyed_importKeystore {text : JsonText} {limits : Keystore.KdfLimits}
@@ -64,9 +61,10 @@ private theorem keyed_importKeystore {text : JsonText} {limits : Keystore.KdfLim
         · exact pubkey_of_decodeKeystore decoded
 
 /-- Importing keystores one after another keeps a client keyed. -/
-theorem keyed_importAll {text : JsonText} {limits : Keystore.KdfLimits}
+theorem keyed_importKeystorePairs {text : JsonText} {limits : Keystore.KdfLimits}
     {file : Option Interchange} {state : KeyState} (keyed : state.Keyed)
-    (pairs : List (String × String)) : (importAll text limits file state pairs).2.Keyed := by
+    (pairs : List (String × String)) :
+    (importKeystorePairs text limits file state pairs).2.Keyed := by
   induction pairs generalizing state with
   | nil => exact keyed
   | cons head rest ih =>
@@ -80,6 +78,8 @@ private theorem keyed_deleteLocalKey {state : KeyState} (keyed : state.Keyed)
   split
   · exact keyed
   · split
+    · exact keyed
+    split
     · intro k mem
       exact keyed k (List.mem_of_mem_filter mem)
     · exact keyed
@@ -121,15 +121,6 @@ private theorem localKeys_deleteRemoteKeys (state : KeyState) (pubkeys : List BL
     · rfl
     · split <;> rfl
 
-/-- A call on a lawful setting keeps a client keyed. -/
-private theorem keyed_settingCalls {α : Type} {calls : SettingCalls α}
-    (lawful : calls.setting.Lawful) {config : ClientConfig} {state : KeyState}
-    (keyed : state.Keyed) (method : String) (pubkey : BLSPubkey) (body : Json) :
-    (calls.handle config state method pubkey body).2.Keyed := by
-  intro k mem
-  rw [SettingCalls.localKeys_handle lawful config state method pubkey body] at mem
-  exact keyed k mem
-
 /-- A request to import keystores keeps a client keyed.
 
 This is the import of a move between two clients. -/
@@ -146,7 +137,7 @@ theorem keyed_importKeystores {text : JsonText} {limits : Keystore.KdfLimits}
       | (cases imported; exact keyed)
       | (cases imported)
       | exact (congrArg (fun p : List ImportStatus × KeyState => p.2.Keyed)
-          (Except.ok.inj imported)).mp (keyed_importAll keyed _)
+          (Except.ok.inj imported)).mp (keyed_importKeystorePairs keyed _)
       | split at imported
 
 /-- The call that imports keystores keeps a client keyed. -/
@@ -188,37 +179,24 @@ private theorem keyed_deleteRemoteKeysCall {state : KeyState} (keyed : state.Key
     exact keyed k (by simpa [localKeys_deleteRemoteKeys] using mem)
 
 /-- Every call of the Keymanager API keeps a client keyed, whatever its method, path and body. -/
-theorem keyed_handle {state : KeyState} (keyed : state.Keyed) (text : JsonText)
+theorem keyed_handleRequest {state : KeyState} (keyed : state.Keyed) (text : JsonText)
     (config : ClientConfig) (chain : Option ChainView) (method path : String) (body : Json) :
-    (handle text config chain state method path body).2.Keyed := by
-  unfold handle
-  dsimp only
-  split
-  · exact keyed
-  · exact keyed_postKeystores keyed text config.limits body
-  · exact keyed_deleteKeystores keyed text body
-  · exact keyed
-  · exact keyed_postRemoteKeys keyed body
-  · exact keyed_deleteRemoteKeysCall keyed body
-  · exact KeyState.of_withPubkey keyed fun _ =>
-      keyed_settingCalls feeRecipientSetting_lawful keyed _ _ body
-  · exact KeyState.of_withPubkey keyed fun _ =>
-      keyed_settingCalls gasLimitSetting_lawful keyed _ _ body
-  · exact KeyState.of_withPubkey keyed fun _ =>
-      keyed_settingCalls graffitiSetting_lawful keyed _ _ body
-  · exact KeyState.of_withPubkey keyed fun _ =>
-      keyed_settingCalls builderConfigSetting_lawful keyed _ _ body
-  · exact KeyState.of_withPubkey keyed fun _ => keyed
-  · exact keyed
+    (handleRequest text config chain state method path body).2.Keyed :=
+  -- A call that keeps the local keys keeps the client keyed.
+  KeyState.of_handleRequest (fun _ locals _ k mem => keyed k (locals ▸ mem))
+    (fun text limits body => keyed_postKeystores keyed text limits body)
+    (fun text body => keyed_deleteKeystores keyed text body)
+    (fun body => keyed_postRemoteKeys keyed body)
+    (fun body => keyed_deleteRemoteKeysCall keyed body) text config chain method path body
 
 /-- A run of calls from a keyed client leaves it keyed.
 
 Each state of the run is the one that a call leaves from the state before it. -/
 theorem keyed_of_run {states : Nat → KeyState} {k : Nat} (start : (states 0).Keyed)
     (run : ∀ i < k, ∃ text client chain method path body,
-      states (i + 1) = (handle text client chain (states i) method path body).2) :
+      states (i + 1) = (handleRequest text client chain (states i) method path body).2) :
     (states k).Keyed :=
-  KeyState.of_run (fun _ keyed => keyed_handle keyed) start run
+  KeyState.of_run (fun _ keyed => keyed_handleRequest keyed) start run
 
 /-- After a run of calls from a keyed client, an exit that the client signs verifies.
 
@@ -228,12 +206,12 @@ theorem verify_of_signVoluntaryExit_of_run {preset : Preset} {fork : Fork}
     {signed : SignedVoluntaryExit} {states : Nat → KeyState} {k : Nat}
     (start : (states 0).Keyed)
     (run : ∀ i < k, ∃ text client chain method path body,
-      states (i + 1) = (handle text client chain (states i) method path body).2)
+      states (i + 1) = (handleRequest text client chain (states i) method path body).2)
     (call : signVoluntaryExit config state (states k) pubkey epoch = .ok signed) :
     ∃ validator domain root, getValidator state signed.message.validatorIndex = .ok validator ∧
       voluntaryExitDomain config state signed.message.epoch = .ok domain ∧
       computeSigningRoot signed.message domain = .ok root ∧
-      Signatures.verify validator.pubkey (packBytes root) signed.signature = true :=
+      Signatures.verify validator.pubkey (bytesOfVector root) signed.signature = true :=
   verify_of_signVoluntaryExit (keyed_of_run start run) call
 
 end EthLib.Consensus.KeymanagerApi

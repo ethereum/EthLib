@@ -56,7 +56,7 @@ private theorem advanceSlot_currentJustified_mono (holds : Invariant state)
   have frame := frame_processSlot run.cachedOk
   change state.currentJustifiedCheckpoint.epoch ≤ run.epoched.currentJustifiedCheckpoint.epoch
   rw [← frame.currentJustified]
-  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · exact processEpoch_currentJustified_mono (frame.invariant holds) epochedOk
   · rw [same]
     exact UInt64.le_refl _
@@ -186,7 +186,7 @@ private theorem advanceSlot_keeps (holds : Invariant state) (below : FinalBelow 
       (getCurrentEpoch { s with slot := run.next }).toNat =
         run.next.toNat / preset.SLOTS_PER_EPOCH.toNat := by
     rw [getCurrentEpoch_toNat]
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · obtain ⟨justified, justifiedOk, rest⟩ := processEpoch_frame epochedOk
     obtain ⟨justifiedBelow, link⟩ :=
       justification_step (frame.invariant holds) cachedBelow cachedLinked justifiedOk
@@ -400,13 +400,13 @@ private theorem Store.ReachableAt.storeBelow {store : Store preset}
     (sound : Invariant anchorState) : StoreBelow (getCurrentEpoch anchorState).toNat store := by
   induction reachable with
   | anchor made =>
-    obtain ⟨_, _, _, _, _, finalized, _, unrealizedFinalized⟩ := getForkchoiceStore_anchor made
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok made
     unfold StoreBelow PairBelow
-    rw [finalized, unrealizedFinalized]
+    rw [anchorRun.finalizedCheckpointOk, anchorRun.unrealizedFinalizedCheckpointOk]
     exact ⟨.inl (Nat.le_refl _), .inl (Nat.le_refl _)⟩
   | tick _ ticked ih =>
     obtain ⟨_, caught, -, caughtUp, ticked⟩ := Store.onTick_ok ticked
-    exact (Store.catchUp_preserves (P := StoreBelow (getCurrentEpoch anchorState).toNat)
+    exact (Store.tickToSlot_preserves (P := StoreBelow (getCurrentEpoch anchorState).toNat)
       (fun h tick => h.onTickPerSlot tick) ih caughtUp).onTickPerSlot ticked
   | @block prior after checks sources signed reached added ih =>
     have reachedAfter := Store.ReachableAt.block reached added
@@ -514,8 +514,8 @@ theorem Store.ReachableAt.justified_epoch_le_unrealized {store : Store preset}
     store.justifiedCheckpoint.epoch ≤ store.unrealizedJustifiedCheckpoint.epoch := by
   induction reachable with
   | anchor made =>
-    obtain ⟨_, -, -, -, justified, -, pending, -⟩ := getForkchoiceStore_anchor made
-    rw [justified, pending]
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok made
+    rw [anchorRun.justifiedCheckpointOk, anchorRun.unrealizedJustifiedCheckpointOk]
     exact UInt64.le_refl _
   | tick _ ticked ih =>
     obtain ⟨same, justified⟩ := Store.onTick_unrealizedJustifiedCheckpoint ticked

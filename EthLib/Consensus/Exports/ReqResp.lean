@@ -130,7 +130,7 @@ def computeMinEpochsForBlockRequestsExport (args : PyValue) : Result PyValue :=
 def protocolAtFork (fork : Fork) (text : String) : Result ProtocolId := do
   let some id := ProtocolId.parse? text | rejectArgument none s!"{text} names no protocol"
   unless (protocolIds fork).contains id do
-    throw (BoundsError.notAtFork text fork).fault
+    throw (BoundsError.notAtFork text fork).codeAndMessage
   return id
 
 /-- The smallest and the largest length of a request payload. -/
@@ -141,7 +141,7 @@ def reqRespRequestBoundsOf (args : String × String × String) : Result (Nat × 
   let fork ← forkUpTo .hegota fork.toUTF8
   let id ← protocolAtFork fork protocol
   let some (low, high) := requestBounds preset config fork id
-    | throw (BoundsError.noRequest id.toString).fault
+    | throw (BoundsError.noRequest id.toString).codeAndMessage
   return (low.toNat, high.toNat)
 
 /-- The smallest and the largest length of a request payload, as a pair.
@@ -162,7 +162,7 @@ def reqRespResponseBoundsOf (args : String × String × String) : Result (Nat ×
   let id ← protocolAtFork fork protocol
   -- Every version that a fork defines has a response type, so this case is unreachable.
   let some (low, high) := responseBounds preset config fork id
-    | throw (BoundsError.notAtFork id.toString fork).fault
+    | throw (BoundsError.notAtFork id.toString fork).codeAndMessage
   return (low.toNat, high.toNat)
 
 /-- The smallest and the largest length of the payload of a successful response chunk, as a pair.
@@ -227,11 +227,11 @@ def lightClientRoot : Option Root → Result Root
 
 The fork is the one in effect when the request is served, and it must define the protocol. -/
 def reqRespResponseValidOf
-    (args : String × String × String × ByteArray × List PyValue × Option Root) :
+    (args : String × Option PyValue × String × String × ByteArray × List PyValue × Option Root) :
     Result Bool := do
-  let (name, fork, protocol, request, items, genesisValidatorsRoot) := args
+  let (name, replacements, fork, protocol, request, items, genesisValidatorsRoot) := args
   let preset ← presetOf name
-  let config ← configOf name
+  let config ← configWithValue name replacements
   let fork ← forkUpTo .hegota fork.toUTF8
   let id ← protocolAtFork fork protocol
   let block := decodeItems (Slot × Root × Root) fun (slot, parentRoot, root) =>
@@ -287,9 +287,11 @@ def reqRespResponseValidOf
 
 /-- Whether a response is valid for its request, as a Boolean.
 
-The arguments are the name of the preset and the configuration, the fork and the protocol ID.
+The arguments are the name of the preset and the configuration, the replacements and the fork.
 
-They go on with the request as SSZ bytes and the items of the response.
+Then come the protocol ID, the request as SSZ bytes and the items of the response.
+
+The configuration of the name holds, with the replacements that a `dict` gives.
 
 Each item is the tuple of what the check reads, in the order of the fields of its form.
 

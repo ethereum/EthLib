@@ -94,14 +94,14 @@ def GossipTopic.name : GossipTopic → String
   | .proposerPreferences => "proposer_preferences"
 
 /-- The topics with no subnet, each with its name. -/
-def GossipTopic.global : List GossipTopic :=
+def GossipTopic.globalTopics : List GossipTopic :=
   [.beaconBlock, .beaconAggregateAndProof, .voluntaryExit, .proposerSlashing, .attesterSlashing,
     .syncCommitteeContributionAndProof, .lightClientFinalityUpdate,
     .lightClientOptimisticUpdate, .blsToExecutionChange, .executionPayloadBid, .executionPayload,
     .payloadAttestationMessage, .proposerPreferences]
 
 /-- The topics that Gloas adds, as EIP-7732 lists them in its section "P2P changes". -/
-def GossipTopic.gloas : List GossipTopic :=
+def GossipTopic.gloasTopics : List GossipTopic :=
   [.executionPayloadBid, .executionPayload, .payloadAttestationMessage, .proposerPreferences]
 
 /-- The topics with a subnet, each with its base name. -/
@@ -112,7 +112,7 @@ def GossipTopic.subnetBases : List (String × (SubnetID → GossipTopic)) :=
 /-- The topic with a name, if one has it. -/
 def GossipTopic.ofName? (name : String) : Option GossipTopic :=
   -- A topic with no subnet has the name itself.
-  match GossipTopic.global.find? (·.name == name) with
+  match GossipTopic.globalTopics.find? (·.name == name) with
   | some topic => some topic
   -- A subnet topic has a base name, an underscore, and a subnet ID in decimal below `2^64`.
   --
@@ -152,8 +152,8 @@ So a subscription for an epoch before PQ keeps the numbers before PQ. -/
 def Config.subnetParametersAt (config : Config) (epoch : Epoch) :
     Networking.Gossip.SubnetParameters :=
   { config.toSubnetParameters with
-    ATTESTATION_SUBNET_COUNT := config.attestationSubnetCount (config.forkAtEpoch epoch)
-    SUBNETS_PER_NODE := config.subnetsPerNode (config.forkAtEpoch epoch) }
+    ATTESTATION_SUBNET_COUNT := config.attestationSubnetCount (config.consensusForkAtEpoch epoch)
+    SUBNETS_PER_NODE := config.subnetsPerNode (config.consensusForkAtEpoch epoch) }
 
 /-- One topic for each subnet ID below a count, in increasing order. -/
 def subnetTopics (count : UInt64) (topic : SubnetID → GossipTopic) : List GossipTopic :=
@@ -192,7 +192,7 @@ def Config.gossipTopics (config : Config) (fork : Fork) : List GossipTopic :=
     subnetTopics config.DATA_COLUMN_SIDECAR_SUBNET_COUNT .dataColumnSidecar
   else []) ++
   -- Gloas adds the bid, payload, payload attestation and preference topics, as EIP-7732 specifies.
-  (if .glamsterdam ≤ fork then GossipTopic.gloas else [])
+  (if .glamsterdam ≤ fork then GossipTopic.gloasTopics else [])
 
 /--
 The subnet of an attestation at a fork, from the committees per slot, its slot and its index.

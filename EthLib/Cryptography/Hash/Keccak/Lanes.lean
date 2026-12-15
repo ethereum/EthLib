@@ -18,7 +18,7 @@ So byte `k` of a lane is its bits `8k` to `8k + 7`.
 
 namespace EthLib.Cryptography.Hash.Keccak
 
-open EthLib.Base (Bytes8 packBytes)
+open EthLib.Base (Bytes8 bytesOfVector)
 
 /-- The 8 bytes of a lane, least significant first: byte `k` is bits `8k` to `8k + 7`. -/
 def toLEBytes (v : UInt64) : Bytes8 :=
@@ -26,6 +26,6 @@ def toLEBytes (v : UInt64) : Bytes8 :=
 
 /-- The lane of 8 bytes, least significant first: byte `k` gives bits `8k` to `8k + 7`. -/
 def ofLEBytes (b : Bytes8) : UInt64 :=
-  Internal.laneAt (packBytes b) 0
+  Internal.laneAt (bytesOfVector b) 0
 
 end EthLib.Cryptography.Hash.Keccak

@@ -150,7 +150,8 @@ From Electra the queue counts balance, as [EIP-7251] specifies, so the exit spen
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 -/
-def exitQueue (config : Config) (state : BeaconState preset fork) (exitBalance : Gwei) :
+def exitEpochAndUpdateChurnAtFork (config : Config) (state : BeaconState preset fork)
+    (exitBalance : Gwei) :
     Except AccessorError (BeaconState preset fork × Epoch) :=
   -- From Electra the exit spends churn of balance.
   if electra : .pectra ≤ fork then computeExitEpochAndUpdateChurn config state electra exitBalance
@@ -192,7 +193,7 @@ def initiateValidatorExit (config : Config) (state : BeaconState preset fork)
     -- The rule removes it last, but no later step reads or writes the registrations.
     let state := removeValidatorPqRegistration state index
     -- It leaves at the epoch of the exit queue for its effective balance.
-    let (state, exitEpoch) ← exitQueue config state validator.effectiveBalance
+    let (state, exitEpoch) ← exitEpochAndUpdateChurnAtFork config state validator.effectiveBalance
     -- It may withdraw `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` epochs after that.
     let withdrawableEpoch ←
       liftArith (addChecked exitEpoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY)
@@ -255,6 +256,11 @@ def switchToCompoundingValidator (state : BeaconState preset fork) (electra : .p
   queueExcessActiveBalance (← state.setValidator index { validator with withdrawalCredentials })
     electra index
 
+/-- The whistleblower reward for the slashing of a validator, in Gwei. -/
+def whistleblowerReward (preset : Preset) (fork : Base.Fork) (validator : Validator) : Gwei :=
+  -- `floor(b / WHISTLEBLOWER_REWARD_QUOTIENT)` for the effective balance `b`, by the fork.
+  validator.effectiveBalance / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT
+
 /-- The share of the whistleblower reward that goes to the proposer. -/
 def proposerShare (preset : Preset) (fork : Base.Fork) (whistleblowerReward : Gwei) :
     Except AccessorError Gwei :=
@@ -302,8 +308,8 @@ def slashValidator (config : Config) (state : BeaconState preset fork)
   -- The whistleblower is the proposer of the slot unless one is given.
   let proposerIndex ← getBeaconProposerIndex state
   let whistleblowerIndex := whistleblowerIndex.getD proposerIndex
-  -- The whistleblower reward is `w = floor(b / WHISTLEBLOWER_REWARD_QUOTIENT)`, by the fork.
-  let whistleblowerReward := validator.effectiveBalance / parameters.WHISTLEBLOWER_REWARD_QUOTIENT
+  -- The whistleblower reward `w` of the slashed validator, by the fork.
+  let whistleblowerReward := whistleblowerReward preset fork validator
   -- The proposer earns its share of `w`, and the whistleblower the rest.
   let proposerReward ← proposerShare preset fork whistleblowerReward
   let state ← increaseBalance state proposerIndex proposerReward

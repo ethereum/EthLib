@@ -243,29 +243,30 @@ theorem deserialize_errorMessage_of_decodeResponseChunk {contextBytes : Nat} {lo
 The sender serializes a value of the type of its fork, at an epoch.
 
 It puts the fork digest of that epoch in the context bytes of the chunk. -/
-theorem decodeResponseChunk_forkOfDigest {α : Type} [SszType α] [LawfulSszType α] {a : α}
+theorem decodeResponseChunk_firstEpochOfDigest {α : Type} [SszType α] [LawfulSszType α] {a : α}
     {data : ByteArray} {genesisValidatorsRoot : Root} {epoch : Epoch} {digest : ForkDigest}
     (hcap : config.MAX_PAYLOAD_SIZE.toNat < 2 ^ 63)
     (identify : digestsIdentify config genesisValidatorsRoot = true)
     (computed : computeForkDigest config genesisValidatorsRoot epoch = .ok digest)
-    (h : responseDesc preset config (config.forkAtEpoch epoch) id = some (SszType.desc α))
+    (h : responseDesc preset config (config.consensusForkAtEpoch epoch) id = some (SszType.desc α))
     (wrote : SszType.serialize a = .ok data) (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat)
-    (hlimit : ∀ limit, id.protocol.sizeLimit preset config (config.forkAtEpoch epoch) =
+    (hlimit : ∀ limit, id.protocol.sizeLimit preset config (config.consensusForkAtEpoch epoch) =
       some limit → data.size ≤ limit.toNat) :
     -- The search finds an epoch for that digest, whose fork is the sender's.
-    ∃ start lo hi, forkOfDigest config genesisValidatorsRoot digest = some start ∧
-      config.forkAtEpoch start = config.forkAtEpoch epoch ∧
+    ∃ start lo hi, firstEpochOfDigest config genesisValidatorsRoot digest = some start ∧
+      config.consensusForkAtEpoch start = config.consensusForkAtEpoch epoch ∧
       -- At the bounds of that fork, the chunk decodes with the same context bytes and payload.
-      responseBounds preset config (config.forkAtEpoch start) id = some (lo, hi) ∧
+      responseBounds preset config (config.consensusForkAtEpoch start) id = some (lo, hi) ∧
       decodeResponseChunk config.MAX_PAYLOAD_SIZE 4 lo hi
         (encodeResponseChunk ⟨.success, ⟨digest.toArray⟩, data⟩) =
         .ok ⟨.success, ⟨digest.toArray⟩, data⟩ ∧
       -- The payload reads back as the value.
       SszType.deserialize α data = .ok a := by
-  obtain ⟨start, found⟩ := Option.isSome_iff_exists.mp (forkOfDigest_isSome computed)
-  have recovers := forkOfDigest_recovers identify computed
+  obtain ⟨start, found⟩ := Option.isSome_iff_exists.mp (firstEpochOfDigest_isSome computed)
+  have recovers := firstEpochOfDigest_recovers identify computed
   rw [found] at recovers
-  have same : config.forkAtEpoch start = config.forkAtEpoch epoch := by simpa using recovers
+  have same : config.consensusForkAtEpoch start
+    = config.consensusForkAtEpoch epoch := by simpa using recovers
   obtain ⟨lo, hi, bounds, decoded, read⟩ :=
     decodeResponseChunk_response (contextBytes := 4) (context := ⟨digest.toArray⟩) hcap h wrote
       within hlimit (by simp [ByteArray.size])
@@ -326,13 +327,14 @@ theorem responseDesc_eq_messageDesc_phase0
 /-- A chunk with the type and the size limit of a gossip topic has the bound of the topic.
 
 Its largest length is that bound, at a fork that lists the topic. -/
-theorem responseBounds_snd_eq_topicBound {topic : GossipTopic}
+theorem responseBounds_snd_eq_topicPayloadBound {topic : GossipTopic}
     (h : responseDesc preset config chunkFork id = some (topic.messageDesc preset chunkFork))
     (same : id.protocol.sizeLimit preset config chunkFork = topic.sizeLimit preset config chunkFork)
     (listed : topic ∈ config.gossipTopics chunkFork) :
     (responseBounds preset config chunkFork id).map Prod.snd =
-      topicBound preset config chunkFork topic := by
-  simp only [responseBounds, topicBound, topicDesc, listed, h, same, ↓reduceIte, Option.map_some]
+      topicPayloadBound preset config chunkFork topic := by
+  simp only [responseBounds, topicPayloadBound, topicMessageDesc, listed, h, same, ↓reduceIte,
+      Option.map_some]
   cases topic.sizeLimit preset config chunkFork <;> rfl
 
 end EthLib.Consensus.Proofs.ReqResp.ResponseBounds

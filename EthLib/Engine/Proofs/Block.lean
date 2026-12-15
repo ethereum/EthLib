@@ -37,7 +37,7 @@ theorem toNat_ofNat_timestamp (t : UInt64) : (BitVec.ofNat 256 t.toNat).toNat = 
 /-- Decoded transactions encode back to their bytes, and the fork has their kinds. -/
 theorem encode_of_decodeTransactions {index : Nat} {bytes : List ByteArray}
     {txs : List Transaction} (h : decodeTransactions fork index bytes = .ok txs) :
-    txs.mapM encodeTransaction = .ok bytes ∧ ∀ tx ∈ txs, tx.fork ≤ fork := by
+    txs.mapM encodeTransaction = .ok bytes ∧ ∀ tx ∈ txs, tx.typeAddedAt ≤ fork := by
   induction bytes generalizing index txs with
   | nil =>
     simp only [decodeTransactions, pure, Except.pure, Except.ok.injEq] at h
@@ -68,7 +68,8 @@ theorem encode_of_decodeTransactions {index : Nat} {bytes : List ByteArray}
 /-- Transactions of the fork's kinds decode from their bytes. -/
 theorem decodeTransactions_of_encode {index : Nat} {bytes : List ByteArray}
     {txs : List Transaction} (h : txs.mapM encodeTransaction = .ok bytes)
-    (hFork : ∀ tx ∈ txs, tx.fork ≤ fork) : decodeTransactions fork index bytes = .ok txs := by
+    (hFork : ∀ tx ∈ txs, tx.typeAddedAt ≤ fork) :
+    decodeTransactions fork index bytes = .ok txs := by
   induction txs generalizing index bytes with
   | nil =>
     simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h
@@ -155,7 +156,7 @@ theorem toBlock_ofBlock (hParis : .paris ≤ fork)
     (h : ofBlock hParis b = some p)
     (hOmmers : b.ommers = []) (hOmmersHash : b.header.ommersHash = EMPTY_OMMER_HASH)
     (hDifficulty : b.header.difficulty = 0) (hNonce : b.header.nonce = Vector.replicate 8 0)
-    (hForks : ∀ tx ∈ b.transactions, tx.fork ≤ fork)
+    (hForks : ∀ tx ∈ b.transactions, tx.typeAddedAt ≤ fork)
     (hTransactionsRoot : transactionsRoot b.transactions = .ok b.header.transactionsRoot)
     (hWithdrawalsRoot :
       ∀ hf, withdrawalsRoot (b.withdrawals hf) = .ok (b.header.withdrawalsRoot hf))

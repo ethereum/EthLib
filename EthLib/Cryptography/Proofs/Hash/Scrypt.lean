@@ -64,7 +64,7 @@ theorem scrypt_size {password salt key : ByteArray} {n r p length : Nat}
   simp only [bind, Except.bind, MonadExcept.throw, Except.mapError] at h
   repeat first | contradiction | split at h
   obtain rfl := Except.ok.inj h
-  exact Pbkdf2.pbkdf2_size (by assumption)
+  exact Pbkdf2.pbkdf2Sha256_size (by assumption)
 
 /-- The cost test is the bound of RFC 7914 §2: a power of two above 1 and below `2^(16 * r)`. -/
 theorem validCost_iff {n r : Nat} :
@@ -149,21 +149,21 @@ theorem scrypt_ok_iff {password salt : ByteArray} {n r p length : Nat} :
     by_cases hL : Pbkdf2.MAX_LENGTH < length
     · simp [hr, hc, hp, hl, hL] at h
     simp only [hr, hc, hp, hl, hL] at h
-    cases h1 : Pbkdf2.pbkdf2 password salt 1 (p * 128 * r) with
+    cases h1 : Pbkdf2.pbkdf2Sha256 password salt 1 (p * 128 * r) with
     | error e => simp [h1] at h
     | ok expanded =>
-      obtain ⟨-, -, -, hpw, hs⟩ := Pbkdf2.pbkdf2_ok_iff.mp ⟨_, h1⟩
+      obtain ⟨-, -, -, hpw, hs⟩ := Pbkdf2.pbkdf2Sha256_ok_iff.mp ⟨_, h1⟩
       exact ⟨by omega, rfl, by omega, by omega, by omega, by omega, hpw, hs⟩
   · rintro ⟨hr, hc, hp, hpm, hl, hL, hpw, hs⟩
     -- The expanded password holds `p` blocks of `128 * r` bytes.
     have order : p * 128 * r = 128 * r * p := by
       rw [Nat.mul_comm p 128, Nat.mul_assoc, Nat.mul_comm p r, Nat.mul_assoc]
     have expandedPos : 0 < p * 128 * r := Nat.mul_pos (Nat.mul_pos hp (by decide)) hr
-    obtain ⟨expanded, h1⟩ := Pbkdf2.pbkdf2_ok_iff.mpr ⟨Nat.one_pos, expandedPos, hpm, hpw, hs⟩
+    obtain ⟨expanded, h1⟩ := Pbkdf2.pbkdf2Sha256_ok_iff.mpr ⟨Nat.one_pos, expandedPos, hpm, hpw, hs⟩
     obtain ⟨mixed, h2, hsize⟩ := mixBlocks_ok hr hc p 0 ByteArray.empty (by
-      rw [Pbkdf2.pbkdf2_size h1, order]
+      rw [Pbkdf2.pbkdf2Sha256_size h1, order]
       omega)
-    obtain ⟨key, h3⟩ := Pbkdf2.pbkdf2_ok_iff.mpr ⟨Nat.one_pos, hl, hL, hpw, by
+    obtain ⟨key, h3⟩ := Pbkdf2.pbkdf2Sha256_ok_iff.mpr ⟨Nat.one_pos, hl, hL, hpw, by
       rw [hsize, ByteArray.size_empty, ← order]
       simp only [Pbkdf2.MAX_LENGTH, Pbkdf2.maxLength, Pbkdf2.HASH_LEN,
         Sha256.DIGEST_SIZE_BYTES] at hpm
@@ -182,9 +182,9 @@ A step that returned a constant block of the right size would satisfy all of the
 
 The theorems below fix the ROMix table and its index, and ROMix in terms of BlockMix.
 
-They also show that mixing appends ROMix of each block of the input to the output it is given.
+They also show that mixing appends ROMix of each block, and that a derivation runs RFC 7914 §6.
 
-No theorem states the values of Salsa20/8 or BlockMix.
+`Scrypt/Rfc7914.lean` states the values of Salsa20/8 and BlockMix against a model of RFC 7914.
 -/
 
 /-- Integerify reads the last 64 bytes of its value as a little-endian number, RFC 7914 §5.
@@ -387,6 +387,109 @@ theorem mixBlocks_ok_extract {input : ByteArray} {n r count : Nat} (positive : 0
   refine ⟨mixed, h, size, fun k below => ?_⟩
   have := mixBlocks_extract h k below
   simpa only [Nat.zero_add, ByteArray.size_empty] using this
+
+/-- A successful derivation runs the three steps of RFC 7914 §6 with the code's PBKDF2 and ROMix. -/
+theorem scrypt_steps {password salt key : ByteArray} {n r p length : Nat}
+    (h : scrypt password salt n r p length = .ok key) :
+    ∃ expanded mixed,
+      -- Step 1: one PBKDF2-HMAC-SHA256 iteration on the password and the salt, `p * 128 * r` bytes.
+      Pbkdf2.pbkdf2Sha256 password salt 1 (p * 128 * r) = .ok expanded ∧
+      -- The mixed bytes are `p` blocks of `128 * r` bytes.
+      mixed.size = 128 * r * p ∧
+      -- Step 2: block `k` of the mixed bytes is ROMix of block `k` of the expanded bytes.
+      (∀ k, k < p →
+        romix (expanded.extract (128 * r * k) (128 * r * k + 128 * r)) n r
+          = .ok (mixed.extract (128 * r * k) (128 * r * k + 128 * r))) ∧
+      -- Step 3: one iteration of PBKDF2-HMAC-SHA256 on the password, with the mixed bytes as salt.
+      Pbkdf2.pbkdf2Sha256 password mixed 1 length = .ok key := by
+  obtain ⟨hr, hc, hp, hpm, hl, hL, -, -⟩ := scrypt_ok_iff.mp ⟨key, h⟩
+  have cost := validCost_iff.mpr hc
+  unfold scrypt at h
+  simp only [bind, Except.bind, MonadExcept.throw, Except.mapError] at h
+  simp only [Nat.ne_of_gt hr, ↓reduceIte, cost, Bool.not_true, Bool.false_eq_true,
+    Nat.ne_of_gt hp, Nat.not_lt.mpr hpm, or_self, Nat.ne_of_gt hl, Nat.not_lt.mpr hL] at h
+  -- Step 1 succeeds with `expanded`.
+  cases h1 : Pbkdf2.pbkdf2Sha256 password salt 1 (p * 128 * r) with
+  | error e => simp [h1] at h
+  | ok expanded =>
+    simp only [h1] at h
+    -- Step 2 succeeds, and its blocks are ROMix of the expanded blocks.
+    obtain ⟨mixed, h2, size, blocks⟩ := mixBlocks_ok_extract (input := expanded) (count := p) hr
+      cost (by
+        rw [Pbkdf2.pbkdf2Sha256_size h1, Nat.mul_comm p 128, Nat.mul_assoc, Nat.mul_assoc,
+          Nat.mul_comm p r]
+        exact Nat.le_refl _)
+    rw [h2] at h
+    refine ⟨expanded, mixed, rfl, size, blocks, ?_⟩
+    -- Step 3 is the result.
+    cases h3 : Pbkdf2.pbkdf2Sha256 password mixed 1 length with
+    | error e => simp [h3] at h
+    | ok key' => simpa [h3] using h
+
+/-- Two byte arrays of `count` whole blocks are equal if corresponding blocks are equal. -/
+private theorem eq_of_block_extracts {a b : ByteArray} {width count : Nat}
+    (ha : a.size = width * count) (hb : b.size = width * count)
+    (blocks : ∀ k, k < count →
+      a.extract (width * k) (width * k + width) = b.extract (width * k) (width * k + width)) :
+    a = b := by
+  -- Compare the prefixes through each block, up to the full length.
+  rw [← ByteArray.extract_zero_size (b := a), ← ByteArray.extract_zero_size (b := b), ha, hb]
+  clear ha hb
+  induction count with
+  | zero => simp
+  | succ k ih =>
+    have split (bytes : ByteArray) := ByteArray.extract_eq_extract_append_extract (a := bytes)
+      (width * k) (Nat.zero_le _) (Nat.le_add_right _ width)
+    rw [Nat.mul_succ, split a, split b, ih (fun i lt => blocks i (Nat.lt_succ_of_lt lt)),
+      blocks k (Nat.lt_succ_self k)]
+
+/-- If the three steps of RFC 7914 §6 give a key, scrypt returns that key.
+
+The two PBKDF2 calls and ROMix on block zero imply all the input bounds. -/
+theorem scrypt_eq_ok_of_steps {password salt key expanded mixed : ByteArray} {n r p length : Nat}
+    (h1 : Pbkdf2.pbkdf2Sha256 password salt 1 (p * 128 * r) = .ok expanded)
+    (size : mixed.size = 128 * r * p)
+    (h2 : ∀ k, k < p →
+      romix (expanded.extract (128 * r * k) (128 * r * k + 128 * r)) n r
+        = .ok (mixed.extract (128 * r * k) (128 * r * k + 128 * r)))
+    (h3 : Pbkdf2.pbkdf2Sha256 password mixed 1 length = .ok key) :
+    scrypt password salt n r p length = .ok key := by
+  -- A successful step 1 needs a positive length `p * 128 * r`, so step 2 includes block zero.
+  obtain ⟨-, positive, hpm, hpw, hs⟩ := Pbkdf2.pbkdf2Sha256_ok_iff.mp ⟨_, h1⟩
+  have hp : 0 < p := Nat.pos_of_mul_pos_right (Nat.pos_of_mul_pos_right positive)
+  obtain ⟨hr, hc, -⟩ := romix_ok_iff.mp ⟨_, h2 0 hp⟩
+  obtain ⟨-, hl, hL, -, -⟩ := Pbkdf2.pbkdf2Sha256_ok_iff.mp ⟨_, h3⟩
+  obtain ⟨key', h⟩ := scrypt_ok_iff.mpr ⟨hr, hc, hp, hpm, hl, hL, hpw, hs⟩
+  -- The derivation has the same expansion and hence the same ROMix result for every block.
+  obtain ⟨expanded', mixed', h1', size', h2', h3'⟩ := scrypt_steps h
+  obtain rfl := Except.ok.inj (h1'.symm.trans h1)
+  have same : mixed' = mixed := eq_of_block_extracts size' size fun k below =>
+    Except.ok.inj ((h2' k below).symm.trans (h2 k below))
+  -- The mixed blocks form the entire salt of step 3.
+  rw [same] at h3'
+  rw [h, Except.ok.inj (h3'.symm.trans h3)]
+
+/-- scrypt returns a key exactly when the three steps of RFC 7914 §6 give that key.
+
+`Scrypt/Rfc7914.lean` states what scrypt accepts and returns against a model of RFC 7914. -/
+theorem scrypt_eq_ok_iff_steps {password salt key : ByteArray} {n r p length : Nat} :
+    scrypt password salt n r p length = .ok key ↔
+      ∃ expanded mixed,
+        Pbkdf2.pbkdf2Sha256 password salt 1 (p * 128 * r) = .ok expanded ∧
+        mixed.size = 128 * r * p ∧
+        (∀ k, k < p →
+          romix (expanded.extract (128 * r * k) (128 * r * k + 128 * r)) n r
+            = .ok (mixed.extract (128 * r * k) (128 * r * k + 128 * r))) ∧
+        Pbkdf2.pbkdf2Sha256 password mixed 1 length = .ok key :=
+  ⟨scrypt_steps, fun ⟨_, _, h1, size, h2, h3⟩ => scrypt_eq_ok_of_steps h1 size h2 h3⟩
+
+/-- With the other inputs kept, a shorter or equal positive length gives that many first bytes. -/
+theorem scrypt_prefix {password salt key : ByteArray} {n r p length m : Nat}
+    (h : scrypt password salt n r p length = .ok key) (positive : 0 < m) (le : m ≤ length) :
+    scrypt password salt n r p m = .ok (key.extract 0 m) := by
+  -- Past the range checks, only step 3 of RFC 7914 §6 reads the requested length.
+  obtain ⟨_, _, h1, size, h2, h3⟩ := scrypt_steps h
+  exact scrypt_eq_ok_of_steps h1 size h2 (Pbkdf2.pbkdf2Sha256_prefix h3 positive le)
 
 /-! ## Error codes -/
 

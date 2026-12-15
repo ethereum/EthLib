@@ -73,8 +73,12 @@ variable {Q : Meter → Meter → Prop}
 theorem toChargeRules (rules : MeterRules Q) :
     ChargeRules (fork := fork) (fun a b : Evm fork Meter => Q a.gas b.gas) where
   trans := rules.trans
-  static _ gas _ := gas ▸ rules.refl _
+  static _ gas _ _ := gas ▸ rules.refl _
   charge h := rules.charge h
+  chargeMemory h := by
+    -- The charge of execution gas sets the meter, and the growth of memory leaves it alone.
+    obtain ⟨_, hm, rfl⟩ := chargeGasAndMemory_eq_ok_iff.mp h
+    exact rules.charge hm
   tstore _ _ _ _ := rules.refl _
   log _ _ := rules.refl _
 
@@ -153,24 +157,11 @@ theorem exceptionalHalt_keeps (rules : MeterRules Q) (evm : Evm fork Meter) (e :
 /-- SSTORE keeps the relation, when it pays and when it halts once it has read the slot. -/
 theorem sstoreStep_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
     (h : sstoreStep evm = .ok after) : Q evm.gas after.gas := by
-  unfold sstoreStep at h
-  split at h
-  · cases h
-  obtain ⟨⟨word, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨new, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · cases h
+  obtain ⟨-, word, _, new, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
   have pre := rules.trans (rules.trans (rules.popWord_keeps h1) (rules.popWord_keeps h2))
     (rules.accessStorageKey_keeps e2 e2.message.currentTarget (U256.toBeBytes word))
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  · obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · cases h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    have r3 := rules.chargeGas_keeps h3
+  rcases h with ⟨_, _, _, h3, h4, -, -, rfl⟩ | ⟨e, -, rfl⟩
+  · have r3 := rules.chargeGas_keeps h3
     have r4 := rules.chargeSlotStateGas_keeps h4
     have r2 := rules.refillSlotStateGas_keeps (recordStorageRead
       (accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes word)).2
@@ -212,13 +203,10 @@ theorem selfdestructOpStep_keeps (rules : MeterRules Q) {op : Op}
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    unfold finishSelfdestruct at h
-    split at h
-    · cases h
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact (rules.trans pre (rules.trans (rules.chargeGas_keeps h2 :)
-        (rules.chargeStateGas_keeps h3)) :)
+    -- The end of SELFDESTRUCT returns a run, whose result keeps the meter of the frame before it.
+    obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
+    exact (rules.trans pre (rules.trans (rules.chargeGas_keeps h2 :)
+      (rules.chargeStateGas_keeps h3)) :)
   · exact (rules.trans pre (rules.exhaust _) :)
 
 /-- SETSELFDELEGATE keeps the relation. -/
@@ -313,8 +301,8 @@ theorem instruction_keeps (rules : MeterRules Q) {op : Op}
 /-- A caller that takes in the frame of any child keeps the relation. -/
 theorem incorporateChild_keeps (rules : MeterRules Q) (caller child : Evm fork Meter) :
     Q caller.gas (incorporateChild fork caller child).gas := by
-  unfold incorporateChild
-  split <;> exact rules.absorb _ _ _
+  rw [incorporateChild_eq]
+  exact rules.absorb _ _ _
 
 /-- A call that runs no message keeps the relation. -/
 theorem skipCall_keeps (rules : MeterRules Q) {evm after : Evm fork Meter} {gas reservoir : Nat}

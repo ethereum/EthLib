@@ -68,19 +68,6 @@ private theorem ErrKept.noAbort {a b : Evm fork Meter} (h : ErrKept a b) (ha : N
     cases he
     exact h'
 
-/-- The rest of an instruction that keeps its reads gives its result, or halts without abort. -/
-private theorem keepReads_ok {α : Type} {evm : Evm fork Meter} {halted : Evm fork Meter → α}
-    {rest : Except EvmError α} {result : α} (h : keepReads evm halted rest = .ok result) :
-    rest = .ok result ∨ ∃ e, e.aborts = false ∧ result = halted (exceptionalHalt evm e) := by
-  unfold keepReads at h
-  split at h
-  · split at h
-    · cases h
-    · cases h
-      exact .inr ⟨_, Bool.eq_false_iff.mpr ‹_›, rfl⟩
-  · cases h
-    exact .inl rfl
-
 omit [GasMeter Meter] in
 /-- The pops of the topics of a log keep the error. -/
 private theorem error_popTopics {evm : Evm fork Meter} {n : Nat}
@@ -106,14 +93,14 @@ local macro "errkept_tac" : tactic => `(tactic| (
     stopStep, jumpStep, jumpiStep, jumpdestStep, mloadStep, mstoreStep, mstore8Step, mcopyStep,
     calldataloadStep, copyToMemory, returndatacopyStep, haltWithOutput, returnStep, revertStep,
     blockhashStep, blobhashStep, balanceStep, extcodesizeStep, extcodecopyStep, extcodehashStep,
-    accessAddress, accessStorageKey, accountCode, sloadStep, sstoreStep, tloadStep, tstoreStep,
+    accessAddress, accessStorageKey, accountCode, sloadStep, tloadStep, tstoreStep,
     logStep, selfdestructStep, finishSelfdestruct, checkGas, txparamStep, framedataloadStep,
     frameCopy, frameparamStep, hasclaimStep,
     assertView, txtraceStep, eventdatacopyStep, approveStep, available, setselfdelegateStep,
     bind_assoc, pure_bind] at h
   repeat' (first
     | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h)
-    | (rcases keepReads_ok h with h | ⟨_, _, rfl⟩)
+    | (rcases keepReads_eq_ok_halt h with h | ⟨_, -, _, rfl⟩)
     | split at h)
   all_goals first
     | (cases h; done)
@@ -172,47 +159,38 @@ private theorem errKept_account {op : Op}
   pick_tac accountStep
   all_goals errkept_tac
 
+omit [GasMeter Meter] in
+/-- A pop keeps the error. -/
+private theorem error_popWord {evm : Evm fork Meter} {r : Base.U256 × Evm fork Meter}
+    (h : popWord evm = .ok r) : r.2.error = evm.error := by
+  simp only [popWord] at h
+  obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  rfl
+
 /-- SLOAD and SSTORE keep the error, or halt without abort. -/
 private theorem errKept_storage {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} (hf : storageStep op = some f)
     {evm after : Evm fork Meter} (h : f evm = .ok after) : ErrKept evm after := by
-  cases op <;> simp only [storageStep, Option.some.injEq, reduceCtorEq] at hf <;> subst hf
+  pick_tac storageStep
   case sload => errkept_tac
   case sstore =>
-    unfold sstoreStep at h
-    split at h
-    · cases h
-    obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨new, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    dsimp only at h
-    split at h
-    · cases h
-    have er1 : e1.error = evm.error := by
-      obtain ⟨⟨_, _⟩, -, h1⟩ := Base.bind_ok_iff.mp h1
-      cases h1
-      rfl
-    have er2 : e2.error = e1.error := by
-      obtain ⟨⟨_, _⟩, -, h2⟩ := Base.bind_ok_iff.mp h2
-      cases h2
-      rfl
-    rcases keepReads_ok h with h | ⟨e, he, rfl⟩
-    · obtain ⟨m3, h3, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨m4, h4, h⟩ := Base.bind_ok_iff.mp h
-      split at h
-      · cases h
-      obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      obtain ⟨mid, st, h5, rfl⟩ := chargeSlotStateGas_eq_ok h4
-      obtain ⟨_, -, h3⟩ := Base.bind_ok_iff.mp h3
-      cases h3
-      obtain ⟨_, -, h5⟩ := Base.bind_ok_iff.mp h5
-      cases h5
-      left
+    -- SSTORE starts from its successful walk instead of unfolding the instruction.
+    obtain ⟨-, _, _, _, _, h1, h2, -, h⟩ := sstoreStep_eq_ok h
+    rcases h with ⟨_, _, _, h4, h5, -, -, rfl⟩ | ⟨e, keep, rfl⟩
+    · left
+      have pops := (error_popWord h2).trans (error_popWord h1)
+      obtain ⟨_, -, h4⟩ := Base.bind_ok_iff.mp h4
+      cases h4
+      -- From Hegotá, the charge of state gas also records the slot that paid it.
+      obtain ⟨_, _, h6, rfl⟩ := chargeSlotStateGas_eq_ok h5
+      obtain ⟨_, -, h6⟩ := Base.bind_ok_iff.mp h6
+      cases h6
       show (refillSlotStateGas _ _ _ _).error = evm.error
       rw [error_refillSlotStateGas]
       unfold recordStorageRead accessStorageKey
-      split <;> exact er2.trans er1
-    · exact .inr ⟨_, rfl, he⟩
+      split <;> exact pops
+    · exact .inr ⟨e, rfl, keep⟩
 
 /-- TLOAD and TSTORE keep the error. -/
 private theorem errKept_transient {op : Op}
@@ -257,15 +235,6 @@ private theorem errKept_frame {op : Op}
       (try replace hf := hf.2) <;> (try subst hf)
     all_goals errkept_tac
   · cases hf
-
-omit [GasMeter Meter] in
-/-- A pop keeps the error. -/
-private theorem error_popWord {evm : Evm fork Meter} {r : Base.U256 × Evm fork Meter}
-    (h : popWord evm = .ok r) : r.2.error = evm.error := by
-  simp only [popWord] at h
-  obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  rfl
 
 /-- SETSELFDELEGATE keeps the error. -/
 private theorem errKept_setselfdelegate {op : Op}
@@ -323,7 +292,7 @@ local macro "errkept_msg_tac" : tactic => `(tactic| (
   repeat' (first
     | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h)
     | (obtain ⟨_, _, h⟩ := Base.map_ok_iff.mp h)
-    | (rcases keepReads_ok h with h | ⟨_, _, rfl⟩)
+    | (rcases keepReads_eq_ok_halt h with h | ⟨_, -, _, rfl⟩)
     | split at h)
   all_goals first
     | (cases h; done)
@@ -388,10 +357,10 @@ private theorem resultKept_callStep {kind : CallKind} {evm : Evm fork Meter}
     unfold accessAddress
     split <;> rfl
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  rcases keepReads_ok h with h | ⟨e, he, rfl⟩
+  rcases keepReads_eq_ok_halt h with h | ⟨e, -, he, rfl⟩
   · obtain ⟨p3, h3, h⟩ := Base.bind_ok_iff.mp h
     have err3 := error_accessDelegation h3
-    rcases keepReads_ok h with h | ⟨e, he, rfl⟩
+    rcases keepReads_eq_ok_halt h with h | ⟨e, -, he, rfl⟩
     · obtain ⟨p4, h4, h⟩ := Base.bind_ok_iff.mp h
       have err4 := error_payCall h4
       exact (resultKept_finishCall h).of_error_eq (err4.trans (err3.trans (err2.trans err1)))

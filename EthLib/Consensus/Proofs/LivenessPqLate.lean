@@ -10,6 +10,7 @@ import EthLib.Consensus.Proofs.Transition.EpochDecomposition
 import EthLib.Consensus.Proofs.Transition.EpochParticipation
 import EthLib.Consensus.Proofs.Transition.FfgTwoEpochs
 import EthLib.Consensus.Proofs.Transition.ParticipationFrames
+import EthLib.Consensus.Proofs.Transition.RootLinks
 import EthLib.Consensus.Proofs.Transition.Totality.SupplyBlock
 
 /-!
@@ -46,7 +47,9 @@ theorem upgradeDue_of_pq {forked : ForkedBeaconState preset} (pq : .pq ≤ forke
     upgradeDue config forked = false := by
   obtain ⟨fork, state⟩ := forked
   have atLeast : Fork.pq ≤ fork := pq
-  cases fork <;> first | exact absurd atLeast (by decide) | simp [upgradeDue, Config.nextFork]
+  cases fork <;> first
+    | exact absurd atLeast (by decide)
+    | simp [upgradeDue, Config.nextConsensusFork]
 
 /-- From PQ a step of a chain stays in its fork. -/
 theorem ChainStep.fork_eq_of_pq {forked after : ForkedBeaconState preset}
@@ -134,7 +137,8 @@ theorem advanceSlotAcross_rotatesTargetFlags {fork : Fork} {z : BeaconState pres
   obtain ⟨writes, cachedEq⟩ := processSlot_ok run.cachedOk
   have epochedOk := run.epochedOk
   have altair : .altair ≤ fork := Nat.le_trans (by decide) pq
-  rw [epochIfLast_of_boundary boundary, cachedEq, processEpoch_of_altair altair] at epochedOk
+  rw [processEpochIfLastSlot_of_boundary boundary, cachedEq, processEpoch_of_altair altair]
+    at epochedOk
   obtain ⟨justified, rooted, justifiedOk, head, tail⟩ :=
     flagsForwardLaws.processEpochAltair_rotationSplit (fun _ paid => by
       rw [processBuilderPendingPayments_eq paid]
@@ -509,7 +513,11 @@ private theorem mem_previousTarget {fork : Fork} {state : BeaconState preset for
   have member : index ∈ activeIndices :=
     (getActiveValidatorIndicesChecked_ok checked).symm ▸ active
   obtain ⟨entry, listed, step⟩ := exists_mem_of_mapM_ok entriesOk member
-  simp only [read, getValidator_eq_ok_iff.mpr found, bind, Except.bind, Except.ok.injEq] at step
+  simp only [read] at step
+  -- The read succeeds, so the flag index is below 8.
+  split at step
+  · cases step
+  simp only [getValidator_eq_ok_iff.mpr found, bind, Except.bind, Except.ok.injEq] at step
   subst step
   simp only [List.mem_map, List.mem_filter]
   exact ⟨_, ⟨listed, by simp [set, clean]⟩, rfl⟩
@@ -576,15 +584,13 @@ theorem targetIndices_previous_of_gathered (valid : config.CommitteeCountsValid 
     UInt64.le_iff_toNat_le.mp (one_le_getCommitteeCountPerSlot valid state _)
   have firstOk := each 0 (by simpa using countPos)
   simp only [List.getElem_range] at firstOk
-  obtain ⟨seed, _, _, seedOk, _, _, firstCommittee⟩ := getBeaconCommittee_ok firstOk
-  rw [slotEpoch] at seedOk firstCommittee
-  have sizeFits :
-      (getActiveValidatorIndices state (getPreviousEpoch state)).toArray.size < 2 ^ 64 := by
-    rw [List.size_toArray]
-    exact Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ (Nat.mul_pos countPos positive))
-      previousShuffleRoom
-  have small := le_of_computeCommittee sizeFits firstCommittee
-  rw [List.size_toArray] at small
+  obtain ⟨seed, _, _, seedOk, _, _, -⟩ := getBeaconCommittee_ok firstOk
+  rw [slotEpoch] at seedOk
+  -- The shuffle of the epoch has a value, so it bounds the active validators or has no round.
+  obtain ⟨_, _, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee firstOk
+  rw [slotEpoch] at shuffleOk
+  have small := length_getActiveValidatorIndices_le_of_attesterShuffle shuffleOk
+  have rounds := shuffleRoundCount_le_of_attesterShuffle shuffleOk
   -- The epoch of the state ends at its slot, so the slots of the previous epoch fit in 64 bits.
   have slotsFit : ((getPreviousEpoch state).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤
       2 ^ 64 := by
@@ -601,7 +607,7 @@ theorem targetIndices_previous_of_gathered (valid : config.CommitteeCountsValid 
   obtain ⟨slot', position, committee, slotEpoch', positionLt, committeeOk, inCommittee⟩ :=
     exists_mem_getBeaconCommittee valid indicesFit seedOk
       (fun zero => by rw [zero] at positive; exact absurd positive (by decide)) slotsFit small
-      previousShuffleRoom epochActive
+      rounds previousShuffleRoom epochActive
   exact List.mem_toFinset.mpr (mem_previousTarget altair started participating epochActive
     (unslashed index isHonest) (gathered altair slot' slotEpoch' position committee positionLt
       committeeOk index inCommittee isHonest))
@@ -705,7 +711,7 @@ theorem advanceSlotAcross_justificationPq {fork : Fork} {z after : BeaconState p
   have altair : .altair ≤ fork := Nat.le_trans (by decide) pq
   obtain ⟨writes, cachedEq⟩ := processSlot_ok run.cachedOk
   have epochedOk := run.epochedOk
-  rw [epochIfLast_of_boundary boundary, cachedEq] at epochedOk
+  rw [processEpochIfLastSlot_of_boundary boundary, cachedEq] at epochedOk
   obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
   -- From Altair the target votes are flags, which caching the roots keeps.
   have targets : targetIndices config (writes.apply z) = targetIndices config z := by

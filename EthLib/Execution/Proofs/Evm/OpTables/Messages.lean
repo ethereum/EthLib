@@ -33,8 +33,8 @@ theorem incorporateChild_code_stack (caller child : Evm fork Meter) :
       (incorporateChild fork caller child).code = caller.code ∧
       (incorporateChild fork caller child).validJumpDestinations =
         caller.validJumpDestinations := by
-  unfold incorporateChild
-  split <;> exact ⟨rfl, rfl, rfl⟩
+  rw [incorporateChild_eq]
+  exact ⟨rfl, rfl, rfl⟩
 
 omit [LawfulGasMeter Meter] in
 /-- A caller that resumes after a call pushes one word and keeps its code. -/

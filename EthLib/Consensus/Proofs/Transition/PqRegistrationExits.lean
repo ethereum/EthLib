@@ -86,7 +86,7 @@ private theorem ExitBlocked.initiateValidatorExit {heze : .hegota ≤ fork ∧ f
     initiateValidatorExit_ok computed
   · exact held
   have validators := (exitQueue_validators_removed queue).1
-  obtain ⟨left, earliest, rfl⟩ := exitQueue_eq queue
+  obtain ⟨left, earliest, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
   have owned := held.1.2.1
   obtain ⟨inside, rfl⟩ := setValidator_ok set
   by_cases same : other = index

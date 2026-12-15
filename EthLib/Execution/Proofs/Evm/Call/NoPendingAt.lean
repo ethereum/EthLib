@@ -86,7 +86,7 @@ theorem stepRules_noPendingAt (hyp : CodeHyp code)
   tstore _ _ _ s := s.of_keepsAt (.of_eq rfl (fun _ => rfl) rfl) rfl
   log _ hs _ _ _ := by rw [hs]; exact id
   selfdestruct _ _ h s := s.of_keepsAt (by
-    obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+    obtain ⟨⟨-, st, hst⟩, rfl⟩ := finishSelfdestruct_steps h
     exact keepsAt_selfdestructTransfer hyp hst) (pendingCode_finishSelfdestruct h)
   incrementNonce _ _ _ h s :=
     s.of_keepsAt (keepsAt_incrementNonce hyp h) (pendingCode_modifyState h)

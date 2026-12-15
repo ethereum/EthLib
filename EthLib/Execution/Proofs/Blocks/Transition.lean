@@ -153,12 +153,12 @@ theorem checkBlock_paris {config : ChainConfig} {checkSeal : Bool}
   · rename_i parent hparent
     by_cases hF : parent.fork ≤ fork
     · simp only [hF, ↓reduceDIte] at h
-      have hhead : checkHeader hF parent.header block.header
+      have hhead : checkHeaderWithoutSeal hF parent.header block.header
           (Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
             block.header.timestamp.toNat) = .ok () := by
         cases hs : checkSeal
         · simp only [hs, Bool.false_eq_true, ↓reduceIte] at h
-          cases hc : checkHeader hF parent.header block.header
+          cases hc : checkHeaderWithoutSeal hF parent.header block.header
               (Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
                 block.header.timestamp.toNat) with
           | ok u => rfl
@@ -167,9 +167,9 @@ theorem checkBlock_paris {config : ChainConfig} {checkSeal : Bool}
           cases hc : validateHeader hF parent.header block.header
               (Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
                 block.header.timestamp.toNat) with
-          | ok u => exact checkHeader_of_validateHeader hc
+          | ok u => exact checkHeaderWithoutSeal_of_validateHeader hc
           | error e => simp [hc, bind, Except.bind] at h
-      obtain ⟨-, -, -, -, -, -, -, -, -, -, hpar, -⟩ := checkHeader_eq_ok_iff.mp hhead
+      obtain ⟨-, -, -, -, -, -, -, -, -, -, hpar, -⟩ := checkHeaderWithoutSeal_eq_ok_iff.mp hhead
       refine ⟨?_, (hpar hp).2.2⟩
       refine Classical.byContradiction fun hne => ?_
       have hne' : ¬ block.ommers.isEmpty = true := fun he => hne (List.isEmpty_iff.mp he)
@@ -395,35 +395,115 @@ theorem daoTransfer_of_daoForkBlock_ne {config : ChainConfig} {number : Nat} {st
 /-- Before Paris, at the DAO Fork block of the configuration, the DAO ether moves. -/
 theorem daoTransfer_of_lt_paris {config : ChainConfig} {number : Nat} {start : BlockState}
     (h : fork < .paris) (hBlock : daoForkBlock config = some number) :
-    daoTransfer config fork number start = onBlock start (applyDaoFork fork) := by
+    daoTransfer config fork number start = runAsTransaction start (applyDaoFork fork) := by
   simp only [daoTransfer, h, hBlock, and_self, ↓reduceIte]
 
 /-! ## The transactions -/
 
-/-- A transaction that enters the body passes the inclusion check, and its run succeeds.
+/-- The values of a transaction that enters the body, each with the step that gives it. -/
+structure ApplyTransactionRun (env : BlockEnvironment fork) (index : Nat)
+    (before : BodyOutput fork) (tx : Transaction) (overrides : BodyOverrides) where
+  /-- What the inclusion check returns. -/
+  included : Included
+  /-- The inclusion check succeeds against the gas counts and the block state of the body before. -/
+  includedOk :
+    -- The overrides of a simulation can give the sender and lift rules of the check.
+    checkInclusion env.chainId env before.gas (.ofBlock before.block) tx (overrides.senders index)
+      overrides.lifted = .ok included
+  /-- What the transaction leaves once it has run. -/
+  out : TransactionOutput
+  /-- The run of the transaction succeeds on the block state of the body before. -/
+  outOk :
+    -- The overrides can also move a precompile, and they lift the same rules.
+    processTransaction env before.block included tx overrides.precompiles overrides.lifted =
+      .ok out
+  /-- The body after the transaction. -/
+  body : BodyState
+  /-- The state of the run joins the body before, at position `index + 1`. -/
+  bodyOk :
+    -- Position 0 of the block access list of EIP-7928 comes before the transactions.
+    --
+    -- So this transaction is at position `index + 1`.
+    (before.body.beginIndex (index + 1)).join out.state = .ok body
+  /-- The outcome of the receipt of the transaction. -/
+  outcome : Outcome fork
+  /-- From Byzantium, the outcome is a status, true when the run has no error. -/
+  outcomeOk :
+    -- The status is that of EIP-658.
+    ∀ byzantium : .byzantium ≤ fork, outcome = .status byzantium out.error.isNone
+  /-- Before Byzantium, the state root of the body succeeds, and the outcome holds that root. -/
+  outcomeBefore : ∀ pre : ¬.byzantium ≤ fork, ∃ root,
+    stateRoot keccak256 body.block.applyChanges = .ok root ∧
+      outcome = .postState (Nat.lt_of_not_le pre) root
 
-The gas counts of the block then grow by those of that run.
+/-- The output after a run: its body, with the counts, receipt, logs and result of the run added. -/
+abbrev ApplyTransactionRun.result {env : BlockEnvironment fork} {index : Nat}
+    {before : BodyOutput fork} {tx : Transaction} {overrides : BodyOverrides}
+    (run : ApplyTransactionRun env index before tx overrides) : BodyOutput fork :=
+  { body := run.body
+    -- The gas counts of the block grow by those of the run.
+    gas := before.gas.add run.out.blockGas
+    -- The gas used that the receipts add up grows by the gas used of the run, after its refund.
+    cumulativeGasUsed := before.cumulativeGasUsed + run.out.gasUsed
+    -- The receipt holds the outcome, the new gas used of the receipts and the logs of the run.
+    receipts := before.receipts ++ [(tx.type,
+      makeReceipt run.outcome (before.cumulativeGasUsed + run.out.gasUsed) run.out.logs.toList)]
+    -- The logs of the block grow by those of the run.
+    logs := before.logs ++ run.out.logs.toList
+    -- The result holds the message output, the gas before the refund, the error and simulated logs.
+    results := before.results ++ [⟨run.out.messageOutput, run.out.gasBeforeRefund, run.out.error,
+      run.out.simulatedLogs.toList⟩] }
 
-The gas used that the receipts add up grows by the gas used of the run.
-
-The body before it begins position `index + 1`, and the run then joins it. -/
-theorem applyTransaction_eq_ok {env : BlockEnvironment fork} {index : Nat}
-    {before after : BodyOutput fork} {tx : Transaction}
-    (h : applyTransaction env index before tx = .ok after) :
-    ∃ included out,
-      checkInclusion env.chainId env before.gas (.ofBlock before.block) tx = .ok included ∧
-      processTransaction env before.block included tx = .ok out ∧
-      after.gas = before.gas.add out.blockGas ∧
-      after.cumulativeGasUsed = before.cumulativeGasUsed + out.gasUsed ∧
-      (before.body.beginIndex (index + 1)).join out.state = .ok after.body := by
+/-- A transaction that enters the body gives a run whose result is the output it returns. -/
+theorem applyTransaction_steps {env : BlockEnvironment fork} {index : Nat}
+    {before after : BodyOutput fork} {tx : Transaction} {overrides : BodyOverrides}
+    (h : applyTransaction env index before tx overrides = .ok after) :
+    ∃ run : ApplyTransactionRun env index before tx overrides, after = run.result := by
   rw [applyTransaction_unfold] at h
-  obtain ⟨included, hIncluded, h⟩ := bind_ok_iff.mp h
-  obtain ⟨out, hOut, h⟩ := bind_ok_iff.mp h
-  obtain ⟨body, hBody, h⟩ := bind_ok_iff.mp h
-  refine ⟨included, out, mapError_ok_iff.mp hIncluded, mapError_ok_iff.mp hOut, ?_⟩
+  obtain ⟨included, includedOk, h⟩ := bind_ok_iff.mp h
+  obtain ⟨out, outOk, h⟩ := bind_ok_iff.mp h
+  obtain ⟨body, bodyOk, h⟩ := bind_ok_iff.mp h
+  -- The gas counts are local definitions, so the outcome is the next bind.
   dsimp only at h
-  split at h <;>
-    (obtain ⟨_, -, h⟩ := bind_ok_iff.mp h; cases h; exact ⟨rfl, rfl, mapError_ok_iff.mp hBody⟩)
+  -- From Byzantium the outcome is a status, and before it the state root of the body.
+  split at h
+  · rename_i byzantium
+    obtain ⟨outcome, outcomeOk, h⟩ := bind_ok_iff.mp h
+    -- From Byzantium the step returns the status, with nothing that can fail.
+    cases outcomeOk
+    -- The output is the result of the run.
+    cases h
+    exact ⟨⟨included, mapError_ok_iff.mp includedOk, out, mapError_ok_iff.mp outOk, body,
+      mapError_ok_iff.mp bodyOk, _, fun _ => rfl, fun pre => absurd byzantium pre⟩, rfl⟩
+  · rename_i pre
+    obtain ⟨outcome, outcomeOk, h⟩ := bind_ok_iff.mp h
+    -- The state root succeeds, and the outcome holds it.
+    obtain ⟨root, rootOk, rfl⟩ := map_ok_iff.mp outcomeOk
+    -- The output is the result of the run.
+    cases h
+    exact ⟨⟨included, mapError_ok_iff.mp includedOk, out, mapError_ok_iff.mp outOk, body,
+      mapError_ok_iff.mp bodyOk, _, fun byzantium => absurd byzantium pre,
+      fun _ => ⟨root, mapError_ok_iff.mp rootOk, rfl⟩⟩, rfl⟩
+
+/-- Given a run, the transaction enters the body and returns its result. -/
+theorem applyTransaction_eq_result {env : BlockEnvironment fork} {index : Nat}
+    {before : BodyOutput fork} {tx : Transaction} {overrides : BodyOverrides}
+    (run : ApplyTransactionRun env index before tx overrides) :
+    applyTransaction env index before tx overrides = .ok run.result := by
+  rw [applyTransaction_unfold]
+  -- The inclusion check, the run and the join give the values of the run.
+  simp only [run.includedOk, run.outOk, run.bodyOk, Except.mapError, bind, Except.bind]
+  -- The outcome is the status from Byzantium, and the state root of the body before Byzantium.
+  split
+  · rename_i byzantium
+    -- From Byzantium the outcome of the run is the status that the step returns.
+    simp only [ApplyTransactionRun.result, run.outcomeOk byzantium]
+    rfl
+  · rename_i pre
+    obtain ⟨root, rootOk, outcomeEq⟩ := run.outcomeBefore pre
+    -- Before Byzantium the state root succeeds, and the outcome of the run holds it.
+    simp only [ApplyTransactionRun.result, rootOk, outcomeEq, Functor.map, Except.map]
+    rfl
 
 /-- A transaction that enters the body adds one receipt, with the new cumulative gas. -/
 theorem applyTransaction_receipts {env : BlockEnvironment fork} {index : Nat}
@@ -431,13 +511,8 @@ theorem applyTransaction_receipts {env : BlockEnvironment fork} {index : Nat}
     (h : applyTransaction env index before tx overrides = .ok after) :
     ∃ outcome logs, after.receipts =
       before.receipts ++ [(tx.type, makeReceipt outcome after.cumulativeGasUsed logs)] := by
-  rw [applyTransaction_unfold] at h
-  obtain ⟨included, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨out, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨body, -, h⟩ := bind_ok_iff.mp h
-  dsimp only at h
-  split at h <;>
-    (obtain ⟨_, -, h⟩ := bind_ok_iff.mp h; cases h; exact ⟨_, _, rfl⟩)
+  obtain ⟨run, rfl⟩ := applyTransaction_steps h
+  exact ⟨run.outcome, run.out.logs.toList, rfl⟩
 
 /-- A transaction that enters the body adds one receipt and one result, the result of its run.
 
@@ -455,14 +530,9 @@ theorem applyTransaction_results {env : BlockEnvironment fork} {index : Nat}
       after.receipts.length = before.receipts.length + 1 ∧
       after.results = before.results ++
         [⟨out.messageOutput, out.gasBeforeRefund, out.error, out.simulatedLogs.toList⟩] := by
-  rw [applyTransaction_unfold] at h
-  obtain ⟨included, hIncluded, h⟩ := bind_ok_iff.mp h
-  obtain ⟨out, hOut, h⟩ := bind_ok_iff.mp h
-  obtain ⟨body, -, h⟩ := bind_ok_iff.mp h
-  refine ⟨included, out, mapError_ok_iff.mp hIncluded, mapError_ok_iff.mp hOut, ?_⟩
-  dsimp only at h
-  split at h <;>
-    (obtain ⟨_, -, h⟩ := bind_ok_iff.mp h; cases h; exact ⟨by simp, rfl⟩)
+  obtain ⟨run, rfl⟩ := applyTransaction_steps h
+  -- The run adds one receipt and one result.
+  exact ⟨run.included, run.out, run.includedOk, run.outOk, by simp, rfl⟩
 
 /-- From Byzantium, a transaction that enters the body adds a receipt and a result that agree.
 
@@ -474,16 +544,11 @@ theorem applyTransaction_status {env : BlockEnvironment fork} {index : Nat}
       after.results = before.results ++ [result] ∧
       after.receipts = before.receipts ++
         [(tx.type, .regular (.status hb result.error.isNone) gas bloom logs)] := by
-  rw [applyTransaction_unfold] at h
-  obtain ⟨included, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨out, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨body, -, h⟩ := bind_ok_iff.mp h
-  dsimp only at h
-  simp only [hb, ↓reduceDIte] at h
-  obtain ⟨_, hOutcome, h⟩ := bind_ok_iff.mp h
-  cases hOutcome
-  cases h
-  exact ⟨_, _, _, _, rfl, rfl⟩
+  obtain ⟨run, rfl⟩ := applyTransaction_steps h
+  refine ⟨_, before.cumulativeGasUsed + run.out.gasUsed, logsBloom run.out.logs.toList,
+    run.out.logs.toList, rfl, ?_⟩
+  -- From Byzantium the outcome of the receipt is the status of the run.
+  simp only [makeReceipt, run.outcomeOk hb]
 
 /-- The logs of a frame transaction are the logs of its frame receipts, in order. -/
 theorem processFrameTransaction_logs {env : BlockEnvironment fork} {validation : FrameValidation}
@@ -634,14 +699,9 @@ theorem applyBodyTransaction_receipts {env : BlockEnvironment fork} {index : Nat
       after.results.length = before.results.length + 1 ∧
       after.logs = before.logs ++ receipt.logs := by
   rcases applyBodyTransaction_cases h with ⟨-, h⟩ | ⟨frame, rfl, -, h⟩
-  · rw [applyTransaction_unfold] at h
-    obtain ⟨included, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨out, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨body, -, h⟩ := bind_ok_iff.mp h
-    dsimp only at h
-    split at h <;>
-      (obtain ⟨_, -, h⟩ := bind_ok_iff.mp h; cases h
-       exact ⟨_, rfl, rfl, rfl, Nat.le_add_right _ _, by simp, rfl⟩)
+  · obtain ⟨run, rfl⟩ := applyTransaction_steps h
+    -- The run adds the receipt of its outcome, with the gas used and the logs of the run.
+    exact ⟨_, rfl, rfl, rfl, Nat.le_add_right _ _, by simp, rfl⟩
   · obtain ⟨included, out, -, ho, -, -, hcum, hr, hl, hres⟩ := applyFrameTransaction_eq_ok h
     refine ⟨_, hr, rfl, rfl, by omega, by simp [hres], ?_⟩
     rw [hl, processFrameTransaction_logs ho]
@@ -887,8 +947,8 @@ theorem applyBodyTransaction_join {env : BlockEnvironment fork} {index : Nat}
     ∃ state : State.TransactionState,
       (before.body.beginIndex (index + 1)).join state = .ok after.body := by
   rcases applyBodyTransaction_cases h with ⟨-, h⟩ | ⟨frame, rfl, -, h⟩
-  · obtain ⟨_, out, -, -, -, -, hJoin⟩ := applyTransaction_eq_ok h
-    exact ⟨out.state, hJoin⟩
+  · obtain ⟨run, rfl⟩ := applyTransaction_steps h
+    exact ⟨run.out.state, run.bodyOk⟩
   · obtain ⟨_, out, -, -, hJoin, -⟩ := applyFrameTransaction_eq_ok h
     exact ⟨out.state, hJoin⟩
 
@@ -950,11 +1010,11 @@ theorem applyTransactions_receipts {fork : Fork} {env : Evm.BlockEnvironment for
 /-! ## The body -/
 
 /-- A step that runs on a block state succeeds on it, and its writes give the block state after. -/
-theorem onBlock_eq_ok {block block' : BlockState}
+theorem runAsTransaction_eq_ok {block block' : BlockState}
     {step : State.TransactionState → Except State.StateError State.TransactionState}
-    (h : onBlock block step = .ok block') :
+    (h : runAsTransaction block step = .ok block') :
     ∃ tx, step (.ofBlock block) = .ok tx ∧ block' = tx.incorporateTxIntoBlock.parent := by
-  unfold onBlock at h
+  unfold runAsTransaction at h
   obtain ⟨tx, htx, h⟩ := bind_ok_iff.mp h
   cases h
   exact ⟨tx, mapError_ok_iff.mp htx, rfl⟩
@@ -1001,7 +1061,7 @@ structure ApplyBodyRun (config : ChainConfig) (env : BlockEnvironment fork)
   /-- The block state after the rewards of the beneficiary and the ommers, paid before Paris. -/
   rewarded : BlockState
   /-- The rewards succeed from the block state after the requests. -/
-  rewardedOk : onBlock requested.block (fun tx => payRewards fork tx block.header.coinbase
+  rewardedOk : runAsTransaction requested.block (fun tx => payRewards fork tx block.header.coinbase
     block.header.number (block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number))) =
     .ok rewarded
   /-- The hash of the block access list, from Glamsterdam, and none before. -/
@@ -1011,7 +1071,8 @@ structure ApplyBodyRun (config : ChainConfig) (env : BlockEnvironment fork)
     -- From Glamsterdam, the list of EIP-7928 fits the gas limit, unless the overrides lift it.
     --
     -- Its hash is then the hash that the run holds, and before Glamsterdam there is none.
-    accessListHashOf fork requested block.header.gasLimit overrides.itemCap = .ok accessListHash
+    accessListHashOf fork requested block.header.gasLimit overrides.enforceItemCap =
+      .ok accessListHash
 
 /-- The output of a run: that of its transactions, with the steps after them. -/
 abbrev ApplyBodyRun.result {config : ChainConfig} {env : BlockEnvironment fork}
@@ -1105,7 +1166,7 @@ theorem applyBody_eq_ok {config : ChainConfig} {env : BlockEnvironment fork}
       blockRequests config.depositContractAddress env withdrawn txs.logs =
         .ok (requested, output.requests) ∧
       -- The rewards run last, and give the block state of the output.
-      onBlock requested.block (fun tx => payRewards fork tx block.header.coinbase
+      runAsTransaction requested.block (fun tx => payRewards fork tx block.header.coinbase
         block.header.number (block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number))) =
         .ok output.block ∧
       -- The builder after the requests is the builder of the output.
@@ -1304,11 +1365,11 @@ theorem stateTransition_of_runBody {chain : BlockChain} {block : Block fork Tran
 /-- A block that passes its checks has a header that passes the checks against its parent.
 
 The parent is the last recent block. -/
-theorem checkBlock_checkHeader {config : ChainConfig} {checkSeal : Bool}
+theorem checkBlock_checkHeaderWithoutSeal {config : ChainConfig} {checkSeal : Bool}
     {recent : List RecentBlock} {block : Block fork Transaction}
     (h : checkBlock config checkSeal recent block = .ok ()) :
     ∃ parent, recent.getLast? = some parent ∧ ∃ hFork : parent.fork ≤ fork,
-      checkHeader hFork parent.header block.header
+      checkHeaderWithoutSeal hFork parent.header block.header
         (Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
           block.header.timestamp.toNat) = .ok () := by
   unfold checkBlock at h
@@ -1321,7 +1382,7 @@ theorem checkBlock_checkHeader {config : ChainConfig} {checkSeal : Bool}
       refine ⟨parent, hparent, hF, ?_⟩
       cases hs : checkSeal
       · simp only [hs, Bool.false_eq_true, ↓reduceIte] at h
-        cases hc : checkHeader hF parent.header block.header
+        cases hc : checkHeaderWithoutSeal hF parent.header block.header
             (Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
               block.header.timestamp.toNat) with
         | ok u => rfl
@@ -1330,7 +1391,7 @@ theorem checkBlock_checkHeader {config : ChainConfig} {checkSeal : Bool}
         cases hc : validateHeader hF parent.header block.header
             (Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
               block.header.timestamp.toNat) with
-        | ok u => exact checkHeader_of_validateHeader hc
+        | ok u => exact checkHeaderWithoutSeal_of_validateHeader hc
         | error e => simp [hc, bind, Except.bind] at h
     · simp [hF, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
@@ -1341,7 +1402,7 @@ The fork of the parent is at most the fork of the block. -/
 theorem checkBlock_parent {config : ChainConfig} {checkSeal : Bool} {recent : List RecentBlock}
     {block : Block fork Transaction} (h : checkBlock config checkSeal recent block = .ok ()) :
     ∃ parent, recent.getLast? = some parent ∧ parent.fork ≤ fork :=
-  let ⟨parent, hp, hF, _⟩ := checkBlock_checkHeader h
+  let ⟨parent, hp, hF, _⟩ := checkBlock_checkHeaderWithoutSeal h
   ⟨parent, hp, hF⟩
 
 /-- The chain after a block has the state after it. -/
@@ -1372,8 +1433,8 @@ theorem checkBlock_link {config : ChainConfig} {checkSeal : Bool} {recent : List
     ∃ parent, recent.getLast? = some parent ∧
       block.header.number = parent.header.number + 1 ∧
       parent.header.hash = .ok block.header.parentHash := by
-  obtain ⟨parent, hlast, hFork, hhead⟩ := checkBlock_checkHeader h
-  obtain ⟨-, -, -, -, -, -, -, hnumber, -, -, -, hhash⟩ := checkHeader_eq_ok_iff.mp hhead
+  obtain ⟨parent, hlast, hFork, hhead⟩ := checkBlock_checkHeaderWithoutSeal h
+  obtain ⟨-, -, -, -, -, -, -, hnumber, -, -, -, hhash⟩ := checkHeaderWithoutSeal_eq_ok_iff.mp hhead
   exact ⟨parent, hlast, hnumber, hhash⟩
 
 /-- A block that passes its transition has a parent, the last recent block of its chain.
@@ -1500,5 +1561,15 @@ theorem length_transactions_lt_of_checkBlock {fork : Fork} {config : ChainConfig
   have hle := length_transactions_le_of_checkBlock hFork h
   simp only [MAX_RLP_BLOCK_SIZE] at hle
   omega
+
+/-- From Fusaka, a block that passes its transition has fewer than `2^32 - 1` transactions.
+
+The transition checks the block before its body runs. -/
+theorem length_transactions_lt_of_stateTransition {fork : Fork} {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    (hFork : .fusaka ≤ fork) (h : stateTransition chain block checkSeal = .ok post) :
+    block.transactions.length < 2 ^ 32 - 1 := by
+  obtain ⟨run, -⟩ := stateTransition_steps h
+  exact length_transactions_lt_of_checkBlock hFork run.checksOk
 
 end EthLib.Execution.Blocks

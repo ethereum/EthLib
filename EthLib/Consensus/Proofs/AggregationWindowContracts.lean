@@ -239,7 +239,7 @@ private theorem committeeWindowPosition_error_cases {outOfRange error : Accessor
     rcases bind_eq_error failed with lastFailed | ⟨last, lastOk, rest⟩
     · -- The last epoch of the lookahead does not fit, so every epoch is at most that sum.
       obtain ⟨cause, lastError, rfl⟩ := mapError_eq_error lastFailed
-      obtain ⟨big, overflow⟩ := addChecked_eq_error_iff.mp lastError
+      obtain ⟨overflow, big⟩ := addChecked_error_iff.mp lastError
       have epochLt := (computeEpochAtSlot preset slot).toNat_lt
       exact Or.inr ⟨by rw [overflow], current, by omega⟩
     · by_cases within : computeEpochAtSlot preset slot ≤ last
@@ -251,10 +251,10 @@ private theorem committeeWindowPosition_error_cases {outOfRange error : Accessor
         rcases bind_eq_error rest with offsetFailed | ⟨offset, -, positionFailed⟩
         · obtain ⟨cause, offsetError, rfl⟩ := mapError_eq_error offsetFailed
           rcases bind_eq_error offsetError with spreadFailed | ⟨spread, -, productFailed⟩
-          · rw [(addChecked_eq_error_iff.mp spreadFailed).2]
-          · rw [(mulChecked_eq_error_iff.mp productFailed).2]
+          · rw [(addChecked_error_iff.mp spreadFailed).1]
+          · rw [(mulChecked_error_iff.mp productFailed).1]
         · obtain ⟨cause, positionError, rfl⟩ := mapError_eq_error positionFailed
-          rw [(addChecked_eq_error_iff.mp positionError).2]
+          rw [(addChecked_error_iff.mp positionError).1]
       · -- Past the last epoch of the lookahead, the slot is out of range.
         simp only [within, ↓reduceIte] at rest
         obtain ⟨-, lastNat⟩ := addChecked_ok_iff.mp (mapError_ok_iff.mp lastOk)
@@ -302,17 +302,6 @@ theorem committeeWindowPosition_eq_error_iff {outOfRange error : AccessorError}
         ⟨rfl, outside⟩ | ⟨rfl, current, within⟩ <;>
       rcases described with ⟨rfl, old | late⟩ | ⟨rfl, current', within', -⟩ <;>
       first | rfl | omega
-
-/-- A window of aggregation committees has an entry at the position of every slot that has one.
-
-An epoch must have at least one slot. -/
-theorem committeeWindowPosition_getElem?_isSome {outOfRange : AccessorError}
-    {state : BeaconState preset fork} {slot : Slot} {position : UInt64}
-    (window : AggregationCommitteeWindow preset) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    (computed : committeeWindowPosition outOfRange state slot = .ok position) :
-    window[position.toNat]?.isSome := by
-  rw [Vector.getElem?_eq_getElem (committeeWindowPosition_lt positive computed)]
-  rfl
 
 /-- The aggregation committee that a window gives for a slot and an index.
 

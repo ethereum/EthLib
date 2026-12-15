@@ -185,7 +185,7 @@ def bodiesByHashParams (params : Json) : Decode (List Hash32) := do
   let params ← paramsArray params
   match params with
   -- By hash, request: one parameter, an `Array of DATA` of 32 bytes each.
-  | [hashes] => array "hashes" (fixed "block hash" 32) hashes
+  | [hashes] => array "hashes" (fixedBytes "block hash" 32) hashes
   -- Any other parameters are `-32602`, invalid params, by the table of errors.
   | _ => invalid s!"params: got {params.length}, expected 1"
 

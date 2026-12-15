@@ -7,6 +7,7 @@ import EthLib.Cryptography.Proofs.Bls.AggregatePerm
 import EthLib.Consensus.Proofs.Gossip.Attestation
 import EthLib.Consensus.Proofs.HonestValidator
 import EthLib.Consensus.Proofs.HonestPqContracts
+import EthLib.Consensus.Proofs.Transition.Block
 import EthLib.Base.Proofs.Forall2
 import Mathlib.Data.List.Sort
 
@@ -50,7 +51,7 @@ theorem sign_of_getAttestationSignature {config : Config} {state : BeaconState p
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain)
     (rooted : computeSigningRoot data domain = .ok root)
     (signed : getAttestationSignature config state data key = .ok signature) :
-    Signatures.sign key (Base.packBytes root) = .ok signature := by
+    Signatures.sign key (Base.bytesOfVector root) = .ok signature := by
   unfold getAttestationSignature signAtEpoch at signed
   obtain ⟨domain', domained', signed⟩ := bind_ok_iff.mp signed
   rw [mapError_ok_iff, domained, Except.ok.injEq] at domained'
@@ -62,9 +63,75 @@ theorem sign_of_getAttestationSignature {config : Config} {state : BeaconState p
 
 /-- An attestation passes its indexed check when its signature verifies under its signers' keys.
 
-Its attesters must permute distinct signers, whose keys the registry holds.
+Its attesters must permute signers, whose keys the registry holds.
 
 The signature must verify under those keys, on the signing root of the data.
+
+This holds before PQ, while attestations carry a BLS signature. -/
+theorem isValidIndexedAttestation_of_fastAggregateVerify_pubkeys {config : Config}
+    {state : BeaconState preset fork} {data : AttestationData}
+    {attestation : Attestation preset fork} {indices signers : List ValidatorIndex}
+    {pubkey : ValidatorIndex → BLSPubkey} {domain : Domain} {root : Root}
+    (before : fork < .pq)
+    (computed : getAttestingIndices config state attestation = .ok indices)
+    (sameData : attestation.data = data) (permuted : indices.Perm signers)
+    (nonempty : signers ≠ [])
+    (registered : ∀ index ∈ signers, ∃ validator,
+      getValidator state index = .ok validator ∧ validator.pubkey = pubkey index)
+    (domained :
+      getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain)
+    (rooted : computeSigningRoot data domain = .ok root)
+    (verifies : Signatures.fastAggregateVerify (signers.map pubkey).toArray
+      (Base.bytesOfVector root) (attestation.signature before) = true) :
+    ∃ indexed, getIndexedAttestation config state attestation (.absent before) = .ok indexed ∧
+      isValidIndexedAttestation config .bls state indexed = .ok true := by
+  obtain ⟨indexed, indexedOf, sameIndices, indexedData, indexedSignature, -⟩ :=
+    getIndexedAttestation_of_getAttestingIndices (.absent before) computed
+  -- The indexed attestation sorts its validator indices before reading their keys.
+  have ordered := getAttestingIndices_sorted computed
+  have fixed : indices = sortedSet indices :=
+    ordered.eq_of_mem_iff (sortedSet_sorted _) fun _ => mem_sortedSet.symm
+  have nonemptyIndices : indices ≠ [] := by
+    intro empty
+    exact nonempty (empty ▸ permuted.symm).eq_nil
+  have keysOf : indices.toArray.mapM (fun index => do
+      return (← liftAccessor (getValidator state index)).pubkey) =
+        .ok ((indices.map pubkey).toArray) := by
+    rw [Array.mapM_eq_mapM_toList]
+    have mapped := mapM_eq_ok_map (xs := indices)
+      (f := fun index => do
+        return (← liftAccessor (getValidator state index)).pubkey)
+      (g := pubkey) fun index member => by
+        obtain ⟨validator, found, owned⟩ :=
+          registered index (permuted.mem_iff.mp member)
+        simp only [found, liftAccessor, Except.mapError, bind, Except.bind, pure, Except.pure,
+          owned]
+    rw [mapped]
+    rfl
+  -- In that order, the keys are a permutation of the signers' keys.
+  --
+  -- Fast aggregate verification does not depend on that order.
+  have verifiesSorted : Signatures.fastAggregateVerify ((indices.map pubkey).toArray)
+      (Base.bytesOfVector root) (attestation.signature before) = true :=
+    (Signatures.fastAggregateVerify_perm (permuted.map pubkey) _ _).trans verifies
+  refine ⟨indexed, indexedOf, ?_⟩
+  unfold isValidIndexedAttestation
+  have readIndices : indexed.attestingIndices.data.toList = indices := by
+    rw [sameIndices]
+  rw [readIndices]
+  have passes : ¬ (indices = [] ∨ indices ≠ sortedSet indices) := by
+    intro bad
+    rcases bad with empty | unsorted
+    · exact nonemptyIndices empty
+    · exact unsorted fixed
+  rw [ite_eq_right passes, dite_eq_left before, keysOf]
+  simpa only [indexedData, sameData, domained, rooted, liftAccessor, liftSsz, Except.mapError,
+    bind, Except.bind, pure, Except.pure, SignatureChecks.bls, indexedSignature]
+    using congrArg (Except.ok (ε := TransitionError)) verifiesSorted
+
+/-- An attestation passes its indexed check when its signature verifies under its signers' keys.
+
+Here the registered key of each signer is the public key of its secret key.
 
 This holds before PQ, while attestations carry a BLS signature. -/
 theorem isValidIndexedAttestation_of_fastAggregateVerify {config : Config}
@@ -81,55 +148,56 @@ theorem isValidIndexedAttestation_of_fastAggregateVerify {config : Config}
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain)
     (rooted : computeSigningRoot data domain = .ok root)
     (verifies : Signatures.fastAggregateVerify ((signers.map key).map Signatures.skToPk).toArray
-      (Base.packBytes root) (attestation.signature before) = true) :
+      (Base.bytesOfVector root) (attestation.signature before) = true) :
     ∃ indexed, getIndexedAttestation config state attestation (.absent before) = .ok indexed ∧
-      isValidIndexedAttestation config .bls state indexed = .ok true := by
-  obtain ⟨indexed, indexedOf, sameIndices, indexedData, indexedSignature, -⟩ :=
+      isValidIndexedAttestation config .bls state indexed = .ok true :=
+  isValidIndexedAttestation_of_fastAggregateVerify_pubkeys (pubkey := fun index =>
+    Signatures.skToPk (key index)) before computed sameData permuted nonempty registered domained
+    rooted (by simpa only [List.map_map, Function.comp_def] using verifies)
+
+/-- With the BLS checks, an indexed attestation that passes its check has a signature that verifies.
+
+Its attesters are nonempty, and the registry holds the key of each.
+
+The signature verifies under their keys, in their order, on the signing root of the data.
+
+This holds before PQ, while attestations carry a BLS signature. -/
+theorem fastAggregateVerify_of_isValidIndexedAttestation {config : Config}
+    {state : BeaconState preset fork} {attestation : Attestation preset fork}
+    {indexed : IndexedAttestation preset fork} (before : fork < .pq)
+    (indexedOk : getIndexedAttestation config state attestation (.absent before) = .ok indexed)
+    (valid : isValidIndexedAttestation config .bls state indexed = .ok true) :
+    ∃ indices pubkeys domain root, getAttestingIndices config state attestation = .ok indices ∧
+      indices ≠ [] ∧
+      List.Forall₂ (fun index pubkey => ∃ validator,
+        getValidator state index = .ok validator ∧ validator.pubkey = pubkey) indices pubkeys ∧
+      getDomain config state DOMAIN_BEACON_ATTESTER (some attestation.data.target.epoch) =
+        .ok domain ∧
+      computeSigningRoot attestation.data domain = .ok root ∧
+      Signatures.fastAggregateVerify pubkeys.toArray (Base.bytesOfVector root)
+          (attestation.signature before) =
+        true := by
+  obtain ⟨indices, computed, indexedOk⟩ := bind_ok_iff.mp indexedOk
+  obtain ⟨indexed', indexedOk', sameIndices, indexedData, indexedSignature, -⟩ :=
     getIndexedAttestation_of_getAttestingIndices (.absent before) computed
-  -- The indexed attestation sorts its validator indices before reading their keys.
-  have ordered := getAttestingIndices_sorted computed
-  have fixed : indices = sortedSet indices :=
-    ordered.eq_of_mem_iff (sortedSet_sorted _) fun _ => mem_sortedSet.symm
-  have nonemptyIndices : indices ≠ [] := by
-    intro empty
-    exact nonempty (empty ▸ permuted.symm).eq_nil
-  have keysOf : indices.toArray.mapM (fun index => do
-      return (← liftAccessor (getValidator state index)).pubkey) =
-        .ok ((indices.map fun index => Signatures.skToPk (key index)).toArray) := by
-    rw [Array.mapM_eq_mapM_toList]
-    have mapped := mapM_eq_ok_map (xs := indices)
-      (f := fun index => do
-        return (← liftAccessor (getValidator state index)).pubkey)
-      (g := fun index => Signatures.skToPk (key index)) fun index member => by
-        obtain ⟨validator, found, owned⟩ :=
-          registered index (permuted.mem_iff.mp member)
-        simp only [found, liftAccessor, Except.mapError, bind, Except.bind, pure, Except.pure,
-          owned]
-    rw [mapped]
-    rfl
-  -- In that order, the keys are a permutation of the signers' keys in the order of their votes.
-  --
-  -- Fast aggregate verification does not depend on that order.
-  have permutes := Signatures.fastAggregateVerify_skToPk_perm (permuted.map key)
-    (Base.packBytes root) (attestation.signature before)
-  have verifiesSorted : Signatures.fastAggregateVerify
-      ((indices.map fun index => Signatures.skToPk (key index)).toArray)
-      (Base.packBytes root) (attestation.signature before) = true := by
-    simpa only [List.map_map, Function.comp_def] using permutes.trans verifies
-  refine ⟨indexed, indexedOf, ?_⟩
-  unfold isValidIndexedAttestation
-  have readIndices : indexed.attestingIndices.data.toList = indices := by
-    rw [sameIndices]
-  rw [readIndices]
-  have passes : ¬ (indices = [] ∨ indices ≠ sortedSet indices) := by
-    intro bad
-    rcases bad with empty | unsorted
-    · exact nonemptyIndices empty
-    · exact unsorted fixed
-  rw [ite_eq_right passes, dite_eq_left before, keysOf]
-  simpa only [indexedData, sameData, domained, rooted, liftAccessor, liftSsz, Except.mapError,
-    bind, Except.bind, pure, Except.pure, SignatureChecks.bls, indexedSignature]
-    using congrArg (Except.ok (ε := TransitionError)) verifiesSorted
+  obtain rfl : indexed = indexed' := by
+    unfold getIndexedAttestation at indexedOk'
+    rw [computed, ok_bind] at indexedOk'
+    exact Except.ok.inj (indexedOk.symm.trans indexedOk')
+  -- The check passes on nonempty indices, and on a signature under the keys of those indices.
+  have nonempty := (isValidIndexedAttestation_indices valid).1
+  obtain ⟨pubkeys, domain, root, keysOk, domained, rooted, verifies⟩ :=
+    isValidIndexedAttestation_signature before valid
+  rw [sameIndices, List.toList_toArray] at nonempty keysOk
+  rw [indexedData] at domained rooted
+  rw [indexedSignature] at verifies
+  rw [Array.mapM_eq_mapM_toList, List.toList_toArray] at keysOk
+  obtain ⟨keys, keysOk', rfl⟩ := map_ok_iff.mp keysOk
+  refine ⟨indices, keys, domain, root, computed, nonempty, ?_, domained, rooted,
+    by simpa only [SignatureChecks.bls, Array.toArray_toList] using verifies⟩
+  refine List.mapM_eq_ok_iff_forall₂.mp keysOk' |>.imp fun index pubkey step => ?_
+  obtain ⟨validator, found, named⟩ := bind_ok_iff.mp step
+  exact ⟨validator, mapError_ok_iff.mp found, Except.ok.inj named⟩
 
 /-- Attesters that permute distinct honest signers give an indexed form that passes its check.
 
@@ -148,7 +216,8 @@ private theorem indexed_attestation_of_aggregate {config : Config}
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain)
     (rooted : computeSigningRoot data domain = .ok root)
     (signed : List.Forall₂ (fun secret signature =>
-      Signatures.sign secret (Base.packBytes root) = .ok signature) (signers.map key) signatures)
+      Signatures.sign secret (Base.bytesOfVector root) = .ok signature)
+          (signers.map key) signatures)
     (sum : ((signers.map key).map (·.val)).sum ≠ 0)
     (aggregated : Signatures.aggregate signatures.toArray =
       .ok (attestation.signature before)) :
@@ -208,7 +277,7 @@ theorem isValidIndexedAttestation_constructAggregate {config : Config}
   obtain ⟨_, _, _, _, _, signedOne⟩ := constructAttestation_spec made
   obtain ⟨domain, root, domained, rooted⟩ := attestation_signing_root signedOne
   have signed : List.Forall₂ (fun secret signature =>
-      Signatures.sign secret (Base.packBytes root) = .ok signature)
+      Signatures.sign secret (Base.bytesOfVector root) = .ok signature)
       (signers.map key) ((attestations.filter (·.data = data)).map (·.signature bls)) := by
     rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
     exact honest.imp fun _ _ made =>
@@ -571,7 +640,7 @@ theorem isValidIndexedAttestation_constructAggregateOfSingleAttestations {config
   obtain ⟨_, _, _, signedOne, -⟩ := constructSingleAttestation_spec made
   obtain ⟨domain, root, domained, rooted⟩ := attestation_signing_root (signedOne before)
   have signed : List.Forall₂ (fun secret signature =>
-      Signatures.sign secret (Base.packBytes root) = .ok signature)
+      Signatures.sign secret (Base.bytesOfVector root) = .ok signature)
       (signers.map key) ((committeeSingles data committeeIndex singles).map
           (·.signature before)) := by
     rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
@@ -597,7 +666,7 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
     {signed : SignedAggregateAndProof preset fork} {index : CommitteeIndex}
     {currentTimeMs : UInt64} {root : Root} {committee : Array ValidatorIndex}
     {participants : List ValidatorIndex} {aggregator : Validator} {selected byAggregator : Bool}
-    {time ancestry : ValidationResult}
+    {time ancestry : ValidationResult} {current : BeaconState preset fork}
     (honest : List.Forall₂ (fun validatorIndex attestation =>
       constructAttestation config state before data validatorIndex (key validatorIndex) =
         .ok attestation) signers (attestations.filter (·.data = data)))
@@ -609,6 +678,7 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
     (built : constructAggregate config state before data attestations =
       .ok signed.message.aggregate)
     (rootOf : SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
+    (atHead : store.headState config fork .bls = .ok current)
     (head : store.voteState config fork .bls signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
     (clock : voteTimeOutcome config fork store signed.message.aggregate.data.slot currentTimeMs
@@ -633,10 +703,11 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
           seen.aggregatorEpochs ∧
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blocks ∧
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blockStates ∧
-        index < getCommitteeCountPerSlot config state signed.message.aggregate.data.target.epoch ∧
+        index < getCommitteeCountPerSlot config current signed.message.aggregate.data.target.epoch ∧
         time = accept ∧
         signed.message.aggregate.data.target.epoch =
           computeEpochAtSlot preset signed.message.aggregate.data.slot ∧
+        index < getCommitteeCountPerSlot config state signed.message.aggregate.data.target.epoch ∧
         signed.message.aggregate.aggregationBits.bits.size = committee.size ∧
         participants ≠ [] ∧
           isAggregator committee.size (signed.message.selectionProof bls) = true ∧
@@ -644,7 +715,7 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
         ancestry = accept := by
   obtain ⟨indexed, indexedOf, signature⟩ :=
     isValidIndexedAttestation_constructAggregate honest distinct registered sum built
-  simpa using validateAggregateInCommittee_eq_accept bls rootOf head clock committeeOf
+  simpa using validateAggregateInCommittee_eq_accept bls rootOf atHead head clock committeeOf
     participantsOf found selectedOf signedOf indexedOf signature ancestryOf
 
 /-- The topic's committee check accepts an honest aggregate exactly when its other checks pass.
@@ -665,7 +736,7 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
     {signed : SignedAggregateAndProof preset fork} {index : CommitteeIndex}
     {currentTimeMs : UInt64} {root : Root} {committee : Array ValidatorIndex}
     {participants : List ValidatorIndex} {aggregator : Validator} {selected byAggregator : Bool}
-    {time ancestry : ValidationResult}
+    {time ancestry : ValidationResult} {current : BeaconState preset fork}
     (honest : List.Forall₂ (fun validatorIndex single =>
       constructSingleAttestation config state prover data committeeIndex validatorIndex
         (fun _ => key validatorIndex) (xmssKey validatorIndex) (leafIndex validatorIndex) =
@@ -679,6 +750,7 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
     (built : constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .ok signed.message.aggregate)
     (rootOf : SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
+    (atHead : store.headState config fork .bls = .ok current)
     (head : store.voteState config fork .bls signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
     (clock : voteTimeOutcome config fork store signed.message.aggregate.data.slot currentTimeMs
@@ -703,10 +775,11 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
           seen.aggregatorEpochs ∧
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blocks ∧
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blockStates ∧
-        index < getCommitteeCountPerSlot config state signed.message.aggregate.data.target.epoch ∧
+        index < getCommitteeCountPerSlot config current signed.message.aggregate.data.target.epoch ∧
         time = accept ∧
         signed.message.aggregate.data.target.epoch =
           computeEpochAtSlot preset signed.message.aggregate.data.slot ∧
+        index < getCommitteeCountPerSlot config state signed.message.aggregate.data.target.epoch ∧
         signed.message.aggregate.aggregationBits.bits.size = committee.size ∧
         participants ≠ [] ∧
           isAggregator committee.size (signed.message.selectionProof bls) = true ∧
@@ -719,7 +792,7 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
       (fun _ => registered) (fun _ => sum) (fun pq => (never pq).elim)
       (fun pq => (never pq).elim) built
       (fun pq => (never pq).elim)).1 bls
-  simpa using validateAggregateInCommittee_eq_accept bls rootOf head clock committeeOf
+  simpa using validateAggregateInCommittee_eq_accept bls rootOf atHead head clock committeeOf
     participantsOf found selectedOf signedOf indexedOf signature ancestryOf
 
 /-- From PQ gossip accepts the aggregator and the STARK proof of an honest aggregate.

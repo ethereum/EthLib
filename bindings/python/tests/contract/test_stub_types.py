@@ -6,7 +6,8 @@ from ethlib import consensus, engine
 from ethlib.consensus import ApiAnswer, ApiQuery, DepositTree, ForkChoiceStep
 from ethlib.cryptography import _native
 from ethlib.execution import blocks, rpc
-from ethlib.networking import discv5
+from ethlib.networking import discv5, dnsdisc
+from ethlib.networking.libp2p._types import MplexFrameValue
 from ethlib.networking.quic import handshake
 
 # Only the type checker reads these calls; typing.assert_type is missing on Python 3.10.
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
             list[ApiAnswer],
         )
         assert_type(_native.consensus_deposit_tree_new(), DepositTree)
+        assert_type(_native.mplex_decode(b""), tuple[MplexFrameValue, bytes])
 
         # Each of these fails at run time, so each must stay a type error.
         # A misspelled constant does not exist.
@@ -46,6 +48,8 @@ if TYPE_CHECKING:
         _native.bls_sign(secret_key=b"", message=b"")  # ty: ignore[positional-only-parameter-as-kwarg]
         # A state is not a configuration.
         _native.quic_tls_server_step(state, config, message)  # ty: ignore[invalid-argument-type]
+        # An mplex flag is one of the seven names of Flag Values.
+        _native.mplex_encode({"stream_id": 0, "flag": "open", "data": b""})  # ty: ignore[invalid-argument-type]
 
     def check_records(steps: list[ForkChoiceStep]) -> None:
         # A packet and a message are told apart by their flag and their type.
@@ -56,6 +60,17 @@ if TYPE_CHECKING:
         message = discv5.decode_message(b"")
         if message["type"] == 4:
             assert_type(message["records"], list[bytes | None])
+        # An entry is told apart by its type.
+        entry = dnsdisc.parse_entry("enrtree-branch:")
+        assert_type(entry, dnsdisc.Entry)
+        if entry["type"] == "root":
+            assert_type(entry["seq"], int)
+        elif entry["type"] == "branch":
+            assert_type(entry["hashes"], list[bytes])
+        elif entry["type"] == "link":
+            assert_type(entry["key"], bytes)
+        else:
+            assert_type(entry["record"], bytes)
         assert_type(discv5.read_whoareyou(b"", b"")["challenge_data"], bytes)
         assert_type(discv5.open_handshake(b"", b"", b"", b"", b"")["keys"], discv5.SessionKeys)
         # A read of the store is told apart from a fast confirmation by its head.

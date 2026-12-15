@@ -8,7 +8,7 @@ public import EthLib.Consensus.Proofs.DataAvailability.Custody
 
 A node samples at least `SAMPLES_PER_SLOT` groups, and at least as many as it custodies.
 
-Every custody column of a node is among the columns that it samples.
+A node samples every column that it custodies, and every column that a smaller count samples.
 
 That holds whatever the fuel of each search for groups.
 
@@ -16,7 +16,7 @@ A node samples the sampling size's worth of columns, all distinct.
 
 On mainnet a node with the minimum custody of 4 groups samples 8 groups, so 8 columns.
 
-A node that custodies every group samples every column, whatever its ID and its fuel.
+On mainnet, a node that custodies every group samples every column, whatever its ID and its fuel.
 -/
 
 @[expose] public section
@@ -35,6 +35,13 @@ theorem le_samplingSize (custodyGroupCount : UInt64) :
     custodyGroupCount ≤ samplingSize config custodyGroupCount :=
   Std.right_le_max
 
+/-- A node with a larger custody group count samples at least as many groups. -/
+theorem samplingSize_mono {custodyGroupCount custodyGroupCount' : UInt64}
+    (leCount : custodyGroupCount ≤ custodyGroupCount') :
+    samplingSize config custodyGroupCount ≤ samplingSize config custodyGroupCount' :=
+  Std.max_le_iff.mpr ⟨samplesPerSlot_le_samplingSize custodyGroupCount',
+    UInt64.le_trans leCount (le_samplingSize custodyGroupCount')⟩
+
 /-- Every custody column of a node is among the columns that it samples.
 
 The two searches for groups may run with different fuel. -/
@@ -42,16 +49,8 @@ theorem custodyColumns_subset_samplingColumns {preset : Preset} {nodeId : NodeID
     {custodyGroupCount : UInt64} {fuel fuel' : Nat} {custody sampled : List ColumnIndex}
     (custodied : getCustodyColumns config preset nodeId custodyGroupCount fuel = .ok custody)
     (sampling : getSamplingColumns config preset nodeId custodyGroupCount fuel' = .ok sampled) :
-    ∀ column ∈ custody, column ∈ sampled := by
-  intro column member
-  obtain ⟨groups, chosen⟩ := getCustodyColumns_groups custodied
-  obtain ⟨groups', chosen'⟩ := getCustodyColumns_groups sampling
-  obtain ⟨group, mem, groupColumns, found, inGroup⟩ :=
-    (mem_getCustodyColumns custodied chosen column).mp member
-  -- The search for more groups keeps every group that the search for fewer found.
-  have kept := getCustodyGroups_mono (le_samplingSize custodyGroupCount) chosen chosen' group mem
-  exact (mem_getCustodyColumns sampling chosen' column).mpr
-    ⟨group, kept, groupColumns, found, inGroup⟩
+    ∀ column ∈ custody, column ∈ sampled :=
+  getCustodyColumns_mono (le_samplingSize custodyGroupCount) custodied sampling
 
 /-- A column is sampled exactly when a sampled group has it. -/
 theorem mem_getSamplingColumns {preset : Preset} {nodeId : NodeID} {custodyGroupCount : UInt64}
@@ -63,6 +62,17 @@ theorem mem_getSamplingColumns {preset : Preset} {nodeId : NodeID} {custodyGroup
       computeColumnsForCustodyGroup config preset group = .ok groupColumns ∧
         column ∈ groupColumns :=
   mem_getCustodyColumns sampling chosen column
+
+/-- A node that custodies more groups samples every column that it samples with fewer.
+
+Both samplings must succeed, and the two searches for groups may run with different fuel. -/
+theorem getSamplingColumns_mono {preset : Preset} {nodeId : NodeID}
+    {custodyGroupCount custodyGroupCount' : UInt64} {fuel fuel' : Nat}
+    {sampled sampled' : List ColumnIndex} (leCount : custodyGroupCount ≤ custodyGroupCount')
+    (sampling : getSamplingColumns config preset nodeId custodyGroupCount fuel = .ok sampled)
+    (sampling' : getSamplingColumns config preset nodeId custodyGroupCount' fuel' = .ok sampled') :
+    ∀ column ∈ sampled, column ∈ sampled' :=
+  getCustodyColumns_mono (samplingSize_mono leCount) sampling sampling'
 
 /-- A node samples `max(SAMPLES_PER_SLOT, custodyGroupCount)` groups' worth of columns.
 
@@ -154,5 +164,20 @@ theorem exists_getSamplingColumns_eq_ok_iff {preset : Preset} {nodeId : NodeID}
           (samplingSize config custodyGroupCount).toNat ≤
             (custodyScan config fuel nodeId []).length :=
   exists_getCustodyColumns_eq_ok_iff.trans exists_getCustodyGroups_eq_ok_iff
+
+/-- Below `NUMBER_OF_CUSTODY_GROUPS` samples, the sampling fuel also finds the custody columns. -/
+theorem exists_getCustodyColumns_eq_ok_of_getSamplingColumns {preset : Preset}
+    {nodeId : NodeID} {custodyGroupCount : UInt64} {fuel : Nat} {sampled : List ColumnIndex}
+    (fewer : config.SAMPLES_PER_SLOT < config.NUMBER_OF_CUSTODY_GROUPS)
+    (sampling : getSamplingColumns config preset nodeId custodyGroupCount fuel = .ok sampled) :
+    ∃ custody, getCustodyColumns config preset nodeId custodyGroupCount fuel = .ok custody := by
+  obtain ⟨groups, found⟩ := getCustodyColumns_groups sampling
+  refine exists_getCustodyColumns_eq_ok_iff.mpr
+    (exists_getCustodyGroups_eq_ok_of_le (le_samplingSize custodyGroupCount) (fun all => ?_) found)
+  -- Only the custody count can make the sampling size reach the number of groups.
+  rw [samplingSize, UInt64.max_def] at all ⊢
+  split at all
+  · next atLeast => rw [ite_eq_left atLeast]
+  · exact absurd all (UInt64.ne_of_lt fewer)
 
 end EthLib.Consensus.DataAvailability

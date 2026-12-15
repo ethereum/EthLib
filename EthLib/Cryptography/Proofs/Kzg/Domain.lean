@@ -68,32 +68,33 @@ Here `ω` is a primitive `n`-th root of unity.
 The power-of-two hypothesis is an equation, so the lemma applies directly to width constants.
 
 An example is `FIELD_ELEMENTS_PER_BLOB`, with `hnk := field_elements_per_blob_eq_two_pow`. -/
-theorem getElem_rootsOfUnityBrp {n k : Nat} (hnk : n = 2 ^ k) (i : Nat)
-    (h : i < (rootsOfUnityBrp n).size) :
-    (rootsOfUnityBrp n)[i] = domainRoot n ^ reverseBits i n := by
+theorem getElem_rootsOfUnityBrp {n k : Nat} {hn : IsBitReversalSize n} (hnk : n = 2 ^ k) (i : Nat)
+    (h : i < (rootsOfUnityBrp n hn).size) :
+    (rootsOfUnityBrp n hn)[i] = domainRoot n ^ reverseBits i n := by
   subst hnk
   have hrev : reverseBits i (2 ^ k) < (computeRootsOfUnity (2 ^ k)).size := by
     rw [size_computeRootsOfUnity]
     exact reverseBits_lt_two_pow i k
-  have hsize : i < (bitReversalPermutation (computeRootsOfUnity (2 ^ k))).size := h
-  show (bitReversalPermutation (computeRootsOfUnity (2 ^ k)))[i] = _
+  have hsize : i < (bitReversalPermutation (computeRootsOfUnity (2 ^ k))
+      (by rwa [size_computeRootsOfUnity])).size := h
+  show (bitReversalPermutation (computeRootsOfUnity (2 ^ k)) _)[i]'hsize = _
   rw [getElem_bitReversalPermutation, size_computeRootsOfUnity,
       getElem!_pos (computeRootsOfUnity (2 ^ k)) (reverseBits i (2 ^ k)) hrev,
       getElem_computeRootsOfUnity]
 
 /-- The bit-reversed domain has no repeated elements. -/
-theorem getElem_rootsOfUnityBrp_inj {n k : Nat} (hnk : n = 2 ^ k)
+theorem getElem_rootsOfUnityBrp_inj {n k : Nat} {hn : IsBitReversalSize n} (hnk : n = 2 ^ k)
     (hdvd : n ∣ BLS_MODULUS - 1) {i j : Nat}
     (hi : i < n) (hj : j < n)
-    (h : (rootsOfUnityBrp n)[i]! = (rootsOfUnityBrp n)[j]!) :
+    (h : (rootsOfUnityBrp n hn)[i]! = (rootsOfUnityBrp n hn)[j]!) :
     i = j := by
   subst hnk
-  have hsi : i < (rootsOfUnityBrp (2 ^ k)).size := by
+  have hsi : i < (rootsOfUnityBrp (2 ^ k) hn).size := by
     rwa [size_rootsOfUnityBrp]
-  have hsj : j < (rootsOfUnityBrp (2 ^ k)).size := by
+  have hsj : j < (rootsOfUnityBrp (2 ^ k) hn).size := by
     rwa [size_rootsOfUnityBrp]
-  rw [getElem!_pos (rootsOfUnityBrp (2 ^ k)) i hsi,
-      getElem!_pos (rootsOfUnityBrp (2 ^ k)) j hsj,
+  rw [getElem!_pos (rootsOfUnityBrp (2 ^ k) hn) i hsi,
+      getElem!_pos (rootsOfUnityBrp (2 ^ k) hn) j hsj,
       getElem_rootsOfUnityBrp rfl, getElem_rootsOfUnityBrp rfl] at h
   have hrev := (isPrimitiveRoot_domainRoot hdvd).pow_inj
     (reverseBits_lt_two_pow i k) (reverseBits_lt_two_pow j k) h
@@ -103,9 +104,9 @@ theorem getElem_rootsOfUnityBrp_inj {n k : Nat} (hnk : n = 2 ^ k)
 /-- The bit-reversed domain enumerates exactly the `2 ^ k`-th roots of unity.
 
 So `z` occurs in it iff `z ^ (2 ^ k) = 1`. -/
-theorem mem_rootsOfUnityBrp {n k : Nat} (hnk : n = 2 ^ k)
+theorem mem_rootsOfUnityBrp {n k : Nat} {hn : IsBitReversalSize n} (hnk : n = 2 ^ k)
     (hdvd : n ∣ BLS_MODULUS - 1) (z : Fr) :
-    z ∈ rootsOfUnityBrp n ↔ z ^ n = 1 := by
+    z ∈ rootsOfUnityBrp n hn ↔ z ^ n = 1 := by
   subst hnk
   have hprim := isPrimitiveRoot_domainRoot hdvd
   constructor
@@ -131,21 +132,21 @@ theorem mem_rootsOfUnityBrp {n k : Nat} (hnk : n = 2 ^ k)
 
 If `idxOf?` answers `some i`, then `i` is in range and `z` is element `i` of the domain.
 
-Generic in the domain size (no power-of-two hypothesis needed). -/
-theorem idxOf?_rootsOfUnityBrp_eq_some {n : Nat} {z : Fr} {i : Nat}
-    (h : (rootsOfUnityBrp n).idxOf? z = some i) :
-    i < n ∧ (rootsOfUnityBrp n)[i]! = z := by
+It holds at every size the bit-reversal permutation takes, with no root-of-unity hypothesis. -/
+theorem idxOf?_rootsOfUnityBrp_eq_some {n : Nat} {hn : IsBitReversalSize n} {z : Fr} {i : Nat}
+    (h : (rootsOfUnityBrp n hn).idxOf? z = some i) :
+    i < n ∧ (rootsOfUnityBrp n hn)[i]! = z := by
   rw [← Array.idxOf?_toList] at h
   obtain ⟨hlen, heq, -⟩ := List.idxOf?_eq_some_iff.mp h
-  have hsize : i < (rootsOfUnityBrp n).size := by simpa using hlen
+  have hsize : i < (rootsOfUnityBrp n hn).size := by simpa using hlen
   refine ⟨by simpa using hsize, ?_⟩
-  rw [getElem!_pos (rootsOfUnityBrp n) i hsize]
+  rw [getElem!_pos (rootsOfUnityBrp n hn) i hsize]
   simpa using heq
 
 /-- A domain miss means `z` is not an `n`-th root of unity: `z^n ≠ 1`. -/
-theorem pow_ne_one_of_idxOf?_eq_none {n k : Nat} (hnk : n = 2 ^ k)
+theorem pow_ne_one_of_idxOf?_eq_none {n k : Nat} {hn : IsBitReversalSize n} (hnk : n = 2 ^ k)
     (hdvd : n ∣ BLS_MODULUS - 1) {z : Fr}
-    (h : (rootsOfUnityBrp n).idxOf? z = none) :
+    (h : (rootsOfUnityBrp n hn).idxOf? z = none) :
     z ^ n ≠ 1 := fun hpow =>
   Array.idxOf?_eq_none_iff.mp h ((mem_rootsOfUnityBrp hnk hdvd z).mpr hpow)
 
@@ -153,13 +154,13 @@ theorem pow_ne_one_of_idxOf?_eq_none {n k : Nat} (hnk : n = 2 ^ k)
 
 That is `z - D[i] ≠ 0` for every in-range `i`.
 
-The lemma is generic in the domain size. -/
-theorem sub_getElem_ne_zero_of_idxOf?_eq_none {n : Nat} {z : Fr}
-    (h : (rootsOfUnityBrp n).idxOf? z = none) {i : Nat} (hi : i < n) :
-    z - (rootsOfUnityBrp n)[i]! ≠ 0 := by
-  have hsi : i < (rootsOfUnityBrp n).size := by rwa [size_rootsOfUnityBrp]
-  have hz : z ∉ rootsOfUnityBrp n := Array.idxOf?_eq_none_iff.mp h
-  rw [getElem!_pos (rootsOfUnityBrp n) i hsi]
+It holds at every size the bit-reversal permutation takes. -/
+theorem sub_getElem_ne_zero_of_idxOf?_eq_none {n : Nat} {hn : IsBitReversalSize n} {z : Fr}
+    (h : (rootsOfUnityBrp n hn).idxOf? z = none) {i : Nat} (hi : i < n) :
+    z - (rootsOfUnityBrp n hn)[i]! ≠ 0 := by
+  have hsi : i < (rootsOfUnityBrp n hn).size := by rwa [size_rootsOfUnityBrp]
+  have hz : z ∉ rootsOfUnityBrp n hn := Array.idxOf?_eq_none_iff.mp h
+  rw [getElem!_pos (rootsOfUnityBrp n hn) i hsi]
   exact sub_ne_zero_of_ne fun hzeq =>
     hz (hzeq ▸ Array.mem_iff_getElem.mpr ⟨i, hsi, rfl⟩)
 

@@ -684,8 +684,7 @@ theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter] (n : Nat) :
       refine NoMiss.of_ne fun c h => ?_
       have start : HasCodes (startState fork message state) ∧
           (.hegota ≤ fork → PendingCodesValid (startState fork message state)) := by
-        unfold startState
-        split
+        rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
         · exact ⟨hasCodes_touchAccount _ available,
             fun hf => pendingCodesValid_touchAccount _ (pending hf)⟩
         · exact ⟨available, pending⟩
@@ -739,20 +738,14 @@ theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter] (n : Nat) :
       fun message state substate meter held hn available pending c h => ?_⟩
     rw [processCreateMessage_unfold] at h
     rcases Base.bind_eq_error h with hp | ⟨prepared, hprep, h⟩
-    · unfold prepareCreation at hp
-      split at hp
-      · exact NoMiss.ne (NoMiss.mapError_state (incrementNonce_ne_missingCode _ _)) c hp
-      · cases hp
+    · exact absurd hp prepareCreation_ne_error
     have marked : HasCodes ((state.destroyStorage message.currentTarget).markAccountCreated
         message.currentTarget) := hasCodes_of_getCode (fun _ => rfl) (fun _ => .inl rfl) available
     have ready : HasCodes prepared ∧ (.hegota ≤ fork → PendingCodesValid prepared) := by
-      unfold prepareCreation at hprep
-      split at hprep
-      · have hn := Base.mapError_ok_iff.mp hprep
-        exact ⟨hasCodes_incrementNonce hn marked,
+      rcases prepareCreation_eq_ok hprep with ⟨-, hn⟩ | ⟨-, rfl⟩
+      · exact ⟨hasCodes_incrementNonce hn marked,
           fun hf => pendingCodesValid_modifyState hn (pending hf)⟩
-      · cases hprep
-        exact ⟨marked, pending⟩
+      · exact ⟨marked, pending⟩
     rcases Base.bind_eq_error h with hm | ⟨⟨evm, used⟩, hrun, h⟩
     · exact NoMiss.ne (call message prepared substate meter held hn ready.1 ready.2) c hm
     dsimp only at h

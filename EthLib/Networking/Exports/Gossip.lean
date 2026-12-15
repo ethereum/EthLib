@@ -157,8 +157,8 @@ derive_py RouterState
 derive_py_laws RouterState
 derive_py ScoreEvent
 derive_py_laws ScoreEvent
-derive_py Out
-derive_py_laws Out
+derive_py RouterOutput
+derive_py_laws RouterOutput
 
 /-- The gossipsub parameters, from the slot duration in milliseconds and the slots per epoch.
 
@@ -208,7 +208,7 @@ One rule for every message fits a router whose topics all carry digests of forks
 Phase 0 has one rule, and every fork from Altair on has another. -/
 def receiveRpcOf (args : String × UInt64 × GossipsubParameters × ClientChoices × Nat × Nat ×
     List (PeerId × Standing) × List (MessageId × ValidationResult) × Nat × PeerId × Rpc ×
-    RouterState) : Result (RouterState × Out) := do
+    RouterState) : Result (RouterState × RouterOutput) := do
   let (fork, maxPayloadSize, p, c, backoffMs, pruneBackoffMs, standings, results, now, src, rpc,
     s) := args
   let fork ← forkOfName fork.toUTF8
@@ -237,7 +237,7 @@ The arguments are the parameters, some standings, the time in milliseconds, the 
 
 The mesh takes the first peers of each candidate list. -/
 def joinOf (args : GossipsubParameters × List (PeerId × Standing) × Nat × String × RouterState) :
-    Result (RouterState × Out) := do
+    Result (RouterState × RouterOutput) := do
   let (p, standings, now, topic, s) := args
   return join p Select.first (standingOf standings) now topic s
 
@@ -252,7 +252,7 @@ The arguments are the parameters, the choices, the time in milliseconds, the top
 
 The parameters serve only to check the client choices. -/
 def leaveOf (args : GossipsubParameters × ClientChoices × Nat × String × RouterState) :
-    Result (RouterState × Out) := do
+    Result (RouterState × RouterOutput) := do
   let (p, c, now, topic, s) := args
   let c ← checkChoices p c
   return leave c now topic s
@@ -277,7 +277,8 @@ They are peers of the topic, neither explicit nor below the publish threshold.
 
 Client choices outside the bounds of gossipsub v1.1 are rejected. -/
 def publishOf (args : String × UInt64 × GossipsubParameters × ClientChoices ×
-    List (PeerId × Standing) × Nat × Message × RouterState) : Result (RouterState × Out) := do
+    List (PeerId × Standing) × Nat × Message × RouterState) :
+    Result (RouterState × RouterOutput) := do
   let (fork, maxPayloadSize, p, c, standings, now, m, s) := args
   let fork ← forkOfName fork.toUTF8
   let c ← checkChoices p c
@@ -301,7 +302,7 @@ Every choice among candidate peers takes the first ones, in the order of the can
 
 Client choices outside the bounds of gossipsub v1.1 are rejected. -/
 def heartbeatOf (args : GossipsubParameters × ClientChoices × List PeerId ×
-    List (PeerId × Standing) × Nat × RouterState) : Result (RouterState × Out) := do
+    List (PeerId × Standing) × Nat × RouterState) : Result (RouterState × RouterOutput) := do
   let (p, c, ranking, standings, now, s) := args
   let c ← checkChoices p c
   return heartbeat p c Select.first (rankOf ranking) (standingOf standings) now s

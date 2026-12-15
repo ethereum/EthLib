@@ -10,13 +10,13 @@ public import EthLib.Serialization.Proofs.Ssz.Codec.CanonicalTable
 namespace EthLib.Serialization.Ssz
 
 /-- Whether each slot holds its field in place or points to a body. -/
-private def slotFlags : List Slot → List Bool
+private def slotFlags : List FixedPartSlot → List Bool
   | [] => []
   | .inline _ :: rest => true :: slotFlags rest
   | .body _ :: rest => false :: slotFlags rest
 
 /-- The header bytes represented by already-read slots. -/
-private def slotEncoding : List Slot → Bytes
+private def slotEncoding : List FixedPartSlot → Bytes
   | [] => .empty
   | .inline bytes :: rest => bytes ++ slotEncoding rest
   | .body start :: rest => uintBytes bytesPerOffset start ++ slotEncoding rest
@@ -134,7 +134,8 @@ private theorem takeSlots_reassembles (data : Bytes) (scope : Nat) (bounded : sc
 
 /-- Slots with no bodies are already their own field slices. -/
 private theorem takeSlots_no_bodies (data : Bytes) :
-    ∀ slots, bodyStarts slots = [] → takeSlots data slots [] = .ok (slots.map Slot.held) := by
+    ∀ slots, bodyStarts slots = [] → takeSlots data slots [] = .ok
+        (slots.map FixedPartSlot.held) := by
   intro slots
   -- The absence of body offsets rules out variable slots, leaving only stored inline bytes.
   induction slots with
@@ -143,11 +144,11 @@ private theorem takeSlots_no_bodies (data : Bytes) :
     intro empty
     cases slot with
     | inline bytes =>
-      simp [takeSlots, ih empty, Slot.held, Bind.bind, Except.bind, pure, Except.pure]
+      simp [takeSlots, ih empty, FixedPartSlot.held, Bind.bind, Except.bind, pure, Except.pure]
     | body start => simp [bodyStarts] at empty
 
 /-- Header reconstruction and body coverage make the composite assembler total. -/
-private theorem assemble_readSlots (fields : List Desc) (data : Bytes) (slots : List Slot)
+private theorem assemble_readSlots (fields : List Desc) (data : Bytes) (slots : List FixedPartSlot)
     (leading : Nat) (spans : List Nat) (parts : List Bytes)
     (read : readSlots fields data 0 = .ok (slots, leading))
     (readSpans : offsetSpans (bodyStarts slots) data.size = .ok spans)
@@ -195,7 +196,8 @@ theorem structSlices_assemble_inverse (fields : List Desc) (data : Bytes) (parts
       · rename_i sized
         simp only [pure, Except.pure, Except.ok.injEq] at read
         subst parts
-        apply assemble_readSlots fields data slots leading [] (slots.map Slot.held) slotsRead
+        apply assemble_readSlots fields data slots leading []
+            (slots.map FixedPartSlot.held) slotsRead
         · simp [absent, offsetSpans_nil]
         · exact takeSlots_no_bodies data slots absent
         · simp only [absent, List.headD_nil]

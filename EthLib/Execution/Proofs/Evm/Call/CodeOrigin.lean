@@ -235,11 +235,8 @@ theorem codeWrites_touchAccount (tx : TransactionState) (address : Address) :
 theorem codeWrites_setStorage {tx tx' : TransactionState} {address : Address} {key : Bytes32}
     {value : U256} (h : tx.setStorage address key value = .ok tx') :
     tx'.codeWrites = tx.codeWrites := by
-  unfold TransactionState.setStorage at h
-  split at h
-  · cases h
-  · cases h
-    rfl
+  obtain ⟨-, rfl⟩ := (TransactionState.setStorage_eq_ok_iff ..).1 h
+  rfl
 
 /-- A write of code keeps the written codes, or adds the code under one hash. -/
 theorem codeWrites_setCode {tx tx' : TransactionState} {address : Address} {code : ByteArray}
@@ -336,15 +333,10 @@ private theorem KeepsCodeOrigin.selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     KeepsCodeOrigin fork tx tx' := by
-  unfold Evm.selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (KeepsCodeOrigin.moveEther h1).trans (KeepsCodeOrigin.setAccountBalance h)
-    · cases h
-      exact KeepsCodeOrigin.moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (KeepsCodeOrigin.modifyState_of_keeps (fun _ _ hf => codeHash_credit hf) h1).trans
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (KeepsCodeOrigin.moveEther h1).trans (KeepsCodeOrigin.setAccountBalance h)
+  · exact KeepsCodeOrigin.moveEther h1
+  · exact (KeepsCodeOrigin.modifyState_of_keeps (fun _ _ hf => codeHash_credit hf) h1).trans
       (KeepsCodeOrigin.setAccountBalance h)
 
 /-- A write of storage keeps the origin of the code hashes. -/
@@ -524,8 +516,8 @@ omit [GasMeter Meter] in
 private theorem keepsCodeOrigin_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     KeepsCodeOrigin fork evm.state after.state := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  exact .selfdestructTransfer hst
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact .selfdestructTransfer run.stateOk
 
 /-! ## Steps of a frame -/
 
@@ -562,8 +554,7 @@ theorem keepsCodeOrigin_entered {message : Message fork}
     (hentry : Entered fork message state substate entry entrySubstate) :
     KeepsCodeOrigin fork state entry := by
   have hstart : KeepsCodeOrigin fork state (startState fork message state) := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · exact .touchAccount state message.currentTarget
     · exact .refl state
   rcases hentry with ⟨-, rfl, -⟩ | ⟨-, hm, -⟩
@@ -574,8 +565,7 @@ theorem keepsCodeOrigin_entered {message : Message fork}
 private theorem keepsCodeOrigin_rollbackOnError {snapshot : TransactionState}
     {ended : Evm fork Meter} (hk : KeepsCodeOrigin fork snapshot ended.state) :
     KeepsCodeOrigin fork snapshot (rollbackOnError snapshot ended).state := by
-  unfold rollbackOnError
-  split
+  rcases rollbackOnError_cases snapshot ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   -- A rollback restores a snapshot with the same block.
   · exact .restoreTxState hk.readsLe hk.parent
   · exact hk
@@ -588,11 +578,9 @@ theorem keepsCodeOrigin_prepareCreation {state prepared : TransactionState}
       KeepsCodeOrigin fork state ((state.destroyStorage address).markAccountCreated address) :=
     ⟨⟨fun _ h => h, fun _ _ h => TransactionState.mem_storageReads_destroyStorage_of_mem h⟩, rfl,
       fun _ hc => hc, fun _ => .inr (.inr (.inl rfl)), .of_sub fun _ _ h => h⟩
-  unfold prepareCreation at hp
-  split at hp
-  · exact hwipe.trans (.incrementNonce (Base.mapError_ok_iff.mp hp))
-  · cases hp
-    exact hwipe
+  rcases prepareCreation_eq_ok hp with ⟨-, hp⟩ | ⟨-, rfl⟩
+  · exact hwipe.trans (.incrementNonce hp)
+  · exact hwipe
 
 /-- A deposit of code keeps the origin of the code hashes of the state before the creation. -/
 private theorem keepsCodeOrigin_depositCode {state prepared : TransactionState}

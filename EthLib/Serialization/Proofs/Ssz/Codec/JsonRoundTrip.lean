@@ -266,26 +266,27 @@ theorem valueOf_union {selectors : List Nat} {options : List Desc} {spelling : S
     (wrote : jsonOf option (spelling.part ((selectors.findIdx? (· == selector)).getD 0)) data
       = .ok payload) :
     valueOf (.compatibleUnion selectors options) spelling
-        (Json.mkObj [("selector", decimal selector), ("data", payload)])
+        (Json.mkObj [("selector", decimalJson selector), ("data", payload)])
       = .ok (.union selector data) := by
   obtain ⟨slot, place⟩ := findIdx?_of_lookupOption named
   rw [place] at wrote
-  have names : objectNames (Json.mkObj [("selector", decimal selector), ("data", payload)])
+  have names : objectNames (Json.mkObj [("selector", decimalJson selector), ("data", payload)])
       = ["data", "selector"] := by
     rw [Base.Toolchain.Json.mkObj_eq]
     simpa [objectNames] using
-      keys_ofList_pair (decimal selector) payload (by decide)
-  have carried : (Json.mkObj [("selector", decimal selector), ("data", payload)]).getObjVal? "data"
+      keys_ofList_pair (decimalJson selector) payload (by decide)
+  have carried : (Json.mkObj
+      [("selector", decimalJson selector), ("data", payload)]).getObjVal? "data"
       = .ok payload := getObjVal?_mkObj (by simp) (by simp)
   have tagged :
-      (Json.mkObj [("selector", decimal selector), ("data", payload)]).getObjVal? "selector"
-      = .ok (decimal selector) := getObjVal?_mkObj (by simp) (by simp)
+      (Json.mkObj [("selector", decimalJson selector), ("data", payload)]).getObjVal? "selector"
+      = .ok (decimalJson selector) := getObjVal?_mkObj (by simp) (by simp)
   have inner : valueOf option (spelling.part (0 + slot)) payload = .ok data :=
     back _ data payload fitted (by simpa using wrote)
   rw [Base.Toolchain.Json.mkObj_eq, valueOf]
   simp only [Base.Toolchain.Json.mkObj_eq] at names tagged carried
   simp only [names, List.isEmpty_cons, Bool.false_eq_true, ite_false, tagged, carried,
-    Except.toOption, Bind.bind, Except.bind, readNat_decimal]
+    Except.toOption, Bind.bind, Except.bind, readNat_decimalJson]
   exact valueOfOption_found spelling payload option data selectors options 0 selector slot
     place named inner
 

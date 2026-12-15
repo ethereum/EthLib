@@ -25,16 +25,8 @@ theorem writesRegistry_addValidatorToRegistry {pubkey : BLSPubkey} {credentials 
     {extras : DepositExtras}
     (computed : addValidatorToRegistry state pubkey credentials amount extras = .ok after) :
     WritesRegistry state after := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    exact .of_eq
-  split at computed
-  · cases computed
-    exact .of_eq
-  · cases computed
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok computed
+  exact .of_eq
 
 theorem writesRegistry_applyPendingDeposit {deposit : PendingDeposit}
     (computed : applyPendingDeposit config checks state deposit = .ok after) :
@@ -64,7 +56,7 @@ theorem writesRegistry_processDeposit {before : fork < .hegota} {deposit : Depos
 theorem writesRegistry_processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     WritesRegistry state after := by
-  obtain ⟨-, -, -, _, _, _, rfl⟩ := processDepositRequest_ok computed
+  obtain ⟨_, rfl⟩ := processDepositRequest_ok computed
   exact .of_eq
 
 theorem writesRegistry_requestPartialWithdrawal {electra : .pectra ≤ fork}

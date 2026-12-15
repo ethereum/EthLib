@@ -68,8 +68,16 @@ structure BlockSources (preset : Preset) (fork : Fork) where
   powBlock : Hash32 → Option PowBlock
   /-- The blobs of the block with a root and their proofs, if the node holds them all. -/
   blobsAndProofs : Root → Option (Array Blob × Array KZGProof)
-  /-- The columns that the node samples for the block with a root, if it can get them all. -/
+  /-- The columns that the node gets for the block with a root, or none if it cannot get them. -/
   columns : Root → Option (Array (DataColumnSidecar preset fork))
+  /-- The indices of the columns that the node samples for the block with a root.
+
+  From Fulu a node should sample the columns of at least `SAMPLES_PER_SLOT` custody groups.
+
+  They should include the columns of the groups that it custodies.
+
+  EthLib does not check that this list is the sampling columns of the node. -/
+  sampled : Root → List DataAvailability.ColumnIndex
   /-- The trusted setup of KZG, with which the node checks the blobs and the columns. -/
   setup : TrustedSetup
 
@@ -102,29 +110,20 @@ def validateMergeBlock (config : Config) (powBlock : Hash32 → Option PowBlock)
   -- The first of them is terminal.
   unless isValidTerminalPowBlock config terminal parent do throw (.notTerminalPowBlock parentHash)
 
-/-- From Fulu: whether the source returns columns for a block, each of them valid.
-
-The source must return every column that the node samples.
-
-The check takes that on trust: it reads no list of sampled columns, so it cannot find a missing one.
-
-A second check reads that list, and runs this one when no sampled column is missing.
+/-- From Fulu: whether each of some columns of a block is valid.
 
 From Gloas the commitments are those of the bid of the block, and before they are in each column.
 -/
-def columnsAvailable (config : Config) (sources : BlockSources preset fork) (root : Root)
-    (bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)) :
-    Except ForkChoiceError Bool := do
-  -- The source returns the sampled columns of the block.
-  let some sidecars := sources.columns root | throw (.columnsUnavailable root)
+def columnsValid (config : Config) (setup : TrustedSetup) (root : Root)
+    (sidecars : Array (DataColumnSidecar preset fork))
+    (bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)) : Bool :=
   -- Each column belongs to the block, has a valid shape, and its proofs match the commitments.
-  sidecars.allM fun sidecar =>
-    if isDataColumnSidecarOfBlock preset sidecar root &&
-        verifyDataColumnSidecar preset config sidecar bidCommitments then
-      pure (verifyDataColumnSidecarKzgProofs sources.setup sidecar bidCommitments)
-    else pure false
+  sidecars.all fun sidecar =>
+    isDataColumnSidecarOfBlock preset sidecar root &&
+      verifyDataColumnSidecar preset config sidecar bidCommitments &&
+      verifyDataColumnSidecarKzgProofs setup sidecar bidCommitments
 
-/-- From Fulu: whether the source returns every column of a block that the node samples.
+/-- From Fulu: whether the source returns every column of a block that the node samples, each valid.
 
 The node passes the columns that it samples and the commitments of the blobs of the block.
 
@@ -135,10 +134,15 @@ def sampledColumnsAvailable (config : Config) (sources : BlockSources preset for
   -- The source returns columns for the block.
   let some sidecars := sources.columns root | throw (.columnsUnavailable root)
   -- Unless the block has no blob, each sampled column is among the columns of the source.
-  if commitments.data.isEmpty || sampled.all fun column => sidecars.any (·.index == column) then
-    -- Each column that the source returns is valid, against the commitments from Gloas.
-    columnsAvailable config sources root fun _ => commitments
-  else pure false
+  --
+  -- A sampled column that the source does not return is unavailable, as when it cannot answer.
+  unless commitments.data.isEmpty || sampled.all fun column => sidecars.any (·.index == column) do
+    throw (.columnsUnavailable root)
+  -- Each returned column at a sampled index is valid, against the commitments from Gloas.
+  --
+  -- The specification checks only the columns to sample, so a column outside the list is not read.
+  pure (columnsValid config sources.setup root
+    (sidecars.filter fun sidecar => sampled.contains sidecar.index) fun _ => commitments)
 
 /-- At Fulu: whether a node gets every column of a block that it samples, each valid.
 
@@ -168,7 +172,7 @@ Each proof must show that its blob matches the commitment at its position, as [E
 
 From Fulu the node must get every column that it samples, as [EIP-7594] asks.
 
-This check takes the sampled columns on trust; the sampled checks read them.
+The sources give the indices of the columns that the node samples, and the columns that it gets.
 
 At Fulu a column must carry the header of the block, and a branch from its commitments to the body.
 
@@ -180,9 +184,10 @@ def isDataAvailable (config : Config) (sources : BlockSources preset fork)
     (block : BeaconBlock preset fork) (root : Root)
     (range : .dencun ≤ fork ∧ fork < .glamsterdam) : Except ForkChoiceError Bool := do
   -- From Fulu, every column that the node samples, each valid, as EIP-7594 specifies.
-  if .fusaka ≤ fork then
-    -- Before Gloas a column carries its commitments, so the bid of the block is never read.
-    columnsAvailable config sources root fun gloas => absurd gloas (not_glamsterdam_le range.2)
+  --
+  -- Before Gloas a column carries its commitments, and the body of the block gives them too.
+  if fulu : .fusaka ≤ fork then
+    isSampledDataAvailable config sources block root (sources.sampled root) ⟨fulu, range.2⟩
   -- At Deneb and Electra, the blobs and proofs of the block, checked as one batch.
   --
   -- Proof `i` shows that blob `i` matches commitment `i`, as EIP-4844 specifies.
@@ -375,7 +380,7 @@ def onTickPerSlot (timeMs : UInt64) : Except ForkChoiceError (Store preset) := d
   return store
 
 /-- How far the clock of the store is from a slot, which each step of a catch-up lowers. -/
-def slotsBefore (slot : Slot) : Nat :=
+def slotsUntil (slot : Slot) : Nat :=
   -- The target slot less the current slot, truncated at 0, or 0 without a current slot.
   match store.getCurrentSlot config with
   | .ok current => slot.toNat - current.toNat
@@ -386,7 +391,7 @@ def slotsBefore (slot : Slot) : Nat :=
 A tick that does not move the clock to a later slot is an error, so that the loop ends.
 
 That cannot happen, since the start of a slot falls in that slot. -/
-def catchUp (start : Store preset) (tickSlot : Slot) :
+def tickToSlot (start : Store preset) (tickSlot : Slot) :
     Except ForkChoiceError (Store preset) := do
   let current ← start.getCurrentSlot config
   -- While the current slot `c` is before the target, the store ticks at the start of `c + 1`.
@@ -395,17 +400,17 @@ def catchUp (start : Store preset) (tickSlot : Slot) :
     let nextTimeMs ← (computeTimeAtSlotMs config start.genesisTimeMs next).mapError .arith
     let ticked ← start.onTickPerSlot config nextTimeMs
     -- The loop runs as a recursion on the slots left, which each tick lowers.
-    if _closer : ticked.slotsBefore config tickSlot < start.slotsBefore config tickSlot then
-      catchUp ticked tickSlot
+    if _closer : ticked.slotsUntil config tickSlot < start.slotsUntil config tickSlot then
+      tickToSlot ticked tickSlot
     else throw (.tickNotAdvancing current)
   else return start
-termination_by start.slotsBefore config tickSlot
+termination_by start.slotsUntil config tickSlot
 
 /-- The store at a time: each slot passed is ticked at its start, then the time is set. -/
 def onTick (timeMs : UInt64) : Except ForkChoiceError (Store preset) := do
   -- The slot of the time, each slot before it ticked at its start, then the time itself.
   let tickSlot ← (computeSlotAtTimeMs config store.genesisTimeMs timeMs).mapError .arith
-  (← catchUp config store tickSlot).onTickPerSlot config timeMs
+  (← tickToSlot config store tickSlot).onTickPerSlot config timeMs
 
 /-- Check that the target of an attestation is in the current epoch or the one before. -/
 def validateTargetEpochAgainstCurrentTime (attestation : Attestation preset fork) :
@@ -912,7 +917,8 @@ def addBlock (checks : SignatureChecks) (sources : BlockSources preset fork)
   -- The block passes its checks, with the state after it.
   let state ← store.validateOnBlock config checks sources signed blockRoot
   -- The head before the block, for the boost, under the rules of the fork of the current epoch.
-  let head ← store.getHead config (config.forkAtEpoch (← store.getCurrentStoreEpoch config))
+  let head ←
+    store.getHead config (config.consensusForkAtEpoch (← store.getCurrentStoreEpoch config))
   -- The store keeps the block and the state after it.
   let store := { store with
     blocks := store.blocks.insert blockRoot ⟨fork, signed.message⟩
@@ -936,12 +942,14 @@ def onBlock (checks : SignatureChecks) (sources : BlockSources preset fork)
 
 /-- From Gloas: check that the node gets the data of the payload of a block.
 
-Each column that it samples must be valid against the commitments of the bid of the block. -/
+It must get every column that it samples, each valid against the commitments of the bid. -/
 def validatePayloadData (config : Config) (sources : BlockSources preset fork) (root : Root)
     (bid : ExecutionPayloadBid preset fork) :
     Except ForkChoiceError Unit := do
-  -- Each sampled column is valid against the commitments of the bid.
-  unless ← columnsAvailable config sources root (fun _ => bid.blobKzgCommitments) do
+  -- Unless the bid has no blob, each sampled column is returned.
+  --
+  -- Each returned column at a sampled index is valid against the bid.
+  unless ← isSampledPayloadDataAvailable config sources root bid (sources.sampled root) do
     throw (.invalidColumns root)
 
 /-- The store after a signed envelope, from Gloas: the payload of its block is then verified. -/

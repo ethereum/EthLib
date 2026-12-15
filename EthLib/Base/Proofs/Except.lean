@@ -62,6 +62,11 @@ theorem map_ok_iff {ε α β : Type} {f : α → β} {x : Except ε α} {y : β}
     f <$> x = .ok y ↔ ∃ a, x = .ok a ∧ f a = y := by
   cases x <;> simp [Functor.map, Except.map]
 
+/-- A map fails exactly when the step under it fails, and with the same error. -/
+theorem map_eq_error_iff {ε α β : Type} {f : α → β} {x : Except ε α} {e : ε} :
+    f <$> x = .error e ↔ x = .error e := by
+  cases x <;> simp [Functor.map, Except.map]
+
 /-- A step whose value is dropped succeeds exactly when the step succeeds with some value. -/
 theorem discard_ok_iff {ε α : Type} {x : Except ε α} {u : PUnit} :
     discard x = .ok u ↔ ∃ a, x = .ok a := by

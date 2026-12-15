@@ -142,7 +142,7 @@ The node answers a request by the method that it names.
 A transaction whose sender or hash the node cannot compute gets `-32603`.
 
 So does a block whose RLP form, or the hash of one of its ommers, the node cannot compute. -/
-def call (v : ChainView) (method : String) (params : List Json) : Except RpcError Json :=
+def dispatchMethod (v : ChainView) (method : String) (params : List Json) : Except RpcError Json :=
   match method with
   | "eth_blockNumber" => noParams params v.blockNumber
   | "eth_chainId" => noParams params v.chainId
@@ -290,7 +290,7 @@ def call (v : ChainView) (method : String) (params : List Json) : Except RpcErro
 
 /-- The response of the view to a request. -/
 def answer (v : ChainView) (r : Request) : Response :=
-  { id := r.id, outcome := v.call r.method r.params }
+  { id := r.id, outcome := v.dispatchMethod r.method r.params }
 
 /-- The identifier of a JSON value that is not a valid request, if it has one, else `null`. -/
 def idOf : Json → RequestId

@@ -34,10 +34,10 @@ import EthLib
 import EthLib.Proofs
 import EthLib.Exports
 
-example : EthLib.Networking.Encoding.Varint.groupSize = 128 := rfl
+example : EthLib.Networking.Encoding.Varint.radix = 128 := rfl
 
-example : EthLib.Networking.Encoding.Varint.groupSize = 128 :=
-  EthLib.Networking.Proofs.Encoding.Varint.groupSize_eq
+example : EthLib.Networking.Encoding.Varint.radix = 128 :=
+  EthLib.Networking.Proofs.Encoding.Varint.radix_eq
 
 #check EthLib.Cryptography.Bls.Exports.constBytesPerPubkey
 EOF

@@ -45,8 +45,9 @@ theorem frameDataTokens_bounds (frame : Frame) :
   dsimp only [frameDataTokens]
   by_cases isProof : frame.mode = .proof
   · simp only [isProof, ↓reduceIte]
-    have claimBounds : _ ∧ _ := ⟨size_le_tokens (frame.data.extract 0 PROOF_CLAIM_LENGTH),
-      tokens_le_four_mul_size (frame.data.extract 0 PROOF_CLAIM_LENGTH)⟩
+    have claimBounds : _ ∧ _ :=
+      ⟨size_le_calldataTokens (frame.data.extract 0 PROOF_CLAIM_LENGTH),
+        calldataTokens_le_four_mul_size (frame.data.extract 0 PROOF_CLAIM_LENGTH)⟩
     have claimSize : (frame.data.extract 0 PROOF_CLAIM_LENGTH).size =
         min frame.data.size PROOF_CLAIM_LENGTH := by
       rw [ByteArray.size_extract]
@@ -54,7 +55,7 @@ theorem frameDataTokens_bounds (frame : Frame) :
     dsimp only [TX_DATA_TOKEN_STANDARD] at claimBounds ⊢
     omega
   · simp only [isProof, ↓reduceIte]
-    exact ⟨size_le_tokens frame.data, tokens_le_four_mul_size frame.data⟩
+    exact ⟨size_le_calldataTokens frame.data, calldataTokens_le_four_mul_size frame.data⟩
 
 /-- Two proof frames of equal length and equal claim prefix pay the same data tokens.
 
@@ -196,8 +197,8 @@ theorem frameIntrinsicGas_ok {fork : Fork} {tx : FrameTransaction} {g : FrameInt
     (h : frameIntrinsicGas fork tx = .ok g) :
     ∃ nonceData contentBytes, nonceCalldata fork tx = .ok nonceData ∧
       frameContentBytes tx.frames = .ok contentBytes ∧
-      g.execution = frameBaseGas tx +
-        TX_DATA_TOKEN_STANDARD * ((tx.frames.map frameDataTokens).sum + tokens nonceData) ∧
+      g.execution = frameBaseGas tx + TX_DATA_TOKEN_STANDARD *
+        ((tx.frames.map frameDataTokens).sum + calldataTokens nonceData) ∧
       g.calldataFloor = floorBaseGas tx + (gasSchedule fork).TX_DATA_TOKEN_FLOOR *
         (TX_DATA_TOKEN_STANDARD * (contentBytes + nonceData.size)) := by
   unfold frameIntrinsicGas at h
@@ -310,7 +311,7 @@ theorem frameIntrinsicGas_eq_singleUse_add {fork : Fork} {tx : FrameTransaction}
     (hs : Serialization.Rlp.encode (Serialization.Rlp.Codec.toItem tx.nonceSeq) = .ok s)
     (h : frameIntrinsicGas fork { tx with nonceSeq := UInt64.ofNat MAX_NONCE_SEQ } = .ok g) :
     frameIntrinsicGas fork tx = .ok
-      { execution := g.execution + TX_DATA_TOKEN_STANDARD * tokens s
+      { execution := g.execution + TX_DATA_TOKEN_STANDARD * calldataTokens s
         calldataFloor := g.calldataFloor +
           (gasSchedule fork).TX_DATA_TOKEN_FLOOR * (TX_DATA_TOKEN_STANDARD * s.size) } := by
   have hnotlt : ¬fork < .provisional := Nat.not_lt.mpr provisional
@@ -339,7 +340,7 @@ theorem frameIntrinsicGas_eq_singleUse_add {fork : Fork} {tx : FrameTransaction}
       simp only [hk, hc, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h ⊢
       subst h
       rw [hb, hfb]
-      simp only [Bool.false_eq_true, ite_false, tokens_append, ByteArray.size_append,
+      simp only [Bool.false_eq_true, ite_false, calldataTokens_append, ByteArray.size_append,
         Nat.mul_add, Nat.add_assoc]
 
 end EthLib.Execution.Transactions

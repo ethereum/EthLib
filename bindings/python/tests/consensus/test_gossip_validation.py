@@ -1,7 +1,8 @@
 """The gossip validation of EthLib against the gossip validation vectors."""
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Callable, Generator, Sequence
+from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
 from typing import Any, Protocol, TypedDict
@@ -11,12 +12,12 @@ import pytest
 import archives
 import yaml_values
 from ethlib import JsonValue, consensus
-from ethlib.errors import EthLibError
 from ethlib.networking import snappy
 from json_values import as_bool, as_int, as_list, as_object, as_str
 from raising import raises
 
 from .containers import CASE_FORKS, FORKS
+from .rejections import DECODE_ERROR
 from .test_data_column import replacements
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "gossip"
@@ -339,6 +340,18 @@ def case_store(preset: str, fork: str, case: Path, meta: GossipMeta) -> CaseStor
     }
 
 
+@contextmanager
+def gossip_input(count: int, check_store: Callable[[], object]) -> Generator[None, None, None]:
+    """Attribute a decode error to a single message only if the store alone succeeds."""
+    try:
+        yield
+    except consensus.ForkChoiceError as error:
+        if error.code == 0 and str(error).startswith(DECODE_ERROR) and count == 1:
+            check_store()
+            raise archives.MismatchError(f"gossip {error}") from error
+        raise
+
+
 def gossip_outcomes(
     preset: str, fork: str, case: Path, run: GossipRun
 ) -> tuple[list[tuple[str, str | None]], list[tuple[str, str | None]]]:
@@ -356,13 +369,14 @@ def gossip_outcomes(
             )
             for message in meta["messages"]
         ]
-    outcomes = run(
-        name=preset,
-        fork=CASE_FORKS[fork],
-        topic=meta["topic"],
-        messages=messages,
-        **case_store(preset, fork, case, meta),
-    )
+    store = case_store(preset, fork, case, meta)
+    with gossip_input(
+        len(messages),
+        lambda: run(name=preset, fork=CASE_FORKS[fork], topic=meta["topic"], messages=[], **store),
+    ):
+        outcomes = run(
+            name=preset, fork=CASE_FORKS[fork], topic=meta["topic"], messages=messages, **store
+        )
     expected = [(message["expected"], message.get("reason")) for message in meta["messages"]]
     return outcomes, expected
 
@@ -386,10 +400,7 @@ def disagreement(path: str) -> list[pytest.MarkDecorator]:
     listed = _disagreements().get((f"tests/{path}", None))
     if listed is None:
         return []
-    # A case of a check that a later rule moved into decoding fails there, with an EthLib error.
-    # Its error then names no constructor that the table of rejections knows, a LookupError.
-    raised = (AssertionError, EthLibError, LookupError)
-    return [pytest.mark.xfail(strict=True, raises=raised, reason=listed["reason"])]
+    return [archives.expected_failure(listed)]
 
 
 def _cases() -> list[pytest.ParameterSet]:
@@ -542,6 +553,70 @@ def test_far_future_slot(fork: str, topic: str, kind: str, reason: str) -> None:
         messages=messages,
         **case_store("minimal", fork, case, meta),
     ) == [("ignore", reason)] * len(messages)
+
+
+# The committee index and subnet checks run before the clock check, so a future vote fails them.
+# These cases start at genesis time 0, so at time 0 every later slot is a future slot.
+@pytest.mark.parametrize("fork", ["altair", "deneb", "electra"])
+@pytest.mark.parametrize(
+    "handler, check",
+    [
+        ("gossip_beacon_attestation", "reject_committee_index_out_of_range"),
+        ("gossip_beacon_attestation", "reject_wrong_subnet"),
+        ("gossip_beacon_aggregate_and_proof", "reject_committee_index_out_of_range"),
+    ],
+)
+def test_committee_checks_before_clock(fork: str, handler: str, check: str) -> None:
+    case = (
+        FILES / "minimal" / fork / "networking" / handler / "pyspec_tests" / f"{handler}__{check}"
+    )
+    meta = gossip_meta(case)
+    first = meta["messages"][0]
+    message = (0, first.get("subnet_id", 0), read(case, first["message"]))
+    assert consensus.gossip_validation(
+        name="minimal",
+        fork=FORKS[fork],
+        topic=meta["topic"],
+        messages=[message],
+        **case_store("minimal", fork, case, meta),
+    ) == [("reject", first.get("reason"))]
+
+
+# At time 0 a valid vote is ignored, but rejected with a committee index of 2^64 - 1.
+# On another subnet it is rejected too.
+@pytest.mark.parametrize(
+    "fork, kind, future",
+    [
+        ("phase0", "Attestation", "attestation slot not within propagation range"),
+        ("gloas", "SingleAttestation", "attestation slot is from a future slot"),
+    ],
+)
+def test_future_vote_with_wrong_committee(fork: str, kind: str, future: str) -> None:
+    handler = "gossip_beacon_attestation"
+    case = FILES / "minimal" / fork / "networking" / handler / "pyspec_tests" / f"{handler}__valid"
+    meta = gossip_meta(case)
+    first = meta["messages"][0]
+    subnet = first["subnet_id"]
+    data = read(case, first["message"])
+    vote = consensus.api_json("minimal", FORKS[fork], kind, data)
+    if kind == "Attestation":
+        vote["data"]["index"] = str(2**64 - 1)
+    else:
+        vote["committee_index"] = str(2**64 - 1)
+    out_of_range = consensus.api_ssz("minimal", FORKS[fork], kind, vote)
+    # ATTESTATION_SUBNET_COUNT is 64.
+    messages = [(0, subnet, data), (0, subnet, out_of_range), (0, (subnet + 1) % 64, data)]
+    assert consensus.gossip_validation(
+        name="minimal",
+        fork=FORKS[fork],
+        topic=meta["topic"],
+        messages=messages,
+        **case_store("minimal", fork, case, meta),
+    ) == [
+        ("ignore", future),
+        ("reject", "committee index out of range"),
+        ("reject", "attestation is for wrong subnet"),
+    ]
 
 
 @pytest.mark.parametrize("topic", ["beacon_block", "voluntary_exit"])

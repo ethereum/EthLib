@@ -128,7 +128,7 @@ theorem buildPayload_fields
         built.block.header.number = parent.header.number + 1 ∧
         built.block.header.gasLimit = gasLimitToward
           (Execution.Fees.GasLimit.parentGasLimitForCheck parent.fork fork parent.header.gasLimit)
-          (gasTarget attributes choices) := by
+          (targetGasLimitOf attributes choices) := by
   obtain ⟨-, parent, parentHash, _, hP, -, hHash, -, -, -, hBlock, -, -⟩ := buildPayload_spec h
   rw [hBlock]
   exact ⟨toNat_ofNat_timestamp attributes.timestamp, rfl, rfl, rfl, rfl, rfl, rfl, rfl, parent,
@@ -172,7 +172,7 @@ theorem toBlock_of_buildPayload (h : buildPayload chain attributes choices trans
     buildPayload_spec h
   obtain ⟨-, -, -, hRoots⟩ := runBody_eq_ok.mp hR
   refine ExecutionPayload.toBlock_ofBlock hParis _ _ _ hp ?_ ?_ ?_ ?_
-    (stateTransition_fork_le (stateTransition_of_buildPayload h)) ?_ ?_
+    (stateTransition_typeAddedAt_le (stateTransition_of_buildPayload h)) ?_ ?_
     (requestsHash_of_buildPayload h) ?_ (fun _ => rfl)
   -- The ommers and the fields that EIP-3675 fixes come from the header before the body ran.
   · rw [hBlock]
@@ -255,18 +255,17 @@ private theorem applyTransactions_priorityFees {env : BlockEnvironment fork} {bo
     obtain ⟨-, hStep⟩ := applyBodyTransaction_regular hStep (.inl hfork)
     obtain ⟨hLast, outs, hOuts, hSum, hRuns⟩ := ih hBefore
     have hLen := applyTransactions_receipts_length hBefore
-    obtain ⟨included, out, hInc, hProc, -, hCum, -⟩ := applyTransaction_eq_ok hStep
-    obtain ⟨outcome, logs, hReceipts⟩ := applyTransaction_receipts hStep
-    refine ⟨by simp [hReceipts], outs ++ [out], by simp [hOuts], ?_, ?_⟩
+    obtain ⟨txRun, rfl⟩ := applyTransaction_steps hStep
+    refine ⟨by simp [cumulativeGasUsed_makeReceipt], outs ++ [txRun.out], by simp [hOuts], ?_, ?_⟩
     · have hUsed : (List.zipWith (· - ·) (before.receipts.map (·.2.cumulativeGasUsed))
           (0 :: before.receipts.map (·.2.cumulativeGasUsed))).length = l.length := by
         simp [hLen]
-      simp only [priorityFees, hReceipts, List.map_append, List.map_cons, List.map_nil]
+      simp only [priorityFees, List.map_append, List.map_cons, List.map_nil]
       rw [zipWith_sub_append, List.zipWith_append hUsed.symm,
         List.zipWith_append hOuts.symm, List.sum_append, List.sum_append]
       simp only [priorityFees] at hSum
       rw [hSum]
-      simp only [cumulativeGasUsed_makeReceipt, hLast, hCum, Nat.add_sub_cancel_left,
+      simp only [cumulativeGasUsed_makeReceipt, hLast, Nat.add_sub_cancel_left,
         List.zipWith_cons_cons,
         List.zipWith_nil_left, List.sum_cons, List.sum_nil]
     · intro i hi
@@ -282,9 +281,10 @@ private theorem applyTransactions_priorityFees {env : BlockEnvironment fork} {bo
           exact hproc
       · have hi' : i = l.length := by omega
         subst hi'
-        refine ⟨before, included, out, by simp [hOuts], by simpa using hBefore, ?_, ?_⟩
-        · simpa using hInc
-        · simpa using hProc
+        refine ⟨before, txRun.included, txRun.out, by simp [hOuts], by simpa using hBefore, ?_,
+          ?_⟩
+        · simpa using txRun.includedOk
+        · simpa using txRun.outOk
 
 /-- The value of a built block sums the priority fee of each transaction, at the gas its run uses.
 

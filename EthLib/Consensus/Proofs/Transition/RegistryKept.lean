@@ -203,14 +203,9 @@ private theorem kept_upgradeNext {pre : ForkedBeaconState preset}
           ∃ w, s.validators.data[i]? = some w ∧ w.withdrawableEpoch = v.withdrawableEpoch)
       (fun a _ b prior step => by
         have same : b.validators.data = a.validators.data := by
-          unfold queueCompoundingExcess at step
-          split at step
-          · split at step
-            · rw [queueExcessActiveBalance_validators (liftAccessor_ok.mp step)]
-            · cases step
-              rfl
-          · cases step
-            rfl
+          rcases queueCompoundingExcess_cases step with rfl | ⟨_, -, -, queueOk⟩
+          · rfl
+          · rw [queueExcessActiveBalance_validators queueOk]
         intro i v read
         obtain ⟨w, middle, equal⟩ := prior i v read
         exact ⟨w, by rw [same]; exact middle, equal⟩)
@@ -228,7 +223,7 @@ private theorem kept_slot {u w : ForkedBeaconState preset}
     rw [cachedEq]
     exact RegistryKept.of_data rfl
   have epochKept : RegistryKept run.cached run.epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · exact kept_processEpoch epochedOk
     · rw [same]
       exact RegistryKept.of_data rfl

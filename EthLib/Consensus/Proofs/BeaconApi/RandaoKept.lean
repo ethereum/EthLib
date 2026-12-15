@@ -54,7 +54,7 @@ private theorem advanceSlot_read (computed : advanceSlot config checks state = .
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have cachedMixes : run.cached.randaoMixes = state.randaoMixes := by rw [cachedEq]
-  obtain ⟨boundary, -⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, -⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · -- At the end of an epoch, the slot writes the entry of the next epoch, after the given one.
     have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
     have reachedNext : (getCurrentEpoch run.result).toNat =

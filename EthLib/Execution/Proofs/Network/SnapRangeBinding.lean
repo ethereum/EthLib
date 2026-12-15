@@ -10,9 +10,11 @@ A valid AccountRange answer gives each account hash between its ends the value o
 
 A valid StorageRanges answer does the same for each storage trie it covers.
 
-The source is [`caps/snap.md`][snap], sections "AccountRange (0x01)" and "StorageRanges (0x03)".
+The source is [`execution/snap.md`][snap].
 
-[snap]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md
+The relevant sections are "AccountRange (0x01)" and "StorageRanges (0x03)".
+
+[snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md
 
 The tries are secured: each key is the hash of an address or of a slot key.
 

@@ -20,6 +20,8 @@ The 32-bit and 256-bit numbers read back from their quantities.
 A storage slot reads back from the hex digits of its 32 bytes.
 
 A hash reads exactly from `0x` and the lowercase hex digits of its 32 bytes.
+
+Dropping the trailing zeros of a fraction keeps its value and leaves no trailing zero.
 -/
 
 public section
@@ -32,7 +34,7 @@ open EthLib.Serialization.JsonRpc
 /-- A hash reads exactly from `0x` and two lowercase hex digits for each of its 32 bytes. -/
 theorem hash32_eq_ok_iff {what : String} {j : Lean.Json} {h : Hash32} :
     hash32 what j = .ok h ↔ j = .str (hexString h.toList) :=
-  fixed_false_eq_ok_iff
+  fixedBytes_false_eq_ok_iff
 
 /-- A byte has one hex digit below sixteen and two from sixteen on. -/
 private theorem toDigits_byte (n : Nat) (hn : n < 256) :
@@ -46,7 +48,7 @@ private theorem toDigits_byte (n : Nat) (hn : n < 256) :
 /-- Each hex digit below sixteen is an ASCII character whose code decodes to its value. -/
 private theorem hex_digit_char : ∀ d, d < 16 →
     (Nat.digitChar d).val ≤ 0x7F ∧
-      hexValue false (Nat.digitChar d).val.toUInt8 = some d.toUInt8 := by
+      asciiHexValue false (Nat.digitChar d).val.toUInt8 = some d.toUInt8 := by
   simp only [Base.digitChar_eq]
   decide
 
@@ -54,9 +56,9 @@ private theorem hex_digit_char : ∀ d, d < 16 →
 private theorem byte_digits : ∀ n, n < 256 →
     (∀ c ∈ Nat.toDigits 16 n, c.val ≤ 0x7F) ∧
       (0 < (Nat.toDigits 16 n).length ∧ (Nat.toDigits 16 n).length ≤ 2) ∧
-      (∀ c ∈ (Nat.toDigits 16 n).map (fun c => c.val.toUInt8), (hexValue false c).isSome) ∧
+      (∀ c ∈ (Nat.toDigits 16 n).map (fun c => c.val.toUInt8), (asciiHexValue false c).isSome) ∧
       ((Nat.toDigits 16 n).map (fun c => c.val.toUInt8)).foldl
-        (fun a c => 16 * a + (hexValue false c).getD 0) (0 : UInt8) = n.toUInt8 := by
+        (fun a c => 16 * a + (asciiHexValue false c).getD 0) (0 : UInt8) = n.toUInt8 := by
   intro n hn
   rw [toDigits_byte n hn]
   split
@@ -98,9 +100,9 @@ private theorem byte_digits : ∀ n, n < 256 →
 /-- A loop whose step multiplies by sixteen and adds the digit of a code computes the fold. -/
 private theorem forIn_byte {ds : List UInt8}
     {f : UInt8 → UInt8 → Except String (ForInStep UInt8)}
-    (h : ∀ c ∈ ds, ∀ s, f c s = .ok (.yield (16 * s + (hexValue false c).getD 0)))
+    (h : ∀ c ∈ ds, ∀ s, f c s = .ok (.yield (16 * s + (asciiHexValue false c).getD 0)))
     (acc : UInt8) :
-    forIn ds acc f = .ok (ds.foldl (fun a c => 16 * a + (hexValue false c).getD 0) acc) := by
+    forIn ds acc f = .ok (ds.foldl (fun a c => 16 * a + (asciiHexValue false c).getD 0) acc) := by
   induction ds generalizing acc with
   | nil => rfl
   | cons c ds ih =>
@@ -130,10 +132,10 @@ theorem byte_byteJson (what : String) (b : UInt8) : byte what (byteJson b) = .ok
     rfl
 
 /-- A code that the reader takes as a lowercase hex digit is the code of the digit of its value. -/
-private theorem code_of_hexValue {c v : UInt8} (h : hexValue false c = some v) :
+private theorem code_of_asciiHexValue {c v : UInt8} (h : asciiHexValue false c = some v) :
     v.toNat < 16 ∧ c = (hexDigitChar ⟨v.toNat % 16, Nat.mod_lt _ (by decide)⟩).val.toUInt8 := by
-  have lt := (hexValue_lt h).2
-  refine ⟨lt, eq_of_hexValue_false ?_⟩
+  have lt := (asciiHexValue_lt h).2
+  refine ⟨lt, eq_of_asciiHexValue_false ?_⟩
   simpa [Nat.mod_eq_of_lt lt, UInt8.ofNat_toNat] using h
 
 /-- The reader of bytes returns a byte exactly when the text is one of its two forms.
@@ -164,7 +166,7 @@ theorem byte_eq_ok_iff {what : String} {j : Lean.Json} {b : UInt8} :
       · -- One digit: the text is the quantity of the byte, as the reader of numbers says.
         obtain ⟨c, hc⟩ := List.length_eq_one_iff.mp hlen
         rw [hc] at hw
-        cases hv : hexValue false c with
+        cases hv : asciiHexValue false c with
         | none => simp [hv, bind, Except.bind, pure, Except.pure] at hw
         | some v =>
           simp only [List.forIn_cons, List.forIn_nil, hv, bind, Except.bind, pure,
@@ -174,7 +176,7 @@ theorem byte_eq_ok_iff {what : String} {j : Lean.Json} {b : UInt8} :
           have hu : uint what (.str s) = .ok (16 * (0 : UInt8) + v).toNat := by
             have hs1 : digits.size = 1 := by
               simpa [ByteArray.size, ← Array.length_toList] using hlen
-            have hall : (digits.data.all fun c => (hexValue false c).isSome) = true := by
+            have hall : (digits.data.all fun c => (asciiHexValue false c).isSome) = true := by
               rw [Array.all_eq_true_iff_forall_mem]
               intro x hx
               rw [← Array.mem_toList_iff, hc, List.mem_singleton] at hx
@@ -192,18 +194,18 @@ theorem byte_eq_ok_iff {what : String} {j : Lean.Json} {b : UInt8} :
         obtain ⟨c₁, c₂, hc⟩ : ∃ a b, digits.data.toList = [a, b] := by
           exact ⟨_, _, List.eq_getElem_of_length_eq_two _ hlen⟩
         rw [hc] at hw
-        cases hv₁ : hexValue false c₁ with
+        cases hv₁ : asciiHexValue false c₁ with
         | none => simp [hv₁, bind, Except.bind, pure, Except.pure] at hw
         | some v₁ =>
-          cases hv₂ : hexValue false c₂ with
+          cases hv₂ : asciiHexValue false c₂ with
           | none => simp [hv₁, hv₂, bind, Except.bind, pure, Except.pure] at hw
           | some v₂ =>
             simp only [List.forIn_cons, List.forIn_nil, hv₁, hv₂, bind, Except.bind, pure,
               Except.pure, Except.ok.injEq] at hw
             subst hw
             right
-            obtain ⟨lt₁, e₁⟩ := code_of_hexValue hv₁
-            obtain ⟨lt₂, e₂⟩ := code_of_hexValue hv₂
+            obtain ⟨lt₁, e₁⟩ := code_of_asciiHexValue hv₁
+            obtain ⟨lt₂, e₂⟩ := code_of_asciiHexValue hv₂
             congr 1
             refine eq_of_hexDigits hd ?_
             rw [hexDigits_hexString]
@@ -227,7 +229,7 @@ theorem byte_eq_ok_iff {what : String} {j : Lean.Json} {b : UInt8} :
       rw [hexDigits_hexString]
       simp only [bind, Except.bind]
       have hb := b.toNat_lt
-      have hv := hexValue_hexDigitChar false
+      have hv := asciiHexValue_hexDigitChar false
       simp only [Char.toUInt8] at hv
       rw [ite_eq_right (by simp [byteHexDigits]), forIn_eq_forIn_toList]
       simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, byteHexDigits,
@@ -347,13 +349,13 @@ theorem uintDecimal_uintDecimalJson (what : String) (n : Nat) :
 /-- The two hex digits of each byte, read as one number, give the number that the bytes write. -/
 private theorem foldl_byteHexDigits (data : List UInt8) (acc : Nat) :
     ((data.flatMap byteHexDigits).map fun c => c.val.toUInt8).foldl
-        (fun a c => 16 * a + ((hexValue false c).getD 0).toNat) acc =
+        (fun a c => 16 * a + ((asciiHexValue false c).getD 0).toNat) acc =
       data.foldl (fun a b => 256 * a + b.toNat) acc := by
   induction data generalizing acc with
   | nil => rfl
   | cons b data ih =>
     rw [List.flatMap_cons, List.map_append, List.foldl_append, List.foldl_cons, ← ih]
-    have hv := fun n => hexValue_hexDigitChar false n
+    have hv := fun n => asciiHexValue_hexDigitChar false n
     simp only [Char.toUInt8] at hv
     simp only [byteHexDigits, List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil, hv,
       Option.getD_some]
@@ -365,10 +367,10 @@ private theorem foldl_byteHexDigits (data : List UInt8) (acc : Nat) :
 /-- A loop whose step multiplies by sixteen and adds the value of a digit computes the fold. -/
 theorem forIn_hex {ds : List UInt8}
     {f : UInt8 → Nat → Except String (ForInStep Nat)}
-    (h : ∀ c ∈ ds, ∀ s, f c s = .ok (.yield (16 * s + ((hexValue false c).getD 0).toNat)))
+    (h : ∀ c ∈ ds, ∀ s, f c s = .ok (.yield (16 * s + ((asciiHexValue false c).getD 0).toNat)))
     (acc : Nat) :
     forIn ds acc f =
-      .ok (ds.foldl (fun a c => 16 * a + ((hexValue false c).getD 0).toNat) acc) := by
+      .ok (ds.foldl (fun a c => 16 * a + ((asciiHexValue false c).getD 0).toNat) acc) := by
   induction ds generalizing acc with
   | nil => rfl
   | cons c ds ih =>
@@ -396,9 +398,40 @@ theorem bytesMax32_dataJson (what : String) (v : Bytes32) :
     simp only [List.mem_map, List.mem_flatMap, byteHexDigits, List.mem_cons, List.not_mem_nil,
       or_false] at hc
     obtain ⟨_, ⟨b, -, rfl | rfl⟩, rfl⟩ := hc <;>
-    · have hv := hexValue_hexDigitChar false
+    · have hv := asciiHexValue_hexDigitChar false
       simp only [Char.toUInt8] at hv
       rw [hv]
       rfl
+
+/-- Dropping the trailing zeros keeps the value, with at most the places it was given. -/
+theorem dropTrailingZeros_value (digits places : Nat) :
+    (dropTrailingZeros digits places).2 ≤ places ∧
+      (dropTrailingZeros digits places).1 * 10 ^ (places - (dropTrailingZeros digits places).2) =
+        digits := by
+  induction places generalizing digits with
+  | zero => simp [dropTrailingZeros]
+  | succ places ih =>
+    unfold dropTrailingZeros
+    split
+    · next zero =>
+      obtain ⟨le, value⟩ := ih (digits / 10)
+      refine ⟨by omega, ?_⟩
+      -- One place more multiplies by ten, which the last digit of zero gives back.
+      rw [show places + 1 - (dropTrailingZeros (digits / 10) places).2 =
+        places - (dropTrailingZeros (digits / 10) places).2 + 1 by omega, Nat.pow_succ,
+        ← Nat.mul_assoc, value]
+      omega
+    · simp
+
+/-- What is left has no places, or a last digit that is not zero. -/
+theorem dropTrailingZeros_canonical (digits places : Nat) :
+    (dropTrailingZeros digits places).2 = 0 ∨ (dropTrailingZeros digits places).1 % 10 ≠ 0 := by
+  induction places generalizing digits with
+  | zero => simp [dropTrailingZeros]
+  | succ places ih =>
+    unfold dropTrailingZeros
+    split
+    · exact ih (digits / 10)
+    · next nonzero => exact .inr nonzero
 
 end EthLib.Execution.Rpc

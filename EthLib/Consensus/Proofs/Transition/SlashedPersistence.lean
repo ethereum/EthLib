@@ -73,7 +73,7 @@ theorem Step.slashedPersistence {x y : ForkedBeaconState preset}
     obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨run, afterEq⟩ := advanceSlot_steps slotOk
     have epoch : SlashedPersistence run.cached run.epoched := by
-      obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+      obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
       · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
         exact (SlashedPersistence.of_data (congrArg (·.data)
           (processJustificationAndFinalization_keeps justifiedOk).2.2.2.2.2.1)).trans

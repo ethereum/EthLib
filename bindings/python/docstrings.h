@@ -126,7 +126,7 @@
   "Keccak-512 of a byte string, `KECCAK[1024](N, 512)` of FIPS 202 §5.2:"
 
 #define DOC_shake256 \
-  "The first `length` bytes of SHAKE256 of a message of any length, FIPS 202 §6.2."
+  "SHAKE256 of a byte string, with `length` bytes of output, as in FIPS 202 §6.2."
 
 #define DOC_ethash_cache_size \
   "The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.2."
@@ -163,6 +163,9 @@
 
 #define DOC_trie_verify_account_proof \
   "Check an answer of `eth_getProof` against a 32-byte state root, with Keccak-256."
+
+#define DOC_trie_verify_account_proof_for \
+  "Check an `eth_getProof` result against a trusted state root and the request."
 
 #define DOC_crc32 \
   "The four digest bytes of CRC-32: the highest power of each byte at its least significant bit."
@@ -300,7 +303,7 @@
   "Whether `(r, s)` is a valid signature on the hash integer `e` under the public key `q`."
 
 #define DOC_leansphincs_verify \
-  "leanSPHINCS verification of a signature of a message under a public key, as EIP-8141 sizes it."
+  "leanSPHINCS verification of a 36-byte message, with no claim key and no padding."
 
 #define DOC_enr_from_text \
   "The record of a text form."
@@ -442,6 +445,9 @@
 
 #define DOC_consensus_get_custody_groups \
   "The custody groups of a node ID, in increasing order, as a list."
+
+#define DOC_consensus_get_sampling_columns \
+  "The columns that a node samples at least, at each slot, in the order of their groups."
 
 #define DOC_consensus_compute_columns_for_custody_group \
   "The columns of a custody group, as a list."
@@ -913,6 +919,9 @@
 
 #define DOC_consensus_fork_choice \
   "The handler outcomes of each step of a fork choice case, from an anchor state and block."
+
+#define DOC_consensus_fork_choice_with_sampling \
+  "The handler outcomes of a Fulu fork choice case with the sampling columns of a node."
 
 #define DOC_consensus_gossip_validation \
   "Validate the messages of a topic in turn, against the store of an anchor and later blocks."

@@ -26,12 +26,12 @@ open EthLib.Execution.Transactions
 /-- A run with the call tracer gives what the run with no observer gives.
 
 It holds for every configuration, and for every index of the first log. -/
-theorem callTraceRun_output {fork : Fork} (config : CallTracerConfig) (base : Nat)
+theorem callTraceRun_output {fork : Fork} (config : CallTracerConfig) (firstLogIndex : Nat)
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction) :
-    Prod.fst <$> callTraceRun config base env block included tx =
+    Prod.fst <$> callTraceRun config firstLogIndex env block included tx =
       processTransaction env block included tx :=
   processTransactionWith_modify (fun event => CallTracer.record config event) (fun _ t => t)
-    env block included tx some {} (CallTracer.start base)
+    env block included tx some {} (CallTracer.start firstLogIndex)
 
 /-- A call trace of a block that succeeds has one entry per transaction.
 

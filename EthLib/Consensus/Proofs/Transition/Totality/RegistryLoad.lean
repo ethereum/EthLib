@@ -91,7 +91,7 @@ theorem loadKeptLaws : EpochStepLaws (@LoadKept preset fork) where
     obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, queued, _, _, queue, _, set⟩⟩ :=
       initiateValidatorExit_ok computed
     · exact ⟨rfl, rfl⟩
-    · obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+    · obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
       obtain ⟨inside, rfl⟩ := setValidator_ok set
       exact ⟨(sameSizes_putValidator _ inside _).1, rfl⟩
   eth1DataVotes _ _ := ⟨rfl, rfl⟩
@@ -148,7 +148,7 @@ theorem loadKept_justification
       .ok after) : LoadKept state after := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
   · exact ⟨rfl, rfl⟩
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     exact ⟨by rw [← rest], by rw [← rest]⟩
 
 /-- The builder payments keep the registry size and the queue. -/
@@ -226,7 +226,7 @@ theorem advanceSlot_registryLoad_le (computed : advanceSlot config checks state 
   -- No step of a slot other than the pending deposits adds a validator or a pending deposit.
   have slotKept : LoadKept run.epoched run.result := ⟨rfl, rfl⟩
   rw [LoadKept.registryLoad_eq slotKept]
-  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · rw [cachedEq] at epochedOk
     refine Nat.le_trans (processEpoch_registryLoad_le epochedOk) (Nat.le_of_eq ?_)
     exact LoadKept.registryLoad_eq ⟨rfl, rfl⟩

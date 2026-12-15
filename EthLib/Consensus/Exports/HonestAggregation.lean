@@ -79,7 +79,7 @@ def getAggregateSignatureOf (args : String × String × List ByteArray) :
   let attestations ← attestations.mapM (decodeInput (Attestation preset fork))
   let signature ←
     toResult none ((getAggregateSignature before attestations).mapError ValidatorDutyError.bls)
-  return signature.map packBytes
+  return signature.map bytesOfVector
 
 /-- The aggregate of the signatures of attestations, as 96 bytes, or none at infinity.
 

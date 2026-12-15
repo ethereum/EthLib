@@ -261,15 +261,21 @@ def isDataColumnSidecarOfBlock (preset : Preset) {fork : Fork}
       verifyDataColumnSidecarInclusionProof preset beforeGloas sidecar
   else true
 
-/-- The largest number of column sidecars in one request: every column of the most blocks. -/
-def computeMaxRequestDataColumnSidecars (preset : Preset) (config : Config) : UInt64 :=
-  -- `MAX_REQUEST_BLOCKS_DENEB * NUMBER_OF_COLUMNS`.
-  config.MAX_REQUEST_BLOCKS_DENEB * preset.NUMBER_OF_COLUMNS
+/-- The largest number of column sidecars in one request: every column of the most blocks.
+
+It is the exact product, in natural numbers.
+
+As a 64-bit integer the product fails from `2^64` on, so it has no value there.
+
+Here the limit stays the exact product, a value that the 64-bit rule does not have. -/
+def computeMaxRequestDataColumnSidecars (preset : Preset) (config : Config) : Nat :=
+  -- `MAX_REQUEST_BLOCKS_DENEB * NUMBER_OF_COLUMNS`, in natural numbers.
+  config.MAX_REQUEST_BLOCKS_DENEB.toNat * preset.NUMBER_OF_COLUMNS.toNat
 
 /-- The entries of one row: each cell with its proof, in the order of the columns.
 
 The row stops at the shorter of the two arrays; an extended blob gives 128 of each. -/
-def matrixRow (row : RowIndex) (cells : Array Cell) (proofs : Array KZGProof) :
+def matrixRowOfCells (row : RowIndex) (cells : Array Cell) (proofs : Array KZGProof) :
     List MatrixEntry :=
   -- Cell `i` and proof `i` form the entry of column `i` in the row.
   (cells.toList.zip proofs.toList).zipIdx.map fun ((cell, proof), column) =>
@@ -281,7 +287,7 @@ def computeMatrixRow (setup : TrustedSetup) (blob : Blob) (row : Nat) :
   -- The cells and the proofs of the extended blob.
   let (cells, proofs) ← computeCellsAndKzgProofs setup blob
   -- Cell `i` and proof `i` form the entry of column `i` in the row.
-  return matrixRow row.toUInt64 cells proofs
+  return matrixRowOfCells row.toUInt64 cells proofs
 
 /-- The matrix of a list of blobs: the cells and proofs of each extended blob, row after row. -/
 def computeMatrix (setup : TrustedSetup) (blobs : List Blob) :
@@ -302,7 +308,7 @@ def recoverMatrixRow (setup : TrustedSetup) (partialMatrix : List MatrixEntry) (
   let (cells, proofs) ← recoverCellsAndKzgProofs setup
     (entries.map (·.columnIndex.toNat)).toArray (entries.map (·.cell)).toArray
   -- Cell `i` and proof `i` form the entry of column `i` in the row.
-  return matrixRow row.toUInt64 cells proofs
+  return matrixRowOfCells row.toUInt64 cells proofs
 
 /-- The full matrix of `count` rows, recovered from some of its entries.
 

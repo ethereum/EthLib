@@ -32,7 +32,7 @@ structure SignerState where
   /-- The secret keys that have been loaded. -/
   keys : List Signatures.SecretKey
   /-- The record of the messages that the keys have signed. -/
-  protection : Interchange
+  slashingProtection : Interchange
 
 /-- The public keys of a signer, one for each secret key that it holds. -/
 def publicKeys (state : SignerState) : List BLSPubkey :=
@@ -136,14 +136,14 @@ def protectAndSign {preset : Preset} (protect : SlashingPolicy preset) (state : 
     (pubkey : BLSPubkey) (key : Signatures.SecretKey) (request : SigningRequest preset)
     (root : Root) : SignResult × SignerState :=
   -- Slashing protection first: a refusal is HTTP 412.
-  match protect state.protection pubkey request root with
+  match protect state.slashingProtection pubkey request root with
   | .error error => (.slashable error, state)
   | .ok protection =>
     -- The BLS signature of the signing root under the secret key.
-    match Signatures.sign key (packBytes root) with
+    match Signatures.sign key (bytesOfVector root) with
     | .error error => (.signingFailed error, state)
     -- The record takes the request only with the signature.
-    | .ok signature => (.signed signature, { state with protection })
+    | .ok signature => (.signed signature, { state with slashingProtection := protection })
 
 /-- The answer of the sign endpoint to a document for the key that a path names, and the state.
 

@@ -162,6 +162,14 @@ theorem toPoint_eq_zero {P : Point (Fin p)} (hP : P.isOnCurve = true) :
   rw [← hC.toPoint_infinity]
   exact hC.toPoint_inj hP rfl
 
+omit [NeZero n] in
+/-- Multiplying by `e`, then by `d`, multiplies by `d e`, for a point on the curve. -/
+theorem mul_mul (d e : Fin n) {P : Point (Fin p)} (hP : P.isOnCurve = true) :
+    C.mul d (C.mul e P) = C.mul (d * e) P := by
+  refine (hC.toPoint_inj (hC.isOnCurve_mul d (hC.isOnCurve_mul e hP)) (hC.isOnCurve_mul _ hP)).mp ?_
+  rw [hC.toPoint_mul d (hC.isOnCurve_mul e hP), hC.toPoint_mul e hP, hC.toPoint_mul _ hP,
+    smul_smul, map_mul]
+
 /-- A nonzero key gives a public key other than `O`, since `G` has prime order `n`. -/
 theorem mul_generator_ne_infinity [Fact n.Prime] {d : Fin n} (hd : d ≠ 0) :
     C.mul d C.generator ≠ .infinity := by
@@ -171,6 +179,16 @@ theorem mul_generator_ne_infinity [Fact n.Prime] {d : Fin n} (hd : d ≠ 0) :
   rcases h0 with h0 | h0
   · exact hd (toZMod.injective (h0.trans (map_zero _).symm))
   · exact hC.toPoint_generator_ne_zero h0
+
+/-- `k P` is not `O`, for a nonzero `k` and a point `P` of the curve other than `O`. -/
+theorem mul_ne_infinity [Fact n.Prime] {k : Fin n} (hk : k ≠ 0) {P : Point (Fin p)}
+    (hP : P.isOnCurve = true) (hinf : P ≠ .infinity) : C.mul k P ≠ .infinity := by
+  intro h
+  have h0 := congrArg toPoint h
+  rw [hC.toPoint_mul k hP, hC.toPoint_infinity, smul_eq_zero] at h0
+  rcases h0 with h0 | h0
+  · exact hk (toZMod.injective (h0.trans (map_zero _).symm))
+  · exact hinf ((hC.toPoint_eq_zero hP).mp h0)
 
 omit [NeZero n] in
 /-- The point the verifier rebuilds, in the group: `u1 G + u2 Q`. -/

@@ -302,7 +302,7 @@ private theorem applyBody_kept {config : ChainConfig} {env : BlockEnvironment fo
     · refine ⟨?_, fun hfork => absurd (Nat.le_trans (by decide) hfork) hParis⟩
       unfold daoTransfer at hState
       split at hState
-      · obtain ⟨tx, hdao, rfl⟩ := onBlock_eq_ok hState
+      · obtain ⟨tx, hdao, rfl⟩ := runAsTransaction_eq_ok hState
         refine indicatorsStored_of_getCode (TransactionState.getCode_incorporateTxIntoBlock tx)
           (indicatorsStored_of_getCode (fun codeHash => ?_) stored)
         unfold applyDaoFork at hdao
@@ -340,12 +340,13 @@ private theorem applyBody_kept {config : ChainConfig} {env : BlockEnvironment fo
       (fun before item after visits hb hstep => ?_) h₁ hTxs
     obtain ⟨tx, index⟩ := item
     rcases applyBodyTransaction_cases hstep with ⟨plain, hstep⟩ | ⟨frame, rfl, -, hstep⟩
-    · obtain ⟨included, out, hInclusion, hRun, -, -, hJoin⟩ := applyTransaction_eq_ok hstep
+    · obtain ⟨run, rfl⟩ := applyTransaction_steps hstep
       obtain ⟨hauths, houtputs⟩ :=
-        hTxApart before (tx, index) visits plain included out hInclusion hRun
-      exact join hJoin ⟨Transactions.processTransaction_indicatorsStored hRun hauths houtputs hb.1,
-        fun hfork a ha => Transactions.processTransaction_holdsIndicator hfork hRun hb.1 hauths
-          (hb.2 hfork a ha)⟩
+        hTxApart before (tx, index) visits plain run.included run.out run.includedOk run.outOk
+      exact join run.bodyOk
+        ⟨Transactions.processTransaction_indicatorsStored run.outOk hauths houtputs hb.1,
+          fun hfork a ha => Transactions.processTransaction_holdsIndicator hfork run.outOk hb.1
+            hauths (hb.2 hfork a ha)⟩
     · -- A frame transaction runs from the state that its checks read.
       obtain ⟨included, out, hi, ho, hJoin, -⟩ := applyFrameTransaction_eq_ok hstep
       obtain ⟨hw, hp⟩ := Transactions.checkFrameInclusion_sameWrites hi
@@ -380,7 +381,7 @@ private theorem applyBody_kept {config : ChainConfig} {env : BlockEnvironment fo
     · obtain ⟨rfl, -⟩ := Prod.mk.inj (hNoPectra hp)
       exact h₃
   -- The rewards change only balances, and from Paris they write nothing.
-  obtain ⟨tx, htx, hblock⟩ := onBlock_eq_ok hRewards
+  obtain ⟨tx, htx, hblock⟩ := runAsTransaction_eq_ok hRewards
   rw [hblock]
   refine ⟨indicatorsStored_of_getCode (TransactionState.getCode_incorporateTxIntoBlock _)
     (indicatorsStored_of_getCode (congrFun (getCode_payRewards htx)) h₄.1), fun hfork a ha => ?_⟩

@@ -138,9 +138,12 @@ private theorem frameIntrinsicGas_replaceProofData (fork : Fork) {tx : FrameTran
       -- A single byte lies within the claim, so the same claim gives the same byte.
       by_cases hone : f.data.size = 1
       · have hclaim : (1 : Nat) ≤ PROOF_CLAIM_LENGTH := by decide
-        rw [byteArray_extract_eq_self_of_le (b := data f) (stop := PROOF_CLAIM_LENGTH) (by omega),
-          byteArray_extract_eq_self_of_le (b := f.data) (stop := PROOF_CLAIM_LENGTH) (by omega)]
-          at hprefix
+        -- A slice up to past the end is the whole array.
+        have whole : ∀ b : ByteArray, b.size ≤ PROOF_CLAIM_LENGTH →
+            b.extract 0 PROOF_CLAIM_LENGTH = b := fun b fits => by
+          rw [← Nat.max_eq_left fits]
+          exact ByteArray.extract_zero_max_size
+        rw [whole (data f) (by omega), whole f.data (by omega)] at hprefix
         rw [hprefix]
       · simp [Serialization.Rlp.isSingleLowByte, hsize, hone]
     · rfl

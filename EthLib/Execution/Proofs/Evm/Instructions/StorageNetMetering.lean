@@ -19,8 +19,19 @@ From Glamsterdam, the charges and refunds of all these writes net to what the la
 
 Each write also pays for its access to the slot.
 
+From Istanbul to BPO5, the writes pay the price to set or reset the slot, less a read.
+
+They pay it, and give back the refund to clear a slot, on the same conditions.
+
 Source: [EIP-8038][eip8038], the pricing of SSTORE, and [EIP-8037][eip8037], its state gas.
 
+From Istanbul to BPO5: [EIP-2200][eip2200], net metering, and [EIP-3529][eip3529], the refund.
+
+From Berlin: [EIP-2929][eip2929], the cold surcharge.
+
+[eip2200]: https://eips.ethereum.org/EIPS/eip-2200#specification
+[eip2929]: https://eips.ethereum.org/EIPS/eip-2929#sstore-changes
+[eip3529]: https://eips.ethereum.org/EIPS/eip-3529#specification
 [eip8038]: https://eips.ethereum.org/EIPS/eip-8038#sstore-pricing
 [eip8037]: https://eips.ethereum.org/EIPS/eip-8037#gas-accounting-for-sstore-opcode-level
 -/
@@ -139,6 +150,47 @@ theorem sstore_net (h : fork ≥ .glamsterdam) (original : U256) (writes : List 
         sstoreRefund fork original current write.1)
     (fun current ⟨new, cold⟩ => by
       simp only [sstoreCost_eq, sstoreRefund_eq, h, hi, sloadCost, hb, hR, ite_true]
+      by_cases a : current = new <;> by_cases b : original = current <;>
+        by_cases c : original = new <;> by_cases z : original = 0 <;>
+        by_cases zc : current = 0 <;> by_cases zn : new = 0 <;> cases cold <;>
+        simp_all <;> grind)
+    original writes
+  simpa using this
+
+/-- From Istanbul to BPO5, the charges and refunds of a transaction's writes to one slot net out.
+
+Beyond a read each, and a surcharge for each cold access, they pay at most one price.
+
+It is the price to set or reset the slot, less a read, if the last value is not the original.
+
+They give back one refund to clear a slot if a nonzero slot ends at zero. -/
+theorem sstore_net_of_lt_glamsterdam (h : fork ≥ .istanbul) (hlt : fork < .glamsterdam)
+    (original : U256)
+    -- Each write is a pair: the new value, and whether its access is cold.
+    (writes : List (U256 × Bool)) :
+    (((original :: writes.map Prod.fst).zip writes).map fun (current, new, cold) =>
+        (sstoreCost fork original current new cold : Int) -
+          (if cold then (COLD_STORAGE_ACCESS : Int) else 0) - sstoreReadCost fork -
+          sstoreRefund fork original current new).sum =
+      (if (writes.map Prod.fst).getLastD original ≠ original then
+          (if original = 0 then (STORAGE_SET : Int) else sstoreResetCost fork) -
+            sstoreReadCost fork
+        else 0) -
+        if original ≠ 0 ∧ (writes.map Prod.fst).getLastD original = 0 then
+          ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int)
+        else 0 := by
+  have hg : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hlt
+  generalize hR : ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int) = R
+  have := sum_steps_telescope
+    (fun x => (if x ≠ original then
+        (if original = 0 then (STORAGE_SET : Int) else sstoreResetCost fork) - sstoreReadCost fork
+      else 0) - if original ≠ 0 ∧ x = 0 then R else 0)
+    (fun current write =>
+      (sstoreCost fork original current write.1 write.2 : Int) -
+        (if write.2 then (COLD_STORAGE_ACCESS : Int) else 0) - sstoreReadCost fork -
+        sstoreRefund fork original current write.1)
+    (fun current ⟨new, cold⟩ => by
+      simp only [sstoreCost_eq, sstoreRefund_eq, h, hg, hR, ite_true, ite_false]
       by_cases a : current = new <;> by_cases b : original = current <;>
         by_cases c : original = new <;> by_cases z : original = 0 <;>
         by_cases zc : current = 0 <;> by_cases zn : new = 0 <;> cases cold <;>

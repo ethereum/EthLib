@@ -18,9 +18,10 @@ public import EthLib.Cryptography.Proofs.Hash.Keccak.Sponge
 public import EthLib.Cryptography.Proofs.Hash.Keccak.SpongeTight
 public import EthLib.Cryptography.Proofs.Hash.Keccak.QueryBound
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Unpad
+public import EthLib.Cryptography.Proofs.Hash.Keccak.Shake
 
 /-!
 # Proofs: Keccak
 
-Machine-checked properties of Keccak-f[1600], its sponge, Keccak-256 and Keccak-512.
+Machine-checked properties of Keccak-f[1600], its sponge, Keccak-256, Keccak-512 and SHAKE256.
 -/

@@ -135,7 +135,7 @@ theorem size_of_interpolateCosetEvals {h : Fr} {evals : CosetEvals} {p : Polynom
       evals.size = FIELD_ELEMENTS_PER_CELL := by
   by_cases hsz : evals.size = FIELD_ELEMENTS_PER_CELL
   · unfold interpolateCosetEvals at hp
-    rw [ite_eq_right (not_not.mpr hsz)] at hp
+    rw [dite_eq_right (not_not.mpr hsz)] at hp
     cases hp
     exact ⟨by rw [size_shiftVals, size_fftField, size_bitReversalPermutation, hsz], hsz⟩
   · rw [interpolateCosetEvals_inputLengthMismatch hsz] at hp

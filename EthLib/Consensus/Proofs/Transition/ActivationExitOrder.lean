@@ -225,16 +225,8 @@ private theorem addValidator_keeps {pubkey : BLSPubkey} {withdrawalCredentials :
     {extras : DepositExtras}
     (ok : addValidatorToRegistry state pubkey withdrawalCredentials amount extras = .ok after) :
     after.slot = state.slot ∧ after.finalizedCheckpoint = state.finalizedCheckpoint := by
-  unfold addValidatorToRegistry at ok
-  split at ok
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := ok
-    exact ⟨rfl, rfl⟩
-  split at ok
-  · cases ok
-    exact ⟨rfl, rfl⟩
-  · cases ok
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok ok
+  exact ⟨rfl, rfl⟩
 
 namespace Kept
 
@@ -426,8 +418,9 @@ private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
       omega
     have removed : Kept full delayed config state (removeValidatorPqRegistration state i) :=
       of_data (state := state)
-    exact removed.trans <| (of_data (congrArg (·.data) same) (frame_exitQueue queue).finalized
-      (frame_exitQueue queue).slot).trans <|
+    exact removed.trans <| (of_data (congrArg (·.data) same)
+      (frame_exitEpochAndUpdateChurnAtFork queue).finalized
+      (frame_exitEpochAndUpdateChurnAtFork queue).slot).trans <|
       setValidator (config := config) ((getValidator_of_validators_eq same i).trans read) set
         (fun _ => by
           have later := exitQueue_lt_removed queue
@@ -458,7 +451,7 @@ private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
         -- The new exit starts from a validator that the epoch has reached.
         (fun _ held => ⟨fun _ => by
           subst equal
-          simp only [getCurrentEpoch, (frame_exitQueue queue).slot]
+          simp only [getCurrentEpoch, (frame_exitEpochAndUpdateChurnAtFork queue).slot]
           exact assigned, held.2⟩)
         -- The new exit is the largest epoch only with a zero delay, and then so is the withdrawal.
         (fun _ => by
@@ -478,7 +471,7 @@ private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
           omega))
         (reachesOrPassed := fun held => ⟨fun _ => .inl (by
           subst equal
-          simp only [getCurrentEpoch, (frame_exitQueue queue).slot]
+          simp only [getCurrentEpoch, (frame_exitEpochAndUpdateChurnAtFork queue).slot]
           exact assigned), held.2⟩)
         (keepsGapOrPassed := fun _ => .inl newGap)
 
@@ -712,7 +705,7 @@ private theorem processWithdrawalRequest {electra : .pectra ≤ fork} {request :
     ⟨_, _, _, requested, withdrawn⟩
   · exact refl _
   · exact initiateValidatorExit (config := config) (getValidator_eq_ok_iff.mpr accepted.found)
-      (activationLe_of_active (isActiveValidator_of_canRequest accepted.allowed)) exited
+      (activationLe_of_active (isActiveValidator_of_canRequestWithdrawal accepted.allowed)) exited
   · have inside := requested.lt_size
     exact of_data (congrArg (·.data) (requestPartialWithdrawal_kept withdrawn).1)
       (frame_requestPartialWithdrawal inside withdrawn).finalized
@@ -724,7 +717,7 @@ private theorem processVoluntaryExitRequest {pq : .pq ≤ fork} {request : Volun
   rcases voluntaryExitRequest_cases ok with rfl | ⟨_, _, accepted, exited⟩
   · exact refl _
   · exact initiateValidatorExit (config := config) (getValidator_eq_ok_iff.mpr accepted.found)
-      (activationLe_of_active (isActiveValidator_of_canRequest accepted.allowed)) exited
+      (activationLe_of_active (isActiveValidator_of_canRequestWithdrawal accepted.allowed)) exited
 
 private theorem queueConsolidation {electra : .pectra ≤ fork}
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
@@ -803,7 +796,7 @@ private theorem processConsolidationRequest {electra : .pectra ≤ fork}
 private theorem processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (ok : Consensus.processDepositRequest state electra request = .ok after) :
     Kept full delayed config state after :=
-  of_data (congrArg (·.data) (processDepositRequest_ok ok).2.1)
+  of_data (congrArg (·.data) (validators_processDepositRequest ok))
     (frame_processDepositRequest ok).finalized (frame_processDepositRequest ok).slot
 
 private theorem processExecutionRequests {body : BeaconBlockBody preset fork}
@@ -881,21 +874,15 @@ private theorem updateRegistryEntry {index : Nat}
   have epochs : queued.activationEpoch = v.activationEpoch ∧ queued.exitEpoch = v.exitEpoch ∧
       queued.withdrawableEpoch = v.withdrawableEpoch ∧
       queued.slashed = v.slashed := by
-    unfold queueForActivation at queuedOk
-    split at queuedOk
-    · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at queuedOk
-      obtain ⟨_, _, rfl⟩ := queuedOk
-      exact ⟨rfl, rfl, rfl, rfl⟩
-    · cases queuedOk; exact ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨_, rfl, -⟩ := queueForActivation_ok queuedOk
+    exact ⟨rfl, rfl, rfl, rfl⟩
   have eligibles : EligibleStep state.finalizedCheckpoint.epoch v queued := by
-    unfold queueForActivation at queuedOk
-    split at queuedOk
-    · rename_i queue
-      simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at queuedOk
-      obtain ⟨_, _, rfl⟩ := queuedOk
-      simp only [isEligibleForActivationQueue, Bool.and_eq_true, beq_iff_eq] at queue
+    obtain ⟨epoch, rfl, -, kept⟩ := queueForActivation_ok queuedOk
+    cases queue : isEligibleForActivationQueue preset fork v
+    · rw [kept queue]
+      exact fun held => held
+    · simp only [isEligibleForActivationQueue, Bool.and_eq_true, beq_iff_eq] at queue
       exact eligibleStep_queue _ queue.1
-    · cases queuedOk; exact fun held => held
   have first := setValidatorAt (full := full) (delayed := delayed) (config := config) found markedOk
     (by simpa only [epochs.1, epochs.2.1] using id)
     (by simpa only [Delayed, epochs.2.1, epochs.2.2.1] using id)
@@ -1200,12 +1187,9 @@ private theorem upgradeNext {pre : ForkedBeaconState preset}
     simp only [upgradeToElectra, bind_ok_iff] at upgraded
     obtain ⟨_, _, _, _, _, _, _, _, _, queued, compounded⟩ := upgraded
     have tail := foldlM (full := full) (delayed := delayed) (config := config) (fun _ _ _ ok => by
-      unfold queueCompoundingExcess at ok
-      split at ok
-      · split at ok
-        · exact queueExcessActiveBalance (liftAccessor_ok.mp ok)
-        · cases ok; exact refl _
-      · cases ok; exact refl _) compounded
+      rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
+      · exact refl _
+      · exact queueExcessActiveBalance queueOk) compounded
     have head := foldQueuePreActivation (full := full) (delayed := delayed) (config := config)
       (electra := by decide)
       (fun _ member _ found => by
@@ -1379,7 +1363,7 @@ private theorem advanceSlot (valid : Invariant state) (early : full → fork < .
   -- The epoch step keeps the invariant and the slot; the last step moves the slot on by one.
   obtain ⟨second, kept⟩ :
       Kept full delayed config run.cached run.epoched ∧ run.epoched.slot = state.slot := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · obtain ⟨_, justifiedOk, later⟩ := processEpoch_frame epochedOk
       refine ⟨processEpoch (frame.invariant valid) early epochedOk, ?_⟩
       rw [later.toFrame.slot, processJustificationAndFinalization_slot justifiedOk, frame.slot]

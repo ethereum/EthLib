@@ -106,6 +106,11 @@ open Base Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork}
 
+/-- The fork of a block: the fork of the epoch of its slot. -/
+def blockFork (config : Config) (block : BeaconBlock preset fork) : Fork :=
+  -- It can be older than the fork of the store, whose clock may already be past the next fork.
+  config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot)
+
 /-- The optimistic blocks of a node, beside the blocks it imported, by root.
 
 No rule here reads the states of the blocks, so the store keeps none. -/
@@ -280,26 +285,51 @@ Unlike the check of a node, a payload that no known block names counts as not op
 
 The anchor's parent payload is such a payload, and optimistic sync may take it as valid.
 
-The block is read at its own fork. -/
-def isPendingOptimistic (root : Root) (block : ForkedBeaconBlock preset) : Bool :=
+The payload of Fulu that the first block of Gloas builds on is another.
+
+It counts as not optimistic even when it is, unlike the source, a choice of EthLib.
+
+The block is read at its own fork, and a bid counts only when the epoch of its slot is from Gloas.
+
+A block held with a bid but before Gloas by its epoch reads its root, a choice of EthLib. -/
+def isPendingOptimistic (config : Config) (root : Root) (block : ForkedBeaconBlock preset) :
+    Bool :=
   match block.bidParentBlockHash with
-  -- From Gloas, the payload that the bid builds on, which only a store from Gloas tracks.
+  -- From Gloas, by its epoch: the payload that the bid builds on, which a store from Gloas tracks.
   | some parentBlockHash =>
-    if gloas : .glamsterdam ≤ fork then store.isOptimisticPayload gloas parentBlockHash else false
+    if gloas : .glamsterdam ≤ fork ∧
+        .glamsterdam ≤ config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) then
+      store.isOptimisticPayload gloas.1 parentBlockHash
+    -- A block before Gloas by its epoch, in a store from Bellatrix: the block itself.
+    else if .bellatrix ≤ fork then store.isOptimistic root
+    else false
   -- From Bellatrix to Fulu, the block itself.
   | none => if .bellatrix ≤ block.fork then store.isOptimistic root
     -- Before Bellatrix, no block.
     else false
 
+/-- Whether a node of the fork choice is optimistic, by the fork of its block.
+
+From Gloas it fails as the check of a node does, at a block it does not know or a payload it lacks.
+-/
+def isNodeOptimisticAtFork (config : Config) (node : ForkChoiceNode) :
+    Except ForkChoiceError Bool :=
+  if gloas : .glamsterdam ≤ fork then
+    -- EthLib's reading: each node of a known block before Gloas, by its epoch, reads its root.
+    --
+    -- The source tracks the payload that such a block carries, which the root names.
+    if (store.blocks[node.root]?).any (blockFork config · < .glamsterdam) then
+      return store.isOptimistic node.root
+    -- Else the payload of the node, by the bids, as the check of a node does.
+    else store.isNodeOptimistic gloas node
+  -- Before Gloas, whether the block of the node is optimistic.
+  else return store.isOptimistic node.root
+
 /-- Whether the head of the node is optimistic, the first case of an optimistic node.
 
-Before Gloas it is whether the head block is optimistic.
-
-From Gloas it is whether the head, a node of the fork choice, is optimistic. -/
-def isHeadOptimistic : Except ForkChoiceError Bool :=
-  if gloas : .glamsterdam ≤ fork then store.isNodeOptimistic gloas store.head
-  -- Before Gloas, whether the head block is optimistic.
-  else return store.isOptimistic store.head.root
+The head is a node of the fork choice, read by the fork of its block. -/
+def isHeadOptimistic (config : Config) : Except ForkChoiceError Bool :=
+  store.isNodeOptimisticAtFork config store.head
 
 /-- Two known blocks, by root, where the bid of the first builds on the payload of the second.
 
@@ -515,7 +545,7 @@ It fails as the optimism of the head, the chains of the dropped blocks or the fi
 def isOptimisticNode (config : Config) (optimistic : OptimisticStore preset fork)
     (store : Store preset) : Except ForkChoiceError Bool := do
   -- The head is optimistic.
-  if ← optimistic.isHeadOptimistic then return true
+  if ← optimistic.isHeadOptimistic config then return true
   -- Else a dropped block sits at or above the justified block, and no viable branch is left.
   if !(← optimistic.invalidatedAbove store) then return false
   store.hasNoViableBranch config fork

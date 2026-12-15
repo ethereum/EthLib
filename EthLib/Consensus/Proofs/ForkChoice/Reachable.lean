@@ -20,6 +20,8 @@ In a reachable store, each known parent sits at an earlier slot than its child.
 
 All the states of a reachable store have one genesis time, and each keeps the bid of its block.
 
+From Gloas each block of a reachable store builds on a hash of the bid of its parent.
+
 Its head is the head of LMD-GHOST with the boost, before Gloas and over payload nodes from Gloas.
 -/
 
@@ -439,6 +441,66 @@ theorem ReachableAt.block_of_fork
     obtain ⟨-, blocks, -⟩ := Store.onExecutionPayloadEnvelope_frame accepted
     exact ih (blocks ▸ found)
 
+/-- In a reachable store, a known block whose parent is unknown has the parent root of the anchor.
+
+Each block that a handler adds has a parent with a state, so a known one.
+
+It is the orphan fact of a linked store, with no condition on the slot of the anchor. -/
+theorem ReachableAt.parentRoot_of_unknown_parent
+    (reachable : ReachableAt config anchorState anchorBlock store) {root : Root}
+    {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block)
+    (unknown : store.blocks[block.parentRoot]? = none) :
+    block.parentRoot = anchorBlock.parentRoot := by
+  induction reachable generalizing root block with
+  | anchor made =>
+    -- The only block is the anchor.
+    obtain ⟨anchorRoot, -, blocks, -⟩ := getForkchoiceStore_maps made
+    rw [blocks, getElem?_insert_root] at found
+    by_cases same : anchorRoot = root
+    · simp only [same, ↓reduceIte, Option.some.injEq] at found
+      subst found
+      rfl
+    · simp [same] at found
+  | tick _ ticked holds =>
+    have blocks := (onTick_frame ticked).2.2.1
+    rw [blocks] at found unknown
+    exact holds found unknown
+  | attestation _ attested holds =>
+    have blocks := (onAttestation_frame attested).2.1
+    rw [blocks] at found unknown
+    exact holds found unknown
+  | attesterSlashing _ slashed holds =>
+    have blocks := (onAttesterSlashing_frame slashed).2.1
+    rw [blocks] at found unknown
+    exact holds found unknown
+  | payloadAttestation _ voted holds =>
+    have blocks := (onPayloadAttestationMessage_onlyPtcVotes voted).frame.2.1
+    rw [blocks] at found unknown
+    exact holds found unknown
+  | envelope _ accepted holds =>
+    have blocks := (onExecutionPayloadEnvelope_frame accepted).2.1
+    rw [blocks] at found unknown
+    exact holds found unknown
+  | @block before after checks sources signed earlier added holds =>
+    rcases onBlock_same_or_insert added with
+      same | ⟨blockRoot, -, new, blocks, pre, state, parentState, -, -⟩
+    · subst same
+      exact holds found unknown
+    rw [blocks, getElem?_insert_root] at found unknown
+    by_cases isNew : blockRoot = root
+    · -- The new block's parent has a state, so the store already knew it.
+      simp only [isNew, ↓reduceIte, Option.some.injEq] at found
+      subst found
+      obtain ⟨parent, parentKnown⟩ := earlier.known_of_blockState parentState
+      split at unknown
+      · cases unknown
+      · rw [ForkedBeaconBlock.parentRoot_mk, parentKnown] at unknown
+        cases unknown
+    · simp only [isNew, ↓reduceIte] at found
+      split at unknown
+      · cases unknown
+      · exact holds found unknown
+
 /-- A reachable store keeps no state at a root without a known block. -/
 theorem ReachableAt.blockState_eq_none
     (reachable : ReachableAt config anchorState anchorBlock store) {root : Root}
@@ -698,6 +760,294 @@ theorem ReachableAt.statesKeepBids (reachable : ReachableAt config anchorState a
             (latestExecutionPayloadBid_processBlock gloas run.block.processedOk))⟩
     · simp only [same, ↓reduceIte] at found ⊢
       exact holds found
+
+/-- From Gloas, each state that the store keeps names hashes of the bid of the block at its root.
+
+Its latest block hash, and the block hash of its latest bid, are each a hash of that bid.
+
+The two hashes are its block hash and its parent block hash. -/
+def StatesKeepBidHashes (store : Store preset) (fork : Fork) : Prop :=
+  ∀ {root : Root} {state : BeaconState preset fork},
+    store.blockStates[root]? = some ⟨fork, state⟩ →
+    ∃ block : BeaconBlock preset fork, store.blocks[root]? = some ⟨fork, block⟩ ∧
+      ∀ gloas : .glamsterdam ≤ fork,
+      (state.latestBlockHash gloas =
+          (block.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        state.latestBlockHash gloas =
+          (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∧
+      ((state.latestExecutionPayloadBid gloas).blockHash =
+          (block.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        (state.latestExecutionPayloadBid gloas).blockHash =
+          (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash)
+
+/-- From Gloas, each known block with a known parent builds on a hash of the parent's bid.
+
+Its bid's parent block hash is the block hash of the parent's bid, or that bid's parent block hash.
+-/
+def LinkedBids (store : Store preset) (fork : Fork) : Prop :=
+  ∀ (root : Root) (block parent : BeaconBlock preset fork),
+    store.blocks[root]? = some ⟨fork, block⟩ →
+    store.blocks[block.parentRoot]? = some ⟨fork, parent⟩ → ∀ gloas : .glamsterdam ≤ fork,
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+          (parent.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+          (parent.body.signedExecutionPayloadBid gloas).message.parentBlockHash
+
+/-- A store with the same blocks and states keeps the hashes of the bids of its states. -/
+theorem StatesKeepBidHashes.of_maps (hashes : store.StatesKeepBidHashes fork)
+    (blocks : after.blocks = store.blocks) (states : after.blockStates = store.blockStates) :
+    after.StatesKeepBidHashes fork :=
+  fun found => blocks ▸ hashes (states ▸ found)
+
+/-- A store whose known blocks all appear, unchanged, in a store with linked bids has them too.
+
+Linked bids read only known blocks and their known parents. -/
+theorem LinkedBids.mono (linked : store.LinkedBids fork)
+    (kept : ∀ (root : Root) (block : ForkedBeaconBlock preset), after.blocks[root]? = some block →
+      store.blocks[root]? = some block) : after.LinkedBids fork :=
+  fun root block parent found parentFound =>
+    linked root block parent (kept _ _ found) (kept _ _ parentFound)
+
+/-- A store with the same blocks keeps the links of their bids. -/
+theorem LinkedBids.of_blocks (linked : store.LinkedBids fork)
+    (blocks : after.blocks = store.blocks) : after.LinkedBids fork :=
+  linked.mono fun _ _ found => blocks ▸ found
+
+/-- After a block, each state still names hashes of the bid of the block at its root.
+
+The new state leaves the block's own bid as the latest bid, and its parent hash as the latest hash.
+-/
+theorem StatesKeepBidHashes.onBlock {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
+    (hashes : store.StatesKeepBidHashes fork)
+    (added : store.onBlock config checks sources signed = .ok after) :
+    after.StatesKeepBidHashes fork := by
+  rcases onBlock_same_or_insert added with
+    same | ⟨blockRoot, -, -, blocks, pre, state, -, transition, states⟩
+  · exact same ▸ hashes
+  intro r kept found
+  rw [states, getElem?_insert_root] at found
+  rw [blocks, getElem?_insert_root]
+  by_cases same : blockRoot = r
+  · simp only [same, ↓reduceIte, Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq,
+      true_and] at found ⊢
+    -- The parent state may cross an upgrade, but the block itself runs at its own fork.
+    obtain ⟨_, -, applied⟩ := stateTransitionAcross_ok transition
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+    subst found
+    refine ⟨_, rfl, fun gloas => ⟨.inr ?_, .inl ?_⟩⟩
+    -- The latest hash after a block is the parent hash of its own bid, the latest bid.
+    · rw [latestBlockHash_processBlock gloas run.processedOk,
+        latestExecutionPayloadBid_processBlock gloas run.processedOk]
+    · rw [latestExecutionPayloadBid_processBlock gloas run.processedOk]
+  · simp only [same, ↓reduceIte] at found ⊢
+    exact hashes found
+
+/-- Each state of a reachable store names hashes of the bid of the block at its root.
+
+A block leaves its own bid as the latest bid, and the parent hash of that bid as the latest hash. -/
+theorem ReachableAt.statesKeepBidHashes
+    (reachable : ReachableAt config anchorState anchorBlock store)
+    -- The anchor state must name hashes of the bid of the anchor block in the same way.
+    --
+    -- The state after the anchor block meets that, with no payload of the anchor applied.
+    (anchorHashes : ∀ gloas : .glamsterdam ≤ fork,
+      (anchorState.latestBlockHash gloas =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        anchorState.latestBlockHash gloas =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∧
+      ((anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        (anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash)) :
+    store.StatesKeepBidHashes fork := by
+  induction reachable with
+  | anchor made =>
+    obtain ⟨anchorRoot, -, blocks, states⟩ := getForkchoiceStore_maps made
+    intro r s found
+    rw [states, getElem?_insert_root] at found
+    rw [blocks, getElem?_insert_root]
+    by_cases same : anchorRoot = r
+    · simp only [same, ↓reduceIte, Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq,
+        true_and] at found ⊢
+      exact ⟨anchorBlock, rfl, found ▸ anchorHashes⟩
+    · simp [same] at found
+  | tick _ ticked holds =>
+    obtain ⟨-, -, blocks, states⟩ := onTick_frame ticked
+    exact holds.of_maps blocks states
+  | attestation _ attested holds =>
+    obtain ⟨-, blocks, states, -⟩ := onAttestation_frame attested
+    exact holds.of_maps blocks states
+  | attesterSlashing _ slashed holds =>
+    obtain ⟨-, blocks, states, -⟩ := onAttesterSlashing_frame slashed
+    exact holds.of_maps blocks states
+  | payloadAttestation _ voted holds =>
+    obtain ⟨-, blocks, states⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
+    exact holds.of_maps blocks states
+  | envelope _ accepted holds =>
+    obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
+    exact holds.of_maps blocks states
+  | block _ added holds => exact holds.onBlock added
+
+/-- From Gloas, a block that runs on the state of its parent builds on a hash of the parent's bid.
+
+That state must name hashes of the parent's bid. -/
+private theorem bidParentHash_of_stateTransition (gloas : .glamsterdam ≤ fork)
+    {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {pre state : BeaconState preset fork}
+    {parent : BeaconBlock preset fork}
+    (preHashes :
+      (pre.latestBlockHash gloas =
+          (parent.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        pre.latestBlockHash gloas =
+          (parent.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∧
+      ((pre.latestExecutionPayloadBid gloas).blockHash =
+          (parent.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        (pre.latestExecutionPayloadBid gloas).blockHash =
+          (parent.body.signedExecutionPayloadBid gloas).message.parentBlockHash))
+    (transition : stateTransition config checks engine pre signed true = .ok state) :
+    (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+        (parent.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+      (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+        (parent.body.signedExecutionPayloadBid gloas).message.parentBlockHash := by
+  obtain ⟨run, -⟩ := stateTransition_steps transition
+  -- The slots keep the latest hash and the latest bid of the parent state.
+  have kept := processSlots_latestBid run.advancedOk
+  obtain ⟨parented, headed, withdrawn, _, _, parentOk, headedOk, withdrawnOk, biddedOk, -⟩ :=
+    processBlock_steps gloas run.block.processedOk
+  -- The bid step checks the parent hash against the latest hash after the parent payload step.
+  obtain ⟨-, -, -, -, parentHash, -⟩ :=
+    checkExecutionPayloadBid_ok_iff.mp (processExecutionPayloadBid_ok biddedOk).1
+  rw [(payloadInputs_processWithdrawals withdrawnOk).latestBlockHash,
+    (payloadInputs_processBlockHeader headedOk).latestBlockHash] at parentHash
+  rcases processParentExecutionPayload_ok parentOk with ⟨-, -, rfl⟩ | ⟨full, -⟩
+  -- An empty parent leaves the latest hash of the parent state.
+  · rw [parentHash, kept.1]
+    exact preHashes.1
+  -- A full parent is built on by the block hash of the latest bid of the parent state.
+  · rw [full, kept.2]
+    exact preHashes.2
+
+/-- A block keeps linked bids, when the store keeps the hashes of the bids of its states.
+
+It assumes that each known block with an unknown parent names one orphan parent root.
+
+It assumes that the store after the block does not know that root. -/
+theorem LinkedBids.onBlock {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
+    (linked : store.LinkedBids fork) (hashes : store.StatesKeepBidHashes fork)
+    -- Every state of the store is of that fork, so the parent state of the block is too.
+    (only : ∀ {root : Root} {forked : ForkedBeaconState preset},
+      store.blockStates[root]? = some forked → forked.fork = fork)
+    (orphan : ∀ (root : Root) (block : ForkedBeaconBlock preset),
+      store.blocks[root]? = some block →
+      store.blocks[block.parentRoot]? = none → block.parentRoot = orphanParent)
+    (unknown : after.blocks[orphanParent]? = none)
+    (added : store.onBlock config checks sources signed = .ok after) :
+    after.LinkedBids fork := by
+  rcases onBlock_same_or_insert added with
+    same | ⟨blockRoot, -, new, blocks, pre, state, parentState, transition, -⟩
+  · exact same ▸ linked
+  obtain ⟨preFork, pre⟩ := pre
+  have sameFork : preFork = fork := only parentState
+  subst preFork
+  -- The root of the new block is not the orphan parent, which the store still does not know.
+  have notOrphanParent : blockRoot ≠ orphanParent := by
+    intro hits
+    rw [blocks, getElem?_insert_root] at unknown
+    simp [hits] at unknown
+  intro r b p found parentFound gloas
+  rw [blocks, getElem?_insert_root] at found parentFound
+  by_cases isNew : blockRoot = r
+  · -- The new block builds on its parent, which ran its transition from the parent state.
+    simp only [isNew, ↓reduceIte, Option.some.injEq, Forked.mk.injEq, heq_eq_eq, true_and]
+      at found
+    subst found
+    by_cases selfParent : blockRoot = signed.message.parentRoot
+    · simp only [selfParent, ↓reduceIte, Option.some.injEq, Forked.mk.injEq, heq_eq_eq,
+        true_and] at parentFound
+      subst parentFound
+      exact .inr rfl
+    · simp only [selfParent, ↓reduceIte] at parentFound
+      obtain ⟨parent, parentKnown, parentHashes⟩ := hashes parentState
+      rw [parentKnown, Option.some.injEq, Forked.mk.injEq] at parentFound
+      obtain ⟨-, same⟩ := parentFound
+      cases same
+      exact bidParentHash_of_stateTransition gloas (parentHashes gloas)
+        (stateTransition_of_stateTransitionAcross transition)
+  · simp only [isNew, ↓reduceIte] at found
+    by_cases newParent : blockRoot = b.parentRoot
+    · -- An old block whose parent is new had an unknown parent, so it names the orphan parent.
+      --
+      -- So a block that the store takes is never the parent of a block it already holds.
+      have orphaned := orphan r ⟨fork, b⟩ found
+        (by rw [ForkedBeaconBlock.parentRoot_mk, ← newParent]; exact new)
+      exact absurd (newParent.trans orphaned) notOrphanParent
+    · simp only [newParent, ↓reduceIte] at parentFound
+      exact linked r b p found parentFound gloas
+
+/-- In a reachable store, each known block with a known parent builds on a hash of its bid.
+
+A block checks its bid's parent hash against the latest hash of the state that it runs on. -/
+theorem ReachableAt.linkedBids (reachable : ReachableAt config anchorState anchorBlock store)
+    -- The anchor state must name hashes of the bid of the anchor block.
+    (anchorHashes : ∀ gloas : .glamsterdam ≤ fork,
+      (anchorState.latestBlockHash gloas =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        anchorState.latestBlockHash gloas =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∧
+      ((anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        (anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash))
+    -- The parent root of the anchor must name no known block.
+    --
+    -- Otherwise a block that the store took later could be the parent of the anchor.
+    (unknown : store.blocks[anchorBlock.parentRoot]? = none) : store.LinkedBids fork := by
+  induction reachable with
+  | @anchor st made =>
+    obtain ⟨anchorRoot, -, blocks, -⟩ := getForkchoiceStore_maps made
+    -- The only block is the anchor, so a block and its known parent are both the anchor.
+    have only : ∀ {r : Root} {b : BeaconBlock preset fork}, st.blocks[r]? = some ⟨fork, b⟩ →
+        b = anchorBlock := by
+      intro r b found
+      rw [blocks, getElem?_insert_root] at found
+      by_cases same : anchorRoot = r
+      · simp only [same, ↓reduceIte, Option.some.injEq, Forked.mk.injEq, heq_eq_eq, true_and]
+          at found
+        exact found.symm
+      · simp [same] at found
+    intro _ _ _ found parentFound _
+    rw [only found, only parentFound]
+    exact .inr rfl
+  | tick _ ticked holds =>
+    have blocks := (onTick_frame ticked).2.2.1
+    exact LinkedBids.of_blocks (holds (blocks ▸ unknown)) blocks
+  | attestation _ attested holds =>
+    have blocks := (onAttestation_frame attested).2.1
+    exact LinkedBids.of_blocks (holds (blocks ▸ unknown)) blocks
+  | attesterSlashing _ slashed holds =>
+    have blocks := (onAttesterSlashing_frame slashed).2.1
+    exact LinkedBids.of_blocks (holds (blocks ▸ unknown)) blocks
+  | payloadAttestation _ voted holds =>
+    have blocks := (onPayloadAttestationMessage_onlyPtcVotes voted).frame.2.1
+    exact LinkedBids.of_blocks (holds (blocks ▸ unknown)) blocks
+  | envelope _ accepted holds =>
+    have blocks := (onExecutionPayloadEnvelope_frame accepted).2.1
+    exact LinkedBids.of_blocks (holds (blocks ▸ unknown)) blocks
+  | @block before after checks sources signed earlier added holds =>
+    -- The store before the block does not know the parent root of the anchor either.
+    have unknownBefore : before.blocks[anchorBlock.parentRoot]? = none := by
+      rcases onBlock_same_or_insert added with same | ⟨blockRoot, -, -, blocks, -⟩
+      · exact same ▸ unknown
+      rw [blocks, getElem?_insert_root] at unknown
+      split at unknown
+      · cases unknown
+      · exact unknown
+    exact (holds unknownBefore).onBlock (earlier.statesKeepBidHashes anchorHashes)
+      earlier.fork_of_blockState
+      (fun _ _ found parentUnknown => earlier.parentRoot_of_unknown_parent found parentUnknown)
+      unknown added
 
 /-- The facts that keep orphans low in a store that the handlers build.
 

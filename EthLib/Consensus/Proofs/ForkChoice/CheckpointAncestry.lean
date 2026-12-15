@@ -173,7 +173,7 @@ private theorem exists_run_of_stateTransition {config : Config} {checks : Signat
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     (pre : Run config checks g x) (tailP : Run config checks x ⟨fork, parent⟩)
     (transitioned : stateTransition config checks engine parent signed true = .ok state)
-    (early : ∀ next ∈ config.nextFork fork,
+    (early : ∀ next ∈ config.nextConsensusFork fork,
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     ∃ tail : Run config checks x ⟨fork, state⟩,
       (pre.append tail).headers =
@@ -203,7 +203,8 @@ theorem Store.ReachableAt.nonempty_run_of_blockState {config : Config}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset}
     (reachable : Store.ReachableAt config anchorState anchorBlock store)
     (imported : store.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
-    (early : ∀ next ∈ config.nextFork fork, ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
+    (early : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
+      ⦃state : BeaconState preset fork⦄,
       store.blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     {root : Root} {state : BeaconState preset fork}
@@ -228,7 +229,8 @@ private theorem Store.ReachableAt.exists_run_of_blockState {config : Config}
     -- Every block of the store was imported with the signature checks of the run.
     (imported : store.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
     -- No upgrade is due at any held slot, so the in-fork transition of the store is a run of steps.
-    (early : ∀ next ∈ config.nextFork fork, ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
+    (early : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
+      ⦃state : BeaconState preset fork⦄,
       store.blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (pre : Run config checks g ⟨fork, anchorState⟩)
@@ -306,7 +308,8 @@ theorem Store.ReachableAt.checkpoint_terminalView {config : Config}
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (unknownParent : store.blocks[anchorBlock.parentRoot]? = none)
     (imported : store.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
-    (early : ∀ next ∈ config.nextFork fork, ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
+    (early : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
+      ⦃state : BeaconState preset fork⦄,
       store.blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (pre : Run config checks g ⟨fork, anchorState⟩)
@@ -377,7 +380,8 @@ theorem Store.ForwardReachableWith.pubkeysDistinct_of_blockState {config : Confi
     (forward : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (unknownParent : store.blocks[anchorBlock.parentRoot]? = none)
-    (early : ∀ next ∈ config.nextFork fork, ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
+    (early : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
+      ⦃state : BeaconState preset fork⦄,
       store.blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (pre : Run config checks g ⟨fork, anchorState⟩) (genesis : Genesis config checks g)
@@ -417,7 +421,8 @@ theorem Store.ForwardReachableWith.countedRun_enoughStake {config : Config}
     (forward : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (unknownParent : store.blocks[anchorBlock.parentRoot]? = none)
-    (early : ∀ next ∈ config.nextFork fork, ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
+    (early : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
+      ⦃state : BeaconState preset fork⦄,
       store.blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (pre : Run config checks g ⟨fork, anchorState⟩)
@@ -463,7 +468,7 @@ theorem Store.ForwardReachableWith.countedRun_enoughStake {config : Config}
   subst parentHeld
   obtain ⟨tailP, -⟩ := reachable.exists_run_of_blockState linked imported early pre held
   have bounds := stateTransition_slot transitioned
-  have bound : ∀ next ∈ config.nextFork fork,
+  have bound : ∀ next ∈ config.nextConsensusFork fork,
       signed.message.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat :=
     fun next scheduled => bounds.2 ▸ early next scheduled childHeld
   -- The child's state extends the run to the anchor by the slots up to the child and the child.
@@ -506,7 +511,7 @@ theorem Store.ForwardReachableWith.countedRun_enoughStake {config : Config}
   -- That transition runs justification on `counted`.
   have starts : run.next % preset.SLOTS_PER_EPOCH = 0 :=
     UInt64.toNat_inj.mp (by rw [UInt64.toNat_mod, run.next_toNat]; simpa using boundary)
-  rw [epochIfLast_of_boundary starts] at epochOk
+  rw [processEpochIfLastSlot_of_boundary starts] at epochOk
   obtain ⟨weighed, weighedOk, -⟩ := processEpoch_frame epochOk
   -- So the step is an epoch call of the extended run.
   --
@@ -540,7 +545,8 @@ private theorem Store.ReachableAt.terminalView_of_after {config : Config}
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
     (imported : store.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
-    (early : ∀ next ∈ config.nextFork fork, ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
+    (early : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
+      ⦃state : BeaconState preset fork⦄,
       store.blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (pre : Run config checks g ⟨fork, anchorState⟩)
@@ -601,7 +607,7 @@ private theorem Store.ReachableAt.finalized_ancestor_or_accountable_of_view {con
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (unknownEarlier : earlier.blocks[anchorBlock.parentRoot]? = none)
     (importedEarlier : earlier.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
-    (earlyEarlier : ∀ next ∈ config.nextFork fork,
+    (earlyEarlier : ∀ next ∈ config.nextConsensusFork fork,
       ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
       earlier.blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
@@ -747,10 +753,11 @@ private theorem Store.ReachableAt.finalized_ancestor_or_accountable_between {con
     (unknownEarlier : earlier.blocks[anchorBlock.parentRoot]? = none)
     (imported : store.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
     (importedEarlier : earlier.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
-    (early : ∀ next ∈ config.nextFork fork, ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
+    (early : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
+      ⦃state : BeaconState preset fork⦄,
       store.blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    (earlyEarlier : ∀ next ∈ config.nextFork fork,
+    (earlyEarlier : ∀ next ∈ config.nextConsensusFork fork,
       ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
       earlier.blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
@@ -832,7 +839,8 @@ theorem Store.ReachableAt.finalized_ancestor_or_accountable {config : Config}
     -- We assume that no upgrade is due at a held slot.
     --
     -- So the transitions of the store are steps of a run.
-    (early : ∀ next ∈ config.nextFork fork, ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
+    (early : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
+      ⦃state : BeaconState preset fork⦄,
       store.blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     -- We assume a stake floor at the epoch calls of every run from the anchor to a held state.
@@ -980,10 +988,11 @@ private theorem Store.ReachableAt.held_finalized_read_or_accountable {config : C
     (unknownEarlier : earlier.blocks[anchorBlock.parentRoot]? = none)
     (imported : store.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
     (importedEarlier : earlier.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
-    (early : ∀ next ∈ config.nextFork fork, ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
+    (early : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
+      ⦃state : BeaconState preset fork⦄,
       store.blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    (earlyEarlier : ∀ next ∈ config.nextFork fork,
+    (earlyEarlier : ∀ next ∈ config.nextConsensusFork fork,
       ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
       earlier.blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
@@ -1088,10 +1097,11 @@ theorem Store.ReachableAt.finalized_prefix_or_accountable {config : Config}
     (unknownEarlier : earlier.blocks[anchorBlock.parentRoot]? = none)
     (imported : store.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
     (importedEarlier : earlier.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
-    (early : ∀ next ∈ config.nextFork fork, ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
+    (early : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
+      ⦃state : BeaconState preset fork⦄,
       store.blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    (earlyEarlier : ∀ next ∈ config.nextFork fork,
+    (earlyEarlier : ∀ next ∈ config.nextConsensusFork fork,
       ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
       earlier.blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
@@ -1178,10 +1188,11 @@ theorem Store.ReachableAt.justified_eq_or_accountable {config : Config}
     (unknownOther : other.blocks[anchorBlock.parentRoot]? = none)
     (imported : store.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
     (importedOther : other.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
-    (early : ∀ next ∈ config.nextFork fork, ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
+    (early : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
+      ⦃state : BeaconState preset fork⦄,
       store.blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    (earlyOther : ∀ next ∈ config.nextFork fork,
+    (earlyOther : ∀ next ∈ config.nextConsensusFork fork,
       ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
       other.blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
@@ -1394,7 +1405,7 @@ theorem Execution.finalized_read_or_accountable {ν κ : Type*} [DecidableEq ν]
     (unknown : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ((e.world k).state w).blocks[anchorBlock.parentRoot]? = none)
     (early : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ∀ next ∈ config.nextFork fork, ∀ (root : Root) (state : BeaconState preset fork),
+      ∀ next ∈ config.nextConsensusFork fork, ∀ (root : Root) (state : BeaconState preset fork),
       ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (enough : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
@@ -1494,7 +1505,7 @@ theorem Execution.finalized_prefix_or_accountable {ν κ : Type*} [DecidableEq �
     (bounded : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ((e.world k).state w).justifiedCheckpoint.epoch ≤ horizon)
     (early : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ∀ next ∈ config.nextFork fork, ∀ (root : Root) (state : BeaconState preset fork),
+      ∀ next ∈ config.nextConsensusFork fork, ∀ (root : Root) (state : BeaconState preset fork),
       ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (enough : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
@@ -1586,7 +1597,7 @@ theorem Execution.justified_eq_or_accountable {ν κ : Type*} [DecidableEq ν]
     (unknown : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ((e.world k).state w).blocks[anchorBlock.parentRoot]? = none)
     (early : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ∀ next ∈ config.nextFork fork, ∀ (root : Root) (state : BeaconState preset fork),
+      ∀ next ∈ config.nextConsensusFork fork, ∀ (root : Root) (state : BeaconState preset fork),
       ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (enough : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
@@ -1666,7 +1677,7 @@ theorem Execution.held_finalized_read_or_accountable {ν κ : Type*} [DecidableE
     (unknown : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ((e.world k).state w).blocks[anchorBlock.parentRoot]? = none)
     (early : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ∀ next ∈ config.nextFork fork, ∀ (root : Root) (state : BeaconState preset fork),
+      ∀ next ∈ config.nextConsensusFork fork, ∀ (root : Root) (state : BeaconState preset fork),
       ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (enough : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →

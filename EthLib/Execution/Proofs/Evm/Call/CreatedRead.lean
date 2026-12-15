@@ -51,11 +51,9 @@ private theorem CreatedRead.prepareCreation {tx tx' : TransactionState} {address
     (hread : address ∈ tx.accountReads) : CreatedRead tx' := by
   -- A creation marks its address as created.
   have hc : tx'.createdAccounts = tx.createdAccounts.insert address := by
-    unfold Evm.prepareCreation at hp
-    split at hp
-    · exact TransactionState.createdAccounts_modifyState (Base.mapError_ok_iff.mp hp)
-    · cases hp
-      rfl
+    rcases prepareCreation_eq_ok hp with ⟨-, hp⟩ | ⟨-, rfl⟩
+    · exact TransactionState.createdAccounts_modifyState hp
+    · rfl
   have hr := readsLe_prepareCreation hp
   intro x hx
   rw [hc, Std.ExtTreeSet.mem_insert] at hx

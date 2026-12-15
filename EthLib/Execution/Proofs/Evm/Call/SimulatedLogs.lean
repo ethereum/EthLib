@@ -34,7 +34,7 @@ private theorem logsMatch_finishSelfdestruct (hfork : fork ≥ .glamsterdam) {be
     {refund : Nat} {evm after : Evm fork Meter}
     (h : finishSelfdestruct fork beneficiary refund evm = .ok after) (start : LogsMatch evm) :
     LogsMatch after := by
-  obtain ⟨-, state, -, rfl⟩ := finishSelfdestruct_eq_ok h
+  obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
   unfold LogsMatch at start ⊢
   dsimp only
   rw [pushSimulatedTransferLog_of_glamsterdam hfork, start]

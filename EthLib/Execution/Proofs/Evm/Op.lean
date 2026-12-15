@@ -37,6 +37,20 @@ theorem toByte_of_decode {byte : UInt8} {op : Op} (h : decode byte = some op) :
   simp only [UInt8.ofNat_toNat, h, Option.all_some, beq_iff_eq] at this
   exact this
 
+/-- Each byte in `0x01..0x0b` or `0x10..0x1e` decodes to an instruction. -/
+theorem decode_isSome_of_mem {opcode : UInt8}
+    (hb : (0x01 ≤ opcode ∧ opcode ≤ 0x0b) ∨ (0x10 ≤ opcode ∧ opcode ≤ 0x1e)) :
+    (decode opcode).isSome = true := by
+  -- Check each of the 256 bytes.
+  have all : ∀ n : Fin 256,
+      ((0x01 ≤ UInt8.ofNat n ∧ UInt8.ofNat n ≤ 0x0b) ∨
+        (0x10 ≤ UInt8.ofNat n ∧ UInt8.ofNat n ≤ 0x1e)) →
+      (decode (UInt8.ofNat n)).isSome = true := by
+    set_option maxRecDepth 4096 in decide
+  have := all ⟨opcode.toNat, opcode.toNat_lt⟩
+  simp only [UInt8.ofNat_toNat] at this
+  exact this hb
+
 /-- A byte decodes at a fork exactly to the opcode of that byte, when the fork has the opcode. -/
 theorem ofByte_eq_some_iff {fork : Fork} {byte : UInt8} {op : Op} :
     ofByte fork byte = some op ↔ op.toByte = byte ∧ op.since ≤ fork := by

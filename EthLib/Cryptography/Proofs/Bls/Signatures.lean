@@ -152,11 +152,11 @@ theorem SecretKey.fromBytes_of_size_ne {bytes : ByteArray} (h : bytes.size ≠ 3
   rw [EthLib.Base.exactBytes?_of_size_ne h]
 
 /-- On 32 bytes, the key decoder gives a key exactly when the scalar decoder gives its value. -/
-theorem SecretKey.fromBytes_packBytes_eq_ok_iff {b : Vector UInt8 32} {sk : SecretKey} :
-    SecretKey.fromBytes (packBytes b) = .ok sk ↔ Fr.fromBytesBE b = .ok sk.val := by
+theorem SecretKey.fromBytes_bytesOfVector_eq_ok_iff {b : Vector UInt8 32} {sk : SecretKey} :
+    SecretKey.fromBytes (bytesOfVector b) = .ok sk ↔ Fr.fromBytesBE b = .ok sk.val := by
   obtain ⟨x, hx⟩ := sk
   unfold SecretKey.fromBytes
-  simp only [exactBytes?_packBytes]
+  simp only [exactBytes?_bytesOfVector]
   cases hd : Fr.fromBytesBE b with
   | error e => simp
   | ok y =>
@@ -167,16 +167,16 @@ theorem SecretKey.fromBytes_packBytes_eq_ok_iff {b : Vector UInt8 32} {sk : Secr
 /-- Decoding the 32 bytes of a secret key gives it back. -/
 theorem SecretKey.fromBytes_toBytesBE (sk : SecretKey) :
     SecretKey.fromBytes sk.val.toBytesBE = .ok sk := by
-  -- The encoding is the packed vector of its own bytes.
-  rw [← packBytes_mk_data sk.val.toBytesBE (Fr.size_data_toBytesBE sk.val)]
-  exact SecretKey.fromBytes_packBytes_eq_ok_iff.mpr (Fr.fromBytesBE_toBytesBE sk.val)
+  -- The encoding is the byte array of its own vector.
+  rw [← bytesOfVector_mk_data sk.val.toBytesBE (Fr.size_data_toBytesBE sk.val)]
+  exact SecretKey.fromBytes_bytesOfVector_eq_ok_iff.mpr (Fr.fromBytesBE_toBytesBE sk.val)
 
 /-- The secret key decoder rejects the encoding of zero (§2.3). -/
 theorem SecretKey.fromBytes_zero :
     SecretKey.fromBytes (0 : Fr).toBytesBE = .error .invalidSecretKey := by
-  rw [← packBytes_mk_data (0 : Fr).toBytesBE (Fr.size_data_toBytesBE 0)]
+  rw [← bytesOfVector_mk_data (0 : Fr).toBytesBE (Fr.size_data_toBytesBE 0)]
   unfold SecretKey.fromBytes
-  simp only [exactBytes?_packBytes]
+  simp only [exactBytes?_bytesOfVector]
   rw [Fr.fromBytesBE_toBytesBE]
   simp
 

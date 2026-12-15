@@ -302,9 +302,9 @@ theorem blockStates_of_resolveStateId {config : Config} {store : Store preset}
     {stateId : StateId} {root : Root} {forked : ForkedBeaconState preset}
     (resolved : resolveStateId config fork store stateId = some (root, forked)) :
     store.blockStates[root]? = some forked := by
-  have after {named : Root} (found : stateAfter store named = some (root, forked)) :
+  have after {named : Root} (found : stateAfterBlock store named = some (root, forked)) :
       store.blockStates[root]? = some forked := by
-    simp only [stateAfter, Option.map_eq_some_iff, Prod.mk.injEq] at found
+    simp only [stateAfterBlock, Option.map_eq_some_iff, Prod.mk.injEq] at found
     obtain ⟨_, kept, rfl, rfl⟩ := found
     exact kept
   cases stateId <;> simp only [resolveStateId, Option.bind_eq_some_iff] at resolved

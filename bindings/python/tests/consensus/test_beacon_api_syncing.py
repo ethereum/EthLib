@@ -105,6 +105,36 @@ def test_syncing_optimistic_node() -> None:
     assert statuses - {1}
 
 
+def test_syncing_optimistic_head_before_the_gloas_fork_epoch() -> None:
+    """In a Gloas store, a head block before the Gloas fork epoch reads its own root."""
+    case = _case(*CHAIN_CASES[-1])
+    reads = case.reads()
+    # The fork epoch moves past the epoch of every head, so each head block is one of Fulu.
+    last = max(as_int(check, "head", "slot") for _, check in reads)
+    epoch = last // consensus.preset("minimal")["SLOTS_PER_EPOCH"]
+    config = {**(case.options["config"] or {}), "GLOAS_FORK_EPOCH": epoch + 1}
+    statuses: set[int] = set()
+    for end, check in reads:
+        head = check["head"]
+        statuses.add(head["payload_status"])
+        other = next(root for root in case.headers if root != head["root"])
+        for root, optimistic in ((head["root"], True), (other, False)):
+            data = consensus.api_syncing(
+                *case.store,
+                case.steps[:end],
+                is_syncing=False,
+                el_offline=False,
+                optimistic_roots=[_hex(root)],
+                config=config,
+                verify=case.options["verify"],
+            )["data"]
+            # EthLib reads every node of a block before Gloas by its root.
+            assert data["is_optimistic"] is optimistic
+    # Both kinds of head occur, so the status of the head does not decide the answer.
+    assert 1 in statuses
+    assert statuses - {1}
+
+
 def test_syncing_unknown_fork() -> None:
     case = _case(*CHAIN_CASES[0])
     with raises(consensus.ForkChoiceError, "no fork named altairx"):

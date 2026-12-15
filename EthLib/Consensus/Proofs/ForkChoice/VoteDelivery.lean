@@ -41,6 +41,22 @@ variable {config : Config} {checks : SignatureChecks} {sources : BlockSources pr
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
+/-- At the attestation deadline of a slot, a store whose clock shows that time is in that slot.
+
+The store uses the same genesis time, and the deadline must fall inside the slot. -/
+theorem getCurrentSlot_of_attestationDeadline {store : Store preset} {slot : Slot}
+    {time : ℕ} {due : UInt64} (genesis : store.genesisTimeMs = genesisTimeMs)
+    (clock : store.timeMs.toNat = time)
+    (deadline : IsAttestationDeadline fork config genesisTimeMs slot time)
+    (dueOk : getAttestationDueMs config fork = .ok due) (inSlot : due < config.SLOT_DURATION_MS) :
+    store.getCurrentSlot config = .ok slot := by
+  obtain ⟨startTime, due', startOk, dueOk', timeEq⟩ := deadline
+  rw [dueOk, Except.ok.injEq] at dueOk'
+  subst due'
+  unfold Store.getCurrentSlot
+  rw [genesis]
+  exact mapError_ok_iff.mpr (computeSlotAtTimeMs_inside startOk (clock.trans timeEq) inSlot)
+
 /-- A duty vote names the head used by its voter and a block no later than its duty slot. -/
 theorem VoteAt.data_head {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -56,14 +72,8 @@ theorem VoteAt.data_head {anchor : Store preset}
       ∃ head block, ((e.world n).state v).getHead config fork = .ok head ∧
         ((e.world n).state v).blocks[head.root]? = some block ∧
         attestation.data.beaconBlockRoot = head.root ∧ block.slot ≤ slot := by
-  obtain ⟨startTime, due', startOk, dueOk', timeEq⟩ := deadline
-  rw [dueOk, Except.ok.injEq] at dueOk'
-  subst due'
-  have current : ((e.world n).state v).getCurrentSlot config = .ok slot := by
-    unfold Store.getCurrentSlot
-    rw [vote.genesis]
-    exact mapError_ok_iff.mpr (computeSlotAtTimeMs_inside startOk
-      (vote.upToDate.1.trans timeEq) inSlot)
+  have current : ((e.world n).state v).getCurrentSlot config = .ok slot :=
+    getCurrentSlot_of_attestationDeadline vote.genesis vote.upToDate.1 deadline dueOk inSlot
   have forward := e.forwardReachable
     (fun u hu => (start u hu) ▸ Store.ForwardReachable.anchor anchored) n v honest
   have positive : 0 < config.SLOT_DURATION_MS := by
@@ -78,12 +88,9 @@ theorem VoteAt.data_head {anchor : Store preset}
   have stateBound : headState.slot ≤ slot :=
     states head.root headState (Store.blockState_ok_iff.mp stateOk)
   have atSlot : state.slot = slot := by
-    unfold lookaheadState at advanced
-    split at advanced
-    · exact (processSlots_slot (mapError_ok_iff.mp advanced)).2
-    · simp only [pure, Except.pure, Except.ok.injEq] at advanced
-      subst state
-      exact UInt64.le_antisymm stateBound (UInt64.not_lt.mp ‹¬ headState.slot < slot›)
+    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, advanced⟩ | ⟨late, rfl⟩
+    · exact (processSlots_slot advanced).2
+    · exact UInt64.le_antisymm stateBound late
   obtain ⟨-, -, dataSlot, dataRoot, -, epoch⟩ := getAttestationData_eq_ok_iff.mp made
   exact ⟨dataSlot.trans atSlot, by simpa [getCurrentEpoch, atSlot] using epoch,
     head, block, headOk, known, dataRoot, blocks head.root block known⟩
@@ -117,24 +124,18 @@ theorem HonestVoteData.target_read {store other : Store preset}
   have headLe : block.slot ≤ state.slot := by
     have le := Store.ReachableAt.slot_le_of_blockState
       (UInt64.le_of_eq anchorSlot) reachable found stored'
-    unfold lookaheadState at advanced
-    split at advanced
+    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, advanced⟩ | ⟨-, rfl⟩
     · exact UInt64.le_trans le (UInt64.le_of_lt (by
-        have bounds := processSlots_slot (mapError_ok_iff.mp advanced)
+        have bounds := processSlots_slot advanced
         exact bounds.2 ▸ bounds.1))
-    · simp only [pure, Except.pure, Except.ok.injEq] at advanced
-      subst state
-      exact le
+    · exact le
   have anchorLe : anchorState.slot ≤ state.slot := by
     have le := reachable.anchorSlot_le_of_blockState stored'
-    unfold lookaheadState at advanced
-    split at advanced
-    · have bounds := processSlots_slot (mapError_ok_iff.mp advanced)
+    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, advanced⟩ | ⟨-, rfl⟩
+    · have bounds := processSlots_slot advanced
       rw [bounds.2]
       exact UInt64.le_trans le (UInt64.le_of_lt bounds.1)
-    · simp only [pure, Except.pure, Except.ok.injEq] at advanced
-      subst state
-      exact le
+    · exact le
   let first := state.slot / preset.SLOTS_PER_EPOCH * preset.SLOTS_PER_EPOCH
   have firstOk : computeStartSlotAtEpoch preset data.target.epoch = .ok first := by
     rw [epoch]

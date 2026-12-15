@@ -196,44 +196,33 @@ theorem settledLe_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     SettledLe fork tx tx' := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (settledLe_moveEther h1).trans (settledLe_setAccountBalance h)
-    · cases h
-      exact settledLe_moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (settledLe_createEther h1).trans (settledLe_setAccountBalance h)
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (settledLe_moveEther h1).trans (settledLe_setAccountBalance h)
+  · exact settledLe_moveEther h1
+  · exact (settledLe_createEther h1).trans (settledLe_setAccountBalance h)
 
 /-- A successful preparation of a creation keeps every settled account. -/
 theorem settledLe_prepareCreation {tx tx' : TransactionState} {address : Address}
     (h : prepareCreation fork tx address = .ok tx') : SettledLe fork tx tx' := by
-  unfold prepareCreation at h
   have h0 : SettledLe fork tx ((tx.destroyStorage address).markAccountCreated address) :=
     SettledLe.of_getAccountOptional fun _ => rfl
-  split at h
-  · exact h0.trans (settledLe_incrementNonce (Base.mapError_ok_iff.mp h))
-  · cases h
-    exact h0
+  rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
+  · exact h0.trans (settledLe_incrementNonce h)
+  · exact h0
 
 /-- From Spurious Dragon, a successful preparation of a creation gives the new address a nonce. -/
 theorem nonce_ne_zero_prepareCreation {tx tx' : TransactionState} {address : Address}
     (h : prepareCreation fork tx address = .ok tx') (hfork : .spuriousDragon ≤ fork) :
-    (tx'.getAccount address).nonce ≠ 0 := by
-  unfold prepareCreation at h
-  split at h
-  · rw [(TransactionState.getAccount_incrementNonce (Base.mapError_ok_iff.mp h)).1]
-    exact Nat.succ_ne_zero _
-  · contradiction
+    (tx'.getAccount address).nonce ≠ 0 :=
+  Nat.pos_iff_ne_zero.mp (nonce_prepareCreation hfork h)
 
 omit [GasMeter Meter] in
 /-- The end of a successful SELFDESTRUCT keeps every settled account. -/
 theorem settledLe_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     SettledLe fork evm.state after.state := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  exact settledLe_selfdestructTransfer hst
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact settledLe_selfdestructTransfer run.stateOk
 
 /-! ## A step -/
 
@@ -285,8 +274,7 @@ private def CallSettled (message : Message fork) (state : TransactionState) (sub
 /-- The state that a message starts its frame from keeps every settled account. -/
 theorem settledLe_startState (message : Message fork) (state : TransactionState) :
     SettledLe fork state (startState fork message state) := by
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · exact settledLe_touchAccount _ _
   · exact SettledLe.refl _
 
@@ -356,12 +344,10 @@ private theorem processMessage_settled_induction [LawfulGasMeter Meter] (n : Nat
     -- A frame that fails rolls back to its snapshot.
     --
     -- There, every settled account of its start is settled.
-    · unfold rollbackOnError
-      split
+    · rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
       · exact settledLe_restoreTxState hpar
       · exact hs0.trans hs
-    · unfold rollbackOnError
-      split
+    · rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
       · exact nonceLe_restoreTxState hpar
       · exact hn0.trans hn
   · intro message state prepared substate meter evm after hprep hmcall hdep

@@ -30,6 +30,8 @@ variable {s t : BeaconState preset fork}
 
 The tests read the record, the epoch and the finalized checkpoint before the updates.
 
+The epoch given is the activation epoch of the pass.
+
 Two outcomes leave the record unchanged.
 
 The checks are those of Electra, so the outcomes describe no earlier fork. -/

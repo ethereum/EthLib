@@ -30,13 +30,14 @@ theorem decryptPayload_encryptPayload (suite : CipherSuite) (keys : PacketKeys s
   | aes128GcmSha256 =>
     unfold encryptPayload at h
     cases he : Aes.Gcm.encrypt (Aes.ciph .aes128 keys.key) 16
-        (packBytes (nonce keys.iv number)) plaintext header with
+        (bytesOfVector (nonce keys.iv number)) plaintext header with
     | error e => simp [he, Except.mapError] at h
     | ok out =>
       simp [he, Except.mapError] at h
       cases h
       change (Aes.Gcm.decrypt (Aes.ciph .aes128 keys.key) 16
-        (packBytes (nonce keys.iv number)) ciphertext header tag).mapError Error.aes = .ok plaintext
+        (bytesOfVector (nonce keys.iv number)) ciphertext header tag).mapError
+            Error.aes = .ok plaintext
       rw [Aes.Gcm.decrypt_encrypt _ _ _ _ _ _ _ he]
       rfl
   | chacha20Poly1305Sha256 =>
@@ -47,7 +48,7 @@ theorem decryptPayload_encryptPayload (suite : CipherSuite) (keys : PacketKeys s
       obtain ⟨c, t⟩ := out
       simp [he, Except.mapError, Except.map] at h
       obtain ⟨rfl, rfl⟩ := h
-      simp only [decryptPayload, exactBytes_packBytes, bind, Except.bind]
+      simp only [decryptPayload, exactBytes_bytesOfVector, bind, Except.bind]
       rw [ChaCha20Poly1305.decrypt_encrypt _ _ _ _ _ _ he]
       rfl
 
@@ -173,16 +174,17 @@ theorem encryptPayload_sizes (suite : CipherSuite) (keys : PacketKeys suite)
   cases suite with
   | aes128GcmSha256 =>
     change (Aes.Gcm.encrypt (Aes.ciph .aes128 keys.key) 16
-      (packBytes (nonce keys.iv number)) plaintext header).mapError Error.aes =
+      (bytesOfVector (nonce keys.iv number)) plaintext header).mapError Error.aes =
         .ok (ciphertext, tag) at h
     cases he : Aes.Gcm.encrypt (Aes.ciph .aes128 keys.key) 16
-        (packBytes (nonce keys.iv number)) plaintext header with
+        (bytesOfVector (nonce keys.iv number)) plaintext header with
     | error e => simp [he, Except.mapError] at h
     | ok out =>
       simp [he, Except.mapError] at h
       cases h
       unfold Aes.Gcm.encrypt at he
-      cases hc : Aes.Gcm.checkLengths 16 (packBytes (nonce keys.iv number)) plaintext header with
+      cases hc : Aes.Gcm.checkLengths 16 (bytesOfVector (nonce keys.iv number))
+          plaintext header with
       | error e => simp [hc, bind, Except.bind] at he
       | ok u =>
         simp only [hc, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at he
@@ -196,7 +198,7 @@ theorem encryptPayload_sizes (suite : CipherSuite) (keys : PacketKeys suite)
       obtain ⟨c, t⟩ := out
       simp [he, Except.mapError, Except.map] at h
       obtain ⟨rfl, rfl⟩ := h
-      exact ⟨ChaCha20Poly1305.encrypt_size _ _ _ _ _ _ he, size_packBytes _⟩
+      exact ⟨ChaCha20Poly1305.encrypt_size _ _ _ _ _ _ he, size_bytesOfVector _⟩
 
 /-- A header that passes the header checks has zero reserved bits. -/
 theorem checkReservedBits_of_checkHeader {suite : CipherSuite} {header : ByteArray}

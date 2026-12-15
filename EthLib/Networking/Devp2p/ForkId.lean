@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Base.ByteOrder
-public import EthLib.Base.ChainConfig
+public import EthLib.Base.ChainConfig.Networks
 public import EthLib.Base.Hash32
 public import EthLib.Cryptography.Hash.Crc.Crc32
 public import EthLib.Serialization.Rlp.Codec
@@ -85,7 +85,7 @@ Paris takes the `FORK_NEXT_VALUE` of [EIP-3675][eip-3675] as its block, when the
 
 [eip-3675]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#fork-identifier
 -/
-def blocks (s : Schedule) : List Nat :=
+def forkBlocks (s : Schedule) : List Nat :=
   -- The forks by block of the chain configuration.
   --
   -- Paris activates at a total difficulty, so no one knows its block in advance: it is left out.
@@ -103,7 +103,7 @@ def blocks (s : Schedule) : List Nat :=
   ((listed ++ s.mergeForkBlock.toList).filter (0 < ·)).mergeSort.eraseDups
 
 /-- The fork timestamps of a chain, in ascending order, each timestamp once. -/
-def times (s : Schedule) : List Nat :=
+def forkTimes (s : Schedule) : List Nat :=
   -- The forks by timestamp of the chain configuration.
   let listed := s.config.activations.filterMap fun (_, activation) =>
     match activation with
@@ -126,7 +126,7 @@ def forks (s : Schedule) : List Activation :=
   -- EIP-6122: forks by timestamp MUST be scheduled at or after the forks by block.
   --
   -- So the forks by time come after the forks by block.
-  s.blocks.map .block ++ s.times.map .time
+  s.forkBlocks.map .block ++ s.forkTimes.map .time
 
 /-- The bytes that `FORK_HASH` checksums: the genesis hash, then each fork as 8 bytes. -/
 def checksumInput (genesisHash : Hash32) (forks : List Activation) : ByteArray :=
@@ -253,7 +253,7 @@ They are the validation rules of [EIP-2124][eip-2124].
 [eip-2124]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-2124.md#validation-rules
 [eip-6122]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-6122.md#additional-rules
 -/
-def validate (s : Schedule) (number timestamp : Nat) (remote : ForkId) :
+def validatePeerForkId (s : Schedule) (number timestamp : Nat) (remote : ForkId) :
     Except ForkIdError Unit :=
   -- The number of local past forks.
   let i := (s.passed number timestamp).length

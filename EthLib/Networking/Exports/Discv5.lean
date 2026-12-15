@@ -470,9 +470,9 @@ def stateOf (value : StateValue) : Result NodeState := do
   let (sessions, challenges, requests) := value
   let state : NodeState :=
     ⟨.ofList (sessions.map fun (id, ip, port, ik, rk, init, counter, used) =>
-        ((⟨id, ⟨ip, port⟩⟩ : SessionKey), ((⟨⟨ik, rk⟩, init, counter⟩ : Session), used))),
+        ((⟨id, ⟨ip, port⟩⟩ : SessionCacheKey), ((⟨⟨ik, rk⟩, init, counter⟩ : Session), used))),
       .ofList (challenges.map fun (id, ip, port, packet, cd, sentAt) =>
-        ((⟨id, ⟨ip, port⟩⟩ : SessionKey), (⟨packet, cd, sentAt⟩ : SentChallenge))),
+        ((⟨id, ⟨ip, port⟩⟩ : SessionCacheKey), (⟨packet, cd, sentAt⟩ : SentChallenge))),
       .ofList (requests.map fun (ip, port, id, nonce, plaintext) =>
         ((⟨ip, port⟩ : Endpoint), (⟨id, nonce, plaintext⟩ : Request)))⟩
   -- Each store keeps one entry per key, so a repeated key would drop an entry.
@@ -491,9 +491,9 @@ def stateOf (value : StateValue) : Result NodeState := do
 /-- The Python values of a state, each store in the order of its keys. -/
 def stateValue (state : NodeState) : StateValue :=
   (state.sessions.toList.map fun (k, s, used) =>
-      (k.id, k.endpoint.ip, k.endpoint.port, s.keys.initiatorKey, s.keys.recipientKey,
+      (k.nodeId, k.endpoint.ip, k.endpoint.port, s.keys.initiatorKey, s.keys.recipientKey,
         s.initiator, s.counter, used),
-    state.challenges.toList.map fun (k, c) => (k.id, k.endpoint.ip, k.endpoint.port, c.packet,
+    state.challenges.toList.map fun (k, c) => (k.nodeId, k.endpoint.ip, k.endpoint.port, c.packet,
       c.challengeData, c.sentAt),
     state.requests.toList.map fun (e, r) => (e.ip, e.port, r.id, r.nonce, r.plaintext))
 
@@ -502,7 +502,7 @@ def nodeStepOf (args : LocalValue × RandomsValue × Nat × StateValue × ByteAr
     ByteArray) : Result (StateValue × List ByteArray) := do
   let (node, rand, now, state, ip, port, bytes) := args
   let (state, replies) :=
-    step (← localOf node) (← randomsOf rand) now (← stateOf state) ⟨ip, port⟩ bytes
+    receivePacket (← localOf node) (← randomsOf rand) now (← stateOf state) ⟨ip, port⟩ bytes
   return (stateValue state, replies)
 
 /-- A node's state after a packet from an endpoint, and the packets it sends back.

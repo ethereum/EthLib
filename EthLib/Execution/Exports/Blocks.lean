@@ -133,11 +133,10 @@ The header check needs no fork for a schedule, so none carries one. -/
 def blobSchedulesOf (entries : List (Nat × Nat × Nat × Nat)) :
     Result (List (Option Fork × Activation × BlobSchedule)) :=
   entries.mapM fun (time, target, max, fraction) =>
-    match BlobSchedule.ofNat? target max fraction with
-    | some schedule => pure (none, .time time, schedule)
-    -- No error type covers a blob schedule of the binding, so its code is 0.
-    | none => rejectArgument none <| "a blob schedule needs target ≤ max, 0 < max, " ++
-        "0 < update fraction and a blob gas of max below 2^64"
+    match BlobSchedule.ofNat target max fraction with
+    | .ok schedule => pure (none, .time time, schedule)
+    -- No error code covers a blob schedule of the binding, so its code is 0.
+    | .error reason => rejectArgument none s!"a blob schedule breaks a bound: {reprStr reason}"
 
 /-- The arguments of a header check.
 
@@ -196,7 +195,7 @@ def checkHeaderOf (args : HeaderCheckArgs) : Result Unit := do
   let ⟨parentFork, fork, parent, header, schedule⟩ ← headerCheckInputs args
   if hFork : parentFork ≤ fork then
     -- A failed header check has a code from 201.
-    toResult none (checkHeader hFork parent header schedule)
+    toResult none (checkHeaderWithoutSeal hFork parent header schedule)
   else rejectArgument none "the parent's fork is after the fork"
 
 /-- Check a header against its parent at two named forks, every check but the proof of work.

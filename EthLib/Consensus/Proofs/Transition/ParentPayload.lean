@@ -29,6 +29,18 @@ open Base
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
   {state after : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
 
+/-- From Gloas, a payload holds no request exactly when each of its lists is empty.
+
+The lists of Heze and of PQ count as empty when their counts are zero. -/
+theorem ExecutionRequests.isEmpty_iff {requests : ExecutionRequests preset fork} :
+    requests.isEmpty gloas = true ↔
+      requests.deposits.data = #[] ∧ requests.withdrawals.data = #[] ∧
+        requests.consolidations.data = #[] ∧ (requests.builderDeposits gloas).data = #[] ∧
+        (requests.builderExits gloas).data = #[] ∧ requests.pqCount = 0 ∧
+        requests.pqOnlyCount = 0 := by
+  simp only [ExecutionRequests.isEmpty, Bool.and_eq_true, Array.isEmpty_iff, beq_iff_eq,
+    and_assoc]
+
 /-- An empty parent leaves the state as it is when the block carries no request. -/
 theorem processParentExecutionPayload_of_empty {body : BeaconBlockBody preset fork}
     (empty : (body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
@@ -593,5 +605,71 @@ theorem settleParentPayment_payments
 theorem settleParentPayment_builders (computed : settleParentPayment state gloas = .ok after) :
     after.builders = state.builders := by
   rw [settleParentPayment_eq computed]
+
+/-- Settling again at the parent's payment position leaves the settled state as it is. -/
+theorem settleParentPayment_idem_of_isSome
+    (located : (parentPaymentPosition state).isSome)
+    (computed : settleParentPayment state gloas = .ok after) :
+    settleParentPayment after gloas = .ok after := by
+  obtain ⟨position, located⟩ := Option.isSome_iff_exists.mp located
+  have samePosition : parentPaymentPosition after = some position := by
+    rw [settleParentPayment_eq computed]
+    exact located
+  simp only [settleParentPayment, located] at computed
+  simp only [settleParentPayment, samePosition]
+  exact liftAccessor_ok.mpr (settleBuilderPayment_idem (liftAccessor_ok.mp computed))
+
+/-- Settling a zero bid outside the payment window leaves the state as it is. -/
+theorem settleParentPayment_of_none_of_zero
+    (outside : parentPaymentPosition state = none)
+    (zero : (state.latestExecutionPayloadBid gloas).value = 0) :
+    settleParentPayment state gloas = .ok state := by
+  simp [settleParentPayment, outside, zero]
+
+/-- Settling a positive bid outside the payment window appends its withdrawal to the queue. -/
+theorem settleParentPayment_of_none_of_pos
+    (outside : parentPaymentPosition state = none)
+    (positive : 0 < (state.latestExecutionPayloadBid gloas).value) :
+    settleParentPayment state gloas = .ok { state with
+      builderPendingWithdrawals := fun _ =>
+        ⟨(state.builderPendingWithdrawals gloas).data.push
+          ⟨(state.latestExecutionPayloadBid gloas).feeRecipient,
+            (state.latestExecutionPayloadBid gloas).value,
+            (state.latestExecutionPayloadBid gloas).builderIndex⟩⟩ } := by
+  unfold settleParentPayment
+  rw [outside]
+  simp only [positive, ↓reduceIte]
+
+/-- Settling again keeps the settled state, unless a positive bid is outside the payment window. -/
+theorem settleParentPayment_idem_iff (computed : settleParentPayment state gloas = .ok after) :
+    settleParentPayment after gloas = .ok after ↔
+      (parentPaymentPosition state = none →
+        (state.latestExecutionPayloadBid gloas).value = 0) := by
+  cases located : parentPaymentPosition state with
+  | some _ =>
+    simp only [reduceCtorEq, false_implies, iff_true]
+    exact settleParentPayment_idem_of_isSome (by simp [located]) computed
+  | none =>
+    simp only [true_implies]
+    by_cases zero : (state.latestExecutionPayloadBid gloas).value = 0
+    · rw [settleParentPayment_of_none_of_zero located zero, Except.ok.injEq] at computed
+      subst computed
+      exact iff_of_true (settleParentPayment_of_none_of_zero located zero) zero
+    · have positive := UInt64.pos_iff_ne_zero.mpr zero
+      refine iff_of_false ?_ zero
+      -- The settled state is still outside the window, with the same positive bid.
+      have outsideAfter : parentPaymentPosition after = none := by
+        rw [settleParentPayment_eq computed]
+        exact located
+      have positiveAfter : 0 < (after.latestExecutionPayloadBid gloas).value := by
+        rw [settleParentPayment_eq computed]
+        exact positive
+      rw [settleParentPayment_of_none_of_pos outsideAfter positiveAfter, Except.ok.injEq]
+      -- So settling it again makes its queue of withdrawals one longer.
+      intro same
+      have sizes := congrArg
+        (fun s : BeaconState preset fork => (s.builderPendingWithdrawals gloas).data.size) same
+      simp only [Array.size_push] at sizes
+      omega
 
 end EthLib.Consensus

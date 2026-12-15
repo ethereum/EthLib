@@ -118,7 +118,7 @@ private theorem same_voluntaryExitRequest {s t : BeaconState preset fork}
 private theorem same_depositRequest {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {request : DepositRequest}
     (ok : processDepositRequest s electra request = .ok t) : t.slashings = s.slashings := by
-  obtain ⟨-, -, -, _, _, _, rfl⟩ := processDepositRequest_ok ok
+  obtain ⟨_, rfl⟩ := processDepositRequest_ok ok
   rfl
 
 private theorem same_excess {s t : BeaconState preset fork}
@@ -207,14 +207,8 @@ private theorem same_add {s t : BeaconState preset fork} {key : Cryptography.Bls
     {extras : DepositExtras}
     (ok : addValidatorToRegistry s key credentials amount extras = .ok t) :
     t.slashings = s.slashings := by
-  unfold addValidatorToRegistry at ok
-  split at ok
-  · simp only [addValidatorToRegistryAltair, bind_ok_iff, liftAccessor_ok,
-      pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := ok
-    rfl
-  · split at ok <;> cases ok
-    rfl
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok ok
+  rfl
 
 private theorem same_deposit {s t : BeaconState preset fork} {before : fork < .hegota}
     {deposit : Deposit} (ok : processDeposit config checks before s deposit = .ok t) :
@@ -242,8 +236,7 @@ private theorem same_attestation {s t : BeaconState preset fork}
     have flagged : (setEpochParticipation s
         (attestation.data.target.epoch == getCurrentEpoch s) run.updated).slashings =
           s.slashings := by
-      unfold setEpochParticipation
-      split <;> rfl
+      rw [setEpochParticipation_eq]
     have raised := (same_increase run.raisedOk).trans flagged
     rw [run.result_writes]
     exact raised
@@ -610,7 +603,7 @@ private theorem Bounded.of_capped {state : BeaconState preset fork}
     simp only [Option.map_some, Option.getD_some]
     have within := capped validator (Array.mem_of_getElem? read)
     exact (UInt64.le_iff_toNat_le.mp within).trans
-      (withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset fork validator)
+      (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork validator)
 
 /-- A step that keeps the earlier effective balances and adds no validator keeps the bound. -/
 private theorem Bounded.of_kept {a b : BeaconState preset fork} (bounded : Bounded a)

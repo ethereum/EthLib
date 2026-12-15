@@ -113,29 +113,99 @@ theorem mem_signers_of_linkVote {block : Root → β} {votes : Set (Vote Validat
   refine ⟨active, contains ⟨(validator, data), cast, ?_⟩⟩
   simp [AttestationData.toFfgVote, source, target]
 
-/-- A validator active in the previous epoch and not in the current one exits at the current one.
+/-- A validator active in one epoch and not in the next exits at the next one.
 
-The registry must stay below 2^64 validators, so that an index names one validator. -/
-theorem exists_exitEpoch_eq_of_mem_sdiff_active (within : state.RegistryWithinLimit)
-    {index : ValidatorIndex}
-    (member : index ∈ (getActiveValidatorIndices state (getPreviousEpoch state)).toFinset \
-      (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset) :
+Each position of the registry must fit 64 bits, so that an index names one validator. -/
+theorem exists_exitEpoch_eq_of_mem_sdiff_active_next (indexable : state.RegistryIndexable)
+    {epoch next : Epoch} (succ : next.toNat = epoch.toNat + 1) {index : ValidatorIndex}
+    (member : index ∈ (getActiveValidatorIndices state epoch).toFinset \
+      (getActiveValidatorIndices state next).toFinset) :
     ∃ validator, state.validators.data[index.toNat]? = some validator ∧
-      validator.exitEpoch = getCurrentEpoch state := by
-  simp only [Finset.mem_sdiff, List.mem_toFinset, mem_getActiveValidatorIndices within] at member
+      validator.exitEpoch = next := by
+  simp only [Finset.mem_sdiff, List.mem_toFinset,
+    mem_getActiveValidatorIndices_of_indexable indexable] at member
   obtain ⟨⟨validator, found, active⟩, inactive⟩ := member
   refine ⟨validator, found, ?_⟩
-  have previous := getPreviousEpoch_toNat state
   simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
     UInt64.lt_iff_toNat_lt] at active
-  have notActive : ¬(validator.activationEpoch.toNat ≤ (getCurrentEpoch state).toNat ∧
-      (getCurrentEpoch state).toNat < validator.exitEpoch.toNat) := fun h =>
+  have notActive : ¬(validator.activationEpoch.toNat ≤ next.toNat ∧
+      next.toNat < validator.exitEpoch.toNat) := fun h =>
     inactive ⟨validator, found, by
       simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
         UInt64.lt_iff_toNat_lt]
       exact h⟩
   apply UInt64.toNat_inj.mp
   omega
+
+/-- A validator active in the previous epoch and not in the current one exits at the current one.
+
+The registry must stay within the limit of the preset, so that an index names one validator. -/
+theorem exists_exitEpoch_eq_of_mem_sdiff_active (within : state.RegistryWithinLimit)
+    {index : ValidatorIndex}
+    (member : index ∈ (getActiveValidatorIndices state (getPreviousEpoch state)).toFinset \
+      (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset) :
+    ∃ validator, state.validators.data[index.toNat]? = some validator ∧
+      validator.exitEpoch = getCurrentEpoch state := by
+  have previous := getPreviousEpoch_toNat state
+  by_cases first : (getCurrentEpoch state).toNat = 0
+  · -- In the first epoch the previous epoch is the current one, so no validator left.
+    rw [getPreviousEpoch_eq_of_genesis first, Finset.sdiff_self] at member
+    simp at member
+  · exact exists_exitEpoch_eq_of_mem_sdiff_active_next within.indexable (by omega) member
+
+/-- A participant of the previous epoch is outside the current active set exactly when it exits now.
+
+The registry must stay within the limit of the preset, so that an index names one validator. -/
+theorem mem_participating_sdiff_active_iff (within : state.RegistryWithinLimit)
+    {altair : .altair ≤ fork} {flagIndex : UInt64} {indices : List ValidatorIndex}
+    {index : ValidatorIndex}
+    (listed : getUnslashedParticipatingIndices state altair flagIndex
+      (getPreviousEpoch state) = .ok indices) :
+    index ∈ indices.toFinset \
+        (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ↔
+      index ∈ indices ∧ ∃ validator, state.validators.data[index.toNat]? = some validator ∧
+        validator.exitEpoch = getCurrentEpoch state := by
+  simp only [Finset.mem_sdiff, List.mem_toFinset]
+  refine and_congr_right fun member => ⟨fun inactive => ?_, ?_⟩
+  · -- A participant was active in the previous epoch.
+    have previous := (mem_getUnslashedParticipatingIndices listed index member).1
+    exact exists_exitEpoch_eq_of_mem_sdiff_active within (by
+      simp only [Finset.mem_sdiff, List.mem_toFinset]
+      exact ⟨previous, inactive⟩)
+  · -- A validator that exits at the current epoch is not active in it.
+    rintro ⟨validator, found, exits⟩ active
+    obtain ⟨other, read, activeNow⟩ := (mem_getActiveValidatorIndices within).mp active
+    obtain rfl := Option.some.inj (found.symm.trans read)
+    simp only [isActiveValidator, exits, Bool.and_eq_true, decide_eq_true_eq,
+      UInt64.lt_irrefl, and_false] at activeNow
+
+/-- The balance of previous-epoch participants is at most the active balance plus exiting stake.
+
+The exiting stake is that of the participants whose validators exit at the current epoch.
+
+The registry must stay within the limit of the preset, so that an index names one validator. -/
+theorem getTotalBalance_le_active_add_exiting (within : state.RegistryWithinLimit)
+    {altair : .altair ≤ fork} {flagIndex : UInt64} {indices : List ValidatorIndex}
+    {participating total : Gwei}
+    (listed : getUnslashedParticipatingIndices state altair flagIndex
+      (getPreviousEpoch state) = .ok indices)
+    (participatingOk : getTotalBalance state indices = .ok participating)
+    (activeOk : getTotalActiveBalance state = .ok total) :
+    participating.toNat ≤ total.toNat +
+      stake (fun index => balanceAt state index.toNat)
+        {index ∈ indices.toFinset | ∃ validator,
+          state.validators.data[index.toNat]? = some validator ∧
+            validator.exitEpoch = getCurrentEpoch state} := by
+  have bound := getTotalBalance_le_active_add_sdiff participatingOk activeOk
+  -- The participants outside the current active set are those that exit at the current epoch.
+  have exiting : indices.toFinset \
+      (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset =
+      {index ∈ indices.toFinset | ∃ validator,
+        state.validators.data[index.toNat]? = some validator ∧
+          validator.exitEpoch = getCurrentEpoch state} := by
+    ext index
+    rw [mem_participating_sdiff_active_iff within listed, Finset.mem_filter, List.mem_toFinset]
+  rwa [exiting] at bound
 
 /-- A passing test of justification bounds the stake of a target set by the stake of a vote set.
 

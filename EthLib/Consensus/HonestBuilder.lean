@@ -122,7 +122,7 @@ def getExecutionPayloadBidSignature {stateFork : Base.Fork} (config : Config)
   -- The signing root of the bid.
   let root ← (liftSsz (executionPayloadBidSigningRoot config state bid)).mapError .root
   -- The BLS signature of that root with the key.
-  (Signatures.sign key (packBytes root)).mapError .bls
+  (Signatures.sign key (bytesOfVector root)).mapError .bls
 
 /-- Before PQ: the signature of an envelope by a builder with a BLS secret key.
 
@@ -133,7 +133,7 @@ def getExecutionPayloadEnvelopeSignature (config : Config) (state : BeaconState 
   -- The signing root under `DOMAIN_BEACON_BUILDER`, at the current epoch of the state.
   let root ← (builderSigningRoot config state envelope).mapError .root
   -- The BLS signature of that root with the key.
-  (Signatures.sign key (packBytes root)).mapError .bls
+  (Signatures.sign key (bytesOfVector root)).mapError .bls
 
 /-- From PQ: the leanXMSS signature of a bid by a builder, on the chain of a state.
 

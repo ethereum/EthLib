@@ -362,6 +362,54 @@
     {"type": "bytes", "key": "recipient_key"}],
    "doc":
    "A handshake that node B reads: node A's ID and record, or b'', the plaintext and two keys."},
+  {"source": null,
+   "name": "RootEntry",
+   "module": "ethlib.networking.dnsdisc._types",
+   "fields":
+   [{"type": "Literal['root']", "key": "type"},
+    {"type": "bytes", "key": "enr_root"},
+    {"type": "bytes", "key": "link_root"},
+    {"type": "int", "key": "seq"},
+    {"type": "bytes", "key": "signature"}],
+   "doc":
+   "The signed root of a node list, with the hashes of its two subtrees."},
+  {"source": null,
+   "name": "BranchEntry",
+   "module": "ethlib.networking.dnsdisc._types",
+   "fields":
+   [{"type": "Literal['branch']", "key": "type"},
+    {"type": "list[bytes]", "key": "hashes"}],
+   "doc": "A branch with the hashes of the entries below it."},
+  {"source": null,
+   "name": "LinkEntry",
+   "module": "ethlib.networking.dnsdisc._types",
+   "fields":
+   [{"type": "Literal['link']", "key": "type"},
+    {"type": "bytes", "key": "key"},
+    {"type": "str", "key": "domain"}],
+   "doc":
+   "A link to another node list, with its compressed public key and domain."},
+  {"source": null,
+   "name": "EnrEntry",
+   "module": "ethlib.networking.dnsdisc._types",
+   "fields":
+   [{"type": "Literal['enr']", "key": "type"},
+    {"type": "bytes", "key": "record"}],
+   "doc": "A node record in RLP encoding."},
+  {"type": "RootEntry | BranchEntry | LinkEntry | EnrEntry",
+   "name": "Entry",
+   "module": "ethlib.networking.dnsdisc._types",
+   "doc": "An entry in a DNS node list."},
+  {"source": "EthLib.Networking.Libp2p.Mplex.Frame",
+   "name": "MplexFrameValue",
+   "module": "ethlib.networking.libp2p._types",
+   "fields":
+   [{"type": "int", "key": "stream_id"},
+    {"type":
+     "Literal['new_stream', 'message_receiver', 'message_initiator', 'close_receiver', 'close_initiator', 'reset_receiver', 'reset_initiator']",
+     "key": "flag"},
+    {"type": "bytes", "key": "data"}],
+   "doc": "An mplex frame with its stream ID, flag and data."},
   {"type": "tuple[bool, int]",
    "name": "SignedCode",
    "module": "ethlib.execution.rpc._types",
@@ -579,7 +627,7 @@
    "module": "ethlib.networking.gossip._types",
    "doc":
    "A score event: a mesh arrival or departure, a first or repeated delivery, or an early GRAFT."},
-  {"source": "EthLib.Networking.Gossip.Out",
+  {"source": "EthLib.Networking.Gossip.RouterOutput",
    "name": "OutValue",
    "module": "ethlib.networking.gossip._types",
    "fields":
@@ -1770,15 +1818,15 @@
    "docstring":
    "Keccak-512 of a byte string, `KECCAK[1024](N, 512)` of FIPS 202 §5.2:\n\n`KECCAK[c](N, d) = SPONGE[KECCAK-p[1600, 24], pad10*1, 1600 - c](N, d)`\n\nSo `c = 1024`, `d = 512`, and `r = 1600 - c = 576` bits, that is 72 bytes.\n\nUnlike SHA3-512 of §6.1, the message `N` gets no `01` suffix before the padding."},
   {"summary":
-   "The first `length` bytes of SHAKE256 of a message of any length, FIPS 202 §6.2.",
+   "SHAKE256 of a byte string, with `length` bytes of output, as in FIPS 202 §6.2.",
    "signature": "(data: bytes, length: int) -> bytes",
    "sequence_reader": null,
-   "operation": "EthLib.Cryptography.Hash.Exports.shake256",
+   "operation": "EthLib.Cryptography.Hash.Keccak.shake256",
    "method": "shake256",
    "errors": [],
-   "error_class": "KeccakError",
+   "error_class": null,
    "docstring":
-   "The first `length` bytes of SHAKE256 of a message of any length, FIPS 202 §6.2.\n\nA length above `2^24` bytes is rejected, so that a call cannot ask for an unbounded output."},
+   "SHAKE256 of a byte string, with `length` bytes of output, as in FIPS 202 §6.2.\n\nThe output has `d = 8 * length` bits, and `SHAKE256(M, d) = KECCAK[512](M || 1111, d)`.\n\nSo the capacity is `c = 512` bits and the rate is `r = 1088` bits, as for Keccak-256."},
   {"summary":
    "The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.2.",
    "signature": "(block_number: int) -> int",
@@ -1950,6 +1998,31 @@
    "docstring":
    "Check an answer of `eth_getProof` against a 32-byte state root, with Keccak-256.\n\nThe arguments are the state root and the `result` object of the response.\n\n`None` means that the proof shows no account at the address.\n\nThe answer then has nonce and balance 0, zero hashes, and each slot the word 0 with no proof node.\n\nOtherwise each slot is true when it is set and holds its value, and false when it is not set.\n\nA field that is missing or out of its pattern, or a root that is not 32 bytes, has code 0.\n\nAn answer that does not hold has the code of its fault."},
   {"summary":
+   "Check an `eth_getProof` result against a trusted state root and the request.",
+   "signature":
+   "(root: bytes, address: str, keys: list[str] | tuple[str, ...], answer: dict[str, Any]) -> list[bool] | None",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Engine.Exports.verifyAccountProofForExport",
+   "method": "trie_verify_account_proof_for",
+   "errors":
+   [{"type": "EthLib.Execution.Rpc.ProofRequestError",
+     "codes":
+     [{"constructor": "addressMismatch", "code": 601},
+      {"constructor": "keysMismatch", "code": 602},
+      {"constructor": "proof", "code": null}]},
+    {"type": "EthLib.Execution.State.AccountProofError",
+     "codes":
+     [{"constructor": "account", "code": 501},
+      {"constructor": "accountEncoding", "code": 502},
+      {"constructor": "accountMismatch", "code": 503},
+      {"constructor": "slot", "code": 504},
+      {"constructor": "slotEncoding", "code": 505},
+      {"constructor": "slotMismatch", "code": 506},
+      {"constructor": "absentSlotProof", "code": 507}]}],
+   "error_class": "TrieError",
+   "docstring":
+   "Check an `eth_getProof` result against a trusted state root and the request.\n\nReturn `None` for an absent account, else whether each requested slot is set, in order.\n\nA malformed argument has code 0, another address 601, other keys 602, a failed proof its fault."},
+  {"summary":
    "The four digest bytes of CRC-32: the highest power of each byte at its least significant bit.",
    "signature": "(data: bytes) -> bytes",
    "sequence_reader": null,
@@ -2057,7 +2130,7 @@
    "HMAC-SHA-256 of a message under a secret key: `H(K XOR opad, H(K XOR ipad, text))`.",
    "signature": "(key: bytes, message: bytes) -> bytes",
    "sequence_reader": null,
-   "operation": "EthLib.Cryptography.Hash.Hmac.hmac",
+   "operation": "EthLib.Cryptography.Hash.Hmac.hmacSha256Bytes",
    "method": "hmac_sha256",
    "errors": [],
    "error_class": null,
@@ -2139,7 +2212,7 @@
    "signature":
    "(password: bytes, salt: bytes, iterations: int, length: int) -> bytes",
    "sequence_reader": null,
-   "operation": "EthLib.Cryptography.Hash.Pbkdf2.pbkdf2",
+   "operation": "EthLib.Cryptography.Hash.Pbkdf2.pbkdf2Sha256",
    "method": "pbkdf2_sha256",
    "errors":
    [{"type": "EthLib.Cryptography.Hash.Pbkdf2.Pbkdf2Error",
@@ -2653,7 +2726,7 @@
    "docstring":
    "Whether `(r, s)` is a valid signature on the hash integer `e` under the public key `q`.\n\nIt is the verifying operation of SEC 1 v2 §4.1.4, that of every curve of cofactor 1.\n\n`e` acts mod `n`, like every scalar.\n\nThe signature is valid when `R = (e / s) G + (r / s) q` is not `O` and its `x` is `r` mod `n`."},
   {"summary":
-   "leanSPHINCS verification of a signature of a message under a public key, as EIP-8141 sizes it.",
+   "leanSPHINCS verification of a 36-byte message, with no claim key and no padding.",
    "signature": "(public_key: bytes, message: bytes, signature: bytes) -> bool",
    "sequence_reader": null,
    "operation": "EthLib.Execution.Evm.Exports.leanSphincsVerifyExport",
@@ -2661,7 +2734,7 @@
    "errors": [],
    "error_class": "BindingError",
    "docstring":
-   "leanSPHINCS verification of a signature of a message under a public key, as EIP-8141 sizes it.\n\nThe public key and the message are 36 bytes each, and the signature is 5646 bytes.\n\nA valid signature returns 1 and an invalid signature returns 0.\nAn argument of the wrong length gives error code 0."},
+   "leanSPHINCS verification of a 36-byte message, with no claim key and no padding.\n\nThe public key and the message are 36 bytes each, and the signature is 5646 bytes.\n\nIt returns 1 for a valid signature and 0 for an invalid one.\n\nBytes of any other length are rejected with code 0."},
   {"summary": "The record of a text form.",
    "signature": "(text: str) -> bytes",
    "sequence_reader": null,
@@ -3637,6 +3710,22 @@
    "error_class": "ConsensusError",
    "docstring":
    "The custody groups of a node ID, in increasing order, as a list.\n\nThe arguments are the name of the configuration, the node ID and the custody group count."},
+  {"summary":
+   "The columns that a node samples at least, at each slot, in the order of their groups.",
+   "signature":
+   "(name: str, node_id: int, custody_group_count: int) -> list[int]",
+   "sequence_reader": null,
+   "operation": "EthLib.Consensus.Exports.getSamplingColumnsExport",
+   "method": "consensus_get_sampling_columns",
+   "errors":
+   [{"type": "EthLib.Consensus.DataAvailability.CustodyError",
+     "codes":
+     [{"constructor": "tooManyGroups", "code": 1},
+      {"constructor": "groupOutOfRange", "code": 2},
+      {"constructor": "outOfFuel", "code": 3}]}],
+   "error_class": "ConsensusError",
+   "docstring":
+   "The columns that a node samples at least, at each slot, in the order of their groups.\n\nThe arguments are the configuration name, the node ID and the custody group count."},
   {"summary": "The columns of a custody group, as a list.",
    "signature": "(name: str, custody_group: int) -> list[int]",
    "sequence_reader": null,
@@ -4590,7 +4679,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "ConsensusError",
    "docstring":
    "The JSON response of the finality or the optimistic update endpoint, as a `dict`.\n\nThe arguments are the name, the fork, the kind and the SSZ bytes of the latest update, or none."},
@@ -5190,14 +5280,14 @@
   {"summary":
    "From Gloas: the bid that the node commits to, or none for its local payload.",
    "signature":
-   "(local_value: int, bids: list[dict[str, Any]] | tuple[dict[str, Any], ...]) -> dict[str, Any] | None",
+   "(fee_recipient: bytes, target_gas_limit: int, local_value: int, bids: list[dict[str, Any]] | tuple[dict[str, Any], ...]) -> dict[str, Any] | None",
    "sequence_reader": "list_or_tuple",
    "operation": "EthLib.Consensus.BeaconApi.selectPayload",
    "method": "consensus_api_select_payload",
    "errors": [],
    "error_class": "ConsensusError",
    "docstring":
-   "From Gloas: the bid that the node commits to, or none for its local payload.\n\nThe local value is in Wei, the value of the local payload that the execution layer gives."},
+   "From Gloas: the bid that the node commits to, or none for its local payload.\n\nThe fee recipient and the target gas limit are the proposer's, from its preferences if it sent them.\n\nThe bids must already pass the other checks of a bid, such as its signature, slot and parents.\n\nThe local value is in Wei, the value of the local payload that the execution layer gives."},
   {"summary":
    "From Gloas, the terms that the SSZ bytes of a builder configuration give.",
    "signature":
@@ -10594,6 +10684,66 @@
    "docstring":
    "The handler outcomes of each step of a fork choice case, from an anchor state and block.\n\nEach input gives a nonempty list of outcomes.\n\nAn admitted block gives its admission, then its attestations and slashings.\n\nA rejected block gives only its error.\n\nA rejected handler changes nothing itself, and later handlers still run.\n\nAn invalid verdict still applies its removal, even when the step is rejected.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block in SSZ, and the steps.\n\nThen come whether the signature checks run, and replacements of values of the configuration.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
   {"summary":
+   "The handler outcomes of a Fulu fork choice case with the sampling columns of a node.",
+   "signature":
+   "(node_id: int, custody_group_count: int, name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, config: dict[str, Any] | None) -> list[list[StepRead | ForkChoiceError | None]]",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Consensus.Exports.forkChoiceWithSamplingExport",
+   "method": "consensus_fork_choice_with_sampling",
+   "errors":
+   [{"type": "EthLib.Consensus.ForkChoiceError",
+     "codes":
+     [{"constructor": "anchorStateMismatch", "code": 1},
+      {"constructor": "unknownBlock", "code": 2},
+      {"constructor": "unknownCheckpointState", "code": 3},
+      {"constructor": "unknownBlockState", "code": 4},
+      {"constructor": "unknownUnrealizedJustification", "code": 5},
+      {"constructor": "parentSlotNotLower", "code": 6},
+      {"constructor": "arith", "code": 7},
+      {"constructor": "ssz", "code": 8},
+      {"constructor": "accessor", "code": 9},
+      {"constructor": "transition", "code": 10},
+      {"constructor": "unknownBlockTimeliness", "code": 11},
+      {"constructor": "futureBlock", "code": 12},
+      {"constructor": "blockNotAfterFinalized", "code": 13},
+      {"constructor": "notDescendantOfFinalized", "code": 14},
+      {"constructor": "targetEpochNotRecent", "code": 15},
+      {"constructor": "targetEpochMismatch", "code": 16},
+      {"constructor": "futureVote", "code": 17},
+      {"constructor": "targetNotCheckpointBlock", "code": 18},
+      {"constructor": "attestationNotYetDue", "code": 19},
+      {"constructor": "invalidIndexedAttestation", "code": 20},
+      {"constructor": "notSlashable", "code": 21},
+      {"constructor": "boostNotWornOff", "code": 22},
+      {"constructor": "tickNotAdvancing", "code": 23},
+      {"constructor": "forkNotYetSpecified", "code": 24},
+      {"constructor": "unknownPowBlock", "code": 25},
+      {"constructor": "notTerminalPowBlock", "code": 26},
+      {"constructor": "terminalBlockHashNotActive", "code": 27},
+      {"constructor": "notTerminalBlockHash", "code": 28},
+      {"constructor": "blobsUnavailable", "code": 29},
+      {"constructor": "kzg", "code": 30},
+      {"constructor": "blobsNotMatching", "code": 31},
+      {"constructor": "columnsUnavailable", "code": 32},
+      {"constructor": "invalidColumns", "code": 33},
+      {"constructor": "unknownPayloadVotes", "code": 34},
+      {"constructor": "pendingNode", "code": 35},
+      {"constructor": "notPreviousSlot", "code": 36},
+      {"constructor": "invalidAttestationIndex", "code": 37},
+      {"constructor": "sameSlotPayloadVote", "code": 38},
+      {"constructor": "payloadNotVerified", "code": 39},
+      {"constructor": "notInPtc", "code": 40},
+      {"constructor": "ptcVoteNotCurrent", "code": 41},
+      {"constructor": "invalidPayloadAttestation", "code": 42},
+      {"constructor": "supportDiscountAboveMaximum", "code": 53},
+      {"constructor": "shufflingMismatch", "code": 54},
+      {"constructor": "ptcPositionOutOfRange", "code": 55},
+      {"constructor": "blockOfOtherFork", "code": 56},
+      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+   "error_class": "ForkChoiceError",
+   "docstring":
+   "The handler outcomes of a Fulu fork choice case with the sampling columns of a node.\n\nThe node ID and custody group count precede the usual arguments of the replay.\n\nA fork other than Fulu, or a failed selection, fails the call with code 0."},
+  {"summary":
    "Validate the messages of a topic in turn, against the store of an anchor and later blocks.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, blocks: list[tuple[int, int | None, bytes] | tuple[int, int | None, bytes, bytes | None] | tuple[int, int | None, bytes, bytes | None, bool]] | tuple[tuple[int, int | None, bytes] | tuple[int, int | None, bytes, bytes | None] | tuple[int, int | None, bytes, bytes | None, bool], ...], finalized: tuple[int, bytes] | None, topic: str, messages: list[tuple[int, int, bytes] | tuple[int, int, bytes, str]] | tuple[tuple[int, int, bytes] | tuple[int, int, bytes, str], ...], config: dict[str, Any] | None, verify: bool) -> list[tuple[str, str | None]]",
@@ -10802,7 +10952,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "The headers of a sync, step by step, from a bootstrap for a trusted block root.\n\nThe arguments are the names of the preset, the fork of the store and the fork of the bootstrap.\n\nThen come replacements of values of the configuration and the trusted block root.\n\nThen come the root of the genesis validators, the bootstrap in SSZ and the steps.\n\nA step is an update of a fork at a slot, an update forced at a slot, or an upgrade to a fork.\n\nEach step gives the finalized header, then the optimistic header, each a slot and two roots.\n\nEach update is checked with the BLS signature scheme."},
@@ -10836,7 +10987,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "The root of a block, given as bytes, and the bytes of its light client header, as a pair."},
@@ -10870,7 +11022,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "Whether the proofs of an update or a finality update, given as bytes, verify.\n\nThese are the checks of an update that read no store and no signature.\n\nThe attested header must be valid, and so must the finality branch.\n\nThe branch of the next sync committee must verify, or that committee must be zero."},
@@ -10904,7 +11057,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "Whether a new update, given as bytes, ranks above an old one for a forced update.\n\nThe first fork is that of the new update, and the second that of the old one.\n\nThe update of the earlier fork is first upgraded to the later fork."},
@@ -10937,7 +11091,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "The genesis block of a state, given as bytes, with a signature of all zero bytes.\n\nNo proposer signs the genesis block, so its signature is all zero bytes.\n\nThe signature is BLS before PQ, and leanXMSS from PQ."},
@@ -10971,7 +11126,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "The bootstrap that a full node serves for a block, from the block and its post state."},
@@ -11005,10 +11161,11 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
-   "The update that a full node serves for a block, from the blocks and their post states.\n\nThe type names the update, the finality update or the optimistic update that it gives.\n\nThe first fork is that of the block, the second that of its parent, which the update takes.\n\nThe third is the fork of the finalized block, at or before the second.\n\n`None` for the finalized block stands for a finalized block that the node does not know."},
+   "The update that a full node serves for a block, from the blocks and their post states.\n\nThe type names the update, the finality update or the optimistic update that it gives.\n\nThe first fork is that of the block, the second that of its parent, which the update takes.\n\nThe third is the fork of the finalized block, at or before the second, and can be Phase 0.\n\n`None` for the finalized block stands for a finalized block that the node does not know."},
   {"summary":
    "The SSZ bytes of a light client update, or of its finality or optimistic update.",
    "signature":
@@ -11039,7 +11196,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "The SSZ bytes of a light client update, or of its finality or optimistic update.\n\nThe type names one of the three containers, and the update arrives in SSZ.\n\nThe arguments are the names of the preset, the fork and the type, and the update in SSZ."},
@@ -11072,7 +11230,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "The outcomes of light client messages at a full node, in turn.\n\nThe arguments are the names of the preset and the fork, and replacements of the configuration.\n\nThen come the time of genesis in milliseconds and the messages.\n\nA message is its topic, its time in milliseconds, its bytes and the latest update of the node."},
@@ -11106,7 +11265,8 @@
       {"constructor": "beforeAltair", "code": 18},
       {"constructor": "stateNotAtBlock", "code": 19},
       {"constructor": "stateNotOfBlock", "code": 20},
-      {"constructor": "finalizedNotOfState", "code": 21}]}],
+      {"constructor": "finalizedNotOfState", "code": 21},
+      {"constructor": "periodOverflow", "code": 22}]}],
    "error_class": "LightClientError",
    "docstring":
    "The outcomes of light client messages at a light client, in turn.\n\nThe arguments are the names of the preset and the fork, and replacements of the configuration.\n\nThen come the time of genesis in ms, the trusted block root and the root of genesis validators.\n\nThen come the bootstrap in SSZ, whether the signature checks run, and the messages.\n\nA message is its topic, its time in milliseconds and its bytes.\n\nThe store processes every update, whatever its outcome."},
@@ -12208,10 +12368,11 @@
      [{"constructor": "indexOutOfRange", "code": 201},
       {"constructor": "noCommittee", "code": 202},
       {"constructor": "overflow", "code": 203},
-      {"constructor": "countTooLarge", "code": 204}]}],
+      {"constructor": "countTooLarge", "code": 204},
+      {"constructor": "roundCountTooLarge", "code": 205}]}],
    "error_class": "ConsensusError",
    "docstring":
-   "The shuffled position of every index below a count of at most `2^40`, as a list.\n\nThe arguments are the name of the preset, the count and the seed of 32 bytes."},
+   "The shuffled position of every index below a count of at most `2^40`, as a list.\n\nThe preset must have at most 256 rounds.\n\nThe arguments are the name of the preset, the count and the seed of 32 bytes."},
   {"summary":
    "The shuffled position of one index, which must be below the count.",
    "signature": "(name: str, index: int, count: int, seed: bytes) -> int",
@@ -12224,10 +12385,11 @@
      [{"constructor": "indexOutOfRange", "code": 201},
       {"constructor": "noCommittee", "code": 202},
       {"constructor": "overflow", "code": 203},
-      {"constructor": "countTooLarge", "code": 204}]}],
+      {"constructor": "countTooLarge", "code": 204},
+      {"constructor": "roundCountTooLarge", "code": 205}]}],
    "error_class": "ConsensusError",
    "docstring":
-   "The shuffled position of one index, which must be below the count.\n\nThe count must be at most `2^40`.\n\nA shuffle of more indices reaches a position whose bucket number does not fit in 4 bytes.\n\nBoth checks come before any round.\n\nIt runs the rounds on that index alone, so its cost does not grow with the count."},
+   "The shuffled position of one index, which must be below the count.\n\nThe count must be at most `2^40` when there is a round, and the preset must have at most 256 rounds.\n\nThe checks come before any round, in that order.\n\nIt runs the rounds on that index alone, so its cost does not grow with the count."},
   {"summary":
    "The protocol IDs of a fork: each protocol with each version that the fork defines.",
    "signature": "(fork: str) -> list[str]",
@@ -12425,7 +12587,7 @@
    "One response chunk at the bounds of its fork, with that fork, the code, context and payload.\n\nThe configuration of the name holds, with the replacements that a `dict` gives."},
   {"summary": "Whether a response is valid for its request, as a Boolean.",
    "signature":
-   "(name: str, fork: str, protocol: str, request: bytes, items: list[tuple[int | bytes, ...]] | tuple[tuple[int | bytes, ...], ...], genesis_validators_root: bytes | None) -> bool",
+   "(name: str, config: dict[str, Any] | None, fork: str, protocol: str, request: bytes, items: list[tuple[int | bytes, ...]] | tuple[tuple[int | bytes, ...], ...], genesis_validators_root: bytes | None) -> bool",
    "sequence_reader": "list_or_tuple",
    "operation": "EthLib.Consensus.Exports.reqRespResponseValidExport",
    "method": "consensus_reqresp_response_valid",
@@ -12519,7 +12681,7 @@
       {"constructor": "activeFieldsWordWidth", "code": 78}]}],
    "error_class": "ConsensusError",
    "docstring":
-   "Whether a response is valid for its request, as a Boolean.\n\nThe arguments are the name of the preset and the configuration, the fork and the protocol ID.\n\nThey go on with the request as SSZ bytes and the items of the response.\n\nEach item is the tuple of what the check reads, in the order of the fields of its form.\n\nA block is its slot, parent root and root; a sidecar its slot, block root and index.\n\nAn envelope is its slot, block root, parent hash and block hash.\n\nA light client update is the slot of its attested header and the fork digest of its chunk.\n\nA light client bootstrap is the slot and root of its beacon header and the fork digest of its chunk.\n\nThe root of the genesis validators is read only for light clients, and must then be given.\n\nA protocol without a check of its response, such as status, has code 0."},
+   "Whether a response is valid for its request, as a Boolean.\n\nThe arguments are the name of the preset and the configuration, the replacements and the fork.\n\nThen come the protocol ID, the request as SSZ bytes and the items of the response.\n\nThe configuration of the name holds, with the replacements that a `dict` gives.\n\nEach item is the tuple of what the check reads, in the order of the fields of its form.\n\nA block is its slot, parent root and root; a sidecar its slot, block root and index.\n\nAn envelope is its slot, block root, parent hash and block hash.\n\nA light client update is the slot of its attested header and the fork digest of its chunk.\n\nA light client bootstrap is the slot and root of its beacon header and the fork digest of its chunk.\n\nThe root of the genesis validators is read only for light clients, and must then be given.\n\nA protocol without a check of its response, such as status, has code 0."},
   {"summary": "The largest length of the payload of a gossip topic at a fork.",
    "signature": "(name: str, fork: str, topic: str) -> int",
    "sequence_reader": null,
@@ -14583,7 +14745,7 @@
    "docstring":
    "Whether an ENRResponse packet answers an ENRRequest packet that the node sent to a key.\n\nThe key is 64 bytes, and it must have signed the response.\n\nThe response must hold the hash of the request packet, and a record signed by its own key."},
   {"summary": "The type and the fields of an entry text, as a `dict`.",
-   "signature": "(text: str) -> dict[str, Any]",
+   "signature": "(text: str) -> Entry",
    "sequence_reader": null,
    "operation": "EthLib.Networking.DnsDisc.Exports.parseEntryExport",
    "method": "dnsdisc_parse_entry",
@@ -14785,7 +14947,7 @@
    "signature":
    "(schedule: bytes, number: int, timestamp: int, remote: bytes) -> bool",
    "sequence_reader": null,
-   "operation": "EthLib.Networking.Devp2p.Schedule.validate",
+   "operation": "EthLib.Networking.Devp2p.Schedule.validatePeerForkId",
    "method": "fork_id_validate",
    "errors":
    [{"type": "EthLib.Networking.Devp2p.ForkIdError",
@@ -15366,7 +15528,7 @@
    "A framed stream that decodes to `data`: the stream identifier, then uncompressed chunks.",
    "signature": "(data: bytes) -> bytes",
    "sequence_reader": null,
-   "operation": "EthLib.Networking.Snappy.encodeFramesLiteral",
+   "operation": "EthLib.Networking.Snappy.encodeFramesUncompressed",
    "method": "snappy_encode_frames_literal",
    "errors": [],
    "error_class": null,
@@ -15586,7 +15748,7 @@
    "signature":
    "(shared_secret: bytes, hello_transcript: bytes, server_transcript: bytes) -> tuple[bytes, bytes, bytes, bytes, bytes, bytes, bytes]",
    "sequence_reader": null,
-   "operation": "EthLib.Networking.Quic.Exports.scheduleExport",
+   "operation": "EthLib.Networking.Quic.Exports.keyScheduleExport",
    "method": "quic_tls_key_schedule",
    "errors":
    [{"type": "EthLib.Cryptography.Hash.Tls13.Error",
@@ -16034,7 +16196,7 @@
    "docstring":
    "The security protocol and the multiplexer of a TCP connection between consensus nodes.\n\nEach node says whether it supports yamux, the dialer first.\n\nTwo such nodes always agree, so the upgrade never fails."},
   {"summary": "The bytes of a valid mplex frame.",
-   "signature": "(frame: dict[str, Any]) -> bytes",
+   "signature": "(frame: MplexFrameValue) -> bytes",
    "sequence_reader": null,
    "operation": "EthLib.Networking.Libp2p.Exports.mplexEncodeExport",
    "method": "mplex_encode",
@@ -16043,7 +16205,7 @@
    "docstring": "The bytes of a valid mplex frame."},
   {"summary":
    "The mplex frame at the start of the bytes, and the bytes after it.",
-   "signature": "(data: bytes) -> tuple[dict[str, Any], bytes]",
+   "signature": "(data: bytes) -> tuple[MplexFrameValue, bytes]",
    "sequence_reader": null,
    "operation": "EthLib.Networking.Libp2p.Exports.mplexDecodeExport",
    "method": "mplex_decode",
@@ -17452,15 +17614,15 @@
    "operation": "EthLib.Base.ChainConfig.Exports.executionBlobScheduleExport",
    "method": "execution_blob_schedule",
    "errors":
-   [{"type": "EthLib.Base.ExecutionConfig.ConfigError",
+   [{"type": "EthLib.Base.ChainConfig.File.Error",
      "codes":
-     [{"constructor": "notObject", "code": 1},
-      {"constructor": "schedulesNotObject", "code": 2},
-      {"constructor": "timeNotNumber", "code": 3},
-      {"constructor": "scheduleMalformed", "code": 4},
-      {"constructor": "scheduleOutOfBounds", "code": 5},
-      {"constructor": "scheduleWithoutTime", "code": 6},
-      {"constructor": "notOrdered", "code": 7}]}],
+     [{"constructor": "configNotObject", "code": 1},
+      {"constructor": "blobScheduleNotObject", "code": 2},
+      {"constructor": "forkTimeInvalid", "code": 3},
+      {"constructor": "blobEntryMalformed", "code": 4},
+      {"constructor": "blobEntryOutOfBounds", "code": 5},
+      {"constructor": "blobEntryWithoutTime", "code": 6},
+      {"constructor": "forksNotOrdered", "code": 7}]}],
    "error_class": "ChainError",
    "docstring":
    "The blob schedule of a chain at a block, from a base configuration and a configuration file.\n\nThe arguments are the base and the file as `dict`, the block number and the timestamp."},
@@ -17842,7 +18004,7 @@
       {"constructor": "tooDeepReorg", "code": 38006}]}],
    "error_class": "EngineError",
    "docstring":
-   "The responses to a script of Engine API requests, from a node that knows one block.\n\nThe arguments are the configuration, the state after the block and the block.\n\nThen come the two totals and the requests.\n\nThe result has the response and the forkchoice state of the node after each request."},
+   "The responses to a script of Engine API requests, from a node that knows one block.\n\nThe arguments are the configuration, the state after the block and the block.\n\nThen come the two totals and the requests.\n\nThe result has the response, the forkchoice state and the custody columns after each request."},
   {"summary":
    "The answer to an `engine_exchangeCapabilities` request: the methods that EthLib defines.",
    "signature": "(request: dict[str, Any]) -> list[str]",
@@ -18239,6 +18401,7 @@
   "CHACHAPOLY_NONCE_SIZE",
   "CHACHAPOLY_TAG_SIZE",
   "CHACHA20_BLOCK_SIZE",
+  "KECCAK_STATE_SIZE",
   "LEANSPHINCS_PUBLIC_KEY_LEN",
   "LEANSPHINCS_MESSAGE_LEN",
   "LEANSPHINCS_SIGNATURE_LEN"]}

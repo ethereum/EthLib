@@ -118,7 +118,7 @@ private theorem env_prepareFirstFrame {chainId : Nat} {message : Message fork}
     first.message.blockEnv = message.blockEnv ∧ first.message.txEnv = message.txEnv := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact ⟨rfl, rfl⟩
   | some _ =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
@@ -202,17 +202,13 @@ private theorem runTransaction_eq_error {env : BlockEnvironment fork} {block : B
       exact hfit address
   dsimp only at h
   rcases Base.bind_eq_error h with h | ⟨message, hmessage, h⟩
-  · unfold transactionMessage at h
-    split at h <;> cases h
+  · rw [transactionMessage_eq] at h
+    cases h
   rcases Base.bind_eq_error h with h | ⟨output, -, h⟩
   · -- The message has the block environment and the gas price of the transaction.
     have henv : message.blockEnv = env ∧ message.txEnv.gasPrice = included.gasPrice := by
-      unfold transactionMessage at hmessage
-      split at hmessage
-      · cases hmessage
-        exact ⟨rfl, rfl⟩
-      · cases hmessage
-        exact ⟨rfl, rfl⟩
+      cases transactionMessage_eq.symm.trans hmessage
+      exact ⟨rfl, rfl⟩
     refine processMessageCall_eq_error fitBought ⟨?_, ?_⟩ h
     · show message.blockEnv.WordsFit
       rw [henv.1]

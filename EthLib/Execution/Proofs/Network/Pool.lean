@@ -127,7 +127,7 @@ theorem blobHashes_of_mayBroadcastWhole {tx : Transaction} (h : mayBroadcastWhol
 
 The fork must have the kind of the transaction. -/
 theorem mayBroadcastWire_of_encodeTransaction {fork : Fork} {t : Transaction}
-    {bytes raw : ByteArray} (h : encodeTransaction t = .ok bytes) (hFork : t.fork ≤ fork) :
+    {bytes raw : ByteArray} (h : encodeTransaction t = .ok bytes) (hFork : t.typeAddedAt ≤ fork) :
     mayBroadcastWire fork ⟨.bytes bytes, raw⟩ = mayBroadcastWhole t := by
   -- A frame transaction: the payload after its type decodes back to it at the fork.
   cases t with

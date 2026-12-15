@@ -405,6 +405,22 @@ theorem getAncestor_le {node ancestor : ForkChoiceNode} {slot : Slot}
   | stop node block found le => exact ⟨block, found, le⟩
   | step node ancestor block parent found above parentFound lower walk ih => exact ih
 
+/-- From Gloas, a node descends from the full node of a block exactly when its walk reaches it. -/
+theorem isAncestor_full_iff (gloas : .glamsterdam ≤ fork) {node : ForkChoiceNode} {first : Root} :
+    store.isAncestor fork node ⟨first, .full⟩ = .ok true ↔ ∃ firstBlock,
+      store.blocks[first]? = some firstBlock ∧
+      store.getAncestor fork node firstBlock.slot = .ok ⟨first, .full⟩ := by
+  simp only [isAncestor, gloas, ↓reduceIte, bind_ok_iff, block_ok_iff]
+  constructor
+  · rintro ⟨firstBlock, found, reached, walked, done⟩
+    simp only [pure, Except.pure, Except.ok.injEq, Bool.and_eq_true, beq_iff_eq,
+      Bool.or_eq_true, reduceCtorEq, or_false] at done
+    obtain ⟨root, status⟩ := reached
+    obtain ⟨rfl, rfl⟩ := done
+    exact ⟨firstBlock, found, walked⟩
+  · rintro ⟨firstBlock, found, walked⟩
+    exact ⟨firstBlock, found, _, walked, by simp [pure, Except.pure]⟩
+
 /-- The ancestor at a lower slot is the ancestor at that slot of the ancestor at a higher slot.
 
 So the walk to a slot can stop at any higher slot on the way. -/
@@ -994,24 +1010,50 @@ theorem reads_of_getForkchoiceStore {config : Config}
         | ok timeMs => exact ⟨anchorRoot, timeMs, congrArg Except.ok matchesRoot.symm, rfl, rfl⟩
     · simp [matchesRoot, throw, throwThe, MonadExceptOf.throw] at made
 
-/-- A new store holds its anchor block and state.
+/-- The root of the anchor block, and the facts of a store at that root and in its checkpoints.
 
-Each of its checkpoints, realized or not, is the anchor block at the anchor's epoch. -/
-theorem getForkchoiceStore_anchor {config : Config} {anchorState : BeaconState preset fork}
+The store holds the anchor block and state at the root.
+
+Each of its four checkpoints holds the epoch of the anchor state and the root. -/
+structure ForkchoiceAnchorRun (anchorState : BeaconState preset fork)
+    (anchorBlock : BeaconBlock preset fork) (store : Store preset) where
+  /-- The root of the anchor block. -/
+  anchorRoot : Root
+  /-- The hashing of the anchor block gives its root. -/
+  anchorRootOk : SszType.hashTreeRoot anchorBlock = .ok anchorRoot
+  /-- The store holds the anchor block at its root. -/
+  blocksOk : store.blocks[anchorRoot]? = some ⟨fork, anchorBlock⟩
+  /-- The store holds the anchor state at the root of the anchor block. -/
+  blockStatesOk : store.blockStates[anchorRoot]? = some ⟨fork, anchorState⟩
+  /-- The justified checkpoint holds the epoch of the anchor state and the root. -/
+  justifiedCheckpointOk : store.justifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩
+  /-- The finalized checkpoint holds the epoch of the anchor state and the root. -/
+  finalizedCheckpointOk : store.finalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩
+  /-- The unrealized justified checkpoint holds the epoch of the anchor state and the root. -/
+  unrealizedJustifiedCheckpointOk :
+    store.unrealizedJustifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩
+  /-- The unrealized finalized checkpoint holds the epoch of the anchor state and the root. -/
+  unrealizedFinalizedCheckpointOk :
+    store.unrealizedFinalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩
+
+/-- A root that the hashing of the anchor block gives is the root of the run. -/
+theorem ForkchoiceAnchorRun.anchorRoot_eq {anchorState : BeaconState preset fork}
+    {anchorBlock : BeaconBlock preset fork} {store : Store preset}
+    (run : ForkchoiceAnchorRun anchorState anchorBlock store) {root : Root}
+    (hashed : SszType.hashTreeRoot anchorBlock = .ok root) : run.anchorRoot = root :=
+  Except.ok.inj (run.anchorRootOk.symm.trans hashed)
+
+/-- A new store gives a run with the root of its anchor block. -/
+theorem getForkchoiceStore_ok {config : Config} {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset}
     (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
-    ∃ anchorRoot, SszType.hashTreeRoot anchorBlock = .ok anchorRoot ∧
-      store.blocks[anchorRoot]? = some ⟨fork, anchorBlock⟩ ∧
-      store.blockStates[anchorRoot]? = some ⟨fork, anchorState⟩ ∧
-      store.justifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩ ∧
-      store.finalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩ ∧
-      store.unrealizedJustifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩ ∧
-      store.unrealizedFinalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩ := by
+    Nonempty (ForkchoiceAnchorRun anchorState anchorBlock store) := by
   obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
   simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
     pure, Except.pure] at made
   subst store
-  exact ⟨anchorRoot, blockRoot, by simp, by simp, rfl, rfl, rfl, rfl⟩
+  -- The maps of blocks and of block states hold the anchor at the root of the anchor block.
+  exact ⟨⟨anchorRoot, blockRoot, by simp, by simp, rfl, rfl, rfl, rfl⟩⟩
 
 /-- A new store knows only its anchor block, and only the anchor state. -/
 theorem getForkchoiceStore_maps {config : Config} {anchorState : BeaconState preset fork}
@@ -1138,15 +1180,19 @@ theorem Store.getCurrentSlot_of_before_genesis {config : Config} {store : Store 
     (before : store.timeMs < store.genesisTimeMs) :
     store.getCurrentSlot config =
       .error (.arith (.underflow store.timeMs store.genesisTimeMs)) := by
-  simp [Store.getCurrentSlot, computeSlotAtTimeMs, Uint64.subChecked, UInt64.not_le.mpr before,
-    Except.mapError, bind, Except.bind]
+  have read : computeSlotAtTimeMs config store.genesisTimeMs store.timeMs =
+      .error (.underflow store.timeMs store.genesisTimeMs) :=
+    computeSlotAtTimeMs_error_iff.mpr (.inl ⟨rfl, before⟩)
+  simp [Store.getCurrentSlot, read, Except.mapError]
 
 /-- From genesis on, a zero slot duration is a division by zero of the clock. -/
 theorem Store.getCurrentSlot_of_zero_duration {config : Config} {store : Store preset}
     (started : store.genesisTimeMs ≤ store.timeMs) (zero : config.SLOT_DURATION_MS = 0) :
     store.getCurrentSlot config = .error (.arith .divisionByZero) := by
-  simp [Store.getCurrentSlot, computeSlotAtTimeMs, Uint64.subChecked, Uint64.divChecked, started,
-    zero, Except.mapError, bind, Except.bind]
+  have read :
+      computeSlotAtTimeMs config store.genesisTimeMs store.timeMs = .error .divisionByZero :=
+    computeSlotAtTimeMs_error_iff.mpr (.inr ⟨rfl, started, zero⟩)
+  simp [Store.getCurrentSlot, read, Except.mapError]
 
 /-- Two checkpoints equal in the order of checkpoints are the same checkpoint. -/
 theorem Checkpoint.eq_of_compare_eq {a b : Checkpoint}

@@ -484,7 +484,7 @@ theorem adjacentExitStake_le_of_enterPq {g s t : ForkedBeaconState preset}
       then
         max (effectiveAt (⟨.pq, post⟩ : ForkedBeaconState preset) i)
           (min (actualBalanceAt (⟨.pq, post⟩ : ForkedBeaconState preset) i)
-            (withdrawalMaxEffectiveBalance preset .pq v).toNat)
+            (maxEffectiveBalanceAtFork preset .pq v).toNat)
       else 0,
     funding_sum_zipIdx _ fun v i =>
       if upgradeMovesExit pre i v && !isActiveValidator v (getPreviousEpoch pre) then
@@ -531,7 +531,7 @@ theorem adjacentExitStake_le_of_enterPq {g s t : ForkedBeaconState preset}
         rw [ite_eq_left_of_eq_true _ _ (eq_true chosen)]
         have := le_max_left w.effectiveBalance.toNat
           (min (actualBalanceAt (⟨.pq, post⟩ : ForkedBeaconState preset) i)
-            (withdrawalMaxEffectiveBalance preset .pq w).toNat)
+            (maxEffectiveBalanceAtFork preset .pq w).toNat)
         omega
     · by_cases moves : upgradeMovesExit pre i v = true
       · by_cases fresh : isActiveValidator v (getPreviousEpoch pre) = true
@@ -615,7 +615,7 @@ theorem upgradeMovedStake_le (pre : BeaconState preset .hegota)
     if !isActiveValidator v (getCurrentEpoch pre) && decide (getCurrentEpoch pre < v.exitEpoch) then
       max (effectiveAt (⟨.hegota, pre⟩ : ForkedBeaconState preset) i)
         (min (actualBalanceAt (⟨.hegota, pre⟩ : ForkedBeaconState preset) i)
-          (withdrawalMaxEffectiveBalance preset .hegota v).toNat)
+          (maxEffectiveBalanceAtFork preset .hegota v).toNat)
     else 0
   have movedSum := funding_sum_zipIdx vs fun v i =>
     if upgradeMovesExit pre i v then v.effectiveBalance.toNat else 0

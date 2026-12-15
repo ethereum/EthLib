@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.BalanceNotRaised
+public import EthLib.Consensus.Proofs.Transition.Chain
 public import EthLib.Consensus.Proofs.Transition.DepositCarry
 public import EthLib.Consensus.Proofs.Transition.EpochDecomposition
 public import EthLib.Consensus.Proofs.Transition.Totality.Inactivity
@@ -57,13 +58,10 @@ private theorem ScoresAtMost.of_addValidator {altair : .altair ≤ fork} {bound 
     {extras : DepositExtras}
     (computed : addValidatorToRegistry state pubkey credentials amount extras = .ok after)
     (scored : ScoresAtMost altair bound state) : ScoresAtMost altair bound after := by
-  unfold addValidatorToRegistry at computed
-  simp only [altair, ↓reduceDIte, addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff,
-    pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, scoresOk, rfl⟩ := computed
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
   intro score member
   obtain ⟨i, _, rfl⟩ := Array.mem_iff_getElem.mp member
-  have found := setOrAppendList_getElem? scoresOk i
+  have found := run.scoresOk altair i
   rw [Array.getElem?_eq_getElem ‹_›] at found
   split at found
   · rw [Option.some.injEq] at found
@@ -197,7 +195,7 @@ private theorem history_facts {config : Config} {checks : SignatureChecks}
   have edge := action_cases.mp computed
   simp only [Edge] at edge
   split at edge
-  · obtain ⟨_, kept⟩ := processHistoricalSummariesUpdate_eq edge
+  · obtain ⟨_, _, kept⟩ := processHistoricalSummariesUpdate_eq edge
     split at kept
     · obtain ⟨_, _, _, _, pushed, same⟩ := kept
       rw [← same]
@@ -206,7 +204,7 @@ private theorem history_facts {config : Config} {checks : SignatureChecks}
       simp
     · subst kept
       exact ⟨rfl, Nat.le_succ_of_le (Nat.le_refl _), fun _ => Nat.le_succ_of_le (Nat.le_refl _)⟩
-  · obtain ⟨_, kept⟩ := processHistoricalRootsUpdate_eq (Nat.lt_of_not_le (by assumption)) edge
+  · obtain ⟨_, _, kept⟩ := processHistoricalRootsUpdate_eq (Nat.lt_of_not_le (by assumption)) edge
     split at kept
     · obtain ⟨_, _, pushed, same⟩ := kept
       rw [← same]
@@ -457,7 +455,7 @@ theorem advanceSlot_validators_size_le {fork : Base.Fork} {s t : BeaconState pre
   obtain ⟨_, cacheEq⟩ := processSlot_ok run.cachedOk
   have cacheSize : run.cached.validators.data.size = s.validators.data.size := by rw [cacheEq]
   have cacheSlot := processSlot_slot run.cachedOk
-  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · -- Charge the pending-deposit cap only when this slot crosses an epoch boundary.
     have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
     have growth := processEpoch_validators_size_le epochedOk
@@ -524,15 +522,36 @@ theorem stateTransition_validators_size_le (gloas : .glamsterdam ≤ fork)
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
   obtain ⟨run, rfl⟩ := stateTransition_steps ok
   obtain ⟨later, grow⟩ := processSlots_validators_size_le run.advancedOk
-  have block := processBlock_validators_size_le run.block.processedOk
-  have none : blockDepositCount signed.message.body = 0 := by
-    unfold blockDepositCount
-    exact dite_eq_right_of_eq_false (eq_false (Nat.not_lt_of_le gloas))
+  have block := processBlock_validators_size_le_of_gloas gloas run.block.processedOk
   have sameEpoch : getCurrentEpoch run.result = getCurrentEpoch run.advanced := by
     simp only [getCurrentEpoch, processBlock_slot run.block.processedOk]
   rw [sameEpoch]
   -- The result is the state after the block, so the bound of the block applies to it.
   exact ⟨later, by dsimp only [StateTransitionRun.result, ApplySignedBlockRun.result]; omega⟩
+
+/-- From Gloas, one step of a chain inside one fork bounds the growth of the validators.
+
+The epoch never moves back.
+
+It adds at most one epoch's pending deposits for each epoch it crosses.
+
+A slot adds validators only at an epoch end, and a block adds none. -/
+theorem ChainStep.validators_size_le_of_gloas (gloas : .glamsterdam ≤ fork)
+    {state after : BeaconState preset fork}
+    (step : ChainStep config checks ⟨fork, state⟩ ⟨fork, after⟩) :
+    (getCurrentEpoch state).toNat ≤ (getCurrentEpoch after).toNat ∧
+      after.validators.data.size ≤ state.validators.data.size +
+        ((getCurrentEpoch after).toNat - (getCurrentEpoch state).toNat) *
+          preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
+  rcases step.slot_or_block with computed | ⟨_, block, computed⟩
+  · refine ⟨?_, advanceSlot_validators_size_le computed⟩
+    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, advanceSlot_slot computed]
+    exact Nat.div_le_div_right (Nat.le_succ _)
+  · have epochs : getCurrentEpoch after = getCurrentEpoch state :=
+      congrArg (computeEpochAtSlot preset) (processBlock_slot computed)
+    have grown := processBlock_validators_size_le_of_gloas gloas computed
+    rw [epochs]
+    exact ⟨Nat.le_refl _, by omega⟩
 
 end RegistryGrowth
 

@@ -230,7 +230,7 @@ theorem publishBlock_gossip
   have valid := validateGossipMessage_outcome gossip
   have snd := (publish_passes notRefused).2
   rw [gossip] at snd
-  have recorded : (GossipMessage.beaconBlock signed).record context.config context.checks
+  have recorded : (GossipMessage.beaconBlock signed).recordSeen context.config context.checks
       context.store seen = .ok (seen.recordBeaconBlock signed) := rfl
   have hk := validateGossipMessage_of_accept valid recorded
   rw [hk] at gossip
@@ -310,7 +310,7 @@ theorem publishEnvelope_gossip
   have valid := validateGossipMessage_outcome gossip
   have snd := (publish_passes notRefused).2
   rw [gossip] at snd
-  have recorded : (GossipMessage.executionPayloadEnvelope gloas envelope).record context.config
+  have recorded : (GossipMessage.executionPayloadEnvelope gloas envelope).recordSeen context.config
       context.checks context.store seen = .ok (seen.recordExecutionPayloadEnvelope envelope) := rfl
   have hk := validateGossipMessage_of_accept valid recorded
   rw [hk] at gossip

@@ -107,79 +107,61 @@ theorem processRandaoMixesReset_total [NeZero preset.EPOCHS_PER_HISTORICAL_VECTO
     Except.mapError, bind, Except.bind]
   exact ⟨_, rfl⟩
 
-/-- Before Heze: the reset of the votes on the deposit contract succeeds when a next slot exists. -/
+/-- Before Heze: the reset of the votes on the deposit contract succeeds when a next slot exists.
+
+A period of the votes must also have an epoch. -/
 theorem processEth1DataReset_total (before : fork < .hegota)
-    (fits : state.slot.toNat + 1 < 2 ^ 64) :
+    (period : preset.EPOCHS_PER_ETH1_VOTING_PERIOD ≠ 0) (fits : state.slot.toNat + 1 < 2 ^ 64) :
     ∃ after, processEth1DataReset before state = .ok after := by
   obtain ⟨next, ok⟩ := addChecked_getCurrentEpoch_one_total state fits
-  simp only [processEth1DataReset, liftAccessor, liftArith, ok, Except.mapError, bind,
-    Except.bind]
+  simp only [processEth1DataReset, liftAccessor, liftArith, ok, period, Except.mapError, bind,
+    Except.bind, ite_false]
   split <;> exact ⟨_, rfl⟩
 
 /-- Before Capella: the update of the historical roots succeeds while their list has room.
 
-A next slot must exist. -/
+A next slot must exist, and a span of the history must have an epoch. -/
 theorem processHistoricalRootsUpdate_total (before : fork < .shapella)
+    (span : preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH ≠ 0)
     (fits : state.slot.toNat + 1 < 2 ^ 64)
     (room : state.historicalRoots.data.size < preset.HISTORICAL_ROOTS_LIMIT.toNat) :
     ∃ after, processHistoricalRootsUpdate state before = .ok after := by
   obtain ⟨next, ok⟩ := addChecked_getCurrentEpoch_one_total state fits
-  have nextPos : next ≠ 0 := by
-    intro zero
-    have grown := (addChecked_ok_iff.mp ok).2
-    rw [zero] at grown
-    have : (getCurrentEpoch state).toNat + 1 = 0 := by simpa using grown.symm
-    omega
-  by_cases empty : preset.SLOTS_PER_HISTORICAL_ROOT = 0
-  · have noSpan : ¬ next % (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH) = 0 := by
-      rw [empty]
-      simpa using nextPos
-    simp only [processHistoricalRootsUpdate, liftAccessor, liftArith, ok, Except.mapError, bind,
-      Except.bind, noSpan]
+  -- A span of some epoch has some slot, so the buffers of roots have a positive length.
+  haveI : NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat := ⟨fun zero => span (by
+    rw [show preset.SLOTS_PER_HISTORICAL_ROOT = 0 from UInt64.toNat_inj.mp (by simpa using zero)]
+    simp)⟩
+  simp only [processHistoricalRootsUpdate, liftAccessor, liftArith, ok, span, Except.mapError,
+    bind, Except.bind, ite_false]
+  split
+  · obtain ⟨root, hr⟩ :=
+      hashTreeRoot_total
+        (sized_of_countsBounded rfl (HistoricalBatch.mk state.blockRoots state.stateRoots))
+    simp only [liftSsz, hr, appendHistoricalRoot, room, Except.mapError]
     exact ⟨_, rfl⟩
-  · haveI : NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat :=
-      ⟨fun zero => empty (UInt64.toNat_inj.mp (by simpa using zero))⟩
-    simp only [processHistoricalRootsUpdate, liftAccessor, liftArith, ok, Except.mapError, bind,
-      Except.bind]
-    split
-    · obtain ⟨root, hr⟩ :=
-        hashTreeRoot_total
-          (sized_of_countsBounded rfl (HistoricalBatch.mk state.blockRoots state.stateRoots))
-      simp only [liftSsz, hr, appendHistoricalRoot, room, Except.mapError]
-      exact ⟨_, rfl⟩
-    · exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
 
 /-- From Capella: the update of the historical summaries succeeds while their list has room.
 
-A next slot must exist. -/
+A next slot must exist, and a span of the history must have an epoch. -/
 theorem processHistoricalSummariesUpdate_total (capella : .shapella ≤ fork)
+    (span : preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH ≠ 0)
     (fits : state.slot.toNat + 1 < 2 ^ 64)
     (room : (state.historicalSummaries capella).data.size < preset.HISTORICAL_ROOTS_LIMIT.toNat) :
     ∃ after, processHistoricalSummariesUpdate state capella = .ok after := by
   obtain ⟨next, ok⟩ := addChecked_getCurrentEpoch_one_total state fits
-  have nextPos : next ≠ 0 := by
-    intro zero
-    have grown := (addChecked_ok_iff.mp ok).2
-    rw [zero] at grown
-    have : (getCurrentEpoch state).toNat + 1 = 0 := by simpa using grown.symm
-    omega
-  by_cases empty : preset.SLOTS_PER_HISTORICAL_ROOT = 0
-  · have noSpan : ¬ next % (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH) = 0 := by
-      rw [empty]
-      simpa using nextPos
-    simp only [processHistoricalSummariesUpdate, liftAccessor, liftArith, ok, Except.mapError,
-      bind, Except.bind, noSpan]
+  -- A span of some epoch has some slot, so the buffers of roots have a positive length.
+  haveI : NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat := ⟨fun zero => span (by
+    rw [show preset.SLOTS_PER_HISTORICAL_ROOT = 0 from UInt64.toNat_inj.mp (by simpa using zero)]
+    simp)⟩
+  simp only [processHistoricalSummariesUpdate, liftAccessor, liftArith, ok, span, Except.mapError,
+    bind, Except.bind, ite_false]
+  split
+  · obtain ⟨blocks, hb⟩ := hashTreeRoot_total (sized_of_countsBounded rfl state.blockRoots)
+    obtain ⟨states, hs⟩ := hashTreeRoot_total (sized_of_countsBounded rfl state.stateRoots)
+    simp only [liftSsz, hb, hs, Except.mapError]
     exact ⟨_, rfl⟩
-  · haveI : NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat :=
-      ⟨fun zero => empty (UInt64.toNat_inj.mp (by simpa using zero))⟩
-    simp only [processHistoricalSummariesUpdate, liftAccessor, liftArith, ok, Except.mapError,
-      bind, Except.bind]
-    split
-    · obtain ⟨blocks, hb⟩ := hashTreeRoot_total (sized_of_countsBounded rfl state.blockRoots)
-      obtain ⟨states, hs⟩ := hashTreeRoot_total (sized_of_countsBounded rfl state.stateRoots)
-      simp only [liftSsz, hb, hs, Except.mapError]
-      exact ⟨_, rfl⟩
-    · exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
 
 /-- One slot succeeds when a next slot exists and, at the end of an epoch, the epoch succeeds.
 
@@ -209,14 +191,14 @@ theorem advanceSlot_exists_ok {config : Config} {checks : SignatureChecks}
       rwa [UInt64.toNat_mod, sum] at this
     -- At the last slot of an epoch, the epoch step is the epoch transition.
     obtain ⟨epoched, epochedOk⟩ := epoch boundaryNat cached cachedOk
-    have epochOk : epochIfLast config checks (state.slot + 1) cached = .ok epoched := by
-      rw [epochIfLast_of_boundary boundary, epochedOk]
+    have epochOk : processEpochIfLastSlot config checks (state.slot + 1) cached = .ok epoched := by
+      rw [processEpochIfLastSlot_of_boundary boundary, epochedOk]
     exact ⟨_, advanceSlot_eq_result
       { next := state.slot + 1, nextOk := next, cached, cachedOk, epoched, epochedOk := epochOk }⟩
   · -- At any other slot, the epoch step keeps the cached state.
     exact ⟨_, advanceSlot_eq_result
       { next := state.slot + 1, nextOk := next, cached, cachedOk, epoched := cached,
-        epochedOk := epochIfLast_of_inside boundary }⟩
+        epochedOk := processEpochIfLastSlot_of_inside boundary }⟩
 
 /-- A run of slots within one fork succeeds when each state it reaches allows one more slot.
 

@@ -192,7 +192,7 @@ theorem advanceSlot_pqRegistrationsDistinct {state after : BeaconState preset fo
   obtain ⟨⟨next, -, cached, cachedOk, epoched, epochedOk⟩, rfl⟩ := advanceSlot_steps computed
   have first := (frame_processSlot cachedOk).pqRegistrationsDistinct heze distinct
   -- The epoch step is justification, which writes only checkpoints, then an epoch frame.
-  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := processEpochIfLastSlot_cases epochedOk
   · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     have same : PqRegistrationsDistinct justified heze := by
       rw [processJustificationAndFinalization_eq justifiedOk]

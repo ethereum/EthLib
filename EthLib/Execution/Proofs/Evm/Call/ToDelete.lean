@@ -76,16 +76,11 @@ theorem createdAccounts_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     tx'.createdAccounts = tx.createdAccounts := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (TransactionState.createdAccounts_modifyState h).trans
-        (TransactionState.createdAccounts_moveEther h1)
-    · cases h
-      exact TransactionState.createdAccounts_moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (TransactionState.createdAccounts_modifyState h).trans
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (TransactionState.createdAccounts_modifyState h).trans
+      (TransactionState.createdAccounts_moveEther h1)
+  · exact TransactionState.createdAccounts_moveEther h1
+  · exact (TransactionState.createdAccounts_modifyState h).trans
       (TransactionState.createdAccounts_modifyState h1)
 
 omit [GasMeter Meter] in
@@ -93,8 +88,8 @@ omit [GasMeter Meter] in
 theorem createdAccounts_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     after.state.createdAccounts = evm.state.createdAccounts := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  exact createdAccounts_selfdestructTransfer hst
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact createdAccounts_selfdestructTransfer run.stateOk
 
 /-! ## The frames that keep the relation -/
 
@@ -119,8 +114,8 @@ theorem deletesCreated_finishSelfdestruct (hfork : .dencun ≤ fork) {beneficiar
     {refund : Nat} {evm after : Evm fork Meter}
     (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     DeletesCreated evm after := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  have hc := createdAccounts_selfdestructTransfer hst
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  have hc := createdAccounts_selfdestructTransfer run.stateOk
   refine ⟨fun x hx => hc ▸ hx, fun x hx => ?_⟩
   dsimp only at hx ⊢
   split at hx
@@ -176,24 +171,20 @@ theorem deletesCreated_step (hfork : .dencun ≤ fork) {evm : Evm fork Meter}
 /-- A successful preparation of a creation keeps every created account. -/
 theorem createdLe_prepareCreation {tx tx' : TransactionState} {address : Address}
     (h : prepareCreation fork tx address = .ok tx') : CreatedLe tx tx' := by
-  unfold prepareCreation at h
   -- A creation adds its address.
   have h0 : CreatedLe tx ((tx.destroyStorage address).markAccountCreated address) :=
     fun _ hx => Std.ExtTreeSet.mem_insert.mpr (.inr hx)
-  split at h
+  rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
   · intro x hx
-    rw [TransactionState.createdAccounts_modifyState (Base.mapError_ok_iff.mp h)]
+    rw [TransactionState.createdAccounts_modifyState h]
     exact h0 x hx
-  · cases h
-    exact h0
+  · exact h0
 
 /-- The state that a message starts its frame from has the created accounts of the state before. -/
 theorem createdAccounts_startState (message : Message fork) (state : TransactionState) :
     (startState fork message state).createdAccounts = state.createdAccounts := by
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · exact TransactionState.createdAccounts_touchAccount _ _
-  · rfl
 
 /-- The state that a message enters has the created accounts of the state it is sent from. -/
 theorem createdAccounts_entered {message : Message fork} {state entry : TransactionState}

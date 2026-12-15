@@ -137,7 +137,7 @@ theorem _root_.EthLib.Consensus.Run.attestationCheck_of_accepted {g a : ForkedBe
     ∃ c : AttestationCheck run key, c.indexed.data = data := by
   obtain ⟨_, _, _, member, accepted⟩ := accepted
   obtain ⟨c, -, dataEq⟩ := Run.attestationCheck_of_step_accepted lookahead member
-    (Nat.lt_of_le_of_lt (run.fork_le_of_contains member) bls) accepted
+    (Nat.lt_of_le_of_lt (run.fork_le_last_of_contains member) bls) accepted
   exact ⟨c, dataEq⟩
 
 end DirectSafety

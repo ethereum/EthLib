@@ -214,27 +214,27 @@ structure Recoded where
   ⟨x3, y3, z3⟩
 
 /-- Check the four Montgomery residue words for zero. -/
-@[inline] def zeroElement (x : Montgomery) : Bool :=
+@[inline] def isZeroElement (x : Montgomery) : Bool :=
   x.raw.w0 == 0 && x.raw.w1 == 0 && x.raw.w2 == 0 && x.raw.w3 == 0
 
 /-- Add a variable multiple that has the same omitted denominator. -/
 @[noinline] def addCommon (p : Coordinates) (qx qy : Montgomery) : Coordinates :=
-  if zeroElement p.z then ⟨qx, qy, 1⟩
+  if isZeroElement p.z then ⟨qx, qy, 1⟩
   else
     let zz := Montgomery.square p.z
     let qyz := qy * p.z
     let h := qx * zz - p.x
     let r := qyz * zz - p.y
-    if zeroElement h then
-      if zeroElement r then Coords.double 0 p else Coords.infinity
+    if isZeroElement h then
+      if isZeroElement r then Coords.double 0 p else Coords.infinity
     else addFromDifferences p.x p.y p.z h r
 
 /-- Add a fixed multiple with its original denominator. -/
 @[noinline] def addFixed (z : Montgomery) (p : Coordinates) (q : @& Coordinates) (negative : Bool) :
     Coordinates :=
   let y := if negative then (0 : Montgomery) - q.y else q.y
-  if zeroElement p.z then scaleNumerators z ⟨q.x, y, q.z⟩
-  else if zeroElement q.z then p
+  if isZeroElement p.z then scaleNumerators z ⟨q.x, y, q.z⟩
+  else if isZeroElement q.z then p
   else
     let az := p.z * z
     let az2 := Montgomery.square az
@@ -244,8 +244,8 @@ structure Recoded where
     let az3 := az * az2
     let h := q.x * az2 - u1
     let r := y * az3 - s1
-    if zeroElement h then
-      if zeroElement r then Coords.double 0 p else Coords.infinity
+    if isZeroElement h then
+      if isZeroElement r then Coords.double 0 p else Coords.infinity
     else addFromDifferences u1 s1 z12 h r
 
 /-- Add equal-denominator forms and carry the new denominator into the second form. -/
@@ -310,7 +310,8 @@ structure CommonEntry where
     Coordinates :=
   if p.z.raw.w0 == 0 && decide (p.z = 0) then Coords.infinity else step p
 
-open Montgomery (Raw ProductColumn wordProduct plus minus yes subtractBorrow mulHigh)
+open Montgomery (Raw ProductColumn wordProduct addWithCarry subWithBorrow yes subtractBorrow
+  mulHigh)
 
 /-- The constants of the scalar split. -/
 structure SplitConstants where

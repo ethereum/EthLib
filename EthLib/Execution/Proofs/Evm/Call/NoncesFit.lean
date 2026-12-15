@@ -84,15 +84,10 @@ private theorem nonceLe_setAccountBalance_rev {tx tx' : TransactionState} {addre
 private theorem nonceLe_selfdestructTransfer_rev {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') : NonceLe tx' tx := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (nonceLe_setAccountBalance_rev h).trans (nonceLe_moveEther_rev h1)
-    · cases h
-      exact nonceLe_moveEther_rev h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (nonceLe_setAccountBalance_rev h).trans
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (nonceLe_setAccountBalance_rev h).trans (nonceLe_moveEther_rev h1)
+  · exact nonceLe_moveEther_rev h1
+  · exact (nonceLe_setAccountBalance_rev h).trans
       (nonceLe_modifyState_rev
         (fun _ _ hf => by rw [Account.credit_frame hf]; exact Nat.le_refl _) h1)
 
@@ -101,8 +96,8 @@ omit [GasMeter Meter] in
 private theorem nonceLe_finishSelfdestruct_rev {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     NonceLe after.state evm.state := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  exact nonceLe_selfdestructTransfer_rev hst
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact nonceLe_selfdestructTransfer_rev run.stateOk
 
 /-- A new code raises no nonce. -/
 private theorem nonceLe_setCode_rev {tx tx' : TransactionState} {address : Address}
@@ -120,8 +115,7 @@ private theorem nonceLe_setCode_rev {tx tx' : TransactionState} {address : Addre
 /-- The state that a message starts its frame from has the nonces of the state it is sent from. -/
 private theorem nonceLe_startState_rev (message : Message fork) (state : TransactionState) :
     NonceLe (startState fork message state) state := by
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · intro other
     by_cases hne : other = message.currentTarget
     · subst hne
@@ -219,7 +213,7 @@ theorem step_eq_child_create_nonce_le {evm caller : Evm fork Meter} {message : M
         · rename_i run hm
           rcases messageInstruction_eq_some hm with ⟨_, rfl⟩ | ⟨_, rfl⟩
           · exact absurd create (callStep_target_ne h)
-          · obtain ⟨_, _, _, _, _, _, -, -, -, -, -, launched⟩ := createStep_eq_ok h
+          · obtain ⟨_, launched⟩ := createStepUsing_run h
             exact launchCreate_child_nonce_le launched
         · cases h
   · simp [stopStep, Functor.map, Except.map] at h
@@ -235,8 +229,7 @@ private theorem noncesFit_rollbackOnError {message : Message fork}
       (rollbackOnError state ended).state.parent = state.parent := by
   have hp : ended.state.parent = state.parent := hrun.2.trans (parent_entered hentry)
   refine ⟨fun hfit => ?_, (parent_rollbackOnError state ended).trans hp⟩
-  unfold rollbackOnError
-  split
+  rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   -- A frame that fails rolls back to its snapshot.
   · exact NoncesFit.of_nonceLe (nonceLe_restoreTxState_rev hp) hfit
   · apply hrun.1
@@ -258,14 +251,12 @@ private theorem noncesFit_prepareCreation_depositCode {state prepared : Transact
   have hpar : evm.state.parent = state.parent := hm.2.trans (parent_prepareCreation hp)
   refine ⟨fun hfit hlt => ?_, (parent_depositCode hd).trans hpar⟩
   have hprep : prepared.NoncesFit := by
-    unfold prepareCreation at hp
     have h0 : ((state.destroyStorage address).markAccountCreated address).NoncesFit :=
       NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun _ => rfl) hfit
-    split at hp
+    rcases prepareCreation_eq_ok hp with ⟨-, hinc⟩ | ⟨-, rfl⟩
     -- From Spurious Dragon, a creation also raises the nonce of its new address.
-    · exact noncesFit_incrementNonce h0 (Nat.ne_of_lt hlt) (Base.mapError_ok_iff.mp hp)
-    · cases hp
-      exact h0
+    · exact noncesFit_incrementNonce h0 (Nat.ne_of_lt hlt) hinc
+    · exact h0
   have hevm := hm.1 hprep
   rcases (depositCode_cases hd).2.2 with hs | hs | hs
   · rw [hs]

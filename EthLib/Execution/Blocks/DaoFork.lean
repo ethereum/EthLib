@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Base.ByteOrder
-public import EthLib.Base.ChainConfig
+public import EthLib.Base.ChainConfig.Basic
 public import EthLib.Execution.Blocks.Header
 public import EthLib.Execution.State.Tracker
 

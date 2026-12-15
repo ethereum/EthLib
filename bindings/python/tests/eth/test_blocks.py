@@ -17,7 +17,7 @@ from ethlib.execution.network import (
 from ethlib.serialization import rlp
 from raising import raises
 
-# The forms come from caps/eth.md of ethereum/devp2p at the pin.
+# The forms come from execution/eth.md of ethereum/devp2p at the pin.
 # The sections are "Protocol Messages" and "Block Encoding and Validity".
 # The request ID comes from EIP-2481.
 # No official vectors exist, so each message and each header is RLP built here.

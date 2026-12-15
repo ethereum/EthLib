@@ -190,14 +190,14 @@ theorem decayCounter_iterate_eq_zero {factor decayToZero : Rat} (h0 : 0 ≤ fact
 
 The other counters of the two peers are the same. -/
 theorem score_le_of_topics (params : ScoreParams) (now : Nat) (a b : PeerCounters)
-    (h : ∀ e ∈ params.topics, e.2.topicWeight * e.2.value now (a.topics e.1) ≤
-      e.2.topicWeight * e.2.value now (b.topics e.1))
+    (h : ∀ e ∈ params.topics, e.2.topicWeight * e.2.scoreBeforeTopicWeight now (a.topics e.1) ≤
+      e.2.topicWeight * e.2.scoreBeforeTopicWeight now (b.topics e.1))
     (h5 : a.appSpecific = b.appSpecific) (h6 : a.ipColocated = b.ipColocated)
     (h7 : a.behaviourPenalty = b.behaviourPenalty) :
     params.score now a ≤ params.score now b := by
   have hsum := List.sum_le_sum (l := params.topics)
-    (f := fun e => e.2.topicWeight * e.2.value now (a.topics e.1))
-    (g := fun e => e.2.topicWeight * e.2.value now (b.topics e.1)) h
+    (f := fun e => e.2.topicWeight * e.2.scoreBeforeTopicWeight now (a.topics e.1))
+    (g := fun e => e.2.topicWeight * e.2.scoreBeforeTopicWeight now (b.topics e.1)) h
   have hcap : params.topicScore now a ≤ params.topicScore now b := by
     unfold ScoreParams.topicScore
     cases params.topicScoreCap with
@@ -213,7 +213,8 @@ The weighted value does not increase in each configuration of the topic. -/
 theorem score_le_update (params : ScoreParams) (now : Nat) (pc : PeerCounters) (t : String)
     (x y : TopicCounters)
     (h : ∀ tp, (t, tp) ∈ params.topics →
-      tp.topicWeight * tp.value now x ≤ tp.topicWeight * tp.value now y) :
+      tp.topicWeight * tp.scoreBeforeTopicWeight now x ≤
+        tp.topicWeight * tp.scoreBeforeTopicWeight now y) :
     params.score now (pc.setTopic t x) ≤ params.score now (pc.setTopic t y) := by
   refine score_le_of_topics params now _ _ (fun e he => ?_) rfl rfl rfl
   by_cases ht : e.1 = t
@@ -233,7 +234,7 @@ theorem score_mono_firstMessageDeliveries (params : ScoreParams) (now : Nat) (pc
   refine score_le_update params now pc t _ _ fun tp htp => ?_
   obtain ⟨h1, h2⟩ := hw tp htp
   refine mul_le_mul_of_nonneg_left ?_ h1
-  simp only [TopicScoreParams.value, TopicScoreParams.p1, TopicScoreParams.p2,
+  simp only [TopicScoreParams.scoreBeforeTopicWeight, TopicScoreParams.p1, TopicScoreParams.p2,
     TopicScoreParams.p3, TopicScoreParams.deficit, TopicScoreParams.p3b, TopicScoreParams.p4]
   have := mul_le_mul_of_nonneg_left hxy h2
   linarith
@@ -252,7 +253,7 @@ theorem score_mono_meshMessageDeliveries (params : ScoreParams) (now : Nat) (pc 
   refine mul_le_mul_of_nonneg_left ?_ h1
   have hp := p3_antitone tp now { pc.topics t with meshMessageDeliveries := x } (x := y) hxy
   have := mul_le_mul_of_nonpos_left hp h3
-  simp only [TopicScoreParams.value, TopicScoreParams.p1, TopicScoreParams.p2,
+  simp only [TopicScoreParams.scoreBeforeTopicWeight, TopicScoreParams.p1, TopicScoreParams.p2,
     TopicScoreParams.p3b, TopicScoreParams.p4] at this ⊢
   linarith
 
@@ -268,7 +269,7 @@ theorem score_antitone_meshFailurePenalty (params : ScoreParams) (now : Nat) (pc
   refine score_le_update params now pc t _ _ fun tp htp => ?_
   obtain ⟨h1, h2⟩ := hw tp htp
   refine mul_le_mul_of_nonneg_left ?_ h1
-  simp only [TopicScoreParams.value, TopicScoreParams.p1, TopicScoreParams.p2,
+  simp only [TopicScoreParams.scoreBeforeTopicWeight, TopicScoreParams.p1, TopicScoreParams.p2,
     TopicScoreParams.p3, TopicScoreParams.deficit, TopicScoreParams.p3b, TopicScoreParams.p4]
   have := mul_le_mul_of_nonpos_left hxy h2
   linarith
@@ -287,7 +288,7 @@ theorem score_antitone_invalidMessageDeliveries (params : ScoreParams) (now : Na
   refine score_le_update params now pc t _ _ fun tp htp => ?_
   obtain ⟨h1, h4⟩ := hw tp htp
   refine mul_le_mul_of_nonneg_left ?_ h1
-  simp only [TopicScoreParams.value, TopicScoreParams.p1, TopicScoreParams.p2,
+  simp only [TopicScoreParams.scoreBeforeTopicWeight, TopicScoreParams.p1, TopicScoreParams.p2,
     TopicScoreParams.p3, TopicScoreParams.deficit, TopicScoreParams.p3b, TopicScoreParams.p4]
   have := mul_le_mul_of_nonpos_left (mul_self_le_mul_self hx hxy) h4
   linarith

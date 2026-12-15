@@ -344,7 +344,7 @@ private theorem supportersOf_mem_range_of_near_parent {checks : SignatureChecks}
     (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot lastSlot =
       .ok participants)
     -- The next fork, if any, starts after the current epoch.
-    (forkWindow : ∀ next ∈ config.nextFork fork,
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork,
       (computeEpochAtSlot preset currentSlot).toNat < next.2.toNat) :
     ∀ v ∈ store.supportersOf fork balanceSource ⟨root, .pending⟩, v ∈ participants := by
   intro v supporter
@@ -569,7 +569,7 @@ private theorem caller_margin_sets {checks : SignatureChecks}
       ⟨root, .pending⟩ = .ok support)
     (adversaryOk : store.getAdversarialWeight config fork head source root = .ok adversary)
     -- The next fork, if any, starts after the current epoch.
-    (forkWindow : ∀ next ∈ config.nextFork fork,
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork,
       (computeEpochAtSlot preset slot).toNat < next.2.toNat) :
     ∃ startSlot advParticipants, ∃ I : Finset ValidatorIndex,
       first ≤ startSlot ∧ (startSlot ≤ last ∨ Store.activeMembers source advParticipants = ∅) ∧
@@ -863,23 +863,6 @@ private theorem increment_le_weight {store : Store preset} {head : Root}
     obtain ⟨total, totalOk, rfl, -⟩ := weightOk
     rw [(getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok totalOk)).2.2]
     exact le_max_left _ _
-
-/-- A range that covers a whole epoch still covers one when it ends later. -/
-private theorem covered_of_le {first finish last after : Slot}
-    (covered : isFullValidatorSetCovered preset first finish = .ok true)
-    (finishLe : finish ≤ last) (afterOk : addChecked last 1 = .ok after) :
-    isFullValidatorSetCovered preset first last = .ok true := by
-  simp only [isFullValidatorSetCovered, bind_ok_iff, mapError_ok_iff] at covered ⊢
-  obtain ⟨afterFirst, firstOk, lastOfFirst, lastOfFirstOk, afterFinish, afterFinishOk,
-    later⟩ := covered
-  refine ⟨afterFirst, firstOk, lastOfFirst, lastOfFirstOk, after, afterOk, ?_⟩
-  simp only [pure, Except.pure, Except.ok.injEq, decide_eq_true_eq] at later ⊢
-  have finishNat := (addChecked_ok_iff.mp afterFinishOk).2
-  have lastNat := (addChecked_ok_iff.mp afterOk).2
-  have le := UInt64.le_iff_toNat_le.mp finishLe
-  rw [UInt64.lt_iff_toNat_lt] at later ⊢
-  simp only [computeEpochAtSlot, UInt64.toNat_div, UInt64.toNat_one] at later finishNat lastNat ⊢
-  exact Nat.lt_of_lt_of_le later (Nat.div_le_div_right (by omega))
 
 /-- The active members of a window inside another are active members of the other. -/
 private theorem activeMembers_mono_of_window {store : Store preset} {head : Root}
@@ -2397,9 +2380,11 @@ private theorem window_reserves_and_weight [DecidablePred (· ∈ J)] {n : ℕ}
         omega
     · -- Both windows cover a whole epoch, so both weigh the source's total active balance.
       rw [Store.computeCommitteeWeightBetweenSlots_of_covered
-        (covered_of_le covered finishLast slotNext)] at maximumOk
+        (isFullValidatorSetCovered_of_le covered (UInt64.le_refl first) finishLast
+          (by simpa using (addChecked_ok_iff.mp slotNext).1))] at maximumOk
       rw [Store.computeCommitteeWeightBetweenSlots_of_covered
-        (covered_of_le covered finishLe currentNext)] at sourceMaximumOk
+        (isFullValidatorSetCovered_of_le covered (UInt64.le_refl first) finishLe
+          (by simpa using (addChecked_ok_iff.mp currentNext).1))] at sourceMaximumOk
       have same : sourceMaximum = maximum := Except.ok.inj (sourceMaximumOk.symm.trans maximumOk)
       subst same
       omega
@@ -2469,7 +2454,7 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
       source first receiverLast exitAllowance) {horizon : Epoch}
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (unslashed : HonestCountedStatesUnslashed (e := e) time)
     (ceiling : CheckpointStakeCeiling (e := e) (2 * 10 ^ 17) time)
@@ -2921,7 +2906,7 @@ public theorem Execution.source_surplus_or_historical_evidence [DecidablePred (�
       first receiverLast) {horizon : Epoch}
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (unslashed : HonestCountedStatesUnslashed (e := e) time)
     -- The stake ceiling of `2 * 10^17` Gwei is `2 * 10^8` ETH, above mainnet's active stake.
@@ -3060,7 +3045,7 @@ public theorem Execution.honest_vote_of_caller_margin [DecidablePred (· ∈ J)]
     (near : callerEpoch.toNat ≤ historicalEpoch.toNat + 1)
     (absent : AnchorParentAbsent (e := e) time)
     -- The next fork, if any, starts after the current epoch.
-    (forkWindow : ∀ next ∈ config.nextFork fork,
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork,
       (computeEpochAtSlot preset slot).toNat < next.2.toNat) :
     -- That supporter sent a vote, by the call, for a block above the root, before the call's slot.
     ∃ v ∈ J, ∃ i, (e.world i).time ≤ (e.world n).time ∧ ∃ m ∈ (e.world i).sent, ∃ data,

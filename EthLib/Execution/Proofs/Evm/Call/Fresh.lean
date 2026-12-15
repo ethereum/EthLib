@@ -91,15 +91,10 @@ private theorem noNewCode_selfdestructTransfer {tx tx' : TransactionState}
   have hset : ∀ {a b : TransactionState} {address : Address} {amount : U256},
       a.setAccountBalance fork address amount = .ok b → NoNewCode a b :=
     fun h => noNewCode_modifyState (fun _ _ hf => by cases hf; rfl) h
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (noNewCode_moveEther h1).trans (hset h)
-    · cases h
-      exact noNewCode_moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (noNewCode_modifyState (fun _ _ hf => by rw [State.Account.credit_frame hf]) h1).trans
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (noNewCode_moveEther h1).trans (hset h)
+  · exact noNewCode_moveEther h1
+  · exact (noNewCode_modifyState (fun _ _ hf => by rw [State.Account.credit_frame hf]) h1).trans
       (hset h)
 
 omit [GasMeter Meter] in
@@ -107,8 +102,8 @@ omit [GasMeter Meter] in
 private theorem noNewCode_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     NoNewCode evm.state after.state := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  exact noNewCode_selfdestructTransfer hst
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact noNewCode_selfdestructTransfer run.stateOk
 
 /-- The second state has the created accounts of the first, and only one account gains code.
 
@@ -318,13 +313,11 @@ theorem createsFresh_approveStep {evm after : Evm fork Meter} (h : approveStep e
 private theorem noNewCode_startState (message : Message fork) (state : TransactionState) :
     NoNewCode state (startState fork message state) := by
   refine .of_getAccount (createdAccounts_startState message state) fun address => ?_
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · by_cases hne : address = message.currentTarget
     · subst hne
       exact TransactionState.getAccount_touchAccount_self _ _
     · exact TransactionState.getAccount_touchAccount hne
-  · rfl
 
 /-- The state that a message enters creates nothing from the state it is sent from.
 
@@ -354,14 +347,12 @@ theorem createsFresh_rollbackOnError {message : Message fork} {state entry : Tra
   refine ⟨hn, hp, fun x hx => hc ▸ h.created x hx, fun x hx hnot => h.fresh x (hc ▸ hx) hnot,
     fun x hx hcode => ?_, fun x hx hcode => ?_⟩
   · rw [hc] at hx
-    unfold rollbackOnError
-    split
+    rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
     · unfold TransactionState.getAccount
       rw [TransactionState.getAccountOptional_restoreTxState h.parent]
       exact hcode
     · exact h.code x hx hcode
-  · unfold rollbackOnError at hcode
-    split at hcode
+  · rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr] at hcode
     · unfold TransactionState.getAccount at hcode
       rw [TransactionState.getAccountOptional_restoreTxState h.parent] at hcode
       exact hcode
@@ -374,14 +365,11 @@ private theorem prepareCreation_eq {state prepared : TransactionState} {address 
     (hp : prepareCreation fork state address = .ok prepared) :
     prepared.createdAccounts = state.createdAccounts.insert address ∧
       ∀ other, other ≠ address → prepared.getAccount other = state.getAccount other := by
-  unfold prepareCreation at hp
-  split at hp
-  · have h := Base.mapError_ok_iff.mp hp
-    obtain ⟨_, -, -, hother⟩ := TransactionState.modifyState_eq_ok h
+  rcases prepareCreation_eq_ok hp with ⟨-, h⟩ | ⟨-, rfl⟩
+  · obtain ⟨_, -, -, hother⟩ := TransactionState.modifyState_eq_ok h
     exact ⟨TransactionState.createdAccounts_modifyState h,
       fun other hne => (hother other hne).trans rfl⟩
-  · cases hp
-    exact ⟨rfl, fun _ _ => rfl⟩
+  · exact ⟨rfl, fun _ _ => rfl⟩
 
 /-- A preparation of a creation adds its address to the created accounts. -/
 theorem mem_createdAccounts_prepareCreation {state prepared : TransactionState}

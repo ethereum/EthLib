@@ -4,11 +4,15 @@ public import EthLib.Consensus.Proofs.Transition.PaymentFactsPq
 public import EthLib.Consensus.Proofs.Transition.Trace
 
 /-!
-# Proofs: along a run from genesis, each queued builder withdrawal names a builder
+# Proofs: the facts on the payments, and chains that pay, across forks
 
 Each step of a chain keeps the facts on the payments, through the upgrades to Gloas, Heze and PQ.
 
 So each queued builder withdrawal of a state of a run from genesis names a builder.
+
+From Gloas, chain steps are runs of slots and blocks that pay, across the upgrade to Heze.
+
+So along a chain through the end of an epoch, each payment at its quorum is paid exactly once.
 
 [EIP-7732] adds the builders, their bids and their payments.
 
@@ -50,7 +54,7 @@ private theorem upgradeNext_builders_size {pre : ForkedBeaconState preset}
     | (simp only [upgradeNext] at computed; cases computed)
 
 /-- The upgrades due at a slot keep the number of builders, from Gloas on. -/
-private theorem processUpgrades_builders_size {forked after : ForkedBeaconState preset}
+theorem processUpgrades_builders_size {forked after : ForkedBeaconState preset}
     (computed : processUpgrades config checks forked = .ok after)
     (early : .glamsterdam ≤ forked.fork) (late : .glamsterdam ≤ after.fork) :
     (after.state.builders late).data.size = (forked.state.builders early).data.size := by
@@ -178,5 +182,182 @@ theorem reachable_builderWithdrawalsInside (positive : preset.PaymentQuorumPosit
     BuilderWithdrawalsInside x.state gloas :=
   (run.paymentFacts positive twoSlots genesis (fun _ => validatorsFit) (fun _ => buildersFit)
     gloas).builderWithdrawalsInside
+
+/-! ## Chains that pay, across the upgrade to Heze -/
+
+/-- A run of steps of a chain from Gloas never shrinks the registry of builders, across forks. -/
+theorem buildersGrowAcross_of_chainSteps {first last : ForkedBeaconState preset}
+    (steps : Relation.ReflTransGen (ChainStep config checks) first last)
+    (early : .glamsterdam ≤ first.fork) (late : .glamsterdam ≤ last.fork) :
+    (first.state.builders early).data.size ≤ (last.state.builders late).data.size := by
+  induction steps with
+  | refl => exact Nat.le_refl _
+  | tail reach step more =>
+    have middle := Nat.le_trans early (fork_le_of_chainSteps reach)
+    exact Nat.le_trans (more middle) (step.buildersGrowAcross middle late)
+
+/-- From Gloas, chain steps extend a run of slots and blocks that pay, across forks.
+
+The facts on the payments must hold at the end of the run, and they then hold at the last state.
+
+Each registry must hold at most 2^40 entries at the last state.
+
+The steps must not cross into PQ. -/
+private theorem PaymentChain.extend (positive : preset.PaymentQuorumPositive)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {first start last : ForkedBeaconState preset}
+    {released : List Slot} {queued : List BuilderPendingWithdrawal}
+    (chain : PaymentChain config checks first start released queued)
+    (early : .glamsterdam ≤ start.fork) (holds : ForkedPaymentFacts start)
+    (steps : Relation.ReflTransGen (ChainStep config checks) start last)
+    (validatorsFit : last.state.validators.data.size ≤ 2 ^ 40)
+    (buildersFit : ∀ late : .glamsterdam ≤ last.fork,
+      (last.state.builders late).data.size ≤ 2 ^ 40)
+    (within : PqUncrossed start.fork last.fork) :
+    ∃ more extra, PaymentChain config checks first last (released ++ more) (queued ++ extra) ∧
+      ForkedPaymentFacts last := by
+  induction steps with
+  | refl => exact ⟨[], [], by simpa only [List.append_nil] using chain, holds⟩
+  | @tail middle last reach step more =>
+    have gloas : .glamsterdam ≤ middle.fork := Nat.le_trans early (fork_le_of_chainSteps reach)
+    obtain ⟨preWithin, stepWithin⟩ :=
+      within_pq_split (fork_le_of_chainSteps reach) step.fork_le within
+    obtain ⟨added, extra, run, facts⟩ :=
+      more (Nat.le_trans step.registryGrows validatorsFit) (fun late =>
+        Nat.le_trans (step.buildersGrowAcross late (Nat.le_trans late step.fork_le))
+          (buildersFit _)) preWithin
+    have after := facts.chainStep positive twoSlots step (fun _ => validatorsFit) buildersFit
+    obtain ⟨fork, state⟩ := middle
+    cases step with
+    | slot computed =>
+      obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
+      have held := facts gloas
+      obtain ⟨paid, release, closes, off, on⟩ := advanceSlot_release positive
+        held.covered.parentFresh held.funded held.genesis advancedOk
+      -- Off a boundary the slot releases nothing; at a boundary each release reaches the quorum.
+      have reaches : ∀ slot ∈ paid, ReachesQuorum config checks state gloas slot := by
+        intro slot member
+        by_cases atBoundary : advanced.slot % preset.SLOTS_PER_EPOCH = 0
+        · exact (on atBoundary slot).mp member
+        · rw [off atBoundary] at member
+          cases member
+      exact ⟨_, _, by
+        simpa only [List.append_assoc] using
+          run.slot gloas advancedOk release reaches closes upgraded stepWithin, after⟩
+    | block engine signed validateResult applied =>
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+      have held := facts gloas
+      obtain ⟨_, _, parentOk, release, paid, closes, sub⟩ := processBlock_paymentRelease positive
+        twoSlots held.covered held.bidAt validatorsFit (buildersFit gloas) blockRun.processedOk
+      exact ⟨_, _, by
+        simpa only [List.append_assoc] using
+          run.block gloas engine _ blockRun.processedOk parentOk release sub paid closes, after⟩
+
+/-- From Gloas, a run of chain steps inside one fork keeps the facts on the payments.
+
+The preset needs a positive payment quorum and at least two slots in an epoch. -/
+theorem PaymentFacts.chainSteps {preset : Preset} {fork : Base.Fork} {config : Config}
+    {checks : SignatureChecks} (positive : preset.PaymentQuorumPositive)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {gloas : .glamsterdam ≤ fork}
+    {first last : BeaconState preset fork}
+    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, first⟩ ⟨fork, last⟩)
+    -- The facts on the payments must hold at the first state.
+    (holds : PaymentFacts first gloas)
+    -- The registry of validators must hold at most 2^40 entries at the last state.
+    (validatorsFit : last.validators.data.size ≤ 2 ^ 40)
+    -- The registry of builders must hold at most 2^40 entries at the last state.
+    (buildersFit : (last.builders gloas).data.size ≤ 2 ^ 40) : PaymentFacts last gloas := by
+  -- Inside one fork no upgrade runs, so the steps do not cross into PQ.
+  obtain ⟨_, _, -, facts⟩ := PaymentChain.extend positive twoSlots .refl gloas
+    (fun _ => holds) steps validatorsFit (fun _ => buildersFit) (Nat.lt_or_ge _ _)
+  exact facts gloas
+
+/-- From Gloas, a run of chain steps is a run of slots and blocks that pay.
+
+The run may cross the upgrade to Heze, but not into PQ.
+
+The preset needs a positive payment quorum and at least two slots in an epoch. -/
+theorem paymentChain_of_chainSteps (positive : preset.PaymentQuorumPositive)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {first last : ForkedBeaconState preset}
+    (steps : Relation.ReflTransGen (ChainStep config checks) first last)
+    -- The first state is from Gloas on, and has the facts on the payments.
+    (gloas : .glamsterdam ≤ first.fork) (holds : PaymentFacts first.state gloas)
+    -- The registry of validators must hold at most 2^40 entries at the last state.
+    (validatorsFit : last.state.validators.data.size ≤ 2 ^ 40)
+    -- The registry of builders must hold at most 2^40 entries at the last state.
+    (buildersFit : ∀ late : .glamsterdam ≤ last.fork,
+      (last.state.builders late).data.size ≤ 2 ^ 40)
+    -- The run does not cross into PQ.
+    (within : PqUncrossed first.fork last.fork) :
+    ∃ released queued, PaymentChain config checks first last released queued := by
+  obtain ⟨_, _, chain, -⟩ := PaymentChain.extend positive twoSlots .refl gloas
+    (fun _ => holds) steps validatorsFit buildersFit within
+  exact ⟨_, _, chain⟩
+
+/-- From Gloas, along a chain through one slot that ends an epoch, that slot pays the quorum once.
+
+The chain may cross the upgrade to Heze, also at that slot, but not into PQ.
+
+The preset needs a positive payment quorum and at least two slots in an epoch. -/
+theorem chainSteps_paysQuorum (positive : preset.PaymentQuorumPositive)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {fork : Base.Fork}
+    {first upgraded last : ForkedBeaconState preset} {middle next : BeaconState preset fork}
+    (gloas : .glamsterdam ≤ fork)
+    (before : Relation.ReflTransGen (ChainStep config checks) first ⟨fork, middle⟩)
+    -- The slot runs on the state of its fork, then the upgrades due at the slot it reaches.
+    (computed : advanceSlot config checks middle = .ok next)
+    (upgrades : processUpgrades config checks ⟨fork, next⟩ = .ok upgraded)
+    (behind : Relation.ReflTransGen (ChainStep config checks) upgraded last)
+    -- The slot ends an epoch.
+    (boundary : next.slot % preset.SLOTS_PER_EPOCH = 0)
+    -- The first state is from Gloas on, and has the facts on the payments.
+    (early : .glamsterdam ≤ first.fork) (holds : PaymentFacts first.state early)
+    -- The registry of validators must hold at most 2^40 entries at the last state.
+    (validatorsFit : last.state.validators.data.size ≤ 2 ^ 40)
+    -- The registry of builders must hold at most 2^40 entries at the last state.
+    (buildersFit : ∀ late : .glamsterdam ≤ last.fork,
+      (last.state.builders late).data.size ≤ 2 ^ 40)
+    -- The chain does not cross into PQ.
+    (within : PqUncrossed first.fork last.fork) :
+    -- Take the payments of the previous epoch that reach the quorum of the slot.
+    --
+    -- The slot queues the withdrawals of exactly those payments, before the upgrades.
+    ∃ more : List Slot, (next.builderPendingWithdrawals gloas).data.toList =
+        (middle.builderPendingWithdrawals gloas).data.toList ++
+          more.map (openWithdrawal middle gloas) ∧
+      -- That quorum is read on the state that the epoch transition reaches before its payment step.
+      (∀ slot, slot ∈ more ↔ ReachesQuorum config checks middle gloas slot) ∧
+      -- A run of slots and blocks from the first state to the last one releases each such payment.
+      --
+      -- That run releases no payment twice.
+      ∃ released queued, PaymentChain config checks first last released queued ∧
+        released.Nodup ∧ ∀ slot ∈ more, slot ∈ released := by
+  have slotStep : ChainStep config checks ⟨fork, middle⟩ upgraded :=
+    .slot (bind_ok_iff.mpr ⟨next, computed, upgrades⟩)
+  have afterGloas : .glamsterdam ≤ upgraded.fork := Nat.le_trans gloas slotStep.fork_le
+  -- Each part of the chain stays on one side of PQ.
+  obtain ⟨beforeWithin, restWithin⟩ := within_pq_split (fork_le_of_chainSteps before)
+    (fork_le_of_chainSteps (.head slotStep behind)) within
+  obtain ⟨slotWithin, behindWithin⟩ :=
+    within_pq_split slotStep.fork_le (fork_le_of_chainSteps behind) restWithin
+  -- The registries before the slot are at most those at the last state.
+  have middleFits := Nat.le_trans (registryGrows_of_chainSteps (.head slotStep behind))
+    validatorsFit
+  obtain ⟨_, _, chain, facts⟩ := PaymentChain.extend positive twoSlots .refl early
+    (fun _ => holds) before middleFits (fun late =>
+      Nat.le_trans (buildersGrowAcross_of_chainSteps (.head slotStep behind) late
+        (Nat.le_trans afterGloas (fork_le_of_chainSteps behind))) (buildersFit _)) beforeWithin
+  have held := facts gloas
+  obtain ⟨more, release, closes, -, pays⟩ := advanceSlot_release positive
+    held.covered.parentFresh held.funded held.genesis computed
+  have exactly := pays boundary
+  have upgradedFacts := facts.chainStep positive twoSlots slotStep
+    (fun _ => Nat.le_trans (registryGrows_of_chainSteps behind) validatorsFit) fun late =>
+      Nat.le_trans (buildersGrowAcross_of_chainSteps behind late
+        (Nat.le_trans late (fork_le_of_chainSteps behind))) (buildersFit _)
+  obtain ⟨_, _, whole, -⟩ := PaymentChain.extend positive twoSlots
+    (chain.slot gloas computed release (fun slot member => (exactly slot).mp member) closes
+      upgrades slotWithin) afterGloas upgradedFacts behind validatorsFit buildersFit behindWithin
+  exact ⟨more, release.queue, exactly, _, _, whole, whole.nodup,
+    fun slot member => List.mem_append_left _ (List.mem_append_right _ member)⟩
 
 end EthLib.Consensus

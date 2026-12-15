@@ -8,9 +8,9 @@ public import EthLib.Execution.Trie.Range
 
 When an AccountRange or StorageRanges answer of a snap peer is valid.
 
-The source is [`caps/snap.md`][snap] of the devp2p specifications.
+The source is [`execution/snap.md`][snap] of the devp2p specifications.
 
-[snap]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md
+[snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md
 
 The checks do not read the limit hash.
 

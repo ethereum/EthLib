@@ -4,18 +4,20 @@ public import EthLib.Base.Proofs.Bytes
 public import EthLib.Execution.Exports.Evm
 import all EthLib.Base.Exports.Result
 import EthLib.Base.Proofs.CodeInjective
+import EthLib.Execution.Proofs.Evm.Op
 
 /-!
 # Proofs: `Execution.Exports.Evm`
 
-Each export that reads an address or a salt as bytes checks the length first.
-
-An argument of the wrong length gives the error of that argument, and too many operands fail.
+An address or a salt of the wrong length fails, and so do more than three operands.
 
 Arguments of the right lengths or counts give the result that the operation computes from them.
 
-The codes of these errors never meet the codes of an RLP error, so one Python class carries both.
+Opcodes outside `0x01..0x0b` and `0x10..0x1e` push no word of their operands alone, and fail.
 
+DUPN, SWAPN and EXCHANGE give the depths of their immediate byte; any other input fails.
+
+Argument errors never share a code with an RLP error, so one Python class carries both.
 -/
 
 @[expose] public section
@@ -57,6 +59,114 @@ theorem wordOpOf_eq_of_length_le {opcode : UInt8} {operands : List U256}
   simp only [wordOpOf, show ¬operands.length > 3 by omega, ite_false]
   rfl
 
+/-- A word of the operands alone exists exactly for the bytes `0x01..0x0b` and `0x10..0x1e`. -/
+theorem wordOp_isSome_iff (op : Op) (a b c : U256) :
+    (wordOp op a b c).isSome = true ↔
+      (0x01 ≤ op.toByte ∧ op.toByte ≤ 0x0b) ∨
+      (0x10 ≤ op.toByte ∧ op.toByte ≤ 0x1e) := by
+  cases op <;> simp only [wordOp, Option.isSome_some, Option.isSome_none] <;>
+    first | decide | (rename_i n; revert n; decide)
+
+/-- At most three operands of an instruction that pushes a word of them give that word. -/
+theorem wordOpOf_eq_ok {opcode : UInt8} {operands : List U256} {op : Op} {w : U256}
+    (h : operands.length ≤ 3) (hop : Op.decode opcode = some op)
+    (hw : wordOp op (operands.getD 0 0) (operands.getD 1 0) (operands.getD 2 0) = some w) :
+    wordOpOf (opcode, operands) = .ok w := by
+  rw [wordOpOf_eq_of_length_le h, hop, Option.bind_some, hw]
+
+/-- At most three operands with an opcode in `0x01..0x0b` or `0x10..0x1e` succeed with some word. -/
+theorem wordOpOf_exists_ok_of_mem {opcode : UInt8} {operands : List U256}
+    (h : operands.length ≤ 3)
+    (hb : (0x01 ≤ opcode ∧ opcode ≤ 0x0b) ∨ (0x10 ≤ opcode ∧ opcode ≤ 0x1e)) :
+    ∃ w, wordOpOf (opcode, operands) = .ok w := by
+  obtain ⟨op, hop⟩ := Option.isSome_iff_exists.mp (Op.decode_isSome_of_mem hb)
+  have hs := (wordOp_isSome_iff op (operands.getD 0 0) (operands.getD 1 0)
+    (operands.getD 2 0)).mpr (by rw [Op.toByte_of_decode hop]; exact hb)
+  obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hs
+  exact ⟨w, wordOpOf_eq_ok h hop hw⟩
+
+/-- With at most three operands, any opcode outside `0x01..0x0b`, `0x10..0x1e` fails with code 0. -/
+theorem wordOpOf_eq_error_of_not_mem {opcode : UInt8} {operands : List U256}
+    (h : operands.length ≤ 3)
+    (hb : ¬((0x01 ≤ opcode ∧ opcode ≤ 0x0b) ∨ (0x10 ≤ opcode ∧ opcode ≤ 0x1e))) :
+    wordOpOf (opcode, operands) =
+      .error (0, s!"opcode {opcode} does not push a word of its operands alone") := by
+  rw [wordOpOf_eq_of_length_le h]
+  cases hop : Op.decode opcode with
+  | none => rfl
+  | some op =>
+    -- The decoded instruction has the byte of the opcode, which lies outside both ranges.
+    cases hw : wordOp op (operands.getD 0 0) (operands.getD 1 0) (operands.getD 2 0) with
+    | none => rw [Option.bind_some, hw]
+    | some w =>
+      have hs := (wordOp_isSome_iff op _ _ _).mp (by rw [hw]; rfl)
+      rw [Op.toByte_of_decode hop] at hs
+      exact (hb hs).elim
+
+/-- A word comes back exactly for at most 3 operands and an opcode in `0x01..0x0b`, `0x10..0x1e`. -/
+theorem wordOpOf_exists_ok_iff {opcode : UInt8} {operands : List U256} :
+    (∃ w, wordOpOf (opcode, operands) = .ok w) ↔
+      operands.length ≤ 3 ∧
+        ((0x01 ≤ opcode ∧ opcode ≤ 0x0b) ∨ (0x10 ≤ opcode ∧ opcode ≤ 0x1e)) := by
+  constructor
+  · rintro ⟨w, hw⟩
+    by_cases h : operands.length ≤ 3
+    · refine ⟨h, Classical.byContradiction fun hb => ?_⟩
+      rw [wordOpOf_eq_error_of_not_mem h hb] at hw
+      cases hw
+    · rw [wordOpOf_eq_error_of_length (by omega)] at hw
+      cases hw
+  · rintro ⟨h, hb⟩
+    exact wordOpOf_exists_ok_of_mem h hb
+
+/-! ## Immediate depths -/
+
+/-- DUPN or SWAPN with an immediate byte that encodes a depth returns that depth as one byte. -/
+theorem immediateDepthsExport_eq_ok_of_single {opcode immediate : UInt8} {n : Nat}
+    (hop : Op.decode opcode = some .dupn ∨ Op.decode opcode = some .swapn)
+    (hd : decodeSingle immediate = some n) :
+    immediateDepthsExport opcode immediate = .ok ⟨#[n.toUInt8]⟩ := by
+  rcases hop with hop | hop <;> simp only [immediateDepthsExport, hop, hd, Option.map_some] <;> rfl
+
+/-- EXCHANGE with an immediate byte that encodes two depths returns them as two bytes. -/
+theorem immediateDepthsExport_eq_ok_of_pair {opcode immediate : UInt8} {n m : Nat}
+    (hop : Op.decode opcode = some .exchange) (hd : decodePair immediate = some (n, m)) :
+    immediateDepthsExport opcode immediate = .ok ⟨#[n.toUInt8, m.toUInt8]⟩ := by
+  simp only [immediateDepthsExport, hop, hd, Option.map_some]
+  rfl
+
+/-- DUPN or SWAPN with a byte that encodes no depth fails with code 0, naming both bytes. -/
+theorem immediateDepthsExport_eq_error_of_single {opcode immediate : UInt8}
+    (hop : Op.decode opcode = some .dupn ∨ Op.decode opcode = some .swapn)
+    (hd : decodeSingle immediate = none) :
+    immediateDepthsExport opcode immediate =
+      .error (0, s!"byte {immediate} encodes no depth of opcode {opcode}") := by
+  rcases hop with hop | hop <;> simp only [immediateDepthsExport, hop, hd, Option.map_none] <;> rfl
+
+/-- EXCHANGE with a byte that encodes no pair fails with code 0, naming both bytes. -/
+theorem immediateDepthsExport_eq_error_of_pair {opcode immediate : UInt8}
+    (hop : Op.decode opcode = some .exchange) (hd : decodePair immediate = none) :
+    immediateDepthsExport opcode immediate =
+      .error (0, s!"byte {immediate} encodes no depth of opcode {opcode}") := by
+  simp only [immediateDepthsExport, hop, hd, Option.map_none]
+  rfl
+
+/-- Any opcode other than DUPN, SWAPN and EXCHANGE fails with code 0, naming both bytes. -/
+theorem immediateDepthsExport_eq_error_of_ne {opcode immediate : UInt8}
+    (h₁ : Op.decode opcode ≠ some .dupn) (h₂ : Op.decode opcode ≠ some .swapn)
+    (h₃ : Op.decode opcode ≠ some .exchange) :
+    immediateDepthsExport opcode immediate =
+      .error (0, s!"byte {immediate} encodes no depth of opcode {opcode}") := by
+  unfold immediateDepthsExport
+  cases h : Op.decode opcode with
+  | none => rfl
+  | some op =>
+    cases op with
+    | dupn => exact (h₁ h).elim
+    | swapn => exact (h₂ h).elim
+    | exchange => exact (h₃ h).elim
+    | _ => rfl
+
 /-! ## Ranges of a memory access -/
 
 /-- The price of growing a memory for some ranges, and the bytes it grows by, come from one step. -/
@@ -77,7 +187,7 @@ private theorem readAddress_of_size_eq {sender : ByteArray} (h : sender.size = 2
     readAddress sender = .ok (readBytes sender 0 20 (by omega)) := by
   -- Reading the buffer in place gives back the vector of its bytes.
   rw [readAddress, Base.exactBytes_of_size_eq _ h]
-  exact congrArg Except.ok (Base.readBytes_packBytes (⟨sender.data, h⟩ : Base.Address) _).symm
+  exact congrArg Except.ok (Base.readBytes_bytesOfVector (⟨sender.data, h⟩ : Base.Address) _).symm
 
 /-- A sender of any length but 20 bytes gives the error of a sender, for CREATE. -/
 theorem createAddressOf_eq_error_of_size_ne {sender : ByteArray} {nonce : Nat}

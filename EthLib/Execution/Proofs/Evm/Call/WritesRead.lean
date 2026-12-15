@@ -227,7 +227,7 @@ theorem stepRules_writesRead (frame : Option FrameView) :
   tstore _ _ _ w := ⟨w.account, w.slot⟩
   log _ hs _ _ _ w := hs ▸ w
   selfdestruct _ _ h w := by
-    obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+    obtain ⟨⟨-, st, hst⟩, rfl⟩ := finishSelfdestruct_steps h
     exact w.selfdestructTransfer hst
   incrementNonce _ _ _ h w := w.modifyState h
   selfDelegate _ evm delegate _ _ _ _ := by

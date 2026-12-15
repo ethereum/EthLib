@@ -5,8 +5,9 @@ from pathlib import Path
 
 import pytest
 
+import archives
 from ethlib import JsonValue, consensus
-from json_values import as_bool, as_list, as_object, as_str, load
+from json_values import as_bool, as_list, as_object, as_str, load, parse
 from raising import raises
 
 ERROR = consensus.SlashingProtectionError
@@ -489,10 +490,54 @@ ARCHIVE_ROOT = "slashing-protection-interchange-tests-bb7900688eecd287d8723154fa
 GENERATED = f"{ARCHIVE_ROOT}/tests/generated"
 
 
-def _run(case: JsonValue) -> None:
-    """Run a case as a signer that imports with the minimal strategy, against `should_succeed`."""
+def _archive_cases() -> list[pytest.ParameterSet]:
+    """One test per generated file of the pinned release, or a placeholder that the marker skips."""
+    if archives.CACHE is None:
+        # Let the archive marker report why the suite did not run.
+        return [pytest.param(None, id="no archive")]
+    paths = sorted((archives.unpack(ARCHIVE, GENERATED) / GENERATED).glob("*.json"))
+    # An empty list would skip the test in silence, and SOUNDNESS.md names the 38 cases.
+    if len(paths) != 38:
+        raise LookupError(f"expected 38 interchange cases in {ARCHIVE}, found {len(paths)}")
+    return [pytest.param(path, id=path.stem) for path in paths]
+
+
+def _minimal(records: list[JsonValue]) -> list[JsonValue]:
+    """The limits after an import: the maxima of the record held and of the file."""
+    # EIP-3076, Advice for Minimal Databases.
+    # Each key keeps three independent maxima.
+    limits: list[JsonValue] = []
+    for key in sorted({as_str(record, "pubkey") for record in records}):
+        own = [record for record in records if as_str(record, "pubkey") == key]
+        slots = [int(as_str(b, "slot")) for row in own for b in as_list(row, "signed_blocks")]
+        votes = [v for row in own for v in as_list(row, "signed_attestations")]
+        sources = [int(as_str(v, "source_epoch")) for v in votes]
+        targets = [int(as_str(v, "target_epoch")) for v in votes]
+        limits.append(
+            entry(
+                key,
+                blocks=[block(max(slots))] if slots else [],
+                attestations=[vote(max(sources), max(targets))] if votes else [],
+            )
+        )
+    return limits
+
+
+@pytest.mark.archive(ARCHIVE, GENERATED)
+@archives.parametrize("path", _archive_cases)
+def test_interchange_tests(path: Path | None) -> None:
+    """Run one case against its flags, and check the minimal record after each step."""
+    assert path is not None
+    case = load(path)
     name, genesis_root = as_str(case, "name"), as_str(case, "genesis_validators_root")
-    held = interchange([], root=genesis_root)
+    assert name == path.stem
+    held = interchange([], genesis_root)
+    records: list[JsonValue] = []
+
+    def check_record() -> None:
+        # Some cases end after the import, before any request could expose a lost record.
+        assert parse(held.decode()) == parse(interchange(records, genesis_root).decode())
+
     for step in as_list(case, "steps"):
         file = json.dumps(as_object(step, "interchange")).encode()
         # The only import that the tests refuse is that of a file of another chain.
@@ -502,39 +547,39 @@ def _run(case: JsonValue) -> None:
             with raises(ERROR, f"{FAULT}.wrongChain {held_root} {file_root}") as info:
                 consensus.import_slashing_interchange(held, file)
             assert info.value.code == 8
-            return
+            continue
+        # EthLib imports even a file that contains slashable data and keeps its limits.
         held = consensus.import_slashing_interchange(held, file)
+        records = _minimal(records + as_list(step, "interchange", "data"))
+        check_record()
         for signing in as_list(step, "blocks"):
             expected = as_bool(signing, "should_succeed")
-            key, root, slot = (
-                _bytes(as_str(signing, "pubkey")),
-                _bytes(as_str(signing, "signing_root")),
-                int(as_str(signing, "slot")),
-            )
+            pubkey, signing_root = as_str(signing, "pubkey"), as_str(signing, "signing_root")
+            key, root = _bytes(pubkey), _bytes(signing_root)
+            slot = int(as_str(signing, "slot"))
             try:
                 consensus.check_block_signing(held, key, slot, root)
-            except ERROR:
-                assert not expected, (name, signing)
+            except ERROR as error:
+                # Only a refusal under condition 1 or 2 counts as a rejected block.
+                assert not expected and error.code in (3, 4), (name, signing, error)
                 continue
             assert expected, (name, signing)
             held = consensus.record_block_signing(held, key, slot, root)
+            records.append(entry(pubkey, blocks=[block(slot, signing_root)]))
+            check_record()
         for signing in as_list(step, "attestations"):
             expected = as_bool(signing, "should_succeed")
-            key, root = _bytes(as_str(signing, "pubkey")), _bytes(as_str(signing, "signing_root"))
+            pubkey, signing_root = as_str(signing, "pubkey"), as_str(signing, "signing_root")
+            key, root = _bytes(pubkey), _bytes(signing_root)
             source = int(as_str(signing, "source_epoch"))
             target = int(as_str(signing, "target_epoch"))
             try:
                 consensus.check_attestation_signing(held, key, source, target, root)
-            except ERROR:
-                assert not expected, (name, signing)
+            except ERROR as error:
+                # Only a refusal under condition 3, 4 or 5 counts as a rejected vote.
+                assert not expected and error.code in (5, 6, 7), (name, signing, error)
                 continue
             assert expected, (name, signing)
             held = consensus.record_attestation_signing(held, key, source, target, root)
-
-
-@pytest.mark.archive(ARCHIVE, GENERATED)
-def test_interchange_tests(archive: Path):
-    cases = sorted((archive / GENERATED).glob("*.json"))
-    assert len(cases) == 38
-    for path in cases:
-        _run(load(path))
+            records.append(entry(pubkey, attestations=[vote(source, target, signing_root)]))
+            check_record()

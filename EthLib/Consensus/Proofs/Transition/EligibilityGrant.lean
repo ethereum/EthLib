@@ -207,7 +207,7 @@ theorem advanceSlot_eligible_reserve {s t : BeaconState preset fork} (electra : 
   have foundCached : slotRun.cached.validators.data[i]? = some v := by
     rw [cacheEq]
     exact found
-  rcases epochIfLast_cases slotRun.epochedOk with ⟨_, epochOk⟩ | ⟨_, same⟩
+  rcases processEpochIfLastSlot_cases slotRun.epochedOk with ⟨_, epochOk⟩ | ⟨_, same⟩
   · exact processEpoch_eligible_reserve electra epochOk foundCached later unassigned eligible
   · have foundEpoched : slotRun.epoched.validators.data[i]? = some v := by
       rw [same]

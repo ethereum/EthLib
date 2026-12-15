@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Json.Document
 public import EthLib.Consensus.BeaconApi.ObjectEvents
 public import EthLib.Consensus.BeaconApi.Publish
 public import EthLib.Consensus.Exports.GossipValidation
@@ -186,7 +187,7 @@ def eventRecords {preset : Preset} {fork : Fork} (events : List (ObjectEvent pre
     Result (List (String × String)) :=
   events.mapM fun event => do
     let event ← toResult "fork choice" ((event.toApiEvent fork).mapError ForkChoiceError.ssz)
-    return (event.topic.name, event.data.compress)
+    return (event.topic.name, Base.Json.toText event.data)
 
 /-- The status code and the failed items of the answer to a pool request. -/
 def submitAnswer : SubmitOutcome → Nat × List (Nat × String)
@@ -207,6 +208,7 @@ def emptySources {preset : Preset} {fork : Fork} (setup : Cryptography.Kzg.Trust
   powBlock _ := none
   blobsAndProofs _ := some (#[], #[])
   columns _ := some #[]
+  sampled _ := []
   setup
 
 /-- Answer the requests to pool and publish endpoints in turn.
@@ -233,8 +235,9 @@ def apiPostOf (checks : SignatureChecks)
     anchorState anchorBlock blocks finalized
   let setup ← toResult "fork choice" ((embeddedSetup ()).mapError ForkChoiceError.kzg)
   let sources := emptySources setup
-  -- The execution layer accepts every payload, so no block is optimistic.
-  let optimistic : Root → Bool := fun _ => false
+  -- The execution layer accepts every payload, so the store holds no optimistic root.
+  let optimistic : OptimisticStore preset fork :=
+    { optimisticRoots := [], head := default, blocks := ∅ }
   let mut store := store
   let mut statuses := statuses
   let mut seen : Seen := {}

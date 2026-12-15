@@ -301,7 +301,7 @@ private theorem blockKeeps_initiateValidatorExit {index : ValidatorIndex}
       exact (getValidator_of_validators_eq same index).trans read
     rw [setValidator_eq_setValidatorAt] at set
     have epoch : getCurrentEpoch queued = getCurrentEpoch state := by
-      simp only [getCurrentEpoch, (frame_exitQueue queue).slot]
+      simp only [getCurrentEpoch, (frame_exitEpochAndUpdateChurnAtFork queue).slot]
     have starts := ExitsStart.setValidatorAt (state := queued) found
       (fun _ _ => epoch ▸ active old read far) set
     intro j v w before after far' assigned
@@ -402,7 +402,7 @@ private theorem blockKeeps_processDepositRequest {electra : .pectra ≤ fork}
     {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     BlockKeeps state after := by
-  obtain ⟨-, -, -, start, _, pending, rfl⟩ := processDepositRequest_ok computed
+  obtain ⟨_, rfl⟩ := processDepositRequest_ok computed
   exact BlockKeeps.of_validators
 
 private theorem blockKeeps_requestPartialWithdrawal {electra : .pectra ≤ fork}
@@ -432,7 +432,7 @@ private theorem blockKeeps_processWithdrawalRequest {electra : .pectra ≤ fork}
     rw [getValidator_eq_ok_iff.mpr accepted.found] at read
     obtain rfl := Except.ok.inj read
     -- The request is accepted only for a validator that is active.
-    exact activationLe_of_active (isActiveValidator_of_canRequest accepted.allowed)
+    exact activationLe_of_active (isActiveValidator_of_canRequestWithdrawal accepted.allowed)
   · exact blockKeeps_requestPartialWithdrawal withdrawn
 
 private theorem blockKeeps_processVoluntaryExitRequest {pq : .pq ≤ fork}
@@ -445,7 +445,7 @@ private theorem blockKeeps_processVoluntaryExitRequest {pq : .pq ≤ fork}
     rw [getValidator_eq_ok_iff.mpr accepted.found] at read
     obtain rfl := Except.ok.inj read
     -- The request is accepted only for a validator that is active.
-    exact activationLe_of_active (isActiveValidator_of_canRequest accepted.allowed)
+    exact activationLe_of_active (isActiveValidator_of_canRequestWithdrawal accepted.allowed)
 
 private theorem blockKeeps_queueExcessActiveBalance {electra : .pectra ≤ fork}
     {index : ValidatorIndex}
@@ -739,10 +739,9 @@ private theorem blockKeeps_processOperations {body : BeaconBlockBody preset fork
   simp only [bind_ok_iff, ensure_ok_iff, ← Array.foldlM_toList] at computed
   obtain ⟨_, _, _, _, _, proposersOk, _, attestersOk, _, attestedOk, _, depositedOk, exited,
     exitsOk, changed, changesOk, requestsOk⟩ := computed
-  have changes : BlockKeeps exited changed := by
-    unfold processBlsToExecutionChanges at changesOk
-    rw [← Array.foldlM_toList] at changesOk
-    exact BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processBlsToExecutionChange ok) changesOk
+  have changes : BlockKeeps exited changed :=
+    processBlsToExecutionChanges_step_of BlockKeeps BlockKeeps.refl BlockKeeps.trans
+      blockKeeps_processBlsToExecutionChange changesOk
   have requests : BlockKeeps changed after := by
     split at requestsOk
     · exact blockKeeps_processExecutionRequests requestsOk
@@ -844,13 +843,8 @@ private theorem blockKeeps_updateRegistryEntry {index : Nat}
   -- Joining the queue changes only the eligibility epoch.
   have same : queued.activationEpoch = validator.activationEpoch ∧
       queued.exitEpoch = validator.exitEpoch := by
-    unfold queueForActivation at queuedOk
-    split at queuedOk
-    · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at queuedOk
-      obtain ⟨_, _, rfl⟩ := queuedOk
-      exact ⟨rfl, rfl⟩
-    · simp only [pure, Except.pure, Except.ok.injEq] at queuedOk
-      exact queuedOk ▸ ⟨rfl, rfl⟩
+    obtain ⟨_, rfl, -⟩ := queueForActivation_ok queuedOk
+    exact ⟨rfl, rfl⟩
   have first : BlockKeeps state marked := blockKeeps_setValidatorAt found markedOk
     (fun _ _ => by simp only [isActiveValidator, same.1, same.2])
     (fun far assigned => absurd (same.2.trans far) assigned)
@@ -1045,7 +1039,7 @@ private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
       -- The historical roots change no validator.
       refine ⟨StepKeeps.of_step (frame_processHistoricalRootsUpdate edge).registryGrows
         (activeStep_processHistoricalRootsUpdate edge), fun _ => ExitsStart.of_data ?_⟩
-      obtain ⟨-, written⟩ := processHistoricalRootsUpdate_eq (Nat.lt_of_not_le early) edge
+      obtain ⟨-, -, written⟩ := processHistoricalRootsUpdate_eq (Nat.lt_of_not_le early) edge
       split at written
       · obtain ⟨_, _, _, same⟩ := written
         exact congrArg (fun s => s.validators.data) same
@@ -1117,7 +1111,7 @@ private theorem advanceSlot_kept (computed : advanceSlot config checks state = .
       ActiveKept (activityFixedEpoch run.cached) run.cached run.epoched by
     refine ⟨validators ▸ kept.1, first.trans ?_⟩
     exact (epoch ▸ kept.2).trans (ActiveKept.of_validators rfl _)
-  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · exact ⟨processEpoch_registryGrows epochedOk, activeKept_processEpoch epochedOk⟩
   · rw [same]
     exact ⟨Nat.le_refl _, ActiveKept.refl _ _⟩
@@ -1141,14 +1135,9 @@ private theorem stepKeeps_queuePreActivation {electra : .pectra ≤ fork} {index
 private theorem stepKeeps_queueCompoundingExcess {electra : .pectra ≤ fork} {index : Nat}
     (computed : queueCompoundingExcess state electra index = .ok after) :
     StepKeeps state after := by
-  unfold queueCompoundingExcess at computed
-  split at computed
-  · split at computed
-    · exact (blockKeeps_queueExcessActiveBalance (liftAccessor_ok.mp computed)).1
-    · cases computed
-      exact StepKeeps.refl _
-  · cases computed
-    exact StepKeeps.refl _
+  rcases queueCompoundingExcess_cases computed with rfl | ⟨_, -, -, queueOk⟩
+  · exact StepKeeps.refl _
+  · exact (blockKeeps_queueExcessActiveBalance queueOk).1
 
 /-- The upgrade to Electra keeps activity up to the current epoch plus `MAX_SEED_LOOKAHEAD`. -/
 private theorem activeKept_upgradeToElectra {pre : BeaconState preset .dencun}
@@ -1350,6 +1339,38 @@ theorem processBlock_attestationSplit
     fun _ member => getAttestingIndices_attestationsStart apart started proposers slashings
       attested (Array.mem_toList_iff.mpr member), attested, tail⟩
 
+/-- A state at which a block runs an attestation is a frame of the state before the block.
+
+It follows the steps before the operations, the slashings, then any attestations.
+
+It keeps activity up to the fixed epoch and writes at most the mix of the current epoch. -/
+theorem kept_attestationsPrefix {engine : ExecutionEngine preset fork}
+    {state : BeaconState preset fork} {block : BeaconBlock preset fork}
+    {input proposersDone first mid : BeaconState preset fork}
+    (started : OperationsInput config checks engine state block input)
+    (proposers : block.body.proposerSlashings.data.toList.foldlM
+      (processProposerSlashing config checks) input = .ok proposersDone)
+    (slashings : block.body.attesterSlashings.data.toList.foldlM
+      (processAttesterSlashing config checks) proposersDone = .ok first)
+    {parentSlot : Slot} {earlier : List (Attestation preset fork)}
+    -- Any attestations, such as those of the block that run before it.
+    (attested : earlier.foldlM (processAttestation config checks · parentSlot ·) first = .ok mid) :
+    Frame state mid ∧ ActiveKept (activityFixedEpoch state) state mid ∧
+      MixesKeptBut (getCurrentEpoch state) state mid := by
+  let Votes := fun (s t : BeaconState preset fork) =>
+    Frame s t ∧ StepKeeps s t ∧ MixesKeptBut (getCurrentEpoch s) s t
+  have votesTrans : ∀ {s m t}, Votes s m → Votes m t → Votes s t := fun {s m _} one two => by
+    have epoch : getCurrentEpoch m = getCurrentEpoch s := by simp only [getCurrentEpoch, one.1.slot]
+    exact ⟨one.1.trans two.1, one.2.1.trans two.2.1,
+      fun other apart => (two.2.2 other (epoch ▸ apart)).trans (one.2.2 other apart)⟩
+  have head := beforeVotes_attestationsStart started proposers slashings
+  -- An attestation writes only flags and balances, so it keeps the mixes.
+  have votes := foldlM_ok_rel Votes (fun s => ⟨Frame.refl s, StepKeeps.refl s, fun _ _ => rfl⟩)
+    votesTrans (fun _ _ _ ok => ⟨frame_processAttestation ok, stepKeeps_processAttestation ok,
+      fun _ _ => by rw [(payloadInputs_processAttestation ok).randaoMixes]⟩) attested
+  have all := votesTrans ⟨head.frame.toFrame, head.step, head.mixes⟩ votes
+  exact ⟨all.1, all.2.1.2.2, all.2.2⟩
+
 /-- One slot keeps activity up to the current epoch plus `MAX_SEED_LOOKAHEAD`, at every fork. -/
 theorem activeKept_advanceSlot
     (computed : advanceSlot config checks state = .ok after) :
@@ -1531,6 +1552,24 @@ theorem activeKept_of_chainSteps {first last : ForkedBeaconState preset}
     ActiveKept (activityFixedEpoch first.state) first.state last.state :=
   (chainSteps_kept steps).2 within
 
+/-- Two runs of steps of a chain from one shared state list the same active validators.
+
+That holds in each epoch up to the fixed epoch of the shared state.
+
+That epoch is its current epoch plus `MAX_SEED_LOOKAHEAD`, capped at `2^64 - 1`.
+
+Neither run may cross into PQ, whose upgrade changes the registry. -/
+theorem getActiveValidatorIndices_eq_of_chainSteps {shared left right : ForkedBeaconState preset}
+    (toLeft : Relation.ReflTransGen (ChainStep config checks) shared left)
+    (toRight : Relation.ReflTransGen (ChainStep config checks) shared right) {epoch : Epoch}
+    (fixed : epoch ≤ activityFixedEpoch shared.state)
+    (leftWithin : PqUncrossed shared.fork left.fork)
+    (rightWithin : PqUncrossed shared.fork right.fork) :
+    getActiveValidatorIndices left.state epoch = getActiveValidatorIndices right.state epoch := by
+  -- Each run keeps the activity of the shared state up to its fixed epoch.
+  rw [(activeKept_of_chainSteps toLeft leftWithin).getActiveValidatorIndices_eq fixed,
+    (activeKept_of_chainSteps toRight rightWithin).getActiveValidatorIndices_eq fixed]
+
 /-- One step of a chain does not move the current epoch back. -/
 theorem ChainStep.currentEpoch_le {forked after : ForkedBeaconState preset}
     (step : ChainStep config checks forked after) :
@@ -1574,7 +1613,7 @@ private theorem exitsStart_advanceSlot (altair : .altair ≤ fork)
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have first : BlockKeeps state run.cached :=
     BlockKeeps.of_validators (by rw [cachedEq]) (by rw [cachedEq])
-  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · rw [processEpoch_of_altair altair] at epochedOk
     exact ExitsStart.of_data_right
       ((first.trans (blockKeeps_processEpochAltair epochedOk)).2 altair)
@@ -1651,14 +1690,9 @@ private theorem ExitsSame.queueCompoundingExcess {f : Fork} {first : BeaconState
     (kept : ExitsSame first state)
     (computed : queueCompoundingExcess state electra index = .ok after) :
     ExitsSame first after := by
-  unfold Consensus.queueCompoundingExcess at computed
-  split at computed
-  · split at computed
-    · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp computed)
-      exact kept
-    · cases computed
-      exact kept
-  · cases computed
+  rcases queueCompoundingExcess_cases computed with rfl | ⟨_, -, -, queued⟩
+  · exact kept
+  · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queued
     exact kept
 
 /-- The upgrade to Electra keeps every exit. -/

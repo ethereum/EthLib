@@ -72,11 +72,11 @@ private theorem exists_mem_of_mapM {α β : Type} {f : α → Option β} :
 /-- A record of a known valid block is that block, under its hash, with the state after it. -/
 theorem validRecord_some {hash : Hash32} {r : BlockRecord} (h : node.validRecord hash = some r) :
     r.hash = hash ∧
-      ∃ pow, node.blocks.lookup hash = some ⟨⟨r.fork, r.block⟩, pow, .valid r.state⟩ := by
+      ∃ pow, node.blocks[hash]? = some ⟨⟨r.fork, r.block⟩, pow, .valid r.state⟩ := by
   unfold validRecord at h
   split at h
   · rename_i fork block pow post hb
-    cases hp : node.validState block.header.parentHash with
+    cases hp : node.validPostState block.header.parentHash with
     | some before =>
       simp only [hp, BlockRecord.ofRun, bind, Except.bind, pure, Except.pure] at h
       cases hr : Execution.Blocks.runBody (node.chainAt block.header.parentHash before) block with
@@ -128,14 +128,15 @@ private theorem map_hash_of_mapM {l : List Hash32} {rs : List BlockRecord}
 
 /-- The canonical chain of the view is the chain of the head of the node, oldest first. -/
 theorem canonical_hashes_of_view (h : node.view networkId setup = some v) :
-    (v.canonical.map (·.hash)).reverse = chainOf node.tree node.forkchoice.headBlockHash := by
+    (v.canonical.map (·.hash)).reverse = chainOf node.payloadTree
+        node.forkchoice.headBlockHash := by
   rw [map_hash_of_mapM (mapM_of_view h).1, canonicalHashes, List.reverse_reverse]
 
 /-- Each block of the view is a valid block of the node, under its hash, with the state after it.
 -/
 theorem lookup_of_mem_view (h : node.view networkId setup = some v) {r : BlockRecord}
     (hr : r ∈ v.canonical ++ v.side) :
-    ∃ pow, node.blocks.lookup r.hash = some ⟨⟨r.fork, r.block⟩, pow, .valid r.state⟩ := by
+    ∃ pow, node.blocks[r.hash]? = some ⟨⟨r.fork, r.block⟩, pow, .valid r.state⟩ := by
   obtain ⟨hc, hs⟩ := mapM_of_view h
   obtain ⟨hash, hr⟩ : ∃ hash, node.validRecord hash = some r := by
     rcases List.mem_append.mp hr with hr | hr
@@ -147,15 +148,15 @@ theorem lookup_of_mem_view (h : node.view networkId setup = some v) {r : BlockRe
   exact hb
 
 /-- Each valid block of the node is a block of the view. -/
-theorem mem_view_of_validState (h : node.view networkId setup = some v) {hash : Hash32}
-    {post : Execution.State.State} (hv : node.validState hash = some post) :
+theorem mem_view_of_validPostState (h : node.view networkId setup = some v) {hash : Hash32}
+    {post : Execution.State.State} (hv : node.validPostState hash = some post) :
     ∃ r ∈ v.canonical ++ v.side, r.hash = hash := by
   obtain ⟨hc, hs⟩ := mapM_of_view h
-  obtain ⟨b, hb, -⟩ := validState_eq_some_iff.mp hv
+  obtain ⟨b, hb, -⟩ := validPostState_eq_some_iff.mp hv
   have hvalid : hash ∈ node.validHashes := by
     unfold validHashes
     simp only [List.mem_filter, hv, Option.isSome_some, and_true]
-    exact (ByHash.mem_keys_iff _ _).mpr (by simp [hb])
+    exact Std.TreeMap.mem_keys.mpr (Std.TreeMap.mem_iff_isSome_getElem?.mpr (by simp [hb]))
   by_cases hin : hash ∈ node.canonicalHashes
   · obtain ⟨r, hr, hrec⟩ := exists_mem_of_mapM hc hin
     exact ⟨r, List.mem_append_left _ hr, (validRecord_some hrec).1⟩
@@ -167,14 +168,14 @@ theorem mem_view_of_validState (h : node.view networkId setup = some v) {hash : 
 /-- The view holds exactly the valid blocks of the node: a hash names one exactly when it is valid.
 -/
 theorem mem_view_iff (h : node.view networkId setup = some v) (hash : Hash32) :
-    (∃ r ∈ v.canonical ++ v.side, r.hash = hash) ↔ (node.validState hash).isSome := by
+    (∃ r ∈ v.canonical ++ v.side, r.hash = hash) ↔ (node.validPostState hash).isSome := by
   constructor
   · rintro ⟨r, hr, rfl⟩
     obtain ⟨pow, hb⟩ := lookup_of_mem_view h hr
-    simp [validState, hb]
+    simp [validPostState, hb]
   · intro hv
     obtain ⟨post, hp⟩ := Option.isSome_iff_exists.mp hv
-    exact mem_view_of_validState h hp
+    exact mem_view_of_validPostState h hp
 
 /-- A node that knows one valid block with no transaction as its head views it alone.
 
@@ -187,12 +188,12 @@ private theorem view_of_single {hash : Hash32} {fork : Fork}
     (htx : block.transactions = []) :
     ∃ v, node.view networkId setup = some v ∧
       v.canonical = [⟨fork, block, hash, post, [], [], none⟩] ∧ v.side = [] := by
-  have hv : node.validState hash = some post := by simp [validState, hb]
-  have hpv : node.validState block.header.parentHash = none := by
-    simp [validState, hb, ByHash.lookup_insert_of_ne _ _ hparent]
+  have hv : node.validPostState hash = some post := by simp [validPostState, hb]
+  have hpv : node.validPostState block.header.parentHash = none := by
+    simp [validPostState, hb, ByHash.getElem?_insert_of_ne _ _ hparent]
   have hcanon : node.canonicalHashes = [hash] := by
-    have hsize : node.tree.size = 0 + 1 := by simp [tree, hb, Std.TreeMap.size_insert]
-    simp [canonicalHashes, chainOf, hsize, hhead, ancestors, tree_lookup, hb]
+    have hsize : node.payloadTree.size = 0 + 1 := by simp [payloadTree, hb, Std.TreeMap.size_insert]
+    simp [canonicalHashes, chainOf, hsize, hhead, ancestors, payloadTree_lookup, hb]
   have hvalid : node.validHashes = [hash] := by
     simp [validHashes, hb, hv, ByHash.keys_insert_empty]
   have hrec : node.validRecord hash = some ⟨fork, block, hash, post, [], [], none⟩ := by
@@ -204,13 +205,13 @@ private theorem view_of_single {hash : Hash32} {fork : Fork}
 /-- A node that starts from a block has a view, whose canonical chain is that block alone.
 
 It assumes that the hash of the header of the block is not its own parent hash. -/
-theorem view_of_start {config : ChainConfig} {transition : TransitionConfiguration}
+theorem view_of_ofAnchor {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : Execution.Blocks.RecentBlock} {post : Execution.State.State} {total : Nat}
-    (h : Node.start config transition anchor post total = some node)
+    (h : Node.ofAnchor config transition anchor post total = some node)
     (hParent : anchor.header.hash ≠ .ok anchor.header.parentHash) :
     ∃ v r, node.view networkId setup = some v ∧ v.canonical = [r] ∧ v.side = [] ∧
       anchor.header.hash = .ok r.hash ∧ r.state = post := by
-  unfold start at h
+  unfold ofAnchor at h
   cases hh : anchor.header.hash with
   | error e => simp [hh, Except.toOption] at h
   | ok hash =>

@@ -179,10 +179,8 @@ theorem touchesOnly_startState (message : Message fork) (state : TransactionStat
     ∃ touched, TouchesOnly touched state (startState fork message state) ∧
       (startState fork message state).parent = state.parent ∧
       ∀ address ∈ touched, fork < .paris ∧ address = message.currentTarget := by
-  unfold startState
-  split
-  · rename_i hlt
-    -- Before Paris, a call touches its target, which gives an absent target the empty account.
+  rcases startState_cases message state with ⟨hlt, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
+  · -- Before Paris, a call touches its target, which gives an absent target the empty account.
     refine ⟨_, touchesOnly_touchAccount state message.currentTarget,
       TransactionState.parent_touchAccount state message.currentTarget, ?_⟩
     intro address hmem
@@ -380,8 +378,7 @@ theorem staticTouchStep_resumeCall {caller child after : Evm fork Meter} {touche
     obtain ⟨herr, hlt, hmem⟩ := hrec address ha
     refine ⟨hlt, fun hsd => ?_⟩
     show address ∈ e.substate.touchedAccounts
-    rw [htouch]
-    unfold incorporateChild
+    rw [htouch, incorporateChild_eq]
     simp only [herr, Option.isNone_none, ↓reduceIte]
     refine mem_touchedOnSuccess caller child (Or.inr ⟨hsd, hlt, ?_⟩)
     rcases hmem with hsub | rfl
@@ -785,13 +782,10 @@ theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
     rw [← hval]
     obtain ⟨t, ht, hpar, hmeq, hrec⟩ := core
     -- A message that fails rolls back to its start, so the statements hold for it too.
-    unfold rollbackOnError
-    split
+    rcases rollbackOnError_cases state ended0.val with ⟨-, hr⟩ | ⟨herr, hr⟩ <;> rw [hr]
     · exact ⟨[], TouchesOnly.of_sameOutside (TransactionState.sameOutside_restoreTxState hpar),
         hpar, hmeq, by simp⟩
-    · rename_i hnot
-      have herr : ended0.val.error = none := Option.not_isSome_iff_eq_none.mp hnot
-      exact ⟨t, ht, hpar, hmeq, fun addr ha => ⟨herr, (hrec addr ha).1, (hrec addr ha).2⟩⟩
+    · exact ⟨t, ht, hpar, hmeq, fun addr ha => ⟨herr, (hrec addr ha).1, (hrec addr ha).2⟩⟩
 
 /-- A message in a static frame leaves the state as it was, up to the records of its reads.
 

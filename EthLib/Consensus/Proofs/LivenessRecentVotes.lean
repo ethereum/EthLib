@@ -127,7 +127,7 @@ private theorem advanceSlot_justified_frame {fork : Fork} {state after : BeaconS
   have afterEpoch := getCurrentEpoch_toNat run.result
   dsimp only at afterEpoch
   have stateEpoch := getCurrentEpoch_toNat state
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
     obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     have moved : getCurrentEpoch state ≠ getCurrentEpoch run.result := by
@@ -276,7 +276,7 @@ private theorem advanceSlot_previousJustified_epoch {fork : Fork}
   have afterEpoch := getCurrentEpoch_toNat run.result
   dsimp only at afterEpoch
   have stateEpoch := getCurrentEpoch_toNat state
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
     obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     rw [frame.previousJustified]

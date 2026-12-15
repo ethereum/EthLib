@@ -66,7 +66,7 @@ theorem bytesMax32_quantityJson (what : String) (key : Bytes32) :
   have hascii : ∀ c ∈ Nat.toDigits 16 (ByteOrder.ofBE key.toList), c.val ≤ 0x7F := by
     intro c hc
     obtain ⟨d, hd, rfl⟩ := hall c hc
-    exact (hexValue_digitChar d hd).2
+    exact (asciiHexValue_digitChar d hd).2
   have hlen := toDigits_length_le (by decide : 0 < 64) _ hlt
   unfold bytesMax32 quantityJson
   rw [hexDigits_ascii _ _ hascii]
@@ -83,7 +83,7 @@ theorem bytesMax32_quantityJson (what : String) (key : Bytes32) :
   · intro c hc s
     obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
     obtain ⟨d, hd, rfl⟩ := hall c' hc'
-    rw [(hexValue_digitChar d hd).1]
+    rw [(asciiHexValue_digitChar d hd).1]
     rfl
 
 /-- The digits of a number written as a quantity are those of its base-16 form, in ASCII. -/
@@ -94,7 +94,7 @@ private theorem hexDigits_quantityJson (what : String) (n : Nat) :
   unfold quantityJson
   refine hexDigits_ascii _ _ fun c hc => ?_
   obtain ⟨d, hd, rfl⟩ := hall c hc
-  exact (hexValue_digitChar d hd).2
+  exact (asciiHexValue_digitChar d hd).2
 
 /-- The reader of answer keys reads back the key that the writer writes.
 
@@ -231,7 +231,7 @@ theorem accountProofOfJson_accountProofJson {p : AccountProof} (hnonce : p.nonce
     array_storageProofOfJson _ hkeys, quantity_toDigits _ hnonce,
     quantity_toDigits _ (bits := 256) (by simpa using p.balance.isLt)]
   unfold dataJson
-  simp only [fixed_hexString, address]
+  simp only [fixedBytes_hexString, address]
   simp [pure, Except.pure]
 
 /-- A slot of an answer with a key outside the `StorageProof` schema is rejected. -/
@@ -304,6 +304,62 @@ private theorem ofState_spec {hash : ByteArray → Hash32} {state : State} {a : 
       obtain ⟨_, _, hy⟩ := bind_ok_iff.mp hy
       obtain rfl := Except.ok.inj hy
       rfl
+
+/-- Success means that the answer echoes the request and the proof gives the same outcome. -/
+theorem verifyAccountProofFor_eq_ok_iff {hash : ByteArray → Hash32} {stateRoot : Hash32}
+    {a : Address} {keys : List StorageKey} {answer : AccountProof}
+    {outcome : State.AccountOutcome} :
+    verifyAccountProofFor hash stateRoot a keys answer = .ok outcome ↔
+      answer.address = a ∧ answer.storageProof.map (·.key) = keys ∧
+        answer.verify hash stateRoot = .ok outcome := by
+  unfold verifyAccountProofFor
+  split <;> rename_i ha
+  · split <;> rename_i hk
+    · cases answer.verify hash stateRoot <;> simp [ha, hk, Except.mapError]
+    · simp [hk]
+  · simp [ha]
+
+/-- Failure names the first check that fails: the address, then the keys, then the proof. -/
+theorem verifyAccountProofFor_eq_error_iff {hash : ByteArray → Hash32} {stateRoot : Hash32}
+    {a : Address} {keys : List StorageKey} {answer : AccountProof} {error : ProofRequestError} :
+    verifyAccountProofFor hash stateRoot a keys answer = .error error ↔
+      (answer.address ≠ a ∧ error = .addressMismatch) ∨
+      (answer.address = a ∧ answer.storageProof.map (·.key) ≠ keys ∧ error = .keysMismatch) ∨
+      (answer.address = a ∧ answer.storageProof.map (·.key) = keys ∧
+        ∃ e, answer.verify hash stateRoot = .error e ∧ error = .proof e) := by
+  unfold verifyAccountProofFor
+  split <;> rename_i ha
+  · split <;> rename_i hk
+    · cases answer.verify hash stateRoot <;> simp [ha, hk, Except.mapError, eq_comm]
+    · simp [ha, hk, eq_comm]
+  · simp [ha, eq_comm]
+
+/-- Two errors with one code come from one constructor. -/
+theorem ProofRequestError.code_injective (e₁ e₂ : ProofRequestError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  cases e₁ <;> cases e₂ <;> simp only [ProofRequestError.code] at h <;>
+    first | rfl | simp at h | (rename_i e; cases e <;> simp [State.AccountProofError.code] at h)
+
+/-- A request error never has the code of a proof error, so one Python class carries both. -/
+theorem ProofRequestError.code_ne_proof (e : ProofRequestError) (r : Trie.ProofError) :
+    e.code ≠ r.code := by
+  cases e with
+  | proof e => exact e.code_ne_proof r
+  | _ => cases r <;> simp only [ProofRequestError.code, Trie.ProofError.code] <;> decide
+
+/-- A request error never has the code of a trie error, so one Python class carries both. -/
+theorem ProofRequestError.code_ne_trie (e : ProofRequestError) (r : Trie.TrieError) :
+    e.code ≠ r.code := by
+  cases e with
+  | proof e => exact e.code_ne_trie r
+  | _ => cases r <;> simp only [ProofRequestError.code, Trie.TrieError.code] <;> decide
+
+/-- A request error never has the code of a range error, so one Python class carries both. -/
+theorem ProofRequestError.code_ne_range (e : ProofRequestError) (r : Trie.RangeError) :
+    e.code ≠ r.code := by
+  cases e with
+  | proof e => exact e.code_ne_range r
+  | _ => cases r <;> simp only [ProofRequestError.code, Trie.RangeError.code] <;> decide
 
 namespace ChainView
 
@@ -394,6 +450,16 @@ theorem Valid.verify_accountProof {v : ChainView} {checkSeal : Bool} (hv : v.Val
   have hrr : r' = r := Option.some.inj (Except.ok.inj (hr'.symm.trans hres))
   rw [hrr] at hp
   exact AccountProof.verify_ofState (hv.stateRoot_eq hr) hp
+
+/-- The answer of a node always passes the request check, so only the proof check can fail. -/
+theorem verifyAccountProofFor_accountProof {v : ChainView} {a : Address}
+    {keys : List StorageKey} {p : BlockParam} {answer : AccountProof}
+    (h : v.accountProof a keys p = .ok answer) (hash : ByteArray → Hash32) (stateRoot : Hash32) :
+    verifyAccountProofFor hash stateRoot a keys answer =
+      (answer.verify hash stateRoot).mapError .proof := by
+  -- The node returns the requested address and each key in order.
+  obtain ⟨-, -, ha, hk, -⟩ := accountProof_agree h
+  simp [verifyAccountProofFor, ha, hk]
 
 end ChainView
 

@@ -472,7 +472,7 @@ theorem Execution.honestTargetVotes_signed_of_checked {anchor : Store preset} {�
     (count : HonestTargetVotes e margin u n head.root)
     (targetOk : ((e.world n).state u).getCurrentTarget config fork head.root = .ok target)
     -- The next fork, if any, starts after the epoch of the target.
-    (forkWindow : ∀ next ∈ config.nextFork fork, target.epoch.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, target.epoch.toNat < next.2.toNat)
     (originEpochOk : ((e.world n).state u).getBlockEpoch origin = .ok target.epoch)
     (descends : ((e.world n).state u).isAncestor fork ⟨head.root, .pending⟩ ⟨origin, .pending⟩ =
       .ok true)
@@ -726,7 +726,7 @@ private theorem late_justified_not_in_call_epoch {anchor : Store preset} {Δ tim
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
       ∀ (r : Root) (left right : ForkedBeaconBlock preset),
@@ -814,8 +814,8 @@ private theorem late_justified_not_in_call_epoch {anchor : Store preset} {Δ tim
   have rootBefore : computeEpochAtSlot preset callerBlock.slot <
       computeEpochAtSlot preset callSlot' := cpEpoch ▸ above
   have anchorEpochEq : anchorEpoch = getCurrentEpoch anchorState := by
-    obtain ⟨_, _, _, _, justified, _⟩ := getForkchoiceStore_anchor anchorStore
-    rw [← anchorOk, justified]
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchorStore
+    rw [← anchorOk, anchorRun.justifiedCheckpointOk]
   have afterAnchor : anchorEpoch < ((e.world k).state w).justifiedCheckpoint.epoch := by
     have le := UInt64.le_iff_toNat_le.mp
       (reachedU.anchorSlot_le (UInt64.le_of_eq anchorSlot) callerFound)
@@ -984,7 +984,7 @@ private theorem late_justified_le_root {anchor : Store preset} {Δ time T : ℕ}
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
       ∀ (r : Root) (left right : ForkedBeaconBlock preset),
@@ -1044,8 +1044,8 @@ private theorem late_justified_le_root {anchor : Store preset} {Δ time T : ℕ}
     simp [Store.getCurrentStoreEpoch, callSlotOk, bind, Except.bind, pure, Except.pure]
   have anchorBefore := (inputs.2.2.2.2.2 _ callEpochOk).2
   have anchorEpochEq : anchorEpoch = getCurrentEpoch anchorState := by
-    obtain ⟨_, _, _, _, justified, _⟩ := getForkchoiceStore_anchor anchorStore
-    rw [← anchorOk, justified]
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchorStore
+    rw [← anchorOk, anchorRun.justifiedCheckpointOk]
   obtain ⟨v, honest, i, -, m, sent, data, member, target, before⟩ := signed w receiver k current
     (Nat.zero_le _) receiverBound ready currentOk
     (by rw [anchorEpochEq]; exact UInt64.lt_trans anchorBefore afterCall)
@@ -1085,7 +1085,7 @@ private theorem late_previous_receiver_source {anchor : Store preset} {Δ time :
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (anchorParent : AnchorParentAbsent (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
@@ -1204,11 +1204,10 @@ private theorem late_previous_receiver_source {anchor : Store preset} {Δ time :
     by_cases atAnchor : ((e.world k).state w).finalizedCheckpoint.epoch ≤
         getCurrentEpoch anchorState
     · obtain ⟨epochEq, rootHash⟩ := reachedW.finalized_eq_anchor_of_epoch_le atAnchor
-      obtain ⟨anchorRoot, anchorHash, -⟩ := getForkchoiceStore_anchor anchorStore
-      have rootEq := Except.ok.inj (anchorHash.symm.trans rootHash)
-      rw [epochEq, ← rootEq]
+      obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchorStore
+      rw [epochEq, ← anchorRun.anchorRoot_eq rootHash]
       exact reachedU.getCheckpointBlock_anchor anchorSlot anchorBoundary
-        (anchorParent u caller n callerBound) headKnown anchorHash
+        (anchorParent u caller n callerBound) headKnown anchorRun.anchorRootOk
     have finalBelow := (reachedW.finalized_lt_justified_or_anchor sound).resolve_left atAnchor
     -- The root's realized justification is a selected checkpoint at or after the finality.
     obtain ⟨_, atFork⟩ := reachedW.block_of_fork rootFound
@@ -1286,9 +1285,10 @@ private theorem late_previous_receiver_source {anchor : Store preset} {Δ time :
     sourceOk
   have anchorLower : getCurrentEpoch anchorState ≤
       ((e.world k).state w).justifiedCheckpoint.epoch := by
-    obtain ⟨_, _, _, _, justified, _⟩ := getForkchoiceStore_anchor anchorStore
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchorStore
     have lower := (e.checkpointsAdvance_of_le w (Nat.zero_le k)).1.epoch_le
-    simp only [Execution.world_zero, World.initial, anchored w receiver, justified] at lower
+    simp only [Execution.world_zero, World.initial, anchored w receiver,
+      anchorRun.justifiedCheckpointOk] at lower
     exact lower
   have upper := forwardW.votingSource_le_justified sound positive slots anchorLower sourceOk
   have sameEpoch : source.epoch = ((e.world k).state w).justifiedCheckpoint.epoch :=
@@ -1316,7 +1316,7 @@ private theorem late_current_receiver_source {anchor : Store preset} {Δ time T 
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
       ∀ (r : Root) (left right : ForkedBeaconBlock preset),
@@ -1465,11 +1465,9 @@ private theorem late_current_receiver_source {anchor : Store preset} {Δ time T 
       atSlotQ⟩
     · exfalso
       obtain ⟨anchorKey, anchorHash, anchorKnown⟩ := reachedN.anchor_known
-      obtain ⟨anchorRoot, rootHash, -, -, -, anchorFinal, -⟩ :=
-        getForkchoiceStore_anchor anchorStore
-      have sameKey := Except.ok.inj (anchorHash.symm.trans rootHash)
-      subst sameKey
-      simp only [anchorFinal] at anchorOrigin
+      obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchorStore
+      simp only [anchorRun.finalizedCheckpointOk, anchorRun.anchorRoot_eq anchorHash]
+        at anchorOrigin
       subst anchorOrigin
       simp only [Store.getBlockEpoch, Store.block_ok_iff.mpr anchorKnown, bind, Except.bind, pure,
         Except.pure, Except.ok.injEq] at originEpoch
@@ -1675,9 +1673,10 @@ private theorem late_current_receiver_source {anchor : Store preset} {Δ time T 
   have lower := sourceLower tip source tipAbove sourceOk
   have anchorLower : getCurrentEpoch anchorState ≤
       ((e.world k).state w).justifiedCheckpoint.epoch := by
-    obtain ⟨_, _, _, _, justified, _⟩ := getForkchoiceStore_anchor anchorStore
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchorStore
     have lowerJ := (e.checkpointsAdvance_of_le w (Nat.zero_le k)).1.epoch_le
-    simp only [Execution.world_zero, World.initial, anchored w receiver, justified] at lowerJ
+    simp only [Execution.world_zero, World.initial, anchored w receiver,
+      anchorRun.justifiedCheckpointOk] at lowerJ
     exact lowerJ
   have upper := forwardK.votingSource_le_justified sound positive slots anchorLower sourceOk
   have jLe : ((e.world k).state w).justifiedCheckpoint.epoch ≤ target.epoch := by
@@ -1704,7 +1703,7 @@ private theorem receiver_source_above_root {anchor : Store preset} {Δ time T : 
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (anchorParent : AnchorParentAbsent (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
@@ -1810,7 +1809,7 @@ private theorem finalized_read_above_root {anchor : Store preset} {Δ time T : �
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (anchorParent : AnchorParentAbsent (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
@@ -1864,14 +1863,14 @@ private theorem finalized_read_above_root {anchor : Store preset} {Δ time T : �
   obtain ⟨justifiedBlock, justifiedFound⟩ := Store.filterNodeTree_known tree
   obtain ⟨rootBlock, rootFound, -⟩ := Store.slot_le_of_isAncestor justifiedFound descends
   obtain ⟨tipBlock, tipFound, -⟩ := Store.slot_le_of_isAncestor rootFound above
-  obtain ⟨anchorRoot, anchorHash, -⟩ := getForkchoiceStore_anchor anchorStore
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchorStore
   have unknown := anchorParent w receiver k receiverBound
   by_cases atAnchor : ((e.world k).state w).finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState
   -- Finality at the anchor's epoch is the anchor, which every held block reads.
   · obtain ⟨epochEq, rootHash⟩ := reached.finalized_eq_anchor_of_epoch_le atAnchor
-    have rootEq := Except.ok.inj (anchorHash.symm.trans rootHash)
-    rw [epochEq, ← rootEq]
-    exact reached.getCheckpointBlock_anchor anchorSlot anchorBoundary unknown tipFound anchorHash
+    rw [epochEq, ← anchorRun.anchorRoot_eq rootHash]
+    exact reached.getCheckpointBlock_anchor anchorSlot anchorBoundary unknown tipFound
+      anchorRun.anchorRootOk
   -- A later finality is before the root's epoch.
   obtain ⟨current, currentOk, -, -⟩ := forward.slots_le_current slots (UInt64.le_of_eq anchorSlot)
   have epochOk : ((e.world k).state w).getCurrentStoreEpoch config =
@@ -1956,7 +1955,7 @@ private theorem root_mem_filtered_of_reads {anchor : Store preset} {Δ time T : 
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (anchorParent : AnchorParentAbsent (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
@@ -2069,7 +2068,7 @@ theorem Execution.rootInFilteredTree_of_checked [DecidablePred (· ∈ J)]
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     -- From Gloas, the anchor's registry must leave room for pending deposits.
     --
     -- The room covers the deposits of each epoch from the anchor's to the horizon.

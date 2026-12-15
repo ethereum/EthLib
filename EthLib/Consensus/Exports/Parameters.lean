@@ -91,7 +91,7 @@ def specValuePy : BeaconApi.SpecValue → Json
   | .bytes value => hexString value
   | .text value => .str value
   | .list items => .arr (items.map specValuePy).toArray
-  | .entry fields => Json.mkObj (fields.map fun (name, value) => (name, toJson value))
+  | .scheduleEntry fields => Json.mkObj (fields.map fun (name, value) => (name, toJson value))
 
 /-- The values of a preset or a configuration, each under its name, with numbers as numbers. -/
 def entriesJson (entries : List (String × BeaconApi.SpecValue)) : Json :=

@@ -86,7 +86,7 @@ theorem supply_prepareFirstFrame {chainId : Nat} {message : Message fork}
     State.TransactionState.supply_recordAccountRead
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact read _ _
   | some target =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
@@ -174,22 +174,16 @@ theorem supply_buyGas {env : BlockEnvironment fork} {state state' : State.Transa
 theorem supply_creditEther {state state' : State.TransactionState} {address : Address}
     {amount : Nat} (h : creditEther fork state address amount = .ok state') :
     state'.supply = state.supply + amount ∧ state'.createdAccounts = state.createdAccounts := by
-  unfold creditEther at h
-  split at h
-  · rename_i hlt
-    refine ⟨?_, State.TransactionState.createdAccounts_modifyState h⟩
-    rw [State.TransactionState.supply_createEther h, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
-  · cases h
+  obtain ⟨hlt, h⟩ := creditEther_eq_ok h
+  refine ⟨?_, State.TransactionState.createdAccounts_modifyState h⟩
+  rw [State.TransactionState.supply_createEther h, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
 
 /-- The payment of the priority fee adds the fee to the supply. -/
 theorem supply_payBeneficiary {state state' : State.TransactionState} {coinbase : Address}
     {fee : Nat} (h : payBeneficiary fork state coinbase fee = .ok state') :
     state'.supply = state.supply + fee ∧ state'.createdAccounts = state.createdAccounts := by
-  unfold payBeneficiary at h
-  split at h
+  rcases payBeneficiary_eq_ok_iff.mp h with ⟨-, -, hzero, rfl⟩ | ⟨-, h⟩
   · -- A fee of 0 to an empty beneficiary deletes it, and its balance is 0.
-    rename_i hzero
-    cases h
     have hfee : fee = 0 := by omega
     subst hfee
     split
@@ -209,14 +203,11 @@ theorem supply_settleGas {env : BlockEnvironment fork} {state state' : State.Tra
     (h : settleGas env state sender tx gasLeft refund = .ok (state', used)) :
     let s := settlement fork (baseFeeOf env) sender tx gasLeft refund
     state'.supply = state.supply + s.senderRefund + s.priorityFee := by
-  unfold settleGas at h
-  rw [paidBaseFee_empty] at h
-  obtain ⟨refunded, hrefund, h⟩ := bind_ok_iff.mp h
-  obtain ⟨paid, hpay, h⟩ := bind_ok_iff.mp h
-  cases h
+  obtain ⟨refunded, hrefund, hpay, -⟩ := settleGas_eq_ok_iff.mp h
   obtain ⟨h1, -⟩ := supply_creditEther hrefund
   obtain ⟨h2, -⟩ := supply_payBeneficiary hpay
   rw [h2, h1]
+  rfl
 
 /-! ## The deletions -/
 

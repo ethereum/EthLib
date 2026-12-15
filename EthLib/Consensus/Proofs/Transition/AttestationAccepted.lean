@@ -176,19 +176,7 @@ theorem getBaseReward_exists_le {budget scoreBound : Nat} (altair : .altair ≤ 
   have capped := holds.capped _ (Array.getElem_mem inside)
   exact getBaseReward_le altair perOk perLe fits (Array.getElem?_eq_getElem inside)
     ((UInt64.le_iff_toNat_le.mp capped).trans
-      (withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset fork _))
-
-/-- A valid indexed attestation names only validators of the registry.
-
-Its signature check reads the key of each of them. -/
-theorem isValidIndexedAttestation_lt_size {indexed : IndexedAttestation preset fork}
-    (valid : isValidIndexedAttestation config checks state indexed = .ok true) :
-    ∀ index ∈ indexed.attestingIndices.data.toList,
-      index.toNat < state.validators.data.size := by
-  intro index member
-  -- The key of the index is read, so its validator is found.
-  obtain ⟨validator, found⟩ := isValidIndexedAttestation_getValidator valid index member
-  exact (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp found)).1
+      (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork _))
 
 /-- Distinct indices below a size are at most that many. -/
 theorem length_le_of_toNat_nodup {indices : List ValidatorIndex} {size : Nat}
@@ -813,8 +801,7 @@ theorem processAttestation_exists_ok {budget scoreBound : Nat}
   -- Writing the flags keeps the balances, and the proposer's balance has room for the reward.
   have kept : (setEpochParticipation state (data.target.epoch == getCurrentEpoch state)
       updated).balances = state.balances := by
-    unfold setEpochParticipation
-    split <;> rfl
+    rw [setEpochParticipation_eq]
   have matched : state.balances.data.size = state.validators.data.size := holds.matched
   have balanceLe := holds.balance_le _ (Array.getElem_mem (xs := state.balances.data)
     (i := proposerIndex.toNat) (by omega))

@@ -134,22 +134,27 @@ theorem toPoint_mulAdd {P Q : G1} (hP : Valid P) (hQ : Valid Q) (k l : Fr) :
   Law.toPoint_mulAdd Fp.embedding 4 two_ne_zero' hP hQ k l
 
 /-- The chain `[t^2] ([t^2] P - P) + P` keeps a valid point valid. -/
-theorem valid_mulModulus {P : G1} (h : Valid P) : Valid (mulModulus P) :=
+theorem valid_mulGroupOrder {P : G1} (h : Valid P) : Valid (mulGroupOrder P) :=
   valid_add (valid_mulNat (valid_mulNat (valid_add (valid_mulNat (valid_mulNat h _) _)
     (valid_neg h)) _) _) h
 
-/-- The chain `[t^2] ([t^2] P - P) + P` of `mulModulus` is `[r] P`. -/
-theorem toPoint_mulModulus {P : G1} (h : Valid P) :
-    toPoint (mulModulus P) = Fr.modulus • toPoint P := by
+/-- The chain `[t^2] ([t^2] P - P) + P` of `mulGroupOrder` is `[r] P`. -/
+theorem toPoint_mulGroupOrder {P : G1} (h : Valid P) :
+    toPoint (mulGroupOrder P) = Fr.modulus • toPoint P := by
   have h₁ := valid_mulNat (valid_mulNat h blsX) blsX
   have h₂ := valid_add h₁ (valid_neg h)
   have h₃ := valid_mulNat (valid_mulNat h₂ blsX) blsX
-  simp only [mulModulus, toPoint_add h₃ h, toPoint_mulNat (valid_mulNat h₂ blsX),
+  simp only [mulGroupOrder, toPoint_add h₃ h, toPoint_mulNat (valid_mulNat h₂ blsX),
     toPoint_mulNat h₂, toPoint_add h₁ (valid_neg h), toPoint_mulNat (valid_mulNat h blsX),
     toPoint_mulNat h, toPoint_neg h]
   have hle : blsX ^ 2 ≤ blsX ^ 4 := Nat.pow_le_pow_right (by decide) (by decide)
   rw [Fr.modulus_eq_blsX, add_smul, one_smul, sub_nsmul _ hle]
   simp only [smul_smul, ← pow_two]
   rw [nsmul_add, neg_nsmul, smul_smul, ← pow_add]
+
+/-- Two valid points with the same group element have the same affine coordinates. -/
+theorem toAffine_congr {P Q : G1} (hP : G1.Valid P) (hQ : G1.Valid Q)
+    (h : G1.toPoint P = G1.toPoint Q) : P.isInfinity = Q.isInfinity ∧ P.toAffine = Q.toAffine :=
+  Law.toAffine_congr Fp.embedding 4 hP hQ h
 
 end EthLib.Cryptography.Bls.G1

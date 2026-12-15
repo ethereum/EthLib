@@ -53,7 +53,7 @@ def LEANSPHINCS_PROOF_LENGTH : Nat := LEANSPHINCS_PUBLIC_KEY_LENGTH + LEANSPHINC
 
 /-- The 36 bytes that leanSPHINCS signs for a claim: its 32-byte message, then four zero bytes. -/
 def leanSphincsMessage (msg : Bytes32) : ByteArray :=
-  packBytes msg ++ ByteArray.mk #[0, 0, 0, 0]
+  bytesOfVector msg ++ ByteArray.mk #[0, 0, 0, 0]
 
 /-- The addresses of the protocol verifiers. -/
 def protocolVerifierAddresses : List Address :=

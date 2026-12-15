@@ -116,23 +116,6 @@ private theorem crossing {slot limit epochLength : Nat} (within : slot + 1 ≤ l
     omega
   · exact ⟨Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero last), Nat.div_le_div_right within⟩
 
-/-- Every key of the registry passes validation. -/
-private def KeysValid {fork : Fork} (state : BeaconState preset fork) : Prop :=
-  ∀ validator ∈ state.validators.data,
-    ∃ point, Cryptography.Bls.G1.keyValidatePoint validator.pubkey.bytes = .ok point
-
-/-- A state with the same keys keeps their validity. -/
-private theorem KeysValid.of_keys {fork fork' : Fork} {state : BeaconState preset fork}
-    {after : BeaconState preset fork'} (same : validatorKeys after = validatorKeys state)
-    (valid : KeysValid state) : KeysValid after := by
-  intro validator member
-  have key : validator.pubkey ∈ validatorKeys after :=
-    List.mem_map_of_mem (Array.mem_toList_iff.mpr member)
-  rw [same] at key
-  obtain ⟨other, otherMember, otherKey⟩ := List.mem_map.mp key
-  rw [← otherKey]
-  exact valid other (Array.mem_toList_iff.mp otherMember)
-
 /-- A validator at the cap from an epoch stays so from any later epoch. -/
 private theorem AtCap.mono {epoch later : Epoch} {validator : Validator}
     (atCap : AtCap preset epoch validator) (le : epoch.toNat ≤ later.toNat) :
@@ -166,7 +149,7 @@ private theorem upgradeNext_early {pre : ForkedBeaconState preset}
   case dencun =>
     -- The upgrade to Electra is due only at its fork epoch, which the run does not reach.
     exfalso
-    simp only [upgradeDue, Config.nextFork, Option.any_some, Bool.and_eq_true,
+    simp only [upgradeDue, Config.nextConsensusFork, Option.any_some, Bool.and_eq_true,
       beq_iff_eq] at due
     have epoch : (computeEpochAtSlot preset state.slot).toNat =
         state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
@@ -286,7 +269,7 @@ private theorem Tracked.of_advanceSlot {fork : Fork} {state advanced : BeaconSta
       (run.epoched.inactivityScores altair).data := by
     subst advancedEq
     exact fun _ => rfl
-  obtain ⟨last, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases epochedOk
+  obtain ⟨last, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases epochedOk
   · -- The slot ends its epoch, so the epoch transition runs and the epoch moves on by one.
     have lastNat : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
       have := congrArg UInt64.toNat last

@@ -46,7 +46,7 @@ theorem Config.gossipTopics_of_pq (pq : .pq ≤ fork) :
         subnetTopics config.ATTESTATION_SUBNET_COUNT_PQ .beaconAttestation ++
         [.proposerSlashing, .attesterSlashing] ++
         subnetTopics config.DATA_COLUMN_SIDECAR_SUBNET_COUNT .dataColumnSidecar ++
-        GossipTopic.gloas := by
+        GossipTopic.gloasTopics := by
   have fusaka : Fork.fusaka ≤ fork := Nat.le_trans (by decide) pq
   have gloas : Fork.glamsterdam ≤ fork := Nat.le_trans (by decide) pq
   have notBefore : ¬ fork < .pq := Nat.not_lt_of_le pq
@@ -66,7 +66,7 @@ theorem Config.removed_not_mem_gossipTopics_of_pq (pq : .pq ≤ fork) (topic : G
     topic ∉ config.gossipTopics fork := by
   rw [Config.gossipTopics_of_pq pq]
   rcases removed with rfl | rfl | ⟨_, rfl⟩ | rfl | rfl | rfl | ⟨_, rfl⟩ <;>
-    simp [subnetTopics, GossipTopic.gloas]
+    simp [subnetTopics, GossipTopic.gloasTopics]
 
 /-! ## Sync committees -/
 
@@ -172,6 +172,7 @@ theorem aggregateSignaturesOutcome_eq_accept_iff_exists_of_pq (pq : .pq ≤ fork
 - no valid aggregate of the same data and committee sets every bit that it sets;
 - no valid aggregate of its aggregator for its target epoch was seen;
 - the block voted for is known and passed validation;
+- the head state is computed, and its committee index is below the count of that state;
 - the clock allows its slot, and its epoch is the current or the previous one;
 - its target epoch is the epoch of its slot;
 - the state of the vote is computed, and its committee index is below the count;
@@ -188,7 +189,7 @@ theorem validateAggregateInCommittee_eq_accept_iff_exists_of_pq (pq : .pq ≤ fo
     {currentTimeMs : UInt64} :
     validateAggregateInCommittee config checks seen store statuses signed index currentTimeMs =
         .ok accept ↔
-      ∃ root state active shuffled committee participants,
+      ∃ root headState state active shuffled committee participants,
         Serialization.Ssz.SszType.hashTreeRoot signed.message.aggregate.data = .ok root ∧
         isNonStrictSuperset (seen.aggregateBitsFor (aggregateKey fork root index))
           signed.message.aggregate.aggregationBits.bits.toList = false ∧
@@ -196,6 +197,9 @@ theorem validateAggregateInCommittee_eq_accept_iff_exists_of_pq (pq : .pq ≤ fo
           seen.aggregatorEpochs ∧
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blocks ∧
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blockStates ∧
+        store.headState config fork checks = .ok headState ∧
+        index <
+          getCommitteeCountPerSlot config headState signed.message.aggregate.data.target.epoch ∧
         voteTimeOutcome config fork store signed.message.aggregate.data.slot currentTimeMs
           "aggregate slot is from a future slot"
           "aggregate epoch is not current or previous epoch" = .ok accept ∧
@@ -242,20 +246,20 @@ theorem validateAggregateInCommittee_eq_accept_iff_exists_of_pq (pq : .pq ≤ fo
     ignoreUnless_eq_accept, rejectUnless_eq_accept, votedBlockOutcome_eq_accept,
     aggregateSignaturesOutcome_eq_accept_iff_exists_of_pq pq]
   constructor
-  · rintro ⟨root, rootOf, fresh, newEpoch, ⟨known, hasState⟩, _, clock, rfl, inEpoch, state,
-      head, inRange, ⟨active, shuffled⟩, shuffleOf, committee, committeeOf, size, participants,
-      participantsOf, nonempty, rest⟩
-    exact ⟨root, state, active, shuffled, committee, participants, rootOf, by simpa using fresh,
-      by simpa using newEpoch, known, hasState, clock, by simpa using inEpoch, head,
-      by simpa using inRange, shuffleOf, committeeOf, by simpa using size, participantsOf,
-      by simpa using nonempty, rest⟩
-  · rintro ⟨root, state, active, shuffled, committee, participants, rootOf, fresh, newEpoch,
-      known, hasState, clock, inEpoch, head, inRange, shuffleOf, committeeOf, size,
-      participantsOf, nonempty, rest⟩
+  · rintro ⟨root, rootOf, fresh, newEpoch, ⟨known, hasState⟩, headState, headOf, inHead, _,
+      clock, rfl, inEpoch, state, head, inRange, ⟨active, shuffled⟩, shuffleOf, committee,
+      committeeOf, size, participants, participantsOf, nonempty, rest⟩
+    exact ⟨root, headState, state, active, shuffled, committee, participants, rootOf,
+      by simpa using fresh, by simpa using newEpoch, known, hasState, headOf,
+      by simpa using inHead, clock, by simpa using inEpoch, head, by simpa using inRange,
+      shuffleOf, committeeOf, by simpa using size, participantsOf, by simpa using nonempty, rest⟩
+  · rintro ⟨root, headState, state, active, shuffled, committee, participants, rootOf, fresh,
+      newEpoch, known, hasState, headOf, inHead, clock, inEpoch, head, inRange, shuffleOf,
+      committeeOf, size, participantsOf, nonempty, rest⟩
     exact ⟨root, rootOf, by simpa using fresh, by simpa using newEpoch, ⟨known, hasState⟩,
-      accept, clock, rfl, by simpa using inEpoch, state, head, by simpa using inRange,
-      (active, shuffled), shuffleOf, committee, committeeOf, by simpa using size, participants,
-      participantsOf, by simpa using nonempty, rest⟩
+      headState, headOf, by simpa using inHead, accept, clock, rfl, by simpa using inEpoch,
+      state, head, by simpa using inRange, (active, shuffled), shuffleOf, committee, committeeOf,
+      by simpa using size, participants, participantsOf, by simpa using nonempty, rest⟩
 
 /-- From PQ an aggregate passes the checks of its aggregator and of its proof exactly when:
 
@@ -294,7 +298,8 @@ theorem aggregateSignaturesOutcome_eq_accept_iff_of_pq (pq : .pq ≤ fork)
 
 - no valid aggregate of the same data and committee sets every bit that it sets;
 - no valid aggregate of its aggregator for its target epoch was seen;
-- the block voted for is known and passed validation, and the clock allows its slot;
+- the block voted for is known and passed validation;
+- its committee index is below the count of the head state, and the clock allows its slot;
 - its target epoch is the epoch of its slot, and its committee index is below the count;
 - it has one bit per member of its committee, and one participant at least;
 - its aggregator is in the aggregation committee, and signed the message with leanXMSS;
@@ -307,12 +312,13 @@ The theorem needs every one, even those that a failed check skips. -/
 theorem validateAggregateInCommittee_eq_accept_iff_of_pq (pq : .pq ≤ fork)
     {seen : Seen} {store : Store preset} {statuses : PayloadStatuses}
     {signed : SignedAggregateAndProof preset fork} {index : CommitteeIndex} {currentTimeMs : UInt64}
-    {root : Root} {state : BeaconState preset fork} {time ancestry : ValidationResult}
+    {root : Root} {headState state : BeaconState preset fork} {time ancestry : ValidationResult}
     {active : Array ValidatorIndex} {shuffled : Array UInt64}
     {committee : Array ValidatorIndex} {participants : List ValidatorIndex}
     {members : AggregationCommittee} {aggregator : Validator} {byAggregator : Bool}
     {statements : Array XMSSAggregateStatement}
     (rootOf : Serialization.Ssz.SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
+    (headOf : store.headState config fork checks = .ok headState)
     (head : store.voteState config fork checks signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
     (clock : voteTimeOutcome config fork store signed.message.aggregate.data.slot currentTimeMs
@@ -347,6 +353,8 @@ theorem validateAggregateInCommittee_eq_accept_iff_of_pq (pq : .pq ≤ fork)
           seen.aggregatorEpochs ∧
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blocks ∧
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blockStates ∧
+        index <
+          getCommitteeCountPerSlot config headState signed.message.aggregate.data.target.epoch ∧
         time = accept ∧
         signed.message.aggregate.data.target.epoch =
           computeEpochAtSlot preset signed.message.aggregate.data.slot ∧
@@ -357,8 +365,8 @@ theorem validateAggregateInCommittee_eq_accept_iff_of_pq (pq : .pq ≤ fork)
         checks.xmss.verifyAggregates statements ⟨(signed.message.proof pq).data⟩ = true ∧
         ancestry = accept := by
   rw [validateAggregateInCommittee_eq_accept_iff_exists_of_pq pq]
-  simp [rootOf, head, clock, shuffleOf, committeeOf, participantsOf, membersOf, found, signedOf,
-    statementsOf, ancestryOf]
+  simp [rootOf, headOf, head, clock, shuffleOf, committeeOf, participantsOf, membersOf, found,
+    signedOf, statementsOf, ancestryOf]
 
 /-- From PQ an aggregate is accepted on its topic exactly when:
 

@@ -69,6 +69,13 @@ def get_custody_groups(node_id: int, custody_group_count: int, name: str = "main
     return _native.consensus_get_custody_groups(name, node_id, custody_group_count)
 
 
+def get_sampling_columns(
+    node_id: int, custody_group_count: int, name: str = "mainnet"
+) -> list[int]:
+    """The columns a node samples at least, at each slot, or ConsensusError if the search fails."""
+    return _native.consensus_get_sampling_columns(name, node_id, custody_group_count)
+
+
 def compute_columns_for_custody_group(custody_group: int, name: str = "mainnet") -> list[int]:
     """The columns of a custody group, or ConsensusError for a group out of range."""
     return _native.consensus_compute_columns_for_custody_group(name, custody_group)
@@ -535,12 +542,20 @@ def reqresp_is_valid_response(
     items: ResponseItems,
     name: str = "mainnet",
     genesis_validators_root: bytes | None = None,
+    config: dict[str, Any] | None = None,
 ) -> bool:
     """Whether the items of a response are valid for the SSZ request of a protocol ID at a fork."""
     # The root of the genesis validators counts only for light clients, whose digests it sets.
+    # The configuration of the name holds, with the replacements that `config` gives.
     native_items: list[tuple[int | bytes, ...]] = list(items)
     return _native.consensus_reqresp_response_valid(
-        name, fork, protocol, request, native_items, genesis_validators_root
+        name,
+        config,
+        fork,
+        protocol,
+        request,
+        native_items,
+        genesis_validators_root,
     )
 
 
@@ -1028,6 +1043,32 @@ def fork_choice(
     # A "fast_confirmation" step, with data None, runs the fast confirmation of the slot.
     return _native.consensus_fork_choice(
         name, fork, anchor_state, anchor_block, list(steps), verify, config
+    )
+
+
+def fork_choice_with_sampling(
+    node_id: int,
+    custody_group_count: int,
+    name: str,
+    fork: str,
+    anchor_state: bytes,
+    anchor_block: bytes,
+    steps: Sequence[ForkChoiceStep],
+    verify: bool = True,
+    # `Any`, because `dict` is invariant in its values.
+    config: dict[str, Any] | None = None,
+) -> list[list[StepRead | ForkChoiceError | None]]:
+    """Replay a Fulu fork choice case that also requires each sampling column of a node."""
+    return _native.consensus_fork_choice_with_sampling(
+        node_id,
+        custody_group_count,
+        name,
+        fork,
+        anchor_state,
+        anchor_block,
+        list(steps),
+        verify,
+        config,
     )
 
 
@@ -1740,6 +1781,7 @@ def api_prefer_local_v3(
 def api_capped_bid_value(bid: dict[str, Any]) -> int:
     """The Gwei value of a candidate bid, its execution payment capped, saturated at 2**64 - 1."""
     # A bid has the keys signer, value, execution_payment and terms.
+    # It also has the keys fee_recipient, gas_limit and parent_gas_limit of its payload.
     # Its terms have the keys builder_pubkeys, max_execution_payment, min_bid, builder_boost_factor.
     return _native.consensus_api_capped_bid_value(bid)
 
@@ -1749,10 +1791,15 @@ def api_bid_accepted(bid: dict[str, Any]) -> bool:
     return _native.consensus_api_bid_accepted(bid)
 
 
-def api_select_payload(local_value: int, bids: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
+def api_select_payload(
+    fee_recipient: bytes, target_gas_limit: int, local_value: int, bids: Sequence[dict[str, Any]]
+) -> dict[str, Any] | None:
     """The bid that the v4 block production rule commits to, or None for the local payload."""
+    # Only a bid that pays the fee recipient and steps its gas limit toward the target competes.
     # The local value is in Wei, as the execution layer gives it; bid values are in Gwei.
-    return _native.consensus_api_select_payload(local_value, list(bids))
+    return _native.consensus_api_select_payload(
+        fee_recipient, target_gas_limit, local_value, list(bids)
+    )
 
 
 def api_builder_config_terms(data: bytes, slot: int) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -1917,6 +1964,17 @@ def api_post(
     # A pool answer is 200, or 400 with the failed items and the reasons of gossip.
     # A publish answer is 200 if integrated, 202 if broadcast only, 400 if refused at position 0.
     # Each event is the name of its event stream topic and the text of its JSON data.
+
+    inputs = []
+    for request in requests:
+        match request:
+            case (time, endpoint, items):
+                inputs.append((time, endpoint, list(items)))
+            case (time, endpoint, items, level):
+                inputs.append((time, endpoint, list(items), level))
+            case _:
+                # Let Lean reject a request that is not a sequence of three or four fields.
+                inputs.append(request)
     return _native.consensus_api_post(
         name,
         fork,
@@ -1924,12 +1982,7 @@ def api_post(
         anchor_block,
         list(blocks or []),
         finalized,
-        [
-            (request[0], request[1], list(request[2]))
-            if len(request) == 3
-            else (request[0], request[1], list(request[2]), request[3])
-            for request in requests
-        ],
+        inputs,
         config,
         verify,
     )
@@ -2475,6 +2528,7 @@ __all__ = [
     "parameters",
     "ConsensusError",
     "get_custody_groups",
+    "get_sampling_columns",
     "get_custody_column_bits",
     "compute_columns_for_custody_group",
     "ssz_static",
@@ -2622,6 +2676,7 @@ __all__ = [
     "ForkChoiceError",
     "ForkChoiceStep",
     "fork_choice",
+    "fork_choice_with_sampling",
     "ApiQuery",
     "ApiAnswer",
     "ApiRead",

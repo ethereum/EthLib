@@ -24,7 +24,7 @@ public section
 namespace EthLib.Cryptography.Bls.Exports
 
 open EthLib.Exports (FromPy LawfulPy PlainPy Result ExportError ToPy fromPy toPy toResult)
-open EthLib.Base (packBytes exactBytes?)
+open EthLib.Base (bytesOfVector exactBytes?)
 
 open EthLib.Cryptography.Bls.Constants
 open EthLib.Cryptography.Bls
@@ -125,7 +125,7 @@ def ethAggregatePubkeysExport
     (pubkeys : Array ByteArray) : Result ByteArray := do
   let pubkeys ← toResult none (pubkeys.mapM readPubkey)
   let pk ← toResult none (ethAggregatePubkeys pubkeys)
-  return packBytes pk.bytes
+  return bytesOfVector pk.bytes
 
 @[export eth_bls_fast_aggregate_verify]
 def ethFastAggregateVerifyExport
@@ -197,14 +197,14 @@ The point at infinity is accepted in its one canonical encoding. -/
 def decodeG1Export (bytes : ByteArray) : Result ByteArray := do
   let p ← toResult none (readG1 bytes)
   if !G1.inSubgroup p then toResult (ε := BlsError) none (.error .notInSubgroup)
-  return packBytes (G1.compress p)
+  return bytesOfVector (G1.compress p)
 
 /-- A compressed `G2` point, decoded, checked in the subgroup, and compressed again. -/
 @[export eth_bls_decode_g2]
 def decodeG2Export (bytes : ByteArray) : Result ByteArray := do
   let p ← toResult none (readG2 bytes)
   if !G2.inSubgroup p then toResult (ε := BlsError) none (.error .notInSubgroup)
-  return packBytes (G2.compress p)
+  return bytesOfVector (G2.compress p)
 
 /-! ## Keys and the group `G1`
 
@@ -234,7 +234,7 @@ The key is secret, and this function does not run in constant time. -/
 @[export eth_bls_sk_to_pk]
 def skToPkExport (secretKey : ByteArray) : Result ByteArray := do
   let sk ← toResult none (SecretKey.fromBytes secretKey)
-  return packBytes (skToPk sk).bytes
+  return bytesOfVector (skToPk sk).bytes
 
 /-- A compressed `G1` point, decoded without the subgroup check, and compressed again.
 
@@ -244,7 +244,7 @@ The point at infinity is accepted only in its canonical encoding. -/
 @[export eth_bls_bytes48_to_g1]
 def bytes48ToG1Export (point : ByteArray) : Result ByteArray := do
   let p ← toResult none (readG1 point)
-  return packBytes (G1.compress p)
+  return bytesOfVector (G1.compress p)
 
 /-- The sum of two compressed `G1` points of the curve, compressed, with no subgroup check.
 
@@ -253,7 +253,7 @@ An input that is not the 48-byte compressed encoding of a point of the curve is 
 def g1AddExport (lhs rhs : ByteArray) : Result ByteArray := do
   let p ← toResult none (readG1 lhs)
   let q ← toResult none (readG1 rhs)
-  return packBytes (G1.compress (p + q))
+  return bytesOfVector (G1.compress (p + q))
 
 /-- The negation of a compressed `G1` point of the curve, compressed, with no subgroup check.
 
@@ -261,7 +261,7 @@ An input that is not the 48-byte compressed encoding of a point of the curve is 
 @[export eth_bls_g1_neg]
 def g1NegExport (point : ByteArray) : Result ByteArray := do
   let p ← toResult none (readG1 point)
-  return packBytes (G1.compress (-p))
+  return bytesOfVector (G1.compress (-p))
 
 /-! ## Hash to curve
 

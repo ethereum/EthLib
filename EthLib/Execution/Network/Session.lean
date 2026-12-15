@@ -6,9 +6,9 @@ public import EthLib.Execution.Network.Message
 /-!
 # `Execution.Network.Session`
 
-The rules of an eth session, from [`caps/eth.md`][eth], and when snap may run beside it.
+The rules of an eth session, from [`execution/eth.md`][eth], and when snap may run beside it.
 
-[eth]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md
+[eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md
 
 The ban on the broadcast of a blob transaction comes from [EIP-4844][eip-4844].
 
@@ -21,6 +21,10 @@ The source leaves some reactions open, and the session decides none of them:
 - a snap message on a connection without eth is only flagged, by the check of shared capabilities;
 - a peer that sends a transaction twice, or back to this node, is accepted;
 - a peer that sends a blob transaction in Transactions, against that ban, is accepted.
+
+The session also turns a should of Transaction Exchange into a rule.
+
+No Transactions message holds a transaction that the peer announced before it.
 -/
 
 @[expose] public section
@@ -59,10 +63,27 @@ structure EthSession where
   sentTxs : List Hash32
   /-- The hashes of the transactions the peer sent in Transactions or PooledTransactions. -/
   receivedTxs : List Hash32
+  /-- The hashes of the transactions the peer announced in NewPooledTransactionHashes.
+
+  A node should never send a transaction back to a peer that it can determine already knows of it.
+
+  The section Transaction Exchange recommends this, and an announcement shows that knowledge.
+
+  The session keeps every announced hash; the source says a node usually remembers recent ones.
+  -/
+  announcedTxs : List Hash32
 
 /-- The session at its start, before any message, on a negotiated version. -/
 def EthSession.init (version : EthVersion) : EthSession :=
-  ⟨version, none, false, [], [], []⟩
+  ⟨version, none, false, [], [], [], []⟩
+
+/-- The hashes that this node sent, and that the peer sent or announced.
+
+The hashes that this node announced are not among them.
+
+They sit in a search tree, so each test costs a logarithm. -/
+def EthSession.knownTxs (session : EthSession) : Std.TreeSet Hash32 :=
+  Std.TreeSet.ofList (session.sentTxs ++ session.receivedTxs ++ session.announcedTxs)
 
 /-- What a node does with a message that the session accepts. -/
 inductive EthVerdict where
@@ -131,6 +152,13 @@ def transactionHashes (fork : Fork) : Message → List Hash32
   | transactions txs | pooledTransactions _ txs => txs.map (wireHash fork)
   | _ => []
 
+/-- The hashes that a NewPooledTransactionHashes message announces.
+
+Every other message announces none. -/
+def announcedHashes : Message → List Hash32
+  | newPooledTransactionHashes a => a.lists.2.2
+  | _ => []
+
 end Message
 
 /--
@@ -187,11 +215,15 @@ def receiveEth (s : Schedule) (number timestamp : Nat) (fork : Fork) (session : 
             pure (session.pending.eraseP (Message.answers · m))
           else throw (.unsolicited i)
       -- The transactions that the peer sent join the received ones.
+      --
+      -- The hashes that the peer announced join the announced ones.
       return ({ session with
-        pending, receivedTxs := session.receivedTxs ++ m.transactionHashes fork }, .accept)
+          pending
+          receivedTxs := session.receivedTxs ++ m.transactionHashes fork
+          announcedTxs := session.announcedTxs ++ m.announcedHashes }, .accept)
 
 /--
-The session after this node sends the message `m`, or none when the node must not send it.
+The session after this node sends the message `m`, or none when the session refuses the send.
 
 The head of this node is at the fork `fork`.
 
@@ -208,11 +240,13 @@ def sendEth (fork : Fork) (session : EthSession) (m : Message) : Option EthSessi
   | _, false => none
   -- Transactions (0x02): at least one new transaction, no resend, no relay back and no blob.
   --
+  -- Transaction Exchange: none that the peer announced either; the source says should here.
+  --
   -- A hash twice in one message counts as a resend; the hashes then count as sent.
   | .transactions txs, true =>
     let hashes := m.transactionHashes fork
-    -- The hashes sent and received so far, in a search tree, so each test costs a logarithm.
-    let known := Std.TreeSet.ofList (session.sentTxs ++ session.receivedTxs)
+    -- The hashes sent, received and announced so far.
+    let known := session.knownTxs
     -- The message is checked for a repeat in one pass.
     if hashes ≠ [] ∧ (firstRepeated hashes).isNone ∧ hashes.all (!known.contains ·) ∧
         -- EIP-4844: a node must not automatically broadcast a blob transaction.
@@ -225,16 +259,20 @@ def sendEth (fork : Fork) (session : EthSession) (m : Message) : Option EthSessi
   | .pooledTransactions .., true =>
     some { session with sentTxs := session.sentTxs ++ m.transactionHashes fork }
   -- A request joins the pending ones; any other message passes, NewBlock and NewBlockHashes too.
+  --
+  -- NewPooledTransactionHashes passes too, even with a hash that the peer knows.
+  --
+  -- The source prefers more hashes to a nonce gap, and fixes no set of hashes to leave out.
   | _, true =>
     if m.isRequest then some { session with pending := session.pending ++ [m] } else some session
 
 /-- Whether these shared capabilities, with their first IDs, meet the eth requirement of snap.
 
-`caps/snap.md` calls snap a dependent satellite of eth, in [Relation to eth][rel].
+`execution/snap.md` calls snap a dependent satellite of eth, in [Relation to eth][rel].
 
 So snap needs some version of eth among the shared capabilities.
 
-[rel]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#relation-to-eth
+[rel]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#relation-to-eth
 -/
 def snapAllowed (offsets : List (Capability × Nat)) : Bool :=
   offsets.any fun entry => entry.1.name == ETH_NAME
@@ -258,6 +296,11 @@ def EthEvent.sentHashes (fork : Fork) : EthEvent → List Hash32
 def EthEvent.receivedHashes (fork : Fork) : EthEvent → List Hash32
   | .sent _ => []
   | .received m => m.transactionHashes fork
+
+/-- The hashes that the peer announces in an event; a sent event announces none. -/
+def EthEvent.announcedHashes : EthEvent → List Hash32
+  | .sent _ => []
+  | .received m => m.announcedHashes
 
 /-- The session after the events in turn, or none when one is refused or rejected.
 

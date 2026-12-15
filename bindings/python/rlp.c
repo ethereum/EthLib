@@ -1,5 +1,6 @@
 /* RLP wrappers around the `eth_rlp_*` Lean exports. */
 #include "wrappers.h"
+#include "constructor_tags.h"
 
 /* ---- Lean externs ----------------------------------------------------- */
 
@@ -22,19 +23,13 @@ eth_rlp_decode_as(
 
 /* ---- Items ------------------------------------------------------------ */
 
-/* An item is a byte string (constructor 0) or a list of items (constructor 1).
- *
- * Each constructor holds one object field.
- *
- * A Lean list is the scalar 0 when empty, and otherwise a cell (constructor 1) of a head and a tail. */
-
 /* The Lean item of a Python `bytes` or list of items, or NULL with an exception set. */
 static lean_object*
 item_of_py(
   PyObject* obj
 ) {
   if (PyBytes_Check(obj)) {
-    lean_object* item = lean_alloc_ctor(0, 1, 0);
+    lean_object* item = lean_alloc_ctor(ETH_RLP_BYTES, 1, 0);
     lean_ctor_set(item, 0,
       mk_bytearray((const uint8_t*) PyBytes_AS_STRING(obj), PyBytes_GET_SIZE(obj)));
     return item;
@@ -51,7 +46,7 @@ item_of_py(
     return NULL;
   }
   /* Build the list from its last element, so each cell takes the list after it. */
-  lean_object* list = lean_box(0);
+  lean_object* list = lean_box(ETH_LIST_NIL);
   for (Py_ssize_t i = PyTuple_GET_SIZE(items); i > 0; i--) {
     lean_object* child = item_of_py(PyTuple_GET_ITEM(items, i - 1));
     if (!child) {
@@ -60,14 +55,14 @@ item_of_py(
       Py_DECREF(items);
       return NULL;
     }
-    lean_object* cell = lean_alloc_ctor(1, 2, 0);
+    lean_object* cell = lean_alloc_ctor(ETH_LIST_CONS, 2, 0);
     lean_ctor_set(cell, 0, child);
     lean_ctor_set(cell, 1, list);
     list = cell;
   }
   Py_LeaveRecursiveCall();
   Py_DECREF(items);
-  lean_object* item = lean_alloc_ctor(1, 1, 0);
+  lean_object* item = lean_alloc_ctor(ETH_RLP_LIST, 1, 0);
   lean_ctor_set(item, 0, list);
   return item;
 }
@@ -94,7 +89,7 @@ static PyObject*
 py_of_item(
   lean_object* item
 ) {
-  if (lean_obj_tag(item) == 0) return py_of_bytes(lean_ctor_get(item, 0));
+  if (lean_obj_tag(item) == ETH_RLP_BYTES) return py_of_bytes(lean_ctor_get(item, 0));
   size_t capacity = 16;
   size_t depth = 0;
   open_list* stack = PyMem_New(open_list, capacity);
@@ -104,6 +99,7 @@ py_of_item(
   stack[depth++] = (open_list) { top, lean_ctor_get(item, 0) };
   for (;;) {
     open_list* current = &stack[depth - 1];
+    /* The empty list has no fields, so Lean passes it as a scalar. */
     if (lean_is_scalar(current->cell)) {
       /* The list is whole: it becomes the last item of the list below it, or the result. */
       PyObject* whole = current->out;
@@ -119,7 +115,7 @@ py_of_item(
     }
     lean_object* child = lean_ctor_get(current->cell, 0);
     current->cell = lean_ctor_get(current->cell, 1);
-    if (lean_obj_tag(child) == 0) {
+    if (lean_obj_tag(child) == ETH_RLP_BYTES) {
       PyObject* bytes = py_of_bytes(lean_ctor_get(child, 0));
       if (!bytes) goto fail;
       int appended = PyList_Append(current->out, bytes);
@@ -152,7 +148,7 @@ static PyObject*
 except_into_pyitem(
   lean_object* result
 ) {
-  if (lean_obj_tag(result) == 0) {
+  if (lean_obj_tag(result) == ETH_EXCEPT_ERROR) {
     raise_lean_error(result, RLP_ERROR);
     return NULL;
   }

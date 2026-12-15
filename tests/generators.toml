@@ -194,7 +194,7 @@ source = "tests/consensus/deposit_pubkey/README.md"
 
 [generators."NIST CAVS"]
 computes = "the Cryptographic Algorithm Validation System of NIST"
-version = "the version in each file header: SHA-256 and SHA-512 short and long messages 11.0, SHA-256 and SHA-512 Monte Carlo 11.1, AES ECB 11.1, AES-GCM 14.0"
+version = "the version in each file header: SHA-256 and SHA-512 short and long messages 11.0, SHA-256 and SHA-512 Monte Carlo 11.1, SHAKE256 19.0, AES ECB 11.1, AES-GCM 14.0"
 source = "the header of each .rsp file"
 
 [generators."python-mnemonic"]
@@ -406,7 +406,7 @@ checked = "remote-signing-api at 514525c holds no generator code, its workflows 
 [[directories."tests/consensus/beacon_api"]]
 cases = ["**"]
 generator = "not established"
-checked = "beacon-APIs at 9341b5c holds no program that writes the OpenAPI document or the types files, and the README names none"
+checked = "beacon-APIs at 64763d4 holds no program that writes the OpenAPI document or the types files, and the README names none"
 
 [[directories."tests/cryptography/bls"]]
 cases = ["sign/**", "verify/**", "aggregate/**", "fast_aggregate_verify/**", "aggregate_verify/**"]
@@ -471,6 +471,10 @@ cases = ["**"]
 generator = "NIST CAVS"
 
 [[directories."bindings/python/tests/sha512/cavp"]]
+cases = ["**"]
+generator = "NIST CAVS"
+
+[[directories."bindings/python/tests/shake256/cavp"]]
 cases = ["**"]
 generator = "NIST CAVS"
 
@@ -880,7 +884,7 @@ computes = "BLS12-381 signatures and points, alt_bn128 points and pairings, secp
 
 [runtime.oracles.hashlib]
 package = "python"
-computes = "SHA-256 and BLAKE2b digests, PBKDF2 and scrypt"
+computes = "SHA-256 and BLAKE2b digests, SHAKE256 outputs, PBKDF2 and scrypt"
 
 [runtime.oracles.hmac]
 package = "python"

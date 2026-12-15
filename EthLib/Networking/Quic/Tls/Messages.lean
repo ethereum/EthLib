@@ -67,7 +67,7 @@ def repeatedKind (extensions : List Extension) : CodePoint :=
 /-- Read an extension block, preserving its order and rejecting duplicate types (§4.3). -/
 def readExtensions (minimum : Nat) : Reader (List Extension) := do
   -- `Extension extensions<minimum..2^16-1>;`, with the floor of the enclosing message.
-  let extensions ← items 2 minimum 65535 readExtension
+  let extensions ← prefixedEntries 2 minimum 65535 readExtension
   -- §4.3: no extension type twice in the block.
   --
   -- EthLib names the first repeated type in its own error, where §4.3 names no alert.
@@ -81,7 +81,7 @@ def encodeExtensions (minimum : Nat) (extensions : List Extension) :
   Base.ensure (uniqueExtensions extensions = true)
     (.duplicateExtension (repeatedKind extensions))
   -- `Extension extensions<minimum..2^16-1>;`, in the caller's order.
-  encodeItems 2 minimum 65535 encodeExtension extensions
+  encodePrefixedEntries 2 minimum 65535 encodeExtension extensions
 
 /-- The ClientHello fields whose values are not fixed by RFC 9846 §4.2.2.
 
@@ -152,7 +152,8 @@ def Message.type : Message → UInt8
 /-- Encode a list of two-byte identifiers without narrowing their values. -/
 def encodeCodePoints (width minimum maximum : Nat) (values : List CodePoint) :
     Except Error (List UInt8) :=
-  encodeItems width minimum maximum (fun n => .ok ((Base.ByteOrder.toBE 2 n.val).toList)) values
+  encodePrefixedEntries width minimum maximum
+    (fun n => .ok ((Base.ByteOrder.toBE 2 n.val).toList)) values
 
 /-- Read a certificate entry, keeping its DER bytes opaque (§4.5.1). -/
 def readCertificateEntry : Reader CertificateEntry := do
@@ -209,7 +210,7 @@ def encodeBody (hashLength : Nat) : Message → Except Error (List UInt8)
     -- `opaque certificate_request_context<0..2^8-1>;`.
     let context ← encodeBlob 1 0 255 certificate.context.data.toList
     -- `CertificateEntry certificate_list<0..2^24-1>;`.
-    return context ++ (← encodeItems 3 0 (2 ^ 24 - 1)
+    return context ++ (← encodePrefixedEntries 3 0 (2 ^ 24 - 1)
       encodeCertificateEntry certificate.entries)
   -- §4.5.2: `SignatureScheme algorithm;`, then `opaque signature<0..2^16-1>;`.
   | .certificateVerify algorithm signature => do
@@ -236,7 +237,7 @@ def readBody (hashLength : Nat) (kind : UInt8) : Reader Message := do
     -- `opaque legacy_session_id<0..32>;`, kept for the check of RFC 9001 §8.4 by the caller.
     let session ← blob 1 0 32
     -- `CipherSuite cipher_suites<2..2^16-2>;`, unrecognized suites kept.
-    let suites ← items 2 2 65534 codePoint
+    let suites ← prefixedEntries 2 2 65534 codePoint
     -- `opaque legacy_compression_methods<1..2^8-1>;`.
     --
     -- §4.2.2: in TLS 1.3 this vector MUST contain exactly one byte, set to zero.
@@ -278,7 +279,8 @@ def readBody (hashLength : Nat) (kind : UInt8) : Reader Message := do
     -- `opaque certificate_request_context<0..2^8-1>;`.
     let context ← blob 1 0 255
     -- `CertificateEntry certificate_list<0..2^24-1>;`, each entry in the X509 form.
-    return .certificate ⟨context.toByteArray, ← items 3 0 (2 ^ 24 - 1) readCertificateEntry⟩
+    return .certificate
+      ⟨context.toByteArray, ← prefixedEntries 3 0 (2 ^ 24 - 1) readCertificateEntry⟩
   -- The certificate verify, type 15, §4.5.2.
   | 15 =>
     -- `SignatureScheme algorithm;`, unrecognized schemes kept.

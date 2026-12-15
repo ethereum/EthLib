@@ -3,11 +3,12 @@ module
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Execution.Evm.Call.MessageCall
 public import EthLib.Execution.Proofs.Evm.Interpreter
+public import EthLib.Execution.Proofs.State.Tracker
 
 /-!
 # Proofs: `Evm.Call.MessageCall`
 
-The theorems below state how a message and a creation end.
+The theorems below state how a creation starts, and how a message and a creation end.
 
 They cover the writes, the logs, the refunds, the touches, the gas and the errors.
 
@@ -286,6 +287,20 @@ theorem SameWrites.getStorage {tx snapshot : TransactionState}
     tx.getStorage address key = snapshot.getStorage address key := by
   simp only [TransactionState.getStorage, h.storageWrites, h.storageClears, hp]
 
+/-- The end of a message either rolls back a frame that failed, or keeps a frame with no error.
+
+A rollback puts back the writes of the snapshot, and after a revert it rolls back the state gas. -/
+theorem rollbackOnError_cases (snapshot : TransactionState) (evm : Evm fork Meter) :
+    (evm.error.isSome = true ∧ rollbackOnError snapshot evm =
+        { evm with
+          state := evm.state.restoreTxState snapshot
+          gas := if evm.error = some .revert then GasMeter.rollback evm.gas else evm.gas }) ∨
+      (evm.error = none ∧ rollbackOnError snapshot evm = evm) := by
+  unfold rollbackOnError
+  split
+  · exact .inl ⟨‹_›, rfl⟩
+  · exact .inr ⟨Option.not_isSome_iff_eq_none.mp ‹_›, rfl⟩
+
 /-- A message that fails leaves the writes of the transaction as they were before it.
 
 Only the record of the created accounts may differ. -/
@@ -299,10 +314,9 @@ theorem processMessage_sameWrites_of_error [LawfulGasMeter Meter] {message : Mes
   have hval := congrArg Subtype.val rolled
   simp only at hval
   subst hval
-  unfold rollbackOnError at failed ⊢
-  split
+  rcases rollbackOnError_cases state ended.val with ⟨-, hr⟩ | ⟨hn, hr⟩ <;> rw [hr] at failed ⊢
   · exact sameWrites_restoreTxState _ _
-  · simp_all
+  · simp [hn] at failed
 
 /-- A message that fails ends with a state that rolls back to the state it started from.
 
@@ -318,10 +332,9 @@ theorem processMessage_state_of_error [LawfulGasMeter Meter] {message : Message 
   have hval := congrArg Subtype.val rolled
   simp only at hval
   subst hval
-  unfold rollbackOnError at failed ⊢
-  split
+  rcases rollbackOnError_cases state ended.val with ⟨-, hr⟩ | ⟨hn, hr⟩ <;> rw [hr] at failed ⊢
   · exact ⟨_, rfl⟩
-  · simp_all
+  · simp [hn] at failed
 
 /-- A message ends with at most the execution gas it was given. -/
 theorem gasLeft_processMessage_le [LawfulGasMeter Meter] {message : Message fork}
@@ -359,7 +372,7 @@ theorem incorporateChild_of_success {caller child : Evm fork Meter} (ok : child.
         caller.substate.logs ++ child.substate.logs ∧
       (incorporateChild fork caller child).substate.refundCounter =
         caller.substate.refundCounter + child.substate.refundCounter := by
-  simp [incorporateChild, ok]
+  simp [incorporateChild_eq, ok]
 
 /-- A message that fails passes on no log, no refund, no account to delete and no access. -/
 theorem incorporateChild_of_error {caller child : Evm fork Meter} (failed : child.error.isSome) :
@@ -370,7 +383,7 @@ theorem incorporateChild_of_error {caller child : Evm fork Meter} (failed : chil
       after.substate.accessedAddresses = caller.substate.accessedAddresses ∧
       after.substate.accessedStorageKeys = caller.substate.accessedStorageKeys := by
   have : child.error.isNone = false := by cases h : child.error <;> simp_all
-  simp [incorporateChild, this]
+  simp [incorporateChild_eq, this]
 
 omit [GasMeter Meter] in
 /-- Outside Spurious Dragon to Paris, a failed message leaves the touched accounts alone. -/
@@ -385,6 +398,72 @@ theorem touchedOnError_of_outside {caller child : Evm fork Meter}
     revert h1 h2 outside
     cases fork <;> decide
   · rfl
+
+/-! ## The start of a message -/
+
+/-- Before Paris, a message starts from the state with its target touched.
+
+From Paris, it starts from the state it is sent from. -/
+theorem startState_cases (message : Message fork) (state : TransactionState) :
+    (fork < .paris ∧
+        startState fork message state = state.touchAccount message.currentTarget) ∨
+      (.paris ≤ fork ∧ startState fork message state = state) := by
+  unfold startState
+  split
+  · exact .inl ⟨‹_›, rfl⟩
+  · exact .inr ⟨Nat.le_of_not_lt ‹_›, rfl⟩
+
+/-! ## The start of a creation -/
+
+/-- A successful start of a creation wipes the storage of its address and records it as created.
+
+From Spurious Dragon, it then raises the nonce of the address.
+
+Before Spurious Dragon, it stops after the record. -/
+theorem prepareCreation_eq_ok {state prepared : TransactionState} {address : Address}
+    (h : prepareCreation fork state address = .ok prepared) :
+    (.spuriousDragon ≤ fork ∧
+        ((state.destroyStorage address).markAccountCreated address).incrementNonce fork address =
+          .ok prepared) ∨
+      (fork < .spuriousDragon ∧
+        prepared = (state.destroyStorage address).markAccountCreated address) := by
+  unfold prepareCreation at h
+  split at h
+  · exact .inl ⟨‹_›, Base.mapError_ok_iff.mp h⟩
+  · cases h
+    exact .inr ⟨Nat.gt_of_not_le ‹_›, rfl⟩
+
+/-- From Spurious Dragon, the start of a creation raises the nonce of the wiped address. -/
+theorem incrementNonce_eq_of_prepareCreation (hfork : .spuriousDragon ≤ fork)
+    {state prepared : TransactionState} {address : Address}
+    (h : prepareCreation fork state address = .ok prepared) :
+    ((state.destroyStorage address).markAccountCreated address).incrementNonce fork address =
+      .ok prepared := by
+  rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨hlt, -⟩
+  · exact h
+  · exact absurd hfork (Nat.not_le_of_lt hlt)
+
+/-- From Spurious Dragon, the start of a creation gives its address a nonce. -/
+theorem nonce_prepareCreation (hfork : .spuriousDragon ≤ fork) {target : Address}
+    {state prepared : TransactionState} (hp : prepareCreation fork state target = .ok prepared) :
+    1 ≤ (prepared.getAccount target).nonce := by
+  have hinc := incrementNonce_eq_of_prepareCreation hfork hp
+  rw [(TransactionState.getAccount_incrementNonce hinc).1]
+  exact Nat.succ_le_of_lt (Nat.succ_pos _)
+
+/-- The start of a creation never fails: a raise of a nonce always succeeds. -/
+theorem prepareCreation_ne_error {state : TransactionState} {address : Address}
+    {e : EvmError} : prepareCreation fork state address ≠ .error e := by
+  unfold prepareCreation
+  dsimp only
+  split
+  · obtain ⟨_, h⟩ := TransactionState.incrementNonce_isOk fork
+      ((state.destroyStorage address).markAccountCreated address) address
+    rw [h]
+    nofun
+  · nofun
+
+/-! ## Errors that abort the run -/
 
 /-- An error of the state aborts the run. -/
 private theorem aborts_of_mapError_state {α : Type} {x : Except State.StateError α}
@@ -439,10 +518,7 @@ theorem aborts_of_process_eq_error [LawfulGasMeter Meter] (n : Nat) :
     refine ⟨call, fun state substate meter held e h => ?_⟩
     rw [processCreateMessage_unfold] at h
     rcases bind_eq_error h with hp | ⟨prepared, -, h⟩
-    · unfold prepareCreation at hp
-      split at hp
-      · exact aborts_of_mapError_state hp
-      · cases hp
+    · exact absurd hp prepareCreation_ne_error
     · rcases bind_eq_error h with hm | ⟨⟨evm, used⟩, -, h⟩
       · exact call _ _ _ _ _ hm
       · split at h

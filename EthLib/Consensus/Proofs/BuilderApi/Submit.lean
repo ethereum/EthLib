@@ -62,7 +62,7 @@ private theorem advanceSlots_genesisTime :
     obtain ⟨run, rfl⟩ := advanceSlot_steps nextOk
     show run.epoched.genesisTime = state.genesisTime
     rw [← (frame_processSlot run.cachedOk).genesisTime]
-    rcases epochIfLast_cases run.epochedOk with ⟨-, epoch⟩ | ⟨-, same⟩
+    rcases processEpochIfLastSlot_cases run.epochedOk with ⟨-, epoch⟩ | ⟨-, same⟩
     · obtain ⟨_, justifiedOk, frame⟩ := processEpoch_frame epoch
       exact frame.genesisTime.trans (processJustificationAndFinalization_keeps justifiedOk).1
     · rw [same]

@@ -250,11 +250,12 @@ theorem Valid.transactionInfo_inclusion {v : ChainView} {checkSeal : Bool}
   obtain ⟨sender, hash, hs, -, rfl⟩ := BlockRecord.transactionInfo_eq_ok.mp h
   obtain ⟨hashes, state, body, before, next, hrec, hdao, hstart, hbefore, hnext⟩ :=
     hv.applyTransaction_at hi htx (.inr (Transactions.recoverSender_not_frame hs))
-  obtain ⟨inc, -, hinc, -⟩ := Blocks.applyTransaction_eq_ok hnext
-  obtain ⟨run, rfl⟩ := checkInclusion_steps hinc
-  refine ⟨hashes, state, body, before, _, hrec, hdao, hstart, hbefore, hinc, ?_, ?_⟩
-  · exact Except.ok.inj (hs.symm.trans run.senderOk)
-  · simp only [BlockRecord.baseFee_eq_baseFeeOf _ v.config hashes
+  obtain ⟨txRun, -⟩ := Blocks.applyTransaction_steps hnext
+  obtain ⟨run, hrun⟩ := checkInclusion_steps txRun.includedOk
+  refine ⟨hashes, state, body, before, _, hrec, hdao, hstart, hbefore, txRun.includedOk, ?_, ?_⟩
+  · rw [hrun]
+    exact Except.ok.inj (hs.symm.trans run.senderOk)
+  · simp only [hrun, BlockRecord.baseFee_eq_baseFeeOf _ v.config hashes
       (v.chainAt i (by omega)).parentFork none v.verifiers]
 
 end EthLib.Execution.Rpc.ChainView

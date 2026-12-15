@@ -231,12 +231,17 @@ def processSlashings (state : BeaconState preset fork) :
 
 /-- The state after the reset of the votes on the deposit contract.
 
-The step exists only before Heze, which removes the votes. -/
+The step exists only before Heze, which removes the votes.
+
+It fails when the next epoch overflows, or else when a period has no epoch. -/
 def processEth1DataReset (_before : fork < .hegota) (state : BeaconState preset fork) :
     Except TransitionError (BeaconState preset fork) := do
-  -- The votes restart when `(e + 1) mod EPOCHS_PER_ETH1_VOTING_PERIOD = 0`, for the epoch `e`.
+  -- The next epoch `e + 1`, for the current epoch `e`.
   let nextEpoch ← liftAccessor (liftArith (addChecked (getCurrentEpoch state) 1))
-  if nextEpoch % preset.EPOCHS_PER_ETH1_VOTING_PERIOD = 0 then
+  -- A period of no epoch is a division by zero.
+  if preset.EPOCHS_PER_ETH1_VOTING_PERIOD = 0 then throw (.accessor (.arith .divisionByZero))
+  -- The votes restart when `(e + 1) mod EPOCHS_PER_ETH1_VOTING_PERIOD = 0`.
+  else if nextEpoch % preset.EPOCHS_PER_ETH1_VOTING_PERIOD = 0 then
     return { state with eth1DataVotes := fun _ => ⟨#[], by simp⟩ }
   else return state
 
@@ -279,7 +284,7 @@ def updateEffectiveBalance (state : BeaconState preset fork) (index : Nat) :
   let balance ← liftAccessor (getBalanceAt state index)
   -- The largest effective balance is that of the fork and, from Electra, of the credentials.
   let effectiveBalance ← updatedEffectiveBalance preset
-    (withdrawalMaxEffectiveBalance preset fork validator) balance validator.effectiveBalance
+    (maxEffectiveBalanceAtFork preset fork validator) balance validator.effectiveBalance
   liftAccessor (state.setValidatorAt index { validator with effectiveBalance })
 
 /-- The state after the update of the effective balances.
@@ -325,28 +330,44 @@ def appendHistoricalRoot (roots : SszList Root preset.HISTORICAL_ROOTS_LIMIT.toN
 
 /-- Before Capella: the state after the historical roots update.
 
-From Capella the summaries of the spans take its place. -/
+From Capella the summaries of the spans take its place.
+
+It fails when the next epoch overflows, or else when a span has no epoch.
+
+Otherwise it fails when the next epoch starts a span and the list is full. -/
 def processHistoricalRootsUpdate (state : BeaconState preset fork) (_before : fork < .shapella) :
     Except TransitionError (BeaconState preset fork) := do
-  -- For the current epoch `e`, a span joins the history when `e + 1` is a multiple of its epochs.
-  --
-  -- A span has `floor(SLOTS_PER_HISTORICAL_ROOT / SLOTS_PER_EPOCH)` epochs.
+  -- The next epoch `e + 1`, for the current epoch `e`.
   let nextEpoch ← liftAccessor (liftArith (addChecked (getCurrentEpoch state) 1))
-  if nextEpoch % (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH) = 0 then
+  -- A span has `floor(SLOTS_PER_HISTORICAL_ROOT / SLOTS_PER_EPOCH)` epochs.
+  --
+  -- A span of no epoch is a division by zero.
+  if preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH = 0 then
+    throw (.accessor (.arith .divisionByZero))
+  -- A span joins the history when `e + 1` is a multiple of its epochs.
+  else if nextEpoch % (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH) = 0 then
     -- The root of the batch of its block roots and state roots joins the historical roots.
     let batch : HistoricalBatch preset := ⟨state.blockRoots, state.stateRoots⟩
     let root ← liftSsz (hashTreeRoot batch)
     return { state with historicalRoots := ← appendHistoricalRoot state.historicalRoots root }
   else return state
 
-/-- From Capella: the state after the historical summaries update. -/
+/-- From Capella: the state after the historical summaries update.
+
+It fails when the next epoch overflows, or else when a span has no epoch.
+
+Otherwise it fails when the next epoch starts a span and the list is full. -/
 def processHistoricalSummariesUpdate (state : BeaconState preset fork)
     (capella : .shapella ≤ fork) : Except TransitionError (BeaconState preset fork) := do
-  -- For the current epoch `e`, a span joins the history when `e + 1` is a multiple of its epochs.
-  --
-  -- A span has `floor(SLOTS_PER_HISTORICAL_ROOT / SLOTS_PER_EPOCH)` epochs.
+  -- The next epoch `e + 1`, for the current epoch `e`.
   let nextEpoch ← liftAccessor (liftArith (addChecked (getCurrentEpoch state) 1))
-  if nextEpoch % (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH) = 0 then
+  -- A span has `floor(SLOTS_PER_HISTORICAL_ROOT / SLOTS_PER_EPOCH)` epochs.
+  --
+  -- A span of no epoch is a division by zero.
+  if preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH = 0 then
+    throw (.accessor (.arith .divisionByZero))
+  -- A span joins the history when `e + 1` is a multiple of its epochs.
+  else if nextEpoch % (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH) = 0 then
     -- The root of its block roots and the root of its state roots join the summaries, as one entry.
     let summary : HistoricalSummary :=
       ⟨← liftSsz (hashTreeRoot state.blockRoots), ← liftSsz (hashTreeRoot state.stateRoots)⟩

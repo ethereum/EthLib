@@ -65,7 +65,7 @@ theorem builderFrame_initiateValidatorExit {index : ValidatorIndex}
   have removed : BuilderFrame state (removeValidatorPqRegistration state index) :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   refine removed.trans (BuilderFrame.trans ?_ (builderFrame_setValidator set))
-  unfold exitQueue at queue
+  unfold exitEpochAndUpdateChurnAtFork at queue
   split at queue
   · -- The result is a pair, so the equation is taken apart by its components.
     obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps queue
@@ -80,16 +80,8 @@ theorem builderFrame_addValidatorToRegistry {pubkey withdrawalCredentials amount
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
       .ok after) :
     BuilderFrame state after := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  split at computed
-  · cases computed
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · cases computed
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok computed
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Keeping the builder fields and the two slots satisfies the laws of the epoch steps. -/
 private theorem builderEpochFrameLaws : EpochFrameLaws (@BuilderFrame preset fork)
@@ -138,7 +130,7 @@ theorem processEpoch_builderSplit {gloas : .glamsterdam ≤ fork}
   have justifiedFrame : BuilderFrame state justified := by
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok justifiedOk
     · exact BuilderFrame.refl _
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    · have rest := weighJustificationAndFinalization_frame weighed
       exact ⟨by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest],
         by rw [← rest]⟩
   have rotated : BuilderFrame rooted (processParticipationFlagUpdates rooted altair) :=
@@ -184,7 +176,7 @@ theorem advanceSlot_builderSplit {gloas : .glamsterdam ≤ fork}
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   refine ⟨run.next, run.cached, run.next_toNat, run.cachedOk,
     builderFrame_processSlot run.cachedOk, ?_⟩
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · obtain ⟨pending, paid, pendingOk, before, paidOk, tail⟩ :=
       processEpoch_builderSplit (gloas := gloas) epochedOk
     exact .inr ⟨boundary, pending, paid, pendingOk, before, paidOk, tail.withSlot run.next⟩

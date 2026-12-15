@@ -108,6 +108,17 @@ theorem gindexDepth_zero : gindexDepth 0 = .error (.notAGindex 0) :=
   -- Zero cannot name a tree node because it carries no leading root bit.
   rfl
 
+/-- An index of two or more has its level as its branch length. -/
+theorem gindexLength_of_two {index : Nat} (two : 2 ≤ index) :
+    gindexLength index = .ok (Nat.log2 index) := by
+  -- Neither refusal applies: the index names a node, and that node is below the root.
+  have upper := (gindexDepth_bounds (index := index) (by omega)).2
+  have positive : Nat.log2 index ≠ 0 := by
+    intro zero
+    rw [zero] at upper
+    omega
+  simp [gindexLength, gindexDepth, show ¬ index < 1 by omega, positive, bind, Except.bind]
+
 /-- A request naming no index is refused, since it would check nothing. -/
 theorem rejectRelated_empty : rejectRelated [] = .error .emptyRequest :=
   -- With no claimed position, verification would establish nothing about the root.

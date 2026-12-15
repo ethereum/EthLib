@@ -401,7 +401,7 @@ The comment above each line gives the size and the order of the field that the l
 /-- Encode one layer's signature: 1156 bytes on a lower layer, 1188 on the top one. -/
 def encodeLayerSignature {layer : Layer} (sig : LayerSignature layer) : ByteArray :=
   -- The counter `BE_32(c)`, a big-endian 32-bit word: 4 bytes.
-  packBytes (toByte COUNTER_LEN sig.counter.toNat)
+  bytesOfVector (toByte COUNTER_LEN sig.counter.toNat)
     -- The 64 chain values, in chain order: 1024 bytes.
     ++ packDigests sig.chainValues
     -- The `h` siblings, from the leaf up to the root: `16 h` bytes.
@@ -754,8 +754,10 @@ uv run --no-sync python -m unittest discover -s scripts
 
 A test expects an exception through `raises` of `bindings/python/tests/raising.py`, which matches the whole message.
 Where the decoder computes a number from malformed bytes, `raises_shape` matches the whole message with any number at each `{n}` of its template.
-`scripts/check_raises.py` fails on any other use of `pytest.raises`, except a bare call in a function that `scripts/check_raises_allowlist.txt` lists with its reason.
-It also fails on a template with `|`, `.*`, a brace or a backslash outside `{n}`.
+`scripts/check_raises.py` fails on any other use of `pytest.raises`, except a bare call in the body of a function that `scripts/check_raises_allowlist.txt` lists with its reason.
+A bare call is `pytest.raises` with one positional argument, the expected exception, and no keyword.
+The list names the function with each enclosing class and function, as in `Runner.run_case`.
+`scripts/check_raises.py` also fails on a template with `|`, `.*`, a brace or a backslash outside `{n}`.
 
 A test may pass an argument of a type that the stub does not admit, to check what the extension does with it at run time.
 It silences the type checker on the one line that the checker reports, with `# ty: ignore[<rule>]` naming the reported rule.

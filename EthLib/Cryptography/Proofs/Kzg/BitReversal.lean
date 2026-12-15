@@ -1,6 +1,8 @@
 module
 
 public import EthLib.Cryptography.Kzg.BitReversal
+import Mathlib.Data.List.FinRange
+import EthLib.Base.Proofs.Toolchain.NatPower2
 
 /-!
 # Proofs: bit reversal
@@ -73,38 +75,74 @@ theorem reverseBits_reverseBits {n k : Nat} (h : n < 2 ^ k) :
     exact (Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le h
       (Nat.pow_le_pow_right (by omega) (Nat.le_of_not_lt hi)))).symm
 
-/-- `bitReversalPermutation` preserves size. -/
-theorem size_bitReversalPermutation {α : Type _} [Inhabited α]
-    (seq : Array α) :
-    (bitReversalPermutation seq).size = seq.size := by
+/-- The sizes the permutation takes are exactly zero and the powers of two. -/
+theorem isBitReversalSize_iff {n : Nat} :
+    IsBitReversalSize n ↔ n = 0 ∨ ∃ k, n = 2 ^ k := by
+  by_cases h0 : n = 0
+  · subst h0
+    exact ⟨fun _ => .inl rfl, fun _ => by decide⟩
+  · rw [IsBitReversalSize, Nat.and_sub_one_eq_zero_iff_isPowerOfTwo h0,
+      Base.Toolchain.Nat.isPowerOfTwo_iff]
+    exact ⟨Or.inr, fun h => h.resolve_left h0⟩
+
+/-- The permutation keeps the size. -/
+theorem size_bitReversalPermutation {α : Type _} (seq : Array α)
+    {hseq : IsBitReversalSize seq.size} :
+    (bitReversalPermutation seq hseq).size = seq.size := by
   simp [bitReversalPermutation]
 
-/-- Element `i` of `bitReversalPermutation seq` is element `reverseBits i seq.size` of `seq`. -/
+/-- Equal inputs have equal permutations, whatever the proofs of their sizes. -/
+theorem bitReversalPermutation_congr {α : Type _} {a b : Array α} (hab : a = b)
+    (ha : IsBitReversalSize a.size) (hb : IsBitReversalSize b.size) :
+    bitReversalPermutation a ha = bitReversalPermutation b hb := by
+  subst hab; rfl
+
+/-- Element `i` of the permutation is the element of the input at the reversed index. -/
 theorem getElem_bitReversalPermutation {α : Type _} [Inhabited α]
-    (seq : Array α) (i : Nat) (h : i < (bitReversalPermutation seq).size) :
-    (bitReversalPermutation seq)[i] = seq[reverseBits i seq.size]! := by
+    (seq : Array α) {hseq : IsBitReversalSize seq.size} (i : Nat)
+    (h : i < (bitReversalPermutation seq hseq).size) :
+    (bitReversalPermutation seq hseq)[i] = seq[reverseBits i seq.size]! := by
   have hi : i < seq.size := by simpa [bitReversalPermutation] using h
   rw [getElem!_pos seq _ (reverseBits_lt i (by omega))]
   simp [bitReversalPermutation]
 
-/-- `bitReversalPermutation` is an involution on arrays whose size is a power of two.
+/-- At a size the permutation takes, reversing an index below the size twice gives it back. -/
+theorem reverseBits_reverseBits_of_isBitReversalSize {n i : Nat} (hn : IsBitReversalSize n)
+    (hi : i < n) : reverseBits (reverseBits i n) n = i := by
+  obtain h0 | ⟨k, rfl⟩ := isBitReversalSize_iff.mp hn
+  · omega
+  · exact reverseBits_reverseBits hi
 
-This is the claim of its docstring. -/
+/-- The permutation is an involution: applied twice, it gives back the input. -/
 theorem bitReversalPermutation_bitReversalPermutation {α : Type _}
-    [Inhabited α] (seq : Array α) {k : Nat} (hsize : seq.size = 2 ^ k) :
-    bitReversalPermutation (bitReversalPermutation seq) = seq := by
+    [Inhabited α] (seq : Array α) (hseq : IsBitReversalSize seq.size) :
+    bitReversalPermutation (bitReversalPermutation seq hseq)
+      (by rwa [size_bitReversalPermutation]) = seq := by
   apply Array.ext
   · rw [size_bitReversalPermutation, size_bitReversalPermutation]
   · intro i h1 h2
-    have hrev : reverseBits i seq.size < seq.size := by
-      rw [hsize]; exact reverseBits_lt_two_pow i k
-    have hback : reverseBits (reverseBits i seq.size) seq.size = i := by
-      rw [hsize]; exact reverseBits_reverseBits (hsize ▸ h2)
+    have hrev : reverseBits i seq.size < seq.size := reverseBits_lt i (by omega)
     rw [getElem_bitReversalPermutation _ i h1, size_bitReversalPermutation,
-      getElem!_pos (bitReversalPermutation seq) (reverseBits i seq.size)
+      getElem!_pos (bitReversalPermutation seq hseq) (reverseBits i seq.size)
         (by rwa [size_bitReversalPermutation]),
       getElem_bitReversalPermutation seq (reverseBits i seq.size)
         (by rwa [size_bitReversalPermutation]),
-      hback, getElem!_pos seq i h2]
+      reverseBits_reverseBits_of_isBitReversalSize hseq h2, getElem!_pos seq i h2]
+
+/-- The output holds the entries of the input, each as often, in another order. -/
+theorem bitReversalPermutation_perm {α : Type _} (seq : Array α)
+    (hseq : IsBitReversalSize seq.size) :
+    (bitReversalPermutation seq hseq).toList.Perm seq.toList := by
+  -- Reversing the bits of an index is a bijection of the indices, as it is an involution.
+  let rev : Fin seq.size → Fin seq.size := fun i =>
+    ⟨reverseBits i.val seq.size, reverseBits_lt _ (Nat.lt_of_le_of_lt (Nat.zero_le _) i.isLt)⟩
+  have hrev : Function.Involutive rev := fun i =>
+    Fin.ext (reverseBits_reverseBits_of_isBitReversalSize hseq i.isLt)
+  have hperm := Equiv.Perm.ofFn_comp_perm hrev.toPerm (fun i : Fin seq.size => seq[i])
+  have hself : List.ofFn (fun i : Fin seq.size => seq[i]) = seq.toList := by
+    rw [← Array.toList_ofFn]
+    exact congrArg Array.toList (Array.ext' (by simp))
+  rw [hself] at hperm
+  simpa [bitReversalPermutation, rev, Function.comp_def] using hperm
 
 end EthLib.Cryptography.Kzg.BitReversal

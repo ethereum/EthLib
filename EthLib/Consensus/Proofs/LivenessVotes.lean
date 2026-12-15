@@ -139,8 +139,11 @@ private theorem mem_currentTarget {fork : Fork} {state : BeaconState preset fork
   have member : index ∈ activeIndices :=
     (getActiveValidatorIndicesChecked_ok checked).symm ▸ active
   obtain ⟨entry, listed, step⟩ := exists_mem_of_mapM_ok entriesOk member
-  simp only [ite_true, read, getValidator_eq_ok_iff.mpr found, bind, Except.bind,
-    Except.ok.injEq] at step
+  simp only [ite_true, read] at step
+  -- The read succeeds, so the flag index is below 8.
+  split at step
+  · cases step
+  simp only [getValidator_eq_ok_iff.mpr found, bind, Except.bind, Except.ok.injEq] at step
   subst step
   simp only [List.mem_map, List.mem_filter]
   exact ⟨_, ⟨listed, by simp [set, clean]⟩, rfl⟩
@@ -224,8 +227,10 @@ theorem targetIndices_of_votesGatheredWith (valid : config.CommitteeCountsValid 
     rw [List.size_toArray]
     exact Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ (Nat.mul_pos countPos positive))
       shuffleRoom
-  have small := le_of_computeCommittee sizeFits firstCommittee
-  rw [List.size_toArray] at small
+  -- The shuffle of the epoch has a value, so it bounds the active validators or has no round.
+  obtain ⟨_, _, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee firstOk
+  have small := length_getActiveValidatorIndices_le_of_attesterShuffle shuffleOk
+  have rounds := shuffleRoundCount_le_of_attesterShuffle shuffleOk
   -- The epoch ends at the slot of the state, so its slots fit in 64 bits.
   have slotsFit : ((getCurrentEpoch state).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64 := by
     have split := Nat.div_add_mod (state.slot.toNat + 1) preset.SLOTS_PER_EPOCH.toNat
@@ -239,7 +244,7 @@ theorem targetIndices_of_votesGatheredWith (valid : config.CommitteeCountsValid 
   obtain ⟨slot, position, committee, slotEpoch, positionLt, committeeOk, inCommittee⟩ :=
     exists_mem_getBeaconCommittee valid indicesFit seedOk
       (fun zero => by rw [zero] at positive; exact absurd positive (by decide)) slotsFit small
-      shuffleRoom epochActive
+      rounds shuffleRoom epochActive
   refine List.mem_toFinset.mpr (mem_currentTarget altair participating epochActive
     (unslashed index isHonest) ?_)
   by_cases lateSlot :
@@ -457,7 +462,8 @@ private theorem ChainStep.insideKept
       apply inside
       rw [← run.next_toNat]
       simpa only [UInt64.toNat_mod, UInt64.toNat_zero] using congrArg UInt64.toNat zero
-    have kept := Except.ok.inj ((epochIfLast_of_inside notFirst).symm.trans run.epochedOk)
+    have kept := Except.ok.inj
+      ((processEpochIfLastSlot_of_inside notFirst).symm.trans run.epochedOk)
     have due : upgradeDue config ⟨m.fork, advanced⟩ = false := by
       apply upgradeDue_of_not_first
       rw [advancedEq]

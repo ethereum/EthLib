@@ -32,7 +32,7 @@ def byte (what : String) (j : Json) : Read UInt8 := do
   if digits.size = 0 ∨ digits.size > 2 then reject s!"{what}: not one or two hex digits" else
   let mut value : UInt8 := 0
   for c in digits do
-    match hexValue false c with
+    match asciiHexValue false c with
     | some d => value := 16 * value + d
     | none => reject s!"{what}: not a hex digit"
   return value
@@ -70,7 +70,17 @@ def uintDecimalJson (n : Nat) : Json := .str (String.ofList (Nat.toDigits 10 n))
 /-- The answer of a method that finds nothing: the JSON `null`. -/
 def notFound : Json := .null
 
-/-- The ratio `num / den` as a JSON number, rounded down to `places` decimal places.
+/-- The mantissa and places of `digits * 10^-places` without the trailing zeros of its fraction.
+
+The integer part keeps its zeros: the places stop at zero. -/
+def dropTrailingZeros (digits places : Nat) : Nat × Nat :=
+  match places with
+  | 0 => (digits, 0)
+  -- A last digit of zero leaves the value unchanged with one place fewer.
+  | places + 1 => if digits % 10 = 0 then dropTrailingZeros (digits / 10) places
+    else (digits, places + 1)
+
+/-- The ratio `num / den` as a JSON number, rounded down to `places` places, no trailing zero.
 
 A numerator above the denominator counts as the denominator, so the number lies from 0 to 1.
 
@@ -78,34 +88,35 @@ A denominator of 0 gives 0. -/
 def ratioJson (places num den : Nat) : Json :=
   -- The schema: a number from 0 to 1, with no count of digits, so the count is a parameter.
   let digits := min num den * 10 ^ places / den
-  -- A value of 0 is written `0`.
+  -- The writer keeps every place, so the trailing zeros go first.
   --
-  -- At 18 places, the writer of numbers would print `0.e-8`, which is not JSON.
-  if digits = 0 then .num 0 else .num ⟨(digits : Nat), places⟩
+  -- One half is `0.5`, and 0 and 1 have no point.
+  let (mantissa, exponent) := dropTrailingZeros digits places
+  .num ⟨(mantissa : Nat), exponent⟩
 
 /-- Four bytes. -/
-def bytes4 (what : String) (j : Json) : Read (Vector UInt8 4) := fixed what 4 j
+def bytes4 (what : String) (j : Json) : Read (Vector UInt8 4) := fixedBytes what 4 j
 
 /-- Eight bytes. -/
-def bytes8 (what : String) (j : Json) : Read (Vector UInt8 8) := fixed what 8 j
+def bytes8 (what : String) (j : Json) : Read (Vector UInt8 8) := fixedBytes what 8 j
 
 /-- Sixteen bytes. -/
-def bytes16 (what : String) (j : Json) : Read (Vector UInt8 16) := fixed what 16 j
+def bytes16 (what : String) (j : Json) : Read (Vector UInt8 16) := fixedBytes what 16 j
 
 /-- Thirty-two bytes. -/
-def bytes32 (what : String) (j : Json) : Read (Vector UInt8 32) := fixed what 32 j
+def bytes32 (what : String) (j : Json) : Read (Vector UInt8 32) := fixedBytes what 32 j
 
 /-- Forty-eight bytes. -/
-def bytes48 (what : String) (j : Json) : Read (Vector UInt8 48) := fixed what 48 j
+def bytes48 (what : String) (j : Json) : Read (Vector UInt8 48) := fixedBytes what 48 j
 
 /-- Sixty-five bytes. -/
-def bytes65 (what : String) (j : Json) : Read (Vector UInt8 65) := fixed what 65 j
+def bytes65 (what : String) (j : Json) : Read (Vector UInt8 65) := fixedBytes what 65 j
 
 /-- Ninety-six bytes. -/
-def bytes96 (what : String) (j : Json) : Read (Vector UInt8 96) := fixed what 96 j
+def bytes96 (what : String) (j : Json) : Read (Vector UInt8 96) := fixedBytes what 96 j
 
 /-- Two hundred and fifty-six bytes. -/
-def bytes256 (what : String) (j : Json) : Read (Vector UInt8 256) := fixed what 256 j
+def bytes256 (what : String) (j : Json) : Read (Vector UInt8 256) := fixedBytes what 256 j
 
 /-- A storage slot: at most 64 lowercase hex digits, read as a number on 32 big-endian bytes. -/
 def bytesMax32 (what : String) (j : Json) : Read Bytes32 := do
@@ -114,12 +125,12 @@ def bytesMax32 (what : String) (j : Json) : Read Bytes32 := do
   if digits.size > 64 then reject s!"{what}: more than 64 hex digits" else
   let mut value := 0
   for c in digits do
-    match hexValue false c with
+    match asciiHexValue false c with
     | some d => value := 16 * value + d.toNat
     | none => reject s!"{what}: not a hex digit"
   return Base.ByteOrder.toBE 32 value
 
 /-- A hash of 32 bytes. -/
-def hash32 (what : String) (j : Json) : Read Hash32 := fixed what 32 j
+def hash32 (what : String) (j : Json) : Read Hash32 := fixedBytes what 32 j
 
 end EthLib.Execution.Rpc

@@ -38,7 +38,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 def slashedCaps (x : ForkedBeaconState preset) : Nat :=
   (x.state.validators.data.toList.map fun v =>
     if v.slashed && decide (getCurrentEpoch x.state < v.withdrawableEpoch) then
-      (withdrawalMaxEffectiveBalance preset x.fork v).toNat
+      (maxEffectiveBalanceAtFork preset x.fork v).toNat
     else 0).sum
 
 /-- The effective stake of the validators slashed at `u` and not yet withdrawable at its epoch. -/
@@ -111,7 +111,7 @@ theorem slashedStake_le_of_slot {g x s t : ForkedBeaconState preset}
     rfl
   have capsSum : slashedCaps x = ∑ i ∈ Finset.range ts.length, (xs[i]?.map fun v =>
       if v.slashed && decide (getCurrentEpoch x.state < v.withdrawableEpoch) then
-        (withdrawalMaxEffectiveBalance preset x.fork v).toNat
+        (maxEffectiveBalanceAtFork preset x.fork v).toNat
       else 0).getD 0 := by
     refine Eq.trans ?_ (Finset.sum_subset (Finset.range_subset_range.mpr grows) ?_)
     · show (xs.map _).sum = _

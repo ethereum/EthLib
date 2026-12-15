@@ -164,15 +164,15 @@ theorem topicPeers_nodup {s : RouterState} (h : (s.peerTopics.map (·.1)).Nodup)
 
 section Graft
 
-variable (p : GossipsubParameters) (backoffMs now : Nat) (src : PeerId) (s : RouterState)
-  (out : Out) (g : Graft)
+variable (p : GossipsubParameters) (pruneBackoffS : UInt64) (backoffMs now : Nat) (src : PeerId)
+  (negative : Bool) (s : RouterState) (out : RouterOutput) (g : Graft)
 
-/-- The four things that a GRAFT does: answer a PRUNE, extend a backoff, nothing, or join. -/
+/-- The five cases of a GRAFT: three kinds of PRUNE, nothing, or a join. -/
 private theorem graft_cases :
-    (src ∈ s.explicit ∧ receiveGraft p backoffMs now src (s, out) g =
+    (src ∈ s.explicit ∧ receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g =
       (s, { out with control := out.control ++ [(src, pruneOf g.topicId 0)] })) ∨
     (src ∉ s.explicit ∧ g.topicId ∈ s.topics ∧ now < backoffEnd s.backoff g.topicId src ∧
-      receiveGraft p backoffMs now src (s, out) g =
+      receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g =
       ({ s with
           mesh := setPeers s.mesh g.topicId ((peersOf s.mesh g.topicId).filter (· != src))
           backoff := setBackoff s.backoff g.topicId src
@@ -183,13 +183,19 @@ private theorem graft_cases :
           events := out.events ++ (src, .graftInBackoff g.topicId) ::
             if src ∈ peersOf s.mesh g.topicId then [(src, .prune g.topicId)] else [] })) ∨
     (src ∉ s.explicit ∧ (g.topicId ∉ s.topics ∨ ¬ now < backoffEnd s.backoff g.topicId src) ∧
-      receiveGraft p backoffMs now src (s, out) g = (s, out)) ∨
+      receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g = (s, out)) ∨
     (src ∉ s.explicit ∧ g.topicId ∈ s.topics ∧ ¬ now < backoffEnd s.backoff g.topicId src ∧
-      src ∉ peersOf s.mesh g.topicId ∧
+      src ∉ peersOf s.mesh g.topicId ∧ negative = false ∧
       ((peersOf s.mesh g.topicId).length < p.D_high ∨ src ∈ s.outbound) ∧
-      receiveGraft p backoffMs now src (s, out) g =
+      receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g =
       ({ s with mesh := setPeers s.mesh g.topicId (peersOf s.mesh g.topicId ++ [src]) },
-        { out with events := out.events ++ [(src, .graft g.topicId)] })) := by
+        { out with events := out.events ++ [(src, .graft g.topicId)] })) ∨
+    (src ∉ s.explicit ∧ g.topicId ∈ s.topics ∧ ¬ now < backoffEnd s.backoff g.topicId src ∧
+      src ∉ peersOf s.mesh g.topicId ∧ negative = true ∧
+      receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g =
+      ({ s with
+          backoff := extendBackoff s.backoff g.topicId src (now + pruneBackoffS.toNat * 1000) },
+        { out with control := out.control ++ [(src, pruneOf g.topicId pruneBackoffS)] })) := by
   by_cases h1 : src ∈ s.explicit
   · exact Or.inl ⟨h1, by simp [receiveGraft, h1]⟩
   by_cases h2' : g.topicId ∉ s.topics
@@ -199,43 +205,54 @@ private theorem graft_cases :
   · exact Or.inr (Or.inl ⟨h1, h2, h3, by simp [receiveGraft, h1, h2, h3]⟩)
   by_cases h4 : src ∈ peersOf s.mesh g.topicId
   · exact Or.inr (Or.inr (Or.inl ⟨h1, Or.inr h3, by simp [receiveGraft, h1, h2, h3, h4]⟩))
-  by_cases h5 : p.D_high ≤ (peersOf s.mesh g.topicId).length ∧ src ∉ s.outbound
-  · exact Or.inr (Or.inr (Or.inl ⟨h1, Or.inr h3, by simp [receiveGraft, h1, h2, h3, h4, h5]⟩))
-  · refine Or.inr (Or.inr (Or.inr ⟨h1, h2, h3, h4, ?_, ?_⟩))
-    · rcases Nat.lt_or_ge (peersOf s.mesh g.topicId).length p.D_high with h | h
-      · exact Or.inl h
-      · exact Or.inr (Classical.byContradiction fun h' => h5 ⟨h, h'⟩)
-    · simp [receiveGraft, h1, h2, h3, h4, h5]
+  cases hn : negative
+  · by_cases h5 : p.D_high ≤ (peersOf s.mesh g.topicId).length ∧ src ∉ s.outbound
+    · exact Or.inr (Or.inr (Or.inl ⟨h1, Or.inr h3, by simp [receiveGraft, h1, h2, h3, h4, h5]⟩))
+    · refine Or.inr (Or.inr (Or.inr (Or.inl ⟨h1, h2, h3, h4, rfl, ?_, ?_⟩)))
+      · rcases Nat.lt_or_ge (peersOf s.mesh g.topicId).length p.D_high with h | h
+        · exact Or.inl h
+        · exact Or.inr (Classical.byContradiction fun h' => h5 ⟨h, h'⟩)
+      · simp [receiveGraft, h1, h2, h3, h4, h5]
+  · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨h1, h2, h3, h4, rfl,
+      by simp [receiveGraft, h1, h2, h3, h4]⟩)))
 
 /-- A GRAFT keeps the topics, the explicit and outbound peers, the cache and the other outputs.
 
 It also keeps the fanout and the topics of the peers. -/
 private theorem graft_fields :
-    (receiveGraft p backoffMs now src (s, out) g).1.topics = s.topics ∧
-    (receiveGraft p backoffMs now src (s, out) g).1.explicit = s.explicit ∧
-    (receiveGraft p backoffMs now src (s, out) g).1.outbound = s.outbound ∧
-    (receiveGraft p backoffMs now src (s, out) g).1.mcache = s.mcache ∧
-    (receiveGraft p backoffMs now src (s, out) g).2.forward = out.forward ∧
-    (receiveGraft p backoffMs now src (s, out) g).2.delivered = out.delivered ∧
-    (receiveGraft p backoffMs now src (s, out) g).2.answers = out.answers ∧
-    (receiveGraft p backoffMs now src (s, out) g).1.seen = s.seen ∧
-    (receiveGraft p backoffMs now src (s, out) g).1.fanout = s.fanout ∧
-    (receiveGraft p backoffMs now src (s, out) g).1.peerTopics = s.peerTopics := by
-  rcases graft_cases p backoffMs now src s out g with
-    ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, _, _, h⟩ <;> simp [h]
+    (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.topics = s.topics ∧
+    (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.explicit =
+      s.explicit ∧
+    (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.outbound =
+      s.outbound ∧
+    (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.mcache = s.mcache ∧
+    (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).2.forward =
+      out.forward ∧
+    (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).2.delivered =
+      out.delivered ∧
+    (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).2.answers =
+      out.answers ∧
+    (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.seen = s.seen ∧
+    (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.fanout = s.fanout ∧
+    (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.peerTopics =
+      s.peerTopics := by
+  rcases graft_cases p pruneBackoffS backoffMs now src negative s out g with
+    ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, h⟩ <;> simp [h]
 
 /-- A GRAFT keeps the control messages already sent. -/
 private theorem graft_control_mono {x : PeerId × Control} (hx : x ∈ out.control) :
-    x ∈ (receiveGraft p backoffMs now src (s, out) g).2.control := by
-  rcases graft_cases p backoffMs now src s out g with
-    ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, _, _, h⟩ <;> simp [h, hx]
+    x ∈ (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).2.control := by
+  rcases graft_cases p pruneBackoffS backoffMs now src negative s out g with
+    ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, h⟩ <;>
+    simp [h, hx]
 
 /-- A GRAFT never shortens the backoff of its sender. -/
 private theorem graft_backoff_mono (t : String) :
     backoffEnd s.backoff t src ≤
-      backoffEnd (receiveGraft p backoffMs now src (s, out) g).1.backoff t src := by
-  rcases graft_cases p backoffMs now src s out g with
-    ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, e⟩
+      backoffEnd (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.backoff t
+        src := by
+  rcases graft_cases p pruneBackoffS backoffMs now src negative s out g with
+    ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩ | ⟨_, _, _, _, _, e⟩
   · simp [e]
   · rw [e]
     simp only [backoffEnd_setBackoff]
@@ -244,13 +261,19 @@ private theorem graft_backoff_mono (t : String) :
     · simp [h]
   · simp [e]
   · simp [e]
+  · rw [e]
+    by_cases h : t = g.topicId
+    · subst h
+      simp only [extendBackoff, backoffEnd_setBackoff, and_self, ↓reduceIte]
+      exact Nat.le_max_left _ _
+    · simp [extendBackoff, backoffEnd_setBackoff, h]
 
 /-- A GRAFT adds new control messages that carry no IWANT. -/
 private theorem graft_control_iwant {x : PeerId × Control}
-    (hx : x ∈ (receiveGraft p backoffMs now src (s, out) g).2.control) :
+    (hx : x ∈ (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).2.control) :
     x ∈ out.control ∨ x.2.iwant = [] := by
-  rcases graft_cases p backoffMs now src s out g with
-    ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, _, _, h⟩
+  rcases graft_cases p pruneBackoffS backoffMs now src negative s out g with
+    ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, h⟩
   · rw [h] at hx
     simp only [List.mem_append, List.mem_singleton] at hx
     rcases hx with hx | rfl
@@ -265,30 +288,20 @@ private theorem graft_control_iwant {x : PeerId × Control}
     exact Or.inl hx
   · rw [h] at hx
     exact Or.inl hx
-
-/-- A GRAFT moves an end of the backoff of its sender only above now. -/
-private theorem graft_step_backoff (t : String)
-    (h : backoffEnd (receiveGraft p backoffMs now src (s, out) g).1.backoff t src ≤ now) :
-    backoffEnd (receiveGraft p backoffMs now src (s, out) g).1.backoff t src =
-      backoffEnd s.backoff t src := by
-  rcases graft_cases p backoffMs now src s out g with
-    ⟨_, e⟩ | ⟨_, _, h3, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, e⟩
-  · simp [e]
-  · rw [e] at h ⊢
-    simp only [backoffEnd_setBackoff] at h ⊢
-    by_cases ht : t = g.topicId
-    · subst ht; simp at h; omega
-    · simp [ht]
-  · simp [e]
-  · simp [e]
+  · rw [h] at hx
+    simp only [List.mem_append, List.mem_singleton] at hx
+    rcases hx with hx | rfl
+    · exact Or.inl hx
+    · exact Or.inr rfl
 
 /-- A GRAFT whose sender is out of its backoff for a topic keeps its mesh or extends it. -/
 private theorem graft_step_sublist (t : String)
-    (h : backoffEnd (receiveGraft p backoffMs now src (s, out) g).1.backoff t src ≤ now) :
+    (h : backoffEnd
+      (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.backoff t src ≤ now) :
     (peersOf s.mesh t).Sublist
-      (peersOf (receiveGraft p backoffMs now src (s, out) g).1.mesh t) := by
-  rcases graft_cases p backoffMs now src s out g with
-    ⟨_, e⟩ | ⟨_, _, h3, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, e⟩
+      (peersOf (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.mesh t) := by
+  rcases graft_cases p pruneBackoffS backoffMs now src negative s out g with
+    ⟨_, e⟩ | ⟨_, _, h3, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩ | ⟨_, _, _, _, _, e⟩
   · simp [e]
   · rw [e] at h ⊢
     simp only [backoffEnd_setBackoff] at h
@@ -301,16 +314,17 @@ private theorem graft_step_sublist (t : String)
     by_cases ht : t = g.topicId
     · subst ht; simp
     · simp [ht]
+  · simp [e]
 
 /-- A GRAFT adds only its sender to a mesh, and only by the rules. -/
 private theorem graft_step_mesh (t : String) :
-    ∀ x ∈ peersOf (receiveGraft p backoffMs now src (s, out) g).1.mesh t,
+    ∀ x ∈ peersOf (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.mesh t,
       x ∈ peersOf s.mesh t ∨ (x = src ∧ t = g.topicId ∧ g.topicId ∈ s.topics ∧ src ∉ s.explicit ∧
-        backoffEnd s.backoff t src ≤ now ∧
+        backoffEnd s.backoff t src ≤ now ∧ negative = false ∧
         ((peersOf s.mesh t).length < p.D_high ∨ src ∈ s.outbound)) := by
   intro x hx
-  rcases graft_cases p backoffMs now src s out g with
-    ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨h1, h2, h3, h4, h5, e⟩
+  rcases graft_cases p pruneBackoffS backoffMs now src negative s out g with
+    ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨h1, h2, h3, h4, hn, h5, e⟩ | ⟨_, _, _, _, _, e⟩
   · left; simpa [e] using hx
   · left
     rw [e] at hx
@@ -327,16 +341,18 @@ private theorem graft_step_mesh (t : String) :
       simp only [↓reduceIte, List.mem_append, List.mem_singleton] at hx
       rcases hx with hx | rfl
       · exact Or.inl hx
-      · exact Or.inr ⟨rfl, rfl, h2, h1, by omega, h5⟩
+      · exact Or.inr ⟨rfl, rfl, h2, h1, by omega, hn, h5⟩
     · left; simpa [ht] using hx
+  · left; simpa [e] using hx
 
 /-- A GRAFT keeps each mesh free of a repeated peer.
 
 It needs no mesh to hold a peer twice before the GRAFT. -/
 private theorem graft_step_nodup (h : ∀ t, (peersOf s.mesh t).Nodup) (t : String) :
-    (peersOf (receiveGraft p backoffMs now src (s, out) g).1.mesh t).Nodup := by
-  rcases graft_cases p backoffMs now src s out g with
-    ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, h4, _, e⟩
+    (peersOf (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.mesh t).Nodup
+    := by
+  rcases graft_cases p pruneBackoffS backoffMs now src negative s out g with
+    ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, h4, _, _, e⟩ | ⟨_, _, _, _, _, e⟩
   · simpa [e] using h t
   · simp only [e, peersOf_setPeers]
     split
@@ -351,13 +367,15 @@ private theorem graft_step_nodup (h : ∀ t, (peersOf s.mesh t).Nodup) (t : Stri
       subst hab hb
       exact h4 ha
     · exact h t
+  · simpa [e] using h t
 
 /-- A GRAFT from an explicit peer, or in a backoff for a joined topic, is answered with a PRUNE. -/
 private theorem graft_prune
     (h : src ∈ s.explicit ∨ (g.topicId ∈ s.topics ∧ now < backoffEnd s.backoff g.topicId src)) :
-    ∃ b, (src, pruneOf g.topicId b) ∈ (receiveGraft p backoffMs now src (s, out) g).2.control := by
-  rcases graft_cases p backoffMs now src s out g with
-    ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨h1, h2, _⟩ | ⟨h1, h2, h3, _, _, e⟩
+    ∃ b, (src, pruneOf g.topicId b) ∈
+      (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).2.control := by
+  rcases graft_cases p pruneBackoffS backoffMs now src negative s out g with
+    ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨h1, h2, _⟩ | ⟨h1, h2, h3, _, _, _, e⟩ | ⟨h1, _, h3, _, _, _⟩
   · exact ⟨0, by simp [e]⟩
   · exact ⟨remainingSeconds now (backoffEnd s.backoff g.topicId src + backoffMs), by simp [e]⟩
   · rcases h with h | ⟨h3, h4⟩
@@ -368,14 +386,44 @@ private theorem graft_prune
   · rcases h with h | ⟨_, h⟩
     · exact absurd h h1
     · exact absurd h h3
+  · rcases h with h | ⟨_, h⟩
+    · exact absurd h h1
+    · exact absurd h h3
+
+/-- A GRAFT for another topic keeps the mesh of a topic and the backoff of its sender there. -/
+private theorem graft_other {t : String} (ht : g.topicId ≠ t) :
+    peersOf (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.mesh t =
+        peersOf s.mesh t ∧
+      backoffEnd (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.backoff t
+        src = backoffEnd s.backoff t src := by
+  rcases graft_cases p pruneBackoffS backoffMs now src negative s out g with
+    ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩ | ⟨_, _, _, _, _, e⟩ <;>
+    simp [e, peersOf_setPeers, backoffEnd_setBackoff, extendBackoff, Ne.symm ht]
+
+/-- A GRAFT from a peer with a negative score, for a joined topic, is answered with a PRUNE.
+
+The peer is not explicit, out of its backoff, and outside the mesh, where the GRAFT leaves it.
+
+The PRUNE carries the pruning backoff, and the backoff of the peer ends at now plus it or later.
+
+The GRAFT names no event. -/
+private theorem receiveGraft_negative (hn : negative = true) (hx : src ∉ s.explicit)
+    (ht : g.topicId ∈ s.topics) (hb : backoffEnd s.backoff g.topicId src ≤ now)
+    (hm : src ∉ peersOf s.mesh g.topicId) :
+    receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g =
+      ({ s with
+          backoff := extendBackoff s.backoff g.topicId src (now + pruneBackoffS.toNat * 1000) },
+        { out with control := out.control ++ [(src, pruneOf g.topicId pruneBackoffS)] }) := by
+  have hb' : ¬ now < backoffEnd s.backoff g.topicId src := Nat.not_lt.2 hb
+  simp [receiveGraft, hn, hx, ht, hb', hm]
 
 end Graft
 
 section Message
 
 variable (p : GossipsubParameters) (msgId : Message → MessageId)
-  (validate : Message → ValidationResult) (now : Nat) (src : PeerId) (s : RouterState) (out : Out)
-  (m : Message)
+  (validate : Message → ValidationResult) (now : Nat) (src : PeerId) (s : RouterState)
+  (out : RouterOutput) (m : Message)
 
 /-- A message changes only the caches, and adds only an accepted, new message to the outputs. -/
 private theorem message_step :
@@ -530,7 +578,8 @@ end Prune
 
 section Folds
 
-variable (p : GossipsubParameters) (backoffMs pruneBackoffMs now : Nat) (src : PeerId)
+variable (p : GossipsubParameters) (pruneBackoffS : UInt64) (backoffMs pruneBackoffMs now : Nat)
+  (src : PeerId) (negative : Bool)
 
 /-- The fold of the messages starts from any state, and sends no control message. -/
 private theorem message_fold (msgId : Message → MessageId)
@@ -547,7 +596,7 @@ private theorem message_fold (msgId : Message → MessageId)
         s0.seen.contains now (p.seen_ttl * 1000) (msgId y) = false ∧ validate y = .accept) ∧
     (l.foldl (receiveMessage p msgId validate now src) (s0, {})).2.control = [] ∧
     (l.foldl (receiveMessage p msgId validate now src) (s0, {})).2.answers = [] := by
-  have H := foldl_inv l (fun a : RouterState × Out =>
+  have H := foldl_inv l (fun a : RouterState × RouterOutput =>
     (∃ se mc, a.1 = { s0 with seen := se, mcache := mc } ∧
       ∀ id, s0.seen.contains now (p.seen_ttl * 1000) id = true →
         se.contains now (p.seen_ttl * 1000) id = true) ∧
@@ -587,8 +636,8 @@ private theorem message_fold (msgId : Message → MessageId)
   · rw [ha', ha]
 
 /-- The fold of the GRAFTs: what it keeps, what it adds to the mesh, and how a backoff grows. -/
-private theorem graft_fold (a1 : RouterState × Out) (l : List Graft) :
-    let a2 := l.foldl (receiveGraft p backoffMs now src) a1
+private theorem graft_fold (a1 : RouterState × RouterOutput) (l : List Graft) :
+    let a2 := l.foldl (receiveGraft p pruneBackoffS backoffMs now src negative) a1
     a2.1.topics = a1.1.topics ∧ a2.1.explicit = a1.1.explicit ∧ a2.1.outbound = a1.1.outbound ∧
     a2.1.mcache = a1.1.mcache ∧ a2.2.forward = a1.2.forward ∧ a2.2.delivered = a1.2.delivered ∧
     a2.2.answers = a1.2.answers ∧ (∀ x ∈ a1.2.control, x ∈ a2.2.control) ∧
@@ -596,10 +645,10 @@ private theorem graft_fold (a1 : RouterState × Out) (l : List Graft) :
     (∀ x ∈ a2.2.control, x ∈ a1.2.control ∨ x.2.iwant = []) ∧
     (∀ t, ∀ x ∈ peersOf a2.1.mesh t, x ∈ peersOf a1.1.mesh t ∨
       (x = src ∧ t ∈ a1.1.topics ∧ src ∉ a1.1.explicit ∧ backoffEnd a1.1.backoff t src ≤ now ∧
-        ((peersOf a1.1.mesh t).length < p.D_high ∨ src ∈ a1.1.outbound) ∧
+        negative = false ∧ ((peersOf a1.1.mesh t).length < p.D_high ∨ src ∈ a1.1.outbound) ∧
         ∃ g ∈ l, g.topicId = t)) := by
   intro a2
-  have H := foldl_inv l (fun a : RouterState × Out =>
+  have H := foldl_inv l (fun a : RouterState × RouterOutput =>
     a.1.topics = a1.1.topics ∧ a.1.explicit = a1.1.explicit ∧ a.1.outbound = a1.1.outbound ∧
     a.1.mcache = a1.1.mcache ∧ a.2.forward = a1.2.forward ∧ a.2.delivered = a1.2.delivered ∧
     a.2.answers = a1.2.answers ∧ (∀ x ∈ a1.2.control, x ∈ a.2.control) ∧
@@ -607,24 +656,24 @@ private theorem graft_fold (a1 : RouterState × Out) (l : List Graft) :
     (∀ x ∈ a.2.control, x ∈ a1.2.control ∨ x.2.iwant = []) ∧
     (∀ t, ∀ x ∈ peersOf a.1.mesh t, x ∈ peersOf a1.1.mesh t ∨
       (x = src ∧ t ∈ a1.1.topics ∧ src ∉ a1.1.explicit ∧ backoffEnd a1.1.backoff t src ≤ now ∧
-        ((peersOf a1.1.mesh t).length < p.D_high ∨ src ∈ a1.1.outbound) ∧
+        negative = false ∧ ((peersOf a1.1.mesh t).length < p.D_high ∨ src ∈ a1.1.outbound) ∧
         ∃ g ∈ l, g.topicId = t)) ∧
-    (∀ t, backoffEnd a.1.backoff t src ≤ now →
-      backoffEnd a.1.backoff t src = backoffEnd a1.1.backoff t src) ∧
+    -- A backoff of the sender that has ended had ended before the fold, since none shortens.
+    (∀ t, backoffEnd a.1.backoff t src ≤ now → backoffEnd a1.1.backoff t src ≤ now) ∧
     (∀ t, backoffEnd a.1.backoff t src ≤ now →
       (peersOf a1.1.mesh t).Sublist (peersOf a.1.mesh t)))
-    (receiveGraft p backoffMs now src) ?_
+    (receiveGraft p pruneBackoffS backoffMs now src negative) ?_
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun x hx => hx, rfl, fun x hx => Or.inl hx,
-      fun t x hx => Or.inl hx, fun t _ => rfl, fun t _ => List.Sublist.refl _⟩
+      fun t x hx => Or.inl hx, fun t h => h, fun t _ => List.Sublist.refl _⟩
   · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, -, -⟩ := H
     exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩
   rintro ⟨s, o⟩ g hg ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩
   simp only at h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13
-  obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, -⟩ := graft_fields p backoffMs now src s o g
-  have S1 := graft_step_backoff p backoffMs now src s o g
-  have S2 := graft_step_sublist p backoffMs now src s o g
-  have S3 := graft_step_mesh p backoffMs now src s o g
-  have bm := graft_backoff_mono p backoffMs now src s o g
+  obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, -⟩ :=
+    graft_fields p pruneBackoffS backoffMs now src negative s o g
+  have S2 := graft_step_sublist p pruneBackoffS backoffMs now src negative s o g
+  have S3 := graft_step_mesh p pruneBackoffS backoffMs now src negative s o g
+  have bm := graft_backoff_mono p pruneBackoffS backoffMs now src negative s o g
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [f1, h1]
   · rw [f2, h2]
@@ -633,54 +682,107 @@ private theorem graft_fold (a1 : RouterState × Out) (l : List Graft) :
   · rw [f5, h5]
   · rw [f6, h6]
   · rw [f7, h7]
-  · exact fun x hx => graft_control_mono p backoffMs now src s o g (h8 x hx)
+  · exact fun x hx => graft_control_mono p pruneBackoffS backoffMs now src negative s o g (h8 x hx)
   · rw [f8, h9]
   · intro x hx
-    rcases graft_control_iwant p backoffMs now src s o g hx with h | h
+    rcases graft_control_iwant p pruneBackoffS backoffMs now src negative s o g hx with h | h
     · exact h10 x h
     · exact Or.inr h
   · intro t x hx
-    rcases S3 t x hx with h | ⟨k1, k2, k3, k4, k5, k6⟩
+    rcases S3 t x hx with h | ⟨k1, k2, k3, k4, k5, kn, k6⟩
     · exact h11 t x h
     · subst k2
-      have hc := h12 g.topicId k5
       have hl := (h13 g.topicId k5).length_le
-      refine Or.inr ⟨k1, ?_, ?_, ?_, ?_, g, hg, rfl⟩
+      refine Or.inr ⟨k1, ?_, ?_, h12 g.topicId k5, kn, ?_, g, hg, rfl⟩
       · rw [← h1]; exact k3
       · rw [← h2]; exact k4
-      · rw [← hc]; exact k5
       · rcases k6 with k6 | k6
         · exact Or.inl (by omega)
         · exact Or.inr (by rw [← h3]; exact k6)
   · intro t ht
-    have e := S1 t ht
-    exact e.trans (h12 t (by omega))
+    exact h12 t (Nat.le_trans (bm t) ht)
   · intro t ht
-    have e := S1 t ht
-    exact (h13 t (by omega)).trans (S2 t ht)
+    exact (h13 t (Nat.le_trans (bm t) ht)).trans (S2 t ht)
+
+/-- The fold of the GRAFTs never shortens the backoff of their sender. -/
+private theorem graft_fold_backoff_mono (t : String) (l : List Graft)
+    (acc : RouterState × RouterOutput) :
+    backoffEnd acc.1.backoff t src ≤
+      backoffEnd (l.foldl (receiveGraft p pruneBackoffS backoffMs now src negative) acc).1.backoff
+        t src :=
+  foldl_inv l (fun a : RouterState × RouterOutput =>
+      backoffEnd acc.1.backoff t src ≤ backoffEnd a.1.backoff t src) _
+    (fun ⟨s, o⟩ g _ h =>
+      Nat.le_trans h (graft_backoff_mono p pruneBackoffS backoffMs now src negative s o g t))
+    (Nat.le_refl _)
+
+/-- The first GRAFT of a topic from a negative-score peer gets a PRUNE with the pruning backoff.
+
+The topic is joined, and the peer is not explicit, out of its backoff, and outside the mesh.
+
+The PRUNE carries the pruning backoff.
+
+After the fold, the backoff of the peer for the topic ends at now plus that backoff or later. -/
+private theorem graft_fold_negative {t : String} (l : List Graft) (hg : ∃ g ∈ l, g.topicId = t)
+    (acc : RouterState × RouterOutput) (hn : negative = true) (hx : src ∉ acc.1.explicit)
+    (ht : t ∈ acc.1.topics) (hb : backoffEnd acc.1.backoff t src ≤ now)
+    (hm : src ∉ peersOf acc.1.mesh t) :
+    (src, pruneOf t pruneBackoffS) ∈
+        (l.foldl (receiveGraft p pruneBackoffS backoffMs now src negative) acc).2.control ∧
+      now + pruneBackoffS.toNat * 1000 ≤
+        backoffEnd (l.foldl (receiveGraft p pruneBackoffS backoffMs now src negative) acc).1.backoff
+          t src := by
+  induction l generalizing acc with
+  | nil =>
+    obtain ⟨g, hg, -⟩ := hg
+    simp at hg
+  | cons g l ih =>
+    obtain ⟨s, o⟩ := acc
+    simp only [List.foldl]
+    by_cases hgt : g.topicId = t
+    · subst hgt
+      have e :=
+        receiveGraft_negative p pruneBackoffS backoffMs now src negative s o g hn hx ht hb hm
+      have G := graft_fold p pruneBackoffS backoffMs now src negative
+        (receiveGraft p pruneBackoffS backoffMs now src negative (s, o) g) l
+      refine ⟨G.2.2.2.2.2.2.2.1 _ (by rw [e]; simp), Nat.le_trans ?_
+        (graft_fold_backoff_mono p pruneBackoffS backoffMs now src negative g.topicId l _)⟩
+      rw [e]
+      simp only [extendBackoff, backoffEnd_setBackoff, and_self, ↓reduceIte]
+      exact Nat.le_max_right _ _
+    · obtain ⟨f1, f2, -⟩ := graft_fields p pruneBackoffS backoffMs now src negative s o g
+      obtain ⟨o1, o2⟩ := graft_other p pruneBackoffS backoffMs now src negative s o g hgt
+      refine ih ?_ _ (by rw [f2]; exact hx) (by rw [f1]; exact ht) (by rw [o2]; exact hb)
+        (by rw [o1]; exact hm)
+      obtain ⟨g', hg', hgt'⟩ := hg
+      rcases List.mem_cons.1 hg' with rfl | hg'
+      · exact absurd hgt' hgt
+      · exact ⟨g', hg', hgt'⟩
 
 /-- A GRAFT of the list that is owed a PRUNE gets one, whatever the other GRAFTs do. -/
 private theorem graft_fold_prune {g : Graft} (l : List Graft) (hg : g ∈ l)
-    (acc : RouterState × Out)
+    (acc : RouterState × RouterOutput)
     (h : src ∈ acc.1.explicit ∨
       (g.topicId ∈ acc.1.topics ∧ now < backoffEnd acc.1.backoff g.topicId src)) :
     ∃ b, (src, pruneOf g.topicId b) ∈
-      (l.foldl (receiveGraft p backoffMs now src) acc).2.control := by
+      (l.foldl (receiveGraft p pruneBackoffS backoffMs now src negative) acc).2.control := by
   induction l generalizing acc with
   | nil => simp at hg
   | cons x l ih =>
     obtain ⟨s, o⟩ := acc
     simp only [List.foldl]
     rcases List.mem_cons.mp hg with rfl | hg
-    · obtain ⟨b, hb⟩ := graft_prune p backoffMs now src s o g h
-      have G := graft_fold p backoffMs now src (receiveGraft p backoffMs now src (s, o) g) l
+    · obtain ⟨b, hb⟩ := graft_prune p pruneBackoffS backoffMs now src negative s o g h
+      have G := graft_fold p pruneBackoffS backoffMs now src negative
+        (receiveGraft p pruneBackoffS backoffMs now src negative (s, o) g) l
       exact ⟨b, G.2.2.2.2.2.2.2.1 _ hb⟩
     · apply ih hg
-      obtain ⟨f1, f2, -⟩ := graft_fields p backoffMs now src s o x
+      obtain ⟨f1, f2, -⟩ := graft_fields p pruneBackoffS backoffMs now src negative s o x
       rw [f1, f2]
       rcases h with h | ⟨h1, h2⟩
       · exact Or.inl h
-      · exact Or.inr ⟨h1, Nat.lt_of_lt_of_le h2 (graft_backoff_mono p backoffMs now src s o x _)⟩
+      · exact Or.inr ⟨h1, Nat.lt_of_lt_of_le h2
+          (graft_backoff_mono p pruneBackoffS backoffMs now src negative s o x _)⟩
 
 /-- The fold of the messages keeps the seen IDs, and records the ID of each message it sends.
 
@@ -706,7 +808,7 @@ private theorem message_fold_seen (msgId : Message → MessageId)
     (0 < p.seen_ttl →
       ((l.foldl (receiveMessage p msgId validate now src) (s0, {})).2.delivered.map msgId).Nodup)
     := by
-  have H := foldl_inv l (fun a : RouterState × Out =>
+  have H := foldl_inv l (fun a : RouterState × RouterOutput =>
     (∀ id t, s0.seen.Holds id t → a.1.seen.Holds id t) ∧
     (∀ x ∈ a.2.forward, a.1.seen.Holds (msgId x.2) now) ∧
     (∀ y ∈ a.2.delivered, a.1.seen.Holds (msgId y) now) ∧
@@ -756,10 +858,11 @@ private theorem message_fold_seen (msgId : Message → MessageId)
 /-- A GRAFT for a joined topic within the backoff of its sender puts the sender out of the mesh.
 
 The later GRAFTs of the fold keep it out, since none of them ends the backoff. -/
-private theorem graft_fold_leave (t : String) (l : List Graft) (acc : RouterState × Out)
+private theorem graft_fold_leave (t : String) (l : List Graft) (acc : RouterState × RouterOutput)
     (hb : now < backoffEnd acc.1.backoff t src) (hx : src ∉ acc.1.explicit)
     (ht : t ∈ acc.1.topics) (h : src ∉ peersOf acc.1.mesh t ∨ ∃ g ∈ l, g.topicId = t) :
-    src ∉ peersOf (l.foldl (receiveGraft p backoffMs now src) acc).1.mesh t := by
+    src ∉ peersOf
+      (l.foldl (receiveGraft p pruneBackoffS backoffMs now src negative) acc).1.mesh t := by
   induction l generalizing acc with
   | nil =>
     rcases h with h | ⟨g, hg, -⟩
@@ -768,14 +871,14 @@ private theorem graft_fold_leave (t : String) (l : List Graft) (acc : RouterStat
   | cons g l ih =>
     obtain ⟨s, o⟩ := acc
     simp only [List.foldl]
-    obtain ⟨f1, f2, -⟩ := graft_fields p backoffMs now src s o g
-    have bm := graft_backoff_mono p backoffMs now src s o g t
+    obtain ⟨f1, f2, -⟩ := graft_fields p pruneBackoffS backoffMs now src negative s o g
+    have bm := graft_backoff_mono p pruneBackoffS backoffMs now src negative s o g t
     apply ih _ (Nat.lt_of_lt_of_le hb bm) (by rw [f2]; exact hx) (by rw [f1]; exact ht)
     by_cases hg : g.topicId = t
     · left
       subst hg
-      rcases graft_cases p backoffMs now src s o g with
-        ⟨h1, -⟩ | ⟨-, -, -, e⟩ | ⟨-, h2, -⟩ | ⟨-, -, h3, -⟩
+      rcases graft_cases p pruneBackoffS backoffMs now src negative s o g with
+        ⟨h1, -⟩ | ⟨-, -, -, e⟩ | ⟨-, h2, -⟩ | ⟨-, -, h3, -⟩ | ⟨-, -, h3, -⟩
       · exact absurd h1 hx
       · rw [e]
         simp [peersOf_setPeers]
@@ -783,10 +886,12 @@ private theorem graft_fold_leave (t : String) (l : List Graft) (acc : RouterStat
         · exact absurd ht h2
         · exact absurd hb h2
       · exact absurd hb h3
+      · exact absurd hb h3
     · rcases h with h | ⟨g', hg', ht'⟩
       · left
         intro hm
-        rcases graft_step_mesh p backoffMs now src s o g t src hm with h' | ⟨-, -, -, -, h', -⟩
+        rcases graft_step_mesh p pruneBackoffS backoffMs now src negative s o g t src hm with
+          h' | ⟨-, -, -, -, h', -⟩
         · exact h h'
         · simp only at hb
           omega
@@ -808,10 +913,30 @@ private theorem prune_fold (s : RouterState) (e : List (PeerId × ScoreEvent)) (
   obtain ⟨p1, p2, p3, p4, -, -, p5⟩ := prune_step pruneBackoffMs now src r e' q
   exact ⟨p1.trans h1, p2.trans h2, p3.trans h3, p4.trans h4, fun t x hx => h5 t x (p5 t x hx)⟩
 
+/-- The fold of the PRUNEs never shortens the backoff of their sender. -/
+private theorem prune_fold_backoff_mono (s : RouterState) (e : List (PeerId × ScoreEvent))
+    (l : List Prune) (t : String) :
+    backoffEnd s.backoff t src ≤
+      backoffEnd (l.foldl (receivePrune pruneBackoffMs now src) (s, e)).1.backoff t src :=
+  foldl_inv l (fun a : RouterState × List (PeerId × ScoreEvent) =>
+      backoffEnd s.backoff t src ≤ backoffEnd a.1.backoff t src) _
+    (fun ⟨r, e'⟩ q _ h => by
+      refine Nat.le_trans h ?_
+      by_cases hq : q.topicId ∈ r.topics
+      · simp only [receivePrune, hq, not_true_eq_false, ↓reduceIte, backoffEnd_setBackoff]
+        split
+        · rename_i hts
+          rw [hts.1]
+          exact Nat.le_max_left _ _
+        · exact Nat.le_refl _
+      · simp [receivePrune, hq])
+    (Nat.le_refl _)
+
 /-- One IHAVE changes only the control messages and the counts of IHAVEs and asked IDs.
 
 It counts itself for its sender, under the cap, and sends at most one IWANT, which it counts. -/
-private theorem ihave_step (c : ClientChoices) (s : RouterState) (k : GossipCounts) (o : Out)
+private theorem ihave_step (c : ClientChoices) (s : RouterState) (k : GossipCounts)
+    (o : RouterOutput)
     (h : IHave) :
     let r := receiveIHave p c now src s (k, o) h
     r.2.forward = o.forward ∧ r.2.delivered = o.delivered ∧ r.2.answers = o.answers ∧
@@ -892,7 +1017,8 @@ private theorem ihave_step (c : ClientChoices) (s : RouterState) (k : GossipCoun
 /-- The IHAVEs change no output but the control messages, drop none, and add only IWANTs.
 
 They count, for their sender, the IHAVEs under the cap and the IDs asked for under the cap. -/
-private theorem ihave_fold (c : ClientChoices) (s : RouterState) (k0 : GossipCounts) (o0 : Out)
+private theorem ihave_fold (c : ClientChoices) (s : RouterState) (k0 : GossipCounts)
+    (o0 : RouterOutput)
     (l : List IHave) :
     let r := l.foldl (receiveIHave p c now src s) (k0, o0)
     r.2.forward = o0.forward ∧ r.2.delivered = o0.delivered ∧ r.2.answers = o0.answers ∧
@@ -910,7 +1036,7 @@ private theorem ihave_fold (c : ClientChoices) (s : RouterState) (k0 : GossipCou
           ∃ id, MessageId.ofBytes? b = some id ∧
             s.seen.contains now (p.seen_ttl * 1000) id = false := by
   intro r
-  refine foldl_inv l (fun r : GossipCounts × Out =>
+  refine foldl_inv l (fun r : GossipCounts × RouterOutput =>
     r.2.forward = o0.forward ∧ r.2.delivered = o0.delivered ∧ r.2.answers = o0.answers ∧
     r.1.answered = k0.answered ∧
     (∀ q, q ≠ src → countOf r.1.ihaves q = countOf k0.ihaves q ∧
@@ -942,7 +1068,8 @@ private theorem ihave_fold (c : ClientChoices) (s : RouterState) (k0 : GossipCou
 /-- One ID of an IWANT changes only the answers and the count of that ID for the sender.
 
 It answers at most once, with the message that the cache holds, under the limit. -/
-private theorem answer_step (c : ClientChoices) (s : RouterState) (k : GossipCounts) (o : Out)
+private theorem answer_step (c : ClientChoices) (s : RouterState) (k : GossipCounts)
+    (o : RouterOutput)
     (id : MessageId) :
     let r := answerId c src s (k, o) id
     r.2.forward = o.forward ∧ r.2.delivered = o.delivered ∧ r.2.control = o.control ∧
@@ -980,7 +1107,8 @@ private theorem answer_step (c : ClientChoices) (s : RouterState) (k : GossipCou
 Each answer carries a message that the cache holds under an ID that an IWANT named.
 
 The answers of each ID are counted, and never past the limit. -/
-private theorem iwant_fold (c : ClientChoices) (s : RouterState) (k0 : GossipCounts) (o0 : Out)
+private theorem iwant_fold (c : ClientChoices) (s : RouterState) (k0 : GossipCounts)
+    (o0 : RouterOutput)
     (l : List IWant) :
     let r := l.foldl (receiveIWant c src s) (k0, o0)
     r.2.forward = o0.forward ∧ r.2.delivered = o0.delivered ∧ r.2.control = o0.control ∧
@@ -995,7 +1123,7 @@ private theorem iwant_fold (c : ClientChoices) (s : RouterState) (k0 : GossipCou
         countOf k0.answered (src, id) + (a.filter (·.1 = id)).length := by
   intro r
   -- The invariant of both folds, over the IWANTs and over the IDs of one of them.
-  let P (ok : MessageId → Prop) (r : GossipCounts × Out) : Prop :=
+  let P (ok : MessageId → Prop) (r : GossipCounts × RouterOutput) : Prop :=
     r.2.forward = o0.forward ∧ r.2.delivered = o0.delivered ∧ r.2.control = o0.control ∧
     r.1.ihaves = k0.ihaves ∧ r.1.requested = k0.requested ∧
     (∀ q id, q ≠ src → countOf r.1.answered (q, id) = countOf k0.answered (q, id)) ∧
@@ -1005,7 +1133,7 @@ private theorem iwant_fold (c : ClientChoices) (s : RouterState) (k0 : GossipCou
       (∀ x ∈ a, s.mcache.get x.1 = some x.2 ∧ ok x.1) ∧
       ∀ id, countOf r.1.answered (src, id) =
         countOf k0.answered (src, id) + (a.filter (·.1 = id)).length
-  have step : ∀ (ok : MessageId → Prop) (r : GossipCounts × Out) (id : MessageId), ok id →
+  have step : ∀ (ok : MessageId → Prop) (r : GossipCounts × RouterOutput) (id : MessageId), ok id →
       P ok r → P ok (answerId c src s r id) := by
     rintro ok ⟨k, o⟩ id hid ⟨h1, h2, h3, h4, h5, h6, h7, a, h8, h9, h10⟩
     dsimp only at h1 h2 h3 h4 h5 h6 h7 h8 h9 h10
@@ -1045,9 +1173,9 @@ private theorem iwant_fold (c : ClientChoices) (s : RouterState) (k0 : GossipCou
 
 /-- The IDs of one IWANT never drop an answer already sent. -/
 private theorem answer_fold_mono (c : ClientChoices) (s : RouterState) (ids : List MessageId)
-    (a : GossipCounts × Out) {x : PeerId × Message} (hx : x ∈ a.2.answers) :
+    (a : GossipCounts × RouterOutput) {x : PeerId × Message} (hx : x ∈ a.2.answers) :
     x ∈ (ids.foldl (answerId c src s) a).2.answers :=
-  foldl_inv ids (fun b : GossipCounts × Out => x ∈ b.2.answers) _ (fun ⟨k, o⟩ id _ h => by
+  foldl_inv ids (fun b : GossipCounts × RouterOutput => x ∈ b.2.answers) _ (fun ⟨k, o⟩ id _ h => by
     obtain ⟨-, -, -, -, -, -, -, l, f1, -⟩ := answer_step src c s k o id
     rw [f1]
     exact List.mem_append_left _ h) hx
@@ -1057,7 +1185,7 @@ private theorem answer_fold_mono (c : ClientChoices) (s : RouterState) (ids : Li
 This needs its count for the sender below the limit before the IWANT. -/
 private theorem answer_fold_mem (c : ClientChoices) (s : RouterState) {id : MessageId}
     {m : Message} (hm : s.mcache.get id = some m) :
-    ∀ (ids : List MessageId) (a : GossipCounts × Out), ids.Nodup → id ∈ ids →
+    ∀ (ids : List MessageId) (a : GossipCounts × RouterOutput), ids.Nodup → id ∈ ids →
       countOf a.1.answered (src, id) < c.gossipRetransmission →
       (src, m) ∈ (ids.foldl (answerId c src s) a).2.answers := by
   intro ids
@@ -1088,12 +1216,15 @@ private theorem answer_fold_mem (c : ClientChoices) (s : RouterState) {id : Mess
 end Folds
 
 /-- A GRAFT keeps the counts of gossip. -/
-private theorem graft_counts (p : GossipsubParameters) (backoffMs now : Nat) (src : PeerId)
-    (a : RouterState × Out) (l : List Graft) :
-    (l.foldl (receiveGraft p backoffMs now src) a).1.counts = a.1.counts :=
-  foldl_inv l (fun b : RouterState × Out => b.1.counts = a.1.counts) _ (fun ⟨s, o⟩ g _ h => by
-    rcases graft_cases p backoffMs now src s o g with
-      ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, e⟩ <;> simpa [e] using h) rfl
+private theorem graft_counts (p : GossipsubParameters) (pruneBackoffS : UInt64)
+    (backoffMs now : Nat) (src : PeerId) (negative : Bool)
+    (a : RouterState × RouterOutput) (l : List Graft) :
+    (l.foldl (receiveGraft p pruneBackoffS backoffMs now src negative) a).1.counts = a.1.counts :=
+  foldl_inv l (fun b : RouterState × RouterOutput => b.1.counts = a.1.counts) _
+    (fun ⟨s, o⟩ g _ h => by
+    rcases graft_cases p pruneBackoffS backoffMs now src negative s o g with
+      ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩ | ⟨_, _, _, _, _, e⟩ <;>
+      simpa [e] using h) rfl
 
 /-- A PRUNE keeps the counts of gossip. -/
 private theorem prune_counts (pruneBackoffMs now : Nat) (src : PeerId) (s : RouterState)
@@ -1129,7 +1260,8 @@ private theorem receiveRpc_eq_raw
       pt = rpc.subscriptions.foldl (applySubscription src) s.peerTopics ∧
       s1 = { s with peerTopics := pt } ∧
       a1 = rpc.publish.foldl (receiveMessage p msgId validate now src) (s1, {}) ∧
-      a2 = rpc.control.graft.foldl (receiveGraft p backoffMs now src) a1 ∧
+      a2 = rpc.control.graft.foldl
+        (receiveGraft p c.pruneBackoffS backoffMs now src (standing src).negative) a1 ∧
       s3 = (rpc.control.prune.foldl (receivePrune pruneBackoffMs now src) (a2.1, [])).1 ∧
       t = (if (standing src).belowGossip = true ∧ src ∉ s3.explicit then (s3.counts, a2.2)
         else rpc.control.iwant.foldl (receiveIWant c src s3)
@@ -1148,7 +1280,8 @@ private theorem receiveRpc_eq
     ∃ pt s1 a1 a2 s3 t dn k, pt = rpc.subscriptions.foldl (applySubscription src) s.peerTopics ∧
       s1 = { s with peerTopics := pt } ∧
       a1 = rpc.publish.foldl (receiveMessage p msgId validate now src) (s1, {}) ∧
-      a2 = rpc.control.graft.foldl (receiveGraft p backoffMs now src) a1 ∧
+      a2 = rpc.control.graft.foldl
+        (receiveGraft p c.pruneBackoffS backoffMs now src (standing src).negative) a1 ∧
       s3 = (rpc.control.prune.foldl (receivePrune pruneBackoffMs now src) (a2.1, [])).1 ∧
       t = (if (standing src).belowGossip = true ∧ src ∉ s3.explicit then (s3.counts, a2.2)
         else rpc.control.iwant.foldl (receiveIWant c src s3)
@@ -1167,8 +1300,8 @@ private theorem receiveRpc_eq
 /-- The tail of an RPC keeps the forwards and deliveries, drops no control, and answers an IWANT.
 
 It counts the gossip of the sender, within the limits, and no other count changes. -/
-private theorem tail_props (cond : Prop) [Decidable cond] (o : Out) (s3 : RouterState)
-    (ctrl : Control) (t : GossipCounts × Out)
+private theorem tail_props (cond : Prop) [Decidable cond] (o : RouterOutput) (s3 : RouterState)
+    (ctrl : Control) (t : GossipCounts × RouterOutput)
     (ht : t = if cond then (s3.counts, o) else ctrl.iwant.foldl (receiveIWant c src s3)
       (ctrl.ihave.foldl (receiveIHave p c now src s3) (s3.counts, o))) :
     t.2.forward = o.forward ∧ t.2.delivered = o.delivered ∧ (∀ x ∈ o.control, x ∈ t.2.control) ∧
@@ -1239,7 +1372,7 @@ private theorem tail_props (cond : Prop) [Decidable cond] (o : Out) (s3 : Router
 
 /-- Everything that the theorems need of the result of an RPC that is not ignored. -/
 private theorem receiveRpc_facts (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit))
-    (r : RouterState × Out)
+    (r : RouterState × RouterOutput)
     (hr : receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s = r) :
     (∀ x ∈ r.2.forward, x.2 ∈ rpc.publish ∧ x.2.topic ∈ s.topics ∧
       s.seen.contains now (p.seen_ttl * 1000) (msgId x.2) = false ∧ validate x.2 = .accept) ∧
@@ -1247,6 +1380,7 @@ private theorem receiveRpc_facts (hn : ¬ ((standing src).belowGraylist = true �
       s.seen.contains now (p.seen_ttl * 1000) (msgId y) = false ∧ validate y = .accept) ∧
     (∀ t q, q ∈ peersOf r.1.mesh t → q ∈ peersOf s.mesh t ∨
       (q = src ∧ t ∈ s.topics ∧ src ∉ s.explicit ∧ backoffEnd s.backoff t src ≤ now ∧
+        (standing src).negative = false ∧
         ((peersOf s.mesh t).length < p.D_high ∨ src ∈ s.outbound) ∧
         ∃ g ∈ rpc.control.graft, g.topicId = t)) ∧
     (∀ g ∈ rpc.control.graft, (src ∈ s.explicit ∨
@@ -1267,7 +1401,8 @@ private theorem receiveRpc_facts (hn : ¬ ((standing src).belowGraylist = true �
   obtain ⟨⟨se, mc, e1, mono⟩, M1, M2, M3, M4⟩ := message_fold p now src msgId validate
     { s with peerTopics := pt } rpc.publish
   rw [← ha1] at e1 M1 M2 M3 M4
-  have G := graft_fold p backoffMs now src a1 rpc.control.graft
+  have G := graft_fold p c.pruneBackoffS backoffMs now src (standing src).negative a1
+    rpc.control.graft
   dsimp only at G
   rw [← ha2] at G
   obtain ⟨G1, G2, G3, G4, G5, G6, G7, G8, G9, G10, G11⟩ := G
@@ -1296,15 +1431,16 @@ private theorem receiveRpc_facts (hn : ¬ ((standing src).belowGraylist = true �
     rw [T2, G6] at hy
     exact M2 y hy
   · intro t q hq
-    rcases G11 t q (P5 t q hq) with h | ⟨h1, h2, h3, h4, h5, h6⟩
+    rcases G11 t q (P5 t q hq) with h | ⟨h1, h2, h3, h4, hng, h5, h6⟩
     · exact Or.inl (by simpa [hmesh1] using h)
-    · refine Or.inr ⟨h1, ?_, ?_, ?_, ?_, h6⟩
+    · refine Or.inr ⟨h1, ?_, ?_, ?_, hng, ?_, h6⟩
       · exact htop1 ▸ h2
       · exact hexp1 ▸ h3
       · exact hbo1 ▸ h4
       · simpa [hmesh1, hob1] using h5
   · intro g hg h
-    obtain ⟨b, hb⟩ := graft_fold_prune p backoffMs now src rpc.control.graft hg a1
+    obtain ⟨b, hb⟩ := graft_fold_prune p c.pruneBackoffS backoffMs now src (standing src).negative
+      rpc.control.graft hg a1
       (by rw [hexp1, htop1, hbo1]; exact h)
     exact ⟨b, T3 _ (by rw [ha2]; exact hb)⟩
   · rw [hexp3]
@@ -1344,7 +1480,8 @@ private theorem receiveRpc_facts (hn : ¬ ((standing src).belowGraylist = true �
 
 /-- What an RPC that the graylist does not drop does to the seen cache and to what it sends. -/
 private theorem receiveRpc_seen_facts
-    (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit)) (r : RouterState × Out)
+    (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit))
+    (r : RouterState × RouterOutput)
     (hr : receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s = r) :
     -- It keeps the seen IDs, each at its time or later.
     (∀ id t, s.seen.Holds id t → r.1.seen.Holds id t) ∧
@@ -1369,7 +1506,8 @@ private theorem receiveRpc_seen_facts
   obtain ⟨S1, S2, S3, S4, S5⟩ := message_fold_seen p now src msgId validate
     { s with peerTopics := pt } rpc.publish
   rw [← ha1] at S1 S2 S3 S4 S5
-  have G := graft_fold p backoffMs now src a1 rpc.control.graft
+  have G := graft_fold p c.pruneBackoffS backoffMs now src (standing src).negative a1
+    rpc.control.graft
   dsimp only at G
   rw [← ha2] at G
   obtain ⟨-, -, -, -, G5, G6, -, -, G9, -⟩ := G
@@ -1397,7 +1535,8 @@ private theorem receiveRpc_leave_facts
   obtain ⟨⟨se, mc, e1, -⟩, -⟩ := message_fold p now src msgId validate { s with peerTopics := pt }
     rpc.publish
   rw [← ha1] at e1
-  have L := graft_fold_leave p backoffMs now src g.topicId rpc.control.graft a1
+  have L := graft_fold_leave p c.pruneBackoffS backoffMs now src (standing src).negative g.topicId
+    rpc.control.graft a1
     (by rw [e1]; exact hb) (by rw [e1]; exact hx) (by rw [e1]; exact ht) (Or.inr ⟨g, hg, rfl⟩)
   rw [← ha2] at L
   obtain ⟨-, -, -, -, P5⟩ := prune_fold pruneBackoffMs now src a2.1 [] rpc.control.prune
@@ -1407,7 +1546,8 @@ private theorem receiveRpc_leave_facts
 
 /-- What an RPC that the graylist does not drop does to the counts of gossip. -/
 private theorem receiveRpc_count_facts
-    (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit)) (r : RouterState × Out)
+    (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit))
+    (r : RouterState × RouterOutput)
     (hr : receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s = r) :
     (∀ q, q ≠ src → countOf r.1.counts.ihaves q = countOf s.counts.ihaves q ∧
       countOf r.1.counts.requested q = countOf s.counts.requested q ∧
@@ -1431,7 +1571,8 @@ private theorem receiveRpc_count_facts
   obtain ⟨⟨se, mc, e1, -⟩, -, -, M3, M4⟩ := message_fold p now src msgId validate
     { s with peerTopics := pt } rpc.publish
   rw [← ha1] at e1 M3 M4
-  have G := graft_fold p backoffMs now src a1 rpc.control.graft
+  have G := graft_fold p c.pruneBackoffS backoffMs now src (standing src).negative a1
+    rpc.control.graft
   dsimp only at G
   rw [← ha2] at G
   obtain ⟨-, -, -, -, -, -, G7, -, -, G10, -⟩ := G
@@ -1482,7 +1623,8 @@ theorem receiveRpc_answer_mem
     rw [hs3, prune_counts, ha2, graft_counts, e1]
   have hx3 : s3.explicit = s.explicit := by
     obtain ⟨P1, P2, -⟩ := prune_fold pruneBackoffMs now src a2.1 [] rpc.control.prune
-    have G := graft_fold p backoffMs now src a1 rpc.control.graft
+    have G := graft_fold p c.pruneBackoffS backoffMs now src (standing src).negative a1
+      rpc.control.graft
     dsimp only at G
     rw [← ha2] at G
     rw [hs3, P2, G.2.1, e1]
@@ -1534,7 +1676,7 @@ theorem receiveRpc_forward_accept {q : PeerId} {m : Message}
 
 It then sent a GRAFT for the topic, which this node joined.
 
-It is not explicit, and its backoff for the topic had ended.
+It is not explicit, its backoff for the topic had ended, and its score is not negative.
 
 The mesh was below the high bound before the RPC, or the peer is outbound. -/
 theorem receiveRpc_mesh {t : String} {q : PeerId}
@@ -1542,6 +1684,7 @@ theorem receiveRpc_mesh {t : String} {q : PeerId}
       (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1.mesh t) :
     q ∈ peersOf s.mesh t ∨
       (q = src ∧ t ∈ s.topics ∧ src ∉ s.explicit ∧ backoffEnd s.backoff t src ≤ now ∧
+        (standing src).negative = false ∧
         ((peersOf s.mesh t).length < p.D_high ∨ src ∈ s.outbound) ∧
         ∃ g ∈ rpc.control.graft, g.topicId = t) := by
   by_cases hn : (standing src).belowGraylist = true ∧ src ∉ s.explicit
@@ -1563,6 +1706,17 @@ theorem receiveRpc_graft_backoff {t : String} {q : PeerId} (hb : now < backoffEn
   · exact hm h
   · omega
 
+/-- A peer with a negative score, outside the mesh of a topic, stays outside it. -/
+theorem receiveRpc_graft_negative {t : String} {q : PeerId} (hn : (standing q).negative = true)
+    (hm : q ∉ peersOf s.mesh t) :
+    q ∉ peersOf
+      (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1.mesh t := by
+  intro hq
+  rcases receiveRpc_mesh p c backoffMs pruneBackoffMs standing msgId validate now src rpc s hq with
+    h | ⟨rfl, -, -, -, h, -⟩
+  · exact hm h
+  · simp [hn] at h
+
 /-- A GRAFT from an explicit peer gets a PRUNE.
 
 So does a GRAFT for a joined topic within the backoff of its sender.
@@ -1577,6 +1731,44 @@ theorem receiveRpc_graft_prune {g : Graft} (hg : g ∈ rpc.control.graft)
   obtain ⟨-, -, -, P, -⟩ := receiveRpc_facts p c backoffMs pruneBackoffMs standing msgId validate
     now src rpc s hn _ rfl
   exact P g hg h
+
+/-- A GRAFT from a peer with a negative score, for a joined topic, gets a PRUNE with a backoff.
+
+The peer is not explicit or graylisted, and is in neither its backoff nor the mesh of the topic.
+
+The PRUNE carries the pruning backoff of the client choices.
+
+After the RPC, the backoff of the peer for the topic ends at now plus that backoff or later. -/
+theorem receiveRpc_graft_negative_prune {g : Graft} (hg : g ∈ rpc.control.graft)
+    (hn : (standing src).negative = true) (hl : (standing src).belowGraylist = false)
+    (hx : src ∉ s.explicit) (ht : g.topicId ∈ s.topics)
+    (hb : backoffEnd s.backoff g.topicId src ≤ now) (hm : src ∉ peersOf s.mesh g.topicId) :
+    (src, pruneOf g.topicId c.pruneBackoffS) ∈
+        (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.control ∧
+      now + c.pruneBackoffS.toNat * 1000 ≤
+        backoffEnd
+          (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1.backoff
+          g.topicId src := by
+  have hn' : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit) := by simp [hl]
+  obtain ⟨pt, s1, a1, a2, s3, tl, _dn, _k, -, hs1, ha1, ha2, hs3, htl, hr1, hr2⟩ :=
+    receiveRpc_eq p c backoffMs pruneBackoffMs standing msgId validate now src rpc s hn'
+  subst hs1
+  obtain ⟨⟨se, mc, e1, -⟩, -⟩ := message_fold p now src msgId validate { s with peerTopics := pt }
+    rpc.publish
+  rw [← ha1] at e1
+  have G := graft_fold_negative p c.pruneBackoffS backoffMs now src (standing src).negative
+    rpc.control.graft ⟨g, hg, rfl⟩ a1 hn (by rw [e1]; exact hx) (by rw [e1]; exact ht)
+    (by rw [e1]; exact hb) (by rw [e1]; exact hm)
+  rw [← ha2] at G
+  obtain ⟨-, -, T3, -⟩ := tail_props p c now src _ a2.2 s3 rpc.control tl htl
+  refine ⟨?_, ?_⟩
+  · rw [hr2]
+    exact T3 _ G.1
+  · rw [hr1]
+    -- The PRUNEs of the RPC never shorten a backoff.
+    have P := prune_fold_backoff_mono pruneBackoffMs now src a2.1 [] rpc.control.prune g.topicId
+    rw [← hs3] at P
+    exact Nat.le_trans G.2 P
 
 /-- An RPC keeps the explicit peers. -/
 theorem receiveRpc_explicit_eq :
@@ -1816,9 +2008,10 @@ theorem receiveRpc_mesh_nodup (h : ∀ t, (peersOf s.mesh t).Nodup) (t : String)
     have h1 : ∀ t, (peersOf a1.1.mesh t).Nodup := by rw [e1]; exact h
     have h2 : ∀ t, (peersOf a2.1.mesh t).Nodup := by
       rw [ha2]
-      refine foldl_inv _ (fun a : RouterState × Out => ∀ t, (peersOf a.1.mesh t).Nodup) _ ?_ h1
+      refine foldl_inv _ (fun a : RouterState × RouterOutput => ∀ t,
+        (peersOf a.1.mesh t).Nodup) _ ?_ h1
       rintro ⟨s', o⟩ g - hs'
-      exact graft_step_nodup p backoffMs now src s' o g hs'
+      exact graft_step_nodup p c.pruneBackoffS backoffMs now src (standing src).negative s' o g hs'
     rw [hr1, hs3]
     exact foldl_inv _ (fun r : RouterState × List (PeerId × ScoreEvent) =>
         ∀ t, (peersOf r.1.mesh t).Nodup) _
@@ -1847,10 +2040,11 @@ private theorem receiveRpc_lists :
       exact ⟨rfl, rfl⟩
     have h2 : a2.1.fanout = s.fanout ∧ a2.1.peerTopics = pt := by
       rw [ha2]
-      refine foldl_inv _ (fun a : RouterState × Out => a.1.fanout = s.fanout ∧
+      refine foldl_inv _ (fun a : RouterState × RouterOutput => a.1.fanout = s.fanout ∧
         a.1.peerTopics = pt) _ ?_ h1
       rintro ⟨s', o⟩ g - ⟨hf, hp⟩
-      obtain ⟨-, -, -, -, -, -, -, -, gf, gp⟩ := graft_fields p backoffMs now src s' o g
+      obtain ⟨-, -, -, -, -, -, -, -, gf, gp⟩ :=
+        graft_fields p c.pruneBackoffS backoffMs now src (standing src).negative s' o g
       exact ⟨gf.trans hf, gp.trans hp⟩
     have h3 : s3.fanout = s.fanout ∧ s3.peerTopics = pt := by
       rw [hs3]
@@ -2083,12 +2277,16 @@ private theorem receiveIDontWants_record (c : ClientChoices) (now : Nat) (src : 
       (List.mem_filterMap.2 ⟨b, List.mem_flatMap.2 ⟨d, hd, hb⟩, hid⟩)
 
 /-- The GRAFTs keep the IDs that peers do not want. -/
-private theorem graft_dontSend (p : GossipsubParameters) (backoffMs now : Nat) (src : PeerId)
-    (a : RouterState × Out) (l : List Graft) :
-    (l.foldl (receiveGraft p backoffMs now src) a).1.dontSend = a.1.dontSend :=
-  foldl_inv l (fun b : RouterState × Out => b.1.dontSend = a.1.dontSend) _ (fun ⟨s, o⟩ g _ h => by
-    rcases graft_cases p backoffMs now src s o g with
-      ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, e⟩ <;> simpa [e] using h) rfl
+private theorem graft_dontSend (p : GossipsubParameters) (pruneBackoffS : UInt64)
+    (backoffMs now : Nat) (src : PeerId) (negative : Bool)
+    (a : RouterState × RouterOutput) (l : List Graft) :
+    (l.foldl (receiveGraft p pruneBackoffS backoffMs now src negative) a).1.dontSend =
+      a.1.dontSend :=
+  foldl_inv l (fun b : RouterState × RouterOutput => b.1.dontSend = a.1.dontSend) _
+    (fun ⟨s, o⟩ g _ h => by
+    rcases graft_cases p pruneBackoffS backoffMs now src negative s o g with
+      ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩ | ⟨_, _, _, _, _, e⟩ <;>
+      simpa [e] using h) rfl
 
 /-- The PRUNEs keep the IDs that peers do not want. -/
 private theorem prune_dontSend (pruneBackoffMs now : Nat) (src : PeerId) (s : RouterState)
@@ -2102,12 +2300,12 @@ private theorem prune_dontSend (pruneBackoffMs now : Nat) (src : PeerId) (s : Ro
 
 /-- The IHAVEs and IWANTs keep the count of IDONTWANTs. -/
 private theorem tail_idontwants (p : GossipsubParameters) (c : ClientChoices) (now : Nat)
-    (src : PeerId) (s3 : RouterState) (ctrl : Control) (k : GossipCounts) (o : Out) :
+    (src : PeerId) (s3 : RouterState) (ctrl : Control) (k : GossipCounts) (o : RouterOutput) :
     (ctrl.iwant.foldl (receiveIWant c src s3)
       (ctrl.ihave.foldl (receiveIHave p c now src s3) (k, o))).1.idontwants = k.idontwants := by
   have h1 : (ctrl.ihave.foldl (receiveIHave p c now src s3) (k, o)).1.idontwants =
       k.idontwants :=
-    foldl_inv ctrl.ihave (fun b : GossipCounts × Out => b.1.idontwants = k.idontwants) _
+    foldl_inv ctrl.ihave (fun b : GossipCounts × RouterOutput => b.1.idontwants = k.idontwants) _
       (fun ⟨k', o'⟩ h _ hk => by
         unfold receiveIHave
         dsimp only
@@ -2116,10 +2314,11 @@ private theorem tail_idontwants (p : GossipsubParameters) (c : ClientChoices) (n
         · split
           · exact hk
           · split <;> exact hk) rfl
-  refine foldl_inv ctrl.iwant (fun b : GossipCounts × Out => b.1.idontwants = k.idontwants) _
+  refine foldl_inv ctrl.iwant
+    (fun b : GossipCounts × RouterOutput => b.1.idontwants = k.idontwants) _
     (fun ⟨k', o'⟩ w _ hk => ?_) h1
   unfold receiveIWant
-  refine foldl_inv _ (fun b : GossipCounts × Out => b.1.idontwants = k.idontwants) _
+  refine foldl_inv _ (fun b : GossipCounts × RouterOutput => b.1.idontwants = k.idontwants) _
     (fun ⟨k'', o''⟩ id _ hk' => ?_) hk
   unfold answerId
   dsimp only
@@ -2242,7 +2441,7 @@ private theorem About.trans {a b d : List (PeerId × ScoreEvent)} (h1 : About sr
   · exact h2 e he
 
 /-- A message adds only events about its sender. -/
-private theorem message_events (a : RouterState × Out) (m : Message) :
+private theorem message_events (a : RouterState × RouterOutput) (m : Message) :
     About src a.2.events (receiveMessage p msgId validate now src a m).2.events := by
   obtain ⟨s, o⟩ := a
   unfold receiveMessage
@@ -2253,11 +2452,12 @@ private theorem message_events (a : RouterState × Out) (m : Message) :
   · split <;> exact ⟨_, rfl, by simp⟩
 
 /-- A GRAFT adds only events about its sender. -/
-private theorem graft_events (a : RouterState × Out) (g : Graft) :
-    About src a.2.events (receiveGraft p backoffMs now src a g).2.events := by
+private theorem graft_events (a : RouterState × RouterOutput) (g : Graft) :
+    About src a.2.events
+      (receiveGraft p c.pruneBackoffS backoffMs now src (standing src).negative a g).2.events := by
   obtain ⟨s, o⟩ := a
-  rcases graft_cases p backoffMs now src s o g with
-    ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, e⟩ <;> rw [e]
+  rcases graft_cases p c.pruneBackoffS backoffMs now src (standing src).negative s o g with
+    ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩ | ⟨_, _, _, _, _, e⟩ <;> rw [e]
   · exact About.refl src _
   · refine ⟨_, rfl, fun e he => ?_⟩
     simp only [List.mem_cons] at he
@@ -2266,6 +2466,7 @@ private theorem graft_events (a : RouterState × Out) (g : Graft) :
     · split at he <;> simp_all
   · exact About.refl src _
   · exact ⟨_, rfl, by simp⟩
+  · exact About.refl src _
 
 /-- A PRUNE adds only events about its sender. -/
 private theorem prune_events (a : RouterState × List (PeerId × ScoreEvent)) (q : Prune) :
@@ -2279,7 +2480,7 @@ private theorem prune_events (a : RouterState × List (PeerId × ScoreEvent)) (q
     split at he <;> simp_all
 
 /-- An IHAVE or an IWANT adds no event. -/
-private theorem tail_events (cond : Prop) [Decidable cond] (o : Out) (s3 : RouterState)
+private theorem tail_events (cond : Prop) [Decidable cond] (o : RouterOutput) (s3 : RouterState)
     (ctrl : Control) :
     (if cond then (s3.counts, o) else ctrl.iwant.foldl (receiveIWant c src s3)
       (ctrl.ihave.foldl (receiveIHave p c now src s3) (s3.counts, o))).2.events = o.events := by
@@ -2287,7 +2488,8 @@ private theorem tail_events (cond : Prop) [Decidable cond] (o : Out) (s3 : Route
   · rfl
   · have h1 : (ctrl.ihave.foldl (receiveIHave p c now src s3) (s3.counts, o)).2.events =
         o.events := by
-      refine foldl_inv ctrl.ihave (fun a : GossipCounts × Out => a.2.events = o.events) _ ?_ rfl
+      refine foldl_inv ctrl.ihave
+        (fun a : GossipCounts × RouterOutput => a.2.events = o.events) _ ?_ rfl
       rintro ⟨k, o'⟩ h _ e
       unfold receiveIHave
       dsimp only
@@ -2296,10 +2498,11 @@ private theorem tail_events (cond : Prop) [Decidable cond] (o : Out) (s3 : Route
       · split
         · exact e
         · split <;> exact e
-    refine foldl_inv ctrl.iwant (fun a : GossipCounts × Out => a.2.events = o.events) _ ?_ h1
+    refine foldl_inv ctrl.iwant
+      (fun a : GossipCounts × RouterOutput => a.2.events = o.events) _ ?_ h1
     rintro a w _ e
     unfold receiveIWant
-    refine foldl_inv _ (fun a : GossipCounts × Out => a.2.events = o.events) _ ?_ e
+    refine foldl_inv _ (fun a : GossipCounts × RouterOutput => a.2.events = o.events) _ ?_ e
     rintro ⟨k, o'⟩ id _ e'
     unfold answerId
     dsimp only
@@ -2319,13 +2522,13 @@ theorem receiveRpc_events_src :
       receiveRpc_eq p c backoffMs pruneBackoffMs standing msgId validate now src rpc s hn
     have h1 : About src [] a1.2.events := by
       rw [ha1]
-      exact foldl_inv _ (fun a : RouterState × Out => About src [] a.2.events) _
+      exact foldl_inv _ (fun a : RouterState × RouterOutput => About src [] a.2.events) _
         (fun a m _ h => h.trans src (message_events p msgId validate now src a m))
         (About.refl src [])
     have h2 : About src [] a2.2.events := by
       rw [ha2]
-      exact foldl_inv _ (fun a : RouterState × Out => About src [] a.2.events) _
-        (fun a g _ h => h.trans src (graft_events p backoffMs now src a g)) h1
+      exact foldl_inv _ (fun a : RouterState × RouterOutput => About src [] a.2.events) _
+        (fun a g _ h => h.trans src (graft_events p c backoffMs standing now src a g)) h1
     have h3 : About src [] (rpc.control.prune.foldl (receivePrune pruneBackoffMs now src)
         (a2.1, [])).2 :=
       foldl_inv _ (fun a : RouterState × List (PeerId × ScoreEvent) => About src [] a.2) _
@@ -2347,10 +2550,11 @@ theorem receiveRpc_events_src :
 
 The GRAFT is in the list, after other GRAFTs that keep the backoff, and the events only grow. -/
 private theorem graft_fold_penalty {g : Graft} (l : List Graft) (hg : g ∈ l)
-    (acc : RouterState × Out) (hx : src ∉ acc.1.explicit) (ht : g.topicId ∈ acc.1.topics)
+    (acc : RouterState × RouterOutput) (hx : src ∉ acc.1.explicit) (ht : g.topicId ∈ acc.1.topics)
     (hb : now < backoffEnd acc.1.backoff g.topicId src) :
     (src, .graftInBackoff g.topicId) ∈
-      (l.foldl (receiveGraft p backoffMs now src) acc).2.events := by
+      (l.foldl (receiveGraft p c.pruneBackoffS backoffMs now src (standing src).negative)
+        acc).2.events := by
   induction l generalizing acc with
   | nil => simp at hg
   | cons x l ih =>
@@ -2358,27 +2562,35 @@ private theorem graft_fold_penalty {g : Graft} (l : List Graft) (hg : g ∈ l)
     simp only [List.foldl]
     rcases List.mem_cons.mp hg with rfl | hg
     · have hin : (src, ScoreEvent.graftInBackoff g.topicId) ∈
-          (receiveGraft p backoffMs now src (s, o) g).2.events := by
-        rcases graft_cases p backoffMs now src s o g with
-          ⟨h1, -⟩ | ⟨_, _, _, e⟩ | ⟨-, h2, -⟩ | ⟨-, -, h3, -⟩
+          (receiveGraft p c.pruneBackoffS backoffMs now src (standing src).negative (s, o)
+            g).2.events := by
+        rcases graft_cases p c.pruneBackoffS backoffMs now src (standing src).negative s o g with
+          ⟨h1, -⟩ | ⟨_, _, _, e⟩ | ⟨-, h2, -⟩ | ⟨-, -, h3, -⟩ | ⟨-, -, h3, -⟩
         · exact absurd h1 hx
         · simp [e]
         · rcases h2 with h2 | h2
           · exact absurd ht h2
           · exact absurd hb h2
         · exact absurd hb h3
-      obtain ⟨l', e, -⟩ := foldl_inv l (fun a : RouterState × Out =>
-          About src (receiveGraft p backoffMs now src (s, o) g).2.events a.2.events) _
-        (fun a g' _ h => h.trans src (graft_events p backoffMs now src a g'))
+        · exact absurd hb h3
+      obtain ⟨l', e, -⟩ := foldl_inv l (fun a : RouterState × RouterOutput =>
+          About src
+            (receiveGraft p c.pruneBackoffS backoffMs now src (standing src).negative
+              (s, o) g).2.events
+            a.2.events) _
+        (fun a g' _ h => h.trans src (graft_events p c backoffMs standing now src a g'))
         (About.refl src _)
       rw [e]
       exact List.mem_append_left _ hin
     · apply ih hg
-      · obtain ⟨-, f2, -⟩ := graft_fields p backoffMs now src s o x
+      · obtain ⟨-, f2, -⟩ :=
+          graft_fields p c.pruneBackoffS backoffMs now src (standing src).negative s o x
         rw [f2]; exact hx
-      · obtain ⟨f1, -⟩ := graft_fields p backoffMs now src s o x
+      · obtain ⟨f1, -⟩ :=
+          graft_fields p c.pruneBackoffS backoffMs now src (standing src).negative s o x
         rw [f1]; exact ht
-      · exact Nat.lt_of_lt_of_le hb (graft_backoff_mono p backoffMs now src s o x _)
+      · exact Nat.lt_of_lt_of_le hb
+          (graft_backoff_mono p c.pruneBackoffS backoffMs now src (standing src).negative s o x _)
 
 /-- A GRAFT for a joined topic within the backoff of its sender names a behaviour penalty.
 
@@ -2395,7 +2607,7 @@ theorem receiveRpc_graft_penalty {g : Graft} (hg : g ∈ rpc.control.graft)
   obtain ⟨⟨se, mc, e1, -⟩, -⟩ := message_fold p now src msgId validate { s with peerTopics := pt }
     rpc.publish
   rw [← ha1] at e1
-  have G := graft_fold_penalty p backoffMs now src rpc.control.graft hg a1
+  have G := graft_fold_penalty p c backoffMs standing now src rpc.control.graft hg a1
     (by rw [e1]; exact hx) (by rw [e1]; exact ht) (by rw [e1]; exact hb)
   rw [← ha2] at G
   have h4 : tl.2.events = a2.2.events := by
@@ -2439,12 +2651,13 @@ private theorem About.sub {a b : List (PeerId × ScoreEvent)} (h : About src a b
   exact fun x hx => List.mem_append_left _ hx
 
 /-- A GRAFT names each change that it makes to a mesh. -/
-private theorem graft_tracks (a : RouterState × Out) (g : Graft) :
-    Tracks a.1.mesh (receiveGraft p backoffMs now src a g).1.mesh
-      (receiveGraft p backoffMs now src a g).2.events := by
+private theorem graft_tracks (a : RouterState × RouterOutput) (g : Graft) :
+    Tracks a.1.mesh
+      (receiveGraft p c.pruneBackoffS backoffMs now src (standing src).negative a g).1.mesh
+      (receiveGraft p c.pruneBackoffS backoffMs now src (standing src).negative a g).2.events := by
   obtain ⟨s, o⟩ := a
-  rcases graft_cases p backoffMs now src s o g with
-    ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, e⟩ <;> rw [e]
+  rcases graft_cases p c.pruneBackoffS backoffMs now src (standing src).negative s o g with
+    ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩ | ⟨_, _, _, _, _, e⟩ <;> rw [e]
   · exact Tracks.refl _ _
   · refine ⟨fun t q hq => ?_, fun t q hq => ?_⟩
     · simp only [peersOf_setPeers] at hq
@@ -2478,6 +2691,7 @@ private theorem graft_tracks (a : RouterState × Out) (g : Graft) :
         subst ht
         exact Or.inl (List.mem_append_left _ hq)
       · exact Or.inl hq
+  · exact Tracks.refl _ _
 
 /-- A PRUNE names each change that it makes to a mesh. -/
 private theorem prune_tracks (a : RouterState × List (PeerId × ScoreEvent)) (q : Prune) :
@@ -2520,9 +2734,9 @@ private theorem receiveRpc_tracks :
     rw [← ha1] at e1
     have h2 : Tracks s.mesh a2.1.mesh a2.2.events := by
       rw [ha2]
-      refine foldl_inv _ (fun a : RouterState × Out => Tracks s.mesh a.1.mesh a.2.events) _
-        (fun a g _ h => h.trans (graft_tracks p backoffMs now src a g)
-          (About.sub src (graft_events p backoffMs now src a g))) ?_
+      refine foldl_inv _ (fun a : RouterState × RouterOutput => Tracks s.mesh a.1.mesh a.2.events) _
+        (fun a g _ h => h.trans (graft_tracks p c backoffMs standing now src a g)
+          (About.sub src (graft_events p c backoffMs standing now src a g))) ?_
       rw [e1]
       exact Tracks.refl _ _
     have h3 : Tracks a2.1.mesh s3.mesh
@@ -2558,8 +2772,79 @@ theorem receiveRpc_prune_event {t : String} {q : PeerId} (hold : q ∈ peersOf s
   ((receiveRpc_tracks p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2 t q
     hold).resolve_left hnew
 
+/-- A message names no arrival in a mesh. -/
+private theorem message_no_graft (a : RouterState × RouterOutput) (m : Message)
+    (h : ∀ q t, (q, ScoreEvent.graft t) ∉ a.2.events) (q : PeerId) (t : String) :
+    (q, ScoreEvent.graft t) ∉ (receiveMessage p msgId validate now src a m).2.events := by
+  obtain ⟨s, o⟩ := a
+  unfold receiveMessage
+  dsimp only
+  split
+  · split <;> simp [h]
+  · split <;> simp [h]
+
+/-- A GRAFT from a peer with a negative score names no arrival in a mesh. -/
+private theorem graft_no_graft (hn : (standing src).negative = true)
+    (a : RouterState × RouterOutput) (g : Graft) (h : ∀ q t, (q, ScoreEvent.graft t) ∉ a.2.events)
+    (q : PeerId) (t : String) :
+    (q, ScoreEvent.graft t) ∉
+      (receiveGraft p c.pruneBackoffS backoffMs now src (standing src).negative a g).2.events := by
+  obtain ⟨s, o⟩ := a
+  rcases graft_cases p c.pruneBackoffS backoffMs now src (standing src).negative s o g with
+    ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, hf, _, _⟩ | ⟨_, _, _, _, _, e⟩
+  · rw [e]; exact h q t
+  · rw [e]
+    split <;> simp [h]
+  · rw [e]; exact h q t
+  · simp [hn] at hf
+  · rw [e]; exact h q t
+
+/-- A PRUNE names no arrival in a mesh. -/
+private theorem prune_no_graft (a : RouterState × List (PeerId × ScoreEvent)) (r : Prune)
+    (h : ∀ q t, (q, ScoreEvent.graft t) ∉ a.2) (q : PeerId) (t : String) :
+    (q, ScoreEvent.graft t) ∉ (receivePrune pruneBackoffMs now src a r).2 := by
+  obtain ⟨s, l⟩ := a
+  unfold receivePrune
+  dsimp only
+  split
+  · exact h q t
+  · split <;> simp [h]
+
+/-- An RPC from a peer with a negative score names no arrival in a mesh, for the score. -/
+theorem receiveRpc_graft_negative_event (hn : (standing src).negative = true) (q : PeerId)
+    (t : String) :
+    (q, ScoreEvent.graft t) ∉
+      (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.events := by
+  by_cases hg : (standing src).belowGraylist = true ∧ src ∉ s.explicit
+  · rw [receiveRpc_graylist p c backoffMs pruneBackoffMs standing msgId validate now src rpc s hg.1
+      hg.2]
+    simp
+  · obtain ⟨pt, s1, a1, a2, s3, tl, _dn, _k, -, -, ha1, ha2, -, htl, -, hr2⟩ :=
+      receiveRpc_eq p c backoffMs pruneBackoffMs standing msgId validate now src rpc s hg
+    have h1 : ∀ q t, (q, ScoreEvent.graft t) ∉ a1.2.events := by
+      rw [ha1]
+      exact foldl_inv _ (fun a : RouterState × RouterOutput =>
+          ∀ q t, (q, ScoreEvent.graft t) ∉ a.2.events) _
+        (fun a m _ h => message_no_graft p msgId validate now src a m h) (by simp)
+    have h2 : ∀ q t, (q, ScoreEvent.graft t) ∉ a2.2.events := by
+      rw [ha2]
+      exact foldl_inv _ (fun a : RouterState × RouterOutput =>
+          ∀ q t, (q, ScoreEvent.graft t) ∉ a.2.events) _
+        (fun a g _ h => graft_no_graft p c backoffMs standing now src hn a g h) h1
+    have h3 : ∀ q t, (q, ScoreEvent.graft t) ∉
+        (rpc.control.prune.foldl (receivePrune pruneBackoffMs now src) (a2.1, [])).2 :=
+      foldl_inv _ (fun a : RouterState × List (PeerId × ScoreEvent) =>
+          ∀ q t, (q, ScoreEvent.graft t) ∉ a.2) _
+        (fun a r _ h => prune_no_graft pruneBackoffMs now src a r h) (by simp)
+    have h4 : tl.2.events = a2.2.events := by
+      rw [htl]
+      exact tail_events p c now src _ _ _ _
+    rw [hr2]
+    simp only [h4, List.mem_append, not_or]
+    exact ⟨h2 q t, h3 q t⟩
+
 /-- A message names its first delivery when its ID is new, and seen IDs come from such names. -/
-private theorem message_first (a : RouterState × Out) (m : Message) :
+private theorem message_first (a : RouterState × RouterOutput) (m : Message) :
     (m.topic ∈ a.1.topics → a.1.seen.contains now (p.seen_ttl * 1000) (msgId m) = false →
       (src, .first m.topic (msgId m) (validate m)) ∈
         (receiveMessage p msgId validate now src a m).2.events) ∧
@@ -2585,16 +2870,16 @@ private theorem message_first (a : RouterState × Out) (m : Message) :
 /-- The fold of the messages names the first delivery of each new ID on a joined topic.
 
 The name may come from an earlier message of the list with the same ID. -/
-private theorem message_fold_first (l : List Message) (a : RouterState × Out) {m : Message}
+private theorem message_fold_first (l : List Message) (a : RouterState × RouterOutput) {m : Message}
     (hm : m ∈ l) (ht : m.topic ∈ a.1.topics)
     (hc : a.1.seen.contains now (p.seen_ttl * 1000) (msgId m) = false) :
     ∃ m' ∈ l, msgId m' = msgId m ∧ (src, .first m'.topic (msgId m) (validate m')) ∈
       (l.foldl (receiveMessage p msgId validate now src) a).2.events := by
-  have keep : ∀ (l' : List Message) (b : RouterState × Out) x, x ∈ b.2.events →
+  have keep : ∀ (l' : List Message) (b : RouterState × RouterOutput) x, x ∈ b.2.events →
       x ∈ (l'.foldl (receiveMessage p msgId validate now src) b).2.events := by
     intro l' b x hx
     exact About.sub src (foldl_inv l'
-      (fun a' : RouterState × Out => About src b.2.events a'.2.events) _
+      (fun a' : RouterState × RouterOutput => About src b.2.events a'.2.events) _
       (fun a' m' _ h => h.trans src (message_events p msgId validate now src a' m'))
       (About.refl src _)) x hx
   induction l generalizing a with
@@ -2634,8 +2919,9 @@ theorem receiveRpc_first_event {m : Message} (hm : m ∈ rpc.publish)
   rw [← ha1] at hin
   have h2 : About src a1.2.events a2.2.events := by
     rw [ha2]
-    exact foldl_inv _ (fun a : RouterState × Out => About src a1.2.events a.2.events) _
-      (fun a g _ h => h.trans src (graft_events p backoffMs now src a g)) (About.refl src _)
+    exact foldl_inv _ (fun a : RouterState × RouterOutput => About src a1.2.events a.2.events) _
+      (fun a g _ h => h.trans src (graft_events p c backoffMs standing now src a g))
+      (About.refl src _)
   have h4 : tl.2.events = a2.2.events := by
     rw [htl]
     exact tail_events p c now src _ _ _ _

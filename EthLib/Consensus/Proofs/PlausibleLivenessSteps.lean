@@ -34,28 +34,6 @@ variable {signing : XmssSigning}
 
 /-! ## The latest block header -/
 
-/-- A block step leaves the latest block header at the slot of the state it reaches. -/
-private theorem headerSlot_of_applySignedBlock {fork : Fork}
-    {before after : BeaconState preset fork}
-    {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
-    (ok : applySignedBlock config checks engine before signed true = .ok after) :
-    after.latestBlockHeader.slot = after.slot := by
-  obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
-  have processed := run.processedOk
-  obtain ⟨atSlot, -, -⟩ := processBlock_parentRoot processed
-  obtain ⟨_, -, header⟩ := latestBlockHeader_processBlock processed
-  rw [header, (frame_processBlock processed).slot, ← atSlot]
-
-/-- A slot step keeps the slot of the latest block header and moves the slot on by one. -/
-theorem headerSlot_of_advanceSlotAcross {forked after : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks forked = .ok after) :
-    after.state.latestBlockHeader.slot = forked.state.latestBlockHeader.slot ∧
-      after.state.slot.toNat = forked.state.slot.toNat + 1 := by
-  obtain ⟨moved, -, -, _, -, header⟩ := advanceSlotAcross_cases ok
-  refine ⟨?_, moved⟩
-  rw [header]
-  split <;> rfl
-
 /-- The latest block header of a state reached from a genesis state is at its slot or before.
 
 Each slot step keeps the header and moves the slot on, and each block puts the header at it. -/

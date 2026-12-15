@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.ChainConfig.Networks
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Execution.Blocks.DaoFork
 public import EthLib.Execution.Proofs.State.Tracker

@@ -40,7 +40,7 @@ theorem signAtEpoch_eq_of_forkInfoDomain {α : Type} [SszType α] {domainType : 
     (rooted : (do computeSigningRoot object (← forkInfoDomain config info domainType epoch)) =
       .ok root) :
     signAtEpoch config state domainType epoch object key =
-      (Signatures.sign key (packBytes root)).mapError .bls := by
+      (Signatures.sign key (bytesOfVector root)).mapError .bls := by
   subst forked
   obtain ⟨domain, domained, rooted⟩ := bind_ok_iff.mp rooted
   have got : getDomain config state domainType (some epoch) = .ok domain := by
@@ -77,7 +77,7 @@ theorem getSlotSignature_eq_of_requestSigningRoot {body : AggregationSlot}
     (rooted : requestSigningRoot (preset := preset) config
       (.aggregationSlot signing body) = .ok root) :
     getSlotSignature config state body.slot key =
-      (Signatures.sign key (packBytes root)).mapError .bls :=
+      (Signatures.sign key (bytesOfVector root)).mapError .bls :=
   signAtEpoch_eq_of_forkInfoDomain forked rooted
 
 /-- The root of a Phase 0 aggregate is the root of its aggregate and proof signature. -/
@@ -87,7 +87,7 @@ theorem getAggregateAndProofSignature_eq_of_requestSigningRoot
     (rooted : requestSigningRoot (preset := preset) config
       (.aggregateAndProof signing body) = .ok root) :
     getAggregateAndProofSignature config state body key =
-      (Signatures.sign key (packBytes root)).mapError .bls :=
+      (Signatures.sign key (bytesOfVector root)).mapError .bls :=
   signAtEpoch_eq_of_forkInfoDomain forked rooted
 
 /-- The root of a versioned aggregate is the root of its signature at the fork of its version. -/
@@ -97,7 +97,7 @@ theorem getAggregateAndProofSignature_eq_of_requestSigningRoot_v2 {version : Con
     (rooted : requestSigningRoot (preset := preset) config
       (.aggregateAndProofV2 signing version body) = .ok root) :
     getAggregateAndProofSignature config state body key =
-      (Signatures.sign key (packBytes root)).mapError .bls :=
+      (Signatures.sign key (bytesOfVector root)).mapError .bls :=
   signAtEpoch_eq_of_forkInfoDomain forked rooted
 
 /-- From PQ, the root of a versioned aggregate is the root that its leanXMSS signature signs.
@@ -129,7 +129,7 @@ theorem getAttestationSignature_eq_of_requestSigningRoot {body : AttestationData
     (forked : signing.forkInfo = .ofState state)
     (rooted : requestSigningRoot (preset := preset) config (.attestation signing body) = .ok root) :
     getAttestationSignature config state body key =
-      (Signatures.sign key (packBytes root)).mapError .bls :=
+      (Signatures.sign key (bytesOfVector root)).mapError .bls :=
   signAtEpoch_eq_of_forkInfoDomain forked rooted
 
 /-- The root of a Phase 0 block is the root of its block signature. -/
@@ -137,7 +137,7 @@ theorem getBlockSignature_eq_of_requestSigningRoot {state : BeaconState preset .
     {body : BeaconBlock preset .phase0} (forked : signing.forkInfo = .ofState state)
     (rooted : requestSigningRoot (preset := preset) config (.block signing body) = .ok root) :
     getBlockSignature config state body key =
-      (Signatures.sign key (packBytes root)).mapError .bls :=
+      (Signatures.sign key (bytesOfVector root)).mapError .bls :=
   signAtEpoch_eq_of_forkInfoDomain forked rooted
 
 /-- The root of a versioned Phase 0 block is the root of its block signature. -/
@@ -146,7 +146,7 @@ theorem getBlockSignature_eq_of_requestSigningRoot_phase0 {state : BeaconState p
     (rooted : requestSigningRoot (preset := preset) config
       (.blockV2 signing (.phase0 body)) = .ok root) :
     getBlockSignature config state body key =
-      (Signatures.sign key (packBytes root)).mapError .bls :=
+      (Signatures.sign key (bytesOfVector root)).mapError .bls :=
   signAtEpoch_eq_of_forkInfoDomain forked rooted
 
 /-- The root of a versioned Altair block is the root of its block signature. -/
@@ -155,7 +155,7 @@ theorem getBlockSignature_eq_of_requestSigningRoot_altair {state : BeaconState p
     (rooted : requestSigningRoot (preset := preset) config
       (.blockV2 signing (.altair body)) = .ok root) :
     getBlockSignature config state body key =
-      (Signatures.sign key (packBytes root)).mapError .bls :=
+      (Signatures.sign key (bytesOfVector root)).mapError .bls :=
   signAtEpoch_eq_of_forkInfoDomain forked rooted
 
 /-- The root of the header of a block is the root of the block signature.
@@ -170,7 +170,7 @@ theorem getBlockSignature_eq_of_requestSigningRoot_header {block : BeaconBlock p
     (rooted : requestSigningRoot (preset := preset) config (.blockV2 signing (.header version
       ⟨block.slot, block.proposerIndex, block.parentRoot, block.stateRoot, bodyRoot⟩)) = .ok root) :
     getBlockSignature config state block key =
-      (Signatures.sign key (packBytes root)).mapError .bls := by
+      (Signatures.sign key (bytesOfVector root)).mapError .bls := by
   -- The header and the block have one root, so they have one signing root under any domain.
   have same : ∀ domain : Domain, computeSigningRoot
       (BeaconBlockHeader.mk block.slot block.proposerIndex block.parentRoot block.stateRoot
@@ -188,7 +188,7 @@ theorem getEpochSignature_eq_of_requestSigningRoot {body : RandaoReveal}
     (rooted : requestSigningRoot (preset := preset) config
       (.randaoReveal signing body) = .ok root) :
     getEpochSignature config state block key =
-      (Signatures.sign key (packBytes root)).mapError .bls := by
+      (Signatures.sign key (bytesOfVector root)).mapError .bls := by
   unfold getEpochSignature
   rw [← epoched]
   exact signAtEpoch_eq_of_forkInfoDomain forked rooted
@@ -204,14 +204,14 @@ theorem getSyncCommitteeMessage_map_signature_eq_of_requestSigningRoot
     (rooted : requestSigningRoot (preset := preset) config
       (.syncCommitteeMessage signing body) = .ok root) :
     (getSyncCommitteeMessage config state body.beaconBlockRoot validatorIndex key).map
-        (·.signature) = (Signatures.sign key (packBytes root)).mapError .bls := by
+        (·.signature) = (Signatures.sign key (bytesOfVector root)).mapError .bls := by
   have signs : signAtEpoch config state DOMAIN_SYNC_COMMITTEE (getCurrentEpoch state)
-      body.beaconBlockRoot key = (Signatures.sign key (packBytes root)).mapError .bls := by
+      body.beaconBlockRoot key = (Signatures.sign key (bytesOfVector root)).mapError .bls := by
     rw [← current]
     exact signAtEpoch_eq_of_forkInfoDomain forked rooted
   unfold getSyncCommitteeMessage
   rw [signs]
-  cases Signatures.sign key (packBytes root) <;> rfl
+  cases Signatures.sign key (bytesOfVector root) <;> rfl
 
 /-- The root of a sync committee selection is the root of its selection proof. -/
 theorem getSyncCommitteeSelectionProof_eq_of_requestSigningRoot
@@ -219,7 +219,7 @@ theorem getSyncCommitteeSelectionProof_eq_of_requestSigningRoot
     (rooted : requestSigningRoot (preset := preset) config
       (.syncCommitteeSelectionProof signing body) = .ok root) :
     getSyncCommitteeSelectionProof config state body.slot body.subcommitteeIndex key =
-      (Signatures.sign key (packBytes root)).mapError .bls :=
+      (Signatures.sign key (bytesOfVector root)).mapError .bls :=
   signAtEpoch_eq_of_forkInfoDomain forked rooted
 
 /-- The root of a contribution and proof is the root of its signature. -/
@@ -228,7 +228,7 @@ theorem getContributionAndProofSignature_eq_of_requestSigningRoot
     (rooted : requestSigningRoot (preset := preset) config
       (.syncCommitteeContributionAndProof signing body) = .ok root) :
     getContributionAndProofSignature config state body key =
-      (Signatures.sign key (packBytes root)).mapError .bls :=
+      (Signatures.sign key (bytesOfVector root)).mapError .bls :=
   signAtEpoch_eq_of_forkInfoDomain forked rooted
 
 /-! ## The requests without fork info, and the voluntary exit -/
@@ -239,7 +239,7 @@ theorem verifyRegistrationSignature_of_requestSigningRoot {checks : SignatureChe
     (rooted : requestSigningRoot (preset := preset) config
       (.validatorRegistration signingRoot signed.message) = .ok root) :
     verifyRegistrationSignature config checks signed =
-      .ok (checks.verify signed.message.pubkey (packBytes root) signed.signature) := by
+      .ok (checks.verify signed.message.pubkey (bytesOfVector root) signed.signature) := by
   unfold requestSigningRoot at rooted
   obtain ⟨domain, domained, rooted⟩ := bind_ok_iff.mp rooted
   simp only [requestDomain, SigningRequest.type, RequestType.domainType] at domained
@@ -254,7 +254,7 @@ theorem isValidDepositSignature_of_requestSigningRoot {checks : SignatureChecks}
     (genesis : body.genesisForkVersion = config.GENESIS_FORK_VERSION)
     (rooted : requestSigningRoot (preset := preset) config (.deposit signingRoot body) = .ok root) :
     isValidDepositSignature config checks body.pubkey body.withdrawalCredentials body.amount
-      signature = .ok (checks.verify body.pubkey (packBytes root) signature) := by
+      signature = .ok (checks.verify body.pubkey (bytesOfVector root) signature) := by
   unfold requestSigningRoot at rooted
   obtain ⟨domain, domained, rooted⟩ := bind_ok_iff.mp rooted
   simp only [requestDomain, SigningRequest.type, RequestType.domainType] at domained
@@ -327,7 +327,7 @@ theorem getExecutionPayloadBidSignature_eq_of_requestSigningRoot {signerFork : F
       config.computeForkVersion (computeEpochAtSlot preset body.slot))
     (rooted : requestSigningRoot config (.executionPayloadBid signing body) = .ok root) :
     getExecutionPayloadBidSignature config state body key =
-      (Signatures.sign key (packBytes root)).mapError .bls := by
+      (Signatures.sign key (bytesOfVector root)).mapError .bls := by
   unfold requestSigningRoot at rooted
   obtain ⟨domain, domained, rooted⟩ := bind_ok_iff.mp rooted
   simp only [requestDomain, SigningRequest.type, RequestType.domainType, forkInfoDomain, version,
@@ -356,7 +356,7 @@ theorem getExecutionPayloadEnvelopeSignature_eq_of_requestSigningRoot
     (forked : signing.forkInfo = .ofState state)
     (rooted : requestSigningRoot config (.executionPayloadEnvelope signing body) = .ok root) :
     getExecutionPayloadEnvelopeSignature config state body key =
-      (Signatures.sign key (packBytes root)).mapError .bls := by
+      (Signatures.sign key (bytesOfVector root)).mapError .bls := by
   unfold requestSigningRoot at rooted
   obtain ⟨domain, domained, rooted⟩ := bind_ok_iff.mp rooted
   simp only [requestDomain, SigningRequest.type, RequestType.domainType, forked, forkInfoDomain,
@@ -380,7 +380,7 @@ theorem getPayloadAttestationMessageSignature_eq_of_requestSigningRoot
     (rooted : requestSigningRoot (preset := preset) config
       (.payloadAttestationMessage signing message.data) = .ok root) :
     getPayloadAttestationMessageSignature config state message key =
-      (Signatures.sign key (packBytes root)).mapError .bls :=
+      (Signatures.sign key (bytesOfVector root)).mapError .bls :=
   signAtEpoch_eq_of_forkInfoDomain forked rooted
 
 /-- From PQ, the root of the data of a payload attestation is the root its member signs.
@@ -422,7 +422,7 @@ theorem verifyBuilderRequestAuthSignature_of_requestSigningRoot {checks : Signat
     (rooted : requestSigningRoot (preset := preset) config
       (.builderRequestAuth signingRoot signed.message nonEmpty) = .ok root) :
     verifyBuilderRequestAuthSignature config checks signed pubkey =
-      .ok (checks.verify pubkey (packBytes root) signed.signature) := by
+      .ok (checks.verify pubkey (bytesOfVector root) signed.signature) := by
   unfold requestSigningRoot at rooted
   obtain ⟨domain, domained, rooted⟩ := bind_ok_iff.mp rooted
   simp only [requestDomain, SigningRequest.type, RequestType.domainType] at domained

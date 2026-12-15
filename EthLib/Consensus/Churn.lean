@@ -106,7 +106,7 @@ def getConsolidationChurnLimit (config : Config) (state : BeaconState preset for
     return (← getBalanceChurnLimit config state) - (← getActivationExitChurnLimit config state)
 
 /-- From Electra: the churn of exits, which Gloas separates from that of activations. -/
-def exitChurnLimit (config : Config) (state : BeaconState preset fork) :
+def exitChurnLimitAtFork (config : Config) (state : BeaconState preset fork) :
     Except AccessorError Gwei :=
   -- From Gloas exits have their own churn, as EIP-8061 specifies.
   --
@@ -119,7 +119,7 @@ def exitChurnLimit (config : Config) (state : BeaconState preset fork) :
 Before Gloas it is the churn that activations and exits share.
 
 From Gloas it is the churn of activations alone. -/
-def depositChurnLimit (config : Config) (state : BeaconState preset fork) :
+def depositChurnLimitAtFork (config : Config) (state : BeaconState preset fork) :
     Except AccessorError Gwei :=
   -- From Gloas deposits take the churn of activations, as EIP-8061 specifies.
   if .glamsterdam ≤ fork then getActivationChurnLimit config state
@@ -134,7 +134,7 @@ An exit or a consolidation leaves no earlier than a first epoch.
 An epoch, a product or a sum of churn that reaches `2^64` is an error.
 
 So is a churn of zero for an amount that needs a later epoch. -/
-def churnQueue (earliestEpoch firstEpoch perEpochChurn churnLeft amount : UInt64) :
+def placeInChurnQueue (earliestEpoch firstEpoch perEpochChurn churnLeft amount : UInt64) :
     Except ArithError (Epoch × Gwei) := do
   -- The epoch is the later of the earliest open epoch and the first epoch.
   let epoch := max earliestEpoch firstEpoch
@@ -162,8 +162,8 @@ def computeExitEpochAndUpdateChurn (config : Config) (state : BeaconState preset
   -- An exit leaves no earlier than `e + 1 + MAX_SEED_LOOKAHEAD`, for the current epoch `e`.
   let firstEpoch ← liftArith (computeActivationExitEpoch preset (getCurrentEpoch state))
   -- It waits in the queue of exits, with the churn of exits.
-  let perEpochChurn ← exitChurnLimit config state
-  let (epoch, left) ← liftArith (churnQueue (state.earliestExitEpoch electra) firstEpoch
+  let perEpochChurn ← exitChurnLimitAtFork config state
+  let (epoch, left) ← liftArith (placeInChurnQueue (state.earliestExitEpoch electra) firstEpoch
     perEpochChurn (state.exitBalanceToConsume electra) exitBalance)
   return ({ state with exitBalanceToConsume := fun _ => left, earliestExitEpoch := fun _ => epoch },
     epoch)
@@ -178,7 +178,8 @@ def computeConsolidationEpochAndUpdateChurn (config : Config) (state : BeaconSta
   let firstEpoch ← liftArith (computeActivationExitEpoch preset (getCurrentEpoch state))
   -- It waits in the queue of consolidations, with the churn of consolidations.
   let perEpochChurn ← getConsolidationChurnLimit config state
-  let (epoch, left) ← liftArith (churnQueue (state.earliestConsolidationEpoch electra) firstEpoch
+  let (epoch, left) ← liftArith
+    (placeInChurnQueue (state.earliestConsolidationEpoch electra) firstEpoch
     perEpochChurn (state.consolidationBalanceToConsume electra) consolidationBalance)
   return ({ state with
     consolidationBalanceToConsume := fun _ => left, earliestConsolidationEpoch := fun _ => epoch },

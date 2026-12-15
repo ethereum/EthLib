@@ -34,6 +34,7 @@ extern size_t SECP256R1_HASH_LEN;
 extern size_t SECP256R1_SIGNATURE_LEN;
 
 
+extern size_t KECCAK_STATE_SIZE;
 extern size_t ENR_MAX_RECORD_SIZE;
 extern size_t RLPX_SECRETS_SIZE;
 extern size_t REQRESP_MAX_ERROR_MESSAGE_SIZE;
@@ -51,6 +52,13 @@ mk_bytearray_array(
   const uint8_t* data,
   size_t n,
   size_t stride
+);
+
+/* Build an exception from a borrowed `UInt32 × String` pair, or return NULL on failure. */
+PyObject*
+failure_to_py(
+  b_lean_obj_arg pair,
+  PyObject* error_class
 );
 
 /* Each export that can fail returns a Lean `Except (UInt32 × String) α`.
@@ -203,6 +211,15 @@ parse_uint64(
   uint64_t* out
 );
 
+/* Copy the Python `bytes` object `obj` into a Lean `ByteArray`.
+ * Returns 0, or 1 with a TypeError that names `name`. */
+int
+parse_bytes(
+  PyObject* obj,
+  const char* name,
+  lean_object** out
+);
+
 const uint8_t*
 parse_bytes_of_size(
   PyObject* obj,
@@ -292,6 +309,7 @@ PyObject* py_trie_verify_proof                            (PyObject* self, PyObj
 PyObject* py_trie_hex_prefix                              (PyObject* self, PyObject* args);
 PyObject* py_trie_verify_range                            (PyObject* self, PyObject* args);
 PyObject* py_trie_verify_account_proof                    (PyObject* self, PyObject* args);
+PyObject* py_trie_verify_account_proof_for                (PyObject* self, PyObject* args);
 PyObject* py_crc32                                       (PyObject* self, PyObject* args);
 PyObject* py_crc32_number                                (PyObject* self, PyObject* args);
 PyObject* py_crc32c                                      (PyObject* self, PyObject* args);
@@ -390,6 +408,7 @@ PyObject* py_consensus_preset                             (PyObject* self, PyObj
 PyObject* py_consensus_config                             (PyObject* self, PyObject* args);
 PyObject* py_consensus_parameters                         (PyObject* self, PyObject* args);
 PyObject* py_consensus_get_custody_groups                 (PyObject* self, PyObject* args);
+PyObject* py_consensus_get_sampling_columns (PyObject* self, PyObject* args);
 PyObject* py_consensus_get_custody_column_bits            (PyObject* self, PyObject* args);
 PyObject* py_consensus_compute_columns_for_custody_group  (PyObject* self, PyObject* args);
 PyObject* py_consensus_ssz_static                         (PyObject* self, PyObject* args);
@@ -493,6 +512,7 @@ PyObject* py_consensus_state_transition_across (PyObject* self, PyObject* args);
 PyObject* py_consensus_state_transitions (PyObject* self, PyObject* args);
 PyObject* py_consensus_state_transitions_across (PyObject* self, PyObject* args);
 PyObject* py_consensus_fork_choice (PyObject* self, PyObject* args);
+PyObject* py_consensus_fork_choice_with_sampling (PyObject* self, PyObject* args);
 PyObject* py_consensus_gossip_validation (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_post (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_gossip_event (PyObject* self, PyObject* args);

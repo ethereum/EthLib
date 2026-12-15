@@ -243,11 +243,15 @@ def test_transaction_and_discv5_codes() -> None:
     assert info.value.code == 0
 
 
-def test_unknown_names_have_code_zero() -> None:
-    # No Lean error type covers a name that the binding does not know.
-    with raises(consensus.ConsensusError, "no preset is named nopreset") as info:
-        consensus.preset("nopreset")
+@pytest.mark.parametrize("name", ["nopreset", "\x00mainnet", "mainnet\x00é", "minimal\x00"])
+def test_unknown_preset_error_keeps_the_whole_name(name: str) -> None:
+    # The Lean preset reader includes the whole name in its rejection with code 0.
+    message = f"no preset is named {name}"
+    with raises(consensus.ConsensusError, message) as info:
+        consensus.preset(name)
     assert info.value.code == 0
+    assert info.value.message == message
+    assert info.value.args == (message,)
 
 
 @pytest.mark.parametrize(

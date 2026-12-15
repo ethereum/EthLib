@@ -82,9 +82,8 @@ theorem processLightClientUpdate_isFinalityUpdate {config : Config}
   · -- Without a finality branch, the check holds the finalized header to the empty header.
     unfold validateFinality at checked
     simp only [finality, Bool.not_false, ↓reduceIte] at checked
-    have empty := LightClientHeader.beacon_eq_of_sameSszValue
-      (Base.ensure_ok_iff.mp checked)
-    rw [empty] at newer
+    rw [LightClientHeader.slot_eq_zero_of_sameSszValue_empty (Base.ensure_ok_iff.mp checked)]
+      at newer
     exact (UInt64.not_lt_zero newer).elim
   · rfl
 
@@ -115,17 +114,6 @@ theorem processLightClientUpdate_overlap {config : Config} {checks : SignatureCh
   simp only [Vector.length_toList] at shared
   omega
 
-/-- The key of a seat whose bit is set is among the keys of the members that signed. -/
-theorem SyncCommittee.mem_participantKeys (committee : SyncCommittee preset)
-    (aggregate : SyncAggregate preset) (seat : Fin preset.SYNC_COMMITTEE_SIZE.toNat)
-    (set : aggregate.syncCommitteeBits.bits[seat] = true) :
-    committee.pubkeys[seat] ∈ committee.participantKeys aggregate := by
-  unfold participantKeys
-  rw [List.mem_toArray, List.mem_filterMap]
-  refine ⟨(aggregate.syncCommitteeBits.bits[seat], committee.pubkeys[seat]), ?_, by simp [set]⟩
-  rw [List.mem_iff_getElem]
-  exact ⟨seat, by simp, by simp⟩
-
 /-- Under the signature assumption, the key of each seat whose bit is set signed the update.
 
 The seat is a seat of the committee that the store reads for the update.
@@ -143,7 +131,7 @@ theorem validateLightClientUpdate_signed_seat {config : Config} {checks : Signat
     (rooted : syncCommitteeSigningRoot config update genesisValidatorsRoot = .ok signingRoot)
     (seat : Fin preset.SYNC_COMMITTEE_SIZE.toNat)
     (set : update.syncAggregate.syncCommitteeBits.bits[seat] = true) :
-    signed (store.signatureCommittee update).pubkeys[seat] (packBytes signingRoot) := by
+    signed (store.signatureCommittee update).pubkeys[seat] (bytesOfVector signingRoot) := by
   obtain ⟨root, computedRoot, -, all⟩ := validateLightClientUpdate_signed accepted sound
   obtain rfl : root = signingRoot := Except.ok.inj (computedRoot.symm.trans rooted)
   exact all _ (SyncCommittee.mem_participantKeys _ _ seat set)
@@ -175,8 +163,8 @@ theorem validateLightClientUpdate_overlap_signed {config : Config} {checks : Sig
     (seat : Fin preset.SYNC_COMMITTEE_SIZE.toNat)
     (set₁ : update₁.syncAggregate.syncCommitteeBits.bits[seat] = true)
     (set₂ : update₂.syncAggregate.syncCommitteeBits.bits[seat] = true) :
-    signed (store₁.signatureCommittee update₁).pubkeys[seat] (packBytes signingRoot₁) ∧
-      signed (store₁.signatureCommittee update₁).pubkeys[seat] (packBytes signingRoot₂) := by
+    signed (store₁.signatureCommittee update₁).pubkeys[seat] (bytesOfVector signingRoot₁) ∧
+      signed (store₁.signatureCommittee update₁).pubkeys[seat] (bytesOfVector signingRoot₂) := by
   refine ⟨validateLightClientUpdate_signed_seat accepted₁ sound₁ rooted₁ seat set₁, ?_⟩
   rw [committee]
   exact validateLightClientUpdate_signed_seat accepted₂ sound₂ rooted₂ seat set₂
@@ -231,7 +219,7 @@ theorem processLightClientUpdate_finalized_agree {config : Config} {checks : Sig
       (processLightClientUpdate_isFinalityUpdate computed moved)
     -- The finalized slot is above the slot of the store, so the header is not the empty one.
     rcases named with ⟨empty, -⟩ | ⟨-, rooted⟩
-    · rw [LightClientHeader.beacon_eq_of_sameSszValue empty] at newer
+    · rw [LightClientHeader.slot_eq_zero_of_sameSszValue_empty empty] at newer
       exact (UInt64.not_lt_zero newer).elim
     · exact ⟨gindex, root, indexed, rooted, valid⟩
   obtain ⟨gindex, root₁, indexed₁, rooted₁, valid₁⟩ :=

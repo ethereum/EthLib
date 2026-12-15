@@ -128,7 +128,7 @@ theorem base0_of_found (config : Config) (pulled anc fin : BeaconState preset fo
     {i : ℕ} {val : Validator} (initial : fin.validators.data[i]? = some val) :
     (pinTerms config pulled anc fin).base0 i =
       min (actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) i)
-        (withdrawalMaxEffectiveBalance preset fork val).toNat := by
+        (maxEffectiveBalanceAtFork preset fork val).toNat := by
   simp only [pinTerms, PinTerms.capAt, initial, Option.map_some, Option.getD_some]
   rfl
 
@@ -2224,20 +2224,9 @@ private theorem addValidatorToRegistry_one_key {f : Fork} {s t : BeaconState pre
     {extras : DepositExtras}
     (ok : addValidatorToRegistry s pubkey credentials amount extras = .ok t) :
     ∃ k : ℕ, ∀ i, i ≠ k → t.balances.data[i]? = s.balances.data[i]? := by
-  unfold addValidatorToRegistry at ok
-  split at ok
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at ok
-    obtain ⟨index, -, _, _, _, balancesOk, _, _, _, _, _, _, rfl⟩ := ok
-    exact ⟨index.toNat, fun i ne => by
-      show _ = _
-      rw [setOrAppendList_getElem? balancesOk, ite_eq_right_of_eq_false _ _ (eq_false ne)]⟩
-  · split at ok
-    · cases ok
-      refine ⟨s.balances.data.size, fun i ne => ?_⟩
-      show (s.balances.data.push amount)[i]? = _
-      rw [Array.getElem?_push, ite_eq_right_of_eq_false _ _ (eq_false ne)]
-    · cases ok
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok ok
+  exact ⟨run.position, fun i ne => by
+    rw [run.balancesOk, ite_eq_right_of_eq_false _ _ (eq_false ne)]⟩
 
 /-- Before Electra, a block deposit raises the balance at one position at most. -/
 private theorem processDeposit_one_key {f : Fork} {before : f < .hegota}

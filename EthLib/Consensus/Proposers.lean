@@ -64,10 +64,12 @@ def computeProposerIndices (state : BeaconState preset fork) (epoch : Epoch) (se
     let slot ← liftArith (addChecked start offset.toUInt64)
     computeSlotProposer state indices (proposerSlotSeed seed slot)
 
-/-- The candidates to propose among the active validators of an epoch, unslashed from Gloas. -/
+/-- The candidates to propose from a supplied list of indices, unslashed from Gloas. -/
 def proposerCandidates (state : BeaconState preset fork) (active : Array ValidatorIndex) :
     Array ValidatorIndex :=
-  -- From Gloas the slashed validators are not candidates, as EIP-8045 specifies.
+  -- From Gloas the spec excludes slashed validators, as EIP-8045 specifies.
+  --
+  -- An index with no record stays, so the draw fails on it, as the spec fails on it.
   if .glamsterdam ≤ fork then
     active.filter fun index =>
       match state.validators.data[index.toNat]? with

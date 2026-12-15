@@ -538,10 +538,9 @@ private theorem block_credits_generic {f : Fork} {b t : BeaconState preset f}
   have nine := BlockKept.carry inside (fun _ _ ok => by
     rw [← Array.foldlM_toList] at ok
     exact BlockFrame.foldlM (fun _ _ _ h => frame_processVoluntaryExit h) ok) exitedOk eight
-  have ten := BlockKept.carry inside (fun _ _ ok => by
-    unfold processBlsToExecutionChanges at ok
-    rw [← Array.foldlM_toList] at ok
-    exact BlockFrame.foldlM (fun _ _ _ h => frame_processBlsToExecutionChange h) ok) changedOk nine
+  have ten := BlockKept.carry inside (fun _ _ ok =>
+    processBlsToExecutionChanges_step_of BlockFrame BlockFrame.refl (fun one two => one.trans two)
+      frame_processBlsToExecutionChange ok) changedOk nine
   have thirteen : BlockKept b previous current base consolidated := by
     split at requestsOk
     · simp only [bind_ok_iff] at requestsOk
@@ -906,7 +905,7 @@ private theorem slot_same_epoch_data {m l : ForkedBeaconState preset}
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, lSlot] at equal
     omega
   have epochedEq := run.epochedOk
-  rw [epochIfLast_of_inside notLast, Except.ok.injEq] at epochedEq
+  rw [processEpochIfLastSlot_of_inside notLast, Except.ok.injEq] at epochedEq
   have due : upgradeDue config ⟨m.fork, advanced⟩ = false := by
     apply upgradeDue_of_not_first
     rw [advancedEq]

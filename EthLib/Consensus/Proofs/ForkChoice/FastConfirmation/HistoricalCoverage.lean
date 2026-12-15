@@ -330,7 +330,7 @@ public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
     (anchorEpochOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time) (absent : AnchorParentAbsent (e := e) time)
     (pinned : JustifiedPinned (e := e) anchorEpoch margin 0 time)
     (signedAll : JustifiedHonestlySigned (e := e) anchorEpoch 0 time)
@@ -409,10 +409,10 @@ public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
       (fun a ha => (start a ha) ▸ Store.ForwardReachable.anchor anchored)
     obtain ⟨current, currentOk, -, -⟩ := (forward k w receiver).slots_le_current slots
       (UInt64.le_of_eq anchorSlot)
-    obtain ⟨anchorRoot, -, -, -, anchorJustified, -⟩ := getForkchoiceStore_anchor anchored
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
     have anchorLt : anchorEpoch < ((e.world k).state w).justifiedCheckpoint.epoch := by
       have callEpochs := (inputs.2.2.2.2.2 _ callerEpochOk).2
-      rw [← anchorEpochOk, anchorJustified]
+      rw [← anchorEpochOk, anchorRun.justifiedCheckpointOk]
       exact UInt64.lt_trans callEpochs late
     have signer := signedAll w receiver k current (Nat.zero_le _) (atTime ▸ high) upToDate
       currentOk anchorLt
@@ -458,7 +458,7 @@ public theorem Execution.rootViableAt_of_checked_or_evidence [DecidablePred (· 
     (anchorEpochOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time) (absent : AnchorParentAbsent (e := e) time)
     (pinned : JustifiedPinned (e := e) anchorEpoch margin 0 time)
     (signedAll : JustifiedHonestlySigned (e := e) anchorEpoch 0 time)
@@ -598,7 +598,7 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
     {horizon : Epoch}
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (unslashed : HonestCountedStatesUnslashed (e := e) time)
     (ceiling : CheckpointStakeCeiling (e := e) (2 * 10 ^ 17) time)
@@ -953,7 +953,7 @@ public theorem Execution.honestHeadsCover_of_historical_anchor [DecidablePred (�
     {horizon : Epoch}
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (unslashed : HonestCountedStatesUnslashed (e := e) time)
     -- The stake ceiling is `2 * 10^8` ETH, above mainnet's active stake.
@@ -1109,7 +1109,7 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
     {horizon : Epoch}
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (unslashed : HonestCountedStatesUnslashed (e := e) time)
     (ceiling : CheckpointStakeCeiling (e := e) (2 * 10 ^ 17) time)
@@ -1281,7 +1281,7 @@ public theorem Execution.honestHeadsCover_of_byzantine_bound [DecidablePred (· 
     {horizon : Epoch}
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (unslashed : HonestCountedStatesUnslashed (e := e) time)
     (ceiling : CheckpointStakeCeiling (e := e) (2 * 10 ^ 17) time)
@@ -1416,7 +1416,7 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     {horizon : Epoch}
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (unslashed : HonestCountedStatesUnslashed (e := e) time)
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
@@ -1479,8 +1479,8 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     omega
   -- Honest validators sign each justified checkpoint after the anchor's epoch.
   have afterAnchor : getCurrentEpoch anchorState ≤ anchorEpoch := by
-    obtain ⟨_, -, -, -, anchorJustified, -⟩ := getForkchoiceStore_anchor anchored
-    rw [← anchorEpochOk, anchorJustified]
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
+    rw [← anchorEpochOk, anchorRun.justifiedCheckpointOk]
     exact UInt64.le_refl _
   have signedAll := Execution.justifiedHonestlySigned anchored start anchorSlot anchorHeader
     anchorZero slots parameters delay genesis pre keys roots absent heldEarly bounded enough
@@ -1630,7 +1630,7 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
     {horizon : Epoch}
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (unslashed : HonestCountedStatesUnslashed (e := e) time)
     (ceiling : CheckpointStakeCeiling (e := e) (2 * 10 ^ 17) time)
@@ -1810,7 +1810,7 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
     {horizon : Epoch}
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (unslashed : HonestCountedStatesUnslashed (e := e) time)
     (ceiling : CheckpointStakeCeiling (e := e) (2 * 10 ^ 17) time)

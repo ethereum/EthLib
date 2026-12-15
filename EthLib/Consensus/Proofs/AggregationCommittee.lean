@@ -216,8 +216,10 @@ private theorem drawAccepts_ok_of_balanceWeightedSearch_one {indices : Array Val
 Its second product is the balance times `2^16 - 1`, or `2^8 - 1` before Electra. -/
 theorem drawFits_of_drawAccepts {random : Bytes32} {i : Nat} {e : Gwei} {accepted : Bool}
     (atCap : e.toNat = drawCap preset fork)
-    (draw : drawAccepts preset fork random i e = .ok accepted) : DrawFits preset fork := by
-  unfold DrawFits
+    (draw : drawAccepts preset fork random i e = .ok accepted) :
+    (if .pectra ≤ fork then
+        preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat * (2 ^ 16 - 1) < 2 ^ 64
+      else preset.MAX_EFFECTIVE_BALANCE.toNat * (2 ^ 8 - 1) < 2 ^ 64) := by
   unfold drawCap at atCap
   unfold drawAccepts liftArith at draw
   by_cases electra : .pectra ≤ fork
@@ -250,7 +252,10 @@ private theorem getD_zero_of_mapM_effectiveBalance {state : BeaconState preset f
 /-- An unshuffled selection of one member takes a first candidate at the cap of the draw. -/
 private theorem computeBalanceWeightedSelection_one_of_first_at_cap
     {state : BeaconState preset fork} {indices : Array ValidatorIndex} {seed : Bytes32}
-    (nonempty : 0 < indices.size) (small : indices.size < 2 ^ 64) (fits : DrawFits preset fork)
+    (nonempty : 0 < indices.size) (small : indices.size < 2 ^ 64)
+    (fits : if .pectra ≤ fork then
+      preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat * (2 ^ 16 - 1) < 2 ^ 64
+    else preset.MAX_EFFECTIVE_BALANCE.toNat * (2 ^ 8 - 1) < 2 ^ 64)
     (known : ∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator)
     (atCap : ∃ validator, getValidator state indices[0] = .ok validator ∧
       validator.effectiveBalance.toNat = drawCap preset fork) :
@@ -267,7 +272,7 @@ private theorem computeBalanceWeightedSelection_one_of_first_at_cap
   -- The balance at position 0 is the effective balance of the first candidate.
   have first := getD_zero_of_mapM_effectiveBalance nonempty mapped found
   simp only [Bool.false_eq_true, false_and, ↓reduceIte]
-  obtain ⟨accepted, draw, top⟩ := drawAccepts_ok_of_le fits (drawHash fork seed 0) 0
+  obtain ⟨accepted, draw, top⟩ := drawAccepts_ok_of_le_of_products fits (drawHash fork seed 0) 0
     (e := balances.getD 0 0) (by rw [first, cap])
   rw [top (by rw [first, cap])] at draw
   refine (balanceWeightedSearch_one_of_accepts (indices := indices) draw).trans ?_
@@ -278,7 +283,10 @@ private theorem computeBalanceWeightedSelection_one_of_first_at_cap
 Every copy of it then leaves the candidates. -/
 private theorem drawAggregators_first_at_cap {state : BeaconState preset fork} {seed : Bytes32}
     {remaining : Nat} {committee : Array ValidatorIndex} (nonempty : 0 < committee.size)
-    (small : committee.size < 2 ^ 64) (fits : DrawFits preset fork)
+    (small : committee.size < 2 ^ 64)
+    (fits : if .pectra ≤ fork then
+      preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat * (2 ^ 16 - 1) < 2 ^ 64
+    else preset.MAX_EFFECTIVE_BALANCE.toNat * (2 ^ 8 - 1) < 2 ^ 64)
     (known : ∀ index ∈ committee, ∃ validator, getValidator state index = .ok validator)
     (atCap : ∃ validator, getValidator state committee[0] = .ok validator ∧
       validator.effectiveBalance.toNat = drawCap preset fork) :

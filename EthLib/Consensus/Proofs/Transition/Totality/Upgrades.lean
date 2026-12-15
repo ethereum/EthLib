@@ -7,6 +7,7 @@ public import EthLib.Consensus.Proofs.Transition.Totality.PendingDeposits
 public import EthLib.Consensus.Proofs.Transition.Totality.ProposerLookahead
 public import EthLib.Consensus.Proofs.Transition.Totality.PtcWindow
 public import EthLib.Consensus.Proofs.Transition.Upgrade
+import EthLib.Consensus.Proofs.Transition.HelperReads
 
 /-!
 # Proofs: the upgrades of the beacon state succeed under bounds
@@ -77,26 +78,14 @@ theorem upgradeToFulu_ok {pre : BeaconState preset .pectra}
   simp only [upgradeToFulu, liftAccessor, drawn, Except.mapError, bind, Except.bind, pure,
     Except.pure]
 
-/-- A short-circuit test over a list succeeds when the test of each element succeeds. -/
-private theorem anyM_exists_ok {α ε : Type} {test : α → Except ε Bool}
-    (total : ∀ x, ∃ b, test x = .ok b) : ∀ xs : List α, ∃ b, xs.anyM test = .ok b
-  | [] => ⟨false, by rw [List.anyM_nil]; rfl⟩
-  | x :: rest => by
-    obtain ⟨b, tested⟩ := total x
-    obtain ⟨c, restOk⟩ := anyM_exists_ok total rest
-    cases b
-    · exact ⟨c, by simp [List.anyM_cons, tested, restOk, bind, Except.bind]⟩
-    · exact ⟨true, by simp [List.anyM_cons, tested, bind, Except.bind, pure, Except.pure]⟩
-
 /-- The search of the queue for a pending validator with a key never fails. -/
 private theorem isPendingValidator_total (pending : List PendingDeposit)
     (pubkey : Cryptography.Bls.BLSPubkey) :
-    ∃ found, isPendingValidator config checks pending pubkey = .ok found := by
-  unfold isPendingValidator
-  refine anyM_exists_ok (fun deposit => ?_) pending
-  split
-  · exact isValidDepositSignature_exists_ok config checks _ _ _ _
-  · exact ⟨false, rfl⟩
+    ∃ found, isPendingValidator config checks pending pubkey = .ok found :=
+  ⟨decide (∃ deposit ∈ pending, deposit.pubkey = pubkey ∧
+      isValidDepositSignature config checks deposit.pubkey deposit.withdrawalCredentials
+        deposit.amount deposit.signature = .ok true),
+    isPendingValidator_eq_ok_iff.mpr (by simp)⟩
 
 /-- Registering a builder succeeds while the registry holds fewer than `2^64` builders.
 
@@ -229,9 +218,9 @@ theorem upgradeToGloas_ok {pre : BeaconState preset .fusaka}
   obtain ⟨root, rooted⟩ := Serialization.Ssz.SszType.hashTreeRoot_total
     (ExecutionRequests.sized_empty (preset := preset) (fork := .glamsterdam))
   -- The upgrade keeps the registry, the mixes and the slot, so the draws read the same values.
-  have epoch : getCurrentEpoch (upgradeFields config pre root) = getCurrentEpoch pre := rfl
+  have epoch : getCurrentEpoch (upgradeGloasFields config pre root) = getCurrentEpoch pre := rfl
   -- The upgrade to Gloas computes the first window of payload timeliness committees.
-  obtain ⟨window, windowOk⟩ := initializePtcWindow_ok (state := upgradeFields config pre root)
+  obtain ⟨window, windowOk⟩ := initializePtcWindow_ok (state := upgradeGloasFields config pre root)
     (by rw [epoch]; exact seedRoom) lookahead (by rw [epoch]; exact slotRoom) perEpoch
     (fun offset le => by
       rw [epoch]
@@ -243,7 +232,7 @@ theorem upgradeToGloas_ok {pre : BeaconState preset .fusaka}
   -- The checks of the deposit signatures never fail.
   obtain ⟨post, onboarded⟩ := onboardBuildersFromPendingDeposits_ok (config := config)
     (checks := checks)
-    (state := { upgradeFields config pre root with ptcWindow := fun _ => window }) rfl
+    (state := { upgradeGloasFields config pre root with ptcWindow := fun _ => window }) rfl
     (Nat.lt_of_le_of_lt ((pre.pendingDeposits (by decide)).size_le (by decide))
       preset.PENDING_DEPOSITS_LIMIT.toNat_lt)
     funded
@@ -354,15 +343,6 @@ theorem upgradeToAltair_exists_ok {pre : BeaconState preset .phase0}
   simp only [upgradeToAltair, start, liftAccessor, drawn, Except.mapError, bind, Except.bind,
     pure, Except.pure]
   exact ⟨_, rfl⟩
-
-/-- An append to a list with room gives the list with the item at its end. -/
-private theorem appendWithinLimit_of_fits {fork switch : Fork} {α : Type} {limit : Nat}
-    {progressive : Option Nat} {list : Serialization.Ssz.ForkList switch fork α limit progressive}
-    (fits : Serialization.Ssz.withinBound
-      (Serialization.Ssz.forkLimit switch fork limit progressive) (list.data.size + 1))
-    (item : α) :
-    appendWithinLimit list item = .ok ⟨list.data.push item, by simpa using fits⟩ :=
-  dite_eq_left_of_eq_true (eq_true fits)
 
 /-- A validator in the registry waits as a pending deposit when the queue has room.
 

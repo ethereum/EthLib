@@ -19,12 +19,10 @@ open Point
 
 /-- The scalars of a multiple of `G` commute: `a (b G) = b (a G)`. -/
 theorem mul_mul_generator_comm (a b : Fn) :
-    mul a (mul b generator) = mul b (mul a generator) := by
-  have hG := isOnCurve_generator
-  apply (toPoint_inj (isOnCurve_mul _ (isOnCurve_mul _ hG))
-    (isOnCurve_mul _ (isOnCurve_mul _ hG))).mp
-  rw [toPoint_mul' _ (isOnCurve_mul _ hG), toPoint_mul' _ hG, toPoint_mul' _ (isOnCurve_mul _ hG),
-    toPoint_mul' _ hG, smul_smul, smul_smul, mul_comm]
+    mul a (mul b generator) = mul b (mul a generator) :=
+  (Ecdsa.laws.mul_mul a b isOnCurve_generator).trans
+    ((congrArg (mul · generator) (mul_comm a b)).trans
+      (Ecdsa.laws.mul_mul b a isOnCurve_generator).symm)
 
 /-- `0 P = O`, for every point of the curve. -/
 theorem mul_zero_left {p : Point} (hp : p.isOnCurve = true) : mul 0 p = .infinity := by
@@ -68,13 +66,8 @@ theorem ecdh_comm (a b : Fn) : ecdh a (mul b generator) = ecdh b (mul a generato
 
 /-- `k P` is not `O`, for a nonzero `k` and a point `P` of the curve other than `O`. -/
 theorem mul_ne_infinity {k : Fn} (hk : k ≠ 0) {p : Point} (hp : p.isOnCurve = true)
-    (hinf : p ≠ .infinity) : mul k p ≠ .infinity := by
-  intro h
-  have h0 := (toPoint_eq_zero (isOnCurve_mul _ hp)).mpr h
-  rw [toPoint_mul' _ hp, smul_eq_zero] at h0
-  rcases h0 with h0 | h0
-  · exact hk (Fn.toZMod.injective (by simpa using h0))
-  · exact hinf ((toPoint_eq_zero hp).mp h0)
+    (hinf : p ≠ .infinity) : mul k p ≠ .infinity :=
+  Ecdsa.laws.mul_ne_infinity hk hp hinf
 
 /-- Two nonzero keys always derive a secret. -/
 theorem exists_ecdh_eq_ok {a b : Fn} (ha : a ≠ 0) (hb : b ≠ 0) :

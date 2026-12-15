@@ -16,9 +16,9 @@ Each word of the key schedule is a key word or follows the recurrence of FIPS 19
 
 That recurrence needs a key of at least one word.
 
-AES-128 and AES-256 equal a model of FIPS 197, for every key and every block.
+AES-128 and AES-256 and their inverses equal a model of FIPS 197, for every key and every block.
 
-The model has its own multiplication in GF(2^8), its own S-box and its own key schedule.
+The model has its own multiplication in GF(2^8), its own S-boxes and its own key schedule.
 
 EthLib has no AES-192, so no theorem here covers it.
 -/
@@ -422,7 +422,7 @@ The model follows FIPS 197 over the state `s[r, c]` of §3.4, kept as a function
 
 It multiplies bytes as polynomials reduced modulo `m(x)` (§4.2), with no XTIMES.
 
-Its S-box is the inverse `b^254` of (4.11), then the affine transformation (5.3), with no table.
+Its S-boxes come from the inverse `b^254` of (4.11) and the affine map (5.3), with no table.
 
 Its key schedule is the recurrence of Algorithm 2, defined for every index.
 
@@ -560,6 +560,72 @@ def cipher (Nr : Nat) (w : Nat → Word) (input : Vector UInt8 16) : Vector UInt
 def ciph : (k : KeySize) → Key k → Block → Block
   | .aes128, key, input => cipher 10 (keyExpansion 4 (by decide) key) input
   | .aes256, key, input => cipher 14 (keyExpansion 8 (by decide) key) input
+
+/-- The inverse of the affine transformation (5.3) of FIPS 197 §5.1.1, with indices mod 8.
+
+FIPS 197 gives no formula for this map.
+
+Its constant `d = {05}` makes it send `c = {63}` to `{00}`.
+
+Bit `i` of the result is the XOR of bits `i + 2`, `i + 5` and `i + 7` of `b` and bit `i` of `d`. -/
+def invAffine (b : UInt8) : UInt8 :=
+  let bit (i : Nat) : Bool := b.toNat.testBit (i % 8)
+  let d : Nat := 0x05
+  ((List.range 8).foldl (fun acc i =>
+    if bit (i + 2) ^^ bit (i + 5) ^^ bit (i + 7) ^^ d.testBit i then acc + 2 ^ i
+    else acc) 0).toUInt8
+
+/-- The inverse S-box of the model: the inverse of the affine transformation, then `b^254`.
+
+FIPS 197 §5.3.2 defines INVSBOX as the inverse of SBOX, and prints it as Table 6.
+
+The 2001 edition of FIPS 197 builds it the same way, in the text of its §5.3.2.
+
+As (5.2) does, it maps the byte `{00}`, which has no inverse in GF(2^8), to `{00}`. -/
+def invSbox (b : UInt8) : UInt8 :=
+  let t := invAffine b
+  if t = 0 then 0 else inv t
+
+/-- INVSHIFTROWS of FIPS 197 §5.3.1 (5.12): `s'[r, c] = s[r, (c - r) mod 4]`.
+
+The difference of two `Fin 4` values is taken mod 4. -/
+def invShiftRows (s : State) : State :=
+  fun r c => s r (c - r)
+
+/-- INVSUBBYTES of FIPS 197 §5.3.2: the inverse S-box on each byte of the state. -/
+def invSubBytes (s : State) : State :=
+  fun r c => invSbox (s r c)
+
+/-- INVMIXCOLUMNS of FIPS 197 §5.3.3, byte by byte as (5.15) writes it. -/
+def invMixColumns (s : State) : State :=
+  fun r c =>
+    match r with
+    | 0 => mul 0x0e (s 0 c) ^^^ mul 0x0b (s 1 c) ^^^ mul 0x0d (s 2 c) ^^^ mul 0x09 (s 3 c)
+    | 1 => mul 0x09 (s 0 c) ^^^ mul 0x0e (s 1 c) ^^^ mul 0x0b (s 2 c) ^^^ mul 0x0d (s 3 c)
+    | 2 => mul 0x0d (s 0 c) ^^^ mul 0x09 (s 1 c) ^^^ mul 0x0e (s 2 c) ^^^ mul 0x0b (s 3 c)
+    | 3 => mul 0x0b (s 0 c) ^^^ mul 0x0d (s 1 c) ^^^ mul 0x09 (s 2 c) ^^^ mul 0x0e (s 3 c)
+
+/-- INVCIPHER of FIPS 197 §5.3, Algorithm 3, over `Nr` rounds with key schedule `w`. -/
+def invCipher (Nr : Nat) (w : Nat → Word) (input : Vector UInt8 16) : Vector UInt8 16 :=
+  -- Line 2: `s[r, c] = in[r + 4c]`, (3.6).
+  let state : State := fun r c => input[r.val + 4 * c.val]
+  -- Line 3: the round key of round `Nr`.
+  let state := addRoundKey state w Nr
+  -- Lines 4 to 9: rounds `Nr - 1` down to `1`.
+  let state := (List.range' 1 (Nr - 1)).reverse.foldl
+    (fun state round => invMixColumns (addRoundKey (invSubBytes (invShiftRows state)) w round))
+    state
+  -- Lines 10 to 12: the last step has no INVMIXCOLUMNS.
+  let state := addRoundKey (invSubBytes (invShiftRows state)) w 0
+  -- Line 13: `out[r + 4c] = s[r, c]`, (3.7).
+  Vector.ofFn fun i => state ⟨i.val % 4, by omega⟩ ⟨i.val / 4, by omega⟩
+
+/-- The inverse of AES-128 and AES-256: FIPS 197 (5.1) with INVCIPHER for CIPHER.
+
+`Nk` and `Nr` are those of Table 3. -/
+def ciphInv : (k : KeySize) → Key k → Block → Block
+  | .aes128, key, input => invCipher 10 (keyExpansion 4 (by decide) key) input
+  | .aes256, key, input => invCipher 14 (keyExpansion 8 (by decide) key) input
 
 end Spec
 
@@ -747,6 +813,18 @@ theorem sbox_eq (b : UInt8) : sbox b = Internal.sbox b := by
   rw [Internal.sbox, inv_eq_spec]
   exact h.2.2
 
+/-- Table 6 is the inverse S-box of the model, entry by entry.
+
+The kernel computes the inverse affine map and the inverse `b^254` of each of the 256 bytes. -/
+theorem invSbox_eq_spec (b : UInt8) : invSbox b = Spec.invSbox b := by
+  have h := forall_of_zipIdx (v := INV_SBOX) (p := fun x b => x == Spec.invSbox b)
+    (by decide +kernel) b
+  simpa [invSbox] using h
+
+/-- The model's inverse S-box undoes its S-box, as FIPS 197 §5.3.2 defines INVSBOX. -/
+theorem Spec.invSbox_sbox (b : UInt8) : Spec.invSbox (Spec.sbox b) = b := by
+  rw [← sbox_eq_spec, ← invSbox_eq_spec, Aes.invSbox_sbox]
+
 /-- Multiplication by `{01}` leaves a byte unchanged. -/
 theorem one_mul (c : UInt8) : mul 0x01 c = c := by
   -- Both sides are additive in `c`, so zero and the eight bits suffice.
@@ -870,6 +948,16 @@ theorem toState_round (s : Block) {Nr : Nat} (w : Vector Word (4 * (Nr + 1)))
   rw [round, toState_addRoundKey _ w W hw, toState_mixColumns, toState_shiftRows,
     toState_subBytes]
 
+/-- If one step of the code maps to one step of the model, a fold of the steps does too. -/
+theorem toState_foldl {Nr : Nat} (step : Block → { r : Nat // r ≤ Nr } → Block)
+    (specStep : Spec.State → Nat → Spec.State)
+    (hstep : ∀ s r, toState (step s r) = specStep (toState s) r.val)
+    (l : List { r : Nat // r ≤ Nr }) (s : Block) :
+    toState (l.foldl step s) = (l.map Subtype.val).foldl specStep (toState s) := by
+  induction l generalizing s with
+  | nil => rfl
+  | cons r l ih => simp only [List.foldl_cons, List.map_cons, ih, hstep]
+
 theorem toState_foldl_round {Nr : Nat} (w : Vector Word (4 * (Nr + 1))) (W : Nat → Spec.Word)
     (hw : ∀ i (hi : i < 4 * (Nr + 1)), toWord w[i] = W i) (l : List { r : Nat // r ≤ Nr })
     (s : Block) :
@@ -877,10 +965,8 @@ theorem toState_foldl_round {Nr : Nat} (w : Vector Word (4 * (Nr + 1))) (W : Nat
       (l.map Subtype.val).foldl
         (fun state r =>
           Spec.addRoundKey (Spec.mixColumns (Spec.shiftRows (Spec.subBytes state))) W r)
-        (toState s) := by
-  induction l generalizing s with
-  | nil => rfl
-  | cons r l ih => simp only [List.foldl_cons, List.map_cons, ih, toState_round _ w W hw]
+        (toState s) :=
+  toState_foldl _ _ (fun s r => toState_round s w W hw r.val r.property) l s
 
 theorem map_val_middleRounds (Nr : Nat) :
     (middleRounds Nr).map Subtype.val = List.range' 1 (Nr - 1) := by
@@ -912,12 +998,74 @@ theorem ciph_eq_spec (k : KeySize) (key : Key k) (x : Block) :
   · exact cipher_eq_spec _ _ _ (toWord_keyExpansion 4 10 (by decide) key) x
   · exact cipher_eq_spec _ _ _ (toWord_keyExpansion 8 14 (by decide) key) x
 
-/-- The inverse cipher undoes the model's cipher, for AES-128 and AES-256.
-
-No theorem compares the inverse cipher with a model of FIPS 197 §5.3, Algorithm 3. -/
+/-- The inverse cipher undoes the model's cipher, for AES-128 and AES-256. -/
 theorem ciphInv_spec_ciph (k : KeySize) (key : Key k) (x : Block) :
     ciphInv k key (Spec.ciph k key x) = x := by
   -- The inverse cipher undoes the cipher, so it also undoes the model's cipher.
   rw [← ciph_eq_spec, ciphInv_ciph]
+
+/-! ## The inverse cipher against the model -/
+
+theorem toState_invSubBytes (s : Block) :
+    toState (invSubBytes s) = Spec.invSubBytes (toState s) := by
+  funext r c
+  simp [toState, invSubBytes, Spec.invSubBytes, invSbox_eq_spec]
+
+theorem toState_invShiftRows (s : Block) :
+    toState (invShiftRows s) = Spec.invShiftRows (toState s) := by
+  funext r c
+  simp only [toState, invShiftRows, Spec.invShiftRows, Vector.getElem_ofFn, Fin.sub_def]
+  congr 1
+  omega
+
+theorem toState_invMixColumns (s : Block) :
+    toState (invMixColumns s) = Spec.invMixColumns (toState s) := by
+  funext r c
+  simp only [toState, invMixColumns, getElem_mixColumnsWith]
+  have hc : (r.val + 4 * c.val) / 4 = c.val := by omega
+  have hr : (r.val + 4 * c.val) % 4 = r.val := by omega
+  simp only [hc, hr]
+  match r with
+  | 0 | 1 | 2 | 3 =>
+    simp [Spec.invMixColumns, mulWord, column, toState, mul_eq_spec,
+      show ((3 : Fin 4) : Nat) = 3 from rfl]
+
+theorem toState_invRound (s : Block) {Nr : Nat} (w : Vector Word (4 * (Nr + 1)))
+    (W : Nat → Spec.Word) (hw : ∀ i (hi : i < 4 * (Nr + 1)), toWord w[i] = W i) (r : Nat)
+    (h : r ≤ Nr) :
+    toState (invRound s (roundKey w r h)) =
+      Spec.invMixColumns
+        (Spec.addRoundKey (Spec.invSubBytes (Spec.invShiftRows (toState s))) W r) := by
+  rw [invRound, toState_invMixColumns, toState_addRoundKey _ w W hw, toState_invSubBytes,
+    toState_invShiftRows]
+
+theorem toState_foldl_invRound {Nr : Nat} (w : Vector Word (4 * (Nr + 1)))
+    (W : Nat → Spec.Word) (hw : ∀ i (hi : i < 4 * (Nr + 1)), toWord w[i] = W i)
+    (l : List { r : Nat // r ≤ Nr }) (s : Block) :
+    toState (l.foldl (fun s r => invRound s (roundKey w r.val r.property)) s) =
+      (l.map Subtype.val).foldl
+        (fun state r =>
+          Spec.invMixColumns
+            (Spec.addRoundKey (Spec.invSubBytes (Spec.invShiftRows state)) W r))
+        (toState s) :=
+  toState_foldl _ _ (fun s r => toState_invRound s w W hw r.val r.property) l s
+
+/-- INVCIPHER is the model's INVCIPHER, for every number of rounds and every block.
+
+It holds for every key schedule whose words are the model's words of the same index. -/
+theorem invCipher_eq_spec (Nr : Nat) (w : Vector Word (4 * (Nr + 1))) (W : Nat → Spec.Word)
+    (hw : ∀ i (hi : i < 4 * (Nr + 1)), toWord w[i] = W i) (x : Block) :
+    invCipher Nr w x = Spec.invCipher Nr W x := by
+  rw [eq_ofFn_toState (invCipher Nr w x)]
+  simp only [invCipher, Spec.invCipher, toState_addRoundKey _ w W hw, toState_invShiftRows,
+    toState_invSubBytes, toState_foldl_invRound w W hw, List.map_reverse, map_val_middleRounds]
+  rfl
+
+/-- The inverse ciphers of AES-128 and AES-256 are the model's, for every key and every block. -/
+theorem ciphInv_eq_spec (k : KeySize) (key : Key k) (x : Block) :
+    ciphInv k key x = Spec.ciphInv k key x := by
+  cases k
+  · exact invCipher_eq_spec _ _ _ (toWord_keyExpansion 4 10 (by decide) key) x
+  · exact invCipher_eq_spec _ _ _ (toWord_keyExpansion 8 14 (by decide) key) x
 
 end EthLib.Cryptography.Aes

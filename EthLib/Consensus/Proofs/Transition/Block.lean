@@ -230,7 +230,8 @@ theorem randaoRevealValid_of_lt_pq {config : Config} {checks : SignatureChecks}
     randaoRevealValid config checks state body proposer = (do
       let domain ← liftAccessor (getDomain config state DOMAIN_RANDAO)
       let signingRoot ← liftSsz (computeSigningRoot (getCurrentEpoch state) domain)
-      return checks.verify proposer.pubkey (packBytes signingRoot) (body.randaoReveal before)) := by
+      return checks.verify proposer.pubkey (bytesOfVector signingRoot)
+        (body.randaoReveal before)) := by
   simp only [randaoRevealValid, before, ↓reduceDIte]
 
 /-- From PQ the reveal opens the leaf of the slot of the state under the proposer's VRF root. -/
@@ -247,7 +248,8 @@ theorem randaoRevealValid_of_pq_le {config : Config} {checks : SignatureChecks}
 -/
 theorem mixReveal_of_pq_le (pq : .pq ≤ fork) (body : BeaconBlockBody preset fork) (mix : Bytes32) :
     body.mixReveal mix = Cryptography.Hash.Sha256.hash32
-      (packBytes mix ++ packBytes (body.vrfReveal pq)[0] ++ packBytes DOMAIN_RANDAO) := by
+      (bytesOfVector mix ++ bytesOfVector (body.vrfReveal pq)[0] ++
+        bytesOfVector DOMAIN_RANDAO) := by
   have notBefore : ¬fork < .pq := Nat.not_lt.mpr pq
   simp only [BeaconBlockBody.mixReveal, notBefore, ↓reduceDIte]
 
@@ -295,6 +297,119 @@ theorem sameSizes_processEth1Data {before : fork < .hegota}
   obtain ⟨_, _, rest⟩ := processEth1Data_eq computed
   rw [← rest]
   exact SameSizes.refl after
+
+/-- Two distinct votes together fill at most the whole list. -/
+private theorem eth1VoteCounts_add_le (votes : List Eth1Data) {v w : Eth1Data} (distinct : v ≠ w) :
+    votes.count v + votes.count w ≤ votes.length := by
+  -- The votes for `w` are among those that are not for `v`.
+  rw [List.length_eq_countP_add_countP (· == v)]
+  refine Nat.add_le_add_left (List.countP_mono_left fun vote _ same => ?_) _
+  simp only [beq_iff_eq] at same
+  simp [same, Ne.symm distinct]
+
+private theorem eth1VotingPeriod_mulChecked_of_ok {before : fork < .hegota}
+    {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    (computed : processEth1Data before state body = .ok after) :
+    ∃ slots, mulChecked preset.EPOCHS_PER_ETH1_VOTING_PERIOD
+      preset.SLOTS_PER_EPOCH = .ok slots := by
+  simp only [processEth1Data] at computed
+  split at computed
+  · simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff] at computed
+    obtain ⟨slots, checked, -⟩ := computed
+    exact ⟨slots, checked⟩
+  · simp [throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at computed
+
+/-- After one successful vote, any next vote succeeds if the period has room for it. -/
+theorem processEth1Data_exists_ok_of_size_lt {before : fork < .hegota}
+    {state after : BeaconState preset fork} {body nextBody : BeaconBlockBody preset fork}
+    (computed : processEth1Data before state body = .ok after)
+    (room : (after.eth1DataVotes before).data.size <
+      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat) :
+    ∃ next, processEth1Data before after nextBody = .ok next := by
+  obtain ⟨slots, checked⟩ := eth1VotingPeriod_mulChecked_of_ok computed
+  have fits : ((after.eth1DataVotes before).data.push (nextBody.eth1Data before)).size ≤
+      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat := by
+    rw [Array.size_push]
+    omega
+  simp only [processEth1Data, fits, ↓reduceDIte, liftAccessor, liftArith, checked, Except.mapError,
+    bind, Except.bind]
+  split <;> exact ⟨_, rfl⟩
+
+/-- A vote on a full list returns the capacity error with the attempted size and the limit. -/
+theorem processEth1Data_eq_error_of_votes_full {before : fork < .hegota}
+    {state : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    (full : (state.eth1DataVotes before).data.size =
+      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat) :
+    processEth1Data before state body = .error (.tooManyEth1Votes
+      (preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat + 1)
+      (preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)) := by
+  have exceeds : ¬ ((state.eth1DataVotes before).data.push (body.eth1Data before)).size ≤
+      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat := by
+    rw [Array.size_push, full]
+    omega
+  have rejected : processEth1Data before state body = .error (.tooManyEth1Votes
+      ((state.eth1DataVotes before).data.push (body.eth1Data before)).size
+      (preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)) := by
+    unfold processEth1Data
+    simp only [exceeds, ↓reduceDIte]
+    rfl
+  simpa only [Array.size_push, full] using rejected
+
+/-- A successful vote raises its count by one. -/
+theorem processEth1Data_count_vote {before : fork < .hegota}
+    {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    (computed : processEth1Data before state body = .ok after) :
+    (after.eth1DataVotes before).data.count (body.eth1Data before) =
+      (state.eth1DataVotes before).data.count (body.eth1Data before) + 1 := by
+  rw [(processEth1Data_eq computed).1]
+  exact Array.count_push_self
+
+/-- A vote gains its majority exactly when its earlier count is half the slots, rounded down. -/
+theorem processEth1Data_crosses_majority_iff {before : fork < .hegota}
+    {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    (computed : processEth1Data before state body = .ok after) :
+    (state.eth1DataVotes before).data.count (body.eth1Data before) =
+        preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat / 2 ↔
+      2 * (state.eth1DataVotes before).data.count (body.eth1Data before) ≤
+          preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat ∧
+        preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat <
+          2 * (after.eth1DataVotes before).data.count (body.eth1Data before) := by
+  rw [processEth1Data_count_vote computed]
+  omega
+
+/-- Adopted data that holds more than half the period's slots stays adopted after a vote.
+
+It keeps its majority too, so the step repeats until the end of the period. -/
+theorem processEth1Data_preserves_majority {before : fork < .hegota} {data : Eth1Data}
+    {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    (computed : processEth1Data before state body = .ok after)
+    (adopted : state.eth1Data before = data)
+    (majority : preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat <
+      (state.eth1DataVotes before).data.count data * 2) :
+    after.eth1Data before = data ∧
+      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat <
+        (after.eth1DataVotes before).data.count data * 2 := by
+  obtain ⟨votes, result, -⟩ := processEth1Data_eq computed
+  -- A vote never lowers the count of any data.
+  have grows : (state.eth1DataVotes before).data.count data ≤
+      (after.eth1DataVotes before).data.count data := by
+    rw [votes, Array.count_push]
+    split <;> omega
+  refine ⟨?_, by omega⟩
+  rw [← votes] at result
+  rw [result]
+  split
+  · rename_i wins
+    by_cases same : body.eth1Data before = data
+    · exact same
+    -- Two distinct data with a majority each would need more votes than the period has slots.
+    · have disjoint := eth1VoteCounts_add_le (state.eth1DataVotes before).data.toList (Ne.symm same)
+      rw [Array.count_toList, Array.count_toList, ← Array.size_eq_length_toList] at disjoint
+      have size := (after.eth1DataVotes before).bound
+      rw [votes, Array.size_push] at size
+      rw [processEth1Data_count_vote computed] at wins
+      omega
+  · exact adopted
 
 /-! ## Slashable votes and indexed attestations -/
 
@@ -408,8 +523,8 @@ theorem isValidIndexedAttestation_signature {config : Config} {checks : Signatur
       getDomain config state DOMAIN_BEACON_ATTESTER (some attestation.data.target.epoch) =
         .ok domain ∧
       computeSigningRoot attestation.data domain = .ok signingRoot ∧
-      checks.fastAggregateVerify pubkeys (packBytes signingRoot) (attestation.signature before) =
-        true := by
+      checks.fastAggregateVerify pubkeys (bytesOfVector signingRoot)
+          (attestation.signature before) = true := by
   simp only [isValidIndexedAttestation] at valid
   split at valid
   · simp [pure, Except.pure] at valid
@@ -450,6 +565,19 @@ theorem isValidIndexedAttestation_getValidator {config : Config} {checks : Signa
       exact getValidator_of_mapM Validator.pubkey keysOk member
     · obtain ⟨keys, keysOk, -⟩ := bind_ok_iff.mp valid
       exact getValidator_of_mapM Validator.xmssPubkey keysOk member
+
+/-- A valid indexed attestation names only validators of the registry.
+
+Its signature check reads the key of each of them. -/
+theorem isValidIndexedAttestation_lt_size {config : Config} {checks : SignatureChecks}
+    {state : BeaconState preset fork} {indexed : IndexedAttestation preset fork}
+    (valid : isValidIndexedAttestation config checks state indexed = .ok true) :
+    ∀ index ∈ indexed.attestingIndices.data.toList,
+      index.toNat < state.validators.data.size := by
+  intro index member
+  -- The key of the index is read, so its validator is found.
+  obtain ⟨validator, found⟩ := isValidIndexedAttestation_getValidator valid index member
+  exact (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp found)).1
 
 /-! ## Proposer slashings -/
 
@@ -557,6 +685,30 @@ theorem processProposerSlashing_slashed {config : Config} {checks : SignatureChe
     slashedFlag after slashing.signedHeader1.message.proposerIndex = .ok true := by
   have slashed := slashValidator_of_processProposerSlashing computed
   exact (slashValidator_slashedFlag slashed).1
+
+/-- **An accepted proposer slashing slashes only a proposer that was slashable before it.**
+
+Each validator slashed afterwards was slashed before, or is the proposer of the two headers.
+
+In the second case it was slashable at the epoch of the state before the slashing. -/
+theorem processProposerSlashing_slashed_or_slashable {config : Config}
+    {checks : SignatureChecks} {state after : BeaconState preset fork}
+    {slashing : ProposerSlashing fork}
+    (computed : processProposerSlashing config checks state slashing = .ok after)
+    {index : ValidatorIndex} (slashed : slashedFlag after index = .ok true) :
+    slashedFlag state index = .ok true ∨
+      index = slashing.signedHeader1.message.proposerIndex ∧ ∃ validator,
+        getValidator state index = .ok validator ∧
+          isSlashableValidator validator (getCurrentEpoch state) = true := by
+  by_cases same : index = slashing.signedHeader1.message.proposerIndex
+  · -- The slashing read the proposer and checked that it was slashable.
+    subst same
+    obtain ⟨run, -⟩ := processProposerSlashing_steps computed
+    exact .inr ⟨rfl, run.proposer, run.proposerOk, run.slashable⟩
+  · -- Another validator keeps its record.
+    have kept := getValidator_slashValidator_of_ne
+      (slashValidator_of_processProposerSlashing computed) same
+    exact .inl (by rw [slashedFlag, ← kept]; exact slashed)
 
 theorem sameSizes_processProposerSlashing {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {slashing : ProposerSlashing fork}

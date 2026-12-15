@@ -381,14 +381,14 @@ section Churn
 /-- A queue whose churn is at least one increment places an amount within its cost.
 
 The churn left over is at most the larger of the one before and the churn. -/
-private theorem churnQueue_bound {earliest first churn left₀ amount epoch left : UInt64}
+private theorem placeInChurnQueue_bound {earliest first churn left₀ amount epoch left : UInt64}
     {r increment : Nat}
-    (computed : churnQueue earliest first churn left₀ amount = .ok (epoch, left))
+    (computed : placeInChurnQueue earliest first churn left₀ amount = .ok (epoch, left))
     (positive : 0 < increment) (least : increment ≤ churn.toNat)
     (earliestLe : earliest.toNat ≤ r) (firstLe : first.toNat ≤ r) :
     epoch.toNat ≤ r + (amount.toNat / increment + 1) ∧
       left.toNat ≤ max left₀.toNat churn.toNat := by
-  obtain ⟨placed, spent, last⟩ := churnQueue_spend computed
+  obtain ⟨placed, spent, last⟩ := placeInChurnQueue_spend computed
   have openLe : (max earliest first).toNat ≤ r := by
     rw [UInt64.toNat_max]
     omega
@@ -408,14 +408,15 @@ private theorem churnQueue_bound {earliest first churn left₀ amount epoch left
     constructor <;> omega
 
 /-- A churn of exits that is computed is at least one increment and at most one churn bound. -/
-private theorem exitChurnLimit_bounds (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
+private theorem exitChurnLimitAtFork_bounds (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
     (minimum : preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA)
     (maximum :
       preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
-    {s : BeaconState preset fork} {churn : Gwei} (computed : exitChurnLimit config s = .ok churn) :
+    {s : BeaconState preset fork} {churn : Gwei}
+      (computed : exitChurnLimitAtFork config s = .ok churn) :
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ churn.toNat ∧
       churn.toNat ≤ exitChurnCeiling config s := by
-  unfold exitChurnLimit at computed
+  unfold exitChurnLimitAtFork at computed
   split at computed
   · obtain ⟨total, totalOk, -, rfl⟩ := getExitChurnLimit_ok_iff.mp computed
     have totalLe := (getTotalActiveBalance_bounds totalOk).2
@@ -453,10 +454,10 @@ private theorem exitChurn_bound (rates : Rates preset config) {a b : BeaconState
   have firstLe := (computeActivationExitEpoch_ok_iff.mp run.firstEpochOk).2
   have opens := holds.opens
   obtain ⟨lower, upper⟩ :=
-    exitChurnLimit_bounds rates.increment rates.minimum rates.maximum run.perEpochChurnOk
+    exitChurnLimitAtFork_bounds rates.increment rates.minimum rates.maximum run.perEpochChurnOk
   have positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
     UInt64.lt_iff_toNat_lt.mp rates.increment
-  obtain ⟨epochLe, leftLe⟩ := churnQueue_bound run.placed positive lower
+  obtain ⟨epochLe, leftLe⟩ := placeInChurnQueue_bound run.placed positive lower
     (holds.exitQueue electra) (by omega)
   have carried := holds.churn electra
   exact ⟨run.left, rfl, epochLe, by omega⟩
@@ -552,10 +553,11 @@ section Exits
 variable {start : BeaconState preset fork} {ceiling : Nat}
 
 /-- An exit queue within the bounds places an amount within its cost, and keeps the registry. -/
-private theorem exitQueue_bound (rates : Rates preset config) {a b : BeaconState preset fork}
+private theorem exitEpochAndUpdateChurnAtFork_bound (rates : Rates preset config)
+    {a b : BeaconState preset fork}
     {amount : Gwei} {epoch : Epoch} {r u : Nat}
     (holds : Holds config start ceiling a r u)
-    (computed : exitQueue config a amount = .ok (b, epoch)) :
+    (computed : exitEpochAndUpdateChurnAtFork config a amount = .ok (b, epoch)) :
     epoch.toNat ≤ r + (amount.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1) ∧
       b.validators = a.validators ∧ b.slot = a.slot ∧
       (∀ electra : .pectra ≤ fork, (b.earliestExitEpoch electra).toNat ≤
@@ -563,7 +565,7 @@ private theorem exitQueue_bound (rates : Rates preset config) {a b : BeaconState
       b.earliestConsolidationEpoch = a.earliestConsolidationEpoch ∧
       ∀ electra : .pectra ≤ fork, (b.exitBalanceToConsume electra).toNat ≤
         max (start.exitBalanceToConsume electra).toNat (exitChurnCeiling config a) := by
-  unfold exitQueue at computed
+  unfold exitEpochAndUpdateChurnAtFork at computed
   split at computed
   · obtain ⟨left, rfl, epochLe, leftLe⟩ := exitChurn_bound rates holds computed
     exact ⟨epochLe, rfl, rfl, fun _ => epochLe, rfl, fun _ => leftLe⟩
@@ -587,7 +589,7 @@ private theorem moves_exit (rates : Rates preset config) {a b : BeaconState pres
     ⟨holds.opens, holds.size, holds.exits, holds.exitQueue, holds.consolidationQueue, holds.churn,
       holds.potential⟩
   obtain ⟨epochLe, validators, slot, exitLe, consolidation, churnLe⟩ :=
-    exitQueue_bound rates removed queue
+    exitEpochAndUpdateChurnAtFork_bound rates removed queue
   rw [getValidator_eq_getValidatorAt, getValidatorAt_eq_ok_iff] at found
   rw [setValidator_eq_setValidatorAt] at set
   obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
@@ -690,7 +692,7 @@ private theorem depositRequests_balanceSum {electra : .pectra ≤ fork}
     balanceSum b = balanceSum a := by
   have kept := foldlM_ok_rel (fun a b : BeaconState preset fork => b.balances = a.balances)
     (fun _ => rfl) (fun one two => two.trans one)
-    (fun _ _ _ ok => (processDepositRequest_ok ok).2.2.1) computed
+    (fun _ _ _ ok => balances_processDepositRequest ok) computed
   simp only [balanceSum, kept]
 
 /-- A consolidation churn above the activation balance places its source within its cost. -/
@@ -716,7 +718,7 @@ private theorem consolidationChurn_bound (increment : 0 < preset.EFFECTIVE_BALAN
     have := UInt64.lt_iff_toNat_lt.mp above
     rw [used]
     omega
-  exact (churnQueue_bound run.placed positive lower queue (by omega)).1
+  exact (placeInChurnQueue_bound run.placed positive lower queue (by omega)).1
 
 /-- A consolidation that is accepted exits its source, which pays for the move of the queue. -/
 private theorem moves_queueConsolidation (rates : Rates preset config)
@@ -788,14 +790,8 @@ private theorem Plain.add {a b : BeaconState preset fork} {key : Cryptography.Bl
   have shape : b.slot = a.slot ∧ b.earliestExitEpoch = a.earliestExitEpoch ∧
       b.earliestConsolidationEpoch = a.earliestConsolidationEpoch ∧
       b.exitBalanceToConsume = a.exitBalanceToConsume := by
-    unfold addValidatorToRegistry at ok
-    split at ok
-    · simp only [addValidatorToRegistryAltair, bind_ok_iff, liftAccessor_ok,
-        pure, Except.pure, Except.ok.injEq] at ok
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := ok
-      exact ⟨rfl, rfl, rfl, rfl⟩
-    · split at ok <;> cases ok
-      exact ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok ok
+    exact ⟨rfl, rfl, rfl, rfl⟩
   refine ⟨shape.1, ⟨[((getValidatorFromDeposit preset fork key credentials amount).exitEpoch,
     (getValidatorFromDeposit preset fork key credentials amount).effectiveBalance)],
     by simp [keys, pushed], by simp [getValidatorFromDeposit, DepositExtras.none]⟩, shape.2.1,
@@ -820,7 +816,7 @@ private theorem Plain.deposit {a b : BeaconState preset fork} {before : fork < .
 private theorem Plain.depositRequest {a b : BeaconState preset fork} {electra : .pectra ≤ fork}
     {request : DepositRequest} (ok : processDepositRequest a electra request = .ok b) :
     Plain a b := by
-  obtain ⟨-, -, -, _, _, _, rfl⟩ := processDepositRequest_ok ok
+  obtain ⟨_, rfl⟩ := processDepositRequest_ok ok
   exact Plain.of_validators
 
 private theorem Plain.withdrawals {a b : BeaconState preset fork} {capella : .shapella ≤ fork}
@@ -849,8 +845,8 @@ private theorem Plain.attestation {a b : BeaconState preset fork}
     obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
     have flagged : Plain a (setEpochParticipation a
         (attestation.data.target.epoch == getCurrentEpoch a) run.updated) := by
-      unfold setEpochParticipation
-      split <;> exact Plain.of_validators
+      rw [setEpochParticipation_eq]
+      exact Plain.of_validators
     have raised := flagged.trans (Plain.increase run.raisedOk)
     rw [run.result_writes]
     exact raised.trans Plain.of_validators
@@ -1019,10 +1015,9 @@ private theorem moves_operations (rates : Rates preset config)
     simp only [bind_ok_iff, ensure_ok_iff, ← Array.foldlM_toList] at ok
     obtain ⟨_, _, _, _, _, proposersOk, _, attestersOk, _, attestedOk, _, depositedOk, exited,
       exitsOk, changed, changesOk, requestsOk⟩ := ok
-    have changes : Moves config start ceiling 0 exited changed := by
-      unfold processBlsToExecutionChanges at changesOk
-      rw [← Array.foldlM_toList] at changesOk
-      exact Moves.foldlM (fun _ _ _ ok => change ok) changesOk
+    have changes : Moves config start ceiling 0 exited changed :=
+      processBlsToExecutionChanges_step_of (Moves config start ceiling 0) Moves.refl Moves.trans₀
+        change changesOk
     have requested : Moves config start ceiling (partialExitCost preset cap body) changed b := by
       split at requestsOk
       · exact moves_executionRequests rates (capped _ changed ⟨_, _, _, _, _, proposersOk,

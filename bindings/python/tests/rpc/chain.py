@@ -12,6 +12,7 @@ from ethlib.cryptography.keccak import keccak256
 from ethlib.execution import blocks, rpc
 from ethlib.serialization import rlp
 from ethlib.serialization.rlp import Item
+from json_values import as_object, parse
 from rlp_items import as_int, as_list
 
 # `fixtures/README.md` gives the origin of the files and their licence.
@@ -54,7 +55,8 @@ OTHER_KEYS: Final = {
 }
 
 
-def _scalar(value: str | int) -> bytes:
+def scalar(value: str | int) -> bytes:
+    """The shortest big-endian bytes of a nonnegative integer or hexadecimal quantity."""
     number = int(value, 16) if isinstance(value, str) else value
     return number.to_bytes((number.bit_length() + 7) // 8, "big")
 
@@ -92,11 +94,11 @@ def genesis_state(alloc: Mapping[str, Mapping[str, Any]]) -> bytes:
         [
             [
                 _hex(address),
-                _scalar(account.get("nonce", 0)),
-                _scalar(account.get("balance", 0)),
+                scalar(account.get("nonce", 0)),
+                scalar(account.get("balance", 0)),
                 _hex(account.get("code", "0x")),
                 [
-                    [_hex(key).rjust(32, b"\0"), _scalar(value)]
+                    [_hex(key).rjust(32, b"\0"), scalar(value)]
                     for key, value in account.get("storage", {}).items()
                 ],
             ]
@@ -149,6 +151,21 @@ def _fork_of(config: dict[str, Any], header: list[Item]) -> str:
     fork = active_fork(config, number, timestamp)
     assert fork is not None
     return fork
+
+
+def synthetic_genesis(fork: str, state: bytes) -> bytes:
+    """An empty genesis block of a fork at time 100."""
+    return blocks.genesis_block(
+        fork,
+        state,
+        timestamp=100,
+        coinbase=bytes(20),
+        difficulty=0,
+        gas_limit=30000000,
+        extra_data=b"",
+        mix_hash=bytes(32),
+        nonce=bytes(8),
+    )
 
 
 def genesis_block(config: dict[str, Any], coinbase: bytes | None = None) -> rpc.ChainBlock:
@@ -250,7 +267,7 @@ def answers_of(texts: Iterable[str]) -> dict[str, dict[str, Any]]:
     answers: dict[str, dict[str, Any]] = {}
     for request, text in zip(requests, responses, strict=True):
         assert text is not None, request
-        answers[request] = json.loads(text)
+        answers[request] = as_object(parse(text))
     return answers
 
 

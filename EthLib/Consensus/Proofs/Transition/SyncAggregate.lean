@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.Containers.SyncCommittee
 public import EthLib.Consensus.Proofs.Transition.Block
 public import EthLib.Consensus.Transition.SyncAggregate
 
@@ -40,6 +41,13 @@ theorem syncAggregateVerify_empty {message : ByteArray} {signature : BLSSignatur
   -- In every other case the configured check decides.
   simp [syncAggregateVerify, rejectsEmpty]
 
+/-- With a key, the check is the configured fast aggregate check. -/
+theorem syncAggregateVerify_of_ne_empty {keys : Array BLSPubkey} (listed : keys ≠ #[])
+    (message : ByteArray) (signature : BLSSignature) :
+    syncAggregateVerify checks keys message signature =
+      checks.fastAggregateVerify keys message signature := by
+  simp [syncAggregateVerify, listed]
+
 /-- The checks of BLS reject an empty key list. -/
 theorem bls_fastAggregateVerify_empty (message : ByteArray) (signature : BLSSignature) :
     SignatureChecks.bls.fastAggregateVerify #[] message signature = false := by
@@ -77,7 +85,7 @@ structure SyncAggregateRun (config : Config) (checks : SignatureChecks)
   /-- The signing root is computed. -/
   signingRootOk : computeSigningRoot root domain = .ok signingRoot
   /-- The wrapper of the configured check accepts the keys, the signing root and the signature. -/
-  verified : syncAggregateVerify checks pubkeys (packBytes signingRoot)
+  verified : syncAggregateVerify checks pubkeys (bytesOfVector signingRoot)
     aggregate.syncCommitteeSignature = true
   /-- The reward is computed. -/
   rewardOk : syncParticipantReward state = .ok reward
@@ -144,7 +152,7 @@ theorem processSyncAggregate_signed {altair : .altair ≤ fork ∧ fork < .pq}
       getBlockRootAtSlot state (saturatingSub state.slot 1) = .ok root ∧
       computeSigningRoot root domain = .ok signingRoot ∧
       -- The wrapper of the configured check accepted the computed key list and that root.
-      syncAggregateVerify checks pubkeys (packBytes signingRoot)
+      syncAggregateVerify checks pubkeys (bytesOfVector signingRoot)
         aggregate.syncCommitteeSignature = true := by
   obtain ⟨run, -⟩ := processSyncAggregate_ok computed
   exact ⟨run.pubkeys, run.domain, run.root, run.signingRoot, run.pubkeysOk, run.domainOk,
@@ -306,11 +314,57 @@ theorem processSyncAggregate_eq {altair : .altair ≤ fork ∧ fork < .pq}
       increaseBalance_frame step.raisedOk]
     exact ⟨_, rfl⟩
 
+/-- When at most half of a nonempty committee signs, the check reads the keys of the signers.
+
+They are the keys of the members whose bit is set, in committee order. -/
+theorem syncParticipantPubkeys_eq_of_le_half [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    {committee : SyncCommittee preset}
+    {bits : Serialization.Ssz.Bitvector preset.SYNC_COMMITTEE_SIZE.toNat} {keys : Array BLSPubkey}
+    (computed : syncParticipantPubkeys committee bits = .ok keys)
+    (half : bits.bits.toArray.countP id ≤ preset.SYNC_COMMITTEE_SIZE.toNat / 2) :
+    keys = committee.participantKeys bits := by
+  have size := NeZero.ne preset.SYNC_COMMITTEE_SIZE.toNat
+  -- Neither the case where all sign nor the case where more than half sign applies.
+  have notAll : bits.bits.toArray.countP id ≠ preset.SYNC_COMMITTEE_SIZE.toNat := by omega
+  have notMore : ¬preset.SYNC_COMMITTEE_SIZE.toNat / 2 < bits.bits.toArray.countP id := by omega
+  unfold syncParticipantPubkeys at computed
+  simp only [notAll, notMore, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at computed
+  exact computed.symm
+
+/-- When at most half of a nonempty committee signs, the check reads only keys of members. -/
+theorem syncParticipantPubkeys_mem_of_le_half [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    {committee : SyncCommittee preset}
+    {bits : Serialization.Ssz.Bitvector preset.SYNC_COMMITTEE_SIZE.toNat} {keys : Array BLSPubkey}
+    (computed : syncParticipantPubkeys committee bits = .ok keys)
+    (half : bits.bits.toArray.countP id ≤ preset.SYNC_COMMITTEE_SIZE.toNat / 2)
+    {key : BLSPubkey} (member : key ∈ keys) : key ∈ committee.pubkeys.toList := by
+  rw [syncParticipantPubkeys_eq_of_le_half computed half] at member
+  exact SyncCommittee.mem_pubkeys_of_mem_participantKeys member
+
+/-- A sync check that reads no key has no signer: no bit of the committee is set. -/
+theorem SyncCommittee.participantKeys_eq_empty_of_syncParticipantPubkeys
+    {committee : SyncCommittee preset}
+    {bits : Serialization.Ssz.Bitvector preset.SYNC_COMMITTEE_SIZE.toNat}
+    (computed : syncParticipantPubkeys committee bits = .ok #[]) :
+    committee.participantKeys bits = #[] := by
+  unfold syncParticipantPubkeys at computed
+  dsimp only at computed
+  -- The first two cases read one key, and the third reads the keys of the signers.
+  split at computed
+  · simp [pure, Except.pure] at computed
+  · split at computed
+    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+      obtain ⟨_, _, _, _, _, _, one⟩ := computed
+      simp at one
+    · simpa [pure, Except.pure] using computed
+
 /-! ## The step run again on its result -/
 
 /-- The members of a run, each paired with its bit, are not empty.
 
-The reward of a member divides by the committee size, so that size is not zero. -/
+The reward divides by the committee size, so that size is not zero.
+
+The list has one entry per seat. -/
 theorem SyncAggregateRun.members_ne_nil {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset}
     (run : SyncAggregateRun config checks state altair aggregate) :

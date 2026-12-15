@@ -218,7 +218,7 @@ def isValidSignatureAtEpoch {α : Type} [Serialization.Ssz.SszType α] (config :
     (signature : Cryptography.Bls.BLSSignature) : Except ForkChoiceError Bool := do
   -- The key signed the signing root of the object under the domain at the epoch.
   let signingRoot ← signingRootAtEpoch config state domainType epoch object
-  return checks.verify pubkey (packBytes signingRoot) signature
+  return checks.verify pubkey (bytesOfVector signingRoot) signature
 
 /-- Whether a key signed an object under a domain type, at the epoch of a slot. -/
 def isValidSignatureAtSlot {α : Type} [Serialization.Ssz.SszType α] (config : Config)

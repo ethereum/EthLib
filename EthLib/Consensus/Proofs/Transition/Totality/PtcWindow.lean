@@ -55,6 +55,8 @@ structure PtcDrawable (config : Config) (state : BeaconState preset fork) (epoch
     ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64
   /-- The committee counts of the configuration are valid. -/
   valid : config.CommitteeCountsValid preset
+  /-- The shuffle has at most 256 rounds, so each round number fits in one byte. -/
+  rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256
 
 /-- Two states with the same registry and mixes have the same beacon committee members in a slot.
 
@@ -98,25 +100,11 @@ theorem PtcDrawable.of_eq {fork' : Fork}
     (electra : .pectra ≤ fork' ↔ .pectra ≤ fork) (pq : .pq ≤ fork' ↔ .pq ≤ fork)
     (drawable : PtcDrawable config state epoch) : PtcDrawable config other epoch := by
   refine ⟨drawable.ends.of_eq validators mixes electra pq, validators ▸ drawable.few, ?_,
-    drawable.valid⟩
+    drawable.valid, drawable.rounds⟩
   have most : maxCommitteesPerSlot preset fork' = maxCommitteesPerSlot preset fork := by
     simp only [maxCommitteesPerSlot, pq]
   rw [validators, most]
   exact drawable.committeeRoom
-
-/-- A beacon committee that is cut has the size of its range of positions in the epoch. -/
-private theorem size_beaconCommitteeOf {slot : Slot} {index : CommitteeIndex} {perSlot : UInt64}
-    {active : Array ValidatorIndex} {shuffled : Array UInt64} {committee : Array ValidatorIndex}
-    (cut : beaconCommitteeOf preset slot index perSlot active shuffled = .ok committee) :
-    committee.size = active.size * ((slot % preset.SLOTS_PER_EPOCH).toNat * perSlot.toNat +
-        index.toNat + 1) / (perSlot.toNat * preset.SLOTS_PER_EPOCH.toNat) -
-      active.size * ((slot % preset.SLOTS_PER_EPOCH).toNat * perSlot.toNat + index.toNat) /
-        (perSlot.toNat * preset.SLOTS_PER_EPOCH.toNat) := by
-  simp only [beaconCommitteeOf, bind_ok_iff, liftArith, mapError_ok_iff,
-    Base.Uint64.mulChecked_ok_iff, Base.Uint64.addChecked_ok_iff] at cut
-  obtain ⟨position, ⟨product, ⟨_, productEq⟩, _, positionEq⟩,
-    count, ⟨_, countEq⟩, committeeOk⟩ := cut
-  rw [(size_of_shuffledCommittee committeeOk).2, positionEq, productEq, countEq]
 
 /-- The committees of a slot, one after the other, cut the range of their positions. -/
 private theorem size_foldlM_committees {slot : Slot} {perSlot : UInt64}
@@ -144,7 +132,7 @@ private theorem size_foldlM_committees {slot : Slot} {perSlot : UInt64}
     have mNat : (m.toUInt64).toNat = m := by
       rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' lt]
     have firstSize := ih (Nat.le_of_succ_le le) beforeOk
-    have cutSize := size_beaconCommitteeOf cutOk
+    have cutSize := size_of_beaconCommitteeOf cutOk
     rw [mNat] at cutSize
     rw [Array.size_append, firstSize, cutSize, ← Nat.add_assoc]
     have mono1 : active.size * ((slot % preset.SLOTS_PER_EPOCH).toNat * perSlot.toNat) /
@@ -200,7 +188,7 @@ No effective balance is above the cap, and the registry holds at most `2^40` val
 
 The size of a committee times the number of validators is below `2^64`.
 
-The products of the draw fit in 64 bits. -/
+The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds. -/
 theorem PtcDrawsEnd.of_atCap {state : BeaconState preset fork} {epoch : Epoch}
     (fits : DrawFits preset fork)
     (capped : ∀ validator ∈ state.validators.data,
@@ -247,7 +235,7 @@ private theorem foldlM_committees_ok {slot : Slot} {perSlot : UInt64}
 
 The draws of the epoch of the slot must end.
 
-The registry holds at most `2^40` validators.
+The registry holds at most `2^40` validators, and the shuffle has at most 256 rounds.
 
 The committee counts of the configuration must be valid, though only PQ reads them. -/
 theorem computePtc_ok (valid : config.CommitteeCountsValid preset)
@@ -265,7 +253,8 @@ theorem computePtc_ok (valid : config.CommitteeCountsValid preset)
     --
     -- Then `(n + 1) * (c + 1) * SLOTS_PER_EPOCH` is below `2^64`.
     (committeeRoom : (state.validators.data.size + 1) *
-      ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
+      ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
     ∃ committee, computePtc config state slot = .ok committee := by
   have epochPos : 0 < preset.SLOTS_PER_EPOCH.toNat := by
     refine Nat.pos_of_ne_zero fun zero => perEpoch ?_
@@ -275,7 +264,7 @@ theorem computePtc_ok (valid : config.CommitteeCountsValid preset)
   obtain ⟨seed, seedOk⟩ := getSeed_ok (state := state) (epoch := computeEpochAtSlot preset slot)
     DOMAIN_PTC_ATTESTER seedRoom lookahead
   obtain ⟨shuffled, shuffleOk⟩ := attesterShuffle_ok_of_le (state := state)
-    (epoch := computeEpochAtSlot preset slot) seedRoom lookahead few
+    (epoch := computeEpochAtSlot preset slot) seedRoom lookahead few rounds
   obtain ⟨members, membersOk⟩ : ∃ members, slotCommitteeMembersOf preset slot
       (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot))
       (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).toArray shuffled =
@@ -406,6 +395,7 @@ theorem processPtcWindow_ok (gloas : .glamsterdam ≤ fork) {state : BeaconState
       obtain ⟨committee, ok⟩ := computePtc_ok drawable.valid (state := state) (slot := slot)
         (by rw [epochEq, epochNat]; omega) lookahead perEpoch
         (by rw [epochEq]; exact drawable.ends) drawable.few drawable.committeeRoom
+        drawable.rounds
       exact ⟨committee, by simp only [slotEq, bind, Except.bind, ok]⟩
     choose! out outOk using each
     refine ⟨Vector.ofFn fun i => out i.val, vector_mapM_eq_ok_iff.mpr fun i hi => ?_⟩
@@ -636,7 +626,7 @@ theorem initializePtcWindow_ok {state : BeaconState preset fork}
       rw [← epochEq] at drawn
       exact computePtc_ok drawn.valid (state := state) (slot := slot)
         (by rw [epochEq, Base.Uint64.toNat_add_of_lt (by rw [offsetNat]; omega), offsetNat]; omega)
-        lookahead perEpoch drawn.ends drawn.few drawn.committeeRoom
+        lookahead perEpoch drawn.ends drawn.few drawn.committeeRoom drawn.rounds
   rw [initializePtcWindow_eq, ok]
   exact ⟨_, rfl⟩
 

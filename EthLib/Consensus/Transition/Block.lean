@@ -69,7 +69,7 @@ def randaoRevealValid (config : Config) (checks : SignatureChecks)
     -- Before PQ: the signature of the current epoch `e`, under the RANDAO domain.
     let domain ← liftAccessor (getDomain config state DOMAIN_RANDAO)
     let signingRoot ← liftSsz (computeSigningRoot (getCurrentEpoch state) domain)
-    return checks.verify proposer.pubkey (packBytes signingRoot) (body.randaoReveal before)
+    return checks.verify proposer.pubkey (bytesOfVector signingRoot) (body.randaoReveal before)
   -- From PQ: the reveal opens the leaf of the slot under the VRF root of the proposer.
   else return isValidVrfProof proposer.vrfRoot state.slot (body.vrfReveal (Nat.le_of_not_lt before))
 
@@ -78,13 +78,14 @@ def BeaconBlockBody.mixReveal (body : BeaconBlockBody preset fork) (mix : Bytes3
   -- Before PQ: the mix XOR the SHA-256 hash of the reveal.
   if before : fork < .pq then
     Vector.zipWith (· ^^^ ·) mix
-      (Cryptography.Hash.Sha256.hash32 (packBytes (body.randaoReveal before)))
+      (Cryptography.Hash.Sha256.hash32 (bytesOfVector (body.randaoReveal before)))
   -- From PQ: `SHA-256(mix || secret || DOMAIN_RANDAO)`.
   --
   -- The secret is that of the slot that the reveal opens.
   else
     let secret := (body.vrfReveal (Nat.le_of_not_lt before))[0]
-    Cryptography.Hash.Sha256.hash32 (packBytes mix ++ packBytes secret ++ packBytes DOMAIN_RANDAO)
+    Cryptography.Hash.Sha256.hash32
+      (bytesOfVector mix ++ bytesOfVector secret ++ bytesOfVector DOMAIN_RANDAO)
 
 /-- The state after the RANDAO reveal of a block.
 
@@ -193,7 +194,7 @@ def isValidIndexedAttestation (config : Config) (checks : SignatureChecks) {stat
       (getDomain config state DOMAIN_BEACON_ATTESTER (some attestation.data.target.epoch))
     -- The signature is their aggregate signature of the data, which FastAggregateVerify checks.
     let signingRoot ← liftSsz (computeSigningRoot attestation.data domain)
-    return checks.fastAggregateVerify pubkeys (packBytes signingRoot)
+    return checks.fastAggregateVerify pubkeys (bytesOfVector signingRoot)
       (attestation.signature before)
   else
     -- From PQ: the leanXMSS keys of the validators at the indices, in order.

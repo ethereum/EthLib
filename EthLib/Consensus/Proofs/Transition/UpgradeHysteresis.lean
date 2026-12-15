@@ -20,7 +20,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 /-- The bands of hysteresis together with the largest effective balances. -/
 private def Banded (forked : ForkedBeaconState preset) : Prop :=
   Hysteresis forked.state ∧ ∀ validator ∈ forked.state.validators.data,
-    validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset forked.fork validator
+    validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset forked.fork validator
 
 /-- The bands and the caps carry over an upgrade that keeps the validators and the balances.
 
@@ -30,9 +30,9 @@ private theorem banded_carry {fork other : Fork} {state : BeaconState preset for
     (balances : next.balances.data = state.balances.data)
     (side : Fork.pectra ≤ other ↔ Fork.pectra ≤ fork) (holds : Banded ⟨fork, state⟩) :
     Banded ⟨other, next⟩ := by
-  have largest (validator : Validator) : withdrawalMaxEffectiveBalance preset other validator =
-      withdrawalMaxEffectiveBalance preset fork validator := by
-    simp only [withdrawalMaxEffectiveBalance, side]
+  have largest (validator : Validator) : maxEffectiveBalanceAtFork preset other validator =
+      maxEffectiveBalanceAtFork preset fork validator := by
+    simp only [maxEffectiveBalanceAtFork, side]
   refine ⟨holds.1.of_data validators balances largest, fun validator member => ?_⟩
   rw [largest]
   exact holds.2 validator (validators ▸ member)
@@ -213,8 +213,8 @@ private theorem banded_upgradeToElectra {pre : BeaconState preset .dencun}
     Banded ⟨.pectra, after⟩ := by
   have early : ¬Fork.pectra ≤ Fork.dencun := by decide
   have floor (validator : Validator) :
-      withdrawalMaxEffectiveBalance preset .dencun validator = preset.MIN_ACTIVATION_BALANCE := by
-    simp only [withdrawalMaxEffectiveBalance, early, ↓reduceIte, electraFloor]
+      maxEffectiveBalanceAtFork preset .dencun validator = preset.MIN_ACTIVATION_BALANCE := by
+    simp only [maxEffectiveBalanceAtFork, early, ↓reduceIte, electraFloor]
   simp only [upgradeToElectra, bind_ok_iff] at computed
   obtain ⟨_, -, _, -, _, -, _, -, middle, queued, compounded⟩ := computed
   have started := foldlM_ok_invariant (fun state => ElectraBelow state ∧ ElectraBands state)
@@ -244,7 +244,7 @@ private theorem banded_upgradeToElectra {pre : BeaconState preset .dencun}
   refine ⟨⟨fun position validator balance seen read under => ?_,
     fun position validator balance seen read => (banded position validator balance seen read).1⟩,
     fun validator member => ?_⟩
-  · simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance] at under
+  · simp only [maxEffectiveBalanceAtFork, getMaxEffectiveBalance] at under
     by_cases compounding : hasCompoundingWithdrawalCredential validator = true
     · by_cases low : validator.effectiveBalance < preset.MIN_ACTIVATION_BALANCE
       · exact (banded position validator balance seen read).2 low
@@ -255,7 +255,7 @@ private theorem banded_upgradeToElectra {pre : BeaconState preset .dencun}
     · simp only [compounding, Bool.false_eq_true, ↓reduceIte] at under
       exact (banded position validator balance seen read).2 under
   · have electra : Fork.pectra ≤ Fork.pectra := Nat.le_refl _
-    simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance, electra, ↓reduceIte]
+    simp only [maxEffectiveBalanceAtFork, getMaxEffectiveBalance, electra, ↓reduceIte]
     split
     · exact UInt64.le_trans (below validator member) electraCap
     · exact below validator member
@@ -272,8 +272,8 @@ private theorem banded_upgradeToPq {pre : BeaconState preset .hegota}
       (found : after.validators.data[position]? = some validator) :
       ∃ old, pre.validators.data[position]? = some old ∧
         validator.effectiveBalance = old.effectiveBalance ∧
-        withdrawalMaxEffectiveBalance preset .pq validator =
-          withdrawalMaxEffectiveBalance preset .hegota old := by
+        maxEffectiveBalanceAtFork preset .pq validator =
+          maxEffectiveBalanceAtFork preset .hegota old := by
     obtain ⟨inside, -⟩ := Array.getElem?_eq_some_iff.mp found
     have early := Array.getElem?_eq_getElem (size ▸ inside)
     obtain ⟨image, found', relation⟩ := upgradeToPq_validator computed early
@@ -281,7 +281,7 @@ private theorem banded_upgradeToPq {pre : BeaconState preset .hegota}
     cases found'
     obtain ⟨-, effective, credentials⟩ := relation.kept
     refine ⟨_, early, effective, ?_⟩
-    unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance hasCompoundingWithdrawalCredential
+    unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance hasCompoundingWithdrawalCredential
     rw [credentials]
     rfl
   have balances : after.balances.data = pre.balances.data := by
@@ -368,7 +368,7 @@ theorem Hysteresis.upgrade {forked after : ForkedBeaconState preset}
     (electraCap : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     -- Each effective balance must be at most its largest value before the upgrades.
     (capped : ∀ validator ∈ forked.state.validators.data,
-      validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset forked.fork validator)
+      validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset forked.fork validator)
     (computed : processUpgrades config checks forked = .ok after) : Hysteresis after.state :=
   -- The other upgrades keep the balances, each effective balance and the credentials.
   (banded_processUpgrades electraFloor electraCap ⟨holds, capped⟩ computed).1

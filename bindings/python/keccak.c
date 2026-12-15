@@ -24,9 +24,6 @@ eth_keccak_f1600(
   lean_object* state
 );
 
-/* The size of a Keccak-f[1600] state: 25 lanes of 8 bytes. */
-#define KECCAK_STATE_SIZE 200
-
 /* ---- Wrappers --------------------------------------------------------- */
 
 PyObject*
@@ -80,21 +77,24 @@ py_shake256(
   PyObject* self,
   PyObject* args
 ) {
-  /* Take a `bytes` message and an output length in [0, 2^64). */
   PyObject *data_obj, *length_obj;
   if (!PyArg_ParseTuple(args, "OO", &data_obj, &length_obj)) return NULL;
-  if (!PyBytes_Check(data_obj)) {
-    PyErr_SetString(PyExc_TypeError, "data must be bytes");
+  if (!PyLong_Check(length_obj)) {
+    PyErr_SetString(PyExc_TypeError, "length must be an int");
     return NULL;
   }
-  uint64_t length;
-  if (parse_uint64(length_obj, "length", &length)) return NULL;
-  /* The export takes ownership of the copy, and rejects a length above 2^24 before hashing. */
-  lean_object* res = eth_shake256(
-    mk_bytearray((const uint8_t*) PyBytes_AS_STRING(data_obj),
-                 (size_t) PyBytes_GET_SIZE(data_obj)),
-    length);
-  return except_into_pybytes(res, KECCAK_ERROR);
+  /* A length above PY_SSIZE_T_MAX, or a negative one, raises OverflowError. */
+  Py_ssize_t length = PyLong_AsSsize_t(length_obj);
+  if (PyErr_Occurred()) return NULL;
+  if (length < 0) {
+    PyErr_SetString(PyExc_OverflowError, "length must not be negative");
+    return NULL;
+  }
+  lean_object* data;
+  if (parse_bytes(data_obj, "data", &data)) return NULL;
+  /* The export takes ownership of the copy, and returns the output itself.
+   * The helper copies the output into `bytes` and frees it. */
+  return pybytes_of_bytearray(eth_shake256(data, (uint64_t) length));
 }
 
 PyObject*

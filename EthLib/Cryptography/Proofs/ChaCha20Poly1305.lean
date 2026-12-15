@@ -251,7 +251,7 @@ Another gives every byte of the AEAD's output.
 private theorem keyStream_succ (key : Key) (counter : UInt32) (nonce : Nonce) (blocks : Nat) :
     keyStream key counter nonce (blocks + 1)
       = keyStream key counter nonce blocks
-        ++ Base.packBytes (block key (counter + UInt32.ofNat blocks) nonce) := by
+        ++ Base.bytesOfVector (block key (counter + UInt32.ofNat blocks) nonce) := by
   simp only [keyStream, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 /-- The keystream has 64 bytes for each block. -/
@@ -260,7 +260,7 @@ theorem size_keyStream (key : Key) (counter : UInt32) (nonce : Nonce) (blocks : 
   induction blocks with
   | zero => rfl
   | succ n ih =>
-    rw [keyStream_succ, ByteArray.size_append, ih, Base.size_packBytes]
+    rw [keyStream_succ, ByteArray.size_append, ih, Base.size_bytesOfVector]
     omega
 
 /-- Byte `j` of the keystream is byte `j % 64` of the block at counter plus `j / 64`, RFC 8439 §2.4.
@@ -284,7 +284,8 @@ theorem byteAtOrZero_keyStream (key : Key) (counter : UInt32) (nonce : Nonce) (b
       · -- Byte `j` falls in the appended block, at offset `j % 64`.
         have hlt : j < 64 * (n + 1) := by omega
         have hm : j - 64 * n = j % 64 := by omega
-        simp [hj, hlt, hq, Base.byteAtOrZero, hm, Base.packBytes, ByteArray.getElem_eq_getElem_data]
+        simp [hj, hlt, hq, Base.byteAtOrZero, hm, Base.bytesOfVector,
+            ByteArray.getElem_eq_getElem_data]
         exact dite_eq_left (by omega)
       · simp [hj, show ¬j < 64 * (n + 1) by omega]
         exact Base.byteAtOrZero_of_size_le (by simp; omega)
@@ -355,8 +356,8 @@ theorem encrypt_eq_ok_iff (key : Key) (nonce : Nonce) (aad plaintext ciphertext 
         tag = poly1305 (Vector.ofFn fun i : Fin 32 => (block key 0 nonce)[i.val]'(by omega))
           (aad ++ pad16 aad ++ ciphertext ++ pad16 ciphertext ++
             -- The lengths are 8 bytes each, least significant first.
-            Base.packBytes (Base.ByteOrder.toLE 8 aad.size) ++
-            Base.packBytes (Base.ByteOrder.toLE 8 ciphertext.size)) := by
+            Base.bytesOfVector (Base.ByteOrder.toLE 8 aad.size) ++
+            Base.bytesOfVector (Base.ByteOrder.toLE 8 ciphertext.size)) := by
   unfold encrypt checkLengths
   by_cases ha : aad.size ≥ 2 ^ 64
   · simp only [ha, ite_true, bind, Except.bind, reduceCtorEq, false_iff]

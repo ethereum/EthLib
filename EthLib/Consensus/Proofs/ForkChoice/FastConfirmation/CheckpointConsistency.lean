@@ -533,7 +533,7 @@ private theorem justified_comparable_of_pin {anchor : Store preset} {Δ time T :
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (window : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
       ∀ (r : Root) (left right : ForkedBeaconBlock preset),
@@ -651,8 +651,9 @@ private theorem justified_comparable_of_pin {anchor : Store preset} {Δ time T :
       (UInt64.le_of_eq anchorSlot) currentEpochOk).1
     (bounded w receiver k _ kBound currentEpochOk)
   -- The receiver's justification is after the anchor: the anchor's block is below every block.
-  obtain ⟨anchorRoot, hashed, -, -, aj, -⟩ := getForkchoiceStore_anchor anchored
-  have anchorEq : anchorEpoch = getCurrentEpoch anchorState := by rw [← anchorOk, aj]
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
+  have anchorEq : anchorEpoch = getCurrentEpoch anchorState := by
+    rw [← anchorOk, anchorRun.justifiedCheckpointOk]
   have afterAnchor : anchorEpoch < ((e.world k).state w).justifiedCheckpoint.epoch := by
     have finalLower : getCurrentEpoch anchorState ≤
         ((e.world k).state w).finalizedCheckpoint.epoch := by
@@ -670,9 +671,9 @@ private theorem justified_comparable_of_pin {anchor : Store preset} {Δ time T :
       rw [start w receiver]
     have same := selected w receiver w receiver k 0 kBound zeroBound _ _ (.inl rfl) (.inl rfl)
       (by rw [zeroJ, eq, anchorOk]) cpHorizon
-    rw [same, zeroJ, aj] at jk
+    rw [same, zeroJ, anchorRun.justifiedCheckpointOk] at jk
     obtain ⟨r, hr, held⟩ := rr.anchor_known
-    cases Except.ok.inj (hr.symm.trans hashed)
+    cases anchorRun.anchorRoot_eq hr
     rw [held, Option.some.injEq] at jk
     subst jb
     exact UInt64.not_le.mpr baseStrict (sr.anchorSlot_le (UInt64.le_of_eq anchorSlot) sk)
@@ -856,7 +857,7 @@ theorem Execution.justified_comparable_of_checked {anchor : Store preset} {Δ ti
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (window : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (absent : AnchorParentAbsent (e := e) time) (genesis : Genesis config checks g)
     (pre : Run config checks g ⟨fork, anchorState⟩) (keys : ¬ LegacyKeyCollision pre.legacyKeys)
@@ -990,7 +991,7 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint
     (early : HeldStatesBeforeUpgrade (e := e) time)
     (pins : JustifiedPinned (e := e) anchor.justifiedCheckpoint.epoch margin 0 time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat) :
+    (window : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat) :
     ((e.world k).state w).justifiedCheckpoint = target ∨ HonestCollision (e := e) time ∨
       CrossStoreJustifiedEvidence (e := e) pre time := by
   rcases e.blocksAgree_or_collision time with agree | collision

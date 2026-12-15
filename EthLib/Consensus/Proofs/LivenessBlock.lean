@@ -111,7 +111,9 @@ structure ProposalConditions (config : Config) (checks : SignatureChecks)
       preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64
   /-- Each committee of the current epoch has at most the largest size of a committee.
 
-  This is an assumption. -/
+  This is an assumption.
+
+  A bound on the active count gives it, for a preset whose committee sizes fit. -/
   committeeSizes : ∀ (slot : Slot) (index : CommitteeIndex) committee,
     computeEpochAtSlot preset slot = getCurrentEpoch state →
     index < getCommitteeCountPerSlot config state (getCurrentEpoch state) →
@@ -133,7 +135,7 @@ structure ProposalConditions (config : Config) (checks : SignatureChecks)
     getBeaconCommittee config state slot index = .ok committee →
       honestSigners honest committee ≠ [] →
     ∀ root, IsVoteRoot config payloadVote state slot index root →
-      Signatures.Apart ((honestSigners honest committee).map key) (packBytes root)
+      Signatures.Apart ((honestSigners honest committee).map key) (bytesOfVector root)
   /-- From Electra until PQ, the honest signatures of the vote of a slot of the gap do not cancel.
 
   This is an assumption. -/
@@ -144,7 +146,7 @@ structure ProposalConditions (config : Config) (checks : SignatureChecks)
       (fun position => getBeaconCommittee config state slot position.toUInt64) = .ok committees →
     committees.flatMap (honestSigners honest) ≠ [] →
     ∀ root, IsVoteRoot config payloadVote state slot 0 root →
-      Signatures.Apart ((committees.flatMap (honestSigners honest)).map key) (packBytes root)
+      Signatures.Apart ((committees.flatMap (honestSigners honest)).map key) (bytesOfVector root)
   /-- Any list of attestations that fits in a block completes to an honest block of the proposer.
 
   Completion assumes facts about the execution layer and the deposit data.

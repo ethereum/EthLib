@@ -156,9 +156,10 @@ theorem cellOpeningValid_computeCellsAndKzgProofs {s : TrustedSetup} {τ : Fr}
     rw [blobToKzgCommitment_eq_ok s hblob] at hC
     obtain rfl := congrArg KZGCommitment.bytes (Except.ok.inj hC)
     rw [computeCellsAndKzgProofs_ok_eq s hblob] at hP
-    set fc := polynomialEvalToCoeff poly
+    have hpsz := size_blobToPolynomial blob poly hblob
+    set fc := polynomialEvalToCoeff poly hpsz
     have hfc : fc.size = FIELD_ELEMENTS_PER_BLOB := by
-      rw [size_polynomialEvalToCoeff, size_blobToPolynomial blob poly hblob]
+      rw [size_polynomialEvalToCoeff, hpsz]
     obtain ⟨coset, hcoset, -, -⟩ := cosetForCell_ok_of_lt hj
     obtain ⟨V, q, hV, hdiv, -, -, hproof⟩ := computeCellsAndKzgProofs_blob_spec hblob hs.valid
       (fun t ht => modulus_smul_of_represents (a := τ ^ t) (by
@@ -177,7 +178,8 @@ theorem cellOpeningValid_computeCellsAndKzgProofs {s : TrustedSetup} {τ : Fr}
     -- The cells are those of the cell computation, so they form the codeword.
     have hcc : computeCells blob = .ok (fk20CellsAndProofs s fc).1 := by
       unfold computeCells
-      rw [hblob]
+      rw [hblob, fk20CellsAndProofs_fst s (by rw [hfc]; decide)]
+      simp only [bind, Except.bind, hpsz, ne_eq, not_true_eq_false, dite_false]
       rfl
     rw [computeCells_eq_codewordCell hblob] at hcc
     have hcs : (fk20CellsAndProofs s fc).1 = cells := congrArg Prod.fst (Except.ok.inj hP)
@@ -193,8 +195,9 @@ theorem cellOpeningValid_computeCellsAndKzgProofs {s : TrustedSetup} {τ : Fr}
     -- The remainder of that division takes the values of the cell on its coset.
     --
     -- It has degree below 64, so it is the polynomial that interpolates the cell.
-    refine ⟨hj, cellValues (blobPolynomial poly) j, C, _, P, _, ?_, hCv, hCr, ?_, hPr,
-      eval_sub_cellInterpolant hj hdiv τ⟩
+    have hsub := eval_sub_cellInterpolant hj hdiv τ
+    rw [← blobPolynomial_of_size hpsz] at hsub
+    refine ⟨hj, cellValues (blobPolynomial poly) j, C, _, P, _, ?_, hCv, hCr, ?_, hPr, hsub⟩
     · rw [hcell]
       exact cellToCosetEvals_codewordCell _ _
     · rw [hproof]

@@ -515,12 +515,12 @@ theorem absorbBlock_lanes_xor (S : State) (g : Nat → UInt64) (i : Nat) (v : UI
       ite_false, UInt64.xor_zero, Nat.reduceLT]
 
 open Internal in
-/-- The state before the last permutation is FIPS 202 §4, Algorithm 8, run on `P`.
+/-- With no suffix, as for Keccak, the state before the last permutation is Algorithm 8 on `P`.
 
 The blocks before the last one are absorbed from `P`, and the last block of `P` is XORed in. -/
 theorem stateBeforeLastPermutation_eq_pad {m : Type → Type} [Monad m] [LawfulMonad m]
     (f : State → m State) (rate : Nat) (msg : ByteArray) :
-    stateBeforeLastPermutation f rate msg.size (laneAt msg) =
+    stateBeforeLastPermutation f rate 0x01 msg.size (laneAt msg) =
       (fun S => absorbBlock rate S (laneAt (pad rate msg)) (rate * (blockCount rate msg.size - 1)))
         <$> absorbBlocks f rate (laneAt (pad rate msg)) (blockCount rate msg.size - 1) 0
           State.zero := by
@@ -568,12 +568,12 @@ theorem absorbBlocks_add {m : Type → Type} [Monad m] [LawfulMonad m] (f : Stat
     refine congrArg _ (funext fun T => ?_)
     rw [ih, Nat.mul_succ, Nat.add_comm (rate * k), Nat.add_assoc]
 
-/-- The absorbing phase is FIPS 202 §4, Algorithm 8, steps 1 to 6, block after block.
+/-- With no suffix, the absorbing phase is FIPS 202 §4, Algorithm 8, steps 1 to 6, block by block.
 
 Every one of the `n` blocks of the padded message goes through `S = f(S ^ (P_i || 0^c))`. -/
 theorem spongeAbsorb_eq {m : Type → Type} [Monad m] [LawfulMonad m] (f : State → m State)
     (rate : Nat) (msg : ByteArray) :
-    Internal.spongeAbsorb f rate msg.size (Internal.laneAt msg) =
+    Internal.spongeAbsorb f rate 0x01 msg.size (Internal.laneAt msg) =
       Internal.absorbBlocks f rate (Internal.laneAt (pad rate msg)) (blockCount rate msg.size) 0
         State.zero := by
   -- The last of the n = len(N) / r + 1 blocks is the one the last permutation follows.
@@ -666,10 +666,10 @@ theorem absorbBlocks_pad_append {m : Type → Type} [Monad m] [LawfulMonad m]
 
 So two lane readers that agree there give the same state. -/
 theorem stateBeforeLastPermutation_congr {m : Type → Type} [Monad m] (f : State → m State)
-    {rate : Nat} (lanes : 8 ∣ rate) (len : Nat) {read read' : Nat → UInt64}
+    {rate : Nat} (lanes : 8 ∣ rate) (suffix : UInt8) (len : Nat) {read read' : Nat → UInt64}
     (h : ∀ q, 8 ∣ q → read q = read' q) :
-    Internal.stateBeforeLastPermutation f rate len read =
-      Internal.stateBeforeLastPermutation f rate len read' := by
+    Internal.stateBeforeLastPermutation f rate suffix len read =
+      Internal.stateBeforeLastPermutation f rate suffix len read' := by
   simp only [Internal.stateBeforeLastPermutation]
   rw [absorbBlocks_congr_read f lanes _ _ (read' := read') (t := 0)
       (fun q _ h8 => by simp only [Nat.zero_add]; exact h q h8)]
@@ -680,14 +680,15 @@ theorem stateBeforeLastPermutation_congr {m : Type → Type} [Monad m] (f : Stat
 /-- Keccak-256 of a byte string is the bytes of the squeezed state after absorbing it. -/
 theorem keccak256_eq_squeeze256 (msg : ByteArray) :
     keccak256 msg = Internal.squeeze256 (Id.run (Internal.spongeAbsorb (fun S => pure (keccakF S))
-      RATE_256 msg.size (Internal.laneAt msg))) :=
+      RATE_256 0x01 msg.size (Internal.laneAt msg))) :=
   rfl
 
 /-- Keccak-256 over any permutation is the bytes of the squeezed state after absorbing. -/
 theorem keccak256With_eq_squeeze256 {m : Type → Type} [Monad m] [LawfulMonad m]
     (f : State → m State) (msg : ByteArray) :
     keccak256With f msg =
-      Internal.squeeze256 <$> Internal.spongeAbsorb f RATE_256 msg.size (Internal.laneAt msg) := by
+      Internal.squeeze256 <$>
+        Internal.spongeAbsorb f RATE_256 0x01 msg.size (Internal.laneAt msg) := by
   rw [keccak256With, keccak256ToLanesWith, Internal.keccak256Read]
   exact Functor.map_map _ _ _
 
@@ -715,18 +716,19 @@ theorem mmap_absorbBlocks (φ : m →ᵐ n) (f : State → m State) (rate : Nat)
 
 open Internal in
 /-- A monad morphism maps the state before the last permutation to that over its image. -/
-theorem mmap_stateBeforeLastPermutation (φ : m →ᵐ n) (f : State → m State) (rate len : Nat)
-    (read : Nat → UInt64) :
-    φ (stateBeforeLastPermutation f rate len read) =
-      stateBeforeLastPermutation (fun T => φ (f T)) rate len read := by
+theorem mmap_stateBeforeLastPermutation (φ : m →ᵐ n) (f : State → m State) (rate : Nat)
+    (suffix : UInt8) (len : Nat) (read : Nat → UInt64) :
+    φ (stateBeforeLastPermutation f rate suffix len read) =
+      stateBeforeLastPermutation (fun T => φ (f T)) rate suffix len read := by
   rw [stateBeforeLastPermutation, stateBeforeLastPermutation, φ.mmap_bind, mmap_absorbBlocks]
   exact congrArg _ (funext fun T => φ.mmap_pure _)
 
 open Internal in
 /-- A monad morphism maps the absorbing phase to that over its image. -/
-theorem mmap_spongeAbsorb (φ : m →ᵐ n) (f : State → m State) (rate len : Nat)
-    (read : Nat → UInt64) :
-    φ (spongeAbsorb f rate len read) = spongeAbsorb (fun T => φ (f T)) rate len read := by
+theorem mmap_spongeAbsorb (φ : m →ᵐ n) (f : State → m State) (rate : Nat) (suffix : UInt8)
+    (len : Nat) (read : Nat → UInt64) :
+    φ (spongeAbsorb f rate suffix len read) =
+      spongeAbsorb (fun T => φ (f T)) rate suffix len read := by
   rw [spongeAbsorb, spongeAbsorb, φ.mmap_bind, mmap_stateBeforeLastPermutation]
 
 /-- A monad morphism maps Keccak-256 of lanes to Keccak-256 of lanes over its image. -/
@@ -764,21 +766,22 @@ theorem absorbBlocks_pure {m : Type → Type} [Monad m] [LawfulMonad m] (g : Sta
 open Internal in
 /-- The state before the last permutation, over a pure permutation, is `pure` of its value. -/
 theorem stateBeforeLastPermutation_pure {m : Type → Type} [Monad m] [LawfulMonad m]
-    (g : State → State) (rate len : Nat) (read : Nat → UInt64) :
-    stateBeforeLastPermutation (m := m) (fun T => pure (g T)) rate len read =
-      pure (Id.run (stateBeforeLastPermutation (fun T => pure (g T)) rate len read)) := by
+    (g : State → State) (rate : Nat) (suffix : UInt8) (len : Nat) (read : Nat → UInt64) :
+    stateBeforeLastPermutation (m := m) (fun T => pure (g T)) rate suffix len read =
+      pure (Id.run (stateBeforeLastPermutation (fun T => pure (g T)) rate suffix len read)) := by
   have h := mmap_stateBeforeLastPermutation (MonadHom.pure m) (fun T => (pure (g T) : Id State))
-    rate len read
+    rate suffix len read
   simp only [MonadHom.pure_apply, Id.run_pure] at h
   exact h.symm
 
 open Internal in
 /-- The absorbing phase over a pure permutation is `pure` of its value. -/
 theorem spongeAbsorb_pure {m : Type → Type} [Monad m] [LawfulMonad m] (g : State → State)
-    (rate len : Nat) (read : Nat → UInt64) :
-    spongeAbsorb (m := m) (fun T => pure (g T)) rate len read =
-      pure (Id.run (spongeAbsorb (fun T => pure (g T)) rate len read)) := by
-  have h := mmap_spongeAbsorb (MonadHom.pure m) (fun T => (pure (g T) : Id State)) rate len read
+    (rate : Nat) (suffix : UInt8) (len : Nat) (read : Nat → UInt64) :
+    spongeAbsorb (m := m) (fun T => pure (g T)) rate suffix len read =
+      pure (Id.run (spongeAbsorb (fun T => pure (g T)) rate suffix len read)) := by
+  have h := mmap_spongeAbsorb (MonadHom.pure m) (fun T => (pure (g T) : Id State)) rate suffix
+    len read
   simp only [MonadHom.pure_apply, Id.run_pure] at h
   exact h.symm
 

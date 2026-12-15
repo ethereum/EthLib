@@ -814,7 +814,8 @@ private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
       slotRun.next.toNat / preset.SLOTS_PER_EPOCH.toNat := by
     rw [advancedEq]
     exact getCurrentEpoch_toNat _
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, unchanged⟩ := epochIfLast_cases slotRun.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, unchanged⟩ :=
+    processEpochIfLastSlot_cases slotRun.epochedOk
   · subst advancedEq
     have crossed := nextSlot_epoch_of_boundary sum boundary
     have nextIs : (state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat =
@@ -993,7 +994,7 @@ private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockSt
     obtain ⟨fork, state⟩ := forked
     cases fork <;> first
       | (dsimp only; decide)
-      | simp [upgradeDue, Config.nextFork] at due
+      | simp [upgradeDue, Config.nextConsensusFork] at due
   obtain ⟨⟨whistled, raised, charge⟩, quiet, positive⟩ := fresh first
   have slotEq := processUpgrades_slot computed
   have epochEq : getCurrentEpoch after.state = getCurrentEpoch forked.state := by

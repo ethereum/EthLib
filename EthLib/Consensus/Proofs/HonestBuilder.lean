@@ -14,6 +14,8 @@ It states what a bid and an envelope hold when they are built.
 
 From Gloas, the envelope of a bid passes most checks against the state after the block of that bid.
 
+It passes the whole check when its payload has the time, slot and withdrawals of that state.
+
 A bid or an envelope signed with the key of its signer passes its check.
 
 From PQ that holds for a leanXMSS signature at any leaf that the signer's key accepts.
@@ -191,14 +193,14 @@ private theorem verify_of_signed {key : Signatures.SecretKey}
     {rootResult : Except TransitionError Root} {signature : BLSSignature}
     (signedBy : (do
         let root ← rootResult.mapError BuilderSigningError.root
-        (Signatures.sign key (packBytes root)).mapError .bls :
+        (Signatures.sign key (bytesOfVector root)).mapError .bls :
           Except BuilderSigningError BLSSignature) = .ok signature) :
     ∃ root, rootResult = .ok root ∧ Signatures.verify (Signatures.skToPk key)
-      (packBytes root) signature = true := by
+      (bytesOfVector root) signature = true := by
   -- Split the bind with lemmas, so the kernel never evaluates the signature.
   obtain ⟨root, rooted, signs⟩ := bind_ok_iff.mp signedBy
   rw [mapError_ok_iff] at rooted signs
-  obtain ⟨signature', signs', verifies⟩ := Signatures.verify_sign key (packBytes root)
+  obtain ⟨signature', signs', verifies⟩ := Signatures.verify_sign key (bytesOfVector root)
   rw [signs', Except.ok.injEq] at signs
   subst signs
   exact ⟨root, rooted, verifies⟩
@@ -399,5 +401,70 @@ theorem verifyExecutionPayloadEnvelopeSignature_of_xmssSign {config : Config}
     signed.xmssSignature) = .ok true
   rw [checks.verifyAt_of_pq_le pq, signs]
   exact congrArg Except.ok (keyPair (padToMessage root))
+
+/-! ## The whole check of an envelope -/
+
+/-- From Gloas: a payload with the time, slot number and withdrawals that a state asks for.
+
+The payload attributes of the proposer give them, for a payload that carries those values.
+
+The block must follow the update of its proposer. -/
+structure EnvelopePayloadForSlot (config : Config) (state : BeaconState preset fork)
+    (gloas : .glamsterdam ≤ fork) (envelope : ExecutionPayloadEnvelope preset fork) : Prop where
+  /-- The timestamp is the time of the slot of the state. -/
+  timestamp : computeTimeAtSlot config state.genesisTime state.slot = .ok envelope.payload.timestamp
+  /-- The slot number is the slot of the state. -/
+  slot : envelope.payload.slotNumber gloas = state.slot
+  /-- The withdrawals are those that the state expects. -/
+  withdrawals : envelope.payload.withdrawals (Nat.le_trans (by decide) gloas) =
+    state.payloadExpectedWithdrawals gloas
+  /-- The count of the expected withdrawals fits the 256-bit word mixed into their root. -/
+  withdrawalsSized : SszType.Sized (state.payloadExpectedWithdrawals gloas)
+
+/-- From Gloas: the signed envelope of an honest builder passes the whole check of an envelope.
+
+This assumes the time, slot number and withdrawals of its payload, and the answer of the engine.
+
+Before PQ only: from PQ an envelope carries a leanXMSS signature. -/
+theorem verifyExecutionPayloadEnvelope_of_payloadForSlot {config : Config}
+    {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
+    {pre post : BeaconState preset fork} (gloas : .glamsterdam ≤ fork) (before : fork < .pq)
+    {block : BeaconBlock preset fork} {payload : ExecutionPayload preset fork}
+    {requests : ExecutionRequests preset fork}
+    {blobKzgCommitments : BlobKZGCommitments preset fork} {slot : Slot}
+    {feeRecipient : ExecutionAddress} {builderIndex : BuilderIndex} {value : Gwei}
+    {signed : SignedExecutionPayloadEnvelope preset fork} {key : Signatures.SecretKey}
+    {xmssPubkey : XMSSPubkey}
+    -- The bid and the envelope are built from one payload and its requests.
+    (built : getExecutionPayloadBid state payload requests blobKzgCommitments slot feeRecipient
+      builderIndex value =
+        .ok (block.body.signedExecutionPayloadBid gloas).message)
+    -- The block of the bid passes block processing and commits to the root of the state after it.
+    (processed : processBlock config checks engine pre block = .ok post)
+    (committed : SszType.hashTreeRoot post = .ok block.stateRoot)
+    (enveloped : getExecutionPayloadEnvelope block gloas payload requests = .ok signed.message)
+    -- Assumed: the payload has the time, slot number and withdrawals of the state after the block.
+    (forSlot : EnvelopePayloadForSlot config post gloas signed.message)
+    -- Assumed: the execution engine of the checking node accepts the request of the envelope.
+    (accepted : ∀ bound, engine.verifyAndNotifyNewPayload (signed.message.newPayloadRequest
+      (post.latestExecutionPayloadBid gloas).blobKzgCommitments.data bound) = .ok true)
+    -- The builder signs with the key of the signer of the envelope.
+    (owned : envelopeSignerKey post gloas signed.message.builderIndex =
+      .ok (Signatures.skToPk key, xmssPubkey))
+    (signedBy : getExecutionPayloadEnvelopeSignature config post signed.message key =
+      .ok (signed.signature before)) :
+    verifyExecutionPayloadEnvelope config .bls engine post gloas signed = .ok () := by
+  obtain ⟨stateRoot, parentRoot, builder, randao, gasLimit, blockHash, requestsRoot, -,
+    parentHash⟩ := getExecutionPayloadEnvelope_checks gloas built processed committed enveloped
+  have signatureOk := verifyExecutionPayloadEnvelopeSignature_of_sign (state := post) gloas
+    before owned signedBy
+  -- The expected withdrawals have a root, which the payload's withdrawals share.
+  obtain ⟨withdrawalsRoot, withdrawalsRooted⟩ := SszType.hashTreeRoot_total forSlot.withdrawalsSized
+  -- The list type of the bid bounds its commitments.
+  have bound := (post.latestExecutionPayloadBid gloas).blobKzgCommitments.size_le_limit
+  exact verifyExecutionPayloadEnvelope_ok_iff.mpr ⟨signatureOk, stateRoot, parentRoot, builder,
+    randao, gasLimit, blockHash, requestsRoot, forSlot.slot, parentHash, forSlot.timestamp,
+    ⟨withdrawalsRoot, forSlot.withdrawals ▸ withdrawalsRooted, withdrawalsRooted⟩, bound,
+    accepted bound⟩
 
 end EthLib.Consensus

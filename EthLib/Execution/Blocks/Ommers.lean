@@ -72,7 +72,7 @@ def checkOmmerHeader (config : ChainConfig) (checkSeal : Bool) (recent : List Re
     --
     -- With the seal check off, the proof of work is left out, as for chains that run without one.
     let check := if checkSeal then validateHeader hFork parent.header ommer.2
-      else checkHeader hFork parent.header ommer.2
+      else checkHeaderWithoutSeal hFork parent.header ommer.2
     check.mapError .invalidHeader
   -- A parent at a later fork than the ommer cannot be its parent.
   else .error (.invalidHeader

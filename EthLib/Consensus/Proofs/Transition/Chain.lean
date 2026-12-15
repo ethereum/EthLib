@@ -155,10 +155,11 @@ theorem upgradeNext_epoch_of_pq {pre : ForkedBeaconState preset}
   cases fork
   case hegota =>
     -- At Heze the upgrade is due only at the first slot of the PQ fork epoch.
-    simp only [upgradeDue, Config.nextFork, Option.any_some, Bool.and_eq_true, beq_iff_eq] at due
+    simp only [upgradeDue, Config.nextConsensusFork, Option.any_some, Bool.and_eq_true,
+      beq_iff_eq] at due
     exact due.2
-  all_goals simp only [Config.nextFork, Option.map_some, Option.map_none, Option.some.injEq,
-    reduceCtorEq] at next
+  all_goals simp only [Config.nextConsensusFork, Option.map_some, Option.map_none,
+    Option.some.injEq, reduceCtorEq] at next
   all_goals exact absurd (next ▸ later) (by decide)
 
 /-- Upgrades reach PQ only at a slot of the PQ fork epoch or later. -/

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.ForkDigest
+public import EthLib.Consensus.Gossip.Topics
 public import EthLib.Networking.Enr.Consensus
 
 /-!
@@ -79,7 +80,7 @@ That case differs only at the far future epoch, or when a fork after Fulu is pla
 -/
 def writesFuluEntries (config : Config) (epoch : Epoch) : Bool :=
   -- `FULU_FORK_EPOCH` is not `FAR_FUTURE_EPOCH`, or the fork at the epoch is from Fulu.
-  config.FULU_FORK_EPOCH ≠ FAR_FUTURE_EPOCH || .fusaka ≤ config.forkAtEpoch epoch
+  config.FULU_FORK_EPOCH ≠ FAR_FUTURE_EPOCH || .fusaka ≤ config.consensusForkAtEpoch epoch
 
 /-- The consensus entries of a node at an epoch, as pairs in key order for a new record.
 
@@ -87,16 +88,23 @@ The node gives its attestation subnets, its sync committee subnets and its custo
 
 The subnets are written even when no bit is set, which the sources allow.
 
+The attestation subnets have the count of the configuration at the fork of the epoch.
+
 From PQ the node writes no sync committee subnets, so it ignores the ones it gives. -/
-def consensusPairs {count : UInt64} (config : Config) (genesisValidatorsRoot : Root)
-    (epoch : Epoch) (attnets : Attnets count) (syncnets : Syncnets) (cgc : UInt64) :
+def consensusPairs (config : Config) (genesisValidatorsRoot : Root) (epoch : Epoch)
+    (attnets : Attnets (config.attestationSubnetCount (config.consensusForkAtEpoch epoch)))
+    (syncnets : Syncnets) (cgc : UInt64) :
     Except Err (List (ByteArray × Serialization.Rlp.Item)) := do
   -- The fork `F` at the epoch `e`.
-  let fork := config.forkAtEpoch epoch
+  let fork := config.consensusForkAtEpoch epoch
   let key (k : ConsensusKey) := k.name.toUTF8
   -- The `eth2` value is the SSZ encoding of the fork ID at `e`.
   let eth2 ← SszType.serialize (← enrForkId config genesisValidatorsRoot epoch)
   -- The subnets are their SSZ encodings, as bit vectors.
+  --
+  -- The attestation subnets have one bit for each subnet of the configuration at `F`.
+  --
+  -- A reader on the same network expects a bit vector of that length.
   let attnets ← SszType.serialize attnets
   let syncnets ← SszType.serialize syncnets
   -- A fork digest is four bytes, which are its SSZ encoding.

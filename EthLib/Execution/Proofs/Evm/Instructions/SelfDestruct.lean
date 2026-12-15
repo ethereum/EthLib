@@ -20,46 +20,101 @@ Its rules change at Tangerine Whistle, Spurious Dragon, London, Paris, Cancun an
 
 namespace EthLib.Execution.Evm
 
-open EthLib.Base (Address Fork U256)
+open EthLib.Base (Address Fork U256 toAddressMasked)
 open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 omit [GasMeter Meter] in
-/-- A successful end of SELFDESTRUCT moves the balance and halts the frame.
+/-- The steps of a successful end of SELFDESTRUCT: the frame is not static, then the transfer.
 
-It succeeds only in a frame that is not static. -/
-theorem finishSelfdestruct_eq_ok {beneficiary : Address} {refund : Nat}
+Only the frame after the run reads the refund. -/
+structure FinishSelfdestructRun (beneficiary : Address) (refund : Nat) (evm : Evm fork Meter) where
+  /-- At every fork, the frame before the end is not static. -/
+  dynamicOk :
+    -- By EIP-214, SELFDESTRUCT fails in a static frame, which STATICCALL opens from Byzantium.
+    evm.message.isStatic = false
+  /-- The state after the transfer of the balance of the current account to the beneficiary. -/
+  state : TransactionState
+  /-- At every fork, the transfer succeeds from the state of the frame before the end. -/
+  stateOk : selfdestructTransfer fork evm.state evm.message.currentTarget beneficiary = .ok state
+
+omit [GasMeter Meter] in
+/-- The frame after a run: halted, with the state after the transfer and the substate updated. -/
+abbrev FinishSelfdestructRun.result {beneficiary : Address} {refund : Nat}
+    {evm : Evm fork Meter} (run : FinishSelfdestructRun beneficiary refund evm) : Evm fork Meter :=
+  { evm with
+    state := run.state
+    running := false
+    substate := { evm.substate with
+      -- Before Cancun, the current account joins the accounts to delete.
+      --
+      -- From Cancun, it joins only if the transaction created it, by EIP-6780.
+      --
+      -- From the provisional fork, SENDALL of EIP-4758 deletes no account.
+      accountsToDelete :=
+        if fork < .dencun ∨
+            (fork < .provisional ∧ evm.message.currentTarget ∈ run.state.createdAccounts) then
+          evm.substate.accountsToDelete.insert evm.message.currentTarget
+        else evm.substate.accountsToDelete
+      -- From Glamsterdam, a move of a positive balance to another account adds a log, by EIP-7708.
+      logs := pushTransferLog fork evm.substate.logs evm.message.currentTarget beneficiary
+        (evm.state.getAccount evm.message.currentTarget).balance
+      -- The simulated logs gain that log from Glamsterdam, and before it one for any positive move.
+      simulatedLogs := pushSimulatedTransferLog fork evm.substate.simulatedLogs
+        evm.message.currentTarget beneficiary
+        (evm.state.getAccount evm.message.currentTarget).balance false
+      -- The refund counter grows by the refund that the end is given.
+      refundCounter := evm.substate.refundCounter + refund
+      -- From Spurious Dragon, before Paris, a beneficiary empty after the move is touched.
+      --
+      -- A beneficiary that does not exist is not empty.
+      touchedAccounts :=
+        if fork ≥ .spuriousDragon ∧ fork < .paris ∧
+            run.state.accountExistsAndIsEmpty beneficiary then
+          evm.substate.touchedAccounts.insert beneficiary
+        else evm.substate.touchedAccounts } }
+
+omit [GasMeter Meter] in
+/-- A successful end of SELFDESTRUCT gives a run whose result is the frame it returns. -/
+theorem finishSelfdestruct_steps {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
-    evm.message.isStatic = false ∧ ∃ state,
-      selfdestructTransfer fork evm.state evm.message.currentTarget beneficiary = .ok state ∧
-      after = { evm with
-        state
-        running := false
-        substate := { evm.substate with
-          accountsToDelete :=
-            if fork < .dencun ∨
-                (fork < .provisional ∧ evm.message.currentTarget ∈ state.createdAccounts) then
-              evm.substate.accountsToDelete.insert evm.message.currentTarget
-            else evm.substate.accountsToDelete
-          logs := pushTransferLog fork evm.substate.logs evm.message.currentTarget beneficiary
-            (evm.state.getAccount evm.message.currentTarget).balance
-          simulatedLogs := pushSimulatedTransferLog fork evm.substate.simulatedLogs
-            evm.message.currentTarget beneficiary
-            (evm.state.getAccount evm.message.currentTarget).balance false
-          refundCounter := evm.substate.refundCounter + refund
-          touchedAccounts :=
-            if fork ≥ .spuriousDragon ∧ fork < .paris ∧
-                state.accountExistsAndIsEmpty beneficiary then
-              evm.substate.touchedAccounts.insert beneficiary
-            else evm.substate.touchedAccounts } } := by
+    ∃ run : FinishSelfdestructRun beneficiary refund evm, after = run.result := by
   unfold finishSelfdestruct at h
   split at h
   · cases h
   · rename_i dynamic
-    obtain ⟨state, transfer, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨state, stateOk, h⟩ := Base.bind_ok_iff.mp h
+    -- Nothing after the transfer can fail, so the frame that the step returns is `after`.
     cases h
-    exact ⟨Bool.eq_false_iff.mpr dynamic, state, Base.mapError_ok_iff.mp transfer, rfl⟩
+    exact ⟨⟨Bool.eq_false_iff.mpr dynamic, state, Base.mapError_ok_iff.mp stateOk⟩, rfl⟩
+
+omit [GasMeter Meter] in
+/-- The end of SELFDESTRUCT stops the frame. -/
+theorem running_finishSelfdestruct {beneficiary : Address} {refund : Nat}
+    {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
+    after.running = false := by
+  obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
+  rfl
+
+omit [GasMeter Meter] in
+/-- The end of SELFDESTRUCT succeeds only outside a static frame. -/
+theorem isStatic_eq_false_of_finishSelfdestruct {beneficiary : Address} {refund : Nat}
+    {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
+    evm.message.isStatic = false := by
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact run.dynamicOk
+
+omit [GasMeter Meter] in
+/-- Given a run, the end of SELFDESTRUCT succeeds and returns its result. -/
+theorem finishSelfdestruct_eq_result {beneficiary : Address} {refund : Nat}
+    {evm : Evm fork Meter} (run : FinishSelfdestructRun beneficiary refund evm) :
+    finishSelfdestruct fork beneficiary refund evm = .ok run.result := by
+  unfold finishSelfdestruct
+  -- The frame is not static, and the transfer gives the state of the run.
+  simp only [run.dynamicOk, Bool.false_eq_true, ↓reduceIte, run.stateOk, Except.mapError,
+    bind, Except.bind]
+  rfl
 
 omit [GasMeter Meter] in
 /-- From Cancun, an account that the transaction did not create is not recorded for deletion. -/
@@ -68,7 +123,7 @@ theorem finishSelfdestruct_keeps_account {beneficiary : Address} {refund : Nat}
     (h : finishSelfdestruct fork beneficiary refund evm = .ok after)
     (old : evm.message.currentTarget ∉ after.state.createdAccounts) :
     after.substate.accountsToDelete = evm.substate.accountsToDelete := by
-  obtain ⟨-, state, -, rfl⟩ := finishSelfdestruct_eq_ok h
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
   have : ¬ (fork < .dencun) := Nat.not_lt.mpr cancun
   simp_all
 
@@ -78,7 +133,7 @@ theorem finishSelfdestruct_deletes {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (early : fork < .dencun)
     (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     evm.message.currentTarget ∈ after.substate.accountsToDelete := by
-  obtain ⟨-, state, -, rfl⟩ := finishSelfdestruct_eq_ok h
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
   simp [early]
 
 omit [GasMeter Meter] in
@@ -87,7 +142,7 @@ theorem finishSelfdestruct_keeps_of_provisional {beneficiary : Address} {refund 
     {evm after : Evm fork Meter} (provisional : fork ≥ .provisional)
     (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     after.substate.accountsToDelete = evm.substate.accountsToDelete := by
-  obtain ⟨-, state, -, rfl⟩ := finishSelfdestruct_eq_ok h
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
   have : ¬ (fork < .dencun) := Nat.not_lt.mpr (Nat.le_trans (by decide) provisional)
   have : ¬ (fork < .provisional) := Nat.not_lt.mpr provisional
   simp_all
@@ -97,7 +152,94 @@ theorem refund_selfdestruct_of_london (london : fork ≥ .london) :
     (gasSchedule fork).REFUND_SELF_DESTRUCT = 0 := by
   simp [gasSchedule, london]
 
+/-! ## The order of the errors -/
+
+/-- From Glamsterdam, a static frame fails before SELFDESTRUCT reads the stack. -/
+theorem selfdestructStep_eq_error_of_isStatic (evm : Evm fork Meter)
+    (late : fork ≥ .glamsterdam) (static : evm.message.isStatic = true) :
+    selfdestructStep fork evm = .error .writeInStaticContext := by
+  simp [selfdestructStep, late, static, throw, throwThe, MonadExceptOf.throw, bind,
+    Except.bind]
+
+/-- An empty stack fails once the static check of Glamsterdam has passed. -/
+theorem selfdestructStep_eq_error_of_stack_eq_nil (evm : Evm fork Meter)
+    (empty : evm.stack.val = [])
+    (allowed : ¬(fork ≥ .glamsterdam ∧ evm.message.isStatic = true)) :
+    selfdestructStep fork evm = .error .stackUnderflow := by
+  simp [selfdestructStep, allowed, popWord_of_nil empty, bind, Except.bind]
+
+/-- From Glamsterdam, a frame without the price for a beneficiary with an account fails.
+
+It fails before the read of the beneficiary. -/
+theorem selfdestructStep_eq_error_of_gasLeft_lt (evm : Evm fork Meter) (word : U256)
+    (rest : Stack) (stack : evm.stack.val = word :: rest.val)
+    (late : fork ≥ .glamsterdam) (dynamic : evm.message.isStatic = false)
+    (short : let access := accessAddress { evm with stack := rest } (toAddressMasked word)
+      GasMeter.gasLeft access.2.gas < selfdestructCost fork access.1 false) :
+    selfdestructStep fork evm = .error .outOfGas := by
+  simp only at short
+  have pop : popWord evm = .ok (word, { evm with stack := rest }) := popWord_of_cons stack
+  simp [selfdestructStep, dynamic, pop, bind, Except.bind, checkGas, late, short, throw,
+    throwThe, MonadExceptOf.throw]
+
+/-- Once the gas check has passed, a failed charge halts the frame that read the beneficiary.
+
+The charge is of the execution gas, then of the state gas, and its error must not abort the run. -/
+theorem selfdestructStep_eq_exceptionalHalt_of_charge_error (evm : Evm fork Meter)
+    (word : U256) (rest : Stack) (stack : evm.stack.val = word :: rest.val)
+    (allowed : ¬(fork ≥ .glamsterdam ∧ evm.message.isStatic = true)) {e : EvmError}
+    (aborts : e.aborts = false) :
+    let beneficiary := toAddressMasked word
+    let access := accessAddress { evm with stack := rest } beneficiary
+    let readFrame := recordAccountRead access.2 beneficiary
+    let creates := selfdestructCreatesAccount fork readFrame.state
+      readFrame.message.currentTarget beneficiary
+    checkGas access.2 (selfdestructCost fork access.1 false) = .ok () →
+    (chargeGas readFrame (selfdestructCost fork access.1 creates) >>= fun charged =>
+      chargeStateGas charged (selfdestructStateGas fork creates)) = .error e →
+    selfdestructStep fork evm = .ok (exceptionalHalt readFrame e) := by
+  intro beneficiary access readFrame creates checked failed
+  have pop : popWord evm = .ok (word, { evm with stack := rest }) := popWord_of_cons stack
+  simp only [beneficiary, access, readFrame, creates] at checked failed ⊢
+  simp only [selfdestructStep, allowed, ite_false, bind, Except.bind, pop, checked]
+  simp only [bind, Except.bind] at failed
+  split at failed
+  · cases failed
+    simp [keepReads, aborts]
+  · simp [failed, keepReads, aborts]
+
 /-! ## The ether -/
+
+/-- A successful transfer of SELFDESTRUCT takes one of three paths. -/
+theorem selfdestructTransfer_eq_ok {state after : TransactionState}
+    {originator beneficiary : Address}
+    (h : selfdestructTransfer fork state originator beneficiary = .ok after) :
+    -- From Cancun, the balance of the originator moves to the beneficiary.
+    (fork ≥ .dencun ∧ ∃ moved,
+        state.moveEther fork originator beneficiary (state.getAccount originator).balance =
+          .ok moved ∧
+        -- Before Glamsterdam, an originator created in the transaction then has a balance of 0.
+        ((fork < .glamsterdam ∧ originator ∈ moved.createdAccounts) ∧
+            moved.setAccountBalance fork originator 0 = .ok after ∨
+          -- Otherwise, the result is the state after the move.
+          ¬(fork < .glamsterdam ∧ originator ∈ moved.createdAccounts) ∧ after = moved)) ∨
+      -- Before Cancun, the beneficiary gains the balance of the originator.
+      --
+      -- Then the balance of the originator is set to 0.
+      (¬fork ≥ .dencun ∧ ∃ credited,
+        state.createEther fork beneficiary (state.getAccount originator).balance =
+          .ok credited ∧
+        credited.setAccountBalance fork originator 0 = .ok after) := by
+  unfold selfdestructTransfer at h
+  dsimp only at h
+  split at h
+  · obtain ⟨moved, hmove, h⟩ := Base.bind_ok_iff.mp h
+    split at h
+    · exact .inl ⟨‹_›, moved, hmove, .inl ⟨‹_›, h⟩⟩
+    · cases h
+      exact .inl ⟨‹_›, after, hmove, .inr ⟨‹_›, rfl⟩⟩
+  · obtain ⟨credited, hcredit, h⟩ := Base.bind_ok_iff.mp h
+    exact .inr ⟨‹_›, credited, hcredit, h⟩
 
 /-- From Glamsterdam, the transfer of SELFDESTRUCT moves the whole balance, and nothing more.
 
@@ -126,13 +268,35 @@ theorem selfdestructTransfer_balance_of_glamsterdam (h : fork ≥ .glamsterdam)
   rw [selfdestructTransfer_of_glamsterdam h] at ht
   exact TransactionState.moveEther_balance ht
 
-/-- From Glamsterdam, an account that names itself as beneficiary keeps its balance. -/
-theorem selfdestructTransfer_self_of_glamsterdam (h : fork ≥ .glamsterdam)
+/-- From Glamsterdam, an account that names itself as beneficiary reads as before.
+
+That read covers its nonce, balance and code hash, but not its storage. -/
+theorem getAccount_selfdestructTransfer_self_of_glamsterdam (h : fork ≥ .glamsterdam)
     {state after : TransactionState} {originator : Address}
     (ht : selfdestructTransfer fork state originator originator = .ok after) :
-    (after.getAccount originator).balance = (state.getAccount originator).balance := by
+    after.getAccount originator = state.getAccount originator := by
   rw [selfdestructTransfer_of_glamsterdam h] at ht
-  exact congrArg (·.balance) (TransactionState.moveEther_self ht).1
+  exact (TransactionState.moveEther_self ht).1
+
+omit [GasMeter Meter] in
+/-- From Glamsterdam, the end of SELFDESTRUCT keeps the sum of two balances.
+
+They are the balances of the current account and the beneficiary.
+
+When they are one account, its balance is counted once for each name.
+
+Every other account is unchanged. -/
+theorem finishSelfdestruct_balance_of_glamsterdam (h : fork ≥ .glamsterdam)
+    {beneficiary : Address} {refund : Nat} {evm after : Evm fork Meter}
+    (hf : finishSelfdestruct fork beneficiary refund evm = .ok after) :
+    (after.state.getAccount evm.message.currentTarget).balance.toNat +
+        (after.state.getAccount beneficiary).balance.toNat =
+      (evm.state.getAccount evm.message.currentTarget).balance.toNat +
+        (evm.state.getAccount beneficiary).balance.toNat ∧
+      ∀ other, other ≠ evm.message.currentTarget → other ≠ beneficiary →
+        after.state.getAccount other = evm.state.getAccount other := by
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps hf
+  exact selfdestructTransfer_balance_of_glamsterdam h run.stateOk
 
 /-- From Cancun to BPO5, an account created in the transaction that names itself burns its ether.
 
@@ -208,7 +372,7 @@ omit [GasMeter Meter] in
 theorem memory_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     after.memory = evm.memory := by
-  obtain ⟨-, _, -, rfl⟩ := finishSelfdestruct_eq_ok h
+  obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
   rfl
 
 omit [GasMeter Meter] in
@@ -216,7 +380,7 @@ omit [GasMeter Meter] in
 theorem message_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     after.message = evm.message := by
-  obtain ⟨-, _, -, rfl⟩ := finishSelfdestruct_eq_ok h
+  obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
   rfl
 
 omit [GasMeter Meter] in
@@ -224,7 +388,7 @@ omit [GasMeter Meter] in
 theorem code_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     after.code = evm.code := by
-  obtain ⟨-, _, -, rfl⟩ := finishSelfdestruct_eq_ok h
+  obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
   rfl
 
 omit [GasMeter Meter] in
@@ -232,7 +396,7 @@ omit [GasMeter Meter] in
 theorem error_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     after.error = evm.error := by
-  obtain ⟨-, _, -, rfl⟩ := finishSelfdestruct_eq_ok h
+  obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
   rfl
 
 /-- The transfer of SELFDESTRUCT adds the originator and the beneficiary to the account reads. -/
@@ -240,20 +404,15 @@ theorem accountReads_selfdestructTransfer {tx tx' : State.TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     tx'.accountReads = (tx.accountReads.insert originator).insert beneficiary := by
-  unfold selfdestructTransfer at h
-  dsimp only at h
-  split at h
-  · obtain ⟨mid, hmove, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨hmid, -⟩ := State.TransactionState.reads_moveEther hmove
-    split at h
-    · obtain ⟨hset, -⟩ := State.TransactionState.reads_setAccountBalance h
-      rw [hset, hmid]
-      ext a
-      simp [Std.ExtTreeSet.mem_insert, or_left_comm]
-    · cases h
-      exact hmid
-  · obtain ⟨mid, hcreate, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨hmid, -⟩ := State.TransactionState.reads_createEther hcreate
+  rcases selfdestructTransfer_eq_ok h with
+    ⟨-, mid, hmove, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, hcreate, h⟩
+  · obtain ⟨hmid, -⟩ := State.TransactionState.reads_moveEther hmove
+    obtain ⟨hset, -⟩ := State.TransactionState.reads_setAccountBalance h
+    rw [hset, hmid]
+    ext a
+    simp [Std.ExtTreeSet.mem_insert, or_left_comm]
+  · exact (State.TransactionState.reads_moveEther hmove).1
+  · obtain ⟨hmid, -⟩ := State.TransactionState.reads_createEther hcreate
     obtain ⟨hset, -⟩ := State.TransactionState.reads_setAccountBalance h
     rw [hset, hmid]
     ext a
@@ -453,7 +612,7 @@ theorem finishSelfdestruct_logs {beneficiary : Address} {refund : Nat} {Meter : 
     after.substate.logs =
       pushTransferLog fork evm.substate.logs evm.message.currentTarget beneficiary
         (evm.state.getAccount evm.message.currentTarget).balance := by
-  obtain ⟨-, state, -, rfl⟩ := finishSelfdestruct_eq_ok h
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
   rfl
 
 end EthLib.Execution.Evm

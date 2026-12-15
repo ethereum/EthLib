@@ -84,7 +84,7 @@ theorem processEpoch_withoutPq {fork : Fork} (state : BeaconState preset fork) :
 /-- The processing of one slot, before its upgrades, does not read the PQ fork epoch. -/
 theorem advanceSlot_withoutPq {fork : Fork} (state : BeaconState preset fork) :
     advanceSlot config.withoutPq checks state = advanceSlot config checks state := by
-  simp only [advanceSlot, epochIfLast, processEpoch_withoutPq]
+  simp only [advanceSlot, processEpochIfLastSlot, processEpoch_withoutPq]
 
 /-! ## Blocks and upgrades before PQ -/
 
@@ -130,8 +130,8 @@ theorem upgradeDue_withoutPq_eq_false {forked : ForkedBeaconState preset}
   dsimp only at late
   cases fork <;> first
     | exact absurd late (by decide)
-    | (simp only [upgradeDue, Config.nextFork, Option.any_none, Bool.and_false]; done)
-    | (simp only [upgradeDue, Config.nextFork, Config.withoutPq, Option.any_some,
+    | (simp only [upgradeDue, Config.nextConsensusFork, Option.any_none, Bool.and_false]; done)
+    | (simp only [upgradeDue, Config.nextConsensusFork, Config.withoutPq, Option.any_some,
         Bool.and_eq_false_iff, beq_eq_false_iff_ne, ne_eq]
        exact .inr fun same => by rw [same] at below; exact Nat.lt_irrefl _ below)
 
@@ -145,8 +145,8 @@ private theorem upgradeNext_lt_pq {pre : ForkedBeaconState preset}
   dsimp only at before next
   cases fork <;> first
     | exact absurd before (by decide)
-    | (simp only [Config.nextFork, Option.map_none, reduceCtorEq] at next; done)
-    | (simp only [Config.nextFork, Option.map_some, Option.some.injEq] at next
+    | (simp only [Config.nextConsensusFork, Option.map_none, reduceCtorEq] at next; done)
+    | (simp only [Config.nextConsensusFork, Option.map_some, Option.some.injEq] at next
        rw [← next]
        decide)
 

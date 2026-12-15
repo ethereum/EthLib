@@ -25,14 +25,6 @@ theorem log2_small (index : Nat) (small : index ≤ 1) : Nat.log2 index = 0 := b
   -- The definition stops at once below two.
   simp [show ¬ 2 ≤ index by omega]
 
-/-- An index of two or more has its level as its branch length. -/
-theorem gindexLength_of_two {index : Nat} (two : 2 ≤ index) : gindexLength index = .ok (Nat.log2 index) := by
-  -- Neither refusal applies: the index names a node, and that node is below the root.
-  have half := log2_half index two
-  simp only [gindexLength, gindexDepth, show ¬ index < 1 by omega, ite_false, bind, Except.bind]
-  simp only [show (Nat.log2 index == 0) = false by simp; omega]
-  rfl
-
 /-- An index and its ancestors below the root, the deepest first. -/
 def pathOf (index : Nat) : List Nat :=
   (List.range (Nat.log2 index)).map fun step => index >>> step
@@ -135,5 +127,26 @@ theorem rejectRelated_eq (indices : List Nat) :
   · simp [rejectRelated, empty, nodup, scan]
   · simp [rejectRelated, empty, nodup, scan, bind, Except.bind, throw, throwThe,
       MonadExceptOf.throw]
+
+/-- The index checks never report an incomplete reconstruction. -/
+theorem getHelperIndices_ne_proofIncomplete (indices : List Nat) :
+    getHelperIndices indices ≠ .error .proofIncomplete := by
+  -- Each path check rejects a bad index or a nested claim, or continues to the next claim.
+  have paths (rest : List Nat) : rejectClaimPaths indices rest ≠ .error .proofIncomplete := by
+    induction rest with
+    | nil => simp [rejectClaimPaths]
+    | cons claim rest ih =>
+      rw [rejectClaimPaths_cons]
+      repeat' split
+      all_goals simp [ih]
+  have valid : rejectRelated indices ≠ .error .proofIncomplete := by
+    rw [rejectRelated_eq]
+    split
+    · simp
+    split
+    · simp
+    exact paths indices
+  cases checked : rejectRelated indices <;>
+    simp_all [getHelperIndices, claimPositions, bind, Except.bind, pure, Except.pure]
 
 end EthLib.Serialization.Ssz

@@ -155,4 +155,44 @@ theorem leavesBand_eq_ok_iff {balance effectiveBalance downward upward : Gwei} {
     simp only [fits, false_and]
     simp
 
+/-- The test of the band fails, with overflow, exactly when a sum it computes reaches `2^64`. -/
+theorem leavesBand_eq_error_iff {balance effectiveBalance downward upward : Gwei}
+    {error : TransitionError} :
+    leavesBand balance effectiveBalance downward upward = .error error ↔
+      error = .accessor (.arith .overflow) ∧
+        (2 ^ 64 ≤ balance.toNat + downward.toNat ∨
+          (balance.toNat + downward.toNat < 2 ^ 64 ∧
+            effectiveBalance.toNat ≤ balance.toNat + downward.toNat ∧
+            2 ^ 64 ≤ effectiveBalance.toNat + upward.toNat)) := by
+  unfold leavesBand
+  simp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure, Except.pure,
+    addChecked]
+  by_cases fits : balance.toNat + downward.toNat < 2 ^ 64
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true fits)]
+    simp only [UInt64.lt_iff_toNat_lt, toNat_add_of_lt fits]
+    by_cases below : balance.toNat + downward.toNat < effectiveBalance.toNat
+    · simp only [below, ↓reduceIte, reduceCtorEq, false_iff, not_and]
+      intro _
+      omega
+    · simp only [below, ↓reduceIte]
+      by_cases fits' : effectiveBalance.toNat + upward.toNat < 2 ^ 64
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true fits')]
+        simp only [reduceCtorEq, false_iff, not_and]
+        intro _
+        omega
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false fits')]
+        simp only [Except.error.injEq]
+        constructor
+        · rintro rfl
+          exact ⟨rfl, .inr ⟨fits, Nat.le_of_not_lt below, Nat.le_of_not_lt fits'⟩⟩
+        · rintro ⟨rfl, _⟩
+          rfl
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false fits)]
+    simp only [Except.error.injEq]
+    constructor
+    · rintro rfl
+      exact ⟨rfl, .inl (Nat.le_of_not_lt fits)⟩
+    · rintro ⟨rfl, _⟩
+      rfl
+
 end EthLib.Consensus

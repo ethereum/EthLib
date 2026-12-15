@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Execution.Fees.BlobBaseFee
-public import EthLib.Base.Proofs.ChainConfig
+public import EthLib.Base.Proofs.ChainConfig.Networks
 public import EthLib.Base.Proofs.Fork
 
 /-!

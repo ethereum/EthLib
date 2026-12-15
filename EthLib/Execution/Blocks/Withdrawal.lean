@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Base.Address
-public import EthLib.Base.Denominations
+public import EthLib.Base.Ether
 public import EthLib.Execution.State.Tracker
 public import EthLib.Serialization.Rlp.Codec
 

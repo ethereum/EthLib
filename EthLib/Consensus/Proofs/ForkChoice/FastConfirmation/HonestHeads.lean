@@ -279,12 +279,10 @@ private theorem Execution.justifiedState_of_anchor {anchor : Store preset}
     rcases advances with same | later
     · exact same
     · exact absurd early (UInt64.not_le.mpr later)
-  obtain ⟨anchorRoot, hashed, -, -, justified, -⟩ := getForkchoiceStore_anchor anchored
-  obtain ⟨anchorRoot', hashed', states⟩ := getForkchoiceStore_checkpointStates anchored
-  rw [hashed, Except.ok.injEq] at hashed'
-  subst hashed'
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
+  obtain ⟨anchorRoot, hashed, states⟩ := getForkchoiceStore_checkpointStates anchored
   have held : anchor.checkpointStates[anchor.justifiedCheckpoint]? = some ⟨fork, anchorState⟩ := by
-    rw [states, justified]
+    rw [states, anchorRun.justifiedCheckpointOk, anchorRun.anchorRoot_eq hashed]
     simp
   refine ⟨anchorState, ?_⟩
   have kept := e.checkpointStates_of_le w (Nat.zero_le k)
@@ -647,10 +645,10 @@ private theorem Execution.heldFinalized_read {anchor : Store preset}
     -- The anchor store's finalized checkpoint is at the anchor's epoch.
     refine finalized_read_of_held (reachable 0) sound anchorSlot boundary (unknown 0 le_rfl)
       positive window nonzero held fun later => absurd later ?_
-    obtain ⟨anchorRoot, -, -, -, -, finalized, -⟩ := getForkchoiceStore_anchor anchored
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
     rw [e.world_zero]
     change ¬ getCurrentEpoch anchorState < (e.start w).finalizedCheckpoint.epoch
-    rw [start, finalized]
+    rw [start, anchorRun.finalizedCheckpointOk]
     exact UInt64.lt_irrefl _
   | succ n ih =>
     by_cases old : ((e.world n).state w).blockStates[root]? = some ⟨fork, state⟩
@@ -1032,7 +1030,7 @@ theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· �
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
     -- The next fork, if any, starts after the horizon of the honest stores.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     -- From Gloas, the anchor's registry must leave room for pending deposits.
     --
     -- The room covers the deposits of each epoch from the anchor's to the horizon.
@@ -1141,7 +1139,7 @@ theorem Execution.honestTargetVotes_signed_of_checked_or_evidence {anchor : Stor
     (count : HonestTargetVotes e margin u n head.root)
     (targetOk : ((e.world n).state u).getCurrentTarget config fork head.root = .ok target)
     -- The next fork, if any, starts after the epoch of the target.
-    (forkWindow : ∀ next ∈ config.nextFork fork, target.epoch.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, target.epoch.toNat < next.2.toNat)
     (originEpochOk : ((e.world n).state u).getBlockEpoch origin = .ok target.epoch)
     (descends : ((e.world n).state u).isAncestor fork ⟨head.root, .pending⟩ ⟨origin, .pending⟩ =
       .ok true)

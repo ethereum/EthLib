@@ -223,15 +223,10 @@ theorem keepsAt_setCode (hyp : CodeHyp code) {other : Address} {code' : ByteArra
 theorem keepsAt_selfdestructTransfer (hyp : CodeHyp code) {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     KeepsAt address code tx tx' := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (keepsAt_moveEther hyp h1).trans (keepsAt_setAccountBalance hyp h)
-    · cases h
-      exact keepsAt_moveEther hyp h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (keepsAt_createEther hyp h1).trans (keepsAt_setAccountBalance hyp h)
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (keepsAt_moveEther hyp h1).trans (keepsAt_setAccountBalance hyp h)
+  · exact keepsAt_moveEther hyp h1
+  · exact (keepsAt_createEther hyp h1).trans (keepsAt_setAccountBalance hyp h)
 
 omit [GasMeter Meter] in
 /-- A state that only adds reads keeps the account that holds `code`. -/
@@ -265,11 +260,9 @@ theorem keepsAt_prepareCreation (hyp : CodeHyp code) {target : Address}
   have wipe : KeepsAt address code tx ((tx.destroyStorage target).markAccountCreated target) :=
     .of_eq rfl
       (fun _ => rfl) (funext fun key => getStorage_destroyStorage_of_ne tx hne key)
-  unfold prepareCreation at h
-  split at h
-  · exact wipe.trans (keepsAt_incrementNonce hyp (Base.mapError_ok_iff.mp h))
-  · cases h
-    exact wipe
+  rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
+  · exact wipe.trans (keepsAt_incrementNonce hyp h)
+  · exact wipe
 
 /-- The state that a message enters keeps the account that holds `code`. -/
 theorem keepsAt_entered (hyp : CodeHyp code) {message : Message fork}
@@ -279,8 +272,7 @@ theorem keepsAt_entered (hyp : CodeHyp code) {message : Message fork}
   -- A touch gives an account only to an address with none, and the account at `address` exists.
   have start : KeepsAt address code state (startState fork message state) := by
     intro hold
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · unfold touchAccount
       split
       · exact ⟨hold, rfl⟩
@@ -348,8 +340,8 @@ theorem stepRules_keepsAt (hyp : CodeHyp code)
   tstore _ _ _ := ⟨rfl, fun _ => .of_eq rfl (fun _ => rfl) rfl⟩
   log _ hs _ hm _ := ⟨hm, fun _ => by rw [hs]; exact .refl _⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, fun _ => by
-    obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-    exact keepsAt_selfdestructTransfer hyp hst⟩
+    obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+    exact keepsAt_selfdestructTransfer hyp run.stateOk⟩
   incrementNonce _ _ _ h := ⟨rfl, fun _ => keepsAt_incrementNonce hyp h⟩
   selfDelegate hf evm delegate _ _ _ _ :=
     ⟨rfl, fun _ => keepsAt_selfDelegateState hyp _ delegate (indicators hf delegate)⟩
@@ -781,13 +773,11 @@ theorem goodAt_processMessage_induction (hyp : CodeHyp code)
     refine ⟨(message_rollbackOnError state ended).trans hmessage,
       (parent_rollbackOnError state ended).trans hparent, ⟨_, .call hentry run hparent⟩,
       fun hs apart good hruns => ?_⟩
-    unfold rollbackOnError
-    split
+    rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨hok, hr⟩ <;> rw [hr]
     · exact good.of_keepsAt (keepsAt_restoreTxState hparent)
-    · rename_i hok
-      exact hgood message entry entrySubstate meter rfl hs
+    · exact hgood message entry entrySubstate meter rfl hs
         (fun hpre r hr => apart r (.call hentry (.body hpre hr)))
-        (good.of_keepsAt (keepsAt_entered hyp hentry)) hruns (Option.not_isSome_iff_eq_none.mp hok)
+        (good.of_keepsAt (keepsAt_entered hyp hentry)) hruns hok
   · -- A creation at another address prepares it, runs its init code, then deposits the code.
     obtain ⟨hmessage, hp', ⟨log, run⟩, hgood⟩ := hm
     have hparent : evm.state.parent = state.parent := hp'.trans (parent_prepareCreation hp)

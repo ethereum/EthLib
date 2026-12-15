@@ -121,18 +121,13 @@ private theorem flagsFrame_addValidatorToRegistry {pubkey : Cryptography.Bls.BLS
   have pushed := addValidatorToRegistry_validators_eq_push computed
   intro altair j flags nonzero inside
   rw [pushed, Array.size_push] at inside
-  unfold addValidatorToRegistry at computed
-  simp only [altair, ↓reduceDIte, addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff,
-    pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨index, indexOk, _, _, _, _, previous, previousOk, current, currentOk, _, _, rfl⟩ :=
-    computed
-  have atEnd := (getIndexForNewValidator_ok_iff.mp indexOk).2
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
   refine ⟨fun found => ?_, fun found => ?_⟩
-  · rw [show _ = _ from setOrAppendList_getElem? previousOk j] at found
+  · rw [show _ = _ from run.previousOk altair j] at found
     split at found
     · exact absurd (Option.some.inj found).symm nonzero
     · exact ⟨found, by omega⟩
-  · rw [show _ = _ from setOrAppendList_getElem? currentOk j] at found
+  · rw [show _ = _ from run.currentOk altair j] at found
     split at found
     · exact absurd (Option.some.inj found).symm nonzero
     · exact ⟨found, by omega⟩
@@ -414,7 +409,7 @@ theorem FlagsActive.of_advanceSlot (holds : FlagsActive state)
   rw [cachedEq] at epochOk
   intro altair j flags validator present nonzero
   have inside : j < run.epoched.validators.data.size := (Array.getElem?_eq_some_iff.mp present).1
-  obtain ⟨boundary, epochOk⟩ | ⟨notBoundary, same⟩ := epochIfLast_cases epochOk
+  obtain ⟨boundary, epochOk⟩ | ⟨notBoundary, same⟩ := processEpochIfLastSlot_cases epochOk
   · -- The new previous epoch is the epoch that ends.
     have previous : getPreviousEpoch run.result = getCurrentEpoch state := by
       apply UInt64.toNat_inj.mp
@@ -721,8 +716,8 @@ theorem FlagsActive.of_upgradeNext {pre : ForkedBeaconState preset}
       simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
       obtain ⟨_, upgraded, rfl⟩ := computed
       exact holds.of_upgradeToPq quiet started upgraded
-    all_goals simp only [Config.nextFork, Option.map_some, Option.map_none, Option.some.injEq,
-      reduceCtorEq] at next
+    all_goals simp only [Config.nextConsensusFork, Option.map_some, Option.map_none,
+      Option.some.injEq, reduceCtorEq] at next
     all_goals exact absurd (next ▸ late) (by decide)
   have early : post.val.fork < .pq := Nat.lt_of_not_le late
   have kept := activeKept_upgradeNext computed early

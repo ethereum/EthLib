@@ -328,6 +328,8 @@ The bid builds on it and on its payload, or on its parent and on the parent hash
 
 The second case needs the next slot and a late or equivocated head too.
 
+Its slot is then the slot after the head block, and the head is late or its proposer equivocated.
+
 The head and its block are then known. -/
 theorem exists_head_of_isBidCompatibleWithHead {bid : ExecutionPayloadBid preset fork}
     (compatible : store.isBidCompatibleWithHead config gloas bid = .ok true) :

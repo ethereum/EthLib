@@ -244,7 +244,7 @@ theorem decodeFramePayload_eq_ok_iff {fork : Fork} {payload : ByteArray}
 
 /-- Decoding the bytes of a transaction gives the transaction, at each fork that has its kind. -/
 theorem decodeTransaction_encodeTransaction {fork : Fork} {t : Transaction} {bytes : ByteArray}
-    (h : encodeTransaction t = .ok bytes) (hFork : t.fork ≤ fork) :
+    (h : encodeTransaction t = .ok bytes) (hFork : t.typeAddedAt ≤ fork) :
     decodeTransaction fork bytes = .ok t := by
   obtain ⟨h0, hLegacy, -⟩ := encodeTransaction_head h
   cases t with
@@ -255,13 +255,13 @@ theorem decodeTransaction_encodeTransaction {fork : Fork} {t : Transaction} {byt
   | accessList tx | feeMarket tx | blob tx | setCode tx =>
     simp only [encodeTransaction, map_ok_iff] at h
     obtain ⟨payload, hPayload, rfl⟩ := h
-    simp [Transaction.fork, Transaction.type, typeFork] at hFork
+    simp [Transaction.typeAddedAt, Transaction.type, typeFork] at hFork
     simp [decodeTransaction, h0, typedBytes_getElem_zero, typeFork, hFork, decodePayload,
       extract_typedBytes, Codec.decode_encode hPayload, Functor.map, Except.map, Except.mapError]
   | frame tx =>
     simp only [encodeTransaction, map_ok_iff] at h
     obtain ⟨payload, hPayload, rfl⟩ := h
-    simp only [Transaction.fork] at hFork
+    simp only [Transaction.typeAddedAt] at hFork
     have hegota : Fork.hegota ≤ fork := Nat.le_trans (hegota_le_frameFork tx) hFork
     simp only [FrameTransactions.FRAME_TX_TYPE] at h0 hPayload ⊢
     simp [decodeTransaction, h0, typedBytes_getElem_zero, typeFork, hegota, decodePayload,
@@ -271,7 +271,7 @@ theorem decodeTransaction_encodeTransaction {fork : Fork} {t : Transaction} {byt
 /-- Bytes that decode to a transaction are its bytes, and the fork has its kind. -/
 theorem encodeTransaction_of_decodeTransaction {fork : Fork} {bytes : ByteArray}
     {t : Transaction} (h : decodeTransaction fork bytes = .ok t) :
-    encodeTransaction t = .ok bytes ∧ t.fork ≤ fork := by
+    encodeTransaction t = .ok bytes ∧ t.typeAddedAt ≤ fork := by
   unfold decodeTransaction at h
   split at h
   · rename_i h0
@@ -293,7 +293,7 @@ theorem encodeTransaction_of_decodeTransaction {fork : Fork} {bytes : ByteArray}
             | cases h
             | obtain ⟨tx, hTx, rfl⟩ := map_mapError_eq_ok.mp h
               simp_all [encodeTransaction, Codec.encode_decode hTx, Functor.map, Except.map,
-                Transaction.fork, Transaction.type, typeFork]
+                Transaction.typeAddedAt, Transaction.type, typeFork]
             | obtain ⟨tx, hTx, rfl⟩ := map_mapError_eq_ok.mp h
               have hegota : Fork.hegota ≤ fork := by simp_all
               obtain ⟨hEnc, hF⟩ := (decodeFramePayload_eq_ok_iff hegota).mp hTx
@@ -306,7 +306,7 @@ theorem encodeTransaction_of_decodeTransaction {fork : Fork} {bytes : ByteArray}
 /-- A fork decodes bytes to a transaction exactly when they encode it and the fork has its kind.
 -/
 theorem decodeTransaction_eq_ok_iff (fork : Fork) (bytes : ByteArray) (t : Transaction) :
-    decodeTransaction fork bytes = .ok t ↔ encodeTransaction t = .ok bytes ∧ t.fork ≤ fork :=
+    decodeTransaction fork bytes = .ok t ↔ encodeTransaction t = .ok bytes ∧ t.typeAddedAt ≤ fork :=
   ⟨encodeTransaction_of_decodeTransaction, fun ⟨h, hFork⟩ =>
     decodeTransaction_encodeTransaction h hFork⟩
 
@@ -314,8 +314,8 @@ theorem decodeTransaction_eq_ok_iff (fork : Fork) (bytes : ByteArray) (t : Trans
 theorem encodeTransaction_injective {t u : Transaction} {bytes : ByteArray}
     (ht : encodeTransaction t = .ok bytes) (hu : encodeTransaction u = .ok bytes) : t = u := by
   -- The last fork has every kind, so it decodes both to the same transaction.
-  have := (decodeTransaction_encodeTransaction ht (Fork.le_last t.fork)).symm.trans
-    (decodeTransaction_encodeTransaction hu (Fork.le_last u.fork))
+  have := (decodeTransaction_encodeTransaction ht (Fork.le_last t.typeAddedAt)).symm.trans
+    (decodeTransaction_encodeTransaction hu (Fork.le_last u.typeAddedAt))
   cases this
   rfl
 
@@ -346,7 +346,7 @@ theorem decodeBodyTransaction_typed (fork : Fork) {bytes : ByteArray} (h0 : 0 < 
 
 /-- The item of a transaction in a body holds that transaction, at each fork that has its kind. -/
 theorem decodeBodyTransaction_bodyItem {fork : Fork} {t : Transaction} {item : Item}
-    (h : bodyItem t = .ok item) (hFork : t.fork ≤ fork) :
+    (h : bodyItem t = .ok item) (hFork : t.typeAddedAt ≤ fork) :
     decodeBodyTransaction fork item = .ok t := by
   cases t with
   | legacy tx =>

@@ -1,15 +1,15 @@
 """The node lists of EIP-1459, published as DNS TXT records."""
 
 from collections.abc import Mapping
-from typing import Any
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
 from ethlib.errors import DnsDiscError
+from ethlib.networking.dnsdisc._types import BranchEntry, EnrEntry, Entry, LinkEntry, RootEntry
 
 
-def parse_entry(text: str) -> dict[str, Any]:
+def parse_entry(text: str) -> Entry:
     """The type and the fields of an entry text: a root, a branch, a link or a node record."""
     return _native.dnsdisc_parse_entry(text)
 
@@ -46,7 +46,12 @@ def sign_root(secret_key: bytes, enr_root: bytes, link_root: bytes, seq: int) ->
 
 
 __all__ = [
+    "BranchEntry",
     "DnsDiscError",
+    "EnrEntry",
+    "Entry",
+    "LinkEntry",
+    "RootEntry",
     "parse_entry",
     "parse_url",
     "resolve",

@@ -7,8 +7,6 @@ import EthLib.Base.Proofs.Toolchain.ListControl
 /-!
 # Proofs: the votes for the current target
 
-A sum of balances succeeds when each weight succeeds and the total fits in 64 bits.
-
 The estimate of the votes for the target of the current epoch reads the pulled-up head state.
 
 It sums the effective balances of the active validators that are not slashed there.
@@ -23,46 +21,6 @@ namespace EthLib.Consensus
 open Base
 
 variable {preset : Preset} {fork : Fork}
-
-/-- The fold of a sum succeeds exactly when each weight does, and adds them to its start. -/
-private theorem foldlM_sumGwei_ok_iff {α : Type} {weight : α → Except ForkChoiceError Gwei} :
-    ∀ {items : List α} {start sum : Nat},
-      items.foldlM (fun sum item => return sum + (← weight item).toNat) start = .ok sum ↔
-        ∃ weights : List Gwei, items.mapM weight = .ok weights ∧
-          sum = start + (weights.map UInt64.toNat).sum
-  | [], start, sum => by
-    simp [pure, Except.pure, eq_comm]
-  | first :: rest, start, sum => by
-    simp only [List.foldlM_cons, bind_ok_iff, pure, Except.pure, Except.ok.injEq, mapM_cons_ok]
-    constructor
-    · rintro ⟨_, ⟨value, valueOk, rfl⟩, folded⟩
-      obtain ⟨weights, weightsOk, rfl⟩ := foldlM_sumGwei_ok_iff.mp folded
-      exact ⟨value :: weights, ⟨value, weights, valueOk, weightsOk, rfl⟩, by simp; omega⟩
-    · rintro ⟨_, ⟨value, weights, valueOk, weightsOk, rfl⟩, rfl⟩
-      exact ⟨_, ⟨value, valueOk, rfl⟩,
-        foldlM_sumGwei_ok_iff.mpr ⟨weights, weightsOk, by simp; omega⟩⟩
-
-/-- A sum of weights is computed exactly when each weight is computed, in order.
-
-The sum of the weights must also fit in 64 bits, and it is then the total. -/
-theorem sumGwei_eq_ok_iff {α : Type} {items : List α} {weight : α → Except ForkChoiceError Gwei}
-    {total : Gwei} :
-    sumGwei items weight = .ok total ↔ ∃ weights : List Gwei, items.mapM weight = .ok weights ∧
-      (weights.map UInt64.toNat).sum < 2 ^ 64 ∧ total.toNat = (weights.map UInt64.toNat).sum := by
-  simp only [sumGwei, bind_ok_iff, foldlM_sumGwei_ok_iff, Nat.zero_add]
-  constructor
-  · rintro ⟨_, ⟨weights, weightsOk, rfl⟩, summed⟩
-    split at summed
-    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at summed
-    · rename_i small
-      simp only [pure, Except.pure, Except.ok.injEq] at summed
-      subst summed
-      refine ⟨weights, weightsOk, by omega, ?_⟩
-      rw [Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
-  · rintro ⟨weights, weightsOk, small, summed⟩
-    refine ⟨_, ⟨weights, weightsOk, rfl⟩, ?_⟩
-    simp only [Nat.not_le.mpr small, ↓reduceIte, pure, Except.pure, Except.ok.injEq]
-    rw [← summed, Nat.toUInt64_eq, UInt64.ofNat_toNat]
 
 /-- A sum is computed when each weight is, and each computed weight is a given value. -/
 private theorem sumGwei_eq_ok_of_each {α : Type} {items : List α}

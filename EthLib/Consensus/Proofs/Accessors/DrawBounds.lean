@@ -19,21 +19,27 @@ def drawCap (preset : Preset) (fork : Base.Fork) : Nat :=
   if .pectra ≤ fork then preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
   else preset.MAX_EFFECTIVE_BALANCE.toNat
 
-/-- The products of the draw fit in 64 bits.
+/-- The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds. -/
+structure DrawFits (preset : Preset) (fork : Base.Fork) : Prop where
+  /-- The draw compares the cap times a random value with a balance times the largest such value.
 
-The draw compares the cap times a random value with a balance times the largest such value.
+  The value takes two bytes from Electra, and one before. -/
+  products : if .pectra ≤ fork then
+      preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat * (2 ^ 16 - 1) < 2 ^ 64
+    else preset.MAX_EFFECTIVE_BALANCE.toNat * (2 ^ 8 - 1) < 2 ^ 64
+  /-- The shuffle that orders the candidates has at most 256 rounds, numbered from 0. -/
+  rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256
 
-The value takes two bytes from Electra, and one before. -/
-def DrawFits (preset : Preset) (fork : Base.Fork) : Prop :=
-  if .pectra ≤ fork then preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat * (2 ^ 16 - 1) < 2 ^ 64
-  else preset.MAX_EFFECTIVE_BALANCE.toNat * (2 ^ 8 - 1) < 2 ^ 64
+/-- A draw of a balance at most the cap succeeds, and accepts a balance at the cap.
 
-/-- A draw of a balance at most the cap succeeds, and accepts a balance at the cap. -/
-theorem drawAccepts_ok_of_le (fits : DrawFits preset fork) (random : Bytes32) (i : Nat)
-    {e : Gwei} (capped : e.toNat ≤ drawCap preset fork) :
+It needs only that the products of the draw fit in 64 bits. -/
+theorem drawAccepts_ok_of_le_of_products
+    (fits : if .pectra ≤ fork then
+      preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat * (2 ^ 16 - 1) < 2 ^ 64
+    else preset.MAX_EFFECTIVE_BALANCE.toNat * (2 ^ 8 - 1) < 2 ^ 64)
+    (random : Bytes32) (i : Nat) {e : Gwei} (capped : e.toNat ≤ drawCap preset fork) :
     ∃ accepted, drawAccepts preset fork random i e = .ok accepted ∧
       (e.toNat = drawCap preset fork → accepted = true) := by
-  unfold DrawFits at fits
   unfold drawCap at capped
   by_cases electra : .pectra ≤ fork
   · rw [ite_eq_left electra] at fits capped
@@ -50,5 +56,12 @@ theorem drawAccepts_ok_of_le (fits : DrawFits preset fork) (random : Bytes32) (i
     rw [atCap, drawCap, ite_eq_right electra]
     have byte := (random[i % 32]'(Nat.mod_lt i (by decide))).toNat_lt
     exact decide_eq_true (Nat.mul_le_mul_left _ (by omega))
+
+/-- A draw of a balance at most the cap succeeds, and accepts a balance at the cap. -/
+theorem drawAccepts_ok_of_le (fits : DrawFits preset fork) (random : Bytes32) (i : Nat)
+    {e : Gwei} (capped : e.toNat ≤ drawCap preset fork) :
+    ∃ accepted, drawAccepts preset fork random i e = .ok accepted ∧
+      (e.toNat = drawCap preset fork → accepted = true) :=
+  drawAccepts_ok_of_le_of_products fits.products random i capped
 
 end EthLib.Consensus

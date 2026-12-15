@@ -167,6 +167,12 @@ theorem budget_refill (meter : StateGasMeter) (amount : Nat) :
   simp only [refill]
   omega
 
+/-- A refill of a positive amount raises the execution gas left exactly when the spill is not 0. -/
+theorem gasLeft_lt_refill_iff (meter : StateGasMeter) {amount : Nat} (positive : 0 < amount) :
+    meter.gasLeft < (meter.refill amount).gasLeft ↔ 0 < meter.spill := by
+  simp only [refill]
+  omega
+
 /-- A refill of state gas keeps the reservoir or the spill empty. -/
 theorem repaid_refill {meter : StateGasMeter} (repaid : meter.Repaid) (amount : Nat) :
     (meter.refill amount).Repaid := by

@@ -312,7 +312,7 @@ theorem processMessage_escrow [LawfulGasMeter Meter] (hfork : .glamsterdam ≤ f
   (frameStepRules_escrow (fork := fork) (Meter := Meter) cost).processMessage_of_incorporate
     -- From Glamsterdam, SELFDESTRUCT keeps the supply and the approval context.
     (fun _ _ h => by
-      obtain ⟨-, _, -, rfl⟩ := finishSelfdestruct_eq_ok h
+      obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
       exact ⟨congrArg (· + _) ((supplyLe_finishSelfdestruct h).2.2 (.inl hfork)),
         stepRules_parent.selfdestruct _ _ h⟩)
     (Q := fun frame => ∀ view, frame = some view → view.env.maxCost = cost)

@@ -25,14 +25,14 @@ The multiple `m` of `p` is the one that clears the low word of the sum.
 
 `pinv` is `-p⁻¹ mod 2^64`.
 -/
-@[inline] def row4 (p : Raw) (pinv : UInt64) (a : Raw) (x : UInt64) (t : Words64) : Words64 :=
+@[inline] def row4 (p : Raw) (pinv : UInt64) (a : Raw) (x : UInt64) (t : Acc4) : Acc4 :=
   -- The multiplication loop: `(C, S) := t[j] + a[j] x + C`, for `j` from 0 to 3.
   let u0 := mac a.w0 x t.w0 0
   let u1 := mac a.w1 x t.w1 u0.hi
   let u2 := mac a.w2 x t.w2 u1.hi
   let u3 := mac a.w3 x t.w3 u2.hi
   -- `(C, S) := t[4] + C`, then `t[4] := S` and `t[5] := C`.
-  let u4 := plus t.top u3.hi 0
+  let u4 := addWithCarry t.top u3.hi 0
   -- `m := t[0] pinv mod 2^64`.
   let m := u0.lo * pinv
   -- The reduction loop: `(C, S) := t[j] + m p[j] + C`, and the low word of `j = 0` is zero.
@@ -41,11 +41,11 @@ The multiple `m` of `p` is the one that clears the low word of the sum.
   let v2 := mac m p.w2 u2.lo v1.hi
   let v3 := mac m p.w3 u3.lo v2.hi
   -- The words move down by one: `t[j - 1] := S`, and the top takes both carries.
-  let v4 := plus u4.lo v3.hi 0
+  let v4 := addWithCarry u4.lo v3.hi 0
   ⟨v1.lo, v2.lo, v3.lo, v4.lo, u4.hi + v4.hi⟩
 
 /-- `t - p` when `t ≥ p`, else `t`, for a state below `2 p`. -/
-@[inline] def reduce4 (p : Raw) (t : Words64) : Raw :=
+@[inline] def reduce4 (p : Raw) (t : Acc4) : Raw :=
   -- Step 3 of CIOS: the result is `t - p` when `t ≥ p`, and `t` otherwise.
   let d := sub4 t p.words
   -- `t < p` exactly when the subtraction borrows more than the top word holds.
@@ -54,7 +54,7 @@ The multiple `m` of `p` is the one that clears the low word of the sum.
 /-- The Montgomery product `a b 2^(-256) mod p`, for `a` below `p`. -/
 @[inline] def mul4 (p : Raw) (pinv : UInt64) (a b : Raw) : Raw :=
   -- One row for each word of `b`, from the lowest, starting from zero.
-  let t : Words64 := ⟨0, 0, 0, 0, 0⟩
+  let t : Acc4 := ⟨0, 0, 0, 0, 0⟩
   let t := row4 p pinv a b.w0 t
   let t := row4 p pinv a b.w1 t
   let t := row4 p pinv a b.w2 t
@@ -66,7 +66,7 @@ The multiple `m` of `p` is the one that clears the low word of the sum.
   ⟨t.w0 &&& m, t.w1 &&& m, t.w2 &&& m, t.w3 &&& m⟩
 
 /-- The low words of `d`, plus `p` mod `2^256` when the top word of `d` is a borrow of one. -/
-@[inline] def addBack4 (p : Raw) (d : Words64) : Raw :=
+@[inline] def addBack4 (p : Raw) (d : Acc4) : Raw :=
   -- All ones on a borrow, and zero otherwise, so `p` is added with no branch.
   let m := 0 - d.top
   -- The carry of this sum cancels the borrow.
@@ -118,7 +118,7 @@ theorem Raw.limb_lt (a : Raw) (k : Nat) : (a.limb k).toNat < 2^32 := by
 
 /-- A row adds `a x` and a multiple of `p`, divides by `2^64`, and stays below `2 p`. -/
 theorem row4_spec {p : Raw} {pinv : UInt64} (hpinv : (p.val * pinv.toNat + 1) % 2^64 = 0)
-    {a : Raw} (ha : a.val < p.val) (x : UInt64) {t : Words64} (ht : value t < 2 * p.val) :
+    {a : Raw} (ha : a.val < p.val) (x : UInt64) {t : Acc4} (ht : value t < 2 * p.val) :
     value (row4 p pinv a x t) < 2 * p.val ∧
       ∃ m : Nat, 2^64 * value (row4 p pinv a x t) = value t + a.val * x.toNat + m * p.val := by
   simp only [row4]
@@ -131,8 +131,8 @@ theorem row4_spec {p : Raw} {pinv : UInt64} (hpinv : (p.val * pinv.toNat + 1) % 
   generalize mac a.w2 x t.w2 u1.hi = u2 at *
   have e3 := mac_spec a.w3 x t.w3 u2.hi
   generalize mac a.w3 x t.w3 u2.hi = u3 at *
-  have e4 := plus_spec t.top u3.hi 0 (by decide)
-  generalize plus t.top u3.hi 0 = u4 at *
+  have e4 := addWithCarry_spec t.top u3.hi 0 (by decide)
+  generalize addWithCarry t.top u3.hi 0 = u4 at *
   -- The multiple `m` of `p` clears the low word.
   have hclear : ((u0.lo * pinv).toNat * p.w0.toNat + u0.lo.toNat) % 2^64 = 0 := by
     rw [UInt64.toNat_mul]
@@ -149,8 +149,8 @@ theorem row4_spec {p : Raw} {pinv : UInt64} (hpinv : (p.val * pinv.toNat + 1) % 
   generalize mac m p.w2 u2.lo v1.hi = v2 at *
   have f3 := mac_spec m p.w3 u3.lo v2.hi
   generalize mac m p.w3 u3.lo v2.hi = v3 at *
-  have f4 := plus_spec u4.lo v3.hi 0 (by decide)
-  generalize plus u4.lo v3.hi 0 = v4 at *
+  have f4 := addWithCarry_spec u4.lo v3.hi 0 (by decide)
+  generalize addWithCarry u4.lo v3.hi 0 = v4 at *
   have hv0 : v0.lo.toNat = 0 := by
     have := v0.lo.toNat_lt
     simp only [UInt64.toNat_zero] at f0
@@ -181,7 +181,7 @@ theorem row4_spec {p : Raw} {pinv : UInt64} (hpinv : (p.val * pinv.toNat + 1) % 
   omega
 
 /-- The final subtraction gives the remainder mod `p`, for a state below `2 p` and `2 p < 2^256`. -/
-theorem reduce4_val {p : Raw} (hp : 2 * p.val < 2^256) {t : Words64} (ht : value t < 2 * p.val) :
+theorem reduce4_val {p : Raw} (hp : 2 * p.val < 2^256) {t : Acc4} (ht : value t < 2 * p.val) :
     (reduce4 p t).val = value t % p.val := by
   -- The four words of the difference, with the final borrow: `d + p = t + 2^256 borrow`.
   obtain ⟨hd, hb⟩ := sub4_spec t p.words
@@ -264,7 +264,7 @@ theorem Raw.val_mask (t : Raw) {c : UInt64} (hc : c.toNat ≤ 1) :
     simp only [Raw.mask, e, UInt64.toNat_one, Nat.mul_one]
 
 /-- Adding back gives `d + p` on a borrow and `d` otherwise, mod `2^256`. -/
-theorem addBack4_val (p : Raw) {d : Words64} (hc : d.top.toNat ≤ 1) :
+theorem addBack4_val (p : Raw) {d : Acc4} (hc : d.top.toNat ≤ 1) :
     (addBack4 p d).val = (lowValue d + p.val * d.top.toNat) % 2^256 := by
   obtain ⟨hs, -⟩ := add4_spec d (p.mask (0 - d.top)).words
   rw [show lowValue (p.mask (0 - d.top)).words = (p.mask (0 - d.top)).val from rfl,

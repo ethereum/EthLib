@@ -95,7 +95,7 @@ theorem churnRates_le_of_supported {gloas : Bool} {g x y : ForkedBeaconState pre
     (supported : Apriori.Internal.SupportedWith gloas shared tail high)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (electra : .pectra ≤ x.fork) :
     (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
-      tail.Contains step → ∀ rate : Gwei, exitChurnLimit config u.state = .ok rate →
+      tail.Contains step → ∀ rate : Gwei, exitChurnLimitAtFork config u.state = .ok rate →
         rate.toNat ≤ exitCapFor preset config gloas
           (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1))) ∧
     ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
@@ -106,8 +106,8 @@ theorem churnRates_le_of_supported {gloas : Bool} {g x y : ForkedBeaconState pre
   refine ⟨fun step contained rate computed => ?_, fun step contained rate computed => ?_⟩
   · obtain ⟨flag, bound⟩ :=
       total_le_ceiling_of_contains shared tail supported twoSlots electra step contained
-    obtain ⟨total, read⟩ := exitChurnLimit_total_any_fork computed
-    exact (exitChurnLimit_le_exitChurnFor flag read computed).trans
+    obtain ⟨total, read⟩ := exitChurnLimitAtFork_total_any_fork computed
+    exact (exitChurnLimitAtFork_le_exitChurnFor flag read computed).trans
       ((exitChurnFor_mono gloas (bound read)).trans (exitChurnFor_le_exitCapFor gloas _))
   · obtain ⟨flag, bound⟩ :=
       total_le_ceiling_of_contains shared tail supported twoSlots electra step contained
@@ -203,7 +203,7 @@ private theorem heze_rates_of_enterPq {g x s t : ForkedBeaconState preset}
         u.state.RegistryIndexable) ∧
     (∀ {u w : ForkedBeaconState preset} (step : Step config.withoutPq checks u w),
       ((tail.withoutPq twoSlots early).snoc (.slot slot)).Contains step → ∀ rate : Gwei,
-        exitChurnLimit config.withoutPq u.state = .ok rate →
+        exitChurnLimitAtFork config.withoutPq u.state = .ok rate →
           rate.toNat ≤ exitCapFor preset config true
             (stakeCeilingAtWith config true x high (driftHorizon x high + 1))) ∧
     (∀ site ∈ ((tail.withoutPq twoSlots early).snoc (.slot slot)).consolidationSites,

@@ -167,7 +167,7 @@ theorem processPendingConsolidations_pendingPartialWithdrawals {electra : .pectr
   exact (passPendingConsolidations_kept_cache passed).2.2
 
 /-- A pass over the pending consolidations keeps the end of the exit queue and its balance. -/
-theorem passPendingConsolidations_exitQueue {nextEpoch : Epoch} :
+theorem passPendingConsolidations_exitEpochAndUpdateChurnAtFork {nextEpoch : Epoch} :
     ∀ {consolidations : List PendingConsolidation} {state : BeaconState preset fork}
       {result : BeaconState preset fork × Nat},
       passPendingConsolidations nextEpoch state consolidations = .ok result →
@@ -182,7 +182,8 @@ theorem passPendingConsolidations_exitQueue {nextEpoch : Epoch} :
     split at computed
     · obtain ⟨⟨passed, read⟩, passedOk, computed⟩ := bind_ok_iff.mp computed
       cases computed
-      exact passPendingConsolidations_exitQueue (result := (passed, read)) passedOk
+      exact passPendingConsolidations_exitEpochAndUpdateChurnAtFork
+        (result := (passed, read)) passedOk
     split at computed
     · cases computed
       exact ⟨rfl, rfl⟩
@@ -191,15 +192,16 @@ theorem passPendingConsolidations_exitQueue {nextEpoch : Epoch} :
     cases computed
     obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp loweredOk
     obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp raisedOk
-    exact (passPendingConsolidations_exitQueue (result := (passed, read)) passedOk :)
+    exact (passPendingConsolidations_exitEpochAndUpdateChurnAtFork
+      (result := (passed, read)) passedOk :)
 
 /-- The pending consolidations of an epoch keep the end of the exit queue and its balance. -/
-theorem processPendingConsolidations_exitQueue {electra : .pectra ≤ fork}
+theorem processPendingConsolidations_exitEpochAndUpdateChurnAtFork {electra : .pectra ≤ fork}
     (computed : processPendingConsolidations state electra = .ok after) :
     after.earliestExitEpoch = state.earliestExitEpoch ∧
       after.exitBalanceToConsume = state.exitBalanceToConsume := by
   obtain ⟨-, _, _, _, passed, -, rfl⟩ := processPendingConsolidations_eq computed
-  exact passPendingConsolidations_exitQueue passed
+  exact passPendingConsolidations_exitEpochAndUpdateChurnAtFork passed
 
 /-- A pass leaves its list from the first source that is unslashed and cannot withdraw.
 
@@ -772,8 +774,8 @@ theorem sameSizes_processExecutionRequests {body : BeaconBlockBody preset fork}
     foldlM_ok_invariant (SameSizes start) (fun _ _ _ same ok => same.trans (sizes _ _ _ ok))
       (SameSizes.refl _) folded
   have requested := keep (fun _ _ _ ok =>
-    ⟨congrArg (·.data.size) (processDepositRequest_ok ok).2.1,
-      congrArg (·.data.size) (processDepositRequest_ok ok).2.2.1⟩) depositedOk
+    ⟨congrArg (·.data.size) (validators_processDepositRequest ok),
+      congrArg (·.data.size) (balances_processDepositRequest ok)⟩) depositedOk
   exact requested.trans <|
     (keep (fun _ _ _ ok => sameSizes_processWithdrawalRequest ok) withdrawnOk).trans
       (keep (fun _ _ _ ok => sameSizes_processConsolidationRequest ok) consolidated)
@@ -866,7 +868,7 @@ structure WithdrawalAccepted (config : Config) (state : BeaconState preset fork)
   found : state.validators.data[index.toNat]? = some validator
   execution : hasExecutionWithdrawalCredential validator = true
   address : credentialAddress validator.withdrawalCredentials = request.sourceAddress
-  allowed : canRequest config state validator = .ok true
+  allowed : canRequestWithdrawal config state validator = .ok true
 
 /-- An accepted request names a validator of the registry. -/
 theorem WithdrawalAccepted.lt_size {request : WithdrawalRequest} {index : ValidatorIndex}
@@ -877,14 +879,14 @@ theorem WithdrawalAccepted.lt_size {request : WithdrawalRequest} {index : Valida
 /-- A validator may make a request exactly when the three checks of the rule pass.
 
 It is active, has not started an exit, and has been active for `SHARD_COMMITTEE_PERIOD` epochs. -/
-theorem canRequest_eq_ok_true_iff {validator : Validator} :
-    canRequest config state validator = .ok true ↔
+theorem canRequestWithdrawal_eq_ok_true_iff {validator : Validator} :
+    canRequestWithdrawal config state validator = .ok true ↔
       isActiveValidator validator (getCurrentEpoch state) = true ∧
       validator.exitEpoch = FAR_FUTURE_EPOCH ∧
       validator.activationEpoch.toNat + config.SHARD_COMMITTEE_PERIOD.toNat ≤
         (getCurrentEpoch state).toNat := by
   have bound := (getCurrentEpoch state).toNat_lt
-  unfold canRequest
+  unfold canRequestWithdrawal
   simp only [bind, Except.bind, liftAccessor, liftArith, Except.mapError, pure, Except.pure]
   -- The check fails at once when the validator is inactive or has an exit epoch set.
   split
@@ -910,10 +912,10 @@ theorem canRequest_eq_ok_true_iff {validator : Validator} :
       omega
 
 /-- A validator that may make a request is active. -/
-theorem isActiveValidator_of_canRequest {validator : Validator}
-    (allowed : canRequest config state validator = .ok true) :
+theorem isActiveValidator_of_canRequestWithdrawal {validator : Validator}
+    (allowed : canRequestWithdrawal config state validator = .ok true) :
     isActiveValidator validator (getCurrentEpoch state) = true :=
-  (canRequest_eq_ok_true_iff.mp allowed).1
+  (canRequestWithdrawal_eq_ok_true_iff.mp allowed).1
 
 /-- Withdrawal requests do nothing, exit an accepted validator, or run its partial withdrawal.
 
@@ -932,7 +934,7 @@ theorem withdrawalRequest_cases_owed {fork : Fork} {s t : BeaconState preset for
       (credentials : (hasExecutionWithdrawalCredential s.validators.data[position] &&
         credentialAddress s.validators.data[position].withdrawalCredentials ==
           request.sourceAddress) = true)
-      (allowed : canRequest config s s.validators.data[position] = .ok true) :
+      (allowed : canRequestWithdrawal config s s.validators.data[position] = .ok true) :
       WithdrawalAccepted config s request index s.validators.data[position] := by
     have value := (ofNatChecked_ok_iff.mp (mapError_ok_iff.mp (liftAccessor_ok.mp checked))).2
     simp only [Bool.and_eq_true, beq_iff_eq] at credentials
@@ -970,7 +972,7 @@ structure VoluntaryExitAccepted (config : Config) (state : BeaconState preset fo
   first : (findValidatorByPubkey state (requestPubkey request.pubkey)).map (·.val) =
     some index.toNat
   found : state.validators.data[index.toNat]? = some validator
-  allowed : canRequest config state validator = .ok true
+  allowed : canRequestWithdrawal config state validator = .ok true
   idle : ∀ electra : .pectra ≤ fork, getPendingBalanceToWithdraw state electra index = .ok 0
 
 /-- A voluntary exit request either does nothing or makes an accepted validator exit. -/
@@ -982,7 +984,7 @@ theorem voluntaryExitRequest_cases {fork : Fork} {s t : BeaconState preset fork}
   have accepted {position : Fin s.validators.data.size} {index : ValidatorIndex}
       (located : findValidatorByPubkey s (requestPubkey request.pubkey) = some position)
       (checked : liftAccessor (liftArith (ofNatChecked position.val)) = .ok index)
-      (allowed : canRequest config s s.validators.data[position] = .ok true)
+      (allowed : canRequestWithdrawal config s s.validators.data[position] = .ok true)
       (idle : liftAccessor (getPendingBalanceToWithdraw s (Nat.le_trans (by decide) pq) index) =
         .ok 0) :
       VoluntaryExitAccepted config s request index s.validators.data[position] := by
@@ -1022,9 +1024,11 @@ theorem consolidationRequest_cases {fork : Fork} {s t : BeaconState preset fork}
 
 /-- A partial withdrawal leaves the state, or appends one entry for the validator to the queue.
 
-It needs compounding credentials, and an effective balance of `MIN_ACTIVATION_BALANCE` or more.
+When it appends, the validator has compounding credentials.
 
-The balance must also exceed `MIN_ACTIVATION_BALANCE` plus the given amount `owed`.
+Its effective balance is then `MIN_ACTIVATION_BALANCE` or more.
+
+Its balance then also exceeds `MIN_ACTIVATION_BALANCE` plus the given amount `owed`.
 
 The entry withdraws the lesser of that excess and the amount requested. -/
 theorem requestPartialWithdrawal_cases {electra : .pectra ≤ fork}
@@ -1082,7 +1086,7 @@ theorem pendingPartialWithdrawals_initiateValidatorExit {electra : .pectra ≤ f
     after.pendingPartialWithdrawals electra = state.pendingPartialWithdrawals electra := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
   · rfl
-  · obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+  · obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
     obtain ⟨_, rfl⟩ := setValidator_ok set
     rfl
 

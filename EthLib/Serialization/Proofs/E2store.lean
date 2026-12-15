@@ -65,7 +65,12 @@ private theorem readHeader_encodeHeader (type : UInt16) (length : Nat) (h : leng
     match (ByteOrder.toBE 2 type.toNat).toList, ByteOrder.length_toList_toBE 2 type.toNat with
     | [a, b], _ => ⟨a, b, rfl⟩
   generalize hv : ByteOrder.toLE 4 length = v at hl
-  rw [vector_four v] at hv hl
+  -- Name the four bytes of the length, so that the header is a literal array.
+  have four : v = #v[v[0], v[1], v[2], v[3]] := by
+    ext i hi
+    match i, hi with
+    | 0, _ | 1, _ | 2, _ | 3, _ => rfl
+  rw [four] at hv hl
   have he : encodeHeader type length = ⟨#[a, b, v[0], v[1], v[2], v[3], 0, 0]⟩ := by
     rw [encodeHeader, hab, hv]
     rfl
@@ -233,6 +238,38 @@ theorem recordStarts_cons (pos : Nat) (record : Record) (rest : List Record) :
   rw [show recordStarts pos (record :: rest) =
     recordStarts.go (pos + 8 + record.data.size) rest (#[].push pos) from rfl, recordStarts_go]
   rfl
+
+/-- Each record starts at or after the position of the first. -/
+private theorem le_of_mem_recordStarts_zip {pos : Nat} {records : List Record}
+    {located : Nat × Record} (member : located ∈ (recordStarts pos records).zip records) :
+    pos ≤ located.1 := by
+  induction records generalizing pos with
+  | nil => simp at member
+  | cons r rs ih =>
+    rw [recordStarts_cons, List.zip_cons_cons] at member
+    rcases List.mem_cons.mp member with rfl | later
+    · exact Nat.le_refl _
+    · have := ih later
+      omega
+
+/-- Each record starts after the start of every record before it. -/
+theorem lt_of_recordStarts_zip {pos : Nat} {records : List Record}
+    {pre rest : List (Nat × Record)} {start : Nat} {record : Record}
+    (split : (recordStarts pos records).zip records = pre ++ (start, record) :: rest)
+    {located : Nat × Record} (member : located ∈ rest) : start < located.1 := by
+  induction records generalizing pos pre with
+  | nil => simp at split
+  | cons r rs ih =>
+    rw [recordStarts_cons, List.zip_cons_cons] at split
+    cases pre with
+    | nil =>
+      simp only [List.nil_append, List.cons.injEq, Prod.mk.injEq] at split
+      obtain ⟨⟨rfl, -⟩, tail⟩ := split
+      have := le_of_mem_recordStarts_zip (tail ▸ member)
+      omega
+    | cons _ pre =>
+      simp only [List.cons_append, List.cons.injEq] at split
+      exact ih split.2
 
 /-- In the bytes of records after a prefix, each record sits at its position. -/
 private theorem record_at_foldr (records : List Record) (pre : ByteArray)

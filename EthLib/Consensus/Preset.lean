@@ -117,6 +117,10 @@ structure Preset where
   EPOCHS_PER_SYNC_COMMITTEE_PERIOD : Epoch
   /-- From Altair: a light client accepts an update only with at least this many signers. -/
   MIN_SYNC_COMMITTEE_PARTICIPANTS : UInt64
+  /-- From Altair: the age in slots past which a light client forces its best update.
+
+  The age runs from the slot of its finalized header to the current slot. -/
+  UPDATE_TIMEOUT : Slot
   /-- From Bellatrix: the divisor of the inactivity penalty. -/
   INACTIVITY_PENALTY_QUOTIENT_BELLATRIX : UInt64
   /-- From Bellatrix to Deneb: the effective balance divided by this is the first penalty. -/
@@ -227,16 +231,19 @@ structure Preset where
   PREREGISTRATION_EXPIRY_EPOCHS : Epoch
   /-- From PQ: the most voluntary exit requests in one execution payload. -/
   MAX_VOLUNTARY_EXIT_REQUESTS_PER_PAYLOAD : UInt64
+  /-- EthLib requires at least one slot in an epoch, which its sources do not state.
+
+  So the epoch of a slot never divides by 0. -/
+  SLOTS_PER_EPOCH_ne_zero : SLOTS_PER_EPOCH ≠ 0 := by decide
+  /-- EthLib requires at least one epoch in a period of sync committees, unstated in its sources.
+
+  So the period of an epoch never divides by 0. -/
+  EPOCHS_PER_SYNC_COMMITTEE_PERIOD_ne_zero : EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0 := by decide
   deriving DecidableEq, Repr
 
 namespace Preset
 
 variable (preset : Preset)
-
-/-- From Altair: one period of sync committees, in slots.
-
-A light client forces its best update when its finalized header is older than this. -/
-def UPDATE_TIMEOUT : Slot := preset.SLOTS_PER_EPOCH * preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD
 
 /-- From Fulu: the number of field elements in an extended blob, twice those of a blob. -/
 def FIELD_ELEMENTS_PER_EXT_BLOB : UInt64 := 2 * preset.FIELD_ELEMENTS_PER_BLOB
@@ -288,6 +295,7 @@ def mainnet : Preset where
   SYNC_COMMITTEE_SIZE := 2 ^ 9
   EPOCHS_PER_SYNC_COMMITTEE_PERIOD := 2 ^ 8
   MIN_SYNC_COMMITTEE_PARTICIPANTS := 1
+  UPDATE_TIMEOUT := 8192
   INACTIVITY_PENALTY_QUOTIENT_BELLATRIX := 2 ^ 24
   MIN_SLASHING_PENALTY_QUOTIENT_BELLATRIX := 2 ^ 5
   PROPORTIONAL_SLASHING_MULTIPLIER_BELLATRIX := 3
@@ -351,6 +359,7 @@ def minimal : Preset :=
     PROPORTIONAL_SLASHING_MULTIPLIER := 2
     SYNC_COMMITTEE_SIZE := 2 ^ 5
     EPOCHS_PER_SYNC_COMMITTEE_PERIOD := 2 ^ 3
+    UPDATE_TIMEOUT := 64
     MAX_WITHDRAWALS_PER_PAYLOAD := 2 ^ 2
     MAX_VALIDATORS_PER_WITHDRAWALS_SWEEP := 2 ^ 4
     PENDING_PARTIAL_WITHDRAWALS_LIMIT := 2 ^ 6
@@ -361,7 +370,9 @@ def minimal : Preset :=
     MAX_COMMITTEES_PER_SLOT_PQ := 2 ^ 2
     PTC_SIZE_PQ := 2 ^ 3
     PREREGISTRATIONS_LIMIT := 2 ^ 6
-    PREREGISTRATION_EXPIRY_EPOCHS := 2 ^ 3 }
+    PREREGISTRATION_EXPIRY_EPOCHS := 2 ^ 3
+    SLOTS_PER_EPOCH_ne_zero := by decide
+    EPOCHS_PER_SYNC_COMMITTEE_PERIOD_ne_zero := by decide }
 
 end Preset
 

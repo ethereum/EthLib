@@ -453,31 +453,23 @@ From Glamsterdam it fails before any read. -/
 theorem staticStep_sstoreStep_of_isStatic {evm after : Evm fork Meter}
     (static : evm.message.isStatic = true) (h : sstoreStep evm = .ok after) :
     StaticStep evm after := by
-  unfold sstoreStep at h
-  split at h
-  · simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-  obtain ⟨⟨k, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨n, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨-, k, _, n, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
   have c2 := (StaticStep.of_sameContext (popWord_sameContext h1)).trans
     (StaticStep.of_sameContext (popWord_sameContext h2))
   have m2 : e2.message = evm.message :=
     (popWord_sameContext h2).message.trans (popWord_sameContext h1).message
-  simp only [] at h
-  split at h
-  · simp [throw, throwThe, MonadExceptOf.throw] at h
-  · rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-    · obtain ⟨keys, hacc⟩ := accessStorageKey_snd e2 e2.message.currentTarget (U256.toBeBytes k)
-      obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
-      have m5 : e5.message = evm.message := by
-        obtain ⟨_, _, hc, rfl⟩ := chargeSlotStateGas_eq_ok h5
-        rw [(chargeStateGas_sameContext hc).message, (chargeGas_sameContext h4).message,
-          message_refillSlotStateGas, hacc]
-        exact m2
-      simp [m5, static, throw, throwThe, MonadExceptOf.throw] at h
-    · exact ((c2.trans (staticStep_accessStorageKey e2 _ _)).trans
-        (staticStep_recordStorageRead _ _ _)).trans
-        (staticStep_exceptionalHalt _ _)
+  rcases h with ⟨e4, e5, -, h4, h5, dynamic, -⟩ | ⟨e, -, rfl⟩
+  · obtain ⟨keys, hacc⟩ := accessStorageKey_snd e2 e2.message.currentTarget (U256.toBeBytes k)
+    have m5 : e5.message = evm.message := by
+      -- From Hegotá, the charge of state gas also records the slot that paid it.
+      obtain ⟨_, _, hc, rfl⟩ := chargeSlotStateGas_eq_ok h5
+      rw [(chargeStateGas_sameContext hc).message, (chargeGas_sameContext h4).message,
+        message_refillSlotStateGas, hacc]
+      exact m2
+    simp only [m5, static, Bool.true_eq_false] at dynamic
+  · exact ((c2.trans (staticStep_accessStorageKey e2 _ _)).trans
+      (staticStep_recordStorageRead _ _ _)).trans
+      (staticStep_exceptionalHalt _ _)
 
 /-- Each instruction that uses storage is a static step in a static frame. -/
 theorem staticStep_storageStep_of_isStatic {op : Op}
@@ -552,7 +544,7 @@ theorem staticStep_selfdestructStep_of_isStatic {evm after : Evm fork Meter}
     StaticStep evm after := by
   obtain ⟨word, rest, paid, stack, hpaid, -, -, ⟨refund, finished⟩ | halted⟩ :=
     selfdestructStep_eq_ok h
-  · have dynamic := (finishSelfdestruct_eq_ok finished).1
+  · have dynamic := isStatic_eq_false_of_finishSelfdestruct finished
     simp [hpaid.message, static] at dynamic
   · obtain ⟨error, rfl⟩ := halted
     exact hpaid.trans (staticStep_exceptionalHalt _ _)

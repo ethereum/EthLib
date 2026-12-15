@@ -69,7 +69,7 @@ def syncParticipantPubkeys (committee : SyncCommittee preset)
     return #[Signatures.pointToPubkey (G1.add total (G1.neg absentPoint))]
   -- Otherwise: the keys of the members that signed, in committee order.
   else
-    return (pairs.filter (·.2)).map (·.1)
+    return committee.participantKeys bits
 
 /-- From Altair: the check of the signature of a sync aggregate, as the Ethereum wrapper does it.
 -/
@@ -147,7 +147,7 @@ def processSyncAggregate (config : Config) (checks : SignatureChecks)
   -- The participants sign the root of the block at that slot.
   let root ← liftAccessor (getBlockRootAtSlot state previousSlot)
   let signingRoot ← liftSsz (computeSigningRoot root domain)
-  ensure (syncAggregateVerify checks pubkeys (packBytes signingRoot)
+  ensure (syncAggregateVerify checks pubkeys (bytesOfVector signingRoot)
     aggregate.syncCommitteeSignature = true)
     (.invalidSyncAggregate previousSlot (bits.bits.toArray.countP id) signingRoot)
   -- The reward of a participant, and the share of the proposer for each.

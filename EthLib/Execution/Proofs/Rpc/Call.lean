@@ -233,6 +233,52 @@ theorem type_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UInt64}
     t.type = tx.kind :=
   (toTransaction_fields h).1
 
+/-- A request with no type has a kind active at a fork exactly when each field it supplies is.
+
+The fields are those that can set the kind.
+
+A field counts even when it is zero or an empty list. -/
+theorem getD_typeFork_kind_le_iff {tx : GenericTransaction} {fork : Fork} (h : tx.type = none) :
+    (typeFork tx.kind).getD .frontier ≤ fork ↔
+      (tx.accessList.isSome → Fork.berlin ≤ fork) ∧
+      ((tx.maxFeePerGas.isSome || tx.maxPriorityFeePerGas.isSome) → Fork.london ≤ fork) ∧
+      ((tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome) → Fork.dencun ≤ fork) ∧
+      (tx.authorizationList.isSome → Fork.pectra ≤ fork) := by
+  -- Each fork bound implies the bounds of the earlier forks.
+  have earlier {a b : Fork} (hab : a ≤ b) : b ≤ fork → a ≤ fork := Nat.le_trans hab
+  have hBerlin := earlier (by decide : Fork.berlin ≤ .london)
+  have hLondon := earlier (by decide : Fork.london ≤ .dencun)
+  have hDencun := earlier (by decide : Fork.dencun ≤ .pectra)
+  -- The field of the latest fork sets the kind, one branch per kind.
+  simp only [GenericTransaction.kind, h]
+  repeat' split
+  -- The bounds above close each branch.
+  all_goals simp [typeFork, FrameTransactions.FRAME_TX_TYPE, Fork.frontier_le, *] <;> grind only
+
+/-- The transaction of a request is active at a fork exactly when each field it supplies is.
+
+The fields are those that can set the kind.
+
+The conversion reads the request without its type, as the call does.
+
+A field counts even when it is zero or an empty list. -/
+theorem typeAddedAt_le_iff_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UInt64}
+    {nonce gas maxFee : Nat} {t : Transaction} {fork : Fork}
+    (h : { tx with type := none }.toTransaction chainId nonce gas maxFee = .ok t) :
+    t.typeAddedAt ≤ fork ↔
+      (tx.accessList.isSome → Fork.berlin ≤ fork) ∧
+      ((tx.maxFeePerGas.isSome || tx.maxPriorityFeePerGas.isSome) → Fork.london ≤ fork) ∧
+      ((tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome) → Fork.dencun ≤ fork) ∧
+      (tx.authorizationList.isSome → Fork.pectra ≤ fork) := by
+  rw [Transaction.typeAddedAt, type_of_toTransaction_eq_ok h]
+  · exact getD_typeFork_kind_le_iff (tx := { tx with type := none }) rfl
+  -- A request without a type never names the kind of a frame transaction.
+  · rintro f rfl
+    have hk := type_of_toTransaction_eq_ok h
+    simp only [Transaction.type, GenericTransaction.kind] at hk
+    repeat' split at hk
+    all_goals simp [FrameTransactions.FRAME_TX_TYPE] at hk
+
 /-- The transaction of a request has the nonce that the call gives. -/
 theorem nonce_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UInt64}
     {nonce gas maxFee : Nat} {t : Transaction}
@@ -330,6 +376,31 @@ theorem unsigned_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UIn
     (h : tx.toTransaction chainId nonce gas maxFee = .ok t) :
     t.unsigned = t :=
   (toTransaction_fields h).2.2.2.2.2.2.2.2.2.2.2.2.2
+
+/-- Successful preparation needs each supplied field that can set the kind.
+
+Each one must be active at the fork of the call.
+
+The [rules of `eth_call`][rules] count zero values and empty lists.
+
+[rules]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml#L11-L16
+-/
+theorem fields_active_of_prepareCallIn_eq_ok {tx : GenericTransaction} {ce : CallEnvironment}
+    {state : State.State} {c : CallChoices} {precompiles : Address → Option Address}
+    {s : CallSetup} (h : prepareCallIn tx ce state c precompiles = .ok s) :
+    (tx.accessList.isSome → Fork.berlin ≤ ce.fork) ∧
+      ((tx.maxFeePerGas.isSome || tx.maxPriorityFeePerGas.isSome) → Fork.london ≤ ce.fork) ∧
+      ((tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome) → Fork.dencun ≤ ce.fork) ∧
+      (tx.authorizationList.isSome → Fork.pectra ≤ ce.fork) := by
+  -- Preparation converts the request after the checks of the blob hashes.
+  simp only [prepareCallIn, bind_unit_ok_iff] at h
+  obtain ⟨-, -, h⟩ := h
+  obtain ⟨t, ht, h⟩ := bind_ok_iff.mp h
+  apply (typeAddedAt_le_iff_of_toTransaction_eq_ok ht).mp
+  -- With or without the priority fee check, the kind must be active.
+  split at h <;> simp only [bind_unit_ok_iff, ensure_ok_iff] at h
+  · exact h.2.1
+  · exact h.1
 
 /-- The transaction of a request keeps its value, its recipient and its data. -/
 private theorem toTransaction_ok {tx : GenericTransaction} {chainId : UInt64}
@@ -429,22 +500,6 @@ private theorem getAccount_ofBlock {r : BlockRecord} {a : Address} :
   simp [TransactionState.getAccount, TransactionState.getAccountOptional,
     TransactionState.ofBlock, BlockRecord.account]
 
-/-- The message of a transaction comes from the sender at depth 0, to the recipient.
-
-It carries the value of the transaction, and the data of a call to a recipient. -/
-private theorem transactionMessage_ok {fork : Fork} {env : BlockEnvironment fork}
-    {txEnv : TransactionEnvironment fork} {sender target : Address} {gas : Nat}
-    {t : Transaction} {m : Message fork}
-    (h : transactionMessage env txEnv sender target gas t = .ok m) :
-    m.caller = sender ∧ m.target = t.to ∧ m.depth = 0 ∧ m.value = t.value ∧
-      (t.to.isSome → m.data = t.data) := by
-  unfold transactionMessage at h
-  split at h
-  · cases h
-    simp_all
-  · cases h
-    simp_all
-
 /-- The first message of a transaction comes from the sender at depth 0, to the recipient.
 
 It carries the value of the transaction, and the data of a call to a recipient. -/
@@ -455,12 +510,9 @@ private theorem transactionStart_ok {fork : Fork} {env : BlockEnvironment fork}
     ms.1.caller = sender ∧ ms.1.target = t.to ∧ ms.1.depth = 0 ∧ ms.1.value = t.value ∧
       (t.to.isSome → ms.1.data = t.data) := by
   unfold transactionStart at h
-  simp only [bind, Except.bind] at h
-  split at h
-  · cases h
-  · cases h
-    obtain ⟨h1, h2, h3, h4, h5⟩ := transactionMessage_ok ‹_›
-    exact ⟨h1, h2, h3, h4, h5⟩
+  simp only [transactionMessage_eq] at h
+  cases h
+  exact ⟨rfl, rfl, rfl, rfl, fun call => by simp [call]⟩
 
 /-- A transaction runs the message that `transactionStart` builds, once it has bought its gas.
 
@@ -664,6 +716,34 @@ theorem ethCall_eq_ok_iff {v : ChainView} {tx : GenericTransaction} {p : BlockPa
   rcases v.prepareCall tx p c with e | s <;> simp [bind, Except.bind]
   rcases s.run with e | o <;> simp [Except.mapError, callAnswer]
   split <;> simp_all
+
+/-- A prepared call resolves a block whose chosen fork activates each field that can set the kind.
+
+It covers every call that reaches its run, so also one that reverts. -/
+theorem fields_active_of_prepareCall_eq_ok {v : ChainView} {tx : GenericTransaction}
+    {p : BlockParam} {c : CallChoices} {s : CallSetup} (h : v.prepareCall tx p c = .ok s) :
+    ∃ r, v.resolve p = .ok (some r) ∧
+      (tx.accessList.isSome → Fork.berlin ≤ (c.environment v r).fork) ∧
+      ((tx.maxFeePerGas.isSome || tx.maxPriorityFeePerGas.isSome) →
+        Fork.london ≤ (c.environment v r).fork) ∧
+      ((tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome) →
+        Fork.dencun ≤ (c.environment v r).fork) ∧
+      (tx.authorizationList.isSome → Fork.pectra ≤ (c.environment v r).fork) := by
+  obtain ⟨r, hr, hprep⟩ := ofBlock_eq_ok.mp h
+  exact ⟨r, hr, fields_active_of_prepareCallIn_eq_ok hprep⟩
+
+/-- A call that returns data meets the bounds of a prepared call on the fields of its kind. -/
+theorem fields_active_of_ethCall_eq_ok {v : ChainView} {tx : GenericTransaction} {p : BlockParam}
+    {c : CallChoices} {out : ByteArray} (h : v.ethCall tx p c = .ok out) :
+    ∃ r, v.resolve p = .ok (some r) ∧
+      (tx.accessList.isSome → Fork.berlin ≤ (c.environment v r).fork) ∧
+      ((tx.maxFeePerGas.isSome || tx.maxPriorityFeePerGas.isSome) →
+        Fork.london ≤ (c.environment v r).fork) ∧
+      ((tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome) →
+        Fork.dencun ≤ (c.environment v r).fork) ∧
+      (tx.authorizationList.isSome → Fork.pectra ≤ (c.environment v r).fork) := by
+  obtain ⟨s, -, hs, -⟩ := ethCall_eq_ok_iff.mp h
+  exact fields_active_of_prepareCall_eq_ok hs
 
 /-- A call answers the revert error with data `d` exactly when its message reverts.
 

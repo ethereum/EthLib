@@ -129,16 +129,11 @@ private theorem codeWrites_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     tx'.codeWrites = tx.codeWrites := by
-  unfold Evm.selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (codeWrites_modifyState h).trans
-        (codeWrites_moveEther h1)
-    · cases h
-      exact codeWrites_moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (codeWrites_modifyState h).trans
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (codeWrites_modifyState h).trans
+      (codeWrites_moveEther h1)
+  · exact codeWrites_moveEther h1
+  · exact (codeWrites_modifyState h).trans
       (codeWrites_modifyState h1)
 
 /-- Each write of a step keeps the rules of the written codes.
@@ -157,8 +152,8 @@ theorem stepRules_keepsCodeRules (P : ByteArray → Prop)
   tstore _ _ _ := .of_codeWrites rfl
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := by
-    obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-    exact .of_codeWrites (codeWrites_selfdestructTransfer hst)
+    obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+    exact .of_codeWrites (codeWrites_selfdestructTransfer run.stateOk)
   incrementNonce _ _ _ h := .of_codeWrites (codeWrites_modifyState h)
   selfDelegate hf _ delegate _ _ _ hz := .selfDelegate (indicators hf delegate hz) _
   incorporate h := by rw [state_incorporateChild]; exact h
@@ -179,10 +174,8 @@ private theorem codeWrites_entered {message : Message fork}
     (hentry : Entered fork message state substate entry entrySubstate) :
     entry.codeWrites = state.codeWrites := by
   have hstart : (startState fork message state).codeWrites = state.codeWrites := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · exact codeWrites_touchAccount state message.currentTarget
-    · rfl
   rcases hentry with ⟨-, rfl, -⟩ | ⟨-, hm, -⟩
   · exact hstart
   · exact (codeWrites_moveEther hm).trans hstart
@@ -192,8 +185,7 @@ private theorem keepsCodeRules_rollbackOnError {P : ByteArray → Prop}
     {snapshot : TransactionState} {ended : Evm fork Meter}
     (hk : KeepsCodeRules P snapshot ended.state) :
     KeepsCodeRules P snapshot (rollbackOnError snapshot ended).state := by
-  unfold rollbackOnError
-  split
+  rcases rollbackOnError_cases snapshot ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   -- A rollback puts back the written codes of a snapshot, so it writes no new code.
   · exact .of_codeWrites (sameWrites_restoreTxState ended.state snapshot).codeWrites
   · exact hk
@@ -202,14 +194,10 @@ private theorem keepsCodeRules_rollbackOnError {P : ByteArray → Prop}
 private theorem codeWrites_prepareCreation {state prepared : TransactionState}
     {address : Address} (hp : prepareCreation fork state address = .ok prepared) :
     prepared.codeWrites = state.codeWrites := by
-  unfold prepareCreation at hp
-  dsimp only at hp
-  split at hp
-  · have hn := Base.mapError_ok_iff.mp hp
-    unfold TransactionState.incrementNonce at hn
+  rcases prepareCreation_eq_ok hp with ⟨-, hn⟩ | ⟨-, rfl⟩
+  · unfold TransactionState.incrementNonce at hn
     exact (codeWrites_modifyState hn).trans rfl
-  · cases hp
-    rfl
+  · rfl
 
 /-- A deposit of code puts back the state before the creation, keeps the state, or writes code.
 

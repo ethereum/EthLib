@@ -39,7 +39,7 @@ abbrev BodyEntry := Bytes32 × Option Nat × String × List ByteArray ×
 /-- A field of a stored body, which must be given exactly when the block's fork has it. -/
 def storeField {α : Type} {f fork : Fork} (what : String) (x : Option α) :
     Result (Since f fork α) :=
-  toResult none ((Json.since what x).mapError fun
+  toResult none ((Json.sinceOfOption what x).mapError fun
     | .invalidParams reason => UnreadArgument.mk s!"store: {reason}"
     | e => UnreadArgument.mk s!"store: {reprStr e}")
 

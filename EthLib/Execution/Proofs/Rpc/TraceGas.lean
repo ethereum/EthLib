@@ -4,15 +4,25 @@ public import EthLib.Execution.Proofs.Evm.Call.ChildGas
 public import EthLib.Execution.Proofs.Evm.Call.StepRules
 public import EthLib.Execution.Proofs.Rpc.Trace
 import EthLib.Execution.Proofs.Evm.Call.Observe
+import EthLib.Execution.Proofs.Evm.Gas.StateGas
+import EthLib.Execution.Proofs.Evm.Instructions.SelfDestruct
+import EthLib.Execution.Proofs.Evm.Instructions.Storage
+import EthLib.Execution.Proofs.Evm.Machine.Frame
+import EthLib.Execution.Proofs.Evm.OpTables.Covers
+import EthLib.Execution.Proofs.Evm.Step
 
 /-!
-# Proofs: the gas of consecutive entries of the opcode trace
+# Proofs: the gas of the entries of the opcode trace
 
 Before Glamsterdam, take two consecutive entries at one depth.
 
 The gas falls by the cost of the first, unless it is a call or a creation, or fails.
 
-From Glamsterdam, the meter also holds a reservoir of state gas, which these proofs leave out.
+From Glamsterdam, the cost counts no state gas, though state gas can spill into the gas left.
+
+A refill can also give it back to the gas left.
+
+With the meter of Glamsterdam, SSTORE and SELFDESTRUCT that complete cost their price alone.
 -/
 
 @[expose] public section
@@ -82,9 +92,238 @@ private theorem stepCost_plain {evm after : Evm fork Nat} {byte : UInt8}
     (err : stepError (.ok (.next after) : Except EvmError (StepResult fork Nat)) = none) :
     stepCost evm (.ok (.next after)) = evm.gas - after.gas := by
   simp only [stepCost, err, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-  split <;> simp_all [mnemonicOf, opMnemonic, GasMeter.gasLeft]
+  split <;> simp_all [mnemonicOf, opMnemonic, GasMeter.gasHeld]
 
 end Cost
+
+section StateGas
+
+variable {fork : Fork}
+
+/-- A step that completes, and is no call or creation, costs the gas held that it takes.
+
+The gas held counts the state gas paid from the gas left, so moves of state gas keep it. -/
+theorem stepCost_next {Meter : Type} [GasMeter Meter] {evm after : Evm fork Meter} {op : Op}
+    (hop : stepOp evm = some op)
+    (plain : op ∉ [.call, .callcode, .delegatecall, .staticcall, .create, .create2])
+    (ok : stepError (.ok (.next after) : Except EvmError (StepResult fork Meter)) = none) :
+    stepCost evm (.ok (.next after)) = GasMeter.gasHeld evm.gas - GasMeter.gasHeld after.gas := by
+  simp only [stepCost, ok, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hop]
+  split <;> simp_all
+
+/-- Two frames with the same substate find a slot equally cold. -/
+private theorem accessStorageKey_fst_of_substate {Meter : Type} [GasMeter Meter]
+    {a b : Evm fork Meter} (h : a.substate = b.substate) (address : Address) (key : Bytes32) :
+    (accessStorageKey a address key).1 = (accessStorageKey b address key).1 := by
+  unfold accessStorageKey
+  split <;> simp [h]
+
+/-- Two frames with the same substate find an address equally cold. -/
+private theorem accessAddress_fst_of_substate {Meter : Type} [GasMeter Meter]
+    {a b : Evm fork Meter} (h : a.substate = b.substate) (address : Address) :
+    (accessAddress a address).1 = (accessAddress b address).1 := by
+  unfold accessAddress
+  split <;> simp [h]
+
+/-- With the meter of Glamsterdam, a refill for a slot and then a charge of its price.
+
+The refill keeps the gas held, whichever frame it goes to, so only the price lowers it. -/
+private theorem gasHeld_chargeGas_refillSlotStateGas {evm after : Evm fork StateGasMeter}
+    {address : Address} {key : Bytes32} {amount cost : Nat}
+    (h : chargeGas (refillSlotStateGas evm address key amount) cost = .ok after) :
+    GasMeter.gasHeld after.gas + cost = GasMeter.gasHeld evm.gas := by
+  obtain ⟨gas, hg, rfl⟩ := chargeGas_eq_ok_iff_charge.mp h
+  obtain ⟨fits, rfl⟩ := StateGasMeter.charge_eq_ok_iff.mp hg
+  have kept : StateGasMeter.gasHeld (refillSlotStateGas evm address key amount).gas =
+      StateGasMeter.gasHeld evm.gas := by
+    unfold refillSlotStateGas
+    split
+    · exact StateGasMeter.budget_refill evm.gas amount
+    · dsimp only
+      split
+      · rfl
+      · split
+        · exact StateGasMeter.budget_refill evm.gas amount
+        · rfl
+  simp only [GasMeter.gasHeld, StateGasMeter.gasHeld] at kept fits ⊢
+  omega
+
+/-- With the meter of Glamsterdam, a charge of state gas for a slot keeps the gas held. -/
+private theorem gasHeld_chargeSlotStateGas {evm after : Evm fork StateGasMeter}
+    {address : Address} {key : Bytes32} {amount : Nat}
+    (h : chargeSlotStateGas evm address key amount = .ok after) :
+    GasMeter.gasHeld after.gas = GasMeter.gasHeld evm.gas := by
+  obtain ⟨mid, _, hmid, rfl⟩ := chargeSlotStateGas_eq_ok h
+  obtain ⟨gas, hg, hm⟩ := Base.bind_ok_iff.mp hmid
+  cases hm
+  exact StateGasMeter.budget_chargeState hg
+
+/-- With the meter of Glamsterdam, an SSTORE that completes lowers the gas held by its price.
+
+The price is that of the slot at the key, as the frame finds it, and of the new value.
+
+The state gas of a new slot keeps the gas held, whether the reservoir pays it or it spills.
+
+So does the refill of a write that clears a slot new in the transaction. -/
+theorem gasHeld_sstoreStep {evm after : Evm fork StateGasMeter} {key new : U256}
+    {rest : List U256} (stack : evm.stack.val = key :: new :: rest)
+    (h : sstoreStep evm = .ok after) (ok : after.error = none) :
+    GasMeter.gasHeld after.gas + sstoreCost fork
+        (evm.state.getStorageOriginal evm.message.currentTarget (U256.toBeBytes key))
+        (evm.state.getStorage evm.message.currentTarget (U256.toBeBytes key)) new
+        (accessStorageKey evm evm.message.currentTarget (U256.toBeBytes key)).1 =
+      GasMeter.gasHeld evm.gas := by
+  obtain ⟨-, k, e1, n, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
+  obtain ⟨rfl, s1, -, -⟩ := popWord_of_stack stack h1
+  obtain ⟨rfl, -, -, -⟩ := popWord_of_stack s1 h2
+  have c2 := (popWord_sameContext h1).trans (popWord_sameContext h2)
+  have g2 : e2.gas = evm.gas := (gas_popWord h2).trans (gas_popWord h1)
+  -- A halt sets an error, so the write ran to its end.
+  rcases h with ⟨e4, e5, st, h4, h5, -, -, rfl⟩ | ⟨e, -, rfl⟩
+  rotate_left
+  · simp [exceptionalHalt] at ok
+  have hc : (accessStorageKey e2 evm.message.currentTarget (U256.toBeBytes key)).1 =
+      (accessStorageKey evm evm.message.currentTarget (U256.toBeBytes key)).1 :=
+    accessStorageKey_fst_of_substate c2.substate _ _
+  have charged := gasHeld_chargeGas_refillSlotStateGas h4
+  have stated := gasHeld_chargeSlotStateGas h5
+  simp only [recordStorageRead, gas_accessStorageKey, g2, c2.state, c2.message, hc] at charged
+  simp only [advance]
+  omega
+
+/-- With the meter of Glamsterdam, the cost of an SSTORE that completes is its price.
+
+The state gas that the write charges or refills does not count. -/
+theorem stepCost_sstore {evm after : Evm fork StateGasMeter} {key new : U256}
+    {rest : List U256} (stack : evm.stack.val = key :: new :: rest)
+    (op : stepOp evm = some .sstore) (h : sstoreStep evm = .ok after)
+    (ok : after.error = none) :
+    stepCost evm (.ok (.next after)) = sstoreCost fork
+      (evm.state.getStorageOriginal evm.message.currentTarget (U256.toBeBytes key))
+      (evm.state.getStorage evm.message.currentTarget (U256.toBeBytes key)) new
+      (accessStorageKey evm evm.message.currentTarget (U256.toBeBytes key)).1 := by
+  have held := gasHeld_sstoreStep stack h ok
+  rw [stepCost_next op (by simp) (by simp [stepError, ok])]
+  omega
+
+/-- From Glamsterdam, the cost of an SSTORE that sets a new slot is the access and 10000.
+
+By EIP-8038, the access is 2100 when cold and 100 when warm, and the write is 10000.
+
+The state gas of the new slot does not count, even when it spills into the gas left. -/
+theorem stepCost_sstore_fill (glamsterdam : fork ≥ .glamsterdam)
+    {evm after : Evm fork StateGasMeter} {key new : U256} {rest : List U256}
+    (stack : evm.stack.val = key :: new :: rest) (op : stepOp evm = some .sstore)
+    (h : sstoreStep evm = .ok after) (ok : after.error = none)
+    (original : evm.state.getStorageOriginal evm.message.currentTarget (U256.toBeBytes key) = 0)
+    (current : evm.state.getStorage evm.message.currentTarget (U256.toBeBytes key) = 0)
+    (set : new ≠ 0) :
+    stepCost evm (.ok (.next after)) =
+      (if (accessStorageKey evm evm.message.currentTarget (U256.toBeBytes key)).1 then
+        GasCosts.COLD_STORAGE_ACCESS else GasCosts.WARM_ACCESS) + GasCosts.STORAGE_WRITE := by
+  have writes : (0 : U256) = 0 ∧ (0 : U256) ≠ new := ⟨rfl, Ne.symm set⟩
+  rw [stepCost_sstore stack op h ok, sstoreCost_eq, ite_eq_left glamsterdam, original, current,
+    ite_eq_left writes]
+
+/-- From Glamsterdam, the cost of a warm SSTORE that clears a slot new in the transaction is 100.
+
+In a run, the write that set the slot made it warm; the statement assumes it.
+
+The state gas that the write refills does not count, even when it goes back to the gas left. -/
+theorem stepCost_sstore_refill (glamsterdam : fork ≥ .glamsterdam)
+    {evm after : Evm fork StateGasMeter} {key new : U256} {rest : List U256}
+    (stack : evm.stack.val = key :: new :: rest) (op : stepOp evm = some .sstore)
+    (h : sstoreStep evm = .ok after) (ok : after.error = none)
+    (original : evm.state.getStorageOriginal evm.message.currentTarget (U256.toBeBytes key) = 0)
+    (current : evm.state.getStorage evm.message.currentTarget (U256.toBeBytes key) ≠ 0)
+    (cleared : new = 0)
+    (warm : (accessStorageKey evm evm.message.currentTarget (U256.toBeBytes key)).1 = false) :
+    stepCost evm (.ok (.next after)) = GasCosts.WARM_ACCESS := by
+  have dirty :
+      ¬((0 : U256) = evm.state.getStorage evm.message.currentTarget (U256.toBeBytes key) ∧
+        evm.state.getStorage evm.message.currentTarget (U256.toBeBytes key) ≠ 0) :=
+    fun same => current same.1.symm
+  rw [stepCost_sstore stack op h ok, sstoreCost_eq, ite_eq_left glamsterdam, original, cleared,
+    warm, ite_eq_right dirty]
+  rfl
+
+/-- With the meter of Glamsterdam, a SELFDESTRUCT that completes lowers the gas held by its price.
+
+The price is that of the beneficiary, as the frame finds it.
+
+The state gas of a new account for the beneficiary keeps the gas held, even when it spills. -/
+theorem gasHeld_selfdestructStep {evm after : Evm fork StateGasMeter} {word : U256}
+    {rest : List U256} (stack : evm.stack.val = word :: rest)
+    (h : selfdestructStep fork evm = .ok after) (ok : after.error = none) :
+    GasMeter.gasHeld after.gas + selfdestructCost fork
+        (accessAddress evm (toAddressMasked word)).1
+        (selfdestructCreatesAccount fork evm.state evm.message.currentTarget
+          (toAddressMasked word)) =
+      GasMeter.gasHeld evm.gas := by
+  unfold selfdestructStep at h
+  by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
+  · simp only [hs, and_self, ↓reduceIte] at h
+    cases h
+  simp only [hs, ↓reduceIte] at h
+  obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨rfl, -, -, -⟩ := popWord_of_stack stack h1
+  have c1 := popWord_sameContext h1
+  have g1 : e1.gas = evm.gas := gas_popWord h1
+  dsimp only at h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  -- A halt sets an error, so the instruction ran to its end.
+  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
+  rotate_left
+  · simp [exceptionalHalt] at ok
+  obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  obtain ⟨m2, hm2, rfl⟩ := chargeGas_eq_ok_iff_charge.mp h2
+  obtain ⟨m3, hm3, h3'⟩ := Base.bind_ok_iff.mp h3
+  cases h3'
+  have hc : (accessAddress e1 (toAddressMasked word)).1 =
+      (accessAddress evm (toAddressMasked word)).1 :=
+    accessAddress_fst_of_substate c1.substate _
+  -- The record of the read leaves the accounts that decide a new account as they were.
+  have hca : selfdestructCreatesAccount fork
+      (recordAccountRead (accessAddress e1 (toAddressMasked word)).2 (toAddressMasked word)).state
+      (recordAccountRead (accessAddress e1 (toAddressMasked word)).2
+        (toAddressMasked word)).message.currentTarget (toAddressMasked word) =
+      selfdestructCreatesAccount fork evm.state evm.message.currentTarget
+        (toAddressMasked word) := by
+    obtain ⟨_, ha⟩ := accessAddress_snd e1 (toAddressMasked word)
+    rw [ha, ← c1.state, ← c1.message]
+    rfl
+  have hg : (recordAccountRead (accessAddress e1 (toAddressMasked word)).2
+      (toAddressMasked word)).gas = evm.gas := by
+    simp only [recordAccountRead, gas_accessAddress, g1]
+  rw [hca, hg, hc] at hm2
+  simp only at hm3
+  simp only
+  -- The charge of the price, then the charge of state gas.
+  change StateGasMeter.charge evm.gas _ = .ok m2 at hm2
+  change StateGasMeter.chargeState m2 _ = .ok m3 at hm3
+  obtain ⟨_, rfl⟩ := StateGasMeter.charge_eq_ok_iff.mp hm2
+  have b3 := StateGasMeter.budget_chargeState hm3
+  simp only [GasMeter.gasHeld, StateGasMeter.gasHeld] at b3 ⊢
+  omega
+
+/-- With the meter of Glamsterdam, the cost of a SELFDESTRUCT that completes is its price.
+
+The state gas of a new account for the beneficiary does not count, even when it spills. -/
+theorem stepCost_selfdestruct {evm after : Evm fork StateGasMeter} {word : U256}
+    {rest : List U256} (stack : evm.stack.val = word :: rest)
+    (op : stepOp evm = some .selfdestruct) (h : selfdestructStep fork evm = .ok after)
+    (ok : after.error = none) :
+    stepCost evm (.ok (.next after)) = selfdestructCost fork
+      (accessAddress evm (toAddressMasked word)).1
+      (selfdestructCreatesAccount fork evm.state evm.message.currentTarget
+        (toAddressMasked word)) := by
+  have held := gasHeld_selfdestructStep stack h ok
+  rw [stepCost_next op (by simp) (by simp [stepError, ok])]
+  omega
+
+end StateGas
 
 /-- Between two consecutive entries at one depth, the first plain, the gas falls by its cost. -/
 private def Chained (logs : Array StructLog) : Prop :=

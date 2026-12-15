@@ -12,7 +12,7 @@ namespace EthLib.Serialization.Ssz
 
 /-- Every field written in place decodes when every field decodes from the slice it was cut to. -/
 private theorem checkInline_of_takeSlots (data : Bytes) :
-    ∀ (fields : List Desc) (slots : List Slot) (spans : List Nat) (slices : List Bytes)
+    ∀ (fields : List Desc) (slots : List FixedPartSlot) (spans : List Nat) (slices : List Bytes)
       (values : List Value),
       takeSlots data slots spans = .ok slices →
       deserializeFields fields slices = .ok values →

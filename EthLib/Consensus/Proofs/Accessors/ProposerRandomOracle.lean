@@ -49,7 +49,7 @@ theorem proposerSearch_eq_proposerOfVerdicts {validators : Array Validator}
       validators[indices[k].toNat]? = some validator ∧
         balances.getD k 0 = validator.effectiveBalance) (i : Nat) :
     proposerSearch preset fork validators indices order seed i =
-      proposerOfVerdicts (fun j => proposerDraw preset fork seed j
+      proposerOfVerdicts (fun j => proposerDrawAccepts preset fork seed j
         (balances.getD (order (j % indices.size)) 0)) indices order i := by
   obtain ⟨left, leftEq⟩ : ∃ left, left = 2 ^ 64 - i := ⟨_, rfl⟩
   induction left using Nat.strongRecOn generalizing i with
@@ -60,7 +60,7 @@ theorem proposerSearch_eq_proposerOfVerdicts {validators : Array Validator}
   rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem inside, Option.getD_some,
     registered, weight]
   simp only [bind, Except.bind]
-  cases proposerDraw preset fork seed i validator.effectiveBalance with
+  cases proposerDrawAccepts preset fork seed i validator.effectiveBalance with
   | error e => rfl
   | ok accepted =>
     cases accepted
@@ -161,10 +161,13 @@ theorem evalWithAnswerFn_queryProposerSearch {validators : Array Validator}
 
 Before Gloas it gives the proposer of a slot.
 
-It needs at least one candidate, at most `2^40` of them, and each must name a validator. -/
+It needs at least one candidate, at most `2^40` of them, and each must name a validator.
+
+The shuffle must have at most 256 rounds. -/
 theorem computeProposerIndex_eq_evalWithAnswerFn {state : BeaconState preset fork}
     {indices : Array ValidatorIndex} {balances : Array Gwei} {seed : Bytes32}
     (nonempty : 0 < indices.size) (few : indices.size ≤ 2 ^ 40)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     (weights : ∀ k (lt : k < indices.size), ∃ validator,
       state.validators.data[indices[k].toNat]? = some validator ∧
         balances.getD k 0 = validator.effectiveBalance) :
@@ -182,7 +185,8 @@ theorem computeProposerIndex_eq_evalWithAnswerFn {state : BeaconState preset for
   rw [evalWithAnswerFn_queryProposerSearch seed nonempty positions weights]
   unfold computeProposerIndex
   simp only [Nat.pos_iff_ne_zero.mp nonempty, show indices.size < 2 ^ 64 by omega,
-    show ¬2 ^ 40 < indices.size by omega, ↓reduceIte]
+    show ¬(preset.SHUFFLE_ROUND_COUNT ≠ 0 ∧ 2 ^ 40 < indices.size) by omega,
+    Nat.not_lt.mpr rounds, ↓reduceIte]
 
 /-- The proposer search fails with probability at most `(1 - 2^-b)^(2^64 - 1)`.
 
@@ -195,6 +199,8 @@ The seed, the candidates, their balances and their order are fixed before the dr
 The bound holds for every order, so the shuffle that gives it is not modelled. -/
 theorem prEvent_queryProposerSearch_fails_le (preset : Preset) (fork : Base.Fork)
     -- The products of a draw must fit in 64 bits, and the cap must be positive.
+    --
+    -- The draw bounds also bound the rounds of the shuffle, which this theorem does not use.
     (fits : DrawFits preset fork) (positive : 0 < drawCap preset fork)
     (indices : Array ValidatorIndex) (balances : Array Gwei) (order : Nat → Nat)
     (seed : Bytes32) (cache : (ByteArray →ₒ Bytes32).QueryCache)

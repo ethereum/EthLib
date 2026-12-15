@@ -8,9 +8,9 @@ from records import conforms
 
 # The test vectors of the discv5 wire protocol, "Packet Encodings".
 #
-# File: discv5/discv5-wire-test-vectors.md
+# File: discovery/discv5/discv5-wire-test-vectors.md
 # Repository: ethereum/devp2p
-# Commit: 277ceb399c15df86efb17d51eb58200c26879784
+# Commit: 9a2eb4d5b9f652063eb28e55753fb877a311e07d
 #
 # The vectors do not list the masking IV as an input.
 # Every packet of the vectors starts with 16 zero bytes.

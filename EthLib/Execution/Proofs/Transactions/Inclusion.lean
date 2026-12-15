@@ -332,10 +332,10 @@ theorem checkInclusion_validateTransaction {fork : Fork} {chainId : UInt64}
   exact run.intrinsicGasOk
 
 /-- A transaction that may enter its block has a type that exists at the fork of the block. -/
-theorem checkInclusion_fork_le {fork : Fork} {chainId : UInt64} {env : BlockEnvironment fork}
+theorem checkInclusion_typeAddedAt_le {fork : Fork} {chainId : UInt64} {env : BlockEnvironment fork}
     {used : BlockGas} {state : TransactionState} {tx : Transaction} {inc : Included}
-    (h : checkInclusion chainId env used state tx = .ok inc) : tx.fork ≤ fork :=
-  validateTransaction_fork_le (checkInclusion_validateTransaction h)
+    (h : checkInclusion chainId env used state tx = .ok inc) : tx.typeAddedAt ≤ fork :=
+  validateTransaction_typeAddedAt_le (checkInclusion_validateTransaction h)
 
 /-! ## What a passing transaction pays -/
 
@@ -378,5 +378,17 @@ theorem checkInclusion_no_overdraw {fork : Fork} {chainId : UInt64}
   -- The result is the sender of the run, with the gas price and blob gas of the transaction.
   dsimp only [CheckInclusionRun.result] at hGas ⊢
   omega
+
+
+/-- The blob fee is at most the blob gas times the maximum fee per blob gas in exactly two cases.
+
+The transaction has no blob gas, or the base fee per blob gas is at most that maximum fee. -/
+theorem calculateDataFee_le_calculateTotalBlobGas_mul_iff (schedule : BlobSchedule)
+    (excessBlobGas : Nat) (tx : Transaction) :
+    calculateDataFee schedule excessBlobGas tx ≤ calculateTotalBlobGas tx * tx.maxFeePerBlobGas ↔
+      calculateTotalBlobGas tx = 0 ∨
+        getBaseFeePerBlobGas schedule excessBlobGas ≤ tx.maxFeePerBlobGas := by
+  rw [← Nat.sub_eq_zero_iff_le, calculateDataFee, ← Nat.mul_sub_left_distrib]
+  simp only [Nat.mul_eq_zero, Nat.sub_eq_zero_iff_le]
 
 end EthLib.Execution.Transactions

@@ -43,8 +43,8 @@ theorem getElem?_zero_of_isValidDelegation {code : ByteArray}
     (h : isValidDelegation code = true) : code[0]? = some 0xef := by
   simp only [isValidDelegation, Bool.and_eq_true, decide_eq_true_eq] at h
   have h0 := congrArg (·[0]?) h.2
-  simp only [EthLib.Base.byteArray_getElem?_extract, h.1, DELEGATION_SIZE] at h0
-  simpa [DELEGATION_MARKER] using h0
+  simp [EthLib.Base.byteArray_getElem?_eq_data, Array.getElem?_extract, DELEGATION_MARKER] at h0
+  simpa [EthLib.Base.byteArray_getElem?_eq_data] using h0.2
 
 /-- No account with nonce 0 has the code hash of a delegation indicator.
 
@@ -414,10 +414,7 @@ theorem RebuildState.setStorage {block : BlockState} {tx tx' : TransactionState}
     intro other
     simp only [TransactionState.getAccount, TransactionState.getAccountOptional_setStorage h]
   refine ⟨?_, keepsNonceOrCode_setStorage h⟩
-  unfold TransactionState.setStorage at h
-  split at h
-  · cases h
-  cases h
+  obtain ⟨-, rfl⟩ := (TransactionState.setStorage_eq_ok_iff ..).1 h
   refine ⟨⟨valid.parent, valid.code, fun other hnot => ?_, valid.clears,
     valid.delegations.congr hacc fun _ => rfl⟩, valid.created⟩
   have hnot' : ¬HasNonceOrCode tx other :=
@@ -425,9 +422,8 @@ theorem RebuildState.setStorage {block : BlockState} {tx tx' : TransactionState}
   have hne : other ≠ address := fun heq => hnot' (heq ▸ hnc)
   obtain ⟨hb0, hslot⟩ := valid.plain other hnot'
   refine ⟨hb0, fun slot => ?_⟩
-  simp only [StorageMap.slot, TransactionState.recordAccountRead,
-    Std.ExtTreeMap.getElem?_insert, Std.compare_eq_iff_eq, eq_comm (a := address),
-    hne, ↓reduceIte]
+  simp only [StorageMap.slot, Std.ExtTreeMap.getElem?_insert, Std.compare_eq_iff_eq,
+    eq_comm (a := address), hne, ↓reduceIte]
   exact hslot slot
 
 /-- Writing transient storage keeps the rebuild property. -/
@@ -766,17 +762,11 @@ theorem RebuildState.selfdestructTransfer {block : BlockState} {tx tx' : Transac
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     RebuildState fork block tx' ∧ KeepsNonceOrCode tx tx' := by
   refine ⟨?_, keepsNonceOrCode_selfdestructTransfer h⟩
-  unfold Evm.selfdestructTransfer at h
-  dsimp only at h
-  split at h
-  · obtain ⟨moved, hm, h⟩ := Base.bind_ok_iff.mp h
-    have v1 := (valid.moveEther hm).1
-    split at h
-    · exact (v1.setAccountBalance h).1
-    · cases h
-      exact v1
-  · obtain ⟨credited, hc, h⟩ := Base.bind_ok_iff.mp h
-    exact ((valid.createEther hc).1.setAccountBalance h).1
+  rcases selfdestructTransfer_eq_ok h with
+    ⟨-, moved, hm, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, credited, hc, h⟩
+  · exact ((valid.moveEther hm).1.setAccountBalance h).1
+  · exact (valid.moveEther hm).1
+  · exact ((valid.createEther hc).1.setAccountBalance h).1
 
 /-- Consuming the nonce domain of a frame transaction keeps the rebuild property.
 
@@ -850,14 +840,9 @@ theorem RebuildState.prepareCreation (hfork : .spuriousDragon ≤ fork) {block :
     RebuildState fork block prepared ∧ KeepsNonceOrCode tx prepared ∧
       1 ≤ (prepared.getAccount address).nonce := by
   have hk := keepsNonceOrCode_prepareCreation h
-  unfold Evm.prepareCreation at h
-  simp only [show fork ≥ .spuriousDragon from hfork, ↓reduceIte] at h
-  have hinc := Base.mapError_ok_iff.mp h
+  have hinc := incrementNonce_eq_of_prepareCreation hfork h
   obtain ⟨v2, -, -⟩ := (valid.destroyStorage_markAccountCreated hdep).incrementNonce hinc
-  obtain ⟨hself, -⟩ := TransactionState.getAccount_incrementNonce hinc
-  refine ⟨v2, hk, ?_⟩
-  rw [hself]
-  exact Nat.succ_le_of_lt (Nat.succ_pos _)
+  exact ⟨v2, hk, nonce_prepareCreation hfork h⟩
 
 /-- Setting the code of an account with a positive nonce keeps the rebuild property.
 
@@ -1102,8 +1087,7 @@ theorem RebuildState.startState {block : BlockState} {tx : TransactionState}
     RebuildState fork block (startState fork message tx) ∧
       KeepsNonceOrCode tx (startState fork message tx) := by
   refine ⟨?_, keepsNonceOrCode_startState message tx⟩
-  unfold Evm.startState
-  split
+  rcases startState_cases message tx with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · exact (valid.touchAccount message.currentTarget).1
   · exact valid
 
@@ -1114,8 +1098,7 @@ theorem RebuildState.rollbackOnError {block : BlockState} {snapshot : Transactio
     RebuildState fork block (rollbackOnError snapshot ended).state ∧
       KeepsNonceOrCode snapshot (rollbackOnError snapshot ended).state := by
   refine ⟨?_, keepsNonceOrCode_rollbackOnError hk (vended.parent.trans vsnap.parent.symm)⟩
-  unfold Evm.rollbackOnError
-  split
+  rcases rollbackOnError_cases snapshot ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   · exact vsnap.restoreTxState vended
   · exact vended
 
@@ -1336,39 +1319,27 @@ private theorem rebuildStep_sstoreStep {block : BlockState} {evm after : Evm for
   --
   -- So the target has a nonce or code when it writes.
   have hk := (stepRules_keepsNonceOrCode (fork := fork)).toOrdinaryStepRules.sstoreStep h
-  unfold Evm.sstoreStep at h
-  split at h
-  · simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-  obtain ⟨⟨k, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨n, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨-, k, _, n, e2, h1, h2, -, h⟩ := Evm.sstoreStep_eq_ok h
   have sc2 := (popWord_sameContext h1).trans (popWord_sameContext h2)
   have c2 : RebuildStep block evm e2 := .of_sameContext sc2
-  dsimp only at h
-  split at h
-  · simp [throw, throwThe, MonadExceptOf.throw] at h
-  · have ha := (c2.trans (rebuildStep_accessStorageKey e2 e2.message.currentTarget
-      (U256.toBeBytes k))).trans
-      (rebuildStep_recordStorageRead _ e2.message.currentTarget (U256.toBeBytes k))
-    rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-    · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
-      have m5 : RebuildStep block evm e5 :=
-        ((ha.trans (rebuildStep_refillSlotStateGas _ _ _ _)).trans
-          (.of_sameContext (chargeGas_sameContext h4))).trans (rebuildStep_chargeSlotStateGas h5)
-      split at h
-      · simp [throw, throwThe, MonadExceptOf.throw] at h
-      · obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-        cases h
-        have hst' := Base.mapError_ok_iff.mp hst
-        refine ⟨fun vevm => ?_, m5.2.1, m5.2.2⟩
-        -- The write keeps every account, so the target had a nonce or code before it.
-        have hcur : HasNonceOrCode e5.state e2.message.currentTarget :=
-          (HasNonceOrCode.congr (by
-            unfold TransactionState.getAccount
-            rw [TransactionState.getAccountOptional_setStorage hst'])).mp
-            (by rw [sc2.message]; exact hk.2 _ (hnc vevm))
-        exact (m5.1 vevm).setStorage hcur hst' |>.1
-    · exact ha.trans (rebuildStep_exceptionalHalt _ _)
+  have ha := (c2.trans (rebuildStep_accessStorageKey e2 e2.message.currentTarget
+    (U256.toBeBytes k))).trans
+    (rebuildStep_recordStorageRead _ e2.message.currentTarget (U256.toBeBytes k))
+  rcases h with ⟨e4, e5, st, h4, h5, -, hst, rfl⟩ | ⟨e, -, rfl⟩
+  · -- From Hegotá, the refill and the charge of state gas also record the slot.
+    have m5 : RebuildStep block evm e5 :=
+      ((ha.trans (rebuildStep_refillSlotStateGas _ _ _ _)).trans
+        (.of_sameContext (chargeGas_sameContext h4))).trans (rebuildStep_chargeSlotStateGas h5)
+    have hst' := Base.mapError_ok_iff.mp hst
+    refine ⟨fun vevm => ?_, m5.2.1, m5.2.2⟩
+    -- The write keeps every account, so the target had a nonce or code before it.
+    have hcur : HasNonceOrCode e5.state e2.message.currentTarget :=
+      (HasNonceOrCode.congr (by
+        unfold TransactionState.getAccount
+        rw [TransactionState.getAccountOptional_setStorage hst'])).mp
+        (by rw [sc2.message]; exact hk.2 _ (hnc vevm))
+    exact (m5.1 vevm).setStorage hcur hst' |>.1
+  · exact ha.trans (rebuildStep_exceptionalHalt _ _)
 
 private theorem rebuildStep_tstoreStep {block : BlockState} {evm after : Evm fork Meter}
     (h : tstoreStep evm = .ok after) : RebuildStep block evm after := by
@@ -1393,8 +1364,9 @@ private theorem rebuildStep_selfdestructStep {block : BlockState} {evm after : E
     RebuildStep.of_sameWrites sw hp hpaid_static.message hpaid_static.code
       (by rw [hpaid_state]; rfl)
   rcases hend with ⟨refund, finished⟩ | ⟨error, rfl⟩
-  · obtain ⟨-, state, hst, rfl⟩ := finishSelfdestruct_eq_ok finished
-    exact ⟨fun vevm => ((hpaid.1 vevm).selfdestructTransfer hst).1, hpaid.2.1, hpaid.2.2⟩
+  · obtain ⟨run, rfl⟩ := finishSelfdestruct_steps finished
+    exact ⟨fun vevm => ((hpaid.1 vevm).selfdestructTransfer run.stateOk).1, hpaid.2.1,
+      hpaid.2.2⟩
   · exact hpaid.trans (rebuildStep_exceptionalHalt paid error)
 
 /-- The record of an indicator of EIP-7851 keeps the rebuild property.
@@ -1678,9 +1650,9 @@ private theorem rebuildStep_launchCreate {block : BlockState} {evm : Evm fork Me
 private theorem rebuildStep_createStep {block : BlockState} {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
     result.Keeps (RebuildStep block) (RebuildChild block) evm := by
-  obtain ⟨_, _, _, _, _, _, -, sc, -, -, -, launched⟩ := createStep_eq_ok h
+  obtain ⟨run, launched⟩ := createStepUsing_run h
   exact StepResult.Keeps.lift (R := RebuildStep block) (C := RebuildChild block)
-    RebuildStep.trans (.of_sameContext sc) (rebuildStep_launchCreate launched)
+    RebuildStep.trans (.of_sameContext run.sameContext) (rebuildStep_launchCreate launched)
 
 private theorem rebuildStep_messageInstruction {block : BlockState} {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)} {evm : Evm fork Meter}
@@ -1759,8 +1731,11 @@ theorem accountDeployable_of_create_step {evm caller : Evm fork Meter}
         · rename_i run hm
           rcases messageInstruction_eq_some hm with ⟨_, rfl⟩ | ⟨_, rfl⟩
           · exact absurd ht (callStep_target_ne h)
-          · obtain ⟨_, _, _, _, _, paid, -, sc, -, -, -, launched⟩ := createStep_eq_ok h
-            unfold Evm.launchCreate launchCreateUsing at launched
+          · obtain ⟨createRun, launched⟩ := createStepUsing_run h
+            have sc := createRun.sameContext
+            -- In the context and the launch, the frame after the charge becomes `paid`.
+            generalize createRun.paid = paid at sc launched
+            unfold launchCreateUsing at launched
             dsimp only at launched
             split at launched
             · obtain ⟨_, _, hc'⟩ := Base.map_ok_iff.mp launched

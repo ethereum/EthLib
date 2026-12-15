@@ -39,88 +39,6 @@ open EthLib.Cryptography.Kzg.Constants
 open EthLib.Cryptography.Kzg.BitReversal
 open scoped EthLib.Cryptography.Bls.Fr
 
-/-! ## Canonical compression of equal `G1` curve points -/
-
-/-- Valid points of `G1` with the same group element compress to the same 48 bytes.
-
-Decompression gives a canonical point, with `z = 1` or at infinity, and the same group element.
-
-Compressing that canonical point gives back the original bytes.
--/
-theorem compress_eq_of_toPoint_eq {p₁ p₂ : G1}
-    (hv₁ : G1.Valid p₁) (hv₂ : G1.Valid p₂)
-    (heq : G1.toPoint p₁ = G1.toPoint p₂) :
-    G1.compress p₁ = G1.compress p₂ := by
-  obtain ⟨q₁, hunc₁, hpt₁⟩ := G1.uncompress_compress hv₁
-  obtain ⟨q₂, hunc₂, hpt₂⟩ := G1.uncompress_compress hv₂
-  rw [← G1.compress_uncompress hunc₁, ← G1.compress_uncompress hunc₂]
-  -- Extract the canonical z = 1 representatives produced by `uncompress`.
-  have hrep : q₁ = q₂ := by
-    have hpt : G1.toPoint q₁ = G1.toPoint q₂ := hpt₁.trans (heq.trans hpt₂.symm)
-    -- Decompression returns either `zero` or a point `(x, y, 1)`.
-    have hshape (b : Vector UInt8 48) (q : G1) (hu : G1.uncompress b = .ok q) :
-        q = G1.zero ∨ (q.z = Bls.Fp.one ∧ ¬ q.isInfinity = true) := by
-      obtain rfl | ⟨x, y, -, -, rfl⟩ := G1.uncompress_eq_zero_or hu
-      · exact Or.inl rfl
-      · refine Or.inr ⟨rfl, ?_⟩
-        change ¬ Bls.Fp.one.isZero = true
-        rw [Bls.Fp.one_isZero]
-        decide
-    rcases hshape _ _ hunc₁ with rfl | ⟨hz₁, hni₁⟩ <;>
-      rcases hshape _ _ hunc₂ with rfl | ⟨hz₂, hni₂⟩
-    · rfl
-    · exfalso
-      rw [G1.toPoint_zero] at hpt
-      have hz2 : Bls.Fp.toZMod q₂.z ≠ 0 :=
-        fun h0 => hni₂ (G1.isZero_iff.mpr h0)
-      have hvq₂ : G1.Valid q₂ := G1.uncompress_valid hunc₂
-      rw [G1.toPoint, WeierstrassCurve.Jacobian.Point.toAffine_of_Z_ne_zero hvq₂ hz2] at hpt
-      cases hpt
-    · exfalso
-      rw [G1.toPoint_zero] at hpt
-      have hz1 : Bls.Fp.toZMod q₁.z ≠ 0 :=
-        fun h0 => hni₁ (G1.isZero_iff.mpr h0)
-      have hvq₁ : G1.Valid q₁ := G1.uncompress_valid hunc₁
-      rw [G1.toPoint, WeierstrassCurve.Jacobian.Point.toAffine_of_Z_ne_zero hvq₁ hz1] at hpt
-      cases hpt
-    · have hz1 : Bls.Fp.toZMod q₁.z ≠ 0 :=
-        fun h0 => hni₁ (G1.isZero_iff.mpr h0)
-      have hz2 : Bls.Fp.toZMod q₂.z ≠ 0 :=
-        fun h0 => hni₂ (G1.isZero_iff.mpr h0)
-      have hvq₁ : G1.Valid q₁ := G1.uncompress_valid hunc₁
-      have hvq₂ : G1.Valid q₂ := G1.uncompress_valid hunc₂
-      rw [G1.toPoint, G1.toPoint,
-        WeierstrassCurve.Jacobian.Point.toAffine_of_Z_ne_zero hvq₁ hz1,
-        WeierstrassCurve.Jacobian.Point.toAffine_of_Z_ne_zero hvq₂ hz2] at hpt
-      injection hpt with hx hy
-      have hdiv1 (a : ZMod Bls.Fp.modulus) (m : Nat) :
-          a / (1 : ZMod Bls.Fp.modulus) ^ m = a := by
-        rw [one_pow, div_one]
-      have hx' : q₁.x = q₂.x := by
-        have h := hx
-        rw [G1.rep_x, G1.rep_z, G1.rep_x, G1.rep_z, hz₁, hz₂, Bls.Fp.one_def,
-          Bls.Fp.toZMod_one] at h
-        exact Bls.Fp.toZMod.injective
-          ((hdiv1 _ 2).symm.trans (h.trans (hdiv1 _ 2)))
-      have hy' : q₁.y = q₂.y := by
-        have h := hy
-        rw [G1.rep_y, G1.rep_z, G1.rep_y, G1.rep_z, hz₁, hz₂, Bls.Fp.one_def,
-          Bls.Fp.toZMod_one] at h
-        exact Bls.Fp.toZMod.injective
-          ((hdiv1 _ 3).symm.trans (h.trans (hdiv1 _ 3)))
-      cases q₁; cases q₂
-      dsimp only at hz₁ hz₂ hx' hy'
-      rw [G1.mk.injEq]
-      exact ⟨hx', hy', hz₁.trans hz₂.symm⟩
-  rw [hrep]
-
-/-- Valid points with the same group element have the same 48-byte encoding. -/
-theorem compressG1_eq_of_toPoint_eq {p₁ p₂ : G1}
-    (hv₁ : G1.Valid p₁) (hv₂ : G1.Valid p₂)
-    (heq : G1.toPoint p₁ = G1.toPoint p₂) :
-    compressG1 p₁ = compressG1 p₂ :=
-  compress_eq_of_toPoint_eq hv₁ hv₂ heq
-
 /-! ## Cell coset vanishing polynomial: `Z_k(X) = X^64 - c_k`
 
 The coset of cell `k` is `h_k * mu_64`, with `c_k = h_k^64 = omega_128^(rev_7(k))`.
@@ -628,12 +546,14 @@ The operation is stated through its body, a plain function of the setup and the 
 /-- The cells and proofs of a polynomial in coefficient form, as a plain value.
 
 Tasks reduce to the identity, so the operation returns this value.
--/
+
+It is empty above 8192 coefficients; the operation uses it only up to 4160. -/
 def fk20CellsAndProofs (setup : TrustedSetup) (polynomialCoeff : PolynomialCoeff) :
     Array Cell × Array KZGProof :=
+  if hp : polynomialCoeff.size ≤ FIELD_ELEMENTS_PER_EXT_BLOB then
   let n := FIELD_ELEMENTS_PER_CELL
   let size := polynomialCoeff.size
-  let cells := cellsOfExtendedEvaluations (extendedEvaluations polynomialCoeff)
+  let cells := cellsOfExtendedEvaluations (extendedEvaluations polynomialCoeff hp)
   let shifts := (size + n - 1) / n - 1
   let proofs := (Task.spawn fun _ =>
     let tasks := (Array.range shifts).map fun e => Task.spawn fun _ =>
@@ -644,24 +564,50 @@ def fk20CellsAndProofs (setup : TrustedSetup) (polynomialCoeff : PolynomialCoeff
     let hs := tasks.map Task.get
     let padded := hs ++ Array.replicate (CELLS_PER_EXT_BLOB - hs.size) Bls.G1.zero
     -- The FFT gives each sum `sum_e c_k^e * H_(e + 1)`, and its compression is the proof.
-    bitReversalPermutation (fftG1 padded (computeRootsOfUnity CELLS_PER_EXT_BLOB))).get
+    bitReversalPermutation (fftG1 padded (computeRootsOfUnity CELLS_PER_EXT_BLOB)) (by
+      simp only [padded, hs, tasks, size_fftG1, Array.size_append, Array.size_map,
+        Array.size_range, Array.size_replicate]
+      rw [Nat.add_sub_of_le (shifts_le_cells_per_ext_blob hp)]
+      decide)).get
   (cells, proofs.map fun proof => ⟨compressG1 proof⟩)
+  else (#[], #[])
 
-/-- The cell operation on coefficients returns its plain body. -/
+/-- Up to 4160 coefficients, the cell operation on coefficients returns its plain body. -/
 theorem computeCellsAndKzgProofsPolynomialcoeff_eq (setup : TrustedSetup)
-    (polynomialCoeff : PolynomialCoeff) :
+    {polynomialCoeff : PolynomialCoeff}
+    (hp : polynomialCoeff.size ≤ FIELD_ELEMENTS_PER_BLOB + FIELD_ELEMENTS_PER_CELL) :
     computeCellsAndKzgProofsPolynomialcoeff setup polynomialCoeff =
-      .ok (fk20CellsAndProofs setup polynomialCoeff) :=
+      .ok (fk20CellsAndProofs setup polynomialCoeff) := by
+  have hp' : polynomialCoeff.size ≤ FIELD_ELEMENTS_PER_EXT_BLOB := Nat.le_trans hp (by decide)
+  unfold computeCellsAndKzgProofsPolynomialcoeff fk20CellsAndProofs
+  simp only [Nat.not_lt.mpr hp, hp', ↓reduceDIte]
+  rfl
+
+/-- Above 4160 coefficients, the cell operation on coefficients fails.
+
+The quotient for a cell would have more coefficients than the setup has points. -/
+theorem computeCellsAndKzgProofsPolynomialcoeff_eq_error (setup : TrustedSetup)
+    {polynomialCoeff : PolynomialCoeff}
+    (hp : FIELD_ELEMENTS_PER_BLOB + FIELD_ELEMENTS_PER_CELL < polynomialCoeff.size) :
+    computeCellsAndKzgProofsPolynomialcoeff setup polynomialCoeff =
+      .error (.lincombLengthMismatch FIELD_ELEMENTS_PER_BLOB
+        (polynomialCoeff.size - FIELD_ELEMENTS_PER_CELL)) := by
+  unfold computeCellsAndKzgProofsPolynomialcoeff
+  rw [dite_eq_left hp]
   rfl
 
 /-- On a valid blob, the cell operation returns the cells and proofs of its polynomial. -/
 theorem computeCellsAndKzgProofs_ok_eq (setup : TrustedSetup) {blob : Blob} {poly : Polynomial}
     (hblob : blobToPolynomial blob = .ok poly) :
     computeCellsAndKzgProofs setup blob =
-      .ok (fk20CellsAndProofs setup (polynomialEvalToCoeff poly)) := by
+      .ok (fk20CellsAndProofs setup
+        (polynomialEvalToCoeff poly (size_blobToPolynomial blob poly hblob))) := by
+  have hsz := size_blobToPolynomial blob poly hblob
   unfold computeCellsAndKzgProofs
   rw [hblob]
-  rfl
+  simp only [bind, Except.bind, hsz, ne_eq, not_true_eq_false, dite_false]
+  exact computeCellsAndKzgProofsPolynomialcoeff_eq setup
+    (by rw [size_polynomialEvalToCoeff, hsz]; decide)
 
 private theorem getElem!_extract {α : Type} [Inhabited α] (xs : Array α)
     (start stop i : Nat) (hstop : stop ≤ xs.size) (hi : i < stop - start) :
@@ -861,26 +807,31 @@ private theorem sum_padded_msm_eq_msm_toeplitz
   rw [Finset.mem_range] at ht
   rw [getElem!_extract pts 0 (f.size - n) t hpts_sz (by omega), Nat.zero_add]
 
-/-- With at most 8192 coefficients, FK20 needs at most 128 shifts. -/
-private theorem shifts_le_cells_per_ext_blob {sz : Nat}
-    (hsz : sz ≤ FIELD_ELEMENTS_PER_EXT_BLOB) :
-    (sz + FIELD_ELEMENTS_PER_CELL - 1) / FIELD_ELEMENTS_PER_CELL - 1 ≤ CELLS_PER_EXT_BLOB := by
-  have hbound : sz ≤ 8192 := hsz
-  show (sz + 64 - 1) / 64 - 1 ≤ 128
-  omega
+/-- A spawned task returns the value of its function. -/
+private theorem get_spawn {α : Type} (f : Unit → α) (prio : Task.Priority) :
+    (Task.spawn f prio).get = f () :=
+  rfl
+
+/-- Up to 8192 coefficients, the FK20 cells are those of the extended evaluations. -/
+theorem fk20CellsAndProofs_fst (setup : TrustedSetup) {polynomialCoeff : PolynomialCoeff}
+    (hp : polynomialCoeff.size ≤ FIELD_ELEMENTS_PER_EXT_BLOB) :
+    (fk20CellsAndProofs setup polynomialCoeff).1 =
+      cellsOfExtendedEvaluations (extendedEvaluations polynomialCoeff hp) := by
+  unfold fk20CellsAndProofs
+  rw [dite_eq_left hp]
 
 /-- FK20 outputs 128 cells and 128 proofs, for at most 8192 coefficients. -/
 theorem size_fk20CellsAndProofs (setup : TrustedSetup) {polynomialCoeff : PolynomialCoeff}
     (hp : polynomialCoeff.size ≤ FIELD_ELEMENTS_PER_EXT_BLOB) :
     (fk20CellsAndProofs setup polynomialCoeff).1.size = CELLS_PER_EXT_BLOB ∧
     (fk20CellsAndProofs setup polynomialCoeff).2.size = CELLS_PER_EXT_BLOB := by
-  refine ⟨size_cellsOfExtendedEvaluations _, ?_⟩
+  refine ⟨by rw [fk20CellsAndProofs_fst setup hp]; exact size_cellsOfExtendedEvaluations _, ?_⟩
   have hshifts_le := shifts_le_cells_per_ext_blob hp
-  dsimp only [fk20CellsAndProofs]
-  rw [Array.size_map]
-  change (bitReversalPermutation (fftG1 _ (computeRootsOfUnity CELLS_PER_EXT_BLOB))).size =
-    CELLS_PER_EXT_BLOB
-  rw [size_bitReversalPermutation, size_fftG1, Array.size_append, Array.size_replicate]
+  unfold fk20CellsAndProofs
+  rw [dite_eq_left hp]
+  dsimp only
+  rw [Array.size_map, get_spawn, size_bitReversalPermutation, size_fftG1, Array.size_append,
+    Array.size_replicate]
   simp only [Array.size_map, Array.size_range]
   omega
 
@@ -937,7 +888,8 @@ theorem fk20CellsAndProofs_eq_perCellSpec
     vanishingPolynomialcoeff_cosetForCell hcoset,
     dividePolynomialcoeff_binomialVanishing hn_pos hf_mod c,
     g1LincombPoints_eq_msm hex_sz,
-    getElem!_cellsOfExtendedEvaluations_extendedEvaluations hp hcoset, ?_⟩
+    by rw [fk20CellsAndProofs_fst setup hp]
+       exact getElem!_cellsOfExtendedEvaluations_extendedEvaluations hp hcoset, ?_⟩
   -- Unpack the spawned tasks inside `fk20CellsAndProofs`.
   let shifts := (polynomialCoeff.size + n - 1) / n - 1
   let hs := (Array.range shifts).map fun e =>
@@ -950,13 +902,22 @@ theorem fk20CellsAndProofs_eq_perCellSpec
           (polynomialCoeff.extract (n * (e + 1)) polynomialCoeff.size)).map Task.get) = hs := by
     rw [Array.map_map]
     rfl
+  have hpad_sz : padded.size = 2 ^ 7 := by
+    have hhs_sz : hs.size = shifts := by simp [hs]
+    have hN2 : N = 2 ^ 7 := rfl
+    rw [Array.size_append, hhs_sz, Array.size_replicate, ← hN2]
+    omega
+  have hpadv : IsBitReversalSize (fftG1 padded (computeRootsOfUnity N)).size := by
+    rw [size_fftG1, hpad_sz]; exact isBitReversalSize_two_pow 7
   have hproofs_eq :
       (fk20CellsAndProofs setup polynomialCoeff).2 =
-        (bitReversalPermutation (fftG1 padded (computeRootsOfUnity N))).map
+        (bitReversalPermutation (fftG1 padded (computeRootsOfUnity N)) hpadv).map
           fun proof => ⟨compressG1 proof⟩ := by
-    dsimp only [fk20CellsAndProofs]
-    change (bitReversalPermutation (fftG1 _ (computeRootsOfUnity N))).map
-      (fun proof => KZGProof.mk (compressG1 proof)) = _
+    unfold fk20CellsAndProofs
+    rw [dite_eq_left hp]
+    dsimp only
+    rw [get_spawn]
+    refine congrArg (Array.map _) (bitReversalPermutation_congr ?_ _ _)
     rw [htasks_eq]
   -- Relate `c` to `omega^r`.
   have hr_lt : r < N := reverseBits_lt_two_pow cellIndex 7
@@ -969,11 +930,6 @@ theorem fk20CellsAndProofs_eq_perCellSpec
   obtain ⟨hpad_valid, hpad_tor, hv_msm_q, hsum_eq⟩ :=
     sum_padded_msm_eq_msm_toeplitz (pts := setup.g1Monomial.toArray) (f := polynomialCoeff)
       (n := n) (N := N) hshifts_le hsetup_sz hsetup_valid hsetup_tor c
-  have hpad_sz : padded.size = 2 ^ 7 := by
-    have hhs_sz : hs.size = shifts := by simp [hs]
-    have hN2 : N = 2 ^ 7 := rfl
-    rw [Array.size_append, hhs_sz, Array.size_replicate, ← hN2]
-    omega
   have hroots_sz : (computeRootsOfUnity N).size = 2 ^ 7 := by
     rw [size_computeRootsOfUnity]; rfl
   have hω_prim : IsPrimitiveRoot ω (2 ^ 7) :=
@@ -1001,9 +957,9 @@ theorem fk20CellsAndProofs_eq_perCellSpec
   set fftOut := fftG1 padded (computeRootsOfUnity N)
   have hfft_sz : fftOut.size = N := by
     rw [size_fftG1, hpad_sz]; rfl
-  have hbrp_sz : (bitReversalPermutation fftOut).size = N := by
+  have hbrp_sz : (bitReversalPermutation fftOut hpadv).size = N := by
     rw [size_bitReversalPermutation, hfft_sz]
-  have hci_brp : cellIndex < (bitReversalPermutation fftOut).size := hbrp_sz.symm ▸ hci
+  have hci_brp : cellIndex < (bitReversalPermutation fftOut hpadv).size := hbrp_sz.symm ▸ hci
   have hci_fft : cellIndex < fftOut.size := hfft_sz.symm ▸ hci
   have hget_proof :
       (fk20CellsAndProofs setup polynomialCoeff).2[cellIndex]! =
@@ -1011,11 +967,11 @@ theorem fk20CellsAndProofs_eq_perCellSpec
     rw [hproofs_eq,
       getElem!_pos _ cellIndex (by rw [Array.size_map]; exact hci_brp),
       Array.getElem_map,
-      ← getElem!_pos (bitReversalPermutation fftOut) cellIndex hci_brp,
+      ← getElem!_pos (bitReversalPermutation fftOut hpadv) cellIndex hci_brp,
       getElem!_bitReversalPermutation fftOut cellIndex hci_fft,
       hfft_sz]
   rw [hget_proof, hq_sz]
-  exact congrArg KZGProof.mk (compressG1_eq_of_toPoint_eq hv_fft hv_msm_q hpt_fft)
+  exact congrArg KZGProof.mk (G1.compress_congr hv_fft hv_msm_q hpt_fft)
 
 /-- The agreement of FK20 with the direct method, for a decoded blob.
 
@@ -1031,7 +987,7 @@ theorem computeCellsAndKzgProofs_blob_spec
     (hsetup_tor : ∀ t < FIELD_ELEMENTS_PER_BLOB - FIELD_ELEMENTS_PER_CELL,
       Fr.modulus • G1.toPoint setup.g1Monomial.toArray[t]! = 0)
     (hcoset : cosetForCell cellIndex = .ok coset) :
-    let polynomialCoeff := polynomialEvalToCoeff poly
+    let polynomialCoeff := polynomialEvalToCoeff poly (size_blobToPolynomial blob poly hblob)
     ∃ vanishing quotient,
       vanishingPolynomialcoeff coset = .ok vanishing ∧
       dividePolynomialcoeff polynomialCoeff vanishing = .ok quotient ∧
@@ -1143,7 +1099,7 @@ theorem recoverCellsAndKzgProofs_ok_eq (setup : TrustedSetup)
   change (recoverPolynomialcoeff cellIndices cosetsEvals >>=
     computeCellsAndKzgProofsPolynomialcoeff setup) = _
   rw [hrec]
-  rfl
+  exact computeCellsAndKzgProofsPolynomialcoeff_eq setup (by rw [hp]; decide)
 
 /-- Recovery of cells and proofs, end to end.
 

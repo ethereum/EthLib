@@ -256,6 +256,31 @@ theorem branchWins_sha256_iff {depth : Nat} {claim : BranchClaim} :
     · rw [List.take_of_length_le secondCount.le]
       exact secondClimbed
 
+/-- The claim of two normalized branches at a generalized index.
+
+Each branch keeps its last nodes, one per level on the path from the index to the root. -/
+def normalizedClaim (gindex : Nat) (firstLeaf : Vector UInt8 32)
+    (firstBranch : List (Vector UInt8 32)) (secondLeaf : Vector UInt8 32)
+    (secondBranch : List (Vector UInt8 32)) : BranchClaim :=
+  ⟨gindex % 2 ^ Nat.log2 gindex, firstLeaf,
+    firstBranch.drop (firstBranch.length - Nat.log2 gindex), secondLeaf,
+    secondBranch.drop (secondBranch.length - Nat.log2 gindex)⟩
+
+/-- Two different leaves whose normalized branches pass at one index and one root win.
+
+The depth of the claim is that of the index, and its roots are computed with SHA-256. -/
+theorem branchWins_of_isValidNormalizedMerkleBranch {gindex : Nat} (named : 2 ≤ gindex)
+    {firstLeaf secondLeaf root : Vector UInt8 32}
+    {firstBranch secondBranch : List (Vector UInt8 32)} (differ : firstLeaf ≠ secondLeaf)
+    (first : isValidNormalizedMerkleBranch firstLeaf firstBranch gindex root = .ok true)
+    (second : isValidNormalizedMerkleBranch secondLeaf secondBranch gindex root = .ok true) :
+    BranchWins (Nat.log2 gindex) (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
+      (Nat.log2 gindex)
+      (normalizedClaim gindex firstLeaf firstBranch secondLeaf secondBranch)).run :=
+  branchWins_sha256_iff.mpr ⟨differ, root,
+    isValidMerkleBranch_of_isValidNormalizedMerkleBranch named first,
+    isValidMerkleBranch_of_isValidNormalizedMerkleBranch named second⟩
+
 /-- The 48 bytes of a vector and 16 zero bytes form its two packed nodes. -/
 private theorem packBytes_bytes48 (bytes : Vector UInt8 48) :
     padded zeroChunk (Serialization.Ssz.packBytes ⟨bytes.toArray⟩) 0 ++
@@ -306,9 +331,8 @@ theorem hashTreeRootM_bytes48 {m : Type → Type} [Monad m] [LawfulMonad m]
 /-- The root of 48 bytes, the size of a commitment or a public key, makes one oracle call. -/
 theorem hashTreeRootM_bytes48_queryBound (bytes : Vector UInt8 48) :
     IsQueryBoundP (hashTreeRootM (Hasher.ofHash queryHash) (SszType.desc (Vector UInt8 48))
-      (SszType.toValue bytes)).run (fun _ => True) 1 := by
-  rw [hashTreeRootM_bytes48]
-  simp [Hasher.ofHash, queryHash]
+      (SszType.toValue bytes)).run (fun _ => True) 1 :=
+  hashTreeRootAtM_queryBound _ _ _ (by decide +kernel)
 
 /-- A replayed root of 48 bytes caches its message, and is the answer of the table to it.
 
@@ -442,18 +466,17 @@ theorem hashTreeRootM_bytes48Vector {m : Type → Type} [Monad m] [LawfulMonad m
   simp only [List.size_toArray, count, Nat.lt_irrefl, ↓reduceIte, ExceptT.run_lift,
     bind_map_left, bind_pure_comp]
 
-/-- The roots of 48-byte vectors make one oracle call each. -/
-private theorem mapM_bytes48_queryBound (list : List (Vector UInt8 48)) :
-    IsQueryBoundP (list.mapM fun bytes =>
-      (Hasher.ofHash queryHash).hash ⟨bytes.toArray ++ Array.replicate 16 0⟩)
-      (fun _ => True) list.length := by
-  induction list with
-  | nil => exact isQueryBoundP_pure _ _ _
-  | cons bytes rest ih =>
-    rw [List.mapM_cons]
-    refine (isQueryBoundP_bind (n := 1) ?_ fun _ _ =>
-      isQueryBoundP_bind ih fun _ _ => isQueryBoundP_pure _ _ 0).mono (by simp [Nat.add_comm])
-    simp [Hasher.ofHash, queryHash]
+/-- A sequence of 48-byte vectors takes one hash per position and per inner node of its tree.
+
+A list takes one more for its length. -/
+private theorem hashBound_bytes48Sequence (positions : Nat) :
+    (Desc.list (SszType.desc (Vector UInt8 48)) positions).hashBound =
+        some (boundedCalls positions + positions * 1 + 1) ∧
+      (Desc.vector (SszType.desc (Vector UInt8 48)) positions).hashBound =
+        some (boundedCalls positions + positions * 1) := by
+  have own : (SszType.desc (Vector UInt8 48)).hashBound = some 1 := by decide +kernel
+  constructor <;> rw [Desc.hashBound] <;>
+    simp only [show (SszType.desc (Vector UInt8 48)).isBasic = false from rfl, own] <;> rfl
 
 /-- The root of a list of 48-byte vectors makes at most `limit + width` oracle calls.
 
@@ -465,39 +488,29 @@ So the count grows with the limit, not with the vectors that the list holds. -/
 theorem hashTreeRootM_bytes48List_queryBound (limit : Nat) (vectors : List (Vector UInt8 48)) :
     IsQueryBoundP (hashTreeRootM (Hasher.ofHash queryHash)
       (.list (SszType.desc (Vector UInt8 48)) limit) (.seq (vectors.map SszType.toValue))).run
-      (fun _ => True) (limit + 2 ^ depthFor limit) := by
-  rw [hashTreeRootM_bytes48List]
-  by_cases over : limit < vectors.length
-  · simp only [over, ↓reduceIte]
-    exact isQueryBoundP_pure _ _ _
-  · simp only [over, ↓reduceIte]
-    -- A count with no length word fails before any call.
-    cases lengthWord vectors.length with
-    | error => exact isQueryBoundP_pure _ _ _
-    | ok word =>
+      (fun _ => True) (limit + 2 ^ depthFor limit) :=
+  (hashTreeRootAtM_queryBound _ _ _ (hashBound_bytes48Sequence limit).1).mono (by
     have tree := Nat.one_le_two_pow (n := depthFor limit)
-    refine (isQueryBoundP_bind (mapM_bytes48_queryBound vectors) fun _ _ =>
-      isQueryBoundP_bind (subtreeAtM_queryBound _ _ _) fun _ _ =>
-        isQueryBoundP_bind (combineM_queryBound _ _) fun _ _ =>
-          isQueryBoundP_pure _ _ 0).mono (by omega)
+    simp only [boundedCalls]
+    omega)
 
 /-- The root of a vector of 48-byte vectors makes at most `length + width - 1` oracle calls.
 
 The tree of the vector has `width` leaves, the least power of two at least `length`.
 
-It makes one call per vector, and at most one per inner node of the tree.
+A sequence of the vector's length makes one call per vector, and one per inner node at most.
 
-It needs the sequence to have the length of the vector. -/
-theorem hashTreeRootM_bytes48Vector_queryBound {length : Nat}
-    {vectors : List (Vector UInt8 48)} (count : vectors.length = length) :
+A sequence of another length is refused before any call.
+
+It holds for any sequence, as the count of the type bounds the calls on every value. -/
+theorem hashTreeRootM_bytes48Vector_queryBound (length : Nat) (vectors : List (Vector UInt8 48)) :
     IsQueryBoundP (hashTreeRootM (Hasher.ofHash queryHash)
       (.vector (SszType.desc (Vector UInt8 48)) length) (.seq (vectors.map SszType.toValue))).run
-      (fun _ => True) (length + 2 ^ depthFor length - 1) := by
-  rw [hashTreeRootM_bytes48Vector _ count]
-  have tree := Nat.one_le_two_pow (n := depthFor length)
-  refine (isQueryBoundP_bind (mapM_bytes48_queryBound vectors) fun _ _ =>
-    isQueryBoundP_bind (subtreeAtM_queryBound _ _ _) fun _ _ =>
-      isQueryBoundP_pure _ _ 0).mono (by omega)
+      (fun _ => True) (length + 2 ^ depthFor length - 1) :=
+  (hashTreeRootAtM_queryBound _ _ _ (hashBound_bytes48Sequence length).2).mono (by
+    have tree := Nat.one_le_two_pow (n := depthFor length)
+    simp only [boundedCalls]
+    omega)
 
 /-- Two sequences of 48-byte vectors with one replayed tree root are equal, or the cache collides.
 

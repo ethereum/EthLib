@@ -287,26 +287,20 @@ theorem processMessage_ne_noAccount_of_gas [LawfulGasMeter Meter] (n : Nat) :
       address, fun message state substate meter held hn approve address h => ?_⟩
     rw [processCreateMessage_unfold] at h
     rcases Base.bind_eq_error h with hp | ⟨prepared, hprep, h⟩
-    · unfold prepareCreation at hp
-      split at hp
-      · exact mapError_ne_of_isOk (State.TransactionState.incrementNonce_isOk _ _ _) _ hp
-      · cases hp
+    · exact absurd hp prepareCreation_ne_error
     -- A creation runs at its new address, which has an account once the creation starts.
     have ready : Hosts fork message (startState fork message prepared) := fun _ => by
-      unfold startState
-      split
+      rcases startState_cases message prepared with ⟨hlt, hs⟩ | ⟨hge, hs⟩ <;> rw [hs]
       -- Before Paris, the start of the creation touches it.
-      · rename_i hlt
-        obtain ⟨account, ha⟩ := Option.isSome_iff_exists.mp
+      · obtain ⟨account, ha⟩ := Option.isSome_iff_exists.mp
           (State.TransactionState.isSome_getAccountOptional_touchAccount prepared
             message.currentTarget)
         exact ⟨account, ha, .inl hlt⟩
       -- From Paris, the start does not touch it.
       --
       -- Its nonce is at least 1 from Spurious Dragon, so it still has an account.
-      · rename_i hge
-        exact settled_of_getAccount (.inl (nonce_ne_zero_prepareCreation hprep
-          (Nat.le_trans (by decide) (Nat.le_of_not_lt hge))))
+      · exact settled_of_getAccount (.inl (nonce_ne_zero_prepareCreation hprep
+          (Nat.le_trans (by decide) hge)))
     rcases Base.bind_eq_error h with hm | ⟨⟨evm, used⟩, -, h⟩
     · exact call message prepared substate meter held hn
         (approve.mono (settledLe_prepareCreation hprep)) ready address hm

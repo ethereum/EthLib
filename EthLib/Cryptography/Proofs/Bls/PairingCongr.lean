@@ -25,16 +25,6 @@ namespace EthLib.Cryptography.Bls
 
 open WeierstrassCurve.Jacobian
 
-/-- Two valid points with the same group element have the same affine coordinates. -/
-theorem G1.toAffine_congr {P Q : G1} (hP : G1.Valid P) (hQ : G1.Valid Q)
-    (h : G1.toPoint P = G1.toPoint Q) : P.isInfinity = Q.isInfinity ∧ P.toAffine = Q.toAffine :=
-  G1.Law.toAffine_congr Fp.embedding 4 hP hQ h
-
-/-- Two valid points with the same group element have the same affine coordinates. -/
-theorem G2.toAffine_congr {P Q : G2} (hP : G2.Valid P) (hQ : G2.Valid Q)
-    (h : G2.toPoint P = G2.toPoint Q) : P.isInfinity = Q.isInfinity ∧ P.toAffine = Q.toAffine :=
-  G1.Law.toAffine_congr Fp2.embedding G2.bTwist hP hQ h
-
 /-- The lines of one bit multiply `f` by a factor that does not depend on `f`. -/
 private theorem foldl_eval_eq (ls : List (MillerLine Fp)) (xp yp : Fp) (f : Fp12) :
     ls.foldl (fun f l => l.eval xp yp f) f = f * ls.foldl (fun f l => l.eval xp yp f) 1 := by

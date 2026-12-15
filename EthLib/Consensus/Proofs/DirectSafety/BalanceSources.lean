@@ -364,8 +364,7 @@ theorem attestation_proposer_bound {fork : Fork} (s t : BeaconState preset fork)
     · have bounds := credits_increase run.raisedOk
       have kept : (setEpochParticipation s
           (att.data.target.epoch == getCurrentEpoch s) run.updated).balances = s.balances := by
-        unfold setEpochParticipation
-        split <;> rfl
+        rw [setEpochParticipation_eq]
       simpa only [balanceCredits, balanceDebits, actualBalanceAt, kept, same]
         using And.intro bounds.2 bounds.1.le
   · obtain ⟨_, _, _, _, _, recorded, _⟩ :=
@@ -716,14 +715,9 @@ theorem electra_upgrade_debit (s : BeaconState preset .dencun) (t : BeaconState 
     omega
   have compound (s t : BeaconState preset .pectra) (i : Nat)
       (ok : queueCompoundingExcess s (by decide) i = .ok t) : bound s t := by
-    unfold queueCompoundingExcess at ok
-    split at ok
-    · split at ok
-      · exact excess s t _ (liftAccessor_ok.mp ok)
-      · cases ok
-        simp [bound, balanceCredits, balanceDebits]
-    · cases ok
-      simp [bound, balanceCredits, balanceDebits]
+    rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
+    · simp [bound, balanceCredits, balanceDebits]
+    · exact excess s t _ queueOk
   have fold {α : Type} (f : BeaconState preset .pectra → α →
       Except TransitionError (BeaconState preset .pectra))
       (step : ∀ s t a, f s a = .ok t → bound s t)

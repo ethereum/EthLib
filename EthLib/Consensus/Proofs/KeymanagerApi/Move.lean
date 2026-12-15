@@ -33,54 +33,58 @@ variable {text : JsonText} {limits : Keystore.KdfLimits}
   {old old' new new' : KeyState} {pubkey : BLSPubkey} {response : DeleteKeysResponse}
   {keystore password : String} {key : LocalKey} {statuses : List ImportStatus}
 
-/-- A key that the client holds, and not read-only, is deleted when a request names it alone. -/
+/-- A local key, neither read-only nor remote, is deleted when a request names it alone. -/
 theorem data_deleteKeys_singleton (active : old.isActive pubkey = true)
-    (notReadonly : old.isReadonly pubkey = false)
+    (notReadonly : old.isReadonly pubkey = false) (notRemote : old.isRemote pubkey = false)
     (deleted : deleteKeys old ⟨[pubkey]⟩ = (response, old')) :
     response.data[0]? = some .deleted := by
   rw [getElem?_data_deleteKeys deleted]
-  simp [deleteLocalKeys, deleteLocalKey, notReadonly, active, finalStatus]
+  simp [deleteLocalKeys, deleteLocalKey, notReadonly, notRemote, active, finalStatus]
 
 /-- After a move, the new client accepts a block of the key only if the old client accepted it. -/
 theorem checkBlock_of_move {slot : Slot} {root : Root}
     (active : old.isActive pubkey = true) (notReadonly : old.isReadonly pubkey = false)
+    (notRemote : old.isRemote pubkey = false)
     (deleted : deleteKeys old ⟨[pubkey]⟩ = (response, old'))
     (imported : importKeystores text limits new
       ⟨[keystore], [password], some (.ok response.slashingProtection)⟩ = .ok (statuses, new'))
     (status : statuses = [.imported])
     (decoded : decodeKeystore text limits keystore password = .ok key) (same : key.pubkey = pubkey)
-    (passed : new'.protection.checkBlock pubkey slot root = .ok ()) :
-    old.protection.checkBlock pubkey slot root = .ok () := by
+    (passed : new'.slashingProtection.checkBlock pubkey slot root = .ok ()) :
+    old.slashingProtection.checkBlock pubkey slot root = .ok () := by
   subst same
   have signed := checkBlockSigning_of_importKeystores (i := 0) imported rfl rfl
     (by rw [status]; rfl) rfl decoded passed
   rwa [blocksOf_slashingProtection_deleteKeys deleted (i := 0) rfl
-    (data_deleteKeys_singleton active notReadonly deleted) rfl] at signed
+    (data_deleteKeys_singleton active notReadonly notRemote deleted) rfl] at signed
 
 /-- After a move, the new client accepts a vote of the key only if the old client accepted it. -/
 theorem checkAttestation_of_move {source target : Epoch} {root : Root}
     (active : old.isActive pubkey = true) (notReadonly : old.isReadonly pubkey = false)
+    (notRemote : old.isRemote pubkey = false)
     (deleted : deleteKeys old ⟨[pubkey]⟩ = (response, old'))
     (imported : importKeystores text limits new
       ⟨[keystore], [password], some (.ok response.slashingProtection)⟩ = .ok (statuses, new'))
     (status : statuses = [.imported])
     (decoded : decodeKeystore text limits keystore password = .ok key) (same : key.pubkey = pubkey)
-    (passed : new'.protection.checkAttestation pubkey source target root = .ok ()) :
-    old.protection.checkAttestation pubkey source target root = .ok () := by
+    (passed : new'.slashingProtection.checkAttestation pubkey source target root = .ok ()) :
+    old.slashingProtection.checkAttestation pubkey source target root = .ok () := by
   subst same
   have signed := checkAttestationSigning_of_importKeystores (i := 0) imported rfl rfl
     (by rw [status]; rfl) rfl decoded passed
   rwa [attestationsOf_slashingProtection_deleteKeys deleted (i := 0) rfl
-    (data_deleteKeys_singleton active notReadonly deleted) rfl] at signed
+    (data_deleteKeys_singleton active notReadonly notRemote deleted) rfl] at signed
 
 /-- After a move, the old client no longer holds the key as a local key. -/
 theorem isActive_of_move (notReadonly : old.isReadonly pubkey = false)
+    (notRemote : old.isRemote pubkey = false)
     (deleted : deleteKeys old ⟨[pubkey]⟩ = (response, old')) :
     old'.isActive pubkey = false := by
   cases active : old'.isActive pubkey
   · rfl
-  · have := isReadonly_of_isActive_deleteKeys deleted (List.mem_singleton_self pubkey) active
-    rw [notReadonly] at this
-    cases this
+  · have := isReadonly_or_isRemote_of_isActive_deleteKeys deleted (List.mem_singleton_self pubkey)
+      active
+    rw [notReadonly, notRemote] at this
+    simp at this
 
 end EthLib.Consensus.KeymanagerApi

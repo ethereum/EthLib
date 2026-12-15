@@ -204,7 +204,7 @@ private theorem floor_le_balance_of_run {g m y : ForkedBeaconState preset}
     (located : y.state.validators.data[i]? = some w)
     (activeY : isActiveValidator w (getCurrentEpoch y.state) = true)
     (unslashed : w.slashed = false)
-    (low : Nat) (lowCap : low ≤ (withdrawalMaxEffectiveBalance preset m.fork v).toNat) :
+    (low : Nat) (lowCap : low ≤ (maxEffectiveBalanceAtFork preset m.fork v).toNat) :
     low ≤ actualBalanceAt y i + (low - actualBalanceAt m i) +
       (events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
       (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum := by
@@ -756,7 +756,7 @@ theorem initialCappedExcess_le_growth_of_enterPq {g x s t : ForkedBeaconState pr
           (by rw [matched]; exact (Array.getElem?_eq_some_iff.mp atT).1)⟩
       simp only [excessAt, Internal.potential, effectiveAt, actualBalanceAt, t, atT, read,
         Option.map_some, Option.getD_some]
-      by_cases below : w.effectiveBalance < withdrawalMaxEffectiveBalance preset .pq w
+      by_cases below : w.effectiveBalance < maxEffectiveBalanceAtFork preset .pq w
       · have up := hyst.up n w b atT read below
         omega
       · have atCap := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp below)
@@ -837,7 +837,7 @@ theorem initialCappedExcess_le_growth_of_enterPq {g x s t : ForkedBeaconState pr
         have effY : effectiveAt y n = v.effectiveBalance.toNat := by
           simp [effectiveAt, y, atH]
         have potentialY : Internal.potential y n = max v.effectiveBalance.toNat
-            (min (actualBalanceAt y n) (withdrawalMaxEffectiveBalance preset y.fork v).toNat) := by
+            (min (actualBalanceAt y n) (maxEffectiveBalanceAtFork preset y.fork v).toNat) := by
           simp [Internal.potential, y, atH]
         have rise : Internal.potential y n ≤
             effectiveAt x n + (Apriori.Internal.held owned n).card := by

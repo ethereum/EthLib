@@ -7,6 +7,8 @@ from typing import Any, Final
 from ethlib.networking.noise._types import CipherState, Completion, HandshakeState, Identity, Libp2pState, Remote
 from ethlib.consensus._types import ApiAnswer, ApiQuery, ApiRead, CheckpointRead, DepositSubtree, DepositTree, DepositTreeSnapshot, Eth1Data, FastConfirmationRead, ForkChoiceStep, GossipOutcome, HeadRead, KnownUpdate, LeafRead, StepRead, StoreRead, SyncHeader, UpdateType
 from ethlib.networking.discv5._types import Challenge, FindnodeMessage, HandshakePacket, LocalNode, Message, MessagePacket, NodeState, NodesMessage, OpenedHandshake, Packet, PendingRequest, PingMessage, PongMessage, Randoms, RegconfirmationMessage, RegtopicMessage, SentChallenge, Session, TalkreqMessage, TalkrespMessage, TopicnodesMessage, TopicqueryMessage, WhoareyouPacket
+from ethlib.networking.dnsdisc._types import BranchEntry, EnrEntry, Entry, LinkEntry, RootEntry
+from ethlib.networking.libp2p._types import MplexFrameValue
 from ethlib.execution.rpc._types import BlockParam, BlockTag, SignedCode
 from ethlib.serialization.rlp._types import Item
 from ethlib._types import JsonValue
@@ -52,6 +54,7 @@ CHACHAPOLY_KEY_SIZE: Final[int]
 CHACHAPOLY_NONCE_SIZE: Final[int]
 CHACHAPOLY_TAG_SIZE: Final[int]
 CHACHA20_BLOCK_SIZE: Final[int]
+KECCAK_STATE_SIZE: Final[int]
 LEANSPHINCS_PUBLIC_KEY_LEN: Final[int]
 LEANSPHINCS_MESSAGE_LEN: Final[int]
 LEANSPHINCS_SIGNATURE_LEN: Final[int]
@@ -222,7 +225,7 @@ def keccak512(data: bytes, /) -> bytes:
     ...
 
 def shake256(data: bytes, length: int, /) -> bytes:
-    """The first `length` bytes of SHAKE256 of a message of any length, FIPS 202 §6.2."""
+    """SHAKE256 of a byte string, with `length` bytes of output, as in FIPS 202 §6.2."""
     ...
 
 def ethash_cache_size(block_number: int, /) -> int:
@@ -271,6 +274,10 @@ def trie_verify_range(root: bytes, start: bytes, entries: list[tuple[bytes, byte
 
 def trie_verify_account_proof(root: bytes, answer: dict[str, Any], /) -> list[bool] | None:
     """Check an answer of `eth_getProof` against a 32-byte state root, with Keccak-256."""
+    ...
+
+def trie_verify_account_proof_for(root: bytes, address: str, keys: list[str] | tuple[str, ...], answer: dict[str, Any], /) -> list[bool] | None:
+    """Check an `eth_getProof` result against a trusted state root and the request."""
     ...
 
 def crc32(data: bytes, /) -> bytes:
@@ -454,7 +461,7 @@ def secp256r1_verify(public_key: bytes, msg_hash: bytes, signature: bytes, /) ->
     ...
 
 def leansphincs_verify(public_key: bytes, message: bytes, signature: bytes, /) -> bool:
-    """leanSPHINCS verification of a signature of a message under a public key, as EIP-8141 sizes it."""
+    """leanSPHINCS verification of a 36-byte message, with no claim key and no padding."""
     ...
 
 def enr_from_text(text: str, /) -> bytes:
@@ -643,6 +650,10 @@ def consensus_parameters(name: str, fork: str, /) -> dict[str, int]:
 
 def consensus_get_custody_groups(name: str, node_id: int, custody_group_count: int, /) -> list[int]:
     """The custody groups of a node ID, in increasing order, as a list."""
+    ...
+
+def consensus_get_sampling_columns(name: str, node_id: int, custody_group_count: int, /) -> list[int]:
+    """The columns that a node samples at least, at each slot, in the order of their groups."""
     ...
 
 def consensus_compute_columns_for_custody_group(name: str, custody_group: int, /) -> list[int]:
@@ -849,7 +860,7 @@ def consensus_api_bid_accepted(bid: dict[str, Any], /) -> bool:
     """Whether the terms of a bid accept it."""
     ...
 
-def consensus_api_select_payload(local_value: int, bids: list[dict[str, Any]] | tuple[dict[str, Any], ...], /) -> dict[str, Any] | None:
+def consensus_api_select_payload(fee_recipient: bytes, target_gas_limit: int, local_value: int, bids: list[dict[str, Any]] | tuple[dict[str, Any], ...], /) -> dict[str, Any] | None:
     """From Gloas: the bid that the node commits to, or none for its local payload."""
     ...
 
@@ -1273,6 +1284,10 @@ def consensus_fork_choice(name: str, fork: str, anchor_state: bytes, anchor_bloc
     """The handler outcomes of each step of a fork choice case, from an anchor state and block."""
     ...
 
+def consensus_fork_choice_with_sampling(node_id: int, custody_group_count: int, name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, config: dict[str, Any] | None, /) -> list[list[StepRead | ForkChoiceError | None]]:
+    """The handler outcomes of a Fulu fork choice case with the sampling columns of a node."""
+    ...
+
 def consensus_gossip_validation(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, blocks: list[tuple[int, int | None, bytes] | tuple[int, int | None, bytes, bytes | None] | tuple[int, int | None, bytes, bytes | None, bool]] | tuple[tuple[int, int | None, bytes] | tuple[int, int | None, bytes, bytes | None] | tuple[int, int | None, bytes, bytes | None, bool], ...], finalized: tuple[int, bytes] | None, topic: str, messages: list[tuple[int, int, bytes] | tuple[int, int, bytes, str]] | tuple[tuple[int, int, bytes] | tuple[int, int, bytes, str], ...], config: dict[str, Any] | None, verify: bool, /) -> list[tuple[str, str | None]]:
     """Validate the messages of a topic in turn, against the store of an anchor and later blocks."""
     ...
@@ -1433,7 +1448,7 @@ def consensus_reqresp_decode_chunk(name: str, config: dict[str, Any] | None, gen
     """One response chunk at the bounds of its fork, with that fork, the code, context and payload."""
     ...
 
-def consensus_reqresp_response_valid(name: str, fork: str, protocol: str, request: bytes, items: list[tuple[int | bytes, ...]] | tuple[tuple[int | bytes, ...], ...], genesis_validators_root: bytes | None, /) -> bool:
+def consensus_reqresp_response_valid(name: str, config: dict[str, Any] | None, fork: str, protocol: str, request: bytes, items: list[tuple[int | bytes, ...]] | tuple[tuple[int | bytes, ...], ...], genesis_validators_root: bytes | None, /) -> bool:
     """Whether a response is valid for its request, as a Boolean."""
     ...
 
@@ -1681,7 +1696,7 @@ def discv4_accept_enr_response(queried: bytes, request: bytes, response: bytes, 
     """Whether an ENRResponse packet answers an ENRRequest packet that the node sent to a key."""
     ...
 
-def dnsdisc_parse_entry(text: str, /) -> dict[str, Any]:
+def dnsdisc_parse_entry(text: str, /) -> Entry:
     """The type and the fields of an entry text, as a `dict`."""
     ...
 
@@ -1985,11 +2000,11 @@ def libp2p_upgrade(dialer_yamux: bool, listener_yamux: bool, /) -> tuple[bytes, 
     """The security protocol and the multiplexer of a TCP connection between consensus nodes."""
     ...
 
-def mplex_encode(frame: dict[str, Any], /) -> bytes:
+def mplex_encode(frame: MplexFrameValue, /) -> bytes:
     """The bytes of a valid mplex frame."""
     ...
 
-def mplex_decode(data: bytes, /) -> tuple[dict[str, Any], bytes]:
+def mplex_decode(data: bytes, /) -> tuple[MplexFrameValue, bytes]:
     """The mplex frame at the start of the bytes, and the bytes after it."""
     ...
 

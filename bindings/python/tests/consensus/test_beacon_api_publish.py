@@ -18,6 +18,7 @@ from .test_gossip_validation import (
     GossipMeta,
     case_store,
     disagreement,
+    gossip_input,
     gossip_meta,
     read,
     runs,
@@ -91,11 +92,13 @@ def test_case(preset: str, fork: str, case: Path) -> None:
         # The publish endpoints take the gossip level; the pool endpoints take no level.
         level = "gossip" if endpoint in PUBLISH.values() else None
         requests.append((time, endpoint, item, level))
-    answers = parsed(
-        consensus.api_post(
-            name=preset, fork=FORKS[fork], requests=requests, **case_store(preset, fork, case, meta)
-        )
-    )
+    store = case_store(preset, fork, case, meta)
+    with gossip_input(
+        len(requests),
+        lambda: consensus.api_post(name=preset, fork=FORKS[fork], requests=[], **store),
+    ):
+        responses = consensus.api_post(name=preset, fork=FORKS[fork], requests=requests, **store)
+    answers = parsed(responses)
     for message, request, answer in zip(meta["messages"], requests, answers, strict=True):
         status, failures, events = answer
         topic, item = _topic(meta, message), request[2][0]
@@ -265,4 +268,20 @@ def test_request_refused(request_: consensus.PostRequest, message: str) -> None:
     _, _, store = _valid_block()
     with raises(consensus.ForkChoiceError, message) as info:
         consensus.api_post(name="minimal", fork=FORKS["capella"], requests=[request_], **store)
+    assert info.value.code == 0
+
+
+@pytest.mark.parametrize("too_short", [True, False], ids=["too short", "too long"])
+def test_request_field_count(too_short: bool) -> None:
+    """A request must have three fields, or four if it includes the level of checks."""
+    time, block, store = _valid_block()
+    request = (time, "blocks") if too_short else (time, "blocks", [block], None, "extra")
+    with raises(consensus.ForkChoiceError, "a request is (time, endpoint, items, level)") as info:
+        consensus.api_post(
+            name="minimal",
+            fork=FORKS["capella"],
+            # The wrong tuple length tests the rejection at runtime.
+            requests=[request],  # ty: ignore[invalid-argument-type]
+            **store,
+        )
     assert info.value.code == 0

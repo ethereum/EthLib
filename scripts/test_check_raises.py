@@ -105,6 +105,27 @@ def run_case(case):
         int(case)
 """
 
+SAME_NAME = """\
+import pytest as pt
+
+
+def run_case():
+    with pt.raises(ValueError):
+        pass
+
+
+class Runner:
+    def run_case(self):
+        with pt.raises(ValueError):
+            pass
+
+
+def outer():
+    async def run_case():
+        with pt.raises(ValueError):
+            pass
+"""
+
 SHAPED = """\
 from raising import raises_shape
 
@@ -229,6 +250,104 @@ class CheckRaises(unittest.TestCase):
                 " call; remove the entry",
             ],
         )
+
+    def test_only_a_bare_raises_call_uses_an_entry(self) -> None:
+        for matcher, argument in (
+            ("RaisesExc", "ValueError"),
+            ("RaisesGroup", "ValueError"),
+            ("raises", "*args"),
+            ("raises", "ValueError, int, 'x'"),
+        ):
+            with self.subTest(matcher=matcher):
+                source = f"""\
+import pytest as pt
+
+def run_case(*args):
+    with pt.{matcher}({argument}):
+        pass
+"""
+                files = {str(check_raises.ALLOWLIST): ALLOWED, "runner.py": source}
+                self.assertEqual(
+                    self.run_check(files),
+                    [
+                        problem("runner.py", 4, f"calls pt.{matcher}"),
+                        "scripts/check_raises_allowlist.txt: runner.py run_case has no bare"
+                        " pytest.raises call; remove the entry",
+                    ],
+                )
+
+    def test_a_method_and_a_nested_function_need_their_own_entries(self) -> None:
+        files = {str(check_raises.ALLOWLIST): ALLOWED, "runner.py": SAME_NAME}
+        self.assertEqual(
+            self.run_check(files),
+            [
+                problem("runner.py", 11, "calls pt.raises"),
+                problem("runner.py", 17, "calls pt.raises"),
+            ],
+        )
+
+    def test_an_entry_can_name_a_method_or_a_nested_function(self) -> None:
+        allowed = (
+            "runner.py Runner.run_case: the vectors name no message\n"
+            "runner.py outer.run_case: the vectors name no message\n"
+        )
+        files = {str(check_raises.ALLOWLIST): ALLOWED + allowed, "runner.py": SAME_NAME}
+        self.assertEqual(self.run_check(files), [])
+
+    def test_an_entry_applies_only_to_the_named_function_body(self) -> None:
+        source = """\
+import pytest
+
+class run_case:
+    check = pytest.raises(ValueError)
+
+@decorate(pytest.raises(ValueError))
+def run_case(check=pytest.raises(ValueError)):
+    callback = lambda: pytest.raises(ValueError)
+    with pytest.raises(ValueError):
+        pass
+"""
+        files = {str(check_raises.ALLOWLIST): ALLOWED, "runner.py": source}
+        self.assertEqual(
+            self.run_check(files),
+            [problem("runner.py", line, "calls pytest.raises") for line in (4, 6, 7, 8)],
+        )
+
+    def test_a_nested_definition_keeps_its_parts_in_the_listed_function(self) -> None:
+        source = """\
+import pytest
+
+def run_case():
+    @decorate(pytest.raises(ValueError))
+    def inner(check=pytest.raises(ValueError)):
+        with pytest.raises(ValueError):
+            pass
+    callback = lambda check=pytest.raises(ValueError): check
+"""
+        files = {str(check_raises.ALLOWLIST): ALLOWED, "runner.py": source}
+        self.assertEqual(self.run_check(files), [problem("runner.py", 6, "calls pytest.raises")])
+
+    def test_a_lambda_default_outside_a_function_fails(self) -> None:
+        source = """\
+import pytest
+
+callback = lambda check=pytest.raises(ValueError): check
+
+def run_case():
+    with pytest.raises(ValueError):
+        pass
+"""
+        files = {str(check_raises.ALLOWLIST): ALLOWED, "runner.py": source}
+        self.assertEqual(self.run_check(files), [problem("runner.py", 3, "calls pytest.raises")])
+
+    def test_a_default_and_a_body_on_one_line_have_separate_scopes(self) -> None:
+        source = """\
+import pytest
+
+def run_case(check=pytest.raises(ValueError)): return pytest.raises(ValueError)
+"""
+        files = {str(check_raises.ALLOWLIST): ALLOWED, "runner.py": source}
+        self.assertEqual(self.run_check(files), [problem("runner.py", 3, "calls pytest.raises")])
 
     def test_a_stale_entry_fails(self) -> None:
         files = {str(check_raises.ALLOWLIST): ALLOWED, "runner.py": THROUGH_HELPER}

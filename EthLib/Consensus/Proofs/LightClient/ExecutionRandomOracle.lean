@@ -4,15 +4,23 @@ public import EthLib.Consensus.Proofs.LightClient.Execution
 public import EthLib.Serialization.Proofs.Ssz.BranchRandomOracle
 
 /-!
-# Proofs: two execution headers of one body root in the random oracle model
+# Proofs: two execution headers or block hashes of one body root in the random oracle model
 
 An adversary wins with two different execution headers whose branches climb to one body root.
 
 Each branch climbs from node 25, as the light client check does from Capella to Fulu.
 
-At a fork from Deneb, the check climbs so only at a slot from Deneb.
+At a fork from Deneb, a slot from Deneb climbs from the whole header.
+
+An earlier slot from Capella climbs from the header cut to the fields of Capella, also at node 25.
+
+No theorem covers a pair with one header of each kind.
 
 Every hash of the experiment is an oracle call.
+
+From Gloas, two valid headers at one index, with one body root and different block hashes, win.
+
+They win the branch experiment, run with SHA-256 as the node hash.
 
 Source: Bellare and Rogaway, "Random Oracles are Practical", CCS 1993, section 2, "Oracles".
 
@@ -136,17 +144,28 @@ theorem collision_of_extractExecution [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
   · simp only [simulateQ_pure] at hclimbs
     cases hclimbs
 
-/-- The extraction makes the oracle calls of the roots and at most 8 more, one per climbed node.
+/-- An upper bound on the hashes that the root of an execution payload header takes at a fork.
 
-It needs the whole-value extraction to make at most `n` calls on every two headers. -/
-theorem extractExecution_queryBound {n : Nat}
-    (hroots : ∀ first second : ExecutionPayloadHeader preset fork,
-      IsQueryBoundP (extract (SszType.desc (ExecutionPayloadHeader preset fork))
-        (SszType.toValue first) (SszType.toValue second)) (fun _ => True) n)
-    (claim : ExecutionClaim preset fork) :
-    IsQueryBoundP (extractExecution claim) (fun _ => True) (n + 8) := by
+The type has a count at every fork, so the default of 0 is never read. -/
+def headerHashBound (preset : Preset) (fork : Fork) : Nat :=
+  (SszType.desc (ExecutionPayloadHeader preset fork)).hashBound.getD 0
+
+/-- The type of an execution payload header has a count of hashes at every fork.
+
+No field of the header is a progressive list. -/
+theorem hashBound_executionPayloadHeader :
+    (SszType.desc (ExecutionPayloadHeader preset fork)).hashBound =
+      some (headerHashBound preset fork) :=
+  (Option.getD_of_ne_none (Option.ne_none_iff_isSome.mpr (by cases fork <;> rfl)) 0).symm
+
+/-- The extraction makes at most four times the count of the header type in calls, plus 8.
+
+The four counts cover the two roots and their rehashes, and the 8 calls the climbed nodes. -/
+theorem extractExecution_queryBound (claim : ExecutionClaim preset fork) :
+    IsQueryBoundP (extractExecution claim) (fun _ => True)
+      (4 * headerHashBound preset fork + 8) := by
   unfold extractExecution
-  refine (isQueryBoundP_bind (hroots _ _) fun _ _ =>
+  refine (isQueryBoundP_bind (extract_queryBound hashBound_executionPayloadHeader _ _) fun _ _ =>
     isQueryBoundP_bind (n := 2 * Nat.log2 EXECUTION_PAYLOAD_GINDEX) (m := 0) ?_
       fun _ _ => isQueryBoundP_pure _ _ 0).mono (by simp [EXECUTION_PAYLOAD_GINDEX])
   split
@@ -171,20 +190,15 @@ theorem prEvent_executionWins_le [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
 
 /-- The same bound for an adversary of `q` oracle calls and 32 uniform bytes per answer.
 
-A win has probability at most `(q + n + 8)^2 / 2^256`.
-
-It assumes that the whole-value extraction makes at most `n` calls on every two headers. -/
+A win has probability at most `(q + 4 * n + 8)^2 / 2^256`, with `n` the count of the header type. -/
 theorem prEvent_executionWins_le_of_adversary [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
-    {n : Nat}
-    (hroots : ∀ first second : ExecutionPayloadHeader preset fork,
-      IsQueryBoundP (extract (SszType.desc (ExecutionPayloadHeader preset fork))
-        (SszType.toValue first) (SszType.toValue second)) (fun _ => True) n)
     (adversary : OracleComp (unifSpec + HashOracle) (ExecutionClaim preset fork)) {q : Nat}
     (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
     Pr{let z ← (simulateQ HashOracle.romImpl (experimentWith extractExecution adversary)).run ∅}[
-      ExecutionWins z.1] ≤ (q + n + 8 : Nat) * (((q + n + 8 : Nat) : ℝ≥0∞) / 2 ^ 256) := by
-  have bound := prEvent_executionWins_le (Q := q + n + 8) adversary
-    ((experimentWith_queryBound hq (extractExecution_queryBound hroots)).mono (by omega))
+      ExecutionWins z.1] ≤ (q + 4 * headerHashBound preset fork + 8 : Nat) *
+        (((q + 4 * headerHashBound preset fork + 8 : Nat) : ℝ≥0∞) / 2 ^ 256) := by
+  have bound := prEvent_executionWins_le (Q := q + 4 * headerHashBound preset fork + 8) adversary
+    ((experimentWith_queryBound hq extractExecution_queryBound).mono (by omega))
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound
 
@@ -278,5 +292,136 @@ theorem executionWins_of_isValidLightClientHeader [NeZero preset.BYTES_PER_LOGS_
   rw [← sameRoot] at secondClimbs
   exact executionWins_sha256_iff.mpr ⟨differ, _, _, firstRooted, secondRooted, firstClimbs,
     secondClimbs⟩
+
+/-- The claim of the execution experiment at Capella for two headers of a fork from Deneb to Fulu.
+
+It holds the body root of the first header, and each execution header cut to Capella.
+
+Each cut comes with the branch of its header. -/
+def capellaClaim (deneb : .dencun ≤ fork) (beforeGloas : fork < .glamsterdam)
+    (headers : LightClientHeader preset fork × LightClientHeader preset fork) :
+    ExecutionClaim preset .shapella :=
+  ⟨headers.1.beacon.bodyRoot,
+    (headers.1.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).toCapella
+      (Nat.le_trans (by decide) deneb),
+    (headers.1.executionBranch (Nat.le_trans (by decide) deneb)).toList,
+    (headers.2.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).toCapella
+      (Nat.le_trans (by decide) deneb),
+    (headers.2.executionBranch (Nat.le_trans (by decide) deneb)).toList⟩
+
+/-- Two valid headers at slots before Deneb, of one body root and different execution headers, win.
+
+The fork is from Deneb to Fulu, and each slot is from Capella and before Deneb.
+
+The headers keep their fork, and the claim at Capella holds their Capella forms.
+
+The experiment runs with SHA-256 as the node hash. -/
+theorem executionWins_of_isValidLightClientHeader_capella
+    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] {config : Config} (deneb : .dencun ≤ fork)
+    (beforeGloas : fork < .glamsterdam) {first second : LightClientHeader preset fork}
+    (firstValid : isValidLightClientHeader config first = .ok true)
+    (secondValid : isValidLightClientHeader config second = .ok true)
+    -- Each slot is from Capella and before Deneb.
+    (firstStarted : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset first.beacon.slot)
+    (secondStarted : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset second.beacon.slot)
+    (firstEarly : computeEpochAtSlot preset first.beacon.slot < config.DENEB_FORK_EPOCH)
+    (secondEarly : computeEpochAtSlot preset second.beacon.slot < config.DENEB_FORK_EPOCH)
+    (sameRoot : first.beacon.bodyRoot = second.beacon.bodyRoot)
+    (differ : first.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩ ≠
+      second.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩) :
+    ExecutionWins (evalWithAnswerFn sha256Answers
+      (extractExecution (capellaClaim deneb beforeGloas (first, second)))) := by
+  have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) deneb
+  -- Each header climbs from its execution root, which is the root of its Capella form.
+  --
+  -- The Capella form drops both blob gas fields.
+  obtain ⟨firstLeaf, firstRead, firstClimbs⟩ :=
+    isValidLightClientHeader_executionBranch capella beforeGloas firstValid firstStarted
+  obtain ⟨firstRoot, firstRooted, firstExecution⟩ :=
+    getLcExecutionRoot_toCapella capella beforeGloas firstStarted firstEarly
+  rw [firstExecution, Except.ok.injEq] at firstRead
+  subst firstRead
+  obtain ⟨secondLeaf, secondRead, secondClimbs⟩ :=
+    isValidLightClientHeader_executionBranch capella beforeGloas secondValid secondStarted
+  obtain ⟨secondRoot, secondRooted, secondExecution⟩ :=
+    getLcExecutionRoot_toCapella capella beforeGloas secondStarted secondEarly
+  rw [secondExecution, Except.ok.injEq] at secondRead
+  subst secondRead
+  rw [← sameRoot] at secondClimbs
+  -- Before Deneb both blob gas fields are zero.
+  --
+  -- So each execution payload header is the upgrade of its Capella form.
+  --
+  -- Two different execution payload headers therefore have different Capella forms.
+  have cutsDiffer : (first.execution ⟨capella, beforeGloas⟩).toCapella capella ≠
+      (second.execution ⟨capella, beforeGloas⟩).toCapella capella := by
+    intro same
+    apply differ
+    rw [isValidLightClientHeader_eq_upgrade_toCapella deneb beforeGloas firstValid firstEarly,
+      isValidLightClientHeader_eq_upgrade_toCapella deneb beforeGloas secondValid secondEarly, same]
+  exact executionWins_sha256_iff.mpr ⟨cutsDiffer, _, _, firstRooted, secondRooted, firstClimbs,
+    secondClimbs⟩
+
+/-- The bound of the experiment at Capella for an adversary that outputs two light client headers.
+
+The headers are of a fork from Deneb to Fulu, and the claim holds their Capella forms.
+
+A win has probability at most `(q + 4 * n + 8)^2 / 2^256` for at most `q` hash queries.
+
+The oracle cache starts empty, and the adversary's private sampling is not counted.
+
+Here `n` bounds the hashes per root of a Capella header. -/
+theorem prEvent_executionWins_capellaClaim_le [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+    (deneb : .dencun ≤ fork) (beforeGloas : fork < .glamsterdam)
+    (adversary : OracleComp (unifSpec + HashOracle)
+      (LightClientHeader preset fork × LightClientHeader preset fork)) {q : Nat}
+    (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
+    Pr{let z ← (simulateQ HashOracle.romImpl (experimentWith extractExecution
+        (capellaClaim deneb beforeGloas <$> adversary))).run ∅}[
+      ExecutionWins z.1] ≤ (q + 4 * headerHashBound preset .shapella + 8 : Nat) *
+        (((q + 4 * headerHashBound preset .shapella + 8 : Nat) : ℝ≥0∞) / 2 ^ 256) :=
+  -- Cutting the headers makes no oracle call.
+  prEvent_executionWins_le_of_adversary _ (by
+    rw [map_eq_bind_pure_comp]
+    exact (isQueryBoundP_bind hq fun _ _ => isQueryBoundP_pure _ _ 0).mono (by omega))
+
+/-- Two valid headers of a fork from Gloas, with one body root and different block hashes, win.
+
+The branch experiment runs with SHA-256 as the node hash.
+
+Each slot is from Capella, and both slots give one block hash index.
+
+The claim is the two block hashes and their normalized branches, at the depth of that index. -/
+theorem branchWins_of_isValidLightClientHeader {config : Config} (gloas : .glamsterdam ≤ fork)
+    {first second : LightClientHeader preset fork}
+    (firstValid : isValidLightClientHeader config first = .ok true)
+    (secondValid : isValidLightClientHeader config second = .ok true)
+    -- Assume each slot is from Capella.
+    (firstStarted : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset first.beacon.slot)
+    (secondStarted : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset second.beacon.slot)
+    -- Assume both slots give one block hash index.
+    (sameIndex : executionBlockHashGindexAtSlot (preset := preset) config first.beacon.slot =
+      executionBlockHashGindexAtSlot (preset := preset) config second.beacon.slot)
+    -- Assume the two headers have one body root and different block hashes.
+    (sameRoot : first.beacon.bodyRoot = second.beacon.bodyRoot)
+    (differ : first.executionBlockHash gloas ≠ second.executionBlockHash gloas) :
+    BranchWins
+      (Nat.log2 (executionBlockHashGindexAtSlot (preset := preset) config first.beacon.slot))
+      (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
+        (Nat.log2 (executionBlockHashGindexAtSlot (preset := preset) config first.beacon.slot))
+        (normalizedClaim
+          (executionBlockHashGindexAtSlot (preset := preset) config first.beacon.slot)
+          (first.executionBlockHash gloas)
+          (first.executionBranch (Nat.le_trans (by decide) gloas)).toList
+          (second.executionBlockHash gloas)
+          (second.executionBranch (Nat.le_trans (by decide) gloas)).toList)).run := by
+  -- Each header passes the normalized check at the index of its slot.
+  have firstClimbs := isValidLightClientHeader_blockHashBranch gloas firstValid
+    (.inr (.inr firstStarted))
+  have secondClimbs := isValidLightClientHeader_blockHashBranch gloas secondValid
+    (.inr (.inr secondStarted))
+  rw [← sameIndex, ← sameRoot] at secondClimbs
+  exact branchWins_of_isValidNormalizedMerkleBranch
+    (two_le_executionBlockHashGindexAtSlot config _) differ firstClimbs secondClimbs
 
 end EthLib.Consensus

@@ -63,10 +63,10 @@ def extractMultiproofs {m : Type → Type} [Monad m] (hash : ByteArray → m Byt
     --
     -- Extra ones are dropped, and missing ones give no root.
     if opened.length + (Cryptography.Merkle.helpers height opened).length ≤ size then do
-      let firstRoot ← Cryptography.Merkle.verify (fun _ => combineM hash) height opened
+      let firstRoot ← Cryptography.Merkle.multiproofRoot (fun _ => combineM hash) height opened
         (claim.firstLeaves.map fun node => ⟨node.toArray⟩)
         (claim.firstProof.map fun node => ⟨node.toArray⟩)
-      let secondRoot ← Cryptography.Merkle.verify (fun _ => combineM hash) height opened
+      let secondRoot ← Cryptography.Merkle.multiproofRoot (fun _ => combineM hash) height opened
         (claim.secondLeaves.map fun node => ⟨node.toArray⟩)
         (claim.secondProof.map fun node => ⟨node.toArray⟩)
       return ⟨claim, firstRoot, secondRoot⟩
@@ -163,8 +163,8 @@ theorem collision_of_extractMultiproofs {size : Nat} {cache : HashOracle.QueryCa
     obtain ⟨rebuilt₁, cached₁⟩ := rebuild_go_of_replay_queryHash hf hrun₁
     obtain ⟨rebuilt₂, cached₂⟩ := rebuild_go_of_replay_queryHash hf hrun₂
     -- Under the table, the leaves are equal, or the search over the two rebuilds succeeds.
-    rcases Cryptography.Merkle.verify_binding (fun _ => combineM (m := Id) (tableHash f)) unique
-        antichain inside (by simp [hfirst, count]) (by simp [hsecond, count]) rebuilt₁.symm
+    rcases Cryptography.Merkle.multiproofRoot_binding (fun _ => combineM (m := Id) (tableHash f))
+        unique antichain inside (by simp [hfirst, count]) (by simp [hsecond, count]) rebuilt₁.symm
         rebuilt₂.symm with same | found
     · refine absurd (List.map_injective_iff.mpr (fun a b equal => ?_) same) hleaves
       exact Vector.toArray_inj.mp (ByteArray.mk.inj equal)
@@ -215,8 +215,8 @@ theorem extractMultiproofs_queryBound (size : Nat) (claim : MultiproofClaim) :
     · rename_i small
       -- Each rebuild has at most one node given per index and one per helper index.
       have rebuilds : ∀ (leaves proof : List (Vector UInt8 32)),
-          IsQueryBoundP (Cryptography.Merkle.verify (fun _ => combineM queryHash) height opened
-            (leaves.map fun node => ⟨node.toArray⟩) (proof.map fun node => ⟨node.toArray⟩))
+          IsQueryBoundP (Cryptography.Merkle.multiproofRoot (fun _ => combineM queryHash) height
+            opened (leaves.map fun node => ⟨node.toArray⟩) (proof.map fun node => ⟨node.toArray⟩))
             (fun _ => True) (size - 1) := by
         intro leaves proof
         refine (Cryptography.Merkle.RandomOracle.isQueryBoundP_rebuild_go

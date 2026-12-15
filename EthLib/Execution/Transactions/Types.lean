@@ -297,7 +297,7 @@ A frame transaction exists from Hegotá.
 Its `ASSERT` frames exist from the provisional fork.
 
 Its nonce keys decode from Hegotá, and its static rules reject them before the provisional fork. -/
-def fork : Transaction → Fork
+def typeAddedAt : Transaction → Fork
   -- EIP-7906 adds the `ASSERT` mode at the provisional fork.
   | .frame tx => tx.fork
   -- No EIP adds a typed transaction 0, the type of a legacy transaction, so its fork is Frontier.

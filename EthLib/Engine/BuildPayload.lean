@@ -46,7 +46,7 @@ structure BuildChoices where
   targetGasLimit : UInt64
 
 /-- The target gas limit: that of the attributes from Glamsterdam, else the builder's. -/
-def gasTarget (attributes : PayloadAttributes fork) (choices : BuildChoices) : Nat :=
+def targetGasLimitOf (attributes : PayloadAttributes fork) (choices : BuildChoices) : Nat :=
   -- A target below the smallest gas limit, 5000, counts as 5000.
   --
   -- A bid of Gloas takes the same step toward its target, without this floor.
@@ -97,7 +97,7 @@ def buildHeader (config : ChainConfig) (parent : RecentBlock) (parentHash : Hash
     --
     -- From Glamsterdam a bid of Gloas must take the same step, so the choice matches it.
     gasLimit := gasLimitToward (parentGasLimitForCheck parent.fork fork parent.header.gasLimit)
-      (gasTarget attributes choices)
+      (targetGasLimitOf attributes choices)
     gasUsed := 0
     timestamp := BitVec.ofNat 256 timestamp
     -- The builder chooses the extra data.

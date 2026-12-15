@@ -136,7 +136,7 @@ private theorem Kept.exit {i : ValidatorIndex} (ok : initiateValidatorExit confi
     Kept s t := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok ok
   · exact Kept.refl _
-  · obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+  · obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
     have kept := Kept.setValidator set
     exact kept
 
@@ -206,7 +206,7 @@ private theorem Kept.voluntaryExitRequest {pq : .pq ≤ fork} {request : Volunta
 
 private theorem Kept.depositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (ok : processDepositRequest s electra request = .ok t) : Kept s t := by
-  obtain ⟨-, -, -, _, _, _, rfl⟩ := processDepositRequest_ok ok
+  obtain ⟨_, rfl⟩ := processDepositRequest_ok ok
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem Kept.excess {electra : .pectra ≤ fork} {index : ValidatorIndex}
@@ -523,8 +523,8 @@ private theorem kept_attestation {attestation : Attestation preset fork} {parent
     obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
     have flagged : BlockKept s (setEpochParticipation s
         (attestation.data.target.epoch == getCurrentEpoch s) run.updated) := by
-      unfold setEpochParticipation
-      split <;> exact BlockKept.of_eq
+      rw [setEpochParticipation_eq]
+      exact BlockKept.of_eq
     have raised := flagged.trans (Kept.increase run.raisedOk).kept
     rw [run.result_writes]
     exact raised.trans BlockKept.of_eq
@@ -542,19 +542,13 @@ private theorem kept_addValidator {key : Cryptography.Bls.BLSPubkey} {credential
     {extras : DepositExtras}
     (ok : addValidatorToRegistry s key credentials amount extras = .ok t) :
     BlockKept s t := by
-  unfold addValidatorToRegistry at ok
-  split at ok
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, scoresOk, rfl⟩ := ok
-    refine ⟨rfl, rfl, rfl, fun altair i => ?_⟩
-    simp only
-    rw [setOrAppendList_getElem? scoresOk]
-    split
-    · exact .inr rfl
-    · exact .inl rfl
-  · split at ok <;> cases ok
-    exact ⟨rfl, rfl, rfl, fun altair => absurd altair ‹_›⟩
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok ok
+  refine ⟨rfl, rfl, rfl, fun altair i => ?_⟩
+  simp only
+  rw [run.scoresOk altair i]
+  split
+  · exact .inr rfl
+  · exact .inl rfl
 
 /-- A deposit keeps the history and the carry, and from Altair adds at most a zero score. -/
 private theorem kept_deposit {before : fork < .hegota} {deposit : Deposit}

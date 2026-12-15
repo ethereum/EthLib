@@ -158,9 +158,9 @@ theorem refundKept_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     RefundKept evm after := by
   refine .of_keepsPlain (stepRules_keepsPlain.selfdestruct beneficiary refund h) fun _ => ?_
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
   unfold clearedSurplus clearedRefund nonceOrCodeClearedSlots
-  rw [nonceOrCodeSlots_selfdestructTransfer slotsOf_clearedSlots hst]
+  rw [nonceOrCodeSlots_selfdestructTransfer slotsOf_clearedSlots run.stateOk]
   dsimp only
   omega
 
@@ -833,10 +833,8 @@ theorem refund_entered {message : Message fork} {state entry : TransactionState}
       entrySubstate.refundCounter = substate.refundCounter := by
   have hstart : nonceOrCodeClearedSlots (startState fork message state) =
       nonceOrCodeClearedSlots state := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · exact nonceOrCodeSlots_touchAccount slotsOf_clearedSlots _ _
-    · rfl
   rcases h with ⟨-, rfl, rfl⟩ | ⟨-, hm, rfl⟩
   · exact ⟨hstart, rfl⟩
   · exact ⟨(nonceOrCodeSlots_moveEther slotsOf_clearedSlots hm).trans hstart, rfl⟩
@@ -958,15 +956,6 @@ private theorem depositCode_refund {snapshot : TransactionState} {evm after : Ev
   obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
   cases h
   exact .inr ⟨hnone, hnone, rfl, .inr (Base.mapError_ok_iff.mp hst)⟩
-
-/-- From Spurious Dragon, the start of a creation gives its address a nonce. -/
-theorem nonce_prepareCreation (hfork : .spuriousDragon ≤ fork) {target : Address}
-    {state prepared : TransactionState} (hp : prepareCreation fork state target = .ok prepared) :
-    1 ≤ (prepared.getAccount target).nonce := by
-  unfold prepareCreation at hp
-  simp only [show fork ≥ .spuriousDragon from hfork, ↓reduceIte] at hp
-  rw [(TransactionState.getAccount_incrementNonce (Base.mapError_ok_iff.mp hp)).1]
-  exact Nat.succ_le_of_lt (Nat.succ_pos _)
 
 /-- From Spurious Dragon, a creation ends as it should, once its init code ends as a call does. -/
 theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
@@ -1167,7 +1156,7 @@ theorem counterLe_step (hfork : fork < .istanbul) {evm : Evm fork Meter}
       (fun _ ha => Int.le_of_eq (by rw [(approveStep_writes ha).1])) h with
     ⟨-, after, rfl, hsd⟩ | ⟨-, keeps⟩
   · refine T.selfdestructStep (fun _ refund h => ?_) hsd
-    obtain ⟨-, st, -, rfl⟩ := finishSelfdestruct_eq_ok h
+    obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
     exact Int.le_add_of_nonneg_right (Int.natCast_nonneg refund)
   · exact keeps
 

@@ -171,15 +171,10 @@ theorem keepsNonceOrCode_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     KeepsNonceOrCode tx tx' := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (keepsNonceOrCode_moveEther h1).trans (keepsNonceOrCode_setAccountBalance h)
-    · cases h
-      exact keepsNonceOrCode_moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (keepsNonceOrCode_createEther h1).trans (keepsNonceOrCode_setAccountBalance h)
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (keepsNonceOrCode_moveEther h1).trans (keepsNonceOrCode_setAccountBalance h)
+  · exact keepsNonceOrCode_moveEther h1
+  · exact (keepsNonceOrCode_createEther h1).trans (keepsNonceOrCode_setAccountBalance h)
 
 /-- The rise of a nonce keeps each nonce or code. -/
 theorem keepsNonceOrCode_incrementNonce {tx tx' : TransactionState} {address : Address}
@@ -279,14 +274,12 @@ theorem keepsNonceOrCode_setCode_of_ne_empty {tx tx' : TransactionState} {addres
 /-- The start of a creation keeps each nonce or code. -/
 theorem keepsNonceOrCode_prepareCreation {state prepared : TransactionState} {address : Address}
     (h : prepareCreation fork state address = .ok prepared) : KeepsNonceOrCode state prepared := by
-  unfold prepareCreation at h
   -- The wipe of storage and the record of the creation keep every account.
   have h0 : KeepsNonceOrCode state ((state.destroyStorage address).markAccountCreated address) :=
     keepsNonceOrCode_of_getAccountOptional fun _ => rfl
-  split at h
-  · exact h0.trans (keepsNonceOrCode_incrementNonce (Base.mapError_ok_iff.mp h))
-  · cases h
-    exact h0
+  rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
+  · exact h0.trans (keepsNonceOrCode_incrementNonce h)
+  · exact h0
 
 /-- A deposit of code keeps each nonce or code of the snapshot before a creation.
 
@@ -310,8 +303,7 @@ theorem keepsNonceOrCode_depositCode {snapshot : TransactionState} {evm after : 
 /-- The start state of a message keeps each nonce or code. -/
 theorem keepsNonceOrCode_startState (message : Message fork) (state : TransactionState) :
     KeepsNonceOrCode state (startState fork message state) := by
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · -- The start state touches at most the target.
     exact keepsNonceOrCode_touchAccount state message.currentTarget
   · exact .refl _
@@ -331,8 +323,7 @@ The frame must end on the block of the snapshot. -/
 theorem keepsNonceOrCode_rollbackOnError {snapshot : TransactionState} {ended : Evm fork Meter}
     (hk : KeepsNonceOrCode snapshot ended.state) (hp : ended.state.parent = snapshot.parent) :
     KeepsNonceOrCode snapshot (rollbackOnError snapshot ended).state := by
-  unfold rollbackOnError
-  split
+  rcases rollbackOnError_cases snapshot ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   · -- The restored state has the accounts of the snapshot.
     exact (sameWrites_restoreTxState ended.state snapshot).keepsNonceOrCode hp
   · exact hk

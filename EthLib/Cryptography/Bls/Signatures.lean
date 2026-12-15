@@ -193,14 +193,14 @@ def sign (sk : SecretKey) (msg : ByteArray) : Except BlsError BLSSignature := co
 
 /-- Verify a signature under the message tag. -/
 def verify (pk : BLSPubkey) (msg : ByteArray) (sig : BLSSignature) : Bool :=
-  coreVerify (packBytes pk.bytes) msg (packBytes sig) DST
+  coreVerify (bytesOfVector pk.bytes) msg (bytesOfVector sig) DST
 
 /-- Verify an aggregate signature on several messages under the message tag.
 
 The scheme does not require the messages to differ. -/
 def aggregateVerify (pks : Array BLSPubkey) (msgs : Array ByteArray) (sig : BLSSignature) :
     Bool :=
-  coreAggregateVerify (pks.map (packBytes ·.bytes)) msgs (packBytes sig) DST
+  coreAggregateVerify (pks.map (bytesOfVector ·.bytes)) msgs (bytesOfVector sig) DST
 
 /-- The proof of possession `SK * H'(PK)`, with `H'` the hash under the public key tag (§3.3.2).
 
@@ -224,7 +224,7 @@ def popVerify (pk : BLSPubkey) (proof : BLSSignature) : Bool :=
   -- Steps 1 to 9 are those of the core verification.
   --
   -- Step 6 hashes under the public key tag.
-  coreVerify (packBytes pk.bytes) (packBytes pk.bytes) (packBytes proof) POP_DST
+  coreVerify (bytesOfVector pk.bytes) (bytesOfVector pk.bytes) (bytesOfVector proof) POP_DST
 
 /-- Add one validated public key to a running point sum.
 

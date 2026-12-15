@@ -327,7 +327,7 @@ def intrinsicGas (fork : Fork) (sender : Address) (tx : Transaction) : Nat :=
   (intrinsicGasBreakdown fork sender tx).total
 
 /-- The tokens of call data: 1 per zero byte and 4 per nonzero byte. -/
-def tokens (data : ByteArray) : Nat :=
+def calldataTokens (data : ByteArray) : Nat :=
   -- EIP-7623: the tokens are the zero bytes plus 4 times the nonzero bytes.
   zeroBytes data + 4 * (data.size - zeroBytes data)
 
@@ -344,7 +344,7 @@ def floorTokens (fork : Fork) (data : ByteArray) : Nat :=
   -- The 4 per byte reuses the gas price of a token, which is also 4.
   --
   -- Before, the floor counts the tokens of EIP-7623.
-  if fork ≥ .glamsterdam then TX_DATA_TOKEN_STANDARD * data.size else tokens data
+  if fork ≥ .glamsterdam then TX_DATA_TOKEN_STANDARD * data.size else calldataTokens data
 
 /-- The call data floor of a transaction from `sender`, at `fork`.
 
@@ -394,18 +394,21 @@ def checkContents (fork : Fork) : Transaction → Except TransactionError Unit
     else if fork ≥ .fusaka ∧ MAX_BLOBS_PER_TRANSACTION < tx.blobVersionedHashes.length then
       .error (.blobCountExceeded tx.blobVersionedHashes.length)
     -- It fails when the first byte of a versioned hash is not the KZG version `0x01`.
-    else if tx.blobVersionedHashes.any
-        (fun h => h.bytes[0] != Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG) then
-      -- Some hash has the wrong version, so the first such hash has an index below the length.
-      let index := tx.blobVersionedHashes.findIdx
-        (fun h => h.bytes[0] != Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG)
-      .error (.invalidBlobVersionedHash index (tx.blobVersionedHashes.getD index ⟨0⟩))
-    else .ok ()
+    else checkVersions tx.blobVersionedHashes 0
   -- A set code transaction fails without an authorization, as EIP-7702 asks.
   --
   -- A blob or set code transaction always has a recipient here, so a check of it is moot.
   | .setCode tx => if tx.authorizations.isEmpty then .error .emptyAuthorizationList else .ok ()
   | _ => .ok ()
+where
+  /-- Report the first hash with the wrong version and its position, counted from a start. -/
+  checkVersions : List Cryptography.Kzg.VersionedHash → Nat → Except TransactionError Unit
+    | [], _ => .ok ()
+    | hash :: rest, index =>
+      -- EIP-4844 (Execution layer validation) requires the KZG version byte `0x01`.
+      if hash.bytes[0] = Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG then
+        checkVersions rest (index + 1)
+      else .error (.invalidBlobVersionedHash index hash)
 
 /-- The rules of a transaction that a simulation lifts.
 
@@ -491,7 +494,7 @@ def validateTransaction (fork : Fork) (sender : Address) (tx : Transaction)
   -- First at every fork: the type exists at the fork.
   --
   -- Decoding rejects an unknown type too.
-  ensure (tx.fork ≤ fork) (.unsupportedType tx.type)
+  ensure (tx.typeAddedAt ≤ fork) (.unsupportedType tx.type)
   -- A frame transaction has no single call, so none of these rules covers it.
   ensure (tx.isFrame = false) .frameTransaction
   if fork ≥ .glamsterdam then

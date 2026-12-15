@@ -32,7 +32,7 @@ open EthLib.Serialization.Rlp
 /-- A key and a value: a list of exactly two byte strings. -/
 def ofPairItem (item : Item) : Except RlpError (ByteArray × ByteArray) := do
   match ← item.fields 2 with
-  | [key, value] => return (← key.toBytes, ← value.toBytes)
+  | [key, value] => return (← key.toByteString, ← value.toByteString)
   | items => .error (.wrongFieldCount 2 items.length)
 
 /-- The items of the RLP list that `input` encodes, or an error naming `what`. -/
@@ -83,7 +83,7 @@ def verifyProofExport (root : ByteArray) (secured : UInt8) (key proof : ByteArra
     Result ByteArray := do
   let root ← toResult none (Base.exactBytes 32 root fun size =>
     UnreadArgument.mk s!"bad root size: {size}, expected 32")
-  let .ok nodes := (← readList proof "proof").mapM Item.toBytes
+  let .ok nodes := (← readList proof "proof").mapM Item.toByteString
     | rejectArgument none "a node of the proof is not a byte string"
   match ← toResult "proof does not verify"
       (verifyProof Cryptography.Hash.Keccak.keccak256 root (secured != 0) key nodes) with

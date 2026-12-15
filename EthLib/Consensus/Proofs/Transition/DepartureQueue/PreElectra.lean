@@ -96,15 +96,16 @@ theorem validatorChurnLimit_le_cohortCap {fork : Fork} (s : BeaconState preset f
   validatorChurnLimit_le_of_active s limitOk bound ((activeCount_le_size s).trans bounded)
 
 /-- A finite pre-Electra exit is assigned only while its count cohort has room. -/
-private theorem exitQueue_count_room {fork : Fork} {s queued : BeaconState preset fork}
+private theorem exitEpochAndUpdateChurnAtFork_count_room {fork : Fork}
+    {s queued : BeaconState preset fork}
     (early : fork < .pectra) {amount : Gwei} {epoch : Epoch}
-    (ok : exitQueue config s amount = .ok (queued, epoch))
+    (ok : exitEpochAndUpdateChurnAtFork config s amount = .ok (queued, epoch))
     (finite : epoch ≠ FAR_FUTURE_EPOCH) (bound : Nat) (counted : activeCount s ≤ bound) :
     queued = s ∧
       (s.validators.data.toList.filter (·.exitEpoch == epoch)).length <
         max 1 (cohortCap config bound) := by
   have notElectra : ¬ .pectra ≤ fork := Nat.not_le_of_lt early
-  simp only [exitQueue, notElectra, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
+  simp only [exitEpochAndUpdateChurnAtFork, notElectra, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
     Except.ok.injEq, Prod.mk.injEq] at ok
   obtain ⟨placed, scheduled, rfl, rfl⟩ := ok
   obtain ⟨limit, limitOk⟩ := getValidatorChurnLimit_of_exitQueueEpoch scheduled
@@ -276,7 +277,8 @@ private theorem CountCohortStep.exit {f : Fork} {s t : BeaconState preset f}
   · rw [unchanged.2]; exact .refl _ bound
   · have queuedSame : queued = removeValidatorPqRegistration s index := by
       have notElectra : ¬ .pectra ≤ f := Nat.not_le_of_lt early
-      simp only [exitQueue, notElectra, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
+      simp only
+        [exitEpochAndUpdateChurnAtFork, notElectra, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
         Except.ok.injEq, Prod.mk.injEq] at queue
       obtain ⟨_, _, same, _⟩ := queue
       exact same.symm
@@ -297,7 +299,7 @@ private theorem CountCohortStep.exit {f : Fork} {s t : BeaconState preset f}
         omega)
     · intro finite _
       simpa only [List.countP_eq_length_filter] using
-        (exitQueue_count_room early queue finite bound counted).2
+        (exitEpochAndUpdateChurnAtFork_count_room early queue finite bound counted).2
 
 private theorem CountCohortStep.increase {f : Fork} {s t : BeaconState preset f}
     (bound : Nat) {index amount : UInt64} (ok : increaseBalance s index amount = .ok t) :
@@ -376,12 +378,8 @@ private theorem CountedStep.registryEntry {f : Fork} {s t : BeaconState preset f
   simp only [updateRegistryEntry, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨v, found, queued, queue, marked, set, ok⟩ := ok
   have same : queued.exitEpoch = v.exitEpoch ∧ queued.activationEpoch = v.activationEpoch := by
-    unfold queueForActivation at queue
-    split at queue
-    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queue
-      obtain ⟨_, _, rfl⟩ := queue
-      exact ⟨rfl, rfl⟩
-    · cases queue; exact ⟨rfl, rfl⟩
+    obtain ⟨_, rfl, -⟩ := queueForActivation_ok queue
+    exact ⟨rfl, rfl⟩
   -- The queue for activation keeps the activation and exit epochs, so activity is kept.
   have first : CountedStep config bound s marked :=
     ⟨activeStep_setValidatorAt found
@@ -505,7 +503,7 @@ private theorem CountCohortStep.slot {f : Fork} {s t : BeaconState preset f}
       (by simp only [getCurrentEpoch, cachedSlot]; exact Nat.le_refl _)
   have middle :
       CountCohortStep config bound run.cached run.epoched ∧ run.epoched.slot = run.cached.slot := by
-    obtain ⟨_, advanced⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨_, advanced⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame advanced
       -- The epoch pass runs at the cached state, which has the registry and slot of `s`.
       have cachedCount : activeCount run.cached = activeCount s := activeCount_eq_of_activeStep
@@ -539,13 +537,10 @@ private theorem CountCohortStep.preActivation {f : Fork} {s t : BeaconState pres
 private theorem CountCohortStep.excess {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {index : Nat} (bound : Nat)
     (ok : queueCompoundingExcess s electra index = .ok t) : CountCohortStep config bound s t := by
-  unfold queueCompoundingExcess at ok
-  split at ok
-  · split at ok
-    · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp ok)
-      exact .data bound rfl
-    · cases ok; exact .refl _ bound
-  · cases ok; exact .refl _ bound
+  rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
+  · exact .refl _ bound
+  · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queueOk
+    exact .data bound rfl
 
 private theorem CountCohortStep.upgrade {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}} (bound : Nat)
@@ -668,7 +663,7 @@ private theorem pre_electra_charge_step_bounds {g x y : ForkedBeaconState preset
       have capped := shared.effectiveBalance_capped genesis caps
         old (Array.mem_of_getElem? found)
       have notElectra : ¬ .pectra ≤ x.fork := Nat.not_le_of_lt early
-      simp only [withdrawalMaxEffectiveBalance, notElectra, ↓reduceIte] at capped
+      simp only [maxEffectiveBalanceAtFork, notElectra, ↓reduceIte] at capped
       exact ⟨by omega, UInt64.le_iff_toNat_le.mp capped⟩
     · cases added
 

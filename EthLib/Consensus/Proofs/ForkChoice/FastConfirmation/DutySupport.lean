@@ -234,9 +234,10 @@ private theorem blocks_or_justified_covers {Δ : ℕ} (sync : e.Synchronous Δ) 
       swap
       · exact headFits
       have aboveAnchor : anchorBlock.slot ≤ boundary := by
-        obtain ⟨_, _, _, _, _, initial, _, _⟩ := getForkchoiceStore_anchor anchored
+        obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
         have epochs := (e.checkpointsAdvance_of_le w (Nat.zero_le arrival)).2.epoch_le
-        simp only [Execution.world_zero, World.initial, start w receiver, initial] at epochs
+        simp only [Execution.world_zero, World.initial, start w receiver,
+          anchorRun.finalizedCheckpointOk] at epochs
         have floor := computeStartSlotAtEpoch_computeEpochAtSlot (preset := preset) anchorState.slot
         refine UInt64.le_trans (le_computeStartSlotAtEpoch_of_isStartSlotAtEpoch anchorBoundary
           (UInt64.le_of_eq anchorSlot) floor) ?_
@@ -1220,7 +1221,7 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ first time :
     {g : ForkedBeaconState preset} (genesis : Genesis config checks g)
     (pre : Run config checks g ⟨fork, anchorState⟩) (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (early : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ∀ next ∈ config.nextFork fork, ∀ (root : Root) (state : BeaconState preset fork),
+      ∀ next ∈ config.nextConsensusFork fork, ∀ (root : Root) (state : BeaconState preset fork),
       ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (enough : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
@@ -1336,7 +1337,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time
     {g : ForkedBeaconState preset} (genesis : Genesis config checks g)
     (pre : Run config checks g ⟨fork, anchorState⟩) (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (early : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ∀ next ∈ config.nextFork fork, ∀ (root : Root) (state : BeaconState preset fork),
+      ∀ next ∈ config.nextConsensusFork fork, ∀ (root : Root) (state : BeaconState preset fork),
       ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (enough : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →

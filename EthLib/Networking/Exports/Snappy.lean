@@ -48,8 +48,8 @@ def decodeFramesExport (stream : ByteArray) : Result ByteArray :=
 
 /-- The framed stream that holds the data in uncompressed chunks. -/
 @[export eth_snappy_encode_frames_literal]
-def encodeFramesLiteralExport (data : ByteArray) : Result ByteArray :=
-  pure (encodeFramesLiteral data)
+def encodeFramesUncompressedExport (data : ByteArray) : Result ByteArray :=
+  pure (encodeFramesUncompressed data)
 
 /-- The framed stream that holds the data, each chunk compressed when that makes it shorter. -/
 @[export eth_snappy_encode_frames]

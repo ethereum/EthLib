@@ -255,7 +255,7 @@ private theorem processPendingDeposits_pass_writes {electra : .pectra ≤ fork}
       -- The pass reads the next epoch and the churn available.
       liftArith (addChecked (getCurrentEpoch state) 1) = .ok nextEpoch ∧
       -- From Gloas, the churn of deposits is the churn of activations alone.
-      depositChurnLimit config state = .ok churn ∧
+      depositChurnLimitAtFork config state = .ok churn ∧
       -- The churn available is the churn left from the last epoch and the churn of deposits.
       liftArith (addChecked (state.depositBalanceToConsume electra) churn) = .ok available ∧
       -- The pass stops at a deposit that waits for the first slot of the finalized epoch.
@@ -292,7 +292,7 @@ theorem processPendingDeposits_pass {electra : .pectra ≤ fork}
       -- The pass reads the next epoch.
       liftArith (addChecked (getCurrentEpoch state) 1) = .ok nextEpoch ∧
       -- From Gloas, the churn of deposits is the churn of activations alone.
-      depositChurnLimit config state = .ok churn ∧
+      depositChurnLimitAtFork config state = .ok churn ∧
       -- The churn available is the churn left from the last epoch and the churn of deposits.
       liftArith (addChecked (state.depositBalanceToConsume electra) churn) = .ok available ∧
       -- A deposit waits while its slot is after the first slot of the finalized epoch.
@@ -313,6 +313,165 @@ theorem processPendingDeposits_pass {electra : .pectra ≤ fork}
     passed, rfl, pending, carried⟩ := processPendingDeposits_pass_writes computed
   exact ⟨nextEpoch, churn, available, finalizedSlot, pass, next, rate, budget, finalized,
     passed, rfl, rfl, pending, carried⟩
+
+/-- Within the limit, ready deposits to exiting, unwithdrawn validators are postponed. -/
+private theorem passPendingDeposits_prepend_exiting
+    {stop : PendingDeposit → Bool} {nextEpoch : Epoch} {available : Gwei}
+    {count : Nat} {postponed : Array PendingDeposit} {lead tail : List PendingDeposit}
+    {pass : PendingDepositsPass preset fork}
+    (targets : ∀ d ∈ lead, stop d = false ∧
+      depositTargetStatus state nextEpoch d.pubkey = .ok (true, false))
+    (within : count + lead.length ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat)
+    (suffix : (passPendingDeposits config checks stop nextEpoch available state 0
+      (count + lead.length) (postponed ++ lead.toArray) tail).toOption.map Subtype.val =
+        some pass) :
+    (passPendingDeposits config checks stop nextEpoch available state 0 count postponed
+      (lead ++ tail)).toOption.map Subtype.val = some pass := by
+  induction lead generalizing count postponed with
+  | nil =>
+    have emptyRight : postponed ++ ([] : List PendingDeposit).toArray = postponed :=
+      Array.append_empty
+    rw [emptyRight] at suffix
+    simpa only [List.length_nil, Nat.add_zero, List.nil_append] using suffix
+  | cons deposit lead ih =>
+    obtain ⟨ready, target⟩ := targets deposit (List.mem_cons_self ..)
+    have nextCount : count + (deposit :: lead).length = count + 1 + lead.length := by
+      simp only [List.length_cons]
+      omega
+    have pushed : postponed ++ (deposit :: lead).toArray =
+        postponed.push deposit ++ lead.toArray := by
+      apply Array.toList_inj.mp
+      simp only [Array.toList_append, Array.toList_push]
+      simp
+    rw [nextCount] at within
+    rw [nextCount, pushed] at suffix
+    have below : count < preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by omega
+    have continued := ih (count := count + 1) (postponed := postponed.push deposit)
+      (fun d hd => targets d (List.mem_cons_of_mem deposit hd)) within suffix
+    obtain ⟨_, value, agrees⟩ := Option.map_eq_some_iff.mp continued
+    have readSuffix := toOption_eq_some value
+    change (passPendingDeposits config checks stop nextEpoch available state 0 count postponed
+      (deposit :: (lead ++ tail))).toOption.map Subtype.val = some pass
+    unfold passPendingDeposits
+    simp only [bind, Except.bind, pure, Except.pure]
+    rw [ite_eq_right (by simp [ready, Nat.not_le.mpr below])]
+    simp [liftAccessor, Except.mapError, target, readSuffix, agrees, Except.toOption]
+
+/-- A deposit beyond the churn stops the pass after a postponed prefix shorter than the limit.
+
+The epoch credits nothing and moves the prefix behind the rest of the queue.
+
+It carries over all the churn available. -/
+theorem processPendingDeposits_carries_available_of_exiting_prefix_below_limit
+    {electra : .pectra ≤ fork} {lead tail : List PendingDeposit} {deposit : PendingDeposit}
+    {finalizedSlot : Slot} {churn available : Gwei}
+    (computed : processPendingDeposits config checks state electra = .ok after)
+    (queue : (state.pendingDeposits electra).data.toList = lead ++ deposit :: tail)
+    (below : lead.length < preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat)
+    -- The slot is the first slot of the finalized epoch.
+    (start : computeStartSlotAtEpoch preset state.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- Each deposit of the prefix does not wait, and its validator exits and is not withdrawn.
+    (exiting : ∀ d ∈ lead, depositWaits state finalizedSlot d = false ∧
+      depositTargetStatus state (getCurrentEpoch state + 1) d.pubkey = .ok (true, false))
+    -- The next deposit does not wait, and no validator of its key exits or is withdrawn.
+    (ready : depositWaits state finalizedSlot deposit = false)
+    (active : depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey =
+      .ok (false, false))
+    -- The churn available is the churn left from the last epoch and the churn of deposits.
+    (rate : depositChurnLimitAtFork config state = .ok churn)
+    (budget : addChecked (state.depositBalanceToConsume electra) churn = .ok available)
+    (exceeds : available < deposit.amount) :
+    ∃ pending,
+      -- Only the queue and the churn carried over change.
+      after = { state with
+        pendingDeposits := fun _ => pending, depositBalanceToConsume := fun _ => available } ∧
+      pending.data = (deposit :: tail).toArray ++ lead.toArray := by
+  obtain ⟨nextEpoch, readChurn, readAvailable, readSlot, pass, pending, carried, next, readRate,
+    readBudget, finalized, passed, shape, queued, carriedEq⟩ :=
+    processPendingDeposits_pass_writes computed
+  -- The values that the step reads are those of the hypotheses.
+  rw [liftArith, mapError_ok_iff, addChecked_ok_iff] at next
+  obtain rfl : nextEpoch = getCurrentEpoch state + 1 :=
+    UInt64.toNat_inj.mp (next.2.trans (toNat_add_of_lt next.1).symm)
+  obtain rfl : finalizedSlot = readSlot :=
+    Except.ok.inj (start.symm.trans (mapError_ok_iff.mp finalized))
+  obtain rfl : churn = readChurn := Except.ok.inj (rate.symm.trans readRate)
+  obtain rfl : available = readAvailable :=
+    Except.ok.inj (budget.symm.trans (mapError_ok_iff.mp readBudget))
+  have stopped : (passPendingDeposits config checks (depositWaits state finalizedSlot)
+      (getCurrentEpoch state + 1) available state 0 lead.length lead.toArray
+        (deposit :: tail)).toOption.map Subtype.val =
+        some ⟨state, deposit :: tail, lead.toArray, 0, true⟩ := by
+    unfold passPendingDeposits
+    simp only [bind, Except.bind, pure, Except.pure]
+    rw [ite_eq_right (by simp [ready, Nat.not_le.mpr below])]
+    simp [liftAccessor, liftArith, Except.mapError, active, addChecked_zero_left, exceeds,
+      Except.toOption]
+  have known := passPendingDeposits_prepend_exiting (config := config) (checks := checks)
+    (available := available) (tail := deposit :: tail)
+    (count := 0) (postponed := #[]) (pass := ⟨state, deposit :: tail, lead.toArray, 0, true⟩)
+    exiting (by simpa using Nat.le_of_lt below)
+    (by
+      rw [show #[] ++ lead.toArray = lead.toArray from Array.empty_append, Nat.zero_add]
+      exact stopped)
+  have readPass := congrArg (fun e => e.toOption.map Subtype.val) passed
+  have sameQueue := congrArg (fun deposits => (passPendingDeposits config checks
+    (depositWaits state finalizedSlot) (getCurrentEpoch state + 1) available state 0 0 #[]
+      deposits).toOption.map Subtype.val) queue
+  have same := Option.some.inj (readPass.symm.trans (sameQueue.trans known))
+  have all : carried = available := UInt64.toNat_inj.mp (by simpa [same] using carriedEq)
+  exact ⟨pending, by rw [shape, same, all], by rw [queued, same]⟩
+
+/-- After exactly the per-epoch limit of postponed deposits, the epoch credits nothing.
+
+The epoch moves the prefix behind the rest of the queue and carries over no churn. -/
+theorem processPendingDeposits_carries_zero_of_exiting_prefix_at_limit
+    {electra : .pectra ≤ fork} {lead tail : List PendingDeposit} {finalizedSlot : Slot}
+    (computed : processPendingDeposits config checks state electra = .ok after)
+    (queue : (state.pendingDeposits electra).data.toList = lead ++ tail)
+    (limit : lead.length = preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat)
+    -- The slot is the first slot of the finalized epoch.
+    (start : computeStartSlotAtEpoch preset state.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- Each deposit of the prefix does not wait, and its validator exits and is not withdrawn.
+    (exiting : ∀ d ∈ lead, depositWaits state finalizedSlot d = false ∧
+      depositTargetStatus state (getCurrentEpoch state + 1) d.pubkey = .ok (true, false)) :
+    ∃ pending,
+      -- Only the queue and the churn carried over change, and none carries over.
+      after = { state with
+        pendingDeposits := fun _ => pending, depositBalanceToConsume := fun _ => 0 } ∧
+      pending.data = tail.toArray ++ lead.toArray := by
+  obtain ⟨nextEpoch, _, available, readSlot, pass, pending, carried, next, _, _, finalized,
+    passed, shape, queued, carriedEq⟩ := processPendingDeposits_pass_writes computed
+  -- The values that the step reads are those of the hypotheses.
+  rw [liftArith, mapError_ok_iff, addChecked_ok_iff] at next
+  obtain rfl : nextEpoch = getCurrentEpoch state + 1 :=
+    UInt64.toNat_inj.mp (next.2.trans (toNat_add_of_lt next.1).symm)
+  obtain rfl : finalizedSlot = readSlot :=
+    Except.ok.inj (start.symm.trans (mapError_ok_iff.mp finalized))
+  -- The pass postpones the whole prefix, then stops at the limit or at the end of the queue.
+  have stopped : (passPendingDeposits config checks (depositWaits state finalizedSlot)
+      (getCurrentEpoch state + 1) available state 0 lead.length lead.toArray tail).toOption.map
+        Subtype.val = some ⟨state, tail, lead.toArray, 0, false⟩ := by
+    cases tail with
+    | nil => rfl
+    | cons _ _ =>
+      unfold passPendingDeposits
+      simp only [bind, Except.bind, pure, Except.pure]
+      rw [ite_eq_left (by simp [limit])]
+      rfl
+  have known := passPendingDeposits_prepend_exiting (config := config) (checks := checks)
+    (available := available) (tail := tail) (count := 0) (postponed := #[])
+    (pass := ⟨state, tail, lead.toArray, 0, false⟩) exiting (by omega)
+    (by
+      rw [show #[] ++ lead.toArray = lead.toArray from Array.empty_append, Nat.zero_add]
+      exact stopped)
+  have readPass := congrArg (fun e => e.toOption.map Subtype.val) passed
+  have sameQueue := congrArg (fun deposits => (passPendingDeposits config checks
+    (depositWaits state finalizedSlot) (getCurrentEpoch state + 1) available state 0 0 #[]
+      deposits).toOption.map Subtype.val) queue
+  have same := Option.some.inj (readPass.symm.trans (sameQueue.trans known))
+  have none : carried = 0 := UInt64.toNat_inj.mp (by simpa [same] using carriedEq)
+  exact ⟨pending, by rw [shape, same, none], by rw [queued, same]⟩
 
 /-- The pending deposits of an epoch leave a queue at most as long as before. -/
 theorem processPendingDeposits_size_le {electra : .pectra ≤ fork}
@@ -758,14 +917,8 @@ theorem addValidatorToRegistry_pendingConsolidations {pubkey : Cryptography.Bls.
     {extras : DepositExtras}
     (computed : addValidatorToRegistry state pubkey credentials amount extras = .ok after) :
     after.pendingConsolidations = state.pendingConsolidations := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, bind_ok_iff, liftAccessor_ok,
-      pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    rfl
-  · split at computed <;> cases computed
-    rfl
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok computed
+  rfl
 
 /-- A pending deposit keeps the pending consolidations. -/
 theorem applyPendingDeposit_pendingConsolidations {deposit : PendingDeposit}
@@ -794,14 +947,8 @@ theorem addValidatorToRegistry_history {pubkey : Cryptography.Bls.BLSPubkey}
     (computed : addValidatorToRegistry state pubkey credentials amount extras = .ok after) :
     after.slashings = state.slashings ∧ after.historicalRoots = state.historicalRoots ∧
       after.historicalSummaries = state.historicalSummaries := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, bind_ok_iff, liftAccessor_ok,
-      pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    exact ⟨rfl, rfl, rfl⟩
-  · split at computed <;> cases computed
-    exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok computed
+  exact ⟨rfl, rfl, rfl⟩
 
 /-- A pending deposit keeps the slashed balances and the historical roots.
 
@@ -1018,5 +1165,173 @@ theorem processPendingDeposits_finalized {electra : .pectra ≤ fork} {finalized
   simp only [List.count_append] at fewer before
   have bound := facts.movedSublist.count_le deposit
   exact depositWaits_eq_false_iff.mp (facts.noneStop deposit (List.count_pos_iff.mp (by omega)))
+
+/-- A ready deposit to a target that neither exits nor is withdrawn, with no churn taken yet.
+
+When it fits in the churn available, the pass applies it and goes on with the rest. -/
+private theorem passPendingDeposits_apply_head_of_fits {stop : PendingDeposit → Bool}
+    {nextEpoch : Epoch} {available : Gwei}
+    {t : BeaconState preset fork} {d : PendingDeposit} {rest deposits : List PendingDeposit} {p}
+    (ready : stop d = false) (room : 0 < preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat)
+    (status : depositTargetStatus t nextEpoch d.pubkey = .ok (false, false))
+    (fits : ¬ available < d.amount) (head : deposits = d :: rest)
+    (passed : passPendingDeposits config checks stop nextEpoch available t 0 0 #[] deposits =
+      .ok p) :
+    ∃ v p', applyPendingDeposit config checks t d = .ok v ∧
+      passPendingDeposits config checks stop nextEpoch available v d.amount 1 #[] rest = .ok p' ∧
+      p.1 = p'.1 := by
+  have room' : ¬ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ≤ 0 := by omega
+  subst deposits
+  rw [passPendingDeposits] at passed
+  cases applied : applyPendingDeposit config checks t d with
+  | error =>
+    simp only [ready, room', decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
+      liftAccessor, liftArith, status, addChecked_zero_left, Except.mapError, bind,
+      Except.bind, fits, applied, reduceCtorEq] at passed
+  | ok v =>
+    cases later :
+        passPendingDeposits config checks stop nextEpoch available v d.amount 1 #[] rest with
+    | error =>
+      simp only [ready, room', decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
+        liftAccessor, liftArith, status, addChecked_zero_left, Except.mapError, bind,
+        Except.bind, fits, applied, Nat.zero_add, later, reduceCtorEq] at passed
+    | ok p' =>
+      simp only [ready, room', decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
+        liftAccessor, liftArith, status, addChecked_zero_left, Except.mapError, bind,
+        Except.bind, fits, applied, Nat.zero_add, later, pure, Except.pure, Except.ok.injEq]
+        at passed
+      exact ⟨v, p', rfl, later, congrArg Subtype.val passed.symm⟩
+
+/-- A ready queue of one deposit to a target that neither exits nor is withdrawn.
+
+When it fits in the churn available, the pass applies it and reaches the end of the queue. -/
+private theorem passPendingDeposits_single_of_fits {stop : PendingDeposit → Bool}
+    {nextEpoch : Epoch} {available : Gwei}
+    {t v : BeaconState preset fork} {d : PendingDeposit} {deposits : List PendingDeposit}
+    (ready : stop d = false) (room : 0 < preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat)
+    (status : depositTargetStatus t nextEpoch d.pubkey = .ok (false, false))
+    (fits : ¬ available < d.amount) (applied : applyPendingDeposit config checks t d = .ok v)
+    (alone : deposits = [d]) :
+    passPendingDeposits config checks stop nextEpoch available t 0 0 #[] deposits =
+      .ok ⟨⟨v, [], #[], d.amount, false⟩, (by simp [alone])⟩ := by
+  have room' : ¬ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ≤ 0 := by omega
+  subst deposits
+  rw [passPendingDeposits]
+  simp only [ready, room', decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
+    liftAccessor, liftArith, status, addChecked_zero_left, Except.mapError, bind,
+    Except.bind, fits, pure, Except.pure, applied, passPendingDeposits]
+
+/-- The pending deposits overflow when the churn carried and the churn of deposits reach `2^64`. -/
+theorem processPendingDeposits_eq_error_of_available_overflow {electra : .pectra ≤ fork}
+    {churn : Gwei}
+    (rate : depositChurnLimitAtFork config state = .ok churn)
+    (overflow : 2 ^ 64 ≤ (state.depositBalanceToConsume electra).toNat + churn.toNat) :
+    processPendingDeposits config checks state electra =
+      .error (.accessor (.arith .overflow)) := by
+  have over : addChecked (state.depositBalanceToConsume electra) churn = .error .overflow :=
+    addChecked_error_iff.mpr ⟨rfl, overflow⟩
+  unfold processPendingDeposits
+  -- The next epoch overflows first, or it fits and the churn available overflows.
+  cases next : addChecked (getCurrentEpoch state) 1 with
+  | error fault =>
+    obtain ⟨rfl, -⟩ := addChecked_error_iff.mp next
+    simp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind]
+  | ok _ => simp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, rate, over]
+
+/-- When an epoch succeeds, a ready deposit at the front that fits in the churn leaves the queue.
+
+No validator has its key, or the first one with it neither exits nor is withdrawn.
+
+Applying the deposit to the state before the epoch succeeds.
+
+Fewer copies of the deposit remain in the queue. -/
+theorem processPendingDeposits_count_lt_of_head_fits {electra : .pectra ≤ fork}
+    {deposit : PendingDeposit} {rest : List PendingDeposit} {churn : Gwei}
+    {finalizedSlot : Slot}
+    (computed : processPendingDeposits config checks state electra = .ok after)
+    (queue : (state.pendingDeposits electra).data.toList = deposit :: rest)
+    -- The epoch reads at least one deposit.
+    (room : 0 < preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat)
+    -- The slot is the first slot of the finalized epoch.
+    (start : computeStartSlotAtEpoch preset state.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The deposit does not wait.
+    --
+    -- No validator has its key, or the first one with it neither exits nor is withdrawn.
+    (ready : depositWaits state finalizedSlot deposit = false)
+    (active : depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey =
+      .ok (false, false))
+    -- The deposit fits in the churn carried and the churn of deposits.
+    (rate : depositChurnLimitAtFork config state = .ok churn)
+    (fits : deposit.amount.toNat ≤ (state.depositBalanceToConsume electra).toNat + churn.toNat) :
+    (∃ applied, applyPendingDeposit config checks state deposit = .ok applied) ∧
+      (after.pendingDeposits electra).data.toList.count deposit <
+        (state.pendingDeposits electra).data.toList.count deposit := by
+  obtain ⟨nextEpoch, readChurn, available, readSlot, pass, next, readRate, budget, finalized,
+    passed, -, -, queued, -⟩ := processPendingDeposits_pass computed
+  -- The values that the step reads are those of the hypotheses.
+  rw [liftArith, mapError_ok_iff, addChecked_ok_iff] at next
+  obtain rfl : nextEpoch = getCurrentEpoch state + 1 :=
+    UInt64.toNat_inj.mp (next.2.trans (toNat_add_of_lt next.1).symm)
+  obtain rfl : readChurn = churn := Except.ok.inj (readRate.symm.trans rate)
+  obtain rfl : readSlot = finalizedSlot :=
+    Except.ok.inj ((mapError_ok_iff.mp finalized).symm.trans start)
+  have added := (addChecked_ok_iff.mp (mapError_ok_iff.mp budget)).2
+  have within : ¬ available < deposit.amount := by
+    rw [UInt64.lt_iff_toNat_lt]
+    omega
+  obtain ⟨applied, later, computedApplied, computedLater, same⟩ :=
+    passPendingDeposits_apply_head_of_fits ready room active within queue passed
+  refine ⟨⟨applied, computedApplied⟩, ?_⟩
+  -- The rest of the pass moves no more copies of the deposit than the rest of the queue holds.
+  obtain ⟨_, _, _, facts⟩ := passPendingDeposits_applied computedLater
+  have bound := facts.movedSublist.count_le deposit
+  have split := congrArg (List.count deposit) facts.split
+  rw [queued, same, queue]
+  simp only [Array.toList_append, facts.pushed, List.nil_append, List.count_append,
+    List.count_cons_self] at split ⊢
+  omega
+
+/-- A queue of one ready deposit that fits in the churn available ends empty.
+
+No validator has its key, or the first one with it neither exits nor is withdrawn.
+
+The epoch is the deposit applied, with no churn carried over. -/
+theorem processPendingDeposits_eq_of_single_fits {electra : .pectra ≤ fork}
+    {deposit : PendingDeposit} {churn : Gwei} {finalizedSlot : Slot}
+    {applied : BeaconState preset fork}
+    -- The next epoch fits in 64 bits.
+    (next : (getCurrentEpoch state).toNat + 1 < 2 ^ 64)
+    (queue : (state.pendingDeposits electra).data.toList = [deposit])
+    -- The epoch reads at least one deposit.
+    (room : 0 < preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat)
+    -- The slot is the first slot of the finalized epoch.
+    (start : computeStartSlotAtEpoch preset state.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The deposit does not wait.
+    --
+    -- No validator has its key, or the first one with it neither exits nor is withdrawn.
+    (ready : depositWaits state finalizedSlot deposit = false)
+    (active : depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey =
+      .ok (false, false))
+    -- The deposit fits in the churn carried and the churn of deposits.
+    --
+    -- Their sum is below `2^64`.
+    (rate : depositChurnLimitAtFork config state = .ok churn)
+    (fits : deposit.amount.toNat ≤ (state.depositBalanceToConsume electra).toNat + churn.toNat)
+    (sum : (state.depositBalanceToConsume electra).toNat + churn.toNat < 2 ^ 64)
+    (applies : applyPendingDeposit config checks state deposit = .ok applied) :
+    ∃ pending : PendingDeposits preset fork, pending.data = #[] ∧
+      processPendingDeposits config checks state electra =
+        .ok { applied with
+          pendingDeposits := fun _ => pending, depositBalanceToConsume := fun _ => 0 } := by
+  have within : ¬ state.depositBalanceToConsume electra + churn < deposit.amount := by
+    rw [UInt64.lt_iff_toNat_lt, toNat_add_of_lt sum]
+    omega
+  -- The pass applies the deposit, takes its amount of churn and reaches the end of the queue.
+  have passed := passPendingDeposits_single_of_fits ready room active within applies queue
+  unfold processPendingDeposits
+  simp only [liftAccessor, liftArith, addChecked_of_lt (b := 1) next, rate, addChecked_of_lt sum,
+    start, Except.mapError, bind, Except.bind, passed, Bool.false_eq_true, ↓reduceIte, pure,
+    Except.pure]
+  exact ⟨_, rfl, rfl⟩
 
 end EthLib.Consensus

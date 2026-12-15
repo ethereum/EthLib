@@ -159,7 +159,7 @@ def forkAfter (r : BlockRecord) (config : ChainConfig) (time : Nat) : Fork :=
   | none => r.fork
 
 /-- The fork of the block after a block in which a submission is checked, one second later. -/
-def nextFork (r : BlockRecord) (config : ChainConfig) : Fork :=
+def submissionFork (r : BlockRecord) (config : ChainConfig) : Fork :=
   -- A child has the next number and comes a second later at least.
   --
   -- A submission takes that earliest time.
@@ -168,7 +168,7 @@ def nextFork (r : BlockRecord) (config : ChainConfig) : Fork :=
 /-- The fork that the fee history gives the block after a block.
 
 It is the fork at the next number and at the time of the block itself. -/
-def historyFork (r : BlockRecord) (config : ChainConfig) : Fork :=
+def feeHistoryFork (r : BlockRecord) (config : ChainConfig) : Fork :=
   -- The source derives the entries of the next block from the newest block alone.
   --
   -- The time of the next block is not known from it, so EthLib takes the time of the newest block.
@@ -183,7 +183,7 @@ def historyFork (r : BlockRecord) (config : ChainConfig) : Fork :=
 The rule gives the initial base fee to the first London block. -/
 def nextBaseFee (r : BlockRecord) (config : ChainConfig) : Nat :=
   -- The base fee of EIP-1559 for the child, the initial one at the first London block.
-  if .london ≤ r.historyFork config then expectedBaseFeeAcross r.block.header else 0
+  if .london ≤ r.feeHistoryFork config then expectedBaseFeeAcross r.block.header else 0
 
 /-- The base fee per blob gas of the block after a block, or 0 before Dencun.
 
@@ -191,7 +191,7 @@ It is that of the excess blob gas that the header rule gives to that block, unde
 
 The blob schedule is that of the chain at the next number and at the time of the block. -/
 def nextBlobBaseFee (r : BlockRecord) (config : ChainConfig) : Nat :=
-  let fork := r.historyFork config
+  let fork := r.feeHistoryFork config
   -- The blob schedule at the time of the newest block, as for its fork.
   --
   -- When the schedule changes at the next block, the result differs from the fee of that block.

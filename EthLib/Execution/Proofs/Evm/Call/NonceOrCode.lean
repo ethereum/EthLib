@@ -42,8 +42,8 @@ theorem stepRules_keepsNonceOrCode :
   tstore _ _ _ := keepsNonceOrCode_of_getAccountOptional fun _ => rfl
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := by
-    obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-    exact keepsNonceOrCode_selfdestructTransfer hst
+    obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+    exact keepsNonceOrCode_selfdestructTransfer run.stateOk
   incrementNonce _ _ _ h := keepsNonceOrCode_incrementNonce h
   selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
@@ -74,11 +74,7 @@ private theorem keepsNonceOrCode_depositCode_of_prepared (hfork : .spuriousDrago
   -- From Spurious Dragon, a creation raises the nonce of its address to 1 before it deposits code.
   --
   -- So the address of the creation has a positive nonce once prepared.
-  have hnonce : 1 ≤ (prepared.getAccount address).nonce := by
-    unfold prepareCreation at hp
-    simp only [show fork ≥ .spuriousDragon from hfork, ↓reduceIte] at hp
-    rw [(TransactionState.getAccount_incrementNonce (Base.mapError_ok_iff.mp hp)).1]
-    exact Nat.succ_le_of_lt (Nat.succ_pos _)
+  have hnonce : 1 ≤ (prepared.getAccount address).nonce := nonce_prepareCreation hfork hp
   -- So the code it deposits, even empty code, leaves a nonce at the address.
   --
   -- The frame keeps that nonce, so the deposit keeps each nonce or code of the state before.

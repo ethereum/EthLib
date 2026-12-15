@@ -60,7 +60,7 @@ def bootstrapFor (config : Config) (fork : Fork) (store : Store preset) (root : 
   match store.blocks[root]?, store.blockState? fork root with
   | some forked, some state =>
     -- EthLib's choice: a block whose slot is of another fork in the schedule gives code 404.
-    if config.forkAtEpoch (computeEpochAtSlot preset forked.slot) ≠ fork then
+    if config.consensusForkAtEpoch (computeEpochAtSlot preset forked.slot) ≠ fork then
       .error (noBootstrap root)
     else
     -- So does a block held at another fork.
@@ -220,7 +220,7 @@ def checkUpdateFork (config : Config) (update : LightClientUpdate preset fork) :
   -- The source: the genesis fork version has no update type.
   unless .altair ≤ fork do throw (.forkNotSpecified fork)
   -- The fork of the update is the fork that its context epoch selects.
-  let expected := config.forkAtEpoch (contextEpoch update)
+  let expected := config.consensusForkAtEpoch (contextEpoch update)
   unless fork = expected do throw (.forkMismatch fork expected)
 
 /-- The SSZ chunk of an update: the length of the rest, the fork digest, then the update. -/

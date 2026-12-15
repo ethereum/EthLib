@@ -117,7 +117,7 @@ theorem exit_origin {x u : ForkedBeaconState preset} (head : Run config checks x
       Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
     have read := Array.getElem?_eq_getElem arrived
     have pending :=
-      (step.new_validators_unassigned_any_fork earlyN i _ (Nat.le_of_not_lt absent) read).2
+      (step.new_validators_unassigned earlyN i _ (Nat.le_of_not_lt absent) read).2
     obtain ⟨c, member, index, epoch⟩ :=
       post.departure_charge_of_assigned i _ v read found pending assigned (.of_lt_pq early)
     refine .inr ⟨c, ?_, index, epoch⟩

@@ -118,7 +118,7 @@ private theorem epoch_fall {f : Fork} {c t : BeaconState preset f}
     (matched : BalancesMatch c) (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {i : ℕ} {old : Validator} (found : c.validators.data[i]? = some old)
     (active : isActiveAt c (getCurrentEpoch c) i = true) (unslashed : old.slashed = false)
-    (capped : old.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset f old) :
+    (capped : old.effectiveBalance ≤ maxEffectiveBalanceAtFork preset f old) :
     ∃ justified scored rewarded : BeaconState preset f,
       processJustificationAndFinalization config c = .ok justified ∧
       EpochStage.Edge config checks .inactivity justified scored ∧
@@ -324,7 +324,7 @@ private theorem epoch_fall {f : Fork} {c t : BeaconState preset f}
       exact (Array.getElem?_eq_some_iff.mp atSettled).1)⟩
   obtain ⟨effective, atUpdated, effectiveOk⟩ :=
     processEffectiveBalanceUpdates_effectiveBalance_eq updatedEq atSettled owned
-  rw [sameKept.2.1, withdrawalMaxEffectiveBalance_of_credentials sameKept.2.2.1] at effectiveOk
+  rw [sameKept.2.1, maxEffectiveBalanceAtFork_of_credentials sameKept.2.2.1] at effectiveOk
   have fall := updatedEffectiveBalance_fall bands capped effectiveOk
   have effectiveT : effectiveAt ⟨f, t⟩ i = effective.toNat := by
     simp [effectiveAt, tailSame, atUpdated]
@@ -357,7 +357,7 @@ private theorem crossing_fall {z z' : ForkedBeaconState preset}
     {i : ℕ} {old : Validator} (found : z.state.validators.data[i]? = some old)
     (active : isActiveAt z.state (getCurrentEpoch z.state) i = true)
     (unslashed : old.slashed = false)
-    (capped : old.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset z.fork old) :
+    (capped : old.effectiveBalance ≤ maxEffectiveBalanceAtFork preset z.fork old) :
     ∃ cached justified scored rewarded : BeaconState preset z.fork,
       processSlot z.state = .ok cached ∧
       processJustificationAndFinalization config cached = .ok justified ∧
@@ -371,7 +371,7 @@ private theorem crossing_fall {z z' : ForkedBeaconState preset}
   have slotAfter : z'.state.slot = run.next := by
     rw [processUpgrades_slot upgraded, advancedEq]
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
-  obtain ⟨_, epochedOk⟩ | ⟨inside, _⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨inside, _⟩ := processEpochIfLastSlot_cases run.epochedOk
   swap
   · have same := nextSlot_epoch_of_inside run.next_toNat inside
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, slotAfter] at next
@@ -821,7 +821,7 @@ private theorem parent_floor {f : Fork} {s parented t : BeaconState preset f}
     (life : RegistryLifecycle parented t)
     {v : ValidatorIndex} {val : Validator} (found : s.validators.data[v.toNat]? = some val)
     (later : getCurrentEpoch s < val.withdrawableEpoch)
-    (capped : val.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset f val)
+    (capped : val.effectiveBalance ≤ maxEffectiveBalanceAtFork preset f val)
     (exiting : ∀ w, t.validators.data[v.toNat]? = some w → getCurrentEpoch s < w.exitEpoch) :
     ∃ wp, parented.validators.data[v.toNat]? = some wp ∧
       -- Its record keeps its effective balance.
@@ -829,7 +829,7 @@ private theorem parent_floor {f : Fork} {s parented t : BeaconState preset f}
       -- It still cannot withdraw in full when a later state of the epoch has it exiting later.
       getCurrentEpoch s < wp.withdrawableEpoch ∧
       -- Its record stays within its own largest effective balance.
-      wp.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset f wp ∧
+      wp.effectiveBalance ≤ maxEffectiveBalanceAtFork preset f wp ∧
       min (actualBalanceAt ⟨f, s⟩ v.toNat) val.effectiveBalance.toNat ≤
         actualBalanceAt ⟨f, parented⟩ v.toNat := by
   have electra : .pectra ≤ f := Nat.le_trans (by decide) gloas
@@ -863,9 +863,9 @@ private theorem parent_floor {f : Fork} {s parented t : BeaconState preset f}
     subst wp'
     have lowered := ledger.lowered v converted (Finset.notMem_empty v)
     have small : val.effectiveBalance ≤ preset.MIN_ACTIVATION_BALANCE := by
-      simpa [withdrawalMaxEffectiveBalance, electra, getMaxEffectiveBalance, fresh] using capped
+      simpa [maxEffectiveBalanceAtFork, electra, getMaxEffectiveBalance, fresh] using capped
     refine ⟨wp, foundP, effP, laterP, ?_, ?_⟩
-    · simp only [withdrawalMaxEffectiveBalance, electra, ↓reduceIte, getMaxEffectiveBalance,
+    · simp only [maxEffectiveBalanceAtFork, electra, ↓reduceIte, getMaxEffectiveBalance,
         switched]
       rw [effP]
       exact UInt64.le_trans small compounding
@@ -877,7 +877,7 @@ private theorem parent_floor {f : Fork} {s parented t : BeaconState preset f}
     rw [foundP, Option.some.injEq] at foundP'
     subst wp'
     refine ⟨wp, foundP, effP, laterP, ?_, ?_⟩
-    · simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance, sameCredential] at capped ⊢
+    · simp only [maxEffectiveBalanceAtFork, getMaxEffectiveBalance, sameCredential] at capped ⊢
       rw [effP]
       exact capped
     · simp only [Pi.zero_apply, Nat.add_zero] at down
@@ -988,7 +988,7 @@ private theorem block_floor {f : Fork}
     {v : ValidatorIndex} {val : Validator} (found : s.validators.data[v.toNat]? = some val)
     (later : getCurrentEpoch s < val.withdrawableEpoch)
     -- Its effective balance is within its largest.
-    (capped : val.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset f val)
+    (capped : val.effectiveBalance ≤ maxEffectiveBalanceAtFork preset f val)
     -- It exits after the epoch.
     (exiting : ∀ w, t.validators.data[v.toNat]? = some w → getCurrentEpoch s < w.exitEpoch)
     -- It stays unslashed.
@@ -1046,7 +1046,7 @@ private theorem block_floor {f : Fork}
       run.input.parented.validators.data[v.toNat]? = some wp ∧
       wp.effectiveBalance = val.effectiveBalance ∧
       getCurrentEpoch s < wp.withdrawableEpoch ∧
-      wp.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset f wp ∧
+      wp.effectiveBalance ≤ maxEffectiveBalanceAtFork preset f wp ∧
       min (actualBalanceAt ⟨f, s⟩ v.toNat) val.effectiveBalance.toNat ≤
         actualBalanceAt ⟨f, run.input.parented⟩ v.toNat ∧
       run.input.parented.validators.data.size = s.validators.data.size ∧
@@ -1216,7 +1216,7 @@ private theorem partialsSame_advanceSlot (altair : .altair ≤ fork)
   intro electra
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
-  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · rw [cachedEq] at epochedOk
     exact partialsSame_processEpoch altair epochedOk electra
   · rw [AdvanceSlotRun.result, same, cachedEq]
@@ -2089,7 +2089,7 @@ private theorem justification_same {f : Fork} {s t : BeaconState preset f}
       t.inactivityScores = s.inactivityScores := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok ok
   · exact ⟨rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     exact ⟨by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest]⟩
 
 /-- Inside one epoch, a run keeps each inactivity score of its first state. -/
@@ -2444,9 +2444,9 @@ theorem effectiveFall_le
       | some val =>
         have capped := ((history.append boundary).append tailP).effectiveBalance_capped genesis
           caps val (Array.mem_of_getElem? read)
-        have top : withdrawalMaxEffectiveBalance preset P.fork val ≤
+        have top : maxEffectiveBalanceAtFork preset P.fork val ≤
             preset.MAX_EFFECTIVE_BALANCE_ELECTRA := by
-          simp only [withdrawalMaxEffectiveBalance, electra, ↓reduceIte, getMaxEffectiveBalance]
+          simp only [maxEffectiveBalanceAtFork, electra, ↓reduceIte, getMaxEffectiveBalance]
           split
           · exact UInt64.le_refl _
           · exact caps.compounding

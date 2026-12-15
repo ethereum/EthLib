@@ -51,11 +51,11 @@ theorem verify_requestPubkey (key : XMSSPubkey) (msg : ByteArray) (sig : BLSSign
     unfold G1.keyValidatePoint G1.uncompress
     simp [head, bind, Except.bind]
   unfold Signatures.verify Signatures.coreVerify
-  rw [exactBytes?_packBytes]
+  rw [exactBytes?_bytesOfVector]
   dsimp only
   split
   · rfl
-  · rw [exactBytes?_packBytes]
+  · rw [exactBytes?_bytesOfVector]
     dsimp only
     rw [rejected]
     simp

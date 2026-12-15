@@ -66,12 +66,13 @@ theorem goodAt_join {body body' : BodyState} {tx : TransactionState}
 /-- A step on a block, run as a transaction of its own, keeps the account at `address`.
 
 The step must keep the account that holds `code`. -/
-theorem goodAt_onBlock {block block' : BlockState}
+theorem goodAt_runAsTransaction {block block' : BlockState}
     {step : TransactionState → Except State.StateError TransactionState}
     (keeps : ∀ tx tx', step tx = .ok tx' → KeepsAt address code tx tx')
-    (h : onBlock block step = .ok block') (good : GoodAt address code Inv (.ofBlock block)) :
+    (h : runAsTransaction block step = .ok block')
+    (good : GoodAt address code Inv (.ofBlock block)) :
     GoodAt address code Inv (.ofBlock block') := by
-  obtain ⟨tx, htx, rfl⟩ := onBlock_eq_ok h
+  obtain ⟨tx, htx, rfl⟩ := runAsTransaction_eq_ok h
   exact goodAt_incorporate (good.of_keepsAt (keeps _ _ htx))
 
 /-- New ether at each of a list of addresses keeps the account that holds `code`. -/
@@ -270,7 +271,7 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
     have hState := run.transferredOk
     unfold daoTransfer at hState
     split at hState
-    · exact goodAt_onBlock (fun _ _ => keepsAt_applyDaoFork hyp) hState good
+    · exact goodAt_runAsTransaction (fun _ _ => keepsAt_applyDaoFork hyp) hState good
     · -- With no transfer the block state is the one at the start.
       rw [← (Except.ok.inj hState : start = run.transferred)]
       exact good
@@ -303,9 +304,10 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
       (fun before item after visits hb hstep => ?_) h₁ hTxs
     obtain ⟨tx, index⟩ := item
     rcases applyBodyTransaction_cases hstep with ⟨-, hstep⟩ | ⟨frame, rfl, hf, hstep⟩
-    · obtain ⟨included, out, hInclusion, hRun, -, -, hJoin⟩ := applyTransaction_eq_ok hstep
-      exact goodAt_join (goodAt_processTransaction hyp indicators hfork frames framesState hRun
-        (hTxApart before (tx, index) visits included out hInclusion hRun) hb) hJoin
+    · obtain ⟨txRun, rfl⟩ := applyTransaction_steps hstep
+      exact goodAt_join (goodAt_processTransaction hyp indicators hfork frames framesState
+        txRun.outOk (hTxApart before (tx, index) visits txRun.included txRun.out
+          txRun.includedOk txRun.outOk) hb) txRun.bodyOk
     · -- A frame transaction runs from the state that its checks read.
       obtain ⟨included, out, hi, ho, hJoin, -⟩ := applyFrameTransaction_eq_ok hstep
       obtain ⟨hw, hp⟩ := checkFrameInclusion_sameWrites hi
@@ -354,7 +356,7 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
     · rw [(Prod.mk.inj (hNoPectra hp)).1]
       exact h₃
   -- The rewards.
-  exact goodAt_onBlock (fun _ _ => keepsAt_payRewards hyp) run.rewardedOk h₄
+  exact goodAt_runAsTransaction (fun _ _ => keepsAt_payRewards hyp) run.rewardedOk h₄
 
 /-- From Cancun, a block that passes its transition keeps the invariant and the account.
 

@@ -184,11 +184,11 @@ private theorem ite_le_ite {A B : Prop} [Decidable A] [Decidable B] (imp : A →
 /-- The largest effective balance of a validator is the same at Heze and at PQ. -/
 private theorem withdrawalMax_pq {v w : Validator}
     (same : w.withdrawalCredentials = v.withdrawalCredentials) :
-    withdrawalMaxEffectiveBalance preset .pq w =
-      withdrawalMaxEffectiveBalance preset .hegota v := by
+    maxEffectiveBalanceAtFork preset .pq w =
+      maxEffectiveBalanceAtFork preset .hegota v := by
   have late : Fork.pectra ≤ Fork.pq := by decide
   have early : Fork.pectra ≤ Fork.hegota := by decide
-  unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance hasCompoundingWithdrawalCredential
+  unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance hasCompoundingWithdrawalCredential
   simp only [late, early, ↓reduceIte, same]
 
 /-- The upgrade to PQ keeps the effective balance at each position. -/

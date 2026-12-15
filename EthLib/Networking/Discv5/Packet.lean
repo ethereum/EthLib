@@ -8,7 +8,7 @@ public import EthLib.Networking.Discv5.Distance
 # `Networking.Discv5.Packet`
 
 The packets of discv5, from the section Packet Encoding of `discv5-wire.md` in `ethereum/devp2p`:
-<https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-wire.md>
+<https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md>
 
 A packet is a masking IV of 16 bytes, the masked header, then the encrypted message.
 
@@ -119,7 +119,7 @@ def encode : Authdata → List UInt8
   | .message srcId => srcId.toList
   -- Flag 1: `authdata = id-nonce || enr-seq`, with `enr-seq` a `uint64` in 8 bytes.
   --
-  -- The source gives no byte order for `enr-seq`; EthLib writes it big-endian.
+  -- The section Notation writes a `uintN` as N/8 bytes in big-endian order.
   | .whoareyou idNonce enrSeq => idNonce.toList ++ (Base.ByteOrder.toBE 8 enrSeq.toNat).toList
   -- Flag 2: `authdata = authdata-head || id-signature || eph-pubkey || record`.
   --
@@ -148,7 +148,7 @@ def decode (flag : UInt8) (bytes : List UInt8) : Except PacketError Authdata :=
     | none => .error (.authdata flag bytes.length)
   -- Flag 1: `authdata = id-nonce || enr-seq`, with `authdata-size = 24`.
   --
-  -- `id-nonce` is a `uint128`, and `enr-seq` a `uint64`, which EthLib reads big-endian.
+  -- `id-nonce` is a `uint128`, and `enr-seq` a `uint64`, which Notation writes big-endian.
   else if flag = 1 then
     match vectorOf 16 (bytes.take 16) with
     | some idNonce =>
@@ -244,7 +244,7 @@ def Packet.decode (destId : NodeId) (bytes : ByteArray) : Except PacketError Pac
   -- `nonce`, a `uint96`.
   let some nonce := Authdata.vectorOf 12 ((plain.drop 9).take 12)
     | throw (.headerTruncated STATIC_HEADER_SIZE rest.length)
-  -- `authdata-size`, a `uint16`; the source gives no byte order, and EthLib reads it big-endian.
+  -- `authdata-size`, a `uint16`, which is 2 bytes in big-endian order.
   let authdataSize := Base.ByteOrder.ofBE ((plain.drop 21).take 2)
   -- `header = static-header || authdata`, so the header has `23 + authdata-size` bytes.
   if rest.length < STATIC_HEADER_SIZE + authdataSize then

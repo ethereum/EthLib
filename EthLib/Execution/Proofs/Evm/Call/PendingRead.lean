@@ -40,7 +40,7 @@ omit [GasMeter Meter] in
 theorem pendingCode_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     after.state.pendingCode = evm.state.pendingCode := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+  obtain ⟨⟨-, st, hst⟩, rfl⟩ := finishSelfdestruct_steps h
   show st.pendingCode = _
   unfold selfdestructTransfer at hst
   split at hst

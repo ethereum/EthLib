@@ -26,9 +26,9 @@ private theorem assemble_closed
         else contents index (Nat.log2 index - 1)) : WalkerClosed read := by
   -- Parent and sibling indices preserve the leading path except at the single mixing boundary.
   intro index node named readNode
-  have depth := levelOf_parent named
+  have depth := gindexDepthOf_parent named
   change Nat.log2 index = Nat.log2 (index / 2) + 1 at depth
-  have siblingDepth := levelOf_sibling named
+  have siblingDepth := gindexDepthOf_sibling named
   change Nat.log2 (gindexSibling index) = Nat.log2 index at siblingDepth
   -- A sibling shares the same parent and depth, so only the final child ordering changes.
   have siblingHalf := gindexSibling_half index
@@ -158,7 +158,7 @@ theorem nodeRoot_closed (shape : Desc) (value : Value) (root : Bytes)
     · intro index named
       have notRoot : index ≠ 1 := by omega
       have logarithm : Nat.log2 index ≠ 0 := by
-        have parent := levelOf_parent named
+        have parent := gindexDepthOf_parent named
         change Nat.log2 index = _ at parent
         omega
       rw [← nodeRootAt_eq_nodeRoot shape value index (budget + 1) (by dsimp [budget]; omega)]

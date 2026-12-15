@@ -202,7 +202,7 @@ theorem prepareFirstFrame_sameOutside {chainId : Nat} {message : Message fork}
     SameOutside (auths.filterMap recoverAuthority) state first.state := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact (State.TransactionState.sameOutside_recordAccountRead _ _).mono (List.nil_subset _)
   | some target =>
     have read : ∀ {s : State.TransactionState} (address : Address),
@@ -241,22 +241,16 @@ theorem processMessageCall_of_error [LawfulGasMeter Meter] {chainId : Nat}
   split at h
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    unfold CallOutput.ofFrame at failed ⊢
-    split
-    · rename_i herr
-      exact ⟨rfl, rfl, (hstart.trans (processCreateMessage_sameOutside_of_error hrun herr)).mono
-        (by simp)⟩
-    · rename_i herr
-      simp [herr] at failed
+    rw [error_ofFrame] at failed
+    rw [ofFrame_of_error failed]
+    exact ⟨rfl, rfl,
+      (hstart.trans (processCreateMessage_sameOutside_of_error hrun failed)).mono (by simp)⟩
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    unfold CallOutput.ofFrame at failed ⊢
-    split
-    · rename_i herr
-      exact ⟨rfl, rfl, (hstart.trans (processMessage_sameOutside_of_error hrun herr)).mono
-        (by simp)⟩
-    · rename_i herr
-      simp [herr] at failed
+    rw [error_ofFrame] at failed
+    rw [ofFrame_of_error failed]
+    exact ⟨rfl, rfl,
+      (hstart.trans (processMessage_sameOutside_of_error hrun failed)).mono (by simp)⟩
 
 end Meter
 
@@ -278,19 +272,12 @@ theorem sameOutside_settleGas {env : BlockEnvironment fork}
   have credit : ∀ {state state' : State.TransactionState} {address : Address} {amount : Nat},
       creditEther fork state address amount = .ok state' → SameOutside [address] state state' := by
     intro state state' address amount h
-    unfold creditEther at h
-    split at h
-    · exact State.TransactionState.sameOutside_createEther h
-    · cases h
-  obtain ⟨refunded, hrefund, h⟩ := bind_ok_iff.mp h
-  obtain ⟨paid, hpay, h⟩ := bind_ok_iff.mp h
-  cases h
+    exact State.TransactionState.sameOutside_createEther (creditEther_eq_ok h).2
+  obtain ⟨refunded, hrefund, hpay, rfl⟩ := settleGas_eq_ok_iff.mp h
   refine ((credit hrefund).trans (?_ : SameOutside [env.coinbase] refunded state')).mono
     (by simp)
-  unfold payBeneficiary at hpay
-  split at hpay
-  · cases hpay
-    split
+  rcases payBeneficiary_eq_ok_iff.mp hpay with ⟨-, -, -, rfl⟩ | ⟨-, hpay⟩
+  · split
     · exact State.TransactionState.sameOutside_destroyAccount _ _
     · exact SameOutside.refl _ _
   · exact credit hpay
@@ -396,8 +383,8 @@ private theorem creditEther_values {state state' : State.TransactionState} {targ
       (∀ key, address ≠ target ∨ state'.getAccountOptional target ≠ none →
         state'.getStorage address key = state.getStorage address key) ∧
       (∀ codeHash, state'.getCode codeHash = state.getCode codeHash) := by
-  obtain ⟨hlt, hbal⟩ := creditEther_balance h address
-  rw [creditEther_of_lt hlt] at h
+  obtain ⟨-, hbal⟩ := creditEther_balance h address
+  replace h := (creditEther_eq_ok h).2
   obtain ⟨-, hnonce, hcode⟩ := getAccount_createEther h address
   refine ⟨hnonce, hcode, hbal, ?_, fun codeHash => by rw [getCode_modifyState h]⟩
   · intro key hkeep
@@ -428,11 +415,8 @@ private theorem payBeneficiary_values {state state' : State.TransactionState}
         state'.getStorage address key = state.getStorage address key) ∧
       -- No code changes.
       (∀ codeHash, state'.getCode codeHash = state.getCode codeHash) := by
-  unfold payBeneficiary at h
-  split at h
-  · cases h
-    rename_i hcond
-    have hzero : (state.getAccount coinbase).balance.toNat = 0 ∧ fee = 0 := by omega
+  rcases payBeneficiary_eq_ok_iff.mp h with ⟨-, -, hcond, rfl⟩ | ⟨-, h⟩
+  · have hzero : (state.getAccount coinbase).balance.toNat = 0 ∧ fee = 0 := by omega
     split
     · rename_i hempty
       have hempty' := eq_empty_of_accountExistsAndIsEmpty hempty
@@ -480,12 +464,9 @@ theorem settleGas_accounts {env : BlockEnvironment fork} {state state' : State.T
         (address ≠ env.coinbase ∨ state'.getAccountOptional env.coinbase ≠ none) →
         state'.getStorage address key = state.getStorage address key) ∧
       (∀ codeHash, state'.getCode codeHash = state.getCode codeHash) := by
-  unfold settleGas at h
-  rw [paidBaseFee_empty] at h
-  dsimp only at h ⊢
-  obtain ⟨refunded, hrefund, h⟩ := bind_ok_iff.mp h
-  obtain ⟨paid, hpay, h⟩ := bind_ok_iff.mp h
-  cases h
+  obtain ⟨refunded, hrefund, hpay, rfl⟩ := settleGas_eq_ok_iff.mp h
+  rw [paidBaseFee_empty] at hrefund hpay
+  dsimp only
   obtain ⟨hnonce, hcode, hbal, hstore, hget⟩ := creditEther_values hrefund address
   obtain ⟨hnonce', hcode', hbal', hstore', hget'⟩ := payBeneficiary_values hpay address
   have hsum : (state'.getAccount address).balance.toNat = (state.getAccount address).balance.toNat +
@@ -540,20 +521,14 @@ theorem processMessageCall_reads_of_error [LawfulGasMeter Meter] {chainId : Nat}
     split at hout
     · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp hout
       cases h
-      unfold CallOutput.ofFrame at herr ⊢
-      split
-      · rename_i herr'
-        exact ⟨rfl, rfl, rfl, .inr ⟨first, hfirst, processCreateMessage_reads_of_error hrun herr'⟩⟩
-      · rename_i herr'
-        simp [herr'] at herr
+      rw [error_ofFrame] at herr
+      rw [ofFrame_of_error herr]
+      exact ⟨rfl, rfl, rfl, .inr ⟨first, hfirst, processCreateMessage_reads_of_error hrun herr⟩⟩
     · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp hout
       cases h
-      unfold CallOutput.ofFrame at herr ⊢
-      split
-      · rename_i herr'
-        exact ⟨rfl, rfl, rfl, .inr ⟨first, hfirst, processMessage_reads_of_error hrun herr'⟩⟩
-      · rename_i herr'
-        simp [herr'] at herr
+      rw [error_ofFrame] at herr
+      rw [ofFrame_of_error herr]
+      exact ⟨rfl, rfl, rfl, .inr ⟨first, hfirst, processMessage_reads_of_error hrun herr⟩⟩
 
 /-- The first frame of a creation reads as the state before it, at every address and code hash.
 
@@ -573,7 +548,7 @@ theorem prepareFirstFrame_reads {chainId : Nat} {message : Message fork}
         ∀ codeHash, first.state.getCode codeHash = done.state.getCode codeHash := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact ⟨sameOutside_recordAccountRead _ _, fun _ => rfl⟩
   | some target =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
@@ -616,7 +591,7 @@ theorem createdAccounts_prepareFirstFrame {chainId : Nat} {message : Message for
     first.state.createdAccounts = state.createdAccounts := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     rfl
   | some target =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
@@ -765,16 +740,8 @@ theorem runTransaction_values_of_error {Meter : Type} [GasMeter Meter] [LawfulGa
       ({ message with reservoir :=
         (allocateGas fork tx included.intrinsicGas).reservoir }).gas =
         (allocateGas fork tx included.intrinsicGas).execution := by
-    unfold transactionMessage at hmessage
-    cases hto : tx.to with
-    | none =>
-      rw [hto] at hmessage
-      cases hmessage
-      exact ⟨rfl, rfl⟩
-    | some to =>
-      rw [hto] at hmessage
-      cases hmessage
-      exact ⟨rfl, rfl⟩
+    cases transactionMessage_eq.symm.trans hmessage
+    exact ⟨rfl, rfl⟩
   refine ⟨target, bought, message, output, output.state, output.gasLeft + output.reservoir,
     output.refund, htarget, hbought', hmessage, houtput, rfl, rfl, rfl, hlogs,
     (settleGas_accounts hsettle' included.sender).1, fun address => ?_,
@@ -812,11 +779,8 @@ theorem runTransaction_values_of_error {Meter : Type} [GasMeter Meter] [LawfulGa
         rw [hfirst, hmsg_target.1, hto] at houtput
         obtain ⟨⟨evm, _⟩, -, houtput⟩ := bind_ok_iff.mp houtput
         cases houtput
-        unfold CallOutput.ofFrame at failed ⊢
-        split
-        · rfl
-        · rename_i herr'
-          simp [herr'] at failed
+        rw [error_ofFrame] at failed
+        rw [ofFrame_of_error failed]
       | some to =>
         have htarget_eq : to = target := by
           simpa [messageTarget, hto] using htarget
@@ -830,11 +794,9 @@ theorem runTransaction_values_of_error {Meter : Type} [GasMeter Meter] [LawfulGa
         rw [hfirst, hmsg_target.1, hto] at houtput
         obtain ⟨⟨evm, _⟩, -, houtput⟩ := bind_ok_iff.mp houtput
         cases houtput
-        unfold CallOutput.ofFrame at failed ⊢
-        split
-        · exact hrefund
-        · rename_i herr'
-          simp [herr'] at failed
+        rw [error_ofFrame] at failed
+        rw [ofFrame_of_error failed]
+        exact hrefund
 
 /-- A transaction whose message fails leaves the fees and the nonce of the sender.
 

@@ -200,3 +200,11 @@ def test_enr_response() -> None:
     assert discv4.record_signed_by(b"\x04" + public_key(KEY), record)
     other = bytes(31) + b"\x01"
     assert not discv4.record_signed_by(b"\x04" + public_key(other), record)
+
+
+def test_rejects_non_bytes() -> None:
+    with raises(TypeError, "packet must be bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
+        discv4.decode("packet")  # ty: ignore[invalid-argument-type]
+    with raises(TypeError, "content must be bytes"):
+        discv4.encode(bytes(32), "content")  # ty: ignore[invalid-argument-type]

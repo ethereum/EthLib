@@ -47,7 +47,7 @@ theorem nodeRoot_bounded_layout {shape : Desc} {value : Value} {layout : MerkleL
   · have positive := shape.nesting_pos
     have below : 2 ≤ index := by omega
     have deep : Nat.log2 index ≠ 0 := by
-      have recursion := levelOf_parent below
+      have recursion := gindexDepthOf_parent below
       change Nat.log2 index = _ at recursion
       omega
     rw [← nodeRootAt_eq_nodeRoot shape value index shape.nesting (Nat.le_refl _)]
@@ -89,7 +89,7 @@ theorem nodeRoot_mixed_layout {shape : Desc} {value : Value} {layout : MerkleLay
       rintro rfl
       cases leftSide
     have deep : Nat.log2 index ≠ 0 := by
-      have recursion := levelOf_parent named
+      have recursion := gindexDepthOf_parent named
       change Nat.log2 index = _ at recursion
       omega
     rw [← nodeRootAt_eq_nodeRoot shape value index shape.nesting (Nat.le_refl _)]

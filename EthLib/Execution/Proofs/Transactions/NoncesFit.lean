@@ -134,8 +134,8 @@ theorem prepareFirstFrame_create_nonce {chainId : Nat} {message : Message fork}
       .ok first)
     (hnone : message.target = none) :
     (first.state.getAccount first.message.currentTarget).nonce = 0 := by
-  obtain ⟨hdeploy, _, -, rfl⟩ := prepareFirstFrame_create_eq_ok hnone h
-  exact State.TransactionState.nonce_eq_zero_of_accountDeployable hdeploy
+  obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps hnone h
+  exact State.TransactionState.nonce_eq_zero_of_accountDeployable run.deployable
 
 end Meter
 

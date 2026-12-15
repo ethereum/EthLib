@@ -234,7 +234,7 @@ theorem advanceSlot_getBlockRoot_currentJustified_of_ne
     unfold getPreviousEpoch
     rw [currentEq]
   -- The slot ends an epoch, as only the epoch step changes the checkpoint.
-  obtain ⟨boundary, epochedOk⟩ | ⟨_, unchanged⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨_, unchanged⟩ := processEpochIfLastSlot_cases run.epochedOk
   · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     rw [frame.currentJustified] at changed ⊢
     rcases processJustificationAndFinalization_currentJustified justifiedOk with same |
@@ -299,7 +299,7 @@ theorem advanceSlot_slackJustifiedCheckpoints
   have previousEq : getPreviousEpoch run.cached = getPreviousEpoch state := by
     unfold getPreviousEpoch
     rw [currentEq]
-  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · have positive := slotsPerEpoch_pos_of_mod run.next_toNat boundary
     -- When the slot ends an epoch, justification runs at the state after the caching of the slot.
     --

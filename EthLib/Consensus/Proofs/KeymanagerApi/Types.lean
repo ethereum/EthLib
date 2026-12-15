@@ -40,22 +40,22 @@ theorem readBool_bool (path : String) (flag : Bool) : readBool path (.bool flag)
 /-- A 64-bit integer reads back as itself. -/
 theorem readUint64_uint64Json (path : String) (value : UInt64) :
     readUint64 path (Interchange.uint64Json value) = .ok value := by
-  simp [readUint64, Interchange.readUInt64_uint64Json, ofProtection]
+  simp [readUint64, Interchange.readUInt64_uint64Json, liftProtectionError]
 
 /-- A public key reads back as itself. -/
 theorem readPubkey_bytesJson (path : String) (pubkey : BLSPubkey) :
     readPubkey path (Interchange.bytesJson pubkey.bytes) = .ok pubkey := by
-  simp [readPubkey, Interchange.readBytes_bytesJson, ofProtection, Functor.map, Except.map]
+  simp [readPubkey, Interchange.readBytes_bytesJson, liftProtectionError, Functor.map, Except.map]
 
 /-- An address reads back as itself. -/
 theorem readEthAddress_bytesJson (path : String) (address : ExecutionAddress) :
     readEthAddress path (Interchange.bytesJson address) = .ok address := by
-  simp [readEthAddress, Interchange.readBytes_bytesJson, ofProtection]
+  simp [readEthAddress, Interchange.readBytes_bytesJson, liftProtectionError]
 
 /-- A signature reads back as itself. -/
 theorem readSignature_bytesJson (path : String) (signature : BLSSignature) :
     readSignature path (Interchange.bytesJson signature) = .ok signature := by
-  simp [readSignature, Interchange.readBytes_bytesJson, ofProtection]
+  simp [readSignature, Interchange.readBytes_bytesJson, liftProtectionError]
 
 /-! ## The letter case of hex -/
 
@@ -130,14 +130,14 @@ theorem readUint64_str_eq_ok_iff {path text : String} {value : UInt64} :
     · rename_i n parsed
       split at read
       · rename_i converted
-        simp only [ofProtection, Except.ok.injEq] at read
+        simp only [liftProtectionError, Except.ok.injEq] at read
         subst read
         rw [readNat_str_eq_ok_iff.mp parsed, Base.Uint64.ofNat?_eq_some_iff.mp converted]
-      · simp [ofProtection] at read
-    · simp [ofProtection] at read
+      · simp [liftProtectionError] at read
+    · simp [liftProtectionError] at read
   · intro eq
     have parsed : readNat (.str text) = .ok value.toNat := readNat_str_eq_ok_iff.mpr eq
-    simp [parsed, Base.Uint64.ofNat?_toNat, ofProtection]
+    simp [parsed, Base.Uint64.ofNat?_toNat, liftProtectionError]
 
 /-- An integer reads from a string exactly when it matches the pattern and is below 2^64. -/
 theorem readUint64_str_ok_iff {path text : String} :
@@ -156,8 +156,9 @@ theorem eq_str_of_readUint64 {path : String} {document : Json} {value : UInt64}
     (read : readUint64 path document = .ok value) : ∃ text, document = .str text := by
   cases document with
   | str text => exact ⟨text, rfl⟩
-  | _ => simp [readUint64, Interchange.readUInt64, Interchange.readString, ofProtection, bind,
-      Except.bind] at read
+  | _ =>
+    simp [readUint64, Interchange.readUInt64, Interchange.readString, liftProtectionError,
+      bind, Except.bind] at read
 
 /-! ## Documents held as text -/
 
@@ -173,7 +174,7 @@ theorem readSlashingProtection_slashingProtectionJson (path : String) (interchan
   simp [jsonText, readSlashingProtection, slashingProtectionJson, readEmbedded, embeddedJson,
     Base.Json.ofText_toText (Interchange.distinct_toJson interchange),
     slashingProtectionOfDocument, Interchange.ofJson_canonical, Except.mapError, readString,
-    Interchange.readString, ofProtection, bind, Except.bind]
+    Interchange.readString, liftProtectionError, bind, Except.bind]
 
 /-- A keystore reads back from its text as its rebuilt document, when no object repeats a name.
 
@@ -183,7 +184,7 @@ theorem readKeystore_embeddedJson (path : String) {document : Json}
     readKeystore jsonText path (embeddedJson jsonText document) =
       .ok (Base.Json.canonical document) := by
   simp [jsonText, readKeystore, readEmbedded, embeddedJson, Base.Json.ofText_toText distinct,
-    readString, Interchange.readString, ofProtection, bind, Except.bind]
+    readString, Interchange.readString, liftProtectionError, bind, Except.bind]
 
 /-! ## Objects -/
 
@@ -204,14 +205,37 @@ theorem getObjVal?_mkObj_eq {pairs : List (String × Json)}
     obtain ⟨front, back, rfl, -⟩ := List.lookup_eq_some_iff.mp found
     exact getObjVal?_mkObj distinct (by simp)
 
+/-- On an object built from pairs, an optional field reads the value of its name, if any. -/
+theorem optionalField_mkObj {α : Type} (path name : String)
+    (read : String → Json → Except KeymanagerError α) (pairs : List (String × Json)) :
+    optionalField path name read (Json.mkObj pairs) =
+      match (Json.mkObj pairs).getObjVal? name with
+      | .ok value => do return some (← read s!"{path}.{name}" value)
+      | .error _ => .ok none := by
+  unfold optionalField
+  rw [EthLib.Base.Toolchain.Json.mkObj_eq]
+  rfl
+
+/-- An optional field of a document that is no object fails at the path of the document.
+
+So an array, `null`, a number, a string or a Boolean never reads as an object with no field. -/
+theorem optionalField_nonObject {α : Type} {path name : String}
+    {read : String → Json → Except KeymanagerError α} {document : Json}
+    (notObject : ∀ fields, document ≠ .obj fields) :
+    optionalField path name read document = .error (.field path) := by
+  cases document
+  case obj fields => exact absurd rfl (notObject fields)
+  all_goals rfl
+
 /-- The definition of a remote key reads back as itself. -/
 theorem readSignerDefinition_signerDefinitionJson (path : String) (definition : SignerDefinition) :
     readSignerDefinition path (signerDefinitionJson definition) = .ok definition := by
   rcases definition with ⟨pubkey, url, readonly⟩
   rcases url with _ | url <;> rcases readonly with _ | readonly <;>
     simp (disch := simp) [readSignerDefinition, signerDefinitionJson, optionalFields,
-      requiredField, optionalField, Interchange.field, getObjVal?_mkObj_eq, List.lookup,
-      readPubkey_bytesJson, readString_stringJson, readBool_bool, ofProtection, bind, Except.bind,
+      requiredField, optionalField_mkObj, Interchange.field, getObjVal?_mkObj_eq, List.lookup,
+      readPubkey_bytesJson, readString_stringJson, readBool_bool, liftProtectionError, bind,
+          Except.bind,
       pure, Except.pure]
 
 /-- A remote key to import reads back as itself. -/
@@ -222,8 +246,9 @@ theorem readImportRemoteSignerDefinition_importRemoteSignerDefinitionJson (path 
   rcases definition with ⟨pubkey, url⟩
   rcases url with _ | url <;>
     simp (disch := simp) [readImportRemoteSignerDefinition, importRemoteSignerDefinitionJson,
-      optionalFields, requiredField, optionalField, Interchange.field, getObjVal?_mkObj_eq,
-      List.lookup, readPubkey_bytesJson, readString_stringJson, ofProtection, bind, Except.bind,
+      optionalFields, requiredField, optionalField_mkObj, Interchange.field, getObjVal?_mkObj_eq,
+      List.lookup, readPubkey_bytesJson, readString_stringJson, liftProtectionError, bind,
+          Except.bind,
       pure, Except.pure]
 
 /-- A fee recipient reads back as itself. -/
@@ -232,8 +257,9 @@ theorem readFeeRecipient_feeRecipientJson (path : String) (recipient : FeeRecipi
   rcases recipient with ⟨pubkey, ethaddress⟩
   rcases pubkey with _ | pubkey <;>
     simp (disch := simp) [readFeeRecipient, feeRecipientJson, optionalFields, requiredField,
-      optionalField, Interchange.field, getObjVal?_mkObj_eq, List.lookup, readPubkey_bytesJson,
-      readEthAddress_bytesJson, ofProtection, bind, Except.bind, pure, Except.pure]
+      optionalField_mkObj, Interchange.field, getObjVal?_mkObj_eq, List.lookup,
+      readPubkey_bytesJson, readEthAddress_bytesJson, liftProtectionError, bind, Except.bind,
+      pure, Except.pure]
 
 /-- A gas limit reads back as itself. -/
 theorem readGasLimit_gasLimitJson (path : String) (limit : GasLimit) :
@@ -241,14 +267,16 @@ theorem readGasLimit_gasLimitJson (path : String) (limit : GasLimit) :
   rcases limit with ⟨pubkey, gasLimit⟩
   rcases pubkey with _ | pubkey <;>
     simp (disch := simp) [readGasLimit, gasLimitJson, optionalFields, requiredField,
-      optionalField, Interchange.field, getObjVal?_mkObj_eq, List.lookup, readPubkey_bytesJson,
-      readUint64_uint64Json, ofProtection, bind, Except.bind, pure, Except.pure]
+      optionalField_mkObj, Interchange.field, getObjVal?_mkObj_eq, List.lookup,
+      readPubkey_bytesJson, readUint64_uint64Json, liftProtectionError, bind, Except.bind,
+      pure, Except.pure]
 
 /-- The body of an error response reads back as itself. -/
 theorem readErrorResponse_errorResponseJson (path : String) (response : ErrorResponse) :
     readErrorResponse path (errorResponseJson response) = .ok response := by
   simp (disch := simp) [readErrorResponse, errorResponseJson, requiredField, Interchange.field,
-    getObjVal?_mkObj_eq, List.lookup, readString_stringJson, ofProtection, bind, Except.bind, pure,
+    getObjVal?_mkObj_eq, List.lookup, readString_stringJson, liftProtectionError, bind,
+        Except.bind, pure,
     Except.pure]
 
 /-- The writer of a signed voluntary exit never fails. -/

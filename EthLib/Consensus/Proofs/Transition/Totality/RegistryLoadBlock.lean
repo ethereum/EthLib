@@ -77,6 +77,17 @@ It also counts each deposit request and each consolidation request. -/
 def blockLoadBound (body : BeaconBlockBody preset fork) : Nat :=
   (if .pectra ≤ fork then 2 else 1) * blockDepositCount body + blockRequestCount body
 
+/-- A block applies at most `MAX_DEPOSITS` deposits of the deposit contract.
+
+Before Gloas the type of the body gives the bound, and from Gloas a block applies none. -/
+theorem blockDepositCount_le (body : BeaconBlockBody preset fork) :
+    blockDepositCount body ≤ preset.MAX_DEPOSITS.toNat := by
+  unfold blockDepositCount
+  split
+  · rename_i before
+    exact (body.deposits (Nat.lt_trans before (by decide))).size_le before
+  · exact Nat.zero_le _
+
 /-! ## Steps that keep the count -/
 
 /-- A write to a validator keeps the count. -/
@@ -130,8 +141,7 @@ theorem loadKept_processAttestation {attestation : Attestation preset fork}
     have last : run.result.pendingDeposits = run.raised.pendingDeposits := by
       rw [run.result_writes]
     refine last.trans ((loadKeptLaws.increaseBalance run.raisedOk).2.trans ?_)
-    unfold setEpochParticipation
-    split <;> rfl
+    rw [setEpochParticipation_eq]
   obtain ⟨_, _, _, _, _, recorded, _⟩ :=
     processAttestation_records (Nat.lt_of_not_le altair) computed
   have kept := recordPendingAttestation_ok recorded
@@ -322,7 +332,16 @@ private theorem processDepositRequest_registryLoad_le {electra : .pectra ≤ for
     {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     registryLoad after ≤ registryLoad state + 1 := by
-  obtain ⟨pushed | ⟨-, kept⟩, validators, -, -⟩ := processDepositRequest_ok computed
+  obtain ⟨run, shape⟩ := processDepositRequest_ok computed
+  -- The deposit joins the queue, or from PQ a rejected one keeps it.
+  have added : (after.pendingDeposits electra).data = (state.pendingDeposits electra).data.push
+        ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
+          state.slot⟩ ∨
+      .pq ≤ fork ∧ after.pendingDeposits = state.pendingDeposits := by
+    subst shape
+    exact run.pendingOk.imp id fun ⟨pq, kept⟩ => ⟨pq, funext fun _ => kept⟩
+  have validators : after.validators = state.validators := by rw [shape]
+  rcases added with pushed | ⟨-, kept⟩
   · simp only [registryLoad, electra, ↓reduceDIte, pushed, validators, Array.size_push]
     omega
   -- From PQ a deposit that its preregistration rejects keeps the queue.
@@ -620,5 +639,20 @@ theorem processBlock_validators_size_le {block : BeaconBlock preset fork}
     omega
   · simp only [gloas, ↓reduceIte] at two
     omega
+
+/-- From Gloas, a block adds no validator.
+
+It applies no deposit of the deposit contract, and carries no deposit requests of its own.
+
+It applies those of the payload of its parent, which only queue. -/
+theorem processBlock_validators_size_le_of_gloas (gloas : .glamsterdam ≤ fork)
+    {block : BeaconBlock preset fork}
+    (computed : processBlock config checks engine state block = .ok after) :
+    after.validators.data.size ≤ state.validators.data.size := by
+  have grown := processBlock_validators_size_le computed
+  have none : blockDepositCount block.body = 0 := by
+    unfold blockDepositCount
+    exact dite_eq_right_of_eq_false (eq_false (Nat.not_lt_of_le gloas))
+  omega
 
 end EthLib.Consensus

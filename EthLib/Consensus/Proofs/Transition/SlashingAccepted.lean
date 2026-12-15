@@ -43,17 +43,6 @@ private theorem slashValidatorRun_fields (run : SlashValidatorRun config s index
   exact ⟨congrArg (·.validators) whole, congrArg (·.earliestExitEpoch) whole,
     congrArg (·.exitBalanceToConsume) whole, congrArg (·.slashings) whole⟩
 
-private theorem getValidator_slashValidator_of_ne
-    (ok : slashValidator config s index = .ok after) (distinct : other ≠ index) :
-    getValidator after other = getValidator s other := by
-  obtain ⟨run, rfl⟩ := slashValidator_ok ok
-  rw [getValidator_of_validators_eq (slashValidatorRun_fields run).1,
-    getValidator_setValidator_of_ne run.markedOk distinct]
-  obtain ⟨_, _, ⟨_, same⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok run.exitedOk
-  · rw [same]
-  · rw [getValidator_setValidator_of_ne set distinct]
-    exact getValidator_of_validators_eq (exitQueue_validators_removed queue).1 other
-
 private theorem getCurrentEpoch_slashValidator (ok : slashValidator config s index = .ok after) :
     getCurrentEpoch after = getCurrentEpoch s :=
   congrArg (computeEpochAtSlot preset) (payloadInputs_slashValidator ok).slot

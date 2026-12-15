@@ -97,6 +97,8 @@ inductive AccessorError where
 
   It holds the index and the number of aggregation committees of the slot. -/
   | aggregationIndexOutOfRange (index : CommitteeIndex) (count : Nat)
+  /-- From Altair: a participation flag index of 8 or more, which no bit of a byte can hold. -/
+  | flagIndexOutOfRange (flagIndex : UInt64)
   deriving DecidableEq, Repr
 
 /-- Whether a validator is active in an epoch: from its activation epoch, before its exit epoch. -/
@@ -391,7 +393,9 @@ def beaconCommitteeOf (preset : Preset) (slot : Slot) (index : CommitteeIndex) (
 
 /-- The active validators of an epoch, and their shuffle for the beacon committees.
 
-It fails as the shuffle does, for more than `2^40` active validators.
+It fails as the shuffle does, above 256 rounds, or above `2^40` active validators with a round.
+
+Above 256 rounds it fails even with no active validator, where the rule shuffles nothing.
 
 It also fails at an active position or an active count of `2^64` or more. -/
 def attesterShuffle (state : BeaconState preset fork) (epoch : Epoch) :
@@ -409,7 +413,9 @@ The committees of an epoch are numbered across its slots, in the order of the sl
 
 Their count follows the rules of a fork, by default that of the state.
 
-It fails as the shuffle does, for more than `2^40` active validators. -/
+It fails as the shuffle does, above 256 rounds, or above `2^40` active validators with a round.
+
+It fails there even for an empty committee, where the rule shuffles nothing. -/
 def getBeaconCommittee (config : Config) (state : BeaconState preset fork) (slot : Slot)
     (index : CommitteeIndex) (rulesFork : Base.Fork := fork) :
     Except AccessorError (Array ValidatorIndex) := do
@@ -506,7 +512,7 @@ def drawAccepts (preset : Preset) (fork : Base.Fork) (random : Bytes32) (i : Nat
 /-- Whether the draw for candidate number `i` accepts a candidate of an effective balance.
 
 It reads the hash of the block of the draw. -/
-def proposerDraw (preset : Preset) (fork : Base.Fork) (seed : Bytes32) (i : Nat)
+def proposerDrawAccepts (preset : Preset) (fork : Base.Fork) (seed : Bytes32) (i : Nat)
     (effectiveBalance : Gwei) : Except AccessorError Bool :=
   -- Draw `i` reads the hash of its block of draws.
   drawAccepts preset fork (drawHash fork seed i) i effectiveBalance
@@ -527,7 +533,7 @@ def proposerSearch (preset : Preset) (fork : Base.Fork) (validators : Array Vali
   let candidate := indices.getD (order (i % indices.size)) 0
   let some validator := validators[candidate.toNat]? | throw (.indexOutOfRange candidate)
   -- It is the proposer if draw `i` accepts its effective balance.
-  if ← proposerDraw preset fork seed i validator.effectiveBalance then return candidate
+  if ← proposerDrawAccepts preset fork seed i validator.effectiveBalance then return candidate
   -- Else the search moves to candidate `i + 1`.
   if next : i + 1 < 2 ^ 64 then proposerSearch preset fork validators indices order seed (i + 1)
   else throw (.arith .overflow)
@@ -539,13 +545,18 @@ The draw walks the indices in shuffled order, and each candidate passes a weight
 
 It shuffles only the positions that it reads, so no candidate costs more for more indices.
 
-It fails as the shuffle does, for more than `2^40` indices. -/
+It fails as the shuffle does, above 256 rounds, or above `2^40` indices with a round. -/
 def computeProposerIndex (state : BeaconState preset fork) (indices : Array ValidatorIndex)
     (seed : Bytes32) : Except AccessorError ValidatorIndex := do
-  -- There is at least one candidate, and the count is below `2^64` and at most `2^40`.
+  -- There is at least one candidate, and the count is below `2^64`.
   if indices.size = 0 then throw .noCandidates
   unless indices.size < 2 ^ 64 do throw (.arith .overflow)
-  if 2 ^ 40 < indices.size then throw (.shuffle (.countTooLarge indices.size.toUInt64))
+  -- The count is at most `2^40` when a round runs, so that each bucket number fits in 4 bytes.
+  if preset.SHUFFLE_ROUND_COUNT ≠ 0 ∧ 2 ^ 40 < indices.size then
+    throw (.shuffle (.countTooLarge indices.size.toUInt64))
+  -- At most 256 rounds, so that each round number fits in one byte.
+  if 256 < preset.SHUFFLE_ROUND_COUNT.toNat then
+    throw (.shuffle (.roundCountTooLarge preset.SHUFFLE_ROUND_COUNT))
   -- The pivots depend only on the preset, the seed and the count, so the candidates share them.
   let pivots := Shuffle.pivots preset.SHUFFLE_ROUND_COUNT.toNat seed indices.size
   proposerSearch preset fork state.validators.data indices

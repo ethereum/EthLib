@@ -216,14 +216,9 @@ private theorem passes_edge {stage : EpochStage} {s t : BeaconState preset fork}
       repeat' (split at edge <;> try cases edge)
       all_goals exact fun live => live_of_same live
     · unfold processHistoricalRootsUpdate at edge
-      simp only [bind_ok_iff, liftAccessor_ok] at edge
-      obtain ⟨_, _, edge⟩ := edge
-      split at edge
-      · simp only [bind_ok_iff, liftSsz_ok, pure, Except.pure, Except.ok.injEq] at edge
-        obtain ⟨_, _, _, _, rfl⟩ := edge
-        exact fun live => live_of_same live
-      · cases edge
-        exact Passes.refl _
+      simp only [bind, Except.bind, pure, Except.pure] at edge
+      repeat' (split at edge <;> try cases edge)
+      all_goals exact fun live => live_of_same live
   case participation =>
     split at edge
     · subst edge
@@ -482,7 +477,7 @@ theorem pqRegistrationsLive_advanceSlot
     rw [cachedEq]
     exact live_of_same live
   have epoched : PqRegistrationsLive run.epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · exact pqRegistrationsLive_processEpoch cached epochedOk
     · rw [same]
       exact cached

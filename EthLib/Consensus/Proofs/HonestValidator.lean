@@ -55,17 +55,34 @@ theorem signAtEpoch_verifies {α : Type} [SszType α] {config : Config}
     (signed : signAtEpoch config state domainType epoch object key = .ok signature) :
     ∃ domain root, getDomain config state domainType (some epoch) = .ok domain ∧
       computeSigningRoot object domain = .ok root ∧
-      Signatures.verify (Signatures.skToPk key) (packBytes root)
+      Signatures.verify (Signatures.skToPk key) (bytesOfVector root)
         signature = true := by
   unfold signAtEpoch at signed
   -- Split the binds with lemmas, so the kernel never evaluates the signature.
   obtain ⟨domain, domained, signed⟩ := bind_ok_iff.mp signed
   obtain ⟨root, rooted, signs⟩ := bind_ok_iff.mp signed
   rw [mapError_ok_iff] at domained rooted signs
-  obtain ⟨signature', signs', verifies⟩ := Signatures.verify_sign key (packBytes root)
+  obtain ⟨signature', signs', verifies⟩ := Signatures.verify_sign key (bytesOfVector root)
   rw [signs', Except.ok.injEq] at signs
   subst signs
   exact ⟨domain, root, domained, rooted, verifies⟩
+
+/-- A signature at an epoch is the same in two states that read one domain at that epoch.
+
+The domain reads the fork version of the epoch and the genesis validators root. -/
+theorem signAtEpoch_eq_of_versionAt {α : Type} [SszType α] {post : Base.Fork} {config : Config}
+    {state : BeaconState preset fork} {other : BeaconState preset post}
+    {domainType : DomainType} {epoch : Epoch} {object : α} {key : Signatures.SecretKey}
+    -- Assume the two states read one fork version at the epoch.
+    (version : other.forkVersions.versionAt epoch = state.forkVersions.versionAt epoch)
+    -- Assume they have one genesis validators root.
+    (root : other.genesisValidatorsRoot = state.genesisValidatorsRoot) :
+    signAtEpoch config other domainType epoch object key =
+      signAtEpoch config state domainType epoch object key := by
+  have domain : getDomain config other domainType (some epoch) =
+      getDomain config state domainType (some epoch) := by
+    simp only [getDomain, Option.getD_some, version, root]
+  simp only [signAtEpoch, domain]
 
 /-- A signature at an epoch passes the check of a signature at that epoch, under its public key. -/
 theorem isValidSignatureAtEpoch_of_signAtEpoch {α : Type} [SszType α]
@@ -451,9 +468,7 @@ theorem getCommitteeAssignment_eq_error_of_overflow {state : BeaconState preset 
   cases next : addChecked (getCurrentEpoch state) 1 with
   | error e =>
     -- The next epoch overflows too, with the same error.
-    have : e = .overflow := by
-      unfold addChecked at next
-      split at next <;> simp_all
+    have : e = .overflow := (addChecked_error_iff.mp next).1
     subst this
     simp [Except.mapError, bind, Except.bind]
   | ok nextEpoch =>
@@ -582,6 +597,21 @@ theorem getCommitteeAssignment_sound {state : BeaconState preset fork} {epoch : 
     · simp [member, pure, Except.pure] at step
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
+/-- An assignment is for an epoch at most one after the current epoch of its state. -/
+theorem epoch_le_of_getCommitteeAssignment {state : BeaconState preset fork} {epoch : Epoch}
+    {validatorIndex : ValidatorIndex} {assignment : Array ValidatorIndex × CommitteeIndex × Slot}
+    (assigned : getCommitteeAssignment config state epoch validatorIndex = .ok (some assignment)) :
+    epoch.toNat ≤ (getCurrentEpoch state).toNat + 1 := by
+  rw [getCommitteeAssignment_eq] at assigned
+  obtain ⟨next, nextOk, rest⟩ := bind_ok_iff.mp assigned
+  obtain ⟨-, sum⟩ := addChecked_ok_iff.mp (mapError_ok_iff.mp nextOk)
+  split at rest
+  · rename_i within
+    have := UInt64.le_iff_toNat_le.mp within
+    rw [UInt64.toNat_one] at sum
+    omega
+  · cases rest
+
 /-- A committee assignment is the only committee of the epoch that holds the validator.
 
 Take a committee of a slot of the epoch, with an index below the committees of a slot.
@@ -700,7 +730,8 @@ theorem getCommitteeAssignment_ne_none (valid : config.CommitteeCountsValid pres
     rw [firstEpoch] at shuffleOk
     have indicesFit := getActiveValidatorIndicesChecked_of_attesterShuffle shuffleOk
     obtain ⟨slot, index, committee, slotEpoch, indexLt, computed, mem⟩ :=
-      exists_mem_getBeaconCommittee valid indicesFit seedOk positive slotsFit small fits active
+      exists_mem_getBeaconCommittee valid indicesFit seedOk positive slotsFit (.inr small)
+        (shuffleRoundCount_le_of_attesterShuffle shuffleOk) fits active
     have step := forall_of_findSomeM?_eq_ok_none found (slot, index)
       (mem_committeePositions_of_epoch positive positioned slotEpoch indexLt)
     simp [computed, mem, Except.mapError, bind, Except.bind, pure, Except.pure] at step
@@ -793,6 +824,8 @@ It needs one more than their number times a bound on the committees of an epoch 
 
 The bound is one more than the most committees of a slot, times the slots of an epoch.
 
+It needs at most 256 rounds of the shuffle.
+
 The committee counts of the configuration must be valid, though only PQ reads them. -/
 theorem getCommitteeAssignment_exists (valid : config.CommitteeCountsValid preset)
     {state : BeaconState preset fork} {epoch : Epoch}
@@ -803,7 +836,8 @@ theorem getCommitteeAssignment_exists (valid : config.CommitteeCountsValid prese
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (few : state.validators.data.size ≤ 2 ^ 40)
     (committeeRoom : (state.validators.data.size + 1) *
-      ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
+      ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
     ∃ assignment, getCommitteeAssignment config state epoch validatorIndex = .ok assignment := by
   have nextFits : (getCurrentEpoch state).toNat + (1 : UInt64).toNat < 2 ^ 64 := by
     simpa using next
@@ -816,7 +850,7 @@ theorem getCommitteeAssignment_exists (valid : config.CommitteeCountsValid prese
     exact slotsFit
   have slotsOk := epochSlots_eq_ok_iff.mpr ⟨slotsEnd, rfl⟩
   obtain ⟨shuffled, shuffleOk⟩ := attesterShuffle_ok_of_le (state := state) (epoch := epoch)
-    seedRoom lookahead few
+    seedRoom lookahead few rounds
   obtain ⟨countFits, activeFits⟩ := committeeCount_fits valid (state := state) epoch committeeRoom
   cases positioned : committeePositions config state epoch with
   | error fault =>
@@ -1153,6 +1187,17 @@ theorem getPtcAssignment_sound {config : Config} {state : BeaconState preset for
     not_mem_of_findPtcSlot_lt (epochSlots_pairwise sloted) found earlier
       (mem_epochSlots_of_epoch positive sloted earlierEpoch) before⟩
 
+/-- From Gloas: a payload timeliness assignment needs the last epoch of the lookahead in 64 bits. -/
+theorem getPtcAssignment_fits {config : Config} {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {validatorIndex : ValidatorIndex}
+    {assignment : Option Slot}
+    (h : getPtcAssignment config state gloas epoch validatorIndex = .ok assignment) :
+    (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64 := by
+  unfold getPtcAssignment at h
+  obtain ⟨_, lastOk, -⟩ := bind_ok_iff.mp h
+  rw [mapError_ok_iff] at lastOk
+  exact (addChecked_ok_iff.mp lastOk).1
+
 /-- From Gloas: a validator without a payload timeliness assignment is in no committee of the epoch.
 
 An epoch must have at least one slot. -/
@@ -1398,7 +1443,7 @@ theorem isValidIndexedPayloadAttestation_getPayloadAttestationMessageSignature
   obtain ⟨domain, domained, signed⟩ := bind_ok_iff.mp signed
   obtain ⟨root, rooted, signs⟩ := bind_ok_iff.mp signed
   rw [mapError_ok_iff] at domained rooted signs
-  have verifies := Signatures.fastAggregateVerify_sign key (packBytes root) signs
+  have verifies := Signatures.fastAggregateVerify_sign key (bytesOfVector root) signs
   unfold isValidIndexedPayloadAttestation
   simp only [List.mergeSort_singleton, List.toArray, ne_eq, not_true_eq_false, or_false,
     reduceCtorEq, ite_false, liftAccessor, liftSsz, domained, rooted, Except.mapError, bind,
@@ -1460,6 +1505,51 @@ theorem validatePtcMessage_getPayloadAttestationMessageXmssSignature
     ↓reduceDIte, found, domained, rooted, Except.mapError, pure, Except.pure]
   simp [SignatureChecks.verifyAt, notBefore, signs, keyPair]
 
+/-- From Gloas to Heze: the handler takes a signed payload attestation message of a member.
+
+The message is for the current slot and names a known block of that slot.
+
+Its validator holds a seat in the committee of that slot, as the state of the block reads it.
+
+In the state of the block, the public key of the validator is that of the secret key.
+
+The validator signs under that state.
+
+Then the handler reduces to recording the message's votes at each position of the validator.
+
+The signer is BLS, so the theorem holds before PQ. -/
+theorem onPayloadAttestationMessage_getPayloadAttestationMessageSignature
+    {config : Config} {store : Store preset} {gloas : .glamsterdam ≤ fork}
+    {state : BeaconState preset fork} {message : PayloadAttestationMessage fork}
+    {key : Signatures.SecretKey} {signature : BLSSignature}
+    (known : store.blockStates[message.data.beaconBlockRoot]? = some ⟨fork, state⟩)
+    (atSlot : message.data.slot = state.slot) {ptc : PayloadTimelinessCommittee preset fork}
+    (seated : getPtc config state gloas message.data.slot = .ok ptc)
+    (member : message.validatorIndex ∈ ptc.toList)
+    (signed : getPayloadAttestationMessageSignature config state message key = .ok signature)
+    {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
+    (keyed : validator.pubkey = Signatures.skToPk key)
+    (current : store.getCurrentSlot config = .ok message.data.slot) (before : fork < .pq) :
+    store.onPayloadAttestationMessage config .bls gloas
+        { message with signature := fun _ => signature } false =
+      store.recordPtcVotes message.data (ptcPositions ptc message.validatorIndex) := by
+  -- The seat gives a first position, which bounds the size of the committee.
+  obtain ⟨index, inside, seat⟩ := List.getElem_of_mem member
+  have position : (⟨index, by simpa using inside⟩ : Fin (ptcSize preset fork).toNat) ∈
+      ptcPositions ptc message.validatorIndex := by
+    simp [ptcPositions, ← seat]
+  obtain ⟨first, rest, positions⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_mem position)
+  have valid := validatePtcMessage_getPayloadAttestationMessageSignature (store := store)
+    signed found keyed first.pos current before
+  have stateOk : store.forkedBlockState message.data.beaconBlockRoot = .ok ⟨fork, state⟩ := by
+    simp [Store.forkedBlockState, known, pure, Except.pure]
+  unfold Store.onPayloadAttestationMessage
+  rw [atSlot] at seated
+  simp only [stateOk, atSlot, gloas, seated, positions, valid, before, bind, Except.bind, ne_eq,
+    not_true_eq_false, ↓reduceIte, ↓reduceDIte, Except.mapError, List.head?_cons, Option.elim,
+    pure, Except.pure]
+  rfl
+
 /-- The root of preferences reads only the root of the genesis validators of the state. -/
 theorem proposerPreferencesSigningRoot_of_genesisValidatorsRoot {config : Config}
     {state other : BeaconState preset fork} {preferences : ProposerPreferences}
@@ -1490,7 +1580,7 @@ theorem isValidProposerPreferencesSignature_of_sign {config : Config}
   -- Split the bind with lemmas, so the kernel never evaluates the signature.
   obtain ⟨root, rooted, signs⟩ := bind_ok_iff.mp signedBy
   rw [mapError_ok_iff] at rooted signs
-  obtain ⟨signature, signs', verifies⟩ := Signatures.verify_sign key (packBytes root)
+  obtain ⟨signature, signs', verifies⟩ := Signatures.verify_sign key (bytesOfVector root)
   rw [signs', Except.ok.injEq] at signs
   subst signs
   unfold isValidProposerPreferencesSignature

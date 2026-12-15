@@ -1,6 +1,8 @@
 module
 
+public import Batteries.Data.List.Basic
 public import EthLib.Base.List
+import Batteries.Data.List.Lemmas
 import Std.Data.TreeMap.Lemmas
 import Std.Data.TreeSet.Lemmas
 
@@ -15,117 +17,36 @@ They also read a list joined from pieces of one length.
 
 They also split a list at the first element that fails a test, and join the two parts back.
 
-They also invert the readers of a prefix and of a suffix.
+They also read a prefix or a suffix off a list that starts or ends with it.
 
 The prefix reader is also a test of the prefix, then a drop of its length.
-
-A table with a key set reads that value at the key, and the old values at the other keys.
 -/
 
 @[expose] public section
 
 namespace EthLib.Base
 
-/-- A table with a key set reads the value it was set to at that key. -/
-theorem lookup_replaceKey_self {κ α : Type} [BEq κ] [LawfulBEq κ] (pairs : List (κ × α))
-    (key : κ) (value : α) : (replaceKey pairs key value).lookup key = some value := by
-  unfold replaceKey
-  by_cases h : pairs.any (·.1 == key) = true
-  · simp only [h, ↓reduceIte]
-    induction pairs with
-    | nil => simp at h
-    | cons e t ih =>
-      by_cases he : e.1 = key
-      · simp [he]
-      · have hb : (e.1 == key) = false := by simpa using he
-        simp only [List.any_cons, hb, Bool.false_or] at h
-        have he' : (key == e.1) = false := by simpa using Ne.symm he
-        simp [List.lookup, he, he', ih h]
-  · simp only [h, Bool.false_eq_true, ↓reduceIte]
-    induction pairs with
-    | nil => simp
-    | cons e t ih =>
-      by_cases he : e.1 = key
-      · simp [he] at h
-      · have hb : (e.1 == key) = false := by simpa using he
-        simp only [List.any_cons, hb, Bool.false_or] at h
-        have he' : (key == e.1) = false := by simpa using Ne.symm he
-        simp [List.lookup, he', ih h]
-
-/-- A table with a key set reads as before at every other key. -/
-theorem lookup_replaceKey_of_ne {κ α : Type} [BEq κ] [LawfulBEq κ] (pairs : List (κ × α))
-    {key other : κ} (value : α) (ne : other ≠ key) :
-    (replaceKey pairs key value).lookup other = pairs.lookup other := by
-  unfold replaceKey
-  have hk : (other == key) = false := by simpa using ne
-  by_cases hc : pairs.any (·.1 == key) = true
-  · simp only [hc, ↓reduceIte]
-    clear hc
-    induction pairs with
-    | nil => simp
-    | cons e t ih =>
-      by_cases he : e.1 = key
-      · simp [List.lookup, he, hk, ih]
-      · by_cases ho : other = e.1
-        · simp [List.lookup, he, ho]
-        · have ho' : (other == e.1) = false := by simpa using ho
-          simp [List.lookup, he, ho', ih]
-  · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-    clear hc
-    induction pairs with
-    | nil => simp [List.lookup, hk]
-    | cons e t ih =>
-      by_cases ho : other = e.1
-      · simp [List.lookup, ho]
-      · have ho' : (other == e.1) = false := by simpa using ho
-        simp [List.lookup, ho', ih]
-
 /-- A list that starts with a prefix leaves what follows the prefix. -/
-theorem dropPrefix?_append {α : Type} [DecidableEq α] :
-    (pre rest : List α) → dropPrefix? pre (pre ++ rest) = some rest
+theorem isPrefixOf?_append {α : Type} [BEq α] [ReflBEq α] :
+    (pre rest : List α) → pre.isPrefixOf? (pre ++ rest) = some rest
   | [], _ => rfl
-  | c :: pre, rest => by simp [dropPrefix?, dropPrefix?_append pre rest]
-
-/-- A list from which a prefix leaves a rest is that prefix, then the rest. -/
-theorem eq_append_of_dropPrefix? {α : Type} [DecidableEq α] :
-    {pre cs rest : List α} → dropPrefix? pre cs = some rest → cs = pre ++ rest
-  | [], cs, rest, h => by
-    simp only [dropPrefix?, Option.some.injEq] at h
-    simp [h]
-  | c :: pre, d :: cs, rest, h => by
-    simp only [dropPrefix?] at h
-    split at h
-    · rename_i same
-      simp [same, eq_append_of_dropPrefix? h]
-    · cases h
-  | _ :: _, [], _, h => by simp [dropPrefix?] at h
+  | c :: pre, rest => by simp [List.isPrefixOf?, isPrefixOf?_append pre rest]
 
 /-- The rest after a prefix, read as a test of the prefix, then a drop of its length. -/
-theorem dropPrefix?_eq {α : Type} [DecidableEq α] :
-    (pre cs : List α) → dropPrefix? pre cs =
+theorem isPrefixOf?_eq_ite {α : Type} [BEq α] :
+    (pre cs : List α) → pre.isPrefixOf? cs =
       if pre.isPrefixOf cs then some (cs.drop pre.length) else none
-  | [], cs => by simp [dropPrefix?]
-  | _ :: _, [] => by simp [dropPrefix?]
+  | [], cs => by simp [List.isPrefixOf?]
+  | _ :: _, [] => by simp [List.isPrefixOf?]
   | p :: pre, c :: cs => by
-    by_cases h : p = c
-    · subst h
-      simp [dropPrefix?, dropPrefix?_eq pre cs]
-    · simp [dropPrefix?, h]
+    by_cases h : (p == c) = true
+    · simp [List.isPrefixOf?, List.isPrefixOf, h, isPrefixOf?_eq_ite pre cs]
+    · simp [List.isPrefixOf?, List.isPrefixOf, h]
 
 /-- A list that ends with a suffix gives back the start. -/
-theorem dropSuffix?_append {α : Type} [DecidableEq α] (start suf : List α) :
-    dropSuffix? suf (start ++ suf) = some start := by
-  simp [dropSuffix?]
-
-/-- A list that gives back a start is the start followed by the suffix. -/
-theorem eq_append_of_dropSuffix? {α : Type} [DecidableEq α] {suf cs start : List α}
-    (h : dropSuffix? suf cs = some start) : cs = start ++ suf := by
-  unfold dropSuffix? at h
-  split at h
-  · rename_i hs
-    cases h
-    exact (List.suffix_iff_eq_append.mp (List.isSuffixOf_iff_suffix.mp hs)).symm
-  · cases h
+theorem isSuffixOf?_append {α : Type} [BEq α] [LawfulBEq α] (start suf : List α) :
+    suf.isSuffixOf? (start ++ suf) = some start :=
+  List.isSuffixOf?_eq_some_iff_append_eq.mpr rfl
 
 /-- Removing the duplicates of a list leaves a list in which each element comes once. -/
 theorem nodup_eraseDups {α : Type} [BEq α] [LawfulBEq α] (l : List α) : l.eraseDups.Nodup := by
@@ -157,6 +78,12 @@ theorem eraseDupsBy_sublist {α : Type} (r : α → α → Bool) :
     exact ((eraseDupsBy_sublist r _).trans List.filter_sublist).cons_cons head
 termination_by l => l.length
 decreasing_by exact Nat.lt_succ_of_le (List.length_filter_le _ _)
+
+/-- Two lists related item by item have the same length. -/
+theorem length_eq_of_forall₂ {α β : Type} {R : α → β → Prop} :
+    ∀ {xs : List α} {ys : List β}, List.Forall₂ R xs ys → xs.length = ys.length
+  | _, _, .nil => rfl
+  | _, _, .cons _ rest => congrArg (· + 1) (length_eq_of_forall₂ rest)
 
 /-- The first items of a zip are a prefix of the first list. -/
 theorem map_fst_zip_prefix {α β : Type} (xs : List α) (ys : List β) :
@@ -419,6 +346,57 @@ theorem sum_map_ite_eq_sum_filter {α : Type} (test : α → Prop) [DecidablePre
   | nil => rfl
   | cons entry rest ih => by_cases passes : test entry <;> simp [passes, ih]
 
+/-- A sum of one at each entry that passes a test, and zero elsewhere, counts those entries. -/
+theorem sum_map_ite_one_zero_eq_countP {α : Type} (test : α → Bool) :
+    ∀ entries : List α, (entries.map fun entry => if test entry then 1 else 0).sum =
+      entries.countP test
+  | [] => rfl
+  | entry :: rest => by
+    cases passes : test entry <;>
+      simp [passes, sum_map_ite_one_zero_eq_countP test rest, Nat.add_comm]
+
+/-- Two sums over lists commute. -/
+theorem sum_map_sum_comm {α β : Type} (l : List α) (m : List β) (f : α → β → Nat) :
+    (l.map fun a => (m.map (f a)).sum).sum = (m.map fun b => (l.map fun a => f a b).sum).sum := by
+  induction m with
+  | nil => simp [List.map_const']
+  | cons b rest ih => simp only [List.map_cons, List.sum_cons, sum_map_add, ih]
+
+/-- The quotients by `k` of the `k` numbers from `n` to `n + k - 1` sum to `n`.
+
+This is Hermite's identity for a natural number. -/
+theorem sum_map_range_add_div {k : Nat} (positive : 0 < k) (n : Nat) :
+    ((List.range k).map fun i => (n + i) / k).sum = n := by
+  induction n with
+  | zero =>
+    rw [List.map_congr_left (g := fun _ => 0)
+      (fun i hi => by rw [Nat.zero_add, Nat.div_eq_of_lt (List.mem_range.mp hi)])]
+    simp [List.map_const']
+  | succ n ih =>
+    -- Moving the window up by one adds the quotient at its top and drops the one at its bottom.
+    have shifted : ((List.range (k + 1)).map fun i => (n + i) / k).sum = n + 1 + n / k := by
+      rw [List.range_succ, List.map_append, List.sum_append, ih]
+      have top : (n + k) / k = n / k + 1 := by simpa using Nat.add_mul_div_left n 1 positive
+      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, top]
+      omega
+    rw [List.range_succ_eq_map, List.map_cons, List.sum_cons, List.map_map] at shifted
+    simp only [Nat.add_zero] at shifted
+    rw [List.map_congr_left (l := List.range k) (g := fun i => (n + 1 + i) / k)
+      (fun i _ => by simp only [Function.comp_apply]; congr 1; omega)] at shifted
+    omega
+
+/-- The steps of a sequence that never decreases, plus its first term, sum to its last term. -/
+theorem sum_map_range_sub_add {f : Nat → Nat} :
+    ∀ {n : Nat}, (∀ j < n, f j ≤ f (j + 1)) →
+      ((List.range n).map fun j => f (j + 1) - f j).sum + f 0 = f n
+  | 0, _ => by simp
+  | n + 1, step => by
+    have before := sum_map_range_sub_add (n := n) fun j hj => step j (by omega)
+    have last := step n (by omega)
+    simp only [List.range_succ, List.map_append, List.sum_append, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, Nat.add_zero]
+    omega
+
 /-- A prefix that a predicate keeps is the first elements, as many as it keeps. -/
 theorem _root_.List.takeWhile_eq_take {α : Type} (p : α → Bool) :
     ∀ l : List α, l.takeWhile p = l.take (l.takeWhile p).length
@@ -428,6 +406,28 @@ theorem _root_.List.takeWhile_eq_take {α : Type} (p : α → Bool) :
     · simp [h]
     · simp only [List.takeWhile_cons, h, ↓reduceIte, List.length_cons, List.take_succ_cons]
       exact congrArg _ (List.takeWhile_eq_take p l)
+
+/-- A run that a predicate keeps, then an element that it does not keep: the kept prefix is the run.
+
+The same holds when nothing follows the run. -/
+theorem _root_.List.takeWhile_append_of_head? {α : Type} {p : α → Bool} {run tail : List α}
+    (all : ∀ a ∈ run, p a = true) (stop : ∀ a ∈ tail.head?, p a = false) :
+    (run ++ tail).takeWhile p = run := by
+  rw [List.takeWhile_append_of_pos all]
+  rcases tail with _ | ⟨a, tail⟩
+  · simp
+  · simp [List.takeWhile_cons_of_neg (by simpa using stop a rfl : ¬p a = true)]
+
+/-- A run that a predicate keeps, then an element that it does not keep: dropping leaves the rest.
+
+The same holds when nothing follows the run. -/
+theorem _root_.List.dropWhile_append_of_head? {α : Type} {p : α → Bool} {run tail : List α}
+    (all : ∀ a ∈ run, p a = true) (stop : ∀ a ∈ tail.head?, p a = false) :
+    (run ++ tail).dropWhile p = tail := by
+  rw [List.dropWhile_append_of_pos all]
+  rcases tail with _ | ⟨a, tail⟩
+  · simp
+  · simp [List.dropWhile_cons_of_neg (by simpa using stop a rfl : ¬p a = true)]
 
 /-- The loop of a split adds the elements that pass, then stops at the first that fails. -/
 private theorem span_loop_append_cons {α : Type} {p : α → Bool} {c : α} {r : List α}
@@ -460,6 +460,24 @@ theorem _root_.List.span_append_cons {α : Type} {p : α → Bool} {l r : List �
     (hl : ∀ a ∈ l, p a = true) (hc : p c = false) : (l ++ c :: r).span p = (l, c :: r) := by
   unfold List.span
   rw [span_loop_append_cons hc l [] hl]
+  simp
+
+/-- The loop of a split keeps every element when all of them pass. -/
+private theorem span_loop_of_forall {α : Type} {p : α → Bool} :
+    ∀ (l acc : List α), (∀ a ∈ l, p a = true) → List.span.loop p l acc = (acc.reverse ++ l, [])
+  | [], acc, _ => by simp [List.span.loop]
+  | a :: l, acc, h => by
+    simp only [List.span.loop, h a List.mem_cons_self]
+    rw [span_loop_of_forall l (a :: acc) fun b hb => h b (List.mem_cons_of_mem _ hb)]
+    simp
+
+/-- A split keeps the whole list when every element passes the predicate.
+
+Mathlib states it too, and this module imports no Mathlib. -/
+theorem _root_.List.span_of_forall {α : Type} {p : α → Bool} {l : List α}
+    (hl : ∀ a ∈ l, p a = true) : l.span p = (l, []) := by
+  unfold List.span
+  rw [span_loop_of_forall l [] hl]
   simp
 
 /-- What a predicate drops from the front is the rest after the prefix it keeps. -/

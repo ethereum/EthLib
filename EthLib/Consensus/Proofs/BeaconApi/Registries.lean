@@ -586,7 +586,7 @@ theorem BuilderStatus.parse_name (status : BuilderStatus) :
 /-- A state before Gloas gives the error with code 400 to the builders endpoint. -/
 theorem buildersResponse_before_gloas {state : BeaconState preset fork}
     (before : ¬.glamsterdam ≤ fork) (ids : List BuilderId) (filter : List BuilderStatus) :
-    buildersResponse state ids filter = .error (beforeFork "builders" .glamsterdam) := by
+    buildersResponse state ids filter = .error (beforeForkError "builders" .glamsterdam) := by
   simp [buildersResponse, before]
 
 /-- An answer of the builders endpoint holds the same entries as the reference list. -/

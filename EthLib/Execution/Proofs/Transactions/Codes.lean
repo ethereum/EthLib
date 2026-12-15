@@ -108,7 +108,7 @@ private theorem allCodes_prepareFirstFrame {chainId : Nat} {message : Message fo
     AllCodes first.state := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact available.recordAccountRead _
   | some target =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
@@ -163,7 +163,7 @@ private theorem pendingCodesValid_prepareFirstFrame {chainId : Nat} {message : M
       PendingCodesValid (s.recordAccountRead address) := fun _ v => v
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact read _ valid
   | some target =>
     obtain ⟨done, hdone, s1, _, _, hs1, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htarget h
@@ -310,11 +310,9 @@ theorem pendingCodesValid_ofBlock (block : BlockState) :
 /-- A credit of ether keeps every code. -/
 private theorem allCodes_creditEther {tx tx' : TransactionState} {address : Address}
     {amount : Nat} (available : AllCodes tx) (h : creditEther fork tx address amount = .ok tx') :
-    AllCodes tx' := by
-  unfold creditEther at h
-  split at h
-  · exact available.modifyState (fun updated hupd => by rw [Account.credit_frame hupd]) h
-  · cases h
+    AllCodes tx' :=
+  available.modifyState (fun updated hupd => by rw [Account.credit_frame hupd])
+    (creditEther_eq_ok h).2
 
 /-- Settling gas keeps every code.
 
@@ -324,16 +322,10 @@ private theorem allCodes_settleGas {env : BlockEnvironment fork}
     {gasLeft refundCounter used : Nat} (available : AllCodes state)
     (h : settleGas env state sender tx gasLeft refundCounter = .ok (state', used)) :
     AllCodes state' := by
-  unfold settleGas at h
-  rw [paidBaseFee_empty] at h
-  obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨paid, h2, h⟩ := Base.bind_ok_iff.mp h
-  cases h
+  obtain ⟨mid, h1, h2, rfl⟩ := settleGas_eq_ok_iff.mp h
   have vmid := allCodes_creditEther available h1
-  unfold payBeneficiary at h2
-  split at h2
-  · cases h2
-    split
+  rcases payBeneficiary_eq_ok_iff.mp h2 with ⟨-, -, -, rfl⟩ | ⟨-, h2⟩
+  · split
     · exact vmid.destroyAccount _
     · exact vmid
   · exact allCodes_creditEther vmid h2
@@ -614,8 +606,8 @@ private theorem noMiss_runTransaction [LawfulGasMeter Meter] {env : BlockEnviron
   have vb := allCodes_buyGas (allCodes_ofBlock available) (Base.mapError_ok_iff.mp hBought)
   dsimp only at h
   rcases Base.bind_eq_error h with h | ⟨message, -, h⟩
-  · unfold transactionMessage at h
-    split at h <;> cases h
+  · rw [transactionMessage_eq] at h
+    cases h
   rcases Base.bind_eq_error h with h | ⟨output, hOutput, h⟩
   · exact noMiss_processMessageCall vb (fun _ => pendingCodesValid_buyGas
       (pendingCodesValid_ofBlock block) (Base.mapError_ok_iff.mp hBought)) _ h c rfl

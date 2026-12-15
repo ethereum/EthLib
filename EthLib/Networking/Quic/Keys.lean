@@ -40,7 +40,7 @@ The connection ID is the one in the client's first Initial packet.
 After a Retry, it is the connection ID that the server chose, RFC 9001 §5.2. -/
 def initialSecrets (dcid : ByteArray) : Except Tls13.Error (Tls13.Secret × Tls13.Secret) := do
   -- `initial_secret = HKDF-Extract(initial_salt, client_dst_connection_id)`, with SHA-256.
-  let initial := Tls13.extract (packBytes INITIAL_SALT) dcid
+  let initial := Tls13.extract (bytesOfVector INITIAL_SALT) dcid
   -- `client_initial_secret = HKDF-Expand-Label(initial_secret, "client in", "", Hash.length)`.
   --
   -- `Hash.length` is 32, since the hash of initial secrets is always SHA-256.

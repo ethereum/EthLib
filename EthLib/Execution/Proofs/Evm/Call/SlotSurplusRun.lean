@@ -634,10 +634,8 @@ private theorem nonceOrCodeFreshSlots_entered {message : Message fork}
     nonceOrCodeFreshSlots entry = nonceOrCodeFreshSlots state := by
   have hstart : nonceOrCodeFreshSlots (startState fork message state) =
       nonceOrCodeFreshSlots state := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · exact nonceOrCodeFreshSlots_touchAccount _ _
-    · rfl
   rcases h with ⟨-, rfl, -⟩ | ⟨-, hm, -⟩
   · exact hstart
   · exact (nonceOrCodeFreshSlots_moveEther hm).trans hstart
@@ -805,11 +803,8 @@ private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message 
   intro hnc
   -- The start of the creation gives the address a nonce.
   have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
-  have hnonce : 1 ≤ (prepared.getAccount message.currentTarget).nonce := by
-    unfold prepareCreation at hp
-    simp only [hsd, ↓reduceIte] at hp
-    rw [(TransactionState.getAccount_incrementNonce (Base.mapError_ok_iff.mp hp)).1]
-    exact Nat.succ_le_of_lt (Nat.succ_pos _)
+  have hnonce : 1 ≤ (prepared.getAccount message.currentTarget).nonce :=
+    nonce_prepareCreation hsd hp
   obtain ⟨kcall, hc, hbase, herr, ⟨hgrant, hcomm, hfloor⟩, hcodeM, hsenderM⟩ :=
     hm (fun _ => .inl hnonce)
   -- The creation keeps each nonce or code and the block, as every creation does.

@@ -59,7 +59,7 @@ def computeSubnetForAttestationExport (name : ByteArray)
   let preset ← presetOf name
   let config ← configOf name
   -- The fork is that of the epoch of the slot, under the configuration of the name.
-  let fork := config.forkAtEpoch (computeEpochAtSlot preset slot)
+  let fork := config.consensusForkAtEpoch (computeEpochAtSlot preset slot)
   toResult "subnet rejected" (computeSubnetForAttestation preset config fork
     committeesPerSlot slot committeeIndex)
 
@@ -100,8 +100,8 @@ def gossipTopicBoundExport (name fork topic : ByteArray) : Result UInt64 := do
   let some topic := GossipTopic.ofName? topicName
     | rejectArgument none s!"{topicName} names no topic"
   -- Only a topic that the fork lists has a bound.
-  let some bound := topicBound preset config fork topic
-    | throw (BoundsError.topicNotAtFork topicName fork).fault
+  let some bound := topicPayloadBound preset config fork topic
+    | throw (BoundsError.topicNotAtFork topicName fork).codeAndMessage
   return bound
 
 /-- The code and the message of an error of a gossip message.

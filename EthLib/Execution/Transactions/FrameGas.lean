@@ -70,10 +70,10 @@ The signature hash commits only to the length of a proof, so its price reads onl
 def frameDataTokens (frame : Frame) : Nat :=
   -- EIP-8141, Gas Accounting: the claim of a proof frame by its bytes, its proof as all nonzero.
   if frame.mode = .proof then
-    tokens (frame.data.extract 0 PROOF_CLAIM_LENGTH) +
+    calldataTokens (frame.data.extract 0 PROOF_CLAIM_LENGTH) +
       TX_DATA_TOKEN_STANDARD * (frame.data.size - PROOF_CLAIM_LENGTH)
   -- Else 1 token per zero byte and 4 per other byte.
-  else tokens frame.data
+  else calldataTokens frame.data
 
 /-- Whether a frame pays for a transfer: it sends value to a target other than the sender. -/
 def paysTransfer (tx : FrameTransaction) (frame : Frame) : Bool :=
@@ -138,7 +138,7 @@ def frameIntrinsicGas (fork : Fork) (tx : FrameTransaction) :
   let nonceData ← nonceCalldata fork tx
   let contentBytes ← frameContentBytes tx.frames
   -- The tokens priced by the intrinsic gas: the frame data and the nonce fields.
-  let standardTokens := (tx.frames.map frameDataTokens).sum + tokens nonceData
+  let standardTokens := (tx.frames.map frameDataTokens).sum + calldataTokens nonceData
   -- EIP-7976: the floor counts 4 tokens for every priced byte.
   --
   -- From Glamsterdam that is 64 gas per byte, the floor gas per byte of EIP-8141.

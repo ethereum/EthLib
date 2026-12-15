@@ -4,15 +4,13 @@ public import EthLib.Consensus.ForkChoice.Handlers
 import EthLib.Consensus.Proofs.ForkChoice.AttestationScores
 
 /-!
-# Proofs: the grouped votes and the slots left before a tick
+# Proofs: the grouped votes
 
 The fork choice groups the latest votes by the node that each one supports.
 
 A validator without a vote counts for nothing, and so does an equivocator.
 
 Each other vote adds its balance to the sum of its node, until a node cannot be found.
-
-The clock of the store is some slots before a later slot, or none past it.
 -/
 
 @[expose] public section
@@ -168,24 +166,6 @@ theorem groupVotes_append_error {before after : List (ValidatorIndex × Gwei)}
         simp only [Bool.false_eq_true, ↓reduceIte, ok]
         exact next _ _
       · exact next nodes sums
-
-end Store
-
-namespace Store
-
-variable {config : Config} {store : Store preset}
-
-/-- With a current slot, the count is the slot less the current slot, or zero past it. -/
-theorem slotsBefore_of_ok {slot current : Slot}
-    (clock : store.getCurrentSlot config = .ok current) :
-    store.slotsBefore config slot = slot.toNat - current.toNat := by
-  simp [slotsBefore, clock]
-
-/-- With no current slot, the store counts no slot before any slot. -/
-theorem slotsBefore_of_error {slot : Slot} {error : ForkChoiceError}
-    (clock : store.getCurrentSlot config = .error error) :
-    store.slotsBefore config slot = 0 := by
-  simp [slotsBefore, clock]
 
 end Store
 

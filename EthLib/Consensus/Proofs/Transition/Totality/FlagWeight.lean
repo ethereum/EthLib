@@ -220,7 +220,7 @@ theorem advanceSlot_flagsKept {state after : BeaconState preset fork}
     rw [UInt64.toNat_mod, run.next_toNat] at this
     exact inside this
   have epochOk := run.epochedOk
-  rw [epochIfLast_of_inside notZero, Except.ok.injEq, cachedEq] at epochOk
+  rw [processEpochIfLastSlot_of_inside notZero, Except.ok.injEq, cachedEq] at epochOk
   -- Without the epoch step, the state after the slot is the cached state at the next slot.
   rw [AdvanceSlotRun.result, ← epochOk]
   have epoch : computeEpochAtSlot preset run.next = computeEpochAtSlot preset state.slot := by

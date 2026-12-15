@@ -41,7 +41,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 private def QueuedSince (x : ForkedBeaconState preset) {f : Fork} (s : BeaconState preset f) :
     Prop :=
   ∀ electra : .pectra ≤ f, ∀ c ∈ (s.pendingConsolidations electra).data.toList,
-    (∃ d ∈ Internal.pendingQueue x, d.sourceIndex.toNat = c.sourceIndex.toNat) ∨
+    (∃ d ∈ pendingQueue x, d.sourceIndex.toNat = c.sourceIndex.toNat) ∨
       ∀ u, x.state.validators.data[c.sourceIndex.toNat]? = some u →
         u.exitEpoch = FAR_FUTURE_EPOCH
 
@@ -102,7 +102,7 @@ private theorem QueuedSince.advance {x : ForkedBeaconState preset} {f : Fork}
   obtain ⟨⟨next, nextOk, cached, cachedOk, epoched, epochedOk⟩, rfl⟩ := advanceSlot_steps ok
   obtain ⟨_, cacheEq⟩ := processSlot_ok cachedOk
   have first : QueuedSince x cached := by rw [cacheEq]; exact holds
-  obtain ⟨-, epochOk⟩ | ⟨-, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨-, epochOk⟩ | ⟨-, rfl⟩ := processEpochIfLastSlot_cases epochedOk
   · have done : QueuedSince x epoched := first.epoch epochOk
     exact done
   · exact first
@@ -114,7 +114,7 @@ private theorem QueuedSince.upgrade {x pre : ForkedBeaconState preset}
     QueuedSince x post.val.state :=
   upgradeNext_pending (P := fun s => QueuedSince x s)
     (fun _ before electra => absurd electra (Nat.not_le_of_lt before))
-    (fun _ empty electra c member => by
+    (fun _ _ empty electra c member => by
       rw [empty electra] at member
       cases member)
     (fun {_ _ _ _} electra later _ _ _ _ queue _ held witness c member => by
@@ -151,7 +151,7 @@ private theorem queuedSince_of_run {x u : ForkedBeaconState preset}
   induction run with
   | nil =>
     intro electra c member
-    exact .inl ⟨c, by simpa [Internal.pendingQueue, electra] using member, rfl⟩
+    exact .inl ⟨c, by simpa [pendingQueue, fundingSources, electra] using member, rfl⟩
   | @snoc m n pre step ih =>
     have earlyM : m.fork < .pq := Nat.lt_of_le_of_lt step.chainStep.fork_le early
     exact QueuedSince.step step (pre.registryLifecycle (.of_lt_pq earlyM)) (ih earlyM)
@@ -281,9 +281,9 @@ private theorem credits_le_of_supported {gloas : Bool} {g x y : ForkedBeaconStat
   have kept := (tail.withdrawalKept electra within).1
   have suffixEq : final.map (·.entry) = (y.state.pendingConsolidations electraY).data.toList := by
     have named := erasure
-    simpa only [QueueErasure, pendingQueue, electraY, ↓reduceDIte] using named
+    simpa only [QueueErasure, pendingQueue, fundingSources, electraY, ↓reduceDIte] using named
   have queueX : pendingQueue x = (x.state.pendingConsolidations electra).data.toList := by
-    simp only [pendingQueue, electra, ↓reduceDIte]
+    simp only [pendingQueue, fundingSources, electra, ↓reduceDIte]
   -- Each due credit is at most the tokens held at its source, plus a charge and its loss.
   --
   -- The charge is that of the exit of the source by epoch `high + 3`.
@@ -322,7 +322,7 @@ private theorem credits_le_of_supported {gloas : Bool} {g x y : ForkedBeaconStat
           have paid := cut.2.2.2.2.2.1 _ initial unretired relevant v found
           have capped : min (actualBalanceAt y c.sourceIndex.toNat) v.effectiveBalance.toNat ≤
               min (actualBalanceAt y c.sourceIndex.toNat)
-                (withdrawalMaxEffectiveBalance preset y.fork v).toNat :=
+                (maxEffectiveBalanceAtFork preset y.fork v).toNat :=
             min_le_min (le_refl _) capV
           omega
         · -- A source pending at `x` but not due there withdraws no earlier at the end.
@@ -400,7 +400,7 @@ private theorem credits_le_of_supported {gloas : Bool} {g x y : ForkedBeaconStat
           have lower : min (actualBalanceAt y c.sourceIndex.toNat) v.effectiveBalance.toNat ≤
               max (effectiveAt y c.sourceIndex.toNat)
                 (min (actualBalanceAt y c.sourceIndex.toNat)
-                  (withdrawalMaxEffectiveBalance preset y.fork v).toNat) := by
+                  (maxEffectiveBalanceAtFork preset y.fork v).toNat) := by
             rw [effectiveY]
             exact (Nat.min_le_right _ _).trans (Nat.le_max_left _ _)
           omega
@@ -540,7 +540,7 @@ theorem dueConsolidationCredits_le_of_enterPq {g x s t : ForkedBeaconState prese
       (property := fun z => BacklogAt config z.state)
       (fun held stepOk => upgradeNext_pending (P := fun s => BacklogAt config s)
         (fun _ before electra => absurd electra (Nat.not_le_of_lt before))
-        (fun _ empty electra _ => .inl (empty electra))
+        (fun _ _ empty electra _ => .inl (empty electra))
         (fun {_ _ _ _} electra _ _ _ _ _ queue earliest held witness early => by
           rcases held electra (Nat.lt_of_le_of_lt (Nat.le_refl _) ‹_›) with empty | fits
           · exact .inl (by rw [queue]; exact empty)

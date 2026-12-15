@@ -4,6 +4,7 @@ public import EthLib.Execution.Network.Receipts
 public import EthLib.Execution.Proofs.Blocks.Receipt
 public import EthLib.Serialization.Proofs.Rlp.Encodings
 import EthLib.Base.Proofs.CodeInjective
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: the receipts of the eth protocol
@@ -21,6 +22,8 @@ From eth/70, a node keeps a run of parts cut short exactly when the last list it
 With at least one part, that list needs fewer receipts than gas limits and the EIP-7975 checks.
 
 From eth/70, the answer of a node is a prefix of its complete answer, but for a cut last list.
+
+From eth/70, a node keeps a part that an honest server cuts short.
 -/
 
 @[expose] public section
@@ -347,34 +350,25 @@ theorem checkPartialReceipts_eq_ok_iff {gasLimits : List Nat} {blockGasLimit : N
     exact hall i hi.1 hi.2.2
   simp [Nat.not_lt.mpr hl, hf, Nat.not_lt.mpr ht, pure, Except.pure]
 
--- Begin adapted material from using-system's Blueprints #711.
---
--- https://github.com/MuncleUscles/pq-evm-blueprints/pull/711
---
--- SPDX-SnippetBegin
---
--- SPDX-License-Identifier: CC0-1.0 OR MIT OR Apache-2.0
---
--- EthLib uses the CC0-1.0 option for this passage.
+/-- The checks of EIP-7975 pass on every prefix of a list of sizes that passes them.
 
-/-- The checks of EIP-7975 pass for every prefix of a list that passes them. -/
-theorem checkPartialReceipts_of_prefix {gasLimits sizes full : List Nat} {blockGasLimit : Nat}
-    (hprefix : sizes <+: full)
-    (checked : checkPartialReceipts gasLimits blockGasLimit full = .ok ()) :
-    checkPartialReceipts gasLimits blockGasLimit sizes = .ok () := by
-  obtain ⟨tail, rfl⟩ := hprefix
-  obtain ⟨count, each, total⟩ := checkPartialReceipts_eq_ok_iff.mp checked
-  rw [List.length_append] at count
-  rw [List.sum_append] at total
-  refine checkPartialReceipts_eq_ok_iff.mpr ⟨by omega, fun i inside gasIndex => ?_, by omega⟩
-  have extended : i < (sizes ++ tail).length := by
-    simp only [List.length_append]
+So the receipts that a node holds so far pass the checks when the whole list passes them. -/
+theorem checkPartialReceipts_of_prefix {gasLimits : List Nat} {blockGasLimit : Nat}
+    {sizes front : List Nat} (first : front <+: sizes)
+    (h : checkPartialReceipts gasLimits blockGasLimit sizes = .ok ()) :
+    checkPartialReceipts gasLimits blockGasLimit front = .ok () := by
+  obtain ⟨count, each, total⟩ := checkPartialReceipts_eq_ok_iff.mp h
+  obtain ⟨rest, rfl⟩ := first
+  refine checkPartialReceipts_eq_ok_iff.mpr ⟨?_, fun i hs hg => ?_, ?_⟩
+  -- A prefix has no more receipts than the list.
+  · simp only [List.length_append] at count
     omega
-  simpa only [List.getElem_append_left inside] using each i extended gasIndex
-
--- SPDX-SnippetEnd
---
--- End adapted material from Blueprints #711.
+  -- Each receipt of the prefix is the receipt at its place in the list.
+  · have := each i (by simp only [List.length_append]; omega) hg
+    rwa [List.getElem_append_left hs] at this
+  -- The prefix sums to at most the sum of the list.
+  · simp only [List.sum_append] at total
+    omega
 
 /-- Sizes read from encodings related to the items are the sizes of the encodings of the items. -/
 private theorem map_size_iff {items : List Item} {encodings : List ByteArray} :
@@ -825,5 +819,174 @@ theorem servesReceipts_lastIncomplete {stored : Hash32 → Option (List Item)} {
       servesReceipts .eth70 stored 0 [hash] true [[first, second]] = false := by
   simp [servesReceipts, servesReceiptsFrom, h, List.isPrefixOf,
     show ¬EthVersion.eth70 < .eth70 by decide]
+
+/-- From eth/70, one flagged list answers a nonempty request exactly when it cuts the first block.
+
+It is then a proper prefix of the stored list of that block, read from the first index on.
+
+It may be empty, the cut tail may not, and the later blocks need not be known.
+
+The rule on the lists says nothing of the 10 MiB limit of a whole message. -/
+theorem servesReceipts_cons_cut_iff {version : EthVersion} (hv : .eth70 ≤ version)
+    {stored : Hash32 → Option (List Item)} {firstIndex : Nat} {hash : Hash32}
+    {rest : List Hash32} {part : List Item} :
+    servesReceipts version stored firstIndex (hash :: rest) true [part] = true ↔
+      ∃ full missing, stored hash = some full ∧ part ++ missing = full.drop firstIndex ∧
+        missing ≠ [] := by
+  rw [servesReceipts_true_iff hv]
+  constructor
+  · rintro ⟨before, last, missing, lists, nonempty, answered⟩
+    -- The answer has one list, the part.
+    obtain ⟨rfl, rfl⟩ := List.append_singleton_inj.mp (show [] ++ [part] = _ from lists)
+    cases h : stored hash with
+    | none =>
+      simp only [List.nil_append, serveReceipts, h, List.prefix_nil, List.cons_ne_nil] at answered
+    | some full =>
+      simp only [List.nil_append, serveReceipts, h, List.cons_prefix_cons] at answered
+      exact ⟨full, missing, rfl, answered.1, nonempty⟩
+  · rintro ⟨full, missing, h, whole, nonempty⟩
+    refine ⟨[], part, missing, rfl, nonempty, ?_⟩
+    simp only [List.nil_append, serveReceipts, h, whole, List.cons_prefix_cons, true_and]
+    exact List.nil_prefix
+
+/-! ## A part cut short by an honest server -/
+
+/-- Receipts that start a list, each with the size of its encoding, carry the first sizes. -/
+private theorem map_snd_prefix {full : List Item} {sizes : List Nat}
+    (sized : List.Forall₂ (fun item n => ∃ e, encode item = .ok e ∧ e.size = n) full sizes) :
+    ∀ {pairs : List (Item × Nat)}, (∀ p ∈ pairs, ∃ e, encode p.1 = .ok e ∧ e.size = p.2) →
+      pairs.map (·.1) <+: full → pairs.map (·.2) <+: sizes := by
+  induction sized with
+  | nil =>
+    intro pairs _ items
+    obtain rfl : pairs = [] := by simpa using List.eq_nil_of_prefix_nil items
+    exact List.nil_prefix
+  | cons head _ ih =>
+    intro pairs each items
+    cases pairs with
+    | nil => exact List.nil_prefix
+    | cons p ps =>
+      simp only [List.map_cons, List.cons_prefix_cons] at items
+      obtain ⟨rfl, items⟩ := items
+      -- The size of the first receipt is that of its encoding, the size at its place.
+      obtain ⟨e, encoded, size⟩ := each p (by simp)
+      obtain ⟨e', encoded', size'⟩ := head
+      obtain rfl := Except.ok.inj (encoded.symm.trans encoded')
+      simp only [List.map_cons, List.cons_prefix_cons, ← size, size', true_and]
+      exact ih (fun q mem => each q (by simp [mem])) items
+
+/-- From eth/70, a node keeps its held receipts and one list that cuts its first requested block.
+
+This assumes that the complete list of the block passes the checks of EIP-7975.
+
+The node keeps the held receipts followed by the list, with no completion and no root check. -/
+theorem receiveReceiptsPart_held_of_servesReceipts {version : EthVersion} (hv : .eth70 ≤ version)
+    {fork : Fork} {root : Hash32} {gasLimits : List Nat} {blockGasLimit : Nat}
+    {stored : Hash32 → Option (List Item)} {hash : Hash32} {rest : List Hash32} {full : List Item}
+    {sizes : List Nat} {held part : List (Item × Nat)}
+    -- The server holds the complete list of the block.
+    (hstored : stored hash = some full)
+    -- Assumed: the complete list, read with the sizes of its encodings, passes the checks.
+    (sized : List.Forall₂ (fun item n => ∃ e, encode item = .ok e ∧ e.size = n) full sizes)
+    (checked : checkPartialReceipts gasLimits blockGasLimit sizes = .ok ())
+    -- The node holds the first receipts of that list, each with the size of its encoding.
+    (heldItems : held.map (·.1) <+: full)
+    (heldSized : ∀ p ∈ held, ∃ e, encode p.1 = .ok e ∧ e.size = p.2)
+    -- Each receipt of the part comes with the size of its encoding, as the answer gives it.
+    (partSized : ∀ p ∈ part, ∃ e, encode p.1 = .ok e ∧ e.size = p.2)
+    -- The server answers a nonempty request with one list by the rule, with the flag set.
+    --
+    -- The first index of the request is the number of held receipts.
+    (served : servesReceipts version stored held.length (hash :: rest) true
+      [part.map (·.1)] = true) :
+    receiveReceiptsPart version fork root gasLimits blockGasLimit held held.length part true =
+      .held (held ++ part) := by
+  -- The part followed by a nonempty missing tail is the list after the held receipts.
+  obtain ⟨full', missing, stored', after, nonempty⟩ :=
+    (servesReceipts_cons_cut_iff hv).mp served
+  obtain rfl := Option.some.inj (hstored.symm.trans stored')
+  obtain ⟨tail, whole⟩ := heldItems
+  have whole' : (held ++ part).map (·.1) ++ missing = full := by
+    rw [List.map_append, List.append_assoc, after, ← whole]
+    simp
+  -- The held receipts followed by the part start the list, so their sizes pass the checks.
+  have front := map_snd_prefix sized
+    (fun p mem => (List.mem_append.mp mem).elim (heldSized p) (partSized p)) ⟨missing, whole'⟩
+  -- The tail is not empty, so the list kept has fewer receipts than the block has transactions.
+  have count := (checkPartialReceipts_eq_ok_iff.mp checked).1
+  have lengths := congrArg List.length whole'
+  rw [List.length_append, List.length_map] at lengths
+  rw [← EthLib.Base.length_eq_of_forall₂ sized] at count
+  have := List.length_pos_iff.mpr nonempty
+  exact receiveReceiptsPart_eq_held_iff.mpr ⟨by simp [continuesHeld, hv], rfl, rfl, by omega,
+    checkPartialReceipts_of_prefix front checked⟩
+
+/-- From eth/70, with the flag set and an earlier list, the last list is a proper prefix.
+
+It is a proper prefix of the stored list of the block at its place in the request.
+
+The request may name more blocks after it. -/
+theorem exists_stored_of_servesReceipts_last {version : EthVersion} (hv : .eth70 ≤ version)
+    {stored : Hash32 → Option (List Item)} {firstIndex : Nat} {hashes : List Hash32}
+    {before : List (List Item)} {part : List Item} (hbefore : before ≠ [])
+    (served : servesReceipts version stored firstIndex hashes true (before ++ [part]) = true) :
+    ∃ hash missing, hashes[before.length]? = some hash ∧
+      stored hash = some (part ++ missing) ∧ missing ≠ [] := by
+  obtain ⟨_, _, missing, lists, nonempty, answered⟩ := (servesReceipts_true_iff hv).mp served
+  obtain ⟨rfl, rfl⟩ := List.append_singleton_inj.mp lists
+  -- Only the first block starts at the requested index (EIP-7975, Specification).
+  --
+  -- The lists after the first are whole, as the section Receipts (0x10) asks.
+  --
+  -- The invariant: once the cut list is the first one left, the index is 0.
+  have start : before = [] → firstIndex = 0 := fun h => absurd h hbefore
+  clear served lists hbefore
+  induction hashes generalizing before firstIndex with
+  | nil => simp [serveReceipts] at answered
+  | cons hash hashes ih =>
+    cases h : stored hash with
+    | none => simp [serveReceipts, h] at answered
+    | some full =>
+      cases before with
+      | nil =>
+        have whole : part ++ missing = full := by
+          simpa [serveReceipts, h, start rfl] using answered
+        exact ⟨hash, missing, rfl, by rw [whole, h], nonempty⟩
+      | cons list before =>
+        -- Skip one earlier list and its hash together, resetting the index to 0.
+        simp only [serveReceipts, h, List.cons_append, List.cons_prefix_cons] at answered
+        exact ih answered.2 (fun _ => rfl)
+
+/-- From eth/70, a node keeps the last list when a passing answer for several blocks cuts it short.
+
+The node starts that list at receipt 0 with nothing held, whatever the first index of the request.
+
+This assumes that the complete list of the block passes the checks of EIP-7975. -/
+theorem receiveReceiptsPart_held_of_servesReceipts_last {version : EthVersion}
+    (hv : .eth70 ≤ version) {fork : Fork} {root : Hash32} {gasLimits : List Nat}
+    {blockGasLimit : Nat} {stored : Hash32 → Option (List Item)} {firstIndex : Nat}
+    {hashes : List Hash32} {before : List (List Item)} {part : List (Item × Nat)}
+    {full : List Item} {sizes : List Nat}
+    -- At least one list precedes the last one.
+    (hbefore : before ≠ [])
+    -- The server holds the complete list of the block at the place of the last list.
+    (hstored : hashes[before.length]?.bind stored = some full)
+    -- Assumed: the complete list, read with the sizes of its encodings, passes the checks.
+    (sized : List.Forall₂ (fun item n => ∃ e, encode item = .ok e ∧ e.size = n) full sizes)
+    (checked : checkPartialReceipts gasLimits blockGasLimit sizes = .ok ())
+    -- Each receipt of the part comes with the size of its encoding, as the answer gives it.
+    (partSized : ∀ p ∈ part, ∃ e, encode p.1 = .ok e ∧ e.size = p.2)
+    -- The server answers by the rule, with the flag set.
+    (served : servesReceipts version stored firstIndex hashes true
+      (before ++ [part.map (·.1)]) = true) :
+    receiveReceiptsPart version fork root gasLimits blockGasLimit [] 0 part true = .held part := by
+  obtain ⟨hash, missing, hhash, whole, nonempty⟩ :=
+    exists_stored_of_servesReceipts_last hv hbefore served
+  rw [hhash, Option.bind_some] at hstored
+  -- The same part answers a request for just this block from receipt 0.
+  have one : servesReceipts version stored 0 [hash] true [part.map (·.1)] = true :=
+    (servesReceipts_cons_cut_iff hv).mpr ⟨_, missing, whole, by rw [List.drop_zero], nonempty⟩
+  exact receiveReceiptsPart_held_of_servesReceipts hv (held := [])
+    hstored sized checked List.nil_prefix (by simp) partSized one
 
 end EthLib.Execution.Network

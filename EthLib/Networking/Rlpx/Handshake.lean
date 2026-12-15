@@ -13,7 +13,7 @@ public import EthLib.Serialization.Rlp.Codec
 
 The handshake of RLPx, from the section "Initial Handshake" of [`rlpx.md`][rlpx].
 
-[rlpx]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#initial-handshake
+[rlpx]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#initial-handshake
 
 The initiator sends `auth`, and the recipient answers with `ack`.
 
@@ -319,9 +319,7 @@ Each side receives what the other sends, so each ingress state is the other egre
 def deriveSecrets (initiator : Bool) (ephemeralKey initiatorNonce recipientNonce : Vector UInt8 32)
     (auth ack : ByteArray) : Secrets :=
   let keccak (a b : Vector UInt8 32) := Hash.Keccak.keccak256 ⟨a.toArray ++ b.toArray⟩
-  -- `shared-secret = keccak256(ephemeral-key || keccak256(nonce || initiator-nonce))`.
-  --
-  -- `rlpx.md` leaves `nonce` undefined, and EthLib reads it as `recipient-nonce`.
+  -- `shared-secret = keccak256(ephemeral-key || keccak256(recipient-nonce || initiator-nonce))`.
   let sharedSecret := keccak ephemeralKey (keccak recipientNonce initiatorNonce)
   -- `aes-secret = keccak256(ephemeral-key || shared-secret)`.
   let aesSecret := keccak ephemeralKey sharedSecret

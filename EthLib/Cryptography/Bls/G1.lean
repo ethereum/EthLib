@@ -217,7 +217,7 @@ Here `t` is the BLS parameter, and `|t|` has 64 bits, six of them set.
 So the four products by `|t|` take at most 256 doublings and 24 additions.
 
 One product by `r` would take at most 255 doublings and 60 additions. -/
-def mulModulus (p : G1 F) : G1 F :=
+def mulGroupOrder (p : G1 F) : G1 F :=
   let a := mulNat (mulNat p blsX) blsX
   add (mulNat (mulNat (add a (neg p)) blsX) blsX) p
 

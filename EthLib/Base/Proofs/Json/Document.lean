@@ -2,8 +2,8 @@ module
 
 public import EthLib.Base.Json.Document
 public import EthLib.Base.Proofs.Json.Object
-public import EthLib.Base.Proofs.Json.Escape
-public import EthLib.Base.Proofs.Json.Number
+public import EthLib.Base.Proofs.Models.Rfc8259
+public import EthLib.Base.Proofs.Json.Rfc8259
 public import Std.Data.TreeMap.Raw.Lemmas
 public import Std.Data.TreeMap.Raw.WF
 
@@ -17,6 +17,8 @@ The reader rebuilds each object from its members, in increasing order of names.
 So the document read back holds the same names and values, though a tree may differ in shape.
 
 A name looked up in a rebuilt object gives the rebuilt value that the object held under it.
+
+The model of RFC 8259 derives the printed text of every document, so the value reader reads it.
 -/
 
 @[expose] public section
@@ -129,12 +131,6 @@ private def insertAll (g : Lean.Json → Lean.Json) (l : List (String × Lean.Js
     (acc : Std.TreeMap.Raw String Lean.Json) : Std.TreeMap.Raw String Lean.Json :=
   l.foldl (fun a p => a.insert p.1 (g p.2)) acc
 
-private theorem insertAll_wf (g : Lean.Json → Lean.Json) :
-    ∀ (l : List (String × Lean.Json)) (acc : Std.TreeMap.Raw String Lean.Json), acc.WF →
-      (insertAll g l acc).WF
-  | [], _, h => h
-  | _ :: r, _, h => insertAll_wf g r _ h.insert
-
 private theorem getElem?_insertAll_of_not_mem (g : Lean.Json → Lean.Json) {name : String} :
     ∀ (l : List (String × Lean.Json)) (acc : Std.TreeMap.Raw String Lean.Json), acc.WF →
       name ∉ l.map Prod.fst → (insertAll g l acc)[name]? = acc[name]?
@@ -205,8 +201,8 @@ private theorem foldl_escape_toList :
   | c :: cs, acc => by simp [foldl_escape_toList cs, escape_toList]
 
 private theorem esc_of_plain {c : Char} (h : plain c = true) : esc c = [c] := by
-  simp only [plain, Bool.not_eq_true', Bool.or_eq_false_iff, decide_eq_false_iff_not] at h
-  obtain ⟨⟨h1, h2⟩, h3⟩ := h
+  obtain ⟨low, h1, h2⟩ := plain_eq_true_iff.1 h
+  have h3 : ¬c.toNat < 32 := by omega
   have h4 : c ≠ '\n' := by rintro rfl; exact h3 (by decide)
   have h5 : c ≠ '\r' := by rintro rfl; exact h3 (by decide)
   simp [esc, escape, h1, h2, h3, h4, h5]
@@ -232,14 +228,45 @@ private theorem writeString_toList (s acc : String) :
     simp [flatMap_esc_of_plain _ plainAll, String.toList_push, String.toList_append]
   · simp [foldl_escape_toList, String.toList_push]
 
+/-- The text of a natural number with a count of decimal places. -/
+private def numBody (k e : Nat) : List Char :=
+  let ds := Nat.toDigits 10 k
+  if e = 0 then ds
+  else if e < ds.length then ds.take (ds.length - e) ++ '.' :: ds.drop (ds.length - e)
+  else if e - ds.length ≤ maxFractionZeros then
+    '0' :: '.' :: (List.replicate (e - ds.length) '0' ++ ds)
+  else '0' :: '.' :: ds ++ 'e' :: '-' :: Nat.toDigits 10 (e - ds.length)
+
 /-- The text of a number. -/
 private def numText (n : JsonNumber) : List Char :=
-  n.mantissa.repr.toList ++ if n.exponent = 0 then [] else 'e' :: '-' :: n.exponent.repr.toList
+  (if n.mantissa < 0 then ['-'] else []) ++ numBody n.mantissa.natAbs n.exponent
+
+/-- Pushing a character `j` times appends `j` copies of it. -/
+private theorem toList_pushn (s : String) (c : Char) (j : Nat) :
+    (s.pushn c j).toList = s.toList ++ List.replicate j c := by
+  induction j with
+  | zero => simp [String.pushn_eq_repeat_push, Nat.repeat]
+  | succ j ih =>
+    rw [String.pushn_eq_repeat_push] at ih ⊢
+    simp only [Nat.repeat, String.toList_push, ih]
+    simp [List.replicate_succ']
 
 private theorem writeNumber_toList (n : JsonNumber) (acc : String) :
     (writeNumber n acc).toList = acc.toList ++ numText n := by
   unfold writeNumber numText
-  split <;> simp_all [String.toList_append]
+  -- The sign is written first, so the rest is the text of the magnitude.
+  generalize hs : (if n.mantissa < 0 then acc.push '-' else acc) = a
+  have ha : a.toList = acc.toList ++ if n.mantissa < 0 then ['-'] else [] := by
+    rw [← hs]
+    split <;> simp [String.toList_push]
+  rw [← List.append_assoc, ← ha]
+  unfold numBody
+  have repr_length : ∀ k : Nat, k.repr.length = (Nat.toDigits 10 k).length := fun k => by
+    rw [← String.length_toList, Nat.toList_repr]
+  dsimp only
+  simp only [repr_length]
+  split <;> (try split) <;> (try split) <;>
+    simp [String.toList_append, String.toList_push, toList_pushn]
 
 /-- The members of a list as the text writes them, each after a comma but the first. -/
 private def wm : List (String × Lean.Json) → String → Bool → String
@@ -337,251 +364,16 @@ private theorem wm_cons (k : String) (v : Lean.Json) (r : List (String × Lean.J
   rw [wm_toList r (fun p _ => write_toList p.2), write_toList v]
   cases first <;> simp [writeString_toList, String.toList_push, text]
 
-/-! ## Reading a string back -/
-
-/-- The characters of a text that a list of characters ends with have a position. -/
-private theorem exists_after_of_append {s : String} :
-    ∀ (cs : List Char) {Y : List Char} {p : s.Pos}, after p = cs ++ Y →
-      ∃ r : s.Pos, after r = Y
-  | [], _, p, h => ⟨p, by simpa using h⟩
-  | c :: cs, _, _, h => by
-    obtain ⟨_, -, h'⟩ := after_eq_cons (by simpa using h)
-    exact exists_after_of_append cs h'
-
-private theorem esc_of_not_plain {c : Char} (h : plain c = false) : ∃ t, esc c = '\\' :: t := by
-  unfold esc escape
-  repeat' split
-  all_goals simp_all [plain, String.toList_push]
-
-private theorem takeWhile_esc : ∀ (cs X : List Char),
-    (cs.flatMap esc ++ '"' :: X).takeWhile plain = cs.takeWhile plain
-  | [], X => by simp [plain]
-  | c :: cs, X => by
-    cases hc : plain c
-    · obtain ⟨t, ht⟩ := esc_of_not_plain hc
-      simp [ht, plain, List.takeWhile_cons_of_neg (by simp [hc] : ¬ plain c = true)]
-    · simp [esc_of_plain hc, hc, takeWhile_esc cs X]
-
-private theorem dropWhile_esc : ∀ (cs X : List Char),
-    (cs.flatMap esc ++ '"' :: X).dropWhile plain = (cs.dropWhile plain).flatMap esc ++ '"' :: X
-  | [], X => by simp [plain]
-  | c :: cs, X => by
-    cases hc : plain c
-    · obtain ⟨t, ht⟩ := esc_of_not_plain hc
-      simp [ht, plain, List.dropWhile_cons_of_neg (by simp [hc] : ¬ plain c = true)]
-    · simp [esc_of_plain hc, hc, dropWhile_esc cs X]
-
-/-- An escaped character that needs an escape is read back after the run before it. -/
-private theorem string_escape {s : String} (n : Nat) (p : s.Pos) (acc : String) {c : Char}
-    {Y : List Char} (hc : plain c = false) (h : after (plainEnd p) = esc c ++ Y) :
-    ∃ r : s.Pos, after r = Y ∧
-      string (n + 1) p acc = string n r ((acc ++ s.extract p (plainEnd p)).push c) := by
-  -- A reverse solidus and a letter other than `u` stand for the character of a short escape.
-  have short : ∀ {d : Char}, after (plainEnd p) = '\\' :: d :: Y → d ≠ 'u' →
-      shortEscape d = some c →
-      ∃ r : s.Pos, after r = Y ∧
-        string (n + 1) p acc = string n r ((acc ++ s.extract p (plainEnd p)).push c) := by
-    intro d e hu hd
-    obtain ⟨hq, g, e'⟩ := after_eq_cons e
-    obtain ⟨hq', g', e''⟩ := after_eq_cons e'
-    refine ⟨_, e'', ?_⟩
-    simp only [string, append_of_isEmpty]
-    simp [hq, g, hq', g', hu, hd]
-  unfold esc escape at h
-  by_cases h1 : c = '"'
-  · subst h1
-    exact short (by simpa using h) (by decide) rfl
-  by_cases h2 : c = '\\'
-  · subst h2
-    exact short (by simpa using h) (by decide) rfl
-  by_cases h3 : c = '\n'
-  · subst h3
-    exact short (by simpa using h) (by decide) rfl
-  by_cases h4 : c = '\r'
-  · subst h4
-    exact short (by simpa using h) (by decide) rfl
-  by_cases h5 : c.toNat < 0x20
-  · -- Any other control character is a Unicode escape of `00` and its two hex digits.
-    simp only [h1, h2, h3, h4, h5, ite_false, dite_true, String.toList_push,
-      String.toList_append] at h
-    have ha := hexValue?_hexDigitChar ⟨c.toNat / 16, by omega⟩
-    have hb := hexValue?_hexDigitChar ⟨c.toNat % 16, Nat.mod_lt _ (by decide)⟩
-    rw [show "\\u00".toList = ['\\', 'u', '0', '0'] from rfl] at h
-    simp only [String.toList_empty, List.nil_append, List.cons_append] at h
-    obtain ⟨hq, g, e⟩ := after_eq_cons h
-    obtain ⟨hq', g', e'⟩ := after_eq_cons e
-    obtain ⟨r, hr⟩ := exists_after_of_append ['0', '0', _, _] (by simpa using e')
-    have hx : hex4 (((plainEnd p).next hq).next hq') = some (c.toNat, r) := by
-      refine (hex4_eq_some_iff e').2 ⟨hr, 0, 0, _, _, by decide, by decide, ha, hb, ?_⟩
-      have : (0 : UInt8).toNat = 0 := rfl
-      simp only [Nat.toUInt8_eq, UInt8.toNat_ofNat']
-      omega
-    have hu := (unicodeEscape_eq_of_not_surrogate hx (Or.inl (by omega))).1
-    rw [Char.ofNat_toNat] at hu
-    refine ⟨r, hr, ?_⟩
-    simp only [string, append_of_isEmpty]
-    simp [hq, g, hq', g', hu]
-  · simp [plain, h1, h2, h5] at hc
-
-private theorem string_esc {s : String} : ∀ (fuel : Nat) (cs X : List Char) (p : s.Pos)
-    (acc : String), cs.length < fuel → after p = cs.flatMap esc ++ '"' :: X →
-    ∃ q, string fuel p acc = some (acc ++ String.ofList cs, q) ∧ after q = X
-  | 0, _, _, _, _, hl, _ => absurd hl (Nat.not_lt_zero _)
-  | n + 1, cs, X, p, acc, hl, h => by
-    have hd : after (plainEnd p) = (cs.dropWhile plain).flatMap esc ++ '"' :: X := by
-      rw [after_plainEnd, h, dropWhile_esc]
-    have ht : s.extract p (plainEnd p) = String.ofList (cs.takeWhile plain) := by
-      rw [extract_plainEnd, h, takeWhile_esc]
-    have split := (List.takeWhile_append_dropWhile (p := plain) (l := cs)).symm
-    cases e : cs.dropWhile plain with
-    | nil =>
-      rw [e] at hd split
-      obtain ⟨hq, g, h'⟩ := after_eq_cons (by simpa using hd)
-      refine ⟨_, ?_, h'⟩
-      simp only [string, hq, g, ht, append_of_isEmpty]
-      simp only [List.append_nil] at split
-      simp [← split]
-    | cons c ds =>
-      have hc : plain c = false := by
-        have := List.head_dropWhile_not plain (l := cs) (by simp [e])
-        simpa [e] using this
-      rw [e, List.flatMap_cons, List.append_assoc] at hd
-      rw [e] at split
-      obtain ⟨r, hr, eq⟩ := string_escape n p acc hc hd
-      have hlen : ds.length < n := by
-        have := congrArg List.length split
-        simp at this
-        omega
-      obtain ⟨q, hq, hX⟩ := string_esc n ds X r _ hlen hr
-      refine ⟨q, ?_, hX⟩
-      rw [eq, hq, ht]
-      refine congrArg (fun x => some (x, q)) ?_
-      rw [← String.toList_inj]
-      conv => rhs; rw [split]
-      simp
-
-/-! ## Reading a number back -/
-
-/-- What may follow the text of a document inside the text of another. -/
-private def Good (rest : List Char) : Prop := ∀ c ∈ rest.head?, c = ',' ∨ c = ']' ∨ c = '}'
-
-private theorem good_digit {rest : List Char} (hr : Good rest) :
-    ∀ c ∈ rest.head?, digit c = false ∧ c ≠ '.' ∧ c ≠ 'e' ∧ c ≠ 'E' := by
-  intro c hc
-  rcases hr c hc with rfl | rfl | rfl <;> decide
-
-/-- The digits of a number, with or without a minus sign, then an exponent or none. -/
-private theorem number_digits {s : String} (neg : Bool) (a : Nat) (hpos : neg = true → 0 < a)
-    (X rest : List Char) (expo : Int) (hr : Good rest)
-    (hX : (X = rest ∧ expo = 0) ∨
-      ∃ b, 0 < b ∧ X = 'e' :: '-' :: (Nat.toDigits 10 b ++ rest) ∧ expo = -(b : Int))
-    (p : s.Pos) (hp : after p = (if neg then ['-'] else []) ++ Nat.toDigits 10 a ++ X) :
-    ∃ q, number p = some (⟨if neg then -(a : Int) else a, expo⟩, q) ∧ after q = rest := by
-  have hg := good_digit hr
-  have hXh : ∀ c ∈ X.head?, digit c = false ∧ c ≠ '.' := by
-    rcases hX with ⟨rfl, -⟩ | ⟨b, -, rfl, -⟩
-    · exact fun c hc => ⟨(hg c hc).1, (hg c hc).2.1⟩
-    · intro c hc
-      simp only [List.head?_cons, Option.mem_def, Option.some.injEq] at hc
-      subst hc
-      decide
-  obtain ⟨d, ds, hd⟩ : ∃ d ds, Nat.toDigits 10 a = d :: ds :=
-    List.exists_cons_of_ne_nil Nat.toDigits_ne_nil
-  have hdig := digit_of_mem_toDigits (c := d) (n := a) (by simp [hd])
-  have hminus : d ≠ '-' := by rintro rfl; revert hdig; decide
-  -- The sign is read first, which leaves the digits.
-  obtain ⟨p₁, hp₁, hsign⟩ : ∃ p₁ : s.Pos, after p₁ = Nat.toDigits 10 a ++ X ∧
-      expect p '-' = (if neg then some p₁ else none) ∧ (neg = false → p₁ = p) := by
-    cases neg
-    · exact ⟨p, by simpa using hp, expect_eq_none (by simp [hp, hd, hminus]), fun _ => rfl⟩
-    · obtain ⟨q, e, hq⟩ := expect_of_after (by simpa using hp)
-      exact ⟨q, hq, e, by simp⟩
-  -- The digits of the integer part give its value, and a non-digit ends them.
-  obtain ⟨p₂, hdigits, hp₂⟩ := digits_eq p₁ 0 0
-  rw [hp₁, takeWhile_toDigits a X (fun c hc => (hXh c hc).1), foldl_digitStep_toDigits]
-    at hdigits
-  rw [hp₁, dropWhile_toDigits a X (fun c hc => (hXh c hc).1)] at hp₂
-  -- A leading zero comes only in the number zero.
-  have hlead : ((expect p₁ '0').isSome && decide ((Nat.toDigits 10 a).length > 1)) = false := by
-    rcases Nat.eq_zero_or_pos a with rfl | ha
-    · simp
-    · rw [expect_eq_none]
-      · simp
-      · rw [hp₁, hd]
-        have := head?_toDigits_ne_zero a ha
-        rw [hd] at this
-        simpa using this
-  have hdot : expect p₂ '.' = none := expect_eq_none (by
-    intro e
-    obtain ⟨c, hc⟩ : ∃ c, X.head? = some c := by
-      cases X with
-      | nil => simp [hp₂] at e
-      | cons c _ => exact ⟨c, rfl⟩
-    rw [hp₂, hc] at e
-    exact (hXh c hc).2 (Option.some.inj e))
-  rw [Nat.zero_add] at hdigits
-  have hlen : decide ((Nat.toDigits 10 a).length = 0) = false := by simp [hd]
-  cases neg
-  all_goals first | obtain rfl := hsign.2 rfl | skip
-  all_goals
-    simp only [number, hsign.1, Bool.false_eq_true, ite_false, ite_true]
-    simp only [hdigits, hlead, hlen, hdot, Bool.or_false, Bool.false_eq_true, ite_false, bind,
-      Option.bind]
-    rcases hX with ⟨rfl, rfl⟩ | ⟨b, hb, rfl, rfl⟩
-    · -- No exponent follows.
-      have he : expect p₂ 'e' = none := expect_eq_none fun e => by
-        cases X with
-        | nil => simp [hp₂] at e
-        | cons c _ => exact (hg c (by simp)).2.2.1 (by simpa [hp₂] using e)
-      have hE : expect p₂ 'E' = none := expect_eq_none fun e => by
-        cases X with
-        | nil => simp [hp₂] at e
-        | cons c _ => exact (hg c (by simp)).2.2.2 (by simpa [hp₂] using e)
-      exact ⟨p₂, by simp [he, hE], hp₂⟩
-    · -- An exponent `e-` and its digits follow.
-      obtain ⟨p₃, e₃, h₃⟩ := expect_of_after hp₂
-      obtain ⟨p₄, e₄, h₄⟩ := expect_of_after h₃
-      obtain ⟨p₅, e₅, h₅⟩ := digits_eq p₄ 0 0
-      rw [h₄, takeWhile_toDigits b rest (fun c hc => (hg c hc).1), foldl_digitStep_toDigits,
-        Nat.zero_add] at e₅
-      rw [h₄, dropWhile_toDigits b rest (fun c hc => (hg c hc).1)] at h₅
-      have hlb : (Nat.toDigits 10 b).length ≠ 0 := by
-        simp [List.length_eq_zero_iff, Nat.toDigits_ne_nil]
-      exact ⟨p₅, by simp [e₃, e₄, e₅, hlb], h₅⟩
-private theorem number_numText {s : String} (n : JsonNumber) (rest : List Char) (hr : Good rest)
-    (p : s.Pos) (hp : after p = numText n ++ rest) :
-    ∃ q, number p = some (⟨n.mantissa, -(n.exponent : Int)⟩, q) ∧ after q = rest := by
-  obtain ⟨m, e⟩ := n
-  have hX : (((if e = 0 then [] else 'e' :: '-' :: Nat.toDigits 10 e) ++ rest) = rest ∧
-      -(e : Int) = 0) ∨ ∃ b, 0 < b ∧
-        ((if e = 0 then [] else 'e' :: '-' :: Nat.toDigits 10 e) ++ rest) =
-          'e' :: '-' :: (Nat.toDigits 10 b ++ rest) ∧ -(e : Int) = -(b : Int) := by
-    by_cases he : e = 0
-    · left; simp [he]
-    · right; exact ⟨e, by omega, by simp [he], rfl⟩
-  simp only [numText, List.append_assoc, Nat.toList_repr] at hp
-  rw [Int.repr_eq_ite] at hp
-  by_cases hm : 0 ≤ m
-  · obtain ⟨q, eq, hq⟩ := number_digits false m.toNat (by simp) _ rest _ hr hX p
-      (by simpa [hm, Nat.toList_repr] using hp)
-    refine ⟨q, ?_, hq⟩
-    rw [eq]
-    simp [Int.toNat_of_nonneg hm]
-  · obtain ⟨q, eq, hq⟩ := number_digits true (-m).toNat (fun _ => by omega) _ rest _ hr hX p
-      (by simpa [hm, Nat.toList_repr] using hp)
-    refine ⟨q, ?_, hq⟩
-    rw [eq]
-    simp [Int.toNat_of_nonneg (by omega : 0 ≤ -m)]
-
-/-! ## Reading a document back -/
+/-! ## The value of a document -/
 
 mutual
 
-/-- The value that the reader builds from the text of a document. -/
-private def toValue (j : Lean.Json) : Value :=
+/-- The value that the reader builds from the printed text of a document. -/
+def toValue (j : Lean.Json) : Value :=
   match j with
   | .null => .null
   | .bool b => .bool b
+  -- Lean holds a number as its mantissa times ten to the power of minus its exponent.
   | .num n => .num ⟨n.mantissa, -(n.exponent : Int)⟩
   | .str s => .str s
   | .arr ⟨items⟩ => .arr (toValueItems items)
@@ -589,14 +381,14 @@ private def toValue (j : Lean.Json) : Value :=
 termination_by structural j
 
 /-- The values of the items of an array. -/
-private def toValueItems (items : List Lean.Json) : List Value :=
+def toValueItems (items : List Lean.Json) : List Value :=
   match items with
   | [] => []
   | x :: xs => toValue x :: toValueItems xs
 termination_by structural items
 
 /-- The members of an object as values, in order. -/
-private def toValueMembers (t : Std.DTreeMap.Internal.Impl String (fun _ => Lean.Json)) :
+def toValueMembers (t : Std.DTreeMap.Internal.Impl String (fun _ => Lean.Json)) :
     List (String × Value) :=
   match t with
   | .leaf => []
@@ -611,307 +403,270 @@ private theorem toValueItems_eq (items : List Lean.Json) :
   | nil => simp [toValueItems]
   | cons x xs ih => simp [toValueItems, ih]
 
+/-- The value of an array holds the values of its items. -/
+@[simp] theorem toValue_arr (items : Array Lean.Json) :
+    toValue (.arr items) = .arr (items.toList.map toValue) := by
+  obtain ⟨items⟩ := items
+  simp [toValue, toValueItems_eq]
+
 private theorem toValueMembers_eq (t : Std.DTreeMap.Internal.Impl String (fun _ => Lean.Json)) :
     toValueMembers t = (inorder t).map fun p => (p.1, toValue p.2) := by
   induction t with
   | leaf => simp [toValueMembers, inorder]
   | inner _ k v l r ihl ihr => simp [toValueMembers, inorder, ihl, ihr]
 
-private theorem text_head (j : Lean.Json) :
-    ∃ c tl, text j = c :: tl ∧ whitespace c = false ∧ c ≠ ']' := by
-  match j with
-  | .null => exact ⟨'n', _, rfl, by decide, by decide⟩
-  | .bool true => exact ⟨'t', _, rfl, by decide, by decide⟩
-  | .bool false => exact ⟨'f', _, rfl, by decide, by decide⟩
-  | .str s =>
-    exact ⟨'"', s.toList.flatMap esc ++ ['"'], by simp [text, write, writeString_toList],
-      by decide, by decide⟩
-  | .arr ⟨items⟩ => exact ⟨'[', _, text_arr items, by decide, by decide⟩
-  | .obj ⟨⟨t⟩⟩ => exact ⟨'{', _, text_obj t, by decide, by decide⟩
-  | .num ⟨m, e⟩ =>
-    simp only [text, write, writeNumber_toList, numText, String.toList_empty, List.nil_append]
-    rw [Int.repr_eq_ite]
-    by_cases hm : 0 ≤ m
-    · simp only [hm, ite_true, Nat.toList_repr]
-      obtain ⟨d, ds, hd⟩ : ∃ d ds, Nat.toDigits 10 m.toNat = d :: ds :=
-        List.exists_cons_of_ne_nil Nat.toDigits_ne_nil
-      have hdig := digit_of_mem_toDigits (c := d) (n := m.toNat) (by simp [hd])
-      refine ⟨d, _, by rw [hd, List.cons_append], ?_, ?_⟩
-      · simp only [digit, Bool.and_eq_true, decide_eq_true_eq] at hdig
-        simp only [whitespace, Bool.or_eq_false_iff, decide_eq_false_iff_not]
-        refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩ <;> rintro rfl <;> revert hdig <;> decide
-      · rintro rfl; revert hdig; decide
-    · simp only [hm, ite_false, String.toList_append]
-      exact ⟨'-', _, rfl, by decide, by decide⟩
+/-! ## The text of a document in the model of RFC 8259 -/
 
-/-- Whitespace is skipped up to a character that is not whitespace. -/
-private theorem skipWhitespace_of_head {s : String} {p : s.Pos} {c : Char} {t : List Char}
-    (h : after p = c :: t) (hc : whitespace c = false) : skipWhitespace p = p :=
-  eq_of_after_eq (by rw [after_skipWhitespace, h, List.dropWhile_cons_of_neg (by simp [hc])])
+/-- A hex digit that the printer writes is a hex digit of the model, with its value. -/
+private theorem hex_hexDigitChar : ∀ n : Fin 16, Models.Rfc8259.Hex (hexDigitChar n) n := by
+  unfold Models.Rfc8259.Hex
+  decide
 
-/-- No whitespace starts the text of a document. -/
-private theorem skipWhitespace_text {s : String} {p : s.Pos} (j : Lean.Json) {X : List Char}
-    (h : after p = text j ++ X) : skipWhitespace p = p := by
-  obtain ⟨c, tl, hc, hws, -⟩ := text_head j
-  exact skipWhitespace_of_head (by rw [h, hc, List.cons_append]) hws
+/-- The text of a character, then characters of a string in the model, are characters of a string.
 
-/-- The reader reads the text of a document followed by what may follow it. -/
-private def Reads (s : String) (j : Lean.Json) : Prop :=
-  ∀ (p : s.Pos) (f : Nat) (rest : List Char), after p = text j ++ rest →
-    2 * (text j).length < f → Good rest →
-    ∃ q, value f p = some (toValue j, q) ∧ after q = rest
+It stands for that character, then for the characters of the text after it. -/
+private theorem chars_esc {c : Char} {cs ds : List Char} (rest : Models.Rfc8259.Chars cs ds) :
+    Models.Rfc8259.Chars (esc c ++ cs) (c :: ds) := by
+  -- The printer writes four characters as a two-character escape of the table of §7.
+  by_cases h1 : c = '"'
+  · subst h1
+    exact .short (e := '"') (by decide) rest
+  by_cases h2 : c = '\\'
+  · subst h2
+    exact .short (e := '\\') (by decide) rest
+  by_cases h3 : c = '\n'
+  · subst h3
+    exact .short (e := 'n') (by decide) rest
+  by_cases h4 : c = '\r'
+  · subst h4
+    exact .short (e := 'r') (by decide) rest
+  by_cases h5 : c.toNat < 0x20
+  · -- It writes any other control character as a Unicode escape of `00` and two hex digits.
+    have e : esc c = ['\\', 'u', '0', '0', hexDigitChar ⟨c.toNat / 16, by omega⟩,
+        hexDigitChar ⟨c.toNat % 16, Nat.mod_lt _ (by decide)⟩] := by
+      unfold esc escape
+      simp only [h1, h2, h3, h4, h5, ite_false, dite_true, String.toList_push,
+        String.toList_append]
+      rw [show "\\u00".toList = ['\\', 'u', '0', '0'] from rfl]
+      simp
+    have zero : Models.Rfc8259.Hex '0' 0 := hex_hexDigitChar 0
+    have escaped := Models.Rfc8259.Chars.unicode (n := c.toNat)
+      ⟨0, 0, _, _, zero, zero, hex_hexDigitChar ⟨c.toNat / 16, by omega⟩,
+        hex_hexDigitChar ⟨c.toNat % 16, Nat.mod_lt _ (by decide)⟩, by dsimp only; omega⟩
+      (.inl (by omega)) rest
+    rw [e]
+    simpa [Char.ofNat_toNat] using escaped
+  · -- It writes every other character as itself, which the rule `unescaped` of the model admits.
+    rw [esc_of_plain (plain_eq_true_iff.2 ⟨by omega, h1, h2⟩)]
+    exact .unescaped (by omega) h1 h2 rest
 
-private theorem array_read {s : String} :
-    ∀ (xs : List Lean.Json) (x : Lean.Json) (acc : List Value) (empty : Bool) (f : Nat)
-      (rest : List Char) (p : s.Pos), (∀ y ∈ x :: xs, Reads s y) → Good rest →
-      2 * (text x ++ (writeItems xs "" false).toList).length + 2 < f →
-      after p = text x ++ ((writeItems xs "" false).toList ++ ']' :: rest) →
-      ∃ q, array f p acc empty = some (acc.reverse ++ (x :: xs).map toValue, q) ∧
-        after q = rest := by
-  intro xs
-  induction xs with
-  | nil =>
-    intro x acc empty f rest p h hr hf hp
-    obtain ⟨n, rfl⟩ : ∃ n, f = n + 1 := ⟨f - 1, by omega⟩
-    obtain ⟨c, tl, hc, -, hbr⟩ := text_head x
-    simp only [writeItems, String.toList_empty, List.nil_append] at hp hf
-    have hp' : after p = c :: (tl ++ ']' :: rest) := by rw [hp, hc, List.cons_append]
-    obtain ⟨hp₀, g₀, -⟩ := after_eq_cons hp'
-    obtain ⟨q, hv, hq⟩ := h x (by simp) p n (']' :: rest) hp (by simp at hf; omega)
-      (by simp [Good])
-    obtain ⟨hq₀, g₁, hq₁⟩ := after_eq_cons hq
-    refine ⟨_, ?_, hq₁⟩
-    rw [array]
-    simp [hp₀, g₀, hbr, hv, skipWhitespace_of_head hq (by decide), hq₀, g₁]
-  | cons y ys ih =>
-    intro x acc empty f rest p h hr hf hp
-    obtain ⟨n, rfl⟩ : ∃ n, f = n + 1 := ⟨f - 1, by omega⟩
-    obtain ⟨c, tl, hc, -, hbr⟩ := text_head x
-    rw [writeItems_cons_false] at hf hp
-    simp only [List.length_append, List.length_cons] at hf
-    simp only [List.cons_append, List.append_assoc] at hp
-    have hp' : after p = c :: (tl ++ ',' :: (text y ++ ((writeItems ys "" false).toList ++
-        ']' :: rest))) := by rw [hp, hc, List.cons_append]
-    obtain ⟨hp₀, g₀, -⟩ := after_eq_cons hp'
-    obtain ⟨q, hv, hq⟩ := h x (by simp) p n _ hp (by omega) (by simp [Good])
-    obtain ⟨hq₀, g₁, hq₁⟩ := after_eq_cons hq
-    obtain ⟨r, hi, hr'⟩ := ih y (toValue x :: acc) false n rest (q.next hq₀)
-      (fun z hz => h z (by simp_all)) hr (by simp only [List.length_append]; omega) hq₁
-    refine ⟨r, ?_, hr'⟩
-    rw [array]
-    simp [hp₀, g₀, hbr, hv, skipWhitespace_of_head hq (by decide), hq₀, g₁,
-      skipWhitespace_text y hq₁, hi]
-
-private theorem length_esc (c : Char) : 1 ≤ (esc c).length := by
-  unfold esc escape
-  repeat' split
-  all_goals simp [String.toList_push]
-
-private theorem length_flatMap_esc : ∀ cs : List Char, cs.length ≤ (cs.flatMap esc).length
-  | [] => by simp
+/-- The text of the characters of a string stands for those characters in the model. -/
+private theorem chars_flatMap_esc : ∀ cs : List Char, Models.Rfc8259.Chars (cs.flatMap esc) cs
+  | [] => .nil
   | c :: cs => by
-    have := length_esc c
-    have := length_flatMap_esc cs
-    simp only [List.flatMap_cons, List.length_append, List.length_cons]
-    omega
+    rw [List.flatMap_cons]
+    exact chars_esc (chars_flatMap_esc cs)
 
-private theorem object_read {s : String} :
-    ∀ (r : List (String × Lean.Json)) (k : String) (v : Lean.Json)
-      (acc : List (String × Value)) (empty : Bool) (f : Nat) (rest : List Char) (p : s.Pos),
-      (∀ p ∈ (k, v) :: r, Reads s p.2) → Good rest →
-      2 * (wm ((k, v) :: r) "" true).toList.length + 2 < f →
-      after p = (wm ((k, v) :: r) "" true).toList ++ '}' :: rest →
-      ∃ q, object f p acc empty =
-          some (acc.reverse ++ ((k, v) :: r).map (fun p => (p.1, toValue p.2)), q) ∧
-        after q = rest := by
-  intro r
-  induction r with
-  | nil =>
-    intro k v acc empty f rest p h hr hf hp
-    obtain ⟨n, rfl⟩ : ∃ n, f = n + 1 := ⟨f - 1, by omega⟩
-    have hk := length_flatMap_esc k.toList
-    rw [wm_cons] at hf hp
-    simp only [wm, String.toList_empty, List.append_nil, ↓reduceIte, List.nil_append,
-      List.length_cons, List.length_append, List.cons_append, List.append_assoc] at hf hp
-    obtain ⟨hp₀, g₀, hp₁⟩ := after_eq_cons hp
-    obtain ⟨q₁, hs, hq₁⟩ := string_esc n k.toList _ _ "" (by omega) hp₁
-    obtain ⟨q₂, he, hq₂⟩ := expect_of_after hq₁
-    obtain ⟨q₃, hv, hq₃⟩ := h (k, v) (by simp) q₂ n _ hq₂ (by dsimp only; omega)
-      (by simp [Good])
-    obtain ⟨hq₃', g₃, hq₄⟩ := after_eq_cons hq₃
-    refine ⟨_, ?_, hq₄⟩
-    rw [object]
-    simp [hp₀, g₀, hs, skipWhitespace_of_head hq₁ (by decide), he, hv,
-      skipWhitespace_of_head hq₃ (by decide), hq₃', g₃]
-  | cons pr r ih =>
-    intro k v acc empty f rest p h hr hf hp
-    obtain ⟨k', v'⟩ := pr
-    obtain ⟨n, rfl⟩ : ∃ n, f = n + 1 := ⟨f - 1, by omega⟩
-    have hk := length_flatMap_esc k.toList
-    have hM : (wm ((k', v') :: r) "" false).toList =
+/-- Leading zeros do not change the value of the digits of the model. -/
+private theorem decimal_replicate_zero (j : Nat) (ds : List Char) :
+    Models.Rfc8259.decimal (List.replicate j '0' ++ ds) = Models.Rfc8259.decimal ds := by
+  simp only [Json.decimal_eq_ofDigitChars, Nat.ofDigitChars_append,
+    Nat.ofDigitChars_replicate_zero, Nat.mul_zero]
+
+/-- The magnitude of a number is written as an integer part, a fraction and an exponent. -/
+private theorem numBody_cases (k e : Nat) :
+    ∃ whole frac digits exp x, Models.Rfc8259.IntPart whole ∧ Models.Rfc8259.Frac frac digits ∧
+      Models.Rfc8259.Exp exp x ∧ numBody k e = whole ++ frac ++ exp ∧
+      Models.Rfc8259.decimal (whole ++ digits) = k ∧ x - digits.length = -(e : Int) := by
+  -- The digits of a natural number are digits of the model, with that number as their value.
+  have isDigits : ∀ k, Models.Rfc8259.Digits (Nat.toDigits 10 k) := fun k =>
+    ⟨Nat.toDigits_ne_nil, fun c mem => by
+      simpa [digit, Models.Rfc8259.Digit] using digit_of_mem_toDigits mem⟩
+  have decimalOf : ∀ k, Models.Rfc8259.decimal (Nat.toDigits 10 k) = k := fun k => by
+    rw [decimal_eq_ofDigitChars, Nat.ofDigitChars_ten_toDigits]
+  -- They are an integer part: a positive number has no leading zero.
+  have isInt : ∀ k, Models.Rfc8259.IntPart (Nat.toDigits 10 k) := fun k => by
+    rcases Nat.eq_zero_or_pos k with rfl | positive
+    · exact .inl (Nat.toDigits_zero 10)
+    · exact .inr ⟨isDigits k, head?_toDigits_ne_zero k positive⟩
+  have nonempty : ∀ k, (Nat.toDigits 10 k).length ≠ 0 := fun k => by
+    simp
+  unfold numBody
+  dsimp only
+  -- No decimal places: the integer part is all the digits.
+  by_cases h0 : e = 0
+  · subst h0
+    exact ⟨_, [], [], [], 0, isInt k, .none, .none, by simp, by simpa using decimalOf k, by simp⟩
+  simp only [h0, ↓reduceIte]
+  -- The point falls inside the digits: the integer part is the digits before it.
+  by_cases h1 : e < (Nat.toDigits 10 k).length
+  · simp only [h1, ↓reduceIte]
+    have hd := isDigits k
+    have hk : k ≠ 0 := by
+      rintro rfl
+      have := nonempty 0
+      simp [Nat.toDigits_zero] at h1
+      omega
+    have hhead := head?_toDigits_ne_zero k (Nat.pos_of_ne_zero hk)
+    have hj : 0 < (Nat.toDigits 10 k).length - e := by omega
+    refine ⟨(Nat.toDigits 10 k).take ((Nat.toDigits 10 k).length - e),
+      '.' :: (Nat.toDigits 10 k).drop ((Nat.toDigits 10 k).length - e),
+      (Nat.toDigits 10 k).drop ((Nat.toDigits 10 k).length - e), [], 0, .inr ⟨⟨?_, ?_⟩, ?_⟩,
+      .some ⟨?_, ?_⟩, .none, by simp, ?_, ?_⟩
+    · intro h
+      have := congrArg List.length h
+      simp at this
+      omega
+    · exact fun c mem => hd.2 c (List.mem_of_mem_take mem)
+    · rw [List.head?_take]
+      simpa [show (Nat.toDigits 10 k).length - e ≠ 0 by omega] using hhead
+    · intro h
+      have := congrArg List.length h
+      simp at this
+      omega
+    · exact fun c mem => hd.2 c (List.mem_of_mem_drop mem)
+    · rw [List.take_append_drop, decimalOf]
+    · simp
+      omega
+  simp only [h1, ↓reduceIte]
+  -- Up to the limit of zeros: the integer part is `0`, and the zeros start the fraction.
+  by_cases h2 : e - (Nat.toDigits 10 k).length ≤ maxFractionZeros
+  · simp only [h2, ↓reduceIte]
+    refine ⟨['0'],
+      '.' :: (List.replicate (e - (Nat.toDigits 10 k).length) '0' ++ Nat.toDigits 10 k),
+      List.replicate (e - (Nat.toDigits 10 k).length) '0' ++ Nat.toDigits 10 k, [], 0,
+      .inl rfl, .some ⟨?_, ?_⟩, .none, by simp, ?_, ?_⟩
+    · simp [Nat.toDigits_ne_nil]
+    · intro c mem
+      rcases List.mem_append.1 mem with m | m
+      · rw [(List.eq_of_mem_replicate m)]
+        simp [Models.Rfc8259.Digit]
+      · exact (isDigits k).2 c m
+    · have := decimal_replicate_zero (e - (Nat.toDigits 10 k).length + 1) (Nat.toDigits 10 k)
+      rw [List.replicate_succ] at this
+      simpa [decimalOf] using this
+    · have := nonempty k
+      simp
+      omega
+  · simp only [h2, ↓reduceIte]
+    -- Past the limit: `0.`, the digits, then `e-` and the places beyond the digits.
+    refine ⟨['0'], '.' :: Nat.toDigits 10 k, Nat.toDigits 10 k,
+      'e' :: '-' :: Nat.toDigits 10 (e - (Nat.toDigits 10 k).length),
+      -((e - (Nat.toDigits 10 k).length : Nat) : Int), .inl rfl, .some (isDigits k),
+      ?_, by simp, ?_, ?_⟩
+    · simpa [decimalOf] using Models.Rfc8259.Exp.minus (.inl rfl) (isDigits _)
+    · have := decimal_replicate_zero 1 (Nat.toDigits 10 k)
+      simpa [decimalOf] using this
+    · have := nonempty k
+      omega
+
+/-- The text of a number is a number of the model, with its mantissa and its negated exponent. -/
+private theorem number_numText (n : JsonNumber) :
+    Models.Rfc8259.Number (numText n) n.mantissa (-(n.exponent : Int)) := by
+  obtain ⟨m, e⟩ := n
+  obtain ⟨whole, frac, digits, exp, x, hi, hf, hx, hb, hd, hl⟩ := numBody_cases m.natAbs e
+  unfold numText
+  dsimp only
+  rw [hb]
+  -- A negative mantissa puts a minus sign before the text of its magnitude.
+  by_cases hm : m < 0
+  · simp only [hm, ↓reduceIte]
+    have := Models.Rfc8259.Number.negative hi hf hx
+    rw [hd, hl] at this
+    have e1 : m = -(m.natAbs : Int) := by omega
+    rw [e1]
+    simpa using this
+  · simp only [hm, ↓reduceIte]
+    have := Models.Rfc8259.Number.positive hi hf hx
+    rw [hd, hl] at this
+    have e1 : m = (m.natAbs : Int) := by omega
+    rw [e1]
+    simpa using this
+
+/-- The model derives the text of a document with the value of the document. -/
+private def Derives (j : Lean.Json) : Prop :=
+  Models.Rfc8259.Value (text j) (toValue j).toModel
+
+/-- The texts of the items of an array, with a comma between them, are values of the model. -/
+private theorem values_writeItems :
+    ∀ (xs : List Lean.Json) (x : Lean.Json), (∀ y ∈ x :: xs, Derives y) →
+      Models.Rfc8259.Values (text x ++ (writeItems xs "" false).toList)
+        (toModelItems ((x :: xs).map toValue))
+  | [], x, h => by
+    simpa [writeItems, toModelItems] using Models.Rfc8259.Values.one (h x (by simp))
+  | y :: ys, x, h => by
+    rw [writeItems_cons_false]
+    simpa [toModelItems] using Models.Rfc8259.Values.cons (h x (by simp)) (.single ',')
+      (values_writeItems ys y fun z hz => h z (by simp [hz]))
+
+/-- The texts of the members of an object, with a comma between them, are members of the model. -/
+private theorem members_wm :
+    ∀ (r : List (String × Lean.Json)) (k : String) (v : Lean.Json),
+      (∀ p ∈ (k, v) :: r, Derives p.2) →
+      Models.Rfc8259.Members (wm ((k, v) :: r) "" true).toList
+        (toModelMembers (((k, v) :: r).map fun p => (p.1, toValue p.2)))
+  | [], k, v, h => by
+    rw [wm_cons]
+    simpa [wm, toModelMembers] using Models.Rfc8259.Members.one (chars_flatMap_esc k.toList)
+      (.single ':') (h (k, v) (by simp))
+  | (k', v') :: r, k, v, h => by
+    -- The members after the first start with a comma.
+    have comma : (wm ((k', v') :: r) "" false).toList =
         ',' :: (wm ((k', v') :: r) "" true).toList := by
       rw [wm_cons, wm_cons]
       simp
-    obtain ⟨M, hM'⟩ : ∃ M, (wm ((k', v') :: r) "" true).toList = '"' :: M :=
-      ⟨_, wm_cons k' v' r true⟩
-    rw [wm_cons k v, hM] at hf hp
-    simp only [↓reduceIte, List.nil_append, List.length_cons, List.length_append,
-      List.cons_append, List.append_assoc] at hf hp
-    obtain ⟨hp₀, g₀, hp₁⟩ := after_eq_cons hp
-    obtain ⟨q₁, hs, hq₁⟩ := string_esc n k.toList _ _ "" (by omega) hp₁
-    obtain ⟨q₂, he, hq₂⟩ := expect_of_after hq₁
-    obtain ⟨q₃, hv, hq₃⟩ := h (k, v) (by simp) q₂ n _ hq₂ (by dsimp only; omega)
-      (by simp [Good])
-    obtain ⟨hq₃', g₃, hq₄⟩ := after_eq_cons hq₃
-    have hq₄' : after (q₃.next hq₃') = '"' :: (M ++ '}' :: rest) := by
-      rw [hq₄, hM', List.cons_append]
-    obtain ⟨q, ho, hq⟩ := ih k' v' ((k, toValue v) :: acc) false n rest (q₃.next hq₃')
-      (fun q hq => h q (by simp_all)) hr (by omega) hq₄
-    refine ⟨q, ?_, hq⟩
-    rw [object]
-    simp [hp₀, g₀, hs, skipWhitespace_of_head hq₁ (by decide), he, hv,
-      skipWhitespace_of_head hq₃ (by decide), hq₃', g₃, skipWhitespace_of_head hq₄' (by decide),
-      ho]
+    rw [wm_cons k v, comma]
+    simpa [toModelMembers] using Models.Rfc8259.Members.cons (chars_flatMap_esc k.toList)
+      (.single ':') (h (k, v) (by simp)) (.single ',')
+      (members_wm r k' v' fun p hp => h p (by simp [hp]))
 
-private theorem numText_head (n : JsonNumber) :
-    ∃ c tl, numText n = c :: tl ∧ (c = '-' ∨ digit c = true) := by
-  obtain ⟨m, e⟩ := n
-  simp only [numText]
-  rw [Int.repr_eq_ite]
-  by_cases hm : 0 ≤ m
-  · simp only [hm, ite_true, Nat.toList_repr]
-    obtain ⟨d, ds, hd⟩ : ∃ d ds, Nat.toDigits 10 m.toNat = d :: ds :=
-      List.exists_cons_of_ne_nil Nat.toDigits_ne_nil
-    exact ⟨d, _, by rw [hd, List.cons_append],
-      Or.inr (digit_of_mem_toDigits (c := d) (n := m.toNat) (by simp [hd]))⟩
-  · simp only [hm, ite_false, String.toList_append]
-    exact ⟨'-', _, rfl, Or.inl rfl⟩
-
-/-- The reader reads back the text of every document. -/
-private theorem reads (s : String) (j : Lean.Json) : Reads s j := by
-  refine induct (Reads s) ?_ ?_ ?_ ?_ ?_ ?_ j
-  · intro p f rest hp hf hr
-    obtain ⟨n, rfl⟩ : ∃ n, f = n + 1 := ⟨f - 1, by omega⟩
-    simp only [text, write] at hp
-    rw [show ("" ++ "null").toList = ['n', 'u', 'l', 'l'] from rfl] at hp
-    simp only [List.cons_append, List.nil_append] at hp
-    obtain ⟨hp₀, g₀, h₁⟩ := after_eq_cons hp
-    obtain ⟨q₁, e₁, h₂⟩ := expect_of_after h₁
-    obtain ⟨q₂, e₂, h₃⟩ := expect_of_after h₂
-    obtain ⟨q₃, e₃, h₄⟩ := expect_of_after h₃
-    refine ⟨q₃, ?_, h₄⟩
-    rw [value]
-    simp [skipWhitespace_of_head hp (by decide), hp₀, g₀, e₁, e₂, e₃, toValue, bind,
-      Option.bind]
-  · intro b p f rest hp hf hr
-    obtain ⟨n, rfl⟩ : ∃ n, f = n + 1 := ⟨f - 1, by omega⟩
+/-- The model of RFC 8259 derives the text of every document, with the value of the document. -/
+private theorem derives (j : Lean.Json) : Derives j := by
+  refine induct Derives ?_ ?_ ?_ ?_ ?_ ?_ j
+  · exact Models.Rfc8259.Value.nullName
+  · intro b
     cases b
-    · simp only [text, write] at hp
-      rw [show ("" ++ "false").toList = ['f', 'a', 'l', 's', 'e'] from rfl] at hp
-      simp only [List.cons_append, List.nil_append] at hp
-      obtain ⟨hp₀, g₀, h₁⟩ := after_eq_cons hp
-      obtain ⟨q₁, e₁, h₂⟩ := expect_of_after h₁
-      obtain ⟨q₂, e₂, h₃⟩ := expect_of_after h₂
-      obtain ⟨q₃, e₃, h₄⟩ := expect_of_after h₃
-      obtain ⟨q₄, e₄, h₅⟩ := expect_of_after h₄
-      refine ⟨q₄, ?_, h₅⟩
-      rw [value]
-      simp [skipWhitespace_of_head hp (by decide), hp₀, g₀, e₁, e₂, e₃, e₄, toValue, bind,
-        Option.bind]
-    · simp only [text, write] at hp
-      rw [show ("" ++ "true").toList = ['t', 'r', 'u', 'e'] from rfl] at hp
-      simp only [List.cons_append, List.nil_append] at hp
-      obtain ⟨hp₀, g₀, h₁⟩ := after_eq_cons hp
-      obtain ⟨q₁, e₁, h₂⟩ := expect_of_after h₁
-      obtain ⟨q₂, e₂, h₃⟩ := expect_of_after h₂
-      obtain ⟨q₃, e₃, h₄⟩ := expect_of_after h₃
-      refine ⟨q₃, ?_, h₄⟩
-      rw [value]
-      simp [skipWhitespace_of_head hp (by decide), hp₀, g₀, e₁, e₂, e₃, toValue, bind,
-        Option.bind]
-  · intro num p f rest hp hf hr
-    obtain ⟨n, rfl⟩ : ∃ n, f = n + 1 := ⟨f - 1, by omega⟩
-    have skip := skipWhitespace_text _ hp
-    have ht : text (.num num) = numText num := by simp [text, write, writeNumber_toList]
-    rw [ht] at hp
-    obtain ⟨q, hnum, hq⟩ := number_numText num rest hr p hp
-    obtain ⟨c, tl, hc, hcd⟩ := numText_head num
-    rw [hc, List.cons_append] at hp
-    obtain ⟨hp₀, g₀, -⟩ := after_eq_cons hp
-    have hne : c ≠ '"' ∧ c ≠ '{' ∧ c ≠ '[' ∧ c ≠ 't' ∧ c ≠ 'f' ∧ c ≠ 'n' := by
-      rcases hcd with rfl | hcd
-      · decide
-      · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rintro rfl <;> revert hcd <;> decide
-    refine ⟨q, ?_, hq⟩
-    rw [value]
-    simp [skip, hp₀, g₀, hne, hnum, toValue, bind, Option.bind]
-  · intro w p f rest hp hf hr
-    obtain ⟨n, rfl⟩ : ∃ n, f = n + 1 := ⟨f - 1, by omega⟩
-    have hk := length_flatMap_esc w.toList
-    simp only [text, write, writeString_toList, String.toList_empty, List.nil_append,
-      List.length_cons, List.length_append, List.cons_append, List.append_assoc] at hf hp
-    obtain ⟨hp₀, g₀, hp₁⟩ := after_eq_cons hp
-    obtain ⟨q, hs, hq⟩ := string_esc n w.toList rest _ "" (by omega) hp₁
-    refine ⟨q, ?_, hq⟩
-    rw [value]
-    simp [skipWhitespace_of_head hp (by decide), hp₀, g₀, hs, toValue, bind, Option.bind]
-  · intro items h p f rest hp hf hr
-    obtain ⟨n, rfl⟩ : ∃ n, f = n + 1 := ⟨f - 1, by omega⟩
-    rw [text_arr] at hf hp
-    simp only [List.cons_append, List.append_assoc, List.nil_append] at hp
-    obtain ⟨hp₀, g₀, hp₁⟩ := after_eq_cons hp
+    · exact Models.Rfc8259.Value.falseName
+    · exact Models.Rfc8259.Value.trueName
+  · intro n
+    have isNumber := Models.Rfc8259.Value.number (number_numText n)
+    simpa [Derives, text, write, writeNumber_toList, toValue, Value.toModel] using isNumber
+  · intro s
+    have isString := Models.Rfc8259.Value.string (chars_flatMap_esc s.toList)
+    simpa [Derives, text, write, writeString_toList, toValue, Value.toModel] using isString
+  · intro items h
+    simp only [Derives, text_arr, toValue, toValueItems_eq, Value.toModel]
     cases items with
     | nil =>
-      simp only [writeItems, String.toList_empty, List.nil_append] at hp₁ hf
-      obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hf; omega⟩
-      obtain ⟨hq₀, g₁, hq₁⟩ := after_eq_cons hp₁
-      have ha : array (m + 1) (p.next hp₀) [] true = some ([], (p.next hp₀).next hq₀) := by
-        rw [array]
-        simp [hq₀, g₁]
-      refine ⟨_, ?_, hq₁⟩
-      rw [value]
-      simp [skipWhitespace_of_head hp (by decide), hp₀, g₀, skipWhitespace_of_head hp₁ (by decide),
-        ha, toValue, toValueItems_eq, bind, Option.bind]
+      simpa [writeItems, toModelItems] using
+        Models.Rfc8259.Value.emptyArray (.single '[') (.single ']')
     | cons x xs =>
-      rw [writeItems_cons_true] at hf hp₁
-      simp only [List.length_cons, List.length_append, List.append_assoc] at hf hp₁
-      obtain ⟨q, ha, hq⟩ := array_read xs x [] true n rest _ h hr
-        (by simp only [List.length_append]; omega) hp₁
-      refine ⟨q, ?_, hq⟩
-      rw [value]
-      simp [skipWhitespace_of_head hp (by decide), hp₀, g₀, skipWhitespace_text x hp₁, ha,
-        toValue, toValueItems_eq, bind, Option.bind]
-  · intro t h p f rest hp hf hr
-    obtain ⟨n, rfl⟩ : ∃ n, f = n + 1 := ⟨f - 1, by omega⟩
-    rw [text_obj] at hf hp
-    simp only [List.cons_append, List.append_assoc, List.nil_append] at hp
-    obtain ⟨hp₀, g₀, hp₁⟩ := after_eq_cons hp
-    cases hi : inorder t with
+      rw [writeItems_cons_true]
+      simpa using Models.Rfc8259.Value.array (.single '[') (values_writeItems xs x h)
+        (.single ']')
+  · intro t h
+    simp only [Derives, text_obj, toValue, toValueMembers_eq, Value.toModel]
+    cases members : inorder t with
     | nil =>
-      rw [hi] at hp₁ hf
-      simp only [wm, String.toList_empty, List.nil_append] at hp₁ hf
-      obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hf; omega⟩
-      obtain ⟨hq₀, g₁, hq₁⟩ := after_eq_cons hp₁
-      have ho : object (m + 1) (p.next hp₀) [] true = some ([], (p.next hp₀).next hq₀) := by
-        rw [object]
-        simp [hq₀, g₁]
-      refine ⟨_, ?_, hq₁⟩
-      rw [value]
-      simp [skipWhitespace_of_head hp (by decide), hp₀, g₀, skipWhitespace_of_head hp₁ (by decide),
-        ho, toValue, toValueMembers_eq, hi, bind, Option.bind]
-    | cons pr r =>
-      obtain ⟨k, v⟩ := pr
-      rw [hi] at h hf hp₁
-      obtain ⟨M, hM⟩ : ∃ M, (wm ((k, v) :: r) "" true).toList = '"' :: M :=
-        ⟨_, wm_cons k v r true⟩
-      obtain ⟨q, ho, hq⟩ := object_read r k v [] true n rest _ h hr
-        (by simp only [List.length_cons, List.length_append] at hf; omega) hp₁
-      have hp₁' : after (p.next hp₀) = '"' :: (M ++ '}' :: rest) := by
-        rw [hp₁, hM, List.cons_append]
-      refine ⟨q, ?_, hq⟩
-      rw [value]
-      simp [skipWhitespace_of_head hp (by decide), hp₀, g₀, skipWhitespace_of_head hp₁' (by decide),
-        ho, toValue, toValueMembers_eq, hi, bind, Option.bind]
+      simpa [wm, toModelMembers] using
+        Models.Rfc8259.Value.emptyObject (.single '{') (.single '}')
+    | cons member r =>
+      obtain ⟨k, v⟩ := member
+      rw [members] at h
+      simpa using Models.Rfc8259.Value.object (.single '{') (members_wm r k v h)
+        (.single '}')
+
+/-- The model of RFC 8259 derives the printed text of a document, with the value of the document.
+
+It assumes nothing about the document: the names of an object need not be distinct. -/
+theorem jsonText_toText (document : Lean.Json) :
+    Models.Rfc8259.JsonText (toText document).toList (toValue document).toModel :=
+  ⟨[], text document, [], Models.Rfc8259.Ws.nil, derives document, Models.Rfc8259.Ws.nil,
+    by simp [text, toText]⟩
+
+/-- The reader reads the printed text of a document as the value of the document. -/
+theorem read_toText (document : Lean.Json) : read (toText document) = some (toValue document) :=
+  read_eq_some_iff.2 (jsonText_toText document)
 
 /-! ## The document of the value read back -/
 
@@ -986,16 +741,7 @@ private theorem builds (j : Lean.Json) : Builds j := by
 /-- A printed document whose objects repeat no name reads back as its rebuilt document. -/
 theorem ofText_toText {document : Lean.Json} (distinct : Distinct document) :
     ofText (toText document) = .ok (canonical document) := by
-  obtain ⟨q, hv, hq⟩ := reads (toText document) document (toText document).startPos
-    (2 * (text document).length + 1) [] (by rw [after_startPos, List.append_nil]; rfl)
-    (by omega) (by simp [Good])
-  have hr : read (toText document) = some (toValue document) := by
-    have hlen : (toText document).length = (text document).length := by
-      simp [text, toText, String.length_toList]
-    rw [(after_eq_nil_iff).1 hq] at hv
-    simp only [read, hlen, hv, bind, Option.bind]
-    simp [skipWhitespace]
-  simp only [ofText, hr]
+  simp only [ofText, read_toText]
   exact builds document distinct
 
 /-- An object built from pairs of distinct names, each value without a repeated name. -/

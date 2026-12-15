@@ -59,6 +59,8 @@ theorem computeAggregationCommittees_ok (valid : config.CommitteeCountsValid pre
     (perEpoch : preset.SLOTS_PER_EPOCH ≠ 0)
     (ends : AggregationDrawsEnd config state (computeEpochAtSlot preset slot))
     (few : state.validators.data.size ≤ 2 ^ 40)
+    -- The shuffle has at most 256 rounds.
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     -- Let `n` be the number of validators and `c` the most committees of a slot.
     --
     -- Then `(n + 1) * (c + 1) * SLOTS_PER_EPOCH` is below `2^64`.
@@ -73,7 +75,7 @@ theorem computeAggregationCommittees_ok (valid : config.CommitteeCountsValid pre
   obtain ⟨seed, seedOk⟩ := getSeed_ok (state := state) (epoch := computeEpochAtSlot preset slot)
     DOMAIN_SELECTION_PROOF seedRoom lookahead
   obtain ⟨shuffled, shuffleOk⟩ := attesterShuffle_ok_of_le (state := state)
-    (epoch := computeEpochAtSlot preset slot) seedRoom lookahead few
+    (epoch := computeEpochAtSlot preset slot) seedRoom lookahead few rounds
   -- Each beacon committee of the slot is cut, then draws its aggregation committee.
   obtain ⟨committees, committeesOk⟩ := mapM_exists_ok
     (f := fun index => (do
@@ -125,6 +127,8 @@ theorem processAggregationCommitteeWindow_ok (valid : config.CommitteeCountsVali
     (ends : AggregationDrawsEnd config state
       (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1))
     (few : state.validators.data.size ≤ 2 ^ 40)
+    -- The shuffle has at most 256 rounds.
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     -- Let `n` be the number of validators and `c` the most committees of a slot.
     --
     -- Then `(n + 1) * (c + 1) * SLOTS_PER_EPOCH` is below `2^64`.
@@ -187,7 +191,7 @@ theorem processAggregationCommitteeWindow_ok (valid : config.CommitteeCountsVali
       have epochEq := computeEpochAtSlot_committeeWindowSlot lt slotEq
       obtain ⟨committees, ok⟩ := computeAggregationCommittees_ok valid (state := state)
         (slot := slot) (by rw [epochEq, epochNat]; omega) lookahead perEpoch
-        (by rw [epochEq]; exact ends) few committeeRoom
+        (by rw [epochEq]; exact ends) few rounds committeeRoom
       exact ⟨committees, by simp only [slotEq, bind, Except.bind, ok]⟩
     -- An empty list of committees stands for the outputs past the range.
     have : Inhabited AggregationCommittees := ⟨⟨#[]⟩⟩
@@ -221,6 +225,8 @@ theorem initializeAggregationCommitteeWindow_ok (valid : config.CommitteeCountsV
     (ends : ∀ offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat,
       AggregationDrawsEnd config state (getCurrentEpoch state + offset.toUInt64))
     (few : state.validators.data.size ≤ 2 ^ 40)
+    -- The shuffle has at most 256 rounds.
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     -- Let `n` be the number of validators and `c` the most committees of a slot.
     --
     -- Then `(n + 1) * (c + 1) * SLOTS_PER_EPOCH` is below `2^64`.
@@ -237,7 +243,7 @@ theorem initializeAggregationCommitteeWindow_ok (valid : config.CommitteeCountsV
           omega)]
       exact computeAggregationCommittees_ok valid (state := state) (slot := slot)
         (by rw [epochEq, Base.Uint64.toNat_add_of_lt (by rw [offsetNat]; omega), offsetNat]; omega)
-        lookahead perEpoch (epochEq ▸ ends offset le) few committeeRoom
+        lookahead perEpoch (epochEq ▸ ends offset le) few rounds committeeRoom
   -- The committees of a slot from the inputs of its epoch are those computed directly.
   have inner : initializeCommitteeWindow state ⟨#[]⟩ (aggregationInputs config state)
       (aggregationCommitteesAt config state) (.aggregationSlotOutOfRange · state.slot) =

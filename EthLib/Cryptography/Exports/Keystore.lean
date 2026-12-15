@@ -148,7 +148,7 @@ def encryptOf (args : String × String × ByteArray × String × ByteArray) : Re
   let metadata ← toResult none (readMetadata (← jsonOf metadata))
   let iv ← toResult none (Base.exactBytes 16 iv fun _ => KeystoreError.invalidField "cipher.iv"
     "expected 16 bytes")
-  return (← toResult none (Keystore.encrypt kdf iv metadata password secret)).compress
+  return Base.Json.toText (← toResult none (Keystore.encrypt kdf iv metadata password secret))
 
 /-- Write an ERC-2335 JSON keystore of a secret, from its key derivation and metadata.
 

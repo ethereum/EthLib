@@ -4,7 +4,10 @@ public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalStat
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.Sets
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.TargetVotes
 public import EthLib.Consensus.Proofs.ForkChoice.VoteOrigins
+public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
 import EthLib.Consensus.Proofs.ForkChoice.CommitteeAgreement
+import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.TargetScore
+import EthLib.Consensus.Proofs.ForkChoice.CheckpointBlocks
 import EthLib.Consensus.Proofs.ForkChoice.HonestEquivocators
 import EthLib.Consensus.Proofs.ForkChoice.HonestVotes
 
@@ -18,6 +21,8 @@ It takes the votes so far for the target, less the adversary.
 It adds the honest share of the slots still to come.
 
 This file derives that honest count from a bound on the Byzantine stake.
+
+It also derives the second bound from one on the committees still to come.
 -/
 
 @[expose] public section
@@ -149,6 +154,156 @@ private theorem computeHonestFfgSupportForCurrentTarget_eq
   simpa only [toNat_saturatingSub, futureNat, UInt64.toNat_div, remainingNat, shareNat,
     UInt64.toNat_ofNat] using sumNat
 
+/-- A validator active in the pulled-up state of a head is active in the head state too.
+
+Both are read at the current epoch of the pulled-up state. -/
+theorem mem_getActiveValidatorIndices_of_getPulledUpHeadState {head : Root}
+    {headState state : BeaconState preset fork} {epoch : Epoch}
+    (stateOk : store.getPulledUpHeadState config head = .ok ⟨fork, state⟩)
+    (headStateOk : store.blockState fork head = .ok headState)
+    (epochOk : store.getCurrentStoreEpoch config = .ok epoch)
+    -- The store's epoch is at most `MAX_SEED_LOOKAHEAD` epochs after the head state's.
+    (near : epoch.toNat ≤ (getCurrentEpoch headState).toNat + preset.MAX_SEED_LOOKAHEAD.toNat)
+    {validator : ValidatorIndex}
+    (active : validator ∈ getActiveValidatorIndices state (getCurrentEpoch state)) :
+    validator ∈ getActiveValidatorIndices headState (getCurrentEpoch state) := by
+  have headForked : store.forkedBlockState head = .ok ⟨fork, headState⟩ :=
+    forkedBlockState_ok_iff.mpr (blockState_ok_iff.mp headStateOk)
+  simp only [getPulledUpHeadState, headForked, epochOk, bind, Except.bind] at stateOk
+  split at stateOk
+  · -- The head state is behind: its slots are processed to the start of the store's epoch.
+    obtain ⟨first, firstOk, processed⟩ := bind_ok_iff.mp stateOk
+    have firstOk := mapError_ok_iff.mp firstOk
+    -- No upgrade ends the slots at the fork they start from, so they run within it.
+    have processed := processSlotsAcross_same (mapError_ok_iff.mp processed)
+    -- Those slots keep the activity of each epoch up to the fixed epoch of the head state.
+    have kept := (runKept_processSlots processed).active
+    have within : getCurrentEpoch state ≤ activityFixedEpoch headState := by
+      rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with empty | positive
+      · -- With no slot in an epoch, every epoch reads as zero.
+        have zero : preset.SLOTS_PER_EPOCH = 0 := UInt64.toNat_inj.mp (by simpa using empty)
+        have epochZero : getCurrentEpoch state = 0 := by
+          simp [getCurrentEpoch, computeEpochAtSlot, zero]
+        rw [epochZero]
+        exact UInt64.zero_le
+      have stateEpoch : getCurrentEpoch state = epoch := by
+        rw [getCurrentEpoch, (processSlots_slot processed).2]
+        exact computeEpochAtSlot_computeStartSlotAtEpoch (UInt64.lt_iff_toNat_lt.mpr positive)
+          firstOk
+      rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat, stateEpoch]
+      have := epoch.toNat_lt
+      omega
+    rw [← kept.getActiveValidatorIndices_eq within]
+    exact active
+  · -- Otherwise the pulled-up state is the head state.
+    cases stateOk
+    exact active
+
+section
+
+variable {head : Root} {headState : BeaconState preset fork}
+  {slot epochStart lastSlot epochEnd : Slot} {earlier later : Std.TreeSet ValidatorIndex}
+  (valid : config.CommitteeCountsValid preset)
+  (headStateOk : store.blockState fork head = .ok headState)
+  (within : headState.RegistryWithinLimit)
+  (committeeRoom : (headState.validators.data.size + 1) *
+    ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+  -- The second read may start at the first slot of its epoch, leaving the first read empty.
+  (startOk : computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok epochStart)
+  (lastOk : subChecked slot 1 = .ok lastSlot)
+  (endNat : epochEnd.toNat + 1 = epochStart.toNat + preset.SLOTS_PER_EPOCH.toNat)
+  (earlierOk : store.getCommitteesBetweenSlots config fork head epochStart lastSlot = .ok earlier)
+  (laterOk : store.getCommitteesBetweenSlots config fork head slot epochEnd = .ok later)
+include valid headStateOk within committeeRoom startOk lastOk endNat earlierOk laterOk
+
+/-- Each active validator belongs to exactly one of two adjacent reads of an entire epoch.
+
+Both reads and the activity test use the head state.
+
+The registry must stay within its limit and the committee products must fit in 64 bits. -/
+theorem not_mem_iff_mem_getCommitteesBetweenSlots_of_active {v : ValidatorIndex}
+    (active : v ∈ getActiveValidatorIndices headState (computeEpochAtSlot preset slot)) :
+    v ∉ earlier ↔ v ∈ later := by
+  have lastNat := subChecked_ok_iff.mp lastOk
+  simp only [UInt64.toNat_one] at lastNat
+  have startNat := (computeStartSlotAtEpoch_ok_iff.mp startOk).2
+  have positive := slotsPerEpoch_pos_of_add_one_eq startOk endNat
+  constructor
+  · -- Together the reads cover every slot of the epoch.
+    exact mem_getCommitteesBetweenSlots_of_not_mem valid positive headStateOk earlierOk (by omega)
+      laterOk startNat.le (by rw [Nat.succ_mul]; omega) active
+  · -- Distinct slots of one epoch have disjoint committees.
+    intro inLater inEarlier
+    have endEpoch := computeEpochAtSlot_of_add_one_eq startOk endNat
+    have firstEpoch := computeEpochAtSlot_computeStartSlotAtEpoch
+      (UInt64.lt_iff_toNat_lt.mpr positive) startOk
+    exact not_mem_getCommitteesBetweenSlots_of_mem valid headStateOk within committeeRoom earlierOk
+      laterOk (UInt64.lt_iff_toNat_lt.mpr (by omega)) (endEpoch.trans firstEpoch.symm)
+      inEarlier inLater
+
+variable {state : BeaconState preset fork}
+  (stateOk : store.getPulledUpHeadState config head = .ok ⟨fork, state⟩)
+  (slotOk : store.getCurrentSlot config = .ok slot)
+  (stateEpoch : getCurrentEpoch state = computeEpochAtSlot preset slot)
+  (near : (computeEpochAtSlot preset slot).toNat ≤
+    (getCurrentEpoch headState).toNat + preset.MAX_SEED_LOOKAHEAD.toNat)
+include stateOk slotOk stateEpoch near
+
+/-- Each validator active in the pulled-up state belongs to exactly one of the two reads.
+
+The pulled-up state must be at the store's epoch.
+
+That epoch must be at most `MAX_SEED_LOOKAHEAD` epochs after the head state's. -/
+theorem not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp {v : ValidatorIndex}
+    (active : v ∈ getActiveValidatorIndices state (getCurrentEpoch state)) :
+    v ∉ earlier ↔ v ∈ later := by
+  have epochOk : store.getCurrentStoreEpoch config = .ok (computeEpochAtSlot preset slot) := by
+    simp [getCurrentStoreEpoch, slotOk, bind, Except.bind, pure, Except.pure]
+  -- Within the lookahead, the head state has the same active validators at that epoch.
+  have headActive :=
+    mem_getActiveValidatorIndices_of_getPulledUpHeadState stateOk headStateOk epochOk near active
+  rw [stateEpoch] at headActive
+  exact not_mem_iff_mem_getCommitteesBetweenSlots_of_active valid headStateOk within
+    committeeRoom startOk lastOk endNat earlierOk laterOk headActive
+
+variable {J : Set ValidatorIndex} [DecidablePred (· ∈ J)]
+
+/-- The stake bound outside the earlier committees holds exactly when that on the later ones does.
+
+Both bounds read the same total, excess and margin, over the honest set.
+
+Neither bound is proved: both adapt Assumption 2 of [arXiv 2405.00549v4, §3.2][fcr] to the run.
+
+Limitation: silent when the head state is more than `MAX_SEED_LOOKAHEAD` epochs behind the store.
+
+[fcr]: https://arxiv.org/pdf/2405.00549v4#page=8
+-/
+theorem remaining_stake_bound_iff_committees_to_come (total : Gwei) (margin : ℕ) :
+    let active := (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset
+    let unslashed := ((unslashedActiveBalances state).map (·.1)).toFinset
+    let weight := fun v : ValidatorIndex => balanceAt state v.toNat
+    let excess := total.toNat - stake weight active
+    let share := 100 - config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat
+    3 * share * (stake weight {v ∈ active | v ∉ earlier} + excess) + 100 * margin ≤
+        300 * stake weight {v ∈ unslashed | v ∉ earlier ∧ v ∈ J} ↔
+      3 * share * (stake weight {v ∈ active | v ∈ later} + excess) + 100 * margin ≤
+        300 * stake weight {v ∈ unslashed | v ∈ later ∧ v ∈ J} := by
+  have same : ∀ v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset,
+      v ∉ earlier ↔ v ∈ later := fun v member =>
+    not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp valid headStateOk within committeeRoom
+      startOk lastOk endNat earlierOk laterOk stateOk slotOk stateEpoch near
+      (List.mem_toFinset.mp member)
+  -- Each unslashed active index is active, so the honest filters agree too.
+  have honest : ∀ v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset,
+      (v ∉ earlier ∧ v ∈ J ↔ v ∈ later ∧ v ∈ J) := fun v listed =>
+    and_congr (same v (List.mem_toFinset.mpr
+      (mem_getActiveValidatorIndices_of_mem_unslashedActiveBalances
+        (List.mem_toFinset.mp listed)))) Iff.rfl
+  dsimp only
+  rw [Finset.filter_congr same, Finset.filter_congr honest]
+
+end
+
 end Store
 
 namespace Models.Network
@@ -235,6 +390,209 @@ def TargetCountBounds [DecidablePred (· ∈ J)] (margin : ℕ) (u : ValidatorIn
       3 * stake (fun v => balanceAt state v.toNat)
         {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset | v ∉ participants ∧ v ∈ J}
 
+/-- The honest count of the rule from a bound on the weight still to vote.
+
+The rule rounds that weight down to a whole percent before it takes the honest share.
+
+That only lowers its count. -/
+private theorem honestCount_le_of_sub_le {total weight : Gwei} {bound held margin : ℕ}
+    (share : ℕ) (toVote : total.toNat - weight.toNat ≤ bound)
+    (honest : 3 * share * bound + 100 * margin ≤ 300 * held) :
+    3 * ((total.toNat - weight.toNat) / 100 * share) + margin ≤ 3 * held := by
+  have rounded := (Nat.div_mul_le_self (total.toNat - weight.toNat) 100).trans toVote
+  have hundred : 100 * (3 * ((total.toNat - weight.toNat) / 100 * share) + margin) ≤
+      100 * (3 * held) := by
+    calc 100 * (3 * ((total.toNat - weight.toNat) / 100 * share) + margin)
+        = 3 * share * ((total.toNat - weight.toNat) / 100 * 100) + 100 * margin := by ring
+      _ ≤ 3 * share * bound + 100 * margin := by gcongr
+      _ ≤ 300 * held := honest
+      _ = 100 * (3 * held) := by ring
+  exact Nat.le_of_mul_le_mul_left hundred (by decide)
+
+/-- The bounds of a count follow from the honest share of the stake outside the committees so far.
+
+It stands in for Assumption 2 on the slots still to come.
+
+A variant asks for that share in the committees of those slots instead.
+
+The Byzantine, the slashed and the total's excess over the active stake count as not honest. -/
+theorem TargetCountBounds.of_remaining [DecidablePred (· ∈ J)] {margin : ℕ} {u : ValidatorIndex}
+    {n : ℕ} {head : Root}
+    (bounds : ∀ (stateFork : Fork) (state : BeaconState preset stateFork) (total soFar : Gwei)
+      (slot epochStart lastSlot : Slot) (participants : Std.TreeSet ValidatorIndex),
+      -- The state is the pulled-up state of the head, which gives the balances and the actives.
+      ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨stateFork, state⟩ →
+      getTotalActiveBalance state = .ok total →
+      ((e.world n).state u).getCurrentSlot config = .ok slot →
+      computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok epochStart →
+      subChecked slot 1 = .ok lastSlot →
+      ((e.world n).state u).computeCommitteeWeightBetweenSlots config fork head state
+          epochStart lastSlot =
+        .ok soFar →
+      ((e.world n).state u).getCommitteesBetweenSlots config fork head epochStart lastSlot =
+        .ok participants →
+      -- The Byzantine validators hold at most the threshold share of the active members so far.
+      ByzantineStakeAtMost (fun v => balanceAt state v.toNat)
+        (Store.activeMembers state participants) J
+        config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat 100 ∧
+      -- The honest unslashed validators outside the committees so far hold the honest share.
+      --
+      -- That share is of the active stake outside them, plus the total's excess over it.
+      --
+      -- The excess is zero from one increment of active stake on.
+      --
+      -- They hold a third of the margin on top of it.
+      3 * (100 - config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat) *
+          (stake (fun v => balanceAt state v.toNat)
+              {v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset |
+                v ∉ participants} +
+            (total.toNat - stake (fun v => balanceAt state v.toNat)
+              (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)) +
+          100 * margin ≤
+        300 * stake (fun v => balanceAt state v.toNat)
+          {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset | v ∉ participants ∧ v ∈ J}) :
+    TargetCountBounds (e := e) margin u n head := by
+  intro stateFork state total soFar slot epochStart lastSlot participants stateOk totalOk slotOk
+    startOk lastOk weightOk participantsOk
+  obtain ⟨byzantine, honest⟩ := bounds stateFork state total soFar slot epochStart lastSlot
+    participants stateOk totalOk slotOk startOk lastOk weightOk participantsOk
+  refine ⟨byzantine, ?_⟩
+  -- The total reads the active validators with the checked read first.
+  obtain ⟨indices, checked, -⟩ := bind_ok_iff.mp totalOk
+  -- What the rule counts as still to vote is at most the stake outside, plus the excess.
+  exact honestCount_le_of_sub_le _ (Store.sub_computeCommitteeWeightBetweenSlots_le total.toNat
+    checked participantsOk weightOk) honest
+
+/-- The second bound of a count follows from a bound on the honest stake in the committees to come.
+
+Those are the committees from the current slot to the end of its epoch, read from the head.
+
+The first bound, on the committees so far, is a premise.
+
+Limitation: past the shortest seed lookahead, those committees may not be the ones that attest.
+
+Limitation: silent when the head state is more than `MAX_SEED_LOOKAHEAD` epochs behind the store. -/
+theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
+    {anchor : Store preset} {margin : ℕ} {u : ValidatorIndex} {n : ℕ} {head : Root}
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (start : ∀ w ∈ J, e.start w = anchor) (caller : u ∈ J)
+    (fit : config.CommitteeWindowsFit preset)
+    -- From Gloas, the registries of the held states stay within the limit.
+    (registries : .glamsterdam ≤ fork → HeldRegistriesWithinLimit ((e.world n).state u) fork)
+    -- The next fork, if any, starts after the store's epoch, so the pulled-up state stays at it.
+    (forkWindow : ∀ epoch, ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch →
+      ∀ next ∈ config.nextConsensusFork fork, epoch.toNat < next.2.toNat)
+    -- The store's epoch is at most `MAX_SEED_LOOKAHEAD` epochs after the head state's.
+    --
+    -- An assumption on the run.
+    (near : ∀ headState epoch, ((e.world n).state u).blockState fork head = .ok headState →
+      ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch →
+      epoch.toNat ≤ (getCurrentEpoch headState).toNat + preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- The latest slot of a 64-bit time, plus an epoch, fits in 64 bits.
+    --
+    -- So the slot after the end of the current epoch fits too.
+    (slots : (2 ^ 64 - 1) / config.SLOT_DURATION_MS.toNat + preset.SLOTS_PER_EPOCH.toNat <
+      2 ^ 64)
+    -- The Byzantine validators hold at most the threshold share of the active members so far.
+    (soFar : ∀ (state : BeaconState preset fork) (total weight : Gwei)
+      (slot epochStart lastSlot : Slot) (participants : Std.TreeSet ValidatorIndex),
+      ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, state⟩ →
+      getTotalActiveBalance state = .ok total →
+      ((e.world n).state u).getCurrentSlot config = .ok slot →
+      computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok epochStart →
+      subChecked slot 1 = .ok lastSlot →
+      ((e.world n).state u).computeCommitteeWeightBetweenSlots config fork head state
+          epochStart lastSlot =
+        .ok weight →
+      ((e.world n).state u).getCommitteesBetweenSlots config fork head epochStart lastSlot =
+        .ok participants →
+      ByzantineStakeAtMost (fun v => balanceAt state v.toNat)
+        (Store.activeMembers state participants) J
+        config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat 100)
+    -- The honest unslashed members of the committees still to come hold the honest share.
+    --
+    -- That share is of the active stake in them, plus the total's excess over the active stake.
+    --
+    -- They hold a third of the margin on top of it.
+    --
+    -- An assumption on the run, on the committees of the head state.
+    --
+    -- Limitation: they may not be the committees that attest.
+    --
+    -- No theorem relates them to those of the pulled-up state past `MIN_SEED_LOOKAHEAD` epochs.
+    (toCome : ∀ (state : BeaconState preset fork) (total : Gwei)
+      (slot epochStart epochEnd : Slot) (later : Std.TreeSet ValidatorIndex),
+      ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, state⟩ →
+      getTotalActiveBalance state = .ok total →
+      ((e.world n).state u).getCurrentSlot config = .ok slot →
+      computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok epochStart →
+      epochEnd.toNat + 1 = epochStart.toNat + preset.SLOTS_PER_EPOCH.toNat →
+      ((e.world n).state u).getCommitteesBetweenSlots config fork head slot epochEnd =
+        .ok later →
+      3 * (100 - config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat) *
+          (stake (fun v => balanceAt state v.toNat)
+              {v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset |
+                v ∈ later} +
+            (total.toNat - stake (fun v => balanceAt state v.toNat)
+              (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)) +
+          100 * margin ≤
+        300 * stake (fun v => balanceAt state v.toNat)
+          {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset | v ∈ later ∧ v ∈ J}) :
+    TargetCountBounds (e := e) margin u n head := by
+  have forward := e.forwardReachable
+    (fun w member => (start w member) ▸ Store.ForwardReachable.anchor anchored) n u caller
+  have positive := fit.positive
+  apply TargetCountBounds.of_remaining
+  intro stateFork state total weight slot epochStart lastSlot participants stateOk totalOk slotOk
+    startOk lastOk weightOk participantsOk
+  have epochOk : ((e.world n).state u).getCurrentStoreEpoch config =
+      .ok (computeEpochAtSlot preset slot) := by
+    simp [Store.getCurrentStoreEpoch, slotOk, bind, Except.bind, pure, Except.pure]
+  -- No upgrade comes before the store's epoch, so the pulled-up state is at the fork.
+  have sameFork : fork = stateFork :=
+    (forward.pulledUpHeadState_fork_of_epoch positive (forkWindow _ epochOk) epochOk
+      stateOk).symm
+  subst stateFork
+  refine ⟨soFar state total weight slot epochStart lastSlot participants stateOk totalOk slotOk
+    startOk lastOk weightOk participantsOk, ?_⟩
+  have parsed := stateOk
+  simp only [Store.getPulledUpHeadState, bind_ok_iff] at parsed
+  obtain ⟨⟨headFork, headState⟩, headForkedOk, -⟩ := parsed
+  have held := Store.forkedBlockState_ok_iff.mp headForkedOk
+  -- The store holds every state at its fork.
+  have headSame : fork = headFork := (forward.reachable.fork_of_blockState held).symm
+  subst headFork
+  have headStateOk := Store.blockState_ok_iff.mpr held
+  have stateEpoch : getCurrentEpoch state = computeEpochAtSlot preset slot :=
+    forward.pulledUpHeadState_epoch positive epochOk stateOk
+  have slotNat := computeStartSlotAtEpoch_le_lt (UInt64.lt_iff_toNat_lt.mpr positive) startOk
+  -- The epoch starts no later than the current slot, so the next epoch starts below `2^64`.
+  have roomNat := slot_add_window_lt_of_le_slotAtTime (mapError_ok_iff.mp slotOk) slotNat.1 slots
+  -- The last slot of the epoch.
+  let epochEnd : Slot := UInt64.ofNat (epochStart.toNat + preset.SLOTS_PER_EPOCH.toNat - 1)
+  have endNat : epochEnd.toNat + 1 = epochStart.toNat + preset.SLOTS_PER_EPOCH.toNat := by
+    simp only [epochEnd, UInt64.toNat_ofNat']
+    rw [Nat.mod_eq_of_lt (by omega)]
+    omega
+  have endEpoch := computeEpochAtSlot_of_add_one_eq startOk endNat
+  -- The head state's registry is within the limit: by its type before Gloas, held from Gloas.
+  have within : headState.RegistryWithinLimit := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · exact registries gloas _ _ (Store.blockState_ok_iff.mp headStateOk)
+    · exact BeaconState.registryWithinLimit_of_lt (Nat.lt_of_not_le gloas) headState
+  have committeeRoom : (headState.validators.data.size + 1) *
+      ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 :=
+    fit.committeeRoom within
+  -- The committees still to come read, up to the end of the epoch.
+  obtain ⟨later, laterOk⟩ := Store.getCommitteesBetweenSlots_exists_of_epoch_le (fork := fork)
+    (first := slot) (last := epochEnd) fit held within slotOk (by omega) (by rw [endEpoch])
+  -- The bound on the later committees is the bound outside the earlier ones for these reads.
+  exact (Store.remaining_stake_bound_iff_committees_to_come (J := J) fit.valid headStateOk
+    within committeeRoom startOk lastOk endNat participantsOk laterOk stateOk slotOk stateEpoch
+    (near headState _ headStateOk epochOk) total margin).mpr
+      (toCome state total slot epochStart epochEnd later stateOk totalOk slotOk startOk endNat
+        laterOk)
+
 /-- A latest vote's checkpoint target has been signed by the event that holds the vote.
 
 The vote comes from an attestation with that target, which has an origin in the store.
@@ -292,7 +650,7 @@ private theorem Execution.mem_window_of_target {anchor : Store preset}
       .ok attestation.data.target)
     (origin : ((e.world k).state w).VoteOrigin config v attestation)
     -- The next fork, if any, starts after the current epoch.
-    (forkWindow : ∀ next ∈ config.nextFork fork,
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork,
       (computeEpochAtSlot preset slot).toNat < next.2.toNat)
     -- The target state and the state of the head must agree on the committees.
     --
@@ -426,7 +784,7 @@ private theorem Execution.mem_window_of_target_or_stale {anchor : Store preset}
       .ok attestation.data.target)
     (origin : ((e.world k).state w).VoteOrigin config v attestation)
     -- The next fork, if any, starts after the current epoch.
-    (forkWindow : ∀ next ∈ config.nextFork fork,
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork,
       (computeEpochAtSlot preset slot).toNat < next.2.toNat) :
     v ∈ participants := by
   by_cases atOrAfter : ∀ headBlock : ForkedBeaconBlock preset,
@@ -503,13 +861,13 @@ theorem Execution.honestTargetVotes_of_byzantineStakeAtMost [DecidablePred (· �
     -- The epochs of the honest stores stay within a horizon.
     {horizon : Epoch} (epochs : HonestStoreEpochsBounded (e := e) horizon limit)
     -- The next fork, if any, starts after the horizon.
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat) :
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat) :
     HonestTargetVotes e margin u n head := by
   classical
   intro stateFork state support target slot epochStart lastSlot participants stateOk supportOk
     targetOk slotOk startOk lastOk participantsOk
   -- The current epoch is within the horizon, which is before the next fork.
-  have slotWindow : ∀ next ∈ config.nextFork fork,
+  have slotWindow : ∀ next ∈ config.nextConsensusFork fork,
       (computeEpochAtSlot preset slot).toNat < next.2.toNat := by
     intro next scheduled
     have epochOk : ((e.world n).state u).getCurrentStoreEpoch config =
@@ -629,20 +987,6 @@ theorem Execution.honestTargetVotes_of_byzantineStakeAtMost [DecidablePred (· �
       stake (fun v => balanceAt state v.toNat) (scored.filter (· ∉ J)) =
       stake (fun v => balanceAt state v.toNat) scored :=
     Finset.sum_filter_add_sum_filter_not scored (· ∈ J) _
-  have outsideActive : ∀ v ∈ outside,
-      v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset := by
-    intro v member
-    -- An unslashed active index names an active validator at its own position.
-    have listed := List.mem_toFinset.mp (Finset.mem_filter.mp member).1
-    simp only [List.mem_map, unslashedActiveBalances, List.mem_filterMap,
-      Option.ite_none_right_eq_some, Option.some.injEq, Prod.exists] at listed
-    obtain ⟨_, _, ⟨validator, position, inZip, flags, same⟩, rfl⟩ := listed
-    cases same
-    simp only [Bool.and_eq_true] at flags
-    apply List.mem_toFinset.mpr
-    simp only [getActiveValidatorIndices, List.mem_filterMap, Option.ite_none_right_eq_some,
-      Option.some.injEq, Prod.exists]
-    exact ⟨validator, position, inZip, flags.1, rfl⟩
   -- A scored voter is in the committees, so no honest scored voter is outside them.
   have disjoint : Disjoint honest outside := by
     apply Finset.disjoint_left.mpr
@@ -658,8 +1002,10 @@ theorem Execution.honestTargetVotes_of_byzantineStakeAtMost [DecidablePred (· �
         Execution.exists_attestation_of_latestMessages anchored start caller latest checkpointOk
       exact ⟨honestMem, countedActive v
         (List.mem_toFinset.mp (Finset.mem_filter.mp scoredMem).1), Or.inl signs⟩
-    · exact ⟨(Finset.mem_filter.mp member).2.2, outsideActive v member,
-        Or.inr (Finset.mem_filter.mp member).2.1⟩
+    · obtain ⟨listed, absent, honest⟩ := Finset.mem_filter.mp member
+      exact ⟨honest, List.mem_toFinset.mpr
+        (mem_getActiveValidatorIndices_of_mem_unslashedActiveBalances
+          (List.mem_toFinset.mp listed)), Or.inr absent⟩
   · have unionStake : stake (fun v => balanceAt state v.toNat) (honest ∪ outside) =
         stake (fun v => balanceAt state v.toNat) honest +
         stake (fun v => balanceAt state v.toNat) outside := Finset.sum_union disjoint

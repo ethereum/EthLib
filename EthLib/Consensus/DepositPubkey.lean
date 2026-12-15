@@ -4,6 +4,7 @@ public import EthLib.Base.Bytes
 public import EthLib.Base.Fork
 public import EthLib.Cryptography.Bls.Types
 public import EthLib.Cryptography.Hash.Keccak
+public import EthLib.Cryptography.Hash.Keccak.Shake
 public import EthLib.Cryptography.Vrf
 public import EthLib.Cryptography.Xmss.Types
 
@@ -57,12 +58,12 @@ def isLegacyPubkey (key : Vector UInt8 48) : Bool :=
 /-- The XMSS key derived from a BLS key, as for an unregistered validator or builder. -/
 def computeLegacyXmssPubkey (key : Vector UInt8 48) : XMSSPubkey :=
   -- The first 36 bytes of SHAKE256 of the 48-byte BLS key followed by the byte 0x00.
-  ⟨shake256To36 ((packBytes key).push LEGACY_XMSS_PUBKEY_DOMAIN)⟩
+  ⟨shake256To36 ((bytesOfVector key).push LEGACY_XMSS_PUBKEY_DOMAIN)⟩
 
 /-- The VRF root derived from a BLS key, as for an unregistered validator. -/
 def computeLegacyVrfRoot (key : Vector UInt8 48) : Cryptography.Vrf.VRFRoot :=
   -- The first 36 bytes of SHAKE256 of the 48-byte BLS key followed by the byte 0x01.
-  shake256To36 ((packBytes key).push LEGACY_VRF_ROOT_DOMAIN)
+  shake256To36 ((bytesOfVector key).push LEGACY_VRF_ROOT_DOMAIN)
 
 /-- The XMSS key named by a deposit's 48-byte public key field. -/
 def computeDepositPubkey (key : Vector UInt8 48) : XMSSPubkey :=

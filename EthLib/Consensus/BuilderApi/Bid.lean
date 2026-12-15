@@ -94,7 +94,7 @@ inductive BidError where
   /-- The signature does not verify against the builder key that the error gives. -/
   | badSignature (pubkey : BLSPubkey)
   /-- The signing root cannot be computed. -/
-  | root (fault : Err)
+  | rootFailed (fault : Err)
   deriving DecidableEq, Repr
 
 /-- From Bellatrix to Fulu: whether a proposer accepts a signed bid.
@@ -116,7 +116,7 @@ def processBid (config : Config) (checks : SignatureChecks) (state : BeaconState
     throw (.wrongFeeRecipient feeRecipient header.feeRecipient)
   -- Verify the bid signature, under the builder key of the bid.
   match verifyBuilderBidSignature config checks signed with
-  | .error fault => throw (.root fault)
+  | .error fault => throw (.rootFailed fault)
   | .ok false => throw (.badSignature signed.message.pubkey)
   | .ok true => pure ()
 

@@ -20,9 +20,9 @@ open EthLib.Base EthLib.Cryptography.Hash
 /-- Initial derivation returns exactly the two labelled expansions of RFC 9001 §5.2. -/
 theorem initialSecrets_ok_iff (dcid : ByteArray) (client server : Tls13.Secret) :
     initialSecrets dcid = .ok (client, server) ↔
-      Tls13.expandLabel (Tls13.extract (packBytes INITIAL_SALT) dcid)
+      Tls13.expandLabel (Tls13.extract (bytesOfVector INITIAL_SALT) dcid)
         "client in".toUTF8 .empty 32 = .ok client ∧
-      Tls13.expandLabel (Tls13.extract (packBytes INITIAL_SALT) dcid)
+      Tls13.expandLabel (Tls13.extract (bytesOfVector INITIAL_SALT) dcid)
         "server in".toUTF8 .empty 32 = .ok server := by
   simp only [initialSecrets, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
     Prod.mk.injEq]
@@ -35,7 +35,7 @@ theorem initialSecrets_ok_iff (dcid : ByteArray) (client server : Tls13.Secret) 
 /-- A destination connection ID always yields client and server Initial secrets. -/
 theorem initialSecrets_ok (dcid : ByteArray) :
     ∃ client server, initialSecrets dcid = .ok (client, server) := by
-  let initial := Tls13.extract (packBytes INITIAL_SALT) dcid
+  let initial := Tls13.extract (bytesOfVector INITIAL_SALT) dcid
   obtain ⟨client, hc⟩ := Tls13.expandLabel_ok initial "client in".toUTF8 .empty 32
     (by simp; decide) (by decide) (by decide)
   obtain ⟨server, hs⟩ := Tls13.expandLabel_ok initial "server in".toUTF8 .empty 32

@@ -37,7 +37,7 @@ def slashedHeadroom (x : ForkedBeaconState preset) : ℕ :=
   ∑ i ∈ Finset.range x.state.validators.data.size,
     ((x.state.validators.data[i]?).map fun v =>
       if v.slashed then
-        (withdrawalMaxEffectiveBalance preset x.fork v).toNat -
+        (maxEffectiveBalanceAtFork preset x.fork v).toNat -
           (if isActiveValidator v (getCurrentEpoch x.state) then v.effectiveBalance.toNat else 0)
       else 0).getD 0
 
@@ -110,8 +110,8 @@ theorem slashed_cap_le_cap {g x w : ForkedBeaconState preset}
     -- The validator at position `i` is `vx` at `x` and `vw` at `w`, and it is slashed at `x`.
     (fx : x.state.validators.data[i]? = some vx) (fw : w.state.validators.data[i]? = some vw)
     (slashed : vx.slashed = true) :
-    withdrawalMaxEffectiveBalance preset w.fork vw ≤
-      withdrawalMaxEffectiveBalance preset x.fork vx := by
+    maxEffectiveBalanceAtFork preset w.fork vw ≤
+      maxEffectiveBalanceAtFork preset x.fork vx := by
   have assigned := run_slashed_exit_assigned shared genesis caps
     delay i vx fx slashed
   obtain ⟨u, read, credentials⟩ :=
@@ -122,7 +122,7 @@ theorem slashed_cap_le_cap {g x w : ForkedBeaconState preset}
   rcases regime with electra | before
   · have later : Fork.pectra ≤ w.fork :=
       Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)
-    simp only [withdrawalMaxEffectiveBalance, later, electra, ↓reduceIte,
+    simp only [maxEffectiveBalanceAtFork, later, electra, ↓reduceIte,
       getMaxEffectiveBalance]
     by_cases compound : hasCompoundingWithdrawalCredential vw = true
     · simp only [compound, credentials compound, ↓reduceIte]
@@ -134,7 +134,7 @@ theorem slashed_cap_le_cap {g x w : ForkedBeaconState preset}
   · have xBefore := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) before
     have wNot : ¬ Fork.pectra ≤ w.fork := Nat.not_le_of_gt before
     have xNot : ¬ Fork.pectra ≤ x.fork := Nat.not_le_of_gt xBefore
-    simp only [withdrawalMaxEffectiveBalance, wNot, xNot, ↓reduceIte]
+    simp only [maxEffectiveBalanceAtFork, wNot, xNot, ↓reduceIte]
     exact UInt64.le_refl _
 
 /-- A validator slashed at `x` stays within its cap at `x`, when a slashing assigns an exit. -/
@@ -145,7 +145,7 @@ private theorem slashed_effective_le_cap {g x w : ForkedBeaconState preset}
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) {i : Nat} {vx vw : Validator}
     (fx : x.state.validators.data[i]? = some vx) (fw : w.state.validators.data[i]? = some vw)
     (slashed : vx.slashed = true) :
-    vw.effectiveBalance.toNat ≤ (withdrawalMaxEffectiveBalance preset x.fork vx).toNat := by
+    vw.effectiveBalance.toNat ≤ (maxEffectiveBalanceAtFork preset x.fork vx).toNat := by
   have cap := (shared.append tail).effectiveBalance_capped genesis caps vw
       (Array.mem_of_getElem? fw)
   have kept := slashed_cap_le_cap shared tail genesis caps regime delay fx fw slashed
@@ -158,7 +158,7 @@ private theorem slashedCaps_le {x : ForkedBeaconState preset}
     (indexable : x.state.RegistryIndexable) :
     ∑ n ∈ Finset.range x.state.validators.data.size,
       ((x.state.validators.data[n]?).map fun v =>
-        if v.slashed then (withdrawalMaxEffectiveBalance preset x.fork v).toNat else 0).getD 0 ≤
+        if v.slashed then (maxEffectiveBalanceAtFork preset x.fork v).toNat else 0).getD 0 ≤
     ∑ i ∈ (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset with
         (x.state.validators.data[i.toNat]?).map (·.slashed) = some true,
       balanceAt x.state i.toNat + slashedHeadroom x := by
@@ -171,7 +171,7 @@ private theorem slashedCaps_le {x : ForkedBeaconState preset}
   calc _ ≤ ∑ n ∈ Finset.range x.state.validators.data.size, (held n +
         ((x.state.validators.data[n]?).map fun v =>
           if v.slashed then
-            (withdrawalMaxEffectiveBalance preset x.fork v).toNat -
+            (maxEffectiveBalanceAtFork preset x.fork v).toNat -
               (if isActiveValidator v (getCurrentEpoch x.state) then v.effectiveBalance.toNat
                 else 0)
           else 0).getD 0) := by
@@ -416,7 +416,7 @@ theorem activeStake_le_add_referenceGain_any_fork {g x w : ForkedBeaconState pre
         balanceAt x.state i.toNat + slashedHeadroom x := by
     -- Each such index names a slashed entry at `x`, whose cap bounds its balance at `w`.
     let cap : ℕ → ℕ := fun n => ((x.state.validators.data[n]?).map fun v =>
-      if v.slashed then (withdrawalMaxEffectiveBalance preset x.fork v).toNat else 0).getD 0
+      if v.slashed then (maxEffectiveBalanceAtFork preset x.fork v).toNat else 0).getD 0
     have charged : ∀ i ∈ (getActiveValidatorIndices w.state
         (getCurrentEpoch w.state)).toFinset.filter
           (fun i => (w.state.validators.data[i.toNat]?).map (·.slashed) = some true),

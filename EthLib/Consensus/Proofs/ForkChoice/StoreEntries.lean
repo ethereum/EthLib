@@ -127,11 +127,11 @@ private theorem onTickPerSlot_keeps {timeMs : UInt64} {after : Store preset}
         subst ticked
         exact Fixes.of_fields rfl rfl rfl rfl rfl
 
-private theorem catchUp_keeps {tickSlot : Slot} {start after : Store preset}
-    (caught : catchUp config start tickSlot = .ok after) : Fixes fork start after := by
-  induction start using catchUp.induct config tickSlot with
+private theorem tickToSlot_keeps {tickSlot : Slot} {start after : Store preset}
+    (caught : tickToSlot config start tickSlot = .ok after) : Fixes fork start after := by
+  induction start using tickToSlot.induct config tickSlot with
   | _ start ih =>
-    rw [catchUp.eq_1] at caught
+    rw [tickToSlot.eq_1] at caught
     simp only [bind_ok_iff] at caught
     obtain ⟨current, -, caught⟩ := caught
     split at caught
@@ -149,7 +149,7 @@ private theorem onTick_keeps {timeMs : UInt64} {after : Store preset}
   unfold onTick at ticked
   simp only [bind_ok_iff] at ticked
   obtain ⟨tickSlot, -, caught, caughtUp, ticked⟩ := ticked
-  exact (catchUp_keeps caughtUp).trans (onTickPerSlot_keeps ticked)
+  exact (tickToSlot_keeps caughtUp).trans (onTickPerSlot_keeps ticked)
 
 private theorem storeTargetCheckpointState_keeps {checks : SignatureChecks} {target : Checkpoint}
     {after : Store preset}
@@ -869,7 +869,7 @@ private theorem onTick_votesSized {a after : Store preset} {timeMs : UInt64}
     (ticked : a.onTick config timeMs = .ok after) (sized : a.VotesSized fork) :
     after.VotesSized fork := by
   obtain ⟨_, caught, -, caughtUp, ticked⟩ := onTick_ok ticked
-  exact (catchUp_preserves (P := (·.VotesSized fork))
+  exact (tickToSlot_preserves (P := (·.VotesSized fork))
     (fun held tick => held.of_sameVotes (onTickPerSlot_sameVotes tick)) sized caughtUp).of_sameVotes
     (onTickPerSlot_sameVotes ticked)
 

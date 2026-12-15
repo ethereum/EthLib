@@ -194,27 +194,15 @@ theorem nonceOrCodeSlots_selfdestructTransfer (hs : SlotsOf slots P) {tx tx' : T
     fun _ _ _ _ hb => nonceOrCodeSlots_modifyState hs hb fun _ hf => by
       cases hf
       exact ⟨rfl, rfl⟩
-  unfold selfdestructTransfer at h
-  split at h
-  · -- From Cancun, the balance moves, and may then be set to zero.
-    cases h1 : tx.moveEther fork originator beneficiary (tx.getAccount originator).balance with
-    | error e => simp [h1, bind, Except.bind] at h
-    | ok mid =>
-      simp only [h1, bind, Except.bind] at h
-      rw [← nonceOrCodeSlots_moveEther hs h1]
-      split at h
-      · exact hbal _ _ _ _ h
-      · cases h
-        rfl
-  · -- Before Cancun, the beneficiary gets the balance, and the account then has none.
-    cases h1 : tx.createEther fork beneficiary (tx.getAccount originator).balance with
-    | error e => simp [h1, bind, Except.bind] at h
-    | ok mid =>
-      simp only [h1, bind, Except.bind] at h
-      rw [hbal _ _ _ _ h]
-      exact nonceOrCodeSlots_modifyState hs h1 fun _ hf => by
-        rw [Account.credit_frame hf]
-        exact ⟨rfl, rfl⟩
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  -- From Cancun, the balance moves, and may then be set to zero.
+  · rw [hbal _ _ _ _ h, nonceOrCodeSlots_moveEther hs h1]
+  · exact nonceOrCodeSlots_moveEther hs h1
+  -- Before Cancun, the beneficiary gets the balance, and the account then has none.
+  · rw [hbal _ _ _ _ h]
+    exact nonceOrCodeSlots_modifyState hs h1 fun _ hf => by
+      rw [Account.credit_frame hf]
+      exact ⟨rfl, rfl⟩
 
 /-- The rise of the nonce of an account with a nonce or code counts the same slots. -/
 theorem nonceOrCodeSlots_incrementNonce (hs : SlotsOf slots P) {tx tx' : TransactionState}
@@ -313,32 +301,24 @@ theorem nonceOrCodeSlots_prepareCreation (hs : SlotsOf slots P) (hP : ¬P 0 0)
           key = 0 := fun key => by
       rw [TransactionState.getStorageOriginal_markAccountCreated]
       simp only [↓reduceIte]
-    unfold prepareCreation at h
-    split at h
-    · cases h1 : ((state.destroyStorage address).markAccountCreated address).incrementNonce
-          fork address with
-      | error e => simp [h1, Except.mapError] at h
-      | ok mid =>
-        simp only [h1, Except.mapError, Except.ok.injEq] at h
-        subst h
-        obtain ⟨hself, hother⟩ := TransactionState.getAccount_incrementNonce h1
-        -- The account gets a nonce, so the change keeps every word.
-        have hkeep : mid.getAccount address ≠ EMPTY_ACCOUNT := fun he => by
-          have hn := congrArg Account.nonce (hself.symm.trans he)
-          simp [EMPTY_ACCOUNT] at hn
-        refine ⟨fun key => ⟨?_, ?_⟩, fun other ho => ⟨?_, fun key => ?_⟩⟩
-        · rw [TransactionState.getStorage_modifyState_self h1 (Or.inr hkeep)]
-          exact TransactionState.getStorage_destroyStorage state address key
-        · rw [TransactionState.getStorageOriginal_modifyState h1]
-          exact horig key
-        · simp only [TransactionState.getAccount, hother other ho]
-          rfl
-        · rw [TransactionState.getStorage_modifyState h1,
-            TransactionState.getStorageOriginal_modifyState h1]
-          simp only [ho, false_and, ↓reduceIte]
-          exact hst other ho key
-    · cases h
-      exact ⟨fun key => ⟨TransactionState.getStorage_destroyStorage state address key, horig key⟩,
+    rcases prepareCreation_eq_ok h with ⟨-, h1⟩ | ⟨-, rfl⟩
+    · obtain ⟨hself, hother⟩ := TransactionState.getAccount_incrementNonce h1
+      -- The account gets a nonce, so the change keeps every word.
+      have hkeep : prepared.getAccount address ≠ EMPTY_ACCOUNT := fun he => by
+        have hn := congrArg Account.nonce (hself.symm.trans he)
+        simp [EMPTY_ACCOUNT] at hn
+      refine ⟨fun key => ⟨?_, ?_⟩, fun other ho => ⟨?_, fun key => ?_⟩⟩
+      · rw [TransactionState.getStorage_modifyState_self h1 (Or.inr hkeep)]
+        exact TransactionState.getStorage_destroyStorage state address key
+      · rw [TransactionState.getStorageOriginal_modifyState h1]
+        exact horig key
+      · simp only [TransactionState.getAccount, hother other ho]
+        rfl
+      · rw [TransactionState.getStorage_modifyState h1,
+          TransactionState.getStorageOriginal_modifyState h1]
+        simp only [ho, false_and, ↓reduceIte]
+        exact hst other ho key
+    · exact ⟨fun key => ⟨TransactionState.getStorage_destroyStorage state address key, horig key⟩,
         fun other ho => ⟨rfl, hst other ho⟩⟩
   obtain ⟨hzero, hrest⟩ := hfacts
   ext ⟨other, key⟩

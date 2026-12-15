@@ -75,7 +75,7 @@ private theorem transientStorage_finishSelfdestruct {beneficiary : Address} {ref
     {evm after : Evm fork Meter}
     (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     after.state.transientStorage = evm.state.transientStorage := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+  obtain ⟨⟨-, st, hst⟩, rfl⟩ := finishSelfdestruct_steps h
   exact transientStorage_selfdestructTransfer hst
 
 /-- Preparing an account for creation keeps every slot of transient storage. -/

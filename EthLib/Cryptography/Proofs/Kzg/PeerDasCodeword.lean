@@ -28,18 +28,29 @@ open EthLib.Cryptography.Kzg.Constants
 open EthLib.Cryptography.Kzg.BitReversal
 open scoped EthLib.Cryptography.Bls.Fr Polynomial
 
-/-- The polynomial of the values of a blob: its coefficients are their inverse FFT. -/
+/-- The polynomial of the values of a blob: its coefficients are their inverse FFT.
+
+Values of a size other than 4096 have no such polynomial, and they give zero. -/
 noncomputable def blobPolynomial (poly : Kzg.Polynomial) : Fr[X] :=
-  coefficientPolynomial (polynomialEvalToCoeff poly)
+  if h : poly.size = FIELD_ELEMENTS_PER_BLOB then
+    coefficientPolynomial (polynomialEvalToCoeff poly h)
+  else 0
+
+/-- On 4096 values, the polynomial of a blob is the one of its inverse FFT. -/
+theorem blobPolynomial_of_size {poly : Kzg.Polynomial} (h : poly.size = FIELD_ELEMENTS_PER_BLOB) :
+    blobPolynomial poly = coefficientPolynomial (polynomialEvalToCoeff poly h) :=
+  dite_eq_left h
 
 /-- The polynomial of a blob has degree below 4096. -/
 theorem natDegree_blobPolynomial_lt {blob : Blob} {poly : Kzg.Polynomial}
     (h : blobToPolynomial blob = .ok poly) :
     (blobPolynomial poly).natDegree < FIELD_ELEMENTS_PER_BLOB := by
-  have hsz : (polynomialEvalToCoeff poly).size = FIELD_ELEMENTS_PER_BLOB := by
-    rw [size_polynomialEvalToCoeff, size_blobToPolynomial blob poly h]
-  have hlt := natDegree_coefficientPolynomial_lt (p := polynomialEvalToCoeff poly)
+  have hs := size_blobToPolynomial blob poly h
+  have hsz : (polynomialEvalToCoeff poly hs).size = FIELD_ELEMENTS_PER_BLOB := by
+    rw [size_polynomialEvalToCoeff, hs]
+  have hlt := natDegree_coefficientPolynomial_lt (p := polynomialEvalToCoeff poly hs)
     (by rw [hsz]; decide)
+  rw [blobPolynomial_of_size hs]
   rwa [hsz] at hlt
 
 /-- **The polynomial of a blob takes its values.**
@@ -48,24 +59,26 @@ At point `i` of the blob domain, it takes value `i` of the decoded blob. -/
 theorem eval_blobPolynomial {blob : Blob} {poly : Kzg.Polynomial}
     (h : blobToPolynomial blob = .ok poly) (i : Fin FIELD_ELEMENTS_PER_BLOB) :
     (blobPolynomial poly).eval (evalDomain i) = poly[i.val]! := by
-  have hsz : poly.size = 2 ^ 12 := size_blobToPolynomial blob poly h
+  have hs := size_blobToPolynomial blob poly h
+  have hsz : poly.size = 2 ^ 12 := hs
+  have hv : IsBitReversalSize poly.size := by rw [hsz]; exact isBitReversalSize_two_pow 12
   have hω :=
     isPrimitiveRoot_domainRoot (order := 2 ^ 12) field_elements_per_blob_dvd_modulus_sub_one
   have hrs : (computeRootsOfUnity (2 ^ 12)).size = 2 ^ 12 := size_computeRootsOfUnity _
   have hroots : ∀ k < 2 ^ 12, (computeRootsOfUnity (2 ^ 12))[k]! = domainRoot (2 ^ 12) ^ k :=
     fun k hk => by rw [getElem!_pos _ k (by rw [hrs]; exact hk), getElem_computeRootsOfUnity]
-  have hbsz : (bitReversalPermutation poly).size = 2 ^ 12 := by
+  have hbsz : (bitReversalPermutation poly hv).size = 2 ^ 12 := by
     rw [size_bitReversalPermutation, hsz]
   have hrev : reverseBits i.val (2 ^ 12) < 2 ^ 12 := reverseBits_lt_two_pow _ 12
   -- The forward FFT of the coefficients returns the values, in bit-reversed order.
-  have hfwd := getElem!_fftField_eval hω (polynomialEvalToCoeff poly) _
+  have hfwd := getElem!_fftField_eval hω (polynomialEvalToCoeff poly hs) _
     (by rw [size_polynomialEvalToCoeff, hsz]) hrs hroots _ hrev
-  have hround : fftField (polynomialEvalToCoeff poly) (computeRootsOfUnity (2 ^ 12)) false =
-      bitReversalPermutation poly :=
+  have hround : fftField (polynomialEvalToCoeff poly hs) (computeRootsOfUnity (2 ^ 12)) false =
+      bitReversalPermutation poly hv :=
     fftField_inv_fftField hω _ _ hbsz hrs hroots
   rw [hround, getElem!_bitReversalPermutation poly _ (by rw [hsz]; exact hrev), hsz,
     reverseBits_reverseBits i.isLt] at hfwd
-  rw [blobPolynomial, eval_coefficientPolynomial, evalDomain,
+  rw [blobPolynomial_of_size hs, eval_coefficientPolynomial, evalDomain,
     getElem_rootsOfUnityBrp field_elements_per_blob_eq_two_pow]
   exact hfwd.symm
 
@@ -88,7 +101,7 @@ theorem computeCells_eq_codewordCell {blob : Blob} {poly : Kzg.Polynomial}
   rw [Array.getElem_map, Array.getElem_ofFn, ← getElem!_pos coset m (by simpa using hm),
     hcelem m hm', evaluatePolynomialcoeff_eq_evalPolyAt, ← eval_coefficientPolynomial,
     cellPoint, Nat.mul_comm]
-  rfl
+  simp only [blobPolynomial_of_size (size_blobToPolynomial blob poly h)]
 
 /-- **Cells that the code computes for one blob do not win code-binding.**
 

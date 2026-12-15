@@ -22,6 +22,7 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
 ### Cryptography
 
 - Hash functions: Keccak-256, Keccak-512, SHA-256, RIPEMD-160, and the BLAKE2b compression function of EIP-152.
+- The extendable-output function SHAKE256 of FIPS 202.
 - Checksums: CRC-32 for the fork identifier of EIP-2124, and CRC-32C for the Snappy framing format.
 - Symmetric encryption: AES with the CTR and GCM modes, which the RLPx transport and discv5 use.
 - Key derivation over SHA-256: HMAC, HKDF, the Concatenation KDF, PBKDF2, and scrypt.
@@ -390,7 +391,7 @@ Both layers read the same fork, so they cannot disagree on which fork is active.
 
 The type holds only the order.
 When a fork activates, by block number, timestamp or epoch, on mainnet or on a testnet, is chain configuration.
-`EthLib/Base/ChainConfig.lean` gives the activations on an execution chain, in the order of the timeline.
+`EthLib/Base/ChainConfig/` gives the activations on an execution chain, in the order of the timeline, and reads and writes the configuration file of a client.
 A fork activates there by block number up to Paris, and by timestamp from Shapella on.
 On the consensus layer, a fork activates at an epoch, and `EthLib/Consensus/ForkSchedule.lean` gives the fork of each epoch.
 At each point of a chain, the active fork is the latest fork whose activation is at or before that point.
@@ -585,9 +586,10 @@ So conversion proofs can enter through `meta import` without linking their objec
 
 The executables `check-decls`, `check-accessors` and `check-theorems` inspect the compiled declarations.
 They check which constructs the declarations use, which defaulting accessors the specification calls, and which theorems it needs.
-`gen-bindings` writes the binding contract from Lean, and `known-answers` runs pinned test vectors and checks the embedded trusted setup.
+`gen-bindings` writes the binding contract and the C constructor tags from Lean, and `known-answers` runs pinned test vectors and checks the embedded trusted setup.
+The tag test cases are in the library `GenBindingsTest`, which CI builds after the check of `gen-bindings`.
 The library `KernelVectors`, in `tests/kernel/`, proves known answers in the kernel, and no default target imports it.
-Four more libraries hold test cases in `scripts/`: `CheckDeclsTest`, `CheckAccessorsTest`, `CheckTheoremsTest` and `CheckTheoremsAttributesTest`.
+Four other libraries hold test cases in `scripts/`: `CheckDeclsTest`, `CheckAccessorsTest`, `CheckTheoremsTest` and `CheckTheoremsAttributesTest`.
 They are not default targets.
 Their test scripts, `scripts/test_check_decls.sh`, `scripts/test_check_accessors.sh` and `scripts/test_check_theorems.sh`, build them.
 `CheckTheoremSupport` holds the source attribute inspection used by `check-theorems`.

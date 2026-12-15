@@ -10,7 +10,7 @@ The packets of the Node Discovery Protocol v4.
 
 The source is the section Wire Protocol of [`discv4.md`][discv4].
 
-[discv4]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv4.md#wire-protocol
+[discv4]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#wire-protocol
 
 A packet is a header, then its data, an RLP list with one form for each packet type.
 
@@ -73,7 +73,7 @@ A UDP or TCP port is 16 bits, as [RFC 768] and [RFC 9293] fix it, so a larger po
 [RFC 768]: https://www.rfc-editor.org/rfc/rfc768
 [RFC 9293]: https://www.rfc-editor.org/rfc/rfc9293#section-3.1 -/
 structure Endpoint where
-  /-- The IP address: 4 bytes for IPv4, 16 for IPv6. -/
+  /-- The IP address, read at any length: `discv4.md` does not fix 4 or 16 bytes. -/
   ip : ByteArray
   /-- The UDP port of discovery. -/
   udpPort : UInt16

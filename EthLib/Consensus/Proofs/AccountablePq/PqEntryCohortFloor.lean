@@ -531,7 +531,7 @@ theorem getExpectedWithdrawals_reset {fork : Fork} {state : BeaconState preset f
         .ok (partials, next, expected.processedPartialWithdrawalsCount.toNat) ∧
       (withdrawnFrom partials index = 0 ∨
         min preset.MIN_ACTIVATION_BALANCE.toNat
-            (withdrawalMaxEffectiveBalance preset fork validator).toNat ≤
+            (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
           balance.toNat - withdrawnFrom expected.withdrawals index) := by
   obtain ⟨partials, next, partialsOk, floor⟩ :=
     getExpectedWithdrawals_sweep_floor before computed found alive held
@@ -569,7 +569,7 @@ theorem getExpectedWithdrawals_reset_gloas {fork : Fork} {state : BeaconState pr
         .ok (partials, next', count') ∧
       (withdrawnFrom partials index = 0 ∨
         min preset.MIN_ACTIVATION_BALANCE.toNat
-            (withdrawalMaxEffectiveBalance preset fork validator).toNat ≤
+            (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
           balance.toNat - withdrawnFrom expected.withdrawals index) := by
   obtain ⟨builders, next, count, partials, next', count', buildersOk, partialsOk, floor⟩ :=
     getExpectedWithdrawals_sweep_floor_builders gloas computed small found alive held
@@ -603,7 +603,7 @@ theorem floorPartialDebit_reset {fork : Fork} {s : BeaconState preset fork}
     (i : ValidatorIndex) (v : Validator) (found : s.validators.data[i.toNat]? = some v)
     (alive : getCurrentEpoch s < v.withdrawableEpoch) (matched : BalancesMatch s) :
     Apriori.Internal.floorPartialDebit i event = 0 ∨
-      min preset.MIN_ACTIVATION_BALANCE.toNat (withdrawalMaxEffectiveBalance preset fork v).toNat ≤
+      min preset.MIN_ACTIVATION_BALANCE.toNat (maxEffectiveBalanceAtFork preset fork v).toNat ≤
         actualBalanceAt event.after i.toNat := by
   rcases event with ⟨tag, start, finish, debit, credit⟩
   dsimp only at before
@@ -647,7 +647,7 @@ theorem floorPartialDebit_reset_gloas {fork : Fork} {s : BeaconState preset fork
     (alive : getCurrentEpoch s < v.withdrawableEpoch) (matched : BalancesMatch s)
     (small : s.validators.data.size ≤ 2 ^ 40) :
     Apriori.Internal.floorPartialDebit i event = 0 ∨
-      min preset.MIN_ACTIVATION_BALANCE.toNat (withdrawalMaxEffectiveBalance preset fork v).toNat ≤
+      min preset.MIN_ACTIVATION_BALANCE.toNat (maxEffectiveBalanceAtFork preset fork v).toNat ≤
         actualBalanceAt event.after i.toNat := by
   rcases event with ⟨tag, start, finish, debit, credit⟩
   dsimp only at before
@@ -738,11 +738,11 @@ theorem withdrawal_site_reset {x y : ForkedBeaconState preset}
         0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat))
     (notBuilder : isBuilderIndex i = false) :
     ∃ u, event.before.state.validators.data[i.toNat]? = some u ∧
-      withdrawalMaxEffectiveBalance preset x.fork v ≤
-        withdrawalMaxEffectiveBalance preset event.before.fork u ∧
+      maxEffectiveBalanceAtFork preset x.fork v ≤
+        maxEffectiveBalanceAtFork preset event.before.fork u ∧
       (Apriori.Internal.floorPartialDebit i event = 0 ∨
         min preset.MIN_ACTIVATION_BALANCE.toNat
-            (withdrawalMaxEffectiveBalance preset event.before.fork u).toNat ≤
+            (maxEffectiveBalanceAtFork preset event.before.fork u).toNat ≤
           actualBalanceAt event.after i.toNat) := by
   obtain ⟨u, found, cap, floor⟩ := Apriori.Internal.withdrawal_site_floor step caps small within
     holds replayed event member source i v w initial final high epoch retained
@@ -770,13 +770,13 @@ theorem block_reset_floor {fork : Fork} {s t : BeaconState preset fork}
     (i : ValidatorIndex) (v w : Validator) (initial : s.validators.data[i.toNat]? = some v)
     (final : t.validators.data[i.toNat]? = some w) (unslashed : w.slashed = false) (high : Nat)
     (endEpoch : (getCurrentEpoch t).toNat ≤ high + 1) (retained : high + 1 < w.exitEpoch.toNat)
-    (capped : effectiveAt ⟨fork, s⟩ i.toNat ≤ (withdrawalMaxEffectiveBalance preset fork v).toNat)
+    (capped : effectiveAt ⟨fork, s⟩ i.toNat ≤ (maxEffectiveBalanceAtFork preset fork v).toNat)
     (positive : 0 < (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat)
     (notBuilder : isBuilderIndex i = false)
     {pre post : List (BalanceEvent preset)} {reset : BalanceEvent preset}
     (split : events = pre ++ reset :: post) (paid : 0 < floorPartialDebit i reset)
     (later : (post.map (floorPartialDebit i)).sum = 0) :
-    min preset.MIN_ACTIVATION_BALANCE.toNat (withdrawalMaxEffectiveBalance preset fork v).toNat ≤
+    min preset.MIN_ACTIVATION_BALANCE.toNat (maxEffectiveBalanceAtFork preset fork v).toNat ≤
       actualBalanceAt ⟨fork, t⟩ i.toNat + (post.map (floorPenaltyDebit i.toNat)).sum := by
   let step := Step.block engine signed due ok
   have member : reset ∈ events := by rw [split]; simp
@@ -792,7 +792,7 @@ theorem block_reset_floor {fork : Fork} {s t : BeaconState preset fork}
     notBuilder
   · omega
   have low : min preset.MIN_ACTIVATION_BALANCE.toNat
-      (withdrawalMaxEffectiveBalance preset fork v).toNat ≤ actualBalanceAt reset.after i.toNat :=
+      (maxEffectiveBalanceAtFork preset fork v).toNat ≤ actualBalanceAt reset.after i.toNat :=
     le_trans (min_le_min (Nat.le_refl _) (UInt64.le_iff_toNat_le.mp cap)) floor
   -- The events of the block form one chain of balances, from its start to its end.
   obtain ⟨p, first, second, path, parts, -, -, finish, linked, empty', start', finish', linked',
@@ -840,7 +840,7 @@ theorem block_reset_floor {fork : Fork} {s t : BeaconState preset fork}
       omega
     obtain ⟨final', done, -, finish'', debt, -, used⟩ :=
       (FloorTrace.nil (low := min preset.MIN_ACTIVATION_BALANCE.toNat
-          (withdrawalMaxEffectiveBalance preset fork v).toNat) (base := 0)
+          (maxEffectiveBalanceAtFork preset fork v).toNat) (base := 0)
         (quotient := (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat)
         (a := ⟨actualBalanceAt reset.after i.toNat, 0, effectiveAt ⟨fork, s⟩ i.toNat,
           Option.none⟩)).step_events
@@ -1078,9 +1078,9 @@ theorem epoch_floor_step {g m n : ForkedBeaconState preset} (shared : Run config
         ((events.map (PinDrift.Internal.syncDebit i)).sum +
           (events.map (Apriori.Internal.floorPartialDebit i.toUInt64)).sum)) := by
   have capLe : preset.MAX_EFFECTIVE_BALANCE.toNat ≤
-      (withdrawalMaxEffectiveBalance preset m.fork val).toNat :=
+      (maxEffectiveBalanceAtFork preset m.fork val).toNat :=
     UInt64.le_iff_toNat_le.mp (Internal.minimum_cap caps val)
-  have capEB : effectiveAt m i ≤ (withdrawalMaxEffectiveBalance preset m.fork val).toNat := by
+  have capEB : effectiveAt m i ≤ (maxEffectiveBalanceAtFork preset m.fork val).toNat := by
     have := Run.effectiveBalance_capped shared genesis caps val (Array.mem_of_getElem? found)
     have e : effectiveAt m i = val.effectiveBalance.toNat := by simp [effectiveAt, found]
     rw [e]
@@ -1088,7 +1088,7 @@ theorem epoch_floor_step {g m n : ForkedBeaconState preset} (shared : Run config
   obtain ⟨z, pre, post, split, sameZ, ineq⟩ := PinDrift.Internal.epochFloor shared genesis caps
     delay positiveQ r fits small within shape i val found hact (fun _ => vector) hexit
     (fun flag => by simp [unslashed] at flag)
-    (withdrawalMaxEffectiveBalance preset m.fork val).toNat (Nat.min_le_right _ _) replayed
+    (maxEffectiveBalanceAtFork preset m.fork val).toNat (Nat.min_le_right _ _) replayed
   -- No slashing penalty, since the key stays unslashed.
   have noSlash : ¬ (val.slashed = false ∧
       ∃ w, n.state.validators.data[i]? = some w ∧ w.slashed = true) := by
@@ -1287,7 +1287,7 @@ theorem effectiveAt_le_electra {g z : ForkedBeaconState preset} (run : Run confi
   | some u =>
     have capped := UInt64.le_iff_toNat_le.mp
       (Run.effectiveBalance_capped run genesis caps u (Array.mem_of_getElem? found))
-    have largest := withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset z.fork u
+    have largest := maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset z.fork u
     have a := UInt64.le_iff_toNat_le.mp caps.activation
     have b := UInt64.le_iff_toNat_le.mp caps.compounding
     simp only [Preset.largestEffectiveBalance] at largest
@@ -1388,7 +1388,7 @@ theorem epoch_reset_step {g m n : ForkedBeaconState preset} (shared : Run config
       exact late
   -- The facts of the block that leaves the reserve.
   have holds : Invariant s := Run.invariant genesis.invariant (shared.append r1)
-  have capped : effectiveAt ⟨fork, s⟩ i ≤ (withdrawalMaxEffectiveBalance preset fork v).toNat := by
+  have capped : effectiveAt ⟨fork, s⟩ i ≤ (maxEffectiveBalanceAtFork preset fork v).toNat := by
     have := Run.effectiveBalance_capped (shared.append r1) genesis caps v
       (Array.mem_of_getElem? foundS)
     have e : effectiveAt ⟨fork, s⟩ i = v.effectiveBalance.toNat := by simp [effectiveAt, foundS]
@@ -1505,7 +1505,7 @@ theorem epoch_reset_step {g m n : ForkedBeaconState preset} (shared : Run config
     simp only [List.map_append, List.map_cons, List.sum_append, List.sum_cons]
     omega
   have minLe : min preset.MIN_ACTIVATION_BALANCE.toNat
-      (withdrawalMaxEffectiveBalance preset fork v).toNat ≥ preset.MAX_EFFECTIVE_BALANCE.toNat :=
+      (maxEffectiveBalanceAtFork preset fork v).toNat ≥ preset.MAX_EFFECTIVE_BALANCE.toNat :=
     le_min activation capV
   rw [backSync] at reserve
   rcases le_total (actualBalanceAt ⟨fork, t1⟩ i) preset.MAX_EFFECTIVE_BALANCE.toNat with h | h
@@ -1582,7 +1582,7 @@ theorem epoch_free_step {g m n : ForkedBeaconState preset} (shared : Run config 
   obtain ⟨z, pre, post, split, sameZ, ineq⟩ := PinDrift.Internal.epochFloor shared genesis caps
     delay positiveQ r fits small within shape i val found hact (fun _ => vector) hexit
     (fun flag => by simp [unslashed] at flag)
-    (withdrawalMaxEffectiveBalance preset m.fork val).toNat (Nat.min_le_right _ _) replayed
+    (maxEffectiveBalanceAtFork preset m.fork val).toNat (Nat.min_le_right _ _) replayed
   have noSlash : ¬ (val.slashed = false ∧
       ∃ w, n.state.validators.data[i]? = some w ∧ w.slashed = true) := by
     rintro ⟨-, w, at', flag⟩
@@ -1604,10 +1604,10 @@ theorem epoch_free_step {g m n : ForkedBeaconState preset} (shared : Run config 
       exact epochPenalty_mono (Nat.le_refl _) (effectiveAt_le_electra (shared.append pre) genesis
         caps i) (Nat.le_refl _) positive (Nat.le_refl _)
     · exact Nat.zero_le _
-  have capLe : K ≤ (withdrawalMaxEffectiveBalance preset m.fork val).toNat :=
+  have capLe : K ≤ (maxEffectiveBalanceAtFork preset m.fork val).toNat :=
     hK.trans (UInt64.le_iff_toNat_le.mp (Internal.minimum_cap caps val))
   have least : min (actualBalanceAt m i) K ≤
-      min (actualBalanceAt m i) (withdrawalMaxEffectiveBalance preset m.fork val).toNat :=
+      min (actualBalanceAt m i) (maxEffectiveBalanceAtFork preset m.fork val).toNat :=
     min_le_min_left _ capLe
   have := Nat.min_le_right (actualBalanceAt m i) K
   rcases le_total (actualBalanceAt n i) K with h | h

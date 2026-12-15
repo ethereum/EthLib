@@ -185,16 +185,11 @@ theorem keptOrWipedEmpty_selfdestructTransfer {originator beneficiary : Address}
     {tx tx' : TransactionState} (h : selfdestructTransfer fork tx originator beneficiary = .ok tx')
     (hne : originator ≠ address) : KeptOrWipedEmpty address tx tx' := by
   have hout : address ∉ [originator] := by simpa using Ne.symm hne
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    have moved := keptOrWipedEmpty_moveEther h1 fun hs => absurd hs hne
-    split at h
-    · exact moved.trans (.of_sameOutside (sameOutside_setAccountBalance h) hout)
-    · cases h
-      exact moved
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (keptOrWipedEmpty_createEther h1).trans
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (keptOrWipedEmpty_moveEther h1 fun hs => absurd hs hne).trans
+      (.of_sameOutside (sameOutside_setAccountBalance h) hout)
+  · exact keptOrWipedEmpty_moveEther h1 fun hs => absurd hs hne
+  · exact (keptOrWipedEmpty_createEther h1).trans
       (.of_sameOutside (sameOutside_setAccountBalance h) hout)
 
 omit [GasMeter Meter] in
@@ -205,8 +200,8 @@ theorem keptOrWipedEmpty_finishSelfdestruct {beneficiary : Address} {refund : Na
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after)
     (hne : evm.message.currentTarget ≠ address) :
     KeptOrWipedEmpty address evm.state after.state := by
-  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
-  exact keptOrWipedEmpty_selfdestructTransfer hst hne
+  obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
+  exact keptOrWipedEmpty_selfdestructTransfer run.stateOk hne
 
 /-- The preparation of a creation touches only its target. -/
 theorem sameOutside_prepareCreation {target : Address} {tx tx' : TransactionState}
@@ -214,11 +209,9 @@ theorem sameOutside_prepareCreation {target : Address} {tx tx' : TransactionStat
   have wipe : SameOutside [target] tx ((tx.destroyStorage target).markAccountCreated target) :=
     ((sameOutside_destroyStorage tx target).trans (sameOutside_markAccountCreated _ target)).mono
       (by simp)
-  unfold prepareCreation at h
-  split at h
-  · exact (wipe.trans (sameOutside_incrementNonce (Base.mapError_ok_iff.mp h))).mono (by simp)
-  · cases h
-    exact wipe
+  rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
+  · exact (wipe.trans (sameOutside_incrementNonce h)).mono (by simp)
+  · exact wipe
 
 /-- The state that a message enters keeps the storage of `address`, or wipes an empty account.
 
@@ -229,16 +222,13 @@ theorem keptOrWipedEmpty_entered {message : Message fork} {state entry : Transac
     (funded : SenderHasNonce address message state) : KeptOrWipedEmpty address state entry := by
   -- Before Paris, the message gives its target the empty account, which reads as no account.
   have hacc : (startState fork message state).getAccount address = state.getAccount address := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · by_cases ht : address = message.currentTarget
       · rw [ht]
         exact getAccount_touchAccount_self state _
       · exact getAccount_touchAccount ht
-    · rfl
   have start : KeptOrWipedEmpty address state (startState fork message state) := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · exact keptOrWipedEmpty_touchAccount _
     · exact .refl _ _
   rcases h with ⟨-, rfl, -⟩ | ⟨⟨ht, hv⟩, moved, -⟩
@@ -285,7 +275,7 @@ theorem stepRules_payerKept :
   tstore _ _ _ hp := hp
   log _ _ hsub _ _ hp := by rw [hsub]; exact hp
   selfdestruct _ _ h hp := by
-    obtain ⟨-, st, -, rfl⟩ := finishSelfdestruct_eq_ok h
+    obtain ⟨⟨-, st, -⟩, rfl⟩ := finishSelfdestruct_steps h
     exact hp
   incrementNonce _ _ _ _ hp := hp
   selfDelegate _ evm delegate _ _ _ _ := by
@@ -479,8 +469,7 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
     rw [hsub] at hrun
     rw [(createdAccounts_rollbackOnError state ended).2]
     refine ⟨?_, hrun.2⟩
-    unfold rollbackOnError
-    split
+    rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
     · -- A call that fails gives back the state it was sent from.
       exact .of_sameOutside (sameOutside_restoreTxState parent) List.not_mem_nil
     · exact hentry.trans hrun.1

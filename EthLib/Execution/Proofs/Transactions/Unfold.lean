@@ -10,6 +10,8 @@ The message of a transaction, its run and its run at a fork take an observer of 
 With no observer, in the monad of errors, each one unfolds to a body with no lifts.
 
 Proofs that read that body rewrite with these equations.
+
+It also states the first message of a transaction, and reads the fields of the output of a frame.
 -/
 
 @[expose] public section
@@ -100,5 +102,83 @@ theorem processTransaction_unfold {fork : Fork} (env : BlockEnvironment fork)
         runTransaction StateGasMeter env block included tx precompiles lifted
       else runTransaction Nat env block included tx precompiles lifted := by
   rfl
+
+/-! ## The first message of a transaction
+
+The first message of a transaction splits on whether the transaction has a recipient.
+
+Only the data and the code are conditional: the target and the code address are the recipient. -/
+
+/-- The first message of a transaction is one record, for a call and a creation alike. -/
+theorem transactionMessage_eq {fork : Fork} {env : BlockEnvironment fork}
+    {txEnv : TransactionEnvironment fork} {sender target : Address} {gas : Nat}
+    {tx : Transaction} :
+    transactionMessage env txEnv sender target gas tx =
+      .ok { blockEnv := env, txEnv, caller := sender, target := tx.to, currentTarget := target,
+            gas, value := tx.value, data := if tx.to.isSome then tx.data else .empty,
+            codeAddress := tx.to, code := if tx.to.isSome then .empty else tx.data, depth := 0,
+            shouldTransferValue := true, isStatic := false, disablePrecompiles := false } := by
+  unfold transactionMessage
+  cases tx.to <;> rfl
+
+/-! ## The output of a frame
+
+`CallOutput.ofFrame` splits on the error of the frame.
+
+Most fields read the same either way. -/
+
+/-- The output of a frame has the execution gas left in that frame. -/
+theorem gasLeft_ofFrame {fork : Fork} (evm : Evm fork Meter) (refund : Nat)
+    (touched : Std.ExtTreeSet Address) :
+    (CallOutput.ofFrame evm refund touched).gasLeft = GasMeter.gasLeft evm.gas := by
+  unfold CallOutput.ofFrame
+  split <;> rfl
+
+/-- The output of a frame has the state gas left in the reservoir of that frame. -/
+theorem reservoir_ofFrame {fork : Fork} (evm : Evm fork Meter) (refund : Nat)
+    (touched : Std.ExtTreeSet Address) :
+    (CallOutput.ofFrame evm refund touched).reservoir = GasMeter.reservoir evm.gas := by
+  unfold CallOutput.ofFrame
+  split <;> rfl
+
+/-- The output of a frame has the net state gas that frame used. -/
+theorem stateGasUsed_ofFrame {fork : Fork} (evm : Evm fork Meter) (refund : Nat)
+    (touched : Std.ExtTreeSet Address) :
+    (CallOutput.ofFrame evm refund touched).stateGasUsed = GasMeter.stateGasUsed evm.gas := by
+  unfold CallOutput.ofFrame
+  split <;> rfl
+
+/-- The output of a frame has the error of that frame. -/
+theorem error_ofFrame {fork : Fork} (evm : Evm fork Meter) (refund : Nat)
+    (touched : Std.ExtTreeSet Address) :
+    (CallOutput.ofFrame evm refund touched).error = evm.error := by
+  unfold CallOutput.ofFrame
+  split
+  · rfl
+  · rename_i fine
+    exact (Option.not_isSome_iff_eq_none.mp (by simpa using fine)).symm
+
+/-- The output of a frame that fails keeps only its state, gas, earlier refund, error and output.
+-/
+theorem ofFrame_of_error {fork : Fork} {evm : Evm fork Meter} (failed : evm.error.isSome = true)
+    (refund : Nat) (touched : Std.ExtTreeSet Address) :
+    CallOutput.ofFrame evm refund touched =
+      ⟨evm.state, GasMeter.gasLeft evm.gas, GasMeter.reservoir evm.gas, refund, #[], #[], ∅, ∅,
+        evm.error, evm.output, GasMeter.stateGasUsed evm.gas⟩ := by
+  simp only [CallOutput.ofFrame, failed, ↓reduceIte]
+
+/-- The output of a frame that succeeds adds its refund counter, cut at zero, and keeps its logs.
+
+It also keeps its accounts to delete, and takes the given touched accounts.
+
+Its state writes its pending code hashes first. -/
+theorem ofFrame_of_ok {fork : Fork} {evm : Evm fork Meter} (ok : evm.error = none)
+    (refund : Nat) (touched : Std.ExtTreeSet Address) :
+    CallOutput.ofFrame evm refund touched =
+      ⟨evm.state.writePendingCode fork, GasMeter.gasLeft evm.gas, GasMeter.reservoir evm.gas,
+        refund + evm.substate.refundCounter.toNat, evm.substate.logs, evm.substate.simulatedLogs,
+        evm.substate.accountsToDelete, touched, none, evm.output,
+        GasMeter.stateGasUsed evm.gas⟩ := by
+  simp only [CallOutput.ofFrame, ok, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
 
 end EthLib.Execution.Transactions

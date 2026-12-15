@@ -67,12 +67,12 @@ def apiAggregateAttestationOf (args : String × String × ByteArray × List Byte
     List ByteArray × List Root × Root × UInt64 × UInt64) : Result PyValue := do
   let (name, fork, state, attestations, singles, roots, dataRoot, slot, committeeIndex) := args
   let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
+  let config ← configWithValue name none
   let state ← decodeInput (BeaconState preset fork) state
   let attestations ← attestations.mapM (decodeInput (Attestation preset fork))
   let singles ← singles.mapM (decodeInput (SingleAttestation fork))
-  let envelope ← toResult none
-    (BeaconApi.aggregateAttestationResponse (← configOf name) state (optimisticOf roots)
-      attestations singles dataRoot slot committeeIndex)
+  let envelope ← toResult none (BeaconApi.aggregateAttestationResponse config state
+    (optimisticOf roots) attestations singles dataRoot slot committeeIndex)
   return PyValue.ofJson envelope.toJson
 
 /-- The JSON response of the aggregate endpoint, as a `dict`.
@@ -93,10 +93,11 @@ def apiSyncCommitteeContributionOf (args : String × String × ByteArray × List
   let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   -- PQ removes the sync committees, and their messages and contributions with them.
   rejectRemovedAtPq fork "the sync committee contributions"
+  let config ← configWithValue name none
   let state ← decodeInput (BeaconState preset fork) state
   let messages ← messages.mapM (decodeInput SyncCommitteeMessage)
   let envelope ← toResult none
-    (BeaconApi.syncCommitteeContributionResponse state (optimisticOf roots) messages slot
+    (BeaconApi.syncCommitteeContributionResponse config state (optimisticOf roots) messages slot
       subcommitteeIndex root)
   return PyValue.ofJson envelope.toJson
 

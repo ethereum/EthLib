@@ -169,6 +169,14 @@ theorem gasSchedule_of_glamsterdam_le {fork : Fork} (h : fork ≥ .glamsterdam) 
   dsimp only [gasSchedule]
   simp [h, WARM_ACCESS, COLD_STORAGE_ACCESS, STORAGE_WRITE]
 
+/-- From Pectra, before Glamsterdam, a floor token costs 10 gas, as EIP-7623 sets it.
+
+Before Pectra the value is the same, but no rule reads it. -/
+theorem TX_DATA_TOKEN_FLOOR_of_lt_glamsterdam {fork : Fork} (h : fork < .glamsterdam) :
+    (gasSchedule fork).TX_DATA_TOKEN_FLOOR = 10 := by
+  have before : ¬ fork ≥ .glamsterdam := Nat.not_le.mpr h
+  simp [gasSchedule, before]
+
 /-- From Glamsterdam, a floor token costs 16 gas, as EIP-7976 sets it. -/
 theorem TX_DATA_TOKEN_FLOOR_of_glamsterdam_le {fork : Fork} (h : fork ≥ .glamsterdam) :
     (gasSchedule fork).TX_DATA_TOKEN_FLOOR = 16 := by
@@ -177,6 +185,17 @@ theorem TX_DATA_TOKEN_FLOOR_of_glamsterdam_le {fork : Fork} (h : fork ≥ .glams
 /-- The price to access and write the account of a creation is 12000, as EIP-8038 lists it. -/
 theorem createAccess_eq : CREATE_ACCESS = 12000 := by
   decide
+
+/-- EIP-170 limits code to 24576 bytes from Spurious Dragon.
+
+EIP-7954 raises the limit to 65536 bytes at Glamsterdam.
+
+Before Spurious Dragon, code has no limit. -/
+theorem maxCodeSize_eq (fork : Fork) :
+    maxCodeSize fork =
+      if fork ≥ .glamsterdam then some 65536
+      else if fork ≥ .spuriousDragon then some 24576
+      else none := rfl
 
 /-- At every fork with a limit of code, the limit of init code is twice that limit.
 

@@ -51,7 +51,7 @@ def Error.code : Error → UInt32
 The input keying material is secret, and this function makes no constant-time claim. -/
 def extract (salt ikm : ByteArray) : Secret :=
   -- `PRK = HMAC-Hash(salt, IKM)`, with SHA-256.
-  Hmac.hmac32 salt ikm
+  Hmac.hmacSha256 salt ikm
 
 /-- Serialize `HkdfLabel` after checking the field bounds of RFC 9846 §7.1.
 
@@ -79,7 +79,7 @@ def expandLabel (secret : Secret) (label context : ByteArray) (length : Nat) :
     Except Error (Vector UInt8 length) := do
   -- `HKDF-Expand-Label(Secret, Label, Context, Length) = HKDF-Expand(Secret, HkdfLabel, Length)`.
   let info ← hkdfLabel label context length
-  match h : Hkdf.expand (packBytes secret) info length with
+  match h : Hkdf.expand (bytesOfVector secret) info length with
   | .error e => throw (.hkdf e)
   | .ok output => return ⟨output.data, Hkdf.expand_size h⟩
 

@@ -102,7 +102,7 @@ def signV4 (sk : Fn) (r : Enr) : Except EnrError Enr := do
   -- The 64-byte signature is `r || s`, each in 32 big-endian bytes, and `v` is omitted.
   --
   -- RLP Encoding: `record = [signature, seq, k, v, ...]`.
-  return { r with signature := Base.packBytes (Cryptography.Ecdsa.toBytes rr.val ss.val) }
+  return { r with signature := Base.bytesOfVector (Cryptography.Ecdsa.toBytes rr.val ss.val) }
 
 /-- The pairs with one more pair, placed before the first pair whose key is larger. -/
 def insertPair (p : ByteArray × Item) : List (ByteArray × Item) → List (ByteArray × Item)

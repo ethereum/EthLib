@@ -120,7 +120,7 @@ def blockOverrides (j : Json) : Read BlockOverrides := do
 def storageSlots (what : String) (j : Json) : Read (List (Bytes32 × U256)) := do
   let .obj kvs := j | reject s!"{what}: not an object"
   let slots ← kvs.toList.mapM fun (key, value) => do
-    let key ← fixed "slot" 32 (.str key) (upper := true)
+    let key ← fixedBytes "slot" 32 (.str key) (upper := true)
     return (key, U256.fromBeBytes (← hash32 "slot value" value))
   unless (Base.firstRepeated (slots.map (·.1))).isNone do reject s!"{what}: a slot twice"
   return slots
@@ -327,10 +327,12 @@ def AccountOverride.changesState (o : AccountOverride) : Bool :=
 /-- The storage of an account after an override of its slots. -/
 def StorageOverride.apply (storage : Std.ExtTreeMap Bytes32 U256) :
     StorageOverride → Std.ExtTreeMap Bytes32 U256
+  -- The slots are written as a block writes them: a slot set to zero leaves the storage.
+  --
   -- A full override replaces the whole storage.
-  | .full slots => slots.foldl (fun m (k, v) => m.insert k v) ∅
+  | .full slots => State.BlockState.applySlots ∅ (.ofList slots compare)
   -- A diff override sets its slots and keeps the others.
-  | .diff slots => slots.foldl (fun m (k, v) => m.insert k v) storage
+  | .diff slots => State.BlockState.applySlots storage (.ofList slots compare)
 
 /-- The state after the override of the account at an address.
 

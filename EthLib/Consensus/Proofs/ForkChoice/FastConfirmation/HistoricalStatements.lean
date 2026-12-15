@@ -53,7 +53,7 @@ def exitReserve (config : Config) (source : BeaconState preset fork) : Nat :=
     --
     -- A churn limit that fails to read counts as 0.
     if electra : .pectra ≤ fork then
-      ((exitChurnLimit config source).toOption.getD 0).toNat +
+      ((exitChurnLimitAtFork config source).toOption.getD 0).toNat +
         (source.exitBalanceToConsume electra).toNat +
         ((getConsolidationChurnLimit config source).toOption.getD 0).toNat +
         (source.consolidationBalanceToConsume electra).toNat +
@@ -666,17 +666,17 @@ def ReceiverFinalityCovers (w : ValidatorIndex) (k : Nat) (root : Root)
 
 /-- Every held honest state remains before the next configured fork through the horizon. -/
 def HeldStatesBeforeUpgrade (last : Nat) : Prop :=
-  ∀ w ∈ J, ∀ k, (e.world k).time ≤ last → ∀ next ∈ config.nextFork fork,
+  ∀ w ∈ J, ∀ k, (e.world k).time ≤ last → ∀ next ∈ config.nextConsensusFork fork,
     ∀ (root : Root) (state : BeaconState preset fork),
     ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
     state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat
 
 /-- A slot of an epoch within the horizon is before the next fork. -/
 theorem beforeFork_of_epoch {horizon : Epoch}
-    (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (window : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) {slot : Slot}
     (inside : slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ horizon.toNat) :
-    (∀ next ∈ config.nextFork fork,
+    (∀ next ∈ config.nextConsensusFork fork,
       slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) := fun next member =>
   (Nat.div_lt_iff_lt_mul positive).mp (Nat.lt_of_le_of_lt inside (window next member))
 
@@ -684,18 +684,18 @@ theorem beforeFork_of_epoch {horizon : Epoch}
 
 Its current slot is at or after each held state, and in an epoch within the horizon. -/
 theorem held_beforeFork {store : Store preset} {horizon : Epoch}
-    (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (window : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (slots : 0 < config.SLOT_DURATION_MS)
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (bounded : ∀ epoch, store.getCurrentStoreEpoch config = .ok epoch → epoch ≤ horizon) :
     (∀ epoch, store.getCurrentStoreEpoch config = .ok epoch →
       ∀ slot : Slot, slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ epoch.toNat →
-        (∀ next ∈ config.nextFork fork,
+        (∀ next ∈ config.nextConsensusFork fork,
       slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)) ∧
     ∀ (root : Root) (state : BeaconState preset fork),
       store.blockStates[root]? = some ⟨fork, state⟩ →
-        (∀ next ∈ config.nextFork fork,
+        (∀ next ∈ config.nextConsensusFork fork,
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) := by
   obtain ⟨current, currentOk, -, statesLe⟩ :=
     forward.slots_le_current slots (UInt64.le_of_eq anchorSlot)
@@ -721,7 +721,7 @@ theorem Execution.heldStatesBeforeUpgrade_of_bounded {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit) :
     HeldStatesBeforeUpgrade (e := e) limit := by
   intro w honest k time next member root state stored

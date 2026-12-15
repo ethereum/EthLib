@@ -174,14 +174,16 @@ def TopicScoreParams.p4 (_tp : TopicScoreParams) (tc : TopicCounters) : Rat :=
   tc.invalidMessageDeliveries * tc.invalidMessageDeliveries
 
 /-- The weighted parameters of one topic, before its topic weight. -/
-def TopicScoreParams.value (tp : TopicScoreParams) (now : Nat) (tc : TopicCounters) : Rat :=
+def TopicScoreParams.scoreBeforeTopicWeight (tp : TopicScoreParams) (now : Nat)
+    (tc : TopicCounters) : Rat :=
   tp.timeInMeshWeight * tp.p1 now tc + tp.firstMessageDeliveriesWeight * tp.p2 tc +
     tp.meshMessageDeliveriesWeight * tp.p3 now tc + tp.meshFailurePenaltyWeight * tp.p3b tc +
     tp.invalidMessageDeliveriesWeight * tp.p4 tc
 
 /-- The sum of the configured topics, each weighted by its topic weight, under the cap if any. -/
 def ScoreParams.topicScore (params : ScoreParams) (now : Nat) (pc : PeerCounters) : Rat :=
-  let sum := (params.topics.map fun e => e.2.topicWeight * e.2.value now (pc.topics e.1)).sum
+  let sum := (params.topics.map fun e =>
+    e.2.topicWeight * e.2.scoreBeforeTopicWeight now (pc.topics e.1)).sum
   -- The Score Function: `TopicCap` caps the contribution of all topics.
   match params.topicScoreCap with
   | none => sum

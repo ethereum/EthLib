@@ -101,7 +101,7 @@ theorem bootnodeForkId_eq_ok_iff {config : Config} {id : EnrForkId} :
 - Fulu has an epoch;
 - or the fork is Fulu or later. -/
 theorem writesFuluEntries_eq_true_iff {config : Config} {epoch : Epoch} {fork : Fork}
-    (atEpoch : config.forkAtEpoch epoch = fork) :
+    (atEpoch : config.consensusForkAtEpoch epoch = fork) :
     writesFuluEntries config epoch = true ↔
       config.FULU_FORK_EPOCH ≠ FAR_FUTURE_EPOCH ∨ .fusaka ≤ fork := by
   subst atEpoch

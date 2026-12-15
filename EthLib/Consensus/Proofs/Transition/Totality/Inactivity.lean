@@ -141,7 +141,8 @@ theorem processJustificationAndFinalization_finalizedSettled {after : BeaconStat
   have second := UInt64.le_trans ordered.2 settled
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
   · exact first
-  · obtain ⟨_, _, finalized, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · obtain ⟨_, _, finalized, -⟩ := weighJustificationAndFinalization_checkpoints weighed
+    have rest := weighJustificationAndFinalization_frame weighed
     have slot : after.slot = state.slot := by rw [← rest]
     unfold FinalizedSettled getPreviousEpoch getCurrentEpoch at *
     rw [slot]
@@ -159,7 +160,7 @@ theorem processJustificationAndFinalization_inactivityScores {after : BeaconStat
     after.inactivityScores = state.inactivityScores := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
   · rfl
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     rw [← rest]
 
 /-- The delay of finality is the previous epoch less the finalized one, without an error.
@@ -202,7 +203,7 @@ theorem processInactivityUpdates_total (config : Config) (altair : .altair ≤ f
   obtain ⟨eligible, eligibleOk⟩ := getEligibleValidatorIndices_exists_ok within
   -- It lists those that hit the target of the previous epoch.
   obtain ⟨hits, hitsOk, _⟩ := getUnslashedParticipatingIndices_exists_ok within altair
-    TIMELY_TARGET_FLAG_INDEX (Or.inl rfl) sized
+    TIMELY_TARGET_FLAG_INDEX (by decide) (Or.inl rfl) sized
   -- It tests for a leak, which subtracts the finalized epoch from the previous epoch.
   --
   -- The finalized epoch at most the previous epoch makes that subtraction succeed.

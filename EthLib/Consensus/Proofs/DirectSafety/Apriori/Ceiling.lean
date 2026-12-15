@@ -369,7 +369,7 @@ private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, wSlot] at later
     exact nextSlot_boundary_of_crossing sum later
   have epochs := nextSlot_epoch_of_boundary sum last
-  rw [epochIfLast_of_boundary last] at epochOk
+  rw [processEpochIfLastSlot_of_boundary last] at epochOk
   obtain ⟨middle, -, epochEvents, epochReplay, -⟩ :=
     epochBalanceReplay_result run.cached run.epoched epochOk
   obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
@@ -943,13 +943,13 @@ private theorem unassigned_resources_eq_pre (x : ForkedBeaconState preset) :
           FAR_FUTURE_EPOCH then
         ((x.state.validators.data[i]?).map fun v => max v.effectiveBalance.toNat
           (min (actualBalanceAt x i)
-            (withdrawalMaxEffectiveBalance preset x.fork v).toNat)).getD 0
+            (maxEffectiveBalanceAtFork preset x.fork v).toNat)).getD 0
       else 0) = unassignedPreStake x := by
   unfold unassignedPreStake
   rw [funding_sum_zipIdx x.state.validators.data.toList (fun v i =>
     if v.activationEpoch == FAR_FUTURE_EPOCH then
       max (effectiveAt x i)
-        (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+        (min (actualBalanceAt x i) (maxEffectiveBalanceAtFork preset x.fork v).toNat)
     else 0)]
   simp only [Array.length_toList, Array.getElem?_toList]
   apply Finset.sum_congr rfl
@@ -1675,7 +1675,7 @@ private theorem floorPartialDebit_sweep {fork : Fork} {s : BeaconState preset fo
     (i : ValidatorIndex) (v : Validator) (found : s.validators.data[i.toNat]? = some v)
     (alive : getCurrentEpoch s < v.withdrawableEpoch) (matched : BalancesMatch s) :
     min (actualBalanceAt event.before i.toNat - floorPartialDebit i event)
-        (withdrawalMaxEffectiveBalance preset fork v).toNat ≤
+        (maxEffectiveBalanceAtFork preset fork v).toNat ≤
       actualBalanceAt event.after i.toNat := by
   rcases event with ⟨tag, start, finish, debit, credit⟩
   dsimp only at before
@@ -1719,7 +1719,7 @@ private theorem floorPartialDebit_sweep_gloas {fork : Fork} {s : BeaconState pre
     (alive : getCurrentEpoch s < v.withdrawableEpoch) (holds : Invariant s)
     (small : s.validators.data.size ≤ 2 ^ 40) :
     min (actualBalanceAt event.before i.toNat - floorPartialDebit i event)
-        (withdrawalMaxEffectiveBalance preset fork v).toNat ≤
+        (maxEffectiveBalanceAtFork preset fork v).toNat ≤
       actualBalanceAt event.after i.toNat := by
   rcases event with ⟨tag, start, finish, debit, credit⟩
   dsimp only at before
@@ -1771,7 +1771,7 @@ theorem FloorTrace.excess {x y : ForkedBeaconState preset}
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     {low base quotient : Nat} {a b : FloorAccount} (trace : FloorTrace low base quotient a b)
     (balance : b.balance = actualBalanceAt event.before i)
-    (capped : max low b.high ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat) :
+    (capped : max low b.high ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat) :
     FloorTrace low base quotient a { b with balance := actualBalanceAt event.after i } := by
   obtain ⟨_, _, excess, _⟩ :=
     step.balanceEvents_sites_any_fork
@@ -1811,10 +1811,10 @@ theorem withdrawal_site_floor {x y : ForkedBeaconState preset}
       (high + 1 < v.withdrawableEpoch.toNat ∧
         0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)) :
     ∃ u, event.before.state.validators.data[i.toNat]? = some u ∧
-      withdrawalMaxEffectiveBalance preset x.fork v ≤
-        withdrawalMaxEffectiveBalance preset event.before.fork u ∧
+      maxEffectiveBalanceAtFork preset x.fork v ≤
+        maxEffectiveBalanceAtFork preset event.before.fork u ∧
       min (actualBalanceAt event.before i.toNat - floorPartialDebit i event)
-        (withdrawalMaxEffectiveBalance preset event.before.fork u).toNat ≤
+        (maxEffectiveBalanceAtFork preset event.before.fork u).toNat ≤
           actualBalanceAt event.after i.toNat := by
   obtain ⟨_, withdrawals, _, _, _, _, _, ordered, beforeLife, during, suffix, _⟩ :=
     step.balanceEvents_sites_any_fork
@@ -1832,12 +1832,12 @@ theorem withdrawal_site_floor {x y : ForkedBeaconState preset}
       (computed : processParentExecutionPayload config checks a gloas block.body = .ok b) :
       ∀ (j : Nat) (old : Validator), a.validators.data[j]? = some old →
         ∃ new, b.validators.data[j]? = some new ∧
-          withdrawalMaxEffectiveBalance preset x.fork old ≤
-            withdrawalMaxEffectiveBalance preset x.fork new :=
+          maxEffectiveBalanceAtFork preset x.fork old ≤
+            maxEffectiveBalanceAtFork preset x.fork new :=
     processParentExecutionPayload_step_of (fun a b => ∀ (j : Nat) (old : Validator),
         a.validators.data[j]? = some old → ∃ new, b.validators.data[j]? = some new ∧
-          withdrawalMaxEffectiveBalance preset x.fork old ≤
-            withdrawalMaxEffectiveBalance preset x.fork new)
+          maxEffectiveBalanceAtFork preset x.fork old ≤
+            maxEffectiveBalanceAtFork preset x.fork new)
       (fun _ _ old read => ⟨old, read, UInt64.le_refl _⟩)
       (fun one two j old read => by
         obtain ⟨middle, read', first⟩ := one j old read
@@ -1851,8 +1851,8 @@ theorem withdrawal_site_floor {x y : ForkedBeaconState preset}
       getCurrentEpoch s = getCurrentEpoch x.state ∧
       (∀ (j : Nat) (old : Validator), x.state.validators.data[j]? = some old →
         ∃ new, s.validators.data[j]? = some new ∧
-          withdrawalMaxEffectiveBalance preset x.fork old ≤
-            withdrawalMaxEffectiveBalance preset x.fork new) ∧
+          maxEffectiveBalanceAtFork preset x.fork old ≤
+            maxEffectiveBalanceAtFork preset x.fork new) ∧
       (∀ (j : Nat) (old : Validator), x.state.validators.data[j]? = some old →
         ∃ new, s.validators.data[j]? = some new ∧
           (new.withdrawableEpoch = old.withdrawableEpoch ∨
@@ -1898,8 +1898,8 @@ theorem withdrawal_site_floor {x y : ForkedBeaconState preset}
         omega
       · rw [epochEq]
         exact late
-  have cap : withdrawalMaxEffectiveBalance preset x.fork v ≤
-      withdrawalMaxEffectiveBalance preset event.before.fork later := by
+  have cap : maxEffectiveBalanceAtFork preset x.fork v ≤
+      maxEffectiveBalanceAtFork preset event.before.fork later := by
     rw [before]
     exact capLe
   refine ⟨later, found, cap, ?_⟩
@@ -1907,7 +1907,7 @@ theorem withdrawal_site_floor {x y : ForkedBeaconState preset}
   · have kept := unchanged.2 i.toNat
     have below := Nat.min_le_left
       (actualBalanceAt event.before i.toNat - floorPartialDebit i event)
-      (withdrawalMaxEffectiveBalance preset event.before.fork later).toNat
+      (maxEffectiveBalanceAtFork preset event.before.fork later).toNat
     omega
   · have sizeAt : s.validators.data.size ≤ y.state.validators.data.size := by
       have grows := (during.trans suffix).size_le
@@ -1925,7 +1925,7 @@ theorem withdrawal_site_floor {x y : ForkedBeaconState preset}
         have below := Nat.min_le_left
           (actualBalanceAt ⟨x.fork, s⟩ i.toNat -
             floorPartialDebit i ⟨tag, ⟨x.fork, s⟩, finish, debit, credit⟩)
-          (withdrawalMaxEffectiveBalance preset x.fork later).toNat
+          (maxEffectiveBalanceAtFork preset x.fork later).toNat
         dsimp only at kept ⊢
         omega
       · exact floorPartialDebit_sweep_gloas gloas capella full expected computed
@@ -1954,14 +1954,14 @@ private theorem FloorTrace.withdrawal_site {x y : ForkedBeaconState preset}
       (high + 1 < v.withdrawableEpoch.toNat ∧ 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat))
     {low base quotient : Nat} {a b : FloorAccount} (trace : FloorTrace low base quotient a b)
     (balance : b.balance = actualBalanceAt event.before i.toNat)
-    (capped : max low b.high ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat) :
+    (capped : max low b.high ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat) :
     FloorTrace low base quotient a
       ⟨actualBalanceAt event.after i.toNat, b.debt + floorPartialDebit i event,
         b.high, b.slashedHigh⟩ := by
   obtain ⟨u, _, cap, floor⟩ := withdrawal_site_floor step caps small within holds
     replayed event member source i v w initial final high epoch retained
   apply trace.withdrawal _ (floorPartialDebit i event)
-    (withdrawalMaxEffectiveBalance preset event.before.fork u).toNat
+    (maxEffectiveBalanceAtFork preset event.before.fork u).toNat
   · simpa only [balance] using floor
   · exact Nat.le_trans capped (UInt64.le_iff_toNat_le.mp cap)
 
@@ -1992,7 +1992,7 @@ theorem FloorTrace.event_any_fork {x y : ForkedBeaconState preset}
       (high + 1 < v.withdrawableEpoch.toNat ∧ 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat))
     {low base quotient : Nat} {a b : FloorAccount} (trace : FloorTrace low base quotient a b)
     (balance : b.balance = actualBalanceAt e.before i.toNat)
-    (capped : max low b.high ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat) :
+    (capped : max low b.high ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat) :
     FloorTrace low base quotient a
       ⟨actualBalanceAt e.after i.toNat,
         b.debt + floorPenaltyDebit i.toNat e + floorPartialDebit i e, b.high, b.slashedHigh⟩ := by
@@ -2068,7 +2068,7 @@ theorem FloorTrace.event {x y : ForkedBeaconState preset}
       (high + 1 < v.withdrawableEpoch.toNat ∧ 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat))
     {low base quotient : Nat} {a b : FloorAccount} (trace : FloorTrace low base quotient a b)
     (balance : b.balance = actualBalanceAt e.before i.toNat)
-    (capped : max low b.high ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat) :
+    (capped : max low b.high ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat) :
     FloorTrace low base quotient a
       ⟨actualBalanceAt e.after i.toNat,
         b.debt + floorPenaltyDebit i.toNat e + floorPartialDebit i e, b.high, b.slashedHigh⟩ :=
@@ -2103,7 +2103,7 @@ private theorem FloorTrace.step_events_general {x y : ForkedBeaconState preset}
     (start : ∀ e ∈ part.head?, b.balance = actualBalanceAt e.before i.toNat)
     (budget : (if b.slashedHigh.isSome then 1 else 0) +
       part.countP (floorSlash i.toNat) ≤ 1)
-    (capped : max low b.high ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+    (capped : max low b.high ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat)
     (slash : ∀ e ∈ part, e.source = .slashings → ∀ c,
       FloorTrace low base quotient a c → c.balance = actualBalanceAt e.before i.toNat →
       c.high = b.high → (floorSlash i.toNat e = true → c.slashedHigh = none) →
@@ -2164,7 +2164,7 @@ theorem FloorTrace.step_events {x y : ForkedBeaconState preset}
     (start : ∀ e ∈ part.head?, b.balance = actualBalanceAt e.before i.toNat)
     (budget : (if b.slashedHigh.isSome then 1 else 0) +
       part.countP (floorSlash i.toNat) ≤ 1)
-    (capped : max low b.high ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+    (capped : max low b.high ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat)
     (slash : ∀ e ∈ part, e.source = .slashings → ∀ c,
       FloorTrace low base quotient a c → c.balance = actualBalanceAt e.before i.toNat →
       c.high = b.high → (floorSlash i.toNat e = true → c.slashedHigh = none) →
@@ -2308,7 +2308,7 @@ private theorem FloorTrace.block_step {fork : Fork} {s t : BeaconState preset fo
     (balance : b.balance = actualBalanceAt ⟨fork, s⟩ i.toNat)
     (budget : (if b.slashedHigh.isSome then 1 else 0) +
       events.countP (floorSlash i.toNat) ≤ 1)
-    (capped : max low b.high ≤ (withdrawalMaxEffectiveBalance preset fork v).toNat)
+    (capped : max low b.high ≤ (maxEffectiveBalanceAtFork preset fork v).toNat)
     (effective : effectiveAt ⟨fork, s⟩ i.toNat ≤ b.high) (positive : 0 < quotient)
     (quotient_le : quotient ≤
       (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat) :
@@ -2413,11 +2413,11 @@ private theorem FloorTrace.slot_transport {g x y : ForkedBeaconState preset}
     {low base quotient : Nat} {a b : FloorAccount} (trace : FloorTrace low base quotient a b)
     (balance : b.balance = actualBalanceAt ⟨x.fork, advanced⟩ i)
     (high : effectiveAt x i ≤ b.high)
-    (capped : max low b.high ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat) :
+    (capped : max low b.high ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat) :
     ∃ last, FloorTrace low base quotient a last ∧ last.balance = b.balance ∧
       last.debt = b.debt ∧ last.slashedHigh = b.slashedHigh ∧
       effectiveAt y i ≤ last.high ∧
-      max low last.high ≤ (withdrawalMaxEffectiveBalance preset y.fork w).toNat ∧
+      max low last.high ≤ (maxEffectiveBalanceAtFork preset y.fork w).toNat ∧
       last.high = max b.high (effectiveAt y i) := by
   obtain ⟨u, found, life⟩ := (registryLifecycle_advanceSlot advanceOk).validators i v initial
   have kept : effectiveAt y i = effectiveAt ⟨x.fork, advanced⟩ i := by
@@ -2437,7 +2437,7 @@ private theorem FloorTrace.slot_transport {g x y : ForkedBeaconState preset}
   have endpoint := (shared.append tail).effectiveBalance_capped genesis caps w
       (Array.mem_of_getElem? final)
   have old := capped.trans (UInt64.le_iff_toNat_le.mp mono)
-  have current : effectiveAt y i ≤ (withdrawalMaxEffectiveBalance preset y.fork w).toNat := by
+  have current : effectiveAt y i ≤ (maxEffectiveBalanceAtFork preset y.fork w).toNat := by
     simpa [effectiveAt, final] using UInt64.le_iff_toNat_le.mp endpoint
   refine ⟨last, done, balance, debt, slashed, ?_, ?_, ?_⟩
   · rw [raised, ← kept]
@@ -2481,7 +2481,7 @@ private theorem FloorTrace.slot_step {g x m y : ForkedBeaconState preset}
     (balance : b.balance = actualBalanceAt m i.toNat)
     (budget : (if b.slashedHigh.isSome then 1 else 0) +
       events.countP (floorSlash i.toNat) ≤ 1)
-    (capped : max low b.high ≤ (withdrawalMaxEffectiveBalance preset m.fork u).toNat)
+    (capped : max low b.high ≤ (maxEffectiveBalanceAtFork preset m.fork u).toNat)
     (effective : effectiveAt m i.toNat ≤ b.high) :
     ∃ before last, FloorTrace low base quotient a before ∧
       FloorTrace low base quotient a last ∧
@@ -2492,7 +2492,7 @@ private theorem FloorTrace.slot_step {g x m y : ForkedBeaconState preset}
       last.debt = b.debt + (events.map (floorPenaltyDebit i.toNat)).sum +
         (events.map (floorPartialDebit i)).sum ∧
       effectiveAt y i.toNat ≤ last.high ∧
-      max low last.high ≤ (withdrawalMaxEffectiveBalance preset y.fork w).toNat ∧
+      max low last.high ≤ (maxEffectiveBalanceAtFork preset y.fork w).toNat ∧
       (if last.slashedHigh.isSome then 1 else 0) =
         (if b.slashedHigh.isSome then 1 else 0) + events.countP (floorSlash i.toNat) ∧
       last.high = max b.high (effectiveAt y i.toNat) ∧
@@ -2601,7 +2601,7 @@ theorem FloorTrace.step_general_of_route {g x m y : ForkedBeaconState preset}
     {low base quotient : Nat} {a b : FloorAccount} (trace : FloorTrace low base quotient a b)
     (balance : b.balance = actualBalanceAt m i.toNat)
     (consumed : (if b.slashedHigh.isSome then 1 else 0) ≤ if u.slashed then 1 else 0)
-    (capped : max low b.high ≤ (withdrawalMaxEffectiveBalance preset m.fork u).toNat)
+    (capped : max low b.high ≤ (maxEffectiveBalanceAtFork preset m.fork u).toNat)
     (effective : effectiveAt m i.toNat ≤ b.high) (positive : 0 < quotient)
     (quotient_le : quotient ≤
       (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat) :
@@ -2610,7 +2610,7 @@ theorem FloorTrace.step_general_of_route {g x m y : ForkedBeaconState preset}
       last.debt = b.debt + (events.map (floorPenaltyDebit i.toNat)).sum +
         (events.map (floorPartialDebit i)).sum ∧
       effectiveAt y i.toNat ≤ last.high ∧
-      max low last.high ≤ (withdrawalMaxEffectiveBalance preset y.fork w).toNat ∧
+      max low last.high ≤ (maxEffectiveBalanceAtFork preset y.fork w).toNat ∧
       (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
       (∀ p ∈ step.balancePath, ∃ c, FloorTrace low base quotient a c ∧
         c.balance = actualBalanceAt p i.toNat ∧ c.debt ≤ last.debt ∧
@@ -2714,7 +2714,7 @@ private theorem FloorTrace.step_general {g x m y : ForkedBeaconState preset}
     {low base quotient : Nat} {a b : FloorAccount} (trace : FloorTrace low base quotient a b)
     (balance : b.balance = actualBalanceAt m i.toNat)
     (consumed : (if b.slashedHigh.isSome then 1 else 0) ≤ if u.slashed then 1 else 0)
-    (capped : max low b.high ≤ (withdrawalMaxEffectiveBalance preset m.fork u).toNat)
+    (capped : max low b.high ≤ (maxEffectiveBalanceAtFork preset m.fork u).toNat)
     (effective : effectiveAt m i.toNat ≤ b.high) (positive : 0 < quotient)
     (quotient_le : quotient ≤
       (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat) :
@@ -2723,7 +2723,7 @@ private theorem FloorTrace.step_general {g x m y : ForkedBeaconState preset}
       last.debt = b.debt + (events.map (floorPenaltyDebit i.toNat)).sum +
         (events.map (floorPartialDebit i)).sum ∧
       effectiveAt y i.toNat ≤ last.high ∧
-      max low last.high ≤ (withdrawalMaxEffectiveBalance preset y.fork w).toNat ∧
+      max low last.high ≤ (maxEffectiveBalanceAtFork preset y.fork w).toNat ∧
       (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
       (∀ p ∈ step.balancePath, ∃ c, FloorTrace low base quotient a c ∧
         c.balance = actualBalanceAt p i.toNat ∧ c.debt ≤ last.debt ∧
@@ -2770,7 +2770,7 @@ theorem FloorTrace.step {g x m y : ForkedBeaconState preset}
     {low base quotient : Nat} {a b : FloorAccount} (trace : FloorTrace low base quotient a b)
     (balance : b.balance = actualBalanceAt m i.toNat)
     (consumed : (if b.slashedHigh.isSome then 1 else 0) ≤ if u.slashed then 1 else 0)
-    (capped : max low b.high ≤ (withdrawalMaxEffectiveBalance preset m.fork u).toNat)
+    (capped : max low b.high ≤ (maxEffectiveBalanceAtFork preset m.fork u).toNat)
     (effective : effectiveAt m i.toNat ≤ b.high) (positive : 0 < quotient)
     (quotient_le : quotient ≤
       (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat) :
@@ -2779,7 +2779,7 @@ theorem FloorTrace.step {g x m y : ForkedBeaconState preset}
       last.debt = b.debt + (events.map (floorPenaltyDebit i.toNat)).sum +
         (events.map (floorPartialDebit i)).sum ∧
       effectiveAt y i.toNat ≤ last.high ∧
-      max low last.high ≤ (withdrawalMaxEffectiveBalance preset y.fork w).toNat ∧
+      max low last.high ≤ (maxEffectiveBalanceAtFork preset y.fork w).toNat ∧
       (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
       ∀ p ∈ step.balancePath, ∃ c, FloorTrace low base quotient a c ∧
         c.balance = actualBalanceAt p i.toNat ∧ c.debt ≤ last.debt ∧

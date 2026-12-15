@@ -73,10 +73,9 @@ theorem potentialRise_blsToExecutionChanges {epoch : Nat} {s t : BeaconState pre
     {body : BeaconBlockBody preset fork}
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (computed : processBlsToExecutionChanges config checks s body = .ok t) :
-    PotentialRise epoch 0 s t := by
-  unfold processBlsToExecutionChanges at computed
-  rw [← Array.foldlM_toList] at computed
-  exact PotentialRiseOn.foldlM_zero (fun _ _ _ ok => potentialRise_blsChange delay ok) computed
+    PotentialRise epoch 0 s t :=
+  processBlsToExecutionChanges_step_of (PotentialRise epoch 0) (PotentialRiseOn.refl epoch)
+    (fun one two => one.trans two) (potentialRise_blsChange delay) computed
 
 /-- From Electra to Fulu, the requests of a block raise the potential by at most their deposits.
 -/

@@ -62,10 +62,10 @@ Eight limbs of 32 bits are stored as the four words, so the two forms convert wi
 -/
 
 /-- The four words of eight limbs, with a zero carry word. -/
-def wide (a : Cryptography.Montgomery.Limbs.T 8) : Words64 := Raw.words a
+def wide (a : Cryptography.Montgomery.Limbs.T 8) : Acc4 := Raw.words a
 
 /-- The eight limbs of the four low words. -/
-def narrow (p : Words64) : Cryptography.Montgomery.Limbs.T 8 := Raw.fromWords p
+def narrow (p : Acc4) : Cryptography.Montgomery.Limbs.T 8 := Raw.fromWords p
 
 /-- Four words of eight limbs have the value of the limbs. -/
 theorem value_wide (a : Cryptography.Montgomery.Limbs.T 8) :
@@ -74,13 +74,13 @@ theorem value_wide (a : Cryptography.Montgomery.Limbs.T 8) :
   rfl
 
 /-- Eight limbs of four words, with no carry, have the value of the words. -/
-theorem val_narrow (w : Words64) (h : w.top = 0) :
+theorem val_narrow (w : Acc4) (h : w.top = 0) :
     Limbs.val (n := 8) (narrow w) = value w := by
   rw [Cryptography.Montgomery.Limbs.val_raw]
   exact Raw.fromWords_val w h
 
 /-- The limbs of four words, back as words, are the words. -/
-theorem wide_narrow (w : Words64) (h : w.top = 0) : wide (narrow w) = w := by
+theorem wide_narrow (w : Acc4) (h : w.top = 0) : wide (narrow w) = w := by
   cases w
   cases h
   rfl

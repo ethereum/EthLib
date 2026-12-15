@@ -6,9 +6,9 @@ public import EthLib.Consensus.Proofs.Transition.Genesis
 import EthLib.Consensus.Proofs.Transition.TargetSlots
 
 /-!
-# Proofs: the fork versions along a chain
+# Proofs: the fork versions and the genesis validators root along a chain
 
-A slot keeps the fork versions of a state, and so does a block.
+A slot and a block keep the fork versions and the genesis validators root of a state.
 
 An upgrade moves the current version to the previous one, and writes the version of its fork.
 
@@ -16,7 +16,7 @@ So a property of the fork and of the fork versions holds along a chain when each
 
 The genesis state that deposits build holds the genesis version twice, the version of Phase 0.
 
-So along a chain from it, both versions of each state are versions of forks of the config.
+So along a chain from it, a state reads the version of its fork or of the consensus fork before.
 -/
 
 @[expose] public section
@@ -170,23 +170,24 @@ The epoch is the one of the config at which the fork is due. -/
 private def ForkEntry (config : Config) (fork : Fork) (versions : ForkVersions) : Prop :=
   (fork < .altair ∧
       versions = ⟨config.GENESIS_FORK_VERSION, config.GENESIS_FORK_VERSION, GENESIS_EPOCH⟩) ∨
-    ∃ previous epoch, config.nextFork previous = some (fork, epoch) ∧
+    ∃ previous epoch, config.nextConsensusFork previous = some (fork, epoch) ∧
       versions = ⟨config.forkVersion previous, config.forkVersion fork, epoch⟩
 
 /-- A fork follows at most one fork in the schedule, at one epoch. -/
-private theorem nextFork_unique {previous other fork : Fork} {epoch later : Epoch}
-    (one : config.nextFork previous = some (fork, epoch))
-    (two : config.nextFork other = some (fork, later)) : previous = other ∧ epoch = later := by
+private theorem nextConsensusFork_unique {previous other fork : Fork} {epoch later : Epoch}
+    (one : config.nextConsensusFork previous = some (fork, epoch))
+    (two : config.nextConsensusFork other = some (fork, later)) :
+    previous = other ∧ epoch = later := by
   cases previous <;>
-    simp only [Config.nextFork, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at one <;>
+    simp only [Config.nextConsensusFork, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at one <;>
     obtain ⟨rfl, rfl⟩ := one <;>
-    cases other <;> simp_all [Config.nextFork]
+    cases other <;> simp_all [Config.nextConsensusFork]
 
 /-- A fork that follows another in the schedule is Altair or later. -/
-private theorem altair_le_of_nextFork {previous fork : Fork} {epoch : Epoch}
-    (next : config.nextFork previous = some (fork, epoch)) : .altair ≤ fork := by
+private theorem altair_le_of_nextConsensusFork {previous fork : Fork} {epoch : Epoch}
+    (next : config.nextConsensusFork previous = some (fork, epoch)) : .altair ≤ fork := by
   cases previous <;>
-    simp only [Config.nextFork, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at next <;>
+    simp only [Config.nextConsensusFork, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at next <;>
     obtain ⟨rfl, -⟩ := next <;> decide
 
 /-- An upgrade that is due keeps the versions equal to the entry of the fork. -/
@@ -198,11 +199,12 @@ private theorem forkEntry_upgrade {pre : ForkedBeaconState preset}
   have versions := upgradeNext_forkVersions computed
   have fork := upgradeNext_fork computed
   -- The upgrade is due at the epoch of the next fork.
-  have next : config.nextFork pre.fork = some (post.val.fork, getCurrentEpoch pre.state) := by
-    cases found : config.nextFork pre.fork with
+  have next : config.nextConsensusFork pre.fork = some
+    (post.val.fork, getCurrentEpoch pre.state) := by
+    cases found : config.nextConsensusFork pre.fork with
     | none => simp [found] at fork
     | some entry =>
-      obtain ⟨nextFork, epoch⟩ := entry
+      obtain ⟨nextConsensusFork, epoch⟩ := entry
       rw [found] at fork
       simp only [Option.map_some, Option.some.injEq] at fork
       simp only [upgradeDue, found, Bool.and_eq_true, Option.any_some, beq_iff_eq] at due
@@ -213,6 +215,20 @@ private theorem forkEntry_upgrade {pre : ForkedBeaconState preset}
   · -- A fork before Altair has the genesis version.
     rw [same, forkVersion_of_lt_altair early]
   · rw [same]
+
+/-- Along a chain from the genesis state of deposits, each state holds the entry of its fork. -/
+private theorem forkEntry_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
+    {last : ForkedBeaconState preset}
+    {phase0 : fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok genesis)
+    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, genesis⟩ last) :
+    ForkEntry config last.fork last.state.forkVersions :=
+  chainSteps_forkVersions (property := ForkEntry config)
+    (fun computed due holds => forkEntry_upgrade computed due holds) steps
+    (.inl ⟨lt_altair_of_phase0 phase0, initializeBeaconStateFromEth1_forkVersions initialized⟩)
 
 /-- Two states that chains from one genesis of deposits reach at one fork hold the same versions.
 
@@ -230,23 +246,27 @@ theorem forkVersions_eq_of_fork {fork0 : Fork} {eth1BlockHash : Hash32} {eth1Tim
     (toB : Relation.ReflTransGen (ChainStep config checks) ⟨fork0, genesis⟩ b)
     (same : a.fork = b.fork) :
     a.state.forkVersions = b.state.forkVersions := by
-  have before := lt_altair_of_phase0 phase0
-  have start : ForkEntry config fork0 genesis.forkVersions :=
-    .inl ⟨before, initializeBeaconStateFromEth1_forkVersions initialized⟩
-  have entryA := chainSteps_forkVersions (property := ForkEntry config)
-    (fun computed due holds => forkEntry_upgrade computed due holds) toA start
-  have entryB := chainSteps_forkVersions (property := ForkEntry config)
-    (fun computed due holds => forkEntry_upgrade computed due holds) toB start
+  have entryA := forkEntry_of_genesis_chainSteps initialized toA
+  have entryB := forkEntry_of_genesis_chainSteps initialized toB
   generalize a.state.forkVersions = versionsA at entryA ⊢
   generalize b.state.forkVersions = versionsB at entryB ⊢
   rw [same] at entryA
   rcases entryA with ⟨earlyA, sameA⟩ | ⟨previous, epoch, nextA, sameA⟩ <;>
     rcases entryB with ⟨earlyB, sameB⟩ | ⟨other, later, nextB, sameB⟩
   · rw [sameA, sameB]
-  · exact absurd (altair_le_of_nextFork nextB) (Nat.not_le_of_lt earlyA)
-  · exact absurd (altair_le_of_nextFork nextA) (Nat.not_le_of_lt earlyB)
-  · obtain ⟨rfl, rfl⟩ := nextFork_unique nextA nextB
+  · exact absurd (altair_le_of_nextConsensusFork nextB) (Nat.not_le_of_lt earlyA)
+  · exact absurd (altair_le_of_nextConsensusFork nextA) (Nat.not_le_of_lt earlyB)
+  · obtain ⟨rfl, rfl⟩ := nextConsensusFork_unique nextA nextB
     rw [sameA, sameB]
+
+/-- The fork version of an epoch is one of the two stored versions. -/
+theorem ForkVersions.versionAt_eq_or_eq (versions : ForkVersions) (epoch : Epoch) :
+    versions.versionAt epoch = versions.previousVersion ∨
+      versions.versionAt epoch = versions.currentVersion := by
+  unfold ForkVersions.versionAt
+  split
+  · exact .inl rfl
+  · exact .inr rfl
 
 /-- Both fork versions are versions of forks of the config. -/
 def ForkVersions.OfConfig (config : Config) (versions : ForkVersions) : Prop :=
@@ -257,8 +277,7 @@ def ForkVersions.OfConfig (config : Config) (versions : ForkVersions) : Prop :=
 theorem ForkVersions.OfConfig.versionAt {versions : ForkVersions}
     (ofConfig : versions.OfConfig config) (epoch : Epoch) :
     ∃ read : Fork, versions.versionAt epoch = config.forkVersion read := by
-  unfold ForkVersions.versionAt
-  split
+  rcases versions.versionAt_eq_or_eq epoch with read | read <;> rw [read]
   · exact ofConfig.1
   · exact ofConfig.2
 
@@ -276,15 +295,93 @@ theorem forkVersions_ofConfig_of_genesis_chainSteps {fork : Fork} {eth1BlockHash
         .ok genesis)
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, genesis⟩ last) :
     last.state.forkVersions.OfConfig config := by
-  have before := lt_altair_of_phase0 phase0
-  refine chainSteps_forkVersions (property := fun _ versions => versions.OfConfig config)
-    (fun computed _ holds => ⟨?_, _, (upgradeFrame_upgradeNext computed).currentVersion⟩)
-    steps ?_
-  · -- The previous version after an upgrade is the current version before it.
-    obtain ⟨current, same⟩ := holds.2
-    exact ⟨current, (upgradeFrame_upgradeNext computed).previousVersion.trans same⟩
-  · show genesis.forkVersions.OfConfig config
-    rw [initializeBeaconStateFromEth1_forkVersions initialized]
+  rcases forkEntry_of_genesis_chainSteps initialized steps with
+    ⟨-, same⟩ | ⟨previous, _, -, same⟩
+  · -- Before Altair both versions are the genesis version, which is that of Phase 0.
+    rw [same]
     exact ⟨⟨.phase0, rfl⟩, ⟨.phase0, rfl⟩⟩
+  · rw [same]
+    exact ⟨⟨previous, rfl⟩, ⟨last.fork, rfl⟩⟩
+
+/-- Along a chain from the genesis state of deposits, each state reads one of two versions.
+
+At each epoch it reads the version of its fork, or that of the consensus fork before it. -/
+theorem versionAt_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
+    {last : ForkedBeaconState preset}
+    {phase0 : fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok genesis)
+    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, genesis⟩ last)
+    (epoch : Epoch) :
+    last.state.forkVersions.versionAt epoch = config.forkVersion last.fork ∨
+      ∃ previous first, config.nextConsensusFork previous = some (last.fork, first) ∧
+        last.state.forkVersions.versionAt epoch = config.forkVersion previous := by
+  rcases forkEntry_of_genesis_chainSteps initialized steps with
+    ⟨early, same⟩ | ⟨previous, first, next, same⟩
+  · -- Before Altair both stored versions are the genesis version, which is that of the fork.
+    left
+    rw [forkVersion_of_lt_altair early]
+    rcases last.state.forkVersions.versionAt_eq_or_eq epoch with read | read <;> rw [read, same]
+  · -- From Altair the stored versions are that of the fork before, and that of the fork.
+    rcases last.state.forkVersions.versionAt_eq_or_eq epoch with read | read
+    · exact .inr ⟨previous, first, next, by rw [read, same]⟩
+    · exact .inl (by rw [read, same])
+
+/-- Along a chain from the genesis state of deposits, a state reads no third version.
+
+Assume a version other than those of the fork of the state and of the consensus fork before it.
+
+Then the state reads it at no epoch. -/
+theorem versionAt_ne_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
+    {last : ForkedBeaconState preset}
+    {phase0 : fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok genesis)
+    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, genesis⟩ last)
+    {version : Version}
+    -- Assume the version is not that of the fork of the state.
+    (current : version ≠ config.forkVersion last.fork)
+    -- Assume it is not that of the consensus fork that the fork of the state follows.
+    (before : ∀ previous first, config.nextConsensusFork previous = some (last.fork, first) →
+      version ≠ config.forkVersion previous)
+    (epoch : Epoch) :
+    last.state.forkVersions.versionAt epoch ≠ version := by
+  rintro rfl
+  rcases versionAt_of_genesis_chainSteps initialized steps epoch with
+    read | ⟨previous, first, next, read⟩
+  · exact current read
+  · exact before previous first next read
+
+/-- A step of a chain keeps the genesis validators root.
+
+A slot keeps it, each upgrade that the slot reaches keeps it, and a block keeps it. -/
+theorem genesisValidatorsRoot_chainStep {x y : ForkedBeaconState preset}
+    (step : ChainStep config checks x y) :
+    y.state.genesisValidatorsRoot = x.state.genesisValidatorsRoot := by
+  cases step with
+  | slot computed =>
+    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
+    refine processUpgrades_induction_due
+      (property := fun forked => forked.state.genesisValidatorsRoot =
+        x.state.genesisValidatorsRoot)
+      (fun _ holds stepOk => (upgradeFrame_upgradeNext stepOk).genesisValidatorsRoot.trans holds)
+      ?_ upgraded
+    exact (advanceSlot_kept advancedOk).2.1
+  | block engine signed _ computed =>
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps computed
+    have blockOk := run.processedOk
+    exact (frame_processBlock blockOk).genesisValidatorsRoot
+
+/-- Steps of a chain keep the genesis validators root of their first state. -/
+theorem genesisValidatorsRoot_chainSteps {x y : ForkedBeaconState preset}
+    (steps : Relation.ReflTransGen (ChainStep config checks) x y) :
+    y.state.genesisValidatorsRoot = x.state.genesisValidatorsRoot := by
+  induction steps with
+  | refl => rfl
+  | tail _ step ih => exact (genesisValidatorsRoot_chainStep step).trans ih
 
 end EthLib.Consensus

@@ -86,6 +86,10 @@ theorem mem_getUnslashedParticipatingIndices_of_recent_flag {altair : .altair �
   have member : index ∈ activeIndices := (getActiveValidatorIndicesChecked_ok checked).symm ▸ active
   obtain ⟨entry, listed, step⟩ := exists_mem_of_mapM_ok readOk member
   rw [participation] at step
+  dsimp only at step
+  -- The read succeeds, so the flag index is below 8.
+  split at step
+  · cases step
   simp only [found, bind, Except.bind, Except.ok.injEq] at step
   subst step
   simp only [List.mem_map, List.mem_filter]
@@ -308,7 +312,7 @@ theorem voterEpoch_processEpoch (altair : .altair ≤ fork)
       -- Its new effective balance is the update of the old one from that balance.
       --
       -- The update uses the largest effective balance of the validator before the epoch.
-      updatedEffectiveBalance preset (withdrawalMaxEffectiveBalance preset fork validator) settled
+      updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork validator) settled
         validator.effectiveBalance = .ok effective ∧
       after.validators.data[index]? = some now ∧ now.effectiveBalance = effective ∧
       -- It keeps its key and its withdrawal credentials.
@@ -347,7 +351,7 @@ theorem voterEpoch_processEpoch (altair : .altair ≤ fork)
       justified.previousEpochParticipation = state.previousEpochParticipation := by
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok justifiedEq
     · exact ⟨rfl, rfl, rfl, rfl⟩
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    · have rest := weighJustificationAndFinalization_frame weighed
       exact ⟨by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest]⟩
   -- Finality does not advance, so the state after justification leaks.
   obtain ⟨justified', justifiedOk', advanced⟩ :=
@@ -542,7 +546,7 @@ theorem voterEpoch_processEpoch (altair : .altair ≤ fork)
   obtain ⟨kept, atKept, sameKept⟩ := keptAll index validator foundRewarded
   obtain ⟨effective, atUpdated, effectiveOk⟩ :=
     processEffectiveBalanceUpdates_effectiveBalance_eq updatedEq atKept owned
-  rw [sameKept.2.1, withdrawalMaxEffectiveBalance_of_credentials sameKept.2.2.1] at effectiveOk
+  rw [sameKept.2.1, maxEffectiveBalanceAtFork_of_credentials sameKept.2.2.1] at effectiveOk
   -- The steps after the effective balances keep the balances.
   have tail := sameBalancesRegistryScores_tail altair trace
   refine ⟨balance, settledBalance, effective, { kept with effectiveBalance := effective },
@@ -574,7 +578,7 @@ theorem voterEpoch_advanceSlot (altair : .altair ≤ fork)
     ∃ balance settled effective now,
       state.balances.data[index]? = some balance ∧
       after.balances.data[index]? = some settled ∧ balance ≤ settled ∧
-      updatedEffectiveBalance preset (withdrawalMaxEffectiveBalance preset fork validator) settled
+      updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork validator) settled
         validator.effectiveBalance = .ok effective ∧
       after.validators.data[index]? = some now ∧ now.effectiveBalance = effective ∧
       now.pubkey = validator.pubkey ∧
@@ -589,7 +593,7 @@ theorem voterEpoch_advanceSlot (altair : .altair ≤ fork)
     omega
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have epochedOk := run.epochedOk
-  rw [same, epochIfLast_of_boundary ends, cachedEq] at epochedOk
+  rw [same, processEpochIfLastSlot_of_boundary ends, cachedEq] at epochedOk
   exact voterEpoch_processEpoch altair epochedOk within leak stalled found unslashed voted unsourced
 
 end EthLib.Consensus

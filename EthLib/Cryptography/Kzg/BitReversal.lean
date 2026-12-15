@@ -19,9 +19,11 @@ def reverseBitsAux (x r : Nat) : Nat → Nat
 
 /-- Reverse the bit order of `n` over `log2 order` bits.
 
-`order` must be a positive power of two. -/
+`order` must be a positive power of two, and `n` below it. -/
 def reverseBits (n order : Nat) : Nat :=
-  -- `order` must be a power of two; that check is left to the callers.
+  -- The permutation takes a proof that its size qualifies.
+  --
+  -- The other caller passes the constant 128.
   --
   -- The lowest `b - 1` bits of `n` are reversed, where `b` is the bit length of `order`.
   --
@@ -49,12 +51,27 @@ theorem reverseBits_lt (n : Nat) {order : Nat} (h : 0 < order) : reverseBits n o
   Nat.lt_of_lt_of_le (by simpa [reverseBits] using reverseBitsAux_lt n 0 order.log2)
     (Nat.log2_self_le (Nat.ne_of_gt h))
 
+/-- The sizes the bit-reversal permutation takes: zero and the powers of two.
+
+At other sizes, such as 3, some entries would be lost and others repeated.
+
+A size `n` qualifies exactly when `n` and `n - 1` have no bit in common. -/
+def IsBitReversalSize (n : Nat) : Prop := n &&& (n - 1) = 0
+
+instance instDecidableIsBitReversalSize (n : Nat) : Decidable (IsBitReversalSize n) :=
+  inferInstanceAs (Decidable (n &&& (n - 1) = 0))
+
+/-- Every power of two is a size the permutation takes. -/
+theorem isBitReversalSize_two_pow (k : Nat) : IsBitReversalSize (2 ^ k) := by
+  rw [IsBitReversalSize, Nat.and_two_pow_sub_one_eq_mod, Nat.mod_self]
+
 /-- The bit-reversal permutation: entry `i` of the output is entry `rev(i)` of the input.
 
 Here `rev` reverses the bits of an index below the size.
 
-The permutation is an involution when the size is a power of two. -/
-def bitReversalPermutation {α : Type _} (seq : Array α) : Array α :=
+The size must be zero or a power of two, and the permutation is then an involution. -/
+def bitReversalPermutation {α : Type _} (seq : Array α) (_hsize : IsBitReversalSize seq.size) :
+    Array α :=
   -- Entry `i` of the output is entry `rev(i)` of the input, for every `i` below the size.
   Array.ofFn (n := seq.size) fun i =>
     seq[reverseBits i.val seq.size]'(reverseBits_lt _ (Nat.lt_of_le_of_lt (Nat.zero_le _) i.isLt))

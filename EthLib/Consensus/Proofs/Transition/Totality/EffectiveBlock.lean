@@ -92,7 +92,7 @@ private theorem getValidatorFromDeposit_effectiveBalance_le_max
   unfold getValidatorFromDeposit
   rcases early with early | rfl
   · -- Before Electra the cap of every validator is `MAX_EFFECTIVE_BALANCE`.
-    simp only [withdrawalMaxEffectiveBalance, UInt64.toNat_min]
+    simp only [maxEffectiveBalanceAtFork, UInt64.toNat_min]
     split
     · exact absurd ‹_› (Nat.not_le.mpr early)
     · exact Nat.min_le_right _ _

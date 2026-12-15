@@ -121,9 +121,9 @@ private theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId
         HasNonceOrCode first.state target := by
   cases htgt : message.target with
   | none =>
-    obtain ⟨hdep, _, -, rfl⟩ := prepareFirstFrame_create_eq_ok htgt h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htgt h
     -- A creation reads its address, which has no nonce and no code.
-    obtain ⟨hn, hc⟩ := TransactionState.accountDeployable_eq_true_iff.mp hdep
+    obtain ⟨hn, hc⟩ := TransactionState.accountDeployable_eq_true_iff.mp run.deployable
     refine ⟨subset_of_eq (freshSlots_recordAccountRead _ _), rfl, fun _ hnc => ?_, fun _ => nofun⟩
     rcases hnc with hnc | hnc
     · simp only [FirstFrame.ofMeter, TransactionState.getAccount_recordAccountRead] at hn hnc
@@ -223,7 +223,7 @@ theorem hasNonceOrCode_prepareFirstFrame {Meter : Type} [GasMeter Meter]
     HasNonceOrCode first.state other := by
   cases htgt : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htgt h
+    obtain ⟨_, rfl⟩ := prepareFirstFrame_create_steps htgt h
     exact ((SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl).2 other hnc
   | some target =>
     obtain ⟨done, hdone, s1, _, code, hs1, -, hread, hframe⟩ :=
@@ -296,9 +296,7 @@ theorem processMessageCall_stateGasUsed_nonneg
     intro evm refund touched hpays
     obtain ⟨-, -, hpays⟩ := hpays
     have hs : (CallOutput.ofFrame evm refund touched).stateGasUsed =
-        StateGasMeter.stateGasUsed evm.gas := by
-      unfold CallOutput.ofFrame
-      split <;> rfl
+        StateGasMeter.stateGasUsed evm.gas := stateGasUsed_ofFrame evm refund touched
     rw [hs]
     rw [hzero, hstuck] at hpays
     -- The stuck slots at the end are some of its fresh slots.

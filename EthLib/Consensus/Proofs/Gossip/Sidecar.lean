@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Gossip.Sidecar
 public import EthLib.Consensus.Proofs.Containers.Forked
+public import EthLib.Consensus.Proofs.DataAvailability.ColumnShape
 public import EthLib.Consensus.Proofs.ForkChoice.Store
 public import EthLib.Consensus.Proofs.Gossip.Block
 public import EthLib.Networking.Proofs.Gossip.Validation
@@ -34,11 +35,13 @@ theorem ite_andThen {condition : Prop} [Decidable condition] {first second : Val
   split <;> rfl
 
 /-- At Deneb the mainnet limit is 6 blobs per block. -/
-theorem blobSidecarLimit_mainnet_deneb : blobSidecarLimit Config.mainnet .dencun = 6 := by
+theorem maxBlobSidecarsPerBlock_mainnet_deneb :
+    maxBlobSidecarsPerBlock Config.mainnet .dencun = 6 := by
   decide
 
 /-- At Electra the mainnet limit is 9 blobs per block, so index 6 passes there only. -/
-theorem blobSidecarLimit_mainnet_electra : blobSidecarLimit Config.mainnet .pectra = 9 := by
+theorem maxBlobSidecarsPerBlock_mainnet_electra :
+    maxBlobSidecarsPerBlock Config.mainnet .pectra = 9 := by
   decide
 
 /-- Recording a blob sidecar leaves unseen a sidecar with another index. -/
@@ -289,10 +292,10 @@ theorem validateBlobSidecar_recordBlobSidecar :
 
 /-- An unseen blob sidecar whose index reaches the limit of the fork is rejected. -/
 theorem validateBlobSidecar_of_limit_le (unseen : blobSidecarKey sidecar ∉ seen.blobSidecarTuples)
-    (outOfRange : blobSidecarLimit config fork ≤ sidecar.index) :
+    (outOfRange : maxBlobSidecarsPerBlock config fork ≤ sidecar.index) :
     validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs subnetId =
       .ok (.reject "blob index out of range") := by
-  have : ¬ sidecar.index < blobSidecarLimit config fork := UInt64.not_lt.mpr outOfRange
+  have : ¬ sidecar.index < maxBlobSidecarsPerBlock config fork := UInt64.not_lt.mpr outOfRange
   simp [validateBlobSidecar, unseen, this, pure, Except.pure]
 
 variable {subnet : SubnetID} {future : Bool} {finalizedSlot : Slot}
@@ -370,7 +373,7 @@ theorem validateBlobSidecar_eq_of_same_fork
     validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs subnetId =
       .ok ((ignoreUnless (!seen.blobSidecarTuples.contains (blobSidecarKey sidecar))
           "already seen blob sidecar from this proposer for this slot and index").andThen fun _ =>
-        (rejectUnless (decide (sidecar.index < blobSidecarLimit config fork))
+        (rejectUnless (decide (sidecar.index < maxBlobSidecarsPerBlock config fork))
           "blob index out of range").andThen fun _ =>
         (rejectUnless (subnet == subnetId) "blob sidecar is for wrong subnet").andThen fun _ =>
         (ignoreUnless (!future) "blob sidecar is from a future slot").andThen fun _ =>
@@ -430,7 +433,7 @@ theorem validateBlobSidecar_eq
     validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs subnetId =
       .ok ((ignoreUnless (!seen.blobSidecarTuples.contains (blobSidecarKey sidecar))
           "already seen blob sidecar from this proposer for this slot and index").andThen fun _ =>
-        (rejectUnless (decide (sidecar.index < blobSidecarLimit config fork))
+        (rejectUnless (decide (sidecar.index < maxBlobSidecarsPerBlock config fork))
           "blob index out of range").andThen fun _ =>
         (rejectUnless (subnet == subnetId) "blob sidecar is for wrong subnet").andThen fun _ =>
         (ignoreUnless (!future) "blob sidecar is from a future slot").andThen fun _ =>
@@ -487,7 +490,7 @@ theorem validateBlobSidecar_eq_accept_of_same_fork
     validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs subnetId =
         .ok accept ↔
       blobSidecarKey sidecar ∉ seen.blobSidecarTuples ∧
-        sidecar.index < blobSidecarLimit config fork ∧ subnet = subnetId ∧ future = false ∧
+        sidecar.index < maxBlobSidecarsPerBlock config fork ∧ subnet = subnetId ∧ future = false ∧
         finalizedSlot < sidecar.signedBlockHeader.message.slot ∧ valid = true ∧
         parent.slot < sidecar.signedBlockHeader.message.slot ∧
         finalizedBlock = store.finalizedCheckpoint.root ∧
@@ -526,7 +529,7 @@ theorem validateBlobSidecar_eq_accept
     validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs subnetId =
         .ok accept ↔
       blobSidecarKey sidecar ∉ seen.blobSidecarTuples ∧
-        sidecar.index < blobSidecarLimit config fork ∧ subnet = subnetId ∧ future = false ∧
+        sidecar.index < maxBlobSidecarsPerBlock config fork ∧ subnet = subnetId ∧ future = false ∧
         finalizedSlot < sidecar.signedBlockHeader.message.slot ∧ valid = true ∧
         parent.slot < sidecar.signedBlockHeader.message.slot ∧
         finalizedBlock = store.finalizedCheckpoint.root ∧
@@ -565,7 +568,7 @@ theorem validateBlobSidecar_ignored_of_same_fork
     (∃ reason, validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs
         subnetId = .ok (.ignore reason)) ↔
       blobSidecarKey sidecar ∈ seen.blobSidecarTuples ∨
-        (sidecar.index < blobSidecarLimit config fork ∧ subnet = subnetId ∧
+        (sidecar.index < maxBlobSidecarsPerBlock config fork ∧ subnet = subnetId ∧
           (future = true ∨ sidecar.signedBlockHeader.message.slot ≤ finalizedSlot)) := by
   rw [validateBlobSidecar_eq_of_same_fork
     subnetOf clock start known parentKnown headOk head found signature
@@ -604,7 +607,7 @@ theorem validateBlobSidecar_ignored
     (∃ reason, validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs
         subnetId = .ok (.ignore reason)) ↔
       blobSidecarKey sidecar ∈ seen.blobSidecarTuples ∨
-        (sidecar.index < blobSidecarLimit config fork ∧ subnet = subnetId ∧
+        (sidecar.index < maxBlobSidecarsPerBlock config fork ∧ subnet = subnetId ∧
           (future = true ∨ sidecar.signedBlockHeader.message.slot ≤ finalizedSlot)) := by
   rw [validateBlobSidecar_eq subnetOf clock start known parentKnown headOk head found signature
     checkpoint kzg proposerOf]
@@ -641,7 +644,7 @@ theorem validateBlobSidecar_rejected_of_same_fork
     (∃ reason, validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs
         subnetId = .ok (.reject reason)) ↔
       blobSidecarKey sidecar ∉ seen.blobSidecarTuples ∧
-        (blobSidecarLimit config fork ≤ sidecar.index ∨ subnet ≠ subnetId ∨
+        (maxBlobSidecarsPerBlock config fork ≤ sidecar.index ∨ subnet ≠ subnetId ∨
           (future = false ∧ finalizedSlot < sidecar.signedBlockHeader.message.slot ∧
             (valid = false ∨ sidecar.signedBlockHeader.message.slot ≤ parent.slot ∨
               finalizedBlock ≠ store.finalizedCheckpoint.root ∨
@@ -688,7 +691,7 @@ theorem validateBlobSidecar_rejected
     (∃ reason, validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs
         subnetId = .ok (.reject reason)) ↔
       blobSidecarKey sidecar ∉ seen.blobSidecarTuples ∧
-        (blobSidecarLimit config fork ≤ sidecar.index ∨ subnet ≠ subnetId ∨
+        (maxBlobSidecarsPerBlock config fork ≤ sidecar.index ∨ subnet ≠ subnetId ∨
           (future = false ∧ finalizedSlot < sidecar.signedBlockHeader.message.slot ∧
             (valid = false ∨ sidecar.signedBlockHeader.message.slot ≤ parent.slot ∨
               finalizedBlock ≠ store.finalizedCheckpoint.root ∨
@@ -714,7 +717,7 @@ theorem validateBlobSidecar_accept
     (accepted : validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs
       subnetId = .ok accept) :
     blobSidecarKey sidecar ∉ seen.blobSidecarTuples ∧
-      sidecar.index < blobSidecarLimit config fork ∧
+      sidecar.index < maxBlobSidecarsPerBlock config fork ∧
       verifyBlobSidecarInclusionProof preset fork sidecar = true ∧
       verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes sidecar.kzgProof.bytes =
         .ok true := by
@@ -734,44 +737,6 @@ theorem validateBlobSidecar_accept
     simp [Except.toOption]
 
 end Blob
-
-/-! ## The shape check of a column sidecar -/
-
-/-- The shape check of a sidecar passes exactly when the following hold.
-
-Its index names a column, and it answers to one or more commitments.
-
-From Gloas they are the commitments given with it, which gossip takes from the bid of its block.
-
-Before Gloas their count stays within the blob limit at the epoch of the slot of its header.
-
-It has one cell and one proof for each commitment. -/
-theorem verifyDataColumnSidecar_eq_true_iff {sidecar : DataColumnSidecar preset fork}
-    {bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)} :
-    verifyDataColumnSidecar preset config sidecar bidCommitments = true ↔
-      sidecar.index < preset.NUMBER_OF_COLUMNS ∧
-        (sidecar.commitments bidCommitments).data.size ≠ 0 ∧
-        (∀ beforeGloas : fork < .glamsterdam,
-          (sidecar.commitments bidCommitments).data.size ≤
-            (config.getBlobParameters (computeEpochAtSlot preset
-              (sidecar.signedBlockHeader beforeGloas).message.slot)).maxBlobsPerBlock.toNat) ∧
-        sidecar.column.data.size = (sidecar.commitments bidCommitments).data.size ∧
-        sidecar.kzgProofs.data.size = (sidecar.commitments bidCommitments).data.size := by
-  by_cases beforeGloas : fork < .glamsterdam
-  · simp only [verifyDataColumnSidecar, dite_eq_left beforeGloas, Bool.and_eq_true,
-      decide_eq_true_eq, bne_iff_ne, ne_eq, beq_iff_eq]
-    constructor
-    · rintro ⟨⟨⟨⟨index, nonzero⟩, limit⟩, column⟩, proofs⟩
-      exact ⟨index, nonzero, fun _ => limit, column, by omega⟩
-    · rintro ⟨index, nonzero, limit, column, proofs⟩
-      exact ⟨⟨⟨⟨index, nonzero⟩, limit beforeGloas⟩, column⟩, by omega⟩
-  · simp only [verifyDataColumnSidecar, dite_eq_right beforeGloas, Bool.and_eq_true,
-      decide_eq_true_eq, bne_iff_ne, ne_eq, beq_iff_eq, and_true]
-    constructor
-    · rintro ⟨⟨⟨index, nonzero⟩, column⟩, proofs⟩
-      exact ⟨index, nonzero, fun before => absurd before beforeGloas, column, by omega⟩
-    · rintro ⟨index, nonzero, -, column, proofs⟩
-      exact ⟨⟨⟨index, nonzero⟩, column⟩, by omega⟩
 
 /-! ## Column sidecars, from Fulu before Gloas -/
 

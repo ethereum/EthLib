@@ -48,10 +48,10 @@ def basisB : Int := 0xe4437ed6010e88286f547fa90abfe4c3
 def WordPair.toNat (pair : WordPair) : Nat := pair.lo.toNat + pair.hi.toNat * 2^64
 
 /-- A canonical residue is zero exactly when all four words are zero. -/
-theorem zeroElement_eq_true (x : Montgomery) : zeroElement x = true ↔ x = 0 := by
+theorem isZeroElement_eq_true (x : Montgomery) : isZeroElement x = true ↔ x = 0 := by
   obtain ⟨⟨a,b,c,d⟩, h⟩ := x
   rw [show (0 : Montgomery) = ⟨⟨0,0,0,0⟩, by decide⟩ from rfl]
-  simp only [zeroElement, Bool.and_eq_true, beq_iff_eq, and_assoc,
+  simp only [isZeroElement, Bool.and_eq_true, beq_iff_eq, and_assoc,
     Word64.Montgomery.mk.injEq, Word64.Raw.mk.injEq]
 
 
@@ -1035,26 +1035,26 @@ private theorem split_lowProduct_value (a : WordPair) (b : Raw) :
 private theorem split_lowSub_value (a b : Raw) :
     ∃ q : Nat, splitLow192 (lowSub a b) + splitLow192 b =
       splitLow192 a + splitRadix^3*q := by
-  let d0 := minus a.w0 b.w0 0
-  let d1 := minus a.w1 b.w1 d0.hi
-  let d2 := minus a.w2 b.w2 d1.hi
-  obtain ⟨h0,hb0⟩ := minus_spec a.w0 b.w0 0 (by decide)
+  let d0 := subWithBorrow a.w0 b.w0 0
+  let d1 := subWithBorrow a.w1 b.w1 d0.hi
+  let d2 := subWithBorrow a.w2 b.w2 d1.hi
+  obtain ⟨h0,hb0⟩ := subWithBorrow_spec a.w0 b.w0 0 (by decide)
   change d0.lo.toNat + b.w0.toNat + 0 = a.w0.toNat + splitRadix*d0.hi.toNat at h0
   change d0.hi.toNat ≤ 1 at hb0
-  obtain ⟨h1,hb1⟩ := minus_spec a.w1 b.w1 d0.hi hb0
+  obtain ⟨h1,hb1⟩ := subWithBorrow_spec a.w1 b.w1 d0.hi hb0
   change d1.hi.toNat ≤ 1 at hb1
-  obtain ⟨h2,_⟩ := minus_spec a.w2 b.w2 d1.hi hb1
+  obtain ⟨h2,_⟩ := subWithBorrow_spec a.w2 b.w2 d1.hi hb1
   change d1.lo.toNat + b.w1.toNat + d0.hi.toNat =
     a.w1.toNat + splitRadix*d1.hi.toNat at h1
   change d2.lo.toNat + b.w2.toNat + d1.hi.toNat =
     a.w2.toNat + splitRadix*d2.hi.toNat at h2
-  have e0 : d0.hi = yes (a.w0 < b.w0) := by simp [d0, minus, yes, Bool.toUInt64]
+  have e0 : d0.hi = yes (a.w0 < b.w0) := by simp [d0, subWithBorrow, yes, Bool.toUInt64]
   have e1 : d1.hi = subtractBorrow a.w1 b.w1 d0.hi := (subtractBorrow_eq _ _ _ hb0).symm
   have he : lowSub a b = ⟨d0.lo,d1.lo,d2.lo,0⟩ := by
     unfold lowSub
     dsimp only
     rw [← e0, ← e1]
-    simp [d0, d1, d2, minus]
+    simp [d0, d1, d2, subWithBorrow]
   refine ⟨d2.hi.toNat, ?_⟩
   rw [he]
   simp only [splitLow192, splitRadix] at *
@@ -1111,21 +1111,21 @@ private theorem split_low192_mod (a : Raw) :
 
 private theorem split_negate_pair (a : WordPair) (ha : 0 < a.toNat) :
     (⟨0-a.lo,0-a.hi-yes (a.lo != 0)⟩ : WordPair).toNat = splitLimit-a.toNat := by
-  let e0 := minus 0 a.lo 0
-  let e1 := minus 0 a.hi e0.hi
-  obtain ⟨h0,hb0⟩ := minus_spec 0 a.lo 0 (by decide)
-  obtain ⟨h1,hb1⟩ := minus_spec 0 a.hi e0.hi hb0
+  let e0 := subWithBorrow 0 a.lo 0
+  let e1 := subWithBorrow 0 a.hi e0.hi
+  obtain ⟨h0,hb0⟩ := subWithBorrow_spec 0 a.lo 0 (by decide)
+  obtain ⟨h1,hb1⟩ := subWithBorrow_spec 0 a.hi e0.hi hb0
   have er : e0.hi = yes (a.lo != 0) := by
     by_cases h : a.lo = 0
-    · simp [e0, h, minus, yes, Bool.toUInt64]
+    · simp [e0, h, subWithBorrow, yes, Bool.toUInt64]
     · have hn : a.lo.toNat ≠ 0 := fun hz => h (UInt64.toNat_inj.mp hz)
       have hp : (0 : UInt64) < a.lo := by
         rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_zero]
         omega
-      simp [e0, h, hp, minus, yes, Bool.toUInt64]
+      simp [e0, h, hp, subWithBorrow, yes, Bool.toUInt64]
   have he : (⟨0-a.lo,0-a.hi-yes (a.lo != 0)⟩ : WordPair) = ⟨e0.lo,e1.lo⟩ := by
     rw [← er]
-    simp [e0,e1,minus]
+    simp [e0,e1,subWithBorrow]
   have ht := split_pair_lt ⟨e0.lo,e1.lo⟩
   change e0.lo.toNat + a.lo.toNat + 0 = 0 + splitRadix*e0.hi.toNat at h0
   change e1.lo.toNat+a.hi.toNat+e0.hi.toNat = 0+splitRadix*e1.hi.toNat at h1
@@ -1939,7 +1939,7 @@ private theorem signedPoint_eq_fields (q : Coordinates) (neg : Bool) :
 private theorem sign_fixed_eq (z : Montgomery) (p q : Coordinates) (negative : Bool) :
     addFixed z p q negative = addFixed z p (signedPoint negative q) false := by
   rw [signedPoint_eq_fields]
-  simp only [addFixed, zeroElement_eq_true, Bool.false_eq_true, ↓reduceIte]
+  simp only [addFixed, isZeroElement_eq_true, Bool.false_eq_true, ↓reduceIte]
 
 section
 
@@ -2005,7 +2005,7 @@ private theorem addCommon_eq_addWeighted {p : Coordinates}
     (hp : p.z ≠ 0) (qx qy : Montgomery) :
     addCommon p qx qy = addWeighted p p.x p.y p.z
       (qx * (p.z * p.z) - p.x) (qy * p.z * (p.z * p.z) - p.y) := by
-  simp only [addCommon, zeroElement_eq_true, ite_eq_right hp, Montgomery.square_eq_mul,
+  simp only [addCommon, isZeroElement_eq_true, ite_eq_right hp, Montgomery.square_eq_mul,
     addWeighted]
 
 private theorem montgomery_one_mul (x : Montgomery) : (1 : Montgomery) * x = x := by
@@ -2029,10 +2029,10 @@ private theorem addFixed_eq_addWeighted {z : Montgomery} {p q : Coordinates}
       (q.x * ((p.z * z) * (p.z * z)) - p.x * (q.z * q.z))
       (q.y * (p.z * z) * ((p.z * z) * (p.z * z)) - p.y * q.z * (q.z * q.z)) := by
   by_cases hq1 : q.z = 1
-  · simp only [addFixed, zeroElement_eq_true, Bool.false_eq_true, ite_false, ite_eq_right hp,
+  · simp only [addFixed, isZeroElement_eq_true, Bool.false_eq_true, ite_false, ite_eq_right hp,
       hq1, ite_eq_right montgomery_one_ne_zero, ite_true, Montgomery.square_eq_mul,
       addWeighted, montgomery_mul_one, montgomery_mul_assoc]
-  · simp only [addFixed, zeroElement_eq_true, Bool.false_eq_true, ite_false, ite_eq_right hp,
+  · simp only [addFixed, isZeroElement_eq_true, Bool.false_eq_true, ite_false, ite_eq_right hp,
       ite_eq_right hq, ite_eq_right hq1, Montgomery.square_eq_mul,
       addWeighted, montgomery_mul_assoc]
 
@@ -2098,7 +2098,7 @@ private theorem addCommon_spec_of_z_zero
       change v = 1 at hqz
       rw [hqz]
   have he : addCommon p q.x q.y = (⟨q.x, q.y, 1⟩ : Coordinates) := by
-    simp only [addCommon, zeroElement_eq_true]
+    simp only [addCommon, isZeroElement_eq_true]
     exact ite_eq_left hpz
   rw [he, hq']
   exact hq
@@ -2244,7 +2244,7 @@ private theorem addFixed_spec {z : Montgomery} {p q : Coordinates} {P Q : curve.
   by_cases hpz : p.z = 0
   · have hP : P = 0 := hp.2.symm.trans (groupValue_of_z_zero ((restore_zero_iff p hz).2 hpz))
     rw [hP, zero_add]
-    simp only [addFixed, zeroElement_eq_true, Bool.false_eq_true, ↓reduceIte, ite_eq_left hpz]
+    simp only [addFixed, isZeroElement_eq_true, Bool.false_eq_true, ↓reduceIte, ite_eq_left hpz]
     have he : (⟨qs.x, qs.y, qs.z⟩ : Coordinates) = qs := by cases qs; rfl
     rw [he]
     exact restore_scaleNumerators hqs hz
@@ -2252,7 +2252,7 @@ private theorem addFixed_spec {z : Montgomery} {p q : Coordinates} {P Q : curve.
     · have hQ := hqs.2.symm.trans (groupValue_of_z_zero hqz)
       rw [hQ, add_zero]
       have he : addFixed z p qs false = p := by
-        simp only [addFixed, zeroElement_eq_true, ite_eq_right hpz, ite_eq_left hqz]
+        simp only [addFixed, isZeroElement_eq_true, ite_eq_right hpz, ite_eq_left hqz]
       rw [he]
       exact hp
     · exact addFixed_spec_of_z_ne_zero hz hpz hqz hp hqs
@@ -2313,8 +2313,8 @@ private theorem coAdd_sum_eq (px py qx qy z : Montgomery) (hh : qx-px ≠ 0) :
   let x' := Montgomery.square r - (v+h3) - v
   let x := Montgomery.square r - h3 - (v+v)
   have hd : addCommon p qx qy = addFromDifferences px py 1 h r := by
-    dsimp only [addCommon, zeroElement_eq_true, p, Coords.x, Coords.y, Coords.z]
-    simp only [zeroElement_eq_true, ite_eq_right montgomery_one_ne_zero,
+    dsimp only [addCommon, isZeroElement_eq_true, p, Coords.x, Coords.y, Coords.z]
+    simp only [isZeroElement_eq_true, ite_eq_right montgomery_one_ne_zero,
       Montgomery.square_eq_mul,
       montgomery_mul_one, h, r, ite_eq_right hh]
   change restoreZ ((coAdd p q).2.2*z) (coAdd p q).1 = restoreZ z (addCommon p qx qy)

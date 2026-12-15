@@ -8,9 +8,9 @@ public import EthLib.Serialization.Rlp.Decode
 /-!
 # `Execution.Network.Blocks`
 
-The block exchange of the eth capability, from Protocol Messages in [`caps/eth.md`][eth].
+The block exchange of the eth capability, from Protocol Messages in [`execution/eth.md`][eth].
 
-[eth]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#protocol-messages
+[eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#protocol-messages
 
 - GetBlockHeaders (0x03) asks for headers from a start block, with a fixed gap between them.
 - BlockHeaders (0x04) answers with the headers it has, at most as many as asked.
@@ -209,8 +209,8 @@ def HeadersError.code : HeadersError → UInt32
 /-- The number that follows `n` in an answer: `skip + 1` blocks later, or earlier if reversed.
 
 A falling answer stops at block 0, so a number below the step has no next number. -/
-def HeaderRequest.next (r : HeaderRequest) (n : Nat) : Option Nat :=
-  -- `skip` blocks apart, read as `skip` blocks between: a step of `skip + 1`.
+def HeaderRequest.nextNumber (r : HeaderRequest) (n : Nat) : Option Nat :=
+  -- `skip` blocks are left out between consecutive headers: a step of `skip + 1`.
   --
   -- Falling when `reverse` is 1, down to block 0.
   if r.reverse then (if r.skip + 1 ≤ n then some (n - (r.skip + 1)) else none)
@@ -224,7 +224,7 @@ def followsIn (r : HeaderRequest) (a b : Encoded) : Except HeadersError Unit := 
   let na ← (headerNumber a.item).mapError .rlp
   let nb ← (headerNumber b.item).mapError .rlp
   -- GetBlockHeaders: the next number is the one `skip + 1` blocks on, in the order of `reverse`.
-  match r.next na with
+  match r.nextNumber na with
   -- Block numbers start at 0, so a falling answer ends at a header numbered below `skip + 1`.
   | none => throw (.pastGenesis na nb)
   | some expected => if expected ≠ nb then throw (.wrongNumber expected nb)

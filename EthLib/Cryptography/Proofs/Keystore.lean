@@ -28,7 +28,7 @@ namespace EthLib.Cryptography.Keystore
 /-- Comparing 32-byte checksums gives the same mismatch result as comparing their bytes. -/
 theorem passwordChecksum_bne_eq (key message : ByteArray) (checksum : Vector UInt8 32) :
     (passwordChecksum key message != checksum) =
-      (Hash.Sha256.hash (key.extract 16 32 ++ message) != Base.packBytes checksum) := by
+      (Hash.Sha256.hash (key.extract 16 32 ++ message) != Base.bytesOfVector checksum) := by
   change (!(passwordChecksum key message == checksum)) =
     !((passwordChecksum key message).toArray == checksum.toArray)
   rw [Vector.toArray_beq_toArray]
@@ -163,7 +163,7 @@ theorem le_size_of_deriveKey {password key : ByteArray} {kdf : Kdf}
   split at h <;> split at h
   · nomatch h
   · rw [Base.mapError_ok_iff] at h
-    rw [Hash.Pbkdf2.pbkdf2_size h]
+    rw [Hash.Pbkdf2.pbkdf2Sha256_size h]
     omega
   · nomatch h
   · rw [Base.mapError_ok_iff] at h
@@ -184,6 +184,95 @@ theorem decryptWithKey_ne_shortKey_of_deriveKey {password key : ByteArray} {kdf 
       exists_decryptWithKey_eq_ok store key (le_size_of_deriveKey hkey) (by simpa using hcheck)
     rw [hok]
     simp
+
+/-! ## Shorter derived keys -/
+
+/-- The requested key length in bytes, `dklen` in ERC-2335, "Decryption key". -/
+def Kdf.keyLength : Kdf → Nat
+  | .pbkdf2 _ length _ | .scrypt _ _ _ length _ => length
+
+/-- Change only the requested length of the derived key. -/
+def Kdf.withLength (kdf : Kdf) (length : Nat) : Kdf :=
+  match kdf with
+  | .pbkdf2 iterations _ salt => .pbkdf2 iterations length salt
+  | .scrypt n r p _ salt => .scrypt n r p length salt
+
+/-- A key of at most the original length takes no more memory in the buffer model. -/
+theorem Kdf.memory_withLength_le (kdf : Kdf) {m : Nat} (le : m ≤ kdf.keyLength) :
+    (kdf.withLength m).memory ≤ kdf.memory := by
+  -- The only buffers that change hold the whole output blocks and the key cut from them.
+  cases kdf <;> simp only [keyLength, withLength, memory] at le ⊢ <;> omega
+
+/-- A key of at most the original length needs no more modeled work, for any password size. -/
+theorem Kdf.work_withLength_le (kdf : Kdf) (password : Nat) {m : Nat} (le : m ≤ kdf.keyLength) :
+    (kdf.withLength m).work password ≤ kdf.work password := by
+  -- Each output block costs the same, and fewer bytes need no more blocks.
+  have blocks := Nat.div_le_div_right (c := 32) (Nat.add_le_add_right le 31)
+  cases kdf <;> simp only [keyLength, withLength, work, pbkdf2Blocks] at blocks ⊢
+  · exact Nat.mul_le_mul_right _ blocks
+  · exact Nat.add_le_add_left (Nat.mul_le_mul_right _ blocks) _
+
+/-- The same limits admit a key of at most the original length, at the same password size. -/
+theorem KdfLimits.admits_withLength {limits : KdfLimits} {kdf : Kdf} {password m : Nat}
+    (admitted : limits.admits password kdf = true) (le : m ≤ kdf.keyLength) :
+    limits.admits password (kdf.withLength m) = true := by
+  simp only [KdfLimits.admits, Bool.and_eq_true, decide_eq_true_eq] at admitted ⊢
+  exact ⟨Nat.le_trans (kdf.memory_withLength_le le) admitted.1,
+    Nat.le_trans (kdf.work_withLength_le password le) admitted.2⟩
+
+/-- If derivation succeeds, a length from 32 bytes to the original gives the prefix of the key. -/
+theorem deriveKey_withLength {password key : ByteArray} {kdf : Kdf} {m : Nat}
+    (derived : deriveKey password kdf = .ok key) (long : 32 ≤ m) (le : m ≤ kdf.keyLength) :
+    deriveKey password (kdf.withLength m) = .ok (key.extract 0 m) := by
+  have original := Nat.le_trans long le
+  have positive : 0 < m := by omega
+  cases kdf <;> simp only [Kdf.keyLength] at original le <;>
+    simp only [Kdf.withLength, deriveKey, Nat.not_lt.mpr long, Nat.not_lt.mpr original,
+      ↓reduceIte, Base.mapError_ok_iff] at derived ⊢
+  · exact Hash.Pbkdf2.pbkdf2Sha256_prefix derived positive le
+  · exact Hash.Scrypt.scrypt_prefix derived positive le
+
+/-- Cutting a key to at least 32 bytes leaves verification and decryption unchanged. -/
+theorem decryptWithKey_extract (store : Store) (key : ByteArray) {m : Nat} (long : 32 ≤ m) :
+    decryptWithKey store (key.extract 0 m) = decryptWithKey store key := by
+  by_cases size : 32 ≤ key.size
+  · have enough : 32 ≤ (key.extract 0 m).size := by rw [ByteArray.size_extract]; omega
+    -- ERC-2335, "Password verification", step 0: take bytes 16 through 31.
+    have checksum : passwordChecksum (key.extract 0 m) store.message =
+        passwordChecksum key store.message := by
+      simp only [passwordChecksum, ByteArray.extract_extract, Nat.zero_add, Nat.min_eq_left long]
+    -- ERC-2335, "Secret decryption": AES-128 uses bytes 0 through 15.
+    have same : aesKey (key.extract 0 m) enough = aesKey key size := by
+      ext i hi
+      simp only [aesKey, Vector.getElem_ofFn, ByteArray.getElem_extract, Nat.zero_add]
+    simp only [decryptWithKey, dite_eq_left enough, dite_eq_left size, checksum, same]
+  · -- A key shorter than 32 bytes is shorter than `m`, so the cut keeps all of it.
+    have whole : key.extract 0 m = key := ByteArray.ext <| by
+      rw [ByteArray.data_extract]
+      exact Array.extract_eq_self_of_le (by simp; omega)
+    rw [whole]
+
+/-- Lowering the derived key length to at least 32 bytes keeps the secret under the same limits. -/
+theorem decryptStore_withLength {limits : KdfLimits} {store : Store} {password : String}
+    {secret : ByteArray} {m : Nat} (decrypted : decryptStore limits store password = .ok secret)
+    (long : 32 ≤ m) (le : m ≤ store.kdf.keyLength) :
+    decryptStore limits { store with kdf := store.kdf.withLength m } password = .ok secret := by
+  -- Both checks passed, first for an empty password and then for the prepared password.
+  cases fits : limits.admits 0 store.kdf with
+  | false => rw [decryptStore_of_not_admits_empty _ _ _ fits] at decrypted; cases decrypted
+  | true =>
+    cases admitted : limits.admits (passwordBytes password).size store.kdf with
+    | false => rw [decryptStore_of_not_admits _ _ _ fits admitted] at decrypted; cases decrypted
+    | true =>
+      simp only [decryptStore, fits, ↓reduceIte, admitted, Base.bind_ok_iff] at decrypted
+      obtain ⟨key, derived, ok⟩ := decrypted
+      -- Verification and decryption do not read the key derivation.
+      have kdf : ∀ k, decryptWithKey { store with kdf := store.kdf.withLength m } k =
+          decryptWithKey store k := fun _ => rfl
+      -- The limit checks still pass, and the shorter key keeps both slices.
+      simpa [decryptStore, kdf, KdfLimits.admits_withLength fits le,
+        KdfLimits.admits_withLength admitted le, deriveKey_withLength derived long le,
+        Base.ok_bind, decryptWithKey_extract _ _ long] using ok
 
 /-! ## CTR undoes itself -/
 
@@ -261,43 +350,43 @@ theorem readKdf_eq_error_of_unsupported {value : Lean.Json} {name : String}
 
 ERC-2335 fixes the version at 4 under "Version". -/
 theorem readStore_eq_error_of_version_ne {value json : Lean.Json} {version : Nat}
-    (hf : field "keystore" value "version" = .ok json)
-    (hn : number "version" json = .ok version) (hv : version ≠ 4) :
+    (hf : readField "keystore" value "version" = .ok json)
+    (hn : readNat "version" json = .ok version) (hv : version ≠ 4) :
     readStore value = .error (.unsupportedVersion version) := by
   simp [readStore, hf, hn, hv, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
 /-! ## Writing a keystore -/
 
 /-- A string reads as its own text. -/
-theorem string_str (what text : String) : string what (.str text) = .ok text := by
-  rw [string, Base.Toolchain.Json.getStr?_eq]
+theorem readString_str (what text : String) : readString what (.str text) = .ok text := by
+  rw [readString, Base.Toolchain.Json.getStr?_eq]
   rfl
 
 /-- Bytes written as hex digits read back as themselves. -/
-theorem bytes_hexText (what : String) (data : List UInt8) :
-    bytes what (.str (hexText data)) = .ok ⟨data.toArray⟩ := by
+theorem readHexBytes_hexText (what : String) (data : List UInt8) :
+    readHexBytes what (.str (hexText data)) = .ok ⟨data.toArray⟩ := by
   -- Two digits per byte, so the number of digits is even.
   have even := Base.length_flatMap_byteHexDigits data
-  simp only [bytes, string_str, hexText, bind, Except.bind, String.toList_ofList, even,
+  simp only [readHexBytes, readString_str, hexText, bind, Except.bind, String.toList_ofList, even,
     Nat.mul_mod_right, Base.hexBytes?_flatMap]
   rfl
 
 /-- Bytes of a fixed size written as hex digits read back as themselves. -/
-theorem fixed_hexText (what : String) {n : Nat} (data : Vector UInt8 n) :
-    fixed what n (.str (hexText data.toList)) = .ok data := by
-  simp only [fixed, bytes_hexText, bind, Except.bind, Base.exactBytes, Vector.toArray_toList,
-    Base.exactArray_toArray]
+theorem readFixedBytes_hexText (what : String) {n : Nat} (data : Vector UInt8 n) :
+    readFixedBytes what n (.str (hexText data.toList)) = .ok data := by
+  simp only [readFixedBytes, readHexBytes_hexText, bind, Except.bind, Base.exactBytes,
+    Vector.toArray_toList, Base.exactArray_toArray]
 
 /-- A natural number written as JSON reads back as itself. -/
-theorem number_toJson (what : String) (n : Nat) : number what (Lean.toJson n) = .ok n := by
-  rw [number, Base.Toolchain.Json.getNat?_eq]
+theorem readNat_toJson (what : String) (n : Nat) : readNat what (Lean.toJson n) = .ok n := by
+  rw [readNat, Base.Toolchain.Json.getNat?_eq]
   rfl
 
 /-- A field written once into an object reads back as its value. -/
-theorem field_mkObj {what name : String} {pairs : List (String × Lean.Json)} {value : Lean.Json}
+theorem readField_mkObj {what name : String} {pairs : List (String × Lean.Json)} {value : Lean.Json}
     (distinct : pairs.Pairwise fun a b => a.1 ≠ b.1) (member : (name, value) ∈ pairs) :
-    field what (Lean.Json.mkObj pairs) name = .ok value := by
-  rw [field, Base.Json.getObjVal?_mkObj distinct member]
+    readField what (Lean.Json.mkObj pairs) name = .ok value := by
+  rw [readField, Base.Json.getObjVal?_mkObj distinct member]
   rfl
 
 /-- A module reads back as its function, its parameters and its message. -/
@@ -305,7 +394,7 @@ theorem moduleFields_moduleJson (what function : String) (params : List (String 
     (message : String) :
     moduleFields what (moduleJson function params message) =
       .ok (function, Lean.Json.mkObj params, .str message) := by
-  simp [moduleFields, moduleJson, field_mkObj, string_str, object, bind, Except.bind]
+  simp [moduleFields, moduleJson, readField_mkObj, readString_str, requireObject, bind, Except.bind]
   rw [Base.Toolchain.Json.mkObj_eq, Base.Toolchain.Json.getObj?_eq]
   rfl
 
@@ -317,12 +406,13 @@ theorem readKdf_toJson {kdf : Kdf} {password key : ByteArray}
   cases kdf with
   | pbkdf2 iterations length salt =>
     have long : ¬ length < 32 := fun short => by simp [deriveKey, short] at derived
-    simp [readKdf, Kdf.toJson, moduleFields_moduleJson, field_mkObj, number_toJson, string_str,
-      bytes_hexText, long, bind, Except.bind, pure, Except.pure, Base.toList_eq_data_toList]
+    simp [readKdf, Kdf.toJson, moduleFields_moduleJson, readField_mkObj, readNat_toJson,
+      readString_str, readHexBytes_hexText, long, bind, Except.bind, pure, Except.pure,
+      Base.toList_eq_data_toList]
   | scrypt n r p length salt =>
     have long : ¬ length < 32 := fun short => by simp [deriveKey, short] at derived
-    simp [readKdf, Kdf.toJson, moduleFields_moduleJson, field_mkObj, number_toJson, bytes_hexText,
-      long, bind, Except.bind, pure, Except.pure, Base.toList_eq_data_toList]
+    simp [readKdf, Kdf.toJson, moduleFields_moduleJson, readField_mkObj, readNat_toJson,
+      readHexBytes_hexText, long, bind, Except.bind, pure, Except.pure, Base.toList_eq_data_toList]
 
 /-- A UUID written in its text form reads back as itself. -/
 theorem readUuid_uuidText (uuid : Vector UInt8 16) :
@@ -339,19 +429,19 @@ theorem readUuid_uuidText (uuid : Vector UInt8 16) :
     rw [← bytes, Base.hexBytes?_flatMap]
     rfl
   simp [List.ofFn_succ, digits] at read
-  simp [readUuid, uuidText, hexText, bytes, List.ofFn_succ, string_str, bind, Except.bind,
+  simp [readUuid, uuidText, hexText, bytes, List.ofFn_succ, readString_str, bind, Except.bind,
     digits, uuidHyphens, read, Base.exactBytes]
 
 /-- A written path reads back as itself, and the empty string as no path. -/
 theorem readPath_elim (path : Option Bls.KeyPath.Path) :
     readPath (.str (path.elim "" Bls.KeyPath.Path.toString)) = .ok path := by
   cases path with
-  | none => simp [readPath, string_str, bind, Except.bind, pure, Except.pure]
+  | none => simp [readPath, readString_str, bind, Except.bind, pure, Except.pure]
   | some path =>
     -- A written path starts with `m/`, so it is never the empty string.
     have written : path.toString ≠ "" := by
       simp [Bls.KeyPath.Path.toString]
-    simp [readPath, string_str, written, Bls.KeyPath.parsePath_toString, bind, Except.bind,
+    simp [readPath, readString_str, written, Bls.KeyPath.parsePath_toString, bind, Except.bind,
       pure, Except.pure]
 
 /-- The metadata fields, beside the cryptographic modules, read back as the metadata. -/
@@ -360,9 +450,10 @@ theorem readMetadata_mkObj (crypto : Lean.Json) (metadata : Metadata) :
   -- Each optional field is present or absent, which fixes the names that the object holds.
   obtain ⟨path, uuid, pubkey, description⟩ := metadata
   cases pubkey <;> cases description <;>
-    simp [readMetadata, Metadata.fields, field_mkObj, readPath_elim, readUuid_uuidText,
-      optionalField, Base.Json.getObjVal?_mkObj, Base.Json.getObjVal?_mkObj_of_not_mem,
-      string_str, fixed_hexText, bind, Except.bind, pure, Except.pure, Functor.map, Except.map]
+    simp [readMetadata, Metadata.fields, readField_mkObj, readPath_elim, readUuid_uuidText,
+      readOptionalField, Base.Json.getObjVal?_mkObj, Base.Json.getObjVal?_mkObj_of_not_mem,
+      readString_str, readFixedBytes_hexText, bind, Except.bind, pure, Except.pure, Functor.map,
+      Except.map]
 
 /-- The document that encryption builds reads back as the store it describes. -/
 theorem readStore_mkObj {kdf : Kdf} {password key : ByteArray}
@@ -383,8 +474,8 @@ theorem readStore_mkObj {kdf : Kdf} {password key : ByteArray}
   -- Each optional field is present or absent, which fixes the names that the object holds.
   cases pubkey <;> cases description <;>
     simp [Metadata.fields, Base.toList_eq_data_toList] at read <;>
-    simp [readStore, Metadata.fields, field_mkObj, number_toJson, read,
-      readKdf_toJson derived, moduleFields_moduleJson, fixed_hexText, bytes_hexText,
+    simp [readStore, Metadata.fields, readField_mkObj, readNat_toJson, read,
+      readKdf_toJson derived, moduleFields_moduleJson, readFixedBytes_hexText, readHexBytes_hexText,
       Base.toList_eq_data_toList, bind, Except.bind, pure, Except.pure]
 
 /-- What encryption writes, read back: the derived key and the store with its ciphertext. -/
@@ -446,5 +537,14 @@ theorem checkPubkey_of_pubkey_eq_none {secret : ByteArray} {metadata : Metadata}
     (absent : metadata.pubkey = none) : checkPubkey secret metadata = false := by
   unfold checkPubkey
   rw [absent]
+
+/-- For a BLS secret key, the check passes exactly when the field holds its public key. -/
+theorem checkPubkey_eq_true_iff {secret : ByteArray} {metadata : Metadata}
+    {key : Bls.Signatures.SecretKey}
+    (secretKey : Bls.Signatures.SecretKey.fromBytes secret = .ok key) :
+    checkPubkey secret metadata = true ↔ metadata.pubkey = some (Bls.Signatures.skToPk key) := by
+  unfold checkPubkey
+  rw [secretKey]
+  cases metadata.pubkey <;> simp
 
 end EthLib.Cryptography.Keystore

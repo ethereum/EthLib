@@ -157,22 +157,11 @@ theorem ecpairing_eq_ok_iff (fork : Fork) (data : ByteArray) (gas : Nat) (out : 
   by_cases hsize : data.size % 192 ≠ 0
   · simp [ecpairing_invalidInputLength (Nat.not_lt.mp hgas) hsize, hsize]
   · have hwhole : data.size % 192 = 0 := Decidable.not_not.mp hsize
-    simp only [ecpairing, hgas, hsize, bind, Except.bind, pure, Except.pure, ↓reduceIte]
-    cases h : (List.range (data.size / 192)).mapM (decodePair data) with
-    | error e =>
-      constructor
-      · intro hok
-        cases hok
-      · rintro ⟨_, _, _, hpairs, _⟩
-        cases hpairs
-    | ok pairs =>
-      constructor
-      · intro hok
-        cases hok
-        exact ⟨Nat.not_lt.mp hgas, hwhole, pairs, rfl, rfl⟩
-      · rintro ⟨_, _, _, hpairs, rfl⟩
-        cases hpairs
-        rfl
+    -- With both guards passed, one bind is left, so the output follows from the pairs that decode.
+    simp only [ecpairing, hgas, hwhole, ne_eq, not_true_eq_false, ↓reduceIte, bind_ok_iff, pure,
+      Except.pure, Except.ok.injEq, Nat.not_lt.mp hgas, true_and]
+    -- Turn the output equation around to match the statement.
+    exact ⟨fun ⟨pairs, h, e⟩ => ⟨pairs, h, e.symm⟩, fun ⟨pairs, h, e⟩ => ⟨pairs, h, e.symm⟩⟩
 
 /-- Every output of ECPAIRING is the word 0 or 1. -/
 theorem ecpairing_ok {fork : Fork} {data : ByteArray} {gas : Nat} {out : ByteArray}

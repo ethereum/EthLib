@@ -164,22 +164,6 @@ theorem size_logOpStep_mod {op : Op}
 /-! ## Execution from the stack operands -/
 
 omit [GasMeter Meter] in
-private theorem popWord_of_cons {evm : Evm fork Meter} {word : U256} {rest : List U256}
-    (stack : evm.stack.val = word :: rest) :
-    popWord evm = .ok (word, { evm with stack := ⟨rest, by
-      have bounded := evm.stack.property
-      rw [stack, List.length_cons] at bounded
-      omega⟩ }) := by
-  have full : evm.stack = ⟨word :: rest, stack ▸ evm.stack.property⟩ := Subtype.ext stack
-  simp [popWord, full, Stack.pop, bind, Except.bind, pure, Except.pure]
-
-omit [GasMeter Meter] in
-private theorem popWord_of_nil {evm : Evm fork Meter} (stack : evm.stack.val = []) :
-    popWord evm = .error .stackUnderflow := by
-  have empty : evm.stack = ⟨[], stack ▸ evm.stack.property⟩ := Subtype.ext stack
-  simp [popWord, empty, Stack.pop, bind, Except.bind]
-
-omit [GasMeter Meter] in
 /-- The pops of the topics take the words on top of the stack, in order, as the topics. -/
 theorem popTopics_append {evm : Evm fork Meter} {words rest : List U256}
     (h : evm.stack.val = words ++ rest) :

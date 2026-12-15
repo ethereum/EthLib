@@ -128,8 +128,8 @@ theorem Genesis.hysteresis {g : ForkedBeaconState preset} (genesis : Genesis con
     exact kept position (activateAtGenesis_roundedAt step).1 validator balance found read
   -- At Phase 0, the largest effective balance is the same for every validator.
   have largest (validator : Validator) :
-      withdrawalMaxEffectiveBalance preset g.fork validator = preset.MAX_EFFECTIVE_BALANCE := by
-    simp only [withdrawalMaxEffectiveBalance, phase0]
+      maxEffectiveBalanceAtFork preset g.fork validator = preset.MAX_EFFECTIVE_BALANCE := by
+    simp only [maxEffectiveBalanceAtFork, phase0]
     rfl
   rw [stateEq]
   exact ⟨fun position validator balance found read below =>
@@ -193,15 +193,10 @@ private theorem active_of_getUnslashedAttestingIndices {state : BeaconState pres
     (listed : getUnslashedAttestingIndices config state attestations = .ok attesters) :
     ∀ index ∈ attesters, isActiveAt state (getPreviousEpoch state) index.toNat = true := by
   intro index member
-  unfold getUnslashedAttestingIndices at listed
-  obtain ⟨signers, signersOk, among⟩ := bind_ok_iff.mp listed
-  unfold unslashedAmong at among
-  have inSet := mem_of_filterM_ok among member
-  rw [mem_sortedSet] at inSet
-  obtain ⟨list, held, signed⟩ := List.mem_flatten.mp inSet
-  obtain ⟨attestation, pending, ok⟩ := mapM_ok_mem signersOk list held
+  obtain ⟨⟨attestation, pending, signers, ok, signed⟩, -⟩ :=
+    mem_getUnslashedAttestingIndices listed member
   have recent : attestation ∈ recentPending state before false := by
-    simpa [recentPending] using sub attestation (Array.mem_toList_iff.mp pending)
+    simpa [recentPending] using sub attestation pending
   simpa using wellFormed.signer_active before recent ok signed
 
 /-- Before Altair, the end of an epoch raises a balance by at most its credit and an includer share.

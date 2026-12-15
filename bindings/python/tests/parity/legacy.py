@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from archives import MismatchError
 from ethlib import JsonValue
 from ethlib.cryptography.keccak import keccak256
 from ethlib.errors import BlockError
@@ -46,6 +47,12 @@ HEADER_ERRORS = {
 # The code of an ommer that is not a valid header, and of an ommer whose number is out of range.
 INVALID_OMMER_HEADER = 234
 OMMER_NUMBER_OUT_OF_RANGE = 232
+
+# The code of a block whose gas used differs from that of its header.
+WRONG_GAS_USED = 244
+
+# The index of the gas limit among the fields of a header.
+GAS_LIMIT = 9
 
 # The header errors that each exception names, in the header of the block or of one of its ommers.
 # A zero gas limit is also below the gas used, which the header check tests first.
@@ -220,6 +227,10 @@ def _header_error(
     # The header of the block is valid, so the exception names an ommer.
     with pytest.raises(BlockError) as error:
         validate_ommers(chain_forks(network), recent(chain, parent), block.block, sealed(test))
+        if expected == "InvalidGasLimit":
+            # Both the header and the ommers passed.
+            limit = as_int(as_list(rlp.decode(block.header))[GAS_LIMIT])
+            raise MismatchError(f"header accepted gas limit {limit}")
     message = str(error.value)
     if error.value.code == OMMER_NUMBER_OUT_OF_RANGE:
         # An ommer numbered 0 or not below the block fails before its header is read.
@@ -744,9 +755,19 @@ def run_blockchain(root: Path, case: Case, *, transition: BlockTransition = adva
         if expected is not None:
             with pytest.raises(BlockError) as error:
                 blocks.state_transition(config, state, recent_blocks, fork, raw, sealed(test))
+                if expected == "InvalidGasLimit":
+                    raise MismatchError(f"block accepted gas limit {as_int(header[GAS_LIMIT])}")
             assert names(expected, str(error.value)), (expected, str(error.value))
             continue
-        state = transition(config, state, recent_blocks, fork, raw, sealed(test), receipts(entry))
+        try:
+            state = transition(
+                config, state, recent_blocks, fork, raw, sealed(test), receipts(entry)
+            )
+        except BlockError as error:
+            # A valid block whose gas used differs from its header is a difference, not a crash.
+            if error.code == WRONG_GAS_USED:
+                raise MismatchError(str(error)) from error
+            raise
         block_hash = keccak256(rlp.encode(header))
         recent_blocks = recent_blocks + [
             (fork, rlp.encode(header), [rlp.encode(o) for o in ommers])

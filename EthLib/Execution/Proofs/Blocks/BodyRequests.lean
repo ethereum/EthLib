@@ -6,7 +6,9 @@ public import EthLib.Execution.Proofs.Blocks.Transition
 /-!
 # Proofs: the requests a block body produces
 
-Each has data, and from Glamsterdam up to Hegotá none is an EIP-8483 registration.
+Each holds its type byte and at least one byte of data.
+
+From Glamsterdam up to Hegotá, none is an EIP-8483 registration.
 -/
 
 public section

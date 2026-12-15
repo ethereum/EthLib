@@ -90,12 +90,12 @@ theorem Fin.inverse_map {m : Nat} [NeZero m] [Fact m.Prime] (f : Fin m → ZMod 
   rw [hf, hf, Fin.inverse_val]
 
 /-- The checked candidate is the Euclidean inverse, whatever the candidate. -/
-theorem SafeGcd.check_eq {m : Nat} [NeZero m] [Fact m.Prime] (c : Option Nat) (a : Fin m) :
-    SafeGcd.check c a = Fin.inverse a := by
+theorem SafeGcd.checkedInverse_eq {m : Nat} [NeZero m] [Fact m.Prime] (c : Option Nat) (a : Fin m) :
+    SafeGcd.checkedInverse c a = Fin.inverse a := by
   cases c with
   | none => rfl
   | some c =>
-    simp only [SafeGcd.check]
+    simp only [SafeGcd.checkedInverse]
     split
     · rename_i h
       -- `c a = 1` in the field, so `c` is the inverse of `a`.
@@ -111,6 +111,6 @@ theorem SafeGcd.check_eq {m : Nat} [NeZero m] [Fact m.Prime] (c : Option Nat) (a
 /-- For a prime `m`, the inverse by divsteps is the Euclidean inverse, for every input. -/
 theorem SafeGcd.inverseFin_eq {m : Nat} [NeZero m] [Fact m.Prime] (a : Fin m) :
     SafeGcd.inverseFin a = Fin.inverse a :=
-  SafeGcd.check_eq _ a
+  SafeGcd.checkedInverse_eq _ a
 
 end EthLib.Cryptography

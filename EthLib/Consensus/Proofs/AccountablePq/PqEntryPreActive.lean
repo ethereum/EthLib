@@ -59,7 +59,7 @@ private theorem preActiveStake_le_charges {g u : ForkedBeaconState preset}
       if (!isActiveValidator v (getCurrentEpoch u.state) &&
           decide (getCurrentEpoch u.state < v.exitEpoch)) = true then
         max (effectiveAt u i)
-          (min (actualBalanceAt u i) (withdrawalMaxEffectiveBalance preset u.fork v).toNat)
+          (min (actualBalanceAt u i) (maxEffectiveBalanceAtFork preset u.fork v).toNat)
       else 0) ?_
   simp only [Array.length_toList, Array.getElem?_toList]
   refine Finset.sum_le_sum fun i _ => ?_
@@ -102,7 +102,7 @@ private theorem charges_le_preActiveStake {g x : ForkedBeaconState preset}
       if (!isActiveValidator v (getCurrentEpoch x.state) &&
           decide (getCurrentEpoch x.state < v.exitEpoch)) = true then
         max (effectiveAt x i)
-          (min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
+          (min (actualBalanceAt x i) (maxEffectiveBalanceAtFork preset x.fork v).toNat)
       else 0).symm
   simp only [Array.length_toList, Array.getElem?_toList]
   refine Finset.sum_le_sum fun i _ => ?_

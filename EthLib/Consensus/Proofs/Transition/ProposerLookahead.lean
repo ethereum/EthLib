@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.Proposers
 public import EthLib.Consensus.Proofs.Transition.ForkBoundary
 public import EthLib.Consensus.Proofs.Transition.PayloadInputs
 public import EthLib.Consensus.Proofs.Transition.Trace
+import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 
 /-!
@@ -11,7 +12,7 @@ import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 
 From Fulu the state names the proposers of this epoch and of the next epochs of the seed lookahead.
 
-The epoch step moves each kept entry back by one epoch.
+The epoch step moves each kept entry back by one epoch, and fills the last epoch with a fresh draw.
 
 Blocks keep the lookahead, and so do the upgrades to Gloas and to Heze.
 
@@ -79,6 +80,63 @@ theorem processEpoch_proposerLookahead (fulu : .fusaka ≤ fork)
     shifted _ (by omega)]
   simp only [Vector.size, inside, ↓reduceDIte]
 
+/-- From Fulu, the epoch transition fills the last epoch of the lookahead with a fresh draw.
+
+It is what the state after it draws for the epoch `MIN_SEED_LOOKAHEAD + 1` after the current one.
+-/
+theorem processEpoch_proposerLookahead_last (fulu : .fusaka ≤ fork)
+    (computed : processEpoch config checks state = .ok after) :
+    ∃ epoch last, epoch.toNat =
+        (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 ∧
+      getBeaconProposerIndices after epoch = .ok last ∧
+      ∀ (position : Nat) (inside : position < preset.SLOTS_PER_EPOCH.toNat),
+        (after.proposerLookahead fulu)[
+          preset.MIN_SEED_LOOKAHEAD.toNat * preset.SLOTS_PER_EPOCH.toNat + position]? =
+          some last[position] := by
+  obtain ⟨-, -, -, -, -, -, -, sameSlot⟩ := processEpoch_lookahead_cut fulu computed
+  obtain ⟨drawing, looked, -, lookedOk, tail⟩ := processEpoch_cut .proposerLookahead computed
+  -- The stages after the lookahead keep the registry, the mixes and the lookahead.
+  have records := EpochTrace.records (by decide) tail
+  have kept : after.randaoMixes = looked.randaoMixes ∧
+      after.proposerLookahead = looked.proposerLookahead :=
+    tail.transport (fun a b : BeaconState preset fork =>
+        b.randaoMixes = a.randaoMixes ∧ b.proposerLookahead = a.proposerLookahead)
+      (fun _ => ⟨rfl, rfl⟩) (fun one two => ⟨two.1.trans one.1, two.2.trans one.2⟩)
+      fun _ member _ _ ok => by
+        have inputs := (EpochStage.action_cases.mp ok).payloadInputs
+          ⟨ne_of_mem_of_not_mem member (by decide), ne_of_mem_of_not_mem member (by decide)⟩
+        exact ⟨inputs.randaoMixes, inputs.proposerLookahead⟩
+  have lookedOk := EpochStage.action_cases.mp lookedOk
+  simp only [EpochStage.Edge, fulu, ↓reduceDIte] at lookedOk
+  -- The lookahead step changes only the lookahead.
+  have frame : looked.validators = drawing.validators ∧
+      looked.randaoMixes = drawing.randaoMixes ∧ looked.slot = drawing.slot := by
+    unfold processProposerLookahead at lookedOk
+    obtain ⟨_, _, rest⟩ := bind_ok_iff.mp lookedOk
+    obtain ⟨_, _, done⟩ := bind_ok_iff.mp rest
+    cases done
+    exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨epoch, last, counted, drawn, shifted⟩ := processProposerLookahead_spec lookedOk
+  have epochs : (getCurrentEpoch drawing).toNat = (getCurrentEpoch state).toNat := by
+    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, ← frame.2.2, ← records.2.2.2.2, sameSlot]
+  refine ⟨epoch, last, by omega, ?_, fun position inside => ?_⟩
+  · rw [getBeaconProposerIndices_eq_of_eq epoch (congrArg (·.data) (records.1.trans frame.1))
+      (congrArg (·.elements) (kept.1.trans frame.2.1))]
+    exact drawn
+  · have room : preset.MIN_SEED_LOOKAHEAD.toNat * preset.SLOTS_PER_EPOCH.toNat + position <
+        (preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat := by
+      rw [Nat.add_mul, Nat.one_mul]
+      omega
+    rw [kept.2, Vector.getElem?_eq_getElem room, shifted _ room]
+    have far : ¬preset.MIN_SEED_LOOKAHEAD.toNat * preset.SLOTS_PER_EPOCH.toNat + position +
+        preset.SLOTS_PER_EPOCH.toNat < (drawing.proposerLookahead fulu).size := by
+      simp only [Vector.size, Nat.add_mul, Nat.one_mul]
+      omega
+    simp only [far, ↓reduceDIte, Option.some.injEq]
+    congr 1
+    simp only [Vector.size, Nat.add_mul, Nat.one_mul]
+    omega
+
 /-- Two states whose lookaheads name the same proposer for each slot that both cover, from Fulu.
 
 The epoch of the second state starts no earlier than that of the first. -/
@@ -119,7 +177,7 @@ private theorem proposerLookaheadShifted_advanceSlot
   unfold ProposerLookaheadShifted
   dsimp only
   rw [startAfter, currentEpochStart, getCurrentEpoch_toNat]
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases epochedOk
   · have mod : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
       have := congrArg UInt64.toNat boundary
       simpa [UInt64.toNat_mod, run.next_toNat] using this

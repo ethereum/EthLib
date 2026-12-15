@@ -74,7 +74,7 @@ theorem daoTransfer_hasNonceOrCode {config : ChainConfig} {number : Nat}
     HasNonceOrCode (.ofBlock state) address := by
   unfold daoTransfer at h
   split at h
-  · unfold onBlock at h
+  · unfold runAsTransaction at h
     obtain ⟨tx, htx, h⟩ := bind_ok_iff.mp h
     cases h
     -- The DAO transfer moves balances only, so it keeps each nonce and each code.
@@ -121,9 +121,9 @@ theorem applyTransaction_hasNonceOrCode (hfork : .provisional ≤ fork)
     (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty)
     {address : Address} (hnc : HasNonceOrCode (.ofBlock before.block) address) :
     HasNonceOrCode (.ofBlock after.block) address := by
-  obtain ⟨included, out, -, hout, -, -, hjoin⟩ := applyTransaction_eq_ok h
-  exact hasNonceOrCode_join hjoin
-    (Transactions.processTransaction_hasNonceOrCode hfork hout nonempty hnc)
+  obtain ⟨run, rfl⟩ := applyTransaction_steps h
+  exact hasNonceOrCode_join run.bodyOk
+    (Transactions.processTransaction_hasNonceOrCode hfork run.outOk nonempty hnc)
 
 /-- A frame transaction that enters the body keeps a nonce or code.
 

@@ -319,26 +319,6 @@ theorem fastAggregateVerify_getAggregateSignature
 
 /-! ## Attesters -/
 
-/-- The attesters of a committee are its members whose bit is set, from the offset. -/
-theorem mem_committeeAttesters_iff {bits : Array Bool} {offset : Nat}
-    {committee : Array ValidatorIndex} {attesters : List ValidatorIndex}
-    (computed : committeeAttesters bits offset committee = .ok attesters)
-    {validatorIndex : ValidatorIndex} :
-    validatorIndex ∈ attesters ↔ ∃ (seat : Nat) (inside : seat < committee.size),
-      committee[seat] = validatorIndex ∧ bits.getD (offset + seat) false = true := by
-  unfold committeeAttesters at computed
-  split at computed
-  · cases computed
-  cases computed
-  simp only [List.mem_filterMap, Option.ite_none_right_eq_some, Option.some.injEq,
-    List.mem_zipIdx_iff_getElem?, Prod.exists]
-  constructor
-  · rintro ⟨member, seat, found, set, rfl⟩
-    obtain ⟨inside, read⟩ := List.getElem?_eq_some_iff.mp found
-    exact ⟨seat, by simpa using inside, by simpa using read, set⟩
-  · rintro ⟨seat, inside, rfl, set⟩
-    exact ⟨_, seat, by simp [inside], set, rfl⟩
-
 /-- The attesters of a committee have a value when the bits have the size of the committee. -/
 theorem committeeAttesters_ok {bits : Array Bool} {committee : Array ValidatorIndex}
     (sized : bits.size = committee.size) :

@@ -197,18 +197,10 @@ theorem uncles_blockJson {r : BlockRecord} {full : Bool} {j : Lean.Json}
 private theorem encode_of_mem_list {items : List Serialization.Rlp.Item} {e : ByteArray}
     (h : Serialization.Rlp.encode (.list items) = .ok e) :
     ∀ x ∈ items, ∃ e', Serialization.Rlp.encode x = .ok e' := by
-  obtain ⟨payload, -, hjoin, -, -⟩ := Serialization.Rlp.encode_list_ok items e h
-  clear h
-  induction items generalizing payload with
-  | nil => simp
-  | cons item rest ih =>
-    rw [Serialization.Rlp.joinEncodings_cons] at hjoin
-    obtain ⟨head, hhead, hjoin⟩ := EthLib.Base.bind_ok_iff.mp hjoin
-    obtain ⟨tail, htail, -⟩ := EthLib.Base.bind_ok_iff.mp hjoin
-    intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact ⟨head, hhead⟩
-    · exact ih tail htail x hx
+  intro x hx
+  -- The size bound that comes with each item is not needed here.
+  obtain ⟨bytes, hencode, -⟩ := (Serialization.Rlp.encode_list_size_gt items e h).2 x hx
+  exact ⟨bytes, hencode⟩
 
 /-- A transaction whose item in a body has an RLP form has bytes. -/
 private theorem encodeTransaction_of_bodyItem {tx : Transaction} {item : Serialization.Rlp.Item}
@@ -331,8 +323,8 @@ theorem Valid.exists_recoverSender {v : ChainView} {checkSeal : Bool}
   obtain ⟨_, _, _, _, _, -, -, -, -, hnext⟩ :=
     hv.applyTransaction_at hi (index := index) (by rw [List.getElem?_eq_getElem hlt, hget])
       regular
-  obtain ⟨inc, -, hinc, -⟩ := Blocks.applyTransaction_eq_ok hnext
-  obtain ⟨run, -⟩ := checkInclusion_steps hinc
+  obtain ⟨txRun, -⟩ := Blocks.applyTransaction_steps hnext
+  obtain ⟨run, -⟩ := checkInclusion_steps txRun.includedOk
   exact ⟨run.sender, run.senderOk⟩
 
 /-- Each frame transaction of a canonical block after the lowest has a signature hash.

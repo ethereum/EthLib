@@ -218,7 +218,7 @@ def headEvent (config : Config) (store : Store preset)
            epochTransition := computeEpochAtSlot preset previousSlot != epoch,
            currentEpochDependentRoot := current, nextEpochDependentRoot := next,
            -- The source: whether the head node, with its payload status, is optimistic.
-           executionOptimistic := isNodeExecutionOptimistic optimistic head }
+           executionOptimistic := isNodeExecutionOptimistic config optimistic head }
 
 /-- Whether a head event follows a change of the head. -/
 def headChanged (before after : ForkChoiceNode) : Bool :=
@@ -268,7 +268,7 @@ def chainEvents (config : Config) (optimistic : OptimisticStore preset fork) (ge
         -- The epoch of the slot of the new head.
         epoch := computeEpochAtSlot preset newBlock.slot,
         -- The source: whether the new head node is optimistic.
-        executionOptimistic := isNodeExecutionOptimistic optimistic newHead }]
+        executionOptimistic := isNodeExecutionOptimistic config optimistic newHead }]
   -- The source: an update of the finalized checkpoint gives a finalized checkpoint event.
   if before.finalizedCheckpoint ≠ after.finalizedCheckpoint then
     let checkpoint := after.finalizedCheckpoint
@@ -278,7 +278,7 @@ def chainEvents (config : Config) (optimistic : OptimisticStore preset fork) (ge
     -- EthLib's choice: a checkpoint resolves to the pending node of its block.
     events := events ++ [.finalizedCheckpoint {
       block := checkpoint.root, state := block.stateRoot, epoch := checkpoint.epoch,
-      executionOptimistic := isExecutionOptimistic optimistic checkpoint.root }]
+      executionOptimistic := isExecutionOptimistic config optimistic checkpoint.root }]
   return events
 
 /-- The event of one run of the fast confirmation rule, from its store after the run. -/

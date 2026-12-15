@@ -4,6 +4,7 @@
  * per-domain wrappers.
  */
 #include "wrappers.h"
+#include "constructor_tags.h"
 #include "docstrings.h"
 
 /* ---- Spec sizes (populated in `PyInit__native`) ---------------------- */
@@ -20,6 +21,7 @@ size_t FIELD_ELEMENTS_PER_CELL;
 size_t BYTES_PER_CELL;
 size_t CELLS_PER_EXT_BLOB;
 
+size_t KECCAK_STATE_SIZE;
 size_t ENR_MAX_RECORD_SIZE;
 size_t RLPX_SECRETS_SIZE;
 size_t REQRESP_MAX_ERROR_MESSAGE_SIZE;
@@ -110,6 +112,7 @@ PyObject* RPC_ERROR;
 
 /* ---- Lean externs: size accessors ------------------------------------ */
 
+extern uint64_t eth_keccak_const_state_size(lean_object* unit);
 extern uint64_t eth_pbkdf2_const_hash_len(lean_object* unit);
 extern uint64_t eth_scrypt_const_salsa_block_size(lean_object* unit);
 extern uint64_t eth_scrypt_const_block_size(lean_object* unit);
@@ -270,20 +273,13 @@ mk_bytearray_array(
   return arr;
 }
 
-/* Raise the error of a failed result, and free the result.
- *
- * The error is the pair of a `UInt32` code and a `String` message.
- *
- * `Prod` is polymorphic, so the code is boxed. */
+/* Raise the error of a failed result, and free the result. */
 void
 raise_lean_error(
   lean_object* result,
   PyObject* error_class
 ) {
-  lean_object* pair = lean_ctor_get(result, 0);
-  uint32_t code = lean_unbox_uint32(lean_ctor_get(pair, 0));
-  const char* message = lean_string_cstr(lean_ctor_get(pair, 1));
-  PyObject* exc = PyObject_CallFunction(error_class, "Is", (unsigned int) code, message);
+  PyObject* exc = failure_to_py(lean_ctor_get(result, 0), error_class);
   if (exc) {
     PyErr_SetObject(error_class, exc);
     Py_DECREF(exc);
@@ -291,12 +287,11 @@ raise_lean_error(
   lean_dec(result);
 }
 
-/* `Except.error` is the first constructor of `Except`, so its tag is 0. */
 static int
 is_error(
   lean_object* result
 ) {
-  return lean_obj_tag(result) == 0;
+  return lean_obj_tag(result) == ETH_EXCEPT_ERROR;
 }
 
 /* The value of `Except.ok` is borrowed, so only the result is freed. */
@@ -407,6 +402,22 @@ parse_uint64(
     return -1;
   }
   *out = (uint64_t) value;
+  return 0;
+}
+
+/* Copy the Python `bytes` object `obj` into a Lean `ByteArray`.
+ * Returns 0, or 1 with a TypeError that names `name`. */
+int
+parse_bytes(
+  PyObject* obj,
+  const char* name,
+  lean_object** out
+) {
+  if (!PyBytes_Check(obj)) {
+    PyErr_Format(PyExc_TypeError, "%s must be bytes", name);
+    return 1;
+  }
+  *out = mk_bytearray((const uint8_t*) PyBytes_AS_STRING(obj), (size_t) PyBytes_GET_SIZE(obj));
   return 0;
 }
 
@@ -538,6 +549,7 @@ static PyMethodDef methods[] = {
   {"trie_hex_prefix", py_trie_hex_prefix, METH_VARARGS, DOC_trie_hex_prefix},
   {"trie_verify_range", py_trie_verify_range, METH_VARARGS, DOC_trie_verify_range},
   {"trie_verify_account_proof", py_trie_verify_account_proof, METH_VARARGS, DOC_trie_verify_account_proof},
+  {"trie_verify_account_proof_for", py_trie_verify_account_proof_for, METH_VARARGS, DOC_trie_verify_account_proof_for},
   {"crc32", py_crc32, METH_VARARGS, DOC_crc32},
   {"crc32_number", py_crc32_number, METH_VARARGS, DOC_crc32_number},
   {"crc32c", py_crc32c, METH_VARARGS, DOC_crc32c},
@@ -633,6 +645,8 @@ static PyMethodDef methods[] = {
   {"consensus_config", py_consensus_config, METH_VARARGS, DOC_consensus_config},
   {"consensus_parameters", py_consensus_parameters, METH_VARARGS, DOC_consensus_parameters},
   {"consensus_get_custody_groups", py_consensus_get_custody_groups, METH_VARARGS, DOC_consensus_get_custody_groups},
+  {"consensus_get_sampling_columns", py_consensus_get_sampling_columns, METH_VARARGS,
+   DOC_consensus_get_sampling_columns},
   {"consensus_compute_columns_for_custody_group", py_consensus_compute_columns_for_custody_group,
    METH_VARARGS, DOC_consensus_compute_columns_for_custody_group},
   {"consensus_get_custody_column_bits", py_consensus_get_custody_column_bits, METH_VARARGS,
@@ -865,6 +879,8 @@ static PyMethodDef methods[] = {
   {"consensus_state_transitions_across", py_consensus_state_transitions_across, METH_VARARGS,
    DOC_consensus_state_transitions_across},
   {"consensus_fork_choice", py_consensus_fork_choice, METH_VARARGS, DOC_consensus_fork_choice},
+  {"consensus_fork_choice_with_sampling", py_consensus_fork_choice_with_sampling, METH_VARARGS,
+   DOC_consensus_fork_choice_with_sampling},
   {"consensus_gossip_validation", py_consensus_gossip_validation, METH_VARARGS,
     DOC_consensus_gossip_validation},
   {"consensus_api_post", py_consensus_api_post, METH_VARARGS,
@@ -1445,6 +1461,7 @@ PyInit__native(void) {
     SECP256R1_PUBLIC_KEY_LEN = (size_t) eth_secp256r1_const_public_key_len(lean_box(0));
     SECP256R1_HASH_LEN       = (size_t) eth_secp256r1_const_hash_len(lean_box(0));
     SECP256R1_SIGNATURE_LEN  = (size_t) eth_secp256r1_const_signature_len(lean_box(0));
+    KECCAK_STATE_SIZE       = (size_t) eth_keccak_const_state_size(lean_box(0));
     ENR_MAX_RECORD_SIZE     = (size_t) eth_enr_const_max_record_size(lean_box(0));
     RLPX_SECRETS_SIZE       = (size_t) eth_rlpx_const_secrets_size(lean_box(0));
     REQRESP_MAX_ERROR_MESSAGE_SIZE = (size_t) eth_reqresp_const_max_error_message_size(lean_box(0));
@@ -1506,5 +1523,9 @@ PyInit__native(void) {
     return NULL;
   }
 #endif
+  if (PyModule_AddIntConstant(m, "KECCAK_STATE_SIZE", (long) KECCAK_STATE_SIZE) < 0) {
+    Py_DECREF(m);
+    return NULL;
+  }
   return m;
 }

@@ -42,7 +42,7 @@ def signedStatic (staticKey : Key) : ByteArray :=
   -- The UTF-8 string `noise-libp2p-static-key:`, then the static public key.
   --
   -- That key is encoded by RFC 7748 §5, as its 32 bytes.
-  "noise-libp2p-static-key:".toUTF8 ++ EthLib.Base.packBytes staticKey
+  "noise-libp2p-static-key:".toUTF8 ++ EthLib.Base.bytesOfVector staticKey
 
 /-- Serialize the payload, from the section The libp2p Handshake Payload of noise-libp2p. -/
 def encodePayload (p : Payload) : Except NoiseError ByteArray := do

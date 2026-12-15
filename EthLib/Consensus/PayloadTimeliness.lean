@@ -92,9 +92,11 @@ A candidate may be drawn more than once.
 
 There must be at least one candidate, and each must name a validator.
 
-A shuffled draw takes the shuffled position of its candidate, which has no value above `2^40`.
+A shuffled draw hashes a 4-byte bucket number and a 1-byte round number in each round.
 
-So a shuffled selection fails for more than `2^40` candidates, before its first draw. -/
+So a shuffled selection of at least one member fails before its first draw in two cases.
+
+It fails for more than `2^40` candidates with a round, or for more than 256 rounds. -/
 def computeBalanceWeightedSelection (state : BeaconState preset fork)
     (indices : Array ValidatorIndex) (seed : Bytes32) (size : UInt64) (shuffleIndices : Bool) :
     Except AccessorError (Vector ValidatorIndex size.toNat) := do
@@ -103,8 +105,12 @@ def computeBalanceWeightedSelection (state : BeaconState preset fork)
   unless indices.size < 2 ^ 64 do throw (.arith .overflow)
   -- The effective balance of each candidate.
   let balances ← indices.mapM fun index => return (← getValidator state index).effectiveBalance
-  if shuffleIndices ∧ size ≠ 0 ∧ 2 ^ 40 < indices.size then
+  -- A shuffled draw needs at most `2^40` candidates when a round runs, for 4-byte bucket numbers.
+  if shuffleIndices ∧ size ≠ 0 ∧ preset.SHUFFLE_ROUND_COUNT ≠ 0 ∧ 2 ^ 40 < indices.size then
     throw (.shuffle (.countTooLarge indices.size.toUInt64))
+  -- A shuffled draw needs at most 256 rounds, so that each round number fits in one byte.
+  if shuffleIndices ∧ size ≠ 0 ∧ 256 < preset.SHUFFLE_ROUND_COUNT.toNat then
+    throw (.shuffle (.roundCountTooLarge preset.SHUFFLE_ROUND_COUNT))
   -- Each draw shuffles only its own position, so a draw costs the same at any count.
   --
   -- The pivots depend only on the seed and the count, so the draws share them.
@@ -316,7 +322,7 @@ def isValidIndexedPayloadAttestation (config : Config) (checks : SignatureChecks
   let domain ← liftAccessor (getDomain config state DOMAIN_PTC_ATTESTER
     (some (computeEpochAtSlot preset attestation.data.slot)))
   let signingRoot ← liftSsz (computeSigningRoot attestation.data domain)
-  return checks.fastAggregateVerify pubkeys (packBytes signingRoot)
+  return checks.fastAggregateVerify pubkeys (bytesOfVector signingRoot)
     attestation.signature
 
 /-- The state after a payload attestation of a block, which the state does not change. -/

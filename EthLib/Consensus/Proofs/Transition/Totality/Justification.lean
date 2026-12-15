@@ -103,9 +103,9 @@ A recent epoch is the previous or the current one.
 
 The registry must stay within its limit.
 
-The lists of flags must have one entry for each validator. -/
+The lists of flags must have one entry for each validator, and the flag index must be below 8. -/
 theorem getUnslashedParticipatingIndices_exists_ok (within : state.RegistryWithinLimit)
-    (altair : .altair ≤ fork) (flagIndex : UInt64) {epoch : Epoch}
+    (altair : .altair ≤ fork) (flagIndex : UInt64) (small : flagIndex < 8) {epoch : Epoch}
     (recent : epoch = getPreviousEpoch state ∨ epoch = getCurrentEpoch state)
     (sized : ParticipationMatches state) :
     ∃ result, getUnslashedParticipatingIndices state altair flagIndex epoch = .ok result ∧
@@ -138,7 +138,36 @@ theorem getUnslashedParticipatingIndices_exists_ok (within : state.RegistryWithi
   have found : getValidator state index = .ok state.validators.data[index.toNat] :=
     getValidator_eq_ok_iff.mpr (Array.getElem?_eq_getElem lt)
   rw [Array.getElem?_eq_getElem (by omega)]
-  exact ⟨_, by simp only [found]; rfl⟩
+  exact ⟨_, by simp only [UInt64.not_le.mpr small, ↓reduceIte, found]; rfl⟩
+
+/-- From Altair, at a flag index of 8 or more, the lookup of participants fails with that index.
+
+The epoch must be recent and have an active validator, under the hypotheses of success. -/
+theorem getUnslashedParticipatingIndices_eq_error_of_eight_le (within : state.RegistryWithinLimit)
+    (altair : .altair ≤ fork) {flagIndex : UInt64} (large : 8 ≤ flagIndex) {epoch : Epoch}
+    (recent : epoch = getPreviousEpoch state ∨ epoch = getCurrentEpoch state)
+    (sized : ParticipationMatches state) (active : getActiveValidatorIndices state epoch ≠ []) :
+    getUnslashedParticipatingIndices state altair flagIndex epoch =
+      .error (.flagIndexOutOfRange flagIndex) := by
+  unfold getUnslashedParticipatingIndices
+  dsimp only
+  rw [ite_eq_left_of_eq_true _ _ (eq_true recent)]
+  rw [getActiveValidatorIndicesChecked_of_within within]
+  simp only [bind, Except.bind]
+  have sizedAt : (if epoch = getCurrentEpoch state then
+      (state.currentEpochParticipation altair).data
+      else (state.previousEpochParticipation altair).data).size =
+        state.validators.data.size := by
+    split
+    · exact (sized altair).2
+    · exact (sized altair).1
+  generalize (if epoch = getCurrentEpoch state then (state.currentEpochParticipation altair).data
+    else (state.previousEpochParticipation altair).data) = participation at sizedAt ⊢
+  -- The first active validator has its flags, and then fails on the flag index.
+  obtain ⟨first, rest, listed⟩ := List.exists_cons_of_ne_nil active
+  have lt := lt_size_of_mem_getActiveValidatorIndices (listed ▸ List.mem_cons_self)
+  rw [listed, List.mapM_cons, Array.getElem?_eq_getElem (by omega)]
+  simp only [large, ↓reduceIte, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
 /-- A checked product, lifted to an error of the transition, succeeds when it fits. -/
 private theorem liftMul_exists_ok {a b : UInt64} (fits : a.toNat * b.toNat < 2 ^ 64) :
@@ -371,9 +400,9 @@ theorem processJustificationAndFinalization_total
     --
     -- The step sums the balances that vote for the previous and the current targets.
     obtain ⟨previous, previousOk, previousIn⟩ := getUnslashedParticipatingIndices_exists_ok
-      within altair TIMELY_TARGET_FLAG_INDEX (.inl rfl) sized
+      within altair TIMELY_TARGET_FLAG_INDEX (by decide) (.inl rfl) sized
     obtain ⟨current, currentOk, currentIn⟩ := getUnslashedParticipatingIndices_exists_ok
-      within altair TIMELY_TARGET_FLAG_INDEX (.inr rfl) sized
+      within altair TIMELY_TARGET_FLAG_INDEX (by decide) (.inr rfl) sized
     obtain ⟨previousBalance, previousBalanceOk, previousLe⟩ :=
       getTotalBalance_exists_ok previousIn fitsSum
     obtain ⟨currentBalance, currentBalanceOk, currentLe⟩ :=

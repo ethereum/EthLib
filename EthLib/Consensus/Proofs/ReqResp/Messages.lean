@@ -74,8 +74,8 @@ theorem parse?_toString (protocol : ReqRespProtocol) {version : Nat} (positive :
   have digits : parseSubnetId (Nat.toDigits 10 version) = some version.toUInt64 := by
     have := parseSubnetId_toDigits version.toUInt64
     rwa [back] at this
-  rw [ProtocolId.parse?, toList_toString, dropPrefix?_append]
-  simp only [Option.bind_eq_bind, Option.bind_some, dropSuffix?_append, find?_name, drop, digits,
+  rw [ProtocolId.parse?, toList_toString, isPrefixOf?_append]
+  simp only [Option.bind_eq_bind, Option.bind_some, isSuffixOf?_append, find?_name, drop, digits,
     nonzero, ite_false, back]
 
 /-- Every protocol ID of a fork parses back to itself. -/
@@ -136,8 +136,8 @@ theorem toString_injective {fork : Fork} {a b : ProtocolId} (left : a ∈ protoc
 
 So version 1 carries the metadata of Phase 0, 2 that of Altair, 3 that of Fulu, and 4 that of PQ.
 -/
-theorem metadataFork_eq_some_iff {version : Nat} {fork : Fork} :
-    metadataFork version = some fork ↔
+theorem metadataForkOfVersion_eq_some_iff {version : Nat} {fork : Fork} :
+    metadataForkOfVersion version = some fork ↔
       .phase0 ≤ fork ∧ version ∈ ReqRespProtocol.metadata.versions fork ∧
         ∀ other, .phase0 ≤ other → version ∈ ReqRespProtocol.metadata.versions other →
           fork ≤ other := by
@@ -145,7 +145,7 @@ theorem metadataFork_eq_some_iff {version : Nat} {fork : Fork} :
   · intro named
     match version, named with
     | 1, named | 2, named | 3, named | 4, named =>
-      simp only [metadataFork, Option.some.injEq] at named
+      simp only [metadataForkOfVersion, Option.some.injEq] at named
       subst named
       refine ⟨by decide, by decide, fun other => ?_⟩
       cases other <;> decide

@@ -142,6 +142,15 @@ class SoundnessFacts(unittest.TestCase):
             {"eth_foo_op_one", "eth_foo_op_two", "eth_foo_op_three", "eth_foo_const_size"},
         )
 
+    def test_only_handwritten_headers_count_as_c(self):
+        bindings = self.root / "bindings" / "python"
+        for name in ("constructor_tags.h", "docstrings.h", "wrappers.h"):
+            (bindings / name).write_text("/* header */\n")
+        counts = facts.c_lines(self.root)
+        self.assertIn("`wrappers.h` (1)", counts)
+        self.assertNotIn("constructor_tags.h", counts)
+        self.assertNotIn("docstrings.h", counts)
+
     def test_a_declared_but_uncalled_export_is_not_called(self):
         # eth_foo_op_three is declared `extern` and named in a comment, but never called.
         text = facts.exports(self.root)

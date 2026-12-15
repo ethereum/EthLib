@@ -295,7 +295,7 @@ def fixedString (width : Nat) (bytes : List UInt8) : Bool :=
 /-- Validate one value of the certificate subset that has no components.
 
 Every other tag is rejected, among them the constructed strings that X.690 §10.2 forbids. -/
-def primitive (value : Value) : Except Error Unit :=
+def validatePrimitive (value : Value) : Except Error Unit :=
   match value.tag.toNat with
   -- BOOLEAN, §8.2 and §11.1.
   | 1 => do let _ ← boolean value; pure ()
@@ -360,7 +360,7 @@ def validate (value : Value) : Except Error Unit :=
   if value.tag = 48 ∨ value.tag = 49 then do
     let found ← components value.content value.tag 0 value.content.size
     walk value.content (value.content.size + 1) found
-  else primitive value
+  else validatePrimitive value
 where
   /-- Validate the values that remain, first to last, each one's components before the next. -/
   walk (input : ByteArray) : Nat → List Header → Except Error Unit
@@ -376,7 +376,7 @@ where
         -- The walk is a tail call, so a deep nesting takes no stack.
         | .ok found => walk input fuel (found ++ rest)
       else
-        match primitive (header.value input) with
+        match validatePrimitive (header.value input) with
         | .error e => .error e
         | .ok () => walk input fuel rest
 

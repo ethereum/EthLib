@@ -75,11 +75,14 @@ def apiCappedBidValueExport (args : PyValue) : Result PyValue :=
 def apiBidAcceptedExport (args : PyValue) : Result PyValue :=
   pyExport (fun bid => .ok (bidAccepted bid) : CandidateBid → Result Bool) args
 
-/-- From Gloas, the bid that the node commits to, or None for its local payload. -/
+/-- From Gloas, the bid that the node commits to, or None for its local payload.
+
+The first two arguments are the proposer's fee recipient and target gas limit for the slot. -/
 @[export eth_consensus_api_select_payload]
 def apiSelectPayloadExport (args : PyValue) : Result PyValue :=
-  pyExport (fun (localValue, bids) => .ok (selectPayload localValue bids) :
-    Nat × List CandidateBid → Result (Option CandidateBid)) args
+  pyExport (fun (feeRecipient, targetGasLimit, localValue, bids) =>
+      .ok (selectPayload feeRecipient targetGasLimit localValue bids) :
+    ExecutionAddress × UInt64 × Nat × List CandidateBid → Result (Option CandidateBid)) args
 
 /-- The terms that a builder configuration gives: those of gossip, then those of its entries. -/
 def apiBuilderConfigTermsOf (args : ByteArray × Slot) : Result (BidTerms × List BidTerms) := do

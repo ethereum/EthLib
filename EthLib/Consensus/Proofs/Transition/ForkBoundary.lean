@@ -37,7 +37,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 theorem upgradeNext_fork {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (computed : upgradeNext config checks pre = .ok post) :
-    (config.nextFork pre.fork).map Prod.fst = some post.val.fork := by
+    (config.nextConsensusFork pre.fork).map Prod.fst = some post.val.fork := by
   obtain ⟨fork, state⟩ := pre
   cases fork <;>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
@@ -112,11 +112,11 @@ theorem processUpgrades_eq_of_pq_le {forked after : ForkedBeaconState preset}
 
 /-- Before the first slot of the next fork epoch, no upgrade is due. -/
 theorem upgradeDue_of_before {forked : ForkedBeaconState preset}
-    (before : ∀ next ∈ config.nextFork forked.fork,
+    (before : ∀ next ∈ config.nextConsensusFork forked.fork,
       forked.state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     upgradeDue config forked = false := by
   unfold upgradeDue
-  cases scheduled : config.nextFork forked.fork with
+  cases scheduled : config.nextConsensusFork forked.fork with
   | none => simp
   | some next =>
     have early := before next scheduled
@@ -131,7 +131,7 @@ theorem upgradeDue_of_before {forked : ForkedBeaconState preset}
 
 /-- Before the first slot of the next fork epoch, one slot runs as in the fork of the state. -/
 theorem advanceSlotAcross_of_before {fork : Fork} {state : BeaconState preset fork}
-    (before : ∀ next ∈ config.nextFork fork,
+    (before : ∀ next ∈ config.nextConsensusFork fork,
       state.slot.toNat + 1 < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     advanceSlotAcross config checks ⟨fork, state⟩ =
       (advanceSlot config checks state).map (ForkedBeaconState.mk fork) := by
@@ -148,7 +148,7 @@ theorem advanceSlotAcross_of_before {fork : Fork} {state : BeaconState preset fo
 /-- Before the first slot of the next fork epoch, the slots run as in the fork of the state. -/
 theorem processSlotsAcross_of_before {fork : Fork} {state : BeaconState preset fork}
     {slot : Slot}
-    (before : ∀ next ∈ config.nextFork fork,
+    (before : ∀ next ∈ config.nextConsensusFork fork,
       slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     processSlotsAcross config checks ⟨fork, state⟩ slot =
       (processSlots config checks state slot).map (ForkedBeaconState.mk fork) := by
@@ -315,7 +315,7 @@ theorem stateTransitionAcross_consensus {fork : Fork} {engine : ExecutionEngine 
 theorem stateTransitionAcross_of_before {fork : Fork} {engine : ExecutionEngine preset fork}
     {state : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
     {validateResult : Bool} (consensus : fork.consensus = fork)
-    (before : ∀ next ∈ config.nextFork fork,
+    (before : ∀ next ∈ config.nextConsensusFork fork,
       signed.message.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     stateTransitionAcross config checks engine ⟨fork, state⟩ signed validateResult =
       stateTransition config checks engine state signed validateResult := by
@@ -494,6 +494,15 @@ theorem processUpgrades_slot {forked after : ForkedBeaconState preset}
   processUpgrades_induction (property := fun state => state.state.slot = forked.state.slot)
     (fun same stepOk => (upgradeFrame_upgradeNext stepOk).slot.trans same) rfl computed
 
+/-- The upgrades due at a slot keep the number of validators. -/
+theorem processUpgrades_validators_size {forked after : ForkedBeaconState preset}
+    (computed : processUpgrades config checks forked = .ok after) :
+    after.state.validators.data.size = forked.state.validators.data.size :=
+  processUpgrades_induction
+    (property := fun upgraded =>
+      upgraded.state.validators.data.size = forked.state.validators.data.size)
+    (fun same stepOk => (upgradeNext_validators_size_eq stepOk).trans same) rfl computed
+
 /-- The upgrades due at a slot keep the invariant and the finalized checkpoint. -/
 theorem processUpgrades_invariant {forked after : ForkedBeaconState preset}
     (holds : Invariant forked.state)
@@ -628,9 +637,9 @@ The next fork of the state they reach does not start at that epoch.
 
 So the upgrades do not stop early when several forks share the epoch.
 -/
-theorem processUpgrades_nextFork_ne {forked after : ForkedBeaconState preset} {next : Fork}
+theorem processUpgrades_nextConsensusFork_ne {forked after : ForkedBeaconState preset} {next : Fork}
     {epoch : Epoch} (computed : processUpgrades config checks forked = .ok after)
-    (scheduled : config.nextFork after.fork = some (next, epoch))
+    (scheduled : config.nextConsensusFork after.fork = some (next, epoch))
     (first : forked.state.slot % preset.SLOTS_PER_EPOCH = 0) :
     computeEpochAtSlot preset forked.state.slot ≠ epoch := by
   have done := processUpgrades_upgradeDue computed

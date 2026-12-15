@@ -9,7 +9,7 @@ public import EthLib.Consensus.Proposers
 
 The proposer of a slot is one of the candidates it is drawn from.
 
-Each candidate is active, so each proposer of an epoch names a validator active in it.
+The candidates of an epoch are among its active validators, so each proposer names one.
 -/
 
 @[expose] public section
@@ -45,7 +45,7 @@ theorem mem_of_computeProposerIndices {epoch : Epoch} {seed : Bytes32}
   obtain ⟨slot, -, slotProposer⟩ := bind_ok_iff.mp entry
   simpa using mem_of_computeSlotProposer slotProposer
 
-/-- Each candidate to propose is an active validator. -/
+/-- Each candidate to propose belongs to the supplied list. -/
 theorem mem_of_mem_proposerCandidates {state : BeaconState preset fork}
     {active : Array ValidatorIndex} {index : ValidatorIndex}
     (member : index ∈ proposerCandidates state active) : index ∈ active := by
@@ -54,23 +54,25 @@ theorem mem_of_mem_proposerCandidates {state : BeaconState preset fork}
   · exact (Array.mem_filter.mp member).1
   · exact member
 
-/-- From Gloas, each candidate to propose is among the active validators and unslashed. -/
+/-- From Gloas, a candidate from a list of registry positions names an unslashed validator. -/
 theorem proposerCandidates_spec (gloas : .glamsterdam ≤ fork) {active : Array ValidatorIndex}
+    (present : ∀ index ∈ active, index.toNat < state.validators.data.size)
     {index : ValidatorIndex} (member : index ∈ proposerCandidates state active) :
-    index ∈ active ∧
-      ∀ validator, state.validators.data[index.toNat]? = some validator →
-        validator.slashed = false := by
+    ∃ validator, state.validators.data[index.toNat]? = some validator ∧
+      validator.slashed = false := by
   simp only [proposerCandidates, gloas, ↓reduceIte, Array.mem_filter] at member
-  refine ⟨member.1, fun validator found => ?_⟩
-  have := member.2
-  rw [found] at this
-  simpa using this
+  obtain ⟨listed, kept⟩ := member
+  have found := Array.getElem?_eq_getElem (present index listed)
+  rw [found] at kept
+  exact ⟨_, found, by simpa using kept⟩
 
 /-- From Electra, the proposer draw of every fork is the draw on two random bytes. -/
-theorem proposerDraw_of_pectra {fork' : Base.Fork} (electra : .pectra ≤ fork)
+theorem proposerDrawAccepts_of_pectra {fork' : Base.Fork} (electra : .pectra ≤ fork)
     (electra' : .pectra ≤ fork') (seed : Bytes32) (i : Nat) (balance : Gwei) :
-    proposerDraw preset fork seed i balance = proposerDraw preset fork' seed i balance := by
-  simp only [proposerDraw, drawAccepts, drawHash, drawsPerHash, electra, electra', ↓reduceIte]
+    proposerDrawAccepts preset fork seed i balance
+      = proposerDrawAccepts preset fork' seed i balance := by
+  simp only
+    [proposerDrawAccepts, drawAccepts, drawHash, drawsPerHash, electra, electra', ↓reduceIte]
 
 /-- A selection of one candidate that succeeds draws the proposer that the proposer search draws.
 
@@ -96,7 +98,7 @@ theorem proposerSearch_of_balanceWeightedSearch
     unfold balanceWeightedSearch at found
     -- The carried hash is the hash of the block of the draw, so the draw is the proposer draw.
     have carried : drawAccepts preset fork random.1 i =
-        proposerDraw preset fork seed i := by
+        proposerDrawAccepts preset fork seed i := by
       rw [random.2]
       rfl
     split at found
@@ -110,7 +112,7 @@ theorem proposerSearch_of_balanceWeightedSearch
     rw [weight, carried] at found
     rw [proposerSearch, candidate, registered]
     simp only [bind, Except.bind]
-    cases draw : proposerDraw preset fork seed i validator.effectiveBalance with
+    cases draw : proposerDrawAccepts preset fork seed i validator.effectiveBalance with
     | error e => simp [draw] at found
     | ok accepted =>
       simp only [draw] at found ⊢
@@ -146,7 +148,13 @@ theorem computeProposerIndex_of_computeBalanceWeightedSelection
     split at computed
     · cases computed
     rename_i guard
-    have small : ¬2 ^ 40 < indices.size := fun large => guard (by simp [large])
+    have small : ¬(preset.SHUFFLE_ROUND_COUNT ≠ 0 ∧ 2 ^ 40 < indices.size) :=
+      fun large => guard (by simp [large])
+    split at computed
+    · cases computed
+    rename_i roundsGuard
+    have rounds : ¬256 < preset.SHUFFLE_ROUND_COUNT.toNat := fun many =>
+      roundsGuard (by simp [many])
     have onList := congrArg (Array.toList <$> ·) read
     rw [Array.toList_mapM] at onList
     change _ = Except.ok balances.toList at onList
@@ -154,7 +162,7 @@ theorem computeProposerIndex_of_computeBalanceWeightedSelection
       simpa using mapM_ok_length onList
     -- Both read the shuffled position of each draw, from the same pivots.
     unfold computeProposerIndex
-    simp only [empty, fits, small, ↓reduceIte]
+    simp only [empty, fits, small, rounds, ↓reduceIte]
     refine proposerSearch_of_balanceWeightedSearch (Nat.pos_of_ne_zero empty)
       (fun place lt => Shuffle.shuffledIndex_lt lt) (fun k lt => ?_) computed
     · have entry := mapM_ok_getElem onList k (by simpa using lt)
@@ -172,20 +180,22 @@ theorem computeProposerIndex_of_computeBalanceWeightedSelection
   · simp [empty, fits, bind, Except.bind, throw, throwThe, MonadExcept.throw,
       MonadExceptOf.throw] at computed
 
-/-- From Gloas, each proposer of an epoch is active in it and is not slashed. -/
+/-- From Gloas, each proposer of an epoch is active in it and names an unslashed validator. -/
 theorem getBeaconProposerIndices_spec (gloas : .glamsterdam ≤ fork) {epoch : Epoch}
     {proposers : Vector ValidatorIndex preset.SLOTS_PER_EPOCH.toNat}
     (computed : getBeaconProposerIndices state epoch = .ok proposers) :
     ∀ proposer ∈ proposers.toList, proposer ∈ getActiveValidatorIndices state epoch ∧
-      ∀ validator, state.validators.data[proposer.toNat]? = some validator →
+      ∃ validator, state.validators.data[proposer.toNat]? = some validator ∧
         validator.slashed = false := by
   obtain ⟨active, checked, computed⟩ := bind_ok_iff.mp computed
   obtain ⟨seed, -, drawn⟩ := bind_ok_iff.mp computed
+  rw [getActiveValidatorIndicesChecked_ok checked] at drawn
   intro proposer member
-  obtain ⟨listed, unslashed⟩ :=
-    proposerCandidates_spec gloas (mem_of_computeProposerIndices drawn proposer member)
-  rw [← getActiveValidatorIndicesChecked_ok checked]
-  exact ⟨List.mem_toArray.mp listed, unslashed⟩
+  have candidate := mem_of_computeProposerIndices drawn proposer member
+  refine ⟨List.mem_toArray.mp (mem_of_mem_proposerCandidates candidate), ?_⟩
+  exact proposerCandidates_spec gloas
+    (fun _ inside => lt_size_of_mem_getActiveValidatorIndices (List.mem_toArray.mp inside))
+    candidate
 
 /-- Each proposer of an epoch names a validator of the registry that is active in that epoch. -/
 theorem getBeaconProposerIndices_active {epoch : Epoch}
@@ -252,5 +262,15 @@ theorem processProposerLookahead_spec {fulu : .fusaka ≤ fork}
   refine ⟨epoch, last, by omega, drawn, fun position inside => ?_⟩
   cases kept
   simp
+
+/-- The proposers that a state draws for an epoch depend only on its validators and RANDAO mixes. -/
+theorem getBeaconProposerIndices_eq_of_eq {other : BeaconState preset fork} (epoch : Epoch)
+    (validators : other.validators.data = state.validators.data)
+    (mixes : other.randaoMixes.elements = state.randaoMixes.elements) :
+    getBeaconProposerIndices other epoch = getBeaconProposerIndices state epoch := by
+  unfold getBeaconProposerIndices getActiveValidatorIndicesChecked getSeed getRandaoMix
+    computeProposerIndices computeSlotProposer computeProposerIndex
+    computeBalanceWeightedSelection getValidator proposerCandidates
+  simp only [validators, mixes]
 
 end EthLib.Consensus

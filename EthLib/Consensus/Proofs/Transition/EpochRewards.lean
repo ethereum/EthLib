@@ -39,6 +39,34 @@ open Base Uint64 Serialization.Ssz
 variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset fork}
   {config : Config}
 
+/-- A reward entry can be read exactly at a position of the array. -/
+theorem rewardEntry_ok_iff {α : Type} {entries : Array α} {i : Nat} {value : α} :
+    rewardEntry entries i = .ok value ↔ entries[i]? = some value := by
+  unfold rewardEntry
+  split
+  · rename_i inside
+    simp [Array.getElem?_eq_getElem inside, pure, Except.pure]
+  · rename_i outside
+    simp [Array.getElem?_eq_none (Nat.le_of_not_lt outside), bind_ok_iff, throw, throwThe,
+      MonadExceptOf.throw]
+
+/-- Inside the array, a read gives the entry, whatever default the lookup names. -/
+theorem rewardEntry_of_lt {α : Type} {entries : Array α} {i : Nat}
+    (inside : i < entries.size) (d : α) : rewardEntry entries i = .ok (entries.getD i d) := by
+  rw [rewardEntry_ok_iff, Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem inside]
+  rfl
+
+/-- Reading a reward entry and continuing requires an entry at that position. -/
+theorem exists_rewardEntry {α : Type} {entries : Array α} {i : Nat}
+    {P : α → Prop} (d : α) :
+    (∃ x, rewardEntry entries i = .ok x ∧ P x) ↔ i < entries.size ∧ P (entries.getD i d) := by
+  constructor
+  · rintro ⟨x, ok, holds⟩
+    have lt := (Array.getElem?_eq_some_iff.mp (rewardEntry_ok_iff.mp ok)).1
+    rw [rewardEntry_of_lt lt d] at ok
+    exact ⟨lt, Except.ok.inj ok ▸ holds⟩
+  · exact fun ⟨lt, holds⟩ => ⟨_, rewardEntry_of_lt lt d, holds⟩
+
 /-- Adding a delta keeps the entries at the other indices. -/
 theorem addDelta_getD_of_ne {deltas result : Array Gwei} {index : ValidatorIndex}
     {amount : Gwei} (computed : addDelta deltas index amount = .ok result) {j : Nat}
@@ -654,7 +682,7 @@ theorem processRewardsAndPenalties_genesis (config : Config)
 theorem sameSizes_applyDeltas {rewards penalties : Array Gwei} {index : Nat}
     (computed : applyDeltas rewards penalties state index = .ok after) : SameSizes state after := by
   simp only [applyDeltas, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, raised, raisedOk, lowered⟩ := computed
+  obtain ⟨_, _, _, _, raised, raisedOk, _, _, lowered⟩ := computed
   exact (sameSizes_increaseBalance raisedOk).trans (sameSizes_decreaseBalance lowered)
 
 /-- Applying some deltas to every validator keeps the sizes. -/
@@ -753,13 +781,12 @@ theorem earliestInclusions_size_and_mem {size : Nat}
 
 /-! ## Balances after the rewards and penalties -/
 
-/-- The deltas of one validator apply exactly when three conditions hold.
-
-A reward or penalty past the end of its array counts as zero. -/
+/-- The deltas apply exactly at a valid position with both entries and no overflow. -/
 theorem applyDeltas_eq_ok_iff {rewards penalties : Array Gwei} {position : Nat} :
     applyDeltas rewards penalties state position = .ok after ↔
       -- Its position is below `2^64`, and it names a balance.
-      position < 2 ^ 64 ∧ ∃ inside : position < state.balances.data.size,
+      position < 2 ^ 64 ∧ position < rewards.size ∧ position < penalties.size ∧
+      ∃ inside : position < state.balances.data.size,
         -- That balance plus the reward stays below `2^64`.
         state.balances.data[position].toNat + (rewards.getD position 0).toNat < 2 ^ 64 ∧
           -- The new balance is the old one plus the reward, minus the penalty.
@@ -769,26 +796,27 @@ theorem applyDeltas_eq_ok_iff {rewards penalties : Array Gwei} {position : Nat} 
             (saturatingSub (state.balances.data[position] + rewards.getD position 0)
               (penalties.getD position 0)) := by
   simp only [applyDeltas, liftAccessor_ok, bind_ok_iff, increaseBalance_eq_ok_iff,
-    decreaseBalance_eq_ok_iff]
+    decreaseBalance_eq_ok_iff, exists_rewardEntry (0 : Gwei)]
   constructor
-  · rintro ⟨converted, convertedOk, _, ⟨inside, fits, rfl⟩, again, rfl⟩
+  · rintro ⟨converted, convertedOk, reward, _, ⟨inside, fits, rfl⟩, penalty, again, rfl⟩
     obtain ⟨small, same⟩ := ofNatChecked_ok_iff.mp (mapError_ok_iff.mp convertedOk)
     subst same
-    exact ⟨small, inside, fits, by simp [BeaconState.putBalance]⟩
-  · rintro ⟨small, inside, fits, rfl⟩
+    exact ⟨small, reward, penalty, inside, fits, by simp [BeaconState.putBalance]⟩
+  · rintro ⟨small, reward, penalty, inside, fits, rfl⟩
     -- Below `2^64` the position is its own validator position.
     have same : position.toUInt64.toNat = position := by
       rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' small]
     have inside' : position.toUInt64.toNat < state.balances.data.size := by rw [same]; exact inside
-    refine ⟨position.toUInt64, by rw [liftArith, ofNatChecked_of_lt small]; rfl, _,
-      ⟨inside', by simpa [same] using fits, rfl⟩, by simpa [BeaconState.putBalance] using inside',
+    refine ⟨position.toUInt64, by rw [liftArith, ofNatChecked_of_lt small]; rfl, reward, _,
+      ⟨inside', by simpa [same] using fits, rfl⟩, penalty,
+      by simpa [BeaconState.putBalance] using inside',
       by simp [BeaconState.putBalance, same]⟩
 
 /-- Applying the deltas of one validator changes only the balances. -/
 theorem applyDeltas_frame {rewards penalties : Array Gwei} {index : Nat}
     (computed : applyDeltas rewards penalties state index = .ok after) :
     after = { state with balances := after.balances } := by
-  obtain ⟨_, _, _, rfl⟩ := applyDeltas_eq_ok_iff.mp computed
+  obtain ⟨_, _, _, _, _, rfl⟩ := applyDeltas_eq_ok_iff.mp computed
   rfl
 
 /-- Applying some deltas to every validator changes only the balances. -/
@@ -882,7 +910,7 @@ private theorem foldlM_applyDeltas_balances {rewards penalties : Array Gwei} {co
     balance.toNat + (rewards.getD i 0).toNat < 2 ^ 64 ∧
     new = some (saturatingSub (balance + rewards.getD i 0) (penalties.getD i 0)))
     (fun {middle final j} lt _ step => ?_) trivial computed).2
-  obtain ⟨_, inside, fits, rfl⟩ := applyDeltas_eq_ok_iff.mp step
+  obtain ⟨_, _, _, inside, fits, rfl⟩ := applyDeltas_eq_ok_iff.mp step
   refine ⟨trivial, ⟨middle.balances.data[j], Array.getElem?_eq_getElem inside, fits, ?_⟩,
     fun k ne => ?_⟩
   · simp [BeaconState.putBalance, inside]
@@ -890,7 +918,7 @@ private theorem foldlM_applyDeltas_balances {rewards penalties : Array Gwei} {co
 
 /-- Applying some deltas changes the balance of each validator.
 
-A reward or penalty past the end of its array counts as zero. -/
+A missing reward or penalty would have made the step fail. -/
 theorem applyAllDeltas_balances {rewards penalties : Array Gwei}
     (computed : applyAllDeltas state (rewards, penalties) = .ok after) (i : Nat) :
     -- It becomes the old balance plus the reward, minus the penalty.
@@ -1266,7 +1294,7 @@ def DeltasRaise (measure : BeaconState preset fork → Nat) : Prop :=
 /-- Applying the deltas of one validator raises the sum of the balances by at most its reward. -/
 theorem deltasRaise_balanceSum : DeltasRaise (preset := preset) (fork := fork) balanceSum := by
   intro rewards penalties index state after computed
-  obtain ⟨_, inside, fits, rfl⟩ := applyDeltas_eq_ok_iff.mp computed
+  obtain ⟨_, _, _, inside, fits, rfl⟩ := applyDeltas_eq_ok_iff.mp computed
   unfold balanceSum BeaconState.putBalance
   simp only [Array.toList_set, List.map_set]
   have replaced := sum_set_add (l := state.balances.data.toList.map (·.toNat))

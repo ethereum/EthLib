@@ -132,9 +132,11 @@ The given nodes come first, in reverse.
 
 Each node of a counted vote before the first failure follows, at its first such vote.
 
-A node that already has a sum does not join again.
+A node that the given sums already hold does not join, even at its first vote.
 
-Its sum grows by the balances of those votes, and the failure is the error of the failing vote. -/
+The sum of each node grows by the balances of its counted votes before the failure.
+
+The failure is the error of the failing vote. -/
 theorem groupVotes_eq {votes : List (ValidatorIndex × Gwei)} {nodes : List ForkChoiceNode}
     {sums : Std.TreeMap ForkChoiceNode Nat ForkChoiceNode.compare} :
     let outcome := fun vote : ValidatorIndex × Gwei =>

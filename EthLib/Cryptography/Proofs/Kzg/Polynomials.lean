@@ -381,12 +381,6 @@ theorem evalCoeffPoly_addPolynomialcoeff (a b : PolynomialCoeff) (x : Fr) :
       evalCoeffPolyAux_of_le a x (Nat.le_max_left _ _),
       evalCoeffPolyAux_of_le b x (Nat.le_max_right _ _)]
 
-/-- Alias of `evalCoeffPoly_addPolynomialcoeff`. -/
-theorem evalPoly_addPolynomialcoeff (a b : PolynomialCoeff) (x : Fr) :
-    evalCoeffPoly (addPolynomialcoeff a b) x =
-      evalCoeffPoly a x + evalCoeffPoly b x :=
-  evalCoeffPoly_addPolynomialcoeff a b x
-
 /-- Alias of `evalCoeffPoly` used in external specifications. -/
 abbrev evalPolyAt (p : PolynomialCoeff) (x : Fr) : Fr :=
   evalCoeffPoly p x

@@ -173,7 +173,8 @@ theorem isValidLightClientUpdatesByRangeResponse_iff (preset : Preset) (config :
             (computeSyncCommitteePeriodAtSlot preset update.attestedSlot).toNat ∧
           (computeSyncCommitteePeriodAtSlot preset update.attestedSlot).toNat <
             request.startPeriod.toNat + request.count.toNat) ∧
-        Base.Fork.altair ≤ config.forkAtEpoch (computeEpochAtSlot preset update.attestedSlot) ∧
+        Base.Fork.altair ≤ config.consensusForkAtEpoch
+          (computeEpochAtSlot preset update.attestedSlot) ∧
         computeForkDigest config genesisValidatorsRoot
           (computeEpochAtSlot preset update.attestedSlot) = .ok update.digest) ∧
       (∀ i (h : i + 1 < updates.length),
@@ -231,7 +232,8 @@ theorem isValidLightClientUpdatesByRangeResponse_iff_without_count (preset : Pre
             (computeSyncCommitteePeriodAtSlot preset update.attestedSlot).toNat ∧
           (computeSyncCommitteePeriodAtSlot preset update.attestedSlot).toNat <
             request.startPeriod.toNat + request.count.toNat) ∧
-        Base.Fork.altair ≤ config.forkAtEpoch (computeEpochAtSlot preset update.attestedSlot) ∧
+        Base.Fork.altair ≤ config.consensusForkAtEpoch
+          (computeEpochAtSlot preset update.attestedSlot) ∧
         computeForkDigest config genesisValidatorsRoot
           (computeEpochAtSlot preset update.attestedSlot) = .ok update.digest) ∧
       (∀ i (h : i + 1 < updates.length),
@@ -272,16 +274,17 @@ theorem pairwise_of_isValidLightClientUpdatesByRangeResponse {preset : Preset} {
 That fork is the fork of the epoch of the attested header of the update.
 
 So a receiver that reads the fork from the digest decodes each update with that fork. -/
-theorem forkOfDigest_of_isValidLightClientUpdatesByRangeResponse {preset : Preset}
+theorem firstEpochOfDigest_of_isValidLightClientUpdatesByRangeResponse {preset : Preset}
     {config : Config} {genesisValidatorsRoot : Root} {request : LightClientUpdatesByRangeRequest}
     {updates : List ResponseUpdate}
     (identify : digestsIdentify config genesisValidatorsRoot = true)
     (valid : isValidLightClientUpdatesByRangeResponse preset config genesisValidatorsRoot request
       updates = true)
     {update : ResponseUpdate} (member : update ∈ updates) :
-    (forkOfDigest config genesisValidatorsRoot update.digest).map config.forkAtEpoch =
-      some (config.forkAtEpoch (computeEpochAtSlot preset update.attestedSlot)) :=
-  forkOfDigest_recovers identify
+    (firstEpochOfDigest config genesisValidatorsRoot update.digest).map
+      config.consensusForkAtEpoch =
+      some (config.consensusForkAtEpoch (computeEpochAtSlot preset update.attestedSlot)) :=
+  firstEpochOfDigest_recovers identify
     (((isValidLightClientUpdatesByRangeResponse_iff preset config genesisValidatorsRoot request
       updates).mp valid).2.2.1 update member).2.2
 
@@ -298,7 +301,7 @@ theorem isValidLightClientBootstrapResponse_iff (preset : Preset) (config : Conf
         true ↔
       bootstraps.length ≤ 1 ∧
       ∀ bootstrap ∈ bootstraps, bootstrap.root = request ∧
-        Base.Fork.altair ≤ config.forkAtEpoch (computeEpochAtSlot preset bootstrap.slot) ∧
+        Base.Fork.altair ≤ config.consensusForkAtEpoch (computeEpochAtSlot preset bootstrap.slot) ∧
         computeForkDigest config genesisValidatorsRoot (computeEpochAtSlot preset bootstrap.slot) =
           .ok bootstrap.digest := by
   simp only [isValidLightClientBootstrapResponse, lightClientDigestMatches,
@@ -309,15 +312,17 @@ theorem isValidLightClientBootstrapResponse_iff (preset : Preset) (config : Conf
 That fork is the fork of the epoch of the header of the bootstrap.
 
 So a receiver that reads the fork from the digest decodes the bootstrap with that fork. -/
-theorem forkOfDigest_of_isValidLightClientBootstrapResponse {preset : Preset} {config : Config}
+theorem firstEpochOfDigest_of_isValidLightClientBootstrapResponse {preset : Preset}
+    {config : Config}
     {genesisValidatorsRoot : Root} {request : Root} {bootstraps : List ResponseBootstrap}
     (identify : digestsIdentify config genesisValidatorsRoot = true)
     (valid : isValidLightClientBootstrapResponse preset config genesisValidatorsRoot request
       bootstraps = true)
     {bootstrap : ResponseBootstrap} (member : bootstrap ∈ bootstraps) :
-    (forkOfDigest config genesisValidatorsRoot bootstrap.digest).map config.forkAtEpoch =
-      some (config.forkAtEpoch (computeEpochAtSlot preset bootstrap.slot)) :=
-  forkOfDigest_recovers identify
+    (firstEpochOfDigest config genesisValidatorsRoot bootstrap.digest).map
+      config.consensusForkAtEpoch =
+      some (config.consensusForkAtEpoch (computeEpochAtSlot preset bootstrap.slot)) :=
+  firstEpochOfDigest_recovers identify
     (((isValidLightClientBootstrapResponse_iff preset config genesisValidatorsRoot request
       bootstraps).mp valid).2 bootstrap member).2.2
 
@@ -387,12 +392,12 @@ The indices of the sidecars of one block are 0, 1, 2 and so on. -/
 theorem isValidBlobSidecarsByRangeResponse_iff (config : Config) (fork : Base.Fork)
     (request : BlobSidecarsByRangeRequest) (sidecars : List ResponseSidecar) :
     isValidBlobSidecarsByRangeResponse config fork request sidecars = true ↔
-      sidecars.length ≤ request.count.toNat * (blobSidecarLimit config fork).toNat ∧
+      sidecars.length ≤ request.count.toNat * (maxBlobSidecarsPerBlock config fork).toNat ∧
       sidecars.length ≤
-        config.MAX_REQUEST_BLOCKS_DENEB.toNat * (blobSidecarLimit config fork).toNat ∧
+        config.MAX_REQUEST_BLOCKS_DENEB.toNat * (maxBlobSidecarsPerBlock config fork).toNat ∧
       (∀ sidecar ∈ sidecars, (request.startSlot.toNat ≤ sidecar.slot.toNat ∧
         sidecar.slot.toNat < request.startSlot.toNat + request.count.toNat) ∧
-        sidecar.index.toNat < (blobSidecarLimit config fork).toNat) ∧
+        sidecar.index.toNat < (maxBlobSidecarsPerBlock config fork).toNat) ∧
       (∀ h : 0 < sidecars.length, sidecars[0].index = 0) ∧
       (∀ i (h : i + 1 < sidecars.length),
         (sidecars[i].slot = sidecars[i + 1].slot ∧
@@ -401,6 +406,7 @@ theorem isValidBlobSidecarsByRangeResponse_iff (config : Config) (fork : Base.Fo
         (sidecars[i].slot < sidecars[i + 1].slot ∧ sidecars[i + 1].index = 0)) := by
   simp only [isValidBlobSidecarsByRangeResponse, Bool.and_eq_true, decide_eq_true_eq,
     List.all_eq_true, allAdjacent_iff, nextBlob_iff, and_assoc]
+  unfold computeMaxRequestBlobSidecars
   simp only [InCountRange, and_assoc]
   cases sidecars with
   | nil => simp
@@ -444,6 +450,7 @@ theorem isValidDataColumnSidecarsByRangeResponse_iff (preset : Preset) (config :
   simp only [isValidDataColumnSidecarsByRangeResponse, Bool.and_eq_true, decide_eq_true_eq,
     List.all_eq_true, allAdjacent_iff, nextColumn_iff, Array.contains_iff_mem,
     Array.all_eq_true', List.any_eq_true, beq_iff_eq, and_assoc]
+  unfold computeMaxRequestDataColumnSidecars
   simp only [InCountRange, and_assoc]
 
 /-- In a valid response to a request for column sidecars by range, each sidecar precedes later ones.
@@ -538,12 +545,15 @@ theorem nextEnvelope_iff (a b : ResponseEnvelope) :
 
 /-- The rules that a valid response for payload envelopes by range meets, and no others.
 
+It has at most as many envelopes as the count, the request limit and `MAX_REQUEST_PAYLOADS`.
+
 Its slots increase, and each of its payloads names the one before it as its parent. -/
 theorem isValidExecutionPayloadEnvelopesByRangeResponse_iff (config : Config) (fork : Base.Fork)
     (request : ExecutionPayloadEnvelopesByRangeRequest) (envelopes : List ResponseEnvelope) :
     isValidExecutionPayloadEnvelopesByRangeResponse config fork request envelopes = true ↔
       envelopes.length ≤ request.count.toNat ∧
       envelopes.length ≤ (config.maxRequestBlocks fork).toNat ∧
+      envelopes.length ≤ config.MAX_REQUEST_PAYLOADS.toNat ∧
       (∀ envelope ∈ envelopes, request.startSlot.toNat ≤ envelope.slot.toNat ∧
         envelope.slot.toNat < request.startSlot.toNat + request.count.toNat) ∧
       (∀ i (h : i + 1 < envelopes.length),

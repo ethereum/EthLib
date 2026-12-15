@@ -169,35 +169,36 @@ def passwordBytes (password : String) : ByteArray :=
   (String.ofList ((Unicode.nfkd password).toList.filter (!isControl ·))).toUTF8
 
 /-- A JSON field, with its name retained in any error. -/
-def field (what : String) (value : Json) (name : String) : Except KeystoreError Json :=
+def readField (what : String) (value : Json) (name : String) : Except KeystoreError Json :=
   (value.getObjVal? name).mapError fun reason => .invalidField s!"{what}.{name}" reason
 
 /-- A JSON string, without interpreting its contents. -/
-def string (what : String) (value : Json) : Except KeystoreError String :=
+def readString (what : String) (value : Json) : Except KeystoreError String :=
   value.getStr?.mapError fun reason => .invalidField what reason
 
 /-- A nonnegative JSON integer. -/
-def number (what : String) (value : Json) : Except KeystoreError Nat :=
+def readNat (what : String) (value : Json) : Except KeystoreError Nat :=
   value.getNat?.mapError fun reason => .invalidField what reason
 
 /-- Require an object, including for a module whose parameters are empty. -/
-def object (what : String) (value : Json) : Except KeystoreError Unit :=
+def requireObject (what : String) (value : Json) : Except KeystoreError Unit :=
   value.getObj?.map (fun _ => ()) |>.mapError fun reason => .invalidField what reason
 
 /-- A byte string in the hex form used by ERC-2335, in either letter case and with no prefix. -/
-def bytes (what : String) (value : Json) : Except KeystoreError ByteArray := do
-  let digits := (← string what value).toList
+def readHexBytes (what : String) (value : Json) : Except KeystoreError ByteArray := do
+  let digits := (← readString what value).toList
   if digits.length % 2 = 1 then throw (.invalidField what "odd number of hex digits")
   let some data := Base.hexBytes? digits | throw (.invalidField what "not a hex digit")
   return data
 
 /-- A byte string of the size its cryptographic step requires. -/
-def fixed (what : String) (size : Nat) (value : Json) :
+def readFixedBytes (what : String) (size : Nat) (value : Json) :
     Except KeystoreError (Vector UInt8 size) := do
-  Base.exactBytes size (← bytes what value) fun _ => .invalidField what s!"expected {size} bytes"
+  Base.exactBytes size (← readHexBytes what value) fun _ =>
+    .invalidField what s!"expected {size} bytes"
 
 /-- A field that the keystore may leave out, read when it is present. -/
-def optionalField {α : Type} (value : Json) (name : String)
+def readOptionalField {α : Type} (value : Json) (name : String)
     (read : Json → Except KeystoreError α) : Except KeystoreError (Option α) :=
   match value.getObjVal? name with
   | .ok present => some <$> read present
@@ -205,7 +206,7 @@ def optionalField {α : Type} (value : Json) (name : String)
 
 /-- The path of the key: none for the empty string, or an ERC-2334 path ("Path"). -/
 def readPath (value : Json) : Except KeystoreError (Option Bls.KeyPath.Path) := do
-  let text ← string "path" value
+  let text ← readString "path" value
   if text = "" then return none
   -- ERC-2335 allows a path of any depth, but ERC-2334 requires at least four indices.
   --
@@ -224,7 +225,7 @@ The digits may be in either letter case, as the RFC allows on input.
 The version bits are not checked, since ERC-2335 asks only for a random UUID.
 -/
 def readUuid (value : Json) : Except KeystoreError (Vector UInt8 16) := do
-  let chars := (← string "uuid" value).toList
+  let chars := (← readString "uuid" value).toList
   unless chars.length = 36 && uuidHyphens.all (chars[·]? == some '-') do
     throw (.invalidField "uuid" "not the 8-4-4-4-12 form of RFC 4122")
   -- The 32 digits around the hyphens; a hyphen elsewhere is not a hex digit.
@@ -240,24 +241,24 @@ def readMetadata (value : Json) : Except KeystoreError Metadata := do
   -- The reader still checks its form.
   --
   -- That form is an ERC-2334 path, an RFC 4122 UUID and a 48-byte public key.
-  let path ← readPath (← field "keystore" value "path")
-  let uuid ← readUuid (← field "keystore" value "uuid")
-  let description ← optionalField value "description" (string "description")
+  let path ← readPath (← readField "keystore" value "path")
+  let uuid ← readUuid (← readField "keystore" value "uuid")
+  let description ← readOptionalField value "description" (readString "description")
   -- The public key is 48 bytes of hex with no marker, as in the vectors of ERC-2335.
   --
   -- A separate check compares it with the public key of the decrypted secret.
-  let pubkey ← optionalField value "pubkey" (fixed "pubkey" 48)
+  let pubkey ← readOptionalField value "pubkey" (readFixedBytes "pubkey" 48)
   return ⟨path, uuid, pubkey.map Bls.BLSPubkey.mk, description⟩
 
 /-- The function, parameters and message that every ERC-2335 module requires ("Modules"). -/
 def moduleFields (what : String) (value : Json) :
     Except KeystoreError (String × Json × Json) := do
   -- Modules: each has a `function`, its `params`, and a `message`.
-  let name ← string s!"{what}.function" (← field what value "function")
-  let params ← field what value "params"
-  object s!"{what}.params" params
-  let message ← field what value "message"
-  let _ ← string s!"{what}.message" message
+  let name ← readString s!"{what}.function" (← readField what value "function")
+  let params ← readField what value "params"
+  requireObject s!"{what}.params" params
+  let message ← readField what value "message"
+  let _ ← readString s!"{what}.message" message
   return (name, params, message)
 
 /-- Read the selected key derivation, including PBKDF2's required `hmac-sha256` PRF.
@@ -266,17 +267,17 @@ An unsupported function is reported before any of its parameters is read.
 -/
 def readKdf (value : Json) : Except KeystoreError Kdf := do
   let (name, params, _) ← moduleFields "kdf" value
-  let param (what name : String) := do number what (← field "kdf.params" params name)
+  let param (what name : String) := do readNat what (← readField "kdf.params" params name)
   -- The output length and salt, which both functions take.
   let common : Except KeystoreError (Nat × ByteArray) := do
     let length ← param "kdf.dklen" "dklen"
     -- Not in ERC-2335's tables: a key of fewer than 32 bytes has no bytes 16 to 31 for step 0.
     if length < 32 then throw (.shortKey length)
-    return (length, ← bytes "kdf.salt" (← field "kdf.params" params "salt"))
+    return (length, ← readHexBytes "kdf.salt" (← readField "kdf.params" params "salt"))
   -- Decryption key, KDF table: `"pbkdf2"` has `"c"`, `"dklen"`, `"prf": "hmac-sha256"`, `"salt"`.
   if name = "pbkdf2" then
     let (length, salt) ← common
-    let prf ← string "kdf.prf" (← field "kdf.params" params "prf")
+    let prf ← readString "kdf.prf" (← readField "kdf.params" params "prf")
     if prf ≠ "hmac-sha256" then throw (.unsupportedFunction "kdf.prf" prf)
     return .pbkdf2 (← param "kdf.c" "c") length salt
   -- `"scrypt"` has `"dklen"`, `"n"`, `"p"`, `"r"` and `"salt"`.
@@ -288,22 +289,24 @@ def readKdf (value : Json) : Except KeystoreError Kdf := do
 /-- Read the version, metadata and supported cryptographic modules ("JSON schema"). -/
 def readStore (value : Json) : Except KeystoreError Store := do
   -- Version: the `version` is set to `4`.
-  let version ← number "version" (← field "keystore" value "version")
+  let version ← readNat "version" (← readField "keystore" value "version")
   if version ≠ 4 then throw (.unsupportedVersion version)
   let metadata ← readMetadata value
-  let crypto ← field "keystore" value "crypto"
-  let kdf ← readKdf (← field "crypto" crypto "kdf")
+  let crypto ← readField "keystore" value "crypto"
+  let kdf ← readKdf (← readField "crypto" crypto "kdf")
   -- Password verification, hash table: `"sha256"`, which lists no `params`.
   --
   -- Any `params` given are read as an object, then ignored.
-  let (checksumFunction, _, checksum) ← moduleFields "checksum" (← field "crypto" crypto "checksum")
+  let (checksumFunction, _, checksum) ←
+    moduleFields "checksum" (← readField "crypto" crypto "checksum")
   if checksumFunction ≠ "sha256" then throw (.unsupportedFunction "checksum" checksumFunction)
-  let checksum ← fixed "checksum.message" 32 checksum
+  let checksum ← readFixedBytes "checksum.message" 32 checksum
   -- Secret decryption, cipher table: `"aes-128-ctr"`, with the param `"iv"`.
-  let (cipherFunction, params, message) ← moduleFields "cipher" (← field "crypto" crypto "cipher")
+  let (cipherFunction, params, message) ←
+    moduleFields "cipher" (← readField "crypto" crypto "cipher")
   if cipherFunction ≠ "aes-128-ctr" then throw (.unsupportedFunction "cipher" cipherFunction)
-  return ⟨kdf, checksum, ← fixed "cipher.iv" 16 (← field "cipher.params" params "iv"),
-    ← bytes "cipher.message" message, metadata⟩
+  return ⟨kdf, checksum, ← readFixedBytes "cipher.iv" 16 (← readField "cipher.params" params "iv"),
+    ← readHexBytes "cipher.message" message, metadata⟩
 
 /-- Derive the intermediate key from the prepared password ("Decryption key").
 
@@ -313,7 +316,7 @@ def deriveKey (password : ByteArray) (kdf : Kdf) : Except KeystoreError ByteArra
   match kdf with
   | .pbkdf2 iterations length salt =>
     if length < 32 then .error (.shortKey length)
-    else (Hash.Pbkdf2.pbkdf2 password salt iterations length).mapError .pbkdf2
+    else (Hash.Pbkdf2.pbkdf2Sha256 password salt iterations length).mapError .pbkdf2
   | .scrypt n r p length salt =>
     if length < 32 then .error (.shortKey length)
     else (Hash.Scrypt.scrypt password salt n r p length).mapError .scrypt

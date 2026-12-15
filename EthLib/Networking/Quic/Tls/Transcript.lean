@@ -39,7 +39,7 @@ def messageHash (clientHello : ByteArray) : ByteArray :=
   -- The synthetic message has handshake type 254 (§4).
   --
   -- With SHA-256, `Hash.length` is 32.
-  [254, 0, 0, 32].toByteArray ++ Base.packBytes (Sha256.hash32 clientHello)
+  [254, 0, 0, 32].toByteArray ++ Base.bytesOfVector (Sha256.hash32 clientHello)
 
 /-- Check that the saved bytes are exactly one ClientHello, as the retry replacement requires. -/
 def singleClientHello (input : ByteArray) : Bool :=

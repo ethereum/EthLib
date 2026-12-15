@@ -495,7 +495,7 @@ theorem initialCappedExcess_le_of_hysteresis (x : ForkedBeaconState preset)
       | some b =>
       simp only [Internal.potential, effectiveAt, actualBalanceAt, found, read, Option.map_some,
         Option.getD_some]
-      by_cases below : v.effectiveBalance < withdrawalMaxEffectiveBalance preset x.fork v
+      by_cases below : v.effectiveBalance < maxEffectiveBalanceAtFork preset x.fork v
       · have up := bands.up _ v b found read below
         omega
       · have atCap := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp below)

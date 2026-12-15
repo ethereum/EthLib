@@ -67,11 +67,8 @@ theorem computeProposerScore_exists {config : Config} {cap : ℕ}
   obtain ⟨active, activeOk⟩ := getTotalActiveBalance_exists within (by have := fits.total; omega)
   -- Each unslashed active index is an active index of the registry.
   have subset : ∀ v ∈ (unslashedActiveBalances state).map (·.1),
-      v ∈ getActiveValidatorIndices state (getCurrentEpoch state) := by
-    intro v member
-    obtain ⟨validator, found, isActive, -⟩ :=
-      (mem_unslashedActiveBalances_iff within.indexable).mp member
-    exact (mem_getActiveValidatorIndices within).mpr ⟨validator, found, isActive⟩
+      v ∈ getActiveValidatorIndices state (getCurrentEpoch state) :=
+    fun _ member => mem_getActiveValidatorIndices_of_mem_unslashedActiveBalances member
   obtain ⟨total, totalOk⟩ :=
     getTotalBalance_exists_of_subset (getTotalActiveBalance_ok activeOk) subset
   obtain ⟨-, -, totalEq⟩ := getTotalBalance_ok_iff_stake.mp totalOk
@@ -109,6 +106,14 @@ variable (store : Store preset)
 def ParentsBelow : Prop :=
   ∀ (root : Root) (block parent : ForkedBeaconBlock preset), store.blocks[root]? = some block →
     store.blocks[block.parentRoot]? = some parent → parent.slot < block.slot
+
+variable {store} in
+/-- A store whose blocks all appear, unchanged, in a store with parents below has parents below. -/
+theorem ParentsBelow.mono {after : Store preset} (below : store.ParentsBelow)
+    (kept : ∀ (root : Root) (block : ForkedBeaconBlock preset), after.blocks[root]? = some block →
+      store.blocks[root]? = some block) : after.ParentsBelow :=
+  fun root block parent found parentFound =>
+    below root block parent (kept _ _ found) (kept _ _ parentFound)
 
 /-- The height of a root in the tree of the store.
 
@@ -674,7 +679,7 @@ private theorem filterNodeTree_parent_of_gloas {config : Config} (gloas : .glams
 /-- A block that descends from another root, and is not that root, has a parent.
 
 The store holds the parent at an earlier slot, and the parent descends from that root too. -/
-private theorem isAncestor_parentRoot_of_ne {root ancestor : Root}
+theorem isAncestor_parentRoot_of_ne {root ancestor : Root}
     {block : ForkedBeaconBlock preset}
     (found : store.blocks[root]? = some block)
     (descends : store.isAncestor fork ⟨root, .pending⟩ ⟨ancestor, .pending⟩ = .ok true)
@@ -871,6 +876,33 @@ theorem isViableLeaf_finalized {config : Config} {node : ForkChoiceNode}
   rcases finalized with genesis | same
   · exact .inl genesis
   · exact .inr (same ▸ checkpointOk)
+
+/-- A node that passes the viable-leaf test meets one of three cases.
+
+The justified epoch of the store is the genesis epoch, or the voting source has that epoch.
+
+Otherwise the current epoch is at most two after the epoch of the voting source. -/
+theorem isViableLeaf_justified {config : Config} {node : ForkChoiceNode} {source : Checkpoint}
+    {current : Epoch} (viable : store.isViableLeaf config fork node = .ok true)
+    (sourceOk : store.getVotingSource config node.root = .ok source)
+    (currentOk : store.getCurrentStoreEpoch config = .ok current) :
+    store.justifiedCheckpoint.epoch = GENESIS_EPOCH ∨
+      source.epoch = store.justifiedCheckpoint.epoch ∨
+      current.toNat ≤ source.epoch.toNat + 2 := by
+  unfold isViableLeaf at viable
+  simp only [currentOk, sourceOk, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
+    exists_eq_left'] at viable
+  split at viable
+  · rename_i cases
+    rcases cases with genesis | same
+    · exact .inl genesis
+    · exact .inr (.inl same)
+  · simp only [bind_ok_iff, mapError_ok_iff] at viable
+    obtain ⟨bound, boundOk, _, ⟨⟩, _, -, done⟩ := viable
+    simp only [Except.ok.injEq, Bool.and_eq_true, decide_eq_true_eq] at done
+    obtain ⟨fits, sum⟩ := Uint64.addChecked_ok_iff.mp boundOk
+    have le := UInt64.le_iff_toNat_le.mp done.1
+    exact .inr (.inr (by simp only [UInt64.toNat_ofNat] at sum fits; omega))
 
 /-! ## The order of roots
 

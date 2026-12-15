@@ -87,11 +87,11 @@ private theorem processPendingDeposits_effectiveBalance_lt {config : Config}
 /-- From Electra, the largest effective balance of a validator is at most the cap of the draws.
 
 The least balance to activate must be at most the cap of a compounding validator. -/
-private theorem withdrawalMaxEffectiveBalance_le_drawCap (electra : .pectra ≤ fork)
+private theorem maxEffectiveBalanceAtFork_le_drawCap (electra : .pectra ≤ fork)
     (activationCap : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     (validator : Validator) :
-    (withdrawalMaxEffectiveBalance preset fork validator).toNat ≤ drawCap preset fork := by
-  simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance, drawCap, electra, ↓reduceIte]
+    (maxEffectiveBalanceAtFork preset fork validator).toNat ≤ drawCap preset fork := by
+  simp only [maxEffectiveBalanceAtFork, getMaxEffectiveBalance, drawCap, electra, ↓reduceIte]
   split
   · exact Nat.le_refl _
   · exact UInt64.le_iff_toNat_le.mp activationCap
@@ -121,6 +121,8 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- Before PQ, a sync committee is not empty; PQ has no sync committee.
     (members : fork < .pq → preset.SYNC_COMMITTEE_SIZE ≠ 0)
+    -- From Gloas, the shuffle has at most 256 rounds.
+    (rounds : .glamsterdam ≤ fork → preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     -- The step runs at the last slot of an epoch.
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     -- The slot plus the slots of the history of roots fits in 64 bits.
@@ -138,7 +140,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     (sized : ParticipationMatches state) (scoresMatch : InactivityScoresMatch state)
     -- Each effective balance is at most the largest one its credentials allow.
     (capped : ∀ validator ∈ state.validators.data,
-      validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork validator)
+      validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator)
     -- The sum of the effective balances is at most the budget.
     (summed : effectiveBalanceSum state ≤ budget)
     -- That sum plus one increment, times three, fits in 64 bits.
@@ -285,7 +287,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
   have largest : ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance := fun validator member =>
     Nat.le_trans (UInt64.le_iff_toNat_le.mp (capped validator member))
-      (withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset fork validator)
+      (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork validator)
   -- Justification and finalization change only the checkpoints and their bits.
   obtain ⟨justified, justifiedOk⟩ := processJustificationAndFinalization_total roots last room
     within ordered settled tripled sized (fun early => absurd altair (Nat.not_le_of_lt early))
@@ -392,6 +394,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
         reset = { slashed with eth1DataVotes := reset.eth1DataVotes } := by
     by_cases hegota : fork < .hegota
     · obtain ⟨reset, ok⟩ := processEth1DataReset_total (state := slashed) hegota
+        positive.votingPeriod
         (by rw [frame5, slot4, slot3]; exact next)
       exact ⟨reset, action_cases.mpr (by simp only [Edge, hegota, ↓reduceDIte]; exact ok),
         processEth1DataReset_frame ok⟩
@@ -464,7 +467,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
         kept4.exists_of_mem (Nat.le_of_eq load4.1) member
       rw [validators3] at oldMember
       have := capped old oldMember
-      unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance
+      unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance
         hasCompoundingWithdrawalCredential at this ⊢
       rw [same, credentials]
       exact this)
@@ -559,7 +562,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
       (Array.getElem?_eq_getElem (by rw [matched9]; exact insidePaid))
     rw [Array.getElem?_eq_getElem inside, Option.some.injEq] at read
     rw [read]
-    have cap := withdrawalMaxEffectiveBalance_le_drawCap electra activationCap
+    have cap := maxEffectiveBalanceAtFork_le_drawCap electra activationCap
       paid.validators.data[i]
     rcases choice with same | ⟨-, le⟩
     · have old := capped7 paid.validators.data[i] (by
@@ -585,11 +588,12 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     (by rw [frame11]; exact slot10 ▸ next)
   obtain ⟨_, _, _, _, _, _, frame12⟩ := processRandaoMixesReset_eq mixedOk
   obtain ⟨rooted, rootedOk⟩ := processHistoricalSummariesUpdate_total (state := mixed) capella
+    positive.historicalPeriod
     (by rw [frame12, frame11]; exact slot10 ▸ next)
     (by rw [frame12, frame11, summaries10]; exact summariesRoom)
   obtain ⟨slot13, validators13⟩ : rooted.slot = state.slot ∧
       rooted.validators = updated.validators := by
-    obtain ⟨-, kept⟩ := processHistoricalSummariesUpdate_eq rootedOk
+    obtain ⟨-, -, kept⟩ := processHistoricalSummariesUpdate_eq rootedOk
     split at kept
     · obtain ⟨_, _, _, _, _, rest⟩ := kept
       have slot : rooted.slot = mixed.slot := by rw [← rest]
@@ -700,7 +704,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
             (Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ size) ptcFits), fewMoved,
             Nat.lt_of_le_of_lt
               (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.succ_le_succ size)))
-              committeeFits, valid⟩
+              committeeFits, valid, rounds gloas⟩
           rw [validatorsMoved, validatorsSynced]
           exact capped10)
       exact ⟨windowed, action_cases.mpr (by simp only [Edge, gloas, ↓reduceDIte]; exact ok),
@@ -734,7 +738,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
           refine aggregationEnd pq windowed (run_ok_iff.mpr windowedTrace) ?_ fewWindowed
           rw [validatorsWindowed, validatorsMoved, validatorsSynced]
           exact capped10)
-        fewWindowed
+        fewWindowed (rounds (Nat.le_trans (by decide) pq))
         (Nat.lt_of_le_of_lt
           (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.succ_le_succ size))) committeeFits)
       exact ⟨aggregatedState,

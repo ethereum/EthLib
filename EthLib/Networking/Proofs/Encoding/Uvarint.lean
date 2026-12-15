@@ -18,7 +18,7 @@ import EthLib.Base.Proofs.CodeInjective
 namespace EthLib.Networking.Proofs.Encoding.Uvarint
 
 open EthLib.Networking.Encoding.Uvarint
-open EthLib.Networking.Encoding.Varint (groupSize payloadBits encodeAux)
+open EthLib.Networking.Encoding.Varint (radix payloadBits encodeAux)
 
 /-- The bound is below `2^64`, so a value below it survives the conversion to 64 bits. -/
 private theorem toNat_ofNat {n : Nat} (h : n < bound) : (UInt64.ofNat n).toNat = n := by
@@ -29,8 +29,8 @@ private theorem toNat_ofNat {n : Nat} (h : n < bound) : (UInt64.ofNat n).toNat =
 
 /-- A value below `2^63` encodes in at most nine bytes. -/
 theorem encode_length_le {n : Nat} (h : n < bound) : (encode n).length ≤ maxLength := by
-  have hn : n < groupSize ^ (8 + 1) := by
-    simpa [bound, groupSize, payloadBits] using h
+  have hn : n < radix ^ (8 + 1) := by
+    simpa [bound, radix, payloadBits] using h
   have hv := toNat_ofNat h
   show (encodeAux (UInt64.ofNat n).toNat _).length ≤ maxLength
   rw [hv]

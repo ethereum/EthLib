@@ -111,7 +111,7 @@ private theorem SizeBounded.advance {bound : Nat} {f : Fork} {s t : BeaconState 
   obtain ⟨⟨next, nextOk, cached, cachedOk, epoched, epochedOk⟩, rfl⟩ := advanceSlot_steps ok
   obtain ⟨_, cacheEq⟩ := processSlot_ok cachedOk
   have first : SizeBounded bound cached := by rw [cacheEq]; exact holds
-  obtain ⟨-, epochOk⟩ | ⟨-, rfl⟩ := epochIfLast_cases epochedOk
+  obtain ⟨-, epochOk⟩ | ⟨-, rfl⟩ := processEpochIfLastSlot_cases epochedOk
   · have done : SizeBounded bound epoched := first.epoch epochOk
     exact done
   · exact first
@@ -124,7 +124,7 @@ private theorem SizeBounded.upgrade {bound : Nat} {pre : ForkedBeaconState prese
     SizeBounded bound post.val.state :=
   upgradeNext_pending (P := fun s => SizeBounded bound s)
     (fun _ before electra => absurd electra (Nat.not_le_of_lt before))
-    (fun _ empty electra => by
+    (fun _ _ empty electra => by
       rw [← Array.length_toList, empty electra]
       exact Nat.zero_le _)
     (fun {_ _ _ _} electra later _ _ _ _ queue _ held _ => by
@@ -357,7 +357,7 @@ private theorem pendingSourceExcess_le_size {g s t : ForkedBeaconState preset}
         if !isActiveValidator v (getCurrentEpoch t.state) &&
             decide (v.withdrawableEpoch.toNat ≤ horizonEnd t high) then
           min (actualBalanceAt t c.sourceIndex.toNat)
-            (withdrawalMaxEffectiveBalance preset t.fork v).toNat - v.effectiveBalance.toNat
+            (maxEffectiveBalanceAtFork preset t.fork v).toNat - v.effectiveBalance.toNat
         else 0), term ≤ preset.upwardBand := by
     intro term member
     obtain ⟨c, -, rfl⟩ := List.mem_map.mp member
@@ -372,7 +372,7 @@ private theorem pendingSourceExcess_le_size {g s t : ForkedBeaconState preset}
           simp [actualBalanceAt, read]
         | some b =>
           simp only [actualBalanceAt, read, Option.map_some, Option.getD_some]
-          by_cases below : v.effectiveBalance < withdrawalMaxEffectiveBalance preset t.fork v
+          by_cases below : v.effectiveBalance < maxEffectiveBalanceAtFork preset t.fork v
           · have up := hysteresis.up _ v b found read below
             omega
           · have atCap := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp below)

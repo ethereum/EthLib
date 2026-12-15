@@ -50,7 +50,7 @@ theorem _root_.EthLib.Consensus.Store.ReachableAt.storeTargetCheckpointState_of_
     {store stored : Store preset} {target : Checkpoint} {forked : ForkedBeaconState preset}
     (reachable : Store.ReachableAt config anchorState anchorBlock store)
     -- The next fork, if any, starts after the epoch of the checkpoint.
-    (window : ∀ next ∈ config.nextFork fork, target.epoch.toNat < next.2.toNat)
+    (window : ∀ next ∈ config.nextConsensusFork fork, target.epoch.toNat < next.2.toNat)
     (storing : store.storeTargetCheckpointState config checks target = .ok stored)
     (read : stored.checkpointState target = .ok forked) :
     ∃ value : BeaconState preset fork, forked = ⟨fork, value⟩ := by

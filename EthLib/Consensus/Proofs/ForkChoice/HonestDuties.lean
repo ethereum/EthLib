@@ -551,10 +551,13 @@ theorem exists_votes_execution {anchorState : BeaconState preset fork}
       Except.bind, bounded] at timeOk
     exact timeOk.symm
   obtain ⟨anchorRoot', blockRooted', blocks, states⟩ := getForkchoiceStore_maps anchored
-  obtain ⟨anchorRoot'', blockRooted'', -, -, justified, finalized, -, -⟩ :=
-    getForkchoiceStore_anchor anchored
-  rw [blockRooted, Except.ok.injEq] at blockRooted' blockRooted''
-  subst blockRooted' blockRooted''
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
+  rw [blockRooted, Except.ok.injEq] at blockRooted'
+  subst blockRooted'
+  have justified := anchorRun.justifiedCheckpointOk
+  have finalized := anchorRun.finalizedCheckpointOk
+  -- The root of the anchor run is the root that the hashing of the anchor block gives.
+  rw [anchorRun.anchorRoot_eq blockRooted] at justified finalized
   have notGloas : fork < .glamsterdam := Nat.lt_trans before (by decide)
   have epochZero : getCurrentEpoch anchorState = 0 := by
     simp [getCurrentEpoch, computeEpochAtSlot, stateZero]
@@ -591,7 +594,7 @@ theorem exists_votes_execution {anchorState : BeaconState preset fork}
       target := ⟨getCurrentEpoch anchorState, anchorRoot⟩ }
   have honestData : HonestVoteData fork config .acceptAll ticked 0 0 data := by
     refine ⟨_, ⟨fork, anchorBlock⟩, anchorState, anchorState, head, by simp [ticked, blocks], ?_,
-      by simp [lookaheadState, stateZero, pure, Except.pure], ?_⟩
+      lookaheadState_eq_ok_iff.mpr (.inr ⟨by simp [stateZero], rfl⟩), ?_⟩
     · simp [Store.blockState, ticked, states, pure, Except.pure]
     · have notElectra : ¬ .pectra ≤ fork := Nat.not_le_of_lt before
       have notGloas' : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt notGloas

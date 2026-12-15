@@ -67,6 +67,20 @@ theorem gasRefund_le_counter (fork : Fork) (used refundCounter : Nat) :
   rw [gasRefund_eq_min]
   exact Nat.min_le_right _ _
 
+/-- The refund lost to the cap: the refund counter minus the cap, or 0 if the counter fits. -/
+theorem sub_gasRefund (fork : Fork) (used refundCounter : Nat) :
+    refundCounter - gasRefund fork used refundCounter =
+      refundCounter - used / maxRefundQuotient fork := by
+  rw [gasRefund_eq_min]
+  omega
+
+/-- The whole refund counter is refunded exactly when it fits under the cap. -/
+theorem gasRefund_eq_counter_iff (fork : Fork) (used refundCounter : Nat) :
+    gasRefund fork used refundCounter = refundCounter ↔
+      refundCounter ≤ used / maxRefundQuotient fork := by
+  rw [gasRefund_eq_min]
+  omega
+
 /-! ## The gas used -/
 
 /-- From Pectra, a transaction uses at least its call data floor. -/
@@ -86,6 +100,36 @@ theorem gasUsed_le_gas {fork : Fork} {sender : Address} {tx : Transaction}
     have := calldataFloor_le_minimumGas hFork sender tx
     exact Nat.max_le.mpr ⟨by omega, by omega⟩
   · omega
+
+/-- From Pectra, the gas used exceeds the gas limit by the floor minus the limit, or 0.
+
+Before Pectra it never exceeds the limit.
+
+The gas limit check of validity rejects a limit below the floor.
+
+So the gas used of a valid transaction never exceeds its gas limit. -/
+theorem gasUsed_sub_gas (fork : Fork) (sender : Address) (tx : Transaction)
+    (gasLeft refundCounter : Nat) :
+    gasUsed fork sender tx gasLeft refundCounter - tx.gas.toNat =
+      if fork ≥ .pectra then calldataFloor fork sender tx - tx.gas.toNat else 0 := by
+  simp only [gasUsed]
+  split
+  · omega
+  · omega
+
+/-- The gas used exceeds the gas limit exactly when Pectra applies and the floor exceeds it.
+
+The gas limit check of validity rejects that case. -/
+theorem gas_lt_gasUsed_iff (fork : Fork) (sender : Address) (tx : Transaction)
+    (gasLeft refundCounter : Nat) :
+    tx.gas.toNat < gasUsed fork sender tx gasLeft refundCounter ↔
+      fork ≥ .pectra ∧ tx.gas.toNat < calldataFloor fork sender tx := by
+  rw [← Nat.sub_pos_iff_lt, gasUsed_sub_gas]
+  split
+  · rename_i h
+    simp only [h, true_and, Nat.sub_pos_iff_lt]
+  · rename_i h
+    simp only [h, false_and, Nat.lt_irrefl]
 
 /-! ## The price per gas -/
 
@@ -167,6 +211,63 @@ theorem error_creditEther {fork : Fork} {state : TransactionState} {address : Ad
   split at h
   · exact TransactionState.error_createEther h
   · exact (Except.error.inj h).symm
+
+/-- A successful credit of ether creates the amount, below `2^256`, at its address. -/
+theorem creditEther_eq_ok {fork : Fork} {state state' : TransactionState} {address : Address}
+    {amount : Nat} (h : creditEther fork state address amount = .ok state') :
+    amount < 2 ^ 256 ∧ state.createEther fork address (BitVec.ofNat 256 amount) = .ok state' := by
+  unfold creditEther at h
+  split at h
+  · exact ⟨‹_›, h⟩
+  · cases h
+
+/-- The payment of the beneficiary succeeds in one of two ways.
+
+From Spurious Dragon until Paris, with a balance and a fee of 0, it deletes an empty beneficiary.
+
+In that case, a beneficiary that is absent or not empty leaves the state as it is.
+
+In every other case, the payment succeeds exactly when the credit of the fee does. -/
+theorem payBeneficiary_eq_ok_iff {fork : Fork} {state state' : TransactionState}
+    {coinbase : Address} {fee : Nat} :
+    payBeneficiary fork state coinbase fee = .ok state' ↔
+      (fork ≥ .spuriousDragon ∧ fork < .paris ∧
+          (state.getAccount coinbase).balance.toNat + fee = 0 ∧
+          state' = if state.accountExistsAndIsEmpty coinbase then state.destroyAccount coinbase
+            else state) ∨
+        (¬(fork ≥ .spuriousDragon ∧ fork < .paris ∧
+            (state.getAccount coinbase).balance.toNat + fee = 0) ∧
+          creditEther fork state coinbase fee = .ok state') := by
+  unfold payBeneficiary
+  split
+  · rename_i hzero
+    simp only [Except.ok.injEq, hzero, true_and, not_true_eq_false, false_and, or_false]
+    exact eq_comm
+  · rename_i hzero
+    simp only [hzero, not_false_eq_true, true_and]
+    exact ⟨Or.inr, fun h => h.elim (fun ⟨h1, h2, h3, _⟩ => absurd ⟨h1, h2, h3⟩ hzero) id⟩
+
+/-- From Paris, the payment of the beneficiary is a credit of the fee. -/
+theorem payBeneficiary_of_paris {fork : Fork} (hfork : .paris ≤ fork) (state : TransactionState)
+    (coinbase : Address) (fee : Nat) :
+    payBeneficiary fork state coinbase fee = creditEther fork state coinbase fee := by
+  unfold payBeneficiary
+  exact ite_eq_right_of_eq_false _ _ (eq_false fun h => absurd h.2.1 (Nat.not_lt.mpr hfork))
+
+/-- The settlement of gas succeeds exactly when the refund and the priority fee are paid.
+
+It then reports the gas used of the settlement. -/
+theorem settleGas_eq_ok_iff {fork : Fork} {env : BlockEnvironment fork}
+    {state state' : TransactionState} {sender : Address} {tx : Transaction}
+    {gasLeft refundCounter used : Nat} {lifted : LiftedRules} :
+    settleGas env state sender tx gasLeft refundCounter lifted = .ok (state', used) ↔
+      let s := settlement fork (paidBaseFee env tx lifted) sender tx gasLeft refundCounter
+      ∃ refunded, creditEther fork state sender s.senderRefund = .ok refunded ∧
+        payBeneficiary fork refunded env.coinbase s.priorityFee = .ok state' ∧
+        used = s.gasUsed := by
+  simp only [settleGas, bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq]
+  exact exists_congr fun _ => and_congr_right fun _ =>
+    ⟨fun ⟨_, h, e1, e2⟩ => e1 ▸ e2 ▸ ⟨h, rfl⟩, fun ⟨h, e⟩ => ⟨_, h, rfl, e.symm⟩⟩
 
 /-- The purchase of gas fails only with a short balance of the sender. -/
 theorem error_buyGas {fork : Fork} {env : BlockEnvironment fork} {state : TransactionState}
@@ -430,13 +531,10 @@ theorem creditEther_balance {fork : Fork} {state state' : TransactionState}
     (address : Address) :
     amount < 2 ^ 256 ∧ (state'.getAccount address).balance.toNat =
       (state.getAccount address).balance.toNat + (if target = address then amount else 0) := by
-  by_cases hlt : amount < 2 ^ 256
-  · rw [creditEther_of_lt hlt] at h
-    refine ⟨hlt, ?_⟩
-    have := (TransactionState.getAccount_createEther h address).1
-    simpa [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt] using this
-  · rw [creditEther_of_le (Nat.not_lt.mp hlt)] at h
-    cases h
+  obtain ⟨hlt, hc⟩ := creditEther_eq_ok h
+  refine ⟨hlt, ?_⟩
+  have := (TransactionState.getAccount_createEther hc address).1
+  simpa [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt] using this
 
 /-- Settling the gas reports the gas used that the settlement counts. -/
 theorem settleGas_gasUsed {fork : Fork} {env : Evm.BlockEnvironment fork}
@@ -444,20 +542,8 @@ theorem settleGas_gasUsed {fork : Fork} {env : Evm.BlockEnvironment fork}
     {gasLeft refundCounter used : Nat}
     (h : settleGas env state sender tx gasLeft refundCounter = .ok (state', used)) :
     used = gasUsed fork sender tx gasLeft refundCounter := by
-  unfold settleGas at h
-  rw [paidBaseFee_empty] at h
-  cases h₁ : creditEther fork state sender
-      (settlement fork (baseFeeOf env) sender tx gasLeft refundCounter).senderRefund with
-  | error e => simp [h₁, bind, Except.bind] at h
-  | ok mid =>
-    cases h₂ : payBeneficiary fork mid env.coinbase
-        (settlement fork (baseFeeOf env) sender tx gasLeft refundCounter).priorityFee with
-    | error e => simp [h₁, h₂, bind, Except.bind] at h
-    | ok final =>
-      simp only [h₁, h₂, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
-        Prod.mk.injEq] at h
-      rw [← h.2]
-      rfl
+  obtain ⟨-, -, -, rfl⟩ := settleGas_eq_ok_iff.mp h
+  rfl
 
 /-- Buying the gas adds one to the nonce of the sender and takes exactly the fee from its balance.
 

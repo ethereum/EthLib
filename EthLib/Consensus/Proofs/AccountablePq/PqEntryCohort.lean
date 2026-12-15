@@ -157,7 +157,7 @@ private theorem row_le {g x : ForkedBeaconState preset} {config' : Config}
     (post.validators.data.toList.map fun v =>
       if isActiveValidator v (getCurrentEpoch post) && !v.slashed &&
           decide (v.exitEpoch.toNat = epoch) then
-        (withdrawalMaxEffectiveBalance preset .pq v).toNat - 2 * v.effectiveBalance.toNat
+        (maxEffectiveBalanceAtFork preset .pq v).toNat - 2 * v.effectiveBalance.toNat
       else 0).sum ≤
       exitCohortGrowth x high + 2 * lossCorrection x events +
         (head.departureCharges.filter fun c => decide (c.epoch = epoch) && selected c).length *
@@ -177,12 +177,12 @@ private theorem row_le {g x : ForkedBeaconState preset} {config' : Config}
   let xTerm (v : Validator) : Nat :=
     if isActiveValidator v (getCurrentEpoch x.state) && !v.slashed &&
         decide (v.exitEpoch.toNat = epoch) then
-      (withdrawalMaxEffectiveBalance preset x.fork v).toNat - 2 * v.effectiveBalance.toNat
+      (maxEffectiveBalanceAtFork preset x.fork v).toNat - 2 * v.effectiveBalance.toNat
     else 0
   let tTerm (v : Validator) : Nat :=
     if isActiveValidator v (getCurrentEpoch post) && !v.slashed &&
         decide (v.exitEpoch.toNat = epoch) then
-      (withdrawalMaxEffectiveBalance preset .pq v).toNat - 2 * v.effectiveBalance.toNat
+      (maxEffectiveBalanceAtFork preset .pq v).toNat - 2 * v.effectiveBalance.toNat
     else 0
   have termwise : ∀ i ∈ Finset.range post.validators.data.toList.length,
       (post.validators.data.toList[i]?.map tTerm).getD 0 ≤
@@ -208,9 +208,9 @@ private theorem row_le {g x : ForkedBeaconState preset} {config' : Config}
         have activePre : isActiveValidator m (getCurrentEpoch pre) = true := epochPost ▸ active
         have exitSame := (kept activePre).1
         -- The upgrade keeps the cap, which reads the credentials.
-        have capSame : (withdrawalMaxEffectiveBalance preset .pq m).toNat =
+        have capSame : (maxEffectiveBalanceAtFork preset .pq m).toNat =
             (getMaxEffectiveBalance preset pre.validators.data[i]).toNat := by
-          simp only [withdrawalMaxEffectiveBalance, show Fork.pectra ≤ .pq by decide,
+          simp only [maxEffectiveBalanceAtFork, show Fork.pectra ≤ .pq by decide,
             ↓reduceIte, getMaxEffectiveBalance, hasCompoundingWithdrawalCredential, credentials]
           rfl
         have activeV : isActiveValidator pre.validators.data[i] (getCurrentEpoch pre) = true := by
@@ -247,8 +247,8 @@ private theorem row_le {g x : ForkedBeaconState preset} {config' : Config}
           obtain ⟨v', found', compounding⟩ := head.compounding_of_exit_assigned caps i u xFound uSet
           obtain rfl : v' = later := Option.some.inj (found'.symm.trans preFound)
           have capLe : (getMaxEffectiveBalance preset v').toNat ≤
-              (withdrawalMaxEffectiveBalance preset x.fork u).toNat := by
-            simp only [withdrawalMaxEffectiveBalance, electra, ↓reduceIte, getMaxEffectiveBalance]
+              (maxEffectiveBalanceAtFork preset x.fork u).toNat := by
+            simp only [maxEffectiveBalanceAtFork, electra, ↓reduceIte, getMaxEffectiveBalance]
             by_cases compound : hasCompoundingWithdrawalCredential v' = true
             · simp only [compound, compounding compound, ↓reduceIte, Nat.le_refl]
             · simp only [compound, Bool.false_eq_true, ↓reduceIte]
@@ -267,7 +267,7 @@ private theorem row_le {g x : ForkedBeaconState preset} {config' : Config}
           have effPre : effectiveAt (⟨.hegota, pre⟩ : ForkedBeaconState preset) i =
               v'.effectiveBalance.toNat := by simp [effectiveAt, preFound]
           have xAt : (x.state.validators.data.toList[i]?.map xTerm).getD 0 =
-              (withdrawalMaxEffectiveBalance preset x.fork u).toNat -
+              (maxEffectiveBalanceAtFork preset x.fork u).toNat -
                 2 * u.effectiveBalance.toNat := by
             simp only [Array.getElem?_toList, xFound, Option.map_some, Option.getD_some, xTerm,
               activeU, unslashedU, Bool.not_false, Bool.true_and, ← exitU, ← exitSame, exitEq,

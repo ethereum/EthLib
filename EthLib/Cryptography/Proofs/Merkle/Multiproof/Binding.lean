@@ -209,13 +209,13 @@ Otherwise the search over the two rebuilds finds a collision, which is valid by 
 The opened nodes are distinct, in the tree of height `h`, and none is an ancestor of another.
 
 So opening a node of a committed tree to two values breaks collision resistance. -/
-theorem verify_binding [DecidableEq α] {h : Nat} {opened : List Position}
+theorem multiproofRoot_binding [DecidableEq α] {h : Nat} {opened : List Position}
     {values values' helperValues helperValues' : List α} {root : α}
     (unique : opened.Nodup) (antichain : ∀ a ∈ opened, ∀ b ∈ opened, a.IsAncestor b → a = b)
     (inside : ∀ p ∈ opened, (⟨h, 0⟩ : Position).IsAncestor p)
     (valueCount : values.length = opened.length) (valueCount' : values'.length = opened.length)
-    (first : (verify hash h opened values helperValues).run = some root)
-    (second : (verify hash h opened values' helperValues').run = some root) :
+    (first : (multiproofRoot hash h opened values helperValues).run = some root)
+    (second : (multiproofRoot hash h opened values' helperValues').run = some root) :
     values = values' ∨
       (findMultiproofCollision hash (opened.zip values ++ (helpers h opened).zip helperValues)
         (opened.zip values' ++ (helpers h opened).zip helperValues') h 0).isSome := by

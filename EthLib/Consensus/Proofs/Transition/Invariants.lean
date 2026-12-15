@@ -40,6 +40,8 @@ The fifth one needs the largest effective balances of the preset to be whole num
 Most steps form a frame.
 
 A frame keeps the slot and the checkpoints, and it never shrinks the registry of validators.
+
+A block fails when one of its attester slashings fails at the state that the steps before it reach.
 -/
 
 @[expose] public section
@@ -644,11 +646,11 @@ theorem frame_decreaseBalance {index : ValidatorIndex} {delta : Gwei}
   obtain ⟨_, rfl⟩ := setBalance_ok set
   exact ⟨EpochFrame.of_validators sizes, .of_eq rfl rfl⟩
 
-theorem frame_exitQueue {exitBalance : Gwei} {exitEpoch : Epoch}
-    (computed : exitQueue config state exitBalance = .ok (after, exitEpoch)) :
+theorem frame_exitEpochAndUpdateChurnAtFork {exitBalance : Gwei} {exitEpoch : Epoch}
+    (computed : exitEpochAndUpdateChurnAtFork config state exitBalance = .ok (after, exitEpoch)) :
     MutatorFrame state after := by
-  obtain ⟨validators, balances⟩ := exitQueue_validators computed
-  unfold exitQueue at computed
+  obtain ⟨validators, balances⟩ := exitEpochAndUpdateChurnAtFork_validators computed
+  unfold exitEpochAndUpdateChurnAtFork at computed
   have sizes : SameSizes state after := ⟨by rw [validators], by rw [balances]⟩
   split at computed
   · -- The result is a pair, so the equation is taken apart by its components.
@@ -671,8 +673,9 @@ theorem frame_initiateValidatorExit {index : ValidatorIndex}
       ⟨EpochFrame.of_validators ⟨rfl, rfl⟩ (pqRegistrations := fun _ held =>
         ⟨removeValidatorPqRegistration_nodup held.1, removeValidatorPqRegistration_nodup held.2.1,
           held.2.2⟩), .of_eq rfl rfl⟩
-    refine removed.trans ((frame_exitQueue queue).trans (frame_setValidator (old := validator) set
-      (by rw [getValidator, same]; exact found) rfl id fun _ => ?_))
+    refine removed.trans ((frame_exitEpochAndUpdateChurnAtFork queue).trans
+      (frame_setValidator (old := validator) set
+        (by rw [getValidator, same]; exact found) rfl id fun _ => ?_))
     have sum := (addChecked_ok_iff.mp summed).2
     exact UInt64.le_iff_toNat_le.mpr (by simp only at sum ⊢; omega)
 
@@ -745,8 +748,8 @@ theorem frame_processAttesterSlashing {slashing : AttesterSlashing preset fork}
 theorem frame_setEpochParticipation (current : Bool)
     (participation : EpochParticipation preset fork) :
     Frame state (setEpochParticipation state current participation) := by
-  unfold setEpochParticipation
-  split <;> exact Frame.of_validators ⟨rfl, rfl⟩
+  rw [setEpochParticipation_eq]
+  exact Frame.of_validators ⟨rfl, rfl⟩
 
 /-- From Altair, an attestation sets flags, pays the proposer, and from Gloas weighs a payment. -/
 theorem frame_processAttestationAltair {attestation : Attestation preset fork}
@@ -784,37 +787,8 @@ private theorem registryGrows_addValidatorToRegistry {pubkey : BLSPubkey}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
       .ok after) :
     state.validators.data.size ≤ after.validators.data.size := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, _, _, validatorsOk, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    rw [setOrAppendRooted_size validatorsOk]
-    split <;> omega
-  split at computed
-  · cases computed
-    simp
-  · cases computed
-
-/-- A new validator goes at a position that fits a 64-bit index. -/
-private theorem size_lt_of_addValidatorToRegistry {pubkey : BLSPubkey}
-    {withdrawalCredentials : Bytes32} {amount : Gwei}
-    {extras : DepositExtras}
-    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount extras =
-      .ok after) :
-    state.validators.data.size < 2 ^ 64 := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  -- From Altair the index of the new validator is checked to fit 64 bits.
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, indexOk, -⟩ := computed
-    exact (getIndexForNewValidator_ok_iff.mp indexOk).1
-  -- Before Altair the registry is checked to be below its limit.
-  split at computed
-  · rename_i fits
-    exact Nat.lt_trans fits.1 preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
-  · cases computed
+  rw [addValidatorToRegistry_validators_eq_push computed, Array.size_push]
+  exact Nat.le_succ _
 
 /-- A validator from a deposit has a whole number of increments as effective balance. -/
 private theorem getValidatorFromDeposit_aligned (maxAligned : MaxEffectiveBalancesAligned preset)
@@ -823,7 +797,7 @@ private theorem getValidatorFromDeposit_aligned (maxAligned : MaxEffectiveBalanc
     (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount
       extras).effectiveBalance %
       preset.EFFECTIVE_BALANCE_INCREMENT = 0 := by
-  exact min_sub_mod_mod_self _ (withdrawalMaxEffectiveBalance_aligned maxAligned _)
+  exact min_sub_mod_mod_self _ (maxEffectiveBalanceAtFork_aligned maxAligned _)
 
 /-- Adding a validator with a key that no validator has forms a mutator frame.
 
@@ -886,36 +860,23 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
   have indexable : state.RegistryIndexable → after.RegistryIndexable := fun _ => by
     unfold BeaconState.RegistryIndexable
     rw [addValidatorToRegistry_validators_eq_push computed, Array.size_push]
-    exact size_lt_of_addValidatorToRegistry computed
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨index, indexOk, _, _, _, _, previous, previousOk, current, currentOk, _, _, rfl⟩ :=
-      computed
-    have fresh := (getIndexForNewValidator_ok_iff.mp indexOk).2
-    -- The new validator gets a zero byte of flags at the registry size, and each other byte stays.
-    refine ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, grows, kept, distinct, slashed, balances,
-      exits, aligned, .of_kept grows rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
-      .of_kept grows rfl, indexable, keysFit, id, fun _ => id⟩, rfl, rfl, rfl, rfl⟩,
-      fun _ position flags => ⟨fun found => ?_, fun found => ?_⟩⟩
-    · rw [setOrAppendList_getElem? previousOk] at found
-      split at found
-      · rename_i hit
-        exact .inr ⟨(Option.some.inj found).symm, by omega⟩
-      · exact .inl found
-    · rw [setOrAppendList_getElem? currentOk] at found
-      split at found
-      · rename_i hit
-        exact .inr ⟨(Option.some.inj found).symm, by omega⟩
-      · exact .inl found
-  split at computed
-  · cases computed
-    exact ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, grows, kept, distinct, slashed, balances,
-      exits, aligned, .of_kept grows rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
-      .of_kept grows rfl, indexable, keysFit, id, fun _ => id⟩, rfl, rfl, rfl, rfl⟩,
-      .of_eq rfl rfl⟩
-  · cases computed
+    exact addValidatorToRegistry_size_lt computed
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
+  -- The new validator gets a zero byte of flags at the registry size, and each other byte stays.
+  refine ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, grows, kept, distinct, slashed, balances,
+    exits, aligned, .of_kept grows rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
+    .of_kept grows rfl, indexable, keysFit, id, fun _ => id⟩, rfl, rfl, rfl, rfl⟩,
+    fun altair position flags => ⟨fun found => ?_, fun found => ?_⟩⟩
+  · rw [run.previousOk altair position] at found
+    split at found
+    · rename_i hit
+      exact .inr ⟨(Option.some.inj found).symm, by omega⟩
+    · exact .inl found
+  · rw [run.currentOk altair position] at found
+    split at found
+    · rename_i hit
+      exact .inr ⟨(Option.some.inj found).symm, by omega⟩
+    · exact .inl found
 
 /-- The base laws that carry a reflexive, transitive relation through most steps of an epoch.
 
@@ -1322,7 +1283,7 @@ theorem frame_processVoluntaryExit {signed : SignedVoluntaryExit}
 theorem frame_processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     BlockFrame state after := by
-  obtain ⟨-, -, -, _, _, _, rfl⟩ := processDepositRequest_ok computed
+  obtain ⟨_, rfl⟩ := processDepositRequest_ok computed
   exact BlockFrame.of_validators ⟨rfl, rfl⟩
 
 theorem frame_computeExitEpochAndUpdateChurn {electra : .pectra ≤ fork} {exitBalance : Gwei}
@@ -1514,7 +1475,7 @@ theorem processExecutionRequests {body : BeaconBlockBody preset fork}
     (computed : Consensus.processExecutionRequests config state body electra = .ok after) :
     R state after :=
   processExecutionRequests_step_of R laws.refl (fun one two => laws.trans one two)
-    (fun ok => keep (frame_processDepositRequest ok) (processDepositRequest_ok ok).2.1)
+    (fun ok => keep (frame_processDepositRequest ok) (validators_processDepositRequest ok))
     (fun ok => laws.processWithdrawalRequest keep ok)
     (fun ok => laws.processConsolidationRequest keep ok) computed
 
@@ -1966,7 +1927,7 @@ theorem processParentExecutionPayload_step_of
   · exact trans (keep (frame_settleParentPayment settledOk)
         (by rw [settleParentPayment_eq settledOk])) <|
       trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => keep
-        (frame_processDepositRequest ok) (processDepositRequest_ok ok).2.1) depositsOk) <|
+        (frame_processDepositRequest ok) (validators_processDepositRequest ok)) depositsOk) <|
       trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => withdrawal ok) withdrawalsOk) <|
       trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => consolidation ok)
         consolidationsOk) <|
@@ -2323,6 +2284,17 @@ theorem OperationsInput.exists_run {engine : ExecutionEngine preset fork}
   simp only [stateBeforeOperations, bind_ok_iff]
   exact ⟨parented, paidOk, headed, headerOk, executed, executionOk, revealed, randaoOk, eth1Ok⟩
 
+/-- The steps before the operations of a block reach one state. -/
+theorem OperationsInput.unique {engine : ExecutionEngine preset fork}
+    {state one two : BeaconState preset fork} {block : BeaconBlock preset fork}
+    (first : OperationsInput config checks engine state block one)
+    (second : OperationsInput config checks engine state block two) : one = two := by
+  obtain ⟨oneRun, rfl⟩ := first.exists_run
+  obtain ⟨twoRun, rfl⟩ := second.exists_run
+  -- The steps are a function of the state and the block, so both runs give one result.
+  exact Except.ok.inj ((stateBeforeOperations_eq_result oneRun).symm.trans
+    (stateBeforeOperations_eq_result twoRun))
+
 /-- Given a run, its result is a state at which the block starts its operations. -/
 theorem OperationsInput.of_run {engine : ExecutionEngine preset fork}
     {state : BeaconState preset fork} {block : BeaconBlock preset fork}
@@ -2550,6 +2522,43 @@ theorem BlockRun.syncAggregate_ok {block : BeaconBlock preset fork}
     rw [show run.result = run.operated from run.syncedBefore altair]
     rfl
 
+/-- A block fails when one of its attester slashings fails.
+
+The slashing fails at the state that the steps before it reach. -/
+theorem processBlock_ne_ok_of_processAttesterSlashing {config : Config}
+    {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
+    {state turn : BeaconState preset fork} {block : BeaconBlock preset fork} {j : Nat}
+    {slashing : AttesterSlashing preset fork}
+    -- The steps before the slashing at the position succeed and reach a state.
+    (turned : SlashingTurn config checks engine state block j turn)
+    (atJ : block.body.attesterSlashings.data.toList[j]? = some slashing)
+    -- The slashing fails at that state.
+    (rejected : ∀ after, processAttesterSlashing config checks turn slashing ≠ .ok after)
+    (after : BeaconState preset fork) :
+    processBlock config checks engine state block ≠ .ok after := by
+  intro computed
+  obtain ⟨run, -⟩ := processBlock_ok computed
+  obtain ⟨input, proposed, started, proposedOk, prefixOk⟩ := turned
+  -- The steps before the operations are those of the run, so the operations start there too.
+  obtain ⟨inputRun, rfl⟩ := started.exists_run
+  have sameInput : inputRun.result = run.input.result :=
+    OperationsInput.unique (.of_run inputRun) (.of_run run.input)
+  obtain ⟨proposed', slashed, -, proposedOk', slashedOk, -⟩ :=
+    processOperations_folds_of (fun _ _ => True) (fun _ => trivial) (fun _ _ => trivial)
+      (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) run.operatedOk
+  rw [← sameInput] at proposedOk'
+  rw [← Array.foldlM_toList] at proposedOk
+  obtain rfl := Except.ok.inj (proposedOk.symm.trans proposedOk')
+  -- The attester slashings split at the position, so the one there runs at the state it reaches.
+  have split := List.take_append_drop j block.body.attesterSlashings.data.toList
+  rw [List.drop_eq_getElem_cons (List.getElem?_eq_some_iff.mp atJ).1,
+    (List.getElem?_eq_some_iff.mp atJ).2] at split
+  rw [← split, List.foldlM_append, prefixOk] at slashedOk
+  simp only [bind, Except.bind, List.foldlM_cons] at slashedOk
+  cases stepped : processAttesterSlashing config checks turn slashing with
+  | error fault => rw [stepped] at slashedOk; cases slashedOk
+  | ok next => exact rejected next stepped
+
 /-- A relation holds from the state after the operations to the result of a run.
 
 It must hold of each state to itself, and across the sync aggregate.
@@ -2640,37 +2649,27 @@ theorem frame_processBlock {block : BeaconBlock preset fork}
 
 /-! ## Relations through the steps of an epoch -/
 
-/-- Joining the activation queue keeps the validator, or sets its activation eligibility epoch. -/
-private theorem queueForActivation_cases {validator queued : Validator}
-    (computed : queueForActivation state validator = .ok queued) :
-    queued = validator ∨
-      ∃ epoch, queued = { validator with activationEligibilityEpoch := epoch } := by
-  unfold queueForActivation at computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨epoch, _, rfl⟩ := computed
-    exact .inr ⟨epoch, rfl⟩
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact .inl computed.symm
-
 /-- Joining the activation queue changes neither the exit nor the withdrawable epoch. -/
 theorem queueForActivation_epochs {validator queued : Validator}
     (computed : queueForActivation state validator = .ok queued) :
     queued.exitEpoch = validator.exitEpoch ∧
       queued.withdrawableEpoch = validator.withdrawableEpoch := by
-  rcases queueForActivation_cases computed with rfl | ⟨_, rfl⟩ <;> exact ⟨rfl, rfl⟩
+  obtain ⟨_, rfl, -⟩ := queueForActivation_ok computed
+  exact ⟨rfl, rfl⟩
 
 /-- Joining the activation queue keeps the effective balance. -/
 private theorem queueForActivation_effectiveBalance {validator queued : Validator}
     (computed : queueForActivation state validator = .ok queued) :
     queued.effectiveBalance = validator.effectiveBalance := by
-  rcases queueForActivation_cases computed with rfl | ⟨_, rfl⟩ <;> rfl
+  obtain ⟨_, rfl, -⟩ := queueForActivation_ok computed
+  rfl
 
 /-- Joining the activation queue keeps the public key. -/
 private theorem queueForActivation_pubkey {validator queued : Validator}
     (computed : queueForActivation state validator = .ok queued) :
     queued.pubkey = validator.pubkey := by
-  rcases queueForActivation_cases computed with rfl | ⟨_, rfl⟩ <;> rfl
+  obtain ⟨_, rfl, -⟩ := queueForActivation_ok computed
+  rfl
 
 namespace EpochBaseLaws
 
@@ -2683,7 +2682,7 @@ theorem applyDeltas {rewards penalties : Array Gwei} {index : Nat}
     (computed : Consensus.applyDeltas rewards penalties state index = .ok after) :
     R state after := by
   simp only [Consensus.applyDeltas, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, raised, lowered⟩ := computed
+  obtain ⟨_, _, _, _, _, raised, _, _, lowered⟩ := computed
   exact laws.trans (laws.increaseBalance raised) (laws.decreaseBalance lowered)
 
 theorem applyAllDeltas {deltas : Array Gwei × Array Gwei}
@@ -2711,9 +2710,11 @@ theorem updateRegistryEntry {index : Nat}
   obtain ⟨validator, found, queued, queuedOk, marked, markedOk, computed⟩ := computed
   obtain ⟨exitSame, withdrawableSame⟩ := queueForActivation_epochs queuedOk
   have flag : queued.slashed = validator.slashed := by
-    rcases queueForActivation_cases queuedOk with rfl | ⟨_, rfl⟩ <;> rfl
+    obtain ⟨_, rfl, -⟩ := queueForActivation_ok queuedOk
+    rfl
   have keysKept : validator.KeysAt fork → queued.KeysAt fork := by
-    rcases queueForActivation_cases queuedOk with rfl | ⟨_, rfl⟩ <;> exact id
+    obtain ⟨_, rfl, -⟩ := queueForActivation_ok queuedOk
+    exact id
   have set : R state marked := laws.setValidatorAt_of_sameBalance markedOk found
     (queueForActivation_pubkey queuedOk) flag (fun ordered => by
       rw [exitSame, withdrawableSame]
@@ -2822,7 +2823,7 @@ theorem updateEffectiveBalance {index : Nat}
   obtain ⟨validator, found, _, _, _, updated, set⟩ := computed
   refine laws.setValidatorAt set found ⟨rfl, id⟩ rfl
     (fun ordered => ordered validator (mem_of_getValidatorAt found)) fun maxAligned holds => ?_
-  exact updatedEffectiveBalance_aligned (withdrawalMaxEffectiveBalance_aligned maxAligned validator)
+  exact updatedEffectiveBalance_aligned (maxEffectiveBalanceAtFork_aligned maxAligned validator)
     (holds validator (mem_of_getValidatorAt found)) updated
 
 theorem processEffectiveBalanceUpdates
@@ -2860,7 +2861,7 @@ theorem processPendingConsolidations {electra : .pectra ≤ fork}
 theorem processHistoricalSummariesUpdate {capella : .shapella ≤ fork}
     (computed : Consensus.processHistoricalSummariesUpdate state capella = .ok after) :
     R state after := by
-  obtain ⟨-, summaries⟩ := processHistoricalSummariesUpdate_eq computed
+  obtain ⟨-, -, summaries⟩ := processHistoricalSummariesUpdate_eq computed
   split at summaries
   · obtain ⟨-, -, -, -, -, kept⟩ := summaries
     rw [← kept]
@@ -2874,6 +2875,8 @@ theorem processHistoricalRootsUpdate {before : fork < .shapella}
   unfold Consensus.processHistoricalRootsUpdate at computed
   simp only [bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨_, _, computed⟩ := computed
+  split at computed
+  · cases computed
   split at computed
   · simp only [bind_ok_iff, liftSsz_ok, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, _, _, _, rfl⟩ := computed
@@ -3318,7 +3321,7 @@ theorem processJustificationAndFinalization_keeps
       after.currentEpochParticipation = state.currentEpochParticipation := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     exact ⟨by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest],
       by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest]⟩
 
@@ -3397,7 +3400,8 @@ theorem processJustificationAndFinalization_invariant (ordered : CheckpointsOrde
   obtain same | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
   · subst same
     exact ⟨ordered', finalized, UInt64.le_trans settled previous, rfl, rfl, rfl⟩
-  · obtain ⟨_, current, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · obtain ⟨_, current, _, -⟩ := weighJustificationAndFinalization_checkpoints weighed
+    have rest := weighJustificationAndFinalization_frame weighed
     refine ⟨ordered', finalized, ?_, by rw [← rest], by rw [← rest], by rw [← rest]⟩
     rcases current with same | same | same
     · rw [same]
@@ -3539,7 +3543,7 @@ theorem advanceSlot_invariant (holds : Invariant state)
   have cachedFrame := frame_processSlot run.cachedOk
   have cachedHolds := cachedFrame.invariant holds
   have stateEpoch := getCurrentEpoch_toNat state
-  obtain ⟨boundary, epochedOk⟩ | ⟨notBoundary, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨notBoundary, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · obtain ⟨_, balancesMatch, exitsOrdered, ordered, finalized, current⟩ :=
       processEpoch_invariant cachedHolds epochedOk
     have step := nextSlot_epoch_of_boundary run.next_toNat boundary

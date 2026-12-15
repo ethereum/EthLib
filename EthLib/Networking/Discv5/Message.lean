@@ -6,7 +6,7 @@ public import EthLib.Serialization.Rlp.Codec
 # `Networking.Discv5.Message`
 
 The messages of discv5, from the section Protocol Messages of `discv5-wire.md` in `ethereum/devp2p`:
-<https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-wire.md>
+<https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md>
 
 A message is its type byte, then the RLP list of its fields.
 -/
@@ -183,7 +183,7 @@ def valid (m : Message) : Bool :=
     | .pong _ _ ip _ => ip.size == 4 || ip.size == 16
     -- FINDNODE: each distance is at most 256, the largest log2 distance of 256-bit node IDs.
     --
-    -- The grammar says positive, but the text says what distance 0 returns, so 0 is allowed.
+    -- The grammar says a non-negative integer, and the text says what distance 0 returns.
     | .findnode _ ds => ds.all (· ≤ MAX_DISTANCE)
     -- REGTOPIC and TOPICQUERY: each `topic-distanceₙ` is a positive log2 distance, so at most 256.
     | .regtopic _ _ _ _ ds | .topicquery _ _ ds => ds.all fun d => 1 ≤ d ∧ d ≤ MAX_DISTANCE

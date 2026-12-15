@@ -34,20 +34,6 @@ theorem G1.represents_zero : G1.Represents G1.zero 0 :=
 theorem G2.represents_zero : G2.Represents G2.zero 0 :=
   ⟨G2.valid_zero, by rw [G2.toPoint_zero, G2.toPoint_mul_generator, G2.ofFr_zero]⟩
 
-/-- Two valid points with the same group element have the same compressed form. -/
-theorem G1.compress_congr {P P' : G1} (hP : G1.Valid P) (hP' : G1.Valid P')
-    (h : G1.toPoint P = G1.toPoint P') : G1.compress P = G1.compress P' := by
-  obtain ⟨hi, ha⟩ := G1.toAffine_congr hP hP' h
-  unfold G1.compress
-  rw [hi, ha]
-
-/-- Two valid points with the same group element have the same compressed form. -/
-theorem G2.compress_congr {Q Q' : G2} (hQ : G2.Valid Q) (hQ' : G2.Valid Q')
-    (h : G2.toPoint Q = G2.toPoint Q') : G2.compress Q = G2.compress Q' := by
-  obtain ⟨hi, ha⟩ := G2.toAffine_congr hQ hQ' h
-  unfold G2.compress
-  rw [hi, ha]
-
 namespace Signatures
 
 open EthLib.Base
@@ -60,18 +46,18 @@ private theorem one_mul_add_neg_mul (a b : Fr) : 1 * (a * b) + -a * b = 0 := by
 
 It is stated on a variable point, so the kernel never evaluates a compression. -/
 theorem pointToPubkey_bytes (p : G1) :
-    (⟨(pointToPubkey p).bytes.toArray⟩ : ByteArray) = packBytes (G1.compress p) :=
+    (⟨(pointToPubkey p).bytes.toArray⟩ : ByteArray) = bytesOfVector (G1.compress p) :=
   rfl
 
 /-- The bytes of the signature of a point are its compression. -/
 theorem pointToSignature_bytes (p : G2) :
-    (⟨(pointToSignature p).toArray⟩ : ByteArray) = packBytes (G2.compress p) :=
+    (⟨(pointToSignature p).toArray⟩ : ByteArray) = bytesOfVector (G2.compress p) :=
   rfl
 
 /-- The bytes of the public key of a secret key are the compressed multiple of the generator. -/
 theorem skToPk_bytes (sk : SecretKey) :
     (⟨(skToPk sk).bytes.toArray⟩ : ByteArray) =
-      packBytes (G1.compress (G1.mul G1.generator sk.val)) := by
+      bytesOfVector (G1.compress (G1.mul G1.generator sk.val)) := by
   unfold skToPk
   exact pointToPubkey_bytes _
 
@@ -108,22 +94,83 @@ theorem coreVerify_of_represents {P : G1} {S Q : G2} {a b : Fr}
     {msg dst : ByteArray} (hP : G1.Represents P a) (ha : a ≠ 0)
     (hQ : HashToCurve.hashToG2 msg dst = .ok Q) (hb : G2.Represents Q b)
     (hS : G2.Represents S (a * b)) :
-    coreVerify (packBytes (G1.compress P)) msg (packBytes (G2.compress S)) dst = true := by
+    coreVerify (bytesOfVector (G1.compress P)) msg (bytesOfVector (G2.compress S)) dst = true := by
   obtain ⟨r, hr, hsub, hrep⟩ := G2.uncompress_compress_of_represents hS
   obtain ⟨P', hP', hP'rep⟩ := G1.keyValidatePoint_compress_of_represents hP ha
   have hcheck := (pairingLaws.two_pairs G1.represents_generator hrep hP'rep.neg hb).mpr
     (one_mul_add_neg_mul a b)
   unfold coreVerify
   -- Rewrite every discriminant first, or the kernel evaluates the hash on a variable message.
-  rw [exactBytes?_packBytes (G2.compress S)]
+  rw [exactBytes?_bytesOfVector (G2.compress S)]
   dsimp only
-  rw [hr, exactBytes?_packBytes]
+  rw [hr, exactBytes?_bytesOfVector]
   dsimp only
   rw [hP', hQ]
   dsimp only
   -- Rewrite `true && _` first, so the kernel does not unfold the pairing check.
   rw [show signatureSubgroupCheck r = true from hsub, Bool.true_and]
   exact hcheck
+
+/-- The scalar equation of a verification fixes the signature scalar. -/
+private theorem eq_of_verify_scalars (c a b : Fr) (h : 1 * c + -a * b = 0) :
+    c = a * b := by
+  linear_combination h
+
+/-- The core verification accepts exactly the signatures that decode to `(a * b) • g2`.
+
+Here the key validates to a representative of `a • g1`, and the message hashes to `b • g2`. -/
+theorem coreVerify_iff {pk : Vector UInt8 48} {sig : Vector UInt8 96} {msg dst : ByteArray}
+    {P : G1} {Q : G2} {a b : Fr} (hP : G1.keyValidatePoint pk = .ok P) (hPa : G1.Represents P a)
+    (hQ : HashToCurve.hashToG2 msg dst = .ok Q) (hb : G2.Represents Q b) :
+    coreVerify (bytesOfVector pk) msg (bytesOfVector sig) dst = true ↔
+      ∃ R, G2.uncompress sig = .ok R ∧ G2.Represents R (a * b) := by
+  unfold coreVerify
+  rw [exactBytes?_bytesOfVector sig]
+  dsimp only
+  cases hu : G2.uncompress sig with
+  | error e => exact iff_of_false (fun h => by cases h) (fun ⟨R, hR, _⟩ => by cases hR)
+  | ok R =>
+    have hRv := G2.valid_of_uncompress hu
+    -- Rewrite every discriminant first, or the kernel evaluates the hash on a variable message.
+    rw [exactBytes?_bytesOfVector]
+    dsimp only
+    rw [hP, hQ]
+    dsimp only
+    constructor
+    · intro h
+      rw [Bool.and_eq_true] at h
+      obtain ⟨c, hc⟩ := (signatureSubgroupCheck_iff hRv).mp h.1
+      have hs := (pairingLaws.two_pairs G1.represents_generator hc hPa.neg hb).mp h.2
+      exact ⟨R, rfl, eq_of_verify_scalars c a b hs ▸ hc⟩
+    · rintro ⟨R', hR', hrep⟩
+      obtain rfl : R = R' := Except.ok.inj hR'
+      rw [show signatureSubgroupCheck R = true from (signatureSubgroupCheck_iff hRv).mpr ⟨_, hrep⟩,
+        Bool.true_and]
+      exact (pairingLaws.two_pairs G1.represents_generator hrep hPa.neg hb).mpr
+        (one_mul_add_neg_mul a b)
+
+/-- A key that passes the core verification passes key validation. -/
+theorem keyValidatePoint_of_coreVerify {pk msg sig dst : ByteArray}
+    (h : coreVerify pk msg sig dst = true) :
+    ∃ v, bytesOfVector v = pk ∧ ∃ P, G1.keyValidatePoint v = .ok P := by
+  unfold coreVerify at h
+  -- A signature of another length than 96 bytes fails the verification.
+  split at h
+  · cases h
+  split at h
+  · cases h
+  -- A key of another length than 48 bytes fails the verification.
+  cases hx : exactBytes? 48 pk with
+  | none => rw [hx] at h; simp at h
+  | some v =>
+    refine ⟨v, bytesOfVector_of_exactBytes? hx, ?_⟩
+    cases hk : G1.keyValidatePoint v with
+    | ok P => exact ⟨P, rfl⟩
+    | error e =>
+      rw [hx] at h
+      dsimp only at h
+      rw [hk] at h
+      simp at h
 
 /-- An honest core signature passes the core verification under the same tag. -/
 theorem coreVerify_coreSign (sk : SecretKey) (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
@@ -177,6 +224,35 @@ private theorem mapM_sign {msg : ByteArray} {Q : G2} (hQ : HashToCurve.hashToG2 
       .ok (sks.map fun sk => pointToSignature (G2.mul Q sk.val)) :=
   EthLib.Base.mapM_eq_ok_map fun sk _ => sign_eq hQ sk
 
+/-- Folding signatures that decode to representatives of scalars adds those scalars. -/
+theorem foldlM_uncompress_add {α : Type} (scalar : α → Fr) {items : List α}
+    {signatures : List BLSSignature}
+    (decoded : List.Forall₂ (fun item signature => ∃ R, G2.uncompress signature = .ok R ∧
+      G2.Represents R (scalar item)) items signatures)
+    {acc : G2} {a : Fr} (hacc : G2.Represents acc a) :
+    ∃ R, signatures.foldlM
+        (fun agg sig => do
+          let p ← G2.uncompress sig
+          pure (G2.add agg p)) acc = .ok R ∧
+      G2.Represents R (a + (items.map scalar).sum) := by
+  induction decoded generalizing acc a with
+  | nil => exact ⟨acc, rfl, (congrArg (G2.Represents acc) (add_zero a)).mpr hacc⟩
+  | cons head _ ih =>
+    obtain ⟨r, hr, hrep⟩ := head
+    obtain ⟨R, hR, hRrep⟩ := ih (hacc.add hrep)
+    refine ⟨R, ?_, ?_⟩
+    · -- Rewrite the decoding first, so the kernel never evaluates it.
+      rw [List.foldlM_cons, hr]
+      exact hR
+    · rw [List.map_cons]
+      exact (add_sum_cons a _ _) ▸ hRrep
+
+/-- Summing the sums of groups sums all of their members. -/
+theorem sum_map_sum_flatten {α : Type} (f : α → Fr) (groups : List (List α)) :
+    (groups.map fun group => (group.map f).sum).sum = (groups.flatten.map f).sum := by
+  rw [List.map_flatten, List.sum_flatten, List.map_map]
+  rfl
+
 /-- Aggregation of honest signatures from an accumulator represents the running sum. -/
 private theorem foldlM_aggregate {α : Type} (pt : α → G2) (sc : α → Fr)
     (hpt : ∀ x, G2.Represents (pt x) (sc x)) (l : List α) {acc : G2} {a : Fr}
@@ -186,22 +262,14 @@ private theorem foldlM_aggregate {α : Type} (pt : α → G2) (sc : α → Fr)
           let p ← G2.uncompress sig
           pure (G2.add agg p)) acc = .ok R ∧
       G2.Represents R (a + (l.map sc).sum) := by
-  induction l generalizing acc a with
-  | nil => exact ⟨acc, rfl, (congrArg (G2.Represents acc) (add_zero a)).mpr hacc⟩
-  | cons x l ih =>
-    obtain ⟨r, hr, -, hrep⟩ := G2.uncompress_compress_of_represents (hpt x)
-    obtain ⟨R, hR, hRrep⟩ := ih (hacc.add hrep)
-    refine ⟨R, ?_, ?_⟩
-    · -- Rewrite the decoding first, so the kernel never evaluates it.
-      simp only [List.map_cons, List.foldlM_cons]
-      rw [pointToSignature_eq, hr]
-      exact hR
-    · rw [List.map_cons]
-      exact (add_sum_cons a (sc x) _) ▸ hRrep
+  refine foldlM_uncompress_add sc (List.forall₂_map_right_iff.mpr
+    (List.forall₂_same.mpr fun x _ => ?_)) hacc
+  obtain ⟨r, hr, -, hrep⟩ := G2.uncompress_compress_of_represents (hpt x)
+  exact ⟨r, hr, hrep⟩
 
 /-- The public key of a secret key is the compressed multiple of the generator. -/
 theorem pkBytes_eq (sk : SecretKey) :
-    pkBytes sk = packBytes (G1.compress (G1.mul G1.generator sk.val)) :=
+    pkBytes sk = bytesOfVector (G1.compress (G1.mul G1.generator sk.val)) :=
   skToPk_bytes sk
 
 /-- Key validation accepts the public key of a secret key, as a representative of its scalar. -/
@@ -217,22 +285,133 @@ private theorem addPubkeyPoint_ok {pk : BLSPubkey} {P : G1}
   simp only [addPubkeyPoint, h]
   rfl
 
-/-- The fold of the key sum adds honest public keys without failing. -/
-private theorem foldlM_skToPk (sks : List SecretKey) (idx : Nat) {acc : G1} {a : Fr}
-    (hacc : G1.Represents acc a) :
-    ∃ R, ((sks.map skToPk).zipIdx idx).foldlM addPubkeyPoint acc = .ok R ∧
-      G1.Represents R (a + (sks.map (·.val)).sum) := by
-  induction sks generalizing idx acc a with
+/-! ## The scalar of a key -/
+
+/-- A key that passes key validation represents a multiple of `g1`. -/
+private theorem exists_represents_of_keyValidatePoint {bytes : Vector UInt8 48} {P : G1}
+    (valid : G1.keyValidatePoint bytes = .ok P) : ∃ a, G1.Represents P a := by
+  obtain ⟨-, hPv, -, hPr⟩ := G1.keyValidatePoint_eq_ok_iff.mp valid
+  exact (G1.inSubgroup_iff_exists_represents hPv).mp
+    ((G1.inSubgroup_iff_modulus_smul_eq_zero hPv).mpr hPr)
+
+open Classical in
+/-- The scalar of the multiple of `g1` that a key encodes, or zero for a key that fails validation.
+-/
+noncomputable def keyScalar (key : BLSPubkey) : Fr :=
+  if h : ∃ P a, G1.keyValidatePoint key.bytes = .ok P ∧ G1.Represents P a then
+    h.choose_spec.choose
+  else 0
+
+/-- A key that passes key validation represents its scalar. -/
+theorem represents_keyScalar {key : BLSPubkey} {P : G1}
+    (valid : G1.keyValidatePoint key.bytes = .ok P) : G1.Represents P (keyScalar key) := by
+  obtain ⟨a, ha⟩ := exists_represents_of_keyValidatePoint valid
+  have h : ∃ P a, G1.keyValidatePoint key.bytes = .ok P ∧ G1.Represents P a := ⟨P, a, valid, ha⟩
+  rw [keyScalar, dite_eq_left h]
+  obtain ⟨chosen, represents⟩ := h.choose_spec.choose_spec
+  obtain rfl : h.choose = P := Except.ok.inj (chosen.symm.trans valid)
+  exact represents
+
+/-- The public key of a representative of `s • g1` has the scalar `s`.
+
+For `s = 0` the key encodes the point at infinity, which fails key validation, and its scalar is 0.
+-/
+theorem keyScalar_pointToPubkey {R : G1} {s : Fr} (hR : G1.Represents R s) :
+    keyScalar (pointToPubkey R) = s := by
+  by_cases zero : s = 0
+  · -- The point at infinity fails key validation, so the scalar is the fallback 0.
+    subst zero
+    unfold keyScalar
+    split
+    · rename_i passes
+      obtain ⟨P, a, valid, -⟩ := passes
+      obtain ⟨decoded, -, notInfinity, -⟩ := G1.keyValidatePoint_eq_ok_iff.mp valid
+      -- The key decodes to a representative of `0 • g1`, which key validation rejects.
+      obtain ⟨Q, hQ, represents⟩ := G1.uncompress_compress_of_represents hR
+      change G1.uncompress (G1.compress R) = .ok P at decoded
+      obtain rfl : Q = P := Except.ok.inj (hQ.symm.trans decoded)
+      exact absurd (by rw [represents.2, G1.toPoint_mul_generator, G1.ofFr_zero]) notInfinity
+    · rfl
+  · -- A nonzero multiple passes key validation, at a point that represents `s`.
+    obtain ⟨Q, valid, represents⟩ := G1.keyValidatePoint_compress_of_represents hR zero
+    exact (represents_keyScalar valid).unique represents
+
+/-- The scalar of the public key of a secret key is that secret key. -/
+theorem keyScalar_skToPk (sk : SecretKey) : keyScalar (skToPk sk) = sk.val := by
+  obtain ⟨P, hP, hrep⟩ := skToPk_checks sk
+  exact (represents_keyScalar hP).unique hrep
+
+/-! ## The sum of the keys -/
+
+/-- The fold of the key sum fails unless every key passes key validation. -/
+private theorem valid_of_foldlM_addPubkeyPoint {keys : List BLSPubkey} {index : Nat}
+    {acc R : G1} (summed : (keys.zipIdx index).foldlM addPubkeyPoint acc = .ok R) :
+    ∀ key ∈ keys, ∃ P, G1.keyValidatePoint key.bytes = .ok P := by
+  induction keys generalizing index acc with
+  | nil => simp
+  | cons key rest ih =>
+    rw [List.zipIdx_cons, List.foldlM_cons] at summed
+    cases valid : G1.keyValidatePoint key.bytes with
+    | error e => simp [addPubkeyPoint, valid, bind, Except.bind, throw, throwThe,
+        MonadExceptOf.throw] at summed
+    | ok P =>
+      rw [addPubkeyPoint_ok valid] at summed
+      intro other member
+      rcases List.mem_cons.mp member with rfl | member
+      · exact ⟨P, valid⟩
+      · exact ih summed other member
+
+/-- When every key passes key validation, the fold of the key sum adds their scalars. -/
+private theorem foldlM_addPubkeyPoint_ok {keys : List BLSPubkey}
+    (valid : ∀ key ∈ keys, ∃ P, G1.keyValidatePoint key.bytes = .ok P) (index : Nat)
+    {acc : G1} {a : Fr} (hacc : G1.Represents acc a) :
+    ∃ R, (keys.zipIdx index).foldlM addPubkeyPoint acc = .ok R ∧
+      G1.Represents R (a + (keys.map keyScalar).sum) := by
+  induction keys generalizing index acc a with
   | nil => exact ⟨acc, rfl, (congrArg (G1.Represents acc) (add_zero a)).mpr hacc⟩
-  | cons sk sks ih =>
-    obtain ⟨P, hP, hrep⟩ := skToPk_checks sk
-    obtain ⟨R, hR, hRrep⟩ := ih (idx + 1) (hacc.add hrep)
+  | cons key rest ih =>
+    obtain ⟨P, hP⟩ := valid key List.mem_cons_self
+    obtain ⟨R, hR, hRrep⟩ := ih (fun other member => valid other (List.mem_cons_of_mem _ member))
+      (index + 1) (hacc.add (represents_keyScalar hP))
     refine ⟨R, ?_, ?_⟩
     · -- Rewrite with a step stated on a variable key, so the kernel never evaluates a public key.
-      rw [List.map_cons, List.zipIdx_cons, List.foldlM_cons, addPubkeyPoint_ok hP]
+      rw [List.zipIdx_cons, List.foldlM_cons, addPubkeyPoint_ok hP]
       exact hR
     · rw [List.map_cons]
-      exact (add_sum_cons a sk.val _) ▸ hRrep
+      exact (add_sum_cons a _ _) ▸ hRrep
+
+/-- The key sum has a value exactly when there is a key and every key passes key validation. -/
+theorem aggregatePubkeyPoint_iff {keys : List BLSPubkey} :
+    (∃ P, aggregatePubkeyPoint keys.toArray = .ok P) ↔
+      keys ≠ [] ∧ ∀ key ∈ keys, ∃ P, G1.keyValidatePoint key.bytes = .ok P := by
+  unfold aggregatePubkeyPoint
+  cases keys with
+  | nil => simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+  | cons key rest =>
+    simp only [List.isEmpty_toArray, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
+      Array.zipIdx_toArray, List.foldlM_toArray, ne_eq, reduceCtorEq, not_false_eq_true,
+      true_and]
+    constructor
+    · rintro ⟨P, summed⟩
+      exact valid_of_foldlM_addPubkeyPoint summed
+    · intro valid
+      obtain ⟨R, hR, -⟩ := foldlM_addPubkeyPoint_ok valid 0 G1.represents_zero
+      exact ⟨R, hR⟩
+
+/-- A key sum that has a value represents the sum of the scalars of the keys. -/
+theorem represents_of_aggregatePubkeyPoint {keys : List BLSPubkey} {P : G1}
+    (summed : aggregatePubkeyPoint keys.toArray = .ok P) :
+    G1.Represents P (keys.map keyScalar).sum := by
+  obtain ⟨-, valid⟩ := aggregatePubkeyPoint_iff.mp ⟨P, summed⟩
+  obtain ⟨R, hR, hRrep⟩ := foldlM_addPubkeyPoint_ok valid 0 G1.represents_zero
+  unfold aggregatePubkeyPoint at summed
+  cases keys with
+  | nil => simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at summed
+  | cons key rest =>
+    simp only [List.isEmpty_toArray, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
+      Array.zipIdx_toArray, List.foldlM_toArray] at summed
+    obtain rfl : R = P := Except.ok.inj (hR.symm.trans summed)
+    simpa using hRrep
 
 /-- The key sum of honest public keys is a point of the sum of their secret keys.
 
@@ -240,15 +419,17 @@ The list must be nonempty, but its scalar sum may be zero. -/
 theorem aggregatePubkeyPoint_skToPk (sks : List SecretKey) (hne : sks ≠ []) :
     ∃ P, aggregatePubkeyPoint (sks.map skToPk).toArray = .ok P ∧
       G1.Represents P (sks.map (·.val)).sum := by
-  obtain ⟨P, hP, hPrep⟩ := foldlM_skToPk sks 0 G1.represents_zero
-  -- The fold starts from the point at infinity, so its sum carries a leading `0 +`.
-  refine ⟨P, ?_, (congrArg (G1.Represents P) (zero_add _)).mp hPrep⟩
-  unfold aggregatePubkeyPoint
-  rw [ite_eq_right (by cases sks with
-    | nil => exact absurd rfl hne
-    | cons _ _ => exact Bool.false_ne_true)]
-  simp only [Array.zipIdx_toArray, List.foldlM_toArray]
-  exact hP
+  have valid : ∀ key ∈ sks.map skToPk, ∃ P, G1.keyValidatePoint key.bytes = .ok P := by
+    intro key member
+    obtain ⟨sk, -, rfl⟩ := List.mem_map.mp member
+    obtain ⟨P, hP, -⟩ := skToPk_checks sk
+    exact ⟨P, hP⟩
+  obtain ⟨P, hP⟩ := aggregatePubkeyPoint_iff.mpr ⟨by simpa using hne, valid⟩
+  -- The scalar of each honest key is its secret key.
+  have scalars : (sks.map skToPk).map keyScalar = sks.map (·.val) := by
+    rw [List.map_map]
+    exact List.map_congr_left fun sk _ => keyScalar_skToPk sk
+  exact ⟨P, hP, scalars ▸ represents_of_aggregatePubkeyPoint hP⟩
 
 /-- The fast aggregate verification accepts honest keys and a signature for their sum.
 
@@ -368,20 +549,15 @@ private theorem foldlM_groups {message : ByteArray} {Q : G2} {b : Fr}
           let p ← G2.uncompress sig
           pure (G2.add agg p)) acc = .ok R ∧
       G2.Represents R (a + (groups.flatten.map (·.val)).sum * b) := by
-  induction joined generalizing acc a with
-  | nil => exact ⟨acc, rfl, by simpa using hacc⟩
-  | cons head _ ih =>
-    obtain ⟨signatures, signed, aggregated⟩ := head
-    obtain ⟨S, rfl, hSrep⟩ := aggregate_group hQ hb signed aggregated
-    obtain ⟨r, hr, -, hrep⟩ := G2.uncompress_compress_of_represents hSrep
-    obtain ⟨R, hR, hRrep⟩ := ih (hacc.add hrep)
-    refine ⟨R, ?_, ?_⟩
-    · -- Rewrite the decoding first, so the kernel never evaluates it.
-      rw [List.foldlM_cons, pointToSignature_eq, hr]
-      exact hR
-    · rw [List.flatten_cons, List.map_append, List.sum_append]
-      convert hRrep using 1
-      ring
+  have decoded : List.Forall₂ (fun keys signature => ∃ R, G2.uncompress signature = .ok R ∧
+      G2.Represents R ((keys.map (·.val)).sum * b)) groups aggregates :=
+    joined.imp fun _ _ ⟨_, signed, aggregated⟩ => by
+      obtain ⟨S, rfl, hSrep⟩ := aggregate_group hQ hb signed aggregated
+      obtain ⟨r, hr, -, hrep⟩ := G2.uncompress_compress_of_represents hSrep
+      exact ⟨r, hr, hrep⟩
+  obtain ⟨R, hR, hRrep⟩ := foldlM_uncompress_add _ decoded hacc
+  rw [List.sum_map_mul_right, sum_map_sum_flatten] at hRrep
+  exact ⟨R, hR, hRrep⟩
 
 /-- Honest signatures on one message aggregate, whatever their keys sum to.
 
@@ -514,9 +690,9 @@ private theorem mapM_sign_pairs (l : List (SecretKey × ByteArray)) :
 It is stated on a variable key, so the kernel never evaluates a key to check its length. -/
 private theorem keyMessagePair_of_valid {k : Vector UInt8 48} {msg : ByteArray} {P : G1}
     {Q : G2} (hk : G1.keyValidatePoint k = .ok P) (hq : HashToCurve.hashToG2 msg DST = .ok Q) :
-    keyMessagePair DST (packBytes k, msg) = .ok (G1.neg P, Q) := by
+    keyMessagePair DST (bytesOfVector k, msg) = .ok (G1.neg P, Q) := by
   unfold keyMessagePair
-  rw [exactBytes?_packBytes]
+  rw [exactBytes?_bytesOfVector]
   dsimp only
   rw [hk, hq]
   rfl
@@ -529,7 +705,7 @@ It stays a variable, so the kernel never evaluates a key to check its length. -/
 private theorem mapM_pairs (keyOf : SecretKey × ByteArray → BLSPubkey)
     (hkey : ∀ p, G1.keyValidatePoint (keyOf p).bytes = .ok (keyPoint p.1))
     (l : List (SecretKey × ByteArray)) :
-    (l.map fun p => (packBytes (keyOf p).bytes, p.2)).mapM (keyMessagePair DST) =
+    (l.map fun p => (bytesOfVector (keyOf p).bytes, p.2)).mapM (keyMessagePair DST) =
       .ok (l.map fun p => (G1.neg (keyPoint p.1), hashPoint p.2)) := by
   induction l with
   | nil => rfl
@@ -575,7 +751,7 @@ theorem aggregateVerify_aggregate (l : List (SecretKey × ByteArray))
     rw [ite_eq_right (by cases l with
       | nil => exact absurd rfl hne
       | cons _ _ => simp)]
-    rw [pointToSignature_eq S, exactBytes?_packBytes]
+    rw [pointToSignature_eq S, exactBytes?_bytesOfVector]
     dsimp only
     rw [hr]
     dsimp only
@@ -623,6 +799,17 @@ theorem ethAggregatePubkeys_skToPk (sks : List SecretKey) (hne : sks ≠ []) :
   obtain ⟨P, hP, hPrep⟩ := aggregatePubkeyPoint_skToPk sks hne
   unfold ethAggregatePubkeys
   rw [hP, bind_ok_pure, pointToPubkey_eq_of_represents hPrep]
+
+/-- A successful Ethereum key aggregation is the key of a point that represents the scalar sum.
+
+That point is the sum of the keys, as the fast aggregate verification computes it. -/
+theorem ethAggregatePubkeys_represents {keys : Array BLSPubkey} {aggregate : BLSPubkey}
+    (ok : ethAggregatePubkeys keys = .ok aggregate) :
+    ∃ P, aggregatePubkeyPoint keys = .ok P ∧ aggregate = pointToPubkey P ∧
+      G1.Represents P (keys.toList.map keyScalar).sum := by
+  simp only [ethAggregatePubkeys, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+  obtain ⟨P, summed, rfl⟩ := ok
+  exact ⟨P, summed, rfl, represents_of_aggregatePubkeyPoint (by simpa using summed)⟩
 
 /-- With no keys, the Ethereum fast aggregate verification accepts only the point at infinity. -/
 theorem ethFastAggregateVerify_empty (msg : ByteArray) (sig : BLSSignature) :

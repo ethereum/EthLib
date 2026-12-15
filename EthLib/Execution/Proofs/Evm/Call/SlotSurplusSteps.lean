@@ -212,14 +212,7 @@ private theorem paysSlots_sstoreStep (hfork : .glamsterdam ≤ fork)
     {evm after : Evm fork StateGasMeter} (running : evm.running = true)
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (h : sstoreStep evm = .ok after) : PaysSlots evm after := by
-  unfold sstoreStep at h
-  split at h
-  · cases h
-  obtain ⟨⟨k, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨n, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · cases h
+  obtain ⟨-, k, _, n, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
   -- The pops, the access and the read keep the surplus, the message and every account.
   have c2 := (popWord_sameContext h1).trans (popWord_sameContext h2)
   have pre := (((surplusKept_popWord h1).trans (surplusKept_popWord h2)).trans
@@ -227,17 +220,12 @@ private theorem paysSlots_sstoreStep (hfork : .glamsterdam ≤ fork)
     (surplusKept_recordStorageRead _ e2.message.currentTarget (U256.toBeBytes k))
   -- The access to the slot changes only the substate.
   obtain ⟨keys, hk⟩ := accessStorageKey_snd e2 e2.message.currentTarget (U256.toBeBytes k)
+  dsimp only at h
   rw [hk] at h pre
-  rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
-  · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e5, h5, h6⟩ := Base.bind_ok_iff.mp h
-    -- The charge of the slot is a charge of state gas, and may record its owner.
+  rcases h with ⟨e4, e5, st, h4, h5, -, hst, rfl⟩ | ⟨e, -, rfl⟩
+  · -- The charge of the slot is a charge of state gas, and may record its owner.
     obtain ⟨mid, owner, hc5, he5⟩ := chargeSlotStateGas_eq_ok h5
     subst he5
-    split at h6
-    · cases h6
-    obtain ⟨st, hst, h7⟩ := Base.bind_ok_iff.mp h6
-    cases h7
     -- The refill lowers the net state gas by at most its amount.
     generalize hR : refillSlotStateGas (Meter := StateGasMeter) _ _ _ _ = R at h4
     have sR := congrArg Evm.state hR
@@ -295,11 +283,12 @@ private theorem paysSlots_selfdestructStep {evm after : Evm fork StateGasMeter}
     obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
     -- The frame may pay state gas for a new account.
     have paid := (pre.trans (surplusKept_chargeGas h2)).trans (surplusKept_chargeStateGas h3)
-    obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+    obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
     -- The move of the balance keeps the counted slots, and the frame stops.
-    have hslots := nonceOrCodeFreshSlots_selfdestructTransfer hst
+    have hslots := nonceOrCodeFreshSlots_selfdestructTransfer run.stateOk
     refine PaysSlots.of_le running paid.1 (paid.2.trans (slotSurplus_le_of rfl ?_
-      (stuckFreshSlots_subset_of_keeps fun _ _ _ => keepsStuck_selfdestructTransfer hst _)))
+      (stuckFreshSlots_subset_of_keeps fun _ _ _ =>
+        keepsStuck_selfdestructTransfer run.stateOk _)))
     dsimp only
     rw [hslots]
   · exact paysSlots_exceptionalHalt _ _ _

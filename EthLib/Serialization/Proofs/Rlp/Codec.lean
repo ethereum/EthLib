@@ -15,6 +15,8 @@ A lawful codec reads back each value it writes, and writes back each item it rea
 Every codec here is lawful.
 
 So a typed decoder accepts a byte string for a value exactly when it encodes that value.
+
+A value is read from the front of a byte string exactly when the front is that value's encoding.
 -/
 
 @[expose] public section
@@ -74,14 +76,95 @@ theorem ofItem_eq_ok_iff {item : Item} {x : α} :
     Codec.ofItem item = .ok x ↔ Codec.toItem x = item :=
   ⟨LawfulCodec.toItem_of_ofItem, fun h => h ▸ LawfulCodec.ofItem_toItem x⟩
 
+/-- The front of a byte string that is the encoding of a value reads as that value. -/
+private theorem decodePrefix_of_extract {input e : ByteArray} {x : α} (h : encode x = .ok e)
+    (hx : input.extract 0 e.size = e) : decodePrefix input = .ok (x, e.size) := by
+  -- The encoding is no longer than the input, since it is a slice of the input.
+  have hle : e.size ≤ input.size := by
+    have := congrArg ByteArray.size hx
+    simp only [ByteArray.size_extract] at this
+    omega
+  obtain ⟨_, hD⟩ := decodeItem_encode (toItem x) e h (input := input) (pos := 0)
+    (stop := input.size) (rest := (input.extract e.size input.size).data.toList) (Nat.le_refl _)
+    (by rw [extract_toList_split input 0 e.size input.size (by omega) hle, hx])
+  simp [decodePrefix, hD, LawfulCodec.ofItem_toItem, bind, Except.bind]
+
+/-- A value read from the front of a byte string has its encoding there. -/
+private theorem extract_of_decodePrefix {input : ByteArray} {x : α} {n : Nat}
+    (h : decodePrefix input = .ok (x, n)) :
+    ∃ e, encode x = .ok e ∧ e.size = n ∧ input.extract 0 n = e := by
+  unfold decodePrefix at h
+  cases hI : decodeItem input 0 input.size with
+  | error err => simp [hI, bind, Except.bind] at h
+  | ok res =>
+    obtain ⟨item, ⟨next, hNext⟩⟩ := res
+    simp only [hI, bind, Except.bind] at h
+    cases hO : (ofItem item : Except RlpError α) with
+    | error err => simp [hO] at h
+    | ok y =>
+      simp only [hO, Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      obtain ⟨e, hE, hBytes⟩ := encode_of_decodeItem (Nat.le_refl _) hI
+      have hLen := congrArg List.length hBytes
+      rw [length_extract_toList input 0 next hNext.2, Array.length_toList,
+        ByteArray.size_data] at hLen
+      refine ⟨e, ?_, by omega, ByteArray.ext (Array.toList_inj.mp hBytes)⟩
+      rw [encode, LawfulCodec.toItem_of_ofItem hO]
+      exact hE
+
+omit [LawfulCodec α] in
+/-- A whole byte string decodes to a value exactly when its front does and nothing is left. -/
+theorem decode_eq_ok_iff_decodePrefix (input : ByteArray) (x : α) :
+    decode input = .ok x ↔ decodePrefix input = .ok (x, input.size) := by
+  unfold decode decodePrefix Rlp.decode
+  cases hI : decodeItem input 0 input.size with
+  | error e => simp [bind, Except.bind]
+  | ok res =>
+    obtain ⟨item, ⟨next, hNext⟩⟩ := res
+    by_cases hn : next = input.size
+    · subst hn; cases hO : (ofItem item : Except RlpError α) <;> simp [bind, Except.bind, hO]
+    · cases hO : (ofItem item : Except RlpError α) <;> simp [bind, Except.bind, hn, hO]
+
+/-- The front of a byte string is a value exactly when it is that value's encoding. -/
+theorem decodePrefix_eq_ok_iff (input : ByteArray) (x : α) (n : Nat) :
+    decodePrefix input = .ok (x, n) ↔
+      ∃ e, encode x = .ok e ∧ e.size = n ∧ input.extract 0 n = e := by
+  refine ⟨extract_of_decodePrefix, ?_⟩
+  rintro ⟨e, hE, rfl, hX⟩
+  exact decodePrefix_of_extract hE hX
+
+/-- An encoding followed by any bytes decodes from the front to its value. -/
+theorem decodePrefix_encode_append {x : α} {e : ByteArray} (h : encode x = .ok e)
+    (rest : ByteArray) : decodePrefix (e ++ rest) = .ok (x, e.size) :=
+  decodePrefix_of_extract h (by simp)
+
+/-- Bytes after a value read from the front do not change what is read. -/
+theorem decodePrefix_append {input : ByteArray} {x : α} {n : Nat}
+    (h : decodePrefix input = .ok (x, n)) (rest : ByteArray) :
+    decodePrefix (input ++ rest) = .ok (x, n) := by
+  obtain ⟨e, hE, hSize, hX⟩ := extract_of_decodePrefix h
+  -- The slice up to `n` is the same in the longer input, because `n` is within the input.
+  have hle : n ≤ input.size := by
+    have := congrArg ByteArray.size hX
+    simp only [ByteArray.size_extract] at this
+    omega
+  have hSlice : (input ++ rest).extract 0 n = e := by
+    rw [← hX]
+    refine ByteArray.ext ?_
+    simp only [ByteArray.data_extract, ByteArray.data_append, Array.extract_append]
+    simp only [ByteArray.size_data] at hle ⊢
+    simp
+    omega
+  exact hSize ▸ decodePrefix_of_extract hE (hSize ▸ hSlice)
+
 end Codec
 
 /-! ## The helpers -/
 
 /-- Reading the bytes of an item succeeds exactly on a byte string. -/
-theorem Item.toBytes_eq_ok {item : Item} {data : ByteArray} :
-    item.toBytes = .ok data ↔ item = .bytes data := by
-  cases item <;> simp [Item.toBytes]
+theorem Item.toByteString_eq_ok {item : Item} {data : ByteArray} :
+    item.toByteString = .ok data ↔ item = .bytes data := by
+  cases item <;> simp [Item.toByteString]
 
 /-- Reading the items of an item succeeds exactly on a list. -/
 theorem Item.toItems_eq_ok {item : Item} {items : List Item} :
@@ -141,6 +224,13 @@ theorem Item.eq_scalar_of_toScalarBelow {bits n : Nat} {item : Item}
       exact ⟨eq_scalar_of_toScalar item _ hs, by assumption⟩
     · cases h'
 
+/-- An item reads as `n` below `2 ^ bits` exactly when it is the item of `n` and `n < 2 ^ bits`. -/
+theorem Item.toScalarBelow_eq_ok_iff {bits n : Nat} {item : Item} :
+    item.toScalarBelow bits = .ok n ↔ item = .scalar n ∧ n < 2 ^ bits := by
+  refine ⟨Item.eq_scalar_of_toScalarBelow, ?_⟩
+  rintro ⟨rfl, h⟩
+  exact Item.toScalarBelow_scalar h
+
 /-- A structure reads back exactly when its item is a list of its fields and they read back. -/
 theorem Item.fields_bind_eq_ok {β : Type} {count : Nat} {item : Item}
     {f : List Item → Except RlpError β} {y : β} :
@@ -197,7 +287,7 @@ private theorem eq_scalar_of_map_toScalarBelow {β : Type} {bits : Nat} {f : Nat
   | error e => simp [hs, bind, Except.bind] at h
   | ok n =>
     simp only [hs, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
-    obtain ⟨rfl, hn⟩ := Item.eq_scalar_of_toScalarBelow hs
+    obtain ⟨rfl, hn⟩ := Item.toScalarBelow_eq_ok_iff.mp hs
     exact ⟨n, rfl, hn, h⟩
 
 instance : LawfulCodec U256 where
@@ -253,21 +343,21 @@ instance : LawfulCodec Bool where
 
 instance : LawfulCodec ByteArray where
   ofItem_toItem _ := rfl
-  toItem_of_ofItem h := (Item.toBytes_eq_ok.mp h).symm
+  toItem_of_ofItem h := (Item.toByteString_eq_ok.mp h).symm
 
 instance {n : Nat} : LawfulCodec (Vector UInt8 n) where
   ofItem_toItem v := by
-    simp [Codec.ofItem, Codec.toItem, Item.toBytes, bind, Except.bind]
+    simp [Codec.ofItem, Codec.toItem, Item.toByteString, bind, Except.bind]
   toItem_of_ofItem {item v} h := by
     simp only [Codec.ofItem, bind, Except.bind] at h
-    cases hb : item.toBytes with
+    cases hb : item.toByteString with
     | error e => simp [hb] at h
     | ok data =>
       simp only [hb] at h
       by_cases hs : data.size = n
       · rw [exactBytes_of_size_eq _ hs] at h
         cases h
-        rw [Item.toBytes_eq_ok.mp hb]
+        rw [Item.toByteString_eq_ok.mp hb]
         rfl
       · rw [exactBytes_of_size_ne _ hs] at h
         cases h
@@ -356,6 +446,28 @@ instance {α : Type} [Codec α] [LawfulCodec α] [NeverEmpty α] : LawfulCodec (
         simp only [hy, Functor.map, Except.map, Except.ok.injEq] at h
         subst h
         exact (LawfulCodec.toItem_of_ofItem hy : Codec.toItem y = item)
+
+/-- A lawful codec writes no value as the empty byte string exactly when it reads none from it. -/
+theorem neverEmpty_iff_ofItem_empty {α : Type} [Codec α] [LawfulCodec α] :
+    NeverEmpty α ↔ ∀ x : α, Codec.ofItem (.bytes .empty) ≠ .ok x := by
+  constructor
+  · -- A value read from the empty byte string would be written as it.
+    intro hne x hx
+    exact NeverEmpty.toItem_ne_empty x (LawfulCodec.toItem_of_ofItem hx)
+  · -- A value written as the empty byte string would be read back from it.
+    intro h
+    refine ⟨fun x hx => h x ?_⟩
+    rw [← hx]
+    exact LawfulCodec.ofItem_toItem x
+
+/-- A codec that writes every value as a list never writes the empty byte string. -/
+theorem neverEmpty_of_toItem_list {α : Type} [Codec α]
+    (h : ∀ x : α, ∃ l, Codec.toItem x = .list l) : NeverEmpty α where
+  toItem_ne_empty x hx := by
+    -- The item is a list, so it is not a byte string.
+    obtain ⟨l, hl⟩ := h x
+    rw [hl] at hx
+    cases hx
 
 /-- An integer has no optional form.
 

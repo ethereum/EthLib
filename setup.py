@@ -233,6 +233,8 @@ class LakeThenBuild(build_ext):
             if str(sysroot / "include") not in ext.include_dirs:
                 ext.include_dirs.append(str(sysroot / "include"))
             ext.extra_objects = lean_objs + deps_objs + runtime_objs
+            # setuptools 84.2.1, _distutils build_ext: only sources and depends decide a rebuild.
+            ext.depends.extend(ext.extra_objects)
             ext.extra_link_args = (
                 list(ext.extra_link_args or []) + native_link_args + deps_link_args
             )
@@ -332,6 +334,11 @@ def _make_extension() -> Extension:
         ],
         define_macros=test_macros,
         include_dirs=["bindings/python"],
+        depends=[
+            "bindings/python/wrappers.h",
+            "bindings/python/docstrings.h",
+            "bindings/python/constructor_tags.h",
+        ],
         extra_objects=[],
         libraries=libraries,
         extra_link_args=extra_link_args,

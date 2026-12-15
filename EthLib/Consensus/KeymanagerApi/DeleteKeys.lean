@@ -13,9 +13,7 @@ A delete follows the steps of the [flow].
 
 It returns the data of the deleted and the not active keys, so that another client can import them.
 
-The source says that a read-only key cannot be deleted from the API, and gives it no status.
-
-Such a key here stays, with the status error, the only status that fits; `SOUNDNESS.md` notes it.
+A read-only key and a key of a remote signer stay, with the status error; `SOUNDNESS.md` notes both.
 
 [`local_keystores.yaml`]: https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/apis/local_keystores.yaml
 [flow]: https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/flows/README.md#delete
@@ -99,6 +97,16 @@ structure DeleteKeysResponse where
 def deleteLocalKey (state : KeyState) (pubkey : BLSPubkey) : DeleteStatus × KeyState :=
   -- The source gives a read-only key no status; EthLib's choice is error, and the key stays.
   if state.isReadonly pubkey then (.error "the key is read-only", state)
+  -- The source: a delete first guarantees that a key signs no more, and only then exports data.
+  --
+  -- EthLib's choice: this call does not stop a remote signer, so a remote key stays.
+  --
+  -- The schema keeps error for an unexpected condition: a key found that could not stop signing.
+  --
+  -- EthLib extends it to a remote key, the closest status that returns no data.
+  --
+  -- So its data is not returned, even when the record names it.
+  else if state.isRemote pubkey then (.error "the key is held by a remote signer", state)
   -- Flow, steps 2.1 and 2.5: a key the client holds stops signing, and is provisionally deleted.
   --
   -- EthLib's choice: steps 2.2 to 2.4 act on storage, which each client handles itself.
@@ -141,11 +149,12 @@ def deleteKeys (state : KeyState) (request : DeleteKeysRequest) :
   -- Flow, step 3: the final statuses, read from the record of the client.
   --
   -- The record is a pure value, so its export cannot fail, unlike in the flow.
-  let statuses := List.zipWith (finalStatus state.protection) request.pubkeys provisional
+  let statuses := List.zipWith (finalStatus state.slashingProtection) request.pubkeys provisional
   -- Flow, step 4: the statuses in the order of the request, and the data of step 3.
   ({ data := statuses
      -- The source: never data of keys outside the request, and only for deleted or not active.
-     slashingProtection := state.protection.entriesOf (exportedKeys request.pubkeys statuses) },
+     slashingProtection := state.slashingProtection.entriesOf
+         (exportedKeys request.pubkeys statuses) },
    -- The flow: the keymanager must never delete the slashing protection data of a key.
    after)
 

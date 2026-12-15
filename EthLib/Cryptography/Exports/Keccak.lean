@@ -2,19 +2,18 @@ module
 
 public import EthLib.Base.Exports
 public import EthLib.Cryptography.Hash.Keccak
+public import EthLib.Cryptography.Hash.Keccak.Shake
 
 /-!
 # Exports: Keccak
 
 The C exports of Keccak-256, Keccak-512, SHAKE256 and the Keccak-f[1600] permutation, for Python.
 
-Keccak-256 and Keccak-512 are total, so their exports have no error path.
+The three functions are total, so their exports have no error path.
 
 The permutation takes a state of exactly 200 bytes, and its export rejects any other length.
 
-The export of SHAKE256 rejects an output above `2^24` bytes.
-
-Keccak has no error type, so these rejections have code 0.
+Keccak has no error type, so that rejection has code 0.
 -/
 
 public section
@@ -35,14 +34,17 @@ def keccak256 (data : ByteArray) : ByteArray :=
 def keccak512 (data : ByteArray) : ByteArray :=
   ⟨(EthLib.Cryptography.Hash.Keccak.keccak512 data).toArray⟩
 
-/-- The first `length` bytes of SHAKE256 of a message of any length, FIPS 202 §6.2.
-
-A length above `2^24` bytes is rejected, so that a call cannot ask for an unbounded output. -/
+/-- SHAKE256 of a message of any length, FIPS 202 §6.2, with `length` bytes of output. -/
 @[export eth_shake256]
-def shake256 (data : ByteArray) (length : UInt64) : Result ByteArray := do
-  if length.toNat > 2 ^ 24 then
-    rejectArgument none s!"SHAKE256: at most 16777216 bytes of output, got {length.toNat}"
-  return ⟨(EthLib.Cryptography.Hash.Keccak.shake256 data length.toNat).toArray⟩
+def shake256 (data : ByteArray) (length : UInt64) : ByteArray :=
+  EthLib.Cryptography.Hash.Keccak.shake256 data length.toNat
+
+/-- The byte length of a Keccak-f[1600] state, with 8 bytes per lane (FIPS 202 §3.1.2). -/
+def keccakStateBytes : Nat := 8 * LANES
+
+/-- The state length in bytes, which the Python binding checks before it copies the input. -/
+@[export eth_keccak_const_state_size]
+def keccakStateSize (_ : Unit) : UInt64 := keccakStateBytes.toUInt64
 
 /-- Keccak-f[1600] of a 200-byte state string, as a 200-byte state string.
 
@@ -51,8 +53,9 @@ Lane `i` is bytes `8i` to `8i + 7` of the string, the first least significant (F
 Any other length is an error. -/
 @[export eth_keccak_f1600]
 def keccakF1600 (state : ByteArray) : Result ByteArray := do
-  if state.size ≠ 8 * LANES then
-    rejectArgument none s!"Keccak-f[1600]: the state must be 200 bytes, got {state.size}"
+  if state.size ≠ keccakStateBytes then
+    rejectArgument none
+      s!"Keccak-f[1600]: the state must be {keccakStateBytes} bytes, got {state.size}"
   -- Lane `i` reads its own 8 bytes.
   let lane (i : Nat) : UInt64 := Internal.laneAt state (8 * i)
   let A : State := ⟨lane 0, lane 1, lane 2, lane 3, lane 4, lane 5, lane 6, lane 7, lane 8,

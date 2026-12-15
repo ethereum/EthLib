@@ -7,11 +7,26 @@ from typing import Any, Final
 import pytest
 
 import json_values
+from ethlib import engine
+from ethlib.cryptography.keccak import keccak256
+from ethlib.cryptography.secp256k1 import address, sign
 from ethlib.serialization import rlp
 from ethlib.serialization.rlp import Item
 from rlp_items import as_int, as_list
 
-from .chain import FIXTURES, answers_of, read_fixture, replay_chain, request_text, with_detail
+from .chain import (
+    FIXTURES,
+    ReplayChain,
+    answers_of,
+    block_hash,
+    genesis_state,
+    read_fixture,
+    replay_chain,
+    request_text,
+    scalar,
+    synthetic_genesis,
+    with_detail,
+)
 
 GENESIS: Final = json_values.as_object(json_values.load(FIXTURES / "genesis.json"), "config")
 
@@ -261,6 +276,81 @@ def test_rewards() -> None:
     assert _tips(0) == []
 
 
+def _fee_transaction(key: bytes, nonce: int, tip: int, data: bytes) -> bytes:
+    """A signed type 2 transaction to an account without code on chain 1."""
+    # The fields of a type 2 transaction, EIP-1559, Specification.
+    # The fee cap of 2 gwei covers the base fee plus either tip.
+    fields: list[Item] = [
+        scalar(1),
+        scalar(nonce),
+        scalar(tip),
+        scalar(2 * 10**9),
+        scalar(63_000),
+        b"\x11" * 20,
+        b"",
+        data,
+        [],
+    ]
+    signature = sign(key, keccak256(b"\x02" + rlp.encode(fields)))
+    r, s, parity = signature[:32], signature[32:64], signature[64]
+    return b"\x02" + rlp.encode(fields + [scalar(parity), r.lstrip(b"\0"), s.lstrip(b"\0")])
+
+
+def test_rewards_weighted_by_gas_used() -> None:
+    """A lower tip paid on a quarter of the gas covers exactly the first 25 percent."""
+    # The pinned execution-apis chain has only one effective tip, so build a block with two.
+    key = bytes(31) + b"\x01"
+    state = genesis_state({address(key).hex(): {"balance": 10**18}})
+    config = {
+        "chainId": 1,
+        "depositContractAddress": "0x" + "00" * 20,
+        "activations": [["paris", "block", 0]],
+    }
+    genesis = synthetic_genesis("paris", state)
+    header = rlp.encode(as_list(rlp.decode(genesis), 0))
+    # EIP-1559, Specification: the intrinsic gas is 21000 plus 16 per nonzero data byte.
+    # Every data byte here is nonzero.
+    # The recipient has no code and there is no access list, so only intrinsic gas is spent.
+    # Paris has no calldata floor, so the first transaction uses 21000 + 16 * 2625 = 63000 gas.
+    # The second uses 21000 gas, and both gas limits are 63000.
+    block, _, _, _ = engine.build_payload(
+        config,
+        state,
+        [("paris", header, [])],
+        "engine_forkchoiceUpdatedV1",
+        {
+            "timestamp": "0x65",
+            "prevRandao": "0x" + "00" * 32,
+            "suggestedFeeRecipient": "0x" + "00" * 20,
+        },
+        fee_recipient=bytes(20),
+        extra_data=b"",
+        target_gas_limit=30_000_000,
+        transactions=[
+            _fee_transaction(key, 0, 9, b"\x01" * 2625),
+            _fee_transaction(key, 1, 1, b""),
+        ],
+    )
+    # The block holds the higher tip first, so the order of the answer comes from the sort.
+    head = ("paris", block)
+    chain = ReplayChain(
+        config=config,
+        state=state,
+        blocks=(("paris", genesis), head),
+        forkchoice=(block_hash(head), bytes(32), bytes(32)),
+        network_id=1,
+    )
+    # The source is eth_feeHistory in src/eth/fee_market.yaml at the pin in fixtures/README.md.
+    # It sorts by effective tip and weights by gas used, but does not say how to round the share.
+    # EthLib compares the share exactly, and a tip whose gas reaches it counts.
+    # So 25 percent gives the lower tip, and 25.0001 percent, 21000.084 gas, the higher one.
+    percentiles = [0, 25, 25.0001, 50, 100]
+    (reply,) = chain.serve([request_text("eth_feeHistory", ["0x1", "latest", percentiles])])
+    assert reply is not None
+    rewards = json_values.as_list(json_values.parse(reply), "result", "reward")
+    assert rewards == [["0x1", "0x1", "0x9", "0x9", "0x9"]]
+
+
 def test_empty_range() -> None:
     """A count of 0 gives no block, starts after the newest block, and keeps the next base fee."""
     head = _head()
@@ -312,17 +402,22 @@ def test_percentile_with_a_huge_exponent() -> None:
     request = (
         '{"jsonrpc": "2.0", "id": 1, "method": "eth_feeHistory", "params": ["0x1", "latest", %s]}'
     )
-    (tiny,) = replay_chain().serve([request % "[1e-4294967296, 1e-4294967295, 50]"])
-    (small,) = replay_chain().serve([request % "[1e-9, 1e-8, 50]"])
-    assert tiny is not None
-    assert json.loads(tiny) == json.loads(str(small))
+    tiny, small, equal, large = replay_chain().serve(
+        [
+            request % "[1e-4294967296, 1e-4294967295, 50]",
+            request % "[1e-9, 1e-8, 50]",
+            request % "[1e-4294967296, 1e-4294967296]",
+            request % "[1000e-4294967296]",
+        ]
+    )
+    assert tiny is not None and small is not None
+    assert json_values.parse(tiny) == json_values.parse(small)
     # Equal tiny percentiles still compare, and a large mantissa is still below 100.
-    (equal,) = replay_chain().serve([request % "[1e-4294967296, 1e-4294967296]"])
-    assert json.loads(str(equal))["error"] == with_detail(
+    assert equal is not None and large is not None
+    assert json_values.as_object(json_values.parse(equal), "error") == with_detail(
         INVALID_PARAMS, "rewardPercentiles: not strictly increasing"
     )
-    (large,) = replay_chain().serve([request % "[1000e-4294967296]"])
-    assert "result" in json.loads(str(large))
+    assert "result" in json_values.as_object(json_values.parse(large))
 
 
 INVALID_PARAMS: Final = {"code": -32602, "message": "Invalid params"}

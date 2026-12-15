@@ -3,6 +3,7 @@ module
 public import EthLib.Base.ByteOrder
 public import EthLib.Base.Bytes
 public import EthLib.Cryptography.Hash.Keccak
+public import EthLib.Cryptography.Hash.Keccak.Shake
 public import EthLib.Cryptography.Merkle.Tree
 
 /-!

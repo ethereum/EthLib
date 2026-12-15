@@ -28,6 +28,13 @@ open Base
 
 variable {preset : Preset} {fork : Fork}
 
+/-- The bound on the gas limit of a payload is the walk that starts at its block. -/
+theorem Store.getMaxPayloadGasLimit_eq_walk {store : Store preset}
+    {gloas : .glamsterdam ≤ fork} {block : BeaconBlock preset fork} :
+    store.getMaxPayloadGasLimit gloas block =
+      Store.getMaxPayloadGasLimit.walk store gloas block ⟨fork, block⟩ :=
+  rfl
+
 /-- A walk that reaches a block whose parent the store lacks reads the bid of the first block.
 
 That bid then bounds the gas limit of the payload. -/
@@ -80,7 +87,9 @@ theorem Store.getMaxPayloadGasLimit_walk_of_not_lower {store : Store preset}
   simp only [found, empty, notLower, ite_false]
   rfl
 
-/-- The gas limit kept for a payload hash is that of the first entry with the hash. -/
+/-- The gas limit kept for a payload hash is that of the first entry with the hash.
+
+A new entry goes on the front, so that entry is the latest one recorded for the hash. -/
 theorem Seen.executionPayloadGasLimitFor_eq_some_iff {seen : Seen} {blockHash : Hash32}
     {gasLimit : UInt64} :
     seen.executionPayloadGasLimitFor blockHash = some gasLimit ↔
@@ -148,25 +157,38 @@ namespace OptimisticStore
 
 variable {store : OptimisticStore preset fork}
 
-/-- From Gloas, a block with a bid is pending optimistic when the payload of its bid is. -/
-theorem isPendingOptimistic_of_bid (gloas : .glamsterdam ≤ fork) {root : Root}
-    {block : ForkedBeaconBlock preset} {parentBlockHash : Hash32}
-    (bid : block.bidParentBlockHash = some parentBlockHash) :
-    store.isPendingOptimistic root block = store.isOptimisticPayload gloas parentBlockHash := by
-  simp [isPendingOptimistic, bid, gloas]
+/-- A block with a bid from Gloas is pending optimistic exactly when the payload of its bid is.
 
-/-- A store before Gloas tracks no payload, so a block with a bid is not pending optimistic. -/
-theorem isPendingOptimistic_of_bid_of_lt (before : fork < .glamsterdam) {root : Root}
+The store and the block, by the epoch of its slot, are from Gloas. -/
+theorem isPendingOptimistic_of_bid (gloas : .glamsterdam ≤ fork) {config : Config} {root : Root}
     {block : ForkedBeaconBlock preset} {parentBlockHash : Hash32}
-    (bid : block.bidParentBlockHash = some parentBlockHash) :
-    store.isPendingOptimistic root block = false := by
-  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le.mpr before
-  simp [isPendingOptimistic, bid, notGloas]
+    (bid : block.bidParentBlockHash = some parentBlockHash)
+    (late : .glamsterdam ≤ config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot)) :
+    store.isPendingOptimistic config root block =
+      store.isOptimisticPayload gloas parentBlockHash := by
+  simp [isPendingOptimistic, bid, gloas, late]
+
+/-- A block with a bid before Gloas is pending optimistic when it is from Bellatrix and optimistic.
+
+The store or the block, by the epoch of its slot, is before Gloas.
+
+Bellatrix is read from the fork of the store. -/
+theorem isPendingOptimistic_of_bid_of_lt {config : Config} {root : Root}
+    {block : ForkedBeaconBlock preset} {parentBlockHash : Hash32}
+    (bid : block.bidParentBlockHash = some parentBlockHash)
+    (before : fork < .glamsterdam ∨
+      config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) < .glamsterdam) :
+    store.isPendingOptimistic config root block =
+      (decide (.bellatrix ≤ fork) && store.isOptimistic root) := by
+  have notGloas : ¬ (.glamsterdam ≤ fork ∧
+      .glamsterdam ≤ config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot)) :=
+    fun ⟨gloas, late⟩ => before.elim (Nat.not_le.mpr · gloas) (Nat.not_le.mpr · late)
+  by_cases bellatrix : .bellatrix ≤ fork <;> simp [isPendingOptimistic, bid, notGloas, bellatrix]
 
 /-- A block without a bid is pending optimistic when it is from Bellatrix and optimistic. -/
-theorem isPendingOptimistic_of_none {root : Root} {block : ForkedBeaconBlock preset}
-    (noBid : block.bidParentBlockHash = none) :
-    store.isPendingOptimistic root block =
+theorem isPendingOptimistic_of_none {config : Config} {root : Root}
+    {block : ForkedBeaconBlock preset} (noBid : block.bidParentBlockHash = none) :
+    store.isPendingOptimistic config root block =
       (decide (.bellatrix ≤ block.fork) && store.isOptimistic root) := by
   by_cases bellatrix : .bellatrix ≤ block.fork <;> simp [isPendingOptimistic, noBid, bellatrix]
 

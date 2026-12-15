@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Json.Document
 public import EthLib.Consensus.BeaconApi.ChainEvents
 public import EthLib.Consensus.Exports.BeaconApiDebug
 
@@ -43,7 +44,7 @@ instance : ExportError BeaconApi.ChainEventError where
 
 /-- An event of the stream as the name of its topic and the text of its data. -/
 def eventRecord (event : BeaconApi.ApiEvent) : String × String :=
-  (event.topic.name, event.data.compress)
+  (event.topic.name, Base.Json.toText event.data)
 
 /-- The events between the store after the first steps of a case and the store after all.
 

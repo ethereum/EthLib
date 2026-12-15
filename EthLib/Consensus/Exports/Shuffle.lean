@@ -28,13 +28,16 @@ def shuffleErrorText : ShuffleError → String
   | .overflow size index =>
     s!"a bound of committee {index} of {size} indices is 2^64 or more"
   | .countTooLarge count => s!"the index count {count} is above 2^40"
+  | .roundCountTooLarge rounds => s!"the round count {rounds} is above 256"
 
 /-- A shuffle error reaches Python with its code, and its message names the fault. -/
 instance : ExportError ShuffleError where
   code := ShuffleError.code
   message := shuffleErrorText
 
-/-- The shuffled position of every index below the count, which must be at most `2^40`. -/
+/-- The shuffled position of every index below the count, which must be at most `2^40`.
+
+The preset must have at most 256 rounds. -/
 def computeShuffledPermutationOf (args : String × UInt64 × Bytes32) : Result (List UInt64) := do
   let (name, count, seed) := args
   let preset ← presetOf name
@@ -42,6 +45,8 @@ def computeShuffledPermutationOf (args : String × UInt64 × Bytes32) : Result (
   return shuffled.toList
 
 /-- The shuffled position of every index below a count of at most `2^40`, as a list.
+
+The preset must have at most 256 rounds.
 
 The arguments are the name of the preset, the count and the seed of 32 bytes. -/
 @[export eth_consensus_compute_shuffled_permutation]

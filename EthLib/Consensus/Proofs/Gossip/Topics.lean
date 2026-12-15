@@ -15,7 +15,7 @@ Properties of the gossip topics and of the subnets of messages.
 - Every subnet of a topic of a fork is below the number of subnets of its kind.
 - Each subnet that a message is sent on is below that number.
 - A node subscribes to as many attestation subnets as the configuration says.
-- The topics of Gloas and later forks are those of Fulu, then the four topics that Gloas adds.
+- The topics of Gloas and Heze are those of Fulu, then the four topics that Gloas adds.
 -/
 
 @[expose] public section
@@ -36,7 +36,7 @@ theorem exists_digit_subnetTopicName (base : String) (subnet : SubnetID) :
   simp [subnetTopicName, member]
 
 /-- No name of a topic with no subnet holds a decimal digit. -/
-theorem no_digit_global : ∀ topic ∈ GossipTopic.global, ∀ c ∈ topic.name.toList,
+theorem no_digit_globalTopics : ∀ topic ∈ GossipTopic.globalTopics, ∀ c ∈ topic.name.toList,
     c.isDigit = false :=
   -- Instance search would decide the inner bound by checking every character, not the list.
   @of_decide_eq_true _ (@List.decidableBAll _ _ (fun _ => List.decidableBAll _ _) _) rfl
@@ -44,12 +44,12 @@ theorem no_digit_global : ∀ topic ∈ GossipTopic.global, ∀ c ∈ topic.name
 /-- The name of a subnet topic is not the name of a topic with no subnet. -/
 theorem find?_global_subnetTopicName {t : GossipTopic} {base : String} {subnet : SubnetID}
     (named : t.name = subnetTopicName base subnet) :
-    GossipTopic.global.find? (·.name == t.name) = none := by
+    GossipTopic.globalTopics.find? (·.name == t.name) = none := by
   rw [List.find?_eq_none]
   intro topic member same
   obtain ⟨c, inside, digit⟩ := exists_digit_subnetTopicName base subnet
   rw [← named, ← (beq_iff_eq.mp same)] at inside
-  simp [no_digit_global topic member c inside] at digit
+  simp [no_digit_globalTopics topic member c inside] at digit
 
 /--
 A base name reads no subnet in the names of another base name.
@@ -75,7 +75,7 @@ theorem parseSubnetTopicName_other {base other : String} (subnet : SubnetID)
   have fails : ((base ++ "_").toList.isPrefixOf
       ((other ++ "_").toList ++ Nat.toDigits 10 subnet.toNat)) = false := by
     rwa [Bool.eq_false_iff, ne_eq, List.isPrefixOf_iff_prefix]
-  simp only [parseSubnetTopicName, dropPrefix?_eq, shape, fails]
+  simp only [parseSubnetTopicName, isPrefixOf?_eq_ite, shape, fails]
   rfl
 
 /-- The name of every topic parses back to the topic. -/
@@ -118,14 +118,14 @@ theorem gossipTopics_beaconAttestation {config : Config} {fork : Fork} {subnet :
   rcases member with (((((⟨a, lt, same⟩ | other) | other) | other) | other) | other) | other
   · cases same
     exact Base.Uint64.toUInt64_lt_of_lt lt
-  all_goals simp [GossipTopic.gloas] at other
+  all_goals simp [GossipTopic.gloasTopics] at other
 
 /-- From Gloas, the topics are those of Fulu, then the four topics that Gloas adds.
 
 The fork is before PQ, whose topics differ. -/
 theorem gossipTopics_gloas {config : Config} {fork : Fork} (gloas : .glamsterdam ≤ fork)
     (beforePq : fork < .pq) :
-    config.gossipTopics fork = config.gossipTopics .fusaka ++ GossipTopic.gloas := by
+    config.gossipTopics fork = config.gossipTopics .fusaka ++ GossipTopic.gloasTopics := by
   have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) gloas
   have shapella : Fork.shapella ≤ fork := Nat.le_trans (by decide) gloas
   have fusaka : Fork.fusaka ≤ fork := Nat.le_trans (by decide) gloas
@@ -178,12 +178,15 @@ theorem computeSubnetForDataColumnSidecar_lt {config : Config} {columnIndex : UI
     subst computed
     exact UInt64.mod_lt _ (UInt64.pos_iff_ne_zero.mpr zero)
 
-/-- The shuffle of the preset places every index below a count of at most `2^40` below it. -/
-theorem computeShuffledIndex_bounded (preset : Preset) :
+/-- The shuffle of the preset places every index below a count of at most `2^40` below it.
+
+The preset must have at most 256 rounds. -/
+theorem computeShuffledIndex_bounded (preset : Preset)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
     ∀ i n (seed : Bytes32), i < n → n.toNat ≤ 2 ^ 40 → ∃ p,
       computeShuffledIndex preset i n seed = .ok p ∧ p < n := by
   intro i n seed lt fits
-  refine ⟨_, computeShuffledIndex_eq lt fits, ?_⟩
+  refine ⟨_, computeShuffledIndex_eq lt (.inr fits) rounds, ?_⟩
   have bound := Shuffle.shuffledIndex_lt (rounds := preset.SHUFFLE_ROUND_COUNT.toNat)
     (seed := seed) (UInt64.lt_iff_toNat_lt.mp lt)
   exact Base.Uint64.toUInt64_lt_of_lt bound
@@ -200,25 +203,46 @@ The prefix must have at most 40 bits.
 The epoch must leave room for one subscription period.
 
 The subnets per node of that fork must be at most 2^63.
+
+The shuffle must have at most 256 rounds.
 -/
 theorem computeSubscribedSubnets_ok {preset : Preset} {config : Config}
     {nodeId : NodeID} {epoch : Epoch}
-    (count : config.attestationSubnetCount (config.forkAtEpoch epoch) ≠ 0)
+    (count : config.attestationSubnetCount (config.consensusForkAtEpoch epoch) ≠ 0)
     (epochs : config.EPOCHS_PER_SUBNET_SUBSCRIPTION ≠ 0)
     (bits :
-      Serialization.Ssz.depthFor (config.attestationSubnetCount (config.forkAtEpoch epoch)).toNat +
+      Serialization.Ssz.depthFor
+          (config.attestationSubnetCount (config.consensusForkAtEpoch epoch)).toNat +
         config.ATTESTATION_SUBNET_EXTRA_BITS.toNat ≤ 40)
     (period : epoch.toNat + config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat ≤ 2 ^ 64)
-    (perNode : (config.subnetsPerNode (config.forkAtEpoch epoch)).toNat ≤ 2 ^ 63) :
+    (perNode : (config.subnetsPerNode (config.consensusForkAtEpoch epoch)).toNat ≤ 2 ^ 63)
+    (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
     ∃ subnets, computeSubscribedSubnets preset config nodeId epoch = .ok subnets ∧
-      subnets.length = (config.subnetsPerNode (config.forkAtEpoch epoch)).toNat ∧
-      ∀ subnet ∈ subnets, subnet < config.attestationSubnetCount (config.forkAtEpoch epoch) := by
+      subnets.length = (config.subnetsPerNode (config.consensusForkAtEpoch epoch)).toNat ∧
+      ∀ subnet ∈ subnets,
+        subnet < config.attestationSubnetCount (config.consensusForkAtEpoch epoch) := by
   obtain ⟨subnets, chosen⟩ := Networking.Proofs.Gossip.Subnet.computeSubscribedSubnets_exists
     (config := config.subnetParametersAt epoch) (nodeId := nodeId) (epoch := epoch)
     count epochs (by simp only [Config.subnetParametersAt]; omega) period
-    (fun i n seed lt fits => computeShuffledIndex_bounded preset i n seed lt
+    (fun i n seed lt fits => computeShuffledIndex_bounded preset rounds i n seed lt
       (Nat.le_trans fits (Nat.pow_le_pow_right (by decide) bits)))
     perNode
   exact ⟨subnets, chosen, Networking.Proofs.Gossip.Subnet.computeSubscribedSubnets_ok chosen⟩
+
+/-- A topic with a subnet is named by its base name and the subnet. -/
+theorem name_of_mem_subnetBases {base : String}
+    {topic : Networking.Gossip.SubnetID → GossipTopic}
+    (member : (base, topic) ∈ GossipTopic.subnetBases) (subnet : Networking.Gossip.SubnetID) :
+    (topic subnet).name = Networking.Gossip.subnetTopicName base subnet := by
+  simp only [GossipTopic.subnetBases, List.mem_cons, Prod.mk.injEq, List.not_mem_nil,
+    or_false] at member
+  rcases member with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
+
+/-- The name of a base and a subnet reads back as the topic of that subnet. -/
+theorem ofName?_of_mem_subnetBases {base : String}
+    {topic : Networking.Gossip.SubnetID → GossipTopic}
+    (member : (base, topic) ∈ GossipTopic.subnetBases) (subnet : Networking.Gossip.SubnetID) :
+    GossipTopic.ofName? (Networking.Gossip.subnetTopicName base subnet) = some (topic subnet) := by
+  rw [← name_of_mem_subnetBases member, ofName?_name]
 
 end EthLib.Consensus.Proofs.Gossip.Topics

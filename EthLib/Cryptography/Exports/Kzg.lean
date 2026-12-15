@@ -32,7 +32,7 @@ namespace EthLib.Cryptography.Kzg.Exports
 open EthLib.Exports (FromPy Result ExportError ToPy fromPy toPy toResult)
 
 open EthLib.Cryptography.Kzg
-open EthLib.Base (Bytes32 packBytes)
+open EthLib.Base (Bytes32 bytesOfVector)
 open EthLib.Cryptography.Kzg.Constants
 
 /-- An error reaches Python with its code and its own message. -/
@@ -148,7 +148,7 @@ An operation that can fail returns its value, or the code and the message of its
 
 @[export eth_kzg_blob_to_kzg_commitment]
 def blobToKzgCommitmentExport (blob : ByteArray) : Result ByteArray :=
-  (packBytes ·.bytes) <$> runKzgWithSetup fun setup => do
+  (bytesOfVector ·.bytes) <$> runKzgWithSetup fun setup => do
     blobToKzgCommitment setup (← parseBlob blob)
 
 @[export eth_kzg_compute_challenge]
@@ -159,7 +159,7 @@ def computeChallengeExport
     let commitment ← parseCommitment commitment
     let _ ← blobToPolynomial blob
     let commitment ← bytesToKzgCommitment commitment
-    return packBytes (blsFieldToBytes (computeChallenge blob commitment))
+    return bytesOfVector (blsFieldToBytes (computeChallenge blob commitment))
 
 /-- An 80-byte buffer: the 48-byte proof, then the 32 bytes of `y`. -/
 @[export eth_kzg_compute_kzg_proof]
@@ -167,7 +167,7 @@ def computeKzgProofExport
     (blob : ByteArray) (z : ByteArray) : Result ByteArray := do
   let (proof, y) ← runKzgWithSetup fun setup => do
     computeKzgProof setup (← parseBlob blob) (← parseFieldElement z)
-  return packBytes proof.bytes ++ packBytes y
+  return bytesOfVector proof.bytes ++ bytesOfVector y
 
 @[export eth_kzg_verify_kzg_proof]
 def verifyKzgProofExport
@@ -181,7 +181,7 @@ def verifyKzgProofExport
 @[export eth_kzg_compute_blob_kzg_proof]
 def computeBlobKzgProofExport
     (blob : ByteArray) (commitment : ByteArray) : Result ByteArray :=
-  (packBytes ·.bytes) <$> runKzgWithSetup fun setup => do
+  (bytesOfVector ·.bytes) <$> runKzgWithSetup fun setup => do
     computeBlobKzgProof setup (← parseBlob blob) (← parseCommitment commitment)
 
 @[export eth_kzg_verify_blob_kzg_proof]
@@ -205,7 +205,7 @@ def verifyBlobKzgProofBatchExport
 @[export eth_kzg_compute_cells]
 def computeCellsExport (blob : ByteArray) : Result ByteArray := do
   let cells ← toResult none do computeCells (← parseBlob blob)
-  return cells.foldl (· ++ packBytes ·) ByteArray.empty
+  return cells.foldl (· ++ bytesOfVector ·) ByteArray.empty
 
 @[export eth_kzg_compute_verify_cell_kzg_proof_batch_challenge]
 def computeVerifyCellKzgProofBatchChallengeExport
@@ -241,7 +241,7 @@ def computeVerifyCellKzgProofBatchChallengeExport
       | .error _ => throw (.invalidProof (some i))
     let evals : Array CosetEvals ← cosetsEvals.mapM fun ce => do
       cellToCosetEvals (← parseCell ce)
-    return packBytes <| blsFieldToBytes
+    return bytesOfVector <| blsFieldToBytes
       (computeVerifyCellKzgProofBatchChallenge
         commitments commitmentIndices cellIndices evals proofs)
 
@@ -249,8 +249,8 @@ def computeVerifyCellKzgProofBatchChallengeExport
 def computeCellsAndKzgProofsExport (blob : ByteArray) : Result ByteArray := do
   let (cells, proofs) ← runKzgWithSetup fun setup => do
     computeCellsAndKzgProofs setup (← parseBlob blob)
-  let cellsBuf  := cells.foldl  (· ++ packBytes ·) ByteArray.empty
-  let proofsBuf := proofs.foldl (· ++ packBytes ·.bytes) ByteArray.empty
+  let cellsBuf  := cells.foldl  (· ++ bytesOfVector ·) ByteArray.empty
+  let proofsBuf := proofs.foldl (· ++ bytesOfVector ·.bytes) ByteArray.empty
   return cellsBuf ++ proofsBuf
 
 @[export eth_kzg_verify_cell_kzg_proof_batch]
@@ -271,8 +271,8 @@ def recoverCellsAndKzgProofsExport
   let (cells', proofs') ← runKzgWithSetup fun setup => do
     let cellIndices ← unpackIndicesBE cellIndicesBE
     recoverCellsAndKzgProofs setup cellIndices (← cells.mapM parseCell)
-  let cellsBuf  := cells'.foldl  (· ++ packBytes ·) ByteArray.empty
-  let proofsBuf := proofs'.foldl (· ++ packBytes ·.bytes) ByteArray.empty
+  let cellsBuf  := cells'.foldl  (· ++ bytesOfVector ·) ByteArray.empty
+  let proofsBuf := proofs'.foldl (· ++ bytesOfVector ·.bytes) ByteArray.empty
   return cellsBuf ++ proofsBuf
 
 end EthLib.Cryptography.Kzg.Exports

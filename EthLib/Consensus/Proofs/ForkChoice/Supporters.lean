@@ -35,6 +35,22 @@ theorem mem_unslashedActiveBalances_of_found {state : BeaconState preset fork} {
     List.mem_zipIdx_iff_getElem?.mpr (by simpa using found), by simp [active, slashed], ?_⟩, rfl⟩
   simp
 
+/-- Each index of the unslashed active list is an active index of the same state.
+
+Both lists read the same registry position, so the registry needs no bound. -/
+theorem mem_getActiveValidatorIndices_of_mem_unslashedActiveBalances
+    {state : BeaconState preset fork} {v : ValidatorIndex}
+    (member : v ∈ (unslashedActiveBalances state).map (·.1)) :
+    v ∈ getActiveValidatorIndices state (getCurrentEpoch state) := by
+  simp only [List.mem_map, unslashedActiveBalances, List.mem_filterMap,
+    Option.ite_none_right_eq_some, Option.some.injEq, Prod.exists] at member
+  obtain ⟨_, _, ⟨validator, position, inZip, flags, same⟩, rfl⟩ := member
+  cases same
+  simp only [Bool.and_eq_true] at flags
+  simp only [getActiveValidatorIndices, List.mem_filterMap, Option.ite_none_right_eq_some,
+    Option.some.injEq, Prod.exists]
+  exact ⟨validator, position, inZip, flags.1, rfl⟩
+
 /-- An index is in the unslashed active list when it names a validator active and not slashed.
 
 Each position of the registry must fit a 64-bit index, so that indices keep their value. -/
