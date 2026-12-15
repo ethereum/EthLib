@@ -1,5 +1,7 @@
 """Which error a bad input of the cell checks produces, by its code and its message."""
 
+import pytest
+
 from ethlib.cryptography import kzg
 from raising import raises
 
@@ -39,6 +41,19 @@ def test_verify_cell_index_out_of_bounds() -> None:
     """The index 128 is one past the last cell of an extended blob."""
     with raises(kzg.KzgError, "cell index out of bounds: 128") as info:
         kzg.verify_cell_kzg_proof_batch([COMMITMENT], [kzg.CELLS_PER_EXT_BLOB], [CELL], [PROOF])
+    assert info.value.code == 12
+
+
+# ckzg 2.1.7, the Python binding of c-kzg-4844, rejects both indices for an otherwise valid batch.
+# The batch is the zero cell, with the point at infinity as its commitment and its proof.
+@pytest.mark.parametrize(
+    "index", [pytest.param(2**63, id="2^63"), pytest.param(2**64 - 1, id="2^64-1")]
+)
+def test_verify_cell_index_past_signed_range(index: int) -> None:
+    """An index that a signed 64-bit integer cannot hold is out of bounds, not negative."""
+    infinity = bytes([0xC0]) + bytes(kzg.BYTES_PER_COMMITMENT - 1)
+    with raises(kzg.KzgError, f"cell index out of bounds: {index}") as info:
+        kzg.verify_cell_kzg_proof_batch([infinity], [index], [CELL], [infinity])
     assert info.value.code == 12
 
 
@@ -95,6 +110,27 @@ def test_recover_first_out_of_bounds_index() -> None:
     with raises(kzg.KzgError, "cell index out of bounds: 200") as info:
         kzg.recover_cells_and_kzg_proofs(indices, [CELL] * len(indices))
     assert info.value.code == 12
+
+
+# A batch of at most one blob must still have one commitment and one proof per blob.
+# ckzg 2.1.7, the Python binding of c-kzg-4844, rejects each of these counts.
+# The binding checks the counts before Lean runs, so the error is a ValueError.
+@pytest.mark.parametrize(
+    ("blobs", "commitments"),
+    [
+        pytest.param(0, 1, id="no-blob-one-commitment"),
+        pytest.param(1, 0, id="one-blob-no-commitment"),
+        pytest.param(1, 2, id="one-blob-two-commitments"),
+    ],
+)
+def test_short_blob_batch_counts_differ(blobs: int, commitments: int) -> None:
+    """A batch of zero or one blob fails on the counts, as a longer batch does."""
+    blob = bytes(kzg.BYTES_PER_BLOB)
+    infinity = bytes([0xC0]) + bytes(kzg.BYTES_PER_COMMITMENT - 1)
+    with raises(ValueError, "blobs/commitments/proofs must have equal length"):
+        kzg.verify_blob_kzg_proof_batch(
+            [blob] * blobs, [infinity] * commitments, [infinity] * commitments
+        )
 
 
 # These two errors come from the C layer.
