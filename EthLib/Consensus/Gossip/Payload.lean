@@ -189,7 +189,7 @@ def validatePayloadAttestationMessage (config : Config) (checks : SignatureCheck
     "payload attestation's block is not at the assigned slot").andThenM fun _ => do
   -- The checks below read the state after the voted block, as fork choice does for this vote.
   --
-  -- That block is at the slot of the vote, so its state can compute the committee of that slot.
+  -- The state after a block at the slot of the vote holds the committee of that slot.
   --
   -- REJECT unless the index names a validator of the state after the block.
   match state.validators.data[index.toNat]? with
