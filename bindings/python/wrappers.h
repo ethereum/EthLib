@@ -78,7 +78,7 @@ except_into_buffer(
   size_t out_len
 );
 
-/* Read the `UInt8` boolean of a successful result into `out_ok`.
+/* Read the `Bool` or `UInt8` flag of a successful result into `out_ok`.
  *
  * Returns 0 on success, and 1 with a Python exception set otherwise. */
 int
@@ -119,7 +119,7 @@ except_into_pyint(
   PyObject* error_class
 );
 
-/* The `UInt8` boolean of a successful result as a Python `bool`, or NULL with an exception set. */
+/* The `Bool` or `UInt8` flag as a Python `bool`, or NULL with an exception set. */
 PyObject*
 except_into_pybool(
   lean_object* result,

@@ -176,7 +176,7 @@ lean_lib «KernelVectors» where
 
 /-- Writes the binding contract and C constructor tags from the compiled exports.
 
-With `--check`, it fails when a generated file is stale. -/
+With `--check`, it rejects stale files and checks C result readers against export types. -/
 lean_exe «gen-bindings» where
   srcDir := "scripts"
   root := `GenBindings
@@ -184,7 +184,7 @@ lean_exe «gen-bindings» where
   needs := #[`+EthLib.Exports:olean]
   supportInterpreter := true
 
-/-- Small types whose constructor tags the generator must accept or reject.
+/-- Tests of constructor tags and of the types that C reads from results.
 
 Not a default target: CI builds it after `lake exe gen-bindings --check`. -/
 lean_lib «GenBindingsTest» where
