@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an entry of an `engine_getBlobsV4` list answer is `null` exactly when the pool holds no cell of its blob ([#6370](https://github.com/ethereum/EthLib/pull/6370)).
+  So the bitarray does not change which entries are `null`.
+  `getBlobsV4_map_isSome` (new, `Engine/Proofs/GetBlobs.lean`) states which entries are `null`.
+
 - In Lean, a cell bitmap is determined by the indices it marks, and a subset of a bitmap with at least its count is that bitmap ([#6371](https://github.com/ethereum/EthLib/pull/6371)).
   `Execution/Proofs/Network/Cells.lean`: `CellMask.ext_has` (new) shows that two bitmaps that agree on every index below 128 are equal.
   `CellMask.eq_of_subset_of_count_le` (new) shows that a subset of a bitmap with at least its count is that bitmap.

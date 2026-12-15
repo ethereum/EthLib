@@ -430,7 +430,7 @@ theorem getBlobsV4_eq_ok_none_iff {pool : BlobPool} {hashes : List VersionedHash
 
 /-- The list answer of version 4 is, for each hash, the selected cells of what the pool holds.
 
-An entry is `null` when the pool holds nothing of that blob. -/
+An entry is `null` when the pool holds no cell of that blob. -/
 theorem getBlobsV4_eq_some {pool : BlobPool} {hashes : List VersionedHash} {bits : CellBitarray}
     {l : List (Option BlobCellsAndProofsV1)}
     (h : getBlobsV4 pool hashes bits = .ok (some l)) :
@@ -442,6 +442,20 @@ theorem getBlobsV4_eq_some {pool : BlobPool} {hashes : List VersionedHash} {bits
     split at h
     · cases h; rfl
     · cases h
+
+/-- A list answer of version 4 is `null` exactly where the pool holds no cell of the blob.
+
+So the entries that are `null` do not depend on the cells that the bitarray selects. -/
+theorem getBlobsV4_map_isSome {pool : BlobPool} {hashes : List VersionedHash}
+    {bits : CellBitarray} {l : List (Option BlobCellsAndProofsV1)}
+    (h : getBlobsV4 pool hashes bits = .ok (some l)) :
+    l.map Option.isSome = hashes.map fun hash => (pool.lookup hash).any (·.holdsAnyCell) := by
+  rw [getBlobsV4_eq_some h, List.map_map]
+  refine List.map_congr_left fun hash _ => ?_
+  simp only [Function.comp_apply]
+  cases pool.lookup hash with
+  | none => rfl
+  | some p => cases hp : p.holdsAnyCell <;> simp [PooledBlob.toCellsAndProofsV1, hp]
 
 /-- A list answer of version 4 has one entry per requested hash. -/
 theorem getBlobsV4_length {pool : BlobPool} {hashes : List VersionedHash} {bits : CellBitarray}
