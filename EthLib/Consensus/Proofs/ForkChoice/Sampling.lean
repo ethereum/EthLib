@@ -36,9 +36,9 @@ namespace Store
 variable {store : Store preset fork} {sources : BlockSources preset fork}
   {checks : SignatureChecks} {after : Store preset fork} {columns : List ColumnIndex}
 
-/-- At Fulu, an accepted new block with blobs has a valid sidecar per selected column.
+/-- At Fulu, an accepted new block with blobs has a valid sidecar per sampling column.
 
-The selected columns are the sampling columns, so they include the custody columns.
+Each custody column that its search finds is among them, so it is covered too.
 
 The sidecars come from the source before the node adds its requests. -/
 theorem onBlock_sampling_of_withSampling
@@ -67,11 +67,11 @@ theorem onBlock_sampling_of_withSampling
   obtain ⟨sidecars, returned, all⟩ := onBlock_sampled fulu before root new blobs added
   exact ⟨sidecars, returned, fun column member => all column (List.mem_append_left _ member)⟩
 
-/-- From Gloas, an accepted envelope whose bid has blobs has a valid sidecar per selected column.
+/-- From Gloas, an accepted envelope whose bid has blobs has a valid sidecar per sampling column.
 
 The bid is the one in the stored state of the block of the envelope.
 
-The selected columns are the sampling columns, so they include the custody columns.
+Each custody column that its search finds is among them, so it is covered too.
 
 The sidecars come from the source before the node adds its requests. -/
 theorem onExecutionPayloadEnvelope_sampling_of_withSampling
