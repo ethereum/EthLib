@@ -7,7 +7,7 @@ from soundness_facts import ROOT, c_without_declarations
 
 
 def _end(tokens: list[str], start: int) -> int:
-    """The position after a call that starts with its opening parenthesis."""
+    """The position just after the parenthesis that closes the one at `start`."""
     depth = 0
     for pos in range(start, len(tokens)):
         depth += {"(": 1, ")": -1}.get(tokens[pos], 0)
@@ -36,7 +36,7 @@ def _uses(tokens: list[str], pos: int) -> list[str]:
     if tokens[pos - 1] != "=" or tokens[end] != ";":
         return [_reader(tokens, pos, end)]
 
-    # Some wrappers keep the result in a local while they free input buffers.
+    # Some wrappers keep the result in a local to free input buffers first or to read it twice.
     # A variable declared earlier can have readers outside the block of the assignment.
     if tokens[pos - 4 : pos - 2] != ["lean_object", "*"]:
         return [""]

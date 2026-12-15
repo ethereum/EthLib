@@ -87,7 +87,7 @@ run_meta do
   let size := ("eth_test_length", "except_into_pyint")
   let buffer := ("eth_test_buffer", "except_into_buffer")
   checkReaders [size, buffer]
-  -- Each symbol still reaches a reader if the two are swapped.
+  -- Swapped readers are still known readers, so only the type can reject them.
   rejects "but except_into_buffer expects" (checkReaders [(size.1, buffer.2)])
   rejects "but except_into_pyint expects" (checkReaders [(buffer.1, size.2)])
   rejects "no uses of Lean exports" (checkReaders [])
@@ -100,7 +100,8 @@ run_meta do
   rejects "but call_pyvalue_export passes one"
     (checkReaders [("eth_test_pair_value", "call_pyvalue_export")])
   -- A total export may meet a reader that the check does not know, but a fallible one may not.
-  checkReaders [("eth_test_digest", "lean_dec"), ("eth_test_digest", "lean_sarray_size")]
+  checkReaders [("eth_test_digest", ""), ("eth_test_digest", "lean_dec"),
+    ("eth_test_digest", "lean_sarray_size")]
   rejects "no known C result reader" (checkReaders [(buffer.1, "lean_dec")])
 
 run_meta do
