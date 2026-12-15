@@ -482,10 +482,8 @@ theorem Valid.not_selects_of_bloom {v : ChainView} {checkSeal : Bool} (hv : v.Va
     Bloom.toBytes_injective (hb.trans (hv.logsBloom_eq hi).symm)
   subst hbloom
   rcases hex with ⟨addresses, hf, hne, hno⟩ | ⟨k, ts, hk, hne, hno⟩
-  · have hnot : log.address ∉ addresses := fun hmem => by
-      have := hno _ hmem
-      rw [Bloom.mayContain_address hlog] at this
-      exact absurd this (by simp)
+  · have hnot : log.address ∉ addresses := fun hmem =>
+      Bloom.not_mem_entries_of_mayContain_eq_false (hno _ hmem) log hlog (List.mem_cons_self ..)
     have hemp : addresses.isEmpty = false := by simpa using hne
     simp [Filter.selects, hf, hnot, hemp]
   · rcases Nat.lt_or_ge log.topics.length f.topics.length with hlen | hlen
@@ -495,10 +493,9 @@ theorem Valid.not_selects_of_bloom {v : ChainView} {checkSeal : Bool} (hv : v.Va
     have hk' : (some ts, log.topics[k]) ∈ f.topics.zip log.topics := by
       rw [List.mem_iff_getElem]
       exact ⟨k, by simp; omega, by simp [hget]⟩
-    have hnot : log.topics[k] ∉ ts := fun hmem => by
-      have := hno _ hmem
-      rw [Bloom.mayContain_topic hlog (List.getElem_mem hk2)] at this
-      exact absurd this (by simp)
+    have hnot : log.topics[k] ∉ ts := fun hmem =>
+      Bloom.not_mem_entries_of_mayContain_eq_false (hno _ hmem) log hlog
+        (List.mem_cons_of_mem _ (List.mem_map_of_mem (List.getElem_mem hk2)))
     have hfalse : Filter.takesTopic (some ts) log.topics[k] = false := by
       cases ts with
       | nil => exact absurd rfl hne

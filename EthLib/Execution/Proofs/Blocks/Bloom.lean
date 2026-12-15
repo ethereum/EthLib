@@ -59,21 +59,11 @@ theorem getLsbD_foldr_twoPow_iff (l : List Nat) (k : Nat) :
       · exact .inl ⟨hlt, rfl⟩
       · exact .inr ⟨hk, hlt⟩
 
-/-- A fold that sets some bits below 2048 sets each of them. -/
-theorem getLsbD_foldr_twoPow {l : List Nat} {k : Nat} (hk : k ∈ l) (hlt : k < 2048) :
-    (l.foldr (fun j acc => BitVec.twoPow 2048 j ||| acc) 0).getLsbD k = true :=
-  (getLsbD_foldr_twoPow_iff l k).mpr ⟨hk, hlt⟩
-
 /-- A bit of the filter of an entry is set exactly when it is a bit of the entry. -/
 theorem getLsbD_ofEntry_iff (entry : ByteArray) (k : Nat) :
     (ofEntry entry).getLsbD k = true ↔ k ∈ bits entry := by
   rw [ofEntry, getLsbD_foldr_twoPow_iff]
   exact ⟨And.left, fun hk => ⟨hk, lt_of_mem_bits hk⟩⟩
-
-/-- The filter of an entry has each bit of the entry. -/
-theorem getLsbD_ofEntry {entry : ByteArray} {k : Nat} (hk : k ∈ bits entry) :
-    (ofEntry entry).getLsbD k = true :=
-  (getLsbD_ofEntry_iff entry k).mpr hk
 
 /-- A bit of the filter of some logs is set exactly when it is a bit of an entry of one of them.
 
@@ -118,6 +108,11 @@ theorem mayContain_address {logs : List Log} {log : Log} (hLog : log ∈ logs) :
 theorem mayContain_topic {logs : List Log} {log : Log} (hLog : log ∈ logs) {topic : Hash32}
     (hTopic : topic ∈ log.topics) : mayContain (ofLogs logs) ⟨topic.toArray⟩ = true :=
   mayContain_ofLogs hLog (List.mem_cons_of_mem _ (List.mem_map_of_mem hTopic))
+
+/-- A false answer on the filter of some logs shows that no log has the entry. -/
+theorem not_mem_entries_of_mayContain_eq_false {logs : List Log} {entry : ByteArray}
+    (h : mayContain (ofLogs logs) entry = false) : ∀ log ∈ logs, entry ∉ entries log :=
+  fun _ hLog hEntry => by simp [mayContain_ofLogs hLog hEntry] at h
 
 -- The bound compares `2 ^ 2048` with `256 ^ 256`, which needs a higher threshold.
 set_option exponentiation.threshold 2048 in
