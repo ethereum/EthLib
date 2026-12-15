@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a fork choice that adds the sampling columns of a node has a valid sidecar for each custody column when it accepts data with blobs ([#6388](https://github.com/ethereum/EthLib/pull/6388)).
+  `BlockSources.samplingColumns_subset_of_withSampling` (new, `Consensus/Proofs/ForkChoice/Sampling.lean`) proves that the requests at each root include the node's selection.
+  When `SAMPLES_PER_SLOT < NUMBER_OF_CUSTODY_GROUPS`, the custody search succeeds with the fuel of the selection.
+  `Store.onBlock_custody_of_withSampling` (new, same file) then gives the guarantee for a new Fulu block with blobs.
+  `Store.onExecutionPayloadEnvelope_custody_of_withSampling` (new, same file) gives it from Gloas for an envelope whose stored bid has blobs.
+  No existing statement changes.
+
 - In Lean, an entry of an `engine_getBlobsV4` list answer is `null` exactly when the pool holds no cell of its blob ([#6370](https://github.com/ethereum/EthLib/pull/6370)).
   So the bitarray does not change which entries are `null`.
   `getBlobsV4_map_isSome` (new, `Engine/Proofs/GetBlobs.lean`) states which entries are `null`.
@@ -17,11 +24,6 @@ Not yet released.
   `Execution/Proofs/Network/Cells.lean`: `CellMask.ext_has` (new) shows that two bitmaps that agree on every index below 128 are equal.
   `CellMask.eq_of_subset_of_count_le` (new) shows that a subset of a bitmap with at least its count is that bitmap.
   No existing statement changes.
-
-- In Lean, `BlockSources.samplingColumns_subset_of_withSampling` (new, `Consensus/Proofs/ForkChoice/Sampling.lean`) proves that the requests at each root include the node's selection.
-  When `SAMPLES_PER_SLOT < NUMBER_OF_CUSTODY_GROUPS`, acceptance with that selection gives a valid sidecar for each custody column.
-  `Store.onBlock_custody_of_withSampling` (new, same file) proves this for a new Fulu block with blobs.
-  `Store.onExecutionPayloadEnvelope_custody_of_withSampling` (new, same file) proves it from Gloas for an envelope whose stored bid has blobs.
 
 - In Lean, `BlockSources.withSampling` (new, `Consensus/ForkChoice/Sampling.lean`) adds the sampling columns of a node to its fork choice requests, keeping any other requests ([#6347](https://github.com/ethereum/EthLib/pull/6347)).
   `BlockSources.withSampling_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/Sampling.lean`) characterizes it.

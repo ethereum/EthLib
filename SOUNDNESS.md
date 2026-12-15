@@ -2212,9 +2212,10 @@ From Gloas, `onExecutionPayloadEnvelope_custody` gives it for an accepted envelo
 
 Under `SAMPLES_PER_SLOT < NUMBER_OF_CUSTODY_GROUPS`, `exists_custodyColumns_available_of_sampled` derives the success of the custody search from the sampling search with the same fuel.
 It still requires a block with blobs and a passing check that covers all the sampling columns.
-Under the same bound, `onBlock_custody_of_withSampling` and `onExecutionPayloadEnvelope_custody_of_withSampling` derive both search results and coverage from a successful selection.
-The same acceptance conditions apply to the new block at Fulu and the envelope from Gloas.
+Under the same bound, `onBlock_custody_of_withSampling` and `onExecutionPayloadEnvelope_custody_of_withSampling` derive the success of the custody search and the coverage of the sampling columns from a successful selection.
+Their other hypotheses are those of `onBlock_custody` and `onExecutionPayloadEnvelope_custody`.
 In each case the original source supplies a valid sidecar for every custody column.
+They say nothing about whether other nodes can get the data, or whether the node keeps it.
 
 `getDataColumnSidecars_spec` (`Consensus/Proofs/DataAvailability/Column.lean`) shows that a build of the sidecars of a block that succeeds gives one sidecar per column, or none when there is no row.
 EthLib builds none for a block with no blob, as consensus-specs does from its release `v1.7.0-beta.5`.

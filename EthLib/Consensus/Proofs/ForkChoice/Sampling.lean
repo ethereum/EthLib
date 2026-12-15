@@ -7,6 +7,8 @@ public import EthLib.Consensus.Proofs.ForkChoice.Handlers
 # Fork choice with the sampling columns of a node
 
 Adding the sampling columns succeeds exactly when their search does, and keeps every other request.
+
+A handler that accepts data with blobs under these requests has a valid sidecar per custody column.
 -/
 
 public section
@@ -46,9 +48,11 @@ namespace Store
 variable {store : Store preset fork} {sources : BlockSources preset fork}
   {checks : SignatureChecks} {after : Store preset fork}
 
-/-- At Fulu, acceptance of a new block with blobs requires a sidecar for each custody column.
+/-- At Fulu, a node that accepts a new block with blobs has a valid sidecar per custody column.
 
-The minimum sample count must be below the group count so that the same fuel finds custody. -/
+The minimum sample count must be below the number of custody groups.
+
+Then the fuel of the sampling search also finds the custody columns. -/
 theorem onBlock_custody_of_withSampling
     {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
     (fewer : config.SAMPLES_PER_SLOT < config.NUMBER_OF_CUSTODY_GROUPS)
@@ -74,13 +78,15 @@ theorem onBlock_custody_of_withSampling
   obtain ⟨custody, custodied⟩ := exists_getCustodyColumns_eq_ok_of_getSamplingColumns fewer computed
   have available := onBlock_custody
     fulu before root new blobs custodied computed (covers blockRoot) added
-  -- The selection keeps the source of the sidecars and the setup used to check them.
+  -- Adding the columns changes only the requests, so the sidecars and the setup stay the same.
   subst adjust
   exact ⟨custody, custodied, available⟩
 
-/-- From Gloas, acceptance requires a sidecar for each custody column if the bid has blobs.
+/-- From Gloas, a node that accepts an envelope whose bid has blobs has each custody column valid.
 
-The minimum sample count must be below the group count so that the same fuel finds custody. -/
+The minimum sample count must be below the number of custody groups.
+
+Then the fuel of the sampling search also finds the custody columns. -/
 theorem onExecutionPayloadEnvelope_custody_of_withSampling
     {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} {state : BeaconState preset fork}
@@ -103,7 +109,7 @@ theorem onExecutionPayloadEnvelope_custody_of_withSampling
   obtain ⟨custody, custodied⟩ := exists_getCustodyColumns_eq_ok_of_getSamplingColumns fewer computed
   have available := onExecutionPayloadEnvelope_custody
     found blobs custodied computed (covers signed.message.beaconBlockRoot) accepted
-  -- The selection keeps the source of the sidecars and the setup used to check them.
+  -- Adding the columns changes only the requests, so the sidecars and the setup stay the same.
   subst adjust
   exact ⟨custody, custodied, available⟩
 
