@@ -15,7 +15,13 @@ from ethlib.serialization import rlp
 from raising import raises
 from rlp_items import as_bytes, as_int, as_list
 
-from .expected_errors import BLOB_FORKS, expected_message, fork_schedule, has_reserve_price
+from .expected_errors import (
+    BLOB_FORKS,
+    GAS_PER_BLOB,
+    expected_message,
+    fork_schedule,
+    has_reserve_price,
+)
 from .test_blocks import CASES, FORK_OF_NETWORK, _first_item
 
 # The networks from Paris on, where the header checks apply.
@@ -273,3 +279,47 @@ def test_unsealed_header_fails_the_proof_of_work() -> None:
     ) as error:
         blocks.validate_header(fork, fork, parent, header)
     assert error.value.code == 216
+
+
+# A BPO2 parent with 50,000,000 excess blob gas and 21 blobs, and its first Amsterdam child.
+# EIP-8135 sets target 14 and maximum 21 at BPO2; EthLib keeps them for the forks after it.
+PARENT_EXCESS = 50_000_000
+PARENT_BLOB_GAS_USED = 21 * GAS_PER_BLOB
+# EIP-4844, Header extension: the excess plus the blob gas used, less the target of 14 blobs.
+# The reserve price of EIP-7918 adds 21 * (21 - 14) / 21 = 7 blobs too, so both rules agree.
+# That is 50,000,000 + 7 * 131,072.
+CHILD_EXCESS = 50_917_504
+
+
+def _bpo2_to_amsterdam(child_excess: int) -> tuple[bytes, bytes]:
+    """An Amsterdam fixture pair, its parent cut to the 21 fields of BPO2 and given blob gas."""
+    genesis, child = next(
+        p for p in PAIRS if p[0]["network"] == "Amsterdam" and "no_coinbase" in p[0]["test"]
+    )
+    old = as_list(rlp.decode(_first_item(bytes.fromhex(genesis["rlp"]))))
+    new = as_list(rlp.decode(_first_item(bytes.fromhex(child["rlp"]))))
+    # Amsterdam adds the block access list hash and the slot number after the 21 fields.
+    old = old[:21]
+    old[17] = PARENT_BLOB_GAS_USED.to_bytes(3, "big")
+    old[18] = PARENT_EXCESS.to_bytes(4, "big")
+    parent = rlp.encode(old)
+    new[0] = keccak256(parent)
+    new[18] = child_excess.to_bytes(4, "big").lstrip(b"\x00")
+    return parent, rlp.encode(new)
+
+
+def test_bpo2_parent_excess_carries_into_amsterdam() -> None:
+    """The first Amsterdam header takes its excess blob gas from the BPO2 parent's fields."""
+    parent, header = _bpo2_to_amsterdam(CHILD_EXCESS)
+    blocks.validate_header("bpo2", "glamsterdam", parent, header)
+
+
+def test_bpo2_parent_excess_is_not_dropped() -> None:
+    """A child that counts the parent's excess as 0 carries 7 blobs of excess and is rejected."""
+    parent, header = _bpo2_to_amsterdam(7 * GAS_PER_BLOB)
+    with raises(
+        blocks.BlockError,
+        f"block invalid: wrongExcessBlobGas (expected := {CHILD_EXCESS}) (actual := 917504)",
+    ) as error:
+        blocks.validate_header("bpo2", "glamsterdam", parent, header)
+    assert error.value.code == 202
