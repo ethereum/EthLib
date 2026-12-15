@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a cell bitmap is determined by the indices it marks, and a subset of a bitmap with at least its count is that bitmap ([#6371](https://github.com/ethereum/EthLib/pull/6371)).
+  `Execution/Proofs/Network/Cells.lean`: `CellMask.ext_has` (new) shows that two bitmaps that agree on every index below 128 are equal.
+  `CellMask.eq_of_subset_of_count_le` (new) shows that a subset of a bitmap with at least its count is that bitmap.
+  No existing statement changes.
+
 - In Lean, `BlockSources.withSampling` (new, `Consensus/ForkChoice/Sampling.lean`) adds the sampling columns of a node to its fork choice requests, keeping any other requests ([#6347](https://github.com/ethereum/EthLib/pull/6347)).
   `BlockSources.withSampling_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/Sampling.lean`) characterizes it.
   In Python, `consensus.get_sampling_columns` (new) returns the selection, and `consensus.fork_choice_with_sampling` (new) requires it in a Fulu fork choice replay.
