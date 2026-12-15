@@ -221,6 +221,33 @@ theorem noAbort_swapN (n : Fin 16) (evm : Evm fork Nat) : NoAbort (swapN n evm) 
     · exact NoAbort.ok _
   · exact NoAbort.error rfl
 
+/-- DUPN fails only out of gas, on an immediate byte that encodes no depth, or of stack. -/
+theorem noAbort_dupnStep (evm : Evm fork Nat) : NoAbort (dupnStep evm) := by
+  refine NoAbort.bind (noAbort_chargeGas _ _) fun b => ?_
+  split
+  · split
+    · exact NoAbort.error rfl
+    · exact NoAbort.bind (noAbort_pushWord _ _) fun _ => NoAbort.ok _
+  · exact NoAbort.error rfl
+
+/-- SWAPN fails only out of gas, on an immediate byte that encodes no depth, or of stack. -/
+theorem noAbort_swapnStep (evm : Evm fork Nat) : NoAbort (swapnStep evm) := by
+  refine NoAbort.bind (noAbort_chargeGas _ _) fun b => ?_
+  split
+  · split
+    · exact NoAbort.ok _
+    · exact NoAbort.error rfl
+  · exact NoAbort.error rfl
+
+/-- EXCHANGE fails only out of gas, on an immediate byte that encodes no pair, or of stack. -/
+theorem noAbort_exchangeStep (evm : Evm fork Nat) : NoAbort (exchangeStep evm) := by
+  refine NoAbort.bind (noAbort_chargeGas _ _) fun b => ?_
+  split
+  · split
+    · exact NoAbort.ok _
+    · exact NoAbort.error rfl
+  · exact NoAbort.error rfl
+
 /-- JUMP fails only out of gas or of stack, or at an invalid destination. -/
 theorem noAbort_jump (evm : Evm fork Nat) : NoAbort (jumpStep evm) := by
   refine NoAbort.bind (noAbort_popWord _) fun _ => NoAbort.bind (noAbort_chargeGas _ _) fun _ => ?_

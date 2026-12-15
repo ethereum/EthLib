@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Logic.Stack
+public import EthLib.Execution.Proofs.Evm.Logic.StackN
 public import EthLib.Execution.Proofs.Evm.Logic.NatCode
 public import EthLib.Execution.Proofs.Evm.Logic.Environment
 public import EthLib.Execution.Proofs.Evm.Logic.Known
@@ -138,6 +139,17 @@ macro_rules
       Nat.reduceAdd, Nat.reduceSub, Nat.reduceMul, Nat.reducePow, Nat.reduceMod,
       Nat.reduceShiftRight, UInt8.reduceOfNat, UInt8.reduceToNat, BitVec.reduceOfNat,
       ↓reduceIte]) <;> rfl)
+
+/-- Proves what the byte after DUPN, SWAPN or EXCHANGE decodes to, by evaluation.
+
+The byte is the next byte of the code, or 0 past its end.
+
+The depth or the pair left unknown in the goal is set to the value it decodes to. -/
+syntax "evm_immediate" " [" simpLemma,* "]" : tactic
+
+macro_rules
+  | `(tactic| evm_immediate [$ls,*]) => `(tactic|
+      evm_code [$ls,*, immediateByte, EthLib.Base.byteAtOrZero, ↓reduceDIte])
 
 /-- Proves that a jump destination is valid, by the walk along the opcodes from position 0.
 
@@ -281,6 +293,30 @@ macro_rules
          case dec => rfl
          case x => rfl
          case gas => evm_gas)
+      -- From Glamsterdam, DUPN, SWAPN and EXCHANGE, whose byte after the opcode gives the depths.
+      | (refine' Triple.seq (dupn ?fork ?lt ?op ?n ?x ?gas ?room) ?next
+         case fork => evm_fork
+         case lt => evm_code [$ls,*]
+         case op => evm_code [$ls,*]
+         case n => evm_immediate [$ls,*]
+         case x => rfl
+         case gas => evm_gas
+         case room => evm_room)
+      | (refine' Triple.seq (swapn ?fork ?lt ?op ?n ?x ?gas) ?next
+         case fork => evm_fork
+         case lt => evm_code [$ls,*]
+         case op => evm_code [$ls,*]
+         case n => evm_immediate [$ls,*]
+         case x => rfl
+         case gas => evm_gas)
+      | (refine' Triple.seq (exchange ?fork ?lt ?op ?nm ?a ?b ?gas) ?next
+         case fork => evm_fork
+         case lt => evm_code [$ls,*]
+         case op => evm_code [$ls,*]
+         case nm => evm_immediate [$ls,*]
+         case a => rfl
+         case b => rfl
+         case gas => evm_gas)
       -- POP.
       | (refine' Triple.seq (pop ?lt ?op ?gas) ?next
          case lt => evm_code [$ls,*]
@@ -415,6 +451,30 @@ macro_rules
          case op => evm_code [$ls,*]
          case dec => rfl
          case x => rfl
+         case gas => evm_gas)
+      -- From Glamsterdam, DUPN, SWAPN and EXCHANGE, whose byte after the opcode gives the depths.
+      | (refine' Triple.seq (dupnG ?fork ?lt ?op ?n ?x ?gas ?room) ?next
+         case fork => evm_fork
+         case lt => evm_code [$ls,*]
+         case op => evm_code [$ls,*]
+         case n => evm_immediate [$ls,*]
+         case x => rfl
+         case gas => evm_gas
+         case room => evm_room)
+      | (refine' Triple.seq (swapnG ?fork ?lt ?op ?n ?x ?gas) ?next
+         case fork => evm_fork
+         case lt => evm_code [$ls,*]
+         case op => evm_code [$ls,*]
+         case n => evm_immediate [$ls,*]
+         case x => rfl
+         case gas => evm_gas)
+      | (refine' Triple.seq (exchangeG ?fork ?lt ?op ?nm ?a ?b ?gas) ?next
+         case fork => evm_fork
+         case lt => evm_code [$ls,*]
+         case op => evm_code [$ls,*]
+         case nm => evm_immediate [$ls,*]
+         case a => rfl
+         case b => rfl
          case gas => evm_gas)
       | (refine' Triple.seq (popG ?lt ?op ?gas) ?next
          case lt => evm_code [$ls,*]

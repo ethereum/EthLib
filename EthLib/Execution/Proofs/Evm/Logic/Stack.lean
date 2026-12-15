@@ -26,7 +26,7 @@ That rule gives the rule over the steps of the logic.
 
 The rule for DUP1 to DUP16 sits with the other rules.
 
-DUPN, SWAPN and EXCHANGE of Glamsterdam have no rule yet.
+The rules for DUPN, SWAPN and EXCHANGE of Glamsterdam sit in a module of their own.
 -/
 
 @[expose] public section
