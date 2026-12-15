@@ -443,22 +443,19 @@ theorem getBlobsV4_eq_some {pool : BlobPool} {hashes : List VersionedHash} {bits
     · cases h; rfl
     · cases h
 
-/-- Two version 4 list answers for the same pool and hashes have `null` at the same positions. -/
-theorem getBlobsV4_map_isSome_eq {pool : BlobPool} {hashes : List VersionedHash}
-    {bits1 bits2 : CellBitarray} {l1 l2 : List (Option BlobCellsAndProofsV1)}
-    (h1 : getBlobsV4 pool hashes bits1 = .ok (some l1))
-    (h2 : getBlobsV4 pool hashes bits2 = .ok (some l2)) :
-    l1.map Option.isSome = l2.map Option.isSome := by
-  rw [getBlobsV4_eq_some h1, getBlobsV4_eq_some h2]
-  simp only [List.map_map, Function.comp_def]
+/-- A list answer of version 4 is `null` exactly where the pool holds no cell of the blob.
+
+So the entries that are `null` do not depend on the cells that the bitarray selects. -/
+theorem getBlobsV4_map_isSome {pool : BlobPool} {hashes : List VersionedHash}
+    {bits : CellBitarray} {l : List (Option BlobCellsAndProofsV1)}
+    (h : getBlobsV4 pool hashes bits = .ok (some l)) :
+    l.map Option.isSome = hashes.map fun hash => (pool.lookup hash).any (·.holdsAnyCell) := by
+  rw [getBlobsV4_eq_some h, List.map_map]
   refine List.map_congr_left fun hash _ => ?_
+  simp only [Function.comp_apply]
   cases pool.lookup hash with
   | none => rfl
-  | some p =>
-    apply Bool.eq_iff_iff.mpr
-    -- Both entries are absent exactly when the pool holds no cell of this blob.
-    simp only [Option.bind_some, Option.isSome_iff_ne_none, ne_eq,
-      PooledBlob.toCellsAndProofsV1_eq_none_iff]
+  | some p => cases hp : p.holdsAnyCell <;> simp [PooledBlob.toCellsAndProofsV1, hp]
 
 /-- A list answer of version 4 has one entry per requested hash. -/
 theorem getBlobsV4_length {pool : BlobPool} {hashes : List VersionedHash} {bits : CellBitarray}
