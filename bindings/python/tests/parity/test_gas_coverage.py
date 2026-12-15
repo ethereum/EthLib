@@ -612,18 +612,22 @@ def test_later_block_failure_discards_earlier_events(monkeypatch: pytest.MonkeyP
 
 
 @pytest.mark.parametrize(
-    ("network", "fork"),
+    ("suite", "network", "fork"),
     [
-        ("Amsterdam", "glamsterdam"),
-        ("AmsterdamToBPOIncreaseAtTime15k", "glamsterdam"),
-        ("BPO2ToAmsterdamAtTime15k", None),
+        ("execution-spec-tests", "Amsterdam", "glamsterdam"),
+        ("execution-spec-tests", "AmsterdamToBPOIncreaseAtTime15k", "glamsterdam"),
+        ("execution-spec-tests", "BPO2ToAmsterdamAtTime15k", None),
+        # The Bogota of hegota-devnet-0 is Hegotá, and no other suite places it.
+        (catalogue.HEGOTA_DEVNET, "Bogota", "hegota"),
+        (catalogue.HEGOTA_DEVNET, "BogotaBPOIncrease", "hegota"),
+        (catalogue.HEZE_DEVNET, "Bogota", None),
     ],
 )
 def test_network_with_no_accepted_blocks_has_empty_counts(
-    monkeypatch: pytest.MonkeyPatch, network: str, fork: str | None
+    monkeypatch: pytest.MonkeyPatch, suite: str, network: str, fork: str | None
 ) -> None:
     monkeypatch.setattr(runners, "check_blockchain_test", lambda *_: None)
-    case = Case("execution-spec-tests", "", network, "blockchain_test", "case", "case.json")
+    case = Case(suite, "", network, "blockchain_test", "case", "case.json")
     expected = {fork: gas_coverage.Counts()} if fork is not None else {}
     assert gas_coverage.replay_blockchain(Path(), case, lambda _: {}) == expected
 
