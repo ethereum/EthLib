@@ -86,7 +86,7 @@ def test_aggregate_verify(case: JsonValue) -> None:
 
 
 # The error of each aggregation case without an output.
-# The list is empty, or its one key fails key validation, which refuses the point at infinity.
+# The list is empty, or its one key fails key validation: a bad encoding or the point at infinity.
 AGGREGATE_PUBKEYS_ERRORS = {
     "eth_aggregate_pubkeys_empty_list": ("empty pubkey list", 1),
     "eth_aggregate_pubkeys_infinity_pubkey": ("invalid pubkey at index 0", 3),
