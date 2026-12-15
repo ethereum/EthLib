@@ -15,6 +15,7 @@ Not yet released.
   `keepEarliest_eq_some_iff` and `signerPosition?_eq_some_iff` (new, `Consensus/Proofs/Transition/EpochRewards.lean`) describe one step of the table, and `earliestInclusions_eq_foldl` (new, same file) the whole pass.
   `keepEarliest` moves to `Consensus/Transition/EpochRewards.lean` and still keeps the first vote on a tie.
   No existing public statement changes.
+
 - In Lean, a fork choice that adds the sampling columns of a node gets a valid sidecar for each of them ([#6388](https://github.com/ethereum/EthLib/pull/6388)).
   This holds when it accepts a block or a payload with blobs.
   `Consensus/Proofs/ForkChoice/Sampling.lean`: `Store.onBlock_sampling_of_withSampling` (new) proves this for a new Fulu block with blobs.
