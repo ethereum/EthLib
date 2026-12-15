@@ -204,6 +204,8 @@ def addInclusionReward (state : BeaconState preset fork) (totalActiveBalance : G
     (earliest : Array (Option (PendingAttestation preset))) (rewards : Array Gwei)
     (index : ValidatorIndex) : Except TransitionError (Array Gwei) := do
   -- The attestation with the least inclusion delay among those the attester signed.
+  --
+  -- An attester signed one of the votes, so this error is never reached.
   let some (some attestation) := earliest[index.toNat]?
     | throw (.accessor (.indexOutOfRange index))
   let base ← liftAccessor (getBaseReward state totalActiveBalance index)

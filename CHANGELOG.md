@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the table of earliest inclusions behind the rewards before Altair skips signers outside the registry by a separate case, with unchanged results ([#6389](https://github.com/ethereum/EthLib/pull/6389)).
+- In Lean, the table of earliest inclusions behind the rewards before Altair skips signers outside the registry by a separate case ([#6389](https://github.com/ethereum/EthLib/pull/6389)).
+  The three definitions that build and read the table change, but not their results.
   `earliestInclusions_eq` (new, `Consensus/Proofs/Transition/RewardDeltas.lean`) gives the whole table of votes that determine those rewards.
   `keepEarliest_eq_some_iff` and `signerPosition?_eq_some_iff` (new, `Consensus/Proofs/Transition/EpochRewards.lean`) describe one step of the table, and `earliestInclusions_eq_foldl` (new, same file) the whole pass.
   `keepEarliest` moves to `Consensus/Transition/EpochRewards.lean` and still keeps the first vote on a tie.

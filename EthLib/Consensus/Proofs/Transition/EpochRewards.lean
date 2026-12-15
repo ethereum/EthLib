@@ -767,7 +767,7 @@ theorem signerPosition?_eq_some_iff {size : Nat} {index : ValidatorIndex} {i : F
     simp only [reduceCtorEq, false_iff]
     omega
 
-/-- The single pass visits exactly the signer positions in the registry, in order. -/
+/-- The pass updates, in order, the registry position of each signer of each vote. -/
 theorem earliestInclusions_eq_foldl (size : Nat)
     (signed : Array (PendingAttestation preset × List ValidatorIndex)) :
     earliestInclusions size signed =

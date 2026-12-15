@@ -153,6 +153,7 @@ def attesterInclusionRewards (state : BeaconState preset fork) (before : fork < 
   -- For each attester, the first of its attestations with the least inclusion delay.
   let earliest := earliestInclusions size (attestations.zip signers.toArray)
   attesters.foldlM (init := Array.replicate size 0) fun rewards index => do
+    -- An attester signed one of the votes, so this error is never reached.
     let some (some attestation) := earliest[index.toNat]?
       | throw (.accessor (.indexOutOfRange index))
     let base ← liftAccessor (getBaseReward state total index)

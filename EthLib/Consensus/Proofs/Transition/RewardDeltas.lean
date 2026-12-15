@@ -999,7 +999,7 @@ def attestationsListing (signed : List (PendingAttestation preset × List Valida
     (i : Nat) : List (PendingAttestation preset) :=
   (signed.filter fun pair => pair.2.any fun signer => signer.toNat == i).map Prod.fst
 
-/-- At each registry position the table holds the first vote of least delay that lists it. -/
+/-- At each registry position the table keeps the earliest of the votes that list it, in order. -/
 theorem earliestInclusions_eq (size : Nat)
     (signed : Array (PendingAttestation preset × List ValidatorIndex)) :
     earliestInclusions size signed = Array.ofFn fun i : Fin size =>
