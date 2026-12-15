@@ -10,8 +10,13 @@ ROW = "execution-spec-tests - Osaka state_test"
 
 
 def test_a_catalogue_reads_back() -> None:
-    text = f'{{"{ROW}": {{"rank": 17, "cases": 5, "runnable": 4, "plan": "later"}}}}'
-    assert _catalogue_of(text) == {ROW: {"rank": 17, "cases": 5, "runnable": 4, "plan": "later"}}
+    text = (
+        f'{{"{ROW}": {{"rank": 17, "cases": 5, "runnable": 4, '
+        '"plan": "later", "digest": "sample"}}'
+    )
+    assert _catalogue_of(text) == {
+        ROW: {"rank": 17, "cases": 5, "runnable": 4, "plan": "later", "digest": "sample"}
+    }
 
 
 @pytest.mark.parametrize(
@@ -28,6 +33,11 @@ def test_a_catalogue_reads_back() -> None:
             id="no-plan",
         ),
         pytest.param(
+            f'{{"{ROW}": {{"rank": 1, "cases": 1, "runnable": 1, "plan": ""}}}}',
+            "expected the digest of the runnable cases, got None",
+            id="no-digest",
+        ),
+        pytest.param(
             f'{{"{ROW}": {{"rank": true, "cases": 1, "runnable": 1, "plan": ""}}}}',
             "expected an integer rank, got True",
             id="rank-a-bool",
@@ -39,11 +49,17 @@ def test_a_catalogue_of_another_shape_is_rejected(recorded: object, message: str
         _catalogue_of(recorded)
 
 
-CATALOGUE = {ROW: {"rank": 17, "cases": 5, "runnable": 4, "plan": "later"}}
+CATALOGUE = {ROW: {"rank": 17, "cases": 5, "runnable": 4, "plan": "later", "digest": "sample"}}
 
 
 def test_the_counts_of_a_shard_read_back() -> None:
-    shard = {"catalogue": CATALOGUE, "outcomes": {ROW: {"passed": 3, "failed": 1}}}
+    shard = {
+        "index": 1,
+        "count": 1,
+        "identities": {ROW: list("abcd")},
+        "catalogue": CATALOGUE,
+        "outcomes": {ROW: {"passed": 3, "failed": 1}},
+    }
     assert _counts(shard) == shard
 
 
@@ -65,6 +81,22 @@ def test_the_counts_of_a_shard_read_back() -> None:
             {"catalogue": CATALOGUE, "outcomes": {ROW: {"passed": "3"}}},
             "expected an integer passed, got '3'",
             id="count-not-an-integer",
+        ),
+        pytest.param(
+            {"catalogue": CATALOGUE, "outcomes": {}, "index": 1, "count": 1},
+            "expected the case identities by row",
+            id="no-identities",
+        ),
+        pytest.param(
+            {
+                "catalogue": CATALOGUE,
+                "outcomes": {},
+                "index": 1,
+                "count": 1,
+                "identities": {ROW: [1]},
+            },
+            f"invalid case identities for {ROW!r}",
+            id="identity-not-text",
         ),
         pytest.param(
             {"catalogue": None, "outcomes": {}},

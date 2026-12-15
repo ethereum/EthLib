@@ -94,12 +94,15 @@ from parity import harness
 from parity.catalogue import Case
 
 expected = "header accepted gas limit 9223372036854775808"
-listed = {("case", "legacy_header"): {"reason": "gas limit", "mismatch": expected}}
-case = Case("legacytests", "", "Frontier", "legacy_header", "case", "case.json")
+cases = [
+    Case("legacytests", "", "Frontier", "legacy_header", f"case{i}", "case.json")
+    for i in range(7)
+]
+listed = {(c.id, c.group): {"reason": "gas limit", "mismatch": expected} for c in cases[:5]}
 
 
 def test_catalogue(record_property):
-    record_property("parity catalogue", harness.catalogue([case] * 7))
+    record_property("parity catalogue", harness.catalogue(cases))
 
 
 @pytest.mark.parametrize("outcome", range(7))
@@ -116,7 +119,7 @@ def test_case(outcome, monkeypatch, request, record_property):
         # The listed case 4 and the unlisted case 5 both pass.
 
     monkeypatch.setattr(harness, "runner", lambda _: run)
-    harness.run(None, case, listed if outcome < 5 else {}, request, record_property)
+    harness.run(None, cases[outcome], listed, request, record_property)
 """,
         encoding="utf-8",
     )
@@ -129,6 +132,7 @@ def test_case(outcome, monkeypatch, request, record_property):
             # The options of the outer run, such as -x, would change the outcomes of the inner run.
             **{key: value for key, value in os.environ.items() if key != "PYTEST_ADDOPTS"},
             "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+            "ETHLIB_PARITY_SHARD": "1/1",
             "ETHLIB_PARITY_DATA": str(data),
             "ETHLIB_PARITY_REPORT": "",
             "GITHUB_STEP_SUMMARY": "",
@@ -156,6 +160,9 @@ def test_case(outcome, monkeypatch, request, record_property):
     assert as_object(load(data), "outcomes") == {
         "legacytests - Frontier legacy_header": {"disagreed": 1, "failed": 5, "passed": 1}
     }
+    # All seven cases ran once, even though five failed.
+    merge = Path(__file__).resolve().parents[4] / "scripts" / "merge_parity.py"
+    subprocess.run([sys.executable, merge, tmp_path / "report.md", data], check=True)
 
 
 # A valid Gloas block, which the tests below push one payload attestation past the limit.

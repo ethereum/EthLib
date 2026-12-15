@@ -28,7 +28,12 @@ def main(arguments: list[str]) -> int:
     shards = [json.loads(path.read_text(encoding="utf-8")) for path in parsed.shards]
     problems = report.merge(shards) if shards else ["no shard counts"]
     if shards:
-        parsed.report.write_text(report.markdown() + "\n", encoding="utf-8")
+        text = report.markdown()
+        # CI publishes the summary even when the merge fails.
+        if problems:
+            warning = "**Parity coverage check failed.** See the merge log before using the totals."
+            text = f"{warning}\n\n{text}"
+        parsed.report.write_text(text + "\n", encoding="utf-8")
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0
