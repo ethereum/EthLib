@@ -79,6 +79,11 @@ def test_no_account_after_the_start() -> None:
     assert verify_account_range(STATE.root, top, [], STATE.proof(top)) is False
 
 
+def test_empty_state_proved_by_its_encoding() -> None:
+    # A state without accounts is the one node 0x80, so that node proves no account after the start.
+    assert verify_account_range(EMPTY_ROOT, ZERO, [], [b"\x80"]) is False
+
+
 def test_rejects_a_full_body() -> None:
     # The account with storage has no empty field, so its full body is also its slim body.
     # A plain account must come in slim form.

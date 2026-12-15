@@ -5,6 +5,7 @@ import pytest
 from ethlib.networking import devp2p, snappy
 from ethlib.serialization import rlp
 from raising import raises
+from snappy_reference import decode_block
 
 # No official vector exists for sessions.
 # The frames follow these sections of rlpx.md: "p2p" Capability and Hello (0x00).
@@ -177,6 +178,53 @@ def test_too_large_compressed() -> None:
         devp2p.Devp2pError, f"frame 1: message decompresses to {2**24 + 1} bytes, more than {2**24}"
     ) as error:
         devp2p.session(OURS, NODE_ID, [THEIRS, _id(0x10) + header])
+    assert error.value.code == 13
+
+
+def _zeros_block(size: int) -> bytes:
+    """A Snappy block of `size` zero bytes, built by hand from format_description.txt."""
+    # `snappy_reference.py` cites the commit of format_description.txt that the sections name.
+    # The preamble is the size as a varint, seven bits per byte, low bits first (§1).
+    preamble = bytearray()
+    rest = size
+    while rest >= 0x80:
+        preamble.append(rest & 0x7F | 0x80)
+        rest >>= 7
+    preamble.append(rest)
+    # A literal of one zero byte has the tag 00 (§2.1).
+    literal = b"\x00\x00"
+    # Each copy repeats the byte before it at offset 1, at most 64 bytes at a time (§2.2.2).
+    # Its tag is (length - 1) << 2 | 2, and its offset follows on two bytes, little-endian.
+    full, last = divmod(size - 1, 64)
+    copies = b"\xfe\x01\x00" * full + (bytes([(last - 1) << 2 | 2, 1, 0]) if last else b"")
+    return bytes(preamble) + literal + copies
+
+
+# The "Message Encoding" section of rlpx.md rejects uncompressed data larger than 16 MiB.
+# So data of exactly 2^24 bytes passes, and one byte more fails.
+LARGEST = _zeros_block(2**24)
+TOO_LARGE = _zeros_block(2**24 + 1)
+
+
+def test_reference_reads_the_largest_blocks() -> None:
+    """The decoder of `snappy_reference.py`, apart from EthLib, reads both blocks as zeros."""
+    assert LARGEST[:4] == bytes([0x80, 0x80, 0x80, 0x08])
+    assert decode_block(LARGEST) == bytes(2**24)
+    assert decode_block(TOO_LARGE) == bytes(2**24 + 1)
+
+
+def test_largest_compressed() -> None:
+    """With Snappy, capability data of exactly 16 MiB is accepted."""
+    outcomes = devp2p.session(OURS, NODE_ID, [THEIRS, _id(0x10) + LARGEST])
+    assert outcomes[1] == ("active", "capability", b"eth", 69, 0x00, bytes(2**24), False, None)
+
+
+def test_too_large_whole_block() -> None:
+    """A whole valid block of 16 MiB and one byte is rejected, as its header alone is."""
+    with raises(
+        devp2p.Devp2pError, f"frame 1: message decompresses to {2**24 + 1} bytes, more than {2**24}"
+    ) as error:
+        devp2p.session(OURS, NODE_ID, [THEIRS, _id(0x10) + TOO_LARGE])
     assert error.value.code == 13
 
 

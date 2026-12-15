@@ -13,6 +13,7 @@ from ethlib.errors import TrieError
 from ethlib.execution import trie
 from ethlib.serialization import rlp
 from raising import raises
+from trie_reference import Trie
 
 _FILE = (
     Path(__file__).resolve().parents[1]
@@ -199,3 +200,36 @@ def test_empty_trie_extra_node() -> None:
         "proof does not verify: EthLib.Execution.Trie.ProofError.unusedNodes (count := 1)",
     ):
         trie.verify_proof(_EMPTY_ROOT, _KEY, [b"\x80", _LEAF], secured=False)
+
+
+# Two keys that part at their 61st nibble, each with a value of 27 bytes.
+# Each leaf is the list of its 2-byte path and its value, so it encodes in exactly 32 bytes.
+# Appendix D of the Yellow Paper holds a node of 32 bytes or more by its hash, so each leaf is.
+_HASHED_KEYS = [bytes(30) + bytes([0x00, 0x01]), bytes(30) + bytes([0x10, 0x01])]
+_HASHED_PAIRS = {_HASHED_KEYS[0]: b"\x01" * 27, _HASHED_KEYS[1]: b"\x02" * 27}
+_HASHED_TRIE = Trie(_HASHED_PAIRS)
+# The root of the two pairs, as the reference trie builds it.
+_HASHED_ROOT = bytes.fromhex("506427388a4ce0b5e47e6c1d96373b2e17115477706556b3a3426c2dc6c42e2c")
+
+
+def test_root_of_a_leaf_of_32_bytes() -> None:
+    """The root holds each leaf of 32 bytes by its hash, as the reference trie does."""
+    assert _HASHED_TRIE.root == _HASHED_ROOT == trie.root(list(_HASHED_PAIRS.items()))
+
+
+def test_proof_of_a_leaf_of_32_bytes() -> None:
+    """A proof lists the leaf of 32 bytes as a node of its own, below the extension and branch."""
+    proof = _HASHED_TRIE.proof(_HASHED_KEYS[1])
+    assert [len(node) for node in proof] == [67, 83, 32]
+    assert trie.verify_proof(_HASHED_ROOT, _HASHED_KEYS[1], proof) == b"\x02" * 27
+
+
+def test_proof_without_the_leaf_of_32_bytes() -> None:
+    """The branch holds the leaf by its hash, so a proof without the leaf lacks a node."""
+    proof = _HASHED_TRIE.proof(_HASHED_KEYS[1])
+    with raises(
+        TrieError,
+        "proof does not verify: EthLib.Execution.Trie.ProofError.missingNode "
+        f"(hash := some 0x{keccak256(proof[2]).hex()})",
+    ):
+        trie.verify_proof(_HASHED_ROOT, _HASHED_KEYS[1], proof[:2])

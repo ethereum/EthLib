@@ -69,6 +69,14 @@ def test_nothing_after_the_start() -> None:
     assert _check(TOP, []) is False
 
 
+def test_empty_trie_proved_by_its_encoding() -> None:
+    # The empty trie is the one node 0x80, the encoding of b"", and its root is the hash of 0x80.
+    empty = Trie({})
+    assert empty.proof(ZERO) == [b"\x80"]
+    # The node proves that no key follows the start, as it proves any absent key.
+    assert trie.verify_range(empty.root, ZERO, [], [b"\x80"]) is False
+
+
 def test_rejects_an_empty_range_before_keys() -> None:
     # Keys remain after the start, so an empty range hides them.
     with raises(TrieError, _fault("mismatch")):
