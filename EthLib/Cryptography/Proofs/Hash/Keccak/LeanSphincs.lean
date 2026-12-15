@@ -29,4 +29,8 @@ theorem leanSphincs_keccakF1600_eq_keccakF (a : LeanVM.Semantics.KeccakState) :
     leanSphincs.Keccak.keccakF1600 a = (keccakF (State.ofLeanVM a)).toLeanVM := by
   rw [leanSphincs_keccakF1600_eq, keccakF1600_eq_toLeanVM]
 
+/-- The Keccak-f[1600] of lean-sphincs is a permutation of its states. -/
+theorem leanSphincs_keccakF1600_bijective : Function.Bijective leanSphincs.Keccak.keccakF1600 :=
+  (funext leanSphincs_keccakF1600_eq : leanSphincs.Keccak.keccakF1600 = _) ▸ keccakF1600_bijective
+
 end EthLib.Cryptography.Hash.Keccak

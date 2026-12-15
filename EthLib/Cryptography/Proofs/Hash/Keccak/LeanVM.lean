@@ -6,6 +6,7 @@ public import EthLib.Cryptography.Proofs.Hash.Keccak.State
 public import Statement.Keccak
 import EthLib.Base.Proofs.Bytes
 import EthLib.Cryptography.Proofs.Hash.Keccak.Basic
+import EthLib.Cryptography.Proofs.Hash.Keccak.Permutation
 import EthLib.Cryptography.Proofs.Hash.Keccak.Rounds
 import EthLib.Cryptography.Proofs.Hash.Keccak.Steps
 import Mathlib.Data.Fin.Basic
@@ -99,6 +100,14 @@ theorem State.ofLeanVM_keccakF1600 (a : KeccakState) :
 theorem keccakF1600_eq_toLeanVM (a : KeccakState) :
     keccakF1600 a = (keccakF (State.ofLeanVM a)).toLeanVM := by
   rw [← State.ofLeanVM_keccakF1600, State.toLeanVM_ofLeanVM]
+
+/-- leanVM's Keccak-f[1600] is a permutation of its states. -/
+theorem keccakF1600_bijective : Function.Bijective keccakF1600 := by
+  -- It is EthLib's permutation, conjugated by the bijection between the two kinds of state.
+  have h : keccakF1600 = State.equivLeanVM ∘ keccakF ∘ State.equivLeanVM.symm :=
+    funext keccakF1600_eq_toLeanVM
+  rw [h]
+  exact State.equivLeanVM.bijective.comp (keccakF_bijective.comp State.equivLeanVM.symm.bijective)
 
 /-! ## Keccak-256 -/
 

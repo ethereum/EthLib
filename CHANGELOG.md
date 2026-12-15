@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the leanSPHINCS verifier of EIP-8141 never asks for a random draw or the inverse permutation ([#6404](https://github.com/ethereum/EthLib/pull/6404), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `allQueriesSatisfy_verify` (new, `Cryptography/Proofs/LeanSphincs.lean`) proves this for every public key, message and signature, including malformed inputs.
+  `simulateQ_verify_eq_of_forward_eq` (new, same file) proves that two oracles in the same lawful monad give the same verification result if they agree on forward queries.
+  `simulateQ_verify_eq_verifyLeanSphincs` (new, `Execution/Proofs/Evm/ProtocolVerifiers.lean`) proves that every oracle in a lawful monad that deterministically answers forward queries with Keccak-f[1600] gives the export's verdict.
+  `simulateQ_permutationImpl_verify_eq_verifyLeanSphincs` (new, same file) states it for the model's oracles with Keccak-f[1600] as the fixed permutation.
+  `leanSphincs_keccakF1600_bijective` (new, `Cryptography/Proofs/Hash/Keccak/LeanSphincs.lean`) proves that this Keccak-f[1600] is a permutation, from `keccakF1600_bijective` (new, `Cryptography/Proofs/Hash/Keccak/LeanVM.lean`) for leanVM's.
+
 - In Lean, an entry of an `engine_getBlobsV4` list answer is `null` exactly when the pool holds no cell of its blob ([#6370](https://github.com/ethereum/EthLib/pull/6370)).
   So the bitarray does not change which entries are `null`.
   `getBlobsV4_map_isSome` (new, `Engine/Proofs/GetBlobs.lean`) states which entries are `null`.

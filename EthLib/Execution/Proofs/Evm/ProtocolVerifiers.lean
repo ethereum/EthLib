@@ -1,7 +1,9 @@
 module
 
 public import EthLib.Execution.Exports.LeanSphincs
+public import EthLib.Cryptography.Proofs.Hash.Keccak.LeanSphincs
 import all EthLib.Base.Exports.Result
+import EthLib.Cryptography.Proofs.LeanSphincs
 
 /-!
 # The leanSPHINCS verifier under the checks of the exports
@@ -9,6 +11,8 @@ import all EthLib.Base.Exports.Result
 The specification takes the check of leanSPHINCS from the block environment.
 
 The exports of blocks, of one transaction and of JSON-RPC pass the leanSPHINCS check of EIP-8141.
+
+In a lawful monad, deterministic Keccak-f[1600] forward answers give the export's verdict.
 -/
 
 @[expose] public section
@@ -17,6 +21,33 @@ namespace EthLib.Execution.Evm
 
 open EthLib.Base
 open EthLib.Execution.FrameTransactions
+
+/-- In a lawful monad, deterministic Keccak-f[1600] forward answers give the export's verdict.
+
+So the export's answers to random draws and inverse queries do not change its verdict. -/
+theorem simulateQ_verify_eq_verifyLeanSphincs {m : Type → Type} [Monad m] [LawfulMonad m]
+    (other : QueryImpl leanSphincs.Model.RandomPermutationOracles m)
+    (h : ∀ x, other (.inr (.forward x)) = pure (leanSphincs.Keccak.keccakF1600 x))
+    (publicKey message signature : ByteArray) :
+    simulateQ other (leanSphincs.Spec.verify publicKey.data.toList
+      message.data.toList signature.data.toList) =
+      pure (Exports.verifyLeanSphincs publicKey message signature) := by
+  -- Swap in the export's oracle, its answers lifted to the monad by `pure`.
+  rw [Cryptography.LeanSphincs.simulateQ_verify_eq_of_forward_eq
+    (right := fun q => MonadHom.pure m (Exports.keccakForward q)) h]
+  exact (simulateQ_natural (impl := Exports.keccakForward) (MonadHom.pure m) _).symm
+
+/-- With the model's oracles answered by Keccak-f[1600], the scheme verifies as the export.
+
+The random permutation model draws that permutation uniformly instead. -/
+theorem simulateQ_permutationImpl_verify_eq_verifyLeanSphincs
+    (publicKey message signature : ByteArray) :
+    simulateQ (leanSphincs.Model.permutationImpl
+        (Equiv.ofBijective leanSphincs.Keccak.keccakF1600
+          Cryptography.Hash.Keccak.leanSphincs_keccakF1600_bijective))
+      (leanSphincs.Spec.verify publicKey.data.toList message.data.toList signature.data.toList) =
+      pure (Exports.verifyLeanSphincs publicKey message signature) :=
+  simulateQ_verify_eq_verifyLeanSphincs _ (fun _ => rfl) _ _ _
 
 /-- The exported checks prove a leanSPHINCS claim exactly when:
 
