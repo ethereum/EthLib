@@ -54,18 +54,27 @@ open EthLib.Serialization.Rlp
 open EthLib.Execution.Fees
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
-/-- The hash of the empty list of ommers: the Keccak-256 hash of `c0`, the RLP form of `[]`. -/
+/-- The hash of no ommers: `H_o = KEC(RLP(()))` of the Yellow Paper, 4.4.4.
+
+The RLP form of the empty list is the single byte `c0`. -/
 def EMPTY_OMMER_HASH : Hash32 := keccak256 ⟨#[0xc0]⟩
 
-/-- The base fee of the first London block, whose parent has none: `INITIAL_BASE_FEE` of EIP-1559.
--/
+/-- The base fee of the first London block, whose parent has none.
+
+It is `INITIAL_BASE_FEE` of [EIP-1559][eip-1559].
+
+[eip-1559]: https://eips.ethereum.org/EIPS/eip-1559#specification -/
 def INITIAL_BASE_FEE : Nat := 1000000000
 
-/-- The most bytes of the extra data of a header. -/
+/-- The most bytes of the extra data of a header: `‖H_x‖ ≤ 32` of the Yellow Paper, 4.4.4. -/
 def MAX_EXTRA_DATA_BYTES : Nat := 32
 
-/-- From Fusaka, the most bytes of the RLP form of a block: 10 MiB minus a margin of 2 MiB. -/
-def MAX_RLP_BLOCK_SIZE : Nat := 10485760 - 2097152
+/-- From Fusaka, the most bytes of the RLP form of a block: 10 MiB minus a margin of 2 MiB.
+
+It is `MAX_BLOCK_SIZE - SAFETY_MARGIN` of [EIP-7934][eip-7934].
+
+[eip-7934]: https://eips.ethereum.org/EIPS/eip-7934#specification -/
+def MAX_RLP_BLOCK_SIZE : Nat := 10 * 2 ^ 20 - 2 * 2 ^ 20
 
 mutual
 
