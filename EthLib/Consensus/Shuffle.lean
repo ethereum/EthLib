@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.ByteOrder
+public import EthLib.Base.Except
 public import EthLib.Consensus.Preset
 public import EthLib.Cryptography.Hash.Sha256
 
@@ -28,7 +29,9 @@ open Base
 
 /-- Why a shuffle or a committee has no value. -/
 inductive ShuffleError where
-  /-- The index is not below the number of indices. -/
+  /-- The index is at or above the count.
+
+  For a missing entry in a supplied shuffle, the count is the length of that shuffle. -/
   | indexOutOfRange (index count : UInt64)
   /-- There are no committees to cut the indices into.
 
@@ -190,37 +193,40 @@ def computeShuffledIndex (preset : Preset) (index count : UInt64) (seed : Bytes3
     else .error (.countTooLarge count)
   else .error (.indexOutOfRange index count)
 
-/-- Committee `index` of `count`, cut from a list of indices in the order of shuffled positions.
+/-- Cut committee `index` of `count` from the supplied shuffle of the indices.
 
-It reads the shuffled positions from `len * index / count` up to `len * (index + 1) / count`.
+Every position read must exist and point into the indices.
 
-A position past the last index is out of range, which happens only when `index ≥ count`.
+The result agrees with the rule when the positions are the shuffle of the list.
 
-An empty range has no position to read, so it gives an empty committee, even past the end.
-
-The default value is never read when each shuffled position is below the length.
-
-It takes the shuffled positions as an argument, so the committees of an epoch can share one shuffle.
-
-It gives the committee of the rule when those positions are the shuffle of the list. -/
-def shuffledCommittee (indices : Array ValidatorIndex) (shuffled : Array UInt64)
-    (index count : UInt64) : Except ShuffleError (Array ValidatorIndex) := do
+After the arithmetic checks, an empty range gives an empty committee, even past the end. -/
+def shuffledCommittee (indices : Array ValidatorIndex)
+    -- The shuffle is an argument, so the committees of an epoch can share one.
+    (shuffled : Array UInt64) (index count : UInt64) :
+    Except ShuffleError (Array ValidatorIndex) := do
   -- The first bound fits in 64 bits, there is at least one committee, and the second bound fits.
-  unless indices.size * index.toNat < 2 ^ 64 do throw (.overflow indices.size index)
-  if count = 0 then throw (.noCommittee index)
-  unless index.toNat + 1 < 2 ^ 64 ∧ indices.size * (index.toNat + 1) < 2 ^ 64 do
-    throw (.overflow indices.size index)
+  ensure (indices.size * index.toNat < 2 ^ 64) (.overflow indices.size index)
+  ensure (count ≠ 0) (.noCommittee index)
+  ensure (index.toNat + 1 < 2 ^ 64 ∧ indices.size * (index.toNat + 1) < 2 ^ 64)
+    (.overflow indices.size index)
   -- The committee spans `floor(L * i / c)` up to, not including, `floor(L * (i + 1) / c)`.
   --
   -- Here `L` is the number of indices, `i` the committee and `c` the count of committees.
   let start := indices.size * index.toNat / count.toNat
   let stop := indices.size * (index.toNat + 1) / count.toNat
-  -- The first position to shuffle at or past the length is the larger of the two.
-  if start < stop ∧ indices.size < stop then
-    throw (.indexOutOfRange (UInt64.ofNat (max start indices.size)) (UInt64.ofNat indices.size))
+  -- Only a committee at or past the count can have a nonempty range past the indices.
+  --
+  -- Report its first position outside the indices before reading any shuffled position.
+  ensure (¬ (start < stop ∧ indices.size < stop))
+    (.indexOutOfRange (UInt64.ofNat (max start indices.size)) (UInt64.ofNat indices.size))
   -- Member `j` of the committee is the index at shuffled position `floor(L * i / c) + j`.
-  return ((List.range (stop - start)).map fun i =>
-    indices.getD (shuffled.getD (start + i) 0).toNat 0).toArray
+  List.toArray <$> (List.range (stop - start)).mapM fun i => do
+    -- A caller can supply too few positions, or one that points past the indices.
+    let some position := shuffled[start + i]?
+      | throw (.indexOutOfRange (UInt64.ofNat (start + i)) (UInt64.ofNat shuffled.size))
+    let some member := indices[position.toNat]?
+      | throw (.indexOutOfRange position (UInt64.ofNat indices.size))
+    return member
 
 /-- Committee `index` of `count`, cut from the shuffled list of indices.
 

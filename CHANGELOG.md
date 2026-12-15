@@ -4667,6 +4667,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `shuffledCommittee` (`Consensus/Shuffle.lean`) now returns `indexOutOfRange` when a position it reads is missing or points past the indices ([#6390](https://github.com/ethereum/EthLib/pull/6390)).
+  It used to substitute the first validator or validator zero.
+  `beaconCommitteeOf` returns this error wrapped in `AccessorError.shuffle`; only a shuffle that the caller supplies can trigger it.
+  Supply a position in range for each place the committee reads, or handle that error.
+  `shuffledCommittee_eq_ok_iff` (`Consensus/Proofs/ShufflePermutation.lean`) gives the exact bounds and reads for success.
+  `shuffledCommittee_ok`, `beaconCommitteeOf_ok` and `beaconCommitteeOf_ok_of_lt` now take a final argument `Shuffle.InBounds`, which requires a position in range for every place below the number of indices.
+  For a successful attester shuffle, pass `inBounds_of_attesterShuffle` (`Consensus/Proofs/Accessors.lean`) applied to its success proof.
+  `computeCommittee` still computes its own shuffle and keeps the same results.
+  `Shuffle.shuffledPositions_getD_lt` is removed; `Shuffle.shuffledPositions_inBounds` (new) states the same bound without a limit on the count.
+
 - An override in `eth_simulateV1` that sets a storage slot to zero leaves no entry for the slot ([#6373](https://github.com/ethereum/EthLib/pull/6373)).
   A slot with no entry reads 0.
   `StorageOverride.apply` (`Execution/Rpc/Simulate.lean`) inserted the zero word; it now writes the slots as a block does, through `BlockState.applySlots`.

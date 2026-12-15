@@ -215,21 +215,15 @@ private theorem shuffledCommittee_congr {indices : Array ValidatorIndex}
       indices.size * (index.toNat + 1) < 2 ^ 64)) :
     shuffledCommittee indices first index count = shuffledCommittee indices second index count := by
   unfold shuffledCommittee
-  by_cases low : indices.size * index.toNat < 2 ^ 64
-  · by_cases zero : count = 0
-    · simp [low, zero, bind, Except.bind, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw]
-    by_cases fits : index.toNat + 1 < 2 ^ 64 ∧ indices.size * (index.toNat + 1) < 2 ^ 64
-    · by_cases past : indices.size * index.toNat / count.toNat <
-          indices.size * (index.toNat + 1) / count.toNat ∧
-          indices.size < indices.size * (index.toNat + 1) / count.toNat
-      · simp [low, zero, fits, past, bind, Except.bind, throw, throwThe, MonadExcept.throw,
-          MonadExceptOf.throw]
-      · have empty : indices.size * (index.toNat + 1) / count.toNat -
-            indices.size * index.toNat / count.toNat = 0 := by omega
-        simp [low, zero, fits, past, empty]
-    · simp [low, zero, fits, bind, Except.bind, throw, throwThe, MonadExcept.throw,
-        MonadExceptOf.throw]
-  · simp [low, bind, Except.bind, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw]
+  by_cases fits : index.toNat + 1 < 2 ^ 64 ∧ indices.size * (index.toNat + 1) < 2 ^ 64
+  · by_cases past : indices.size * index.toNat / count.toNat <
+        indices.size * (index.toNat + 1) / count.toNat ∧
+        indices.size < indices.size * (index.toNat + 1) / count.toNat
+    · simp [ensure, past, bind, Except.bind]
+    · have empty : indices.size * (index.toNat + 1) / count.toNat -
+          indices.size * index.toNat / count.toNat = 0 := by omega
+      simp [empty]
+  · simp [ensure, fits, bind, Except.bind]
 
 /-- A committee is the cut of the shuffle that the permutation of its indices gives. -/
 theorem computeCommittee_eq_shuffledCommittee {preset : Preset} {indices : Array ValidatorIndex}
@@ -242,7 +236,8 @@ theorem computeCommittee_eq_shuffledCommittee {preset : Preset} {indices : Array
   split
   · rw [permuted]
     rfl
-  · exact shuffledCommittee_congr ‹_›
+  · rw [pure_bind]
+    exact shuffledCommittee_congr ‹_›
 
 /-- A committee reads the batch of shuffled positions, when the shuffle of its indices has a value.
 
@@ -265,7 +260,8 @@ theorem computeCommittee_of_le {preset : Preset} {indices : Array ValidatorIndex
     have sizeEq : (UInt64.ofNat indices.size).toNat = indices.size := Nat.mod_eq_of_lt sizeFits
     rw [computeShuffledPermutation_eq (by rw [sizeEq]; exact small) rounds, sizeEq]
     rfl
-  · exact shuffledCommittee_congr ‹_›
+  · rw [pure_bind]
+    exact shuffledCommittee_congr ‹_›
 
 namespace Shuffle
 
@@ -390,81 +386,189 @@ private theorem past_iff {size index count : Nat} (positive : 0 < count) :
   · rintro ⟨past, nonempty⟩
     exact ⟨nonempty, Nat.lt_of_le_of_lt (le_div_of_le positive past) nonempty⟩
 
+/-- Every place below a size has a shuffled position, and that position is below the size. -/
+def InBounds (size : Nat) (shuffled : Array UInt64) : Prop :=
+  ∀ place < size, ∃ position, shuffled[place]? = some position ∧ position.toNat < size
+
+/-- The batch shuffle supplies an in-range position at every place below its count. -/
+theorem shuffledPositions_inBounds (rounds : Nat) (seed : Bytes32) (count : Nat) :
+    InBounds count (shuffledPositions rounds seed count) := by
+  intro place lt
+  refine ⟨_, shuffledPositions_getElem lt, ?_⟩
+  rw [UInt64.toNat_ofNat']
+  exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (shuffledIndex_lt lt)
+
 end Shuffle
 
-/-- A committee whose position is below the count is cut.
+/-- A cut returns a committee exactly when its bounds and reads are valid.
 
-It needs the number of indices times one more than the position to be below `2^64`. -/
-theorem shuffledCommittee_ok {indices : Array ValidatorIndex} {shuffled : Array UInt64}
-    {index count : UInt64} (inside : index < count)
-    (fits : indices.size * (index.toNat + 1) < 2 ^ 64) :
-    ∃ committee, shuffledCommittee indices shuffled index count = .ok committee := by
+Every member is the index at the corresponding shuffled position. -/
+theorem shuffledCommittee_eq_ok_iff {indices : Array ValidatorIndex}
+    {shuffled : Array UInt64} {index count : UInt64} {committee : Array ValidatorIndex} :
+    shuffledCommittee indices shuffled index count = .ok committee ↔
+      count ≠ 0 ∧ index.toNat + 1 < 2 ^ 64 ∧ indices.size * (index.toNat + 1) < 2 ^ 64 ∧
+      (0 < committee.size → index < count) ∧
+      committee.size = Shuffle.committeeSize indices.size count.toNat index.toNat ∧
+      ∀ (i : Nat) (hi : i < committee.size), ∃ position,
+        shuffled[indices.size * index.toNat / count.toNat + i]? = some position ∧
+        indices[position.toNat]? = some committee[i] := by
+  simp only [shuffledCommittee, bind_unit_ok_iff, ensure_ok_iff, map_ok_iff, mapM_eq_ok_iff,
+    List.length_range, List.getElem_range]
+  constructor
+  · rintro ⟨-, nonzero, ⟨below, fits⟩, notPast, members, ⟨size, each⟩, rfl⟩
+    have length : members.toArray.size = members.length := by simp
+    refine ⟨nonzero, below, fits, ?_, length.trans size, ?_⟩
+    · -- A nonempty range after the last committee would start at or past the end.
+      have positive : 0 < count.toNat :=
+        Nat.pos_of_ne_zero fun zero => nonzero (UInt64.toNat_inj.mp (by simpa using zero))
+      rw [Shuffle.past_iff positive] at notPast
+      rw [length, size, UInt64.lt_iff_toNat_lt]
+      exact fun h => Nat.lt_of_not_le fun le => notPast ⟨le, Nat.lt_of_sub_pos h⟩
+    · intro i hi
+      have read := each i (by rwa [← size, ← length])
+      split at read
+      · rename_i position found
+        refine ⟨position, found, ?_⟩
+        split at read
+        · cases read
+          assumption
+        · cases read
+      · cases read
+  · rintro ⟨nonzero, below, fits, inside, size, each⟩
+    -- The upper product bounds the lower one.
+    have low := Nat.lt_of_le_of_lt (Nat.mul_le_mul_left indices.size (Nat.le_succ _)) fits
+    unfold Shuffle.committeeSize at size
+    refine ⟨low, nonzero, ⟨below, fits⟩, ?_, committee.toList, ⟨by simpa using size, ?_⟩,
+      Array.toArray_toList⟩
+    · have positive : 0 < count.toNat :=
+        Nat.pos_of_ne_zero fun zero => nonzero (UInt64.toNat_inj.mp (by simpa using zero))
+      rw [Shuffle.past_iff positive]
+      intro past
+      exact UInt64.not_le.mpr (inside (by omega)) (UInt64.le_iff_toNat_le.mpr past.1)
+    · intro i hi
+      obtain ⟨position, found, read⟩ := each i (by omega)
+      simp [found, read, pure, Except.pure]
+
+-- A committee below the count whose upper product fits passes all four checks.
+private theorem cut_bounds {size : Nat} {index count : UInt64} (inside : index < count)
+    (fits : size * (index.toNat + 1) < 2 ^ 64) :
+    size * index.toNat < 2 ^ 64 ∧ count ≠ 0 ∧ index.toNat + 1 < 2 ^ 64 ∧
+      size * (index.toNat + 1) / count.toNat ≤ size := by
   have natLt : index.toNat < count.toNat := UInt64.lt_iff_toNat_lt.mp inside
   have positive : count ≠ 0 := by
     intro zero
     simp [zero] at natLt
-  have bound : indices.size * (index.toNat + 1) ≤ indices.size * count.toNat :=
+  have bound : size * (index.toNat + 1) ≤ size * count.toNat :=
     Nat.mul_le_mul_left _ natLt
-  have stopLe : indices.size * (index.toNat + 1) / count.toNat ≤ indices.size :=
+  have stopLe : size * (index.toNat + 1) / count.toNat ≤ size :=
     Nat.div_le_of_le_mul (Nat.le_trans bound (Nat.le_of_eq (Nat.mul_comm _ _)))
   have below : index.toNat + 1 < 2 ^ 64 := Nat.lt_of_le_of_lt natLt count.toNat_lt
-  have low : indices.size * index.toNat < 2 ^ 64 :=
+  have low : size * index.toNat < 2 ^ 64 :=
     Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ (Nat.le_succ _)) fits
-  simp only [shuffledCommittee, low, positive, below, fits, and_self, Nat.not_lt.mpr stopLe,
-    and_false, ↓reduceIte]
-  exact ⟨_, rfl⟩
+  exact ⟨low, positive, below, stopLe⟩
 
--- The size of a cut, or its error, which does not depend on the shuffled positions.
-private theorem shuffledCommittee_size_result (indices : Array ValidatorIndex)
-    (shuffled : Array UInt64) (index count : UInt64) :
-    Array.size <$> shuffledCommittee indices shuffled index count =
-      if ¬ indices.size * index.toNat < 2 ^ 64 then .error (.overflow indices.size index)
-      else if count = 0 then .error (.noCommittee index)
-      else if index.toNat + 1 < 2 ^ 64 ∧ indices.size * (index.toNat + 1) < 2 ^ 64 then
-        if count ≤ index ∧ indices.size * index.toNat / count.toNat <
-            indices.size * (index.toNat + 1) / count.toNat then
-          .error (.indexOutOfRange (UInt64.ofNat (indices.size * index.toNat / count.toNat))
-            (UInt64.ofNat indices.size))
-        else .ok (Shuffle.committeeSize indices.size count.toNat index.toNat)
-      else .error (.overflow indices.size index) := by
-  by_cases high : ¬ indices.size * index.toNat < 2 ^ 64
-  · simp [shuffledCommittee, high, bind, Except.bind, throw, throwThe, MonadExcept.throw,
-      MonadExceptOf.throw, Functor.map, Except.map]
-  have low := Decidable.not_not.mp high
-  by_cases zero : count = 0
-  · simp [shuffledCommittee, low, zero, bind, Except.bind, throw, throwThe, MonadExcept.throw,
-      MonadExceptOf.throw, Functor.map, Except.map]
-  have positive : 0 < count.toNat :=
-    Nat.pos_of_ne_zero fun natZero => zero (UInt64.toNat_inj.mp (by simpa using natZero))
-  by_cases fits : index.toNat + 1 < 2 ^ 64 ∧ indices.size * (index.toNat + 1) < 2 ^ 64
-  · -- The bound check of the cut fails for a nonempty range past the last committee.
-    by_cases past : indices.size * index.toNat / count.toNat <
-        indices.size * (index.toNat + 1) / count.toNat ∧
-        indices.size < indices.size * (index.toNat + 1) / count.toNat
-    · have last := (Shuffle.past_iff positive).mp past
-      have start := Shuffle.le_div_of_le (size := indices.size) positive last.1
-      simp [shuffledCommittee, low, zero, fits, past, UInt64.le_iff_toNat_le.mpr last.1,
-        Nat.max_eq_left start, bind, Except.bind, throw, throwThe, MonadExcept.throw,
-        MonadExceptOf.throw, Functor.map, Except.map]
-    · have notLast : ¬ (count ≤ index ∧ indices.size * index.toNat / count.toNat <
-          indices.size * (index.toNat + 1) / count.toNat) := fun ⟨le, nonempty⟩ =>
-        past ((Shuffle.past_iff positive).mpr ⟨UInt64.le_iff_toNat_le.mp le, nonempty⟩)
-      rw [ite_eq_right (Decidable.not_not.mpr low), ite_eq_right zero, ite_eq_left fits,
-        ite_eq_right notLast]
-      simp [shuffledCommittee, low, zero, fits, past, pure, Except.pure, Functor.map, Except.map,
-        Shuffle.committeeSize]
-  · simp [shuffledCommittee, low, zero, fits, bind, Except.bind, throw, throwThe,
-      MonadExcept.throw, MonadExceptOf.throw, Functor.map, Except.map]
+/-- A committee below the count is cut when the shuffle is in range at every place.
+
+That suffices, though the cut reads only the places of its own range. -/
+theorem shuffledCommittee_ok {indices : Array ValidatorIndex} {shuffled : Array UInt64}
+    {index count : UInt64} (inside : index < count)
+    -- The number of indices times one more than the committee position is below `2^64`.
+    (fits : indices.size * (index.toNat + 1) < 2 ^ 64)
+    -- The shared shuffle of an epoch has this form, whichever committee is cut.
+    (bounded : Shuffle.InBounds indices.size shuffled) :
+    ∃ committee, shuffledCommittee indices shuffled index count = .ok committee := by
+  obtain ⟨low, positive, below, stopLe⟩ := cut_bounds inside fits
+  simp only [shuffledCommittee, bind_unit_ok_iff, ensure_ok_iff, low, ne_eq, positive, below, fits,
+    Nat.not_lt.mpr stopLe, and_false, true_and, not_false_eq_true, map_ok_iff]
+  -- Every place in the range has both a position and a member.
+  rw [exists_comm]
+  simp only [exists_and_left, exists_eq', and_true]
+  refine mapM_exists_ok fun i member => ?_
+  have lt := List.mem_range.mp member
+  obtain ⟨position, found, valid⟩ :=
+    bounded (indices.size * index.toNat / count.toNat + i) (by omega)
+  exact ⟨indices[position.toNat], by simp [found, valid, pure, Except.pure]⟩
+
+/-- A committee below the count whose upper product fits fails exactly at its first bad read.
+
+The error names the missing place or the position past the indices, and the length it missed. -/
+theorem shuffledCommittee_eq_error_iff {indices : Array ValidatorIndex}
+    {shuffled : Array UInt64} {index count : UInt64} {error : ShuffleError} (inside : index < count)
+    -- The upper product is the number of indices times one more than the committee position.
+    (fits : indices.size * (index.toNat + 1) < 2 ^ 64) :
+    shuffledCommittee indices shuffled index count = .error error ↔
+      ∃ i, i < Shuffle.committeeSize indices.size count.toNat index.toNat ∧
+        (∀ k < i, ∃ position,
+          shuffled[indices.size * index.toNat / count.toNat + k]? = some position ∧
+            position.toNat < indices.size) ∧
+        ∃ first length, error = .indexOutOfRange first length ∧
+          ((shuffled[indices.size * index.toNat / count.toNat + i]? = none ∧
+              first.toNat = indices.size * index.toNat / count.toNat + i ∧
+              length.toNat = shuffled.size) ∨
+            ∃ position, shuffled[indices.size * index.toNat / count.toNat + i]? = some position ∧
+              indices.size ≤ position.toNat ∧ first = position ∧
+              length.toNat = indices.size) := by
+  obtain ⟨low, positive, below, stopLe⟩ := cut_bounds inside fits
+  simp only [shuffledCommittee, ensure, low, ne_eq, positive, below, fits, and_self,
+    Nat.not_lt.mpr stopLe, and_false, not_false_eq_true, ↓reduceIte, ok_bind, map_eq_error_iff]
+  constructor
+  · intro failed
+    -- The map stops at the first error, after reading a validator at each earlier place.
+    obtain ⟨i, here, bad, earlier⟩ := mapM_error failed
+    simp only [List.getElem_range] at bad earlier
+    refine ⟨i, by rwa [List.length_range] at here, ?_, ?_⟩
+    · intro k lt
+      obtain ⟨member, read⟩ := earlier k lt
+      split at read
+      · rename_i position found
+        split at read
+        · rename_i value present
+          obtain ⟨valid, _⟩ := Array.getElem?_eq_some_iff.mp present
+          exact ⟨position, found, valid⟩
+        · cases read
+      · cases read
+    · -- The upper product bounds the length of the indices.
+      have sizeFits : indices.size < 2 ^ 64 :=
+        Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)) fits
+      cases found : shuffled[indices.size * index.toNat / count.toNat + i]? with
+      | none =>
+        -- A missing place also bounds the length of the shuffle, so both fit.
+        have short := Array.getElem?_eq_none_iff.mp found
+        rw [List.length_range] at here
+        have placeFits : indices.size * index.toNat / count.toNat + i < 2 ^ 64 := by omega
+        rw [found] at bad
+        cases bad
+        exact ⟨_, _, rfl, .inl ⟨rfl, UInt64.toNat_ofNat_of_lt' placeFits,
+          UInt64.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt short placeFits)⟩⟩
+      | some position =>
+        simp only [found] at bad
+        cases read : indices[position.toNat]? with
+        | none =>
+          rw [read] at bad
+          cases bad
+          exact ⟨_, _, rfl, .inr ⟨position, rfl, Array.getElem?_eq_none_iff.mp read, rfl,
+            UInt64.toNat_ofNat_of_lt' sizeFits⟩⟩
+        | some member => rw [read] at bad; cases bad
+  · rintro ⟨i, here, earlier, first, length, rfl, bad⟩
+    refine mapM_eq_error_of_getElem (i := i) (by rw [List.length_range]; exact here) ?_ ?_
+    · intro k lt
+      obtain ⟨position, found, valid⟩ := earlier k lt
+      exact ⟨indices[position.toNat], by simp [found, valid, pure, Except.pure]⟩
+    · rw [List.getElem_range]
+      rcases bad with ⟨missing, place, size⟩ | ⟨position, found, past, rfl, size⟩
+      · rw [missing]
+        simp only [← place, ← size, UInt64.ofNat_toNat]
+        rfl
+      · simp only [found, Array.getElem?_eq_none past]
+        rw [← size, UInt64.ofNat_toNat]
+        rfl
 
 /-- A committee that is cut has the number of indices times one past its position below `2^64`. -/
 theorem fits_of_shuffledCommittee {indices : Array ValidatorIndex}
     {shuffled : Array UInt64} {index count : UInt64} {committee : Array ValidatorIndex}
     (cut : shuffledCommittee indices shuffled index count = .ok committee) :
-    indices.size * (index.toNat + 1) < 2 ^ 64 := by
-  have sized := congrArg (Array.size <$> ·) cut
-  simp only [shuffledCommittee_size_result] at sized
-  repeat' split at sized
-  all_goals simp_all [Functor.map, Except.map]
+    indices.size * (index.toNat + 1) < 2 ^ 64 :=
+  (shuffledCommittee_eq_ok_iff.mp cut).2.2.1
 
 /-- A committee that is cut has a nonzero count and the size of its range of positions. -/
 theorem size_of_shuffledCommittee {indices : Array ValidatorIndex}
@@ -472,10 +576,8 @@ theorem size_of_shuffledCommittee {indices : Array ValidatorIndex}
     (cut : shuffledCommittee indices shuffled index count = .ok committee) :
     count ≠ 0 ∧ committee.size = indices.size * (index.toNat + 1) / count.toNat -
       indices.size * index.toNat / count.toNat := by
-  have sized := congrArg (Array.size <$> ·) cut
-  simp only [shuffledCommittee_size_result] at sized
-  repeat' split at sized
-  all_goals simp_all [Functor.map, Except.map, Shuffle.committeeSize]
+  obtain ⟨nonzero, _, _, _, size, _⟩ := shuffledCommittee_eq_ok_iff.mp cut
+  exact ⟨nonzero, size⟩
 
 /-- A committee that is cut has the size of its range of positions. -/
 theorem size_of_computeCommittee {preset : Preset} {indices : Array ValidatorIndex}
@@ -555,32 +657,45 @@ private theorem computeCommittee_size_result (preset : Preset) (indices : Array 
       · rcases small with none | fitsIn
         · simp [none] at many
         · exact fitsIn
+    -- The computed shuffle always has positions in range, so only the bounds matter.
     rw [computeShuffledPermutation_eq small (Nat.le_of_not_lt many), ok_bind,
-      ite_eq_right many,
-      shuffledCommittee_size_result]
-    simp [low, zero, below, fits, notLast]
+      ite_eq_right many, sizeEq]
+    have lt := UInt64.not_le.mp fun last => notLast ⟨last, nonempty⟩
+    obtain ⟨committee, cut⟩ := shuffledCommittee_ok lt fits
+      (Shuffle.shuffledPositions_inBounds preset.SHUFFLE_ROUND_COUNT.toNat seed indices.size)
+    rw [cut, map_ok, (size_of_shuffledCommittee cut).2]
+    rfl
   · rename_i skip
-    rw [pure_bind, shuffledCommittee_size_result]
+    rw [pure_bind]
     -- The committee reads no position, so it is empty unless an earlier check fails.
     by_cases high : ¬ indices.size * index.toNat < 2 ^ 64
-    · simp [high]
+    · simp [shuffledCommittee, ensure, high, bind, Except.bind, Functor.map, Except.map]
     have low := Decidable.not_not.mp high
     by_cases zero : count = 0
-    · simp [low, zero]
+    · simp [shuffledCommittee, ensure, low, zero, bind, Except.bind, Functor.map, Except.map]
     have positive : 0 < count.toNat :=
       Nat.pos_of_ne_zero fun natZero => zero (UInt64.toNat_inj.mp (by simpa using natZero))
     by_cases fits : index.toNat + 1 < 2 ^ 64 ∧ indices.size * (index.toNat + 1) < 2 ^ 64
     · by_cases last : count ≤ index ∧ indices.size * index.toNat / count.toNat <
           indices.size * (index.toNat + 1) / count.toNat
-      · simp [low, zero, fits, last]
+      · have past := (Shuffle.past_iff positive).mpr ⟨UInt64.le_iff_toNat_le.mp last.1, last.2⟩
+        have start := Shuffle.le_div_of_le (size := indices.size) positive
+          (UInt64.le_iff_toNat_le.mp last.1)
+        simp [shuffledCommittee, ensure, low, zero, fits, last, past, Nat.max_eq_left start,
+          bind, Except.bind, Functor.map, Except.map]
       have empty : Shuffle.committeeSize indices.size count.toNat index.toNat = 0 := by
         unfold Shuffle.committeeSize
         refine Nat.sub_eq_zero_of_le (Nat.le_of_not_lt fun nonempty => skip ⟨nonempty, ?_, fits.2⟩)
         have inside := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp fun le => last ⟨le, nonempty⟩)
         exact Nat.div_le_of_le_mul (Nat.le_trans (Nat.mul_le_mul_left _ inside)
           (Nat.le_of_eq (Nat.mul_comm _ _)))
-      simp [low, zero, fits, last, empty]
-    · simp [low, zero, fits]
+      have noRead : ¬ indices.size * index.toNat / count.toNat <
+          indices.size * (index.toNat + 1) / count.toNat := by
+        unfold Shuffle.committeeSize at empty
+        omega
+      simp [shuffledCommittee, ensure, low, zero, fits, noRead, empty, Nat.sub_eq_zero_of_le
+        (Nat.le_of_not_lt noRead), bind, Except.bind, Functor.map, Except.map, pure, Except.pure]
+    · simp [shuffledCommittee, ensure, low, zero, fits, bind, Except.bind, Functor.map, Except.map]
 
 /-- The cut overflows exactly when a bound reaches `2^64`, first that of the committee itself.
 
@@ -712,25 +827,22 @@ theorem computeCommittee_eq {preset : Preset} {indices : Array ValidatorIndex} {
           (indices.size * index.toNat / count.toNat)).take
         (indices.size * (index.toNat + 1) / count.toNat -
           indices.size * index.toNat / count.toNat)).toArray := by
-  have natLt : index.toNat < count.toNat := UInt64.lt_iff_toNat_lt.mp lt
-  have positive : count ≠ 0 := by
-    intro zero
-    simp [zero] at natLt
-  have bound : indices.size * (index.toNat + 1) ≤ indices.size * count.toNat :=
-    Nat.mul_le_mul_left _ natLt
-  have stopLe : indices.size * (index.toNat + 1) / count.toNat ≤ indices.size := by
-    exact Nat.div_le_of_le_mul (Nat.le_trans bound (Nat.le_of_eq (Nat.mul_comm _ _)))
-  have below : index.toNat + 1 < 2 ^ 64 := Nat.lt_of_le_of_lt natLt count.toNat_lt
-  have low : indices.size * index.toNat < 2 ^ 64 :=
-    Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ (Nat.le_succ _)) (Nat.lt_of_le_of_lt bound fits)
-  rw [computeCommittee_of_le small rounds]
-  simp only [shuffledCommittee, low, positive, below,
-    Nat.lt_of_le_of_lt bound fits, and_self,
-    Nat.not_lt.mpr stopLe, and_false, ↓reduceIte]
-  congr 2
-  apply List.ext_getElem (by simp [Shuffle.shuffledIndices]; omega)
-  intro place lt _
-  simp [Shuffle.shuffledIndices]
+  have endFits := Nat.lt_of_le_of_lt
+    (Nat.mul_le_mul_left indices.size (UInt64.lt_iff_toNat_lt.mp lt)) fits
+  obtain ⟨_, positive, below, stopLe⟩ := cut_bounds lt endFits
+  rw [computeCommittee_of_le small rounds, shuffledCommittee_eq_ok_iff]
+  refine ⟨positive, below, endFits, fun _ => lt, ?_, ?_⟩
+  · simp [Shuffle.shuffledIndices, Shuffle.committeeSize]
+    omega
+  · -- The index and its shuffled position both lie in the list.
+    intro i hi
+    simp only [List.size_toArray, List.length_take, List.length_drop, Shuffle.shuffledIndices,
+      List.length_map, List.length_range] at hi
+    obtain ⟨position, found, valid⟩ :=
+      Shuffle.shuffledPositions_inBounds preset.SHUFFLE_ROUND_COUNT.toNat seed indices.size
+        (indices.size * index.toNat / count.toNat + i) (by omega)
+    refine ⟨position, found, ?_⟩
+    simp [Shuffle.shuffledIndices, Array.getD_eq_getD_getElem?, found, valid]
 
 /-- A committee with a position past the length of the indices fails.
 
@@ -884,55 +996,27 @@ theorem computeCommittee_partition {preset : Preset} {indices : Array ValidatorI
   rw [whole, ← length, List.take_length]
   exact Shuffle.shuffledIndices_perm preset seed sizeFits
 
-/-- The shuffled position read at a place below the count is below the count.
-
-The count must be below `2^64`, so that each position fits in 64 bits. -/
-theorem Shuffle.shuffledPositions_getD_lt {rounds : Nat} {seed : Bytes32} {count place : Nat}
-    (countFits : count < 2 ^ 64) (lt : place < count) :
-    ((Shuffle.shuffledPositions rounds seed count).getD place 0).toNat < count := by
-  have below := Shuffle.shuffledIndex_lt (rounds := rounds) (seed := seed) lt
-  rw [Array.getD_eq_getD_getElem?, Shuffle.shuffledPositions_getElem lt, Option.getD_some,
-    UInt64.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_trans below countFits)]
-  exact below
+/-- Every member of a successful cut is one of the indices, even for a caller's own shuffle. -/
+theorem mem_of_shuffledCommittee {indices : Array ValidatorIndex} {shuffled : Array UInt64}
+    {index count : UInt64} {committee : Array ValidatorIndex}
+    (cut : shuffledCommittee indices shuffled index count = .ok committee)
+    {member : ValidatorIndex} (mem : member ∈ committee) : member ∈ indices := by
+  obtain ⟨_, _, _, _, _, each⟩ := shuffledCommittee_eq_ok_iff.mp cut
+  obtain ⟨i, hi, rfl⟩ := Array.getElem_of_mem mem
+  obtain ⟨_, _, found⟩ := each i hi
+  obtain ⟨inside, same⟩ := Array.getElem?_eq_some_iff.mp found
+  exact same ▸ Array.getElem_mem inside
 
 /-- Each member of a committee is one of the indices it is cut from. -/
 theorem mem_of_computeCommittee {preset : Preset} {indices : Array ValidatorIndex}
     {seed : Bytes32} {index count : UInt64} {committee : Array ValidatorIndex}
     (computed : computeCommittee preset indices seed index count = .ok committee)
     {member : ValidatorIndex} (mem : member ∈ committee) : member ∈ indices := by
-  -- A committee with a member reads the shuffle, which has a value.
-  have nonempty : 0 < committee.size := Array.size_pos_of_mem mem
-  have small := le_of_computeCommittee computed nonempty
-  have rounds := shuffleRoundCount_le_of_computeCommittee computed nonempty
-  rw [computeCommittee_of_le small rounds] at computed
-  unfold shuffledCommittee at computed
-  by_cases high : ¬ indices.size * index.toNat < 2 ^ 64
-  · simp [high, bind, Except.bind, throw, throwThe, MonadExcept.throw,
-      MonadExceptOf.throw] at computed
-  have low := Decidable.not_not.mp high
-  by_cases zero : count = 0
-  · simp [low, zero, bind, Except.bind, throw, throwThe, MonadExcept.throw,
-      MonadExceptOf.throw] at computed
-  by_cases fits : index.toNat + 1 < 2 ^ 64 ∧ indices.size * (index.toNat + 1) < 2 ^ 64
-  · by_cases past : indices.size * index.toNat / count.toNat <
-        indices.size * (index.toNat + 1) / count.toNat ∧
-        indices.size < indices.size * (index.toNat + 1) / count.toNat
-    · simp [low, zero, fits, past, bind, Except.bind, throw, throwThe, MonadExcept.throw,
-      MonadExceptOf.throw] at computed
-    · simp [low, zero, fits, past, pure, Except.pure] at computed
-      subst computed
-      simp only [List.mem_toArray, List.mem_map, List.mem_range] at mem
-      obtain ⟨i, lt, rfl⟩ := mem
-      have sizeFits : indices.size < 2 ^ 64 :=
-        Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)) fits.2
-      have entry := Shuffle.shuffledPositions_getD_lt (rounds := preset.SHUFFLE_ROUND_COUNT.toNat)
-        (seed := seed) sizeFits (place := indices.size * index.toNat / count.toNat + i)
-        (by omega)
-      rw [Array.getD_eq_getD_getElem?] at entry
-      rw [Array.getElem?_eq_getElem entry, Option.getD_some]
-      exact Array.getElem_mem entry
-  · simp [low, zero, fits, bind, Except.bind, throw, throwThe, MonadExcept.throw,
-      MonadExceptOf.throw] at computed
+  unfold computeCommittee at computed
+  dsimp only at computed
+  split at computed <;>
+  · obtain ⟨_, _, cut⟩ := bind_ok_iff.mp computed
+    exact mem_of_shuffledCommittee cut mem
 
 /-- Each entry of a list of indices is in one of the `count` committees cut from it.
 
