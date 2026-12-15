@@ -501,7 +501,8 @@ def replay_blockchain(root: Path, case: Case, request: Request) -> dict[str, Cou
             return {forks[0]: Counts()}
     else:
         runners.check_blockchain_test(root, case, transition)
-        if not by_fork and (fork := runners.static_fork(case.fork)) is not None:
+        fork = runners.static_fork(case.fork, runners.network_forks(case.suite))
+        if not by_fork and fork is not None:
             return {fork: Counts()}
     return by_fork
 

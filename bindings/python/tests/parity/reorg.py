@@ -2,9 +2,8 @@
 
 import hashlib
 import itertools
+from collections.abc import Iterator
 from dataclasses import dataclass, field
-
-import pytest
 
 from archives import MismatchError
 from ethlib import JsonValue, engine
@@ -13,8 +12,14 @@ from ethlib.execution.blocks import RecentBlock
 from json_values import as_bool, as_list, as_object, as_optional_str, as_str, typed
 
 # The source leaves the transactions of a build to each node, and EthLib specifies no pool.
-# So a fixture that sends a transaction to the pool does not run.
+# So a fixture that sends a transaction to the pool does not run: its runner plans it.
 POOL = "EthLib specifies no transaction pool, so the builder of the node export takes none"
+# The source lets a peer serve blocks that the node then syncs, and EthLib specifies no sync.
+# So a fixture with a peer that serves blocks does not run either.
+SYNC = "EthLib specifies no sync from peers, so the node export cannot fetch the blocks of a peer"
+
+# The steps that need such a part of a node, each with the part.
+UNSPECIFIED = {"sendRawTransaction": POOL, "servePeer": SYNC}
 
 # The observations of the chain that the runner does not check, each with its reason.
 UNCHECKED = {"assertTxStatus": POOL}
@@ -43,16 +48,12 @@ FORKCHOICE_VERSION = {
 VERSIONED_HASH_VERSION_KZG = b"\x01"
 
 
-def sends_transactions(steps: list[JsonValue]) -> bool:
-    """Whether a script, with its branches, sends a transaction to the pool."""
-    return any(
-        as_str(step, "type") == "sendRawTransaction"
-        or any(
-            sends_transactions(as_list(branch))
-            for branch in as_object(as_object(step).get("branches", {})).values()
-        )
-        for step in steps
-    )
+def _step_types(steps: list[JsonValue]) -> Iterator[str]:
+    """The type of each step of a script, with the steps of its branches."""
+    for step in steps:
+        yield as_str(step, "type")
+        for branch in as_object(as_object(step).get("branches", {})).values():
+            yield from _step_types(as_list(branch))
 
 
 def _versioned_hash(commitment: str) -> str:
@@ -409,8 +410,10 @@ def run(
     """Run the script of a fixture on a node that starts from its genesis block."""
     # `minReorgDepth` bounds the reorganizations of client software, and the node has no bound.
     steps = as_list(fixture, "steps")
-    if sends_transactions(steps):
-        pytest.skip(POOL)
+    # A skip here would leave a runnable case without an outcome, so the case needs a plan.
+    for kind in _step_types(steps):
+        if kind in UNSPECIFIED:
+            raise AssertionError(f"a {kind} step needs a plan: {UNSPECIFIED[kind]}")
     script = ReorgScript(fixture, config, state, anchor)
     script.start()
     script.run(steps)

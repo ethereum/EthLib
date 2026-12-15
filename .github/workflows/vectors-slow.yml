@@ -106,13 +106,20 @@ jobs:
             bindings: true
             run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_compliance.py
           # The cases of the execution-spec-tests devnets that the pinned release lacks.
+          # In December 2026 they were 136,574 runnable cases, 2.7 times those of one of the seven
+          # shards of the execution cases, so they run in three shards.
           - suite: parity-devnets
+            shard: 1/3
             bindings: true
             run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_devnets.py
-          # The state tests of two files of the hegota-devnet-0 release, at Hegotá.
-          - suite: hegota-devnet
+          - suite: parity-devnets
+            shard: 2/3
             bindings: true
-            run: uv run --no-sync pytest -m archive bindings/python/tests/parity/test_hegota_smoke.py
+            run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_devnets.py
+          - suite: parity-devnets
+            shard: 3/3
+            bindings: true
+            run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_devnets.py
           # Every legacy blockchain test from Frontier to London, with the proof of work of each
           # sealed block.
           - suite: parity-legacy

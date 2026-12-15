@@ -2,7 +2,7 @@
 
 import re
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import cache, lru_cache
 from pathlib import Path
 from typing import TypedDict
@@ -51,7 +51,7 @@ from transactions.test_transactions import CHAIN_ID, FORK_OF_NETWORK
 from yaml_values import load as load_yaml
 
 from . import legacy, reorg
-from .catalogue import BOGOTA_DEVNET, BOGOTA_NETWORKS, HEZE_DEVNET, Case
+from .catalogue import BOGOTA_NETWORKS, HEGOTA_DEVNET, HEZE_DEVNET, Case
 
 # The groups that no runner covers yet, with the pull requests of the plan that bring them.
 # A key is a runner, or a runner and a handler, of consensus-spec-tests.
@@ -101,18 +101,23 @@ NOT_YET = {
 # At these forks an entry here comes before the entry of NOT_YET.
 _GLOAS: dict[str, str] = {}
 _HEZE: dict[str, str] = {}
-# The Bogota of the Bogota devnet holds the EIPs of EthLib's provisional fork, so its cases run.
-# They are EIP-8141 (G90 to G93) and EIP-8250, 8272, 7906, 8151, 4758 and 8253 (G95 to G101).
-# Its cases of EIP-8298 stay planned: hegota-devnet-0 replaced it with EIP-7851 at the opcode 0xA7.
-_DROPPED_8298_DIR = "/eip8298_setcodefrom/"
-_DROPPED_8298 = "EIP-8298, which hegota-devnet-0 replaced with EIP-7851 at the opcode 0xA7"
+# The fork of EthLib that the Bogota of a devnet runs at, by suite.
+# The Bogota of hegota-devnet-0 holds EIP-8141, 7851, 8151 and the execution side of 8483.
+# That is the scope of EthLib's Hegotá.
+_BOGOTA_FORK = {HEGOTA_DEVNET: "hegota"}
 # The plan for the Bogota networks of every other suite, by suite.
 _OTHER_BOGOTA = {HEZE_DEVNET: "the Bogota of the Heze devnet: EIP-7805 (G89) and EIP-8198 (G94)"}
-# The plan for the formats of the Bogota devnet that no runner covers at Hegotá yet.
+# The plan for the formats of hegota-devnet-0 that no runner covers at Hegotá yet.
 _BOGOTA: dict[str, str] = dict.fromkeys(
     ("blockchain_test_engine", "blockchain_test_engine_x", "blockchain_test_engine_reorg"),
     "the Engine API of Hegotá, which names no version of engine_newPayload yet",
 )
+# The reorg fixtures whose scripts need a part of a node that EthLib does not specify, by path.
+# The runner refuses any other script with such a step, so a new one needs an entry here.
+_REORG_UNSPECIFIED = {
+    "/peer_sync_reorg/": reorg.SYNC,
+    "/pool_tx_reorged_out_of_built_payload.json": reorg.POOL,
+}
 NOT_YET_AT = {
     "gloas": _GLOAS,
     "heze": _HEZE,
@@ -140,7 +145,7 @@ def _transaction(root: Path, case: Case) -> None:
     fixture = _fixture(root, case)
     tx = _hex(as_str(fixture, "txbytes"))
     outcome = as_object(fixture, "result", case.fork)
-    fork = _NETWORK_FORK[case.fork]
+    fork = network_forks(case.suite)[case.fork]
     if "exception" in outcome and kind_of(tx) == FRAME_TX_TYPE:
         # The static rules of EIP-8141 have no field layout to derive one message from.
         # So the error names one of the exceptions, as the checks against the block do.
@@ -283,7 +288,7 @@ def state_test_input(
     (post,) = as_json_list(fixture, "post", case.fork)
     post = as_object(post)
     args = (
-        _NETWORK_FORK[case.fork],
+        network_forks(case.suite)[case.fork],
         int(as_str(fixture, "config", "chainid"), 16),
         _hex(as_str(post, "txbytes")),
         pre_state(as_object(fixture, "pre")),
@@ -306,15 +311,9 @@ def check_state_test_receipt(
 
 
 def _state_test(root: Path, case: Case) -> None:
-    check_state_test(*state_test_input(root, case))
-
-
-def check_state_test(
-    args: tuple[str, int, bytes, bytes, bytes], post: dict[str, JsonValue]
-) -> None:
-    """Run the transaction of a state test and check its result against the fixture."""
     from ethlib.execution import transactions
 
+    args, post = state_test_input(root, case)
     if "expectException" in post:
         with pytest.raises(ValueError) as error:
             transactions.run(*args)
@@ -361,15 +360,28 @@ _TIME_FORKS = [
     "hegota",
     "provisional",
 ]
-# The Bogota of the Bogota devnet holds the EIPs that EthLib places at the provisional fork.
+# The fork of EthLib that each network runs at, in every suite.
+# Each devnet gives Bogota its own EIPs, so `network_forks` adds its fork for a suite.
+# The engine runners read this table without Bogota, since its Engine API formats stay planned.
 _NETWORK_FORK = {
     **FORK_OF_NETWORK,
     "BPO1": "bpo1",
     "BPO2": "bpo2",
     "BPO3": "bpo3",
     "BPO4": "bpo4",
-    "Bogota": "provisional",
 }
+
+
+# The table of each suite that places Bogota.
+_SUITE_NETWORK_FORK = {
+    suite: {**_NETWORK_FORK, "Bogota": fork} for suite, fork in _BOGOTA_FORK.items()
+}
+
+
+def network_forks(suite: str) -> Mapping[str, str]:
+    """The fork of EthLib that each network of a suite runs at."""
+    return _SUITE_NETWORK_FORK.get(suite, _NETWORK_FORK)
+
 
 # The block exceptions of the blockchain tests, by the error of the state transition.
 _BLOCK_EXCEPTIONS = {
@@ -424,9 +436,9 @@ def _base_network(network: str) -> str:
     return network if scenario is None else scenario[0]
 
 
-def static_fork(network: str) -> str | None:
+def static_fork(network: str, fork_of: Mapping[str, str]) -> str | None:
     """The active fork of a network that keeps one execution fork for all its blocks."""
-    return _NETWORK_FORK.get(_base_network(network))
+    return fork_of.get(_base_network(network))
 
 
 def _blob_schedule(kind: str, number: int, schedule: JsonValue) -> tuple[str, int, int, int, int]:
@@ -440,25 +452,27 @@ def _blob_schedule(kind: str, number: int, schedule: JsonValue) -> tuple[str, in
     )
 
 
-def chain_of(fixture: dict[str, JsonValue]) -> tuple[dict[str, object], list[tuple[str, str, int]]]:
+def chain_of(
+    fixture: dict[str, JsonValue], *, fork_of: Mapping[str, str] = _NETWORK_FORK
+) -> tuple[dict[str, object], list[tuple[str, str, int]]]:
     """The chain configuration of a blockchain test, and its activations as tuples."""
     scenario = _SCENARIOS.get(as_str(fixture, "network"))
     network = _base_network(as_str(fixture, "network"))
     before, _, after = network.removesuffix("AtTime15k").partition("To")
-    first = _NETWORK_FORK[before]
+    first = fork_of[before]
     forks = _BLOCK_FORKS + _TIME_FORKS
     activations = [
         (fork, "block" if fork in _BLOCK_FORKS else "time", 0)
         for fork in forks[: forks.index(first) + 1]
     ]
     if after:
-        activations.append((_NETWORK_FORK[after], "time", 15_000))
+        activations.append((fork_of[after], "time", 15_000))
     # The fixture names each blob schedule by its network, which gives its activation.
     chain = as_object(fixture, "config")
     schedules = []
     for network, schedule in as_object(chain.get("blobSchedule", {})).items():
         for fork, kind, number in activations:
-            if fork == _NETWORK_FORK.get(network, network.lower()):
+            if fork == fork_of.get(network, network.lower()):
                 schedules.append(_blob_schedule(kind, number, schedule))
     if scenario is not None:
         _, name, time = scenario
@@ -517,7 +531,7 @@ def check_blockchain_test(
     from ethlib.serialization import rlp
 
     fixture = _fixture(root, case)
-    config, activations = chain_of(fixture)
+    config, activations = chain_of(fixture, fork_of=network_forks(case.suite))
     seal = fixture.get("sealEngine", "NoProof") != "NoProof"
     genesis = as_list(rlp.decode(_hex(as_str(fixture, "genesisRLP"))), 0)
     recent: legacy.RecentBlocks = [(active_fork(activations, genesis), rlp.encode(genesis), [])]
@@ -948,11 +962,18 @@ RUNNERS = {
 }
 
 
+def _unspecified_reorg(case: Case) -> str | None:
+    """The part of a node that a reorg case needs and EthLib does not specify, by its path."""
+    if case.group != "blockchain_test_engine_reorg":
+        return None
+    return next((part for path, part in _REORG_UNSPECIFIED.items() if path in case.path), None)
+
+
 def runner(case: Case):
     """The runner of a case, or `None` if EthLib cannot run it yet."""
-    if case.fork in BOGOTA_NETWORKS and (
-        case.suite != BOGOTA_DEVNET or case.group in _BOGOTA or _DROPPED_8298_DIR in case.path
-    ):
+    if case.fork in BOGOTA_NETWORKS and (case.suite not in _BOGOTA_FORK or case.group in _BOGOTA):
+        return None
+    if _unspecified_reorg(case) is not None:
         return None
     run = RUNNERS.get(case.group)
     if run is _ssz_static and case.fork not in case_forks(case.group.split("/")[1]):
@@ -987,9 +1008,11 @@ def runner(case: Case):
 def plan(case: Case) -> str | None:
     """The plan for a case that no runner covers: its fork's entry first, then the general one."""
     if case.fork in BOGOTA_NETWORKS:
-        if case.suite != BOGOTA_DEVNET:
+        if case.suite not in _BOGOTA_FORK:
             return _OTHER_BOGOTA[case.suite]
-        return _DROPPED_8298 if _DROPPED_8298_DIR in case.path else _BOGOTA.get(case.group)
+        return _BOGOTA.get(case.group)
+    if (part := _unspecified_reorg(case)) is not None:
+        return part
     for table in (NOT_YET_AT.get(case.fork, {}), NOT_YET):
         for key in (case.group, case.group.split("/")[0]):
             if (entry := table.get(key)) is not None:

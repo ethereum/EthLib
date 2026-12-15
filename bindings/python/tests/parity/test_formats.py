@@ -6,7 +6,7 @@ from ethlib import JsonValue
 from raising import raises
 
 from . import runners
-from .catalogue import BOGOTA_DEVNET, EXCLUDED_FORMATS, HEZE_DEVNET, Case, in_scope
+from .catalogue import EXCLUDED_FORMATS, HEGOTA_DEVNET, HEZE_DEVNET, Case, in_scope
 from .harness import unplaced_formats
 from .runners import FORMAT_RUNNERS
 
@@ -54,11 +54,11 @@ _HEZE_PLAN = "the Bogota of the Heze devnet: EIP-7805 (G89) and EIP-8198 (G94)"
     ("suite", "group", "run", "planned"),
     [
         *(
-            pytest.param(BOGOTA_DEVNET, name, FORMAT_RUNNERS[name], None, id=f"bogota-{name}")
+            pytest.param(HEGOTA_DEVNET, name, FORMAT_RUNNERS[name], None, id=f"hegota-{name}")
             for name in ("state_test", "transaction_test", "blockchain_test")
         ),
         *(
-            pytest.param(BOGOTA_DEVNET, name, None, _ENGINE_PLAN, id=f"bogota-{name}")
+            pytest.param(HEGOTA_DEVNET, name, None, _ENGINE_PLAN, id=f"hegota-{name}")
             for name in (
                 "blockchain_test_engine",
                 "blockchain_test_engine_x",
@@ -69,20 +69,11 @@ _HEZE_PLAN = "the Bogota of the Heze devnet: EIP-7805 (G89) and EIP-8198 (G94)"
         pytest.param(HEZE_DEVNET, "blockchain_test", None, _HEZE_PLAN, id="heze-blockchain_test"),
     ],
 )
-def test_bogota_networks_run_only_on_the_bogota_devnet(
+def test_bogota_networks_run_only_on_hegota_devnet_0(
     suite: str, group: str, run: object, planned: str | None
 ):
     case = Case(suite, "", "Bogota", group, "id", "fixtures/x.json")
     assert (runners.runner(case), runners.plan(case)) == (run, planned)
-
-
-def test_a_bogota_case_of_eip_8298_stays_planned():
-    path = "fixtures/state_tests/for_bogota/bogota/eip8298_setcodefrom/setcodefrom.json"
-    case = Case(BOGOTA_DEVNET, "", "Bogota", "state_test", "id", path)
-    assert (runners.runner(case), runners.plan(case)) == (
-        None,
-        "EIP-8298, which hegota-devnet-0 replaced with EIP-7851 at the opcode 0xA7",
-    )
 
 
 def test_bogota_of_a_suite_without_a_plan_fails():
@@ -103,36 +94,46 @@ def test_a_bogota_blob_scenario_keeps_the_forks_of_bogota():
             "blobSchedule": {"Bogota": _schedule(1), "BogotaBPOIncrease": _schedule(2)},
         },
     }
-    config, activations = runners.chain_of(fixture)
-    # The Bogota of the Bogota devnet is the provisional fork, after Hegotá.
-    assert activations[-2:] == [("hegota", "time", 0), ("provisional", "time", 0)]
+    config, activations = runners.chain_of(fixture, fork_of=runners.network_forks(HEGOTA_DEVNET))
+    # The Bogota of hegota-devnet-0 is Hegotá, after Glamsterdam.
+    assert activations[-2:] == [("glamsterdam", "time", 0), ("hegota", "time", 0)]
     assert config["blobSchedules"] == [
         ["time", 0, 1, 2, 16],
         ["time", 15_000, 2, 4, 16],
     ]
 
 
-def test_the_transition_to_bogota_activates_the_provisional_fork_at_its_time():
+def test_the_transition_to_bogota_activates_hegota_at_its_time():
     fixture: dict[str, JsonValue] = {
         "network": "AmsterdamToBogotaAtTime15k",
         "config": {"chainid": "0x01", "blobSchedule": {"Bogota": _schedule(3)}},
     }
-    config, activations = runners.chain_of(fixture)
-    assert activations[-2:] == [("glamsterdam", "time", 0), ("provisional", "time", 15_000)]
+    config, activations = runners.chain_of(fixture, fork_of=runners.network_forks(HEGOTA_DEVNET))
+    assert activations[-2:] == [("glamsterdam", "time", 0), ("hegota", "time", 15_000)]
     assert config["blobSchedules"] == [["time", 15_000, 3, 6, 16]]
 
 
+@pytest.mark.parametrize("suite", ["execution-spec-tests", HEZE_DEVNET])
+def test_a_chain_of_bogota_needs_a_suite_that_places_it(suite: str):
+    # Only a suite whose Bogota EthLib follows gives it a fork; any other Bogota fails loudly.
+    fixture: dict[str, JsonValue] = {"network": "Bogota", "config": {"chainid": "0x01"}}
+    with raises(KeyError, "'Bogota'"):
+        runners.chain_of(fixture, fork_of=runners.network_forks(suite))
+
+
 @pytest.mark.parametrize(
-    ("network", "fork"),
+    ("suite", "network", "fork"),
     [
-        ("Bogota", "provisional"),
-        ("BogotaBPODecrease", "provisional"),
-        ("AmsterdamBPOIncrease", "glamsterdam"),
-        ("AmsterdamToBogotaAtTime15k", None),
+        (HEGOTA_DEVNET, "Bogota", "hegota"),
+        (HEGOTA_DEVNET, "BogotaBPODecrease", "hegota"),
+        (HEGOTA_DEVNET, "AmsterdamBPOIncrease", "glamsterdam"),
+        (HEGOTA_DEVNET, "AmsterdamToBogotaAtTime15k", None),
+        (HEZE_DEVNET, "Bogota", None),
+        (HEZE_DEVNET, "Amsterdam", "glamsterdam"),
     ],
 )
-def test_static_fork_of_a_network(network: str, fork: str | None):
-    assert runners.static_fork(network) == fork
+def test_static_fork_of_a_network(suite: str, network: str, fork: str | None):
+    assert runners.static_fork(network, runners.network_forks(suite)) == fork
 
 
 # Errors of frame transactions in the form that the checks against the block give them.
