@@ -12,6 +12,8 @@ A response of cells passes the check exactly when it keeps the rules of a Cells 
 A bitmap of cell indices marks each index by one bit of its 16 bytes.
 
 A subset of a bitmap counts no more indices than the bitmap that holds it.
+
+A subset that counts at least as many indices is the bitmap itself.
 -/
 
 @[expose] public section
@@ -110,6 +112,37 @@ theorem CellMask.count_le_count_of_subset {a b : CellMask} (h : a.subset b = tru
   unfold CellMask.count
   rw [← List.countP_eq_length_filter, ← List.countP_eq_length_filter]
   exact List.countP_mono_left fun i _ hi => CellMask.subset_eq_true_iff.mp h i hi
+
+/-- Two bitmaps that agree on every index below 128 are equal. -/
+theorem CellMask.ext_has {a b : CellMask} (h : ∀ i < CELL_INDICES, a.has i = b.has i) :
+    a = b := by
+  apply Vector.ext
+  intro k hk
+  apply UInt8.toBitVec_inj.mp
+  apply BitVec.eq_of_getElem_eq
+  intro j hj
+  -- Bit `j` of byte `k` has cell index `8 * k + j`.
+  have := h (8 * k + j) (by unfold CELL_INDICES; omega)
+  simp only [CellMask.has, show (8 * k + j) / 8 = k by omega, show (8 * k + j) % 8 = j by omega,
+    hk, ↓reduceDIte, shift_and_one _ hj] at this
+  simpa only [BitVec.getElem_eq_testBit_toNat, UInt8.toNat_toBitVec] using this
+
+/-- A subset that counts at least as many indices as its containing bitmap equals that bitmap. -/
+theorem CellMask.eq_of_subset_of_count_le {a b : CellMask} (hsub : a.subset b = true)
+    (hcount : b.count ≤ a.count) : a = b := by
+  -- Filtering the indices marked by `a` through `b` keeps every index.
+  have hfilter : ((List.range CELL_INDICES).filter a.has).filter b.has =
+      (List.range CELL_INDICES).filter a.has :=
+    List.filter_eq_self.mpr fun i hi =>
+      CellMask.subset_eq_true_iff.mp hsub i (List.mem_filter.mp hi).2
+  have hsublist := (List.filter_sublist (p := a.has) (l := List.range CELL_INDICES)).filter b.has
+  rw [hfilter] at hsublist
+  have hindices := hsublist.eq_of_length_le hcount
+  refine CellMask.ext_has fun i hi => ?_
+  have hmem : i ∈ (List.range CELL_INDICES).filter a.has ↔
+      i ∈ (List.range CELL_INDICES).filter b.has := by rw [hindices]
+  apply Bool.eq_iff_iff.mpr
+  simpa only [List.mem_filter, List.mem_range, hi, true_and] using hmem
 
 /-- A bitmap marks at most 128 indices. -/
 theorem CellMask.count_le (mask : CellMask) : mask.count ≤ 128 := by
