@@ -10259,7 +10259,7 @@ Before Altair the transition adds four arrays of amounts at each position of the
 `sumDeltas_size` (`Consensus/Proofs/Transition/RewardDeltas.lean`) shows that a sum succeeds only when each array has an entry at each of those positions.
 
 Before Altair the transition and the API compute inclusion rewards from the matching source votes of the previous epoch.
-`signerPositions_map_val_of_unslashedAmong` shows that the check for slashed validators verifies the registry position of every signer, even one that is slashed.
+`getPendingAttestingIndices_lt` (`Consensus/Proofs/Transition/EpochJustification.lean`) shows that every signer of these votes is in the registry.
 `earliestInclusions_eq` gives the table of votes that both calculations use.
 `earliestInclusions_getD` shows that each entry holds the first vote of least inclusion delay that the validator signed.
 The entry is empty exactly when the validator signed none of these votes.

@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the inclusion rewards before Altair use only positions in the validator registry.
+- In Lean, the table of earliest inclusions behind the rewards before Altair skips signers outside the registry explicitly, with unchanged results ([#6389](https://github.com/ethereum/EthLib/pull/6389)).
   `earliestInclusions_eq` (new, `Consensus/Proofs/Transition/RewardDeltas.lean`) gives the whole table of votes that determine those rewards.
-  `signerPositions_map_val_of_unslashedAmong` (new, same file) shows that every signer has a position once the check for slashed validators succeeds.
+  `keepEarliest_eq_some_iff`, `signerPosition?_eq_some_iff` and `earliestInclusions_eq_foldl` (new, `Consensus/Proofs/Transition/EpochRewards.lean`) describe one step of the table.
   `keepEarliest` now lives in `Consensus/Transition/EpochRewards.lean` and still keeps the first vote on a tie.
   No existing public statement changes.
 - In Lean, a fork choice that adds the sampling columns of a node gets a valid sidecar for each of them ([#6388](https://github.com/ethereum/EthLib/pull/6388)).

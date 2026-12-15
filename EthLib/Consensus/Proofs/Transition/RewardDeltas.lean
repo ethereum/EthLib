@@ -888,24 +888,6 @@ private theorem signerPositions_map_val (size : Nat) (signers : List ValidatorIn
   | cons index rest ih =>
     by_cases inside : index.toNat < size <;> simp [signerPosition?, inside, ih]
 
-/-- Reading the unslashed attesters checks every signer, including those that are slashed.
-
-If the check succeeds, every signer has a position in this registry. -/
-theorem signerPositions_map_val_of_unslashedAmong {signers : List (List ValidatorIndex)}
-    {attesters indices : List ValidatorIndex}
-    (checked : unslashedAmong state signers = .ok attesters) (listed : indices ∈ signers) :
-    (indices.filterMap (signerPosition? state.validators.data.size)).map Fin.val =
-      indices.map UInt64.toNat := by
-  rw [signerPositions_map_val, List.filter_eq_self]
-  intro i member
-  obtain ⟨index, signed, rfl⟩ := List.mem_map.mp member
-  -- The filter over the union reads the validator before deciding whether to keep it.
-  unfold unslashedAmong at checked
-  obtain ⟨_, tested⟩ := filterM_ok_of_mem checked index
-    (mem_sortedSet.mpr (List.mem_flatten.mpr ⟨indices, listed, signed⟩))
-  obtain ⟨validator, read, _⟩ := bind_ok_iff.mp tested
-  exact decide_eq_true (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp read)).choose
-
 /-- The signers of one attestation each keep the earlier of their inclusion and this one. -/
 private theorem foldl_signers_getElem (attestation : PendingAttestation preset) {size i : Nat}
     (inside : i < size) (positions : List (Fin size))

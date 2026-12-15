@@ -156,7 +156,9 @@ def getHeadDeltas (state : BeaconState preset fork) (before : fork < .altair) :
   getAttestationComponentDeltas state
     (← getMatchingHeadAttestations state before (getPreviousEpoch state))
 
-/-- The vote with the shorter inclusion delay, keeping the previous vote on a tie. -/
+/-- The vote with the shorter inclusion delay, keeping the previous vote on a tie.
+
+With no previous vote, the new vote is kept. -/
 def keepEarliest (attestation : PendingAttestation preset) :
     Option (PendingAttestation preset) → Option (PendingAttestation preset)
   | some kept => if attestation.inclusionDelay < kept.inclusionDelay then some attestation
@@ -173,14 +175,14 @@ Signers outside this registry have no entry. -/
 def earliestInclusions (size : Nat)
     (signed : Array (PendingAttestation preset × List ValidatorIndex)) :
     Array (Option (PendingAttestation preset)) :=
-  -- Start with no vote for any validator, then visit each vote in order of inclusion.
+  -- Start with no vote for any validator, then visit each vote in the order given.
   let best := signed.foldl (init := Vector.replicate size none) fun best (attestation, signers) =>
     signers.foldl (init := best) fun best index =>
       match signerPosition? size index with
       | some i =>
         -- Only a strictly smaller delay replaces a vote, so the first one wins a tie.
         best.set i.val (keepEarliest attestation best[i.val])
-      -- Both reward calculations have already read every signer, so only a direct call can miss.
+      -- Signers of a committee are in the registry, so only a direct call can miss.
       | none => best
   best.toArray
 
