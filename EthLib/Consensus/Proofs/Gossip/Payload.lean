@@ -216,7 +216,7 @@ end Envelope
 section PayloadAttestation
 
 variable {message : PayloadAttestationMessage} {currentTimeMs : UInt64} {current : Bool}
-  {block : BeaconBlock preset fork} {blockState state : BeaconState preset fork}
+  {block : BeaconBlock preset fork} {state : BeaconState preset fork}
   {validator : Validator} {committee : PayloadTimelinessCommittee preset} {valid : Bool}
 
 /-- From Gloas, a vote whose member has a valid vote at its slot already is ignored. -/
@@ -242,12 +242,11 @@ theorem validatePayloadAttestationMessage_recordPayloadAttestationMessage
 
 /-- The outcome of a vote is its chain of checks, in order.
 
-It holds once the clock, the block, the states, the committee and the signature are fixed. -/
+It holds once the clock, the block, its state, the committee and the signature are fixed. -/
 theorem validatePayloadAttestationMessage_eq
     (clock : store.isCurrentSlot config message.data.slot currentTimeMs = .ok current)
     (known : store.blocks[message.data.beaconBlockRoot]? = some block)
-    (held : store.blockStates[message.data.beaconBlockRoot]? = some blockState)
-    (head : store.headState config = .ok state)
+    (held : store.blockStates[message.data.beaconBlockRoot]? = some state)
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     (seated : getPtc config state gloas message.data.slot = .ok committee)
     (signature : isValidSignatureAtSlot config checks state DOMAIN_PTC_ATTESTER message.data.slot
@@ -265,7 +264,7 @@ theorem validatePayloadAttestationMessage_eq
           "validator is not in the payload timeliness committee").andThen fun _ =>
         rejectUnless valid "invalid payload attestation signature") := by
   unfold validatePayloadAttestationMessage
-  simp only [clock, known, held, head, found, seated, signature, bind, Except.bind, pure,
+  simp only [clock, known, held, found, seated, signature, bind, Except.bind, pure,
     Except.pure, Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen,
     rejectUnless_andThenM, rejectUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
 
@@ -277,8 +276,7 @@ Each case needs a slot that is not before Gloas, else the vote is rejected first
 theorem validatePayloadAttestationMessage_ignored
     (clock : store.isCurrentSlot config message.data.slot currentTimeMs = .ok current)
     (known : store.blocks[message.data.beaconBlockRoot]? = some block)
-    (held : store.blockStates[message.data.beaconBlockRoot]? = some blockState)
-    (head : store.headState config = .ok state)
+    (held : store.blockStates[message.data.beaconBlockRoot]? = some state)
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     (seated : getPtc config state gloas message.data.slot = .ok committee)
     (signature : isValidSignatureAtSlot config checks state DOMAIN_PTC_ATTESTER message.data.slot
@@ -288,7 +286,7 @@ theorem validatePayloadAttestationMessage_ignored
       config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset message.data.slot ∧
         ((message.data.slot, message.validatorIndex) ∈ seen.payloadAttestationValidators ∨
           current = false ∨ block.slot ≠ message.data.slot) := by
-  rw [validatePayloadAttestationMessage_eq clock known held head found seated signature]
+  rw [validatePayloadAttestationMessage_eq clock known held found seated signature]
   simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
   repeat' split
   all_goals simp_all
@@ -300,8 +298,7 @@ theorem validatePayloadAttestationMessage_ignored
 theorem validatePayloadAttestationMessage_eq_accept
     (clock : store.isCurrentSlot config message.data.slot currentTimeMs = .ok current)
     (known : store.blocks[message.data.beaconBlockRoot]? = some block)
-    (held : store.blockStates[message.data.beaconBlockRoot]? = some blockState)
-    (head : store.headState config = .ok state)
+    (held : store.blockStates[message.data.beaconBlockRoot]? = some state)
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     (seated : getPtc config state gloas message.data.slot = .ok committee)
     (signature : isValidSignatureAtSlot config checks state DOMAIN_PTC_ATTESTER message.data.slot
@@ -312,7 +309,7 @@ theorem validatePayloadAttestationMessage_eq_accept
         (message.data.slot, message.validatorIndex) ∉ seen.payloadAttestationValidators ∧
         current = true ∧ block.slot = message.data.slot ∧
         message.validatorIndex ∈ committee.toList ∧ valid = true := by
-  rw [validatePayloadAttestationMessage_eq clock known held head found seated signature]
+  rw [validatePayloadAttestationMessage_eq clock known held found seated signature]
   simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
   repeat' split
   all_goals simp_all
