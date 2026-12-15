@@ -4660,6 +4660,24 @@ Not yet released.
 
 ### Changes that break callers
 
+- A GRAFT for a joined topic from a peer with a negative score adds the peer to no mesh ([#6372](https://github.com/ethereum/EthLib/pull/6372)).
+  Under [gossipsub v1.1, "Score Thresholds"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds), the heartbeat prunes such a peer from the mesh.
+  It also ignores the peer when looking for peers to graft, and emits no peer exchange towards it.
+  The source does not say how to answer a GRAFT from such a peer.
+  `receiveRpc` (`Networking/Gossip/Router.lean`) read only the graylist and gossip flags of the sender, so such a GRAFT added the peer and named its arrival in the mesh as an event of the score.
+  By EthLib's choice, the peer now joins no mesh, and the GRAFT gets a PRUNE with the pruning backoff of the client choices.
+  The PRUNE offers no peers, since Score Thresholds emits no peer exchange towards such a peer.
+  Also by EthLib's choice, the backoff of the peer for the topic then ends at now plus the pruning backoff or later.
+  So `networking.gossip.router.receive_rpc` answers with that PRUNE, and a second GRAFT within the backoff gets a PRUNE with what remains of the extended backoff, and the event of a GRAFT within the backoff.
+  Both choices apply to a peer that is neither explicit nor graylisted, out of its backoff for the topic, and outside the mesh.
+  If the peer is already in the mesh instead, its GRAFT leaves the mesh unchanged.
+  An explicit peer still gets a PRUNE with no backoff, and any other graylisted peer still gets no answer.
+  `receiveGraft` takes the pruning backoff, in seconds, and whether the score of the sender is negative.
+  `receiveRpc_mesh` (`Networking/Proofs/Gossip/Router.lean`) adds the condition `(standing src).negative = false`, right after the backoff condition, for a peer that joins a mesh.
+  Migration: pass `c.pruneBackoffS` and `(standing src).negative` to `receiveGraft`, and read one more conjunct from `receiveRpc_mesh`.
+  In Lean, `receiveRpc_graft_negative` (new, same file) keeps the peer out of the mesh, and `receiveRpc_graft_negative_prune` (new) gives the PRUNE and the backoff.
+  `receiveRpc_graft_negative_event` (new) states that the RPC names no arrival in a mesh.
+
 - In Lean, the updates of the historical roots and of the historical summaries fail with a division-by-zero error when a span of the history has no epoch, as the source does ([#6367](https://github.com/ethereum/EthLib/pull/6367)).
   A span has `SLOTS_PER_HISTORICAL_ROOT / SLOTS_PER_EPOCH` epochs, rounded down, so it has none when `SLOTS_PER_HISTORICAL_ROOT < SLOTS_PER_EPOCH`.
   Before, `processHistoricalRootsUpdate` and `processHistoricalSummariesUpdate` (`Consensus/Transition/EpochUpdates.lean`) took the remainder of the next epoch by 0, which Lean defines as the next epoch, so the step succeeded.
