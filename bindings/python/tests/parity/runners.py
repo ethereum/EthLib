@@ -920,9 +920,15 @@ def _holds_pq_data(case: Case) -> bool:
     return "PQRegistration" in rest[0] or holds_pq_data(case.fork, rest[0])
 
 
+def _sends_to_pool(case: Case) -> bool:
+    """Whether a case comes from a reorg test that sends transactions to the pool."""
+    test = case.id.partition("[")[0]
+    return case.group == "blockchain_test_engine_reorg" and test in reorg.POOL_TESTS
+
+
 def runner(case: Case):
     """The runner of a case, or `None` if EthLib cannot run it yet."""
-    if _holds_pq_data(case):
+    if _holds_pq_data(case) or _sends_to_pool(case):
         return None
     if case.fork in BOGOTA_NETWORKS:
         return None
@@ -962,6 +968,8 @@ def plan(case: Case) -> str | None:
         return _BOGOTA[case.suite]
     if _holds_pq_data(case):
         return PQ_DATA_SIZES
+    if _sends_to_pool(case):
+        return reorg.POOL
     for table in (NOT_YET_AT.get(case.fork, {}), NOT_YET):
         for key in (case.group, case.group.split("/")[0]):
             if (entry := table.get(key)) is not None:

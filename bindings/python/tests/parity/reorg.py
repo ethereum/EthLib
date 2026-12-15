@@ -4,8 +4,6 @@ import hashlib
 import itertools
 from dataclasses import dataclass, field
 
-import pytest
-
 from archives import MismatchError
 from ethlib import JsonValue, engine
 from ethlib.cryptography.keccak import keccak256
@@ -15,6 +13,17 @@ from json_values import as_bool, as_list, as_object, as_optional_str, as_str, ty
 # The source leaves the transactions of a build to each node, and EthLib specifies no pool.
 # So a fixture that sends a transaction to the pool does not run.
 POOL = "EthLib specifies no transaction pool, so the builder of the node export takes none"
+
+# The tests of the source whose fixtures send transactions to the pool, by module and function.
+# The catalogue plans their cases as not runnable, so that the report does not count them.
+POOL_TESTS = frozenset(
+    {
+        "tests/reorg/test_payload_building_reorg.py::test_pool_tx_built_after_reorg_out",
+        "tests/reorg/test_payload_building_reorg.py::test_pool_tx_reorged_out_of_built_payload",
+        "tests/reorg/test_payload_building_reorg.py::test_two_built_payloads_same_parent",
+        "tests/reorg/test_tx_receipts_logs_reorg.py::test_txpool_reinjection_after_reorg",
+    }
+)
 
 # The observations of the chain that the runner does not check, each with its reason.
 UNCHECKED = {"assertTxStatus": POOL}
@@ -409,8 +418,8 @@ def run(
     """Run the script of a fixture on a node that starts from its genesis block."""
     # `minReorgDepth` bounds the reorganizations of client software, and the node has no bound.
     steps = as_list(fixture, "steps")
-    if sends_transactions(steps):
-        pytest.skip(POOL)
+    # A new test of the source that sends transactions fails here until it joins POOL_TESTS.
+    assert not sends_transactions(steps), f"{POOL}; add the test of this fixture to POOL_TESTS"
     script = ReorgScript(fixture, config, state, anchor)
     script.start()
     script.run(steps)
