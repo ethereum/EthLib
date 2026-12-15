@@ -156,7 +156,7 @@ def getHeadDeltas (state : BeaconState preset fork) (before : fork < .altair) :
   getAttestationComponentDeltas state
     (← getMatchingHeadAttestations state before (getPreviousEpoch state))
 
-/-- The vote with the shorter inclusion delay, keeping the previous vote on a tie.
+/-- The vote with the smaller inclusion delay, keeping the previous vote on a tie.
 
 With no previous vote, the new vote is kept. -/
 def keepEarliest (attestation : PendingAttestation preset) :
@@ -182,7 +182,7 @@ def earliestInclusions (size : Nat)
       | some i =>
         -- Only a strictly smaller delay replaces a vote, so the first one wins a tie.
         best.set i.val (keepEarliest attestation best[i.val])
-      -- Signers of a committee are in the registry, so only a direct call can miss.
+      -- Committee members are in the registry, so only a caller with other signers reaches this.
       | none => best
   best.toArray
 

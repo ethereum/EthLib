@@ -900,7 +900,7 @@ private theorem foldl_signers_getElem (attestation : PendingAttestation preset) 
   | cons index positions ih =>
     rw [List.foldl_cons, ih, Vector.getElem_set, List.map_cons]
     simp only [List.mem_cons]
-    -- A repeated signer keeps this vote at most once.
+    -- For a repeated signer, keeping this vote twice gives the same entry as once.
     by_cases same : index.val = i
     · subst same
       simp only [↓reduceIte, true_or, keepEarliest_keepEarliest]
@@ -999,7 +999,7 @@ def attestationsListing (signed : List (PendingAttestation preset × List Valida
     (i : Nat) : List (PendingAttestation preset) :=
   (signed.filter fun pair => pair.2.any fun signer => signer.toNat == i).map Prod.fst
 
-/-- At each registry position, choose the first vote of least delay among those that list it. -/
+/-- At each registry position the table holds the first vote of least delay that lists it. -/
 theorem earliestInclusions_eq (size : Nat)
     (signed : Array (PendingAttestation preset × List ValidatorIndex)) :
     earliestInclusions size signed = Array.ofFn fun i : Fin size =>

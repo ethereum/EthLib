@@ -736,7 +736,7 @@ theorem isInInactivityLeak_ok_iff {leak : Bool} :
 
 /-! ## The earliest inclusion of each signer -/
 
-/-- A vote replaces the previous one exactly when it has a smaller inclusion delay.
+/-- A vote replaces the previous one exactly when its inclusion delay is strictly smaller.
 
 With no previous vote, the new vote is always kept. -/
 theorem keepEarliest_eq_some_iff {vote chosen : PendingAttestation preset}

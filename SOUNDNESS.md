@@ -10257,13 +10257,6 @@ No theorem says the same of the ideal rewards.
 `rewardEntry_ok_iff` and `applyDeltas_eq_ok_iff` (`Consensus/Proofs/Transition/EpochRewards.lean`) give the exact conditions for reading an entry and applying both amounts to a balance.
 Before Altair the transition adds four arrays of amounts at each position of the registry, as the source does.
 `sumDeltas_size` (`Consensus/Proofs/Transition/RewardDeltas.lean`) shows that a sum succeeds only when each array has an entry at each of those positions.
-
-Before Altair the transition and the API compute inclusion rewards from the matching source votes of the previous epoch.
-`getPendingAttestingIndices_lt` (`Consensus/Proofs/Transition/EpochJustification.lean`) shows that every signer of these votes is in the registry.
-`earliestInclusions_eq` gives the table of votes that both calculations use.
-`earliestInclusions_getD` shows that each entry holds the first vote of least inclusion delay that the validator signed.
-The entry is empty exactly when the validator signed none of these votes.
-
 `attestationRewards_parts_of_altair` and `attestationRewards_parts_of_lt_altair` show that each part is the reward minus the penalty of the deltas of its kind.
 Before Altair the inclusion part is the attester's own reward; `attesterInclusionRewards_split` shows that the inclusion deltas are those parts plus the proposer shares, and `attestationRewards_inclusionDelay_le_of_lt_altair` that the part is at most the deltas.
 `attestationRewards_sum_of_altair` and `attestationRewards_sum_of_lt_altair` show that the parts add up to what the transition applies; before Altair the inclusion deltas take the place of the inclusion part.
@@ -10282,6 +10275,12 @@ The Python suite (`bindings/python/tests/consensus/test_beacon_api_rewards.py`) 
 It takes each state to the last slot of its epoch, and checks each part of each validator against EthLib's deltas of its kind, which the rewards vectors check, on the state after justification and the inactivity scores.
 It checks that a validator that earned a reward for every vote gets the ideal parts of its effective balance, and code 400 and 404, including a state that is not at the last slot of its epoch.
 Before Altair it checks the inclusion part only as at most the ideal one, so the ideal inclusion part rests on `idealRewardsOf_parts_of_lt_altair` and `attestationRewards_ideal_of_lt_altair`.
+
+Before Altair the transition and the API compute inclusion rewards from the matching source votes of the previous epoch.
+`getPendingAttestingIndices_lt` (`Consensus/Proofs/Transition/EpochJustification.lean`) shows that every signer of these votes is in the registry.
+`earliestInclusions_eq` (`Consensus/Proofs/Transition/RewardDeltas.lean`) gives the table of votes that both calculations use.
+`earliestInclusions_getD` shows that each entry holds the first vote of least inclusion delay that the validator signed.
+The entry is empty exactly when the validator signed none of these votes.
 
 The sync committee rewards of a block are in the same module, read from the state that the sync aggregate step of the block reads.
 `syncCommitteeRewards_reward` shows that the reward of a member is the sum over its seats of the participant reward that the transition computes, counted for a seat that signed and against a seat that did not.
