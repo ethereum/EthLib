@@ -70,9 +70,9 @@ The chain view only reads the chain, so it serves neither.
 ## The blob base fee fixture
 
 The vendored `eth_blobBaseFee` fixture expects 1 wei. Its head and next block
-both have this fee, so it does not distinguish them. The synthetic test checks
-[the execution-apis rule](https://github.com/ethereum/execution-apis/blob/4fb731382ac31e9eddd4c37e2ed0251166355052/src/eth/fee_market.yaml):
-return the next block's blob base fee using the schedule at the head's timestamp.
+both have this fee, so it does not distinguish them.
+The synthetic tests check that the method returns the next block's blob base fee
+using the schedule at the head's timestamp.
 
 ## Error groups
 
