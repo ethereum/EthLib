@@ -73,7 +73,8 @@ def test_empty_trie_proved_by_its_encoding() -> None:
     # The empty trie is the one node 0x80, the encoding of b"", and its root is the hash of 0x80.
     empty = Trie({})
     assert empty.proof(ZERO) == [b"\x80"]
-    # The node proves that no key follows the start, as it proves any absent key.
+    # snap.md: a reply must prove the start even if it is absent, so 0x80 proves an empty range.
+    # False accepts the range with no key after it; a rejection raises.
     assert trie.verify_range(empty.root, ZERO, [], [b"\x80"]) is False
 
 

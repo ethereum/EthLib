@@ -282,7 +282,7 @@ def test_unsealed_header_fails_the_proof_of_work() -> None:
 
 
 # A BPO2 parent with 50,000,000 excess blob gas and 21 blobs, and its first Amsterdam child.
-# Amsterdam keeps the blob schedule of BPO2: target 14 and maximum 21, from EIP-8135.
+# EIP-8135 sets target 14 and maximum 21 at BPO2; EthLib keeps them for the forks after it.
 PARENT_EXCESS = 50_000_000
 PARENT_BLOB_GAS_USED = 21 * GAS_PER_BLOB
 # EIP-4844, Header extension: the excess plus the blob gas used, less the target of 14 blobs.

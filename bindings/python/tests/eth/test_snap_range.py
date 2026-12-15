@@ -80,7 +80,8 @@ def test_no_account_after_the_start() -> None:
 
 
 def test_empty_state_proved_by_its_encoding() -> None:
-    # A state without accounts is the one node 0x80, so that node proves no account after the start.
+    # snap.md: a reply proves an absent start too; `[]` without a proof is the empty reply.
+    # The empty state is the node 0x80, so False accepts it: no account follows the start.
     assert verify_account_range(EMPTY_ROOT, ZERO, [], [b"\x80"]) is False
 
 
