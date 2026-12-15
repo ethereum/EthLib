@@ -1,7 +1,7 @@
 import GenBindings
 
 /-!
-Test the C constructor tags against the compiler's layout of small types.
+Test C constructor tags and result readers against Lean types.
 
 Run with `lake build GenBindingsTest`.
 -/
@@ -26,7 +26,7 @@ inductive Color where
   | blue
 
 /-- Check that generation stops for the expected reason. -/
-private def rejects (reason : String) (action : MetaM String) : MetaM Unit := do
+private def rejects {α : Type} (reason : String) (action : MetaM α) : MetaM Unit := do
   try
     let _ ← action
   catch e =>
@@ -54,5 +54,39 @@ run_meta do
     [(`mk, #[mkConst ``String])])
   rejects "no constructor objects" (constructorTags (mkConst ``Color) "TEST"
     [(`red, #[]), (`blue, #[])])
+
+abbrev Result (α : Type) := Except (UInt32 × String) α
+
+@[export eth_test_length]
+def lengthExport (data : ByteArray) : Result UInt64 := pure data.size.toUInt64
+
+@[export eth_test_buffer]
+def bufferExport (data : ByteArray) : Result ByteArray := pure data
+
+run_meta do
+  let size := ("eth_test_length", "except_into_pyint")
+  let buffer := ("eth_test_buffer", "except_into_buffer")
+  checkReaders [size, buffer]
+  -- Each symbol still reaches a reader if the two are swapped.
+  rejects "but except_into_buffer expects" (checkReaders [(size.1, buffer.2)])
+  rejects "but except_into_pyint expects" (checkReaders [(buffer.1, size.2)])
+  rejects "no uses of Lean exports" (checkReaders [])
+  rejects "no known C result reader" (checkReaders [(buffer.1, "")])
+  rejects "no Lean export" (checkReaders [("eth_test_absent", size.2)])
+
+run_meta do
+  let result (value : Name) := mkApp (mkConst ``Result) (mkConst value)
+  for reader in ["except_into_flag", "except_into_pybool"] do
+    checkReader "flag" reader (result ``Bool)
+    checkReader "flag" reader (result ``UInt8)
+    rejects s!"but {reader} expects" (checkReader "flag" reader (result ``UInt64))
+  -- A signed word and an unsigned one have the same width.
+  rejects "but except_into_pyint expects" (checkReader "word" "except_into_pyint" (result ``Int64))
+  -- A total export has no success field to read.
+  rejects "but except_into_pybytes expects"
+    (checkReader "digest" "except_into_pybytes" (mkConst ``ByteArray))
+  -- A different error type is wrong even when the success type agrees.
+  let other := mkApp2 (mkConst ``Except [0, 0]) (mkConst ``String) (mkConst ``UInt64)
+  rejects "but except_into_pyint expects" (checkReader "word" "except_into_pyint" other)
 
 end GenBindingsTest

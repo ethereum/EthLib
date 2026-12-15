@@ -11,7 +11,7 @@ It writes C constructor tags and docstrings, the contract as JSON and the extens
 
 It also writes the modules of the Python type aliases and records, which the stub imports.
 
-With `--check`, it writes nothing, and fails when a file differs from what it would write.
+With `--check`, it checks files and C result readers without writing the generated files.
 -/
 
 open Lean Meta
@@ -312,6 +312,53 @@ def constructorTags (type : Expr) (stem : String) (cases : List (Name × Array E
     text := text ++ s!"  {stem}_{short.toString.toUpper} = {layout.cidx},\n"
   return text ++ "};\n\n"
 
+/-- The error code and message that C reads from every failed result. -/
+def failureType : Expr := mkApp2 (mkConst ``Prod [0, 0]) (mkConst ``UInt32) (mkConst ``String)
+
+/-- Check the result type of a Lean export against the C function that reads it. -/
+def checkReader (symbol reader : String) (actual : Expr) : MetaM Unit := do
+  let result := mkApp2 (mkConst ``Except [0, 0]) failureType
+  let values := match reader with
+    | "except_into_pybytes" | "except_into_buffer" => [``ByteArray]
+    | "except_into_pyint" => [``UInt64]
+    -- Both Bool and UInt8 pass their value to lean_unbox as a scalar.
+    | "except_into_pybool" | "except_into_flag" => [``Bool, ``UInt8]
+    | "except_into_pyitem" => [`EthLib.Serialization.Rlp.Item]
+    | "except_into_pyvalue" | "call_pyvalue_export" => [`EthLib.Exports.PyValue]
+    | _ => []
+  if values.isEmpty then
+    -- A total export needs no reader of an Except, but an unknown use cannot hide one.
+    if (← whnf actual).isAppOf ``Except then
+      throwError "{symbol} returns {actual} but has no known C result reader"
+    return
+  let expected := values.map fun name => result (mkConst name)
+  unless ← expected.anyM (isDefEq actual) do
+    let choices := MessageData.joinSep (expected.map toMessageData) " or "
+    throwError "{symbol} returns {actual}, but {reader} expects {choices}"
+
+/-- Check each use of a C symbol against the declaration that exports it. -/
+def checkReaders (uses : List (String × String)) : MetaM Unit := do
+  let env ← getEnv
+  -- A binding's operation gives its docstring and need not be the export.
+  let mut symbols : Std.HashMap String Name := {}
+  for (name, _) in env.constants.toList do
+    if let some symbol := getExportNameFor? env name then
+      if symbol.toString.startsWith "eth_" then
+        if symbols.contains symbol.toString then
+          throwError "more than one Lean export for C symbol {symbol}"
+        symbols := symbols.insert symbol.toString name
+  if uses.isEmpty then throwError "no uses of Lean exports found in C"
+  for (symbol, reader) in uses do
+    let some name := symbols[symbol]? | throwError "no Lean export for C symbol {symbol}"
+    let info ← getConstInfo name
+    forallTelescope info.type fun _ actual => checkReader symbol reader actual
+
+/-- Read the C uses of exported symbols, with the same lexer as the soundness checks. -/
+def cReaders : IO (List (String × String)) := do
+  let text ← IO.Process.run { cmd := "uv", args := #["run", "--no-project", "--python", "3.12",
+    "python", "scripts/binding_readers.py"] }
+  IO.ofExcept (Json.parse text >>= fromJson?)
+
 /-- The constructor tags of the values that the Python extension builds or inspects. -/
 def constructorTagsText : MetaM String := do
   let value := mkConst `EthLib.Exports.PyValue
@@ -321,7 +368,7 @@ def constructorTagsText : MetaM String := do
   let array := mkApp (mkConst ``Array [0])
   let pair := mkApp2 (mkConst ``Prod [0, 0])
   let entry := pair string value
-  let failure := pair (mkConst ``UInt32) string
+  let failure := failureType
   let items := mkApp (mkConst ``List [0]) item
   let result := mkApp2 (mkConst ``Except [0, 0]) failure value
   unless ← isDefEq (mkApp (mkConst `EthLib.Exports.Result) value) result do
@@ -581,6 +628,9 @@ unsafe def run (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   enableInitializersExecution
   let env ← importModules #[{ module := `EthLib.Exports }] {} (loadExts := true)
+  if check then
+    let ctx : Core.Context := { fileName := "<gen-bindings>", fileMap := default }
+    let _ ← ((checkReaders (← cReaders)).run' {}).toIO ctx { env }
   let files ← outputs env
   let mut stale := false
   -- Every `_types.py` of the package is generated, so each must be one that it writes.

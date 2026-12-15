@@ -12635,10 +12635,15 @@ Such an export needs only a short C wrapper that passes its Lean function and it
 The C converters distinguish constructors by their numeric tags.
 `lake exe gen-bindings` reads these tags from the Lean compiler for Python values, RLP items, lists, pairs and results.
 It checks the constructor names, field types and object slots that the converters expect.
-The generator checks the error field of every result, and the value field only when it holds a Python value.
-The C that reads an integer, a flag or bytes from another result trusts the type of its export.
 CI runs `lake exe gen-bindings --check` to reject a stale header.
-Nothing checks that C uses each tag and field as the generator's tables say, and no theorem checks the compiler's layout.
+
+The same check compares each fallible export that C calls with the function that reads its result.
+The C symbol identifies the compiled Lean declaration.
+The reader expects a pair of error code and message on failure.
+On success it expects bytes, a 64-bit unsigned integer, a flag (`Bool` or `UInt8`), an RLP item or a Python value.
+The check follows direct calls, calls through the generic converter and results kept in a local variable.
+It reads the `eth_` names in the C source files without expanding macros.
+It checks neither the body of the reader nor the use of each tag and field in C, and no theorem checks the compiler's layout.
 
 On the Lean side, every typed export requires a theorem for the type of its result.
 That theorem says that reading back the value of a result gives that result, so two results never become one value of the Lean type.
