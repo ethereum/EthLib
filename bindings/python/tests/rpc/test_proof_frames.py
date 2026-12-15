@@ -28,7 +28,7 @@ from json_values import as_object, as_str
 from raising import raises
 from rlp_items import as_int, as_list
 
-# The signature of the transaction's signature hash and four zero bytes, by lean-sphincs's reference.
+# The signature of the signature hash and four zero bytes, by lean-sphincs's Python reference.
 # `tests/sources.toml` and `SHA256SUMS` pin it, and `format.md` beside it says how it was made.
 SIGNATURE_CASE: Final = (
     Path(__file__).resolve().parents[4]

@@ -1,4 +1,4 @@
-"""Write the leanSPHINCS verification cases, with the verdicts of lean-sphincs's Python reference."""
+"""Write the leanSPHINCS verification cases, with the verdicts of lean-sphincs's reference."""
 
 import sys
 from pathlib import Path
@@ -12,7 +12,9 @@ import sphincs  # noqa: E402
 # The known answer of `formal/Tests/Spec.lean`: the standard profile, the seed 80 81 … 9f.
 SEED = bytes(range(0x80, 0xA0))
 MESSAGE = bytes(range(0xA0, 0xC4))
-PUBLIC_KEY = bytes.fromhex("44912ee3d24337b15f6a4a72f5a7660a52498f47d487be44cb276ae40de787f98b48a2d3")
+PUBLIC_KEY = bytes.fromhex(
+    "44912ee3d24337b15f6a4a72f5a7660a52498f47d487be44cb276ae40de787f98b48a2d3"
+)
 
 # Where each part of a signature starts: the randomizer, the FORS openings, then three layers.
 N, K, A, V = sphincs.N, sphincs.K, sphincs.A, sphincs.V
