@@ -266,7 +266,8 @@ The KZG proofs use the proved pairing law of BLS12-381 (`pairingLaws`, `Proofs/B
   Each KZG vector of the Python suite runs an operation that first decodes the setup.
   `bindings/python/tests/kzg/test_trusted_setup.py` checks that each point decodes and lies in the subgroup.
   It also checks that the Lagrange points commit to the matching monomial point, for 9 sampled degrees.
-  By pairing, it checks each step between consecutive `G2` powers, and 8 sampled steps between `G1` powers.
+  The pairing test checks all 64 steps between consecutive `G2` powers, and all 4095 between `G1` powers.
+  Another test checks that the first `G1` and `G2` powers are the generators, which the pairing steps need.
   `lake exe known-answers`, which CI runs, checks `TrustedSetup.ofHex` directly on compiled code.
   It checks that every `G1` and `G2` point lies in the subgroup.
   It also checks that the 4096 Lagrange points are the inverse 4096-point DFT of the monomial points.

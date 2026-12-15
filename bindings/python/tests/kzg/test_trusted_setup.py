@@ -132,12 +132,14 @@ def test_lagrange_matches_monomial_basis(degree: int) -> None:
 
 
 def test_monomial_pairing_powers() -> None:
-    # Every G2 monomial step and sampled G1 monomial steps share the same secret tau.
+    # Both lists of monomial powers use the same secret tau.
     g1 = points("g1MonomialHex")
     g2 = points("g2MonomialHex")
+    # A step check like the one below, not the ceremony's check of G2 powers.
     for i in range(len(g2) - 1):
         assert bls.pairing(g1[0], g2[i + 1]) == bls.pairing(g1[1], g2[i]), f"g2[{i}]"
-    for i in (0, 1, 2, 63, 64, 511, 2047, 4094):
+    # kzg-ceremony-specs, sequencer.md, Pairing Checks, Correct construction of G1 Powers.
+    for i in range(len(g1) - 1):
         assert bls.pairing(g1[i], g2[1]) == bls.pairing(g1[i + 1], g2[0]), f"g1[{i}]"
 
 
