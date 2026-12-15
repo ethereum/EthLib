@@ -2291,7 +2291,7 @@ Not yet released.
   `CohortFloorPositive` states that the window stays within those two sync committee periods, 257 to 512 epochs on mainnet, and that the floor is positive; on mainnet, after 100 epochs, a floor of 32 ETH keeps 30.6 ETH and a floor of 16 ETH keeps 14.6 ETH.
   `Consensus/Proofs/AccountablePq/PqEntryCohort.lean` (new): `exitCohortGrowth_le_of_enterPq` bounds the growth room of the exit cohorts at the PQ entry state by the growth room at the split state, twice the loss budget, and, per exit epoch, two plus both per-epoch queue bounds over the floor, times the largest effective balance less twice the floor; about 218,000 ETH per exit epoch on mainnet with 34 million ETH staked and a floor of 14.6 ETH.
   `Consensus/Proofs/Transition/EligibilityGrant.lean` (new): from Electra a slot grants activation eligibility only to a key whose effective balance before the slot is at least `MIN_ACTIVATION_BALANCE` (`advanceSlot_eligible_reserve`).
-  `Consensus/Proofs/AccountablePq/PqEntryPreActive.lean` (new): from Electra and after the Altair fork epoch, `preActiveStake_add_fundingCarry_le_of_enterPq` bounds the stake neither active nor exited plus the deposit carry at the PQ entry state by their sum at the split state plus the deposit cap of Gloas per epoch of the window, and `preActiveStake_heze_le_of_enterPq` bounds that stake at the Heze state that the upgrade reads; `pqEntryRecord` (`PqEntryRecord.lean`) charges the pre-active stake by this growth instead of the largest cap per activation, the capped excess one upward band per key slashed at the split state (`slashedLockedCount`) instead of its cap, and the slashable base without the last ceiling and the funding; `accountable_safety_across_pq_crossing` (`CrossingCeilings.lean`) assumes the split state is after the Altair fork epoch, since a sync committee drawn at the upgrade to Altair can reward a key one epoch before it activates; on mainnet numbers its added term falls from 0.19 to 0.13 of the stake at 4 epochs and from 0.30 to 0.18 at 10.
+  `Consensus/Proofs/AccountablePq/PqEntryPreActive.lean` (new): from Electra and after the Altair fork epoch, `preActiveStake_add_fundingCarry_le_of_enterPq` bounds the stake neither active nor exited plus the deposit carry at the PQ entry state by their sum at the split state plus the deposit cap of Gloas for each epoch after that of the split state through that of the PQ entry state, and `preActiveStake_add_fundingCarry_le_of_run` gives that bound along any run from Electra before PQ; `pqEntryRecord` (`PqEntryRecord.lean`) charges the pre-active stake by this growth instead of the largest cap per activation, the capped excess one upward band per key slashed at the split state (`slashedLockedCount`) instead of its cap, and the slashable base without the last ceiling and the funding; `accountable_safety_across_pq_crossing` (`CrossingCeilings.lean`) assumes the split state is after the Altair fork epoch, since a sync committee drawn at the upgrade to Altair can reward a key one epoch before it activates; on mainnet numbers its added term falls from 0.19 to 0.13 of the stake at 4 epochs and from 0.30 to 0.18 at 10.
   `Internal.run_slot_scheduled_reserve` and `Internal.run_advance_fresh_reserve` (`ValidatorStep.lean`) show that a slot keeps the reserve of a key without an exit that activates two epochs on, and that a key it activates holds its full reserve with a balance at least its effective balance.
 
 - In Lean, the slots of the blocks along steps of a chain strictly increase (`block_slot_lt_of_chainSteps`, `Consensus/Proofs/Transition/RootLinks.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
@@ -5399,6 +5399,16 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, the pre-active row of the PQ entry record charges one deposit cap less ([#6382](https://github.com/ethereum/EthLib/pull/6382)).
+  It charged the cap for each epoch from that of the split state through `high + 1`, but the stake grows only at the epochs after it.
+  `preActiveStake_add_fundingCarry_le_of_run` (new, `Consensus/Proofs/AccountablePq/PqEntryPreActive.lean`) bounds the growth along any run that starts from Electra, after the Altair fork epoch, and ends before PQ.
+  The bound is the cap times the epoch of its end less the epoch of its start.
+  `preActiveStake_add_fundingCarry_le_of_enterPq` (same file) states the same bound at the PQ entry state, and drops `high` and `window`.
+  `preActiveStake_heze_le_of_enterPq` is removed; the new run theorem gives its bound at the Heze state.
+  `entryPreActive` (`PqEntryRecord.lean`) charges the cap for the epochs after that of the split state through `high + 1`.
+  Migration: drop `high` and `window` from calls of `preActiveStake_add_fundingCarry_le_of_enterPq`.
+  At the Heze state, apply `preActiveStake_add_fundingCarry_le_of_run` to the run without PQ through the slot.
 
 - An override in `eth_simulateV1` that sets a storage slot to zero leaves no entry for the slot ([#6373](https://github.com/ethereum/EthLib/pull/6373)).
   A slot with no entry reads 0.

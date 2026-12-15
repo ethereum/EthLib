@@ -19,7 +19,7 @@ From Electra, only a pending deposit raises it, and the deposit carry pays for t
 
 So along a run the pre-active stake and the deposit carry share one deposit allowance.
 
-They grow by at most the deposit cap for each epoch from that of `x` through `high + 1`.
+They grow by at most the deposit cap for each epoch after that of `x`, through that of the end.
 
 A sync committee drawn at the upgrade to Altair can hold a key that activates one epoch later.
 
@@ -157,66 +157,55 @@ private theorem preActiveStake_upgradeToPq_le {pre : BeaconState preset .hegota}
   rw [activation] at early
   exact preActive_iff.mpr ⟨early, UInt64.lt_of_lt_of_le late exit⟩
 
-/-- From Electra, the pre-active stake and the deposit carry at the Heze state share a bound.
+/-- From Electra, along a run before PQ, the pre-active stake and the deposit carry share a bound.
 
-The valued charges along the run without PQ grow by at most the deposit cap per epoch. -/
-private theorem preActiveStake_add_fundingCarry_heze {g x s : ForkedBeaconState preset}
-    (shared : Run config checks g x) (tail : Run config checks x s)
-    (genesis : Genesis config checks g)
+At the end it is their sum at `x`, plus the deposit cap of Gloas for each epoch after `x`'s.
+
+Those epochs run through the epoch of the end. -/
+theorem preActiveStake_add_fundingCarry_le_of_run {g x y : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and continues to `y`, before PQ.
+    (shared : Run config checks g x) (run : Run config checks x y)
+    (genesis : Genesis config checks g) (early : y.fork < .pq)
+    -- The preset orders its caps, and its largest effective balances are whole increments.
+    --
+    -- It has at least two slots per epoch.
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The start is from Electra, after the Altair fork epoch.
     (electra : .pectra ≤ x.fork)
-    (settled : config.ALTAIR_FORK_EPOCH.toNat < (getCurrentEpoch x.state).toNat)
-    (early : s.fork < .pq) {high : Nat} {pre : BeaconState preset .hegota}
-    (slot : advanceSlotAcross config.withoutPq checks s = .ok ⟨.hegota, pre⟩)
-    (window : (getCurrentEpoch pre).toNat ≤ high + 1) :
-    preActiveStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) +
-        fundingCarry (⟨.hegota, pre⟩ : ForkedBeaconState preset) ≤
-      preActiveStake x + fundingCarry x + depositCapFor config true * driftHorizon x high := by
-  have before : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
-  -- Without PQ, the branch through the slot is a run from `x` to the Heze state.
-  let head := shared.withoutPq twoSlots before
-  let run := (tail.withoutPq twoSlots early).snoc (.slot slot)
-  have bound := preKeyCharge_run head genesis.withoutPq run caps aligned electra true
+    (settled : config.ALTAIR_FORK_EPOCH.toNat < (getCurrentEpoch x.state).toNat) :
+    preActiveStake y + fundingCarry y ≤ preActiveStake x + fundingCarry x +
+      depositCapFor config true * ((getCurrentEpoch y.state).toNat -
+        (getCurrentEpoch x.state).toNat) := by
+  have before : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps run.chainSteps) early
+  have bound := preKeyCharge_run shared genesis run caps aligned electra true
     (fun _ {a} toA within => by
       -- Each proposer and each current sync committee key of the run is activated.
-      have reach := head.append toA
-      have aEarly : a.fork < .pq := Nat.lt_of_le_of_lt within (show Fork.hegota < .pq by decide)
-      refine ⟨(reach.lookaheadActivated genesis.withoutPq aEarly).proposerActivated,
+      have reach := shared.append toA
+      have aEarly : a.fork < .pq := Nat.lt_of_le_of_lt within early
+      refine ⟨(reach.lookaheadActivated genesis aEarly).proposerActivated,
         fun altair key member => ?_⟩
       have later := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps toA.chainSteps)
       obtain ⟨i, v, found, keyed, assigned, activated⟩ :=
-        reach.syncCommittee_activation_settled genesis.withoutPq altair
-          (by change config.ALTAIR_FORK_EPOCH.toNat < _; omega) key member
+        reach.syncCommittee_activation_settled genesis altair (by omega) key member
       exact ⟨i, v, found, keyed, assigned, UInt64.le_iff_toNat_le.mpr activated⟩)
-    (fun _ => true) (depositCapFor config.withoutPq true)
+    (fun _ => true) (depositCapFor config true)
     (fun a b e within ok matched => by
       simpa only [actualBalanceAt] using funding_pending_capacity (gloas := true) e
         (fun no => absurd no (by decide))
-        (fun reached => absurd (Nat.le_trans reached within)
-          (show ¬ Fork.pq ≤ .hegota by decide)) ok matched)
+        (fun reached => absurd (Nat.lt_of_le_of_lt (Nat.le_trans reached within) early)
+          (Nat.lt_irrefl _)) ok matched)
     (fun a b engine block _ ok => depositCarry_processBlock ok)
-  -- The charges cover the stake at the Heze state, and are covered by it at `x`.
-  have final := preActiveStake_le_charges (head.append run) genesis.withoutPq
-  dsimp only at final
-  have initial := charges_le_preActiveStake head genesis.withoutPq before twoSlots
-  -- The epochs of the run fit the window.
-  have later := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps run.chainSteps)
-  change _ ≤ (getCurrentEpoch pre).toNat at later
-  have epochs : (getCurrentEpoch pre).toNat - (getCurrentEpoch x.state).toNat ≤
-      driftHorizon x high := by
-    unfold driftHorizon
-    omega
-  have cap : depositCapFor config.withoutPq true = depositCapFor config true := rfl
-  have scaled := Nat.mul_le_mul_left (depositCapFor config true) epochs
-  simp only [fundingCarry, electra, show Fork.pectra ≤ Fork.hegota by decide, ↓reduceDIte,
-    cap] at bound ⊢
-  change _ ≤ (getCurrentEpoch pre).toNat at later
+  -- The charges cover the stake at `y`, and are covered by it at `x`.
+  have final := preActiveStake_le_charges (shared.append run) genesis
+  have initial := charges_le_preActiveStake shared genesis before twoSlots
+  have pectraY : .pectra ≤ y.fork := Nat.le_trans electra (fork_le_of_chainSteps run.chainSteps)
+  simp only [fundingCarry, electra, pectraY, ↓reduceDIte] at bound ⊢
   omega
 
 /-- From Electra, the pre-active stake and the deposit carry at the PQ entry state share a bound.
 
-It is their sum at `x`, plus the deposit cap of Gloas for each epoch of the window. -/
+It is their sum at `x`, plus the deposit cap of Gloas for each epoch after `x`'s through `t`'s. -/
 theorem preActiveStake_add_fundingCarry_le_of_enterPq {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (tail : Run config checks x s)
@@ -231,55 +220,24 @@ theorem preActiveStake_add_fundingCarry_le_of_enterPq {g x s t : ForkedBeaconSta
     (settled : config.ALTAIR_FORK_EPOCH.toNat < (getCurrentEpoch x.state).toNat)
     -- The slot after `s` enters PQ at `t`.
     (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
-    (entered : .pq ≤ t.fork) {high : Nat}
-    -- The epoch of `t` is at most `high + 1`.
-    (window : (getCurrentEpoch t.state).toNat ≤ high + 1) :
+    (entered : .pq ≤ t.fork) :
     preActiveStake t + fundingCarry t ≤
-      preActiveStake x + fundingCarry x + depositCapFor config true * driftHorizon x high := by
+      preActiveStake x + fundingCarry x + depositCapFor config true *
+        ((getCurrentEpoch t.state).toNat - (getCurrentEpoch x.state).toNat) := by
   obtain ⟨pre, slot, post, upgraded, rfl⟩ :=
     advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
-  have epoch : (getCurrentEpoch pre).toNat ≤ high + 1 := by
-    simpa only [getCurrentEpoch, (upgradeFrame_upgradeToPq upgraded).slot] using window
-  have heze := preActiveStake_add_fundingCarry_heze shared tail genesis caps aligned twoSlots
-    electra settled early slot epoch
-  -- The upgrade keeps the deposit carry and only moves exits earlier.
-  rw [fundingCarry_upgradeToPq upgraded]
+  -- Without PQ, the branch through the slot is a run from `x` to the Heze state.
+  have before : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
+  have heze := preActiveStake_add_fundingCarry_le_of_run (shared.withoutPq twoSlots before)
+    ((tail.withoutPq twoSlots early).snoc (.slot slot)) genesis.withoutPq
+    (show Fork.hegota < .pq by decide) caps aligned twoSlots electra settled
+  have cap : depositCapFor config.withoutPq true = depositCapFor config true := rfl
+  rw [cap] at heze
+  -- The upgrade keeps the slot, the deposit carry, and only moves exits earlier.
+  have epoch : getCurrentEpoch post = getCurrentEpoch pre := by
+    simp only [getCurrentEpoch, (upgradeFrame_upgradeToPq upgraded).slot]
+  dsimp only
+  rw [fundingCarry_upgradeToPq upgraded, epoch]
   exact (Nat.add_le_add_right (preActiveStake_upgradeToPq_le upgraded) _).trans heze
-
-/-- The same bound holds at the Heze state that the upgrade to PQ reads. -/
-theorem preActiveStake_heze_le_of_enterPq {g x s t : ForkedBeaconState preset}
-    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
-    (shared : Run config checks g x) (tail : Run config checks x s)
-    (genesis : Genesis config checks g)
-    -- The preset orders its caps, and its largest effective balances are whole increments.
-    --
-    -- It has at least two slots per epoch.
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- The start is from Electra, after the Altair fork epoch.
-    (electra : .pectra ≤ x.fork)
-    (settled : config.ALTAIR_FORK_EPOCH.toNat < (getCurrentEpoch x.state).toNat)
-    -- The slot after `s` enters PQ at `t`.
-    (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
-    (entered : .pq ≤ t.fork) {high : Nat}
-    -- The epoch of `t` is at most `high + 1`.
-    (window : (getCurrentEpoch t.state).toNat ≤ high + 1)
-    -- Without PQ, the slot after `s` ends at the Heze state `pre`.
-    {pre : BeaconState preset .hegota}
-    (slot : advanceSlotAcross config.withoutPq checks s = .ok ⟨.hegota, pre⟩) :
-    preActiveStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) ≤
-      preActiveStake x + fundingCarry x + depositCapFor config true * driftHorizon x high := by
-  obtain ⟨pre', slot', post, upgraded, rfl⟩ :=
-    advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
-  -- The slot without PQ is a function, so both Heze states are one.
-  obtain rfl : pre' = pre := by
-    have same := Except.ok.inj (slot'.symm.trans slot)
-    cases same
-    rfl
-  have epoch : (getCurrentEpoch pre').toNat ≤ high + 1 := by
-    simpa only [getCurrentEpoch, (upgradeFrame_upgradeToPq upgraded).slot] using window
-  have heze := preActiveStake_add_fundingCarry_heze shared tail genesis caps aligned twoSlots
-    electra settled early slot' epoch
-  omega
 
 end EthLib.Consensus.DirectSafety
