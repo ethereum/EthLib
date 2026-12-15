@@ -75,17 +75,13 @@ Their outputs are Wycheproof's, and they keep its licence in `secp256r1/LICENSE`
 
 ## leanSPHINCS
 
-The `verify/` cases of `leansphincs/` come from `leanEthereum/leanVM`, at commit `7784c66c30b7dd8e06423058190a7cb4f73511ef`, the commit of leanVM that `lakefile.lean` pins.
-They are the 26 verification cases under `crates/lean_sphincs/tests/lean_sphincs/ethlib/verify/` there, byte for byte, and their digests match leanVM's `SHA256SUMS`.
-Three verify, nineteen are rejected signatures, and four have an input of the wrong length.
-An earlier EthLib computed them, before leanSPHINCS moved to leanVM, and the file `COMMIT` next to them in leanVM names that EthLib commit.
-Their verdicts are EthLib's, but the bytes of `verify_valid_known_answer`, and of the `zeroed` cases built from it, come from an independent implementation, as `verify/format.md` says.
-EIP-8141 names leanVM's `lean_sphincs` crate as the definition of leanSPHINCS, and `crates/lean_sphincs` is the same at the leanVM commit that it names and at this one.
-leanVM checks them against its own implementation.
-`bindings/python/tests/leansphincs/test_verify.py` reads them through the bindings, which run leanVM's verification.
+The cases of `leansphincs/` come from `ethereum/lean-sphincs`, at commit `e03316dff00781c6e11a9ddaba15d3f6b63a87d5`, the commit that EIP-8141 names and that `lakefile.lean` pins.
+None is a copy: `verify/generate.py` and `sign/generate.py` wrote them with `evm/sphincs.py` at that commit, the Python reference of the scheme of `formal/Scheme/Spec.lean`.
+The verdicts of the `verify/` cases are the reference's, as `verify/format.md` says.
+`verify_valid_known_answer` holds the same bytes as the known answer of `formal/Tests/Spec.lean` at that commit.
+`bindings/python/tests/leansphincs/test_verify.py` reads them through the bindings, which run the verification of `formal/Scheme/Spec.lean`.
 
-The case under `sign/` is no copy.
-leanVM's Python bindings, built from that commit, signed the signature hash of a frame transaction, as `sign/format.md` says.
+The case under `sign/` signs the signature hash of a frame transaction, then four zero bytes, as `sign/format.md` says.
 `bindings/python/tests/rpc/test_proof_frames.py` runs it as a proof in a block.
 
 ## SHA-256

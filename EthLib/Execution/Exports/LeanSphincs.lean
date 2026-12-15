@@ -3,27 +3,22 @@ module
 public import EthLib.Execution.Exports.Transactions
 public import EthLib.Execution.Exports.Rpc
 public import EthLib.Execution.Exports.Transition
+public import Scheme.Spec
 
 /-!
 # `Exports.LeanSphincs`
 
 The check of leanSPHINCS for the protocol verifiers, and the C-ABI exports that pass it.
 
-EIP-8141 takes leanSPHINCS from leanVM's `lean_sphincs` crate at [one commit][eip-8141].
+[EIP-8141][eip-8141] takes leanSPHINCS from lean-sphincs at e03316d, which the lakefile pins.
 
-That scheme has 32-byte keys and messages, and 7740-byte signatures.
+The check runs that scheme's verification, and EthLib writes no second implementation of it.
 
-leanVM's statement at the commit that the lakefile pins defines the 144-bit leanSPHINCS instead.
-
-Its keys and messages are 36 bytes, and its signatures 5646 bytes, which EIP-8141 does not take.
-
-So no leanVM definition gives the check of EIP-8141 here, and the check rejects every signature.
-
-The exports keep the sizes of EIP-8141, and run blocks and transactions with this check.
+The exports of blocks, of one transaction and of JSON-RPC pass it to proof frames.
 
 The Engine API exports keep the default checks: they take no payload from Hegotá, which adds proofs.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#protocol-verifiers
+[eip-8141]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#protocol-verifiers
 -/
 
 @[expose] public section
@@ -31,6 +26,24 @@ The Engine API exports keep the default checks: they take no payload from Hegot�
 namespace EthLib.Execution.Evm.Exports
 
 open EthLib.Exports (Result rejectArgument)
+open OracleComp OracleSpec
+
+/-- The oracles of the scheme, with Keccak-f[1600] as the permutation.
+
+Its verification asks only for the forward permutation, as `Scheme/Spec.lean` is written. -/
+def keccakForward : QueryImpl leanSphincs.Model.RandomPermutationOracles Id
+  | .inl n => (0 : Fin (n + 1))
+  | .inr (.forward x) => leanSphincs.Keccak.keccakF1600 x
+  | .inr (.inverse y) => y
+
+/-- Whether a signature of a message verifies under a public key, by the scheme of EIP-8141. -/
+def verifyLeanSphincs (publicKey message signature : ByteArray) : Bool :=
+  Id.run (simulateQ keccakForward
+    (leanSphincs.Spec.verify publicKey.data.toList message.data.toList signature.data.toList))
+
+/-- The checks that the execution exports pass, with the verification of lean-sphincs. -/
+def leanSphincsChecks : ProofVerifiers where
+  leanSphincs := verifyLeanSphincs
 
 /-! ## Sizes
 
@@ -38,11 +51,11 @@ The Python C extension reads every size through these at module-init time. -/
 
 /-- The bytes of a leanSPHINCS public key. -/
 @[export eth_leansphincs_const_public_key_len]
-def constPublicKeyLen (_ : Unit) : UInt64 := 32
+def constPublicKeyLen (_ : Unit) : UInt64 := UInt64.ofNat LEANSPHINCS_PUBLIC_KEY_LENGTH
 
 /-- The bytes of a message that leanSPHINCS signs. -/
 @[export eth_leansphincs_const_message_len]
-def constMessageLen (_ : Unit) : UInt64 := 32
+def constMessageLen (_ : Unit) : UInt64 := UInt64.ofNat LEANSPHINCS_MESSAGE_LENGTH
 
 /-- The bytes of a leanSPHINCS signature. -/
 @[export eth_leansphincs_const_signature_len]
@@ -50,26 +63,23 @@ def constSignatureLen (_ : Unit) : UInt64 := UInt64.ofNat LEANSPHINCS_SIGNATURE_
 
 /-! ## Verification -/
 
-/-- leanSPHINCS verification of a signature of a message under a public key, as EIP-8141 sizes it.
+/-- leanSPHINCS verification of a 36-byte message, with no claim key and no padding.
 
-The key and the message are 32 bytes each, and the signature 7740 bytes.
+The public key and the message are 36 bytes each, and the signature is 5646 bytes.
 
-No leanVM definition at the pinned commit gives that scheme, so the answer is 0 for every signature.
+It returns 1 for a valid signature and 0 for an invalid one.
 
 Bytes of any other length are rejected with code 0. -/
 @[export eth_leansphincs_verify]
 def leanSphincsVerifyExport (publicKey message signature : ByteArray) : Result UInt8 := do
   -- No error type covers these lengths of the binding, so their code is 0.
-  if hk : publicKey.size = 32 then
-    if hm : message.size = 32 then
+  if publicKey.size = LEANSPHINCS_PUBLIC_KEY_LENGTH then
+    if message.size = LEANSPHINCS_MESSAGE_LENGTH then
       if signature.size = LEANSPHINCS_SIGNATURE_LENGTH then
-        let key : Base.Bytes32 := ⟨publicKey.data, hk⟩
-        let msg : Base.Bytes32 := ⟨message.data, hm⟩
-        -- The check of the leanSPHINCS protocol verifier, with the checks that reject every proof.
-        return if leanSphincsVerifier .rejectAll key msg signature then 1 else 0
+        return if verifyLeanSphincs publicKey message signature then 1 else 0
       else rejectArgument none s!"signature is not {LEANSPHINCS_SIGNATURE_LENGTH} bytes"
-    else rejectArgument none "message is not 32 bytes"
-  else rejectArgument none "public key is not 32 bytes"
+    else rejectArgument none s!"message is not {LEANSPHINCS_MESSAGE_LENGTH} bytes"
+  else rejectArgument none s!"public key is not {LEANSPHINCS_PUBLIC_KEY_LENGTH} bytes"
 
 end EthLib.Execution.Evm.Exports
 
@@ -83,12 +93,12 @@ The arguments are the configuration of the chain, its state and its recent block
 
 Then come the fork and the block, and whether to check the seal of the proof of work.
 
-Proof frames run the check that rejects every leanSPHINCS signature.
+Proof frames use the leanSPHINCS check of EIP-8141.
 
 It returns the state root, and the RLP list of the accounts of the state, as the chain takes it. -/
 @[export eth_state_transition]
 def stateTransitionExport (args : PyValue) : Result PyValue :=
-  pyExport (stateTransitionOf .rejectAll) args
+  pyExport (stateTransitionOf Evm.Exports.leanSphincsChecks) args
 
 end EthLib.Execution.Blocks.Exports
 
@@ -102,7 +112,7 @@ The arguments are the name of the fork, the chain ID, the transaction, the state
 
 The state takes the form of the state root export, and the block is a list of ten items.
 
-Proof frames run the check that rejects every leanSPHINCS signature.
+Proof frames use the leanSPHINCS check of EIP-8141.
 
 A transaction that may not enter the block fails with the code of its inclusion error.
 
@@ -119,7 +129,7 @@ Each account comes with its code and its storage.
 The state after it has no beneficiary reward, since a block pays that. -/
 @[export eth_tx_run]
 def runExport (args : PyValue) : Result PyValue :=
-  pyExport (runOf .rejectAll) args
+  pyExport (runOf Evm.Exports.leanSphincsChecks) args
 
 end EthLib.Execution.Transactions.Exports
 
@@ -147,7 +157,7 @@ When the lowest block is not block zero, `eth_config` needs `genesisHash` and `g
 
 When it is block zero, both are read from it, and any given values must match.
 
-Proof frames run the check that rejects every leanSPHINCS signature, in the blocks and the methods.
+Proof frames use the leanSPHINCS check of EIP-8141, in the blocks and the methods.
 
 It returns the text of the response to each request, in order, or none for a notification.
 
@@ -156,6 +166,6 @@ A block that does not decode or fails its transition has the code of its block e
 Any other bad input has code 0. -/
 @[export eth_rpc_serve]
 def serveExport (args : PyValue) : Result PyValue :=
-  pyExport (serveOf .rejectAll) args
+  pyExport (serveOf Evm.Exports.leanSphincsChecks) args
 
 end EthLib.Execution.Rpc.Exports

@@ -19,7 +19,7 @@ The run takes the checks of the protocol verifiers as an argument.
 
 The export of the transition sits in `Exports.LeanSphincs`.
 
-It passes the checks that reject every proof.
+It passes the leanSPHINCS check of EIP-8141.
 -/
 
 public section

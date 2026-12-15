@@ -56,12 +56,21 @@ theorem proveWithProtocolVerifier_eq_true_iff {verifiers : ProofVerifiers} {addr
     simp [proveWithProtocolVerifier, protocolVerifierGas, d.symm]
   simp [proveWithProtocolVerifier, protocolVerifierGas, h1, h2]
 
-/-- The leanSPHINCS verifier accepts exactly a 7740-byte proof that the block's check accepts. -/
+/-- The leanSPHINCS verifier accepts a proof exactly when:
+
+- the proof is 5682 bytes, a 36-byte public key then a signature;
+- the claim key is the Keccak-256 hash of that public key;
+- the block's check accepts the signature of the message and four zero bytes. -/
 theorem leanSphincsVerifier_eq_true_iff {verifiers : ProofVerifiers} {key msg : Bytes32}
     {proof : ByteArray} :
     leanSphincsVerifier verifiers key msg proof = true ↔
-      proof.size = LEANSPHINCS_SIGNATURE_LENGTH ∧ verifiers.leanSphincs key msg proof = true := by
-  simp [leanSphincsVerifier]
+      proof.size = LEANSPHINCS_PROOF_LENGTH ∧
+      key = Cryptography.Hash.Keccak.keccak256 (proof.extract 0 LEANSPHINCS_PUBLIC_KEY_LENGTH) ∧
+      verifiers.leanSphincs (proof.extract 0 LEANSPHINCS_PUBLIC_KEY_LENGTH) (leanSphincsMessage msg)
+        (proof.extract LEANSPHINCS_PUBLIC_KEY_LENGTH proof.size) = true := by
+  simp [leanSphincsVerifier, and_assoc]
+  intro _ _
+  exact beq_iff_eq
 
 /-- An address is a protocol verifier exactly from Hegotá, and only for the two addresses. -/
 theorem isProtocolVerifier_eq_true_iff {fork : Fork} {address : Address} :
@@ -128,6 +137,16 @@ theorem proveWithProtocolVerifier_leanSphincs_iff {verifiers : ProofVerifiers} {
     · exact absurd other (by decide)
     · exact accepted
   · exact fun accepted => .inr ⟨rfl, accepted⟩
+
+/-- The checks that reject every proof prove no claim of the leanSPHINCS verifier. -/
+theorem proveWithProtocolVerifier_rejectAll_leanSphincs (key message : Bytes32)
+    (proof : ByteArray) (gas : Nat) :
+    proveWithProtocolVerifier .rejectAll LEANSPHINCS_VERIFIER key message proof gas = false := by
+  have hgas : protocolVerifierGas LEANSPHINCS_VERIFIER = some LEANSPHINCS_VERIFIER_GAS := by
+    decide
+  have h1 : ¬LEANSPHINCS_VERIFIER = SECP256K1_VERIFIER := by decide
+  simp only [proveWithProtocolVerifier, hgas, h1, ite_false, leanSphincsVerifier,
+    ProofVerifiers.rejectAll, Bool.and_false]
 
 /-! ## The pure context -/
 

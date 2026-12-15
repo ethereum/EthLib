@@ -215,10 +215,9 @@ commit = "9a1fbe8edadebea223f47102f1913b8026c23a1c"
 [repositories."libp2p/specs"]
 commit = "5f432e114507f910297e3c1093c0b9e0eed9a1f6"
 
-# The leanSPHINCS verification cases, byte for byte, at this commit of leanVM.
-# The leanSPHINCS signing case is a signature by its Python bindings, built at that commit.
-[repositories."leanEthereum/leanVM"]
-commit = "7784c66c30b7dd8e06423058190a7cb4f73511ef"
+# The leanSPHINCS cases, which the Python reference of the scheme at this commit wrote.
+[repositories."ethereum/lean-sphincs"]
+commit = "e03316dff00781c6e11a9ddaba15d3f6b63a87d5"
 directories = ["tests/cryptography/leansphincs"]
 
 # The gossip RPC tests build their frames from the protobuf encoding guide at this commit.

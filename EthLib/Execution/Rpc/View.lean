@@ -122,7 +122,7 @@ structure ChainView where
   setup : Cryptography.Kzg.TrustedSetup
   /-- The checks of the protocol verifiers that the node runs, by default rejecting leanSPHINCS.
 
-  The JSON-RPC export passes leanVM's checks.
+  The JSON-RPC export passes the leanSPHINCS check of EIP-8141.
 
   The view of an Engine node keeps the default, since it holds no block from Hegotá. -/
   verifiers : Evm.ProofVerifiers := .rejectAll

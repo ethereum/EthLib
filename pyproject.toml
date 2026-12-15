@@ -134,7 +134,7 @@ root = ["bindings/python", "bindings/python/tests", "scripts", "site", "tests/cr
 # Only their own environments install ssz-specs.
 # The generator of the large-amount vectors runs inside the consensus specification.
 # The extractor of the OpenRPC examples runs in its own environment, with PyYAML.
-# The leanSPHINCS signer runs in its own environment, with leanVM's bindings.
+# The leanSPHINCS generators import sphincs.py from a checkout of lean-sphincs.
 exclude = [
   ".claude/",
   "tests/serialization/ssz_limits/generate.py",
@@ -142,6 +142,7 @@ exclude = [
   "tests/consensus/large_amounts/generator",
   "tests/engine/extract_openrpc.py",
   "tests/cryptography/leansphincs/sign/generate.py",
+  "tests/cryptography/leansphincs/verify/generate.py",
 ]
 
 [tool.ty.analysis]

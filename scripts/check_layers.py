@@ -27,16 +27,16 @@ LAYERS = {
 AGGREGATORS = {"EthLib", "EthLib.Proofs", "EthLib.Exports"}
 # The packages of the Lean toolchain, which a specification and a C export may import.
 TOOLCHAIN = {"Init", "Std", "Lean"}
-# The C exports that may also import leanVM's statement package.
-LEANVM_EXPORTS = frozenset(
-    {"EthLib.Cryptography.Exports.LeanXmss", "EthLib.Execution.Exports.LeanSphincs"}
-)
+# The C exports of the two post-quantum schemes, each of which imports its scheme's package.
+LEANSPHINCS_EXPORT = "EthLib.Execution.Exports.LeanSphincs"
+LEANXMSS_EXPORT = "EthLib.Cryptography.Exports.LeanXmss"
+LEANVM_EXPORTS = frozenset({LEANXMSS_EXPORT, LEANSPHINCS_EXPORT})
 # The root of their Lake library, which imports them; only a property imports one of the three.
 LEANVM_ROOT = "EthLib.Engine.Exports.LeanVM"
 # The second root of that library, the exports with the STARK stand-in of the PQ vectors.
 # It imports the first root, and only a property imports it.
 LEANVM_TEST_ROOT = "EthLib.Engine.Exports.PyspecStark"
-# Each export that imports leanVM, and the only export that may import it, if any.
+# Each post-quantum export, and the only export that may import it, if any.
 LEANVM_SOLE_IMPORTER: Final[Mapping[str, str | None]] = {
     module: LEANVM_ROOT for module in LEANVM_EXPORTS
 } | {
@@ -45,6 +45,8 @@ LEANVM_SOLE_IMPORTER: Final[Mapping[str, str | None]] = {
 }
 # The first component of the modules of leanVM's statement package.
 LEANVM_STATEMENT = "Statement"
+# The module of lean-sphincs that defines leanSPHINCS, the only one its export may import.
+LEANSPHINCS_SCHEME = "Scheme.Spec"
 # The only modules that may `import all` a module outside EthLib, as BUILDING.md states.
 TOOLCHAIN_HOME = ("EthLib", "Base", "Proofs", "Toolchain")
 # The first tier of Cryptography: hashes and Merkle trees, which import no other part of it.
@@ -430,8 +432,12 @@ def import_problems(module: str, imported: str) -> list[str]:
     source, target = kind(module), kind(imported)
     package = module_parts(imported)[0]
     if package != "EthLib":
-        # leanVM defines leanSPHINCS and leanXMSS, so two exports take their verification from it.
-        allowed = package in TOOLCHAIN or (module in LEANVM_EXPORTS and package == LEANVM_STATEMENT)
+        # leanVM defines leanXMSS, and lean-sphincs the leanSPHINCS of EIP-8141.
+        allowed = (
+            package in TOOLCHAIN
+            or (module == LEANXMSS_EXPORT and package == LEANVM_STATEMENT)
+            or (module == LEANSPHINCS_EXPORT and imported == LEANSPHINCS_SCHEME)
+        )
         if source != "property" and not allowed:
             problems.append(f"{KIND_NAMES[source]} imports only EthLib and the toolchain")
         return problems

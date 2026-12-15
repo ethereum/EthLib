@@ -1,4 +1,4 @@
-"""EthLib's leanSPHINCS check against the pinned verification cases of leanVM."""
+"""EthLib's leanSPHINCS check against the verification cases of lean-sphincs's reference."""
 
 from collections import Counter
 from pathlib import Path
@@ -12,12 +12,15 @@ from ethlib.errors import BindingError
 from json_values import as_object, as_str
 from raising import raises
 
-# The cases come from leanEthereum/leanVM, at the commit that `tests/sources.toml` pins.
+# The cases come from ethereum/lean-sphincs, at the commit that `tests/sources.toml` pins.
 # `SHA256SUMS` pins their bytes, and this test writes nothing.
 #
 # A case is three byte strings and a verdict: true, false, or null for an input of a wrong length.
 
-ROOT = Path(__file__).resolve().parents[4] / "tests" / "cryptography" / "leansphincs" / "verify"
+CASES_DIR = Path(__file__).resolve().parents[4] / "tests" / "cryptography" / "leansphincs"
+ROOT = CASES_DIR / "verify"
+# The signing case: a second valid case, under another key and of another message.
+SIGNING_CASE = CASES_DIR / "sign" / "sign_frame_signature_hash" / "data.yaml"
 
 # The sizes come from the Lean constants, through the bindings.
 PUBLIC_KEY_LEN = leansphincs.PUBLIC_KEY_LEN
@@ -63,40 +66,36 @@ def rejection(public_key: bytes, message: bytes, signature: bytes) -> str:
     return f"signature is not {SIGNATURE_LEN} bytes"
 
 
-CASES = documents()
-VALID = [inputs(case) for _, case in CASES if verdict(case) is True]
+def signing_case() -> tuple[bytes, bytes, bytes]:
+    """The public key, the message and the signature of the signing case."""
+    case = yaml_values.load(SIGNING_CASE)
+    return (
+        b(as_str(case, "output", "public_key")),
+        b(as_str(case, "input", "message")),
+        b(as_str(case, "output", "signature")),
+    )
 
-# EIP-8141 takes the 128-bit leanSPHINCS of leanVM f26be5b1.
-# The leanVM statement that `lakefile.lean` pins defines a 144-bit leanSPHINCS instead.
-# So the check rejects every signature, and a test that needs one accepted fails.
-# Until then, the tests that expect a rejection pass whatever the check computes.
-REJECTS_EVERY_SIGNATURE = pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="the pinned leanVM statement defines a 144-bit leanSPHINCS, not the one of EIP-8141",
-)
+
+CASES = documents()
+VALID = [inputs(case) for _, case in CASES if verdict(case) is True] + [signing_case()]
 
 
 def test_sizes_match_the_valid_cases() -> None:
-    # EIP-8141 gives the verifier a 32-byte key and a 32-byte message.
-    # The valid cases of leanVM fix all three lengths.
-    assert (PUBLIC_KEY_LEN, MESSAGE_LEN) == (32, 32)
+    # EIP-8141's scheme takes a 36-byte public key, a 36-byte message and a 5646-byte signature.
+    assert (PUBLIC_KEY_LEN, MESSAGE_LEN, SIGNATURE_LEN) == (36, 36, 5646)
     assert {tuple(map(len, case)) for case in VALID} == {
         (PUBLIC_KEY_LEN, MESSAGE_LEN, SIGNATURE_LEN)
     }
 
 
-def test_the_suite_has_its_26_cases() -> None:
-    # Three verify, nineteen are rejected signatures, and four have an input of the wrong length.
-    assert Counter(verdict(case) for _, case in CASES) == {True: 3, False: 19, None: 4}
+def test_the_suite_has_its_22_cases() -> None:
+    # One verifies, seventeen are rejected signatures, and four have an input of the wrong length.
+    assert Counter(verdict(case) for _, case in CASES) == {True: 1, False: 17, None: 4}
 
 
 @pytest.mark.parametrize(
     "case",
-    [
-        pytest.param(case, id=name, marks=REJECTS_EVERY_SIGNATURE if verdict(case) is True else ())
-        for name, case in CASES
-    ],
+    [pytest.param(case, id=name) for name, case in CASES],
 )
 def test_verify(case: JsonValue) -> None:
     public_key, message, signature = inputs(case)
@@ -113,8 +112,8 @@ def flip(data: bytes, index: int) -> bytes:
     return data[:index] + bytes([data[index] ^ 1]) + data[index + 1 :]
 
 
-@REJECTS_EVERY_SIGNATURE
-@pytest.mark.parametrize("index", [0, 16, 31])
+# The first byte of PK.seed, the first of PK.root, and the last of the key.
+@pytest.mark.parametrize("index", [0, PUBLIC_KEY_LEN // 2, PUBLIC_KEY_LEN - 1])
 def test_a_flipped_bit_of_a_valid_key_fails(index: int) -> None:
     # A check that rejected everything would pass the rejected cases, but not the valid ones.
     # So each valid case verifies, and fails once one bit of its key changes.
@@ -123,7 +122,7 @@ def test_a_flipped_bit_of_a_valid_key_fails(index: int) -> None:
         assert not leansphincs.verify(flip(public_key, index), message, signature)
 
 
-@pytest.mark.parametrize("index", [0, 31])
+@pytest.mark.parametrize("index", [0, MESSAGE_LEN - 1])
 def test_a_flipped_bit_of_a_valid_message_fails(index: int) -> None:
     for public_key, message, signature in VALID:
         assert not leansphincs.verify(public_key, flip(message, index), signature)

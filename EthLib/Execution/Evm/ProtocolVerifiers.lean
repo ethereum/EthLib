@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Cryptography.Secp256k1.Address
 public import EthLib.Cryptography.Secp256k1.Recovery
 public import EthLib.Execution.Evm.Environment
@@ -11,35 +12,17 @@ The two protocol verifiers of frame transactions, from Hegotá: secp256k1 and le
 
 Each is a reserved address that only a proof frame evaluates, natively, with no code.
 
-[EIP-8141 at 2a8d5a46][eip-8141-2a8d5a46] defines just these two, so `0x81a2` is ordinary.
+[EIP-8141][eip-8141] defines just these two, with their checks and gas, so `0x81a2` is ordinary.
 
 Each takes a 32-byte key, a 32-byte message and a proof, and checks one signature scheme.
 
-[EIP-8141 at 4ac9c0fd][eip-8141] defines their checks and gas.
+A leanSPHINCS proof is a 36-byte public key followed by a 5646-byte signature.
 
-The leanSPHINCS key, proof and gas follow that revision, not the later one at 2a8d5a46.
+Its claim key is the Keccak-256 hash of that public key.
 
-leanSPHINCS is leanVM's scheme: the [`lean_sphincs` crate][crate] of leanVM defines it.
+The block environment supplies the leanSPHINCS signature check.
 
-EIP-8141 names that crate.
-
-No EIP specifies leanSPHINCS on its own, so EthLib takes leanVM as its source.
-
-leanVM's statement package at the commit that the lakefile pins defines the 144-bit leanSPHINCS.
-
-That scheme has other sizes than the crate at the commit of EIP-8141, so it is not this check.
-
-The specification cannot import that package, so the block environment supplies the check.
-
-The bindings pass a check that rejects every proof, until a definition of the scheme of EIP-8141.
-
-Their JSON-RPC export passes it too.
-
-The Engine API takes no payload from Hegotá, so it keeps the default, which rejects every proof.
-
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#protocol-verifiers
-[eip-8141-2a8d5a46]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#protocol-verifiers
-[crate]: https://github.com/leanEthereum/leanVM/tree/f26be5b12a353776deca4bd44c5834c9bc773691/crates/lean_sphincs
+[eip-8141]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#protocol-verifiers
 -/
 
 @[expose] public section
@@ -54,10 +37,23 @@ open EthLib.Execution.FrameTransactions
 def SECP256K1_VERIFIER_GAS : Nat := 3000
 
 /-- The gas of the leanSPHINCS verifier. -/
-def LEANSPHINCS_VERIFIER_GAS : Nat := 13200
+def LEANSPHINCS_VERIFIER_GAS : Nat := 21200
 
-/-- The bytes of a leanSPHINCS signature, the proof that its verifier takes. -/
-def LEANSPHINCS_SIGNATURE_LENGTH : Nat := 7740
+/-- The bytes of the public key carried by a leanSPHINCS proof. -/
+def LEANSPHINCS_PUBLIC_KEY_LENGTH : Nat := 36
+
+/-- The bytes of the message signed by leanSPHINCS. -/
+def LEANSPHINCS_MESSAGE_LENGTH : Nat := 36
+
+/-- The bytes of a leanSPHINCS signature. -/
+def LEANSPHINCS_SIGNATURE_LENGTH : Nat := 5646
+
+/-- The bytes of a leanSPHINCS proof: the public key, then the signature. -/
+def LEANSPHINCS_PROOF_LENGTH : Nat := LEANSPHINCS_PUBLIC_KEY_LENGTH + LEANSPHINCS_SIGNATURE_LENGTH
+
+/-- The 36 bytes that leanSPHINCS signs for a claim: its 32-byte message, then four zero bytes. -/
+def leanSphincsMessage (msg : Bytes32) : ByteArray :=
+  packBytes msg ++ ByteArray.mk #[0, 0, 0, 0]
 
 /-- The addresses of the protocol verifiers. -/
 def protocolVerifierAddresses : List Address :=
@@ -85,13 +81,20 @@ def secp256k1Verifier (key msg : Bytes32) (proof : ByteArray) : Bool :=
       | _ => false
     else false
 
-/-- The leanSPHINCS verifier: whether `proof` is a signature of `msg` under the public key `key`.
+/-- The leanSPHINCS verifier: whether `proof` is a public key and a signature of `msg` under it.
 
-The block environment gives the check of leanVM's scheme. -/
+The proof is the 36-byte public key, then the 5646-byte signature.
+
+It also checks that the claim key is the Keccak-256 hash of that public key.
+
+The block environment gives the check of the signature, on the message and four zero bytes. -/
 def leanSphincsVerifier (verifiers : ProofVerifiers) (key msg : Bytes32) (proof : ByteArray) :
     Bool :=
-  -- The input `key ‖ msg ‖ proof` has 7804 bytes.
-  proof.size = LEANSPHINCS_SIGNATURE_LENGTH && verifiers.leanSphincs key msg proof
+  let publicKey := proof.extract 0 LEANSPHINCS_PUBLIC_KEY_LENGTH
+  let signature := proof.extract LEANSPHINCS_PUBLIC_KEY_LENGTH proof.size
+  decide (proof.size = LEANSPHINCS_PROOF_LENGTH) &&
+    (key == Cryptography.Hash.Keccak.keccak256 publicKey) &&
+    verifiers.leanSphincs publicKey (leanSphincsMessage msg) signature
 
 /-- The gas of a protocol verifier, or none for another address. -/
 def protocolVerifierGas (address : Address) : Option Nat :=
