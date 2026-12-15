@@ -53,30 +53,7 @@ inductive PointEvaluationError where
   | invalidTrustedSetup
   /-- The pairing check fails: the proof does not show `p(z) = y`. -/
   | proofRejected
-  deriving DecidableEq
-
-/-- A constructor of the error, named in full, applied to its arguments. -/
-def pointEvaluationErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat
-    ("EthLib.Execution.Evm.Precompiles.PointEvaluation.PointEvaluationError." ++ name) args prec
-
-/-- The form of the error in Lean syntax, with each value named and each byte string in hex. -/
-def PointEvaluationError.reprPrec : PointEvaluationError → Nat → Std.Format
-  | .invalidInputLength size, p =>
-    pointEvaluationErrorFormat "invalidInputLength" [namedArg "size" size] p
-  | .outOfGas cost gas, p =>
-    pointEvaluationErrorFormat "outOfGas" [namedArg "cost" cost, namedArg "gas" gas] p
-  | .versionedHashMismatch expected actual, p => pointEvaluationErrorFormat "versionedHashMismatch"
-      [namedArg "expected" expected.bytes, namedArg "actual" actual.bytes] p
-  | .invalidCommitment commitment, p =>
-    pointEvaluationErrorFormat "invalidCommitment" [namedArg "commitment" commitment] p
-  | .invalidFieldElement value, p =>
-    pointEvaluationErrorFormat "invalidFieldElement" [namedArg "value" value] p
-  | .invalidProof proof, p => pointEvaluationErrorFormat "invalidProof" [namedArg "proof" proof] p
-  | .invalidTrustedSetup, p => pointEvaluationErrorFormat "invalidTrustedSetup" [] p
-  | .proofRejected, p => pointEvaluationErrorFormat "proofRejected" [] p
-
-instance : Repr PointEvaluationError := ⟨PointEvaluationError.reprPrec⟩
+  deriving DecidableEq, ErrorRepr
 
 /-- The stable code of an error, one per constructor.
 

@@ -49,25 +49,7 @@ inductive ProofError where
   | emptyExtension
   /-- The proof holds `count` nodes that the path does not reach. -/
   | unusedNodes (count : Nat)
-  deriving DecidableEq
-
-/-- A constructor of the error, named in full, applied to its arguments. -/
-def proofErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.Trie.ProofError." ++ name) args prec
-
-/-- The form of the error in Lean syntax, with each value named and each hash in hex. -/
-def ProofError.reprPrec : ProofError → Nat → Std.Format
-  | .missingNode hash, p => proofErrorFormat "missingNode" [namedArg "hash" hash] p
-  | .hashMismatch expected actual, p =>
-    proofErrorFormat "hashMismatch" [namedArg "expected" expected, namedArg "actual" actual] p
-  | .rlp error, p => proofErrorFormat "rlp" [reprArg error] p
-  | .hexPrefix error, p => proofErrorFormat "hexPrefix" [reprArg error] p
-  | .invalidNode, p => proofErrorFormat "invalidNode" [] p
-  | .invalidReference size, p => proofErrorFormat "invalidReference" [namedArg "size" size] p
-  | .emptyExtension, p => proofErrorFormat "emptyExtension" [] p
-  | .unusedNodes count, p => proofErrorFormat "unusedNodes" [namedArg "count" count] p
-
-instance : Repr ProofError := ⟨ProofError.reprPrec⟩
+  deriving DecidableEq, ErrorRepr
 
 /-- The stable code of an error, one per constructor, for the C exports.
 

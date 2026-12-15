@@ -118,41 +118,7 @@ inductive InclusionError where
   | senderNotEoa (sender : Address)
   /-- The state does not hold the code of the sender, whose hash is `codeHash`. -/
   | missingCode (codeHash : Hash32)
-  deriving DecidableEq
-
-/-- An inclusion error constructor, named in full, applied to its arguments. -/
-def inclusionErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.Transactions.InclusionError." ++ name) args prec
-
-/-- The form of an inclusion error in Lean syntax, with its arguments.
-
-Each value has its name, and each hash and address is in hex. -/
-def InclusionError.reprPrec : InclusionError → Nat → Std.Format
-  | .transaction error, p => inclusionErrorFormat "transaction" [reprArg error] p
-  | .gasAllowanceExceeded gas available, p =>
-    inclusionErrorFormat "gasAllowanceExceeded"
-      [namedArg "gas" gas, namedArg "available" available] p
-  | .blobGasLimitExceeded blobGas available, p =>
-    inclusionErrorFormat "blobGasLimitExceeded"
-      [namedArg "blobGas" blobGas, namedArg "available" available] p
-  | .insufficientMaxFeePerGas maxFee baseFee, p =>
-    inclusionErrorFormat "insufficientMaxFeePerGas"
-      [namedArg "maxFee" maxFee, namedArg "baseFee" baseFee] p
-  | .insufficientMaxFeePerBlobGas maxFee blobGasPrice, p =>
-    inclusionErrorFormat "insufficientMaxFeePerBlobGas"
-      [namedArg "maxFee" maxFee, namedArg "blobGasPrice" blobGasPrice] p
-  | .nonceTooLow expected nonce, p =>
-    inclusionErrorFormat "nonceTooLow" [namedArg "expected" expected, namedArg "nonce" nonce] p
-  | .nonceTooHigh expected nonce, p =>
-    inclusionErrorFormat "nonceTooHigh" [namedArg "expected" expected, namedArg "nonce" nonce] p
-  | .insufficientBalance balance cost, p =>
-    inclusionErrorFormat "insufficientBalance"
-      [namedArg "balance" balance, namedArg "cost" cost] p
-  | .senderNotEoa sender, p => inclusionErrorFormat "senderNotEoa" [namedArg "sender" sender] p
-  | .missingCode codeHash, p =>
-    inclusionErrorFormat "missingCode" [namedArg "codeHash" codeHash] p
-
-instance : Repr InclusionError := ⟨InclusionError.reprPrec⟩
+  deriving DecidableEq, ErrorRepr
 
 /-- The stable code of an error, one per constructor, for the C exports.
 

@@ -34,26 +34,7 @@ inductive Bls12381Error where
 
   RFC 9380 §6.6.2 excludes this case, because `Z` is not a square. -/
   | notASquare
-  deriving DecidableEq
-
-/-- A constructor of the error, named in full, applied to its arguments. -/
-def bls12381ErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.Evm.Precompiles.Bls12381.Bls12381Error." ++ name) args prec
-
-/-- The form of the error in Lean syntax, with each value named and each byte string in hex. -/
-def Bls12381Error.reprPrec : Bls12381Error → Nat → Std.Format
-  | .invalidInputLength size, p => bls12381ErrorFormat "invalidInputLength" [namedArg "size" size] p
-  | .outOfGas cost gas, p =>
-    bls12381ErrorFormat "outOfGas" [namedArg "cost" cost, namedArg "gas" gas] p
-  | .invalidPadding padding, p =>
-    bls12381ErrorFormat "invalidPadding" [namedArg "padding" padding] p
-  | .invalidFieldElement value, p =>
-    bls12381ErrorFormat "invalidFieldElement" [namedArg "value" value] p
-  | .notOnCurve point, p => bls12381ErrorFormat "notOnCurve" [namedArg "point" point] p
-  | .notInSubgroup point, p => bls12381ErrorFormat "notInSubgroup" [namedArg "point" point] p
-  | .notASquare, p => bls12381ErrorFormat "notASquare" [] p
-
-instance : Repr Bls12381Error := ⟨Bls12381Error.reprPrec⟩
+  deriving DecidableEq, ErrorRepr
 
 /-- The stable code of an error, one per constructor.
 

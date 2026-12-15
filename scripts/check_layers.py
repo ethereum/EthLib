@@ -103,12 +103,14 @@ def meta_problems(
     A `meta import` also makes the code of every module that the imported one reaches runnable.
     So no module on that walk meta-imports a module that reaches a specification.
 
-    A specification never uses `meta import`, whether an export reaches it or not.
+    A specification uses `meta import` only if its own imports are all in the toolchain.
+    That holds whether an export reaches it or not.
     An `elab` or a `meta def` written in a specification with no `meta import` is not seen here.
 
     A specification whose own imports are all in the toolchain does not count as reached.
     It can run no other specification code.
     So a shared primitive, such as the hex reader, can serve the specification and the exports.
+    For the same reason, such a module may meta-import the toolchain; a deriving handler does.
     """
     reaches: dict[str, bool] = {}
 
@@ -142,7 +144,11 @@ def meta_problems(
             if not found.meta:
                 continue
             if kind(name) == "specification":
-                problems.append((name, found, "a specification never uses `meta import`"))
+                if not toolchain_only(name):
+                    rule = (
+                        "a specification that imports beyond the toolchain never uses `meta import`"
+                    )
+                    problems.append((name, found, rule))
             elif name in reached and reaches_specification(found.module):
                 via = "" if reached[name] == name else f"{reached[name]} reaches it, and "
                 rule = f"{via}no export runs specification code while it is elaborated"

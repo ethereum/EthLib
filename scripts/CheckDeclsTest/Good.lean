@@ -43,4 +43,9 @@ inductive Nested where
   | inside (index : Nat) (inner : Nested)
   deriving Repr
 
+/-- A `meta` definition that reaches `IO`.
+
+It runs only while a module elaborates, so the kernel never unfolds it. -/
+meta def greet : IO Unit := IO.println "hello"
+
 end CheckDeclsTest.Good

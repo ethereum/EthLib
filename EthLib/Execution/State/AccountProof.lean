@@ -97,27 +97,7 @@ inductive AccountProofError where
   | slotMismatch (index : Nat) (expected actual : U256)
   /-- The slot at an index, from 0, of an absent account has a proof node. -/
   | absentSlotProof (index : Nat)
-  deriving DecidableEq
-
-/-- A constructor of the error, named in full, applied to its arguments. -/
-def accountProofErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.State.AccountProofError." ++ name) args prec
-
-/-- The form of the error in Lean syntax, with each value named and each word in decimal. -/
-def AccountProofError.reprPrec : AccountProofError → Nat → Std.Format
-  | .account error, p => accountProofErrorFormat "account" [reprArg error] p
-  | .accountEncoding, p => accountProofErrorFormat "accountEncoding" [] p
-  | .accountMismatch, p => accountProofErrorFormat "accountMismatch" [] p
-  | .slot index error, p =>
-    accountProofErrorFormat "slot" [namedArg "index" index, reprArg error] p
-  | .slotEncoding index, p => accountProofErrorFormat "slotEncoding" [namedArg "index" index] p
-  | .slotMismatch index expected actual, p =>
-    accountProofErrorFormat "slotMismatch"
-      [namedArg "index" index, namedArg "expected" expected, namedArg "actual" actual] p
-  | .absentSlotProof index, p =>
-    accountProofErrorFormat "absentSlotProof" [namedArg "index" index] p
-
-instance : Repr AccountProofError := ⟨AccountProofError.reprPrec⟩
+  deriving DecidableEq, ErrorRepr
 
 /-- The stable code of an error, one per constructor, for the C exports.
 

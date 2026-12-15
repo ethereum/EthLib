@@ -35,19 +35,7 @@ inductive SnapRangeError where
 
   A proof with no range counts as one range. -/
   | tooManyRanges (ranges accounts : Nat)
-  deriving DecidableEq
-
-/-- The form of the error in Lean syntax, with each value named and the hash in hex. -/
-def SnapRangeError.reprPrec : SnapRangeError → Nat → Std.Format
-  | .range error, p =>
-    constructorFormat "EthLib.Execution.Network.SnapRangeError.range" [reprArg error] p
-  | .slimAccount hash, p =>
-    constructorFormat "EthLib.Execution.Network.SnapRangeError.slimAccount" [namedArg "hash" hash] p
-  | .tooManyRanges ranges accounts, p =>
-    constructorFormat "EthLib.Execution.Network.SnapRangeError.tooManyRanges"
-      [namedArg "ranges" ranges, namedArg "accounts" accounts] p
-
-instance : Repr SnapRangeError := ⟨SnapRangeError.reprPrec⟩
+  deriving DecidableEq, ErrorRepr
 
 /-- The stable code of an error.
 
