@@ -4674,6 +4674,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the block and ommer errors derive their message form with the `ErrorRepr` handler, in place of their hand-written `Repr` instances ([#6413](https://github.com/ethereum/EthLib/pull/6413)).
+  Every message stays the same, byte for byte, the nested errors included, and the instances keep their names `instReprBlockError` and `instReprOmmerError`.
+  `instReprBlockError.reprPrec` and `instReprOmmerError.reprPrec` are removed, and so are the constructor formats `blockErrorFormat` and `ommerErrorFormat` that they call.
+  Call `Repr.reprPrec` instead.
+
 - In Lean, `Execution/Blocks/Validate.lean` splits into modules by topic, so each import of it changes ([#6408](https://github.com/ethereum/EthLib/pull/6408)).
   `Execution/Blocks/Errors.lean` holds the block and ommer errors, their Lean forms and their codes.
   `Execution/Blocks/Validity.lean` holds the checks of a header against its parent, with their constants.
@@ -4694,7 +4699,6 @@ Not yet released.
   `scripts/check_layers.py` lets a specification whose imports are all in the Lean toolchain meta-import the toolchain, as the handler (`Execution/ErrorFormat/Derive.lean`, new) does.
   `lake exe check-decls` lets a `meta` definition reach `IO`, since it runs only while a module elaborates.
   `lake exe check-accessors` skips a `meta` definition for the same reason, so the handler may index with `!`.
-  The block and ommer errors keep their hand-written instances, which a later change derives.
 
 - In Lean, the committee of a slot and an index shuffles only when it has a member, and checks its position in the epoch first, as the source does ([#6399](https://github.com/ethereum/EthLib/pull/6399)).
   Before, `getBeaconCommittee` (`Consensus/Accessors.lean`) shuffled every active validator of the epoch first.
