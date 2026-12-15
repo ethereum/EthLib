@@ -2179,7 +2179,7 @@ Its arguments are the configuration, the preset, the node ID, the custody group 
 It computes the selection before the source returns any columns.
 `BlockSources.withSampling_eq_ok_iff` (`Consensus/Proofs/ForkChoice/Sampling.lean`) characterizes it.
 The list then includes the sampling columns, the hypothesis of the theorems on the custody columns below.
-This follows in one step from the characterization; no theorem states it.
+`BlockSources.samplingColumns_subset_of_withSampling` proves this inclusion for each root.
 
 At Fulu the check of a block runs `isSampledDataAvailable` with the commitments of its body, and from Gloas the check of a payload runs `isSampledPayloadDataAvailable` with those of the bid of its block.
 Both run `sampledColumnsAvailable` (`Consensus/ForkChoice/Handlers.lean`).
@@ -2209,10 +2209,12 @@ For a block with blobs, a passing check gives a valid sidecar for each custody c
 This assumes that both searches succeed and the checked list includes the sampling columns of the node.
 At Fulu, `onBlock_custody` gives the same guarantee when the handler accepts a new block with blobs.
 From Gloas, `onExecutionPayloadEnvelope_custody` gives it for an accepted envelope when the stored block state has a bid with blobs.
-From Heze, it also requires that the store holds no verified payload for the block yet.
 
 Under `SAMPLES_PER_SLOT < NUMBER_OF_CUSTODY_GROUPS`, `exists_custodyColumns_available_of_sampled` derives the success of the custody search from the sampling search with the same fuel.
 It still requires a block with blobs and a passing check that covers all the sampling columns.
+Under the same bound, `onBlock_custody_of_withSampling` and `onExecutionPayloadEnvelope_custody_of_withSampling` derive both search results and coverage from a successful selection.
+The same acceptance conditions apply to the new block at Fulu and the envelope from Gloas.
+In each case the original source supplies a valid sidecar for every custody column.
 
 `getDataColumnSidecars_spec` (`Consensus/Proofs/DataAvailability/Column.lean`) shows that a build of the sidecars of a block that succeeds gives one sidecar per column, or none when there is no row.
 EthLib builds none for a block with no blob, as consensus-specs does from its release `v1.7.0-beta.5`.
