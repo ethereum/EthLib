@@ -402,3 +402,33 @@ def test_reserve_price_with_the_parent_schedule_is_invalid() -> None:
     ) as error:
         blocks.validate_header("bpo1", "bpo2", parent, header)
     assert error.value.code == 202
+
+
+# The share (max - target) / max is 1/3 in both schedules, so these cases pin only the fraction.
+# EIP-7918 compares the parent's base fee: 18 gives 8,192 * 18 = 147,456 > 131,072.
+# The child's base fee, 18 - 18 // 8 = 16, would give 131,072, which does not bind.
+PARENT_FEE_PARENT = (6_000_000, 12 * GAS_PER_BLOB, (18, 16))
+# Without the reserve, BPO2 gives 6,000,000 + 12 * 131,072 - 14 * 131,072 = 5,737,856.
+NO_RESERVE_EXCESS = 5_737_856
+
+
+def test_reserve_price_reads_the_parent_base_fee() -> None:
+    parent, header = _bpo1_to_bpo2(*PARENT_FEE_PARENT, RESERVE_CHILD_EXCESS)
+    blocks.validate_header("bpo1", "bpo2", parent, header)
+
+
+def test_reserve_price_with_the_child_base_fee_is_invalid() -> None:
+    parent, header = _bpo1_to_bpo2(*PARENT_FEE_PARENT, NO_RESERVE_EXCESS)
+    with raises(
+        blocks.BlockError,
+        "block invalid: wrongExcessBlobGas "
+        f"(expected := {RESERVE_CHILD_EXCESS}) (actual := {NO_RESERVE_EXCESS})",
+    ) as error:
+        blocks.validate_header("bpo1", "bpo2", parent, header)
+    assert error.value.code == 202
+
+
+# A parent base fee of 16 gives 8,192 * 16 = 131,072, equal, so the strict test does not bind.
+def test_reserve_price_does_not_bind_at_equality() -> None:
+    parent, header = _bpo1_to_bpo2(6_000_000, 12 * GAS_PER_BLOB, (16, 14), NO_RESERVE_EXCESS)
+    blocks.validate_header("bpo1", "bpo2", parent, header)
