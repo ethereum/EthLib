@@ -234,6 +234,8 @@ def sites (env : Environment) (scope : Name) : Array (Name × Site) := Id.run do
     unless isSpecModule scope m do continue
     -- Generated declarations, such as equation lemmas, repeat their source and are skipped.
     if isGenerated n then continue
+    -- A `meta` definition runs only while a module elaborates, so it is no part of the rules.
+    if isMarkedMeta env n then continue
     let found : Option (String × NameMap Nat) := match c with
       -- A definition is searched in its type and its value.
       --
