@@ -241,7 +241,8 @@ theorem attesterInclusionRewards_split (before : fork < .altair)
           share.2.1.inclusionDelay.toNat else 0) shares _ parts
     (fun share member rewards next stepped j => by
       obtain ⟨found, based, nonzero⟩ := facts share member
-      simp [Array.getD_eq_getD_getElem?, Option.getD_eq_iff] at found
+      simp only [Array.getD_eq_getD_getElem?, Option.getD_eq_iff, getElem?_eq_none_iff, not_lt,
+        reduceCtorEq, and_false, or_false] at found
       simp only [found, based, liftAccessor_ok, bind_ok_iff, Except.ok.injEq,
         exists_eq_left'] at stepped
       obtain ⟨reward, rewardOk, added⟩ := stepped

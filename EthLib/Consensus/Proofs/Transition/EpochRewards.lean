@@ -750,10 +750,10 @@ theorem keepEarliest_eq_some_iff {vote chosen : PendingAttestation preset}
   | some old =>
     simp only [keepEarliest, Option.some.injEq, forall_eq']
     by_cases earlier : vote.inclusionDelay < old.inclusionDelay
-    · simp [earlier]
+    · simp only [earlier, ↓reduceIte, Option.some.injEq, and_true, iff_or_self, and_imp]
       rintro rfl later
       exact absurd later (UInt64.not_le.mpr earlier)
-    · simp [earlier]
+    · simp only [earlier, ↓reduceIte, Option.some.injEq, and_false, or_false, iff_self_and]
       rintro rfl
       exact UInt64.not_lt.mp earlier
 

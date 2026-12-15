@@ -462,7 +462,8 @@ private theorem addInclusionReward_exists_le {total : Gwei}
       .ok ((base - proposerReward preset base) / attestation.inclusionDelay) :=
     inclusionAttesterReward_ok_iff.mpr ⟨delayed, rfl⟩
   refine ⟨next, ?_, by rw [addDelta_size nextOk, addDelta_size raisedOk], fun j => ?_⟩
-  · simp [Array.getD_eq_getD_getElem?, Option.getD_eq_iff] at found
+  · simp only [Array.getD_eq_getD_getElem?, Option.getD_eq_iff, getElem?_eq_none_iff, not_lt,
+        reduceCtorEq, and_false, or_false] at found
     simp only [addInclusionReward, found, liftAccessor, based, raisedOk, attesterOk, nextOk,
       Except.mapError, bind, Except.bind]
   · rw [addDelta_getD nextOk, raisedEntry]
