@@ -156,19 +156,33 @@ def getHeadDeltas (state : BeaconState preset fork) (before : fork < .altair) :
   getAttestationComponentDeltas state
     (← getMatchingHeadAttestations state before (getPreviousEpoch state))
 
-/-- The first included attestation with the least inclusion delay, for each signer. -/
+/-- The vote with the shorter inclusion delay, keeping the previous vote on a tie. -/
+def keepEarliest (attestation : PendingAttestation preset) :
+    Option (PendingAttestation preset) → Option (PendingAttestation preset)
+  | some kept => if attestation.inclusionDelay < kept.inclusionDelay then some attestation
+      else some kept
+  | none => some attestation
+
+/-- The registry position of a signer, if it has one. -/
+@[inline] def signerPosition? (size : Nat) (index : ValidatorIndex) : Option (Fin size) :=
+  if inside : index.toNat < size then some ⟨index.toNat, inside⟩ else none
+
+/-- For each registry position, the first vote of least inclusion delay signed by that validator.
+
+Signers outside this registry have no entry. -/
 def earliestInclusions (size : Nat)
     (signed : Array (PendingAttestation preset × List ValidatorIndex)) :
     Array (Option (PendingAttestation preset)) :=
-  -- An attestation replaces the one kept for a signer only with a strictly smaller delay.
-  --
-  -- So among equal delays the first in the list stays, as the rule requires.
-  signed.foldl (init := Array.replicate size none) fun best (attestation, signers) =>
+  -- Start with no vote for any validator, then visit each vote in order of inclusion.
+  let best := signed.foldl (init := Vector.replicate size none) fun best (attestation, signers) =>
     signers.foldl (init := best) fun best index =>
-      match best.getD index.toNat none with
-      | some kept => if attestation.inclusionDelay < kept.inclusionDelay then
-          best.setIfInBounds index.toNat (some attestation) else best
-      | none => best.setIfInBounds index.toNat (some attestation)
+      match signerPosition? size index with
+      | some i =>
+        -- Only a strictly smaller delay replaces a vote, so the first one wins a tie.
+        best.set i.val (keepEarliest attestation best[i.val])
+      -- Both reward calculations have already read every signer, so only a direct call can miss.
+      | none => best
+  best.toArray
 
 /-- The part of an inclusion reward that goes to the attester, for some base reward and delay.
 
@@ -188,7 +202,7 @@ def addInclusionReward (state : BeaconState preset fork) (totalActiveBalance : G
     (earliest : Array (Option (PendingAttestation preset))) (rewards : Array Gwei)
     (index : ValidatorIndex) : Except TransitionError (Array Gwei) := do
   -- The attestation with the least inclusion delay among those the attester signed.
-  let some attestation := earliest.getD index.toNat none
+  let some (some attestation) := earliest[index.toNat]?
     | throw (.accessor (.indexOutOfRange index))
   let base ← liftAccessor (getBaseReward state totalActiveBalance index)
   -- The proposer that included it earns the proposer share of the base reward of the attester.

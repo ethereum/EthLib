@@ -736,6 +736,53 @@ theorem isInInactivityLeak_ok_iff {leak : Bool} :
 
 /-! ## The earliest inclusion of each signer -/
 
+/-- A vote replaces the previous one exactly when it has a smaller inclusion delay.
+
+With no previous vote, the new vote is always kept. -/
+theorem keepEarliest_eq_some_iff {vote chosen : PendingAttestation preset}
+    {previous : Option (PendingAttestation preset)} :
+    keepEarliest vote previous = some chosen ↔
+      (previous = some chosen ∧ chosen.inclusionDelay ≤ vote.inclusionDelay) ∨
+        (vote = chosen ∧
+          ∀ old, previous = some old → vote.inclusionDelay < old.inclusionDelay) := by
+  cases previous with
+  | none => simp [keepEarliest]
+  | some old =>
+    simp only [keepEarliest, Option.some.injEq, forall_eq']
+    by_cases earlier : vote.inclusionDelay < old.inclusionDelay
+    · simp [earlier]
+      rintro rfl later
+      exact absurd later (UInt64.not_le.mpr earlier)
+    · simp [earlier]
+      rintro rfl
+      exact UInt64.not_lt.mp earlier
+
+/-- A signer has a given registry position exactly when its index is that position. -/
+theorem signerPosition?_eq_some_iff {size : Nat} {index : ValidatorIndex} {i : Fin size} :
+    signerPosition? size index = some i ↔ index.toNat = i.val := by
+  unfold signerPosition?
+  split
+  · simp [Fin.ext_iff]
+  · have := i.isLt
+    simp only [reduceCtorEq, false_iff]
+    omega
+
+/-- The single pass visits exactly the signer positions in the registry, in order. -/
+theorem earliestInclusions_eq_foldl (size : Nat)
+    (signed : Array (PendingAttestation preset × List ValidatorIndex)) :
+    earliestInclusions size signed =
+      (signed.toList.foldl (init := Vector.replicate size none) fun best (attestation, signers) =>
+        (signers.filterMap (signerPosition? size)).foldl (init := best) fun best i =>
+          best.set i.val (keepEarliest attestation best[i.val])).toArray := by
+  unfold earliestInclusions
+  rw [← Array.foldl_toList]
+  simp only [List.foldl_filterMap]
+  congr 2
+  funext best pair
+  congr 1
+  funext best index
+  cases signerPosition? size index <;> rfl
+
 /-- The earliest inclusions have one entry for each validator.
 
 An entry that holds an attestation holds the attestation of one of the signed pairs. -/
@@ -745,38 +792,29 @@ theorem earliestInclusions_size_and_mem {size : Nat}
       ∀ (i : Nat) (a : PendingAttestation preset),
         (earliestInclusions size signed)[i]? = some (some a) →
           ∃ signers, (a, signers) ∈ signed.toList := by
-  let Inv (best : Array (Option (PendingAttestation preset))) : Prop :=
-    best.size = size ∧ ∀ (i : Nat) (a : PendingAttestation preset), best[i]? = some (some a) →
+  let Inv (best : Vector (Option (PendingAttestation preset)) size) : Prop :=
+    ∀ (i : Nat) (a : PendingAttestation preset), best[i]? = some (some a) →
       ∃ signers, (a, signers) ∈ signed.toList
-  suffices h : Inv (earliestInclusions size signed) from h
-  unfold earliestInclusions
-  rw [← Array.foldl_toList]
+  rw [earliestInclusions_eq_foldl]
+  refine ⟨Vector.size_toArray _, ?_⟩
+  simp only [Vector.getElem?_toArray]
   -- The start holds no attestation.
-  refine List.foldlRecOn (motive := Inv) _ _ ⟨by simp, fun i a found => ?_⟩ ?_
-  · rw [Array.getElem?_replicate] at found
+  refine List.foldlRecOn (motive := Inv) _ _ (fun i a found => ?_) ?_
+  · rw [Vector.getElem?_replicate] at found
     split at found <;> cases found
-  rintro best ⟨sized, kept⟩ ⟨attestation, signers⟩ pair
-  refine List.foldlRecOn (motive := Inv) signers _ ⟨sized, kept⟩
-    fun best ⟨sized, kept⟩ index _ => ?_
-  -- Each way of updating the entry of a signer keeps the size and the origin of the entries.
-  have put : ∀ i, Inv (best.setIfInBounds i (some attestation)) := by
-    intro i
-    refine ⟨by simpa using sized, fun j a found => ?_⟩
-    rw [Array.getElem?_setIfInBounds] at found
-    split at found
-    · split at found
-      · exact ⟨signers, by cases found; exact pair⟩
-      · cases found
-    · exact kept j a found
-  show Inv (match best.getD index.toNat none with
-    | some kept => if attestation.inclusionDelay < kept.inclusionDelay then
-        best.setIfInBounds index.toNat (some attestation) else best
-    | none => best.setIfInBounds index.toNat (some attestation))
-  split
-  · split
-    · exact put _
-    · exact ⟨sized, kept⟩
-  · exact put _
+  rintro best kept ⟨attestation, signers⟩ pair
+  refine List.foldlRecOn (motive := Inv) _ _ kept ?_
+  intro best kept index _ j a found
+  -- Only the signer can gain an entry, and only for this vote.
+  rw [Vector.getElem?_set] at found
+  split at found
+  · rename_i same
+    subst same
+    simp only [Option.some.injEq] at found
+    rcases keepEarliest_eq_some_iff.mp found with ⟨entry, _⟩ | ⟨rfl, _⟩
+    · exact kept _ _ (by rw [Vector.getElem?_eq_getElem index.isLt, entry])
+    · exact ⟨signers, pair⟩
+  · exact kept j a found
 
 /-! ## Balances after the rewards and penalties -/
 

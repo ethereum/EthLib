@@ -868,13 +868,6 @@ theorem addDelta_getD {deltas result : Array Gwei} {index : ValidatorIndex} {amo
     simpa using addDelta_getD_self computed
   · simp [addDelta_getD_of_ne computed (Ne.symm same), same]
 
-/-- The earliest inclusion kept after one more attestation: the old one, unless it is later. -/
-def keepEarliest (attestation : PendingAttestation preset) :
-    Option (PendingAttestation preset) → Option (PendingAttestation preset)
-  | some kept => if attestation.inclusionDelay < kept.inclusionDelay then some attestation
-      else some kept
-  | none => some attestation
-
 /-- Keeping the earliest of the same attestation twice keeps it once. -/
 private theorem keepEarliest_keepEarliest (attestation : PendingAttestation preset)
     (kept : Option (PendingAttestation preset)) :
@@ -886,51 +879,51 @@ private theorem keepEarliest_keepEarliest (attestation : PendingAttestation pres
     · simp [keepEarliest, earlier]
     · simp [keepEarliest, earlier]
 
+/-- The positions are exactly the in-range signers, with order and repetitions unchanged. -/
+private theorem signerPositions_map_val (size : Nat) (signers : List ValidatorIndex) :
+    (signers.filterMap (signerPosition? size)).map Fin.val =
+      (signers.map UInt64.toNat).filter (· < size) := by
+  induction signers with
+  | nil => rfl
+  | cons index rest ih =>
+    by_cases inside : index.toNat < size <;> simp [signerPosition?, inside, ih]
+
+/-- Reading the unslashed attesters checks every signer, including those that are slashed.
+
+If the check succeeds, every signer has a position in this registry. -/
+theorem signerPositions_map_val_of_unslashedAmong {signers : List (List ValidatorIndex)}
+    {attesters indices : List ValidatorIndex}
+    (checked : unslashedAmong state signers = .ok attesters) (listed : indices ∈ signers) :
+    (indices.filterMap (signerPosition? state.validators.data.size)).map Fin.val =
+      indices.map UInt64.toNat := by
+  rw [signerPositions_map_val, List.filter_eq_self]
+  intro i member
+  obtain ⟨index, signed, rfl⟩ := List.mem_map.mp member
+  -- The filter over the union reads the validator before deciding whether to keep it.
+  unfold unslashedAmong at checked
+  obtain ⟨_, tested⟩ := filterM_ok_of_mem checked index
+    (mem_sortedSet.mpr (List.mem_flatten.mpr ⟨indices, listed, signed⟩))
+  obtain ⟨validator, read, _⟩ := bind_ok_iff.mp tested
+  exact decide_eq_true (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp read)).choose
+
 /-- The signers of one attestation each keep the earlier of their inclusion and this one. -/
-private theorem foldl_signers_getElem? (attestation : PendingAttestation preset) (i : Nat) :
-    ∀ (signers : List ValidatorIndex) (best : Array (Option (PendingAttestation preset))),
-      (signers.foldl (init := best) fun best index =>
-          match best.getD index.toNat none with
-          | some kept => if attestation.inclusionDelay < kept.inclusionDelay then
-              best.setIfInBounds index.toNat (some attestation) else best
-          | none => best.setIfInBounds index.toNat (some attestation))[i]? =
-        if signers.any (·.toNat == i) then best[i]?.map (keepEarliest attestation) else best[i]?
-  | [], best => by simp
-  | index :: signers, best => by
-    rw [List.foldl_cons, foldl_signers_getElem? attestation i signers]
-    -- The step changes the entry of its own signer only, and keeps the earliest there.
-    have step : (match best.getD index.toNat none with
-        | some kept => if attestation.inclusionDelay < kept.inclusionDelay then
-            best.setIfInBounds index.toNat (some attestation) else best
-        | none => best.setIfInBounds index.toNat (some attestation))[i]? =
-        if index.toNat = i then best[i]?.map (keepEarliest attestation) else best[i]? := by
-      by_cases same : index.toNat = i
-      · subst same
-        rw [Array.getD_eq_getD_getElem?]
-        by_cases inside : index.toNat < best.size
-        · rw [Array.getElem?_eq_getElem inside, Option.getD_some]
-          cases found : best[index.toNat] with
-          | none => simp [keepEarliest, inside]
-          | some kept =>
-            by_cases earlier : attestation.inclusionDelay < kept.inclusionDelay
-            · simp [keepEarliest, earlier, inside]
-            · simp [keepEarliest, earlier, Array.getElem?_eq_getElem inside, found]
-        · have outside : best[index.toNat]? = none := Array.getElem?_eq_none (by omega)
-          simp [Nat.le_of_not_lt inside]
-      · simp only [same, ↓reduceIte]
-        split
-        · split <;> simp [same]
-        · simp [same]
-    rw [step]
-    by_cases same : index.toNat = i
-    · simp only [same, ↓reduceIte, List.any_cons, beq_self_eq_true, Bool.true_or]
-      split
-      · rw [Option.map_map]
-        congr 1
-        funext kept
-        exact keepEarliest_keepEarliest attestation kept
-      · rfl
-    · simp [same]
+private theorem foldl_signers_getElem (attestation : PendingAttestation preset) {size i : Nat}
+    (inside : i < size) (positions : List (Fin size))
+    (best : Vector (Option (PendingAttestation preset)) size) :
+    ((positions.foldl (init := best) fun best index =>
+      best.set index.val (keepEarliest attestation best[index.val]))[i]'inside) =
+      if i ∈ positions.map Fin.val then keepEarliest attestation best[i] else best[i] := by
+  induction positions generalizing best with
+  | nil => simp
+  | cons index positions ih =>
+    rw [List.foldl_cons, ih, Vector.getElem_set, List.map_cons]
+    simp only [List.mem_cons]
+    -- A repeated signer keeps this vote at most once.
+    by_cases same : index.val = i
+    · subst same
+      simp only [↓reduceIte, true_or, keepEarliest_keepEarliest]
+      split <;> rfl
+    · simp [same, Ne.symm same]
 
 /-- Keeping the earliest over a list of attestations of a given length, from none.
 
@@ -1024,6 +1017,34 @@ def attestationsListing (signed : List (PendingAttestation preset × List Valida
     (i : Nat) : List (PendingAttestation preset) :=
   (signed.filter fun pair => pair.2.any fun signer => signer.toNat == i).map Prod.fst
 
+/-- At each registry position, choose the first vote of least delay among those that list it. -/
+theorem earliestInclusions_eq (size : Nat)
+    (signed : Array (PendingAttestation preset × List ValidatorIndex)) :
+    earliestInclusions size signed = Array.ofFn fun i : Fin size =>
+      (attestationsListing signed.toList i.val).foldl
+        (fun kept attestation => keepEarliest attestation kept) none := by
+  rw [earliestInclusions_eq_foldl]
+  refine Array.ext (by simp) fun i inside _ => ?_
+  rw [Vector.getElem_toArray, Array.getElem_ofFn]
+  rw [Vector.size_toArray] at inside
+  -- At this position the pass sees just the votes signed by this validator, in order.
+  have entry (pairs : List (PendingAttestation preset × List ValidatorIndex))
+      (best : Vector (Option (PendingAttestation preset)) size) :
+      ((pairs.foldl (init := best) fun best (attestation, signers) =>
+          (signers.filterMap (signerPosition? size)).foldl (init := best) fun best j =>
+            best.set j.val (keepEarliest attestation best[j.val]))[i]'inside) =
+        (attestationsListing pairs i).foldl
+          (fun kept attestation => keepEarliest attestation kept) best[i] := by
+    induction pairs generalizing best with
+    | nil => simp [attestationsListing]
+    | cons pair pairs ih =>
+      obtain ⟨attestation, signers⟩ := pair
+      rw [List.foldl_cons, ih, foldl_signers_getElem, signerPositions_map_val]
+      simp only [List.mem_filter, List.mem_map, inside, decide_true, and_true,
+        attestationsListing, List.filter_cons, List.any_eq_true, beq_iff_eq]
+      split <;> rfl
+  rw [entry, Vector.getElem_replicate]
+
 /-- The earliest inclusion of a validator, among the signed attestations, in their order.
 
 A validator of the registry has none exactly when no attestation lists it as a signer.
@@ -1043,43 +1064,8 @@ theorem earliestInclusions_getD {size : Nat}
           earliest.inclusionDelay ≤ other.inclusionDelay) ∧
         ∀ k' (before : k' < k), earliest.inclusionDelay <
           (attestationsListing signed.toList i)[k'].inclusionDelay := by
-  -- The entry of the validator keeps the earliest over the attestations that list it.
-  have entry : ∀ (pairs : List (PendingAttestation preset × List ValidatorIndex))
-      (best : Array (Option (PendingAttestation preset))),
-      (pairs.foldl (init := best) fun best (attestation, signers) =>
-          signers.foldl (init := best) fun best index =>
-            match best.getD index.toNat none with
-            | some kept => if attestation.inclusionDelay < kept.inclusionDelay then
-                best.setIfInBounds index.toNat (some attestation) else best
-            | none => best.setIfInBounds index.toNat (some attestation))[i]? =
-        best[i]?.map fun kept => (attestationsListing pairs i).foldl
-          (fun kept attestation => keepEarliest attestation kept) kept := by
-    intro pairs
-    induction pairs with
-    | nil =>
-      intro best
-      simp [attestationsListing]
-    | cons pair pairs ih =>
-      intro best
-      obtain ⟨attestation, signers⟩ := pair
-      rw [List.foldl_cons, ih, foldl_signers_getElem?]
-      by_cases listed : signers.any (·.toNat == i)
-      · simp only [listed, ↓reduceIte, Option.map_map, attestationsListing, List.filter_cons,
-          List.map_cons, List.foldl_cons]
-        rfl
-      · simp only [listed, Bool.false_eq_true, ↓reduceIte, attestationsListing, List.filter_cons]
-  have kept : (earliestInclusions size signed)[i]? =
-      some ((attestationsListing signed.toList i).foldl
-        (fun kept attestation => keepEarliest attestation kept) none) := by
-    unfold earliestInclusions
-    rw [← Array.foldl_toList]
-    refine (entry signed.toList (Array.replicate size none)).trans ?_
-    simp [inside]
-  have found : (earliestInclusions size signed).getD i none =
-      (attestationsListing signed.toList i).foldl
-        (fun kept attestation => keepEarliest attestation kept) none := by
-    rw [Array.getD_eq_getD_getElem?, kept, Option.getD_some]
-  rw [found]
+  rw [earliestInclusions_eq, Array.getD_eq_getD_getElem?, Array.getElem?_ofFn,
+    dite_eq_left inside, Option.getD_some]
   obtain ⟨empty, chosen⟩ := foldl_keepEarliest
     (attestationsListing signed.toList i)
   refine ⟨empty.trans ?_, chosen⟩
@@ -1130,7 +1116,8 @@ theorem addInclusionReward_getD {total : Gwei}
     obtain ⟨nonzero, rfl⟩ := inclusionAttesterReward_ok_iff.mp restOk
     have shareLe : (proposerReward preset base).toNat ≤ base.toNat := by
       rw [proposerReward, UInt64.toNat_div]; exact Nat.div_le_self _ _
-    refine ⟨attestation, base, found, baseOk, nonzero, fun j => ?_⟩
+    refine ⟨attestation, base, by rw [Array.getD_eq_getD_getElem?, found]; rfl, baseOk,
+      nonzero, fun j => ?_⟩
     rw [addDelta_getD added, addDelta_getD raisedOk, UInt64.toNat_div,
       UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe), proposerReward,
       UInt64.toNat_div, Nat.add_assoc]

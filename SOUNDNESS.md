@@ -10257,6 +10257,13 @@ No theorem says the same of the ideal rewards.
 `rewardEntry_ok_iff` and `applyDeltas_eq_ok_iff` (`Consensus/Proofs/Transition/EpochRewards.lean`) give the exact conditions for reading an entry and applying both amounts to a balance.
 Before Altair the transition adds four arrays of amounts at each position of the registry, as the source does.
 `sumDeltas_size` (`Consensus/Proofs/Transition/RewardDeltas.lean`) shows that a sum succeeds only when each array has an entry at each of those positions.
+
+Before Altair the transition and the API compute inclusion rewards from the matching source votes of the previous epoch.
+`signerPositions_map_val_of_unslashedAmong` shows that the check for slashed validators verifies the registry position of every signer, even one that is slashed.
+`earliestInclusions_eq` gives the table of votes that both calculations use.
+`earliestInclusions_getD` shows that each entry holds the first vote of least inclusion delay that the validator signed.
+The entry is empty exactly when the validator signed none of these votes.
+
 `attestationRewards_parts_of_altair` and `attestationRewards_parts_of_lt_altair` show that each part is the reward minus the penalty of the deltas of its kind.
 Before Altair the inclusion part is the attester's own reward; `attesterInclusionRewards_split` shows that the inclusion deltas are those parts plus the proposer shares, and `attestationRewards_inclusionDelay_le_of_lt_altair` that the part is at most the deltas.
 `attestationRewards_sum_of_altair` and `attestationRewards_sum_of_lt_altair` show that the parts add up to what the transition applies; before Altair the inclusion deltas take the place of the inclusion part.

@@ -153,7 +153,7 @@ def attesterInclusionRewards (state : BeaconState preset fork) (before : fork < 
   -- For each attester, the first of its attestations with the least inclusion delay.
   let earliest := earliestInclusions size (attestations.zip signers.toArray)
   attesters.foldlM (init := Array.replicate size 0) fun rewards index => do
-    let some attestation := earliest.getD index.toNat none
+    let some (some attestation) := earliest[index.toNat]?
       | throw (.accessor (.indexOutOfRange index))
     let base ← liftAccessor (getBaseReward state total index)
     -- The attester's own part: (b - p) / d rounded down, with b its base reward and d that delay.
