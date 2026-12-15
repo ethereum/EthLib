@@ -4682,6 +4682,7 @@ Not yet released.
   The proofs split the same way and replace `Execution/Proofs/Blocks/Validate.lean`: `validateBlockSize_eq_ok_iff` moves to `Execution/Proofs/Blocks/Size.lean`, the `BlockError.code_*` theorems to `Execution/Proofs/Blocks/Errors.lean`, and the header theorems to `Execution/Proofs/Blocks/Validity.lean`.
   None of them imports `Execution/Proofs/Blocks/Receipt.lean`, so a caller that used it through the old module imports it directly.
   Other names keep their namespace, and no other definition, statement, error code or message changes.
+
 - In Lean, 23 execution error types derive their message form with `deriving ErrorRepr` (new, `Execution/ErrorFormat.lean`), in place of a hand-written `Repr` instance ([#6407](https://github.com/ethereum/EthLib/pull/6407)).
   Every message stays the same, byte for byte, and each instance keeps its name, such as `instReprEvmError`.
   The handler names each explicit argument after its field, except a nested error.
