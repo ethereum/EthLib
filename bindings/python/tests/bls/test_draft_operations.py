@@ -180,6 +180,18 @@ def test_aggregate_verify_key_and_its_negation() -> None:
     assert bls.aggregate_verify(keys, messages, signature)
 
 
+def test_fast_aggregate_verify_key_and_its_negation() -> None:
+    # §3.3.4 sums the keys to the identity, and step 4 of CoreVerify (§2.7) runs KeyValidate.
+    # KeyValidate (§2.5) rejects the identity, where AggregateVerify validates each key alone.
+    pk = BLSPubkey(fixtures.sk_to_pk(fixtures.PRIVKEYS[0]))
+    keys = [pk, G1_to_pubkey(neg(pubkey_to_G1(pk)))]
+    signature = fixtures.G2_POINT_AT_INFINITY
+    assert not RefBls.FastAggregateVerify(keys, fixtures.SAMPLE_MESSAGE, BLSSignature(signature))
+    assert not bls.fast_aggregate_verify(keys, fixtures.SAMPLE_MESSAGE, signature)
+    # With a key list that is not empty, the Ethereum wrapper gives the verdict of the draft.
+    assert not bls.eth_fast_aggregate_verify(keys, fixtures.SAMPLE_MESSAGE, signature)
+
+
 # Keys at the ends of the range [1, r - 1], beside the keys of the fixtures.
 KEYS = [1, 2, R - 1, *fixtures.PRIVKEYS]
 
