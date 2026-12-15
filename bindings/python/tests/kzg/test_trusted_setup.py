@@ -1,5 +1,6 @@
 """The embedded trusted setup matches the pinned file, lies in the subgroup, and its bases agree."""
 
+import os
 import re
 from pathlib import Path
 
@@ -132,12 +133,17 @@ def test_lagrange_matches_monomial_basis(degree: int) -> None:
 
 
 def test_monomial_pairing_powers() -> None:
-    # Every G2 monomial step and sampled G1 monomial steps share the same secret tau.
+    # Both lists of monomial powers use the same secret tau.
     g1 = points("g1MonomialHex")
     g2 = points("g2MonomialHex")
     for i in range(len(g2) - 1):
         assert bls.pairing(g1[0], g2[i + 1]) == bls.pairing(g1[1], g2[i]), f"g2[{i}]"
-    for i in (0, 1, 2, 63, 64, 511, 2047, 4094):
+    # KZG ceremony sequencer, Pairing Checks, Correct construction of G1 Powers.
+    # The weekly suite checks every step.
+    # Pull requests check a sample.
+    sample = (0, 1, 2, 63, 64, 511, 2047, 4094)
+    steps = range(len(g1) - 1) if os.environ.get("ETHLIB_SLOW_VECTORS") == "1" else sample
+    for i in steps:
         assert bls.pairing(g1[i], g2[1]) == bls.pairing(g1[i + 1], g2[0]), f"g1[{i}]"
 
 

@@ -12792,10 +12792,10 @@ The setup raises three separate assumptions, and each use of KZG relies on a dif
   No theorem proves that the bytes decode, or that the points lie in the prime-order subgroup.
   No theorem proves that the Lagrange points equal the inverse transform of the monomial points, or that the monomial points are powers of one secret.
   Compiled code checks decoding, subgroup membership, and that the Lagrange points match the monomial points.
-  It checks the powers of one secret only by sampled pairings.
   `bindings/python/tests/kzg/test_trusted_setup.py` checks that every point of `G1` and `G2` decodes and lies in the subgroup.
   It also checks that the Lagrange points commit to the matching monomial point, for 9 sampled degrees.
-  By pairing, it checks each step between consecutive `G2` powers, and 8 sampled steps between `G1` powers.
+  The pairing test checks all 64 steps between consecutive `G2` powers.
+  For `G1`, it checks 8 steps on pull requests and all 4095 steps in the weekly suite (`ETHLIB_SLOW_VECTORS=1`).
   `lake exe known-answers`, which CI runs, decodes `TrustedSetup.ofHex` directly on the compiled specification.
   It checks subgroup membership of every `G1` and `G2` point.
   It also checks that the 4096 Lagrange points are the inverse 4096-point DFT of the monomial points.
