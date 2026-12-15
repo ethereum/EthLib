@@ -1094,6 +1094,19 @@ theorem sampledColumnsAvailable_ok_iff {sources : BlockSources preset fork} {roo
       · rintro ⟨covers, _⟩
         exact absurd (covered.mpr covers) all
 
+/-- The sampled column check passes for any subset of a passing list.
+
+The configuration, source, root, and commitments are fixed. -/
+theorem sampledColumnsAvailable_ok_of_subset {sources : BlockSources preset fork} {root : Root}
+    {commitments : BlobKZGCommitments preset fork}
+    {smaller larger : List DataAvailability.ColumnIndex} (subset : smaller ⊆ larger)
+    (available : sampledColumnsAvailable config sources root commitments larger = .ok true) :
+    sampledColumnsAvailable config sources root commitments smaller = .ok true := by
+  obtain ⟨sidecars, found, covered, valid⟩ := sampledColumnsAvailable_ok_iff.mp available
+  refine sampledColumnsAvailable_ok_iff.mpr ⟨sidecars, found, ?_, ?_⟩
+  · exact covered.imp_right fun covers column member => covers column (subset member)
+  · exact fun sidecar member sampled => valid sidecar member (subset sampled)
+
 /-- A block with blobs whose sampled check passes has every sampled column, each valid.
 
 Each sampled column is among the columns that the source returns. -/
