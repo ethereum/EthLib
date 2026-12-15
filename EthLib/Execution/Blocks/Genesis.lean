@@ -125,7 +125,14 @@ def genesis (fork : Fork) (params : GenesisParams) (alloc : State) :
     Except BlockError (Block fork Transaction) := do
   -- `TRIE(L_S(sigma))` of the allocation, §4.1.
   let root ← (stateRoot keccak256 alloc).mapError .trie
-  -- The header, then no transaction, no ommer and, from Shapella, no withdrawal.
-  return ⟨← genesisHeader fork params root, [], [], fun _ => []⟩
+  return {
+    header := ← genesisHeader fork params root
+    -- Appendix I of the Yellow Paper: `B_T = ()`, no transaction.
+    transactions := []
+    -- Appendix I: `B_U = ()`, no ommer.
+    ommers := []
+    -- EIP-4895, from Shapella: the withdrawals, none at genesis.
+    withdrawals := fun _ => []
+  }
 
 end EthLib.Execution.Blocks
