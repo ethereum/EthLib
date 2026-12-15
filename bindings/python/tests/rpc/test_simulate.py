@@ -610,12 +610,9 @@ def _absent_override(override: Mapping[str, Any]) -> tuple[str, str]:
 
 @pytest.mark.parametrize("field", ["state", "stateDiff"])
 def test_zero_slots_create_no_account(field: str) -> None:
-    """A slot set to zero holds no storage, so an override of only zero slots leaves no account.
-
-    From Spurious Dragon, an override removes an account that it creates and leaves empty.
-    """
+    """An override of only zero slots at an address without an account leaves no account."""
     untouched = _absent_override({})
-    # The empty storage creates the account, and the override removes it again.
+    # From Spurious Dragon, an override removes an account that it creates and leaves empty.
     assert _absent_override({"state": {}}) == untouched
     assert _absent_override({field: {_slot(1): _slot(0), _slot(2): _slot(0)}}) == untouched
 

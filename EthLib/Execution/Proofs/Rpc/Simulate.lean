@@ -416,7 +416,8 @@ private theorem mem_of_getElem?_ofList {slots : List (Bytes32 × U256)} {k : Byt
     (h : (Std.ExtTreeMap.ofList slots compare)[k]? = some v) : (k, v) ∈ slots := by
   rw [Std.ExtTreeMap.ofList_eq_foldl] at h
   suffices ∀ (m : Std.ExtTreeMap Bytes32 U256),
-      (slots.foldl (fun acc p => acc.insert p.1 p.2) m)[k]? = some v → (k, v) ∈ slots ∨ m[k]? = some v
+      (slots.foldl (fun acc p => acc.insert p.1 p.2) m)[k]? = some v →
+        (k, v) ∈ slots ∨ m[k]? = some v
     from (this ∅ h).resolve_right (by simp)
   clear h
   induction slots with
@@ -433,14 +434,14 @@ private theorem mem_of_getElem?_ofList {slots : List (Bytes32 × U256)} {k : Byt
         exact .inl (by simp [← (by simpa using he : p.1 = k)])
       next => exact .inr hr
 
-/-- `state` stores no zero word: a slot set to zero is no entry of the storage. -/
+/-- `state` stores no zero word: a slot set to zero has no entry in the storage. -/
 theorem StorageOverride.apply_full_ne_zero (slots : List (Bytes32 × U256))
     (storage : Std.ExtTreeMap Bytes32 U256) (k : Bytes32) :
     ((StorageOverride.full slots).apply storage)[k]? ≠ some (0 : U256) := by
   simp only [StorageOverride.apply, State.BlockState.getElem?_applySlots]
   split <;> simp_all
 
-/-- `stateDiff` keeps a storage free of zero words: a slot set to zero leaves it. -/
+/-- `stateDiff` keeps a storage free of zero words: a slot set to zero has no entry. -/
 theorem StorageOverride.apply_diff_ne_zero (slots : List (Bytes32 × U256))
     {storage : Std.ExtTreeMap Bytes32 U256} (h : ∀ k : Bytes32, storage[k]? ≠ some (0 : U256))
     (k : Bytes32) : ((StorageOverride.diff slots).apply storage)[k]? ≠ some (0 : U256) := by

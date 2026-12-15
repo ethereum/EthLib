@@ -4670,8 +4670,9 @@ Not yet released.
   Migration: expect an override of only zero slots at an address without an account to leave no account there.
   In Lean, `StorageOverride.apply_full_ne_zero` and `StorageOverride.apply_diff_ne_zero` (new, `Execution/Proofs/Rpc/Simulate.lean`) state that `state` produces a storage free of zero words, and that `stateDiff` preserves one.
   `StorageOverride.getElem?_apply_full` and `StorageOverride.getElem?_apply_diff` (new, same file) give each slot after an override whose slots are named once.
-  `StorageOverride.apply_full_zero_slots` and `StorageOverride.apply_diff_zero_slots` (new, same file) state that an override whose writes are all zero leaves an empty storage, and `applyOverrides_mem_maps` (same file) is public.
-  `overrideState_zero_slots` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) states that from Spurious Dragon such an override, which leaves the account empty, creates no account.
+  `StorageOverride.apply_full_zero_slots` (new, same file) states that `state` with only zero writes leaves an empty storage, and `StorageOverride.apply_diff_zero_slots` (new) that `stateDiff` with only zero writes keeps an empty storage empty.
+  `applyOverrides_mem_maps` (same file) is public.
+  `overrideState_zero_slots` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) states that from Spurious Dragon such an override, which leaves the account empty, creates no account and no storage.
 
 - A GRAFT for a joined topic from a peer with a negative score adds the peer to no mesh ([#6372](https://github.com/ethereum/EthLib/pull/6372)).
   Under [gossipsub v1.1, "Score Thresholds"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds), the heartbeat prunes such a peer from the mesh.

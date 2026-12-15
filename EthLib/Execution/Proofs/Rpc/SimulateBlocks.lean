@@ -1323,11 +1323,9 @@ private theorem foldl_drops {α : Type} {a : Address} (F : State → Address × 
         · exact hl
       exact ih hl' _ (k0.trans h0) (k1.trans h1)
 
-/-- From Spurious Dragon, an override of only zero slots that leaves an account empty creates none.
+/-- From Spurious Dragon, an override of only zero slots creates no account and no storage.
 
-The address has no account before.
-
-A nonce, a balance or a code that the override sets is 0, 0 or a code with the empty hash.
+The address has no account before, and the override leaves the account empty.
 
 The slots come from `state`, or from `stateDiff` over an empty storage. -/
 theorem overrideState_zero_slots {fork : Fork} (hf : .spuriousDragon ≤ fork) {before : State}

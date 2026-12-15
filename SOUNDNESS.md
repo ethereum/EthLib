@@ -9221,6 +9221,12 @@ So each block of the request in a plan has a number and a time below `2^64` (`pl
 An account override sets each field that it gives, and keeps the others (`applyAccountOverride_nonce` and the lemmas after it).
 `stateDiff` keeps the slots that it does not name, and `state` clears them (`applyAccountOverride_stateDiff`, `applyAccountOverride_state`).
 The overrides of a block keep every account that they do not name (`applyOverrides_not_mem`), and act on each account they name as its override alone (`applyOverrides_mem`).
+A slot that an override sets to zero has no entry, since a slot never written reads 0.
+Hence `state` stores no zero word, and `stateDiff` keeps a storage free of zero words (`StorageOverride.apply_full_ne_zero`, `StorageOverride.apply_diff_ne_zero`).
+With each slot named once, `state` and `stateDiff` give the word of every slot, with no entry for a zero word (`StorageOverride.getElem?_apply_full`, `StorageOverride.getElem?_apply_diff`).
+From Spurious Dragon, an override of only zero slots that leaves an account empty creates no account and no storage at an address without an account (`overrideState_zero_slots`, `Proofs/Rpc/SimulateBlocks.lean`).
+The slots come from `state`, or from `stateDiff` over an empty storage.
+A nonce or a balance that the override sets must be 0, and a code must have the hash of the empty code.
 A call fills its defaults: its type, its nonce, its gas and the zero address as sender.
 Filling them keeps every field that the call gives, and changes no other field (`GenericTransaction.withDefaults_type` and the lemmas after it).
 The nonce is that of the sender after the earlier calls, and the gas is what the block has left.
@@ -9244,12 +9250,6 @@ Unless that rule is lifted, a transaction pays for its gas at the base fee of it
 Once it is, a transaction whose fee cap is 0 pays at a base fee of 0 (`paidBaseFee_of_zeroFee`).
 The check of the base fee, the purchase of the gas and the settlement read that base fee, by definition.
 The base fee of the block, which BASEFEE reads, stays unchanged, since the block environment is not modified.
-
-An override that sets a storage slot to zero leaves no entry for the slot, since a slot never written reads 0.
-So `state` stores no zero word, and `stateDiff` keeps a storage free of zero words (`StorageOverride.apply_full_ne_zero`, `StorageOverride.apply_diff_ne_zero`).
-With each slot named once, a slot that `state` or `stateDiff` sets to zero has no entry, whatever the storage before (`StorageOverride.getElem?_apply_full`, `StorageOverride.getElem?_apply_diff`).
-From Spurious Dragon, an override of only zero slots that leaves an account empty creates no account at an address without one (`overrideState_zero_slots`, `Proofs/Rpc/SimulateBlocks.lean`).
-The theorem asks for `state`, or for `stateDiff` over an empty storage, and for a nonce, a balance and a code that are 0, 0 and empty when set.
 
 Block times strictly increase, and a block without a time comes a block time after the block before it, as the notes and the [schema of the time](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml#L116-L119) say.
 The block time is 12 seconds by default, that of Mainnet.
