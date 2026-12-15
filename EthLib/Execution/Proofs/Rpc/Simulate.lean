@@ -484,11 +484,6 @@ theorem StorageOverride.apply_full_zero_slots {slots : List (Bytes32 × U256)}
   next v hv => simpa using hz _ (mem_of_getElem?_ofList hv)
   next => simp
 
-/-- `stateDiff` with only zero slots keeps the empty storage empty. -/
-theorem StorageOverride.apply_diff_zero_slots {slots : List (Bytes32 × U256)}
-    (hz : ∀ p ∈ slots, p.2 = 0) : (StorageOverride.diff slots).apply ∅ = ∅ :=
-  StorageOverride.apply_full_zero_slots hz ∅
-
 /-- The account at an address, the empty account when there is none. -/
 abbrev accountAt (s : State) (a : Address) : Account :=
   (s.getAccountOptional a).getD EMPTY_ACCOUNT
@@ -618,7 +613,7 @@ private theorem applyOverrides_not_mem_maps (s : State)
 
 /-- The overrides of a block act on the account and the storage of each address they name.
 
-They act as the override of that address alone. -/
+They act as the override of that address alone, when they name each address once. -/
 theorem applyOverrides_mem_maps (s : State)
     {overrides : List (Address × AccountOverride)}
     (hnodup : (overrides.map (·.1)).Nodup) {a : Address} {o : AccountOverride}

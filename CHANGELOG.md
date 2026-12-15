@@ -4670,7 +4670,7 @@ Not yet released.
   Migration: expect an override of only zero slots at an address without an account to leave no account there.
   In Lean, `StorageOverride.apply_full_ne_zero` and `StorageOverride.apply_diff_ne_zero` (new, `Execution/Proofs/Rpc/Simulate.lean`) state that `state` produces a storage free of zero words, and that `stateDiff` preserves one.
   `StorageOverride.getElem?_apply_full` and `StorageOverride.getElem?_apply_diff` (new, same file) give each slot after an override whose slots are named once.
-  `StorageOverride.apply_full_zero_slots` (new, same file) states that `state` with only zero writes leaves an empty storage, and `StorageOverride.apply_diff_zero_slots` (new) that `stateDiff` with only zero writes keeps an empty storage empty.
+  `StorageOverride.apply_full_zero_slots` (new, same file) states that `state` with only zero writes leaves an empty storage.
   `applyOverrides_mem_maps` (same file) is public.
   `overrideState_zero_slots` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) states that from Spurious Dragon such an override, which leaves the account empty, creates no account and no storage.
 

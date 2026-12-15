@@ -1343,7 +1343,8 @@ theorem overrideState_zero_slots {fork : Fork} (hf : .spuriousDragon ≤ fork) {
       ∃ st, o.storage = some st ∧ st.apply (before.storage.getD a ∅) = ∅ := by
     rcases hs with h | ⟨h, he⟩
     · exact ⟨_, h, StorageOverride.apply_full_zero_slots hz _⟩
-    · exact ⟨_, h, by rw [he]; exact StorageOverride.apply_diff_zero_slots hz⟩
+    -- Over the empty storage, `stateDiff` writes as `state` does.
+    · exact ⟨_, h, by rw [he]; exact StorageOverride.apply_full_zero_slots hz ∅⟩
   have hchg : o.changesState = true := by simp [AccountOverride.changesState, hst]
   obtain ⟨m0, m1⟩ := applyOverrides_mem_maps before hnodup hmem
   have h0 : (applyOverrides before overrides).accounts[a]? = some EMPTY_ACCOUNT := by
