@@ -84,6 +84,25 @@ class Readers(unittest.TestCase):
             "return call_pyvalue_export(eth_result(arg), args, 1, ERROR);",
             "lean_object* x = eth_result(arg); lean_object* y = x;",
             "void f() { lean_object* x = eth_result(arg); } void g() { except_into_flag(x); }",
+            "lean_object* x = eth_result(arg) ? p : q; return except_into_pyint(x, ERROR);",
+            "lean_object* x = eth_result(arg), *y = p; return except_into_pyint(x, ERROR);",
+            "lean_object* (*fp)(lean_object*) = eth_result; return except_into_pyint(fp(x), E);",
+            "return other_caller(eth_result, args, 1, ERROR);",
+            "x = eth_result",
         ):
             with self.subTest(source=source):
                 self.assertEqual(readers(source), [("eth_result", "")])
+
+    def test_alias_of_a_read_local_is_reported(self):
+        self.assertEqual(
+            readers("""
+                lean_object* r = eth_number(data);
+                if (a) return except_into_pyint(r, ERROR);
+                lean_object* s = r;
+                return except_into_pybytes(s, ERROR);
+                """),
+            [("eth_number", "except_into_pyint"), ("eth_number", "")],
+        )
+
+    def test_other_names_are_not_exports(self):
+        self.assertEqual(readers("return except_into_pyint(ethash_x(data), ERROR);"), [])

@@ -317,21 +317,23 @@ def failureType : Expr := mkApp2 (mkConst ``Prod [0, 0]) (mkConst ``UInt32) (mkC
 
 /-- Check the result type of a Lean export against the C function that reads it. -/
 def checkReader (symbol reader : String) (actual : Expr) : MetaM Unit := do
-  let result := mkApp2 (mkConst ``Except [0, 0]) failureType
-  let values := match reader with
-    | "except_into_pybytes" | "except_into_buffer" => [``ByteArray]
-    | "except_into_pyint" => [``UInt64]
+  let result (value : Name) := mkApp2 (mkConst ``Except [0, 0]) failureType (mkConst value)
+  let expected := match reader with
+    | "except_into_pybytes" | "except_into_buffer" => [result ``ByteArray]
+    | "except_into_pyint" => [result ``UInt64]
     -- Both Bool and UInt8 pass their value to lean_unbox as a scalar.
-    | "except_into_pybool" | "except_into_flag" => [``Bool, ``UInt8]
-    | "except_into_pyitem" => [`EthLib.Serialization.Rlp.Item]
-    | "except_into_pyvalue" | "call_pyvalue_export" => [`EthLib.Exports.PyValue]
+    | "except_into_pybool" | "except_into_flag" => [result ``Bool, result ``UInt8]
+    | "except_into_pyitem" => [result `EthLib.Serialization.Rlp.Item]
+    | "except_into_pyvalue" | "call_pyvalue_export" => [result `EthLib.Exports.PyValue]
+    -- These read the value of a total export directly.
+    | "pybytes_of_bytearray" | "lean_sarray_cptr" | "lean_sarray_size" => [mkConst ``ByteArray]
+    | "lean_string_cstr" => [mkConst ``String]
     | _ => []
-  if values.isEmpty then
+  if expected.isEmpty then
     -- A total export needs no reader of an Except, but an unknown use cannot hide one.
     if (← whnf actual).isAppOf ``Except then
       throwError "{symbol} returns {actual} but has no known C result reader"
     return
-  let expected := values.map fun name => result (mkConst name)
   unless ← expected.anyM (isDefEq actual) do
     let choices := MessageData.joinSep (expected.map toMessageData) " or "
     throwError "{symbol} returns {actual}, but {reader} expects {choices}"
@@ -351,7 +353,13 @@ def checkReaders (uses : List (String × String)) : MetaM Unit := do
   for (symbol, reader) in uses do
     let some name := symbols[symbol]? | throwError "no Lean export for C symbol {symbol}"
     let info ← getConstInfo name
-    forallTelescope info.type fun _ actual => checkReader symbol reader actual
+    forallTelescope info.type fun params actual => do
+      -- The generic converter calls the export on one Python value.
+      if reader == "call_pyvalue_export" then
+        let value := mkConst `EthLib.Exports.PyValue
+        unless params.size == 1 && (← isDefEq (← inferType params[0]!) value) do
+          throwError "{symbol} has type {info.type}, but {reader} passes one {value}"
+      checkReader symbol reader actual
 
 /-- Read the C uses of exported symbols, with the same lexer as the soundness checks. -/
 def cReaders : IO (List (String × String)) := do

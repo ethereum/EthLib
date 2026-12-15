@@ -57,6 +57,26 @@ run_meta do
 
 abbrev Result (α : Type) := Except (UInt32 × String) α
 
+-- Stand-ins for two types of the library, which this test does not import.
+inductive _root_.EthLib.Exports.PyValue where
+  | none
+
+inductive _root_.EthLib.Serialization.Rlp.Item where
+  | bytes (data : ByteArray)
+
+@[export eth_test_value]
+def valueExport (value : EthLib.Exports.PyValue) : Result EthLib.Exports.PyValue := pure value
+
+@[export eth_test_bytes_value]
+def bytesValueExport (_ : ByteArray) : Result EthLib.Exports.PyValue := pure .none
+
+@[export eth_test_pair_value]
+def pairValueExport (value _ : EthLib.Exports.PyValue) : Result EthLib.Exports.PyValue :=
+  pure value
+
+@[export eth_test_digest]
+def digestExport (data : ByteArray) : ByteArray := data
+
 @[export eth_test_length]
 def lengthExport (data : ByteArray) : Result UInt64 := pure data.size.toUInt64
 
@@ -73,6 +93,15 @@ run_meta do
   rejects "no uses of Lean exports" (checkReaders [])
   rejects "no known C result reader" (checkReaders [(buffer.1, "")])
   rejects "no Lean export" (checkReaders [("eth_test_absent", size.2)])
+  -- The generic converter also needs the export to take one Python value.
+  checkReaders [("eth_test_value", "call_pyvalue_export")]
+  rejects "but call_pyvalue_export passes one"
+    (checkReaders [("eth_test_bytes_value", "call_pyvalue_export")])
+  rejects "but call_pyvalue_export passes one"
+    (checkReaders [("eth_test_pair_value", "call_pyvalue_export")])
+  -- A total export may meet a reader that the check does not know, but a fallible one may not.
+  checkReaders [("eth_test_digest", "lean_dec"), ("eth_test_digest", "lean_sarray_size")]
+  rejects "no known C result reader" (checkReaders [(buffer.1, "lean_dec")])
 
 run_meta do
   let result (value : Name) := mkApp (mkConst ``Result) (mkConst value)
@@ -85,6 +114,19 @@ run_meta do
   -- A total export has no success field to read.
   rejects "but except_into_pybytes expects"
     (checkReader "digest" "except_into_pybytes" (mkConst ``ByteArray))
+  -- Each other reader of a result rejects a value of another type.
+  for reader in ["except_into_pybytes", "except_into_buffer", "except_into_pyitem",
+      "except_into_pyvalue", "call_pyvalue_export"] do
+    rejects s!"but {reader} expects" (checkReader "word" reader (result ``UInt64))
+  checkReader "item" "except_into_pyitem" (result `EthLib.Serialization.Rlp.Item)
+  checkReader "value" "except_into_pyvalue" (result `EthLib.Exports.PyValue)
+  -- The readers of a total export take its value, not a result.
+  for reader in ["pybytes_of_bytearray", "lean_sarray_cptr", "lean_sarray_size"] do
+    checkReader "digest" reader (mkConst ``ByteArray)
+    rejects s!"but {reader} expects" (checkReader "digest" reader (result ``ByteArray))
+  checkReader "hex" "lean_string_cstr" (mkConst ``String)
+  rejects "but lean_string_cstr expects"
+    (checkReader "hex" "lean_string_cstr" (mkConst ``ByteArray))
   -- A different error type is wrong even when the success type agrees.
   let other := mkApp2 (mkConst ``Except [0, 0]) (mkConst ``String) (mkConst ``UInt64)
   rejects "but except_into_pyint expects" (checkReader "word" "except_into_pyint" other)

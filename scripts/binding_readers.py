@@ -2,11 +2,8 @@
 
 import json
 import re
-from pathlib import Path
 
-from soundness_facts import c_without_declarations
-
-ROOT = Path(__file__).resolve().parent.parent
+from soundness_facts import ROOT, c_without_declarations
 
 
 def _end(tokens: list[str], start: int) -> int:
@@ -58,7 +55,7 @@ def _uses(tokens: list[str], pos: int) -> list[str]:
 
 def readers(source: str) -> list[tuple[str, str]]:
     """The export and the reader at every use, including repeats and unrecognised uses."""
-    # Sentinels keep a name at the edge of a fragment separate from the opposite edge.
+    # Empty sentinels keep the look back and the look ahead of a name at an edge inside the list.
     tokens = ["", "", *re.findall(r"\w+|\S", c_without_declarations(source)), ""]
     return [
         (word, reader)
