@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1450 | 83 |
-| altair | 1469 | 84 |
-| bellatrix | 1478 | 84 |
-| shapella | 1488 | 84 |
-| dencun | 1501 | 84 |
-| pectra | 1526 | 84 |
-| fusaka | 1533 | 84 |
-| glamsterdam | 1651 | 89 |
-| hegota | 1635 | 88 |
+| phase0 | 1452 | 86 |
+| altair | 1471 | 87 |
+| bellatrix | 1480 | 87 |
+| shapella | 1490 | 87 |
+| dencun | 1503 | 87 |
+| pectra | 1528 | 87 |
+| fusaka | 1535 | 87 |
+| glamsterdam | 1653 | 92 |
+| hegota | 1637 | 91 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -10275,6 +10275,12 @@ The Python suite (`bindings/python/tests/consensus/test_beacon_api_rewards.py`) 
 It takes each state to the last slot of its epoch, and checks each part of each validator against EthLib's deltas of its kind, which the rewards vectors check, on the state after justification and the inactivity scores.
 It checks that a validator that earned a reward for every vote gets the ideal parts of its effective balance, and code 400 and 404, including a state that is not at the last slot of its epoch.
 Before Altair it checks the inclusion part only as at most the ideal one, so the ideal inclusion part rests on `idealRewardsOf_parts_of_lt_altair` and `attestationRewards_ideal_of_lt_altair`.
+
+Before Altair the transition and the API compute inclusion rewards from the matching source votes of the previous epoch.
+`getPendingAttestingIndices_lt` (`Consensus/Proofs/Transition/EpochJustification.lean`) shows that every signer of these votes is in the registry.
+`earliestInclusions_eq` (`Consensus/Proofs/Transition/RewardDeltas.lean`) gives the table of votes that both calculations use.
+`earliestInclusions_getD` shows that each entry holds the first vote of least inclusion delay that the validator signed.
+The entry is empty exactly when the validator signed none of these votes.
 
 The sync committee rewards of a block are in the same module, read from the state that the sync aggregate step of the block reads.
 `syncCommitteeRewards_reward` shows that the reward of a member is the sum over its seats of the participant reward that the transition computes, counted for a seat that signed and against a seat that did not.

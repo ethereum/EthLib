@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the table of earliest inclusions behind the rewards before Altair skips signers outside the registry by a separate case ([#6389](https://github.com/ethereum/EthLib/pull/6389)).
+  The three definitions that build and read the table change, but not their results.
+  `earliestInclusions_eq` (new, `Consensus/Proofs/Transition/RewardDeltas.lean`) gives the whole table of votes that determine those rewards.
+  `keepEarliest_eq_some_iff` and `signerPosition?_eq_some_iff` (new, `Consensus/Proofs/Transition/EpochRewards.lean`) describe one step of the table, and `earliestInclusions_eq_foldl` (new, same file) the whole pass.
+  `keepEarliest` moves to `Consensus/Transition/EpochRewards.lean` and still keeps the first vote on a tie.
+  No existing public statement changes.
+
 - In Lean, a fork choice that adds the sampling columns of a node gets a valid sidecar for each of them ([#6388](https://github.com/ethereum/EthLib/pull/6388)).
   This holds when it accepts a block or a payload with blobs.
   `Consensus/Proofs/ForkChoice/Sampling.lean`: `Store.onBlock_sampling_of_withSampling` (new) proves this for a new Fulu block with blobs.

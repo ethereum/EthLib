@@ -101,3 +101,6 @@ EthLib.Consensus.rewardEntry EthLib.Consensus.rewardEntry_ok_iff
 EthLib.Consensus.applyDeltas EthLib.Consensus.applyDeltas_eq_ok_iff
 EthLib.Consensus.BeaconApi.netDelta EthLib.Consensus.BeaconApi.netDelta_ok_iff
 EthLib.Consensus.BeaconApi.balanceRise EthLib.Consensus.BeaconApi.balanceRise_ok_iff
+EthLib.Consensus.earliestInclusions EthLib.Consensus.earliestInclusions_eq
+EthLib.Consensus.keepEarliest EthLib.Consensus.keepEarliest_eq_some_iff
+EthLib.Consensus.signerPosition? EthLib.Consensus.signerPosition?_eq_some_iff
