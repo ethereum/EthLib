@@ -1,4 +1,4 @@
-"""Every legacy blockchain test from Frontier to London, through the runners of EthLib."""
+"""Every legacy blockchain test from Frontier to Cancun, through the runners of EthLib."""
 
 from pathlib import Path
 

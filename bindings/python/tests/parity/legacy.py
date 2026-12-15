@@ -1,8 +1,8 @@
-"""The runners of the legacy blockchain tests of ethereum/legacytests, from Frontier to London."""
+"""The runners of the legacy blockchain tests of ethereum/legacytests, from Frontier to Cancun."""
 
 import re
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -23,10 +23,39 @@ from raising import raises
 from rlp_items import as_bytes, as_int, as_list
 from state.test_dao_fork import DAO_ACCOUNTS, DAO_RECOVERY
 
-from .catalogue import LEGACY_FORKS, Case
+from .block_exceptions import names_block_error
+from .catalogue import LEGACY_FORKS, PROOF_OF_STAKE_FORKS, Case
 
-# The block from which a transition network runs its second fork.
+# The forks of the legacy networks, in the order in which they activate.
+FORK_ORDER = (
+    "frontier",
+    "homestead",
+    "daoFork",
+    "tangerineWhistle",
+    "spuriousDragon",
+    "byzantium",
+    "constantinople",
+    "petersburg",
+    "istanbul",
+    "berlin",
+    "london",
+    "paris",
+    "shapella",
+    "dencun",
+)
+
+# The block from which a transition network to a fork before Shanghai runs its second fork.
 TRANSITION_BLOCK = 5
+
+# The forks that activate at a time, and the time from which a transition network runs them.
+TIME_FORKS = ("shapella", "dencun")
+TRANSITION_TIME = 15_000
+
+# The number of fields of a header at each fork from London on, and 15 before London.
+HEADER_FIELD_COUNTS = {"london": 16, "paris": 16, "shapella": 17, "dencun": 20}
+
+# The number of parts of a block from Shanghai on, which adds the withdrawals, and 3 before.
+BLOCK_PART_COUNTS = {"shapella": 4, "dencun": 4}
 
 # The most recent blocks that the ommer check reads: the parent of a block and six before it.
 RECENT_BLOCKS = 7
@@ -71,6 +100,11 @@ HEADER_CODES = {
     "1559BlockImportImpossible_BaseFeeWrong": {205},
     "3675PoSBlockRejected": {215},
     "InvalidBlockNonce": {216},
+    # From Paris, a header has a difficulty of 0 and the ommers hash of the empty list (EIP-3675).
+    "PostParisDifficultyIsNot0": {209},
+    "PostParisUncleHashIsNotEmpty": {211},
+    # The name of a header at Paris that keeps the difficulty or the ommers of a London header.
+    "3675PreParis1559BlockRejected": {209, 211},
 }
 
 # The exception of a block in the first ten blocks of the DAO Fork without its extra data.
@@ -107,6 +141,11 @@ NOT_IN_HEADER = {
     # An ommer in the header form of the other side of the London transition.
     "BlockException.IMPORT_IMPOSSIBLE_LONDON_WRONG_PARENT",
     "BlockException.IMPORT_IMPOSSIBLE_LEGACY_WRONG_PARENT",
+    # The withdrawals of the body, whose root or encoding is wrong.
+    "InvalidWithdrawals",
+    "RLP_ExpectedAsList",
+    "BlockException.RLP_STRUCTURES_ENCODING",
+    "BlockException.RLP_INVALID_FIELD_OVERFLOW_64",
 }
 
 
@@ -157,21 +196,49 @@ def receipts(entry: dict[str, JsonValue]) -> list[dict[str, JsonValue]] | None:
     return None if found is None else [as_object(receipt) for receipt in as_json_list(found)]
 
 
-def fork_at(network: str, number: int) -> str:
-    """The fork of a network at a block number."""
-    forks = LEGACY_FORKS[network]
-    return forks[-1] if number >= TRANSITION_BLOCK else forks[0]
+def active_fork(activations: Sequence[tuple[str, str, int]], header: list[Item]) -> str:
+    """The fork of a header: the last one whose activation its number or its time reached."""
+    # An activation at 0 holds for every header; a later one reads the number (8) or the time (11).
+    return [
+        fork
+        for fork, kind, start in activations
+        if start == 0 or as_int(header[8 if kind == "block" else 11]) >= start
+    ][-1]
+
+
+def fork_at(network: str, header: list[Item]) -> str:
+    """The fork of a network at a header."""
+    return active_fork(_activations(network), header)
 
 
 def chain_forks(network: str) -> list[tuple[str, int]]:
-    """The forks of a network, each with its first block."""
+    """The forks of a network with their first blocks; a fork at a later time raises ValueError."""
+    *_, (last, kind, start) = _activations(network)
+    if kind == "time" and start > 0:
+        raise ValueError(f"{network} activates {last} at time {start}, expected a block or time 0")
     forks = LEGACY_FORKS[network]
     return [(forks[0], 0)] + [(fork, TRANSITION_BLOCK) for fork in forks[1:]]
 
 
 def header_fields(fork: str) -> int:
-    """The number of fields of a header at a fork from Frontier to London."""
-    return 16 if fork == "london" else 15
+    """The number of fields of a header at a fork from Frontier to Cancun."""
+    return HEADER_FIELD_COUNTS.get(fork, 15)
+
+
+def _activations(network: str) -> list[tuple[str, str, int]]:
+    """Each fork of a network that EthLib activates, with its kind and its first block or time."""
+    first, *second = LEGACY_FORKS[network]
+    # The DAO Fork runs only as the second fork of its transition network.
+    forks = [fork for fork in FORK_ORDER if fork != "daoFork"]
+    activations = [
+        (fork, "time" if fork in TIME_FORKS else "block", 0)
+        for fork in forks[: forks.index(first) + 1]
+    ]
+    activations += [
+        (fork, "time", TRANSITION_TIME) if fork in TIME_FORKS else (fork, "block", TRANSITION_BLOCK)
+        for fork in second
+    ]
+    return activations
 
 
 def exception(network: str, entry: dict[str, JsonValue]) -> str | None:
@@ -184,7 +251,14 @@ def exception(network: str, entry: dict[str, JsonValue]) -> str | None:
 
 def rejects_transaction(name: str) -> bool:
     """Whether an exception rejects a transaction of the block, which the header never shows."""
-    return name.startswith(("TR_", "TransactionException."))
+    return name.startswith(("TR_", "TransactionException.", "SenderNotEOA"))
+
+
+def in_header(expected: str) -> bool:
+    """Whether an exception can name an error of a header: not when it names only other checks."""
+    return not all(
+        name in NOT_IN_HEADER or rejects_transaction(name) for name in expected.split("|")
+    )
 
 
 def sealed(test: dict[str, JsonValue]) -> bool:
@@ -265,10 +339,10 @@ def run_headers(root: Path, case: Case) -> None:
     for data, entry in _entries(test):
         expected = None if entry is None else exception(network, entry)
         fields = as_list(rlp.decode(data), 0)
-        fork = fork_at(network, _number(fields))
+        fork = fork_at(network, fields)
         header = rlp.encode(fields)
         if len(fields) != header_fields(fork):
-            # A header in the form of another fork decodes at no fork that its number runs.
+            # A header in the form of another fork decodes at no fork that its number or time runs.
             assert expected is not None
             with raises(
                 BlockError,
@@ -286,7 +360,7 @@ def run_headers(root: Path, case: Case) -> None:
         parent = chain.get(block.parent_hash)
         if expected in UNKNOWN_PARENT:
             assert parent is None, block.hash
-        elif expected is None or expected in NOT_IN_HEADER or rejects_transaction(expected):
+        elif expected is None or not in_header(expected):
             assert parent is not None, block.hash
             check(parent.fork, block.fork, parent.header, block.header)
             if expected is None:
@@ -320,19 +394,6 @@ OMMER_CODES = {
 # The block reward before Byzantium, from Byzantium, and from Constantinople, in wei.
 ETHER = 10**18
 BLOCK_REWARDS = (("constantinople", 2 * ETHER), ("byzantium", 3 * ETHER), ("frontier", 5 * ETHER))
-FORK_ORDER = (
-    "frontier",
-    "homestead",
-    "daoFork",
-    "tangerineWhistle",
-    "spuriousDragon",
-    "byzantium",
-    "constantinople",
-    "petersburg",
-    "istanbul",
-    "berlin",
-    "london",
-)
 
 
 def _block_reward(fork: str) -> int:
@@ -364,7 +425,7 @@ def run_ommers(root: Path, case: Case) -> None:
     for data, entry in _entries(test):
         decoded = as_list(rlp.decode(data))
         header_items = as_list(decoded[0])
-        fork = fork_at(network, _number(header_items))
+        fork = fork_at(network, header_items)
         if len(header_items) != header_fields(fork):
             continue
         header = rlp.encode(header_items)
@@ -400,7 +461,7 @@ def _state(balances: Counter[bytes]) -> bytes:
 
 def _check_rewards(network: str, decoded: list[Item], data: bytes) -> None:
     # From a state with no account, the rewards create one account for each address they pay.
-    fork = fork_at(network, _number(as_list(decoded[0])))
+    fork = fork_at(network, as_list(decoded[0]))
     paid = _rewards(fork, decoded)
     assert rewards_root(chain_forks(network), _state(Counter()), data) == state_root(_state(paid))
 
@@ -517,7 +578,7 @@ def run_dao(root: Path, case: Case) -> None:
     for data, entry in _entries(test):
         decoded = as_list(rlp.decode(data))
         header_items = as_list(decoded[0])
-        fork = fork_at(network, _number(header_items))
+        fork = fork_at(network, header_items)
         header = rlp.encode(header_items)
         block = Block(fork, "0x" + blocks.header_hash(fork, header).hex(), header, data)
         expected = None if entry is None else exception(network, entry)
@@ -570,18 +631,11 @@ DEPOSIT_CONTRACT_ADDRESS = bytes.fromhex("00000000219ab540356cbb839cbe05303d7705
 
 
 def chain_config(network: str) -> dict[str, object]:
-    """The chain configuration of a network: each fork with the block from which it runs."""
-    first, *second = LEGACY_FORKS[network]
-    # The DAO Fork runs only as the second fork of its transition network.
-    forks = [fork for fork in FORK_ORDER if fork != "daoFork"]
-    activations: list[list[str | int]] = [
-        [fork, "block", 0] for fork in forks[: forks.index(first) + 1]
-    ]
-    activations += [[fork, "block", TRANSITION_BLOCK] for fork in second]
+    """The chain configuration of a network: each fork with the block or time from which it runs."""
     return {
         "chainId": CHAIN_ID,
         "depositContractAddress": DEPOSIT_CONTRACT_ADDRESS,
-        "activations": activations,
+        "activations": [list(activation) for activation in _activations(network)],
         "blobSchedules": [],
     }
 
@@ -606,6 +660,10 @@ EXCEPTIONS: dict[str, str] = {
     "1559BlockImportImpossible_BaseFeeWrong": r"wrongBaseFee",
     "3675PoSBlockRejected": r"wrongDifficulty",
     "InvalidBlockNonce": r"proofOfWork",
+    # The rules of EIP-3675 for a header from Paris.
+    "PostParisDifficultyIsNot0": r"nonzeroDifficulty",
+    "PostParisUncleHashIsNotEmpty": r"wrongOmmersHash",
+    "3675PreParis1559BlockRejected": r"nonzeroDifficulty|wrongOmmersHash",
     "BlockException.EXTRA_DATA_INVALID_DAO": r"wrongDaoExtraData",
     # The checks of the ommers.
     "InvalidUnclesHash": r"wrongOmmersHash",
@@ -630,6 +688,7 @@ EXCEPTIONS: dict[str, str] = {
     "InvalidLogBloom": r"wrongBloom",
     "InvalidGasUsed": r"wrongGasUsed",
     "BlockException.INVALID_GAS_USED": r"wrongGasUsed",
+    "InvalidWithdrawals": r"wrongWithdrawalsRoot",
     "BlockGasLimitReached": r"gasAllowanceExceeded",
     # The checks of a transaction, alone and against its block and the state.
     "TR_GasLimitReached": r"gasAllowanceExceeded",
@@ -658,6 +717,14 @@ EXCEPTIONS: dict[str, str] = {
     "TR_RLP_WRONGVALUE": r"does not decode",
     "TR_InitCodeLimitExceeded": r"initCodeTooLarge",
     "TransactionException.INITCODE_SIZE_EXCEEDED": r"initCodeTooLarge",
+    # The checks of a blob transaction of EIP-4844.
+    "TR_BLOBLIST_OVERSIZE": r"blobGasLimitExceeded",
+    # Before Fusaka no limit counts the blobs of a transaction, so the blob gas of the block does.
+    "TransactionException.TYPE_3_TX_BLOB_COUNT_EXCEEDED": r"blobGasLimitExceeded",
+    "TR_EMPTYBLOB": r"noBlobData",
+    "TR_BLOBVERSION_INVALID": r"invalidBlobVersionedHash",
+    # A blob transaction creates no contract: its field 5, the recipient, has 20 bytes.
+    "TR_BLOBCREATE": r"does not decode: decoding: field 5: wrongLength 20 0",
     # A block that is not a list of its parts.
     "RLP_ExpectedAsList": r"block invalid: encoding",
     "BlockException.RLP_STRUCTURES_ENCODING": r"does not decode|block invalid: encoding",
@@ -666,8 +733,12 @@ EXCEPTIONS: dict[str, str] = {
 
 def names(expected: str, message: str) -> bool:
     """Whether an error of the state transition is one that an exception of a test names."""
+    # The fillers of the later tests name the exceptions of execution-spec-tests.
     return any(
-        re.search(EXCEPTIONS[name], message) for name in expected.split("|") if name in EXCEPTIONS
+        re.search(EXCEPTIONS[name], message) is not None
+        if name in EXCEPTIONS
+        else names_block_error(name, message)
+        for name in expected.split("|")
     )
 
 
@@ -694,7 +765,7 @@ def advance_block(
 
 
 def run_blockchain(root: Path, case: Case, *, transition: BlockTransition = advance_block) -> None:
-    """Run each block through the state transition, and follow the chain of most difficulty."""
+    """Run each block through the state transition, and follow the head of the chain."""
     test = fixture(root, case)
     network = as_str(test, "network")
     config = chain_config(network)
@@ -703,7 +774,7 @@ def run_blockchain(root: Path, case: Case, *, transition: BlockTransition = adva
     # - the state after it
     # - the recent blocks that end with it
     # - the total difficulty of its chain
-    genesis_blocks: RecentBlocks = [(fork_at(network, 0), rlp.encode(genesis), [])]
+    genesis_blocks: RecentBlocks = [(fork_at(network, genesis), rlp.encode(genesis), [])]
     chains = {
         keccak256(rlp.encode(genesis)): (
             _pre_state(as_object(test, "pre")),
@@ -718,9 +789,9 @@ def run_blockchain(root: Path, case: Case, *, transition: BlockTransition = adva
         try:
             item = as_list(rlp.decode(raw))
             header, ommers = as_list(item[0]), as_list(item[2])
-            number, parent = _number(header), chains.get(as_bytes(header[0]))
+            fork, parent = fork_at(network, header), chains.get(as_bytes(header[0]))
         except (IndexError, TypeError, ValueError):
-            # A block whose header, number or parent cannot be read is invalid.
+            # A block whose header, number, time or parent cannot be read is invalid.
             # A part of the wrong shape cannot be read either: the helpers raise TypeError for it.
             assert expected is not None, entry
             # The block runs on the head of the chain, at the fork of the head.
@@ -739,16 +810,19 @@ def run_blockchain(root: Path, case: Case, *, transition: BlockTransition = adva
             )
             continue
         state, recent_blocks, difficulty = parent
-        fork = fork_at(network, number)
         if len(header) != header_fields(fork):
-            # A header in the form of another fork decodes at no fork that its number runs.
+            # A header in the form of another fork decodes at no fork that its number or time runs.
             assert expected is not None, entry
+            # The block decodes as a whole: its number of parts first, then its header as field 0.
+            parts = BLOCK_PART_COUNTS.get(fork, 3)
+            error = (
+                f"wrongFieldCount {parts} {len(item)}"
+                if len(item) != parts
+                else "inField 0 (EthLib.Serialization.Rlp.RlpError.wrongFieldCount "
+                f"{header_fields(fork)} {len(header)})"
+            )
             with raises(
-                BlockError,
-                # The block decodes as a whole, so the header's error is that of its field 0.
-                "block invalid: encoding (EthLib.Serialization.Rlp.RlpError.inField 0 "
-                "(EthLib.Serialization.Rlp.RlpError.wrongFieldCount "
-                f"{header_fields(fork)} {len(header)}))",
+                BlockError, f"block invalid: encoding (EthLib.Serialization.Rlp.RlpError.{error})"
             ):
                 blocks.state_transition(config, state, recent_blocks, fork, raw, sealed(test))
             continue
@@ -774,7 +848,7 @@ def run_blockchain(root: Path, case: Case, *, transition: BlockTransition = adva
         ]
         difficulty += as_int(header[7])
         chains[block_hash] = (state, recent_blocks[-256:], difficulty)
-        # The head moves only to a chain of strictly more total difficulty.
-        if difficulty > chains[head][2]:
+        # The head is each valid block from Paris, and a chain of strictly more difficulty before.
+        if fork in PROOF_OF_STAKE_FORKS or difficulty > chains[head][2]:
             head = block_hash
     assert "0x" + head.hex() == test["lastblockhash"]

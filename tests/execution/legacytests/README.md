@@ -17,8 +17,18 @@ They hold a header error of each kind, and an error in the header of an ommer.
 They hold valid ommers, whose rewards are checked, and an ommer error of each kind that the tests fill.
 They also hold two transitions to London, and every test of the transition to the DAO Fork.
 Three tests seal their blocks with a proof of work.
+Eight files are chosen for the networks from Paris on, and four of the files above also run those networks.
+`codeCopyZero_Paris.json` runs Istanbul to Cancun, and `push0Gas.json` runs Paris, Shanghai and Cancun with the opcode that Shanghai adds.
+`createBlobhashTx.json` holds a blob transaction of Cancun that creates a contract, so its block is rejected.
+`wrongDifficulty.json` holds a header whose difficulty is wrong before Paris and not 0 from Paris on.
+Four files run a transition at time 15,000.
+`shanghaiBeforeTransition.json` runs the transition from Paris to Shanghai, and rejects a header of Shanghai before that time and a header of Paris after it.
+`blob_type_tx_pre_fork.json` runs the transition from Shanghai to Cancun, with a blob transaction before that time, which the block cannot hold.
+`no_beacon_root_contract_at_transition.json` runs a block at exactly time 15,000, the first block of Cancun.
+`blobbasefee_during_fork.json` runs the last block before Cancun, at time 14,999, and the first block of Cancun.
 Each change also runs every block of these files through the state transition.
-The weekly parity job runs every test from Frontier to London, from the archive that `tests/sources.toml` pins.
+The weekly parity job runs every test from Frontier to Cancun, from the archive that `tests/sources.toml` pins.
+It leaves out the transition to Paris at a total difficulty, whose rule EthLib does not model.
 It also runs the state tests of `ethereum/tests` in blockchain form, from the directories `GeneralStateTests`.
 That job also checks that each file here is the file of the archive.
 
