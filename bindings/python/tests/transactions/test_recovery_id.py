@@ -66,6 +66,35 @@ def test_legacy_v_between_the_two_forms_is_rejected(fork: str, v: int) -> None:
     assert error.value.code == INVALID_SIGNATURE
 
 
+# Yellow Paper, Appendix F: below 27 no fork takes a `v`.
+@pytest.mark.parametrize("fork", ["homestead", "pectra"])
+def test_legacy_v_below_27_is_rejected(fork: str) -> None:
+    with raises(transactions.TransactionError, "invalidSignature") as error:
+        transactions.recover_sender(fork, _legacy(fork, 26))
+    assert error.value.code == INVALID_SIGNATURE
+
+
+# EIP-155 starts at Spurious Dragon, so Homestead takes no `v` from 35 on.
+@pytest.mark.parametrize("v", [35, 36, 37, 38])
+def test_homestead_rejects_the_eip155_form(v: int) -> None:
+    with raises(transactions.TransactionError, "invalidSignature") as error:
+        transactions.recover_sender("homestead", _legacy("homestead", v))
+    assert error.value.code == INVALID_SIGNATURE
+
+
+# The other parity names the other point `R`, so it recovers another sender.
+@pytest.mark.parametrize("fork", ["homestead", "pectra"])
+def test_legacy_flipped_parity_recovers_another_sender(fork: str) -> None:
+    y = sign(KEY, keccak256(rlp.encode(LEGACY_SIGNED_ITEMS[fork])))[64]
+    flipped = LEGACY_V_BASE[fork] + 1 - y
+    assert transactions.recover_sender(fork, _legacy(fork, flipped)) != address(KEY)
+
+
+def test_typed_flipped_parity_recovers_another_sender() -> None:
+    y = sign(KEY, keccak256(b"\x02" + rlp.encode(FEE_MARKET)))[64]
+    assert transactions.recover_sender("pectra", _fee_market(1 - y)) != address(KEY)
+
+
 def test_typed_signature_recovers_the_signer() -> None:
     assert transactions.recover_sender("pectra", _fee_market()) == address(KEY)
 

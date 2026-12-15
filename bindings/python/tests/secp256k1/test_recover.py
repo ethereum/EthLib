@@ -1,6 +1,7 @@
 """Test-vector generator: `recover`."""
 
 import pytest
+from py_ecc.secp256k1 import secp256k1 as reference
 
 from dumper import hex_str, write_case
 from ethlib.cryptography import secp256k1
@@ -73,8 +74,10 @@ def test_recover_rejects_key_at_infinity(s: int) -> None:
     with raises(Secp256k1Error, "the point at infinity is not a public key") as error:
         secp256k1.recover(msg_hash, signature, 0)
     assert error.value.code == 6
-    # Id 1 takes `R = -G`, and `Q = -2 r^(-1) s G` is a key that verifies the signature.
-    assert secp256k1.verify(secp256k1.recover(msg_hash, signature, 1), msg_hash, signature)
+    # Id 1 takes `R = -G`, so `Q = -2 r^(-1) s G`, computed here with py_ecc.
+    q = reference.multiply(reference.G, (-2 * pow(G_X, -1, N) * s) % N)
+    expected = b"\x04" + q[0].to_bytes(32, "big") + q[1].to_bytes(32, "big")
+    assert secp256k1.recover(msg_hash, signature, 1) == expected
 
 
 def test_recovery_id_out_of_range() -> None:
