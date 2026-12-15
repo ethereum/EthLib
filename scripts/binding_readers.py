@@ -40,7 +40,10 @@ def _uses(tokens: list[str], pos: int) -> list[str]:
         return [_reader(tokens, pos, end)]
 
     # Some wrappers keep the result in a local while they free input buffers.
-    # Check all its uses in the enclosing block, including any in a nested block.
+    # A variable declared earlier can have readers outside the block of the assignment.
+    if tokens[pos - 4 : pos - 2] != ["lean_object", "*"]:
+        return [""]
+    # Check every use of that local, including any in a nested block.
     local = tokens[pos - 2]
     uses = []
     depth = 0

@@ -50,6 +50,19 @@ class Readers(unittest.TestCase):
             [("eth_number", "except_into_pybytes"), ("eth_number", "except_into_pyint")],
         )
 
+    def test_assignment_to_an_outer_variable_cannot_hide_a_later_reader(self):
+        self.assertEqual(
+            readers("""
+                lean_object* result;
+                if (special) {
+                    result = eth_number(data);
+                    if (special == 1) return except_into_pyint(result, ERROR);
+                } else return NULL;
+                return except_into_pybytes(result, ERROR);
+                """),
+            [("eth_number", "")],
+        )
+
     def test_comments_and_strings_are_not_calls(self):
         self.assertEqual(
             readers("""

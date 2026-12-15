@@ -12641,7 +12641,8 @@ The same check compares each fallible export that C calls with the function that
 The C symbol identifies the compiled Lean declaration.
 The reader expects a pair of error code and message on failure.
 On success it expects bytes, a 64-bit unsigned integer, a flag (`Bool` or `UInt8`), an RLP item or a Python value.
-The check follows direct calls, calls through the generic converter and results kept in a local variable.
+The check follows direct calls, calls through the generic converter and results that initialise a local `lean_object*`.
+It rejects assignments of fallible results to variables declared earlier.
 It reads the `eth_` names in the C source files without expanding macros.
 It checks neither the body of the reader nor the use of each tag and field in C, and no theorem checks the compiler's layout.
 
