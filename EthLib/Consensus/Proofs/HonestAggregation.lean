@@ -735,8 +735,18 @@ theorem mem_getAttestingIndices_constructAggregateOfSingleAttestations
   obtain ⟨attesters, attestersOk⟩ :=
     committeeAttesters_ok (bits := aggregate.aggregationBits.bits) (committee := committee)
       (by simp [bits])
+  -- Some single attestation holds a seat, so the committee is nonempty and read the shuffle.
+  have someSingle : singles.filter (fun single =>
+      single.data = data ∧ single.committeeIndex = committeeIndex) ≠ [] := by
+    intro empty
+    unfold constructAggregateOfSingleAttestations at built
+    simp only [empty, List.isEmpty_nil, ↓reduceIte] at built
+    split at built <;> cases built
+  obtain ⟨single, singleMem⟩ := List.exists_mem_of_ne_nil _ someSingle
+  have nonempty : 0 < committee.size := Array.size_pos_of_mem (seated single singleMem)
   refine ⟨sortedSet attesters, ?_, fun validatorIndex => ?_⟩
-  · obtain ⟨active, shuffled, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee committeeOk
+  · obtain ⟨active, shuffled, shuffleOk⟩ :=
+      attesterShuffle_ok_of_getBeaconCommittee committeeOk nonempty
     rw [getAttestingIndices_of_attesterShuffle (by rw [sameData]; exact shuffleOk)]
     simp only [attestingIndicesOf, electra, ↓reduceDIte,
       getCommitteeIndices_constructAggregateOfSingleAttestations electra built, sameData,

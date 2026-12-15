@@ -160,11 +160,8 @@ private theorem isActiveAt_of_getBeaconCommittee {slot : Slot} {index : Committe
     (computed : getBeaconCommittee state slot index = .ok committee)
     {member : ValidatorIndex} (mem : member ∈ committee) :
     isActiveAt state (computeEpochAtSlot preset slot) member.toNat = true := by
-  obtain ⟨_, _, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee computed
-  simp only [attesterShuffle, bind_ok_iff] at shuffleOk
-  obtain ⟨_, _, indices, indicesOk, _⟩ := shuffleOk
+  have indicesOk := getActiveValidatorIndicesChecked_of_getBeaconCommittee computed
   have listed := mem_getActiveValidatorIndices_of_getBeaconCommittee computed mem
-  rw [← getActiveValidatorIndicesChecked_ok indicesOk] at listed
   exact isActiveAt_eq_true_iff.mpr
     ((mem_iff_of_getActiveValidatorIndicesChecked_ok indicesOk).mp listed)
 

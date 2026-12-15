@@ -4674,6 +4674,23 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the committee of a slot and an index shuffles only when it has a member, and checks its position in the epoch first, as the source does ([#6399](https://github.com/ethereum/EthLib/pull/6399)).
+  Before, `getBeaconCommittee` (`Consensus/Accessors.lean`) shuffled every active validator of the epoch first.
+  So above 256 rounds, or above `2^40` active validators with a round, an empty committee failed where the source returns an empty list.
+  An overflow of the position or of the count of committees of the epoch also came after an error of the shuffle; it now comes first.
+  The check of the active positions also comes before the seed, as in the source, so a state where both fail now gives the error of the check.
+  `getCommitteeAssignment` (`Consensus/HonestValidator.lean`), `attestationCommitteesSize` (`Consensus/Transition/Operations.lean`), `validateAggregateInCommittee` (`Consensus/Gossip/Attestation.lean`) and, from Electra, `getAttestingIndices` (`Consensus/Accessors.lean`) still cut their committees from one shuffle of the epoch, and read each committee alone when that shuffle fails.
+  Before Electra, `getAttestingIndices` reads its one committee alone; from Electra, without the shuffle, `committeesAttesters` (new, same file) reads the committees that the attestation names, one after the other.
+  With at most 256 rounds, and at most `2^40` active validators or no round, no result changes where the active positions and the seed have values; mainnet has 90 rounds and minimal 10.
+  `getBeaconCommittee_eq` is removed; `getBeaconCommittee_eq_of_attesterShuffle` (new, `Consensus/Proofs/Accessors.lean`) gives the same committee from a shuffle of the epoch that has a value.
+  `slotCommitteeMembers_eq` is renamed `slotCommitteeMembers_eq_of_attesterShuffle` and takes that shuffle.
+  `attesterShuffle_ok_of_getBeaconCommittee` takes `nonempty : 0 < committee.size`.
+  `getBeaconCommittee_eq_ok_iff` (new, same file) states when the committee has a value, and `getBeaconCommittee_eq_overflow` (new) states that an overflow of the position or the count comes before the shuffle.
+  `exists_getBeaconCommittee_eq` (new, same file) gives the beacon committee of each position of an epoch, and `size_pos_of_getBeaconCommittee_last` (new) shows that the last committee of an epoch with an active validator is nonempty.
+  `getActiveValidatorIndicesChecked_of_getBeaconCommittee`, `getCommitteeCountPerSlotChecked_of_getBeaconCommittee` and `length_getActiveValidatorIndices_lt_of_getBeaconCommittee` (new, same file) read the bounds and the count from a committee that has a value.
+  `CommitteesKept.of_seed` (`Consensus/Proofs/Transition/Committees.lean`) drops the premise on the unchecked active indices, since the committee reads only the checked ones.
+  Migration: pass a shuffle of the epoch where a proof rewrote the committee by definition, a nonempty committee where it read the shuffle from one, and drop the first argument of `CommitteesKept.of_seed`.
+
 - In Lean, `shuffledCommittee` (`Consensus/Shuffle.lean`) now returns `indexOutOfRange` when a position it reads is missing or points past the indices ([#6390](https://github.com/ethereum/EthLib/pull/6390)).
   It used to substitute the first validator or validator zero.
   `beaconCommitteeOf` returns this error wrapped in `AccessorError.shuffle`; only a shuffle that the caller supplies can trigger it.

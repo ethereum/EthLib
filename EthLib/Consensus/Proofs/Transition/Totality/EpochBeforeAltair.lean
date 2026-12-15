@@ -142,8 +142,8 @@ private theorem getPendingAttestingIndices_eq_of_eq {other : BeaconState preset 
     (attestation : PendingAttestation preset) :
     getPendingAttestingIndices other attestation =
       getPendingAttestingIndices state attestation := by
-  unfold getPendingAttestingIndices getBeaconCommittee attesterShuffle getCommitteeCountPerSlot
-    getActiveValidatorIndices getActiveValidatorIndicesChecked getSeed getRandaoMix
+  unfold getPendingAttestingIndices getBeaconCommittee getActiveValidatorIndicesChecked getSeed
+    getRandaoMix
   simp only [validators, mixes]
 
 /-- Before Altair, the epoch transition succeeds under bounds.

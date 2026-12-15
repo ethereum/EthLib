@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1452 | 86 |
-| altair | 1471 | 87 |
-| bellatrix | 1480 | 87 |
-| shapella | 1490 | 87 |
-| dencun | 1503 | 87 |
-| pectra | 1528 | 87 |
-| fusaka | 1535 | 87 |
-| glamsterdam | 1653 | 92 |
-| hegota | 1637 | 91 |
+| phase0 | 1452 | 87 |
+| altair | 1471 | 88 |
+| bellatrix | 1480 | 88 |
+| shapella | 1490 | 88 |
+| dencun | 1503 | 88 |
+| pectra | 1528 | 88 |
+| fusaka | 1535 | 88 |
+| glamsterdam | 1653 | 93 |
+| hegota | 1637 | 92 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -7833,7 +7833,7 @@ The proof of `committeeSizes_of_length_le` reads the committee formula.
 Committee `i` of the `c` committees of an epoch with `n` active validators holds the shuffled positions from `floor(n * i / c)` up to `floor(n * (i + 1) / c)`, so it has at most `b` members when `n <= c * b` (`size_le_of_getBeaconCommittee`, `Consensus/Proofs/Accessors.lean`).
 `length_getActiveValidatorIndices_le_committeeCount_mul` (same file) gives `n <= c * b` from the count bound with `b` in place of the largest size, for `n` below `2^64`.
 Below the most committees of a slot, the committee count keeps `n` below `c` times twice the target size; at the most committees, the count bound is `n <= c * b`.
-`size_le_of_getBeaconCommittee_of_length_le` (same file) joins the two for a committee that has a value, at any slot, since the shuffle of that committee has a value only for at most `2^40` active validators.
+`size_le_of_getBeaconCommittee_of_length_le` (same file) joins the two for a committee that has a value, at any slot, since such a committee counts fewer than `2^64` active validators.
 When either bound on the preset is dropped, some preset has a committee of more than `b` members under the count bound.
 Take one slot in an epoch, a target size of zero, at most two committees in a slot and a largest size of one: the division by the target gives zero, so two active validators form one committee of two.
 Take two slots in an epoch, a target size of one, at most two committees in a slot and a largest size of one: three active validators form one committee in each slot, of one and of two.
@@ -11751,6 +11751,20 @@ The churn limit of validators before Electra and the Phase 0 weak subjectivity p
 Both run only before Electra, where the type of the registry keeps it within the limit of the preset (`BeaconState.registryWithinLimit_of_lt`).
 There the count is below `2^64` (`length_getActiveValidatorIndices_lt`), so the conversion keeps its value (`toNat_length_getActiveValidatorIndices`) and agrees with the specification.
 The genesis validity check, fork choice, gossip and the honest-validator duties call the pure list directly, and keep the difference.
+
+The committee of a slot and an index shuffles the active validators only when it has a member.
+The specification computes each member through the shuffle of one position, so an empty committee reads no shuffle.
+So above 256 rounds, or above `2^40` active validators with a round, an empty committee has a value in EthLib and in the specification.
+Its position in the epoch and the count of committees of the epoch are checked before the cut, so an overflow there comes before any error of the shuffle (`getBeaconCommittee_eq_overflow`).
+`getBeaconCommittee_eq_ok_iff` (`Consensus/Proofs/Accessors.lean`) states when the committee has a value.
+Some callers shuffle the epoch once and cut every committee from that one shuffle.
+Four of them read each committee alone when that shuffle fails, so they agree with the specification.
+They are the attesters of an attestation from Electra, the committee assignment of a validator, the committees of an attestation in a block and the committee check of a gossip aggregate.
+The members of the committees of a slot, the payload timeliness committee and the committees of the Beacon API still read the shuffle first.
+They fail above 256 rounds, or above `2^40` active validators with a round, even where every committee they read is empty.
+They also report that failure before an overflow of a position or of the count of committees.
+For the payload timeliness committee only the error differs, since the specification also fails when every committee of the slot is empty.
+The mainnet and minimal presets have 90 and 10 rounds, so with at most `2^40` active validators these callers agree with the specification.
 
 The Keymanager API has no official vectors, and its source leaves points open.
 EthLib takes a reading for each, listed under Keymanager API, until the implementers of the API answer.

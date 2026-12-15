@@ -261,28 +261,25 @@ theorem CommitteesKept.trans {middle last : Base.Fork} {epoch : Epoch}
     (two : CommitteesKept epoch second third) : CommitteesKept epoch first third :=
   fun slot index inside => (two slot index inside).trans (one slot index inside)
 
-/-- Two states with the same active indices and attester seed of an epoch agree on its committees.
--/
+/-- Two states with equal checked active indices and seed of an epoch agree on its committees. -/
 theorem CommitteesKept.of_seed {post : Base.Fork} {other : BeaconState preset post}
     {epoch : Epoch}
-    (active : getActiveValidatorIndices other epoch = getActiveValidatorIndices state epoch)
     (checked : getActiveValidatorIndicesChecked other epoch =
       getActiveValidatorIndicesChecked state epoch)
     (seed :
       getSeed other epoch DOMAIN_BEACON_ATTESTER = getSeed state epoch DOMAIN_BEACON_ATTESTER) :
     CommitteesKept epoch state other := by
   intro slot index inside
-  unfold getBeaconCommittee attesterShuffle getCommitteeCountPerSlot
+  unfold getBeaconCommittee
   subst inside
-  simp only [active, checked, seed]
+  simp only [checked, seed]
 
 /-- Two states with the same registry and the same RANDAO mixes have the same committees. -/
 theorem CommitteesKept.of_eq {post : Base.Fork} {other : BeaconState preset post}
     (validators : other.validators.data = state.validators.data)
     (mixes : other.randaoMixes.elements = state.randaoMixes.elements) (epoch : Epoch) :
     CommitteesKept epoch state other :=
-  CommitteesKept.of_seed (by unfold getActiveValidatorIndices; rw [validators])
-    (by unfold getActiveValidatorIndicesChecked; rw [validators])
+  CommitteesKept.of_seed (by unfold getActiveValidatorIndicesChecked; rw [validators])
     (by unfold getSeed getRandaoMix; rw [mixes])
 
 /-- The walk over the committees of an attestation passes in a state with the same committees.
@@ -311,8 +308,7 @@ theorem CommitteesKept.attestationCommitteesSize {other : BeaconState preset for
     have readOther : getBeaconCommittee other data.slot index = .ok committee := by
       rw [kept data.slot index rfl]
       exact read
-    obtain ⟨active, shuffled, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee readOther
-    have countOther := getCommitteeCountPerSlotChecked_of_attesterShuffle shuffleOk
+    have countOther := getCommitteeCountPerSlotChecked_of_getBeaconCommittee readOther
     rw [← slotEpoch] at countOther count
     obtain ⟨attesters, attestersOk, walked⟩ := bind_ok_iff.mp walked
     obtain ⟨some, walked⟩ := bind_unit_ok_iff.mp walked
@@ -406,8 +402,7 @@ theorem CommitteesKept.of_activeKept {post : Base.Fork} {other : BeaconState pre
     (active : ActiveKept epoch state other) (mixes : MixesKeptBut written state other)
     (low : epoch ≤ written) (high : written.toNat ≤ epoch.toNat + 1) :
     CommitteesKept epoch state other :=
-  CommitteesKept.of_seed (active.getActiveValidatorIndices_eq (UInt64.le_refl _))
-    (active.getActiveValidatorIndicesChecked_eq (UInt64.le_refl _))
+  CommitteesKept.of_seed (active.getActiveValidatorIndicesChecked_eq (UInt64.le_refl _))
     (getSeed_eq_of_mixesKeptBut apart mixes low high _)
 
 /-- Two states agree on the attesters of an attestation, given the same active indices and seed.
@@ -424,8 +419,26 @@ theorem getAttestingIndices_eq_of_seed {other : BeaconState preset fork}
         DOMAIN_BEACON_ATTESTER =
       getSeed state (computeEpochAtSlot preset attestation.data.slot) DOMAIN_BEACON_ATTESTER) :
     getAttestingIndices other attestation = getAttestingIndices state attestation := by
+  -- Each committee of the slot reads only the checked active indices and the seed.
+  have committee : ∀ index, getBeaconCommittee other attestation.data.slot index =
+      getBeaconCommittee state attestation.data.slot index := by
+    intro index
+    unfold getBeaconCommittee
+    simp only [checked, seed]
+  -- So the committees read alone agree too.
+  have walk : ∀ (committees : List CommitteeIndex) (offset : Nat),
+      committeesAttesters other attestation.data.slot attestation.aggregationBits.bits
+        committees offset =
+      committeesAttesters state attestation.data.slot attestation.aggregationBits.bits
+        committees offset := by
+    intro committees
+    induction committees with
+    | nil => intro offset; rfl
+    | cons index rest ih =>
+      intro offset
+      simp only [committeesAttesters, committee, ih]
   unfold getAttestingIndices attesterShuffle getCommitteeCountPerSlot
-  simp only [active, checked, seed]
+  simp only [active, checked, seed, committee, walk]
 
 /-- Two states with the same registry and RANDAO mixes agree on the attesters of an attestation.
 -/

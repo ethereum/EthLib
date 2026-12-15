@@ -160,7 +160,9 @@ def attestationCommitteesSizeOf (preset : Preset) (slot : Slot) (bits : Array Bo
 
 The bits must reach past each committee, else the attestation is invalid.
 
-The committees share one shuffle of the active validators, computed once for the list.
+When the shuffle of the active validators has a value, the committees share it, computed once.
+
+Otherwise each committee is read alone.
 
 A list that names no committee computes no shuffle. -/
 def attestationCommitteesSize (state : BeaconState preset fork) (data : AttestationData)
@@ -171,10 +173,17 @@ def attestationCommitteesSize (state : BeaconState preset fork) (data : Attestat
     -- A first index out of range fails here, before the shuffle is computed.
     ensure (index < count) (.committeeIndexOutOfRange index count)
     let epoch := computeEpochAtSlot preset data.slot
-    let (active, shuffled) ← liftAccessor (attesterShuffle state epoch)
+    match attesterShuffle state epoch with
     -- The walk checks the first index again, and that check never fails.
-    attestationCommitteesSizeOf preset data.slot bits count (getCommitteeCountPerSlot state epoch)
-      active shuffled (index :: rest) offset
+    | .ok (active, shuffled) =>
+      attestationCommitteesSizeOf preset data.slot bits count
+        (getCommitteeCountPerSlot state epoch) active shuffled (index :: rest) offset
+    -- Without that shuffle each committee is cut alone, since an empty one reads no shuffle.
+    | .error _ => do
+      let committee ← liftAccessor (getBeaconCommittee state data.slot index)
+      let attesters ← liftAccessor (committeeAttesters bits offset committee)
+      ensure (attesters ≠ []) (.noCommitteeAttester index)
+      attestationCommitteesSize state data bits rest (offset + committee.size)
 
 /-- The check that an attestation has one bit for each member of its committees.
 

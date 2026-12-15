@@ -289,9 +289,14 @@ theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
   have firstMember : first ∈ ordered := List.mem_of_head? firstHead
   have attestationData : attestation.data = data :=
     firstData.trans (sameData first.2 (inNetwork first firstMember))
-  -- The shuffle of the epoch of the slot has a value, since a committee is read from it.
-  obtain ⟨index, committee, -, committeeOk, -⟩ := single first.2 (inNetwork first firstMember)
-  obtain ⟨active, shuffled, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee committeeOk
+  -- The shuffle of the epoch of the slot has a value, since the first aggregate has attesters.
+  obtain ⟨firstOk, firstNonempty, -⟩ := network first.2 (inNetwork first firstMember)
+  obtain ⟨active, shuffled, shuffleOk⟩ : ∃ active shuffled,
+      attesterShuffle state (computeEpochAtSlot preset data.slot) = .ok (active, shuffled) := by
+    rcases getAttestingIndices_ok firstOk with empty | ⟨active, shuffled, shuffleOk, -⟩
+    · exact absurd empty firstNonempty
+    · rw [sameData first.2 (inNetwork first firstMember)] at shuffleOk
+      exact ⟨active, shuffled, shuffleOk⟩
   -- The bits of the aggregate are the blocks of the network aggregates, in their order.
   have split : attestation.aggregationBits.bits.toList =
       [] ++ (ordered.map fun keyed => (keyed.1, keyed.2.aggregationBits.bits)).flatMap
@@ -498,8 +503,9 @@ theorem AggregateChecksPass.checkAttestationCommittees (electra : .pectra ≤ fo
     checkAttestationCommittees state aggregate = .ok () := by
   obtain ⟨committee, committeeOk, sized⟩ := pass.sized
   obtain ⟨participants, participantsOk, nonempty⟩ := pass.attested
-  -- The committee is read from the shuffle of the epoch of the slot, which checked the count.
-  obtain ⟨active, shuffled, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee committeeOk
+  -- The participants are read from the shuffle of the epoch of the slot, which checked the count.
+  obtain ⟨active, shuffled, shuffleOk, -⟩ :=
+    (getAttestingIndices_ok participantsOk).resolve_left nonempty
   have countOk := getCommitteeCountPerSlotChecked_of_attesterShuffle shuffleOk
   rw [← pass.slotEpoch] at countOk
   -- The committee alone has the participants as its attesters, so it has one.
@@ -536,9 +542,10 @@ theorem AggregateChecksPass.length_mul_lt {config : Config} {checks : SignatureC
     (getActiveValidatorIndices state (computeEpochAtSlot preset aggregate.data.slot)).length *
       ((getCommitteeCountPerSlot state (computeEpochAtSlot preset aggregate.data.slot)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64 := by
-  -- The shuffle that the committee is cut from has at most `2^40` active validators.
-  obtain ⟨committee, committeeOk, -⟩ := pass.sized
-  obtain ⟨active, shuffled, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee committeeOk
+  -- The shuffle that the participants are cut from has at most `2^40` active validators.
+  obtain ⟨participants, participantsOk, nonempty⟩ := pass.attested
+  obtain ⟨active, shuffled, shuffleOk, -⟩ :=
+    (getAttestingIndices_ok participantsOk).resolve_left nonempty
   have few :=
     (length_getActiveValidatorIndices_le_of_attesterShuffle shuffleOk).resolve_left shuffles
   -- Each slot has at most the preset's committees.

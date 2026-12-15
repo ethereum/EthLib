@@ -378,15 +378,24 @@ def attesterShuffle (state : BeaconState preset fork) (epoch : Epoch) :
 
 The committees of an epoch are numbered across its slots, in the order of the slots.
 
-It fails as the shuffle does, above 256 rounds, or above `2^40` active validators with a round.
-
-It fails there even for an empty committee, where the rule shuffles nothing. -/
+It shuffles only for a nonempty committee, so an empty one never fails as the shuffle does. -/
 def getBeaconCommittee (state : BeaconState preset fork) (slot : Slot) (index : CommitteeIndex) :
     Except AccessorError (Array ValidatorIndex) := do
-  -- The shuffle of the epoch of the slot, then the committee cut from it.
+  -- The epoch of the slot, and the count of committees in each of its slots.
   let epoch := computeEpochAtSlot preset slot
-  let (active, shuffled) ← attesterShuffle state epoch
-  beaconCommitteeOf preset slot index (getCommitteeCountPerSlot state epoch) active shuffled
+  let active ← getActiveValidatorIndicesChecked state epoch
+  let perSlot := committeeCountOf preset (← liftArith (ofNatChecked active.length))
+  -- The seed of the epoch for attesters.
+  let seed ← getSeed state epoch DOMAIN_BEACON_ATTESTER
+  -- Let `s` be the slot, `i` the index and `c` the count of committees per slot.
+  --
+  -- With `P = SLOTS_PER_EPOCH`, it is committee `(s mod P) * c + i` of the `c * P` of the epoch.
+  --
+  -- Both are checked before the committee, so an overflow comes before any error of the shuffle.
+  let position ← liftArith do
+    addChecked (← mulChecked (slot % preset.SLOTS_PER_EPOCH) perSlot) index
+  let count ← liftArith (mulChecked perSlot preset.SLOTS_PER_EPOCH)
+  (computeCommittee preset active.toArray seed position count).mapError .shuffle
 
 /-- The members of the beacon committees of a slot, committee after committee.
 
@@ -612,6 +621,21 @@ def committeesAttestersOf (preset : Preset) (slot : Slot) (bits : Array Bool) (p
     return here ++ (← committeesAttestersOf preset slot bits perSlot active shuffled rest
       (offset + committee.size))
 
+/-- From Electra: the attesters of each committee in a list, each committee read alone.
+
+The bits of the committees follow one another.
+
+A committee with no member reads no shuffle. -/
+def committeesAttesters (state : BeaconState preset fork) (slot : Slot) (bits : Array Bool) :
+    List CommitteeIndex → Nat → Except AccessorError (List ValidatorIndex)
+  | [], _ => .ok []
+  | index :: rest, offset => do
+    -- The attesters of each committee, its bits from the offset.
+    let committee ← getBeaconCommittee state slot index
+    let here ← committeeAttesters bits offset committee
+    -- The offset then grows by the size of the committee.
+    return here ++ (← committeesAttesters state slot bits rest (offset + committee.size))
+
 /-- The validators that an attestation shows as signers, cut from a given shuffle, as a set.
 
 The committees are cut from the given active validators, shuffle and count of committees per slot.
@@ -636,7 +660,11 @@ def attestingIndicesOf (attestation : Attestation preset fork) (perSlot : UInt64
 
 From Electra, the bits run over each committee of the committee bits, as [EIP-7549] specifies.
 
-The committees share one shuffle of the epoch of the slot, computed once.
+Those committees share one shuffle of the epoch of the slot, computed once.
+
+Without that shuffle, each committee is read alone.
+
+Before Electra, its one committee is read alone.
 
 From Electra, an attestation that names no committee computes no shuffle.
 
@@ -647,11 +675,21 @@ def getAttestingIndices (state : BeaconState preset fork) (attestation : Attesta
   -- The rule reads no committee for an empty list, so it reads no shuffle either.
   if ∃ electra : .pectra ≤ fork, getCommitteeIndices (attestation.committeeBits electra) = [] then
     .ok []
-  else do
+  else if electra : .pectra ≤ fork then
     let epoch := computeEpochAtSlot preset attestation.data.slot
-    -- Each committee alone reads the shuffle before its cut, so reading it first changes no error.
-    let (active, shuffled) ← attesterShuffle state epoch
-    attestingIndicesOf attestation (getCommitteeCountPerSlot state epoch) active shuffled
+    match attesterShuffle state epoch with
+    -- The committees share the shuffle of the epoch when it has a value.
+    | .ok (active, shuffled) =>
+      attestingIndicesOf attestation (getCommitteeCountPerSlot state epoch) active shuffled
+    -- Without it each committee is read alone, since an empty one reads no shuffle.
+    | .error _ => do
+      let committees := getCommitteeIndices (attestation.committeeBits electra)
+      return sortedSet (← committeesAttesters state attestation.data.slot
+        attestation.aggregationBits.bits committees 0)
+  else do
+    -- Before Electra, the attesters of the committee of its index, as a set.
+    let committee ← getBeaconCommittee state attestation.data.slot attestation.data.index
+    return sortedSet (← committeeAttesters attestation.aggregationBits.bits 0 committee)
 
 /-- An attestation with the given indices of its signers in place of its bits.
 

@@ -39,7 +39,7 @@ private theorem getBeaconCommittee_of_shuffle {state : BeaconState preset fork} 
       beaconCommitteeOf preset slot index (getCommitteeCountPerSlot state epoch) active
         shuffled := by
   subst slotEpoch
-  simp only [getBeaconCommittee, shuffleOk, bind, Except.bind]
+  exact getBeaconCommittee_eq_of_attesterShuffle shuffleOk index
 
 /-- The positions of the rows of a grid, row after row, are the positions below its size. -/
 private theorem flatMap_range_rows (rows width : Nat) :

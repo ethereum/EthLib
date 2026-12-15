@@ -230,7 +230,8 @@ private theorem committees_exists_ok {state : BeaconState preset fork} {slot : S
     ∃ committees, (List.range
         (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat).mapM
       (fun position => getBeaconCommittee state slot position.toUInt64) = .ok committees := by
-  obtain ⟨active, shuffled, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee committeeOk
+  obtain ⟨active, shuffled, shuffleOk⟩ :=
+    attesterShuffle_ok_of_getBeaconCommittee committeeOk (Array.size_pos_of_mem seated)
   obtain ⟨seed, -, activeEq⟩ := attesterShuffle_ok shuffleOk
   -- The member is active, so the count of committees alone fits in 64 bits.
   have nonempty : 0 < (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length :=
@@ -240,7 +241,7 @@ private theorem committees_exists_ok {state : BeaconState preset fork} {slot : S
     Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ nonempty) room
   refine mapM_exists_ok fun position listed => ?_
   have below := Uint64.toUInt64_lt_of_lt (List.mem_range.mp listed)
-  simp only [getBeaconCommittee, shuffleOk, bind, Except.bind]
+  rw [getBeaconCommittee_eq_of_attesterShuffle shuffleOk]
   exact beaconCommitteeOf_ok_of_lt positive countFits
     (by simpa only [activeEq, List.size_toArray] using room) below
     (inBounds_of_attesterShuffle shuffleOk)

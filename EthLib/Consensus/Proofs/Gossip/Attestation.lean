@@ -791,7 +791,7 @@ theorem validateAggregateInCommittee_eq_accessors :
         let valid ← (isValidIndexedAttestation config checks state indexed).mapError .transition
         (rejectUnless valid "invalid aggregate signature").andThenM fun _ =>
         voteOutcome store statuses data) := by
-  simp only [validateAggregateInCommittee, getBeaconCommittee, getIndexedAttestation]
+  simp only [validateAggregateInCommittee, getIndexedAttestation]
   cases store.blockStateAtEpoch config checks signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch with
   | error e => simp only [bind, Except.bind]
@@ -800,12 +800,15 @@ theorem validateAggregateInCommittee_eq_accessors :
     -- The checks of an aggregate cut its committee and its participants from one shuffle.
     cases shuffleOk : attesterShuffle state
         (computeEpochAtSlot preset signed.message.aggregate.data.slot) with
-    -- Both sides read the shuffle at the committee, so its failure is the same error on both.
-    | error e => simp only [Except.mapError]
+    -- Without the shuffle, the left side reads the committee and the participants alone.
+    | error e =>
+      simp only [Except.mapError]
+      cases getAttestingIndices state signed.message.aggregate <;> rfl
     | ok pair =>
       obtain ⟨active, shuffled⟩ := pair
       -- With this shuffle, each read of the participants on the right equals the one on the left.
-      simp only [Except.mapError, getAttestingIndices_of_attesterShuffle shuffleOk]
+      simp only [Except.mapError, getAttestingIndices_of_attesterShuffle shuffleOk,
+        getBeaconCommittee_eq_of_attesterShuffle shuffleOk]
       cases attestingIndicesOf signed.message.aggregate
           (getCommitteeCountPerSlot state
             (computeEpochAtSlot preset signed.message.aggregate.data.slot)) active shuffled <;>

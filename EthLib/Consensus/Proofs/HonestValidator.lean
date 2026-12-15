@@ -321,14 +321,15 @@ theorem findCommitteeOf_eq {state : BeaconState preset fork} {epoch : Epoch}
     obtain ⟨slot, index⟩ := position
     -- The first slot is in the epoch, so its committee alone is cut from the given shuffle.
     have slotEpoch : computeEpochAtSlot preset slot = epoch := inEpoch _ List.mem_cons_self
-    rw [findCommitteeOf, List.findSomeM?_cons, getBeaconCommittee_eq, slotEpoch, shuffleOk,
+    rw [findCommitteeOf, List.findSomeM?_cons,
+      getBeaconCommittee_eq_of_attesterShuffle (slotEpoch ▸ shuffleOk), slotEpoch,
       ih fun position mem => inEpoch position (List.mem_cons_of_mem _ mem)]
     cases cut : beaconCommitteeOf preset slot index (getCommitteeCountPerSlot state epoch) active
         shuffled with
-    | error _ => simp [cut, Except.mapError, bind, Except.bind]
+    | error _ => simp [Except.mapError, bind, Except.bind]
     | ok committee =>
       by_cases member : validatorIndex ∈ committee <;>
-        simp [cut, member, Except.mapError, bind, Except.bind, pure, Except.pure]
+        simp [member, Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- A committee assignment searches the positions of the epoch, with each committee computed alone.
 
@@ -363,12 +364,8 @@ theorem getCommitteeAssignment_eq (state : BeaconState preset fork) (epoch : Epo
               computeEpochAtSlot preset position.1 = epoch :=
             fun _ mem => (mem_committeePositions positioned mem).1
           cases shuffleOk : attesterShuffle state epoch with
-          -- The first committee reads the shuffle of the epoch, so it fails with the same error.
-          | error _ =>
-            obtain ⟨slot, index⟩ := first
-            rw [List.findSomeM?_cons, getBeaconCommittee_eq,
-              inEpoch (slot, index) List.mem_cons_self, shuffleOk]
-            rfl
+          -- Without the shuffle, each committee is computed alone.
+          | error _ => rfl
           | ok pair =>
             obtain ⟨active, shuffled⟩ := pair
             exact findCommitteeOf_eq shuffleOk validatorIndex inEpoch
@@ -519,17 +516,77 @@ theorem getCommitteeAssignment_ne_none {state : BeaconState preset fork} {epoch 
     have firstStep := forall_of_findSomeM?_eq_ok_none found first firstMem
     obtain ⟨firstCommittee, firstOk, _⟩ := bind_ok_iff.mp firstStep
     rw [mapError_ok_iff] at firstOk
-    obtain ⟨activeIndices, shuffled, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee firstOk
     have firstEpoch := (mem_committeePositions positioned firstMem).1
-    rw [firstEpoch] at shuffleOk
-    have indicesFit := getActiveValidatorIndicesChecked_of_attesterShuffle shuffleOk
-    obtain ⟨slot, index, committee, slotEpoch, indexLt, computed, mem⟩ :=
-      exists_mem_getBeaconCommittee indicesFit seedOk positive slotsFit (.inr small)
-        (shuffleRoundCount_le_of_attesterShuffle shuffleOk) fits active
+    -- The first committee read the active indices of the epoch with the check.
+    have indicesFit := getActiveValidatorIndicesChecked_of_getBeaconCommittee firstOk
+    rw [firstEpoch] at indicesFit
+    by_cases rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256
+    · obtain ⟨slot, index, committee, slotEpoch, indexLt, computed, mem⟩ :=
+        exists_mem_getBeaconCommittee indicesFit seedOk positive slotsFit (.inr small) rounds fits
+          active
+      have step := forall_of_findSomeM?_eq_ok_none found (slot, index)
+        (mem_committeePositions_of_epoch positive positioned slotEpoch indexLt)
+      simp [computed, mem, Except.mapError, bind, Except.bind, pure, Except.pure] at step
+    -- Above 256 rounds a nonempty committee has no value, yet the active validators fill one.
+    have lengthPos : 0 < preset.SLOTS_PER_EPOCH.toNat :=
+      Nat.pos_of_ne_zero fun zero => positive (UInt64.toNat_inj.mp (by simpa using zero))
+    have perPos : 0 < (getCommitteeCountPerSlot state epoch).toNat :=
+      UInt64.le_iff_toNat_le.mp (one_le_getCommitteeCountPerSlot state epoch)
+    have activePos := List.length_pos_of_mem active
+    have countFits : (getCommitteeCountPerSlot state epoch).toNat *
+        preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ activePos) fits
+    -- The sizes of the committees of the epoch add up to the active count, so one is nonempty.
+    obtain ⟨position, positionLt, sized⟩ : ∃ position <
+        (getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat,
+        0 < Shuffle.committeeSize (getActiveValidatorIndices state epoch).length
+          ((getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat)
+          position := by
+      apply Classical.byContradiction
+      intro none
+      have total := Shuffle.sum_committeeSize
+        (size := (getActiveValidatorIndices state epoch).length) (Nat.mul_pos perPos lengthPos)
+      rw [List.sum_eq_zero (fun size mem => by
+        obtain ⟨position, inRange, rfl⟩ := List.mem_map.mp mem
+        exact Nat.eq_zero_of_not_pos fun sized =>
+          none ⟨position, List.mem_range.mp inRange, sized⟩)] at total
+      omega
+    obtain ⟨slot, index, slotEpoch, indexLt, committeeEq⟩ := exists_getBeaconCommittee_eq
+      indicesFit seedOk slotsFit (Nat.lt_of_le_of_lt small (by decide)) countFits
+      positionLt
     have step := forall_of_findSomeM?_eq_ok_none found (slot, index)
       (mem_committeePositions_of_epoch positive positioned slotEpoch indexLt)
-    simp [computed, mem, Except.mapError, bind, Except.bind, pure, Except.pure] at step
+    obtain ⟨committee, committeeOk, -⟩ := bind_ok_iff.mp step
+    rw [mapError_ok_iff, committeeEq, mapError_ok_iff] at committeeOk
+    have positionNat : (UInt64.ofNat position).toNat = position :=
+      UInt64.toNat_ofNat_of_lt' (Nat.lt_trans positionLt countFits)
+    have countNat : (getCommitteeCountPerSlot state epoch * preset.SLOTS_PER_EPOCH).toNat =
+        (getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat := by
+      rw [UInt64.toNat_mul, Nat.mod_eq_of_lt countFits]
+    have size := size_of_computeCommittee committeeOk
+    rw [positionNat, countNat] at size
+    simp only [List.size_toArray] at size
+    exact rounds (shuffleRoundCount_le_of_computeCommittee committeeOk (by omega))
   · simp [throw, throwThe, MonadExceptOf.throw] at h
+
+/-- A search fails only with the error of one of its steps. -/
+private theorem exists_of_findSomeM?_eq_error {ε α β : Type} {f : α → Except ε (Option β)}
+    {fault : ε} : ∀ {l : List α}, l.findSomeM? f = .error fault → ∃ a ∈ l, f a = .error fault
+  | [], failed => by simp [List.findSomeM?_nil, pure, Except.pure] at failed
+  | a :: l, failed => by
+    rw [List.findSomeM?_cons] at failed
+    cases found : f a with
+    | error _ =>
+      simp only [found, bind, Except.bind, Except.error.injEq] at failed
+      subst failed
+      exact ⟨a, List.mem_cons_self, found⟩
+    | ok result =>
+      cases result with
+      | some _ => simp [found, bind, Except.bind, pure, Except.pure] at failed
+      | none =>
+        simp only [found, bind, Except.bind] at failed
+        obtain ⟨other, mem, otherFailed⟩ := exists_of_findSomeM?_eq_error failed
+        exact ⟨other, List.mem_cons_of_mem _ mem, otherFailed⟩
 
 /-- A search over committees fails only with the error of a committee that has no value. -/
 private theorem findCommitteeOf_error {validatorIndex : ValidatorIndex} {perSlot : UInt64}
@@ -568,7 +625,7 @@ private theorem findCommitteeOf_exists {validatorIndex : ValidatorIndex} {perSlo
 
 The next epoch, the first slot or that slot plus an epoch overflows, with an arithmetic error.
 
-The shuffle or a committee has no value, which gives the error of an accessor.
+A committee has no value, which gives the error of an accessor.
 
 The epoch is after the next one, which gives the error that names both epochs. -/
 theorem getCommitteeAssignment_error {state : BeaconState preset fork} {epoch : Epoch}
@@ -591,10 +648,14 @@ theorem getCommitteeAssignment_error {state : BeaconState preset fork} {epoch : 
       · cases refused
     split at failed
     · cases failed
-    rcases bind_eq_error failed with refused | ⟨⟨active, shuffled⟩, -, failed⟩
-    · obtain ⟨error, -, rfl⟩ := mapError_eq_error refused
-      exact .inr (.inl ⟨error, rfl⟩)
+    split at failed
     · exact .inr (.inl (findCommitteeOf_error failed))
+    -- Without the shuffle, the search fails with the error of one committee.
+    · obtain ⟨_, -, failed⟩ := exists_of_findSomeM?_eq_error failed
+      rcases bind_eq_error failed with refused | ⟨_, -, failed⟩
+      · obtain ⟨error, -, rfl⟩ := mapError_eq_error refused
+        exact .inr (.inl ⟨error, rfl⟩)
+      · cases failed
   · rename_i far
     cases failed
     obtain ⟨fits, sum⟩ := addChecked_ok_iff.mp nextOk

@@ -743,8 +743,12 @@ theorem honestSlotAggregate_spec (electra : .pectra ≤ fork)
     · -- Some aggregate is joined, so some committee is covered.
       rw [List.forall₂_nil_left_iff.mp made] at firstMember
       cases firstMember
+    -- The first committee has an honest member, so it is nonempty and read the shuffle.
+    obtain ⟨signer, signerMem⟩ :=
+      List.exists_mem_of_ne_nil _ (good pair List.mem_cons_self).2.2
     obtain ⟨active, shuffled, shuffleOk⟩ :=
       attesterShuffle_ok_of_getBeaconCommittee (good pair List.mem_cons_self).2.1
+        (Array.size_pos_of_mem (mem_honestSigners.mp signerMem).1)
     obtain ⟨attesters, attestersOk, members⟩ := committeesAttestersOf_honest shuffleOk
       (pair :: rest) (fun pair member => (good pair member).2.1) split
     refine ⟨sortedSet attesters, ?_, fun index => ?_⟩

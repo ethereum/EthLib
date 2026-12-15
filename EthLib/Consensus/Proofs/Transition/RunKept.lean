@@ -224,8 +224,8 @@ theorem RunKept.committeesKept (run : RunKept state after)
     (inRing : (getCurrentEpoch after).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
     CommitteesKept epoch state after :=
-  let ⟨active, checked, seed⟩ := run.seedKept final fixed inRing
-  CommitteesKept.of_seed active checked seed
+  let ⟨_, checked, seed⟩ := run.seedKept final fixed inRing
+  CommitteesKept.of_seed checked seed
 
 /-- A run keeps the attesters of each attestation of an early enough epoch.
 
