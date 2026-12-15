@@ -5,7 +5,9 @@ public import EthLib.Base.Proofs.List
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Execution.Blocks.Transition
 public import EthLib.Execution.Proofs.Blocks.AccessListBuilder
-public import EthLib.Execution.Proofs.Blocks.Validate
+public import EthLib.Execution.Proofs.Blocks.Receipt
+public import EthLib.Execution.Proofs.Blocks.Size
+public import EthLib.Execution.Proofs.Blocks.Validity
 public import EthLib.Execution.Proofs.State.Tracker
 public import EthLib.Execution.Proofs.Blocks.Unfold
 
