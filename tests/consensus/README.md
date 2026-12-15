@@ -5,7 +5,7 @@ EthLib writes each list in Lean, and a typo in one value would change every rule
 So the Python suite compares the Lean values with the files that consensus-specs publishes.
 
 The directory `parameters/` holds those files: the mainnet and minimal presets from Phase 0 to Heze, and the mainnet and minimal configurations.
-They come from `ethereum/consensus-specs` at commit `36888ee87b0faa6ad7804b017a0184e8e6e6a1c6`, the release `v1.7.0-beta.5`.
+They come from `ethereum/consensus-specs` at commit `dbc6c68e3607c217009fcec8ef56db3461978ff7`, the release `v1.7.0-beta.6`.
 Each file keeps its upstream bytes and its upstream path below `parameters/`, and `parameters/SHA256SUMS` records its digest.
 
 `bindings/python/tests/consensus/test_parameters.py` reads them and runs three comparisons:
@@ -22,7 +22,7 @@ A replacement carries the name of its fork as a suffix, such as `INACTIVITY_PENA
 One suffixed value is new rather than a replacement: `MAX_EFFECTIVE_BALANCE_ELECTRA`, the largest effective balance of a compounding validator.
 The suite fails on any other suffixed value, so a replacement that Lean does not hold cannot pass unnoticed.
 
-The directory `networking/` holds the custody vectors of Fulu from the test release `v1.7.0-beta.5` of `ethereum/consensus-specs`, built at the same commit.
+The directory `networking/` holds the custody vectors of Fulu from the test release `v1.7.0-beta.6` of `ethereum/consensus-specs`, built at the same commit.
 They are the cases of the handlers `get_custody_groups` and `compute_columns_for_custody_group`, copied byte for byte under their path in `mainnet.tar.gz` and `minimal.tar.gz`.
 The minimal cases hold the same values as the mainnet ones, because the two presets share every custody parameter.
 They still run the Lean definitions on the minimal preset.
@@ -33,12 +33,29 @@ The directory `ssz_static/` holds static SSZ cases of the containers that EthLib
 A case gives the bytes of a container, compressed with Snappy, and the root of its value.
 They are copied byte for byte under their path in `minimal.tar.gz` and `mainnet.tar.gz`, from Phase 0 to Heze.
 From each archive the directory keeps the first case of each suite.
-The Heze cases of the release still hold the inclusion list bits of EIP-7805 in the bid, which Heze dropped after the release.
-So at Heze the directory keeps no case of a block, a body, a state or a bid.
+The suite `ssz_limit` is the exception, and the directory keeps only its minimal cases.
+At Gloas and Heze it gives one case at the limit and one case past it for each list whose limit the release tests.
+The directory keeps every case of the suite for the containers that EthLib defines.
+A case keeps the file `meta.yaml` that says whether it is valid, and a case past the limit has no `roots.yaml`.
+Such a case must fail to decode at that limit, with one element more than the limit allows.
+The suite also gives cases of bare list types, such as `Attestations`, which EthLib names only as fields of a container.
+Each of those lists is a field of a container whose cases the directory keeps, so the directory leaves them out.
+The exception is the list of deposits at Heze, whose block body holds no deposits.
 It keeps the files `serialized.ssz_snappy` and `roots.yaml` of each case, and leaves out `value.yaml`.
 `bindings/python/tests/consensus/test_ssz_static.py` decodes each case in Lean, then checks the root and the bytes encoded again.
 Every week, the same test also runs every case of both archives for the containers that EthLib defines.
 It then checks that the vendored files are copies of the archived ones.
+
+At Heze the release adds the PQ registrations of [EIP-8483](https://eips.ethereum.org/EIPS/eip-8483) to the beacon state and to the execution requests.
+So every Heze state holds two lists of registrations, and so does every Heze block body, through its execution requests.
+EIP-8081 schedules EIP-8483 for Hegotá, but EthLib leaves it out of Heze until [#2011](https://github.com/ethereum/EthLib/issues/2011) is decided.
+So EthLib cannot decode eight Heze containers yet.
+They are the state, the block body, the block, the signed block, the execution requests, the payload envelope, the signed envelope and the request to the engine.
+The Heze cases of these containers stay in `ssz_static/`, and the test expects each of them to fail to decode.
+A list of a Heze body past its limit is the exception: its decoding fails at that list, before the execution requests.
+The directory keeps no case of the four containers that EIP-8483 adds, since EthLib does not define them.
+The other directories below keep no Heze case, since every such case reads a state or a block.
+Their weekly runs of the archives take the Heze cases too, and expect each of them to fail.
 
 The directory `shuffling/` holds the shuffling cases of Phase 0 from the same test release, for the minimal and the mainnet presets.
 They are copied byte for byte under their path in `minimal.tar.gz` and `mainnet.tar.gz`.
@@ -68,7 +85,7 @@ The same directory holds the minimal `sync` and `update_ranking` cases of the li
 A `sync` case gives a trusted block root, a bootstrap and a list of steps.
 A step processes an update or forces one, then gives the slot and the roots of the finalized and the optimistic header.
 A `sync` case also gives its configuration, which replaces values of the minimal configuration.
-The directory keeps every `sync` case: the four of each fork that stay at one fork, and those that upgrade to a later fork.
+The directory keeps every `sync` case: the five of each fork that stay at one fork, and those that upgrade to a later fork.
 An upgrade case brings the bootstrap, the updates or the store to the form of a later fork first.
 An `update_ranking` case lists updates from the best to the worst.
 `bindings/python/tests/consensus/test_light_client_sync.py` runs both kinds of cases in Lean.
@@ -207,7 +224,7 @@ It also keeps every Gloas case of the topics of payload envelopes and of payload
 From Gloas a block of a case may come with the envelope of its payload, which the store keeps.
 It keeps nine Gloas cases of the topic of bids.
 A bid case also sends the proposer preferences and the envelopes that its bids rely on.
-It keeps 24 Gloas cases of blocks, attestations and aggregates, for the checks that Gloas adds.
+It keeps 21 Gloas cases of blocks, attestations and aggregates, for the checks that Gloas adds.
 Those checks read the bid of a block, its parent payload, and the payload that a vote sees.
 The anchor block of a case may come with the envelope of its payload too.
 At Gloas it keeps one valid case of each of the six topics that Gloas leaves unchanged.
@@ -223,9 +240,9 @@ The release has genesis cases only at Phase 0 and only for the minimal preset.
 The test release publishes its cases in three archives.
 Their SHA-256 digests are:
 
-- `general.tar.gz`: `c4f395f71f606c28093500e32067990e430cc73a2277be6f3bf5090adcce3f67`, 3,228 bytes.
-- `mainnet.tar.gz`: `b11803f2fbbf5a01910c06d37e7001f32e8ce9c16d52ee78d2cb60ddfe52d775`, 982,016,782 bytes.
-- `minimal.tar.gz`: `d27cebe9faf09dc688abd6fd046434b45a13687e3b2c7bae18fe750ac58f3bc5`, 475,996,445 bytes.
+- `general.tar.gz`: `3bb36a4b261a117ef69367dce45b5f143125e5491b98317d8ce45ca364026f02`, 3,350 bytes.
+- `mainnet.tar.gz`: `196223aae66b96c35869c71e9f2d50c6c51e78777ad1bfc420ac0d54f3444ba3`, 984,479,898 bytes.
+- `minimal.tar.gz`: `bce53ba3eba3d15594b15bcb35b1cf7ae2b0650c8f9611e7aca2efd0ce5080f9`, 478,301,031 bytes.
 
 The directory `builder_api/` holds the examples of the Builder API, from `ethereum/builder-specs` at commit `4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e`.
 They are SSZ examples and their JSON forms in `examples/<fork>/`, copied byte for byte under their fork.

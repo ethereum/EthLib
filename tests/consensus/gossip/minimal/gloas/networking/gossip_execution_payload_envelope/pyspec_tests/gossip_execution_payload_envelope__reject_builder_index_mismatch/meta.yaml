@@ -6,6 +6,6 @@ blocks:
     block_0x0f2dec481696b73434ac86d408f6515d51d6ffa5520127709f6b17f19916a0a7}
 messages:
 - {message: 
-    execution_payload_envelope_0x0408861b0140f499a34aeffe45ed1ab514344860bf7c52cd6e735abcded1f83b,
+    execution_payload_envelope_0x6b85abb3ef7c8f4a1de9480d5db2674b039bbafc799ded95e7ba34f4ecfa9bfd,
   expected: reject, reason: envelope's builder index does not match the bid's 
     builder index}

@@ -6472,8 +6472,8 @@ It rests on the canonical SSZ decoder and on the empty bytes being the only enco
 It is also at least the validator custody minimum, whenever that minimum is at most the number of groups.
 `sumEffectiveBalances_eq_ok_iff` shows that the balance behind that requirement is the sum of the effective balances of the validators, with a repeated index counted again.
 An index outside the registry adds nothing.
-That rule follows [consensus-specs#5918](https://github.com/ethereum/consensus-specs/pull/5918), at commit `029d4c8c8`, which comes after the `v1.7.0-beta.5` release that EthLib pins.
-The beta.5 vectors do not cover the rule.
+That rule follows [consensus-specs#5918](https://github.com/ethereum/consensus-specs/pull/5918), at commit `029d4c8c8`, which the pinned release `v1.7.0-beta.6` includes.
+Its test is a unit test of the specification, so the vectors of that release do not cover the rule.
 `advertiseCustody` gives the metadata and the status of a node after it computes its custody requirement at a slot.
 A requirement above the advertised count is advertised at once: the metadata takes it with the next sequence number, and the status gives the slot as its earliest available slot (`advertiseCustody_of_lt`).
 A requirement at most the advertised count changes nothing (`advertiseCustody_of_le`), so the advertised count is the larger of the two (`advertiseCustody_custodyGroupCount`).
@@ -10345,7 +10345,7 @@ Through Fulu, `preferLocalV3` is the rule of the v3 endpoint, and `preferLocalV3
 From Gloas, the containers of the builder configuration of the v4 endpoint are in `Consensus/Containers/BuilderConfig.lean`, with the terms that each gives to a bid.
 `selectPayload` first drops each bid that does not fit the proposer (`bidEligible`).
 A bid fits when it pays the proposer's fee recipient, and its gas limit is the step from the gas limit of its parent payload toward the proposer's target, by `isGasLimitTargetCompatible`.
-The honest validator guide of consensus-specs asks this of every external bid from its release `v1.7.0-beta.6`, after the `v1.7.0-beta.5` that the tests pin.
+The honest validator guide of consensus-specs asks this of every external bid from its release `v1.7.0-beta.6`, which the tests pin.
 It asks it however the proposer obtained the bid, and also when the proposer sent no preferences.
 When it sent them, the fee recipient and the target are those of its preferences, and the caller of `selectPayload` passes them.
 `CandidateBid.ofBid` takes the gas limit of the parent payload from its caller, since it depends on the parent hash of each bid.

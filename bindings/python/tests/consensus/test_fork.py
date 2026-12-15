@@ -11,19 +11,18 @@ from ethlib import consensus
 from ethlib.networking import snappy
 from raising import raises
 
-from .containers import FORKS
+from .containers import FORKS, PQ_DATA_XFAIL, holds_pq_data
 from .test_data_column import replacements
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork"
 
-# The forks whose upgrade cases EthLib runs, each from the fork before it.
-# EthLib holds the upgrade to Heze too, but the Heze cases of the release hold EIP-7805.
-UPGRADES = ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas")
+# The forks whose upgrade EthLib holds, each from the fork before it.
+UPGRADES = ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze")
 
 # The release archives that hold the cases.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.0-beta.5/minimal",
-    "mainnet": "consensus-specs/v1.7.0-beta.5/mainnet",
+    "minimal": "consensus-specs/v1.7.0-beta.6/minimal",
+    "mainnet": "consensus-specs/v1.7.0-beta.6/mainnet",
 }
 
 
@@ -77,7 +76,10 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                         fork,
                         case,
                         id=f"{preset}/{case.relative_to(base).as_posix()}",
-                        marks=pytest.mark.archive(name),
+                        marks=[
+                            pytest.mark.archive(name),
+                            *([PQ_DATA_XFAIL] if holds_pq_data(fork, None) else []),
+                        ],
                     )
                 )
     # An empty list would skip the test in silence, so a wrong path in an archive fails here.

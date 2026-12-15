@@ -17,7 +17,7 @@ A pinned directory without its `SHA256SUMS` is an error, so deleting the file ca
 Each upstream repository has one pinned commit, recorded in [`tests/sources.toml`](../sources.toml).
 A `SHA256SUMS` starts with one `# Source:` line for each source of its cases, and `sha256sum -c` skips these lines.
 
-The `kzg/` cases and the `eth_*` cases of `bls/` come from the general test archive of consensus-specs `v1.7.0-alpha.12`.
+The `kzg/` cases and 20 of the 21 `eth_*` cases of `bls/` come from the general test archive of consensus-specs `v1.7.0-alpha.12`.
 They match the cases in its `general.tar.gz` byte for byte, and that archive has sha256 `329f3cf58927df2614ecafbce78eb3c5258a13e8731d2f410bb31d8e4a5b9eaf`.
 That release came out before consensus-specs#5398, which removed the KZG specification and its generators from consensus-specs and pointed to this repository.
 At that release, the reference tests replace ten public KZG functions of the specification with an external KZG library.
@@ -31,8 +31,9 @@ Its `tests/` directory holds the same 344 cases, byte for byte.
 They are its copies of the cases of consensus-specs runs from `v1.5.0-alpha.9` to `v1.6.0-beta.0`.
 Those runs used the specification's own KZG functions, with an external library only for the elliptic-curve arithmetic.
 That library is pinned in [`setup.py`](https://github.com/ethereum/consensus-specs/blob/v1.5.0-alpha.9/setup.py#L579) at `v1.5.0-alpha.9` and in [`pyproject.toml`](https://github.com/ethereum/consensus-specs/blob/v1.6.0-beta.0/pyproject.toml#L24) at `v1.6.0-beta.0`.
-The `eth_*` cases of `bls/` are pinned to consensus-specs `v1.7.0-beta.5`, at commit `36888ee87b0faa6ad7804b017a0184e8e6e6a1c6`.
-Its `general.tar.gz` holds the same 20 cases, byte for byte, and has sha256 `c4f395f71f606c28093500e32067990e430cc73a2277be6f3bf5090adcce3f67`.
+The `eth_*` cases of `bls/` are pinned to consensus-specs `v1.7.0-beta.6`, at commit `dbc6c68e3607c217009fcec8ef56db3461978ff7`.
+Its `general.tar.gz` holds all 21 cases byte for byte, and has sha256 `3bb36a4b261a117ef69367dce45b5f143125e5491b98317d8ce45ca364026f02`.
+One of them, `eth_fast_aggregate_verify_infinity_aggregate_pubkey`, is not in `v1.7.0-alpha.12`.
 Only the path of a case differs from upstream:
 
 ```text
