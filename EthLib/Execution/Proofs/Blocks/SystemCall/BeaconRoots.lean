@@ -383,7 +383,7 @@ theorem spec_get (hfork : .shapella ≤ fork)
 /-- The beacon roots address is not a precompile. -/
 theorem addedAt_BEACON_ROOTS_ADDRESS :
     Precompiles.addedAt BEACON_ROOTS_ADDRESS.toU256.toNat = none := by
-  rw [BEACON_ROOTS_ADDRESS, EthLib.Base.toNat_toU256_toAddressMasked]
+  rw [BEACON_ROOTS_ADDRESS, EthLib.Base.Address.toNat_toU256_ofNat]
   rfl
 
 /-- The code is not a delegation indicator: it has 97 bytes, not 23. -/

@@ -53,27 +53,27 @@ def systemReservoir (fork : Fork) : Nat :=
 
 /-- The beacon roots contract of EIP-4788. -/
 def BEACON_ROOTS_ADDRESS : Address :=
-  toAddressMasked (BitVec.ofNat 256 0x000F3df6D732807Ef1319fB7B8bB8522d0Beac02)
+  Address.ofNat 0x000F3df6D732807Ef1319fB7B8bB8522d0Beac02
 
 /-- The history storage contract of EIP-2935. -/
 def HISTORY_STORAGE_ADDRESS : Address :=
-  toAddressMasked (BitVec.ofNat 256 0x0000F90827F1C53a10cb7A02335B175320002935)
+  Address.ofNat 0x0000F90827F1C53a10cb7A02335B175320002935
 
 /-- The withdrawal request contract of EIP-7002. -/
 def WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS : Address :=
-  toAddressMasked (BitVec.ofNat 256 0x00000961Ef480Eb55e80D19ad83579A64c007002)
+  Address.ofNat 0x00000961Ef480Eb55e80D19ad83579A64c007002
 
 /-- The consolidation request contract of EIP-7251. -/
 def CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
-  toAddressMasked (BitVec.ofNat 256 0x0000BBdDc7CE488642fb579F8B00f3a590007251)
+  Address.ofNat 0x0000BBdDc7CE488642fb579F8B00f3a590007251
 
 /-- The builder deposit contract of EIP-8282. -/
 def BUILDER_DEPOSIT_CONTRACT_ADDRESS : Address :=
-  toAddressMasked (BitVec.ofNat 256 0x0000bFF46984e3725691FA540a8C7589300D8282)
+  Address.ofNat 0x0000bFF46984e3725691FA540a8C7589300D8282
 
 /-- The builder exit contract of EIP-8282. -/
 def BUILDER_EXIT_CONTRACT_ADDRESS : Address :=
-  toAddressMasked (BitVec.ofNat 256 0x000064D678505ad48F8cCb093BC65613800E8282)
+  Address.ofNat 0x000064D678505ad48F8cCb093BC65613800E8282
 
 /-! ## The call -/
 

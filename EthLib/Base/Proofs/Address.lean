@@ -32,6 +32,10 @@ theorem toNat_toU256_lt (a : Address) : a.toU256.toNat < 2 ^ 160 := by
   rw [Vector.length_toList] at h
   exact h
 
+/-- The word of the address of a number is the number modulo 2^160. -/
+theorem toNat_toU256_ofNat (n : Nat) : (Address.ofNat n).toU256.toNat = n % 2 ^ 160 := by
+  rw [toNat_toU256, Address.ofNat, ByteOrder.ofBE_toBE]
+
 end Address
 
 /-- The masked address is the word written on 20 bytes. -/
