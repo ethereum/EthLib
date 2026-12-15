@@ -79,6 +79,88 @@ theorem length_acceptNodes_le_total {limit : Nat} {request : Message} {received 
     simp only [List.length_take]
     omega
 
+/-- After the first NODES answer, later answers fill the space left under both limits. -/
+theorem acceptNodes_append {limit : Nat} {request : Message} {received : List Message}
+    {id : ByteArray} {total : UInt64} {records : List Item}
+    (first : (received.filter (answersRequest request)).head? = some (.nodes id total records))
+    (more : List Message) :
+    acceptNodes limit request (received ++ more) =
+      acceptNodes limit request received ++
+        (more.filter (answersRequest request)).take
+          (min total.toNat limit - (acceptNodes limit request received).length) := by
+  unfold acceptNodes
+  dsimp only
+  rw [List.filter_append]
+  cases h : received.filter (answersRequest request) with
+  | nil => simp [h] at first
+  | cons m rest =>
+    simp only [h, List.head?_cons, Option.some.injEq] at first
+    subst m
+    -- The first answer fixes the bound for both lists.
+    dsimp only
+    have sub (n k : Nat) : n - min n k = n - k := by omega
+    rw [List.length_take, sub]
+    exact List.take_append
+
+/-- No further message can change the kept answers exactly when either limit is reached.
+
+The first matching NODES message sets the total, even when it is zero. -/
+theorem acceptNodes_append_eq_self_iff (limit : Nat) (id : ByteArray)
+    (distances : List Nat) (received : List Message) :
+    let request := Message.findnode id distances
+    let kept := acceptNodes limit request received
+    (∀ more, acceptNodes limit request (received ++ more) = kept) ↔
+      kept.length = limit ∨
+        ∃ total records, (received.filter (answersRequest request)).head? =
+          some (.nodes id total records) ∧ kept.length = total.toNat := by
+  intro request kept
+  -- A matching NODES message may carry an empty list of records.
+  have one (n : UInt64) : [Message.nodes id n []].filter (answersRequest request) =
+      [.nodes id n []] := by
+    simp [request, answersRequest, Message.answerType, Message.type, Message.requestId]
+  cases h : received.filter (answersRequest request) with
+  | nil =>
+    have empty : kept = [] := by simp [kept, acceptNodes, h]
+    rw [empty]
+    simp only [List.length_nil, List.head?_nil, reduceCtorEq, false_and, exists_false, or_false]
+    constructor
+    · intro fixed
+      -- With no answer yet, a first answer changes the result unless the limit is zero.
+      have test := fixed [.nodes id 1 []]
+      cases limit with
+      | zero => rfl
+      | succ limit => simp [acceptNodes, List.filter_append, h, one] at test
+    · rintro rfl more
+      exact List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero (length_acceptNodes_le _ _ _))
+  | cons m rest =>
+    -- Only a NODES message with the request ID can pass the filter.
+    have answers := (List.mem_filter.mp (show m ∈ received.filter (answersRequest request) by
+      rw [h]; simp)).2
+    have form : ∃ total records, m = .nodes id total records := by
+      cases m <;>
+        simp [request, answersRequest, Message.answerType, Message.type,
+          Message.requestId] at answers
+      exact ⟨_, _, by rw [answers]⟩
+    obtain ⟨total, records, rfl⟩ := form
+    have first : (received.filter (answersRequest request)).head? =
+        some (.nodes id total records) := by rw [h]; rfl
+    have localBound := length_acceptNodes_le limit request received
+    have totalBound := length_acceptNodes_le_total (limit := limit) first
+    unfold kept
+    simp only [List.head?_cons, Option.some.injEq, Message.nodes.injEq, true_and,
+      and_assoc, exists_and_left, exists_eq_left']
+    constructor
+    · intro fixed
+      -- If space remains, one more matching answer changes the length.
+      have test := fixed [.nodes id total []]
+      rw [acceptNodes_append first, one] at test
+      have length := congrArg List.length test
+      simp only [List.length_append, List.length_take, List.length_cons, List.length_nil] at length
+      omega
+    · intro full more
+      rw [acceptNodes_append first, Nat.sub_eq_zero_of_le (by omega)]
+      simp
+
 /-- A TALKREQ for an unknown protocol gets a TALKRESP with its request ID and an empty response.
 -/
 theorem talkResponse_unknown {handlers : ByteArray → Option (ByteArray → ByteArray)}
