@@ -24,7 +24,7 @@ START: Final = GAS - 21000
 
 
 def _trace_request(overrides: dict[str, Any], *, with_log: bool = False, block: str = OSAKA) -> str:
-    """The request for a call trace with the given state overrides."""
+    """The text of a call trace request from the sender to the caller, with the state overrides."""
     config = {"stateOverrides": overrides, "tracer": "callTracer"}
     if with_log:
         config["tracerConfig"] = {"withLog": True}
@@ -33,13 +33,21 @@ def _trace_request(overrides: dict[str, Any], *, with_log: bool = False, block: 
 
 
 def _trace(answers: dict[str, dict[str, Any]], request: str) -> dict[str, Any]:
+    """The call trace that answers the request, as a copy the test may change."""
     answer = answers[request]
     assert set(answer) == {"jsonrpc", "id", "result"}
-    # Each test owns its result, including the nested frames it may modify.
+    # The answers are shared by the module, and tests pop fields from nested frames.
     result = deepcopy(answer["result"])
+    # Every trace fits the schema of a frame, with its frames.
     check_call_frame(result)
     assert isinstance(result, dict)
     return result
+
+
+def _first_created(creator: str) -> str:
+    """The address of the first account that the creator makes with CREATE, at nonce 0."""
+    # The last 20 bytes of keccak256(rlp([creator, 0])).
+    return "0x" + keccak256(rlp.encode([bytes.fromhex(creator[2:]), b""]))[12:].hex()
 
 
 def _create_gas(steps: int) -> int:
@@ -49,108 +57,93 @@ def _create_gas(steps: int) -> int:
     return left - left // 64
 
 
-def _call_without_the_value_request() -> str:
-    # CALL(gas 0x1000, CALLEE, value 1, no input, no output), POP, STOP.
-    code = "0x6000600060006000600160c2611000f15000"
-    return _trace_request({CALLER: {"code": code}})
-
-
-def _create_at_the_greatest_nonce_request() -> str:
-    # CREATE(value 0, empty init code), POP, STOP.
-    code = "0x600060006000f05000"
-    return _trace_request({CALLER: {"code": code, "nonce": hex(2**64 - 1)}})
-
-
-def _create_at_an_address_with_a_nonce_request() -> str:
-    # CREATE(value 0, empty init code), POP, STOP.
-    code = "0x600060006000f05000"
-    # The address of the creation: the last 20 bytes of keccak256(rlp([CALLER, 0])).
-    address = keccak256(rlp.encode([bytes.fromhex(CALLER[2:]), b""]))[12:]
-    collided = "0x" + address.hex()
-    return _trace_request({CALLER: {"code": code}, collided: {"nonce": "0x1"}})
-
-
-def _panic_revert_reason_request() -> str:
-    # MSTORE(0, 0x4e487b71 << 224), MSTORE(4, 0x11), REVERT(0, 36).
-    code = "0x634e487b7160e01b600052601160045260246000fd"
-    return _trace_request({CALLER: {"code": code}})
-
-
-def _logs_of_a_halted_frame_request() -> str:
-    # The callee writes LOG0 then halts on INVALID.
-    callee = "0x60006000a0fe"
-    # CALL(gas 0x1000, CALLEE), POP, LOG0, STOP.
-    caller = "0x6000600060006000600060c2611000f15060006000a000"
-    return _trace_request({CALLER: {"code": caller}, CALLEE: {"code": callee}}, with_log=True)
-
-
-def _empty_error_string_request() -> str:
-    # MSTORE(0, 0x08c379a0 << 224), MSTORE(4, 0x20), REVERT(0, 68): an offset, then a length of 0.
-    code = "0x6308c379a060e01b600052602060045260446000fd"
-    return _trace_request({CALLER: {"code": code}})
-
-
-def _logs_under_a_reverted_frame_request() -> str:
-    third = "0x00000000000000000000000000000000000000c3"
-    # The third account writes LOG0 and stops.
-    leaf = "0x60006000a000"
-    # CALL(gas 0x1000, third), POP, REVERT(0, 0).
-    middle = "0x6000600060006000600060c3611000f15060006000fd"
-    # CALL(gas 0x8000, CALLEE), POP, STOP.
-    caller = "0x6000600060006000600060c2618000f15000"
-    overrides = {CALLER: {"code": caller}, CALLEE: {"code": middle}, third: {"code": leaf}}
-    return _trace_request(overrides, with_log=True)
-
-
-def _collision_with_no_gas_left_request(block: str, gas: int) -> str:
+def _collision_request(block: str, gas: int) -> str:
+    """The request of a callee whose CREATE collides with exactly `gas` given to its frame."""
     # CREATE(value 0, empty init code), STOP: the three pushes and CREATE take all of `gas`.
     callee = "0x600060006000f000"
     # CALL(gas, CALLEE), POP, STOP.
     caller = f"0x6000600060006000600060c262{gas:06x}f15000"
-    # The address of the creation: the last 20 bytes of keccak256(rlp([CALLEE, 0])).
-    address = keccak256(rlp.encode([bytes.fromhex(CALLEE[2:]), b""]))[12:]
     overrides = {
         CALLER: {"code": caller},
         CALLEE: {"code": callee},
-        "0x" + address.hex(): {"nonce": "0x1"},
+        _first_created(CALLEE): {"nonce": "0x1"},
     }
     return _trace_request(overrides, block=block)
 
 
-CALL_WITHOUT_THE_VALUE_REQUEST: Final = _call_without_the_value_request()
-CREATE_AT_THE_GREATEST_NONCE_REQUEST: Final = _create_at_the_greatest_nonce_request()
-CREATE_AT_AN_ADDRESS_WITH_A_NONCE_REQUEST: Final = _create_at_an_address_with_a_nonce_request()
-PANIC_REVERT_REASON_REQUEST: Final = _panic_revert_reason_request()
-LOGS_OF_A_HALTED_FRAME_REQUEST: Final = _logs_of_a_halted_frame_request()
-EMPTY_ERROR_STRING_REQUEST: Final = _empty_error_string_request()
-LOGS_UNDER_A_REVERTED_FRAME_REQUEST: Final = _logs_under_a_reverted_frame_request()
-
-COLLISION_REQUESTS: Final = (
-    _collision_with_no_gas_left_request(OSAKA, 32009),
-    _collision_with_no_gas_left_request("latest", 12009),
+# CALL(gas 0x1000, CALLEE, value 1, no input, no output), POP, STOP.
+CALL_WITHOUT_THE_VALUE: Final = _trace_request(
+    {CALLER: {"code": "0x6000600060006000600160c2611000f15000"}}
 )
+
+# CREATE(value 0, empty init code), POP, STOP.
+CREATE_AT_THE_GREATEST_NONCE: Final = _trace_request(
+    {CALLER: {"code": "0x600060006000f05000", "nonce": hex(2**64 - 1)}}
+)
+
+# CREATE(value 0, empty init code), POP, STOP, where the account it makes already has a nonce.
+CREATE_AT_AN_ADDRESS_WITH_A_NONCE: Final = _trace_request(
+    {CALLER: {"code": "0x600060006000f05000"}, _first_created(CALLER): {"nonce": "0x1"}}
+)
+
+# MSTORE(0, 0x4e487b71 << 224), MSTORE(4, 0x11), REVERT(0, 36).
+PANIC_REVERT_REASON: Final = _trace_request(
+    {CALLER: {"code": "0x634e487b7160e01b600052601160045260246000fd"}}
+)
+
+# The caller runs CALL(gas 0x1000, CALLEE), POP, LOG0, STOP; the callee runs LOG0, INVALID.
+LOGS_OF_A_HALTED_FRAME: Final = _trace_request(
+    {
+        CALLER: {"code": "0x6000600060006000600060c2611000f15060006000a000"},
+        CALLEE: {"code": "0x60006000a0fe"},
+    },
+    with_log=True,
+)
+
+# MSTORE(0, 0x08c379a0 << 224), MSTORE(4, 0x20), REVERT(0, 68): an offset, then a length of 0.
+EMPTY_ERROR_STRING: Final = _trace_request(
+    {CALLER: {"code": "0x6308c379a060e01b600052602060045260446000fd"}}
+)
+
+# The caller runs CALL(gas 0x8000, CALLEE), POP, STOP.
+# The callee runs CALL(gas 0x1000, 0xc3), POP, REVERT(0, 0).
+# The account 0xc3 runs LOG0, STOP.
+LOGS_UNDER_A_REVERTED_FRAME: Final = _trace_request(
+    {
+        CALLER: {"code": "0x6000600060006000600060c2618000f15000"},
+        CALLEE: {"code": "0x6000600060006000600060c3611000f15060006000fd"},
+        "0x00000000000000000000000000000000000000c3": {"code": "0x60006000a000"},
+    },
+    with_log=True,
+)
+
+# The gas of the callee at Osaka and at the latest block, which its pushes and CREATE use up.
+COLLISIONS: Final = {
+    "osaka": _collision_request(OSAKA, 32009),
+    "latest": _collision_request("latest", 12009),
+}
 
 
 @pytest.fixture(scope="module")
 def answers() -> dict[str, dict[str, Any]]:
-    """The answers to the call tracer requests, with one replay of the chain."""
+    """The answers to the call trace requests of the module, from one replay of the chain."""
     return answers_of(
         [
-            CALL_WITHOUT_THE_VALUE_REQUEST,
-            CREATE_AT_THE_GREATEST_NONCE_REQUEST,
-            CREATE_AT_AN_ADDRESS_WITH_A_NONCE_REQUEST,
-            PANIC_REVERT_REASON_REQUEST,
-            LOGS_OF_A_HALTED_FRAME_REQUEST,
-            EMPTY_ERROR_STRING_REQUEST,
-            LOGS_UNDER_A_REVERTED_FRAME_REQUEST,
-            *COLLISION_REQUESTS,
+            CALL_WITHOUT_THE_VALUE,
+            CREATE_AT_THE_GREATEST_NONCE,
+            CREATE_AT_AN_ADDRESS_WITH_A_NONCE,
+            PANIC_REVERT_REASON,
+            LOGS_OF_A_HALTED_FRAME,
+            EMPTY_ERROR_STRING,
+            LOGS_UNDER_A_REVERTED_FRAME,
+            *COLLISIONS.values(),
         ]
     )
 
 
 def test_call_without_the_value(answers: dict[str, dict[str, Any]]) -> None:
     """A CALL whose caller lacks the value has a frame with its grant and stipend, using none."""
-    (frame,) = _trace(answers, CALL_WITHOUT_THE_VALUE_REQUEST)["calls"]
+    (frame,) = _trace(answers, CALL_WITHOUT_THE_VALUE)["calls"]
     error = frame.pop("error")
     assert isinstance(error, str) and error
     # The grant of 0x1000 with the stipend of 2300 comes back, so the frame uses none.
@@ -167,7 +160,7 @@ def test_call_without_the_value(answers: dict[str, dict[str, Any]]) -> None:
 
 def test_create_at_the_greatest_nonce(answers: dict[str, dict[str, Any]]) -> None:
     """Before Glamsterdam, a CREATE stopped by the nonce of EIP-2681 has a frame using no gas."""
-    (frame,) = _trace(answers, CREATE_AT_THE_GREATEST_NONCE_REQUEST)["calls"]
+    (frame,) = _trace(answers, CREATE_AT_THE_GREATEST_NONCE)["calls"]
     error = frame.pop("error")
     assert isinstance(error, str) and error
     # The three pushes cost 9 gas; a failed creation names no account.
@@ -183,7 +176,7 @@ def test_create_at_the_greatest_nonce(answers: dict[str, dict[str, Any]]) -> Non
 
 def test_create_at_an_address_with_a_nonce(answers: dict[str, dict[str, Any]]) -> None:
     """A CREATE whose address collides, by EIP-684, has a frame that uses all its gas."""
-    (frame,) = _trace(answers, CREATE_AT_AN_ADDRESS_WITH_A_NONCE_REQUEST)["calls"]
+    (frame,) = _trace(answers, CREATE_AT_AN_ADDRESS_WITH_A_NONCE)["calls"]
     error = frame.pop("error")
     assert isinstance(error, str) and error
     assert frame == {
@@ -198,7 +191,7 @@ def test_create_at_an_address_with_a_nonce(answers: dict[str, dict[str, Any]]) -
 
 def test_panic_revert_reason(answers: dict[str, dict[str, Any]]) -> None:
     """A revert with the data of Panic(uint256) has a revert reason, whose text is free."""
-    root = _trace(answers, PANIC_REVERT_REASON_REQUEST)
+    root = _trace(answers, PANIC_REVERT_REASON)
     assert root["error"] == "execution reverted"
     assert root["output"] == "0x4e487b71" + "11".rjust(64, "0")
     reason = root["revertReason"]
@@ -207,7 +200,7 @@ def test_panic_revert_reason(answers: dict[str, dict[str, Any]]) -> None:
 
 def test_logs_of_a_halted_frame(answers: dict[str, dict[str, Any]]) -> None:
     """A frame that halts with an error other than a revert keeps no log, nor takes an index."""
-    root = _trace(answers, LOGS_OF_A_HALTED_FRAME_REQUEST)
+    root = _trace(answers, LOGS_OF_A_HALTED_FRAME)
     (frame,) = root["calls"]
     assert "logs" not in frame
     assert frame["gasUsed"] == frame["gas"] == "0x1000"
@@ -219,7 +212,7 @@ def test_logs_of_a_halted_frame(answers: dict[str, dict[str, Any]]) -> None:
 
 def test_empty_error_string(answers: dict[str, dict[str, Any]]) -> None:
     """A revert with the data of Error(string) for an empty string has no revert reason."""
-    root = _trace(answers, EMPTY_ERROR_STRING_REQUEST)
+    root = _trace(answers, EMPTY_ERROR_STRING)
     assert root["error"] == "execution reverted"
     assert root["output"] == "0x08c379a0" + "20".rjust(64, "0") + "0" * 64
     assert "revertReason" not in root
@@ -227,7 +220,7 @@ def test_empty_error_string(answers: dict[str, dict[str, Any]]) -> None:
 
 def test_logs_under_a_reverted_frame(answers: dict[str, dict[str, Any]]) -> None:
     """A frame that succeeds keeps no log when a frame that made it reverts."""
-    root = _trace(answers, LOGS_UNDER_A_REVERTED_FRAME_REQUEST)
+    root = _trace(answers, LOGS_UNDER_A_REVERTED_FRAME)
     (frame,) = root["calls"]
     (child,) = frame["calls"]
     assert frame["error"] == "execution reverted"
@@ -237,7 +230,7 @@ def test_logs_under_a_reverted_frame(answers: dict[str, dict[str, Any]]) -> None
     assert "logs" not in child
 
 
-@pytest.mark.parametrize("trace_request", COLLISION_REQUESTS, ids=["osaka", "latest"])
+@pytest.mark.parametrize("trace_request", COLLISIONS.values(), ids=COLLISIONS.keys())
 def test_collision_with_no_gas_left(answers: dict[str, dict[str, Any]], trace_request: str) -> None:
     """A collision that leaves no gas to pass on still has its frame, at every fork."""
     (frame,) = _trace(answers, trace_request)["calls"]
