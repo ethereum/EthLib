@@ -28,12 +28,16 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 
 /-- The least difficulty of a block before Paris: `D_min = 2^17` of the Yellow Paper, 4.3.4. -/
-def MINIMUM_DIFFICULTY : Nat := 131072
+def MINIMUM_DIFFICULTY : Nat := 2 ^ 17
 
-/-- The parent's difficulty over this is the step by which the difficulty moves. -/
+/-- The parent's difficulty over this is the step by which the difficulty moves.
+
+It is the 2048 of `x = ⌊P(H)_H_d / 2048⌋` in the Yellow Paper, 4.3.4. -/
 def DIFFICULTY_BOUND_DIVISOR : Nat := 2048
 
-/-- The blocks in one period of the bomb, whose term doubles each period. -/
+/-- The blocks in one period of the bomb, whose term, once not 0, doubles each period.
+
+It is the 100000 of `ε = ⌊2^(⌊H'_i / 100000⌋ - 2)⌋` in the Yellow Paper, 4.3.4. -/
 def BOMB_PERIOD : Nat := 100000
 
 /-- The blocks by which a fork delays the bomb: `κ` of the Yellow Paper, 4.3.4.
