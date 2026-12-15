@@ -164,5 +164,5 @@ public import EthLib.Consensus.WeakSubjectivity
 /-!
 # `EthLib.Consensus`
 
-Specifications of the consensus layer: the beacon chain from Phase 0 to Fulu.
+Specifications of the consensus layer, written in Lean.
 -/

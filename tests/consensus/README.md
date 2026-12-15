@@ -108,18 +108,20 @@ The directory `operations/` holds block operation cases of `minimal.tar.gz`, cop
 A case gives a state before the operation, the operation, and the state after it when the operation is valid.
 A case without a state after it must be rejected.
 The directory keeps two cases of each handler that EthLib runs, at each fork where it runs.
-These are the block header from Phase 0 to Fulu, and the proposer and attester slashings from Phase 0 to Gloas.
+These are the block header, and the proposer and attester slashings, from Phase 0 to Gloas.
 They are also the attestation from Phase 0 to Gloas and the deposit from Phase 0 to Electra.
 The voluntary exit runs from Phase 0 to Gloas too.
 The attestation at Electra and Fulu and the voluntary exit at Electra, Fulu and Gloas keep one case each.
 The deposit, withdrawal and consolidation requests run from Electra to Gloas.
 After Electra the requests keep one case each.
-The sync aggregate runs from Altair to Fulu.
+The sync aggregate runs from Altair to Gloas.
 The execution payload runs from Bellatrix to Fulu.
 Its cases also fix the answer of the execution layer, in `execution.yaml`.
 Bellatrix keeps two more of them: a payload with a transaction of no bytes, and a wrong parent hash.
-The withdrawals and the changes of BLS credentials run from Capella to Fulu.
-At Gloas they are the payload attestation, the execution payload bid, and the builder deposit and exit requests.
+The withdrawals and the changes of BLS credentials run from Capella to Gloas.
+At Gloas the block header, the attester slashing, the sync aggregate and the change of BLS credentials keep one case each.
+At Gloas the proposer slashing keeps three cases, and the withdrawals four.
+The handlers new at Gloas are the payload attestation, the execution payload bid, and the builder deposit and exit requests.
 The parent execution payload also runs at Gloas, from a block whose payload is in its parent.
 From Gloas a slashing also removes the pending builder payments of the slashed proposer.
 At Gloas the attestation keeps four cases.
@@ -163,9 +165,8 @@ The groups are `basic`, `leak` and `random`, and from Altair also `inactivity_sc
 The directory `transition/` holds cases of the whole state transition from `minimal.tar.gz` in the same way.
 A `sanity/slots` case advances a state by some slots.
 A `sanity/blocks`, `finality` or `random` case runs a list of signed blocks, and must be rejected when it has no state after it.
-The directory keeps two cases of each group at each fork whose whole transition EthLib holds.
-These forks are Phase 0, Altair, Bellatrix, Capella and Deneb.
-Electra, Fulu and Gloas run too, with one case of each group at each of them.
+The directory keeps two cases of each group at Phase 0, Altair, Bellatrix, Capella and Deneb.
+Electra, Fulu and Gloas keep one case of each group.
 Gloas keeps three `sanity/slots` cases: two reset the availability of a payload, and one crosses an epoch.
 `bindings/python/tests/consensus/test_transition.py` runs each case through the Lean transition and compares the state after it.
 

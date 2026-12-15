@@ -1,6 +1,9 @@
 # EthLib
 
 Formally verified Ethereum primitives, written in Lean.
+The [site of statements](https://ethereum.github.io/EthLib/) shows each definition with the theorems proved about it.
+[SOUNDNESS.md](SOUNDNESS.md#what-the-proofs-say) lists the main theorems, and says what a user trusts on top of them.
+
 EthLib is intended to be the shared home for Ethereum definitions and proofs, so that Lean projects can build on a common implementation instead of each maintaining its own.
 Some of these primitives can also be used by Ethereum clients via bindings.
 Clients may use the bindings temporarily until a native implementation exists, or permanently if the performance of this library is sufficient.
