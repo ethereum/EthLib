@@ -430,7 +430,7 @@ theorem getBlobsV4_eq_ok_none_iff {pool : BlobPool} {hashes : List VersionedHash
 
 /-- The list answer of version 4 is, for each hash, the selected cells of what the pool holds.
 
-An entry is `null` when the pool holds nothing of that blob. -/
+An entry is `null` when the pool holds no cell of that blob. -/
 theorem getBlobsV4_eq_some {pool : BlobPool} {hashes : List VersionedHash} {bits : CellBitarray}
     {l : List (Option BlobCellsAndProofsV1)}
     (h : getBlobsV4 pool hashes bits = .ok (some l)) :
