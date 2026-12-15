@@ -431,6 +431,41 @@ def test_explicit_peer_is_never_graylisted() -> None:
     assert out.delivered == (M,)
 
 
+# Score Thresholds: a peer with a negative score is removed from the mesh.
+# It is also ignored when looking for peers to graft.
+# The PRUNE that answers its GRAFT, and the backoff after it, are EthLib's choice.
+NEGATIVE = {C: Standing(negative=True)}
+GRAFT = Rpc(control=Control(graft=(Graft(topic_id=TOPIC),)))
+
+
+def test_graft_from_negative_peer_gets_prune_and_backoff() -> None:
+    state, out = _receive(C, GRAFT, JOINED, standing=NEGATIVE)
+    assert _mesh(state) == (A, B)
+    # The pruning backoff of 60 s, from now at 1 s.
+    assert state.backoff == (((TOPIC, C), 61_000),)
+    # The PRUNE carries the pruning backoff, and the score reads no arrival in the mesh.
+    assert out == Out(control=((C, Control(prune=(Prune(topic_id=TOPIC, backoff=60),))),))
+
+
+def test_second_graft_from_negative_peer_falls_within_its_backoff() -> None:
+    state, _ = _receive(C, GRAFT, JOINED, standing=NEGATIVE)
+    state, out = _receive(C, GRAFT, state, now=11_000, standing=NEGATIVE)
+    assert _mesh(state) == (A, B)
+    assert state.backoff == (((TOPIC, C), 61_000 + EXTEND_MS),)
+    # What remains: 61 s + 30 s - 11 s, in whole seconds.
+    assert out == Out(
+        control=((C, Control(prune=(Prune(topic_id=TOPIC, backoff=80),))),),
+        events=((C, ("graft_in_backoff", TOPIC)),),
+    )
+
+
+def test_explicit_peer_with_negative_score_gets_the_explicit_prune() -> None:
+    state = replace(JOINED, explicit=(X,))
+    after, out = _receive(X, GRAFT, state, standing={X: Standing(negative=True)})
+    assert after == state
+    assert out == Out(control=((X, Control(prune=(Prune(topic_id=TOPIC, backoff=0),))),))
+
+
 def test_ihave_asks_for_unseen_ids() -> None:
     state, _ = _receive(A, Rpc(publish=(M,)), JOINED)
     ihave = Rpc(control=Control(ihave=(IHave(topic_id=TOPIC, message_ids=(M_ID, UNSEEN)),)))

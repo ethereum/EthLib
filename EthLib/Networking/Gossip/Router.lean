@@ -65,9 +65,9 @@ scoped instance : LawfulBEq ByteArray where
 
 A client without scoring passes every flag false.
 
-The router of one RPC reads the graylist and gossip flags.
+The router of one RPC reads the graylist, negative and gossip flags.
 
-The two others serve the heartbeat and publishing. -/
+The heartbeat and joins also read the negative flag, and publishing reads the publish flag. -/
 structure Standing where
   /-- The score is below zero. -/
   negative : Bool := false
@@ -186,6 +186,11 @@ def setBackoff (backoff : List ((String × PeerId) × Nat)) (topic : String) (pe
     (ends : Nat) : List ((String × PeerId) × Nat) :=
   ((topic, peer), ends) :: backoff.filter (·.1 != (topic, peer))
 
+/-- The backoffs, with the end for one peer on one topic raised to at least a given time. -/
+def extendBackoff (backoff : List ((String × PeerId) × Nat)) (topic : String) (peer : PeerId)
+    (ends : Nat) : List ((String × PeerId) × Nat) :=
+  setBackoff backoff topic peer (max (backoffEnd backoff topic peer) ends)
+
 /-- The topics of each peer, after one subscription change from a peer. -/
 def applySubscription (src : PeerId) (peerTopics : List (PeerId × List String))
     (sub : SubOpts) : List (PeerId × List String) :=
@@ -269,9 +274,12 @@ def remainingSeconds (now ends : Nat) : UInt64 :=
 
 /-- The router after one GRAFT of an RPC, from the peer that sent it, and its answer if any.
 
-The caller passes the extension of a backoff, in milliseconds. -/
-def receiveGraft (p : GossipsubParameters) (backoffMs now : Nat) (src : PeerId)
-    (acc : RouterState × RouterOutput) (g : Graft) : RouterState × RouterOutput :=
+The caller passes the pruning backoff in seconds, and the extension of a backoff in milliseconds.
+
+It also passes whether the score of the sender is negative. -/
+def receiveGraft (p : GossipsubParameters) (pruneBackoffS : UInt64) (backoffMs now : Nat)
+    (src : PeerId) (negative : Bool) (acc : RouterState × RouterOutput) (g : Graft) :
+    RouterState × RouterOutput :=
   let (s, out) := acc
   let t := g.topicId
   let mesh := peersOf s.mesh t
@@ -303,6 +311,18 @@ def receiveGraft (p : GossipsubParameters) (backoffMs now : Nat) (src : PeerId)
           if src ∈ mesh then [(src, .prune t)] else [] })
   -- A peer already in `mesh[topic]` stays there.
   else if src ∈ mesh then (s, out)
+  -- Score Thresholds: a peer with a negative score is removed from the mesh.
+  --
+  -- It is also ignored when looking for peers to graft, so EthLib does not add it to `mesh[topic]`.
+  --
+  -- EthLib's choice: a PRUNE answers the GRAFT, with the pruning backoff and no peers.
+  --
+  -- Score Thresholds also emits no peer exchange towards such a peer.
+  --
+  -- EthLib's choice: the backoff of the peer on the topic ends at now plus that backoff, or later.
+  else if negative then
+    ({ s with backoff := extendBackoff s.backoff t src (now + pruneBackoffS.toNat * 1000) },
+      { out with control := out.control ++ [(src, pruneOf t pruneBackoffS)] })
   -- Outbound Mesh Quotas: with a mesh degree at `D_hi` or higher, only an outbound peer joins.
   --
   -- EthLib sends no answer to a GRAFT that the quota declines.
@@ -353,7 +373,9 @@ structure ClientChoices where
   gossipRoundUp : Bool
   /-- Whether this node sends its own messages to every peer of the topic. -/
   floodPublish : Bool
-  /-- The backoff that a PRUNE carries when a mesh is pruned. -/
+  /-- The backoff that a PRUNE carries when a mesh is pruned.
+
+  A PRUNE that refuses a GRAFT because the score of its sender is negative carries it too. -/
   pruneBackoffS : UInt64
   /-- The backoff that a PRUNE carries when this node leaves a topic. -/
   unsubscribeBackoffS : UInt64
@@ -478,7 +500,7 @@ def receiveIDontWants (c : ClientChoices) (now : Nat) (src : PeerId) (ds : List 
 
 /-- What the router does with one RPC from a peer, at a time in milliseconds.
 
-The caller passes the client choices, of which the router reads the spam limits.
+The caller passes the client choices: the router reads their spam limits and pruning backoff.
 
 It also passes two durations in milliseconds.
 
@@ -503,7 +525,10 @@ def receiveRpc (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBac
     -- Then the control messages; EthLib takes them in the order of the source's list.
     --
     -- First the GRAFTs, then the PRUNEs.
-    let (s, out) := rpc.control.graft.foldl (receiveGraft p backoffMs now src) acc
+    --
+    -- A GRAFT reads the pruning backoff of the client choices, and whether the sender is negative.
+    let (s, out) := rpc.control.graft.foldl
+      (receiveGraft p c.pruneBackoffS backoffMs now src (standing src).negative) acc
     let (s, pruned) := rpc.control.prune.foldl (receivePrune pruneBackoffMs now src) (s, [])
     -- Score Thresholds: the gossip of a peer below the gossip threshold is ignored.
     --
@@ -556,11 +581,6 @@ The peer is not explicit, its score is not negative, and its backoff has ended. 
 def graftable (standing : PeerId → Standing) (now : Nat) (s : RouterState) (topic : String)
     (q : PeerId) : Bool :=
   q ∉ s.explicit && !(standing q).negative && backoffEnd s.backoff topic q ≤ now
-
-/-- The backoffs, with the end for one peer on one topic raised to at least a given time. -/
-def extendBackoff (backoff : List ((String × PeerId) × Nat)) (topic : String) (peer : PeerId)
-    (ends : Nat) : List ((String × PeerId) × Nat) :=
-  setBackoff backoff topic peer (max (backoffEnd backoff topic peer) ends)
 
 /-- The router after this node joins a topic, and the GRAFTs it sends. -/
 def join (p : GossipsubParameters) (sel : Select) (standing : PeerId → Standing) (now : Nat)
