@@ -67,7 +67,10 @@ Nine of them answer from state of the node that the test chain alone does not fi
 `testing_buildBlockV1` and `testing_commitBlockV1` build a new block, and the second one also makes it the head.
 The chain view only reads the chain, so it serves neither.
 
-The twelfth, `eth_blobBaseFee`, waits for [ethereum/execution-apis#1004](https://github.com/ethereum/execution-apis/pull/1004), which proposes that it return the blob base fee of the next block.
+The twelfth fixture, for `eth_blobBaseFee`, is not vendored. Its head and next block
+both have a fee of 1 wei, so it does not distinguish them. The synthetic test checks
+[the execution-apis rule](https://github.com/ethereum/execution-apis/blob/4fb731382ac31e9eddd4c37e2ed0251166355052/src/eth/fee_market.yaml):
+return the next block's blob base fee using the schedule at the head's timestamp.
 
 ## Error groups
 

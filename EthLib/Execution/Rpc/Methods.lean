@@ -224,6 +224,7 @@ def dispatchMethod (v : ChainView) (method : String) (params : List Json) : Exce
     | [] | [_] | [_, _] => .error (RpcError.invalidParams "missing parameter")
     | _ => .error (RpcError.invalidParams "the method takes three parameters")
   | "eth_baseFee" => noParams params (quantityJson v.baseFee)
+  | "eth_blobBaseFee" => noParams params (quantityJson v.blobBaseFee)
   | "eth_estimateGas" => match params with
     | t :: rest => do
       let tx ← readParam genericTransaction t

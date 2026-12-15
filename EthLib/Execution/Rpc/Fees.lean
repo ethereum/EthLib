@@ -5,13 +5,15 @@ public import EthLib.Execution.Rpc.Receipt
 /-!
 # `Execution.Rpc.Fees`
 
-The methods `eth_feeHistory` and `eth_baseFee`.
+The methods `eth_feeHistory`, `eth_baseFee` and `eth_blobBaseFee`.
 
 The source leaves some points open, and the definitions below say how the methods decide them.
 
-Source: [`fee_market.yaml`][fees], at commit `1ca0818` of execution-apis: the two methods.
+Sources: [`fee_market.yaml`][fees] for `eth_feeHistory` and `eth_baseFee`,
+and [`fee_market.yaml`][blobfees] for `eth_blobBaseFee`.
 
 [fees]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/fee_market.yaml
+[blobfees]: https://github.com/ethereum/execution-apis/blob/4fb731382ac31e9eddd4c37e2ed0251166355052/src/eth/fee_market.yaml
 -/
 
 @[expose] public section
@@ -266,6 +268,14 @@ def feeHistory (v : ChainView) (count : Nat) (newest : BlockParam) (ps : List Pe
 The header rule gives it, as for the last base fee of a fee history. -/
 def baseFee (v : ChainView) : Nat :=
   v.head.nextBaseFee v.config
+
+/-- The next block's base fee per blob gas, using the blob schedule at the head's timestamp.
+
+It uses `BlockRecord.nextBlobBaseFee`, as the last entry of the head's fee history does.
+
+Source: [`fee_market.yaml`][blobfees], `eth_blobBaseFee`. -/
+def blobBaseFee (v : ChainView) : Nat :=
+  v.head.nextBlobBaseFee v.config
 
 end ChainView
 

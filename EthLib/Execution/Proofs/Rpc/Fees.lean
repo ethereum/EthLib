@@ -92,6 +92,13 @@ theorem baseFee_eq_feeHistory (v : ChainView) :
   rw [feeHistory_eq_ok.mpr ⟨rfl, v.head, rfl, rfl⟩]
   simp [baseFee, Except.map]
 
+/-- `eth_blobBaseFee` gives the last blob fee of the head's fee history. -/
+theorem blobBaseFee_eq_feeHistory (v : ChainView) :
+    (v.feeHistory 1 (.tag .latest) []).map (·.baseFeePerBlobGas.getLast?) =
+      .ok (some v.blobBaseFee) := by
+  rw [feeHistory_eq_ok.mpr ⟨rfl, v.head, rfl, rfl⟩]
+  simp [blobBaseFee, Except.map]
+
 /-- In a valid view, take a canonical block that is not the head.
 
 Let the next block and the fork that the history gives it both be from London on.
