@@ -699,7 +699,7 @@ ETHLIB_ARCHIVES=~/.cache/ethlib/archives uv run --no-sync pytest -m archive
 
 The first run downloads each archive that the tests name, and checks its size and digest.
 Each test then unpacks only the paths that it reads.
-The `vectors-slow` workflow runs these tests every Monday.
+`ci.yml` runs some of these tests on each change, and the `vectors-slow` workflow runs most of the others every Monday.
 
 The parity tests in `bindings/python/tests/parity` are archive tests too.
 They run every case of execution-spec-tests and consensus-spec-tests at the forks in scope.

@@ -79,7 +79,7 @@ It also gives the generalized index of that node and its branch.
 Each case keeps its files `object.ssz_snappy` and `proof.yaml` under its path in the archive.
 `bindings/python/tests/consensus/test_light_client_proofs.py` builds the node and the branch in Lean, and compares them with the case.
 It also climbs the branch with the SHA-256 of `hashlib`, to check that it reaches the root of the value.
-Every week, the same test also runs every case of both archives and checks that the vendored files are copies.
+Every week, the parity job runs every case of both archives, and the same test checks that the vendored files are copies.
 
 The same directory holds the minimal `sync` and `update_ranking` cases of the light client, from Altair to Gloas.
 A `sync` case gives a trusted block root, a bootstrap and a list of steps.

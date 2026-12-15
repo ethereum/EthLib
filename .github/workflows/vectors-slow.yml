@@ -1,11 +1,11 @@
 # Run the vector suites that are too slow or too large for each change.
 #
-# ci.yml runs the vector suites on each change, including a selection of archive tests.
+# ci.yml runs the vector suites on each change, but skips the slow cases and most archive tests.
 # The slow cases, such as those that build the Ethash cache of epoch 0, take minutes each.
 # A test marked `archive` reads a release archive that tests/sources.toml pins, which
 # scripts/fetch_archives.py downloads and checks.
 # The parity jobs run every case of the official suites in scope, and report each case.
-# This workflow runs all of them every Monday and on manual dispatch.
+# This workflow runs the slow cases and the other archive tests every Monday and on manual dispatch.
 # It runs one job per suite, or per shard of a long suite, so that no job nears the time limit.
 # A regenerated vector that differs from the committed one fails the job.
 
@@ -40,9 +40,10 @@ jobs:
             run: >-
               ETHLIB_ARCHIVES= ETHLIB_SLOW_VECTORS=1
               uv run --no-sync pytest -n auto -m "not archive"
-          # Select whole directories so that new archive tests run too.
-          # Execution parity already replays each Engine chain with its parent state.
-          # Keep the separate checks of payloads without a parent state and of fork choice.
+          # The blocks, transaction and Engine API tests against their release, by whole directory
+          # so that a new archive test runs too, even if ci.yml already runs some of them.
+          # The parity-execution suite already replays each Engine chain with its parent state.
+          # So only the Engine checks without a parent state and of fork choice run here.
           - suite: execution-spec-tests
             bindings: true
             run: >-
@@ -52,15 +53,13 @@ jobs:
               bindings/python/tests/engine
               --deselect=bindings/python/tests/engine/test_archive.py::test_every_payload_on_chain
           # Every static SSZ case of the beacon containers that EthLib defines.
-          # Check fork identifiers and digests against mainnet genesis.
-          # Compare the vendored light client files with both release archives.
+          # The vendored light client files, byte for byte against both release archives.
+          # The parity-consensus suite runs the cases of the other consensus handlers.
           - suite: consensus-spec-tests
             bindings: true
             run: >-
               uv run --no-sync pytest -m archive
               bindings/python/tests/consensus/test_ssz_static.py
-              bindings/python/tests/consensus/test_enr_fork_id.py
-              bindings/python/tests/consensus/test_fork_digest.py
               bindings/python/tests/consensus/test_light_client_proofs.py::test_vendored_cases_are_copies
           # The two ssz_generic handlers too large to vendor: containers and progressive containers.
           - suite: ssz-generic

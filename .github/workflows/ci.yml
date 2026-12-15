@@ -780,8 +780,9 @@ jobs:
           name: ethlib-gas-coverage
           path: .lake/build/bin
 
-      # Collect the gas, block and transaction tests together so pytest unpacks
-      # the execution archive in one pass. Some gas tests have no archive marker.
+      # Collect the gas, block and transaction tests together, so that the first test of the
+      # execution archive unpacks the paths of all of them in one pass.
+      # The step has no `-m archive`, because some gas tests have no marker.
       - name: gas coverage and execution fixtures
         if: matrix.python == '3.12'
         env:
@@ -823,7 +824,8 @@ jobs:
           key: ethlib-legacy-archive-${{ steps.legacy-pin.outputs.sha256 }}
 
       # The pinned history files check the layout that the format documents leave open.
-      # The body checks use the same era1 file. Fork identifiers and digests use mainnet genesis.
+      # The body checks use the same era1 file.
+      # The ENR fork identifiers and the fork digests use the mainnet beacon genesis state.
       - name: pinned mainnet files
         if: matrix.python == '3.12'
         env:
