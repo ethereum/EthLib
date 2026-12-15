@@ -90,17 +90,20 @@ ERC-2333's `HKDF_mod_r` loops until the key is not zero, without a bound, so tha
 
 ## Test vectors
 
-`tests/cryptography/bls/` holds 82 cases:
+`tests/cryptography/bls/` holds 115 cases:
 
 | Handler | Cases | Source |
 | --- | ---: | --- |
 | `eth_aggregate_pubkeys` | 8 | the pinned consensus test vectors |
-| `eth_fast_aggregate_verify` | 12 | the pinned consensus test vectors |
+| `eth_fast_aggregate_verify` | 13 | the pinned consensus test vectors |
 | `sign` | 10 | `ethereum/bls12-381-tests` `v0.1.2` |
 | `verify` | 29 | `ethereum/bls12-381-tests` `v0.1.2` |
 | `aggregate` | 6 | `ethereum/bls12-381-tests` `v0.1.2` |
 | `fast_aggregate_verify` | 12 | `ethereum/bls12-381-tests` `v0.1.2` |
 | `aggregate_verify` | 5 | `ethereum/bls12-381-tests` `v0.1.2` |
+| `deserialization_G1` | 13 | `ethereum/bls12-381-tests` `v0.1.2` |
+| `deserialization_G2` | 15 | `ethereum/bls12-381-tests` `v0.1.2` |
+| `hash_to_G2` | 4 | `ethereum/bls12-381-tests` `v0.1.2` |
 
 Each case matches its source byte for byte, and no case's expected value comes from EthLib.
 `tests/sources.toml` records the commit of each source.
