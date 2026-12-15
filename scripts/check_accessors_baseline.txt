@@ -36,7 +36,6 @@ Option.getD EthLib.Consensus.getEth1Vote 1
 Array.setIfInBounds EthLib.Consensus.markIndices 1
 Array.getD EthLib.Consensus.processSyncCommitteeContributions 1
 Array.getD EthLib.Consensus.proposerSearch 1
-Array.getD EthLib.Consensus.shuffledCommittee 2
 Array.getD EthLib.Consensus.syncParticipantPubkeys 1
 Array.getD EthLib.Consensus.updateInactivityScore 1
 Array.getD EthLib.Cryptography.Aes.Gcm.preCounter 1

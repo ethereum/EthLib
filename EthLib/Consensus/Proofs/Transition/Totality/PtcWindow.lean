@@ -253,6 +253,7 @@ theorem computePtc_ok {state : BeaconState preset fork} {slot : Slot}
     unfold slotCommitteeMembersOf
     refine foldlM_committees_ok _ fun i lt => beaconCommitteeOf_ok_of_lt epochPos countFits (by
       simpa only [List.size_toArray] using activeFits) (Base.Uint64.toUInt64_lt_of_lt lt)
+      (inBounds_of_attesterShuffle shuffleOk)
   have found : slotCommitteeMembers state slot = .ok members := by
     unfold slotCommitteeMembers
     simp only [shuffleOk, bind, Except.bind]

@@ -1098,6 +1098,17 @@ theorem length_getActiveValidatorIndices_lt_of_attesterShuffle
   obtain ⟨fits, -⟩ := ofNatChecked_ok_iff.mp (mapError_ok_iff.mp countOk)
   simpa using fits
 
+/-- An attester shuffle has a valid position for each active validator. -/
+theorem inBounds_of_attesterShuffle {state : BeaconState preset fork} {epoch : Epoch}
+    {active : Array ValidatorIndex} {shuffled : Array UInt64}
+    (computed : attesterShuffle state epoch = .ok (active, shuffled)) :
+    Shuffle.InBounds active.size shuffled := by
+  have fits := length_getActiveValidatorIndices_lt_of_attesterShuffle computed
+  obtain ⟨seed, _, permuted, rfl⟩ := attesterShuffle_ok computed
+  rw [(computeShuffledPermutation_ok permuted).2.2, List.size_toArray,
+    UInt64.toNat_ofNat_of_lt' fits]
+  exact Shuffle.shuffledPositions_inBounds _ _ _
+
 /-- A successful shuffle of an epoch has at most `2^40` active validators, or no round. -/
 theorem length_getActiveValidatorIndices_le_of_attesterShuffle
     {state : BeaconState preset fork} {epoch : Epoch} {active : Array ValidatorIndex}
@@ -1145,15 +1156,16 @@ theorem getBeaconCommittee_ok {state : BeaconState preset fork} {slot : Slot}
   rw [computeCommittee_eq_shuffledCommittee shuffleOk]
   exact committeeOk
 
-/-- A beacon committee is cut when its position is below the count of the epoch.
+/-- A beacon committee below the count of the epoch is cut from an in-range shuffle.
 
-It needs that count, and the active validators times it, to fit in 64 bits. -/
+The count, and the active validators times it, must fit in 64 bits. -/
 theorem beaconCommitteeOf_ok {slot : Slot} {index : CommitteeIndex} {perSlot : UInt64}
     {active : Array ValidatorIndex} {shuffled : Array UInt64}
     (count : perSlot.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (inside : (slot % preset.SLOTS_PER_EPOCH).toNat * perSlot.toNat + index.toNat <
       perSlot.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    (fits : active.size * (perSlot.toNat * preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64) :
+    (fits : active.size * (perSlot.toNat * preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    (bounded : Shuffle.InBounds active.size shuffled) :
     ∃ committee, beaconCommitteeOf preset slot index perSlot active shuffled = .ok committee := by
   have productFits : (slot % preset.SLOTS_PER_EPOCH).toNat * perSlot.toNat < 2 ^ 64 := by omega
   have sumFits : ((slot % preset.SLOTS_PER_EPOCH) * perSlot).toNat + index.toNat < 2 ^ 64 := by
@@ -1172,14 +1184,14 @@ theorem beaconCommitteeOf_ok {slot : Slot} {index : CommitteeIndex} {perSlot : U
       rw [UInt64.lt_iff_toNat_lt, positionNat, countNat]
       exact inside) (by
       rw [positionNat]
-      exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ (by omega)) fits)
+      exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ (by omega)) fits) bounded
   refine ⟨committee, ?_⟩
   simp only [beaconCommitteeOf, liftArith, Base.Uint64.mulChecked_of_lt
     (by simpa only using productFits : (slot % preset.SLOTS_PER_EPOCH).toNat * perSlot.toNat <
       2 ^ 64), Base.Uint64.addChecked_of_lt sumFits,
     Base.Uint64.mulChecked_of_lt countFits, bind, Except.bind, Except.mapError, cut]
 
-/-- A beacon committee is cut when its index is below the count of committees of a slot.
+/-- A committee below the count of its slot is cut from an in-range shuffle.
 
 An epoch must have a slot.
 
@@ -1189,9 +1201,9 @@ theorem beaconCommitteeOf_ok_of_lt {slot : Slot} {index : CommitteeIndex} {perSl
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (count : perSlot.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (fits : active.size * (perSlot.toNat * preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
-    (below : index < perSlot) :
+    (below : index < perSlot) (bounded : Shuffle.InBounds active.size shuffled) :
     ∃ committee, beaconCommitteeOf preset slot index perSlot active shuffled = .ok committee := by
-  refine beaconCommitteeOf_ok count ?_ fits
+  refine beaconCommitteeOf_ok count ?_ fits bounded
   -- The committees of the earlier slots of the epoch come first, then this slot's.
   have indexLt := UInt64.lt_iff_toNat_lt.mp below
   have remainder := Nat.mod_lt slot.toNat positive
@@ -1224,6 +1236,7 @@ theorem getBeaconCommittee_exists {state : BeaconState preset fork} {slot : Slot
   simp only [getBeaconCommittee, shuffleOk, bind, Except.bind]
   exact beaconCommitteeOf_ok_of_lt positive countFits
     (by simpa only [List.size_toArray] using activeFits) below
+    (inBounds_of_attesterShuffle shuffleOk)
 
 /-- Every committee of a slot has a value, when the bounds of a single committee fit. -/
 theorem getBeaconCommittees_exists {state : BeaconState preset fork} {slot : Slot}

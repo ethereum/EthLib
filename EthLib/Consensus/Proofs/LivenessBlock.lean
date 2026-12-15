@@ -243,6 +243,7 @@ private theorem committees_exists_ok {state : BeaconState preset fork} {slot : S
   simp only [getBeaconCommittee, shuffleOk, bind, Except.bind]
   exact beaconCommitteeOf_ok_of_lt positive countFits
     (by simpa only [activeEq, List.size_toArray] using room) below
+    (inBounds_of_attesterShuffle shuffleOk)
 
 /-! ## The signed block -/
 

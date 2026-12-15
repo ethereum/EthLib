@@ -665,6 +665,7 @@ theorem getCommitteeAssignment_exists {state : BeaconState preset fork} {epoch :
     obtain ⟨-, indexLt⟩ := mem_committeePositions positioned mem
     exact beaconCommitteeOf_ok_of_lt positive countFits
       (by rw [List.size_toArray]; exact activeFits) indexLt
+      (inBounds_of_attesterShuffle shuffleOk)
 
 /-! ## Proposer and sync committee duties -/
 

@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1450 | 82 |
-| altair | 1469 | 83 |
-| bellatrix | 1478 | 83 |
-| shapella | 1488 | 83 |
-| dencun | 1501 | 83 |
-| pectra | 1526 | 83 |
-| fusaka | 1533 | 83 |
-| glamsterdam | 1651 | 88 |
-| hegota | 1635 | 87 |
+| phase0 | 1450 | 83 |
+| altair | 1469 | 84 |
+| bellatrix | 1478 | 84 |
+| shapella | 1488 | 84 |
+| dencun | 1501 | 84 |
+| pectra | 1526 | 84 |
+| fusaka | 1533 | 84 |
+| glamsterdam | 1651 | 89 |
+| hegota | 1635 | 88 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -7842,6 +7842,11 @@ Take two slots in an epoch, a target size of one, at most two committees in a sl
 It needs no bound of its own.
 The last committee has a value only if `n * c < 2^64`, since its end divides the product `n * c`, which must fit in 64 bits, by `c`.
 With `c = 0` the list of committees is empty, and it permutes only an empty list of indices, so the count must be positive.
+
+A caller can also supply the shuffled positions to `shuffledCommittee`.
+Its success theorem `shuffledCommittee_eq_ok_iff` (`Consensus/Proofs/ShufflePermutation.lean`) gives the exact bounds and the two reads for each member.
+For committee `i < c` with `n * (i + 1) < 2^64`, `shuffledCommittee_eq_error_iff` (same file) identifies the first missing position or validator.
+The reads can succeed even if two positions are equal, so a successful cut alone does not show that the supplied shuffle is a permutation.
 
 `targetIndices_of_votesGathered` (`Consensus/Proofs/LivenessVotes.lean`) reads those flags in the justification test, from Altair.
 The committees of an epoch hold each of its active validators, so an active honest validator sits in a committee of some slot of the epoch.
