@@ -72,7 +72,7 @@ class Merge(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()) as errors:
             code, text = self.run_merge(half, half)
         self.assertEqual(code, 1)
-        self.assertTrue(text.startswith("**Parity coverage check failed.**"))
+        self.assertTrue(text.startswith("**Parity merge check failed.**"))
         self.assertEqual(
             errors.getvalue().splitlines(),
             [
@@ -90,12 +90,12 @@ class Merge(unittest.TestCase):
         self.assertEqual(problems, [f"{ROW}: the cases run differ from the runnable cases"])
 
     def test_missing_empty_shard_fails(self):
-        self.assertEqual(merge.report.merge([shard(4)]), ["shard 1/2: received 1 shards"])
+        self.assertEqual(merge.report.merge([shard(4)]), ["expected 2 shards, got 1"])
 
     def test_mixed_shard_counts_fail(self):
         first = {**shard(2), "count": 3}
         second = shard(2, index=2, ids="cd")
-        self.assertEqual(merge.report.merge([second, first]), ["shard 1/3: received 2 shards"])
+        self.assertEqual(merge.report.merge([second, first]), ["expected 3 shards, got 2"])
 
     def test_missing_evidence_for_one_outcome_fails(self):
         first = shard(2, ids="a")
@@ -109,9 +109,28 @@ class Merge(unittest.TestCase):
         problems = merge.report.merge([shard(2, ids="a"), shard(2, index=2, ids="cd")])
         self.assertEqual(problems, [f"shard 1/2: case and outcome counts differ for {ROW}"])
 
+    def test_identities_of_a_row_without_outcomes_fail(self):
+        second = shard(2, index=2, ids="cd")
+        second["identities"]["ghost"] = ["z"]
+        problems = merge.report.merge([shard(2), second])
+        self.assertEqual(problems, ["shard 2/2: case and outcome counts differ for ghost"])
+
+    def test_outcomes_of_a_row_without_identities_fail(self):
+        second = shard(2, index=2, ids="cd")
+        del second["identities"][ROW]
+        problems = merge.report.merge([shard(2), second])
+        self.assertEqual(problems, [f"shard 2/2: case and outcome counts differ for {ROW}"])
+
+    def test_an_empty_row_outside_the_catalogue_merges(self):
+        second = shard(2, index=2, ids="cd")
+        second["outcomes"]["ghost"] = {}
+        self.assertEqual(merge.report.merge([shard(2), second]), [])
+
     def test_invalid_shard_number_fails(self):
-        with self.assertRaisesRegex(ValueError, "^invalid parity shard 0/2$"):
-            merge.report.merge([shard(2, index=0)])
+        for index in (0, 3):
+            message = f"^expected a shard k/n with 1 <= k <= n, got {index}/2$"
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, message):
+                merge.report.merge([shard(2, index=index), shard(2, index=2, ids="cd")])
 
     def test_a_misspelled_outcome_is_rejected(self):
         counts = shard(1, catalogue=SINGLE_CASE)

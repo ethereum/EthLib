@@ -237,7 +237,8 @@ jobs:
         run: uv run --no-project --python 3.12 python tests/cryptography/check_vectors.py
 
   # One report per parity suite, from the counts of its shards.
-  # A row whose shards report more or fewer outcomes than its runnable cases fails the job.
+  # A missing or repeated shard, and a row whose shards miss a runnable case or run one twice,
+  # fail the job.
   parity-report:
     needs: vectors
     if: ${{ always() }}

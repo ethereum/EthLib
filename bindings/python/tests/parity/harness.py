@@ -64,8 +64,8 @@ def select_cases(
     )
 
 
-def fingerprint(case: Case) -> str:
-    """The digest of a case within its row, including the full group of the runner."""
+def identity(case: Case) -> str:
+    """The identity of a case in its row: a digest of its full group and its identifier."""
     return hashlib.sha256(json.dumps([case.group, case.id]).encode()).hexdigest()
 
 
@@ -114,7 +114,7 @@ def run(
 ) -> None:
     """Run one case, which must raise the listed mismatch if it is a disagreement."""
     record_property("parity row", case.row)
-    record_property("parity case", fingerprint(case))
+    record_property("parity case", identity(case))
     entry = disagreement(case, suite_disagreements)
     if entry is not None:
         request.applymarker(archives.expected_failure(entry))
@@ -131,9 +131,13 @@ def catalogue(cases: list[Case]) -> str:
         entry["rank"] = case.rank
         entry["cases"] += 1
         if runner(case) is not None:
-            entry["ids"].append(fingerprint(case))
+            entry["ids"].append(identity(case))
         else:
             entry["plans"].add(plan(case) or "no plan")
+    for row, entry in rows.items():
+        # The merge could not tell two cases of one identity from one case that ran twice.
+        if len(set(entry["ids"])) != len(entry["ids"]):
+            raise ValueError(f"two runnable cases of {row} have the same group and identifier")
     return json.dumps(
         {
             row: {

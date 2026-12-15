@@ -32,7 +32,7 @@ class Row(TypedDict):
 
 
 class Counts(TypedDict):
-    """The catalogue, case identities and outcomes of one shard."""
+    """The shard number and count, catalogue, case identities and outcomes of one shard."""
 
     index: int
     count: int
@@ -60,7 +60,7 @@ def shard() -> tuple[int, int]:
 
 
 def digest(identities: Sequence[str]) -> str:
-    """Hash the sorted list of case digests so that worker order is immaterial."""
+    """The digest of the sorted case identities of a row, which worker order cannot change."""
     return hashlib.sha256(json.dumps(sorted(identities)).encode()).hexdigest()
 
 
@@ -133,19 +133,17 @@ def _counts(value: object) -> Counts:
     catalogue = _rows(value.get("catalogue"))
     index, count = _count(value, "index"), _count(value, "count")
     if not 1 <= index <= count:
-        raise ValueError(f"invalid parity shard {index}/{count}")
+        raise ValueError(f"expected a shard k/n with 1 <= k <= n, got {index}/{count}")
     recorded = value.get("identities")
     if not isinstance(recorded, dict):
-        raise TypeError("expected the case identities by row")
+        raise TypeError(f"expected the case identities by row, got {recorded!r}")
     identities: dict[str, list[str]] = {}
     for row, ids in recorded.items():
-        if (
-            not isinstance(row, str)
-            or not isinstance(ids, list)
-            or not all(isinstance(i, str) for i in ids)
-        ):
-            raise TypeError(f"invalid case identities for {row!r}")
-        identities[row] = [str(i) for i in ids]
+        if not isinstance(row, str):
+            raise TypeError(f"expected the name of a row of case identities, got {row!r}")
+        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+            raise TypeError(f"expected a list of case identities for {row!r}, got {ids!r}")
+        identities[row] = ids
     return {
         "catalogue": catalogue,
         "outcomes": done,
@@ -156,7 +154,7 @@ def _counts(value: object) -> Counts:
 
 
 def record(report: "pytest.TestReport") -> None:
-    """Count the outcome of one test report of a parity test."""
+    """Count the outcome of one parity test report, and record the identity of its case."""
     properties = dict(report.user_properties)
     if "parity catalogue" in properties and report.when == "call":
         _catalogue.update(_catalogue_of(properties["parity catalogue"]))
@@ -175,7 +173,7 @@ def record(report: "pytest.TestReport") -> None:
         return
     identity = properties.get("parity case")
     if not isinstance(identity, str):
-        raise TypeError(f"expected a case identity for {row!r}")
+        raise TypeError(f"expected a case identity for {row!r}, got {identity!r}")
     _identities[row].append(identity)
 
 
@@ -223,7 +221,7 @@ def markdown() -> str:
 
 
 def merge(shards: Sequence[object]) -> list[str]:
-    """Merge the shards of one run, and list the problems of their catalogues and counts."""
+    """Merge the shards of one run, and list the problems of their shards, catalogues and cases."""
     _catalogue.clear()
     _outcomes.clear()
     _identities.clear()
@@ -232,10 +230,11 @@ def merge(shards: Sequence[object]) -> list[str]:
     mismatched: set[str] = set()
     first: Mapping[str, Row] | None = None
     same_catalogue = True
-    for counts in map(_counts, shards):
+    parsed = [_counts(counts) for counts in shards]
+    for count in sorted({counts["count"] for counts in parsed} - {len(shards)}):
+        problems.append(f"expected {count} shards, got {len(shards)}")
+    for counts in parsed:
         index, count = counts["index"], counts["count"]
-        if count != len(shards):
-            problems.append(f"shard {index}/{count}: received {len(shards)} shards")
         if index in indices:
             problems.append(f"repeated parity shard {index}/{count}")
         indices.add(index)
@@ -262,12 +261,13 @@ def merge(shards: Sequence[object]) -> list[str]:
         ran = sum(_outcomes[row].values())
         if ran != runnable:
             problems.append(f"{row}: {ran} outcomes for {runnable} runnable cases")
-        elif row in mismatched:
+        elif row in mismatched or row not in _catalogue:
             # With incomplete records we cannot tell which cases ran.
+            # A row outside the catalogue that ran nothing has no case to check.
             continue
         elif len(set(_identities[row])) != ran:
             problems.append(f"{row}: a case ran more than once")
-        elif row not in _catalogue or digest(_identities[row]) != _catalogue[row]["digest"]:
+        elif digest(_identities[row]) != _catalogue[row]["digest"]:
             problems.append(f"{row}: the cases run differ from the runnable cases")
     return problems
 
