@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import os
 import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Set
@@ -15,12 +14,10 @@ import archives
 from ethlib import JsonValue
 from json_values import as_str
 
+from . import report
 from .catalogue import DEVNETS, EXCLUDED_FORMATS, Case
 from .runners import FORMAT_RUNNERS, NOT_YET, RUNNERS, plan, reads, runner
 
-# The environment variable that names the shard of a run, as `k/n` with 1 <= k <= n.
-# Without it a run takes every case, as the one shard of one.
-SHARD = "ETHLIB_PARITY_SHARD"
 # The classes of a disagreement, which tests/parity/disagreements.toml defines.
 CLASSES = {
     "ethlib-defect",
@@ -67,13 +64,9 @@ def select_cases(
     )
 
 
-def shard() -> tuple[int, int]:
-    """The shard of this run and the number of shards, from `ETHLIB_PARITY_SHARD`."""
-    value = os.environ.get(SHARD, "1/1")
-    index, _, count = value.partition("/")
-    if not (index.isdigit() and count.isdigit() and 1 <= int(index) <= int(count)):
-        raise ValueError(f"{SHARD} is {value!r}, not k/n with 1 <= k <= n")
-    return int(index), int(count)
+def identity(case: Case) -> str:
+    """The identity of a case in its row: a digest of its full group and its identifier."""
+    return hashlib.sha256(json.dumps([case.group, case.id]).encode()).hexdigest()
 
 
 def shard_of(case: Case, count: int) -> int:
@@ -84,7 +77,7 @@ def shard_of(case: Case, count: int) -> int:
 
 def in_shard(cases: list[Case]) -> list[Case]:
     """The runnable cases of this run's shard."""
-    index, count = shard()
+    index, count = report.shard()
     return [case for case in runnable(cases) if shard_of(case, count) == index]
 
 
@@ -121,6 +114,7 @@ def run(
 ) -> None:
     """Run one case, which must raise the listed mismatch if it is a disagreement."""
     record_property("parity row", case.row)
+    record_property("parity case", identity(case))
     entry = disagreement(case, suite_disagreements)
     if entry is not None:
         request.applymarker(archives.expected_failure(entry))
@@ -128,24 +122,29 @@ def run(
 
 
 def catalogue(cases: list[Case]) -> str:
-    """The number of cases and of runnable cases of each row, and the plan for the others."""
+    """The counts and digest of the runnable cases of each row, and the plan for the others."""
     rows: defaultdict[str, dict[str, Any]] = defaultdict(
-        lambda: {"cases": 0, "runnable": 0, "plans": set()}
+        lambda: {"cases": 0, "ids": [], "plans": set()}
     )
     for case in cases:
         entry = rows[case.row]
         entry["rank"] = case.rank
         entry["cases"] += 1
         if runner(case) is not None:
-            entry["runnable"] += 1
+            entry["ids"].append(identity(case))
         else:
             entry["plans"].add(plan(case) or "no plan")
+    for row, entry in rows.items():
+        # The merge could not tell two cases of one identity from one case that ran twice.
+        if len(set(entry["ids"])) != len(entry["ids"]):
+            raise ValueError(f"two runnable cases of {row} have the same group and identifier")
     return json.dumps(
         {
             row: {
                 "rank": entry["rank"],
                 "cases": entry["cases"],
-                "runnable": entry["runnable"],
+                "runnable": len(entry["ids"]),
+                "digest": report.digest(entry["ids"]),
                 "plan": "; ".join(sorted(entry["plans"])),
             }
             for row, entry in rows.items()
