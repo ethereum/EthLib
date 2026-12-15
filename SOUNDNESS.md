@@ -2179,7 +2179,7 @@ Its arguments are the configuration, the preset, the node ID, the custody group 
 It computes the selection before the source returns any columns.
 `BlockSources.withSampling_eq_ok_iff` (`Consensus/Proofs/ForkChoice/Sampling.lean`) characterizes it.
 The list then includes the sampling columns, the hypothesis of the theorems on the custody columns below.
-`BlockSources.samplingColumns_subset_of_withSampling` proves this inclusion for each root.
+This follows in one step from the characterization; no theorem states it.
 
 At Fulu the check of a block runs `isSampledDataAvailable` with the commitments of its body, and from Gloas the check of a payload runs `isSampledPayloadDataAvailable` with those of the bid of its block.
 Both run `sampledColumnsAvailable` (`Consensus/ForkChoice/Handlers.lean`).
@@ -2212,10 +2212,11 @@ From Gloas, `onExecutionPayloadEnvelope_custody` gives it for an accepted envelo
 
 Under `SAMPLES_PER_SLOT < NUMBER_OF_CUSTODY_GROUPS`, `exists_custodyColumns_available_of_sampled` derives the success of the custody search from the sampling search with the same fuel.
 It still requires a block with blobs and a passing check that covers all the sampling columns.
-Under the same bound, `onBlock_custody_of_withSampling` and `onExecutionPayloadEnvelope_custody_of_withSampling` derive the success of the custody search and the coverage of the sampling columns from a successful selection.
-Their other hypotheses are those of `onBlock_custody` and `onExecutionPayloadEnvelope_custody`.
-In each case the original source supplies a valid sidecar for every custody column.
-They say nothing about whether other nodes can get the data, or whether the node keeps it.
+
+With `BlockSources.withSampling`, `onBlock_sampling_of_withSampling` and `onExecutionPayloadEnvelope_sampling_of_withSampling` (`Consensus/Proofs/ForkChoice/Sampling.lean`) give a valid sidecar for each sampling column of the node, with no bound on the configuration.
+Their other hypotheses are those of `onBlock_sampled` and `onExecutionPayloadEnvelope_sampled`, and the sidecars come from the source before the node adds its requests.
+The custody columns are among the sampling columns (`custodyColumns_subset_samplingColumns`), so each custody column that the custody search finds also has one.
+These theorems say nothing about whether other nodes can get the data, or whether the node keeps it.
 
 `getDataColumnSidecars_spec` (`Consensus/Proofs/DataAvailability/Column.lean`) shows that a build of the sidecars of a block that succeeds gives one sidecar per column, or none when there is no row.
 EthLib builds none for a block with no blob, as consensus-specs does from its release `v1.7.0-beta.5`.
