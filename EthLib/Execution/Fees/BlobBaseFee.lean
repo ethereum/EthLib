@@ -28,53 +28,76 @@ def MIN_BASE_FEE_PER_BLOB_GAS : Nat := 1
 [eip-7918]: https://eips.ethereum.org/EIPS/eip-7918#parameters -/
 def BLOB_BASE_COST : Nat := 2 ^ 13
 
-/-- The loop of the fake exponential of EIP-4844, from step `i`, run at most `fuel` times. -/
-def fakeExponentialLoop (numerator denominator : Nat) : Nat → Nat → Nat → Nat → Nat
-  -- The accumulator can grow before it shrinks, so the recursion counts down `fuel`.
-  --
-  -- Out of fuel: unreachable with the fuel below, since the loop stops on its own first.
-  | 0, _, _, output => output
-  | fuel + 1, i, numeratorAccum, output =>
-    -- The sum stops at the first term `a_i = 0`.
+/-- The loop of `fake_exponential` in [EIP-4844][eip-4844], run for at most `fuel` steps.
+
+Step `i` holds the term `a_(i-1)` and the sum `a_0 + ... + a_(i-2)` of the terms before it.
+
+For the numerator `n` and denominator `d`, the next term is `a_i = floor(a_(i-1) * n / (d * i))`.
+
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#helpers -/
+def fakeExponentialLoop (numerator denominator fuel i numeratorAccum output : Nat) : Nat :=
+  -- The terms grow while `i` is below the rational `n / d`, so the recursion counts down `fuel`.
+  match fuel with
+  -- Out of fuel: the sum so far, never reached with the fuel of the fake exponential.
+  | 0 => output
+  -- Step `i`, with the term `a_(i-1)` and the sum `a_0 + ... + a_(i-2)`.
+  | fuel + 1 =>
+    -- A zero term ends the series, since every later term is 0 too.
     if numeratorAccum = 0 then
       output
     else
-      -- The call carries the three updates of the loop body, from the old `i` and accumulator.
-      --
-      -- The next step is `i + 1`.
-      fakeExponentialLoop numerator denominator fuel (i + 1)
-        -- `a_(i+1) = floor(a_i * n / (d * i))`, for the numerator `n` and the denominator `d`.
+      fakeExponentialLoop numerator denominator fuel
+        -- The next step.
+        (i + 1)
+        -- `a_i = floor(a_(i-1) * n / (d * i))`: the Taylor ratio `x / i`, for the rational `x`.
         (numeratorAccum * numerator / (denominator * i))
-        -- The sum gains `a_i`, the term before the update.
+        -- The sum gains `a_(i-1)`.
         (output + numeratorAccum)
 
-/-- Enough steps for the loop of the fake exponential to stop. -/
+/-- An upper bound on the steps that the loop of the fake exponential takes to meet a zero term.
+
+The terms can grow at first, so the bound first waits until each step at least halves the term.
+
+The loop itself stops at its first zero term, which the bound only has to reach. -/
 def fakeExponentialFuel (factor numerator denominator : Nat) : Nat :=
-  -- From step `2 * numerator` on, each step at least halves the accumulator.
+  -- Phase 1: after `2n` steps, each step at least halves the term.
+  --
+  -- For `k >= 2n` and `d > 0`, the divisor `d * (k + 1)` exceeds `2n`, so `a_(k+1) <= a_k / 2`.
+  --
+  -- For `d = 0`, the first term `a_0 = f * d` is already 0.
   2 * numerator
-    -- By then it is below `2^(factor * denominator + 2 * numerator^2)`: that many steps reach 0.
+    -- Phase 2: enough halvings to bring the term to 0.
+    --
+    -- Each step multiplies by at most `n`, so `a_(2n) <= f * d * n^(2n) < 2^(f * d + 2n^2)`.
+    --
+    -- An integer below `2^m` is 0 after `m` halvings: `27 < 2^5` gives 13, 6, 3, 1, then 0.
     + (factor * denominator + 2 * numerator * numerator)
-    -- One more step finds the zero term and stops.
+    -- Phase 3: one more step reads the zero term and stops.
     + 1
 
 /-- `factor * e^(numerator / denominator)` in integers: `fake_exponential` of [EIP-4844][eip-4844].
 
+For `f = factor`, `d = denominator` and the rational `x = numerator / d`, it is `floor(S / d)`.
+
+`S` sums the terms `a_k`: the Taylor terms `f * d * x^k / k!` of `f * d * e^x`, rounded down.
+
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#helpers -/
 def fakeExponential (factor numerator denominator : Nat) : Nat :=
-  -- The loop sums the Taylor series of `e^x` in integers.
+  -- The sum of the terms, with enough fuel to reach a zero term, as the loop of the EIP does.
+  let output :=
+    fakeExponentialLoop numerator denominator (fakeExponentialFuel factor numerator denominator)
+      -- Step 1.
+      1
+      -- `a_0 = f * d`: the term `f * x^0 / 0!`, scaled by `d` so that each rounding loses less.
+      (factor * denominator)
+      -- The empty sum.
+      0
+  -- The division by `d` removes that scale, rounding down.
   --
-  -- It runs with enough fuel to stop on a zero term, as the loop of the EIP does.
-  fakeExponentialLoop numerator denominator (fakeExponentialFuel factor numerator denominator)
-    -- The first step is `i = 1`.
-    1
-    -- `a_1 = factor * d`.
-    (factor * denominator)
-    -- The sum starts at 0.
-    0
-    -- The result is the sum divided by `d`, rounded down.
-    --
-    -- A denominator of 0 gives 0, where the EIP divides by 0.
-    / denominator
+  -- A blob schedule has `d > 0`, so `d = 0` comes only from a caller without a schedule.
+  --
+  -- There Lean's `x / 0 = 0` gives 0, where the `//` of the EIP raises an error.
+  output / denominator
 
 /-- The base fee per blob gas at an excess: `get_base_fee_per_blob_gas` of [EIP-4844][eip-4844].
 
