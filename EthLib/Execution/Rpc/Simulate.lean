@@ -13,6 +13,8 @@ The method runs calls in a sequence of blocks on top of a base block, `latest` b
 
 The [schemas][schema], the [notes][notes] and the fixtures fix the request and its codes.
 
+The rule of at least one block follows a later commit of the schema, `51b7d24`.
+
 [method]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml
 [schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml
 [notes]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/docs-api/docs/ethsimulatev1-notes.mdx
@@ -171,13 +173,19 @@ def blockStateCall (j : Json) : Read BlockStateCall := do
     stateOverrides := ← ((fs.lookup "stateOverrides").mapM stateOverrides).map (·.getD [])
     calls := ← ((fs.lookup "calls").mapM (array "calls" genericTransaction)).map (·.getD []) }
 
-/-- The first parameter of the method, with each flag `false` when absent. -/
+/-- The first parameter of the method, with each flag `false` when absent.
+
+The block list is nonempty, as [the schema][block-list] requires.
+
+[block-list]: https://github.com/ethereum/execution-apis/blob/51b7d2472fbca00f6076f72ee532cc0579dd04f2/src/schemas/execute.yaml#L29-L33
+-/
 def simulatePayload (j : Json) : Read SimulatePayload := do
   let fs ← fields "payload" j
   let flag (name : String) : Read Bool := ((fs.lookup name).mapM (bool name)).map (·.getD false)
+  let blocks ← array "blockStateCalls" blockStateCall (← field "payload" fs "blockStateCalls")
+  if blocks.isEmpty then reject "blockStateCalls: empty array"
   return {
-    blockStateCalls := ← array "blockStateCalls" blockStateCall (← field "payload" fs
-      "blockStateCalls")
+    blockStateCalls := blocks
     traceTransfers := ← flag "traceTransfers"
     validation := ← flag "validation"
     returnFullTransactions := ← flag "returnFullTransactions" }
