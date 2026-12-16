@@ -170,6 +170,22 @@ def test_subscriptions_update_the_topics_of_the_sender() -> None:
     assert state == replace(FULL, peer_topics=((A, (OTHER, "/new")), (B, (TOPIC,))))
 
 
+# See gossipsub-v1.0.md#fanout-maintenance at `5f432e114507f910297e3c1093c0b9e0eed9a1f6`.
+# It does not say when a peer that unsubscribes leaves the fanout.
+# By EthLib's choice, the RPC keeps it there, and the next use of the fanout checks its topics.
+def test_unsubscribe_of_a_fanout_peer_changes_only_its_topics() -> None:
+    state = RouterState(
+        peer_topics=((D, (TOPIC,)), (C, (TOPIC, OTHER))),
+        fanout=((TOPIC, (C, D)),),
+        last_publish=((TOPIC, 500),),
+    )
+    rpc = Rpc(subscriptions=(SubOpts(subscribe=False, topic_id=TOPIC),))
+    new, out = _receive(C, rpc, state)
+    # The topics of the sender move first, and the fanout still holds it.
+    assert new == replace(state, peer_topics=((C, (OTHER,)), (D, (TOPIC,))))
+    assert out == Out()
+
+
 def test_iwant_is_answered_from_an_older_window() -> None:
     iwant = Rpc(control=Control(iwant=(IWant(message_ids=(OLD_ID,)),)))
     assert _receive(E, iwant, FULL)[1] == Out(answers=((E, OLD),))

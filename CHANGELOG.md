@@ -4716,6 +4716,40 @@ Not yet released.
 
 ### Changes that break callers
 
+- A join, a publish to the fanout and a heartbeat skip the fanout peers that left the topic ([#6437](https://github.com/ethereum/EthLib/pull/6437)).
+  When a peer unsubscribes, `receiveRpc` changes the topics of the peer and keeps the fanout.
+  Before, the router used the cached fanout peers without a check of their topics.
+  A join could move such a peer to the mesh, with a GRAFT and a graft event for the score.
+  A publish could send it the message, and took no new peer when every cached peer had left.
+  A heartbeat could keep it for the lifetime of the fanout, and counted it towards `D`.
+  Now a heartbeat fills its place, and leaves the peers that fill it out of the gossip of the topic.
+  [Gossipsub v1.0, Fanout Maintenance](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#fanout-maintenance) does not say when a peer that unsubscribes leaves `fanout[topic]`.
+  By EthLib's choice, `join`, `publishPeers` and `fanoutAfter` now check each cached peer.
+  They share `subscribedFanout`, which is new in `Networking/Gossip/Router.lean`.
+  Also by EthLib's choice, `publishPeers` tests for an empty fanout after that check.
+  So it takes new peers only when no cached peer still announces the topic.
+  After such a publish, a cached peer below the publish threshold that still announces the topic stays in the fanout until the next heartbeat.
+  It gets no message unless it is explicit.
+  In Python, `join`, `publish` and `heartbeat` of `networking.gossip.router` change the same way.
+  Explicit peers still get each published message, and flood publishing does not change.
+  A received RPC, the meshes of a heartbeat and a publish on a joined topic do not change.
+
+  Migration: do not expect a GRAFT to a fanout peer that left the topic.
+  When you publish through the fanout, expect a message to that peer only if it is explicit.
+  In a Lean proof that unfolds one of the three definitions, unfold `subscribedFanout` too.
+  No existing public theorem changes its statement.
+  `heartbeat_fanout_topicPeers` (new, `Networking/Proofs/Gossip/Heartbeat.lean`) states that each fanout peer after a heartbeat announces its topic, with a lawful choice.
+  `heartbeat_fanout_filled` (new, same file) covers a fanout topic within its lifetime, with a lawful choice.
+  It stays after a heartbeat.
+  The resulting fanout has at least `D` entries, or contains every eligible peer.
+  An eligible peer is a peer of the topic that the fanout may take.
+  Such a peer is neither explicit nor below the publish threshold.
+  `join_mesh_topicPeers` (new, `Networking/Proofs/Gossip/Membership.lean`) states that each mesh peer of a newly joined topic announces the topic, with a lawful choice.
+  Three more, new in the same file, cover an unseen message on a topic not joined, without flood publishing.
+  `publish_fanout_cached`: the fanout then holds exactly its peers that still announce the topic, if there are any.
+  `publish_fanout_fill`: otherwise, with a lawful choice, it holds `D` of the eligible peers, or all of them if fewer.
+  `publish_forward_fanout`: the message goes exactly to the explicit peers and the fanout peers not below that threshold.
+
 - A due slashing penalty now fails with a division by zero on a zero divisor, as the consensus specification does ([#6436](https://github.com/ethereum/EthLib/pull/6436)).
   Before, Lean gave a 64-bit quotient by 0 the value 0, so the penalty could be 0 and the step succeed.
   `applySlashingPenalty` and `applySlashingPenaltyElectra` (`Consensus/Transition/EpochUpdates.lean`) reject a zero `EFFECTIVE_BALANCE_INCREMENT` for a due penalty.

@@ -4111,10 +4111,16 @@ The theorems in `Networking/Proofs/Gossip/Heartbeat.lean` state these properties
 - When the gossip windows of a topic hold message IDs, the gossip of any state reaches `max D_lazy (share of the candidates)` of them, or all of them when there are fewer.
   The heartbeat sends that gossip for the state after the mesh and fanout are maintained.
 - A fanout topic not published to for more than `fanout_ttl` is gone.
+- With a lawful choice, a fanout topic within that lifetime stays after the heartbeat (`heartbeat_fanout_filled`).
+  The resulting fanout has at least `D` entries, or contains every eligible peer.
+  An eligible peer announces the topic, and is neither explicit nor below the publish threshold.
+  An explicit peer that the fanout already holds counts towards `D`.
+- With a lawful choice, every peer in the fanout of a topic after the heartbeat announces that topic (`heartbeat_fanout_topicPeers`).
 
 The theorems in `Networking/Proofs/Gossip/Membership.lean` cover joining, leaving and publishing.
 Joining a topic not yet joined sends one GRAFT per peer of the new mesh.
 With a lawful choice, that mesh has at most `D` peers, each one that the node could GRAFT before.
+Each of them also announces the topic, so a fanout peer that left the topic does not join the mesh (`join_mesh_topicPeers`).
 Leaving sends a PRUNE with the unsubscribe backoff to each mesh peer, and sets that backoff on this node.
 If no mesh holds a peer twice before a leave, none does after it (`leave_mesh_nodup`), and a publish keeps every mesh (`publish_mesh`).
 `join_mesh_nodup` proves the same for a join with a lawful choice.
@@ -4122,6 +4128,11 @@ It also needs the fanout of the topic, and the peers that announced it, to list 
 With `receiveRpc_mesh_nodup` and `heartbeat_mesh_nodup`, every step of the router thus keeps the meshes free of a repeated peer, under the needs of each theorem.
 A published message goes only to explicit peers and to peers not below the publish threshold.
 With flood publishing, a message not in the seen cache goes to every such peer of the mesh and of the topic.
+Three theorems cover a message not in the seen cache on a topic not joined, without flood publishing.
+When some fanout peer of the topic still announces it, the fanout keeps exactly the peers that do (`publish_fanout_cached`).
+Otherwise, with a lawful choice, the fanout takes peers of the topic that are neither explicit nor below the publish threshold (`publish_fanout_fill`).
+It takes `D` of them, or all of them when there are fewer.
+The message goes to a peer exactly when the peer is explicit, or is in the resulting fanout and not below the publish threshold (`publish_forward_fanout`).
 `publish_receiveRpc` proves that a message this node published is not forwarded or delivered again within the lifetime of the seen cache.
 It holds when only received RPCs come after the publish, and the last of them uses the parameters and the message ID function of the publish.
 
@@ -4130,7 +4141,7 @@ A subscription change replaces every entry of its sender, so it keeps each peer 
 `receiveRpc_peerTopics_nodup` carries this over an RPC, the only step that changes those topics.
 Then the peers that announced each topic appear once each (`topicPeers_nodup`).
 `join_fanout_nodup`, `publish_fanout_nodup` and `heartbeat_fanout_nodup` keep each fanout free of a repeated peer, and an RPC keeps the fanout (`receiveRpc_fanout`).
-A publish that fills an empty fanout takes peers that announced the topic.
+A publish that finds no fanout peer still announcing the topic takes peers that announced it.
 So it also needs a lawful choice, and those peers to appear once each.
 `steps_nodup` (`Networking/Proofs/Gossip/Steps.lean`) carries these properties along a run of RPCs, joins, leaves, publishes and heartbeats.
 Each step of the run is a `RouterStep`, so each join, publish and heartbeat uses a lawful choice.
@@ -4171,7 +4182,11 @@ The sources leave these points open, and EthLib takes one reading of each.
 - The mesh steps run in order: negative peers leave, then the low bound, the high bound, and the outbound quota.
   When pruning keeps too few outbound peers, the last kept peers that are not outbound give way to the best-ranked outbound peers left out.
 - The heartbeat drops the meshes of topics not joined, with no PRUNE.
-- Peers below the publish threshold leave the fanout, and fanout top-ups take neither them nor explicit peers.
+- The sources do not say when a peer that unsubscribes leaves the fanout.
+  By EthLib's choice, a heartbeat, a join and a publish to the fanout check that each cached peer still announces the topic.
+  Also by EthLib's choice, that publish takes new peers only when no cached peer still announces the topic.
+  It keeps a peer below the publish threshold that still announces the topic, and sends it no message unless it is explicit.
+- The heartbeat drops peers below the publish threshold from the fanout, and fanout top-ups take neither them nor explicit peers.
 - A published message goes to every explicit peer, whatever its topics, and is not published again while its ID is in the seen cache.
 - The heartbeat drops the expired entries of the seen cache and keeps ended backoffs, which are read by time.
 - PRUNEs that this node sends offer no peers.

@@ -435,23 +435,6 @@ private theorem gossipOf_spec (hsel : sel.Lawful) (s' : RouterState) (u : String
     simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at this
     exact ⟨rfl, this.2.1.1.1, this.2.1.1.2, this.2.2⟩
 
-/-- A key that a map step drops, while keeping the key of every entry it keeps, is absent. -/
-private theorem lookup_filterMap {β : Type} (l : List (String × β))
-    (f : String × β → Option (String × β)) (t : String)
-    (hf : ∀ e, f e = none ∨ ∃ v, f e = some (e.1, v)) (ht : ∀ e, e.1 = t → f e = none) :
-    (l.filterMap f).lookup t = none := by
-  induction l with
-  | nil => rfl
-  | cons e l ih =>
-    rcases hf e with h | ⟨v, h⟩
-    · rw [List.filterMap_cons_none h]
-      exact ih
-    · rw [List.filterMap_cons_some h]
-      have hne : e.1 ≠ t := fun he => by rw [ht e he] at h; cases h
-      have hb : (t == e.1) = false := by simpa using fun h => hne h.symm
-      simp only [List.lookup, hb]
-      exact ih
-
 /-- After a heartbeat, every mesh has at most the high bound plus the outbound count of peers.
 
 Outbound grafts may take a mesh past the high bound, so the bound adds the outbound count. -/
@@ -789,55 +772,111 @@ theorem gossipOf_length (hsel : sel.Lawful) (s' : RouterState) {t : String}
   · contradiction
   · rw [List.length_map, (hsel _ _).2]
 
+/-- The fanout of a topic after a heartbeat, from its entry before.
+
+Past its lifetime it is gone. -/
+private theorem lookup_fanoutAfter (t : String) :
+    (fanoutAfter p sel standing now s).lookup t =
+      if lastPublished s t + p.fanout_ttl * 1000 < now then none
+      else (s.fanout.lookup t).map fun peers =>
+        -- It keeps the peers that still announce the topic and are not below the publish threshold.
+        let kept := (subscribedFanout s t peers).filter fun q => !(standing q).belowPublish
+        -- Below the target, it takes other such peers of the topic that are not explicit.
+        if kept.length < p.D then
+          kept ++ sel (p.D - kept.length) ((topicPeers s t).filter fun q =>
+            q ∉ s.explicit && !(standing q).belowPublish && q ∉ kept).eraseDups
+        else kept := by
+  unfold fanoutAfter
+  generalize s.fanout = l
+  induction l with
+  | nil => simp
+  | cons e l ih =>
+    obtain ⟨u, peers⟩ := e
+    by_cases hu : t = u
+    · subst hu
+      by_cases ht : lastPublished s t + p.fanout_ttl * 1000 < now
+      · rw [List.filterMap_cons_none (by simp only [ht, ↓reduceIte]), ih]
+        simp only [ht, ↓reduceIte]
+      · simp only [List.filterMap_cons, ht, ↓reduceIte, List.lookup_cons_self, Option.map_some]
+        split
+        · rename_i hn
+          split at hn <;> cases hn
+        · rename_i hn
+          split at hn <;> cases hn <;> simp [*]
+    · have hb : (t == u) = false := by simpa using hu
+      simp only [List.lookup, hb, ← ih, List.filterMap_cons]
+      split
+      · rfl
+      · rename_i hn
+        split at hn
+        · cases hn
+        · split at hn <;> cases hn <;> simp [List.lookup, hb]
+
 /-- A fanout topic not published to for longer than its lifetime is gone after a heartbeat. -/
 theorem heartbeat_fanout {t : String} (ht : lastPublished s t + p.fanout_ttl * 1000 < now) :
     (heartbeat p c sel rank standing now s).1.fanout.lookup t = none := by
   show (fanoutAfter p sel standing now s).lookup t = none
-  unfold fanoutAfter
-  refine lookup_filterMap _ _ t (fun e => ?_) (fun e he => ?_)
-  · obtain ⟨u, peers⟩ := e
-    dsimp only
-    split
-    · exact Or.inl rfl
-    · split
-      · exact Or.inr ⟨_, rfl⟩
-      · exact Or.inr ⟨_, rfl⟩
-  · obtain ⟨u, peers⟩ := e
-    dsimp only at he ⊢
-    subst he
-    simp only [ht, ↓reduceIte]
+  rw [lookup_fanoutAfter]
+  simp only [ht, ↓reduceIte]
 
-/-- A key found after a map step that drops each key whole comes from the first entry of that key.
+/-- A heartbeat keeps a fanout topic within its lifetime.
 
-The step must keep the key of every entry it keeps. -/
-private theorem lookup_filterMap_exists {β : Type} (l : List (String × β))
-    (f : String × β → Option (String × β)) (t : String)
-    (hf : ∀ e, f e = none ∨ ∃ v, f e = some (e.1, v))
-    (hd : ∀ e e', e.1 = e'.1 → f e = none → f e' = none) {v : β}
-    (hv : (l.filterMap f).lookup t = some v) :
-    ∃ w, l.lookup t = some w ∧ f (t, w) = some (t, v) := by
-  induction l with
-  | nil => simp at hv
-  | cons e l ih =>
-    obtain ⟨u, w⟩ := e
-    rcases hf (u, w) with h | ⟨v', h⟩
-    · rw [List.filterMap_cons_none h] at hv
-      by_cases hu : t = u
-      · subst hu
-        rw [lookup_filterMap l f t hf (fun e he => hd (t, w) e he.symm h)] at hv
-        cases hv
-      · have hb : (t == u) = false := by simpa using hu
-        simp only [List.lookup, hb]
-        exact ih hv
-    · rw [List.filterMap_cons_some h] at hv
-      by_cases hu : t = u
-      · subst hu
-        simp only [List.lookup, beq_self_eq_true, Option.some.injEq] at hv ⊢
-        subst hv
-        exact ⟨w, rfl, h⟩
-      · have hb : (t == u) = false := by simpa using hu
-        simp only [List.lookup, hb] at hv ⊢
-        exact ih hv
+The resulting fanout has at least `D` entries, or contains every eligible peer.
+
+An eligible peer announces the topic, and is neither explicit nor below the publish threshold.
+
+The theorem needs a lawful choice. -/
+theorem heartbeat_fanout_filled (hsel : sel.Lawful) {t : String} {peers : List PeerId}
+    (hf : s.fanout.lookup t = some peers) (ht : now ≤ lastPublished s t + p.fanout_ttl * 1000) :
+    ∃ after, (heartbeat p c sel rank standing now s).1.fanout.lookup t = some after ∧
+      (p.D ≤ after.length ∨ ∀ q ∈ topicPeers s t, q ∉ s.explicit →
+        (standing q).belowPublish = false → q ∈ after) := by
+  have hl := lookup_fanoutAfter p sel standing now s t
+  simp only [Nat.not_lt.2 ht, ↓reduceIte, hf, Option.map_some] at hl
+  refine ⟨_, hl, ?_⟩
+  generalize (subscribedFanout s t peers).filter (fun q => !(standing q).belowPublish) = kept
+  by_cases hlow : kept.length < p.D
+  · simp only [hlow, ↓reduceIte]
+    generalize ho : ((topicPeers s t).filter fun q =>
+      q ∉ s.explicit && !(standing q).belowPublish && q ∉ kept).eraseDups = others
+    obtain ⟨hs, hn⟩ := hsel (p.D - kept.length) others
+    by_cases hfull : p.D - kept.length ≤ others.length
+    · left
+      rw [List.length_append, hn]
+      omega
+    · -- With too few other peers, the choice takes all of them.
+      right
+      intro q hq hx hb
+      rw [hs.eq_of_length (by omega), List.mem_append, ← ho, List.mem_eraseDups, List.mem_filter]
+      by_cases hk : q ∈ kept
+      · exact Or.inl hk
+      · exact Or.inr ⟨hq, by simp [hx, hb, hk]⟩
+  · simp only [hlow, ↓reduceIte]
+    exact Or.inl (Nat.not_lt.1 hlow)
+
+/-- After a heartbeat, every fanout peer of a topic announces that topic.
+
+It needs a lawful choice. -/
+theorem heartbeat_fanout_topicPeers (hsel : sel.Lawful) {t : String} {q : PeerId}
+    (hq : q ∈ peersOf (heartbeat p c sel rank standing now s).1.fanout t) :
+    q ∈ topicPeers s t := by
+  change q ∈ peersOf (fanoutAfter p sel standing now s) t at hq
+  rw [peersOf, lookup_fanoutAfter] at hq
+  split at hq
+  · simp at hq
+  · cases hl : s.fanout.lookup t with
+    | none => simp [hl] at hq
+    | some peers =>
+      simp only [hl, Option.map_some, Option.getD_some] at hq
+      -- A kept peer announces the topic, and so does each peer that fills the fanout.
+      have hk : ∀ q ∈ (subscribedFanout s t peers).filter (fun q => !(standing q).belowPublish),
+          q ∈ topicPeers s t := fun q hq => by
+        simpa using (List.mem_filter.1 (List.mem_filter.1 hq).1).2
+      split at hq
+      · rcases List.mem_append.1 hq with hq | hq
+        · exact hk q hq
+        · exact (List.mem_filter.1 (List.mem_eraseDups.1 ((hsel _ _).1.subset hq))).1
+      · exact hk q hq
 
 /-- After a heartbeat, no fanout holds a peer twice.
 
@@ -845,45 +884,22 @@ It needs a lawful choice, and no fanout holding a peer twice before. -/
 theorem heartbeat_fanout_nodup (hsel : sel.Lawful) (h : ∀ t, (peersOf s.fanout t).Nodup)
     (t : String) : (peersOf (heartbeat p c sel rank standing now s).1.fanout t).Nodup := by
   show (peersOf (fanoutAfter p sel standing now s) t).Nodup
-  unfold peersOf
-  cases hl : (fanoutAfter p sel standing now s).lookup t with
-  | none => exact List.nodup_nil
-  | some v =>
-    show v.Nodup
-    unfold fanoutAfter at hl
-    refine (lookup_filterMap_exists _ _ t (fun e => ?_) (fun e e' he hn => ?_) hl).elim
-      fun w ⟨hw, hfw⟩ => ?_
-    · obtain ⟨u, peers⟩ := e
-      dsimp only
+  rw [peersOf, lookup_fanoutAfter]
+  split
+  · exact List.nodup_nil
+  · cases hl : s.fanout.lookup t with
+    | none => exact List.nodup_nil
+    | some w =>
+      have hwn : w.Nodup := by simpa [peersOf, hl] using h t
+      simp only [Option.map_some, Option.getD_some]
       split
-      · exact Or.inl rfl
-      · split
-        · exact Or.inr ⟨_, rfl⟩
-        · exact Or.inr ⟨_, rfl⟩
-    · obtain ⟨u, peers⟩ := e
-      obtain ⟨u', peers'⟩ := e'
-      dsimp only at he hn ⊢
-      subst he
-      split at hn
-      · rename_i hc
-        simp only [hc, ↓reduceIte]
-      · split at hn <;> cases hn
-    · have hwn : w.Nodup := by simpa [peersOf, hw] using h t
-      dsimp only at hfw
-      split at hfw
-      · cases hfw
-      · split at hfw
-        · simp only [Option.some.injEq, Prod.mk.injEq, true_and] at hfw
-          subst hfw
-          rw [List.nodup_append]
-          refine ⟨hwn.filter _, (hsel _ _).1.nodup (EthLib.Base.nodup_eraseDups _),
-            fun a ha b hb hab => ?_⟩
-          subst hab
-          have := (List.mem_filter.1 (List.mem_eraseDups.1 ((hsel _ _).1.subset hb))).2
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at this
-          exact this.2 ha
-        · simp only [Option.some.injEq, Prod.mk.injEq, true_and] at hfw
-          subst hfw
-          exact hwn.filter _
+      · rw [List.nodup_append]
+        refine ⟨(hwn.filter _).filter _, (hsel _ _).1.nodup (EthLib.Base.nodup_eraseDups _),
+          fun a ha b hb hab => ?_⟩
+        subst hab
+        have := (List.mem_filter.1 (List.mem_eraseDups.1 ((hsel _ _).1.subset hb))).2
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at this
+        exact this.2 ha
+      · exact (hwn.filter _).filter _
 
 end EthLib.Networking.Proofs.Gossip.Heartbeat

@@ -271,9 +271,17 @@ The arguments come in this order.
 - The parameters, the client choices and the standing of some peers.
 - The time in milliseconds, the message and the state.
 
-On a topic not joined, without flood publishing, an empty fanout takes the first peers.
+For an unseen message on a topic not joined, with flood publishing off, EthLib uses the fanout.
 
-They are peers of the topic, neither explicit nor below the publish threshold.
+By EthLib's choice, it keeps the cached peers that still announce the topic.
+
+By the same choice, a fanout without such a peer counts as empty.
+
+Then it selects the first eligible peers of the topic, up to `D`, if there are any.
+
+By EthLib's choice, that selection follows the order of the peers in the state.
+
+An eligible peer is neither explicit nor below the publish threshold.
 
 Client choices outside the bounds of gossipsub v1.1 are rejected. -/
 def publishOf (args : String × UInt64 × GossipsubParameters × ClientChoices ×
