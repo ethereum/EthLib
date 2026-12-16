@@ -252,7 +252,7 @@ private theorem le_of_mem_recordStarts_zip {pos : Nat} {records : List Record}
     · have := ih later
       omega
 
-/-- A later record starts at or after the end of an earlier header and its data. -/
+/-- Each record starts at or after the end of every record before it, header and data included. -/
 theorem end_le_of_recordStarts_zip {pos : Nat} {records : List Record}
     {pre rest : List (Nat × Record)} {start : Nat} {record : Record}
     (split : (recordStarts pos records).zip records = pre ++ (start, record) :: rest)
