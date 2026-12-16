@@ -304,16 +304,20 @@ def check(root: Path, members: dict[str, list[str]] | None = None) -> list[str]:
     repositories = config.get("repositories", {})
     others = config.get("other", {})
 
-    pins = {}
+    pins: dict[tuple[str, str], None] = {}
+    directory_pins: dict[str, set[tuple[str, str]]] = {}
     expected: dict[str, set[str]] = {}
     for name, entry in repositories.items():
-        commit = entry.get("commit", "")
-        if not FULL_COMMIT.fullmatch(commit):
-            problems.append(f"{SOURCES}: {name} needs a full 40-digit commit")
-            continue
-        pins[name] = commit
-        for directory in entry.get("directories", []):
-            expected.setdefault(directory, set()).add(f"{name} at {commit}")
+        for record in [entry, *entry.get("supplemental", [])]:
+            commit = record.get("commit", "")
+            if not FULL_COMMIT.fullmatch(commit):
+                problems.append(f"{SOURCES}: {name} needs a full 40-digit commit")
+                continue
+            pin = (name, commit)
+            pins[pin] = None
+            for directory in record.get("directories", []):
+                directory_pins.setdefault(directory, set()).add(pin)
+                expected.setdefault(directory, set()).add(f"{name} at {commit}")
     for directory, description in others.items():
         expected.setdefault(directory, set()).add(description)
 
@@ -343,15 +347,11 @@ def check(root: Path, members: dict[str, list[str]] | None = None) -> list[str]:
                 f"{directory}/SHA256SUMS: '{SOURCE_LINE}{source}' is not a source "
                 f"that {SOURCES} lists for this directory"
             )
-        commits = {
-            name: pins[name]
-            for name, entry in repositories.items()
-            if name in pins and directory in entry.get("directories", [])
-        }
+        commits = directory_pins.get(directory, set())
         if commits:
             document = readme(root / directory, root)
             text = document.read_text(encoding="utf-8") if document else ""
-            for name, commit in sorted(commits.items()):
+            for name, commit in sorted(commits):
                 where = document.relative_to(root) if document else f"{directory}: no README"
                 problem = f"{where}: does not name {name} at {commit}"
                 if commit not in text and problem not in problems:
@@ -410,19 +410,19 @@ def check(root: Path, members: dict[str, list[str]] | None = None) -> list[str]:
         for start, short in sorted(starts.items()):
             line = text.count("\n", 0, start) + 1
             # A short commit must be a prefix of a pin.
-            owners = [name for name, commit in pins.items() if commit.startswith(short)]
-            if owners:
-                cited.add(owners[0])
+            owner = next((pin for pin in pins if pin[1].startswith(short)), None)
+            if owner is not None:
+                cited.add(owner)
             else:
                 problems.append(
                     f"{path.relative_to(root)}:{line}: cites commit {short}, "
                     f"which is not a pin of {SOURCES}"
                 )
-        for name, commit in pins.items():
-            if commit in text:
-                cited.add(name)
-    for name in sorted(set(pins) - cited):
-        problems.append(f"{SOURCES}: no test cites the pin of {name}")
+        for pin in pins:
+            if pin[1] in text:
+                cited.add(pin)
+    for name, commit in sorted(pins.keys() - cited):
+        problems.append(f"{SOURCES}: no test cites the pin of {name} at {commit}")
     for name in sorted(set(archives) - named):
         problems.append(f"{SOURCES}: no test names the archive {name}")
     return problems

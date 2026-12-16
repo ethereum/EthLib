@@ -53,6 +53,12 @@ The tests compare only the code of that error, since the source fixes the code o
 Some files name a block by an object of EIP-1898, or by a hash written as a string.
 The tests also check how the reader reads that block parameter.
 
+## Opcode names at fork boundaries
+
+The eleven added `debug_traceCall` fixtures from [execution-apis#1067](https://github.com/ethereum/execution-apis/pull/1067) are copied byte for byte from commit `ae0e320515aee838c51799b09d3cf782513cc9cf`.
+They use the same chain pin: ten cases report opcodes absent from their fork, and one checks the name `PREVRANDAO` at Paris.
+The two existing fixtures modified upstream by that PR stay at the original pin.
+
 ## Methods that are not vendored
 
 The source has eleven method directories under `tests/` that EthLib does not vendor.

@@ -75,6 +75,21 @@ class Pins(unittest.TestCase):
     def test_intact_tree_passes(self):
         self.assertEqual(Tree().problems(), [])
 
+    def test_supplemental_pin_does_not_replace_base_pin(self):
+        tree = Tree()
+        overlay = f"""[[repositories."org/vectors".supplemental]]
+commit = "{OTHER}"
+directories = ["tests/suite/a"]
+
+"""
+        tree.write("tests/sources.toml", SOURCES.replace("[other]", overlay + "[other]"))
+        tree.write(
+            "tests/suite/a/SHA256SUMS",
+            f"# Source: org/vectors at {PIN}\n# Source: org/vectors at {OTHER}\n" + SUMS,
+        )
+        tree.write("tests/suite/README.md", f"Sources: org/vectors at {PIN} and at {OTHER}.\n")
+        self.assertEqual(tree.problems(), [])
+
     def test_repository(self):
         self.assertEqual(pins.check(HERE.parent), [])
 
