@@ -112,7 +112,9 @@ Its law module lives under `Base/Proofs/Exports/` and enters the exports through
 Code that a `meta import` makes runnable must not reach the specification.
 `scripts/check_layers.py` allows one exception: a specification module whose own imports are all in the Lean toolchain.
 Such a module runs no other specification code, so the conversion core can share it, as it shares the hex reader of `Base/HexDigits.lean`.
-That module is a root of `PythonConversions`, so the exports link no code of the `EthLib` library.
+The hex reader is a root of `PythonConversions`.
+The link collector in `setup.py` starts from `EthLib.Exports` and follows ordinary imports within `EthLib`, including imports of specification modules.
+It does not follow `meta import` edges.
 
 These four libraries form one package, `EthLib`.
 A property or a model may import Mathlib, Batteries or VCVio, and it goes in `EthLib/<Domain>/Proofs/<Module>/` like any other property.
