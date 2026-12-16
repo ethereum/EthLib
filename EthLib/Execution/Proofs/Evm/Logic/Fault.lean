@@ -135,8 +135,6 @@ The code is stored as one number.
 
 The opcode is a byte that is no opcode at the fork, or a jump to an invalid destination.
 
-The tables of the opcodes extend it to a short stack and to a bad immediate byte.
-
 The rewrite rules `ls` turn the facts about the code into facts about numbers. -/
 syntax "evm_fault" " [" simpLemma,* "]" : tactic
 

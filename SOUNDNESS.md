@@ -2392,7 +2392,7 @@ The caller discards that state; no theorem here states it.
 `Logic.jump_invalid` and `Logic.jumpi_invalid` are the rules for a jump to a position that is not a valid jump destination.
 `Logic.stack_short` (`Logic/FaultTables.lean`) is the rule for a stack that holds fewer words than the opcode takes, for every opcode at every fork.
 `Logic.immediate_invalid` (same file) is the rule for an immediate byte of DUPN, SWAPN or EXCHANGE that encodes no depth or pair.
-These two state only that the error does not abort, since it comes from the first check of the instruction that fails.
+These two state only that the error does not abort, since the check that fails first depends on the instruction.
 No rule here covers the other exceptional halts, such as a stack overflow or too little gas for the constant price.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
 `Logic.callvalue`, `Logic.address`, `Logic.origin`, `Logic.caller`, `Logic.calldatasize`, `Logic.codesize`, `Logic.pc_rule` and `Logic.msize` are its cases.
@@ -2820,7 +2820,7 @@ A frame that reverts counts as failed, so these facts say nothing of the gas of 
 `Logic.HoareG.toHoare` proves that such a triple is a triple over `Step`.
 `Logic.At.ruleG` is the rule of an opcode whose instruction is `RunMono`.
 `Logic.invalidG` (`Logic/Fault.lean`) is the rule for a byte that is no opcode at the fork, and `Logic.invalid` follows from it.
-`Logic.stack_shortG` and `Logic.immediate_invalidG` are the rules for a short stack and for an immediate byte that encodes no words.
+`Logic.stack_shortG` and `Logic.immediate_invalidG` are the rules for a short stack and for an immediate byte that encodes no depth or pair.
 `Logic.stack_short` and `Logic.immediate_invalid` follow from them.
 Their steps fail with any gas, so they are monotone in gas.
 `Logic.reaches_low` proves that these steps from a frame `l` with `k` more gas follow the run of `l`, when that run ends with no error.

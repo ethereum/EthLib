@@ -23,9 +23,9 @@ variable {fork : Fork} {code : ByteArray} {message : Message fork} {pc : Nat} {s
   {memory : ByteArray} {gas : Nat} {state : State.TransactionState} {substate : Substate}
   {returnData : ByteArray}
 
-/-- A frame halts with some error when its step fails from each frame with its code, pc and stack.
+/-- A frame halts exceptionally when its step fails from each frame with its code, pc and stack.
 
-The error does not abort, so the frame halts exceptionally.
+The error of each such step must not abort the run.
 
 The step is monotone in gas, since it also fails from the frame with less gas. -/
 theorem At.faultG_of_fails
@@ -38,7 +38,7 @@ theorem At.faultG_of_fails
   obtain ⟨hcode, -, -, hpc, hst, -, -, hrun, -, -, hs, hss, -⟩ := hat
   obtain ⟨e, he, hstep⟩ := fails evm hcode hpc hst
   refine ⟨_, ⟨Step.halt hrun hstep he, ?_⟩, rfl, e, he, rfl, rfl, rfl, rfl, hs, hss⟩
-  -- The frame with less gas has the same code, pc and stack, so its step fails too.
+  -- The frame with less gas has the same code, program counter and stack, so its step fails too.
   rintro k low rfl
   obtain ⟨e', -, hlow⟩ := fails low hcode hpc hst
   exact .inl (.inl ⟨e', hlow⟩)
@@ -47,7 +47,7 @@ theorem At.faultG_of_fails
 
 The opcode takes `takes` words, by its tables and its immediate byte.
 
-The error is the first check of the instruction that fails, such as its gas, so it stays unnamed.
+The check that fails first depends on the instruction, so the error stays unnamed.
 
 The step is monotone in gas, since it fails with any gas. -/
 theorem stack_shortG {byte : UInt8} {op : Op} {takes leaves : Nat} (hlt : pc < code.size)
@@ -69,7 +69,7 @@ theorem stack_short {byte : UInt8} {op : Op} {takes leaves : Nat} (hlt : pc < co
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
   (stack_shortG hlt hbyte hop hwords hlen).toSpec
 
-/-- An immediate byte that encodes no words for the opcode halts the frame exceptionally.
+/-- An immediate byte that encodes no depth or pair halts the frame exceptionally.
 
 Only DUPN, SWAPN and EXCHANGE read their words from the immediate byte, from Glamsterdam.
 
@@ -83,7 +83,7 @@ theorem immediate_invalidG {byte : UInt8} {op : Op} (hlt : pc < code.size)
     subst hcode hpc
     exact step_eq_error_of_stackWords_eq_none hlt (by rw [hbyte]; exact hop) hwords
 
-/-- An immediate byte that encodes no words for the opcode halts the frame exceptionally. -/
+/-- An immediate byte that encodes no depth or pair halts the frame exceptionally. -/
 theorem immediate_invalid {byte : UInt8} {op : Op} (hlt : pc < code.size)
     (hbyte : code[pc] = byte) (hop : Op.ofByte fork byte = some op)
     (hwords : op.stackWords (immediateByte code pc) = none) :
