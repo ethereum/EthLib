@@ -630,7 +630,10 @@ private def Sends (evm : Evm fork Meter) : StepResult fork Meter → Prop
     (message.target = none → message.codeAddress = none) ∧
     -- A message that moves value moves it from the account of `evm`.
     (message.shouldTransferValue = true → message.caller = evm.message.currentTarget) ∧
-    message.depth ≤ STACK_DEPTH_LIMIT ∧ Funded message caller.state
+    -- The message is within the depth limit.
+    message.depth ≤ STACK_DEPTH_LIMIT ∧
+    -- The caller holds, in the state that the message starts from, the value that it moves.
+    Funded message caller.state
 
 /-- A result that says what it sends from a frame says it from a frame with the same accounts.
 
@@ -896,7 +899,7 @@ theorem step_eq_child_caller {evm caller : Evm fork Meter} {message : Message fo
 
 /-- Each message that a successful step sends is within the depth limit.
 
-So the depth check on entry to a message that a step sends never fails. -/
+So every frame that a step starts runs at a depth of at most the limit. -/
 theorem depth_le_of_step_eq_child {evm caller : Evm fork Meter} {message : Message fork}
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : step fork evm = .ok (.child caller message resume)) :
