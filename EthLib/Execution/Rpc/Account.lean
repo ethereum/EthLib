@@ -12,9 +12,9 @@ Each query reads the state after the block that its block parameter names, the l
 
 The parameter, when present, must not be null: null is an invalid parameter, -32602.
 
-Source: [`state.yaml`][state], at commit `1ca0818` of execution-apis: the methods and their schemas.
+Source: [`state.yaml`][state], at commit `aef8a15` of execution-apis: the methods and their schemas.
 
-[state]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/state.yaml
+[state]: https://github.com/ethereum/execution-apis/blob/aef8a1523f0386797f912700ba692fe34abcbe83/src/eth/state.yaml
 -/
 
 @[expose] public section
@@ -61,28 +61,33 @@ end BlockRecord
 
 /-- The requests of `eth_getStorageValues`: each address with its keys.
 
-The object must have a member, and no two members may name one address. -/
+At least one member must list a key, and no two members may name one address.
+
+Source: [`state.yaml`][storage-values], method `eth_getStorageValues`, for requests with no keys.
+
+[storage-values]: https://github.com/ethereum/execution-apis/blob/aef8a1523f0386797f912700ba692fe34abcbe83/src/eth/state.yaml#L61-L66
+-/
 def storageRequests (j : Json) : Read (List (Address × List Bytes32)) := do
   let .obj members := j | reject "requests: not an object"
   -- EthLib's choice: a name written twice in the same case is one member, the last.
   --
   -- RFC 8259 §4 leaves an object with a repeated name open.
-  let fs := members.toList
-  -- An empty object is invalid, code -32602, as a fixture expects.
   --
-  -- The schema does not say how to treat it.
-  if fs.isEmpty then reject "requests: empty request"
   -- EthLib reads each member name as an address, since the method asks for accounts.
   --
   -- The schema: the keys of a member are an array, so null keys are invalid.
   --
   -- A key has at most 32 bytes in hex, read as a number on 32 bytes.
-  let requests ← fs.mapM fun (name, keys) => do
+  let requests ← members.toList.mapM fun (name, keys) => do
     return (← address "address" (.str name), ← array "keys" (bytesMax32 "key") keys)
   -- EthLib's choice: one address in two cases of hex is invalid, code -32602.
   --
   -- The answer has one member for each address.
   unless (Base.firstRepeated (requests.map (·.1))).isNone do reject "requests: an address twice"
+  -- The method: a request with no keys is invalid, code -32602.
+  --
+  -- An empty list for one address is allowed if another list has a key.
+  if requests.all (·.2.isEmpty) then reject "requests: empty request"
   return requests
 
 /-- The JSON of a word on 32 bytes. -/

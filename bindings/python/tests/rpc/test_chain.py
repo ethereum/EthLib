@@ -850,6 +850,20 @@ BAD_ACCOUNT_QUERIES = [
         "requests: an address twice",
         id="address-twice",
     ),
+    pytest.param(
+        "eth_getStorageValues",
+        [{CONTRACT: []}, "latest"],
+        -32602,
+        "requests: empty request",
+        id="no-storage-keys",
+    ),
+    pytest.param(
+        "eth_getStorageValues",
+        [{CONTRACT: [], SENDER: []}, "latest"],
+        -32602,
+        "requests: empty request",
+        id="no-storage-keys-across-addresses",
+    ),
     # The keys of an address are an array, so null is no request for that address.
     pytest.param(
         "eth_getStorageValues",

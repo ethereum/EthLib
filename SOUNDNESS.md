@@ -9113,8 +9113,10 @@ The fixture `filter-error-invalid-blockHash-and-range.io` sends both bounds, and
 A topic position reads from `null`, one topic or an array of topics (`filterTopic_eq_ok_iff`).
 The addresses read from `null`, one address or an array of addresses, each in either case (`filterAddress_eq_ok_iff`).
 
-The account queries of [`state.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/state.yaml) read the state after the block that their parameter names, `latest` by default (`Execution/Rpc/Account.lean`).
+The account queries of [`state.yaml`](https://github.com/ethereum/execution-apis/blob/aef8a1523f0386797f912700ba692fe34abcbe83/src/eth/state.yaml) read the state after the block that their parameter names, `latest` by default (`Execution/Rpc/Account.lean`).
 `eth_getStorageValues` gives, for each key of each address of its request, the word that `eth_getStorageAt` gives for the same block (`storageValues_agree`).
+A request of `eth_getStorageValues` with no storage key gets code -32602, as the [text of the method](https://github.com/ethereum/execution-apis/blob/aef8a1523f0386797f912700ba692fe34abcbe83/src/eth/state.yaml#L61-L66) at commit `aef8a15` requires.
+Such a request is an empty object, or an object whose lists of keys are all empty.
 An address with no account has balance and nonce zero and empty code (`balance_of_none`, `nonce_of_none`, `code_of_none`), as the fixtures expect, though no text states it.
 
 `eth_call` of [`execute.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml) runs the message of a transaction on the state after a block, and commits nothing (`Execution/Rpc/Call.lean`).
