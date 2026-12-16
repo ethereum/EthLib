@@ -305,15 +305,8 @@ theorem advanceSlot_shaped (computed : advanceSlot config checks state = .ok aft
 /-- A run of slots within one fork keeps the shape of the state. -/
 theorem advanceSlots_shaped {count : Nat}
     (computed : advanceSlots config checks count state = .ok after)
-    (shaped : Shaped state) : Shaped after := by
-  induction count generalizing state with
-  | zero =>
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ shaped
-  | succ count ih =>
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact ih rest (advanceSlot_shaped nextOk shaped)
+    (shaped : Shaped state) : Shaped after :=
+  invariant_of_advanceSlots Shaped (fun shaped ok => advanceSlot_shaped ok shaped) shaped computed
 
 /-- An upgrade from a fork at or after Altair keeps the shape.
 

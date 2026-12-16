@@ -686,8 +686,7 @@ private theorem pendingTail_processSlots {config : Config} {checks : SignatureCh
     (finalized : after.finalizedCheckpoint.epoch ≤ boundEpoch)
     (finite : boundEpoch < FAR_FUTURE_EPOCH) (tail : PendingTail count boundEpoch source) :
     PendingTail count boundEpoch after := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at run
-  obtain ⟨_, _, advanced⟩ := run
+  obtain ⟨_, advanced⟩ := processSlots_ok_iff.mp run
   let R := fun (s t : BeaconState preset fork) =>
     getCurrentEpoch s ≤ getCurrentEpoch t ∧
       (boundEpoch ≤ getCurrentEpoch s → t.finalizedCheckpoint.epoch ≤ boundEpoch →

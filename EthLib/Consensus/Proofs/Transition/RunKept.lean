@@ -126,8 +126,7 @@ theorem processSlots_split {middle slot : Slot} (low : state.slot < middle)
     (high : middle < slot) (computed : processSlots config checks state slot = .ok after) :
     ∃ mid, processSlots config checks state middle = .ok mid ∧
       processSlots config checks mid slot = .ok after := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed ⊢
-  obtain ⟨-, -, advanced⟩ := computed
+  obtain ⟨-, advanced⟩ := processSlots_ok_iff.mp computed
   have lowNat := UInt64.lt_iff_toNat_lt.mp low
   have highNat := UInt64.lt_iff_toNat_lt.mp high
   rw [show slot.toNat - state.slot.toNat =
@@ -136,7 +135,8 @@ theorem processSlots_split {middle slot : Slot} (low : state.slot < middle)
   have midSlot : mid.slot = middle := UInt64.toNat_inj.mp (by
     rw [advanceSlots_slot _ midOk]
     omega)
-  exact ⟨mid, ⟨(), low, midOk⟩, (), midSlot ▸ high, midSlot ▸ restOk⟩
+  exact ⟨mid, processSlots_ok_iff.mpr ⟨low, midOk⟩,
+    processSlots_ok_iff.mpr ⟨midSlot ▸ high, midSlot ▸ restOk⟩⟩
 
 /-- Compose a relation from an actual intermediate slot through the remaining slots and block. -/
 theorem relation_of_processSlots_of_stateTransition

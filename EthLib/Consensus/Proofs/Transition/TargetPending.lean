@@ -350,15 +350,11 @@ theorem PendingVoted.of_advanceSlots {votes : Set (ValidatorIndex × Attestation
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
     ∀ {count : Nat} {state after : BeaconState preset fork}, JustifiedEarly state →
       PendingVoted votes state → advanceSlots config checks count state = .ok after →
-        PendingVoted votes after
-  | 0, state, after, _, holds, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ holds
-  | count + 1, state, after, early, holds, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact PendingVoted.of_advanceSlots before apart (early.of_advanceSlot nextOk)
-      (holds.of_advanceSlot before apart early nextOk) rest
+        PendingVoted votes after := fun early holds computed =>
+  (invariant_of_advanceSlots (fun s => JustifiedEarly s ∧ PendingVoted votes s)
+    (fun ⟨early, holds⟩ ok =>
+      ⟨early.of_advanceSlot ok, holds.of_advanceSlot before apart early ok⟩)
+    ⟨early, holds⟩ computed).2
 
 /-! ## The attesters that justification counts -/
 

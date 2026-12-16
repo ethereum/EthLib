@@ -228,6 +228,54 @@ theorem advanceSlots_slot :
     rw [advanceSlots_slot count rest, advanceSlot_slot first]
     omega
 
+/-- Some count of slots keeps a relation that each slot keeps. -/
+theorem relation_of_advanceSlots
+    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ s, R s s)
+    (trans : ∀ {s m t}, R s m → R m t → R s t)
+    (slot : ∀ {s t : BeaconState preset fork}, advanceSlot config checks s = .ok t → R s t) :
+    ∀ {count : Nat} {state after : BeaconState preset fork},
+      advanceSlots config checks count state = .ok after → R state after
+  | 0, state, after, computed => by
+    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
+    exact computed ▸ refl state
+  | count + 1, state, after, computed => by
+    simp only [advanceSlots, bind_ok_iff] at computed
+    obtain ⟨next, nextOk, rest⟩ := computed
+    exact trans (slot nextOk) (relation_of_advanceSlots R refl trans slot rest)
+
+/-- Some count of slots keeps a property of the state that each slot keeps. -/
+theorem invariant_of_advanceSlots (P : BeaconState preset fork → Prop)
+    (slot : ∀ {s t : BeaconState preset fork}, P s → advanceSlot config checks s = .ok t → P t)
+    {count : Nat} (holds : P state)
+    (computed : advanceSlots config checks count state = .ok after) : P after :=
+  relation_of_advanceSlots (fun s t => P s → P t) (fun _ => id) (fun one two => two ∘ one)
+    (fun ok held => slot held ok) computed holds
+
+/-- Moving to a slot gives a state exactly when the slot is later and the slot steps give it. -/
+theorem processSlots_ok_iff {slot : Slot} :
+    processSlots config checks state slot = .ok after ↔
+      state.slot < slot ∧
+        advanceSlots config checks (slot.toNat - state.slot.toNat) state = .ok after := by
+  simp only [processSlots, bind_ok_iff, ensure_ok_iff]
+  exact ⟨fun ⟨_, later, advanced⟩ => ⟨later, advanced⟩,
+    fun ⟨later, advanced⟩ => ⟨(), later, advanced⟩⟩
+
+/-- Advancing to a later slot keeps a relation that each slot keeps. -/
+theorem relation_of_processSlots
+    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ s, R s s)
+    (trans : ∀ {s m t}, R s m → R m t → R s t)
+    (slot : ∀ {s t : BeaconState preset fork}, advanceSlot config checks s = .ok t → R s t)
+    {slotTo : Slot} (computed : processSlots config checks state slotTo = .ok after) :
+    R state after :=
+  relation_of_advanceSlots R refl trans slot (processSlots_ok_iff.mp computed).2
+
+/-- Advancing to a later slot keeps a property of the state that each slot keeps. -/
+theorem invariant_of_processSlots (P : BeaconState preset fork → Prop)
+    (slot : ∀ {s t : BeaconState preset fork}, P s → advanceSlot config checks s = .ok t → P t)
+    {slotTo : Slot} (holds : P state)
+    (computed : processSlots config checks state slotTo = .ok after) : P after :=
+  invariant_of_advanceSlots P slot holds (processSlots_ok_iff.mp computed).2
+
 /-- Advancing to a slot that is not after the slot of the state fails. -/
 theorem processSlots_of_le {slot : Slot} (notAfter : slot ≤ state.slot) :
     processSlots config checks state slot = .error (.slotNotAfter slot state.slot) := by
@@ -240,8 +288,7 @@ The state then ends exactly at that slot. -/
 theorem processSlots_slot {slot : Slot}
     (computed : processSlots config checks state slot = .ok after) :
     state.slot < slot ∧ after.slot = slot := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, later, advanced⟩ := computed
+  obtain ⟨later, advanced⟩ := processSlots_ok_iff.mp computed
   refine ⟨later, UInt64.toNat_inj.mp ?_⟩
   rw [advanceSlots_slot _ advanced]
   have := UInt64.lt_iff_toNat_lt.mp later
@@ -654,32 +701,6 @@ theorem stateTransition_eq_result {signed : SignedBeaconBlock preset fork} {vali
     (run : StateTransitionRun config checks engine state signed validateResult) :
     stateTransition config checks engine state signed validateResult = .ok run.result := by
   simp only [stateTransition, run.advancedOk, run.applied, bind, Except.bind]
-
-/-- Some count of slots keeps a relation that each slot keeps. -/
-private theorem relation_of_advanceSlots
-    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ s, R s s)
-    (trans : ∀ {s m t}, R s m → R m t → R s t)
-    (slot : ∀ {s t : BeaconState preset fork}, advanceSlot config checks s = .ok t → R s t) :
-    ∀ {count : Nat} {state after : BeaconState preset fork},
-      advanceSlots config checks count state = .ok after → R state after
-  | 0, state, after, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ refl state
-  | count + 1, state, after, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact trans (slot nextOk) (relation_of_advanceSlots R refl trans slot rest)
-
-/-- Advancing to a later slot keeps a relation that each slot keeps. -/
-theorem relation_of_processSlots
-    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ s, R s s)
-    (trans : ∀ {s m t}, R s m → R m t → R s t)
-    (slot : ∀ {s t : BeaconState preset fork}, advanceSlot config checks s = .ok t → R s t)
-    {slotTo : Slot} (computed : processSlots config checks state slotTo = .ok after) :
-    R state after := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨-, -, advanced⟩ := computed
-  exact relation_of_advanceSlots R refl trans slot advanced
 
 /-- The state transition of a block keeps a relation that each slot and each block keep. -/
 theorem relation_of_stateTransition

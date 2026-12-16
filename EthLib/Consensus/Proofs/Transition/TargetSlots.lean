@@ -399,27 +399,15 @@ theorem TargetFlagsVoted.of_advanceSlot {votes : Set (ValidatorIndex × Attestat
 theorem advanceSlots_registryGrows :
     ∀ {count : Nat} {state after : BeaconState preset fork},
       advanceSlots config checks count state = .ok after →
-      state.validators.data.size ≤ after.validators.data.size
-  | 0, state, after, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact Nat.le_refl _
-  | count + 1, state, after, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact Nat.le_trans (advanceSlot_kept nextOk).2.2 (advanceSlots_registryGrows rest)
+      state.validators.data.size ≤ after.validators.data.size :=
+  relation_of_advanceSlots (fun s t => s.validators.data.size ≤ t.validators.data.size)
+    (fun _ => Nat.le_refl _) Nat.le_trans (fun ok => (advanceSlot_kept ok).2.2)
 
 /-- Slots keep the two justified checkpoints equal in the first two epochs. -/
 theorem JustifiedEarly.of_advanceSlots :
     ∀ {count : Nat} {state after : BeaconState preset fork}, JustifiedEarly state →
-      advanceSlots config checks count state = .ok after → JustifiedEarly after
-  | 0, state, after, early, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ early
-  | count + 1, state, after, early, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact JustifiedEarly.of_advanceSlots (early.of_advanceSlot nextOk) rest
+      advanceSlots config checks count state = .ok after → JustifiedEarly after :=
+  invariant_of_advanceSlots JustifiedEarly fun early ok => early.of_advanceSlot ok
 
 /-- Slots keep the previous justified epoch below the previous epoch once justification runs.
 
@@ -429,19 +417,12 @@ In its first two epochs, its two justified checkpoints must be equal. -/
 theorem JustifiedSeparated.of_advanceSlots :
     ∀ {count : Nat} {state after : BeaconState preset fork}, Invariant state →
       JustifiedEarly state → JustifiedSeparated state →
-      advanceSlots config checks count state = .ok after → JustifiedSeparated after := by
-  intro count
-  induction count with
-  | zero =>
-    intro state after _ _ separated computed
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ separated
-  | succ count ih =>
-    intro state after holds early separated computed
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact ih (advanceSlot_invariant holds nextOk).1 (early.of_advanceSlot nextOk)
-      (separated.of_advanceSlot early holds.settled nextOk) rest
+      advanceSlots config checks count state = .ok after → JustifiedSeparated after :=
+  fun holds early separated computed =>
+    (invariant_of_advanceSlots (fun s => Invariant s ∧ JustifiedEarly s ∧ JustifiedSeparated s)
+      (fun ⟨holds, early, separated⟩ ok => ⟨(advanceSlot_invariant holds ok).1,
+        early.of_advanceSlot ok, separated.of_advanceSlot early holds.settled ok⟩)
+      ⟨holds, early, separated⟩ computed).2.2
 
 /-- Slots keep each target flag backed by a vote of the set for its link.
 
@@ -453,15 +434,11 @@ theorem TargetFlagsVoted.of_advanceSlots {votes : Set (ValidatorIndex × Attesta
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
     ∀ {count : Nat} {state after : BeaconState preset fork}, JustifiedEarly state →
       TargetFlagsVoted votes state → advanceSlots config checks count state = .ok after →
-        TargetFlagsVoted votes after
-  | 0, state, after, _, holds, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ holds
-  | count + 1, state, after, early, holds, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact TargetFlagsVoted.of_advanceSlots positive window (early.of_advanceSlot nextOk)
-      (holds.of_advanceSlot positive window early nextOk) rest
+        TargetFlagsVoted votes after := fun early holds computed =>
+  (invariant_of_advanceSlots (fun s => JustifiedEarly s ∧ TargetFlagsVoted votes s)
+    (fun ⟨early, holds⟩ ok =>
+      ⟨early.of_advanceSlot ok, holds.of_advanceSlot positive window early ok⟩)
+    ⟨early, holds⟩ computed).2
 
 /-- A block that the transition accepts keeps the two justified checkpoints equal in early epochs.
 
@@ -472,10 +449,8 @@ theorem JustifiedEarly.of_stateTransition {engine : ExecutionEngine preset fork}
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     JustifiedEarly after := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
-  have slotsOk := run.advancedOk
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨_, -, slotsOk⟩ := slotsOk
-  exact (early.of_advanceSlots slotsOk).of_frame (frame_processBlock run.block.processedOk)
+  exact (early.of_advanceSlots (processSlots_ok_iff.mp run.advancedOk).2).of_frame
+    (frame_processBlock run.block.processedOk)
 
 /-- A block that the transition accepts keeps the previous justified epoch below the previous one.
 
@@ -491,10 +466,8 @@ theorem JustifiedSeparated.of_stateTransition {engine : ExecutionEngine preset f
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     JustifiedSeparated after := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
-  have slotsOk := run.advancedOk
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨_, -, slotsOk⟩ := slotsOk
-  exact (JustifiedSeparated.of_advanceSlots holds early separated slotsOk).of_frame
+  exact (JustifiedSeparated.of_advanceSlots holds early separated
+    (processSlots_ok_iff.mp run.advancedOk).2).of_frame
     (frame_processBlock run.block.processedOk)
 
 end EthLib.Consensus

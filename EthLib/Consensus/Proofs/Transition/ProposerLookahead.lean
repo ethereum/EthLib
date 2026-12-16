@@ -202,16 +202,10 @@ private theorem proposerLookaheadShifted_advanceSlot
 theorem proposerLookaheadShifted_advanceSlots :
     ∀ (count : Nat) {state after : BeaconState preset fork},
       advanceSlots config checks count state = .ok after →
-        ProposerLookaheadShifted ⟨fork, state⟩ ⟨fork, after⟩
-  | 0, _, _, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact ProposerLookaheadShifted.refl _
-  | count + 1, _, _, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨_, first, rest⟩ := computed
-    exact (proposerLookaheadShifted_advanceSlot first).trans
-      (proposerLookaheadShifted_advanceSlots count rest) (Nat.le_refl _)
+        ProposerLookaheadShifted ⟨fork, state⟩ ⟨fork, after⟩ := fun _ =>
+  relation_of_advanceSlots (fun s t => ProposerLookaheadShifted ⟨fork, s⟩ ⟨fork, t⟩)
+    (fun _ => ProposerLookaheadShifted.refl _) (fun one two => one.trans two (Nat.le_refl _))
+    proposerLookaheadShifted_advanceSlot
 
 /-- From Fulu, the proposer of a state is the entry of its lookahead at its slot. -/
 theorem getBeaconProposerIndex_of_proposerLookahead (fulu : .fusaka ≤ fork)

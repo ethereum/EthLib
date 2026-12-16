@@ -104,14 +104,8 @@ theorem PendingResolved.of_advanceSlot
 /-- A run of slots keeps each recent pending attestation as inclusion in a block stored it. -/
 theorem PendingWellFormed.of_advanceSlots :
     ∀ {count : Nat} {state after : BeaconState preset fork}, PendingWellFormed state →
-      advanceSlots config checks count state = .ok after → PendingWellFormed after
-  | 0, state, after, wellFormed, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ wellFormed
-  | count + 1, state, after, wellFormed, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact PendingWellFormed.of_advanceSlots (wellFormed.of_advanceSlot nextOk) rest
+      advanceSlots config checks count state = .ok after → PendingWellFormed after :=
+  invariant_of_advanceSlots PendingWellFormed fun wellFormed ok => wellFormed.of_advanceSlot ok
 
 /-- A run of slots keeps the signers of each recent pending attestation succeeding.
 
@@ -122,15 +116,12 @@ theorem PendingResolved.of_advanceSlots
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
     ∀ {count : Nat} {state after : BeaconState preset fork},
       PendingWellFormed state → PendingResolved state →
-      advanceSlots config checks count state = .ok after → PendingResolved after
-  | 0, state, after, _, resolved, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ resolved
-  | count + 1, state, after, wellFormed, resolved, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact PendingResolved.of_advanceSlots apart (wellFormed.of_advanceSlot nextOk)
-      (resolved.of_advanceSlot apart wellFormed nextOk) rest
+      advanceSlots config checks count state = .ok after → PendingResolved after :=
+  fun wellFormed resolved computed =>
+    (invariant_of_advanceSlots (fun s => PendingWellFormed s ∧ PendingResolved s)
+      (fun ⟨wellFormed, resolved⟩ ok =>
+        ⟨wellFormed.of_advanceSlot ok, resolved.of_advanceSlot apart wellFormed ok⟩)
+      ⟨wellFormed, resolved⟩ computed).2
 
 /-- From Altair, every state has its recent pending attestations well formed.
 

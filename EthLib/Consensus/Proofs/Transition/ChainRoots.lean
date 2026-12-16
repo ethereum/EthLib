@@ -372,8 +372,7 @@ theorem ChainRoots.of_stateTransition
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
   have slotsOk := run.advancedOk
   have blockOk := run.block.processedOk
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨-, -, slotsOk⟩ := slotsOk
+  obtain ⟨-, slotsOk⟩ := processSlots_ok_iff.mp slotsOk
   have parent := (processBlock_parentRoot blockOk).2.2
   have frame := frame_processBlock blockOk
   refine ((ChainRoots.of_advanceSlots window _ holds slotsOk).congr frame.slot

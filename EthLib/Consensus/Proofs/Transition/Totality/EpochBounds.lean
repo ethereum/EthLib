@@ -504,9 +504,7 @@ theorem processSlots_validators_size_le {s t : BeaconState preset fork} {slot : 
       t.validators.data.size ≤ s.validators.data.size +
         ((getCurrentEpoch t).toNat - (getCurrentEpoch s).toNat) *
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
-  unfold processSlots at ok
-  simp only [bind_ok_iff, ensure_ok_iff] at ok
-  obtain ⟨_, _, advanced⟩ := ok
+  obtain ⟨_, advanced⟩ := processSlots_ok_iff.mp ok
   exact advanceSlots_validators_size_le _ advanced
 
 /-- From Gloas, a block adds no validator, so its transition adds only what its slots add. -/

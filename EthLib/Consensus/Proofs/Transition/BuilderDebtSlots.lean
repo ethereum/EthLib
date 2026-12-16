@@ -191,19 +191,9 @@ theorem advanceSlot_builders (gloas : .glamsterdam ≤ fork)
 /-- A run of slots keeps the builders. -/
 theorem processSlots_builders (gloas : .glamsterdam ≤ fork) {slot : Slot}
     (computed : processSlots config checks state slot = .ok after) :
-    after.builders gloas = state.builders gloas := by
-  simp only [Consensus.processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨-, -, advanced⟩ := computed
-  generalize slot.toNat - state.slot.toNat = count at advanced
-  induction count generalizing state with
-  | zero =>
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at advanced
-    subst advanced
-    rfl
-  | succ count step =>
-    simp only [advanceSlots, bind_ok_iff] at advanced
-    obtain ⟨next, nextOk, rest⟩ := advanced
-    exact (step rest).trans (advanceSlot_builders gloas nextOk)
+    after.builders gloas = state.builders gloas :=
+  relation_of_processSlots (fun s t => t.builders gloas = s.builders gloas) (fun _ => rfl)
+    (fun one two => two.trans one) (advanceSlot_builders gloas) computed
 
 /-- A move to a slot of the same epoch keeps the builder debt invariant. -/
 private theorem BuilderDebtCovered.withSlot {gloas : .glamsterdam ≤ fork} {next : Slot}
@@ -235,17 +225,8 @@ theorem BuilderDebtCovered.advanceSlot (positive : preset.PaymentQuorumPositive)
 theorem BuilderDebtCovered.processSlots (positive : preset.PaymentQuorumPositive)
     {gloas : .glamsterdam ≤ fork} (holds : BuilderDebtCovered state gloas) {slot : Slot}
     (computed : processSlots config checks state slot = .ok after) :
-    BuilderDebtCovered after gloas := by
-  simp only [Consensus.processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨-, -, advanced⟩ := computed
-  generalize slot.toNat - state.slot.toNat = count at advanced
-  induction count generalizing state with
-  | zero =>
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at advanced
-    exact advanced ▸ holds
-  | succ count step =>
-    simp only [advanceSlots, bind_ok_iff] at advanced
-    obtain ⟨next, nextOk, rest⟩ := advanced
-    exact step (holds.advanceSlot positive nextOk) rest
+    BuilderDebtCovered after gloas :=
+  invariant_of_processSlots (BuilderDebtCovered · gloas)
+    (fun holds ok => holds.advanceSlot positive ok) holds computed
 
 end EthLib.Consensus

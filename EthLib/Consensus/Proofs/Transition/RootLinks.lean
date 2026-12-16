@@ -118,9 +118,7 @@ private theorem getBlockRootAtSlot_stateTransition {signed : SignedBeaconBlock p
   have blockOk := run.block.processedOk
   rw [getBlockRootAtSlot_congr (processBlock_slot blockOk) (processBlock_blockRoots blockOk)]
     at read
-  have slotsOk := run.advancedOk
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨-, -, slotsOk⟩ := slotsOk
+  obtain ⟨-, slotsOk⟩ := processSlots_ok_iff.mp run.advancedOk
   -- The first slot after a block fills the state root of the header of that block.
   --
   -- So it records the root of the block, when the block step checks its state root.

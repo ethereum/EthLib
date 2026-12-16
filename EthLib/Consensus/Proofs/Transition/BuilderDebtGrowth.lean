@@ -321,21 +321,15 @@ private theorem account_processSlots (positive : preset.PaymentQuorumPositive)
     (computed : processSlots config checks state slot = .ok after) :
     ParentFacts after gloas ∧
       ∀ index, builderPaymentAccount after gloas index ≤
-        builderPaymentAccount state gloas index := by
-  simp only [Consensus.processSlots, bind_ok_iff] at computed
-  obtain ⟨-, -, advanced⟩ := computed
-  generalize slot.toNat - state.slot.toNat = count at advanced
-  induction count generalizing state with
-  | zero =>
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at advanced
-    subst advanced
-    exact ⟨holds, fun _ => Nat.le_refl _⟩
-  | succ count step =>
-    simp only [advanceSlots, bind_ok_iff] at advanced
-    obtain ⟨next, nextOk, rest⟩ := advanced
-    obtain ⟨nextHolds, nextBound⟩ := account_advanceSlot positive holds nextOk
-    obtain ⟨endHolds, endBound⟩ := step nextHolds rest
-    exact ⟨endHolds, fun index => Nat.le_trans (endBound index) (nextBound index)⟩
+        builderPaymentAccount state gloas index :=
+  relation_of_processSlots (fun s t => ParentFacts s gloas → ParentFacts t gloas ∧
+      ∀ index, builderPaymentAccount t gloas index ≤ builderPaymentAccount s gloas index)
+    (fun _ holds => ⟨holds, fun _ => Nat.le_refl _⟩)
+    (fun one two holds =>
+      let ⟨middleHolds, first⟩ := one holds
+      let ⟨lastHolds, second⟩ := two middleHolds
+      ⟨lastHolds, fun index => Nat.le_trans (second index) (first index)⟩)
+    (fun ok holds => account_advanceSlot positive holds ok) computed holds
 
 private theorem owedBy_drop_le (index : BuilderIndex) (queue : List BuilderPendingWithdrawal)
     (count : Nat) : owedBy index (queue.drop count) ≤ owedBy index queue := by

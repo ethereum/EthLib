@@ -234,11 +234,7 @@ theorem processSlots_exists_ok {config : Config} {checks : SignatureChecks}
               ∃ epoched, processEpoch config checks cached = .ok epoched)) :
     ∃ after, processSlots config checks state slot = .ok after := by
   obtain ⟨after, afterOk⟩ := advanceSlots_exists_ok allowed
-  refine ⟨after, ?_⟩
-  have ensured : ensure (state.slot < slot)
-      (TransitionError.slotNotAfter slot state.slot) = .ok () := ensure_ok_iff.mpr later
-  simp only [processSlots, ensured, bind, Except.bind]
-  exact afterOk
+  exact ⟨after, processSlots_ok_iff.mpr ⟨later, afterOk⟩⟩
 
 /-- A run of slots across forks succeeds when the step from each state it reaches succeeds.
 

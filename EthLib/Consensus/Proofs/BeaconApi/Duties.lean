@@ -411,8 +411,7 @@ theorem proposerDuties_beaconProposer {config : Config} {checks : SignatureCheck
   obtain ⟨later, reached⟩ := processSlots_slot advanced
   have later := UInt64.lt_iff_toNat_lt.mp later
   have current := getCurrentEpoch_toNat state
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at advanced
-  obtain ⟨_, _, advanced⟩ := advanced
+  obtain ⟨_, advanced⟩ := processSlots_ok_iff.mp advanced
   -- Every slot passed lies strictly inside the epoch of the duty, so no epoch step runs.
   obtain ⟨validators, mixes, lookahead⟩ := advanceSlots_kept _ advanced fun step low high => by
     intro zero

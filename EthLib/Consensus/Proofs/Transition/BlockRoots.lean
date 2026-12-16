@@ -131,16 +131,11 @@ theorem advanceSlots_latestBlockHeader_of_nonzero {count : Nat}
     (nonzero : state.latestBlockHeader.stateRoot ≠ Vector.replicate 32 0)
     (computed : advanceSlots config checks count state = .ok after) :
     after.latestBlockHeader = state.latestBlockHeader := by
-  induction count generalizing state with
-  | zero =>
-    cases Except.ok.inj computed
-    rfl
-  | succ count ih =>
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, stepped, rest⟩ := computed
-    obtain ⟨root, -, header⟩ := advanceSlot_latestBlockHeader stepped
-    simp only [nonzero, ↓reduceIte] at header
-    exact (ih (header ▸ nonzero) rest).trans header
+  refine invariant_of_advanceSlots (fun s => s.latestBlockHeader = state.latestBlockHeader)
+    (fun same stepped => ?_) rfl computed
+  obtain ⟨root, -, header⟩ := advanceSlot_latestBlockHeader stepped
+  simp only [same, nonzero, ↓reduceIte] at header
+  exact header
 
 /-- Empty slots fill a zero header once when the initial state root is nonzero. -/
 theorem processSlots_latestBlockHeader_of_zero {root : Root} {slot : Slot}
@@ -149,8 +144,7 @@ theorem processSlots_latestBlockHeader_of_zero {root : Root} {slot : Slot}
     (computed : processSlots config checks state slot = .ok after) :
     after.latestBlockHeader = { state.latestBlockHeader with stateRoot := root } := by
   have earlier := UInt64.lt_iff_toNat_lt.mp (processSlots_slot computed).1
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, -, advanced⟩ := computed
+  obtain ⟨-, advanced⟩ := processSlots_ok_iff.mp computed
   obtain ⟨count, eq⟩ : ∃ count, slot.toNat - state.slot.toNat = count + 1 :=
     ⟨slot.toNat - state.slot.toNat - 1, by omega⟩
   rw [eq] at advanced
@@ -176,8 +170,7 @@ theorem processSlots_latestBlockHeader_eq {left right : BeaconState preset fork}
   · have kept {checks : SignatureChecks} {slot : Slot} {after : BeaconState preset fork}
         (ok : processSlots config checks state slot = .ok after) :
         after.latestBlockHeader = state.latestBlockHeader := by
-      simp only [processSlots, bind_ok_iff, ensure_ok_iff] at ok
-      obtain ⟨_, -, advanced⟩ := ok
+      obtain ⟨-, advanced⟩ := processSlots_ok_iff.mp ok
       exact advanceSlots_latestBlockHeader_of_nonzero zero advanced
     exact (kept one).trans (kept two).symm
 
@@ -316,9 +309,7 @@ theorem getBlockRootAtSlot_processSlots_header {slot query : Slot} {root stateRo
     (read : getBlockRootAtSlot after query = .ok root) (later : state.slot ≤ query) :
     SszType.hashTreeRoot after.latestBlockHeader = .ok root := by
   have earlier := UInt64.lt_iff_toNat_lt.mp (processSlots_slot computed).1
-  have run := computed
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at run
-  obtain ⟨_, -, advanced⟩ := run
+  obtain ⟨-, advanced⟩ := processSlots_ok_iff.mp computed
   by_cases zero : state.latestBlockHeader.stateRoot = Vector.replicate 32 0
   · obtain ⟨count, eq⟩ : ∃ count, slot.toNat - state.slot.toNat = count + 1 :=
       ⟨slot.toNat - state.slot.toNat - 1, by omega⟩
@@ -460,8 +451,7 @@ theorem processSlots_latestBlockRoot {slot : Slot}
     ∃ root, SszType.hashTreeRoot after.latestBlockHeader = .ok root ∧
       readCircular after.blockRoots.elements (slot - 1) = .ok root := by
   obtain ⟨lt, reached⟩ := processSlots_slot computed
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, -, advanced⟩ := computed
+  obtain ⟨-, advanced⟩ := processSlots_ok_iff.mp computed
   have lt' := UInt64.lt_iff_toNat_lt.mp lt
   obtain ⟨count, counted⟩ : ∃ count, slot.toNat - state.slot.toNat = count + 1 :=
     ⟨slot.toNat - state.slot.toNat - 1, by omega⟩
@@ -474,34 +464,32 @@ private theorem advanceSlots_keeps :
     ∀ (count : Nat) {state after : BeaconState preset fork},
       advanceSlots config checks count state = .ok after →
       after.genesisTime = state.genesisTime ∧ after.latestBlockHash = state.latestBlockHash ∧
-        after.latestExecutionPayloadBid = state.latestExecutionPayloadBid
-  | 0, _, _, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact ⟨rfl, rfl, rfl⟩
-  | count + 1, _, _, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨_, first, rest⟩ := computed
-    obtain ⟨_, cachedOk, genesisKept, -, -, hashKept, bidKept, -⟩ := advanceSlot_cachedRoots first
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-    obtain ⟨genesis, hash, bid⟩ := advanceSlots_keeps count rest
-    exact ⟨genesis.trans genesisKept, hash.trans hashKept, bid.trans bidKept⟩
+        after.latestExecutionPayloadBid = state.latestExecutionPayloadBid := fun _ =>
+  relation_of_advanceSlots (fun s t => t.genesisTime = s.genesisTime ∧
+      t.latestBlockHash = s.latestBlockHash ∧
+      t.latestExecutionPayloadBid = s.latestExecutionPayloadBid)
+    (fun _ => ⟨rfl, rfl, rfl⟩)
+    (fun ⟨genesis, hash, bid⟩ ⟨genesis', hash', bid'⟩ =>
+      ⟨genesis'.trans genesis, hash'.trans hash, bid'.trans bid⟩)
+    (fun first => by
+      obtain ⟨_, cachedOk, genesisKept, -, -, hashKept, bidKept, -⟩ :=
+        advanceSlot_cachedRoots first
+      obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+      exact ⟨genesisKept, hashKept, bidKept⟩)
 
 /-- The slots keep the latest block hash and the latest bid. -/
 theorem processSlots_latestBid {slot : Slot}
     (computed : processSlots config checks state slot = .ok after) :
     after.latestBlockHash = state.latestBlockHash ∧
       after.latestExecutionPayloadBid = state.latestExecutionPayloadBid := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, _, advanced⟩ := computed
+  obtain ⟨_, advanced⟩ := processSlots_ok_iff.mp computed
   exact (advanceSlots_keeps _ advanced).2
 
 /-- The slots keep the genesis time. -/
 theorem processSlots_genesisTime {slot : Slot}
     (computed : processSlots config checks state slot = .ok after) :
     after.genesisTime = state.genesisTime := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, _, advanced⟩ := computed
+  obtain ⟨_, advanced⟩ := processSlots_ok_iff.mp computed
   exact (advanceSlots_keeps _ advanced).1
 
 /-- The transition of a block keeps the genesis time. -/

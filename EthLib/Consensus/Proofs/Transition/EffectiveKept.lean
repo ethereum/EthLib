@@ -792,14 +792,13 @@ theorem hysteresis_of_processSlots (bands : preset.IncrementWithinUpwardBand)
     {slot : Slot} (computed : processSlots config checks state slot = .ok after)
     (boundary : slot % preset.SLOTS_PER_EPOCH = 0) : Hysteresis after := by
   obtain ⟨later, reached⟩ := processSlots_slot computed
-  simp only [Consensus.processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨-, -, advanced⟩ := computed
+  obtain ⟨-, advanced⟩ := processSlots_ok_iff.mp computed
   have gap := UInt64.lt_iff_toNat_lt.mp later
   obtain ⟨count, counted⟩ : ∃ count, slot.toNat - state.slot.toNat = count + 1 :=
     ⟨slot.toNat - state.slot.toNat - 1, by omega⟩
   rw [counted] at advanced
   -- The last of the slot steps reaches the slot.
-  clear counted gap later
+  clear counted gap later computed
   induction count generalizing state with
   | zero =>
     obtain ⟨_, first, rest⟩ := bind_ok_iff.mp advanced
