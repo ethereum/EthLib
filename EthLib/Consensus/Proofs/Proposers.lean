@@ -210,7 +210,9 @@ theorem getBeaconProposerIndices_active {epoch : Epoch}
   exact (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp (List.mem_toArray.mp
     (mem_of_mem_proposerCandidates (mem_of_computeProposerIndices drawn proposer member)))
 
-/-- The initial lookahead concatenates the draws from the current epoch through the seed lookahead.
+/-- The initial lookahead lists the draws of this epoch and the next epochs of the seed lookahead.
+
+The draws come in the order of their epochs.
 
 Each epoch must fit in 64 bits and its draw must succeed. -/
 theorem initializeProposerLookahead_eq_ok_iff
@@ -239,7 +241,7 @@ theorem initializeProposerLookahead_eq_ok_iff
 
 /-- The initial lookahead holds each epoch's proposers in the order of their draw.
 
-The epoch is `offset` epochs after the current one.
+The epoch is `offset` epochs after the current one, at most the seed lookahead.
 
 Entry `position` of its draw sits at `offset * SLOTS_PER_EPOCH + position`. -/
 theorem initializeProposerLookahead_getElem? {lookahead : Vector ValidatorIndex

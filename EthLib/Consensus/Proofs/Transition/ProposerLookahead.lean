@@ -11,9 +11,7 @@ import EthLib.Consensus.Proofs.Transition.Totality.ProposerLookahead
 /-!
 # Proofs: from Fulu, a run keeps the proposer that the lookahead names for a slot
 
-The upgrade to Fulu stores the lookahead that the Electra state draws.
-
-From Fulu the state names the proposers of this epoch and of the next epochs of the seed lookahead.
+The upgrade to Fulu draws the proposers of this epoch and of the next epochs of the seed lookahead.
 
 The epoch step moves each kept entry back by one epoch, and fills the last epoch with a fresh draw.
 
@@ -235,7 +233,7 @@ theorem getBeaconProposerIndex_of_proposerLookahead (fulu : .fusaka ≤ fork)
 
 end Moves
 
-/-- The Fulu upgrade stores the initial lookahead drawn on the Electra state.
+/-- The upgrade to Fulu stores the initial lookahead drawn on the Electra state.
 
 The upgrade draws it on the state it carries over, which has the same validators and mixes. -/
 theorem upgradeToFulu_proposerLookahead {pre : BeaconState preset .pectra}
@@ -363,11 +361,11 @@ theorem Run.getBeaconProposerIndex_of_proposerLookahead {x y : ForkedBeaconState
   rw [reached]
   exact run.proposerLookahead_getElem? fulu started found (Nat.le_of_eq reached)
 
-/-- A run that leaves Electra computes the proposer drawn at the upgrade for a slot it reaches.
+/-- Along a run that leaves Electra, the last state computes the proposer the Electra state draws.
 
-The slot must lie in the initial lookahead.
+The slot of the last state must lie in the initial lookahead.
 
-The draw is on the Electra state after the slot and its epoch transition, before any upgrade. -/
+The draw is on the Electra state at the new slot, before any upgrade. -/
 theorem Run.getBeaconProposerIndex_of_upgradeToFulu {g x y : ForkedBeaconState preset}
     {before pre : BeaconState preset .pectra} (run : Run config checks g y)
     {step : advanceSlotAcross config checks ⟨.pectra, before⟩ = .ok x}

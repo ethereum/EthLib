@@ -11215,7 +11215,7 @@ So `upgradeToFulu_proposerLookahead` shows that the upgrade stores the initial l
 
 `Run.getBeaconProposerIndex_of_upgradeToFulu` takes a run that contains a slot step from Electra to Fulu or later, and ends at a slot that the initial lookahead covers.
 The last state of the run then computes the proposer that the Electra state draws for that slot.
-That Electra state is the result of the slot under the rules of Electra, epoch transition included, before any upgrade.
+That Electra state is the state after the slot step of Electra, with the epoch transition, and before any upgrade.
 Upgrades to Gloas and to Heze at the same slot copy the lookahead, so the result also holds when they follow.
 
 The data API lists the payloads that a relay delivered to proposers and the bids from builders that it received and verified ([`proposer_payload_delivered.yaml`](https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/apis/relay/data/proposer_payload_delivered.yaml), [`builder_blocks_received.yaml`](https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/apis/relay/data/builder_blocks_received.yaml)).
