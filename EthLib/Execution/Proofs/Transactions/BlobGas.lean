@@ -15,9 +15,10 @@ At an excess of 0, each blob costs exactly its blob gas, the least it can cost.
 
 @[expose] public section
 
-namespace EthLib.Execution.Fees.BlobBaseFee
+namespace EthLib.Execution.Transactions
 
-open EthLib.Execution.Transactions
+open EthLib.Base (BlobSchedule GAS_PER_BLOB)
+open EthLib.Execution.Fees.BlobBaseFee
 
 /-- A transaction that is not of type 3 uses no blob gas. -/
 theorem calculateTotalBlobGas_eq_zero {tx : Transaction} (h : ∀ b, tx ≠ .blob b) :
@@ -45,4 +46,4 @@ theorem calculateTotalBlobGas_le_calculateDataFee (schedule : BlobSchedule)
   simp only [calculateDataFee]
   exact Nat.le_mul_of_pos_right _ (Nat.lt_of_lt_of_le (by decide) h)
 
-end EthLib.Execution.Fees.BlobBaseFee
+end EthLib.Execution.Transactions

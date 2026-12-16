@@ -22,7 +22,6 @@ namespace EthLib.Execution.Transactions
 open EthLib.Base (Address Fork Hash32)
 open EthLib.Execution.Evm
 open EthLib.Execution.State (BlockState TransactionState)
-open EthLib.Execution.Fees.BlobBaseFee (calculateTotalBlobGas)
 
 section
 

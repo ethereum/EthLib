@@ -15,9 +15,10 @@ Each line of its two functions is marked on the line that computes it.
 
 @[expose] public section
 
-namespace EthLib.Execution.Fees.BlobBaseFee
+namespace EthLib.Execution.Transactions
 
-open EthLib.Execution.Transactions
+open EthLib.Base (BlobSchedule GAS_PER_BLOB)
+open EthLib.Execution.Fees.BlobBaseFee (getBaseFeePerBlobGas)
 
 /-- The blob gas of a transaction: the blob gas of one blob for each of its blobs. -/
 def calculateTotalBlobGas : Transaction → Nat
@@ -37,4 +38,4 @@ def calculateDataFee (schedule : BlobSchedule) (excessBlobGas : Nat) (tx : Trans
   -- The header enters through its excess blob gas, the only field that the fee reads.
   calculateTotalBlobGas tx * getBaseFeePerBlobGas schedule excessBlobGas
 
-end EthLib.Execution.Fees.BlobBaseFee
+end EthLib.Execution.Transactions

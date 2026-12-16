@@ -4731,6 +4731,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the blob gas and the blob fee of a transaction move to the namespace of their file, and the blob base fee no longer re-exports two names of `Base` ([#6469](https://github.com/ethereum/EthLib/pull/6469)).
+  `Transactions.calculateTotalBlobGas` and `Transactions.calculateDataFee` (`Execution/Transactions/BlobGas.lean`) replace `Fees.BlobBaseFee.calculateTotalBlobGas` and `Fees.BlobBaseFee.calculateDataFee`.
+  Their four theorems move with them, from `Execution/Proofs/Fees/BlobGas.lean` to `Execution/Proofs/Transactions/BlobGas.lean`: `calculateTotalBlobGas_eq_zero`, `calculateDataFee_mono`, `calculateDataFee_zero` and `calculateTotalBlobGas_le_calculateDataFee`.
+  `Fees.BlobBaseFee.GAS_PER_BLOB` and `Fees.BlobBaseFee.BlobSchedule`, aliases of `Base.GAS_PER_BLOB` and `Base.BlobSchedule`, are removed.
+  Migration: write `Transactions.X` for `Fees.BlobBaseFee.X` for the two functions and their four theorems, and `Base.GAS_PER_BLOB` and `Base.BlobSchedule` for their aliases.
+  No statement changes.
+
 - In Lean, a collision of a hash at two inputs has one definition for any hash, in the cryptography layer ([#6456](https://github.com/ethereum/EthLib/pull/6456)).
   `Cryptography.Hash.IsCollision` (new, `Cryptography/Hash/Collision.lean`) holds for two different inputs with one output, for a hash of any input and output types.
   It replaces three copies, which are removed:

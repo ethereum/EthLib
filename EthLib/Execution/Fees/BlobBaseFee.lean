@@ -28,9 +28,6 @@ def MIN_BASE_FEE_PER_BLOB_GAS : Nat := 1
 [eip-7918]: https://eips.ethereum.org/EIPS/eip-7918#parameters -/
 def BLOB_BASE_COST : Nat := 2 ^ 13
 
--- The blob parameters are chain configuration, so they live in `Base` with the gas of a blob.
-export EthLib.Base (BlobSchedule GAS_PER_BLOB)
-
 /-- The loop of the fake exponential of EIP-4844, from step `i`, run at most `fuel` times. -/
 def fakeExponentialLoop (numerator denominator : Nat) : Nat → Nat → Nat → Nat → Nat
   -- The accumulator can grow before it shrinks, so the recursion counts down `fuel`.
