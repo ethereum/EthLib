@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the program logic has rules for a frame that halts on a stack too short for its opcode, at every fork ([#6440](https://github.com/ethereum/EthLib/pull/6440)).
+  It also has rules for an immediate byte of DUPN, SWAPN or EXCHANGE that encodes no depth or pair.
+  `stack_shortG`, `stack_short`, `immediate_invalidG` and `immediate_invalid` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) go from a running frame to a frame that halted with an error that does not abort, with no output and no gas, keeping its state and substate.
+  `evm_fault` applies `stack_short` and `immediate_invalid`.
+  `At.faultG_of_fails` (new, same file) proves such a rule from a step that fails, with an error that does not abort, from every frame with the code, the program counter and the stack, and shows that the step is monotone in gas.
+
+  No existing statement changes.
+
 - In Lean, SHAKE256 with a 40-byte output has security bounds over a uniform permutation ([#6434](https://github.com/ethereum/EthLib/pull/6434)).
   `shake256_320_collisionAdvantage_le` and `shake256_320_preimageAdvantage_le` (new, `Cryptography/Proofs/Hash/Keccak/ShakeOneBlock.lean`) bound collisions and preimages of messages below 136 bytes.
   `shake256_320Indifferentiable` (new, `Cryptography/Proofs/Hash/Keccak/ShakeSponge.lean`) proves indifferentiability from a 40-byte random oracle for messages of any length.
