@@ -92,7 +92,10 @@ instance : LawfulCodec (Header fork) where
 namespace Header
 
 /-- A decoded header hashes to the Keccak-256 hash of the bytes that it decodes from. -/
-theorem hash_of_decode {b : ByteArray} {h : Header fork} (hDecode : Codec.decode b = .ok h) :
+theorem hash_of_decode {b : ByteArray} {h : Header fork}
+    -- The bytes `b` decode to the header `h`.
+    (hDecode : Codec.decode b = .ok h) :
+    -- The hash of `h` is `KEC(b)`, with no need to encode `h` again.
     h.hash = .ok (keccak256 b) := by
   -- The header encodes back to `b`, so its hash is `KEC(b)`.
   simp only [hash, Codec.encode_decode hDecode, bind, Except.bind, pure, Except.pure]
@@ -107,7 +110,10 @@ theorem ofItem_wrongFieldCount {items : List Item} (hLen : items.length ≠ fiel
 
 /-- A header hashes to a digest exactly when its encoding hashes to that digest. -/
 theorem hash_eq_ok_iff {h : Header fork} {digest : Hash32} :
-    h.hash = .ok digest ↔ ∃ bytes, Codec.encode h = .ok bytes ∧ keccak256 bytes = digest := by
+    -- Left: the hash of the header is `digest`.
+    h.hash = .ok digest ↔
+      -- Right: the header encodes to some bytes, and their Keccak-256 hash is `digest`.
+      ∃ bytes, Codec.encode h = .ok bytes ∧ keccak256 bytes = digest := by
   -- The hash is `KEC(RLP(L_H(H)))`: it fails exactly when the encoding fails.
   unfold hash
   cases Codec.encode h with
@@ -151,9 +157,16 @@ private theorem forall_mem_ofSince {f : Fork} {α : Type} [Codec α] (x : Since 
   split <;> simp_all
 
 /-- A header has a hash when its numbers are below `2^256` and its extra data below `2^32` bytes. -/
-theorem hash_exists_ok (h : Header fork)
+theorem hash_exists_ok
+    -- The header: its fixed-size fields, 64-bit fields and time are bounded by their types.
+    (h : Header fork)
+    -- `H_d`, `H_i`, `H_l` and `H_g` are below `2^256`, so each encodes in at most 33 bytes.
     (numbers : ∀ n ∈ [h.difficulty, h.number, h.gasLimit, h.gasUsed], n < 2 ^ 256)
-    (baseFee : ∀ london, h.baseFeePerGas london < 2 ^ 256) (extra : h.extraData.size < 2 ^ 32) :
+    -- From London, `H_f` is below `2^256` too.
+    (baseFee : ∀ london, h.baseFeePerGas london < 2 ^ 256)
+    -- `H_x` has under `2^32` bytes, so with the bounds above the list stays below `2^64` bytes.
+    (extra : h.extraData.size < 2 ^ 32) :
+    -- The encoding then succeeds, so the header has a hash.
     ∃ digest, h.hash = .ok digest := by
   -- Once `RLP(L_H(H))` exists, its Keccak-256 hash is the digest.
   suffices hl : ∃ e, encode (Codec.toItem h) = .ok e from
@@ -253,12 +266,17 @@ theorem findCollision_self (h : Header fork) : findCollision h h = none := by
 
 /-- Two headers at one fork with one hash are equal, or the search returns colliding encodings. -/
 theorem hash_binding {h₁ h₂ : Header fork} {digest : Hash32}
+    -- The two headers hash to one digest.
     (hh₁ : h₁.hash = .ok digest) (hh₂ : h₂.hash = .ok digest) :
     -- Keccak-256 has collisions: the theorem names one, by the search, instead of ruling it out.
     --
     -- It gives no bound on the cost of finding one.
-    h₁ = h₂ ∨ ∃ pair, findCollision h₁ h₂ = some pair ∧
-      Codec.encode h₁ = .ok pair.1 ∧ Codec.encode h₂ = .ok pair.2 ∧ IsCollision keccak256 pair := by
+    --
+    -- Case 1: the headers are equal.
+    h₁ = h₂ ∨
+      -- Case 2: the search returns their two encodings, in order, and the two collide.
+      ∃ pair, findCollision h₁ h₂ = some pair ∧ Codec.encode h₁ = .ok pair.1 ∧
+        Codec.encode h₂ = .ok pair.2 ∧ IsCollision keccak256 pair := by
   -- Each header has an encoding, `b₁` and `b₂`, whose hash is the digest.
   obtain ⟨b₁, hb₁, hk₁⟩ := hash_eq_ok_iff.mp hh₁
   obtain ⟨b₂, hb₂, hk₂⟩ := hash_eq_ok_iff.mp hh₂
