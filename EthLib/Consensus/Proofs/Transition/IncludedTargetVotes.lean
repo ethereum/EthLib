@@ -589,9 +589,7 @@ theorem pendingAtOwnEpoch_stateTransition {anchorEpoch : Epoch} {config : Config
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     PendingAtOwnEpoch anchorEpoch after := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
-  have slotsOk := run.advancedOk
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨_, _, advancing⟩ := slotsOk
+  obtain ⟨_, advancing⟩ := processSlots_ok_iff.mp run.advancedOk
   exact pendingAtOwnEpoch_block ((advanceSlots_invariant_of
     (fun s t => PendingAtOwnEpoch anchorEpoch s → PendingAtOwnEpoch anchorEpoch t) (fun _ kept =>
         kept)

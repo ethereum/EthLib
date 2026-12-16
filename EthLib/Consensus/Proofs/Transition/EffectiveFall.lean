@@ -1222,19 +1222,9 @@ private theorem partialsSame_advanceSlot (altair : .altair ≤ fork)
 
 /-- From Altair, advancing to a later slot keeps the queue of pending partial withdrawals. -/
 theorem processSlots_pendingPartialWithdrawals (altair : .altair ≤ fork) {slot : Slot}
-    (computed : processSlots config checks state slot = .ok after) : PartialsSame state after := by
-  simp only [Consensus.processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨-, -, advanced⟩ := computed
-  generalize slot.toNat - state.slot.toNat = count at advanced
-  induction count generalizing state with
-  | zero =>
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at advanced
-    subst advanced
-    exact PartialsSame.refl _
-  | succ count step =>
-    simp only [advanceSlots, bind_ok_iff] at advanced
-    obtain ⟨next, nextOk, rest⟩ := advanced
-    exact (partialsSame_advanceSlot altair nextOk).trans (step rest)
+    (computed : processSlots config checks state slot = .ok after) : PartialsSame state after :=
+  relation_of_processSlots PartialsSame PartialsSame.refl PartialsSame.trans
+    (partialsSame_advanceSlot altair) computed
 
 end Partials
 

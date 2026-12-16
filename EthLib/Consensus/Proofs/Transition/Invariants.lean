@@ -3360,18 +3360,18 @@ theorem advanceSlots_invariant_of
     ∀ {count : Nat} {state after : BeaconState preset fork}, Invariant state →
       advanceSlots config checks count state = .ok after →
       Invariant after ∧ state.finalizedCheckpoint.epoch ≤ after.finalizedCheckpoint.epoch ∧
-        R state after
-  | 0, state, after, holds, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact ⟨holds, UInt64.le_refl _, refl _⟩
-  | count + 1, state, after, holds, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    obtain ⟨nextHolds, first⟩ := advanceSlot_invariant holds nextOk
-    obtain ⟨afterHolds, second, related⟩ :=
-      advanceSlots_invariant_of R refl trans step nextHolds rest
-    exact ⟨afterHolds, UInt64.le_trans first second, trans second (step holds nextOk) related⟩
+        R state after := fun holds computed =>
+  relation_of_advanceSlots (fun s t => Invariant s → Invariant t ∧
+      s.finalizedCheckpoint.epoch ≤ t.finalizedCheckpoint.epoch ∧ R s t)
+    (fun s holds => ⟨holds, UInt64.le_refl _, refl s⟩)
+    (fun one two holds =>
+      let ⟨middleHolds, first, related⟩ := one holds
+      let ⟨lastHolds, second, rest⟩ := two middleHolds
+      ⟨lastHolds, UInt64.le_trans first second, trans second related rest⟩)
+    (fun ok holds =>
+      let ⟨afterHolds, ordered⟩ := advanceSlot_invariant holds ok
+      ⟨afterHolds, ordered, step holds ok⟩)
+    computed holds
 
 theorem advanceSlots_invariant
     {count : Nat} {state after : BeaconState preset fork} (holds : Invariant state)
@@ -3386,10 +3386,8 @@ theorem advanceSlots_invariant
 The finalized epoch does not decrease. -/
 theorem processSlots_invariant {slot : Slot} (holds : Invariant state)
     (computed : processSlots config checks state slot = .ok after) :
-    Invariant after ∧ state.finalizedCheckpoint.epoch ≤ after.finalizedCheckpoint.epoch := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, _, advanced⟩ := computed
-  exact advanceSlots_invariant holds advanced
+    Invariant after ∧ state.finalizedCheckpoint.epoch ≤ after.finalizedCheckpoint.epoch :=
+  advanceSlots_invariant holds (processSlots_ok_iff.mp computed).2
 
 /-- Each valid block keeps the invariant, and the finalized epoch never decreases.
 

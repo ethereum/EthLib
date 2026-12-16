@@ -106,9 +106,7 @@ theorem stateRandao_processSlots {slot : Slot}
     (computed : processSlots config checks state slot = .ok after) {epoch : Epoch}
     (reached : epoch ≤ getCurrentEpoch state) (held : holdsRandaoMix after epoch = true) :
     stateRandao after (some epoch) = stateRandao state (some epoch) := by
-  unfold processSlots at computed
-  simp only [bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, -, run⟩ := computed
+  obtain ⟨-, run⟩ := processSlots_ok_iff.mp computed
   have later : (getCurrentEpoch state).toNat ≤ (getCurrentEpoch after).toNat := by
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, advanceSlots_slot _ run]
     exact Nat.div_le_div_right (Nat.le_add_right _ _)

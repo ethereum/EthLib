@@ -30,15 +30,10 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 /-- Advancing a state by any number of slots keeps its fork versions. -/
 theorem advanceSlots_forkVersions {fork : Fork} :
     ∀ {count : Nat} {state after : BeaconState preset fork},
-      advanceSlots config checks count state = .ok after → after.forkVersions = state.forkVersions
-  | 0, state, after, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    rfl
-  | count + 1, state, after, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact (advanceSlots_forkVersions rest).trans (advanceSlot_kept nextOk).1
+      advanceSlots config checks count state = .ok after →
+        after.forkVersions = state.forkVersions :=
+  relation_of_advanceSlots (fun s t => t.forkVersions = s.forkVersions) (fun _ => rfl)
+    (fun one two => two.trans one) (fun ok => (advanceSlot_kept ok).1)
 
 /-- The transition of a block keeps the fork versions. -/
 theorem stateTransition_forkVersions {fork : Fork} {engine : ExecutionEngine preset fork}
@@ -47,11 +42,8 @@ theorem stateTransition_forkVersions {fork : Fork} {engine : ExecutionEngine pre
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     after.forkVersions = state.forkVersions := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
-  have slotsOk := run.advancedOk
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨_, -, advancedOk⟩ := slotsOk
   exact (frame_processBlock run.block.processedOk).forkVersions.trans
-    (advanceSlots_forkVersions advancedOk)
+    (advanceSlots_forkVersions (processSlots_ok_iff.mp run.advancedOk).2)
 
 /-- One step of a chain keeps a property of the fork and of the fork versions.
 

@@ -451,8 +451,7 @@ theorem validatorsResponse_proposer {config : Config} {checks : SignatureChecks}
   obtain ⟨nonzero, low, found⟩ := lookahead_of_mem listed
   obtain ⟨-, reached⟩ := processSlots_slot advanced
   have shifted : ProposerLookaheadShifted ⟨fork, state⟩ ⟨fork, after⟩ := by
-    simp only [processSlots, bind_ok_iff, ensure_ok_iff] at advanced
-    obtain ⟨_, _, run⟩ := advanced
+    obtain ⟨_, run⟩ := processSlots_ok_iff.mp advanced
     exact proposerLookaheadShifted_advanceSlots _ run
   have inside : entry.slot.toNat - currentEpochStart state <
       (preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat := by

@@ -4,6 +4,7 @@ public import EthLib.Consensus.BuilderApi.Submit
 public import EthLib.Consensus.Proofs.BuilderApi
 public import EthLib.Consensus.Proofs.Transition.Execution
 public import EthLib.Consensus.Proofs.Transition.Invariants
+import EthLib.Consensus.Proofs.Transition.BlockRoots
 
 /-!
 # Proofs: the answer of a builder to a signed blinded block
@@ -47,33 +48,6 @@ private theorem unblind_slot {range : HasBuilderApi fork} {payload : ExecutionPa
         Except.ok.injEq] at block
       subst block
       rfl
-
-/-- Advancing some count of slots keeps the time of genesis. -/
-private theorem advanceSlots_genesisTime :
-    ∀ {count : Nat} {state after : BeaconState preset fork},
-      advanceSlots config checks count state = .ok after → after.genesisTime = state.genesisTime
-  | 0, state, after, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    rw [computed]
-  | count + 1, state, after, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    rw [advanceSlots_genesisTime rest]
-    obtain ⟨run, rfl⟩ := advanceSlot_steps nextOk
-    show run.epoched.genesisTime = state.genesisTime
-    rw [← (frame_processSlot run.cachedOk).genesisTime]
-    rcases processEpochIfLastSlot_cases run.epochedOk with ⟨-, epoch⟩ | ⟨-, same⟩
-    · obtain ⟨_, justifiedOk, frame⟩ := processEpoch_frame epoch
-      exact frame.genesisTime.trans (processJustificationAndFinalization_keeps justifiedOk).1
-    · rw [same]
-
-/-- Advancing to a later slot keeps the time of genesis. -/
-private theorem processSlots_genesisTime {slot : Slot} {after : BeaconState preset fork}
-    (computed : processSlots config checks state slot = .ok after) :
-    after.genesisTime = state.genesisTime := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, _, advanced⟩ := computed
-  exact advanceSlots_genesisTime advanced
 
 /-- A payload that runs has the timestamp of the slot of the state. -/
 private theorem processExecutionPayload_time {after : BeaconState preset fork}

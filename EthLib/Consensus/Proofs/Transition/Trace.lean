@@ -516,8 +516,7 @@ theorem run_of_processSlots {fork : Fork} {state after : BeaconState preset fork
       slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     Nonempty (Run config checks ⟨fork, state⟩ ⟨fork, after⟩) := by
   have lastSlot := (processSlots_slot processed).2
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at processed
-  obtain ⟨_, _, advanced⟩ := processed
+  obtain ⟨_, advanced⟩ := processSlots_ok_iff.mp processed
   obtain ⟨run, -⟩ := run_of_advanceSlots _ advanced (by simpa only [lastSlot] using before)
   exact ⟨run⟩
 
@@ -557,9 +556,7 @@ theorem run_of_stateTransition {fork : Fork} {state after : BeaconState preset f
           (across : advanceSlotAcross config checks ⟨fork, mid⟩ = .ok stepped),
           slots.Contains (.slot across) := by
   obtain ⟨steps, rfl⟩ := stateTransition_steps transitioned
-  have slotsOk := steps.advancedOk
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨_, _, run⟩ := slotsOk
+  obtain ⟨_, run⟩ := processSlots_ok_iff.mp steps.advancedOk
   obtain ⟨slots, walk⟩ :=
     run_of_advanceSlots _ run (by simpa only [steps.advanced_slot] using before)
   exact ⟨steps.advanced, slots, upgradeDue_of_before fun next scheduled =>

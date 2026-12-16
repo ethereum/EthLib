@@ -360,8 +360,7 @@ The slots keep the invariant too, under a payment quorum of at least one gwei.
 theorem processSlots_registryGrows {slot : Slot}
     (computed : processSlots config checks state slot = .ok after) :
     state.validators.data.size ≤ after.validators.data.size := by
-  simp only [Consensus.processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨-, -, advanced⟩ := computed
+  obtain ⟨-, advanced⟩ := processSlots_ok_iff.mp computed
   exact advanceSlots_registryGrows advanced
 
 /-- From Gloas, each valid block keeps each builder's debt covered, with the slots before it.
