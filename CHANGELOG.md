@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two yamux frame errors with one code come from one constructor ([#6421](https://github.com/ethereum/EthLib/pull/6421)).
+  `YamuxError.code_injective` (new, `Networking/Proofs/Libp2p/Yamux.lean`) states it, as the header of that module already claimed.
+  No existing statement changes.
+
 - In Lean, the AccountRange and StorageRanges checks give the empty reply exactly on an answer with nothing in it ([#6419](https://github.com/ethereum/EthLib/pull/6419)).
   `verifyAccountRange_eq_ok_noState_iff` (new, `Execution/Proofs/Network/SnapRange.lean`) states this for AccountRange, with no account and no proof.
   `verifyStorageRanges_eq_ok_noState_iff` (new, same file) states it for StorageRanges, with no range and no proof.
