@@ -285,6 +285,17 @@ theorem getAccount_destroyAccount (tx : TransactionState) (address other : Addre
   · rename_i hne
     rw [getAccountOptional_setAccount_of_ne _ _ hne, getAccountOptional_destroyStorage]
 
+/-- A deleted account reads as absent, and every other account is unchanged. -/
+theorem getAccountOptional_destroyAccount (tx : TransactionState) (address other : Address) :
+    (tx.destroyAccount address).getAccountOptional other =
+      if other = address then none else tx.getAccountOptional other := by
+  unfold destroyAccount
+  split
+  · subst other
+    exact getAccountOptional_setAccount_self _ _ _
+  · rename_i hne
+    rw [getAccountOptional_setAccount_of_ne _ _ hne, getAccountOptional_destroyStorage]
+
 /-- The removal of an account leaves no account at its address. -/
 theorem accountExists_destroyAccount_self (tx : TransactionState) (address : Address) :
     (tx.destroyAccount address).accountExists address = false := by
