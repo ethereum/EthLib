@@ -708,10 +708,10 @@ private theorem sends_finishCall {kind : CallKind} {call : CallOperands}
           rw [getAccount_of_staticStep pre, pre.tracker.rest] at hc
           exact hcode code hc hnone
         · exact absurd (by simp [hk]) hne
-      -- DELEGATECALL moves no value, and STATICCALL moves the value 0.
+      -- DELEGATECALL moves no value.
       by_cases hk : kind = .delegatecall
       · exact ⟨by simp [hk], depth, by simp [Funded, hk]⟩
-      -- CALL, CALLCODE and STATICCALL move value from the current account; DELEGATECALL none.
+      -- CALL, CALLCODE and STATICCALL move value from the current account, which holds it.
       · refine ⟨by simp [hk], depth, fun _ => ?_⟩
         simp only [value_callMessage, caller_callMessage, hk, ↓reduceIte]
         exact BitVec.not_lt.mp hfunds
@@ -798,7 +798,8 @@ private theorem sends_launchCreate {evm : Evm fork Meter} {value : U256}
         dsimp only
         rw [c2.message]
         exact Nat.le_of_not_gt fun hgt => hcheck (.inr (.inr hgt))
-      · intro _
+      · -- The launch checks the balance, and the rise of the caller's nonce keeps it.
+        intro _
         dsimp only
         rw [(State.TransactionState.getAccount_incrementNonce (Base.mapError_ok_iff.mp hstate)).1,
           getAccount_of_staticStep c2]
