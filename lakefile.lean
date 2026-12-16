@@ -39,7 +39,7 @@ require VCVio from git "https://github.com/Verified-zkEVM/VCVio.git" @
 
 -- VCVio's own PolyFun, at the commit that this VCVio pins.
 --
--- The leanVM statement package below pins the same VCVio and PolyFun commits.
+-- The lean-xmss-security package below pins the same VCVio and PolyFun commits.
 --
 -- Bump the three together, so that leanVM's sources build against the commits that they pin.
 require PolyFun from git "https://github.com/Verified-zkEVM/PolyFun" @
@@ -47,13 +47,11 @@ require PolyFun from git "https://github.com/Verified-zkEVM/PolyFun" @
 
 -- leanXMSS and leanSPHINCS, two post-quantum signature schemes, from leanVM's statement package.
 --
--- It imports Mathlib and VCVio.
+-- The pinned statement package uses Lean core and Std, without Mathlib or VCVio.
 --
--- So only a module of the properties, or an export of `LeanVMExports`, may import it.
+-- Only a property module or a `LeanVMExports` export may import it, as the layer check requires.
 --
 -- The package turns warnings into errors, also as a dependency.
---
--- So a VCVio bump must also build its modules that EthLib imports.
 require statement from git "https://github.com/leanEthereum/leanVM" @
   "ae8153db6b1d4e1baa47e4921bbf64352d99e7f0" / "formal/Statement"
 
@@ -62,8 +60,6 @@ require statement from git "https://github.com/leanEthereum/leanVM" @
 -- Only a module of the properties may import it, and only its module of the codecs.
 --
 -- It requires `statement` and `common` by paths inside its own clone of leanVM.
---
--- Through `statement`, it also requires `fast_fields` by a path.
 --
 -- Lake keeps one copy of each package, which may come from either clone.
 --
