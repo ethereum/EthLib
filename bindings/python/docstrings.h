@@ -1193,6 +1193,33 @@
 #define DOC_ssz_json_of_value \
   "The JSON document of a value, under the JSON mapping of SSZ, parsed."
 
+#define DOC_ssz_eip8526_hash_tree_root \
+  "The 40-byte EIP-8526 SHAKE256/320 hash tree root of a value of a type."
+
+#define DOC_ssz_eip8526_hash_tree_root_tagged \
+  "Checked hash tree root over a `TaggedDesc`, enforcing hash homogeneity and optional override."
+
+#define DOC_ssz_eip8526_merkleize_chunks \
+  "The 40-byte root of 40-byte chunks, rejecting non-40-byte chunks or undersized limits."
+
+#define DOC_ssz_eip8526_generalized_index \
+  "Generalized index of a path under EIP-8526 40-byte chunking."
+
+#define DOC_ssz_eip8526_merkle_proof \
+  "40-byte Merkle branch authenticating one generalized index of a value."
+
+#define DOC_ssz_eip8526_verify_merkle_proof \
+  "Verify a 40-byte Merkle branch against an expected root, rejecting non-40-byte nodes."
+
+#define DOC_ssz_eip8526_verify_path \
+  "Verify a typed 40-byte path proof against a `TaggedDesc` and its traversed union selectors."
+
+#define DOC_ssz_eip8526_merkle_multiproof \
+  "40-byte Merkle multiproof authenticating several generalized indices of a value."
+
+#define DOC_ssz_eip8526_verify_merkle_multiproof \
+  "Verify a 40-byte Merkle multiproof against an expected root, rejecting non-40-byte nodes."
+
 #define DOC_rlpx_ecies_encrypt \
   "The ciphertext `R || iv || c || d` of `m` to the public key `recipient`."
 

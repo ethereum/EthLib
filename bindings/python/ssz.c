@@ -60,6 +60,51 @@ eth_ssz_json_of_value(
   lean_object* args
 );
 
+extern lean_object*
+eth_ssz_eip8526_hash_tree_root(
+  lean_object* args
+);
+
+extern lean_object*
+eth_ssz_eip8526_hash_tree_root_tagged(
+  lean_object* args
+);
+
+extern lean_object*
+eth_ssz_eip8526_merkleize_chunks(
+  lean_object* args
+);
+
+extern lean_object*
+eth_ssz_eip8526_generalized_index(
+  lean_object* args
+);
+
+extern lean_object*
+eth_ssz_eip8526_merkle_proof(
+  lean_object* args
+);
+
+extern lean_object*
+eth_ssz_eip8526_verify_merkle_proof(
+  lean_object* args
+);
+
+extern lean_object*
+eth_ssz_eip8526_verify_path(
+  lean_object* args
+);
+
+extern lean_object*
+eth_ssz_eip8526_merkle_multiproof(
+  lean_object* args
+);
+
+extern lean_object*
+eth_ssz_eip8526_verify_merkle_multiproof(
+  lean_object* args
+);
+
 /* ---- Wrappers --------------------------------------------------------- */
 
 PyObject*
@@ -148,4 +193,76 @@ py_ssz_json_of_value(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_ssz_json_of_value, args, 2, SSZ_ERROR);
+}
+
+PyObject*
+py_ssz_eip8526_hash_tree_root(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_ssz_eip8526_hash_tree_root, args, 2, SSZ_ERROR);
+}
+
+PyObject*
+py_ssz_eip8526_hash_tree_root_tagged(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_ssz_eip8526_hash_tree_root_tagged, args, 3, SSZ_ERROR);
+}
+
+PyObject*
+py_ssz_eip8526_merkleize_chunks(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_ssz_eip8526_merkleize_chunks, args, 2, SSZ_ERROR);
+}
+
+PyObject*
+py_ssz_eip8526_generalized_index(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_ssz_eip8526_generalized_index, args, 2, SSZ_ERROR);
+}
+
+PyObject*
+py_ssz_eip8526_merkle_proof(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_ssz_eip8526_merkle_proof, args, 3, SSZ_ERROR);
+}
+
+PyObject*
+py_ssz_eip8526_verify_merkle_proof(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_ssz_eip8526_verify_merkle_proof, args, 4, SSZ_ERROR);
+}
+
+PyObject*
+py_ssz_eip8526_merkle_multiproof(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_ssz_eip8526_merkle_multiproof, args, 3, SSZ_ERROR);
+}
+
+PyObject*
+py_ssz_eip8526_verify_merkle_multiproof(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_ssz_eip8526_verify_merkle_multiproof, args, 4, SSZ_ERROR);
+}
+
+PyObject*
+py_ssz_eip8526_verify_path(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_ssz_eip8526_verify_path, args, 5, SSZ_ERROR);
 }

@@ -1645,6 +1645,42 @@ def ssz_json_of_value(type: str | dict[str, Any], value: dict[str, Any], /) -> J
     """The JSON document of a value, under the JSON mapping of SSZ, parsed."""
     ...
 
+def ssz_eip8526_hash_tree_root(type: str | dict[str, Any], value: dict[str, Any], /) -> bytes:
+    """The 40-byte EIP-8526 SHAKE256/320 hash tree root of a value of a type."""
+    ...
+
+def ssz_eip8526_hash_tree_root_tagged(type: str | dict[str, Any], value: dict[str, Any], hash_kind: str | None, /) -> bytes:
+    """Checked hash tree root over a `TaggedDesc`, enforcing hash homogeneity and optional override."""
+    ...
+
+def ssz_eip8526_merkleize_chunks(chunks: list[bytes] | tuple[bytes, ...], limit: int | None, /) -> bytes:
+    """The 40-byte root of 40-byte chunks, rejecting non-40-byte chunks or undersized limits."""
+    ...
+
+def ssz_eip8526_generalized_index(type: str | dict[str, Any], path: list[int | str] | tuple[int | str, ...], /) -> int:
+    """Generalized index of a path under EIP-8526 40-byte chunking."""
+    ...
+
+def ssz_eip8526_merkle_proof(type: str | dict[str, Any], value: dict[str, Any], index: int, /) -> list[bytes]:
+    """40-byte Merkle branch authenticating one generalized index of a value."""
+    ...
+
+def ssz_eip8526_verify_merkle_proof(leaf: bytes, branch: list[bytes] | tuple[bytes, ...], index: int, root: bytes, /) -> bool:
+    """Verify a 40-byte Merkle branch against an expected root, rejecting non-40-byte nodes."""
+    ...
+
+def ssz_eip8526_verify_path(type: str | dict[str, Any], path: list[int | str] | tuple[int | str, ...], leaf: bytes, branch: list[bytes] | tuple[bytes, ...], root: bytes, /) -> bool:
+    """Verify a typed 40-byte path proof against a `TaggedDesc` and its traversed union selectors."""
+    ...
+
+def ssz_eip8526_merkle_multiproof(type: str | dict[str, Any], value: dict[str, Any], indices: list[int] | tuple[int, ...], /) -> list[bytes]:
+    """40-byte Merkle multiproof authenticating several generalized indices of a value."""
+    ...
+
+def ssz_eip8526_verify_merkle_multiproof(leaves: list[bytes] | tuple[bytes, ...], proof: list[bytes] | tuple[bytes, ...], indices: list[int] | tuple[int, ...], root: bytes, /) -> bool:
+    """Verify a 40-byte Merkle multiproof against an expected root, rejecting non-40-byte nodes."""
+    ...
+
 def rlpx_ecies_encrypt(recipient: bytes, ephemeral: bytes, iv: bytes, shared_mac: bytes, message: bytes, /) -> bytes:
     """The ciphertext `R || iv || c || d` of `m` to the public key `recipient`."""
     ...

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Serialization.Exports.Rlp
 public import EthLib.Serialization.Exports.Ssz
+public import EthLib.Serialization.Exports.SszEip8526
 
 /-!
 # `EthLib.Serialization.Exports`

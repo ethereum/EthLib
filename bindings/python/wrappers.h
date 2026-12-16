@@ -658,6 +658,15 @@ PyObject* py_ssz_merkle_multiproof                        (PyObject* self, PyObj
 PyObject* py_ssz_verify_merkle_multiproof                 (PyObject* self, PyObject* args);
 PyObject* py_ssz_value_of_json                            (PyObject* self, PyObject* args);
 PyObject* py_ssz_json_of_value                            (PyObject* self, PyObject* args);
+PyObject* py_ssz_eip8526_hash_tree_root                   (PyObject* self, PyObject* args);
+PyObject* py_ssz_eip8526_hash_tree_root_tagged            (PyObject* self, PyObject* args);
+PyObject* py_ssz_eip8526_merkleize_chunks                 (PyObject* self, PyObject* args);
+PyObject* py_ssz_eip8526_generalized_index                (PyObject* self, PyObject* args);
+PyObject* py_ssz_eip8526_merkle_proof                     (PyObject* self, PyObject* args);
+PyObject* py_ssz_eip8526_verify_merkle_proof              (PyObject* self, PyObject* args);
+PyObject* py_ssz_eip8526_verify_path                      (PyObject* self, PyObject* args);
+PyObject* py_ssz_eip8526_merkle_multiproof                (PyObject* self, PyObject* args);
+PyObject* py_ssz_eip8526_verify_merkle_multiproof         (PyObject* self, PyObject* args);
 PyObject* py_snappy_decompress                            (PyObject* self, PyObject* args);
 PyObject* py_snappy_compress                              (PyObject* self, PyObject* args);
 PyObject* py_snappy_decode_frames                         (PyObject* self, PyObject* args);

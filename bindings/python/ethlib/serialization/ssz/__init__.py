@@ -76,6 +76,7 @@ __all__ = [
     "compute_merkle_multiproof",
     "compute_merkle_proof",
     "deserialize",
+    "eip8526",
     "get_generalized_index",
     "hash_tree_root",
     "json_of_value",
