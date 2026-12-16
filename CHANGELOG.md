@@ -4711,6 +4711,19 @@ Not yet released.
 
 ### Changes that break callers
 
+- A due slashing penalty now fails with a division by zero on a zero divisor, as the consensus specification does ([#6436](https://github.com/ethereum/EthLib/pull/6436)).
+  Before, Lean gave a 64-bit quotient by 0 the value 0, so the penalty could be 0 and the step succeed.
+  `applySlashingPenalty` and `applySlashingPenaltyElectra` (`Consensus/Transition/EpochUpdates.lean`) reject a zero `EFFECTIVE_BALANCE_INCREMENT` for a due penalty.
+  `applySlashingPenalty` also rejects a zero active balance, after the check that the numerator fits in 64 bits.
+  The error is `.accessor (.arith .divisionByZero)`, as for the other zero divisors of the transition.
+  Before Electra, `processSlashings` with a zero increment now fails once it reaches a due penalty.
+  From Electra it already failed on a zero increment.
+  With the `mainnet` and `minimal` presets, `processSlashings` gives the same results as before.
+  Migration: expect the division-by-zero error where these steps succeeded with a penalty of 0.
+  `applySlashingPenalty_eq_divisionByZero_iff_of_due` and `applySlashingPenaltyElectra_eq_divisionByZero_iff_of_due` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) state when a due penalty gives that error.
+  `processSlashings_eq_of_increment_eq_zero_of_lt_electra` and `processSlashings_eq_error_of_increment_eq_zero_of_electra` (new, same file) give the result of the slashings with a zero increment, before and from Electra.
+  No existing statement changes.
+
 - In `eth_simulateV1`, `BLOBBASEFEE` reads the block's computed or overridden blob price even when validation is off, as execution-apis requires from `a789e71` ([#6431](https://github.com/ethereum/EthLib/pull/6431)).
   Before, that price was 0 without validation, unless the request set it.
   With validation off, a call with no blob fee cap or a cap of 0 pays no blob fee.

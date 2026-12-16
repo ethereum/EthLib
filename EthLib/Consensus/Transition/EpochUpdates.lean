@@ -149,7 +149,11 @@ def slashingsSum (state : BeaconState preset fork) : Except TransitionError Gwei
   -- The sum of the entries of the circular buffer of slashed balances.
   liftAccessor (liftArith (state.slashings.elements.toList.foldlM addChecked 0))
 
-/-- The state after the slashing penalty of one validator, if it is due. -/
+/-- The state after the slashing penalty of one validator, if it is due.
+
+A due penalty divides the effective balance by the increment, and fails if the increment is zero.
+
+It then fails on a zero active balance, once its numerator fits in 64 bits. -/
 def applySlashingPenalty (state : BeaconState preset fork)
     (totalBalance adjustedSlashingBalance : Gwei) (index : Nat) :
     Except TransitionError (BeaconState preset fork) := do
@@ -169,17 +173,24 @@ def applySlashingPenalty (state : BeaconState preset fork)
       --
       -- The penalty is `floor(floor(b / I) * A / T) * I`.
       --
-      -- Counting `b` in increments keeps the product within 64 bits.
+      -- Counting `b` in increments shrinks the numerator.
+      --
+      -- The numerator must still be below `2^64`.
       let increment := preset.EFFECTIVE_BALANCE_INCREMENT
-      let numerator ← liftAccessor (liftArith
-        (mulChecked (validator.effectiveBalance / increment) adjustedSlashingBalance))
-      let penalty ← liftAccessor (liftArith (mulChecked (numerator / totalBalance) increment))
+      -- The numerator `floor(b / I) * A` checks `I` first.
+      let numerator ← liftAccessor (liftArith do
+        mulChecked (← divChecked validator.effectiveBalance increment) adjustedSlashingBalance)
+      -- The penalty is `floor(numerator / T) * I`, so `T` is checked once the numerator fits.
+      let penalty ← liftAccessor (liftArith do
+        mulChecked (← divChecked numerator totalBalance) increment)
       let validatorIndex ← liftAccessor (liftArith (ofNatChecked index))
       liftAccessor (decreaseBalance state validatorIndex penalty)
     else pure state
   else pure state
 
-/-- From Electra: the state after the slashing penalty of one validator, if it is due. -/
+/-- From Electra: the state after the slashing penalty of one validator, if it is due.
+
+A due penalty fails if the increment is zero. -/
 def applySlashingPenaltyElectra (state : BeaconState preset fork) (perIncrement : Gwei)
     (index : Nat) : Except TransitionError (BeaconState preset fork) := do
   let validator ← liftAccessor (getValidatorAt state index)
@@ -193,8 +204,9 @@ def applySlashingPenaltyElectra (state : BeaconState preset fork) (perIncrement 
       -- The penalty per increment, times `floor(b / I)`.
       --
       -- Here `b` is the effective balance and `I` the increment of balance.
-      let penalty ← liftAccessor (liftArith (mulChecked perIncrement
-        (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT)))
+      let penalty ← liftAccessor (liftArith do
+        mulChecked perIncrement
+          (← divChecked validator.effectiveBalance preset.EFFECTIVE_BALANCE_INCREMENT))
       let validatorIndex ← liftAccessor (liftArith (ofNatChecked index))
       liftAccessor (decreaseBalance state validatorIndex penalty)
     else pure state
@@ -220,10 +232,14 @@ def processSlashings (state : BeaconState preset fork) :
     -- `T` is the active balance and `I` is `EFFECTIVE_BALANCE_INCREMENT`.
     --
     -- The penalty per increment is `floor(min(S, T) / floor(T / I))`.
+    --
+    -- A zero `I` fails here, before any penalty, even when none is due.
     let perIncrement ← liftAccessor (liftArith do
       divChecked (min slashed total) (← divChecked total preset.EFFECTIVE_BALANCE_INCREMENT))
     indices.foldlM (applySlashingPenaltyElectra · perIncrement ·) state
   -- Before Electra each validator's penalty reads `A = min(S, T)`: the scaled sum capped at `T`.
+  --
+  -- Only a due penalty divides by the increment.
   else
     indices.foldlM (applySlashingPenalty · total (min slashed total) ·) state
 

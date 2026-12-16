@@ -873,7 +873,13 @@ private theorem applySlashingPenalty_cases {total adjusted : Gwei}
     split at computed
     · rename_i isDue
       simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff] at computed
-      obtain ⟨numerator, product, penalty, scaled, validatorIndex, converted, lowered⟩ := computed
+      obtain ⟨numerator, ⟨quotient, divided, product⟩, penalty, ⟨share, shared, scaled⟩,
+        validatorIndex, converted, lowered⟩ := computed
+      -- Both checked quotients succeed, so each is the quotient of the 64-bit values.
+      obtain rfl : quotient = validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT :=
+        UInt64.toNat_inj.mp (by rw [(divChecked_ok_iff.mp divided).2, UInt64.toNat_div])
+      obtain rfl : share = numerator / total :=
+        UInt64.toNat_inj.mp (by rw [(divChecked_ok_iff.mp shared).2, UInt64.toNat_div])
       obtain ⟨fits, value⟩ := mulChecked_ok_iff.mp product
       have scaledFits := (mulChecked_ok_iff.mp scaled).1
       rw [UInt64.toNat_div] at fits value
@@ -922,7 +928,11 @@ private theorem applySlashingPenaltyElectra_cases {perIncrement : Gwei}
     split at computed
     · rename_i isDue
       simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff] at computed
-      obtain ⟨penalty, product, validatorIndex, converted, lowered⟩ := computed
+      obtain ⟨penalty, ⟨quotient, divided, product⟩, validatorIndex, converted, lowered⟩ :=
+        computed
+      -- The checked quotient succeeds, so it is the quotient of the 64-bit values.
+      obtain rfl : quotient = validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT :=
+        UInt64.toNat_inj.mp (by rw [(divChecked_ok_iff.mp divided).2, UInt64.toNat_div])
       have fits := (mulChecked_ok_iff.mp product).1
       rw [UInt64.toNat_div] at fits
       have product := Except.ok.inj
@@ -972,6 +982,120 @@ theorem applySlashingPenaltyElectra_no_overflow {perIncrement : Gwei} {j : Nat}
   rcases cases with ⟨_, fits, _⟩ | ⟨notDue, _⟩
   · exact fits
   · exact absurd due notDue
+
+/-- The due epoch of a penalty step, when its sum is below `2^64`. -/
+private theorem dueEpoch_ok
+    (halfway : (getCurrentEpoch state).toNat +
+      (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64) :
+    liftAccessor (liftArith (addChecked (getCurrentEpoch state)
+      (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2))) =
+      .ok (getCurrentEpoch state + preset.EPOCHS_PER_SLASHINGS_VECTOR / 2) := by
+  rw [addChecked_of_lt halfway]
+  rfl
+
+/-- Index conversion and balance reduction cannot return the division-by-zero error. -/
+private theorem lowered_ne_divisionByZero (j : Nat) (penalty : Gwei) :
+    (do
+      let validatorIndex ← liftAccessor (liftArith (ofNatChecked j))
+      liftAccessor (decreaseBalance state validatorIndex penalty)) ≠
+      (.error (.accessor (.arith .divisionByZero)) :
+        Except TransitionError (BeaconState preset fork)) := by
+  intro failed
+  -- The index converts below `2^64`, and overflows from there on.
+  by_cases small : j < 2 ^ 64
+  · rw [ofNatChecked_of_lt small] at failed
+    simp only [liftArith, liftAccessor, Except.mapError, bind, Except.bind] at failed
+    -- The reduction succeeds at an index of the balances, and is out of range past them.
+    by_cases inside : j.toUInt64.toNat < state.balances.data.size
+    · rw [decreaseBalance_eq_ok_iff.mpr ⟨inside, rfl⟩] at failed
+      cases failed
+    · rw [decreaseBalance_eq_error_of_le _ (Nat.le_of_not_lt inside)] at failed
+      cases failed
+  · rw [(ofNatChecked_error_iff (fault := .overflow)).mpr ⟨rfl, Nat.le_of_not_lt small⟩] at failed
+    cases failed
+
+/-- A due penalty step used before Electra divides by zero exactly on a zero divisor it reaches.
+
+A zero increment gives that error, and a zero active balance gives it if the numerator fits.
+
+The validator lookup must succeed.
+
+The current epoch plus half the length of the slashings vector must be below `2^64`. -/
+theorem applySlashingPenalty_eq_divisionByZero_iff_of_due {total adjusted : Gwei} {j : Nat}
+    {validator : Validator} (found : getValidatorAt state j = .ok validator)
+    (halfway : (getCurrentEpoch state).toNat +
+      (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64)
+    (due : SlashingPenaltyDue preset (getCurrentEpoch state) validator) :
+    applySlashingPenalty state total adjusted j = .error (.accessor (.arith .divisionByZero)) ↔
+      -- The step first divides the effective balance by the increment.
+      preset.EFFECTIVE_BALANCE_INCREMENT = 0 ∨
+        -- It then divides the numerator by the given active balance, once the numerator fits.
+        --
+        -- The numerator is the effective balance in increments, times the adjusted slashed balance.
+        (total = 0 ∧ validator.effectiveBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
+          adjusted.toNat < 2 ^ 64) := by
+  unfold applySlashingPenalty
+  rw [liftAccessor_ok.mpr found]
+  simp only [bind, Except.bind, due.1, ↓reduceIte, dueEpoch_ok halfway, due.2]
+  -- A zero increment fails at the first quotient.
+  by_cases zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0
+  · simp [zero, divChecked, liftArith, liftAccessor, Except.mapError]
+  rw [divChecked_ok_iff.mpr ⟨zero, UInt64.toNat_div _ _⟩]
+  simp only [zero, false_or]
+  -- A numerator that does not fit fails with an overflow, before the second quotient.
+  by_cases fits : validator.effectiveBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
+      adjusted.toNat < 2 ^ 64
+  · rw [mulChecked_of_lt (by rw [UInt64.toNat_div]; exact fits)]
+    simp only [fits, and_true, liftArith, liftAccessor, Except.mapError]
+    -- A zero active balance then fails at the second quotient.
+    by_cases totalZero : total = 0
+    · simp [totalZero, divChecked]
+    rw [divChecked_ok_iff.mpr ⟨totalZero, UInt64.toNat_div _ _⟩]
+    simp only [totalZero, iff_false]
+    -- Past both quotients, the step fails only with an overflow or an index out of range.
+    cases scaled : mulChecked (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT *
+        adjusted / total) preset.EFFECTIVE_BALANCE_INCREMENT with
+    | error fault =>
+      rw [(mulChecked_error_iff.mp scaled).1]
+      simp
+    | ok penalty =>
+      simpa [liftArith, liftAccessor, Except.mapError, bind, Except.bind] using
+        lowered_ne_divisionByZero (state := state) j penalty
+  · rw [(mulChecked_error_iff (fault := .overflow)).mpr
+      ⟨rfl, by rw [UInt64.toNat_div]; exact Nat.le_of_not_lt fits⟩]
+    simp only [fits, and_false]
+    simp [liftArith, liftAccessor, Except.mapError]
+
+/-- A due penalty step used from Electra divides by zero exactly when the increment is zero.
+
+The validator lookup must succeed.
+
+The current epoch plus half the length of the slashings vector must be below `2^64`. -/
+theorem applySlashingPenaltyElectra_eq_divisionByZero_iff_of_due {perIncrement : Gwei} {j : Nat}
+    {validator : Validator} (found : getValidatorAt state j = .ok validator)
+    (halfway : (getCurrentEpoch state).toNat +
+      (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64)
+    (due : SlashingPenaltyDue preset (getCurrentEpoch state) validator) :
+    applySlashingPenaltyElectra state perIncrement j =
+        .error (.accessor (.arith .divisionByZero)) ↔
+      preset.EFFECTIVE_BALANCE_INCREMENT = 0 := by
+  unfold applySlashingPenaltyElectra
+  rw [liftAccessor_ok.mpr found]
+  simp only [bind, Except.bind, due.1, ↓reduceIte, dueEpoch_ok halfway, due.2]
+  -- A zero increment fails at the quotient.
+  by_cases zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0
+  · simp [zero, divChecked, liftArith, liftAccessor, Except.mapError]
+  rw [divChecked_ok_iff.mpr ⟨zero, UInt64.toNat_div _ _⟩]
+  simp only [zero, iff_false, liftArith, liftAccessor, Except.mapError]
+  -- Past the quotient, the step fails only with an overflow or an index out of range.
+  cases product : mulChecked perIncrement
+      (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT) with
+  | error fault =>
+    rw [(mulChecked_error_iff.mp product).1]
+    simp
+  | ok penalty =>
+    simpa [liftArith, liftAccessor, Except.mapError, bind, Except.bind] using
+      lowered_ne_divisionByZero (state := state) j penalty
 
 /-- The penalty step used before Electra lowers the balance of one validator when it is due.
 
@@ -1306,6 +1430,121 @@ theorem processSlashings_balances_toNat_of_electra (electra : .pectra ≤ fork)
   simp only [(divChecked_ok_iff.mp divided).2, (divChecked_ok_iff.mp counted).2, UInt64.toNat_min,
     value] at balances
   exact ⟨total, sum, totalOk, sumOk, fits, balances⟩
+
+/-- With a zero increment, a penalty step used before Electra keeps the state or fails.
+
+It fails with a division by zero exactly when the penalty is due.
+
+The validator lookup must succeed.
+
+The current epoch plus half the length of the slashings vector must be below `2^64`. -/
+private theorem applySlashingPenalty_of_increment_eq_zero
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0) {total adjusted : Gwei} {j : Nat}
+    {validator : Validator} (found : getValidatorAt state j = .ok validator)
+    (halfway : (getCurrentEpoch state).toNat +
+      (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64) :
+    applySlashingPenalty state total adjusted j =
+      if SlashingPenaltyDue preset (getCurrentEpoch state) validator then
+        .error (.accessor (.arith .divisionByZero))
+      else .ok state := by
+  by_cases due : SlashingPenaltyDue preset (getCurrentEpoch state) validator
+  · rw [ite_eq_left due]
+    exact (applySlashingPenalty_eq_divisionByZero_iff_of_due found halfway due).2 (.inl zero)
+  · rw [ite_eq_right due]
+    unfold applySlashingPenalty
+    rw [liftAccessor_ok.mpr found]
+    simp only [bind, Except.bind]
+    -- A validator with no due penalty is not slashed, or has another withdrawable epoch.
+    by_cases slashed : validator.slashed = true
+    · have notDue : getCurrentEpoch state + preset.EPOCHS_PER_SLASHINGS_VECTOR / 2 ≠
+          validator.withdrawableEpoch := fun reached => due ⟨slashed, reached⟩
+      simp [slashed, dueEpoch_ok halfway, notDue, pure, Except.pure]
+    · simp [slashed, pure, Except.pure]
+
+open Classical in
+/-- With a zero increment, penalty steps used before Electra keep the state or fail.
+
+They fail with a division by zero exactly when one of their penalties is due.
+
+Every index must be in the registry.
+
+The current epoch plus half the length of the slashings vector must be below `2^64`. -/
+private theorem foldlM_applySlashingPenalty_of_increment_eq_zero
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0) {total adjusted : Gwei}
+    (halfway : (getCurrentEpoch state).toNat +
+      (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64)
+    (l : List Nat) (inside : ∀ j ∈ l, j < state.validators.data.size) :
+    l.foldlM (applySlashingPenalty · total adjusted ·) state =
+      if ∃ j ∈ l, ∃ validator, state.validators.data[j]? = some validator ∧
+          SlashingPenaltyDue preset (getCurrentEpoch state) validator then
+        .error (.accessor (.arith .divisionByZero))
+      else .ok state := by
+  induction l with
+  | nil => simp [pure, Except.pure]
+  | cons j l ih =>
+    have lt := inside j (List.mem_cons_self ..)
+    have found : getValidatorAt state j = .ok state.validators.data[j] :=
+      getValidatorAt_eq_ok_iff.mpr (Array.getElem?_eq_getElem lt)
+    rw [List.foldlM_cons, applySlashingPenalty_of_increment_eq_zero zero found halfway]
+    by_cases due : SlashingPenaltyDue preset (getCurrentEpoch state) state.validators.data[j]
+    · rw [ite_eq_left due,
+        ite_eq_left ⟨j, List.mem_cons_self .., _, Array.getElem?_eq_getElem lt, due⟩]
+      rfl
+    · rw [ite_eq_right due]
+      simp only [bind, Except.bind]
+      rw [ih (fun k mem => inside k (List.mem_cons_of_mem _ mem))]
+      simp [List.mem_cons, or_and_right, exists_or, Array.getElem?_eq_getElem lt, due]
+
+/-- Before Electra, with a zero increment, the slashings fail exactly when a penalty is due.
+
+They then fail with a division by zero, and otherwise keep the state. -/
+theorem processSlashings_eq_of_increment_eq_zero_of_lt_electra (before : fork < .pectra)
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0) {total sum : Gwei}
+    -- The step computes the active balance and the sum of the recent slashed balances.
+    (totalOk : getTotalActiveBalance state = .ok total) (sumOk : slashingsSum state = .ok sum)
+    -- That sum times the multiplier of the fork is below `2^64`.
+    (scaled : sum.toNat * (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER.toNat < 2 ^ 64)
+    -- So is the current epoch plus half the length of the slashings vector.
+    (halfway : (getCurrentEpoch state).toNat +
+      (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64) :
+    processSlashings state =
+      if ∃ validator ∈ state.validators.data,
+          SlashingPenaltyDue preset (getCurrentEpoch state) validator then
+        .error (.accessor (.arith .divisionByZero))
+      else .ok state := by
+  have notElectra : ¬ .pectra ≤ fork := Nat.not_le_of_lt before
+  unfold processSlashings
+  rw [show liftAccessor (getTotalActiveBalance state) = .ok total by rw [totalOk]; rfl, sumOk]
+  simp only [bind, Except.bind, mulChecked_of_lt scaled, notElectra, ↓reduceIte, liftArith,
+    liftAccessor, Except.mapError]
+  rw [foldlM_applySlashingPenalty_of_increment_eq_zero zero halfway _
+    (fun j mem => List.mem_range.mp mem)]
+  -- A due validator of the registry is one at a position of the registry, and conversely.
+  by_cases anyDue : ∃ validator ∈ state.validators.data,
+      SlashingPenaltyDue preset (getCurrentEpoch state) validator
+  · obtain ⟨validator, mem, due⟩ := anyDue
+    obtain ⟨j, registered⟩ := Array.mem_iff_getElem?.mp mem
+    rw [ite_eq_left ⟨j, List.mem_range.mpr (Array.getElem?_eq_some_iff.mp registered).1,
+      validator, registered, due⟩, ite_eq_left ⟨validator, mem, due⟩]
+  · rw [ite_eq_right anyDue, ite_eq_right]
+    rintro ⟨j, -, validator, registered, due⟩
+    exact anyDue ⟨validator, Array.mem_of_getElem? registered, due⟩
+
+/-- From Electra, with a zero increment, the slashings fail with a division by zero.
+
+That holds even when no penalty is due. -/
+theorem processSlashings_eq_error_of_increment_eq_zero_of_electra (electra : .pectra ≤ fork)
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0) {total sum : Gwei}
+    -- The step computes the active balance and the sum of the recent slashed balances.
+    (totalOk : getTotalActiveBalance state = .ok total) (sumOk : slashingsSum state = .ok sum)
+    -- That sum times the multiplier of the fork is below `2^64`.
+    (scaled :
+      sum.toNat * (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER.toNat < 2 ^ 64) :
+    processSlashings state = .error (.accessor (.arith .divisionByZero)) := by
+  unfold processSlashings
+  rw [show liftAccessor (getTotalActiveBalance state) = .ok total by rw [totalOk]; rfl, sumOk]
+  simp [bind, Except.bind, mulChecked_of_lt scaled, electra, zero, divChecked, liftArith,
+    liftAccessor, Except.mapError]
 
 /-! ## Resets and rotations -/
 

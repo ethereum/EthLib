@@ -66,11 +66,16 @@ private theorem penalty_reads (within : state.RegistryWithinLimit)
     rw [epoch, addChecked_of_lt halfway]; rfl
   exact ⟨indexOk, read, due⟩
 
-/-- The penalty step from Electra succeeds when the penalty per increment fits the balances. -/
+/-- The penalty step from Electra succeeds at an index when its divisors and products fit.
+
+The current state and the result have the starting registry, slot and sizes. -/
 private theorem applySlashingPenaltyElectra_exists_ok (within : state.RegistryWithinLimit)
-    (matched : BalancesMatch state) (perIncrement : Gwei)
+    (matched : BalancesMatch state) (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    (perIncrement : Gwei)
+    -- The current epoch plus half the length of the slashings vector is below `2^64`.
     (halfway : (getCurrentEpoch state).toNat +
       (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64)
+    -- The penalty per increment, times each effective balance in increments, is below `2^64`.
     (fits : ∀ validator ∈ state.validators.data, perIncrement.toNat *
       (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat < 2 ^ 64)
     {current : BeaconState preset fork} (kept : Kept state current) {index : Nat}
@@ -88,6 +93,8 @@ private theorem applySlashingPenaltyElectra_exists_ok (within : state.RegistryWi
     by_cases isDue : getCurrentEpoch state + preset.EPOCHS_PER_SLASHINGS_VECTOR / 2 =
         state.validators.data[index].withdrawableEpoch
     · simp only [isDue, ↓reduceIte]
+      rw [divChecked_ok_iff.mpr ⟨increment, UInt64.toNat_div _ _⟩]
+      simp only
       have product := fits _ (Array.getElem_mem lt)
       have penalty : liftAccessor (liftArith (mulChecked perIncrement
           (state.validators.data[index].effectiveBalance /
@@ -105,14 +112,20 @@ private theorem applySlashingPenaltyElectra_exists_ok (within : state.RegistryWi
   · simp only [isSlashed]
     exact ⟨current, rfl, kept⟩
 
-/-- The penalty step before Electra succeeds when its two products fit. -/
+/-- The penalty step before Electra succeeds at an index when its divisors and products fit.
+
+The current state and the result have the starting registry, slot and sizes. -/
 private theorem applySlashingPenalty_exists_ok (within : state.RegistryWithinLimit)
-    (matched : BalancesMatch state) (total adjusted : Gwei)
+    (matched : BalancesMatch state) (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    (total adjusted : Gwei) (positive : total ≠ 0)
+    -- The current epoch plus half the length of the slashings vector is below `2^64`.
     (halfway : (getCurrentEpoch state).toNat +
       (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64)
+    -- The numerator of each validator is below `2^64`.
     (numeratorFits : ∀ validator ∈ state.validators.data,
       (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat * adjusted.toNat <
         2 ^ 64)
+    -- So is the penalty: that numerator over the active balance, times the increment.
     (penaltyFits : ∀ validator ∈ state.validators.data,
       ((validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat * adjusted.toNat /
         total.toNat) * preset.EFFECTIVE_BALANCE_INCREMENT.toNat < 2 ^ 64)
@@ -133,6 +146,8 @@ private theorem applySlashingPenalty_exists_ok (within : state.RegistryWithinLim
     · simp only [isDue, ↓reduceIte]
       have first := numeratorFits _ (Array.getElem_mem lt)
       have second := penaltyFits _ (Array.getElem_mem lt)
+      rw [divChecked_ok_iff.mpr ⟨increment, UInt64.toNat_div _ _⟩]
+      simp only
       have numerator : liftAccessor (liftArith (mulChecked
           (state.validators.data[index].effectiveBalance /
             preset.EFFECTIVE_BALANCE_INCREMENT) adjusted)) = .ok
@@ -140,6 +155,8 @@ private theorem applySlashingPenalty_exists_ok (within : state.RegistryWithinLim
             preset.EFFECTIVE_BALANCE_INCREMENT) * adjusted) := by
         rw [mulChecked_of_lt first]; rfl
       rw [numerator]
+      simp only
+      rw [divChecked_ok_iff.mpr ⟨positive, UInt64.toNat_div _ _⟩]
       simp only
       have penalty : liftAccessor (liftArith (mulChecked
           (((state.validators.data[index].effectiveBalance /
@@ -228,15 +245,19 @@ theorem processSlashings_total (divisors : preset.DivisorsPositive)
       split
       · assumption
       · exact UInt64.le_refl _)
-  -- The step divides by the increment at every fork.
+  -- Before Electra, the step divides by the increment only for a due validator.
   --
-  -- From Electra, it also divides the active balance by the increment.
+  -- From Electra, it also divides the active balance by the increment, before any penalty.
   --
-  -- The specification fails on a zero increment, so the theorem asks for positive divisors.
+  -- The theorem asks for positive divisors to cover both.
   have incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
     Nat.pos_of_ne_zero fun zero => divisors.increment (UInt64.toNat_inj.mp zero)
   have incLe' : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ total.toNat :=
     UInt64.le_iff_toNat_le.mp incLe
+  -- The active balance is at least one increment, so it is positive too.
+  have totalPos : total ≠ 0 := fun zero => by
+    rw [zero, UInt64.toNat_zero] at incLe'
+    omega
   have quotient : ∀ validator : Validator,
       (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat *
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ validator.effectiveBalance.toNat := by
@@ -278,8 +299,8 @@ theorem processSlashings_total (divisors : preset.DivisorsPositive)
       omega
     refine foldlM_exists_ok_of_invariant (Kept state) (fun current index member kept => ?_)
       state ⟨rfl, rfl, SameSizes.refl state⟩
-    refine applySlashingPenaltyElectra_exists_ok within matched perIncrement halfway
-      (fun validator member => ?_) kept (List.mem_range.mp member)
+    refine applySlashingPenaltyElectra_exists_ok within matched divisors.increment perIncrement
+      halfway (fun validator member => ?_) kept (List.mem_range.mp member)
     have := quotient validator
     have := effective validator member
     have : perIncrement.toNat * (validator.effectiveBalance /
@@ -297,8 +318,9 @@ theorem processSlashings_total (divisors : preset.DivisorsPositive)
     simp only [electra, ↓reduceIte]
     refine foldlM_exists_ok_of_invariant (Kept state) (fun current index member kept => ?_)
       state ⟨rfl, rfl, SameSizes.refl state⟩
-    refine applySlashingPenalty_exists_ok within matched total (min scaled total) halfway
-      (fun validator member => ?_) (fun validator member => ?_) kept (List.mem_range.mp member)
+    refine applySlashingPenalty_exists_ok within matched divisors.increment total
+      (min scaled total) totalPos halfway (fun validator member => ?_) (fun validator member => ?_)
+      kept (List.mem_range.mp member)
     · have times : (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat *
           (min scaled total).toNat ≤ (validator.effectiveBalance /
             preset.EFFECTIVE_BALANCE_INCREMENT).toNat * total.toNat :=
