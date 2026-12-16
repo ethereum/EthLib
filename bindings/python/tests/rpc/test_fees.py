@@ -485,7 +485,7 @@ def test_base_fee_takes_no_parameter() -> None:
 def test_blob_base_fee_is_for_child_of_head(
     excess_blobs: int, next_fork: bool, expected: list[str]
 ) -> None:
-    """`eth_blobBaseFee` quotes the child of the head, under the schedule at the head's time."""
+    """`eth_blobBaseFee` gives the blob fee of the head's child, under the head's schedule."""
     state = genesis_state({})
     config = {
         "chainId": 1,
@@ -524,7 +524,7 @@ def test_blob_base_fee_is_for_child_of_head(
 
 
 def test_blob_base_fee_before_cancun() -> None:
-    """Before Cancun the RPC returns zero, like the corresponding fee history entry."""
+    """Before Cancun, `eth_blobBaseFee` returns 0, as the last entry of the fee history does."""
     state = genesis_state({})
     head = ("paris", synthetic_genesis("paris", state))
     chain = ReplayChain(
@@ -633,7 +633,7 @@ def test_blob_base_fee_reserve_price_from_osaka(base_fee: int, next_excess_blobs
     assert blob_fee is not None
     # The Osaka schedule keeps the target of 6 blobs and the update fraction of Prague.
     head_fee = _fake_exponential(1, 80 * GAS_PER_BLOB, 5007716)
-    # The reserve price holds when a blob's execution cost of 2^13 gas exceeds its blob fee.
+    # The reserve price holds when 2^13 gas at the base fee costs more than a blob at the blob fee.
     assert (2**13 * base_fee > GAS_PER_BLOB * head_fee) == (next_excess_blobs == 80)
     expected = _fake_exponential(1, next_excess_blobs * GAS_PER_BLOB, 5007716)
     assert _result_of(json.loads(blob_fee)) == hex(expected)
