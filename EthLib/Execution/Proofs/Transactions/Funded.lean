@@ -45,7 +45,7 @@ private theorem buyGas_ok {env : BlockEnvironment fork} {state : TransactionStat
   | error e =>
     exfalso
     unfold buyGas at hb
-    rw [paidBaseFee_empty] at hb
+    rw [paidBaseFee_empty, paidBlobGasPrice_empty] at hb
     obtain ⟨mid, hmid⟩ := State.TransactionState.incrementNonce_isOk fork state sender
     simp only [hmid, bind, Except.bind] at hb
     have hf := State.TransactionState.modifyState_eq_error.mp hb

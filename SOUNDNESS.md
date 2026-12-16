@@ -9271,7 +9271,7 @@ A call of type 3 or 4 needs a recipient (`exists_toTransaction_eq_ok_iff`).
 That lemma says when the request makes a transaction, not whether the transaction then succeeds.
 The execution core takes four exceptions of a simulated block as optional overrides, whose defaults leave a real block unchanged.
 They are a sender given in place of the signature, the precompile that a call to each address runs, a base fee per blob gas that the block sets, and rules of a transaction that the simulation lifts.
-The lifted rules are the nonce check, the caps at `2^24` of EIP-7825 and EIP-8037, the cap of EIP-8037 at `2^32 - 1` on the gas limit, and the base fee of a transaction whose fee cap is 0.
+The lifted rules are the nonce check, the caps at `2^24` of EIP-7825 and EIP-8037, the cap of EIP-8037 at `2^32 - 1` on the gas limit, and the fee for gas or blob gas when its cap is 0.
 A known sender that the signature names, and that passes the rule on its code, gives the same check of the transaction (`checkInclusion_of_knownSender`, `Proofs/Transactions/Overrides.lean`).
 With the default map, a call runs the precompile at the address of its code (`precompileAddress_of_default`).
 A move leaves the addresses that are warm at the start of a transaction unchanged, as the notes say.
@@ -9285,6 +9285,10 @@ Unless that rule is lifted, a transaction pays for its gas at the base fee of it
 Once it is, a transaction whose fee cap is 0 pays at a base fee of 0 (`paidBaseFee_of_zeroFee`).
 The check of the base fee, the purchase of the gas and the settlement read that base fee, by definition.
 The base fee of the block, which BASEFEE reads, stays unchanged, since the block environment is not modified.
+The [simulation notes](https://github.com/ethereum/execution-apis/blob/a789e71ea2d0405d535fa3117fbc848ddf19d574/docs-api/docs/ethsimulatev1-notes.mdx#L23) compute the blob price of the block in both modes.
+Without validation, an omitted or zero blob fee cap waives the fee, not the block price that BLOBBASEFEE reads ([the fee rule](https://github.com/ethereum/execution-apis/blob/a789e71ea2d0405d535fa3117fbc848ddf19d574/docs-api/docs/ethsimulatev1-notes.mdx#L41), `paidBlobGasPrice_of_zeroFee`).
+A positive blob fee cap uses the block price for the cap check and payment (`paidBlobGasPrice_of_nonzeroCap`).
+The price paid in a real block is unchanged (`paidBlobGasPrice_empty`).
 
 Block times strictly increase, and a block without a time comes a block time after the block before it, as the notes and the [schema of the time](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml#L116-L119) say.
 The block time is 12 seconds by default, that of Mainnet.
@@ -9310,12 +9314,12 @@ The simulated blocks run through the body of a real block (`simulateBlocks`, `Ex
 A simulated block differs from a real one in these places:
 
 - its header takes the defaults of the notes and the overrides of the request, and is not checked against its parent;
-- without validation, its base fee and its base fee per blob gas are 0, unless the request sets them;
+- without validation, its base fee per gas is 0 unless the request sets it;
 - each call runs from its given sender with `r`, `s` and `yParity` 0, so it needs no signature and may come from an account with code;
 - no call fails for the code of its sender (`applyTransactions_ne_senderNotEoa`), and the method lists no code for a sender that is not an EOA;
 - the cap at `2^32 - 1` on the gas limit never applies, and without validation the nonce check and the caps at `2^24` of EIP-8037 do not either;
 - without validation, the block access list need not fit the gas limit;
-- without validation, a call whose fee cap is 0 pays nothing for its gas, apart from its blob gas, even below a base fee that the request sets;
+- without validation, a call with a fee cap of 0 pays nothing for that gas or blob gas;
 - the overrides of the accounts change the state before the block, and are not in its access list;
 - code that the overrides set at the address of a precompile runs in place of the precompile, as the [state override schema](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml) says;
 - the default gas of a call follows the gas that its block has used, within a global budget of 50,000,000 that each call spends;

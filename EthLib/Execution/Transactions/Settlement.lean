@@ -69,6 +69,11 @@ def Transaction.maxFeePerGas : Transaction → Nat
   | .blob tx => tx.maxFeePerGas.toNat
   | .setCode tx => tx.maxFeePerGas.toNat
 
+/-- The most wei per blob gas that a transaction pays, or 0 for a transaction without blobs. -/
+def Transaction.maxFeePerBlobGas : Transaction → Nat
+  | .blob tx => tx.maxFeePerBlobGas.toNat
+  | _ => 0
+
 /-- The price per gas that a transaction pays, at a base fee per gas of `baseFee`.
 
 [EIP-1559](https://eips.ethereum.org/EIPS/eip-1559#specification) defines it. -/
@@ -104,6 +109,15 @@ A simulation can lower it to 0 for a transaction with a maximum fee per gas of 0
 def paidBaseFee {fork : Fork} (env : BlockEnvironment fork) (tx : Transaction)
     (lifted : LiftedRules := {}) : Nat :=
   if lifted.zeroFee && tx.maxFeePerGas == 0 then 0 else baseFeeOf env
+
+/-- The price at which a transaction pays for its blob gas.
+
+Without validation a simulated transaction with a zero blob fee cap pays nothing.
+
+BLOBBASEFEE still reads the price of the block. -/
+def paidBlobGasPrice {fork : Fork} (env : BlockEnvironment fork) (tx : Transaction)
+    (lifted : LiftedRules := {}) : Nat :=
+  if lifted.zeroFee && tx.maxFeePerBlobGas == 0 then 0 else blobGasPriceOf env
 
 /-! ## The gas of the run -/
 
@@ -326,11 +340,9 @@ def buyGas {fork : Fork} (env : BlockEnvironment fork) (state : TransactionState
     Except StateError TransactionState := do
   -- The fee is the whole gas limit times the price per gas, plus the fee of the blobs.
   --
-  -- The fee of the blobs is their blob gas times the base fee per blob gas, 0 without blobs.
-  --
-  -- A simulation can charge a maximum fee per gas of 0 at a base fee of 0.
+  -- A simulation can waive either fee when its cap is 0.
   let fee := tx.gas.toNat * effectiveGasPrice (paidBaseFee env tx lifted) tx +
-    calculateTotalBlobGas tx * blobGasPriceOf env
+    calculateTotalBlobGas tx * paidBlobGasPrice env tx lifted
   -- The nonce of the sender grows by one.
   let state ← state.incrementNonce fork sender
   -- The balance of the sender loses the fee.

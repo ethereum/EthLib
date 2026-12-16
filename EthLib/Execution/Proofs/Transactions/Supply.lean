@@ -138,7 +138,7 @@ theorem supply_buyGas {env : BlockEnvironment fork} {state state' : State.Transa
       state'.createdAccounts = state.createdAccounts := by
   have hsender := buyGas_sender rfl h
   unfold buyGas at h
-  rw [paidBaseFee_empty] at h
+  rw [paidBaseFee_empty, paidBlobGasPrice_empty] at h
   obtain ⟨mid, hnonce, hfee⟩ := bind_ok_iff.mp h
   have hmid := State.TransactionState.supply_incrementNonce hnonce
   obtain ⟨account, hf, hsum⟩ := State.TransactionState.supply_modifyState hfee

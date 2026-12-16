@@ -4733,6 +4733,12 @@ Not yet released.
   `simulatePayload_blockStateCalls_ne_nil` (new, `Execution/Proofs/Rpc/Simulate.lean`) states that an accepted request has at least one block.
   No existing statement changes.
 
+- In `eth_simulateV1`, `BLOBBASEFEE` sees the block's computed or overridden blob price even when validation is off.
+  With validation off, a call with no blob fee cap or a cap of zero pays no blob fee.
+  A positive cap must cover the block price, and the call pays that price.
+  Tests that expect `BLOBBASEFEE` to return zero must use the block price or set the blob price to zero explicitly.
+  Production block execution charges the same fees as before.
+
 - The execution RPC serves `eth_blobBaseFee`, the base fee per blob gas of the block after the latest one ([#6395](https://github.com/ethereum/EthLib/pull/6395)).
   It takes the fork and the blob schedule at the next block number and at the time of the latest block, and gives 0 when that fork is before Dencun.
   In Lean, `dispatchMethod_unknown` requires the method name to differ from `eth_blobBaseFee`.
