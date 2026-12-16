@@ -9375,7 +9375,8 @@ The lookup returns its receipt object even when other transactions in that block
 Its logs are the log objects of the block that name its transaction, so `eth_getLogs` gives each of them the same `logIndex` (`transactionReceipt_logs`).
 
 The [receipt of a frame transaction](https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#receipt-encoding) has a status for each frame and none for the transaction.
-EthLib returns `-32603` for its receipt object (`transactionReceipt_of_frame`) and for the full list of receipt objects of a block that contains one.
+EthLib returns `-32603` for its receipt object (`transactionReceipt_of_frame`).
+The request for the full list of receipt objects of a block that contains one fails (`exists_receiptInfos_eq_ok_iff`).
 In a valid view, the lookup of a frame transaction in a canonical block after the lowest always fails this way (`Valid.transactionReceipt_of_frame`).
 When the full list exists, it has one object per receipt, in order (`receiptInfos_eq_ok`).
 The logs are numbered from zero across the block (`logIndex_receiptInfos`).
@@ -9434,7 +9435,9 @@ A block hash reads the one block of that hash (`filterBlocks_hash`).
 The node reads the logs of the stored receipts in block order, then in their order in each block (`getLogs_eq_ok`).
 A frame transaction contributes the logs of its frames in frame order.
 Each log object carries its block hash, transaction hash and transaction index, and the logs are numbered across the block before filtering (`receiptLogs_eq_ok`).
+The log objects that name a transaction are exactly the logs of its receipt, numbered after those of the earlier receipts (`receiptLogs_filter`).
 Only blocks with a matching log need transaction hashes.
+When every block that the filter reads has log objects, the answer is their selected ones (`getLogs_eq_receiptLogs`).
 When the method fails after its blocks resolve, the error comes from building log objects for such a block (`getLogs_eq_error`).
 
 Every returned log matches the filter and is a log object of a block that the filter reads, from the stored receipt at its transaction index (`getLogs_sound`).

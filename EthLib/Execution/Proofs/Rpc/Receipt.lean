@@ -393,6 +393,28 @@ private theorem receiptLogsFrom_filter {r : BlockRecord} :
       rw [show index + 1 + k = index + (k + 1) by omega] at heq
       simpa [Nat.add_assoc] using heq
 
+/-- The log objects that name a transaction are the logs of its receipt, in order.
+
+They are numbered after the logs of the earlier receipts, frame receipts included. -/
+theorem receiptLogs_filter {r : BlockRecord} {logs : List LogInfo} {k : Nat} {tx : Transaction}
+    {receipt : Receipt r.fork} (h : r.receiptLogs = .ok logs)
+    (htx : r.block.transactions[k]? = some tx) (hr : r.receipts[k]?.map Prod.snd = some receipt) :
+    ∃ hash, transactionHash tx = .ok hash ∧
+      logs.filter (·.transactionIndex == k) = r.logInfos k (r.logsBefore k) hash receipt.logs := by
+  unfold receiptLogs at h
+  split at h
+  · rename_i hlen
+    obtain ⟨⟨tag, stored⟩, hp, hs⟩ := Option.map_eq_some_iff.mp hr
+    cases hs
+    have hpair : (r.block.transactions.zip (r.receipts.map (·.2)))[k]? = some (tx, stored) := by
+      simp [List.getElem?_zip_eq_some, htx, hp]
+    obtain ⟨hash, hh, hfilter⟩ := receiptLogsFrom_filter h hpair
+    rw [Nat.zero_add, Nat.zero_add, List.map_snd_zip (by simp [hlen])] at hfilter
+    refine ⟨hash, hh, ?_⟩
+    rw [hfilter]
+    simp [logsBefore, List.map_take, Function.comp_def]
+  · cases h
+
 /-- When each transaction has a hash, the logs of the paired receipts have objects. -/
 private theorem exists_receiptLogsFrom {r : BlockRecord} (index firstLog : Nat)
     (pairs : List (Transaction × Receipt r.fork))
@@ -654,31 +676,23 @@ theorem transactionReceipt_of_receiptInfos {v : ChainView} {hash : Hash32} {r : 
   exact ⟨infos[index], List.getElem?_eq_getElem hk, by
     simp only [transactionReceipt, hf, hl, ↓reduceIte, hp, hi, map_ok]⟩
 
-/-- The logs of a receipt object are the logs of the block that name its transaction.
+/-- The logs of a receipt object are the log objects of its block that name its transaction.
 
-So both methods give each log the same index, even in a block with frame transactions. -/
+Those are the log objects that `eth_getLogs` filters, so both methods number each log alike. -/
 theorem transactionReceipt_logs {v : ChainView} {hash : Hash32} {r : BlockRecord}
     {tx : Transaction} {index : Nat} {logs : List LogInfo} {info : ReceiptInfo}
     (hf : v.findTransaction hash = some (r, tx, index)) (hl : r.receiptLogs = .ok logs)
     (h : v.transactionReceipt hash = .ok (some info)) :
     info.logs = logs.filter (·.transactionIndex == index) := by
-  obtain ⟨r', tx', index', hf', hlen, receipt, hr, hi⟩ := transactionReceipt_eq_ok h
+  obtain ⟨r', tx', index', hf', -, receipt, hr, hi⟩ := transactionReceipt_eq_ok h
   rw [hf] at hf'
   obtain ⟨rfl, rfl, rfl⟩ := by simpa using hf'
   obtain ⟨-, hget, -⟩ := findTransaction_some hf
   obtain ⟨hash', hh', hlogs⟩ := BlockRecord.receiptInfo_logs hi
-  simp only [BlockRecord.receiptLogs, hlen, ↓reduceIte] at hl
-  obtain ⟨⟨tag, stored⟩, hp, hs⟩ := Option.map_eq_some_iff.mp hr
-  cases hs
-  have hpair : (r.block.transactions.zip (r.receipts.map (·.2)))[index]? = some (tx, stored) := by
-    simp [List.getElem?_zip_eq_some, hget, hp]
-  obtain ⟨hash'', hh'', hfilter⟩ := BlockRecord.receiptLogsFrom_filter hl hpair
+  obtain ⟨hash'', hh'', hfilter⟩ := BlockRecord.receiptLogs_filter hl hget hr
   rw [hh'] at hh''
   cases hh''
-  -- Both count the logs of the receipts before the transaction.
-  rw [Nat.zero_add, Nat.zero_add] at hfilter
-  rw [hlogs, hfilter, List.map_snd_zip (by simp [hlen])]
-  simp [BlockRecord.logsBefore, List.map_take, Function.comp_def]
+  rw [hlogs, hfilter]
 
 /-- The lookup of a transaction whose stored receipt is a frame receipt fails with -32603. -/
 theorem transactionReceipt_of_frame {v : ChainView} {hash : Hash32} {r : BlockRecord}
@@ -725,7 +739,7 @@ theorem Valid.cumulativeGasUsed_receipts {v : ChainView} {checkSeal : Bool}
 
 /-- In a valid view, take a canonical block after the lowest.
 
-Its base fee is at most the maximum fee of each of its transactions. -/
+Its base fee is at most the maximum fee of each of its regular transactions. -/
 theorem Valid.baseFee_le_maxFeePerGas {v : ChainView} {checkSeal : Bool}
     (hv : v.Valid checkSeal) {i : Nat} (hi : i + 1 < v.canonical.length) :
     ∀ tx ∈ v.canonical[i + 1].block.transactions,
@@ -1000,6 +1014,34 @@ theorem Valid.exists_transactionReceipt {v : ChainView} {checkSeal : Bool}
   obtain ⟨info, hget, hlookup⟩ := transactionReceipt_of_receiptInfos hf h
   exact ⟨infos, info, h, hget, hlookup⟩
 
+/-- In a valid view, the receipt at an index of a block is the one that its transaction appends.
+-/
+private theorem Valid.receipt_step {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
+    {i : Nat} (hi : i + 1 < v.canonical.length) {tx : Transaction} {index : Nat}
+    (htx : v.canonical[i + 1].block.transactions[index]? = some tx) :
+    ∃ (env : Evm.BlockEnvironment v.canonical[i + 1].fork) (before after : BodyOutput _),
+      applyBodyTransaction env index before tx = .ok after ∧
+        ∀ p, after.receipts = before.receipts ++ [p] →
+          v.canonical[i + 1].receipts[index]? = some p := by
+  obtain ⟨hlt, htx⟩ := List.getElem?_eq_some_iff.mp htx
+  obtain ⟨env, body, output, hrun, hr⟩ := hv.receipts_run hi
+  -- Each step appends one receipt and leaves the earlier ones in place.
+  obtain ⟨-, steps⟩ := applyTransactions_steps
+    (fun a b => a.receipts <+: b.receipts) (fun _ => List.prefix_refl _)
+    (fun hab hbc => hab.trans hbc)
+    (fun hstep => by
+      obtain ⟨_, heq, -⟩ := applyBodyTransaction_receipts hstep
+      exact ⟨_, heq.symm⟩) hrun
+  obtain ⟨before, next, hb, hn, rest, hrest⟩ := steps index hlt
+  rw [htx] at hn
+  refine ⟨env, before, next, hn, fun p hnext => ?_⟩
+  -- The transactions before it appended one receipt each.
+  have hlen : before.receipts.length = index := by
+    rw [applyTransactions_receipts_length hb, List.length_take, Nat.min_eq_left (Nat.le_of_lt hlt)]
+  rw [← hr, ← hrest, List.getElem?_append_left (by rw [hnext]; simp [hlen]), hnext,
+    List.getElem?_append_right (Nat.le_of_eq hlen), hlen, Nat.sub_self]
+  rfl
+
 /-- In a valid view, a regular transaction found after the lowest block has a receipt object.
 
 Other transactions in that block may be frame transactions. -/
@@ -1011,27 +1053,12 @@ theorem Valid.exists_transactionReceipt_of_regular {v : ChainView} {checkSeal : 
     ∃ info, v.transactionReceipt hash = .ok (some info) := by
   obtain ⟨-, hget, hhash⟩ := findTransaction_some hf
   have hs := hv.exists_recoverSender hi tx (List.mem_of_getElem? hget) regular
-  obtain ⟨hlt, htx⟩ := List.getElem?_eq_some_iff.mp hget
-  obtain ⟨env, body, output, hrun, hr⟩ := hv.receipts_run hi
-  -- Each step appends one receipt and leaves the earlier ones in place.
-  obtain ⟨-, steps⟩ := applyTransactions_steps
-    (fun a b => a.receipts <+: b.receipts) (fun _ => List.prefix_refl _)
-    (fun hab hbc => hab.trans hbc)
-    (fun hstep => by
-      obtain ⟨_, heq, -⟩ := applyBodyTransaction_receipts hstep
-      exact ⟨_, heq.symm⟩) hrun
-  obtain ⟨before, next, hb, hn, rest, hrest⟩ := steps index hlt
-  rw [htx] at hn
+  obtain ⟨env, before, next, hn, hat⟩ := hv.receipt_step hi hget
   -- The selected transaction appends a regular receipt at its own index.
   obtain ⟨outcome, logs, hnext⟩ :=
     applyTransaction_receipts (applyBodyTransaction_regular hn regular).2
-  have hlen : before.receipts.length = index := by
-    rw [applyTransactions_receipts_length hb, List.length_take, Nat.min_eq_left (Nat.le_of_lt hlt)]
   let receipt := makeReceipt outcome next.cumulativeGasUsed logs
-  have hp : v.canonical[i + 1].receipts[index]? = some (tx.type, receipt) := by
-    rw [← hr, ← hrest, List.getElem?_append_left (by rw [hnext]; simp [hlen]), hnext,
-      List.getElem?_append_right (Nat.le_of_eq hlen), hlen, Nat.sub_self]
-    rfl
+  have hp : v.canonical[i + 1].receipts[index]? = some (tx.type, receipt) := hat _ hnext
   obtain ⟨info, hinfo⟩ := BlockRecord.exists_receiptInfo (r := v.canonical[i + 1]) v.config
     index (v.canonical[i + 1].gasBefore index) (v.canonical[i + 1].logsBefore index)
     receipt rfl hs ⟨hash, hhash⟩
@@ -1048,29 +1075,13 @@ theorem Valid.transactionReceipt_of_frame {v : ChainView} {checkSeal : Bool}
     (hframe : tx.isFrame = true) :
     v.transactionReceipt hash = .error frameReceiptError := by
   obtain ⟨-, hget, -⟩ := findTransaction_some hf
-  obtain ⟨hlt, htx⟩ := List.getElem?_eq_some_iff.mp hget
-  obtain ⟨env, body, output, hrun, hr⟩ := hv.receipts_run hi
-  -- Each step appends one receipt and leaves the earlier ones in place.
-  obtain ⟨-, steps⟩ := applyTransactions_steps
-    (fun a b => a.receipts <+: b.receipts) (fun _ => List.prefix_refl _)
-    (fun hab hbc => hab.trans hbc)
-    (fun hstep => by
-      obtain ⟨_, heq, -⟩ := applyBodyTransaction_receipts hstep
-      exact ⟨_, heq.symm⟩) hrun
-  obtain ⟨before, next, hb, hn, rest, hrest⟩ := steps index hlt
-  rw [htx] at hn
+  obtain ⟨env, before, next, hn, hat⟩ := hv.receipt_step hi hget
   -- The selected transaction appends a frame receipt at its own index.
   rcases applyBodyTransaction_cases hn with ⟨hnf, -⟩ | ⟨frame, rfl, -, happ⟩
   · rw [hnf] at hframe
     cases hframe
   obtain ⟨included, out, -, -, -, -, -, hnext, -⟩ := applyFrameTransaction_eq_ok happ
-  have hlen : before.receipts.length = index := by
-    rw [applyTransactions_receipts_length hb, List.length_take, Nat.min_eq_left (Nat.le_of_lt hlt)]
-  have hp : v.canonical[i + 1].receipts[index]? = some (FrameTransactions.FRAME_TX_TYPE,
-      .frame included.since next.cumulativeGasUsed out.payer out.receipts) := by
-    rw [← hr, ← hrest, List.getElem?_append_left (by rw [hnext]; simp [hlen]), hnext,
-      List.getElem?_append_right (Nat.le_of_eq hlen), hlen, Nat.sub_self]
-    rfl
+  have hp := hat _ hnext
   exact ChainView.transactionReceipt_of_frame hf (hv.length_receipts hi).symm (by rw [hp]; rfl) rfl
 
 end ChainView

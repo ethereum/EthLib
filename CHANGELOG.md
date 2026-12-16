@@ -5428,6 +5428,8 @@ Not yet released.
   `transactionReceipt_logs` (new) proves that the receipt and `eth_getLogs` give each log the same index.
   Pass the successful construction of the full list to `Valid.transactionReceipt_blockReceipts` to compare the two methods, or use `transactionReceipt_of_receiptInfos` (new).
   `getLogs_eq_ok` and `getLogs_eq_error` now use `BlockRecord.receiptLogs` (new), and `getLogs_sound` identifies the log object, the stored receipt and the transaction that produced each log.
+  `receiptLogs_eq_ok`, `receiptLogs_filter` and `receiptLogs_of_receiptInfos` (new) describe those log objects, and `Valid.exists_receiptLogs` (new) builds them.
+  Use `getLogs_eq_receiptLogs` and `getLogs_complete_receiptLogs` (new) for log objects in a mixed block.
   `receiptLogs_eq_ok` and `receiptLogs_of_receiptInfos` (new) describe those log objects, and `Valid.exists_receiptLogs` (new) builds them.
   Use `getLogs_complete_receiptLogs` (new) for log objects in a mixed block.
 - From PQ, Python's `consensus.api_duties` returns the 36-byte leanXMSS key in `pubkey` for attesters, both versions of proposer duties and the payload timeliness committee ([#6476](https://github.com/ethereum/EthLib/pull/6476)).

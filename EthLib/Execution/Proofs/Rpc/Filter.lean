@@ -169,32 +169,44 @@ private theorem filter_logs_eq_nil {f : Filter} {r : BlockRecord} {logs : List L
   rw [hs] at this
   cases this
 
-/-- Reading the logs of just the selected blocks agrees with filtering all receipt objects. -/
-private theorem mapM_filter_selectsIn {f : Filter} {config : ChainConfig} :
-    ∀ {blocks : List BlockRecord} {infos : List (List ReceiptInfo)},
-      blocks.mapM (·.receiptInfos config) = .ok infos →
+/-- Reading the log objects of just the selected blocks keeps every selected log object. -/
+private theorem mapM_filter_selectsIn {f : Filter} :
+    ∀ {blocks : List BlockRecord} {logs : List (List LogInfo)},
+      blocks.mapM BlockRecord.receiptLogs = .ok logs →
       ∃ kept, (blocks.filter f.selectsIn).mapM BlockRecord.receiptLogs = .ok kept ∧
-        kept.flatten.filter (f.selects ·.log) =
-          (infos.flatten.flatMap (·.logs)).filter (f.selects ·.log)
+        kept.flatten.filter (f.selects ·.log) = logs.flatten.filter (f.selects ·.log)
   | [], _, h => by
     simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h
     subst h
     exact ⟨[], rfl, rfl⟩
   | r :: rest, _, h => by
-    obtain ⟨is, others, hr, hrest, rfl⟩ := mapM_cons_ok.mp h
-    have hlogs := BlockRecord.receiptLogs_of_receiptInfos hr
+    obtain ⟨ls, others, hr, hrest, rfl⟩ := mapM_cons_ok.mp h
     obtain ⟨kept, hkept, heq⟩ := mapM_filter_selectsIn (f := f) hrest
     cases hs : f.selectsIn r with
     | true =>
-      refine ⟨is.flatMap (·.logs) :: kept, ?_, ?_⟩
+      refine ⟨ls :: kept, ?_, ?_⟩
       · simp only [List.filter_cons, hs, ↓reduceIte]
-        exact mapM_cons_ok.mpr ⟨_, kept, hlogs, hkept, rfl⟩
-      · simp only [List.flatten_cons, List.flatMap_append, List.filter_append, heq]
+        exact mapM_cons_ok.mpr ⟨_, kept, hr, hkept, rfl⟩
+      · simp only [List.flatten_cons, List.filter_append, heq]
     | false =>
       refine ⟨kept, ?_, ?_⟩
       · simpa only [List.filter_cons, hs, Bool.false_eq_true, ↓reduceIte] using hkept
-      · simp only [List.flatten_cons, List.flatMap_append, List.filter_append,
-          filter_logs_eq_nil hlogs hs, List.nil_append, heq]
+      · simp only [List.flatten_cons, List.filter_append, filter_logs_eq_nil hr hs,
+          List.nil_append, heq]
+
+/-- Blocks with receipt objects have log objects: the logs of those receipt objects. -/
+private theorem mapM_receiptLogs_of_receiptInfos {config : ChainConfig} :
+    ∀ {blocks : List BlockRecord} {infos : List (List ReceiptInfo)},
+      blocks.mapM (·.receiptInfos config) = .ok infos →
+      blocks.mapM BlockRecord.receiptLogs = .ok (infos.map (·.flatMap (·.logs)))
+  | [], _, h => by
+    simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    rfl
+  | r :: rest, _, h => by
+    obtain ⟨is, others, hr, hrest, rfl⟩ := mapM_cons_ok.mp h
+    exact mapM_cons_ok.mpr ⟨_, _, BlockRecord.receiptLogs_of_receiptInfos hr,
+      mapM_receiptLogs_of_receiptInfos hrest, rfl⟩
 
 namespace ChainView
 
@@ -212,13 +224,23 @@ theorem getLogs_eq_ok {v : ChainView} {f : Filter} {logs : List LogInfo}
   obtain ⟨infos, hi, h⟩ := bind_ok_iff.mp h
   exact ⟨blocks, infos, hb, hi, by simpa [pure, Except.pure] using h.symm⟩
 
+/-- When every block that the filter reads has log objects, the answer is their selected ones.
+-/
+theorem getLogs_eq_receiptLogs {v : ChainView} {f : Filter} {blocks : List BlockRecord}
+    {logs : List (List LogInfo)} (hb : v.filterBlocks f.blocks = .ok blocks)
+    (hi : blocks.mapM BlockRecord.receiptLogs = .ok logs) :
+    v.getLogs f = .ok (logs.flatten.filter (f.selects ·.log)) := by
+  obtain ⟨kept, hkept, heq⟩ := mapM_filter_selectsIn (f := f) hi
+  simp only [getLogs, Filter.matchingLogs, hb, hkept, heq, bind, Except.bind, pure, Except.pure]
+
 /-- When every block has receipt objects, filtering their logs gives the same answer. -/
 theorem getLogs_eq {v : ChainView} {f : Filter} {blocks : List BlockRecord}
     {infos : List (List ReceiptInfo)} (hb : v.filterBlocks f.blocks = .ok blocks)
     (hi : blocks.mapM (·.receiptInfos v.config) = .ok infos) :
     v.getLogs f = .ok ((infos.flatten.flatMap (·.logs)).filter (f.selects ·.log)) := by
-  obtain ⟨kept, hkept, heq⟩ := mapM_filter_selectsIn (f := f) hi
-  simp only [getLogs, Filter.matchingLogs, hb, hkept, heq, bind, Except.bind, pure, Except.pure]
+  rw [getLogs_eq_receiptLogs hb (mapM_receiptLogs_of_receiptInfos hi)]
+  simp only [List.flatMap_def, List.map_flatten, List.flatten_flatten, List.map_map]
+  rfl
 
 /-- An error after the blocks resolve comes from a block with a selected log.
 
