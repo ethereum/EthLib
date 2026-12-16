@@ -29,127 +29,14 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {�
 /-! ## The depth of the messages that a step sends -/
 
 omit [LawfulGasMeter Meter] in
-/-- The end of a call instruction sends only a message within the depth limit. -/
-private theorem depth_finishCall {kind : CallKind} {call : CallOperands} {callee : Callee}
-    {subCall newAccount expandBy : Nat} {evm caller : Evm fork Meter} {message : Message fork}
-    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : finishCall kind call callee subCall newAccount expandBy evm =
-      .ok (.child caller message resume)) : message.depth ≤ STACK_DEPTH_LIMIT := by
-  unfold Evm.finishCall finishCallUsing at h
-  split at h
-  · cases h
-  simp only at h
-  split at h
-  · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h
-    cases hc
-  · unfold Evm.genericCall at h
-    split at h
-    · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h
-      cases hc
-    · rename_i within
-      cases h
-      -- The child is one level below the caller frame, which the check bounds.
-      simp only [callMessage]
-      exact Nat.le_of_not_gt within
-
-omit [LawfulGasMeter Meter] in
-/-- A step of a call instruction sends only a message within the depth limit. -/
-private theorem depth_callStep {kind : CallKind} {evm caller : Evm fork Meter}
-    {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : callStep kind evm = .ok (.child caller message resume)) :
-    message.depth ≤ STACK_DEPTH_LIMIT := by
-  rw [Evm.callStep_eq] at h
-  obtain ⟨⟨call, e1⟩, -, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h; cases h
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  rcases keepReads_eq_ok h with h | ⟨_, hc⟩
-  · obtain ⟨⟨callee, e4⟩, -, h⟩ := Base.bind_ok_iff.mp h
-    dsimp only at h
-    rcases keepReads_eq_ok h with h | ⟨_, hc⟩
-    · obtain ⟨⟨subCall, e5⟩, -, h⟩ := Base.bind_ok_iff.mp h
-      exact depth_finishCall h
-    · cases hc
-  · cases hc
-
-omit [LawfulGasMeter Meter] in
-/-- A launch of a creation sends only a message within the depth limit.
-
-The charges between its check of the depth and the message keep the message of the frame. -/
-private theorem depth_launchCreate {evm caller : Evm fork Meter} {value : Base.U256}
-    {initCode : ByteArray} {salt : Option Base.U256} {message : Message fork}
-    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : launchCreate evm value initCode salt = .ok (.child caller message resume)) :
-    message.depth ≤ STACK_DEPTH_LIMIT := by
-  unfold Evm.launchCreate launchCreateUsing at h
-  dsimp only at h
-  split at h
-  · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h
-    cases hc
-  rename_i hcheck
-  obtain ⟨address, -, h⟩ := Base.bind_ok_iff.mp h
-  rcases keepReads_eq_ok h with hr | ⟨_, hc⟩
-  · obtain ⟨e1, h1, hr⟩ := Base.bind_ok_iff.mp hr
-    obtain ⟨e2, h2, hr⟩ := Base.bind_ok_iff.mp hr
-    obtain ⟨state, -, hr⟩ := Base.bind_ok_iff.mp hr
-    split at hr
-    · cases hr
-      -- The two charges keep the message whose depth the launch checked.
-      have c2 : StaticStep
-          (recordAccountRead { evm with returnData := .empty } evm.message.currentTarget) e2 :=
-        ((staticStep_accessAddress _ address).trans (staticStep_recordAccountRead _ address)).trans
-          (.of_sameContext ((chargeStateGas_sameContext h1).trans (chargeGas_sameContext h2)))
-      have m2 : e2.message = evm.message := c2.message
-      dsimp only
-      rw [m2]
-      exact Nat.le_of_not_gt fun hgt => hcheck (.inr (.inr hgt))
-    · obtain ⟨_, -, hr⟩ := Base.bind_ok_iff.mp hr
-      cases hr
-  · cases hc
-
-omit [LawfulGasMeter Meter] in
-/-- A step of CREATE or CREATE2 sends only a message within the depth limit. -/
-private theorem depth_createStep {create2 : Bool} {evm caller : Evm fork Meter}
-    {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : createStep create2 evm = .ok (.child caller message resume)) :
-    message.depth ≤ STACK_DEPTH_LIMIT := by
-  obtain ⟨_, launched⟩ := createStepUsing_run h
-  exact depth_launchCreate launched
-
-omit [LawfulGasMeter Meter] in
-/-- An instruction that may send a message sends only one within the depth limit. -/
-private theorem depth_messageInstruction {op : Op}
-    {run : Evm fork Meter → Except EvmError (StepResult fork Meter)} {evm caller : Evm fork Meter}
-    {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hrun : messageInstruction fork op = some run)
-    (h : run evm = .ok (.child caller message resume)) : message.depth ≤ STACK_DEPTH_LIMIT := by
-  rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
-  · exact depth_callStep h
-  · exact depth_createStep h
-
-omit [LawfulGasMeter Meter] in
 /-- Each message that a successful step sends is within the depth limit.
 
 So the depth check on entry to a message that a step sends never fails. -/
 theorem depth_le_of_step_eq_child {evm caller : Evm fork Meter} {message : Message fork}
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : step fork evm = .ok (.child caller message resume)) :
-    message.depth ≤ STACK_DEPTH_LIMIT := by
-  unfold Evm.step Evm.stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · dsimp only at h
-    split at h
-    · cases h
-    · split at h
-      · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h
-        cases hc
-      · split at h
-        · exact depth_messageInstruction (by assumption) h
-        · cases h
-  · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h
-    cases hc
+    message.depth ≤ STACK_DEPTH_LIMIT :=
+  (step_eq_child_bounds h).1
 
 /-! ## A run of a message and of a creation -/
 
