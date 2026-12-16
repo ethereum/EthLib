@@ -12,6 +12,8 @@ Most steps keep the state and the substate up to the records of their reads.
 Only a few writes change more: storage, transient storage, a log, SELFDESTRUCT and a nonce.
 
 A relation that holds of each of these holds of every step, every run and every message.
+
+Each message that a step sends is also within the depth limit, and its caller holds its value.
 -/
 
 @[expose] public section
@@ -679,7 +681,7 @@ private theorem sends_finishCall {kind : CallKind} {call : CallOperands}
   split at h
   · obtain ⟨after, -, rfl⟩ := Base.map_ok_iff.mp h
     trivial
-  -- CALL and CALLCODE send a message only when the caller holds the value.
+  -- A call sends a message only when the current account holds the value of the call.
   · rename_i hfunds
     refine Sends.lift pre ?_
     unfold Evm.genericCall at h
@@ -714,7 +716,7 @@ private theorem sends_finishCall {kind : CallKind} {call : CallOperands}
       -- DELEGATECALL moves no value.
       by_cases hk : kind = .delegatecall
       · exact ⟨by simp [hk], depth, by simp [Funded, hk]⟩
-      -- CALL, CALLCODE and STATICCALL move value from the current account, which holds it.
+      -- CALL and CALLCODE move value from the current account, which holds it; STATICCALL moves 0.
       · refine ⟨by simp [hk], depth, fun _ => ?_⟩
         simp only [value_callMessage, caller_callMessage, hk, ↓reduceIte]
         exact BitVec.not_lt.mp hfunds
