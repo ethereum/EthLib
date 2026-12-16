@@ -36,11 +36,15 @@ theorem toNat_withdrawalWei (amount : UInt64) :
   have hle : 2 ^ 64 * GWEI_TO_WEI ≤ 2 ^ 256 := by decide
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le hlt hle)]
 
-/-- The wei of a list with one more withdrawal in front. -/
+/-- The wei that a list gives an address, split into its first withdrawal and the rest. -/
 theorem withdrawnTo_cons (w : Withdrawal) (rest : List Withdrawal) (address : Address) :
+    -- Left: the wei that the whole list gives the address.
     withdrawnTo (w :: rest) address =
+      -- Right: the amount of the first withdrawal in wei, if it pays this address, else 0.
       (if w.address = address then w.amount.toNat * GWEI_TO_WEI else 0) +
+        -- Plus the wei that the rest of the list gives the address.
         withdrawnTo rest address := by
+  -- Whether the first withdrawal pays the address decides if its amount joins the sum.
   by_cases hsame : w.address = address <;>
     simp [withdrawnTo, hsame, Nat.add_mul]
 
@@ -58,17 +62,20 @@ private theorem withdrawnTo_eq_sum (withdrawals : List Withdrawal) (address : Ad
         toNat_withdrawalWei]
     · simp [hsame]
 
-/-- After the withdrawals of a block, each account holds its balance plus its withdrawn wei.
-
-Its nonce and its code hash stay the same, and an address with no withdrawal keeps its balance. -/
+/-- After successful withdrawals, each account gains its wei and keeps its nonce and code hash. -/
 theorem getAccount_processWithdrawals {fork : Fork} {block block' : BlockState}
-    {withdrawals : List Withdrawal} (h : processWithdrawals fork block withdrawals = .ok block')
+    {withdrawals : List Withdrawal}
+    -- The withdrawals succeed, from the block state `block` to `block'`.
+    (h : processWithdrawals fork block withdrawals = .ok block')
     (address : Address) :
+    -- The balance afterwards is the balance before plus the wei withdrawn to the address.
     ((TransactionState.ofBlock block').getAccount address).balance.toNat =
         ((TransactionState.ofBlock block).getAccount address).balance.toNat +
           withdrawnTo withdrawals address ∧
+      -- The nonce stays the same.
       ((TransactionState.ofBlock block').getAccount address).nonce =
         ((TransactionState.ofBlock block).getAccount address).nonce ∧
+      -- The code hash stays the same.
       ((TransactionState.ofBlock block').getAccount address).codeHash =
         ((TransactionState.ofBlock block).getAccount address).codeHash := by
   simp only [processWithdrawals, withdrawalState, bind, Except.bind, pure, Except.pure] at h
@@ -80,12 +87,12 @@ theorem getAccount_processWithdrawals {fork : Fork} {block block' : BlockState}
     rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock, withdrawnTo_eq_sum]
     exact TransactionState.getAccount_foldlM_createEther _ _ withdrawals htx address
 
-/-- The withdrawals of a block succeed exactly when each balance stays below `2^256`.
-
-The balance of an address counts every wei that the withdrawals give it. -/
+/-- The withdrawals of a block succeed exactly when each balance stays below `2^256`. -/
 theorem processWithdrawals_isOk_iff {fork : Fork} {block : BlockState}
     {withdrawals : List Withdrawal} :
+    -- Left: the withdrawals succeed.
     (∃ block', processWithdrawals fork block withdrawals = .ok block') ↔
+      -- Right: at every address, the balance plus all the wei withdrawn to it is below `2^256`.
       ∀ address, ((TransactionState.ofBlock block).getAccount address).balance.toNat +
         withdrawnTo withdrawals address < 2 ^ 256 := by
   simp only [withdrawnTo_eq_sum]
@@ -97,8 +104,11 @@ theorem processWithdrawals_isOk_iff {fork : Fork} {block : BlockState}
 /-- A failure reports an address whose balance with all its withdrawals reaches `2^256`. -/
 theorem balanceOverflow_of_processWithdrawals_eq_error {fork : Fork} {block : BlockState}
     {withdrawals : List Withdrawal} {error : StateError}
+    -- The withdrawals fail with `error`.
     (h : processWithdrawals fork block withdrawals = .error error) :
+    -- The error is a balance overflow, and names an address.
     ∃ address, error = .balanceOverflow address ∧
+      -- At that address, the balance plus all the wei withdrawn to it reaches `2^256`.
       2 ^ 256 ≤ ((TransactionState.ofBlock block).getAccount address).balance.toNat +
         withdrawnTo withdrawals address := by
   simp only [processWithdrawals, withdrawalState, bind, Except.bind, pure, Except.pure] at h
@@ -109,13 +119,14 @@ theorem balanceOverflow_of_processWithdrawals_eq_error {fork : Fork} {block : Bl
     exact TransactionState.error_foldlM_createEther _ _ withdrawals hfold
   · cases h
 
-/-- When the withdrawals succeed and give an address no wei, it reads the same account afterwards.
-
-A missing account reads as the empty account. -/
+/-- When the withdrawals succeed, an address that they give no wei reads the same account. -/
 theorem getAccount_processWithdrawals_of_withdrawnTo_eq_zero {fork : Fork}
     {block block' : BlockState} {withdrawals : List Withdrawal} {address : Address}
+    -- The withdrawals succeed.
     (h : processWithdrawals fork block withdrawals = .ok block')
+    -- They give the address 0 wei: no withdrawal names it, or each one that does has amount 0.
     (hzero : withdrawnTo withdrawals address = 0) :
+    -- The account read there is the same, where a missing account reads as the empty one.
     (TransactionState.ofBlock block').getAccount address =
       (TransactionState.ofBlock block).getAccount address := by
   obtain ⟨hbalance, hnonce, hcode⟩ := getAccount_processWithdrawals h address
@@ -129,8 +140,11 @@ theorem getAccount_processWithdrawals_of_withdrawnTo_eq_zero {fork : Fork}
 /-- Successful withdrawals keep the account, or its absence, at every address that none names. -/
 theorem getAccountOptional_processWithdrawals_of_not_mem {fork : Fork}
     {block block' : BlockState} {withdrawals : List Withdrawal} {address : Address}
+    -- The withdrawals succeed.
     (h : processWithdrawals fork block withdrawals = .ok block')
+    -- No withdrawal names the address.
     (hnot : address ∉ withdrawals.map (·.address)) :
+    -- The account there, or its absence, is the same afterwards.
     (TransactionState.ofBlock block').getAccountOptional address =
       (TransactionState.ofBlock block).getAccountOptional address := by
   simp only [processWithdrawals, withdrawalState, bind, Except.bind, pure, Except.pure] at h
@@ -143,12 +157,19 @@ theorem getAccountOptional_processWithdrawals_of_not_mem {fork : Fork}
       hfold
 
 /-- From Paris, a recipient has an account afterwards exactly when it was nonempty or gets wei. -/
-theorem accountExists_processWithdrawals_iff_of_mem {fork : Fork} (hfork : fork ≥ .paris)
+theorem accountExists_processWithdrawals_iff_of_mem {fork : Fork}
+    -- From Paris, where EIP-7523 deletes at once an account that a change leaves empty.
+    (hfork : fork ≥ .paris)
     {block block' : BlockState} {withdrawals : List Withdrawal} {address : Address}
+    -- The withdrawals succeed.
     (h : processWithdrawals fork block withdrawals = .ok block')
+    -- Some withdrawal names the address.
     (hmem : address ∈ withdrawals.map (·.address)) :
+    -- Left: the address has an account afterwards.
     (TransactionState.ofBlock block').accountExists address = true ↔
+      -- Right: its account before was not the empty one,
       (TransactionState.ofBlock block).getAccount address ≠ EMPTY_ACCOUNT ∨
+        -- or the withdrawals give it some wei.
         0 < withdrawnTo withdrawals address := by
   -- No empty account is left at the recipient.
   have hpruned : (TransactionState.ofBlock block').accountExistsAndIsEmpty address = false := by
