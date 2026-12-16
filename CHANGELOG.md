@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- A validator can account for leanXMSS leaves it used before its first duty, including a registration proof of possession.
+  In Lean, `XmssSigning.Room.nodup_append_leaves` shows that the new assignments do not repeat any leaf in the supplied history.
+  The earlier leaves must be distinct and below the starting counter.
+  The duties must be distinct and fit in the remaining leaves.
+  For one signature per duty, `XmssSigning.Room.nodup_append_signature_leaves` gives the same guarantee for the encoded indices if the signer writes the requested index.
+  Both theorems are new in `Consensus/Proofs/XmssDutySignatures.lean`.
+
 - In Lean on the PQ branch, the leanSPHINCS verifier of EIP-8141 never asks for a random draw or the inverse permutation ([#6404](https://github.com/ethereum/EthLib/pull/6404), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `allQueriesSatisfy_verify` (new, `Cryptography/Proofs/LeanSphincs.lean`) proves this for every public key, message and signature, including malformed inputs.
   `simulateQ_verify_eq_of_forward_eq` (new, same file) proves that two oracles in the same lawful monad give the same verification result if they agree on forward queries.
