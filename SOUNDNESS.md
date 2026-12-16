@@ -13157,7 +13157,7 @@ VCVio defines the oracle computations and probabilities in which the security ga
 The proofs below import it, directly or through another file.
 A directory is listed when at least one file under it imports VCVio, or when the file of the same name beside it does.
 So a listed directory can hold files that do not import VCVio.
-A file can also reach VCVio through another package, such as leanVM's statement package, and is then not listed.
+A file can also reach VCVio through another package, such as lean-sphincs, and is then not listed.
 The files named `Proofs.lean` are roots that gather the proofs of a domain, so they are not listed.
 
 <!-- generated: vcvio-users -->

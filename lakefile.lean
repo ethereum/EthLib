@@ -49,7 +49,7 @@ require PolyFun from git "https://github.com/Verified-zkEVM/PolyFun" @
 --
 -- The pinned statement package uses Lean core and Std, without Mathlib or VCVio.
 --
--- Only a property module or a `LeanVMExports` export may import it, as the layer check requires.
+-- Only a property module or the leanXMSS export may import it, as the layer check requires.
 --
 -- The package turns warnings into errors, also as a dependency.
 require statement from git "https://github.com/leanEthereum/leanVM" @
@@ -60,6 +60,10 @@ require statement from git "https://github.com/leanEthereum/leanVM" @
 -- Only a module of the properties may import it, and only its module of the codecs.
 --
 -- It requires `statement` and `common` by paths inside its own clone of leanVM.
+--
+-- It turns warnings into errors, also as a dependency.
+--
+-- So a bump of Mathlib or of the Lean toolchain must also build its module of the codecs.
 --
 -- Lake keeps one copy of each package, which may come from either clone.
 --
