@@ -150,6 +150,12 @@ theorem RebuildState.of_sameWrites {block : BlockState} {tx tx' : TransactionSta
     (hc : tx'.createdAccounts = tx.createdAccounts) : RebuildState block tx' :=
   valid.of_sameWrites_of_created h hp fun address hmem => valid.created address (hc ▸ hmem)
 
+/-- Adding reads keeps the rebuild property. -/
+private theorem RebuildState.of_readsMore {block : BlockState} {tx tx' : TransactionState}
+    (valid : RebuildState block tx) (h : tx.ReadsMore tx') : RebuildState block tx' := by
+  rw [h.rest]
+  exact valid.of_sameWrites (SameWrites.withReadsOf _ _) rfl rfl
+
 /-- Restoring a snapshot keeps the rebuild property that both states have. -/
 theorem RebuildState.restoreTxState {block : BlockState} {tx snapshot : TransactionState}
     (vsnap : RebuildState block snapshot) (vtx : RebuildState block tx) :
@@ -681,19 +687,17 @@ theorem RebuildState.rollbackOnError {block : BlockState} {snapshot : Transactio
 
 /-! ## Steps of an EVM frame -/
 
-/-- Adding reads keeps the rebuild property. -/
-private theorem RebuildState.of_readsMore {block : BlockState} {tx tx' : TransactionState}
-    (valid : RebuildState block tx) (h : tx.ReadsMore tx') : RebuildState block tx' := by
-  rw [h.rest]
-  exact valid.of_sameWrites (SameWrites.withReadsOf _ _) rfl rfl
+/-- A step keeps the rebuild property and a nonce or code at the current target.
 
-/-- A step keeps the rebuild property and a nonce or code at the current target. -/
+It needs the first frame to have both. -/
 private def RebuildStep (block : BlockState) (a b : Evm fork Meter) : Prop :=
   RebuildState block a.state ∧ HasNonceOrCode a.state a.message.currentTarget →
     RebuildState block b.state ∧ HasNonceOrCode b.state b.message.currentTarget
 
-/-- Each write of a frame keeps the rebuild property and a nonce or code at its target. -/
-private theorem frameStepRules_rebuild (block : BlockState) :
+/-- Each step rule keeps the rebuild property and a nonce or code at the current target.
+
+It needs the first frame to have both. -/
+private theorem frameStepRules_rebuildStep (block : BlockState) :
     FrameStepRules fork (RebuildStep (Meter := Meter) block) where
   trans hab hbc ha := hbc (hab ha)
   static h ha := by
@@ -713,7 +717,7 @@ private theorem frameStepRules_rebuild (block : BlockState) :
 /-- SELFDESTRUCT keeps the rebuild property and a nonce or code at the current target. -/
 private theorem rebuildStep_selfdestructStep {block : BlockState} {evm after : Evm fork Meter}
     (h : selfdestructStep fork evm = .ok after) : RebuildStep block evm after := by
-  refine (frameStepRules_rebuild block).selfdestructStep ?_ h
+  refine (frameStepRules_rebuildStep block).selfdestructStep ?_ h
   intro evm after beneficiary refund finished
   obtain ⟨run, rfl⟩ := finishSelfdestruct_steps finished
   rintro ⟨valid, hcur⟩
@@ -873,12 +877,13 @@ private theorem rebuild_step_child {block : BlockState} {evm : Evm fork Meter}
     StepResult.Keeps (RebuildFrame block)
       (ChildRelByKind (RebuildCall block) (RebuildCreate block)) evm result := by
   have kstep := keepsNonceOrCodeFrame_step h
-  -- The rebuild half of the step, from a frame with the invariant.
+  -- A frame with no code stops at once and keeps its state.
   by_cases empty : evm.code.size = 0
   · rw [step_of_size_le (by omega)] at h
     cases h
     exact ⟨kstep, fun ia => ia.1⟩
-  have rstep := (frameStepRules_rebuild block).step
+  -- A frame with code has a nonce or code at its target, so the step rules give the rebuild half.
+  have rstep := (frameStepRules_rebuildStep block).step
     (C := fun caller _ child => RebuildStep block caller (incorporateChild fork caller child))
     (fun hc => hc) h
   rcases rstep with ⟨-, after, rfl, hsd⟩ | ⟨-, rstep⟩
