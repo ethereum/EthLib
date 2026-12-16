@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, each e2store record ends, after its 8-byte header and its data, at or before the start of every later record ([#6429](https://github.com/ethereum/EthLib/pull/6429)).
+  `end_le_of_recordStarts_zip` (new, `Serialization/Proofs/E2store.lean`) states it, so the records of an encoded file do not overlap.
+  `lt_of_recordStarts_zip` now follows from it.
+  No existing statement changes.
+
 - In Lean, two yamux frame errors with one code come from one constructor ([#6421](https://github.com/ethereum/EthLib/pull/6421)).
   `YamuxError.code_injective` (new, `Networking/Proofs/Libp2p/Yamux.lean`) states it, as the header of that module already claimed.
   No existing statement changes.
