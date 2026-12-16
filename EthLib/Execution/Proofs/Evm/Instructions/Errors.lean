@@ -23,33 +23,33 @@ open EthLib.Base (ErrorsMeet Fork U256)
 
 variable {fork : Fork} {Meter : Type}
 
-/-- A pop fails only with a stack underflow. -/
-theorem aborts_eq_false_of_popWord (evm : Evm fork Meter) :
+/-- A pop cannot abort the execution. -/
+theorem errorsMeet_popWord (evm : Evm fork Meter) :
     ErrorsMeet (·.aborts = false) (popWord evm) := by
   refine ErrorsMeet.bind (fun e h => ?_) fun _ _ => ErrorsMeet.pure _
   rw [(Stack.pop_eq_error_iff.mp h).2]
   rfl
 
-/-- A push fails only with a stack overflow. -/
-theorem aborts_eq_false_of_pushWord (evm : Evm fork Meter) (x : U256) :
+/-- A push cannot abort the execution. -/
+theorem errorsMeet_pushWord (evm : Evm fork Meter) (x : U256) :
     ErrorsMeet (·.aborts = false) (pushWord evm x) := by
   refine ErrorsMeet.bind (fun e h => ?_) fun _ _ => ErrorsMeet.pure _
   rw [(Stack.push_eq_error_iff.mp h).2]
   rfl
 
-/-- The pops of the topics of a log fail only with a stack underflow. -/
-theorem aborts_eq_false_of_popTopics (n : Nat) :
+/-- The pops of the topics of a log cannot abort the execution. -/
+theorem errorsMeet_popTopics (n : Nat) :
     ∀ evm : Evm fork Meter, ErrorsMeet (·.aborts = false) (popTopics evm n) := by
   induction n with
   | zero => exact fun _ => ErrorsMeet.pure _
   | succ n ih =>
-    exact fun _ => ErrorsMeet.bind (aborts_eq_false_of_popWord _) fun _ _ =>
+    exact fun _ => ErrorsMeet.bind (errorsMeet_popWord _) fun _ _ =>
       ErrorsMeet.bind (ih _) fun _ _ => ErrorsMeet.pure _
 
 variable [GasMeter Meter]
 
-/-- A check of gas fails only for lack of gas. -/
-theorem aborts_eq_false_of_checkGas (evm : Evm fork Meter) (amount : Nat) :
+/-- A check of gas cannot abort the execution. -/
+theorem errorsMeet_checkGas (evm : Evm fork Meter) (amount : Nat) :
     ErrorsMeet (·.aborts = false) (checkGas evm amount) := by
   unfold checkGas
   split
@@ -58,37 +58,37 @@ theorem aborts_eq_false_of_checkGas (evm : Evm fork Meter) (amount : Nat) :
 
 variable [LawfulGasMeter Meter]
 
-/-- A charge of gas cannot abort the execution. -/
-theorem aborts_eq_false_of_chargeGas (evm : Evm fork Meter) (amount : Nat) :
+/-- With a lawful meter, a charge of gas cannot abort the execution. -/
+theorem errorsMeet_chargeGas (evm : Evm fork Meter) (amount : Nat) :
     ErrorsMeet (·.aborts = false) (chargeGas evm amount) := by
   refine ErrorsMeet.bind (fun e h => ?_) fun _ _ => ErrorsMeet.pure _
   -- A lawful meter fails a charge only for lack of gas.
   rw [LawfulGasMeter.charge_error h]
   rfl
 
-/-- A charge of state gas cannot abort the execution. -/
-theorem aborts_eq_false_of_chargeStateGas (evm : Evm fork Meter) (amount : Nat) :
+/-- With a lawful meter, a charge of state gas cannot abort the execution. -/
+theorem errorsMeet_chargeStateGas (evm : Evm fork Meter) (amount : Nat) :
     ErrorsMeet (·.aborts = false) (chargeStateGas evm amount) := by
   refine ErrorsMeet.bind (fun e h => ?_) fun _ _ => ErrorsMeet.pure _
   rw [LawfulGasMeter.chargeState_error h]
   rfl
 
-/-- A charge of gas and of the growth of memory fails only for lack of gas. -/
-theorem aborts_eq_false_of_chargeGasAndMemory (evm : Evm fork Meter) (cost : Nat)
+/-- With a lawful meter, a charge of gas and of the growth of memory cannot abort the execution. -/
+theorem errorsMeet_chargeGasAndMemory (evm : Evm fork Meter) (cost : Nat)
     (ranges : List (U256 × U256)) :
     ErrorsMeet (·.aborts = false) (chargeGasAndMemory evm cost ranges) :=
-  ErrorsMeet.bind (aborts_eq_false_of_chargeGas _ _) fun _ _ => ErrorsMeet.pure _
+  ErrorsMeet.bind (errorsMeet_chargeGas _ _) fun _ _ => ErrorsMeet.pure _
 
 /-- Check that each part of an instruction can halt only its own frame. -/
 local macro "no_abort" : tactic =>
   `(tactic| repeat' (first
     | exact ErrorsMeet.ok _
     | exact ErrorsMeet.pure _
-    | exact aborts_eq_false_of_popWord _
-    | exact aborts_eq_false_of_pushWord _ _
-    | exact aborts_eq_false_of_chargeGas _ _
-    | exact aborts_eq_false_of_chargeGasAndMemory _ _ _
-    | exact aborts_eq_false_of_popTopics _ _
+    | exact errorsMeet_popWord _
+    | exact errorsMeet_pushWord _ _
+    | exact errorsMeet_chargeGas _ _
+    | exact errorsMeet_chargeGasAndMemory _ _ _
+    | exact errorsMeet_popTopics _ _
     | exact ErrorsMeet.throw rfl
     | exact ErrorsMeet.error rfl
     | refine ErrorsMeet.bind ?_ fun _ _ => ?_
@@ -97,8 +97,8 @@ local macro "no_abort" : tactic =>
 
 variable {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
 
-/-- A stack instruction cannot abort the execution. -/
-theorem aborts_eq_false_of_stackOnlyStep
+/-- With a lawful meter, a stack instruction cannot abort the execution. -/
+theorem errorsMeet_stackOnlyStep
     (hstep : stackOnlyStep fork op = some run) (evm : Evm fork Meter) :
     ErrorsMeet (·.aborts = false) (run evm) := by
   cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hstep
@@ -110,15 +110,15 @@ theorem aborts_eq_false_of_stackOnlyStep
         swapN, dupnStep, swapnStep, exchangeStep]
        no_abort)
 
-/-- A control flow instruction cannot abort the execution. -/
-theorem aborts_eq_false_of_controlFlowStep
+/-- With a lawful meter, a control flow instruction cannot abort the execution. -/
+theorem errorsMeet_controlFlowStep
     (hstep : controlFlowStep op = some run) (evm : Evm fork Meter) :
     ErrorsMeet (·.aborts = false) (run evm) := by
   cases op <;> simp only [controlFlowStep, Option.some.injEq, reduceCtorEq] at hstep <;>
     subst hstep <;> simp only [stopStep, jumpStep, jumpiStep, readFrame, jumpdestStep] <;> no_abort
 
-/-- A memory or input data instruction cannot abort the execution. -/
-theorem aborts_eq_false_of_memoryDataStep
+/-- With a lawful meter, a memory or input data instruction cannot abort the execution. -/
+theorem errorsMeet_memoryDataStep
     (hstep : memoryDataStep op = some run) (evm : Evm fork Meter) :
     ErrorsMeet (·.aborts = false) (run evm) := by
   cases op <;> simp only [memoryDataStep, Option.some.injEq, reduceCtorEq] at hstep <;>
@@ -126,8 +126,8 @@ theorem aborts_eq_false_of_memoryDataStep
     simp only [mloadStep, mstoreStep, mstore8Step, mcopyStep, calldataloadStep, copyToMemory,
       returndatacopyStep, readFrame] <;> no_abort
 
-/-- RETURN or REVERT cannot abort the execution. -/
-theorem aborts_eq_false_of_returnOpStep
+/-- With a lawful meter, RETURN or REVERT cannot abort the execution. -/
+theorem errorsMeet_returnOpStep
     (hstep : returnOpStep fork op = some run) (evm : Evm fork Meter) :
     ErrorsMeet (·.aborts = false) (run evm) := by
   cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hstep
@@ -137,8 +137,8 @@ theorem aborts_eq_false_of_returnOpStep
     | cases hstep
     | (simp only [returnStep, revertStep, haltWithOutput]; no_abort)
 
-/-- A log instruction cannot abort the execution. -/
-theorem aborts_eq_false_of_logOpStep
+/-- With a lawful meter, a log instruction cannot abort the execution. -/
+theorem errorsMeet_logOpStep
     (hstep : logOpStep op = some run) (evm : Evm fork Meter) :
     ErrorsMeet (·.aborts = false) (run evm) := by
   cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hstep
@@ -146,8 +146,8 @@ theorem aborts_eq_false_of_logOpStep
   simp only [logStep]
   no_abort
 
-/-- A transient storage instruction cannot abort the execution. -/
-theorem aborts_eq_false_of_transientStorageStep
+/-- With a lawful meter, a transient storage instruction cannot abort the execution. -/
+theorem errorsMeet_transientStorageStep
     (hstep : transientStorageStep fork op = some run) (evm : Evm fork Meter) :
     ErrorsMeet (·.aborts = false) (run evm) := by
   cases op <;> simp only [transientStorageStep, reduceCtorEq] at hstep <;> split at hstep <;>

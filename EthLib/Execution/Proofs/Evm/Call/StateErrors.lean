@@ -190,12 +190,12 @@ local macro "cls" : tactic =>
   `(tactic| repeat' (first
     | exact Cls.ok _
     | exact Cls.pure _
-    | exact Cls.of_noAbort (aborts_eq_false_of_popWord _)
-    | exact Cls.of_noAbort (aborts_eq_false_of_pushWord _ _)
-    | exact Cls.of_noAbort (aborts_eq_false_of_chargeGas _ _)
-    | exact Cls.of_noAbort (aborts_eq_false_of_chargeStateGas _ _)
-    | exact Cls.of_noAbort (aborts_eq_false_of_chargeGasAndMemory _ _ _)
-    | exact Cls.of_noAbort (aborts_eq_false_of_checkGas _ _)
+    | exact Cls.of_noAbort (errorsMeet_popWord _)
+    | exact Cls.of_noAbort (errorsMeet_pushWord _ _)
+    | exact Cls.of_noAbort (errorsMeet_chargeGas _ _)
+    | exact Cls.of_noAbort (errorsMeet_chargeStateGas _ _)
+    | exact Cls.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _)
+    | exact Cls.of_noAbort (errorsMeet_checkGas _ _)
     | exact cls_accountCode _ _
     | exact cls_incrementNonce _ _
     | exact Cls.mapError_encoding _
@@ -219,9 +219,9 @@ private theorem cls_sstoreStep [LawfulGasMeter Meter] (evm : Evm fork Meter) :
   split at h
   · simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
   rcases Base.bind_eq_error h with h | ⟨⟨k, e1⟩, h1, h⟩
-  · exact Cls.of_noAbort (aborts_eq_false_of_popWord evm) s h
+  · exact Cls.of_noAbort (errorsMeet_popWord evm) s h
   rcases Base.bind_eq_error h with h | ⟨⟨n, e2⟩, h2, h⟩
-  · exact Cls.of_noAbort (aborts_eq_false_of_popWord e1) s h
+  · exact Cls.of_noAbort (errorsMeet_popWord e1) s h
   have c2 : StaticStep evm e2 :=
     .of_sameContext ((popWord_sameContext h1).trans (popWord_sameContext h2))
   dsimp only at h
@@ -232,9 +232,9 @@ private theorem cls_sstoreStep [LawfulGasMeter Meter] (evm : Evm fork Meter) :
     (staticStep_recordStorageRead _ e2.message.currentTarget (Base.U256.toBeBytes k))
   have h := (keepReads_eq_error.mp h).1
   rcases Base.bind_eq_error h with h | ⟨e4, h4, h⟩
-  · exact Cls.of_noAbort (aborts_eq_false_of_chargeGas _ _) s h
+  · exact Cls.of_noAbort (errorsMeet_chargeGas _ _) s h
   rcases Base.bind_eq_error h with h | ⟨e5, h5, h⟩
-  · exact Cls.of_noAbort (aborts_eq_false_of_chargeStateGas _ _) s h
+  · exact Cls.of_noAbort (errorsMeet_chargeStateGas _ _) s h
   have m5 : StaticStep evm e5 :=
     ha.trans (.of_sameContext ((sameContext_refillStateGas _ _).trans
       ((chargeGas_sameContext h4).trans (chargeStateGas_sameContext h5))))
@@ -302,13 +302,13 @@ private theorem cls_selfdestructOpStep [LawfulGasMeter Meter] {op : Op}
   split
   · exact Cls.bind (Cls.throw nofun) fun _ h => by cases h
   dsimp only
-  refine Cls.bind (Cls.of_noAbort (aborts_eq_false_of_popWord _)) fun ⟨word, e1⟩ h1 => ?_
+  refine Cls.bind (Cls.of_noAbort (errorsMeet_popWord _)) fun ⟨word, e1⟩ h1 => ?_
   have c1 : StaticStep evm (accessAddress e1 (Base.toAddressMasked word)).2 :=
     (StaticStep.of_sameContext (popWord_sameContext h1)).trans (staticStep_accessAddress _ _)
-  refine Cls.bind (Cls.of_noAbort (aborts_eq_false_of_checkGas _ _)) fun _ _ => Cls.keepReads ?_
+  refine Cls.bind (Cls.of_noAbort (errorsMeet_checkGas _ _)) fun _ _ => Cls.keepReads ?_
   have c2 := c1.trans (staticStep_recordAccountRead _ (Base.toAddressMasked word))
-  refine Cls.bind (Cls.of_noAbort (aborts_eq_false_of_chargeGas _ _)) fun e3 h3 => ?_
-  refine Cls.bind (Cls.of_noAbort (aborts_eq_false_of_chargeStateGas _ _)) fun e4 h4 => ?_
+  refine Cls.bind (Cls.of_noAbort (errorsMeet_chargeGas _ _)) fun e3 h3 => ?_
+  refine Cls.bind (Cls.of_noAbort (errorsMeet_chargeStateGas _ _)) fun e4 h4 => ?_
   exact cls_finishSelfdestruct (c2.trans (.of_sameContext
     ((chargeGas_sameContext h3).trans (chargeStateGas_sameContext h4)))) _ _
 
@@ -320,13 +320,13 @@ private theorem cls_instruction [LawfulGasMeter Meter] {op : Op}
       (Overflows evm) (run evm) := by
   unfold Evm.instruction at hrun
   rcases orElse_eq_some hrun with hf | hrun
-  · exact Cls.of_noAbort (aborts_eq_false_of_stackOnlyStep hf evm)
+  · exact Cls.of_noAbort (errorsMeet_stackOnlyStep hf evm)
   rcases orElse_eq_some hrun with hf | hrun
-  · exact Cls.of_noAbort (aborts_eq_false_of_controlFlowStep hf evm)
+  · exact Cls.of_noAbort (errorsMeet_controlFlowStep hf evm)
   rcases orElse_eq_some hrun with hf | hrun
-  · exact Cls.of_noAbort (aborts_eq_false_of_memoryDataStep hf evm)
+  · exact Cls.of_noAbort (errorsMeet_memoryDataStep hf evm)
   rcases orElse_eq_some hrun with hf | hrun
-  · exact Cls.of_noAbort (aborts_eq_false_of_returnOpStep hf evm)
+  · exact Cls.of_noAbort (errorsMeet_returnOpStep hf evm)
   rcases orElse_eq_some hrun with hf | hrun
   · exact cls_environmentStep hf evm
   rcases orElse_eq_some hrun with hf | hrun
@@ -334,9 +334,9 @@ private theorem cls_instruction [LawfulGasMeter Meter] {op : Op}
   rcases orElse_eq_some hrun with hf | hrun
   · exact cls_storageStep hf evm
   rcases orElse_eq_some hrun with hf | hrun
-  · exact Cls.of_noAbort (aborts_eq_false_of_transientStorageStep hf evm)
+  · exact Cls.of_noAbort (errorsMeet_transientStorageStep hf evm)
   rcases orElse_eq_some hrun with hf | hf
-  · exact Cls.of_noAbort (aborts_eq_false_of_logOpStep hf evm)
+  · exact Cls.of_noAbort (errorsMeet_logOpStep hf evm)
   · exact cls_selfdestructOpStep hf evm
 
 /-! ## The calls and the creations -/

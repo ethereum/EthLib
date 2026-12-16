@@ -97,12 +97,12 @@ local macro "fine" : tactic =>
   `(tactic| repeat' (first
     | exact ErrorsMeet.ok _
     | exact ErrorsMeet.pure _
-    | exact Fine.of_noAbort (aborts_eq_false_of_popWord _)
-    | exact Fine.of_noAbort (aborts_eq_false_of_pushWord _ _)
-    | exact Fine.of_noAbort (aborts_eq_false_of_chargeGas _ _)
-    | exact Fine.of_noAbort (aborts_eq_false_of_chargeStateGas _ _)
-    | exact Fine.of_noAbort (aborts_eq_false_of_chargeGasAndMemory _ _ _)
-    | exact Fine.of_noAbort (aborts_eq_false_of_checkGas _ _)
+    | exact Fine.of_noAbort (errorsMeet_popWord _)
+    | exact Fine.of_noAbort (errorsMeet_pushWord _ _)
+    | exact Fine.of_noAbort (errorsMeet_chargeGas _ _)
+    | exact Fine.of_noAbort (errorsMeet_chargeStateGas _ _)
+    | exact Fine.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _)
+    | exact Fine.of_noAbort (errorsMeet_checkGas _ _)
     | exact Fine.mapError_state _
     | exact ErrorsMeet.throw trivial
     | exact ErrorsMeet.error trivial
@@ -163,13 +163,13 @@ private theorem fine_instruction [LawfulGasMeter Meter] {op : Op}
     (hwords : WordsFit evm.message.blockEnv evm.message.txEnv) : Fine (run evm) := by
   unfold Evm.instruction at hrun
   rcases orElse_eq_some hrun with hf | hrun
-  · exact Fine.of_noAbort (aborts_eq_false_of_stackOnlyStep hf evm)
+  · exact Fine.of_noAbort (errorsMeet_stackOnlyStep hf evm)
   rcases orElse_eq_some hrun with hf | hrun
-  · exact Fine.of_noAbort (aborts_eq_false_of_controlFlowStep hf evm)
+  · exact Fine.of_noAbort (errorsMeet_controlFlowStep hf evm)
   rcases orElse_eq_some hrun with hf | hrun
-  · exact Fine.of_noAbort (aborts_eq_false_of_memoryDataStep hf evm)
+  · exact Fine.of_noAbort (errorsMeet_memoryDataStep hf evm)
   rcases orElse_eq_some hrun with hf | hrun
-  · exact Fine.of_noAbort (aborts_eq_false_of_returnOpStep hf evm)
+  · exact Fine.of_noAbort (errorsMeet_returnOpStep hf evm)
   rcases orElse_eq_some hrun with hf | hrun
   -- An instruction aborts on a number from its environment that no word holds.
   · exact fine_environmentStep hf hwords
@@ -178,9 +178,9 @@ private theorem fine_instruction [LawfulGasMeter Meter] {op : Op}
   rcases orElse_eq_some hrun with hf | hrun
   · exact fine_storageStep hf evm
   rcases orElse_eq_some hrun with hf | hrun
-  · exact Fine.of_noAbort (aborts_eq_false_of_transientStorageStep hf evm)
+  · exact Fine.of_noAbort (errorsMeet_transientStorageStep hf evm)
   rcases orElse_eq_some hrun with hf | hf
-  · exact Fine.of_noAbort (aborts_eq_false_of_logOpStep hf evm)
+  · exact Fine.of_noAbort (errorsMeet_logOpStep hf evm)
   · exact fine_selfdestructOpStep hf evm
 
 /-! ## The calls and the creations -/
@@ -223,11 +223,11 @@ private theorem fine_createStep [LawfulGasMeter Meter] {create2 : Bool} {evm : E
   dsimp only
   split
   · exact ErrorsMeet.bind (ErrorsMeet.throw trivial) fun _ h => by cases h
-  refine ErrorsMeet.bind (Fine.of_noAbort (aborts_eq_false_of_popWord _)) fun ⟨_, e1⟩ h1 => ?_
-  refine ErrorsMeet.bind (Fine.of_noAbort (aborts_eq_false_of_popWord _)) fun ⟨_, e2⟩ h2 => ?_
-  refine ErrorsMeet.bind (Fine.of_noAbort (aborts_eq_false_of_popWord _)) fun ⟨_, e3⟩ h3 => ?_
+  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e1⟩ h1 => ?_
+  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e2⟩ h2 => ?_
+  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e3⟩ h3 => ?_
   refine ErrorsMeet.bind (by unfold popSalt; fine) fun ⟨_, e4⟩ h4 => ?_
-  refine ErrorsMeet.bind (Fine.of_noAbort (aborts_eq_false_of_chargeGasAndMemory _ _ _))
+  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _))
     fun e5 h5 => ?_
   dsimp only at h2 h3 h4 h5
   have salted : SameContext e3 e4 := by

@@ -67,20 +67,20 @@ theorem NoAbort.map {α β : Type} {x : Except EvmError α} (f : α → β) (hx 
 
 /-- A pop fails only with a stack underflow. -/
 theorem noAbort_popWord (evm : Evm fork Nat) : NoAbort (popWord evm) :=
-  aborts_eq_false_of_popWord evm
+  errorsMeet_popWord evm
 
 /-- A push fails only with a stack overflow. -/
 theorem noAbort_pushWord (evm : Evm fork Nat) (x : U256) : NoAbort (pushWord evm x) :=
-  aborts_eq_false_of_pushWord evm x
+  errorsMeet_pushWord evm x
 
 /-- A charge fails only out of gas. -/
 theorem noAbort_chargeGas (evm : Evm fork Nat) (cost : Nat) : NoAbort (chargeGas evm cost) :=
-  aborts_eq_false_of_chargeGas evm cost
+  errorsMeet_chargeGas evm cost
 
 /-- A charge of gas and of the growth of memory fails only out of gas. -/
 theorem noAbort_chargeGasAndMemory (evm : Evm fork Nat) (cost : Nat)
     (ranges : List (U256 × U256)) : NoAbort (chargeGasAndMemory evm cost ranges) :=
-  aborts_eq_false_of_chargeGasAndMemory evm cost ranges
+  errorsMeet_chargeGasAndMemory evm cost ranges
 
 /-- PUSHn fails only out of gas or of stack. -/
 theorem noAbort_pushN (n : Fin 33) (evm : Evm fork Nat) : NoAbort (pushN n evm) :=
@@ -246,7 +246,7 @@ theorem noAbort_jumpi (evm : Evm fork Nat) : NoAbort (jumpiStep evm) := by
 
 /-- The pops of the topics of a log fail only with a stack underflow. -/
 theorem noAbort_popTopics (n : Nat) : ∀ evm : Evm fork Nat, NoAbort (popTopics evm n) :=
-  aborts_eq_false_of_popTopics n
+  errorsMeet_popTopics n
 
 /-- LOGn fails only out of gas or of stack, or in a static frame. -/
 theorem noAbort_log (n : Nat) (evm : Evm fork Nat) : NoAbort (logStep n evm) := by

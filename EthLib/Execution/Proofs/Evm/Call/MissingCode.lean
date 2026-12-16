@@ -132,12 +132,12 @@ local macro "no_miss" : tactic =>
   `(tactic| repeat' (first
     | exact ErrorsMeet.ok _
     | exact ErrorsMeet.pure _
-    | exact NoMiss.of_noAbort (aborts_eq_false_of_popWord _)
-    | exact NoMiss.of_noAbort (aborts_eq_false_of_pushWord _ _)
-    | exact NoMiss.of_noAbort (aborts_eq_false_of_chargeGas _ _)
-    | exact NoMiss.of_noAbort (aborts_eq_false_of_chargeStateGas _ _)
-    | exact NoMiss.of_noAbort (aborts_eq_false_of_chargeGasAndMemory _ _ _)
-    | exact NoMiss.of_noAbort (aborts_eq_false_of_checkGas _ _)
+    | exact NoMiss.of_noAbort (errorsMeet_popWord _)
+    | exact NoMiss.of_noAbort (errorsMeet_pushWord _ _)
+    | exact NoMiss.of_noAbort (errorsMeet_chargeGas _ _)
+    | exact NoMiss.of_noAbort (errorsMeet_chargeStateGas _ _)
+    | exact NoMiss.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _)
+    | exact NoMiss.of_noAbort (errorsMeet_checkGas _ _)
     | exact ErrorsMeet.throw nofun
     | exact ErrorsMeet.error nofun
     | refine ErrorsMeet.bind ?_ fun _ _ => ?_
@@ -193,8 +193,8 @@ private theorem noMiss_accountCode {evm : Evm fork Meter} (available : HasCodes 
 /-- EXTCODESIZE from a state that holds every code has no missing code. -/
 private theorem noMiss_extcodesizeStep [LawfulGasMeter Meter] {evm : Evm fork Meter}
     (available : HasCodes evm.state) : NoMiss (extcodesizeStep evm) := by
-  refine ErrorsMeet.bind (NoMiss.of_noAbort (aborts_eq_false_of_popWord _)) fun ⟨w, e1⟩ h1 => ?_
-  refine ErrorsMeet.bind (NoMiss.of_noAbort (aborts_eq_false_of_chargeGas _ _)) fun e2 h2 => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_popWord _)) fun ⟨w, e1⟩ h1 => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_chargeGas _ _)) fun e2 h2 => ?_
   refine ErrorsMeet.bind (noMiss_accountCode (hasCodes_static ?_ available) _) fun _ _ => ?_
   · exact (((StaticStep.of_sameContext (popWord_sameContext h1)).trans
       (staticStep_accessAddress e1 _)).trans (.of_sameContext (chargeGas_sameContext h2))).trans
@@ -204,11 +204,11 @@ private theorem noMiss_extcodesizeStep [LawfulGasMeter Meter] {evm : Evm fork Me
 /-- EXTCODECOPY from a state that holds every code has no missing code. -/
 private theorem noMiss_extcodecopyStep [LawfulGasMeter Meter] {evm : Evm fork Meter}
     (available : HasCodes evm.state) : NoMiss (extcodecopyStep evm) := by
-  refine ErrorsMeet.bind (NoMiss.of_noAbort (aborts_eq_false_of_popWord _)) fun ⟨_, e1⟩ h1 => ?_
-  refine ErrorsMeet.bind (NoMiss.of_noAbort (aborts_eq_false_of_popWord _)) fun ⟨_, e2⟩ h2 => ?_
-  refine ErrorsMeet.bind (NoMiss.of_noAbort (aborts_eq_false_of_popWord _)) fun ⟨_, e3⟩ h3 => ?_
-  refine ErrorsMeet.bind (NoMiss.of_noAbort (aborts_eq_false_of_popWord _)) fun ⟨_, e4⟩ h4 => ?_
-  refine ErrorsMeet.bind (NoMiss.of_noAbort (aborts_eq_false_of_chargeGasAndMemory _ _ _))
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e1⟩ h1 => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e2⟩ h2 => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e3⟩ h3 => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e4⟩ h4 => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _))
     fun e5 h5 => ?_
   refine ErrorsMeet.bind (noMiss_accountCode (hasCodes_static ?_ available) _) fun _ _ => ?_
   · exact (((((((StaticStep.of_sameContext (popWord_sameContext h1)).trans
@@ -239,7 +239,7 @@ private theorem noMiss_accessDelegation {evm : Evm fork Meter} (available : HasC
   refine ErrorsMeet.bind (noMiss_accountCode available _) fun code _ => ?_
   dsimp only
   split
-  · refine ErrorsMeet.bind (NoMiss.of_noAbort (aborts_eq_false_of_checkGas _ _)) fun _ _ => ?_
+  · refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_checkGas _ _)) fun _ _ => ?_
     refine ErrorsMeet.bind (noMiss_accountCode (hasCodes_static
       ((staticStep_accessAddress _ _).trans (staticStep_recordAccountRead _ _)) available) _)
       fun _ _ => ErrorsMeet.pure _
@@ -261,13 +261,13 @@ private theorem noMiss_instruction [LawfulGasMeter Meter] {op : Op}
     {evm : Evm fork Meter} (available : HasCodes evm.state) : NoMiss (run evm) := by
   unfold Evm.instruction at hrun
   rcases orElse_eq_some hrun with hf | hrun
-  · exact NoMiss.of_noAbort (aborts_eq_false_of_stackOnlyStep hf evm)
+  · exact NoMiss.of_noAbort (errorsMeet_stackOnlyStep hf evm)
   rcases orElse_eq_some hrun with hf | hrun
-  · exact NoMiss.of_noAbort (aborts_eq_false_of_controlFlowStep hf evm)
+  · exact NoMiss.of_noAbort (errorsMeet_controlFlowStep hf evm)
   rcases orElse_eq_some hrun with hf | hrun
-  · exact NoMiss.of_noAbort (aborts_eq_false_of_memoryDataStep hf evm)
+  · exact NoMiss.of_noAbort (errorsMeet_memoryDataStep hf evm)
   rcases orElse_eq_some hrun with hf | hrun
-  · exact NoMiss.of_noAbort (aborts_eq_false_of_returnOpStep hf evm)
+  · exact NoMiss.of_noAbort (errorsMeet_returnOpStep hf evm)
   rcases orElse_eq_some hrun with hf | hrun
   · exact noMiss_environmentStep hf evm
   rcases orElse_eq_some hrun with hf | hrun
@@ -275,9 +275,9 @@ private theorem noMiss_instruction [LawfulGasMeter Meter] {op : Op}
   rcases orElse_eq_some hrun with hf | hrun
   · exact noMiss_storageStep hf evm
   rcases orElse_eq_some hrun with hf | hrun
-  · exact NoMiss.of_noAbort (aborts_eq_false_of_transientStorageStep hf evm)
+  · exact NoMiss.of_noAbort (errorsMeet_transientStorageStep hf evm)
   rcases orElse_eq_some hrun with hf | hf
-  · exact NoMiss.of_noAbort (aborts_eq_false_of_logOpStep hf evm)
+  · exact NoMiss.of_noAbort (errorsMeet_logOpStep hf evm)
   · exact noMiss_selfdestructOpStep hf evm
 
 /-! ## The calls and the creations -/
@@ -291,7 +291,7 @@ private theorem noMiss_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : 
   dsimp only
   split
   · exact ErrorsMeet.bind (ErrorsMeet.throw nofun) fun _ h => by cases h
-  refine ErrorsMeet.bind (NoMiss.of_noAbort (aborts_eq_false_of_checkGas _ _)) fun _ _ => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_checkGas _ _)) fun _ _ => ?_
   refine NoMiss.keepReads (ErrorsMeet.bind
     (noMiss_accessDelegation (hasCodes_static ?_ available) _ _) fun _ _ => ?_)
   · exact (((staticStep_popCallOperands h1).1.trans (staticStep_accessAddress e1 _)).trans
