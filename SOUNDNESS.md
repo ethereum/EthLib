@@ -3725,6 +3725,11 @@ They follow [Protocol Messages](https://github.com/ethereum/devp2p/blob/9a2eb4d5
 `talkResponse_unknown` states that a TALKREQ for an unknown protocol gets a TALKRESP with its request ID and an empty response, which the source requires.
 `answersRequest_talkResponse` states that this TALKRESP answers the TALKREQ.
 
+`answersRequest_findnode_iff` states that the answers to a FINDNODE are the NODES messages with its request ID.
+`acceptNodes_append` states that after the first NODES answer, later answers fill only the space that `total` and the limit leave.
+`acceptNodes_append_eq_self_iff` states that no later message changes the answers kept for a FINDNODE exactly when their number is the limit or the `total` of the first answer.
+Their `total` bound rests on two EthLib choices: `total` comes from the first answer, and answers past `total` are ignored.
+
 A FINDNODE distance is "a non-negative integer", so EthLib accepts 0, which the text gives a meaning.
 The source leaves one point open: it recommends at most 16 nodes in an answer but fixes no limit on `total`, so the limit is an input.
 

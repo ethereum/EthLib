@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, no later message changes the NODES answers kept for a FINDNODE exactly when their number reaches the limit or the `total` of the first answer ([#6415](https://github.com/ethereum/EthLib/pull/6415)).
+  `acceptNodes_append_eq_self_iff` (new, `Networking/Proofs/Discv5/Exchange.lean`) states this.
+  `acceptNodes_append` (new, same file) shows that after the first NODES answer, later answers fill only the space that `total` and the limit leave.
+  `answersRequest_findnode_iff` (new, same file) states that the answers to a FINDNODE are the NODES messages with its request ID.
+  No existing statement changes.
+
 - In Lean, the upgrade to Fulu fills the proposer lookahead with the proposers that the Electra state draws, in order ([#6416](https://github.com/ethereum/EthLib/pull/6416)).
   `initializeProposerLookahead_eq_ok_iff` (new, `Consensus/Proofs/Proposers.lean`) characterizes the initial lookahead, and `initializeProposerLookahead_getElem?` (new, same file) gives each of its entries.
   `getBeaconProposerIndices_eq_of_eq_of_fork` (new, `Consensus/Proofs/Transition/Totality/ProposerLookahead.lean`) shows that two forks on the same side of Electra and of Gloas draw the same proposers from the same validators and RANDAO mixes.
