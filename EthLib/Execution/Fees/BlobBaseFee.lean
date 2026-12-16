@@ -116,26 +116,33 @@ def getBaseFeePerBlobGas (schedule : BlobSchedule) (excessBlobGas : Nat) : Nat :
 
 /-- The mainnet blob schedule of a fork, from Dencun on.
 
-Sources: [EIP-4844][eip-4844], [EIP-7691][eip-7691], [EIP-8134][eip-8134], [EIP-8135][eip-8135].
+A chain configuration can set others, as [EIP-7892][eip-7892] allows.
 
-[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#parameters
-[eip-7691]: https://eips.ethereum.org/EIPS/eip-7691#parameters
-[eip-8134]: https://eips.ethereum.org/EIPS/eip-8134#bpo1-parameters
-[eip-8135]: https://eips.ethereum.org/EIPS/eip-8135#bpo2-parameters -/
+[eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#blob-schedule-configuration -/
 def blobSchedule (fork : Fork) : Since .dencun fork BlobSchedule := fun _ =>
-  -- EIP-7892 makes the schedule chain configuration, so a chain can set others.
+  -- From BPO2: the parameters of [EIP-8135][eip-8135].
   --
-  -- From BPO2 on, EIP-8135: target 14, max 21, update fraction 11684671.
+  -- The draft EIP-8138 names BPO3 without values, and no EIP sets BPO4, BPO5 or a later fork.
   --
-  -- No EIP gives BPO3, BPO4 or BPO5 other values yet, so they and later forks keep those of BPO2.
+  -- So every fork from BPO2 on keeps these values.
+  --
+  -- [eip-8135]: https://eips.ethereum.org/EIPS/eip-8135#bpo2-parameters
   if fork ≥ .bpo2 then { target := 14, max := 21, baseFeeUpdateFraction := 11684671 }
-  -- At BPO1, EIP-8134: target 10, max 15, update fraction 8346193.
-  else if fork ≥ .bpo1 then { target := 10, max := 15, baseFeeUpdateFraction := 8346193 }
-  -- At Pectra, EIP-7691: target 6, max 9, update fraction 5007716.
+  -- At BPO1: the parameters of [EIP-8134][eip-8134].
   --
-  -- Fusaka keeps those values.
+  -- [eip-8134]: https://eips.ethereum.org/EIPS/eip-8134#bpo1-parameters
+  else if fork ≥ .bpo1 then { target := 10, max := 15, baseFeeUpdateFraction := 8346193 }
+  -- At Pectra and Fusaka: the parameters of [EIP-7691][eip-7691].
+  --
+  -- Fusaka keeps the target, the max and the update fraction of Pectra.
+  --
+  -- [eip-7691]: https://eips.ethereum.org/EIPS/eip-7691#parameters
   else if fork ≥ .pectra then { target := 6, max := 9, baseFeeUpdateFraction := 5007716 }
-  -- At Dencun, EIP-4844: target 3, max 6, update fraction 3338477.
+  -- At Dencun: the parameters of [EIP-4844][eip-4844].
+  --
+  -- The EIP gives the target and the max in blob gas, so each is divided by the `2^17` of a blob.
+  --
+  -- [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#parameters
   else { target := 3, max := 6, baseFeeUpdateFraction := 3338477 }
 
 /-- The blob schedule of a block on a chain from Dencun, by the activations of [EIP-7892][eip-7892].
