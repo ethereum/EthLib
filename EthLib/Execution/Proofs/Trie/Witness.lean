@@ -601,13 +601,8 @@ theorem witnessPathEntries_proofBelow_mem_trieNodes
   obtain ⟨entry, hentry, entryBelow, hentryBelow, hentryMem⟩ :=
     proofBelow_mem_of_mem_exact hash budget hnode hbelow encoded hencoded
   obtain ⟨source, hsource, hsourceEq⟩ := List.mem_map.mp hentry
-  have hsourceBelow : proofBelow hash ((keyPath hash trie.secured source.1).length + 1)
-      obj 0 (keyPath hash trie.secured source.1) = .ok entryBelow := by
-    have hpathEq := congrArg Prod.fst hsourceEq
-    rw [← hpathEq] at hentryBelow
-    exact hentryBelow
-  have hsourceProof := hproofFromBelow source.1
-    (keyPath hash trie.secured source.1) entryBelow rfl hsourceBelow
+  have hsourceProof := hproofFromBelow source.1 entry.1 entryBelow
+    (congrArg Prod.fst hsourceEq) hentryBelow
   exact (mem_trieNodes_iff hash hroot hkeys encoded).mpr
     ⟨proofBelow_mem_ne_empty hash budget hbelow encoded hencoded,
       source.1, encodedRoot :: entryBelow, hsourceProof, by simp [hentryMem]⟩
