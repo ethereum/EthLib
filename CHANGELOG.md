@@ -5417,7 +5417,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- From PQ, Python's `consensus.api_duties` returns the 36-byte leanXMSS key in `pubkey` for attesters, both versions of proposer duties and the payload timeliness committee.
+- From PQ, Python's `consensus.api_duties` returns the 36-byte leanXMSS key in `pubkey` for attesters, both versions of proposer duties and the payload timeliness committee ([#6476](https://github.com/ethereum/EthLib/pull/6476)).
   The old 48-byte value included padding and named no validator at PQ.
   Pass `ids=[duty["pubkey"]]` to `consensus.api_registry_query`.
   Before PQ the key remains the 48-byte BLS key.

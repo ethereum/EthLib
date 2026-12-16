@@ -10136,7 +10136,11 @@ Attester duties, both versions of proposer duties and PTC duties give the valida
 The [proposed duty types](https://github.com/barnabasbusa/beacon-APIs/blob/e20171e840de95fe00df0964ade75c6da017d209/types/duty.yaml) in [beacon-APIs#684](https://github.com/ethereum/beacon-APIs/pull/684) specify the BLS key before PQ and the leanXMSS key from PQ.
 As for validator identifiers, EthLib takes the 36-byte key of the registry because the proposal predates the change from 32 bytes.
 The 48-byte form used in execution requests would name no validator at PQ.
+The proposal does not say which fork it means, that of the state or that of the requested epoch.
+EthLib's choice is the fork of the state, so a Heze state asked for the first PQ epoch gives BLS keys.
+From PQ the proposal also adds two optional fields to an attester duty, `is_aggregator` and `aggregator_position`, which EthLib does not give yet.
 The export rejects sync duties from PQ with code 0 because [EIP-8530](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#removed-features) removes sync committees.
+The Lean answer has no such check: from PQ the state holds no sync committee, so a sync request gets code 400.
 
 `attesterDuties_pubkey`, `proposerDuties_pubkey` and `ptcDuties_pubkey` show that the key comes from the validator at the index of the duty.
 `parseValidatorId_dutyPubkey` shows that the validator identifier reader recovers the key from its text.
