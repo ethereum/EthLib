@@ -273,9 +273,11 @@ The arguments come in this order.
 
 For an unseen message on a topic not joined, with flood publishing off, EthLib uses the fanout.
 
-It checks the cached peers, and keeps those that still announce the topic.
+By EthLib's choice, it keeps the cached peers that still announce the topic.
 
-If none does, it selects the first eligible peers of the topic, up to `D`, if there are any.
+By the same choice, a fanout without such a peer counts as empty.
+
+Then it selects the first eligible peers of the topic, up to `D`, if there are any.
 
 By EthLib's choice, that selection follows the order of the peers in the state.
 

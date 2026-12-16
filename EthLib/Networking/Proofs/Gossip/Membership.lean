@@ -316,52 +316,80 @@ theorem publish_fanout_nodup (hsel : sel.Lawful) {m : Message} (ht : (topicPeers
     exact publishPeers_fanout_nodup p c sel standing now m.topic
       { s with seen := s.seen.insert now (msgId m), mcache := s.mcache.put (msgId m) m } hsel ht h t
 
-/-- What a publish to the fanout keeps in the fanout, and the peers it sends the message to.
+/-- The fanout of a topic after a publish to it, from the cached peers that still announce it.
+
+With none of them, the publish chooses among the eligible peers of the topic. -/
+private theorem publish_fanout_eq {m : Message}
+    (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
+    (hf : c.floodPublish = false) (ht : m.topic ∉ s.topics) :
+    peersOf (publish p c sel standing msgId now m s).1.fanout m.topic =
+      match subscribedFanout s m.topic (peersOf s.fanout m.topic) with
+      | [] => sel p.D ((topicPeers s m.topic).filter fun q =>
+          q ∉ s.explicit && !(standing q).belowPublish)
+      | peers => peers := by
+  simp only [publish, hn, publishPeers, hf, ht, Bool.false_eq_true, ↓reduceIte,
+    Router.peersOf_setPeers]
+  rfl
+
+/-- A publish to the fanout keeps exactly the cached peers that still announce the topic.
+
+It needs a message not in the seen cache, a topic not joined and flood publishing off.
+
+It also needs one of those cached peers. -/
+theorem publish_fanout_cached {m : Message}
+    (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
+    (hf : c.floodPublish = false) (ht : m.topic ∉ s.topics)
+    (hc : subscribedFanout s m.topic (peersOf s.fanout m.topic) ≠ []) :
+    peersOf (publish p c sel standing msgId now m s).1.fanout m.topic =
+      subscribedFanout s m.topic (peersOf s.fanout m.topic) := by
+  rw [publish_fanout_eq p c sel standing msgId now s hn hf ht]
+  generalize subscribedFanout s m.topic (peersOf s.fanout m.topic) = cached at hc ⊢
+  cases cached with
+  | nil => exact absurd rfl hc
+  | cons _ _ => rfl
+
+/-- With no cached peer that still announces the topic, a publish to the fanout fills it.
+
+It takes eligible peers of the topic, in their order, up to the target or all of them.
+
+An eligible peer is neither explicit nor below the publish threshold.
 
 It needs a lawful choice, a message not in the seen cache, and a topic not joined.
 
 It also needs flood publishing to be off. -/
-theorem publish_fanout (hsel : sel.Lawful) {m : Message}
+theorem publish_fanout_fill (hsel : sel.Lawful) {m : Message}
     (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
-    (hf : c.floodPublish = false) (ht : m.topic ∉ s.topics) :
-    -- The fanout peers of the topic that still announce it, before the publish.
-    let cached := subscribedFanout s m.topic (peersOf s.fanout m.topic)
-    -- The peers of the topic that are neither explicit nor below the publish threshold.
+    (hf : c.floodPublish = false) (ht : m.topic ∉ s.topics)
+    (hc : subscribedFanout s m.topic (peersOf s.fanout m.topic) = []) :
+    -- The eligible peers of the topic.
     let eligible := (topicPeers s m.topic).filter fun q =>
       q ∉ s.explicit && !(standing q).belowPublish
-    -- The fanout peers of the topic after the publish.
+    -- The fanout of the topic after the publish.
     let after := peersOf (publish p c sel standing msgId now m s).1.fanout m.topic
-    -- When some fanout peer still announces the topic, the fanout keeps exactly those peers.
-    (cached ≠ [] → after = cached) ∧
-    -- When none does, the fanout takes eligible peers, up to the target.
-    (cached = [] → after.Sublist eligible ∧ after.length = min p.D eligible.length) ∧
-    -- The message goes to the explicit peers, and to the fanout peers not below the threshold.
-    ∀ q, (q, m) ∈ (publish p c sel standing msgId now m s).2.forward ↔
-      q ∈ s.explicit ∨ q ∈ after ∧ (standing q).belowPublish = false := by
-  intro cached eligible after
-  -- The fanout that the publish keeps.
-  have hafter : after = match cached with
-      | [] => sel p.D eligible
-      | peers => peers := by
-    simp only [after, publish, hn, publishPeers, hf, ht, Bool.false_eq_true, ↓reduceIte,
-      Router.peersOf_setPeers]
+    after.Sublist eligible ∧ after.length = min p.D eligible.length := by
+  intro eligible after
+  simp only [after, publish_fanout_eq p c sel standing msgId now s hn hf ht, hc]
+  exact hsel _ _
+
+/-- The peers that a publish to the fanout sends the message to.
+
+They are exactly the explicit peers and the resulting fanout peers not below the publish threshold.
+
+It needs a message not in the seen cache, a topic not joined and flood publishing off. -/
+theorem publish_forward_fanout {m : Message}
+    (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
+    (hf : c.floodPublish = false) (ht : m.topic ∉ s.topics) (q : PeerId) :
+    (q, m) ∈ (publish p c sel standing msgId now m s).2.forward ↔
+      q ∈ s.explicit ∨ q ∈ peersOf (publish p c sel standing msgId now m s).1.fanout m.topic ∧
+        (standing q).belowPublish = false := by
+  have hfwd : (publish p c sel standing msgId now m s).2.forward =
+      ((peersOf (publish p c sel standing msgId now m s).1.fanout m.topic).filter
+        (fun q => q ∉ s.explicit && !(standing q).belowPublish) ++ s.explicit).map (·, m) := by
+    rw [publish_fanout_eq p c sel standing msgId now s hn hf ht]
+    simp only [publish, hn, publishPeers, hf, ht, Bool.false_eq_true, ↓reduceIte]
     rfl
-  refine ⟨fun hc => ?_, fun hc => ?_, fun q => ?_⟩
-  · rw [hafter]
-    clear_value cached
-    cases cached with
-    | nil => exact absurd rfl hc
-    | cons _ _ => rfl
-  · rw [hafter, hc]
-    exact hsel _ _
-  · have hfwd : (publish p c sel standing msgId now m s).2.forward =
-        (after.filter (fun q => q ∉ s.explicit && !(standing q).belowPublish) ++
-          s.explicit).map (·, m) := by
-      rw [hafter]
-      simp only [publish, hn, publishPeers, hf, ht, Bool.false_eq_true, ↓reduceIte]
-      rfl
-    rw [hfwd]
-    by_cases hx : q ∈ s.explicit <;> simp [hx]
+  rw [hfwd]
+  by_cases hx : q ∈ s.explicit <;> simp [hx]
 
 /-- A publish forwards only the message it publishes. -/
 theorem publish_forward_message {m m' : Message} {q : PeerId}

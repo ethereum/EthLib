@@ -581,7 +581,7 @@ def topicPeers (s : RouterState) (topic : String) : List PeerId :=
 
 /-- The peers of a fanout entry that still announce the topic, in the order of the entry.
 
-v1.0 does not say when a peer that unsubscribes leaves `fanout[topic]`.
+Fanout Maintenance in v1.0 does not say when a peer that unsubscribes leaves `fanout[topic]`.
 
 By EthLib's choice, a join, a publish to the fanout and a heartbeat check the cached peers. -/
 def subscribedFanout (s : RouterState) (topic : String) (peers : List PeerId) : List PeerId :=

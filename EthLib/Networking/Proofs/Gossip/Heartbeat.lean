@@ -826,7 +826,7 @@ The resulting fanout has at least `D` entries, or contains every eligible peer.
 An eligible peer announces the topic, and is neither explicit nor below the publish threshold.
 
 The theorem needs a lawful choice. -/
-theorem heartbeat_fanout_ge (hsel : sel.Lawful) {t : String} {peers : List PeerId}
+theorem heartbeat_fanout_filled (hsel : sel.Lawful) {t : String} {peers : List PeerId}
     (hf : s.fanout.lookup t = some peers) (ht : now ≤ lastPublished s t + p.fanout_ttl * 1000) :
     ∃ after, (heartbeat p c sel rank standing now s).1.fanout.lookup t = some after ∧
       (p.D ≤ after.length ∨ ∀ q ∈ topicPeers s t, q ∉ s.explicit →
@@ -835,8 +835,8 @@ theorem heartbeat_fanout_ge (hsel : sel.Lawful) {t : String} {peers : List PeerI
   simp only [Nat.not_lt.2 ht, ↓reduceIte, hf, Option.map_some] at hl
   refine ⟨_, hl, ?_⟩
   generalize (subscribedFanout s t peers).filter (fun q => !(standing q).belowPublish) = kept
-  split
-  · rename_i hlow
+  by_cases hlow : kept.length < p.D
+  · simp only [hlow, ↓reduceIte]
     generalize ho : ((topicPeers s t).filter fun q =>
       q ∉ s.explicit && !(standing q).belowPublish && q ∉ kept).eraseDups = others
     obtain ⟨hs, hn⟩ := hsel (p.D - kept.length) others
@@ -851,7 +851,7 @@ theorem heartbeat_fanout_ge (hsel : sel.Lawful) {t : String} {peers : List PeerI
       by_cases hk : q ∈ kept
       · exact Or.inl hk
       · exact Or.inr ⟨hq, by simp [hx, hb, hk]⟩
-  · rename_i hlow
+  · simp only [hlow, ↓reduceIte]
     exact Or.inl (Nat.not_lt.1 hlow)
 
 /-- After a heartbeat, every fanout peer of a topic announces that topic.

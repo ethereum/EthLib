@@ -28,7 +28,8 @@ from raising import raises
 # They are "Heartbeat Maintenance" and "Outbound Mesh Quotas".
 # The others are "Adaptive Gossip Dissemination" and "Flood Publishing".
 # Neither document publishes vectors, so each case below is built by hand.
-# Neither says when a peer that unsubscribes leaves the fanout, so those cases pin EthLib's choice.
+# Neither says when a peer that unsubscribes leaves the fanout.
+# So the cases that unsubscribe a fanout peer pin EthLib's choice.
 # The exports choose the first candidates, in the order of the candidate list.
 
 FORK = "fusaka"

@@ -4111,7 +4111,7 @@ The theorems in `Networking/Proofs/Gossip/Heartbeat.lean` state these properties
 - When the gossip windows of a topic hold message IDs, the gossip of any state reaches `max D_lazy (share of the candidates)` of them, or all of them when there are fewer.
   The heartbeat sends that gossip for the state after the mesh and fanout are maintained.
 - A fanout topic not published to for more than `fanout_ttl` is gone.
-- With a lawful choice, a fanout topic within that lifetime stays after the heartbeat (`heartbeat_fanout_ge`).
+- With a lawful choice, a fanout topic within that lifetime stays after the heartbeat (`heartbeat_fanout_filled`).
   The resulting fanout has at least `D` entries, or contains every eligible peer.
   An eligible peer announces the topic, and is neither explicit nor below the publish threshold.
 - With a lawful choice, every peer in the fanout of a topic after the heartbeat announces that topic (`heartbeat_fanout_topicPeers`).
@@ -4127,11 +4127,11 @@ It also needs the fanout of the topic, and the peers that announced it, to list 
 With `receiveRpc_mesh_nodup` and `heartbeat_mesh_nodup`, every step of the router thus keeps the meshes free of a repeated peer, under the needs of each theorem.
 A published message goes only to explicit peers and to peers not below the publish threshold.
 With flood publishing, a message not in the seen cache goes to every such peer of the mesh and of the topic.
-`publish_fanout` covers a message not in the seen cache on a topic not joined, without flood publishing and with a lawful choice.
-When some fanout peer of the topic still announces it, the fanout keeps exactly the peers that do.
-Otherwise the fanout takes peers of the topic that are neither explicit nor below the publish threshold.
+Three theorems cover a message not in the seen cache on a topic not joined, without flood publishing.
+When some fanout peer of the topic still announces it, the fanout keeps exactly the peers that do (`publish_fanout_cached`).
+Otherwise, with a lawful choice, the fanout takes peers of the topic that are neither explicit nor below the publish threshold (`publish_fanout_fill`).
 It takes `D` of them, or all of them when there are fewer.
-The message goes to a peer exactly when the peer is explicit, or is in the resulting fanout and not below the publish threshold.
+The message goes to a peer exactly when the peer is explicit, or is in the resulting fanout and not below the publish threshold (`publish_forward_fanout`).
 `publish_receiveRpc` proves that a message this node published is not forwarded or delivered again within the lifetime of the seen cache.
 It holds when only received RPCs come after the publish, and the last of them uses the parameters and the message ID function of the publish.
 
