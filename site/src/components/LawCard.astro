@@ -1,0 +1,32 @@
+---
+// One instance of a class of laws under a definition that it covers: its class, and each law.
+import type { Law } from "../lib/model";
+import { short } from "../lib/model";
+import { highlight, resolve } from "../lib/highlight";
+import { markdown } from "../lib/markdown";
+
+interface Props {
+  law: Law;
+  links: string;
+}
+
+const { law: l, links } = Astro.props;
+const [cls, classHref] = l.class;
+// The instance shows once where its page places it, so this copy has no anchor and no index entry.
+---
+
+<article class="thm" data-pagefind-ignore>
+  <header class="thm-head">
+    <h3>{l.href ? <a href={resolve(l.href)} data-c={l.name}>{short(l.name)}</a> : short(l.name)}</h3>
+    <span class="badge main">
+      instance of {classHref ? <a href={resolve(classHref)} data-c={cls}>{short(cls)}</a> : short(cls)}
+    </span>
+    {l.axioms.length > 0 && <span class="badge warn" title="Axioms beyond propext, Classical.choice and Quot.sound">uses {l.axioms.join(", ")}</span>}
+    <a class="proof" href={l.proof} target="_blank" rel="noopener" title="The proof on GitHub, at the commit of this build">
+      proof · {l.lines} {l.lines === 1 ? "line" : "lines"}
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg>
+    </a>
+  </header>
+  {l.doc ? <div class="claim" set:html={markdown(l.doc, links)} /> : <p class="claim none">No doc comment.</p>}
+  <div class="stmt" set:html={highlight(l.code)} />
+</article>
