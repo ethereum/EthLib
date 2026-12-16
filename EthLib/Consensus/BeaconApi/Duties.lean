@@ -13,6 +13,8 @@ The [duties endpoints] give the attester, proposer, sync committee and PTC dutie
 
 Their [types] fix the fields of each duty.
 
+The [PQ duty proposal] gives attesters, proposers and PTC members their leanXMSS keys from PQ.
+
 Each answer is computed from a state that the caller chooses.
 
 The attester, proposer and PTC answers also give the root of the block their duties depend on.
@@ -24,6 +26,7 @@ EthLib does not write the flag; from Gloas the source reads it at the head of th
 SOUNDNESS.md records the points that the source leaves open.
 
 [duties endpoints]: https://github.com/ethereum/beacon-APIs/tree/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/duties
+[PQ duty proposal]: https://github.com/barnabasbusa/beacon-APIs/blob/e20171e840de95fe00df0964ade75c6da017d209/types/duty.yaml
 [types]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/types/duty.yaml
 -/
 
@@ -31,16 +34,36 @@ SOUNDNESS.md records the points that the source leaves open.
 
 namespace EthLib.Consensus.BeaconApi
 
-open Lean Base Uint64 Serialization.Ssz Cryptography.Bls
+open Lean Base Uint64 Serialization.Ssz Cryptography.Bls Cryptography.Xmss
 
 variable {preset : Preset} {fork : Fork}
 
 /-! ## Duties -/
 
+/-- A validator key in an attester, proposer or PTC duty. -/
+inductive DutyPubkey where
+  /-- Before PQ, the BLS key. -/
+  | bls (key : BLSPubkey)
+  /-- From PQ, the leanXMSS key. -/
+  | xmss (key : XMSSPubkey)
+  deriving DecidableEq, Repr
+
+/-- The key that names a validator at a fork: its BLS key before PQ, its leanXMSS key from PQ. -/
+def dutyPubkey (fork : Fork) (validator : Validator) : DutyPubkey :=
+  -- The PQ duty proposal uses the validator's key.
+  --
+  -- Take its width from the registry, since the proposal predates the change to 36 bytes.
+  if .pq ≤ fork then .xmss validator.xmssPubkey else .bls validator.pubkey
+
+/-- The key as a validator identifier in lowercase hex. -/
+def DutyPubkey.text : DutyPubkey → String
+  | .bls key => printRegistryId (.pubkey key)
+  | .xmss key => printRegistryId (.xmssPubkey key)
+
 /-- The duty of a validator to attest: its committee, its place in it, and its slot. -/
 structure AttesterDuty where
   /-- The public key of the validator. -/
-  pubkey : BLSPubkey
+  pubkey : DutyPubkey
   /-- The index of the validator in the registry. -/
   validatorIndex : ValidatorIndex
   /-- The index of the committee among those of its slot. -/
@@ -58,7 +81,7 @@ structure AttesterDuty where
 /-- The duty of a validator to propose the block of a slot. -/
 structure ProposerDuty where
   /-- The public key of the validator. -/
-  pubkey : BLSPubkey
+  pubkey : DutyPubkey
   /-- The index of the validator in the registry. -/
   validatorIndex : ValidatorIndex
   /-- The slot of the block. -/
@@ -78,7 +101,7 @@ structure SyncDuty where
 /-- The duty of a validator to vote in the payload timeliness committee of a slot. -/
 structure PtcDuty where
   /-- The public key of the validator. -/
-  pubkey : BLSPubkey
+  pubkey : DutyPubkey
   /-- The index of the validator in the registry. -/
   validatorIndex : ValidatorIndex
   /-- The slot of the committee. -/
@@ -91,7 +114,7 @@ def pubkeyJson (pubkey : BLSPubkey) : Json :=
 
 /-- The JSON of an attester duty, as the API writes it. -/
 def AttesterDuty.toJson (duty : AttesterDuty) : Json :=
-  .mkObj [("pubkey", pubkeyJson duty.pubkey), ("validator_index", uintJson duty.validatorIndex),
+  .mkObj [("pubkey", .str duty.pubkey.text), ("validator_index", uintJson duty.validatorIndex),
     ("committee_index", uintJson duty.committeeIndex),
     ("committee_length", uintJson duty.committeeLength),
     ("committees_at_slot", uintJson duty.committeesAtSlot),
@@ -100,7 +123,7 @@ def AttesterDuty.toJson (duty : AttesterDuty) : Json :=
 
 /-- The JSON of a proposer duty, as the API writes it. -/
 def ProposerDuty.toJson (duty : ProposerDuty) : Json :=
-  .mkObj [("pubkey", pubkeyJson duty.pubkey), ("validator_index", uintJson duty.validatorIndex),
+  .mkObj [("pubkey", .str duty.pubkey.text), ("validator_index", uintJson duty.validatorIndex),
     ("slot", uintJson duty.slot)]
 
 /-- The JSON of a sync duty, as the API writes it. -/
@@ -111,7 +134,7 @@ def SyncDuty.toJson (duty : SyncDuty) : Json :=
 
 /-- The JSON of a PTC duty, as the API writes it. -/
 def PtcDuty.toJson (duty : PtcDuty) : Json :=
-  .mkObj [("pubkey", pubkeyJson duty.pubkey), ("validator_index", uintJson duty.validatorIndex),
+  .mkObj [("pubkey", .str duty.pubkey.text), ("validator_index", uintJson duty.validatorIndex),
     ("slot", uintJson duty.slot)]
 
 /-! ## Errors -/
@@ -172,7 +195,7 @@ def attesterDuty (config : Config) (state : BeaconState preset fork) (epoch : Ep
   | some (committee, committeeIndex, slot) =>
     -- The fields of the attester duty, as the source defines it.
     return some {
-      pubkey := validator.pubkey
+      pubkey := dutyPubkey fork validator
       validatorIndex := index
       committeeIndex
       committeeLength := committee.size.toUInt64
@@ -229,7 +252,7 @@ def proposerDuties (state : BeaconState preset fork) (epoch : Epoch) :
     -- The key of the proposer, from the registry.
     let validator ← (getValidator state proposer).mapError fun _ =>
       internalError "no proposer"
-    return { pubkey := validator.pubkey, validatorIndex := proposer, slot }
+    return { pubkey := dutyPubkey fork validator, validatorIndex := proposer, slot }
 
 /-! ## Sync duties -/
 
@@ -277,7 +300,8 @@ def ptcDuty (config : Config) (state : BeaconState preset fork) (gloas : .glamst
   -- The fields of the PTC duty, as the source defines it.
   --
   -- Its slot is the first one whose committee holds the validator.
-  | some slot => return some { pubkey := validator.pubkey, validatorIndex := index, slot }
+  | some slot =>
+    return some { pubkey := dutyPubkey fork validator, validatorIndex := index, slot }
 
 /-- From Gloas: the PTC duties of the requested validators in an epoch, in request order. -/
 def ptcDuties (config : Config) (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)

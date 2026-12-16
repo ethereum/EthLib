@@ -1822,6 +1822,8 @@ def api_duties(
 ) -> dict[str, Any]:
     """The Beacon API duties of an epoch, computed from a state, or ConsensusError."""
     # The kind is "attester", "proposer", "proposer_v2", "sync" or "ptc".
+    # The pubkey field holds the validator's BLS key before PQ and its leanXMSS key from PQ.
+    # From PQ a sync request raises code 0 because the fork removes sync committees.
     # The proposer duties read no indices; the sync answer has no dependent root.
     # An epoch the state cannot answer for, or an index of no validator, raises code 400.
     # So does an empty list of indices for the attester, sync and PTC duties.

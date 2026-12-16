@@ -4,6 +4,7 @@ public import EthLib.Consensus.BeaconApi.Duties
 public import EthLib.Consensus.Proofs.HonestValidator
 public import EthLib.Consensus.Proofs.Transition.StateTransition
 public import EthLib.Consensus.Proofs.Transition.Totality.ProposerLookahead
+import EthLib.Consensus.Proofs.BeaconApi.Registries
 
 /-!
 # Proofs: the duty answers of the Beacon API
@@ -21,6 +22,44 @@ open Base Cryptography.Bls
 
 variable {preset : Preset} {fork : Fork} {config : Config}
 
+/-- The validator ID reader recovers the registry key from its duty text at each fork. -/
+theorem parseValidatorId_dutyPubkey (fork : Fork) (validator : Validator) :
+    parseValidatorId fork (dutyPubkey fork validator).text =
+      .ok (if .pq ≤ fork then .xmssPubkey validator.xmssPubkey else .pubkey validator.pubkey) := by
+  unfold dutyPubkey
+  split
+  · rename_i pq
+    exact parseValidatorId_xmssPubkey pq _
+  · exact parseValidatorId_pubkey _
+
+/-- The text of a duty key names the first validator in the registry with that key. -/
+theorem resolveValidatorId_dutyPubkey {state : BeaconState preset fork} {index : ValidatorIndex}
+    {validator : Validator} :
+    ((parseValidatorId fork (dutyPubkey fork validator).text).toOption.bind
+        (resolveValidatorId state) = some index) ↔
+      ∃ position holder, state.validators.data[position]? = some holder ∧
+        dutyPubkey fork holder = dutyPubkey fork validator ∧
+        (∀ j < position, ∀ other, state.validators.data[j]? = some other →
+          dutyPubkey fork other ≠ dutyPubkey fork validator) ∧
+        index = UInt64.ofNat position := by
+  by_cases pq : .pq ≤ fork
+  · simp only [dutyPubkey, pq, ↓reduceIte, ne_eq, DutyPubkey.xmss.injEq]
+    exact resolveValidatorId_parse_xmssPubkey pq
+  · rw [parseValidatorId_dutyPubkey]
+    simp only [dutyPubkey, pq, ↓reduceIte, ne_eq, DutyPubkey.bls.injEq]
+    exact resolveValidatorId_pubkey pq
+
+/-- Looking up a duty key returns its validator index when no earlier validator holds the key. -/
+theorem resolveValidatorId_dutyPubkey_of_first {state : BeaconState preset fork}
+    {index : ValidatorIndex} {validator : Validator}
+    (read : getValidator state index = .ok validator)
+    (first : ∀ j < index.toNat, ∀ other, state.validators.data[j]? = some other →
+      dutyPubkey fork other ≠ dutyPubkey fork validator) :
+    (parseValidatorId fork (dutyPubkey fork validator).text).toOption.bind
+      (resolveValidatorId state) = some index :=
+  resolveValidatorId_dutyPubkey.mpr
+    ⟨index.toNat, validator, getValidator_eq_ok_iff.mp read, rfl, first, by simp⟩
+
 /-- An attester duty comes from the committee assignment of its validator. -/
 private theorem attesterDuty_some {state : BeaconState preset fork} {epoch : Epoch}
     {index : ValidatorIndex} {duty : AttesterDuty}
@@ -29,16 +68,20 @@ private theorem attesterDuty_some {state : BeaconState preset fork} {epoch : Epo
         .ok (some (committee, duty.committeeIndex, duty.slot)) ∧
       duty.validatorIndex = index ∧ duty.committeeLength = committee.size.toUInt64 ∧
       duty.validatorCommitteeIndex = (committee.idxOf index).toUInt64 ∧
-      duty.committeesAtSlot = getCommitteeCountPerSlot config state epoch := by
+      duty.committeesAtSlot = getCommitteeCountPerSlot config state epoch ∧
+      ∃ validator, getValidator state duty.validatorIndex = .ok validator ∧
+        duty.pubkey = dutyPubkey fork validator := by
   unfold attesterDuty at computed
-  obtain ⟨validator, -, computed⟩ := bind_ok_iff.mp computed
+  obtain ⟨validator, read, computed⟩ := bind_ok_iff.mp computed
+  unfold requestedValidator at read
+  rw [mapError_ok_iff] at read
   obtain ⟨assignment, assigned, computed⟩ := bind_ok_iff.mp computed
   rw [mapError_ok_iff] at assigned
   match assignment, computed with
   | some (committee, committeeIndex, slot), computed =>
     simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at computed
     subst computed
-    exact ⟨committee, assigned, rfl, rfl, rfl, rfl⟩
+    exact ⟨committee, assigned, rfl, rfl, rfl, rfl, validator, read, rfl⟩
 
 /-- Attester duties pass the epoch check and keep the duties of the requested validators. -/
 private theorem attesterDuties_ok {state : BeaconState preset fork} {epoch : Epoch}
@@ -64,6 +107,17 @@ private theorem attesterDuties_mem {state : BeaconState preset fork} {epoch : Ep
   obtain ⟨-, found, mapped, rfl⟩ := attesterDuties_ok computed
   obtain ⟨_, member, rfl⟩ := List.mem_filterMap.mp mem
   exact mapM_ok_mem mapped _ member
+
+/-- Each attester duty gives the registry key of the validator at its index. -/
+theorem attesterDuties_pubkey {state : BeaconState preset fork} {epoch : Epoch}
+    {indices : List ValidatorIndex} {duties : List AttesterDuty}
+    (computed : attesterDuties config state epoch indices = .ok duties) {duty : AttesterDuty}
+    (mem : duty ∈ duties) :
+    ∃ validator, getValidator state duty.validatorIndex = .ok validator ∧
+      duty.pubkey = dutyPubkey fork validator := by
+  obtain ⟨_, -, made⟩ := attesterDuties_mem computed mem
+  obtain ⟨_, -, -, -, -, -, key⟩ := attesterDuty_some made
+  exact key
 
 /-- Each attester duty names a committee of its slot that holds the validator.
 
@@ -237,6 +291,34 @@ theorem ptcDuties_eq {config : Config} {state : BeaconState preset fork}
   simp [ahead, seeded, behind, early, distinct, throw, throwThe, MonadExceptOf.throw, bind,
     Except.bind, pure, Except.pure, Functor.map, Except.map]
 
+/-- Each PTC duty gives the registry key of the validator at its index. -/
+theorem ptcDuties_pubkey {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {epoch : Epoch} {indices : List ValidatorIndex} {duties : List PtcDuty}
+    (computed : ptcDuties config state gloas epoch indices = .ok duties) {duty : PtcDuty}
+    (mem : duty ∈ duties) :
+    ∃ validator, getValidator state duty.validatorIndex = .ok validator ∧
+      duty.pubkey = dutyPubkey fork validator := by
+  rw [ptcDuties_eq] at computed
+  split at computed
+  · cases computed
+  split at computed
+  · split at computed
+    · obtain ⟨_, mapped, rfl⟩ := map_ok_iff.mp computed
+      obtain ⟨_, member, rfl⟩ := List.mem_filterMap.mp mem
+      obtain ⟨_, -, made⟩ := mapM_ok_mem mapped _ member
+      unfold ptcDuty at made
+      obtain ⟨validator, read, made⟩ := bind_ok_iff.mp made
+      unfold requestedValidator at read
+      rw [mapError_ok_iff] at read
+      obtain ⟨assignment, -, made⟩ := bind_ok_iff.mp made
+      match assignment, made with
+      | some slot, made =>
+        simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at made
+        subst made
+        exact ⟨validator, read, rfl⟩
+    · cases computed
+  · cases computed
+
 /-- Each attester duty is in the requested epoch, at a committee index below the count it gives.
 
 That count is the number of committees per slot of the epoch. -/
@@ -248,7 +330,7 @@ theorem attesterDuties_epoch {state : BeaconState preset fork} {epoch : Epoch}
       duty.committeesAtSlot = getCommitteeCountPerSlot config state epoch ∧
       duty.committeeIndex < duty.committeesAtSlot := by
   obtain ⟨index, -, made⟩ := attesterDuties_mem computed mem
-  obtain ⟨committee, assigned, -, -, -, count⟩ := attesterDuty_some made
+  obtain ⟨committee, assigned, -, -, -, count, -⟩ := attesterDuty_some made
   obtain ⟨slotEpoch, below, -, -⟩ := getCommitteeAssignment_sound assigned
   exact ⟨slotEpoch, count, count ▸ below⟩
 
@@ -260,7 +342,9 @@ private theorem proposerDuties_mem {state : BeaconState preset fork} {epoch : Ep
       epochProposers state epoch = .ok proposers ∧
       computeStartSlotAtEpoch preset epoch = .ok start ∧
       proposers[offset]? = some duty.validatorIndex ∧
-      Uint64.addChecked start offset.toUInt64 = .ok duty.slot := by
+      Uint64.addChecked start offset.toUInt64 = .ok duty.slot ∧
+      ∃ validator, getValidator state duty.validatorIndex = .ok validator ∧
+        duty.pubkey = dutyPubkey fork validator := by
   unfold proposerDuties at computed
   obtain ⟨proposers, proposersOk, computed⟩ := bind_ok_iff.mp computed
   obtain ⟨start, startOk, computed⟩ := bind_ok_iff.mp computed
@@ -269,11 +353,21 @@ private theorem proposerDuties_mem {state : BeaconState preset fork} {epoch : Ep
   obtain ⟨inside, entry⟩ := List.mem_zipIdx' member
   obtain ⟨slot, slotOk, made⟩ := bind_ok_iff.mp made
   rw [mapError_ok_iff] at slotOk
-  obtain ⟨validator, -, made⟩ := bind_ok_iff.mp made
+  obtain ⟨validator, read, made⟩ := bind_ok_iff.mp made
+  rw [mapError_ok_iff] at read
   simp only [pure, Except.pure, Except.ok.injEq] at made
   subst made
-  refine ⟨proposers, start, offset, proposersOk, startOk, ?_, slotOk⟩
+  refine ⟨proposers, start, offset, proposersOk, startOk, ?_, slotOk, validator, read, rfl⟩
   rw [List.getElem?_eq_getElem inside, ← entry]
+
+/-- Each proposer duty gives the registry key of the validator at its index. -/
+theorem proposerDuties_pubkey {state : BeaconState preset fork} {epoch : Epoch}
+    {duties : List ProposerDuty} (computed : proposerDuties state epoch = .ok duties)
+    {duty : ProposerDuty} (mem : duty ∈ duties) :
+    ∃ validator, getValidator state duty.validatorIndex = .ok validator ∧
+      duty.pubkey = dutyPubkey fork validator := by
+  obtain ⟨_, _, _, -, -, -, -, key⟩ := proposerDuties_mem computed mem
+  exact key
 
 /-- Slot steps that reach no epoch start keep the registry, the RANDAO mixes and the lookahead. -/
 private theorem advanceSlots_kept {config : Config} {checks : SignatureChecks} :
@@ -319,7 +413,7 @@ private theorem proposerDuties_current {state : BeaconState preset fork}
         other.validators = state.validators → other.randaoMixes = state.randaoMixes →
         other.proposerLookahead = state.proposerLookahead →
         getBeaconProposerIndex other = .ok duty.validatorIndex := by
-  obtain ⟨proposers, start, offset, proposersOk, startOk, entry, slotOk⟩ :=
+  obtain ⟨proposers, start, offset, proposersOk, startOk, entry, slotOk, -⟩ :=
     proposerDuties_mem computed mem
   obtain ⟨-, startNat⟩ := computeStartSlotAtEpoch_ok_iff.mp startOk
   unfold epochProposers at proposersOk

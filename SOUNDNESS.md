@@ -88,16 +88,16 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1622 | 151 |
-| altair | 1642 | 154 |
-| bellatrix | 1652 | 155 |
-| shapella | 1661 | 154 |
-| dencun | 1676 | 155 |
-| pectra | 1701 | 155 |
-| fusaka | 1707 | 155 |
-| glamsterdam | 1825 | 163 |
-| hegota | 1822 | 168 |
-| pq | 1818 | 181 |
+| phase0 | 1624 | 151 |
+| altair | 1644 | 154 |
+| bellatrix | 1654 | 155 |
+| shapella | 1663 | 154 |
+| dencun | 1678 | 155 |
+| pectra | 1703 | 155 |
+| fusaka | 1709 | 155 |
+| glamsterdam | 1827 | 163 |
+| hegota | 1824 | 168 |
+| pq | 1820 | 181 |
 <!-- end generated -->
 
 EthLib holds only some rules of PQ, and a rule it lacks reads PQ as Heze.
@@ -10049,7 +10049,7 @@ The Python suite (`bindings/python/tests/consensus/test_beacon_api_registries.py
 Its registry holds one validator of each of the nine statuses, and one builder of each of the three.
 It covers a filter on each status and each group, the errors with codes 400, 404 and 414, and the SSZ bodies of the balances and the identities.
 It also upgrades its Gloas state to PQ, and names each validator and each builder there by the leanXMSS key of the answer.
-There it checks the identities, in JSON and in SSZ, with their 32-byte keys.
+There it checks the identities, in JSON and in SSZ, with their 36-byte keys.
 
 The answers that list the committees of a state are in `Consensus/BeaconApi/Committees.lean`: the beacon committees of an epoch, the sync committee and, from Gloas, the payload timeliness committee (PTC) of a slot.
 `epochCommittees_mem` (`Consensus/Proofs/BeaconApi/Committees.lean`) says which committees the committees answer lists.
@@ -10132,6 +10132,20 @@ It checks the SSZ bodies of the block and the blinded block against the JSON ans
 It checks code 400 for the blinded block from Gloas, and that the attestations answer has no SSZ body.
 
 The duty answers are in `Consensus/BeaconApi/Duties.lean`: attester, proposer, sync committee and PTC duties, with their dependent roots.
+Attester duties, both versions of proposer duties and PTC duties give the validator's registry key at the fork of the state.
+The [proposed duty types](https://github.com/barnabasbusa/beacon-APIs/blob/e20171e840de95fe00df0964ade75c6da017d209/types/duty.yaml) in [beacon-APIs#684](https://github.com/ethereum/beacon-APIs/pull/684) specify the BLS key before PQ and the leanXMSS key from PQ.
+As for validator identifiers, EthLib takes the 36-byte key of the registry because the proposal predates the change from 32 bytes.
+The 48-byte form used in execution requests would name no validator at PQ.
+The proposal does not say which fork it means, that of the state or that of the requested epoch.
+EthLib's choice is the fork of the state, so a Heze state asked for the first PQ epoch gives BLS keys.
+From PQ the proposal also adds two optional fields to an attester duty, `is_aggregator` and `aggregator_position`, which EthLib does not give yet.
+The export rejects sync duties from PQ with code 0 because [EIP-8530](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#removed-features) removes sync committees.
+The Lean answer has no such check: from PQ the state holds no sync committee, so a sync request gets code 400.
+
+`attesterDuties_pubkey`, `proposerDuties_pubkey` and `ptcDuties_pubkey` show that the key comes from the validator at the index of the duty.
+`parseValidatorId_dutyPubkey` shows that the validator identifier reader recovers the key from its text.
+`resolveValidatorId_dutyPubkey` characterizes the lookup by that text.
+It names the first validator with the key, so it returns the duty's index when no earlier validator holds the key (`resolveValidatorId_dutyPubkey_of_first`).
 `attesterDuties_committee` (`Consensus/Proofs/BeaconApi/Duties.lean`) shows that each attester duty names a committee of its slot.
 The committee has the length of the duty and holds the validator at the position of the duty.
 `attesterDuties_complete` shows that a requested validator with a committee assignment has exactly one duty, when the request repeats no index.
@@ -10183,6 +10197,10 @@ It reads the clause of `epochProposers` that bounds the epoch from Fulu by the l
 `dutiesResponse_ptc_of_lt_gloas` shows that before Gloas the PTC answer is the error with code 400 that names Gloas.
 They read the fork branches of `dutiesResponse`, which come before any check of the request, so a request with no index gets these errors too.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_duties.py`) reads the minimal states of the committee tests.
+It also uses the Heze and PQ states of the [pinned upgrade](tests/consensus/pq/README.md) `fork_all_registered`, whose validators have distinct keys.
+For attesters, both proposer versions and PTC members it checks that the key matches the registry.
+It checks that lookup by key and by index returns the same record.
+It checks code 0 for a sync request to the PQ state.
 It checks the attester duties against the committees answer, and the PTC duties against the assignments of the guide.
 It checks the proposer duties against the lookahead of the state from Fulu, and against the proposer of each slot before Fulu.
 It checks the sync duties against the keys of the committees in the JSON of the state.

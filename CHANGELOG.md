@@ -5417,6 +5417,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- From PQ, Python's `consensus.api_duties` returns the 36-byte leanXMSS key in `pubkey` for attesters, both versions of proposer duties and the payload timeliness committee ([#6476](https://github.com/ethereum/EthLib/pull/6476)).
+  The old 48-byte value included padding and named no validator at PQ.
+  Pass `ids=[duty["pubkey"]]` to `consensus.api_registry_query`.
+  Before PQ the key remains the 48-byte BLS key.
+  In Lean, `AttesterDuty.pubkey`, `ProposerDuty.pubkey` and `PtcDuty.pubkey` now have type `DutyPubkey` in `Consensus/BeaconApi/Duties.lean`.
+  Match on `.bls key` or `.xmss key`, or use `duty.pubkey.text` for the validator identifier.
+
 - In Lean on the PQ branch, the specification now defines the check of one leanXMSS signature with leanVM's verifier, which a caller selects with `.leanVM` ([#6463](https://github.com/ethereum/EthLib/pull/6463)).
   `SignatureChecks.bls` still rejects every leanXMSS signature.
   Replace `import EthLib.Cryptography.Exports.LeanXmss` with `import EthLib.Cryptography.Xmss.Checks`.

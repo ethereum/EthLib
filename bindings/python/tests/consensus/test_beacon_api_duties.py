@@ -1,13 +1,15 @@
-"""The Beacon API duty answers, on the pinned minimal states moved to epoch 20."""
+"""The Beacon API duty answers, on pinned minimal states."""
 
 import copy
 from functools import cache
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from ethlib import consensus
-from json_values import as_str
+from ethlib.networking import snappy
+from json_values import as_list, as_str
 from raising import raises
 
 from .containers import FORKS
@@ -64,6 +66,43 @@ def _pubkey(fork: str, index: int) -> str:
 def _root_at(fork: str, slot: int) -> str:
     """The block root at a slot, read from the buffer of the state."""
     return as_str(_rooted(fork), "block_roots", slot % SLOTS_PER_HISTORICAL_ROOT)
+
+
+# The Heze and PQ states of one upgrade at epoch 0, pinned in tests/consensus/pq/README.md.
+PQ_UPGRADE = (
+    Path(__file__).resolve().parents[4]
+    / "tests/consensus/pq/minimal/pq/fork/fork/pyspec_tests/fork_all_registered"
+)
+
+
+@pytest.mark.parametrize(("fork", "part", "width"), [("hegota", "pre", 48), ("pq", "post", 36)])
+@pytest.mark.parametrize("kind", ["attester", "proposer", "proposer_v2", "ptc"])
+def test_duty_keys_match_the_registry(fork: str, part: str, width: int, kind: str) -> None:
+    state = snappy.decompress((PQ_UPGRADE / f"{part}.ssz_snappy").read_bytes())
+    # The first three validators include two PTC members on both sides of the fork.
+    indices = [0, 1, 2] if kind in ("attester", "ptc") else []
+    answer = consensus.api_duties(
+        "minimal", fork, state, kind, 0, GENESIS, indices=indices, config=GLOAS | FULU
+    )
+    duties = as_list(answer, "data")
+    assert duties
+    for duty in duties:
+        index = as_str(duty, "validator_index")
+        key = as_str(duty, "pubkey")
+        record = consensus.api_registry_query("minimal", fork, state, "validator", ids=[index])
+        assert key == as_str(record, "data", "validator", "pubkey")
+        assert len(key) == 2 + 2 * width
+        # The keys of this registry are distinct, so the key and the index name the same entry.
+        assert (
+            consensus.api_registry_query("minimal", fork, state, "validator", ids=[key]) == record
+        )
+
+
+def test_pq_removes_sync_duties() -> None:
+    state = snappy.decompress((PQ_UPGRADE / "post.ssz_snappy").read_bytes())
+    with raises(consensus.ConsensusError, "pq removes the sync duties") as error:
+        consensus.api_duties("minimal", "pq", state, "sync", 0, GENESIS, indices=[1])
+    assert error.value.code == 0
 
 
 @pytest.mark.parametrize("fork", ["phase0", "electra", "gloas"])
