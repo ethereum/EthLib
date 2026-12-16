@@ -70,8 +70,8 @@ A downstream file without a `module` header sees hidden bodies, so the module sy
 
 The `EthLib` library holds the specification, and `Proofs` holds its properties.
 `PythonConversions` holds the shared Python conversion core and the proofs of its laws, with the hex reader that the core shares with the specification.
-`Exports` holds the remaining C exports that the Python bindings call, except those that import leanVM.
-`LeanVMExports` holds those, which import leanVM's statement package, and with it Mathlib and VCVio.
+`Exports` holds the remaining C exports that the Python bindings call, except those that import leanVM or lean-sphincs.
+`LeanVMExports` holds those, which import leanVM's statement package or lean-sphincs, and with lean-sphincs Mathlib and VCVio.
 It precompiles nothing, so Lake builds no shared library of Mathlib or VCVio for it.
 The conversion library imports only the Lean toolchain, so both exports and properties can use it without a cycle between native libraries.
 
