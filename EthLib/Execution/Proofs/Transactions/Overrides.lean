@@ -123,6 +123,24 @@ theorem paidBaseFee_of_zeroFee {fork : Fork} (env : BlockEnvironment fork) {tx :
     paidBaseFee env tx lifted = 0 := by
   simp [paidBaseFee, h, hFee]
 
+/-- Unless the fee rule is lifted, a transaction pays for blob gas at the block's price. -/
+theorem paidBlobGasPrice_default {fork : Fork} (env : BlockEnvironment fork) (tx : Transaction)
+    {lifted : LiftedRules} (h : lifted.zeroFee = false) :
+    paidBlobGasPrice env tx lifted = blobGasPriceOf env := by
+  simp [paidBlobGasPrice, h]
+
+/-- With the fee rule lifted, a transaction with a blob fee cap of 0 pays nothing for blob gas. -/
+theorem paidBlobGasPrice_of_zeroFee {fork : Fork} (env : BlockEnvironment fork) {tx : Transaction}
+    {lifted : LiftedRules} (h : lifted.zeroFee = true) (hFee : tx.maxFeePerBlobGas = 0) :
+    paidBlobGasPrice env tx lifted = 0 := by
+  simp [paidBlobGasPrice, h, hFee]
+
+/-- A nonzero blob fee cap leaves the paid price equal to the price of the block. -/
+theorem paidBlobGasPrice_of_nonzeroCap {fork : Fork} (env : BlockEnvironment fork)
+    {tx : Transaction} (lifted : LiftedRules) (hFee : tx.maxFeePerBlobGas ≠ 0) :
+    paidBlobGasPrice env tx lifted = blobGasPriceOf env := by
+  simp [paidBlobGasPrice, hFee]
+
 /-- With the nonce check skipped, a sender at the nonce limit of EIP-2681 still fails. -/
 theorem checkSender_of_skipNonce {fork : Fork} {state : TransactionState} {sender : Address}
     {tx : Transaction} {signed : Bool} (h : (state.getAccount sender).nonce = 2 ^ 64 - 1) :

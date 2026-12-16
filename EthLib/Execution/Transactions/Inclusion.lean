@@ -52,11 +52,6 @@ open EthLib.Execution.Fees.BlobBaseFee
 
 namespace Transaction
 
-/-- The most wei per blob gas that a transaction pays, or 0 for a transaction without blobs. -/
-def maxFeePerBlobGas : Transaction → Nat
-  | .blob tx => tx.maxFeePerBlobGas.toNat
-  | _ => 0
-
 /-- The most that the gas and the blobs of a transaction can cost, at its maximum fees. -/
 def maxGasFee (tx : Transaction) : Nat :=
   -- The gas limit times the maximum fee per gas, or times the gas price for types 0 and 1.
@@ -288,8 +283,10 @@ def checkInclusion {fork : Fork} (chainId : UInt64) (env : BlockEnvironment fork
       (checkContents fork tx).mapError .transaction
       pure (sender, intrinsic)
   let blobGas := calculateTotalBlobGas tx
-  -- The base fee per blob gas, from the excess blob gas of the block.
-  let blobGasPrice := blobGasPriceOf env
+  -- The price per blob gas that the transaction pays: that of the block.
+  --
+  -- A simulation can lower it to 0 for a cap of 0, and the block keeps its price.
+  let blobGasPrice := paidBlobGasPrice env tx lifted
   -- From Dencun, a transaction with blobs fails when its maximum fee per blob gas is below it.
   failIf (0 < blobGas ∧ tx.maxFeePerBlobGas < blobGasPrice)
     (.insufficientMaxFeePerBlobGas tx.maxFeePerBlobGas blobGasPrice)

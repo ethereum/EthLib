@@ -13,12 +13,14 @@ The blocks of `eth_simulateV1`, and the answer of the method.
 A simulated block runs through the body of a real block, with the changes of the [notes][notes]:
 
 - its header takes the default values of the notes, then the overrides of the request;
-- without validation, its base fee and its base fee per blob gas are 0;
+- without validation, its base fee per gas defaults to 0;
+- in both modes, its excess blob gas gives its [base fee per blob gas][blob-fee], unless overridden;
 - each call runs as a transaction from its given sender, with no signature;
 - the cap at `2^32 - 1` on the gas limit never applies;
 - without validation, a call skips the nonce check and the caps at `2^24` of EIP-8037;
 - without validation, by EthLib's reading, a call also skips the cap of EIP-7825;
-- without validation, a call with a fee cap of 0 pays nothing for its gas, as a fixture shows;
+- without validation, a fee cap of 0 waives the fee for gas, as a fixture shows;
+- without validation, a blob fee cap of 0 or none waives the fee for [blob gas][blob-fee];
 - without validation, the block access list need not fit the gas limit, as a fixture shows;
 - code that the overrides set at a precompile address replaces it, by the [schema][schema].
 
@@ -26,6 +28,7 @@ Its roots, its gas used, its hash and its size are computed as for a real block.
 
 [notes]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/docs-api/docs/ethsimulatev1-notes.mdx
 [schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml
+[blob-fee]: https://github.com/ethereum/execution-apis/blob/a789e71ea2d0405d535fa3117fbc848ddf19d574/docs-api/docs/ethsimulatev1-notes.mdx
 -/
 
 @[expose] public section
@@ -159,16 +162,6 @@ def simulatedHeader (config : ChainConfig) (fork : Fork) (base parent : RecentBl
     slotNumber := fun _ =>
       if h : .glamsterdam ≤ parent.fork then parent.header.slotNumber h + 1 else 0 }
 
-/-- The base fee per blob gas that a simulated block sets: its override, else 0 without validation.
-
-With validation and no override, the excess blob gas gives it. -/
-def simulatedBlobGasPrice (o : BlockOverrides) (validation : Bool) : Option Nat :=
-  match o.blobBaseFee with
-  -- The blob base fee of the overrides.
-  | some price => some price
-  -- Else none with validation, so that the excess blob gas gives it, and 0 without.
-  | none => if validation then none else some 0
-
 /-- The state after the overrides of a block at `fork`.
 
 From Spurious Dragon, an override creates no account that it leaves empty, as the fixtures show.
@@ -223,7 +216,7 @@ The cap at `2^32 - 1` on the gas limit never applies.
 
 Without validation, the nonce check and the caps at `2^24` of EIP-7825 and EIP-8037 do not apply.
 
-Without validation, a call with a fee cap of 0 also pays nothing for its gas at any base fee. -/
+Without validation, a zero fee cap waives the fee for its gas or blob gas. -/
 def simulateLifted (validation : Bool) : LiftedRules :=
   { nonce := !validation, gasCap := !validation, totalGasCap := true, zeroFee := !validation }
 
@@ -343,7 +336,8 @@ def simulateBlock (chain : BlockChain) (base : RecentBlock) (fork : Fork) (numbe
   --
   -- So they are not in its access list.
   let chain := { chain with state := overrideState fork chain.state request.stateOverrides }
-  let blobGasPrice := simulatedBlobGasPrice o validation
+  -- The notes compute the base fee per blob gas in both modes, unless the request sets it.
+  let blobGasPrice := o.blobBaseFee
   let precompiles := simulatedPrecompiles request.stateOverrides
   let hashes ← (recentHashes chain.recent).mapError simulateBlockError
   let env := blockEnvironment chain.config hashes header blobGasPrice

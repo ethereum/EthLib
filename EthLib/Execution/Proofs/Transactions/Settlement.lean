@@ -26,6 +26,10 @@ open EthLib.Execution.Fees.BlobBaseFee (calculateTotalBlobGas)
 @[simp] theorem paidBaseFee_empty {fork : Fork} (env : Evm.BlockEnvironment fork)
     (tx : Transaction) : paidBaseFee env tx = baseFeeOf env := rfl
 
+/-- Without lifted rules, blob gas costs the price of the block. -/
+@[simp] theorem paidBlobGasPrice_empty {fork : Fork} (env : Evm.BlockEnvironment fork)
+    (tx : Transaction) : paidBlobGasPrice env tx = blobGasPriceOf env := rfl
+
 /-! ## The refund -/
 
 /-- At every fork, the refund amount is the lesser of the cap and the refund counter. -/
@@ -554,7 +558,7 @@ theorem buyGas_sender {fork : Fork} {env : Evm.BlockEnvironment fork}
       (state'.getAccount sender).nonce = (state.getAccount sender).nonce + 1 := by
   subst hfee
   unfold buyGas at h
-  rw [paidBaseFee_empty] at h
+  rw [paidBaseFee_empty, paidBlobGasPrice_empty] at h
   obtain ⟨mid, hmid⟩ := TransactionState.incrementNonce_isOk fork state sender
   simp only [hmid, bind, Except.bind] at h
   obtain ⟨hself, -⟩ := TransactionState.getAccount_incrementNonce hmid
@@ -580,7 +584,7 @@ theorem buyGas_of_lt {fork : Fork} {env : Evm.BlockEnvironment fork}
         calculateTotalBlobGas tx * blobGasPriceOf env) :
     buyGas env state sender tx = .error (.insufficientBalance sender) := by
   unfold buyGas
-  rw [paidBaseFee_empty]
+  rw [paidBaseFee_empty, paidBlobGasPrice_empty]
   obtain ⟨mid, hmid⟩ := TransactionState.incrementNonce_isOk fork state sender
   obtain ⟨hself, -⟩ := TransactionState.getAccount_incrementNonce hmid
   have hbal : (mid.getAccount sender).balance = (state.getAccount sender).balance := by

@@ -59,7 +59,7 @@ def baseFeeOf {fork : Fork} (env : BlockEnvironment fork) : Nat :=
 def blobGasPriceOf {fork : Fork} (env : BlockEnvironment fork) : Nat :=
   if h : .dencun ≤ fork then env.blobBaseFee h else 0
 
-/-! ## The price per gas -/
+/-! ## The prices per gas and per blob gas -/
 
 /-- The most wei per gas that a transaction pays: its gas price, or its maximum fee. -/
 def Transaction.maxFeePerGas : Transaction → Nat
@@ -68,6 +68,11 @@ def Transaction.maxFeePerGas : Transaction → Nat
   | .feeMarket tx => tx.maxFeePerGas.toNat
   | .blob tx => tx.maxFeePerGas.toNat
   | .setCode tx => tx.maxFeePerGas.toNat
+
+/-- The most wei per blob gas that a transaction pays, or 0 for a transaction without blobs. -/
+def Transaction.maxFeePerBlobGas : Transaction → Nat
+  | .blob tx => tx.maxFeePerBlobGas.toNat
+  | _ => 0
 
 /-- The price per gas that a transaction pays, at a base fee per gas of `baseFee`.
 
@@ -104,6 +109,15 @@ A simulation can lower it to 0 for a transaction with a maximum fee per gas of 0
 def paidBaseFee {fork : Fork} (env : BlockEnvironment fork) (tx : Transaction)
     (lifted : LiftedRules := {}) : Nat :=
   if lifted.zeroFee && tx.maxFeePerGas == 0 then 0 else baseFeeOf env
+
+/-- The base fee per blob gas at which a transaction pays for its blob gas, in a block at `fork`.
+
+It is the base fee per blob gas of the block.
+
+A simulation can lower it to 0 for a cap of 0, while BLOBBASEFEE still reads the block's price. -/
+def paidBlobGasPrice {fork : Fork} (env : BlockEnvironment fork) (tx : Transaction)
+    (lifted : LiftedRules := {}) : Nat :=
+  if lifted.zeroFee && tx.maxFeePerBlobGas == 0 then 0 else blobGasPriceOf env
 
 /-! ## The gas of the run -/
 
@@ -326,11 +340,9 @@ def buyGas {fork : Fork} (env : BlockEnvironment fork) (state : TransactionState
     Except StateError TransactionState := do
   -- The fee is the whole gas limit times the price per gas, plus the fee of the blobs.
   --
-  -- The fee of the blobs is their blob gas times the base fee per blob gas, 0 without blobs.
-  --
-  -- A simulation can charge a maximum fee per gas of 0 at a base fee of 0.
+  -- A simulation can waive either fee when its cap is 0.
   let fee := tx.gas.toNat * effectiveGasPrice (paidBaseFee env tx lifted) tx +
-    calculateTotalBlobGas tx * blobGasPriceOf env
+    calculateTotalBlobGas tx * paidBlobGasPrice env tx lifted
   -- The nonce of the sender grows by one.
   let state ← state.incrementNonce fork sender
   -- The balance of the sender loses the fee.
