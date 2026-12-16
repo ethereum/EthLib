@@ -151,6 +151,16 @@ theorem simulatePayload_rejects {j : Json} {fs : List (String × Json)}
   | error e => simp [hl, pure, Except.pure] at hp
   | ok r => exact hm r hl
 
+/-- An accepted request has at least one block. -/
+theorem simulatePayload_blockStateCalls_ne_nil {j : Json} {p : SimulatePayload}
+    (h : simulatePayload j = .ok p) : p.blockStateCalls ≠ [] := by
+  unfold simulatePayload at h
+  simp only [bind, Except.bind] at h
+  repeat' split at h
+  all_goals first | contradiction | skip
+  cases h
+  simpa using ‹¬(_ : List BlockStateCall).isEmpty = true›
+
 /-! ## The defaults of a call -/
 
 /-- A call keeps its type, or takes the type of a simulation. -/

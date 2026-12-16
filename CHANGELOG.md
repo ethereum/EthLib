@@ -4711,6 +4711,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- The execution RPC rejects an `eth_simulateV1` request whose `blockStateCalls` is empty, with code `-32602`, as the schema requires from execution-apis `51b7d24` ([#6424](https://github.com/ethereum/EthLib/pull/6424)).
+  Before, it returned an empty result.
+  A request with one block and no calls still runs.
+  `simulatePayload_blockStateCalls_ne_nil` (new, `Execution/Proofs/Rpc/Simulate.lean`) states that an accepted request has at least one block.
+  No existing statement changes.
+
 - The execution RPC serves `eth_blobBaseFee`, the base fee per blob gas of the block after the latest one ([#6395](https://github.com/ethereum/EthLib/pull/6395)).
   It takes the fork and the blob schedule at the next block number and at the time of the latest block, and gives 0 when that fork is before Dencun.
   In Lean, `dispatchMethod_unknown` requires the method name to differ from `eth_blobBaseFee`.

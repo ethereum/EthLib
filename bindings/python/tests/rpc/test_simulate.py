@@ -206,6 +206,7 @@ def test_delegation_to_precompile(
 # Requests that pass every check before the execution, and requests that fail one.
 CHECKS = [
     pytest.param({"blockStateCalls": [{}]}, RESULT, id="one-empty-block"),
+    # The schema asks for at least one block.
     pytest.param({"blockStateCalls": []}, -32602, id="no-block"),
     # A gap counts toward the limit of 256 blocks: 256 blocks fit, 257 do not.
     pytest.param(

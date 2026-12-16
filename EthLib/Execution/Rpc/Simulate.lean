@@ -13,6 +13,8 @@ The method runs calls in a sequence of blocks on top of a base block, `latest` b
 
 The [schemas][schema], the [notes][notes] and the fixtures fix the request and its codes.
 
+The rule of at least one block follows a later commit of the schema, `51b7d24`.
+
 [method]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml
 [schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml
 [notes]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/docs-api/docs/ethsimulatev1-notes.mdx
@@ -175,7 +177,7 @@ def blockStateCall (j : Json) : Read BlockStateCall := do
 
 The block list is nonempty, as [the schema][block-list] requires.
 
-[block-list]: https://github.com/ethereum/execution-apis/blob/51b7d2472fbca00f6076f72ee532cc0579dd04f2/src/schemas/execute.yaml#L29-L34
+[block-list]: https://github.com/ethereum/execution-apis/blob/51b7d2472fbca00f6076f72ee532cc0579dd04f2/src/schemas/execute.yaml#L29-L33
 -/
 def simulatePayload (j : Json) : Read SimulatePayload := do
   let fs ← fields "payload" j
