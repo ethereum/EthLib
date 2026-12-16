@@ -319,7 +319,7 @@ theorem padShake_injective {rate : Nat} (hr : 0 < rate) :
   · rw [EthLib.Base.byteAtOrZero_of_size_le (Nat.le_of_not_lt hk),
       EthLib.Base.byteAtOrZero_of_size_le (hsz ▸ Nat.le_of_not_lt hk)]
 
-/-- The blocks of `padShake RATE_256 msg`, read as SHAKE256/320 rate pairs. -/
+/-- The 136-byte blocks of the SHAKE256 padding of a message, as SHAKE256/320 rate pairs. -/
 def spongePad320 (msg : ByteArray) : List (BitVec 320 × BitVec 768) :=
   List.ofFn fun j : Fin (blockCount RATE_256 msg.size) =>
     spongeBlock320 (Internal.laneAt (padShake RATE_256 msg)) (RATE_256 * j)
@@ -440,17 +440,17 @@ def lanesBits5Equiv : UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ≃ BitVec 
     exact Prod.ext h0 (Prod.ext h1 (Prod.ext h2 (Prod.ext h3 h4)))
   right_inv := lanesBits5_laneOfBits
 
-/-- Five 64-bit lanes as 40 little-endian bytes. -/
-def lanes5Bytes (w : UInt64 × UInt64 × UInt64 × UInt64 × UInt64) : Vector UInt8 DIGEST_LEN_320 :=
-  let b (v : UInt64) (j : UInt64) : UInt8 := (v >>> (8 * j)).toUInt8
-  #v[b w.1 0, b w.1 1, b w.1 2, b w.1 3, b w.1 4, b w.1 5, b w.1 6, b w.1 7,
-     b w.2.1 0, b w.2.1 1, b w.2.1 2, b w.2.1 3, b w.2.1 4, b w.2.1 5, b w.2.1 6, b w.2.1 7,
-     b w.2.2.1 0, b w.2.2.1 1, b w.2.2.1 2, b w.2.2.1 3,
-     b w.2.2.1 4, b w.2.2.1 5, b w.2.2.1 6, b w.2.2.1 7,
-     b w.2.2.2.1 0, b w.2.2.2.1 1, b w.2.2.2.1 2, b w.2.2.2.1 3,
-     b w.2.2.2.1 4, b w.2.2.2.1 5, b w.2.2.2.1 6, b w.2.2.2.1 7,
-     b w.2.2.2.2 0, b w.2.2.2.2 1, b w.2.2.2.2 2, b w.2.2.2.2 3,
-     b w.2.2.2.2 4, b w.2.2.2.2 5, b w.2.2.2.2 6, b w.2.2.2.2 7]
+/-- Lane `idx` of a 40-byte vector: bytes `8 idx` to `8 idx + 7`, least significant first. -/
+def vecLane40 (v : Vector UInt8 40) (idx : Fin 5) : UInt64 :=
+  let i := 8 * idx.val
+  (v[i]'(by omega)).toUInt64 |||
+    (v[i + 1]'(by omega)).toUInt64 <<< 8 |||
+    (v[i + 2]'(by omega)).toUInt64 <<< 16 |||
+    (v[i + 3]'(by omega)).toUInt64 <<< 24 |||
+    (v[i + 4]'(by omega)).toUInt64 <<< 32 |||
+    (v[i + 5]'(by omega)).toUInt64 <<< 40 |||
+    (v[i + 6]'(by omega)).toUInt64 <<< 48 |||
+    (v[i + 7]'(by omega)).toUInt64 <<< 56
 
 private theorem getLsbD_byteSlice (v : UInt64) (k i : Nat) (hk : k < 8) (hi : i < 64) :
     (((v >>> UInt64.ofNat (8 * k)).toUInt8).toUInt64 <<< UInt64.ofNat (8 * k)).toBitVec.getLsbD i =
@@ -525,7 +525,7 @@ private theorem lane_reconstruct (v : UInt64) :
               · simp [c0, c1, c2, c3, c4, c5, c6, show 48 ≤ i by omega, show ¬(56 ≤ i) by omega]
               · simp [c0, c1, c2, c3, c4, c5, c6, show 56 ≤ i by omega, hi]
 
-/-- Reading five lanes from `lanes5Bytes w` recovers `w`. -/
+/-- Reading five lanes back from their 40 bytes recovers them. -/
 theorem vecLane40_lanes5Bytes (w : UInt64 × UInt64 × UInt64 × UInt64 × UInt64) :
     (vecLane40 (lanes5Bytes w) ⟨0, by decide⟩, vecLane40 (lanes5Bytes w) ⟨1, by decide⟩,
      vecLane40 (lanes5Bytes w) ⟨2, by decide⟩, vecLane40 (lanes5Bytes w) ⟨3, by decide⟩,
@@ -647,7 +647,7 @@ def shake256_320With {m : Type → Type} [Monad m] (f : State → m State) (msg 
 abbrev shake256_320Over (π : State → State) (msg : ByteArray) : Vector UInt8 DIGEST_LEN_320 :=
   Id.run (shake256_320With (fun S => pure (π S)) msg)
 
-/-- Over `keccakF`, `shake256_320Over` matches `shake256 msg 40`. -/
+/-- Over Keccak-f[1600], this form is SHAKE256 with a 40-byte output. -/
 theorem shake256_320Over_keccakF (msg : ByteArray) :
     (⟨(shake256_320Over keccakF msg).toArray⟩ : ByteArray) = shake256 msg 40 := by
   unfold shake256_320Over shake256_320With shake256
@@ -694,9 +694,7 @@ private theorem absorbBlock_padShake_last (S : State) (msg : ByteArray) :
           (RATE_256 * (blockCount RATE_256 msg.size - 1))).lane x y := by
       unfold Internal.xorBlockByte
       split
-      · have heq1 : ∀ T : State, T.lane x y = T.get ⟨x.val + 5 * y.val, by omega⟩ := by
-          intro T; fin_cases x <;> fin_cases y <;> rfl
-        rw [heq1, heq1, State.get_xorLane]
+      · rw [State.lane_eq_get, State.lane_eq_get, State.get_xorLane, laneIndex_val]
       · unfold RATE_256 at *; omega
     rw [hxor, Internal.absorbBlock_lane, Internal.absorbBlock_lane]
     have hbl : ∀ (p : ByteArray),
@@ -756,9 +754,7 @@ private theorem absorbBlock_padShake_last (S : State) (msg : ByteArray) :
         (RATE_256 * (blockCount RATE_256 msg.size - 1))).lane x y := by
       unfold Internal.xorBlockByte
       split
-      · have heq1 : ∀ T : State, T.lane x y = T.get ⟨x.val + 5 * y.val, by omega⟩ := by
-          intro T; fin_cases x <;> fin_cases y <;> rfl
-        rw [heq1, heq1, State.get_xorLane]
+      · rw [State.lane_eq_get, State.lane_eq_get, State.get_xorLane]
         have hneq : x.val + 5 * y.val ≠ (msg.size % RATE_256) / 8 := by unfold RATE_256 at *; omega
         simp [hneq]
       · rfl
@@ -767,7 +763,7 @@ private theorem absorbBlock_padShake_last (S : State) (msg : ByteArray) :
     have hnot : ¬8 * (x.val + 5 * y.val) + 8 ≤ RATE_256 := by unfold RATE_256; omega
     simp [hnot]
 
-/-- SHAKE256 absorption over any monadic permutation equals absorbing `padShake RATE_256 msg`. -/
+/-- SHAKE256 absorption over any monadic permutation absorbs the padded message block by block. -/
 theorem shakeSpongeAbsorb_eq {m : Type → Type} [Monad m] [LawfulMonad m]
     (f : State → m State) (msg : ByteArray) :
     Internal.spongeAbsorb f RATE_256 0x1F msg.size (Internal.laneAt msg) =
@@ -829,78 +825,6 @@ theorem shake256_320Over_eq_spongeHash :
 
 /-! ## Tight indifferentiability bound -/
 
-set_option exponentiation.threshold 1600 in
-/-- The birthday coefficient fits: `2^-1600 + 2^-1280 + 2^-512 * 2^-1088 ≤ 2^-1024`. -/
-private theorem shake256_320_coef_le :
-    (1 / 2 ^ 1600 + (1 : ℝ) / 2 ^ 1280) + 1 / ((2 : ℝ) ^ 512 * 2 ^ 1088) ≤
-      1 / ((2 : ℝ) ^ 512) ^ 2 := by
-  have hsq : ((2 : ℝ) ^ 512) ^ 2 = 2 ^ 1024 := by rw [← pow_mul]
-  rw [hsq]
-  have h1 : (1 : ℝ) / 2 ^ 1600 ≤ 1 / 2 ^ 1024 * (1 / 4) := by
-    rw [one_div_mul_one_div]
-    refine one_div_le_one_div_of_le (by positivity) ?_
-    have : (2 : ℝ) ^ 1024 * 4 = 2 ^ 1026 := by
-      rw [show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_add]
-    rw [this]
-    exact pow_le_pow_right₀ (by norm_num) (by omega)
-  have h2 : (1 : ℝ) / 2 ^ 1280 ≤ 1 / 2 ^ 1024 * (1 / 4) := by
-    rw [one_div_mul_one_div]
-    refine one_div_le_one_div_of_le (by positivity) ?_
-    have : (2 : ℝ) ^ 1024 * 4 = 2 ^ 1026 := by
-      rw [show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_add]
-    rw [this]
-    exact pow_le_pow_right₀ (by norm_num) (by omega)
-  have h3 : (1 : ℝ) / ((2 : ℝ) ^ 512 * 2 ^ 1088) = 1 / 2 ^ 1600 := by
-    rw [← pow_add]
-  have hpos : (0 : ℝ) < 1 / 2 ^ 1024 := by positivity
-  linarith
-
-private theorem shake256_320_num_le (N : ℕ) :
-    ((N.choose 2 : ℕ) : ℝ≥0∞) / 2 ^ 1600 + ((N.choose 2 : ℕ) : ℝ≥0∞) / 2 ^ 1280 +
-      capPot (2 ^ 512) 1 N ≤ spongeBound 1088 512 N := by
-  set X : ℝ := 1 / 2 ^ 1600 + (1 : ℝ) / 2 ^ 1280 with hXdef
-  have hX0 : 0 ≤ X := by positivity
-  have ha1 : (1 : ℝ) ≤ 2 ^ 512 := one_le_pow₀ (by norm_num)
-  have hb1 : (1 : ℝ) ≤ 2 ^ 1088 := one_le_pow₀ (by norm_num)
-  have hcore :=
-    mul_choose_add_one_sub_capProd_le (2 ^ 512) (2 ^ 1088) X ha1 hb1 shake256_320_coef_le N
-  have hc0 : (0 : ℝ) ≤ 1 - capProd (2 ^ 512) 1 N := by
-    linarith [capProd_le_one (a := 2 ^ 512) (by positivity) 1 N]
-  have hL : ENNReal.ofReal (X * (N.choose 2 : ℕ) + (1 - capProd (2 ^ 512) 1 N)) =
-      ((N.choose 2 : ℕ) : ℝ≥0∞) / 2 ^ 1600 + ((N.choose 2 : ℕ) : ℝ≥0∞) / 2 ^ 1280 +
-        capPot (2 ^ 512) 1 N := by
-    have e : X * (N.choose 2 : ℕ) + (1 - capProd (2 ^ 512) 1 N) =
-        ((N.choose 2 : ℕ) : ℝ) / 2 ^ 1600 + ((N.choose 2 : ℕ) : ℝ) / 2 ^ 1280 +
-          (1 - capProd (2 ^ 512) 1 N) := by
-      rw [hXdef]
-      generalize (2 : ℝ) ^ 1600 = A
-      generalize (2 : ℝ) ^ 1280 = B
-      ring
-    rw [e, ENNReal.ofReal_add (by positivity) hc0,
-      ENNReal.ofReal_add (by positivity) (by positivity),
-      ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_div_of_pos (by positivity),
-      ENNReal.ofReal_natCast, ENNReal.ofReal_pow (by norm_num),
-      ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat]
-    rfl
-  have hS : spongeBound 1088 512 N = ENNReal.ofReal
-      (((1 - 1 / 2 ^ 1088) * (N : ℝ) ^ 2 + (1 + 1 / 2 ^ 1088) * N) / (2 * 2 ^ 512)) := by
-    rw [spongeBound_eq_ofReal, inv_pow, ← one_div, pow_succ (2 : ℝ) 512,
-      mul_comm ((2 : ℝ) ^ 512) 2]
-  rw [← hL, hS]
-  exact ENNReal.ofReal_le_ofReal hcore
-
-/-- **The product sponge bound of SHAKE256/320 is below the closed form of Bertoni et al.** -/
-theorem spongeTightBound_shake256_320_le (N : ℕ) :
-    spongeTightBound (2 ^ 1600) (2 ^ 512) (2 ^ 768 * 2 ^ 512) N ≤ spongeBound 1088 512 N := by
-  have h := shake256_320_num_le N
-  unfold spongeTightBound
-  have e1 : ((2 ^ 1600 : ℕ) : ℝ≥0∞) = 2 ^ 1600 := by rw [Nat.cast_pow, Nat.cast_ofNat]
-  have e2 : ((2 ^ 512 : ℕ) : ℝ) = 2 ^ 512 := by rw [Nat.cast_pow, Nat.cast_ofNat]
-  have e3 : ((2 ^ 768 * 2 ^ 512 : ℕ) : ℝ≥0∞) = 2 ^ 1280 := by
-    rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat, ← pow_add]
-  rw [e1, e2, e3, add_comm (capPot (2 ^ 512) 1 N), ← add_assoc]
-  exact h
-
 /-- **Indifferentiability of the abstract sponge carries to SHAKE256/320**, with the same bound. -/
 theorem shake256_320_indifferentiable_of_spongeHash {ε : ℕ → ℝ≥0∞}
     (h : Indifferentiable (spongeHash shakePadding (((0, 0), 0) : SpongeState320))
@@ -924,11 +848,16 @@ theorem shake256_320_indifferentiable_spongeTightBound :
 
 /-- **SHAKE256/320 behaves as a random oracle**, over a uniform permutation.
 
-Its bound is the closed form of Bertoni et al., equation (6), with `r = 1088` and `c = 512`. -/
+Its bound is the closed form of Bertoni et al., equation (6), with `r = 1088` and `c = 512`.
+
+The cost counts one permutation call per 136-byte block, as for Keccak-256.
+
+A 40-byte output fits in one block, so squeezing adds no call. -/
 theorem shake256_320Indifferentiable :
     Indifferentiable (fun π msg => Id.run (shake256_320With (fun S => pure (π S)) msg))
       keccak256Cost (spongeBound 1088 512) :=
-  shake256_320_indifferentiable_spongeTightBound.mono spongeTightBound_shake256_320_le
+  shake256_320_indifferentiable_spongeTightBound.mono
+    (spongeTightBound_le_spongeBound (by norm_num))
 
 /-- **A random-oracle bound on SHAKE256/320 holds over a uniform permutation.**
 

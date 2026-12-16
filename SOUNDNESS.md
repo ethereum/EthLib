@@ -1908,16 +1908,21 @@ The definition bounds no running time, so only random-oracle bounds that count q
 
 `Proofs/Hash/Keccak/ShakeOneBlock.lean` bounds collisions and preimages of SHAKE256/320.
 The output is fixed at 40 bytes, and the messages have fewer than 136 bytes.
+`shakeOneCallHash_eq` proves that the hash of the games is SHAKE256 with only the permutation swapped.
 Let the adversary make `q` calls to a uniform permutation and its inverse.
-`shake256_320_collisionAdvantage_le` bounds its chance of a collision by `(Q (Q - 1) / 2 * 2^1280 + Q * 2^1088) / (2^1600 - Q)` with `Q = q + 2`.
-`shake256_320_preimageAdvantage_le` bounds its chance of a preimage of any given digest by `Q (2^1280 + 2^1088) / (2^1600 - Q)` with `Q = q + 1`.
+`shake256_320_collisionAdvantage_le` bounds its chance of a collision by `(Q (Q - 1) / 2 * 2^1280 + Q * 2^1088) / (2^1600 - Q)` with `Q = q + 2`, about `Q (Q - 1) / 2^321 + Q / 2^512`.
+`shake256_320_preimageAdvantage_le` bounds its chance of a preimage of any given digest by `Q (2^1280 + 2^1088) / (2^1600 - Q)` with `Q = q + 1`, about `Q / 2^320 + Q / 2^512`.
+That preimage bound passes the 256 bits of the capacity only because the messages have one block.
 
-`shake256_320Indifferentiable` (`Proofs/Hash/Keccak/ShakeSponge.lean`) proves indifferentiability from a 40-byte random oracle for arbitrary-length byte strings over a uniform permutation.
-Its bound is the closed form of Bertoni et al., §4.3, equation (6), with `r = 1088` and `c = 512`.
-For a cost `N`, it is `((1 - 2^-1088) N^2 + (1 + 2^-1088) N) / 2^513`.
-`shake256_320_realProb_le_spongeBound` carries a query-bounded random-oracle bound `δ` to `δ + spongeBound 1088 512 N`.
-Applying these security bounds to concrete `keccakF` relies on the ideal-permutation assumption.
-EthLib assumes that model and does not prove it for the fixed permutation.
+`shake256_320Indifferentiable` (`Proofs/Hash/Keccak/ShakeSponge.lean`) proves indifferentiability from a 40-byte random oracle for byte strings of any length, over a uniform permutation.
+`shake256_320Over_keccakF` proves that the hash of that statement over Keccak-f[1600] is SHAKE256 with a 40-byte output.
+Its bound is the closed form of Bertoni et al., §4.3, equation (6), with `r = 1088` and `c = 512`, as for Keccak-256.
+For a cost `N`, counted as for Keccak-256, it is `((1 - 2^-1088) N^2 + (1 + 2^-1088) N) / 2^513`.
+`spongeTightBound_le_spongeBound` (`Proofs/Hash/Keccak/SpongeTight.lean`) bounds the tight bound by it for both digest widths.
+`shake256_320_realProb_le_spongeBound` carries a random-oracle bound `δ` to `δ + spongeBound 1088 512 N`.
+The random oracle answers 40-byte outputs only.
+`shake256_prefix` shows that shorter outputs of SHAKE256 are prefixes of longer ones, so a protocol that reads one input at several lengths is not covered.
+These bounds hold in the random permutation model only, as for Keccak-256.
 
 ### KZG
 

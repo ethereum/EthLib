@@ -27,14 +27,21 @@ open EthLib.Base (byteAtOrZero)
 /-- Digest width of SHAKE256/320 in bytes (`320` bits). -/
 abbrev DIGEST_LEN_320 : Nat := 40
 
+/-- Five 64-bit lanes as 40 bytes, each lane least significant byte first. -/
+def lanes5Bytes (w : UInt64 × UInt64 × UInt64 × UInt64 × UInt64) : Vector UInt8 DIGEST_LEN_320 :=
+  let b (v : UInt64) (j : UInt64) : UInt8 := (v >>> (8 * j)).toUInt8
+  #v[b w.1 0, b w.1 1, b w.1 2, b w.1 3, b w.1 4, b w.1 5, b w.1 6, b w.1 7,
+     b w.2.1 0, b w.2.1 1, b w.2.1 2, b w.2.1 3, b w.2.1 4, b w.2.1 5, b w.2.1 6, b w.2.1 7,
+     b w.2.2.1 0, b w.2.2.1 1, b w.2.2.1 2, b w.2.2.1 3,
+     b w.2.2.1 4, b w.2.2.1 5, b w.2.2.1 6, b w.2.2.1 7,
+     b w.2.2.2.1 0, b w.2.2.2.1 1, b w.2.2.2.1 2, b w.2.2.2.1 3,
+     b w.2.2.2.1 4, b w.2.2.2.1 5, b w.2.2.2.1 6, b w.2.2.2.1 7,
+     b w.2.2.2.2 0, b w.2.2.2.2 1, b w.2.2.2.2 2, b w.2.2.2.2 3,
+     b w.2.2.2.2 4, b w.2.2.2.2 5, b w.2.2.2.2 6, b w.2.2.2.2 7]
+
 /-- The first 320 bits (40 bytes) of a Keccak state: lanes 0 to 4, least significant byte first. -/
 def squeeze320 (S : State) : Vector UInt8 DIGEST_LEN_320 :=
-  let b (v : UInt64) (j : UInt64) : UInt8 := (v >>> (8 * j)).toUInt8
-  #v[b S.a0 0, b S.a0 1, b S.a0 2, b S.a0 3, b S.a0 4, b S.a0 5, b S.a0 6, b S.a0 7,
-     b S.a1 0, b S.a1 1, b S.a1 2, b S.a1 3, b S.a1 4, b S.a1 5, b S.a1 6, b S.a1 7,
-     b S.a2 0, b S.a2 1, b S.a2 2, b S.a2 3, b S.a2 4, b S.a2 5, b S.a2 6, b S.a2 7,
-     b S.a3 0, b S.a3 1, b S.a3 2, b S.a3 3, b S.a3 4, b S.a3 5, b S.a3 6, b S.a3 7,
-     b S.a4 0, b S.a4 1, b S.a4 2, b S.a4 3, b S.a4 4, b S.a4 5, b S.a4 6, b S.a4 7]
+  lanes5Bytes (S.a0, S.a1, S.a2, S.a3, S.a4)
 
 private theorem squeezeBytes_step (f : State → State) (n p : Nat) (S : State) (out : ByteArray)
     (hp : p + 1 < RATE_256) :
@@ -70,7 +77,7 @@ private theorem squeeze320_getElem_eq_byte (S : State) : ∀ (k : Nat) (hk : k <
   | 35, _ => rfl | 36, _ => rfl | 37, _ => rfl | 38, _ => rfl | 39, _ => rfl
   | k + 40, hk => absurd hk (by omega)
 
-/-- Squeezing 40 bytes from byte 0 of a state matches `squeeze320`. -/
+/-- Squeezing 40 bytes from byte 0 of a state reads its first 320 bits. -/
 theorem squeeze320_eq_squeezeBytes (S : State) :
     (⟨(squeeze320 S).toArray⟩ : ByteArray) =
       Internal.squeezeBytes keccakF RATE_256 40 S 0 (ByteArray.emptyWithCapacity 40) := by
@@ -85,7 +92,9 @@ theorem squeeze320_eq_squeezeBytes (S : State) :
 
 /-! ## One call to the permutation -/
 
-/-- The state `P_0 || 0^c` of SHAKE256 for a one-block message, with suffix byte `0x1F`. -/
+/-- The state `P_0 || 0^c` of SHAKE256 for a one-block message, with suffix byte `0x1F`.
+
+It is the SHAKE256 state only for messages of at most 135 bytes. -/
 def shakeOneBlockState (msg : ByteArray) : State :=
   Internal.xorBlockByte RATE_256 (oneBlockState msg) msg.size 0x1E
 
@@ -110,197 +119,7 @@ theorem shake256_320_of_size_lt {msg : ByteArray} (h : msg.size < RATE_256) :
   rw [shake256, shakeSpongeAbsorb_of_size_lt (fun S => pure (keccakF S)) h, Id.run_pure,
     ← squeeze320_eq_squeezeBytes]
 
-/-! ## Single-permutation 80-byte compression -/
-
-/-- Little-endian 64-bit lane from 8 bytes of a 40-byte vector starting at byte `8 * idx`. -/
-def vecLane40 (v : Vector UInt8 40) (idx : Fin 5) : UInt64 :=
-  let i := 8 * idx.val
-  (v[i]'(by omega)).toUInt64 |||
-    (v[i + 1]'(by omega)).toUInt64 <<< 8 |||
-    (v[i + 2]'(by omega)).toUInt64 <<< 16 |||
-    (v[i + 3]'(by omega)).toUInt64 <<< 24 |||
-    (v[i + 4]'(by omega)).toUInt64 <<< 32 |||
-    (v[i + 5]'(by omega)).toUInt64 <<< 40 |||
-    (v[i + 6]'(by omega)).toUInt64 <<< 48 |||
-    (v[i + 7]'(by omega)).toUInt64 <<< 56
-
-/-- Initial Keccak-f[1600] state for an 80-byte SHAKE256 input `left || right`.
-
-Lanes 0–4 hold `left`, 5–9 hold `right`, lane 10 is `0x1F`, lane 16 is `0x80 << 56`. -/
-def compress80ShakeState (left right : Vector UInt8 40) : State :=
-  { a0 := vecLane40 left ⟨0, by decide⟩
-    a1 := vecLane40 left ⟨1, by decide⟩
-    a2 := vecLane40 left ⟨2, by decide⟩
-    a3 := vecLane40 left ⟨3, by decide⟩
-    a4 := vecLane40 left ⟨4, by decide⟩
-    a5 := vecLane40 right ⟨0, by decide⟩
-    a6 := vecLane40 right ⟨1, by decide⟩
-    a7 := vecLane40 right ⟨2, by decide⟩
-    a8 := vecLane40 right ⟨3, by decide⟩
-    a9 := vecLane40 right ⟨4, by decide⟩
-    a10 := (0x1F : UInt8).toUInt64
-    a11 := 0, a12 := 0, a13 := 0, a14 := 0, a15 := 0
-    a16 := (0x80 : UInt64) <<< 56
-    a17 := 0, a18 := 0, a19 := 0, a20 := 0, a21 := 0, a22 := 0, a23 := 0, a24 := 0 }
-
-/-- Single-permutation 80-byte to 40-byte SHAKE256/320 compression. -/
-def compress80Shake (left right : Vector UInt8 40) : Vector UInt8 DIGEST_LEN_320 :=
-  squeeze320 (keccakF (compress80ShakeState left right))
-
-private theorem byteAtOrZero_append_left (a b : ByteArray) (i : Nat) (h : i < a.size) :
-    byteAtOrZero (a ++ b) i = byteAtOrZero a i := by
-  unfold byteAtOrZero
-  have h1 : i < (a ++ b).size := by rw [ByteArray.size_append]; omega
-  simp only [h1, h, ↓reduceDIte]
-  exact ByteArray.getElem_append_left h
-
-private theorem byteAtOrZero_append_right (a b : ByteArray) (i : Nat) (h : a.size ≤ i) :
-    byteAtOrZero (a ++ b) i = byteAtOrZero b (i - a.size) := by
-  unfold byteAtOrZero
-  by_cases hb : i - a.size < b.size
-  · have h1 : i < (a ++ b).size := by rw [ByteArray.size_append]; omega
-    simp only [h1, hb, ↓reduceDIte]
-    exact ByteArray.getElem_append_right h
-  · have h1 : ¬ (i < (a ++ b).size) := by rw [ByteArray.size_append]; omega
-    simp only [h1, hb, ↓reduceDIte]
-
-private theorem byteAtOrZero_vec40 (v : Vector UInt8 40) (i : Nat) (hi : i < 40) :
-    byteAtOrZero ⟨v.toArray⟩ i = v[i] := by
-  unfold byteAtOrZero
-  have hsz : (ByteArray.mk v.toArray).size = 40 := by simp [ByteArray.size]
-  have hlt : i < (ByteArray.mk v.toArray).size := by omega
-  simp only [hlt, ↓reduceDIte]
-  rfl
-
-private theorem byteAtOrZero_concat80_left (left right : Vector UInt8 40) (i : Nat) (hi : i < 40) :
-    byteAtOrZero (⟨left.toArray⟩ ++ ⟨right.toArray⟩) i = left[i] := by
-  have hsz : (ByteArray.mk left.toArray).size = 40 := by simp [ByteArray.size]
-  rw [byteAtOrZero_append_left _ _ i (by omega)]
-  exact byteAtOrZero_vec40 left i hi
-
-private theorem byteAtOrZero_concat80_right (left right : Vector UInt8 40) (i : Nat)
-    (hlo : 40 ≤ i) (hhi : i < 80) :
-    byteAtOrZero (⟨left.toArray⟩ ++ ⟨right.toArray⟩) i = right[i - 40]'(by omega) := by
-  have hsz : (ByteArray.mk left.toArray).size = 40 := by simp [ByteArray.size]
-  rw [byteAtOrZero_append_right _ _ i (by omega), hsz]
-  exact byteAtOrZero_vec40 right (i - 40) (by omega)
-
-private theorem byteAtOrZero_concat80_past (left right : Vector UInt8 40) (i : Nat) (hge : 80 ≤ i) :
-    byteAtOrZero (⟨left.toArray⟩ ++ ⟨right.toArray⟩) i = 0 := by
-  unfold byteAtOrZero
-  have hsz : (ByteArray.mk left.toArray ++ ByteArray.mk right.toArray).size = 80 := by
-    simp [ByteArray.size]
-  have hnot : ¬ (i < (ByteArray.mk left.toArray ++ ByteArray.mk right.toArray).size) := by omega
-  simp only [hnot, ↓reduceDIte]
-
-private theorem laneAt_concat80_left (left right : Vector UInt8 40) (idx : Fin 5) :
-    Internal.laneAt (⟨left.toArray⟩ ++ ⟨right.toArray⟩) (8 * idx.val) = vecLane40 left idx := by
-  unfold Internal.laneAt vecLane40
-  rw [byteAtOrZero_concat80_left left right (8 * idx.val) (by omega),
-      byteAtOrZero_concat80_left left right (8 * idx.val + 1) (by omega),
-      byteAtOrZero_concat80_left left right (8 * idx.val + 2) (by omega),
-      byteAtOrZero_concat80_left left right (8 * idx.val + 3) (by omega),
-      byteAtOrZero_concat80_left left right (8 * idx.val + 4) (by omega),
-      byteAtOrZero_concat80_left left right (8 * idx.val + 5) (by omega),
-      byteAtOrZero_concat80_left left right (8 * idx.val + 6) (by omega),
-      byteAtOrZero_concat80_left left right (8 * idx.val + 7) (by omega)]
-
-private theorem laneAt_concat80_right (left right : Vector UInt8 40) (idx : Fin 5) :
-    Internal.laneAt (⟨left.toArray⟩ ++ ⟨right.toArray⟩) (40 + 8 * idx.val) =
-      vecLane40 right idx := by
-  unfold Internal.laneAt vecLane40
-  rw [byteAtOrZero_concat80_right left right (40 + 8 * idx.val) (by omega) (by omega),
-      byteAtOrZero_concat80_right left right (40 + 8 * idx.val + 1) (by omega) (by omega),
-      byteAtOrZero_concat80_right left right (40 + 8 * idx.val + 2) (by omega) (by omega),
-      byteAtOrZero_concat80_right left right (40 + 8 * idx.val + 3) (by omega) (by omega),
-      byteAtOrZero_concat80_right left right (40 + 8 * idx.val + 4) (by omega) (by omega),
-      byteAtOrZero_concat80_right left right (40 + 8 * idx.val + 5) (by omega) (by omega),
-      byteAtOrZero_concat80_right left right (40 + 8 * idx.val + 6) (by omega) (by omega),
-      byteAtOrZero_concat80_right left right (40 + 8 * idx.val + 7) (by omega) (by omega)]
-  have h0 : 40 + 8 * idx.val - 40 = 8 * idx.val := by omega
-  have h1 : 40 + 8 * idx.val + 1 - 40 = 8 * idx.val + 1 := by omega
-  have h2 : 40 + 8 * idx.val + 2 - 40 = 8 * idx.val + 2 := by omega
-  have h3 : 40 + 8 * idx.val + 3 - 40 = 8 * idx.val + 3 := by omega
-  have h4 : 40 + 8 * idx.val + 4 - 40 = 8 * idx.val + 4 := by omega
-  have h5 : 40 + 8 * idx.val + 5 - 40 = 8 * idx.val + 5 := by omega
-  have h6 : 40 + 8 * idx.val + 6 - 40 = 8 * idx.val + 6 := by omega
-  have h7 : 40 + 8 * idx.val + 7 - 40 = 8 * idx.val + 7 := by omega
-  simp only [h0, h1, h2, h3, h4, h5, h6, h7]
-
-private theorem laneAt_concat80_zero (left right : Vector UInt8 40) (off : Nat) (hge : 80 ≤ off) :
-    Internal.laneAt (⟨left.toArray⟩ ++ ⟨right.toArray⟩) off = 0 := by
-  unfold Internal.laneAt
-  rw [byteAtOrZero_concat80_past left right off (by omega),
-      byteAtOrZero_concat80_past left right (off + 1) (by omega),
-      byteAtOrZero_concat80_past left right (off + 2) (by omega),
-      byteAtOrZero_concat80_past left right (off + 3) (by omega),
-      byteAtOrZero_concat80_past left right (off + 4) (by omega),
-      byteAtOrZero_concat80_past left right (off + 5) (by omega),
-      byteAtOrZero_concat80_past left right (off + 6) (by omega),
-      byteAtOrZero_concat80_past left right (off + 7) (by omega)]
-  decide +kernel
-
-/-- Single-permutation 80-byte compression agrees with `shake256 (left ++ right) 40`. -/
-theorem compress80Shake_eq_shake256 (left right : Vector UInt8 40) :
-    (⟨(compress80Shake left right).toArray⟩ : ByteArray) =
-      shake256 (⟨left.toArray⟩ ++ ⟨right.toArray⟩) 40 := by
-  set msg : ByteArray := ⟨left.toArray⟩ ++ ⟨right.toArray⟩
-  have hsz : msg.size = 80 := by simp [msg, ByteArray.size]
-  have hstate : Id.run (Internal.stateBeforeLastPermutation (m := Id) (fun S => pure (keccakF S))
-      RATE_256 0x1F 80 (Internal.laneAt msg)) = compress80ShakeState left right := by
-    unfold Internal.stateBeforeLastPermutation RATE_256
-    simp only [show (80 : Nat) / 136 = 0 by decide, show (80 : Nat) % 136 = 80 by decide,
-      show 136 * 0 = 0 by decide, show 136 - 1 = 135 by decide,
-      Internal.absorbBlocks, Id.run, Pure.pure, Bind.bind]
-    unfold Internal.absorbBlock Internal.blockLane Internal.xorBlockByte State.zero State.xorLane
-      compress80ShakeState
-    have hl0 := laneAt_concat80_left left right ⟨0, by decide⟩
-    have hl1 := laneAt_concat80_left left right ⟨1, by decide⟩
-    have hl2 := laneAt_concat80_left left right ⟨2, by decide⟩
-    have hl3 := laneAt_concat80_left left right ⟨3, by decide⟩
-    have hl4 := laneAt_concat80_left left right ⟨4, by decide⟩
-    have hr0 := laneAt_concat80_right left right ⟨0, by decide⟩
-    have hr1 := laneAt_concat80_right left right ⟨1, by decide⟩
-    have hr2 := laneAt_concat80_right left right ⟨2, by decide⟩
-    have hr3 := laneAt_concat80_right left right ⟨3, by decide⟩
-    have hr4 := laneAt_concat80_right left right ⟨4, by decide⟩
-    have hz10 := laneAt_concat80_zero left right 80 (by decide)
-    have hz11 := laneAt_concat80_zero left right 88 (by decide)
-    have hz12 := laneAt_concat80_zero left right 96 (by decide)
-    have hz13 := laneAt_concat80_zero left right 104 (by decide)
-    have hz14 := laneAt_concat80_zero left right 112 (by decide)
-    have hz15 := laneAt_concat80_zero left right 120 (by decide)
-    have hz16 := laneAt_concat80_zero left right 128 (by decide)
-    simp only [msg] at hl0 hl1 hl2 hl3 hl4 hr0 hr1 hr2 hr3 hr4 hz10 hz11 hz12 hz13 hz14 hz15 hz16 ⊢
-    simp only [show (0 : Nat) + 8 * 0 = 0 by decide, show (0 : Nat) + 8 * 1 = 8 by decide,
-      show (0 : Nat) + 8 * 2 = 16 by decide, show (0 : Nat) + 8 * 3 = 24 by decide,
-      show (0 : Nat) + 8 * 4 = 32 by decide, show (0 : Nat) + 8 * 5 = 40 by decide,
-      show (0 : Nat) + 8 * 6 = 48 by decide, show (0 : Nat) + 8 * 7 = 56 by decide,
-      show (0 : Nat) + 8 * 8 = 64 by decide, show (0 : Nat) + 8 * 9 = 72 by decide,
-      show (0 : Nat) + 8 * 10 = 80 by decide, show (0 : Nat) + 8 * 11 = 88 by decide,
-      show (0 : Nat) + 8 * 12 = 96 by decide, show (0 : Nat) + 8 * 13 = 104 by decide,
-      show (0 : Nat) + 8 * 14 = 112 by decide, show (0 : Nat) + 8 * 15 = 120 by decide,
-      show (0 : Nat) + 8 * 16 = 128 by decide, show (80 : Nat) / 8 = 10 by decide,
-      show (80 : Nat) % 8 = 0 by decide, show (135 : Nat) / 8 = 16 by decide,
-      show (135 : Nat) % 8 = 7 by decide,
-      Nat.reduceMul, Nat.reduceAdd, Nat.reduceLeDiff, ↓reduceIte,
-      hl0, hl1, hl2, hl3, hl4, hr0, hr1, hr2, hr3, hr4, hz10, hz11, hz12, hz13, hz14, hz15, hz16,
-      UInt64.zero_xor, UInt64.xor_zero]
-    rfl
-  rw [shake256, Internal.spongeAbsorb, hsz]
-  have hrun : Id.run (Internal.stateBeforeLastPermutation (m := Id) (fun S => pure (keccakF S))
-      RATE_256 0x1F 80 (Internal.laneAt msg) >>= fun S => pure (keccakF S)) =
-      keccakF (compress80ShakeState left right) := by
-    change keccakF (Id.run (Internal.stateBeforeLastPermutation (m := Id)
-      (fun S => pure (keccakF S)) RATE_256 0x1F 80 (Internal.laneAt msg))) = _
-    rw [hstate]
-  rw [hrun, compress80Shake, ← squeeze320_eq_squeezeBytes]
-
 /-! ## Encoding and fiber bounds -/
-
-private theorem lane_eq_get (S : State) (x y : Fin 5) :
-    S.lane x y = S.get ⟨x.val + 5 * y.val, by omega⟩ := by
-  fin_cases x <;> fin_cases y <;> rfl
 
 private theorem byte_eq_get (S : State) (k : Nat) (hk : k < 200) :
     S.byte k = (S.get ⟨k / 8, by omega⟩ >>> UInt64.ofNat (8 * (k % 8))).toUInt8 := by
@@ -313,7 +132,7 @@ private theorem lane_xorBlockByte (S : State) (p : Nat) (hp : p < RATE_256) (b :
       else S.lane x y := by
   unfold Internal.xorBlockByte
   split
-  · rw [lane_eq_get, lane_eq_get, State.get_xorLane]
+  · rw [State.lane_eq_get, State.lane_eq_get, State.get_xorLane, laneIndex_val]
   · unfold RATE_256 at *; omega
 
 /-- Every one-block SHAKE256 state has a zero capacity. -/
@@ -324,9 +143,9 @@ theorem shakeOneBlockState_mem_zeroCapacity (msg : ByteArray) :
   split
   · rename_i hp
     have hbase := (Finset.mem_filter.1 (oneBlockState_mem_zeroCapacity msg)).2 x y h
-    rw [lane_eq_get, State.get_xorLane]
+    rw [State.lane_eq_get, State.get_xorLane]
     have hneq : x.val + 5 * y.val ≠ msg.size / 8 := by unfold RATE_256 at hp; omega
-    simp only [hneq, ↓reduceIte, ← lane_eq_get, hbase]
+    simp only [laneIndex_val, hneq, ↓reduceIte, ← State.lane_eq_get, hbase]
   · exact (Finset.mem_filter.1 (oneBlockState_mem_zeroCapacity msg)).2 x y h
 
 private theorem byte_xorBlockByte_eq (S : State) (p k : Nat) (hp : p < RATE_256) (hk : k < RATE_256)
@@ -382,10 +201,11 @@ private theorem byte_oneBlockState (msg : ByteArray) (k : Nat) (hk : k < RATE_25
   have hbyte : (oneBlockState msg).byte k =
       ((oneBlockState msg).lane ⟨(k / 8) % 5, Nat.mod_lt _ (by decide)⟩
         ⟨k / 40, by unfold RATE_256 at hk; omega⟩ >>> UInt64.ofNat (8 * (k % 8))).toUInt8 := by
-    rw [byte_eq_get _ k hk200, lane_eq_get]
-    have hidx : (⟨(k / 8) % 5 + 5 * (k / 40), by omega⟩ : Fin 25) = ⟨k / 8, by omega⟩ := by
+    rw [byte_eq_get _ k hk200, State.lane_eq_get]
+    have hidx : laneIndex ⟨(k / 8) % 5, Nat.mod_lt _ (by decide)⟩
+        ⟨k / 40, by unfold RATE_256 at hk; omega⟩ = ⟨k / 8, by omega⟩ := by
       apply Fin.ext
-      dsimp
+      simp only [laneIndex_val]
       omega
     rw [hidx]
   rw [hbyte, lane_oneBlockState]
@@ -512,7 +332,9 @@ theorem shakeOneCallHash_eq (π : State → State) (m : ShortMessage) :
 
 For `q` forward/inverse calls (`Q = q + 2`), short-message collision chance is at most this ratio.
 
-Bound: `(Q(Q - 1)/2 * 2^1280 + Q * 2^1088) / (2^1600 - Q)`, near `Q(Q - 1)/2^321 + Q/2^512`. -/
+Bound: `(Q(Q - 1)/2 * 2^1280 + Q * 2^1088) / (2^1600 - Q)`, near `Q(Q - 1)/2^321 + Q/2^512`.
+
+For `Q ≥ 2^1600` the denominator is zero and the bound is trivial. -/
 theorem shake256_320_collisionAdvantage_le
     (adversary : PermComp State (ShortMessage × ShortMessage))
     {q : ℕ} (hq : IsQueryBoundP adversary (·.isRight = true) q) :
@@ -532,7 +354,9 @@ theorem shake256_320_collisionAdvantage_le
 
 For `q` forward/inverse calls (`Q = q + 1`), short-message preimage chance is at most this ratio.
 
-The ratio is `Q (2^1280 + 2^1088) / (2^1600 - Q)`, about `Q / 2^320 + Q / 2^512`. -/
+The ratio is `Q (2^1280 + 2^1088) / (2^1600 - Q)`, about `Q / 2^320 + Q / 2^512`.
+
+For `Q ≥ 2^1600` the denominator is zero and the bound is trivial. -/
 theorem shake256_320_preimageAdvantage_le
     (adversary : Vector UInt8 DIGEST_LEN_320 → PermComp State ShortMessage)
     (d : Vector UInt8 DIGEST_LEN_320) {q : ℕ}
