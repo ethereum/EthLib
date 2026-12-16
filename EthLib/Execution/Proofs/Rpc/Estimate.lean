@@ -142,7 +142,7 @@ private theorem estimateGas_ok {g : Nat} (h : v.estimateGas tx p c = .ok g) :
 
 /-- The estimate is a gas limit with which the call completes.
 
-It is at most the gas limit of the call that the capped request prepares. -/
+It is at most the gas limit of the call prepared with the gas that the estimate requests. -/
 theorem estimateGas_completes {g : Nat} (h : v.estimateGas tx p c = .ok g) :
     v.Completes tx p c g ∧ ∃ gas s, v.estimateRequestGas tx.gas p = .ok gas ∧
       v.prepareCall { tx with gas } p c = .ok s ∧ g ≤ s.transaction.gas.toNat := by
@@ -215,29 +215,30 @@ theorem estimateGas_eq_error_iff {gas : Option Nat} {e : Serialization.JsonRpc.R
   simp only
   rcases callAnswer o with e' | out <;> simp [pure, Except.pure]
 
-/-- Where the cap of EIP-7825 does not apply, the estimate fails exactly as `eth_call` fails. -/
-theorem estimateGas_eq_error_iff_of_uncapped {r : BlockRecord}
-    {e : Serialization.JsonRpc.RpcError} (hr : v.resolve p = .ok (some r))
-    (hf : ¬(.fusaka ≤ r.fork ∧ r.fork < .glamsterdam)) :
-    v.estimateGas tx p c = .error e ↔ v.ethCall tx p c = .error e :=
-  estimateGas_eq_error_iff (estimateRequestGas_of_uncapped hr hf)
+/-- Where the cap of EIP-7825 does not apply, the estimate fails exactly as `eth_call` fails.
+
+That includes a block parameter that names no block. -/
+theorem estimateGas_eq_error_iff_of_uncapped {e : Serialization.JsonRpc.RpcError}
+    (hf : ∀ r, v.resolve p = .ok (some r) → ¬(.fusaka ≤ r.fork ∧ r.fork < .glamsterdam)) :
+    v.estimateGas tx p c = .error e ↔ v.ethCall tx p c = .error e := by
+  rcases hr : v.resolve p with e' | _ | r
+  · simp [estimateGas, estimateRequestGas, ethCall, runCall, prepareCall, ofBlock, hr, bind,
+      Except.bind]
+  · simp [estimateGas, estimateRequestGas, ethCall, runCall, prepareCall, ofBlock, hr, bind,
+      Except.bind, throw, throwThe, MonadExceptOf.throw]
+  · exact estimateGas_eq_error_iff (estimateRequestGas_of_uncapped hr (hf r hr))
 
 /-- At the cap, the estimate fails exactly as the call at `2^24` fails, a revert of code 3 included.
 
 This holds where EIP-7825 is active and EIP-8037 is not.
 
-Neither the gas of the request nor the gas limit of the block may be below `2^24`. -/
+The gas of the request, or else the block gas limit, must be at least `2^24`. -/
 theorem estimateGas_eq_error_iff_at_cap {r : BlockRecord} {e : Serialization.JsonRpc.RpcError}
     (hr : v.resolve p = .ok (some r)) (hf : .fusaka ≤ r.fork ∧ r.fork < .glamsterdam)
-    (hb : TX_MAX_GAS_LIMIT ≤ r.block.header.gasLimit)
-    (hreq : ∀ g, tx.gas = some g → TX_MAX_GAS_LIMIT ≤ g) :
+    (hle : TX_MAX_GAS_LIMIT ≤ tx.gas.getD r.block.header.gasLimit) :
     v.estimateGas tx p c = .error e ↔
-      v.ethCall { tx with gas := some TX_MAX_GAS_LIMIT } p c = .error e := by
-  have hmin : min TX_MAX_GAS_LIMIT (tx.gas.getD r.block.header.gasLimit) = TX_MAX_GAS_LIMIT := by
-    cases h : tx.gas with
-    | none => exact Nat.min_eq_left hb
-    | some g => exact Nat.min_eq_left (hreq g h)
-  exact estimateGas_eq_error_iff (by rw [estimateRequestGas_of_capped hr hf, hmin])
+      v.ethCall { tx with gas := some TX_MAX_GAS_LIMIT } p c = .error e :=
+  estimateGas_eq_error_iff (by rw [estimateRequestGas_of_capped hr hf, Nat.min_eq_left hle])
 
 /-- With one gas less than the answer of the search, the call does not complete, or that gas is 0.
 

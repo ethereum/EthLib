@@ -68,7 +68,7 @@ termination_by hi - lo
 
 The cap applies at a block where EIP-7825 is active and EIP-8037 is not.
 
-There, a gas above `2^24` becomes `2^24`, and a request without gas takes the block gas limit.
+There, the gas of the request, or else the block gas limit, is capped at `2^24`.
 
 Source: [`execute.yaml`][gas-cap], `eth_estimateGas`.
 
@@ -77,6 +77,7 @@ Source: [`execute.yaml`][gas-cap], `eth_estimateGas`.
 def estimateRequestGas (v : ChainView) (gas : Option Nat) (p : BlockParam) :
     Except RpcError (Option Nat) :=
   v.ofBlock p fun r =>
+    -- The fork and the gas limit are those of the block that the parameter names.
     if .fusaka ≤ r.fork ∧ r.fork < .glamsterdam then
       -- The source names only the request and the block as limits below the cap.
       .ok (some (min TX_MAX_GAS_LIMIT (gas.getD r.block.header.gasLimit)))
