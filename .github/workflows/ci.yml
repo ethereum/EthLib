@@ -778,7 +778,7 @@ jobs:
       # uv sync and uv run use this Python instead of the one in .python-version.
       UV_PYTHON: ${{ matrix.python }}
       # The extension holds the module that only the tests use, and the suites require it.
-      # The release workflow never sets this variable, so no wheel holds that module.
+      # The release workflow never sets this variable, so no release wheel holds that module.
       ETHLIB_TEST_EXPORTS: "1"
 
     steps:
@@ -819,6 +819,12 @@ jobs:
         env:
           ETHLIB_SKIP_LAKE: "1"
         run: bash scripts/build_timing_report.sh run bindings_build "$BUILD_TIMING_RESULTS" -- uv sync --frozen --extra test
+
+      - name: check test and release wheels in the same checkout
+        if: matrix.python == '3.12'
+        env:
+          ETHLIB_SKIP_LAKE: "1"
+        run: bash scripts/test_wheel_modes.sh
 
       # A checkout can hide files missing from the temporary directory used for wheel tests.
       - name: check the wheel test inputs

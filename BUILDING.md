@@ -202,6 +202,11 @@ The six Python `suites` jobs and `parity-sample` download those artifacts and se
 The `suites` jobs also set `ETHLIB_TEST_EXPORTS=1`, so the extension holds the module that only the tests use.
 That module, `ethlib.cryptography._test_exports`, runs the PQ vectors with the stand-in for STARK proofs of their source.
 The release workflow never sets the variable, and the test of each wheel checks that the module is absent.
+
+The Python 3.12 job runs `bash scripts/test_wheel_modes.sh` to build a test wheel, a release wheel and another test wheel in the same checkout.
+The two modes write their objects and package files under `build/tests` and `build/release` so that neither can reuse the other's extension or stubs.
+A fresh Python process loads each wheel and checks that only the test wheels expose the test module and its type stub.
+
 In parallel, the `proofs` shards that `scripts/proof_shards.py` defines build their proof targets.
 Each proof module has one owning shard, which uploads its build files to the `build` job.
 A module that several shards import is built in each of them, but only its owner uploads it.
