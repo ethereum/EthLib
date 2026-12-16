@@ -58,6 +58,16 @@ theorem pushWord_of_length_eq {evm : Evm fork Nat} (h : evm.stack.val.length = S
     (x : U256) : pushWord evm x = .error .stackOverflow := by
   simp [pushWord, Stack.push, h, bind, Except.bind]
 
+/-- A step that fails when its charge fails, and fails after each charge that passes, fails. -/
+theorem fails_of_charge {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
+    {evm : Evm fork Nat} {cost : Nat}
+    (hfail : ∀ {e}, GasMeter.charge evm.gas cost = .error e → run evm = .error e) {e : EvmError}
+    (h : ∀ g, GasMeter.charge evm.gas cost = .ok g → run evm = .error e) :
+    ∃ e', run evm = .error e' := by
+  rcases hc : GasMeter.charge evm.gas cost with e' | g
+  · exact ⟨e', hfail hc⟩
+  · exact ⟨e, h g hc⟩
+
 /-- A two-operand instruction of the stack is monotone in gas. -/
 theorem runMono_binaryOp (cost : Nat) (f : U256 → U256 → U256) :
     RunMono (fork := fork) (binaryOp cost f) := by
@@ -260,12 +270,8 @@ theorem runMono_dupN (n : Fin 16) : RunMono (fork := fork) (dupN n) := by
 /-- Each of SWAP1 to SWAP16 is monotone in gas. -/
 theorem runMono_swapN (n : Fin 16) : RunMono (fork := fork) (swapN n) := by
   intro evm k
-  have fails : ∀ {e : EvmError}, (∀ g, GasMeter.charge evm.gas OPCODE_SWAP = .ok g →
-      swapN n evm = .error e) → ∃ e', swapN n evm = .error e' := by
-    intro e h
-    rcases hc : GasMeter.charge evm.gas OPCODE_SWAP with e' | g
-    · exact ⟨e', by simp [swapN, chargeGas, hc, bind, Except.bind]⟩
-    · exact ⟨e, h g hc⟩
+  have fails := @fails_of_charge _ (swapN n) evm OPCODE_SWAP fun hc => by
+    simp [swapN, chargeGas, hc, bind, Except.bind]
   rcases hs : evm.stack with ⟨_ | ⟨top, rest⟩, hp⟩
   · exact .inl (.inl (fails fun _ hc => swapN_of_length_le hc (by rw [hs]; simp)))
   · have h : evm.stack.val = top :: rest := by rw [hs]
@@ -276,15 +282,9 @@ theorem runMono_swapN (n : Fin 16) : RunMono (fork := fork) (swapN n) := by
       exact follows_map_charge fun _ => rfl
 
 /-- DUPN is monotone in gas. -/
-theorem runMono_dupnStep : RunMono (fork := fork) dupnStep := by
+theorem runMono_dupn : RunMono (fork := fork) dupnStep := by
   intro evm k
-  -- A failure after the charge is a failure on the same frame, whatever the charge gives.
-  have fails : ∀ {e : EvmError}, (∀ g, GasMeter.charge evm.gas OPCODE_DUPN = .ok g →
-      dupnStep evm = .error e) → ∃ e', dupnStep evm = .error e' := by
-    intro e h
-    rcases hc : GasMeter.charge evm.gas OPCODE_DUPN with e' | g
-    · exact ⟨e', dupnStep_of_charge_eq_error hc⟩
-    · exact ⟨e, h g hc⟩
+  have fails := @fails_of_charge _ dupnStep evm OPCODE_DUPN dupnStep_of_charge_eq_error
   rcases hn : decodeSingle (immediateByte evm.code evm.pc) with _ | n
   · exact .inl (.inl (fails fun _ hc => (dupnStep_eq_error_iff hc).mpr (.inl ⟨hn, rfl⟩)))
   · have h17 := (encodeSingle_of_decodeSingle hn).2.1
@@ -307,15 +307,9 @@ theorem runMono_dupnStep : RunMono (fork := fork) dupnStep := by
           (dupnStep_eq_error_iff hc).mpr (.inr ⟨n, hn, .inr ⟨deep, full, rfl⟩⟩)))
 
 /-- SWAPN is monotone in gas. -/
-theorem runMono_swapnStep : RunMono (fork := fork) swapnStep := by
+theorem runMono_swapn : RunMono (fork := fork) swapnStep := by
   intro evm k
-  -- A failure after the charge is a failure on the same frame, whatever the charge gives.
-  have fails : ∀ {e : EvmError}, (∀ g, GasMeter.charge evm.gas OPCODE_SWAPN = .ok g →
-      swapnStep evm = .error e) → ∃ e', swapnStep evm = .error e' := by
-    intro e h
-    rcases hc : GasMeter.charge evm.gas OPCODE_SWAPN with e' | g
-    · exact ⟨e', swapnStep_of_charge_eq_error hc⟩
-    · exact ⟨e, h g hc⟩
+  have fails := @fails_of_charge _ swapnStep evm OPCODE_SWAPN swapnStep_of_charge_eq_error
   rcases hn : decodeSingle (immediateByte evm.code evm.pc) with _ | n
   · exact .inl (.inl (fails fun _ hc => (swapnStep_eq_error_iff hc).mpr (.inl ⟨hn, rfl⟩)))
   · rcases hs : exchangeItems evm.stack 0 n with _ | stack
@@ -331,15 +325,9 @@ theorem runMono_swapnStep : RunMono (fork := fork) swapnStep := by
       exact follows_map_charge fun _ => rfl
 
 /-- EXCHANGE is monotone in gas. -/
-theorem runMono_exchangeStep : RunMono (fork := fork) exchangeStep := by
+theorem runMono_exchange : RunMono (fork := fork) exchangeStep := by
   intro evm k
-  -- A failure after the charge is a failure on the same frame, whatever the charge gives.
-  have fails : ∀ {e : EvmError}, (∀ g, GasMeter.charge evm.gas OPCODE_EXCHANGE = .ok g →
-      exchangeStep evm = .error e) → ∃ e', exchangeStep evm = .error e' := by
-    intro e h
-    rcases hc : GasMeter.charge evm.gas OPCODE_EXCHANGE with e' | g
-    · exact ⟨e', exchangeStep_of_charge_eq_error hc⟩
-    · exact ⟨e, h g hc⟩
+  have fails := @fails_of_charge _ exchangeStep evm OPCODE_EXCHANGE exchangeStep_of_charge_eq_error
   rcases hnm : decodePair (immediateByte evm.code evm.pc) with _ | ⟨n, m⟩
   · exact .inl (.inl (fails fun _ hc => (exchangeStep_eq_error_iff hc).mpr (.inl ⟨hnm, rfl⟩)))
   · have below := (encodePair_of_decodePair hnm).2.2.1

@@ -2352,10 +2352,10 @@ Every opcode whose instruction takes one, two or three operands runs by the matc
 `Logic/StackN.lean` gives rules for DUPN, SWAPN and EXCHANGE, from Glamsterdam, with the one-counter meter, by EIP-8024.
 Each rule takes the depth, or the pair of depths, that the byte after the opcode encodes, and moves the program counter by 2.
 That byte is 0 past the end of the code.
-`dupn` pushes the word at depth `n`, counted from 1 at the top.
-`swapn` exchanges the top word with the word `n` below it.
-`exchange` exchanges the words at depths `n` and `m`, counted from 0 at the top.
-`evm_step` and `evm_stepG` apply these rules, and evaluate the byte after the opcode.
+DUPN pushes the `n`th word from the top (`dupn`).
+SWAPN exchanges the top word with the word `n` below it (`swapn`).
+EXCHANGE exchanges the words at depths `n` and `m`, counted from 0 at the top (`exchange`).
+The tactics `evm_step` and `evm_stepG` of `Logic/Steps.lean`, the second over steps that are monotone in gas, apply these rules and decode the byte after the opcode.
 A byte that encodes no depth or pair, a stack too short for the depth, and DUPN on a full stack halt the frame.
 No rule here covers those halts.
 `Logic/NatCode.lean` stores a code of `size` bytes as one natural number.

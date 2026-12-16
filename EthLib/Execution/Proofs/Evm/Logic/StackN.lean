@@ -5,7 +5,9 @@ public import EthLib.Execution.Proofs.Evm.Logic.Stack
 /-!
 # Proofs: rules for DUPN, SWAPN and EXCHANGE
 
-From Glamsterdam, DUPN, SWAPN and EXCHANGE reach the stack below the depth of DUP16 and SWAP16.
+From Glamsterdam, DUPN and SWAPN reach the stack below DUP16 and SWAP16.
+
+EXCHANGE exchanges two words below the top in one step.
 
 Each rule here goes from one running frame of a code to the next, for 3 gas of one counter.
 
@@ -53,7 +55,7 @@ theorem dupnGA {n : Nat} {x : U256} (hfork : .glamsterdam ≤ fork) (hlt : pc < 
     HoareGA fork (At code message pc stack memory gas state substate returnData)
       (At code message (pc + 2) (x :: stack) memory (gas - 3) state substate returnData) := by
   apply At.ruleGA hlt hbyte (ofByte_of_decode (op := .dupn) rfl (by simpa [Op.since] using hfork))
-    (instruction_dupn hfork) runMono_dupnStep noAbort_dupnStep
+    (instruction_dupn hfork) runMono_dupn noAbort_dupn
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   rw [dupnStep_of_getElem? (by rw [hcode, hpc]; exact hn) (by rw [hst]; exact hx)
       (by rw [hst]; exact hstack),
@@ -101,7 +103,7 @@ theorem swapnGA {n : Nat} {top x : U256} {rest : List U256} (hfork : .glamsterda
   obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 :=
     ⟨n - 1, by have := (encodeSingle_of_decodeSingle hn).2.1; omega⟩
   apply At.ruleGA hlt hbyte (ofByte_of_decode (op := .swapn) rfl (by simpa [Op.since] using hfork))
-    (instruction_swapn hfork) runMono_swapnStep noAbort_swapnStep
+    (instruction_swapn hfork) runMono_swapn noAbort_swapn
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   rw [swapnStep_of_exchangeItems (by rw [hcode, hpc]; exact hn)
       (exchangeItems_of_getElem? (by rw [hst]; rfl) (by rw [hst]; simpa using hx)),
@@ -150,7 +152,7 @@ theorem exchangeGA {n m : Nat} {a b : U256} (hfork : .glamsterdam ≤ fork) (hlt
         returnData) := by
   apply At.ruleGA hlt hbyte
     (ofByte_of_decode (op := .exchange) rfl (by simpa [Op.since] using hfork))
-    (instruction_exchange hfork) runMono_exchangeStep noAbort_exchangeStep
+    (instruction_exchange hfork) runMono_exchange noAbort_exchange
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
   rw [exchangeStep_of_exchangeItems (by rw [hcode, hpc]; exact hnm)
       (exchangeItems_of_getElem? (by rw [hst]; exact ha) (by rw [hst]; exact hb)),

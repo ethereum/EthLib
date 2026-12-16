@@ -130,7 +130,7 @@ theorem exchangeItems_isSome {stack : Stack} {i j : Nat} :
     intro hi hj
     exact hne _ _ (List.getElem?_eq_getElem hi) (List.getElem?_eq_getElem hj)
 
-/-- The exchange of the item `a` at depth `i` with the item `b` at depth `j`. -/
+/-- With the item `a` at depth `i` and `b` at depth `j`, the exchange succeeds and swaps them. -/
 theorem exchangeItems_of_getElem? {stack : Stack} {i j : Nat} {a b : U256}
     (ha : stack.val[i]? = some a) (hb : stack.val[j]? = some b) :
     exchangeItems stack i j =

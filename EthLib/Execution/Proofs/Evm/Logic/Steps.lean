@@ -149,7 +149,9 @@ syntax "evm_immediate" " [" simpLemma,* "]" : tactic
 
 macro_rules
   | `(tactic| evm_immediate [$ls,*]) => `(tactic|
-      evm_code [$ls,*, immediateByte, EthLib.Base.byteAtOrZero, ↓reduceDIte])
+      -- The decoder runs here, so the depths left in the next frame are numerals.
+      evm_code [$ls,*, immediateByte, EthLib.Base.byteAtOrZero, decodeSingle, decodePair,
+        Nat.reduceXor, Nat.reduceDiv, and_true, true_and, and_false, false_and, ↓reduceDIte])
 
 /-- Proves that a jump destination is valid, by the walk along the opcodes from position 0.
 
