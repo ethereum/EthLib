@@ -105,7 +105,7 @@ def witnessGetExport (root : ByteArray) (secured : UInt8) (key nodes : ByteArray
     Result ByteArray := do
   let root ← toResult none (Base.exactBytes 32 root fun size =>
     UnreadArgument.mk s!"bad root size: {size}, expected 32")
-  let .ok nodes := (← readList nodes "nodes").mapM Item.toBytes
+  let .ok nodes := (← readList nodes "nodes").mapM Item.toByteString
     | rejectArgument none "a node of the witness is not a byte string"
   match ← toResult "proof does not verify"
       (witnessGet Cryptography.Hash.Keccak.keccak256 root (secured != 0) nodes key) with
@@ -120,7 +120,7 @@ def witnessUpdateExport (root : ByteArray) (secured : UInt8) (writes nodes : Byt
     UnreadArgument.mk s!"bad root size: {size}, expected 32")
   let .ok writes := (← readList writes "writes").mapM ofPairItem
     | rejectArgument none "a write is not a list of a key and a value"
-  let .ok nodes := (← readList nodes "nodes").mapM Item.toBytes
+  let .ok nodes := (← readList nodes "nodes").mapM Item.toByteString
     | rejectArgument none "a node of the witness is not a byte string"
   let updated ← toResult "proof does not verify"
     (witnessUpdate Cryptography.Hash.Keccak.keccak256 root (secured != 0) nodes writes)

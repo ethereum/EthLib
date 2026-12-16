@@ -31,14 +31,15 @@ def updateWitness (hash : ByteArray → Hash32) (trie : Trie)
   match prepareProof hash trie with
   | .error _ => []
   | .ok prepared =>
+    let obj := witnessPathEntries hash trie.secured trie.data
     let after := witnessPathEntries hash trie.secured (setPairs (trie.data ++ writes))
     let paths := writes.flatMap fun (key, _) => (prepared.proof hash key).toOption.toList.flatten
-    let prefixes := (prepared.obj.flatMap fun entry => entry.1.inits).eraseDups
+    let prefixes := (obj.flatMap fun entry => entry.1.inits).eraseDups
     let collapsed := prefixes.filter fun pre =>
-      witnessBranchAt prepared.obj pre && !witnessBranchAt after pre
+      witnessBranchAt obj pre && !witnessBranchAt after pre
     let siblings := collapsed.flatMap fun pre =>
       (List.finRange 16).filterMap fun i => do
-        let child ← (patricialize hash (sub (witnessSubmap prepared.obj pre) pre.length i)
+        let child ← (patricialize hash (sub (witnessSubmap obj pre) pre.length i)
           (pre.length + 1)).toOption
         let node ← child
         let encoded ← (encode (unencoded (some node))).toOption
@@ -447,10 +448,9 @@ private theorem branch_at_of_patricialize (hash : ByteArray → Hash32) :
 private theorem prepareProof_root_node (hash : ByteArray → Hash32)
     {trie : Trie} {r : Hash32} (hroot : root hash trie = .ok r) :
     ∃ prepared rootNode, prepareProof hash trie = .ok prepared ∧
-      prepared.obj = witnessPathEntries hash trie.secured trie.data ∧
-      patricialize hash prepared.obj 0 = .ok rootNode := by
-  obtain ⟨rootNode, _, _, hnode, _, _, hprepare⟩ := prepareProof_of_root hash hroot
-  exact ⟨_, rootNode, hprepare, rfl, hnode⟩
+      patricialize hash (witnessPathEntries hash trie.secured trie.data) 0 = .ok rootNode := by
+  obtain ⟨rootNode, _, _, hnode, _, _, prepared, hprepare, -⟩ := prepareProof_of_root hash hroot
+  exact ⟨prepared, rootNode, hprepare, hnode⟩
 
 /-- Appending a nibble to a prefix selects the corresponding child submap. -/
 private theorem witnessSubmap_succ_eq_sub
@@ -604,7 +604,7 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
            patricialize hash (witnessSubmap before (pre ++ [i])) (pre.length + 1)
              = .ok (some child) ∧
            encode (unencoded (some child)) = .ok encoded ∧ 32 ≤ encoded.size) := by
-    obtain ⟨prepared, rootNode, hprepare, hobj, hrootNode⟩ :=
+    obtain ⟨prepared, rootNode, hprepare, hrootNode⟩ :=
       prepareProof_root_node hash hroot
     dsimp only
     simp only [updateWitness, hprepare, List.mem_eraseDups, List.mem_filter]
@@ -630,25 +630,30 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
         simpa [hproof', Except.toOption, Option.toList] using hmem
     have hsiblings : encoded ∈ List.flatMap
         (fun pre => List.filterMap (fun i => do
-          let child ← (patricialize hash (sub (witnessSubmap prepared.obj pre) pre.length i)
+          let child ← (patricialize hash (sub (witnessSubmap
+              (witnessPathEntries hash trie.secured trie.data) pre) pre.length i)
             (pre.length + 1)).toOption
           let node ← child
           let encoded ← (encode (unencoded (some node))).toOption
           guard (32 ≤ encoded.size)
           return encoded) (List.finRange 16))
-        (List.filter (fun pre => witnessBranchAt prepared.obj pre &&
+        (List.filter (fun pre => witnessBranchAt
+            (witnessPathEntries hash trie.secured trie.data) pre &&
           !witnessBranchAt
             (witnessPathEntries hash trie.secured (setPairs (trie.data ++ writes))) pre)
-          (List.flatMap (fun entry => entry.1.inits) prepared.obj).eraseDups) ↔
+          (List.flatMap (fun entry => entry.1.inits)
+              (witnessPathEntries hash trie.secured trie.data)).eraseDups) ↔
         ∃ pre i refs value child,
-          patricialize hash (witnessSubmap prepared.obj pre) pre.length =
+          patricialize hash (witnessSubmap
+              (witnessPathEntries hash trie.secured trie.data) pre) pre.length =
             .ok (some (.branch refs value)) ∧
           (∀ a ∈ witnessSubmap
               (witnessPathEntries hash trie.secured (setPairs (trie.data ++ writes))) pre,
             ∀ b ∈ witnessSubmap
               (witnessPathEntries hash trie.secured (setPairs (trie.data ++ writes))) pre,
             a.1[pre.length]? = b.1[pre.length]?) ∧
-          patricialize hash (witnessSubmap prepared.obj (pre ++ [i]))
+          patricialize hash (witnessSubmap
+              (witnessPathEntries hash trie.secured trie.data) (pre ++ [i]))
               (pre.length + 1) = .ok (some child) ∧
           encode (unencoded (some child)) = .ok encoded ∧ 32 ≤ encoded.size := by
       constructor
@@ -657,7 +662,8 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
         have hpre' := List.mem_filter.mp hpre
         have hpreBool := hpre'.2
         simp only [Bool.and_eq_true] at hpreBool
-        have hbefore : witnessBranchAt prepared.obj pre = true := hpreBool.1
+        have hbefore : witnessBranchAt
+            (witnessPathEntries hash trie.secured trie.data) pre = true := hpreBool.1
         have hafter : witnessBranchAt
             (witnessPathEntries hash trie.secured (setPairs (trie.data ++ writes)))
               pre = false := by
@@ -666,11 +672,14 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
         obtain ⟨entry, hentry, hpreInits⟩ := List.mem_flatMap.mp hprefixMem
         have hprePrefix : pre <+: entry.1 := (List.mem_inits _ _).mp hpreInits
         have hparent := branch_at_of_patricialize hash (fuel := pre.length + 1)
-          (obj := prepared.obj) (level := 0) (pre := pre) (node := rootNode)
+          (obj :=
+              (witnessPathEntries hash trie.secured trie.data)) (level := 0) (pre := pre) (node :=
+                  rootNode)
           (by simp) (by simp) ⟨entry, hentry, hprePrefix⟩ hbefore hrootNode (by omega)
         obtain ⟨refs, value, hparent⟩ := hparent
         obtain ⟨i, hi, hfilter⟩ := List.mem_filterMap.mp hmem
-        cases hchild : patricialize hash (sub (witnessSubmap prepared.obj pre)
+        cases hchild : patricialize hash (sub (witnessSubmap
+            (witnessPathEntries hash trie.secured trie.data) pre)
             pre.length i) (pre.length + 1) with
         | error error =>
           rw [hchild] at hfilter
@@ -701,11 +710,13 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
               · simpa [witnessSubmap_succ_eq_sub] using hchild
               · simpa [hencodedEq] using hencode
       · rintro ⟨pre, i, refs, value, child, hparent, hafter, hchild, hencode, hsize⟩
-        have hsubpre : witnessSubmap (witnessSubmap prepared.obj pre) pre =
-            witnessSubmap prepared.obj pre := by
+        have hsubpre : witnessSubmap (witnessSubmap
+            (witnessPathEntries hash trie.secured trie.data) pre) pre =
+            witnessSubmap (witnessPathEntries hash trie.secured trie.data) pre := by
           simp [witnessSubmap, List.filter_filter]
-        have hsubsub : witnessSubmap (witnessSubmap prepared.obj pre) (pre ++ [i]) =
-            witnessSubmap prepared.obj (pre ++ [i]) := by
+        have hsubsub : witnessSubmap (witnessSubmap
+            (witnessPathEntries hash trie.secured trie.data) pre) (pre ++ [i]) =
+            witnessSubmap (witnessPathEntries hash trie.secured trie.data) (pre ++ [i]) := by
           unfold witnessSubmap
           rw [List.filter_filter]
           apply List.filter_congr
@@ -717,9 +728,11 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
                   (List.isPrefixOf_iff_prefix.mp hlong))
             simp [hlong, hshort]
           · simp [hlong]
-        have hbranch : witnessBranchAt prepared.obj pre = true := by
+        have hbranch : witnessBranchAt
+            (witnessPathEntries hash trie.secured trie.data) pre = true := by
           have hbranch' := witnessBranchAt_of_branch_patricialize hash
-            (obj := witnessSubmap prepared.obj pre) (pre := pre) hparent
+            (obj := witnessSubmap
+                (witnessPathEntries hash trie.secured trie.data) pre) (pre := pre) hparent
             (by
               intro entry hentry
               exact List.isPrefixOf_iff_prefix.mp (List.mem_filter.mp hentry).2)
@@ -733,23 +746,30 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
         obtain ⟨entry, hentry⟩ := exists_mem_of_patricialize_some hchild
         have hprePlus : pre ++ [i] <+: entry.1 :=
           List.isPrefixOf_iff_prefix.mp (List.mem_filter.mp hentry).2
-        have hentryObj : entry ∈ prepared.obj := (List.mem_filter.mp hentry).1
+        have hentryObj : entry ∈
+            (witnessPathEntries hash trie.secured trie.data) := (List.mem_filter.mp hentry).1
         have hprePrefix : pre <+: entry.1 := by
           obtain ⟨tail, htail⟩ := hprePlus
           exact ⟨[i] ++ tail, by simp [← htail, List.append_assoc]⟩
         have hprefixMem : pre ∈
-            (prepared.obj.flatMap (fun entry => entry.1.inits)).eraseDups :=
+            (
+                (witnessPathEntries hash trie.secured trie.data).flatMap (fun entry =>
+                    entry.1.inits)).eraseDups :=
           List.mem_eraseDups.mpr (List.mem_flatMap.mpr
             ⟨entry, hentryObj, (List.mem_inits _ _).mpr hprePrefix⟩)
-        have hcollapsed : pre ∈ List.filter (fun pre => witnessBranchAt prepared.obj pre &&
+        have hcollapsed : pre ∈ List.filter (fun pre => witnessBranchAt
+            (witnessPathEntries hash trie.secured trie.data) pre &&
             !witnessBranchAt
               (witnessPathEntries hash trie.secured (setPairs (trie.data ++ writes))) pre)
-            (prepared.obj.flatMap (fun entry => entry.1.inits)).eraseDups := by
+            (
+                (witnessPathEntries hash trie.secured trie.data).flatMap (fun entry =>
+                    entry.1.inits)).eraseDups := by
           apply List.mem_filter.mpr
           refine ⟨hprefixMem, ?_⟩
           simp [hbranch, hafterBool]
         have hfilter : encoded ∈ List.filterMap (fun i => do
-            let child ← (patricialize hash (sub (witnessSubmap prepared.obj pre)
+            let child ← (patricialize hash (sub (witnessSubmap
+                (witnessPathEntries hash trie.secured trie.data) pre)
               pre.length i) (pre.length + 1)).toOption
             let node ← child
             let encoded ← (encode (unencoded (some node))).toOption
@@ -758,7 +778,9 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
           apply List.mem_filterMap.mpr
           refine ⟨i, List.mem_finRange i, ?_⟩
           have hchild' : patricialize hash
-              (sub (witnessSubmap prepared.obj pre) pre.length i) (pre.length + 1) =
+              (sub (witnessSubmap
+                  (witnessPathEntries hash trie.secured trie.data) pre) pre.length i) (pre.length +
+                      1) =
               .ok (some child) := by
             rw [← witnessSubmap_succ_eq_sub]
             exact hchild
@@ -772,12 +794,12 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
       refine ⟨hne, ?_⟩
       rcases hmem.1 with hpath | hsibling
       · exact Or.inl (hpaths.mp hpath)
-      · exact Or.inr (by simpa [hobj] using hsiblings.mp hsibling)
+      · exact Or.inr (hsiblings.mp hsibling)
     · intro hmem
       refine ⟨?_, ?_⟩
       · rcases hmem.2 with hpath | hsibling
         · exact Or.inl (hpaths.mpr hpath)
-        · exact Or.inr (hsiblings.mpr (by simpa [hobj] using hsibling))
+        · exact Or.inr (hsiblings.mpr hsibling)
       · rcases hmem.1 with hne
         simpa using hne
   
@@ -797,9 +819,9 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
         prepareProof_of_root hash hroot
       obtain ⟨obj, hobjData⟩ : ∃ obj, obj = trie.data.map fun entry =>
           (keyPath hash trie.secured entry.1, entry.2) := ⟨_, rfl⟩
-      rw [← hobjData] at hdataPlain hnodePlain hcanonical
-      have hfields : prepared = ⟨trie.secured, obj, encodedRoot⟩ :=
-        Except.ok.inj (hprepare.symm.trans hcanonical)
+      obtain ⟨prepared', hcanonical, hencodedRoot⟩ := hcanonical
+      obtain rfl := Except.ok.inj (hprepare.symm.trans hcanonical)
+      rw [← hobjData] at hdataPlain hnodePlain
       have hproofFromBelow : ∀ key path below,
           keyPath hash trie.secured key = path →
           proofBelow hash (path.length + 1) obj 0 path = .ok below →
@@ -809,7 +831,7 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
         rw [getProof_eq]
         simp only [hdataPlain, hnodePlain, hencodePlain, hpath, hbelow,
           Bind.bind, Except.bind, Except.mapError, pure, Except.pure]
-        simp [hfields]
+        simp [hencodedRoot]
       have hproofContains : ∀ fuel, ∀ {obj : List (List Nibble × ByteArray)}
           {level : Nat} {pre path : List Nibble} {node : Option InternalNode}
           {entry : List Nibble × ByteArray} {below : List ByteArray}
@@ -1144,7 +1166,8 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
       simp only [Bool.and_eq_true] at hbranch'
       have hbranch'' := hbranch'.1
       simp [witnessBranchAt] at hbranch''
-      cases hchild : patricialize hash (sub (witnessSubmap prepared.obj pre) pre.length i)
+      cases hchild : patricialize hash (sub (witnessSubmap
+          (witnessPathEntries hash trie.secured trie.data) pre) pre.length i)
           (pre.length + 1) with
       | error error =>
         rw [hchild] at hfilter
@@ -1172,13 +1195,16 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
             have hsourceObj := List.mem_filter.mp hsourceSub.1
             have hsourcePath : pre <+: source.1 :=
               List.isPrefixOf_iff_prefix.mp hsourceObj.2
-            have hobjPrepared : prepared.obj = obj := by rw [hfields]
-            have hrootNodePrepared : patricialize hash prepared.obj 0 = .ok rootNode := by
+            have hobjPrepared :
+                (witnessPathEntries hash trie.secured trie.data) = obj := hobjData.symm
+            have hrootNodePrepared : patricialize hash
+                (witnessPathEntries hash trie.secured trie.data) 0 = .ok rootNode := by
               simpa [hobjPrepared] using hnodePlain
             have hrootBelow := proofBelow_ok hash (source.1.length + 1)
               hrootNodePrepared source.1
             obtain ⟨rootBelow, hrootBelowEq⟩ := hrootBelow
-            have hcontains := @hproofContains (source.1.length + 1) prepared.obj 0 pre
+            have hcontains := @hproofContains (source.1.length + 1)
+                (witnessPathEntries hash trie.secured trie.data) 0 pre
               source.1 rootNode source rootBelow childNode childEncoded i (by simp)
               (by simpa using hsourcePath) hsourceObj.1 (by simp) (by simp)
               hbranch'' hsource hrootNodePrepared hchild hencode hsize (by omega) hrootBelowEq
@@ -1354,7 +1380,7 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
     obtain ⟨proof, hproof⟩ := getProof_ok hash hroot w.1
     obtain ⟨_, _, below, _, _, _, heq, hb, _, _⟩ := honest_root hroot hproof hd
     refine ⟨_, below, Nat.lt_succ_self _, hb, ?_⟩
-    obtain ⟨p, _, hp, _, _⟩ := prepareProof_root_node hash hroot
+    obtain ⟨p, _, hp, _⟩ := prepareProof_root_node hash hroot
     have hp' := (getProof_of_prepareProof hp w.1).symm.trans hproof
     intro encoded hm
     apply hcover
@@ -1412,13 +1438,15 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
       DigestCovered hash nodes (witnessSubmap (witnessPathEntries hash trie.secured trie.data)
         (pre ++ [i])) (pre.length + 1) slot := by
     intro n e hn he hsize _
-    obtain ⟨p, _, hp, hobj, _⟩ := prepareProof_root_node hash hroot
-    rw [← hobj, witnessSubmap_succ_eq_sub] at hn
-    rw [← hobj] at hold
+    obtain ⟨p, _, hp, _⟩ := prepareProof_root_node hash hroot
+    rw [witnessSubmap_succ_eq_sub] at hn
     obtain ⟨x, hx⟩ := exists_mem_of_patricialize_some hn
-    have hx' : x ∈ witnessSubmap p.obj pre := (List.mem_filter.mp hx).1
+    have hx' : x ∈ witnessSubmap
+        (witnessPathEntries hash trie.secured trie.data) pre := (List.mem_filter.mp hx).1
     obtain ⟨hxobj, hxpre⟩ := List.mem_filter.mp hx'
-    have hprefix : pre ∈ (p.obj.flatMap fun entry => entry.1.inits).eraseDups :=
+    have hprefix : pre ∈ (
+        (witnessPathEntries hash trie.secured trie.data).flatMap fun entry =>
+            entry.1.inits).eraseDups :=
       List.mem_eraseDups.mpr (List.mem_flatMap.mpr
         ⟨x, hxobj, (List.mem_inits _ _).mpr (List.isPrefixOf_iff_prefix.mp hxpre)⟩)
     apply hcover
@@ -1975,11 +2003,10 @@ private theorem unchanged_child_ne_error (child : Child) (err : WitnessError) :
       let edits := witnessSubmap
         (witnessPathEntries hash trie.secured (lastWrites writes)) pre
       let updated := applyPathWrites obj edits
-      obtain ⟨prepared, rootNode, hprepare, hobj, hrootNode⟩ :=
+      obtain ⟨prepared, rootNode, hprepare, hrootNode⟩ :=
         prepareProof_root_node hash hroot
       have hrootBefore : patricialize hash
-          (witnessPathEntries hash trie.secured trie.data) 0 = .ok rootNode := by
-        simpa [hobj] using hrootNode
+          (witnessPathEntries hash trie.secured trie.data) 0 = .ok rootNode := hrootNode
       change ∀ (parentNode : Option InternalNode) (children : Vector (Option Child) 16)
           (value : ByteArray),
           patricialize hash (witnessSubmap before parent) parent.length = .ok parentNode →

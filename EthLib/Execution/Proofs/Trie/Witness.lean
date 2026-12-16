@@ -375,6 +375,29 @@ theorem proofBelow_mem_of_mem_exact (hash : ByteArray → Hash32) :
             rw [hconcatParent]
             exact List.mem_append_right _ hentryMemParent
 
+/-- A prepared trie starts the proof of every key with its root encoding. -/
+theorem getProof_head_of_prepareProof {hash : ByteArray → Hash32} {trie : Trie}
+    {prepared : ProofTrie} (hprepare : prepareProof hash trie = .ok prepared) (key : ByteArray) :
+    ∃ below, getProof hash trie key = .ok (prepared.encodedRoot :: below) := by
+  rw [getProof_of_prepareProof hprepare key]
+  exact ⟨_, rfl⟩
+
+/-- The root encoding of a prepared trie encodes the root node of its prepared entries. -/
+private theorem encodedRoot_of_prepareProof {hash : ByteArray → Hash32} {trie : Trie}
+    {prepared : ProofTrie} (hprepare : prepareProof hash trie = .ok prepared) :
+    ∃ obj rootNode, prepareData hash trie.data trie.secured = .ok obj ∧
+      patricialize hash obj 0 = .ok rootNode ∧
+      encode (unencoded rootNode) = .ok prepared.encodedRoot := by
+  obtain ⟨below, hget⟩ := getProof_head_of_prepareProof hprepare .empty
+  rw [getProof_eq] at hget
+  obtain ⟨obj, hobj, hrest⟩ := bind_ok_iff.mp hget
+  dsimp only at hrest
+  obtain ⟨rootNode, hnode, hrest⟩ := bind_ok_iff.mp hrest
+  obtain ⟨encoded, hencode, hrest⟩ := bind_ok_iff.mp hrest
+  obtain ⟨below', -, hrest⟩ := bind_ok_iff.mp hrest
+  simp only [pure, Except.pure, Except.ok.injEq, List.cons.injEq] at hrest
+  exact ⟨obj, rootNode, hobj, mapError_ok_iff.mp hnode, hrest.1 ▸ mapError_ok_iff.mp hencode⟩
+
 /-- A successful root computation gives the prepared entries, the root node and its encoding. -/
 theorem prepareProof_of_root (hash : ByteArray → Hash32) {trie : Trie} {r : Hash32}
     (hroot : root hash trie = .ok r) :
@@ -384,8 +407,7 @@ theorem prepareProof_of_root (hash : ByteArray → Hash32) {trie : Trie} {r : Ha
       patricialize hash (trie.data.map fun entry => (keyPath hash trie.secured entry.1, entry.2))
         0 = .ok rootNode ∧
       encode (unencoded rootNode) = .ok encoded ∧ r = hash encoded ∧
-      prepareProof hash trie = .ok ⟨trie.secured,
-        trie.data.map fun entry => (keyPath hash trie.secured entry.1, entry.2), encoded⟩ := by
+      ∃ prepared, prepareProof hash trie = .ok prepared ∧ prepared.encodedRoot = encoded := by
   have hfull : ∀ entry ∈ trie.data, entry.2.size ≠ 0 := by
     intro entry hmem hsize
     rw [root_emptyValue hash trie ⟨entry, hmem, hsize⟩] at hroot
@@ -402,30 +424,24 @@ theorem prepareProof_of_root (hash : ByteArray → Hash32) {trie : Trie} {r : Ha
     | ok encoded =>
       simp only [hnode, hencode, pure, Except.pure, Except.ok.injEq] at hroot'
       refine ⟨rootNode, encoded, hobj, rfl, hencode, hroot'.symm, ?_⟩
-      have hnodeM : patricializeM (m := Id) hash
-          (trie.data.map fun entry => (keyPath hash trie.secured entry.1, entry.2)) 0 =
-            .ok rootNode := hnode
-      simp only [prepareProof, prepareProofM, ExceptT.run, exceptT_id_bind,
-        exceptT_id_adapt, exceptT_id_monadLift]
-      simp only [prepareDataM, prepareData, ExceptT.run] at hobj ⊢
-      rw [hobj]
-      simp only [Except.bind, pure, hnodeM, Except.mapError]
-      rw [hencode]
-      rfl
+      cases hprep : prepareProof hash trie with
+      | error e =>
+        obtain ⟨proof, hproof⟩ := getProof_ok hash hroot .empty
+        simp only [prepareProof, ExceptT.run] at hprep
+        simp [getProof, getProofM, ExceptT.run, exceptT_id_bind, hprep, Except.bind] at hproof
+      | ok prepared =>
+        obtain ⟨obj', rootNode', hobj', hnode', hencode'⟩ := encodedRoot_of_prepareProof hprep
+        obtain rfl := Except.ok.inj (hobj.symm.trans hobj')
+        obtain rfl := Except.ok.inj (hnode.symm.trans hnode')
+        exact ⟨prepared, rfl, (Except.ok.inj (hencode.symm.trans hencode')).symm⟩
 
 /-- A prepared proof trie gives the root as the hash of its root encoding. -/
 theorem root_of_prepareProof (hash : ByteArray → Hash32) {trie : Trie} {prepared : ProofTrie}
     (hprepare : prepareProof hash trie = .ok prepared) :
     root hash trie = .ok (hash prepared.encodedRoot) := by
-  simp only [prepareProof, prepareProofM, ExceptT.run, exceptT_id_bind,
-    exceptT_id_adapt, exceptT_id_monadLift] at hprepare
-  obtain ⟨obj, hdata, hrest⟩ := bind_ok_iff.mp hprepare
-  obtain ⟨rootNode, hnode, hrest⟩ := bind_ok_iff.mp hrest
-  obtain ⟨encodedRoot, hencode, hrest⟩ := bind_ok_iff.mp hrest
-  cases hrest
-  have hnode' : patricialize hash obj 0 = .ok rootNode := mapError_ok_iff.mp hnode
-  rw [root_of_prepareData hdata, hnode']
-  simp [mapError_ok_iff.mp hencode, Except.mapError, Bind.bind, Except.bind, pure, Except.pure]
+  obtain ⟨obj, rootNode, hdata, hnode, hencode⟩ := encodedRoot_of_prepareProof hprepare
+  rw [root_of_prepareData hdata, hnode]
+  simp [hencode, Except.mapError, Bind.bind, Except.bind, pure, Except.pure]
 
 /-- A trie whose root encodes as the empty string has no entries. -/
 private theorem data_nil_of_encoded_empty (hash : ByteArray → Hash32) {trie : Trie}
@@ -457,10 +473,9 @@ theorem mem_trieNodes_iff_of_root (hash : ByteArray → Hash32) {trie : Trie} {r
   let obj := trie.data.map fun entry => (keyPath hash trie.secured entry.1, entry.2)
   obtain ⟨rootNode, encoded, hobj, hnode, hencode, hrootHash, hcanonical⟩ :=
     prepareProof_of_root hash hroot
-  let prepared : ProofTrie := ⟨trie.secured, obj, encoded⟩
+  obtain ⟨prepared, hcanonical, -⟩ := hcanonical
   change prepareData hash trie.data trie.secured = .ok obj at hobj
   change patricialize hash obj 0 = .ok rootNode at hnode
-  change prepareProof hash trie = .ok prepared at hcanonical
   unfold trieNodes
   rw [hcanonical]
   simp only [List.mem_eraseDups, List.mem_flatMap]
