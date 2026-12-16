@@ -1,4 +1,4 @@
-"""The fee methods `eth_feeHistory` and `eth_baseFee`, answered by the view of the test chain."""
+"""The fee methods `eth_feeHistory`, `eth_baseFee` and `eth_blobBaseFee` on the test chain."""
 
 import json
 import math
@@ -485,7 +485,7 @@ def test_base_fee_takes_no_parameter() -> None:
 def test_blob_base_fee_is_for_child_of_head(
     excess_blobs: int, next_fork: bool, expected: list[str]
 ) -> None:
-    """The head's schedule applies even if Prague activates immediately afterward."""
+    """`eth_blobBaseFee` quotes the child of the head, under the schedule at the head's time."""
     state = genesis_state({})
     config = {
         "chainId": 1,
@@ -550,7 +550,7 @@ def test_blob_base_fee_before_cancun() -> None:
 
 
 def test_blob_base_fee_uses_latest_not_safe_or_finalized() -> None:
-    """The pooled RPC method agrees with the history of latest, not safe or finalized."""
+    """`eth_blobBaseFee` agrees with the history of `latest`, not of `safe` or `finalized`."""
     state = genesis_state({})
     config = {
         "chainId": 1,
@@ -601,3 +601,39 @@ def test_blob_base_fee_uses_latest_not_safe_or_finalized() -> None:
     assert _result_of(json.loads(safe_fee))["baseFeePerBlobGas"][-1] == "0x2"
     assert _result_of(json.loads(finalized_fee))["baseFeePerBlobGas"][-1] == "0x2"
     assert _result_of(json.loads(blob_fee)) == "0x1"
+
+
+@pytest.mark.parametrize(
+    ("base_fee", "next_excess_blobs"),
+    [(10**9, 80), (128, 74)],
+    ids=["reserve-price-keeps-excess", "no-reserve-price"],
+)
+def test_blob_base_fee_reserve_price_from_osaka(base_fee: int, next_excess_blobs: int) -> None:
+    """From Osaka, `eth_blobBaseFee` applies the reserve price of EIP-7918 to the child's excess."""
+    state = genesis_state({})
+    config = {
+        "chainId": 1,
+        "depositContractAddress": "0x" + "00" * 20,
+        "activations": [["fusaka", "block", 0]],
+    }
+    block = as_list(rlp.decode(synthetic_genesis("fusaka", state)))
+    header = as_list(block[0])
+    header[15] = scalar(base_fee)
+    header[18] = scalar(80 * GAS_PER_BLOB)
+    block[0] = header
+    head = ("fusaka", rlp.encode(block))
+    chain = ReplayChain(
+        config=config,
+        state=state,
+        blocks=(head,),
+        forkchoice=(block_hash(head), bytes(32), bytes(32)),
+        network_id=1,
+    )
+    (blob_fee,) = chain.serve([request_text("eth_blobBaseFee", [])])
+    assert blob_fee is not None
+    # The Osaka schedule keeps the target of 6 blobs and the update fraction of Prague.
+    head_fee = _fake_exponential(1, 80 * GAS_PER_BLOB, 5007716)
+    # The reserve price holds when a blob's execution cost of 2^13 gas exceeds its blob fee.
+    assert (2**13 * base_fee > GAS_PER_BLOB * head_fee) == (next_excess_blobs == 80)
+    expected = _fake_exponential(1, next_excess_blobs * GAS_PER_BLOB, 5007716)
+    assert _result_of(json.loads(blob_fee)) == hex(expected)

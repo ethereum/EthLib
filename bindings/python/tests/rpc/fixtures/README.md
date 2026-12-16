@@ -69,10 +69,10 @@ The chain view only reads the chain, so it serves neither.
 
 ## The blob base fee fixture
 
-The vendored `eth_blobBaseFee` fixture expects 1 wei. Its head and next block
-both have this fee, so it does not distinguish them.
-The synthetic tests check that the method returns the next block's blob base fee
-using the schedule at the head's timestamp.
+The file of `eth_blobBaseFee` expects 1 wei.
+The head of the test chain and the block after it both have that blob base fee, so the file does not tell them apart.
+At the pin the file predates [ethereum/execution-apis#1004](https://github.com/ethereum/execution-apis/pull/1004), which defines the result as the blob base fee of the block after the latest one; that pull request changes only the comment line of the file.
+Synthetic tests in `test_fees.py` check that rule, under the blob schedule at the time of the head.
 
 ## Error groups
 

@@ -4706,6 +4706,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- The execution RPC serves `eth_blobBaseFee`, the base fee per blob gas of the block after the latest one ([#6395](https://github.com/ethereum/EthLib/pull/6395)).
+  It uses the fork and blob schedule at the time of the latest block, and gives 0 before Dencun.
+  In Lean, `dispatchMethod_unknown` requires the method name to differ from `eth_blobBaseFee`.
+  `ChainView.blobBaseFee_eq_feeHistory` (new, `Execution/Proofs/Rpc/Fees.lean`) states that the result is the last base fee per blob gas of any fee history that ends at the latest block.
+  Nothing breaks in Python: `rpc.serve` answers the method instead of failing with code `-32601`.
+
 - In Lean, the block and ommer errors derive their message form with the `ErrorRepr` handler, in place of their hand-written `Repr` instances ([#6413](https://github.com/ethereum/EthLib/pull/6413)).
   Every message stays the same, byte for byte, the nested errors included, and the instances keep their names `instReprBlockError` and `instReprOmmerError`.
   `instReprBlockError.reprPrec` and `instReprOmmerError.reprPrec` are removed, and so are the constructor formats `blockErrorFormat` and `ommerErrorFormat` that they call.

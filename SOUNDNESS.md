@@ -9399,6 +9399,8 @@ When that fork is Glamsterdam or later, the answer is the same either way (`simu
 When that fork is before Glamsterdam, or no fork is active at the base block, no theorem derives the hypothesis on the blocks of the plan.
 
 `eth_feeHistory` and `eth_baseFee` of [`fee_market.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/fee_market.yaml) report base fees, gas ratios and tips (`Execution/Rpc/Fees.lean`).
+`eth_blobBaseFee` of a [later `fee_market.yaml`](https://github.com/ethereum/execution-apis/blob/4fb731382ac31e9eddd4c37e2ed0251166355052/src/eth/fee_market.yaml) reports the base fee per blob gas of the block after the latest one.
+That later text also computes the threshold of a reward percentile in binary64 arithmetic; EthLib keeps the exact comparison of the earlier pin.
 A history is the one of the blocks of its range, when its percentiles strictly increase and the node holds its newest block (`ChainView.feeHistory_eq_ok`, `Proofs/Rpc/Fees.lean`).
 The base fee of each block of the range is that of its header, or 0 before London (`ChainView.feeHistory_baseFeePerGas`).
 The last base fee is `expectedBaseFeeAcross` of the newest header, the rule that checks the base fee of a header, or 0 when the next block is before London.
@@ -9408,6 +9410,7 @@ That covers the first London block when London activates by number, as it does o
 Take a next block at the fork that the history gives it, where the chain sets the same blob schedule at both block times.
 The last blob base fee is then the blob base fee of that block (`ChainView.Valid.nextBlobBaseFee`).
 `eth_baseFee` gives the last base fee of the history of the head alone (`ChainView.baseFee_eq_feeHistory`).
+`eth_blobBaseFee` gives the last base fee per blob gas of any history that ends at the latest block (`ChainView.blobBaseFee_eq_feeHistory`), as its source requires.
 The lists of base fees have one more entry than the list of gas ratios (`ChainView.feeHistory_length`).
 Each reward of a block with transactions, whose receipts match them, is the tip of one of them (`BlockRecord.mem_rewards`).
 A block without transactions has rewards of 0 (`BlockRecord.rewards_nil`), and the rewards of a block do not decrease along the percentiles (`BlockRecord.rewards_sorted`).
@@ -9415,7 +9418,7 @@ A block without transactions has rewards of 0 (`BlockRecord.rewards_nil`), and t
 The source leaves several points of the fee history open, and EthLib decides them.
 The source says only that the entries of the next block "can be derived from the newest block".
 EthLib takes the fork and the blob schedule of the next block at its number and at the time of the newest block (`BlockRecord.feeHistoryFork`).
-That is EthLib's reading of the pinned text, and the open [execution-apis#1004](https://github.com/ethereum/execution-apis/pull/1004) proposes the same rule for the last base fee per blob gas.
+That is EthLib's reading of the pinned text, and the merged [execution-apis#1004](https://github.com/ethereum/execution-apis/pull/1004) sets the same rule for the last base fee per blob gas and for `eth_blobBaseFee`.
 It holds even when the newest block has a child, whose own time is later.
 So when a fork or a blob schedule activates by time at that child, the last entry can differ from the base fee per blob gas of the child, as that pull request says.
 That is exact for a fork that activates by number, as London does.
