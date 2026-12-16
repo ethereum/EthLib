@@ -38,11 +38,11 @@ namespace Withdrawal
 
 /-- The item of a withdrawal: the list of its four fields, in order. -/
 def toItem (w : Withdrawal) : Item :=
-  -- EIP-4895: the RLP list with the schema `[index, validator_index, address, amount]`.
+  -- EIP-4895: an RLP list of the index, the validator index, the address and the amount.
   .list [
     -- `index`, a `uint64`.
     Codec.toItem w.index,
-    -- `validator_index`, a `uint64`.
+    -- The validator index, a `uint64`.
     Codec.toItem w.validatorIndex,
     -- `address`, 20 bytes.
     Codec.toItem w.address,
@@ -55,7 +55,7 @@ def ofItem (item : Item) : Except RlpError Withdrawal := do
   let items ← item.fields 4
   -- `index`, a `uint64`.
   let (index, items) ← Item.readField (α := UInt64) 4 items
-  -- `validator_index`, a `uint64`.
+  -- The validator index, a `uint64`.
   let (validatorIndex, items) ← Item.readField (α := UInt64) 4 items
   -- `address`, 20 bytes.
   let (address, items) ← Item.readField (α := Address) 4 items
