@@ -4731,6 +4731,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, five no-abort lemmas for the meter of one counter of gas are removed ([#6450](https://github.com/ethereum/EthLib/pull/6450)).
+  The general lemmas for any lawful meter cover them.
+  `Evm.Logic.noAbort_popWord`, `Evm.Logic.noAbort_pushWord`, `Evm.Logic.noAbort_chargeGas`, `Evm.Logic.noAbort_chargeGasAndMemory` and `Evm.Logic.noAbort_popTopics` (`Execution/Proofs/Evm/Logic/NoAbort.lean`) are removed.
+  `Evm.errorsMeet_popWord`, `Evm.errorsMeet_pushWord`, `Evm.errorsMeet_chargeGas`, `Evm.errorsMeet_chargeGasAndMemory` and `Evm.errorsMeet_popTopics` (`Execution/Proofs/Evm/Instructions/Errors.lean`) replace them, with the same arguments.
+  `Evm.Logic.NoAbort r` unfolds to their conclusion, so each one proves `Evm.Logic.NoAbort` of its result.
+  `Evm.mapError_ne_of_isOk` (`Execution/Proofs/Evm/Call/Funded.lean`) is removed too, since no proof uses it.
+  Migration: write `Evm.errorsMeet_X` for `Evm.Logic.noAbort_X`; the explicit arguments do not change.
+  No other statement changes.
+
 - A join, a publish to the fanout and a heartbeat skip the fanout peers that left the topic ([#6437](https://github.com/ethereum/EthLib/pull/6437)).
   When a peer unsubscribes, `receiveRpc` changes the topics of the peer and keeps the fanout.
   Before, the router used the cached fanout peers without a check of their topics.
