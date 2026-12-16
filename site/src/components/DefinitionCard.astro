@@ -1,9 +1,11 @@
 ---
-// One definition, its code, and the theorems of its page about it.
+// One definition, its code, the theorems of its page about it, and the instances that prove laws
+// about it.
 import type { Definition } from "../lib/model";
 import { short } from "../lib/model";
 import { highlight } from "../lib/highlight";
 import { markdown } from "../lib/markdown";
+import LawCard from "./LawCard.astro";
 import TheoremCard from "./TheoremCard.astro";
 
 interface Props {
@@ -52,6 +54,17 @@ const words = short(item.name).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1
             {rest.map((t) => <TheoremCard theorem={t} links={links} />)}
           </details>
         )}
+      </div>
+    )
+  }
+  {
+    item.laws.length > 0 && (
+      <div class="props">
+        <div class="props-title">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+          {item.laws.length} {item.laws.length === 1 ? "instance proves" : "instances prove"} laws about <code>{short(item.name)}</code>
+        </div>
+        {item.laws.map((l) => <LawCard law={l} links={links} />)}
       </div>
     )
   }

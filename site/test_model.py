@@ -120,6 +120,12 @@ def decl(
     }
 
 
+def span(text: str, word: str, const: str) -> list[Any]:
+    """A reference to a constant at the first place where a word is in a text."""
+    start = text.index(word)
+    return [start, start + len(word), const]
+
+
 def library(*decls: dict[str, Any], characterizes: dict[str, str] | None = None) -> model.Library:
     """A library of declarations whose modules have no source; placing them needs none."""
     names = {d["module"] for d in decls}
@@ -270,6 +276,116 @@ class Under(unittest.TestCase):
         lib = library(*self.definitions(), decl("EthLib.Base.t", "theorem", self.PROOFS))
         self.assertNotIn("EthLib.Base.t", lib.under)
         self.assertEqual(lib.page_of["EthLib.Base.t"], self.SPEC)
+
+
+class Laws(unittest.TestCase):
+    SPEC = "EthLib.Execution.Blocks.Header"
+    PROOFS = "EthLib.Execution.Proofs.Blocks.Header"
+    LAWFUL = "EthLib.Execution.Blocks.instLawfulCodecHeader"
+
+    def laws(self) -> dict[str, Any]:
+        """The laws of a lawful codec of headers, as the extractor writes them."""
+        statement = (
+            "ofItem_toItem : ∀ (x : Header fork), Header.ofItem (Header.toItem x) = Except.ok x"
+        )
+        return {
+            "class": "EthLib.Serialization.Rlp.LawfulCodec",
+            "doc": "A codec whose two directions undo each other.",
+            "covers": [
+                "EthLib.Execution.Blocks.Header",
+                "EthLib.Execution.Blocks.instCodecHeader",
+                "EthLib.Execution.Blocks.Header.toItem",
+                "EthLib.Execution.Blocks.Header.ofItem",
+                "EthLib.Execution.Blocks.Header.toItem_eq",
+                "EthLib.Base.Fork",
+            ],
+            "laws": [
+                {
+                    "doc": "Reading the item of a value gives the value.",
+                    "statement": statement,
+                    "refs": [
+                        span(statement, "Header", "EthLib.Execution.Blocks.Header"),
+                        span(statement, "Header.ofItem", "EthLib.Execution.Blocks.Header.ofItem"),
+                        span(statement, "Header.toItem", "EthLib.Execution.Blocks.Header.toItem"),
+                        span(statement, "Except.ok", "Except.ok"),
+                    ],
+                }
+            ],
+        }
+
+    def library(self) -> model.Library:
+        """A header with its codec, and the instance that proves the codec lawful."""
+        lawful = decl(
+            self.LAWFUL,
+            "theorem",
+            self.PROOFS,
+            (
+                "EthLib.Serialization.Rlp.LawfulCodec",
+                "EthLib.Execution.Blocks.Header",
+                "EthLib.Execution.Blocks.instCodecHeader",
+            ),
+            3,
+        )
+        return library(
+            decl("EthLib.Execution.Blocks.Header", "structure", self.SPEC),
+            decl("EthLib.Execution.Blocks.Header.toItem", "def", self.SPEC),
+            decl("EthLib.Execution.Blocks.Header.ofItem", "def", self.SPEC),
+            decl("EthLib.Execution.Blocks.instCodecHeader", "instance", self.SPEC),
+            decl("EthLib.Execution.Blocks.Header.toItem_eq", "theorem", self.PROOFS),
+            lawful | {"laws": self.laws()},
+        )
+
+    def test_instance_shows_under_the_functions_of_its_data_instance(self) -> None:
+        lib = self.library()
+        for name in ("Header.toItem", "Header.ofItem", "instCodecHeader"):
+            self.assertEqual(lib.laws_of[f"EthLib.Execution.Blocks.{name}"], [self.LAWFUL])
+
+    def test_definition_that_shows_the_instance_already_does_not_list_it(self) -> None:
+        lib = self.library()
+        self.assertEqual(lib.under[self.LAWFUL], "EthLib.Execution.Blocks.Header")
+        self.assertNotIn("EthLib.Execution.Blocks.Header", lib.laws_of)
+
+    def test_covered_constant_without_a_card_lists_nothing(self) -> None:
+        lib = self.library()
+        self.assertNotIn("EthLib.Base.Fork", lib.laws_of)
+        self.assertNotIn("EthLib.Execution.Blocks.Header.toItem_eq", lib.laws_of)
+
+    def test_law_text_comments_each_law_and_keeps_its_references(self) -> None:
+        text, refs = model.law_text(self.laws()["laws"])
+        self.assertEqual(
+            text,
+            "-- Reading the item of a value gives the value.\n"
+            "ofItem_toItem : ∀ (x : Header fork), Header.ofItem (Header.toItem x) = Except.ok x",
+        )
+        self.assertEqual(
+            [(text[start:end], const) for start, end, const in refs],
+            [
+                ("Header", "EthLib.Execution.Blocks.Header"),
+                ("Header.ofItem", "EthLib.Execution.Blocks.Header.ofItem"),
+                ("Header.toItem", "EthLib.Execution.Blocks.Header.toItem"),
+                ("Except.ok", "Except.ok"),
+            ],
+        )
+
+    def test_law_text_shifts_the_references_of_each_law(self) -> None:
+        first = "a :\n  ∀ (x : T), f x = x"
+        second = "b : g = f"
+        text, refs = model.law_text(
+            [
+                {"doc": None, "statement": first, "refs": [span(first, "f", "M.f")]},
+                {
+                    "doc": "One line.\nAnother line.",
+                    "statement": second,
+                    "refs": [span(second, "g", "M.g"), span(second, "f", "M.f")],
+                },
+            ]
+        )
+        self.assertEqual(text, f"{first}\n-- One line.\n-- Another line.\n{second}")
+        self.assertEqual(
+            [(text[start:end], const) for start, end, const in refs],
+            [("f", "M.f"), ("g", "M.g"), ("f", "M.f")],
+        )
+        self.assertEqual(refs[-1][0], text.rindex("f"))
 
 
 class Changes(unittest.TestCase):

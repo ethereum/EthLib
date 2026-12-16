@@ -317,6 +317,8 @@ class Library:
     proofs_of: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
     # The definition of its page that each theorem shows under, if it is about one.
     under: dict[str, str] = field(default_factory=dict)
+    # The instances of classes of laws that each definition lists, on any page.
+    laws_of: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
 
     def __post_init__(self) -> None:
         """Record the page of each module and of each shown declaration, then place theorems."""
@@ -344,6 +346,19 @@ class Library:
             subject = self.subject(t, subjects[self.page_of[t]], uses)
             if subject:
                 self.under[t] = subject
+        # An instance of a class of laws lists under each definition that it covers.
+        # It skips the definition that it shows under already.
+        for name in self.page_of:
+            laws = self.decls[name].get("laws")
+            for covered in laws["covers"] if laws else []:
+                if (
+                    covered in self.page_of
+                    and self.decls[covered]["kind"] in DEFINITION_KINDS
+                    and self.under.get(name) != covered
+                ):
+                    self.laws_of[covered].append(name)
+        for names in self.laws_of.values():
+            names.sort()
 
     def subject(self, name: str, subjects: set[str], uses: Counter[str]) -> str | None:
         """The definition of its page that a theorem is about, or none."""
@@ -388,6 +403,22 @@ class Library:
         return d["kind"] == "theorem" or d["kind"] in DEFINITION_KINDS
 
 
+def law_text(laws: list[Json]) -> tuple[str, list[tuple[int, int, str]]]:
+    """The laws of an instance as Lean code, and the constant that each reference in it names."""
+    # Each law follows its doc comment, as a comment.
+    lines: list[str] = []
+    refs: list[tuple[int, int, str]] = []
+    at = 0
+    for law in laws:
+        for line in (law["doc"] or "").strip().splitlines():
+            lines.append(f"-- {line}".rstrip())
+            at += len(lines[-1]) + 1
+        refs += [(at + start, at + end, const) for start, end, const in law["refs"]]
+        lines.append(law["statement"])
+        at += len(law["statement"]) + 1
+    return "\n".join(lines), sorted(refs)
+
+
 def axioms_note(axioms: list[str]) -> list[str]:
     """The axioms of a declaration beyond those of Lean's logic."""
     return sorted(a for a in axioms if a not in STANDARD_AXIOMS)
@@ -419,15 +450,16 @@ class Pages:
     def code(self, src: Source, name: str, used: set[str], *, statement_only: bool) -> Json:
         """A snippet whose references carry their link and the kind of what they name."""
         snippet = src.snippet(name, statement_only=statement_only)
-        refs = []
-        for start, end, const in snippet["refs"]:
-            if const is None:
-                refs.append([start, end, None, "var", None])
-                continue
-            used.add(const)
-            kind = (self.lib.decls.get(const) or self.lib.symbols.get(const) or {}).get("kind")
-            refs.append([start, end, const, kind or "const", self.href(const)])
+        refs = [self.ref(start, end, const, used) for start, end, const in snippet["refs"]]
         return snippet | {"refs": refs}
+
+    def ref(self, start: int, end: int, const: str | None, used: set[str]) -> list[Any]:
+        """A reference with the kind of what it names and its link."""
+        if const is None:
+            return [start, end, None, "var", None]
+        used.add(const)
+        kind = (self.lib.decls.get(const) or self.lib.symbols.get(const) or {}).get("kind")
+        return [start, end, const, kind or "const", self.href(const)]
 
     def theorem(self, name: str, used: set[str]) -> Json:
         """A theorem as its card shows it: the statement, never the proof."""
@@ -448,6 +480,30 @@ class Pages:
             "lines": last - first + 1,
         }
 
+    def law(self, name: str, used: set[str]) -> Json:
+        """An instance of a class of laws, under a definition that it covers: each law."""
+        d = self.lib.decls[name]
+        src = self.sources[d["module"]]
+        first, last = src.lines_of(name)
+        laws = d["laws"]
+        text, refs = law_text(laws["laws"])
+        cls = laws["class"]
+        used.update((name, cls))
+        return {
+            "name": name,
+            "href": self.href(name),
+            "class": [cls, self.href(cls)],
+            "doc": laws["doc"],
+            "axioms": axioms_note(d["axioms"]),
+            "code": {
+                "text": text,
+                "line": 1,
+                "refs": [self.ref(start, end, const, used) for start, end, const in refs],
+            },
+            "proof": self.commit.blob(src.path, first, last),
+            "lines": last - first + 1,
+        }
+
     def definition(self, name: str, used: set[str]) -> Json:
         """A definition with its code and the theorems of its page about it."""
         d = self.lib.decls[name]
@@ -464,6 +520,7 @@ class Pages:
             "code": self.code(src, name, used, statement_only=False),
             "source": self.commit.blob(src.path, first, last),
             "theorems": [self.theorem(t, used) for t in about],
+            "laws": [self.law(i, used) for i in self.lib.laws_of.get(name, [])],
         }
 
     def position(self, name: str) -> tuple[bool, str, int]:
