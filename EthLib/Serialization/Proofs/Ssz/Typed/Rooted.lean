@@ -3,7 +3,7 @@ module
 public import EthLib.Serialization.Ssz.Typed.Rooted
 public import EthLib.Serialization.Proofs.Ssz.Typed.Collections
 public import EthLib.Serialization.Proofs.Ssz.Typed.Root
-public import EthLib.Serialization.Proofs.Ssz.Codec.RootUnfold
+public import EthLib.Serialization.Proofs.Ssz.Codec.RootKinds
 public import EthLib.Serialization.Proofs.Ssz.Codec.RootDomain
 public import EthLib.Serialization.Proofs.Ssz.Merkle.Tree
 public import EthLib.Serialization.Proofs.Ssz.Codec.BindingPacking
@@ -202,15 +202,13 @@ theorem hashTreeRoot_vector_leafRoots [AlwaysSized α] {length : Nat}
     Ssz.hashTreeRoot (.vector (desc α) length) (.seq (elements.toList.map toValue))
       = .ok (subtreeAt (leafRoots elements.toArray) (depthFor length) 0) := by
   have rooted := mapM_hashTreeRoot_toValue elements.toList
-  rw [hashTreeRoot_unfold]
-  simp [merkleLayout, sequenceLayout, composite, MerkleLayout.nesting, leafChunks,
-    slotRoot, List.mapM_map, Function.comp_def, rooted, finishLayout, merkleizeBoundedUnchecked_eq,
+  have leaves : (elements.toList.map leafRoot).toArray = leafRoots elements.toArray := by
+    apply Array.ext_getElem?
+    intro index
+    simp [getElem?_leafRoots]
+  rw [hashTreeRoot_vector_composite _ composite _ _ (by simp)]
+  simp [List.mapM_map, Function.comp_def, rooted, leaves, merkleizeBoundedUnchecked_eq, leafRoots,
     bind, Except.bind, pure, Except.pure]
-  congr 1
-  apply Array.ext
-  · simp [leafRoots]
-  · intro index _ _
-    simp [leafRoots]
 
 /-- Taking whole parts out of parts of one width takes the same bytes out of their run. -/
 theorem extract_concatParts_run {width : Nat} :
@@ -336,7 +334,6 @@ theorem hashTreeRoot_vector_packed {length : Nat} (basic : (desc α).isBasic = t
     Ssz.hashTreeRoot (.vector (desc α) length) (.seq (elements.toList.map toValue))
       = .ok (subtreeAt (packedChunks elements.toArray)
           (depthFor (chunksForBytes (length * (desc α).itemLength))) 0) := by
-  rw [hashTreeRoot_unfold]
   have packed : packElements (elements.toList.map elementBytes) = packedChunks elements.toArray :=
     packElements_elementBytes basic elements.toArray
   have fit : ¬chunksForBytes (length * (desc α).itemLength) < (packedChunks elements.toArray).size
@@ -346,9 +343,9 @@ theorem hashTreeRoot_vector_packed {length : Nat} (basic : (desc α).isBasic = t
         obtain ⟨a, -, rfl⟩ := List.mem_map.mp member
         exact (serialize_elementBytes basic a).2)]
     simp [chunksForBytes]
-  simp [merkleLayout, sequenceLayout, basic, MerkleLayout.packing, leafChunks,
-    serializeEach_elementBytes basic, finishLayout, merkleizeBoundedUnchecked_eq,
-    bind, Except.bind, pure, Except.pure, packed, fit]
+  rw [hashTreeRoot_vector_basic _ basic _ _ (by simp)]
+  simp [serializeEach_elementBytes basic, merkleizeBoundedUnchecked_eq, bind, Except.bind, pure,
+    Except.pure, packed, fit]
 
 end Packed
 

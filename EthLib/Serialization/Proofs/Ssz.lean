@@ -72,6 +72,7 @@ public import EthLib.Serialization.Proofs.Ssz.Codec.ProofTree
 public import EthLib.Serialization.Proofs.Ssz.Codec.RootDomain
 public import EthLib.Serialization.Proofs.Ssz.Codec.RootLaws
 public import EthLib.Serialization.Proofs.Ssz.Codec.RootUnfold
+public import EthLib.Serialization.Proofs.Ssz.Codec.RootKinds
 public import EthLib.Serialization.Proofs.Ssz.Codec.RoundTrip
 public import EthLib.Serialization.Proofs.Ssz.Codec.RoundTripComposite
 public import EthLib.Serialization.Proofs.Ssz.Codec.RoundTripScalar

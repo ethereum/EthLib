@@ -69,12 +69,9 @@ theorem hashTreeRoot_list_leafRoots [AlwaysSized α] {limit : Nat}
     intro index
     simp [getElem?_leafRoots]
   have size : (leafRoots data).size = data.size := by simp [leafRoots]
-  rw [hashTreeRoot_unfold]
-  cases word : lengthWord data.size <;>
-    simp [merkleLayout, sequenceLayout, composite, MerkleLayout.nesting, leafChunks,
-      slotRoot, List.mapM_map, Function.comp_def, rooted, finishLayout,
-      merkleizeBoundedUnchecked_eq, bind, Except.bind, pure, Except.pure, within, leaves, size,
-      word]
+  rw [hashTreeRoot_list_composite _ composite _ _ (by simpa using bound)]
+  simp [List.mapM_map, Function.comp_def, rooted, Base.ok_bind, leaves, within,
+    merkleizeBoundedUnchecked_eq]
 
 /-- The packed leaves of basic elements within a limit fit in the leaves of that limit. -/
 theorem size_packedChunks_le {limit : Nat} (basic : (desc α).isBasic = true) (data : Array α)
@@ -104,15 +101,11 @@ theorem hashTreeRoot_list_packed {limit : Nat} (basic : (desc α).isBasic = true
           let word ← lengthWord data.size
           return mixIn (subtreeAt (packedChunks data)
             (depthFor (chunksForBytes (limit * (desc α).itemLength))) 0) word) := by
-  have within : ¬limit < data.size := by omega
   have packed := packElements_elementBytes basic data
   have fit : ¬chunksForBytes (limit * (desc α).itemLength) < (packedChunks data).size :=
     Nat.not_lt.mpr (size_packedChunks_le basic data bound)
-  rw [hashTreeRoot_unfold]
-  cases word : lengthWord data.size <;>
-    simp [merkleLayout, sequenceLayout, basic, MerkleLayout.packing, leafChunks,
-      serializeEach_elementBytes basic, finishLayout, merkleizeBoundedUnchecked_eq,
-      bind, Except.bind, pure, Except.pure, packed, fit, within, word]
+  rw [hashTreeRoot_list_basic _ basic _ _ (by simpa using bound)]
+  simp [serializeEach_elementBytes basic, Base.ok_bind, merkleizeBoundedUnchecked_eq, packed, fit]
 
 /-- The leaves of a progressive list are those of its elements, packed or rooted. -/
 theorem hashTreeRoot_progressiveList_leaves [AlwaysSized α] (data : Array α) {bound : Option Nat}
@@ -121,23 +114,20 @@ theorem hashTreeRoot_progressiveList_leaves [AlwaysSized α] (data : Array α) {
       = (do
           let word ← lengthWord data.size
           return mixIn (merkleizeProgressiveUnchecked (sequenceLeaves data).toList) word) := by
-  rw [hashTreeRoot_unfold]
-  have checked := boundCheck_of_withinBound bound data.size within
-  cases word : lengthWord data.size
-  · simp [merkleLayout, checked, word, bind, Except.bind]
+  have counted : withinBound bound (data.toList.map toValue).length := by simpa using within
   by_cases basic : (desc α).isBasic
   · have packed := packElements_elementBytes basic data
-    simp [merkleLayout, sequenceLayout, basic, MerkleLayout.packing, leafChunks, checked,
-      serializeEach_elementBytes basic, finishLayout, bind, Except.bind, pure, Except.pure, packed,
-      sequenceLeaves, word]
+    rw [hashTreeRoot_progressiveList_basic _ basic _ _ counted]
+    simp [serializeEach_elementBytes basic, Base.map_ok, packed, sequenceLeaves, basic]
+    cases lengthWord data.size <;> rfl
   · have rooted := mapM_hashTreeRoot_toValue data.toList
     have leaves : (data.toList.map leafRoot).toArray = leafRoots data := by
       apply Array.ext_getElem?
       intro index
       simp [getElem?_leafRoots]
-    simp [merkleLayout, sequenceLayout, basic, MerkleLayout.nesting, leafChunks, checked,
-      slotRoot, List.mapM_map, Function.comp_def, rooted, finishLayout, bind, Except.bind, pure,
-      Except.pure, leaves, sequenceLeaves, word]
+    rw [hashTreeRoot_progressiveList_composite _ (by simpa using basic) _ _ counted]
+    simp [List.mapM_map, Function.comp_def, rooted, Base.map_ok, ← leaves, sequenceLeaves, basic]
+    cases lengthWord data.size <;> rfl
 
 /-- An empty spine is the zero node. -/
 @[simp] theorem spineRoot_nil (level : Nat) : spineRoot level [] = zeroChunk :=
