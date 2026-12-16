@@ -698,7 +698,9 @@ jobs:
         working-directory: tests/downstream
         env:
           MATHLIB_NO_CACHE_ON_UPDATE: "1"
-        run: lake build --wfail
+        run: |
+          lake build --wfail
+          bash ../../scripts/test_shared_rule.sh
 
       - name: every proof shard passed
         if: ${{ always() && needs.proofs.result != 'success' }}

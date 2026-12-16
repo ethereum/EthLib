@@ -63,7 +63,7 @@ leanVM [generates][guest] its guest data with Rust, outside the pinned sources.
 
 [guest]: https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/formal/check-all.sh#L146-L152
 -/
-@[«library_facet»] def statementShared : LibraryFacetDecl :=
+def statementShared : LibraryFacetDecl :=
   ⟨LeanLib.sharedFacet, mkFacetJobConfig fun (lib : LeanLib) => do
     if lib.pkg.baseName == `statement && lib.name == `Statement &&
         lib.config.globs.contains (.submodules `Statement.Data) then
@@ -84,6 +84,10 @@ leanVM [generates][guest] its guest data with Rust, outside the pinned sources.
         buildLeanSharedLib lib.libName lib.sharedLibFile objects #[]
     else
       LeanLib.sharedFacetConfig.run lib⟩
+
+-- A downstream workspace can supply its own shared rule, including the case for Statement.
+meta if (get_config? disableStatementShared) != some "1" then
+  attribute [«library_facet»] statementShared
 
 -- leanVM's proofs of leanXMSS, for its proofs that the byte codecs are inverses only.
 --

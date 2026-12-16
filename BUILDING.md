@@ -90,6 +90,19 @@ It leaves the sources and other targets of the package unchanged.
 Lake registers the rule for the whole workspace.
 It delegates every other library to Lake's default rule, so it can replace a downstream project's custom rule for the same `shared` target.
 
+To keep your project's `shared` rule, set `disableStatementShared` to `"1"` on the EthLib dependency.
+For example, a project with a local checkout can use this declaration in `lakefile.lean` after `open Lake DSL System`.
+
+```lean
+require EthLib from "../EthLib" with NameMap.empty.insert `disableStatementShared "1"
+```
+
+In `lakefile.toml`, add `options = { disableStatementShared = "1" }` to the `[[require]]` entry for EthLib.
+Run `lake -R build` after changing the option so Lake reads the new configuration.
+
+Precompiling a module's imports can build `Statement:shared` even if the module imports only leanXMSS.
+With EthLib's rule disabled, your rule must handle the missing guest data for that target or you must generate the data first.
+
 Conversion laws enter the exports through `public meta import` during elaboration.
 The Python extension links only ordinary runtime imports and calls the runtime initializer of `EthLib.Exports`.
 It then calls the runtime initializer of `EthLib.Engine.Exports.LeanVM`, which `EthLib.Exports` does not import.
@@ -114,11 +127,12 @@ public import EthLib.Serialization.Proofs.Exports.Ssz
 The declaration checker loads modules at Lean's `.private` level, so that it can inspect proof bodies and private helpers.
 Its fixtures include module files, and a classic root that loads their private information.
 
-After you change these boundaries, run the module regression:
+After you change these boundaries, run the following checks.
 
 ```bash
 bash scripts/test_module_system.sh
 bash scripts/test_export_proofs.sh
+bash scripts/test_shared_rule.sh
 ```
 
 The module regression checks ordinary imports.
@@ -129,6 +143,9 @@ The export proof regression checks fresh builds, shared exports and precompiled 
 It links and runs a native fixture with the production settings.
 A separate assertion requires the real Python link inputs to include every export module and exclude every property module.
 An ordinary import of a property must fail that assertion, even when compile-time proof objects are present in the cache.
+
+The last check builds a downstream library with `disableStatementShared` set to `"1"`.
+The project's own `shared` rule writes a file, so the check detects when Lake builds the library without running that rule.
 
 ## CI cache and timing
 
