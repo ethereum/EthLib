@@ -208,7 +208,7 @@ theorem getLogs_eq_ok {v : ChainView} {f : Filter} {logs : List LogInfo}
       logs = infos.flatten.filter (f.selects ·.log) := by
   unfold getLogs at h
   obtain ⟨blocks, hb, h⟩ := bind_ok_iff.mp h
-  unfold matchingLogs at h
+  unfold Filter.matchingLogs at h
   obtain ⟨infos, hi, h⟩ := bind_ok_iff.mp h
   exact ⟨blocks, infos, hb, hi, by simpa [pure, Except.pure] using h.symm⟩
 
@@ -218,7 +218,7 @@ theorem getLogs_eq {v : ChainView} {f : Filter} {blocks : List BlockRecord}
     (hi : blocks.mapM (·.receiptInfos v.config) = .ok infos) :
     v.getLogs f = .ok ((infos.flatten.flatMap (·.logs)).filter (f.selects ·.log)) := by
   obtain ⟨kept, hkept, heq⟩ := mapM_filter_selectsIn (f := f) hi
-  simp only [getLogs, matchingLogs, hb, hkept, heq, bind, Except.bind, pure, Except.pure]
+  simp only [getLogs, Filter.matchingLogs, hb, hkept, heq, bind, Except.bind, pure, Except.pure]
 
 /-- An error after the blocks resolve comes from a block with a selected log.
 
@@ -227,7 +227,7 @@ theorem getLogs_eq_error {v : ChainView} {f : Filter} {blocks : List BlockRecord
     {e : Serialization.JsonRpc.RpcError}
     (hb : v.filterBlocks f.blocks = .ok blocks) (h : v.getLogs f = .error e) :
     ∃ r ∈ blocks, f.selectsIn r = true ∧ r.receiptLogs = .error e := by
-  simp only [getLogs, matchingLogs, hb, bind, Except.bind] at h
+  simp only [getLogs, Filter.matchingLogs, hb, bind, Except.bind] at h
   cases hm : (blocks.filter f.selectsIn).mapM BlockRecord.receiptLogs with
   | ok infos => simp [hm, pure, Except.pure] at h
   | error e' =>
@@ -333,22 +333,23 @@ theorem filterBlocks_hash {v : ChainView} {hash : Hash32} {blocks : List BlockRe
     have := List.find?_some (p := fun r : BlockRecord => r.hash == hash) hf
     exact ⟨r, rfl, List.mem_of_find?_eq_some hf, by simpa using this⟩
 
-/-- Each returned log matches the filter and comes from a block that the filter reads.
+/-- Each returned log matches the filter and is a log object of a block that the filter reads.
 
 Its transaction index identifies both its transaction and its stored receipt. -/
 theorem getLogs_sound {v : ChainView} {f : Filter} {logs : List LogInfo}
     (h : v.getLogs f = .ok logs) :
     ∃ blocks, v.filterBlocks f.blocks = .ok blocks ∧ ∀ l ∈ logs, f.selects l.log = true ∧
-      ∃ r ∈ blocks, l.blockHash = r.hash ∧ ∃ tx receipt,
-        r.block.transactions[l.transactionIndex]? = some tx ∧
-        r.receipts[l.transactionIndex]?.map Prod.snd = some receipt ∧
-        transactionHash tx = .ok l.transactionHash ∧ l.log ∈ receipt.logs := by
+      ∃ r ∈ blocks, ∃ infos, r.receiptLogs = .ok infos ∧ l ∈ infos ∧
+        l.blockHash = r.hash ∧ ∃ tx receipt,
+          r.block.transactions[l.transactionIndex]? = some tx ∧
+          r.receipts[l.transactionIndex]?.map Prod.snd = some receipt ∧
+          transactionHash tx = .ok l.transactionHash ∧ l.log ∈ receipt.logs := by
   obtain ⟨blocks, infos, hb, hi, rfl⟩ := getLogs_eq_ok h
   refine ⟨blocks, hb, fun l hl => ?_⟩
   obtain ⟨hl, hs⟩ := List.mem_filter.mp hl
   obtain ⟨is, his, hlinfo⟩ := List.mem_flatten.mp hl
   obtain ⟨r, hr, hri⟩ := mapM_ok_mem hi is his
-  exact ⟨by simpa using hs, r, (List.mem_filter.mp hr).1,
+  exact ⟨by simpa using hs, r, (List.mem_filter.mp hr).1, is, hri, hlinfo,
     (BlockRecord.receiptLogs_eq_ok hri).2.2 l hlinfo⟩
 
 /-- Every matching log object of a block that the filter reads is returned, including frame logs.

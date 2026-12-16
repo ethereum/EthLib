@@ -9372,9 +9372,11 @@ It builds only the object at the transaction's index, using the cumulative gas a
 Earlier frame transactions count toward both totals.
 In a valid view, take a regular transaction found in a canonical block after the lowest.
 The lookup returns its receipt object even when other transactions in that block have frames (`Valid.exists_transactionReceipt_of_regular`).
+Its logs are the log objects of the block that name its transaction, so `eth_getLogs` gives each of them the same `logIndex` (`transactionReceipt_logs`).
 
-The [receipt of a frame transaction](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#receipt-encoding) has a status for each frame and none for the transaction.
-EthLib returns `-32603` for its receipt object and for the full list of receipt objects of a block that contains one.
+The [receipt of a frame transaction](https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#receipt-encoding) has a status for each frame and none for the transaction.
+EthLib returns `-32603` for its receipt object (`transactionReceipt_of_frame`) and for the full list of receipt objects of a block that contains one.
+In a valid view, the lookup of a frame transaction in a canonical block after the lowest always fails this way (`Valid.transactionReceipt_of_frame`).
 When the full list exists, it has one object per receipt, in order (`receiptInfos_eq_ok`).
 The logs are numbered from zero across the block (`logIndex_receiptInfos`).
 The single lookup returns the same object at that index (`transactionReceipt_of_receiptInfos`).
@@ -9396,7 +9398,7 @@ The run of a body gives one receipt for each transaction (`applyTransactions_rec
 Each regular transaction has a sender (`Valid.exists_recoverSender`, `Proofs/Rpc/Block.lean`).
 Each transaction has a hash (`Valid.exists_transactionHash`).
 For regular transactions this follows from the transactions root (`transactionsRoot_eq_ok_iff`, `Proofs/Blocks/TypedRoots.lean`).
-For a frame transaction the run computes the signature hash, which suffices to build its [identifying hash](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#transaction-hash).
+For a frame transaction the run computes the signature hash, which suffices to build its [identifying hash](https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#transaction-hash).
 Before Hegotá or in a block with no frame transactions, every receipt is regular and the full list exists (`Valid.receipts_not_frame`, `Valid.exists_receiptInfos`).
 Under those conditions, the block lookup returns the list and a single lookup returns the object at the transaction's index (`Valid.exists_blockReceipts`, `Valid.exists_transactionReceipt`).
 
@@ -9418,6 +9420,7 @@ The theorem states the purchase on that state; that the run of the transaction s
 From Glamsterdam, the cumulative gas of a receipt counts the gas paid for under EIP-8037.
 A frame transaction can name a payer other than the sender.
 For a regular transaction, EthLib takes the difference from the preceding cumulative value, starting at zero, so `gasUsed` gives the gas its sender paid for.
+That is a choice of EthLib, while the descriptions of `receipt.yaml` read "gas used".
 
 `eth_getLogs` reads the logs that a filter of [`filter.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/filter.yaml) selects (`Execution/Rpc/Filter.lean`).
 A filter names one block by its hash, or a range of canonical blocks by its bounds, and then the addresses and the topics at each position that it takes.
@@ -9434,7 +9437,7 @@ Each log object carries its block hash, transaction hash and transaction index, 
 Only blocks with a matching log need transaction hashes.
 When the method fails after its blocks resolve, the error comes from building log objects for such a block (`getLogs_eq_error`).
 
-Every returned log matches the filter and belongs to the stored receipt at its transaction index in a block that the filter reads (`getLogs_sound`).
+Every returned log matches the filter and is a log object of a block that the filter reads, from the stored receipt at its transaction index (`getLogs_sound`).
 When the method answers, it returns every matching log, including frame logs (`getLogs_complete_receiptLogs`, `getLogs_complete_log`).
 When all the receipt objects exist, the answer agrees with filtering their logs (`receiptLogs_of_receiptInfos`, `getLogs_eq`, `getLogs_complete`).
 

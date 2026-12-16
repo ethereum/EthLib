@@ -5417,6 +5417,19 @@ Not yet released.
 
 ### Changes that break callers
 
+- From Hegotá, `eth_getTransactionReceipt` returns the receipt of a regular transaction even when its block also has frame transactions ([#6477](https://github.com/ethereum/EthLib/pull/6477)).
+  `eth_getLogs` serves the logs of such a block, including those of the frames, and keeps the index of each log across the block.
+  A request for a frame receipt or the full list of receipts of such a block still gets `-32603`.
+  On every fork, a receipt lookup no longer fails when another transaction of its block has no sender, and `eth_getLogs` no longer recovers senders.
+  The errors are now named `frameReceiptError` and `BlockRecord.receiptCountError` (new).
+  `Filter.matchingLogs` (renamed from `ChainView.matchingLogs`) no longer takes the view.
+  In Lean, `transactionReceipt_eq_ok` identifies the stored receipt and the gas and log counts before it.
+  Use `Valid.exists_transactionReceipt_of_regular` (new) for a regular transaction in a mixed block, and `transactionReceipt_of_frame` or `Valid.transactionReceipt_of_frame` (new) for the error of a frame transaction.
+  `transactionReceipt_logs` (new) proves that the receipt and `eth_getLogs` give each log the same index.
+  Pass the successful construction of the full list to `Valid.transactionReceipt_blockReceipts` to compare the two methods, or use `transactionReceipt_of_receiptInfos` (new).
+  `getLogs_eq_ok` and `getLogs_eq_error` now use `BlockRecord.receiptLogs` (new), and `getLogs_sound` identifies the log object, the stored receipt and the transaction that produced each log.
+  `receiptLogs_eq_ok` and `receiptLogs_of_receiptInfos` (new) describe those log objects, and `Valid.exists_receiptLogs` (new) builds them.
+  Use `getLogs_complete_receiptLogs` (new) for log objects in a mixed block.
 - From PQ, Python's `consensus.api_duties` returns the 36-byte leanXMSS key in `pubkey` for attesters, both versions of proposer duties and the payload timeliness committee ([#6476](https://github.com/ethereum/EthLib/pull/6476)).
   The old 48-byte value included padding and named no validator at PQ.
   Pass `ids=[duty["pubkey"]]` to `consensus.api_registry_query`.
@@ -5437,15 +5450,6 @@ Not yet released.
   For an arbitrary signature check, use the new `verifyClaimSet`, `verifyClaimSet_empty`, `XMSSProver.claimSet_mergeSoundWith` and `XMSSProver.claimSet_proveCompleteWith`, stated with the new `XMSSProver.ProveCompleteWith` and `XMSSProver.MergeSoundWith`.
   The test helper `pyspecStarkStandIn` now checks the signatures with leanVM and takes only the statements and proof bytes.
   To keep your own rule for Lake's `shared` target, set [`disableStatementShared`](BUILDING.md#module-boundaries) to `"1"` on the EthLib dependency.
-
-- From Hegotá, `eth_getTransactionReceipt` returns the receipt of a regular transaction even when its block also has frame transactions.
-  `eth_getLogs` includes the logs of the frames and keeps the index of each log across the block.
-  A request for a frame receipt or the full list of receipts of such a block still gets `-32603`.
-  In Lean, `transactionReceipt_eq_ok` identifies the stored receipt and the gas and log counts before it.
-  Use `Valid.exists_transactionReceipt_of_regular` (new) for a regular transaction in a mixed block.
-  Pass the successful construction of the full list to `Valid.transactionReceipt_blockReceipts` to compare the two methods.
-  `getLogs_eq_ok` and `getLogs_eq_error` now use `BlockRecord.receiptLogs` (new), and `getLogs_sound` identifies the stored receipt and transaction that produced each log.
-  Use `getLogs_complete_receiptLogs` (new) for log objects in a mixed block.
 
 - In Lean, the pre-active row of the PQ entry record charges one deposit cap less ([#6382](https://github.com/ethereum/EthLib/pull/6382)).
   It charged the cap for each epoch from that of the split state through `high + 1`, but the stake grows only at the epochs after it.

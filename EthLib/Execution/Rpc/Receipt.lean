@@ -137,14 +137,18 @@ def receiptInfoJson (r : ReceiptInfo) : Json :=
       [("blobGasUsed", quantityJson used), ("blobGasPrice", quantityJson price)]
     | none => [])
 
-/-- The outcome of a receipt, or an error for a frame receipt.
+/-- The error for the receipt object of a frame transaction.
 
 No schema of the API defines the receipt of a frame transaction yet.
 
 It has no status of its own, so EthLib's choice is code -32603 for it. -/
+def frameReceiptError : RpcError :=
+  internalError.toRpcError (some "receipt: a frame receipt has no status")
+
+/-- The outcome of a receipt, or an error for a frame receipt, which has no status. -/
 def receiptOutcome {fork : Fork} : Receipt fork → Except RpcError (Hash32 ⊕ Bool)
   | .regular outcome .. => .ok (outcomeOf outcome)
-  | .frame .. => .error (internalError.toRpcError (some "receipt: a frame receipt has no status"))
+  | .frame .. => .error frameReceiptError
 
 namespace BlockRecord
 
@@ -245,8 +249,8 @@ def receiptInfos (r : BlockRecord) (config : ChainConfig) : Except RpcError (Lis
 
 Its [transaction hash][hash] identifies the transaction in each log.
 
-[receipt]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#receipt-encoding
-[hash]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#transaction-hash -/
+[receipt]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#receipt-encoding
+[hash]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#transaction-hash -/
 def receiptLogsFrom (r : BlockRecord) :
     Nat → Nat → List (Transaction × Receipt r.fork) → Except RpcError (List LogInfo)
   | _, _, [] => .ok []
@@ -282,6 +286,8 @@ def blockReceipts (v : ChainView) (p : BlockParam) :
 
 The lookup returns none when no canonical block holds that transaction.
 
+It fails with code -32603 for a frame receipt, or when the block lacks one receipt per transaction.
+
 [method]: https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/eth/transaction.yaml#L134-L155 -/
 def transactionReceipt (v : ChainView) (hash : Hash32) : Except RpcError (Option ReceiptInfo) :=
   match v.findTransaction hash with
@@ -292,6 +298,7 @@ def transactionReceipt (v : ChainView) (hash : Hash32) : Except RpcError (Option
   | some (r, tx, index) =>
     if r.block.transactions.length = r.receipts.length then
       match r.receipts[index]? with
+      -- The lookup finds the index among the transactions, so this case never occurs.
       | none => .error BlockRecord.receiptCountError
       | some (_, receipt) =>
         -- Earlier receipts supply the cumulative gas and log count even for frame transactions.

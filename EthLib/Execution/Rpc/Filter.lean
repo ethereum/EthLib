@@ -79,6 +79,13 @@ def selects (f : Filter) (log : Log) : Bool :=
 def selectsIn (f : Filter) (r : BlockRecord) : Bool :=
   r.receipts.any fun (_, receipt) => receipt.logs.any f.selects
 
+/-- The logs of some blocks that match a filter, in the order of the blocks, then of the logs. -/
+def matchingLogs (f : Filter) (blocks : List BlockRecord) : Except RpcError (List LogInfo) := do
+  -- Only a block with a selected log needs the hashes of its transactions.
+  let logs ← (blocks.filter f.selectsIn).mapM BlockRecord.receiptLogs
+  -- Keep block order and log order, with the indices the logs had before filtering.
+  return logs.flatten.filter (f.selects ·.log)
+
 end Filter
 
 /-- The addresses of a filter: `null` for any, one address, or a list of addresses. -/
@@ -193,19 +200,11 @@ def filterBlocks (v : ChainView) : FilterBlocks → Except RpcError (List BlockR
     return v.canonical.filter fun r =>
       first ≤ r.block.header.number && r.block.header.number ≤ last
 
-/-- The logs of some blocks that match a filter, in the order of the blocks, then of the logs. -/
-def matchingLogs : (v : ChainView) → (f : Filter) → (blocks : List BlockRecord) →
-    Except RpcError (List LogInfo) := fun _ f blocks => do
-  -- Only a block with a selected log needs the hashes of its transactions.
-  let logs ← (blocks.filter f.selectsIn).mapM BlockRecord.receiptLogs
-  -- Keep block order and log order, with the indices the logs had before filtering.
-  return logs.flatten.filter (f.selects ·.log)
-
 /-- The logs that a filter selects, as `eth_getLogs` returns them.
 
 The method MUST NOT clamp the range, and MUST NOT return part of the logs either. -/
 def getLogs (v : ChainView) (f : Filter) : Except RpcError (List LogInfo) := do
-  v.matchingLogs f (← v.filterBlocks f.blocks)
+  f.matchingLogs (← v.filterBlocks f.blocks)
 
 end ChainView
 
