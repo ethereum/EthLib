@@ -39,7 +39,7 @@ def XMSSSignature.toLeanVM (signature : XMSSSignature) : LeanXmss.Signature :=
 
 /-- Whether the signature verifies under the key at the leaf index in the signature.
 
-A rule that restricts the leaf checks it separately. -/
+It accepts any leaf: a rule that restricts the leaf checks it separately. -/
 def verify (key : XMSSPubkey) (message : Bytes36) (signature : XMSSSignature) : Bool :=
   LeanXmss.verifyWithKeccak key.toLeanVM (xmssMessageOf message) signature.toLeanVM
 

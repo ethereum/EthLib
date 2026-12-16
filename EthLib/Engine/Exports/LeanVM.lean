@@ -49,7 +49,7 @@ namespace EthLib.Consensus
 
 /-- The checks of the bindings: those of BLS, with leanVM's leanXMSS verification from PQ.
 
-The bindings leave the verification of STARK proofs out of this check. -/
+Their aggregate check accepts every STARK proof without reading its bytes. -/
 def SignatureChecks.leanVM : SignatureChecks :=
   { SignatureChecks.bls with xmss := Cryptography.Xmss.XMSSChecks.leanVM fun _ _ => true }
 

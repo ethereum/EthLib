@@ -5,7 +5,7 @@ public import EthLib.Consensus.Transition.Basic
 /-!
 # Proofs: assumptions on the signature checks
 
-The transition uses BLS before PQ and leanXMSS from PQ.
+The transition takes its signature checks as an argument: BLS before PQ, leanXMSS from PQ.
 
 A check that accepts says nothing about who signed, unless an assumption links the two.
 
@@ -132,13 +132,13 @@ theorem SignatureChecks.verifyAt_of_leanVM {checks : SignatureChecks}
   simp only [checks.verifyAt_of_pq_le later, XMSSChecks.verify, enabled, Cryptography.Xmss.verify,
     xmssMessageOf, padToMessage]
 
-/-- From PQ the checks for placeholder signatures accept every signature. -/
-theorem SignatureChecks.acceptAll_verifyAt_of_pq_le {fork : Fork} (later : .pq ≤ fork)
+/-- The checks for placeholder signatures accept every signature at every fork. -/
+theorem SignatureChecks.acceptAll_verifyAt {fork : Fork}
     (blsKey : Cryptography.Bls.BLSPubkey) (xmssKey : XMSSPubkey) (signingRoot : Root)
     (bls : Until .pq fork Cryptography.Bls.BLSSignature) (xmss : Since .pq fork XMSSSignature) :
     SignatureChecks.acceptAll.verifyAt blsKey xmssKey signingRoot bls xmss = true := by
-  rw [SignatureChecks.verifyAt_of_pq_le _ later]
-  rfl
+  unfold SignatureChecks.verifyAt
+  split <;> rfl
 
 /-- From PQ, checks whose leanXMSS checks reject everything reject every signature. -/
 theorem SignatureChecks.verifyAt_of_rejectAll {checks : SignatureChecks}

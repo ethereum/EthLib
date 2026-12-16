@@ -5407,14 +5407,16 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean on the PQ branch, the specification now verifies individual leanXMSS signatures with leanVM ([#5591](https://github.com/ethereum/EthLib/issues/5591)).
+- In Lean on the PQ branch, the specification now defines the check of one leanXMSS signature with leanVM's verifier, which a caller selects with `.leanVM` ([#6463](https://github.com/ethereum/EthLib/pull/6463)).
+  `SignatureChecks.bls` still rejects every leanXMSS signature.
   Replace `import EthLib.Cryptography.Exports.LeanXmss` with `import EthLib.Cryptography.Xmss.Checks`.
   Use `EthLib.Cryptography.Xmss.verify` to check one signature or `XMSSChecks.leanVM checkProofs` to supply a check of aggregate proofs as well.
   Calls to `checks.verify` still work.
   The `verify` field is gone, so a structure literal must select `signatures := .leanVM`, `.rejectAll` or `.acceptAll`.
-  `SignatureChecks.verifyAt_of_leanVM` proves that from PQ the selected verifier checks the signing root followed by four zero bytes.
-  In proofs, pass `checks` to `XMSSChecks.claimSet` and its lemmas.
-  For an arbitrary signature check, use `verifyClaimSet`, `verifyClaimSet_empty`, `claimSet_mergeSoundWith` and `claimSet_proveCompleteWith`.
+  `SignatureChecks.verifyAt_of_leanVM` (new) proves that from PQ the selected verifier checks the signing root followed by four zero bytes.
+  `SignatureChecks.acceptAll_verifyAt` (new) proves that the checks for placeholder signatures accept every signature at every fork.
+  In proofs, pass `checks` to `XMSSChecks.claimSet`, `XMSSChecks.claimSet_verifyAggregates_empty`, `claimSet_mergeSoundOn` and `claimSet_proveCompleteOn`, in place of a signature check.
+  For an arbitrary signature check, use `verifyClaimSet`, `verifyClaimSet_empty`, `claimSet_mergeSoundWith` and `claimSet_proveCompleteWith`, stated with the new `XMSSProver.ProveCompleteWith` and `MergeSoundWith`.
   The test helper `pyspecStarkStandIn` now checks the signatures with leanVM and takes only the statements and proof bytes.
   To keep your own rule for Lake's `shared` target, set [`disableStatementShared`](BUILDING.md#module-boundaries) to `"1"` on the EthLib dependency.
 

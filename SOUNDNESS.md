@@ -13216,7 +13216,11 @@ So a use of them trusts leanVM's definitions, and EthLib proves no security prop
 `SignatureChecks.verifyAt_of_leanVM` (`EthLib/Consensus/Proofs/SignatureChecks.lean`) shows what the leanVM check does from PQ.
 It passes the signing root followed by four zero bytes to `LeanXmss.verifyWithKeccak`, with the given key and signature.
 This holds for any check of aggregate proofs.
-The default bindings accept every aggregate proof at this check (`SignatureChecks.leanVM_verifyAggregates` in `EthLib/Engine/Proofs/LeanVM.lean`).
+The leaf index is the one the signature carries, and no rule of the transition restricts it.
+
+The default bindings accept every aggregate proof (`SignatureChecks.leanVM_verifyAggregates` in `EthLib/Engine/Proofs/LeanVM.lean`).
+So from PQ they authenticate no aggregated attestation: not those of a block, of an indexed attestation or of a gossip aggregate.
+Against such checks, every prover meets the assumptions of prover completeness and merge soundness, so a theorem that assumes them gains nothing there.
 
 Both schemes run verification over leanVM's own Keccak-f[1600].
 The leanXMSS verifier imports [leanVM's proved compiler substitutions for Keccak](https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/formal/Statement/Fast/Keccak.lean).

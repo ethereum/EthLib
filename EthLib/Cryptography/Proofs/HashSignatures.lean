@@ -14,7 +14,7 @@ Keys, messages and signatures are their bytes, and leanVM's scheme reads the fie
 
 Signature verification as deployed hashes with Keccak-256 over leanVM's Keccak-f[1600].
 
-The specification imports only the leanXMSS scheme from this package.
+The specification imports only the leanXMSS module of this package and the modules it needs.
 
 The types the two schemes share are in [`formal/Statement/HashSignatures.lean`][shared].
 
