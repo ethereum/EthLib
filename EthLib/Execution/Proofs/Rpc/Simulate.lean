@@ -474,6 +474,18 @@ theorem StorageOverride.getElem?_apply_diff {slots : List (Bytes32 × U256)}
     getElem?_ofList_slots hslots]
   cases slots.lookup k <;> rfl
 
+/-- Applying the same storage override twice gives the same storage as applying it once.
+
+The slot list may contain repeated keys. -/
+theorem StorageOverride.apply_idempotent (o : StorageOverride)
+    (storage : Std.ExtTreeMap Bytes32 U256) : o.apply (o.apply storage) = o.apply storage := by
+  cases o with
+  | full slots => rfl
+  | diff slots =>
+    refine Std.ExtTreeMap.ext_getElem? fun k => ?_
+    simp only [StorageOverride.apply, State.BlockState.getElem?_applySlots]
+    cases (Std.ExtTreeMap.ofList slots compare)[k]? <;> rfl
+
 /-- `state` with only zero slots leaves an empty storage, whatever the storage before. -/
 theorem StorageOverride.apply_full_zero_slots {slots : List (Bytes32 × U256)}
     (hz : ∀ p ∈ slots, p.2 = 0) (storage : Std.ExtTreeMap Bytes32 U256) :
