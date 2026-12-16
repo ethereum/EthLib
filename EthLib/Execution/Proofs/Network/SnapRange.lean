@@ -13,6 +13,8 @@ A failed range check keeps its own code, which no other constructor takes.
 
 No error of a range answer has the code of a snap message error, so one Python class carries both.
 
+Each range check gives the empty reply exactly for an answer with nothing in it.
+
 The zero hash, where the ranges of several storage tries start, comes at or before every hash.
 -/
 
@@ -47,10 +49,11 @@ theorem SnapRangeError.code_ne_snap (e : SnapRangeError) (r : SnapError) : e.cod
 theorem SnapRangeError.code_range (e : RangeError) : (SnapRangeError.range e).code = e.code :=
   rfl
 
-/-- The account verifier returns `.noState` exactly when it receives no accounts and no proof. -/
-theorem verifyAccountRange_noState_iff {root start : Hash32}
+/-- The account check gives the empty reply exactly when it gets no account and no proof. -/
+theorem verifyAccountRange_eq_ok_noState_iff {root start : Hash32}
     {accounts : List (RangeEntry Item)} {proof : List ByteArray} :
-    verifyAccountRange root start accounts proof = .ok .noState ↔ accounts = [] ∧ proof = [] := by
+    verifyAccountRange root start accounts proof = .ok .noState ↔
+      accounts = [] ∧ proof = [] := by
   have hempty : (accounts.isEmpty && proof.isEmpty) = true ↔ accounts = [] ∧ proof = [] := by
     simp
   rw [← hempty]
@@ -65,10 +68,11 @@ theorem verifyAccountRange_noState_iff {root start : Hash32}
     -- A checked range reports more keys or the end of the trie.
     cases more <;> cases hanswer
 
-/-- The storage verifier returns `.noState` exactly when it receives no ranges and no proof. -/
-theorem verifyStorageRanges_noState_iff {roots : List Hash32} {start : Hash32}
+/-- The storage check gives the empty reply exactly when it gets no range and no proof. -/
+theorem verifyStorageRanges_eq_ok_noState_iff {roots : List Hash32} {start : Hash32}
     {slots : List (List (RangeEntry ByteArray))} {proof : List ByteArray} :
-    verifyStorageRanges roots start slots proof = .ok .noState ↔ slots = [] ∧ proof = [] := by
+    verifyStorageRanges roots start slots proof = .ok .noState ↔
+      slots = [] ∧ proof = [] := by
   have hempty : (slots.isEmpty && proof.isEmpty) = true ↔ slots = [] ∧ proof = [] := by
     simp
   rw [← hempty]
@@ -79,7 +83,7 @@ theorem verifyStorageRanges_noState_iff {roots : List Hash32} {start : Hash32}
   · simp only [h, Bool.false_eq_true, ↓reduceIte, iff_false]
     intro hverify
     generalize hslots : (if slots.isEmpty then [[]] else slots) = ranges at hverify
-    -- A proof alone supplies one empty range.
+    -- A proof alone supplies one empty range, so the ranges are never empty.
     have hranges : ranges ≠ [] := by
       rw [← hslots]
       cases slots <;> simp
@@ -87,7 +91,7 @@ theorem verifyStorageRanges_noState_iff {roots : List Hash32} {start : Hash32}
     · simp [hmany, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw, bind,
         Except.bind] at hverify
     simp only [hmany, ↓reduceIte] at hverify
-    -- After the count check passes, the zip pairs each range with a root.
+    -- The count check passed, so the zip pairs at least one range with a root.
     have hzip : roots.zip ranges ≠ [] := by
       apply List.length_pos_iff.mp
       rw [List.length_zip, Nat.min_eq_right (Nat.le_of_not_gt hmany)]

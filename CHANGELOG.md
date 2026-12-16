@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the AccountRange and StorageRanges checks give the empty reply exactly on an answer with nothing in it ([#6419](https://github.com/ethereum/EthLib/pull/6419)).
+  `verifyAccountRange_eq_ok_noState_iff` (new, `Execution/Proofs/Network/SnapRange.lean`) states this for AccountRange, with no account and no proof.
+  `verifyStorageRanges_eq_ok_noState_iff` (new, same file) states it for StorageRanges, with no range and no proof.
+  So a StorageRanges answer with a proof alone, or with only empty ranges, is never read as a peer without the state.
+  No existing statement changes.
+
 - In Lean, the program logic has rules for DUPN, SWAPN and EXCHANGE of EIP-8024, from Glamsterdam, and `evm_step` and `evm_stepG` step over them ([#6417](https://github.com/ethereum/EthLib/pull/6417)).
   `Execution/Proofs/Evm/Logic/StackN.lean` (new): `dupn`, `swapn` and `exchange`, each also in a `G` and a `GA` form, go from a running frame to the next for 3 gas, with the depths that the byte after the opcode encodes.
   `instruction_dupn`, `instruction_swapn` and `instruction_exchange` (new, same file) give the instruction that each opcode runs from Glamsterdam.

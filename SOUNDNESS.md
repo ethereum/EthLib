@@ -3410,7 +3410,9 @@ An account body is the slim form nested in its entry as an RLP list, the encodin
 `fullAccount_bytes` states that a byte string is never an account body, so the range check refuses an answer in that form.
 The storage theorem assumes whole tries before the last range; every range starts at the requested hash for one account and at the zero hash for several.
 `verifyAccountRange_complete_nil`, `verifyStorageRanges_complete_nil`, `verifyAccountRange_whole` and `verifyStorageRanges_whole` cover empty last ranges and whole tries; whole tries need no proof and no collision alternative.
-An empty AccountRange with no proof is the empty reply `noState`, rather than a claim about the trie.
+An AccountRange with no account and no proof, or a StorageRanges with no range and no proof, is the empty reply `noState`.
+It is not a claim about the trie.
+`verifyAccountRange_eq_ok_noState_iff` and `verifyStorageRanges_eq_ok_noState_iff` (`Execution/Proofs/Network/SnapRange.lean`) prove that no other answer gives it, even a proof with no range or an empty range.
 `findCrossCollision_self` shows that the search finds none when the sent proof is the honest one and holds no collision.
 `prEvent_rangeWins_le` (`Execution/Proofs/Trie/RangeRandomOracle.lean`) bounds the probability that `findCrossCollision` finds a pair, with the hash a random oracle.
 The adversary chooses the trie, the ends of the range and the sent proof.
