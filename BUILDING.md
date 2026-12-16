@@ -203,8 +203,7 @@ The job runs even when a shard fails, so every check still reports, and the job 
 The job summary reports the wall time and the CPU work of each build and test stage.
 The exports are measured before the bindings are installed, to keep their timing separate from the uv package build.
 The `ethlib-build-timing` artifact holds the logs, the timing records, the module tables and the report of the `build` job.
-Each Python version has its own `ethlib-suites-timing-python-<version>` artifact with the logs and report of its `suites` job.
-For example, the Python 3.12 report is in `ethlib-suites-timing-python-3.12`.
+Each `suites` job uploads `ethlib-suites-timing-python-<version>`, with its logs, its timing records and its report.
 The `ethlib-spec-timing` artifact holds the logs and the timing records of the `spec-exports` job.
 Each proof shard uploads `ethlib-shard-timing-<shard>`, with its build log, its timing record and its report.
 The report gives the number of modules that the shard rebuilt, and the 20 slowest.
