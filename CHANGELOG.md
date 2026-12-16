@@ -4711,7 +4711,8 @@ Not yet released.
 
 ### Changes that break callers
 
-- The execution RPC rejects an `eth_simulateV1` request whose `blockStateCalls` is empty, with code `-32602`, as the schema requires from execution-apis `51b7d24` ([#6424](https://github.com/ethereum/EthLib/pull/6424)).
+- The execution RPC rejects an `eth_simulateV1` request whose `blockStateCalls` is empty, as the schema requires from execution-apis `51b7d24` ([#6424](https://github.com/ethereum/EthLib/pull/6424)).
+  The code is `-32602`, as the fixture of that commit expects.
   Before, it returned an empty result.
   A request with one block and no calls still runs.
   `simulatePayload_blockStateCalls_ne_nil` (new, `Execution/Proofs/Rpc/Simulate.lean`) states that an accepted request has at least one block.
