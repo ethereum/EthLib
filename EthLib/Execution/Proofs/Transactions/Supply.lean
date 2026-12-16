@@ -206,9 +206,8 @@ From Glamsterdam, the deletions keep every balance, so they remove nothing. -/
 def deletedBalances (fork : Fork) (state : State.TransactionState) (output : CallOutput) : Nat :=
   if fork ≥ .glamsterdam then 0
   else (output.accountsToDelete.toList.map state.balanceOf).sum
-/-- Deleting distinct accounts one by one lowers the supply by their balances.
 
-It keeps the created accounts. -/
+/-- Deleting distinct accounts one by one lowers the supply by their balances. -/
 private theorem foldlM_deleteAccount {fork : Fork} :
     ∀ (addresses : List Address), addresses.Nodup →
       ∀ (init final : State.TransactionState),
@@ -216,8 +215,7 @@ private theorem foldlM_deleteAccount {fork : Fork} :
         if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
         else pure (state.destroyAccount address)) init = .ok final →
       final.supply + (if fork ≥ .glamsterdam then 0 else
-        (addresses.map init.balanceOf).sum) = init.supply ∧
-      final.createdAccounts = init.createdAccounts := by
+        (addresses.map init.balanceOf).sum) = init.supply := by
   intro addresses
   induction addresses with
   | nil =>
@@ -228,21 +226,14 @@ private theorem foldlM_deleteAccount {fork : Fork} :
     intro distinct init final h
     obtain ⟨notMem, distinct⟩ := List.nodup_cons.mp distinct
     obtain ⟨mid, hm, h⟩ := bind_ok_iff.mp h
-    obtain ⟨tail, hc⟩ := ih distinct mid final h
+    have tail := ih distinct mid final h
     split at hm
     · rename_i hfork
       have hs := State.TransactionState.supply_clearAccountPreservingBalance hm
-      refine ⟨?_, ?_⟩
-      · simp only [hfork, ↓reduceIte, Nat.add_zero] at tail ⊢
-        exact tail.trans hs
-      · have hmc := hm
-        dsimp only at hmc
-        unfold State.TransactionState.clearAccountPreservingBalance at hmc
-        rw [hc, State.TransactionState.createdAccounts_modifyState hmc]
-        rfl
+      simp only [hfork, ↓reduceIte, Nat.add_zero] at tail ⊢
+      exact tail.trans hs
     · rename_i hfork
       cases hm
-      refine ⟨?_, hc⟩
       have hs := State.TransactionState.supply_destroyAccount init address
       have balances : rest.map (init.destroyAccount address).balanceOf =
           rest.map init.balanceOf := by
@@ -254,45 +245,18 @@ private theorem foldlM_deleteAccount {fork : Fork} :
       simp only [hfork, ↓reduceIte, List.map_cons, List.sum_cons]
       omega
 
-/-- The deletions of a transaction lower the supply by the removed balances.
-
-They keep the created accounts. -/
-private theorem deleteAccounts_facts {state state' : State.TransactionState}
-    {output : CallOutput} (h : deleteAccounts fork state output = .ok state') :
-    state'.supply + deletedBalances fork state output = state.supply ∧
-      state'.createdAccounts = state.createdAccounts := by
-  have hcreated : ∀ (touched : List Address) (s : State.TransactionState),
-      (s.destroyTouchedEmptyAccounts fork touched).createdAccounts = s.createdAccounts := by
-    intro touched s
-    unfold State.TransactionState.destroyTouchedEmptyAccounts
-    split
-    · rfl
-    · induction touched generalizing s with
-      | nil => rfl
-      | cons address rest ih =>
-        rw [List.foldl_cons, ih]
-        split <;> rfl
+/-- The deletions of a transaction lower the supply by exactly the balances they remove. -/
+theorem supply_deleteAccounts_eq {state state' : State.TransactionState} {output : CallOutput}
+    (h : deleteAccounts fork state output = .ok state') :
+    state'.supply + deletedBalances fork state output = state.supply := by
   unfold deleteAccounts at h
   obtain ⟨mid, hm, h⟩ := bind_ok_iff.mp h
   cases h
   rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hm
   have distinct : output.accountsToDelete.toList.Nodup :=
     (Std.ExtTreeSet.distinct_toList).imp fun hne same => hne (by simp [same])
-  obtain ⟨hs, hc⟩ := foldlM_deleteAccount _ distinct _ _ hm
-  rw [State.TransactionState.supply_destroyTouchedEmptyAccounts, hcreated]
-  exact ⟨hs, hc⟩
-
-/-- The deletions of a transaction lower the supply by exactly the balances they remove. -/
-theorem supply_deleteAccounts_eq {state state' : State.TransactionState} {output : CallOutput}
-    (h : deleteAccounts fork state output = .ok state') :
-    state'.supply + deletedBalances fork state output = state.supply :=
-  (deleteAccounts_facts h).1
-
-/-- The deletions at the end of a transaction keep the created accounts. -/
-theorem createdAccounts_deleteAccounts {state state' : State.TransactionState}
-    {output : CallOutput} (h : deleteAccounts fork state output = .ok state') :
-    state'.createdAccounts = state.createdAccounts :=
-  (deleteAccounts_facts h).2
+  rw [State.TransactionState.supply_destroyTouchedEmptyAccounts]
+  exact foldlM_deleteAccount _ distinct _ _ hm
 
 /-- The deletions at the end of a transaction keep or lower the supply, and keep created accounts.
 
