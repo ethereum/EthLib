@@ -100,8 +100,8 @@ def _expected(exception: str, parent: bytes, header: bytes, own: list[blocks.Blo
 
 
 def test_blob_schedule_decides_some_header() -> None:
-    # Some valid header fails under the blob schedule of its fork alone,
-    # so the cases test the blob schedule of the network.
+    # Some valid header fails under the blob schedule of its fork alone.
+    # So the cases test the blob schedule of the network.
     failed = 0
     for case in _CASES:
         if case["exception"] is None:
