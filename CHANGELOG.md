@@ -13,6 +13,9 @@ Not yet released.
   `XmssSigning.Room.nodup_append_leaves` (new, `Consensus/Proofs/XmssDutySignatures.lean`) shows that the new assignments do not repeat any leaf in the supplied history.
   The earlier leaves must be distinct and below the starting counter.
   The duties must be distinct and fit in the remaining leaves.
+  `XmssSigning.Room.mem_leaves_iff` (new, same file) shows that the duties draw exactly the leaves from the counter to the counter plus their number, excluded.
+  `XmssSigning.Room.nodup_append_leaves_iff` (new, same file) characterizes when the history and the duty leaves repeat no leaf.
+  This holds exactly when the history is distinct and has no leaf in that range.
   The liveness theorems do not assume this history, so their counter can still start at leaf zero.
   For one signature per duty, `XmssSigning.Room.nodup_append_signature_leaves` (new, same file) gives the same guarantee for the encoded indices if the signer writes the requested index.
   `XMSSProver.EncodesLeafOn` (new, `Cryptography/Proofs/Xmss/SignatureLeaves.lean`) states that condition.

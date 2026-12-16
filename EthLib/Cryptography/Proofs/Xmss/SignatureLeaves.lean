@@ -40,7 +40,8 @@ theorem XMSSChecks.KeyPairOn.exists_not_encodesLeafOn {checks : XMSSChecks} {pro
   exact (by decide : (0 : UInt64).toNat ≠ (1 : UInt64).toNat) same
 
 /-- The assumption can hold: some prover writes the requested leaf for every key. -/
-theorem XMSSProver.exists_encodesLeafOn : ∃ prover : XMSSProver, ∀ key, prover.EncodesLeafOn key := by
+theorem XMSSProver.exists_encodesLeafOn :
+    ∃ prover : XMSSProver, ∀ key, prover.EncodesLeafOn key := by
   -- Each leaf of the key has a signature whose fields carry it.
   have carried (leaf : UInt64) : ∃ signature : XMSSSignature,
       signature.toLeanVM.fields.leafIndex.val = leaf.toNat % 2 ^ 32 := by

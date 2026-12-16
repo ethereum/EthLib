@@ -8163,6 +8163,8 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
     In general, take any list of distinct earlier leaves below the starting counter of one validator.
     With room for its duties, `XmssSigning.Room.nodup_append_leaves` (`Consensus/Proofs/XmssDutySignatures.lean`) shows that the assigned leaves repeat neither an earlier leaf nor one another.
     The theorem takes the history and counter as inputs and covers only the earlier leaves in that history.
+    `XmssSigning.Room.mem_leaves_iff` shows that the duties draw exactly the leaves from the counter to the counter plus their number, excluded.
+    So the history and the duty leaves repeat no leaf exactly when the history is distinct and has no leaf in that range (`XmssSigning.Room.nodup_append_leaves_iff`).
     The room for duties in the liveness hypotheses puts no lower bound on the counter.
     So those hypotheses still allow a counter of zero, whose first duty signs at the leaf of the proof of possession.
   - For one signature per listed duty, `XmssSigning.Room.nodup_append_signature_leaves` gives the same result for the indices that leanVM reads from the signatures.
