@@ -79,7 +79,24 @@ theorem length_acceptNodes_le_total {limit : Nat} {request : Message} {received 
     simp only [List.length_take]
     omega
 
-/-- After the first NODES answer, later answers fill the space left under both limits. -/
+/-- The answers to a FINDNODE are the NODES messages with its request ID. -/
+theorem answersRequest_findnode_iff {id : ByteArray} {distances : List Nat} {m : Message} :
+    answersRequest (.findnode id distances) m = true ↔
+      ∃ total records, m = .nodes id total records := by
+  constructor
+  · intro answers
+    cases m with
+    | nodes requestId total records =>
+      -- A NODES message passes when its request ID is that of the request.
+      obtain rfl : id = requestId := by
+        simpa [answersRequest, Message.answerType, Message.type, Message.requestId] using answers
+      exact ⟨total, records, rfl⟩
+    -- Every other message has the wrong type.
+    | _ => simp [answersRequest, Message.answerType, Message.type] at answers
+  · rintro ⟨total, records, rfl⟩
+    simp [answersRequest, Message.answerType, Message.type, Message.requestId]
+
+/-- After the first NODES answer, later answers fill only the space left under both bounds. -/
 theorem acceptNodes_append {limit : Nat} {request : Message} {received : List Message}
     {id : ByteArray} {total : UInt64} {records : List Item}
     (first : (received.filter (answersRequest request)).head? = some (.nodes id total records))
@@ -96,31 +113,32 @@ theorem acceptNodes_append {limit : Nat} {request : Message} {received : List Me
   | cons m rest =>
     simp only [h, List.head?_cons, Option.some.injEq] at first
     subst m
-    -- The first answer fixes the bound for both lists.
     dsimp only
-    have sub (n k : Nat) : n - min n k = n - k := by omega
-    rw [List.length_take, sub]
+    -- The first answer fixes the bound for both lists.
+    rw [List.length_take, ← Nat.sub_eq_sub_min]
     exact List.take_append
 
-/-- No further message can change the kept answers exactly when either limit is reached.
+/-- No later message changes the answers kept for a FINDNODE exactly when either bound is reached.
 
 The first matching NODES message sets the total, even when it is zero. -/
 theorem acceptNodes_append_eq_self_iff (limit : Nat) (id : ByteArray)
     (distances : List Nat) (received : List Message) :
-    let request := Message.findnode id distances
-    let kept := acceptNodes limit request received
-    (∀ more, acceptNodes limit request (received ++ more) = kept) ↔
-      kept.length = limit ∨
-        ∃ total records, (received.filter (answersRequest request)).head? =
-          some (.nodes id total records) ∧ kept.length = total.toNat := by
-  intro request kept
+    (∀ more, acceptNodes limit (.findnode id distances) (received ++ more) =
+        acceptNodes limit (.findnode id distances) received) ↔
+      (acceptNodes limit (.findnode id distances) received).length = limit ∨
+        ∃ total records,
+          (received.filter (answersRequest (.findnode id distances))).head? =
+            some (.nodes id total records) ∧
+          (acceptNodes limit (.findnode id distances) received).length = total.toNat := by
   -- A matching NODES message may carry an empty list of records.
-  have one (n : UInt64) : [Message.nodes id n []].filter (answersRequest request) =
-      [.nodes id n []] := by
-    simp [request, answersRequest, Message.answerType, Message.type, Message.requestId]
-  cases h : received.filter (answersRequest request) with
+  have one (n : UInt64) :
+      [Message.nodes id n []].filter (answersRequest (.findnode id distances)) =
+        [.nodes id n []] := by
+    simp [answersRequest_findnode_iff.mpr ⟨n, [], rfl⟩]
+  cases h : received.filter (answersRequest (.findnode id distances)) with
   | nil =>
-    have empty : kept = [] := by simp [kept, acceptNodes, h]
+    have empty : acceptNodes limit (.findnode id distances) received = [] := by
+      simp [acceptNodes, h]
     rw [empty]
     simp only [List.length_nil, List.head?_nil, reduceCtorEq, false_and, exists_false, or_false]
     constructor
@@ -134,19 +152,12 @@ theorem acceptNodes_append_eq_self_iff (limit : Nat) (id : ByteArray)
       exact List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero (length_acceptNodes_le _ _ _))
   | cons m rest =>
     -- Only a NODES message with the request ID can pass the filter.
-    have answers := (List.mem_filter.mp (show m ∈ received.filter (answersRequest request) by
-      rw [h]; simp)).2
-    have form : ∃ total records, m = .nodes id total records := by
-      cases m <;>
-        simp [request, answersRequest, Message.answerType, Message.type,
-          Message.requestId] at answers
-      exact ⟨_, _, by rw [answers]⟩
-    obtain ⟨total, records, rfl⟩ := form
-    have first : (received.filter (answersRequest request)).head? =
+    obtain ⟨total, records, rfl⟩ := answersRequest_findnode_iff.mp
+      (List.mem_filter.mp (show m ∈ received.filter _ by rw [h]; simp)).2
+    have first : (received.filter (answersRequest (.findnode id distances))).head? =
         some (.nodes id total records) := by rw [h]; rfl
-    have localBound := length_acceptNodes_le limit request received
+    have localBound := length_acceptNodes_le limit (.findnode id distances) received
     have totalBound := length_acceptNodes_le_total (limit := limit) first
-    unfold kept
     simp only [List.head?_cons, Option.some.injEq, Message.nodes.injEq, true_and,
       and_assoc, exists_and_left, exists_eq_left']
     constructor
