@@ -108,6 +108,44 @@ RETURN_42: Final = "0x602a60005260206000f3"
 WORD_42: Final = f"0x{42:064x}"
 
 
+# Two withdrawals to the same address, of 2 and 3 Gwei.
+WITHDRAWALS: Final = [
+    {
+        "index": f"0x{i:x}",
+        "validatorIndex": f"0x{i + 1:x}",
+        "address": MOVED,
+        "amount": f"0x{i + 2:x}",
+    }
+    for i in range(2)
+]
+
+
+@pytest.mark.parametrize(
+    ("withdrawals", "credited"),
+    [(None, 17), ([], 17), (WITHDRAWALS, 5_000_000_017)],
+    ids=["omitted", "empty", "credit"],
+)
+def test_simulate_withdrawals_override(
+    withdrawals: list[dict[str, str]] | None, credited: int
+) -> None:
+    """A withdrawal override credits its address after the calls of its block."""
+    call = {"from": CALLER, "to": MOVED, "gas": "0x186a0"}
+    # SELFBALANCE, then store and return the 32-byte word.
+    first: dict[str, Any] = {
+        "stateOverrides": {MOVED: {"balance": hex(17), "code": "0x475f5260205ff3"}},
+        "calls": [call],
+    }
+    if withdrawals is not None:
+        first["blockOverrides"] = {"withdrawals": withdrawals}
+    request = _request({"blockStateCalls": [first, {"calls": [call]}]})
+    blocks = as_list(answers_of([request])[request], "result")
+    assert [as_list(block, "withdrawals") for block in blocks] == [withdrawals or [], []]
+    # EIP-4895 credits 10^9 wei per Gwei, after the calls of the block.
+    for block, balance in zip(blocks, (17, credited), strict=True):
+        assert as_str(block, "calls", 0, "status") == "0x1"
+        assert as_str(block, "calls", 0, "returnData") == f"0x{balance:064x}"
+
+
 @pytest.mark.parametrize("validation", [None, False, True])
 def test_simulate_reports_blob_base_fee(validation: bool | None) -> None:
     """BLOBBASEFEE reads the computed blob price even if validation is absent or off."""
