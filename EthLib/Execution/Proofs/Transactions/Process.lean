@@ -433,6 +433,20 @@ theorem target_transactionMessage {env : BlockEnvironment fork}
   cases transactionMessage_eq.symm.trans h
   exact ⟨rfl, rfl⟩
 
+/-- If a transaction calls an account, its message runs at the recipient. -/
+theorem recipient_of_transactionMessage {env : BlockEnvironment fork}
+    {txEnv : TransactionEnvironment fork} {nonce gas : Nat} {message : Message fork}
+    (htarget : messageTarget sender nonce tx = .ok target)
+    (hmessage : transactionMessage env txEnv sender target gas tx = .ok message) :
+    ∀ t, message.target = some t → t = message.currentTarget := by
+  intro t ht
+  obtain ⟨hto, hcur⟩ := target_transactionMessage hmessage
+  rw [hto] at ht
+  rw [hcur]
+  unfold messageTarget at htarget
+  rw [ht] at htarget
+  exact Except.ok.inj htarget
+
 /-- The message of a transaction comes from its sender. -/
 theorem caller_transactionMessage {env : BlockEnvironment fork}
     {txEnv : TransactionEnvironment fork} {sender target : Address} {gas : Nat}

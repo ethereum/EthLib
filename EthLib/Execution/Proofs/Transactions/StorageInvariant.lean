@@ -193,50 +193,8 @@ theorem keepsAt_settleGas (hyp : CodeHyp code) {env : BlockEnvironment fork}
 theorem getCode_deleteAccounts {state state' : TransactionState} {output : CallOutput}
     (h : deleteAccounts fork state output = .ok state') (codeHash : Hash32) :
     state'.getCode codeHash = state.getCode codeHash := by
-  have fold : ∀ (l : List Address) (init final : TransactionState),
-      l.foldlM (fun state address =>
-        if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
-        else pure (state.destroyAccount address)) init = .ok final →
-      final.parent = init.parent := by
-    intro l
-    induction l with
-    | nil =>
-      intro init final h
-      cases h
-      rfl
-    | cons address rest ih =>
-      intro init final h
-      obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
-      refine (ih mid final h).trans ?_
-      split at hmid
-      · dsimp only [clearAccountPreservingBalance] at hmid
-        exact (State.TransactionState.parent_modifyState hmid).trans rfl
-      · cases hmid
-        rfl
-  have destroy : ∀ (touched : List Address) (tx : TransactionState),
-      (touched.foldl (fun tx address =>
-        if tx.accountExistsAndIsEmpty address then tx.destroyAccount address else tx)
-        tx).parent = tx.parent := by
-    intro touched
-    induction touched with
-    | nil => intro _; rfl
-    | cons address rest ih =>
-      intro tx
-      refine (ih _).trans ?_
-      dsimp only
-      split <;> rfl
-  have hparent : state'.parent = state.parent := by
-    unfold deleteAccounts at h
-    obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
-    cases h
-    rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
-    refine Eq.trans ?_ (fold _ _ _ hdeleted)
-    unfold destroyTouchedEmptyAccounts
-    split
-    · rfl
-    · exact destroy _ _
   unfold getCode
-  rw [codeWrites_deleteAccounts h, hparent]
+  rw [codeWrites_deleteAccounts h, parent_deleteAccounts h]
 
 /-! ## The message and the transaction -/
 
@@ -343,9 +301,10 @@ theorem goodAt_runTransaction (hyp : CodeHyp code)
     (good : GoodAt address code Inv (.ofBlock block)) : GoodAt address code Inv out.state := by
   obtain ⟨target, bought, message, output, settled, htarget, hbought, hmessage, houtput, hsettle,
     hdelete, same⟩ := runTransaction_deletes_created hfork h
+  let msg := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }
   -- The run of the message is the one that the hypothesis names.
   have far : CallApart (Meter := Meter) code env.chainId.toNat
-      { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } bought
+      msg bought
       (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
       (paidWrites included.sender target tx) := by
     refine ⟨apart.1, ?_⟩
@@ -355,19 +314,8 @@ theorem goodAt_runTransaction (hyp : CodeHyp code)
     obtain rfl : message' = message := Except.ok.inj (run.2.2.1.symm.trans hmessage)
     exact apart.2 run
   -- The message of a transaction runs at its recipient.
-  have recipient : ∀ to, ({ message with
-      reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } : Message fork).target =
-        some to → to = ({ message with
-          reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } :
-            Message fork).currentTarget := by
-    intro to hto
-    obtain ⟨hmt, hmc⟩ := target_transactionMessage hmessage
-    dsimp only at hto ⊢
-    rw [hmc]
-    rw [hmt] at hto
-    unfold messageTarget at htarget
-    rw [hto] at htarget
-    exact Except.ok.inj htarget
+  have recipient : ∀ t, msg.target = some t → t = msg.currentTarget :=
+    recipient_of_transactionMessage (message := message) htarget hmessage
   have good1 := good.of_keepsAt (keepsAt_buyGas hyp hbought)
   -- A transaction starts with no created account, and the purchase of gas creates none.
   have fresh : address ∉ bought.createdAccounts := by
@@ -375,12 +323,8 @@ theorem goodAt_runTransaction (hyp : CodeHyp code)
     rw [createdAccounts_modifyState h2, createdAccounts_modifyState h1]
     simp [TransactionState.ofBlock]
   -- The message of a transaction that creates runs the code of no account.
-  have creates : ({ message with
-      reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } : Message fork).target =
-        none → ({ message with
-          reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } :
-            Message fork).codeAddress = none :=
-    fun hnone => codeAddress_transactionMessage (message := message) hmessage hnone
+  have creates : msg.target = none → msg.codeAddress = none :=
+    codeAddress_transactionMessage (message := message) hmessage
   obtain ⟨good2, fresh2⟩ :=
     goodAt_processMessageCall hyp frames recipient creates houtput far good1 fresh
   have good3 : GoodAt address code Inv settled := good2.of_keepsAt (keepsAt_settleGas hyp hsettle)

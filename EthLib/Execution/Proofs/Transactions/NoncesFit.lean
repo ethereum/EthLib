@@ -193,38 +193,21 @@ private theorem nonceLe_destroyTouchedEmptyAccounts (tx : TransactionState)
 /-- The deletions at the end of a transaction raise no nonce. -/
 private theorem nonceLe_deleteAccounts {state state' : TransactionState} {output : CallOutput}
     (h : deleteAccounts fork state output = .ok state') : NonceLe state' state := by
-  have fold : ∀ (l : List Address) (init final : TransactionState),
-      l.foldlM (fun state address =>
-        if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
-        else pure (state.destroyAccount address)) init = .ok final →
-      NonceLe final init := by
-    intro l
-    induction l with
-    | nil =>
-      intro init final h
-      cases h
-      exact NonceLe.refl _
-    | cons address rest ih =>
-      intro init final h
-      obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
-      refine (ih mid final h).trans fun other => ?_
-      split at hmid
-      · by_cases hne : other = address
-        · subst hne
-          rw [State.TransactionState.getAccount_clearAccountPreservingBalance hmid]
-          exact Nat.zero_le _
-        · rw [State.TransactionState.getAccount_clearAccountPreservingBalance_of_ne hmid hne]
-          exact Nat.le_refl _
-      · cases hmid
-        rw [State.TransactionState.getAccount_destroyAccount]
-        split
-        · exact Nat.zero_le _
-        · exact Nat.le_refl _
-  unfold deleteAccounts at h
-  obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
-  cases h
-  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
-  exact (nonceLe_destroyTouchedEmptyAccounts _ _).trans (fold _ _ _ hdeleted)
+  obtain ⟨deleted, le, rfl⟩ := deleteAccounts_invariant (fun s => NonceLe s state) h
+    (NonceLe.refl _)
+    (fun _ address _ hs hc other => by
+      by_cases hne : other = address
+      · subst other
+        rw [State.TransactionState.getAccount_clearAccountPreservingBalance hc]
+        exact Nat.zero_le _
+      · rw [State.TransactionState.getAccount_clearAccountPreservingBalance_of_ne hc hne]
+        exact hs other)
+    (fun _ _ hs other => by
+      rw [State.TransactionState.getAccount_destroyAccount]
+      split
+      · exact Nat.zero_le _
+      · exact hs other)
+  exact (nonceLe_destroyTouchedEmptyAccounts _ _).trans le
 
 /-- A run of a transaction with any lawful meter keeps every nonce within the bound.
 

@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Evm.Call.MissingCode
 public import EthLib.Execution.Proofs.Transactions.Authorization
 public import EthLib.Execution.Proofs.Transactions.Process
+import EthLib.Execution.Proofs.Transactions.Deletion
 
 /-!
 # Proofs: a transaction keeps the code of each account available
@@ -206,31 +207,10 @@ private theorem allCodes_foldl_destroy :
 private theorem allCodes_deleteAccounts {state state' : TransactionState} {output : CallOutput}
     (available : AllCodes state) (h : deleteAccounts fork state output = .ok state') :
     AllCodes state' := by
-  have fold : ∀ (l : List Address) (init final : TransactionState), AllCodes init →
-      l.foldlM (fun state address =>
-        if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
-        else pure (state.destroyAccount address)) init = .ok final →
-      AllCodes final := by
-    intro l
-    induction l with
-    | nil =>
-      intro init final hinit h
-      cases h
-      exact hinit
-    | cons address rest ih =>
-      intro init final hinit h
-      obtain ⟨mid, hmid, h⟩ := Base.bind_ok_iff.mp h
-      refine ih mid final ?_ h
-      split at hmid
-      · exact ⟨hasCodes_clearAccountPreservingBalance hmid hinit.1,
-          hasPreCodes_modifyState hmid (hasPreCodes_destroyStorage address hinit.2)⟩
-      · cases hmid
-        exact hinit.destroyAccount address
-  unfold deleteAccounts at h
-  obtain ⟨deleted, hdeleted, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
-  have vdel := fold _ _ _ available hdeleted
+  obtain ⟨deleted, vdel, rfl⟩ := deleteAccounts_invariant AllCodes h available
+    (fun _ address _ hs hc => ⟨hasCodes_clearAccountPreservingBalance hc hs.1,
+      hasPreCodes_modifyState hc (hasPreCodes_destroyStorage address hs.2)⟩)
+    (fun _ address hs => hs.destroyAccount address)
   unfold TransactionState.destroyTouchedEmptyAccounts
   split
   · exact vdel

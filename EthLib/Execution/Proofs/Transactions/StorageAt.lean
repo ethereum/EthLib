@@ -146,30 +146,10 @@ theorem keptOrWiped_settleGas {env : BlockEnvironment fork} {state settled : Sta
 /-- The deletions at the end of a transaction keep or wipe every storage. -/
 theorem keptOrWiped_deleteAccounts {state state' : State.TransactionState} {output : CallOutput}
     (h : deleteAccounts fork state output = .ok state') : KeptOrWiped address state state' := by
-  have fold : ∀ (l : List Address) (init final : State.TransactionState),
-      l.foldlM (fun state address =>
-        if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
-        else pure (state.destroyAccount address)) init = .ok final →
-      KeptOrWiped address init final := by
-    intro l
-    induction l with
-    | nil =>
-      intro init final h
-      cases h
-      exact .refl _ _
-    | cons other rest ih =>
-      intro init final h
-      obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
-      refine KeptOrWiped.trans ?_ (ih mid final h)
-      split at hmid
-      · exact keptOrWiped_clearAccountPreservingBalance hmid
-      · cases hmid
-        exact keptOrWiped_destroyAccount _
-  unfold deleteAccounts at h
-  obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
-  cases h
-  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
-  exact (fold _ _ _ hdeleted).trans (keptOrWiped_destroyTouchedEmptyAccounts _)
+  obtain ⟨deleted, kept, rfl⟩ := deleteAccounts_invariant (KeptOrWiped address state) h
+    (.refl _ _) (fun _ _ _ hs hc => hs.trans (keptOrWiped_clearAccountPreservingBalance hc))
+    (fun _ other hs => hs.trans (keptOrWiped_destroyAccount other))
+  exact kept.trans (keptOrWiped_destroyTouchedEmptyAccounts _)
 
 /-- The purchase of gas keeps the storage of `address`, or wipes an empty account.
 
@@ -239,31 +219,8 @@ They wipe it only from an empty account, if the transaction does not mark the ac
 theorem keptOrWipedEmpty_deleteAccounts {state state' : State.TransactionState}
     {output : CallOutput} (h : deleteAccounts fork state output = .ok state')
     (unmarked : address ∉ output.accountsToDelete) : KeptOrWipedEmpty address state state' := by
-  have fold : ∀ (l : List Address), address ∉ l → ∀ (init final : State.TransactionState),
-      l.foldlM (fun state other =>
-        if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork other
-        else pure (state.destroyAccount other)) init = .ok final →
-      KeptOrWipedEmpty address init final := by
-    intro l
-    induction l with
-    | nil =>
-      intro _ init final h
-      cases h
-      exact .refl _ _
-    | cons other rest ih =>
-      intro hl init final h
-      obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
-      have hout : address ∉ [other] := fun hx => hl (by simp_all)
-      refine KeptOrWipedEmpty.trans ?_ (ih (fun hx => hl (List.mem_cons_of_mem _ hx)) mid final h)
-      split at hmid
-      · exact .of_sameOutside (sameOutside_clearAccountPreservingBalance hmid) hout
-      · cases hmid
-        exact .of_sameOutside (sameOutside_destroyAccount _ _) hout
-  unfold deleteAccounts at h
-  obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
-  cases h
-  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
-  exact (fold _ (by simpa using unmarked) _ _ hdeleted).trans
+  obtain ⟨deleted, same, rfl⟩ := deleteAccounts_eq_ok h
+  exact (KeptOrWipedEmpty.of_sameOutside same (by simpa using unmarked)).trans
     (keptOrWipedEmpty_destroyTouchedEmptyAccounts _)
 
 /-- The settlement of gas keeps every read. -/
@@ -474,19 +431,9 @@ theorem keptOrRead_runTransaction {env : BlockEnvironment fork} {block : State.B
     hsettle, hdelete⟩ := runTransaction_eq_ok h
   have hlast := (readsLe_settleGas hsettle).trans (readsLe_deleteAccounts hdelete)
   -- The message of a transaction runs at its recipient.
-  have recipient : ∀ to, ({ message with
-      reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } : Message fork).target =
-        some to → to = ({ message with
-          reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } :
-            Message fork).currentTarget := by
-    intro to hto
-    obtain ⟨hmt, hmc⟩ := target_transactionMessage hmessage
-    dsimp only at hto ⊢
-    rw [hmc]
-    rw [hmt] at hto
-    unfold messageTarget at htarget
-    rw [hto] at htarget
-    exact Except.ok.inj htarget
+  let msg := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }
+  have recipient : ∀ t, msg.target = some t → t = msg.currentTarget :=
+    recipient_of_transactionMessage (message := message) htarget hmessage
   exact KeptOrRead.trans (.of_keptOrWiped (keptOrWiped_buyGas hbought)
     (keptOrRead_processMessageCall recipient houtput))
     (.inl ((keptOrWiped_settleGas hsettle).trans (keptOrWiped_deleteAccounts hdelete))) hlast

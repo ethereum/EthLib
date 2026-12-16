@@ -234,18 +234,11 @@ private theorem runTransaction_nonce_le {Meter : Type} [GasMeter Meter] [LawfulG
     rw [State.TransactionState.createdAccounts_modifyState hfee,
       State.TransactionState.createdAccounts_modifyState hmid]
     rfl
-  have links := target_transactionMessage hmessage
   -- The message never lowers a nonce.
   --
   -- The sender is never created or marked for deletion.
   have keeps := processMessageCall_keeps (address := address) houtput
-    (fun t ht => by
-      rw [links.2]
-      rw [links.1] at ht
-      unfold messageTarget at htarget
-      rw [ht] at htarget
-      cases htarget
-      rfl)
+    (fun t ht => (recipient_of_transactionMessage htarget hmessage t ht).symm)
     nonce (by simp [created]) (by simp)
     (fun hd => ⟨hauth (Nat.lt_of_lt_of_le hd (by decide)), code hd⟩)
   -- The settlement of gas keeps every nonce.

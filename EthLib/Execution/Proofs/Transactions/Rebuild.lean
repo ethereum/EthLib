@@ -509,11 +509,7 @@ theorem deleteAccounts_rebuildEnd {block : BlockState}
     --
     -- It also keeps every account with nonce 0 off delegations.
     RebuildEnd block state' := by
-  unfold deleteAccounts at h
-  obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
-  simp only [pure, Except.pure, Except.ok.injEq] at h
-  subst h
-  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
+  obtain ⟨deleted, hdeleted, rfl⟩ := deleteAccounts_steps h
   -- Each account to delete was created in the transaction.
   --
   -- So it had no nonce or code in the block.
@@ -557,12 +553,7 @@ theorem TransactionRun.messageReady [LawfulGasMeter Meter] {env : BlockEnvironme
   obtain ⟨vb, -, hnonce⟩ := buyGas_rebuildState (RebuildState.ofBlock code delegations) hBought
   refine ⟨vb, caller_transactionMessage hMessage ▸ .inl hnonce, fun t ht => ?_⟩
   -- A call of a transaction runs at its recipient.
-  obtain ⟨hto, hcur⟩ := target_transactionMessage hMessage
-  rw [hcur]
-  rw [hto] at ht
-  unfold messageTarget at hTarget
-  rw [ht] at hTarget
-  exact (Except.ok.inj hTarget).symm
+  exact (recipient_of_transactionMessage hTarget hMessage t ht).symm
 
 /-- From Dencun, a run of a transaction with any gas meter keeps what its end needs. -/
 private theorem runTransaction_rebuildEnd [LawfulGasMeter Meter] (hfork : .dencun ≤ fork)

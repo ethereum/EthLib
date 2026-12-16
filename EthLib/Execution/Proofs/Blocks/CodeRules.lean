@@ -185,33 +185,15 @@ private theorem keepsCodeOrigin_deleteAccounts {state state' : TransactionState}
       split
       · exact keepsCodeOrigin_destroyAccount _ _
       · exact .refl _
-  have fold : ∀ (l : List Address) (init final : TransactionState),
-      l.foldlM (fun state address =>
-        if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
-        else pure (state.destroyAccount address)) init = .ok final →
-      KeepsCodeOrigin init final := by
-    intro l
-    induction l with
-    | nil =>
-      intro init final h
-      cases h
-      exact .refl _
-    | cons address rest ih =>
-      intro init final h
-      obtain ⟨mid, hmid, h⟩ := Base.bind_ok_iff.mp h
-      refine KeepsCodeOrigin.trans ?_ (ih mid final h)
-      split at hmid
-      · -- The wipe of the storage keeps every account, and the clear empties the code.
-        have hwipe : KeepsCodeOrigin init (init.destroyStorage address) :=
-          ⟨rfl, fun _ h => h, fun _ => .inr (.inr rfl)⟩
-        exact hwipe.trans (.modifyState (fun _ hupd => by cases hupd; exact .inl rfl) hmid)
-      · cases hmid
-        exact keepsCodeOrigin_destroyAccount _ _
-  unfold Transactions.deleteAccounts at h
-  obtain ⟨deleted, hdeleted, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
-  refine (fold _ _ _ hdeleted).trans ?_
+  obtain ⟨deleted, keeps, rfl⟩ := Transactions.deleteAccounts_invariant (KeepsCodeOrigin state)
+    h (.refl _)
+    (fun s address _ hs hc => by
+      -- The wipe of the storage keeps every account, and the clear empties the code.
+      have hwipe : KeepsCodeOrigin s (s.destroyStorage address) :=
+        ⟨rfl, fun _ h => h, fun _ => .inr (.inr rfl)⟩
+      exact (hs.trans hwipe).trans (.modifyState (fun _ hupd => by cases hupd; exact .inl rfl) hc))
+    (fun s address hs => hs.trans (keepsCodeOrigin_destroyAccount s address))
+  refine keeps.trans ?_
   unfold TransactionState.destroyTouchedEmptyAccounts
   split
   · exact .refl _
