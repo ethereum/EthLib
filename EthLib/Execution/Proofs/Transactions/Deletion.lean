@@ -238,24 +238,31 @@ theorem deleteAccounts_steps {state state' : State.TransactionState}
   rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hcleared
   exact ⟨cleared, hcleared, rfl⟩
 
-/-- A property that holds at the start and that each deletion keeps also holds after the deletions.
+/-- Suppose a property holds initially and both clearing and destroying an account preserve it.
 
-The result then removes the touched empty accounts, from Spurious Dragon. -/
+If the deletions succeed, the property holds after the removal of touched empty accounts. -/
 theorem deleteAccounts_invariant (P : State.TransactionState → Prop)
     {state state' : State.TransactionState} {output : CallOutput}
     (h : deleteAccounts fork state output = .ok state') (initial : P state)
     (clear : ∀ (s : State.TransactionState) address s', P s →
       s.clearAccountPreservingBalance fork address = .ok s' → P s')
     (destroy : ∀ (s : State.TransactionState) address, P s → P (s.destroyAccount address)) :
-    ∃ cleared, P cleared ∧
-      state' = cleared.destroyTouchedEmptyAccounts fork output.touchedAccounts.toList := by
+    P state' := by
   obtain ⟨cleared, hcleared, rfl⟩ := deleteAccounts_steps h
-  refine ⟨cleared, foldlM_ok_invariant P ?_ initial hcleared, rfl⟩
-  intro s address s' hs step
-  split at step
-  · exact clear s address s' hs step
-  · cases step
-    exact destroy s address hs
+  have held : P cleared := by
+    refine foldlM_ok_invariant P ?_ initial hcleared
+    intro s address s' hs step
+    split at step
+    · exact clear s address s' hs step
+    · cases step
+      exact destroy s address hs
+  unfold State.TransactionState.destroyTouchedEmptyAccounts
+  split
+  · exact held
+  · refine List.foldlRecOn (motive := P) _ _ held fun s hs address _ => ?_
+    split
+    · exact destroy s address hs
+    · exact hs
 
 /-- The deletions at the end of a transaction first clear its accounts to delete.
 

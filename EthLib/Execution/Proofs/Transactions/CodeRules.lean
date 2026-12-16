@@ -193,15 +193,9 @@ theorem codeWrites_foldl_destroy :
 /-- The deletions at the end of a transaction keep the written codes. -/
 theorem codeWrites_deleteAccounts {state state' : TransactionState} {output : CallOutput}
     (h : deleteAccounts fork state output = .ok state') :
-    state'.codeWrites = state.codeWrites := by
-  obtain ⟨deleted, writes, rfl⟩ := deleteAccounts_invariant
-    (fun s => s.codeWrites = state.codeWrites) h rfl
+    state'.codeWrites = state.codeWrites :=
+  deleteAccounts_invariant (fun s => s.codeWrites = state.codeWrites) h rfl
     (fun _ _ _ hs hc => (codeWrites_modifyState hc).trans hs) (fun _ _ hs => hs)
-  refine Eq.trans ?_ writes
-  unfold TransactionState.destroyTouchedEmptyAccounts
-  split
-  · rfl
-  · exact codeWrites_foldl_destroy _ _
 
 /-- A run of a transaction keeps the rules from the state of its block. -/
 private theorem keepsCodeRules_runTransaction [LawfulGasMeter Meter]

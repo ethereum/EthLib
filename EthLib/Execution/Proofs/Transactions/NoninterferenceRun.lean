@@ -87,12 +87,11 @@ theorem readsLe_destroyTouchedEmptyAccounts (tx : TransactionState)
 
 /-- The deletions at the end of a transaction keep every read. -/
 theorem readsLe_deleteAccounts {tx tx' : TransactionState} {output : CallOutput}
-    (h : deleteAccounts fork tx output = .ok tx') : tx.ReadsLe tx' := by
-  obtain ⟨deleted, reads, rfl⟩ := deleteAccounts_invariant tx.ReadsLe h (.refl _)
+    (h : deleteAccounts fork tx output = .ok tx') : tx.ReadsLe tx' :=
+  deleteAccounts_invariant tx.ReadsLe h (.refl _)
     (fun s address _ hs hc =>
       (hs.trans (readsLe_destroyStorage s address)).trans (readsLe_modifyState hc))
     (fun s address hs => hs.trans (readsLe_destroyAccount s address))
-  exact reads.trans (readsLe_destroyTouchedEmptyAccounts _ _)
 
 end Reads
 

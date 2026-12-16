@@ -190,31 +190,14 @@ private theorem allCodes_settleGas {env : BlockEnvironment fork}
     · exact vmid
   · exact allCodes_creditEther vmid h2
 
-/-- The deletion of empty touched accounts keeps every code. -/
-private theorem allCodes_foldl_destroy :
-    ∀ (touched : List Address) {tx : TransactionState}, AllCodes tx →
-      AllCodes (touched.foldl (fun tx address =>
-        if tx.accountExistsAndIsEmpty address then tx.destroyAccount address else tx) tx)
-  | [], _, available => available
-  | address :: rest, tx, available => by
-    refine allCodes_foldl_destroy rest ?_
-    dsimp only
-    split
-    · exact available.destroyAccount address
-    · exact available
-
 /-- The deletions at the end of a transaction keep every code, since they leave the empty code. -/
 private theorem allCodes_deleteAccounts {state state' : TransactionState} {output : CallOutput}
     (available : AllCodes state) (h : deleteAccounts fork state output = .ok state') :
-    AllCodes state' := by
-  obtain ⟨deleted, vdel, rfl⟩ := deleteAccounts_invariant AllCodes h available
+    AllCodes state' :=
+  deleteAccounts_invariant AllCodes h available
     (fun _ address _ hs hc => ⟨hasCodes_clearAccountPreservingBalance hc hs.1,
       hasPreCodes_modifyState hc (hasPreCodes_destroyStorage address hs.2)⟩)
     (fun _ address hs => hs.destroyAccount address)
-  unfold TransactionState.destroyTouchedEmptyAccounts
-  split
-  · exact vdel
-  · exact allCodes_foldl_destroy _ vdel
 
 /-- A run of a transaction keeps every code, when its block holds every code. -/
 private theorem allCodes_runTransaction [LawfulGasMeter Meter] {env : BlockEnvironment fork}
