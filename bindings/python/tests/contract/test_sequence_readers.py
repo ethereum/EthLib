@@ -39,7 +39,7 @@ _CONTRACT = _methods()
 
 # The body of each C function, by its file and its name.
 # A definition starts with its name and `(` at the start of a line, and its parameters hold no `;`.
-_FUNCTIONS = {
+_FUNCTIONS: dict[tuple[str, str], str] = {
     (path.name, m.group(1)): m.group(2)
     for path in sorted(_BINDINGS.glob("*.c"))
     for m in re.finditer(
@@ -75,7 +75,7 @@ def _reaching(target: str) -> set[tuple[str, str]]:
         }
         if not more:
             return found
-        found |= more
+        found.update(more)
 
 
 def _reached(start: tuple[str, str]) -> set[tuple[str, str]]:

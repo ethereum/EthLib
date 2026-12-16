@@ -16,7 +16,7 @@ urls = { homepage = "https://github.com/ethereum/ethlib" }
 [project.optional-dependencies]
 test = [
   "pytest==9.2.0",
-  "pytest-xdist==3.8.0",
+  "pytest-xdist==3.9.0",
   "ruamel.yaml==0.19.1",
   "py_ecc==8.0.0",
   # The suites read TOML, and tomllib is in the standard library from Python 3.11.
@@ -27,8 +27,8 @@ test = [
 [dependency-groups]
 lint = [
   "codespell==2.4.3",
-  "ruff==0.17.6",
-  "ty==1.2.0",
+  "ruff==0.17.7",
+  "ty==1.4.0",
 ]
 
 [tool.uv]
