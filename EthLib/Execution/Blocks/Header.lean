@@ -255,43 +255,37 @@ namespace Header
 
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
-/-- The hash of a header: the Keccak-256 hash of its RLP form.
-
-Section 4.4.4 of the Yellow Paper finds the parent of a block by this hash.
-
-It fails only when a field has `2^64` bytes or more, since RLP cannot encode it. -/
+/-- The hash of a header: the Keccak-256 hash of its RLP form. -/
 def hash {fork : Fork} (h : Header fork) : Except RlpError Hash32 := do
   -- Yellow Paper §4.4.4: the parent `P(H)` is the block whose header hashes to `H_p`.
   --
   -- That hash is `KEC(RLP(L_H(H)))`, of the header in its entirety.
-  let bytes ← Codec.encode h
-  return keccak256 bytes
+  --
+  -- RLP fails when the payload of a field, or of the whole header, has `2^64` bytes or more.
+  return keccak256 (← Codec.encode h)
 
 /-- The index of `H_i` in `L_H(H)` of the Yellow Paper, §4.4.3, counted from 0, at every fork.
 
 The eight fields `H_p` to `H_d` come before it, and each fork after Frontier appends fields. -/
 def NUMBER_FIELD : Nat := 8
 
-/-- The number that the item of a header holds, read before the header is decoded at a fork.
-
-The number is the ninth field at every fork, and every fork has at least 15 fields. -/
+/-- The number `H_i` that the item of a header holds, read before its fork is known. -/
 def numberOfItem (item : Item) : Except RlpError Nat := do
-  -- The header is a list, and its number `H_i` is at the same index of `L_H` at every fork.
+  -- `L_H(H)` is a list, so any other item holds no header.
   let items ← item.toItems
+  -- `H_i` is the ninth field at every fork, since each fork only appends fields.
   match items[NUMBER_FIELD]? with
+  -- The ninth item, read as a scalar.
   | some field => Item.field NUMBER_FIELD field
-  -- A list too short for the number is shorter than any header.
+  -- A list too short for `H_i` is shorter than any header, which has at least 15 fields.
   | none => .error (.wrongFieldCount (fieldCount .frontier) items.length)
 
-/-- The header that an item holds, with its fork: the fork of its own number on the chain.
-
-The chain gives the fork of each block number.
-
-An ommer decodes this way, so it can hold the header form of an earlier fork. -/
+/-- The header that an item holds, at the fork that the chain gives to its own number. -/
 def ofItemAtNumber (forkOf : Nat → Fork) (item : Item) :
     Except RlpError ((f : Fork) × Header f) := do
-  -- Read the number first, since the fork of the header decides its field count.
+  -- The fork decides the field count, so the number is read first.
   let f := forkOf (← numberOfItem item)
+  -- An ommer decodes this way, so it can hold the header form of an earlier fork.
   return ⟨f, ← Codec.ofItem item⟩
 
 end Header
