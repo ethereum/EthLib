@@ -183,7 +183,7 @@ Here the permutation is uniform, and the adversary evaluates it and its inverse.
 The bounds meet the two claims of FIPS 202 for one-block messages.
 -/
 
-/-- A message of at most 135 bytes, which Keccak-256 absorbs in one block. -/
+/-- A message of at most 135 bytes, which Keccak-256 and SHAKE256 absorb in one block. -/
 abbrev ShortMessage := {m : ByteArray // m.size < RATE_256}
 
 /-- With the permutation `π` in place of Keccak-f[1600], the game's hash is the spec's sponge. -/
