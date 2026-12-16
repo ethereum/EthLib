@@ -2355,7 +2355,8 @@ That byte is 0 past the end of the code.
 DUPN pushes the `n`th word from the top (`dupn`).
 SWAPN exchanges the top word with the word `n` below it (`swapn`).
 EXCHANGE exchanges the words at depths `n` and `m`, counted from 0 at the top (`exchange`).
-The tactics `evm_step` and `evm_stepG` of `Logic/Steps.lean`, the second over steps that are monotone in gas, apply these rules and decode the byte after the opcode.
+The tactics `evm_step` and `evm_stepG` of `Logic/Steps.lean` apply these rules and decode the byte after the opcode.
+`evm_stepG` works over the steps from frames that are monotone in gas.
 A byte that encodes no depth or pair, a stack too short for the depth, and DUPN on a full stack halt the frame.
 No rule here covers those halts.
 `Logic/NatCode.lean` stores a code of `size` bytes as one natural number.

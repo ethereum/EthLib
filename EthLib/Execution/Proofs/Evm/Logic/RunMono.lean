@@ -59,7 +59,7 @@ theorem pushWord_of_length_eq {evm : Evm fork Nat} (h : evm.stack.val.length = S
   simp [pushWord, Stack.push, h, bind, Except.bind]
 
 /-- A step that fails when its charge fails, and fails after each charge that passes, fails. -/
-theorem fails_of_charge {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
+private theorem fails_of_charge {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
     {evm : Evm fork Nat} {cost : Nat}
     (hfail : ∀ {e}, GasMeter.charge evm.gas cost = .error e → run evm = .error e) {e : EvmError}
     (h : ∀ g, GasMeter.charge evm.gas cost = .ok g → run evm = .error e) :

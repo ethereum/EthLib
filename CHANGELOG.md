@@ -13,7 +13,7 @@ Not yet released.
   `Execution/Proofs/Evm/Logic/StackN.lean` (new): `dupn`, `swapn` and `exchange`, each also in a `G` and a `GA` form, go from a running frame to the next for 3 gas, with the depths that the byte after the opcode encodes.
   `instruction_dupn`, `instruction_swapn` and `instruction_exchange` (new, same file) give the instruction that each opcode runs from Glamsterdam.
   `runMono_dupn`, `runMono_swapn` and `runMono_exchange` (new, `Execution/Proofs/Evm/Logic/RunMono.lean`) show that the three steps are monotone in gas, and `noAbort_dupn`, `noAbort_swapn` and `noAbort_exchange` (new, `Execution/Proofs/Evm/Logic/NoAbort.lean`) that they never abort.
-  `fails_of_charge` (new, `Execution/Proofs/Evm/Logic/RunMono.lean`) gives the failure of a step from the failures before and after its charge; `runMono_swapN` now uses it too.
+  `runMono_swapN` shares their new lemma for a failure around the charge; its statement does not change.
   `dupnStep_of_getElem?`, `swapnStep_of_exchangeItems`, `exchangeStep_of_exchangeItems` and `exchangeItems_of_getElem?` (new, `Execution/Proofs/Evm/Instructions/StackN.lean`) give each step in closed form once its checks pass.
   `evm_immediate` (new, `Execution/Proofs/Evm/Logic/Steps.lean`) evaluates the byte after the opcode and decodes it.
   `evm_immediate` (new, `Logic/Steps.lean`) evaluates the byte after the opcode.
