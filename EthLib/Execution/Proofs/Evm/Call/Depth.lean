@@ -26,18 +26,6 @@ open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {σ : Type}
 
-/-! ## The depth of the messages that a step sends -/
-
-omit [LawfulGasMeter Meter] in
-/-- Each message that a successful step sends is within the depth limit.
-
-So the depth check on entry to a message that a step sends never fails. -/
-theorem depth_le_of_step_eq_child {evm caller : Evm fork Meter} {message : Message fork}
-    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : step fork evm = .ok (.child caller message resume)) :
-    message.depth ≤ STACK_DEPTH_LIMIT :=
-  (step_eq_child_bounds h).1
-
 /-! ## A run of a message and of a creation -/
 
 omit [LawfulGasMeter Meter] in

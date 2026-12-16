@@ -894,12 +894,20 @@ theorem step_eq_child_caller {evm caller : Evm fork Meter} {message : Message fo
     message.caller = evm.message.currentTarget :=
   (sends_step h).2.2.2.2.2.2.2.2.1 moves
 
-/-- Each message that a successful step sends is within the depth limit and funded by its caller. -/
-theorem step_eq_child_bounds {evm caller : Evm fork Meter} {message : Message fork}
+/-- Each message that a successful step sends is within the depth limit.
+
+So the depth check on entry to a message that a step sends never fails. -/
+theorem depth_le_of_step_eq_child {evm caller : Evm fork Meter} {message : Message fork}
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : step fork evm = .ok (.child caller message resume)) :
-    message.depth ≤ STACK_DEPTH_LIMIT ∧ Funded message caller.state :=
-  (sends_step h).2.2.2.2.2.2.2.2.2
+    message.depth ≤ STACK_DEPTH_LIMIT :=
+  (sends_step h).2.2.2.2.2.2.2.2.2.1
+
+/-- Each message that a successful step sends is funded in the state of its caller frame. -/
+theorem step_eq_child_funded {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (h : step fork evm = .ok (.child caller message resume)) : Funded message caller.state :=
+  (sends_step h).2.2.2.2.2.2.2.2.2.2
 
 /-- A call instruction sends only messages with a target. -/
 theorem callStep_target_ne {kind : CallKind} {evm caller : Evm fork Meter}

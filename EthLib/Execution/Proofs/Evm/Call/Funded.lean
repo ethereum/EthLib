@@ -17,14 +17,6 @@ open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-/-! ## The messages that a step sends -/
-
-/-- Each message that a successful step sends is funded in the state of its caller frame. -/
-theorem step_eq_child_funded {evm caller : Evm fork Meter} {message : Message fork}
-    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : step fork evm = .ok (.child caller message resume)) : Funded message caller.state :=
-  (step_eq_child_bounds h).2
-
 /-! ## A run of a frame -/
 
 omit [GasMeter Meter] in
