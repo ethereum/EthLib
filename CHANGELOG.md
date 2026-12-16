@@ -4731,6 +4731,22 @@ Not yet released.
 
 ### Changes that break callers
 
+- Every name and every sentence that said "schedule" alone now says which schedule it is.
+  This is a pure rename: no statement, definition or value changes.
+  - The fork schedule of devp2p fork identifiers: `Networking.Devp2p.Schedule` becomes `ForkSchedule`, and its members move with it, such as `ForkSchedule.mainnet`, `ForkSchedule.validatePeerForkId` and `ForkSchedule.Bounded`.
+    `readSchedule`, `encodeSchedule`, `scheduleExport` and `readSchedule_bounded` become `readForkSchedule`, `encodeForkSchedule`, `forkScheduleExport` and `readForkSchedule_bounded`.
+    The errors of the reader say "fork schedule is not ..." and "fork schedule has no RLP encoding".
+    In Python, `ethlib.networking.forkid.schedule` becomes `fork_schedule`, and the parameter `schedule` of `forkid.fork_id`, `forkid.validate`, `execution.network.check_status` and `execution.network.session` becomes `fork_schedule`.
+  - The fork schedule of a consensus configuration: `OnSchedule` becomes `OnForkSchedule`, in `Consensus/Proofs/Transition/OnForkSchedule.lean`, which replaces `Transition/Schedule.lean`.
+    `advanceSlotAcross_onSchedule`, `advanceSlotsAcross_onSchedule`, `processSlotsAcross_onSchedule`, `processUpgrades_onSchedule_of_phase0`, `onSchedule_iff_of_phase0`, `Run.onSchedule` and `Run.onSchedule_of_genesis` say `onForkSchedule` in place of `onSchedule`.
+  - The blob and gas limit schedules of a consensus configuration: `SpecValue.scheduleEntry` becomes `SpecValue.epochEntry`, and `Consensus.Exports.checkSchedules` becomes `checkBlobAndGasLimitSchedules`.
+  - The message schedule of SHA-512: `scheduleWindow`, `ofBlock_eq_scheduleWindow` and `next_scheduleWindow` become `messageScheduleWindow`, `ofBlock_eq_messageScheduleWindow` and `next_messageScheduleWindow`.
+  - `getRoot_writeTrace_schedule` (`Execution/Proofs/Blocks/SystemCall/BeaconRoots.lean`) becomes `getRoot_writeTrace_twelveSecondSlots`.
+  - Binders of type `BlobSchedule` are named `blobSchedule`, as in `expectedExcessBlobGas`, `validateHeader` and `getBaseFeePerBlobGas`.
+    The proposer map of the relay API is named `proposerSchedule`.
+
+  Migration: use the new names; a call that passes `(schedule := ...)` by name passes `(blobSchedule := ...)` or `(proposerSchedule := ...)`, and a Python call that passes `schedule=` passes `fork_schedule=`.
+
 - The fake exponential of EIP-4844 takes a proof that its denominator is positive, and `execution.fees.fake_exponential` rejects a denominator of 0 ([#6472](https://github.com/ethereum/EthLib/pull/6472)).
   EIP-4844 divides by the denominator, so a denominator of 0 fails there, where EthLib returned Lean's `x / 0 = 0`.
   In Python, `fake_exponential(f, n, 0)` now raises `FeesError` with code 0 and the message `the denominator is 0`, where it returned 0.

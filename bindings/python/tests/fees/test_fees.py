@@ -114,7 +114,7 @@ def test_excess_blob_gas_dencun(excess: int, used: int, expected: int) -> None:
     ],
 )
 def test_excess_blob_gas_fusaka(excess: int, used: int, base_fee: int, expected: int) -> None:
-    # Fusaka keeps the schedule of Pectra: target 6, maximum 9.
+    # Fusaka keeps the blob schedule of Pectra: target 6, maximum 9.
     assert calc_excess_blob_gas("fusaka", excess, used, base_fee) == expected
 
 

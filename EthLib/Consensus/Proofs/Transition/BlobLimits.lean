@@ -18,7 +18,7 @@ open Base
 
 variable {preset : Preset} {fork : Fork}
 
-/-- From Fulu, the blob limit of a block is the one that the schedule sets for the epoch. -/
+/-- From Fulu, the blob limit of a block is the one that the blob schedule sets for the epoch. -/
 theorem maxBlobsPerBlock_of_fusaka (fulu : .fusaka ≤ fork) {config : Config}
     (state : BeaconState preset fork) :
     maxBlobsPerBlock config state =

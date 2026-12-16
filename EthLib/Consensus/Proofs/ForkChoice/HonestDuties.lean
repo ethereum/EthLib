@@ -212,7 +212,7 @@ The duty to vote is a condition on an execution, and the paper asks it of every 
 
 So an execution with that duty never asks for a vote that slashing protection forbids.
 
-That excludes the schedules where the adversary would lead an honest validator there. -/
+That excludes the executions where the adversary would lead an honest validator there. -/
 def Votes {J : Set ValidatorIndex} (stable : ℕ)
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J) : Prop :=

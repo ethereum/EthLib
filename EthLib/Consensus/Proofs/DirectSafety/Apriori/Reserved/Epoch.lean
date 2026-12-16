@@ -1181,7 +1181,7 @@ private theorem reservedEvent_consolidations_suffix_retired {x : ForkedBeaconSta
       -- registry--> registered --slashings--> slashed --eth1 reset--> reset pending deposits--> t
 ```
 
-These are the stages before the payments, in the order of the epoch schedule. -/
+These are the stages before the payments, in the order of the stage schedule. -/
 private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
     {s reset t : BeaconState preset fork}
     (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) (matched : BalancesMatch s)

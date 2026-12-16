@@ -1,4 +1,4 @@
-"""The no-PSK SHA-256 schedule and Finished values of RFC 8448 §3."""
+"""The no-PSK SHA-256 key schedule and Finished values of RFC 8448 §3."""
 
 import pytest
 

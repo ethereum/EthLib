@@ -58,7 +58,7 @@ def target : Fork → Option Nat
   | _ => none
 
 /-- Two fields of type `Nat`, one of type `UInt64`, and one of another type, which is skipped. -/
-structure Schedule where
+structure GasSchedule where
   base : Nat
   refund : Nat
   cap : UInt64
@@ -67,12 +67,12 @@ structure Schedule where
 /-- One line per fork for each field of type `Nat` or `UInt64`.
 
 Base is 21000, refund is 15000, 4800 and 4800, and cap is 6, 9 and 9. -/
-def schedule : Fork → Schedule
+def gasSchedule : Fork → GasSchedule
   | .early => ⟨21000, 15000, 6, false⟩
   | _ => ⟨21000, 4800, 9, true⟩
 
 /-- From `middle` on: base none, 6 and 9, refund none, 0 and 1, and cap none, 8 and 12. -/
-def blobs : (fork : Fork) → Since .middle fork Schedule
+def blobs : (fork : Fork) → Since .middle fork GasSchedule
   | .late, _ => ⟨9, 1, 12, true⟩
   | _, _ => ⟨6, 0, 8, true⟩
 
@@ -85,7 +85,7 @@ def label : Fork → String
   | _ => "later"
 
 /-- An instance: skipped. -/
-instance : Inhabited Schedule := ⟨schedule .early⟩
+instance : Inhabited GasSchedule := ⟨gasSchedule .early⟩
 
 /-- A theorem: skipped. -/
 theorem cost_late : cost .late = 200 := rfl

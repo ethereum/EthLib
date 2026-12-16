@@ -14691,27 +14691,27 @@
    "docstring":
    "The compressed public key and the domain of a URL `enrtree://<key>@<domain>`."},
   {"summary":
-   "The fork identifier of a node with a schedule at a head: its hash and its next fork.",
+   "The fork identifier of a node with a fork schedule at a head: its hash and its next fork.",
    "signature":
-   "(schedule: bytes, number: int, timestamp: int) -> tuple[bytes, int]",
+   "(fork_schedule: bytes, number: int, timestamp: int) -> tuple[bytes, int]",
    "sequence_reader": null,
    "operation": "EthLib.Networking.Devp2p.Exports.forkIdExport",
    "method": "fork_id",
    "errors": [],
    "error_class": "ForkIdError",
    "docstring":
-   "The fork identifier of a node with a schedule at a head: its hash and its next fork.\n\nThe arguments are the schedule in RLP, the block number and the timestamp of the head."},
+   "The fork identifier of a node with a fork schedule at a head: its hash and its next fork.\n\nThe arguments are the fork schedule in RLP, the block number and the timestamp of the head."},
   {"summary":
-   "The RLP schedule `[genesis-hash, genesis-time, merge-fork, forks]` of a chain.",
+   "The RLP fork schedule `[genesis-hash, genesis-time, merge-fork, forks]` of a chain.",
    "signature":
    "(genesis_hash: bytes, genesis_time: int, merge_fork_block: int | None, forks: list[tuple[str, int, int]] | tuple[tuple[str, int, int], ...]) -> bytes",
    "sequence_reader": "list_or_tuple",
-   "operation": "EthLib.Networking.Devp2p.Exports.scheduleExport",
+   "operation": "EthLib.Networking.Devp2p.Exports.forkScheduleExport",
    "method": "fork_id_schedule",
    "errors": [],
    "error_class": "ForkIdError",
    "docstring":
-   "The RLP schedule `[genesis-hash, genesis-time, merge-fork, forks]` of a chain.\n\nThe arguments are the genesis hash, the genesis time, the merge fork block or `None`, and the forks.\n\nEach fork is its name, its kind, 0 for a block and 1 for a time, and its block or time.\n\nIt and the encoder of a fork identifier write RLP from typed Python values."},
+   "The RLP fork schedule `[genesis-hash, genesis-time, merge-fork, forks]` of a chain.\n\nThe arguments are the genesis hash, the genesis time, the merge fork block or `None`, and the forks.\n\nEach fork is its name, its kind, 0 for a block and 1 for a time, and its block or time.\n\nIt and the encoder of a fork identifier write RLP from typed Python values."},
   {"summary":
    "The RLP fork identifier `[FORK_HASH, FORK_NEXT]`, from its 4-byte hash and its next fork.",
    "signature": "(fork_hash: bytes, fork_next: int) -> bytes",
@@ -14735,9 +14735,9 @@
   {"summary":
    "Whether a node at a head accepts the fork identifier of a peer, by the rules of EIP-2124.",
    "signature":
-   "(schedule: bytes, number: int, timestamp: int, remote: bytes) -> bool",
+   "(fork_schedule: bytes, number: int, timestamp: int, remote: bytes) -> bool",
    "sequence_reader": null,
-   "operation": "EthLib.Networking.Devp2p.Schedule.validatePeerForkId",
+   "operation": "EthLib.Networking.Devp2p.ForkSchedule.validatePeerForkId",
    "method": "fork_id_validate",
    "errors":
    [{"type": "EthLib.Networking.Devp2p.ForkIdError",
@@ -14765,7 +14765,7 @@
   {"summary":
    "Whether a node accepts the Status of a peer, on the negotiated version `version`.",
    "signature":
-   "(version: int, schedule: bytes, number: int, timestamp: int, data: bytes) -> bool",
+   "(version: int, fork_schedule: bytes, number: int, timestamp: int, data: bytes) -> bool",
    "sequence_reader": null,
    "operation": "EthLib.Execution.Network.checkStatus",
    "method": "eth_check_status",
@@ -14782,7 +14782,7 @@
       {"constructor": "range", "code": 103}]}],
    "error_class": "EthWireError",
    "docstring":
-   "Whether a node accepts the Status of a peer, on the negotiated version `version`.\n\nThe node has the schedule `s`, and its head has a block number and a timestamp.\n\n- The announced version must be the negotiated one.\n- The fork identifier must pass the rules of EIP-2124.\n- From eth/69 on, the announced range must be valid.\n\nThe network ID and the genesis hash are left to the node.\n\nNo rule of the specification reads them."},
+   "Whether a node accepts the Status of a peer, on the negotiated version `version`.\n\nThe node has the fork schedule `s`, and its head has a block number and a timestamp.\n\n- The announced version must be the negotiated one.\n- The fork identifier must pass the rules of EIP-2124.\n- From eth/69 on, the announced range must be valid.\n\nThe network ID and the genesis hash are left to the node.\n\nNo rule of the specification reads them."},
   {"summary":
    "Whether `response` is BlockHeaders that answers the GetBlockHeaders `request`.",
    "signature": "(version: int, request: bytes, response: bytes) -> bool",
@@ -14829,7 +14829,7 @@
   {"summary":
    "The outcomes of the eth messages that a session sends and receives in turn.",
    "signature":
-   "(version: int, schedule: bytes, number: int, timestamp: int, events: list[tuple[bool, int, bytes]] | tuple[tuple[bool, int, bytes], ...]) -> list[tuple[str, int]]",
+   "(version: int, fork_schedule: bytes, number: int, timestamp: int, events: list[tuple[bool, int, bytes]] | tuple[tuple[bool, int, bytes], ...]) -> list[tuple[str, int]]",
    "sequence_reader": "list_or_tuple",
    "operation": "EthLib.Execution.Network.Exports.ethSessionExport",
    "method": "eth_session",
@@ -14853,7 +14853,7 @@
       {"constructor": "badRange", "code": 704}]}],
    "error_class": "EthWireError",
    "docstring":
-   "The outcomes of the eth messages that a session sends and receives in turn.\n\nThe session runs on an eth version, for a node with a schedule and a head block.\n\nEach event says whether this node sends it, then gives its message ID and its RLP data.\n\nEach outcome gives the verdict and the number of requests still pending after the event.\n\nA received message is accepted or discarded, and a sent one is sent or refused.\n\nA message that does not decode, or that the session rejects, raises its error.\n\nThe error names the index of the event."},
+   "The outcomes of the eth messages that a session sends and receives in turn.\n\nThe session runs on an eth version, for a node with a fork schedule and a head block.\n\nEach event says whether this node sends it, then gives its message ID and its RLP data.\n\nEach outcome gives the verdict and the number of requests still pending after the event.\n\nA received message is accepted or discarded, and a sent one is sent or refused.\n\nA message that does not decode, or that the session rejects, raises its error.\n\nThe error names the index of the event."},
   {"summary":
    "The hash of a transaction as it crosses the wire, from its item and the bytes it was read from.",
    "signature": "(tx: bytes) -> bytes",
@@ -15548,7 +15548,7 @@
       {"constructor": "hkdf", "code": 4}]}],
    "error_class": "Tls13Error",
    "docstring":
-   "Return the early, handshake, main, two handshake traffic and two application traffic secrets.\n\nEach pair gives the client secret first.\n\nThe no-PSK schedule and transcript boundaries are those of RFC 9846 §7.1."},
+   "Return the early, handshake, main, two handshake traffic and two application traffic secrets.\n\nEach pair gives the client secret first.\n\nThe no-PSK key schedule and transcript boundaries are those of RFC 9846 §7.1."},
   {"summary":
    "Derive a SHA-256 secret from encoded handshake messages, RFC 9846 §7.1.",
    "signature": "(secret: bytes, label: bytes, messages: bytes) -> bytes",

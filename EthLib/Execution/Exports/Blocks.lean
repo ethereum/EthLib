@@ -129,12 +129,12 @@ def validateSizeExport (fork block : ByteArray) : Result UInt8 := do
 
 Each is four integers: activation time, target, maximum and update fraction.
 
-The header check needs no fork for a schedule, so none carries one. -/
+The header check needs no fork for a blob schedule, so none carries one. -/
 def blobSchedulesOf (entries : List (Nat × Nat × Nat × Nat)) :
     Result (List (Option Fork × Activation × BlobSchedule)) :=
   entries.mapM fun (time, target, max, fraction) =>
     match BlobSchedule.ofNat target max fraction with
-    | .ok schedule => pure (none, .time time, schedule)
+    | .ok blobSchedule => pure (none, .time time, blobSchedule)
     -- No error code covers a blob schedule of the binding, so its code is 0.
     | .error reason => rejectArgument none s!"a blob schedule breaks a bound: {reprStr reason}"
 
@@ -149,21 +149,21 @@ abbrev HeaderCheckArgs := String × String × ByteArray × ByteArray × List (Na
 
 /-- The parent and the header of a header check, decoded at their forks, and a blob schedule.
 
-The schedule is the header's, on a chain that sets the given blob schedules. -/
+The blob schedule is the header's, on a chain that sets the given blob schedules. -/
 def headerCheckInputs (args : HeaderCheckArgs) :
     Result ((parentFork fork : Fork) × Header parentFork × Header fork ×
       Since .dencun fork BlobSchedule) := do
-  let (parentFork, fork, parent, header, schedules) := args
+  let (parentFork, fork, parent, header, blobSchedules) := args
   -- At Glamsterdam the checks of a header against its parent stay those of BPO2.
   let parentFork ← forkUpTo .glamsterdam parentFork.toUTF8
   let fork ← forkUpTo .glamsterdam fork.toUTF8
   let parent : Header parentFork ← toResult "parent rejected" (Codec.decode parent)
   let header : Header fork ← toResult "header rejected" (Codec.decode header)
   -- The chain's forks, chain ID and deposit contract play no part in the blob schedule.
-  let schedules ← blobSchedulesOf schedules
+  let blobSchedules ← blobSchedulesOf blobSchedules
   let config : ChainConfig :=
     { chainId := 0, depositContractAddress := Vector.replicate 20 0, activations := [],
-      blobSchedules := schedules }
+      blobSchedules := blobSchedules }
   return ⟨parentFork, fork, parent, header,
     Fees.BlobBaseFee.chainBlobSchedule config fork header.number header.timestamp.toNat⟩
 
@@ -171,10 +171,10 @@ def headerCheckInputs (args : HeaderCheckArgs) :
 
 The header's blob schedule is the last given one that it has reached, else that of its fork. -/
 def validateHeaderOf (args : HeaderCheckArgs) : Result Unit := do
-  let ⟨parentFork, fork, parent, header, schedule⟩ ← headerCheckInputs args
+  let ⟨parentFork, fork, parent, header, blobSchedule⟩ ← headerCheckInputs args
   if hFork : parentFork ≤ fork then
     -- A failed header check has a code from 201.
-    toResult none (validateHeader hFork parent header schedule)
+    toResult none (validateHeader hFork parent header blobSchedule)
   else rejectArgument none "the parent's fork is after the fork"
 
 /-- Check a header at a fork against its parent at the parent's fork, at every fork.
@@ -192,10 +192,10 @@ def validateHeaderExport (args : PyValue) : Result PyValue :=
 
 The header's blob schedule is the last given one that it has reached, else that of its fork. -/
 def checkHeaderOf (args : HeaderCheckArgs) : Result Unit := do
-  let ⟨parentFork, fork, parent, header, schedule⟩ ← headerCheckInputs args
+  let ⟨parentFork, fork, parent, header, blobSchedule⟩ ← headerCheckInputs args
   if hFork : parentFork ≤ fork then
     -- A failed header check has a code from 201.
-    toResult none (checkHeaderWithoutSeal hFork parent header schedule)
+    toResult none (checkHeaderWithoutSeal hFork parent header blobSchedule)
   else rejectArgument none "the parent's fork is after the fork"
 
 /-- Check a header against its parent at two named forks, every check but the proof of work.

@@ -331,15 +331,15 @@ theorem ValidatorsResponseEntry.ofApiJson_toApiJson {entry : ValidatorsResponseE
     BeaconApi.ofApiJson ValidatorsResponseEntry document = .ok entry :=
   BeaconApi.ofApiJson_toApiJson wrote
 
-/-- An entry is in the list of a schedule exactly when it lies in its slots and names its proposer.
+/-- An entry is in the list of a proposer schedule exactly when it lies in its range of slots.
 
-Its registration must also be the one kept for the key of that proposer. -/
-theorem mem_scheduledEntries {schedule : Slot → Option ValidatorIndex}
+It must also name the proposer of its slot, with the registration kept for that proposer's key. -/
+theorem mem_scheduledEntries {proposerSchedule : Slot → Option ValidatorIndex}
     {keyOf : ValidatorIndex → Option BLSPubkey} {registry : Registry} {first count : Nat}
     {entry : ValidatorsResponseEntry} :
-    entry ∈ scheduledEntries schedule keyOf registry first count ↔
+    entry ∈ scheduledEntries proposerSchedule keyOf registry first count ↔
       first ≤ entry.slot.toNat ∧ entry.slot.toNat < first + count ∧
-        schedule entry.slot = some entry.validatorIndex ∧
+        proposerSchedule entry.slot = some entry.validatorIndex ∧
         ∃ key, keyOf entry.validatorIndex = some key ∧ registry.find? key = some entry.entry := by
   unfold scheduledEntries
   rw [List.mem_filterMap]
@@ -361,17 +361,17 @@ theorem mem_scheduledEntries {schedule : Slot → Option ValidatorIndex}
     simp only [fits, ↓reduceDIte, same, scheduled, keyed, found, Option.bind_eq_bind,
       Option.bind_some]
 
-/-- The slots of the entries of a schedule are distinct. -/
-theorem scheduledEntries_slots_nodup (schedule : Slot → Option ValidatorIndex)
+/-- The slots of the entries of a proposer schedule are distinct. -/
+theorem scheduledEntries_slots_nodup (proposerSchedule : Slot → Option ValidatorIndex)
     (keyOf : ValidatorIndex → Option BLSPubkey) (registry : Registry) (first count : Nat) :
-    ((scheduledEntries schedule keyOf registry first count).map (·.slot)).Nodup := by
+    ((scheduledEntries proposerSchedule keyOf registry first count).map (·.slot)).Nodup := by
   unfold scheduledEntries
   rw [List.map_filterMap]
   refine List.Pairwise.filterMap _ ?_ List.nodup_range
   have slotOf : ∀ offset slot, (fun offset => Option.map (·.slot) (if fits :
       first + offset < 2 ^ 64 then do
         let slot : Slot := ⟨⟨first + offset, fits⟩⟩
-        let index ← schedule slot
+        let index ← proposerSchedule slot
         let key ← keyOf index
         let entry ← registry.find? key
         some (⟨slot, index, entry⟩ : ValidatorsResponseEntry)
@@ -389,11 +389,11 @@ theorem scheduledEntries_slots_nodup (schedule : Slot → Option ValidatorIndex)
   subst same
   omega
 
-/-- For any schedule, its entries over an epoch and the next are what a relay serves. -/
-theorem scheduledEntries_sound (schedule : Slot → Option ValidatorIndex)
+/-- For any proposer schedule, its entries over an epoch and the next are what a relay serves. -/
+theorem scheduledEntries_sound (proposerSchedule : Slot → Option ValidatorIndex)
     (keyOf : ValidatorIndex → Option BLSPubkey) (registry : Registry) (epoch : Epoch) :
-    ValidatorsResponse.Sound preset schedule keyOf registry epoch
-      (scheduledEntries schedule keyOf registry (epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    ValidatorsResponse.Sound preset proposerSchedule keyOf registry epoch
+      (scheduledEntries proposerSchedule keyOf registry (epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
         (2 * preset.SLOTS_PER_EPOCH.toNat)) := by
   constructor
   · intro entry member
@@ -401,11 +401,12 @@ theorem scheduledEntries_sound (schedule : Slot → Option ValidatorIndex)
     exact ⟨⟨low, by rw [Nat.add_mul]; omega⟩, scheduled, registered⟩
   · intro slot index key signed within scheduled keyed found
     have member : (⟨slot, index, signed⟩ : ValidatorsResponseEntry) ∈
-        scheduledEntries schedule keyOf registry (epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
+        scheduledEntries proposerSchedule keyOf registry
+          (epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
           (2 * preset.SLOTS_PER_EPOCH.toNat) :=
       mem_scheduledEntries.mpr ⟨within.1, by have := within.2; rw [Nat.add_mul] at this; omega,
         scheduled, key, keyed, found⟩
-    have counted := (scheduledEntries_slots_nodup schedule keyOf registry _ _).count_of_mem
+    have counted := (scheduledEntries_slots_nodup proposerSchedule keyOf registry _ _).count_of_mem
       (List.mem_map_of_mem (f := (·.slot)) member)
     rw [List.count, List.countP_map] at counted
     refine Eq.trans (List.countP_congr fun x _ => ?_) counted

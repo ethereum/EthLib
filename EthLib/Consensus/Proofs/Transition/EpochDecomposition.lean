@@ -4,9 +4,9 @@ public import EthLib.Consensus.Proofs.Transition.Block
 public import EthLib.Consensus.Transition.StateTransition
 
 /-!
-# Equation-bearing epoch schedules
+# Equation-bearing stage schedules of the epoch transition
 
-The fixed schedule records each epoch operation.
+The fixed stage schedule records each epoch operation.
 
 A stage that a fork does not run is the identity at that fork.
 
@@ -44,24 +44,24 @@ def middleStages : List EpochStage :=
 def tailStages : List EpochStage :=
   [.participation, .syncCommittees, .proposerLookahead, .ptcWindow]
 
-/-- The complete fixed epoch schedule. -/
+/-- The complete fixed stage schedule of the epoch transition. -/
 def epochStages : List EpochStage := prefixStages ++ middleStages ++ tailStages
 
-/-- The stages of the schedule before a stage, in order. -/
+/-- The stages before a stage, in the order of the stage schedule. -/
 def stagesBefore (stage : EpochStage) : List EpochStage :=
   epochStages.takeWhile (· != stage)
 
-/-- The stages of the schedule after a stage, in order. -/
+/-- The stages after a stage, in the order of the stage schedule. -/
 def stagesAfter (stage : EpochStage) : List EpochStage :=
   (epochStages.dropWhile (· != stage)).drop 1
 
-/-- The stages of the schedule after a first stage and before a last stage, in order.
+/-- The stages after a first stage and before a last stage, in the order of the stage schedule.
 
 They are every later stage when the last stage does not follow the first. -/
 def stagesBetween (first last : EpochStage) : List EpochStage :=
   (stagesAfter first).takeWhile (· != last)
 
-/-- The schedule is the stages before a stage, then that stage, then the stages after it. -/
+/-- The stage schedule is the stages before a stage, then that stage, then the stages after it. -/
 theorem epochStages_eq_cut (stage : EpochStage) :
     epochStages = stagesBefore stage ++ stage :: stagesAfter stage := by
   cases stage <;> rfl
@@ -177,7 +177,7 @@ theorem action_cases {config : Config} {checks : SignatureChecks} {stage : Epoch
 
 end EpochStage
 
-/-- The successful equations of a schedule, with its input and output states. -/
+/-- The successful equations of a stage schedule, with its input and output states. -/
 inductive EpochTrace {σ ε : Type} (action : EpochStage → σ → Except ε σ) :
     List EpochStage → σ → σ → Prop where
   | nil : EpochTrace action [] s s
@@ -188,7 +188,7 @@ namespace EpochTrace
 variable {σ ε : Type} {action : EpochStage → σ → Except ε σ}
   {ks xs ys : List EpochStage} {s t : σ}
 
-/-- Run a schedule with the ordinary monadic left fold. -/
+/-- Run a stage schedule with the ordinary monadic left fold. -/
 def run (action : EpochStage → σ → Except ε σ) (ks : List EpochStage) (s : σ) :
     Except ε σ := ks.foldlM (fun s k => action k s) s
 
@@ -209,12 +209,12 @@ theorem run_ok_iff : run action ks s = .ok t ↔ EpochTrace action ks s t := by
       cases h with
       | cons first rest => exact ⟨_, first, ih.mpr rest⟩
 
-/-- Splitting a schedule retains the state at the cut. -/
+/-- Splitting a stage schedule retains the state at the cut. -/
 theorem append_iff : EpochTrace action (xs ++ ys) s t ↔
     ∃ m, EpochTrace action xs s m ∧ EpochTrace action ys m t := by
   simp only [← run_ok_iff, run, List.foldlM_append, bind_ok_iff]
 
-/-- Transport an invariant indexed by the unconsumed part of the schedule. -/
+/-- Transport an invariant indexed by the unconsumed part of the stage schedule. -/
 theorem induction_on (Q : List EpochStage → σ → Prop)
     (trace : EpochTrace action ks s t) (start : Q ks s)
     (step : ∀ k rest a b, action k a = .ok b → Q (k :: rest) a → Q rest b) :
@@ -239,7 +239,7 @@ theorem eq_of_forall_ok_self (keeps : ∀ k ∈ ks, ∀ a, action k a = .ok a)
   trace.transport (fun a b => b = a) (fun _ => rfl) (fun one two => two.trans one)
     fun k member a _ step => (Except.ok.inj ((keeps k member a).symm.trans step)).symm
 
-/-- A schedule whose stages all keep the state has a trace from each state to itself. -/
+/-- A stage schedule whose stages all keep the state has a trace from each state to itself. -/
 theorem of_forall_ok_self (keeps : ∀ k ∈ ks, ∀ a, action k a = .ok a) :
     EpochTrace action ks s s := by
   induction ks with
@@ -255,7 +255,7 @@ theorem snoc {k : EpochStage} {u : σ} (head : EpochTrace action ks s t)
   | nil => exact .cons step .nil
   | cons first _ ih => exact .cons first (ih step)
 
-/-- A trace of a schedule with one stage in it names the states before and after that stage. -/
+/-- A trace of a stage schedule with one stage in it names the states before and after it. -/
 theorem cut {k : EpochStage} :
     EpochTrace action (xs ++ k :: ys) s t ↔
       ∃ a b, EpochTrace action xs s a ∧ action k a = .ok b ∧ EpochTrace action ys b t := by
@@ -295,7 +295,7 @@ theorem epochBeforePayments_eq_run (config : Config) (checks : SignatureChecks)
     simp [epochBeforePayments, processPendingBalances, run, prefixStages,
       List.foldlM_cons, action, electra]
 
-/-- The Altair transition is the fixed schedule, including its error results. -/
+/-- The Altair transition is the fixed stage schedule, including its error results. -/
 theorem processEpochAltair_eq_run (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (altair : .altair ≤ fork) :
     processEpochAltair config checks state altair =
@@ -311,7 +311,7 @@ theorem processEpoch_of_altair {config : Config} {checks : SignatureChecks}
     processEpoch config checks state = processEpochAltair config checks state altair := by
   simp only [processEpoch, altair, ↓reduceDIte]
 
-/-- The schedule computes the epoch transition at every fork, with the same error results. -/
+/-- The stage schedule computes the epoch transition at every fork, with the same error results. -/
 theorem processEpoch_eq_run (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) :
     processEpoch config checks state = run (action config checks) epochStages state := by
@@ -337,7 +337,7 @@ theorem processEpoch_trace {config : Config} {checks : SignatureChecks}
     EpochTrace (action config checks) epochStages state after :=
   run_ok_iff.mp ((processEpoch_eq_run config checks state).symm.trans computed)
 
-/-- The stages before the builder payments are the first eight stages of the schedule. -/
+/-- The stages before the builder payments are the first eight stages of the stage schedule. -/
 theorem stagesBefore_payments : stagesBefore .payments = prefixStages := rfl
 
 /-- Before a fork, a trace of stages that all start at that fork or later ends where it starts. -/
@@ -557,7 +557,7 @@ structure EpochPaymentsRun (config : Config) (checks : SignatureChecks)
   /-- A trace of the stages after the effective balance updates, to the last state. -/
   laterOk : EpochTrace (action config checks) (stagesAfter .effectiveBalances) updated after
 
-/-- A trace of the whole schedule cuts after the builder payments. -/
+/-- A trace of the whole stage schedule cuts after the builder payments. -/
 theorem EpochTrace.through_payments {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork}
     (trace : EpochTrace (action config checks) epochStages state after) :
@@ -566,7 +566,7 @@ theorem EpochTrace.through_payments {config : Config} {checks : SignatureChecks}
   obtain ⟨consolidated, paid, head, paidOk, tail⟩ := EpochTrace.cut.mp trace
   obtain ⟨settled, updated, between, updatedOk, tail⟩ :=
     tail.cut_after (last := .effectiveBalances) (by decide)
-  -- The stages before the payments are the first eight stages of the schedule.
+  -- The stages before the payments are the first eight stages of the stage schedule.
   change EpochTrace _ [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset,
     .pendingDeposits, .pendingConsolidations] _ _ at head
   obtain _ | ⟨justifiedOk, head⟩ := head

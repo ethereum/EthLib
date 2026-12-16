@@ -353,14 +353,14 @@ def static_fork(network: str) -> str | None:
     return _NETWORK_FORK.get("Amsterdam" if network in _SCENARIOS else network)
 
 
-def _blob_schedule(kind: str, number: int, schedule: JsonValue) -> tuple[str, int, int, int, int]:
+def _blob_schedule(kind: str, number: int, entry: JsonValue) -> tuple[str, int, int, int, int]:
     """A blob schedule of a chain configuration, from its activation and its fixture entry."""
     return (
         kind,
         number,
-        int(as_str(schedule, "target"), 16),
-        int(as_str(schedule, "max"), 16),
-        int(as_str(schedule, "baseFeeUpdateFraction"), 16),
+        int(as_str(entry, "target"), 16),
+        int(as_str(entry, "max"), 16),
+        int(as_str(entry, "baseFeeUpdateFraction"), 16),
     )
 
 
@@ -379,19 +379,19 @@ def chain_of(fixture: dict[str, JsonValue]) -> tuple[dict[str, object], list[tup
         activations.append((_NETWORK_FORK[after], "time", 15_000))
     # The fixture names each blob schedule by its network, which gives its activation.
     chain = as_object(fixture, "config")
-    schedules = []
-    for network, schedule in as_object(chain.get("blobSchedule", {})).items():
+    blob_schedules = []
+    for network, blob_schedule in as_object(chain.get("blobSchedule", {})).items():
         for fork, kind, number in activations:
             if fork == _NETWORK_FORK.get(network, network.lower()):
-                schedules.append(_blob_schedule(kind, number, schedule))
+                blob_schedules.append(_blob_schedule(kind, number, blob_schedule))
     if scenario is not None:
         name, time = scenario
-        schedules.append(_blob_schedule("time", time, as_object(chain, "blobSchedule", name)))
+        blob_schedules.append(_blob_schedule("time", time, as_object(chain, "blobSchedule", name)))
     config: dict[str, object] = {
         "chainId": int(as_str(chain, "chainid"), 16),
         "depositContractAddress": DEPOSIT_CONTRACT_ADDRESS,
         "activations": [list(a) for a in activations],
-        "blobSchedules": [list(s) for s in sorted(schedules, key=lambda s: s[1])],
+        "blobSchedules": [list(s) for s in sorted(blob_schedules, key=lambda s: s[1])],
     }
     return config, activations
 

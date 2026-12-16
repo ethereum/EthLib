@@ -86,9 +86,9 @@ def activationOfJson (j : Json) : Result (Fork × Activation) := do
 
 /-- One blob schedule: `block` or `time`, a number, the target, the maximum and the update fraction.
 
-A fork name in front gives the fork that the schedule belongs to.
+A fork name in front gives the fork that the blob schedule belongs to.
 
-The three numbers must meet the bounds of a schedule, so the target and maximum stay in 64 bits. -/
+The three numbers must meet the bounds of a blob schedule, so target and maximum stay in 64 bits. -/
 def blobScheduleOfJson (j : Json) : Result (Option Fork × Activation × BlobSchedule) := do
   let (fork, kind, n, target, max, fraction) ← match j with
     | .arr #[.str kind, n, target, max, fraction] => pure (none, kind, n, target, max, fraction)
@@ -99,11 +99,11 @@ def blobScheduleOfJson (j : Json) : Result (Option Fork × Activation × BlobSch
   let some max := max.getNat?.toOption | rejectArgument none "a blob schedule has no maximum"
   let some fraction := fraction.getNat?.toOption
     | rejectArgument none "a blob schedule has no fraction"
-  -- A schedule out of bounds names the first bound it breaks.
-  let schedule ← match BlobSchedule.ofNat target max fraction with
-    | .ok schedule => pure schedule
+  -- A blob schedule out of bounds names the first bound it breaks.
+  let blobSchedule ← match BlobSchedule.ofNat target max fraction with
+    | .ok blobSchedule => pure blobSchedule
     | .error reason => rejectArgument none s!"a blob schedule breaks a bound: {reprStr reason}"
-  return (fork, ← activationOf kind n, schedule)
+  return (fork, ← activationOf kind n, blobSchedule)
 
 /-- The deposit contract address of a configuration: `0x` and forty hex digits. -/
 def depositContractOfJson (j : Json) : Result Address := do
@@ -129,7 +129,7 @@ No fork by block number may come after a fork by timestamp in the timeline, as E
 
 The chain ID is a 64-bit number, so a larger one is rejected rather than reduced. -/
 def configOfJson (j : Json) : Result ChainConfig := do
-  -- The keys of the JSON are the chain ID, the deposit contract, the activations and the schedules.
+  -- The JSON keys are the chain ID, the deposit contract, the activations and the blob schedules.
   let some chainId := (j.getObjValAs? Nat "chainId").toOption
     | rejectArgument none "config: no chainId"
   let some chainId := Uint64.ofNat? chainId
@@ -141,12 +141,12 @@ def configOfJson (j : Json) : Result ChainConfig := do
   -- EIP-6122 puts forks by time after forks by block, so none comes before a fork by block.
   unless blockForksPrecedeTimeForks activations do
     rejectArgument none "config: a fork by block comes after a fork by time"
-  let schedules ← match j.getObjValD "blobSchedules" with
+  let blobSchedules ← match j.getObjValD "blobSchedules" with
     | .arr entries => entries.toList.mapM blobScheduleOfJson
     | .null => pure []
     | _ => rejectArgument none "config: blobSchedules is not an array"
   return { chainId, depositContractAddress := depositContractAddress,
-            activations := activations, blobSchedules := schedules }
+            activations := activations, blobSchedules := blobSchedules }
 
 /-- The configuration of a chain that EthLib holds, by its name. -/
 def namedConfigOf : String → Result ChainConfig
@@ -170,7 +170,7 @@ def configJsonOf (config : ChainConfig) : Json :=
     -- Each activation is its fork's name, its kind and its number.
     ("activations", .arr (config.activations.map fun (fork, a) =>
       Json.arr (.str fork.name :: activationJson a).toArray).toArray),
-    -- Each schedule is its fork's name if it has one, its activation and its three numbers.
+    -- Each blob schedule is its fork's name if it has one, its activation and its three numbers.
     ("blobSchedules", .arr (config.blobSchedules.map fun (fork, a, s) =>
       Json.arr ((fork.map fun f => Json.str f.name).toList ++ activationJson a ++
         [Lean.toJson s.target.toNat, Lean.toJson s.max.toNat,
@@ -218,7 +218,7 @@ def executionConfigOf (base file : PyValue) : Result ChainConfig := do
 
 /-- The blob schedule of a chain at a block, from a base configuration and a configuration file.
 
-It is the target, the maximum and the update fraction, if the chain sets a schedule there. -/
+It is the target, the maximum and the update fraction, if the chain sets a blob schedule there. -/
 def executionBlobScheduleOf (args : PyValue × PyValue × UInt64 × UInt64) :
     Result (Option (UInt64 × UInt64 × Nat)) := do
   let (base, file, number, timestamp) := args

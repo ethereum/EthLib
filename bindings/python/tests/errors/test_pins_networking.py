@@ -233,7 +233,7 @@ GENERATOR_XY = bytes.fromhex(
             ForkIdError,
             0,
             "remote is not an RLP fork identifier",
-            lambda: forkid.validate(forkid.schedule(bytes(32), 0, []), 0, 0, bytes(10)),
+            lambda: forkid.validate(forkid.fork_schedule(bytes(32), 0, []), 0, 0, bytes(10)),
             id="forkid",
         ),
         # 0xff starts a length that the input ends inside.
@@ -638,17 +638,17 @@ GENERATOR_XY = bytes.fromhex(
         pytest.param(
             ForkIdError,
             0,
-            "schedule is not one RLP item",
+            "fork schedule is not one RLP item",
             lambda: forkid.fork_id(b"", 0, 0),
-            id="forkid-schedule-rlp",
+            id="forkid-fork-schedule-rlp",
         ),
-        # A schedule has four items, not none.
+        # A fork schedule has four items, not none.
         pytest.param(
             ForkIdError,
             0,
-            "schedule is not [genesis-hash, genesis-time, merge-fork, forks]",
+            "fork schedule is not [genesis-hash, genesis-time, merge-fork, forks]",
             lambda: forkid.fork_id(rlp.encode([]), 0, 0),
-            id="forkid-schedule-shape",
+            id="forkid-fork-schedule-shape",
         ),
         # The remote announces a fork hash that the chain never had.
         pytest.param(
@@ -656,7 +656,7 @@ GENERATOR_XY = bytes.fromhex(
             2,
             "chains are incompatible, or the local node is stale",
             lambda: forkid.validate(
-                forkid.schedule(bytes(32), 0, []), 0, 0, forkid.encode(b"\xff" * 4, 0)
+                forkid.fork_schedule(bytes(32), 0, []), 0, 0, forkid.encode(b"\xff" * 4, 0)
             ),
             id="forkid-refused",
         ),

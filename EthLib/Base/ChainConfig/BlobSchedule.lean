@@ -66,12 +66,12 @@ inductive BlobScheduleError where
 /-- The blob schedule of three numbers, or the first of its bounds that they break. -/
 def BlobSchedule.ofNat (target max baseFeeUpdateFraction : Nat) :
     Except BlobScheduleError BlobSchedule :=
-  -- Refuse the first bound broken, in the order of the fields of a schedule.
+  -- Refuse the first bound broken, in the order of the fields of a blob schedule.
   if h₁ : max < target then .error .targetAboveMax else
   if h₂ : max = 0 then .error .maxZero else
   if h₃ : 2 ^ 64 ≤ GAS_PER_BLOB * max then .error .maxBlobGasOverflow else
   if h₄ : baseFeeUpdateFraction = 0 then .error .fractionZero else
-  -- The four bounds, as the fields of a schedule state them.
+  -- The four bounds, as the fields of a blob schedule state them.
   have target_le_max : target ≤ max := Nat.le_of_not_lt h₁
   have max_pos : 0 < max := Nat.pos_of_ne_zero h₂
   have maxBlobGas_lt : GAS_PER_BLOB * max < 2 ^ 64 := Nat.lt_of_not_le h₃

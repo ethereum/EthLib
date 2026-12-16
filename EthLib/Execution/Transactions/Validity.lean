@@ -129,10 +129,10 @@ def dataCost (fork : Fork) (data : ByteArray) : Nat :=
 
 /-- The gas for the addresses and the storage keys of an access list, in that order. -/
 def accessListCharges (fork : Fork) (accessList : List Access) : Nat × Nat :=
-  let schedule := gasSchedule fork
+  let forkGas := gasSchedule fork
   -- Group `sum_j (G_accesslistaddress + ||T_A[j]_s|| G_accessliststorage)` by kind of entry.
-  (schedule.TX_ACCESS_LIST_ADDRESS * accessList.length,
-    schedule.TX_ACCESS_LIST_STORAGE_KEY * (accessList.map fun a => a.slots.length).sum)
+  (forkGas.TX_ACCESS_LIST_ADDRESS * accessList.length,
+    forkGas.TX_ACCESS_LIST_STORAGE_KEY * (accessList.map fun a => a.slots.length).sum)
 
 /-- The price of an access list at `fork`, per address and per storage key.
 

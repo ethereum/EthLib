@@ -227,7 +227,7 @@ theorem validRequests_of_blockRequests {fork : Fork} {depositContract : Address}
         have hMem : deposit ∈ requestList DEPOSIT_REQUEST_TYPE deposits := by simp [hDeposit]
         rw [hDeposit, List.map_cons, List.map_nil, List.singleton_append, (mem_requestList hMem).2]
         exact hReadTypes.cons_cons _
-    have hSchedule :
+    have hTypeOrder :
         ((DEPOSIT_REQUEST_TYPE :: (requestContracts fork).map Prod.fst).map some).Pairwise
           (· < ·) := by
       rw [List.pairwise_map]
@@ -237,7 +237,7 @@ theorem validRequests_of_blockRequests {fork : Fork} {depositContract : Address}
         decide
       · rw [requestContracts_types_of_lt_glamsterdam hPectra (Nat.lt_of_not_le hGlamsterdam)]
         decide
-    have hIncreasing := hSchedule.sublist hTypes
+    have hIncreasing := hTypeOrder.sublist hTypes
     -- Every emitted request has a first byte, so the order of the optional bytes is their order.
     have hFirst : (requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2).map (·.data[0]?) =
         (requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2).map (fun r => some r[0]!) := by

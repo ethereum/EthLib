@@ -397,11 +397,11 @@ def checkBlock {fork : Fork} (config : ChainConfig) (checkSeal : Bool)
   --
   -- A parent at a later fork than the block fails as a wrong parent hash.
   if hFork : parent.fork ≤ fork then
-    let schedule :=
+    let blobSchedule :=
       Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
         block.header.timestamp.toNat
-    if checkSeal then validateHeader hFork parent.header block.header schedule
-    else checkHeaderWithoutSeal hFork parent.header block.header schedule
+    if checkSeal then validateHeader hFork parent.header block.header blobSchedule
+    else checkHeaderWithoutSeal hFork parent.header block.header blobSchedule
   else throw (.wrongParentHash parent.header.hash.toOption block.header.parentHash)
   -- EIP-779: the blocks 1920000 to 1920009 must have `dao-hard-fork` as their extra data.
   --

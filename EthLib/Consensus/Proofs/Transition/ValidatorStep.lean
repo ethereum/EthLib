@@ -3816,7 +3816,7 @@ private theorem CapStep.effective {f : Fork} {s t : BeaconState preset f}
     have output := input.effective aligned (fun v _ => caps v) found read changed set
     simpa only [getCurrentEpoch, previous.2.2.2.2.1] using output
 
-private theorem epoch_schedule_step {f : Fork} {s a b : BeaconState preset f}
+private theorem epoch_stageSchedule_step {f : Fork} {s a b : BeaconState preset f}
     {k : EpochStage} {rest : List EpochStage}
     (edge : EpochStage.Edge config checks k a b)
     (first : EpochStage.justification ∈ k :: rest →
@@ -3826,10 +3826,10 @@ private theorem epoch_schedule_step {f : Fork} {s a b : BeaconState preset f}
         b.finalizedCheckpoint.epoch ≤ getCurrentEpoch s) := by
   constructor
   · intro remains
-    have schedule := (first (List.mem_cons_of_mem k remains)).1
+    have stageSchedule := (first (List.mem_cons_of_mem k remains)).1
     simp only [EpochStage.epochStages, EpochStage.prefixStages, EpochStage.middleStages,
-      EpochStage.tailStages, List.cons_append, List.nil_append, List.cons.injEq] at schedule
-    obtain ⟨rfl, rfl⟩ := schedule
+      EpochStage.tailStages, List.cons_append, List.nil_append, List.cons.injEq] at stageSchedule
+    obtain ⟨rfl, rfl⟩ := stageSchedule
     simp at remains
   · intro valid checkpoint
     by_cases justification : k = .justification
@@ -4131,15 +4131,15 @@ private theorem CapStepR.epoch {f : Fork} {s t : BeaconState preset f}
         (UInt64.le_trans valid.settled (getPreviousEpoch_le s))), ?_⟩
     simpa [EpochStage.epochStages, EpochStage.prefixStages, EpochStage.middleStages] using held
   have whole := CapStep.epoch_of Q initial (fun k rest a b edge previous matched funded state => by
-    obtain ⟨schedule, slot, first, carried⟩ := state
-    have scheduleStep := epoch_schedule_step edge first
+    obtain ⟨stageSchedule, slot, first, carried⟩ := state
+    have stageScheduleStep := epoch_stageSchedule_step edge first
     have slotStep := edge.slot_eq
-    refine ⟨(List.suffix_cons k rest).trans schedule, slotStep.trans slot,
-      scheduleStep.1, ?_⟩
+    refine ⟨(List.suffix_cons k rest).trans stageSchedule, slotStep.trans slot,
+      stageScheduleStep.1, ?_⟩
     · intro valid finite activation aligned caps targets unassigned held
       obtain ⟨indexable, checkpoint, reserve⟩ := carried valid finite activation aligned caps
         targets unassigned held
-      have checkpointStep := scheduleStep.2 valid checkpoint
+      have checkpointStep := stageScheduleStep.2 valid checkpoint
       refine ⟨edge.registryIndexable indexable, checkpointStep, ?_⟩
       by_cases before : .effectiveBalances ∈ rest
       · have input : ScheduledFree a := by
@@ -4160,8 +4160,8 @@ private theorem CapStepR.epoch {f : Fork} {s t : BeaconState preset f}
             simp only [EpochStage.epochStages, EpochStage.prefixStages,
               EpochStage.middleStages, EpochStage.tailStages, List.cons_append,
               List.nil_append, List.suffix_cons_iff, List.suffix_nil, List.cons.injEq,
-              reduceCtorEq, false_and, false_or, true_and, or_false] at schedule
-            obtain rfl := schedule
+              reduceCtorEq, false_and, false_or, true_and, or_false] at stageSchedule
+            obtain rfl := stageSchedule
             simp at before
           case pendingDeposits =>
             simp only [EpochStage.Edge] at edge
@@ -4198,8 +4198,9 @@ private theorem CapStepR.epoch {f : Fork} {s t : BeaconState preset f}
             simp only [EpochStage.epochStages, EpochStage.prefixStages,
               EpochStage.middleStages, EpochStage.tailStages, List.cons_append,
               List.nil_append, List.suffix_cons_iff, List.suffix_nil, List.cons.injEq,
-              reduceCtorEq] at schedule
-            rcases schedule with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
+              reduceCtorEq] at stageSchedule
+            rcases stageSchedule with
+              h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
             all_goals obtain ⟨rfl, rfl⟩ := h
             all_goals simp_all
           obtain ⟨validators, balances, _⟩ :=
@@ -5109,9 +5110,9 @@ private theorem preKeyCharge_epoch {f : Fork} {s t : BeaconState preset f}
     obtain ⟨first, slot, activationOrder, exits, indexable, checkpoint, budget⟩ := state
     have finiteA : getCurrentEpoch a < FAR_FUTURE_EPOCH := by
       simpa only [getCurrentEpoch, slot] using finite
-    have scheduleStep := epoch_schedule_step edge first
-    refine ⟨scheduleStep.1, edge.slot_eq.trans slot, edge.activationExitOrder activationOrder,
-      ?_, edge.registryIndexable indexable, scheduleStep.2 valid checkpoint, ?_⟩
+    have stageScheduleStep := epoch_stageSchedule_step edge first
+    refine ⟨stageScheduleStep.1, edge.slot_eq.trans slot, edge.activationExitOrder activationOrder,
+      ?_, edge.registryIndexable indexable, stageScheduleStep.2 valid checkpoint, ?_⟩
     · by_cases justification : k = .justification
       · subst k
         obtain ⟨validators, _, _⟩ := edge.records ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩

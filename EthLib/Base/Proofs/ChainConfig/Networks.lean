@@ -47,7 +47,7 @@ theorem mainnet_activeFork_ne_consensus (h : mainnet.activeFork n t = some f) :
   revert hf
   cases f <;> decide
 
-/-- Mainnet sets no blob schedule of its own, so each fork keeps the schedule of its EIPs. -/
+/-- Mainnet sets no blob schedule of its own, so each fork keeps the blob schedule of its EIPs. -/
 theorem mainnet_blobScheduleAt (n t : Nat) : mainnet.blobScheduleAt n t = none := rfl
 
 /-! ## Hoodi -/
@@ -70,7 +70,7 @@ theorem hoodi_dencun_le (h : hoodi.activeFork n t = some f) : .dencun ≤ f := b
   obtain ⟨-, hmax⟩ := activeFork_eq_some_iff.mp h
   exact hmax .dencun (.time 0) hDencun (by simp [Activation.reached])
 
-/-- Hoodi sets no blob schedule of its own, so each fork keeps the schedule of its EIPs. -/
+/-- Hoodi sets no blob schedule of its own, so each fork keeps the blob schedule of its EIPs. -/
 theorem hoodi_blobScheduleAt (n t : Nat) : hoodi.blobScheduleAt n t = none := rfl
 
 /-! ## Sepolia -/
@@ -93,7 +93,7 @@ theorem sepolia_london_le (h : sepolia.activeFork n t = some f) : .london ≤ f 
   obtain ⟨-, hmax⟩ := activeFork_eq_some_iff.mp h
   exact hmax .london (.block 0) hLondon (by simp [Activation.reached])
 
-/-- Sepolia sets no blob schedule of its own, so each fork keeps the schedule of its EIPs. -/
+/-- Sepolia sets no blob schedule of its own, so each fork keeps the blob schedule of its EIPs. -/
 theorem sepolia_blobScheduleAt (n t : Nat) : sepolia.blobScheduleAt n t = none := rfl
 
 end ChainConfig

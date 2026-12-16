@@ -41,7 +41,7 @@ def _state(fork: str) -> bytes:
     return consensus.api_ssz("minimal", FORKS[fork], "BeaconState", _rooted(fork))
 
 
-# The minimal configuration does not schedule Fulu, so the states from Fulu start it at epoch 0.
+# Fulu is at the far future epoch in minimal, so the states from Fulu start it at epoch 0.
 FULU = {"FULU_FORK_EPOCH": "0"}
 
 # The configuration of the duties of a state of each fork.

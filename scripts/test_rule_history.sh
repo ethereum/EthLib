@@ -47,16 +47,16 @@ RuleHistoryTest.Rules.access · true | late | 100
 RuleHistoryTest.Rules.cost · | early | 50
 RuleHistoryTest.Rules.cost · | middle | 200
 RuleHistoryTest.Rules.cost · | late | 200
+(RuleHistoryTest.Rules.gasSchedule ·).base | early | 21000
+(RuleHistoryTest.Rules.gasSchedule ·).base | middle | 21000
+(RuleHistoryTest.Rules.gasSchedule ·).base | late | 21000
+(RuleHistoryTest.Rules.gasSchedule ·).cap | early | 6
+(RuleHistoryTest.Rules.gasSchedule ·).cap | middle | 9
+(RuleHistoryTest.Rules.gasSchedule ·).cap | late | 9
+(RuleHistoryTest.Rules.gasSchedule ·).refund | early | 15000
+(RuleHistoryTest.Rules.gasSchedule ·).refund | middle | 4800
+(RuleHistoryTest.Rules.gasSchedule ·).refund | late | 4800
 RuleHistoryTest.Rules.limit | - | 24576
-(RuleHistoryTest.Rules.schedule ·).base | early | 21000
-(RuleHistoryTest.Rules.schedule ·).base | middle | 21000
-(RuleHistoryTest.Rules.schedule ·).base | late | 21000
-(RuleHistoryTest.Rules.schedule ·).cap | early | 6
-(RuleHistoryTest.Rules.schedule ·).cap | middle | 9
-(RuleHistoryTest.Rules.schedule ·).cap | late | 9
-(RuleHistoryTest.Rules.schedule ·).refund | early | 15000
-(RuleHistoryTest.Rules.schedule ·).refund | middle | 4800
-(RuleHistoryTest.Rules.schedule ·).refund | late | 4800
 RuleHistoryTest.Rules.target · | early | none
 RuleHistoryTest.Rules.target · | middle | none
 RuleHistoryTest.Rules.target · | late | some 6

@@ -224,7 +224,7 @@ private theorem getNat?_toJson (n : Nat) : (Lean.toJson n).getNat? = .ok n := by
   rw [Toolchain.Json.getNat?_eq]
   rfl
 
-/-- The entry written for a blob schedule is read back as that schedule. -/
+/-- The entry written for a blob schedule is read back as that blob schedule. -/
 private theorem readBlobSchedule_blobScheduleJson (fork : Fork) (s : BlobSchedule) :
     readBlobSchedule fork (blobScheduleJson s) = .ok s := by
   have d : [("target", Lean.toJson s.target.toNat), ("max", Lean.toJson s.max.toNat),

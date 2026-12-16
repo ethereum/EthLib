@@ -22,7 +22,7 @@ public section
 namespace EthLib.Execution.Rpc
 
 open EthLib.Base
-open EthLib.Networking.Devp2p (Schedule activationValue)
+open EthLib.Networking.Devp2p (ForkSchedule activationValue)
 open EthLib.Execution.Fees.BlobBaseFee (chainBlobSchedule)
 open EthLib.Serialization.JsonRpc (dataJson)
 
@@ -44,7 +44,7 @@ theorem configPrecompiles_distinct (fork : Fork) :
   exact precompileName_pairwise.filter _
 
 /-- A supported fork with a nonzero chain ID and activations below 2^64 always has a report. -/
-theorem configObject_exists {s : Schedule} {number time : Nat} {fork : Fork}
+theorem configObject_exists {s : ForkSchedule} {number time : Nat} {fork : Fork}
     (active : s.config.activeFork number (max s.genesisTime time) = some fork)
     (since : .dencun ≤ fork) (supported : fork ≤ .glamsterdam)
     (nonzero : s.config.chainId ≠ 0)
@@ -55,7 +55,7 @@ theorem configObject_exists {s : Schedule} {number time : Nat} {fork : Fork}
 
 /-- A successful report fixes its fork, activation, chain ID, checksum, blob schedule and addresses.
 -/
-theorem configObject_eq_ok {s : Schedule} {number time : Nat} {c : ConfigObject}
+theorem configObject_eq_ok {s : ForkSchedule} {number time : Nat} {c : ConfigObject}
     (made : configObject s number time = .ok c) :
     s.config.activeFork number (max s.genesisTime time) = some c.fork ∧
       c.activationTime = time ∧ c.chainId = s.config.chainId ∧
@@ -86,27 +86,27 @@ theorem configObject_eq_ok {s : Schedule} {number time : Nat} {c : ConfigObject}
     · simp [configObject, active, since, throw, throwThe, MonadExceptOf.throw] at made
 
 /-- The report's fork ID is the `FORK_HASH` that the node announces at the activation. -/
-theorem configObject_forkId {s : Schedule} {number time : Nat} {c : ConfigObject}
+theorem configObject_forkId {s : ForkSchedule} {number time : Nat} {c : ConfigObject}
     (made : configObject s number time = .ok c) :
     c.forkId = (s.forkId number (max s.genesisTime time)).hash :=
   (configObject_eq_ok made).2.2.2.1
 
 /-- A reported precompile list contains every active address and no other address. -/
-theorem configObject_precompiles {s : Schedule} {number time : Nat} {c : ConfigObject}
+theorem configObject_precompiles {s : ForkSchedule} {number time : Nat} {c : ConfigObject}
     (made : configObject s number time = .ok c) :
     c.precompiles.map Prod.snd = Transactions.precompileAddresses c.fork := by
   rw [(configObject_eq_ok made).2.2.2.2.2.1]
   exact configPrecompiles_addresses c.fork
 
-/-- The reported blob schedule is the chain's schedule at this configuration's activation. -/
-theorem configObject_blobSchedule {s : Schedule} {number time : Nat} {c : ConfigObject}
+/-- The reported blob schedule is the chain's blob schedule at this configuration's activation. -/
+theorem configObject_blobSchedule {s : ForkSchedule} {number time : Nat} {c : ConfigObject}
     (made : configObject s number time = .ok c) :
     c.blobSchedule =
       chainBlobSchedule s.config c.fork number (max s.genesisTime time) c.sinceDencun :=
   (configObject_eq_ok made).2.2.2.2.1
 
 /-- The JSON fork ID is the four-byte `FORK_HASH` that the node announces at the activation. -/
-theorem getObjVal_configObject_forkId {s : Schedule} {number time : Nat} {c : ConfigObject}
+theorem getObjVal_configObject_forkId {s : ForkSchedule} {number time : Nat} {c : ConfigObject}
     (made : configObject s number time = .ok c) :
     c.toJson.getObjVal? "forkId" =
       .ok (dataJson (s.forkId number (max s.genesisTime time)).hash.toList) := by
@@ -125,7 +125,7 @@ theorem getObjVal_configObject_blobSchedule (c : ConfigObject) :
   exact EthLib.Base.Json.getObjVal?_mkObj (by simp) (by simp)
 
 /-- Every named active precompile is present with its address in the JSON report. -/
-theorem getObjVal_configObject_precompile {s : Schedule} {number time : Nat} {c : ConfigObject}
+theorem getObjVal_configObject_precompile {s : ForkSchedule} {number time : Nat} {c : ConfigObject}
     (made : configObject s number time = .ok c) {name : String} {address : Address}
     (member : (name, address) ∈ c.precompiles) :
     (c.toJson.getObjVal? "precompiles").bind (·.getObjVal? name) =
@@ -192,10 +192,10 @@ theorem ChainView.configReport_no_genesis (v : ChainView) (absent : v.genesis = 
   simp [ChainView.configReport, ChainView.forkIdSchedule?, absent, throw, throwThe,
     MonadExceptOf.throw]
 
-/-- A successful report comes from the view's schedule, with the configurations it selects. -/
+/-- A successful report comes from the view's fork schedule, with the configurations it selects. -/
 theorem ChainView.configReport_eq_ok {v : ChainView} {r : ConfigReport}
     (made : v.configReport = .ok r) :
-    -- The schedule has blob schedules at forks.
+    -- The fork schedule has blob schedules at forks.
     ∃ s, v.forkIdSchedule? = some s ∧ configBlobsAtForks s = true ∧
       -- The head has passed its fork blocks.
       s.forkBlocks.all (· ≤ v.head.block.header.number) = true ∧
@@ -253,7 +253,7 @@ theorem ChainView.configReport_eq_ok {v : ChainView} {r : ConfigReport}
     · simp [hb, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at made
 
 /-- A future fork time of the report is exactly a supported fork time after the head. -/
-theorem mem_configFutureTimes {s : Schedule} {number timestamp time : Nat} :
+theorem mem_configFutureTimes {s : ForkSchedule} {number timestamp time : Nat} :
     time ∈ configFutureTimes s number timestamp ↔
       time ∈ s.forkTimes ∧ timestamp < time ∧ configSupported s number time = true := by
   simp [configFutureTimes]
@@ -267,7 +267,7 @@ theorem ChainView.configReport_next_eq_none_iff {v : ChainView} {r : ConfigRepor
   · simp [hn, hl]
 
 /-- The activation time of the current configuration is at most the head's timestamp. -/
-theorem configCurrentTime_le (s : Schedule) (timestamp : Nat) :
+theorem configCurrentTime_le (s : ForkSchedule) (timestamp : Nat) :
     configCurrentTime s timestamp ≤ timestamp := by
   unfold configCurrentTime
   have mem := List.getLast_mem (l := 0 :: s.forkTimes.filter (· ≤ timestamp)) (by simp)

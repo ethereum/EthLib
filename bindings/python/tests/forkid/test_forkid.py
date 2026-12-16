@@ -34,8 +34,8 @@ MAINNET_FORKS = [
     ("constantinople", BLOCK, 7_280_000),
     ("petersburg", BLOCK, 7_280_000),
 ]
-MAINNET = forkid.schedule(MAINNET_GENESIS, 0, MAINNET_FORKS)
-ROPSTEN = forkid.schedule(
+MAINNET = forkid.fork_schedule(MAINNET_GENESIS, 0, MAINNET_FORKS)
+ROPSTEN = forkid.fork_schedule(
     ROPSTEN_GENESIS,
     0,
     [
@@ -49,7 +49,7 @@ ROPSTEN = forkid.schedule(
         ("istanbul", BLOCK, 6_485_846),
     ],
 )
-RINKEBY = forkid.schedule(
+RINKEBY = forkid.fork_schedule(
     RINKEBY_GENESIS,
     0,
     [
@@ -63,7 +63,7 @@ RINKEBY = forkid.schedule(
         ("istanbul", BLOCK, 5_435_345),
     ],
 )
-GOERLI = forkid.schedule(
+GOERLI = forkid.fork_schedule(
     GOERLI_GENESIS,
     0,
     [
@@ -82,7 +82,7 @@ GOERLI = forkid.schedule(
 # Then a merge netsplit block at 18000000, and withdrawals at time 1668000000.
 # Paris activates by total difficulty, so its block is not a fork of the identifier.
 # The netsplit block is the FORK_NEXT_VALUE of EIP-3675.
-WITHDRAWALS = forkid.schedule(
+WITHDRAWALS = forkid.fork_schedule(
     MAINNET_GENESIS,
     0,
     MAINNET_FORKS
@@ -296,7 +296,7 @@ def test_malformed_identifier(remote: str) -> None:
 # Hoodi starts with every fork up to Cancun at genesis, so none of them is a fork.
 # Its genesis hash is checked by the Cancun fork ID, the CRC-32 of the hash alone.
 HOODI_GENESIS = bytes.fromhex("bbe312868b376a3001692a646dd2d7d1e4406380dfd86b98aa8a34d1557c971b")
-HOODI = forkid.schedule(
+HOODI = forkid.fork_schedule(
     HOODI_GENESIS,
     0,
     [
@@ -325,7 +325,7 @@ HOODI = forkid.schedule(
 
 def test_eip6122_example() -> None:
     # EIP-6122 "Specification": a fork at time 1668000000 right after Homestead.
-    chain = forkid.schedule(
+    chain = forkid.fork_schedule(
         MAINNET_GENESIS,
         0,
         [
@@ -390,20 +390,20 @@ def test_encode_reads_the_fork_id_types() -> None:
     assert info.value.code == 0
 
 
-def test_schedule_bytes() -> None:
+def test_fork_schedule_bytes() -> None:
     # The genesis hash, the time 0 as an empty scalar, no merge fork, and one fork at block 1.
-    assert forkid.schedule(b"", 0, [("a", BLOCK, 1)]) == bytes.fromhex("c88080c0c4c3618001")
+    assert forkid.fork_schedule(b"", 0, [("a", BLOCK, 1)]) == bytes.fromhex("c88080c0c4c3618001")
     # A merge fork block is a list of its one scalar.
-    assert forkid.schedule(b"", 0, [], 5) == bytes.fromhex("c58080c105c0")
+    assert forkid.fork_schedule(b"", 0, [], 5) == bytes.fromhex("c58080c105c0")
 
 
 def test_fork_value_past_64_bits() -> None:
     # The identifier holds each fork block and time in 64 bits, so a larger one is refused.
     with raises(ForkIdError, "a fork value is not below 2^64") as info:
-        forkid.fork_id(forkid.schedule(bytes(32), 0, [("pectra", TIME, 2**64)]), 0, 0)
+        forkid.fork_id(forkid.fork_schedule(bytes(32), 0, [("pectra", TIME, 2**64)]), 0, 0)
     assert info.value.code == 0
     with raises(ForkIdError, "merge fork is not below 2^64") as info:
-        forkid.fork_id(forkid.schedule(bytes(32), 0, [], 2**64), 0, 0)
+        forkid.fork_id(forkid.fork_schedule(bytes(32), 0, [], 2**64), 0, 0)
     assert info.value.code == 0
 
 
@@ -414,7 +414,7 @@ def test_typed_arguments() -> None:
     assert info.value.code == 0
     with raises(ForkIdError, "expected a str") as info:
         # A wrong type on purpose: the test asserts the runtime rejection.
-        forkid.schedule(b"", 0, [(b"a", BLOCK, 1)])  # ty: ignore[invalid-argument-type]
+        forkid.fork_schedule(b"", 0, [(b"a", BLOCK, 1)])  # ty: ignore[invalid-argument-type]
     assert info.value.code == 0
     # A negative number never reaches Lean.
     with raises(ValueError, "cannot pass a negative int to Lean"):

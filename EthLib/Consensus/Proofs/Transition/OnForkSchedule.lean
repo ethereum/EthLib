@@ -5,15 +5,15 @@ public import EthLib.Consensus.Proofs.Transition.Trace
 import EthLib.Consensus.Proofs.Transition.Genesis
 
 /-!
-# Proofs: the fork of a state follows the schedule
+# Proofs: the fork of a state follows the fork schedule
 
-A state is on the schedule when its fork is the fork at the epoch of its slot.
+A state is on the fork schedule when its fork is the fork at the epoch of its slot.
 
 The transition upgrades one fork at a time, only at the first epoch of the next fork.
 
 When the forks of the configuration start in order, it still reaches the fork of every epoch.
 
-So a run that starts on the schedule stays on it.
+So a run that starts on the fork schedule stays on it.
 
 When the forks start in order, a genesis state reaches it through the upgrades due at its slot.
 
@@ -29,7 +29,7 @@ open Base
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- The fork of a state is the fork at the epoch of its slot. -/
-def OnSchedule (config : Config) (forked : ForkedBeaconState preset) : Prop :=
+def OnForkSchedule (config : Config) (forked : ForkedBeaconState preset) : Prop :=
   forked.fork = config.consensusForkAtEpoch (computeEpochAtSlot preset forked.state.slot)
 
 /--
@@ -39,7 +39,7 @@ The state starts at a consensus fork at or before that fork.
 
 Every later consensus fork starts at that epoch or after it.
 -/
-private theorem processUpgrades_onSchedule (ordered : config.ForkEpochsOrdered)
+private theorem processUpgrades_onForkSchedule (ordered : config.ForkEpochsOrdered)
     {forked after : ForkedBeaconState preset} {start : Epoch}
     (computed : processUpgrades config checks forked = .ok after)
     (first : forked.state.slot % preset.SLOTS_PER_EPOCH = 0)
@@ -48,7 +48,7 @@ private theorem processUpgrades_onSchedule (ordered : config.ForkEpochsOrdered)
       (computeEpochAtSlot preset forked.state.slot))
     (pending : ∀ fork begin, config.activationEpoch fork = some begin → forked.fork < fork →
       computeEpochAtSlot preset forked.state.slot ≤ begin) :
-    OnSchedule config after := by
+    OnForkSchedule config after := by
   -- Each due upgrade keeps the slot, and reaches a consensus fork at or before the scheduled one.
   obtain ⟨slot, atMost, begin, consensus⟩ := processUpgrades_induction_due
     (property := fun s => s.state.slot = forked.state.slot ∧
@@ -67,7 +67,7 @@ private theorem processUpgrades_onSchedule (ordered : config.ForkEpochsOrdered)
         refine ⟨(upgradeFrame_upgradeNext ok).slot.trans same, ?_, epoch, reached ▸ starts⟩
         exact reached ▸ Config.le_consensusForkAtEpoch starts (due.2 ▸ UInt64.le_refl _))
     ⟨rfl, below, start, current⟩ computed
-  unfold OnSchedule
+  unfold OnForkSchedule
   rw [slot]
   -- A fork below the scheduled one would have its next fork start at this very epoch.
   rcases Nat.lt_or_eq_of_le atMost with early | same
@@ -86,10 +86,11 @@ private theorem processUpgrades_onSchedule (ordered : config.ForkEpochsOrdered)
       (UInt64.le_antisymm lower upper)
   · exact Fork.ctorIdx_injective same
 
-/-- When the forks start in order, one slot and its upgrades keep a state on the schedule. -/
-theorem advanceSlotAcross_onSchedule (ordered : config.ForkEpochsOrdered)
-    {forked after : ForkedBeaconState preset} (on : OnSchedule config forked)
-    (computed : advanceSlotAcross config checks forked = .ok after) : OnSchedule config after := by
+/-- When the forks start in order, one slot and its upgrades keep a state on the fork schedule. -/
+theorem advanceSlotAcross_onForkSchedule (ordered : config.ForkEpochsOrdered)
+    {forked after : ForkedBeaconState preset} (on : OnForkSchedule config forked)
+    (computed : advanceSlotAcross config checks forked = .ok after) :
+    OnForkSchedule config after := by
   obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp computed
   have next := advanceSlot_slot slotOk
   have epochOf : ∀ slot : Slot,
@@ -110,7 +111,7 @@ theorem advanceSlotAcross_onSchedule (ordered : config.ForkEpochsOrdered)
     obtain ⟨start, current, started⟩ := Config.activationEpoch_consensusForkAtEpoch
       (config := config)
       (computeEpochAtSlot preset forked.state.slot)
-    refine processUpgrades_onSchedule ordered upgrades first (by rw [on]; exact current) ?_ ?_
+    refine processUpgrades_onForkSchedule ordered upgrades first (by rw [on]; exact current) ?_ ?_
     · exact Nat.le_trans (Nat.le_of_eq (congrArg Fork.ctorIdx on))
         (Config.consensusForkAtEpoch_mono (show computeEpochAtSlot preset forked.state.slot ≤
           computeEpochAtSlot preset advanced.slot from UInt64.le_iff_toNat_le.mpr (by omega)))
@@ -140,62 +141,65 @@ theorem advanceSlotAcross_onSchedule (ordered : config.ForkEpochsOrdered)
     rw [kept]
     exact on
 
-/-- When the forks start in order, slots and their upgrades keep a state on the schedule. -/
-theorem advanceSlotsAcross_onSchedule (ordered : config.ForkEpochsOrdered) :
-    ∀ {count : Nat} {forked after : ForkedBeaconState preset}, OnSchedule config forked →
-      advanceSlotsAcross config checks count forked = .ok after → OnSchedule config after :=
-  fun on computed => invariant_of_advanceSlotsAcross (OnSchedule config)
-    (fun on ok => advanceSlotAcross_onSchedule ordered on ok) on computed
+/-- When the forks start in order, slots and their upgrades keep a state on the fork schedule. -/
+theorem advanceSlotsAcross_onForkSchedule (ordered : config.ForkEpochsOrdered) :
+    ∀ {count : Nat} {forked after : ForkedBeaconState preset}, OnForkSchedule config forked →
+      advanceSlotsAcross config checks count forked = .ok after → OnForkSchedule config after :=
+  fun on computed => invariant_of_advanceSlotsAcross (OnForkSchedule config)
+    (fun on ok => advanceSlotAcross_onForkSchedule ordered on ok) on computed
 
-/-- When the forks start in order, advancing to a later slot keeps a state on the schedule. -/
-theorem processSlotsAcross_onSchedule (ordered : config.ForkEpochsOrdered)
-    {forked after : ForkedBeaconState preset} {slot : Slot} (on : OnSchedule config forked)
+/-- When the forks start in order, advancing to a later slot keeps a state on the fork schedule. -/
+theorem processSlotsAcross_onForkSchedule (ordered : config.ForkEpochsOrdered)
+    {forked after : ForkedBeaconState preset} {slot : Slot} (on : OnForkSchedule config forked)
     (computed : processSlotsAcross config checks forked slot = .ok after) :
-    OnSchedule config after :=
-  advanceSlotsAcross_onSchedule ordered on (processSlotsAcross_ok_iff.mp computed).2
+    OnForkSchedule config after :=
+  advanceSlotsAcross_onForkSchedule ordered on (processSlotsAcross_ok_iff.mp computed).2
 
-/-- When the forks start in order, each step of a run keeps a state on the schedule. -/
-theorem Step.onSchedule (ordered : config.ForkEpochsOrdered)
+/-- When the forks start in order, each step of a run keeps a state on the fork schedule. -/
+theorem Step.onForkSchedule (ordered : config.ForkEpochsOrdered)
     {before after : ForkedBeaconState preset}
-    (step : Step config checks before after) (on : OnSchedule config before) :
-    OnSchedule config after := by
+    (step : Step config checks before after) (on : OnForkSchedule config before) :
+    OnForkSchedule config after := by
   cases step with
-  | slot ok => exact advanceSlotAcross_onSchedule ordered on ok
+  | slot ok => exact advanceSlotAcross_onForkSchedule ordered on ok
   | block engine signed _ ok =>
-    unfold OnSchedule
+    unfold OnForkSchedule
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
     rw [(frame_processBlock blockRun.processedOk).slot]
     exact on
 
-/-- When the forks start in order, a run that starts on the schedule stays on it. -/
-theorem Run.onSchedule (ordered : config.ForkEpochsOrdered) {first last : ForkedBeaconState preset}
-    (run : Run config checks first last) (on : OnSchedule config first) :
-    OnSchedule config last := by
+/-- When the forks start in order, a run that starts on the fork schedule stays on it. -/
+theorem Run.onForkSchedule (ordered : config.ForkEpochsOrdered)
+    {first last : ForkedBeaconState preset} (run : Run config checks first last)
+    (on : OnForkSchedule config first) :
+    OnForkSchedule config last := by
   induction run with
   | nil => exact on
-  | snoc _ step ih => exact step.onSchedule ordered ih
+  | snoc _ step ih => exact step.onForkSchedule ordered ih
 
 /-- When the forks start in order, the upgrades due at slot zero bring a Phase 0 state onto it. -/
-theorem processUpgrades_onSchedule_of_phase0 (ordered : config.ForkEpochsOrdered)
+theorem processUpgrades_onForkSchedule_of_phase0 (ordered : config.ForkEpochsOrdered)
     {forked after : ForkedBeaconState preset} (phase0 : forked.fork = .phase0)
     (zero : forked.state.slot = 0)
-    (computed : processUpgrades config checks forked = .ok after) : OnSchedule config after := by
-  refine processUpgrades_onSchedule ordered computed (by simp [zero]) (by rw [phase0]; rfl) ?_ ?_
+    (computed : processUpgrades config checks forked = .ok after) :
+    OnForkSchedule config after := by
+  refine processUpgrades_onForkSchedule ordered computed (by simp [zero]) (by rw [phase0]; rfl)
+    ?_ ?_
   · exact Nat.le_trans (Nat.le_of_eq (congrArg Fork.ctorIdx phase0))
       (Config.le_consensusForkAtEpoch (fork := .phase0) rfl UInt64.zero_le)
   · intro fork begin _ _
     simp [zero, computeEpochAtSlot, UInt64.zero_le]
 
-/-- When the forks start in order, a Phase 0 state at slot zero is on the schedule.
+/-- When the forks start in order, a Phase 0 state at slot zero is on the fork schedule.
 
 That holds exactly when Altair does not start at epoch zero. -/
-theorem onSchedule_iff_of_phase0 (ordered : config.ForkEpochsOrdered)
+theorem onForkSchedule_iff_of_phase0 (ordered : config.ForkEpochsOrdered)
     {forked : ForkedBeaconState preset} (phase0 : forked.fork = .phase0)
     (zero : forked.state.slot = 0) :
-    OnSchedule config forked ↔ 0 < config.ALTAIR_FORK_EPOCH := by
+    OnForkSchedule config forked ↔ 0 < config.ALTAIR_FORK_EPOCH := by
   obtain ⟨fork, state⟩ := forked
   subst phase0
-  unfold OnSchedule
+  unfold OnForkSchedule
   dsimp only at zero ⊢
   rw [zero, computeEpochAtSlot_zero]
   constructor
@@ -222,15 +226,16 @@ theorem onSchedule_iff_of_phase0 (ordered : config.ForkEpochsOrdered)
               (by decide)) started))
         | simp [Config.activationEpoch] at starts
 
-/-- When the forks start in order, a run from genesis stays on the schedule.
+/-- When the forks start in order, a run from genesis stays on the fork schedule.
 
 The run starts after the upgrades due at the slot of genesis. -/
-theorem Run.onSchedule_of_genesis (ordered : config.ForkEpochsOrdered)
+theorem Run.onForkSchedule_of_genesis (ordered : config.ForkEpochsOrdered)
     {g launched x : ForkedBeaconState preset} (genesis : Genesis config checks g)
     (upgraded : processUpgrades config checks g = .ok launched)
-    (run : Run config checks launched x) : OnSchedule config x := by
+    (run : Run config checks launched x) : OnForkSchedule config x := by
   obtain ⟨_, _, _, phase0, initialized⟩ := genesis
   have zero := (initializeBeaconStateFromEth1_checkpoints initialized).1
-  exact run.onSchedule ordered (processUpgrades_onSchedule_of_phase0 ordered phase0 zero upgraded)
+  exact run.onForkSchedule ordered
+    (processUpgrades_onForkSchedule_of_phase0 ordered phase0 zero upgraded)
 
 end EthLib.Consensus

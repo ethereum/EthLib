@@ -5,9 +5,9 @@ public import EthLib.Cryptography.Hash.Tls13
 /-!
 # TLS 1.3 key schedule for SHA-256
 
-[RFC 9846 §7.1][schedule] derives handshake and application traffic secrets from a shared secret.
+[RFC 9846 §7.1][rfc9846-7.1] derives handshake and application traffic secrets from a shared secret.
 
-This schedule uses no pre-shared key.
+This key schedule uses no pre-shared key.
 
 It stops at the first application traffic secrets; the exporter and resumption secrets are absent.
 
@@ -15,7 +15,7 @@ It also computes the Finished value of [RFC 9846 §4.5.3][finished].
 
 The functions do not parse messages, negotiate algorithms or authenticate a peer.
 
-[schedule]: https://www.rfc-editor.org/rfc/rfc9846#section-7.1
+[rfc9846-7.1]: https://www.rfc-editor.org/rfc/rfc9846#section-7.1
 [finished]: https://www.rfc-editor.org/rfc/rfc9846#section-4.5.3
 -/
 

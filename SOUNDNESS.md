@@ -1326,13 +1326,13 @@ These results establish no cryptographic security.
 
 ### TLS 1.3 key schedule
 
-The no-PSK SHA-256 schedule takes a shared secret and encoded transcripts from its caller.
+The no-PSK SHA-256 key schedule takes a shared secret and encoded transcripts from its caller.
 `keySchedule_ok` and `keySchedule_eq_ok_iff` (`Networking/Proofs/Quic/Tls.lean`) prove that it succeeds and state its seven secret derivations.
-`keySchedule_congr_hash` proves that the schedule reads each transcript only through its SHA-256 hash.
+`keySchedule_congr_hash` proves that the key schedule reads each transcript only through its SHA-256 hash.
 `finishedVerifyData_ok` and `deriveSecret_ok` prove that the Finished value and Derive-Secret succeed, the latter for every label within the bounds of §7.1.
 The Python suite checks the secrets and Finished values of RFC 8448 §3.
-The schedule's results do not cover message parsing, negotiation, peer authentication or the Diffie-Hellman exchange.
-The schedule does not check the shared secret, and the SHA-384 schedule of TLS_AES_256_GCM_SHA384 is absent.
+The key schedule's results do not cover message parsing, negotiation, peer authentication or the Diffie-Hellman exchange.
+The key schedule does not check the shared secret, and the SHA-384 key schedule of TLS_AES_256_GCM_SHA384 is absent.
 Which groups and signature schemes beyond those of RFC 8446 §9.1 EthLib accepts, and whether it takes the RSA schemes, are open points that [#2163](https://github.com/ethereum/EthLib/issues/2163) left to the maintainers.
 These results establish no cryptographic security.
 
@@ -1424,8 +1424,8 @@ Reading it as proof that the peer holds that key assumes that P-256 ECDSA signat
 Against replay, it also assumes that the random of the verifying endpoint is fresh in each handshake, while the model takes it from the configuration.
 These are computational assumptions, and no theorem here states them.
 No theorem proves handshake unforgeability or secrecy: that both endpoints saw one transcript, or that the traffic secrets stay secret.
-`completion_secrets_eq_of_inputs` proves that two completions with equal ECDHE secrets and equal hello and server-Finished transcript boundaries report equal schedule secrets.
-That is only the fact that the schedule is a function of those inputs; it does not prove that received key shares yield equal ECDHE secrets or that the peers saw one transcript.
+`completion_secrets_eq_of_inputs` proves that two completions with equal ECDHE secrets and equal hello and server-Finished transcript boundaries report equal key schedule secrets.
+That is only the fact that the key schedule is a function of those inputs; it does not prove that received key shares yield equal ECDHE secrets or that the peers saw one transcript.
 
 The cryptographic proofs (`Networking/Proofs/Quic/Tls/Crypto.lean`) prove agreement of honest X25519 and P-256 exchanges, rejection of all-zero X25519 output, and verification of a generated P-256 CertificateVerify under the matching certificate key.
 `sharedSecret_p256_eq_ok_iff` gives the P-256 shared secret as SEC 1 v2 §3.3.1 computes it.
@@ -2986,7 +2986,7 @@ The statement holds for every round count, message block and starting round.
 The statement holds for every round count, state, message block, offset counter and flag.
 The model rotates 64-bit vectors, and takes the offset counter as one 128-bit vector whose high word is `t1`.
 It shares the IV and the message schedule with the code.
-`IV_sqrt` derives the IV from square roots, and `SIGMA_perm` checks only that each row of the schedule is a permutation.
+`IV_sqrt` derives the IV from square roots, and `SIGMA_perm` checks only that each row of the message schedule is a permutation.
 
 The output of F is also checked by the Python tests (`bindings/python/tests/precompile/test_blake2f.py`).
 They run test vectors 0 to 7 of EIP-152, and read the rounds field of test vector 8.
@@ -4657,24 +4657,24 @@ For example, with `g = 0` and `d = 1`, time `2^64 - 1` belongs to slot `2^64 - 1
 Before genesis, subtracting `g` from `t` underflows even if `d = 0`.
 At or after genesis, the clock reports division by zero exactly when `d = 0`.
 
-### The schedules of a configuration
+### The blob and gas limit schedules of a configuration
 
 From Fulu, a configuration holds a blob schedule, and from Gloas a gas limit schedule.
-The Fulu and Gloas specifications say that no two entries of one schedule share an epoch.
-They also say that no entry starts before the fork that adds the schedule.
+The Fulu and Gloas specifications say that no two entries of the blob schedule, or of the gas limit schedule, share an epoch.
+They also say that no entry of either starts before the fork that adds it.
 They only recommend that the entries ascend by epoch, so neither check asks for that order.
 The Fulu specification also says that the limit of each blob schedule entry is at most `MAX_BLOB_COMMITMENTS_PER_BLOCK`.
 EIP-8261 has clients ignore gas limit schedule entries before Gloas, while the Gloas configuration forbids them, and the readers follow the stricter rule.
-`Config.blobScheduleValid_iff` and `Config.gasLimitScheduleValid_iff` (`Consensus/Proofs/ForkSchedule.lean`) state that the two checks accept exactly the schedules that meet these rules.
+`Config.blobScheduleValid_iff` and `Config.gasLimitScheduleValid_iff` (`Consensus/Proofs/ForkSchedule.lean`) state that the two checks accept exactly the blob and gas limit schedules that meet these rules.
 `Config.getBlobParameters_perm` states that the order of a blob schedule with distinct epochs does not change the blob limit.
 `Config.getScheduledGasLimit_perm` states the same for the gas limit.
-Both follow from `latestStarted_perm`, which states it for any schedule with distinct first epochs.
+Both follow from `latestStarted_perm`, which states it for any list of entries with distinct first epochs.
 `Config.getBlobParameters_sharedEpoch` shows that the rule is needed: of two entries at one epoch, the first in the list sets the limit.
 `Config.getBlobParameters_le_of_blobScheduleValid` states that, in a valid blob schedule, the limit of a started entry is at most the commitment bound.
 So a block within that limit also fits its list of commitments.
-The configuration readers of the exports refuse a configuration whose schedule breaks a rule.
+The configuration readers of the exports refuse a configuration whose blob or gas limit schedule breaks a rule.
 The mainnet and minimal configurations pass both checks, by `Config.blobScheduleValid_mainnet` and its three companions.
-`bindings/python/tests/consensus/test_parameters.py` runs the reader of a `dict` on schedules at and past each bound.
+`bindings/python/tests/consensus/test_parameters.py` runs the reader of a `dict` on blob and gas limit schedules at and past each bound.
 
 ### The consensus fork in force
 
@@ -5534,7 +5534,7 @@ Before Gloas that assumption is vacuous.
 `ProposalAt` is a new block that an honest validator sends at the start of a slot, from an up-to-date store that names it as the proposer of the slot (`IsProposer`), whose head is older than the slot.
 The block builds on the head node of that store, and the block handler of that store accepts it.
 The duty fixes the head as the parent; the honest validator guide also lets a proposer build on the parent of a late head, which `ProposalAt` does not cover.
-`Proposes` assumes that the execution gives each honest validator an up-to-date store at the start of each slot of a range, whether or not it proposes; that is an assumption on the schedule.
+`Proposes` assumes that the execution gives each honest validator an up-to-date store at the start of each slot of a range, whether or not it proposes; that is an assumption on the order of events in the execution.
 It asks a proposal at the first such event when that store names the validator.
 When the head of that store is already a block of the slot, the duty asks nothing; the honest validator guide has no such condition.
 It also asks that an honest validator send a block only as such a proposal, and in every slot, inside the range or not, at most one.
@@ -6152,7 +6152,7 @@ The bound counts validators, not pending deposits: from Gloas a payload's deposi
 On mainnet the room of genesis reads `v + 528 H + 512 <= 2^40` for `v` validators at genesis and a horizon of `H` epochs (`genesisRegistryRoom_mainnet_iff`).
 A genesis registry of at most `2^20` validators leaves room for every horizon up to 2082406399 epochs, about 25,000 years at 12-second slots (`genesisRegistryRoom_mainnet`).
 For the call endpoint, whose room runs through the epoch after the horizon, that horizon is 2082406398 epochs.
-`Config.mainnet` sets the Gloas fork epoch to `FAR_FUTURE_EPOCH`, so these premises matter only under a configuration that schedules Gloas.
+`Config.mainnet` sets the Gloas fork epoch to `FAR_FUTURE_EPOCH`, so these premises matter only under a configuration that sets a finite Gloas fork epoch.
 `anchorRegistryRoom_of_run` works from any first state of a run, not only a deposited genesis.
 A caller with a run to the same anchor, at least one slot per epoch, the bound on the anchor's epoch and the matching room at the first state can supply `room` to any theorem that takes it.
 Some theorems that take `room` have no such run in their own statements, such as `registryWithinLimit_of_anchorRoom`, `Run.registryWithinLimit_of_room`, `Store.ForwardReachable.registriesWithinLimit_of_room`, `Execution.heldState_registry_small`, `Execution.honestRegistries_of_room` and `Execution.isAncestor_getHead_of_duty_epoch`.
@@ -7273,7 +7273,7 @@ Its root is the root of the current committee of the trusted state, or the searc
 It makes the same assumption on the index, at the slot of the bootstrap header.
 `stateForkAtSlot_gindices` discharges that assumption from the fork schedule.
 Take a slot whose scheduled fork is from Altair, and a store of that fork or later.
-The schedule must start Electra no later than Fulu, and Gloas no later than Heze.
+The fork schedule must start Electra no later than Fulu, and Gloas no later than Heze.
 The client then reads the three nodes at the indices of the fork of the slot, so at the deeper indices of Electra from Electra.
 
 From Capella a header also carries the execution data of its block, which `Consensus/Proofs/LightClient/Execution.lean` binds to the block.
@@ -7288,7 +7288,7 @@ The execution header of the light client header is then the header of the payloa
 Otherwise a search over the two branch climbs, or one over the hash inputs of the two header roots, names a SHA-256 collision.
 `isValidLightClientHeader_execution_binding` states this step once, for two payload headers of one fork whose roots are the execution root and the root of the payload header of the body.
 From Deneb, `isValidLightClientHeader_blobGas` applies this to the blob gas used and the excess blob gas, at a slot from Deneb.
-The schedule must start Capella no later than Deneb.
+The fork schedule must start Capella no later than Deneb.
 `isValidLightClientHeader_blobGas_zero` shows that a valid header of an earlier slot has zero for both.
 
 A store of a later fork upgrades a header of an earlier fork before it checks it.
@@ -7299,7 +7299,7 @@ So it has the fields of that payload header, and zero for both blob gas fields.
 `isValidLightClientHeader_execution_eq_upgrade` takes a valid header from Deneb to Fulu at a slot from Capella and from Deneb, and a body of any fork from Deneb to Fulu.
 The execution header is again the upgrade of the payload header of the body, which keeps every field.
 `isValidLightClientHeader_blobGas_upgrade` applies this to the two blob gas fields, at a slot from Deneb.
-Its schedule must also start Capella no later than Deneb.
+Its fork schedule must also start Capella no later than Deneb.
 `LightClientHeader.isValidLightClientHeader_upgrade_execution` takes the header and the body of `isValidLightClientHeader_execution_eq`, and the upgrade of the header to a fork before Gloas.
 The upgraded header has the upgrade of the payload header of the body, by `LightClientHeader.upgrade_execution`.
 In each of these theorems, the alternative is a SHA-256 collision that a search names.
@@ -7526,7 +7526,7 @@ The second is the stake, under the weight, of the validators of the set of the c
 The drift charges neither term, since it reads only keys unslashed at the state of the weight: `referenceLoss` skips a key slashed there, and `recentKeys` holds only unslashed keys.
 Direct safety charges such keys through `accountableKeys` instead, when a block of either tail applies a slashing that names them, but an on-chain slashing need not be an offence of the model.
 The second term covers every validator of the set slashed at the state of the weight, not only those slashed at `x`: a validator slashed after `x` is out of the key sets of the drift, and before Electra its effective balance can still rise, for example by a top-up deposit.
-For example, a reference validator that proposes two blocks at one slot is slashed by a proposer slashing, which schedules its exit; it cast no attestation, so no two of its votes conflict.
+For example, a reference validator that proposes two blocks at one slot is slashed by a proposer slashing, which sets its exit epoch; it cast no attestation, so no two of its votes conflict.
 Once it has left the active set, the change charges twice its stake at `x`, and the drift charges nothing for its key.
 Likewise, a validator slashed before `x` and still active in the epoch of the checkpoint joins the set from a reference weight of zero, and the drift does not charge it.
 Both terms charge the whole stake of a slashed validator, not its change: a slashed reference validator still in the set costs twice its stake at `x` plus its weight.
@@ -8866,43 +8866,43 @@ After a file is read, the blob schedule at a block is the latest entry that the 
 The reader takes a reading where its sources leave a choice:
 
 - EIP-7840 leaves a missing or incomplete entry to the client.
-  A fork without an entry keeps the schedule of the latest fork before it that has one.
+  A fork without an entry keeps the blob schedule of the latest fork before it that has one.
   The [Hoodi genesis file](https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json) needs this reading, since it times Osaka and gives it no entry.
-  EIP-7892 asks a fork that changes the schedule for an entry.
-  A file that breaks that rule runs the fork under the schedule before it, such as Prague under that of Cancun.
-  The reader refuses an entry that is not three natural numbers within the bounds of a schedule.
+  EIP-7892 asks a fork that changes the blob schedule for an entry.
+  A file that breaks that rule runs the fork under the blob schedule before it, such as Prague under that of Cancun.
+  The reader refuses an entry that is not three natural numbers within the bounds of a blob schedule.
 - EIP-7892 requires times only after Prague.
   The reader takes a time that the file leaves out from the configuration it merges into, and refuses an entry whose fork has a time in neither.
 - The reader reads only the time keys and the blob schedules.
   No EIP names the keys of the forks by block number, such as `londonBlock`, so those come from the configuration it merges into.
 - The reader bounds times below `2^64`, since the fork identifier of [EIP-6122](https://eips.ethereum.org/EIPS/eip-6122#specification) hashes each fork time as a `uint64`.
-  The configuration reader of the exports bounds every activation, by block or by time, the same way, and so does the schedule reader of the fork identifier exports.
+  The configuration reader of the exports bounds every activation, by block or by time, the same way, and so does the fork schedule reader of the fork identifier exports.
   `eth_config` bounds the forks that the head has passed the same way.
-  `readSchedule_bounded` (`Networking/Proofs/Exports/ForkId.lean`) proves that every fork of a schedule that the fork identifier exports read is below `2^64`.
-  For such a schedule, `passed_bounded`, `checksumInput_eq_iff` and `forkId_next_toNat` (`Networking/Proofs/Devp2p/ForkId.lean`) show that the identifier holds each fork whole.
-  A Lean caller can still build a schedule with a larger fork, and its identifier then holds that fork modulo `2^64`.
-  `Schedule.Bounded` is the check that such a caller applies first.
+  `readForkSchedule_bounded` (`Networking/Proofs/Exports/ForkId.lean`) proves that every fork of a fork schedule that the fork identifier exports read is below `2^64`.
+  For such a fork schedule, `passed_bounded`, `checksumInput_eq_iff` and `forkId_next_toNat` (`Networking/Proofs/Devp2p/ForkId.lean`) show that the identifier holds each fork whole.
+  A Lean caller can still build a fork schedule with a larger fork, and its identifier then holds that fork modulo `2^64`.
+  `ForkSchedule.Bounded` is the check that such a caller applies first.
   No reader bounds a block's own time, which its header holds in 256 bits.
   No EIP bounds a fork block or a fork time in the chain configuration; only the fork identifier holds them as `uint64`.
   So refusing an activation of `2^64` or more is EthLib's choice.
   The export reader gives the activation of a blob schedule the same bound, though no fork identifier holds it.
   It applies to every export that reads a configuration, the block transition among them, though only the fork identifier needs it.
-  EIP-7892 types the target and the maximum of a schedule as 64-bit integers, and EthLib types them `UInt64`.
-  Every reader of a schedule also refuses a maximum whose blob gas, at `2^17` per blob, reaches `2^64`, a bound that EIP-7892 does not state.
+  EIP-7892 types the target and the maximum of a blob schedule as 64-bit integers, and EthLib types them `UInt64`.
+  Every reader of a blob schedule also refuses a maximum whose blob gas, at `2^17` per blob, reaches `2^64`, a bound that EIP-7892 does not state.
   A header holds the blob gas of its block in 64 bits ([EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#header-extension)), so no block could use that much blob gas.
   The maximum still enters the reserve price rule of EIP-7918 through `(max - target) // max`, so refusing it is a restriction that EthLib chooses.
   With this bound, the blob gas of the target and of the maximum never overflows 64 bits.
 - The excess blob gas of a header follows [EIP-7918](https://eips.ethereum.org/EIPS/eip-7918#functions), which computes with unbounded integers.
   A computation in 64 bits that fails on overflow can refuse a block that EthLib accepts, in two cases.
-  The parent's blob gas times `max - target` can reach `2^64`, which needs a schedule whose maximum is in the millions.
-  Under one schedule, the maximum must be at least 11,863,284; after a change of schedule, a parent of two blobs under a new maximum of `2^46` is enough.
+  The parent's blob gas times `max - target` can reach `2^64`, which needs a blob schedule whose maximum is in the millions.
+  Under one blob schedule, the maximum must be at least 11,863,284; after a change of blob schedule, a parent of two blobs under a new maximum of `2^46` is enough.
   The parent's excess plus its blob gas can reach `2^64` while the excess that follows stays below.
-  No chain with the schedules of the EIPs reaches either case.
+  No chain with the blob schedules of the EIPs reaches either case.
 - The reader refuses forks whose times break the order of the timeline.
-- The writer leaves out what a file cannot hold: a schedule without a fork or of a fork with no name, a second schedule of one fork, and the time of a fork with no name.
-  It writes a schedule of Shanghai, which the reader ignores, since blob schedules start at Cancun.
+- The writer leaves out what a file cannot hold: a blob schedule without a fork or of a fork with no name, a second blob schedule of one fork, and the time of a fork with no name.
+  It writes a blob schedule of Shanghai, which the reader ignores, since blob schedules start at Cancun.
   The export refuses all these configurations, since it reads the file back and compares.
-  A schedule takes the activation of its fork in the file, so the round trip holds only for a configuration that a file holds whole.
+  A blob schedule takes the activation of its fork in the file, so the round trip holds only for a configuration that a file holds whole.
 - An entry under a name that no fork of EthLib has is ignored, and so is an entry of Shanghai, since blob schedules start at Cancun.
   No EIP names the execution side of Glamsterdam, so the reader takes `amsterdam` from the Hoodi genesis file, which gives that key.
   Hegotá has no name in the table of forks, since no source gives the key of its time yet.
@@ -8991,7 +8991,7 @@ When no supported fork remains, `next` and `last` are null, as EIP-7910 says.
 It rejects a chain ID of zero.
 A fork from Cancun on that activates at a block after genesis has no known time, so it is never a next or last configuration, as EIP-7910 says.
 The method fails when such a fork is the current one, which cannot be left out, or when the head has not reached its block, on which the fork IDs depend.
-It requires each chain blob schedule to start at genesis or at a fork time, as EIP-7892 ties each schedule to a fork.
+It requires each chain blob schedule to start at genesis or at a fork time, as EIP-7892 ties each blob schedule to a fork.
 It requires the head to have passed every fork block, so that each reported fork ID is the one of its activation.
 It requires genesis context, which the export infers from block zero or reads as an input for a pruned chain.
 For a pruned chain that context is trusted, and no theorem ties it to the retained blocks.
@@ -9050,7 +9050,7 @@ The bytes of a transaction hash to the hash that names it in the request (`kecca
 In a valid view, the raw header that the getter returns hashes to the hash that the node keeps for its block, and decodes back to the header (`Valid.rawHeader_eq_ok`, `Valid.rawHeader`).
 The header and block objects report that hash (`getObjVal_hash_headerObject`, `getObjVal_blockJson`), so the raw header hashes to the hash of the block object (`Valid.hash_blockByNumber_rawHeader`).
 The raw block decodes back to the block, with each transaction as its item in a body, when each ommer is at the fork that the decoder gives its own number (`decode_rawBlock`).
-A valid view does not check the fork of an ommer against the schedule of the chain, so that condition is a hypothesis.
+A valid view does not check the fork of an ommer against the fork schedule of the chain, so that condition is a hypothesis.
 In a valid view, the raw receipts of a canonical block after the lowest have the receipts root of its header (`Valid.rawReceipts_eq_ok`, `Valid.rawReceipts_root`).
 The receipts of the lowest block, of side blocks and of the pending block are inputs of the view, so no theorem ties them to a header.
 No result schema of the getters allows `null`.
@@ -9694,7 +9694,7 @@ The spec map writes each value of the configuration and of the presets under its
 `specMap_keys_nodup` (`Consensus/Proofs/BeaconApi/Config.lean`) shows that no name appears twice.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_config.py`) checks that the map equals the pinned configuration and preset files, in the form of the API.
 The fork schedule lists Phase 0, with the genesis version twice and epoch 0, then each consensus fork up to Heze, with the version before it and its fork epoch.
-`forkSchedule_upgrade` shows that an upgrade that is due writes into the state the entry of its fork in the schedule, when the state holds the version of its own fork.
+`forkSchedule_upgrade` shows that an upgrade that is due writes into the state the entry of its fork in the fork schedule, when the state holds the version of its own fork.
 `forkSchedule_lastStarted` shows that the last entry that has started at an epoch has the fork version at that epoch, for every configuration.
 `forkSchedule_version` shows that the entry with the largest epoch that has started, the later one on a tie, has that version too, when the fork epochs do not decrease.
 Without that order it fails: with Altair at epoch 10 and Bellatrix at epoch 5, at epoch 12 that entry is Altair's, while the fork version is Bellatrix's.
@@ -9702,9 +9702,9 @@ The genesis answer takes its time and its root from the genesis state, and its v
 `genesisInfo_version` shows that the genesis state that deposits build holds that version.
 `currentVersion_of_genesis_chainSteps` shows that along a chain from that genesis state, across forks, each state has the version of its fork as its current version.
 It follows from `currentVersion_of_chainSteps`, which shows the same along a chain from any state that has it.
-`forkVersions_mem_forkSchedule_of_genesis_chainSteps` shows that the fork versions of each state of such a chain are an entry of the schedule.
+`forkVersions_mem_forkSchedule_of_genesis_chainSteps` shows that the fork versions of each state of such a chain are an entry of the fork schedule.
 That genesis state is before Altair (`initializeBeaconStateFromEth1_frame`), and each fork before Altair has the genesis version, which the state holds (`genesisInfo_version`).
-Its fork versions are the genesis version twice with epoch 0, the first entry of the schedule.
+Its fork versions are the genesis version twice with epoch 0, the first entry of the fork schedule.
 A slot with its epoch processing, or a block, keeps the fork versions at every fork (`advanceSlot_kept` in `Consensus/Proofs/Transition/TargetSlots.lean`, `frame_processBlock`).
 An upgrade writes the version of the fork that it reaches as the current version (`upgradeFrame_upgradeNext`).
 So each upgrade of such a chain starts from a state that holds the version of its fork, and `forkSchedule_upgrade` applies to it.
@@ -10152,12 +10152,12 @@ The issue's single matching and validity theorems are split by fork; from Electr
 The light client answers are in `Consensus/BeaconApi/LightClient.lean`: the bootstrap of a block, the updates of a range of periods, and the latest finality and optimistic updates.
 `bootstrapFor_valid` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) shows that a bootstrap the node serves for a block starts a light client that trusts that block.
 It assumes that the store holds the block under its root and the post state that the block names.
-It also assumes that the schedule puts the forks from Capella to Heze in order.
+It also assumes that the fork schedule puts the forks from Capella to Heze in order.
 It assumes a lawful state type and a preset whose sizes in the block and the state are nonzero.
-The answer itself refuses a block whose fork is not the fork that the schedule gives at its slot.
+The answer itself refuses a block whose fork is not the fork that the fork schedule gives at its slot.
 
 `bootstrapFor_valid_of_reachable` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) shows the same for a store that the handlers reach from an anchor that the fork choice accepts, with no other assumption on the store.
-It keeps the assumptions on the schedule, the state type and the preset.
+It keeps the assumptions on the fork schedule, the state type and the preset.
 Its proof reads `Store.Reachable.root`, which shows that each known block has its own root as its key.
 The proof also reads `stateRoot_blockStates`, which shows that the state kept under that root has the state root of the block.
 
@@ -10167,7 +10167,7 @@ The bootstrap answer of a root depends only on the configuration, the block and 
 `bootstrapFor_onInvalidPayload` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) shows that the step keeps the answer of each root whose block stays.
 `bootstrapFor_valid_of_onInvalidPayload` carries `bootstrapFor_valid_of_reachable` over the step, through `bootstrapFor_onInvalidPayload`.
 Its proof also reads `bootstrapFor_of_missing` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`), since a served root has its block.
-So a bootstrap served after the step starts a light client, with the same assumptions on the schedule, the state type and the preset.
+So a bootstrap served after the step starts a light client, with the same assumptions on the fork schedule, the state type and the preset.
 A root that the step removes has neither its block nor its state, so `bootstrapFor_of_missing` gives it the error with code 404.
 No theorem covers a store that the handlers reach after the step.
 
@@ -10175,7 +10175,7 @@ No theorem covers a store that the handlers reach after the step.
 The file `apis/beacon/light_client/bootstrap.yaml` of that commit lists that code when "`LightClientBootstrap` instance cannot be produced for the given block root".
 `bootstrapResponse_of_error` shows that the JSON answer passes each refusal on unchanged.
 `bootstrapFor_of_missing` shows that a root whose block or post state the store lacks gets that error.
-`bootstrapFor_of_lt_altair` shows that error for a root whose post state is before the Altair fork epoch, for a store of any fork and under any schedule.
+`bootstrapFor_of_lt_altair` shows that error for a root whose post state is before the Altair fork epoch, for a store of any fork and under any fork schedule.
 `bootstrapResponse_eq_error_iff` shows that the JSON answer refuses exactly when the bootstrap does, with the same error.
 So in JSON a served bootstrap never gets code 500.
 It applies `versioned_eq_error_iff` (`Consensus/Proofs/BeaconApi/Responses.lean`) with `toApiJson_total` (`Consensus/Proofs/BeaconApi/Encoding.lean`), by which the JSON writer never fails on a value of a lawful type.
@@ -10193,7 +10193,7 @@ On mainnet the bound is 25680 bytes at Electra and Fulu.
 `bootstrapFor_error_iff_of_reachable` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) is about a store that the handlers reach from an anchor that the fork choice accepts.
 It covers each root whose block and post state such a store holds, with that state from the Altair fork epoch on.
 Such a root gets the error with code 404 that names it in one case only.
-That case is a block whose fork is not the fork that the schedule gives at its slot.
+That case is a block whose fork is not the fork that the fork schedule gives at its slot.
 `bootstrapFor_ok_of_reachable` shows that the store serves the bootstrap of every other such root.
 Both theorems assume that the anchor state sits at the slot of the anchor block.
 They also assume that its latest block header matches that block but for the state root.
@@ -10201,8 +10201,8 @@ They also assume that its latest block header matches that block but for the sta
 `Store.Reachable.blockState_header` shows both facts for every other kept state and its block.
 So each kept state passes the check whose error is `stateNotAtBlock`.
 By `stateRoot_blockStates` and `BeaconBlock.hashTreeRoot_header`, it also passes the check whose error is `stateNotOfBlock`.
-By `Config.le_consensusForkAtEpoch`, a fork that the schedule gives from the Altair fork epoch on passes the check whose error is `forkNotSpecified`.
-Both theorems also assume that the schedule puts Electra at or before Fulu, and Gloas at or before Heze.
+By `Config.le_consensusForkAtEpoch`, a fork that the fork schedule gives from the Altair fork epoch on passes the check whose error is `forkNotSpecified`.
+Both theorems also assume that the fork schedule puts Electra at or before Fulu, and Gloas at or before Heze.
 `stateForkAtSlot_gindices` then gives the index of the current sync committee of the fork of the store, at the slot of the block.
 From these checks, `createLightClientBootstrap_exists` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) gives the bootstrap, with the header of `blockToLightClientHeader_exists`.
 With Electra after Fulu, a Fulu store can refuse a root before the Electra fork epoch.
@@ -10319,7 +10319,7 @@ It checks that the chunks of the best updates of each case carry the digests and
 It checks the start, the count and the limit of 128 of a range, the versions of the JSON answer, and the refusal of an update of another fork than its epoch.
 It checks that the decoder refuses a chunk with an unknown digest, and one with a digest that only the far future epoch has.
 It builds the store of a Gloas fork choice case, checks the bootstrap of the head and of the anchor, and starts a light client from each.
-It checks code 404 for the bootstrap of an unknown block and under a schedule before Altair.
+It checks code 404 for the bootstrap of an unknown block and under a fork schedule before Altair.
 It checks code 404 for the latest finality and optimistic updates when the node knows none.
 
 The answers that split the rewards of validators are in `Consensus/BeaconApi/Rewards.lean`: the attestation rewards of an epoch, and the ideal rewards of each effective balance.
@@ -11261,17 +11261,17 @@ The source leaves three more points about a submission open, and EthLib specifie
 
 A relay lists for builders the validators "scheduled to propose in the current and next epoch", each with its slot, its index and its signed registration ([`validators.yaml`](https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/apis/relay/builder/validators.yaml)).
 "Slots without a registered validator are omitted."
-`ValidatorsResponse.Sound` (`Consensus/RelayApi.lean`) states this for any schedule of proposers: every entry lies in the two epochs and names the proposer of its slot with the registration kept for its key, and every slot of the two epochs whose proposer has a registration has exactly one entry.
+`ValidatorsResponse.Sound` (`Consensus/RelayApi.lean`) states this for any proposer schedule: every entry lies in the two epochs and names the proposer of its slot with the registration kept for its key, and every slot of the two epochs whose proposer has a registration has exactly one entry.
 
-`scheduledEntries_sound` (`Consensus/Proofs/RelayApi.lean`) shows that the entries built from a schedule satisfy it, for any schedule.
-The source does not say how a relay learns the schedule.
+`scheduledEntries_sound` (`Consensus/Proofs/RelayApi.lean`) shows that the entries built from a proposer schedule satisfy it, for any proposer schedule.
+The source does not say how a relay learns the proposer schedule.
 From Fulu, the state holds the proposers of the current and next epoch in its lookahead ([EIP-7917](https://eips.ethereum.org/EIPS/eip-7917#specification)), so EthLib builds the list from it.
-`validatorsResponse_sound` shows that this list satisfies the rule with the lookahead as the schedule.
+`validatorsResponse_sound` shows that this list satisfies the rule with the lookahead as the proposer schedule.
 `validatorsResponse_proposer` shows that each entry after the slot of the state names the proposer that the state reaches at that slot, when the slots of the transition succeed.
 `validatorsResponse_proposer_self` shows that an entry for the slot of the state names the proposer of the state.
 The entries for earlier slots of the current epoch are tied to the consensus layer only through the lookahead, by `validatorsResponse_sound`.
 Before Fulu, the state does not hold the proposers of the next epoch.
-They can change with the balances until that epoch starts, so the agreement with the consensus schedule is proved from Fulu only.
+They can change with the balances until that epoch starts, so the agreement with the proposers of the consensus layer is proved from Fulu only.
 The export gives the list at Fulu only, because the relay source has no part after Fulu.
 
 `Consensus/Proofs/Transition/ProposerLookahead.lean` proves the promise of EIP-7917 along a run of slots, blocks and upgrades, from Fulu.
@@ -11781,15 +11781,15 @@ For each mainnet blob schedule, the least such excess is about 177.4457 times th
 - BPO2 and the forks after it, fraction 11684671: from 2073394371.
 
 `getBaseFeePerBlobGas_blobSchedule_lt_iff` (`Proofs/Fees/BlobBaseFee.lean`) proves that each value is exact: the fee is below `2^256` exactly below it.
-Below it, when the block sets no blob price and has the schedule of its fork, the fee is below `2^256`, so the instruction pushes the fee itself, as the source does (`toNat_blobBaseFee_of_lt`).
+Below it, when the block sets no blob price and has the blob schedule of its fork, the fee is below `2^256`, so the instruction pushes the fee itself, as the source does (`toNat_blobBaseFee_of_lt`).
 From it on, the instruction aborts (`environmentStep_blobbasefee_of_le`).
-A schedule that a chain sets itself has no such evaluation.
-Under any schedule, an excess of at most 161 update fractions gives a fee of at most `3^161`, below `2^256` (`getBaseFeePerBlobGas_lt_of_le`, `Proofs/Fees/BlobBaseFeeBound.lean`).
+A blob schedule that a chain sets itself has no such evaluation.
+Under any blob schedule, an excess of at most 161 update fractions gives a fee of at most `3^161`, below `2^256` (`getBaseFeePerBlobGas_lt_of_le`, `Proofs/Fees/BlobBaseFeeBound.lean`).
 Every accumulator of the blob fee loop, whose factor is 1, is at most `F * 3^c` for an update fraction `F` and `c` the ceiling of the excess over it (`accum_le`).
-With `F` at most `2^24`, as at every mainnet schedule, an excess of at most 46 update fractions keeps each accumulator, its product with the excess, each partial sum and the fee below `2^128` (`lt_two_pow_128_of_le`).
+With `F` at most `2^24`, as at every mainnet blob schedule, an excess of at most 46 update fractions keeps each accumulator, its product with the excess, each partial sum and the fee below `2^128` (`lt_two_pow_128_of_le`).
 
 A block raises the excess by at most `GAS_PER_BLOB * (max - target)`, and along valid headers whose parents stay within the maximum the rises add up (`excessBlobGas_le_of_checkHeaderWithoutSeal`, `Proofs/Blocks/ExcessBlobGas.lean`).
-So from an excess of 0, a chain needs at least 1507 full blocks under the Dencun schedule, and 2260 under each later one, to reach these values.
+So from an excess of 0, a chain needs at least 1507 full blocks under the Dencun blob schedule, and 2260 under each later one, to reach these values.
 On the way the fee passes the supply of ether, so no blob transaction could pay it.
 A chain configuration or a test can still start from any excess.
 
@@ -12252,7 +12252,7 @@ No theorem of plausible liveness reads `Run.Honest.advanceSlotAcross_exists_ok`,
 
 The root of a voluntary exit request (`voluntaryExitDomain_of_requestSigningRoot`) holds for the fork info of the state under one hypothesis (`exitForkVersion_ofState`).
 The fork epoch of the state must be at least `DENEB_FORK_EPOCH` exactly when the state is from Deneb on, since the signer can tell a fork info from Deneb only by that epoch.
-EthLib does not prove that every state that the transition reaches meets it; a Capella state of a schedule that starts Capella and Deneb at the same epoch does not.
+EthLib does not prove that every state that the transition reaches meets it; a Capella state of a fork schedule that starts Capella and Deneb at the same epoch does not.
 
 Three roots of the kinds that Gloas adds hold under a hypothesis, which the Remote-signing API leaves open.
 The root of an envelope (`getExecutionPayloadEnvelopeSignature_eq_of_requestSigningRoot`) assumes that the epoch of the slot of its payload and the current epoch of the state take the same fork version; the source names the domain type of an envelope, not its epoch.

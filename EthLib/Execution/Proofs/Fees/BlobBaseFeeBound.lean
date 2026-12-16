@@ -184,19 +184,20 @@ theorem accum_eq_zero_of_steps_le (hd : 0 < denominator) {k : Nat}
 /-- Under any blob schedule, an excess of at most 161 update fractions gives a fee below `2^256`.
 
 The fee is then at most `3^161`, which is below `2^256`. -/
-theorem getBaseFeePerBlobGas_lt_of_le (schedule : BlobSchedule) {excessBlobGas : Nat}
-    (h : excessBlobGas ≤ 161 * schedule.baseFeeUpdateFraction) :
-    getBaseFeePerBlobGas schedule excessBlobGas < 2 ^ 256 := by
-  have hF := schedule.baseFeeUpdateFraction_pos
+theorem getBaseFeePerBlobGas_lt_of_le (blobSchedule : BlobSchedule) {excessBlobGas : Nat}
+    (h : excessBlobGas ≤ 161 * blobSchedule.baseFeeUpdateFraction) :
+    getBaseFeePerBlobGas blobSchedule excessBlobGas < 2 ^ 256 := by
+  have hF := blobSchedule.baseFeeUpdateFraction_pos
   -- The ceiling of the excess over the update fraction is at most 161.
-  have hc : (excessBlobGas + schedule.baseFeeUpdateFraction - 1) /
-      schedule.baseFeeUpdateFraction ≤ 161 := by
+  have hc : (excessBlobGas + blobSchedule.baseFeeUpdateFraction - 1) /
+      blobSchedule.baseFeeUpdateFraction ≤ 161 := by
     rw [Nat.div_le_iff_le_mul_add_pred hF]
     omega
   unfold getBaseFeePerBlobGas
-  calc fakeExponential MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas schedule.baseFeeUpdateFraction hF
-      ≤ MIN_BASE_FEE_PER_BLOB_GAS * 3 ^ ((excessBlobGas + schedule.baseFeeUpdateFraction - 1) /
-          schedule.baseFeeUpdateFraction) := fakeExponential_le hF
+  calc fakeExponential MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas blobSchedule.baseFeeUpdateFraction hF
+      ≤ MIN_BASE_FEE_PER_BLOB_GAS *
+          3 ^ ((excessBlobGas + blobSchedule.baseFeeUpdateFraction - 1) /
+            blobSchedule.baseFeeUpdateFraction) := fakeExponential_le hF
     _ ≤ 1 * 3 ^ 161 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) hc)
     _ < 2 ^ 256 := by decide
 
@@ -213,26 +214,26 @@ theorem accum_le (hd : 0 < denominator) (k : Nat) :
 
 /-- Up to 46 update fractions, the values of the blob fee exponential fit 128 bits.
 
-The update fraction must be at most `2^24`; every mainnet schedule's is.
+The update fraction must be at most `2^24`; every mainnet blob schedule's is.
 
 The values are each accumulator, its product with the excess, each partial sum and the fee.
 
 The accumulators and sums are at most `F * 3^46`, and the fee at most `3^46`.
 
 The products are at most `46 * F^2 * 3^46`. -/
-theorem lt_two_pow_128_of_le (schedule : BlobSchedule) {excessBlobGas : Nat}
-    (fraction : schedule.baseFeeUpdateFraction ≤ 2 ^ 24)
-    (h : excessBlobGas ≤ 46 * schedule.baseFeeUpdateFraction) :
-    (∀ k, accum MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas schedule.baseFeeUpdateFraction k <
+theorem lt_two_pow_128_of_le (blobSchedule : BlobSchedule) {excessBlobGas : Nat}
+    (fraction : blobSchedule.baseFeeUpdateFraction ≤ 2 ^ 24)
+    (h : excessBlobGas ≤ 46 * blobSchedule.baseFeeUpdateFraction) :
+    (∀ k, accum MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas blobSchedule.baseFeeUpdateFraction k <
         2 ^ 128) ∧
-      (∀ k, accum MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas schedule.baseFeeUpdateFraction k *
+      (∀ k, accum MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas blobSchedule.baseFeeUpdateFraction k *
         excessBlobGas < 2 ^ 128) ∧
-      (∀ k, partialSum MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas schedule.baseFeeUpdateFraction k <
-        2 ^ 128) ∧
-      getBaseFeePerBlobGas schedule excessBlobGas < 2 ^ 128 := by
+      (∀ k, partialSum MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas
+        blobSchedule.baseFeeUpdateFraction k < 2 ^ 128) ∧
+      getBaseFeePerBlobGas blobSchedule excessBlobGas < 2 ^ 128 := by
   unfold getBaseFeePerBlobGas
-  generalize schedule.baseFeeUpdateFraction_pos = hF
-  generalize schedule.baseFeeUpdateFraction = F at hF fraction h ⊢
+  generalize blobSchedule.baseFeeUpdateFraction_pos = hF
+  generalize blobSchedule.baseFeeUpdateFraction = F at hF fraction h ⊢
   -- The ceiling of the excess over the update fraction is at most 46.
   have hc : (excessBlobGas + F - 1) / F ≤ 46 := by
     rw [Nat.div_le_iff_le_mul_add_pred hF]

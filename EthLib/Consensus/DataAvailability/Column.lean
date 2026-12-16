@@ -199,7 +199,7 @@ Heze keeps the sidecar of Gloas, so the size reads the layout of Gloas.
 
 It is the largest 64-bit integer when the size does not fit. -/
 def computeMaxDataColumnSidecarSize (preset : Preset) (config : Config) : UInt64 :=
-  -- Let `m` be the largest blob limit, among that of Electra and those of the schedule.
+  -- Let `m` be the largest blob limit, among that of Electra and those of the blob schedule.
   --
   -- The size is that of a sidecar with `m` cells and `m` proofs.
   --
@@ -486,7 +486,7 @@ Later forks keep the partial sidecar of Gloas, so the size reads the layout of G
 
 It is the largest 64-bit integer when the size does not fit. -/
 def computeMaxPartialDataColumnSidecarSize (preset : Preset) (config : Config) : UInt64 :=
-  -- Let `m` be the largest blob limit, among that of Electra and those of the schedule.
+  -- Let `m` be the largest blob limit, among that of Electra and those of the blob schedule.
   --
   -- The size is that of a sidecar with a bitmap of length `m`, `m` cells and `m` proofs.
   --

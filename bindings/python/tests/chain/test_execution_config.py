@@ -31,7 +31,7 @@ EXAMPLE: dict[str, Any] = {
     "bpo2Time": 1767387784,
 }
 
-# The same chain in the shape of the other exports, each schedule with its fork.
+# The same chain in the shape of the other exports, each blob schedule with its fork.
 CONFIG: dict[str, Any] = {
     **BASE,
     "activations": [
@@ -63,15 +63,15 @@ FORKS_NOT_ORDERED = 7
 PREFIX = "execution config: EthLib.Base.ChainConfig.File.Error."
 
 # The prefix of the bound that a blob schedule breaks.
-SCHEDULE_ERROR = "EthLib.Base.BlobScheduleError."
+BLOB_SCHEDULE_ERROR = "EthLib.Base.BlobScheduleError."
 
 # The fault of a malformed entry of Dencun.
 MALFORMED = "blobEntryMalformed (EthLib.Base.Fork.dencun)"
 
 
 def out_of_bounds(reason: str) -> str:
-    """The fault of an entry of Dencun that breaks the bound of a schedule with this name."""
-    return f"blobEntryOutOfBounds (EthLib.Base.Fork.dencun) ({SCHEDULE_ERROR}{reason})"
+    """The fault of an entry of Dencun that breaks the bound of a blob schedule with this name."""
+    return f"blobEntryOutOfBounds (EthLib.Base.Fork.dencun) ({BLOB_SCHEDULE_ERROR}{reason})"
 
 
 def without(path: list[str]) -> dict[str, Any]:
@@ -85,7 +85,7 @@ def without(path: list[str]) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize(
-    ("timestamp", "schedule"),
+    ("timestamp", "blob_schedule"),
     [
         (0, (6, 9, 5007716)),
         (1747387400, (6, 9, 5007716)),
@@ -94,13 +94,13 @@ def without(path: list[str]) -> dict[str, Any]:
     ],
     ids=["genesis", "osaka", "bpo1", "bpo2"],
 )
-def test_example_schedule(timestamp: int, schedule: tuple[int, int, int]) -> None:
-    """At each time the schedule is the entry of the latest fork that has activated."""
-    assert chain.execution_blob_schedule(BASE, EXAMPLE, 0, timestamp) == schedule
+def test_example_blob_schedule(timestamp: int, blob_schedule: tuple[int, int, int]) -> None:
+    """At each time the blob schedule is the entry of the latest fork that has activated."""
+    assert chain.execution_blob_schedule(BASE, EXAMPLE, 0, timestamp) == blob_schedule
 
 
 def test_missing_entry_inherits() -> None:
-    """A fork with a time and no entry keeps the schedule of the fork before it."""
+    """A fork with a time and no entry keeps the blob schedule of the fork before it."""
     config = without(["blobSchedule", "bpo2"])
     assert chain.execution_blob_schedule(BASE, config, 0, 1767387784) == (10, 15, 8346193)
 
@@ -113,7 +113,7 @@ def test_prague_without_entry_inherits() -> None:
 
 
 def test_amsterdam_time_read() -> None:
-    """The time of Amsterdam comes after BPO2, and keeps the schedule of BPO2 without an entry."""
+    """Amsterdam comes after BPO2, and keeps the blob schedule of BPO2 without an entry."""
     config = {**EXAMPLE, "amsterdamTime": 1793036568}
     assert chain.execution_blob_schedule(BASE, config, 0, 1793036568) == (14, 21, 11684671)
     with raises(chain.ChainError, f"{PREFIX}forksNotOrdered") as error:
@@ -180,7 +180,7 @@ def test_no_time_refused() -> None:
     ],
 )
 def test_bad_entry_refused(entry: dict[str, object], code: int, fault: str) -> None:
-    """An entry without three natural numbers, or out of the bounds of a schedule, is refused."""
+    """An entry without three natural numbers, or out of a blob schedule's bounds, is refused."""
     config = copy.deepcopy(EXAMPLE)
     config["blobSchedule"]["cancun"] = entry
     with raises(chain.ChainError, f"{PREFIX}{fault}") as error:
@@ -234,14 +234,14 @@ def test_write_gives_example() -> None:
 
 
 def test_write_refuses_what_a_file_cannot_hold() -> None:
-    """A schedule without a fork has no name in a file, so the writer refuses the configuration."""
+    """A blob schedule without a fork has no name in a file, so the writer refuses the config."""
     config = {**CONFIG, "blobSchedules": [*CONFIG["blobSchedules"], ["time", 1800000000, 1, 2, 3]]}
     with raises(chain.ChainError, "config: a configuration file cannot hold it whole") as error:
         chain.write_execution_config(config)
     assert error.value.code == 0
 
 
-def test_largest_schedule_read() -> None:
+def test_largest_blob_schedule_read() -> None:
     """The largest maximum whose blob gas, at 2^17 per blob, stays below 2^64 is read."""
     config = copy.deepcopy(EXAMPLE)
     config["blobSchedule"]["bpo2"] = {"target": 1, "max": 2**47 - 1, "baseFeeUpdateFraction": 1}
@@ -249,8 +249,8 @@ def test_largest_schedule_read() -> None:
 
 
 @pytest.mark.parametrize("maximum", [2**47, 2**64], ids=["blob-gas-2^64", "2^64"])
-def test_export_schedule_out_of_bounds_refused(maximum: int) -> None:
-    """The reader of the other exports refuses the schedules that the file reader refuses."""
+def test_export_blob_schedule_out_of_bounds_refused(maximum: int) -> None:
+    """The reader of the other exports refuses the blob schedules that the file reader refuses."""
     config = {**CONFIG, "blobSchedules": [["bpo2", "time", 1767387784, 1, maximum, 1]]}
     with raises(
         chain.ChainError,

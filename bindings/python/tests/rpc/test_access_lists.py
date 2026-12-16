@@ -224,7 +224,7 @@ def test_forged_access_list_commitment() -> None:
     assert error.value.code == 256
 
 
-def test_future_schedule_keeps_past_answers(answers: dict[str, dict[str, Any]]) -> None:
+def test_future_fork_keeps_past_answers(answers: dict[str, dict[str, Any]]) -> None:
     """A fork after the head cannot change the access list of a block already executed."""
     chain = replay_chain()
     chain = replace(

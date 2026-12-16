@@ -152,9 +152,9 @@ theorem blobScheduleAt_eq_none_iff :
       ∀ g a s, (g, a, s) ∈ config.blobSchedules → a.reached n t = false := by
   simp [blobScheduleAt, List.find?_eq_none]
 
-/-- The blob schedule that a chain sets at a block is one of its schedules.
+/-- The blob schedule that a chain sets at a block is one of its blob schedules.
 
-The block has reached the activation of that schedule. -/
+The block has reached the activation of that blob schedule. -/
 theorem mem_of_blobScheduleAt_eq_some {s : BlobSchedule}
     (h : config.blobScheduleAt n t = some s) :
     ∃ g a, (g, a, s) ∈ config.blobSchedules ∧ a.reached n t = true := by
@@ -163,7 +163,7 @@ theorem mem_of_blobScheduleAt_eq_some {s : BlobSchedule}
   have hr := List.find?_some hf
   exact ⟨g, a, List.mem_reverse.mp (List.mem_of_find?_eq_some hf), hr⟩
 
-/-- A schedule at the end of the list that the block has reached holds, whatever comes before.
+/-- A blob schedule at the end of the list that the block has reached holds, whatever comes before.
 -/
 theorem blobScheduleAt_append_of_reached {g : Option Fork} {a : Activation} {s : BlobSchedule}
     (id : UInt64) (d : Address) (fs : List (Fork × Activation))

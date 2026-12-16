@@ -22,17 +22,17 @@ GAS_LIMIT, GAS_USED, TIMESTAMP, BASE_FEE, BLOB_GAS_USED, EXCESS_BLOB_GAS = 9, 10
 BLOB_FORKS = ["dencun", "pectra", "fusaka", "bpo1", "bpo2", "bpo3", "bpo4", "bpo5", "glamsterdam"]
 
 # A blob schedule: its target, its maximum and its base fee update fraction.
-Schedule = tuple[int, int, int]
+BlobSchedule = tuple[int, int, int]
 
 
-def fork_schedule(fork: str) -> Schedule:
+def fork_blob_schedule(fork: str) -> BlobSchedule:
     """The mainnet blob schedule of a fork, from EIP-4844, EIP-7691, EIP-8134 and EIP-8135."""
     position = BLOB_FORKS.index(fork)
     if position >= BLOB_FORKS.index("bpo2"):
         return (14, 21, 11684671)
     if position >= BLOB_FORKS.index("bpo1"):
         return (10, 15, 8346193)
-    # Fusaka keeps the schedule of Pectra.
+    # Fusaka keeps the blob schedule of Pectra.
     if position >= BLOB_FORKS.index("pectra"):
         return (6, 9, 5007716)
     return (3, 6, 3338477)
@@ -67,9 +67,9 @@ def base_fee(parent: list[Item]) -> int:
     return parent_base_fee - delta
 
 
-def excess_blob_gas(parent: list[Item], schedule: Schedule, reserve: bool) -> int:
+def excess_blob_gas(parent: list[Item], blob_schedule: BlobSchedule, reserve: bool) -> int:
     """EIP-4844, Header extension, with the reserve price of EIP-7918 when `reserve` holds."""
-    target, maximum, fraction = schedule
+    target, maximum, fraction = blob_schedule
     excess, used = as_int(parent[EXCESS_BLOB_GAS]), as_int(parent[BLOB_GAS_USED])
     if excess + used < target * GAS_PER_BLOB:
         return 0
@@ -80,7 +80,7 @@ def excess_blob_gas(parent: list[Item], schedule: Schedule, reserve: bool) -> in
 
 
 def expected_message(
-    exception: str, parent: bytes, header: bytes, schedule: Schedule | None, reserve: bool
+    exception: str, parent: bytes, header: bytes, blob_schedule: BlobSchedule | None, reserve: bool
 ) -> str:
     """The message of the header error for an exception name, from the parent and the header."""
     old, new = as_list(rlp.decode(parent)), as_list(rlp.decode(header))
@@ -91,7 +91,7 @@ def expected_message(
         actual = as_int(new[BASE_FEE])
         return f"{INVALID}wrongBaseFee (expected := {base_fee(old)}) (actual := {actual})"
     if exception == "BlockException.INCORRECT_EXCESS_BLOB_GAS":
-        assert schedule is not None, exception
-        due, actual = excess_blob_gas(old, schedule, reserve), as_int(new[EXCESS_BLOB_GAS])
+        assert blob_schedule is not None, exception
+        due, actual = excess_blob_gas(old, blob_schedule, reserve), as_int(new[EXCESS_BLOB_GAS])
         return f"{INVALID}wrongExcessBlobGas (expected := {due}) (actual := {actual})"
     raise KeyError(exception)

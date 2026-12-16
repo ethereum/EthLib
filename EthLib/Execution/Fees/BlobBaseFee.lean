@@ -100,18 +100,18 @@ def fakeExponential (factor numerator denominator : Nat) (_hd : 0 < denominator)
 /-- The base fee per blob gas at an excess: `get_base_fee_per_blob_gas` of [EIP-4844][eip-4844].
 
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#gas-accounting -/
-def getBaseFeePerBlobGas (schedule : BlobSchedule) (excessBlobGas : Nat) : Nat :=
+def getBaseFeePerBlobGas (blobSchedule : BlobSchedule) (excessBlobGas : Nat) : Nat :=
   -- It grows exponentially with the excess, as the Rationale of EIP-4844 says.
   --
   -- It approximates `MIN_BASE_FEE_PER_BLOB_GAS * e^(x / F)` in integers.
   --
   -- Here `x` is the excess, and `F` the update fraction.
   --
-  -- The EIP's `BLOB_BASE_FEE_UPDATE_FRACTION` is the update fraction of the schedule.
+  -- The EIP's `BLOB_BASE_FEE_UPDATE_FRACTION` is the update fraction of the blobSchedule.
   --
   -- EIP-7691 and the BPO forks change that fraction, and EIP-7892 makes it configuration.
-  fakeExponential MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas schedule.baseFeeUpdateFraction
-    schedule.baseFeeUpdateFraction_pos
+  fakeExponential MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas blobSchedule.baseFeeUpdateFraction
+    blobSchedule.baseFeeUpdateFraction_pos
 
 /-- The mainnet blob schedule of a fork, from Dencun on.
 
@@ -153,9 +153,9 @@ The block environment reads it for the blob gas limit, the blob gas price and BL
 [eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#execution-layer-configuration -/
 def chainBlobSchedule (config : ChainConfig) (fork : Fork) (number timestamp : Nat) :
     Since .dencun fork BlobSchedule := fun h =>
-  -- The schedule is the last one that the chain sets itself and that the block has reached.
+  -- The blob schedule is the last one that the chain sets itself and that the block has reached.
   --
-  -- Without one, it is the schedule of the fork.
+  -- Without one, it is the blob schedule of the fork.
   (config.blobScheduleAt number timestamp).getD (blobSchedule fork h)
 
 /-- The excess blob gas of a block, the blob gas used above the target so far, from its parent's.
@@ -168,27 +168,27 @@ The header stores it in 64 bits ([EIP-4844][eip-4844]), so `2^64` or more makes 
 
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#header-extension
 [eip-7918]: https://eips.ethereum.org/EIPS/eip-7918#functions -/
-def calcExcessBlobGas (fork : Fork) (schedule : BlobSchedule)
+def calcExcessBlobGas (fork : Fork) (blobSchedule : BlobSchedule)
     (parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas : Nat) : Nat :=
   -- EthLib computes in naturals, where a 64-bit computation fails on an overflow.
   --
   -- A block that is built or simulated takes the result only below `2^64`, and fails otherwise.
   --
-  -- With the schedules of the forks so far, the excess grows by less than `2^20` per block.
+  -- With the blob schedules of the forks so far, the excess grows by less than `2^20` per block.
   --
   -- So it cannot reach `2^64` within `2^44` blocks.
   --
-  -- The schedule is the one of this block, as EIP-7918 asks, at every step.
+  -- The blob schedule is the one of this block, as EIP-7918 asks, at every step.
   --
-  -- The target blob gas `T = GAS_PER_BLOB * target`, below `2^64` by the schedule's bound.
-  let targetBlobGas := GAS_PER_BLOB * schedule.target.toNat
+  -- The target blob gas `T = GAS_PER_BLOB * target`, below `2^64` by the blob schedule's bound.
+  let targetBlobGas := GAS_PER_BLOB * blobSchedule.target.toNat
   -- With the parent's excess `e` and blob gas used `u`, the excess is 0 when `e + u < T`.
   --
   -- The sum `e + u` can pass `2^64` while the result stays below.
   --
   -- SOUNDNESS.md records it.
   --
-  -- No chain with the schedules of the EIPs reaches it.
+  -- No chain with the blob schedules of the EIPs reaches it.
   if parentExcessBlobGas + parentBlobGasUsed < targetBlobGas then
     0
   -- From Fusaka, the reserve price of EIP-7918 binds when `BLOB_BASE_COST * f > GAS_PER_BLOB * b`.
@@ -199,20 +199,21 @@ def calcExcessBlobGas (fork : Fork) (schedule : BlobSchedule)
   --
   -- That base fee per blob gas reads the parent's excess with this block's fraction.
   else if fork ≥ .fusaka ∧ BLOB_BASE_COST * parentBaseFeePerGas >
-      GAS_PER_BLOB * getBaseFeePerBlobGas schedule parentExcessBlobGas then
+      GAS_PER_BLOB * getBaseFeePerBlobGas blobSchedule parentExcessBlobGas then
     -- The excess is then `e + floor(u * (max - target) / max)`.
     --
-    -- Here `max` and `target` are those of the blob schedule.
+    -- Here `max` and `target` are those of the blob blobSchedule.
     --
-    -- The schedule has `target ≤ max`, so `max - target` never truncates.
+    -- The blob schedule has `target ≤ max`, so `max - target` never truncates.
     --
     -- The product `u * (max - target)` can pass `2^64` while the result stays below.
     --
     -- SOUNDNESS.md records it.
     --
-    -- No chain with the schedules of the EIPs reaches it.
+    -- No chain with the blob schedules of the EIPs reaches it.
     parentExcessBlobGas +
-      parentBlobGasUsed * (schedule.max.toNat - schedule.target.toNat) / schedule.max.toNat
+      parentBlobGasUsed * (blobSchedule.max.toNat - blobSchedule.target.toNat) /
+        blobSchedule.max.toNat
   else
     -- Otherwise the excess is `e + u - T`.
     parentExcessBlobGas + parentBlobGasUsed - targetBlobGas

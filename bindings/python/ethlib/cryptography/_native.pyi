@@ -1713,12 +1713,12 @@ def dnsdisc_parse_url(text: str, /) -> tuple[bytes, str]:
     """The compressed public key and the domain of a URL `enrtree://<key>@<domain>`."""
     ...
 
-def fork_id(schedule: bytes, number: int, timestamp: int, /) -> tuple[bytes, int]:
-    """The fork identifier of a node with a schedule at a head: its hash and its next fork."""
+def fork_id(fork_schedule: bytes, number: int, timestamp: int, /) -> tuple[bytes, int]:
+    """The fork identifier of a node with a fork schedule at a head: its hash and its next fork."""
     ...
 
 def fork_id_schedule(genesis_hash: bytes, genesis_time: int, merge_fork_block: int | None, forks: list[tuple[str, int, int]] | tuple[tuple[str, int, int], ...], /) -> bytes:
-    """The RLP schedule `[genesis-hash, genesis-time, merge-fork, forks]` of a chain."""
+    """The RLP fork schedule `[genesis-hash, genesis-time, merge-fork, forks]` of a chain."""
     ...
 
 def fork_id_encode(fork_hash: bytes, fork_next: int, /) -> bytes:
@@ -1729,7 +1729,7 @@ def mainnet_fork_id(number: int, timestamp: int, /) -> tuple[bytes, int]:
     """The fork identifier of a mainnet node at a head: its hash and its next fork."""
     ...
 
-def fork_id_validate(schedule: bytes, number: int, timestamp: int, remote: bytes, /) -> bool:
+def fork_id_validate(fork_schedule: bytes, number: int, timestamp: int, remote: bytes, /) -> bool:
     """Whether a node at a head accepts the fork identifier of a peer, by the rules of EIP-2124."""
     ...
 
@@ -1737,7 +1737,7 @@ def eth_message_decode(version: int, id: int, data: bytes, /) -> bytes:
     """The canonical data of the message with the ID `id` and the data `data`, on a version."""
     ...
 
-def eth_check_status(version: int, schedule: bytes, number: int, timestamp: int, data: bytes, /) -> bool:
+def eth_check_status(version: int, fork_schedule: bytes, number: int, timestamp: int, data: bytes, /) -> bool:
     """Whether a node accepts the Status of a peer, on the negotiated version `version`."""
     ...
 
@@ -1749,7 +1749,7 @@ def eth_check_pooled(version: int, request: bytes, response: bytes, /) -> bool:
     """Whether `response` is PooledTransactions that answers the GetPooledTransactions `request`."""
     ...
 
-def eth_session(version: int, schedule: bytes, number: int, timestamp: int, events: list[tuple[bool, int, bytes]] | tuple[tuple[bool, int, bytes], ...], /) -> list[tuple[str, int]]:
+def eth_session(version: int, fork_schedule: bytes, number: int, timestamp: int, events: list[tuple[bool, int, bytes]] | tuple[tuple[bool, int, bytes], ...], /) -> list[tuple[str, int]]:
     """The outcomes of the eth messages that a session sends and receives in turn."""
     ...
 

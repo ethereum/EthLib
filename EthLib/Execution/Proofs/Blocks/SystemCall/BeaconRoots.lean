@@ -644,7 +644,7 @@ theorem getRoot_writeTrace_eq_none (initial : U256 → U256) (events : List (U25
 
 /-! ## Timestamps 12 seconds apart -/
 
-/-- On a 12-second schedule, the timestamps of two slot numbers can share a storage slot.
+/-- With 12-second slots, the timestamps of two slot numbers can share a storage slot.
 
 They do exactly when the slot numbers agree modulo 8191. -/
 theorem timestampSlot_ofNat_add_mul_eq_iff (origin first second : Nat)
@@ -663,12 +663,12 @@ theorem timestampSlot_ofNat_add_mul_eq_iff (origin first second : Nat)
   -- 12 is invertible modulo the prime 8191.
   omega
 
-/-- On a 12-second schedule, a query gets its root unless a later write shares its slot number.
+/-- With 12-second slots, a query gets its root unless a later write shares its slot number.
 
 Slot numbers are compared modulo 8191.
 
 The timestamp is not 0, and the query is its 32 bytes. -/
-theorem getRoot_writeTrace_schedule (initial : U256 → U256)
+theorem getRoot_writeTrace_twelveSecondSlots (initial : U256 → U256)
     (earlier : List (U256 × ByteArray)) (rootInput queryInput : ByteArray)
     (origin first : Nat) (hfirst : origin + 12 * first < 2 ^ 256)
     (hpositive : origin + 12 * first ≠ 0) (later : List (Nat × ByteArray))

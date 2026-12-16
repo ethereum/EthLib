@@ -160,7 +160,7 @@ class Retry(TypedDict):
 
 
 class TrafficSecrets(TypedDict):
-    """The no-PSK SHA-256 schedule through the first application traffic generation."""
+    """The no-PSK SHA-256 key schedule through the first application traffic generation."""
 
     early: bytes
     handshake: bytes

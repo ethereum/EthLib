@@ -71,7 +71,7 @@ NEW_WITH_SUFFIX = {"MAX_EFFECTIVE_BALANCE_ELECTRA"}
 
 # Configuration values that EthLib does not hold in the configuration.
 # The gossip message ID defines the two message domains as constants.
-# The rest belong to the feature forks of EIP-8198 and EIP-7805, which no fork schedules.
+# The rest belong to the feature forks of EIP-8198 and EIP-7805, which no fork includes.
 NOT_IN_CONFIG = {
     "MESSAGE_DOMAIN_INVALID_SNAPPY",
     "MESSAGE_DOMAIN_VALID_SNAPPY",
@@ -292,8 +292,8 @@ GAS_RULES = (
 
 
 def _gas(*entries: tuple[int, int]) -> dict[str, object]:
-    schedule = [{"EPOCH": e, "GAS_LIMIT": g} for e, g in entries]
-    return {"GLOAS_FORK_EPOCH": GLOAS, "GAS_LIMIT_SCHEDULE": schedule}
+    gas_limit_schedule = [{"EPOCH": e, "GAS_LIMIT": g} for e, g in entries]
+    return {"GLOAS_FORK_EPOCH": GLOAS, "GAS_LIMIT_SCHEDULE": gas_limit_schedule}
 
 
 @pytest.mark.parametrize(

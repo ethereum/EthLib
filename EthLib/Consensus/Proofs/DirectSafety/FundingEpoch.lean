@@ -12,7 +12,7 @@ The epoch passes conserve the funded stake and the deposit balance to consume.
 
 The exceptions are one epoch of deposit churn and the credits recorded by the replay.
 
-The epoch is cut on the shared schedule: the replay covers the stages before the payments.
+The epoch is cut on the shared stage schedule: the replay covers the stages before the payments.
 
 The payments write only the queues of builders, and nothing before Gloas.
 

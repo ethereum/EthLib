@@ -14,7 +14,7 @@ In a valid view from London on, the last base fee of a history is the next block
 
 That is the base fee in the header of the next canonical block.
 
-The last blob base fee is also the next block's, when the history gives it its fork and schedule.
+The last blob base fee is also the next block's, when the history gives its fork and blob schedule.
 -/
 
 public section

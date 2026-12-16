@@ -56,8 +56,8 @@ inductive SpecValue where
   | text (value : String)
   /-- A list of values. -/
   | list (items : List SpecValue)
-  /-- An entry of a schedule: an integer under each of its names. -/
-  | scheduleEntry (fields : List (String × Nat))
+  /-- An entry of the blob schedule or of the gas limit schedule: an integer under each name. -/
+  | epochEntry (fields : List (String × Nat))
   deriving Inhabited
 
 /-- How a type of the configuration or of a preset gives its value in the spec map. -/
@@ -74,11 +74,11 @@ instance : ToSpecValue String := ⟨.text⟩
 instance {α : Type} [ToSpecValue α] : ToSpecValue (List α) := ⟨fun items => .list (items.map spec)⟩
 
 instance : ToSpecValue BlobScheduleEntry :=
-  ⟨fun entry => .scheduleEntry [("EPOCH", entry.EPOCH.toNat),
+  ⟨fun entry => .epochEntry [("EPOCH", entry.EPOCH.toNat),
     ("MAX_BLOBS_PER_BLOCK", entry.MAX_BLOBS_PER_BLOCK.toNat)]⟩
 
 instance : ToSpecValue GasLimitScheduleEntry :=
-  ⟨fun entry => .scheduleEntry [("EPOCH", entry.EPOCH.toNat), ("GAS_LIMIT", entry.GAS_LIMIT.toNat)]⟩
+  ⟨fun entry => .epochEntry [("EPOCH", entry.EPOCH.toNat), ("GAS_LIMIT", entry.GAS_LIMIT.toNat)]⟩
 
 /-- The JSON of a value in the spec map. -/
 def specValueJson : SpecValue → Json
@@ -96,8 +96,8 @@ def specValueJson : SpecValue → Json
   | .list items => .arr (items.map specValueJson).toArray
   -- The example of the source writes an entry of the blob schedule as an object of quoted integers.
   --
-  -- EthLib writes every entry of a schedule so, that of the gas limit too.
-  | .scheduleEntry fields => Json.mkObj
+  -- EthLib writes every entry of the gas limit schedule so too.
+  | .epochEntry fields => Json.mkObj
       (fields.map fun (name, value) => (name, .str (toString value)))
 
 /-- Each value of a preset under its name, with the four values that it derives from the others. -/

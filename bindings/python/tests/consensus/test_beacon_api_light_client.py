@@ -305,7 +305,7 @@ def test_bootstrap_of_an_unknown_block_is_404() -> None:
     assert error.value.code == 404
 
 
-def test_bootstrap_under_a_schedule_before_altair_is_404() -> None:
+def test_bootstrap_under_a_fork_schedule_before_altair_is_404() -> None:
     # Under the named configuration Altair has not started, so the bootstrap cannot be built.
     # The fork choice runs under that configuration in every case; only the bootstrap reads it.
     with raises(consensus.ForkChoiceError, f"No bootstrap for block {HEAD_ROOT}") as error:

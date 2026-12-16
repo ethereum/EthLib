@@ -164,7 +164,7 @@ def expand(secret: bytes, label: bytes, context: bytes) -> bytes:
     return hmac.digest(secret, info + b"\x01", "sha256")
 
 
-def reference_schedule(shared: bytes, hello: bytes, server: bytes) -> hs.TrafficSecrets:
+def reference_key_schedule(shared: bytes, hello: bytes, server: bytes) -> hs.TrafficSecrets:
     # RFC 9846 §7.1: every expected secret is computed independently with stdlib HMAC.
     empty_hash = hashlib.sha256(b"").digest()
     early = extract(bytes(32), bytes(32))
@@ -354,7 +354,7 @@ def test_mutual_authentication(group: int, suite: int, retry: bool) -> None:
     hello_transcript = prefix + server_flight[0]["data"]
     server_transcript = prefix + b"".join(item["data"] for item in server_flight)
     shared = X25519_SHARED if group == 0x001D else P256_SHARED
-    expected_secrets = reference_schedule(shared, hello_transcript, server_transcript)
+    expected_secrets = reference_key_schedule(shared, hello_transcript, server_transcript)
     assert_flight_authentication(server_flight, prefix, True, expected_secrets["server_handshake"])
     for incoming in server_flight:
         client = hs.client_step(client_config, SERVER_PEER_ID, client["state"], incoming)

@@ -786,7 +786,7 @@ private theorem assigned_processRegistryUpdates (early : fork < .pectra)
     assignedCount after ≤ assignedCount state + cap := by
   obtain ⟨first, second⟩ := assignedCount_eq_sum state after
   rw [first, second]
-  -- Only the epoch that this pass schedules grows, and only one finite epoch is that epoch.
+  -- Only the activation epoch that this pass sets grows, and only one finite epoch is that epoch.
   have once : ∑ e ∈ ((state.validators.data.toList ++ after.validators.data.toList).map
       (·.activationEpoch)).toFinset.erase FAR_FUTURE_EPOCH,
       (if e.toNat = scheduledActivationEpoch state then cap else 0) ≤ cap := by

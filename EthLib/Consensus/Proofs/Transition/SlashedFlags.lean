@@ -89,7 +89,7 @@ private theorem slashFlags_epochLaws :
   proposerLookahead _ _ := slashFlags_of_validators
   ptcWindow _ _ := slashFlags_of_validators
 
-/-- Every stage in the shared epoch schedule preserves the default-false slashing flag. -/
+/-- Every stage in the shared stage schedule preserves the default-false slashing flag. -/
 private theorem slashFlags_processEpoch {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork}
     (run : processEpoch config checks state = .ok after) :

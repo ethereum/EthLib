@@ -28,21 +28,22 @@ theorem calculateTotalBlobGas_eq_zero {tx : Transaction} (h : ∀ b, tx ≠ .blo
   | _ => rfl
 
 /-- The fee of the blobs grows with the excess blob gas. -/
-theorem calculateDataFee_mono (schedule : BlobSchedule) {excessBlobGas excessBlobGas' : Nat}
-    (h : excessBlobGas ≤ excessBlobGas') (tx : Transaction) :
-    calculateDataFee schedule excessBlobGas tx ≤ calculateDataFee schedule excessBlobGas' tx :=
-  Nat.mul_le_mul_left _ (getBaseFeePerBlobGas_mono schedule h)
+theorem calculateDataFee_mono (blobSchedule : BlobSchedule)
+    {excessBlobGas excessBlobGas' : Nat} (h : excessBlobGas ≤ excessBlobGas') (tx : Transaction) :
+    calculateDataFee blobSchedule excessBlobGas tx ≤
+      calculateDataFee blobSchedule excessBlobGas' tx :=
+  Nat.mul_le_mul_left _ (getBaseFeePerBlobGas_mono blobSchedule h)
 
 /-- At an excess of 0, the fee of the blobs is their blob gas. -/
-theorem calculateDataFee_zero (schedule : BlobSchedule) (tx : Transaction) :
-    calculateDataFee schedule 0 tx = calculateTotalBlobGas tx := by
+theorem calculateDataFee_zero (blobSchedule : BlobSchedule) (tx : Transaction) :
+    calculateDataFee blobSchedule 0 tx = calculateTotalBlobGas tx := by
   simp [calculateDataFee, getBaseFeePerBlobGas_zero, MIN_BASE_FEE_PER_BLOB_GAS]
 
 /-- The fee of the blobs is at least their blob gas, since the base fee is at least 1. -/
-theorem calculateTotalBlobGas_le_calculateDataFee (schedule : BlobSchedule)
+theorem calculateTotalBlobGas_le_calculateDataFee (blobSchedule : BlobSchedule)
     (excessBlobGas : Nat) (tx : Transaction) :
-    calculateTotalBlobGas tx ≤ calculateDataFee schedule excessBlobGas tx := by
-  have h := le_getBaseFeePerBlobGas schedule excessBlobGas
+    calculateTotalBlobGas tx ≤ calculateDataFee blobSchedule excessBlobGas tx := by
+  have h := le_getBaseFeePerBlobGas blobSchedule excessBlobGas
   simp only [calculateDataFee]
   exact Nat.le_mul_of_pos_right _ (Nat.lt_of_lt_of_le (by decide) h)
 
